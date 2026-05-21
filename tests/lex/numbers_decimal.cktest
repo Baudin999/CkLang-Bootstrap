@@ -1,0 +1,73 @@
+# page: /src/main.ck
+
+0
+42
+1_000
+1_000_000
+3.14
+0.0
+3.141_592
+12_345.678_901
+42.
+0..10
+
+# expected: tokens
+
+/src/main.ck:
+  [0..1]   IntLit        "0"
+  [1..2]   Newline       "\n"
+  [2..4]   IntLit        "42"
+  [4..5]   Newline       "\n"
+  [5..10]   IntLit        "1_000"
+  [10..11]   Newline       "\n"
+  [11..20]   IntLit        "1_000_000"
+  [20..21]   Newline       "\n"
+  [21..25]   FloatLit      "3.14"
+  [25..26]   Newline       "\n"
+  [26..29]   FloatLit      "0.0"
+  [29..30]   Newline       "\n"
+  [30..39]   FloatLit      "3.141_592"
+  [39..40]   Newline       "\n"
+  [40..54]   FloatLit      "12_345.678_901"
+  [54..55]   Newline       "\n"
+  [55..57]   IntLit        "42"
+  [57..58]   Dot           "."
+  [58..59]   Newline       "\n"
+  [59..60]   IntLit        "0"
+  [60..62]   DotDot        ".."
+  [62..64]   IntLit        "10"
+  [64..65]   Newline       "\n"
+  [65..65]   Eof
+
+# expected: cst
+
+/src/main.ck:
+SourceFile [0..65]
+  Error [0..65]
+    [0..1]   IntLit        "0"
+    [1..2]   Newline       "\n"
+    [2..4]   IntLit        "42"
+    [4..5]   Newline       "\n"
+    [5..10]   IntLit        "1_000"
+    [10..11]   Newline       "\n"
+    [11..20]   IntLit        "1_000_000"
+    [20..21]   Newline       "\n"
+    [21..25]   FloatLit      "3.14"
+    [25..26]   Newline       "\n"
+    [26..29]   FloatLit      "0.0"
+    [29..30]   Newline       "\n"
+    [30..39]   FloatLit      "3.141_592"
+    [39..40]   Newline       "\n"
+    [40..54]   FloatLit      "12_345.678_901"
+    [54..55]   Newline       "\n"
+    [55..57]   IntLit        "42"
+    [57..58]   Dot           "."
+    [58..59]   Newline       "\n"
+    [59..60]   IntLit        "0"
+    [60..62]   DotDot        ".."
+    [62..64]   IntLit        "10"
+    [64..65]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]

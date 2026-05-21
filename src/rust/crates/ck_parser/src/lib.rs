@@ -331,9 +331,10 @@ mod tests {
 
     #[test]
     fn lexer_diagnostics_pass_through() {
-        // `0x1F` is E0008 from the lexer; the parser still runs and
-        // emits E0009 because the file doesn't start with `mod`.
-        let out = parse_str("0x1F\n");
+        // `1e10` is E0008 from the lexer (exponent notation is not in v0);
+        // the parser still runs and emits E0009 because the file doesn't
+        // start with `mod`. Both codes must surface together.
+        let out = parse_str("1e10\n");
         let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
         assert!(codes.contains(&"E0008"));
         assert!(codes.contains(&"E0009"));

@@ -1,0 +1,57 @@
+# page: /src/main.ck
+
+""
+"hello"
+"a\\b"
+"a\nb"
+"a\tb"
+"a\rb"
+"a\0b"
+"a\"b"
+
+# expected: tokens
+
+/src/main.ck:
+  [0..2]   StringLit     "\"\""
+  [2..3]   Newline       "\n"
+  [3..10]   StringLit     "\"hello\""
+  [10..11]   Newline       "\n"
+  [11..17]   StringLit     "\"a\\\\b\""
+  [17..18]   Newline       "\n"
+  [18..24]   StringLit     "\"a\\nb\""
+  [24..25]   Newline       "\n"
+  [25..31]   StringLit     "\"a\\tb\""
+  [31..32]   Newline       "\n"
+  [32..38]   StringLit     "\"a\\rb\""
+  [38..39]   Newline       "\n"
+  [39..45]   StringLit     "\"a\\0b\""
+  [45..46]   Newline       "\n"
+  [46..52]   StringLit     "\"a\\\"b\""
+  [52..53]   Newline       "\n"
+  [53..53]   Eof
+
+# expected: cst
+
+/src/main.ck:
+SourceFile [0..53]
+  Error [0..53]
+    [0..2]   StringLit     "\"\""
+    [2..3]   Newline       "\n"
+    [3..10]   StringLit     "\"hello\""
+    [10..11]   Newline       "\n"
+    [11..17]   StringLit     "\"a\\\\b\""
+    [17..18]   Newline       "\n"
+    [18..24]   StringLit     "\"a\\nb\""
+    [24..25]   Newline       "\n"
+    [25..31]   StringLit     "\"a\\tb\""
+    [31..32]   Newline       "\n"
+    [32..38]   StringLit     "\"a\\rb\""
+    [38..39]   Newline       "\n"
+    [39..45]   StringLit     "\"a\\0b\""
+    [45..46]   Newline       "\n"
+    [46..52]   StringLit     "\"a\\\"b\""
+    [52..53]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]

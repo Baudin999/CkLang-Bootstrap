@@ -23,7 +23,8 @@
 //! | E0005 | unterminated character literal                                |
 //! | E0006 | empty character literal                                       |
 //! | E0007 | multi-character character literal                             |
-//! | E0008 | extended numeric literal not yet supported                    |
+//! | E0008 | extended numeric literal not yet supported (suffix, exponent) |
+//! | E0011 | malformed numeric literal                                     |
 //!
 //! Codes are stable contract; see `docs/impl/02-lexer.md` for the canonical
 //! table.
@@ -382,20 +383,136 @@ impl<'src> Lexer<'src> {
         SyntaxKind::Error
     }
 
-    /// Decimal int or float. A `.` is consumed into the literal only when
-    /// followed by another digit (`3.14`); a trailing dot like `42.` is
-    /// `IntLit` `Dot`, matching the doc's "digit on both sides" rule.
+    /// Numeric literal: decimal int / float, hex (`0x`), binary (`0b`), or
+    /// octal (`0o`). Lowercase prefix only — `0X1F` falls through to the
+    /// decimal path and triggers E0008 ("unsupported form").
     ///
-    /// After the digits, an immediately-following ident-continue byte
-    /// (`_`, `a-z`, `A-Z`) signals an extended numeric literal that v0
-    /// does not support (hex `0x1F`, exponent `1e10`, suffix `42u32`,
-    /// underscore-separator `1_000`). The lexer swallows the whole run
-    /// as one Error token with E0008.
+    /// Underscore separators are allowed only between two digits of the
+    /// same base (`1_000`, `0xCAFE_BABE`, `3.141_592`). Leading, trailing,
+    /// or consecutive underscores produce E0011.
+    ///
+    /// A trailing `.` (`42.`) is `IntLit` `Dot` — the float branch requires
+    /// a digit on both sides of the dot. Exponents (`1e10`) and type
+    /// suffixes (`42u32`) are not v0 and produce E0008.
     fn scan_number_lit(&mut self, start: usize) -> SyntaxKind {
-        while self.pos < self.src.len() && self.src[self.pos].is_ascii_digit() {
-            self.pos += 1;
+        // Lowercase base prefix dispatch. `0` followed by `x`/`b`/`o`
+        // selects the based-int scanner; everything else (including
+        // uppercase `0X`/`0B`/`0O`) falls through to the decimal path so
+        // a single E0008 catches all "unsupported numeric form" cases.
+        if self.src[self.pos] == b'0' && self.pos + 1 < self.src.len() {
+            let base = match self.src[self.pos + 1] {
+                b'x' => Some(NumBase::Hex),
+                b'b' => Some(NumBase::Bin),
+                b'o' => Some(NumBase::Oct),
+                _ => None,
+            };
+            if let Some(base) = base {
+                return self.scan_based_int(start, base);
+            }
+        }
+        self.scan_decimal_number(start)
+    }
+
+    /// Scan a `0x` / `0b` / `0o` integer body. Called with `self.pos`
+    /// pointing at the leading `0`; consumes the prefix internally.
+    fn scan_based_int(&mut self, start: usize, base: NumBase) -> SyntaxKind {
+        self.pos += 2; // consume `0x` / `0b` / `0o`
+
+        let mut digit_count: usize = 0;
+        let mut malformed: Option<&'static str> = None;
+
+        loop {
+            if self.pos >= self.src.len() {
+                break;
+            }
+            let b = self.src[self.pos];
+            if base.is_digit(b) {
+                self.pos += 1;
+                digit_count += 1;
+                continue;
+            }
+            if b == b'_' {
+                if digit_count > 0
+                    && self.pos + 1 < self.src.len()
+                    && base.is_digit(self.src[self.pos + 1])
+                {
+                    self.pos += 2;
+                    digit_count += 1;
+                    continue;
+                }
+                malformed = Some(if digit_count == 0 {
+                    "underscore separator must be preceded by a digit"
+                } else if self.pos + 1 < self.src.len() && self.src[self.pos + 1] == b'_' {
+                    "consecutive underscores are not allowed"
+                } else {
+                    "cannot end with an underscore separator"
+                });
+                break;
+            }
+            if is_ident_continue(b) {
+                // Non-base digit (e.g. `G` in hex) or trailing suffix.
+                malformed = Some("invalid digit");
+                break;
+            }
+            break;
         }
 
+        if let Some(reason) = malformed {
+            self.sweep_to_literal_end();
+            let span = Span::new(
+                self.file,
+                BytePos(clamp_to_u32(start)),
+                BytePos(clamp_to_u32(self.pos)),
+            );
+            self.diagnostics.push(Diagnostic::error(
+                "E0011",
+                format!("malformed {} literal: {reason}", base.name()),
+                span,
+            ));
+            return SyntaxKind::Error;
+        }
+
+        if digit_count == 0 {
+            let span = Span::new(
+                self.file,
+                BytePos(clamp_to_u32(start)),
+                BytePos(clamp_to_u32(self.pos)),
+            );
+            self.diagnostics.push(Diagnostic::error(
+                "E0011",
+                format!(
+                    "{} literal `{}` requires at least one digit after the prefix",
+                    base.name(),
+                    base.prefix_str(),
+                ),
+                span,
+            ));
+            return SyntaxKind::Error;
+        }
+
+        SyntaxKind::IntLit
+    }
+
+    fn scan_decimal_number(&mut self, start: usize) -> SyntaxKind {
+        if let Err(reason) = self.consume_dec_digit_run() {
+            self.sweep_to_literal_end();
+            let span = Span::new(
+                self.file,
+                BytePos(clamp_to_u32(start)),
+                BytePos(clamp_to_u32(self.pos)),
+            );
+            self.diagnostics.push(Diagnostic::error(
+                "E0011",
+                format!("malformed numeric literal: {reason}"),
+                span,
+            ));
+            return SyntaxKind::Error;
+        }
+
+        // Float branch requires a digit on BOTH sides of the dot:
+        // `42.` → `IntLit Dot`, `3.14` → `FloatLit`, `0..10` → range. A `_`
+        // immediately after the dot does not start a float either, so
+        // `3._x` is `IntLit Dot Ident`.
         let mut is_float = false;
         if self.pos + 1 < self.src.len()
             && self.src[self.pos] == b'.'
@@ -403,20 +520,29 @@ impl<'src> Lexer<'src> {
         {
             is_float = true;
             self.pos += 1; // consume `.`
-            while self.pos < self.src.len() && self.src[self.pos].is_ascii_digit() {
-                self.pos += 1;
+            if let Err(reason) = self.consume_dec_digit_run() {
+                self.sweep_to_literal_end();
+                let span = Span::new(
+                    self.file,
+                    BytePos(clamp_to_u32(start)),
+                    BytePos(clamp_to_u32(self.pos)),
+                );
+                self.diagnostics.push(Diagnostic::error(
+                    "E0011",
+                    format!("malformed numeric literal: {reason}"),
+                    span,
+                ));
+                return SyntaxKind::Error;
             }
         }
 
-        // Catch extended-literal forms eagerly so the user sees a lexer
-        // diagnostic instead of a cryptic downstream parse error. The
-        // trigger byte must be a letter or `_` (digits would have been
-        // consumed by the int/float scan above); once triggered, the
-        // entire ident-continue run is part of the bad literal.
+        // Catch extended-literal forms (suffix `42u32`, exponent `1e10`,
+        // uppercase base prefix `0X1F`) eagerly so the user sees a lexer
+        // diagnostic instead of a cryptic downstream parse error. Trigger
+        // is a letter or `_` immediately after the digit run; the whole
+        // ident-continue tail folds into the bad-literal span.
         if self.pos < self.src.len() && is_extended_numeric_start(self.src[self.pos]) {
-            while self.pos < self.src.len() && is_ident_continue(self.src[self.pos]) {
-                self.pos += 1;
-            }
+            self.sweep_to_literal_end();
             let span = Span::new(
                 self.file,
                 BytePos(clamp_to_u32(start)),
@@ -424,7 +550,7 @@ impl<'src> Lexer<'src> {
             );
             self.diagnostics.push(Diagnostic::error(
                 "E0008",
-                "extended numeric literal not yet supported (only decimal `42` and `3.14` are in v0)",
+                "extended numeric literal not yet supported (type suffixes like `42u32`, exponent notation like `1e10`, and uppercase base prefixes like `0X1F` are not in v0)",
                 span,
             ));
             return SyntaxKind::Error;
@@ -434,6 +560,45 @@ impl<'src> Lexer<'src> {
             SyntaxKind::FloatLit
         } else {
             SyntaxKind::IntLit
+        }
+    }
+
+    /// Consume `digit (digit | '_' digit)*` of decimal digits. Caller
+    /// guarantees `self.src[self.pos]` is an ASCII digit. On success `pos`
+    /// advances past the run; on failure it stops AT the offending
+    /// underscore so the caller can sweep up the rest of the literal for
+    /// the diagnostic span.
+    fn consume_dec_digit_run(&mut self) -> Result<(), &'static str> {
+        self.pos += 1; // consume the leading digit
+        loop {
+            if self.pos >= self.src.len() {
+                return Ok(());
+            }
+            let b = self.src[self.pos];
+            if b.is_ascii_digit() {
+                self.pos += 1;
+                continue;
+            }
+            if b == b'_' {
+                if self.pos + 1 < self.src.len() && self.src[self.pos + 1].is_ascii_digit() {
+                    self.pos += 2;
+                    continue;
+                }
+                return Err(
+                    if self.pos + 1 < self.src.len() && self.src[self.pos + 1] == b'_' {
+                        "consecutive underscores are not allowed"
+                    } else {
+                        "cannot end with an underscore separator"
+                    },
+                );
+            }
+            return Ok(());
+        }
+    }
+
+    fn sweep_to_literal_end(&mut self) {
+        while self.pos < self.src.len() && is_ident_continue(self.src[self.pos]) {
+            self.pos += 1;
         }
     }
 
@@ -675,6 +840,39 @@ impl<'src> Lexer<'src> {
 enum StringKind {
     DoubleQuoted,
     SingleQuoted,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum NumBase {
+    Hex,
+    Bin,
+    Oct,
+}
+
+impl NumBase {
+    const fn is_digit(self, b: u8) -> bool {
+        match self {
+            Self::Hex => b.is_ascii_hexdigit(),
+            Self::Bin => matches!(b, b'0' | b'1'),
+            Self::Oct => matches!(b, b'0'..=b'7'),
+        }
+    }
+
+    const fn prefix_str(self) -> &'static str {
+        match self {
+            Self::Hex => "0x",
+            Self::Bin => "0b",
+            Self::Oct => "0o",
+        }
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Hex => "hex",
+            Self::Bin => "binary",
+            Self::Oct => "octal",
+        }
+    }
 }
 
 const fn is_ident_continue(b: u8) -> bool {
@@ -1153,13 +1351,112 @@ mod tests {
         );
     }
 
+    // -- Slice 4: number literal extensions (hex/bin/oct + underscores) --
+
     #[test]
-    fn hex_literal_is_extended_numeric_error() {
-        let out = lex(FileId(0), "0x1F");
+    fn hex_literal_basics() {
+        assert_eq!(kinds("0x1F"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+        assert_eq!(kinds("0xff"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+        assert_eq!(kinds("0xFF"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+        assert_eq!(kinds("0xCAFE"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+        assert_eq!(kinds("0x0"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn binary_literal_basics() {
+        assert_eq!(kinds("0b0"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+        assert_eq!(kinds("0b1010"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+        assert_eq!(
+            kinds("0b11111111"),
+            vec![SyntaxKind::IntLit, SyntaxKind::Eof]
+        );
+    }
+
+    #[test]
+    fn octal_literal_basics() {
+        assert_eq!(kinds("0o0"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+        assert_eq!(kinds("0o755"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+        assert_eq!(kinds("0o17"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn decimal_underscore_separators() {
+        assert_eq!(kinds("1_000"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+        assert_eq!(
+            kinds("1_000_000"),
+            vec![SyntaxKind::IntLit, SyntaxKind::Eof]
+        );
+        // float fractional part may also carry separators
+        assert_eq!(
+            kinds("3.141_592"),
+            vec![SyntaxKind::FloatLit, SyntaxKind::Eof]
+        );
+        assert_eq!(
+            kinds("12_345.678_901"),
+            vec![SyntaxKind::FloatLit, SyntaxKind::Eof]
+        );
+    }
+
+    #[test]
+    fn hex_underscore_separators() {
+        assert_eq!(
+            kinds("0xCAFE_BABE"),
+            vec![SyntaxKind::IntLit, SyntaxKind::Eof]
+        );
+        assert_eq!(
+            kinds("0b1111_0000"),
+            vec![SyntaxKind::IntLit, SyntaxKind::Eof]
+        );
+        assert_eq!(kinds("0o17_55"), vec![SyntaxKind::IntLit, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn empty_hex_body_diagnoses_e0011() {
+        let out = lex(FileId(0), "0x");
         assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
         assert_eq!(out.tokens[0].span.start, BytePos(0));
+        assert_eq!(out.tokens[0].span.end, BytePos(2));
+        assert_eq!(out.diagnostics.len(), 1);
+        assert_eq!(out.diagnostics[0].code, "E0011");
+    }
+
+    #[test]
+    fn invalid_hex_digit_diagnoses_e0011() {
+        // `G` is not a hex digit but is ident-continue; the whole bad run
+        // folds into one Error token.
+        let out = lex(FileId(0), "0xFG");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
         assert_eq!(out.tokens[0].span.end, BytePos(4));
-        assert_eq!(diags("0x1F"), vec!["E0008"]);
+        assert_eq!(out.diagnostics[0].code, "E0011");
+    }
+
+    #[test]
+    fn underscore_immediately_after_prefix_is_e0011() {
+        let out = lex(FileId(0), "0x_FF");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0011");
+    }
+
+    #[test]
+    fn double_underscore_in_int_is_e0011() {
+        let out = lex(FileId(0), "1__0");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.tokens[0].span.end, BytePos(4));
+        assert_eq!(out.diagnostics[0].code, "E0011");
+    }
+
+    #[test]
+    fn trailing_underscore_in_int_is_e0011() {
+        let out = lex(FileId(0), "1_");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0011");
+    }
+
+    #[test]
+    fn trailing_underscore_in_float_fraction_is_e0011() {
+        let out = lex(FileId(0), "1.5_");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0011");
     }
 
     #[test]
@@ -1173,8 +1470,123 @@ mod tests {
     }
 
     #[test]
-    fn underscore_separator_is_extended_numeric_error() {
-        assert_eq!(diags("1_000"), vec!["E0008"]);
+    fn uppercase_prefix_is_extended_numeric_error() {
+        // `0X1F` is not recognized as a hex prefix; the `0` is an `IntLit`
+        // and the trailing `X1F` triggers the suffix path → E0008.
+        assert_eq!(diags("0X1F"), vec!["E0008"]);
+        assert_eq!(diags("0B10"), vec!["E0008"]);
+    }
+
+    #[test]
+    fn leading_underscore_before_digit_is_ident_not_numeric() {
+        // `_1` enters the underscore-or-ident scanner; it is one Ident.
+        assert_eq!(kinds("_1"), vec![SyntaxKind::Ident, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn dot_in_hex_does_not_form_a_float() {
+        // `0xFF.5` lexes as IntLit Dot IntLit — there is no hex-float
+        // in v0; the `.` is just a Dot punctuator.
+        assert_eq!(
+            kinds("0xFF.5"),
+            vec![
+                SyntaxKind::IntLit,
+                SyntaxKind::Dot,
+                SyntaxKind::IntLit,
+                SyntaxKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn hex_then_dotdot_then_hex() {
+        // `0xFF..0xAA` is the half-open range with hex bounds.
+        assert_eq!(
+            kinds("0xFF..0xAA"),
+            vec![
+                SyntaxKind::IntLit,
+                SyntaxKind::DotDot,
+                SyntaxKind::IntLit,
+                SyntaxKind::Eof,
+            ]
+        );
+    }
+
+    // -- Slice 4: explicit literal-contract tests --
+    // `EmptyString` vs `String` is a type-level split (types.md). The lexer
+    // emits one `StringLit` either way; these tests pin that contract.
+
+    #[test]
+    fn empty_string_lexes_as_string_lit() {
+        let out = lex(FileId(0), "\"\"");
+        assert_eq!(
+            out.tokens.iter().map(|t| t.kind).collect::<Vec<_>>(),
+            vec![SyntaxKind::StringLit, SyntaxKind::Eof],
+        );
+        assert_eq!(out.tokens[0].span.start, BytePos(0));
+        assert_eq!(out.tokens[0].span.end, BytePos(2));
+        assert!(out.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn non_empty_string_lexes_as_string_lit() {
+        let out = lex(FileId(0), r#""hello""#);
+        assert_eq!(out.tokens[0].kind, SyntaxKind::StringLit);
+        assert!(out.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn each_conservative_string_escape_individually() {
+        for src in [
+            r#""a\\b""#,
+            r#""a\nb""#,
+            r#""a\tb""#,
+            r#""a\rb""#,
+            r#""a\0b""#,
+            r#""a\"b""#,
+        ] {
+            let out = lex(FileId(0), src);
+            assert_eq!(
+                out.tokens[0].kind,
+                SyntaxKind::StringLit,
+                "expected StringLit for {src}"
+            );
+            assert!(out.diagnostics.is_empty(), "unexpected diags for {src}");
+        }
+    }
+
+    #[test]
+    fn boolean_literals_have_dedicated_kinds() {
+        // Booleans are NOT `Ident` — the lexer emits `TrueKw` / `FalseKw`.
+        // The parser/type-checker treat these as boolean-literal expressions.
+        assert_eq!(kinds("true"), vec![SyntaxKind::TrueKw, SyntaxKind::Eof]);
+        assert_eq!(kinds("false"), vec![SyntaxKind::FalseKw, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn boolean_prefixes_are_idents() {
+        // `truely`, `truthy`, `falseness` all start with `true`/`false` but
+        // are single identifiers, not Keyword + Ident.
+        for src in ["truely", "truthy", "falseness", "falsework"] {
+            assert_eq!(
+                kinds(src),
+                vec![SyntaxKind::Ident, SyntaxKind::Eof],
+                "expected one Ident token for {src}"
+            );
+        }
+    }
+
+    #[test]
+    fn char_literal_with_multibyte_utf8_scalar() {
+        // The lexer treats one UTF-8 codepoint as one character. `'é'`
+        // (two bytes) is a single CharLit; the parser/type-checker can
+        // later validate it's a valid Unicode scalar.
+        let out = lex(FileId(0), "'é'");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::CharLit);
+        assert_eq!(out.tokens[0].span.start, BytePos(0));
+        // 1 byte for `'` + 2 bytes for `é` + 1 byte for `'` = 4 bytes
+        assert_eq!(out.tokens[0].span.end, BytePos(4));
+        assert!(out.diagnostics.is_empty());
     }
 
     #[test]

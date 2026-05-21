@@ -96,12 +96,25 @@ Adjacent `///` lines are not joined by the lexer; that grouping is the parser's 
 
 ## Number literals
 
-Locked: integer and float literals exist. Concrete syntax (decimal/hex/binary/octal? underscores as separators? scientific notation? type suffixes like `42u32`?) is open in the design docs. The lexer accepts the conservative set for v0:
+The v0 numeric grammar:
 
-- Decimal integers: `42`, `1000000`.
-- Decimal floats: `3.14`, `2.0`. Requires a digit on both sides of the dot.
+- **Decimal integers:** `42`, `1_000_000`.
+- **Decimal floats:** `3.14`, `2.0`, `3.141_592`. Requires a digit on both sides of the dot — `42.` is `IntLit Dot`, never a float.
+- **Hexadecimal integers:** `0x1F`, `0xCAFE_BABE`. Lowercase prefix only.
+- **Binary integers:** `0b1010`, `0b1111_0000`. Lowercase prefix only.
+- **Octal integers:** `0o755`, `0o17_55`. Lowercase prefix only.
 
-Hex/binary/octal/underscore-separators/exponent-notation/type-suffixes are not in v0. The lexer emits an `Error` token with a diagnostic pointing at the design conversation. Accepting them implicitly would lock syntax that should be a deliberate decision.
+Underscore separators are allowed between two digits of the same base, including the fractional part of a float. Leading (`_1`), trailing (`1_`), consecutive (`1__0`), or immediately-after-prefix (`0x_FF`) underscores are an `E0011` malformed-literal error.
+
+Uppercase base prefixes (`0X1F`, `0B10`, `0O17`) fall through to the decimal path and surface as `E0008` "unsupported form". The lowercase-only rule is uniform with the rest of the grammar and avoids a second valid spelling for the same value.
+
+**Out of v0 (each produces `E0008`):**
+
+- Type suffixes: `42u32`, `1.0f64`.
+- Exponent notation: `1e10`, `1.5e-3`.
+- Uppercase base prefixes: `0X1F` (as above).
+
+Accepting any of those implicitly would lock syntax that should be a deliberate decision; they will return when `types.md` revises the numeric tower (`Int` vs `i32` etc.).
 
 ## String literals
 
@@ -138,13 +151,14 @@ Lexer diagnostics are part of the stable public contract: `.cktest` goldens asse
 | E0005 | unterminated character literal                                           | from opening `'` to recovery point  |
 | E0006 | empty character literal (`''`)                                           | the two-byte literal                |
 | E0007 | multi-character character literal                                        | the whole `'...'` literal           |
-| E0008 | extended numeric literal not yet supported (hex, exponent, suffix, etc.) | from the leading digit through the trailing ident-continue run |
+| E0008 | extended numeric literal not yet supported (type suffix, exponent, uppercase base prefix) | from the leading digit through the trailing ident-continue run |
+| E0011 | malformed numeric literal (bad underscore placement, missing/invalid base-body digit) | from the leading digit through the trailing ident-continue run |
 
 `\"` and `\'` are accepted only in the matching context (string vs char). The other-context use produces E0004; that asymmetry will revisit if the unified escape table eventually accepts both everywhere.
 
 ## Open questions
 
-- Full number-literal grammar — locks via a types.md revision. The conservative v0 set (`42`, `3.14`) is locked; `0x`, `1e10`, `42u32`, `1_000` all currently produce E0008.
+- Full number-literal grammar — partially locked. v0 accepts decimal/hex/binary/octal integers (lowercase prefix only), decimal floats, and underscore separators between digits in all bases. Exponent notation, type suffixes, and uppercase prefixes remain `E0008`; they unlock with the next `types.md` revision.
 - Full string-escape table — locks via a types.md or strings.md doc. The v0 set is `\\`, `\"`, `\'` (context-restricted), `\n`, `\t`, `\r`, `\0`.
 - Nested block comments — small design conversation.
 - `Newline` vs `Whitespace` merge — gated on parser locking the newline-sensitivity decision.

@@ -1,0 +1,71 @@
+# page: /src/main.ck
+
+0x
+0xG
+0x_FF
+0xFF_
+1_
+1__0
+1.5_
+0b2
+0o9
+
+# expected: tokens
+
+/src/main.ck:
+  [0..2]   Error         "0x"
+  [2..3]   Newline       "\n"
+  [3..6]   Error         "0xG"
+  [6..7]   Newline       "\n"
+  [7..12]   Error         "0x_FF"
+  [12..13]   Newline       "\n"
+  [13..18]   Error         "0xFF_"
+  [18..19]   Newline       "\n"
+  [19..21]   Error         "1_"
+  [21..22]   Newline       "\n"
+  [22..26]   Error         "1__0"
+  [26..27]   Newline       "\n"
+  [27..31]   Error         "1.5_"
+  [31..32]   Newline       "\n"
+  [32..35]   Error         "0b2"
+  [35..36]   Newline       "\n"
+  [36..39]   Error         "0o9"
+  [39..40]   Newline       "\n"
+  [40..40]   Eof
+
+# expected: cst
+
+/src/main.ck:
+SourceFile [0..40]
+  Error [0..40]
+    [0..2]   Error         "0x"
+    [2..3]   Newline       "\n"
+    [3..6]   Error         "0xG"
+    [6..7]   Newline       "\n"
+    [7..12]   Error         "0x_FF"
+    [12..13]   Newline       "\n"
+    [13..18]   Error         "0xFF_"
+    [18..19]   Newline       "\n"
+    [19..21]   Error         "1_"
+    [21..22]   Newline       "\n"
+    [22..26]   Error         "1__0"
+    [26..27]   Newline       "\n"
+    [27..31]   Error         "1.5_"
+    [31..32]   Newline       "\n"
+    [32..35]   Error         "0b2"
+    [35..36]   Newline       "\n"
+    [36..39]   Error         "0o9"
+    [39..40]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0011]: hex literal `0x` requires at least one digit after the prefix [file=/src/main.ck bytes=0..2]
+error[E0011]: malformed hex literal: invalid digit [file=/src/main.ck bytes=3..6]
+error[E0011]: malformed hex literal: underscore separator must be preceded by a digit [file=/src/main.ck bytes=7..12]
+error[E0011]: malformed hex literal: cannot end with an underscore separator [file=/src/main.ck bytes=13..18]
+error[E0011]: malformed numeric literal: cannot end with an underscore separator [file=/src/main.ck bytes=19..21]
+error[E0011]: malformed numeric literal: consecutive underscores are not allowed [file=/src/main.ck bytes=22..26]
+error[E0011]: malformed numeric literal: cannot end with an underscore separator [file=/src/main.ck bytes=27..31]
+error[E0011]: malformed binary literal: invalid digit [file=/src/main.ck bytes=32..35]
+error[E0011]: malformed octal literal: invalid digit [file=/src/main.ck bytes=36..39]
+error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]

@@ -1,0 +1,42 @@
+# page: /src/main.ck
+
+0o0
+0o7
+0o17
+0o755
+0o17_55
+
+# expected: tokens
+
+/src/main.ck:
+  [0..3]   IntLit        "0o0"
+  [3..4]   Newline       "\n"
+  [4..7]   IntLit        "0o7"
+  [7..8]   Newline       "\n"
+  [8..12]   IntLit        "0o17"
+  [12..13]   Newline       "\n"
+  [13..18]   IntLit        "0o755"
+  [18..19]   Newline       "\n"
+  [19..26]   IntLit        "0o17_55"
+  [26..27]   Newline       "\n"
+  [27..27]   Eof
+
+# expected: cst
+
+/src/main.ck:
+SourceFile [0..27]
+  Error [0..27]
+    [0..3]   IntLit        "0o0"
+    [3..4]   Newline       "\n"
+    [4..7]   IntLit        "0o7"
+    [7..8]   Newline       "\n"
+    [8..12]   IntLit        "0o17"
+    [12..13]   Newline       "\n"
+    [13..18]   IntLit        "0o755"
+    [18..19]   Newline       "\n"
+    [19..26]   IntLit        "0o17_55"
+    [26..27]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]
