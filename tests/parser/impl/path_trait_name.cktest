@@ -1,0 +1,118 @@
+# page: /src/Wrap.ck
+
+mod Wrap
+
+impl std::Show<Point> {
+  fn show(p: Point) -> String { p.x }
+}
+
+# expected: tokens
+
+/src/Wrap.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..8]   Ident         "Wrap"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  [10..14]   Impl          "impl"
+  [14..15]   Whitespace    " "
+  [15..18]   Ident         "std"
+  [18..20]   Colon2        "::"
+  [20..24]   Ident         "Show"
+  [24..25]   LAngle        "<"
+  [25..30]   Ident         "Point"
+  [30..31]   RAngle        ">"
+  [31..32]   Whitespace    " "
+  [32..33]   LBrace        "{"
+  [33..34]   Newline       "\n"
+  [34..36]   Whitespace    "  "
+  [36..38]   Fn            "fn"
+  [38..39]   Whitespace    " "
+  [39..43]   Ident         "show"
+  [43..44]   LParen        "("
+  [44..45]   Ident         "p"
+  [45..46]   Colon         ":"
+  [46..47]   Whitespace    " "
+  [47..52]   Ident         "Point"
+  [52..53]   RParen        ")"
+  [53..54]   Whitespace    " "
+  [54..56]   Arrow         "->"
+  [56..57]   Whitespace    " "
+  [57..63]   Ident         "String"
+  [63..64]   Whitespace    " "
+  [64..65]   LBrace        "{"
+  [65..66]   Whitespace    " "
+  [66..67]   Ident         "p"
+  [67..68]   Dot           "."
+  [68..69]   Ident         "x"
+  [69..70]   Whitespace    " "
+  [70..71]   RBrace        "}"
+  [71..72]   Newline       "\n"
+  [72..73]   RBrace        "}"
+  [73..74]   Newline       "\n"
+  [74..74]   Eof
+
+# expected: cst
+
+/src/Wrap.ck:
+SourceFile [0..74]
+  ModuleHeader [0..8]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..8]   Ident         "Wrap"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  ImplDecl [10..73]
+    [10..14]   Impl          "impl"
+    [14..15]   Whitespace    " "
+    TypePath [15..24]
+      [15..18]   Ident         "std"
+      [18..20]   Colon2        "::"
+      [20..24]   Ident         "Show"
+    GenericArgs [24..31]
+      [24..25]   LAngle        "<"
+      TypeExpr [25..30]
+        TypePath [25..30]
+          [25..30]   Ident         "Point"
+      [30..31]   RAngle        ">"
+    [31..32]   Whitespace    " "
+    [32..33]   LBrace        "{"
+    [33..34]   Newline       "\n"
+    [34..36]   Whitespace    "  "
+    FnDecl [36..71]
+      [36..38]   Fn            "fn"
+      [38..39]   Whitespace    " "
+      [39..43]   Ident         "show"
+      ParamList [43..53]
+        [43..44]   LParen        "("
+        Param [44..52]
+          [44..45]   Ident         "p"
+          [45..46]   Colon         ":"
+          [46..47]   Whitespace    " "
+          TypeExpr [47..52]
+            TypePath [47..52]
+              [47..52]   Ident         "Point"
+        [52..53]   RParen        ")"
+      ReturnType [53..63]
+        [53..54]   Whitespace    " "
+        [54..56]   Arrow         "->"
+        [56..57]   Whitespace    " "
+        TypeExpr [57..63]
+          TypePath [57..63]
+            [57..63]   Ident         "String"
+      Block [63..71]
+        [63..64]   Whitespace    " "
+        [64..65]   LBrace        "{"
+        [65..66]   Whitespace    " "
+        [66..67]   Ident         "p"
+        [67..68]   Dot           "."
+        [68..69]   Ident         "x"
+        [69..70]   Whitespace    " "
+        [70..71]   RBrace        "}"
+    [71..72]   Newline       "\n"
+    [72..73]   RBrace        "}"
+  [73..74]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

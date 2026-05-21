@@ -1,0 +1,168 @@
+# page: /src/Iter.ck
+
+mod Iter
+
+impl Iter<MyIter, u32> {
+  fn next(it: MyIter) -> Option<u32> { None }
+  fn empty() -> MyIter { x }
+}
+
+# expected: tokens
+
+/src/Iter.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..8]   Ident         "Iter"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  [10..14]   Impl          "impl"
+  [14..15]   Whitespace    " "
+  [15..19]   Ident         "Iter"
+  [19..20]   LAngle        "<"
+  [20..26]   Ident         "MyIter"
+  [26..27]   Comma         ","
+  [27..28]   Whitespace    " "
+  [28..31]   Ident         "u32"
+  [31..32]   RAngle        ">"
+  [32..33]   Whitespace    " "
+  [33..34]   LBrace        "{"
+  [34..35]   Newline       "\n"
+  [35..37]   Whitespace    "  "
+  [37..39]   Fn            "fn"
+  [39..40]   Whitespace    " "
+  [40..44]   Ident         "next"
+  [44..45]   LParen        "("
+  [45..47]   Ident         "it"
+  [47..48]   Colon         ":"
+  [48..49]   Whitespace    " "
+  [49..55]   Ident         "MyIter"
+  [55..56]   RParen        ")"
+  [56..57]   Whitespace    " "
+  [57..59]   Arrow         "->"
+  [59..60]   Whitespace    " "
+  [60..66]   Ident         "Option"
+  [66..67]   LAngle        "<"
+  [67..70]   Ident         "u32"
+  [70..71]   RAngle        ">"
+  [71..72]   Whitespace    " "
+  [72..73]   LBrace        "{"
+  [73..74]   Whitespace    " "
+  [74..78]   Ident         "None"
+  [78..79]   Whitespace    " "
+  [79..80]   RBrace        "}"
+  [80..81]   Newline       "\n"
+  [81..83]   Whitespace    "  "
+  [83..85]   Fn            "fn"
+  [85..86]   Whitespace    " "
+  [86..91]   Ident         "empty"
+  [91..92]   LParen        "("
+  [92..93]   RParen        ")"
+  [93..94]   Whitespace    " "
+  [94..96]   Arrow         "->"
+  [96..97]   Whitespace    " "
+  [97..103]   Ident         "MyIter"
+  [103..104]   Whitespace    " "
+  [104..105]   LBrace        "{"
+  [105..106]   Whitespace    " "
+  [106..107]   Ident         "x"
+  [107..108]   Whitespace    " "
+  [108..109]   RBrace        "}"
+  [109..110]   Newline       "\n"
+  [110..111]   RBrace        "}"
+  [111..112]   Newline       "\n"
+  [112..112]   Eof
+
+# expected: cst
+
+/src/Iter.ck:
+SourceFile [0..112]
+  ModuleHeader [0..8]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..8]   Ident         "Iter"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  ImplDecl [10..111]
+    [10..14]   Impl          "impl"
+    [14..15]   Whitespace    " "
+    TypePath [15..19]
+      [15..19]   Ident         "Iter"
+    GenericArgs [19..32]
+      [19..20]   LAngle        "<"
+      TypeExpr [20..26]
+        TypePath [20..26]
+          [20..26]   Ident         "MyIter"
+      [26..27]   Comma         ","
+      [27..28]   Whitespace    " "
+      TypeExpr [28..31]
+        TypePath [28..31]
+          [28..31]   Ident         "u32"
+      [31..32]   RAngle        ">"
+    [32..33]   Whitespace    " "
+    [33..34]   LBrace        "{"
+    [34..35]   Newline       "\n"
+    [35..37]   Whitespace    "  "
+    FnDecl [37..80]
+      [37..39]   Fn            "fn"
+      [39..40]   Whitespace    " "
+      [40..44]   Ident         "next"
+      ParamList [44..56]
+        [44..45]   LParen        "("
+        Param [45..55]
+          [45..47]   Ident         "it"
+          [47..48]   Colon         ":"
+          [48..49]   Whitespace    " "
+          TypeExpr [49..55]
+            TypePath [49..55]
+              [49..55]   Ident         "MyIter"
+        [55..56]   RParen        ")"
+      ReturnType [56..71]
+        [56..57]   Whitespace    " "
+        [57..59]   Arrow         "->"
+        [59..60]   Whitespace    " "
+        TypeExpr [60..71]
+          TypePath [60..66]
+            [60..66]   Ident         "Option"
+          GenericArgs [66..71]
+            [66..67]   LAngle        "<"
+            TypeExpr [67..70]
+              TypePath [67..70]
+                [67..70]   Ident         "u32"
+            [70..71]   RAngle        ">"
+      Block [71..80]
+        [71..72]   Whitespace    " "
+        [72..73]   LBrace        "{"
+        [73..74]   Whitespace    " "
+        [74..78]   Ident         "None"
+        [78..79]   Whitespace    " "
+        [79..80]   RBrace        "}"
+    [80..81]   Newline       "\n"
+    [81..83]   Whitespace    "  "
+    FnDecl [83..109]
+      [83..85]   Fn            "fn"
+      [85..86]   Whitespace    " "
+      [86..91]   Ident         "empty"
+      ParamList [91..93]
+        [91..92]   LParen        "("
+        [92..93]   RParen        ")"
+      ReturnType [93..103]
+        [93..94]   Whitespace    " "
+        [94..96]   Arrow         "->"
+        [96..97]   Whitespace    " "
+        TypeExpr [97..103]
+          TypePath [97..103]
+            [97..103]   Ident         "MyIter"
+      Block [103..109]
+        [103..104]   Whitespace    " "
+        [104..105]   LBrace        "{"
+        [105..106]   Whitespace    " "
+        [106..107]   Ident         "x"
+        [107..108]   Whitespace    " "
+        [108..109]   RBrace        "}"
+    [109..110]   Newline       "\n"
+    [110..111]   RBrace        "}"
+  [111..112]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

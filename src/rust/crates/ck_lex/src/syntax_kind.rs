@@ -199,6 +199,27 @@ pub enum SyntaxKind {
     /// via brace-balance; slice 8+ structures them into statements and
     /// a trailing expression per [syntax.md](../../../../docs/syntax.md).
     Block,
+    /// `trait Name <Generics>? { TraitMethod* }` top-level declaration
+    /// ([traits.md](../../../../docs/traits.md)). Slice 8. Trait type
+    /// parameters use ordinary generic names (no privileged `Self`,
+    /// locked 2026-05-21 per `todo.md`).
+    TraitDecl,
+    /// One method-signature slot inside a [`TraitDecl`] body. Shape is
+    /// `fn Name <Generics>? ( Params ) ReturnType? EffectClause?` — a
+    /// [`FnDecl`] minus the body. Captured as a distinct node (rather
+    /// than reusing [`FnDecl`]) because the trait-body slot rejects a
+    /// `Block`, and the AST projection wants `body()` to be absent by
+    /// construction rather than absent-by-error.
+    TraitMethod,
+    /// `impl TypePath <TypeArgs> { FnDecl* }` top-level declaration
+    /// ([traits.md#implementation](../../../../docs/traits.md#implementation)).
+    /// Slice 9. Every impl uses the unified `<TypeArgs>` form (todo #4
+    /// locked 2026-05-21); there is no `on` form and no privileged
+    /// `self`. Impl-body methods reuse [`FnDecl`] verbatim — an impl
+    /// method is a full function with a body, structurally identical
+    /// to a free function. The resolver distinguishes the two by
+    /// walking up to the enclosing node.
+    ImplDecl,
 
     // -- Error / sentinel --
     /// The `Error` variant is *intentionally* shared between token-error

@@ -11,15 +11,20 @@
 //! productions. Slice 7 adds the `FnDecl` production (signature with
 //! generics / params / return / effect clause plus a brace-balanced
 //! `Block` placeholder for the body); the production itself lives in
-//! `fn_decl.rs` to keep this file under the R3 line cap. The remaining
-//! locked top-level keywords (`const`, `effect`, `trait`, `test`,
-//! `actor`, `impl`) ship as placeholder parsers: they consume the
-//! keyword, brace-balance to the next top-level synchronization token,
-//! and emit an E0012 diagnostic so downstream stages can skip the
-//! region without losing parse coverage. The infrastructure (cursor,
-//! trivia skipping, builder, sync-set) is generic over the production
-//! set, so later slices replace placeholders without re-touching the
-//! cursor.
+//! `fn_decl.rs` to keep this file under the R3 line cap. Slice 8 adds
+//! the `TraitDecl` production (signature-only methods, no bodies) in
+//! `trait_decl.rs`; trait methods reuse the slice-7 param list /
+//! return type / effect clause productions verbatim. Slice 9 adds the
+//! `ImplDecl` production (unified `<T>` form per todo #4 locked
+//! 2026-05-21) in `impl_decl.rs`; impl-body methods reuse `FnDecl`
+//! verbatim. The remaining locked top-level keywords (`const`,
+//! `effect`, `test`, `actor`) ship as placeholder parsers: they
+//! consume the keyword, brace-balance to the next top-level
+//! synchronization token, and emit an E0012 diagnostic so downstream
+//! stages can skip the region without losing parse coverage. The
+//! infrastructure (cursor, trivia skipping, builder, sync-set) is
+//! generic over the production set, so later slices replace
+//! placeholders without re-touching the cursor.
 //!
 //! Parser-level diagnostic codes:
 //!
@@ -52,6 +57,16 @@
 //! | E0034 | expected effect name (identifier) after `effect`                 |
 //! | E0035 | expected `{` to open function body                               |
 //! | E0036 | expected `}` to close function body                              |
+//! | E0037 | expected trait name (identifier) after `trait`                   |
+//! | E0038 | expected `{` after trait header                                  |
+//! | E0039 | expected `}` to close trait body                                 |
+//! | E0040 | expected `fn` to start a trait method, or `}`                    |
+//! | E0041 | expected trait method name (identifier) after `fn`               |
+//! | E0042 | expected trait name (identifier) after `impl`                    |
+//! | E0043 | expected `<...>` type arguments after impl trait name            |
+//! | E0044 | expected `{` after impl header                                   |
+//! | E0045 | expected `}` to close impl body                                  |
+//! | E0046 | expected `fn` to start an impl method, or `}`                    |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -320,16 +335,16 @@ impl Parser {
                 SyntaxKind::Record => self.parse_record_decl(),
                 SyntaxKind::Data => self.parse_data_decl(),
                 SyntaxKind::Fn => self.parse_fn_decl(),
+                SyntaxKind::Trait => self.parse_trait_decl(),
+                SyntaxKind::Impl => self.parse_impl_decl(),
                 // Locked-but-not-yet-implemented decl keywords. Each
                 // recognizes its leading keyword and skips to the next
                 // synchronization point via brace balance. The full
                 // production replaces the placeholder in a later slice.
                 SyntaxKind::Const
                 | SyntaxKind::Effect
-                | SyntaxKind::Trait
                 | SyntaxKind::Test
                 | SyntaxKind::Actor
-                | SyntaxKind::Impl
                 | SyntaxKind::Mod => self.parse_placeholder_decl(),
                 _ => self.parse_top_level_unexpected(),
             }
@@ -776,6 +791,8 @@ const fn is_trivia(kind: SyntaxKind) -> bool {
 }
 
 mod fn_decl;
+mod impl_decl;
+mod trait_decl;
 
 #[cfg(test)]
 mod tests;

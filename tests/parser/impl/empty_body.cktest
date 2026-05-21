@@ -1,0 +1,55 @@
+# page: /src/Marker.ck
+
+mod Marker
+
+impl Marker<Point> {}
+
+# expected: tokens
+
+/src/Marker.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..10]   Ident         "Marker"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  [12..16]   Impl          "impl"
+  [16..17]   Whitespace    " "
+  [17..23]   Ident         "Marker"
+  [23..24]   LAngle        "<"
+  [24..29]   Ident         "Point"
+  [29..30]   RAngle        ">"
+  [30..31]   Whitespace    " "
+  [31..32]   LBrace        "{"
+  [32..33]   RBrace        "}"
+  [33..34]   Newline       "\n"
+  [34..34]   Eof
+
+# expected: cst
+
+/src/Marker.ck:
+SourceFile [0..34]
+  ModuleHeader [0..10]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..10]   Ident         "Marker"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  ImplDecl [12..33]
+    [12..16]   Impl          "impl"
+    [16..17]   Whitespace    " "
+    TypePath [17..23]
+      [17..23]   Ident         "Marker"
+    GenericArgs [23..30]
+      [23..24]   LAngle        "<"
+      TypeExpr [24..29]
+        TypePath [24..29]
+          [24..29]   Ident         "Point"
+      [29..30]   RAngle        ">"
+    [30..31]   Whitespace    " "
+    [31..32]   LBrace        "{"
+    [32..33]   RBrace        "}"
+  [33..34]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

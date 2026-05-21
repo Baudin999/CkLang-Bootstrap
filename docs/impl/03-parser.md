@@ -23,7 +23,7 @@ Untyped nodes carrying a `SyntaxKind`, organized as a tree of children. Each chi
 `SyntaxKind` (declared in `ck_lex`) is the single source of truth for *both* terminal tokens and non-terminal node kinds; `ck_syntax` does not declare its own enum. The lexer only ever emits the terminal variants; the parser uses the non-terminal variants. The `Error` variant is intentionally shared — context (`SyntaxChild::Token` vs `SyntaxChild::Node`) disambiguates.
 
 - **Token kinds** — every variant from [02-lexer.md#syntaxkind](02-lexer.md#syntaxkind).
-- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the expression slice. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TurbofishArgs`, `LetStmt`, ...
+- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the expression slice. Slice 8 added `TraitDecl` and `TraitMethod`; trait methods reuse `ParamList` / `Param` / `ReturnType` / `EffectClause` verbatim (a trait method is a `FnDecl` minus the `Block`). Slice 9 added `ImplDecl` (unified `<T>` form, todo #4 locked 2026-05-21); impl-body methods are full `FnDecl` nodes — the resolver distinguishes impl methods from free functions by walking up to the enclosing node. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TurbofishArgs`, `LetStmt`, ...
 
 The full enum is built incrementally as productions land.
 
@@ -85,8 +85,8 @@ Top-level declarations in a `.ck` file:
 | `const` | [../modules.md](../modules.md) | locked |
 | `effect` | [../effects.md](../effects.md) | locked (overloads allowed inside) |
 | `actor` | [../actors.md](../actors.md) | actor-keyword-vs-task-keyword shape blocked on todo #1 |
-| `trait` | [../traits.md](../traits.md) | locked — ordinary generic params, no privileged `Self` (todo #5 locked 2026-05-21) |
-| `impl` | [../traits.md](../traits.md) | `on` form vs `<T>` form blocked on todo #4 |
+| `trait` | [../traits.md](../traits.md) | locked — ordinary generic params, no privileged `Self` (todo #5 locked 2026-05-21); slice 8 |
+| `impl` | [../traits.md](../traits.md) | locked — single `<T>` form (todo #4 locked 2026-05-21); slice 9 |
 | `mod X provides Effect` | [../effects.md](../effects.md) | locked |
 | `test fn` | [../effects.md](../effects.md) | locked |
 
@@ -138,16 +138,15 @@ Exact sync sets are filled in alongside each production's implementation.
 
 | Production | Blocked by |
 |---|---|
-| `impl` blocks (`on` form vs `<T>` form) | todo #4 |
 | HTTP route literals (if language-level) | todo #8 |
 | `actor` declaration shape (`task` keyword vs slot-driven) | todo #1 |
 | Full operator-precedence table for boolean-keyword algebra | syntax.md revision |
 
-The first three are gated on todo items; the last is gated on a precedence enumeration in `syntax.md`. None of them prevent the rest of the parser from being built — placeholder productions cover them until design lands.
+The first two are gated on todo items; the last is gated on a precedence enumeration in `syntax.md`. None of them prevent the rest of the parser from being built — placeholder productions cover them until design lands.
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics.
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046).
 
 | Code  | Meaning                                                            | Where emitted                                                                          |
 |-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
@@ -178,6 +177,16 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0034 | expected effect name (identifier) after `effect`                   | `parse_effect_clause` cannot find an Ident at a clause-member position                 |
 | E0035 | expected `{` to open function body                                 | `parse_fn_decl` if the body `{` is missing                                             |
 | E0036 | expected `}` to close function body                                | `parse_block` hits Eof before brace-depth returns to zero                              |
+| E0037 | expected trait name (identifier) after `trait`                     | `parse_trait_decl` after consuming `Trait` if the next non-trivia token is not Ident   |
+| E0038 | expected `{` after trait header                                    | `parse_trait_decl` if the body `{` is missing                                          |
+| E0039 | expected `}` to close trait body                                   | `parse_trait_body` hits Eof before the closing `}`                                     |
+| E0040 | expected `fn` to start a trait method, or `}`                      | `parse_trait_body` sees a non-`fn`, non-`}` token mid-body                             |
+| E0041 | expected trait method name (identifier) after `fn`                 | `parse_trait_method` after consuming `Fn` if the next non-trivia token is not Ident    |
+| E0042 | expected trait name (identifier) after `impl`                      | `parse_impl_decl` after consuming `Impl` if the next non-trivia token is not Ident     |
+| E0043 | expected `<...>` type arguments after impl trait name              | `parse_impl_decl` if the `<TypeArgs>` clause is missing (every impl requires one)      |
+| E0044 | expected `{` after impl header                                     | `parse_impl_decl` if the body `{` is missing                                           |
+| E0045 | expected `}` to close impl body                                    | `parse_impl_body` hits Eof before the closing `}`                                      |
+| E0046 | expected `fn` to start an impl method, or `}`                      | `parse_impl_body` sees a non-`fn`, non-`}` token mid-body                              |
 
 ## Open questions
 

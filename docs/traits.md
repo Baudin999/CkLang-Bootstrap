@@ -29,23 +29,15 @@ Trait type parameters are ordinary generic names like any other. There is no pri
 
 ## Implementation
 
-Two forms.
-
-### `on Type` for single-parameter traits
+One form. Every impl binds the trait's type parameters to concrete types in a `<...>` argument list.
 
 ```
-impl Show on Point {
-  fn show(self) -> String {
-    "x: " + self.x + ", y: " + self.y      // implicit return
+impl Show<Point> {
+  fn show(p: Point) -> String {
+    "x: " + p.x + ", y: " + p.y           // implicit return
   }
 }
-```
 
-`self` is a parameter whose type is implicitly the binding type (`Point`). Method bodies access fields with `.`.
-
-### `<T1, T2, ...>` for multi-parameter traits
-
-```
 impl Iter<MyIterator, u32> {
   fn next(it: MyIterator) -> Option<u32> { ... }
   fn empty() -> MyIterator { ... }
@@ -56,20 +48,22 @@ impl Convert<String, u64> {
 }
 ```
 
-No `on`, no `self` — each parameter is explicit because the impl binds more than one type.
+The shape is always `impl Trait<TypeArgs> { FnDecl* }`. No `on` keyword, no privileged `self` — every parameter in every method is explicit. The impl body's method signatures mirror the trait's signatures with type parameters substituted for concrete types.
+
+Single-parameter and multi-parameter impls use the same grammar rule. Picking one form over two is the uniformity choice: every impl in the codebase greps the same way, the parser has one production for it, and there's no "is this an `on` form or a `<T>` form?" branch in any downstream stage (locked 2026-05-21 per `todo.md` #4).
 
 ## Strict orphan rule
 
-A given `(Trait, Type)` pair can be implemented **exactly once** in the entire project. No overrides, no shadowing, no "later impl wins." If a third-party library has `impl Show on String`, your project cannot have one too.
+A given `(Trait, Type)` pair can be implemented **exactly once** in the entire project. No overrides, no shadowing, no "later impl wins." If a third-party library has `impl Show<String>`, your project cannot have one too.
 
 If you need different behavior for a type you don't own, wrap it in a newtype:
 
 ```
 record QuotedString { value: String }
 
-impl Show on QuotedString {
-  fn show(self) -> String {
-    "\"" + self.value + "\""
+impl Show<QuotedString> {
+  fn show(q: QuotedString) -> String {
+    "\"" + q.value + "\""
   }
 }
 ```

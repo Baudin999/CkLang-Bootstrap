@@ -1,0 +1,137 @@
+# page: /src/Iter.ck
+
+mod Iter
+
+trait Iter<It, Item> {
+  fn next(it: It) -> Option<Item>
+  fn empty() -> It
+}
+
+# expected: tokens
+
+/src/Iter.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..8]   Ident         "Iter"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  [10..15]   Trait         "trait"
+  [15..16]   Whitespace    " "
+  [16..20]   Ident         "Iter"
+  [20..21]   LAngle        "<"
+  [21..23]   Ident         "It"
+  [23..24]   Comma         ","
+  [24..25]   Whitespace    " "
+  [25..29]   Ident         "Item"
+  [29..30]   RAngle        ">"
+  [30..31]   Whitespace    " "
+  [31..32]   LBrace        "{"
+  [32..33]   Newline       "\n"
+  [33..35]   Whitespace    "  "
+  [35..37]   Fn            "fn"
+  [37..38]   Whitespace    " "
+  [38..42]   Ident         "next"
+  [42..43]   LParen        "("
+  [43..45]   Ident         "it"
+  [45..46]   Colon         ":"
+  [46..47]   Whitespace    " "
+  [47..49]   Ident         "It"
+  [49..50]   RParen        ")"
+  [50..51]   Whitespace    " "
+  [51..53]   Arrow         "->"
+  [53..54]   Whitespace    " "
+  [54..60]   Ident         "Option"
+  [60..61]   LAngle        "<"
+  [61..65]   Ident         "Item"
+  [65..66]   RAngle        ">"
+  [66..67]   Newline       "\n"
+  [67..69]   Whitespace    "  "
+  [69..71]   Fn            "fn"
+  [71..72]   Whitespace    " "
+  [72..77]   Ident         "empty"
+  [77..78]   LParen        "("
+  [78..79]   RParen        ")"
+  [79..80]   Whitespace    " "
+  [80..82]   Arrow         "->"
+  [82..83]   Whitespace    " "
+  [83..85]   Ident         "It"
+  [85..86]   Newline       "\n"
+  [86..87]   RBrace        "}"
+  [87..88]   Newline       "\n"
+  [88..88]   Eof
+
+# expected: cst
+
+/src/Iter.ck:
+SourceFile [0..88]
+  ModuleHeader [0..8]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..8]   Ident         "Iter"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  TraitDecl [10..87]
+    [10..15]   Trait         "trait"
+    [15..16]   Whitespace    " "
+    [16..20]   Ident         "Iter"
+    GenericParams [20..30]
+      [20..21]   LAngle        "<"
+      [21..23]   Ident         "It"
+      [23..24]   Comma         ","
+      [24..25]   Whitespace    " "
+      [25..29]   Ident         "Item"
+      [29..30]   RAngle        ">"
+    [30..31]   Whitespace    " "
+    [31..32]   LBrace        "{"
+    [32..33]   Newline       "\n"
+    [33..35]   Whitespace    "  "
+    TraitMethod [35..66]
+      [35..37]   Fn            "fn"
+      [37..38]   Whitespace    " "
+      [38..42]   Ident         "next"
+      ParamList [42..50]
+        [42..43]   LParen        "("
+        Param [43..49]
+          [43..45]   Ident         "it"
+          [45..46]   Colon         ":"
+          [46..47]   Whitespace    " "
+          TypeExpr [47..49]
+            TypePath [47..49]
+              [47..49]   Ident         "It"
+        [49..50]   RParen        ")"
+      ReturnType [50..66]
+        [50..51]   Whitespace    " "
+        [51..53]   Arrow         "->"
+        [53..54]   Whitespace    " "
+        TypeExpr [54..66]
+          TypePath [54..60]
+            [54..60]   Ident         "Option"
+          GenericArgs [60..66]
+            [60..61]   LAngle        "<"
+            TypeExpr [61..65]
+              TypePath [61..65]
+                [61..65]   Ident         "Item"
+            [65..66]   RAngle        ">"
+    [66..67]   Newline       "\n"
+    [67..69]   Whitespace    "  "
+    TraitMethod [69..85]
+      [69..71]   Fn            "fn"
+      [71..72]   Whitespace    " "
+      [72..77]   Ident         "empty"
+      ParamList [77..79]
+        [77..78]   LParen        "("
+        [78..79]   RParen        ")"
+      ReturnType [79..85]
+        [79..80]   Whitespace    " "
+        [80..82]   Arrow         "->"
+        [82..83]   Whitespace    " "
+        TypeExpr [83..85]
+          TypePath [83..85]
+            [83..85]   Ident         "It"
+    [85..86]   Newline       "\n"
+    [86..87]   RBrace        "}"
+  [87..88]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

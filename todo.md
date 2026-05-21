@@ -40,19 +40,19 @@ The operation surface is still open. Sub-questions:
 - **Async iterators.** Shape unknown — `Iter<T, Async>` row, generator syntax, dedicated `AsyncIter<T>` type, or something else.
 - **Meta-substrate interaction.** Does every `await` / `yield` / `delay` emit a meta event? Almost certainly yes for `debug` mode; the boundary for `dev` and `release` modes needs deciding alongside the [meta-substrate](docs/meta-substrate.md) emission table.
 
-## 4. Trait impl syntax — `on` form vs `<T>` form
+## 4. ~~Trait impl syntax — `on` form vs `<T>` form~~ — LOCKED as `<T>` (2026-05-21)
 
-Two surface forms exist in `traits.md`:
+**Locked**: every impl uses `impl Trait<TypeArgs> { FnDecl* }`. No `on` keyword, no privileged `self`. Single-parameter and multi-parameter impls share one grammar rule. See [docs/traits.md#implementation](docs/traits.md#implementation).
 
-- Single-param: `impl Show on Point { ... }` (with implicit `self`)
-- Multi-param: `impl Iter<MyIterator, u32> { ... }` (with explicit binders)
+Reasons the `<T>` form wins on the merits:
 
-Two surfaces for one operation cuts against the uniform-rules aesthetic. Options:
+1. **AI-first commitment cashes out the trade.** The `on` form's only win is English-readability for a human skim-reader; the language's reader-of-record is an AI author. Uniformity beats prose-fluency.
+2. **The implicit-`self` ergonomic is preservable in either form** — `self` could be kept as a parameter-name convention even under `<T>`. Dropping `self` entirely is a separate (and independently desirable) move toward "every parameter is explicit," which the multi-param case already demanded.
+3. **One grammar rule, grep-uniform.** Every impl reads `impl Trait<Args> { ... }`. No branch in the parser, the resolver, the formatter, the mental model, or a code-search regex.
 
-- (a) Keep both forms; justify the split with a paragraph in `traits.md` (English-readability of `on` for single-param)
-- (b) Unify on `impl Show<Point> { ... }` for all cases — one form, less English-readable but more uniform; grep-uniform across single and multi-param
+The cost is one slightly-less-pretty single-param header line. The benefit is the same closed-modules / one-form property held everywhere else in the language.
 
-**Decision needed**: split with justification, or unify.
+Noted as a post-mortem so future-us doesn't reopen it on aesthetic grounds.
 
 ## 5. ~~`Self` vs explicit `T` in trait declarations~~ — LOCKED as `T` (2026-05-21)
 

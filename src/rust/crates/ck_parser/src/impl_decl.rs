@@ -1,0 +1,148 @@
+//! Slice-9 productions: `impl` declaration.
+//!
+//! The grammar (locked in `docs/traits.md#implementation`, todo #4
+//! locked 2026-05-21) is
+//!
+//! ```text
+//! impl TypePath <TypeArgs> { FnDecl* }
+//! ```
+//!
+//! Every impl uses the unified `<TypeArgs>` form. There is no `on`
+//! form and no privileged `self` — single-parameter and multi-parameter
+//! impls share one grammar rule, every method parameter is explicit,
+//! and the impl body's method signatures mirror the trait's signatures
+//! with type parameters substituted for concrete types.
+//!
+//! Impl-body methods are full [`SyntaxKind::FnDecl`] nodes — an impl
+//! method is structurally identical to a free function (signature plus
+//! a block-balanced body). The resolver distinguishes "impl method"
+//! from "free function" by walking up to the enclosing node; the
+//! parser does not need a separate `ImplMethod` kind.
+//!
+//! Productions live in their own file (alongside `fn_decl.rs` and
+//! `trait_decl.rs`) so `lib.rs` stays under the architectural per-file
+//! line cap (R3). `parse_type_path` and `parse_generic_args` are
+//! reused from `lib.rs` (sibling-module access to the parent's private
+//! `impl Parser` items), and `parse_fn_decl` is reused from
+//! `fn_decl.rs`.
+//!
+//! Diagnostic codes introduced by this slice (E0042..E0046): see the
+//! table in the crate root docstring and `docs/impl/03-parser.md`.
+
+use ck_diag::Diagnostic;
+use ck_lex::SyntaxKind;
+
+use crate::Parser;
+
+impl Parser {
+    pub(super) fn parse_impl_decl(&mut self) {
+        self.builder.start_node(SyntaxKind::ImplDecl);
+        self.bump(); // consume `impl`
+        self.eat_trivia();
+        if self.at(SyntaxKind::Ident) {
+            // The trait reference is `Ident (:: Ident)*`. We use a bare
+            // `TypePath` (not a wrapping `TypeExpr`) because the trait
+            // name is semantically distinct from a type expression — it
+            // names *the trait being implemented*, and its generic-args
+            // list lives at the `ImplDecl` level, not nested inside a
+            // `TypeExpr`. Keeping these as direct siblings of `ImplDecl`
+            // mirrors the locked grammar shape one-for-one.
+            self.parse_type_path();
+        } else {
+            self.emit_error_at_cursor("E0042", "expected trait name (identifier) after `impl`");
+        }
+        // The `<TypeArgs>` clause is required by the locked design (todo
+        // #4). Bare `impl Show { ... }` is a parse error — there is no
+        // type-argument-less impl form because a trait without type
+        // parameters cannot constrain anything (see `docs/traits.md`).
+        if self.at(SyntaxKind::LAngle) {
+            self.parse_generic_args();
+        } else {
+            self.emit_error_at_cursor(
+                "E0043",
+                "expected `<...>` type arguments after impl trait name",
+            );
+        }
+        if self.at(SyntaxKind::LBrace) {
+            self.parse_impl_body();
+        } else {
+            self.emit_error_at_cursor("E0044", "expected `{` after impl header");
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_impl_body(&mut self) {
+        self.bump(); // consume `{`
+        loop {
+            self.eat_trivia();
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0045", "expected `}` to close impl body");
+                return;
+            }
+            if self.at(SyntaxKind::RBrace) {
+                self.bump();
+                return;
+            }
+            if self.at(SyntaxKind::Fn) {
+                // An impl method is a full `FnDecl` — same productions
+                // as a top-level free function, body and all. The body's
+                // brace-balance is handled inside `parse_block`, so the
+                // outer impl body's `}` is never mistaken for a method's
+                // inner one.
+                self.parse_fn_decl();
+                continue;
+            }
+            if self.at(SyntaxKind::LBrace) {
+                // Stray bare block at between-methods position — almost
+                // certainly a user-error. Brace-balance through it as
+                // one Error region so the impl body loop doesn't lose
+                // sync with its own closing `}`.
+                self.emit_error_at_cursor("E0046", "expected `fn` to start an impl method, or `}`");
+                self.builder.start_node(SyntaxKind::Error);
+                self.skip_brace_balanced_block();
+                self.builder.finish_node();
+                continue;
+            }
+            // Any other stray token — mirror the trait-body recovery:
+            // emit one diagnostic at the offending token, wrap it in an
+            // Error node, keep scanning so multi-error recovery works.
+            let span = self.cursor_span();
+            self.diagnostics.push(Diagnostic::error(
+                "E0046",
+                "expected `fn` to start an impl method, or `}`",
+                span,
+            ));
+            self.builder.start_node(SyntaxKind::Error);
+            self.bump();
+            self.builder.finish_node();
+        }
+    }
+
+    fn skip_brace_balanced_block(&mut self) {
+        // Assumes the cursor sits on a `{`. Consumes through the matching
+        // `}` (or EOF), pushing every token into the active builder
+        // frame so the CST stays byte-complete across the recovered
+        // region. Duplicated from `trait_decl::skip_brace_balanced` to
+        // keep production helpers local to their owning module; the
+        // pattern is small and the duplication makes each module
+        // self-contained for review.
+        self.bump(); // consume opening `{`
+        let mut depth: u32 = 1;
+        while !self.at_eof() {
+            match self.current() {
+                SyntaxKind::LBrace => {
+                    depth = depth.saturating_add(1);
+                    self.bump();
+                }
+                SyntaxKind::RBrace => {
+                    depth -= 1;
+                    self.bump();
+                    if depth == 0 {
+                        return;
+                    }
+                }
+                _ => self.bump(),
+            }
+        }
+    }
+}

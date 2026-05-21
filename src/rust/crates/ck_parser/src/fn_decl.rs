@@ -54,7 +54,15 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    fn parse_param_list(&mut self) {
+    // `parse_param_list`, `parse_return_type`, and `parse_effect_clause` are
+    // shared with the trait-method production in `trait_decl.rs`: a trait
+    // method's signature is structurally a `FnDecl` minus the body, and
+    // re-implementing the productions would split the grammatical contract
+    // across two files. They are `pub(super)` (not module-private) so the
+    // sibling module can reuse them — the slot semantics are identical, so
+    // the diagnostic codes (E0030..E0034) carry the same meaning whether the
+    // caller is a free function or a trait method.
+    pub(super) fn parse_param_list(&mut self) {
         self.builder.start_node(SyntaxKind::ParamList);
         self.bump(); // consume `(`
         loop {
@@ -112,7 +120,7 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    fn parse_return_type(&mut self) {
+    pub(super) fn parse_return_type(&mut self) {
         // `-> TypeExpr`. The arrow + type are wrapped so the AST projection
         // has one `return_type()` accessor returning `Option<TypeExpr>`.
         // E0019 covers a missing type after `->`, emitted by parse_type_expr.
@@ -122,7 +130,7 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    fn parse_effect_clause(&mut self) {
+    pub(super) fn parse_effect_clause(&mut self) {
         // `effect Ident (, Ident)*` per docs/effects.md#using-effects. Slice
         // 7 captures the names; the resolver validates them against the
         // effect-declaration set in a later slice.

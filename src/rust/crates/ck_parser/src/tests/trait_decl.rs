@@ -1,0 +1,157 @@
+//! `TraitDecl` production tests (slice 8).
+
+use super::*;
+use ck_lex::SyntaxKind;
+
+#[test]
+fn trait_single_method_parses_cleanly() {
+    let out = parse_str("mod M\ntrait Show<T> {\n  fn show(t: T) -> String\n}\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let t = find_first(&out.tree, SyntaxKind::TraitDecl).expect("TraitDecl");
+    assert!(find_first(t, SyntaxKind::GenericParams).is_some());
+    let methods: Vec<_> = t
+        .children
+        .iter()
+        .filter_map(|c| match c {
+            ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::TraitMethod => Some(n),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(methods.len(), 1);
+    let m = methods[0];
+    assert!(find_first(m, SyntaxKind::ParamList).is_some());
+    assert!(find_first(m, SyntaxKind::ReturnType).is_some());
+    // A trait method must not carry a Block: the trait body is signatures
+    // only ([docs/traits.md](../../../../docs/traits.md)).
+    assert!(find_first(m, SyntaxKind::Block).is_none());
+}
+
+#[test]
+fn trait_multi_method_parses() {
+    let out = parse_str(
+        "mod M\ntrait Iter<It, Item> {\n  fn next(it: It) -> Option<Item>\n  fn empty() -> It\n}\n",
+    );
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let t = find_first(&out.tree, SyntaxKind::TraitDecl).expect("TraitDecl");
+    let methods: usize = t
+        .children
+        .iter()
+        .filter(
+            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::TraitMethod),
+        )
+        .count();
+    assert_eq!(methods, 2);
+}
+
+#[test]
+fn trait_method_with_effect_clause_parses() {
+    let out = parse_str("mod M\ntrait Sink<T> {\n  fn write(t: T) -> Unit effect File\n}\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let m = find_first(&out.tree, SyntaxKind::TraitMethod).expect("TraitMethod");
+    assert!(find_first(m, SyntaxKind::EffectClause).is_some());
+}
+
+#[test]
+fn trait_empty_body_parses() {
+    let out = parse_str("mod M\ntrait Marker<T> {}\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let t = find_first(&out.tree, SyntaxKind::TraitDecl).expect("TraitDecl");
+    assert!(find_first(t, SyntaxKind::TraitMethod).is_none());
+}
+
+#[test]
+fn trait_missing_name_emits_e0037() {
+    let out = parse_str("mod M\ntrait {\n  fn f(x: Int) -> Int\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0037"), "codes={codes:?}");
+}
+
+#[test]
+fn trait_missing_open_brace_emits_e0038() {
+    // Recovery: a following `trait` decl must still parse.
+    let out = parse_str("mod M\ntrait Foo\ntrait Bar { fn b(x: Int) -> Int }\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0038"), "codes={codes:?}");
+    let traits: usize = out
+        .tree
+        .children
+        .iter()
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::TraitDecl))
+        .count();
+    assert_eq!(traits, 2);
+}
+
+#[test]
+fn trait_unterminated_body_emits_e0039() {
+    let out = parse_str("mod M\ntrait Foo {\n  fn f(x: Int) -> Int\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0039"), "codes={codes:?}");
+}
+
+#[test]
+fn trait_stray_token_in_body_emits_e0040() {
+    let out = parse_str("mod M\ntrait Foo {\n  42\n  fn f(x: Int) -> Int\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0040"), "codes={codes:?}");
+    // Recovery: the trailing method must still surface.
+    let t = find_first(&out.tree, SyntaxKind::TraitDecl).expect("TraitDecl");
+    assert!(find_first(t, SyntaxKind::TraitMethod).is_some());
+}
+
+#[test]
+fn trait_method_missing_name_emits_e0041() {
+    let out = parse_str("mod M\ntrait Foo {\n  fn (x: Int) -> Int\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0041"), "codes={codes:?}");
+}
+
+#[test]
+fn trait_stray_inner_block_brace_balances() {
+    // A user accidentally writes a method body inside the trait. The
+    // stray `{ ... }` must be brace-balanced as one Error region — if
+    // the trait body consumed the inner `}` as its own close, the
+    // outer `}` would dangle and the next top-level decl would mis-
+    // parse.
+    let out = parse_str("mod M\ntrait Foo {\n  fn f(x: Int) -> Int { x }\n}\nfn next() {}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0040"), "codes={codes:?}");
+    // Both the trait and the trailing fn must still be present.
+    assert!(find_first(&out.tree, SyntaxKind::TraitDecl).is_some());
+    let fns: usize = out
+        .tree
+        .children
+        .iter()
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::FnDecl))
+        .count();
+    assert_eq!(fns, 1);
+}
+
+#[test]
+fn trait_tree_is_byte_complete() {
+    let src =
+        "mod M\ntrait Iter<It, Item> {\n  fn next(it: It) -> Option<Item>\n  fn empty() -> It\n}\n";
+    let out = parse_str(src);
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let covered = covered_bytes(&out.tree);
+    assert_eq!(covered, src.len());
+}

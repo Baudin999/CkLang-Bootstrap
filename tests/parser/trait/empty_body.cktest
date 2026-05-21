@@ -1,0 +1,52 @@
+# page: /src/Marker.ck
+
+mod Marker
+
+trait Marker<T> {}
+
+# expected: tokens
+
+/src/Marker.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..10]   Ident         "Marker"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  [12..17]   Trait         "trait"
+  [17..18]   Whitespace    " "
+  [18..24]   Ident         "Marker"
+  [24..25]   LAngle        "<"
+  [25..26]   Ident         "T"
+  [26..27]   RAngle        ">"
+  [27..28]   Whitespace    " "
+  [28..29]   LBrace        "{"
+  [29..30]   RBrace        "}"
+  [30..31]   Newline       "\n"
+  [31..31]   Eof
+
+# expected: cst
+
+/src/Marker.ck:
+SourceFile [0..31]
+  ModuleHeader [0..10]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..10]   Ident         "Marker"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  TraitDecl [12..30]
+    [12..17]   Trait         "trait"
+    [17..18]   Whitespace    " "
+    [18..24]   Ident         "Marker"
+    GenericParams [24..27]
+      [24..25]   LAngle        "<"
+      [25..26]   Ident         "T"
+      [26..27]   RAngle        ">"
+    [27..28]   Whitespace    " "
+    [28..29]   LBrace        "{"
+    [29..30]   RBrace        "}"
+  [30..31]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)
