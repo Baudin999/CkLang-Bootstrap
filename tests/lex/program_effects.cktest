@@ -135,17 +135,23 @@ SourceFile [0..165]
     [99..100]   RBrace        "}"
   [100..101]   Newline       "\n"
   [101..102]   Newline       "\n"
-  Error [102..164]
+  FnDecl [102..122]
     [102..104]   Fn            "fn"
     [104..105]   Whitespace    " "
     [105..109]   Ident         "boom"
-    [109..110]   LParen        "("
-    [110..111]   RParen        ")"
-    [111..112]   Whitespace    " "
-    [112..114]   Arrow         "->"
-    [114..115]   Whitespace    " "
-    [115..122]   Ident         "Nothing"
-    [122..123]   Whitespace    " "
+    ParamList [109..111]
+      [109..110]   LParen        "("
+      [110..111]   RParen        ")"
+    ReturnType [111..122]
+      [111..112]   Whitespace    " "
+      [112..114]   Arrow         "->"
+      [114..115]   Whitespace    " "
+      TypeExpr [115..122]
+        TypePath [115..122]
+          [115..122]   Ident         "Nothing"
+    Error [122..122]
+  [122..123]   Whitespace    " "
+  Error [123..164]
     [123..127]   With          "with"
     [127..128]   Whitespace    " "
     [128..133]   Ident         "Panic"
@@ -170,4 +176,5 @@ SourceFile [0..165]
 
 error[E0013]: unexpected token at top level (expected a declaration keyword) [file=/src/main.ck bytes=17..17]
 error[E0012]: declaration form not yet parsed in this slice [file=/src/main.ck bytes=33..33]
-error[E0012]: declaration form not yet parsed in this slice [file=/src/main.ck bytes=102..102]
+error[E0035]: expected `{` to open function body [file=/src/main.ck bytes=123..123]
+error[E0013]: unexpected token at top level (expected a declaration keyword) [file=/src/main.ck bytes=123..123]

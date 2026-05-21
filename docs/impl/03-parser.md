@@ -23,7 +23,7 @@ Untyped nodes carrying a `SyntaxKind`, organized as a tree of children. Each chi
 `SyntaxKind` (declared in `ck_lex`) is the single source of truth for *both* terminal tokens and non-terminal node kinds; `ck_syntax` does not declare its own enum. The lexer only ever emits the terminal variants; the parser uses the non-terminal variants. The `Error` variant is intentionally shared — context (`SyntaxChild::Token` vs `SyntaxChild::Node`) disambiguates.
 
 - **Token kinds** — every variant from [02-lexer.md#syntaxkind](02-lexer.md#syntaxkind).
-- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Future slices add `DataDecl`, `FnDecl`, `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TurbofishArgs`, `Block`, `LetStmt`, `Param`, ...
+- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the expression slice. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TurbofishArgs`, `LetStmt`, ...
 
 The full enum is built incrementally as productions land.
 
@@ -80,8 +80,8 @@ Top-level declarations in a `.ck` file:
 |---|---|---|
 | `mod Name` header | [../modules.md](../modules.md) | locked; first non-trivia token of every file |
 | `record` | [../records.md](../records.md) | locked |
-| `data` (sum types) | [../types.md](../types.md) | locked |
-| `fn` | [../syntax.md#function-declaration-rules](../syntax.md#function-declaration-rules) | locked (no optional params; no overloads outside effects) |
+| `data` (sum types) | [../types.md](../types.md) | locked; bare / positional / named-field variants — slice 6 |
+| `fn` | [../syntax.md#function-declaration-rules](../syntax.md#function-declaration-rules) | locked (no optional params; no overloads outside effects); signature + brace-balanced `Block` body — slice 7. `where` clauses defer to the constraint slice |
 | `const` | [../modules.md](../modules.md) | locked |
 | `effect` | [../effects.md](../effects.md) | locked (overloads allowed inside) |
 | `actor` | [../actors.md](../actors.md) | actor-keyword-vs-task-keyword shape blocked on todo #1 |
@@ -147,7 +147,7 @@ The first three are gated on todo items; the last is gated on a precedence enume
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics.
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics.
 
 | Code  | Meaning                                                            | Where emitted                                                                          |
 |-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
@@ -164,6 +164,20 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0020 | expected `>` to close generic list                                 | `parse_generic_params` / `parse_generic_args` hit Eof or non-`,`/`>` after an element  |
 | E0021 | expected identifier in traits clause                               | `parse_traits_clause` cannot find an Ident at a clause-member position                 |
 | E0022 | expected generic parameter name (identifier)                       | `parse_generic_params` cannot find an Ident at a binder position                       |
+| E0023 | expected data name (identifier) after `data`                       | `parse_data_decl` after consuming `Data` if the next non-trivia token is not Ident     |
+| E0024 | expected `{` after data header                                     | `parse_data_decl` if the body `{` is missing                                           |
+| E0025 | expected `}` to close data body                                    | `parse_data_body` hits Eof before the closing `}`                                      |
+| E0026 | expected variant name (identifier) or `}`                          | `parse_data_body` sees a non-Ident, non-`}` token mid-body                             |
+| E0027 | expected `)` to close positional variant payload                   | `parse_variant_positional` hits Eof or non-`,`/`)` after an element                    |
+| E0028 | expected `}` to close named-field variant payload                  | `parse_variant_named` hits Eof before the closing `}`                                  |
+| E0029 | expected function name (identifier) after `fn`                     | `parse_fn_decl` after consuming `Fn` if the next non-trivia token is not Ident         |
+| E0030 | expected `(` to open parameter list                                | `parse_fn_decl` if the param list `(` is missing                                       |
+| E0031 | expected parameter name (identifier) or `)`                        | `parse_param_list` sees a non-Ident, non-`)` token mid-list                            |
+| E0032 | expected `:` after parameter name                                  | `parse_param` after consuming the param name                                           |
+| E0033 | expected `)` to close parameter list                               | `parse_param_list` hits Eof before the closing `)`                                     |
+| E0034 | expected effect name (identifier) after `effect`                   | `parse_effect_clause` cannot find an Ident at a clause-member position                 |
+| E0035 | expected `{` to open function body                                 | `parse_fn_decl` if the body `{` is missing                                             |
+| E0036 | expected `}` to close function body                                | `parse_block` hits Eof before brace-depth returns to zero                              |
 
 ## Open questions
 

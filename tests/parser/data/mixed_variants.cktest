@@ -1,0 +1,133 @@
+# page: /src/Proto.ck
+
+mod Proto
+
+data Proto {
+  Malformed,
+  Invalid(List<String>),
+  Auth { reason: String, attempts: Int },
+}
+
+# expected: tokens
+
+/src/Proto.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..9]   Ident         "Proto"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  [11..15]   Data          "data"
+  [15..16]   Whitespace    " "
+  [16..21]   Ident         "Proto"
+  [21..22]   Whitespace    " "
+  [22..23]   LBrace        "{"
+  [23..24]   Newline       "\n"
+  [24..26]   Whitespace    "  "
+  [26..35]   Ident         "Malformed"
+  [35..36]   Comma         ","
+  [36..37]   Newline       "\n"
+  [37..39]   Whitespace    "  "
+  [39..46]   Ident         "Invalid"
+  [46..47]   LParen        "("
+  [47..51]   Ident         "List"
+  [51..52]   LAngle        "<"
+  [52..58]   Ident         "String"
+  [58..59]   RAngle        ">"
+  [59..60]   RParen        ")"
+  [60..61]   Comma         ","
+  [61..62]   Newline       "\n"
+  [62..64]   Whitespace    "  "
+  [64..68]   Ident         "Auth"
+  [68..69]   Whitespace    " "
+  [69..70]   LBrace        "{"
+  [70..71]   Whitespace    " "
+  [71..77]   Ident         "reason"
+  [77..78]   Colon         ":"
+  [78..79]   Whitespace    " "
+  [79..85]   Ident         "String"
+  [85..86]   Comma         ","
+  [86..87]   Whitespace    " "
+  [87..95]   Ident         "attempts"
+  [95..96]   Colon         ":"
+  [96..97]   Whitespace    " "
+  [97..100]   Ident         "Int"
+  [100..101]   Whitespace    " "
+  [101..102]   RBrace        "}"
+  [102..103]   Comma         ","
+  [103..104]   Newline       "\n"
+  [104..105]   RBrace        "}"
+  [105..106]   Newline       "\n"
+  [106..106]   Eof
+
+# expected: cst
+
+/src/Proto.ck:
+SourceFile [0..106]
+  ModuleHeader [0..9]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..9]   Ident         "Proto"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  DataDecl [11..105]
+    [11..15]   Data          "data"
+    [15..16]   Whitespace    " "
+    [16..21]   Ident         "Proto"
+    [21..22]   Whitespace    " "
+    [22..23]   LBrace        "{"
+    [23..24]   Newline       "\n"
+    [24..26]   Whitespace    "  "
+    DataVariant [26..36]
+      [26..35]   Ident         "Malformed"
+      [35..36]   Comma         ","
+    [36..37]   Newline       "\n"
+    [37..39]   Whitespace    "  "
+    DataVariant [39..61]
+      [39..46]   Ident         "Invalid"
+      VariantPositional [46..60]
+        [46..47]   LParen        "("
+        TypeExpr [47..59]
+          TypePath [47..51]
+            [47..51]   Ident         "List"
+          GenericArgs [51..59]
+            [51..52]   LAngle        "<"
+            TypeExpr [52..58]
+              TypePath [52..58]
+                [52..58]   Ident         "String"
+            [58..59]   RAngle        ">"
+        [59..60]   RParen        ")"
+      [60..61]   Comma         ","
+    [61..62]   Newline       "\n"
+    [62..64]   Whitespace    "  "
+    DataVariant [64..103]
+      [64..68]   Ident         "Auth"
+      VariantNamed [68..102]
+        [68..69]   Whitespace    " "
+        [69..70]   LBrace        "{"
+        [70..71]   Whitespace    " "
+        RecordField [71..86]
+          [71..77]   Ident         "reason"
+          [77..78]   Colon         ":"
+          [78..79]   Whitespace    " "
+          TypeExpr [79..85]
+            TypePath [79..85]
+              [79..85]   Ident         "String"
+          [85..86]   Comma         ","
+        [86..87]   Whitespace    " "
+        RecordField [87..100]
+          [87..95]   Ident         "attempts"
+          [95..96]   Colon         ":"
+          [96..97]   Whitespace    " "
+          TypeExpr [97..100]
+            TypePath [97..100]
+              [97..100]   Ident         "Int"
+        [100..101]   Whitespace    " "
+        [101..102]   RBrace        "}"
+      [102..103]   Comma         ","
+    [103..104]   Newline       "\n"
+    [104..105]   RBrace        "}"
+  [105..106]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

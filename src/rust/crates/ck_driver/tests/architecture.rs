@@ -44,7 +44,12 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     (
         "ck_playground",
         &[
-            "ck_cktest", "ck_diag", "ck_lex", "ck_parser", "ck_span", "ck_syntax",
+            "ck_cktest",
+            "ck_diag",
+            "ck_lex",
+            "ck_parser",
+            "ck_span",
+            "ck_syntax",
         ],
     ),
     ("ck_resolve", &["ck_diag", "ck_hir", "ck_span", "ck_syntax"]),
@@ -218,7 +223,12 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// Cap on per-file line count for any production or test `.rs` file
 /// under `crates/*/src` or `crates/*/tests`. Tighten when refactoring
 /// lowers the worst-case file size.
-const MAX_FILE_LOC: usize = 1000;
+///
+/// Slice 6 (2026-05-21): tightened from 1000 → 850 after extracting
+/// `ck_lex::SyntaxKind`/`Token` into `syntax_kind.rs` and `ck_parser`
+/// tests into a sibling `tests.rs`. New worst case is
+/// `ck_lex/src/lib.rs` at 819 lines.
+const MAX_FILE_LOC: usize = 850;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.
@@ -241,8 +251,8 @@ const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 fn r3_no_file_exceeds_loc_cap() {
     let mut violations = Vec::new();
     for path in collect_crate_source_files(&workspace_root()) {
-        let text = fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
+        let text =
+            fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
         let loc = text.lines().count();
         if loc > MAX_FILE_LOC {
             violations.push(format!(
@@ -277,8 +287,8 @@ fn r4_no_function_exceeds_loc_cap() {
             .unwrap_or(&path)
             .to_path_buf();
         let (crate_name, crate_rel) = split_crate_relative(&rel);
-        let text = fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
+        let text =
+            fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
         for (name, start, end) in find_function_bodies(&text) {
             let key = (
                 crate_name.clone(),
@@ -370,8 +380,7 @@ fn find_function_bodies(src: &str) -> Vec<(String, usize, usize)> {
         // Find the first `{` event at or after this line. That's the
         // function body's opening brace (signatures with multi-line
         // where-clauses still hit the next `{`).
-        let Some(open_idx) = braces.iter().position(|(l, c)| *l >= lineno && *c == '{')
-        else {
+        let Some(open_idx) = braces.iter().position(|(l, c)| *l >= lineno && *c == '{') else {
             continue;
         };
         // Walk forward tracking depth until we close the body brace.

@@ -1,0 +1,50 @@
+# page: /src/Bad.ck
+
+mod Bad
+
+fn () {}
+
+# expected: tokens
+
+/src/Bad.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..11]   Fn            "fn"
+  [11..12]   Whitespace    " "
+  [12..13]   LParen        "("
+  [13..14]   RParen        ")"
+  [14..15]   Whitespace    " "
+  [15..16]   LBrace        "{"
+  [16..17]   RBrace        "}"
+  [17..18]   Newline       "\n"
+  [18..18]   Eof
+
+# expected: cst
+
+/src/Bad.ck:
+SourceFile [0..18]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  FnDecl [9..17]
+    [9..11]   Fn            "fn"
+    Error [11..11]
+    ParamList [11..14]
+      [11..12]   Whitespace    " "
+      [12..13]   LParen        "("
+      [13..14]   RParen        ")"
+    Block [14..17]
+      [14..15]   Whitespace    " "
+      [15..16]   LBrace        "{"
+      [16..17]   RBrace        "}"
+  [17..18]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0029]: expected function name (identifier) after `fn` [file=/src/Bad.ck bytes=12..12]

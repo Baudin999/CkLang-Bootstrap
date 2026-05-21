@@ -1,0 +1,49 @@
+# page: /src/Bad.ck
+
+mod Bad
+
+data { Red }
+
+# expected: tokens
+
+/src/Bad.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..13]   Data          "data"
+  [13..14]   Whitespace    " "
+  [14..15]   LBrace        "{"
+  [15..16]   Whitespace    " "
+  [16..19]   Ident         "Red"
+  [19..20]   Whitespace    " "
+  [20..21]   RBrace        "}"
+  [21..22]   Newline       "\n"
+  [22..22]   Eof
+
+# expected: cst
+
+/src/Bad.ck:
+SourceFile [0..22]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  DataDecl [9..21]
+    [9..13]   Data          "data"
+    Error [13..13]
+    [13..14]   Whitespace    " "
+    [14..15]   LBrace        "{"
+    [15..16]   Whitespace    " "
+    DataVariant [16..19]
+      [16..19]   Ident         "Red"
+    [19..20]   Whitespace    " "
+    [20..21]   RBrace        "}"
+  [21..22]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0023]: expected data name (identifier) after `data` [file=/src/Bad.ck bytes=14..14]

@@ -1,0 +1,96 @@
+# page: /src/Auth.ck
+
+mod Auth
+
+data Auth { Anon, Logged { user: String, attempts: Int } }
+
+# expected: tokens
+
+/src/Auth.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..8]   Ident         "Auth"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  [10..14]   Data          "data"
+  [14..15]   Whitespace    " "
+  [15..19]   Ident         "Auth"
+  [19..20]   Whitespace    " "
+  [20..21]   LBrace        "{"
+  [21..22]   Whitespace    " "
+  [22..26]   Ident         "Anon"
+  [26..27]   Comma         ","
+  [27..28]   Whitespace    " "
+  [28..34]   Ident         "Logged"
+  [34..35]   Whitespace    " "
+  [35..36]   LBrace        "{"
+  [36..37]   Whitespace    " "
+  [37..41]   Ident         "user"
+  [41..42]   Colon         ":"
+  [42..43]   Whitespace    " "
+  [43..49]   Ident         "String"
+  [49..50]   Comma         ","
+  [50..51]   Whitespace    " "
+  [51..59]   Ident         "attempts"
+  [59..60]   Colon         ":"
+  [60..61]   Whitespace    " "
+  [61..64]   Ident         "Int"
+  [64..65]   Whitespace    " "
+  [65..66]   RBrace        "}"
+  [66..67]   Whitespace    " "
+  [67..68]   RBrace        "}"
+  [68..69]   Newline       "\n"
+  [69..69]   Eof
+
+# expected: cst
+
+/src/Auth.ck:
+SourceFile [0..69]
+  ModuleHeader [0..8]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..8]   Ident         "Auth"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  DataDecl [10..68]
+    [10..14]   Data          "data"
+    [14..15]   Whitespace    " "
+    [15..19]   Ident         "Auth"
+    [19..20]   Whitespace    " "
+    [20..21]   LBrace        "{"
+    [21..22]   Whitespace    " "
+    DataVariant [22..27]
+      [22..26]   Ident         "Anon"
+      [26..27]   Comma         ","
+    [27..28]   Whitespace    " "
+    DataVariant [28..66]
+      [28..34]   Ident         "Logged"
+      VariantNamed [34..66]
+        [34..35]   Whitespace    " "
+        [35..36]   LBrace        "{"
+        [36..37]   Whitespace    " "
+        RecordField [37..50]
+          [37..41]   Ident         "user"
+          [41..42]   Colon         ":"
+          [42..43]   Whitespace    " "
+          TypeExpr [43..49]
+            TypePath [43..49]
+              [43..49]   Ident         "String"
+          [49..50]   Comma         ","
+        [50..51]   Whitespace    " "
+        RecordField [51..64]
+          [51..59]   Ident         "attempts"
+          [59..60]   Colon         ":"
+          [60..61]   Whitespace    " "
+          TypeExpr [61..64]
+            TypePath [61..64]
+              [61..64]   Ident         "Int"
+        [64..65]   Whitespace    " "
+        [65..66]   RBrace        "}"
+    [66..67]   Whitespace    " "
+    [67..68]   RBrace        "}"
+  [68..69]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

@@ -5,15 +5,21 @@
 //!
 //! Slice 3 implemented `ModuleHeader`. Slice 5 adds a top-level item
 //! loop after the header plus the `RecordDecl` production (with a
-//! minimal `TypeExpr` / `TypePath` / generic-list grammar). All other
-//! locked top-level keywords (`fn`, `data`, `const`, `effect`, `trait`,
-//! `test`, `actor`, `impl`) ship as placeholder parsers: they consume
-//! the keyword, brace-balance to the next top-level synchronization
-//! token, and emit an E0012 diagnostic so downstream stages can skip
-//! the region without losing parse coverage. The infrastructure
-//! (cursor, trivia skipping, builder, sync-set) is generic over the
-//! production set, so later slices replace placeholders without
-//! re-touching the cursor.
+//! minimal `TypeExpr` / `TypePath` / generic-list grammar). Slice 6
+//! adds the `DataDecl` production (sum types: bare, positional, and
+//! named-field variants) which reuses the slice-5 generic / type / field
+//! productions. Slice 7 adds the `FnDecl` production (signature with
+//! generics / params / return / effect clause plus a brace-balanced
+//! `Block` placeholder for the body); the production itself lives in
+//! `fn_decl.rs` to keep this file under the R3 line cap. The remaining
+//! locked top-level keywords (`const`, `effect`, `trait`, `test`,
+//! `actor`, `impl`) ship as placeholder parsers: they consume the
+//! keyword, brace-balance to the next top-level synchronization token,
+//! and emit an E0012 diagnostic so downstream stages can skip the
+//! region without losing parse coverage. The infrastructure (cursor,
+//! trivia skipping, builder, sync-set) is generic over the production
+//! set, so later slices replace placeholders without re-touching the
+//! cursor.
 //!
 //! Parser-level diagnostic codes:
 //!
@@ -32,6 +38,20 @@
 //! | E0020 | expected `>` to close generic list                               |
 //! | E0021 | expected identifier in traits clause                             |
 //! | E0022 | expected generic parameter name (identifier)                     |
+//! | E0023 | expected data name (identifier) after `data`                     |
+//! | E0024 | expected `{` after data header                                   |
+//! | E0025 | expected `}` to close data body                                  |
+//! | E0026 | expected variant name (identifier) or `}`                        |
+//! | E0027 | expected `)` to close positional variant payload                 |
+//! | E0028 | expected `}` to close named-field variant payload                |
+//! | E0029 | expected function name (identifier) after `fn`                   |
+//! | E0030 | expected `(` to open parameter list                              |
+//! | E0031 | expected parameter name (identifier) or `)`                      |
+//! | E0032 | expected `:` after parameter name                                |
+//! | E0033 | expected `)` to close parameter list                             |
+//! | E0034 | expected effect name (identifier) after `effect`                 |
+//! | E0035 | expected `{` to open function body                               |
+//! | E0036 | expected `}` to close function body                              |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -298,13 +318,13 @@ impl Parser {
             }
             match self.current() {
                 SyntaxKind::Record => self.parse_record_decl(),
+                SyntaxKind::Data => self.parse_data_decl(),
+                SyntaxKind::Fn => self.parse_fn_decl(),
                 // Locked-but-not-yet-implemented decl keywords. Each
                 // recognizes its leading keyword and skips to the next
                 // synchronization point via brace balance. The full
                 // production replaces the placeholder in a later slice.
-                SyntaxKind::Fn
-                | SyntaxKind::Data
-                | SyntaxKind::Const
+                SyntaxKind::Const
                 | SyntaxKind::Effect
                 | SyntaxKind::Trait
                 | SyntaxKind::Test
@@ -518,6 +538,153 @@ impl Parser {
         self.builder.finish_node();
     }
 
+    // -- Data declaration --------------------------------------------------
+
+    fn parse_data_decl(&mut self) {
+        self.builder.start_node(SyntaxKind::DataDecl);
+        self.bump(); // consume `data`
+        self.expect(
+            SyntaxKind::Ident,
+            "E0023",
+            "expected data name (identifier) after `data`",
+        );
+        if self.at(SyntaxKind::LAngle) {
+            self.parse_generic_params();
+        }
+        // No `traits` clause on data declarations: docs/types.md treats
+        // each variant as a first-class type, and the trait-participation
+        // story lives on records (and later, traits/impls). If we want
+        // `data ... traits Show` later, parse_traits_clause is already
+        // reusable.
+        if self.at(SyntaxKind::LBrace) {
+            self.parse_data_body();
+        } else {
+            self.emit_error_at_cursor("E0024", "expected `{` after data header");
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_data_body(&mut self) {
+        self.bump(); // consume `{`
+        loop {
+            self.eat_trivia();
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0025", "expected `}` to close data body");
+                return;
+            }
+            if self.at(SyntaxKind::RBrace) {
+                self.bump();
+                return;
+            }
+            if self.at(SyntaxKind::Ident) {
+                self.parse_data_variant();
+                continue;
+            }
+            // Mirror parse_record_body: emit E0026 once, wrap the
+            // offending token in an Error node, keep scanning so
+            // multi-error recovery works.
+            let span = self.cursor_span();
+            self.diagnostics.push(Diagnostic::error(
+                "E0026",
+                "expected variant name (identifier) or `}`",
+                span,
+            ));
+            self.builder.start_node(SyntaxKind::Error);
+            self.bump();
+            self.builder.finish_node();
+        }
+    }
+
+    fn parse_data_variant(&mut self) {
+        self.builder.start_node(SyntaxKind::DataVariant);
+        self.bump(); // consume the variant-name Ident (validated by caller)
+        // Payload shape is decided by the next non-trivia token. A bare
+        // variant has none; `(` starts positional; `{` starts named.
+        match self.current() {
+            SyntaxKind::LParen => self.parse_variant_positional(),
+            SyntaxKind::LBrace => self.parse_variant_named(),
+            _ => {}
+        }
+        // Trailing comma between variants — same convention as record
+        // fields (no eat_trivia first; trivia goes to the parent).
+        if self.at(SyntaxKind::Comma) {
+            self.bump();
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_variant_positional(&mut self) {
+        self.builder.start_node(SyntaxKind::VariantPositional);
+        self.bump(); // consume `(`
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::RParen) {
+                self.bump();
+                break;
+            }
+            if self.at_eof() {
+                self.emit_error_at_cursor(
+                    "E0027",
+                    "expected `)` to close positional variant payload",
+                );
+                break;
+            }
+            self.parse_type_expr();
+            self.eat_trivia();
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+            } else if !self.at(SyntaxKind::RParen) {
+                self.emit_error_at_cursor(
+                    "E0027",
+                    "expected `)` to close positional variant payload",
+                );
+                break;
+            }
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_variant_named(&mut self) {
+        self.builder.start_node(SyntaxKind::VariantNamed);
+        self.bump(); // consume `{`
+        loop {
+            self.eat_trivia();
+            if self.at_eof() {
+                self.emit_error_at_cursor(
+                    "E0028",
+                    "expected `}` to close named-field variant payload",
+                );
+                break;
+            }
+            if self.at(SyntaxKind::RBrace) {
+                self.bump();
+                break;
+            }
+            if self.at(SyntaxKind::Ident) {
+                // Reuse the record-field production: a named-variant
+                // field is structurally identical (`name: TypeExpr`)
+                // and the AST projection wants both to walk the same.
+                self.parse_record_field();
+                continue;
+            }
+            // Stray token inside the named-variant body — same recovery
+            // pattern as record bodies, reusing E0017 because the slot's
+            // grammatical role (field name or close brace) is identical
+            // to a record's. A distinct E-code would imply a distinct
+            // expected set, and there isn't one.
+            let span = self.cursor_span();
+            self.diagnostics.push(Diagnostic::error(
+                "E0017",
+                "expected field name (identifier) or `}`",
+                span,
+            ));
+            self.builder.start_node(SyntaxKind::Error);
+            self.bump();
+            self.builder.finish_node();
+        }
+        self.builder.finish_node();
+    }
+
     // -- Type expressions --------------------------------------------------
 
     fn parse_type_expr(&mut self) {
@@ -608,260 +775,7 @@ const fn is_trivia(kind: SyntaxKind) -> bool {
     )
 }
 
+mod fn_decl;
+
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ck_lex::lex;
-
-    fn parse_str(src: &str) -> ParseOutput {
-        parse(FileId(0), lex(FileId(0), src))
-    }
-
-    #[test]
-    fn empty_file_emits_e0009() {
-        let out = parse_str("");
-        assert_eq!(out.tree.kind, SyntaxKind::SourceFile);
-        assert_eq!(out.diagnostics.len(), 1);
-        assert_eq!(out.diagnostics[0].code, "E0009");
-    }
-
-    #[test]
-    fn happy_path_mod_header() {
-        let out = parse_str("mod Foo\n");
-        assert!(out.diagnostics.is_empty());
-        // SourceFile contains one ModuleHeader child plus trailing trivia.
-        let header = out
-            .tree
-            .children
-            .iter()
-            .find_map(|c| match c {
-                ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::ModuleHeader => Some(n),
-                _ => None,
-            })
-            .expect("ModuleHeader child");
-        assert_eq!(header.span.start, BytePos(0));
-        assert_eq!(header.span.end, BytePos(7));
-    }
-
-    #[test]
-    fn mod_without_name_emits_e0010() {
-        let out = parse_str("mod\n");
-        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-        assert_eq!(codes, vec!["E0010"]);
-    }
-
-    #[test]
-    fn non_mod_first_token_emits_e0009() {
-        let out = parse_str("fn foo\n");
-        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-        assert_eq!(codes, vec!["E0009"]);
-    }
-
-    #[test]
-    fn lexer_diagnostics_pass_through() {
-        // `1e10` is E0008 from the lexer (exponent notation is not in v0);
-        // the parser still runs and emits E0009 because the file doesn't
-        // start with `mod`. Both codes must surface together.
-        let out = parse_str("1e10\n");
-        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-        assert!(codes.contains(&"E0008"));
-        assert!(codes.contains(&"E0009"));
-    }
-
-    #[test]
-    fn leading_trivia_does_not_block_mod_recognition() {
-        let out = parse_str("// banner\n\nmod Bar\n");
-        assert!(out.diagnostics.is_empty());
-    }
-
-    #[test]
-    fn tree_is_byte_complete() {
-        // Every input byte should be covered by some token (node or
-        // trivia) under SourceFile. Verify by walking the tree.
-        let src = "mod Foo\n";
-        let out = parse_str(src);
-        let covered = covered_bytes(&out.tree);
-        assert_eq!(covered, src.len());
-    }
-
-    #[test]
-    fn record_simple_parses_cleanly() {
-        let out = parse_str("mod M\nrecord Point { x: Int, y: Int }\n");
-        assert!(
-            out.diagnostics.is_empty(),
-            "unexpected diagnostics: {:?}",
-            out.diagnostics
-        );
-        let rec = find_first(&out.tree, SyntaxKind::RecordDecl).expect("RecordDecl");
-        let fields: Vec<_> = rec
-            .children
-            .iter()
-            .filter_map(|c| match c {
-                ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::RecordField => Some(n),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(fields.len(), 2);
-    }
-
-    #[test]
-    fn record_with_generics_and_traits_clause_parses() {
-        let out =
-            parse_str("mod M\nrecord Pair<A, B> traits Show, Equals { first: A, second: B, }\n");
-        assert!(
-            out.diagnostics.is_empty(),
-            "unexpected diagnostics: {:?}",
-            out.diagnostics
-        );
-        let rec = find_first(&out.tree, SyntaxKind::RecordDecl).expect("RecordDecl");
-        assert!(find_first(rec, SyntaxKind::GenericParams).is_some());
-        assert!(find_first(rec, SyntaxKind::TraitsClause).is_some());
-    }
-
-    #[test]
-    fn record_field_with_path_and_generic_args() {
-        let out = parse_str("mod M\nrecord U { friends: List<Net::Host>, }\n");
-        assert!(
-            out.diagnostics.is_empty(),
-            "unexpected diagnostics: {:?}",
-            out.diagnostics
-        );
-        let rec = find_first(&out.tree, SyntaxKind::RecordDecl).expect("RecordDecl");
-        let field = find_first(rec, SyntaxKind::RecordField).expect("RecordField");
-        let ty = find_first(field, SyntaxKind::TypeExpr).expect("TypeExpr");
-        assert!(find_first(ty, SyntaxKind::GenericArgs).is_some());
-    }
-
-    #[test]
-    fn record_missing_name_emits_e0014() {
-        let out = parse_str("mod M\nrecord { x: Int }\n");
-        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-        assert!(codes.contains(&"E0014"), "codes={codes:?}");
-    }
-
-    #[test]
-    fn record_missing_open_brace_emits_e0015() {
-        let out = parse_str("mod M\nrecord Foo\nrecord Bar { y: Int }\n");
-        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-        assert!(codes.contains(&"E0015"), "codes={codes:?}");
-        // Recovery: the second record decl should still parse cleanly.
-        let recs: Vec<_> = out
-            .tree
-            .children
-            .iter()
-            .filter_map(|c| match c {
-                ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::RecordDecl => Some(n),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(recs.len(), 2);
-    }
-
-    #[test]
-    fn record_unterminated_body_emits_e0016() {
-        let out = parse_str("mod M\nrecord Foo { x: Int\n");
-        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-        assert!(codes.contains(&"E0016"), "codes={codes:?}");
-    }
-
-    #[test]
-    fn record_field_missing_colon_emits_e0018() {
-        let out = parse_str("mod M\nrecord Foo { x Int }\n");
-        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-        assert!(codes.contains(&"E0018"), "codes={codes:?}");
-    }
-
-    #[test]
-    fn placeholder_decl_emits_e0012_and_recovers() {
-        // `fn` is locked-but-unimplemented in this slice. The placeholder
-        // skips the construct and the following `record` still parses.
-        let out = parse_str("mod M\nfn foo() { let x = 1 }\nrecord Bar { y: Int }\n");
-        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-        assert!(codes.contains(&"E0012"), "codes={codes:?}");
-        let recs: Vec<_> = out
-            .tree
-            .children
-            .iter()
-            .filter_map(|c| match c {
-                ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::RecordDecl => Some(n),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(recs.len(), 1);
-    }
-
-    #[test]
-    fn top_level_unexpected_token_emits_e0013_and_recovers() {
-        let out = parse_str("mod M\n42\nrecord Bar { y: Int }\n");
-        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-        assert!(codes.contains(&"E0013"), "codes={codes:?}");
-        assert!(find_first(&out.tree, SyntaxKind::RecordDecl).is_some());
-    }
-
-    #[test]
-    fn record_tree_is_byte_complete() {
-        let src = "mod M\nrecord Pair<A, B> traits Show { first: A, second: B }\n";
-        let out = parse_str(src);
-        assert!(
-            out.diagnostics.is_empty(),
-            "unexpected diagnostics: {:?}",
-            out.diagnostics
-        );
-        let covered = covered_bytes(&out.tree);
-        assert_eq!(covered, src.len());
-    }
-
-    fn find_first(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode> {
-        for child in &node.children {
-            if let ck_syntax::SyntaxChild::Node(n) = child {
-                if n.kind == kind {
-                    return Some(n);
-                }
-                if let Some(found) = find_first(n, kind) {
-                    return Some(found);
-                }
-            }
-        }
-        None
-    }
-
-    fn covered_bytes(node: &SyntaxNode) -> usize {
-        let mut total = 0usize;
-        for child in &node.children {
-            match child {
-                ck_syntax::SyntaxChild::Node(n) => total += covered_bytes(n),
-                ck_syntax::SyntaxChild::Token(t) => {
-                    total += t.span.end.to_usize() - t.span.start.to_usize();
-                }
-            }
-        }
-        total
-    }
-
-    #[test]
-    fn parsed_cst_round_trips_to_input() {
-        // The lossless-CST contract: walking the parser's tree and
-        // concatenating every token's source slice must equal the input
-        // bytes. Sources cover happy paths, error-recovery paths, and
-        // each major production a parser slice has introduced so far.
-        for src in [
-            "mod Foo\n",
-            "  // leading\nmod Bar\n",
-            "mod Foo\nrecord R { x: Int, y: Int }\n",
-            "mod Foo\nrecord R<T> { x: T }\n",
-            // missing-mod-header recovery wraps the whole file in Error,
-            // but the tokens themselves must still cover every byte.
-            "fn x = 3.14\n",
-            // unterminated string emits E0003 + Error token; round-trip
-            // must still hold because the Error token spans the bad run.
-            "mod Foo\nlet s = \"oops\nx\n",
-        ] {
-            let out = parse_str(src);
-            let rendered = ck_syntax::cst_to_source(&out.tree, src);
-            assert_eq!(
-                rendered, src,
-                "CST round-trip failed for source {src:?}\n  rendered: {rendered:?}",
-            );
-        }
-    }
-}
+mod tests;
