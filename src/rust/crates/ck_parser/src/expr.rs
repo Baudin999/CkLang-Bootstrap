@@ -1,0 +1,288 @@
+// Slice 10 ships the Pratt expression production but does not yet wire
+// it into `parse_block` — that wiring lands with slice 11 per the
+// dependency cascade in `docs/impl/03-parser.md`. Until then the
+// helpers are reachable only via the unit-test seam, which `cargo
+// build --lib` does not see, so the dead-code lint flags them. Remove
+// this allow when slice 11 calls `parse_expr` from a real production.
+#![allow(dead_code)]
+
+//! Slice-10 productions: the Pratt expression core.
+//!
+//! Grammar (locked in `docs/impl/03-parser.md#expression-parsing`):
+//!
+//! ```text
+//! Expr     ::= Pratt over Primary with the binding-power table in 03-parser.md
+//! Primary  ::= Literal | PathExpr | ParenExpr | UnaryExpr
+//! PathExpr ::= Ident (:: Ident)*       (stops before turbofish `::<`)
+//! ParenExpr::= ( Expr )
+//! UnaryExpr::= - Expr                   (numeric negation only in slice 10)
+//! Postfix  ::= . Ident | ArgList
+//! ArgList  ::= ( ( Expr (, Expr)* ,? )? )
+//! ```
+//!
+//! Boolean-keyword operators (`and`, `or`, `not`, `is`, `is not`) are
+//! intentionally **not** part of the table: their precedence relative to
+//! arithmetic, comparison, and themselves is undecided in syntax.md, so the
+//! parser emits E0047 on sight and bails out of the expression rather than
+//! commit to a precedence the design hasn't locked.
+//!
+//! Productions live in their own file so `lib.rs` stays under the
+//! architectural per-file line cap (R3). The shared cursor / builder /
+//! diagnostic helpers on [`crate::Parser`] are reused unchanged.
+//!
+//! ## Test entry point
+//!
+//! [`parse_expression`] is the slice-10 unit-test seam — it wraps a single
+//! expression in a `SourceFile` root so tests can assert structure without
+//! threading expressions through a real declaration. Real wiring into
+//! `Block` bodies arrives in slice 11.
+
+use ck_diag::Diagnostic;
+use ck_lex::{LexOutput, SyntaxKind};
+use ck_span::FileId;
+use ck_syntax::Checkpoint;
+
+use crate::{ParseOutput, Parser};
+
+/// Slice-10 test entry: parse a single expression as the body of a
+/// synthetic `SourceFile`. Used by the parser test suite; the real
+/// program-level entry remains [`crate::parse`].
+#[must_use]
+pub(crate) fn parse_expression(file: FileId, lex_out: LexOutput) -> ParseOutput {
+    let mut parser = Parser::new(file, lex_out);
+    parser.parse_expression_top();
+    parser.finish()
+}
+
+impl Parser {
+    /// Entry used by the slice-10 test seam: wrap a single expression in
+    /// a `SourceFile` root, drain trailing trivia, and stash any
+    /// unconsumed tokens under an `Error` node so the CST remains
+    /// byte-complete. Recovery here is intentionally minimal — the
+    /// declaration-level recovery story handles trailing junk once
+    /// expressions appear in `Block` bodies (slice 11+).
+    pub(crate) fn parse_expression_top(&mut self) {
+        self.builder.start_node(SyntaxKind::SourceFile);
+        self.eat_trivia();
+        if !self.at_eof() {
+            self.parse_expr(0);
+        }
+        self.eat_trivia();
+        if !self.at_eof() {
+            self.builder.start_node(SyntaxKind::Error);
+            while !self.at_eof() {
+                self.bump();
+            }
+            self.builder.finish_node();
+        }
+        // Synthetic Eof is not part of the CST — same convention as
+        // parse_source_file.
+        if let Some(tok) = self.tokens.get(self.cursor)
+            && tok.kind == SyntaxKind::Eof
+        {
+            self.cursor += 1;
+        }
+    }
+
+    /// Pratt loop. Parses a primary, then folds postfix and binary
+    /// operators into it as long as their left-binding power meets
+    /// `min_bp`. Right-recursive on the RHS of binary operators.
+    ///
+    /// The checkpoint mechanism lets a binary operator retroactively
+    /// wrap the LHS in a `BinaryExpr` node once we know one is needed.
+    pub(crate) fn parse_expr(&mut self, min_bp: u8) {
+        let cp = self.builder.checkpoint();
+        self.parse_primary();
+        self.parse_postfix_loop(cp);
+        loop {
+            let op = self.current();
+            if is_bool_keyword_op(op) {
+                let span = self.cursor_span();
+                self.diagnostics.push(Diagnostic::error(
+                    "E0047",
+                    "boolean-keyword operator requires parentheses (precedence not yet decided)",
+                    span,
+                ));
+                break;
+            }
+            let Some((l_bp, r_bp)) = infix_binding_power(op) else {
+                break;
+            };
+            if l_bp < min_bp {
+                break;
+            }
+            self.builder.start_node_at(cp, SyntaxKind::BinaryExpr);
+            self.bump(); // consume operator
+            self.parse_expr(r_bp);
+            self.builder.finish_node();
+            self.parse_postfix_loop(cp);
+        }
+    }
+
+    /// Parse a primary expression and emit exactly one child into the
+    /// current frame — a literal/path/paren/unary node on success, or
+    /// an `Error` node on failure so the checkpoint mechanism always
+    /// has something to wrap.
+    fn parse_primary(&mut self) {
+        match self.current() {
+            SyntaxKind::IntLit
+            | SyntaxKind::FloatLit
+            | SyntaxKind::StringLit
+            | SyntaxKind::CharLit
+            | SyntaxKind::TrueKw
+            | SyntaxKind::FalseKw => {
+                self.builder.start_node(SyntaxKind::Literal);
+                self.bump();
+                self.builder.finish_node();
+            }
+            SyntaxKind::Ident => self.parse_path_expr(),
+            SyntaxKind::LParen => self.parse_paren_expr(),
+            SyntaxKind::Minus => self.parse_unary_expr(),
+            SyntaxKind::Not => {
+                // Boolean keyword in prefix position — precedence
+                // undecided. Emit E0047, consume the `not` under an
+                // Error node so the checkpoint has a child and we make
+                // progress, and continue. The follow-up token (if any
+                // primary) parses as a sibling under the outer frame.
+                let span = self.cursor_span();
+                self.diagnostics.push(Diagnostic::error(
+                    "E0047",
+                    "boolean-keyword operator requires parentheses (precedence not yet decided)",
+                    span,
+                ));
+                self.builder.start_node(SyntaxKind::Error);
+                self.bump();
+                self.builder.finish_node();
+            }
+            _ => {
+                let span = self.cursor_span();
+                self.diagnostics
+                    .push(Diagnostic::error("E0048", "expected expression", span));
+                // Empty Error node so the checkpoint mechanism still
+                // wraps something predictable; do NOT consume the
+                // offending token here — the caller (or outer recovery)
+                // decides whether to skip it.
+                self.builder.start_node(SyntaxKind::Error);
+                self.builder.finish_node();
+            }
+        }
+    }
+
+    /// `Ident (:: Ident)*` in value position. Stops at `::<` (turbofish
+    /// is deferred to a later slice) and at any other non-`::Ident`
+    /// continuation.
+    fn parse_path_expr(&mut self) {
+        self.builder.start_node(SyntaxKind::PathExpr);
+        self.bump(); // leading Ident (validated by caller)
+        loop {
+            if !self.at(SyntaxKind::Colon2) {
+                break;
+            }
+            // Turbofish (`::<`) belongs to a later slice. Detect via
+            // one-token lookahead and bail before consuming the `::`,
+            // so the outer recovery sees the unconsumed sequence.
+            if self.nth(1) == SyntaxKind::LAngle {
+                break;
+            }
+            self.bump(); // consume `::`
+            if !self.expect(SyntaxKind::Ident, "E0052", "expected identifier after `::`") {
+                break;
+            }
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_paren_expr(&mut self) {
+        self.builder.start_node(SyntaxKind::ParenExpr);
+        self.bump(); // consume `(`
+        self.parse_expr(0);
+        self.eat_trivia();
+        if self.at(SyntaxKind::RParen) {
+            self.bump();
+        } else {
+            self.emit_error_at_cursor("E0049", "expected `)` to close parenthesized expression");
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_unary_expr(&mut self) {
+        // Right-binding power 60 — see the table in 03-parser.md. The
+        // `-` token covers numeric negation only; boolean `not` is
+        // handled separately under E0047 until precedence lands.
+        self.builder.start_node(SyntaxKind::UnaryExpr);
+        self.bump(); // consume `-`
+        self.parse_expr(60);
+        self.builder.finish_node();
+    }
+
+    /// Apply postfix operators (`.` member access, `(` call) for as
+    /// long as the current token is one. The checkpoint marks where
+    /// the receiver started; each postfix wraps everything from the
+    /// checkpoint to the current end in the postfix node.
+    fn parse_postfix_loop(&mut self, cp: Checkpoint) {
+        loop {
+            match self.current() {
+                SyntaxKind::Dot => {
+                    self.builder.start_node_at(cp, SyntaxKind::MemberExpr);
+                    self.bump(); // consume `.`
+                    self.expect(SyntaxKind::Ident, "E0051", "expected identifier after `.`");
+                    self.builder.finish_node();
+                }
+                SyntaxKind::LParen => {
+                    self.builder.start_node_at(cp, SyntaxKind::CallExpr);
+                    self.parse_arg_list();
+                    self.builder.finish_node();
+                }
+                _ => break,
+            }
+        }
+    }
+
+    fn parse_arg_list(&mut self) {
+        self.builder.start_node(SyntaxKind::ArgList);
+        self.bump(); // consume `(`
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::RParen) {
+                self.bump();
+                break;
+            }
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0050", "expected `)` to close argument list");
+                break;
+            }
+            self.parse_expr(0);
+            self.eat_trivia();
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+            } else if !self.at(SyntaxKind::RParen) {
+                self.emit_error_at_cursor("E0050", "expected `)` to close argument list");
+                break;
+            }
+        }
+        self.builder.finish_node();
+    }
+}
+
+/// `(left, right)` binding power for an infix operator, or `None` if
+/// the token is not a slice-10 binary operator. Left-associative ops
+/// use `(n, n+1)`; the table in 03-parser.md fixes the exact numbers.
+const fn infix_binding_power(kind: SyntaxKind) -> Option<(u8, u8)> {
+    Some(match kind {
+        SyntaxKind::Star | SyntaxKind::Slash | SyntaxKind::Percent => (50, 51),
+        SyntaxKind::Plus | SyntaxKind::Minus => (40, 41),
+        SyntaxKind::LAngle | SyntaxKind::LAngleEq | SyntaxKind::RAngle | SyntaxKind::RAngleEq => {
+            (30, 31)
+        }
+        SyntaxKind::EqEq | SyntaxKind::BangEq => (20, 21),
+        _ => return None,
+    })
+}
+
+/// True iff `kind` is one of the boolean keywords whose precedence is
+/// still undecided in `syntax.md`. The parser emits E0047 and bails on
+/// sight; `is not` is detected via the leading `Is` token (the lexer
+/// keeps them as two separate tokens — see `ck_lex::keyword_lookup`).
+const fn is_bool_keyword_op(kind: SyntaxKind) -> bool {
+    matches!(kind, SyntaxKind::And | SyntaxKind::Or | SyntaxKind::Is)
+}

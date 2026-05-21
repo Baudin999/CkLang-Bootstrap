@@ -220,6 +220,53 @@ pub enum SyntaxKind {
     /// to a free function. The resolver distinguishes the two by
     /// walking up to the enclosing node.
     ImplDecl,
+    /// One literal in expression position: `IntLit`, `FloatLit`,
+    /// `StringLit`, `CharLit`, `TrueKw`, or `FalseKw`. Wrapping every
+    /// literal in one node kind lets the AST projection expose a single
+    /// `Literal` accessor regardless of the underlying token kind, and
+    /// keeps the Pratt loop free of token-kind branching at the
+    /// primary level. Slice 10.
+    Literal,
+    /// `Ident (:: Ident)*` in value position. Mirrors [`TypePath`]
+    /// exactly: a single-segment bare identifier and a multi-segment
+    /// path share one node kind and one AST accessor so consumers walk
+    /// both with the same code path. Slice 10. Turbofish (`::<T>`) in
+    /// value position is deferred — the production stops at the
+    /// preceding Ident when `::` is followed by `<`.
+    PathExpr,
+    /// `( Expr )` — purely a grouping node. Carries the parentheses as
+    /// token children so the formatter can preserve user intent;
+    /// downstream passes that don't care about grouping (typechecker,
+    /// interpreter) unwrap one level. Slice 10.
+    ParenExpr,
+    /// `Callee ArgList` — function-call expression. `Callee` is any
+    /// expression with sufficient binding power (postfix slot, left
+    /// binding 70), most commonly a [`PathExpr`] or a [`MemberExpr`].
+    /// Slice 10.
+    CallExpr,
+    /// `( Expr (, Expr)* ,? )` argument list inside a [`CallExpr`].
+    /// Wrapped in its own node so the AST's `args()` accessor has one
+    /// span to point at, mirroring [`ParamList`] on the declaration
+    /// side. Slice 10.
+    ArgList,
+    /// `Receiver . Ident` — field / method access in value position
+    /// per the four-symbol rule (`.` is value access; `::` is path).
+    /// The right-hand side is restricted to a single Ident; chained
+    /// access (`a.b.c`) is built by the postfix loop, not by a
+    /// multi-segment `MemberExpr`. Slice 10.
+    MemberExpr,
+    /// Prefix unary expression. Slice 10 ships `-` only (numeric
+    /// negation); `not` is a boolean keyword and lives in the deferred
+    /// boolean algebra (see `docs/impl/03-parser.md`). Right-binding
+    /// power 60 — binds tighter than every infix in the table so
+    /// `-a * b` parses as `(-a) * b`.
+    UnaryExpr,
+    /// Infix binary expression. Slice 10 covers `*` `/` `%` `+` `-`
+    /// `<` `<=` `>` `>=` `==` `!=` per the Pratt table in
+    /// `docs/impl/03-parser.md#pratt-precedence-table`. Boolean-keyword
+    /// operators are intentionally excluded and emit E0047 until their
+    /// precedence is enumerated in syntax.md.
+    BinaryExpr,
 
     // -- Error / sentinel --
     /// The `Error` variant is *intentionally* shared between token-error

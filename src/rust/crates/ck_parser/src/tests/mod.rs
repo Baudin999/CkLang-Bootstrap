@@ -13,6 +13,7 @@ use super::*;
 use ck_lex::lex;
 
 mod data_decl;
+mod expr;
 mod fn_decl;
 mod impl_decl;
 mod trait_decl;

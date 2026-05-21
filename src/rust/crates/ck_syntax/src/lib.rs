@@ -78,6 +78,20 @@ pub struct SyntaxBuilder {
     cursor: BytePos,
 }
 
+/// Marker captured before parsing an expression that may need to be
+/// retroactively wrapped (e.g. a Pratt LHS that turns out to be the
+/// left side of a binary expression once a higher-precedence operator
+/// is seen). Use with [`SyntaxBuilder::start_node_at`].
+///
+/// A checkpoint becomes invalid if the frame it points into is closed,
+/// or if siblings *before* `child_idx` are removed; the parser's
+/// scope-bounded usage avoids both.
+#[derive(Debug, Clone, Copy)]
+pub struct Checkpoint {
+    frame_idx: usize,
+    child_idx: usize,
+}
+
 impl SyntaxBuilder {
     #[must_use]
     pub fn new(file: FileId) -> Self {
@@ -126,6 +140,54 @@ impl SyntaxBuilder {
             .last_mut()
             .expect("finish_node closed the root frame; use finish_root for the outermost node");
         parent.2.push(SyntaxChild::Node(Box::new(node)));
+    }
+
+    /// Capture the current "position" inside the top frame so a later
+    /// [`Self::start_node_at`] can wrap every sibling pushed after this
+    /// point in a new node. Pratt expression parsing is the canonical
+    /// caller: take a checkpoint, parse the left-hand operand, then —
+    /// if a binary operator follows — wrap the LHS by opening a node
+    /// at the checkpoint and continuing under it.
+    ///
+    /// # Panics
+    /// Panics if no frame is open — a checkpoint outside any node has
+    /// no meaning.
+    #[must_use]
+    pub fn checkpoint(&self) -> Checkpoint {
+        let frame_idx = self
+            .stack
+            .len()
+            .checked_sub(1)
+            .expect("checkpoint requires an open frame");
+        let child_idx = self.stack[frame_idx].2.len();
+        Checkpoint {
+            frame_idx,
+            child_idx,
+        }
+    }
+
+    /// Open a new node frame at `cp`, retroactively wrapping every
+    /// child added to the checkpointed frame since the checkpoint was
+    /// taken. The new frame becomes the top of the stack; close it
+    /// with [`Self::finish_node`] as usual.
+    ///
+    /// # Panics
+    /// Panics if the checkpoint references a closed frame, or if
+    /// children before `cp.child_idx` have been removed (the latter
+    /// indicates a builder-use bug, not a parser-recovery situation).
+    pub fn start_node_at(&mut self, cp: Checkpoint, kind: SyntaxKind) {
+        assert!(
+            cp.frame_idx < self.stack.len(),
+            "checkpoint references a closed frame"
+        );
+        let frame = &mut self.stack[cp.frame_idx];
+        assert!(
+            cp.child_idx <= frame.2.len(),
+            "checkpoint references a removed sibling"
+        );
+        let removed: Vec<SyntaxChild> = frame.2.drain(cp.child_idx..).collect();
+        let anchor = removed.first().map_or(self.cursor, |c| c.span().start);
+        self.stack.push((kind, anchor, removed));
     }
 
     /// Close the root frame and return the completed tree.
@@ -340,6 +402,60 @@ mod tests {
                 "lossless round-trip failed for source {src:?}",
             );
         }
+    }
+
+    #[test]
+    fn checkpoint_then_start_node_at_wraps_prior_children() {
+        // Pratt-style use: parse `a + b` where `a` is opened/closed,
+        // then a binary wrapper is started retroactively at a
+        // checkpoint taken before `a`.
+        let mut b = SyntaxBuilder::new(FileId(0));
+        b.start_node(SyntaxKind::SourceFile);
+        let cp = b.checkpoint();
+        // LHS: a single-token PathExpr.
+        b.start_node(SyntaxKind::PathExpr);
+        b.token(tok(SyntaxKind::Ident, 0, 1));
+        b.finish_node();
+        // Wrap retroactively in BinaryExpr.
+        b.start_node_at(cp, SyntaxKind::BinaryExpr);
+        b.token(tok(SyntaxKind::Plus, 2, 3));
+        b.start_node(SyntaxKind::PathExpr);
+        b.token(tok(SyntaxKind::Ident, 4, 5));
+        b.finish_node();
+        b.finish_node(); // close BinaryExpr
+        let root = b.finish_root();
+        assert_eq!(root.children.len(), 1);
+        let SyntaxChild::Node(bin) = &root.children[0] else {
+            panic!("expected wrapped node");
+        };
+        assert_eq!(bin.kind, SyntaxKind::BinaryExpr);
+        assert_eq!(bin.span.start, BytePos(0));
+        assert_eq!(bin.span.end, BytePos(5));
+        assert_eq!(bin.children.len(), 3);
+        assert!(matches!(&bin.children[0], SyntaxChild::Node(n) if n.kind == SyntaxKind::PathExpr));
+        assert!(matches!(&bin.children[1], SyntaxChild::Token(t) if t.kind == SyntaxKind::Plus));
+        assert!(matches!(&bin.children[2], SyntaxChild::Node(n) if n.kind == SyntaxKind::PathExpr));
+    }
+
+    #[test]
+    fn start_node_at_with_no_prior_children_anchors_at_cursor() {
+        // Edge case: checkpoint taken right after start_node, no
+        // siblings added before start_node_at. The new frame opens
+        // empty and anchors at the builder's cursor — matching the
+        // empty-node behavior of start_node + finish_node.
+        let mut b = SyntaxBuilder::new(FileId(0));
+        b.start_node(SyntaxKind::SourceFile);
+        b.token(tok(SyntaxKind::Mod, 0, 3));
+        let cp = b.checkpoint();
+        b.start_node_at(cp, SyntaxKind::Error);
+        b.finish_node();
+        let root = b.finish_root();
+        let SyntaxChild::Node(err) = &root.children[1] else {
+            panic!("expected error node");
+        };
+        assert_eq!(err.kind, SyntaxKind::Error);
+        assert_eq!(err.span.start, BytePos(3));
+        assert_eq!(err.span.end, BytePos(3));
     }
 
     #[test]

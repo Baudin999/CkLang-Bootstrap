@@ -17,7 +17,13 @@
 //! return type / effect clause productions verbatim. Slice 9 adds the
 //! `ImplDecl` production (unified `<T>` form per todo #4 locked
 //! 2026-05-21) in `impl_decl.rs`; impl-body methods reuse `FnDecl`
-//! verbatim. The remaining locked top-level keywords (`const`,
+//! verbatim. Slice 10 adds the Pratt expression core (literals,
+//! `PathExpr`, `ParenExpr`, `CallExpr` / `ArgList`, `MemberExpr`,
+//! `UnaryExpr`, `BinaryExpr`) in `expr.rs`; reachable from the
+//! unit-test seam `expr::parse_expression`. The expression parser is
+//! not yet wired into `Block` bodies — that wiring lands with slice 11
+//! per the dependency cascade in `docs/impl/03-parser.md`. The
+//! remaining locked top-level keywords (`const`,
 //! `effect`, `test`, `actor`) ship as placeholder parsers: they
 //! consume the keyword, brace-balance to the next top-level
 //! synchronization token, and emit an E0012 diagnostic so downstream
@@ -67,6 +73,12 @@
 //! | E0044 | expected `{` after impl header                                   |
 //! | E0045 | expected `}` to close impl body                                  |
 //! | E0046 | expected `fn` to start an impl method, or `}`                    |
+//! | E0047 | boolean-keyword operator requires parentheses (precedence undecided) |
+//! | E0048 | expected expression                                              |
+//! | E0049 | expected `)` to close parenthesized expression                   |
+//! | E0050 | expected `)` to close argument list                              |
+//! | E0051 | expected identifier after `.`                                    |
+//! | E0052 | expected identifier after `::`                                   |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -790,6 +802,7 @@ const fn is_trivia(kind: SyntaxKind) -> bool {
     )
 }
 
+mod expr;
 mod fn_decl;
 mod impl_decl;
 mod trait_decl;

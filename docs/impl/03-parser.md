@@ -23,7 +23,7 @@ Untyped nodes carrying a `SyntaxKind`, organized as a tree of children. Each chi
 `SyntaxKind` (declared in `ck_lex`) is the single source of truth for *both* terminal tokens and non-terminal node kinds; `ck_syntax` does not declare its own enum. The lexer only ever emits the terminal variants; the parser uses the non-terminal variants. The `Error` variant is intentionally shared — context (`SyntaxChild::Token` vs `SyntaxChild::Node`) disambiguates.
 
 - **Token kinds** — every variant from [02-lexer.md#syntaxkind](02-lexer.md#syntaxkind).
-- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the expression slice. Slice 8 added `TraitDecl` and `TraitMethod`; trait methods reuse `ParamList` / `Param` / `ReturnType` / `EffectClause` verbatim (a trait method is a `FnDecl` minus the `Block`). Slice 9 added `ImplDecl` (unified `<T>` form, todo #4 locked 2026-05-21); impl-body methods are full `FnDecl` nodes — the resolver distinguishes impl methods from free functions by walking up to the enclosing node. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TurbofishArgs`, `LetStmt`, ...
+- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the block slice (slice 11). Slice 8 added `TraitDecl` and `TraitMethod`; trait methods reuse `ParamList` / `Param` / `ReturnType` / `EffectClause` verbatim (a trait method is a `FnDecl` minus the `Block`). Slice 9 added `ImplDecl` (unified `<T>` form, todo #4 locked 2026-05-21); impl-body methods are full `FnDecl` nodes — the resolver distinguishes impl methods from free functions by walking up to the enclosing node. Slice 10 added the Pratt expression core: `Literal`, `PathExpr`, `ParenExpr`, `CallExpr`, `ArgList`, `MemberExpr`, `UnaryExpr`, `BinaryExpr`. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `IfExpr`, `WhileStmt`, `ForStmt`, `LambdaExpr`, `TurbofishArgs`, `LetStmt`, ...
 
 The full enum is built incrementally as productions land.
 
@@ -66,11 +66,50 @@ Two-token lookahead is the upper bound. The parser never peeks further.
 
 ## Expression parsing
 
-Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Standard arithmetic and comparison precedences (`* /` > `+ -` > `< <= > >= == !=`) are locked by mathematical convention.
+Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Slice 10 locks the value-expression core needed to make function bodies parseable; richer forms (lambdas, list/record literals, turbofish in value position, `if`/`while`/`for`/`match`) arrive in later slices per the dependency cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`).
 
-The boolean-keyword algebra (`and`, `or`, `not`, `is`, `is not`) relative to arithmetic and to itself is **not yet enumerated** in syntax.md. Until it is, the parser requires explicit parentheses for any mix of boolean-keyword operators with arithmetic/comparison, and emits a helpful "parentheses required, precedence not yet decided" diagnostic suggesting where to add them. When the design lands, the diagnostic goes away and the Pratt table extends.
+### Slice 10: locked surface
 
-This is the parser making an implementation choice (require parens) that defers a design question (what the precedence is) without locking either direction.
+Productions:
+
+- **Literal**: `IntLit`, `FloatLit`, `StringLit`, `CharLit`, `TrueKw`, `FalseKw` — each wrapped in a `Literal` node so the AST has one accessor regardless of token kind.
+- **PathExpr**: `Ident (:: Ident)*`. Mirrors `TypePath` shape exactly so a single-segment name and a multi-segment path share one node kind and one AST accessor (`segments()`). Single-segment `PathExpr` is the value-position bare identifier; `Foo::Bar` is the multi-segment case.
+- **ParenExpr**: `( Expr )`.
+- **CallExpr**: `Callee ArgList` where `ArgList = ( Expr (, Expr)* ,? )`. The argument list is wrapped in its own `ArgList` node so the AST's `args()` accessor has one span to point at.
+- **MemberExpr**: `Receiver . Ident`. Field access in value position; the four-symbol rule (`.` is value access; `::` is path-into-types) is enforced at the lex/parse boundary by `.` taking only an Ident on the right.
+- **UnaryExpr**: prefix `-` only. Applies to any expression to its right with right-binding-power 60. No unary `+`. `not` is a boolean keyword and lives in the deferred boolean algebra (see below).
+- **BinaryExpr**: see precedence table.
+
+Deferred to later slices: lambdas (`=>`), list literals (`[...]`), record literals (`R { ... }`), indexing (`expr[i]`), turbofish (`::<T>`), `if`/`while`/`for`/`match` as expressions, range expressions, the boolean-keyword algebra.
+
+### Pratt precedence table
+
+Tighter binding at the top. Binding-power pairs are `(left, right)`; left-associative ops use `(n, n+1)`; right-associative use `(n+1, n)`; postfix and prefix use a single value. Numbers are arbitrary but stable — only the order and the asymmetry matter.
+
+| Level       | Operators            | Associativity | Binding power      |
+|-------------|----------------------|---------------|--------------------|
+| postfix     | `.` (member), `(` (call) | n/a       | left = 70          |
+| prefix      | `-` (numeric negation) | right       | right = 60         |
+| mul / div / mod | `*` `/` `%`      | left          | (50, 51)           |
+| add / sub   | `+` `-`              | left          | (40, 41)           |
+| comparison  | `<` `<=` `>` `>=`    | left          | (30, 31)           |
+| equality    | `==` `!=`            | left          | (20, 21)           |
+
+`%` is included at multiplicative level by standard convention. Comparison and equality are left-associative in v0; chained-comparison detection (`a < b < c`) is a semantic concern for the type/flow stage, not the parser.
+
+### Boolean-keyword algebra: parens required
+
+`and`, `or`, `not`, `is`, `is not` are **not** in the slice-10 Pratt table. Their precedence relative to arithmetic, comparison, and to each other is not yet enumerated in `../syntax.md`. Until it lands, any occurrence of one of these tokens in an expression context — binary or prefix — emits **E0047** and stops the expression: the parser does not consume the operator (or operands following it) under a binary or unary node. Wrapping the boolean-keyword construct in parentheses does **not** suppress the diagnostic, because the precedence inside the parens is equally undecided. When the design lands, E0047 goes away and the Pratt table extends.
+
+This is the parser making an implementation choice (refuse to commit) that defers a design question (what the precedence is) without locking either direction.
+
+### Path expressions vs turbofish
+
+A `PathExpr` consumes `Ident (:: Ident)*`. When the parser sees `::` followed by `<` (turbofish), it stops the path at the previous Ident — turbofish in value position is deferred. The outer context sees the unconsumed `::<` and recovers via the usual expression-internal sync set.
+
+### Test entry point
+
+Slice 10 ships `Parser::parse_expression_top` (called by `tests/expr.rs`) that wraps a single expression in a `SourceFile` root for unit-testing. The expression parser is **not** wired into `parse_block` yet — `Block` remains brace-balanced raw tokens until slice 11 lands real block structure. This is the same "production first, wire-up later" pattern slice 7 used for the placeholder `Block` body.
 
 ## Declaration parsing
 
@@ -146,7 +185,7 @@ The first two are gated on todo items; the last is gated on a precedence enumera
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046).
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052).
 
 | Code  | Meaning                                                            | Where emitted                                                                          |
 |-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
@@ -187,6 +226,12 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0044 | expected `{` after impl header                                     | `parse_impl_decl` if the body `{` is missing                                           |
 | E0045 | expected `}` to close impl body                                    | `parse_impl_body` hits Eof before the closing `}`                                      |
 | E0046 | expected `fn` to start an impl method, or `}`                      | `parse_impl_body` sees a non-`fn`, non-`}` token mid-body                              |
+| E0047 | boolean-keyword operator requires parentheses (precedence not yet decided) | `parse_expr` sees `and` / `or` / `not` / `is` / `is not` in an expression slot         |
+| E0048 | expected expression                                                | `parse_primary` cannot find a literal, identifier, `(`, or unary `-` at the cursor     |
+| E0049 | expected `)` to close parenthesized expression                     | `parse_paren_expr` cannot find the closing `)` after the inner expression              |
+| E0050 | expected `)` to close argument list                                | `parse_arg_list` hits Eof or non-`,`/`)` after an argument                              |
+| E0051 | expected identifier after `.`                                      | `parse_postfix` consumes `.` and finds no Ident on the right                            |
+| E0052 | expected identifier after `::`                                     | `parse_path_expr` consumes `::` and finds no Ident on the right                         |
 
 ## Open questions
 
