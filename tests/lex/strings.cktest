@@ -1,0 +1,20 @@
+# page: /src/main.ck
+
+""
+"hello"
+"a\nb\t\\\r\0\""
+
+# expected: tokens
+
+/src/main.ck:
+  [0..2]   StringLit     "\"\""
+  [2..3]   Newline       "\n"
+  [3..10]   StringLit     "\"hello\""
+  [10..11]   Newline       "\n"
+  [11..27]   StringLit     "\"a\\nb\\t\\\\\\r\\0\\\"\""
+  [27..28]   Newline       "\n"
+  [28..28]   Eof
+
+# expected: diagnostics
+
+(none)

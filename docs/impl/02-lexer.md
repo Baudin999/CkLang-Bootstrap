@@ -125,10 +125,27 @@ Unicode identifiers per UAX #31 (XID profile), same convention as Rust and Swift
 
 Whether non-ASCII identifiers should be allowed at all (security/aesthetic tradeoff) is open. Default-permissive for v0; revisit as the stdlib lands.
 
+## Diagnostic codes
+
+Lexer diagnostics are part of the stable public contract: `.cktest` goldens assert the exact rendered form. Codes are allocated densely from `E0001`; downstream stages will pick up at the next free code. Each code is one-line; multi-label diagnostics land later per `docs/impl/08-diagnostics.md`.
+
+| Code  | Meaning                                                                  | Token span                          |
+|-------|--------------------------------------------------------------------------|-------------------------------------|
+| E0001 | unrecognized character                                                   | single offending codepoint          |
+| E0002 | unterminated block comment                                               | from `/*` to EOF                    |
+| E0003 | unterminated string literal                                              | from opening `"` to recovery point (newline or EOF) |
+| E0004 | unrecognized escape sequence                                             | the `\X` bytes; the surrounding literal becomes `Error` |
+| E0005 | unterminated character literal                                           | from opening `'` to recovery point  |
+| E0006 | empty character literal (`''`)                                           | the two-byte literal                |
+| E0007 | multi-character character literal                                        | the whole `'...'` literal           |
+| E0008 | extended numeric literal not yet supported (hex, exponent, suffix, etc.) | from the leading digit through the trailing ident-continue run |
+
+`\"` and `\'` are accepted only in the matching context (string vs char). The other-context use produces E0004; that asymmetry will revisit if the unified escape table eventually accepts both everywhere.
+
 ## Open questions
 
-- Full number-literal grammar — locks via a types.md revision.
-- Full string-escape table — locks via a types.md or strings.md doc.
+- Full number-literal grammar — locks via a types.md revision. The conservative v0 set (`42`, `3.14`) is locked; `0x`, `1e10`, `42u32`, `1_000` all currently produce E0008.
+- Full string-escape table — locks via a types.md or strings.md doc. The v0 set is `\\`, `\"`, `\'` (context-restricted), `\n`, `\t`, `\r`, `\0`.
 - Nested block comments — small design conversation.
 - `Newline` vs `Whitespace` merge — gated on parser locking the newline-sensitivity decision.
 - Path-pattern lex mode — gated on todo #8.

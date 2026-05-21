@@ -2,11 +2,31 @@
 
 //! Hand-rolled, single-pass lexer. Per `docs/impl/02-lexer.md`.
 //!
-//! Slice 1 emits: whitespace, newlines, ASCII identifiers, decimal integer
-//! literals, and the punctuation/operator tokens. Comments, string and char
-//! literals, full keyword recognition, floats, and full XID identifiers land
-//! in subsequent slices. Bytes outside the slice-1 scope produce
-//! `SyntaxKind::Error` tokens with an attached `Diagnostic`.
+//! Slice 1 emitted: whitespace, newlines, ASCII identifiers, decimal integer
+//! literals, and the punctuation/operator tokens. Slice 2 adds: line, block,
+//! and doc comments; the keyword table (boolean keywords, reserved keywords,
+//! `true`/`false`); decimal floats; string and char literals with the
+//! conservative escape table. Full XID identifiers, multi-line strings, and
+//! extended numeric literals land in later slices.
+//!
+//! Bytes outside the implemented scope produce `SyntaxKind::Error` tokens
+//! with an attached `Diagnostic`. The lexer never fatally fails.
+//!
+//! Lexer-level diagnostic codes:
+//!
+//! | Code  | Meaning                                                       |
+//! |-------|---------------------------------------------------------------|
+//! | E0001 | unrecognized character                                        |
+//! | E0002 | unterminated block comment                                    |
+//! | E0003 | unterminated string literal                                   |
+//! | E0004 | unrecognized escape sequence                                  |
+//! | E0005 | unterminated character literal                                |
+//! | E0006 | empty character literal                                       |
+//! | E0007 | multi-character character literal                             |
+//! | E0008 | extended numeric literal not yet supported                    |
+//!
+//! Codes are stable contract; see `docs/impl/02-lexer.md` for the canonical
+//! table.
 
 use ck_diag::Diagnostic;
 use ck_span::{BytePos, FileId, Span};
@@ -222,9 +242,12 @@ impl<'src> Lexer<'src> {
             b' ' | b'\t' => self.scan_horizontal_whitespace(),
             b'\n' => self.scan_newline_lf(),
             b'\r' => self.scan_newline_cr(),
-            b'0'..=b'9' => self.scan_int_lit(),
+            b'/' => self.scan_slash_or_comment(start),
+            b'"' => self.scan_string_lit(start),
+            b'\'' => self.scan_char_lit(start),
+            b'0'..=b'9' => self.scan_number_lit(start),
             b'_' => self.scan_underscore_or_ident(),
-            b'a'..=b'z' | b'A'..=b'Z' => self.scan_ident(),
+            b'a'..=b'z' | b'A'..=b'Z' => self.scan_ident_or_keyword(start),
             _ => self.scan_punct_or_error(),
         };
         let end = self.pos;
@@ -256,13 +279,6 @@ impl<'src> Lexer<'src> {
         SyntaxKind::Newline
     }
 
-    fn scan_int_lit(&mut self) -> SyntaxKind {
-        while self.pos < self.src.len() && self.src[self.pos].is_ascii_digit() {
-            self.pos += 1;
-        }
-        SyntaxKind::IntLit
-    }
-
     fn scan_underscore_or_ident(&mut self) -> SyntaxKind {
         let start = self.pos;
         self.pos += 1;
@@ -272,16 +288,308 @@ impl<'src> Lexer<'src> {
         if self.pos - start == 1 {
             SyntaxKind::Underscore
         } else {
+            // An ident starting with `_` cannot be a keyword (the keyword
+            // table contains no leading-underscore entries).
             SyntaxKind::Ident
         }
     }
 
-    fn scan_ident(&mut self) -> SyntaxKind {
+    fn scan_ident_or_keyword(&mut self, start: usize) -> SyntaxKind {
         self.pos += 1;
         while self.pos < self.src.len() && is_ident_continue(self.src[self.pos]) {
             self.pos += 1;
         }
-        SyntaxKind::Ident
+        let text = &self.src[start..self.pos];
+        keyword_lookup(text).unwrap_or(SyntaxKind::Ident)
+    }
+
+    /// Slash dispatch: `//` line comment, `/* */` block comment, `///` doc
+    /// comment, otherwise `/` operator. `////` is a line comment (the
+    /// doc-comment rule requires exactly three slashes followed by a
+    /// non-slash byte, mirroring C# and Rust).
+    fn scan_slash_or_comment(&mut self, start: usize) -> SyntaxKind {
+        match (self.src.get(self.pos + 1), self.src.get(self.pos + 2)) {
+            (Some(b'/'), Some(b'/')) if self.src.get(self.pos + 3).copied() != Some(b'/') => {
+                self.scan_doc_comment()
+            }
+            (Some(b'/'), _) => self.scan_line_comment(),
+            (Some(b'*'), _) => self.scan_block_comment(start),
+            _ => {
+                self.pos += 1;
+                SyntaxKind::Slash
+            }
+        }
+    }
+
+    fn scan_line_comment(&mut self) -> SyntaxKind {
+        self.pos += 2; // consume `//`
+        while self.pos < self.src.len() && self.src[self.pos] != b'\n' {
+            self.pos += 1;
+        }
+        SyntaxKind::LineComment
+    }
+
+    fn scan_doc_comment(&mut self) -> SyntaxKind {
+        self.pos += 3; // consume `///`
+        while self.pos < self.src.len() && self.src[self.pos] != b'\n' {
+            self.pos += 1;
+        }
+        SyntaxKind::DocComment
+    }
+
+    fn scan_block_comment(&mut self, start: usize) -> SyntaxKind {
+        self.pos += 2; // consume `/*`
+        while self.pos < self.src.len() {
+            if self.src[self.pos] == b'*' && self.src.get(self.pos + 1).copied() == Some(b'/') {
+                self.pos += 2;
+                return SyntaxKind::BlockComment;
+            }
+            self.pos += 1;
+        }
+        // Reached EOF without `*/` — emit one Error token covering the
+        // whole offending region; parser sees the recovery boundary at EOF.
+        let span = Span::new(
+            self.file,
+            BytePos(clamp_to_u32(start)),
+            BytePos(clamp_to_u32(self.pos)),
+        );
+        self.diagnostics.push(Diagnostic::error(
+            "E0002",
+            "unterminated block comment",
+            span,
+        ));
+        SyntaxKind::Error
+    }
+
+    /// Decimal int or float. A `.` is consumed into the literal only when
+    /// followed by another digit (`3.14`); a trailing dot like `42.` is
+    /// `IntLit` `Dot`, matching the doc's "digit on both sides" rule.
+    ///
+    /// After the digits, an immediately-following ident-continue byte
+    /// (`_`, `a-z`, `A-Z`) signals an extended numeric literal that v0
+    /// does not support (hex `0x1F`, exponent `1e10`, suffix `42u32`,
+    /// underscore-separator `1_000`). The lexer swallows the whole run
+    /// as one Error token with E0008.
+    fn scan_number_lit(&mut self, start: usize) -> SyntaxKind {
+        while self.pos < self.src.len() && self.src[self.pos].is_ascii_digit() {
+            self.pos += 1;
+        }
+
+        let mut is_float = false;
+        if self.pos + 1 < self.src.len()
+            && self.src[self.pos] == b'.'
+            && self.src[self.pos + 1].is_ascii_digit()
+        {
+            is_float = true;
+            self.pos += 1; // consume `.`
+            while self.pos < self.src.len() && self.src[self.pos].is_ascii_digit() {
+                self.pos += 1;
+            }
+        }
+
+        // Catch extended-literal forms eagerly so the user sees a lexer
+        // diagnostic instead of a cryptic downstream parse error. The
+        // trigger byte must be a letter or `_` (digits would have been
+        // consumed by the int/float scan above); once triggered, the
+        // entire ident-continue run is part of the bad literal.
+        if self.pos < self.src.len() && is_extended_numeric_start(self.src[self.pos]) {
+            while self.pos < self.src.len() && is_ident_continue(self.src[self.pos]) {
+                self.pos += 1;
+            }
+            let span = Span::new(
+                self.file,
+                BytePos(clamp_to_u32(start)),
+                BytePos(clamp_to_u32(self.pos)),
+            );
+            self.diagnostics.push(Diagnostic::error(
+                "E0008",
+                "extended numeric literal not yet supported (only decimal `42` and `3.14` are in v0)",
+                span,
+            ));
+            return SyntaxKind::Error;
+        }
+
+        if is_float {
+            SyntaxKind::FloatLit
+        } else {
+            SyntaxKind::IntLit
+        }
+    }
+
+    /// `"..."` string. Conservative escape table: `\\`, `\"`, `\n`, `\t`,
+    /// `\r`, `\0`. A raw newline or EOF before the closing `"` is an
+    /// unterminated string (E0003); any other backslash sequence is an
+    /// unrecognized escape (E0004). Both produce a single Error token
+    /// covering the whole malformed literal. Multiple escape errors in
+    /// one string emit multiple diagnostics under one Error token.
+    fn scan_string_lit(&mut self, start: usize) -> SyntaxKind {
+        self.pos += 1; // consume opening `"`
+        let mut had_error = false;
+        loop {
+            if self.pos >= self.src.len() {
+                self.push_unterminated("E0003", "unterminated string literal", start);
+                return SyntaxKind::Error;
+            }
+            let b = self.src[self.pos];
+            match b {
+                b'"' => {
+                    self.pos += 1;
+                    return if had_error {
+                        SyntaxKind::Error
+                    } else {
+                        SyntaxKind::StringLit
+                    };
+                }
+                b'\n' | b'\r' => {
+                    // v0 disallows raw newlines in `"..."`; recover at the
+                    // newline so the rest of the file still tokenizes.
+                    self.push_unterminated("E0003", "unterminated string literal", start);
+                    return SyntaxKind::Error;
+                }
+                b'\\' => {
+                    if !self.consume_string_escape(StringKind::DoubleQuoted) {
+                        had_error = true;
+                    }
+                }
+                _ => {
+                    self.pos += 1;
+                }
+            }
+        }
+    }
+
+    /// `'x'` char. Escape table mirrors strings, plus `\'`. Empty `''` is
+    /// E0006; more than one character between the quotes (e.g. `'ab'`) is
+    /// E0007; unterminated is E0005.
+    fn scan_char_lit(&mut self, start: usize) -> SyntaxKind {
+        self.pos += 1; // consume opening `'`
+        if self.pos >= self.src.len() {
+            self.push_unterminated("E0005", "unterminated character literal", start);
+            return SyntaxKind::Error;
+        }
+        if self.src[self.pos] == b'\'' {
+            self.pos += 1;
+            let span = Span::new(
+                self.file,
+                BytePos(clamp_to_u32(start)),
+                BytePos(clamp_to_u32(self.pos)),
+            );
+            self.diagnostics
+                .push(Diagnostic::error("E0006", "empty character literal", span));
+            return SyntaxKind::Error;
+        }
+
+        let mut had_error = false;
+        // Consume one logical character (a raw byte run for a UTF-8
+        // codepoint, or one escape sequence).
+        match self.src[self.pos] {
+            b'\n' | b'\r' => {
+                self.push_unterminated("E0005", "unterminated character literal", start);
+                return SyntaxKind::Error;
+            }
+            b'\\' => {
+                if !self.consume_string_escape(StringKind::SingleQuoted) {
+                    had_error = true;
+                }
+            }
+            lead => {
+                let width = utf8_codepoint_width(lead)
+                    .min(self.src.len() - self.pos)
+                    .max(1);
+                self.pos += width;
+            }
+        }
+
+        // After one logical char, we must see the closing quote.
+        if self.pos >= self.src.len() {
+            self.push_unterminated("E0005", "unterminated character literal", start);
+            return SyntaxKind::Error;
+        }
+        if self.src[self.pos] == b'\'' {
+            self.pos += 1;
+            return if had_error {
+                SyntaxKind::Error
+            } else {
+                SyntaxKind::CharLit
+            };
+        }
+
+        // Anything else means there's a second character before the close —
+        // a multi-character literal. Consume until the closing quote (or
+        // newline/EOF) so recovery is clean.
+        while self.pos < self.src.len()
+            && self.src[self.pos] != b'\''
+            && self.src[self.pos] != b'\n'
+            && self.src[self.pos] != b'\r'
+        {
+            if self.src[self.pos] == b'\\' && self.pos + 1 < self.src.len() {
+                self.pos += 2;
+            } else {
+                self.pos += 1;
+            }
+        }
+        if self.pos < self.src.len() && self.src[self.pos] == b'\'' {
+            self.pos += 1;
+            let span = Span::new(
+                self.file,
+                BytePos(clamp_to_u32(start)),
+                BytePos(clamp_to_u32(self.pos)),
+            );
+            self.diagnostics.push(Diagnostic::error(
+                "E0007",
+                "character literal must contain exactly one character",
+                span,
+            ));
+            return SyntaxKind::Error;
+        }
+        self.push_unterminated("E0005", "unterminated character literal", start);
+        SyntaxKind::Error
+    }
+
+    /// Consume one `\X` escape from the current position (positioned at the
+    /// backslash). Returns `true` if the escape was recognized, `false` if
+    /// not (a diagnostic is pushed in that case but scanning continues so
+    /// the rest of the literal can still produce useful output).
+    fn consume_string_escape(&mut self, ctx: StringKind) -> bool {
+        let esc_start = self.pos;
+        self.pos += 1; // consume `\`
+        if self.pos >= self.src.len() {
+            // The literal scanner's outer loop will detect the unterminated
+            // state on the next iteration; we just stop here.
+            return false;
+        }
+        let next = self.src[self.pos];
+        let ok = match next {
+            b'\\' | b'n' | b't' | b'r' | b'0' => true,
+            b'"' => matches!(ctx, StringKind::DoubleQuoted),
+            b'\'' => matches!(ctx, StringKind::SingleQuoted),
+            _ => false,
+        };
+        self.pos += 1;
+        if !ok {
+            let span = Span::new(
+                self.file,
+                BytePos(clamp_to_u32(esc_start)),
+                BytePos(clamp_to_u32(self.pos)),
+            );
+            let preview = String::from_utf8_lossy(&self.src[esc_start..self.pos]);
+            self.diagnostics.push(Diagnostic::error(
+                "E0004",
+                format!("unrecognized escape sequence `{preview}`"),
+                span,
+            ));
+        }
+        ok
+    }
+
+    fn push_unterminated(&mut self, code: &'static str, message: &'static str, start: usize) {
+        let span = Span::new(
+            self.file,
+            BytePos(clamp_to_u32(start)),
+            BytePos(clamp_to_u32(self.pos)),
+        );
+        self.diagnostics
+            .push(Diagnostic::error(code, message, span));
     }
 
     fn scan_punct_or_error(&mut self) -> SyntaxKind {
@@ -304,7 +612,8 @@ impl<'src> Lexer<'src> {
             (b'-', _) => (SyntaxKind::Minus, 1),
             (b'+', _) => (SyntaxKind::Plus, 1),
             (b'*', _) => (SyntaxKind::Star, 1),
-            (b'/', _) => (SyntaxKind::Slash, 1),
+            // `/` is handled in `scan_slash_or_comment` to disambiguate
+            // operator vs the three comment forms.
             (b'%', _) => (SyntaxKind::Percent, 1),
             (b'(', _) => (SyntaxKind::LParen, 1),
             (b')', _) => (SyntaxKind::RParen, 1),
@@ -341,8 +650,67 @@ impl<'src> Lexer<'src> {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum StringKind {
+    DoubleQuoted,
+    SingleQuoted,
+}
+
 const fn is_ident_continue(b: u8) -> bool {
     matches!(b, b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_')
+}
+
+/// Bytes that, if they immediately follow a numeric literal's digits,
+/// signal one of the extended numeric forms not in v0 (hex `0x`, exponent
+/// `1e10`, suffix `42u32`, underscore-separator `1_000`). Digits are not
+/// in this set because the int/float scan consumes them first; the
+/// trigger must be a letter or `_`.
+const fn is_extended_numeric_start(b: u8) -> bool {
+    matches!(b, b'a'..=b'z' | b'A'..=b'Z' | b'_')
+}
+
+/// Map an identifier's raw bytes to a keyword kind, if any. Booleans, the
+/// reserved word table from `docs/impl/02-lexer.md`, and `true`/`false`
+/// all live here. `is not` is not a single keyword: the lexer emits
+/// `Is` and `Not` as separate tokens and the parser combines them with
+/// one-token lookahead (per `docs/impl/03-parser.md`).
+fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
+    let kw = match bytes {
+        // Boolean keywords
+        b"and" => SyntaxKind::And,
+        b"or" => SyntaxKind::Or,
+        b"not" => SyntaxKind::Not,
+        b"is" => SyntaxKind::Is,
+        // Boolean literals (live in the keyword table for grep-uniformity
+        // even though their `SyntaxKind`s are named `*Kw`).
+        b"true" => SyntaxKind::TrueKw,
+        b"false" => SyntaxKind::FalseKw,
+        // Reserved keywords
+        b"actor" => SyntaxKind::Actor,
+        b"assert" => SyntaxKind::Assert,
+        b"catch" => SyntaxKind::Catch,
+        b"const" => SyntaxKind::Const,
+        b"data" => SyntaxKind::Data,
+        b"defer" => SyntaxKind::Defer,
+        b"effect" => SyntaxKind::Effect,
+        b"fn" => SyntaxKind::Fn,
+        b"impl" => SyntaxKind::Impl,
+        b"match" => SyntaxKind::Match,
+        b"mod" => SyntaxKind::Mod,
+        b"provides" => SyntaxKind::Provides,
+        b"record" => SyntaxKind::Record,
+        b"return" => SyntaxKind::Return,
+        b"spawn" => SyntaxKind::Spawn,
+        b"state" => SyntaxKind::State,
+        b"test" => SyntaxKind::Test,
+        b"trait" => SyntaxKind::Trait,
+        b"uses" => SyntaxKind::Uses,
+        b"where" => SyntaxKind::Where,
+        b"when" => SyntaxKind::When,
+        b"with" => SyntaxKind::With,
+        _ => return None,
+    };
+    Some(kw)
 }
 
 const fn utf8_codepoint_width(lead: u8) -> usize {
@@ -613,5 +981,291 @@ mod tests {
         let out = lex(FileId(0), "");
         let rendered = render_tokens(&out, "");
         assert_eq!(rendered, "  [0..0]   Eof\n");
+    }
+
+    // -- Slice 2 --
+
+    fn diags(src: &str) -> Vec<&'static str> {
+        lex(FileId(0), src)
+            .diagnostics
+            .iter()
+            .map(|d| d.code)
+            .collect()
+    }
+
+    #[test]
+    fn line_comment_runs_to_eol() {
+        assert_eq!(
+            kinds("// hi\nx"),
+            vec![
+                SyntaxKind::LineComment,
+                SyntaxKind::Newline,
+                SyntaxKind::Ident,
+                SyntaxKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn doc_comment_is_distinct_from_line_comment() {
+        assert_eq!(
+            kinds("/// doc\n"),
+            vec![SyntaxKind::DocComment, SyntaxKind::Newline, SyntaxKind::Eof]
+        );
+    }
+
+    #[test]
+    fn quad_slash_is_line_comment_not_doc() {
+        assert_eq!(
+            kinds("//// banner\n"),
+            vec![
+                SyntaxKind::LineComment,
+                SyntaxKind::Newline,
+                SyntaxKind::Eof
+            ]
+        );
+    }
+
+    #[test]
+    fn lone_slash_is_operator() {
+        assert_eq!(
+            kinds("a / b"),
+            vec![
+                SyntaxKind::Ident,
+                SyntaxKind::Whitespace,
+                SyntaxKind::Slash,
+                SyntaxKind::Whitespace,
+                SyntaxKind::Ident,
+                SyntaxKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn block_comment_single_line() {
+        assert_eq!(
+            kinds("/* hi */ x"),
+            vec![
+                SyntaxKind::BlockComment,
+                SyntaxKind::Whitespace,
+                SyntaxKind::Ident,
+                SyntaxKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn block_comment_multi_line() {
+        let src = "/* a\nb\nc */";
+        assert_eq!(kinds(src), vec![SyntaxKind::BlockComment, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn unterminated_block_comment_diagnoses_e0002() {
+        let src = "/* never closed";
+        let out = lex(FileId(0), src);
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics.len(), 1);
+        assert_eq!(out.diagnostics[0].code, "E0002");
+    }
+
+    #[test]
+    fn keyword_table_basics() {
+        assert_eq!(kinds("fn"), vec![SyntaxKind::Fn, SyntaxKind::Eof]);
+        assert_eq!(kinds("actor"), vec![SyntaxKind::Actor, SyntaxKind::Eof]);
+        assert_eq!(kinds("true"), vec![SyntaxKind::TrueKw, SyntaxKind::Eof]);
+        assert_eq!(kinds("false"), vec![SyntaxKind::FalseKw, SyntaxKind::Eof]);
+        assert_eq!(
+            kinds("is"),
+            vec![SyntaxKind::Is, SyntaxKind::Eof],
+            "is is a single keyword; `is not` is parser-side"
+        );
+        assert_eq!(
+            kinds("is not"),
+            vec![
+                SyntaxKind::Is,
+                SyntaxKind::Whitespace,
+                SyntaxKind::Not,
+                SyntaxKind::Eof,
+            ],
+            "`is not` is two tokens at the lex level"
+        );
+    }
+
+    #[test]
+    fn keyword_prefix_is_still_ident() {
+        // `fnord` starts with `fn` but is one Ident, not Fn + ord.
+        assert_eq!(kinds("fnord"), vec![SyntaxKind::Ident, SyntaxKind::Eof]);
+        assert_eq!(kinds("truely"), vec![SyntaxKind::Ident, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn underscore_prefixed_keyword_is_ident() {
+        assert_eq!(kinds("_fn"), vec![SyntaxKind::Ident, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn float_literal() {
+        assert_eq!(kinds("3.14"), vec![SyntaxKind::FloatLit, SyntaxKind::Eof]);
+        assert_eq!(kinds("0.0"), vec![SyntaxKind::FloatLit, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn trailing_dot_is_int_then_dot() {
+        assert_eq!(
+            kinds("42."),
+            vec![SyntaxKind::IntLit, SyntaxKind::Dot, SyntaxKind::Eof]
+        );
+    }
+
+    #[test]
+    fn dotdot_after_int_is_range() {
+        // `0..10` is the half-open range from the syntax docs.
+        assert_eq!(
+            kinds("0..10"),
+            vec![
+                SyntaxKind::IntLit,
+                SyntaxKind::DotDot,
+                SyntaxKind::IntLit,
+                SyntaxKind::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn hex_literal_is_extended_numeric_error() {
+        let out = lex(FileId(0), "0x1F");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.tokens[0].span.start, BytePos(0));
+        assert_eq!(out.tokens[0].span.end, BytePos(4));
+        assert_eq!(diags("0x1F"), vec!["E0008"]);
+    }
+
+    #[test]
+    fn type_suffix_is_extended_numeric_error() {
+        assert_eq!(diags("42u32"), vec!["E0008"]);
+    }
+
+    #[test]
+    fn exponent_form_is_extended_numeric_error() {
+        assert_eq!(diags("1e10"), vec!["E0008"]);
+    }
+
+    #[test]
+    fn underscore_separator_is_extended_numeric_error() {
+        assert_eq!(diags("1_000"), vec!["E0008"]);
+    }
+
+    #[test]
+    fn string_literal_basic() {
+        assert_eq!(
+            kinds("\"hello\""),
+            vec![SyntaxKind::StringLit, SyntaxKind::Eof]
+        );
+        assert_eq!(kinds("\"\""), vec![SyntaxKind::StringLit, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn string_escapes_recognised() {
+        assert_eq!(
+            kinds(r#""a\nb\t\\\0\r\"""#),
+            vec![SyntaxKind::StringLit, SyntaxKind::Eof]
+        );
+    }
+
+    #[test]
+    fn string_unrecognized_escape_is_error() {
+        let out = lex(FileId(0), r#""a\q""#);
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics.len(), 1);
+        assert_eq!(out.diagnostics[0].code, "E0004");
+    }
+
+    #[test]
+    fn unterminated_string_at_eof() {
+        let out = lex(FileId(0), "\"oops");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0003");
+    }
+
+    #[test]
+    fn unterminated_string_at_newline() {
+        let out = lex(FileId(0), "\"oops\nrest");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0003");
+        // recovery: newline and the next ident still tokenize
+        let kinds: Vec<_> = out.tokens.iter().map(|t| t.kind).collect();
+        assert!(kinds.contains(&SyntaxKind::Newline));
+        assert!(kinds.contains(&SyntaxKind::Ident));
+    }
+
+    #[test]
+    fn char_literal_basic() {
+        assert_eq!(kinds("'x'"), vec![SyntaxKind::CharLit, SyntaxKind::Eof]);
+        assert_eq!(kinds(r"'\n'"), vec![SyntaxKind::CharLit, SyntaxKind::Eof]);
+        assert_eq!(kinds(r"'\''"), vec![SyntaxKind::CharLit, SyntaxKind::Eof]);
+    }
+
+    #[test]
+    fn empty_char_literal_diagnoses_e0006() {
+        let out = lex(FileId(0), "''");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0006");
+    }
+
+    #[test]
+    fn multi_char_literal_diagnoses_e0007() {
+        let out = lex(FileId(0), "'ab'");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0007");
+    }
+
+    #[test]
+    fn unterminated_char_literal_at_eof() {
+        let out = lex(FileId(0), "'x");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0005");
+    }
+
+    #[test]
+    fn char_unrecognized_escape_is_error() {
+        let out = lex(FileId(0), r"'\q'");
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0004");
+    }
+
+    #[test]
+    fn char_double_quote_escape_is_unrecognized() {
+        // `\"` is a string escape only; inside `'...'` it's an unrecognized
+        // escape, mirroring how `\'` is unrecognized inside `"..."`.
+        let out = lex(FileId(0), r#"'\"'"#);
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0004");
+    }
+
+    #[test]
+    fn string_single_quote_escape_is_unrecognized() {
+        let out = lex(FileId(0), r#""\'""#);
+        assert_eq!(out.tokens[0].kind, SyntaxKind::Error);
+        assert_eq!(out.diagnostics[0].code, "E0004");
+    }
+
+    #[test]
+    fn spans_after_slice2() {
+        // Smoke-test that the new scanners produce contiguous spans.
+        let src = "fn x = 3.14";
+        assert_eq!(
+            spans(src),
+            vec![
+                (0, 2),  // Fn
+                (2, 3),  // ws
+                (3, 4),  // x
+                (4, 5),  // ws
+                (5, 6),  // =
+                (6, 7),  // ws
+                (7, 11), // FloatLit
+                (11, 11),
+            ]
+        );
     }
 }

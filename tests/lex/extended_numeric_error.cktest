@@ -1,0 +1,26 @@
+# page: /src/main.ck
+
+0x1F
+42u32
+1e10
+1_000
+
+# expected: tokens
+
+/src/main.ck:
+  [0..4]   Error         "0x1F"
+  [4..5]   Newline       "\n"
+  [5..10]   Error         "42u32"
+  [10..11]   Newline       "\n"
+  [11..15]   Error         "1e10"
+  [15..16]   Newline       "\n"
+  [16..21]   Error         "1_000"
+  [21..22]   Newline       "\n"
+  [22..22]   Eof
+
+# expected: diagnostics
+
+error[E0008]: extended numeric literal not yet supported (only decimal `42` and `3.14` are in v0) [file=/src/main.ck bytes=0..4]
+error[E0008]: extended numeric literal not yet supported (only decimal `42` and `3.14` are in v0) [file=/src/main.ck bytes=5..10]
+error[E0008]: extended numeric literal not yet supported (only decimal `42` and `3.14` are in v0) [file=/src/main.ck bytes=11..15]
+error[E0008]: extended numeric literal not yet supported (only decimal `42` and `3.14` are in v0) [file=/src/main.ck bytes=16..21]
