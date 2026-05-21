@@ -14,6 +14,7 @@ members = [
     "crates/ck_cktest",
     "crates/ck_eval",
     "crates/ck_driver",
+    "crates/ck_playground",
     "crates/ckc",
 ]
 
