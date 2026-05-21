@@ -1,21 +1,22 @@
 //! Architectural-rule tests, enforced as a unit test per the project quality
 //! gates ([../../../../docs/principles.md#quality-rules-non-negotiable]).
 //!
-//! These tests describe the *intended* crate-dependency graph as a constant
-//! and validate the workspace's actual `Cargo.toml` files against it. Any
-//! drift — a new dependency, a removed crate, a back-edge — fails a test
-//! that the user (or AI) must consciously resolve: update the constant, fix
-//! the manifest, or justify the change. The constant **is** the contract;
-//! the test is the enforcement.
+//! These tests describe the *intended* crate-dependency graph and source
+//! shape as constants, and validate the workspace's actual files against
+//! them. Any drift — a new dependency, an oversized file, a giant function
+//! — fails a test that the user (or AI) must consciously resolve: update
+//! the constant, fix the code, or justify the change.
 //!
-//! Slice 1 enforces two rules:
+//! Rules:
 //!   R1: every inter-crate dependency declared in any workspace Cargo.toml
 //!       must appear in `EXPECTED_GRAPH` for the depending crate.
 //!   R2: the directed graph induced by `EXPECTED_GRAPH` is acyclic.
-//!
-//! When this set of rules expands (max-cycle-length, max-function-length,
-//! max-file-length), add one #[test] per rule so failures stay individually
-//! addressable.
+//!   R3: no `.rs` file under `crates/*/src` or `crates/*/tests` exceeds
+//!       `MAX_FILE_LOC` lines. Threshold is a ratchet: lower it when
+//!       refactoring shrinks the worst-case file.
+//!   R4: no function body in those files exceeds `MAX_FN_LOC` lines.
+//!       `R4_ALLOWLIST` carries the small set of exemptions, each with a
+//!       one-line justification per the project's allow-list policy.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
@@ -40,6 +41,12 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ("ck_hir", &["ck_span"]),
     ("ck_lex", &["ck_diag", "ck_span"]),
     ("ck_parser", &["ck_diag", "ck_lex", "ck_span", "ck_syntax"]),
+    (
+        "ck_playground",
+        &[
+            "ck_cktest", "ck_diag", "ck_lex", "ck_parser", "ck_span", "ck_syntax",
+        ],
+    ),
     ("ck_resolve", &["ck_diag", "ck_hir", "ck_span", "ck_syntax"]),
     ("ck_span", &[]),
     ("ck_syntax", &["ck_lex", "ck_span"]),
@@ -51,6 +58,34 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
 fn r1_manifests_match_expected_graph() {
     let workspace_root = workspace_root();
     let mut errors = Vec::new();
+
+    // Set-of-crates check: every directory under `crates/` must appear
+    // in EXPECTED_GRAPH, otherwise R3/R4 silently skip it.
+    let expected_crates: BTreeSet<&str> = EXPECTED_GRAPH.iter().map(|(c, _)| *c).collect();
+    let actual_crates: BTreeSet<String> = fs::read_dir(workspace_root.join("crates"))
+        .expect("read crates/ dir")
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    let extra_dirs: Vec<_> = actual_crates
+        .iter()
+        .filter(|c| !expected_crates.contains(c.as_str()))
+        .collect();
+    let missing_dirs: Vec<_> = expected_crates
+        .iter()
+        .filter(|c| !actual_crates.contains(**c))
+        .collect();
+    if !extra_dirs.is_empty() {
+        errors.push(format!(
+            "crates/ contains directories not in EXPECTED_GRAPH: {extra_dirs:?}"
+        ));
+    }
+    if !missing_dirs.is_empty() {
+        errors.push(format!(
+            "EXPECTED_GRAPH lists crates with no `crates/<name>/` directory: {missing_dirs:?}"
+        ));
+    }
 
     for (crate_name, expected_deps) in EXPECTED_GRAPH {
         let manifest = workspace_root
@@ -176,4 +211,435 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
     }
 
     Ok(deps)
+}
+
+// -- R3 / R4 -----------------------------------------------------------------
+
+/// Cap on per-file line count for any production or test `.rs` file
+/// under `crates/*/src` or `crates/*/tests`. Tighten when refactoring
+/// lowers the worst-case file size.
+const MAX_FILE_LOC: usize = 1000;
+
+/// Cap on per-function line count (signature line through closing `}`,
+/// inclusive). Tighten when refactors lower the worst-case function.
+const MAX_FN_LOC: usize = 80;
+
+/// Functions exempt from R4. Each entry is `(crate, relative_path, fn_name)`
+/// with a comment explaining why splitting would harm clarity. New entries
+/// must be justified in code review per the project allow-list policy.
+const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
+    // `# page:` / `# expected:` / `# tests` directive parser; the state-
+    // machine cursor invariant is clearer as one body than as per-directive
+    // handlers sharing mutable state via &mut params.
+    ("ck_cktest", "src/lib.rs", "parse"),
+    // egui pane builder: long nested `ui.X().Y()` chains are idiomatic for
+    // egui; splitting just to satisfy a line count would scatter UI state.
+    ("ck_playground", "src/panes/module_header.rs", "render"),
+];
+
+#[test]
+fn r3_no_file_exceeds_loc_cap() {
+    let mut violations = Vec::new();
+    for path in collect_crate_source_files(&workspace_root()) {
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
+        let loc = text.lines().count();
+        if loc > MAX_FILE_LOC {
+            violations.push(format!(
+                "{}: {loc} lines (cap {MAX_FILE_LOC})",
+                path.strip_prefix(workspace_root())
+                    .unwrap_or(&path)
+                    .display()
+            ));
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "architectural-rule R3 violated (file LoC cap):\n  - {}\n\n\
+         Resolve by: (a) splitting the file, (b) raising MAX_FILE_LOC with \
+         justification, or (c) removing dead code.",
+        violations.join("\n  - ")
+    );
+}
+
+#[test]
+fn r4_no_function_exceeds_loc_cap() {
+    let allowed: BTreeSet<(String, String, String)> = R4_ALLOWLIST
+        .iter()
+        .map(|(c, p, n)| ((*c).to_string(), (*p).to_string(), (*n).to_string()))
+        .collect();
+    let mut violations = Vec::new();
+    let mut seen_allowed: BTreeSet<(String, String, String)> = BTreeSet::new();
+
+    for path in collect_crate_source_files(&workspace_root()) {
+        let rel = path
+            .strip_prefix(workspace_root())
+            .unwrap_or(&path)
+            .to_path_buf();
+        let (crate_name, crate_rel) = split_crate_relative(&rel);
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
+        for (name, start, end) in find_function_bodies(&text) {
+            let key = (
+                crate_name.clone(),
+                crate_rel.to_string_lossy().into_owned(),
+                name.clone(),
+            );
+            let loc = end - start + 1;
+            if allowed.contains(&key) {
+                seen_allowed.insert(key);
+                continue;
+            }
+            if loc > MAX_FN_LOC {
+                violations.push(format!(
+                    "{}:{start} fn `{name}`: {loc} lines (cap {MAX_FN_LOC})",
+                    rel.display()
+                ));
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "architectural-rule R4 violated (function LoC cap):\n  - {}\n\n\
+         Resolve by: (a) extracting helpers, (b) adding a justified entry to \
+         R4_ALLOWLIST, or (c) raising MAX_FN_LOC with justification.",
+        violations.join("\n  - ")
+    );
+
+    // Allow-list hygiene: every entry must correspond to a real function,
+    // otherwise the exemption is silently stale and protects nothing.
+    let stale: Vec<_> = allowed.difference(&seen_allowed).collect();
+    assert!(
+        stale.is_empty(),
+        "R4_ALLOWLIST has stale entries (no matching function found): {stale:?}"
+    );
+}
+
+fn collect_crate_source_files(workspace_root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for (crate_name, _) in EXPECTED_GRAPH {
+        let crate_root = workspace_root.join("crates").join(crate_name);
+        collect_rs_files(&crate_root.join("src"), &mut out);
+        collect_rs_files(&crate_root.join("tests"), &mut out);
+    }
+    out.sort();
+    out
+}
+
+fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rs_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+fn split_crate_relative(rel: &Path) -> (String, PathBuf) {
+    // rel looks like `crates/<crate>/src/.../foo.rs`. Pull out the crate
+    // segment and return the remainder (`src/.../foo.rs`).
+    let mut comps = rel.components();
+    let _crates = comps.next();
+    let crate_seg = comps
+        .next()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let remainder: PathBuf = comps.as_path().to_path_buf();
+    (crate_seg, remainder)
+}
+
+/// Locate every `fn NAME ... { ... }` body in `src`. Returns
+/// `(name, start_line, end_line)` triples where lines are 1-based and
+/// `end_line` is the line of the closing `}`.
+fn find_function_bodies(src: &str) -> Vec<(String, usize, usize)> {
+    let braces = extract_brace_events(src);
+    let mut out = Vec::new();
+    let lines: Vec<&str> = src.lines().collect();
+
+    for (i, line) in lines.iter().enumerate() {
+        let lineno = i + 1;
+        let Some(name) = strip_fn_signature_prefix(line) else {
+            continue;
+        };
+        // Find the first `{` event at or after this line. That's the
+        // function body's opening brace (signatures with multi-line
+        // where-clauses still hit the next `{`).
+        let Some(open_idx) = braces.iter().position(|(l, c)| *l >= lineno && *c == '{')
+        else {
+            continue;
+        };
+        // Walk forward tracking depth until we close the body brace.
+        let mut depth: usize = 1;
+        let mut end_line = braces[open_idx].0;
+        for &(l, c) in &braces[open_idx + 1..] {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end_line = l;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        out.push((name, lineno, end_line));
+    }
+    out
+}
+
+/// Return the function name if `line` (after leading whitespace and any
+/// visibility / `async` / `unsafe` / `const` modifiers) starts with
+/// `fn NAME`. Returns `None` for non-fn lines, including `fn` keyword
+/// uses in trait-bound positions (`where F: Fn(...)`) which never sit
+/// at the start of a line.
+fn strip_fn_signature_prefix(line: &str) -> Option<String> {
+    let mut rest = line.trim_start();
+    // visibility: `pub` or `pub(crate)` / `pub(super)` / `pub(in path)`
+    if let Some(r) = rest.strip_prefix("pub") {
+        let r = if let Some(r2) = r.strip_prefix('(') {
+            let close = r2.find(')')?;
+            r2[close + 1..].trim_start()
+        } else if r.starts_with(char::is_whitespace) {
+            r.trim_start()
+        } else {
+            // `pub` followed by non-space and non-`(`: not a vis keyword.
+            return None;
+        };
+        rest = r;
+    }
+    // optional modifiers — strip any of `async`, `unsafe`, `const`, `extern "..."`.
+    loop {
+        let next = if let Some(r) = rest.strip_prefix("async") {
+            r.starts_with(char::is_whitespace).then(|| r.trim_start())
+        } else if let Some(r) = rest.strip_prefix("unsafe") {
+            r.starts_with(char::is_whitespace).then(|| r.trim_start())
+        } else if let Some(r) = rest.strip_prefix("const") {
+            r.starts_with(char::is_whitespace).then(|| r.trim_start())
+        } else if let Some(r) = rest.strip_prefix("extern") {
+            r.starts_with(char::is_whitespace).then(|| r.trim_start())
+        } else {
+            None
+        };
+        match next {
+            Some(s) => rest = s,
+            None => break,
+        }
+    }
+    let rest = rest.strip_prefix("fn")?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let end = rest
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(rest.len());
+    if end == 0 {
+        return None;
+    }
+    Some(rest[..end].to_string())
+}
+
+/// Stream every `{` / `}` byte that is *real Rust code* — i.e. not
+/// inside a comment, string, raw string, or char/byte-char literal.
+/// Returns `(line_number, brace_char)` pairs, line numbers 1-based.
+fn extract_brace_events(src: &str) -> Vec<(usize, char)> {
+    let bytes = src.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    let mut line = 1usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\n' {
+            line += 1;
+            i += 1;
+        } else if let Some(n) = try_skip_line_comment(bytes, i) {
+            i = n;
+        } else if let Some((n, ln_inc)) = try_skip_block_comment(bytes, i) {
+            i = n;
+            line += ln_inc;
+        } else if let Some((n, ln_inc)) = try_skip_raw_string(bytes, i) {
+            i = n;
+            line += ln_inc;
+        } else if let Some((n, ln_inc)) = try_skip_string_literal(bytes, i) {
+            i = n;
+            line += ln_inc;
+        } else if let Some(n) = try_skip_char_or_lifetime(bytes, i) {
+            i = n;
+        } else {
+            if b == b'{' {
+                out.push((line, '{'));
+            } else if b == b'}' {
+                out.push((line, '}'));
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+/// `//...\n` line comment. Returns the offset past the comment (still on
+/// the `\n`, so the outer loop increments `line`).
+fn try_skip_line_comment(bytes: &[u8], at: usize) -> Option<usize> {
+    if bytes[at] != b'/' || bytes.get(at + 1) != Some(&b'/') {
+        return None;
+    }
+    let mut i = at + 2;
+    while i < bytes.len() && bytes[i] != b'\n' {
+        i += 1;
+    }
+    Some(i)
+}
+
+/// `/*...*/` block comment, nestable per Rust syntax. Returns the offset
+/// past `*/` plus the number of newlines consumed.
+fn try_skip_block_comment(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
+    if bytes[at] != b'/' || bytes.get(at + 1) != Some(&b'*') {
+        return None;
+    }
+    let mut i = at + 2;
+    let mut depth: usize = 1;
+    let mut newlines = 0usize;
+    while i < bytes.len() && depth > 0 {
+        if bytes[i] == b'\n' {
+            newlines += 1;
+            i += 1;
+        } else if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            depth += 1;
+            i += 2;
+        } else if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+            depth -= 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    Some((i, newlines))
+}
+
+/// Raw string `r"..."`, `r#"..."#`, ..., or byte-raw `br"..."` / `br#"..."#`.
+fn try_skip_raw_string(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
+    let prefix = raw_string_prefix_len(bytes, at);
+    if prefix == 0 {
+        return None;
+    }
+    let hashes = prefix - if bytes[at] == b'b' { 2 } else { 1 };
+    let mut i = at + prefix + 1; // past the opening `"`
+    let mut newlines = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'\n' {
+            newlines += 1;
+            i += 1;
+        } else if bytes[i] == b'"' {
+            let mut k = i + 1;
+            let mut close_h = 0;
+            while k < bytes.len() && bytes[k] == b'#' && close_h < hashes {
+                close_h += 1;
+                k += 1;
+            }
+            if close_h == hashes {
+                return Some((k, newlines));
+            }
+            i += 1;
+        } else {
+            i += 1;
+        }
+    }
+    Some((i, newlines))
+}
+
+/// Regular `"..."` or byte string `b"..."` with `\X` escapes.
+fn try_skip_string_literal(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
+    let mut i = at;
+    if bytes[i] == b'b' && bytes.get(i + 1) == Some(&b'"') {
+        i += 1;
+    } else if bytes[i] != b'"' {
+        return None;
+    }
+    i += 1; // past opening `"`
+    let mut newlines = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'\n' {
+            newlines += 1;
+            i += 1;
+        } else if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            if bytes[i + 1] == b'\n' {
+                newlines += 1;
+            }
+            i += 2;
+        } else if bytes[i] == b'"' {
+            return Some((i + 1, newlines));
+        } else {
+            i += 1;
+        }
+    }
+    Some((i, newlines))
+}
+
+/// Char literal `'X'` (or byte-char `b'X'`) vs lifetime `'ident`. A
+/// char literal closes within a short window (`'\u{1F600}'` = 10 bytes);
+/// anything longer is treated as a lifetime and only the apostrophe is
+/// consumed.
+fn try_skip_char_or_lifetime(bytes: &[u8], at: usize) -> Option<usize> {
+    let start = if bytes[at] == b'\'' {
+        at
+    } else if bytes[at] == b'b' && bytes.get(at + 1) == Some(&b'\'') {
+        at + 1
+    } else {
+        return None;
+    };
+    let limit = (start + 12).min(bytes.len());
+    let mut j = start + 1;
+    while j < limit {
+        if bytes[j] == b'\\' && j + 1 < bytes.len() {
+            j += 2;
+        } else if bytes[j] == b'\n' {
+            break;
+        } else if bytes[j] == b'\'' {
+            return Some(j + 1);
+        } else {
+            j += 1;
+        }
+    }
+    // No closing quote within the window — treat as a lifetime: consume
+    // just the apostrophe so the identifier letters lex normally.
+    Some(start + 1)
+}
+
+/// If `bytes[at..]` begins a raw string literal (`r"`, `r#"`, `r##"`, ...,
+/// or the byte-string variants `br"`, `br#"`), return the number of bytes
+/// to skip to land on the opening `"`. Returns 0 otherwise.
+///
+/// Requires `at` to sit at a token boundary so identifiers like `breeze`
+/// or `react` don't false-trigger detection.
+fn raw_string_prefix_len(bytes: &[u8], at: usize) -> usize {
+    if at > 0 {
+        let prev = bytes[at - 1];
+        if prev.is_ascii_alphanumeric() || prev == b'_' {
+            return 0;
+        }
+    }
+    let mut i = at;
+    if i + 1 < bytes.len() && bytes[i] == b'b' && bytes[i + 1] == b'r' {
+        i += 2;
+    } else if i < bytes.len() && bytes[i] == b'r' {
+        i += 1;
+    } else {
+        return 0;
+    }
+    while i < bytes.len() && bytes[i] == b'#' {
+        i += 1;
+    }
+    if i < bytes.len() && bytes[i] == b'"' {
+        i - at
+    } else {
+        0
+    }
 }

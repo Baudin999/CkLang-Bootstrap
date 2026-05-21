@@ -29,10 +29,10 @@ impl Buffer {
         }
     }
 
-    /// Mark the buffer dirty without changing the text. Used by panes that
-    /// edit through `text_mut`; egui's `TextEdit::response.changed()` is
-    /// the more idiomatic signal — call `mark_dirty` only on explicit
-    /// programmatic replacement (e.g., "open fixture").
+    /// Set the dirty flag without changing the text. Idempotent and
+    /// safe to call from edit-loops — typical callers pair it with
+    /// `egui::TextEdit::response.changed()` so per-keystroke edits
+    /// schedule the next snapshot rebuild.
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
     }

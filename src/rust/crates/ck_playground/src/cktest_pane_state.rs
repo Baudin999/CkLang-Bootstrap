@@ -44,8 +44,10 @@ pub struct CktestRegistry {
 
 impl CktestRegistry {
     /// Discover all `.cktest` files under `tests_root`. Missing root or
-    /// unreadable files are not fatal — they show up as parse errors on
-    /// the affected fixtures, or as an empty list if the root is missing.
+    /// unreadable files are not fatal — each unreadable file surfaces in
+    /// the registry as a `Fixture` with `parsed: Err("io: ...")` so the
+    /// real cause reaches the pane instead of getting silently swallowed
+    /// into an empty-input parse.
     #[must_use]
     pub fn discover(tests_root: &Path) -> Self {
         let mut paths = Vec::new();
@@ -59,8 +61,10 @@ impl CktestRegistry {
                     |_| abs.to_string_lossy().into_owned(),
                     |p| p.to_string_lossy().into_owned(),
                 );
-            let raw_text = fs::read_to_string(&abs).unwrap_or_default();
-            let parsed = parse_cktest(&raw_text).map_err(|e| e.to_string());
+            let parsed = match fs::read_to_string(&abs) {
+                Ok(text) => parse_cktest(&text).map_err(|e| e.to_string()),
+                Err(e) => Err(format!("io: {e}")),
+            };
             fixtures.push(Fixture {
                 display_path: display,
                 parsed,
@@ -127,12 +131,14 @@ impl CktestRegistry {
         }
     }
 
+    /// Return the source of the fixture's primary page so the editor
+    /// can show it. Analysis (lex/parse/render) runs on the first page
+    /// only, so loading the first page matches the round-trip the user
+    /// is about to inspect. Secondary pages — if any — are not exposed
+    /// here.
     pub fn load_into_buffer(&self, idx: usize) -> Option<String> {
         let fixture = self.fixtures.get(idx)?;
         let parsed = fixture.parsed.as_ref().ok()?;
-        // Default to the first page; multi-page fixtures concatenate so
-        // the user can see the whole thing — analysis runs on the
-        // primary `# page` only, but seeing the others helps context.
         Some(
             parsed
                 .pages

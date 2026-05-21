@@ -837,4 +837,31 @@ mod tests {
         }
         total
     }
+
+    #[test]
+    fn parsed_cst_round_trips_to_input() {
+        // The lossless-CST contract: walking the parser's tree and
+        // concatenating every token's source slice must equal the input
+        // bytes. Sources cover happy paths, error-recovery paths, and
+        // each major production a parser slice has introduced so far.
+        for src in [
+            "mod Foo\n",
+            "  // leading\nmod Bar\n",
+            "mod Foo\nrecord R { x: Int, y: Int }\n",
+            "mod Foo\nrecord R<T> { x: T }\n",
+            // missing-mod-header recovery wraps the whole file in Error,
+            // but the tokens themselves must still cover every byte.
+            "fn x = 3.14\n",
+            // unterminated string emits E0003 + Error token; round-trip
+            // must still hold because the Error token spans the bad run.
+            "mod Foo\nlet s = \"oops\nx\n",
+        ] {
+            let out = parse_str(src);
+            let rendered = ck_syntax::cst_to_source(&out.tree, src);
+            assert_eq!(
+                rendered, src,
+                "CST round-trip failed for source {src:?}\n  rendered: {rendered:?}",
+            );
+        }
+    }
 }

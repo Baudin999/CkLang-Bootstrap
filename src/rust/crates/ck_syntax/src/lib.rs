@@ -161,6 +161,35 @@ fn span_of_children(file: FileId, anchor: BytePos, children: &[SyntaxChild]) -> 
     Span::new(file, first.start, last.end)
 }
 
+/// Reconstruct the source by concatenating every token's source slice
+/// in tree order. The lossless-CST contract requires this to return
+/// bytes identical to the parser's input — any deviation means a token
+/// was dropped, reordered, or had its span mis-set, and a downstream
+/// pass that re-slices via spans will silently corrupt output.
+///
+/// `Eof` tokens have empty spans and contribute nothing.
+#[must_use]
+pub fn cst_to_source(root: &SyntaxNode, src: &str) -> String {
+    let mut buf = String::with_capacity(src.len());
+    push_token_text(root, src, &mut buf);
+    buf
+}
+
+fn push_token_text(node: &SyntaxNode, src: &str, out: &mut String) {
+    for child in &node.children {
+        match child {
+            SyntaxChild::Node(n) => push_token_text(n, src, out),
+            SyntaxChild::Token(t) => {
+                if !t.span.is_empty() {
+                    let start = t.span.start.to_usize();
+                    let end = t.span.end.to_usize();
+                    out.push_str(&src[start..end]);
+                }
+            }
+        }
+    }
+}
+
 /// Render a CST deterministically for snapshot / `.cktest` goldens.
 ///
 /// Indented S-expression-ish layout. Each node line is
@@ -280,6 +309,37 @@ mod tests {
         // Anchored at end of preceding token (cursor == 3).
         assert_eq!(err.span.start, BytePos(3));
         assert_eq!(err.span.end, BytePos(3));
+    }
+
+    #[test]
+    fn cst_to_source_round_trips_real_lexer_output() {
+        // Build a flat CST from every token the lexer emits — exactly
+        // what a parser that "ignored" all structure would do — and
+        // assert the walk reconstructs the input byte-for-byte. Any
+        // gap, overlap, or reorder in token spans surfaces here.
+        for src in [
+            "",
+            "mod Foo",
+            "mod Foo\n",
+            "fn x = 3.14\n",
+            "  // leading\nmod Bar\n",
+            "/* block */ mod B",
+            "let s = \"a\\nb\"\nlet c = 'é'\n",
+            "0xFF_AA + 1_000\n",
+        ] {
+            let lexed = ck_lex::lex(FileId(0), src);
+            let mut b = SyntaxBuilder::new(FileId(0));
+            b.start_node(SyntaxKind::SourceFile);
+            for token in lexed.tokens {
+                b.token(token);
+            }
+            let root = b.finish_root();
+            assert_eq!(
+                cst_to_source(&root, src),
+                src,
+                "lossless round-trip failed for source {src:?}",
+            );
+        }
     }
 
     #[test]
