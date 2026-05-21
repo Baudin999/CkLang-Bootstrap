@@ -10,6 +10,8 @@ publish.workspace = true
 ck_span = { path = "../ck_span" }
 ck_lex = { path = "../ck_lex" }
 ck_diag = { path = "../ck_diag" }
+ck_syntax = { path = "../ck_syntax" }
+ck_parser = { path = "../ck_parser" }
 
 [lints]
 workspace = true

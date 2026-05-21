@@ -28,7 +28,10 @@ use std::path::{Path, PathBuf};
 /// Adding a crate or an edge means editing this table and the corresponding
 /// `Cargo.toml` in the same change.
 const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
-    ("ck_cktest", &["ck_diag", "ck_lex", "ck_span"]),
+    (
+        "ck_cktest",
+        &["ck_diag", "ck_lex", "ck_parser", "ck_span", "ck_syntax"],
+    ),
     ("ck_db", &[]),
     ("ck_diag", &["ck_span"]),
     ("ck_driver", &["ck_cktest", "ck_diag", "ck_lex", "ck_span"]),

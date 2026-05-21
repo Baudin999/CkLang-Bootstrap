@@ -31,13 +31,20 @@
 use ck_diag::Diagnostic;
 use ck_span::{BytePos, FileId, Span};
 
-/// Every distinguishable token in the language. One enum, one kind per
-/// distinguishable thing. Identifier text and literal values are not stored
-/// on the token; consumers re-slice the source via the token's `span`.
+/// Every distinguishable token *and* CST node kind in the language. One
+/// enum, one kind per distinguishable thing — terminal tokens emitted by
+/// the lexer (`Ident`, `Plus`, ...) and non-terminal node kinds emitted
+/// by the parser (`SourceFile`, `ModuleHeader`, ...) share the same
+/// namespace, mirroring rust-analyzer's `SyntaxKind`. The `SyntaxChild`
+/// wrapper in `ck_syntax` disambiguates token vs node when traversing
+/// the CST. Identifier text and literal values are not stored on tokens;
+/// consumers re-slice the source via the token's `span`.
 ///
-/// Variants that slice 1 does not yet emit are still listed: keeping them in
-/// the enum from day 1 is cheaper than adding them later and lets the parser
-/// reference them without a placeholder layer.
+/// Variants that slice 1 does not yet emit are still listed: keeping them
+/// in the enum from day 1 is cheaper than adding them later and lets the
+/// parser reference them without a placeholder layer. Slice 2 added
+/// keyword / literal / trivia recognition; slice 3 adds the first parser
+/// node kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SyntaxKind {
     // -- Path / access punctuation --
@@ -137,7 +144,21 @@ pub enum SyntaxKind {
     BlockComment,
     DocComment,
 
+    // -- Parser node kinds (never emitted by the lexer) --
+    /// Root node of a parsed `.ck` (or `.ckh`) file. Always present even
+    /// for an empty file: an empty `SourceFile` containing only trivia
+    /// and Eof is the well-formed empty-program tree.
+    SourceFile,
+    /// `mod Name` header line — the first non-trivia construct in every
+    /// CkLang file ([modules.md](../../../../docs/modules.md)).
+    ModuleHeader,
+
     // -- Error / sentinel --
+    /// The `Error` variant is *intentionally* shared between token-error
+    /// (invalid byte sequence, malformed literal — emitted by the lexer)
+    /// and node-error (parser recovery point covering one or more tokens
+    /// that did not match any production). Context — `SyntaxChild::Token`
+    /// vs `SyntaxChild::Node` — disambiguates.
     Error,
     Eof,
 }

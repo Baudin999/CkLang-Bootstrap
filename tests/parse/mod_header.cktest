@@ -1,0 +1,26 @@
+# page: /src/Foo.ck
+
+mod Foo
+
+# expected: tokens
+
+/src/Foo.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Foo"
+  [7..8]   Newline       "\n"
+  [8..8]   Eof
+
+# expected: cst
+
+/src/Foo.ck:
+SourceFile [0..8]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Foo"
+  [7..8]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

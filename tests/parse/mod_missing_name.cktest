@@ -1,0 +1,23 @@
+# page: /src/Foo.ck
+
+mod
+
+# expected: tokens
+
+/src/Foo.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Newline       "\n"
+  [4..4]   Eof
+
+# expected: cst
+
+/src/Foo.ck:
+SourceFile [0..4]
+  ModuleHeader [0..3]
+    [0..3]   Mod           "mod"
+    Error [3..3]
+  [3..4]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0010]: expected module name (identifier) after `mod` [file=/src/Foo.ck bytes=4..4]

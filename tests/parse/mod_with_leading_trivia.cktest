@@ -1,0 +1,39 @@
+# page: /src/Foo.ck
+
+// banner
+/// doc
+
+mod Foo
+
+# expected: tokens
+
+/src/Foo.ck:
+  [0..9]   LineComment   "// banner"
+  [9..10]   Newline       "\n"
+  [10..17]   DocComment    "/// doc"
+  [17..18]   Newline       "\n"
+  [18..19]   Newline       "\n"
+  [19..22]   Mod           "mod"
+  [22..23]   Whitespace    " "
+  [23..26]   Ident         "Foo"
+  [26..27]   Newline       "\n"
+  [27..27]   Eof
+
+# expected: cst
+
+/src/Foo.ck:
+SourceFile [0..27]
+  [0..9]   LineComment   "// banner"
+  [9..10]   Newline       "\n"
+  [10..17]   DocComment    "/// doc"
+  [17..18]   Newline       "\n"
+  [18..19]   Newline       "\n"
+  ModuleHeader [19..26]
+    [19..22]   Mod           "mod"
+    [22..23]   Whitespace    " "
+    [23..26]   Ident         "Foo"
+  [26..27]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

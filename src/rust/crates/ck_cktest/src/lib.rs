@@ -19,7 +19,9 @@ use std::fmt;
 
 use ck_diag::render as render_diag;
 use ck_lex::{lex, render_tokens};
+use ck_parser::parse as parse_source;
 use ck_span::FileId;
+use ck_syntax::render_cst;
 
 /// A virtual-FS page: one entry in the documented `# page:` table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,11 +30,13 @@ pub struct Page {
     pub source: String,
 }
 
-/// A parsed `# expected:` sub-section kind. Slice 1 understands `Tokens`
-/// and `Diagnostics`; `Cst`, `Ast`, etc. land as later compiler stages do.
+/// A parsed `# expected:` sub-section kind. Slice 1 understood `Tokens`
+/// and `Diagnostics`; slice 3 added `Cst`. `Ast`, `Hir`, etc. land as
+/// later compiler stages do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExpectedKind {
     Tokens,
+    Cst,
     Diagnostics,
 }
 
@@ -41,6 +45,7 @@ impl ExpectedKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             ExpectedKind::Tokens => "tokens",
+            ExpectedKind::Cst => "cst",
             ExpectedKind::Diagnostics => "diagnostics",
         }
     }
@@ -48,6 +53,7 @@ impl ExpectedKind {
     fn from_str(s: &str) -> Option<Self> {
         match s {
             "tokens" => Some(Self::Tokens),
+            "cst" => Some(Self::Cst),
             "diagnostics" => Some(Self::Diagnostics),
             _ => None,
         }
@@ -231,6 +237,7 @@ fn canonicalize_body(s: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderedSections {
     pub tokens: String,
+    pub cst: String,
     pub diagnostics: String,
 }
 
@@ -239,6 +246,7 @@ impl RenderedSections {
     pub fn get(&self, kind: ExpectedKind) -> &str {
         match kind {
             ExpectedKind::Tokens => &self.tokens,
+            ExpectedKind::Cst => &self.cst,
             ExpectedKind::Diagnostics => &self.diagnostics,
         }
     }
@@ -249,6 +257,7 @@ impl RenderedSections {
 #[must_use]
 pub fn render(test: &CkTest) -> RenderedSections {
     let mut tokens = String::new();
+    let mut cst = String::new();
     let mut diagnostics = String::new();
 
     for (idx, page) in test.pages.iter().enumerate() {
@@ -257,16 +266,25 @@ pub fn render(test: &CkTest) -> RenderedSections {
         #[allow(clippy::cast_possible_truncation)]
         // Reason: page count is bounded by file size, far below u32::MAX.
         let file = FileId(idx as u32);
-        let out = lex(file, &page.source);
+        let lex_out = lex(file, &page.source);
 
         if !tokens.is_empty() {
             tokens.push('\n');
         }
         tokens.push_str(&page.path);
         tokens.push_str(":\n");
-        tokens.push_str(&render_tokens(&out, &page.source));
+        tokens.push_str(&render_tokens(&lex_out, &page.source));
 
-        for diag in &out.diagnostics {
+        let parse_out = parse_source(file, lex_out);
+
+        if !cst.is_empty() {
+            cst.push('\n');
+        }
+        cst.push_str(&page.path);
+        cst.push_str(":\n");
+        cst.push_str(&render_cst(&parse_out.tree, &page.source));
+
+        for diag in &parse_out.diagnostics {
             diagnostics.push_str(&render_diag(diag, &page.path));
         }
     }
@@ -277,6 +295,7 @@ pub fn render(test: &CkTest) -> RenderedSections {
 
     RenderedSections {
         tokens,
+        cst,
         diagnostics,
     }
 }
@@ -305,6 +324,9 @@ pub fn render_blessed(test: &CkTest) -> String {
 
     out.push_str("# expected: tokens\n\n");
     out.push_str(&sections.tokens);
+    out.push('\n');
+    out.push_str("# expected: cst\n\n");
+    out.push_str(&sections.cst);
     out.push('\n');
     out.push_str("# expected: diagnostics\n\n");
     out.push_str(&sections.diagnostics);
@@ -371,7 +393,7 @@ mod tests {
 
     #[test]
     fn parse_rejects_unknown_expected_kind() {
-        let src = "# page: /a.ck\n\nx\n\n# expected: cst\n\nfoo\n";
+        let src = "# page: /a.ck\n\nx\n\n# expected: hir\n\nfoo\n";
         let err = parse(src).unwrap_err();
         assert!(err.message.contains("unknown"));
     }
@@ -398,23 +420,33 @@ mod tests {
     }
 
     #[test]
-    fn render_lex_one_page() {
-        let test = one_page("/src/main.ck", "x");
+    fn render_happy_module_header_produces_clean_pipeline() {
+        let test = one_page("/src/main.ck", "mod Foo");
         let sections = render(&test);
         assert_eq!(
             sections.tokens,
             concat!(
                 "/src/main.ck:\n",
-                "  [0..1]   Ident         \"x\"\n",
-                "  [1..2]   Newline       \"\\n\"\n",
-                "  [2..2]   Eof\n",
+                "  [0..3]   Mod           \"mod\"\n",
+                "  [3..4]   Whitespace    \" \"\n",
+                "  [4..7]   Ident         \"Foo\"\n",
+                "  [7..8]   Newline       \"\\n\"\n",
+                "  [8..8]   Eof\n",
             )
+        );
+        assert!(
+            sections.cst.contains("ModuleHeader"),
+            "cst section missing ModuleHeader: {:?}",
+            sections.cst
         );
         assert_eq!(sections.diagnostics, "(none)\n");
     }
 
     #[test]
     fn render_lex_error_page_carries_diagnostic() {
+        // `@` is a lexer error (E0001); the page also lacks a `mod`
+        // header so the parser emits E0009 — both diagnostics flow
+        // through the unified pipeline.
         let test = one_page("/src/main.ck", "@");
         let sections = render(&test);
         assert_eq!(
@@ -426,10 +458,8 @@ mod tests {
                 "  [2..2]   Eof\n",
             )
         );
-        assert_eq!(
-            sections.diagnostics,
-            "error[E0001]: unrecognized character `@` [file=/src/main.ck bytes=0..1]\n"
-        );
+        assert!(sections.diagnostics.contains("E0001"));
+        assert!(sections.diagnostics.contains("E0009"));
     }
 
     #[test]
@@ -444,10 +474,11 @@ mod tests {
     }
 
     #[test]
-    fn render_blessed_emits_both_expected_sections() {
+    fn render_blessed_emits_all_expected_sections() {
         let test = one_page("/src/main.ck", "x");
         let blessed = render_blessed(&test);
         assert!(blessed.contains("# expected: tokens\n"));
+        assert!(blessed.contains("# expected: cst\n"));
         assert!(blessed.contains("# expected: diagnostics\n"));
     }
 }

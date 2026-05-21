@@ -26,6 +26,24 @@ foo
   [131..132]   Newline       "\n"
   [132..132]   Eof
 
+# expected: cst
+
+/src/main.ck:
+SourceFile [0..132]
+  [0..15]   LineComment   "// line comment"
+  [15..16]   Newline       "\n"
+  [16..31]   DocComment    "/// doc comment"
+  [31..32]   Newline       "\n"
+  [32..74]   LineComment   "//// quad slashes are still a line comment"
+  [74..75]   Newline       "\n"
+  [75..98]   BlockComment  "/* single line block */"
+  [98..99]   Newline       "\n"
+  [99..127]   BlockComment  "/* multi\n   line\n   block */"
+  [127..128]   Newline       "\n"
+  Error [128..132]
+    [128..131]   Ident         "foo"
+    [131..132]   Newline       "\n"
+
 # expected: diagnostics
 
-(none)
+error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=128..128]

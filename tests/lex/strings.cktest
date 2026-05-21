@@ -15,6 +15,18 @@
   [27..28]   Newline       "\n"
   [28..28]   Eof
 
+# expected: cst
+
+/src/main.ck:
+SourceFile [0..28]
+  Error [0..28]
+    [0..2]   StringLit     "\"\""
+    [2..3]   Newline       "\n"
+    [3..10]   StringLit     "\"hello\""
+    [10..11]   Newline       "\n"
+    [11..27]   StringLit     "\"a\\nb\\t\\\\\\r\\0\\\"\""
+    [27..28]   Newline       "\n"
+
 # expected: diagnostics
 
-(none)
+error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]

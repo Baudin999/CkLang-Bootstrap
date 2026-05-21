@@ -16,14 +16,14 @@ Hand-rolled predictive recursive descent. Single-pass over the token stream, no 
 
 Untyped nodes carrying a `SyntaxKind`, organized as a tree of children. Each child is either another node or a token. The model follows rust-analyzer / Roslyn conventions.
 
-Library choice — custom CST vs. `rowan` vs. `cstree` — is open and minor. `rowan` is the leading candidate because rust-analyzer has proven it at scale; a custom implementation is reasonable if span/trivia handling needs special control. Decision when `ck_syntax` is the next thing being built.
+**Library choice — custom (locked 2026-05-21).** Reasons: the workspace had zero external dependencies before `ck_syntax`, and keeping that invariant matters for supply-chain control and the closed-modules principle. The custom tree is hand-rolled in ~200 lines: `SyntaxNode { kind, span, children: Vec<SyntaxChild> }`, `SyntaxChild = Node(Box<SyntaxNode>) | Token(Token)`. A rowan-style green/red tree can be retrofitted later if structural-editing tools want it; the slice-3 surface (`render_cst`, the builder API) is small enough that callers won't notice.
 
 ### Node and token kinds
 
-`SyntaxKind` (declared in `ck_lex` for tokens, extended in `ck_syntax` for nodes) covers both:
+`SyntaxKind` (declared in `ck_lex`) is the single source of truth for *both* terminal tokens and non-terminal node kinds; `ck_syntax` does not declare its own enum. The lexer only ever emits the terminal variants; the parser uses the non-terminal variants. The `Error` variant is intentionally shared — context (`SyntaxChild::Token` vs `SyntaxChild::Node`) disambiguates.
 
 - **Token kinds** — every variant from [02-lexer.md#syntaxkind](02-lexer.md#syntaxkind).
-- **Node kinds** — one per grammar production. Examples: `SourceFile`, `ModuleHeader`, `RecordDecl`, `DataDecl`, `FnDecl`, `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TypeExpr`, `GenericArgs`, `TurbofishArgs`, `Path`, `Block`, `LetStmt`, `Param`, `Error`, ...
+- **Node kinds** — one per grammar production. Slice 3 ships `SourceFile` and `ModuleHeader`. Future slices add `RecordDecl`, `DataDecl`, `FnDecl`, `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TypeExpr`, `GenericArgs`, `TurbofishArgs`, `Path`, `Block`, `LetStmt`, `Param`, ...
 
 The full enum is built incrementally as productions land.
 
@@ -145,9 +145,18 @@ Exact sync sets are filled in alongside each production's implementation.
 
 The first three are gated on todo items; the last is gated on a precedence enumeration in `syntax.md`. None of them prevent the rest of the parser from being built — placeholder productions cover them until design lands.
 
+## Diagnostic codes
+
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; future productions extend the table.
+
+| Code  | Meaning                                                       | Where emitted                                |
+|-------|---------------------------------------------------------------|----------------------------------------------|
+| E0009 | file must start with `mod <Name>` header                      | first non-trivia token of `SourceFile` is not `Mod`, or file has no non-trivia tokens |
+| E0010 | expected module name (identifier) after `mod`                 | `parse_module_header` after consuming `Mod` |
+
 ## Open questions
 
-- CST library choice — custom vs `rowan` vs `cstree`. Build decision; defer.
 - Newline sensitivity — does any production care about a newline? Probably no (`;` + braces handle structure), but the lexer keeps `Newline` separate so the parser can change its mind cheaply.
 - Whether `Docstring` is its own CST node or a synthetic grouping over `DocComment` trivia. Build decision; defer.
-- Whether tokens flow through a thin "token cursor" abstraction (parser-friendly trivia skipping) or the parser reads raw tokens with explicit skip-trivia helpers. Style choice; defer.
+- E0010 span anchoring — slice 3 reports E0010 at the *next non-trivia token's start* (often EOF). Pointing at the position *immediately after* the `Mod` token (before trivia) might be more useful UX. Revisit when more "expected X" diagnostics land and the right convention emerges.
+- Per-fixture stage limiting (`# stages: lex` / `# stages: parse`) for `tests/lex/` fixtures that don't want parser noise. Defer until the noise becomes a maintenance burden.

@@ -12,6 +12,17 @@ rest
   [10..11]   Newline       "\n"
   [11..11]   Eof
 
+# expected: cst
+
+/src/main.ck:
+SourceFile [0..11]
+  Error [0..11]
+    [0..5]   Error         "\"oops"
+    [5..6]   Newline       "\n"
+    [6..10]   Ident         "rest"
+    [10..11]   Newline       "\n"
+
 # expected: diagnostics
 
 error[E0003]: unterminated string literal [file=/src/main.ck bytes=0..5]
+error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]

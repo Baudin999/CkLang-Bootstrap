@@ -1,0 +1,36 @@
+# page: /src/Foo.ck
+
+fn main() {}
+
+# expected: tokens
+
+/src/Foo.ck:
+  [0..2]   Fn            "fn"
+  [2..3]   Whitespace    " "
+  [3..7]   Ident         "main"
+  [7..8]   LParen        "("
+  [8..9]   RParen        ")"
+  [9..10]   Whitespace    " "
+  [10..11]   LBrace        "{"
+  [11..12]   RBrace        "}"
+  [12..13]   Newline       "\n"
+  [13..13]   Eof
+
+# expected: cst
+
+/src/Foo.ck:
+SourceFile [0..13]
+  Error [0..13]
+    [0..2]   Fn            "fn"
+    [2..3]   Whitespace    " "
+    [3..7]   Ident         "main"
+    [7..8]   LParen        "("
+    [8..9]   RParen        ")"
+    [9..10]   Whitespace    " "
+    [10..11]   LBrace        "{"
+    [11..12]   RBrace        "}"
+    [12..13]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0009]: file must start with `mod <Name>` header [file=/src/Foo.ck bytes=0..0]

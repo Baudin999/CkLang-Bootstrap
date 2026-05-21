@@ -1,3 +1,308 @@
 #![forbid(unsafe_code)]
 
-//! CST nodes and AST projection. Empty stub; design in `docs/impl/03-parser.md`.
+//! Lossless concrete syntax tree (CST) and the builder used by `ck_parser`.
+//! Design rationale in `docs/impl/03-parser.md`.
+//!
+//! The CST is hand-rolled (no `rowan`/`cstree` dep) to keep the bootstrap
+//! zero-deps and give the project full control over span and error-node
+//! semantics — both of which are load-bearing for the `errors at the core`
+//! principle in `docs/principles.md`.
+//!
+//! Shape:
+//! - [`SyntaxNode`] = `kind` + `span` + children. Every multi-token node's
+//!   `span` is the join of its children's spans, computed by the builder.
+//! - [`SyntaxChild`] = either another node or a terminal [`Token`].
+//! - [`SyntaxBuilder`] consumes a token stream and produces the root node.
+//!   `start_node` / `finish_node` / `token` mirror the rowan-style API.
+//!
+//! The builder is push-style — the parser calls into it as it advances —
+//! so the parser stays free of tree-construction bookkeeping.
+
+use ck_lex::{SyntaxKind, Token};
+use ck_span::{BytePos, FileId, Span};
+
+/// A non-terminal CST node. `kind` identifies the production; `span`
+/// covers the full byte range; `children` preserves trivia and tokens in
+/// source order so the tree is byte-identical to the input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyntaxNode {
+    pub kind: SyntaxKind,
+    pub span: Span,
+    pub children: Vec<SyntaxChild>,
+}
+
+/// One slot in a [`SyntaxNode`]'s children list: another node, or a
+/// terminal token. Token children carry the lexer's `Token` verbatim so
+/// span and kind round-trip without re-encoding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SyntaxChild {
+    Node(Box<SyntaxNode>),
+    Token(Token),
+}
+
+impl SyntaxChild {
+    #[must_use]
+    pub fn span(&self) -> Span {
+        match self {
+            SyntaxChild::Node(n) => n.span,
+            SyntaxChild::Token(t) => t.span,
+        }
+    }
+
+    #[must_use]
+    pub fn kind(&self) -> SyntaxKind {
+        match self {
+            SyntaxChild::Node(n) => n.kind,
+            SyntaxChild::Token(t) => t.kind,
+        }
+    }
+}
+
+/// Push-style CST builder. The parser opens nodes with `start_node`,
+/// feeds tokens through `token`, and closes with `finish_node`. The
+/// builder maintains a stack of in-progress frames; closing pops the
+/// top frame and attaches it as a child of the new top frame.
+///
+/// Spans are computed at `finish_node` time by joining child spans;
+/// an empty node — finished without any children — gets a zero-width
+/// span at the cursor position the parser last reported via `mark`.
+#[derive(Debug)]
+pub struct SyntaxBuilder {
+    file: FileId,
+    /// Each frame: `(kind, anchor, children)`. `anchor` is the byte
+    /// position recorded at `start_node` so an empty node still gets a
+    /// meaningful span if it closes without consuming anything.
+    stack: Vec<(SyntaxKind, BytePos, Vec<SyntaxChild>)>,
+    /// Last-known byte position; used as the `anchor` when `start_node`
+    /// fires before any tokens have been consumed.
+    cursor: BytePos,
+}
+
+impl SyntaxBuilder {
+    #[must_use]
+    pub fn new(file: FileId) -> Self {
+        Self {
+            file,
+            stack: Vec::new(),
+            cursor: BytePos(0),
+        }
+    }
+
+    /// Open a new node frame on the stack.
+    pub fn start_node(&mut self, kind: SyntaxKind) {
+        self.stack.push((kind, self.cursor, Vec::new()));
+    }
+
+    /// Push a terminal token onto the current frame; advance the cursor
+    /// to the token's end so subsequent empty nodes anchor correctly.
+    ///
+    /// # Panics
+    /// Panics if called before any `start_node` — the parser is expected
+    /// to open at least the `SourceFile` frame before pushing tokens.
+    pub fn token(&mut self, token: Token) {
+        self.cursor = token.span.end;
+        let frame = self.stack.last_mut().expect("token outside any node");
+        frame.2.push(SyntaxChild::Token(token));
+    }
+
+    /// Close the current node frame and attach it to its parent. The
+    /// closed node's span is the join of its children's spans, or a
+    /// zero-width span at the frame's anchor if the node has no
+    /// children.
+    ///
+    /// # Panics
+    /// Panics if no parent frame remains — the root must be closed via
+    /// `finish_root`, never `finish_node`.
+    pub fn finish_node(&mut self) {
+        let (kind, anchor, children) = self.stack.pop().expect("finish_node with empty stack");
+        let span = span_of_children(self.file, anchor, &children);
+        let node = SyntaxNode {
+            kind,
+            span,
+            children,
+        };
+        let parent = self
+            .stack
+            .last_mut()
+            .expect("finish_node closed the root frame; use finish_root for the outermost node");
+        parent.2.push(SyntaxChild::Node(Box::new(node)));
+    }
+
+    /// Close the root frame and return the completed tree.
+    ///
+    /// # Panics
+    /// Panics if more than one node remains open, if no nodes have been
+    /// opened, or if the still-open node is not what the caller treated
+    /// as the root.
+    #[must_use]
+    pub fn finish_root(mut self) -> SyntaxNode {
+        assert_eq!(
+            self.stack.len(),
+            1,
+            "finish_root called with {} open nodes",
+            self.stack.len()
+        );
+        let (kind, anchor, children) = self.stack.pop().expect("root frame");
+        let span = span_of_children(self.file, anchor, &children);
+        SyntaxNode {
+            kind,
+            span,
+            children,
+        }
+    }
+}
+
+fn span_of_children(file: FileId, anchor: BytePos, children: &[SyntaxChild]) -> Span {
+    if children.is_empty() {
+        return Span::new(file, anchor, anchor);
+    }
+    let first = children.first().expect("non-empty").span();
+    let last = children.last().expect("non-empty").span();
+    Span::new(file, first.start, last.end)
+}
+
+/// Render a CST deterministically for snapshot / `.cktest` goldens.
+///
+/// Indented S-expression-ish layout. Each node line is
+/// `<indent><Kind> [start..end]`; each token line is
+/// `<indent>[start..end]   <Kind:14><excerpt>` mirroring the existing
+/// `ck_lex::render_tokens` style so a reviewer can scan a `.cktest`
+/// without context-switching between token and CST sections.
+#[must_use]
+pub fn render_cst(node: &SyntaxNode, src: &str) -> String {
+    let mut buf = String::new();
+    render_into(node, src, 0, &mut buf);
+    buf
+}
+
+fn render_into(node: &SyntaxNode, src: &str, depth: usize, buf: &mut String) {
+    use std::fmt::Write as _;
+    for _ in 0..depth {
+        buf.push_str("  ");
+    }
+    let _ = writeln!(
+        buf,
+        "{:?} [{}..{}]",
+        node.kind, node.span.start.0, node.span.end.0
+    );
+    for child in &node.children {
+        match child {
+            SyntaxChild::Node(n) => render_into(n, src, depth + 1, buf),
+            SyntaxChild::Token(t) => render_token_into(*t, src, depth + 1, buf),
+        }
+    }
+}
+
+fn render_token_into(token: Token, src: &str, depth: usize, buf: &mut String) {
+    use std::fmt::Write as _;
+    for _ in 0..depth {
+        buf.push_str("  ");
+    }
+    let _ = write!(buf, "[{}..{}]   ", token.span.start.0, token.span.end.0);
+    let kind = format!("{:?}", token.kind);
+    if token.span.is_empty() {
+        let _ = writeln!(buf, "{kind}");
+    } else {
+        let start = token.span.start.to_usize();
+        let end = token.span.end.to_usize();
+        let excerpt = &src[start..end];
+        let _ = writeln!(buf, "{kind:<14}{excerpt:?}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ck_span::{BytePos, FileId};
+
+    fn tok(kind: SyntaxKind, start: u32, end: u32) -> Token {
+        Token {
+            kind,
+            span: Span::new(FileId(0), BytePos(start), BytePos(end)),
+        }
+    }
+
+    #[test]
+    fn empty_root_has_zero_width_span() {
+        let mut b = SyntaxBuilder::new(FileId(0));
+        b.start_node(SyntaxKind::SourceFile);
+        let root = b.finish_root();
+        assert_eq!(root.kind, SyntaxKind::SourceFile);
+        assert_eq!(root.span.start, BytePos(0));
+        assert_eq!(root.span.end, BytePos(0));
+        assert!(root.children.is_empty());
+    }
+
+    #[test]
+    fn single_token_child_sets_root_span() {
+        let mut b = SyntaxBuilder::new(FileId(0));
+        b.start_node(SyntaxKind::SourceFile);
+        b.token(tok(SyntaxKind::Ident, 0, 3));
+        let root = b.finish_root();
+        assert_eq!(root.span.start, BytePos(0));
+        assert_eq!(root.span.end, BytePos(3));
+        assert_eq!(root.children.len(), 1);
+    }
+
+    #[test]
+    fn nested_node_spans_join() {
+        let mut b = SyntaxBuilder::new(FileId(0));
+        b.start_node(SyntaxKind::SourceFile);
+        b.start_node(SyntaxKind::ModuleHeader);
+        b.token(tok(SyntaxKind::Mod, 0, 3));
+        b.token(tok(SyntaxKind::Whitespace, 3, 4));
+        b.token(tok(SyntaxKind::Ident, 4, 7));
+        b.finish_node();
+        let root = b.finish_root();
+        assert_eq!(root.span.start, BytePos(0));
+        assert_eq!(root.span.end, BytePos(7));
+        let SyntaxChild::Node(hdr) = &root.children[0] else {
+            panic!("expected node child");
+        };
+        assert_eq!(hdr.kind, SyntaxKind::ModuleHeader);
+        assert_eq!(hdr.span.start, BytePos(0));
+        assert_eq!(hdr.span.end, BytePos(7));
+        assert_eq!(hdr.children.len(), 3);
+    }
+
+    #[test]
+    fn empty_inner_node_anchors_at_cursor() {
+        let mut b = SyntaxBuilder::new(FileId(0));
+        b.start_node(SyntaxKind::SourceFile);
+        b.token(tok(SyntaxKind::Mod, 0, 3));
+        b.start_node(SyntaxKind::Error);
+        b.finish_node();
+        let root = b.finish_root();
+        let SyntaxChild::Node(err) = &root.children[1] else {
+            panic!("expected error node");
+        };
+        assert_eq!(err.kind, SyntaxKind::Error);
+        // Anchored at end of preceding token (cursor == 3).
+        assert_eq!(err.span.start, BytePos(3));
+        assert_eq!(err.span.end, BytePos(3));
+    }
+
+    #[test]
+    fn render_cst_basic_shape() {
+        let mut b = SyntaxBuilder::new(FileId(0));
+        b.start_node(SyntaxKind::SourceFile);
+        b.start_node(SyntaxKind::ModuleHeader);
+        b.token(tok(SyntaxKind::Mod, 0, 3));
+        b.token(tok(SyntaxKind::Whitespace, 3, 4));
+        b.token(tok(SyntaxKind::Ident, 4, 7));
+        b.finish_node();
+        let root = b.finish_root();
+        let src = "mod Foo";
+        let rendered = render_cst(&root, src);
+        assert_eq!(
+            rendered,
+            concat!(
+                "SourceFile [0..7]\n",
+                "  ModuleHeader [0..7]\n",
+                "    [0..3]   Mod           \"mod\"\n",
+                "    [3..4]   Whitespace    \" \"\n",
+                "    [4..7]   Ident         \"Foo\"\n",
+            )
+        );
+    }
+}

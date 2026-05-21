@@ -9,6 +9,15 @@
   [7..8]   Newline       "\n"
   [8..8]   Eof
 
+# expected: cst
+
+/src/main.ck:
+SourceFile [0..8]
+  Error [0..8]
+    [0..7]   Error         "\"a\\q b\""
+    [7..8]   Newline       "\n"
+
 # expected: diagnostics
 
 error[E0004]: unrecognized escape sequence `\q` [file=/src/main.ck bytes=2..4]
+error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]
