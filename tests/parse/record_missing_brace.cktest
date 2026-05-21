@@ -1,0 +1,74 @@
+# page: /src/Recover.ck
+
+mod Recover
+
+record Foo
+
+record Bar { y: Int }
+
+# expected: tokens
+
+/src/Recover.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..11]   Ident         "Recover"
+  [11..12]   Newline       "\n"
+  [12..13]   Newline       "\n"
+  [13..19]   Record        "record"
+  [19..20]   Whitespace    " "
+  [20..23]   Ident         "Foo"
+  [23..24]   Newline       "\n"
+  [24..25]   Newline       "\n"
+  [25..31]   Record        "record"
+  [31..32]   Whitespace    " "
+  [32..35]   Ident         "Bar"
+  [35..36]   Whitespace    " "
+  [36..37]   LBrace        "{"
+  [37..38]   Whitespace    " "
+  [38..39]   Ident         "y"
+  [39..40]   Colon         ":"
+  [40..41]   Whitespace    " "
+  [41..44]   Ident         "Int"
+  [44..45]   Whitespace    " "
+  [45..46]   RBrace        "}"
+  [46..47]   Newline       "\n"
+  [47..47]   Eof
+
+# expected: cst
+
+/src/Recover.ck:
+SourceFile [0..47]
+  ModuleHeader [0..11]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..11]   Ident         "Recover"
+  [11..12]   Newline       "\n"
+  [12..13]   Newline       "\n"
+  RecordDecl [13..23]
+    [13..19]   Record        "record"
+    [19..20]   Whitespace    " "
+    [20..23]   Ident         "Foo"
+    Error [23..23]
+  [23..24]   Newline       "\n"
+  [24..25]   Newline       "\n"
+  RecordDecl [25..46]
+    [25..31]   Record        "record"
+    [31..32]   Whitespace    " "
+    [32..35]   Ident         "Bar"
+    [35..36]   Whitespace    " "
+    [36..37]   LBrace        "{"
+    [37..38]   Whitespace    " "
+    RecordField [38..44]
+      [38..39]   Ident         "y"
+      [39..40]   Colon         ":"
+      [40..41]   Whitespace    " "
+      TypeExpr [41..44]
+        TypePath [41..44]
+          [41..44]   Ident         "Int"
+    [44..45]   Whitespace    " "
+    [45..46]   RBrace        "}"
+  [46..47]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0015]: expected `{` after record header [file=/src/Recover.ck bytes=25..25]

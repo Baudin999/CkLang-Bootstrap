@@ -118,6 +118,7 @@ pub enum SyntaxKind {
     State,
     Test,
     Trait,
+    Traits,
     Uses,
     Where,
     When,
@@ -153,6 +154,33 @@ pub enum SyntaxKind {
     /// `mod Name` header line — the first non-trivia construct in every
     /// CkLang file ([modules.md](../../../../docs/modules.md)).
     ModuleHeader,
+    /// `record Name <Generics>? <Traits>? { Field* }` declaration
+    /// ([records.md](../../../../docs/records.md)). Slice 5.
+    RecordDecl,
+    /// One `name: TypeExpr` slot inside a `RecordDecl` body. Defaults
+    /// (`= expr`) are not parsed in slice 5 — they arrive with the
+    /// expression parser.
+    RecordField,
+    /// Optional `< Ident (, Ident)* >` binder list immediately after a
+    /// declaration's name (`record Pair<A, B>`, `fn split<T>`). The
+    /// inner segments are bare `Ident` tokens; no constraints in slice 5.
+    GenericParams,
+    /// Optional `< TypeExpr (, TypeExpr)* >` argument list at a type
+    /// reference (`List<T>`, `Map<String, Int>`).
+    GenericArgs,
+    /// `traits Ident (, Ident)*` clause on a record declaration
+    /// ([records.md#trait-participation](../../../../docs/records.md)).
+    TraitsClause,
+    /// Any type reference position. Wraps a [`TypePath`] plus an
+    /// optional [`GenericArgs`]. Wrapping every type in `TypeExpr`
+    /// keeps the AST projection uniform across field/return/param
+    /// positions.
+    TypeExpr,
+    /// `Ident (:: Ident)*` — the path-into-types operator from
+    /// [syntax.md](../../../../docs/syntax.md#the-orthogonal-four-symbol-rule).
+    /// Always present inside a `TypeExpr`, even for a single segment, so
+    /// the AST has one accessor for the head identifier.
+    TypePath,
 
     // -- Error / sentinel --
     /// The `Error` variant is *intentionally* shared between token-error
@@ -923,6 +951,10 @@ fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"state" => SyntaxKind::State,
         b"test" => SyntaxKind::Test,
         b"trait" => SyntaxKind::Trait,
+        // Plural `traits` is distinct from singular `trait`: it introduces a
+        // record's trait-participation clause (`record P traits Show, ...`)
+        // per docs/records.md. Singular `trait` declares the trait itself.
+        b"traits" => SyntaxKind::Traits,
         b"uses" => SyntaxKind::Uses,
         b"where" => SyntaxKind::Where,
         b"when" => SyntaxKind::When,

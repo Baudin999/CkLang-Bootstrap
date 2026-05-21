@@ -1,0 +1,101 @@
+# page: /src/Mixed.ck
+
+mod Mixed
+
+fn foo() { let x = 1 }
+
+record Bar { y: Int }
+
+# expected: tokens
+
+/src/Mixed.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..9]   Ident         "Mixed"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  [11..13]   Fn            "fn"
+  [13..14]   Whitespace    " "
+  [14..17]   Ident         "foo"
+  [17..18]   LParen        "("
+  [18..19]   RParen        ")"
+  [19..20]   Whitespace    " "
+  [20..21]   LBrace        "{"
+  [21..22]   Whitespace    " "
+  [22..25]   Ident         "let"
+  [25..26]   Whitespace    " "
+  [26..27]   Ident         "x"
+  [27..28]   Whitespace    " "
+  [28..29]   Eq            "="
+  [29..30]   Whitespace    " "
+  [30..31]   IntLit        "1"
+  [31..32]   Whitespace    " "
+  [32..33]   RBrace        "}"
+  [33..34]   Newline       "\n"
+  [34..35]   Newline       "\n"
+  [35..41]   Record        "record"
+  [41..42]   Whitespace    " "
+  [42..45]   Ident         "Bar"
+  [45..46]   Whitespace    " "
+  [46..47]   LBrace        "{"
+  [47..48]   Whitespace    " "
+  [48..49]   Ident         "y"
+  [49..50]   Colon         ":"
+  [50..51]   Whitespace    " "
+  [51..54]   Ident         "Int"
+  [54..55]   Whitespace    " "
+  [55..56]   RBrace        "}"
+  [56..57]   Newline       "\n"
+  [57..57]   Eof
+
+# expected: cst
+
+/src/Mixed.ck:
+SourceFile [0..57]
+  ModuleHeader [0..9]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..9]   Ident         "Mixed"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  Error [11..33]
+    [11..13]   Fn            "fn"
+    [13..14]   Whitespace    " "
+    [14..17]   Ident         "foo"
+    [17..18]   LParen        "("
+    [18..19]   RParen        ")"
+    [19..20]   Whitespace    " "
+    [20..21]   LBrace        "{"
+    [21..22]   Whitespace    " "
+    [22..25]   Ident         "let"
+    [25..26]   Whitespace    " "
+    [26..27]   Ident         "x"
+    [27..28]   Whitespace    " "
+    [28..29]   Eq            "="
+    [29..30]   Whitespace    " "
+    [30..31]   IntLit        "1"
+    [31..32]   Whitespace    " "
+    [32..33]   RBrace        "}"
+  [33..34]   Newline       "\n"
+  [34..35]   Newline       "\n"
+  RecordDecl [35..56]
+    [35..41]   Record        "record"
+    [41..42]   Whitespace    " "
+    [42..45]   Ident         "Bar"
+    [45..46]   Whitespace    " "
+    [46..47]   LBrace        "{"
+    [47..48]   Whitespace    " "
+    RecordField [48..54]
+      [48..49]   Ident         "y"
+      [49..50]   Colon         ":"
+      [50..51]   Whitespace    " "
+      TypeExpr [51..54]
+        TypePath [51..54]
+          [51..54]   Ident         "Int"
+    [54..55]   Whitespace    " "
+    [55..56]   RBrace        "}"
+  [56..57]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0012]: declaration form not yet parsed in this slice [file=/src/Mixed.ck bytes=11..11]

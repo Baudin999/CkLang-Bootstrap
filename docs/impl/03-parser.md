@@ -23,7 +23,7 @@ Untyped nodes carrying a `SyntaxKind`, organized as a tree of children. Each chi
 `SyntaxKind` (declared in `ck_lex`) is the single source of truth for *both* terminal tokens and non-terminal node kinds; `ck_syntax` does not declare its own enum. The lexer only ever emits the terminal variants; the parser uses the non-terminal variants. The `Error` variant is intentionally shared — context (`SyntaxChild::Token` vs `SyntaxChild::Node`) disambiguates.
 
 - **Token kinds** — every variant from [02-lexer.md#syntaxkind](02-lexer.md#syntaxkind).
-- **Node kinds** — one per grammar production. Slice 3 ships `SourceFile` and `ModuleHeader`. Future slices add `RecordDecl`, `DataDecl`, `FnDecl`, `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TypeExpr`, `GenericArgs`, `TurbofishArgs`, `Path`, `Block`, `LetStmt`, `Param`, ...
+- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Future slices add `DataDecl`, `FnDecl`, `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TurbofishArgs`, `Block`, `LetStmt`, `Param`, ...
 
 The full enum is built incrementally as productions land.
 
@@ -147,12 +147,23 @@ The first three are gated on todo items; the last is gated on a precedence enume
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; future productions extend the table.
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics.
 
-| Code  | Meaning                                                       | Where emitted                                |
-|-------|---------------------------------------------------------------|----------------------------------------------|
-| E0009 | file must start with `mod <Name>` header                      | first non-trivia token of `SourceFile` is not `Mod`, or file has no non-trivia tokens |
-| E0010 | expected module name (identifier) after `mod`                 | `parse_module_header` after consuming `Mod` |
+| Code  | Meaning                                                            | Where emitted                                                                          |
+|-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
+| E0009 | file must start with `mod <Name>` header                           | first non-trivia token of `SourceFile` is not `Mod`, or file has no non-trivia tokens  |
+| E0010 | expected module name (identifier) after `mod`                      | `parse_module_header` after consuming `Mod`                                            |
+| E0012 | declaration form not yet parsed in this slice                      | top-level loop sees a locked-but-unimplemented decl keyword (`fn`, `data`, `const`, …) |
+| E0013 | unexpected token at top level (expected a declaration keyword)     | top-level loop sees a token that is neither a decl keyword nor `Eof`                   |
+| E0014 | expected record name (identifier) after `record`                   | `parse_record_decl` after consuming `Record` if the next non-trivia token is not Ident |
+| E0015 | expected `{` after record header                                   | `parse_record_decl` if the body `{` is missing                                         |
+| E0016 | expected `}` to close record body                                  | `parse_record_body` hits Eof before the closing `}`                                    |
+| E0017 | expected field name (identifier) or `}`                            | `parse_record_body` sees a non-Ident, non-`}` token mid-body                           |
+| E0018 | expected `:` after record field name                               | `parse_record_field` after consuming the field name                                    |
+| E0019 | expected type                                                      | `parse_type_expr` / `parse_type_path` cannot find an Ident at a type position          |
+| E0020 | expected `>` to close generic list                                 | `parse_generic_params` / `parse_generic_args` hit Eof or non-`,`/`>` after an element  |
+| E0021 | expected identifier in traits clause                               | `parse_traits_clause` cannot find an Ident at a clause-member position                 |
+| E0022 | expected generic parameter name (identifier)                       | `parse_generic_params` cannot find an Ident at a binder position                       |
 
 ## Open questions
 

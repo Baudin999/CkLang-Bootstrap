@@ -1,0 +1,112 @@
+# page: /src/Pair.ck
+
+mod Pair
+
+record Pair<A, B> traits Show, Equals {
+  first: A,
+  second: B,
+}
+
+# expected: tokens
+
+/src/Pair.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..8]   Ident         "Pair"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  [10..16]   Record        "record"
+  [16..17]   Whitespace    " "
+  [17..21]   Ident         "Pair"
+  [21..22]   LAngle        "<"
+  [22..23]   Ident         "A"
+  [23..24]   Comma         ","
+  [24..25]   Whitespace    " "
+  [25..26]   Ident         "B"
+  [26..27]   RAngle        ">"
+  [27..28]   Whitespace    " "
+  [28..34]   Traits        "traits"
+  [34..35]   Whitespace    " "
+  [35..39]   Ident         "Show"
+  [39..40]   Comma         ","
+  [40..41]   Whitespace    " "
+  [41..47]   Ident         "Equals"
+  [47..48]   Whitespace    " "
+  [48..49]   LBrace        "{"
+  [49..50]   Newline       "\n"
+  [50..52]   Whitespace    "  "
+  [52..57]   Ident         "first"
+  [57..58]   Colon         ":"
+  [58..59]   Whitespace    " "
+  [59..60]   Ident         "A"
+  [60..61]   Comma         ","
+  [61..62]   Newline       "\n"
+  [62..64]   Whitespace    "  "
+  [64..70]   Ident         "second"
+  [70..71]   Colon         ":"
+  [71..72]   Whitespace    " "
+  [72..73]   Ident         "B"
+  [73..74]   Comma         ","
+  [74..75]   Newline       "\n"
+  [75..76]   RBrace        "}"
+  [76..77]   Newline       "\n"
+  [77..77]   Eof
+
+# expected: cst
+
+/src/Pair.ck:
+SourceFile [0..77]
+  ModuleHeader [0..8]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..8]   Ident         "Pair"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  RecordDecl [10..76]
+    [10..16]   Record        "record"
+    [16..17]   Whitespace    " "
+    [17..21]   Ident         "Pair"
+    GenericParams [21..27]
+      [21..22]   LAngle        "<"
+      [22..23]   Ident         "A"
+      [23..24]   Comma         ","
+      [24..25]   Whitespace    " "
+      [25..26]   Ident         "B"
+      [26..27]   RAngle        ">"
+    TraitsClause [27..47]
+      [27..28]   Whitespace    " "
+      [28..34]   Traits        "traits"
+      [34..35]   Whitespace    " "
+      [35..39]   Ident         "Show"
+      [39..40]   Comma         ","
+      [40..41]   Whitespace    " "
+      [41..47]   Ident         "Equals"
+    [47..48]   Whitespace    " "
+    [48..49]   LBrace        "{"
+    [49..50]   Newline       "\n"
+    [50..52]   Whitespace    "  "
+    RecordField [52..61]
+      [52..57]   Ident         "first"
+      [57..58]   Colon         ":"
+      [58..59]   Whitespace    " "
+      TypeExpr [59..60]
+        TypePath [59..60]
+          [59..60]   Ident         "A"
+      [60..61]   Comma         ","
+    [61..62]   Newline       "\n"
+    [62..64]   Whitespace    "  "
+    RecordField [64..74]
+      [64..70]   Ident         "second"
+      [70..71]   Colon         ":"
+      [71..72]   Whitespace    " "
+      TypeExpr [72..73]
+        TypePath [72..73]
+          [72..73]   Ident         "B"
+      [73..74]   Comma         ","
+    [74..75]   Newline       "\n"
+    [75..76]   RBrace        "}"
+  [76..77]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

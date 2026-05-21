@@ -3,19 +3,35 @@
 //! Predictive recursive-descent parser. Design rationale in
 //! `docs/impl/03-parser.md`.
 //!
-//! Slice 3 implements one production end-to-end: `SourceFile` → optional
-//! trivia → `ModuleHeader` (`mod` `Ident`) → trailing trivia. The
-//! infrastructure beneath it (token cursor, trivia skipping, builder
-//! driving, diagnostic emission, error-node recovery) is generic over the
-//! production set, so later slices add productions without re-touching
-//! the cursor.
+//! Slice 3 implemented `ModuleHeader`. Slice 5 adds a top-level item
+//! loop after the header plus the `RecordDecl` production (with a
+//! minimal `TypeExpr` / `TypePath` / generic-list grammar). All other
+//! locked top-level keywords (`fn`, `data`, `const`, `effect`, `trait`,
+//! `test`, `actor`, `impl`) ship as placeholder parsers: they consume
+//! the keyword, brace-balance to the next top-level synchronization
+//! token, and emit an E0012 diagnostic so downstream stages can skip
+//! the region without losing parse coverage. The infrastructure
+//! (cursor, trivia skipping, builder, sync-set) is generic over the
+//! production set, so later slices replace placeholders without
+//! re-touching the cursor.
 //!
 //! Parser-level diagnostic codes:
 //!
-//! | Code  | Meaning                                                       |
-//! |-------|---------------------------------------------------------------|
-//! | E0009 | file must start with `mod <Name>` header                      |
-//! | E0010 | expected identifier after `mod`                               |
+//! | Code  | Meaning                                                          |
+//! |-------|------------------------------------------------------------------|
+//! | E0009 | file must start with `mod <Name>` header                         |
+//! | E0010 | expected identifier after `mod`                                  |
+//! | E0012 | declaration form not yet parsed in this slice                    |
+//! | E0013 | unexpected token at top level (expected a declaration keyword)   |
+//! | E0014 | expected record name (identifier) after `record`                 |
+//! | E0015 | expected `{` after record header                                 |
+//! | E0016 | expected `}` to close record body                                |
+//! | E0017 | expected field name (identifier) or `}`                          |
+//! | E0018 | expected `:` after record field name                             |
+//! | E0019 | expected type                                                    |
+//! | E0020 | expected `>` to close generic list                               |
+//! | E0021 | expected identifier in traits clause                             |
+//! | E0022 | expected generic parameter name (identifier)                     |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -207,11 +223,15 @@ impl Parser {
         self.eat_trivia();
         if self.at(SyntaxKind::Mod) {
             self.parse_module_header();
+            self.parse_top_level_items();
         } else if !self.at_eof() {
             // The file has content but doesn't start with `mod`.
             // Emit one diagnostic at the offending token; consume the
             // rest of the file as an Error node so trivia and tokens
-            // are preserved losslessly.
+            // are preserved losslessly. We do not attempt to parse
+            // top-level items in this branch: the missing header is a
+            // structural error and downstream stages already skip the
+            // Error region.
             self.parse_missing_mod_header_error();
         } else {
             // Empty file (only trivia + Eof). Still an E0009 — the doc
@@ -219,10 +239,17 @@ impl Parser {
             self.emit_error_at_cursor("E0009", "file must start with `mod <Name>` header");
         }
 
-        // Drain remaining trivia + any tokens past the first production
-        // so the CST is byte-complete. Slice 3 only handles the single
-        // module-header production; subsequent productions land later.
-        self.drain_remaining_tokens();
+        // Any trailing trivia between the last consumed token and EOF
+        // is attached as siblings under SourceFile so the tree stays
+        // byte-complete.
+        self.eat_trivia();
+        // Skip past the synthetic Eof token if present; it is not part
+        // of the CST.
+        if let Some(tok) = self.tokens.get(self.cursor)
+            && tok.kind == SyntaxKind::Eof
+        {
+            self.cursor += 1;
+        }
 
         // The SourceFile root frame is closed by `finish_root` in
         // `Parser::finish`, not here — `finish_node` would panic on the
@@ -251,22 +278,323 @@ impl Parser {
         // Wrap the rest of the file in one Error node so the recovery
         // boundary is visible in the CST.
         self.builder.start_node(SyntaxKind::Error);
-        self.drain_remaining_tokens();
-        self.builder.finish_node();
-    }
-
-    fn drain_remaining_tokens(&mut self) {
-        // Consume everything except the trailing Eof; Eof itself is
-        // synthetic and not part of the CST.
         while let Some(tok) = self.tokens.get(self.cursor).copied() {
             if tok.kind == SyntaxKind::Eof {
-                self.cursor += 1;
                 break;
             }
             self.builder.token(tok);
             self.cursor += 1;
         }
+        self.builder.finish_node();
     }
+
+    // -- Top-level item loop -----------------------------------------------
+
+    fn parse_top_level_items(&mut self) {
+        loop {
+            self.eat_trivia();
+            if self.at_eof() {
+                return;
+            }
+            match self.current() {
+                SyntaxKind::Record => self.parse_record_decl(),
+                // Locked-but-not-yet-implemented decl keywords. Each
+                // recognizes its leading keyword and skips to the next
+                // synchronization point via brace balance. The full
+                // production replaces the placeholder in a later slice.
+                SyntaxKind::Fn
+                | SyntaxKind::Data
+                | SyntaxKind::Const
+                | SyntaxKind::Effect
+                | SyntaxKind::Trait
+                | SyntaxKind::Test
+                | SyntaxKind::Actor
+                | SyntaxKind::Impl
+                | SyntaxKind::Mod => self.parse_placeholder_decl(),
+                _ => self.parse_top_level_unexpected(),
+            }
+        }
+    }
+
+    /// Recognize a not-yet-implemented top-level declaration keyword,
+    /// emit E0012, and brace-balance to the next sync point so the
+    /// CST is still byte-complete and the parser keeps making progress.
+    fn parse_placeholder_decl(&mut self) {
+        let span = self.cursor_span();
+        self.diagnostics.push(Diagnostic::error(
+            "E0012",
+            "declaration form not yet parsed in this slice",
+            span,
+        ));
+        self.builder.start_node(SyntaxKind::Error);
+        self.bump(); // consume the leading keyword
+        self.skip_to_top_level_sync();
+        self.builder.finish_node();
+    }
+
+    /// Top-level token that isn't a known declaration keyword. Emit
+    /// E0013 once and skip to the next sync point.
+    fn parse_top_level_unexpected(&mut self) {
+        let span = self.cursor_span();
+        self.diagnostics.push(Diagnostic::error(
+            "E0013",
+            "unexpected token at top level (expected a declaration keyword)",
+            span,
+        ));
+        self.builder.start_node(SyntaxKind::Error);
+        self.bump();
+        self.skip_to_top_level_sync();
+        self.builder.finish_node();
+    }
+
+    /// Brace-balanced scan to the next top-level synchronization point.
+    /// Stops when a top-level decl keyword is seen at brace depth 0,
+    /// or at EOF. Used by every top-level recovery path.
+    fn skip_to_top_level_sync(&mut self) {
+        let mut depth: u32 = 0;
+        while !self.at_eof() {
+            let kind = self.current();
+            if kind == SyntaxKind::LBrace {
+                depth = depth.saturating_add(1);
+                self.bump();
+                continue;
+            }
+            if kind == SyntaxKind::RBrace {
+                if depth == 0 {
+                    // Unmatched close at top level — consume and keep
+                    // scanning so we don't loop forever on stray `}`.
+                    self.bump();
+                    continue;
+                }
+                depth -= 1;
+                self.bump();
+                continue;
+            }
+            if depth == 0 && is_top_level_decl_start(kind) {
+                return;
+            }
+            self.bump();
+        }
+    }
+
+    // -- Record declaration ------------------------------------------------
+
+    fn parse_record_decl(&mut self) {
+        self.builder.start_node(SyntaxKind::RecordDecl);
+        self.bump(); // consume `record`
+        self.expect(
+            SyntaxKind::Ident,
+            "E0014",
+            "expected record name (identifier) after `record`",
+        );
+        if self.at(SyntaxKind::LAngle) {
+            self.parse_generic_params();
+        }
+        if self.at(SyntaxKind::Traits) {
+            self.parse_traits_clause();
+        }
+        if self.at(SyntaxKind::LBrace) {
+            self.parse_record_body();
+        } else {
+            self.emit_error_at_cursor("E0015", "expected `{` after record header");
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_record_body(&mut self) {
+        self.bump(); // consume `{`
+        loop {
+            self.eat_trivia();
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0016", "expected `}` to close record body");
+                return;
+            }
+            if self.at(SyntaxKind::RBrace) {
+                self.bump();
+                return;
+            }
+            if self.at(SyntaxKind::Ident) {
+                self.parse_record_field();
+                continue;
+            }
+            // Not an identifier, not `}`, not EOF — emit one diagnostic
+            // pointing at the offending token, consume it as an Error
+            // node, and keep going so multi-error recovery works.
+            let span = self.cursor_span();
+            self.diagnostics.push(Diagnostic::error(
+                "E0017",
+                "expected field name (identifier) or `}`",
+                span,
+            ));
+            self.builder.start_node(SyntaxKind::Error);
+            self.bump();
+            self.builder.finish_node();
+        }
+    }
+
+    fn parse_record_field(&mut self) {
+        self.builder.start_node(SyntaxKind::RecordField);
+        self.bump(); // consume the field-name Ident (validated by caller)
+        self.expect(SyntaxKind::Colon, "E0018", "expected `:` after field name");
+        self.parse_type_expr();
+        // Optional trailing comma. We don't pre-eat trivia: `at` peeks
+        // past trivia, and only the bump-on-match path absorbs it.
+        // That way a field's span ends at its last significant token
+        // (Comma if present, else end of TypeExpr) — symmetric for
+        // commas-everywhere and trailing-comma-omitted styles.
+        if self.at(SyntaxKind::Comma) {
+            self.bump();
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_generic_params(&mut self) {
+        // `<` Ident (`,` Ident)* `>` — slice 5 accepts ordinary binder
+        // names with no constraints. Constraints (`where T: Bound`)
+        // arrive with the resolver/type-checker slice.
+        self.builder.start_node(SyntaxKind::GenericParams);
+        self.bump(); // consume `<`
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::RAngle) {
+                self.bump();
+                break;
+            }
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0020", "expected `>` to close generic list");
+                break;
+            }
+            // Each binder is just an Ident in v0. A missing one emits
+            // E0022 ("generic parameter name") rather than reusing the
+            // E0019 "expected type" code: the slots play different
+            // grammatical roles (binder vs. type reference) and the
+            // distinct code keeps the per-code stable-message rule
+            // from the diagnostic registry intact.
+            if !self.expect(
+                SyntaxKind::Ident,
+                "E0022",
+                "expected generic parameter name (identifier)",
+            ) {
+                // Skip the offending token to avoid an infinite loop
+                // on stray punctuation inside the generic list.
+                if !matches!(self.current(), SyntaxKind::Comma | SyntaxKind::RAngle) {
+                    self.bump();
+                }
+            }
+            self.eat_trivia();
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+            } else if !self.at(SyntaxKind::RAngle) {
+                // Missing comma between params — emit E0020 (close
+                // bracket expected) once and break, letting the outer
+                // production recover.
+                self.emit_error_at_cursor("E0020", "expected `>` to close generic list");
+                break;
+            }
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_traits_clause(&mut self) {
+        self.builder.start_node(SyntaxKind::TraitsClause);
+        self.bump(); // consume `traits`
+        loop {
+            if !self.expect(
+                SyntaxKind::Ident,
+                "E0021",
+                "expected identifier in traits clause",
+            ) {
+                break;
+            }
+            // No eat_trivia here: same reasoning as parse_record_field.
+            // Trivia trailing the last Ident belongs to the parent so
+            // the clause's span ends at its last significant token.
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+                continue;
+            }
+            break;
+        }
+        self.builder.finish_node();
+    }
+
+    // -- Type expressions --------------------------------------------------
+
+    fn parse_type_expr(&mut self) {
+        self.eat_trivia();
+        if !self.at(SyntaxKind::Ident) {
+            self.emit_error_at_cursor("E0019", "expected type");
+            return;
+        }
+        self.builder.start_node(SyntaxKind::TypeExpr);
+        self.parse_type_path();
+        if self.at(SyntaxKind::LAngle) {
+            self.parse_generic_args();
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_type_path(&mut self) {
+        // `Ident (:: Ident)*` per docs/syntax.md. The caller has
+        // already verified the leading Ident.
+        self.builder.start_node(SyntaxKind::TypePath);
+        self.bump(); // consume leading Ident
+        loop {
+            if !self.at(SyntaxKind::Colon2) {
+                break;
+            }
+            self.bump(); // consume `::`
+            if !self.expect(SyntaxKind::Ident, "E0019", "expected type") {
+                break;
+            }
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_generic_args(&mut self) {
+        self.builder.start_node(SyntaxKind::GenericArgs);
+        self.bump(); // consume `<`
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::RAngle) {
+                self.bump();
+                break;
+            }
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0020", "expected `>` to close generic list");
+                break;
+            }
+            self.parse_type_expr();
+            self.eat_trivia();
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+            } else if !self.at(SyntaxKind::RAngle) {
+                self.emit_error_at_cursor("E0020", "expected `>` to close generic list");
+                break;
+            }
+        }
+        self.builder.finish_node();
+    }
+}
+
+/// True iff `kind` can start a top-level declaration. The set is the
+/// union of locked decl keywords; placeholder slices recognize the
+/// same set so the synchronization rule is one table for the whole
+/// parser.
+const fn is_top_level_decl_start(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::Mod
+            | SyntaxKind::Record
+            | SyntaxKind::Data
+            | SyntaxKind::Fn
+            | SyntaxKind::Const
+            | SyntaxKind::Effect
+            | SyntaxKind::Trait
+            | SyntaxKind::Actor
+            | SyntaxKind::Impl
+            | SyntaxKind::Test
+    )
 }
 
 const fn is_trivia(kind: SyntaxKind) -> bool {
@@ -354,6 +682,147 @@ mod tests {
         let out = parse_str(src);
         let covered = covered_bytes(&out.tree);
         assert_eq!(covered, src.len());
+    }
+
+    #[test]
+    fn record_simple_parses_cleanly() {
+        let out = parse_str("mod M\nrecord Point { x: Int, y: Int }\n");
+        assert!(
+            out.diagnostics.is_empty(),
+            "unexpected diagnostics: {:?}",
+            out.diagnostics
+        );
+        let rec = find_first(&out.tree, SyntaxKind::RecordDecl).expect("RecordDecl");
+        let fields: Vec<_> = rec
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::RecordField => Some(n),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fields.len(), 2);
+    }
+
+    #[test]
+    fn record_with_generics_and_traits_clause_parses() {
+        let out =
+            parse_str("mod M\nrecord Pair<A, B> traits Show, Equals { first: A, second: B, }\n");
+        assert!(
+            out.diagnostics.is_empty(),
+            "unexpected diagnostics: {:?}",
+            out.diagnostics
+        );
+        let rec = find_first(&out.tree, SyntaxKind::RecordDecl).expect("RecordDecl");
+        assert!(find_first(rec, SyntaxKind::GenericParams).is_some());
+        assert!(find_first(rec, SyntaxKind::TraitsClause).is_some());
+    }
+
+    #[test]
+    fn record_field_with_path_and_generic_args() {
+        let out = parse_str("mod M\nrecord U { friends: List<Net::Host>, }\n");
+        assert!(
+            out.diagnostics.is_empty(),
+            "unexpected diagnostics: {:?}",
+            out.diagnostics
+        );
+        let rec = find_first(&out.tree, SyntaxKind::RecordDecl).expect("RecordDecl");
+        let field = find_first(rec, SyntaxKind::RecordField).expect("RecordField");
+        let ty = find_first(field, SyntaxKind::TypeExpr).expect("TypeExpr");
+        assert!(find_first(ty, SyntaxKind::GenericArgs).is_some());
+    }
+
+    #[test]
+    fn record_missing_name_emits_e0014() {
+        let out = parse_str("mod M\nrecord { x: Int }\n");
+        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+        assert!(codes.contains(&"E0014"), "codes={codes:?}");
+    }
+
+    #[test]
+    fn record_missing_open_brace_emits_e0015() {
+        let out = parse_str("mod M\nrecord Foo\nrecord Bar { y: Int }\n");
+        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+        assert!(codes.contains(&"E0015"), "codes={codes:?}");
+        // Recovery: the second record decl should still parse cleanly.
+        let recs: Vec<_> = out
+            .tree
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::RecordDecl => Some(n),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(recs.len(), 2);
+    }
+
+    #[test]
+    fn record_unterminated_body_emits_e0016() {
+        let out = parse_str("mod M\nrecord Foo { x: Int\n");
+        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+        assert!(codes.contains(&"E0016"), "codes={codes:?}");
+    }
+
+    #[test]
+    fn record_field_missing_colon_emits_e0018() {
+        let out = parse_str("mod M\nrecord Foo { x Int }\n");
+        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+        assert!(codes.contains(&"E0018"), "codes={codes:?}");
+    }
+
+    #[test]
+    fn placeholder_decl_emits_e0012_and_recovers() {
+        // `fn` is locked-but-unimplemented in this slice. The placeholder
+        // skips the construct and the following `record` still parses.
+        let out = parse_str("mod M\nfn foo() { let x = 1 }\nrecord Bar { y: Int }\n");
+        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+        assert!(codes.contains(&"E0012"), "codes={codes:?}");
+        let recs: Vec<_> = out
+            .tree
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::RecordDecl => Some(n),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(recs.len(), 1);
+    }
+
+    #[test]
+    fn top_level_unexpected_token_emits_e0013_and_recovers() {
+        let out = parse_str("mod M\n42\nrecord Bar { y: Int }\n");
+        let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+        assert!(codes.contains(&"E0013"), "codes={codes:?}");
+        assert!(find_first(&out.tree, SyntaxKind::RecordDecl).is_some());
+    }
+
+    #[test]
+    fn record_tree_is_byte_complete() {
+        let src = "mod M\nrecord Pair<A, B> traits Show { first: A, second: B }\n";
+        let out = parse_str(src);
+        assert!(
+            out.diagnostics.is_empty(),
+            "unexpected diagnostics: {:?}",
+            out.diagnostics
+        );
+        let covered = covered_bytes(&out.tree);
+        assert_eq!(covered, src.len());
+    }
+
+    fn find_first(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode> {
+        for child in &node.children {
+            if let ck_syntax::SyntaxChild::Node(n) = child {
+                if n.kind == kind {
+                    return Some(n);
+                }
+                if let Some(found) = find_first(n, kind) {
+                    return Some(found);
+                }
+            }
+        }
+        None
     }
 
     fn covered_bytes(node: &SyntaxNode) -> usize {
