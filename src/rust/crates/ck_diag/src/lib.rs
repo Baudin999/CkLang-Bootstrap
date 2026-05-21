@@ -22,7 +22,9 @@ pub enum Severity {
 ///
 /// `code` is a stable identifier (e.g. `"E0001"`) — part of the public
 /// surface, golden-tested. `message` is the one-line summary. `span` points
-/// at the offending source region.
+/// at the offending source region. The file path is supplied at render time
+/// by the harness because a `Diagnostic` only knows its `FileId`, not the
+/// VFS that resolves it back to a name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub severity: Severity,
@@ -45,10 +47,12 @@ impl Diagnostic {
 
 /// Render one diagnostic into a deterministic single-line form.
 ///
-/// The format is byte-stable: golden tests assert this exact output. Any
-/// change here must be reflected in every fixture under `tests/diag/`.
+/// `file` is the human-facing path of the diagnostic's source file
+/// (e.g. `/src/main.ck`), supplied by the caller because the diagnostic
+/// carries only a `FileId`. The format is byte-stable; goldens under
+/// `tests/**/*.cktest` assert it exactly.
 #[must_use]
-pub fn render(diag: &Diagnostic) -> String {
+pub fn render(diag: &Diagnostic, file: &str) -> String {
     let sev = match diag.severity {
         Severity::Error => "error",
     };
@@ -60,7 +64,7 @@ pub fn render(diag: &Diagnostic) -> String {
         sev = sev,
         code = diag.code,
         message = diag.message,
-        file = diag.span.file.0,
+        file = file,
         start = diag.span.start.0,
         end = diag.span.end.0,
     );
@@ -76,10 +80,10 @@ mod tests {
     fn render_error_format_is_stable() {
         let span = Span::new(FileId(0), BytePos(0), BytePos(1));
         let diag = Diagnostic::error("E0001", "unrecognized character `@`", span);
-        let rendered = render(&diag);
+        let rendered = render(&diag, "/src/main.ck");
         assert_eq!(
             rendered,
-            "error[E0001]: unrecognized character `@` [file=0 bytes=0..1]\n"
+            "error[E0001]: unrecognized character `@` [file=/src/main.ck bytes=0..1]\n"
         );
     }
 }

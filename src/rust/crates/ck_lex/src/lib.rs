@@ -151,6 +151,36 @@ pub fn lex(file: FileId, src: &str) -> LexOutput {
     Lexer::new(file, src).run()
 }
 
+/// Render a lex output deterministically for snapshot / `.cktest` goldens.
+///
+/// One line per token. Format: `  [<start>..<end>]   <Kind:14>` followed by
+/// the source slice in Rust debug-string form (`"foo"`, `" "`, `"\n"`) for
+/// non-empty spans. Eof and other zero-width tokens omit the text excerpt.
+/// Output is byte-stable; consumers (notably `ck_cktest::render`) build
+/// `# expected: tokens` sections by concatenating this against per-page
+/// headers.
+#[must_use]
+pub fn render_tokens(out: &LexOutput, src: &str) -> String {
+    use std::fmt::Write as _;
+    let mut buf = String::new();
+    for token in &out.tokens {
+        // Pad the Kind column to width 14 only when a text excerpt follows;
+        // padding before EOL would leave trailing whitespace that editors
+        // strip and `.cktest` goldens would break on.
+        let _ = write!(buf, "  [{}..{}]   ", token.span.start.0, token.span.end.0);
+        let kind = format!("{:?}", token.kind);
+        if token.span.is_empty() {
+            let _ = writeln!(buf, "{kind}");
+        } else {
+            let start = token.span.start.to_usize();
+            let end = token.span.end.to_usize();
+            let excerpt = &src[start..end];
+            let _ = writeln!(buf, "{kind:<14}{excerpt:?}");
+        }
+    }
+    buf
+}
+
 struct Lexer<'src> {
     file: FileId,
     src: &'src [u8],
@@ -532,5 +562,56 @@ mod tests {
         assert_eq!(eof.kind, SyntaxKind::Eof);
         assert!(eof.span.is_empty());
         assert_eq!(eof.span.start, BytePos(3));
+    }
+
+    #[test]
+    fn render_tokens_basic_shapes() {
+        let src = "foo + 42";
+        let out = lex(FileId(0), src);
+        let rendered = render_tokens(&out, src);
+        assert_eq!(
+            rendered,
+            concat!(
+                "  [0..3]   Ident         \"foo\"\n",
+                "  [3..4]   Whitespace    \" \"\n",
+                "  [4..5]   Plus          \"+\"\n",
+                "  [5..6]   Whitespace    \" \"\n",
+                "  [6..8]   IntLit        \"42\"\n",
+                "  [8..8]   Eof\n",
+            )
+        );
+    }
+
+    #[test]
+    fn render_tokens_escapes_newlines() {
+        let src = "x\n";
+        let out = lex(FileId(0), src);
+        let rendered = render_tokens(&out, src);
+        assert_eq!(
+            rendered,
+            concat!(
+                "  [0..1]   Ident         \"x\"\n",
+                "  [1..2]   Newline       \"\\n\"\n",
+                "  [2..2]   Eof\n",
+            )
+        );
+    }
+
+    #[test]
+    fn render_tokens_includes_error_token_text() {
+        let src = "@";
+        let out = lex(FileId(0), src);
+        let rendered = render_tokens(&out, src);
+        assert_eq!(
+            rendered,
+            concat!("  [0..1]   Error         \"@\"\n", "  [1..1]   Eof\n",)
+        );
+    }
+
+    #[test]
+    fn render_tokens_empty_input_is_just_eof() {
+        let out = lex(FileId(0), "");
+        let rendered = render_tokens(&out, "");
+        assert_eq!(rendered, "  [0..0]   Eof\n");
     }
 }

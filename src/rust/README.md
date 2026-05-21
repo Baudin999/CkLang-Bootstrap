@@ -30,7 +30,8 @@ src/rust/
     ├── ck_diag/        diagnostics + rendering
     ├── ck_db/          query database (salsa, later)       (stub)
     ├── ck_eval/        tree-walking interpreter            (stub)
-    ├── ck_driver/      CLI orchestration; hosts arch tests
+    ├── ck_cktest/      .cktest fixture parser + render
+    ├── ck_driver/      CLI orchestration; hosts arch + conformance tests
     └── ckc/            the `ck` binary (currently a no-op stub)
 ```
 
@@ -46,10 +47,11 @@ src/rust/
 | `ck_types` | Type inference, constraint algebra, narrowing from `assert`, panic-payload propagation. | (05-type-system.md — blocked) |
 | `ck_effects` | Effect graph construction, provider DI resolution, effect-row checking. | (06-effect-graph.md — blocked) |
 | `ck_hir` | Post-resolution, post-desugar HIR. The shape the interpreter and codegen actually consume. | (lands with 04/05) |
-| `ck_diag` | `Diagnostic`, `Severity`, `render`. Single golden output format per error code; rendering is byte-stable and asserted by the fixtures under `tests/diag/`. | (08-diagnostics.md — not yet scaffolded) |
+| `ck_diag` | `Diagnostic`, `Severity`, `render`. Rendering is byte-stable and asserted by the `# expected: diagnostics` sections in fixtures under `tests/`. | (08-diagnostics.md — not yet scaffolded) |
 | `ck_db` | Query database (salsa-style) orchestrating incremental computation; binds the front-end stages into a queryable, memoised library. Stub until front-end stages need it. | (deferred to its own doc) |
 | `ck_eval` | Tree-walking interpreter. The actor scheduler, mailbox dispatch, and meta-event emission live here. v0 stops here; codegen is post-bootstrap. | (07-interpreter.md — blocked) |
-| `ck_driver` | CLI orchestration and subcommand wiring. Also hosts the workspace's architectural-rule tests (`tests/architecture.rs`) and conformance goldens (`tests/conformance_diag.rs`) because it is the natural "knows about every crate" boundary. | — |
+| `ck_cktest` | `.cktest` fixture parser (`# page:` / `# expected:` / `# tests`), VFS construction, deterministic renderers, and the `render_blessed` round-trip used by bless mode. | [compiler-level-testing.md](../../docs/compiler-level-testing.md) |
+| `ck_driver` | CLI orchestration and subcommand wiring. Hosts the workspace's architectural-rule tests (`tests/architecture.rs`) and the `.cktest` conformance harness (`tests/conformance.rs`) because it is the natural "knows about every crate" boundary. | — |
 | `ckc` | The `ck` binary. Thin shell over `ck_driver`. | — |
 
 ## Building and testing
@@ -73,10 +75,13 @@ until more than one developer commits ([01-front-end.md §Quality gates](../../d
 
 1. **Unit-test layer.** Architectural rules live as `#[test]`s in
    [`crates/ck_driver/tests/architecture.rs`](crates/ck_driver/tests/architecture.rs).
-   Every error code is required to have at least one golden fixture under
-   `tests/diag/`; the test in
-   [`crates/ck_driver/tests/conformance_diag.rs`](crates/ck_driver/tests/conformance_diag.rs)
-   asserts the rendered output byte-for-byte.
+   Every error code is required to have at least one `.cktest` fixture
+   under [`../../tests/`](../../tests/); the conformance harness in
+   [`crates/ck_driver/tests/conformance.rs`](crates/ck_driver/tests/conformance.rs)
+   walks the tree, runs the v0 pipeline, and asserts every fixture's
+   `# expected:` sections byte-for-byte. `CK_BLESS=1 cargo test` rewrites
+   the expected sections in place — see
+   [`../../tests/README.md`](../../tests/README.md) for the workflow.
 2. **Pre-commit hook** at [`../../.githooks/pre-commit`](../../.githooks/pre-commit).
    Runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
    and `cargo test`. Install once after cloning:

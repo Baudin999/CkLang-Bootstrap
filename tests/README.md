@@ -1,30 +1,100 @@
 # Conformance Tests
 
-Shared `.ck` fixtures runnable against any CkLang implementation. The Rust
-v0 compiler in `../src/rust` is the first consumer; the future self-hosted
-compiler in `../src/ck` will run the same files and must produce byte-
-identical output.
+Shared `.cktest` fixtures runnable against any CkLang implementation. The
+Rust v0 compiler in `../src/rust` is the first consumer; the future
+self-hosted compiler in `../src/ck` will load the same files and must
+produce byte-identical output.
+
+The framework, fixture format, and long-term plan are documented in
+[`../docs/compiler-level-testing.md`](../docs/compiler-level-testing.md).
+This README covers the slice-1 surface — what works today.
 
 ## Layout
 
-| Directory | Contents |
+| Directory | Topic of the fixtures inside |
 |---|---|
-| `lex/` | Lexer fixtures: `.ck` source + expected token stream. |
-| `parse/` | Parser fixtures: `.ck` source + expected CST/AST shape. |
-| `resolve/` | Resolver fixtures: `.ck` source + expected resolution result. |
-| `diag/` | Diagnostic golden fixtures: `.ck` source + expected rendered diagnostics. |
+| `lex/` | Lexer behavior — token kinds, spans, error recovery. |
+| `parse/` | Parser behavior — CST/AST shape. *(empty until parser lands.)* |
+| `resolve/` | Name resolution and the effect-uniqueness pass. *(empty for now.)* |
 
-Each fixture is a pair: `<name>.ck` and `<name>.expected`. The harness reads
-the source, runs the relevant pipeline stage, and asserts the rendered
-output matches the expected file byte-for-byte.
+A fixture is a single `.cktest` file. Sub-directories group by topic; they
+are not a syntax convention. The conformance harness recursively walks
+this directory looking for `*.cktest`.
 
-## Adding a fixture
+## Fixture format (slice 1)
 
-1. Write `tests/<dir>/<name>.ck`.
-2. Run the test once with `CK_BLESS=1` (when blessing support lands) or hand-
-   author the `<name>.expected` file. Verify by eye that the captured output
-   is what the language should produce for the input.
-3. Commit both files.
+```
+# page: /src/main.ck
 
-A change in the rendered output should always be a deliberate edit to the
-golden file in the same commit as the change that produced it.
+foo + 42
+
+# expected: tokens
+
+/src/main.ck:
+  [0..3]   Ident         "foo"
+  [3..4]   Whitespace    " "
+  [4..5]   Plus          "+"
+  [5..6]   Whitespace    " "
+  [6..8]   IntLit        "42"
+  [8..9]   Newline       "\n"
+  [9..9]   Eof
+
+# expected: diagnostics
+
+(none)
+```
+
+Sections:
+
+- **`# page: <abs-path>`** introduces a virtual file. Everything between
+  this directive and the next is the literal contents of that file.
+  Multi-page fixtures simulate a small project.
+- **`# expected: tokens`** is the byte-stable rendering of every page's
+  lex output. The harness asserts this exactly.
+- **`# expected: diagnostics`** is the byte-stable rendering of every
+  page's diagnostics. `(none)` when there are no diagnostics.
+- **`# tests`** — reserved by [`compiler-level-testing.md`](../docs/compiler-level-testing.md)
+  for CkLang `test fn` declarations using `Testing::trap`. The v0 harness
+  preserves a `# tests` block verbatim but does not evaluate it. Once the
+  parser, name resolver, and effect resolver land, fixtures will
+  gradually migrate from `# expected:` snapshots to structural traps
+  inside `# tests`. The on-disk fixture format never breaks.
+
+## Workflow
+
+```sh
+# 1. Write a fixture — only the # page: blocks.
+$EDITOR tests/lex/my_thing.cktest
+
+# 2. Generate the # expected: sections from the actual compiler output.
+cd src/rust && CK_BLESS=1 cargo test --test conformance
+
+# 3. Eyeball the generated sections in your fixture. If they match what
+#    the language *should* produce, commit both the source and the
+#    expected blocks together. Drift later fails the test loudly.
+git add tests/lex/my_thing.cktest
+```
+
+After step 2 the harness regenerates every fixture's `# expected:` sections
+in place. The result is idempotent — re-blessing a blessed file is a no-op.
+
+## What slice 1 enforces
+
+- Every fixture must contain at least one `# page:` block.
+- Every fixture must contain both `# expected: tokens` and
+  `# expected: diagnostics`. (Bless mode produces them automatically; if
+  you remove them by hand the harness rejects the fixture.)
+- Compared output is byte-exact. No fuzzy matching, no implicit
+  whitespace normalisation beyond the canonical-body trimming the parser
+  applies to every section.
+
+## What slice 1 does *not* enforce yet
+
+- The full `.cktest` contract from
+  [`compiler-level-testing.md`](../docs/compiler-level-testing.md):
+  `Testing::trap`, auto-DI'd compiler artifacts in `# tests` blocks,
+  mutation testing, fuzz testing, static-metric validation. Each lands
+  alongside the compiler stage it depends on.
+- `# expected: cst`, `# expected: ast`, `# expected: resolved`,
+  `# expected: typed`, etc. They land with the parser, resolver, type
+  checker.
