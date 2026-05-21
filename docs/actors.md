@@ -1,0 +1,444 @@
+# Actors
+
+Actors are the unit of execution in CkLang. Every program is a hierarchy of actors that communicate over typed channels and run under a runtime-managed supervisor tree. There is no bare `main` function — the entry point is `actor Main`.
+
+This is a strong architectural commitment, taken because:
+
+- All non-pure code runs inside an actor; that is where effect providers are bound.
+- Concurrency is structured by construction — no detached threads, no orphaned tasks.
+- Failure isolation comes for free: a crashing actor does not take its siblings down.
+- HTTP, observability, and supervision are first-class language concerns, not framework concerns.
+
+## The actor slot model
+
+An actor is a typed bag of named slots. The runtime introspects which slots an actor declares and scales itself accordingly.
+
+| Slot | Purpose | Required? |
+|---|---|---|
+| `state { ... }` | Per-actor state, same shape as in [effects](effects.md) | optional |
+| `uses { ... }` | Bind effects to providers for this actor's execution context | required if effects are used |
+| `spawn(...) -> Unit` | One-time initializer | required |
+| `receive<T>(msg) { ... }` | Typed mailbox handler — one block per accepted message type | optional |
+| `http(path, req) -> Response` | HTTP endpoint handler | optional |
+| `despawn() -> Unit` | Cleanup before destruction | optional |
+| `test { ... }` | Bundled test implementation | required |
+| `const name = expr` | Compile-time constants at the actor root | optional |
+
+Users may declare their own functions inside an actor; they become internal helpers callable only from within the actor.
+
+## Actor lifetime
+
+`const lifetime` declares how many instances of an actor exist and how long each lives. It is one of the constants at the actor root, alongside [supervise](#supervision) and (for HTTP actors) `path`.
+
+```
+actor Worker {
+  const lifetime = Bound
+  ...
+}
+```
+
+| Lifetime | Cardinality | Lives until |
+|---|---|---|
+| `Ephemeral` | many concurrent | `spawn` (and any further work in `receive` / `http`) completes; then it terminates |
+| `Singleton` | exactly one across the whole program | program exit |
+| `Bound` | many concurrent, each tied to one parent | its spawning actor terminates; then it dies with the parent |
+
+The defaults:
+
+- `Main` defaults to `Singleton` — exactly one `Main` per program. There is no syntax to override Main's lifetime.
+- All other actors default to `Ephemeral`. Long-lived behavior is opt-in.
+
+Lifetime and slots are orthogonal: the slot configuration (`receive`, `http`) determines an actor's *behavior*; the lifetime declares *persistence and cardinality*. An `Ephemeral` actor with a `receive` slot processes its mailbox until it chooses to `stop()`, then terminates. A `Singleton` with no `receive` runs its `spawn` once at program start and lives until exit (useful for actors that exist solely to be reached via `http`).
+
+Lifetime interacts with supervision (see [Supervision](#supervision)): a `Singleton + Permanent` is always-on with restart; an `Ephemeral + Temporary` is the fire-and-forget shape. Not every combination is meaningful — `Ephemeral + Permanent` ("restart this thing that's designed to die immediately") is a compile error. The full combination matrix is part of the open sub-questions in [todo.md](../todo.md).
+
+### Open sub-questions
+
+The following sub-questions are tracked in [todo.md](../todo.md) and are not yet locked:
+
+- The exact return-type shape of `Type::spawn(args)` per lifetime — in particular how an `Ephemeral` actor returning a non-`Unit` value exposes its result (likely `Future<T>`, the Task shape).
+- How `Singleton` cardinality is enforced — compiler-checked (preferred, matches the [closed-modules](principles.md#closed-modules) discipline) or runtime-panic on second spawn.
+- The exact parent-coupling semantics of `Bound` — does the child auto-die when the parent terminates? Auto-restart with parent under the supervisor? How does this interact with `supervise` policy?
+
+The lifetime framework is fixed; these three sub-questions are the remaining surface.
+
+## Minimal program
+
+```
+actor HelloWorld {
+  uses { Log <- StdoutLog }
+
+  spawn() -> Unit effect Log {
+    Log::info("Hello, world")
+  }
+
+  test {
+    spawn() {}
+  }
+}
+
+actor Main {
+  uses { Log <- StdoutLog }
+
+  spawn() -> Unit {
+    HelloWorld::spawn()
+  }
+
+  test {
+    spawn() {}
+  }
+}
+```
+
+`Main` is the entry actor. The runtime spawns it when the program starts; `Main`'s `spawn` runs once, kicks off `HelloWorld`, and — since `Main` has no `receive` or `http` — terminates. `HelloWorld` does its work and terminates too. The program exits when all actors are dead.
+
+## State
+
+```
+actor Counter {
+  state {
+    count:        Int     = 0,
+    last_updated: Instant = Instant::epoch(),
+  }
+}
+```
+
+The `state` block declares the actor's persistent storage across handlers. Fields support defaults the same way records do. State is private to the actor — nobody outside can read or write it directly. Messages are the only interface.
+
+Inside the actor, state fields are accessed by bare name: `count = count + 1`.
+
+### Actor state is mutable — the deliberate carve-out
+
+Records ([records.md](records.md)) are immutable: updating a record produces a new value via `with`. Actor `state { ... }` is **explicitly different** — it is the one place in the language where in-place assignment to a declared field is allowed.
+
+```
+record Counter   { count: Int }     // immutable: c with { count: c.count + 1 }
+actor  Counter { state { count: Int = 0 } ; ... }   // mutable: count = count + 1
+```
+
+The carve-out exists because actors are isolation boundaries — mutation is bounded by the actor's mailbox semantics (one receive at a time), so it's race-free by construction. Outside an actor (in records, in module-level data, in mock `state` blocks within `test { }`, which follow the same actor-style mutability rule), values are immutable. The single mutability rule across the language: **state fields inside an actor (or effect/actor `test` mock) may be reassigned; everything else is immutable, use `with`.**
+
+## `uses` — binding effects to providers
+
+```
+actor Counter {
+  uses {
+    Log  <- StdoutLog
+    Time <- SystemTime
+  }
+  ...
+}
+```
+
+Each line binds an effect to one of its providers (a `mod X provides Y` module). The runtime routes effect operations called inside this actor to the bound provider. Each actor declares its own bindings; child actors do not inherit from their spawner.
+
+If an actor's slots use effects that are not bound in `uses`, the compiler refuses to link.
+
+## `spawn`
+
+`spawn` runs exactly once when the actor is created. Use it for initialization that depends on effects or for kicking off other actors:
+
+```
+actor Counter {
+  state { count: Int = 0 }
+
+  spawn(initial: Int) -> Unit effect Time {
+    count = initial
+    last_updated = Time::now()
+  }
+}
+
+// caller:
+Counter::spawn(42)
+```
+
+`spawn` can take parameters; those become arguments to the static `Type::spawn(...)` call. If `spawn` panics, the actor's supervision policy applies.
+
+## Multi-typed `receive`
+
+An actor can declare multiple `receive` blocks, each typed differently. Each is its own logical inbox:
+
+```
+data CounterMsg     { Inc, Get, Stop }
+data LifetimeSignal { Shutdown }
+
+actor Counter {
+  state { count: Int = 0 }
+
+  spawn() -> Unit {}
+
+  receive<CounterMsg>(msg) {
+    match msg {
+      CounterMsg::Inc  -> count = count + 1
+      CounterMsg::Get  -> sender.send(count)
+      CounterMsg::Stop -> stop()
+    }
+  }
+
+  receive<LifetimeSignal>(_) {
+    // graceful shutdown — flush, notify, then terminate
+    stop()
+  }
+}
+```
+
+The runtime routes incoming messages by type. Senders call `target.send(msg)`; the runtime delivers it to the matching `receive`. If an actor tries to send a message of a type the target does not handle, that is a compile error.
+
+Inside any `receive`:
+
+- **`self`** — the current actor, as `Actor<Self>`.
+- **`sender`** — the actor that sent the current message, as an opaque `Actor<_>` suitable for fire-and-forget replies. For typed reply, embed the reply channel in the message.
+- **`stop()`** — terminate the actor.
+
+## Inter-actor transport
+
+Messages between actors travel over a **transport**. The transport is a runtime concern, not a per-actor source declaration: the actor source describes *what* is sent and received (typed messages); the deployment describes *how* those messages physically move. The source-level call site is always `target.send(msg)` regardless of transport — the wire is invisible at the call site by design, so source is portable across transports.
+
+Transport is configured at application startup via the `CK_TRANSPORT` environment variable. A project config file may also declare a default; the environment variable wins so deployment pipelines can override per-environment without source changes.
+
+```
+CK_TRANSPORT=mailbox  ck run myapp        # the v1 default
+```
+
+| Transport | Status | Wire model | Cluster boundary |
+|---|---|---|---|
+| `Mailbox` | v1 — locked | Runtime-owned IPC; shared memory within process, transparent network within cluster | Single cluster |
+| `Grpc` | post-v1 | Typed RPC; `.proto` emitted from `receive<T>` signatures at compile time | Cross-cluster, cross-language |
+| (others) | post-v1 | Library work | n/a |
+
+The transport is **symmetric per actor pair**: if actor A sends to actor B over a given transport, B's responses to A travel the same way. The model has no concept of "A uses Mailbox, B uses gRPC for the same conversation" — that pathology is ruled out at the framework level.
+
+Inter-actor transport is distinct from the `http` slot. The `http` slot is an **external receiver** that accepts requests from outside the actor system over HTTP (see [HTTP actors and auto-routing](#http-actors-and-auto-routing)). It is layered on top of whatever internal transport is in use. An actor with an `http` slot still talks to peer actors via the configured internal transport; HTTP is purely how external callers reach it.
+
+### Why Mailbox is the v1-only transport
+
+- **Runtime-owned IPC.** The runtime carries every message; the supervisor and the meta-substrate get full visibility into sends, receives, queue depths, latencies, and retries. Any wire transport cedes part of that visibility to the network layer.
+- **Durability.** Mailbox messages can be persisted, replayed, and resupervised. Wire transports are stateless at the protocol level — durability has to be reconstructed.
+- **Transparent distribution within a cluster.** The runtime ships messages over its own protocol within the cluster; from source's perspective, in-process and cross-node are identical. Adding a second transport before this is rock-solid would split the runtime's mental model.
+
+### Open sub-questions
+
+Tracked in [todo.md](../todo.md) item 2; all post-v1 concerns (v1 is unblocked):
+
+- **Project-config file syntax.** Env var is locked as primary; a config-file alternative is secondary. The file format depends on the not-yet-designed project-packaging concern.
+- **Build-time vs startup-time choice for post-v1.** If a transport requires compile artifacts (gRPC's `.proto`), the choice may be locked at build time rather than startup.
+- **`ActorId<T>` portability across transports.** Parameterize by transport (`ActorId<T, Mailbox>`) or resolve handles per-transport internally.
+
+## `despawn`
+
+```
+actor Counter {
+  despawn() -> Unit {
+    Log::info("counter terminated at " + count.show())
+  }
+}
+```
+
+`despawn` runs exactly once when the actor is being destroyed. It is to an actor what `defer` is to a function: a guaranteed cleanup hook. It runs whatever the cause of termination — spawn returned with no further work, `stop()` was called, the supervisor killed the actor, a panic occurred, or the program is exiting.
+
+`despawn` returns `Unit`: a normal function whose body produces no value. After it returns, the runtime destroys the actor — there is no further code path from despawn's caller (the caller is the runtime, not user code).
+
+## `test`
+
+Every actor must include a `test { ... }` block providing an in-memory implementation. The block mirrors the actor's surface — same slots, same signatures — with deterministic in-memory bodies and `seed fn` helpers for setup/inspection:
+
+```
+actor Counter {
+  state { count: Int = 0 }
+  spawn(initial: Int) -> Unit { count = initial }
+  receive<CounterMsg>(msg) { ... }
+  despawn() -> Unit {}
+
+  test {
+    state { count: Int = 0 }
+    spawn(initial: Int) { count = initial }
+    receive<CounterMsg>(msg) {
+      match msg {
+        CounterMsg::Inc  -> count = count + 1
+        CounterMsg::Get  -> sender.send(count)
+        CounterMsg::Stop -> stop()
+      }
+    }
+    despawn() {}
+
+    seed fn current() -> Int    { count }
+    seed fn set(n: Int) -> Unit { count = n }
+  }
+}
+```
+
+`test fn` declarations exercise actors the same way they exercise effects — the actor's `test` impl is wired in automatically. See [effects.md](effects.md#writing-tests).
+
+## HTTP actors and auto-routing
+
+HTTP is the first protocol with language-level support. WebSocket and gRPC will follow the same auto-routing + schema-emission pattern; the design here is the template, not a permanent privilege.
+
+Any actor with an `http` slot and a `const path` becomes an HTTP endpoint. The `{id}`-style placeholders inside paths are a `Path::matches` library convention, not language-level syntax — they live in the stdlib's path-pattern module.
+
+
+
+```
+actor UsersApi {
+  const path = "/api/users/*"
+
+  uses { Db <- PostgresDb }
+
+  state {}
+  spawn() -> Unit {}
+
+  http(path: String, req: Request) -> Response effect Db {
+    match (req.method, path) {
+      ("GET",  p) when Path::matches(p, "/api/users/{id}") -> get_user(p)
+      ("POST", "/api/users")                               -> create_user(req.body)
+      _                                                     -> Response::not_found()
+    }
+  }
+
+  fn get_user(p: String)    -> Response effect Db { ... }
+  fn create_user(b: Bytes)  -> Response effect Db { ... }
+
+  despawn() -> Unit {}
+  test { ... }
+}
+```
+
+At compile time:
+
+1. The compiler aggregates every actor with an `http` slot and a `const path`.
+2. It validates that no two actors share a path prefix.
+3. It emits an OpenAPI specification as a build artifact.
+
+At runtime, a single HTTP listener dispatches incoming requests by path prefix to the matching actor. HTTP actors are spawned at program start and live for the program's lifetime.
+
+`const path` may use wildcards:
+
+- `*` matches a single path segment.
+- `**` matches anything below this point (greedy).
+
+Overlapping paths across two actors are a compile error naming both source locations.
+
+## Supervision
+
+The runtime maintains a supervisor tree. Every spawned actor has its spawner as parent; the runtime watches for panics in `spawn`, `receive`, `http`, or `despawn` and applies the actor's declared supervision policy.
+
+Policy is declared at the actor root via the special const `supervise`. Default if absent: `Permanent`.
+
+```
+actor Counter {
+  const supervise = Permanent
+  ...
+}
+```
+
+| Policy | Behavior |
+|---|---|
+| `Permanent` | Always restart on crash |
+| `Temporary` | Never restart |
+| `Transient` | Restart only on panic, not on graceful `stop()` |
+| `OneShot { max: Int, within: Duration }` | Restart up to N times in window, then escalate |
+| `Escalate` | Let the panic walk up to the parent's supervisor |
+
+When an actor crashes:
+
+1. The runtime calls its `despawn` (cleanup).
+2. The runtime applies the supervision policy.
+3. For `Permanent` / `Transient` / `OneShot` (within budget), the actor is respawned — its `spawn` runs again with the original arguments, state resets to defaults.
+4. For `Temporary`, the actor is gone; siblings are unaffected.
+5. For `Escalate` (or `OneShot` budget exhausted), the panic walks up to the parent, whose policy then applies *to itself*.
+
+If the panic reaches `Main` and `Main`'s policy does not recover, the program exits with the panic message and a non-zero status.
+
+Custom supervisor *logic* — different policies per child, fan-out restarts, dynamic re-supervision — is deferred to v2 (see [open-questions.md](open-questions.md)).
+
+## Actor IDs and references
+
+Every live actor has a typed handle:
+
+```
+ActorId<T>             // typed handle to an actor of type T
+Actor<T>               // value-like reference; the thing send() is called on
+Actor::byId::<T>(id)   // lookup; returns Option<Actor<T>>; None if dead or wrong type
+```
+
+The type parameter is required at the lookup site so the compiler can check what messages the result accepts.
+
+Inside an actor's slots, the following are in scope without qualification:
+
+- **`self`** — current actor.
+- **`sender`** — the actor that sent the current message (inside `receive`).
+- **`stop()`** — terminate self.
+- **`spawn<T>(args)`** — spawn a child actor.
+
+State fields and `const` declarations are also accessible by bare name inside the actor (no `Self::` prefix).
+
+## Lifecycle
+
+1. The actor is created via `Type::spawn(args)`. Memory and state are allocated.
+2. `spawn(args)` runs.
+3. If neither `receive` nor `http` is declared, the actor's job is done; proceed to step 5.
+4. Otherwise the actor lives, processing messages and HTTP requests, until:
+   - `stop()` is called from within, or
+   - the supervisor decides to terminate it, or
+   - the program is exiting.
+5. `despawn()` runs.
+6. Resources release; the actor is dead.
+
+`despawn` always runs in step 5, regardless of how termination was triggered.
+
+## Spawning and the actor tree
+
+Actors spawn other actors via `Type::spawn(args)`:
+
+```
+actor Main {
+  uses { Log <- StdoutLog }
+
+  spawn() -> Unit {
+    Counter::spawn(0)
+    HelloWorld::spawn()
+  }
+}
+```
+
+The runtime tracks the tree: `Main` is the root (spawned by the runtime); both `Counter` and `HelloWorld` are children. When a child crashes, supervision rules apply at the child's policy and may walk up the tree.
+
+`Type::spawn(args)` returns `Actor<T>` — a handle through which messages can be sent. To detach (no later interaction), discard the handle.
+
+## Pure functions outside actors
+
+Pure functions (no `effect` clause) need no actor context. They can be called from any actor's slots, from other pure functions, or from a top-level expression in tests:
+
+```
+fn double(n: Int) -> Int { n * 2 }
+fn parse_int(s: String) -> Int or ParseErr { ... }
+```
+
+Effectful functions must be called from an actor whose `uses { ... }` block binds the required providers.
+
+## Observability — the meta-substrate's first manifestation
+
+Actors emit observability events to the **meta substrate** (see [principles.md](principles.md#the-two-substrate-runtime)). At minimum, every actor contributes:
+
+- Message rates (per typed mailbox)
+- Mailbox depths (queue lengths)
+- Per-`receive` processing time
+- HTTP request/response latency (for `http` actors)
+- Spawn/despawn lifecycle events
+- Supervisor restart counts and policy decisions
+- Trace propagation across `send` boundaries (automatic)
+
+These events flow through the same `Meta` effect that asserts and Panic raises use. The runtime ships `RuntimeMeta` as the default `Meta` provider; users substitute their own (`uses { Meta <- HoneycombMeta }`) to route events anywhere.
+
+What actually emits depends on the runtime mode:
+
+| Mode | Actor events emitted |
+|---|---|
+| `release` | Actor crashes, supervisor decisions |
+| `dev` | Above + spawn/despawn + message rates + processing time |
+| `debug` | Above + every `receive` invocation + per-message timing + state mutations |
+
+Mode is set at process start (see [principles.md](principles.md#run-modes)). The compiler always generates code capable of emitting any event; the runtime gates emission per mode.
+
+The full schema and subscription contract for these events live in the meta-substrate doc (see [open-questions.md](open-questions.md) until that lands).
+
+Per-actor mode override and dynamic subscription are deferred to v2; v1 ships with one mode for the whole program and a static subscription list at the meta-supervisor.

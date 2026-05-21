@@ -1,0 +1,108 @@
+# CkLang Bootstrap Compiler (Rust v0)
+
+The Rust implementation of the CkLang compiler, runtime, and editor host.
+This is the **bootstrap** compiler: it ships first, the self-hosted CkLang
+compiler will live in [`../ck/`](../ck/) once the language is mature enough
+to compile itself. Both implementations are obligated to produce byte-
+identical output for every fixture under [`../../tests/`](../../tests/) —
+that is the conformance contract between them.
+
+Design lives in [`../../docs/`](../../docs/). This crate tree only
+implements what design has locked. Implementation overview is
+[`../../docs/impl/01-front-end.md`](../../docs/impl/01-front-end.md).
+
+## Layout
+
+```
+src/rust/
+├── Cargo.toml          workspace manifest
+├── clippy.toml         doc-valid-idents allow-list for CkLang-specific names
+├── rust-toolchain.toml pinned toolchain (rustc 1.93 + rustfmt + clippy)
+└── crates/
+    ├── ck_span/        spans, file ids, byte positions
+    ├── ck_lex/         lexer, tokens, SyntaxKind
+    ├── ck_syntax/      CST nodes + AST projection         (stub)
+    ├── ck_parser/      predictive recursive-descent parser (stub)
+    ├── ck_resolve/     name resolution + effect uniqueness (stub)
+    ├── ck_types/       type checker                        (stub)
+    ├── ck_effects/     effect graph + provider DI          (stub)
+    ├── ck_hir/         post-resolve, post-desugar HIR      (stub)
+    ├── ck_diag/        diagnostics + rendering
+    ├── ck_db/          query database (salsa, later)       (stub)
+    ├── ck_eval/        tree-walking interpreter            (stub)
+    ├── ck_driver/      CLI orchestration; hosts arch tests
+    └── ckc/            the `ck` binary (currently a no-op stub)
+```
+
+## Crate responsibilities
+
+| Crate | What it owns | Design doc |
+|---|---|---|
+| `ck_span` | `FileId`, `BytePos`, `Span` + arithmetic (`join`, `cover`, `contains`, shrinks, length). Every CST/AST/HIR node and diagnostic carries a `Span`. | [02-lexer.md §Span](../../docs/impl/02-lexer.md#span) |
+| `ck_lex` | Hand-rolled, single-pass tokenizer. Produces `Token { kind, span }` and a separate diagnostic stream. Never fatally fails; invalid bytes become `SyntaxKind::Error`. | [02-lexer.md](../../docs/impl/02-lexer.md) |
+| `ck_syntax` | Lossless CST node types and the typed AST projection over the CST. | [03-parser.md](../../docs/impl/03-parser.md) |
+| `ck_parser` | Predictive recursive-descent parser. Builds the CST, attaches recoverable error nodes; the AST view sits on top. | [03-parser.md](../../docs/impl/03-parser.md) |
+| `ck_resolve` | Name resolution. Also hosts the project-global effect-uniqueness pass (E0501) that must run before per-module resolution. | [04-name-resolution.md](../../docs/impl/04-name-resolution.md) |
+| `ck_types` | Type inference, constraint algebra, narrowing from `assert`, panic-payload propagation. | (05-type-system.md — blocked) |
+| `ck_effects` | Effect graph construction, provider DI resolution, effect-row checking. | (06-effect-graph.md — blocked) |
+| `ck_hir` | Post-resolution, post-desugar HIR. The shape the interpreter and codegen actually consume. | (lands with 04/05) |
+| `ck_diag` | `Diagnostic`, `Severity`, `render`. Single golden output format per error code; rendering is byte-stable and asserted by the fixtures under `tests/diag/`. | (08-diagnostics.md — not yet scaffolded) |
+| `ck_db` | Query database (salsa-style) orchestrating incremental computation; binds the front-end stages into a queryable, memoised library. Stub until front-end stages need it. | (deferred to its own doc) |
+| `ck_eval` | Tree-walking interpreter. The actor scheduler, mailbox dispatch, and meta-event emission live here. v0 stops here; codegen is post-bootstrap. | (07-interpreter.md — blocked) |
+| `ck_driver` | CLI orchestration and subcommand wiring. Also hosts the workspace's architectural-rule tests (`tests/architecture.rs`) and conformance goldens (`tests/conformance_diag.rs`) because it is the natural "knows about every crate" boundary. | — |
+| `ckc` | The `ck` binary. Thin shell over `ck_driver`. | — |
+
+## Building and testing
+
+The toolchain is pinned by [`rust-toolchain.toml`](rust-toolchain.toml); the
+correct rustc and components install automatically on first use.
+
+```sh
+cargo check --all-targets         # fastest sanity check
+cargo clippy --all-targets -- -D warnings
+cargo test                        # includes architectural-rule tests + golden fixtures
+```
+
+The conformance fixtures under [`../../tests/`](../../tests/) are read at
+test time by the harness in [`crates/ck_driver/tests/`](crates/ck_driver/tests/).
+
+## Quality gates
+
+Two layers, both enforcing the same contract — CI is intentionally deferred
+until more than one developer commits ([01-front-end.md §Quality gates](../../docs/impl/01-front-end.md#quality-gates)):
+
+1. **Unit-test layer.** Architectural rules live as `#[test]`s in
+   [`crates/ck_driver/tests/architecture.rs`](crates/ck_driver/tests/architecture.rs).
+   Every error code is required to have at least one golden fixture under
+   `tests/diag/`; the test in
+   [`crates/ck_driver/tests/conformance_diag.rs`](crates/ck_driver/tests/conformance_diag.rs)
+   asserts the rendered output byte-for-byte.
+2. **Pre-commit hook** at [`../../.githooks/pre-commit`](../../.githooks/pre-commit).
+   Runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+   and `cargo test`. Install once after cloning:
+
+   ```sh
+   ../../scripts/install-hooks.sh
+   ```
+
+`#![forbid(unsafe_code)]` at every crate root. `clippy::all` + `clippy::pedantic`
+deny-listed workspace-wide via `[workspace.lints]` in
+[`Cargo.toml`](Cargo.toml). Allow-list entries (per `#[allow]` site or via
+[`clippy.toml`](clippy.toml)'s `doc-valid-idents`) carry a one-line written
+justification.
+
+Zero warnings, zero errors. A commit that lands with warnings has either
+fixed the rule, deleted the rule, or added a justified allow-list entry in
+the same change.
+
+## Adding a new crate
+
+Adding `ck_foo`:
+
+1. Create `crates/ck_foo/Cargo.toml` and `crates/ck_foo/src/lib.rs`
+   with `#![forbid(unsafe_code)]` and `[lints] workspace = true`.
+2. Add `"crates/ck_foo"` to `[workspace] members` in [`Cargo.toml`](Cargo.toml).
+3. Add `("ck_foo", &[...])` to `EXPECTED_GRAPH` in
+   [`crates/ck_driver/tests/architecture.rs`](crates/ck_driver/tests/architecture.rs).
+   The test will fail until step 2 and step 3 agree.
+4. Update this README's crate table.

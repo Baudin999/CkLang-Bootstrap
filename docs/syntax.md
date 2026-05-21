@@ -1,0 +1,205 @@
+# Grammar and Syntax
+
+## The orthogonal four-symbol rule
+
+CkLang uses four punctuation operators, each with exactly one meaning. Together they cover every navigation primitive in the language without overlap.
+
+| Symbol | Job | Examples |
+|---|---|---|
+| `::` | Path into a type or module | `FileErr::NotFound`, `parser::split`, `File::open` |
+| `.` | Member access on a runtime value | `f.close()`, `character.statistics["int"].value` |
+| `<>` | Generic type parameters | `List<T>`, `Map<String, Int>` |
+| `[]` | Indexing into a value | `arr[0]`, `dict["key"]` |
+
+Punctuation tells you what kind of thing you are touching before you read the identifier:
+
+- `Foo::bar` reaches into the *type* or module `Foo`.
+- `foo.bar` reaches into the *value* `foo`.
+- `List<T>` parameterizes a type.
+- `xs[i]` indexes a value.
+
+No overlap. No context disambiguation. As a side effect, this is a free index for tools — `grep '::'` finds every type/module reference; `grep '\.'` finds every value access.
+
+## The wildcard `_`
+
+`_` is the wildcard. It appears in two positions, with the same meaning in both: "something here, I don't need to name it."
+
+- **Patterns**: `match x { _ -> default }`, `User { name, .. } = u`
+- **Type positions**: `List<_>`, `where T is not List<_>`
+
+## Disambiguating `<>` from comparison
+
+In *type position*, `List<T>` is unambiguous — comparison operators cannot appear inside types.
+
+In *value position*, `foo<bar>(x)` would be ambiguous: two comparisons, or one generic call? CkLang resolves this by requiring `::` before generic arguments in value position — the same path operator doing its existing job:
+
+```
+// Type position — no `::`, no ambiguity
+fn parse_all<T>(input: List<String>) -> List<T> { ... }
+
+// Value position — `::` disambiguates
+xs = parse_all::<Int>(input)
+v  = List::<String>::new()
+```
+
+If `::` is absent, `<` is comparison. Zero lookahead, zero ambiguity, no new mechanism.
+
+## Method references
+
+Calling a method on an instance uses `.`; referencing the method itself uses `::`:
+
+```
+f.close()                   // call close on this file
+File::open                  // the open function as a value
+paths.map(File::open)       // pass the static method as a callback
+```
+
+## Boolean keywords in types and constraints
+
+`and`, `or`, `not`, `is`, `is not` are keywords that form a small algebra over types and type predicates. See [traits.md](traits.md) for the full constraint algebra. In type position, only `or` currently produces a type (a union); `and` is constraint-only.
+
+## List patterns
+
+Lists pattern-match with bracket-delimited shapes. The spread sigil is `..`, consistent with record `..` for "ignore unmatched fields":
+
+```
+match xs {
+  []          -> "empty"
+  [x]         -> "single: " + x.show()
+  [x, ..rest] -> "head: " + x.show() + ", rest: " + rest.show()
+  [..init, y] -> "init then last: " + y.show()
+}
+```
+
+| Pattern | Matches |
+|---|---|
+| `[]` | The empty list. |
+| `[x]` | Exactly one element. Binds `x`. |
+| `[x, y]` | Exactly two elements. Binds both. |
+| `[x, ..xs]` | One or more elements. Binds head `x`, rest `xs` (possibly empty). |
+| `[..xs, y]` | One or more elements. Binds init `xs` (possibly empty), tail `y`. |
+| `[x, ..mid, y]` | Two or more elements. Binds head, middle, tail. |
+
+Patterns nest as expected:
+
+```
+match results {
+  []                        -> default
+  [Some(first), ..]         -> first
+  [None, ..rest]            -> first_some(rest)
+  [..]                      -> fallback
+}
+```
+
+`[]` is also the literal for constructing an empty list; its element type is inferred from context.
+
+The same `..` is used in record patterns to ignore unmatched fields. One sigil, one job ("everything else here"), consistent across patterns.
+
+## Pattern guards with `when`
+
+A match arm may carry an additional boolean predicate via `when`, evaluated against the bindings produced by the pattern. If the predicate is `false`, the arm does not fire and matching continues to the next arm.
+
+```
+match (req.method, path) {
+  ("GET",  p) when Path::matches(p, "/users/{id}") -> get_user(p)
+  ("GET",  p) when Path::matches(p, "/orders/{id}") -> get_order(p)
+  ("POST", "/users")                                 -> create_user(req.body)
+  _                                                   -> Response::not_found()
+}
+```
+
+The `when` predicate may reference any pattern binding and may call pure functions. It may not call effectful operations (predicates must be observation-free).
+
+## Function declaration rules
+
+CkLang functions have no optional parameters and (almost) no overloads. Every call site lists every argument; every declaration has a single signature.
+
+```
+fn split<T>(input: String, sep: Char) -> List<T> or ParseErr
+fn split<T>(input: String) -> List<T> or ParseErr   // ERROR: overload not allowed
+fn split<T>(input: String, sep: Char = ',') -> ...  // ERROR: default param not allowed
+```
+
+This rule applies everywhere a function is declared: module-level `fn`, trait methods, actor slots, user helpers inside actors. The only exception:
+
+### Overloads in effect declarations
+
+`effect Foo { ... }` declarations may overload op names. Providers (`mod X provides Foo`) must mirror every overload shape. This carve-out exists because effects are curated capability bundles where same-name-different-signature has clear meaning — `Panic::raise(payload, hint)` and `Panic::raise(payload, hint, cause)` are recognizably the same operation with a structural extension, not two unrelated functions colliding on a name.
+
+```
+effect Panic {
+  fn raise<T>(payload: T, hint: String)                -> Nothing
+  fn raise<T>(payload: T, hint: String, cause: Err<_>) -> Nothing
+}
+
+mod RuntimePanic provides Panic {
+  fn raise<T>(payload: T, hint: String)                -> Nothing { … }
+  fn raise<T>(payload: T, hint: String, cause: Err<_>) -> Nothing { … }   // mirror required
+}
+```
+
+Outside `effect` declarations, the rule is absolute. Optional behavior is expressed by passing a union (`String or EmptyString`), a sentinel (`Err<_> or NoCause`), or a record argument with defaulted fields — not by overloading the function or defaulting its parameters.
+
+The rationale: in an AI-first language, one mechanism per concern beats two mechanisms doing nearly the same thing. Overloads make call-site resolution context-sensitive in a way that hurts both grep-ability and AI generation. The effect-op carve-out is narrow enough that the no-overload aesthetic still holds everywhere a user writes code.
+
+## Lambda syntax
+
+Anonymous functions use parentheses around parameters and `=>` to introduce the body:
+
+```
+(x) => x * 2
+(x, y) => x + y
+() => 42
+(p) => {
+  bytes = File::read(p)
+  parse(bytes)
+}
+```
+
+Rules:
+
+- **Parameters always go in parentheses**, even single-param. No paren-less `x => ...` form. This matches the "every two functions look the same" aesthetic — a single-param lambda has the same shape as a multi-param lambda and as a `fn` declaration.
+- **The body is either a single expression or a `{ ... }` block.** Block bodies follow the implicit-return rule (last expression is the value).
+- **`=>` is distinct from `->`.** `->` is the function-return-type arrow in declarations (`fn foo() -> Int`); `=>` is the lambda-body arrow. They never appear in the same grammar position, so even a fast reader can tell which one they are looking at.
+- **`|` is not in the grammar.** Lambdas do not use pipe delimiters. The `|` character is unused at the language level.
+
+Lambdas are values: pass to higher-order functions, store in variables, return from functions. Type annotations on lambda parameters are not yet decided; v0 infers them from context.
+
+## Worked example
+
+```
+// File: src/Main.ck
+mod Main
+
+actor Main {
+  uses {
+    File <- Providers::PosixFile
+    Log  <- Providers::StdoutLog
+  }
+
+  spawn() -> Unit effect File, Log {
+    paths: List<Path> = list_of("/tmp/a", "/tmp/b")
+
+    parts: List<Int> = Parser::split::<Int>("1,2,3", ',')   // :: module path, <> type args
+    first   = parts[0]                                       // [] index
+    doubled = parts.map((x) => x * 2)                        // . value access
+
+    if parts.empty {
+      err = ParseErr::Empty                                  // :: variant access
+      Log::warn(err.show())                                  // :: effect operation
+    }
+
+    open_all = paths.map(File::open)                         // :: effect operation reference
+  }
+
+  test { spawn() {} }
+}
+```
+
+Every line carries one and only one kind of operation per symbol.
+
+## Formatting
+
+There is one canonical formatter. It has no options.
+
+Format on save. Format in CI. Format as a unit test. All three layers, no bypass. This is non-negotiable for the same reason as in Go: it removes a class of stylistic debates and ensures every diff is meaningful.

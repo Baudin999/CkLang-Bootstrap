@@ -1,0 +1,153 @@
+# Parser
+
+Consumes a token stream from the lexer ([02-lexer.md](02-lexer.md)) and produces a lossless concrete syntax tree (CST). The AST is a typed projection over the CST that downstream stages walk.
+
+Hand-rolled predictive recursive descent. Single-pass over the token stream, no backtracking, bounded lookahead.
+
+## Architectural choices
+
+- **Hand-rolled recursive descent.** Same reasoning as the lexer: error-message quality and span precision want hand control. The four-symbol grammar from [../syntax.md](../syntax.md) is LL(1) almost everywhere; bounded lookahead handles the remaining cases.
+- **Predictive, no backtracking.** Each grammar production decides which branch to take by peeking at the next token (occasionally two). When in doubt, the parser commits and lets error recovery handle wrongness rather than rewinding.
+- **Lossless CST first, typed AST as projection.** The CST is the source of truth — every token, every trivia, every error span is preserved. The AST is a thin set of typed views over CST nodes giving the rest of the compiler a structured traversal API. AST and CST share node identity; spans match.
+- **Never fails fatally.** Every production may emit an `Error` CST node in place of a missing child. The parser keeps going; the user sees every problem in one compile. See [Error recovery](#error-recovery).
+- **Spans via `Span::join`.** Every multi-token CST node's span is the join of its first and last child spans. Empty productions produce zero-width spans at the cursor position.
+
+## CST shape
+
+Untyped nodes carrying a `SyntaxKind`, organized as a tree of children. Each child is either another node or a token. The model follows rust-analyzer / Roslyn conventions.
+
+Library choice — custom CST vs. `rowan` vs. `cstree` — is open and minor. `rowan` is the leading candidate because rust-analyzer has proven it at scale; a custom implementation is reasonable if span/trivia handling needs special control. Decision when `ck_syntax` is the next thing being built.
+
+### Node and token kinds
+
+`SyntaxKind` (declared in `ck_lex` for tokens, extended in `ck_syntax` for nodes) covers both:
+
+- **Token kinds** — every variant from [02-lexer.md#syntaxkind](02-lexer.md#syntaxkind).
+- **Node kinds** — one per grammar production. Examples: `SourceFile`, `ModuleHeader`, `RecordDecl`, `DataDecl`, `FnDecl`, `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `Expr`, `BinaryExpr`, `LambdaExpr`, `TypeExpr`, `GenericArgs`, `TurbofishArgs`, `Path`, `Block`, `LetStmt`, `Param`, `Error`, ...
+
+The full enum is built incrementally as productions land.
+
+### Trivia handling
+
+Trivia tokens (`Whitespace`, `Newline`, `LineComment`, `BlockComment`, `DocComment`) live as siblings of grammar tokens in the CST. AST projections skip them when traversing structure; the formatter and editor read them when rendering or refactoring.
+
+`DocComment` trivia attached above a declaration are gathered into a virtual `Docstring` CST node, then parsed via a small XML sub-parser into structured `<summary>`, `<param>`, `<returns>`, `<raises>` children. Mandatory-tag enforcement (project-cklang memory, 2026-05-21 lock) is the resolver's or type-checker's job, not the parser's.
+
+## AST projection
+
+The AST is a set of zero-cost typed wrappers around CST nodes. Pattern:
+
+```rust
+pub struct FnDecl(SyntaxNode);
+impl FnDecl {
+    pub fn name(&self)         -> Option<Ident>;        // None if parser emitted Error in this slot
+    pub fn params(&self)       -> impl Iterator<Item = Param>;
+    pub fn return_type(&self)  -> Option<TypeExpr>;
+    pub fn body(&self)         -> Option<Block>;
+}
+```
+
+Every accessor returns `Option` (or an empty iterator) when the parser emitted an `Error` node. The AST never panics on malformed input; downstream stages produce diagnostics around missing pieces and continue.
+
+## Lookahead
+
+Most productions decide on the current token. A few need one extra peek:
+
+| Situation | Why |
+|---|---|
+| `::` after an identifier | Distinguishes a path from a bare identifier in pattern / expression context. |
+| `::<` (turbofish) | Distinguishes generic args from comparison `<` in value position ([../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison)). |
+| `..` in list / record patterns | Spread sigil; distinguishes `[x, ..xs]` from a syntax error after `,`. |
+| `->` after a `)` | Function-return arrow vs. end of expression. |
+| `=>` after a `)` | Lambda body vs. parenthesized expression / function call. |
+| `is not` | Two-word keyword; lookahead confirms `not` follows `is`. |
+
+Two-token lookahead is the upper bound. The parser never peeks further.
+
+## Expression parsing
+
+Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Standard arithmetic and comparison precedences (`* /` > `+ -` > `< <= > >= == !=`) are locked by mathematical convention.
+
+The boolean-keyword algebra (`and`, `or`, `not`, `is`, `is not`) relative to arithmetic and to itself is **not yet enumerated** in syntax.md. Until it is, the parser requires explicit parentheses for any mix of boolean-keyword operators with arithmetic/comparison, and emits a helpful "parentheses required, precedence not yet decided" diagnostic suggesting where to add them. When the design lands, the diagnostic goes away and the Pratt table extends.
+
+This is the parser making an implementation choice (require parens) that defers a design question (what the precedence is) without locking either direction.
+
+## Declaration parsing
+
+Top-level declarations in a `.ck` file:
+
+| Declaration | Grammar source | Status |
+|---|---|---|
+| `mod Name` header | [../modules.md](../modules.md) | locked; first non-trivia token of every file |
+| `record` | [../records.md](../records.md) | locked |
+| `data` (sum types) | [../types.md](../types.md) | locked |
+| `fn` | [../syntax.md#function-declaration-rules](../syntax.md#function-declaration-rules) | locked (no optional params; no overloads outside effects) |
+| `const` | [../modules.md](../modules.md) | locked |
+| `effect` | [../effects.md](../effects.md) | locked (overloads allowed inside) |
+| `actor` | [../actors.md](../actors.md) | actor-keyword-vs-task-keyword shape blocked on todo #1 |
+| `trait` | [../traits.md](../traits.md) | locked — ordinary generic params, no privileged `Self` (todo #5 locked 2026-05-21) |
+| `impl` | [../traits.md](../traits.md) | `on` form vs `<T>` form blocked on todo #4 |
+| `mod X provides Effect` | [../effects.md](../effects.md) | locked |
+| `test fn` | [../effects.md](../effects.md) | locked |
+
+Blocked rows above ship as placeholder parsers that recognize the leading keyword, consume to the end of the construct via brace-balance, and emit a "blocked-pending-design" diagnostic. Downstream stages skip the placeholder. When design lands, the placeholder is replaced and the surrounding parser is untouched.
+
+## Pattern parsing
+
+Patterns appear in `match` arms, `let`-bindings, function parameters, and `catch` binders. All productions below are locked:
+
+- Literal patterns (`42`, `"foo"`, `'x'`, `true`).
+- Identifier patterns (`x`).
+- Wildcard `_` per [../syntax.md#the-wildcard-_](../syntax.md#the-wildcard-_).
+- List patterns (`[]`, `[x]`, `[x, ..xs]`, `[..xs, y]`, `[x, ..mid, y]`) per [../syntax.md#list-patterns](../syntax.md#list-patterns).
+- Record patterns (`Point { x, y }`, `User { name, .. }`) per [../records.md](../records.md).
+- Sum-variant patterns (`Some(x)`, `None`, `FileErr::NotFound`).
+- Type-asserting patterns (`s: String`) per project-cklang memory.
+- `when` guard suffix per [../syntax.md#pattern-guards-with-when](../syntax.md#pattern-guards-with-when).
+
+## Statements and blocks
+
+`Block` is `{ Stmt* Expr? }`. The optional trailing expression is the implicit return per project-cklang memory. Statements:
+
+- `let` binding (with optional type annotation).
+- Expression statement (`expr ;`).
+- `defer` block.
+- `return` expression.
+- `assert(...)` — `assert` is a keyword, not a function call ([../assert.md](../assert.md)). It can introduce flow-sensitive type narrowing recognized later by the type checker.
+
+## Error recovery
+
+Goal: produce a CST that covers the full input even on malformed source, so downstream stages see every problem.
+
+### Strategy
+
+- **Token-level synchronization.** Each top-level rule has a synchronization set — tokens that "look like the start of the next declaration." On mid-rule failure, the parser emits an `Error` node containing what it consumed, then advances to the nearest synchronization token before continuing.
+- **Brace / bracket balance.** Open delimiters push a stack frame; close delimiters pop. An unmatched close emits an `Error` and is skipped; an unmatched open at EOF closes virtually with an `unterminated` diagnostic.
+- **Missing required tokens.** If a production expects `:` (e.g. between a record field name and type) and finds something else, it emits a zero-width `Error` token in that slot and continues. The diagnostic points at the expected position.
+- **Cascading error suppression.** Subsequent errors derived from the same recovered state are suppressed by default; only the first per region surfaces, with verbose mode available to see all of them.
+
+### Synchronization sets
+
+- **Top-level**: any of `mod`, `fn`, `record`, `data`, `effect`, `actor`, `trait`, `impl`, `const`, `test`. A parser lost at top level resumes at the next of these.
+- **Block-internal**: `}`, `;`, statement keywords (`let`, `defer`, `return`, `assert`).
+- **Expression-internal**: `,`, `;`, closing delimiter at the current nesting level.
+
+Exact sync sets are filled in alongside each production's implementation.
+
+## What's blocked
+
+| Production | Blocked by |
+|---|---|
+| `impl` blocks (`on` form vs `<T>` form) | todo #4 |
+| HTTP route literals (if language-level) | todo #8 |
+| `actor` declaration shape (`task` keyword vs slot-driven) | todo #1 |
+| Full operator-precedence table for boolean-keyword algebra | syntax.md revision |
+
+The first three are gated on todo items; the last is gated on a precedence enumeration in `syntax.md`. None of them prevent the rest of the parser from being built — placeholder productions cover them until design lands.
+
+## Open questions
+
+- CST library choice — custom vs `rowan` vs `cstree`. Build decision; defer.
+- Newline sensitivity — does any production care about a newline? Probably no (`;` + braces handle structure), but the lexer keeps `Newline` separate so the parser can change its mind cheaply.
+- Whether `Docstring` is its own CST node or a synthetic grouping over `DocComment` trivia. Build decision; defer.
+- Whether tokens flow through a thin "token cursor" abstraction (parser-friendly trivia skipping) or the parser reads raw tokens with explicit skip-trivia helpers. Style choice; defer.

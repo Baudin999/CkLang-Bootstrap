@@ -1,0 +1,272 @@
+# Modules
+
+Modules are the unit of code organization in CkLang. Every source file is a module; the file's path under the project root determines the module's qualified name.
+
+## File = module, header line is mandatory
+
+Every CkLang source file starts with a `mod Name` header line. The name must match the filename (without the extension):
+
+```
+// File: src/Parser.ck
+mod Parser
+
+fn split<T>(...) -> ... { ... }
+```
+
+Filename mismatch is a compile error.
+
+## Directory structure forms the module path
+
+```
+src/
+  Main.ck                  → mod Main
+  Parser.ckh + Parser.ck   → mod Parser
+  Net/
+    Tcp.ckh   + Tcp.ck     → mod Net::Tcp
+    Udp.ckh   + Udp.ck     → mod Net::Udp
+  Providers/
+    PosixFile.ck           → mod Providers::PosixFile
+    StdoutLog.ck           → mod Providers::StdoutLog
+```
+
+References across modules use `::` paths — the same operator that already means "into a type or module":
+
+```
+Parser::split::<Int>("1,2,3", ',')
+Net::Tcp::connect(host, port)
+```
+
+## Two files per regular module: header and impl
+
+Every regular module has two files:
+
+- **`Name.ckh`** — the **header**: the public API. Module-level prose, signatures, type declarations, docstrings. No function bodies.
+- **`Name.ck`** — the **implementation**: function bodies, private declarations, helpers.
+
+Both files start with the same `mod Name` header line. ("Header file" refers to the `.ckh` artifact; "header line" refers to the `mod Name` first line that both files share.)
+
+### The module prose block: `"""..."""`
+
+Every header begins (after `mod Name`) with a mandatory **module prose block** — plain text between triple double-quotes — describing the module from a human-and-AI-readable angle:
+
+```
+mod Parser
+
+"""
+The Parser module turns configuration text into a structured list of values.
+
+Use it when callers have raw input strings and need typed data out. The parser
+is deliberately forgiving — it accepts both `,` and `;` as separators and trims
+whitespace between tokens — because the typical caller is reading hand-written
+config files.
+
+Errors here are always recoverable. Callers should match on ParseErr variants
+or wrap them in a domain-specific error.
+"""
+```
+
+The prose block exists for what types cannot say:
+
+- When to use this module (vs. an alternative)
+- Design tradeoffs and intentional limitations
+- Cross-module assumptions
+- Conventions the caller is expected to follow
+
+The prose block must be non-empty. The compiler does not parse its contents beyond requiring presence — it is for human and AI readers, not the type system.
+
+This is complementary to the per-item C# `///` docstrings (see below): per-item docstrings explain *each declaration*; the prose block explains *the module as a whole*. Both are mandatory on the header.
+
+### What goes where
+
+| Item | Header file | Impl file |
+|---|---|---|
+| Module prose `"""..."""` block | **yes (mandatory)** | no |
+| Function signature | yes | no — already in header |
+| Function body | no | yes |
+| `data` declaration | yes (full) | no — used by name |
+| `record` declaration | yes (full) | no — used by name |
+| `trait` declaration | yes (full) | no — used by name |
+| `const` declaration | yes (full, with value) | no — used by name |
+| Private `fn` body | no | yes |
+| Private `data` / `record` / `const` | no | yes (full) |
+| Trait impl (`impl T on X { ... }`) | no | yes |
+
+### Visibility is structural
+
+- Anything declared in the header is **public** to callers across the project.
+- Anything declared only in the impl is **private** to the module.
+
+There is no `pub` keyword. Location is the marker.
+
+### Compiler enforcement
+
+1. Every signature in the header must have a matching body in the impl.
+2. The impl cannot declare a function whose signature isn't in the header — if it's in the impl alone, it's automatically private.
+3. **Header declarations may only reference other header declarations** (or primitive / stdlib types). A public function whose signature uses a private type is a compile error — private types can't leak through the public surface accidentally.
+4. Header and impl must share the same `mod Name` header line. Mismatch is a compile error.
+5. A header without an impl, or an impl without a header, is a compile error.
+6. The `"""..."""` module prose block is mandatory in every header and may not be empty.
+
+### Example
+
+```
+// File: src/Parser.ckh
+mod Parser
+
+"""
+The Parser module turns configuration text into a list of typed values.
+
+Use it when callers have raw input strings and need to extract structured
+data. The parser accepts both `,` and `;` as separators and is whitespace-
+forgiving on token boundaries.
+
+Errors are recoverable: callers should match on ParseErr variants or wrap
+them in a domain-specific error.
+"""
+
+/// <summary>The possible error variants raised by parsing.</summary>
+data ParseErr {
+  Empty,
+  BadSeparator,
+  TrailingGarbage(String),
+}
+
+/// <summary>The default separator used when none is supplied.</summary>
+const default_separator: Char = ','
+
+/// <summary>Splits the input string by separator into a list of parsed values.</summary>
+/// <param name="input">The text to split.</param>
+/// <param name="sep">The separator character.</param>
+/// <returns>The parsed values.</returns>
+/// <raises name="ParseErr::Empty">When input is empty.</raises>
+/// <raises name="ParseErr::BadSeparator">When the separator is malformed.</raises>
+fn split<T>(input: String, sep: Char) -> List<T> or ParseErr
+
+/// <summary>Joins a list of parts into a single string.</summary>
+/// <param name="parts">The parts to join.</param>
+/// <returns>The concatenated string.</returns>
+fn join<T>(parts: List<T>) -> String
+```
+
+```
+// File: src/Parser.ck
+mod Parser
+
+fn split<T>(input: String, sep: Char) -> List<T> or ParseErr {
+  // ParseErr is in scope from the header
+  tokens = tokenize(input, sep)
+  tokens.map(parse_one::<T>)
+}
+
+fn join<T>(parts: List<T>) -> String {
+  parts.map((p) => p.show()).collect("")
+}
+
+// not in header → private
+fn tokenize(s: String, sep: Char) -> List<String> { ... }
+fn parse_one<T>(tok: String) -> T or ParseErr { ... }
+
+data InternalState { ... }   // also private
+```
+
+A reader of the impl file alone can't tell at a glance whether `fn split` is public (signature in header) or a private helper. That distinction lives in the header. IDE tooling, code review, and AI navigation all start with the header — that's the API; the impl is the bodies.
+
+## Docstrings on public items
+
+Every **public item** — a declaration forming part of any module's, effect's, trait's, or actor's API surface — carries a mandatory docstring. The format is C#-style XML tags, lifted into CkLang with one native extension (`<raises>`):
+
+```
+/// <summary>Splits the input string by separator into a list of parsed values.</summary>
+/// <param name="input">The string to split.</param>
+/// <param name="sep">The separator character.</param>
+/// <returns>The parsed values.</returns>
+/// <raises name="ParseErr::Empty">When input is empty.</raises>
+/// <raises name="ParseErr::BadSeparator">When the separator is malformed.</raises>
+fn split<T>(input: String, sep: Char) -> List<T> or ParseErr
+```
+
+| Tag | Required on | Purpose |
+|---|---|---|
+| `<summary>` | every public item | One-sentence description |
+| `<param name="…">` | every parameter of an `fn` | What the parameter is for |
+| `<returns>` | every non-`Nothing`-returning `fn` | What the success return represents |
+| `<raises name="…">` | every payload type in the `fn`'s `or` set | Why this payload can be raised |
+
+A "public item" includes, uniformly:
+
+- Items in regular module headers (`fn`, `data`, `record`, `trait`, `const`)
+- Operations declared in an `effect Foo { ... }` block
+- Method signatures in a `trait Foo<T> { ... }` block
+- Actor slots: `spawn`, `receive<T>`, `http`, `despawn`
+- Operation implementations in a `provides Effect` provider (may inherit docstrings from the effect declaration if unchanged)
+
+The compiler enforces:
+
+- A header item without a `<summary>` is a compile error.
+- An `fn` whose `<param>` tags do not cover every parameter is a compile error.
+- An `fn` whose `<raises>` tags do not exactly match the `or` set in the return signature (no missing, no extra) is a compile error.
+- Tag content cannot be empty (the same non-empty-`String` rule applies).
+
+Impl-only privates may have docstrings but are not required to. Privates have no public contract; the cost-benefit of mandatory docs is not justified.
+
+### Why this is mandatory, not stylistic
+
+The header file is the API surface — what an LLM (and a human) reads to use a module. If docstrings were optional, the header would be a list of signatures: legible to the compiler, not to anyone trying to *use* the module. Making them mandatory makes the header what it should be — the published contract, complete enough to consume without reading the implementation.
+
+The same logic that makes hints mandatory on `Panic::raise` makes docstrings mandatory on every public function. *Errors must explain themselves; APIs must explain themselves.* Both are part of the language's bet that the next reader is an AI agent that can only work with what is structurally present.
+
+## What does not need a header file
+
+Header files are **purely for regular modules**. The following kinds of declarations are self-specifying — they are their own public contract:
+
+| Kind | Why no header |
+|---|---|
+| `effect Name { ... }` | The operation signatures inside the declaration *are* the contract. |
+| `mod Name provides Effect` | The effect is the header; the provider must implement exactly its operations. |
+| `actor Name { ... }` | The slot set (`spawn`, `receive`, `http`, ...) is the public surface; user `fn`s inside are private to the actor. |
+| `trait Name<T> { ... }` | Trait methods are public by definition — a private trait method is not a trait. |
+
+Each lives in a single `.ck` file and follows the directory-as-path convention.
+
+## Imports — none
+
+There are no `use` imports. Every cross-module reference is fully qualified by its module path:
+
+```
+// File: src/Main.ck
+mod Main
+
+actor Main {
+  uses {
+    File <- Providers::PosixFile
+    Log  <- Providers::StdoutLog
+  }
+
+  spawn() -> Unit effect File, Log {
+    parts = Parser::split::<Int>("1,2,3", ',')
+    Log::info(parts.show())
+  }
+
+  test { spawn() {} }
+}
+```
+
+The motivation: every cross-module call shows where the function comes from. AI generation, code review, and human navigation all benefit from no hidden imports.
+
+Aliases (`alias N = Very::Long::Path`) — v2 only, if long paths become genuinely painful.
+
+## Entry point
+
+The runtime looks for `actor Main` declared in `src/Main.ck`. Exactly one entry per project; the file's `mod Main` declares the module, and the contained `actor Main` is the entry actor.
+
+## What v1 ships without
+
+- **`pub` / `priv` keywords.** Structural placement is the visibility marker.
+- **`use` imports.** Every reference is fully qualified.
+- **Nested modules.** Use directory structure for hierarchy; no `mod Foo { ... }` blocks inside files.
+- **Re-exports.** Modules expose what they declare; users path to the actual source.
+- **Aliases.** Defer to v2.
+- **Header files for effects / actors / traits / providers.** Self-specifying — see above.
+- **Formal specification files.** A future `.cks` (or similar) file for design-by-contract specs and package-level architecture is sketched in [open-questions.md](open-questions.md#19-formal-specification-files-undesigned). Intentionally undesigned in v1.
+
+These omissions are deliberate: every cross-module reference points at exactly one source location, and every public surface is explicitly designed.

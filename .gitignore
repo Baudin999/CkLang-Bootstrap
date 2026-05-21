@@ -1,0 +1,18 @@
+# Cargo build output. Cargo creates `target/` next to any `Cargo.toml` it
+# builds from, so match at any depth.
+target/
+**/*.rs.bk
+
+# Claude Code per-user settings. The shared `.claude/` directory is fine to
+# commit if it grows shared config later, but per-user state stays local.
+.claude/settings.local.json
+
+# Editor / IDE local state.
+.idea/
+.vscode/
+*.swp
+*~
+
+# OS junk.
+.DS_Store
+Thumbs.db

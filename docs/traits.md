@@ -1,0 +1,161 @@
+# Traits
+
+Traits are type-class-style behavior contracts: a named bundle of function signatures that a type can implement. They are the language's mechanism for compile-time polymorphism — "any type that satisfies trait T can be used here."
+
+Traits are not classes. They carry no state. They are not inherited. A trait is a *predicate over types* — "does T implement this?"
+
+## Declaration
+
+A trait is parameterized over the types it constrains, and its body holds only function signatures.
+
+```
+trait Show<T> {
+  fn show(t: T) -> String
+}
+
+trait Equals<T> {
+  fn equals(t: T, other: T) -> Bool
+}
+
+trait Iter<It, Item> {
+  fn next(it: It) -> Option<Item>
+  fn empty()      -> It
+}
+```
+
+The body contains **only** signatures. No default method bodies, no associated types, no associated constants. Every implementation spells out every method.
+
+Trait type parameters are ordinary generic names like any other. There is no privileged `Self` keyword — multi-parameter traits make a "Self is the first one" convention a half-rule, and a magic `Self` keyword would be exactly the context-dependent meaning the four-symbol grammar refuses. Pick whatever letter reads best (`T`, `It`, `Item`, …) and use it consistently inside the declaration.
+
+## Implementation
+
+Two forms.
+
+### `on Type` for single-parameter traits
+
+```
+impl Show on Point {
+  fn show(self) -> String {
+    "x: " + self.x + ", y: " + self.y      // implicit return
+  }
+}
+```
+
+`self` is a parameter whose type is implicitly the binding type (`Point`). Method bodies access fields with `.`.
+
+### `<T1, T2, ...>` for multi-parameter traits
+
+```
+impl Iter<MyIterator, u32> {
+  fn next(it: MyIterator) -> Option<u32> { ... }
+  fn empty() -> MyIterator { ... }
+}
+
+impl Convert<String, u64> {
+  fn convert(s: String) -> u64 { ... }
+}
+```
+
+No `on`, no `self` — each parameter is explicit because the impl binds more than one type.
+
+## Strict orphan rule
+
+A given `(Trait, Type)` pair can be implemented **exactly once** in the entire project. No overrides, no shadowing, no "later impl wins." If a third-party library has `impl Show on String`, your project cannot have one too.
+
+If you need different behavior for a type you don't own, wrap it in a newtype:
+
+```
+record QuotedString { value: String }
+
+impl Show on QuotedString {
+  fn show(self) -> String {
+    "\"" + self.value + "\""
+  }
+}
+```
+
+This is stricter than Rust's per-crate orphan rule. The motivation: AI-generated code is easier to reason about when "where does this behavior come from?" has exactly one answer, ever.
+
+## Records and traits
+
+Records declare their trait participation with the `traits` keyword:
+
+```
+record Point traits Show, Equals, Hash {
+  x: u64,
+  y: u64,
+}
+```
+
+This declares that `Point` implements `Show`, `Equals`, and `Hash`. The compiler auto-derives where it can; explicit `impl` blocks fill in the rest.
+
+### Auto-derive rules
+
+| Trait | Auto-derived? | Default behavior |
+|---|---|---|
+| `Equals` | yes | field-by-field equality |
+| `Hash` | yes | field-by-field hash combine |
+| `Show` | no | formatting choices matter; explicit `impl` required |
+| `Ord` | no | lexicographic-on-fields is rarely what you want |
+
+The rule: auto-derive when exactly one reasonable behavior exists; require explicit `impl` otherwise. An explicit `impl` overrides an auto-derive when both are declared.
+
+## Type constraints
+
+Generic functions and types constrain their parameters using `is`, `is not`, `and`, `or`:
+
+```
+fn count<T>(it: T) -> u64 where T is Iter
+fn parse<T>(s: String) -> T or ParseErr where T is FromStr and T is Default
+fn merge<T>(xs: List<T>) -> T where (T is Show or T is Hash) and T is not Unit
+```
+
+The constraint operators:
+
+| Operator | Meaning |
+|---|---|
+| `T is X` | T satisfies X (trait or concrete type) |
+| `T is not X` | T does not satisfy X |
+| `P and Q` | both predicates hold |
+| `P or Q` | at least one predicate holds |
+| `( ... )` | grouping |
+
+`is` resolves at compile time. There is no runtime type-tag check — runtime branching by type happens via `match` on sum types.
+
+### Negation and wildcards
+
+`T is not List<T>` literally means "T is not the recursive type `T = List<T>`." For "T is not any list," use `_` as a wildcard:
+
+```
+where T is not List<_>                  // T is not a list of anything
+```
+
+`_` is the wildcard in type positions; it stands for "some type, don't care which."
+
+### `and` is constraint-only for now
+
+`or` lifts naturally to a type constructor for unions:
+
+```
+record Cell { value: Int or String }
+fn parse(s: String) -> Int or ParseErr { ... }
+```
+
+`and` does **not** lift to an intersection-type constructor in v1. The same word is used for constraint conjunction (`T is Iter and T is Show`) but not for "the type Iter and Show." Reason: intersection types interact badly with inference and add real complexity. The decision is reversible later.
+
+## Method-call sugar
+
+`p.show()` is sugar for `Show::show(p)` when `p`'s type implements `Show` with a unique resolution. Both compile to the same call:
+
+```
+p.show()                                // sugar
+Show::show(p)                           // explicit
+```
+
+Method-call form does not work when the resolution is ambiguous — the compiler asks for the explicit form. With the strict orphan rule, ambiguity is rare.
+
+## Trait vs effect
+
+Traits are type-level behavior contracts (`Show`, `Iter`, `FromStr`) — they describe what a *type* can do. Effects (see [effects.md](effects.md)) are the language's mechanism for module-level service injection: when actor code needs a `Db`, a `Clock`, or an `Auth` provider, it declares the effect and the compile-time DI graph binds a provider.
+
+What earlier drafts called *capabilities* is what the language now calls *effects* — the two concepts merged. Traits answer "what does this value support?"; effects answer "what services does this code use?". A type implementing a trait is independent of an actor binding an effect; they cooperate but live in different parts of the language.

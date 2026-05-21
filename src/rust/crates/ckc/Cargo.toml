@@ -1,0 +1,17 @@
+[package]
+name = "ckc"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ck"
+path = "src/main.rs"
+
+[dependencies]
+ck_driver = { path = "../ck_driver" }
+
+[lints]
+workspace = true

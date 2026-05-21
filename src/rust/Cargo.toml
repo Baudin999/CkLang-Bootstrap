@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ck_span",
+    "crates/ck_lex",
+    "crates/ck_syntax",
+    "crates/ck_parser",
+    "crates/ck_resolve",
+    "crates/ck_types",
+    "crates/ck_effects",
+    "crates/ck_hir",
+    "crates/ck_diag",
+    "crates/ck_db",
+    "crates/ck_eval",
+    "crates/ck_driver",
+    "crates/ckc",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.93"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }

@@ -1,0 +1,42 @@
+# Implementation
+
+These docs describe how the CkLang compiler, runtime, and editor are built. Companion to the language design in [../](../) — design comes first, implementation downstream.
+
+Locked architectural decisions so far (from prior design conversations, not yet expanded into their own docs here):
+
+- **Host language**: Rust for v0, until self-hosting.
+- **Tree representation**: lossless CST + derived AST. rust-analyzer / Roslyn shape.
+- **Pipeline**: source → lexer → parser → CST → AST → HIR (name-resolved, desugared) → type-checked HIR + effect graph → tree-walking interpreter (v0) → IR / codegen (later).
+- **Compiler is a library first, CLI second.** Editor, LSP, and CLI are clients of the same library. Query-based, incremental (salsa-style). See [../editor.md#the-compiler-as-a-library-and-as-an-effect](../editor.md#the-compiler-as-a-library--and-as-an-effect).
+- **Editor + runtime lineage**: Delphi + Erlang Observer + Erlang/BEAM + rr/Pernosco. Not Smalltalk. See [../editor.md](../editor.md).
+
+## Status
+
+Scaffolds are allowed to capture what's locked and mark what's open; **implementation begins only once the relevant design has landed**. The rule (from `feedback-design-before-implementation` user memory): a scaffolded impl doc may not commit to a language-design question that hasn't been resolved in `../`. If it would have to, the doc stops and points at the open item.
+
+## Planned documents
+
+| # | Doc | Status | Scope | Blocked by |
+|---|---|---|---|---|
+| 01 | [front-end.md](01-front-end.md) | scaffolded | Pipeline overview, host language, workspace layout, build system, quality gates | — |
+| 02 | [lexer.md](02-lexer.md) | scaffolded | Tokens, `Span` with arithmetic, trivia, error tokens, lexer modes | minor — path-pattern mode if item 8 lifts routes language-level |
+| 03 | [parser.md](03-parser.md) | scaffolded | Predictive recursive descent, CST production, error recovery, AST projection, lookahead rules, sync sets | partial — `impl` / `actor` / route productions ship as placeholders until items 1, 4, 8 land |
+| 04 | [name-resolution.md](04-name-resolution.md) | scaffolded | Scopes, module paths, the front-loaded effect-uniqueness pass (E0501), forward references, method-call sugar | — (open items remain in body but none gate the scaffold) |
+| 05 | type-system.md | blocked | Inference, the constraint algebra, type narrowing from `assert`, panic-payload propagation | item 6 (linear types) |
+| 06 | effect-graph.md | blocked | Provider DI resolution, project-global effect uniqueness, effect-row checking | items 3 (Async), 7 (standard effect contracts) |
+| 07 | interpreter.md | blocked | Tree-walking eval, actor scheduler, mailbox dispatch, meta event emission | items 1 (actor kinds), 3 (Async) |
+| 08 | diagnostics.md | not yet scaffolded | Error code registry, span rendering, "did you mean", suggestion mining | — |
+| 09 | hot-reload.md | blocked | Module-level swap, safe points, state migration, supervisor-aware reload | items 1, 6 |
+| 10 | replay.md | blocked | Recording providers, trace format, deterministic scheduling, divergence reports | item 7 |
+| 11 | editor-shell.md | blocked | egui as `Render` provider, source-editor widget, panel composition, the canonical editor's `.ck` sources | requires 01–08 |
+| 12 | lsp.md | blocked | LSP server as a thin adapter over the compiler library | requires 01–08 |
+
+Numbering reflects intended reading order, not implementation order. The list is not closed — entries will be added or merged as the design lands.
+
+## How docs in this directory should be written
+
+- Match the style of design docs in `../`: framing first, then constraints, then tables / code. Tense is declarative ("the lexer produces…"), not imperative ("we should…").
+- Cross-reference design docs liberally; do not restate design decisions, point to them.
+- Where an implementation choice is forced by a design rule, name the rule and link it.
+- Where an implementation choice is *not* forced (purely a build decision), state the choice and a one-line rationale.
+- Never let an implementation doc commit to a language-design question that hasn't been locked elsewhere. If the question hasn't been locked, the impl doc waits.
