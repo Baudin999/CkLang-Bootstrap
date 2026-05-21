@@ -17,7 +17,14 @@ pub struct FilesPane {
     root: FileNode,
     expanded: HashSet<PathBuf>,
     current: Option<PathBuf>,
-    last_load_error: Option<String>,
+    /// Status message from the last load — error in red, success info
+    /// (e.g. "page 1/3 of foo.cktest") in muted color.
+    status: Option<Status>,
+}
+
+enum Status {
+    Error(String),
+    Info(String),
 }
 
 impl FilesPane {
@@ -33,7 +40,7 @@ impl FilesPane {
             root,
             expanded,
             current: None,
-            last_load_error: None,
+            status: None,
         }
     }
 
@@ -42,16 +49,50 @@ impl FilesPane {
     }
 
     fn load_into_buffer(&mut self, path: &Path, ctx: &mut PaneCtx<'_>) {
-        match std::fs::read_to_string(path) {
-            Ok(text) => {
-                ctx.buffer.set_text(text);
-                self.current = Some(path.to_path_buf());
-                self.last_load_error = None;
-            }
+        let raw = match std::fs::read_to_string(path) {
+            Ok(t) => t,
             Err(err) => {
-                self.last_load_error = Some(format!("{}: {err}", path.display()));
+                self.status = Some(Status::Error(format!("{}: {err}", path.display())));
+                return;
             }
+        };
+
+        // `.cktest` fixtures contain `# page:` / `# expected:` markers
+        // that aren't CkLang — feeding the raw file to the lexer would
+        // flood the diagnostics pane with E0001 on every `#`. Route
+        // through the cktest parser and load just the first page's
+        // source. Multi-page fixtures lose pages 2..N here; revisit if
+        // the playground needs a page selector.
+        let is_cktest = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("cktest"));
+
+        if is_cktest {
+            match ck_cktest::parse(&raw) {
+                Ok(fixture) => {
+                    if let Some(first) = fixture.pages.first() {
+                        ctx.buffer.set_text(first.source.clone());
+                        let total = fixture.pages.len();
+                        self.status =
+                            Some(Status::Info(format!("page 1/{total} — {}", first.path)));
+                    } else {
+                        ctx.buffer.set_text(String::new());
+                        self.status = Some(Status::Info(
+                            "cktest has no `# page:` blocks; buffer cleared".to_owned(),
+                        ));
+                    }
+                }
+                Err(err) => {
+                    self.status = Some(Status::Error(format!("cktest parse failed: {err}")));
+                    return;
+                }
+            }
+        } else {
+            ctx.buffer.set_text(raw);
+            self.status = None;
         }
+        self.current = Some(path.to_path_buf());
     }
 }
 
@@ -108,9 +149,16 @@ impl Pane for FilesPane {
             None => {}
         }
 
-        if let Some(err) = &self.last_load_error {
-            ui.add_space(4.0);
-            ui.colored_label(egui::Color32::LIGHT_RED, err);
+        match &self.status {
+            Some(Status::Error(msg)) => {
+                ui.add_space(4.0);
+                ui.colored_label(egui::Color32::LIGHT_RED, msg);
+            }
+            Some(Status::Info(msg)) => {
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new(msg).small().weak());
+            }
+            None => {}
         }
     }
 }
