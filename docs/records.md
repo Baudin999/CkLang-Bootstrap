@@ -46,7 +46,7 @@ record Pair<A, B> {
 
 ## Construction
 
-Construction is always named. There is no positional form — `Point(1, 2)` is invalid syntax.
+Construction is always named. There is no positional form — `Point(1, 2)` is invalid syntax. Every field carries an explicit `: value`; there is no pun-shorthand form (locked 2026-05-22 alongside slice 19 of the parser). The `:` is the syntactic discriminator that lets the parser distinguish a record literal from the body brace of an enclosing `match` / `for` / `while` / `if` (see [impl/03-parser.md · Slice 19](impl/03-parser.md#slice-19-record-literals)). Dropping the shorthand keeps `{` as a single-purpose delimiter ("opens a block") and the language's "every operator has exactly one job" rule intact.
 
 ```
 p = Point { x: 1, y: 2 }
@@ -54,13 +54,11 @@ u = User { id: 42, name: "Alice", email: "a@b.com" }
 c = Config { host: "example.com" }     // port and timeout default
 ```
 
-### Pun shorthand
-
-When a local variable's name matches a field name, the field can be omitted:
+A field whose value is the same-named local takes the spelled-out form:
 
 ```
 fn create_point(x: u64, y: u64) -> Point {
-  Point { x, y }                       // sugar for Point { x: x, y: y }
+  Point { x: x, y: y }
 }
 ```
 
@@ -123,7 +121,7 @@ A function's last expression is its return value if no explicit `return` was rea
 
 ```
 fn create_point(x: u64, y: u64) -> Point {
-  Point { x, y }                       // implicit return
+  Point { x: x, y: y }                 // implicit return
 }
 ```
 

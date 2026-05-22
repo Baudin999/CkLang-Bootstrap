@@ -285,6 +285,32 @@ pub enum SyntaxKind {
     /// `if` / `while` / range / turbofish follow per
     /// [`docs/impl/slices.md`]).
     ListExpr,
+    /// `PathExpr { RecordExprField (, RecordExprField)* ,? }` — record-literal
+    /// expression per [records.md#construction](../../../../docs/records.md#construction).
+    /// Wired as a postfix slot in `expr.rs`'s Pratt loop on `{`, behind a
+    /// lookahead disambiguator that distinguishes record literals from the
+    /// surrounding block-bodied control flow (`match scrutinee { ... }`,
+    /// `for x in iterable { ... }`, future `while` / `if`): the body must
+    /// open with `Ident :` and the field-value must close on `,` or `}`
+    /// at brace depth 0 (an `->` first means "match arm", not record
+    /// literal). The lookahead-budget rationale mirrors slice-17's
+    /// lambda-vs-paren scan in `lambda.rs`. Slice 19. Pun shorthand
+    /// (`Point { x }`) is intentionally not in the grammar: the `:` is
+    /// the discriminator, so every field is `Ident : Expr`.
+    RecordExpr,
+    /// `{ RecordExprField (, RecordExprField)* ,? }` payload on a
+    /// [`RecordExpr`]. Wrapped in its own node so the AST projection's
+    /// `fields()` accessor has one span to point at — mirrors
+    /// [`FieldPatternList`] on the pattern side and [`ArgList`] on
+    /// calls. Slice 19.
+    RecordExprFieldList,
+    /// One slot inside a [`RecordExprFieldList`]: `Ident : Expr`. No
+    /// pun-shorthand form — slice 19 locked the discriminator on the
+    /// presence of `:`, so every field carries an explicit value. The
+    /// wrapper is unconditional so a later slice can extend it (rest
+    /// sigil for spread-update, default-marker, etc.) without retouching
+    /// the AST projection. Slice 19.
+    RecordExprField,
     /// Infix binary expression. Slice 10 covers `*` `/` `%` `+` `-`
     /// `<` `<=` `>` `>=` `==` `!=` per the Pratt table in
     /// `docs/impl/03-parser.md#pratt-precedence-table`. Boolean-keyword

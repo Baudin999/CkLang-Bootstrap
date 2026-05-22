@@ -1,6 +1,8 @@
 //! Slice-10 productions: the Pratt expression core; slice 11 wires it
 //! into `parse_block` and adds `Block` as a primary. Slice 18 adds the
-//! list-literal branch (`[a, b, c]`, `[]`) as a primary.
+//! list-literal branch (`[a, b, c]`, `[]`) as a primary; slice 19 adds
+//! the record-literal branch (`R { x: 1, y: 2 }`) as a conditional
+//! postfix.
 //!
 //! Grammar (locked in `docs/impl/03-parser.md#expression-parsing`):
 //!
@@ -12,7 +14,7 @@
 //! ParenExpr::= ( Expr )
 //! UnaryExpr::= - Expr                   (numeric negation only in slice 10)
 //! ListExpr ::= [ ( Expr (, Expr)* ,? )? ]    -- slice 18
-//! Postfix  ::= . Ident | ArgList
+//! Postfix  ::= . Ident | ArgList | RecordExprFieldList   -- slice 19 adds `{`
 //! ArgList  ::= ( ( Expr (, Expr)* ,? )? )
 //! ```
 //!
@@ -249,10 +251,18 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    /// Apply postfix operators (`.` member access, `(` call) for as
-    /// long as the current token is one. The checkpoint marks where
-    /// the receiver started; each postfix wraps everything from the
-    /// checkpoint to the current end in the postfix node.
+    /// Apply postfix operators (`.` member access, `(` call, `{` record
+    /// literal) for as long as the current token is one. The checkpoint
+    /// marks where the receiver started; each postfix wraps everything
+    /// from the checkpoint to the current end in the postfix node.
+    ///
+    /// Slice 19 adds `{` as a conditional postfix: the lookahead in
+    /// [`Parser::at_record_expr_start`] (see `record_expr.rs`)
+    /// disambiguates a record literal (`Point { x: 1 }`) from the body
+    /// brace of an enclosing block-bodied production (`match e { ... }`,
+    /// `for x in xs { ... }`). A negative lookahead leaves the `{` in
+    /// place and breaks the postfix loop so the outer production claims
+    /// the brace for its body slot.
     fn parse_postfix_loop(&mut self, cp: Checkpoint) {
         loop {
             match self.current() {
@@ -266,6 +276,9 @@ impl Parser {
                     self.builder.start_node_at(cp, SyntaxKind::CallExpr);
                     self.parse_arg_list();
                     self.builder.finish_node();
+                }
+                SyntaxKind::LBrace if self.at_record_expr_start() => {
+                    self.parse_record_expr(cp);
                 }
                 _ => break,
             }

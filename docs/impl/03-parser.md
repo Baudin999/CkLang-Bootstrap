@@ -66,7 +66,7 @@ Two-token lookahead is the upper bound. The parser never peeks further.
 
 ## Expression parsing
 
-Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Slice 10 locks the value-expression core needed to make function bodies parseable; slice 11 wires that core into `Block` bodies and adds `Block` as a primary expression; slice 14 adds `match` as a primary expression; slice 17 adds lambdas; slice 18 adds list literals. Richer forms (record literals, indexing, turbofish in value position, `if` / `while` / range) arrive in later slices per the dependency cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`) and the expression sub-cascade in [`slices.md`](slices.md).
+Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Slice 10 locks the value-expression core needed to make function bodies parseable; slice 11 wires that core into `Block` bodies and adds `Block` as a primary expression; slice 14 adds `match` as a primary expression; slice 17 adds lambdas; slice 18 adds list literals; slice 19 adds record literals as a conditional `{` postfix. Richer forms (indexing, turbofish in value position, `if` / `while` / range) arrive in later slices per the dependency cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`) and the expression sub-cascade in [`slices.md`](slices.md).
 
 ### Slice 10: locked surface
 
@@ -80,7 +80,7 @@ Productions:
 - **UnaryExpr**: prefix `-` only. Applies to any expression to its right with right-binding-power 60. No unary `+`. `not` is a boolean keyword and lives in the deferred boolean algebra (see below).
 - **BinaryExpr**: see precedence table.
 
-Deferred to later slices: record literals (`R { ... }`), indexing (`expr[i]`), turbofish (`::<T>`), `if`/`while` as expressions, range expressions, the boolean-keyword algebra. (`for`/`match` landed in slices 14/16; lambdas in slice 17; list literals in slice 18.)
+Deferred to later slices: indexing (`expr[i]`), turbofish (`::<T>`), `if`/`while` as expressions, range expressions, the boolean-keyword algebra. (`for`/`match` landed in slices 14/16; lambdas in slice 17; list literals in slice 18; record literals in slice 19.)
 
 ### Slice 11: blocks
 
@@ -383,6 +383,56 @@ Block-loop progress is guaranteed: `parse_list_expr` consumes the leading `[` un
 
 The choice of a distinct E-code (E0075) instead of reusing E0057 (`parse_list_pattern`'s close-bracket code) follows the same rule as E0030 (`(` to open fn param list) vs E0049 (`(` opening a paren-expression): same delimiter, different grammatical slot, distinct stable-message code. A future merge would erase a slot's identity from the diagnostic stream.
 
+### Slice 19: record literals
+
+Slice 19 lands `RecordExpr`, `RecordExprFieldList`, and `RecordExprField` as a **conditional postfix** on `{` in the slice-10 Pratt loop. The construction grammar is the named-field form from [../records.md#construction](../records.md#construction):
+
+```text
+RecordExpr          ::= PathExpr { RecordExprFieldList }   -- postfix after path
+RecordExprFieldList ::= RecordExprField (, RecordExprField)* ,?
+RecordExprField     ::= Ident : Expr
+```
+
+Pun-shorthand (`Point { x }`, `Point { x, y }`) is intentionally **not** in the grammar (locked 2026-05-22). Every field is `Ident : Expr`, and the `:` is the discriminator. The reason is the `{`-collision with the body brace of every block-bodied control-flow form already in the parser — slice 14 `match Scrutinee { ... }`, slice 16 `for x in Iterable { ... }`, and future `while` / `if` — and the cklang principle that every operator has exactly one job. Without an additional syntactic signal, a `Path {` postfix would slurp the body brace of any of those constructs into a `RecordExpr`. The `:` is that signal: it is not part of any other depth-0 expression shape, so its presence at the first field is what tells the parser the brace belongs to a record literal instead of an enclosing production.
+
+#### Disambiguation: `Path { ... }` opens what?
+
+A `{` after a `PathExpr` in the postfix slot has two possible meanings:
+
+- **A record literal** — `Point { x: 1, y: 2 }`, `Config { host: "ex.com" }`.
+- **A block in the surrounding production's body slot** — the body of `match scrutinee { ... }`, `for x in iterable { ... }`, etc. — and the path expression is just the scrutinee / iterable.
+
+The decision is a single-shot, non-consuming, balanced-`(){}[]` scan from the `{` to its matching `}`, checking the first field's disposition:
+
+1. The first two non-trivia tokens past `{` must be `Ident` then `:` (any trivia in between is allowed). Otherwise → **not a record**.
+2. Past the `:`, scan with paren/brace/bracket balance for the first depth-0 token of `,`, `}`, or `->`:
+   - `,` or `}` first → **record literal** (`Point { x: 1, ...` / `Point { x: 1 }`).
+   - `->` first → **not a record** (the brace is a match body whose first arm is a `Pattern : TypeExpr -> Expr` shape).
+   - EOF or unbalanced close first → **not a record** (let outer recovery handle the brace).
+
+The scan stretches the parser's "two-token lookahead" guidance — it is O(token-length-of-the-field-value) — but introduces no backtracking: nothing is consumed, no node is opened, no diagnostic is emitted during the peek. The same shape powers slice-17's lambda-vs-paren disambiguator in [`lambda.rs`](#slice-17-lambda).
+
+The `->` carve-out is what keeps slice-14 / slice-15 working. Slice 15 documents `e: Err<T>` as the canonical catch-binder shape — a [`TypeAssertPattern`] formed by slice 13's greedy `: TypeExpr` suffix — and that same shape is the natural first arm of a `match`: `match e { x: T -> y }`. Without the `->` veto, the disambiguator would classify `e { x: T -> y }` as a record literal on `e`, eating the match body. Other block-bodied productions (`for`, future `while` / `if`) don't carry top-level `Ident :` at all, so the same carve-out covers them by absence.
+
+Per-slot disambiguation:
+
+- **Path head** — any `PathExpr` (single- or multi-segment). The path is the receiver of the postfix; the checkpoint mechanism wraps it under the `RecordExpr` node so `Foo::Bar { x: 1 }` shares one CST shape with `Bar { x: 1 }`.
+- **Field name** — single `Ident`. Pun-shorthand is not in the grammar; a field-name `Ident` not followed by `:` emits E0077, and the field-value parse still runs so downstream stages see a well-shaped field.
+- **Field value** — `parse_expr(0)`, identical to slice-18's list-element slot and slice-15's `defer` / `assert` / `return` value slots. Composes with every primary (lambda, list, nested record, match, block) and every Pratt operator for free.
+- **Trailing comma** — absorbed by the loop's eat-comma-then-peek convention, identical to `parse_arg_list` / `parse_list_pattern` / `parse_param_list` / `parse_list_expr`.
+
+Recovery is per-slot via `expect`-shaped emit:
+
+- **Missing `}` at EOF** — E0076 at the cursor; the `RecordExpr` closes without the brace, the surrounding block's brace-balance scan picks up the cleanup. Mirrors `parse_field_pattern_list`'s E0059 at the same slot, with a distinct code because the slot's grammatical role is distinct (record-literal field list vs destructuring field-pattern list).
+- **Field name without `:`** — E0077 at the cursor; the value parse still runs so downstream stages see a `RecordExprField` whose `:` token is replaced by a zero-width `Error` and whose value child is well-shaped. A future "missing `:`" suggester can rewrite `Point { x }` to `Point { x: x }` from this exact diagnostic site.
+- **Stray non-`Ident` token in field-name position** — E0078 at the offending position, the token is wrapped in an `Error` node, the loop continues so multi-error recovery works.
+- **Malformed field-value expression** — owned by `parse_expr`'s existing E0048; no slot-specific code.
+- **`Path { ... }` shape that the disambiguator rejected** — no diagnostic is emitted by slice 19. The brace falls through to whatever production owns the next token. In the `for` / `match` body case this is the desired outcome; in the bare-expression-statement case (e.g. `Point { x }` as a top-level expression) the block-loop sees two expressions where only one is allowed and emits its existing slice-11 recovery diagnostic.
+
+Block-loop progress is guaranteed: `parse_record_expr` consumes the leading `{` unconditionally before any slot-specific recovery, so the surrounding Pratt loop always sees forward motion even on a malformed record literal.
+
+The disambiguator helper (`Parser::at_record_expr_start`) is intentionally local to `record_expr.rs` — it is the only production that needs balanced-brace lookahead with the `:` / `->` split, and exposing it crate-wide would invite later slices to lean on it instead of staying within the predictive-LL(1) discipline.
+
 ## Error recovery
 
 Goal: produce a CST that covers the full input even on malformed source, so downstream stages see every problem.
@@ -414,7 +464,7 @@ The first two are gated on todo items; the last is gated on a precedence enumera
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary). Slice 12 adds `LetStmt` / `ExprStmt` and their three diagnostics (E0053..E0055). Slice 13 adds the pattern grammar and five new diagnostics (E0056..E0060), and broadens E0053's message from "expected binding name (identifier) after `let`" to "expected pattern after `let`" (the slot's grammatical role didn't change, only the accepted shape). Slice 14 adds the `MatchExpr` / `MatchArm` / `WhenGuard` grammar and three new diagnostics (E0061..E0063). Slice 15 adds the four keyword-introduced statement productions (`CatchStmt` / `DeferStmt` / `ReturnStmt` / `AssertStmt`) and five new diagnostics (E0064..E0068); E0055 is reused at three of the four call sites because the missing-`;` slot has the same grammatical role wherever it appears. Slice 16 adds `ForStmt` and three new diagnostics (E0069..E0071), closing the main parser cascade. Slice 17 adds `LambdaExpr` / `LambdaParamList` / `LambdaParam` and three new diagnostics (E0072..E0074), opening the expression sub-cascade. Slice 18 adds `ListExpr` (list literals: `[a, b, c]`, `[]`) and one new diagnostic (E0075), continuing the expression sub-cascade.
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary). Slice 12 adds `LetStmt` / `ExprStmt` and their three diagnostics (E0053..E0055). Slice 13 adds the pattern grammar and five new diagnostics (E0056..E0060), and broadens E0053's message from "expected binding name (identifier) after `let`" to "expected pattern after `let`" (the slot's grammatical role didn't change, only the accepted shape). Slice 14 adds the `MatchExpr` / `MatchArm` / `WhenGuard` grammar and three new diagnostics (E0061..E0063). Slice 15 adds the four keyword-introduced statement productions (`CatchStmt` / `DeferStmt` / `ReturnStmt` / `AssertStmt`) and five new diagnostics (E0064..E0068); E0055 is reused at three of the four call sites because the missing-`;` slot has the same grammatical role wherever it appears. Slice 16 adds `ForStmt` and three new diagnostics (E0069..E0071), closing the main parser cascade. Slice 17 adds `LambdaExpr` / `LambdaParamList` / `LambdaParam` and three new diagnostics (E0072..E0074), opening the expression sub-cascade. Slice 18 adds `ListExpr` (list literals: `[a, b, c]`, `[]`) and one new diagnostic (E0075), continuing the expression sub-cascade. Slice 19 adds `RecordExpr` / `RecordExprFieldList` / `RecordExprField` (record literals: `Point { x: 1, y: 2 }`) and three new diagnostics (E0076..E0078) — the record literal is a conditional postfix on `{` after a path, behind a balanced-brace lookahead that requires the first field to be `Ident :` with `,` or `}` (not `->`) at depth 0. Pun shorthand is intentionally out of the grammar (locked 2026-05-22): the `:` is the discriminator, so every field is `Ident : Expr`.
 
 | Code  | Meaning                                                            | Where emitted                                                                          |
 |-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
@@ -484,6 +534,9 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0073 | expected `)` to close lambda parameters                            | `parse_lambda_param_list` hits Eof or a non-`,`/`)` token after a parameter             |
 | E0074 | expected parameter name (identifier) or `)` in lambda parameters   | `parse_lambda_param_list` sees a non-Ident, non-`)` token at the start of an iteration  |
 | E0075 | expected `]` to close list literal                                 | `parse_list_expr` hits Eof or a non-`,`/`]` token after an element                       |
+| E0076 | expected `}` to close record literal                               | `parse_record_expr_field_list` hits Eof or a non-`,`/`}` token after a field             |
+| E0077 | expected `:` in record field (pun shorthand not supported in v0)   | `parse_record_expr_field` after the field-name Ident if `:` is missing                   |
+| E0078 | expected field name (identifier) or `}` in record literal         | `parse_record_expr_field_list` sees a non-Ident, non-`}` token mid-body                  |
 
 ## Open questions
 

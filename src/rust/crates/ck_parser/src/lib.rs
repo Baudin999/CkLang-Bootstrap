@@ -16,23 +16,17 @@
 //! - **Slice 12** — `LetStmt` / `ExprStmt` (in `stmt.rs`).
 //! - **Slice 13** — pattern grammar (in `pattern.rs`); subsumes the
 //!   slice-12 `: TypeExpr` annotation slot via `TypeAssertPattern`.
-//! - **Slice 14** — `MatchExpr` / `MatchArm` / `WhenGuard` (in
-//!   `match_expr.rs`); `match` is a Pratt primary.
-//! - **Slice 15** — `CatchStmt` / `DeferStmt` / `ReturnStmt` /
-//!   `AssertStmt` (in `stmt.rs`); E0064..E0068.
-//! - **Slice 16** — `ForStmt` (in `stmt.rs`); E0069..E0071. Closes the
-//!   parser cascade locked 2026-05-21.
-//! - **Slice 17** — `LambdaExpr` / `LambdaParamList` / `LambdaParam` (in
-//!   `lambda.rs`); E0072..E0074. Opens the expression sub-cascade.
+//! - **Slice 14** — `MatchExpr` / `MatchArm` / `WhenGuard` (in `match_expr.rs`).
+//! - **Slice 15** — `CatchStmt` / `DeferStmt` / `ReturnStmt` / `AssertStmt` (in `stmt.rs`); E0064..E0068.
+//! - **Slice 16** — `ForStmt` (in `stmt.rs`); E0069..E0071. Closes the parser cascade.
+//! - **Slice 17** — `LambdaExpr` (in `lambda.rs`); E0072..E0074. Opens the expression sub-cascade.
 //! - **Slice 18** — `ListExpr` (`[a, b, c]`, `[]`) in `expr.rs`; E0075.
+//! - **Slice 19** — `RecordExpr` (in `record_expr.rs`); E0076..E0078.
 //!
 //! Locked-but-unimplemented top-level keywords (`const`, `effect`,
-//! `test`, `actor`) ship as placeholder parsers: they consume the
-//! keyword, brace-balance to the next top-level synchronization token,
-//! and emit E0012 so downstream stages skip the region without losing
-//! parse coverage. The infrastructure (cursor, trivia skipping,
-//! builder, sync-set) is generic over the production set, so later
-//! slices replace placeholders without re-touching the cursor.
+//! `test`, `actor`) ship as placeholder parsers: brace-balance to the
+//! next top-level sync token and emit E0012. The cursor / trivia /
+//! sync-set infrastructure is generic over the production set.
 //!
 //! Parser-level diagnostic codes:
 //!
@@ -104,6 +98,9 @@
 //! | E0073 | expected `)` to close lambda parameters                          |
 //! | E0074 | expected parameter name (identifier) or `)` in lambda parameters |
 //! | E0075 | expected `]` to close list literal                               |
+//! | E0076 | expected `}` to close record literal                             |
+//! | E0077 | expected `:` in record field (pun shorthand not supported in v0) |
+//! | E0078 | expected field name (identifier) or `}` in record literal        |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -833,6 +830,7 @@ mod impl_decl;
 mod lambda;
 mod match_expr;
 mod pattern;
+mod record_expr;
 mod stmt;
 mod trait_decl;
 

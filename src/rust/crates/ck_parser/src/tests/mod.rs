@@ -21,6 +21,7 @@ mod lambda;
 mod list_expr;
 mod match_expr;
 mod pattern;
+mod record_expr;
 mod stmt;
 mod stmt_keywords;
 mod trait_decl;
