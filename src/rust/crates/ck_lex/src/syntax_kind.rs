@@ -268,6 +268,23 @@ pub enum SyntaxKind {
     /// power 60 — binds tighter than every infix in the table so
     /// `-a * b` parses as `(-a) * b`.
     UnaryExpr,
+    /// `[ Expr (, Expr)* ,? ]` — list-literal expression per
+    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns)
+    /// ("`[]` is also the literal for constructing an empty list; its
+    /// element type is inferred from context."). Mirrors the slice-13
+    /// [`ListPattern`] grammar shape — same brackets, same trailing-
+    /// comma rule, same eat-comma-then-peek loop — but element children
+    /// are expressions instead of patterns, and there is no rest sigil
+    /// (`[..xs]` only makes sense on the matching side). Wired as a
+    /// [`crate::SyntaxKind::Expr`]-style primary via `parse_primary`'s
+    /// `LBracket` branch in `expr.rs` so it composes with the slice-10
+    /// Pratt operators (`[1, 2] + xs` is a `BinaryExpr` over a
+    /// `ListExpr` and a `PathExpr`; `xs.append([3])` is a `CallExpr`
+    /// whose argument is a `ListExpr`). Slice 18, opening the
+    /// expression sub-cascade's literals row (records / indexing /
+    /// `if` / `while` / range / turbofish follow per
+    /// [`docs/impl/slices.md`]).
+    ListExpr,
     /// Infix binary expression. Slice 10 covers `*` `/` `%` `+` `-`
     /// `<` `<=` `>` `>=` `==` `!=` per the Pratt table in
     /// `docs/impl/03-parser.md#pratt-precedence-table`. Boolean-keyword

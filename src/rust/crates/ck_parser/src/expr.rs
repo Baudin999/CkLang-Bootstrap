@@ -1,14 +1,17 @@
 //! Slice-10 productions: the Pratt expression core; slice 11 wires it
-//! into `parse_block` and adds `Block` as a primary.
+//! into `parse_block` and adds `Block` as a primary. Slice 18 adds the
+//! list-literal branch (`[a, b, c]`, `[]`) as a primary.
 //!
 //! Grammar (locked in `docs/impl/03-parser.md#expression-parsing`):
 //!
 //! ```text
 //! Expr     ::= Pratt over Primary with the binding-power table in 03-parser.md
 //! Primary  ::= Literal | PathExpr | ParenExpr | UnaryExpr | Block
+//!            | LambdaExpr | MatchExpr | ListExpr
 //! PathExpr ::= Ident (:: Ident)*       (stops before turbofish `::<`)
 //! ParenExpr::= ( Expr )
 //! UnaryExpr::= - Expr                   (numeric negation only in slice 10)
+//! ListExpr ::= [ ( Expr (, Expr)* ,? )? ]    -- slice 18
 //! Postfix  ::= . Ident | ArgList
 //! ArgList  ::= ( ( Expr (, Expr)* ,? )? )
 //! ```
@@ -160,6 +163,7 @@ impl Parser {
                 }
             }
             SyntaxKind::LBrace => self.parse_block(),
+            SyntaxKind::LBracket => self.parse_list_expr(),
             SyntaxKind::Match => self.parse_match_expr(),
             SyntaxKind::Minus => self.parse_unary_expr(),
             SyntaxKind::Not => {
@@ -287,6 +291,41 @@ impl Parser {
                 self.bump();
             } else if !self.at(SyntaxKind::RParen) {
                 self.emit_error_at_cursor("E0050", "expected `)` to close argument list");
+                break;
+            }
+        }
+        self.builder.finish_node();
+    }
+
+    /// Slice-18 list literal: `[ ( Expr (, Expr)* ,? )? ]`. The
+    /// element / trailing-comma / close-bracket loop mirrors
+    /// `parse_list_pattern` in `pattern.rs` — same brackets, same
+    /// trailing-comma rule, same eat-comma-then-peek convention — but
+    /// each element is a full expression and there is no rest sigil
+    /// (`[..xs]` is pattern-only per
+    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns);
+    /// a stray `..` falls through to the inner `parse_expr` which emits
+    /// E0048, and the loop's "expected `,` or `]`" recovery then handles
+    /// the unconsumed `..`).
+    fn parse_list_expr(&mut self) {
+        self.builder.start_node(SyntaxKind::ListExpr);
+        self.bump(); // consume `[`
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::RBracket) {
+                self.bump();
+                break;
+            }
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0075", "expected `]` to close list literal");
+                break;
+            }
+            self.parse_expr(0);
+            self.eat_trivia();
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+            } else if !self.at(SyntaxKind::RBracket) {
+                self.emit_error_at_cursor("E0075", "expected `]` to close list literal");
                 break;
             }
         }

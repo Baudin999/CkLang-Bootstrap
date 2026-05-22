@@ -18,6 +18,7 @@ mod expr;
 mod fn_decl;
 mod impl_decl;
 mod lambda;
+mod list_expr;
 mod match_expr;
 mod pattern;
 mod stmt;

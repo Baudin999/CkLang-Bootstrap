@@ -22,10 +22,9 @@
 //!   `AssertStmt` (in `stmt.rs`); E0064..E0068.
 //! - **Slice 16** — `ForStmt` (in `stmt.rs`); E0069..E0071. Closes the
 //!   parser cascade locked 2026-05-21.
-//! - **Slice 17** — `LambdaExpr` / `LambdaParamList` / `LambdaParam`
-//!   (in `lambda.rs`); `(` is disambiguated from `ParenExpr` by a
-//!   non-consuming paren-balanced scan for a trailing `=>`. E0072..E0074.
-//!   Opens the expression sub-cascade.
+//! - **Slice 17** — `LambdaExpr` / `LambdaParamList` / `LambdaParam` (in
+//!   `lambda.rs`); E0072..E0074. Opens the expression sub-cascade.
+//! - **Slice 18** — `ListExpr` (`[a, b, c]`, `[]`) in `expr.rs`; E0075.
 //!
 //! Locked-but-unimplemented top-level keywords (`const`, `effect`,
 //! `test`, `actor`) ship as placeholder parsers: they consume the
@@ -104,6 +103,7 @@
 //! | E0072 | expected `=>` in lambda                                          |
 //! | E0073 | expected `)` to close lambda parameters                          |
 //! | E0074 | expected parameter name (identifier) or `)` in lambda parameters |
+//! | E0075 | expected `]` to close list literal                               |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.

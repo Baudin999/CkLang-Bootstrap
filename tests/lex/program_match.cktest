@@ -142,46 +142,45 @@ SourceFile [0..149]
         Error [78..80]
           [78..80]   FatArrow      "=>"
         [80..81]   Whitespace    " "
-        MatchArm [81..93]
+        MatchArm [81..96]
           LiteralPattern [81..88]
             [81..88]   StringLit     "\"empty\""
           [88..89]   Newline       "\n"
           [89..93]   Whitespace    "    "
           Error [93..93]
-          Error [93..93]
-        MatchArm [93..105]
-          ListPattern [93..96]
+          ListExpr [93..96]
             [93..94]   LBracket      "["
-            IdentPattern [94..95]
+            PathExpr [94..95]
               [94..95]   Ident         "x"
             [95..96]   RBracket      "]"
-          [96..105]   Whitespace    "         "
-          Error [105..105]
-          Error [105..105]
+        [96..105]   Whitespace    "         "
         Error [105..107]
           [105..107]   FatArrow      "=>"
         [107..108]   Whitespace    " "
-        MatchArm [108..121]
+        MatchArm [108..125]
           LiteralPattern [108..116]
             [108..116]   StringLit     "\"single\""
           [116..117]   Newline       "\n"
           [117..121]   Whitespace    "    "
           Error [121..121]
-          Error [121..121]
-        MatchArm [121..133]
-          ListPattern [121..132]
+          ListExpr [121..125]
             [121..122]   LBracket      "["
-            IdentPattern [122..123]
+            PathExpr [122..123]
               [122..123]   Ident         "x"
             [123..124]   Comma         ","
             [124..125]   Whitespace    " "
-            RestPattern [125..131]
-              [125..127]   DotDot        ".."
-              [127..131]   Ident         "rest"
-            [131..132]   RBracket      "]"
-          [132..133]   Whitespace    " "
-          Error [133..133]
-          Error [133..133]
+            Error [125..125]
+            Error [125..125]
+        Error [125..127]
+          [125..127]   DotDot        ".."
+        MatchArm [127..131]
+          IdentPattern [127..131]
+            [127..131]   Ident         "rest"
+          Error [131..131]
+          Error [131..131]
+        Error [131..132]
+          [131..132]   RBracket      "]"
+        [132..133]   Whitespace    " "
         Error [133..135]
           [133..135]   FatArrow      "=>"
         [135..136]   Whitespace    " "
@@ -203,14 +202,14 @@ error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=78..78]
 error[E0048]: expected expression [file=/src/main.ck bytes=78..78]
 error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=78..78]
 error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=93..93]
-error[E0048]: expected expression [file=/src/main.ck bytes=93..93]
-error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=105..105]
-error[E0048]: expected expression [file=/src/main.ck bytes=105..105]
 error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=105..105]
 error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=121..121]
-error[E0048]: expected expression [file=/src/main.ck bytes=121..121]
-error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=133..133]
-error[E0048]: expected expression [file=/src/main.ck bytes=133..133]
+error[E0048]: expected expression [file=/src/main.ck bytes=125..125]
+error[E0075]: expected `]` to close list literal [file=/src/main.ck bytes=125..125]
+error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=125..125]
+error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=131..131]
+error[E0048]: expected expression [file=/src/main.ck bytes=131..131]
+error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=131..131]
 error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=133..133]
 error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=145..145]
 error[E0048]: expected expression [file=/src/main.ck bytes=145..145]
