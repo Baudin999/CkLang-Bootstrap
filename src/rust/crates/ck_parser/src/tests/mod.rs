@@ -17,6 +17,7 @@ mod data_decl;
 mod expr;
 mod fn_decl;
 mod impl_decl;
+mod index_expr;
 mod lambda;
 mod list_expr;
 mod match_expr;

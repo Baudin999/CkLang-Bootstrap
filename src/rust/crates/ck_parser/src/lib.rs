@@ -22,6 +22,7 @@
 //! - **Slice 17** — `LambdaExpr` (in `lambda.rs`); E0072..E0074. Opens the expression sub-cascade.
 //! - **Slice 18** — `ListExpr` (`[a, b, c]`, `[]`) in `expr.rs`; E0075.
 //! - **Slice 19** — `RecordExpr` (in `record_expr.rs`); E0076..E0078.
+//! - **Slice 20** — `IndexExpr` (`Receiver [ Expr ]`) in `expr.rs`; E0079.
 //!
 //! Locked-but-unimplemented top-level keywords (`const`, `effect`,
 //! `test`, `actor`) ship as placeholder parsers: brace-balance to the
@@ -101,6 +102,7 @@
 //! | E0076 | expected `}` to close record literal                             |
 //! | E0077 | expected `:` in record field (pun shorthand not supported in v0) |
 //! | E0078 | expected field name (identifier) or `}` in record literal        |
+//! | E0079 | expected `]` to close index expression                           |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.

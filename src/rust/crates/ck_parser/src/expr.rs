@@ -2,7 +2,8 @@
 //! into `parse_block` and adds `Block` as a primary. Slice 18 adds the
 //! list-literal branch (`[a, b, c]`, `[]`) as a primary; slice 19 adds
 //! the record-literal branch (`R { x: 1, y: 2 }`) as a conditional
-//! postfix.
+//! postfix; slice 20 adds the indexing branch (`Receiver [ Expr ]`) as a
+//! postfix alongside `.` and `(...)`.
 //!
 //! Grammar (locked in `docs/impl/03-parser.md#expression-parsing`):
 //!
@@ -14,8 +15,10 @@
 //! ParenExpr::= ( Expr )
 //! UnaryExpr::= - Expr                   (numeric negation only in slice 10)
 //! ListExpr ::= [ ( Expr (, Expr)* ,? )? ]    -- slice 18
-//! Postfix  ::= . Ident | ArgList | RecordExprFieldList   -- slice 19 adds `{`
+//! Postfix  ::= . Ident | ArgList | RecordExprFieldList | IndexBracket
+//!                                            -- slice 19 adds `{`; slice 20 adds `[`
 //! ArgList  ::= ( ( Expr (, Expr)* ,? )? )
+//! IndexBracket ::= [ Expr ]              -- slice 20
 //! ```
 //!
 //! Block-as-primary (slice 11): a brace-delimited expression evaluates to
@@ -252,9 +255,10 @@ impl Parser {
     }
 
     /// Apply postfix operators (`.` member access, `(` call, `{` record
-    /// literal) for as long as the current token is one. The checkpoint
-    /// marks where the receiver started; each postfix wraps everything
-    /// from the checkpoint to the current end in the postfix node.
+    /// literal, `[` index) for as long as the current token is one. The
+    /// checkpoint marks where the receiver started; each postfix wraps
+    /// everything from the checkpoint to the current end in the postfix
+    /// node.
     ///
     /// Slice 19 adds `{` as a conditional postfix: the lookahead in
     /// [`Parser::at_record_expr_start`] (see `record_expr.rs`)
@@ -263,6 +267,15 @@ impl Parser {
     /// `for x in xs { ... }`). A negative lookahead leaves the `{` in
     /// place and breaks the postfix loop so the outer production claims
     /// the brace for its body slot.
+    ///
+    /// Slice 20 adds `[` as an unconditional postfix: at this point in
+    /// the Pratt loop a primary has already been parsed, so `[` cannot
+    /// be the leading bracket of a [`SyntaxKind::ListExpr`] (that branch
+    /// is reached only via `parse_primary`). The grammar is
+    /// `Receiver [ Expr ]` — exactly one index expression, no
+    /// comma-separated multi-index form. Chained access (`xs[0][1]`) is
+    /// built by the loop folding successive `[` postfixes over the
+    /// receiver, mirroring how `.` chains build `a.b.c`.
     fn parse_postfix_loop(&mut self, cp: Checkpoint) {
         loop {
             match self.current() {
@@ -280,9 +293,33 @@ impl Parser {
                 SyntaxKind::LBrace if self.at_record_expr_start() => {
                     self.parse_record_expr(cp);
                 }
+                SyntaxKind::LBracket => {
+                    self.parse_index_expr(cp);
+                }
                 _ => break,
             }
         }
+    }
+
+    /// Slice-20 indexing: `Receiver [ Expr ]`. The leading `[` is
+    /// consumed unconditionally so the surrounding Pratt loop always
+    /// sees forward motion even when the index slot is malformed; the
+    /// inner `parse_expr(0)` emits the existing E0048 if the expression
+    /// is missing (e.g. `xs[]`), so no slot-specific "missing index"
+    /// code is needed — the convention mirrors `parse_arg_list`'s use
+    /// of E0048 for a missing argument expression.
+    fn parse_index_expr(&mut self, cp: Checkpoint) {
+        self.builder.start_node_at(cp, SyntaxKind::IndexExpr);
+        self.bump(); // consume `[`
+        self.eat_trivia();
+        self.parse_expr(0);
+        self.eat_trivia();
+        if self.at(SyntaxKind::RBracket) {
+            self.bump();
+        } else {
+            self.emit_error_at_cursor("E0079", "expected `]` to close index expression");
+        }
+        self.builder.finish_node();
     }
 
     fn parse_arg_list(&mut self) {

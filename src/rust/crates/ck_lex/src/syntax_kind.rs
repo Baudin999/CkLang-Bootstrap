@@ -262,6 +262,15 @@ pub enum SyntaxKind {
     /// access (`a.b.c`) is built by the postfix loop, not by a
     /// multi-segment `MemberExpr`. Slice 10.
     MemberExpr,
+    /// `Receiver [ Expr ]` — indexing expression. Wired as a postfix
+    /// slot in `expr.rs`'s Pratt loop on `[`, alongside `.` (member) and
+    /// `(` (call). Chained access (`xs[0][1]`) is built by the postfix
+    /// loop folding successive `[` postfixes over the receiver — there
+    /// is no multi-arg index form (`xs[i, j]` is a separate concern at
+    /// the type / overload layer and is not in v0). The index slot is a
+    /// full [`crate::SyntaxKind::Expr`] via `parse_expr(0)`, so
+    /// `xs[a + b]` and `xs[f(k)]` parse for free. Slice 20.
+    IndexExpr,
     /// Prefix unary expression. Slice 10 ships `-` only (numeric
     /// negation); `not` is a boolean keyword and lives in the deferred
     /// boolean algebra (see `docs/impl/03-parser.md`). Right-binding
