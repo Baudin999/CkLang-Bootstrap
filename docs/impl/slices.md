@@ -38,27 +38,40 @@ This file is the index. Each row links to the **impl doc** that describes the sl
 
 The `when` guard listed for slice 13 in the earlier draft moved to slice 14 (locked 2026-05-22): the production has no caller until match arms exist, so wiring it in slice 13 would land dead code. The relocation does not reorder the cascade — `when` stays adjacent to `MatchArm`, which is where every grammar uses it.
 
-The parser cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`) is now closed. Subsequent parser work continues in the out-of-cascade table below.
+The parser cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`) is now closed. Subsequent parser work continues in the sequenced table below (slices 17–29) before the pipeline moves on to name resolution.
 
-## Pending — out of cascade
+## Pending — sequenced
 
-Work that doesn't gate the cascade but is still on the parser's road. Each can land between cascade slices without disturbing them.
+The parser cascade is closed; the remaining parser work is sequenced into two sub-cascades — expressions (17–24) before declarations (25–29) because every declaration body uses expressions. Each row is one slice; the same landing-and-doc-update discipline as the cascade applies.
 
-| Title | Status | Impl doc | Design doc(s) |
-|---|---|---|---|
-| Lambda expressions (`=>` bodies) | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md#lambda-syntax](../syntax.md#lambda-syntax) |
-| List literals (`[a, b, c]`) | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md#list-patterns](../syntax.md#list-patterns) (construction mirrors patterns) |
-| Record literals (`R { x, y }`) | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../records.md](../records.md) |
-| Indexing (`expr[i]`) | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md](../syntax.md) |
-| Turbofish in value position (`::<T>`) | ⬜ | [03-parser.md · Path expressions vs turbofish](03-parser.md#path-expressions-vs-turbofish) | [../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison) |
-| `if` / `while` as expressions, range expressions | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md](../syntax.md) |
-| Boolean-keyword algebra (`and` / `or` / `not` / `is` / `is not`) | 🚫 | [03-parser.md · Boolean-keyword algebra](03-parser.md#boolean-keyword-algebra-parens-required) | blocked on a precedence enumeration in [../syntax.md](../syntax.md); currently emits E0047 |
-| `EffectDecl` — full effect declarations | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) |
-| `ConstDecl` — module-level constants | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../modules.md](../modules.md) |
-| `TestDecl` — `test fn` declarations | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) (test-block contract) |
-| `mod X provides Effect` declarations | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) |
-| `ActorDecl` | 🚫 | [03-parser.md · What's blocked](03-parser.md#whats-blocked) | blocked on todo #1 (actor-vs-task keyword shape); design in [../actors.md](../actors.md) |
-| HTTP route literals (if language-level) | 🚫 | [03-parser.md · What's blocked](03-parser.md#whats-blocked) | blocked on todo #8; design in [../http-routing.md](../http-routing.md) |
+| # | Title | Status | Impl doc | Design doc(s) |
+|---|---|---|---|---|
+| 17 | Lambda expressions (`=>` bodies) — primary slot | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md#lambda-syntax](../syntax.md#lambda-syntax) |
+| 18 | List literals (`[a, b, c]`, `[]`) — mirrors slice 13 list patterns | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md#list-patterns](../syntax.md#list-patterns) (construction mirrors patterns) |
+| 19 | Record literals (`R { x, y }`) — mirrors slice 13 record patterns | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../records.md](../records.md) |
+| 20 | Indexing (`expr[i]`) — postfix slot alongside `.` and `(...)` | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md](../syntax.md) |
+| 21 | `if` / `else` as expression — primary slot, value-producing | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md](../syntax.md) |
+| 22 | `while` as expression — primary slot, returns `Unit` | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md](../syntax.md) |
+| 23 | Range expressions (`a..b`, `a..=b`) — infix at the post-arithmetic tier | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md](../syntax.md) |
+| 24 | Turbofish in value position (`::<T>`) — disambiguates `<` from comparison | ⬜ | [03-parser.md · Path expressions vs turbofish](03-parser.md#path-expressions-vs-turbofish) | [../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison) |
+| 25 | `ConstDecl` — module-level `const NAME: T = expr;` | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../modules.md](../modules.md) |
+| 26 | `EffectDecl` — full effect declarations (operations + signatures) | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) |
+| 27 | `TestDecl` — `test fn` plus bundled `test { }` mock blocks | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) (test-block contract) |
+| 28 | `mod X provides Effect` — DI-bound provider modules (depends on 26) | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) |
+| 29 | `ActorDecl` — actor blocks: `const lifetime`, `uses`, `spawn`, `receive`, `state`, `despawn`, `test`, `http` slots | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../actors.md](../actors.md) |
+
+The `if`/`while`/range row in the prior draft (a single bullet in the wishlist) split into slices 21–23 on sequencing: `if` produces a value, `while` returns `Unit`, and range is an infix operator — three different parser concerns that should land independently. The split does not change scope, only granularity.
+
+`ActorDecl` moves out of blocked (2026-05-22): the actor-lifetime framework locked 2026-05-21 in [../actors.md](../actors.md#actor-lifetime), and the three remaining sub-questions in todo #1 (spawn return type, `Singleton` enforcement, `Bound` parent-coupling) are all **semantic**, not syntactic — they bind during type checking and runtime, not during parsing. The declaration shape (`actor Name { ...slots }`) is decidable today.
+
+## Blocked
+
+Items still gated on an open design decision; no slice number until they unblock.
+
+| Title | Impl doc | Blocked on |
+|---|---|---|
+| Boolean-keyword algebra (`and` / `or` / `not` / `is` / `is not`) | [03-parser.md · Boolean-keyword algebra](03-parser.md#boolean-keyword-algebra-parens-required) | precedence enumeration in [../syntax.md](../syntax.md); currently emits E0047 |
+| HTTP route literals (if language-level) | [03-parser.md · What's blocked](03-parser.md#whats-blocked) | todo #8; design in [../http-routing.md](../http-routing.md) |
 
 ## After the parser
 
