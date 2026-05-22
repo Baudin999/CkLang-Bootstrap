@@ -194,10 +194,14 @@ pub enum SyntaxKind {
     /// Slice 7 captures the names only; effect-row enforcement lives
     /// in the resolver / type-checker.
     EffectClause,
-    /// `{ ... }` block body of a [`FnDecl`] (and, later, lambdas and
-    /// nested expressions). In slice 7 the contents are tokens scanned
-    /// via brace-balance; slice 8+ structures them into statements and
-    /// a trailing expression per [syntax.md](../../../../docs/syntax.md).
+    /// `{ Expr? }` block body of a [`FnDecl`] / impl method / nested
+    /// expression. Slice 7 placed the brace-balanced token bag; slice
+    /// 11 replaced that with structured `{ Expr? }` parsing and made
+    /// `Block` a primary expression so nested blocks (`{ { 1 } }`)
+    /// share one CST shape with fn bodies. Statements (`let`, `defer`,
+    /// `return`, `assert`) fill the empty `Stmt*` slot in slice 12 per
+    /// the dependency cascade in
+    /// [docs/impl/03-parser.md](../../../../docs/impl/03-parser.md).
     Block,
     /// `trait Name <Generics>? { TraitMethod* }` top-level declaration
     /// ([traits.md](../../../../docs/traits.md)). Slice 8. Trait type

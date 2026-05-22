@@ -1,22 +1,35 @@
-//! Slice-7 productions: `fn` declaration.
+//! Slice-7 productions: `fn` declaration; slice-11 wires real block
+//! structure into the body.
 //!
 //! The grammar (locked in `docs/syntax.md#function-declaration-rules`) is
 //!
 //! ```text
 //! fn Name <Generics>? ( Params ) ReturnType? EffectClause? Block
+//! Block ::= { Expr? }                       -- slice 11
 //! ```
 //!
-//! where `Block` is the function body. In slice 7 the body's contents are
-//! consumed via brace-balance and held under a [`SyntaxKind::Block`] node
-//! without further structure; the expression-parser slice fills it in.
+//! Slice 7 shipped the signature plus a brace-balanced placeholder body;
+//! slice 11 replaces that placeholder with a real [`parse_block`] that
+//! threads the slice-10 Pratt expression parser into the trailing-expression
+//! slot. Statements (`let`, `defer`, `return`, `assert`) arrive in
+//! slice 12; until then, a block holds at most one trailing expression
+//! and an empty block (`{}`) is the well-formed no-op body.
+//!
+//! [`parse_block`] is `pub(super)` so [`super::expr`] can call it for the
+//! "block-as-primary" expression case (`{ x }` in value position). The
+//! same production serves both fn bodies and primary expressions — one
+//! grammar rule, one CST shape, per the four-symbol uniformity principle
+//! in `docs/syntax.md`.
 //!
 //! Productions live in their own file so `lib.rs` stays under the
 //! architectural per-file line cap (R3). The shared cursor / builder /
 //! diagnostic helpers on [`crate::Parser`] are reused unchanged: this
 //! module only adds `parse_fn_decl` and its private helpers.
 //!
-//! Diagnostic codes introduced by this slice: see the table in the crate
-//! root docstring and `docs/impl/03-parser.md`.
+//! Diagnostic codes introduced by slice 7: see the table in the crate
+//! root docstring and `docs/impl/03-parser.md`. Slice 11 generalizes
+//! E0036's message from "function body" to "block" — the code is shared
+//! across every block-close site since the production is now shared.
 
 use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;
@@ -153,14 +166,90 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    fn parse_block(&mut self) {
-        // Slice-7 placeholder: brace-balanced scan of the body. Every token
-        // between the opening `{` and its matching `}` lands under the
-        // Block node so the CST remains byte-complete and downstream
-        // stages can locate the body region. Slice 8 replaces this with
-        // statement + trailing-expression parsing per docs/syntax.md.
+    /// Parse a `Block`. Caller asserts the cursor is at `{`.
+    ///
+    /// Grammar (slice 11):
+    ///
+    /// ```text
+    /// Block ::= { Expr? }
+    /// ```
+    ///
+    /// Empty block (`{}`) is well-formed. A non-empty block holds exactly
+    /// one trailing expression — the implicit-return value per
+    /// `docs/syntax.md` and the `project_cklang` memory. Statements
+    /// (`let`, `defer`, `return`, `assert`) arrive in slice 12; until
+    /// then, anything between the trailing expression and the closing
+    /// `}` is wrapped in an `Error` region under E0036 so the CST stays
+    /// byte-complete and the outer recovery doesn't lose the brace.
+    ///
+    /// Re-used by [`super::expr`] for the "block-as-primary" case in
+    /// value position (`{ x }` as an expression).
+    pub(super) fn parse_block(&mut self) {
         self.builder.start_node(SyntaxKind::Block);
         self.bump(); // consume `{`
+        self.parse_block_body();
+        self.builder.finish_node();
+    }
+
+    fn parse_block_body(&mut self) {
+        self.eat_trivia();
+        if self.at(SyntaxKind::RBrace) {
+            self.bump();
+            return;
+        }
+        if self.at_eof() {
+            self.emit_error_at_cursor("E0036", "expected `}` to close block");
+            return;
+        }
+        // Track whether parse_expr advanced the cursor. If it did not
+        // (parse_primary emitted E0048 on an unrecognized leading token,
+        // e.g. `return` — a slice-12 statement keyword in expression
+        // position today), the failure is already named; suppressing
+        // the trailing-junk E0036 here avoids one diagnostic per stuck
+        // block, keeping the user's error list focused on the real
+        // problem.
+        let before = self.cursor;
+        self.parse_expr(0);
+        let made_progress = self.cursor > before;
+        self.eat_trivia();
+        if self.at(SyntaxKind::RBrace) {
+            self.bump();
+            return;
+        }
+        if self.at_eof() {
+            if made_progress {
+                self.emit_error_at_cursor("E0036", "expected `}` to close block");
+            }
+            return;
+        }
+        // Trailing junk between the expression and the close. Emit one
+        // diagnostic at the offending position (suppressed when parse_expr
+        // stuck), wrap the run up to (but not including) the matching `}`
+        // as an Error node so the outer brace stays a direct child of
+        // `Block`, then consume the close. Statements in slice 12 replace
+        // this branch with real productions.
+        if made_progress {
+            let span = self.cursor_span();
+            self.diagnostics.push(Diagnostic::error(
+                "E0036",
+                "expected `}` to close block",
+                span,
+            ));
+        }
+        self.builder.start_node(SyntaxKind::Error);
+        self.skip_to_matching_brace_close();
+        self.builder.finish_node();
+        if self.at(SyntaxKind::RBrace) {
+            self.bump();
+        }
+    }
+
+    /// Brace-balanced scan from inside a block. Stops when the cursor sits
+    /// on the matching `}` (depth-1 perspective: we entered already one
+    /// level deep) or on EOF. Does **not** consume the matching `}` so
+    /// the caller can attach it as a direct child of the surrounding
+    /// `Block` node.
+    fn skip_to_matching_brace_close(&mut self) {
         let mut depth: u32 = 1;
         while !self.at_eof() {
             match self.current() {
@@ -169,18 +258,14 @@ impl Parser {
                     self.bump();
                 }
                 SyntaxKind::RBrace => {
-                    depth -= 1;
-                    self.bump();
-                    if depth == 0 {
-                        self.builder.finish_node();
+                    if depth == 1 {
                         return;
                     }
+                    depth -= 1;
+                    self.bump();
                 }
                 _ => self.bump(),
             }
         }
-        // EOF reached before depth returned to zero.
-        self.emit_error_at_cursor("E0036", "expected `}` to close function body");
-        self.builder.finish_node();
     }
 }

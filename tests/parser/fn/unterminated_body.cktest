@@ -54,16 +54,17 @@ SourceFile [0..39]
       [25..26]   LBrace        "{"
       [26..27]   Newline       "\n"
       [27..29]   Whitespace    "  "
-      [29..32]   Ident         "let"
+      PathExpr [29..32]
+        [29..32]   Ident         "let"
       [32..33]   Whitespace    " "
-      [33..34]   Ident         "x"
-      [34..35]   Whitespace    " "
-      [35..36]   Eq            "="
-      [36..37]   Whitespace    " "
-      [37..38]   IntLit        "1"
-      Error [38..38]
+      Error [33..38]
+        [33..34]   Ident         "x"
+        [34..35]   Whitespace    " "
+        [35..36]   Eq            "="
+        [36..37]   Whitespace    " "
+        [37..38]   IntLit        "1"
   [38..39]   Newline       "\n"
 
 # expected: diagnostics
 
-error[E0036]: expected `}` to close function body [file=/src/Open.ck bytes=39..39]
+error[E0036]: expected `}` to close block [file=/src/Open.ck bytes=33..33]

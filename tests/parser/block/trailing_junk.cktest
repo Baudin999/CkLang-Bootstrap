@@ -1,0 +1,67 @@
+# page: /src/Junk.ck
+
+mod Junk
+
+fn f() {
+  1 stray
+}
+
+# expected: tokens
+
+/src/Junk.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..8]   Ident         "Junk"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  [10..12]   Fn            "fn"
+  [12..13]   Whitespace    " "
+  [13..14]   Ident         "f"
+  [14..15]   LParen        "("
+  [15..16]   RParen        ")"
+  [16..17]   Whitespace    " "
+  [17..18]   LBrace        "{"
+  [18..19]   Newline       "\n"
+  [19..21]   Whitespace    "  "
+  [21..22]   IntLit        "1"
+  [22..23]   Whitespace    " "
+  [23..28]   Ident         "stray"
+  [28..29]   Newline       "\n"
+  [29..30]   RBrace        "}"
+  [30..31]   Newline       "\n"
+  [31..31]   Eof
+
+# expected: cst
+
+/src/Junk.ck:
+SourceFile [0..31]
+  ModuleHeader [0..8]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..8]   Ident         "Junk"
+  [8..9]   Newline       "\n"
+  [9..10]   Newline       "\n"
+  FnDecl [10..30]
+    [10..12]   Fn            "fn"
+    [12..13]   Whitespace    " "
+    [13..14]   Ident         "f"
+    ParamList [14..16]
+      [14..15]   LParen        "("
+      [15..16]   RParen        ")"
+    Block [16..30]
+      [16..17]   Whitespace    " "
+      [17..18]   LBrace        "{"
+      [18..19]   Newline       "\n"
+      [19..21]   Whitespace    "  "
+      Literal [21..22]
+        [21..22]   IntLit        "1"
+      [22..23]   Whitespace    " "
+      Error [23..28]
+        [23..28]   Ident         "stray"
+      [28..29]   Newline       "\n"
+      [29..30]   RBrace        "}"
+  [30..31]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0036]: expected `}` to close block [file=/src/Junk.ck bytes=23..23]

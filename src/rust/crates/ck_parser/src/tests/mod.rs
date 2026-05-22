@@ -12,6 +12,7 @@
 use super::*;
 use ck_lex::lex;
 
+mod block;
 mod data_decl;
 mod expr;
 mod fn_decl;

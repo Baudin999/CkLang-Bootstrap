@@ -23,7 +23,7 @@ Untyped nodes carrying a `SyntaxKind`, organized as a tree of children. Each chi
 `SyntaxKind` (declared in `ck_lex`) is the single source of truth for *both* terminal tokens and non-terminal node kinds; `ck_syntax` does not declare its own enum. The lexer only ever emits the terminal variants; the parser uses the non-terminal variants. The `Error` variant is intentionally shared — context (`SyntaxChild::Token` vs `SyntaxChild::Node`) disambiguates.
 
 - **Token kinds** — every variant from [02-lexer.md#syntaxkind](02-lexer.md#syntaxkind).
-- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the block slice (slice 11). Slice 8 added `TraitDecl` and `TraitMethod`; trait methods reuse `ParamList` / `Param` / `ReturnType` / `EffectClause` verbatim (a trait method is a `FnDecl` minus the `Block`). Slice 9 added `ImplDecl` (unified `<T>` form, todo #4 locked 2026-05-21); impl-body methods are full `FnDecl` nodes — the resolver distinguishes impl methods from free functions by walking up to the enclosing node. Slice 10 added the Pratt expression core: `Literal`, `PathExpr`, `ParenExpr`, `CallExpr`, `ArgList`, `MemberExpr`, `UnaryExpr`, `BinaryExpr`. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `IfExpr`, `WhileStmt`, `ForStmt`, `LambdaExpr`, `TurbofishArgs`, `LetStmt`, ...
+- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the block slice (slice 11). Slice 8 added `TraitDecl` and `TraitMethod`; trait methods reuse `ParamList` / `Param` / `ReturnType` / `EffectClause` verbatim (a trait method is a `FnDecl` minus the `Block`). Slice 9 added `ImplDecl` (unified `<T>` form, todo #4 locked 2026-05-21); impl-body methods are full `FnDecl` nodes — the resolver distinguishes impl methods from free functions by walking up to the enclosing node. Slice 10 added the Pratt expression core: `Literal`, `PathExpr`, `ParenExpr`, `CallExpr`, `ArgList`, `MemberExpr`, `UnaryExpr`, `BinaryExpr`. Slice 11 wired the expression parser into `Block` (one trailing-expression slot per the cascade — statements arrive in slice 12) and added `Block` as a primary so `{ { 1 } }` and other block-as-expression forms parse without a separate node kind. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `IfExpr`, `WhileStmt`, `ForStmt`, `LambdaExpr`, `TurbofishArgs`, `LetStmt`, ...
 
 The full enum is built incrementally as productions land.
 
@@ -66,7 +66,7 @@ Two-token lookahead is the upper bound. The parser never peeks further.
 
 ## Expression parsing
 
-Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Slice 10 locks the value-expression core needed to make function bodies parseable; richer forms (lambdas, list/record literals, turbofish in value position, `if`/`while`/`for`/`match`) arrive in later slices per the dependency cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`).
+Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Slice 10 locks the value-expression core needed to make function bodies parseable; slice 11 wires that core into `Block` bodies and adds `Block` as a primary expression. Richer forms (lambdas, list/record literals, turbofish in value position, `if`/`while`/`for`/`match`) arrive in later slices per the dependency cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`).
 
 ### Slice 10: locked surface
 
@@ -81,6 +81,26 @@ Productions:
 - **BinaryExpr**: see precedence table.
 
 Deferred to later slices: lambdas (`=>`), list literals (`[...]`), record literals (`R { ... }`), indexing (`expr[i]`), turbofish (`::<T>`), `if`/`while`/`for`/`match` as expressions, range expressions, the boolean-keyword algebra.
+
+### Slice 11: blocks
+
+Slice 11 lands real `Block` structure and wires the slice-10 expression parser into both fn bodies and the primary expression slot:
+
+```text
+Block   ::= { Expr? }            -- empty or one trailing expression
+Primary ::= ... | Block          -- block-as-expression
+```
+
+The grammar deliberately stops at "one trailing expression" — statements (`let`, `defer`, `return`, `assert`, expression-statement with `;`) arrive in slice 12 per the dependency cascade. Until then, a block is at most one Pratt expression between the braces. The same `parse_block` production serves the `fn` body, the impl-method body, and the block-as-primary case; one CST shape covers all three, mirroring the four-symbol uniformity from [../syntax.md](../syntax.md).
+
+Recovery in `parse_block_body`:
+
+- **Empty block** (`{}`) — fast path; no Expr child, only the two brace tokens.
+- **Trailing junk** between the expression and `}` — emit one **E0036** at the offending token, wrap the run up to (but not including) the matching `}` in an `Error` region so the outer brace stays a direct child of `Block`, then consume the close.
+- **EOF before `}`** — emit one **E0036** if the expression made progress; otherwise the upstream E0048 already named the failure and a second diagnostic would duplicate the same fact.
+- **`parse_expr` made no progress** (e.g. the block opens with `return`, a slice-12 keyword in expression position today) — suppress the trailing-junk E0036 since `parse_primary`'s E0048 already explains why no expression was consumed.
+
+This is the same "production first, wire-up later" pattern slice 7 used for the placeholder `Block` body. The slice-10 unit-test seam (`parse_expression`) remains under `#[cfg(test)]` for parsing bare expressions; the production path now enters expressions through real declarations.
 
 ### Pratt precedence table
 
@@ -109,7 +129,7 @@ A `PathExpr` consumes `Ident (:: Ident)*`. When the parser sees `::` followed by
 
 ### Test entry point
 
-Slice 10 ships `Parser::parse_expression_top` (called by `tests/expr.rs`) that wraps a single expression in a `SourceFile` root for unit-testing. The expression parser is **not** wired into `parse_block` yet — `Block` remains brace-balanced raw tokens until slice 11 lands real block structure. This is the same "production first, wire-up later" pattern slice 7 used for the placeholder `Block` body.
+Slice 10 shipped `Parser::parse_expression_top` (called by `tests/expr.rs`) that wraps a single expression in a `SourceFile` root for unit-testing. Slice 11 wired the expression parser into `parse_block`, so the test seam now duplicates the production path for the common case; the seam is kept (under `#[cfg(test)]`) so unit tests can still assert expression structure without threading expressions through a real declaration.
 
 ## Declaration parsing
 
@@ -146,7 +166,7 @@ Patterns appear in `match` arms, `let`-bindings, function parameters, and `catch
 
 ## Statements and blocks
 
-`Block` is `{ Stmt* Expr? }`. The optional trailing expression is the implicit return per project-cklang memory. Statements:
+`Block` is `{ Stmt* Expr? }`. The optional trailing expression is the implicit return per project-cklang memory. Slice 11 ships the `{ Expr? }` portion (block plus trailing expression); the `Stmt*` slot is filled in by slice 12 — until then a block holds at most one expression and any leading statement form lands in an `Error` region under E0036 / E0048. Statements to land:
 
 - `let` binding (with optional type annotation).
 - Expression statement (`expr ;`).
@@ -185,7 +205,7 @@ The first two are gated on todo items; the last is gated on a precedence enumera
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052).
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary).
 
 | Code  | Meaning                                                            | Where emitted                                                                          |
 |-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
@@ -215,7 +235,7 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0033 | expected `)` to close parameter list                               | `parse_param_list` hits Eof before the closing `)`                                     |
 | E0034 | expected effect name (identifier) after `effect`                   | `parse_effect_clause` cannot find an Ident at a clause-member position                 |
 | E0035 | expected `{` to open function body                                 | `parse_fn_decl` if the body `{` is missing                                             |
-| E0036 | expected `}` to close function body                                | `parse_block` hits Eof before brace-depth returns to zero                              |
+| E0036 | expected `}` to close block                                        | `parse_block` reaches EOF, or finds trailing junk between the expression and the close |
 | E0037 | expected trait name (identifier) after `trait`                     | `parse_trait_decl` after consuming `Trait` if the next non-trivia token is not Ident   |
 | E0038 | expected `{` after trait header                                    | `parse_trait_decl` if the body `{` is missing                                          |
 | E0039 | expected `}` to close trait body                                   | `parse_trait_body` hits Eof before the closing `}`                                     |

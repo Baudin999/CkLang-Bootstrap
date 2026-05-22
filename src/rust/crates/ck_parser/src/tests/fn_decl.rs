@@ -160,14 +160,22 @@ fn fn_missing_open_brace_emits_e0035() {
 
 #[test]
 fn fn_unterminated_body_emits_e0036() {
-    let out = parse_str("mod M\nfn foo() { let x = 1\n");
+    // Body opens with `{` but never closes. Slice 11 emits E0036 from
+    // `parse_block` whether the failure is EOF-before-close or
+    // trailing-junk-before-close; either path satisfies the contract.
+    let out = parse_str("mod M\nfn foo() {\n  1\n");
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"E0036"), "codes={codes:?}");
 }
 
 #[test]
 fn fn_tree_is_byte_complete() {
-    let src = "mod M\nfn save(line: String) -> Unit effect File, Time {\n  let x = 1\n}\n";
+    // Body is now a real expression (`x + y`) rather than the slice-7
+    // placeholder's `let x = 1` — `let` is not a keyword yet (statement
+    // forms arrive in slice 12), so what was raw-token junk before now
+    // has to be a value expression for the diagnostic count to stay at
+    // zero. The byte-completeness contract is unchanged.
+    let src = "mod M\nfn save(line: String) -> Unit effect File, Time {\n  line.bytes()\n}\n";
     let out = parse_str(src);
     assert!(
         out.diagnostics.is_empty(),

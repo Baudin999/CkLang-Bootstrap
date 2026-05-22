@@ -19,11 +19,17 @@
 //! 2026-05-21) in `impl_decl.rs`; impl-body methods reuse `FnDecl`
 //! verbatim. Slice 10 adds the Pratt expression core (literals,
 //! `PathExpr`, `ParenExpr`, `CallExpr` / `ArgList`, `MemberExpr`,
-//! `UnaryExpr`, `BinaryExpr`) in `expr.rs`; reachable from the
-//! unit-test seam `expr::parse_expression`. The expression parser is
-//! not yet wired into `Block` bodies — that wiring lands with slice 11
-//! per the dependency cascade in `docs/impl/03-parser.md`. The
-//! remaining locked top-level keywords (`const`,
+//! `UnaryExpr`, `BinaryExpr`) in `expr.rs`. Slice 11 wires that core
+//! into `parse_block` — `Block` is now `{ Expr? }` rather than a
+//! brace-balanced token bag — and adds `Block` as a primary expression
+//! so nested blocks (`{ { 1 } }`) and block-as-expression forms parse
+//! uniformly. Statements (`let`, `defer`, `return`, `assert`) arrive
+//! in slice 12 per the dependency cascade in
+//! `docs/impl/03-parser.md`. The slice-10 unit-test seam
+//! `expr::parse_expression` remains gated behind `#[cfg(test)]` for
+//! bare-expression tests; the production path reaches expressions
+//! through real declarations. The remaining locked top-level keywords
+//! (`const`,
 //! `effect`, `test`, `actor`) ship as placeholder parsers: they
 //! consume the keyword, brace-balance to the next top-level
 //! synchronization token, and emit an E0012 diagnostic so downstream
@@ -62,7 +68,7 @@
 //! | E0033 | expected `)` to close parameter list                             |
 //! | E0034 | expected effect name (identifier) after `effect`                 |
 //! | E0035 | expected `{` to open function body                               |
-//! | E0036 | expected `}` to close function body                              |
+//! | E0036 | expected `}` to close block                                      |
 //! | E0037 | expected trait name (identifier) after `trait`                   |
 //! | E0038 | expected `{` after trait header                                  |
 //! | E0039 | expected `}` to close trait body                                 |

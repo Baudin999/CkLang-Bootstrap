@@ -1,0 +1,51 @@
+# page: /src/Empty.ck
+
+mod Empty
+
+fn f() {}
+
+# expected: tokens
+
+/src/Empty.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..9]   Ident         "Empty"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  [11..13]   Fn            "fn"
+  [13..14]   Whitespace    " "
+  [14..15]   Ident         "f"
+  [15..16]   LParen        "("
+  [16..17]   RParen        ")"
+  [17..18]   Whitespace    " "
+  [18..19]   LBrace        "{"
+  [19..20]   RBrace        "}"
+  [20..21]   Newline       "\n"
+  [21..21]   Eof
+
+# expected: cst
+
+/src/Empty.ck:
+SourceFile [0..21]
+  ModuleHeader [0..9]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..9]   Ident         "Empty"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  FnDecl [11..20]
+    [11..13]   Fn            "fn"
+    [13..14]   Whitespace    " "
+    [14..15]   Ident         "f"
+    ParamList [15..17]
+      [15..16]   LParen        "("
+      [16..17]   RParen        ")"
+    Block [17..20]
+      [17..18]   Whitespace    " "
+      [18..19]   LBrace        "{"
+      [19..20]   RBrace        "}"
+  [20..21]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

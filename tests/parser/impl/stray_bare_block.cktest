@@ -127,7 +127,8 @@ SourceFile [0..89]
         [66..67]   Whitespace    " "
         [67..68]   LBrace        "{"
         [68..69]   Whitespace    " "
-        [69..70]   Ident         "x"
+        PathExpr [69..70]
+          [69..70]   Ident         "x"
         [70..71]   Whitespace    " "
         [71..72]   RBrace        "}"
     [72..73]   Newline       "\n"

@@ -1,24 +1,23 @@
-// Slice 10 ships the Pratt expression production but does not yet wire
-// it into `parse_block` — that wiring lands with slice 11 per the
-// dependency cascade in `docs/impl/03-parser.md`. Until then the
-// helpers are reachable only via the unit-test seam, which `cargo
-// build --lib` does not see, so the dead-code lint flags them. Remove
-// this allow when slice 11 calls `parse_expr` from a real production.
-#![allow(dead_code)]
-
-//! Slice-10 productions: the Pratt expression core.
+//! Slice-10 productions: the Pratt expression core; slice 11 wires it
+//! into `parse_block` and adds `Block` as a primary.
 //!
 //! Grammar (locked in `docs/impl/03-parser.md#expression-parsing`):
 //!
 //! ```text
 //! Expr     ::= Pratt over Primary with the binding-power table in 03-parser.md
-//! Primary  ::= Literal | PathExpr | ParenExpr | UnaryExpr
+//! Primary  ::= Literal | PathExpr | ParenExpr | UnaryExpr | Block
 //! PathExpr ::= Ident (:: Ident)*       (stops before turbofish `::<`)
 //! ParenExpr::= ( Expr )
 //! UnaryExpr::= - Expr                   (numeric negation only in slice 10)
 //! Postfix  ::= . Ident | ArgList
 //! ArgList  ::= ( ( Expr (, Expr)* ,? )? )
 //! ```
+//!
+//! Block-as-primary (slice 11): a brace-delimited expression evaluates to
+//! the implicit return of its trailing expression. Wiring blocks through
+//! the same primary slot as literals / paths / parens means a nested
+//! block (`{ { 1 } }`) and a `fn` body share one production and one CST
+//! shape — exactly the uniformity the four-symbol grammar asks for.
 //!
 //! Boolean-keyword operators (`and`, `or`, `not`, `is`, `is not`) are
 //! intentionally **not** part of the table: their precedence relative to
@@ -32,21 +31,34 @@
 //!
 //! ## Test entry point
 //!
-//! [`parse_expression`] is the slice-10 unit-test seam — it wraps a single
-//! expression in a `SourceFile` root so tests can assert structure without
-//! threading expressions through a real declaration. Real wiring into
-//! `Block` bodies arrives in slice 11.
+//! [`parse_expression`] remains the slice-10 unit-test seam for parsing
+//! a single bare expression without threading through a declaration. The
+//! production-level path (`fn` bodies → blocks → expressions) becomes
+//! the dominant caller from slice 11 onward.
 
 use ck_diag::Diagnostic;
-use ck_lex::{LexOutput, SyntaxKind};
-use ck_span::FileId;
+use ck_lex::SyntaxKind;
 use ck_syntax::Checkpoint;
 
-use crate::{ParseOutput, Parser};
+use crate::Parser;
+
+#[cfg(test)]
+use crate::ParseOutput;
+#[cfg(test)]
+use ck_lex::LexOutput;
+#[cfg(test)]
+use ck_span::FileId;
 
 /// Slice-10 test entry: parse a single expression as the body of a
 /// synthetic `SourceFile`. Used by the parser test suite; the real
 /// program-level entry remains [`crate::parse`].
+///
+/// Test-only: the production path enters expressions through `Block`
+/// bodies (slice 11+), so this helper has no non-test caller and is
+/// gated behind `#[cfg(test)]` to keep the `cargo build --lib` warning
+/// count at zero per the user's "warnings are a migration state, not a
+/// steady state" rule.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn parse_expression(file: FileId, lex_out: LexOutput) -> ParseOutput {
     let mut parser = Parser::new(file, lex_out);
@@ -61,6 +73,7 @@ impl Parser {
     /// byte-complete. Recovery here is intentionally minimal — the
     /// declaration-level recovery story handles trailing junk once
     /// expressions appear in `Block` bodies (slice 11+).
+    #[cfg(test)]
     pub(crate) fn parse_expression_top(&mut self) {
         self.builder.start_node(SyntaxKind::SourceFile);
         self.eat_trivia();
@@ -137,6 +150,7 @@ impl Parser {
             }
             SyntaxKind::Ident => self.parse_path_expr(),
             SyntaxKind::LParen => self.parse_paren_expr(),
+            SyntaxKind::LBrace => self.parse_block(),
             SyntaxKind::Minus => self.parse_unary_expr(),
             SyntaxKind::Not => {
                 // Boolean keyword in prefix position — precedence
