@@ -92,7 +92,8 @@ impl Parser {
         // confusing than helpful and would shadow the more useful
         // "expected pattern" diagnostic from the primary slot.
         if progressed && self.at(SyntaxKind::Colon) {
-            self.builder.start_node_at(cp, SyntaxKind::TypeAssertPattern);
+            self.builder
+                .start_node_at(cp, SyntaxKind::TypeAssertPattern);
             self.bump(); // consume `:`
             self.parse_type_expr();
             self.builder.finish_node();
@@ -144,8 +145,7 @@ impl Parser {
     /// future slice as the value-position case; the lookahead check
     /// matches [`Self::parse_path_expr`].
     fn parse_ident_or_cons_pattern(&mut self) {
-        let needs_path =
-            self.nth(1) == SyntaxKind::Colon2 && self.nth(2) != SyntaxKind::LAngle;
+        let needs_path = self.nth(1) == SyntaxKind::Colon2 && self.nth(2) != SyntaxKind::LAngle;
         let has_paren_payload = self.nth(1) == SyntaxKind::LParen;
         let has_brace_payload = self.nth(1) == SyntaxKind::LBrace;
 
@@ -209,10 +209,7 @@ impl Parser {
                 break;
             }
             if self.at_eof() {
-                self.emit_error_at_cursor(
-                    "E0058",
-                    "expected `)` to close pattern argument list",
-                );
+                self.emit_error_at_cursor("E0058", "expected `)` to close pattern argument list");
                 break;
             }
             self.parse_pattern();
@@ -220,10 +217,7 @@ impl Parser {
             if self.at(SyntaxKind::Comma) {
                 self.bump();
             } else if !self.at(SyntaxKind::RParen) {
-                self.emit_error_at_cursor(
-                    "E0058",
-                    "expected `)` to close pattern argument list",
-                );
+                self.emit_error_at_cursor("E0058", "expected `)` to close pattern argument list");
                 break;
             }
         }

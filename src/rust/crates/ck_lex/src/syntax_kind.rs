@@ -387,6 +387,36 @@ pub enum SyntaxKind {
     /// effect enforcement is a resolver / type-checker concern; the
     /// parser only captures the syntactic shape. Slice 14.
     WhenGuard,
+    /// `catch ( Pattern ) Block` — installs a typed error handler for
+    /// the remainder of the enclosing lexical scope per
+    /// [errors.md](../../../../docs/errors.md#catch--type-directed-handling).
+    /// The binder slot reuses the slice-13 pattern grammar — the
+    /// canonical shape is a [`TypeAssertPattern`] (`e: Err<T>`), but the
+    /// parser accepts any pattern and lets the resolver/type-checker
+    /// enforce the `Err<T>`-shaped contract. Slice 15.
+    CatchStmt,
+    /// `defer Expr ;` — registers an expression to run on every exit
+    /// path of the enclosing scope per
+    /// [errors.md](../../../../docs/errors.md#defer-and-catch). The
+    /// trailing `;` keeps the statement terminator rule uniform with
+    /// [`LetStmt`] / [`ExprStmt`]; a multi-statement defer body uses the
+    /// slice-11 block-as-primary form (`defer { ... };`). Slice 15.
+    DeferStmt,
+    /// `return Expr? ;` — explicit early return per
+    /// [syntax.md#statements](../../../../docs/syntax.md#statements).
+    /// The expression slot is optional: `return;` in a `-> Unit`
+    /// function is shorthand for `return ();`. First-return-wins
+    /// semantics are a resolver / interpreter concern; the parser only
+    /// captures the syntactic shape. Slice 15.
+    ReturnStmt,
+    /// `assert ( Expr ) ;` — runtime invariant check per
+    /// [assert.md](../../../../docs/assert.md). The predicate slot is
+    /// a single expression inside mandatory parentheses; the trailing
+    /// `;` keeps the statement terminator rule uniform. The hint slot,
+    /// type-narrowing recognizer, and soft/hard policy are deferred to
+    /// later compiler stages — the parser only captures the syntactic
+    /// shape. Slice 15.
+    AssertStmt,
 
     // -- Error / sentinel --
     /// The `Error` variant is *intentionally* shared between token-error

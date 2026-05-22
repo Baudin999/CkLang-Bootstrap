@@ -168,24 +168,28 @@ impl Parser {
 
     /// Parse a `Block`. Caller asserts the cursor is at `{`.
     ///
-    /// Grammar (slice 12):
+    /// Grammar (slice 15):
     ///
     /// ```text
-    /// Block    ::= { Stmt* Expr? }
-    /// Stmt     ::= LetStmt | ExprStmt
-    /// LetStmt  ::= let Ident (: TypeExpr)? = Expr ;
-    /// ExprStmt ::= Expr ;
+    /// Block       ::= { Stmt* Expr? }
+    /// Stmt        ::= LetStmt | ExprStmt
+    ///               | CatchStmt | DeferStmt | ReturnStmt | AssertStmt
+    /// LetStmt     ::= let Pattern = Expr ;
+    /// ExprStmt    ::= Expr ;
+    /// CatchStmt   ::= catch ( Pattern ) Block
+    /// DeferStmt   ::= defer Expr ;
+    /// ReturnStmt  ::= return Expr? ;
+    /// AssertStmt  ::= assert ( Expr ) ;
     /// ```
     ///
     /// Empty block (`{}`) is well-formed. The trailing `Expr?` is the
     /// implicit-return slot per `docs/syntax.md#statements` and the
     /// `project_cklang` memory; it has no `;`, which is exactly how
-    /// the loop distinguishes it from an `ExprStmt`.
-    ///
-    /// Statements `defer`, `return`, `assert` arrive in a later slice
-    /// (per the dependency cascade locked 2026-05-21); until then they
-    /// fall into the expression slot, fail at `parse_primary` with
-    /// E0048, and trigger the trailing-junk recovery below.
+    /// the loop distinguishes it from an `ExprStmt`. Slice 15 added
+    /// the four keyword-introduced statement forms — `catch`, `defer`,
+    /// `return`, `assert` — to the dispatch below; each consumes its
+    /// leading keyword unconditionally so the loop is guaranteed to
+    /// make progress even on a malformed body.
     ///
     /// Re-used by [`super::expr`] for the "block-as-primary" case in
     /// value position (`{ x }` as an expression).
@@ -194,6 +198,30 @@ impl Parser {
         self.bump(); // consume `{`
         self.parse_block_body();
         self.builder.finish_node();
+    }
+
+    /// Try to dispatch to a statement-keyword production. Returns true
+    /// if a production fired (caller should `continue` the block loop)
+    /// and false if the cursor is not at a statement keyword (caller
+    /// should fall through to the speculative expression parse).
+    ///
+    /// Each production consumes its leading keyword unconditionally, so
+    /// the block loop is guaranteed to make progress on a malformed
+    /// body. The dispatch sits ahead of the speculative expression
+    /// parse because `catch`/`defer`/`return`/`assert` are not in the
+    /// slice-10 primary set — falling through would fire E0048 and
+    /// never enter the slot-specific production. `let` joined the same
+    /// dispatch in slice 12 for the same reason.
+    fn try_parse_stmt_keyword(&mut self) -> bool {
+        match self.current() {
+            SyntaxKind::Let => self.parse_let_stmt(),
+            SyntaxKind::Catch => self.parse_catch_stmt(),
+            SyntaxKind::Defer => self.parse_defer_stmt(),
+            SyntaxKind::Return => self.parse_return_stmt(),
+            SyntaxKind::Assert => self.parse_assert_stmt(),
+            _ => return false,
+        }
+        true
     }
 
     fn parse_block_body(&mut self) {
@@ -207,8 +235,7 @@ impl Parser {
                 self.emit_error_at_cursor("E0036", "expected `}` to close block");
                 return;
             }
-            if self.at(SyntaxKind::Let) {
-                self.parse_let_stmt();
+            if self.try_parse_stmt_keyword() {
                 continue;
             }
             // Speculative expression parse. The post-expression token

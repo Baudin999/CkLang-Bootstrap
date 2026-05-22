@@ -210,16 +210,15 @@ All three are forms of *predictability*. That is what AI generation needs.
 | Mandatory, optionless formatter | Implicit interface satisfaction |
 | `defer` for cleanup | The `if err != nil` ladder |
 | Single-binary toolchain | `interface{}` / `any` escape hatch |
-| Fast compile times as a hard constraint | |
+| Fast compile times as the north star | |
 
 ### From Zig
 
 | Take | Skip |
 |---|---|
-| `comptime` instead of macros | Manual memory management |
-| `errdefer` for error-path cleanup | No abstraction beyond duck-typed comptime |
-| No hidden control flow | |
-| Allocator threading (adapted to GC via scoped capabilities) | |
+| `errdefer` for error-path cleanup | Manual memory management |
+| No hidden control flow | `comptime` and macros (both: user-extensible metaprogramming conflicts with [Closed modules](#closed-modules) — see [open-questions.md item #1](open-questions.md#1-comptime-semantics--dropped-2026-05-22) for the full reasoning) |
+| Allocator threading (adapted to GC via scoped capabilities) | Duck-typed structural matching |
 | Errors as union types | |
 | Build script is just a program | |
 
@@ -237,4 +236,8 @@ All three are forms of *predictability*. That is what AI generation needs.
 
 ## The hard tradeoff
 
-Fast compile times (Go) and a rich type/effect system (Rust) pull against each other. **CkLang commits to Go-speed compilation as a hard constraint** — second-scale builds for medium-sized projects. When the type/effect/capability system threatens that, we cut features or simplify them rather than accept slowness. The AI iteration loop is the product; a slow compiler poisons it.
+Fast compile times (Go) and a rich type/effect system (Rust) pull against each other. **Go's compilation speed is the north star — the Mount Everest CkLang pursues but does not expect to reach.** The discipline is real even if the destination isn't: when the type/effect/capability system threatens compile speed, we cut features or simplify them rather than accept slowness. The AI iteration loop is the product; a slow compiler poisons it.
+
+There is no measurable "Go-speed" gate, and there will not be one until the implementation has an IR, an asset format, and a real program to compile. The aspiration shapes the design instinct ("this feature pushes us further from the dream — is the trade worth it?"), not a meetable bar. Converting it into one would let "the bar is met" silently retire the discipline.
+
+What *is* locked at the architectural level — and acts as the compile-speed-respecting commitment for the front end — is **single-pass parser, multi-pass validation**. See [impl/README.md](impl/README.md). The parser produces a CST in one pass; validation (name resolution, effect-uniqueness, trait coherence, type-check) is necessarily multi-pass because each requires the full module graph. We accept the multi-pass cost where forced, refuse it where not.

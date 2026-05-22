@@ -178,7 +178,7 @@ The schema is fixed; what *actually* emits is gated at each emission site by the
 |---|---|---|---|
 | `PanicRaised` | ✓ | ✓ | ✓ |
 | `AssertEvaluated` (pass) | — | sampled | ✓ |
-| `AssertEvaluated` (fail) | ✓ | ✓ | ✓ |
+| `AssertEvaluated` (fail) | — | ✓ | ✓ |
 | `ActorCrashed` | ✓ | ✓ | ✓ |
 | `SupervisorDecision` | ✓ | ✓ | ✓ |
 | `ActorSpawned` / `Despawned` | — | ✓ | ✓ |
@@ -194,6 +194,8 @@ The schema is fixed; what *actually* emits is gated at each emission site by the
 | `TestStarted` / `Passed` / `Failed` | n/a | n/a | ✓ (test runs only) |
 
 The compiler always generates code capable of emitting any event; the runtime checks the mode bit at each emission site. Disabled paths are branch-predicted and ~free.
+
+**`AssertEvaluated` is the exception.** In release mode, asserts are stripped from the binary entirely (see [assert.md](assert.md#three-lifetimes)), so the emission site for an `AssertEvaluated` event does not exist — neither pass nor fail can fire. This is why both rows are `—` for release. For every other event variant, the emission site is present and gated by the mode bit at runtime; for asserts, the *whole expression* is gone in release. The AI's verify-and-adapt loop reads asserts in dev/test/debug, never in release.
 
 ## Subscribing — AI clients as actors
 

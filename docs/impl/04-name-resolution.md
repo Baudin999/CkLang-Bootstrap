@@ -30,7 +30,7 @@ The rules below come from already-locked language design. The resolver implement
 These gate parts of the resolver:
 
 - **Capability resolution algorithm** (project-cklang memory: "open"). Gates the `uses { Foo <- Provider }` resolution path; v0 design lives in [06-effect-graph.md](06-effect-graph.md) once unblocked.
-- **`comptime` semantics** (project-cklang memory). Gates compile-time evaluation of constants used in type positions.
+- **`const` evaluation rules** ([open-questions.md item #25](../open-questions.md#25-const-evaluation-rules)). Gates compile-time evaluation of constants used in type positions. (The previous `comptime` framing — open-questions item #1 — was dropped 2026-05-22; this is its surviving piece.)
 - **Stdlib scope contents.** Depends on what the stdlib actually contains; gated on todo #7 (standard effect contracts).
 - **Cross-module visibility of `data` and `record`** beyond direct dependents (Rust-style graph-proximity privacy vs. flat public namespace). Open.
 

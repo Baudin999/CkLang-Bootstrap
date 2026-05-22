@@ -20,6 +20,7 @@ mod impl_decl;
 mod match_expr;
 mod pattern;
 mod stmt;
+mod stmt_keywords;
 mod trait_decl;
 
 pub(super) fn parse_str(src: &str) -> ParseOutput {

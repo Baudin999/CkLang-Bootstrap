@@ -4,30 +4,71 @@ Design decisions not yet resolved. Roughly ordered by when they need to be answe
 
 ## Compiler-architecture phase
 
-### 1. `comptime` semantics
+### 1. ~~`comptime` semantics~~ — DROPPED (2026-05-22)
 
-Borrowed in spirit from Zig: the compile-time language is the same as the runtime language. Open: how `comptime` interacts with effects (presumably its own effect or a function attribute), how it composes with generics, and what the `build.ck` file actually looks like.
+**Dropped.** The "compile-time language = runtime language" direction borrowed from Zig does not fit CkLang's design. Each Zig use case for `comptime` has a cleaner CkLang answer:
 
-### 2. Compile-speed budget
+| Zig use of `comptime` | CkLang's answer |
+|---|---|
+| Generic / parametric types | `<T>` syntax across the docs. |
+| Compile-time constants / lookup tables | `const` declarations with specified evaluation rules — see new item [#25](#25-const-evaluation-rules). |
+| Reflection over types (drives serialization, mock injection, route extraction from `const path`) | Compiler-internal trait emission — e.g. an auto-derived `Tag` trait for `to_tagged_value`. Not user-extensible. |
+| Conditional compilation | `build.ck` selects which modules link, not user code branching on target — see new item [#26](#26-buildck-shape). |
+| DSL embedding / macro-style metaprogramming | Actively rejected by [Closed modules](principles.md#closed-modules). User-extensible code-gen would let third parties extend closed surfaces — the failure mode the language exists to prevent. |
+| Build configuration (`build.zig`) | `build.ck` — an ordinary `.ck` module run at build time. Not the same as "user code that runs at compile time." See [#26](#26-buildck-shape). |
 
-Hard constraint: Go-speed compilation (second-scale builds for medium-sized projects). When the type/effect/capability system threatens that, simplify rather than accept slowness. The goal is aspirational and will not be fully reached, but it stays as a north star — the criterion for *when* a feature is too expensive needs a concrete benchmark suite.
+Removing `comptime` makes the language strictly smaller without losing capability. If a concrete program later needs something the four replacement mechanisms cannot do, re-open then.
 
-### 3. Bare `return` in `-> Unit` functions
+Two questions survive the drop and become new items at the end of this document:
 
-Allowed for early exit, with semantics to be nailed in the compiler-architecture phase. Specifically: how it interacts with the first-return-wins precedence, and whether the implicit-return rule needs additional clauses to handle "no value present" cases.
+- [#25 — `const` evaluation rules](#25-const-evaluation-rules)
+- [#26 — `build.ck` shape](#26-buildck-shape)
 
-### 4. Assert details (deferred from `assert.md`)
+Companion edits made the same day:
 
-The principles in `assert.md` are stable, but several details wait for the compiler-architecture pass:
+- `principles.md` — the "From Zig" table dropped "comptime instead of macros" (Take) and "duck-typed comptime" (Skip); macros + comptime now appear together in the Skip column as forms of user-extensible metaprogramming rejected on closed-modules grounds.
+- `impl/04-name-resolution.md` — the "compile-time evaluation of constants used in type positions" dependency now points at item #25 instead of the dropped item #1.
 
-- The full recognized predicate set for flow-sensitive narrowing. v1 baseline: `is` checks, length comparisons, `EmptyString` equality, sum-variant discrimination. What else?
-- The soft-vs-hard policy syntax — per-site annotation, per-actor declaration, mode-based default, or some combination.
-- The explicit-hint form: `assert(p)` auto-hint vs `assert(p, "explanation")`.
-- Placement rules: anywhere a statement is legal, or only at boundary positions (function entry, loop entry, etc.).
+### 2. ~~Compile-speed budget~~ — CLOSED as not-an-open-question (2026-05-22)
+
+**Closed.** This was never an open design question; it was an aspirational principle already documented in `principles.md` being misread as a measurable threshold to design.
+
+The earlier framing — "the criterion for when a feature is too expensive needs a concrete benchmark suite" — assumes a substrate that does not exist. There is no IR, no asset format, no canonical CkLang program to benchmark, and no compiler past the front end. Proposing numbers ("cold build <10s, incremental <500ms") with nothing to measure them against is fiction; proposing a per-PR ratchet for those fictional numbers is performative.
+
+The aspiration stays exactly as stated: **Go's compilation speed is the Mount Everest CkLang pursues, not a measurable gate.** It guides the design instinct that rejects features pushing us further from the dream. Inventing a meetable bar in place of the aspiration would *soften* the principle by converting it into something that can be "satisfied" — exactly the failure mode the aspirational framing exists to prevent.
+
+Concrete benchmarking belongs to a future implementation pass, after IR + asset format land and there is a real program to compile. A new open question can be opened *then* — about benchmark methodology and threshold-setting — when both halves of the question have substance.
+
+Locked alongside this closure:
+
+- `principles.md` reworded to drop "hard constraint" language and use Mount-Everest framing instead.
+- `impl/README.md` adds **"single-pass parser, multi-pass validation"** to the architectural decisions list — the compile-speed-respecting front-end shape we already know we want. The validation passes (effects, traits, types) require the full module graph and are necessarily multi-pass; the parser does not need to be.
+
+### 3. ~~Bare `return` in `-> Unit` functions~~ — CLOSED as already-answered (2026-05-22)
+
+**Closed.** This was not actually an open question; the answer was already in the locked docs and nobody had noticed.
+
+- **"No value present" case.** [syntax.md](syntax.md#statements) already states: "A function body, a lambda block body, and any other `{ ... }` block is a sequence of zero or more statements followed by an optional trailing expression. The trailing expression is the block's implicit return value; **if it is absent the block returns `Unit`.**" No additional clause needed.
+- **First-return-wins precedence.** [errors.md](errors.md#defer-and-return) already locks first-return-wins for both bare and typed returns, including from defer bodies.
+- **Bare `return;` semantics.** `return;` is shorthand for `return ();` in a `-> Unit` function — the explicit spelling of the value the implicit return would produce anyway. Used only for early exit.
+- **No silent discard for trailing expressions in `-> Unit` functions.** A `-> Unit` function whose body ends in an expression of type `Int` (or any non-`Unit`, non-`Nothing` type) is a compile error, not a silent drop. The fix is `;`-terminating the line, removing it, or changing the declared return type. The compiler suggests the matching edit. `Nothing` coerces into any declared return type (so a trailing `Panic::raise` satisfies `-> Unit`); nothing else coerces into `Unit`.
+
+Clarifying lines added to [syntax.md](syntax.md#statements) (with the worked example) and [errors.md](errors.md#defer-and-return) (the type-match clause on implicit return); no other docs needed updating.
+
+### 4. ~~Assert details~~ — CLOSED (2026-05-22)
+
+**Closed.** All four sub-questions are now answered in [assert.md](assert.md):
+
+- **Predicate set for narrowing.** Built on the language's clean type / value boolean-operator split: type-level (`is`, `is not`, `or`) covers `is T`, `is not T`, and `is T or is U`; value-level (`==`, `!=`, `||`) covers `!= EmptyString`, length comparisons, and `||` (which does *not* narrow — the compiler does not know which side held). `not` is type-level only (only in `is not`); value-level negation goes through `!=`. Multiple invariants compose via sequential `assert` statements, not boolean-AND.
+- **Release-mode behavior (replaces soft-vs-hard).** Asserts are **stripped in release**. Compile-time narrowing stays — it shapes the emitted code — but the runtime check produces no instructions. This subsumes the earlier "soft assert" idea: in release every assert is effectively soft (absent); in dev/test/debug every assert is hard (raises Panic on failure). No per-site, per-actor, or mode-based override needed. Matches Rust's `debug_assert` / Zig / C++ idiom, extended with narrowing. Knock-on: `meta-substrate.md` emission table updated — both `AssertEvaluated (pass)` and `(fail)` are now `—` in release (the assert isn't there to emit). If you need a release-mode check, you have stated a typed error, not an invariant — use `Panic::raise` with an `or X` surface.
+- **The two forms.** `assert(predicate)` (auto-hint from predicate text + source location) and `assert(predicate, "explanation")` (augmented hint — the explicit `String` adds the *why*, the auto-derived part keeps the *what* and *where*). Same overload pattern as `Panic::raise`, applied to the keyword. `assert` remains a keyword, not an effect operation; flow-sensitive narrowing stays compiler-internal.
+- **Placement.** Anywhere a statement is legal. No restriction to boundary positions — line-by-line imperative invariant checks are the intended idiom.
+
+The relevant edits landed in [assert.md](assert.md), [meta-substrate.md](meta-substrate.md#mode-based-emission), and the project memory.
 
 ### 5. `TaggedValue` shape
 
-`TaggedValue` is referenced from many `MetaEvent` variants (see [meta-substrate.md](meta-substrate.md)) but not yet specified in [types.md](types.md). It is a stdlib closed sum type over the language's primitives plus user-defined records and variants. The exact shape — variant set, encoding overhead, serialization story — needs to land alongside the stdlib design.
+`TaggedValue` is referenced from many `MetaEvent` variants (see [meta-substrate.md](meta-substrate.md)) but not yet specified in [types.md](types.md). It is a stdlib closed sum type over the language's primitives plus user-defined records and variants. The exact shape — variant set, encoding overhead, serialization story — needs to land alongside the stdlib design. Current status and the open sub-questions are captured in [stdlib/type_tagged_value.md](stdlib/type_tagged_value.md).
 
 ### 6. Value-level identifier casing
 
@@ -48,6 +89,8 @@ Each actor declares its own `uses { Effect <- Provider }` bindings; child actors
 ### 9. Standard library scope
 
 What goes in the stdlib (and is therefore the *language's* idiom) vs. an external package. Decisions here shape what idioms the AI will reach for. Tentative direction: stdlib is opinionated and complete enough that 90% of programs need no external dependencies. Specifically open: whether `Db` is a stdlib effect or library-defined.
+
+The per-item status of every standard effect and type — locked, sketched, or pending — is tracked in [stdlib/README.md](stdlib/README.md). The design pass that closes this question fills in the **Sketched** and **Pending** rows of that index.
 
 ## V2 deferrals
 
@@ -141,3 +184,37 @@ The user noted "intercept messages so we can create trace routes without changin
 ### 24. README tagline
 
 Currently *"A terse, type-safe, AI-friendly programming language."* The AI-first commitment principle (see [principles.md](principles.md#designed-for-ai-not-for-human-comfort)) argues for a more direct framing — e.g., *"An AI-first programming language"* or *"A programming language designed for AI authorship."* Keep as-is or update?
+
+## Compiler-architecture phase (added 2026-05-22, from #1 drop)
+
+### 25. `const` evaluation rules
+
+Replaces part of the dropped [`comptime` direction (#1)](#1-comptime-semantics--dropped-2026-05-22). Open: what subset of CkLang expressions can a `const` initializer use, and how does the compiler verify "compile-time-evaluable" without inheriting a full comptime language?
+
+Minimum needed:
+
+- Primitive literals.
+- Other `const` references (no cycles).
+- Pure functions over the above.
+- Type-level constants used in type positions (e.g., `const path = "/users/{id}"` — the HTTP-routing layer reads the value at compile time).
+
+Specifically open:
+
+- **Purity check.** Effect-row-empty is a strong signal but not sufficient (a pure function may be non-terminating, or may use unbounded recursion). Likely: empty effect row + a termination check or a complexity bound.
+- **Cross-module `const`.** A `const` in module `A` referenced from module `B`'s `const`: requires evaluation order. Straightforward dependency-graph evaluation; needs locking.
+- **`const` in type positions.** Any `const` whose value the type checker needs must reduce to a literal at the point of use. Compile error if it cannot.
+- **Failure mode.** What happens if a `const` initializer raises? It cannot — pure functions cannot raise. So the question collapses to: what is the diagnostic if you try to put something non-pure in a `const`?
+
+This unblocks `impl/04-name-resolution.md`'s "compile-time evaluation of constants used in type positions" dependency.
+
+### 26. `build.ck` shape
+
+Replaces part of the dropped [`comptime` direction (#1)](#1-comptime-semantics--dropped-2026-05-22). The build script is itself a CkLang module run at build time — not "user code that runs at compile time." Open:
+
+- **Entry point.** Strawman: a `build(b: Builder) -> Unit` function exported from `build.ck`.
+- **Default capability surface.** Likely `effect File, Proc` — *no `Net` by default*, so a malicious dependency cannot silently download artifacts at build time. Network access is declared explicitly by the function that uses it, visible in the function's effect row.
+- **`Builder` API surface.** Declare targets, dependencies, test runners, output paths, cross-compile triples. Concrete shape pending.
+- **Cross-compile context.** Build code needs to distinguish "host triple" (where the build runs) from "target triple" (what the compiled program will run on). Likely two operations on the injected `Builder` value.
+- **Location.** Project root (`build.ck` alongside `src/`), matching Zig's `build.zig` and Cargo's `Cargo.toml` placement.
+
+Tied to package-specification work ([#20](#20-package-level-specification-files-undesigned)) and the future infrastructure-as-code direction.

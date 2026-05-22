@@ -249,13 +249,43 @@ E0053 stays at the `let` slot and broadens its message from "expected binding na
 
 ## Statements and blocks
 
-`Block` is `{ Stmt* Expr? }` per [../syntax.md#statements](../syntax.md#statements). The optional trailing expression is the implicit return per project-cklang memory. Slice 11 shipped the `{ Expr? }` portion; slice 12 fills the `Stmt*` slot with `LetStmt` and `ExprStmt`, both terminated by `;`. The remaining statement forms still to land:
+`Block` is `{ Stmt* Expr? }` per [../syntax.md#statements](../syntax.md#statements). The optional trailing expression is the implicit return per project-cklang memory. Slice 11 shipped the `{ Expr? }` portion; slice 12 fills the `Stmt*` slot with `LetStmt` and `ExprStmt`, both terminated by `;`. Slice 15 (see below) lands the four remaining statement-keyword forms — `CatchStmt`, `DeferStmt`, `ReturnStmt`, `AssertStmt` — closing the cascade for block-internal statements.
 
-- `defer` block.
-- `return` expression.
-- `assert(...)` — `assert` is a keyword, not a function call ([../assert.md](../assert.md)). It can introduce flow-sensitive type narrowing recognized later by the type checker.
+### Slice 15: catch / defer / return / assert
 
-The cascade order (`patterns → match → catch/defer/return/assert → for`, locked 2026-05-21) places `defer` / `return` / `assert` after match and patterns; until then they fall into the expression slot, fail at `parse_primary` with E0048, and the block loop's trailing-junk recovery skips them.
+Slice 15 lands the four keyword-introduced statement forms per the dependency cascade locked 2026-05-21 (`patterns → match → catch/defer/return/assert → for`). The grammar reuses every existing production — slice-13 patterns for the catch binder, the slice-10 Pratt parser for the predicate / value / body expressions — so the production is small: four node kinds, five new diagnostics, and one dispatch helper.
+
+```text
+Stmt        ::= LetStmt | ExprStmt
+              | CatchStmt | DeferStmt | ReturnStmt | AssertStmt
+CatchStmt   ::= catch ( Pattern ) Block
+DeferStmt   ::= defer Expr ;
+ReturnStmt  ::= return Expr? ;
+AssertStmt  ::= assert ( Expr ) ;
+```
+
+Dispatch lives in the new `Parser::try_parse_stmt_keyword` helper inside `parse_block_body`. The helper sits ahead of the speculative expression parse because `catch` / `defer` / `return` / `assert` are not in the slice-10 primary set — falling through would fire E0048 and never enter the slot-specific production. `let` joined the same dispatch in slice 12 for the same reason; slice 15 folds all five keywords into one match.
+
+Terminator uniformity:
+
+- **`DeferStmt` / `ReturnStmt` / `AssertStmt`** end with `;`, per the slice-12 statement-terminator rule ([../syntax.md#statements](../syntax.md#statements)). The shared E0055 ("expected `;` to terminate statement") covers a missing terminator at every call site — the slot's grammatical role is the same regardless of which keyword introduces the statement.
+- **`CatchStmt`** is block-bodied: its closing `}` is the terminator, mirroring `fn`/`impl`/`trait` declarations and matching the doc examples in [../errors.md](../errors.md#catch--type-directed-handling). No `;` follows the catch body.
+
+Per-slot disambiguation:
+
+- **Catch binder** — `parse_pattern` from slice 13. The canonical shape `e: Err<T>` parses as a `TypeAssertPattern` because the slice-13 greedy `: TypeExpr` suffix folds before the closing `)`. The parser accepts any pattern in the binder slot; the `Err<T>`-shaped contract is enforced by the resolver / type-checker, not the grammar.
+- **Defer body** — `parse_expr(0)`. The expression slot accepts any expression; multi-statement bodies use the slice-11 block-as-primary form (`defer { stmt; stmt; };`). The outer `;` terminates the defer statement; the inner `;` terminates statements inside the block. Two semicolons, one rule.
+- **Return value** — `parse_expr(0)`. The expression slot is optional: a one-token peek (`Semicolon` immediately after `return`) takes the bare-return branch (`return;` is shorthand for `return ();` in `-> Unit` functions per [../syntax.md#statements](../syntax.md#statements)). First-return-wins semantics are a resolver / interpreter concern; the parser only captures the syntactic shape.
+- **Assert predicate** — `parse_expr(0)` inside mandatory parens. The hint slot (`assert(p, "explanation")`), the type-narrowing recognizer, and the soft/hard policy are deferred to later compiler stages per [../assert.md](../assert.md) — the parser only captures the syntactic shape.
+
+Recovery is per-slot via `expect`:
+
+- **Catch** — missing `(` → E0066, missing `)` → E0067, missing `{` → E0068 at the cursor. The remaining slots still parse so downstream stages see a well-shaped `CatchStmt`. A malformed binder pattern fires E0056 (the slice-13 generic "expected pattern" code) — no slot-specific code, mirroring how slice 13 / 14 let `parse_pattern` own its diagnostics at most call sites.
+- **Defer** — a missing expression after `defer` is named by E0048 (from `parse_primary`); a missing `;` is named by E0055.
+- **Return** — a missing `;` is named by E0055; the bare-return branch is unambiguous and emits no diagnostic.
+- **Assert** — missing `(` → E0064, missing `)` → E0065, missing expression → E0048, missing `;` → E0055.
+
+Block-loop progress is guaranteed: each production consumes its leading keyword unconditionally before running its slot-specific recovery, so a malformed statement still moves the cursor forward and the surrounding block resumes at the next token. This is the same invariant slice 12's `LetStmt` established for `let`.
 
 ## Error recovery
 
@@ -288,7 +318,7 @@ The first two are gated on todo items; the last is gated on a precedence enumera
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary). Slice 12 adds `LetStmt` / `ExprStmt` and their three diagnostics (E0053..E0055). Slice 13 adds the pattern grammar and five new diagnostics (E0056..E0060), and broadens E0053's message from "expected binding name (identifier) after `let`" to "expected pattern after `let`" (the slot's grammatical role didn't change, only the accepted shape). Slice 14 adds the `MatchExpr` / `MatchArm` / `WhenGuard` grammar and three new diagnostics (E0061..E0063).
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary). Slice 12 adds `LetStmt` / `ExprStmt` and their three diagnostics (E0053..E0055). Slice 13 adds the pattern grammar and five new diagnostics (E0056..E0060), and broadens E0053's message from "expected binding name (identifier) after `let`" to "expected pattern after `let`" (the slot's grammatical role didn't change, only the accepted shape). Slice 14 adds the `MatchExpr` / `MatchArm` / `WhenGuard` grammar and three new diagnostics (E0061..E0063). Slice 15 adds the four keyword-introduced statement productions (`CatchStmt` / `DeferStmt` / `ReturnStmt` / `AssertStmt`) and five new diagnostics (E0064..E0068); E0055 is reused at three of the four call sites because the missing-`;` slot has the same grammatical role wherever it appears.
 
 | Code  | Meaning                                                            | Where emitted                                                                          |
 |-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
@@ -346,6 +376,11 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0061 | expected `{` to open match body                                    | `parse_match_expr` after the scrutinee if the body `{` is missing                       |
 | E0062 | expected `}` to close match body                                   | `parse_match_body` hits Eof, or sees a non-pattern-start token where an arm should start |
 | E0063 | expected `->` in match arm                                         | `parse_match_arm` after the pattern (and optional `when` guard) if `->` is missing      |
+| E0064 | expected `(` after `assert`                                        | `parse_assert_stmt` after consuming `Assert` if the next non-trivia token is not `(`    |
+| E0065 | expected `)` to close assert                                       | `parse_assert_stmt` after the predicate if `)` is missing                               |
+| E0066 | expected `(` after `catch`                                         | `parse_catch_stmt` after consuming `Catch` if the next non-trivia token is not `(`      |
+| E0067 | expected `)` to close catch binder                                 | `parse_catch_stmt` after the binder pattern if `)` is missing                           |
+| E0068 | expected `{` to open catch body                                    | `parse_catch_stmt` after the binder's `)` if `{` is missing (the catch body is a `Block`) |
 
 ## Open questions
 

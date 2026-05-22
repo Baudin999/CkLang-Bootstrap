@@ -143,15 +143,18 @@ SourceFile [0..166]
       [56..57]   LBrace        "{"
       [57..58]   Newline       "\n"
       [58..60]   Whitespace    "  "
-      Error [60..60]
-      Error [60..72]
+      ReturnStmt [60..72]
         [60..66]   Return        "return"
-        [66..67]   Whitespace    " "
-        [67..68]   Ident         "x"
-        [68..69]   Whitespace    " "
-        [69..70]   Star          "*"
-        [70..71]   Whitespace    " "
-        [71..72]   Ident         "x"
+        BinaryExpr [66..72]
+          PathExpr [66..68]
+            [66..67]   Whitespace    " "
+            [67..68]   Ident         "x"
+          [68..69]   Whitespace    " "
+          [69..70]   Star          "*"
+          PathExpr [70..72]
+            [70..71]   Whitespace    " "
+            [71..72]   Ident         "x"
+        Error [72..72]
       [72..73]   Newline       "\n"
       [73..74]   RBrace        "}"
   [74..75]   Newline       "\n"
@@ -218,5 +221,5 @@ SourceFile [0..166]
 
 # expected: diagnostics
 
-error[E0048]: expected expression [file=/src/main.ck bytes=60..60]
+error[E0055]: expected `;` to terminate statement [file=/src/main.ck bytes=73..73]
 error[E0036]: expected `}` to close block [file=/src/main.ck bytes=107..107]

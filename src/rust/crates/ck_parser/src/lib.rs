@@ -1,59 +1,49 @@
 #![forbid(unsafe_code)]
 
 //! Predictive recursive-descent parser. Design rationale in
-//! `docs/impl/03-parser.md`.
+//! `docs/impl/03-parser.md`; per-slice mechanics in each module's
+//! docstring (`stmt.rs`, `pattern.rs`, `match_expr.rs`, ...).
 //!
-//! Slice 3 implemented `ModuleHeader`. Slice 5 adds a top-level item
-//! loop after the header plus the `RecordDecl` production (with a
-//! minimal `TypeExpr` / `TypePath` / generic-list grammar). Slice 6
-//! adds the `DataDecl` production (sum types: bare, positional, and
-//! named-field variants) which reuses the slice-5 generic / type / field
-//! productions. Slice 7 adds the `FnDecl` production (signature with
-//! generics / params / return / effect clause plus a brace-balanced
-//! `Block` placeholder for the body); the production itself lives in
-//! `fn_decl.rs` to keep this file under the R3 line cap. Slice 8 adds
-//! the `TraitDecl` production (signature-only methods, no bodies) in
-//! `trait_decl.rs`; trait methods reuse the slice-7 param list /
-//! return type / effect clause productions verbatim. Slice 9 adds the
-//! `ImplDecl` production (unified `<T>` form per todo #4 locked
-//! 2026-05-21) in `impl_decl.rs`; impl-body methods reuse `FnDecl`
-//! verbatim. Slice 10 adds the Pratt expression core (literals,
-//! `PathExpr`, `ParenExpr`, `CallExpr` / `ArgList`, `MemberExpr`,
-//! `UnaryExpr`, `BinaryExpr`) in `expr.rs`. Slice 12 fills the `Stmt*`
-//! slot inside `Block`: `let` bindings (`LetStmt`) and expression
-//! statements (`ExprStmt`), both terminated by `;`. The remaining
-//! statement keywords (`defer`, `return`, `assert`) arrive in a later
-//! slice per the dependency cascade in `docs/impl/03-parser.md`.
-//! Slice 13 lands the pattern grammar in `pattern.rs`
-//! (`LiteralPattern`, `IdentPattern`, `WildcardPattern`, `ListPattern`,
-//! `ConsPattern` + `PatternArgList` / `FieldPatternList` + `FieldPattern`,
-//! `RestPattern`, `TypeAssertPattern`) and wires the `LetStmt` binding
-//! slot through `parse_pattern`. The slice-12 `: TypeExpr` annotation
-//! slot is subsumed by `TypeAssertPattern` — one mechanism for both
-//! `let x: Int = ...` and match-arm `s: String`. `when` guards are
-//! deferred to slice 14 alongside `MatchArm` (no caller in slice 13).
-//! Slice 14 lands the match grammar (`MatchExpr`, `MatchArm`,
-//! `WhenGuard`) in `match_expr.rs` and wires `match` in as a primary
-//! branch of the slice-10 Pratt parser. The scrutinee parses via
-//! `parse_expr(0)`; arms reuse the slice-13 `parse_pattern` and the
-//! slice-10 expression parser, so the production is small — three node
-//! kinds and three diagnostics (E0061..E0063).
-//! Slice 11 wires that core
-//! into `parse_block` — `Block` is now `{ Expr? }` rather than a
-//! brace-balanced token bag — and adds `Block` as a primary expression
-//! so nested blocks (`{ { 1 } }`) and block-as-expression forms parse
-//! uniformly. The slice-10 unit-test seam
-//! `expr::parse_expression` remains gated behind `#[cfg(test)]` for
-//! bare-expression tests; the production path reaches expressions
-//! through real declarations. The remaining locked top-level keywords
-//! (`const`,
-//! `effect`, `test`, `actor`) ship as placeholder parsers: they
-//! consume the keyword, brace-balance to the next top-level
-//! synchronization token, and emit an E0012 diagnostic so downstream
-//! stages can skip the region without losing parse coverage. The
-//! infrastructure (cursor, trivia skipping, builder, sync-set) is
-//! generic over the production set, so later slices replace
-//! placeholders without re-touching the cursor.
+//! Slice index (each per-module docstring carries the full mechanics):
+//!
+//! - **Slice 3** — `ModuleHeader` + `SourceFile` root + top-level loop.
+//! - **Slice 5** — `RecordDecl` + minimal `TypeExpr` / `TypePath` /
+//!   generic-list grammar.
+//! - **Slice 6** — `DataDecl` (bare / positional / named-field variants).
+//! - **Slice 7** — `FnDecl` signature + brace-balanced `Block`
+//!   placeholder body (in `fn_decl.rs`).
+//! - **Slice 8** — `TraitDecl` + `TraitMethod` (signature-only, in
+//!   `trait_decl.rs`).
+//! - **Slice 9** — `ImplDecl` (unified `<T>` form, in `impl_decl.rs`).
+//! - **Slice 10** — Pratt expression core: `Literal`, `PathExpr`,
+//!   `ParenExpr`, `CallExpr` / `ArgList`, `MemberExpr`, `UnaryExpr`,
+//!   `BinaryExpr` (in `expr.rs`).
+//! - **Slice 11** — wires the slice-10 core into `parse_block`; `Block`
+//!   becomes a primary expression so nested blocks parse uniformly.
+//!   Generalizes E0036 from "function body" to "block".
+//! - **Slice 12** — `LetStmt` + `ExprStmt` fill the `Stmt*` slot in
+//!   `Block`; `;` terminates every statement (in `stmt.rs`).
+//! - **Slice 13** — pattern grammar (`LiteralPattern`, `IdentPattern`,
+//!   `WildcardPattern`, `ListPattern`, `ConsPattern` +
+//!   `PatternArgList` / `FieldPatternList` + `FieldPattern`,
+//!   `RestPattern`, `TypeAssertPattern`) in `pattern.rs`. Subsumes the
+//!   slice-12 `: TypeExpr` annotation slot via `TypeAssertPattern`.
+//! - **Slice 14** — `MatchExpr` + `MatchArm` + `WhenGuard` in
+//!   `match_expr.rs`; `match` wires in as a Pratt primary.
+//! - **Slice 15** — `CatchStmt` / `DeferStmt` / `ReturnStmt` /
+//!   `AssertStmt` in `stmt.rs`; dispatch lives in `parse_block_body`'s
+//!   `try_parse_stmt_keyword` ahead of the speculative expression
+//!   parse. All four reuse the slice-13 pattern and slice-10
+//!   expression productions; only the four node kinds, five
+//!   diagnostics (E0064..E0068), and dispatch branches are new.
+//!
+//! Locked-but-unimplemented top-level keywords (`const`, `effect`,
+//! `test`, `actor`) ship as placeholder parsers: they consume the
+//! keyword, brace-balance to the next top-level synchronization token,
+//! and emit E0012 so downstream stages skip the region without losing
+//! parse coverage. The infrastructure (cursor, trivia skipping,
+//! builder, sync-set) is generic over the production set, so later
+//! slices replace placeholders without re-touching the cursor.
 //!
 //! Parser-level diagnostic codes:
 //!
@@ -113,6 +103,11 @@
 //! | E0061 | expected `{` to open match body                                  |
 //! | E0062 | expected `}` to close match body                                 |
 //! | E0063 | expected `->` in match arm                                       |
+//! | E0064 | expected `(` after `assert`                                      |
+//! | E0065 | expected `)` to close assert                                     |
+//! | E0066 | expected `(` after `catch`                                       |
+//! | E0067 | expected `)` to close catch binder                               |
+//! | E0068 | expected `{` to open catch body                                  |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.

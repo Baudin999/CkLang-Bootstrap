@@ -33,14 +33,14 @@ This file is the index. Each row links to the **impl doc** that describes the sl
 | 12 | Statements — `LetStmt`, `ExprStmt`, `;` terminator | ✅ | [03-parser.md · Slice 12](03-parser.md#slice-12-statements) | [../syntax.md#statements](../syntax.md#statements) |
 | 13 | Patterns — literal / ident / wildcard / list / record / sum-variant / type-asserting | ✅ | [03-parser.md · Slice 13](03-parser.md#slice-13-patterns) | [../syntax.md#list-patterns](../syntax.md#list-patterns) · [../records.md](../records.md) |
 | 14 | `MatchExpr` + `MatchArm` + `when` guard | ✅ | [03-parser.md · Slice 14](03-parser.md#slice-14-match) | [../syntax.md#pattern-guards-with-when](../syntax.md#pattern-guards-with-when) · [../syntax.md](../syntax.md) (match arms in worked examples) |
+| 15 | `catch` / `defer` / `return` / `assert` statements | ✅ | [03-parser.md · Slice 15](03-parser.md#slice-15-catch--defer--return--assert) | [../errors.md](../errors.md) · [../assert.md](../assert.md) · [../principles.md](../principles.md) |
 
 ## Pending — parser cascade
 
-These two slices complete the dependency cascade locked 2026-05-21 in [03-parser.md · Expression parsing](03-parser.md#expression-parsing). They land in order; each unblocks the next.
+This slice closes the dependency cascade locked 2026-05-21 in [03-parser.md · Expression parsing](03-parser.md#expression-parsing).
 
 | # | Title | Status | Impl doc | Design doc(s) |
 |---|---|---|---|---|
-| 15 | `catch` / `defer` / `return` / `assert` statements | ⬜ | [03-parser.md · Statements and blocks](03-parser.md#statements-and-blocks) | [../errors.md](../errors.md) · [../assert.md](../assert.md) · [../principles.md](../principles.md) |
 | 16 | `for` loop | ⬜ | (TBD section in 03-parser.md) | (TBD; not yet covered in `../syntax.md`) |
 
 The `when` guard listed for slice 13 in the earlier draft moved to slice 14 (locked 2026-05-22): the production has no caller until match arms exist, so wiring it in slice 13 would land dead code. The relocation does not reorder the cascade — `when` stays adjacent to `MatchArm`, which is where every grammar uses it.

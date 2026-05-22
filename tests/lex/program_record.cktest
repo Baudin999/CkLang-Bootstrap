@@ -169,17 +169,21 @@ SourceFile [0..147]
       [115..116]   LBrace        "{"
       [116..117]   Newline       "\n"
       [117..119]   Whitespace    "  "
-      Error [119..119]
-      Error [119..144]
+      ReturnStmt [119..144]
         [119..125]   Return        "return"
-        [125..126]   Whitespace    " "
-        [126..135]   StringLit     "\"hello, \""
-        [135..136]   Whitespace    " "
-        [136..137]   Plus          "+"
-        [137..138]   Whitespace    " "
-        [138..139]   Ident         "u"
-        [139..140]   Dot           "."
-        [140..144]   Ident         "name"
+        BinaryExpr [125..144]
+          Literal [125..135]
+            [125..126]   Whitespace    " "
+            [126..135]   StringLit     "\"hello, \""
+          [135..136]   Whitespace    " "
+          [136..137]   Plus          "+"
+          MemberExpr [137..144]
+            PathExpr [137..139]
+              [137..138]   Whitespace    " "
+              [138..139]   Ident         "u"
+            [139..140]   Dot           "."
+            [140..144]   Ident         "name"
+        Error [144..144]
       [144..145]   Newline       "\n"
       [145..146]   RBrace        "}"
   [146..147]   Newline       "\n"
@@ -189,4 +193,4 @@ SourceFile [0..147]
 error[E0017]: expected field name (identifier) or `}` [file=/src/main.ck bytes=68..68]
 error[E0018]: expected `:` after field name [file=/src/main.ck bytes=82..82]
 error[E0019]: expected type [file=/src/main.ck bytes=82..82]
-error[E0048]: expected expression [file=/src/main.ck bytes=119..119]
+error[E0055]: expected `;` to terminate statement [file=/src/main.ck bytes=145..145]

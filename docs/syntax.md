@@ -147,13 +147,18 @@ The rationale: in an AI-first language, one mechanism per concern beats two mech
 A function body, a lambda block body, and any other `{ ... }` block is a sequence of zero or more **statements** followed by an optional **trailing expression**. The trailing expression is the block's implicit return value; if it is absent the block returns `Unit`.
 
 ```
-Block    ::= { Stmt* Expr? }
-Stmt     ::= LetStmt | ExprStmt
-LetStmt  ::= let Ident (: TypeExpr)? = Expr ;
-ExprStmt ::= Expr ;
+Block       ::= { Stmt* Expr? }
+Stmt        ::= LetStmt | ExprStmt
+              | CatchStmt | DeferStmt | ReturnStmt | AssertStmt
+LetStmt     ::= let Pattern = Expr ;
+ExprStmt    ::= Expr ;
+CatchStmt   ::= catch ( Pattern ) Block
+DeferStmt   ::= defer Expr ;
+ReturnStmt  ::= return Expr? ;
+AssertStmt  ::= assert ( Expr ) ;
 ```
 
-Two shapes, one terminator: every statement ends with `;`. The trailing expression has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
+Six shapes, one terminator: every statement except `CatchStmt` ends with `;`. `CatchStmt` is block-bodied — its closing `}` is the terminator, mirroring how `fn`/`impl`/`trait` declarations close at their own brace. The trailing expression in a `Block` has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
 
 **Why `let` and `;` when bare bindings would look prettier.** Dropping the keyword and the terminator (`x = expr` on a line of its own) is visually lighter, and several modern languages do it. CkLang doesn't, on purpose: this is an AI-first language, and `let` and `;` are *greppable*. `grep '^\s*let '` finds every binding; `grep ';'` finds every statement boundary. A bare-assignment surface forces tooling and AI agents to do a parse to recognize structure that an explicit marker hands them for free. Verbosity is the point — same reason `::` and `.` are split, same reason every effect must be listed in the signature. The prettier surface is the wrong tradeoff for the class of reader the language is designed around.
 
@@ -174,7 +179,20 @@ Rules:
 - **The trailing expression is optional.** `{ let x = 1; }` is well-formed: the function returns `Unit`. `{ let x = 1; x }` returns `x`.
 - **Newlines are not statement terminators.** Whitespace, including newlines, is trivia. The grammar reads identically with or without them; the formatter picks the canonical layout.
 
-`defer`, `return`, and `assert` are additional statement forms that live in their own grammar pages ([principles.md](principles.md), [assert.md](assert.md)) and add to the `Stmt` alternative set.
+`catch`, `defer`, `return`, and `assert` are additional statement forms whose semantics live in their own grammar pages ([errors.md](errors.md) for `catch` / `defer` / `return`, [assert.md](assert.md) for `assert`). The parser grammar above is the surface; the design pages describe what each one means at runtime.
+
+**Bare `return` in `-> Unit` functions.** `return;` is shorthand for `return ();` in a function whose declared return type is `Unit`. It exists only for early exit — when the function would otherwise fall through to its implicit `Unit` return at the bottom of the block. First-return-wins (see [errors.md](errors.md#defer-and-return)) applies identically to bare and typed returns. No special "no value present" clause is needed: blocks without a trailing expression already return `Unit` by the rule above, and bare `return` is just the explicit spelling of that same value.
+
+**The trailing expression's type must match the declared return type.** A `-> Unit` function whose body ends in an expression of type `Int` is a compile error:
+
+```
+fn useless() -> Unit {
+   let i: Int = 3 + 5;
+   i                          // ERROR: trailing expression has type Int, function declares -> Unit
+}
+```
+
+There is no implicit "discard the trailing value if the function returns Unit" rule. The fix is one of: end the statement with `;` so the value is explicitly discarded (`i;`), drop the line entirely, or change the function's declared return type to `Int`. The compiler picks the most likely intent and suggests the matching edit. The general rule: implicit return is *return*, with all the type-checking that the word implies. `Nothing` coerces into any type (see [types.md](types.md#the-nothing-type)), so a trailing expression of type `Nothing` (a `Panic::raise` call) satisfies any declared return type — but nothing else coerces *into* `Unit`.
 
 ## Lambda syntax
 

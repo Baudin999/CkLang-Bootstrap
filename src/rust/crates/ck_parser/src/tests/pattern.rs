@@ -88,7 +88,9 @@ fn cons_pattern_with_named_payload_parses() {
     let fields: usize = field_list
         .children
         .iter()
-        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::FieldPattern))
+        .filter(
+            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::FieldPattern),
+        )
         .count();
     assert_eq!(fields, 2);
 }

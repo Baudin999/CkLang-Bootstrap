@@ -202,7 +202,7 @@ When a catch body executes `return value`, the function commits to that value at
 
 In `-> Unit` functions, no `return` is required. The function exits with `Unit` naturally, including after catches that log without returning. Bare `return` (no value, for early exit) is permitted in `-> Unit` functions.
 
-A function's last expression is its **implicit return** if no explicit `return` was reached. A `defer` body cannot be the implicit return.
+A function's last expression is its **implicit return** if no explicit `return` was reached. A `defer` body cannot be the implicit return. The implicit return is type-checked against the declared return type the same as an explicit `return value` — there is no "silently discard the trailing value when the function returns `Unit`" rule (see [syntax.md](syntax.md#statements) for the example and remediation). `Nothing` coerces into any declared return type; nothing else coerces into `Unit`.
 
 ## Defer and catch
 

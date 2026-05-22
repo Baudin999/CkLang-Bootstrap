@@ -2,7 +2,7 @@
 
 `assert(predicate)` is one of the four failure primitives in CkLang. It exists to guard against **invalid state** — situations where the code reaching a particular point means the program's logic is broken, not that something went wrong in the world.
 
-Some details (the full recognized predicate set for narrowing, the precise soft-vs-hard policy syntax, the explicit-hint form, exact placement rules) are deferred to a later compiler-architecture pass. The principles in this document are stable.
+The four details previously deferred from the v0 sketch — the recognized predicate set, the release-mode behavior (which subsumes what had been called "soft-vs-hard"), the two-form syntax, and placement — are locked as of 2026-05-22. The relevant sections below have the contracts.
 
 ## The load-bearing distinction: type systems verify code, asserts verify data
 
@@ -52,15 +52,33 @@ if not (l.length > 0) {
 
 The compiler special-cases `AssertFailed` as a payload type that **never** participates in `or`-surface propagation. Asserts share the `Panic` transport with everything else (one mechanism), but the payload is invisible to the static signature tracking (see [errors.md](errors.md#three-visibility-tiers-for-payloads)).
 
-After a successful assert, the compiler narrows types in the continuation:
+After a successful assert, the compiler narrows types in the continuation. The recognized predicate set splits cleanly into two halves matching the language's type / value boolean-operator separation:
 
-| Predicate | Effect on continuation |
-|---|---|
-| `assert(s is String)` | `s` narrows from `String or EmptyString` to `String` |
-| `assert(l.length > 0)` | subsequent `[]` match arms become unreachable |
-| `assert(x is Some(_))` | `x` narrows to `Some<_>` |
+**Type-level predicates** — narrowing rules use the type-level boolean operators `is`, `is not`, `or`:
 
-The full recognized predicate set is deferred; the v1 baseline covers `is` checks, length comparisons, `EmptyString` equality, and sum-variant discrimination.
+- `assert(x is T)` — narrows `x` to `T`.
+- `assert(x is not T)` — narrows `x` to the residual after removing `T` from its union.
+- `assert(x is T or x is U)` — narrows `x` to `T or U` (type-level `or`).
+- Sum-variant discrimination falls out of the above: `assert(x is Some(_))` narrows `x` to `Some<_>`.
+
+**Value-level predicates** — narrowing rules use the value-level boolean operators `==`, `!=`, `||`:
+
+- `assert(s != EmptyString)` — narrows `s: String or EmptyString` to `String`.
+- `assert(s == EmptyString)` — narrows `s` to `EmptyString`.
+- `assert(l.length > 0)` and other length comparisons against literal bounds — make `[]` (and other too-short) match arms unreachable.
+- `assert(p || q)` — **does not narrow.** The compiler does not know which side held.
+
+**`not` is type-level only.** It only appears in the `is not` form. `assert(x is not T)` is valid; `assert(not (x is T))` is a compile error — `not` is not a value-level operator. Value-level negation goes through `!=`, or by rewriting the predicate. The strict split — `is, not, or` for types; `==, !=, ||` for values — eliminates a class of "which kind of operator did you mean?" errors and keeps the narrowing-recognizer finite.
+
+**Combining narrowing predicates: sequential asserts.** Multiple invariants are checked by sequential `assert` statements, not by boolean-AND'ing them into one predicate. Each assert narrows independently; narrowings compose downstream:
+
+```
+assert(s != EmptyString)
+assert(l.length > 0)
+// s narrowed to String; l narrowed to non-empty.
+```
+
+This matches the imperative-code preference: one fact per line, each line's effect visible at the line. Predicates outside the recognized set still execute at runtime and fail the assert if false; they simply do not narrow.
 
 ## The "use assert instead of panic" smell
 
@@ -95,25 +113,21 @@ If the assert fires, the pool overflow has been caught at the violating call. Wi
 
 ## Three lifetimes
 
-Asserts run at three points in a program's life:
+Asserts have effects at three points in a program's life:
 
-- **Compile time** — when the compiler can prove the predicate from statically known inputs or already-narrowed types, the assert evaluates without runtime cost.
-- **Test time** — asserts in production code execute in tests; failing asserts fail the test with the full `Err<AssertFailed>` envelope.
-- **Run time** — asserts that survive compilation execute on every code path in production. They cannot be disabled — there is no `--release` flag that strips them. A contract that may or may not hold depending on the build is not a contract.
+- **Compile time** — the compiler uses every assert to narrow types in its continuation (see [Recognized predicates](#what-assert-does-mechanically) above). The narrowing is the *structural* benefit — it shapes function signatures and eliminates impossible match arms. It applies *regardless of build mode* and has no runtime cost; the work is done by the time codegen runs.
+- **Dev, test, and debug modes** — the runtime check executes. Failing asserts raise `Panic` with an `AssertFailed` payload (see [errors.md](errors.md)), the actor's supervisor sees the crash, and the meta-substrate emits an `AssertEvaluated` event. The AI consuming the substrate gets the full envelope with hint, source location, and the `narrowed` list in real time. This is where the AI's verify-and-adapt loop reads asserts.
+- **Release mode** — **the runtime check is stripped.** The compile-time narrowing stays — that work was baked into the emitted code at compile time — but the assert statement itself produces no instructions. Release builds pay nothing for an invariant the AI iteration loop already verified in dev/test.
 
-## Asserts as meta-substrate events — soft vs hard
+The strip-in-release decision is intentional. The AI's verify-and-adapt loop runs in dev/test, where every assert event flows through the meta-substrate. Once the program ships, the type system has the contract baked in via the narrowing the assert proved at compile time; re-running the same check at every call site in production would be wasteful. This matches the `debug_assert` posture from Rust, C++, and Zig — extended with the narrowing benefit that no other language offers.
 
-Every assert evaluation emits to the meta-substrate (see [principles.md](principles.md#the-two-substrate-runtime)) — pass or fail. This is what makes assertions a **first-class observability primitive** rather than just a runtime check.
+If you need a check that runs in release, you have stated something different from an invariant — it is a real possibility you want to handle, which means it is a typed error (`Panic::raise` with the payload appearing in the function's `or` surface). That is the four-failure-modes split working as designed.
 
-By default, a **failing** assert is **hard**: it transfers control through `Panic`, the actor's catch handlers run (or the supervisor takes over). An **observe-only** policy makes the assert **soft**: the failure emits to the meta-substrate but does *not* transfer control. The actor continues running with the violated invariant logged.
+## Asserts and the meta-substrate
 
-Soft asserts are useful for:
+In dev / test / debug, every assert evaluation emits to the meta-substrate (see [principles.md](principles.md#the-two-substrate-runtime)) — pass or fail. The `narrowed` field on the `AssertEvaluated` event tells the AI what types tightened after the assert, which the AI uses for spec inference. In release, no event is emitted because the assert is not in the binary; the canonical emission table for `AssertEvaluated` lives in [meta-substrate.md](meta-substrate.md#mode-based-emission).
 
-- Gathering telemetry on invariants you suspect but haven't yet verified
-- Gradually rolling out new contracts in code paths you can't yet hard-fail
-- Auditing AI-suggested invariants without crashing on every false positive
-
-The exact policy syntax (per-site annotation? per-actor declaration? mode-based default?) is deferred. The principle is fixed: **asserts are events first, control transfers second.**
+There is no "soft assert" — a non-control-transferring variant for telemetry-only checking. The earlier design sketch had one, motivated by use cases like "gather telemetry on suspected invariants" and "gradually roll out new contracts." Release-strips makes that distinction unnecessary: in release, every assert is already "soft" (it doesn't run at all); in dev/test/debug, the AI loop wants the hard failure so it can fix the issue. The two-mode shape — hard in dev/test/debug, absent in release — covers what soft-and-hard were trying to express.
 
 ## Catching assert failures
 
@@ -134,13 +148,30 @@ The cumulative effect across a codebase is significant: errors that *do* propaga
 
 This is the structural reason for the "use assert instead of panic" lint: every misplaced typed-error declaration is a missed opportunity for a tighter signature.
 
-## What's not in this document
+## The two forms
 
-Deferred to a later compiler-architecture pass:
+`assert` accepts two argument shapes — like the `Panic::raise` overload pair, the same carve-out applied to a keyword instead of an effect operation:
 
-- The full recognized predicate set for flow-sensitive narrowing.
-- The exact soft-vs-hard policy syntax (per-site, per-actor, per-mode).
-- The explicit-hint form (`assert(p)` auto-hint vs `assert(p, "explanation")`).
-- Whether asserts may be placed anywhere a statement is legal, or only at boundary positions (function entry, loop entry, similar).
+```
+assert(predicate)
+assert(predicate, "explanation")
+```
 
-These will land once the broader compiler architecture is decided. The principles here — separate primitive, data-verifies-not-code, substrate-event-first, narrows-signatures — are stable.
+The two-argument form provides an explicit `String`-typed hint (structurally non-empty, like `Panic::raise`'s hint — see [type_strings.md](stdlib/type_strings.md)). The single-argument form derives a hint automatically from the predicate's source text and source location.
+
+The hint that lands in the `Err<AssertFailed>` envelope is:
+
+| Form | Hint |
+|---|---|
+| `assert(predicate)` | `"assertion failed: <predicate text> at <file>:<line>:<col>"` |
+| `assert(predicate, "explanation")` | `"<explanation>: assertion failed: <predicate text> at <file>:<line>:<col>"` |
+
+The explicit hint **augments**, it does not replace — the auto-derived predicate text and source location are always present. The AI consuming the meta-substrate needs both *what* failed (predicate, location) and *why* it mattered (the human-written explanation). The compiler-team-grade error message is what closes the AI's iteration loop; both forms feed it.
+
+`assert` remains a language keyword (not an effect operation) so the flow-sensitive narrowing logic stays compiler-internal — the compiler does not need to special-case effect dispatch to recognize the narrowing predicates. It just borrows the two-form pattern that effects already use for `Panic::raise`.
+
+## Placement
+
+`assert` can appear **anywhere a statement is legal**: at function entry, mid-function (e.g., immediately after a `Db::find_first()` call that brings data across the static→dynamic boundary), inside loop bodies, inside match arms, inside `defer` blocks.
+
+The narrowing benefit naturally clusters at boundaries — that is where invalid data enters — but the language does not enforce the clustering syntactically. Restricting placement to "boundary positions only" would push users to factor trivial wrapper functions just to satisfy the rule, which is overhead with no payoff. Imperative-style line-by-line invariant checks are the intended idiom.

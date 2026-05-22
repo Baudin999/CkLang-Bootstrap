@@ -1,26 +1,46 @@
-//! Slice-12 productions: block-internal statements. Slice 13 generalizes
+//! Slice-12 productions: block-internal statements. Slice 13 generalized
 //! the [`SyntaxKind::LetStmt`] binding slot from a bare `Ident` to a full
 //! [`crate::Parser::parse_pattern`], folding the previously separate
 //! `: TypeExpr` annotation into a top-level
-//! [`SyntaxKind::TypeAssertPattern`].
+//! [`SyntaxKind::TypeAssertPattern`]. Slice 15 adds the four
+//! keyword-introduced statement forms — `catch`, `defer`, `return`,
+//! `assert` — per the dependency cascade locked 2026-05-21
+//! ([`docs/impl/03-parser.md#expression-parsing`]).
 //!
 //! The grammar (locked in `docs/syntax.md#statements`) is
 //!
 //! ```text
-//! Block    ::= { Stmt* Expr? }
-//! Stmt     ::= LetStmt | ExprStmt
-//! LetStmt  ::= let Pattern = Expr ;            -- slice 13
-//! ExprStmt ::= Expr ;
+//! Block       ::= { Stmt* Expr? }
+//! Stmt        ::= LetStmt | ExprStmt
+//!               | CatchStmt | DeferStmt | ReturnStmt | AssertStmt   -- slice 15
+//! LetStmt     ::= let Pattern = Expr ;          -- slice 13
+//! ExprStmt    ::= Expr ;
+//! CatchStmt   ::= catch ( Pattern ) Block       -- slice 15
+//! DeferStmt   ::= defer Expr ;                  -- slice 15
+//! ReturnStmt  ::= return Expr? ;                -- slice 15
+//! AssertStmt  ::= assert ( Expr ) ;             -- slice 15
 //! ```
 //!
 //! The block loop ([`crate::Parser::parse_block_body`] in `fn_decl.rs`)
-//! dispatches on the cursor: a `let` keyword enters [`Parser::parse_let_stmt`];
-//! anything else is parsed as an expression. The post-expression token
-//! decides retroactively whether that expression was a statement (`;`
-//! follows) or the block's trailing-expression slot (`}` follows) — the
-//! checkpoint mechanism wraps the prior expression in `ExprStmt` only on
-//! the statement branch, so the bare-expression CST shape from slice 11
-//! is unchanged when the block has a trailing expression.
+//! dispatches on the cursor: a recognized statement keyword (`let`,
+//! `catch`, `defer`, `return`, `assert`) enters its production
+//! directly; anything else is parsed as an expression. The
+//! post-expression token decides retroactively whether that expression
+//! was a statement (`;` follows) or the block's trailing-expression
+//! slot (`}` follows) — the checkpoint mechanism wraps the prior
+//! expression in `ExprStmt` only on the statement branch, so the
+//! bare-expression CST shape from slice 11 is unchanged when the block
+//! has a trailing expression.
+//!
+//! Statement-terminator uniformity: every statement except [`CatchStmt`]
+//! ends with `;`. `CatchStmt` is block-bodied — its closing `}` is the
+//! terminator, mirroring `fn`/`impl`/`trait` declarations, and the doc
+//! examples in [`docs/errors.md`] show no trailing `;` after the catch
+//! body. `ReturnStmt`'s expression slot is the only optional one
+//! (bare `return;` is shorthand for `return ();` in `-> Unit`
+//! functions per [`docs/syntax.md#statements`]); the other forms
+//! delegate any missing-expression diagnostic to [`Parser::parse_primary`]
+//! (which emits E0048).
 //!
 //! Slice 13 (patterns) collapsed two slots into one: the slice-12
 //! `Ident (: TypeExpr)?` shape is now `Pattern`, where the type
@@ -40,7 +60,17 @@
 //! - **E0053** — expected pattern after `let` (slice 13 broadened the
 //!   message from "expected binding name (identifier)").
 //! - **E0054** — expected `=` in let binding.
-//! - **E0055** — expected `;` to terminate statement.
+//! - **E0055** — expected `;` to terminate statement (shared by
+//!   `LetStmt`, `ExprStmt`, `DeferStmt`, `ReturnStmt`, `AssertStmt` —
+//!   the grammatical role of the slot is the same at every call site).
+//!
+//! Slice 15 adds five new codes:
+//!
+//! - **E0064** — expected `(` after `assert`.
+//! - **E0065** — expected `)` to close assert.
+//! - **E0066** — expected `(` after `catch`.
+//! - **E0067** — expected `)` to close catch binder.
+//! - **E0068** — expected `{` to open catch body.
 
 use ck_lex::SyntaxKind;
 
@@ -90,6 +120,140 @@ impl Parser {
         }
         self.expect(SyntaxKind::Eq, "E0054", "expected `=` in let binding");
         self.parse_expr(0);
+        self.expect(
+            SyntaxKind::Semicolon,
+            "E0055",
+            "expected `;` to terminate statement",
+        );
+        self.builder.finish_node();
+    }
+
+    /// Parse a `catch` statement. Caller asserts the cursor is on the
+    /// `catch` keyword.
+    ///
+    /// Grammar (slice 15):
+    ///
+    /// ```text
+    /// CatchStmt ::= catch ( Pattern ) Block
+    /// ```
+    ///
+    /// The binder slot reuses [`Self::parse_pattern`] from slice 13 —
+    /// the canonical form `e: Err<T>` parses as a
+    /// [`SyntaxKind::TypeAssertPattern`] for free (the slice-13 greedy
+    /// `: TypeExpr` suffix folds before the closing `)`). The body slot
+    /// reuses [`Self::parse_block`] from slice 11. The trailing `}` of
+    /// the block is the statement terminator — no `;`, mirroring how
+    /// `fn`/`impl`/`trait` declarations terminate at their closing
+    /// brace and matching the doc examples in `docs/errors.md`.
+    ///
+    /// Recovery is per-slot via [`Self::expect`]: a missing `(` /
+    /// pattern / `)` / `{` emits a slot-specific diagnostic but the
+    /// remaining slots still parse so downstream stages see a
+    /// well-shaped `CatchStmt`. The pattern slot fires E0056 from
+    /// [`Self::parse_pattern_primary`] if the binder is malformed (no
+    /// slot-specific code — the slot's grammatical role is just
+    /// "pattern", same as elsewhere); the body slot fires E0068 if `{`
+    /// is missing, then [`Self::parse_block`] handles its own internal
+    /// recovery.
+    pub(super) fn parse_catch_stmt(&mut self) {
+        self.builder.start_node(SyntaxKind::CatchStmt);
+        self.bump(); // consume `catch`
+        self.expect(SyntaxKind::LParen, "E0066", "expected `(` after `catch`");
+        self.parse_pattern();
+        self.expect(
+            SyntaxKind::RParen,
+            "E0067",
+            "expected `)` to close catch binder",
+        );
+        if self.at(SyntaxKind::LBrace) {
+            self.parse_block();
+        } else {
+            self.emit_error_at_cursor("E0068", "expected `{` to open catch body");
+        }
+        self.builder.finish_node();
+    }
+
+    /// Parse a `defer` statement. Caller asserts the cursor is on the
+    /// `defer` keyword.
+    ///
+    /// Grammar (slice 15):
+    ///
+    /// ```text
+    /// DeferStmt ::= defer Expr ;
+    /// ```
+    ///
+    /// The expression slot uses [`Self::parse_expr`] with `min_bp = 0`,
+    /// so any expression (including the slice-11 block-as-primary
+    /// `{ ... }` form, which is how multi-statement defer bodies are
+    /// written) is accepted. The trailing `;` keeps the statement
+    /// terminator rule uniform with [`Self::parse_let_stmt`]. A missing
+    /// expression after `defer` is named by E0048 (from
+    /// [`Self::parse_primary`]); a missing `;` is named by E0055.
+    pub(super) fn parse_defer_stmt(&mut self) {
+        self.builder.start_node(SyntaxKind::DeferStmt);
+        self.bump(); // consume `defer`
+        self.parse_expr(0);
+        self.expect(
+            SyntaxKind::Semicolon,
+            "E0055",
+            "expected `;` to terminate statement",
+        );
+        self.builder.finish_node();
+    }
+
+    /// Parse a `return` statement. Caller asserts the cursor is on the
+    /// `return` keyword.
+    ///
+    /// Grammar (slice 15):
+    ///
+    /// ```text
+    /// ReturnStmt ::= return Expr? ;
+    /// ```
+    ///
+    /// The expression slot is optional: `return;` is the bare-return
+    /// shorthand for `return ();` per
+    /// [`docs/syntax.md#statements`]. The grammar disambiguates with
+    /// one peek — a `;` immediately after `return` is the bare form;
+    /// anything else parses an expression. First-return-wins semantics
+    /// are a resolver / interpreter concern; the parser only captures
+    /// the syntactic shape. A missing `;` is named by E0055.
+    pub(super) fn parse_return_stmt(&mut self) {
+        self.builder.start_node(SyntaxKind::ReturnStmt);
+        self.bump(); // consume `return`
+        if !self.at(SyntaxKind::Semicolon) {
+            self.parse_expr(0);
+        }
+        self.expect(
+            SyntaxKind::Semicolon,
+            "E0055",
+            "expected `;` to terminate statement",
+        );
+        self.builder.finish_node();
+    }
+
+    /// Parse an `assert` statement. Caller asserts the cursor is on the
+    /// `assert` keyword.
+    ///
+    /// Grammar (slice 15):
+    ///
+    /// ```text
+    /// AssertStmt ::= assert ( Expr ) ;
+    /// ```
+    ///
+    /// The parentheses are mandatory per [`docs/assert.md`] — `assert`
+    /// is a keyword, not a function call, but the surface mirrors a
+    /// call shape so the predicate sits inside parens. The hint slot
+    /// (`assert(p, "explanation")`), the type-narrowing recognizer, and
+    /// the soft/hard policy are deferred to later compiler stages —
+    /// the parser only captures the syntactic shape. A missing
+    /// expression inside the parens is named by E0048; a missing `;`
+    /// is named by E0055.
+    pub(super) fn parse_assert_stmt(&mut self) {
+        self.builder.start_node(SyntaxKind::AssertStmt);
+        self.bump(); // consume `assert`
+        self.expect(SyntaxKind::LParen, "E0064", "expected `(` after `assert`");
+        self.parse_expr(0);
+        self.expect(SyntaxKind::RParen, "E0065", "expected `)` to close assert");
         self.expect(
             SyntaxKind::Semicolon,
             "E0055",
