@@ -232,7 +232,11 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// the slice index in `ck_parser/src/lib.rs` (the per-slice prose
 /// duplicated the per-module docstrings). New worst case is
 /// `ck_parser/src/lib.rs` at 840 lines.
-const MAX_FILE_LOC: usize = 840;
+/// Slice 22 (2026-05-22): tightened from 840 → 831 after replacing the
+/// per-slice bullet list in `ck_parser/src/lib.rs` with a single
+/// pointer to `docs/impl/slices.md` (the canonical place). New worst
+/// case is `ck_parser/src/lib.rs` at 831 lines.
+const MAX_FILE_LOC: usize = 831;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

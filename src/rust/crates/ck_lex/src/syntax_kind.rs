@@ -101,6 +101,7 @@ pub enum SyntaxKind {
     Uses,
     Where,
     When,
+    While,
     With,
 
     // -- Identifiers --
@@ -463,6 +464,20 @@ pub enum SyntaxKind {
     /// another [`IfExpr`] (recursion handles arbitrary-depth chains, no
     /// special `ElseIfBranch` node). Slice 21.
     ElseBranch,
+    /// `while Expr Block` — loop expression that evaluates to `Unit` per
+    /// [syntax.md](../../../../docs/syntax.md). Wired as a
+    /// [`crate::SyntaxKind::Expr`]-style primary in `expr.rs` so it sits in
+    /// the same primary slot as [`IfExpr`] / [`MatchExpr`] / [`Block`] /
+    /// [`LambdaExpr`]; the value is `Unit`, but the *expression* slot is
+    /// uniform — `let _ = while c { step() };` is a syntactically valid
+    /// shape and the type checker rejects misuse instead of the parser. The
+    /// condition is brace-free for the same reason `match`'s scrutinee and
+    /// `for`'s iterable are: `{` is not in the slice-10 postfix/infix
+    /// tables, so the condition parse stops cleanly at the body brace
+    /// without lookahead — one mechanism, four call sites. There is no
+    /// trailing `else`-style slot: the loop's exit condition is the
+    /// condition itself. Slice 22.
+    WhileExpr,
     /// `catch ( Pattern ) Block` — installs a typed error handler for
     /// the remainder of the enclosing lexical scope per
     /// [errors.md](../../../../docs/errors.md#catch--type-directed-handling).

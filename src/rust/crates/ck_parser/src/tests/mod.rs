@@ -27,6 +27,7 @@ mod record_expr;
 mod stmt;
 mod stmt_keywords;
 mod trait_decl;
+mod while_expr;
 
 pub(super) fn parse_str(src: &str) -> ParseOutput {
     parse(FileId(0), lex(FileId(0), src))

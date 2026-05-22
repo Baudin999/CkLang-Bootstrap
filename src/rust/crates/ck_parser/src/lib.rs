@@ -4,22 +4,11 @@
 //! `docs/impl/03-parser.md`; per-slice mechanics in each module's
 //! docstring (`stmt.rs`, `pattern.rs`, `match_expr.rs`, ...).
 //!
-//! Slice index — see `docs/impl/slices.md` for the canonical table and
-//! each per-module docstring for the full mechanics:
-//!
-//! - **Slices 3–9** — module header, top-level item loop, `RecordDecl`, `DataDecl`, `FnDecl`, `TraitDecl`, `ImplDecl` (in `fn_decl.rs` / `trait_decl.rs` / `impl_decl.rs`; remainder in this file).
-//! - **Slice 10** — Pratt expression core in `expr.rs`.
-//! - **Slice 11** — `Block` as primary; `parse_block` wires the slice-10 core into both fn bodies and the primary slot.
-//! - **Slice 12** — `LetStmt` / `ExprStmt` (in `stmt.rs`).
-//! - **Slice 13** — pattern grammar (in `pattern.rs`); subsumes the slice-12 `: TypeExpr` annotation slot via `TypeAssertPattern`.
-//! - **Slice 14** — `MatchExpr` / `MatchArm` / `WhenGuard` (in `match_expr.rs`).
-//! - **Slice 15** — `CatchStmt` / `DeferStmt` / `ReturnStmt` / `AssertStmt` (in `stmt.rs`); E0064..E0068.
-//! - **Slice 16** — `ForStmt` (in `stmt.rs`); E0069..E0071. Closes the parser cascade.
-//! - **Slice 17** — `LambdaExpr` (in `lambda.rs`); E0072..E0074. Opens the expression sub-cascade.
-//! - **Slice 18** — `ListExpr` (`[a, b, c]`, `[]`) in `expr.rs`; E0075.
-//! - **Slice 19** — `RecordExpr` (in `record_expr.rs`); E0076..E0078.
-//! - **Slice 20** — `IndexExpr` (`Receiver [ Expr ]`) in `expr.rs`; E0079.
-//! - **Slice 21** — `IfExpr` / `ElseBranch` (in `if_expr.rs`); E0080..E0081.
+//! Slice index, per-module ownership, and cascade order live in
+//! `docs/impl/slices.md` (canonical) and each module's own docstring
+//! (mechanics). Anything that was duplicated here drifted out of date —
+//! the rule is now: one canonical place per fact, linked from the
+//! others.
 //!
 //! Locked-but-unimplemented top-level keywords (`const`, `effect`,
 //! `test`, `actor`) ship as placeholder parsers: brace-balance to the
@@ -102,6 +91,7 @@
 //! | E0079 | expected `]` to close index expression                           |
 //! | E0080 | expected `{` to open if-body                                     |
 //! | E0081 | expected `{` or `if` after `else`                                |
+//! | E0082 | expected `{` to open while-body                                  |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -835,6 +825,7 @@ mod pattern;
 mod record_expr;
 mod stmt;
 mod trait_decl;
+mod while_expr;
 
 #[cfg(test)]
 mod tests;

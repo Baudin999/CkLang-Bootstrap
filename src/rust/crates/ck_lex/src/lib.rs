@@ -784,6 +784,7 @@ fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"uses" => SyntaxKind::Uses,
         b"where" => SyntaxKind::Where,
         b"when" => SyntaxKind::When,
+        b"while" => SyntaxKind::While,
         b"with" => SyntaxKind::With,
         _ => return None,
     };

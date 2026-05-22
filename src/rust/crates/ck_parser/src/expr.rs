@@ -5,7 +5,8 @@
 //! postfix; slice 20 adds the indexing branch (`Receiver [ Expr ]`) as a
 //! postfix alongside `.` and `(...)`; slice 21 adds the `if Expr Block`
 //! / `else (IfExpr | Block)` branch as a primary (production lives in
-//! `if_expr.rs`).
+//! `if_expr.rs`); slice 22 adds the `while Expr Block` branch as a
+//! primary (production lives in `while_expr.rs`).
 //!
 //! Grammar (locked in `docs/impl/03-parser.md#expression-parsing`):
 //!
@@ -173,6 +174,7 @@ impl Parser {
             SyntaxKind::LBracket => self.parse_list_expr(),
             SyntaxKind::Match => self.parse_match_expr(),
             SyntaxKind::If => self.parse_if_expr(),
+            SyntaxKind::While => self.parse_while_expr(),
             SyntaxKind::Minus => self.parse_unary_expr(),
             SyntaxKind::Not => {
                 // Boolean keyword in prefix position — precedence
