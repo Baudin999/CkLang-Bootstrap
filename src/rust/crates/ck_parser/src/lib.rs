@@ -24,6 +24,14 @@
 //! statements (`ExprStmt`), both terminated by `;`. The remaining
 //! statement keywords (`defer`, `return`, `assert`) arrive in a later
 //! slice per the dependency cascade in `docs/impl/03-parser.md`.
+//! Slice 13 lands the pattern grammar in `pattern.rs`
+//! (`LiteralPattern`, `IdentPattern`, `WildcardPattern`, `ListPattern`,
+//! `ConsPattern` + `PatternArgList` / `FieldPatternList` + `FieldPattern`,
+//! `RestPattern`, `TypeAssertPattern`) and wires the `LetStmt` binding
+//! slot through `parse_pattern`. The slice-12 `: TypeExpr` annotation
+//! slot is subsumed by `TypeAssertPattern` — one mechanism for both
+//! `let x: Int = ...` and match-arm `s: String`. `when` guards are
+//! deferred to slice 14 alongside `MatchArm` (no caller in slice 13).
 //! Slice 11 wires that core
 //! into `parse_block` — `Block` is now `{ Expr? }` rather than a
 //! brace-balanced token bag — and adds `Block` as a primary expression
@@ -88,9 +96,14 @@
 //! | E0050 | expected `)` to close argument list                              |
 //! | E0051 | expected identifier after `.`                                    |
 //! | E0052 | expected identifier after `::`                                   |
-//! | E0053 | expected binding name (identifier) after `let`                   |
+//! | E0053 | expected pattern after `let`                                     |
 //! | E0054 | expected `=` in let binding                                      |
 //! | E0055 | expected `;` to terminate statement                              |
+//! | E0056 | expected pattern                                                 |
+//! | E0057 | expected `]` to close list pattern                               |
+//! | E0058 | expected `)` to close pattern argument list                      |
+//! | E0059 | expected `}` to close field pattern list                         |
+//! | E0060 | expected field name (identifier) or `..` in field pattern        |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -817,6 +830,7 @@ const fn is_trivia(kind: SyntaxKind) -> bool {
 mod expr;
 mod fn_decl;
 mod impl_decl;
+mod pattern;
 mod stmt;
 mod trait_decl;
 

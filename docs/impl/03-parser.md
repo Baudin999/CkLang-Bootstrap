@@ -186,7 +186,40 @@ Patterns appear in `match` arms, `let`-bindings, function parameters, and `catch
 - Record patterns (`Point { x, y }`, `User { name, .. }`) per [../records.md](../records.md).
 - Sum-variant patterns (`Some(x)`, `None`, `FileErr::NotFound`).
 - Type-asserting patterns (`s: String`) per project-cklang memory.
-- `when` guard suffix per [../syntax.md#pattern-guards-with-when](../syntax.md#pattern-guards-with-when).
+- `when` guard suffix per [../syntax.md#pattern-guards-with-when](../syntax.md#pattern-guards-with-when) — lands with `MatchArm` in slice 14, not slice 13: the production has no caller until match arms exist, so wiring it earlier would land unreachable code.
+
+### Slice 13: patterns
+
+Slice 13 ships every pattern production except the `when` guard, and folds the slice-12 `LetStmt` type-annotation slot into the new pattern grammar.
+
+```text
+Pattern        ::= LiteralPattern | WildcardPattern | ListPattern
+                 | ConsPattern    | IdentPattern
+                 (optionally suffixed `: TypeExpr` -> TypeAssertPattern)
+ConsPattern    ::= PathExpr ( PatternArgList | FieldPatternList )?
+PatternArgList ::= ( Pattern (, Pattern)* ,? )
+FieldPatternList::= { FieldPattern (, FieldPattern)* ,? }
+FieldPattern   ::= Ident ( : Pattern )? | RestPattern
+ListPattern    ::= [ ListPatternElem (, ListPatternElem)* ,? ]?
+ListPatternElem::= Pattern | RestPattern
+RestPattern    ::= .. Ident?
+TypeAssertPattern ::= Pattern : TypeExpr        (greedy at top level)
+
+LetStmt        ::= let Pattern = Expr ;         -- slice 13 generalises the slice-12 slot
+```
+
+The disambiguation rules are:
+
+- A single bare `Ident` (no `::`, no `(`, no `{`) is an `IdentPattern`. The parser does not decide whether the name binds or refers to a no-payload variant; the resolver does, via case + scope. The convention from `project_cklang` is PascalCase = type/variant, lowercase = value, but enforcement lives in name resolution, not the parser.
+- An `Ident` followed by `::` (non-turbofish), `(`, or `{` enters `ConsPattern`; its `PathExpr` head is unconditionally wrapped so payload-bearing and payload-less constructor patterns share one AST projection.
+- Turbofish (`::<`) in pattern position is deferred to the same future slice as turbofish in value-position paths; the two-token lookahead matches `parse_path_expr` from slice 10.
+- The `:` separator inside `FieldPattern` (`Point { x: a }`) is consumed by the field-pattern production *before* recursing into the value pattern, so the inner pattern never sees it. Outside a field, top-level `Pattern :` is greedily folded into `TypeAssertPattern`.
+
+The slice-12 `LetStmt ::= let Ident (: TypeExpr)? = Expr ;` collapses into `LetStmt ::= let Pattern = Expr ;`. `let x: Int = 5;` parses as a `LetStmt` containing a `TypeAssertPattern` whose inner is `IdentPattern(x)`. One mechanism (type-asserting patterns) replaces two (binding + annotation), and the resolver continues to see a `TypeExpr` nested under the let — `find_first(LetStmt, TypeExpr)` keeps returning `Some` for the same shapes as before.
+
+E0053 stays at the `let` slot and broadens its message from "expected binding name (identifier) after `let`" to "expected pattern after `let`". The slot's grammatical role is unchanged, only the accepted shape widened. To avoid double-firing with the generic E0056 from `parse_pattern_primary`, `parse_let_stmt` guards the call with `is_pattern_start(...)`: a non-pattern-start token emits E0053 directly and skips `parse_pattern`; a pattern-start token hands off to the pattern parser, which owns its own slot-internal diagnostics.
+
+`when` guard suffix: deferred to slice 14 (see the note in `slices.md` and the row at the top of this section). The production lands with `MatchArm`, where it has a caller.
 
 ## Statements and blocks
 
@@ -229,7 +262,7 @@ The first two are gated on todo items; the last is gated on a precedence enumera
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary).
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary). Slice 12 adds `LetStmt` / `ExprStmt` and their three diagnostics (E0053..E0055). Slice 13 adds the pattern grammar and five new diagnostics (E0056..E0060), and broadens E0053's message from "expected binding name (identifier) after `let`" to "expected pattern after `let`" (the slot's grammatical role didn't change, only the accepted shape).
 
 | Code  | Meaning                                                            | Where emitted                                                                          |
 |-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
@@ -276,9 +309,14 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0050 | expected `)` to close argument list                                | `parse_arg_list` hits Eof or non-`,`/`)` after an argument                              |
 | E0051 | expected identifier after `.`                                      | `parse_postfix` consumes `.` and finds no Ident on the right                            |
 | E0052 | expected identifier after `::`                                     | `parse_path_expr` consumes `::` and finds no Ident on the right                         |
-| E0053 | expected binding name (identifier) after `let`                     | `parse_let_stmt` after consuming `Let` if the next non-trivia token is not Ident       |
-| E0054 | expected `=` in let binding                                        | `parse_let_stmt` after the binding name (and optional `: TypeExpr`) if `=` is missing  |
+| E0053 | expected pattern after `let`                                       | `parse_let_stmt` after consuming `Let` if the cursor is not at a pattern-start token (slice 13 broadened the message; slot unchanged) |
+| E0054 | expected `=` in let binding                                        | `parse_let_stmt` after the pattern if `=` is missing                                   |
 | E0055 | expected `;` to terminate statement                                | `parse_let_stmt` after the RHS expression if `;` is missing (suppressed when RHS failed) |
+| E0056 | expected pattern                                                   | `parse_pattern_primary` cannot find a literal, identifier, `_`, or `[` at the cursor   |
+| E0057 | expected `]` to close list pattern                                 | `parse_list_pattern` hits Eof or non-`,`/`]` after an element                          |
+| E0058 | expected `)` to close pattern argument list                        | `parse_pattern_arg_list` hits Eof or non-`,`/`)` after a pattern                       |
+| E0059 | expected `}` to close field pattern list                           | `parse_field_pattern_list` hits Eof or non-`,`/`}` after a field                       |
+| E0060 | expected field name (identifier) or `..` in field pattern          | `parse_field_pattern_list` sees a non-Ident, non-`..`, non-`}` token mid-body          |
 
 ## Open questions
 

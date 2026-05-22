@@ -71,4 +71,4 @@ SourceFile [0..36]
 
 # expected: diagnostics
 
-error[E0053]: expected binding name (identifier) after `let` [file=/src/MissName.ck bytes=29..29]
+error[E0053]: expected pattern after `let` [file=/src/MissName.ck bytes=29..29]

@@ -116,8 +116,9 @@ SourceFile [0..82]
       [46..48]   Whitespace    "  "
       LetStmt [48..58]
         [48..51]   Let           "let"
-        [51..52]   Whitespace    " "
-        [52..53]   Ident         "x"
+        IdentPattern [51..53]
+          [51..52]   Whitespace    " "
+          [52..53]   Ident         "x"
         [53..54]   Whitespace    " "
         [54..55]   Eq            "="
         PathExpr [55..57]
@@ -128,8 +129,9 @@ SourceFile [0..82]
       [59..61]   Whitespace    "  "
       LetStmt [61..71]
         [61..64]   Let           "let"
-        [64..65]   Whitespace    " "
-        [65..66]   Ident         "y"
+        IdentPattern [64..66]
+          [64..65]   Whitespace    " "
+          [65..66]   Ident         "y"
         [66..67]   Whitespace    " "
         [67..68]   Eq            "="
         PathExpr [68..70]

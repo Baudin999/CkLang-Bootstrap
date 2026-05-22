@@ -1,11 +1,15 @@
-//! Slice-12 productions: block-internal statements.
+//! Slice-12 productions: block-internal statements. Slice 13 generalizes
+//! the [`SyntaxKind::LetStmt`] binding slot from a bare `Ident` to a full
+//! [`crate::Parser::parse_pattern`], folding the previously separate
+//! `: TypeExpr` annotation into a top-level
+//! [`SyntaxKind::TypeAssertPattern`].
 //!
 //! The grammar (locked in `docs/syntax.md#statements`) is
 //!
 //! ```text
 //! Block    ::= { Stmt* Expr? }
 //! Stmt     ::= LetStmt | ExprStmt
-//! LetStmt  ::= let Ident (: TypeExpr)? = Expr ;
+//! LetStmt  ::= let Pattern = Expr ;            -- slice 13
 //! ExprStmt ::= Expr ;
 //! ```
 //!
@@ -18,11 +22,12 @@
 //! the statement branch, so the bare-expression CST shape from slice 11
 //! is unchanged when the block has a trailing expression.
 //!
-//! The binding slot is a bare [`SyntaxKind::Ident`] in slice 12; pattern
-//! binders arrive in slice 13 per the cascade locked 2026-05-21
-//! (`expressions → blocks → statements → patterns → match → catch/defer/
-//! return/assert → for`). Until then, destructuring `let (x, y) = ...`
-//! parses as a let with a missing binding name plus a stray paren-expr.
+//! Slice 13 (patterns) collapsed two slots into one: the slice-12
+//! `Ident (: TypeExpr)?` shape is now `Pattern`, where the type
+//! annotation is a [`SyntaxKind::TypeAssertPattern`] wrapper. The
+//! diagnostic codes for the slot stay stable (E0053..E0055); only
+//! E0053's message broadened to "expected pattern after `let`" — the
+//! slot's grammatical role didn't change, only the accepted shape.
 //!
 //! Productions live in their own file so `fn_decl.rs` stays under the
 //! architectural per-file line cap (R3). The shared cursor / builder /
@@ -32,23 +37,31 @@
 //! `E000X` registry — see the table in the crate root docstring and
 //! `docs/impl/03-parser.md`):
 //!
-//! - **E0053** — expected binding name (identifier) after `let`.
+//! - **E0053** — expected pattern after `let` (slice 13 broadened the
+//!   message from "expected binding name (identifier)").
 //! - **E0054** — expected `=` in let binding.
 //! - **E0055** — expected `;` to terminate statement.
 
 use ck_lex::SyntaxKind;
 
 use crate::Parser;
+use crate::pattern::is_pattern_start;
 
 impl Parser {
     /// Parse a `let` binding statement. Caller asserts the cursor is on
     /// the `let` keyword.
     ///
-    /// Grammar (slice 12):
+    /// Grammar (slice 13):
     ///
     /// ```text
-    /// LetStmt ::= let Ident (: TypeExpr)? = Expr ;
+    /// LetStmt ::= let Pattern = Expr ;
     /// ```
+    ///
+    /// The slice-12 `: TypeExpr` annotation slot is now folded into the
+    /// pattern grammar — `let x: Int = 5;` parses as a [`LetStmt`]
+    /// containing a [`SyntaxKind::TypeAssertPattern`] over an
+    /// [`SyntaxKind::IdentPattern`]. One mechanism (type-asserting
+    /// patterns) instead of two.
     ///
     /// Recovery is intentionally permissive: each slot uses `expect`
     /// (which emits a zero-width `Error` node and a diagnostic on a
@@ -57,21 +70,23 @@ impl Parser {
     /// per-slot diagnostic codes (E0053 / E0054 / E0055) name the
     /// specific missing piece; the surrounding block loop keeps making
     /// progress because `let` itself is always consumed.
+    ///
+    /// E0053 fires *here* (not from [`Self::parse_pattern`]) so the
+    /// message is slot-specific ("expected pattern *after `let`*"
+    /// vs the generic "expected pattern" E0056 the pattern parser
+    /// emits at other call sites). The guard
+    /// [`is_pattern_start`] decides between the two: a non-pattern
+    /// start token means the slot is empty and E0053 owns the
+    /// diagnostic; a pattern start token hands off to
+    /// [`Self::parse_pattern`], which emits its own slot-internal
+    /// diagnostics if the pattern body is malformed.
     pub(super) fn parse_let_stmt(&mut self) {
         self.builder.start_node(SyntaxKind::LetStmt);
         self.bump(); // consume `let`
-        self.expect(
-            SyntaxKind::Ident,
-            "E0053",
-            "expected binding name (identifier) after `let`",
-        );
-        // Optional type annotation: `: TypeExpr`. parse_type_expr emits
-        // E0019 if no identifier follows the `:`; we don't gate on a
-        // distinct code because the slot's grammatical role (type
-        // reference) is identical to the other parse_type_expr call sites.
-        if self.at(SyntaxKind::Colon) {
-            self.bump();
-            self.parse_type_expr();
+        if is_pattern_start(self.current()) {
+            self.parse_pattern();
+        } else {
+            self.emit_error_at_cursor("E0053", "expected pattern after `let`");
         }
         self.expect(SyntaxKind::Eq, "E0054", "expected `=` in let binding");
         self.parse_expr(0);

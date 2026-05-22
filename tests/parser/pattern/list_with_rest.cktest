@@ -1,0 +1,122 @@
+# page: /src/ListRest.ck
+
+mod ListRest
+
+fn head(xs: List) -> Int {
+  let [x, ..rest] = xs;
+  x
+}
+
+# expected: tokens
+
+/src/ListRest.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..12]   Ident         "ListRest"
+  [12..13]   Newline       "\n"
+  [13..14]   Newline       "\n"
+  [14..16]   Fn            "fn"
+  [16..17]   Whitespace    " "
+  [17..21]   Ident         "head"
+  [21..22]   LParen        "("
+  [22..24]   Ident         "xs"
+  [24..25]   Colon         ":"
+  [25..26]   Whitespace    " "
+  [26..30]   Ident         "List"
+  [30..31]   RParen        ")"
+  [31..32]   Whitespace    " "
+  [32..34]   Arrow         "->"
+  [34..35]   Whitespace    " "
+  [35..38]   Ident         "Int"
+  [38..39]   Whitespace    " "
+  [39..40]   LBrace        "{"
+  [40..41]   Newline       "\n"
+  [41..43]   Whitespace    "  "
+  [43..46]   Let           "let"
+  [46..47]   Whitespace    " "
+  [47..48]   LBracket      "["
+  [48..49]   Ident         "x"
+  [49..50]   Comma         ","
+  [50..51]   Whitespace    " "
+  [51..53]   DotDot        ".."
+  [53..57]   Ident         "rest"
+  [57..58]   RBracket      "]"
+  [58..59]   Whitespace    " "
+  [59..60]   Eq            "="
+  [60..61]   Whitespace    " "
+  [61..63]   Ident         "xs"
+  [63..64]   Semicolon     ";"
+  [64..65]   Newline       "\n"
+  [65..67]   Whitespace    "  "
+  [67..68]   Ident         "x"
+  [68..69]   Newline       "\n"
+  [69..70]   RBrace        "}"
+  [70..71]   Newline       "\n"
+  [71..71]   Eof
+
+# expected: cst
+
+/src/ListRest.ck:
+SourceFile [0..71]
+  ModuleHeader [0..12]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..12]   Ident         "ListRest"
+  [12..13]   Newline       "\n"
+  [13..14]   Newline       "\n"
+  FnDecl [14..70]
+    [14..16]   Fn            "fn"
+    [16..17]   Whitespace    " "
+    [17..21]   Ident         "head"
+    ParamList [21..31]
+      [21..22]   LParen        "("
+      Param [22..30]
+        [22..24]   Ident         "xs"
+        [24..25]   Colon         ":"
+        [25..26]   Whitespace    " "
+        TypeExpr [26..30]
+          TypePath [26..30]
+            [26..30]   Ident         "List"
+      [30..31]   RParen        ")"
+    ReturnType [31..38]
+      [31..32]   Whitespace    " "
+      [32..34]   Arrow         "->"
+      [34..35]   Whitespace    " "
+      TypeExpr [35..38]
+        TypePath [35..38]
+          [35..38]   Ident         "Int"
+    Block [38..70]
+      [38..39]   Whitespace    " "
+      [39..40]   LBrace        "{"
+      [40..41]   Newline       "\n"
+      [41..43]   Whitespace    "  "
+      LetStmt [43..64]
+        [43..46]   Let           "let"
+        ListPattern [46..58]
+          [46..47]   Whitespace    " "
+          [47..48]   LBracket      "["
+          IdentPattern [48..49]
+            [48..49]   Ident         "x"
+          [49..50]   Comma         ","
+          [50..51]   Whitespace    " "
+          RestPattern [51..57]
+            [51..53]   DotDot        ".."
+            [53..57]   Ident         "rest"
+          [57..58]   RBracket      "]"
+        [58..59]   Whitespace    " "
+        [59..60]   Eq            "="
+        PathExpr [60..63]
+          [60..61]   Whitespace    " "
+          [61..63]   Ident         "xs"
+        [63..64]   Semicolon     ";"
+      [64..65]   Newline       "\n"
+      [65..67]   Whitespace    "  "
+      PathExpr [67..68]
+        [67..68]   Ident         "x"
+      [68..69]   Newline       "\n"
+      [69..70]   RBrace        "}"
+  [70..71]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

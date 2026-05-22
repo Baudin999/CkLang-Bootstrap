@@ -185,7 +185,13 @@ impl Parser {
     /// `Ident (:: Ident)*` in value position. Stops at `::<` (turbofish
     /// is deferred to a later slice) and at any other non-`::Ident`
     /// continuation.
-    fn parse_path_expr(&mut self) {
+    ///
+    /// `pub(super)` so the slice-13 pattern parser (`pattern.rs`) can
+    /// reuse it for [`SyntaxKind::ConsPattern`] heads: a constructor
+    /// pattern's path has the same `Ident (:: Ident)*` shape as a
+    /// value-position path, and re-implementing the production would
+    /// split the grammatical contract across two files.
+    pub(super) fn parse_path_expr(&mut self) {
         self.builder.start_node(SyntaxKind::PathExpr);
         self.bump(); // leading Ident (validated by caller)
         loop {

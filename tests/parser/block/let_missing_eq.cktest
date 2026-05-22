@@ -58,8 +58,9 @@ SourceFile [0..34]
       [21..23]   Whitespace    "  "
       LetStmt [23..31]
         [23..26]   Let           "let"
-        [26..27]   Whitespace    " "
-        [27..28]   Ident         "x"
+        IdentPattern [26..28]
+          [26..27]   Whitespace    " "
+          [27..28]   Ident         "x"
         Error [28..28]
         Literal [28..30]
           [28..29]   Whitespace    " "

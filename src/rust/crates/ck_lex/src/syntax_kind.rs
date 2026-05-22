@@ -272,16 +272,96 @@ pub enum SyntaxKind {
     /// operators are intentionally excluded and emit E0047 until their
     /// precedence is enumerated in syntax.md.
     BinaryExpr,
-    /// `let Ident (: TypeExpr)? = Expr ;` binding statement
+    /// `let Pattern = Expr ;` binding statement
     /// ([syntax.md#statements](../../../../docs/syntax.md#statements)).
-    /// Slice 12. The binding slot is a bare `Ident` until patterns land
-    /// (next slice in the cascade); the trailing `;` is mandatory.
+    /// Slice 12 shipped the slot as a bare `Ident` with an optional
+    /// `: TypeExpr` annotation; slice 13 generalized both into the
+    /// pattern grammar — `let x: Int = 5;` is now a [`LetStmt`]
+    /// containing a [`TypeAssertPattern`], and `let Point { x, y } = p;`
+    /// is a [`LetStmt`] containing a [`ConsPattern`]. The trailing `;`
+    /// is mandatory.
     LetStmt,
     /// `Expr ;` expression statement inside a [`Block`]. The trailing
     /// `;` distinguishes an expression statement from the block's
     /// trailing-expression slot (which has no `;` and is the implicit
     /// return). Slice 12.
     ExprStmt,
+    /// One literal in pattern position: `IntLit`, `FloatLit`, `StringLit`,
+    /// `CharLit`, `TrueKw`, or `FalseKw`. Wrapping every literal in one
+    /// pattern node mirrors how the expression side wraps literals in
+    /// [`Literal`] — consumers walk the pattern tree with one accessor
+    /// regardless of the underlying token. Slice 13.
+    LiteralPattern,
+    /// Single bare `Ident` in pattern position. Covers both name bindings
+    /// (`let x = ...`) and no-payload variant references (`None`,
+    /// `EmptyString`); the resolver disambiguates by case + scope. Slice
+    /// 13. Multi-segment paths (`FileErr::NotFound`) parse as a
+    /// [`ConsPattern`] with a multi-segment [`PathExpr`] head and no
+    /// payload — the wrapper is unconditional so payload-bearing and
+    /// path-only constructor patterns share one AST projection.
+    IdentPattern,
+    /// `_` in pattern position per
+    /// [syntax.md#the-wildcard-_](../../../../docs/syntax.md#the-wildcard-_).
+    /// Slice 13. The wildcard's pattern node is distinct from the
+    /// future type-position wildcard so a single AST visitor walks
+    /// "all pattern wildcards" without crossing into type expressions.
+    WildcardPattern,
+    /// `[ ListPatternElem (, ListPatternElem)* ,? ]?` — Haskell-style
+    /// list pattern per
+    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns).
+    /// Empty form `[]` is well-formed and matches the empty list.
+    /// Elements are either ordinary [`Pattern`]-shaped nodes or
+    /// [`RestPattern`]s; up to one `RestPattern` is conventionally
+    /// well-formed but the parser does not enforce uniqueness — that
+    /// check belongs to the resolver / pattern checker. Slice 13.
+    ListPattern,
+    /// Constructor pattern: a [`PathExpr`] head optionally followed by a
+    /// [`PatternArgList`] (`Some(x)`, positional variant) or a
+    /// [`FieldPatternList`] (`Point { x, y }`, record-shaped). A
+    /// payload-less form (`None`, `FileErr::NotFound`) is also a
+    /// `ConsPattern` whenever the path has more than one segment; a
+    /// single-segment payload-less form parses as [`IdentPattern`]
+    /// because the parser cannot distinguish a binding from a
+    /// no-payload variant on syntax alone. Slice 13. The same shape
+    /// covers record-construction-style patterns and named-field
+    /// variant patterns: the design from
+    /// [records.md#shared-field-syntax](../../../../docs/records.md#shared-field-syntax)
+    /// is one structured-field syntax across the language.
+    ConsPattern,
+    /// `( Pattern (, Pattern)* ,? )` payload on a positional
+    /// [`ConsPattern`]. Wrapped in its own node so the AST projection's
+    /// `args()` accessor has one span to point at — mirrors
+    /// [`ArgList`] for calls and [`ParamList`] for declarations. Slice 13.
+    PatternArgList,
+    /// `{ FieldPattern (, FieldPattern)* ,? }` payload on a named-field
+    /// [`ConsPattern`]. The `..` rest sigil appears as a [`RestPattern`]
+    /// inside this list, matching the design from
+    /// [records.md#deconstruction](../../../../docs/records.md#deconstruction).
+    /// Slice 13.
+    FieldPatternList,
+    /// One slot inside a [`FieldPatternList`]: either `Ident` (pun
+    /// shorthand — the field's value-pattern is a fresh binding of the
+    /// same name) or `Ident : Pattern` (explicit binding with a nested
+    /// pattern). The pun form mirrors the construction-side shorthand
+    /// from [records.md#pun-shorthand](../../../../docs/records.md#pun-shorthand).
+    /// Slice 13.
+    FieldPattern,
+    /// `..` (possibly with a trailing binder `..xs`) — the rest sigil
+    /// used inside [`ListPattern`] and [`FieldPatternList`]. One sigil,
+    /// one job ("everything else here"), per the cross-pattern
+    /// consistency rule in
+    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns).
+    /// Slice 13.
+    RestPattern,
+    /// `Pattern : TypeExpr` — type-asserting pattern per the design
+    /// referenced from [03-parser.md · Pattern parsing](../../../../docs/impl/03-parser.md#pattern-parsing).
+    /// Greedy at top-level pattern positions; inside a
+    /// [`FieldPattern`] the `:` is the field separator (consumed before
+    /// the value pattern is parsed), so the inner pattern never sees
+    /// it. Slice 13 subsumes the slice-12 [`LetStmt`] `: TypeExpr`
+    /// annotation slot — one mechanism (type-asserting patterns)
+    /// instead of two.
+    TypeAssertPattern,
 
     // -- Error / sentinel --
     /// The `Error` variant is *intentionally* shared between token-error

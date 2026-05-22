@@ -78,13 +78,15 @@ SourceFile [0..51]
       [27..29]   Whitespace    "  "
       LetStmt [29..44]
         [29..32]   Let           "let"
-        [32..33]   Whitespace    " "
-        [33..34]   Ident         "x"
-        [34..35]   Colon         ":"
-        [35..36]   Whitespace    " "
-        TypeExpr [36..39]
-          TypePath [36..39]
-            [36..39]   Ident         "Int"
+        TypeAssertPattern [32..39]
+          IdentPattern [32..34]
+            [32..33]   Whitespace    " "
+            [33..34]   Ident         "x"
+          [34..35]   Colon         ":"
+          [35..36]   Whitespace    " "
+          TypeExpr [36..39]
+            TypePath [36..39]
+              [36..39]   Ident         "Int"
         [39..40]   Whitespace    " "
         [40..41]   Eq            "="
         Literal [41..43]
