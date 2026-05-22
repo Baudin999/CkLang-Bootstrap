@@ -17,6 +17,7 @@ mod data_decl;
 mod expr;
 mod fn_decl;
 mod impl_decl;
+mod match_expr;
 mod pattern;
 mod stmt;
 mod trait_decl;

@@ -1,0 +1,95 @@
+# page: /src/EmptyMatch.ck
+
+mod EmptyMatch
+
+fn nothing(x: Int) -> Unit {
+  match x {}
+}
+
+# expected: tokens
+
+/src/EmptyMatch.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..14]   Ident         "EmptyMatch"
+  [14..15]   Newline       "\n"
+  [15..16]   Newline       "\n"
+  [16..18]   Fn            "fn"
+  [18..19]   Whitespace    " "
+  [19..26]   Ident         "nothing"
+  [26..27]   LParen        "("
+  [27..28]   Ident         "x"
+  [28..29]   Colon         ":"
+  [29..30]   Whitespace    " "
+  [30..33]   Ident         "Int"
+  [33..34]   RParen        ")"
+  [34..35]   Whitespace    " "
+  [35..37]   Arrow         "->"
+  [37..38]   Whitespace    " "
+  [38..42]   Ident         "Unit"
+  [42..43]   Whitespace    " "
+  [43..44]   LBrace        "{"
+  [44..45]   Newline       "\n"
+  [45..47]   Whitespace    "  "
+  [47..52]   Match         "match"
+  [52..53]   Whitespace    " "
+  [53..54]   Ident         "x"
+  [54..55]   Whitespace    " "
+  [55..56]   LBrace        "{"
+  [56..57]   RBrace        "}"
+  [57..58]   Newline       "\n"
+  [58..59]   RBrace        "}"
+  [59..60]   Newline       "\n"
+  [60..60]   Eof
+
+# expected: cst
+
+/src/EmptyMatch.ck:
+SourceFile [0..60]
+  ModuleHeader [0..14]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..14]   Ident         "EmptyMatch"
+  [14..15]   Newline       "\n"
+  [15..16]   Newline       "\n"
+  FnDecl [16..59]
+    [16..18]   Fn            "fn"
+    [18..19]   Whitespace    " "
+    [19..26]   Ident         "nothing"
+    ParamList [26..34]
+      [26..27]   LParen        "("
+      Param [27..33]
+        [27..28]   Ident         "x"
+        [28..29]   Colon         ":"
+        [29..30]   Whitespace    " "
+        TypeExpr [30..33]
+          TypePath [30..33]
+            [30..33]   Ident         "Int"
+      [33..34]   RParen        ")"
+    ReturnType [34..42]
+      [34..35]   Whitespace    " "
+      [35..37]   Arrow         "->"
+      [37..38]   Whitespace    " "
+      TypeExpr [38..42]
+        TypePath [38..42]
+          [38..42]   Ident         "Unit"
+    Block [42..59]
+      [42..43]   Whitespace    " "
+      [43..44]   LBrace        "{"
+      [44..45]   Newline       "\n"
+      [45..47]   Whitespace    "  "
+      MatchExpr [47..57]
+        [47..52]   Match         "match"
+        PathExpr [52..54]
+          [52..53]   Whitespace    " "
+          [53..54]   Ident         "x"
+        [54..55]   Whitespace    " "
+        [55..56]   LBrace        "{"
+        [56..57]   RBrace        "}"
+      [57..58]   Newline       "\n"
+      [58..59]   RBrace        "}"
+  [59..60]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

@@ -1,0 +1,142 @@
+# page: /src/MatchMissingArrow.ck
+
+mod MatchMissingArrow
+
+fn broken(x: Option) -> Int {
+  match x {
+    Some(y) y
+    None -> 0
+  }
+}
+
+# expected: tokens
+
+/src/MatchMissingArrow.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..21]   Ident         "MatchMissingArrow"
+  [21..22]   Newline       "\n"
+  [22..23]   Newline       "\n"
+  [23..25]   Fn            "fn"
+  [25..26]   Whitespace    " "
+  [26..32]   Ident         "broken"
+  [32..33]   LParen        "("
+  [33..34]   Ident         "x"
+  [34..35]   Colon         ":"
+  [35..36]   Whitespace    " "
+  [36..42]   Ident         "Option"
+  [42..43]   RParen        ")"
+  [43..44]   Whitespace    " "
+  [44..46]   Arrow         "->"
+  [46..47]   Whitespace    " "
+  [47..50]   Ident         "Int"
+  [50..51]   Whitespace    " "
+  [51..52]   LBrace        "{"
+  [52..53]   Newline       "\n"
+  [53..55]   Whitespace    "  "
+  [55..60]   Match         "match"
+  [60..61]   Whitespace    " "
+  [61..62]   Ident         "x"
+  [62..63]   Whitespace    " "
+  [63..64]   LBrace        "{"
+  [64..65]   Newline       "\n"
+  [65..69]   Whitespace    "    "
+  [69..73]   Ident         "Some"
+  [73..74]   LParen        "("
+  [74..75]   Ident         "y"
+  [75..76]   RParen        ")"
+  [76..77]   Whitespace    " "
+  [77..78]   Ident         "y"
+  [78..79]   Newline       "\n"
+  [79..83]   Whitespace    "    "
+  [83..87]   Ident         "None"
+  [87..88]   Whitespace    " "
+  [88..90]   Arrow         "->"
+  [90..91]   Whitespace    " "
+  [91..92]   IntLit        "0"
+  [92..93]   Newline       "\n"
+  [93..95]   Whitespace    "  "
+  [95..96]   RBrace        "}"
+  [96..97]   Newline       "\n"
+  [97..98]   RBrace        "}"
+  [98..99]   Newline       "\n"
+  [99..99]   Eof
+
+# expected: cst
+
+/src/MatchMissingArrow.ck:
+SourceFile [0..99]
+  ModuleHeader [0..21]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..21]   Ident         "MatchMissingArrow"
+  [21..22]   Newline       "\n"
+  [22..23]   Newline       "\n"
+  FnDecl [23..98]
+    [23..25]   Fn            "fn"
+    [25..26]   Whitespace    " "
+    [26..32]   Ident         "broken"
+    ParamList [32..43]
+      [32..33]   LParen        "("
+      Param [33..42]
+        [33..34]   Ident         "x"
+        [34..35]   Colon         ":"
+        [35..36]   Whitespace    " "
+        TypeExpr [36..42]
+          TypePath [36..42]
+            [36..42]   Ident         "Option"
+      [42..43]   RParen        ")"
+    ReturnType [43..50]
+      [43..44]   Whitespace    " "
+      [44..46]   Arrow         "->"
+      [46..47]   Whitespace    " "
+      TypeExpr [47..50]
+        TypePath [47..50]
+          [47..50]   Ident         "Int"
+    Block [50..98]
+      [50..51]   Whitespace    " "
+      [51..52]   LBrace        "{"
+      [52..53]   Newline       "\n"
+      [53..55]   Whitespace    "  "
+      MatchExpr [55..96]
+        [55..60]   Match         "match"
+        PathExpr [60..62]
+          [60..61]   Whitespace    " "
+          [61..62]   Ident         "x"
+        [62..63]   Whitespace    " "
+        [63..64]   LBrace        "{"
+        [64..65]   Newline       "\n"
+        [65..69]   Whitespace    "    "
+        MatchArm [69..78]
+          ConsPattern [69..76]
+            PathExpr [69..73]
+              [69..73]   Ident         "Some"
+            PatternArgList [73..76]
+              [73..74]   LParen        "("
+              IdentPattern [74..75]
+                [74..75]   Ident         "y"
+              [75..76]   RParen        ")"
+          [76..77]   Whitespace    " "
+          Error [77..77]
+          PathExpr [77..78]
+            [77..78]   Ident         "y"
+        [78..79]   Newline       "\n"
+        [79..83]   Whitespace    "    "
+        MatchArm [83..92]
+          IdentPattern [83..87]
+            [83..87]   Ident         "None"
+          [87..88]   Whitespace    " "
+          [88..90]   Arrow         "->"
+          Literal [90..92]
+            [90..91]   Whitespace    " "
+            [91..92]   IntLit        "0"
+        [92..93]   Newline       "\n"
+        [93..95]   Whitespace    "  "
+        [95..96]   RBrace        "}"
+      [96..97]   Newline       "\n"
+      [97..98]   RBrace        "}"
+  [98..99]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0063]: expected `->` in match arm [file=/src/MatchMissingArrow.ck bytes=77..77]

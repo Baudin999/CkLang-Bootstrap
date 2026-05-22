@@ -362,6 +362,31 @@ pub enum SyntaxKind {
     /// annotation slot — one mechanism (type-asserting patterns)
     /// instead of two.
     TypeAssertPattern,
+    /// `match Expr { MatchArm* }` expression
+    /// ([syntax.md#pattern-guards-with-when](../../../../docs/syntax.md#pattern-guards-with-when),
+    /// match arms in the worked examples throughout `syntax.md`).
+    /// Slice 14 adds match as a primary expression so it composes with
+    /// the slice-10 Pratt operators (`match x {} + 1` parses as
+    /// `BinaryExpr(MatchExpr, +, Literal)` per the uniform "every
+    /// expression form is a primary" rule). The scrutinee is parsed via
+    /// [`crate::SyntaxKind::Expr`]-style `parse_expr(0)`; arms are the
+    /// only allowed body content.
+    MatchExpr,
+    /// One arm inside a [`MatchExpr`] body. Shape is
+    /// `Pattern WhenGuard? -> Expr ,?` — the trailing comma is optional
+    /// for the last arm (and on every arm in v0; uniform with how every
+    /// other list in the language treats trailing commas). The arrow
+    /// uses the same `Arrow` token as `fn` return types (`->`); the
+    /// arm body is any expression. Slice 14.
+    MatchArm,
+    /// `when Expr` predicate suffix on a [`MatchArm`]
+    /// ([syntax.md#pattern-guards-with-when](../../../../docs/syntax.md#pattern-guards-with-when)).
+    /// Parsed as part of [`MatchArm`] — the production has no caller
+    /// outside match arms today (let-bindings cannot carry a guard).
+    /// The guard expression is observation-free per the design doc, but
+    /// effect enforcement is a resolver / type-checker concern; the
+    /// parser only captures the syntactic shape. Slice 14.
+    WhenGuard,
 
     // -- Error / sentinel --
     /// The `Error` variant is *intentionally* shared between token-error

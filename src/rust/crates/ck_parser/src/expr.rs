@@ -151,6 +151,7 @@ impl Parser {
             SyntaxKind::Ident => self.parse_path_expr(),
             SyntaxKind::LParen => self.parse_paren_expr(),
             SyntaxKind::LBrace => self.parse_block(),
+            SyntaxKind::Match => self.parse_match_expr(),
             SyntaxKind::Minus => self.parse_unary_expr(),
             SyntaxKind::Not => {
                 // Boolean keyword in prefix position — precedence

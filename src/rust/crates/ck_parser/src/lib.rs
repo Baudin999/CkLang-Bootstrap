@@ -32,6 +32,12 @@
 //! slot is subsumed by `TypeAssertPattern` — one mechanism for both
 //! `let x: Int = ...` and match-arm `s: String`. `when` guards are
 //! deferred to slice 14 alongside `MatchArm` (no caller in slice 13).
+//! Slice 14 lands the match grammar (`MatchExpr`, `MatchArm`,
+//! `WhenGuard`) in `match_expr.rs` and wires `match` in as a primary
+//! branch of the slice-10 Pratt parser. The scrutinee parses via
+//! `parse_expr(0)`; arms reuse the slice-13 `parse_pattern` and the
+//! slice-10 expression parser, so the production is small — three node
+//! kinds and three diagnostics (E0061..E0063).
 //! Slice 11 wires that core
 //! into `parse_block` — `Block` is now `{ Expr? }` rather than a
 //! brace-balanced token bag — and adds `Block` as a primary expression
@@ -104,6 +110,9 @@
 //! | E0058 | expected `)` to close pattern argument list                      |
 //! | E0059 | expected `}` to close field pattern list                         |
 //! | E0060 | expected field name (identifier) or `..` in field pattern        |
+//! | E0061 | expected `{` to open match body                                  |
+//! | E0062 | expected `}` to close match body                                 |
+//! | E0063 | expected `->` in match arm                                       |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -830,6 +839,7 @@ const fn is_trivia(kind: SyntaxKind) -> bool {
 mod expr;
 mod fn_decl;
 mod impl_decl;
+mod match_expr;
 mod pattern;
 mod stmt;
 mod trait_decl;

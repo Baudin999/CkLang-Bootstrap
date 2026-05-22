@@ -123,45 +123,75 @@ SourceFile [0..149]
       [47..48]   LBrace        "{"
       [48..49]   Newline       "\n"
       [49..51]   Whitespace    "  "
-      Error [51..51]
-      Error [51..146]
+      MatchExpr [51..146]
         [51..56]   Match         "match"
-        [56..57]   Whitespace    " "
-        [57..59]   Ident         "xs"
+        PathExpr [56..59]
+          [56..57]   Whitespace    " "
+          [57..59]   Ident         "xs"
         [59..60]   Whitespace    " "
         [60..61]   LBrace        "{"
         [61..62]   Newline       "\n"
         [62..66]   Whitespace    "    "
-        [66..67]   LBracket      "["
-        [67..68]   RBracket      "]"
-        [68..78]   Whitespace    "          "
-        [78..80]   FatArrow      "=>"
+        MatchArm [66..78]
+          ListPattern [66..68]
+            [66..67]   LBracket      "["
+            [67..68]   RBracket      "]"
+          [68..78]   Whitespace    "          "
+          Error [78..78]
+          Error [78..78]
+        Error [78..80]
+          [78..80]   FatArrow      "=>"
         [80..81]   Whitespace    " "
-        [81..88]   StringLit     "\"empty\""
-        [88..89]   Newline       "\n"
-        [89..93]   Whitespace    "    "
-        [93..94]   LBracket      "["
-        [94..95]   Ident         "x"
-        [95..96]   RBracket      "]"
-        [96..105]   Whitespace    "         "
-        [105..107]   FatArrow      "=>"
+        MatchArm [81..93]
+          LiteralPattern [81..88]
+            [81..88]   StringLit     "\"empty\""
+          [88..89]   Newline       "\n"
+          [89..93]   Whitespace    "    "
+          Error [93..93]
+          Error [93..93]
+        MatchArm [93..105]
+          ListPattern [93..96]
+            [93..94]   LBracket      "["
+            IdentPattern [94..95]
+              [94..95]   Ident         "x"
+            [95..96]   RBracket      "]"
+          [96..105]   Whitespace    "         "
+          Error [105..105]
+          Error [105..105]
+        Error [105..107]
+          [105..107]   FatArrow      "=>"
         [107..108]   Whitespace    " "
-        [108..116]   StringLit     "\"single\""
-        [116..117]   Newline       "\n"
-        [117..121]   Whitespace    "    "
-        [121..122]   LBracket      "["
-        [122..123]   Ident         "x"
-        [123..124]   Comma         ","
-        [124..125]   Whitespace    " "
-        [125..127]   DotDot        ".."
-        [127..131]   Ident         "rest"
-        [131..132]   RBracket      "]"
-        [132..133]   Whitespace    " "
-        [133..135]   FatArrow      "=>"
+        MatchArm [108..121]
+          LiteralPattern [108..116]
+            [108..116]   StringLit     "\"single\""
+          [116..117]   Newline       "\n"
+          [117..121]   Whitespace    "    "
+          Error [121..121]
+          Error [121..121]
+        MatchArm [121..133]
+          ListPattern [121..132]
+            [121..122]   LBracket      "["
+            IdentPattern [122..123]
+              [122..123]   Ident         "x"
+            [123..124]   Comma         ","
+            [124..125]   Whitespace    " "
+            RestPattern [125..131]
+              [125..127]   DotDot        ".."
+              [127..131]   Ident         "rest"
+            [131..132]   RBracket      "]"
+          [132..133]   Whitespace    " "
+          Error [133..133]
+          Error [133..133]
+        Error [133..135]
+          [133..135]   FatArrow      "=>"
         [135..136]   Whitespace    " "
-        [136..142]   StringLit     "\"many\""
-        [142..143]   Newline       "\n"
-        [143..145]   Whitespace    "  "
+        MatchArm [136..145]
+          LiteralPattern [136..142]
+            [136..142]   StringLit     "\"many\""
+          [142..143]   Newline       "\n"
+          [143..145]   Whitespace    "  "
+          Error [145..145]
+          Error [145..145]
         [145..146]   RBrace        "}"
       [146..147]   Newline       "\n"
       [147..148]   RBrace        "}"
@@ -169,4 +199,18 @@ SourceFile [0..149]
 
 # expected: diagnostics
 
-error[E0048]: expected expression [file=/src/main.ck bytes=51..51]
+error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=78..78]
+error[E0048]: expected expression [file=/src/main.ck bytes=78..78]
+error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=78..78]
+error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=93..93]
+error[E0048]: expected expression [file=/src/main.ck bytes=93..93]
+error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=105..105]
+error[E0048]: expected expression [file=/src/main.ck bytes=105..105]
+error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=105..105]
+error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=121..121]
+error[E0048]: expected expression [file=/src/main.ck bytes=121..121]
+error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=133..133]
+error[E0048]: expected expression [file=/src/main.ck bytes=133..133]
+error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=133..133]
+error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=145..145]
+error[E0048]: expected expression [file=/src/main.ck bytes=145..145]

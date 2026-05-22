@@ -66,7 +66,7 @@ Two-token lookahead is the upper bound. The parser never peeks further.
 
 ## Expression parsing
 
-Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Slice 10 locks the value-expression core needed to make function bodies parseable; slice 11 wires that core into `Block` bodies and adds `Block` as a primary expression. Richer forms (lambdas, list/record literals, turbofish in value position, `if`/`while`/`for`/`match`) arrive in later slices per the dependency cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`).
+Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Slice 10 locks the value-expression core needed to make function bodies parseable; slice 11 wires that core into `Block` bodies and adds `Block` as a primary expression; slice 14 adds `match` as a primary expression. Richer forms (lambdas, list / record literals, turbofish in value position, `if` / `while` / `for`) arrive in later slices per the dependency cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`).
 
 ### Slice 10: locked surface
 
@@ -125,6 +125,32 @@ Recovery in `parse_let_stmt` is per-slot via `expect`:
 - **Missing `;`** (`let x = 1\n  x`) — E0055 at the next non-trivia token; the block's loop re-enters, parses `x` as the trailing expression, closes the block. One diagnostic per mistake.
 
 `parse_let_stmt` always consumes the leading `let` token, so the block loop is guaranteed to make progress even on a malformed binding. The slice-10/11 cascading-suppression invariant ("when the inner production made no progress, suppress the outer 'expected closer' diagnostic") is preserved unchanged.
+
+### Slice 14: match
+
+Slice 14 lands `MatchExpr`, `MatchArm`, and the `when` guard. `match` is wired in as a Pratt primary so it composes with the slice-10 binary / postfix operators — `match x {} + 1` parses as `BinaryExpr(MatchExpr, +, Literal)` for free, mirroring how `Block` became a primary in slice 11.
+
+```text
+MatchExpr ::= match Expr { MatchArm* }
+MatchArm  ::= Pattern WhenGuard? -> Expr ,?
+WhenGuard ::= when Expr
+```
+
+The grammar is small because slice 14 reuses every existing production:
+
+- **Scrutinee** — `parse_expr(0)`. `{` is not in the slice-10 postfix / infix tables, so the scrutinee parse stops cleanly at the body brace without lookahead. The slice-11 block-as-primary form (`{ x }`) still works as a scrutinee — it gets consumed as a primary, and the body brace that follows is then a separate token.
+- **Arm body** — `parse_expr(0)`. Termination is the same Pratt rule: the body ends at the first non-infix token after its trailing primary. `,`, `}`, and any pattern-start token (the next arm's `Ident` / literal / `[` / `_`) are not infix operators, so a comma-less arm list and a trailing-comma arm list parse identically. One mechanism handles both styles.
+- **Pattern** — `parse_pattern` from slice 13. The slice-13 greedy `: TypeExpr` suffix folds before the arm's `->` is reached, so `s: String -> ...` parses as `MatchArm(TypeAssertPattern(IdentPattern(s), TypeExpr(String)), ->, Expr)` for free.
+- **Guard** — `parse_expr(0)` inside a `WhenGuard` wrapper. `->` is not an infix operator (and `Arrow` is its own token), so the guard parse stops cleanly at the arm's `->` without lookahead. Effect enforcement on the guard ("predicates must be observation-free") is a resolver / type-checker concern; the parser only captures the syntactic shape.
+
+Recovery is per-slot via the existing `expect` / cursor-span machinery:
+
+- **Missing `{` after the scrutinee** — E0061 at the cursor; the `MatchExpr` closes without a body. Surrounding block recovery handles trailing junk via the slice-11 brace-balance scan.
+- **Missing `}` to close the body, or trailing-junk inside the body** — E0062 at the offending position; the offending token is wrapped in an `Error` node and the loop continues so multi-error recovery works.
+- **Missing `->` between pattern (+ optional guard) and arm body** — E0063 via `expect`; the body expression still parses so downstream stages see a well-shaped arm.
+- **Missing expression after `when` or `->`** — the generic E0048 from `parse_primary`; no slot-specific code, mirroring slice 12 / 13's treatment of missing-RHS slots.
+
+The `when` guard suffix listed in the [pattern-parsing section](#pattern-parsing) lands here, not in slice 13: slice 13 had no caller for a guard (let-bindings cannot carry one), so the production was deferred one slice to keep the grammar closed at every cascade step.
 
 ### Pratt precedence table
 
@@ -186,7 +212,7 @@ Patterns appear in `match` arms, `let`-bindings, function parameters, and `catch
 - Record patterns (`Point { x, y }`, `User { name, .. }`) per [../records.md](../records.md).
 - Sum-variant patterns (`Some(x)`, `None`, `FileErr::NotFound`).
 - Type-asserting patterns (`s: String`) per project-cklang memory.
-- `when` guard suffix per [../syntax.md#pattern-guards-with-when](../syntax.md#pattern-guards-with-when) — lands with `MatchArm` in slice 14, not slice 13: the production has no caller until match arms exist, so wiring it earlier would land unreachable code.
+- `when` guard suffix per [../syntax.md#pattern-guards-with-when](../syntax.md#pattern-guards-with-when) — landed with `MatchArm` in slice 14, not slice 13: the production has no caller outside match arms, so wiring it earlier would have landed unreachable code. See [Slice 14](#slice-14-match).
 
 ### Slice 13: patterns
 
@@ -262,7 +288,7 @@ The first two are gated on todo items; the last is gated on a precedence enumera
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary). Slice 12 adds `LetStmt` / `ExprStmt` and their three diagnostics (E0053..E0055). Slice 13 adds the pattern grammar and five new diagnostics (E0056..E0060), and broadens E0053's message from "expected binding name (identifier) after `let`" to "expected pattern after `let`" (the slot's grammatical role didn't change, only the accepted shape).
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary). Slice 12 adds `LetStmt` / `ExprStmt` and their three diagnostics (E0053..E0055). Slice 13 adds the pattern grammar and five new diagnostics (E0056..E0060), and broadens E0053's message from "expected binding name (identifier) after `let`" to "expected pattern after `let`" (the slot's grammatical role didn't change, only the accepted shape). Slice 14 adds the `MatchExpr` / `MatchArm` / `WhenGuard` grammar and three new diagnostics (E0061..E0063).
 
 | Code  | Meaning                                                            | Where emitted                                                                          |
 |-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
@@ -317,6 +343,9 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0058 | expected `)` to close pattern argument list                        | `parse_pattern_arg_list` hits Eof or non-`,`/`)` after a pattern                       |
 | E0059 | expected `}` to close field pattern list                           | `parse_field_pattern_list` hits Eof or non-`,`/`}` after a field                       |
 | E0060 | expected field name (identifier) or `..` in field pattern          | `parse_field_pattern_list` sees a non-Ident, non-`..`, non-`}` token mid-body          |
+| E0061 | expected `{` to open match body                                    | `parse_match_expr` after the scrutinee if the body `{` is missing                       |
+| E0062 | expected `}` to close match body                                   | `parse_match_body` hits Eof, or sees a non-pattern-start token where an arm should start |
+| E0063 | expected `->` in match arm                                         | `parse_match_arm` after the pattern (and optional `when` guard) if `->` is missing      |
 
 ## Open questions
 
