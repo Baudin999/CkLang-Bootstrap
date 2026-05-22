@@ -14,6 +14,8 @@ Locked architectural decisions so far (from prior design conversations, not yet 
 
 Scaffolds are allowed to capture what's locked and mark what's open; **implementation begins only once the relevant design has landed**. The rule (from `feedback-design-before-implementation` user memory): a scaffolded impl doc may not commit to a language-design question that hasn't been resolved in `../`. If it would have to, the doc stops and points at the open item.
 
+For the per-slice index — which slices have landed, which are pending, which are blocked, and the impl + design docs each touches — see **[slices.md](slices.md)**. The table below tracks impl *documents*; `slices.md` tracks the *work units* that build the compiler one cascade step at a time.
+
 ## Planned documents
 
 | # | Doc | Status | Scope | Blocked by |
