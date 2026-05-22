@@ -16,6 +16,7 @@ mod block;
 mod data_decl;
 mod expr;
 mod fn_decl;
+mod if_expr;
 mod impl_decl;
 mod index_expr;
 mod lambda;

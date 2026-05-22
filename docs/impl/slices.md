@@ -39,6 +39,7 @@ This file is the index. Each row links to the **impl doc** that describes the sl
 | 18 | List literals (`[a, b, c]`, `[]`) — mirrors slice 13 list patterns | ✅ | [03-parser.md · Slice 18](03-parser.md#slice-18-list-literals) | [../syntax.md#list-patterns](../syntax.md#list-patterns) (construction mirrors patterns) |
 | 19 | Record literals (`R { x: 1, y: 2 }`) — conditional `{` postfix, lookahead-disambiguated | ✅ | [03-parser.md · Slice 19](03-parser.md#slice-19-record-literals) | [../records.md](../records.md) |
 | 20 | Indexing (`expr[i]`) — postfix slot alongside `.` and `(...)` | ✅ | [03-parser.md · Slice 20](03-parser.md#slice-20-indexing) | [../syntax.md](../syntax.md) |
+| 21 | `if` / `else` as expression — primary slot, value-producing | ✅ | [03-parser.md · Slice 21](03-parser.md#slice-21-if--else) | [../syntax.md](../syntax.md) |
 
 The `when` guard listed for slice 13 in the earlier draft moved to slice 14 (locked 2026-05-22): the production has no caller until match arms exist, so wiring it in slice 13 would land dead code. The relocation does not reorder the cascade — `when` stays adjacent to `MatchArm`, which is where every grammar uses it.
 
@@ -50,7 +51,6 @@ The parser cascade is closed; the remaining parser work is sequenced into two su
 
 | # | Title | Status | Impl doc | Design doc(s) |
 |---|---|---|---|---|
-| 21 | `if` / `else` as expression — primary slot, value-producing | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md](../syntax.md) |
 | 22 | `while` as expression — primary slot, returns `Unit` | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md](../syntax.md) |
 | 23 | Range expressions (`a..b`, `a..=b`) — infix at the post-arithmetic tier | ⬜ | [03-parser.md · Expression parsing](03-parser.md#expression-parsing) | [../syntax.md](../syntax.md) |
 | 24 | Turbofish in value position (`::<T>`) — disambiguates `<` from comparison | ⬜ | [03-parser.md · Path expressions vs turbofish](03-parser.md#path-expressions-vs-turbofish) | [../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison) |

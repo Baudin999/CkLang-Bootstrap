@@ -2,7 +2,7 @@
 
 fn actor record trait impl effect mod uses const data
 spawn state defer assert catch match when where with return test provides
-for in
+for in if else
 and or not is true false
 fnord truely is_not
 
@@ -56,32 +56,36 @@ fnord truely is_not
   [128..131]   For           "for"
   [131..132]   Whitespace    " "
   [132..134]   In            "in"
-  [134..135]   Newline       "\n"
-  [135..138]   And           "and"
-  [138..139]   Whitespace    " "
-  [139..141]   Or            "or"
-  [141..142]   Whitespace    " "
-  [142..145]   Not           "not"
-  [145..146]   Whitespace    " "
-  [146..148]   Is            "is"
-  [148..149]   Whitespace    " "
-  [149..153]   TrueKw        "true"
+  [134..135]   Whitespace    " "
+  [135..137]   If            "if"
+  [137..138]   Whitespace    " "
+  [138..142]   Else          "else"
+  [142..143]   Newline       "\n"
+  [143..146]   And           "and"
+  [146..147]   Whitespace    " "
+  [147..149]   Or            "or"
+  [149..150]   Whitespace    " "
+  [150..153]   Not           "not"
   [153..154]   Whitespace    " "
-  [154..159]   FalseKw       "false"
-  [159..160]   Newline       "\n"
-  [160..165]   Ident         "fnord"
-  [165..166]   Whitespace    " "
-  [166..172]   Ident         "truely"
-  [172..173]   Whitespace    " "
-  [173..179]   Ident         "is_not"
-  [179..180]   Newline       "\n"
-  [180..180]   Eof
+  [154..156]   Is            "is"
+  [156..157]   Whitespace    " "
+  [157..161]   TrueKw        "true"
+  [161..162]   Whitespace    " "
+  [162..167]   FalseKw       "false"
+  [167..168]   Newline       "\n"
+  [168..173]   Ident         "fnord"
+  [173..174]   Whitespace    " "
+  [174..180]   Ident         "truely"
+  [180..181]   Whitespace    " "
+  [181..187]   Ident         "is_not"
+  [187..188]   Newline       "\n"
+  [188..188]   Eof
 
 # expected: cst
 
 /src/main.ck:
-SourceFile [0..180]
-  Error [0..180]
+SourceFile [0..188]
+  Error [0..188]
     [0..2]   Fn            "fn"
     [2..3]   Whitespace    " "
     [3..8]   Actor         "actor"
@@ -129,25 +133,29 @@ SourceFile [0..180]
     [128..131]   For           "for"
     [131..132]   Whitespace    " "
     [132..134]   In            "in"
-    [134..135]   Newline       "\n"
-    [135..138]   And           "and"
-    [138..139]   Whitespace    " "
-    [139..141]   Or            "or"
-    [141..142]   Whitespace    " "
-    [142..145]   Not           "not"
-    [145..146]   Whitespace    " "
-    [146..148]   Is            "is"
-    [148..149]   Whitespace    " "
-    [149..153]   TrueKw        "true"
+    [134..135]   Whitespace    " "
+    [135..137]   If            "if"
+    [137..138]   Whitespace    " "
+    [138..142]   Else          "else"
+    [142..143]   Newline       "\n"
+    [143..146]   And           "and"
+    [146..147]   Whitespace    " "
+    [147..149]   Or            "or"
+    [149..150]   Whitespace    " "
+    [150..153]   Not           "not"
     [153..154]   Whitespace    " "
-    [154..159]   FalseKw       "false"
-    [159..160]   Newline       "\n"
-    [160..165]   Ident         "fnord"
-    [165..166]   Whitespace    " "
-    [166..172]   Ident         "truely"
-    [172..173]   Whitespace    " "
-    [173..179]   Ident         "is_not"
-    [179..180]   Newline       "\n"
+    [154..156]   Is            "is"
+    [156..157]   Whitespace    " "
+    [157..161]   TrueKw        "true"
+    [161..162]   Whitespace    " "
+    [162..167]   FalseKw       "false"
+    [167..168]   Newline       "\n"
+    [168..173]   Ident         "fnord"
+    [173..174]   Whitespace    " "
+    [174..180]   Ident         "truely"
+    [180..181]   Whitespace    " "
+    [181..187]   Ident         "is_not"
+    [187..188]   Newline       "\n"
 
 # expected: diagnostics
 

@@ -81,8 +81,10 @@ pub enum SyntaxKind {
     Data,
     Defer,
     Effect,
+    Else,
     Fn,
     For,
+    If,
     Impl,
     In,
     Let,
@@ -441,6 +443,26 @@ pub enum SyntaxKind {
     /// effect enforcement is a resolver / type-checker concern; the
     /// parser only captures the syntactic shape. Slice 14.
     WhenGuard,
+    /// `if Expr Block ElseBranch?` — value-producing conditional
+    /// expression per [syntax.md](../../../../docs/syntax.md). Wired as a
+    /// [`crate::SyntaxKind::Expr`]-style primary in `expr.rs` so it
+    /// composes with every slice-10 Pratt operator (`if c { 1 } else { 2 } + n`
+    /// parses as `BinaryExpr(IfExpr, +, PathExpr)`, mirroring how
+    /// [`MatchExpr`] and [`Block`] became primaries). The condition is
+    /// any expression — `{` is not in the slice-10 postfix/infix tables,
+    /// so the condition parse stops cleanly at the body brace without
+    /// lookahead, the same trick that lets `match` and `for` keep their
+    /// scrutinee / iterable slot brace-free. The then-branch reuses the
+    /// slice-11 [`Block`]; the optional else-branch lives in its own
+    /// [`ElseBranch`] wrapper. Slice 21.
+    IfExpr,
+    /// `else (IfExpr | Block)` — trailing branch of an [`IfExpr`]. The
+    /// wrapper makes the optional slot a single visible child so AST
+    /// projections expose `else_branch()` without an Option-walker; the
+    /// `else if` chain falls out for free because the inner production is
+    /// another [`IfExpr`] (recursion handles arbitrary-depth chains, no
+    /// special `ElseIfBranch` node). Slice 21.
+    ElseBranch,
     /// `catch ( Pattern ) Block` — installs a typed error handler for
     /// the remainder of the enclosing lexical scope per
     /// [errors.md](../../../../docs/errors.md#catch--type-directed-handling).

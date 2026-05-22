@@ -3,7 +3,9 @@
 //! list-literal branch (`[a, b, c]`, `[]`) as a primary; slice 19 adds
 //! the record-literal branch (`R { x: 1, y: 2 }`) as a conditional
 //! postfix; slice 20 adds the indexing branch (`Receiver [ Expr ]`) as a
-//! postfix alongside `.` and `(...)`.
+//! postfix alongside `.` and `(...)`; slice 21 adds the `if Expr Block`
+//! / `else (IfExpr | Block)` branch as a primary (production lives in
+//! `if_expr.rs`).
 //!
 //! Grammar (locked in `docs/impl/03-parser.md#expression-parsing`):
 //!
@@ -170,6 +172,7 @@ impl Parser {
             SyntaxKind::LBrace => self.parse_block(),
             SyntaxKind::LBracket => self.parse_list_expr(),
             SyntaxKind::Match => self.parse_match_expr(),
+            SyntaxKind::If => self.parse_if_expr(),
             SyntaxKind::Minus => self.parse_unary_expr(),
             SyntaxKind::Not => {
                 // Boolean keyword in prefix position — precedence
