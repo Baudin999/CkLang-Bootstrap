@@ -6,7 +6,12 @@
 //! postfix alongside `.` and `(...)`; slice 21 adds the `if Expr Block`
 //! / `else (IfExpr | Block)` branch as a primary (production lives in
 //! `if_expr.rs`); slice 22 adds the `while Expr Block` branch as a
-//! primary (production lives in `while_expr.rs`).
+//! primary (production lives in `while_expr.rs`); slice 23 adds the
+//! infix range branch (`..` exclusive, `..=` inclusive) at the
+//! post-arithmetic tier — wrapped under a distinct [`RangeExpr`] node
+//! instead of [`BinaryExpr`] so the AST projection's `lo()` / `hi()` /
+//! `inclusive()` accessors don't share a node kind with the generic
+//! binary-op shape.
 //!
 //! Grammar (locked in `docs/impl/03-parser.md#expression-parsing`):
 //!
@@ -135,7 +140,12 @@ impl Parser {
             if l_bp < min_bp {
                 break;
             }
-            self.builder.start_node_at(cp, SyntaxKind::BinaryExpr);
+            // Slice 23: `..` / `..=` wrap under [`SyntaxKind::RangeExpr`]
+            // instead of the generic `BinaryExpr`. Same Pratt mechanics,
+            // distinct node kind so the AST projection exposes range-
+            // specific accessors without rediscriminating on the operator
+            // token. Every other infix in the table is a generic binary.
+            self.builder.start_node_at(cp, infix_node_kind(op));
             self.bump(); // consume operator
             self.parse_expr(r_bp);
             self.builder.finish_node();
@@ -391,16 +401,42 @@ impl Parser {
 /// `(left, right)` binding power for an infix operator, or `None` if
 /// the token is not a slice-10 binary operator. Left-associative ops
 /// use `(n, n+1)`; the table in 03-parser.md fixes the exact numbers.
+///
+/// Slice 23 added the range tier `(35, 36)` between add/sub `(40, 41)`
+/// and comparison `(30, 31)`: `a + 1 .. b * 2` parses as
+/// `(a + 1) .. (b * 2)` (range looser than arithmetic) and
+/// `a..b < c..d` parses as `(a..b) < (c..d)` (range tighter than
+/// comparison). Same numbers for `..` (exclusive) and `..=` (inclusive)
+/// because the inclusivity is a node-level discriminator, not a
+/// precedence one. Left-associative for uniformity with the rest of
+/// the table; chained-range detection (`a..b..c`) is a semantic
+/// concern for the type/flow stage, mirroring how chained-comparison
+/// detection is handled.
 const fn infix_binding_power(kind: SyntaxKind) -> Option<(u8, u8)> {
     Some(match kind {
         SyntaxKind::Star | SyntaxKind::Slash | SyntaxKind::Percent => (50, 51),
         SyntaxKind::Plus | SyntaxKind::Minus => (40, 41),
+        SyntaxKind::DotDot | SyntaxKind::DotDotEq => (35, 36),
         SyntaxKind::LAngle | SyntaxKind::LAngleEq | SyntaxKind::RAngle | SyntaxKind::RAngleEq => {
             (30, 31)
         }
         SyntaxKind::EqEq | SyntaxKind::BangEq => (20, 21),
         _ => return None,
     })
+}
+
+/// Node kind to wrap an infix operator's `(LHS, op, RHS)` triple under.
+/// Slice 10 lands every binary as [`SyntaxKind::BinaryExpr`]; slice 23
+/// carves out `..` / `..=` into [`SyntaxKind::RangeExpr`] so the AST
+/// projection's range accessors don't ride on the generic binary shape.
+/// The function is total over the keys of [`infix_binding_power`] so the
+/// Pratt loop never needs a fallback; callers must check binding power
+/// first.
+const fn infix_node_kind(kind: SyntaxKind) -> SyntaxKind {
+    match kind {
+        SyntaxKind::DotDot | SyntaxKind::DotDotEq => SyntaxKind::RangeExpr,
+        _ => SyntaxKind::BinaryExpr,
+    }
 }
 
 /// True iff `kind` is one of the boolean keywords whose precedence is

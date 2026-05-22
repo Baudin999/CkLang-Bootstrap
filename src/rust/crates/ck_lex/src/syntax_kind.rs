@@ -65,6 +65,8 @@ pub enum SyntaxKind {
     FatArrow,
     /// `..`
     DotDot,
+    /// `..=`
+    DotDotEq,
 
     // -- Boolean keywords (recognized in slice 2+) --
     And,
@@ -329,6 +331,22 @@ pub enum SyntaxKind {
     /// operators are intentionally excluded and emit E0047 until their
     /// precedence is enumerated in syntax.md.
     BinaryExpr,
+    /// `Expr .. Expr` (exclusive) or `Expr ..= Expr` (inclusive) — infix
+    /// range expression per [syntax.md](../../../../docs/syntax.md).
+    /// Wired into `expr.rs`'s Pratt loop at the post-arithmetic tier
+    /// (binding power `(35, 36)`, between add/sub at `(40, 41)` and
+    /// comparison at `(30, 31)`); a separate node kind from [`BinaryExpr`]
+    /// because the AST projection wants `lo()` / `hi()` / `inclusive()`
+    /// accessors that don't fit the generic-binary-op shape. Infix only
+    /// — prefix `..b`, postfix `a..`, and bare `..` are intentionally
+    /// out of scope in slice 23 (the slot's grammatical role is
+    /// "range-between-two-values", not "open-ended slice"); the `..`
+    /// rest sigil on the *pattern* side (slice 13 list / record
+    /// patterns) is handled by [`RestPattern`] and never reaches the
+    /// expression Pratt loop. Missing RHS reuses the slice-10 E0048
+    /// from `parse_primary`; there is no close token, so no
+    /// slot-specific "expected end of range" code is needed. Slice 23.
+    RangeExpr,
     /// `let Pattern = Expr ;` binding statement
     /// ([syntax.md#statements](../../../../docs/syntax.md#statements)).
     /// Slice 12 shipped the slot as a bare `Ident` with an optional

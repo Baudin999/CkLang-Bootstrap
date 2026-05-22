@@ -157,29 +157,24 @@ SourceFile [0..149]
         Error [105..107]
           [105..107]   FatArrow      "=>"
         [107..108]   Whitespace    " "
-        MatchArm [108..125]
+        MatchArm [108..132]
           LiteralPattern [108..116]
             [108..116]   StringLit     "\"single\""
           [116..117]   Newline       "\n"
           [117..121]   Whitespace    "    "
           Error [121..121]
-          ListExpr [121..125]
+          ListExpr [121..132]
             [121..122]   LBracket      "["
             PathExpr [122..123]
               [122..123]   Ident         "x"
             [123..124]   Comma         ","
             [124..125]   Whitespace    " "
-            Error [125..125]
-            Error [125..125]
-        Error [125..127]
-          [125..127]   DotDot        ".."
-        MatchArm [127..131]
-          IdentPattern [127..131]
-            [127..131]   Ident         "rest"
-          Error [131..131]
-          Error [131..131]
-        Error [131..132]
-          [131..132]   RBracket      "]"
+            RangeExpr [125..131]
+              Error [125..125]
+              [125..127]   DotDot        ".."
+              PathExpr [127..131]
+                [127..131]   Ident         "rest"
+            [131..132]   RBracket      "]"
         [132..133]   Whitespace    " "
         Error [133..135]
           [133..135]   FatArrow      "=>"
@@ -205,11 +200,6 @@ error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=93..93]
 error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=105..105]
 error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=121..121]
 error[E0048]: expected expression [file=/src/main.ck bytes=125..125]
-error[E0075]: expected `]` to close list literal [file=/src/main.ck bytes=125..125]
-error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=125..125]
-error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=131..131]
-error[E0048]: expected expression [file=/src/main.ck bytes=131..131]
-error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=131..131]
 error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=133..133]
 error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=145..145]
 error[E0048]: expected expression [file=/src/main.ck bytes=145..145]

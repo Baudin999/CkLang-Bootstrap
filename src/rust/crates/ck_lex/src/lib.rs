@@ -637,9 +637,12 @@ impl<'src> Lexer<'src> {
     fn scan_punct_or_error(&mut self) -> SyntaxKind {
         let b = self.src[self.pos];
         let peek = self.src.get(self.pos + 1).copied();
+        let peek2 = self.src.get(self.pos + 2).copied();
         let (kind, width) = match (b, peek) {
             (b':', Some(b':')) => (SyntaxKind::Colon2, 2),
             (b':', _) => (SyntaxKind::Colon, 1),
+            // Maximal munch: `..=` must precede `..`. Slice 23.
+            (b'.', Some(b'.')) if peek2 == Some(b'=') => (SyntaxKind::DotDotEq, 3),
             (b'.', Some(b'.')) => (SyntaxKind::DotDot, 2),
             (b'.', _) => (SyntaxKind::Dot, 1),
             (b'=', Some(b'=')) => (SyntaxKind::EqEq, 2),

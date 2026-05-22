@@ -103,6 +103,45 @@ fn dot_and_dotdot() {
 }
 
 #[test]
+fn dotdoteq_is_three_byte_punct() {
+    // Slice 23: inclusive-range operator `..=` lexes as a single token
+    // via maximal munch — the existing `..` arm has to give way to the
+    // longer match.
+    assert_eq!(kinds("..="), vec![SyntaxKind::DotDotEq, SyntaxKind::Eof]);
+}
+
+#[test]
+fn dotdoteq_after_int_is_inclusive_range() {
+    // `0..=10` lexes as `IntLit DotDotEq IntLit`, mirroring how `0..10`
+    // lexes as `IntLit DotDot IntLit` (see `dotdot_after_int_is_range`).
+    assert_eq!(
+        kinds("0..=10"),
+        vec![
+            SyntaxKind::IntLit,
+            SyntaxKind::DotDotEq,
+            SyntaxKind::IntLit,
+            SyntaxKind::Eof,
+        ]
+    );
+}
+
+#[test]
+fn dotdot_then_eq_separated_stays_two_tokens() {
+    // `.. =` (a space between `..` and `=`) must lex as `DotDot Eq`,
+    // not `DotDotEq`. The three-byte arm only fires when the bytes are
+    // adjacent.
+    assert_eq!(
+        kinds(".. ="),
+        vec![
+            SyntaxKind::DotDot,
+            SyntaxKind::Whitespace,
+            SyntaxKind::Eq,
+            SyntaxKind::Eof,
+        ]
+    );
+}
+
+#[test]
 fn eq_eqeq_fatarrow() {
     assert_eq!(kinds("="), vec![SyntaxKind::Eq, SyntaxKind::Eof]);
     assert_eq!(kinds("=="), vec![SyntaxKind::EqEq, SyntaxKind::Eof]);
