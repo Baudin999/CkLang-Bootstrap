@@ -83,6 +83,7 @@ pub enum SyntaxKind {
     Effect,
     Fn,
     Impl,
+    Let,
     Match,
     Mod,
     Provides,
@@ -271,6 +272,16 @@ pub enum SyntaxKind {
     /// operators are intentionally excluded and emit E0047 until their
     /// precedence is enumerated in syntax.md.
     BinaryExpr,
+    /// `let Ident (: TypeExpr)? = Expr ;` binding statement
+    /// ([syntax.md#statements](../../../../docs/syntax.md#statements)).
+    /// Slice 12. The binding slot is a bare `Ident` until patterns land
+    /// (next slice in the cascade); the trailing `;` is mandatory.
+    LetStmt,
+    /// `Expr ;` expression statement inside a [`Block`]. The trailing
+    /// `;` distinguishes an expression statement from the block's
+    /// trailing-expression slot (which has no `;` and is the implicit
+    /// return). Slice 12.
+    ExprStmt,
 
     // -- Error / sentinel --
     /// The `Error` variant is *intentionally* shared between token-error

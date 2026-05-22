@@ -1,0 +1,75 @@
+# page: /src/MissRhs.ck
+
+mod MissRhs
+
+fn f() {
+  let x = ;
+}
+
+# expected: tokens
+
+/src/MissRhs.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..11]   Ident         "MissRhs"
+  [11..12]   Newline       "\n"
+  [12..13]   Newline       "\n"
+  [13..15]   Fn            "fn"
+  [15..16]   Whitespace    " "
+  [16..17]   Ident         "f"
+  [17..18]   LParen        "("
+  [18..19]   RParen        ")"
+  [19..20]   Whitespace    " "
+  [20..21]   LBrace        "{"
+  [21..22]   Newline       "\n"
+  [22..24]   Whitespace    "  "
+  [24..27]   Let           "let"
+  [27..28]   Whitespace    " "
+  [28..29]   Ident         "x"
+  [29..30]   Whitespace    " "
+  [30..31]   Eq            "="
+  [31..32]   Whitespace    " "
+  [32..33]   Semicolon     ";"
+  [33..34]   Newline       "\n"
+  [34..35]   RBrace        "}"
+  [35..36]   Newline       "\n"
+  [36..36]   Eof
+
+# expected: cst
+
+/src/MissRhs.ck:
+SourceFile [0..36]
+  ModuleHeader [0..11]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..11]   Ident         "MissRhs"
+  [11..12]   Newline       "\n"
+  [12..13]   Newline       "\n"
+  FnDecl [13..35]
+    [13..15]   Fn            "fn"
+    [15..16]   Whitespace    " "
+    [16..17]   Ident         "f"
+    ParamList [17..19]
+      [17..18]   LParen        "("
+      [18..19]   RParen        ")"
+    Block [19..35]
+      [19..20]   Whitespace    " "
+      [20..21]   LBrace        "{"
+      [21..22]   Newline       "\n"
+      [22..24]   Whitespace    "  "
+      LetStmt [24..33]
+        [24..27]   Let           "let"
+        [27..28]   Whitespace    " "
+        [28..29]   Ident         "x"
+        [29..30]   Whitespace    " "
+        [30..31]   Eq            "="
+        Error [31..31]
+        [31..32]   Whitespace    " "
+        [32..33]   Semicolon     ";"
+      [33..34]   Newline       "\n"
+      [34..35]   RBrace        "}"
+  [35..36]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0048]: expected expression [file=/src/MissRhs.ck bytes=32..32]

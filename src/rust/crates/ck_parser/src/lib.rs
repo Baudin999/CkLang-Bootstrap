@@ -19,13 +19,16 @@
 //! 2026-05-21) in `impl_decl.rs`; impl-body methods reuse `FnDecl`
 //! verbatim. Slice 10 adds the Pratt expression core (literals,
 //! `PathExpr`, `ParenExpr`, `CallExpr` / `ArgList`, `MemberExpr`,
-//! `UnaryExpr`, `BinaryExpr`) in `expr.rs`. Slice 11 wires that core
+//! `UnaryExpr`, `BinaryExpr`) in `expr.rs`. Slice 12 fills the `Stmt*`
+//! slot inside `Block`: `let` bindings (`LetStmt`) and expression
+//! statements (`ExprStmt`), both terminated by `;`. The remaining
+//! statement keywords (`defer`, `return`, `assert`) arrive in a later
+//! slice per the dependency cascade in `docs/impl/03-parser.md`.
+//! Slice 11 wires that core
 //! into `parse_block` — `Block` is now `{ Expr? }` rather than a
 //! brace-balanced token bag — and adds `Block` as a primary expression
 //! so nested blocks (`{ { 1 } }`) and block-as-expression forms parse
-//! uniformly. Statements (`let`, `defer`, `return`, `assert`) arrive
-//! in slice 12 per the dependency cascade in
-//! `docs/impl/03-parser.md`. The slice-10 unit-test seam
+//! uniformly. The slice-10 unit-test seam
 //! `expr::parse_expression` remains gated behind `#[cfg(test)]` for
 //! bare-expression tests; the production path reaches expressions
 //! through real declarations. The remaining locked top-level keywords
@@ -85,6 +88,9 @@
 //! | E0050 | expected `)` to close argument list                              |
 //! | E0051 | expected identifier after `.`                                    |
 //! | E0052 | expected identifier after `::`                                   |
+//! | E0053 | expected binding name (identifier) after `let`                   |
+//! | E0054 | expected `=` in let binding                                      |
+//! | E0055 | expected `;` to terminate statement                              |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -811,6 +817,7 @@ const fn is_trivia(kind: SyntaxKind) -> bool {
 mod expr;
 mod fn_decl;
 mod impl_decl;
+mod stmt;
 mod trait_decl;
 
 #[cfg(test)]

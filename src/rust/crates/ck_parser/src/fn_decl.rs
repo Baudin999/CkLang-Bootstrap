@@ -168,19 +168,24 @@ impl Parser {
 
     /// Parse a `Block`. Caller asserts the cursor is at `{`.
     ///
-    /// Grammar (slice 11):
+    /// Grammar (slice 12):
     ///
     /// ```text
-    /// Block ::= { Expr? }
+    /// Block    ::= { Stmt* Expr? }
+    /// Stmt     ::= LetStmt | ExprStmt
+    /// LetStmt  ::= let Ident (: TypeExpr)? = Expr ;
+    /// ExprStmt ::= Expr ;
     /// ```
     ///
-    /// Empty block (`{}`) is well-formed. A non-empty block holds exactly
-    /// one trailing expression — the implicit-return value per
-    /// `docs/syntax.md` and the `project_cklang` memory. Statements
-    /// (`let`, `defer`, `return`, `assert`) arrive in slice 12; until
-    /// then, anything between the trailing expression and the closing
-    /// `}` is wrapped in an `Error` region under E0036 so the CST stays
-    /// byte-complete and the outer recovery doesn't lose the brace.
+    /// Empty block (`{}`) is well-formed. The trailing `Expr?` is the
+    /// implicit-return slot per `docs/syntax.md#statements` and the
+    /// `project_cklang` memory; it has no `;`, which is exactly how
+    /// the loop distinguishes it from an `ExprStmt`.
+    ///
+    /// Statements `defer`, `return`, `assert` arrive in a later slice
+    /// (per the dependency cascade locked 2026-05-21); until then they
+    /// fall into the expression slot, fail at `parse_primary` with
+    /// E0048, and trigger the trailing-junk recovery below.
     ///
     /// Re-used by [`super::expr`] for the "block-as-primary" case in
     /// value position (`{ x }` as an expression).
@@ -192,55 +197,70 @@ impl Parser {
     }
 
     fn parse_block_body(&mut self) {
-        self.eat_trivia();
-        if self.at(SyntaxKind::RBrace) {
-            self.bump();
-            return;
-        }
-        if self.at_eof() {
-            self.emit_error_at_cursor("E0036", "expected `}` to close block");
-            return;
-        }
-        // Track whether parse_expr advanced the cursor. If it did not
-        // (parse_primary emitted E0048 on an unrecognized leading token,
-        // e.g. `return` — a slice-12 statement keyword in expression
-        // position today), the failure is already named; suppressing
-        // the trailing-junk E0036 here avoids one diagnostic per stuck
-        // block, keeping the user's error list focused on the real
-        // problem.
-        let before = self.cursor;
-        self.parse_expr(0);
-        let made_progress = self.cursor > before;
-        self.eat_trivia();
-        if self.at(SyntaxKind::RBrace) {
-            self.bump();
-            return;
-        }
-        if self.at_eof() {
-            if made_progress {
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::RBrace) {
+                self.bump();
+                return;
+            }
+            if self.at_eof() {
                 self.emit_error_at_cursor("E0036", "expected `}` to close block");
+                return;
+            }
+            if self.at(SyntaxKind::Let) {
+                self.parse_let_stmt();
+                continue;
+            }
+            // Speculative expression parse. The post-expression token
+            // decides whether this was an `ExprStmt` (`;` follows) or
+            // the block's trailing-expression slot (`}` follows). The
+            // checkpoint lets us wrap the prior expression in an
+            // `ExprStmt` node only on the statement branch — a trailing
+            // expression stays bare under `Block`, preserving the
+            // slice-11 CST shape for the common `{ expr }` case.
+            let before = self.cursor;
+            let cp = self.builder.checkpoint();
+            self.parse_expr(0);
+            let made_progress = self.cursor > before;
+            self.eat_trivia();
+            if self.at(SyntaxKind::Semicolon) {
+                self.builder.start_node_at(cp, SyntaxKind::ExprStmt);
+                self.bump(); // consume `;`
+                self.builder.finish_node();
+                continue;
+            }
+            if self.at(SyntaxKind::RBrace) {
+                self.bump();
+                return;
+            }
+            if self.at_eof() {
+                if made_progress {
+                    self.emit_error_at_cursor("E0036", "expected `}` to close block");
+                }
+                return;
+            }
+            // Trailing junk between an expression and the close. Emit
+            // one E0036 at the offending position (suppressed when
+            // parse_expr made no progress — parse_primary's E0048
+            // already named the failure), wrap the run up to (but not
+            // including) the matching `}` as an Error region so the
+            // outer brace stays a direct child of `Block`, then consume
+            // the close.
+            if made_progress {
+                let span = self.cursor_span();
+                self.diagnostics.push(Diagnostic::error(
+                    "E0036",
+                    "expected `}` to close block",
+                    span,
+                ));
+            }
+            self.builder.start_node(SyntaxKind::Error);
+            self.skip_to_matching_brace_close();
+            self.builder.finish_node();
+            if self.at(SyntaxKind::RBrace) {
+                self.bump();
             }
             return;
-        }
-        // Trailing junk between the expression and the close. Emit one
-        // diagnostic at the offending position (suppressed when parse_expr
-        // stuck), wrap the run up to (but not including) the matching `}`
-        // as an Error node so the outer brace stays a direct child of
-        // `Block`, then consume the close. Statements in slice 12 replace
-        // this branch with real productions.
-        if made_progress {
-            let span = self.cursor_span();
-            self.diagnostics.push(Diagnostic::error(
-                "E0036",
-                "expected `}` to close block",
-                span,
-            ));
-        }
-        self.builder.start_node(SyntaxKind::Error);
-        self.skip_to_matching_brace_close();
-        self.builder.finish_node();
-        if self.at(SyntaxKind::RBrace) {
-            self.bump();
         }
     }
 

@@ -1,0 +1,104 @@
+# page: /src/LetTy.ck
+
+mod LetTy
+
+fn f() -> Int {
+  let x: Int = 1;
+  x
+}
+
+# expected: tokens
+
+/src/LetTy.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..9]   Ident         "LetTy"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  [11..13]   Fn            "fn"
+  [13..14]   Whitespace    " "
+  [14..15]   Ident         "f"
+  [15..16]   LParen        "("
+  [16..17]   RParen        ")"
+  [17..18]   Whitespace    " "
+  [18..20]   Arrow         "->"
+  [20..21]   Whitespace    " "
+  [21..24]   Ident         "Int"
+  [24..25]   Whitespace    " "
+  [25..26]   LBrace        "{"
+  [26..27]   Newline       "\n"
+  [27..29]   Whitespace    "  "
+  [29..32]   Let           "let"
+  [32..33]   Whitespace    " "
+  [33..34]   Ident         "x"
+  [34..35]   Colon         ":"
+  [35..36]   Whitespace    " "
+  [36..39]   Ident         "Int"
+  [39..40]   Whitespace    " "
+  [40..41]   Eq            "="
+  [41..42]   Whitespace    " "
+  [42..43]   IntLit        "1"
+  [43..44]   Semicolon     ";"
+  [44..45]   Newline       "\n"
+  [45..47]   Whitespace    "  "
+  [47..48]   Ident         "x"
+  [48..49]   Newline       "\n"
+  [49..50]   RBrace        "}"
+  [50..51]   Newline       "\n"
+  [51..51]   Eof
+
+# expected: cst
+
+/src/LetTy.ck:
+SourceFile [0..51]
+  ModuleHeader [0..9]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..9]   Ident         "LetTy"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  FnDecl [11..50]
+    [11..13]   Fn            "fn"
+    [13..14]   Whitespace    " "
+    [14..15]   Ident         "f"
+    ParamList [15..17]
+      [15..16]   LParen        "("
+      [16..17]   RParen        ")"
+    ReturnType [17..24]
+      [17..18]   Whitespace    " "
+      [18..20]   Arrow         "->"
+      [20..21]   Whitespace    " "
+      TypeExpr [21..24]
+        TypePath [21..24]
+          [21..24]   Ident         "Int"
+    Block [24..50]
+      [24..25]   Whitespace    " "
+      [25..26]   LBrace        "{"
+      [26..27]   Newline       "\n"
+      [27..29]   Whitespace    "  "
+      LetStmt [29..44]
+        [29..32]   Let           "let"
+        [32..33]   Whitespace    " "
+        [33..34]   Ident         "x"
+        [34..35]   Colon         ":"
+        [35..36]   Whitespace    " "
+        TypeExpr [36..39]
+          TypePath [36..39]
+            [36..39]   Ident         "Int"
+        [39..40]   Whitespace    " "
+        [40..41]   Eq            "="
+        Literal [41..43]
+          [41..42]   Whitespace    " "
+          [42..43]   IntLit        "1"
+        [43..44]   Semicolon     ";"
+      [44..45]   Newline       "\n"
+      [45..47]   Whitespace    "  "
+      PathExpr [47..48]
+        [47..48]   Ident         "x"
+      [48..49]   Newline       "\n"
+      [49..50]   RBrace        "}"
+  [50..51]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

@@ -329,6 +329,7 @@ fn unterminated_block_comment_diagnoses_e0002() {
 fn keyword_table_basics() {
     assert_eq!(kinds("fn"), vec![SyntaxKind::Fn, SyntaxKind::Eof]);
     assert_eq!(kinds("actor"), vec![SyntaxKind::Actor, SyntaxKind::Eof]);
+    assert_eq!(kinds("let"), vec![SyntaxKind::Let, SyntaxKind::Eof]);
     assert_eq!(
         kinds("is"),
         vec![SyntaxKind::Is, SyntaxKind::Eof],

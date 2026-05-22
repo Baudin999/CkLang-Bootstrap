@@ -23,7 +23,7 @@ Untyped nodes carrying a `SyntaxKind`, organized as a tree of children. Each chi
 `SyntaxKind` (declared in `ck_lex`) is the single source of truth for *both* terminal tokens and non-terminal node kinds; `ck_syntax` does not declare its own enum. The lexer only ever emits the terminal variants; the parser uses the non-terminal variants. The `Error` variant is intentionally shared — context (`SyntaxChild::Token` vs `SyntaxChild::Node`) disambiguates.
 
 - **Token kinds** — every variant from [02-lexer.md#syntaxkind](02-lexer.md#syntaxkind).
-- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the block slice (slice 11). Slice 8 added `TraitDecl` and `TraitMethod`; trait methods reuse `ParamList` / `Param` / `ReturnType` / `EffectClause` verbatim (a trait method is a `FnDecl` minus the `Block`). Slice 9 added `ImplDecl` (unified `<T>` form, todo #4 locked 2026-05-21); impl-body methods are full `FnDecl` nodes — the resolver distinguishes impl methods from free functions by walking up to the enclosing node. Slice 10 added the Pratt expression core: `Literal`, `PathExpr`, `ParenExpr`, `CallExpr`, `ArgList`, `MemberExpr`, `UnaryExpr`, `BinaryExpr`. Slice 11 wired the expression parser into `Block` (one trailing-expression slot per the cascade — statements arrive in slice 12) and added `Block` as a primary so `{ { 1 } }` and other block-as-expression forms parse without a separate node kind. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `IfExpr`, `WhileStmt`, `ForStmt`, `LambdaExpr`, `TurbofishArgs`, `LetStmt`, ...
+- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the block slice (slice 11). Slice 8 added `TraitDecl` and `TraitMethod`; trait methods reuse `ParamList` / `Param` / `ReturnType` / `EffectClause` verbatim (a trait method is a `FnDecl` minus the `Block`). Slice 9 added `ImplDecl` (unified `<T>` form, todo #4 locked 2026-05-21); impl-body methods are full `FnDecl` nodes — the resolver distinguishes impl methods from free functions by walking up to the enclosing node. Slice 10 added the Pratt expression core: `Literal`, `PathExpr`, `ParenExpr`, `CallExpr`, `ArgList`, `MemberExpr`, `UnaryExpr`, `BinaryExpr`. Slice 11 wired the expression parser into `Block` (one trailing-expression slot per the cascade — statements arrive in slice 12) and added `Block` as a primary so `{ { 1 } }` and other block-as-expression forms parse without a separate node kind. Slice 12 added `LetStmt` and `ExprStmt` and filled the `Stmt*` slot in `Block`; the binding slot is a bare `Ident` until patterns land in slice 13. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `IfExpr`, `WhileStmt`, `ForStmt`, `LambdaExpr`, `TurbofishArgs`, ...
 
 The full enum is built incrementally as productions land.
 
@@ -91,16 +91,40 @@ Block   ::= { Expr? }            -- empty or one trailing expression
 Primary ::= ... | Block          -- block-as-expression
 ```
 
-The grammar deliberately stops at "one trailing expression" — statements (`let`, `defer`, `return`, `assert`, expression-statement with `;`) arrive in slice 12 per the dependency cascade. Until then, a block is at most one Pratt expression between the braces. The same `parse_block` production serves the `fn` body, the impl-method body, and the block-as-primary case; one CST shape covers all three, mirroring the four-symbol uniformity from [../syntax.md](../syntax.md).
+The grammar stops at "one trailing expression" in slice 11; statements arrive in slice 12. The same `parse_block` production serves the `fn` body, the impl-method body, and the block-as-primary case; one CST shape covers all three, mirroring the four-symbol uniformity from [../syntax.md](../syntax.md).
 
-Recovery in `parse_block_body`:
+### Slice 12: statements
 
-- **Empty block** (`{}`) — fast path; no Expr child, only the two brace tokens.
-- **Trailing junk** between the expression and `}` — emit one **E0036** at the offending token, wrap the run up to (but not including) the matching `}` in an `Error` region so the outer brace stays a direct child of `Block`, then consume the close.
-- **EOF before `}`** — emit one **E0036** if the expression made progress; otherwise the upstream E0048 already named the failure and a second diagnostic would duplicate the same fact.
-- **`parse_expr` made no progress** (e.g. the block opens with `return`, a slice-12 keyword in expression position today) — suppress the trailing-junk E0036 since `parse_primary`'s E0048 already explains why no expression was consumed.
+Slice 12 fills the `Stmt*` slot inside `Block`, giving the grammar locked in [../syntax.md#statements](../syntax.md#statements):
 
-This is the same "production first, wire-up later" pattern slice 7 used for the placeholder `Block` body. The slice-10 unit-test seam (`parse_expression`) remains under `#[cfg(test)]` for parsing bare expressions; the production path now enters expressions through real declarations.
+```text
+Block    ::= { Stmt* Expr? }
+Stmt     ::= LetStmt | ExprStmt
+LetStmt  ::= let Ident (: TypeExpr)? = Expr ;
+ExprStmt ::= Expr ;
+```
+
+The `let` keyword and the new `LetStmt` / `ExprStmt` node kinds are the only additions to `SyntaxKind`; the existing `parse_expr`, `parse_type_expr`, and `expect` helpers do all the heavy lifting. The binding slot is a bare `Ident` in slice 12 (patterns arrive in slice 13 per the cascade); the trailing `;` is mandatory.
+
+The block loop dispatches on the cursor:
+
+1. `}` or EOF — finish (the EOF branch emits one E0036).
+2. `let` — call `parse_let_stmt`; continue.
+3. anything else — take a checkpoint, run `parse_expr`, then look at the post-expression token:
+   - `;` follows → wrap the prior expression in `ExprStmt` (via `start_node_at(cp, …)`) and continue.
+   - `}` follows → leave the expression bare under `Block`; this is the trailing-expression slot. Exit.
+   - EOF / trailing junk → existing slice-11 recovery (E0036 + Error region).
+
+The checkpoint mechanism is what keeps slice 12 cheap: a trailing expression's CST shape is byte-identical to slice 11 (`Literal`, `PathExpr`, … as direct children of `Block`); only the statement branch wraps the prior expression in an extra node. The post-expression token is the sole disambiguator — no lookahead, no backtracking.
+
+Recovery in `parse_let_stmt` is per-slot via `expect`:
+
+- **Missing binding name** (`let = 1;`) — E0053 at the cursor (zero-width Error in the name slot); the rest of the `let` keeps parsing.
+- **Missing `=`** (`let x 1;`) — E0054 at the cursor; `parse_expr` then runs on `1` and the `;` consumes cleanly.
+- **Missing RHS** (`let x = ;`) — E0048 from `parse_primary`; the `;` consumes cleanly; E0055 is **not** raised because the missing expression's failure is already named.
+- **Missing `;`** (`let x = 1\n  x`) — E0055 at the next non-trivia token; the block's loop re-enters, parses `x` as the trailing expression, closes the block. One diagnostic per mistake.
+
+`parse_let_stmt` always consumes the leading `let` token, so the block loop is guaranteed to make progress even on a malformed binding. The slice-10/11 cascading-suppression invariant ("when the inner production made no progress, suppress the outer 'expected closer' diagnostic") is preserved unchanged.
 
 ### Pratt precedence table
 
@@ -166,13 +190,13 @@ Patterns appear in `match` arms, `let`-bindings, function parameters, and `catch
 
 ## Statements and blocks
 
-`Block` is `{ Stmt* Expr? }`. The optional trailing expression is the implicit return per project-cklang memory. Slice 11 ships the `{ Expr? }` portion (block plus trailing expression); the `Stmt*` slot is filled in by slice 12 — until then a block holds at most one expression and any leading statement form lands in an `Error` region under E0036 / E0048. Statements to land:
+`Block` is `{ Stmt* Expr? }` per [../syntax.md#statements](../syntax.md#statements). The optional trailing expression is the implicit return per project-cklang memory. Slice 11 shipped the `{ Expr? }` portion; slice 12 fills the `Stmt*` slot with `LetStmt` and `ExprStmt`, both terminated by `;`. The remaining statement forms still to land:
 
-- `let` binding (with optional type annotation).
-- Expression statement (`expr ;`).
 - `defer` block.
 - `return` expression.
 - `assert(...)` — `assert` is a keyword, not a function call ([../assert.md](../assert.md)). It can introduce flow-sensitive type narrowing recognized later by the type checker.
+
+The cascade order (`patterns → match → catch/defer/return/assert → for`, locked 2026-05-21) places `defer` / `return` / `assert` after match and patterns; until then they fall into the expression slot, fail at `parse_primary` with E0048, and the block loop's trailing-junk recovery skips them.
 
 ## Error recovery
 
@@ -252,10 +276,13 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0050 | expected `)` to close argument list                                | `parse_arg_list` hits Eof or non-`,`/`)` after an argument                              |
 | E0051 | expected identifier after `.`                                      | `parse_postfix` consumes `.` and finds no Ident on the right                            |
 | E0052 | expected identifier after `::`                                     | `parse_path_expr` consumes `::` and finds no Ident on the right                         |
+| E0053 | expected binding name (identifier) after `let`                     | `parse_let_stmt` after consuming `Let` if the next non-trivia token is not Ident       |
+| E0054 | expected `=` in let binding                                        | `parse_let_stmt` after the binding name (and optional `: TypeExpr`) if `=` is missing  |
+| E0055 | expected `;` to terminate statement                                | `parse_let_stmt` after the RHS expression if `;` is missing (suppressed when RHS failed) |
 
 ## Open questions
 
-- Newline sensitivity — does any production care about a newline? Probably no (`;` + braces handle structure), but the lexer keeps `Newline` separate so the parser can change its mind cheaply.
+- ~~Newline sensitivity — does any production care about a newline?~~ **Closed by slice 12.** `;` is the statement terminator and braces enclose blocks; newlines stay trivia at every level the parser cares about. The lexer still emits `Newline` as a distinct trivia kind so the formatter can rebuild line breaks, but no production reads it.
 - Whether `Docstring` is its own CST node or a synthetic grouping over `DocComment` trivia. Build decision; defer.
 - E0010 span anchoring — slice 3 reports E0010 at the *next non-trivia token's start* (often EOF). Pointing at the position *immediately after* the `Mod` token (before trivia) might be more useful UX. Revisit when more "expected X" diagnostics land and the right convention emerges.
 - Per-fixture stage limiting (`# stages: lex` / `# stages: parse`) for `tests/lex/` fixtures that don't want parser noise. Defer until the noise becomes a maintenance burden.

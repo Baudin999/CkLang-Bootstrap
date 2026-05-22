@@ -17,6 +17,7 @@ mod data_decl;
 mod expr;
 mod fn_decl;
 mod impl_decl;
+mod stmt;
 mod trait_decl;
 
 pub(super) fn parse_str(src: &str) -> ParseOutput {

@@ -763,6 +763,7 @@ fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"effect" => SyntaxKind::Effect,
         b"fn" => SyntaxKind::Fn,
         b"impl" => SyntaxKind::Impl,
+        b"let" => SyntaxKind::Let,
         b"match" => SyntaxKind::Match,
         b"mod" => SyntaxKind::Mod,
         b"provides" => SyntaxKind::Provides,

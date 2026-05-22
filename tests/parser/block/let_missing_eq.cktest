@@ -1,0 +1,74 @@
+# page: /src/MissEq.ck
+
+mod MissEq
+
+fn f() {
+  let x 1;
+}
+
+# expected: tokens
+
+/src/MissEq.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..10]   Ident         "MissEq"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  [12..14]   Fn            "fn"
+  [14..15]   Whitespace    " "
+  [15..16]   Ident         "f"
+  [16..17]   LParen        "("
+  [17..18]   RParen        ")"
+  [18..19]   Whitespace    " "
+  [19..20]   LBrace        "{"
+  [20..21]   Newline       "\n"
+  [21..23]   Whitespace    "  "
+  [23..26]   Let           "let"
+  [26..27]   Whitespace    " "
+  [27..28]   Ident         "x"
+  [28..29]   Whitespace    " "
+  [29..30]   IntLit        "1"
+  [30..31]   Semicolon     ";"
+  [31..32]   Newline       "\n"
+  [32..33]   RBrace        "}"
+  [33..34]   Newline       "\n"
+  [34..34]   Eof
+
+# expected: cst
+
+/src/MissEq.ck:
+SourceFile [0..34]
+  ModuleHeader [0..10]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..10]   Ident         "MissEq"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  FnDecl [12..33]
+    [12..14]   Fn            "fn"
+    [14..15]   Whitespace    " "
+    [15..16]   Ident         "f"
+    ParamList [16..18]
+      [16..17]   LParen        "("
+      [17..18]   RParen        ")"
+    Block [18..33]
+      [18..19]   Whitespace    " "
+      [19..20]   LBrace        "{"
+      [20..21]   Newline       "\n"
+      [21..23]   Whitespace    "  "
+      LetStmt [23..31]
+        [23..26]   Let           "let"
+        [26..27]   Whitespace    " "
+        [27..28]   Ident         "x"
+        Error [28..28]
+        Literal [28..30]
+          [28..29]   Whitespace    " "
+          [29..30]   IntLit        "1"
+        [30..31]   Semicolon     ";"
+      [31..32]   Newline       "\n"
+      [32..33]   RBrace        "}"
+  [33..34]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0054]: expected `=` in let binding [file=/src/MissEq.ck bytes=29..29]

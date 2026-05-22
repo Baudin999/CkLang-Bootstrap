@@ -142,6 +142,40 @@ Outside `effect` declarations, the rule is absolute. Optional behavior is expres
 
 The rationale: in an AI-first language, one mechanism per concern beats two mechanisms doing nearly the same thing. Overloads make call-site resolution context-sensitive in a way that hurts both grep-ability and AI generation. The effect-op carve-out is narrow enough that the no-overload aesthetic still holds everywhere a user writes code.
 
+## Statements
+
+A function body, a lambda block body, and any other `{ ... }` block is a sequence of zero or more **statements** followed by an optional **trailing expression**. The trailing expression is the block's implicit return value; if it is absent the block returns `Unit`.
+
+```
+Block    ::= { Stmt* Expr? }
+Stmt     ::= LetStmt | ExprStmt
+LetStmt  ::= let Ident (: TypeExpr)? = Expr ;
+ExprStmt ::= Expr ;
+```
+
+Two shapes, one terminator: every statement ends with `;`. The trailing expression has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
+
+**Why `let` and `;` when bare bindings would look prettier.** Dropping the keyword and the terminator (`x = expr` on a line of its own) is visually lighter, and several modern languages do it. CkLang doesn't, on purpose: this is an AI-first language, and `let` and `;` are *greppable*. `grep '^\s*let '` finds every binding; `grep ';'` finds every statement boundary. A bare-assignment surface forces tooling and AI agents to do a parse to recognize structure that an explicit marker hands them for free. Verbosity is the point — same reason `::` and `.` are split, same reason every effect must be listed in the signature. The prettier surface is the wrong tradeoff for the class of reader the language is designed around.
+
+```
+fn run(input: String) -> Int {
+  let parts = Parser::split::<Int>(input, ',');
+  let first = parts[0];
+  let doubled = parts.map((x) => x * 2);
+  first + doubled.sum
+}
+```
+
+Rules:
+
+- **`let` is the only binding keyword.** There is no `var`, no `const` inside blocks, no `:=`. One mechanism per concern; one shape for "introduce a name that holds a value".
+- **Type annotations on `let` are optional.** `let x: Int = 0;` and `let x = 0;` are both legal; the second relies on inference. There is no `let x: Int;` form — a binding without a right-hand side has no value to introduce.
+- **`;` terminates every statement.** It is not a separator: `{ a; b; }` is legal (the block returns `Unit`), and `{ a; b }` is also legal (the block returns `b`). The `;` always ends the *previous* statement.
+- **The trailing expression is optional.** `{ let x = 1; }` is well-formed: the function returns `Unit`. `{ let x = 1; x }` returns `x`.
+- **Newlines are not statement terminators.** Whitespace, including newlines, is trivia. The grammar reads identically with or without them; the formatter picks the canonical layout.
+
+`defer`, `return`, and `assert` are additional statement forms that live in their own grammar pages ([principles.md](principles.md), [assert.md](assert.md)) and add to the `Stmt` alternative set.
+
 ## Lambda syntax
 
 Anonymous functions use parentheses around parameters and `=>` to introduce the body:
@@ -151,7 +185,7 @@ Anonymous functions use parentheses around parameters and `=>` to introduce the 
 (x, y) => x + y
 () => 42
 (p) => {
-  bytes = File::read(p)
+  let bytes = File::read(p);
   parse(bytes)
 }
 ```
@@ -178,18 +212,18 @@ actor Main {
   }
 
   spawn() -> Unit effect File, Log {
-    paths: List<Path> = list_of("/tmp/a", "/tmp/b")
+    let paths: List<Path> = list_of("/tmp/a", "/tmp/b");
 
-    parts: List<Int> = Parser::split::<Int>("1,2,3", ',')   // :: module path, <> type args
-    first   = parts[0]                                       // [] index
-    doubled = parts.map((x) => x * 2)                        // . value access
+    let parts: List<Int> = Parser::split::<Int>("1,2,3", ',');   // :: module path, <> type args
+    let first   = parts[0];                                       // [] index
+    let doubled = parts.map((x) => x * 2);                        // . value access
 
     if parts.empty {
-      err = ParseErr::Empty                                  // :: variant access
-      Log::warn(err.show())                                  // :: effect operation
+      let err = ParseErr::Empty;                                  // :: variant access
+      Log::warn(err.show());                                      // :: effect operation
     }
 
-    open_all = paths.map(File::open)                         // :: effect operation reference
+    let open_all = paths.map(File::open);                         // :: effect operation reference
   }
 
   test { spawn() {} }
