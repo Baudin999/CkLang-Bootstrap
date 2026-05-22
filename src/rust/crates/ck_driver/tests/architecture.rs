@@ -228,7 +228,11 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `ck_lex::SyntaxKind`/`Token` into `syntax_kind.rs` and `ck_parser`
 /// tests into a sibling `tests.rs`. New worst case is
 /// `ck_lex/src/lib.rs` at 819 lines.
-const MAX_FILE_LOC: usize = 850;
+/// Slice 17 (2026-05-22): tightened from 850 → 840 after compressing
+/// the slice index in `ck_parser/src/lib.rs` (the per-slice prose
+/// duplicated the per-module docstrings). New worst case is
+/// `ck_parser/src/lib.rs` at 840 lines.
+const MAX_FILE_LOC: usize = 840;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

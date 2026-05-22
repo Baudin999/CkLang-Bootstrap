@@ -149,7 +149,16 @@ impl Parser {
                 self.builder.finish_node();
             }
             SyntaxKind::Ident => self.parse_path_expr(),
-            SyntaxKind::LParen => self.parse_paren_expr(),
+            SyntaxKind::LParen => {
+                // Disambiguate lambda (`( params? ) =>`) from a
+                // parenthesized expression with a non-consuming paren-
+                // balanced scan. See `lambda.rs` for the rationale.
+                if self.at_lambda_start() {
+                    self.parse_lambda_expr();
+                } else {
+                    self.parse_paren_expr();
+                }
+            }
             SyntaxKind::LBrace => self.parse_block(),
             SyntaxKind::Match => self.parse_match_expr(),
             SyntaxKind::Minus => self.parse_unary_expr(),

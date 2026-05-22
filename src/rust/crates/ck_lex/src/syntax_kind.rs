@@ -432,6 +432,33 @@ pub enum SyntaxKind {
     /// parser cascade locked 2026-05-21
     /// ([`docs/impl/03-parser.md#expression-parsing`]).
     ForStmt,
+    /// `LambdaParamList => Expr` — anonymous-function literal per
+    /// [syntax.md#lambda-syntax](../../../../docs/syntax.md#lambda-syntax).
+    /// Wired as a [`Self::parse_primary`] branch in `expr.rs` so a lambda
+    /// composes with every slice-10 Pratt operator and slots into call
+    /// arguments without a separate dispatch layer (`xs.map((x) => x * 2)`
+    /// is the canonical motivating shape). The body is any expression —
+    /// a single expression for the inline form or a slice-11
+    /// block-as-primary [`Block`] for multi-statement bodies. Slice 17.
+    LambdaExpr,
+    /// `( ( LambdaParam (, LambdaParam)* ,? )? )` — the parameter list of
+    /// a [`LambdaExpr`]. A distinct node kind (instead of reusing
+    /// [`ParamList`] from [`FnDecl`]) because [`Param`] currently requires
+    /// a mandatory `: TypeExpr` annotation, while lambda parameters infer
+    /// their types from context in v0
+    /// ([syntax.md#lambda-syntax](../../../../docs/syntax.md#lambda-syntax)).
+    /// Wrapping the parens in their own node keeps the AST projection's
+    /// `params()` accessor consistent with [`ParamList`] (one span to
+    /// point at). Slice 17.
+    LambdaParamList,
+    /// One parameter slot inside a [`LambdaParamList`]: a bare `Ident` in
+    /// slice 17. Lambda-parameter type annotations are not yet decided —
+    /// [syntax.md#lambda-syntax](../../../../docs/syntax.md#lambda-syntax)
+    /// states v0 infers from context — so this node currently carries
+    /// only the binder. The wrapper is unconditional so a later slice can
+    /// extend it (`: TypeExpr` suffix) without retouching the AST
+    /// projection. Slice 17.
+    LambdaParam,
 
     // -- Error / sentinel --
     /// The `Error` variant is *intentionally* shared between token-error

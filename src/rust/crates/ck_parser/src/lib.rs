@@ -4,42 +4,28 @@
 //! `docs/impl/03-parser.md`; per-slice mechanics in each module's
 //! docstring (`stmt.rs`, `pattern.rs`, `match_expr.rs`, ...).
 //!
-//! Slice index (each per-module docstring carries the full mechanics):
+//! Slice index — see `docs/impl/slices.md` for the canonical table and
+//! each per-module docstring for the full mechanics:
 //!
-//! - **Slice 3** — `ModuleHeader` + `SourceFile` root + top-level loop.
-//! - **Slice 5** — `RecordDecl` + minimal `TypeExpr` / `TypePath` /
-//!   generic-list grammar.
-//! - **Slice 6** — `DataDecl` (bare / positional / named-field variants).
-//! - **Slice 7** — `FnDecl` signature + brace-balanced `Block`
-//!   placeholder body (in `fn_decl.rs`).
-//! - **Slice 8** — `TraitDecl` + `TraitMethod` (signature-only, in
-//!   `trait_decl.rs`).
-//! - **Slice 9** — `ImplDecl` (unified `<T>` form, in `impl_decl.rs`).
-//! - **Slice 10** — Pratt expression core: `Literal`, `PathExpr`,
-//!   `ParenExpr`, `CallExpr` / `ArgList`, `MemberExpr`, `UnaryExpr`,
-//!   `BinaryExpr` (in `expr.rs`).
-//! - **Slice 11** — wires the slice-10 core into `parse_block`; `Block`
-//!   becomes a primary expression so nested blocks parse uniformly.
-//!   Generalizes E0036 from "function body" to "block".
-//! - **Slice 12** — `LetStmt` + `ExprStmt` fill the `Stmt*` slot in
-//!   `Block`; `;` terminates every statement (in `stmt.rs`).
-//! - **Slice 13** — pattern grammar (`LiteralPattern`, `IdentPattern`,
-//!   `WildcardPattern`, `ListPattern`, `ConsPattern` +
-//!   `PatternArgList` / `FieldPatternList` + `FieldPattern`,
-//!   `RestPattern`, `TypeAssertPattern`) in `pattern.rs`. Subsumes the
+//! - **Slices 3–9** — module header, top-level item loop, `RecordDecl`,
+//!   `DataDecl`, `FnDecl`, `TraitDecl`, `ImplDecl` (in `fn_decl.rs` /
+//!   `trait_decl.rs` / `impl_decl.rs`; remainder in this file).
+//! - **Slice 10** — Pratt expression core in `expr.rs`.
+//! - **Slice 11** — `Block` as primary; `parse_block` wires the
+//!   slice-10 core into both fn bodies and the primary slot.
+//! - **Slice 12** — `LetStmt` / `ExprStmt` (in `stmt.rs`).
+//! - **Slice 13** — pattern grammar (in `pattern.rs`); subsumes the
 //!   slice-12 `: TypeExpr` annotation slot via `TypeAssertPattern`.
-//! - **Slice 14** — `MatchExpr` + `MatchArm` + `WhenGuard` in
-//!   `match_expr.rs`; `match` wires in as a Pratt primary.
+//! - **Slice 14** — `MatchExpr` / `MatchArm` / `WhenGuard` (in
+//!   `match_expr.rs`); `match` is a Pratt primary.
 //! - **Slice 15** — `CatchStmt` / `DeferStmt` / `ReturnStmt` /
-//!   `AssertStmt` in `stmt.rs`; dispatch lives in `parse_block_body`'s
-//!   `try_parse_stmt_keyword` ahead of the speculative expression
-//!   parse. All four reuse the slice-13 pattern and slice-10
-//!   expression productions; only the four node kinds, five
-//!   diagnostics (E0064..E0068), and dispatch branches are new.
-//! - **Slice 16** — `ForStmt` in `stmt.rs`; reuses slice-13 patterns,
-//!   slice-10 expression, slice-11 block. Adds three diagnostics
-//!   (E0069..E0071) and one branch in `try_parse_stmt_keyword`. Closes
-//!   the parser cascade locked 2026-05-21.
+//!   `AssertStmt` (in `stmt.rs`); E0064..E0068.
+//! - **Slice 16** — `ForStmt` (in `stmt.rs`); E0069..E0071. Closes the
+//!   parser cascade locked 2026-05-21.
+//! - **Slice 17** — `LambdaExpr` / `LambdaParamList` / `LambdaParam`
+//!   (in `lambda.rs`); `(` is disambiguated from `ParenExpr` by a
+//!   non-consuming paren-balanced scan for a trailing `=>`. E0072..E0074.
+//!   Opens the expression sub-cascade.
 //!
 //! Locked-but-unimplemented top-level keywords (`const`, `effect`,
 //! `test`, `actor`) ship as placeholder parsers: they consume the
@@ -115,6 +101,9 @@
 //! | E0069 | expected pattern after `for`                                     |
 //! | E0070 | expected `in` after for-loop pattern                             |
 //! | E0071 | expected `{` to open for-loop body                               |
+//! | E0072 | expected `=>` in lambda                                          |
+//! | E0073 | expected `)` to close lambda parameters                          |
+//! | E0074 | expected parameter name (identifier) or `)` in lambda parameters |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.
@@ -827,7 +816,7 @@ const fn is_top_level_decl_start(kind: SyntaxKind) -> bool {
     )
 }
 
-const fn is_trivia(kind: SyntaxKind) -> bool {
+pub(crate) const fn is_trivia(kind: SyntaxKind) -> bool {
     matches!(
         kind,
         SyntaxKind::Whitespace
@@ -841,6 +830,7 @@ const fn is_trivia(kind: SyntaxKind) -> bool {
 mod expr;
 mod fn_decl;
 mod impl_decl;
+mod lambda;
 mod match_expr;
 mod pattern;
 mod stmt;
