@@ -1,0 +1,142 @@
+# page: /src/TypedFor.ck
+
+mod TypedFor
+
+fn show_all(users: List<User>) -> Unit {
+  for u: User in users { log(u); }
+}
+
+# expected: tokens
+
+/src/TypedFor.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..12]   Ident         "TypedFor"
+  [12..13]   Newline       "\n"
+  [13..14]   Newline       "\n"
+  [14..16]   Fn            "fn"
+  [16..17]   Whitespace    " "
+  [17..25]   Ident         "show_all"
+  [25..26]   LParen        "("
+  [26..31]   Ident         "users"
+  [31..32]   Colon         ":"
+  [32..33]   Whitespace    " "
+  [33..37]   Ident         "List"
+  [37..38]   LAngle        "<"
+  [38..42]   Ident         "User"
+  [42..43]   RAngle        ">"
+  [43..44]   RParen        ")"
+  [44..45]   Whitespace    " "
+  [45..47]   Arrow         "->"
+  [47..48]   Whitespace    " "
+  [48..52]   Ident         "Unit"
+  [52..53]   Whitespace    " "
+  [53..54]   LBrace        "{"
+  [54..55]   Newline       "\n"
+  [55..57]   Whitespace    "  "
+  [57..60]   For           "for"
+  [60..61]   Whitespace    " "
+  [61..62]   Ident         "u"
+  [62..63]   Colon         ":"
+  [63..64]   Whitespace    " "
+  [64..68]   Ident         "User"
+  [68..69]   Whitespace    " "
+  [69..71]   In            "in"
+  [71..72]   Whitespace    " "
+  [72..77]   Ident         "users"
+  [77..78]   Whitespace    " "
+  [78..79]   LBrace        "{"
+  [79..80]   Whitespace    " "
+  [80..83]   Ident         "log"
+  [83..84]   LParen        "("
+  [84..85]   Ident         "u"
+  [85..86]   RParen        ")"
+  [86..87]   Semicolon     ";"
+  [87..88]   Whitespace    " "
+  [88..89]   RBrace        "}"
+  [89..90]   Newline       "\n"
+  [90..91]   RBrace        "}"
+  [91..92]   Newline       "\n"
+  [92..92]   Eof
+
+# expected: cst
+
+/src/TypedFor.ck:
+SourceFile [0..92]
+  ModuleHeader [0..12]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..12]   Ident         "TypedFor"
+  [12..13]   Newline       "\n"
+  [13..14]   Newline       "\n"
+  FnDecl [14..91]
+    [14..16]   Fn            "fn"
+    [16..17]   Whitespace    " "
+    [17..25]   Ident         "show_all"
+    ParamList [25..44]
+      [25..26]   LParen        "("
+      Param [26..43]
+        [26..31]   Ident         "users"
+        [31..32]   Colon         ":"
+        [32..33]   Whitespace    " "
+        TypeExpr [33..43]
+          TypePath [33..37]
+            [33..37]   Ident         "List"
+          GenericArgs [37..43]
+            [37..38]   LAngle        "<"
+            TypeExpr [38..42]
+              TypePath [38..42]
+                [38..42]   Ident         "User"
+            [42..43]   RAngle        ">"
+      [43..44]   RParen        ")"
+    ReturnType [44..52]
+      [44..45]   Whitespace    " "
+      [45..47]   Arrow         "->"
+      [47..48]   Whitespace    " "
+      TypeExpr [48..52]
+        TypePath [48..52]
+          [48..52]   Ident         "Unit"
+    Block [52..91]
+      [52..53]   Whitespace    " "
+      [53..54]   LBrace        "{"
+      [54..55]   Newline       "\n"
+      [55..57]   Whitespace    "  "
+      ForStmt [57..89]
+        [57..60]   For           "for"
+        TypeAssertPattern [60..68]
+          IdentPattern [60..62]
+            [60..61]   Whitespace    " "
+            [61..62]   Ident         "u"
+          [62..63]   Colon         ":"
+          [63..64]   Whitespace    " "
+          TypeExpr [64..68]
+            TypePath [64..68]
+              [64..68]   Ident         "User"
+        [68..69]   Whitespace    " "
+        [69..71]   In            "in"
+        PathExpr [71..77]
+          [71..72]   Whitespace    " "
+          [72..77]   Ident         "users"
+        [77..78]   Whitespace    " "
+        Block [78..89]
+          [78..79]   LBrace        "{"
+          [79..80]   Whitespace    " "
+          ExprStmt [80..87]
+            CallExpr [80..86]
+              PathExpr [80..83]
+                [80..83]   Ident         "log"
+              ArgList [83..86]
+                [83..84]   LParen        "("
+                PathExpr [84..85]
+                  [84..85]   Ident         "u"
+                [85..86]   RParen        ")"
+            [86..87]   Semicolon     ";"
+          [87..88]   Whitespace    " "
+          [88..89]   RBrace        "}"
+      [89..90]   Newline       "\n"
+      [90..91]   RBrace        "}"
+  [91..92]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

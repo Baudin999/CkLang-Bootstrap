@@ -150,15 +150,17 @@ A function body, a lambda block body, and any other `{ ... }` block is a sequenc
 Block       ::= { Stmt* Expr? }
 Stmt        ::= LetStmt | ExprStmt
               | CatchStmt | DeferStmt | ReturnStmt | AssertStmt
+              | ForStmt
 LetStmt     ::= let Pattern = Expr ;
 ExprStmt    ::= Expr ;
 CatchStmt   ::= catch ( Pattern ) Block
 DeferStmt   ::= defer Expr ;
 ReturnStmt  ::= return Expr? ;
 AssertStmt  ::= assert ( Expr ) ;
+ForStmt     ::= for Pattern in Expr Block
 ```
 
-Six shapes, one terminator: every statement except `CatchStmt` ends with `;`. `CatchStmt` is block-bodied — its closing `}` is the terminator, mirroring how `fn`/`impl`/`trait` declarations close at their own brace. The trailing expression in a `Block` has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
+Seven shapes, one terminator: every statement except `CatchStmt` and `ForStmt` ends with `;`. Both exceptions are block-bodied — the closing `}` is the terminator, mirroring how `fn`/`impl`/`trait` declarations close at their own brace. The trailing expression in a `Block` has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
 
 **Why `let` and `;` when bare bindings would look prettier.** Dropping the keyword and the terminator (`x = expr` on a line of its own) is visually lighter, and several modern languages do it. CkLang doesn't, on purpose: this is an AI-first language, and `let` and `;` are *greppable*. `grep '^\s*let '` finds every binding; `grep ';'` finds every statement boundary. A bare-assignment surface forces tooling and AI agents to do a parse to recognize structure that an explicit marker hands them for free. Verbosity is the point — same reason `::` and `.` are split, same reason every effect must be listed in the signature. The prettier surface is the wrong tradeoff for the class of reader the language is designed around.
 
@@ -180,6 +182,34 @@ Rules:
 - **Newlines are not statement terminators.** Whitespace, including newlines, is trivia. The grammar reads identically with or without them; the formatter picks the canonical layout.
 
 `catch`, `defer`, `return`, and `assert` are additional statement forms whose semantics live in their own grammar pages ([errors.md](errors.md) for `catch` / `defer` / `return`, [assert.md](assert.md) for `assert`). The parser grammar above is the surface; the design pages describe what each one means at runtime.
+
+### Loops
+
+`for Pattern in Expr Block` iterates `Expr` and binds each element to `Pattern` inside `Block`. Like `CatchStmt`, the body's closing `}` is the terminator — there is no trailing `;`.
+
+```
+fn each(xs: List<Int>) -> Unit {
+  for x in xs { log(x); }
+}
+
+fn print_typed(users: List<User>) -> Unit {
+  for u: User in users { log(u); }   // type-asserting pattern binder
+}
+
+fn discard(xs: List<Int>) -> Unit {
+  for _ in xs { tick(); }            // wildcard binder; iterate for side effects
+}
+```
+
+Rules:
+
+- **One loop primitive.** There is no `while`, no `loop`, no `do-while` in v0. `for-in` covers iteration; the rest reduce to either `match`-based recursion or actor-style `receive`. Adding another loop keyword later means another grammar branch for grep, the formatter, and downstream stages; v0 keeps the count at one.
+- **The binder reuses the pattern grammar.** Any pattern that can appear on the left-hand side of `let` can appear after `for` — bare ident (`for x in ...`), wildcard (`for _ in ...`), type-assert (`for x: T in ...`), constructor (`for Some(v) in ...`), list pattern (`for [head, ..tail] in ...`). Refutability rules belong to the resolver / pattern checker, not the grammar.
+- **The iterable is any expression.** What types are iterable (`List<T>`, ranges, `Iter<It, T>` impls) is a stdlib / typechecker concern, not the parser's. The grammar accepts whatever parses as an expression and stops at the body's opening `{` (the same Pratt-termination property `match` uses for its scrutinee).
+- **The body is a real `Block`.** All slice-12+ statement forms work inside a `for` body, including nested `for` loops and `return` / `defer` / `catch`. Loop-control keywords (`break`, `continue`) are not in v0 — early exit goes through `return` or by raising into a `catch` ([errors.md](errors.md)).
+- **`for` evaluates to `Unit`.** Iteration is a statement, not an expression. A block whose trailing expression is a bare `for` therefore evaluates to `Unit`; if the function needs a non-`Unit` result, accumulate it with `let`-bindings outside the loop and use that name as the trailing expression.
+
+Why one loop primitive at all, in an actor-first language. The actor model handles concurrent control flow; `for` is for synchronous iteration over an in-hand sequence. Most "loop"-shaped tasks in CkLang are either (a) message-driven (actor `receive`), (b) recursive over a `data` shape (`match`-and-recurse), or (c) higher-order operations on collections (`xs.map(...)`, `xs.fold(...)`). `for` exists for the remaining case — emit a side effect for each element of a known sequence — where higher-order forms read worse than a direct sequence-and-statement shape.
 
 **Bare `return` in `-> Unit` functions.** `return;` is shorthand for `return ();` in a function whose declared return type is `Unit`. It exists only for early exit — when the function would otherwise fall through to its implicit `Unit` return at the bottom of the block. First-return-wins (see [errors.md](errors.md#defer-and-return)) applies identically to bare and typed returns. No special "no value present" clause is needed: blocks without a trailing expression already return `Unit` by the rule above, and bare `return` is just the explicit spelling of that same value.
 

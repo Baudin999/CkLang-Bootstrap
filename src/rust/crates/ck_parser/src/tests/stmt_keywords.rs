@@ -1,5 +1,5 @@
 //! Slice-15 statement-keyword tests: `catch`, `defer`, `return`,
-//! `assert`.
+//! `assert`. Slice 16 extended the file with `for`-loop tests.
 //!
 //! All four productions live inside a `Block`, so every fixture wraps
 //! the statement under test in a function body — the production path
@@ -262,20 +262,130 @@ fn assert_without_semicolon_emits_e0055() {
     assert!(codes(&out).contains(&"E0055"), "codes={:?}", codes(&out));
 }
 
+// -- ForStmt happy paths (slice 16) -----------------------------------
+
+#[test]
+fn for_with_ident_pattern_parses() {
+    // Canonical shape from `docs/syntax.md#loops`: `for x in xs { ... }`.
+    let src = "mod M\nfn f() { for x in xs { log(x); } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let block = first_block(&out);
+    let fors = children_of_kind(block, SyntaxKind::ForStmt);
+    assert_eq!(fors.len(), 1);
+    assert!(find_first(fors[0], SyntaxKind::IdentPattern).is_some());
+    assert!(find_first(fors[0], SyntaxKind::Block).is_some());
+}
+
+#[test]
+fn for_with_wildcard_binder_parses() {
+    // `for _ in xs { ... }` — discards the element, iterates for side
+    // effects only.
+    let src = "mod M\nfn f() { for _ in xs { tick(); } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let block = first_block(&out);
+    let fors = children_of_kind(block, SyntaxKind::ForStmt);
+    assert_eq!(fors.len(), 1);
+    assert!(find_first(fors[0], SyntaxKind::WildcardPattern).is_some());
+}
+
+#[test]
+fn for_with_type_assert_binder_parses() {
+    // The slice-13 greedy `: TypeExpr` suffix folds before `in`, so
+    // `for x: User in users { ... }` parses with a TypeAssertPattern
+    // binder for free — same mechanism that gives `catch(e: Err<T>)`
+    // its shape.
+    let src = "mod M\nfn f() { for x: User in users { log(x); } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let fr = find_first(&out.tree, SyntaxKind::ForStmt).expect("ForStmt");
+    assert!(find_first(fr, SyntaxKind::TypeAssertPattern).is_some());
+}
+
+#[test]
+fn for_body_is_a_real_block_with_inner_statements() {
+    // The body is parsed via `parse_block`, so let-statements inside
+    // project to LetStmt nodes — proves the production shares the
+    // slice-11/12 block infrastructure.
+    let src = "mod M\nfn f() { for n in ns { let m = n; log(m); } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let fr = find_first(&out.tree, SyntaxKind::ForStmt).expect("ForStmt");
+    let body = find_first(fr, SyntaxKind::Block).expect("Block");
+    assert_eq!(children_of_kind(body, SyntaxKind::LetStmt).len(), 1);
+    assert_eq!(children_of_kind(body, SyntaxKind::ExprStmt).len(), 1);
+}
+
+#[test]
+fn for_followed_by_other_statements_parses() {
+    // `for` does not take a trailing `;`; the block loop must resume
+    // cleanly at the next statement after the body's `}` — same
+    // contract `catch` exercises in slice 15.
+    let src = "mod M\nfn f() { for x in xs { log(x); } let y = 1; y }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let block = first_block(&out);
+    assert_eq!(children_of_kind(block, SyntaxKind::ForStmt).len(), 1);
+    assert_eq!(children_of_kind(block, SyntaxKind::LetStmt).len(), 1);
+}
+
+#[test]
+fn for_with_call_expression_iterable_parses() {
+    // The iterable slot is any expression. A call (`xs.filter(p)`) tests
+    // that the slice-10 Pratt parser stops cleanly at the body `{` —
+    // same property `parse_match_expr` relies on for its scrutinee.
+    let src = "mod M\nfn f() { for x in xs.filter(p) { log(x); } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let fr = find_first(&out.tree, SyntaxKind::ForStmt).expect("ForStmt");
+    assert!(find_first(fr, SyntaxKind::CallExpr).is_some());
+}
+
+// -- ForStmt error recovery (slice 16) --------------------------------
+
+#[test]
+fn for_without_pattern_emits_e0069() {
+    // `for in xs { ... }` — the binder slot is empty; the slot-specific
+    // E0069 fires (not the generic E0056 from parse_pattern_primary).
+    let src = "mod M\nfn f() { for in xs { log(); } }\n";
+    let out = parse_str(src);
+    assert!(codes(&out).contains(&"E0069"), "codes={:?}", codes(&out));
+}
+
+#[test]
+fn for_without_in_emits_e0070() {
+    let src = "mod M\nfn f() { for x xs { log(x); } }\n";
+    let out = parse_str(src);
+    assert!(codes(&out).contains(&"E0070"), "codes={:?}", codes(&out));
+}
+
+#[test]
+fn for_without_open_brace_emits_e0071() {
+    // `for x in xs` with no body — E0071 at the cursor, the for-node
+    // closes without a body, and the outer block's close `}` is still
+    // parsed as the block's closer (proving recovery doesn't poison
+    // the enclosing scope).
+    let src = "mod M\nfn f() { for x in xs }\n";
+    let out = parse_str(src);
+    assert!(codes(&out).contains(&"E0071"), "codes={:?}", codes(&out));
+}
+
 // -- Composition across slice-15 statement keywords -------------------
 
 #[test]
-fn catch_defer_return_assert_compose_in_one_block() {
-    // All four slice-15 statements in one block plus a slice-12 let.
-    // Tests the dispatch order in parse_block_body: each keyword wins
-    // its own slot without falling through to the speculative
+fn catch_defer_return_assert_for_compose_in_one_block() {
+    // All slice-15 + slice-16 statements in one block plus a slice-12
+    // let. Tests the dispatch order in parse_block_body: each keyword
+    // wins its own slot without falling through to the speculative
     // expression parse (which would fire E0048 for these keywords).
-    let src = "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  defer cleanup();\n  assert(x > 0);\n  return x;\n}\n";
+    let src = "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  assert(x > 0);\n  return x;\n}\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let block = first_block(&out);
     assert_eq!(children_of_kind(block, SyntaxKind::CatchStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::LetStmt).len(), 1);
+    assert_eq!(children_of_kind(block, SyntaxKind::ForStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::DeferStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::AssertStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::ReturnStmt).len(), 1);
@@ -295,7 +405,7 @@ fn malformed_keyword_statement_does_not_poison_block_loop() {
     assert_eq!(children_of_kind(block, SyntaxKind::LetStmt).len(), 1);
 }
 
-// -- Byte-completeness across slice-15 shapes -------------------------
+// -- Byte-completeness across slice-15 + slice-16 shapes --------------
 
 #[test]
 fn slice_15_tree_is_byte_complete() {
@@ -311,7 +421,12 @@ fn slice_15_tree_is_byte_complete() {
         "mod M\nfn f() -> Int { return a + b; }\n",
         "mod M\nfn f() { assert(l.length > 0); }\n",
         "mod M\nfn f() { assert(p); }\n",
-        "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  defer cleanup();\n  assert(x > 0);\n  return x;\n}\n",
+        "mod M\nfn f() { for x in xs { log(x); } }\n",
+        "mod M\nfn f() { for _ in xs { tick(); } }\n",
+        "mod M\nfn f() { for x: User in users { log(x); } }\n",
+        "mod M\nfn f() { for n in ns { let m = n; log(m); } }\n",
+        "mod M\nfn f() { for x in xs.filter(p) { log(x); } }\n",
+        "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  assert(x > 0);\n  return x;\n}\n",
         // error recoveries — round-trip must still hold per the
         // lossless-CST contract.
         "mod M\nfn f() { catch e: Err<T>) { } }\n",
@@ -325,6 +440,9 @@ fn slice_15_tree_is_byte_complete() {
         "mod M\nfn f() { assert(); }\n",
         "mod M\nfn f() { assert(p > 0) }\n",
         "mod M\nfn f() { defer f.close() let y = 2; y }\n",
+        "mod M\nfn f() { for in xs { log(); } }\n",
+        "mod M\nfn f() { for x xs { log(x); } }\n",
+        "mod M\nfn f() { for x in xs }\n",
     ] {
         let out = parse_str(src);
         let rendered = ck_syntax::cst_to_source(&out.tree, src);

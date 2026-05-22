@@ -36,6 +36,10 @@
 //!   parse. All four reuse the slice-13 pattern and slice-10
 //!   expression productions; only the four node kinds, five
 //!   diagnostics (E0064..E0068), and dispatch branches are new.
+//! - **Slice 16** — `ForStmt` in `stmt.rs`; reuses slice-13 patterns,
+//!   slice-10 expression, slice-11 block. Adds three diagnostics
+//!   (E0069..E0071) and one branch in `try_parse_stmt_keyword`. Closes
+//!   the parser cascade locked 2026-05-21.
 //!
 //! Locked-but-unimplemented top-level keywords (`const`, `effect`,
 //! `test`, `actor`) ship as placeholder parsers: they consume the
@@ -108,6 +112,9 @@
 //! | E0066 | expected `(` after `catch`                                       |
 //! | E0067 | expected `)` to close catch binder                               |
 //! | E0068 | expected `{` to open catch body                                  |
+//! | E0069 | expected pattern after `for`                                     |
+//! | E0070 | expected `in` after for-loop pattern                             |
+//! | E0071 | expected `{` to open for-loop body                               |
 //!
 //! Codes are stable contract; see `docs/impl/03-parser.md` for the
 //! canonical table.

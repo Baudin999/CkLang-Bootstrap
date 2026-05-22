@@ -1,0 +1,133 @@
+# page: /src/SimpleFor.ck
+
+mod SimpleFor
+
+fn each(xs: List<Int>) -> Unit {
+  for x in xs { log(x); }
+}
+
+# expected: tokens
+
+/src/SimpleFor.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..13]   Ident         "SimpleFor"
+  [13..14]   Newline       "\n"
+  [14..15]   Newline       "\n"
+  [15..17]   Fn            "fn"
+  [17..18]   Whitespace    " "
+  [18..22]   Ident         "each"
+  [22..23]   LParen        "("
+  [23..25]   Ident         "xs"
+  [25..26]   Colon         ":"
+  [26..27]   Whitespace    " "
+  [27..31]   Ident         "List"
+  [31..32]   LAngle        "<"
+  [32..35]   Ident         "Int"
+  [35..36]   RAngle        ">"
+  [36..37]   RParen        ")"
+  [37..38]   Whitespace    " "
+  [38..40]   Arrow         "->"
+  [40..41]   Whitespace    " "
+  [41..45]   Ident         "Unit"
+  [45..46]   Whitespace    " "
+  [46..47]   LBrace        "{"
+  [47..48]   Newline       "\n"
+  [48..50]   Whitespace    "  "
+  [50..53]   For           "for"
+  [53..54]   Whitespace    " "
+  [54..55]   Ident         "x"
+  [55..56]   Whitespace    " "
+  [56..58]   In            "in"
+  [58..59]   Whitespace    " "
+  [59..61]   Ident         "xs"
+  [61..62]   Whitespace    " "
+  [62..63]   LBrace        "{"
+  [63..64]   Whitespace    " "
+  [64..67]   Ident         "log"
+  [67..68]   LParen        "("
+  [68..69]   Ident         "x"
+  [69..70]   RParen        ")"
+  [70..71]   Semicolon     ";"
+  [71..72]   Whitespace    " "
+  [72..73]   RBrace        "}"
+  [73..74]   Newline       "\n"
+  [74..75]   RBrace        "}"
+  [75..76]   Newline       "\n"
+  [76..76]   Eof
+
+# expected: cst
+
+/src/SimpleFor.ck:
+SourceFile [0..76]
+  ModuleHeader [0..13]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..13]   Ident         "SimpleFor"
+  [13..14]   Newline       "\n"
+  [14..15]   Newline       "\n"
+  FnDecl [15..75]
+    [15..17]   Fn            "fn"
+    [17..18]   Whitespace    " "
+    [18..22]   Ident         "each"
+    ParamList [22..37]
+      [22..23]   LParen        "("
+      Param [23..36]
+        [23..25]   Ident         "xs"
+        [25..26]   Colon         ":"
+        [26..27]   Whitespace    " "
+        TypeExpr [27..36]
+          TypePath [27..31]
+            [27..31]   Ident         "List"
+          GenericArgs [31..36]
+            [31..32]   LAngle        "<"
+            TypeExpr [32..35]
+              TypePath [32..35]
+                [32..35]   Ident         "Int"
+            [35..36]   RAngle        ">"
+      [36..37]   RParen        ")"
+    ReturnType [37..45]
+      [37..38]   Whitespace    " "
+      [38..40]   Arrow         "->"
+      [40..41]   Whitespace    " "
+      TypeExpr [41..45]
+        TypePath [41..45]
+          [41..45]   Ident         "Unit"
+    Block [45..75]
+      [45..46]   Whitespace    " "
+      [46..47]   LBrace        "{"
+      [47..48]   Newline       "\n"
+      [48..50]   Whitespace    "  "
+      ForStmt [50..73]
+        [50..53]   For           "for"
+        IdentPattern [53..55]
+          [53..54]   Whitespace    " "
+          [54..55]   Ident         "x"
+        [55..56]   Whitespace    " "
+        [56..58]   In            "in"
+        PathExpr [58..61]
+          [58..59]   Whitespace    " "
+          [59..61]   Ident         "xs"
+        [61..62]   Whitespace    " "
+        Block [62..73]
+          [62..63]   LBrace        "{"
+          [63..64]   Whitespace    " "
+          ExprStmt [64..71]
+            CallExpr [64..70]
+              PathExpr [64..67]
+                [64..67]   Ident         "log"
+              ArgList [67..70]
+                [67..68]   LParen        "("
+                PathExpr [68..69]
+                  [68..69]   Ident         "x"
+                [69..70]   RParen        ")"
+            [70..71]   Semicolon     ";"
+          [71..72]   Whitespace    " "
+          [72..73]   RBrace        "}"
+      [73..74]   Newline       "\n"
+      [74..75]   RBrace        "}"
+  [75..76]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

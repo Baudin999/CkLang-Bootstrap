@@ -23,7 +23,7 @@ Untyped nodes carrying a `SyntaxKind`, organized as a tree of children. Each chi
 `SyntaxKind` (declared in `ck_lex`) is the single source of truth for *both* terminal tokens and non-terminal node kinds; `ck_syntax` does not declare its own enum. The lexer only ever emits the terminal variants; the parser uses the non-terminal variants. The `Error` variant is intentionally shared — context (`SyntaxChild::Token` vs `SyntaxChild::Node`) disambiguates.
 
 - **Token kinds** — every variant from [02-lexer.md#syntaxkind](02-lexer.md#syntaxkind).
-- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the block slice (slice 11). Slice 8 added `TraitDecl` and `TraitMethod`; trait methods reuse `ParamList` / `Param` / `ReturnType` / `EffectClause` verbatim (a trait method is a `FnDecl` minus the `Block`). Slice 9 added `ImplDecl` (unified `<T>` form, todo #4 locked 2026-05-21); impl-body methods are full `FnDecl` nodes — the resolver distinguishes impl methods from free functions by walking up to the enclosing node. Slice 10 added the Pratt expression core: `Literal`, `PathExpr`, `ParenExpr`, `CallExpr`, `ArgList`, `MemberExpr`, `UnaryExpr`, `BinaryExpr`. Slice 11 wired the expression parser into `Block` (one trailing-expression slot per the cascade — statements arrive in slice 12) and added `Block` as a primary so `{ { 1 } }` and other block-as-expression forms parse without a separate node kind. Slice 12 added `LetStmt` and `ExprStmt` and filled the `Stmt*` slot in `Block`; the binding slot is a bare `Ident` until patterns land in slice 13. Future slices add `EffectDecl`, `ActorDecl`, `MatchExpr`, `MatchArm`, `Pattern`, `ListPattern`, `RecordPattern`, `IfExpr`, `WhileStmt`, `ForStmt`, `LambdaExpr`, `TurbofishArgs`, ...
+- **Node kinds** — one per grammar production. Slice 3 shipped `SourceFile` and `ModuleHeader`. Slice 5 added `RecordDecl`, `RecordField`, `GenericParams`, `GenericArgs`, `TraitsClause`, `TypeExpr`, `TypePath`. Slice 6 added `DataDecl`, `DataVariant`, `VariantPositional`, `VariantNamed` (named-variant fields reuse `RecordField` so a record body and a named-variant payload project to the same AST shape). Slice 7 added `FnDecl`, `ParamList`, `Param`, `ReturnType`, `EffectClause`, `Block`; the `Block` body is brace-balanced in slice 7 and filled in by the block slice (slice 11). Slice 8 added `TraitDecl` and `TraitMethod`; trait methods reuse `ParamList` / `Param` / `ReturnType` / `EffectClause` verbatim (a trait method is a `FnDecl` minus the `Block`). Slice 9 added `ImplDecl` (unified `<T>` form, todo #4 locked 2026-05-21); impl-body methods are full `FnDecl` nodes — the resolver distinguishes impl methods from free functions by walking up to the enclosing node. Slice 10 added the Pratt expression core: `Literal`, `PathExpr`, `ParenExpr`, `CallExpr`, `ArgList`, `MemberExpr`, `UnaryExpr`, `BinaryExpr`. Slice 11 wired the expression parser into `Block` (one trailing-expression slot per the cascade — statements arrive in slice 12) and added `Block` as a primary so `{ { 1 } }` and other block-as-expression forms parse without a separate node kind. Slice 12 added `LetStmt` and `ExprStmt` and filled the `Stmt*` slot in `Block`; the binding slot is a bare `Ident` until patterns land in slice 13. Slice 16 added `ForStmt`, closing the parser cascade locked 2026-05-21. Future slices add `EffectDecl`, `ActorDecl`, `IfExpr`, `WhileStmt`, `LambdaExpr`, `TurbofishArgs`, ...
 
 The full enum is built incrementally as productions land.
 
@@ -287,6 +287,37 @@ Recovery is per-slot via `expect`:
 
 Block-loop progress is guaranteed: each production consumes its leading keyword unconditionally before running its slot-specific recovery, so a malformed statement still moves the cursor forward and the surrounding block resumes at the next token. This is the same invariant slice 12's `LetStmt` established for `let`.
 
+### Slice 16: for
+
+Slice 16 lands `ForStmt` and closes the dependency cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for` — see [Expression parsing](#expression-parsing)). The production reuses every existing piece: slice-13 patterns for the binder, slice-10 expression for the iterable, slice-11 block for the body. Only the one node kind, three diagnostics (E0069..E0071), and one branch in `try_parse_stmt_keyword` are new.
+
+```text
+Stmt    ::= LetStmt | ExprStmt
+          | CatchStmt | DeferStmt | ReturnStmt | AssertStmt
+          | ForStmt
+ForStmt ::= for Pattern in Expr Block
+```
+
+The same dispatch helper that fires for slice-15 statement keywords also handles `for`; the cursor sees the `for` token, calls `parse_for_stmt`, and the production owns the rest. Like `CatchStmt`, the body's closing `}` is the statement terminator — no `;` follows.
+
+Per-slot disambiguation:
+
+- **Binder** — `parse_pattern` from slice 13. The slice-13 greedy `: TypeExpr` suffix folds before `in` is reached, so `for x: User in users` parses with a `TypeAssertPattern` binder for free — the same property `catch (e: Err<T>)` exercises. Constructor / list / wildcard binders are all accepted at the grammar level; the resolver / pattern checker enforces refutability when the iterable's element type is known.
+- **`in` keyword** — `expect(In, "E0070", ...)`. A new reserved keyword added to the lexer's keyword table alongside `for`; the lexer recognizes both via `keyword_lookup`.
+- **Iterable** — `parse_expr(0)`. `{` is not in the slice-10 postfix / infix tables, so the iterable parse stops cleanly at the body brace without lookahead — the same mechanism `parse_match_expr`'s scrutinee uses (slice 14).
+- **Body** — `parse_block` from slice 11. All slice-12+ statement forms work inside a `for` body, including nested `for` loops; the block production handles its own recovery, the for-statement does not need to re-implement it.
+
+Recovery is per-slot via `expect`:
+
+- **Missing pattern** (`for in xs { ... }`) — E0069 at the cursor (slot-specific, mirroring how slice 12's `let` owns E0053 instead of letting the generic E0056 fire from `parse_pattern_primary`).
+- **Missing `in`** (`for x xs { ... }`) — E0070 at the cursor; the iterable and body still parse so downstream stages see a well-shaped `ForStmt`.
+- **Missing `{` to open body** (`for x in xs { ... }` truncated to `for x in xs }`) — E0071 at the cursor; the `ForStmt` closes without a body, and the surrounding block's brace-balance scan picks up the cleanup.
+- **Malformed binder, iterable, or body** — owned by `parse_pattern`, `parse_expr`, and `parse_block` respectively; no slot-specific code at this level.
+
+Block-loop progress is guaranteed for the same reason as slice 15: `parse_for_stmt` consumes the leading `for` keyword unconditionally before any slot-specific recovery, so a malformed `for` still moves the cursor forward and the surrounding block resumes at the next token.
+
+`for` and `in` are added to the lexer's keyword table by slice 16. Pre-slice-16 fixtures using `for` or `in` as identifiers are re-blessed: their tokens flip from `Ident` to `For` / `In`. This is intentional — the keyword promotion is the whole point of the slice.
+
 ## Error recovery
 
 Goal: produce a CST that covers the full input even on malformed source, so downstream stages see every problem.
@@ -318,7 +349,7 @@ The first two are gated on todo items; the last is gated on a precedence enumera
 
 ## Diagnostic codes
 
-Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary). Slice 12 adds `LetStmt` / `ExprStmt` and their three diagnostics (E0053..E0055). Slice 13 adds the pattern grammar and five new diagnostics (E0056..E0060), and broadens E0053's message from "expected binding name (identifier) after `let`" to "expected pattern after `let`" (the slot's grammatical role didn't change, only the accepted shape). Slice 14 adds the `MatchExpr` / `MatchArm` / `WhenGuard` grammar and three new diagnostics (E0061..E0063). Slice 15 adds the four keyword-introduced statement productions (`CatchStmt` / `DeferStmt` / `ReturnStmt` / `AssertStmt`) and five new diagnostics (E0064..E0068); E0055 is reused at three of the four call sites because the missing-`;` slot has the same grammatical role wherever it appears.
+Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02-lexer.md#diagnostic-codes](02-lexer.md#diagnostic-codes). Slice 3 introduces the first two parser codes; slice 5 adds the top-level item loop, `RecordDecl`, and a minimal `TypeExpr` production along with their diagnostics; slice 6 adds `DataDecl` and the three variant shapes; slice 7 adds `FnDecl` (signature + brace-balanced `Block` placeholder body) and its eight diagnostics; slice 8 adds `TraitDecl` / `TraitMethod` and their five diagnostics (E0037..E0041); slice 9 adds `ImplDecl` and its five diagnostics (E0042..E0046); slice 10 adds the Pratt expression core and its six diagnostics (E0047..E0052). Slice 11 introduces no new codes — it generalizes E0036's message from "function body" to "block" since `parse_block` is now shared across every block-close site (fn body, impl-method body, block-as-primary). Slice 12 adds `LetStmt` / `ExprStmt` and their three diagnostics (E0053..E0055). Slice 13 adds the pattern grammar and five new diagnostics (E0056..E0060), and broadens E0053's message from "expected binding name (identifier) after `let`" to "expected pattern after `let`" (the slot's grammatical role didn't change, only the accepted shape). Slice 14 adds the `MatchExpr` / `MatchArm` / `WhenGuard` grammar and three new diagnostics (E0061..E0063). Slice 15 adds the four keyword-introduced statement productions (`CatchStmt` / `DeferStmt` / `ReturnStmt` / `AssertStmt`) and five new diagnostics (E0064..E0068); E0055 is reused at three of the four call sites because the missing-`;` slot has the same grammatical role wherever it appears. Slice 16 adds `ForStmt` and three new diagnostics (E0069..E0071), closing the cascade.
 
 | Code  | Meaning                                                            | Where emitted                                                                          |
 |-------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------|
@@ -381,6 +412,9 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0066 | expected `(` after `catch`                                         | `parse_catch_stmt` after consuming `Catch` if the next non-trivia token is not `(`      |
 | E0067 | expected `)` to close catch binder                                 | `parse_catch_stmt` after the binder pattern if `)` is missing                           |
 | E0068 | expected `{` to open catch body                                    | `parse_catch_stmt` after the binder's `)` if `{` is missing (the catch body is a `Block`) |
+| E0069 | expected pattern after `for`                                       | `parse_for_stmt` after consuming `For` if the cursor is not at a pattern-start token (slot-specific; see slice 12's E0053 precedent) |
+| E0070 | expected `in` after for-loop pattern                               | `parse_for_stmt` after the binder pattern if `In` is missing                            |
+| E0071 | expected `{` to open for-loop body                                 | `parse_for_stmt` after the iterable expression if `{` is missing (the body is a `Block`) |
 
 ## Open questions
 

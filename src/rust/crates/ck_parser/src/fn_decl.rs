@@ -168,18 +168,20 @@ impl Parser {
 
     /// Parse a `Block`. Caller asserts the cursor is at `{`.
     ///
-    /// Grammar (slice 15):
+    /// Grammar (slice 16):
     ///
     /// ```text
     /// Block       ::= { Stmt* Expr? }
     /// Stmt        ::= LetStmt | ExprStmt
     ///               | CatchStmt | DeferStmt | ReturnStmt | AssertStmt
+    ///               | ForStmt
     /// LetStmt     ::= let Pattern = Expr ;
     /// ExprStmt    ::= Expr ;
     /// CatchStmt   ::= catch ( Pattern ) Block
     /// DeferStmt   ::= defer Expr ;
     /// ReturnStmt  ::= return Expr? ;
     /// AssertStmt  ::= assert ( Expr ) ;
+    /// ForStmt     ::= for Pattern in Expr Block
     /// ```
     ///
     /// Empty block (`{}`) is well-formed. The trailing `Expr?` is the
@@ -187,9 +189,10 @@ impl Parser {
     /// `project_cklang` memory; it has no `;`, which is exactly how
     /// the loop distinguishes it from an `ExprStmt`. Slice 15 added
     /// the four keyword-introduced statement forms — `catch`, `defer`,
-    /// `return`, `assert` — to the dispatch below; each consumes its
-    /// leading keyword unconditionally so the loop is guaranteed to
-    /// make progress even on a malformed body.
+    /// `return`, `assert` — to the dispatch below; slice 16 added
+    /// `for`, closing the cascade. Each consumes its leading keyword
+    /// unconditionally so the loop is guaranteed to make progress
+    /// even on a malformed body.
     ///
     /// Re-used by [`super::expr`] for the "block-as-primary" case in
     /// value position (`{ x }` as an expression).
@@ -219,6 +222,7 @@ impl Parser {
             SyntaxKind::Defer => self.parse_defer_stmt(),
             SyntaxKind::Return => self.parse_return_stmt(),
             SyntaxKind::Assert => self.parse_assert_stmt(),
+            SyntaxKind::For => self.parse_for_stmt(),
             _ => return false,
         }
         true

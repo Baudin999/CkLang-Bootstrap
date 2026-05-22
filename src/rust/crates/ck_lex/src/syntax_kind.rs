@@ -82,7 +82,9 @@ pub enum SyntaxKind {
     Defer,
     Effect,
     Fn,
+    For,
     Impl,
+    In,
     Let,
     Match,
     Mod,
@@ -417,6 +419,19 @@ pub enum SyntaxKind {
     /// later compiler stages — the parser only captures the syntactic
     /// shape. Slice 15.
     AssertStmt,
+    /// `for Pattern in Expr Block` — iterate `Expr` and bind each element
+    /// to `Pattern` inside `Block`
+    /// ([syntax.md#loops](../../../../docs/syntax.md#loops)). The binder
+    /// reuses the slice-13 pattern grammar (so `for (k, v): TupleEntry in entries`
+    /// or `for FileErr::NotFound in errs` parse for free with whichever
+    /// pattern shapes the cascade currently supports); the iterable slot
+    /// is any expression that the slice-10 Pratt parser stops at the body
+    /// brace (`{` is not in the postfix/infix tables); the body reuses
+    /// the slice-11 [`Block`]. The closing `}` is the statement terminator
+    /// — no trailing `;` — mirroring [`CatchStmt`]. Slice 16 closes the
+    /// parser cascade locked 2026-05-21
+    /// ([`docs/impl/03-parser.md#expression-parsing`]).
+    ForStmt,
 
     // -- Error / sentinel --
     /// The `Error` variant is *intentionally* shared between token-error

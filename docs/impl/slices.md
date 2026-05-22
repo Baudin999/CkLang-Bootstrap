@@ -34,16 +34,11 @@ This file is the index. Each row links to the **impl doc** that describes the sl
 | 13 | Patterns — literal / ident / wildcard / list / record / sum-variant / type-asserting | ✅ | [03-parser.md · Slice 13](03-parser.md#slice-13-patterns) | [../syntax.md#list-patterns](../syntax.md#list-patterns) · [../records.md](../records.md) |
 | 14 | `MatchExpr` + `MatchArm` + `when` guard | ✅ | [03-parser.md · Slice 14](03-parser.md#slice-14-match) | [../syntax.md#pattern-guards-with-when](../syntax.md#pattern-guards-with-when) · [../syntax.md](../syntax.md) (match arms in worked examples) |
 | 15 | `catch` / `defer` / `return` / `assert` statements | ✅ | [03-parser.md · Slice 15](03-parser.md#slice-15-catch--defer--return--assert) | [../errors.md](../errors.md) · [../assert.md](../assert.md) · [../principles.md](../principles.md) |
-
-## Pending — parser cascade
-
-This slice closes the dependency cascade locked 2026-05-21 in [03-parser.md · Expression parsing](03-parser.md#expression-parsing).
-
-| # | Title | Status | Impl doc | Design doc(s) |
-|---|---|---|---|---|
-| 16 | `for` loop | ⬜ | (TBD section in 03-parser.md) | (TBD; not yet covered in `../syntax.md`) |
+| 16 | `for` loop — closes the parser cascade | ✅ | [03-parser.md · Slice 16](03-parser.md#slice-16-for) | [../syntax.md#loops](../syntax.md#loops) |
 
 The `when` guard listed for slice 13 in the earlier draft moved to slice 14 (locked 2026-05-22): the production has no caller until match arms exist, so wiring it in slice 13 would land dead code. The relocation does not reorder the cascade — `when` stays adjacent to `MatchArm`, which is where every grammar uses it.
+
+The parser cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`) is now closed. Subsequent parser work continues in the out-of-cascade table below.
 
 ## Pending — out of cascade
 

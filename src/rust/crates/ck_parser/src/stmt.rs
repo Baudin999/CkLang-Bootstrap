@@ -5,7 +5,8 @@
 //! [`SyntaxKind::TypeAssertPattern`]. Slice 15 adds the four
 //! keyword-introduced statement forms — `catch`, `defer`, `return`,
 //! `assert` — per the dependency cascade locked 2026-05-21
-//! ([`docs/impl/03-parser.md#expression-parsing`]).
+//! ([`docs/impl/03-parser.md#expression-parsing`]). Slice 16 adds the
+//! `for` loop, closing the cascade.
 //!
 //! The grammar (locked in `docs/syntax.md#statements`) is
 //!
@@ -13,17 +14,19 @@
 //! Block       ::= { Stmt* Expr? }
 //! Stmt        ::= LetStmt | ExprStmt
 //!               | CatchStmt | DeferStmt | ReturnStmt | AssertStmt   -- slice 15
+//!               | ForStmt                                            -- slice 16
 //! LetStmt     ::= let Pattern = Expr ;          -- slice 13
 //! ExprStmt    ::= Expr ;
 //! CatchStmt   ::= catch ( Pattern ) Block       -- slice 15
 //! DeferStmt   ::= defer Expr ;                  -- slice 15
 //! ReturnStmt  ::= return Expr? ;                -- slice 15
 //! AssertStmt  ::= assert ( Expr ) ;             -- slice 15
+//! ForStmt     ::= for Pattern in Expr Block     -- slice 16
 //! ```
 //!
 //! The block loop ([`crate::Parser::parse_block_body`] in `fn_decl.rs`)
 //! dispatches on the cursor: a recognized statement keyword (`let`,
-//! `catch`, `defer`, `return`, `assert`) enters its production
+//! `catch`, `defer`, `return`, `assert`, `for`) enters its production
 //! directly; anything else is parsed as an expression. The
 //! post-expression token decides retroactively whether that expression
 //! was a statement (`;` follows) or the block's trailing-expression
@@ -33,14 +36,15 @@
 //! has a trailing expression.
 //!
 //! Statement-terminator uniformity: every statement except [`CatchStmt`]
-//! ends with `;`. `CatchStmt` is block-bodied — its closing `}` is the
-//! terminator, mirroring `fn`/`impl`/`trait` declarations, and the doc
-//! examples in [`docs/errors.md`] show no trailing `;` after the catch
-//! body. `ReturnStmt`'s expression slot is the only optional one
-//! (bare `return;` is shorthand for `return ();` in `-> Unit`
-//! functions per [`docs/syntax.md#statements`]); the other forms
-//! delegate any missing-expression diagnostic to [`Parser::parse_primary`]
-//! (which emits E0048).
+//! and [`ForStmt`] ends with `;`. Both exceptions are block-bodied — the
+//! closing `}` is the terminator, mirroring `fn`/`impl`/`trait`
+//! declarations, and the doc examples in [`docs/errors.md`] /
+//! [`docs/syntax.md#loops`] show no trailing `;` after the body.
+//! `ReturnStmt`'s expression slot is the only optional one (bare
+//! `return;` is shorthand for `return ();` in `-> Unit` functions per
+//! [`docs/syntax.md#statements`]); the other forms delegate any
+//! missing-expression diagnostic to [`Parser::parse_primary`] (which
+//! emits E0048).
 //!
 //! Slice 13 (patterns) collapsed two slots into one: the slice-12
 //! `Ident (: TypeExpr)?` shape is now `Pattern`, where the type
@@ -71,6 +75,12 @@
 //! - **E0066** — expected `(` after `catch`.
 //! - **E0067** — expected `)` to close catch binder.
 //! - **E0068** — expected `{` to open catch body.
+//!
+//! Slice 16 adds three new codes:
+//!
+//! - **E0069** — expected pattern after `for`.
+//! - **E0070** — expected `in` after for-loop pattern.
+//! - **E0071** — expected `{` to open for-loop body.
 
 use ck_lex::SyntaxKind;
 
@@ -259,6 +269,66 @@ impl Parser {
             "E0055",
             "expected `;` to terminate statement",
         );
+        self.builder.finish_node();
+    }
+
+    /// Parse a `for` loop. Caller asserts the cursor is on the `for`
+    /// keyword.
+    ///
+    /// Grammar (slice 16):
+    ///
+    /// ```text
+    /// ForStmt ::= for Pattern in Expr Block
+    /// ```
+    ///
+    /// The binder slot reuses [`Self::parse_pattern`] from slice 13;
+    /// the iterable slot reuses [`Self::parse_expr`] from slice 10 (and
+    /// stops cleanly at the body brace because `{` is not in the
+    /// slice-10 postfix / infix tables, exactly like the
+    /// `parse_match_expr` scrutinee in slice 14); the body slot reuses
+    /// [`Self::parse_block`] from slice 11. The trailing `}` of the
+    /// block is the statement terminator — no `;`, mirroring how
+    /// [`Self::parse_catch_stmt`] and `fn` / `impl` / `trait`
+    /// declarations terminate at their closing brace.
+    ///
+    /// Slice 16 closes the parser cascade locked 2026-05-21
+    /// (`expressions → blocks → statements → patterns → match →
+    /// catch/defer/return/assert → for` — see
+    /// `docs/impl/03-parser.md#expression-parsing`). Every piece is a
+    /// reuse: no new pattern shape, no new expression form, no new
+    /// block shape. The production adds three diagnostic codes
+    /// (E0069..E0071) and one dispatch branch in
+    /// [`Self::try_parse_stmt_keyword`].
+    ///
+    /// Recovery is per-slot via [`Self::expect`]: a missing pattern,
+    /// missing `in`, or missing `{` emits a slot-specific diagnostic
+    /// but the remaining slots still parse so downstream stages see a
+    /// well-shaped `ForStmt`. The pattern slot follows the slice-12
+    /// `let` precedent: a non-pattern-start token emits the
+    /// slot-specific E0069 directly (so the generic E0056 from
+    /// [`Self::parse_pattern_primary`] does not also fire); a
+    /// pattern-start token hands off to [`Self::parse_pattern`], which
+    /// owns its own slot-internal diagnostics.
+    pub(super) fn parse_for_stmt(&mut self) {
+        self.builder.start_node(SyntaxKind::ForStmt);
+        self.bump(); // consume `for`
+        if is_pattern_start(self.current()) {
+            self.parse_pattern();
+        } else {
+            self.emit_error_at_cursor("E0069", "expected pattern after `for`");
+        }
+        self.expect(
+            SyntaxKind::In,
+            "E0070",
+            "expected `in` after for-loop pattern",
+        );
+        self.parse_expr(0);
+        self.eat_trivia();
+        if self.at(SyntaxKind::LBrace) {
+            self.parse_block();
+        } else {
+            self.emit_error_at_cursor("E0071", "expected `{` to open for-loop body");
+        }
         self.builder.finish_node();
     }
 }
