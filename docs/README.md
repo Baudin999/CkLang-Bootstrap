@@ -36,6 +36,7 @@ CkLang is in the design phase. There is no implementation yet. These documents c
 - **[editor.md](editor.md)** — the bundled editor: `ck edit`; UI as actor output; runtime inspection, hot reload, deterministic replay
 - **[compiler-level-testing.md](compiler-level-testing.md)** — multi-file fenced fixtures + auto-DI'd compiler artifacts + `Testing::trap` operation + four validators that co-evolve with the compiler
 - **[http-routing.md](http-routing.md)** — language-level route grammar, per-method slots, OpenAPI emission, runtime dispatch from socket to actor
+- **[stdlib/](stdlib/README.md)** — the standard library: per-effect and per-type files (`effect_*.md`, `type_*.md`) plus an index of what's locked, sketched, and pending
 - **[open-questions.md](open-questions.md)** — what's not yet decided
 
 ## Implementation
