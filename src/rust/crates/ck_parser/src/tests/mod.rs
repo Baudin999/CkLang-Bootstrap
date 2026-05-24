@@ -25,6 +25,7 @@ mod lambda;
 mod list_expr;
 mod match_expr;
 mod pattern;
+mod provides_clause;
 mod range_expr;
 mod record_expr;
 mod stmt;

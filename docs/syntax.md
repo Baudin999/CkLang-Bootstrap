@@ -132,10 +132,13 @@ effect Panic {
   fn raise<T>(payload: T, hint: String, cause: Err<_>) -> Nothing
 }
 
-mod RuntimePanic provides Panic {
-  fn raise<T>(payload: T, hint: String)                -> Nothing { … }
-  fn raise<T>(payload: T, hint: String, cause: Err<_>) -> Nothing { … }   // mirror required
-}
+// A provider is a module: `provides Effect` sits on the header line, and
+// the file's top-level fns implement the operations (see modules.md).
+// File: src/Providers/RuntimePanic.ck
+mod RuntimePanic provides Panic
+
+fn raise<T>(payload: T, hint: String)                -> Nothing { … }
+fn raise<T>(payload: T, hint: String, cause: Err<_>) -> Nothing { … }   // mirror required
 ```
 
 Outside `effect` declarations, the rule is absolute. Optional behavior is expressed by passing a union (`String or EmptyString`), a sentinel (`Err<_> or NoCause`), or a record argument with defaulted fields — not by overloading the function or defaulting its parameters.

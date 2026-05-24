@@ -134,8 +134,29 @@ pub enum SyntaxKind {
     /// and Eof is the well-formed empty-program tree.
     SourceFile,
     /// `mod Name` header line — the first non-trivia construct in every
-    /// CkLang file ([modules.md](../../../../docs/modules.md)).
+    /// CkLang file ([modules.md](../../../../docs/modules.md)). A provider
+    /// module's header carries an optional [`ProvidesClause`] child naming
+    /// the effect it implements.
     ModuleHeader,
+    /// `provides TypePath GenericArgs?` — the optional clause on a
+    /// [`ModuleHeader`] that marks the file as a provider module
+    /// implementing an effect's operation contract
+    /// ([modules.md](../../../../docs/modules.md) ·
+    /// [effects.md#production-providers](../../../../docs/effects.md#production-providers)).
+    /// There is no nested `mod X provides Effect { ... }` block — v1 ships
+    /// no `mod { ... }` blocks inside files ([modules.md](../../../../docs/modules.md)),
+    /// so the clause hangs off the file header and the provider's operation
+    /// implementations are the file's ordinary top-level [`FnDecl`]s. The
+    /// effect reference reuses the [`ImplDecl`] shape — a [`TypePath`] head
+    /// plus an optional [`GenericArgs`] — so a standard effect (`File`,
+    /// `Net`, `Log`) carries no args and the marker effect `Alloc<Ctx>`
+    /// carries them. That the provided effect name resolves project-globally
+    /// to exactly one `effect` declaration ([effects.md#name-uniqueness](../../../../docs/effects.md#name-uniqueness)),
+    /// and that the file's operations mirror that effect's signatures, are
+    /// semantic checks for a later pass — the parser captures the shape. The
+    /// `actor X provides Effect` form is a slice-29 concern (actor
+    /// declarations); slice 28 is the `mod` header clause only. Slice 28.
+    ProvidesClause,
     /// `record Name <Generics>? <Traits>? { Field* }` declaration
     /// ([records.md](../../../../docs/records.md)). Slice 5.
     RecordDecl,

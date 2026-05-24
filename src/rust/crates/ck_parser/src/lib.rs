@@ -14,10 +14,14 @@
 //! placeholder parsers: brace-balance to the next top-level sync token
 //! and emit E0012. (`const` lands in slice 25, `effect` in slice 26,
 //! `test` in slice 27; all now have real productions in `const_decl.rs`
-//! / `effect_decl.rs` / `test_decl.rs`.) The cursor / trivia / sync-set
-//! infrastructure is generic over the production set.
+//! / `effect_decl.rs` / `test_decl.rs`. Slice 28 adds the `provides
+//! Effect` clause to the module header — `parse_module_header` calls into
+//! `parse_provides_clause` in `provides_clause.rs` — so a provider
+//! module's file is recognized by its header, not a nested block.) The
+//! cursor / trivia / sync-set infrastructure is generic over the
+//! production set.
 //!
-//! Parser-level diagnostic codes (E0009..E0091) are a stable contract.
+//! Parser-level diagnostic codes (E0009..E0101) are a stable contract.
 //! The canonical table — code, message, and the exact emit site for each
 //! — lives in `docs/impl/03-parser.md#diagnostic-codes`. It is not
 //! duplicated here: one canonical place per fact (the same rule that
@@ -251,6 +255,15 @@ impl Parser {
             "E0010",
             "expected module name (identifier) after `mod`",
         );
+        // Optional `provides Effect` clause (slice 28). A provider module
+        // names the effect it implements in its header; the file's top-level
+        // `fn`s are the operation implementations. There is no nested
+        // `mod X provides Effect { ... }` block — `docs/modules.md` forbids
+        // `mod { ... }` blocks inside files — so the clause hangs off the
+        // header and the operations parse as ordinary `FnDecl`s.
+        if self.at(SyntaxKind::Provides) {
+            self.parse_provides_clause();
+        }
         self.builder.finish_node();
     }
 
@@ -292,11 +305,16 @@ impl Parser {
                 SyntaxKind::Const => self.parse_const_decl(),
                 SyntaxKind::Effect => self.parse_effect_decl(),
                 SyntaxKind::Test => self.parse_test_decl(),
-                // Locked-but-not-yet-implemented decl keywords. Each
+                // Locked-but-not-yet-implemented decl keyword. `actor`
                 // recognizes its leading keyword and skips to the next
-                // synchronization point via brace balance. The full
-                // production replaces the placeholder in a later slice.
-                SyntaxKind::Actor | SyntaxKind::Mod => {
+                // synchronization point via brace balance; the full
+                // production replaces the placeholder in slice 29. (`mod`
+                // is no longer here: a `mod` token only ever starts the
+                // file header — a provider module's `provides Effect` clause
+                // hangs off that header (slice 28), and there are no nested
+                // `mod { ... }` blocks — so a second `mod` in the item loop
+                // is an unexpected token, handled below by E0013.)
+                SyntaxKind::Actor => {
                     self.parse_placeholder_decl();
                 }
                 _ => self.parse_top_level_unexpected(),
@@ -717,10 +735,15 @@ impl Parser {
 /// same set so the synchronization rule is one table for the whole
 /// parser.
 const fn is_top_level_decl_start(kind: SyntaxKind) -> bool {
+    // `Mod` is intentionally absent: a `mod` token only ever opens the file
+    // header (with its optional slice-28 `provides Effect` clause), never a
+    // top-level item — v1 has no nested `mod { ... }` blocks. Treating it as
+    // a sync point would let a stray `mod` mid-file masquerade as a valid
+    // resync target; instead it falls through to E0013 like any other
+    // unexpected top-level token.
     matches!(
         kind,
-        SyntaxKind::Mod
-            | SyntaxKind::Record
+        SyntaxKind::Record
             | SyntaxKind::Data
             | SyntaxKind::Fn
             | SyntaxKind::Const
@@ -752,6 +775,7 @@ mod impl_decl;
 mod lambda;
 mod match_expr;
 mod pattern;
+mod provides_clause;
 mod record_expr;
 mod stmt;
 mod test_decl;

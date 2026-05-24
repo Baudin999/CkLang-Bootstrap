@@ -228,6 +228,28 @@ Header files are **purely for regular modules**. The following kinds of declarat
 
 Each lives in a single `.ck` file and follows the directory-as-path convention.
 
+## Provider modules: `mod Name provides Effect`
+
+A provider module implements an effect's operation contract. The `provides Effect` clause is part of the **module header line** — the file *is* the provider:
+
+```
+// File: src/Providers/PosixFile.ck
+mod PosixFile provides File
+
+fn read(p: Path)  -> Bytes or FileErr { ... real syscall ... }
+fn write(p: Path) -> Unit  or FileErr { ... }
+fn exists(p: Path) -> Bool            { ... }
+```
+
+```
+ModuleHeader   ::= mod Name ProvidesClause?
+ProvidesClause ::= provides Effect
+```
+
+The provider's operations are the file's ordinary top-level `fn`s; they must mirror the effect's declared signatures (every operation, every overload shape). There is **no** `mod Name provides Effect { ... }` block form — that would be a `mod { ... }` block inside a file, which v1 does not ship (see [What v1 ships without](#what-v1-ships-without)). The marker effect `Alloc<Ctx>` is provided with its type argument in the header (`mod ArenaAlloc provides Alloc<Ctx>`); standard effects (`File`, `Net`, `Log`, ...) take none.
+
+Whether a provider may also declare private helpers, and how the effect-name-to-provider binding is resolved, are covered in [effects.md](effects.md#production-providers). Stateful providers that need their own mailbox or supervision use the `actor Name provides Effect` form instead — see [effects.md](effects.md#module-providers-vs-actor-providers).
+
 ## Imports — none
 
 There are no `use` imports. Every cross-module reference is fully qualified by its module path:

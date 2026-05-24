@@ -179,12 +179,18 @@ test fn say_hello_empty(l: Log)   { say_hello("");        expect::equal(l.entrie
 
 ### Custom mocks
 
-The bundled `test` block is the default. For tests needing different mock behavior (flaky network, throttled IO, partial failures), declare a named provider:
+The bundled `test` block is the default. For tests needing different mock behavior (flaky network, throttled IO, partial failures), declare a named provider. A provider is a module — the `provides Effect` clause sits on the module header and the file's top-level `fn`s implement the operations (see [modules.md](modules.md#provider-modules-mod-name-provides-effect)):
 
 ```
-mod FlakyNet provides Net {
-  // ... fails 30% of the time ...
-}
+// File: src/Providers/FlakyNet.ck
+mod FlakyNet provides Net
+
+// top-level fns implementing Net, ... failing 30% of the time ...
+```
+
+```
+// File: src/NetTests.ck
+mod NetTests
 
 test fn fetch_retries(n: FlakyNet) {
   result = fetch_with_retry("http://example.com")
@@ -196,16 +202,17 @@ The parameter's type position names the provider. `(l: Log)` reads as "give me t
 
 ## Production providers
 
-Production implementations live in separate modules that `provide` the effect:
+Production implementations live in separate modules that `provide` the effect. The `provides Effect` clause is part of the module header line — the file *is* the provider, and its top-level `fn`s are the operation implementations (there is no `mod X provides Effect { ... }` block; see [modules.md](modules.md#provider-modules-mod-name-provides-effect)):
 
 ```
-mod PosixFile provides File {
-  fn read(p: Path) -> Bytes or FileErr { ... real syscall ... }
-  fn write(p: Path, b: Bytes) -> Unit or FileErr { ... real syscall ... }
-  fn delete(p: Path) -> Unit or FileErr { ... }
-  fn exists(p: Path) -> Bool { ... }
-  fn list(dir: Path) -> List<Path> or FileErr { ... }
-}
+// File: src/Providers/PosixFile.ck
+mod PosixFile provides File
+
+fn read(p: Path) -> Bytes or FileErr { ... real syscall ... }
+fn write(p: Path, b: Bytes) -> Unit or FileErr { ... real syscall ... }
+fn delete(p: Path) -> Unit or FileErr { ... }
+fn exists(p: Path) -> Bool { ... }
+fn list(dir: Path) -> List<Path> or FileErr { ... }
 ```
 
 Production binaries use real providers (`PosixFile`, `TcpNet`, ...). Tests use the bundled `test` block plus any custom provider named in a test's parameters. Actors bind providers explicitly via their `uses { ... }` blocks — see [actors.md](actors.md#uses--binding-effects-to-providers).

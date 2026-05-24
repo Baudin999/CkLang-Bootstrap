@@ -1,0 +1,45 @@
+# page: /src/Providers/ArenaAlloc.ck
+
+mod ArenaAlloc provides Alloc<Ctx>
+
+# expected: tokens
+
+/src/Providers/ArenaAlloc.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..14]   Ident         "ArenaAlloc"
+  [14..15]   Whitespace    " "
+  [15..23]   Provides      "provides"
+  [23..24]   Whitespace    " "
+  [24..29]   Ident         "Alloc"
+  [29..30]   LAngle        "<"
+  [30..33]   Ident         "Ctx"
+  [33..34]   RAngle        ">"
+  [34..35]   Newline       "\n"
+  [35..35]   Eof
+
+# expected: cst
+
+/src/Providers/ArenaAlloc.ck:
+SourceFile [0..35]
+  ModuleHeader [0..34]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..14]   Ident         "ArenaAlloc"
+    ProvidesClause [14..34]
+      [14..15]   Whitespace    " "
+      [15..23]   Provides      "provides"
+      [23..24]   Whitespace    " "
+      TypePath [24..29]
+        [24..29]   Ident         "Alloc"
+      GenericArgs [29..34]
+        [29..30]   LAngle        "<"
+        TypeExpr [30..33]
+          TypePath [30..33]
+            [30..33]   Ident         "Ctx"
+        [33..34]   RAngle        ">"
+  [34..35]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)
