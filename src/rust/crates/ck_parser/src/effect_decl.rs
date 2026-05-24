@@ -7,13 +7,15 @@
 //! EffectOp = fn Name <Generics>? ( Params ) ReturnType? EffectClause?
 //! ```
 //!
-//! An effect body holds operation *signatures* only — no bodies. Bodies
-//! live in providers (`mod X provides Effect`) and in the bundled
-//! `test { }` mock block; both arrive in later slices (the mock block is
-//! slice 27). Until then, a `test` block inside an effect body is
-//! recovered the same way `trait_decl.rs` recovers over a stray inner
-//! block: the brace-balanced region becomes one `Error` node so the
-//! effect-body loop never mistakes the block's `}` for its own close.
+//! An effect body holds operation *signatures* and the bundled `test { }`
+//! mock block. Operation signatures have no bodies — those live in
+//! providers (`mod X provides Effect`, a later slice) and in the test
+//! block. The `test { }` block landed as a real production in slice 27
+//! (`test_decl.rs`); the effect-body loop dispatches `test` to it. A
+//! stray brace-delimited region with no leading keyword still recovers
+//! the way `trait_decl.rs` recovers over a stray inner block: the
+//! brace-balanced region becomes one `Error` node so the effect-body
+//! loop never mistakes the block's `}` for its own close.
 //!
 //! An effect operation is structurally a [`SyntaxKind::TraitMethod`]
 //! minus nothing — same `fn` signature shape — so the param-list /
@@ -72,18 +74,21 @@ impl Parser {
                 self.parse_effect_op();
                 continue;
             }
+            if self.at(SyntaxKind::Test) {
+                // The bundled `test { }` mock block — a real production
+                // since slice 27 (it brace-balanced as an Error region in
+                // slice 26). An effect body may hold at most one, but the
+                // one-block rule is semantic; the parser accepts the shape.
+                self.parse_test_block();
+                continue;
+            }
             if self.at(SyntaxKind::LBrace) {
-                // Stray inner block — most commonly the slice-27 `test { }`
-                // mock block or a `state { }` block, neither parsed yet.
+                // Stray brace-delimited region with no leading keyword.
                 // Brace-balance through it as one Error region so the
                 // effect-body loop doesn't mistake the inner `}` for its
                 // own close (same recovery `trait_decl.rs` uses for a
-                // stray method body). Slice 27 replaces this branch with a
-                // real `test`-block production.
-                self.emit_error_at_cursor(
-                    "E0090",
-                    "expected `fn` to start an effect operation, or `}`",
-                );
+                // stray method body).
+                self.emit_error_at_cursor("E0090", "expected `fn`, `test`, or `}` in effect body");
                 self.builder.start_node(SyntaxKind::Error);
                 self.skip_brace_balanced();
                 self.builder.finish_node();
@@ -95,7 +100,7 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0090",
-                "expected `fn` to start an effect operation, or `}`",
+                "expected `fn`, `test`, or `}` in effect body",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);

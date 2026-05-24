@@ -274,6 +274,57 @@ pub enum SyntaxKind {
     /// but the carve-out is semantic — the parser accepts repeated op
     /// names without comment and the resolver enforces the rule. Slice 26.
     EffectOp,
+    /// `test fn Name ...` — a top-level test function per
+    /// [effects.md#writing-tests](../../../../docs/effects.md#writing-tests).
+    /// A test function is "the same `fn` as any other function, prefixed by
+    /// the `test` keyword", so [`TestDecl`] wraps the `test` keyword token
+    /// plus a nested [`FnDecl`] — the fn machinery (params, return type,
+    /// effect clause, block body) is reused verbatim and the AST projection
+    /// reads the inner `FnDecl` accessors. The wrapper marks "this is a
+    /// test" so the resolver runs it in test mode and wires its parameters
+    /// to mock providers; that semantic is out of the parser's scope.
+    /// Slice 27.
+    TestDecl,
+    /// `test { TestMember* }` — the bundled mock block inside an
+    /// [`EffectDecl`] (and, from slice 29, an actor) body per
+    /// [effects.md#the-test-block](../../../../docs/effects.md#the-test-block).
+    /// Members are a [`StateBlock`], operation bodies (full [`FnDecl`]
+    /// nodes — a test op has a body, unlike an [`EffectOp`] signature), and
+    /// [`SeedFn`] test-only helpers. The block is mandatory on every effect
+    /// (mocks are part of the contract), but that rule is semantic — the
+    /// parser only captures the shape. Slice 27 handles the effect-context
+    /// member set; the actor slots (`spawn` / `receive` / `despawn`) inside
+    /// a test block are a slice-29 extension of the same production.
+    TestBlock,
+    /// `state { StateField* }` — internal mock storage inside a
+    /// [`TestBlock`] that persists across operation calls within one test
+    /// ([effects.md#the-test-block](../../../../docs/effects.md#the-test-block)).
+    /// An empty `state {}` is well-formed (the canonical marker effect is
+    /// `effect Alloc<Ctx> { test { state {} } }`). Slice 27.
+    StateBlock,
+    /// One slot inside a [`StateBlock`]: `Ident : TypeExpr = Expr`. Unlike
+    /// a [`RecordField`] (`Ident : TypeExpr`, no value), a state field
+    /// carries a **mandatory** initial value, by analogy with [`ConstDecl`]:
+    /// a mock's state is a binding, and a working in-memory implementation
+    /// needs its storage initialized. The value slot is any
+    /// [`crate::SyntaxKind::Expr`] via the slice-10 Pratt parser, so
+    /// `files: Map<Path, Bytes> = Map::new()` parses for free. (Union types
+    /// like `Err<_> or NoCause` and `_` placeholders await a later
+    /// type-expression slice; that gap is general to every type position,
+    /// not specific to state fields.) Slice 27.
+    StateField,
+    /// `seed fn Name ...` — a test-only setup / inspection helper inside a
+    /// [`TestBlock`], not part of the production contract
+    /// ([effects.md#the-test-block](../../../../docs/effects.md#the-test-block)).
+    /// `seed` is a **contextual** identifier, not a keyword: it also names a
+    /// record field (`seed: u64`) and a member access path (`l.seed.clear()`)
+    /// elsewhere in the design, so promoting it to a keyword would break
+    /// those positions. The parser recognizes a seed fn by the `Ident fn`
+    /// shape inside a test block and wraps the `seed` identifier token plus
+    /// a nested [`FnDecl`]; that the modifier is literally `seed` is a
+    /// resolver check, mirroring how the parser defers every other
+    /// effect-block semantic rule. Slice 27.
+    SeedFn,
     /// One literal in expression position: `IntLit`, `FloatLit`,
     /// `StringLit`, `CharLit`, `TrueKw`, or `FalseKw`. Wrapping every
     /// literal in one node kind lets the AST projection expose a single

@@ -10,12 +10,12 @@
 //! the rule is now: one canonical place per fact, linked from the
 //! others.
 //!
-//! Locked-but-unimplemented top-level keywords (`test`, `actor`) ship as
+//! Locked-but-unimplemented top-level keywords (`actor`) ship as
 //! placeholder parsers: brace-balance to the next top-level sync token
-//! and emit E0012. (`const` lands in slice 25, `effect` in slice 26;
-//! both now have real productions in `const_decl.rs` / `effect_decl.rs`.)
-//! The cursor / trivia / sync-set infrastructure is generic over the
-//! production set.
+//! and emit E0012. (`const` lands in slice 25, `effect` in slice 26,
+//! `test` in slice 27; all now have real productions in `const_decl.rs`
+//! / `effect_decl.rs` / `test_decl.rs`.) The cursor / trivia / sync-set
+//! infrastructure is generic over the production set.
 //!
 //! Parser-level diagnostic codes (E0009..E0091) are a stable contract.
 //! The canonical table — code, message, and the exact emit site for each
@@ -291,11 +291,12 @@ impl Parser {
                 SyntaxKind::Impl => self.parse_impl_decl(),
                 SyntaxKind::Const => self.parse_const_decl(),
                 SyntaxKind::Effect => self.parse_effect_decl(),
+                SyntaxKind::Test => self.parse_test_decl(),
                 // Locked-but-not-yet-implemented decl keywords. Each
                 // recognizes its leading keyword and skips to the next
                 // synchronization point via brace balance. The full
                 // production replaces the placeholder in a later slice.
-                SyntaxKind::Test | SyntaxKind::Actor | SyntaxKind::Mod => {
+                SyntaxKind::Actor | SyntaxKind::Mod => {
                     self.parse_placeholder_decl();
                 }
                 _ => self.parse_top_level_unexpected(),
@@ -753,6 +754,7 @@ mod match_expr;
 mod pattern;
 mod record_expr;
 mod stmt;
+mod test_decl;
 mod trait_decl;
 mod while_expr;
 

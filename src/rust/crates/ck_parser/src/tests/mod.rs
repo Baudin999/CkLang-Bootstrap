@@ -29,6 +29,7 @@ mod range_expr;
 mod record_expr;
 mod stmt;
 mod stmt_keywords;
+mod test_decl;
 mod trait_decl;
 mod turbofish;
 mod while_expr;

@@ -158,19 +158,24 @@ fn effect_op_missing_name_emits_e0091() {
 }
 
 #[test]
-fn effect_test_block_brace_balances_until_slice_27() {
-    // The bundled `test { }` mock block is slice 27. Until then it is
-    // recovered as a brace-balanced Error region (one E0090), and the
-    // operations around it plus the trailing decl must still parse.
+fn effect_dispatches_test_block_to_real_production() {
+    // Slice 27 replaced the slice-26 brace-balanced E0090 recovery for a
+    // `test` block with a real `TestBlock` production. The operations
+    // around it, the test block itself, and the trailing decl all parse
+    // cleanly — no E0090. (A state-field initial value is mandatory, so
+    // the field carries one.)
     let out = parse_str(
-        "mod M\neffect Log {\n  fn info(line: String) -> Unit\n  test {\n    state { entries: List<String> }\n  }\n}\nfn next() {}\n",
+        "mod M\neffect Log {\n  fn info(line: String) -> Unit\n  test {\n    state { entries: List<String> = [] }\n  }\n}\nfn next() {}\n",
     );
-    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"E0090"), "codes={codes:?}");
-    // The operation before the test block is captured.
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
     let e = find_first(&out.tree, SyntaxKind::EffectDecl).expect("EffectDecl");
     assert!(find_first(e, SyntaxKind::EffectOp).is_some());
-    // The brace-balanced recovery did not swallow the trailing fn.
+    assert!(find_first(e, SyntaxKind::TestBlock).is_some());
+    // The test block did not swallow the trailing fn.
     let fns = out
         .tree
         .children

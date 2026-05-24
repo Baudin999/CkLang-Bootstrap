@@ -45,6 +45,7 @@ This file is the index. Each row links to the **impl doc** that describes the sl
 | 24 | Turbofish in value position (`::<T>`) — disambiguates `<` from comparison | ✅ | [03-parser.md · Path expressions vs turbofish](03-parser.md#path-expressions-vs-turbofish) | [../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison) |
 | 25 | `ConstDecl` — module-level `const NAME: T = expr;` | ✅ | [03-parser.md · Slice 25](03-parser.md#slice-25-const-declarations) | [../modules.md](../modules.md) |
 | 26 | `EffectDecl` — effect declarations (operation signatures); `test { }` mock block deferred to slice 27 | ✅ | [03-parser.md · Slice 26](03-parser.md#slice-26-effect-declarations) | [../effects.md](../effects.md) |
+| 27 | `TestDecl` — top-level `test fn` + bundled `test { }` mock blocks (`state` / `fn` / `seed fn`) | ✅ | [03-parser.md · Slice 27](03-parser.md#slice-27-test-declarations-and-mock-blocks) | [../effects.md](../effects.md) (test-block contract) |
 
 The `when` guard listed for slice 13 in the earlier draft moved to slice 14 (locked 2026-05-22): the production has no caller until match arms exist, so wiring it in slice 13 would land dead code. The relocation does not reorder the cascade — `when` stays adjacent to `MatchArm`, which is where every grammar uses it.
 
@@ -52,11 +53,10 @@ The parser cascade locked 2026-05-21 (`expressions → blocks → statements →
 
 ## Pending — sequenced
 
-The parser cascade is closed; the remaining parser work is sequenced into two sub-cascades — expressions (17–24) before declarations (25–29) because every declaration body uses expressions. Each row is one slice; the same landing-and-doc-update discipline as the cascade applies. Slices 25 (`const`) and 26 (`effect`) have landed; they moved to **Done** above.
+The parser cascade is closed; the remaining parser work is sequenced into two sub-cascades — expressions (17–24) before declarations (25–29) because every declaration body uses expressions. Each row is one slice; the same landing-and-doc-update discipline as the cascade applies. Slices 25 (`const`), 26 (`effect`), and 27 (`test`) have landed; they moved to **Done** above.
 
 | # | Title | Status | Impl doc | Design doc(s) |
 |---|---|---|---|---|
-| 27 | `TestDecl` — `test fn` plus bundled `test { }` mock blocks | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) (test-block contract) |
 | 28 | `mod X provides Effect` — DI-bound provider modules (depends on 26) | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) |
 | 29 | `ActorDecl` — actor blocks: `const lifetime`, `uses`, `spawn`, `receive`, `state`, `despawn`, `test`, `http` slots | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../actors.md](../actors.md) |
 
