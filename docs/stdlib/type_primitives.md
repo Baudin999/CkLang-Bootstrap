@@ -2,7 +2,7 @@
 
 **Status: Locked existence; exact ranges and operation surface tentative.**
 
-The built-in scalar primitives. Their existence is committed; the exact names and operation surfaces are explicitly marked tentative in [../types.md](../types.md#built-in-primitives).
+The built-in scalar primitives. Their existence is committed; the exact names and operation surfaces are explicitly marked tentative in [../types.md](../types.md#built-in-primitives-tentative).
 
 ## The set
 
@@ -58,7 +58,7 @@ Exact literal-suffix syntax is pending.
 
 ## See also
 
-- [../types.md#built-in-primitives](../types.md#built-in-primitives) — canonical reference (also tentative).
+- [../types.md#built-in-primitives](../types.md#built-in-primitives-tentative) — canonical reference (also tentative).
 - [type_strings.md](type_strings.md) — `String`, `EmptyString`, `Bytes`.
 - [type_collections.md](type_collections.md) — `List`, `Map`, `Set`, `Tuple`.
-- [type_err.md#exception-family](type_err.md#exception-family) — `Exception::IntegerOverflow` and friends.
+- [Exception family](type_err.md#exception--the-exception-family) — `Exception::IntegerOverflow` and friends.

@@ -219,7 +219,7 @@ Resource types — files, sockets, channel ends — are not tracked by a separat
 
 - Resources live inside the actor that opens them. State is the mutable shared memory *within* an actor (see [Actor state is mutable](actors.md#actor-state-is-mutable--the-deliberate-carve-out)). Resources between actors are not shared — message passing is the only inter-actor channel.
 - The actor's death is the cleanup mechanism. When an actor terminates (gracefully, by `stop()`, or under supervision), its `despawn` runs and the runtime releases the resources it held.
-- `defer` remains the in-actor cleanup primitive for resources whose lifetime is shorter than the actor's — see [errors.md](errors.md#linear-cleanup).
+- `defer` remains the in-actor cleanup primitive for resources whose lifetime is shorter than the actor's — see [errors.md](errors.md#resource-cleanup).
 
 This is a deliberate simplification of an earlier "linear types" sketch. The actor model already enforces the isolation the linear-type system was being introduced for; layering linear-typing on top would duplicate the guarantee at higher compiler cost.
 

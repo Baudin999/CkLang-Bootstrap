@@ -94,13 +94,13 @@ Conversion between `String` and `Bytes`:
 
 ## `StringBuf`
 
-**Status: Pending.** Sketched in [../types.md](../types.md#built-in-primitives): "There is only one `String` type. Mutable buffers are `StringBuf` (sketch)."
+**Status: Pending.** Sketched in [../types.md](../types.md#built-in-primitives-tentative): "There is only one `String` type. Mutable buffers are `StringBuf` (sketch)."
 
 The expected role: a mutable scratch buffer for building strings, with a final `freeze()` (or similar) producing an immutable `String` or `EmptyString`. The exact API is pending. Until designed, build strings by concatenation or by collecting into a list and joining.
 
 ## Tuple-literal syntax
 
-The shape of tuple literals — `(a, b)`, `{a, b}`, or something else — is open per [../types.md](../types.md#built-in-primitives). Irrelevant to `String` semantics directly, mentioned here only because the same "tentative" tag applies to several string-adjacent items.
+The shape of tuple literals — `(a, b)`, `{a, b}`, or something else — is open per [../types.md](../types.md#built-in-primitives-tentative). Irrelevant to `String` semantics directly, mentioned here only because the same "tentative" tag applies to several string-adjacent items.
 
 ## See also
 

@@ -2,7 +2,7 @@
 
 **Status: Locked existence; operation surface pending the stdlib design pass.**
 
-The built-in generic containers. Their existence is committed (see [../types.md#built-in-primitives](../types.md#built-in-primitives)); the exact methods and traits are not yet locked.
+The built-in generic containers. Their existence is committed (see [../types.md#built-in-primitives](../types.md#built-in-primitives-tentative)); the exact methods and traits are not yet locked.
 
 ## `List<T>`
 
@@ -50,7 +50,7 @@ Element type `T` must satisfy structural equality and (likely) `Hash`.
 
 Heterogeneously-typed fixed-arity product.
 
-**Tuple literal syntax is open** per [../types.md#built-in-primitives](../types.md#built-in-primitives). Candidates: `(a, b)`, `{a, b}`, `Tuple { a, b }`. The decision affects:
+**Tuple literal syntax is open** per [../types.md#built-in-primitives](../types.md#built-in-primitives-tentative). Candidates: `(a, b)`, `{a, b}`, `Tuple { a, b }`. The decision affects:
 
 - Pattern matching syntax for tuples.
 - Whether tuples are visually distinct from grouping parentheses and from record literals.

@@ -35,6 +35,8 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ),
     ("ck_db", &[]),
     ("ck_diag", &["ck_span"]),
+    // Standalone docs-tree link gate; std-only, no workspace deps by design.
+    ("ck_docs_linkchecker", &[]),
     ("ck_driver", &["ck_cktest", "ck_diag", "ck_lex", "ck_span"]),
     ("ck_effects", &["ck_diag", "ck_hir", "ck_span"]),
     ("ck_eval", &["ck_diag", "ck_hir", "ck_span"]),

@@ -25,7 +25,7 @@ The floor *machinery* is design-locked: the floor in [runtime.md](../../runtime.
 
 ## Blocked on
 
-The **`spawn` surface** — what `Type::spawn()` returns to the caller — is open ([todo #1](../../todo.md)). The slice is blocked **there**, not on the engine.
+The **`spawn` surface** — what `Type::spawn()` returns to the caller — is open ([todo #1](../../../todo.md)). The slice is blocked **there**, not on the engine.
 
 ## Scope
 
@@ -34,5 +34,5 @@ The **`spawn` surface** — what `Type::spawn()` returns to the caller — is op
 
 ## Open questions / to refine
 
-- Resolve the `spawn` return surface ([todo #1](../../todo.md)) before this can move 🚫 → ⬜.
+- Resolve the `spawn` return surface ([todo #1](../../../todo.md)) before this can move 🚫 → ⬜.
 - _(refine here)_

@@ -1,0 +1,15 @@
+[package]
+name = "ck_docs_linkchecker"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No workspace dependencies: this is a docs-tree quality gate, deliberately
+# decoupled from the compiler crates so it can never form a dependency cycle
+# with them. Std-only, no external crates, matching the hand-rolled-parser
+# ethos of `ck_driver`'s architecture tests.
+
+[lints]
+workspace = true

@@ -11,7 +11,7 @@ It is built **test-runner-first**. The first slice that lands is not "a schedule
 Three consequences make this the right starting point, not merely a convenient one:
 
 1. **Fastest path to a corpus.** The moment one pure `test fn` executes and the harness can assert on its `MetaStream`, the [context triangle](../../principles.md#the-context-triangle-header-test-meta) (header + test + meta) is closed and tests accumulate. Every later slice is then exercised by the corpus the earlier slices made writable — the suite grows ahead of the engine, not behind it.
-2. **The runner is the as-if contract's only verifier.** The as-if rule ([todo #9.1](../../todo.md)) is defined *observationally*: a lowering is legal iff the four observable properties are preserved (see [runtime.md](../../runtime.md#one-semantics-plural-lowerings)). `MetaStream` is that observation apparatus. Without the runner there is no way to *check* a lowering, so the runner necessarily precedes the optimizer the open contract governs.
+2. **The runner is the as-if contract's only verifier.** The as-if rule ([todo #9.1](../../../todo.md)) is defined *observationally*: a lowering is legal iff the four observable properties are preserved (see [runtime.md](../../runtime.md#one-semantics-plural-lowerings)). `MetaStream` is that observation apparatus. Without the runner there is no way to *check* a lowering, so the runner necessarily precedes the optimizer the open contract governs.
 3. **The cascade is already written as trap examples.** Each slice's gate is a fixture that already appears in [compiler-level-testing.md](../../compiler-level-testing.md): `trap<AssertFailed>`, the `ActorSpawn` meta event, `trap<Exception::OutOfMemory>`. A slice is done when its example trap fires.
 
 ## The ordering is forced
@@ -65,7 +65,7 @@ Phase A is gated **only on the front-end** — none of items 1, 3, 7, or 9.1 tou
 
 ### Phase B — mocked effects (R6): hermetic effectful tests
 
-R6 lands the effect-dispatch + auto-DI mechanism and wires `test { }` mock blocks as synchronous-local providers. Effects stay pure CkLang — no floor, no foreign code — so the corpus can now cover effectful logic hermetically. The *mechanism* is design-locked (DI per [effects.md](../../effects.md); mock blocks parsed in slice 27). Fixtures for the **standard** effects (`Log`, `Net`, `Time`, …) wait on their contracts ([todo #7](../../todo.md)); user-defined effects need nothing further.
+R6 lands the effect-dispatch + auto-DI mechanism and wires `test { }` mock blocks as synchronous-local providers. Effects stay pure CkLang — no floor, no foreign code — so the corpus can now cover effectful logic hermetically. The *mechanism* is design-locked (DI per [effects.md](../../effects.md); mock blocks parsed in slice 27). Fixtures for the **standard** effects (`Log`, `Net`, `Time`, …) wait on their contracts ([todo #7](../../../todo.md)); user-defined effects need nothing further.
 
 ### Phase C — native leaf (R7): first real I/O
 
@@ -73,13 +73,13 @@ R7 introduces the single irreducible foreign capability the cheapest lowering ne
 
 ### Phase D — the floor (R8–R10): concurrency
 
-R8 is **the big bang**: the smallest concurrent program drags in scheduler, mailbox, transport, and arena-on-`send` together — they are mutually recursive and cannot be sliced finer (see [runtime.md](../../runtime.md#the-native-floor)). Keep it minimal: single carrier, one mailbox, round-robin, no work-stealing. R8's *machinery* is design-locked (floor in `runtime.md`, `Mailbox` transport in [actors.md](../../actors.md#inter-actor-transport)); its **`spawn` surface** — what `Type::spawn()` returns to the caller — is open ([todo #1](../../todo.md)), so the slice is blocked there, not on the engine.
+R8 is **the big bang**: the smallest concurrent program drags in scheduler, mailbox, transport, and arena-on-`send` together — they are mutually recursive and cannot be sliced finer (see [runtime.md](../../runtime.md#the-native-floor)). Keep it minimal: single carrier, one mailbox, round-robin, no work-stealing. R8's *machinery* is design-locked (floor in `runtime.md`, `Mailbox` transport in [actors.md](../../actors.md#inter-actor-transport)); its **`spawn` surface** — what `Type::spawn()` returns to the caller — is open ([todo #1](../../../todo.md)), so the slice is blocked there, not on the engine.
 
-R9 adds lifetimes and supervision (the rest of [todo #1](../../todo.md)). R10 lands the formal **as-if contract** ([todo #9.1](../../todo.md)) as an *optimizer* over the naive `spawn ⇒ concurrent, else synchronous-local` classifier R8 ships with — and its acceptance test is the strongest the harness offers: the whole prior corpus re-runs under optimization with a zero-diff meta stream.
+R9 adds lifetimes and supervision (the rest of [todo #1](../../../todo.md)). R10 lands the formal **as-if contract** ([todo #9.1](../../../todo.md)) as an *optimizer* over the naive `spawn ⇒ concurrent, else synchronous-local` classifier R8 ships with — and its acceptance test is the strongest the harness offers: the whole prior corpus re-runs under optimization with a zero-diff meta stream.
 
 ### Phase E — upcalls (R11–R12): failure-mode and replay
 
-R11 makes OOM a first-class panic via the allocator upcall ([runtime.md](../../runtime.md#the-floors-two-interfaces)) — the one failure mode Phase A deferred. R12 lands deterministic replay: the scheduler records ordering through an upcall, and a recorded concurrent test replays to an identical stream. R12 co-designs with the replay doc (impl doc 10) and the standard-effect recording surface ([todo #7](../../todo.md)).
+R11 makes OOM a first-class panic via the allocator upcall ([runtime.md](../../runtime.md#the-floors-two-interfaces)) — the one failure mode Phase A deferred. R12 lands deterministic replay: the scheduler records ordering through an upcall, and a recorded concurrent test replays to an identical stream. R12 co-designs with the replay doc (impl doc 10) and the standard-effect recording surface ([todo #7](../../../todo.md)).
 
 ## Planned per-phase docs
 

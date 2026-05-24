@@ -21,7 +21,7 @@ A recorded concurrent test replays to an identical meta stream.
 
 ## Blocked on
 
-Co-designs with the replay doc (impl doc 10, [replay.md](../README.md#planned-documents)) and the standard-effect recording surface ([todo #7](../../todo.md)).
+Co-designs with the replay doc (impl doc 10, [replay.md](../README.md#planned-documents)) and the standard-effect recording surface ([todo #7](../../../todo.md)).
 
 ## Scope
 
@@ -30,5 +30,5 @@ Co-designs with the replay doc (impl doc 10, [replay.md](../README.md#planned-do
 
 ## Open questions / to refine
 
-- Settle the replay trace format and standard-effect recording surface ([todo #7](../../todo.md)) before this can move 🚫 → ⬜.
+- Settle the replay trace format and standard-effect recording surface ([todo #7](../../../todo.md)) before this can move 🚫 → ⬜.
 - _(refine here)_

@@ -49,11 +49,11 @@ Locked alongside this closure:
 **Closed.** This was not actually an open question; the answer was already in the locked docs and nobody had noticed.
 
 - **"No value present" case.** [syntax.md](syntax.md#statements) already states: "A function body, a lambda block body, and any other `{ ... }` block is a sequence of zero or more statements followed by an optional trailing expression. The trailing expression is the block's implicit return value; **if it is absent the block returns `Unit`.**" No additional clause needed.
-- **First-return-wins precedence.** [errors.md](errors.md#defer-and-return) already locks first-return-wins for both bare and typed returns, including from defer bodies.
+- **First-return-wins precedence.** [errors.md](errors.md#returns-and-precedence) already locks first-return-wins for both bare and typed returns, including from defer bodies.
 - **Bare `return;` semantics.** `return;` is shorthand for `return ();` in a `-> Unit` function — the explicit spelling of the value the implicit return would produce anyway. Used only for early exit.
 - **No silent discard for trailing expressions in `-> Unit` functions.** A `-> Unit` function whose body ends in an expression of type `Int` (or any non-`Unit`, non-`Nothing` type) is a compile error, not a silent drop. The fix is `;`-terminating the line, removing it, or changing the declared return type. The compiler suggests the matching edit. `Nothing` coerces into any declared return type (so a trailing `Panic::raise` satisfies `-> Unit`); nothing else coerces into `Unit`.
 
-Clarifying lines added to [syntax.md](syntax.md#statements) (with the worked example) and [errors.md](errors.md#defer-and-return) (the type-match clause on implicit return); no other docs needed updating.
+Clarifying lines added to [syntax.md](syntax.md#statements) (with the worked example) and [errors.md](errors.md#returns-and-precedence) (the type-match clause on implicit return); no other docs needed updating.
 
 ### 4. ~~Assert details~~ — CLOSED (2026-05-22)
 

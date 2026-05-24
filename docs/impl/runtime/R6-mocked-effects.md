@@ -21,7 +21,7 @@ A test with a mocked effect asserts on the mock; effect-call meta events emit.
 
 ## Mechanism status
 
-Design-locked: DI per [effects.md](../../effects.md); mock blocks parsed in [slice 27](../slices.md). Fixtures for the **standard** effects (`Log`, `Net`, `Time`, …) wait on their contracts ([todo #7](../../todo.md)); **user-defined** effects need nothing further.
+Design-locked: DI per [effects.md](../../effects.md); mock blocks parsed in [slice 27](../slices.md). Fixtures for the **standard** effects (`Log`, `Net`, `Time`, …) wait on their contracts ([todo #7](../../../todo.md)); **user-defined** effects need nothing further.
 
 ## Scope
 
@@ -30,7 +30,7 @@ Design-locked: DI per [effects.md](../../effects.md); mock blocks parsed in [sli
 
 ## Blocked on
 
-Nothing on the engine — the dispatch machinery is design-locked. Standard-effect *fixtures* wait on [todo #7](../../todo.md), but the slice itself does not.
+Nothing on the engine — the dispatch machinery is design-locked. Standard-effect *fixtures* wait on [todo #7](../../../todo.md), but the slice itself does not.
 
 ## Open questions / to refine
 

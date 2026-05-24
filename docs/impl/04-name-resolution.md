@@ -2,7 +2,7 @@
 
 Maps every identifier in source to a stable, fully-qualified declaration handle. Runs after parsing (with an AST in hand) and produces a name-resolved HIR for the type checker.
 
-Detailed type inference, constraint solving, and effect-row checking are out of scope here — see [05-type-system.md](05-type-system.md) and [06-effect-graph.md](06-effect-graph.md).
+Detailed type inference, constraint solving, and effect-row checking are out of scope here — see the planned `05-type-system.md` and `06-effect-graph.md` (tracked under [Planned documents](README.md#planned-documents)).
 
 ## Two-pass shape
 
@@ -29,7 +29,7 @@ The rules below come from already-locked language design. The resolver implement
 
 These gate parts of the resolver:
 
-- **Capability resolution algorithm** (project-cklang memory: "open"). Gates the `uses { Foo <- Provider }` resolution path; v0 design lives in [06-effect-graph.md](06-effect-graph.md) once unblocked.
+- **Capability resolution algorithm** (project-cklang memory: "open"). Gates the `uses { Foo <- Provider }` resolution path; v0 design lives in the planned `06-effect-graph.md` (see [Planned documents](README.md#planned-documents)) once unblocked.
 - **`const` evaluation rules** ([open-questions.md item #25](../open-questions.md#25-const-evaluation-rules)). Gates compile-time evaluation of constants used in type positions. (The previous `comptime` framing — open-questions item #1 — was dropped 2026-05-22; this is its surviving piece.)
 - **Stdlib scope contents.** Depends on what the stdlib actually contains; gated on todo #7 (standard effect contracts).
 - **Cross-module visibility of `data` and `record`** beyond direct dependents (Rust-style graph-proximity privacy vs. flat public namespace). Open.
@@ -102,7 +102,7 @@ Forward references **across modules** are restricted to the dependency DAG. Cycl
 
 `p.show()` desugars to `Show::show(p)` when uniquely resolvable ([../traits.md](../traits.md) via project-cklang memory). The resolver attempts the sugar:
 
-1. Look up the type of `p` (requires partial type info; method-call sugar resolution interleaves with type inference — see [05-type-system.md](05-type-system.md)).
+1. Look up the type of `p` (requires partial type info; method-call sugar resolution interleaves with type inference — see the planned `05-type-system.md`).
 2. Find all traits `T` such that `impl T on TypeOf(p)` is in scope and `T` declares an `fn show`.
 3. If exactly one match: rewrite to `T::show(p)`.
 4. If zero: **E050X method not found**.

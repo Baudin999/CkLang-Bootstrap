@@ -21,7 +21,7 @@ A supervised child dies and restarts; the meta stream shows the restart.
 
 ## Blocked on
 
-The remaining sub-questions in [todo #1](../../todo.md) (the actor-lifetime framework itself locked 2026-05-21 in [actors.md](../../actors.md#actor-lifetime); the semantic sub-questions — `Singleton` enforcement, `Bound` parent-coupling — bind here).
+The remaining sub-questions in [todo #1](../../../todo.md) (the actor-lifetime framework itself locked 2026-05-21 in [actors.md](../../actors.md#actor-lifetime); the semantic sub-questions — `Singleton` enforcement, `Bound` parent-coupling — bind here).
 
 ## Scope
 
@@ -30,5 +30,5 @@ The remaining sub-questions in [todo #1](../../todo.md) (the actor-lifetime fram
 
 ## Open questions / to refine
 
-- Close the remaining [todo #1](../../todo.md) sub-questions before this can move 🚫 → ⬜.
+- Close the remaining [todo #1](../../../todo.md) sub-questions before this can move 🚫 → ⬜.
 - _(refine here)_
