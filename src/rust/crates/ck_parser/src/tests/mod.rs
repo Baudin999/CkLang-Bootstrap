@@ -12,6 +12,7 @@
 use super::*;
 use ck_lex::lex;
 
+mod actor_decl;
 mod block;
 mod const_decl;
 mod data_decl;
@@ -133,13 +134,18 @@ fn tree_is_byte_complete() {
 }
 
 #[test]
-fn placeholder_decl_emits_e0012_and_recovers() {
-    // `actor` is locked-but-unimplemented (slice 29). The placeholder
-    // brace-balances over the construct and the following `record` still
-    // parses. (`const`/`effect` moved to real productions in slices 25/26.)
+fn actor_decl_and_following_record_both_parse() {
+    // Slice 29 retired the last placeholder: `actor` is now a real
+    // declaration (no E0012), and the following `record` still parses —
+    // the cross-production top-level recovery that the old placeholder
+    // test guarded is preserved.
     let out = parse_str("mod M\nactor Worker {}\nrecord Bar { y: Int }\n");
-    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"E0012"), "codes={codes:?}");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    assert!(find_first(&out.tree, SyntaxKind::ActorDecl).is_some());
     let recs: Vec<_> = out
         .tree
         .children
@@ -282,6 +288,7 @@ fn parsed_cst_round_trips_to_input() {
         "mod Foo\ntrait Iter<It, Item> {\n  fn next(it: It) -> Option<Item>\n  fn empty() -> It\n}\n",
         "mod Foo\nimpl Show<Point> {\n  fn show(p: Point) -> String { x }\n}\n",
         "mod Foo\nimpl Iter<MyIter, u32> {\n  fn next(it: MyIter) -> Option<u32> { None }\n  fn empty() -> MyIter { x }\n}\n",
+        "mod Foo\nactor W {\n  const lifetime = Bound\n  uses { Log <- StdoutLog }\n  spawn() -> Unit { go() }\n  receive<Msg>(m) { go() }\n  despawn() -> Unit {}\n  test { spawn() {} }\n}\n",
         // missing-mod-header recovery wraps the whole file in Error,
         // but the tokens themselves must still cover every byte.
         "fn x = 3.14\n",

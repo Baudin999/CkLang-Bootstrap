@@ -106,6 +106,26 @@ impl Parser {
                 self.parse_fn_decl();
                 continue;
             }
+            // Actor test blocks mirror the actor surface: the mock provides
+            // in-memory `spawn` / `receive` / `despawn` bodies alongside
+            // `state` / `fn` / `seed fn` ([actors.md#test]). Slice 29
+            // extends the dispatch here (the slot productions live in
+            // `actor_decl.rs`). In an *effect* test block these keywords
+            // never appear; that an actor (not effect) block carries them is
+            // a semantic check, the same superset-accept stance the parser
+            // takes everywhere else.
+            if self.at(SyntaxKind::Spawn) {
+                self.parse_spawn_slot();
+                continue;
+            }
+            if self.at(SyntaxKind::Receive) {
+                self.parse_receive_slot();
+                continue;
+            }
+            if self.at(SyntaxKind::Despawn) {
+                self.parse_despawn_slot();
+                continue;
+            }
             if self.at(SyntaxKind::Ident) && self.nth(1) == SyntaxKind::Fn {
                 self.parse_seed_fn();
                 continue;
@@ -115,7 +135,7 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0095",
-                "expected `state`, `fn`, `seed fn`, or `}` in test block",
+                "expected a test member (`state`, `fn`, `seed fn`, `spawn`, `receive`, `despawn`) or `}`",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);
@@ -134,8 +154,10 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    /// `state { ... }`. Caller asserts the cursor is at `state`.
-    fn parse_state_block(&mut self) {
+    /// `state { ... }`. Caller asserts the cursor is at `state`. `pub(super)`
+    /// because slice 29's actor body reuses it verbatim — an actor `state`
+    /// block is the same shape as an effect-mock `state` block.
+    pub(super) fn parse_state_block(&mut self) {
         self.builder.start_node(SyntaxKind::StateBlock);
         self.bump(); // consume `state`
         if self.at(SyntaxKind::LBrace) {

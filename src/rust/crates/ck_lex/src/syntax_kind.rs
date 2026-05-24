@@ -63,6 +63,9 @@ pub enum SyntaxKind {
     Arrow,
     /// `=>`
     FatArrow,
+    /// `<-` — binds an effect to its provider in an actor `uses` block
+    /// (`Log <- StdoutLog`). Slice 29.
+    LArrow,
     /// `..`
     DotDot,
     /// `..=`
@@ -82,10 +85,12 @@ pub enum SyntaxKind {
     Const,
     Data,
     Defer,
+    Despawn,
     Effect,
     Else,
     Fn,
     For,
+    Http,
     If,
     Impl,
     In,
@@ -93,6 +98,7 @@ pub enum SyntaxKind {
     Match,
     Mod,
     Provides,
+    Receive,
     Record,
     Return,
     Spawn,
@@ -346,6 +352,61 @@ pub enum SyntaxKind {
     /// resolver check, mirroring how the parser defers every other
     /// effect-block semantic rule. Slice 27.
     SeedFn,
+    /// `actor Name { ActorMember* }` top-level declaration
+    /// ([actors.md](../../../../docs/actors.md)). An actor is a typed bag of
+    /// named slots; the body holds an [`ActorConst`], a [`UsesBlock`], a
+    /// [`SpawnSlot`] / [`ReceiveSlot`] / [`DespawnSlot`] / [`HttpSlot`], a
+    /// reused [`StateBlock`] / [`TestBlock`], and ordinary [`FnDecl`] internal
+    /// helpers. Slot cardinality, the mandatory-`test`-block rule, lifetime /
+    /// supervision constants, and `Type::spawn` semantics are all semantic
+    /// checks for a later pass — the parser captures the slot shapes and the
+    /// resolver classifies them. Slice 29.
+    ActorDecl,
+    /// `const Ident = Expr` — a compile-time constant at the actor root
+    /// ([actors.md#actor-lifetime](../../../../docs/actors.md#actor-lifetime)).
+    /// Distinct from the module-level [`ConstDecl`] (`const N : T = E ;`): an
+    /// actor const has **no** mandatory type annotation (it is inside the
+    /// actor, not at a module boundary, so the type is inferred) and **no**
+    /// trailing `;` (it is a block-style slot like the others). The special
+    /// names `lifetime` / `supervise` / `path` are recognized by the resolver,
+    /// not the parser. Slice 29.
+    ActorConst,
+    /// `uses { UsesBinding* }` — binds the effects this actor uses to their
+    /// providers for its execution context
+    /// ([actors.md#uses--binding-effects-to-providers](../../../../docs/actors.md#uses--binding-effects-to-providers)).
+    /// Slice 29.
+    UsesBlock,
+    /// One `Effect <- Provider` line inside a [`UsesBlock`]: a [`TypePath`]
+    /// effect, the `<-` ([`LArrow`]) sigil, and a [`TypePath`] provider
+    /// (`Log <- StdoutLog`, `File <- Providers::PosixFile`). That the effect
+    /// resolves to one `effect` declaration and the provider to a matching
+    /// `mod X provides Effect` is a semantic check. Slice 29.
+    UsesBinding,
+    /// `spawn ParamList ReturnType? EffectClause? Block` — the one-time
+    /// initializer slot ([actors.md#spawn](../../../../docs/actors.md#spawn)).
+    /// Reuses the [`FnDecl`] signature helpers (param list / return type /
+    /// effect clause / block); a distinct node kind so the AST projection's
+    /// `spawn()` accessor stays separate and the slot is greppable. Slice 29.
+    SpawnSlot,
+    /// `receive GenericArgs ( Pattern ) Block` — a typed mailbox handler, one
+    /// per accepted message type
+    /// ([actors.md#multi-typed-receive](../../../../docs/actors.md#multi-typed-receive)).
+    /// The message type is the [`GenericArgs`] (`receive<CounterMsg>`); the
+    /// binder is a single untyped [`crate::SyntaxKind::Pattern`] (`(msg)`,
+    /// `(_)`), not a typed [`ParamList`] — the type comes from the generic, so
+    /// `receive` cannot reuse the `spawn`/`despawn`/`http` slot helper. `self`
+    /// / `sender` / `stop()` being in scope is a resolver concern. Slice 29.
+    ReceiveSlot,
+    /// `despawn ParamList ReturnType? EffectClause? Block` — the cleanup slot
+    /// run once on termination ([actors.md#despawn](../../../../docs/actors.md#despawn)).
+    /// Same signature shape as [`SpawnSlot`] / [`HttpSlot`]; distinct node kind
+    /// for a greppable, separately-accessed slot. Slice 29.
+    DespawnSlot,
+    /// `http ParamList ReturnType? EffectClause? Block` — the HTTP endpoint
+    /// handler slot ([actors.md#http-actors-and-auto-routing](../../../../docs/actors.md#http-actors-and-auto-routing)).
+    /// Same signature shape as [`SpawnSlot`] / [`DespawnSlot`]; auto-routing,
+    /// `const path`, and `OpenAPI` emission are later-stage concerns. Slice 29.
+    HttpSlot,
     /// One literal in expression position: `IntLit`, `FloatLit`,
     /// `StringLit`, `CharLit`, `TrueKw`, or `FalseKw`. Wrapping every
     /// literal in one node kind lets the AST projection expose a single

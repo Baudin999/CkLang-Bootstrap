@@ -241,7 +241,12 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// pointer to the canonical table in `docs/impl/03-parser.md` (same
 /// one-canonical-place move as slice 22's slice index). New worst case
 /// is `ck_lex/src/lib.rs` at 828 lines.
-const MAX_FILE_LOC: usize = 828;
+/// Slice 29 (2026-05-24): tightened from 828 → 783 after extracting the
+/// `keyword_lookup` table from `ck_lex/src/lib.rs` into its own
+/// `keywords.rs` module (needed to add the `receive` / `despawn` / `http`
+/// actor keywords and the `<-` token without breaching the cap). New
+/// worst case is `ck_lex/src/tests.rs` at 783 lines.
+const MAX_FILE_LOC: usize = 783;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

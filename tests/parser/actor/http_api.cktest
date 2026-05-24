@@ -1,0 +1,383 @@
+# page: /src/UsersApi.ck
+
+mod UsersApi
+
+actor UsersApi {
+  const path = "/api/users/*"
+
+  uses { Db <- PostgresDb }
+
+  state {}
+  spawn() -> Unit {}
+
+  http(path: String, req: Request) -> Response effect Db {
+    get_user(path)
+  }
+
+  fn get_user(p: String) -> Response effect Db { lookup(p) }
+
+  despawn() -> Unit {}
+  test { spawn() {} }
+}
+
+# expected: tokens
+
+/src/UsersApi.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..12]   Ident         "UsersApi"
+  [12..13]   Newline       "\n"
+  [13..14]   Newline       "\n"
+  [14..19]   Actor         "actor"
+  [19..20]   Whitespace    " "
+  [20..28]   Ident         "UsersApi"
+  [28..29]   Whitespace    " "
+  [29..30]   LBrace        "{"
+  [30..31]   Newline       "\n"
+  [31..33]   Whitespace    "  "
+  [33..38]   Const         "const"
+  [38..39]   Whitespace    " "
+  [39..43]   Ident         "path"
+  [43..44]   Whitespace    " "
+  [44..45]   Eq            "="
+  [45..46]   Whitespace    " "
+  [46..60]   StringLit     "\"/api/users/*\""
+  [60..61]   Newline       "\n"
+  [61..62]   Newline       "\n"
+  [62..64]   Whitespace    "  "
+  [64..68]   Uses          "uses"
+  [68..69]   Whitespace    " "
+  [69..70]   LBrace        "{"
+  [70..71]   Whitespace    " "
+  [71..73]   Ident         "Db"
+  [73..74]   Whitespace    " "
+  [74..76]   LArrow        "<-"
+  [76..77]   Whitespace    " "
+  [77..87]   Ident         "PostgresDb"
+  [87..88]   Whitespace    " "
+  [88..89]   RBrace        "}"
+  [89..90]   Newline       "\n"
+  [90..91]   Newline       "\n"
+  [91..93]   Whitespace    "  "
+  [93..98]   State         "state"
+  [98..99]   Whitespace    " "
+  [99..100]   LBrace        "{"
+  [100..101]   RBrace        "}"
+  [101..102]   Newline       "\n"
+  [102..104]   Whitespace    "  "
+  [104..109]   Spawn         "spawn"
+  [109..110]   LParen        "("
+  [110..111]   RParen        ")"
+  [111..112]   Whitespace    " "
+  [112..114]   Arrow         "->"
+  [114..115]   Whitespace    " "
+  [115..119]   Ident         "Unit"
+  [119..120]   Whitespace    " "
+  [120..121]   LBrace        "{"
+  [121..122]   RBrace        "}"
+  [122..123]   Newline       "\n"
+  [123..124]   Newline       "\n"
+  [124..126]   Whitespace    "  "
+  [126..130]   Http          "http"
+  [130..131]   LParen        "("
+  [131..135]   Ident         "path"
+  [135..136]   Colon         ":"
+  [136..137]   Whitespace    " "
+  [137..143]   Ident         "String"
+  [143..144]   Comma         ","
+  [144..145]   Whitespace    " "
+  [145..148]   Ident         "req"
+  [148..149]   Colon         ":"
+  [149..150]   Whitespace    " "
+  [150..157]   Ident         "Request"
+  [157..158]   RParen        ")"
+  [158..159]   Whitespace    " "
+  [159..161]   Arrow         "->"
+  [161..162]   Whitespace    " "
+  [162..170]   Ident         "Response"
+  [170..171]   Whitespace    " "
+  [171..177]   Effect        "effect"
+  [177..178]   Whitespace    " "
+  [178..180]   Ident         "Db"
+  [180..181]   Whitespace    " "
+  [181..182]   LBrace        "{"
+  [182..183]   Newline       "\n"
+  [183..187]   Whitespace    "    "
+  [187..195]   Ident         "get_user"
+  [195..196]   LParen        "("
+  [196..200]   Ident         "path"
+  [200..201]   RParen        ")"
+  [201..202]   Newline       "\n"
+  [202..204]   Whitespace    "  "
+  [204..205]   RBrace        "}"
+  [205..206]   Newline       "\n"
+  [206..207]   Newline       "\n"
+  [207..209]   Whitespace    "  "
+  [209..211]   Fn            "fn"
+  [211..212]   Whitespace    " "
+  [212..220]   Ident         "get_user"
+  [220..221]   LParen        "("
+  [221..222]   Ident         "p"
+  [222..223]   Colon         ":"
+  [223..224]   Whitespace    " "
+  [224..230]   Ident         "String"
+  [230..231]   RParen        ")"
+  [231..232]   Whitespace    " "
+  [232..234]   Arrow         "->"
+  [234..235]   Whitespace    " "
+  [235..243]   Ident         "Response"
+  [243..244]   Whitespace    " "
+  [244..250]   Effect        "effect"
+  [250..251]   Whitespace    " "
+  [251..253]   Ident         "Db"
+  [253..254]   Whitespace    " "
+  [254..255]   LBrace        "{"
+  [255..256]   Whitespace    " "
+  [256..262]   Ident         "lookup"
+  [262..263]   LParen        "("
+  [263..264]   Ident         "p"
+  [264..265]   RParen        ")"
+  [265..266]   Whitespace    " "
+  [266..267]   RBrace        "}"
+  [267..268]   Newline       "\n"
+  [268..269]   Newline       "\n"
+  [269..271]   Whitespace    "  "
+  [271..278]   Despawn       "despawn"
+  [278..279]   LParen        "("
+  [279..280]   RParen        ")"
+  [280..281]   Whitespace    " "
+  [281..283]   Arrow         "->"
+  [283..284]   Whitespace    " "
+  [284..288]   Ident         "Unit"
+  [288..289]   Whitespace    " "
+  [289..290]   LBrace        "{"
+  [290..291]   RBrace        "}"
+  [291..292]   Newline       "\n"
+  [292..294]   Whitespace    "  "
+  [294..298]   Test          "test"
+  [298..299]   Whitespace    " "
+  [299..300]   LBrace        "{"
+  [300..301]   Whitespace    " "
+  [301..306]   Spawn         "spawn"
+  [306..307]   LParen        "("
+  [307..308]   RParen        ")"
+  [308..309]   Whitespace    " "
+  [309..310]   LBrace        "{"
+  [310..311]   RBrace        "}"
+  [311..312]   Whitespace    " "
+  [312..313]   RBrace        "}"
+  [313..314]   Newline       "\n"
+  [314..315]   RBrace        "}"
+  [315..316]   Newline       "\n"
+  [316..316]   Eof
+
+# expected: cst
+
+/src/UsersApi.ck:
+SourceFile [0..316]
+  ModuleHeader [0..12]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..12]   Ident         "UsersApi"
+  [12..13]   Newline       "\n"
+  [13..14]   Newline       "\n"
+  ActorDecl [14..315]
+    [14..19]   Actor         "actor"
+    [19..20]   Whitespace    " "
+    [20..28]   Ident         "UsersApi"
+    [28..29]   Whitespace    " "
+    [29..30]   LBrace        "{"
+    [30..31]   Newline       "\n"
+    [31..33]   Whitespace    "  "
+    ActorConst [33..60]
+      [33..38]   Const         "const"
+      [38..39]   Whitespace    " "
+      [39..43]   Ident         "path"
+      [43..44]   Whitespace    " "
+      [44..45]   Eq            "="
+      Literal [45..60]
+        [45..46]   Whitespace    " "
+        [46..60]   StringLit     "\"/api/users/*\""
+    [60..61]   Newline       "\n"
+    [61..62]   Newline       "\n"
+    [62..64]   Whitespace    "  "
+    UsesBlock [64..89]
+      [64..68]   Uses          "uses"
+      [68..69]   Whitespace    " "
+      [69..70]   LBrace        "{"
+      [70..71]   Whitespace    " "
+      UsesBinding [71..87]
+        TypePath [71..73]
+          [71..73]   Ident         "Db"
+        [73..74]   Whitespace    " "
+        [74..76]   LArrow        "<-"
+        [76..77]   Whitespace    " "
+        TypePath [77..87]
+          [77..87]   Ident         "PostgresDb"
+      [87..88]   Whitespace    " "
+      [88..89]   RBrace        "}"
+    [89..90]   Newline       "\n"
+    [90..91]   Newline       "\n"
+    [91..93]   Whitespace    "  "
+    StateBlock [93..101]
+      [93..98]   State         "state"
+      [98..99]   Whitespace    " "
+      [99..100]   LBrace        "{"
+      [100..101]   RBrace        "}"
+    [101..102]   Newline       "\n"
+    [102..104]   Whitespace    "  "
+    SpawnSlot [104..122]
+      [104..109]   Spawn         "spawn"
+      ParamList [109..111]
+        [109..110]   LParen        "("
+        [110..111]   RParen        ")"
+      ReturnType [111..119]
+        [111..112]   Whitespace    " "
+        [112..114]   Arrow         "->"
+        [114..115]   Whitespace    " "
+        TypeExpr [115..119]
+          TypePath [115..119]
+            [115..119]   Ident         "Unit"
+      Block [119..122]
+        [119..120]   Whitespace    " "
+        [120..121]   LBrace        "{"
+        [121..122]   RBrace        "}"
+    [122..123]   Newline       "\n"
+    [123..124]   Newline       "\n"
+    [124..126]   Whitespace    "  "
+    HttpSlot [126..205]
+      [126..130]   Http          "http"
+      ParamList [130..158]
+        [130..131]   LParen        "("
+        Param [131..144]
+          [131..135]   Ident         "path"
+          [135..136]   Colon         ":"
+          [136..137]   Whitespace    " "
+          TypeExpr [137..143]
+            TypePath [137..143]
+              [137..143]   Ident         "String"
+          [143..144]   Comma         ","
+        [144..145]   Whitespace    " "
+        Param [145..157]
+          [145..148]   Ident         "req"
+          [148..149]   Colon         ":"
+          [149..150]   Whitespace    " "
+          TypeExpr [150..157]
+            TypePath [150..157]
+              [150..157]   Ident         "Request"
+        [157..158]   RParen        ")"
+      ReturnType [158..170]
+        [158..159]   Whitespace    " "
+        [159..161]   Arrow         "->"
+        [161..162]   Whitespace    " "
+        TypeExpr [162..170]
+          TypePath [162..170]
+            [162..170]   Ident         "Response"
+      EffectClause [170..180]
+        [170..171]   Whitespace    " "
+        [171..177]   Effect        "effect"
+        [177..178]   Whitespace    " "
+        [178..180]   Ident         "Db"
+      Block [180..205]
+        [180..181]   Whitespace    " "
+        [181..182]   LBrace        "{"
+        [182..183]   Newline       "\n"
+        [183..187]   Whitespace    "    "
+        CallExpr [187..201]
+          PathExpr [187..195]
+            [187..195]   Ident         "get_user"
+          ArgList [195..201]
+            [195..196]   LParen        "("
+            PathExpr [196..200]
+              [196..200]   Ident         "path"
+            [200..201]   RParen        ")"
+        [201..202]   Newline       "\n"
+        [202..204]   Whitespace    "  "
+        [204..205]   RBrace        "}"
+    [205..206]   Newline       "\n"
+    [206..207]   Newline       "\n"
+    [207..209]   Whitespace    "  "
+    FnDecl [209..267]
+      [209..211]   Fn            "fn"
+      [211..212]   Whitespace    " "
+      [212..220]   Ident         "get_user"
+      ParamList [220..231]
+        [220..221]   LParen        "("
+        Param [221..230]
+          [221..222]   Ident         "p"
+          [222..223]   Colon         ":"
+          [223..224]   Whitespace    " "
+          TypeExpr [224..230]
+            TypePath [224..230]
+              [224..230]   Ident         "String"
+        [230..231]   RParen        ")"
+      ReturnType [231..243]
+        [231..232]   Whitespace    " "
+        [232..234]   Arrow         "->"
+        [234..235]   Whitespace    " "
+        TypeExpr [235..243]
+          TypePath [235..243]
+            [235..243]   Ident         "Response"
+      EffectClause [243..253]
+        [243..244]   Whitespace    " "
+        [244..250]   Effect        "effect"
+        [250..251]   Whitespace    " "
+        [251..253]   Ident         "Db"
+      Block [253..267]
+        [253..254]   Whitespace    " "
+        [254..255]   LBrace        "{"
+        [255..256]   Whitespace    " "
+        CallExpr [256..265]
+          PathExpr [256..262]
+            [256..262]   Ident         "lookup"
+          ArgList [262..265]
+            [262..263]   LParen        "("
+            PathExpr [263..264]
+              [263..264]   Ident         "p"
+            [264..265]   RParen        ")"
+        [265..266]   Whitespace    " "
+        [266..267]   RBrace        "}"
+    [267..268]   Newline       "\n"
+    [268..269]   Newline       "\n"
+    [269..271]   Whitespace    "  "
+    DespawnSlot [271..291]
+      [271..278]   Despawn       "despawn"
+      ParamList [278..280]
+        [278..279]   LParen        "("
+        [279..280]   RParen        ")"
+      ReturnType [280..288]
+        [280..281]   Whitespace    " "
+        [281..283]   Arrow         "->"
+        [283..284]   Whitespace    " "
+        TypeExpr [284..288]
+          TypePath [284..288]
+            [284..288]   Ident         "Unit"
+      Block [288..291]
+        [288..289]   Whitespace    " "
+        [289..290]   LBrace        "{"
+        [290..291]   RBrace        "}"
+    [291..292]   Newline       "\n"
+    [292..294]   Whitespace    "  "
+    TestBlock [294..313]
+      [294..298]   Test          "test"
+      [298..299]   Whitespace    " "
+      [299..300]   LBrace        "{"
+      [300..301]   Whitespace    " "
+      SpawnSlot [301..311]
+        [301..306]   Spawn         "spawn"
+        ParamList [306..308]
+          [306..307]   LParen        "("
+          [307..308]   RParen        ")"
+        Block [308..311]
+          [308..309]   Whitespace    " "
+          [309..310]   LBrace        "{"
+          [310..311]   RBrace        "}"
+      [311..312]   Whitespace    " "
+      [312..313]   RBrace        "}"
+    [313..314]   Newline       "\n"
+    [314..315]   RBrace        "}"
+  [315..316]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

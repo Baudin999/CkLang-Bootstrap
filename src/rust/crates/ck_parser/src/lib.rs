@@ -10,18 +10,18 @@
 //! the rule is now: one canonical place per fact, linked from the
 //! others.
 //!
-//! Locked-but-unimplemented top-level keywords (`actor`) ship as
-//! placeholder parsers: brace-balance to the next top-level sync token
-//! and emit E0012. (`const` lands in slice 25, `effect` in slice 26,
-//! `test` in slice 27; all now have real productions in `const_decl.rs`
-//! / `effect_decl.rs` / `test_decl.rs`. Slice 28 adds the `provides
-//! Effect` clause to the module header — `parse_module_header` calls into
-//! `parse_provides_clause` in `provides_clause.rs` — so a provider
-//! module's file is recognized by its header, not a nested block.) The
-//! cursor / trivia / sync-set infrastructure is generic over the
-//! production set.
+//! Every top-level declaration keyword now has a real production:
+//! `record` / `data` / `fn` / `trait` / `impl` (slices 5–9), `const`
+//! (slice 25, `const_decl.rs`), `effect` (slice 26, `effect_decl.rs`),
+//! `test` (slice 27, `test_decl.rs`), and `actor` (slice 29,
+//! `actor_decl.rs`). Slice 28 adds the `provides Effect` clause to the
+//! module header — `parse_module_header` calls into `parse_provides_clause`
+//! in `provides_clause.rs` — so a provider module's file is recognized by
+//! its header, not a nested block. Slice 29 retired the last placeholder
+//! (`actor`), so the parser no longer emits E0012. The cursor / trivia /
+//! sync-set infrastructure is generic over the production set.
 //!
-//! Parser-level diagnostic codes (E0009..E0101) are a stable contract.
+//! Parser-level diagnostic codes (E0009..E0115) are a stable contract.
 //! The canonical table — code, message, and the exact emit site for each
 //! — lives in `docs/impl/03-parser.md#diagnostic-codes`. It is not
 //! duplicated here: one canonical place per fact (the same rule that
@@ -305,37 +305,15 @@ impl Parser {
                 SyntaxKind::Const => self.parse_const_decl(),
                 SyntaxKind::Effect => self.parse_effect_decl(),
                 SyntaxKind::Test => self.parse_test_decl(),
-                // Locked-but-not-yet-implemented decl keyword. `actor`
-                // recognizes its leading keyword and skips to the next
-                // synchronization point via brace balance; the full
-                // production replaces the placeholder in slice 29. (`mod`
-                // is no longer here: a `mod` token only ever starts the
-                // file header — a provider module's `provides Effect` clause
-                // hangs off that header (slice 28), and there are no nested
-                // `mod { ... }` blocks — so a second `mod` in the item loop
-                // is an unexpected token, handled below by E0013.)
-                SyntaxKind::Actor => {
-                    self.parse_placeholder_decl();
-                }
+                SyntaxKind::Actor => self.parse_actor_decl(),
+                // (`mod` is not a top-level item keyword: a `mod` token only
+                // ever starts the file header — a provider module's `provides
+                // Effect` clause hangs off that header (slice 28), and there
+                // are no nested `mod { ... }` blocks — so a second `mod` in
+                // the item loop is an unexpected token, handled by E0013.)
                 _ => self.parse_top_level_unexpected(),
             }
         }
-    }
-
-    /// Recognize a not-yet-implemented top-level declaration keyword,
-    /// emit E0012, and brace-balance to the next sync point so the
-    /// CST is still byte-complete and the parser keeps making progress.
-    fn parse_placeholder_decl(&mut self) {
-        let span = self.cursor_span();
-        self.diagnostics.push(Diagnostic::error(
-            "E0012",
-            "declaration form not yet parsed in this slice",
-            span,
-        ));
-        self.builder.start_node(SyntaxKind::Error);
-        self.bump(); // consume the leading keyword
-        self.skip_to_top_level_sync();
-        self.builder.finish_node();
     }
 
     /// Top-level token that isn't a known declaration keyword. Emit
@@ -766,6 +744,7 @@ pub(crate) const fn is_trivia(kind: SyntaxKind) -> bool {
     )
 }
 
+mod actor_decl;
 mod const_decl;
 mod effect_decl;
 mod expr;
