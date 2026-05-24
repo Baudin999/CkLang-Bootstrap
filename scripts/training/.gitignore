@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+
+# Generated artifacts — re-runnable from sources in tests/.
+corpus.jsonl
+corpus.eval.jsonl
+
+# Training outputs — large, machine-specific, not source of truth.
+adapters/
+merged/
+eval_results/
+runs/
+
+# Local HF / model caches.
+.cache/
