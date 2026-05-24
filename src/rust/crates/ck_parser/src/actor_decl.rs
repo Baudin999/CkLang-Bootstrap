@@ -4,22 +4,27 @@
 //!
 //! ```text
 //! ActorDecl    ::= actor Ident { ActorMember* }
-//! ActorMember  ::= ActorConst | UsesBlock | SpawnSlot | ReceiveSlot
+//! ActorMember  ::= ActorConst | SpawnSlot | ReceiveSlot
 //!                | StateBlock | DespawnSlot | TestBlock | HttpSlot | FnDecl
 //! ActorConst   ::= const Ident = Expr
-//! UsesBlock    ::= uses { (TypePath <- TypePath)* }
 //! SpawnSlot    ::= spawn   ParamList ReturnType? EffectClause? Block
 //! DespawnSlot  ::= despawn ParamList ReturnType? EffectClause? Block
 //! HttpSlot     ::= http    ParamList ReturnType? EffectClause? Block
 //! ReceiveSlot  ::= receive GenericArgs ( Pattern ) Block
 //! ```
 //!
+//! There is **no `uses`/`<-` provider-binding slot**. An actor's effects come
+//! from its slots' effect rows, and each effect resolves project-globally to
+//! its one provider (selected per environment by infra-as-code config) — the
+//! dependency graph is built callee-driven from effect rows, not declared
+//! per actor. Binding is not a choice, so there is nothing to wire here.
+//!
 //! `StateBlock` and `TestBlock` are reused verbatim from slice 27
 //! (`test_decl.rs`); `FnDecl` (internal helpers) is reused from slice 7.
 //! Three reuse / shape decisions:
 //!
 //! - **`receive` / `despawn` / `http` are hard keywords**, completing the
-//!   actor-slot set that `actor` / `spawn` / `state` / `uses` already opened.
+//!   actor-slot set that `actor` / `spawn` / `state` already opened.
 //!   Contextual recognition (the `seed` approach) is infeasible: the parser
 //!   holds no source text, and `despawn()` / `http(...)` are structurally
 //!   identical at the token level (`Ident (`), so only a distinct keyword
@@ -45,7 +50,7 @@
 //! Productions live in their own file so `lib.rs` stays under the
 //! architectural per-file line cap (R3).
 //!
-//! Diagnostic codes introduced by this slice (E0102..E0115): see the
+//! Diagnostic codes introduced by this slice (E0102..E0111): see the
 //! canonical table in `docs/impl/03-parser.md#diagnostic-codes`. The
 //! function-signature slots reuse the slice-7 codes (E0030..E0034) and the
 //! block-close E0036; the receive binder reuses the slice-13 E0056.
@@ -93,7 +98,7 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0105",
-                "expected an actor member (`const`, `uses`, `spawn`, `receive`, `state`, `despawn`, `test`, `http`, `fn`) or `}`",
+                "expected an actor member (`const`, `spawn`, `receive`, `state`, `despawn`, `test`, `http`, `fn`) or `}`",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);
@@ -109,7 +114,6 @@ impl Parser {
     fn try_parse_actor_member(&mut self) -> bool {
         match self.current() {
             SyntaxKind::Const => self.parse_actor_const(),
-            SyntaxKind::Uses => self.parse_uses_block(),
             SyntaxKind::Spawn => self.parse_spawn_slot(),
             SyntaxKind::Receive => self.parse_receive_slot(),
             SyntaxKind::State => self.parse_state_block(),
@@ -130,78 +134,15 @@ impl Parser {
         self.bump(); // consume `const`
         self.expect(
             SyntaxKind::Ident,
-            "E0113",
+            "E0109",
             "expected constant name (identifier) after `const`",
         );
         if self.expect(
             SyntaxKind::Eq,
-            "E0115",
+            "E0111",
             "expected `=` in actor constant declaration",
         ) {
             self.parse_expr(0);
-        }
-        self.builder.finish_node();
-    }
-
-    /// `uses { (TypePath <- TypePath)* }`. Caller asserts the cursor is at
-    /// `uses`.
-    fn parse_uses_block(&mut self) {
-        self.builder.start_node(SyntaxKind::UsesBlock);
-        self.bump(); // consume `uses`
-        if self.at(SyntaxKind::LBrace) {
-            self.parse_uses_block_body();
-        } else {
-            self.emit_error_at_cursor("E0106", "expected `{` to open uses block");
-        }
-        self.builder.finish_node();
-    }
-
-    fn parse_uses_block_body(&mut self) {
-        self.bump(); // consume `{`
-        loop {
-            self.eat_trivia();
-            if self.at_eof() {
-                self.emit_error_at_cursor("E0107", "expected `}` to close uses block");
-                return;
-            }
-            if self.at(SyntaxKind::RBrace) {
-                self.bump();
-                return;
-            }
-            if self.at(SyntaxKind::Ident) {
-                self.parse_uses_binding();
-                continue;
-            }
-            let span = self.cursor_span();
-            self.diagnostics.push(Diagnostic::error(
-                "E0108",
-                "expected effect name (identifier) or `}` in uses block",
-                span,
-            ));
-            self.builder.start_node(SyntaxKind::Error);
-            self.bump();
-            self.builder.finish_node();
-        }
-    }
-
-    /// `TypePath <- TypePath`. Caller validated the leading effect-name Ident.
-    /// A missing provider after `<-` reuses the slice-5 E0019 ("expected
-    /// type"); that the effect resolves to one `effect` declaration and the
-    /// provider to a matching `mod X provides Effect` is a semantic check.
-    fn parse_uses_binding(&mut self) {
-        self.builder.start_node(SyntaxKind::UsesBinding);
-        self.parse_type_path(); // the effect being bound
-        if self.expect(
-            SyntaxKind::LArrow,
-            "E0109",
-            "expected `<-` after effect name in uses binding",
-        ) {
-            self.eat_trivia();
-            if self.at(SyntaxKind::Ident) {
-                self.parse_type_path(); // the provider module
-            } else {
-                self.emit_error_at_cursor("E0019", "expected type");
-            }
         }
         self.builder.finish_node();
     }
@@ -227,7 +168,7 @@ impl Parser {
     /// `despawn`, `http`): a leading keyword, a typed param list, an optional
     /// return type and effect clause, and a block body. Reuses the `FnDecl`
     /// signature helpers verbatim (E0030..E0034); the body-open brace is
-    /// E0114, shared across all four slots (same grammatical role).
+    /// E0110, shared across all four slots (same grammatical role).
     fn parse_actor_method_slot(&mut self, kind: SyntaxKind) {
         self.builder.start_node(kind);
         self.bump(); // consume the slot keyword
@@ -245,7 +186,7 @@ impl Parser {
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();
         } else {
-            self.emit_error_at_cursor("E0114", "expected `{` to open actor slot body");
+            self.emit_error_at_cursor("E0110", "expected `{` to open actor slot body");
         }
         self.builder.finish_node();
     }
@@ -262,26 +203,26 @@ impl Parser {
             self.parse_generic_args();
         } else {
             self.emit_error_at_cursor(
-                "E0110",
+                "E0106",
                 "expected `<...>` message-type arguments after `receive`",
             );
         }
         if self.expect(
             SyntaxKind::LParen,
-            "E0111",
+            "E0107",
             "expected `(` to open receive binder",
         ) {
             self.parse_pattern();
             self.expect(
                 SyntaxKind::RParen,
-                "E0112",
+                "E0108",
                 "expected `)` to close receive binder",
             );
         }
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();
         } else {
-            self.emit_error_at_cursor("E0114", "expected `{` to open actor slot body");
+            self.emit_error_at_cursor("E0110", "expected `{` to open actor slot body");
         }
         self.builder.finish_node();
     }

@@ -288,7 +288,7 @@ fn parsed_cst_round_trips_to_input() {
         "mod Foo\ntrait Iter<It, Item> {\n  fn next(it: It) -> Option<Item>\n  fn empty() -> It\n}\n",
         "mod Foo\nimpl Show<Point> {\n  fn show(p: Point) -> String { x }\n}\n",
         "mod Foo\nimpl Iter<MyIter, u32> {\n  fn next(it: MyIter) -> Option<u32> { None }\n  fn empty() -> MyIter { x }\n}\n",
-        "mod Foo\nactor W {\n  const lifetime = Bound\n  uses { Log <- StdoutLog }\n  spawn() -> Unit { go() }\n  receive<Msg>(m) { go() }\n  despawn() -> Unit {}\n  test { spawn() {} }\n}\n",
+        "mod Foo\nactor W {\n  const lifetime = Bound\n  spawn() -> Unit { go() }\n  receive<Msg>(m) { go() }\n  despawn() -> Unit {}\n  test { spawn() {} }\n}\n",
         // missing-mod-header recovery wraps the whole file in Error,
         // but the tokens themselves must still cover every byte.
         "fn x = 3.14\n",

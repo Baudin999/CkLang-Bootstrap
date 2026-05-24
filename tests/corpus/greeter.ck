@@ -1,5 +1,5 @@
-// Greeter — the smallest complete app that shows the effect / provider /
-// test loop and what `uses` actually does.
+// Greeter — the smallest complete app that shows the effect / test loop and
+// callee-driven effect resolution (an effect needs no per-actor binding).
 //
 // Every construct here is traceable to the design docs (cited inline); this
 // file invents nothing. It is reference material, not a parser fixture.
@@ -36,17 +36,16 @@ fn greet(name: String) -> Unit effect Log {
   Log::info("Hi, " + name)
 }
 
-// --- Production injection: this is what `uses` / `<-` is for -------------
+// --- Production: no binding, because there is no choice ------------------
 //
-// The entry actor binds the abstract `Log` effect to a concrete provider.
-// `Log <- StdoutLog` reads "Log is supplied by StdoutLog". `StdoutLog` is a
-// provider the runtime ships (docs/effects.md: "Production providers will
-// likely include `mod StdoutLog provides Log`") — the app references it, it
-// does not implement it. At link time every `Log::*` call inside this actor
-// routes to StdoutLog; if `Log` were unbound the compiler refuses to link.
+// The entry actor just uses the effect. It does NOT name a provider — there
+// is no `uses` block and no `<-`. An actor's effects are read off its slots'
+// effect rows (`spawn` here needs Log because `greet` does), and each effect
+// resolves project-globally to its one production provider. WHICH concrete
+// provider (a stdout `Log` vs. a file `Log`) is selected once per environment
+// by infra-as-code config (dev / prod), never per actor — so a name can't
+// mean two implementations in two places. Binding is not a source-level choice.
 actor Main {
-  uses { Log <- StdoutLog }
-
   spawn() -> Unit effect Log {
     greet("world")
   }
@@ -59,13 +58,19 @@ actor Main {
   // it out here rather than write a meaningless one.
 }
 
-// --- Test injection: the same call, a different provider -----------------
+// --- Test: the effect's own mock, auto-selected --------------------------
 //
-// No actor, no `uses`. The mock is injected as a parameter — naming the
-// effect type `Log` asks for its bundled `test` mock (docs/effects.md:
-// "Mocks as parameters"). `greet` routes to the mock instead of stdout, and
-// we assert on what it captured. Body is verbatim from docs/effects.md's
-// `say_hello` test.
+// In a test the effect resolves to its built-in `test` mock instead of the
+// production provider — automatically, by being in a test. Naming `(l: Log)`
+// gives the test a handle to that mock so it can assert on captured state
+// (docs/effects.md: "Mocks as parameters"). `greet` routes to the mock; the
+// body is verbatim from docs/effects.md's `say_hello` test.
+//
+// To customize the mock you do NOT overload the effect or bind a provider —
+// you derive a test-only effect: `effect ExtraTestLog with Log { test { ... } }`
+// reuses Log's interface and supplies only a different mock, then a test names
+// it (`test fn f(l: ExtraTestLog)`). Same `with` as records: change one facet,
+// keep the rest.
 test fn greet_uses_the_name(l: Log) {
   greet("Vincent")
   expect::equal(l.entries[0], "Hi, Vincent")

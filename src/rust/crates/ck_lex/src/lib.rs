@@ -653,9 +653,6 @@ impl<'src> Lexer<'src> {
             (b'=', _) => (SyntaxKind::Eq, 1),
             (b'!', Some(b'=')) => (SyntaxKind::BangEq, 2),
             (b'<', Some(b'=')) => (SyntaxKind::LAngleEq, 2),
-            // `<-` binds an effect to its provider in an actor `uses` block
-            // (`Log <- StdoutLog`). Slice 29. Must precede the `<` catch-all.
-            (b'<', Some(b'-')) => (SyntaxKind::LArrow, 2),
             (b'<', _) => (SyntaxKind::LAngle, 1),
             (b'>', Some(b'=')) => (SyntaxKind::RAngleEq, 2),
             (b'>', _) => (SyntaxKind::RAngle, 1),

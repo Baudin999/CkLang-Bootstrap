@@ -63,9 +63,6 @@ pub enum SyntaxKind {
     Arrow,
     /// `=>`
     FatArrow,
-    /// `<-` — binds an effect to its provider in an actor `uses` block
-    /// (`Log <- StdoutLog`). Slice 29.
-    LArrow,
     /// `..`
     DotDot,
     /// `..=`
@@ -106,7 +103,6 @@ pub enum SyntaxKind {
     Test,
     Trait,
     Traits,
-    Uses,
     Where,
     When,
     While,
@@ -354,13 +350,16 @@ pub enum SyntaxKind {
     SeedFn,
     /// `actor Name { ActorMember* }` top-level declaration
     /// ([actors.md](../../../../docs/actors.md)). An actor is a typed bag of
-    /// named slots; the body holds an [`ActorConst`], a [`UsesBlock`], a
-    /// [`SpawnSlot`] / [`ReceiveSlot`] / [`DespawnSlot`] / [`HttpSlot`], a
-    /// reused [`StateBlock`] / [`TestBlock`], and ordinary [`FnDecl`] internal
-    /// helpers. Slot cardinality, the mandatory-`test`-block rule, lifetime /
-    /// supervision constants, and `Type::spawn` semantics are all semantic
-    /// checks for a later pass — the parser captures the slot shapes and the
-    /// resolver classifies them. Slice 29.
+    /// named slots; the body holds an [`ActorConst`], a [`SpawnSlot`] /
+    /// [`ReceiveSlot`] / [`DespawnSlot`] / [`HttpSlot`], a reused
+    /// [`StateBlock`] / [`TestBlock`], and ordinary [`FnDecl`] internal
+    /// helpers. There is **no** `uses`/`<-` provider-binding slot: an actor's
+    /// effects come from its slots' effect rows, and each effect resolves
+    /// project-globally to its one provider (selected per environment by
+    /// infra-as-code config) — the binding is callee-driven, not declared
+    /// per actor. Slot cardinality, the mandatory-`test`-block rule, lifetime
+    /// / supervision constants, and `Type::spawn` semantics are semantic
+    /// checks for a later pass. Slice 29.
     ActorDecl,
     /// `const Ident = Expr` — a compile-time constant at the actor root
     /// ([actors.md#actor-lifetime](../../../../docs/actors.md#actor-lifetime)).
@@ -371,17 +370,6 @@ pub enum SyntaxKind {
     /// names `lifetime` / `supervise` / `path` are recognized by the resolver,
     /// not the parser. Slice 29.
     ActorConst,
-    /// `uses { UsesBinding* }` — binds the effects this actor uses to their
-    /// providers for its execution context
-    /// ([actors.md#uses--binding-effects-to-providers](../../../../docs/actors.md#uses--binding-effects-to-providers)).
-    /// Slice 29.
-    UsesBlock,
-    /// One `Effect <- Provider` line inside a [`UsesBlock`]: a [`TypePath`]
-    /// effect, the `<-` ([`LArrow`]) sigil, and a [`TypePath`] provider
-    /// (`Log <- StdoutLog`, `File <- Providers::PosixFile`). That the effect
-    /// resolves to one `effect` declaration and the provider to a matching
-    /// `mod X provides Effect` is a semantic check. Slice 29.
-    UsesBinding,
     /// `spawn ParamList ReturnType? EffectClause? Block` — the one-time
     /// initializer slot ([actors.md#spawn](../../../../docs/actors.md#spawn)).
     /// Reuses the [`FnDecl`] signature helpers (param list / return type /

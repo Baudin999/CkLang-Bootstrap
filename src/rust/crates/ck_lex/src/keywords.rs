@@ -64,7 +64,6 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         // record's trait-participation clause (`record P traits Show, ...`)
         // per docs/records.md. Singular `trait` declares the trait itself.
         b"traits" => SyntaxKind::Traits,
-        b"uses" => SyntaxKind::Uses,
         b"where" => SyntaxKind::Where,
         b"when" => SyntaxKind::When,
         b"while" => SyntaxKind::While,

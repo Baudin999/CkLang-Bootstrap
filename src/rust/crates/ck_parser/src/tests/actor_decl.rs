@@ -22,7 +22,6 @@ fn actor_with_all_slot_kinds_parses() {
     let src = "mod M\n\
         actor UsersApi {\n\
         \x20 const path = \"/api/users/*\"\n\
-        \x20 uses { Db <- PostgresDb }\n\
         \x20 state { hits: Int = 0 }\n\
         \x20 spawn() -> Unit {}\n\
         \x20 receive<Msg>(msg) { handle(msg) }\n\
@@ -39,7 +38,6 @@ fn actor_with_all_slot_kinds_parses() {
     );
     let actor = find_first(&out.tree, SyntaxKind::ActorDecl).expect("ActorDecl");
     assert!(find_first(actor, SyntaxKind::ActorConst).is_some());
-    assert!(find_first(actor, SyntaxKind::UsesBlock).is_some());
     assert!(find_first(actor, SyntaxKind::StateBlock).is_some());
     assert!(find_first(actor, SyntaxKind::SpawnSlot).is_some());
     assert!(find_first(actor, SyntaxKind::ReceiveSlot).is_some());
@@ -47,27 +45,6 @@ fn actor_with_all_slot_kinds_parses() {
     assert!(find_first(actor, SyntaxKind::DespawnSlot).is_some());
     assert!(find_first(actor, SyntaxKind::FnDecl).is_some());
     assert!(find_first(actor, SyntaxKind::TestBlock).is_some());
-}
-
-#[test]
-fn uses_block_binds_effect_to_path_provider() {
-    let out = parse_str(
-        "mod M\nactor A {\n  uses {\n    Log  <- StdoutLog\n    File <- Providers::PosixFile\n  }\n}\n",
-    );
-    assert!(
-        out.diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        out.diagnostics
-    );
-    let uses = find_first(&out.tree, SyntaxKind::UsesBlock).expect("UsesBlock");
-    let bindings = uses
-        .children
-        .iter()
-        .filter(
-            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::UsesBinding),
-        )
-        .count();
-    assert_eq!(bindings, 2);
 }
 
 #[test]
@@ -171,60 +148,38 @@ fn actor_stray_member_emits_e0105_and_recovers() {
 }
 
 #[test]
-fn uses_missing_open_brace_emits_e0106() {
-    let out = parse_str("mod M\nactor W {\n  uses Log\n}\n");
+fn receive_missing_generics_emits_e0106() {
+    let out = parse_str("mod M\nactor W {\n  receive(msg) { go() }\n}\n");
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"E0106"), "codes={codes:?}");
 }
 
 #[test]
-fn uses_stray_token_emits_e0108_and_recovers() {
-    let out = parse_str("mod M\nactor W {\n  uses { 42 Log <- StdoutLog }\n}\n");
-    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"E0108"), "codes={codes:?}");
-    assert!(find_first(&out.tree, SyntaxKind::UsesBinding).is_some());
-}
-
-#[test]
-fn uses_binding_missing_arrow_emits_e0109() {
-    let out = parse_str("mod M\nactor W {\n  uses { Log StdoutLog }\n}\n");
-    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"E0109"), "codes={codes:?}");
-}
-
-#[test]
-fn receive_missing_generics_emits_e0110() {
-    let out = parse_str("mod M\nactor W {\n  receive(msg) { go() }\n}\n");
-    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"E0110"), "codes={codes:?}");
-}
-
-#[test]
-fn receive_missing_open_paren_emits_e0111() {
+fn receive_missing_open_paren_emits_e0107() {
     let out = parse_str("mod M\nactor W {\n  receive<Msg> msg) { go() }\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0107"), "codes={codes:?}");
+}
+
+#[test]
+fn actor_const_missing_eq_emits_e0111() {
+    let out = parse_str("mod M\nactor W {\n  const lifetime Bound\n}\n");
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"E0111"), "codes={codes:?}");
 }
 
 #[test]
-fn actor_const_missing_eq_emits_e0115() {
-    let out = parse_str("mod M\nactor W {\n  const lifetime Bound\n}\n");
-    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"E0115"), "codes={codes:?}");
-}
-
-#[test]
-fn slot_missing_body_brace_emits_e0114() {
+fn slot_missing_body_brace_emits_e0110() {
     let out = parse_str("mod M\nactor W {\n  spawn() -> Unit\n}\n");
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"E0114"), "codes={codes:?}");
+    assert!(codes.contains(&"E0110"), "codes={codes:?}");
 }
 
 // -- Lossless CST -----------------------------------------------------
 
 #[test]
 fn actor_tree_is_byte_complete() {
-    let src = "mod M\nactor Counter {\n  const supervise = Permanent\n  uses { Log <- StdoutLog }\n  state { count: Int = 0 }\n  spawn(initial: Int) -> Unit effect Log { go() }\n  receive<Msg>(msg) { go() }\n  despawn() -> Unit {}\n  test { spawn() {} }\n}\n";
+    let src = "mod M\nactor Counter {\n  const supervise = Permanent\n  state { count: Int = 0 }\n  spawn(initial: Int) -> Unit effect Log { go() }\n  receive<Msg>(msg) { go() }\n  despawn() -> Unit {}\n  test { spawn() {} }\n}\n";
     let out = parse_str(src);
     assert!(
         out.diagnostics.is_empty(),
