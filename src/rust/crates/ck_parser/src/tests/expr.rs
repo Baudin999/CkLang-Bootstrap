@@ -356,21 +356,11 @@ fn empty_parens_emits_e0048_inside() {
 
 // -- Turbofish boundary ----------------------------------------------
 
-#[test]
-fn turbofish_stops_path_at_preceding_ident() {
-    // Path expression must not consume `::<` — turbofish is deferred
-    // to a later slice. The path ends at `Foo`; the trailing `::<T>(x)`
-    // becomes part of the recovery Error wrapper.
-    let out = parse_expr_str("Foo::<T>(x)");
-    let path = first_expr_child(&out);
-    assert_eq!(path.kind, SyntaxKind::PathExpr);
-    let idents: usize = path
-        .children
-        .iter()
-        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident))
-        .count();
-    assert_eq!(idents, 1);
-}
+// Slice 24 lifted the slice-10 turbofish guard on `parse_path_expr`,
+// so `Foo::<T>(x)` now parses as a CallExpr whose callee is a PathExpr
+// with a `Turbofish` tail. The slice-10 "stops at preceding ident"
+// regression test is gone; comprehensive turbofish coverage lives in
+// `tests/turbofish.rs`.
 
 // -- Byte-completeness -----------------------------------------------
 

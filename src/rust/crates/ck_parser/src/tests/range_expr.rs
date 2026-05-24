@@ -64,9 +64,10 @@ fn inclusive_range_parses() {
     let range = first_expr_child(&out);
     assert_eq!(range.kind, SyntaxKind::RangeExpr);
     // The inclusivity discriminator is the `DotDotEq` token child.
-    let has_dotdoteq = range.children.iter().any(|c| {
-        matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::DotDotEq)
-    });
+    let has_dotdoteq = range
+        .children
+        .iter()
+        .any(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::DotDotEq));
     assert!(has_dotdoteq, "expected DotDotEq token child");
 }
 
@@ -104,9 +105,9 @@ fn range_binds_looser_than_addition() {
     let n_bin = range
         .children
         .iter()
-        .filter(|c| {
-            matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::BinaryExpr)
-        })
+        .filter(
+            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::BinaryExpr),
+        )
         .count();
     assert_eq!(n_bin, 2);
 }
@@ -123,9 +124,7 @@ fn range_binds_tighter_than_comparison() {
     let n_range = bin
         .children
         .iter()
-        .filter(|c| {
-            matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::RangeExpr)
-        })
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::RangeExpr))
         .count();
     assert_eq!(n_range, 2);
 }

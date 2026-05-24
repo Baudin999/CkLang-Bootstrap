@@ -11,7 +11,10 @@
 //! post-arithmetic tier — wrapped under a distinct [`RangeExpr`] node
 //! instead of [`BinaryExpr`] so the AST projection's `lo()` / `hi()` /
 //! `inclusive()` accessors don't share a node kind with the generic
-//! binary-op shape.
+//! binary-op shape; slice 24 lifts the slice-10 turbofish guard on
+//! [`PathExpr`] — `Ident ::<TypeExpr,*>` now parses as a `Turbofish`
+//! tail on the preceding segment, with the inner type-argument list
+//! reusing the slice-5 `GenericArgs` production verbatim.
 //!
 //! Grammar (locked in `docs/impl/03-parser.md#expression-parsing`):
 //!
@@ -19,7 +22,9 @@
 //! Expr     ::= Pratt over Primary with the binding-power table in 03-parser.md
 //! Primary  ::= Literal | PathExpr | ParenExpr | UnaryExpr | Block
 //!            | LambdaExpr | MatchExpr | ListExpr
-//! PathExpr ::= Ident (:: Ident)*       (stops before turbofish `::<`)
+//! PathExpr ::= Segment (:: Segment)*
+//!              Segment ::= Ident Turbofish?
+//!              Turbofish ::= :: < TypeExpr (, TypeExpr)* ,? >    -- slice 24
 //! ParenExpr::= ( Expr )
 //! UnaryExpr::= - Expr                   (numeric negation only in slice 10)
 //! ListExpr ::= [ ( Expr (, Expr)* ,? )? ]    -- slice 18
@@ -216,25 +221,37 @@ impl Parser {
         }
     }
 
-    /// `Ident (:: Ident)*` in value position. Stops at `::<` (turbofish
-    /// is deferred to a later slice) and at any other non-`::Ident`
-    /// continuation.
+    /// `Segment (:: Segment)*` in value position, where each segment is
+    /// `Ident Turbofish?` (the optional `Turbofish` carries the value-
+    /// position type-argument list — see `parse_turbofish` below).
+    /// Slice 24 added the turbofish branch: on `::<`, the production
+    /// wraps `:: <TypeExpr,*>` in a [`SyntaxKind::Turbofish`] node and
+    /// keeps going — `List::<String>::new` parses as one [`SyntaxKind::PathExpr`]
+    /// with an embedded `Turbofish` between the second and third
+    /// segments. Disambiguation is local: the parser only looks one
+    /// non-trivia token ahead of `::` to choose turbofish-vs-path-step,
+    /// matching the rule locked in
+    /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).
     ///
     /// `pub(super)` so the slice-13 pattern parser (`pattern.rs`) can
     /// reuse it for [`SyntaxKind::ConsPattern`] heads: a constructor
-    /// pattern's path has the same `Ident (:: Ident)*` shape as a
-    /// value-position path, and re-implementing the production would
+    /// pattern's path has the same shape as a value-position path
+    /// (turbofish included), and re-implementing the production would
     /// split the grammatical contract across two files.
     pub(super) fn parse_path_expr(&mut self) {
         self.builder.start_node(SyntaxKind::PathExpr);
         self.bump(); // leading Ident (validated by caller)
+        if self.at_turbofish_start() {
+            self.parse_turbofish();
+        }
         loop {
             if !self.at(SyntaxKind::Colon2) {
                 break;
             }
-            // Turbofish (`::<`) belongs to a later slice. Detect via
-            // one-token lookahead and bail before consuming the `::`,
-            // so the outer recovery sees the unconsumed sequence.
+            // After consuming any turbofish on the previous segment, a
+            // `::<` here would be a second turbofish without an
+            // intervening ident — disallowed. Break and let outer
+            // recovery handle the stray `::<`.
             if self.nth(1) == SyntaxKind::LAngle {
                 break;
             }
@@ -242,7 +259,33 @@ impl Parser {
             if !self.expect(SyntaxKind::Ident, "E0052", "expected identifier after `::`") {
                 break;
             }
+            if self.at_turbofish_start() {
+                self.parse_turbofish();
+            }
         }
+        self.builder.finish_node();
+    }
+
+    /// True iff the cursor sits on the two-token turbofish opener
+    /// (`::` immediately followed by `<`, modulo trivia). Used by
+    /// [`Self::parse_path_expr`] and by the pattern parser to keep one
+    /// lookahead rule across value and pattern positions.
+    pub(super) fn at_turbofish_start(&self) -> bool {
+        self.at(SyntaxKind::Colon2) && self.nth(1) == SyntaxKind::LAngle
+    }
+
+    /// `:: < TypeExpr (, TypeExpr)* ,? >` — value-position type-argument
+    /// list. The leading `::` is consumed unconditionally (the caller
+    /// has verified it via [`Self::at_turbofish_start`]); the bracketed
+    /// payload is delegated to the existing [`Self::parse_generic_args`]
+    /// helper so the type-argument shape stays in one place. The wrapper
+    /// [`SyntaxKind::Turbofish`] gives the AST projection a single
+    /// accessor per segment without rediscriminating tokens at the
+    /// `PathExpr` level.
+    fn parse_turbofish(&mut self) {
+        self.builder.start_node(SyntaxKind::Turbofish);
+        self.bump(); // consume `::`
+        self.parse_generic_args();
         self.builder.finish_node();
     }
 

@@ -28,6 +28,7 @@ mod record_expr;
 mod stmt;
 mod stmt_keywords;
 mod trait_decl;
+mod turbofish;
 mod while_expr;
 
 pub(super) fn parse_str(src: &str) -> ParseOutput {

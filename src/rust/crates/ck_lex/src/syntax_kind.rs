@@ -167,6 +167,16 @@ pub enum SyntaxKind {
     /// Optional `< TypeExpr (, TypeExpr)* >` argument list at a type
     /// reference (`List<T>`, `Map<String, Int>`).
     GenericArgs,
+    /// `:: < TypeExpr (, TypeExpr)* ,? >` — value-position type-argument
+    /// list ("turbofish") on a [`PathExpr`] segment, per
+    /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).
+    /// Wraps a `Colon2` token plus an inner [`GenericArgs`] node so the
+    /// existing type-argument shape is reused verbatim — the only thing
+    /// turbofish adds is the leading `::` that disambiguates value-
+    /// position generics from comparison. Stays out of type position:
+    /// type references use the bare `< TypeExpr,* >` form already covered
+    /// by [`GenericArgs`]. Slice 24.
+    Turbofish,
     /// `traits Ident (, Ident)*` clause on a record declaration
     /// ([records.md#trait-participation](../../../../docs/records.md)).
     TraitsClause,
@@ -239,12 +249,14 @@ pub enum SyntaxKind {
     /// keeps the Pratt loop free of token-kind branching at the
     /// primary level. Slice 10.
     Literal,
-    /// `Ident (:: Ident)*` in value position. Mirrors [`TypePath`]
-    /// exactly: a single-segment bare identifier and a multi-segment
-    /// path share one node kind and one AST accessor so consumers walk
-    /// both with the same code path. Slice 10. Turbofish (`::<T>`) in
-    /// value position is deferred — the production stops at the
-    /// preceding Ident when `::` is followed by `<`.
+    /// `PathSegment (:: PathSegment)*` in value position, where each
+    /// segment is `Ident Turbofish?`. Slice 10 shipped the bare form;
+    /// slice 24 added the optional [`Turbofish`] tail per
+    /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).
+    /// A single-segment bare identifier and a multi-segment path share
+    /// one node kind and one AST accessor — type arguments live under a
+    /// dedicated child node, so the head-ident accessor remains
+    /// unchanged.
     PathExpr,
     /// `( Expr )` — purely a grouping node. Carries the parentheses as
     /// token children so the formatter can preserve user intent;

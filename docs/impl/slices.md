@@ -42,6 +42,7 @@ This file is the index. Each row links to the **impl doc** that describes the sl
 | 21 | `if` / `else` as expression — primary slot, value-producing | ✅ | [03-parser.md · Slice 21](03-parser.md#slice-21-if--else) | [../syntax.md](../syntax.md) |
 | 22 | `while` as expression — primary slot, returns `Unit` | ✅ | [03-parser.md · Slice 22](03-parser.md#slice-22-while) | [../syntax.md](../syntax.md) |
 | 23 | Range expressions (`a..b`, `a..=b`) — infix at the post-arithmetic tier | ✅ | [03-parser.md · Slice 23](03-parser.md#slice-23-range-expressions) | [../syntax.md](../syntax.md) |
+| 24 | Turbofish in value position (`::<T>`) — disambiguates `<` from comparison | ✅ | [03-parser.md · Path expressions vs turbofish](03-parser.md#path-expressions-vs-turbofish) | [../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison) |
 
 The `when` guard listed for slice 13 in the earlier draft moved to slice 14 (locked 2026-05-22): the production has no caller until match arms exist, so wiring it in slice 13 would land dead code. The relocation does not reorder the cascade — `when` stays adjacent to `MatchArm`, which is where every grammar uses it.
 
@@ -53,7 +54,6 @@ The parser cascade is closed; the remaining parser work is sequenced into two su
 
 | # | Title | Status | Impl doc | Design doc(s) |
 |---|---|---|---|---|
-| 24 | Turbofish in value position (`::<T>`) — disambiguates `<` from comparison | ⬜ | [03-parser.md · Path expressions vs turbofish](03-parser.md#path-expressions-vs-turbofish) | [../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison) |
 | 25 | `ConstDecl` — module-level `const NAME: T = expr;` | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../modules.md](../modules.md) |
 | 26 | `EffectDecl` — full effect declarations (operations + signatures) | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) |
 | 27 | `TestDecl` — `test fn` plus bundled `test { }` mock blocks | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../effects.md](../effects.md) (test-block contract) |

@@ -66,21 +66,21 @@ Two-token lookahead is the upper bound. The parser never peeks further.
 
 ## Expression parsing
 
-Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Slice 10 locks the value-expression core needed to make function bodies parseable; slice 11 wires that core into `Block` bodies and adds `Block` as a primary expression; slice 14 adds `match` as a primary expression; slice 17 adds lambdas; slice 18 adds list literals; slice 19 adds record literals as a conditional `{` postfix; slice 20 adds indexing as a `[` postfix alongside `.` and `(...)`; slice 21 adds `if` / `else` as a value-producing primary; slice 22 adds `while` as a primary (returns `Unit`); slice 23 adds range expressions (`..` exclusive, `..=` inclusive) as infix at the post-arithmetic tier. The remaining form (turbofish in value position) arrives in slice 24 per the dependency cascade locked 2026-05-21 (`expressions → blocks → statements → patterns → match → catch/defer/return/assert → for`) and the expression sub-cascade in [`slices.md`](slices.md).
+Operator precedence is handled by a small Pratt parser (top-down precedence climbing). Slice 10 locks the value-expression core needed to make function bodies parseable; slice 11 wires that core into `Block` bodies and adds `Block` as a primary expression; slice 14 adds `match` as a primary expression; slice 17 adds lambdas; slice 18 adds list literals; slice 19 adds record literals as a conditional `{` postfix; slice 20 adds indexing as a `[` postfix alongside `.` and `(...)`; slice 21 adds `if` / `else` as a value-producing primary; slice 22 adds `while` as a primary (returns `Unit`); slice 23 adds range expressions (`..` exclusive, `..=` inclusive) as infix at the post-arithmetic tier; slice 24 lifts the slice-10 turbofish guard on `PathExpr` (see [Path expressions vs turbofish](#path-expressions-vs-turbofish)).
 
 ### Slice 10: locked surface
 
 Productions:
 
 - **Literal**: `IntLit`, `FloatLit`, `StringLit`, `CharLit`, `TrueKw`, `FalseKw` — each wrapped in a `Literal` node so the AST has one accessor regardless of token kind.
-- **PathExpr**: `Ident (:: Ident)*`. Mirrors `TypePath` shape exactly so a single-segment name and a multi-segment path share one node kind and one AST accessor (`segments()`). Single-segment `PathExpr` is the value-position bare identifier; `Foo::Bar` is the multi-segment case.
+- **PathExpr**: `Ident (:: Ident)*` in slice 10; slice 24 extends each segment with an optional `Turbofish` tail (`:: < TypeExpr,* >`). A single-segment name and a multi-segment path share one node kind and one AST accessor (`segments()`); the type-argument list lives under a dedicated `Turbofish` child node so the head-ident accessor remains unchanged.
 - **ParenExpr**: `( Expr )`.
 - **CallExpr**: `Callee ArgList` where `ArgList = ( Expr (, Expr)* ,? )`. The argument list is wrapped in its own `ArgList` node so the AST's `args()` accessor has one span to point at.
 - **MemberExpr**: `Receiver . Ident`. Field access in value position; the four-symbol rule (`.` is value access; `::` is path-into-types) is enforced at the lex/parse boundary by `.` taking only an Ident on the right.
 - **UnaryExpr**: prefix `-` only. Applies to any expression to its right with right-binding-power 60. No unary `+`. `not` is a boolean keyword and lives in the deferred boolean algebra (see below).
 - **BinaryExpr**: see precedence table.
 
-Deferred to later slices: turbofish (`::<T>`), the boolean-keyword algebra. (`for`/`match` landed in slices 14/16; lambdas in slice 17; list literals in slice 18; record literals in slice 19; indexing in slice 20; `if`/`else` in slice 21; `while` in slice 22; range in slice 23.)
+Deferred to later slices: the boolean-keyword algebra. (`for`/`match` landed in slices 14/16; lambdas in slice 17; list literals in slice 18; record literals in slice 19; indexing in slice 20; `if`/`else` in slice 21; `while` in slice 22; range in slice 23; turbofish in slice 24.)
 
 ### Slice 11: blocks
 
@@ -176,7 +176,11 @@ This is the parser making an implementation choice (refuse to commit) that defer
 
 ### Path expressions vs turbofish
 
-A `PathExpr` consumes `Ident (:: Ident)*`. When the parser sees `::` followed by `<` (turbofish), it stops the path at the previous Ident — turbofish in value position is deferred. The outer context sees the unconsumed `::<` and recovers via the usual expression-internal sync set.
+A `PathExpr` consumes `Segment (:: Segment)*`, where each segment is `Ident Turbofish?` and `Turbofish` is `:: < TypeExpr (, TypeExpr)* ,? >`. Slice 24 lifted the slice-10 deferral: on `::<` the parser wraps the type-argument list in a `Turbofish` node (containing the leading `Colon2` token plus an inner `GenericArgs` node — the same node kind used for type-position `< TypeExpr,* >`, so the type-argument shape lives in one production) and continues. The lookahead is one non-trivia token (`nth(1) == LAngle` after `Colon2`); a second turbofish without an intervening Ident breaks the path loop and lets outer recovery handle the stray `::<`.
+
+The disambiguation contract from [../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison) ("if `::` is absent, `<` is comparison") is preserved at the parser layer: type-position `parse_type_path` consumes only `Ident (:: Ident)*` and never enters the turbofish branch, so a `List<T>` reference in a type slot remains unambiguous with no new mechanism.
+
+Pattern-position parity (`ConsPattern` head) lands in the same slice — see the slice-13 pattern note below for the lookahead that was lifted in lockstep. Diagnostics reuse the slice-5 codes from `parse_generic_args` (E0019 for a missing type, E0020 for a missing `>`) so the slice introduces no new E-codes.
 
 ### Test entry point
 
@@ -238,8 +242,8 @@ LetStmt        ::= let Pattern = Expr ;         -- slice 13 generalises the slic
 The disambiguation rules are:
 
 - A single bare `Ident` (no `::`, no `(`, no `{`) is an `IdentPattern`. The parser does not decide whether the name binds or refers to a no-payload variant; the resolver does, via case + scope. The convention from `project_cklang` is PascalCase = type/variant, lowercase = value, but enforcement lives in name resolution, not the parser.
-- An `Ident` followed by `::` (non-turbofish), `(`, or `{` enters `ConsPattern`; its `PathExpr` head is unconditionally wrapped so payload-bearing and payload-less constructor patterns share one AST projection.
-- Turbofish (`::<`) in pattern position is deferred to the same future slice as turbofish in value-position paths; the two-token lookahead matches `parse_path_expr` from slice 10.
+- An `Ident` followed by `::` (path step or turbofish), `(`, or `{` enters `ConsPattern`; its `PathExpr` head is unconditionally wrapped so payload-bearing and payload-less constructor patterns share one AST projection.
+- Turbofish (`::<`) in pattern position is handled by the shared `parse_path_expr` production: slice 24 lifted the deferral in lockstep with value-position paths, and the pattern-side lookahead in `parse_ident_or_cons_pattern` collapses to a single-token check (`nth(1) == Colon2`) — both the path-step and turbofish branches now route through `ConsPattern`.
 - The `:` separator inside `FieldPattern` (`Point { x: a }`) is consumed by the field-pattern production *before* recursing into the value pattern, so the inner pattern never sees it. Outside a field, top-level `Pattern :` is greedily folded into `TypeAssertPattern`.
 
 The slice-12 `LetStmt ::= let Ident (: TypeExpr)? = Expr ;` collapses into `LetStmt ::= let Pattern = Expr ;`. `let x: Int = 5;` parses as a `LetStmt` containing a `TypeAssertPattern` whose inner is `IdentPattern(x)`. One mechanism (type-asserting patterns) replaces two (binding + annotation), and the resolver continues to see a `TypeExpr` nested under the let — `find_first(LetStmt, TypeExpr)` keeps returning `Some` for the same shapes as before.

@@ -18,18 +18,19 @@
 //!
 //! Disambiguation:
 //!
-//! - A bare `Ident` followed by `::` (non-turbofish), `(`, or `{` parses
-//!   as a [`ConsPattern`] with a [`PathExpr`] head. Anything else parses
-//!   as [`IdentPattern`]; the resolver tells a binding from a no-payload
-//!   variant by case + scope.
+//! - A bare `Ident` followed by `::` (path step or turbofish), `(`, or
+//!   `{` parses as a [`ConsPattern`] with a [`PathExpr`] head. Anything
+//!   else parses as [`IdentPattern`]; the resolver tells a binding from
+//!   a no-payload variant by case + scope.
 //! - The `:` separator inside a [`FieldPattern`] is consumed by the
 //!   field-pattern production *before* recursing into the value pattern,
 //!   so the inner pattern never sees the field's colon. Outside a field,
 //!   top-level pattern parsing greedily folds a trailing `: TypeExpr`
 //!   into a [`TypeAssertPattern`].
-//! - Turbofish (`::<`) in a pattern path is deferred to the same future
-//!   slice as turbofish in a value-position path; the lookahead check
-//!   here mirrors the one in [`super::expr`].
+//! - Turbofish (`::<`) in a pattern path is handled by the head's
+//!   [`PathExpr`] production — slice 24 lifted the deferral in lockstep
+//!   with value-position paths, and the one-token lookahead here matches
+//!   [`super::expr`]'s.
 //!
 //! Slice-12 [`LetStmt`](ck_lex::SyntaxKind::LetStmt) used to carry an
 //! optional `: TypeExpr` annotation as a sibling of the binding name.
@@ -136,16 +137,18 @@ impl Parser {
 
     /// `Ident` start. Two-token lookahead distinguishes the two outcomes:
     ///
-    /// - `Ident ::` (non-turbofish), `Ident (`, or `Ident {` →
+    /// - `Ident ::` (path step or turbofish), `Ident (`, or `Ident {` →
     ///   [`SyntaxKind::ConsPattern`] with a [`SyntaxKind::PathExpr`]
     ///   head. The payload (if any) is the corresponding `*List` node.
     /// - anything else → a bare [`SyntaxKind::IdentPattern`].
     ///
-    /// Turbofish (`::<`) in pattern position is deferred to the same
-    /// future slice as the value-position case; the lookahead check
-    /// matches [`Self::parse_path_expr`].
+    /// Slice 24 lifted the turbofish guard on the lookahead: `Ident ::<`
+    /// now enters [`SyntaxKind::ConsPattern`] (the path carries a
+    /// [`SyntaxKind::Turbofish`] tail), matching the parity with
+    /// [`Self::parse_path_expr`] called out in
+    /// `docs/impl/03-parser.md#path-expressions-vs-turbofish`.
     fn parse_ident_or_cons_pattern(&mut self) {
-        let needs_path = self.nth(1) == SyntaxKind::Colon2 && self.nth(2) != SyntaxKind::LAngle;
+        let needs_path = self.nth(1) == SyntaxKind::Colon2;
         let has_paren_payload = self.nth(1) == SyntaxKind::LParen;
         let has_brace_payload = self.nth(1) == SyntaxKind::LBrace;
 
