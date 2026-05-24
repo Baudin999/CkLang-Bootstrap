@@ -84,7 +84,9 @@ Once the parser cascade closes, the next slices move down the pipeline into the 
 | Name resolution | [04-name-resolution.md](04-name-resolution.md) | scaffolded, ready to start once parser-cascade slices land |
 | Type system | (`05-type-system.md`, not yet scaffolded) | blocked on linear types (todo #6) |
 | Effect graph | (`06-effect-graph.md`, not yet scaffolded) | blocked on `Async` (todo #3) and standard effect contracts (todo #7) |
-| Interpreter | (`07-interpreter.md`, not yet scaffolded) | blocked on actor kinds (todo #1), `Async` (todo #3) |
+| Runtime / interpreter | [runtime/README.md](runtime/README.md) | scaffolded — built **test-runner-first**; executor slices (R1–R7) gated only on front-end co-evolution, floor slices (R8+) blocked on actor kinds (todo #1) |
+
+The runtime stage is sequenced **test-runner-first**: its first slice is the smallest engine that executes one `test fn` and emits a `MetaStream` the harness can assert on, and each later slice widens what that runner can execute (pure eval → mocked effects → native leaf → the floor → upcalls). The forced order and the per-slice front-end prerequisites are written out in [runtime/README.md](runtime/README.md). This puts an executing test — and a growing corpus — ahead of the floor machinery rather than behind it.
 
 ## How to update this file
 

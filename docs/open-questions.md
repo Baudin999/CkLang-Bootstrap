@@ -181,9 +181,9 @@ The user noted "intercept messages so we can create trace routes without changin
 
 ## Branding
 
-### 24. README tagline
+### 24. ~~README tagline~~ — RESOLVED (2026-05-24)
 
-Currently *"A terse, type-safe, AI-friendly programming language."* The AI-first commitment principle (see [principles.md](principles.md#designed-for-ai-not-for-human-comfort)) argues for a more direct framing — e.g., *"An AI-first programming language"* or *"A programming language designed for AI authorship."* Keep as-is or update?
+**Resolved.** The previous tagline *"A terse, type-safe, AI-friendly programming language"* buried the thesis as one adjective among three. Per the [AI-first commitment](principles.md#designed-for-ai-not-for-human-comfort), "AI-friendly" (ergonomic *for* AI) is the weak framing the principle pushes against; "AI-first" (designed *for AI primarily*) is the thesis. New tagline: **"An AI-first programming language — terse, type-safe, and designed for machine authorship over human comfort."** Updated in [README.md](README.md).
 
 ## Compiler-architecture phase (added 2026-05-22, from #1 drop)
 

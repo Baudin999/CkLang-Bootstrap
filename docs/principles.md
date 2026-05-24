@@ -10,7 +10,7 @@
 
 4. **Concurrency primitives in the core.** Channels, structured concurrency, and `async`-as-effect are first-class language constructs, not library types.
 
-5. **Garbage collected.** Memory management is the runtime's problem. Allocator *context* (arena, pool, accounting) is opt-in via a capability when control matters.
+5. **No garbage collector.** Memory is scoped by the actor model: actor-local arenas, freed when the scope or actor exits, with ownership transferred on `send`. Allocation *context* is visible in the effect row via `Alloc<Ctx>`. See [No GC](#no-gc).
 
 6. **AI-first authorship.** The primary author is an AI agent. Where there is a tradeoff between "ergonomic for humans skimming" and "tractable for AI generation," we pick the latter. See the next section for what this actually means.
 
@@ -165,6 +165,18 @@ Discrepancies between the sides are signal:
 
 Headers (the `Name.ckh` files — see [modules.md](modules.md#two-files-per-regular-module-header-and-impl)) and tests (`test fn`) are not independent features; they are two of three required corners for AI-first development. Combined with the meta-substrate, they form the complete context-acquisition channel for AI agents. The triangle is what "verify and adapt" actually means — the AI verifies behavior against the header via test and meta, then adapts the code (or the header, or the tests) to close any gap.
 
+## No GC
+
+CkLang has **no garbage collector**. Memory is scoped by the actor model: each actor allocates into an actor-local arena, scoped allocations live in `with`-block arenas, and an arena is freed wholesale when its scope or its actor exits. Messages are owned values handed off on `send` — ownership transfers from the sender's arena to the receiver's, never shared. Allocation context is named in the effect row via the `Alloc<Ctx>` marker effect (see [effects.md](effects.md#allocctx--the-marker-exception), [stdlib/effect_alloc.md](stdlib/effect_alloc.md)).
+
+The three historical motivations for a GC do not apply here:
+
+1. **Pervasive sharing of long-lived heap objects** — removed by actor-only isolation. No actor shares memory with another.
+2. **Programmer-time-over-machine-time ergonomics** — inverted by AI-first authorship: explicit allocation context is exactly the kind of verbosity the language wants, because it makes cost visible.
+3. **Safety from use-after-free** — handled at compile time by arena-scoped lifetimes and ownership transfer, not by a runtime tracer.
+
+This is load-bearing, not a performance footnote. A tracing collector is the single largest source of runtime non-determinism, so removing it is what makes **deterministic record/replay** and **time-travel debugging** ([editor.md](editor.md)) tractable. It also lets **out-of-memory be a first-class failure** the program can observe and a supervisor can act on, rather than an opaque runtime death — see [the four failure modes](#four-failure-modes-four-primitives). And because allocation is explicit, the source is the ground truth for runtime cost rather than hiding pauses and deallocations the reader cannot see. The mechanics — arenas as a floor primitive, ownership transfer as message transport — are in [runtime.md](runtime.md#the-native-floor).
+
 ## Closed modules
 
 Modules in CkLang **expose a closed surface**. They are not extensible by third parties; if you need different behavior, you wrap, not extend.
@@ -218,7 +230,7 @@ All three are forms of *predictability*. That is what AI generation needs.
 |---|---|
 | `errdefer` for error-path cleanup | Manual memory management |
 | No hidden control flow | `comptime` and macros (both: user-extensible metaprogramming conflicts with [Closed modules](#closed-modules) — see [open-questions.md item #1](open-questions.md#1-comptime-semantics--dropped-2026-05-22) for the full reasoning) |
-| Allocator threading (adapted to GC via scoped capabilities) | Duck-typed structural matching |
+| Allocator threading (via `Alloc<Ctx>` + actor-local arenas) | Duck-typed structural matching |
 | Errors as union types | |
 | Build script is just a program | |
 
@@ -226,7 +238,7 @@ All three are forms of *predictability*. That is what AI generation needs.
 
 | Take | Skip |
 |---|---|
-| Sum types with payloads + exhaustive `match` | Lifetimes (GC removes the need) |
+| Sum types with payloads + exhaustive `match` | Lifetimes (actor-local arenas + ownership transfer remove the need) |
 | Traits as type-level behavior contracts (type-class style) | `async fn` coloring |
 | The orphan rule | `unsafe` blocks |
 | `derive` for standard contracts | `macro_rules!` / proc macros |

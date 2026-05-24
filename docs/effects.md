@@ -350,7 +350,7 @@ See [errors.md](errors.md) for full propagation semantics, catch syntax, and the
 
 ## `Alloc<Ctx>` — the marker exception
 
-Allocation happens implicitly via constructor calls (`Point { x, y }`), not by an explicit function call. `Alloc<Ctx>` is therefore a marker effect with an empty body. The compiler attaches it automatically to any scope that constructs a value, parameterized by the active allocation context (GC by default; arenas and pools via scoped capabilities).
+Allocation happens implicitly via constructor calls (`Point { x, y }`), not by an explicit function call. `Alloc<Ctx>` is therefore a marker effect with an empty body. The compiler attaches it automatically to any scope that constructs a value, parameterized by the active allocation context (the calling actor's arena by default; scoped arenas and pools via a `with` block).
 
 ```
 effect Alloc<Ctx> {

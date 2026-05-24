@@ -1,0 +1,37 @@
+# R4 — Unhappy path
+
+| | |
+|---|---|
+| **Phase** | A — the executor (R1–R5): get tests running |
+| **Status** | ⬜ not started, design locked |
+| **Depends on** | [R3 — Calls & recursion](R3-calls-recursion.md) |
+| **Front-end prerequisite** | error-row typing (brushes the [effect graph](../../effects.md)) |
+| **Global slice #** | assigned at landing |
+| **Landed-mechanics doc** | `00-executor.md` |
+
+Lands the **unhappy** failure mode of the [four-failure-mode model](../../principles.md#four-failure-modes-four-primitives) — typed errors that are values, not exceptions. Part of the [runtime slice cascade](README.md#the-slice-cascade).
+
+## Goal
+
+Typed error values, `return`, `catch`, `defer`, and error propagation.
+
+## Gating fixture
+
+`trap<UserError>` fires; `defer` runs on the error path.
+
+## Front-end prerequisite
+
+Error-row typing — the first runtime slice that brushes the [effect graph](../../effects.md).
+
+## Scope
+
+- **In:** typed error values, `return`, `catch`, `defer`, error propagation.
+- **Out:** the exception (`panic`) path — R5.
+
+## Blocked on
+
+Nothing — Phase A is gated only on the front-end widening above.
+
+## Open questions / to refine
+
+- _(refine here)_

@@ -1,6 +1,6 @@
 # CkLang
 
-A terse, type-safe, AI-friendly programming language.
+An AI-first programming language — terse, type-safe, and designed for machine authorship over human comfort.
 
 ## What makes it different
 
@@ -11,8 +11,8 @@ The targets:
 - **Terse but unambiguous.** Small keyword set. Orthogonal four-symbol grammar. No hidden control flow.
 - **90%+ of bugs caught at compile time.** No nulls. No exceptions. No unhandled errors. No surprise I/O. No resource leaks.
 - **Architecture baked in.** No classes; compile-time dependency resolution via capabilities.
-- **Async, cleanup, and effects in the core language**, not bolted on. Concurrency is via typed actor mailboxes; whether channels (and a message bus) live in core or as a library is still being decided ([todo.md](../todo.md)).
-- **Garbage collected**, with scoped allocator capabilities for control where it matters.
+- **Async, cleanup, and effects in the core language**, not bolted on. Concurrency is via typed actor mailboxes — the v1 transport; channels and pub-sub are post-v1 library patterns layered on `Mailbox` ([todo.md](../todo.md)).
+- **No garbage collector.** Memory is scoped by the actor model — actor-local arenas, with ownership transferred on `send`. No tracing pauses, no hidden deallocation; allocation context is visible in the effect row via `Alloc<Ctx>`.
 - **Compiler-team-grade error messages**, with stable error codes and "did you mean" suggestions.
 - **The editor ships with the language.** `ck edit` is part of the toolchain and is itself a CkLang program — actors produce UI as data, egui paints. Source editor, diagnostics, live actor tree, endpoint inspector, replay scrubber, AI-patch review — one tool, one process, one place the human goes. Turtles all the way down.
 
@@ -33,6 +33,7 @@ CkLang is in the design phase. There is no implementation yet. These documents c
 - **[errors.md](errors.md)** — the `effect` clause, error propagation, `catch`, defer
 - **[assert.md](assert.md)** — invariant checks, the four-failure-modes positioning, observability hook
 - **[meta-substrate.md](meta-substrate.md)** — the AI-input substrate: Meta effect, MetaEvent schema, subscription, custom telemetry
+- **[runtime.md](runtime.md)** — the execution engine: one-semantics/plural-lowerings, the actor lowering taxonomy, the native floor, FFI-as-actor, the floor's up/downcalls
 - **[editor.md](editor.md)** — the bundled editor: `ck edit`; UI as actor output; runtime inspection, hot reload, deterministic replay
 - **[compiler-level-testing.md](compiler-level-testing.md)** — multi-file fenced fixtures + auto-DI'd compiler artifacts + `Testing::trap` operation + four validators that co-evolve with the compiler
 - **[http-routing.md](http-routing.md)** — language-level route grammar, per-method slots, OpenAPI emission, runtime dispatch from socket to actor

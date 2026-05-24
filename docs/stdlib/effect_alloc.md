@@ -24,7 +24,7 @@ The compiler treats `Alloc<Ctx>` as a tag the type system propagates through cal
 
 - **Existence as a marker effect.** Confirmed in [../effects.md](../effects.md#standard-effect-set).
 - **Role.** Allocations are tracked through the effect system, not through a separate type discipline.
-- **The "no GC" commitment.** Actor-local arenas + ownership transfer on send is the load-bearing design that `Alloc<Ctx>` makes visible at the call-site level. See [project memory] and any future `allocation.md` doc.
+- **The "no GC" commitment.** Actor-local arenas + ownership transfer on send is the load-bearing design that `Alloc<Ctx>` makes visible at the call-site level. See [../principles.md#no-gc](../principles.md#no-gc) and [../runtime.md#the-native-floor](../runtime.md#the-native-floor).
 
 ## What is *not yet* locked
 
@@ -42,4 +42,5 @@ These are deferred to the stdlib design phase. The marker effect exists; its ope
 ## See also
 
 - [../effects.md#operation-effects-vs-marker-effects](../effects.md#operation-effects-vs-marker-effects) — marker effects in general.
-- [../principles.md](../principles.md) — see the "no GC" entry once written up; load-bearing for record/replay, time-travel, and the four-failure-mode model.
+- [../principles.md#no-gc](../principles.md#no-gc) — the no-GC commitment; load-bearing for record/replay, time-travel, and the four-failure-mode model.
+- [../runtime.md](../runtime.md) — arenas as a floor primitive, ownership transfer as message transport.

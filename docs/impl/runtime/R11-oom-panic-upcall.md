@@ -1,0 +1,33 @@
+# R11 — OOM → panic upcall
+
+| | |
+|---|---|
+| **Phase** | E — upcalls (R11–R12): failure-mode and replay |
+| **Status** | ⬜ not started, design locked |
+| **Depends on** | [R8 — The floor](R8-the-floor.md) (the allocator) · [R5 — Exception path](R5-exception-path.md) (panic) |
+| **Front-end prerequisite** | (none beyond R5 — the `Exception` types) |
+| **Global slice #** | assigned at landing |
+| **Landed-mechanics doc** | `04-upcalls.md` |
+
+Makes OOM a first-class panic — the one failure mode Phase A deferred. Part of the [runtime slice cascade](README.md#the-slice-cascade).
+
+## Goal
+
+The allocator upcalls a first-class `panic` on page-map failure instead of aborting (see [runtime.md · the floor's two interfaces](../../runtime.md#the-floors-two-interfaces)). Completes the [four-failure-mode model](../../principles.md#four-failure-modes-four-primitives) at runtime.
+
+## Gating fixture
+
+`trap<Exception::OutOfMemory>` fires under a constrained arena.
+
+## Scope
+
+- **In:** the allocator → panic upcall on page-map failure.
+- **Out:** deterministic replay (R12).
+
+## Blocked on
+
+Nothing on the design (the upcall interface is locked in [runtime.md](../../runtime.md#the-floors-two-interfaces)), but it needs the allocator that lands in [R8](R8-the-floor.md), so it sequences after the floor.
+
+## Open questions / to refine
+
+- _(refine here)_

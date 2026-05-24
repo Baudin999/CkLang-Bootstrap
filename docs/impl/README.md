@@ -27,7 +27,7 @@ For the per-slice index — which slices have landed, which are pending, which a
 | 04 | [name-resolution.md](04-name-resolution.md) | scaffolded | Scopes, module paths, the front-loaded effect-uniqueness pass (E0501), forward references, method-call sugar | — (open items remain in body but none gate the scaffold) |
 | 05 | type-system.md | blocked | Inference, the constraint algebra, type narrowing from `assert`, panic-payload propagation | item 6 (linear types) |
 | 06 | effect-graph.md | blocked | Provider DI resolution, project-global effect uniqueness, effect-row checking | items 3 (Async), 7 (standard effect contracts) |
-| 07 | interpreter.md | blocked | Tree-walking eval, actor scheduler, mailbox dispatch, meta event emission | items 1 (actor kinds), 3 (Async) |
+| 07 | [runtime/](runtime/README.md) | scaffolded | The executor that feeds the test harness, built test-runner-first: tree-walk eval → mocked effects → native leaf → the floor → upcalls | items 1, 3 gate the floor slices (R8+); the executor slices are gated only on front-end co-evolution |
 | 08 | diagnostics.md | not yet scaffolded | Error code registry, span rendering, "did you mean", suggestion mining | — |
 | 09 | hot-reload.md | blocked | Module-level swap, safe points, state migration, supervisor-aware reload | items 1, 6 |
 | 10 | replay.md | blocked | Recording providers, trace format, deterministic scheduling, divergence reports | item 7 |

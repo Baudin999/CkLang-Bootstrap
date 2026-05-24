@@ -101,6 +101,16 @@ Four sub-questions remain (none block compiler implementation; the framework is 
 - **Collision-resolution escape hatch.** Whether explicit-precedence syntax (`const priority`) is added for intentional overlaps, or collisions stay always-error.
 - **OpenAPI output path configurability.** Hard-coded to `target/openapi.yaml` today; making it configurable depends on the project-packaging design.
 
+## 9. Runtime architecture — open sub-questions
+
+The framework is **locked** in [docs/runtime.md](docs/runtime.md) (2026-05-24): one semantics (the actor) with plural compiler lowerings (native leaf / synchronous local / concurrent) governed by an as-if rule; a native floor defined by the regress/composition/physical rule; FFI split into the crossing-intrinsic (floor) and the wrapped foreign function (actor); the floor's down/upcall interfaces; and the "no privileged intrinsic above the floor" refinement.
+
+Three sub-questions remain (none block compiler implementation — there is no backend or codegen yet):
+
+- **The as-if contract.** The four observable properties a lowering must preserve are stated; the precise proof obligations the compiler must discharge before stripping a mailbox or scheduler slot need formalizing. This is the load-bearing artifact — the three tiers are its consequences.
+- **Inferred vs. declared lowering.** Tier is compiler-inferred with `spawn` as the explicit concurrency signal. Open: whether the user ever needs to *force* a tier, and how that interacts with cost-from-source predictability.
+- **Self-hosting the floor as a stated goal.** Whether to promote "the floor is self-hosted CkLang + a tiny intrinsic set" to the aspirational set (alongside Go-speed and actor-only), which would forbid un-self-hostable code creeping into the Rust floor in the meantime.
+
 ## What needs locking before more docs
 
 The four load-bearing items (1, 2, 3, 6) all narrowed on 2026-05-21 — frameworks are locked in their relevant docs; only sub-questions remain. The order of pinning the remaining sub-questions:
