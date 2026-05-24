@@ -45,7 +45,7 @@ Rust, until self-hosting. The decision and the lineage live in [../editor.md](..
   IR / Codegen          (later, post-bootstrap)
 ```
 
-Single-pass parser (no backtracking). Multi-pass analysis: each of name resolution, type checking, effect-graph wiring gets its own walk over the tree. The effect-uniqueness pass runs *before* per-module resolution because it is project-global (see [04-name-resolution.md](04-name-resolution.md#the-effect-uniqueness-pass)).
+Single-pass parser (no backtracking). Multi-pass analysis: each of name resolution, type checking, effect-graph wiring gets its own walk over the tree. The effect-uniqueness pass runs *before* per-module resolution because it is project-global (see [resolution/README.md](resolution/README.md#the-effect-uniqueness-pass)).
 
 ## Architectural rules
 
