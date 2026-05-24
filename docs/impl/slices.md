@@ -47,6 +47,7 @@ This file is the index. Each row links to the **impl doc** that describes the sl
 | 26 | `EffectDecl` — effect declarations (operation signatures); `test { }` mock block deferred to slice 27 | ✅ | [03-parser.md · Slice 26](03-parser.md#slice-26-effect-declarations) | [../effects.md](../effects.md) |
 | 27 | `TestDecl` — top-level `test fn` + bundled `test { }` mock blocks (`state` / `fn` / `seed fn`) | ✅ | [03-parser.md · Slice 27](03-parser.md#slice-27-test-declarations-and-mock-blocks) | [../effects.md](../effects.md) (test-block contract) |
 | 28 | `ProvidesClause` — `mod X provides Effect` provider modules, as a **header clause** (not a nested block) | ✅ | [03-parser.md · Slice 28](03-parser.md#slice-28-provider-module-header-provides-clause) | [../modules.md](../modules.md) · [../effects.md](../effects.md) |
+| 29 | `ActorDecl` — actor blocks: `const` / `spawn` / `receive` / `state` / `despawn` / `test` / `http` / `fn` slots (no `uses` — see note) | ✅ | [03-parser.md · Slice 29](03-parser.md#slice-29-actor-declarations) | [../actors.md](../actors.md) |
 
 The `when` guard listed for slice 13 in the earlier draft moved to slice 14 (locked 2026-05-22): the production has no caller until match arms exist, so wiring it in slice 13 would land dead code. The relocation does not reorder the cascade — `when` stays adjacent to `MatchArm`, which is where every grammar uses it.
 
@@ -54,17 +55,15 @@ The parser cascade locked 2026-05-21 (`expressions → blocks → statements →
 
 ## Pending — sequenced
 
-The parser cascade is closed; the remaining parser work is sequenced into two sub-cascades — expressions (17–24) before declarations (25–29) because every declaration body uses expressions. Each row is one slice; the same landing-and-doc-update discipline as the cascade applies. Slices 25 (`const`), 26 (`effect`), 27 (`test`), and 28 (`provides`) have landed; they moved to **Done** above.
-
-| # | Title | Status | Impl doc | Design doc(s) |
-|---|---|---|---|---|
-| 29 | `ActorDecl` — actor blocks: `const lifetime`, `uses`, `spawn`, `receive`, `state`, `despawn`, `test`, `http` slots | ⬜ | [03-parser.md · Declaration parsing](03-parser.md#declaration-parsing) | [../actors.md](../actors.md) |
+All sequenced parser slices have landed. The expression sub-cascade (17–24) and the declaration sub-cascade (25–29) are both closed; the last, slice 29 (`actor`), moved to **Done** above. The pipeline now moves on to name resolution — see [After the parser](#after-the-parser).
 
 Slice 28 (`mod X provides Effect`) landed as a **module-header clause**, not the top-level declaration the prior draft implied. The grammar was specified two incompatible ways across the docs — a braced declaration in `../effects.md` / `../syntax.md` vs. a header line in `../modules.md` — and the conflict was resolved (2026-05-24) in favor of `../modules.md`: the file is the provider, and v1 ships no `mod { ... }` blocks inside files, so a braced declaration form cannot exist. See [03-parser.md · Slice 28](03-parser.md#slice-28-provider-module-header-provides-clause); the `../effects.md` / `../syntax.md` examples were corrected to the header-line form in the same change.
 
+Slice 29 (`actor`) dropped the `uses { Effect <- Provider }` slot and the `<-` token mid-slice (2026-05-24). The earlier draft listed `uses` as a slot, but per-actor provider binding is exactly the kind of implementation polymorphism the language discourages: an effect has **one** canonical provider, the dependency graph is built callee-driven from each slot's effect rows, and the dev/prod implementation choice lives in infra-as-code config — never declared per actor. With no choice to declare, the binding slot has nothing to bind, so it does not exist. Custom test mocks are a derived effect (`effect X with Log { test { ... } }`), not a provider binding. See [03-parser.md · Slice 29](03-parser.md#slice-29-actor-declarations).
+
 The `if`/`while`/range row in the prior draft (a single bullet in the wishlist) split into slices 21–23 on sequencing: `if` produces a value, `while` returns `Unit`, and range is an infix operator — three different parser concerns that should land independently. The split does not change scope, only granularity.
 
-`ActorDecl` moves out of blocked (2026-05-22): the actor-lifetime framework locked 2026-05-21 in [../actors.md](../actors.md#actor-lifetime), and the three remaining sub-questions in todo #1 (spawn return type, `Singleton` enforcement, `Bound` parent-coupling) are all **semantic**, not syntactic — they bind during type checking and runtime, not during parsing. The declaration shape (`actor Name { ...slots }`) is decidable today.
+`ActorDecl` moved out of blocked (2026-05-22): the actor-lifetime framework locked 2026-05-21 in [../actors.md](../actors.md#actor-lifetime), and the three remaining sub-questions in todo #1 (spawn return type, `Singleton` enforcement, `Bound` parent-coupling) are all **semantic**, not syntactic — they bind during type checking and runtime, not during parsing. The declaration shape (`actor Name { ...slots }`) was decidable, and slice 29 landed it.
 
 ## Blocked
 
