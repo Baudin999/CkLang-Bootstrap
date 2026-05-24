@@ -1,7 +1,21 @@
 # Corpus
 
-Real, complete example applications — one file per app — written in the
-**full intended CkLang**, as reference material we can read and talk about.
+Real, complete example applications — written in the **full intended CkLang**,
+as reference material we can read and talk about.
+
+An app's runnable core is one file. Because `file = module`, a production
+**provider** for an effect the app uses is a separate module, and so a separate
+file: `todo.ck` is the app (runnable against its effect's in-memory mock);
+`TodoSqlite.ck` is the SQLite-backed `provides TaskStore` provider it resolves
+to in production. The pair shows the same code running on a mock in tests and on
+a real backend in prod, with nothing in the app changing between them.
+
+Current apps:
+
+- `greeter.ck` — the smallest effect/test loop (`Log`).
+- `todo.ck` + `TodoSqlite.ck` — a task list over a domain effect (`TaskStore`),
+  with a SQLite provider built on the stdlib `Sql` effect. Shows the three-layer
+  composition: app → `TaskStore` → `Sql` → `File`.
 
 These are **not** parser fixtures, even though they live under `tests/`:
 

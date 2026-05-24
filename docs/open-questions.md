@@ -88,7 +88,9 @@ Each actor declares its own `uses { Effect <- Provider }` bindings; child actors
 
 ### 9. Standard library scope
 
-What goes in the stdlib (and is therefore the *language's* idiom) vs. an external package. Decisions here shape what idioms the AI will reach for. Tentative direction: stdlib is opinionated and complete enough that 90% of programs need no external dependencies. Specifically open: whether `Db` is a stdlib effect or library-defined.
+What goes in the stdlib (and is therefore the *language's* idiom) vs. an external package. Decisions here shape what idioms the AI will reach for. Tentative direction: stdlib is opinionated and complete enough that 90% of programs need no external dependencies.
+
+**Resolved sub-question — `Db` (2026-05-24).** Database access **is** a stdlib capability, named [`Sql`](stdlib/effect_sql.md) rather than `Db`: the honest capability is "speak SQL to a relational engine," and anything richer (query builders, migrations, ORMs) is a library on top. `Sql` is also the stdlib's first *composed* effect and the motivating case for the `permits` capability budget (see [effects.md](effects.md#the-capability-budget)). The broader "what is the stdlib" question stays open.
 
 The per-item status of every standard effect and type — locked, sketched, or pending — is tracked in [stdlib/README.md](stdlib/README.md). The design pass that closes this question fills in the **Sketched** and **Pending** rows of that index.
 

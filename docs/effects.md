@@ -228,6 +228,119 @@ Providers come in two forms, depending on whether the implementation needs runti
 
 Use `mod` when the provider could be a free function with no observable state; use `actor` when the provider's correctness depends on private state or message ordering.
 
+## Effects that compose — encapsulation
+
+Most standard effects are **leaf effects**: their providers bottom out in the
+native floor (`mod PosixFile provides File` makes syscalls; `mod TcpNet
+provides Net` drives the kernel's socket API). A leaf provider uses no other
+CkLang effect.
+
+Some effects are **composed**: their providers are built *out of* other
+effects. The first standard one is [`Sql`](stdlib/effect_sql.md), whose
+server-side provider speaks a wire protocol using `Net`, `Async`, `Alloc`,
+`Rand`, and `Log`. Composed effects raise a question leaf effects never do:
+**when an effect's provider uses lower effects, do those lower effects leak
+into the caller's effect row?**
+
+They do **not**. The boundary is opaque:
+
+1. **Contract operations are rowless.** The `fn` signatures inside an `effect
+   Foo { ... }` declaration carry no `effect` clause. Every standard effect
+   already follows this — `File::read`, `Net::send`, `Panic::raise` all declare
+   a return type and nothing about effects. The capability *is* the effect.
+2. **Providers carry the rows.** A provider's implementing `fn`s *may* declare
+   an effect row — the lower effects that provider composes. The
+   return/parameter/`or`-surface must still mirror the contract exactly; the
+   effect row is the one thing a provider adds.
+3. **Callers see only the effect.** A function that calls `Foo::op(...)` adds
+   `Foo` — and only `Foo` — to its own row. The provider's sub-effects do not
+   propagate. They resolve callee-driven and project-globally (the same
+   resolution every effect uses), bound where the provider actually runs.
+
+This is what lets a `Sql` caller run unchanged on an embedded backend (provider
+uses `File`) or a server backend (provider uses `Net`, `Async`) — see
+[stdlib/effect_sql.md](stdlib/effect_sql.md#composition-and-encapsulation). It
+is **not** the umbrella-`Io` anti-pattern this document opens by rejecting: an
+umbrella effect groups *unrelated* capabilities under one name so callers stop
+declaring what they use; a composed effect is *one* capability whose
+implementation happens to need others. `File` hiding syscalls is the same move
+one level down.
+
+### The capability budget
+
+Encapsulation hides a provider's effects from callers. That hiding is exactly
+what makes a provider a security surface: if you cannot see what a third-party
+`Sql` provider does, the compiler had better bound it. A composed effect
+declares its **capability budget** with a `permits` clause:
+
+```
+effect Sql permits File, Net, Async, Rand, Log {
+  fn query(stmt: String, params: List<SqlValue>) -> List<Row> or SqlErr
+  ...
+}
+```
+
+The `permits` clause is a comma-separated list of effect names before the body
+brace — the same header-clause grammar as a record's `traits` list
+(`record Point traits Show, Equals { ... }`):
+
+```
+EffectDecl   ::= effect Name PermitsClause? { EffectBody }
+PermitsClause ::= permits Effect (, Effect)*
+```
+
+Its meaning: **a provider of this effect may use, in its implementing functions'
+effect rows, only the effects named here** (plus the always-permitted set
+below). A provider whose row reaches outside the budget is a compile error.
+
+- **`Alloc<_>`, `Meta`, and `Panic` are always permitted** and are never
+  listed. The compiler auto-attaches `Alloc<Ctx>` to any constructing scope,
+  `Meta` is implicitly bound in every actor, and `Panic` is the universal
+  failure transport. A budget that had to restate them every time would be
+  noise; `permits` lists only the *grantable* capabilities a budget could
+  meaningfully deny.
+- **No `permits` clause means leaf-only**: the provider may use the
+  always-permitted set and nothing else. This is the correct default for leaf
+  effects — `File`, `Net`, `Rand` declare no `permits` because their providers
+  are floor primitives with no CkLang effect row to bound.
+- **The budget is a ceiling, not a floor.** A provider may use fewer effects
+  than permitted (the embedded SQLite provider uses only `File`); it may not use
+  more.
+- **Floor providers are bounded by the floor, not the budget.** A native
+  provider (`mod SqliteEngine provides Sql`) has no CkLang effect row, so
+  `permits` has nothing to check; native code is gated by the runtime floor's
+  trust model instead.
+
+The rationale is the supply-chain rationale that already drives
+[effect-name uniqueness](#name-uniqueness). Binding a `Sql` provider grants it a
+capability; `permits` bounds that capability so a malicious or buggy provider
+cannot `Proc::spawn` a subprocess, read files outside its declared `File` use,
+or open unrelated sockets. The capability boundary is only as good as the limit
+on what sits behind it.
+
+### Enforcement
+
+A dedicated pass — alongside the effect-name-uniqueness pass, before
+type-checking — enforces both halves of the rule:
+
+> error[E0510]: contract operation `Sql::query` declares an effect row
+>   stdlib/effect_sql.ck:12
+> operations inside an `effect` declaration are rowless — the capability is the
+> effect. move the effect row to the provider's implementing function.
+
+> error[E0511]: provider `PgClient` uses effect `Proc`, outside `Sql`'s budget
+>   src/Providers/PgClient.ck:40  — `effect Net, Proc, Alloc`
+> `effect Sql permits File, Net, Async, Rand, Log` (stdlib/effect_sql.ck:3)
+> remove the `Proc` use, or — if databases legitimately need it — widen the
+> budget in the `Sql` declaration (an architectural change, reviewed as one).
+
+Both diagnostics are errors, never warnings, and like every quality gate the
+rule lives in all three layers — a `#[test]` over the effect/provider tables, a
+pre-commit hook, and CI. Widening a `permits` budget is an architectural
+change: it enlarges the capability every consumer of that effect implicitly
+grants, so it is reviewed with the same seriousness as changing a
+forbidden-import list.
+
 ## Name uniqueness
 
 Effect names are project-globally unique. Across the entire build target — your project plus all transitive dependencies — there is **exactly one** `effect Log`, exactly one `effect File`, exactly one of every named effect. Two libraries both declaring `effect Log` is a compile error.
@@ -277,6 +390,7 @@ The language commits to these effect *names* as part of the standard set. Their 
 | `Proc` | Subprocess, environment, signals | `env`, `args`, `exit`, `spawn_proc`, signal hooks (full set pending) |
 | `Panic` | The unified failure transport | See ["Panic — the unified failure transport"](#panic--the-unified-failure-transport) above |
 | `Async` | Yield / delay / tick / async iteration | Operations sketched as `delay`, `yield`, `tick`, plus async iterators; **full design open — see [todo.md](../todo.md) item 3** |
+| `Sql` | Relational database access (the first composed effect) | `query`, `execute`; `permits File, Net, Async, Rand, Log`. See [stdlib/effect_sql.md](stdlib/effect_sql.md) |
 | `Alloc<Ctx>` | Marker — allocates in context Ctx | No operations (marker) |
 | `Meta` | Observability substrate; implicit binding in every actor | See [meta-substrate.md](meta-substrate.md) |
 

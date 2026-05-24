@@ -19,7 +19,7 @@ The stdlib is opinionated and broad. The tentative direction (per [../open-quest
 
 This is not a "small core" stdlib. The reasoning: what ships in the stdlib *is* the language's idiom, and the AI's first reach. Leaving common functionality to external packages would balkanize the idiom — multiple competing logging libraries, multiple competing HTTP shapes, the AI guessing which one to use. CkLang prefers one canonical choice in the stdlib over a marketplace of slightly-different external options. This is the [Closed modules](../principles.md#closed-modules) principle applied to the standard library.
 
-Specifically *open* (per open question #9): whether `Db` is a stdlib effect or library-defined.
+Resolved (2026-05-24): databases **are** a stdlib capability, named [`Sql`](effect_sql.md) — see open question #9. What remains library-defined is everything *above* raw SQL (query builders, migrations, ORMs).
 
 ## Status taxonomy
 
@@ -47,6 +47,7 @@ The standard effect set is committed by name (see [../effects.md](../effects.md#
 | `Log` | Sketched | [effect_log.md](effect_log.md) | Logging. |
 | `Proc` | Sketched | [effect_proc.md](effect_proc.md) | Subprocess, environment, signals. |
 | `Async` | Pending | [effect_async.md](effect_async.md) | Yield / delay / tick / async iteration. Design open per [../../todo.md](../../todo.md) item 3. |
+| `Sql` | Sketched | [effect_sql.md](effect_sql.md) | Relational database access. The first **composed** effect; declares a `permits` capability budget. Closes the `Db` sub-question of [open question #9](../open-questions.md#9-standard-library-scope). |
 
 For mechanics of declaring, providing, and binding effects, see [../effects.md](../effects.md). For why the stdlib's effect names cannot be shadowed, see [project-global uniqueness](../effects.md#name-uniqueness).
 
@@ -74,7 +75,7 @@ The standard type set is committed by name and rough role (see [../types.md](../
 - **A separate linear / resource-tracking type system.** Resource lifetime is the owning actor's lifetime; see [../types.md](../types.md#actor-bounded-resources).
 - **Channel-end types (`Tx<T>` / `Rx<T>`).** Subsumed by the `ActorId` + mailbox model; see [../actors.md](../actors.md#inter-actor-transport).
 - **A third-party-pluggable `Log`, `File`, `Net`, etc.** Standard effect names are project-globally unique. A library cannot ship its own `effect Log` — contribute to the stdlib instead. See [../effects.md](../effects.md#name-uniqueness).
-- **`Db` (undecided).** Open question.
+- **An ORM / query builder / migration tool.** Raw `Sql` is in the stdlib ([effect_sql.md](effect_sql.md)); everything above it is library territory.
 
 ## How the stdlib design pass will work
 
@@ -84,7 +85,7 @@ Per [../../todo.md](../../todo.md), several items here will be locked in the sta
 - `TaggedValue` shape.
 - `Async` operation set.
 - `Future<T>` return-type-per-lifetime mapping.
-- The `Db` question.
+- ~~The `Db` question~~ — resolved as [`Sql`](effect_sql.md) (2026-05-24).
 - Tuple literal syntax and `StringBuf` shape (types.md:247).
 - Stdlib scope decision (open question #9).
 
