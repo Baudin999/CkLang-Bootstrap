@@ -236,7 +236,12 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// per-slice bullet list in `ck_parser/src/lib.rs` with a single
 /// pointer to `docs/impl/slices.md` (the canonical place). New worst
 /// case is `ck_parser/src/lib.rs` at 831 lines.
-const MAX_FILE_LOC: usize = 831;
+/// Slice 25 (2026-05-24): tightened from 831 → 828 after replacing the
+/// duplicated diagnostic-code table in `ck_parser/src/lib.rs` with a
+/// pointer to the canonical table in `docs/impl/03-parser.md` (same
+/// one-canonical-place move as slice 22's slice index). New worst case
+/// is `ck_lex/src/lib.rs` at 828 lines.
+const MAX_FILE_LOC: usize = 828;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

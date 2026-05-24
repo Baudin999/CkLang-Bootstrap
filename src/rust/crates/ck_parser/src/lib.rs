@@ -10,91 +10,18 @@
 //! the rule is now: one canonical place per fact, linked from the
 //! others.
 //!
-//! Locked-but-unimplemented top-level keywords (`const`, `effect`,
-//! `test`, `actor`) ship as placeholder parsers: brace-balance to the
-//! next top-level sync token and emit E0012. The cursor / trivia /
-//! sync-set infrastructure is generic over the production set.
+//! Locked-but-unimplemented top-level keywords (`test`, `actor`) ship as
+//! placeholder parsers: brace-balance to the next top-level sync token
+//! and emit E0012. (`const` lands in slice 25, `effect` in slice 26;
+//! both now have real productions in `const_decl.rs` / `effect_decl.rs`.)
+//! The cursor / trivia / sync-set infrastructure is generic over the
+//! production set.
 //!
-//! Parser-level diagnostic codes:
-//!
-//! | Code  | Meaning                                                          |
-//! |-------|------------------------------------------------------------------|
-//! | E0009 | file must start with `mod <Name>` header                         |
-//! | E0010 | expected identifier after `mod`                                  |
-//! | E0012 | declaration form not yet parsed in this slice                    |
-//! | E0013 | unexpected token at top level (expected a declaration keyword)   |
-//! | E0014 | expected record name (identifier) after `record`                 |
-//! | E0015 | expected `{` after record header                                 |
-//! | E0016 | expected `}` to close record body                                |
-//! | E0017 | expected field name (identifier) or `}`                          |
-//! | E0018 | expected `:` after record field name                             |
-//! | E0019 | expected type                                                    |
-//! | E0020 | expected `>` to close generic list                               |
-//! | E0021 | expected identifier in traits clause                             |
-//! | E0022 | expected generic parameter name (identifier)                     |
-//! | E0023 | expected data name (identifier) after `data`                     |
-//! | E0024 | expected `{` after data header                                   |
-//! | E0025 | expected `}` to close data body                                  |
-//! | E0026 | expected variant name (identifier) or `}`                        |
-//! | E0027 | expected `)` to close positional variant payload                 |
-//! | E0028 | expected `}` to close named-field variant payload                |
-//! | E0029 | expected function name (identifier) after `fn`                   |
-//! | E0030 | expected `(` to open parameter list                              |
-//! | E0031 | expected parameter name (identifier) or `)`                      |
-//! | E0032 | expected `:` after parameter name                                |
-//! | E0033 | expected `)` to close parameter list                             |
-//! | E0034 | expected effect name (identifier) after `effect`                 |
-//! | E0035 | expected `{` to open function body                               |
-//! | E0036 | expected `}` to close block                                      |
-//! | E0037 | expected trait name (identifier) after `trait`                   |
-//! | E0038 | expected `{` after trait header                                  |
-//! | E0039 | expected `}` to close trait body                                 |
-//! | E0040 | expected `fn` to start a trait method, or `}`                    |
-//! | E0041 | expected trait method name (identifier) after `fn`               |
-//! | E0042 | expected trait name (identifier) after `impl`                    |
-//! | E0043 | expected `<...>` type arguments after impl trait name            |
-//! | E0044 | expected `{` after impl header                                   |
-//! | E0045 | expected `}` to close impl body                                  |
-//! | E0046 | expected `fn` to start an impl method, or `}`                    |
-//! | E0047 | boolean-keyword operator requires parentheses (precedence undecided) |
-//! | E0048 | expected expression                                              |
-//! | E0049 | expected `)` to close parenthesized expression                   |
-//! | E0050 | expected `)` to close argument list                              |
-//! | E0051 | expected identifier after `.`                                    |
-//! | E0052 | expected identifier after `::`                                   |
-//! | E0053 | expected pattern after `let`                                     |
-//! | E0054 | expected `=` in let binding                                      |
-//! | E0055 | expected `;` to terminate statement                              |
-//! | E0056 | expected pattern                                                 |
-//! | E0057 | expected `]` to close list pattern                               |
-//! | E0058 | expected `)` to close pattern argument list                      |
-//! | E0059 | expected `}` to close field pattern list                         |
-//! | E0060 | expected field name (identifier) or `..` in field pattern        |
-//! | E0061 | expected `{` to open match body                                  |
-//! | E0062 | expected `}` to close match body                                 |
-//! | E0063 | expected `->` in match arm                                       |
-//! | E0064 | expected `(` after `assert`                                      |
-//! | E0065 | expected `)` to close assert                                     |
-//! | E0066 | expected `(` after `catch`                                       |
-//! | E0067 | expected `)` to close catch binder                               |
-//! | E0068 | expected `{` to open catch body                                  |
-//! | E0069 | expected pattern after `for`                                     |
-//! | E0070 | expected `in` after for-loop pattern                             |
-//! | E0071 | expected `{` to open for-loop body                               |
-//! | E0072 | expected `=>` in lambda                                          |
-//! | E0073 | expected `)` to close lambda parameters                          |
-//! | E0074 | expected parameter name (identifier) or `)` in lambda parameters |
-//! | E0075 | expected `]` to close list literal                               |
-//! | E0076 | expected `}` to close record literal                             |
-//! | E0077 | expected `:` in record field (pun shorthand not supported in v0) |
-//! | E0078 | expected field name (identifier) or `}` in record literal        |
-//! | E0079 | expected `]` to close index expression                           |
-//! | E0080 | expected `{` to open if-body                                     |
-//! | E0081 | expected `{` or `if` after `else`                                |
-//! | E0082 | expected `{` to open while-body                                  |
-//!
-//! Codes are stable contract; see `docs/impl/03-parser.md` for the
-//! canonical table.
+//! Parser-level diagnostic codes (E0009..E0091) are a stable contract.
+//! The canonical table — code, message, and the exact emit site for each
+//! — lives in `docs/impl/03-parser.md#diagnostic-codes`. It is not
+//! duplicated here: one canonical place per fact (the same rule that
+//! moved the slice index out to `docs/impl/slices.md`).
 
 use ck_diag::Diagnostic;
 use ck_lex::{LexOutput, SyntaxKind, Token};
@@ -362,15 +289,15 @@ impl Parser {
                 SyntaxKind::Fn => self.parse_fn_decl(),
                 SyntaxKind::Trait => self.parse_trait_decl(),
                 SyntaxKind::Impl => self.parse_impl_decl(),
+                SyntaxKind::Const => self.parse_const_decl(),
+                SyntaxKind::Effect => self.parse_effect_decl(),
                 // Locked-but-not-yet-implemented decl keywords. Each
                 // recognizes its leading keyword and skips to the next
                 // synchronization point via brace balance. The full
                 // production replaces the placeholder in a later slice.
-                SyntaxKind::Const
-                | SyntaxKind::Effect
-                | SyntaxKind::Test
-                | SyntaxKind::Actor
-                | SyntaxKind::Mod => self.parse_placeholder_decl(),
+                SyntaxKind::Test | SyntaxKind::Actor | SyntaxKind::Mod => {
+                    self.parse_placeholder_decl();
+                }
                 _ => self.parse_top_level_unexpected(),
             }
         }
@@ -815,6 +742,8 @@ pub(crate) const fn is_trivia(kind: SyntaxKind) -> bool {
     )
 }
 
+mod const_decl;
+mod effect_decl;
 mod expr;
 mod fn_decl;
 mod if_expr;

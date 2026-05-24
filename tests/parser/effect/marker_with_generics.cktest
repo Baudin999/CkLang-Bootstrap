@@ -1,0 +1,52 @@
+# page: /src/Alloc.ck
+
+mod Alloc
+
+effect Alloc<Ctx> {}
+
+# expected: tokens
+
+/src/Alloc.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..9]   Ident         "Alloc"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  [11..17]   Effect        "effect"
+  [17..18]   Whitespace    " "
+  [18..23]   Ident         "Alloc"
+  [23..24]   LAngle        "<"
+  [24..27]   Ident         "Ctx"
+  [27..28]   RAngle        ">"
+  [28..29]   Whitespace    " "
+  [29..30]   LBrace        "{"
+  [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+  [32..32]   Eof
+
+# expected: cst
+
+/src/Alloc.ck:
+SourceFile [0..32]
+  ModuleHeader [0..9]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..9]   Ident         "Alloc"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  EffectDecl [11..31]
+    [11..17]   Effect        "effect"
+    [17..18]   Whitespace    " "
+    [18..23]   Ident         "Alloc"
+    GenericParams [23..28]
+      [23..24]   LAngle        "<"
+      [24..27]   Ident         "Ctx"
+      [27..28]   RAngle        ">"
+    [28..29]   Whitespace    " "
+    [29..30]   LBrace        "{"
+    [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

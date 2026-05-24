@@ -2,7 +2,7 @@
 
 mod Mixed
 
-const X = 42
+actor Worker {}
 
 record Bar { y: Int }
 
@@ -14,67 +14,65 @@ record Bar { y: Int }
   [4..9]   Ident         "Mixed"
   [9..10]   Newline       "\n"
   [10..11]   Newline       "\n"
-  [11..16]   Const         "const"
+  [11..16]   Actor         "actor"
   [16..17]   Whitespace    " "
-  [17..18]   Ident         "X"
-  [18..19]   Whitespace    " "
-  [19..20]   Eq            "="
-  [20..21]   Whitespace    " "
-  [21..23]   IntLit        "42"
-  [23..24]   Newline       "\n"
-  [24..25]   Newline       "\n"
-  [25..31]   Record        "record"
-  [31..32]   Whitespace    " "
-  [32..35]   Ident         "Bar"
-  [35..36]   Whitespace    " "
-  [36..37]   LBrace        "{"
-  [37..38]   Whitespace    " "
-  [38..39]   Ident         "y"
-  [39..40]   Colon         ":"
+  [17..23]   Ident         "Worker"
+  [23..24]   Whitespace    " "
+  [24..25]   LBrace        "{"
+  [25..26]   RBrace        "}"
+  [26..27]   Newline       "\n"
+  [27..28]   Newline       "\n"
+  [28..34]   Record        "record"
+  [34..35]   Whitespace    " "
+  [35..38]   Ident         "Bar"
+  [38..39]   Whitespace    " "
+  [39..40]   LBrace        "{"
   [40..41]   Whitespace    " "
-  [41..44]   Ident         "Int"
-  [44..45]   Whitespace    " "
-  [45..46]   RBrace        "}"
-  [46..47]   Newline       "\n"
-  [47..47]   Eof
+  [41..42]   Ident         "y"
+  [42..43]   Colon         ":"
+  [43..44]   Whitespace    " "
+  [44..47]   Ident         "Int"
+  [47..48]   Whitespace    " "
+  [48..49]   RBrace        "}"
+  [49..50]   Newline       "\n"
+  [50..50]   Eof
 
 # expected: cst
 
 /src/Mixed.ck:
-SourceFile [0..47]
+SourceFile [0..50]
   ModuleHeader [0..9]
     [0..3]   Mod           "mod"
     [3..4]   Whitespace    " "
     [4..9]   Ident         "Mixed"
   [9..10]   Newline       "\n"
   [10..11]   Newline       "\n"
-  Error [11..23]
-    [11..16]   Const         "const"
+  Error [11..26]
+    [11..16]   Actor         "actor"
     [16..17]   Whitespace    " "
-    [17..18]   Ident         "X"
-    [18..19]   Whitespace    " "
-    [19..20]   Eq            "="
-    [20..21]   Whitespace    " "
-    [21..23]   IntLit        "42"
-  [23..24]   Newline       "\n"
-  [24..25]   Newline       "\n"
-  RecordDecl [25..46]
-    [25..31]   Record        "record"
-    [31..32]   Whitespace    " "
-    [32..35]   Ident         "Bar"
-    [35..36]   Whitespace    " "
-    [36..37]   LBrace        "{"
-    [37..38]   Whitespace    " "
-    RecordField [38..44]
-      [38..39]   Ident         "y"
-      [39..40]   Colon         ":"
-      [40..41]   Whitespace    " "
-      TypeExpr [41..44]
-        TypePath [41..44]
-          [41..44]   Ident         "Int"
-    [44..45]   Whitespace    " "
-    [45..46]   RBrace        "}"
-  [46..47]   Newline       "\n"
+    [17..23]   Ident         "Worker"
+    [23..24]   Whitespace    " "
+    [24..25]   LBrace        "{"
+    [25..26]   RBrace        "}"
+  [26..27]   Newline       "\n"
+  [27..28]   Newline       "\n"
+  RecordDecl [28..49]
+    [28..34]   Record        "record"
+    [34..35]   Whitespace    " "
+    [35..38]   Ident         "Bar"
+    [38..39]   Whitespace    " "
+    [39..40]   LBrace        "{"
+    [40..41]   Whitespace    " "
+    RecordField [41..47]
+      [41..42]   Ident         "y"
+      [42..43]   Colon         ":"
+      [43..44]   Whitespace    " "
+      TypeExpr [44..47]
+        TypePath [44..47]
+          [44..47]   Ident         "Int"
+    [47..48]   Whitespace    " "
+    [48..49]   RBrace        "}"
+  [49..50]   Newline       "\n"
 
 # expected: diagnostics
 

@@ -13,7 +13,9 @@ use super::*;
 use ck_lex::lex;
 
 mod block;
+mod const_decl;
 mod data_decl;
+mod effect_decl;
 mod expr;
 mod fn_decl;
 mod if_expr;
@@ -130,9 +132,10 @@ fn tree_is_byte_complete() {
 
 #[test]
 fn placeholder_decl_emits_e0012_and_recovers() {
-    // `const` is locked-but-unimplemented in this slice. The placeholder
-    // skips the construct and the following `record` still parses.
-    let out = parse_str("mod M\nconst X = 42\nrecord Bar { y: Int }\n");
+    // `actor` is locked-but-unimplemented (slice 29). The placeholder
+    // brace-balances over the construct and the following `record` still
+    // parses. (`const`/`effect` moved to real productions in slices 25/26.)
+    let out = parse_str("mod M\nactor Worker {}\nrecord Bar { y: Int }\n");
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"E0012"), "codes={codes:?}");
     let recs: Vec<_> = out
@@ -271,6 +274,8 @@ fn parsed_cst_round_trips_to_input() {
         "mod Foo\nrecord R<T> { x: T }\n",
         "mod Foo\nfn noop() {}\n",
         "mod Foo\nfn save(line: String) -> Unit effect File {\n  body\n}\n",
+        "mod Foo\nconst MAX: Int = 4 * 1024;\n",
+        "mod Foo\neffect File {\n  fn read(p: Path) -> Bytes\n  fn exists(p: Path) -> Bool\n}\n",
         "mod Foo\ntrait Show<T> {\n  fn show(t: T) -> String\n}\n",
         "mod Foo\ntrait Iter<It, Item> {\n  fn next(it: It) -> Option<Item>\n  fn empty() -> It\n}\n",
         "mod Foo\nimpl Show<Point> {\n  fn show(p: Point) -> String { x }\n}\n",

@@ -127,12 +127,15 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    fn skip_brace_balanced(&mut self) {
+    pub(super) fn skip_brace_balanced(&mut self) {
         // Assumes the cursor sits on a `{`. Consumes through the matching
         // `}` (or EOF), pushing every token into the active builder
         // frame so the CST remains byte-complete across the recovered
         // region. Used by `parse_trait_body` when a stray block appears
-        // where a trait method's `fn` keyword was expected.
+        // where a trait method's `fn` keyword was expected, and by
+        // `effect_decl.rs` to skip the slice-27 `test { }` mock block
+        // until it is parsed for real. `pub(super)` so the sibling module
+        // reuses one brace-balanced recovery instead of re-implementing it.
         self.bump(); // consume opening `{`
         let mut depth: u32 = 1;
         while !self.at_eof() {

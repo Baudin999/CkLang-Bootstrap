@@ -242,6 +242,38 @@ pub enum SyntaxKind {
     /// to a free function. The resolver distinguishes the two by
     /// walking up to the enclosing node.
     ImplDecl,
+    /// `const Name : TypeExpr = Expr ;` module-level constant declaration
+    /// ([modules.md](../../../../docs/modules.md)). Slice 25. The type
+    /// annotation is mandatory — there is no inference at module
+    /// boundaries, mirroring the no-default / mandatory-annotation rule on
+    /// [`Param`]. The value slot is any [`crate::SyntaxKind::Expr`] via the
+    /// slice-10 Pratt parser, so `const MAX: Int = 4 * 1024;` parses for
+    /// free. The trailing `;` is the statement terminator, uniform with
+    /// [`LetStmt`] — a module-level `const` is a binding, and bindings end
+    /// in `;`.
+    ConstDecl,
+    /// `effect Name <Generics>? { EffectOp* }` top-level declaration
+    /// ([effects.md#effect-declarations](../../../../docs/effects.md#effect-declarations)).
+    /// Slice 26. An effect body holds operation *signatures* only — the
+    /// bundled `test { }` mock block ([effects.md#the-test-block](../../../../docs/effects.md#the-test-block))
+    /// lands in slice 27, so slice 26 recovers over a `test` block the same
+    /// way [`TraitDecl`] recovers over a stray inner block. Marker effects
+    /// (`effect Alloc<Ctx> { test { state {} } }`) have no operations — an
+    /// empty effect body is well-formed. The mandatory-`test`-block rule
+    /// and project-global name uniqueness ([effects.md#name-uniqueness](../../../../docs/effects.md#name-uniqueness))
+    /// are semantic checks for a later pass, not the parser's job.
+    EffectDecl,
+    /// One operation-signature slot inside an [`EffectDecl`] body. Shape is
+    /// `fn Name <Generics>? ( Params ) ReturnType? EffectClause?` — a
+    /// [`FnDecl`] minus the body, structurally identical to [`TraitMethod`]
+    /// but a distinct node kind so the AST projection's `operations()`
+    /// accessor is separate from a trait's `methods()` and the
+    /// grammatical context (operation vs trait method) stays greppable.
+    /// Effect declarations are the one place op-name overloads are allowed
+    /// ([effects.md#overloads](../../../../docs/effects.md#overloads--the-only-place-they-are-allowed)),
+    /// but the carve-out is semantic — the parser accepts repeated op
+    /// names without comment and the resolver enforces the rule. Slice 26.
+    EffectOp,
     /// One literal in expression position: `IntLit`, `FloatLit`,
     /// `StringLit`, `CharLit`, `TrueKw`, or `FalseKw`. Wrapping every
     /// literal in one node kind lets the AST projection expose a single

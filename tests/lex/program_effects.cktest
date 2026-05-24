@@ -101,7 +101,7 @@ SourceFile [0..165]
     [26..31]   Ident         "Panic"
   [31..32]   Newline       "\n"
   [32..33]   Newline       "\n"
-  Error [33..100]
+  EffectDecl [33..100]
     [33..39]   Effect        "effect"
     [39..40]   Whitespace    " "
     [40..45]   Ident         "Panic"
@@ -109,28 +109,40 @@ SourceFile [0..165]
     [46..47]   LBrace        "{"
     [47..48]   Newline       "\n"
     [48..50]   Whitespace    "  "
-    [50..52]   Fn            "fn"
-    [52..53]   Whitespace    " "
-    [53..58]   Ident         "raise"
-    [58..59]   LAngle        "<"
-    [59..60]   Ident         "T"
-    [60..61]   RAngle        ">"
-    [61..62]   LParen        "("
-    [62..69]   Ident         "payload"
-    [69..70]   Colon         ":"
-    [70..71]   Whitespace    " "
-    [71..72]   Ident         "T"
-    [72..73]   Comma         ","
-    [73..74]   Whitespace    " "
-    [74..78]   Ident         "hint"
-    [78..79]   Colon         ":"
-    [79..80]   Whitespace    " "
-    [80..86]   Ident         "String"
-    [86..87]   RParen        ")"
-    [87..88]   Whitespace    " "
-    [88..90]   Arrow         "->"
-    [90..91]   Whitespace    " "
-    [91..98]   Ident         "Nothing"
+    EffectOp [50..98]
+      [50..52]   Fn            "fn"
+      [52..53]   Whitespace    " "
+      [53..58]   Ident         "raise"
+      GenericParams [58..61]
+        [58..59]   LAngle        "<"
+        [59..60]   Ident         "T"
+        [60..61]   RAngle        ">"
+      ParamList [61..87]
+        [61..62]   LParen        "("
+        Param [62..73]
+          [62..69]   Ident         "payload"
+          [69..70]   Colon         ":"
+          [70..71]   Whitespace    " "
+          TypeExpr [71..72]
+            TypePath [71..72]
+              [71..72]   Ident         "T"
+          [72..73]   Comma         ","
+        [73..74]   Whitespace    " "
+        Param [74..86]
+          [74..78]   Ident         "hint"
+          [78..79]   Colon         ":"
+          [79..80]   Whitespace    " "
+          TypeExpr [80..86]
+            TypePath [80..86]
+              [80..86]   Ident         "String"
+        [86..87]   RParen        ")"
+      ReturnType [87..98]
+        [87..88]   Whitespace    " "
+        [88..90]   Arrow         "->"
+        [90..91]   Whitespace    " "
+        TypeExpr [91..98]
+          TypePath [91..98]
+            [91..98]   Ident         "Nothing"
     [98..99]   Newline       "\n"
     [99..100]   RBrace        "}"
   [100..101]   Newline       "\n"
@@ -175,6 +187,5 @@ SourceFile [0..165]
 # expected: diagnostics
 
 error[E0013]: unexpected token at top level (expected a declaration keyword) [file=/src/main.ck bytes=17..17]
-error[E0012]: declaration form not yet parsed in this slice [file=/src/main.ck bytes=33..33]
 error[E0035]: expected `{` to open function body [file=/src/main.ck bytes=123..123]
 error[E0013]: unexpected token at top level (expected a declaration keyword) [file=/src/main.ck bytes=123..123]

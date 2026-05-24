@@ -1,0 +1,140 @@
+# page: /src/Log.ck
+
+mod Log
+
+effect Log {
+  fn info(line: String) -> Unit
+  test {
+    state { entries: List<String> }
+  }
+}
+
+# expected: tokens
+
+/src/Log.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Log"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..15]   Effect        "effect"
+  [15..16]   Whitespace    " "
+  [16..19]   Ident         "Log"
+  [19..20]   Whitespace    " "
+  [20..21]   LBrace        "{"
+  [21..22]   Newline       "\n"
+  [22..24]   Whitespace    "  "
+  [24..26]   Fn            "fn"
+  [26..27]   Whitespace    " "
+  [27..31]   Ident         "info"
+  [31..32]   LParen        "("
+  [32..36]   Ident         "line"
+  [36..37]   Colon         ":"
+  [37..38]   Whitespace    " "
+  [38..44]   Ident         "String"
+  [44..45]   RParen        ")"
+  [45..46]   Whitespace    " "
+  [46..48]   Arrow         "->"
+  [48..49]   Whitespace    " "
+  [49..53]   Ident         "Unit"
+  [53..54]   Newline       "\n"
+  [54..56]   Whitespace    "  "
+  [56..60]   Test          "test"
+  [60..61]   Whitespace    " "
+  [61..62]   LBrace        "{"
+  [62..63]   Newline       "\n"
+  [63..67]   Whitespace    "    "
+  [67..72]   State         "state"
+  [72..73]   Whitespace    " "
+  [73..74]   LBrace        "{"
+  [74..75]   Whitespace    " "
+  [75..82]   Ident         "entries"
+  [82..83]   Colon         ":"
+  [83..84]   Whitespace    " "
+  [84..88]   Ident         "List"
+  [88..89]   LAngle        "<"
+  [89..95]   Ident         "String"
+  [95..96]   RAngle        ">"
+  [96..97]   Whitespace    " "
+  [97..98]   RBrace        "}"
+  [98..99]   Newline       "\n"
+  [99..101]   Whitespace    "  "
+  [101..102]   RBrace        "}"
+  [102..103]   Newline       "\n"
+  [103..104]   RBrace        "}"
+  [104..105]   Newline       "\n"
+  [105..105]   Eof
+
+# expected: cst
+
+/src/Log.ck:
+SourceFile [0..105]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Log"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  EffectDecl [9..104]
+    [9..15]   Effect        "effect"
+    [15..16]   Whitespace    " "
+    [16..19]   Ident         "Log"
+    [19..20]   Whitespace    " "
+    [20..21]   LBrace        "{"
+    [21..22]   Newline       "\n"
+    [22..24]   Whitespace    "  "
+    EffectOp [24..53]
+      [24..26]   Fn            "fn"
+      [26..27]   Whitespace    " "
+      [27..31]   Ident         "info"
+      ParamList [31..45]
+        [31..32]   LParen        "("
+        Param [32..44]
+          [32..36]   Ident         "line"
+          [36..37]   Colon         ":"
+          [37..38]   Whitespace    " "
+          TypeExpr [38..44]
+            TypePath [38..44]
+              [38..44]   Ident         "String"
+        [44..45]   RParen        ")"
+      ReturnType [45..53]
+        [45..46]   Whitespace    " "
+        [46..48]   Arrow         "->"
+        [48..49]   Whitespace    " "
+        TypeExpr [49..53]
+          TypePath [49..53]
+            [49..53]   Ident         "Unit"
+    [53..54]   Newline       "\n"
+    [54..56]   Whitespace    "  "
+    Error [56..60]
+      [56..60]   Test          "test"
+    [60..61]   Whitespace    " "
+    Error [61..61]
+    Error [61..102]
+      [61..62]   LBrace        "{"
+      [62..63]   Newline       "\n"
+      [63..67]   Whitespace    "    "
+      [67..72]   State         "state"
+      [72..73]   Whitespace    " "
+      [73..74]   LBrace        "{"
+      [74..75]   Whitespace    " "
+      [75..82]   Ident         "entries"
+      [82..83]   Colon         ":"
+      [83..84]   Whitespace    " "
+      [84..88]   Ident         "List"
+      [88..89]   LAngle        "<"
+      [89..95]   Ident         "String"
+      [95..96]   RAngle        ">"
+      [96..97]   Whitespace    " "
+      [97..98]   RBrace        "}"
+      [98..99]   Newline       "\n"
+      [99..101]   Whitespace    "  "
+      [101..102]   RBrace        "}"
+    [102..103]   Newline       "\n"
+    [103..104]   RBrace        "}"
+  [104..105]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0090]: expected `fn` to start an effect operation, or `}` [file=/src/Log.ck bytes=56..56]
+error[E0090]: expected `fn` to start an effect operation, or `}` [file=/src/Log.ck bytes=61..61]

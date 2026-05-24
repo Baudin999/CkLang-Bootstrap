@@ -1,0 +1,91 @@
+# page: /src/Limits.ck
+
+mod Limits
+
+const MAX: Int = 1024
+
+record Bar { y: Int }
+
+# expected: tokens
+
+/src/Limits.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..10]   Ident         "Limits"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  [12..17]   Const         "const"
+  [17..18]   Whitespace    " "
+  [18..21]   Ident         "MAX"
+  [21..22]   Colon         ":"
+  [22..23]   Whitespace    " "
+  [23..26]   Ident         "Int"
+  [26..27]   Whitespace    " "
+  [27..28]   Eq            "="
+  [28..29]   Whitespace    " "
+  [29..33]   IntLit        "1024"
+  [33..34]   Newline       "\n"
+  [34..35]   Newline       "\n"
+  [35..41]   Record        "record"
+  [41..42]   Whitespace    " "
+  [42..45]   Ident         "Bar"
+  [45..46]   Whitespace    " "
+  [46..47]   LBrace        "{"
+  [47..48]   Whitespace    " "
+  [48..49]   Ident         "y"
+  [49..50]   Colon         ":"
+  [50..51]   Whitespace    " "
+  [51..54]   Ident         "Int"
+  [54..55]   Whitespace    " "
+  [55..56]   RBrace        "}"
+  [56..57]   Newline       "\n"
+  [57..57]   Eof
+
+# expected: cst
+
+/src/Limits.ck:
+SourceFile [0..57]
+  ModuleHeader [0..10]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..10]   Ident         "Limits"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  ConstDecl [12..33]
+    [12..17]   Const         "const"
+    [17..18]   Whitespace    " "
+    [18..21]   Ident         "MAX"
+    [21..22]   Colon         ":"
+    [22..23]   Whitespace    " "
+    TypeExpr [23..26]
+      TypePath [23..26]
+        [23..26]   Ident         "Int"
+    [26..27]   Whitespace    " "
+    [27..28]   Eq            "="
+    Literal [28..33]
+      [28..29]   Whitespace    " "
+      [29..33]   IntLit        "1024"
+    Error [33..33]
+  [33..34]   Newline       "\n"
+  [34..35]   Newline       "\n"
+  RecordDecl [35..56]
+    [35..41]   Record        "record"
+    [41..42]   Whitespace    " "
+    [42..45]   Ident         "Bar"
+    [45..46]   Whitespace    " "
+    [46..47]   LBrace        "{"
+    [47..48]   Whitespace    " "
+    RecordField [48..54]
+      [48..49]   Ident         "y"
+      [49..50]   Colon         ":"
+      [50..51]   Whitespace    " "
+      TypeExpr [51..54]
+        TypePath [51..54]
+          [51..54]   Ident         "Int"
+    [54..55]   Whitespace    " "
+    [55..56]   RBrace        "}"
+  [56..57]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0086]: expected `;` to terminate constant declaration [file=/src/Limits.ck bytes=35..35]
