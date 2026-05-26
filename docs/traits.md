@@ -137,16 +137,28 @@ fn parse(s: String) -> Int or ParseErr { ... }
 
 `and` does **not** lift to an intersection-type constructor in v1. The same word is used for constraint conjunction (`T is Iter and T is Show`) but not for "the type Iter and Show." Reason: intersection types interact badly with inference and add real complexity. The decision is reversible later.
 
-## Method-call sugar
+## Calling a trait function — the canonical form
 
-`p.show()` is sugar for `Show::show(p)` when `p`'s type implements `Show` with a unique resolution. Both compile to the same call:
+A trait function is called by naming its trait: `Show::show(p)`. This is the canonical, always-available form, and the only one the language commits to first.
 
 ```
-p.show()                                // sugar
-Show::show(p)                           // explicit
+Show::show(p)                           // canonical — names the trait
 ```
 
-Method-call form does not work when the resolution is ambiguous — the compiler asks for the explicit form. With the strict orphan rule, ambiguity is rare.
+The `::` path states exactly which trait the function comes from, so the [name resolver](impl/resolution/README.md) binds the call by name alone — no type information required. It also greps unambiguously: `Show::show` finds every call site, and a reader never has to infer which trait a call reaches. This is the same four-symbol-grammar reasoning that keeps `Foo::bar` (a path) distinct from `foo.bar` (a value member access).
+
+## Method-call sugar — planned, added later
+
+`p.show()` is *planned* syntactic sugar for `Show::show(p)`, landing once the type checker exists. Both forms compile to the same call:
+
+```
+p.show()                                // sugar — trait inferred from p's type
+Show::show(p)                           // canonical — trait named explicitly
+```
+
+The sugar comes later, not first, because `p.show()` does **not** name the trait. Rewriting it requires knowing `p`'s type, then finding the unique in-scope trait that implements `show` for that type — type information the name resolver does not have. So the resolver handles only the canonical form: it emits an unresolved-method node and the type checker rewrites it to `T::show(p)` (the [method-call sugar deferred wall](impl/resolution/README.md#method-call-sugar)). Until that stage lands, write `Show::show(p)`.
+
+The sugar never applies when resolution is ambiguous — more than one in-scope trait defines a matching `show` for `p`'s type — and there the canonical form is required regardless. With the strict orphan rule, ambiguity is rare.
 
 ## Trait vs effect
 

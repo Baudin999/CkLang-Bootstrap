@@ -44,14 +44,22 @@ v  = List::<String>::new()
 
 If `::` is absent, `<` is comparison. Zero lookahead, zero ambiguity, no new mechanism.
 
-## Method references
+## Method calls and their root form
 
-Calling a method on an instance uses `.`; referencing the method itself uses `::`:
+A method call written with `.` is **sugar**. Its **root form** is a path call that names the function's trait (or module) with `::` and passes the receiver as the first argument:
 
 ```
-f.close()                   // call close on this file
+p.show()                    // sugar — the everyday form
+Show::show(p)               // root form — what it desugars to
+```
+
+The `.` form is the day-to-day driver; the `::` root form is what the compiler resolves to. Both compile to the same call. The root form is always available and always says which trait it reaches, so the name resolver binds it directly; the sugar needs the receiver's type to pick the trait, so it is resolved later (with the type checker) and is unavailable when that pick is ambiguous. See [traits.md](traits.md#method-call-sugar--planned-added-later) for the resolution rule.
+
+Referencing the function itself — rather than calling it — always uses the `::` root form:
+
+```
 File::open                  // the open function as a value
-paths.map(File::open)       // pass the static method as a callback
+paths.map(File::open)       // pass it as a callback
 ```
 
 ## Boolean keywords in types and constraints
@@ -257,11 +265,6 @@ Lambdas are values: pass to higher-order functions, store in variables, return f
 mod Main
 
 actor Main {
-  uses {
-    File <- Providers::PosixFile
-    Log  <- Providers::StdoutLog
-  }
-
   spawn() -> Unit effect File, Log {
     let paths: List<Path> = list_of("/tmp/a", "/tmp/b");
 
@@ -277,7 +280,7 @@ actor Main {
     let open_all = paths.map(File::open);                         // :: effect operation reference
   }
 
-  test { spawn() {} }
+  test {}
 }
 ```
 
