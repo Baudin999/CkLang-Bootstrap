@@ -12,6 +12,8 @@ ck_lex = { path = "../ck_lex" }
 ck_diag = { path = "../ck_diag" }
 ck_syntax = { path = "../ck_syntax" }
 ck_parser = { path = "../ck_parser" }
+ck_hir = { path = "../ck_hir" }
+ck_resolve = { path = "../ck_resolve" }
 
 [lints]
 workspace = true

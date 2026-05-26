@@ -1,4 +1,220 @@
 #![forbid(unsafe_code)]
 
-//! Name resolution and project-global effect-uniqueness pass. Empty stub;
-//! design in `docs/impl/04-name-resolution.md`.
+//! Name resolution — the "collect" pass (slice N1).
+//!
+//! [`collect_module`] walks one module's top-level declarations and builds its
+//! [`ModuleScope`]: a flat name → handle table, interned through the project's
+//! [`Interner`]. Building the whole table *before* any body resolves is what
+//! makes intra-module forward references unrestricted
+//! (`docs/impl/resolution/N1-hir-symbol-table.md`).
+//!
+//! This pass does **not** resolve bodies or references (slice N3+), run the
+//! effect-uniqueness pass (N2), or check cross-module paths (N4). Its one
+//! diagnostic is **E0304** — a top-level name declared twice, which names both
+//! the duplicate and the original location.
+//!
+//! Header/impl merge (a `Name.ckh` public declaration sharing one symbol with
+//! its `Name.ck` body via `ModuleScope::lookup_mut`) is the immediately-
+//! following N1 step; it is unreachable until a two-file module loader exists,
+//! so this pass treats each file as a single-file module and records its
+//! declarations as impl-side (`has_impl`, private).
+
+use ck_diag::Diagnostic;
+use ck_hir::{
+    Conflict, ConstData, FnData, Interner, ItemRef, ModuleData, ModuleScope, Symbol, SymbolEntry,
+    TypeData, Visibility,
+};
+use ck_span::Span;
+use ck_syntax::{DeclHead, ModuleHeader, SyntaxChild, SyntaxNode};
+
+/// The result of collecting one module: its symbol table plus any diagnostics
+/// raised while building it. The module's own handle is reachable via
+/// [`ModuleScope::module`].
+#[derive(Debug)]
+pub struct CollectedModule {
+    pub scope: ModuleScope,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Collect a module's top-level declarations into a [`ModuleScope`].
+///
+/// `root` is the parse tree's `SourceFile`; `src` is the text its spans index
+/// into; `interner` is the project-global handle interner the module's names
+/// and declarations are allocated through.
+#[must_use]
+pub fn collect_module(root: &SyntaxNode, src: &str, interner: &mut Interner) -> CollectedModule {
+    let (name, span) = module_name(root, src, interner);
+    let module = interner.alloc_module(ModuleData { name, span });
+    let mut scope = ModuleScope::new(module);
+    let mut diagnostics = Vec::new();
+
+    for node in child_nodes(root) {
+        let Some(head) = DeclHead::from_node(node) else {
+            continue;
+        };
+        // A malformed declaration (no name token) was already diagnosed by the
+        // parser; skip it rather than cascade a second error.
+        let Some(name_tok) = head.name() else {
+            continue;
+        };
+        let sym = interner.intern(name_tok.text(src));
+        let item = alloc_item(&head, sym, name_tok.span, interner);
+        let entry = SymbolEntry {
+            name: sym,
+            name_span: name_tok.span,
+            item,
+            vis: Visibility::Private,
+            has_header: false,
+            has_impl: true,
+        };
+        if let Err(conflict) = scope.insert(entry) {
+            diagnostics.push(duplicate_decl(&conflict, name_tok.span, interner));
+        }
+    }
+
+    CollectedModule { scope, diagnostics }
+}
+
+/// Find the module's name from its `mod Name` header. A file whose header is
+/// missing or unnamed (the parser already diagnosed it) gets the empty name;
+/// the module handle still allocates so collection proceeds.
+fn module_name(root: &SyntaxNode, src: &str, interner: &mut Interner) -> (Symbol, Span) {
+    for node in child_nodes(root) {
+        if let Some(header) = ModuleHeader::from_node(node) {
+            return match header.name() {
+                Some(tok) => (interner.intern(tok.text(src)), tok.span),
+                None => (interner.intern(""), node.span),
+            };
+        }
+    }
+    (interner.intern(""), root.span)
+}
+
+/// Allocate the handle for a declaration and wrap it as an [`ItemRef`].
+/// `record` and `data` are both types; `fn` and `const` get their own arenas.
+fn alloc_item(head: &DeclHead, name: Symbol, span: Span, interner: &mut Interner) -> ItemRef {
+    match head {
+        DeclHead::Record(_) | DeclHead::Data(_) => {
+            ItemRef::Type(interner.alloc_type(TypeData { name, span }))
+        }
+        DeclHead::Fn(_) => ItemRef::Fn(interner.alloc_fn(FnData { name, span })),
+        DeclHead::Const(_) => ItemRef::Const(interner.alloc_const(ConstData { name, span })),
+    }
+}
+
+/// Build the E0304 diagnostic: a primary error on the duplicate declaration
+/// plus a "first declared here" label on the original.
+fn duplicate_decl(conflict: &Conflict, duplicate_span: Span, interner: &Interner) -> Diagnostic {
+    let name = interner.resolve(conflict.name);
+    Diagnostic::error(
+        "E0304",
+        format!("duplicate top-level declaration `{name}`"),
+        duplicate_span,
+    )
+    .with_label(
+        conflict.existing_span,
+        format!(
+            "`{name}` first declared here as a {kind}",
+            kind = conflict.existing_kind
+        ),
+    )
+}
+
+/// The direct node children of `node`, skipping terminal tokens (trivia,
+/// keywords, punctuation).
+fn child_nodes(node: &SyntaxNode) -> impl Iterator<Item = &SyntaxNode> {
+    node.children.iter().filter_map(|child| match child {
+        SyntaxChild::Node(n) => Some(n.as_ref()),
+        SyntaxChild::Token(_) => None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ck_lex::lex;
+    use ck_parser::parse;
+    use ck_span::FileId;
+
+    fn collect(src: &str) -> (CollectedModule, Interner) {
+        let file = FileId(0);
+        let parsed = parse(file, lex(file, src));
+        let mut interner = Interner::new();
+        let collected = collect_module(&parsed.tree, src, &mut interner);
+        (collected, interner)
+    }
+
+    #[test]
+    fn collects_each_decl_kind_into_one_flat_scope() {
+        let src =
+            "mod M\n\nrecord R { x: Int }\n\ndata D { A, B }\n\nconst K: Int = 1;\n\nfn f() {}\n";
+        let (collected, mut interner) = collect(src);
+
+        assert!(
+            collected.diagnostics.is_empty(),
+            "clean module: {:?}",
+            collected.diagnostics
+        );
+        assert_eq!(
+            collected.scope.len(),
+            4,
+            "R, D, K, f — header is not an entry"
+        );
+
+        let item_of = |interner: &mut Interner, name: &str| {
+            collected
+                .scope
+                .lookup(interner.intern(name))
+                .map(|e| e.item)
+        };
+        assert!(matches!(
+            item_of(&mut interner, "R"),
+            Some(ItemRef::Type(_))
+        ));
+        assert!(matches!(
+            item_of(&mut interner, "D"),
+            Some(ItemRef::Type(_))
+        ));
+        assert!(matches!(
+            item_of(&mut interner, "K"),
+            Some(ItemRef::Const(_))
+        ));
+        assert!(matches!(item_of(&mut interner, "f"), Some(ItemRef::Fn(_))));
+    }
+
+    #[test]
+    fn duplicate_top_level_name_fires_e0304_naming_both() {
+        // A `record` and a `const` sharing a name: flat namespace, so the
+        // second collides regardless of kind.
+        let src = "mod M\n\nrecord Thing { x: Int }\n\nconst Thing: Int = 1;\n";
+        let (collected, _) = collect(src);
+
+        assert_eq!(collected.diagnostics.len(), 1);
+        let diag = &collected.diagnostics[0];
+        assert_eq!(diag.code, "E0304");
+        assert_eq!(diag.labels.len(), 1, "names the original location");
+        // Primary points at the duplicate (the const), label at the original
+        // (the record), which therefore comes earlier in the source.
+        assert!(diag.labels[0].span.start < diag.span.start);
+
+        let rendered = ck_diag::render(diag, "/src/M.ck");
+        assert!(
+            rendered.contains("duplicate top-level declaration `Thing`"),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("`Thing` first declared here as a type"),
+            "{rendered}"
+        );
+    }
+
+    #[test]
+    fn malformed_decl_without_name_is_skipped_not_cascaded() {
+        // `fn` with no name — the parser emits its own diagnostic; the
+        // resolver must neither panic nor add a spurious one.
+        let src = "mod M\n\nfn () {}\n";
+        let (collected, _) = collect(src);
+        assert!(collected.diagnostics.is_empty());
+        assert_eq!(collected.scope.len(), 0);
+    }
+}

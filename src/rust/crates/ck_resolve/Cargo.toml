@@ -12,5 +12,12 @@ ck_syntax = { path = "../ck_syntax" }
 ck_hir = { path = "../ck_hir" }
 ck_diag = { path = "../ck_diag" }
 
+# Test-only: the collect-walk tests resolve against real parser output rather
+# than hand-built CSTs. Dev-deps are not part of the runtime dependency graph
+# (architecture.rs R1 reads `[dependencies]` only).
+[dev-dependencies]
+ck_lex = { path = "../ck_lex" }
+ck_parser = { path = "../ck_parser" }
+
 [lints]
 workspace = true

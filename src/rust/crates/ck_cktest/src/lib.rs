@@ -18,8 +18,10 @@
 use std::fmt;
 
 use ck_diag::render as render_diag;
+use ck_hir::Interner;
 use ck_lex::{lex, render_tokens};
 use ck_parser::parse as parse_source;
+use ck_resolve::collect_module;
 use ck_span::FileId;
 use ck_syntax::render_cst;
 
@@ -259,6 +261,9 @@ pub fn render(test: &CkTest) -> RenderedSections {
     let mut tokens = String::new();
     let mut cst = String::new();
     let mut diagnostics = String::new();
+    // One interner spans the whole fixture: pages share a project-global handle
+    // space, mirroring how a real build resolves a module set (slice N1).
+    let mut interner = Interner::new();
 
     for (idx, page) in test.pages.iter().enumerate() {
         // A single fixture has well under `u32::MAX` pages; the cast is
@@ -285,6 +290,15 @@ pub fn render(test: &CkTest) -> RenderedSections {
         cst.push_str(&render_cst(&parse_out.tree, &page.source));
 
         for diag in &parse_out.diagnostics {
+            diagnostics.push_str(&render_diag(diag, &page.path));
+        }
+
+        // Name resolution (collect pass): builds the module's symbol table and
+        // surfaces resolution diagnostics (E0304 duplicate declaration). It
+        // runs even when parsing erred — collect skips malformed declarations,
+        // so it never cascades a second error onto a parse failure.
+        let resolved = collect_module(&parse_out.tree, &page.source, &mut interner);
+        for diag in &resolved.diagnostics {
             diagnostics.push_str(&render_diag(diag, &page.path));
         }
     }

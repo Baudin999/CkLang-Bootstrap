@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Phase** | Foundation |
-| **Status** | ⏳ in progress — substrate (ids + `Interner` + flat `ModuleScope`) landed in `ck_hir` with tests; the `ck_resolve` walk that populates it from source is the next step (see [Landed](#the-per-module-symbol-table)) |
+| **Status** | ✅ landed — substrate in `ck_hir`, the `ck_resolve` collect walk (via a `ck_syntax` declaration-head projection), and E0304 with golden fixtures. Header/impl merge deferred to the two-file loader (see [Landed](#the-per-module-symbol-table)) |
 | **Depends on** | — (first resolution slice) |
 | **Produces** | HIR node shape; the handle interner; the per-module symbol table |
 | **Parser prerequisite** | top-level declarations — `record`/`data`/`fn`/`trait`/`impl`/`const`/`effect`/`test`/provider/`actor` (slices 5–9, 25–29, all landed) |
@@ -100,7 +100,12 @@ Built in two phases per module, before any body resolves — this two-phase stru
 
 *Smallest-vertical note:* the first landing can target a single-file module (collect + duplicate-detect) and add the header/impl merge as the immediately following step within N1. Splitting it out is a sequencing call for landing time, not a design change.
 
-**Landed.** The substrate — id newtypes, the `Interner` (string dedup + module/type/fn/const arenas), and the flat `ModuleScope` with `insert`/`lookup`/`lookup_mut` and the `Conflict` return — is in `ck_hir` (`src/rust/crates/ck_hir/src/lib.rs`) with unit tests. The AST walk that *populates* the scope from real source (in `ck_resolve`, needing the `ck_syntax` declaration-head projection) is the next step.
+**Landed.** Two commits:
+
+1. *Substrate* — id newtypes, the `Interner` (string dedup + module/type/fn/const arenas), and the flat `ModuleScope` with `insert`/`lookup`/`lookup_mut` and the `Conflict` return — in `ck_hir` (`src/rust/crates/ck_hir/src/lib.rs`) with unit tests.
+2. *Collect walk* — `ck_syntax::ast` projects the declaration heads (`DeclHead` + `RecordDecl`/`DataDecl`/`FnDecl`/`ConstDecl`/`ModuleHeader`, name = first direct `Ident` token); `ck_resolve::collect_module` walks a `SourceFile`, interns names, allocates handles, and builds the `ModuleScope`, emitting **E0304** (a primary span on the duplicate plus a "first declared here" label on the original — a minimal secondary-label form added to `ck_diag`). Wired into `ck_cktest::render`, with golden fixtures `tests/resolve/symbol_table.cktest` (clean four-kind module) and `tests/resolve/duplicate_decl.cktest` (the error).
+
+**Remaining N1 step.** The header/impl merge (`lookup_mut` flipping `has_impl` for a `.ckh`/`.ck` pair) is unreachable until a two-file module loader exists; the collect walk treats each file as single-file and records declarations as impl-side (`has_impl`, private). The merge follows the loader.
 
 ## Blocked on
 

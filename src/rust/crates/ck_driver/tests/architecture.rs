@@ -31,7 +31,15 @@ use std::path::{Path, PathBuf};
 const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     (
         "ck_cktest",
-        &["ck_diag", "ck_lex", "ck_parser", "ck_span", "ck_syntax"],
+        &[
+            "ck_diag",
+            "ck_hir",
+            "ck_lex",
+            "ck_parser",
+            "ck_resolve",
+            "ck_span",
+            "ck_syntax",
+        ],
     ),
     ("ck_db", &[]),
     ("ck_diag", &["ck_span"]),

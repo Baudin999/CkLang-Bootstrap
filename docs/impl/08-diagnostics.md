@@ -1,6 +1,6 @@
 # Diagnostics
 
-The diagnostic registry and its rendering. Every error the compiler emits has a **stable code** (`E####`), a one-line message, and a span; codes are part of the public surface and are golden-tested per [../principles.md#quality-rules-non-negotiable](../principles.md#quality-rules-non-negotiable). This doc owns two things: the **code-block scheme** (below, locked) and — as later slices land — the per-code registry. Rendering, source-line excerpts, "did you mean" suggestions, and multi-label diagnostics are slice-2+ work, scaffolded here but not yet specified (the `ck_diag` crate keeps the same note).
+The diagnostic registry and its rendering. Every error the compiler emits has a **stable code** (`E####`), a one-line message, and a span; codes are part of the public surface and are golden-tested per [../principles.md#quality-rules-non-negotiable](../principles.md#quality-rules-non-negotiable). This doc owns two things: the **code-block scheme** (below, locked) and — as later slices land — the per-code registry. A minimal **secondary-label** form (a primary span plus zero or more "note" spans, e.g. "first declared here") landed in slice N1 for E0304, which must name both a duplicate declaration and the original. Richer rendering — source-line excerpts, caret underlines, "did you mean" suggestions — remains slice-2+ work, scaffolded here but not yet specified (the `ck_diag` crate keeps the same note).
 
 ## The code-block scheme
 
@@ -43,17 +43,17 @@ The authoritative per-code list for the **syntax** block (`E0001`–`E0115`) liv
 | `E0301` | resolution | unresolved name / module reference | N3 / N4 *(reserved)* |
 | `E0302` | resolution | name not in header (private access from outside) | N4 *(reserved)* |
 | `E0303` | resolution | wrong-kind reference (type vs. value position) | N4 *(reserved)* |
-| `E0304` | resolution | **duplicate top-level declaration** (same name + kind twice in one file's header or impl) | [N1](resolution/N1-hir-symbol-table.md) |
+| `E0304` | resolution | **duplicate top-level declaration** (a name declared twice in one module, regardless of kind — the flat namespace) | [N1](resolution/N1-hir-symbol-table.md) |
 | `E0401` | header/impl | header declaration without a matching impl | N5 *(reserved)* |
 | `E0402` | header/impl | impl-public declaration absent from header | N5 *(reserved)* |
 | `E0403` | header/impl | header/impl signature mismatch | N5 *(reserved)* |
 | `E0501` | effects | effect `Name` declared in two places (project-global uniqueness) | [N2](resolution/N2-effect-uniqueness.md) |
 | `E0601` | modules | module dependency cycle | N4 *(reserved)* |
 
-*Reserved* rows fix the number and meaning now (the resolution docs already reference them); the row moves to a normal registered entry — with its golden fixture — when the slice lands. `E0304` is the first code this scheme registers, landing with [N1](resolution/N1-hir-symbol-table.md).
+*Reserved* rows fix the number and meaning now (the resolution docs already reference them); the row moves to a normal registered entry — with its golden fixture — when the slice lands. `E0304` is the first code this scheme registers: it landed with [N1](resolution/N1-hir-symbol-table.md), carrying a secondary label that names the original declaration, and golden fixtures at `tests/resolve/duplicate_decl.cktest` (the error) and `tests/resolve/symbol_table.cktest` (a clean four-kind module).
 
 ## Planned (not yet scaffolded)
 
-- **Rendering** beyond the slice-1 single-line form — source-line excerpts, caret underlines, multi-label spans.
+- **Rendering** beyond the current form — source-line excerpts and caret underlines. (Secondary "note" label spans landed minimally in N1; a richer multi-label layout is the remaining work.)
 - **Suggestion mining** — "did you mean", nearest-name lookup, fix-its.
 - **A generated registry check** — a test that every `E####` string in the code base has a row here and a golden fixture, and vice versa. This is the gate that makes the registry a real contract rather than prose; it lands once the analysis-stage codes start accumulating.

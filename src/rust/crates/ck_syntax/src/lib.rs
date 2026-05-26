@@ -18,6 +18,9 @@
 //! The builder is push-style — the parser calls into it as it advances —
 //! so the parser stays free of tree-construction bookkeeping.
 
+mod ast;
+pub use ast::{ConstDecl, DataDecl, DeclHead, FnDecl, ModuleHeader, NameToken, RecordDecl};
+
 use ck_lex::{SyntaxKind, Token};
 use ck_span::{BytePos, FileId, Span};
 

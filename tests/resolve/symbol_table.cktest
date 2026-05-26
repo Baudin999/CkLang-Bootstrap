@@ -1,0 +1,150 @@
+# page: /src/Catalog.ck
+
+mod Catalog
+
+record Product { sku: Int }
+
+data Availability { InStock, OutOfStock }
+
+const MAX_ITEMS: Int = 100;
+
+fn restock() {}
+
+# expected: tokens
+
+/src/Catalog.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..11]   Ident         "Catalog"
+  [11..12]   Newline       "\n"
+  [12..13]   Newline       "\n"
+  [13..19]   Record        "record"
+  [19..20]   Whitespace    " "
+  [20..27]   Ident         "Product"
+  [27..28]   Whitespace    " "
+  [28..29]   LBrace        "{"
+  [29..30]   Whitespace    " "
+  [30..33]   Ident         "sku"
+  [33..34]   Colon         ":"
+  [34..35]   Whitespace    " "
+  [35..38]   Ident         "Int"
+  [38..39]   Whitespace    " "
+  [39..40]   RBrace        "}"
+  [40..41]   Newline       "\n"
+  [41..42]   Newline       "\n"
+  [42..46]   Data          "data"
+  [46..47]   Whitespace    " "
+  [47..59]   Ident         "Availability"
+  [59..60]   Whitespace    " "
+  [60..61]   LBrace        "{"
+  [61..62]   Whitespace    " "
+  [62..69]   Ident         "InStock"
+  [69..70]   Comma         ","
+  [70..71]   Whitespace    " "
+  [71..81]   Ident         "OutOfStock"
+  [81..82]   Whitespace    " "
+  [82..83]   RBrace        "}"
+  [83..84]   Newline       "\n"
+  [84..85]   Newline       "\n"
+  [85..90]   Const         "const"
+  [90..91]   Whitespace    " "
+  [91..100]   Ident         "MAX_ITEMS"
+  [100..101]   Colon         ":"
+  [101..102]   Whitespace    " "
+  [102..105]   Ident         "Int"
+  [105..106]   Whitespace    " "
+  [106..107]   Eq            "="
+  [107..108]   Whitespace    " "
+  [108..111]   IntLit        "100"
+  [111..112]   Semicolon     ";"
+  [112..113]   Newline       "\n"
+  [113..114]   Newline       "\n"
+  [114..116]   Fn            "fn"
+  [116..117]   Whitespace    " "
+  [117..124]   Ident         "restock"
+  [124..125]   LParen        "("
+  [125..126]   RParen        ")"
+  [126..127]   Whitespace    " "
+  [127..128]   LBrace        "{"
+  [128..129]   RBrace        "}"
+  [129..130]   Newline       "\n"
+  [130..130]   Eof
+
+# expected: cst
+
+/src/Catalog.ck:
+SourceFile [0..130]
+  ModuleHeader [0..11]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..11]   Ident         "Catalog"
+  [11..12]   Newline       "\n"
+  [12..13]   Newline       "\n"
+  RecordDecl [13..40]
+    [13..19]   Record        "record"
+    [19..20]   Whitespace    " "
+    [20..27]   Ident         "Product"
+    [27..28]   Whitespace    " "
+    [28..29]   LBrace        "{"
+    [29..30]   Whitespace    " "
+    RecordField [30..38]
+      [30..33]   Ident         "sku"
+      [33..34]   Colon         ":"
+      [34..35]   Whitespace    " "
+      TypeExpr [35..38]
+        TypePath [35..38]
+          [35..38]   Ident         "Int"
+    [38..39]   Whitespace    " "
+    [39..40]   RBrace        "}"
+  [40..41]   Newline       "\n"
+  [41..42]   Newline       "\n"
+  DataDecl [42..83]
+    [42..46]   Data          "data"
+    [46..47]   Whitespace    " "
+    [47..59]   Ident         "Availability"
+    [59..60]   Whitespace    " "
+    [60..61]   LBrace        "{"
+    [61..62]   Whitespace    " "
+    DataVariant [62..70]
+      [62..69]   Ident         "InStock"
+      [69..70]   Comma         ","
+    [70..71]   Whitespace    " "
+    DataVariant [71..81]
+      [71..81]   Ident         "OutOfStock"
+    [81..82]   Whitespace    " "
+    [82..83]   RBrace        "}"
+  [83..84]   Newline       "\n"
+  [84..85]   Newline       "\n"
+  ConstDecl [85..112]
+    [85..90]   Const         "const"
+    [90..91]   Whitespace    " "
+    [91..100]   Ident         "MAX_ITEMS"
+    [100..101]   Colon         ":"
+    [101..102]   Whitespace    " "
+    TypeExpr [102..105]
+      TypePath [102..105]
+        [102..105]   Ident         "Int"
+    [105..106]   Whitespace    " "
+    [106..107]   Eq            "="
+    Literal [107..111]
+      [107..108]   Whitespace    " "
+      [108..111]   IntLit        "100"
+    [111..112]   Semicolon     ";"
+  [112..113]   Newline       "\n"
+  [113..114]   Newline       "\n"
+  FnDecl [114..129]
+    [114..116]   Fn            "fn"
+    [116..117]   Whitespace    " "
+    [117..124]   Ident         "restock"
+    ParamList [124..126]
+      [124..125]   LParen        "("
+      [125..126]   RParen        ")"
+    Block [126..129]
+      [126..127]   Whitespace    " "
+      [127..128]   LBrace        "{"
+      [128..129]   RBrace        "}"
+  [129..130]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

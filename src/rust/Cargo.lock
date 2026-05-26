@@ -296,8 +296,10 @@ name = "ck_cktest"
 version = "0.0.0"
 dependencies = [
  "ck_diag",
+ "ck_hir",
  "ck_lex",
  "ck_parser",
+ "ck_resolve",
  "ck_span",
  "ck_syntax",
 ]
@@ -398,6 +400,8 @@ version = "0.0.0"
 dependencies = [
  "ck_diag",
  "ck_hir",
+ "ck_lex",
+ "ck_parser",
  "ck_span",
  "ck_syntax",
 ]
