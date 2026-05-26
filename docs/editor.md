@@ -43,11 +43,11 @@ The editor binary is `ck edit`. What `ck edit` actually does is launch a CkLang 
    │  └───────────────────────────┘  │    
    │                                 │    
    │  Providers (Rust FFI boundary): │    
-   │    Render <- egui shell         │    
-   │    File   <- posix              │    
-   │    Net    <- tokio              │    
-   │    Compiler <- ck_analysis lib  │    
-   │    Inspect <- runtime protocol  │    
+   │    Render ←  egui shell         │    
+   │    File   ←  posix              │    
+   │    Net    ←  tokio              │    
+   │    Compiler ←  ck_analysis lib  │    
+   │    Inspect ←  runtime protocol  │    
    │                                 │    
    └─────────────────────────────────┘    
                   ↕                       

@@ -259,17 +259,12 @@ There are no `use` imports. Every cross-module reference is fully qualified by i
 mod Main
 
 actor Main {
-  uses {
-    File <- Providers::PosixFile
-    Log  <- Providers::StdoutLog
-  }
-
   spawn() -> Unit effect File, Log {
     parts = Parser::split::<Int>("1,2,3", ',')
     Log::info(parts.show())
   }
 
-  test { spawn() {} }
+  test {}
 }
 ```
 

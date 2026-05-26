@@ -35,7 +35,7 @@ Five slices, global **#30–#34**. The full table with gating fixtures lives in 
 
 "Full" name resolution stops at two points that no current work removes — detailed in [resolution/README.md](resolution/README.md#the-two-deferred-walls):
 
-1. **Provider / capability binding (the DI graph).** The binding algorithm is open; slice 29 dropped per-actor `uses { … }` for a callee-driven model. Needed only at runtime **R6**. The resolver still resolves effect *references* to `EffectId + OpId`; only *which provider binds* is deferred.
+1. **Provider / capability binding (the DI graph).** Slice 29 dropped per-actor `uses { … }` for a callee-driven model. The binding *algorithm* is now settled (concrete-provider-or-interface + tree-search + a `config.{env}.ck` tie-break — see [resolution/README.md](resolution/README.md#the-two-deferred-walls) and [../effects.md](../effects.md#resolving-an-effect-to-a-provider)); only its *implementation* is deferred, to runtime **R6**. The resolver still resolves effect *references* to `EffectId + OpId`; only *which provider binds* is deferred.
 2. **Method-call sugar** (`p.show()` → `Show::show(p)`) needs type info — it interleaves with the type checker.
 
 ## What's locked / what's open

@@ -69,23 +69,13 @@ Effect declarations may overload op names; user-level functions cannot. See [syn
 
 **This carve-out is single-use.** The only standard-effect operation that uses it is `Panic::raise` (with and without `cause`). No other standard effect overloads; new effect declarations should avoid overloads unless the same-name-different-signature reading is as obvious as it is for `raise`. The carve-out is not a general capability — it is a named exception preserved for one specific shape.
 
-### The `Meta` effect and implicit default binding
+### The `Meta` effect and its default provider
 
-The runtime ships one effect — `Meta` (see [principles.md](principles.md#the-two-substrate-runtime)) — that is implicitly bound to its runtime default provider (`RuntimeMeta`) in every actor's `uses { ... }` block. Asserts and `Panic::raise` desugar into `Meta::emit(...)` calls plus conditional control transfer; without the implicit binding, every actor would need explicit `uses { Meta <- RuntimeMeta }` boilerplate.
+The runtime ships one effect — `Meta` (see [principles.md](principles.md#the-two-substrate-runtime)) — with a **built-in default provider**, `RuntimeMeta`. Asserts and `Panic::raise` desugar into `Meta::emit(...)` calls plus conditional control transfer, so every program emits to `Meta`. Because the default is built in, `Meta` resolves with zero configuration: unlike other effects, you need not name a `Meta` provider anywhere for it to work.
 
-Override by declaring the binding explicitly:
+To route `Meta` elsewhere — e.g. to a `HoneycombMeta` provider — name it in the environment's config (`Meta <- HoneycombMeta`). As with every effect, that choice is made once per environment, never per actor (see [Resolving an effect to a provider](#resolving-an-effect-to-a-provider)); there is no per-actor `Meta` binding.
 
-```
-actor Main {
-  uses {
-    Meta <- HoneycombMeta            // explicit override of the default
-    File <- Providers::PosixFile
-  }
-  ...
-}
-```
-
-`Meta` is the only effect with implicit default binding. All other effects must be bound explicitly in `uses`.
+`Meta` is the only effect with a **built-in** default provider, so it resolves even with no implementation of your own in the build. Every other effect resolves by the rules in [Resolving an effect to a provider](#resolving-an-effect-to-a-provider): its sole implementation when there is one, or the provider the environment's config selects when several exist.
 
 ## Using effects
 
@@ -215,9 +205,7 @@ fn exists(p: Path) -> Bool { ... }
 fn list(dir: Path) -> List<Path> or FileErr { ... }
 ```
 
-Production binaries use real providers (`PosixFile`, `TcpNet`, ...). Tests use the bundled `test` block plus any custom provider named in a test's parameters. Actors bind providers explicitly via their `uses { ... }` blocks — see [actors.md](actors.md#uses--binding-effects-to-providers).
-
-**Effects declare the contract; modules provide the implementation.** Effect names are resolved project-globally (see "Name uniqueness" below); the provider-binding algorithm is still open — see [open-questions.md](open-questions.md).
+Production binaries use real providers (`PosixFile`, `TcpNet`, ...). Tests use the bundled `test` block plus any custom provider named in a test's parameters. **Effects declare the contract; modules (or actors) provide the implementation;** how a function's row resolves to one is ["Resolving an effect to a provider"](#resolving-an-effect-to-a-provider) below.
 
 ### Module providers vs actor providers
 
@@ -227,6 +215,52 @@ Providers come in two forms, depending on whether the implementation needs runti
 - **`actor X provides Effect`** — providers that need their own state, mailbox, or supervision. The actor *is* the provider; effect operations dispatch into the actor's logic. Examples: `actor RuntimeMeta provides Meta` (the meta-supervisor holds subscription tables and a buffer; see [meta-substrate.md](meta-substrate.md)), in-memory caches with eviction, connection pools.
 
 Use `mod` when the provider could be a free function with no observable state; use `actor` when the provider's correctness depends on private state or message ordering.
+
+## Resolving an effect to a provider
+
+An effect name in a function's row is either the **interface** or a **concrete provider**. The two resolve differently — but neither is hidden. CkLang never silently picks an implementation for you.
+
+**Name a concrete provider directly.** The most explicit form names the implementation in the row:
+
+```
+fn announce(line: String) -> Unit effect StdoutLog {
+  StdoutLog::info(line)
+}
+```
+
+`StdoutLog` *is* the implementation (`mod StdoutLog provides Log`). There is nothing to bind and no config to write — the provider is named at the call site, and the code is pinned to it.
+
+**Name the interface and let resolution pick.** The abstract form names the effect:
+
+```
+fn announce(line: String) -> Unit effect Log {
+  Log::info(line)
+}
+```
+
+The compiler resolves `Log` by searching every `mod`/`actor … provides Log` in the build target:
+
+- **Exactly one** implementation → it is used. Deterministic, no config needed.
+- **Two or more** (e.g. `StdoutLog` and `FileLog`) → a **resolution error**, unless the active environment's config picks one.
+- **Zero** → an error: the interface has no production implementation.
+
+There is no case where the compiler chooses among several on its own. Resolution is forced (one impl), explicit (config), or a compile error — never a silent default.
+
+**Config is the per-environment tie-breaker.** When several providers implement one interface, `config.{env}.ck` says which to inject in that environment:
+
+```
+// config.prod.ck
+config {
+  Log <- FileLog       // among { StdoutLog, FileLog }, prod writes to a file
+  Sql <- PgClient      // among { SqliteEngine, PgClient }, prod talks to a server
+}
+```
+
+`Effect <- Provider` reads "inject this provider for this interface, in this environment." It exists *only* to resolve the multiple-implementations case — an interface with a single implementation is never listed, because there is nothing to choose. The binding is per environment, never per actor, so within one environment an effect name still means exactly one implementation everywhere — preserving the anti-implementation-polymorphism guarantee that [name uniqueness](#name-uniqueness) makes across the program. (This is the binding that replaced the removed per-actor `uses { Effect <- Provider }` slot; see [actors.md](actors.md#effects-are-resolved-callee-driven).)
+
+**Testing is implicit and routes through the interface.** A `mod StdoutLog provides Log` carries **no mock of its own** — `Log`'s `test {}` block is the mock for *everything* that resolves to `Log`. A test of code using either `effect Log` or `effect StdoutLog` exercises `Log`'s mock automatically: no `config.test.ck`, no binding, nothing to wire. (A provider still writes its own `test fn`s to cover its own surface — `StdoutLog` proving it really reaches stdout — but for *consumers* it inherits the interface's mock.)
+
+The tree-search-plus-config resolution above is the binding algorithm. Its *implementation* is deferred to runtime milestone R6 (see [open-questions.md](open-questions.md)); the design is settled.
 
 ## Effects that compose — encapsulation
 

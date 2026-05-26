@@ -364,9 +364,10 @@ the `SqliteTodoStore provides TodoStore` provider, not in the todo app.
   (`:title`) binding is a likely addition.
 - **`Row` accessor ergonomics.** Decoding via `match row.cells[...]` is verbose;
   a typed-accessor or row-to-record derivation is a candidate for the design pass.
-- **Connection configuration.** How a provider learns its DSN/credentials
-  (infra-as-code config vs `spawn` args) follows the
-  [infra-as-code provider-binding](../open-questions.md) work.
+- **Connection configuration.** Provider *selection* is settled (config's
+  `Sql <- PgClient` — see [../effects.md](../effects.md#resolving-an-effect-to-a-provider));
+  how a selected provider then learns its DSN/credentials (config *values* vs
+  `spawn` args) is still open.
 - **`Async` dependency for server providers.** The composed-provider shape
   above depends on `Async`, still `Pending` ([effect_async.md](effect_async.md)).
   The embedded floor provider does not, which is why it ships first.

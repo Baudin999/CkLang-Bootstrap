@@ -64,7 +64,7 @@ The `{id}`-style placeholders inside `http`-slot paths are a `Path::matches` lib
 
 ## Production provider
 
-`mod TcpNet provides Net` (or similar) is the expected production provider. Like all standard effects, the project may have exactly one production provider in scope (see [../effects.md](../effects.md#name-uniqueness)).
+`mod TcpNet provides Net` (or similar) is the expected production provider. An effect may have several implementations in the build; a function row naming the `Net` interface resolves to the sole one, or to the provider the environment's config selects when several exist (see [../effects.md](../effects.md#resolving-an-effect-to-a-provider)).
 
 ## See also
 

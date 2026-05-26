@@ -23,7 +23,7 @@ The full sketch will likely include:
 - **Typed range operations** for each integer width and for floats.
 - **Sample from a list** — pick one element uniformly.
 - **Shuffle a list** — Fisher-Yates.
-- **Cryptographic** vs **non-cryptographic** distinction. Likely two providers: `mod CryptoRand provides Rand` and `mod XorShiftRand provides Rand`, with the same effect surface. The choice is made at the `uses { Rand <- … }` binding.
+- **Cryptographic** vs **non-cryptographic** distinction. Likely two providers: `mod CryptoRand provides Rand` and `mod XorShiftRand provides Rand`, with the same effect surface. Which one a given environment resolves `Rand` to is selected once by infra-as-code config, not per actor.
 - **Seeding.** A seedable mock for testing — the bundled `test` block needs `seed fn set_seed(s: u64)`.
 
 Exact surface lands in the stdlib design pass.

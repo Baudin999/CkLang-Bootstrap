@@ -4,7 +4,7 @@ Actors are the unit of execution in CkLang. Every program is a hierarchy of acto
 
 This is a strong architectural commitment, taken because:
 
-- All non-pure code runs inside an actor; that is where effect providers are bound.
+- All non-pure code runs inside an actor — the execution context the runtime supplies effect providers to.
 - Concurrency is structured by construction — no detached threads, no orphaned tasks.
 - Failure isolation comes for free: a crashing actor does not take its siblings down.
 - HTTP, observability, and supervision are first-class language concerns, not framework concerns.
@@ -16,7 +16,6 @@ An actor is a typed bag of named slots. The runtime introspects which slots an a
 | Slot | Purpose | Required? |
 |---|---|---|
 | `state { ... }` | Per-actor state, same shape as in [effects](effects.md) | optional |
-| `uses { ... }` | Bind effects to providers for this actor's execution context | required if effects are used |
 | `spawn(...) -> Unit` | One-time initializer | required |
 | `receive<T>(msg) { ... }` | Typed mailbox handler — one block per accepted message type | optional |
 | `http(path, req) -> Response` | HTTP endpoint handler | optional |
@@ -66,27 +65,19 @@ The lifetime framework is fixed; these three sub-questions are the remaining sur
 
 ```
 actor HelloWorld {
-  uses { Log <- StdoutLog }
-
   spawn() -> Unit effect Log {
     Log::info("Hello, world")
   }
 
-  test {
-    spawn() {}
-  }
+  test {}
 }
 
 actor Main {
-  uses { Log <- StdoutLog }
-
   spawn() -> Unit {
     HelloWorld::spawn()
   }
 
-  test {
-    spawn() {}
-  }
+  test {}
 }
 ```
 
@@ -118,21 +109,24 @@ actor  Counter { state { count: Int = 0 } ; ... }   // mutable: count = count + 
 
 The carve-out exists because actors are isolation boundaries — mutation is bounded by the actor's mailbox semantics (one receive at a time), so it's race-free by construction. Outside an actor (in records, in module-level data, in mock `state` blocks within `test { }`, which follow the same actor-style mutability rule), values are immutable. The single mutability rule across the language: **state fields inside an actor (or effect/actor `test` mock) may be reassigned; everything else is immutable, use `with`.**
 
-## `uses` — binding effects to providers
+## Effects are resolved callee-driven
+
+An actor does **not** declare or bind the effects it uses. Its effect set is *computed*: read off the effect rows of its slots (`spawn` / `receive` / `http` / `despawn`) and everything they transitively call. If `spawn` calls a function declaring `effect Log`, the actor needs `Log` — without restating it.
 
 ```
 actor Counter {
-  uses {
-    Log  <- StdoutLog
-    Time <- SystemTime
+  state { count: Int = 0 }
+
+  spawn() -> Unit effect Log, Time {   // the effect set is on the slots, not a uses block
+    count = count + 1
+    Log::info("started at " + Time::now().show())
   }
-  ...
 }
 ```
 
-Each line binds an effect to one of its providers (a `mod X provides Y` module). The runtime routes effect operations called inside this actor to the bound provider. Each actor declares its own bindings; child actors do not inherit from their spawner.
+*Which* implementation runs is resolved per effect, not per actor. An effect named in a slot's row resolves to its **sole** implementation, or — when several exist (a stdout `Log` vs. a file `Log`) — to the one the environment's `config.{env}.ck` selects. The choice is made once per environment, never per actor, so a single effect name can never mean two implementations in two places. There is no per-actor binding slot; binding, *when there is a choice to make at all*, lives in config via `Effect <- Provider`. The full rules — naming a concrete provider directly vs. naming the interface, the tree-search, and the config tie-breaker — are in [effects.md](effects.md#resolving-an-effect-to-a-provider).
 
-If an actor's slots use effects that are not bound in `uses`, the compiler refuses to link.
+In tests, every effect an actor's slots pull in resolves to the effect's bundled `test { }` mock automatically — no `config.test.ck`, no wiring. To customize a mock without touching production, derive a test-only effect (`effect ExtraTestLog with Log { test { ... } }`) and name it as a test parameter — see [effects.md](effects.md#custom-mocks). The per-actor `uses { Effect <- Provider }` slot was removed; per-environment provider selection is settled (tree-search + config), with implementation deferred to runtime R6 (see [open-questions.md](open-questions.md)).
 
 ## `spawn`
 
@@ -240,7 +234,7 @@ actor Counter {
 
 ## `test`
 
-Every actor must include a `test { ... }` block providing an in-memory implementation. The block mirrors the actor's surface — same slots, same signatures — with deterministic in-memory bodies and `seed fn` helpers for setup/inspection:
+Every actor must include a `test { ... }` block — **no exceptions, `Main` included**. When non-empty, the block provides an in-memory implementation mirroring the actor's surface — same slots, same signatures — with deterministic in-memory bodies and `seed fn` helpers for setup/inspection:
 
 ```
 actor Counter {
@@ -267,6 +261,18 @@ actor Counter {
 }
 ```
 
+**The block is mandatory; richness is not.** A leaf actor — no `state`, and nothing spawns or sends to it, so its mock is never consumed — writes the empty block:
+
+```
+actor Main {
+  spawn() -> Unit effect Log { greet("world") }
+
+  test {}
+}
+```
+
+`test {}` is the whole ceremony. The compiler infers an empty `spawn` and no other slots; you never hand-write the hollow `spawn() {}`. The rule is presence, so no actor can silently ship without a test surface — but *what an actor's behaviour asserts* lives in `test fn`s and depends on the application. For a leaf entry actor like `Main`, the block is empty and the app-specific verification (spawn the flow, assert on the mocked effects) is written as `test fn`s.
+
 `test fn` declarations exercise actors the same way they exercise effects — the actor's `test` impl is wired in automatically. See [effects.md](effects.md#writing-tests).
 
 ## HTTP actors and auto-routing
@@ -280,8 +286,6 @@ Any actor with an `http` slot and a `const path` becomes an HTTP endpoint. The `
 ```
 actor UsersApi {
   const path = "/api/users/*"
-
-  uses { Db <- PostgresDb }
 
   state {}
   spawn() -> Unit {}
@@ -391,8 +395,6 @@ Actors spawn other actors via `Type::spawn(args)`:
 
 ```
 actor Main {
-  uses { Log <- StdoutLog }
-
   spawn() -> Unit {
     Counter::spawn(0)
     HelloWorld::spawn()
@@ -413,7 +415,7 @@ fn double(n: Int) -> Int { n * 2 }
 fn parse_int(s: String) -> Int or ParseErr { ... }
 ```
 
-Effectful functions must be called from an actor whose `uses { ... }` block binds the required providers.
+Effectful functions must be called from within an actor — that is the execution context where effects are provided. The effects an actor needs are computed from its slots' effect rows, not declared (see [Effects are resolved callee-driven](#effects-are-resolved-callee-driven)).
 
 ## Observability — the meta-substrate's first manifestation
 
@@ -427,7 +429,7 @@ Actors emit observability events to the **meta substrate** (see [principles.md](
 - Supervisor restart counts and policy decisions
 - Trace propagation across `send` boundaries (automatic)
 
-These events flow through the same `Meta` effect that asserts and Panic raises use. The runtime ships `RuntimeMeta` as the default `Meta` provider; users substitute their own (`uses { Meta <- HoneycombMeta }`) to route events anywhere.
+These events flow through the same `Meta` effect that asserts and Panic raises use. The runtime ships `RuntimeMeta` as the default `Meta` provider; route events elsewhere by selecting a different `provides Meta` module (e.g. `HoneycombMeta`) in the environment's config — applied per environment, not per actor.
 
 What actually emits depends on the runtime mode:
 

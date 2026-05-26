@@ -31,15 +31,15 @@ The compiler classifies each actor into one of three lowerings, from cheapest to
 
 The classification is **compiler-inferred** from observable properties, with `spawn` as the explicit "I want this to run concurrently" signal. This maps onto the surface distinction the language already has:
 
-- A `uses`-bound provider invoked via `Effect::op(...)` is a synchronous request-reply → **Native leaf** or **Synchronous local**.
+- A provider invoked synchronously via `Effect::op(...)` (the provider this effect resolves to for this build) is a request-reply → **Native leaf** or **Synchronous local**.
 - A `spawn`ed actor you `send` to is independent → **Concurrent**.
 
-Because `uses` binds the provider *at compile time* (see [effects.md](effects.md)), the compiler knows the concrete provider at every call site, so it knows that provider's lowering. `Time::now` lowers to `clock_gettime` with no message, no mailbox, no scheduling hop — and the source still reads as an ordinary effect call.
+Because each effect resolves to exactly one provider for a given build — its sole implementation, or the one the environment's config selects (see [effects.md](effects.md#resolving-an-effect-to-a-provider)) — the compiler knows the concrete provider at every call site, so it knows that provider's lowering. `Time::now` lowers to `clock_gettime` with no message, no mailbox, no scheduling hop — and the source still reads as an ordinary effect call.
 
 ### What the taxonomy buys
 
 - **Go-speed is reconciled with "everything is an actor."** You pay mailbox + scheduler cost *only* for the Concurrent tier. The uniform model has zero overhead where there is no concurrency.
-- **Cost stays predictable from source.** The lowering is a function of the statically-known provider, not of hidden runtime state. An AI (or human) reading the call site can resolve the binding to the provider declaration and know whether a call is a syscall or a real message.
+- **Cost stays predictable from source.** The lowering is a function of the statically-known provider, not of hidden runtime state. An AI (or human) reading the call site can resolve the effect to the provider declaration it binds — directly named, the sole implementation, or the config-selected one — and know whether a call is a syscall or a real message.
 - **Replay scope shrinks.** Only Concurrent actors introduce scheduling non-determinism. Native-leaf and synchronous-local calls are deterministic. The replay seed (see [editor.md](editor.md)) need only record Concurrent message ordering, not "everything."
 - **Observability is constant across tiers.** A Meta event fires for `Time::now` even though no message is materialized. The substrate observes the *semantic operation*, not the *physical message*. Lowering changes the machine code; it never changes what the meta substrate sees.
 

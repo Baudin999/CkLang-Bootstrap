@@ -99,7 +99,7 @@ This is observability **as a peer substrate**, not as a feature. It is what make
 
 The meta-supervisor is itself an actor (`actor RuntimeMeta provides Meta`). Subscribers (AI clients, dashboards) are actors. The substrate is delivered via the same actor model, effects, supervision, and `test { }` block mocking that everything else uses. There is no privileged runtime carve-out — the meta layer is built from the same primitives as the program layer.
 
-Every actor implicitly has `uses { Meta <- runtime::default }`, so asserts and Panic raises emit without per-actor boilerplate. Override the binding to install a custom meta-supervisor (`uses { Meta <- HoneycombMeta }`); the runtime swaps in the user's implementation, same as any other effect provider.
+`Meta` has a built-in default provider (`RuntimeMeta`), so asserts and Panic raises emit without any per-actor declaration. Install a custom meta-supervisor by selecting a different `provides Meta` module (e.g. `HoneycombMeta`) in the environment's config; the runtime swaps in the user's implementation, same as any other effect provider.
 
 ### Run modes
 

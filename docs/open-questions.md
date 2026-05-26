@@ -80,9 +80,11 @@ PascalCase for type-level declarations (`data`, `record`, `trait`, `effect`, `ac
 
 `and` is currently constraint-only (`T is Iter and T is Show`). Whether it lifts to a type constructor (`Iter and Show` as a type) is deferred. Intersection types interact poorly with inference and add real implementation complexity; v1 stays without them.
 
-### 8. Actor `uses` inheritance
+### 8. ~~Actor `uses` inheritance~~ — DROPPED (2026-05-24)
 
-Each actor declares its own `uses { Effect <- Provider }` bindings; child actors do not inherit from their spawner. Open whether this is the right default, or whether inheritance with override should be allowed for ergonomic reasons. v1 stays self-contained per actor.
+Moot. The premise — that each actor declares its own `uses { Effect <- Provider }` bindings — no longer holds: parser slice 29 removed per-actor provider binding entirely. An actor's effect set is computed callee-driven from its slots' effect rows, and provider selection happens per environment, never per actor. With nothing bound per actor, there is no binding to inherit.
+
+**Provider selection — resolved (2026-05-26).** The DI algorithm this item left open is now settled. An effect row names either a **concrete provider** (used directly, no config) or the **interface**, which is resolved by searching every `mod`/`actor … provides Effect` in the build: one implementation is used, two-or-more is a resolution error unless `config.{env}.ck` picks one with `Effect <- Provider`, and zero is an error. Testing is implicit — a provider inherits the interface's `test {}` mock, so no test-environment binding is written. See [effects.md](effects.md#resolving-an-effect-to-a-provider). Only the *implementation* remains, deferred to runtime milestone R6.
 
 ## Standard library
 

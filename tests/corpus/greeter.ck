@@ -1,4 +1,4 @@
-// Greeter — the smallest complete app that shows the effect / test loop and
+// Greeter — the smallest app that shows the effect / test loop and
 // callee-driven effect resolution (an effect needs no per-actor binding).
 //
 // Every construct here is traceable to the design docs (cited inline); this
@@ -30,32 +30,38 @@ effect Log {
 // --- A function that depends on the effect -------------------------------
 //
 // `greet` declares its dependency in its effect row (`effect Log`) but does
-// NOT choose a provider — the call site's context injects one. Body is
-// verbatim from docs/effects.md ("Log::info(\"Hi, \" + name)").
+// NOT name a provider — it depends on the interface, and `Log` resolves to a
+// provider by the rules below. Body is verbatim from docs/effects.md
+// ("Log::info(\"Hi, \" + name)").
 fn greet(name: String) -> Unit effect Log {
   Log::info("Hi, " + name)
 }
 
-// --- Production: no binding, because there is no choice ------------------
+// --- Resolution: the interface, not a provider ---------------------------
 //
-// The entry actor just uses the effect. It does NOT name a provider — there
-// is no `uses` block and no `<-`. An actor's effects are read off its slots'
-// effect rows (`spawn` here needs Log because `greet` does), and each effect
-// resolves project-globally to its one production provider. WHICH concrete
-// provider (a stdout `Log` vs. a file `Log`) is selected once per environment
-// by infra-as-code config (dev / prod), never per actor — so a name can't
-// mean two implementations in two places. Binding is not a source-level choice.
+// `greet` names the `Log` *interface*, and so does this actor's computed effect
+// set (its `spawn` needs Log because `greet` does). It binds no provider —
+// there is no per-actor binding slot. HOW `Log` resolves is decided by the
+// rules in docs/effects.md · "Resolving an effect to a provider": `Log` has
+// several sinks (a stdout `Log`, a file `Log`), so a production build selects
+// one for its environment in a `config.{env}.ck` (`Log <- StdoutLog`) — the
+// same step the todo corpus shows. That choice is per environment, never per
+// actor, so a name can't mean two implementations in two places.
+//
+// This file deliberately stops short of that config: greeter exists to show the
+// effect + *test* loop, which needs no binding at all — testing routes through
+// the interface's mock implicitly (see the test below). Production wiring is
+// the todo corpus's job.
 actor Main {
   spawn() -> Unit effect Log {
     greet("world")
   }
 
-  // OPEN QUESTION (let's discuss): docs/actors.md says every actor must
-  // include a `test { }` mock. For a leaf entry actor like Main — which
-  // nothing else spawns or sends to — what should that mock contain? The
-  // doc's own minimal example writes `test { spawn() {} }`, an empty
-  // do-nothing body, which is the hollow construct you flagged. I've left
-  // it out here rather than write a meaningless one.
+  // Every actor carries a `test {}` block — no exceptions, leaf entry actor or
+  // not (docs/actors.md · "test"). Main has no state and nothing consumes its
+  // mock, so the block is empty: the compiler infers an empty `spawn`, and
+  // `test {}` is the whole ceremony — never the hollow `spawn() {}`.
+  test {}
 }
 
 // --- Test: the effect's own mock, auto-selected --------------------------

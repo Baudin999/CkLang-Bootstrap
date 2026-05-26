@@ -4,7 +4,7 @@
 
 `Meta` is the language's [meta-substrate](../meta-substrate.md): the second of the [two-substrate runtime](../principles.md#the-two-substrate-runtime). The program substrate runs your code; the meta substrate emits the structured event stream the AI agent (and any other tool) consumes to understand what the program is doing.
 
-`Meta` is the only effect with **implicit default binding**: every actor's `uses { … }` block is treated as if it begins with `Meta <- RuntimeMeta`. You can override the binding explicitly, but you never need to declare it just to use `Meta`. See [../effects.md](../effects.md#the-meta-effect-and-implicit-default-binding).
+`Meta` is the only effect with a **built-in default provider**: it resolves to `RuntimeMeta` with no configuration. You can route it to a different `provides Meta` module via the environment's config, but you never need to declare anything just to use `Meta`. See [../effects.md](../effects.md#the-meta-effect-and-its-default-provider).
 
 ## Why `Meta` exists
 
@@ -27,21 +27,11 @@ effect Meta {
 
 The `MetaEvent` type is a closed sum over a fixed variant set: `PanicRaised`, `AssertEvaluated`, `ActorSpawned` / `Despawned`, `SupervisorDecision`, `EffectCalled` / `EffectReturned`, `MessageSent` / `MessageReceived`, `MailboxDepth`, `FnEntered` / `FnExited`, `CatchInvoked`, `DeferExecuted`, `MatchArmSelected`, `StateMutated`, `AllocationOccurred`, `HttpRequestCompleted`, `TestStarted` / `TestPassed` / `TestFailed`. The list is closed (see [../principles.md#closed-modules](../principles.md#closed-modules)); new variants are language-level additions, not user extensions.
 
-## Implicit binding — why it is the only one
+## Built-in default provider — why it is the only one
 
-`Panic::raise` and `assert` desugar into `Meta::emit(…)` plus the control transfer. If `Meta` required explicit binding, every actor would need `uses { Meta <- RuntimeMeta }` boilerplate just to compile. The implicit default removes that ceremony while keeping override available:
+`Panic::raise` and `assert` desugar into `Meta::emit(…)` plus the control transfer. If `Meta` resolved like every other effect — its provider named in the environment's config — every program would have to configure a `Meta` provider before its asserts and panics could resolve at all. The built-in `RuntimeMeta` default removes that ceremony while keeping override available: point the environment's config at a different `provides Meta` module (e.g. `HoneycombMeta`) and the runtime swaps it in, globally, not per actor.
 
-```
-actor Main {
-  uses {
-    Meta <- HoneycombMeta            // explicit override of the default
-    File <- Providers::PosixFile
-  }
-  …
-}
-```
-
-No other effect has implicit binding. The rule is "explicit by default; `Meta` is the documented carve-out."
+No other effect has a built-in default. The rule is "every other effect's provider is named in config; `Meta` is the documented carve-out that needs none."
 
 ## Mode-gated emission
 

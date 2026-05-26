@@ -105,8 +105,6 @@ Each HTTP verb is its own slot on the actor. The slot's name is the lowercase ve
 actor UsersApi {
   const path = "/api/users/{id: Int}"
 
-  uses { Db <- PostgresDb }
-
   get(req: Request, id: Int) -> Response effect Db {
     user = Db::find_by_id(id)
     Response::ok_json(user)

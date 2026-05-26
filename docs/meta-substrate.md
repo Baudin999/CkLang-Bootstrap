@@ -64,7 +64,7 @@ effect Meta {
 }
 ```
 
-Every actor implicitly has `uses { Meta <- runtime::default }` — see [effects.md](effects.md#the-meta-effect-and-implicit-default-binding). The default provider is `RuntimeMeta` (an actor); override by binding a different `provides Meta` module.
+`Meta` resolves to a built-in default provider, `RuntimeMeta` (an actor), with no per-actor declaration — see [effects.md](effects.md#the-meta-effect-and-its-default-provider). Route it elsewhere by selecting a different `provides Meta` module in the environment's config.
 
 ## Common envelope on every event
 
@@ -199,12 +199,10 @@ The compiler always generates code capable of emitting any event; the runtime ch
 
 ## Subscribing — AI clients as actors
 
-An AI client subscribing to the substrate is just an actor that registers for the kinds it cares about during `spawn`. The `Meta` effect is implicitly bound in every actor (see [effects.md](effects.md#the-meta-effect-and-implicit-default-binding)) and — like `Alloc<Ctx>` — is **never written in the effect row**. Calls to `Meta::*` are always available; the compiler tracks the implicit dependency without requiring a declaration.
+An AI client subscribing to the substrate is just an actor that registers for the kinds it cares about during `spawn`. The `Meta` effect is always available — it has a built-in default provider (see [effects.md](effects.md#the-meta-effect-and-its-default-provider)) — and, like `Alloc<Ctx>`, is **never written in the effect row**. Calls to `Meta::*` always resolve; the compiler tracks the implicit dependency without requiring a declaration.
 
 ```
 actor AiInvestigator {
-  uses { Net <- TcpNet }
-
   state { backlog: List<MetaEvent> = [] }
 
   spawn() -> Unit {
