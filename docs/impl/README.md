@@ -28,7 +28,7 @@ For the per-slice index — which slices have landed, which are pending, which a
 | 05 | type-system.md | blocked | Inference, the constraint algebra, type narrowing from `assert`, panic-payload propagation | item 6 (linear types) |
 | 06 | effect-graph.md | blocked | Provider DI resolution, project-global effect uniqueness, effect-row checking | items 3 (Async), 7 (standard effect contracts) |
 | 07 | [runtime/](runtime/README.md) | scaffolded | The executor that feeds the test harness, built test-runner-first: tree-walk eval → mocked effects → native leaf → the floor → upcalls | items 1, 3 gate the floor slices (R8+); the executor slices are gated only on front-end co-evolution |
-| 08 | diagnostics.md | not yet scaffolded | Error code registry, span rendering, "did you mean", suggestion mining | — |
+| 08 | [diagnostics.md](08-diagnostics.md) | scaffolded | Error code registry + the locked stage-block code scheme; span rendering, "did you mean", suggestion mining planned | — |
 | 09 | hot-reload.md | blocked | Module-level swap, safe points, state migration, supervisor-aware reload | items 1, 6 |
 | 10 | replay.md | blocked | Recording providers, trace format, deterministic scheduling, divergence reports | item 7 |
 | 11 | editor-shell.md | blocked | egui as `Render` provider, source-editor widget, panel composition, the canonical editor's `.ck` sources | requires 01–08 |

@@ -25,7 +25,7 @@ Slices are local to this stage (`N1…N5`). Global slice numbers (the `slices.md
 
 | # | Slice | What it lands | Gating fixture — the diagnostic that fires | Global # | Status |
 |---|---|---|---|---|---|
-| [**N1**](N1-hir-symbol-table.md) | HIR + handle interner + symbol table | HIR node shape; the handle interner (`ModuleId`/`TypeId`/`TraitId`/`FnId`/`ConstId`/`FieldId`/`EffectId`+`OpId`/`LocalId`); per-module symbol table built before any body resolves (enables unrestricted intra-module forward refs) | a record/data/fn/const module builds a complete symbol table; a duplicate top-level name is rejected | #30 | ⬜ |
+| [**N1**](N1-hir-symbol-table.md) | HIR + handle interner + symbol table | HIR node shape; the handle interner (`ModuleId`/`TypeId`/`TraitId`/`FnId`/`ConstId`/`FieldId`/`EffectId`+`OpId`/`LocalId`); per-module symbol table built before any body resolves (enables unrestricted intra-module forward refs) | a record/data/fn/const module builds a complete symbol table; a duplicate top-level name is rejected | #30 | ⏳ |
 | [**N2**](N2-effect-uniqueness.md) | Effect-uniqueness pass | the front-loaded, project-global pass: collect every `effect Name` in the dependency closure into a `ProjectEffectTable`; pure duplicate detection, independent of provider binding | a duplicate `effect Name` across the closure fires **E0501** naming both locations | #31 | ⬜ |
 | [**N3**](N3-local-scope-resolution.md) | Local & item scope resolution | `let` / params / pattern / match-arm / lambda / `for` binders → `LocalId`; the block + item scope levels; body references resolve | a reference resolves to the right binder; an unknown identifier is diagnosed; the shadowing rule applies | #32 | ⬜ |
 | [**N4**](N4-qualified-paths.md) | Module & cross-module paths | `Foo::Bar::baz` segment narrowing, kind-checking (type vs value position), private-from-outside, module-cycle detection | wrong-kind → **E0303**; private access → **E0302**; module cycle → **E0601** | #33 | ⬜ |
@@ -46,6 +46,7 @@ The rules below come from already-locked language design. The resolver implement
 - **Project-global effect-name uniqueness.** Duplicate `effect Name` declarations across the dependency closure are E0501 ([../../effects.md](../../effects.md), project-cklang memory).
 - **PascalCase for type-level declarations** (`data`, `record`, `trait`, `effect`, `actor`, `mod`, provider modules). Effect operation names are lowercase. Value-level identifier casing is open.
 - **The four-symbol grammar removes context-dependent disambiguation.** `Foo::bar` is a type/module path; `foo.bar` is a value member access. The resolver knows which kind of thing it is reaching from the syntax alone ([../../syntax.md#the-orthogonal-four-symbol-rule](../../syntax.md#the-orthogonal-four-symbol-rule)).
+- **Flat top-level namespace** (locked 2026-05-26). One namespace per module — no separate type vs. value space. Any name declared twice, regardless of kind, is a duplicate (**E0304**); the same text may not be both a type and a value. `data` variants are qualified members (`Type::Variant`), not bare top-level names, so they never compete in it. See [N1](N1-hir-symbol-table.md#the-per-module-symbol-table).
 
 ## What's open
 
@@ -102,7 +103,7 @@ Every cross-module reference is fully qualified: `Net::Tcp::Socket`, `Parser::sp
 4. The final segment's *kind* must be compatible with the surrounding grammar position. Type position expects a type-like; value position expects a value-like. Mismatch is **E0303 wrong-kind reference** (code TBD).
 5. Resolving to a private (impl-only) declaration from outside its declaring module is **E0302 name not in header** (code TBD).
 
-Error code numbers above are tentative; the diagnostic registry in `08-diagnostics.md` is the source of truth once registered.
+These codes live in the `E03xx` (resolution), `E04xx` (header/impl), and `E06xx` (modules) blocks of the locked [stage-block scheme](../08-diagnostics.md#the-code-block-scheme); the registry in [08-diagnostics.md](../08-diagnostics.md#registry) is the source of truth, where each is registered with a golden fixture as its slice lands.
 
 ### Header/impl matching
 

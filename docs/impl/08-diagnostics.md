@@ -1,0 +1,59 @@
+# Diagnostics
+
+The diagnostic registry and its rendering. Every error the compiler emits has a **stable code** (`E####`), a one-line message, and a span; codes are part of the public surface and are golden-tested per [../principles.md#quality-rules-non-negotiable](../principles.md#quality-rules-non-negotiable). This doc owns two things: the **code-block scheme** (below, locked) and — as later slices land — the per-code registry. Rendering, source-line excerpts, "did you mean" suggestions, and multi-label diagnostics are slice-2+ work, scaffolded here but not yet specified (the `ck_diag` crate keeps the same note).
+
+## The code-block scheme
+
+Locked 2026-05-26. Each compiler stage owns a contiguous block of the `E####` space, so a code's leading digits identify the stage that raised it — `E03xx` is always name resolution, `E07xx` is always the type system. This is the long-run-legible choice over a single dense sequence: the AI and the human both read the stage off the code without a lookup.
+
+| Range | Stage / concern | Owning crate(s) |
+|---|---|---|
+| `E0000`–`E0299` | **Syntax** — lexing + parsing (token errors, parse/recovery errors) | `ck_lex`, `ck_parser` |
+| `E0300`–`E0399` | **Name resolution** — scopes, reference resolution, kind-checking, duplicate declarations | `ck_resolve` |
+| `E0400`–`E0499` | **Header/impl matching & visibility** — the two-file `.ckh`/`.ck` contract | `ck_resolve` |
+| `E0500`–`E0599` | **Effects** — project-global uniqueness, effect-row checking, provider/DI binding | `ck_resolve`, `ck_effects` |
+| `E0600`–`E0699` | **Modules** — graph structure: cycles, path validity | `ck_resolve` |
+| `E0700`–`E0799` | **Type system** — inference, constraints, narrowing, panic-payload propagation | `ck_types` |
+| `E0800`–`E0899` | **Runtime / eval-time** (reserved) | `ck_eval` |
+| `E0900`+ | reserved | |
+
+Two distinctions the table encodes deliberately:
+
+- **Reference-resolution failures vs. module-graph structure.** "Unresolved module reference" is a resolution failure (`E03xx`); "module cycle" is a structural property of the module graph (`E06xx`). They land in different blocks because they are different concerns caught by different passes.
+- **Effect *uniqueness* is an effects concern, not a resolution one** — it lives in `E05xx` even though the front-loaded pass that detects it runs inside `ck_resolve`. The code follows the concern, not the crate.
+
+### Grandfathering — why adopting blocks costs zero renumbering
+
+Codes assigned before this scheme was locked (`E0001`–`E0115`, all lexer + parser) happen to fall entirely below `E0300`, so every one of them already sits in the syntax block. **No existing code is renumbered**; no golden fixture changes. The scheme is adopted purely by reserving `E0300`+ for the analysis stages going forward.
+
+### Lexer and parser share the syntax block
+
+Lex and parse are one syntactic front-end and their codes were assigned intermixed from the start (`E0001`–`E0115` is not split by stage). They share `E0000`–`E0299` rather than getting separate blocks. Splitting them would require renumbering live codes and their goldens for a purely cosmetic gain, so it is **not** done. If a future need justifies the churn, it is a deliberate renumber operation, recorded here.
+
+### Assignment within a block
+
+Numbers within a block are assigned **by concern at registration time, not by landing order** — the first resolution code to ship need not be `E0301`. The registry below is the authority; a slice that lands a new code adds its row here in the same change, with at least one golden fixture under `tests/diag/`.
+
+## Registry
+
+The authoritative per-code list for the **syntax** block (`E0001`–`E0115`) lives with its golden fixtures and the `ck_diag` call sites; it is not re-transcribed here. Analysis-stage codes are registered here as they land:
+
+| Code | Stage | Meaning | Lands in |
+|---|---|---|---|
+| `E0301` | resolution | unresolved name / module reference | N3 / N4 *(reserved)* |
+| `E0302` | resolution | name not in header (private access from outside) | N4 *(reserved)* |
+| `E0303` | resolution | wrong-kind reference (type vs. value position) | N4 *(reserved)* |
+| `E0304` | resolution | **duplicate top-level declaration** (same name + kind twice in one file's header or impl) | [N1](resolution/N1-hir-symbol-table.md) |
+| `E0401` | header/impl | header declaration without a matching impl | N5 *(reserved)* |
+| `E0402` | header/impl | impl-public declaration absent from header | N5 *(reserved)* |
+| `E0403` | header/impl | header/impl signature mismatch | N5 *(reserved)* |
+| `E0501` | effects | effect `Name` declared in two places (project-global uniqueness) | [N2](resolution/N2-effect-uniqueness.md) |
+| `E0601` | modules | module dependency cycle | N4 *(reserved)* |
+
+*Reserved* rows fix the number and meaning now (the resolution docs already reference them); the row moves to a normal registered entry — with its golden fixture — when the slice lands. `E0304` is the first code this scheme registers, landing with [N1](resolution/N1-hir-symbol-table.md).
+
+## Planned (not yet scaffolded)
+
+- **Rendering** beyond the slice-1 single-line form — source-line excerpts, caret underlines, multi-label spans.
+- **Suggestion mining** — "did you mean", nearest-name lookup, fix-its.
+- **A generated registry check** — a test that every `E####` string in the code base has a row here and a golden fixture, and vice versa. This is the gate that makes the registry a real contract rather than prose; it lands once the analysis-stage codes start accumulating.

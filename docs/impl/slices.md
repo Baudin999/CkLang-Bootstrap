@@ -80,7 +80,7 @@ Once the parser cascade closes, the next slices move down the pipeline into the 
 
 | Stage | Impl doc | Status |
 |---|---|---|
-| Name resolution | [resolution/](resolution/README.md) · overview [04-name-resolution.md](04-name-resolution.md) | sliced N1–N5 (#30–#34), design locked, ready to start |
+| Name resolution | [resolution/](resolution/README.md) · overview [04-name-resolution.md](04-name-resolution.md) | sliced N1–N5 (#30–#34), design locked; **N1 in progress** — `ck_hir` substrate (interner + flat symbol table) landed, `ck_resolve` walk next |
 | Type system | (`05-type-system.md`, not yet scaffolded) | blocked on linear types (todo #6) |
 | Effect graph | (`06-effect-graph.md`, not yet scaffolded) | blocked on `Async` (todo #3) and standard effect contracts (todo #7) |
 | Runtime / interpreter | [runtime/README.md](runtime/README.md) | scaffolded — built **test-runner-first**; executor slices (R1–R7) gated only on front-end co-evolution, floor slices (R8+) blocked on actor kinds (todo #1) |
