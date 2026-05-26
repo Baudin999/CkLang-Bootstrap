@@ -1,74 +1,99 @@
 # `Duration` — a length of time
 
-**Status: Role and literal syntax locked; operation surface pending.**
+**Status: Core locked** (2026-05-26) — role, signedness, overflow behavior, the
+affine arithmetic, and the literal suffix set. The exact literal *grammar*
+(composites, fractional) is finalized in [../syntax.md](../syntax.md); a few
+conversion-method names remain pending.
 
 ## Role
 
-`Duration` is the type for a length of time — the *interval between two `Instant`s*, the *amount you pass to a sleep*, the *period of a tick*. Locked in [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types).
+`Duration` is the type for a length of time — the *interval between two
+`Instant`s* (or two `MonoInstant`s), the *amount you pass to a sleep*, the
+*period of a tick*. Locked in [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types).
 
-A `Duration` is *not* a `Number`. Multiplying a `Duration` by a scalar gives a `Duration`; multiplying two `Duration`s gives a compile error. This unit-safety is the point of having a distinct type.
+A `Duration` is *not* a `Number`. Multiplying a `Duration` by a scalar gives a
+`Duration`; multiplying two `Duration`s is a **compile error**. That unit-safety
+is the point of a distinct type.
+
+`Duration` is **signed** (like Go's `time.Duration`): a negative duration is a
+real value, which is what makes `Instant - Instant` and `MonoInstant -
+MonoInstant` *total* — subtracting a later point from an earlier one yields a
+negative `Duration` rather than trapping. "Time until" and "time since" are the
+same subtraction with opposite sign.
 
 ## Literals
 
-`Duration` has dedicated literal syntax:
+`Duration` has dedicated literal syntax. The **suffix set is locked**:
 
-| Literal | Meaning |
-|---|---|
-| `1ns` | one nanosecond |
-| `1us` | one microsecond |
-| `1ms` | one millisecond |
-| `1s` | one second |
-| `1m` | one minute |
-| `1h` | one hour |
-| `1d` | one day |
-| `30s`, `500ms`, `2h30m` (sketch) | combined forms — exact rules pending |
+| Suffix | Unit | | Suffix | Unit |
+|---|---|---|---|---|
+| `ns` | nanosecond | | `m` | minute |
+| `us` | microsecond | | `h` | hour |
+| `ms` | millisecond | | `d` | day |
+| `s` | second | | | |
 
-The literal syntax is locked in spirit (`30s`, `500ms` appear across the docs); the precise grammar — what suffixes are accepted, whether composites like `2h30m` are allowed, fractional forms like `1.5s` — is pending the stdlib design pass.
+`30s`, `500ms`, `1h` are single-unit literals. Composite (`2h30m`) and
+fractional (`1.5s`) forms — and whether a leading `-` produces a negative
+literal — are finalized in the lexer grammar ([../syntax.md](../syntax.md)); the
+*semantics* (a `Duration` value) are locked regardless of which surface forms the
+grammar admits.
 
-## Operation surface (sketched, not locked)
+## Arithmetic and overflow
 
-Expected operations:
+- `d1 + d2`, `d1 - d2` → `Duration`
+- `d * k`, `k * d` where `k: Int` → `Duration`
+- `d / k` where `k: Int` → `Duration`
+- `d1 < d2`, `<=`, `==`, `>=`, `>` → totally ordered
+- `d1 * d2` → **compile error** (duration × duration is not a duration)
 
-- Arithmetic: `d1 + d2`, `d1 - d2`, `d * k` where `k: Int`, `d / k`.
-- Comparison: `<`, `<=`, `==`, `>=`, `>`.
-- Conversion to a numeric unit: `d.as_seconds() -> f64`, `d.as_millis() -> i64`, etc. — exact methods pending.
-- Negative durations: pending whether allowed (useful for "before") or banned (clamped at zero).
+**Overflow traps.** A `Duration` is `i64` nanoseconds; arithmetic that exceeds
+that range raises `Exception::DurationOverflow` — a built-in
+[exception](../types.md#standard-stdlib-types) (the *invalid-state* failure mode:
+invisible to `or` surfaces, crashes the actor, reaches the supervisor). It does
+**not** silently saturate — a silently-wrong duration is exactly the kind of
+hidden failure the language rejects. The representable range (~292 years) is far
+beyond any realistic interval, so the trap fires only on a genuine bug.
 
-## Relationship to `Instant`
+## Relationship to `Instant` and `MonoInstant`
 
-The arithmetic between `Duration` and `Instant` is:
+`Duration` is the *difference* type for both clocks (see
+[type_instant.md](type_instant.md)):
 
 | Expression | Result |
 |---|---|
 | `Instant + Duration` | `Instant` |
 | `Instant - Duration` | `Instant` |
 | `Instant - Instant` | `Duration` |
-| `Duration + Duration` | `Duration` |
-| `Duration - Duration` | `Duration` |
-| `Duration * Int` | `Duration` |
-| `Instant + Instant` | **compile error** |
-| `Duration * Duration` | **compile error** |
+| `MonoInstant + Duration` | `MonoInstant` |
+| `MonoInstant - Duration` | `MonoInstant` |
+| `MonoInstant - MonoInstant` | `Duration` |
+| `Instant + Instant`, `MonoInstant + MonoInstant`, `Instant ± MonoInstant` | **compile error** |
 
-This is the standard affine-time-type arithmetic; locked in spirit.
+This is standard affine-time-type arithmetic, with the extra rule that the two
+**clocks do not mix**: a `Duration` adds to either clock, but you cannot subtract
+across clocks. Adding two absolute points is meaningless on either clock and is a
+compile error.
 
 ## What is locked
 
-- **Existence and role** ([../types.md#standard-stdlib-types](../types.md#standard-stdlib-types)).
-- **Literal syntax** in spirit — `30s`, `500ms` appear in [../effects.md](../effects.md) and across the docs.
-- **Distinct from `Int` and from `Instant`.** Unit-safe arithmetic.
-- **Consumed by `Time::sleep`, `Async::delay`, `Async::tick`.** See [effect_time.md](effect_time.md), [effect_async.md](effect_async.md).
+- **Existence and role**; distinct from `Int` and from the instant types.
+- **Signed.** Negative durations are valid; instant subtraction is total.
+- **Affine arithmetic** (the tables above); `Duration × Duration` and
+  cross-clock operations are compile errors.
+- **Overflow traps** as `Exception::DurationOverflow`, never saturates.
+- **Literal suffix set** `ns`/`us`/`ms`/`s`/`m`/`h`/`d`.
+- **Consumed by `Time::sleep`/`sleep_until`, `Async::delay`/`tick`.**
 
 ## What is pending design
 
-- **Exact literal grammar.** Composites, fractional, negatives.
-- **Internal representation.** `i64` nanoseconds is the obvious default; the choice affects max-representable-duration and overflow semantics.
-- **Overflow on arithmetic.** Trap (`Exception::DurationOverflow`?) or saturate?
-- **Negative durations.** Allowed or banned.
-- **Conversion methods.** Names and return types.
+- **Exact literal grammar.** Composites (`2h30m`), fractional (`1.5s`), and
+  negative-literal surface — settled in [../syntax.md](../syntax.md).
+- **Conversion-method names.** `as_seconds() -> f64`, `as_millis() -> i64`, etc.
+  — the set and return types are pending.
 
 ## See also
 
-- [type_instant.md](type_instant.md) — the point-in-time companion.
+- [type_instant.md](type_instant.md) — `Instant` / `MonoInstant`, the points these measure between.
 - [effect_time.md](effect_time.md) — `Time::sleep(d: Duration)`.
 - [effect_async.md](effect_async.md) — `Async::delay(d: Duration)`.
 - [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types) — canonical role declaration.

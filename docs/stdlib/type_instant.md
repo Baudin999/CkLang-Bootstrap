@@ -1,53 +1,108 @@
-# `Instant` — a point in time on the system clock
+# `Instant` and `MonoInstant` — points in time
 
-**Status: Role locked; operation surface pending.**
+**Status: Core locked** (2026-05-26) — the two-clock split, the arithmetic, and
+total ordering. The **calendar / date-time layer** (year/month/day, time zones,
+parsing, formatting) is **Pending** — a separate `DateTime` design.
 
-## Role
+CkLang has **two** point-in-time types, because the system exposes two clocks
+with different guarantees, and conflating them is a known footgun:
 
-`Instant` is the type for a point in time on the system clock. Returned by `Time::now()` (see [effect_time.md](effect_time.md)). Locked in [../types.md#standard-stdlib-types](../types.md#standard-stdlib-types).
+| Type | Clock | For | Goes backward? |
+|---|---|---|---|
+| `Instant` | wall clock | timestamps, log lines, persistence, anything humans read | yes — NTP / leap / manual set |
+| `MonoInstant` | monotonic | measuring elapsed time within a process | never |
 
-An `Instant` is *not* a `Duration` and *not* an integer. It is an absolute point in time. The arithmetic between `Instant` and `Duration` is unit-safe — see [type_duration.md#relationship-to-instant](type_duration.md#relationship-to-instant).
+Both are produced only by [`effect Time`](effect_time.md): `Time::now() ->
+Instant`, `Time::mono() -> MonoInstant`. Neither is an `Int` or a `Duration`.
 
-## Operation surface (sketched, not locked)
+## Why two types instead of one
 
-Expected operations:
+A single `Instant` with hidden wall/monotonic semantics (Go's approach) would
+make `a - b` *sometimes* immune to clock jumps and sometimes not, depending on
+how the values were obtained — invisible at the call site. CkLang prefers the
+split: the clock you are on is in the type, and the compiler refuses to mix them.
 
-- Construction: `Time::now()` (the only standard source), `Instant::from_unix_seconds(s)`, parse-from-string.
-- Conversion: to Unix seconds, to ISO-8601 string, to a date-time breakdown.
-- Comparison: `<`, `==`, `>` (totally ordered).
-- Arithmetic with `Duration`: see [type_duration.md](type_duration.md).
-- `Show` implementation for human-readable output.
+```
+let t0 = Time::mono();
+do_work();
+let dt: Duration = Time::mono() - t0;   // OK — monotonic difference, never negative
 
-## Wall-clock vs monotonic
+let stamp = Time::now();                // Instant (wall)
+let bad = stamp - t0;                   // COMPILE ERROR: Instant - MonoInstant
+                                        //   the two clocks are unit-incompatible
+```
 
-The current sketch has `Time::now()` returning an `Instant` without specifying wall-clock vs monotonic. The expected design pass:
+This is the same unit-safety that makes `Duration * Duration` a compile error —
+see [type_duration.md](type_duration.md#relationship-to-instant-and-monoinstant).
 
-- **Wall-clock `Instant`** — for timestamps, log lines, persistence, anything humans read. Subject to clock adjustments.
-- **Monotonic `MonoInstant`** (or similar, name pending) — for measuring elapsed time within a process. Never goes backwards.
+## Arithmetic
 
-The two-type split is preferable to a single `Instant` with hidden semantics because it makes the choice visible. The exact split (one type with a flag, two types, or one type with monotonic operations on it) is pending.
+| Expression | Result |
+|---|---|
+| `Instant + Duration` | `Instant` |
+| `Instant - Duration` | `Instant` |
+| `Instant - Instant` | `Duration` (signed) |
+| `MonoInstant + Duration` | `MonoInstant` |
+| `MonoInstant - Duration` | `MonoInstant` |
+| `MonoInstant - MonoInstant` | `Duration` (signed; `≥ 0` when the minuend was read later) |
+| `Instant ± MonoInstant`, `Instant + Instant`, `MonoInstant + MonoInstant` | **compile error** |
+
+Both types are **totally ordered** *within their own clock* (`<`, `==`, `>`);
+there is no ordering *between* an `Instant` and a `MonoInstant`.
+
+## `Instant` — the wall clock
+
+- **Construction:** `Time::now()` (the standard source) and
+  `Instant::from_unix_seconds(s: i64) -> Instant`. Parsing from an ISO-8601
+  string is part of the Pending calendar layer.
+- **Conversion:** `to_unix_seconds() -> i64`. Calendar breakdowns and string
+  formatting are Pending.
+- **`Show`:** an `Instant` renders to a human-readable timestamp (exact format
+  tracked with the calendar layer).
+- Carried by the meta-substrate: every `MetaEvent` stamps an `Instant` (see
+  [../meta-substrate.md](../meta-substrate.md)) and `File`'s
+  [`Metadata.modified`](effect_file.md#value-types) is an `Instant`.
+
+## `MonoInstant` — the monotonic clock
+
+- **Construction:** `Time::mono()` only. There is no `from_unix_seconds` — a
+  `MonoInstant` has **no calendar meaning**; its origin is process-local and
+  arbitrary (`MonoInstant::origin()` exists for the test mock's zero, not as a
+  meaningful absolute time).
+- **Use:** only as a difference. `MonoInstant - MonoInstant -> Duration` is the
+  whole point; it is never formatted as a date and never persisted as a
+  timestamp.
+- **`Show`:** renders as an opaque elapsed-since-origin reading, not a calendar
+  time — useful for debugging, never for display to users.
 
 ## Calendar operations
 
-Calendar arithmetic (`year`, `month`, `day`, week-of-year, time-zone conversion, parsing) is conceptually built on `Instant` plus a `TimeZone` value. The exact API — whether it's a separate `DateTime` type, methods on `Instant`, or a `Calendar` module — is pending the stdlib design pass.
+Year/month/day, week-of-year, time-zone conversion, parsing, and formatting are
+conceptually `Instant` + a `TimeZone` value. Whether that is a separate
+`DateTime` type, methods on `Instant`, or a `Calendar` module is **Pending** —
+it is a larger design than the clock itself and is intentionally deferred.
+`MonoInstant` is never part of this layer.
 
 ## What is locked
 
-- **Existence and role** ([../types.md#standard-stdlib-types](../types.md#standard-stdlib-types)).
-- **Returned by `Time::now()`.**
-- **Distinct from `Duration` and from `Int`.** Unit-safe arithmetic with `Duration`.
-- **Totally ordered** — every two `Instant`s have a comparison result.
+- **Two types**, `Instant` (wall) and `MonoInstant` (monotonic), with the
+  clock in the type and **no cross-clock arithmetic**.
+- **The arithmetic table** above; both totally ordered within their clock.
+- **`Instant` construction** via `Time::now()` and `from_unix_seconds`; to/from
+  Unix seconds; `Show` to a timestamp.
+- **`MonoInstant` has no calendar meaning** — difference-only, no wall conversion.
 
 ## What is pending design
 
-- **Wall-clock vs monotonic split.** One type, two types, or one type with monotonic methods.
-- **Internal representation.** Unix-epoch nanoseconds (`i64`), or a richer representation including time-zone.
-- **Calendar / date-time API.**
-- **Parsing and formatting.**
-- **Interaction with `TraceId`.** Whether an `Instant` is part of the meta-substrate event envelope (currently the answer is "yes, in `MetaEvent`" — see [../meta-substrate.md](../meta-substrate.md) — but the field name and shape are part of that doc).
+- **Calendar / date-time API** (the `DateTime` layer): breakdown, time zones,
+  parsing, formatting.
+- **Internal representation** (Unix-epoch nanoseconds `i64` is the obvious
+  default) and its overflow/range bounds.
+- **`MonoInstant` origin across record/replay** — pinning it is a runtime concern.
 
 ## See also
 
-- [type_duration.md](type_duration.md) — `Instant + Duration` arithmetic.
-- [effect_time.md](effect_time.md) — `Time::now()` returns `Instant`.
-- [type_traceid.md](type_traceid.md) — every meta-substrate event carries both an `Instant` and a `TraceId`.
+- [effect_time.md](effect_time.md) — `Time::now()` / `Time::mono()` produce these.
+- [type_duration.md](type_duration.md) — the interval type and the arithmetic.
+- [type_traceid.md](type_traceid.md) — every meta event carries an `Instant` and a `TraceId`.
+- [../meta-substrate.md](../meta-substrate.md) — where `Instant` stamps events.

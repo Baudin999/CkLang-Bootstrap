@@ -42,7 +42,7 @@ The standard effect set is committed by name (see [../effects.md](../effects.md#
 | `Alloc<Ctx>` | Locked | [effect_alloc.md](effect_alloc.md) | Marker effect — allocates in context `Ctx`. |
 | `File` | Locked | [effect_file.md](effect_file.md) | File-system access. C#-style byte/text/line ops + directory ops. |
 | `Net` | Sketched | [effect_net.md](effect_net.md) | Network access. |
-| `Time` | Sketched | [effect_time.md](effect_time.md) | Clock and sleep. |
+| `Time` | Locked | [effect_time.md](effect_time.md) | Clock and sleep. Two-clock model (`Instant` wall + `MonoInstant` monotonic). |
 | `Rand` | Sketched | [effect_rand.md](effect_rand.md) | Randomness. |
 | `Log` | Locked | [effect_log.md](effect_log.md) | Logging. Six levels; `LOG_LEVEL` filtering via the [`.env`](../configuration.md) layer. |
 | `Proc` | Sketched | [effect_proc.md](effect_proc.md) | Subprocess, environment, signals. |
@@ -62,8 +62,9 @@ The standard type set is committed by name and rough role (see [../types.md](../
 | `Bytes` | Sketched | [type_strings.md](type_strings.md#bytes) | Immutable byte sequence. |
 | `List<T>`, `Map<K,V>`, `Set<T>`, `Tuple<…>` | Locked (existence) | [type_collections.md](type_collections.md) | Generic built-in containers. |
 | `Path` | Locked (role) | [type_path.md](type_path.md) | File-system path values. |
-| `Duration` | Locked (role) | [type_duration.md](type_duration.md) | A length of time. |
-| `Instant` | Locked (role) | [type_instant.md](type_instant.md) | A point in time on the system clock. |
+| `Duration` | Locked (core) | [type_duration.md](type_duration.md) | A length of time; signed, affine arithmetic, overflow traps. |
+| `Instant` | Locked (core) | [type_instant.md](type_instant.md) | A point on the wall clock. Returned by `Time::now()`. |
+| `MonoInstant` | Locked (core) | [type_instant.md](type_instant.md) | A monotonic-clock reading (elapsed measurement). Returned by `Time::mono()`; never mixes with `Instant`. |
 | `TraceId` | Locked (role) | [type_traceid.md](type_traceid.md) | Correlation identifier in meta envelopes. |
 | `TaggedValue` | Pending | [type_tagged_value.md](type_tagged_value.md) | Runtime-tagged value over primitives and user types. Shape open per [../open-questions.md](../open-questions.md#5-taggedvalue-shape). |
 | `Err<T>`, `NoCause`, `Frame`, `SourceLoc`, `AssertFailed`, `Exception::*` | Locked | [type_err.md](type_err.md) | The error envelope and its supporting cast. |
@@ -81,7 +82,7 @@ The standard type set is committed by name and rough role (see [../types.md](../
 
 Per [../../todo.md](../../todo.md), several items here will be locked in the standard-library design pass:
 
-- Operation contracts for `Net`, `Time`, `Rand`, `Proc` (effects.md:276). (`File` and `Log` — done, 2026-05-26: [effect_file.md](effect_file.md), [effect_log.md](effect_log.md).)
+- Operation contracts for `Net`, `Rand`, `Proc` (effects.md:276). (`File`, `Log`, `Time` — done, 2026-05-26: [effect_file.md](effect_file.md), [effect_log.md](effect_log.md), [effect_time.md](effect_time.md).)
 - `TaggedValue` shape.
 - `Async` operation set.
 - `Future<T>` return-type-per-lifetime mapping.

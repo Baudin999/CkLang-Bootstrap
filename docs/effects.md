@@ -422,7 +422,7 @@ The language commits to these effect *names* as part of the standard set. Their 
 |---|---|---|
 | `File` | File-system access (**locked**) | `read`/`write`/`append` (bytes·text·lines), `exists`, `metadata`, `list`, dir ops, `rename`, `copy`. See [stdlib/effect_file.md](stdlib/effect_file.md) |
 | `Net` | Network access | `connect`, `recv`, `send`, `close` (TCP shape; full set pending) |
-| `Time` | Clock and sleep | `now`, `sleep` |
+| `Time` | Clock and sleep (**locked**) | `now` (wall), `mono` (monotonic), `sleep`, `sleep_until`. See [stdlib/effect_time.md](stdlib/effect_time.md) |
 | `Rand` | Randomness | `next_u64`, `range`, `bool` |
 | `Log` | Logging (**locked**) | `trace`, `debug`, `info`, `warn`, `error`, `fatal`. See [stdlib/effect_log.md](stdlib/effect_log.md) |
 | `Proc` | Subprocess, environment, signals | `env`, `args`, `exit`, `spawn_proc`, signal hooks (full set pending) |
@@ -432,7 +432,7 @@ The language commits to these effect *names* as part of the standard set. Their 
 | `Alloc<Ctx>` | Marker — allocates in context Ctx | No operations (marker) |
 | `Meta` | Observability substrate; implicit binding in every actor | See [meta-substrate.md](meta-substrate.md) |
 
-Full operation contracts for `Net`, `Time`, `Rand`, `Proc` are part of the standard-library design pass — see [todo.md](../todo.md). The contracts here may evolve before v1 ships. (`File` and `Log` are locked — see [stdlib/effect_file.md](stdlib/effect_file.md), [stdlib/effect_log.md](stdlib/effect_log.md); `Sql`'s surface is settled per [stdlib/effect_sql.md](stdlib/effect_sql.md).)
+Full operation contracts for `Net`, `Rand`, `Proc` are part of the standard-library design pass — see [todo.md](../todo.md). The contracts here may evolve before v1 ships. (`File`, `Log`, and `Time` are locked — see [stdlib/effect_file.md](stdlib/effect_file.md), [stdlib/effect_log.md](stdlib/effect_log.md), [stdlib/effect_time.md](stdlib/effect_time.md); `Sql`'s surface is settled per [stdlib/effect_sql.md](stdlib/effect_sql.md).)
 
 Libraries can define their own effects. An HTTP library can declare `effect Http { ... }` with its own contract and test block, subject to the name-uniqueness rule.
 

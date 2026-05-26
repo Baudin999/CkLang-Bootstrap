@@ -1,73 +1,171 @@
 # `effect Time` — clock and sleep
 
-**Status: Sketched.** Operation contracts are pending the standard-library design pass (see [../effects.md](../effects.md#standard-effect-set) and [../../todo.md](../../todo.md)).
+**Status: Locked** (2026-05-26). The operation set, the two-clock model
+(`Instant` wall-clock + `MonoInstant` monotonic), the fake-clock mock, and the
+`Async` boundary are settled here. The **calendar/time-zone/formatting layer**
+(a `DateTime` design built on `Instant`) is deliberately **Pending** — it is a
+separate, larger design — see [What is pending design](#what-is-pending-design).
 
 ## Role
 
-`Time` is the capability for reading the system clock and sleeping. A function that observes the current time or pauses execution must declare `effect Time`. This makes time-dependence visible in signatures — the AI reading a function with `effect Time` knows it is non-deterministic with respect to wall-clock time.
+`Time` is the capability for reading clocks and sleeping. A function that
+observes the current time or pauses must declare `effect Time`, making
+time-dependence visible in the signature: the reader (human or AI) knows the
+function is non-deterministic with respect to the clock.
 
-## Operation surface (sketched)
+`Time` is a **leaf effect** — its production provider (`mod SystemTime provides
+Time`) bottoms out in OS clock syscalls, not other CkLang effects. So it
+declares **no `permits` clause** (leaf-only budget), and a build normally has a
+single provider, so it **resolves with no config** — the same sole-implementation
+path as [`File`](effect_file.md#providers-and-resolution), unlike `Log`.
 
-Per [../effects.md](../effects.md#standard-effect-set):
+## Contract
 
 ```
 effect Time {
-  fn now()        -> Instant
+  /// <summary>The current wall-clock time. Subject to NTP / leap adjustments.</summary>
+  fn now()  -> Instant
+
+  /// <summary>A reading of the monotonic clock, for measuring elapsed time. Never goes backward.</summary>
+  fn mono() -> MonoInstant
+
+  /// <summary>Block this actor for at least `d`. Real wall-clock time passes.</summary>
   fn sleep(d: Duration) -> Unit
+
+  /// <summary>Block this actor until the wall clock reaches `at` (no-op if already past).</summary>
+  fn sleep_until(at: Instant) -> Unit
+
+  test { ... see "The fake-clock mock" below ... }
 }
 ```
 
-The full sketch will likely include:
+### The two clocks — and why they don't mix
 
-- **Monotonic** vs **wall-clock** distinction. `now()` returning wall-clock; a separate `mono()` for monotonic readings used for elapsed-time measurement.
-- **Time-zone** handling — likely as a pure type-level concern operating on `Instant` rather than an operation on `Time`.
-- **Calendar** operations (`year`, `month`, `day`, formatting) — also on `Instant`, not on `Time`.
-- **Sleep until an `Instant`** (`sleep_until`) in addition to sleep-for-a-`Duration`.
+`now()` and `mono()` read **different clocks**, and the type system keeps them
+apart:
 
-Exact surface lands in the stdlib design pass.
+- **`now() -> Instant`** is the **wall clock**: calendar time, for timestamps,
+  log lines, persistence, anything a human reads. It can jump — forward or
+  backward — when the system clock is adjusted (NTP, leap second, manual set).
+- **`mono() -> MonoInstant`** is the **monotonic clock**: a steadily-increasing
+  reading with no calendar meaning, for measuring elapsed time *within* a
+  process. It never goes backward.
 
-## Value types
+Measuring an interval correctly uses `mono`:
 
-The value types `Duration` and `Instant` are documented separately:
+```
+fn time_it() -> Duration effect Time {
+  let start = Time::mono();
+  do_work();
+  Time::mono() - start          // a Duration, never negative, immune to NTP steps
+}
+```
 
-- [type_duration.md](type_duration.md) — a length of time.
-- [type_instant.md](type_instant.md) — a point in time on the system clock.
+`MonoInstant - MonoInstant -> Duration`; `Instant - Instant -> Duration`; but
+`Instant - MonoInstant` is a **compile error** — the two clocks are
+unit-incompatible, the same way `Duration * Duration` is. This is the payoff of
+two visible types over one type with hidden monotonic semantics: the wrong
+combination cannot be written. See [type_instant.md](type_instant.md) and
+[type_duration.md#relationship-to-instant-and-monoinstant](type_duration.md#relationship-to-instant-and-monoinstant).
 
-The literal syntax `30s`, `500ms`, etc. produces `Duration` values.
+### `sleep` blocks; `sleep_until` uses the wall clock
+
+`sleep`/`sleep_until` **block the actor's loop** — real time passes and the
+actor processes no messages meanwhile. `sleep_until(at)` targets a *wall-clock*
+`Instant`, so a forward clock step can make it wake early and a backward step
+late; for "resume after exactly D regardless of wall jumps," compose with
+`mono` or use `sleep`.
 
 ## `Time` vs `Async`
 
-`Time::sleep` and `Async::delay` overlap in spirit. The current design separates them:
+`Time::sleep` and `Async::delay` overlap in spirit; the boundary is
+deliberate and stays as the [original sketch](../effects.md#standard-effect-set)
+drew it:
 
-- **`Time::sleep`** is "pause this actor for at least D, blocking the actor's loop." Real wall-clock time passes.
-- **`Async::delay`** is "yield, and resume me after D has elapsed." It is an awaitable point in the actor's execution. See [effect_async.md](effect_async.md).
+- **`Time::sleep(d)`** — *block* this actor for `d`. The receive loop stops; the
+  actor handles no messages until it wakes. Use it only when you genuinely want
+  the actor to halt (a `Singleton` poller with no mailbox traffic).
+- **`Async::delay(d)`** — *yield* to the runtime and resume after `d`, leaving
+  the actor responsive. This is the actor-friendly wait, and the one most code
+  should reach for. It lives in [`Async`](effect_async.md), still **Pending**.
 
-Whether both survive in v1, or whether one absorbs the other, is part of the stdlib design pass. Tentatively both stay — they answer different needs (`Time` for "I genuinely want to block here"; `Async` for "I want to yield to the runtime and resume later").
+Both survive: they answer different needs. `Time` does not depend on `Async` —
+its `sleep` is the honest blocking primitive, and `Async::delay` is layered
+above the runtime scheduler when that design lands.
 
-## `Time::now()` returns `Instant`
+## The fake-clock mock
 
-This is locked at the type-existence level (see [../types.md](../types.md#standard-stdlib-types)). The exact `Instant` shape is pending — see [type_instant.md](type_instant.md).
+The whole point of routing time through an effect is that **tests control the
+clock**. `Time`'s mock is a fake clock: `now`/`mono` read controllable state,
+and `sleep` *advances* that state instantly — **no real waiting** — so
+time-dependent code runs deterministically and fast.
+
+```
+test {
+  state {
+    wall:   Instant     = Instant::from_unix_seconds(0),  // the wall clock
+    steady: MonoInstant = MonoInstant::origin(),          // the monotonic clock (arbitrary zero)
+  }
+
+  fn now()  -> Instant     { wall }
+  fn mono() -> MonoInstant { steady }
+
+  // sleeping advances BOTH clocks and returns immediately — simulated time,
+  // not real time, so a test that "sleeps an hour" is instant.
+  fn sleep(d: Duration) -> Unit {
+    wall   = wall + d;
+    steady = steady + d;
+  }
+
+  fn sleep_until(at: Instant) -> Unit {
+    match at > wall {
+      true  -> { steady = steady + (at - wall); wall = at }
+      false -> ()                                  // already past: no-op
+    }
+  }
+
+  seed fn set_now(i: Instant)  -> Unit { wall = i }                  // pin the wall clock
+  seed fn advance(d: Duration) -> Unit { wall = wall + d; steady = steady + d }
+}
+```
+
+A test names `(t: Time)` to get a fresh fake clock, optionally seeds it
+(`t.seed.set_now(...)`, `t.seed.advance(...)`), exercises code, and inspects by
+reading `t.wall` / `t.steady` directly — no accessor
+([../effects.md](../effects.md#mocks-as-parameters)). Code under test that calls
+`Time::sleep(1h)` advances the mock an hour with zero real delay, so a timeout
+or retry-backoff path is fully testable. The monotonic clock advances in lock
+step, so elapsed-time logic is deterministic too.
 
 ## What is locked
 
-- **Existence.** `Time` is in the standard effect set.
-- **Role.** Clock reading and sleeping.
-- **Operation *names*.** `now`, `sleep` at minimum.
-- **`Instant` and `Duration` exist** as stdlib types (see [type_instant.md](type_instant.md) and [type_duration.md](type_duration.md)).
-- **Duration literals.** `30s`, `500ms`, etc. produce `Duration` (see [../syntax.md](../syntax.md) once finalized, and [type_duration.md](type_duration.md)).
+- **Four operations**: `now`, `mono`, `sleep`, `sleep_until`.
+- **Two-clock model**: `Instant` (wall) and `MonoInstant` (monotonic), which the
+  type system refuses to mix.
+- **`sleep`/`sleep_until` block** the actor; the `Async::delay` yield boundary is
+  documented and both survive.
+- **`Time` is a leaf effect** — synchronous, no `permits`, single provider
+  (`SystemTime`) → config-free resolution.
+- **The mock is a fake clock** where `sleep` advances simulated time instantly.
 
 ## What is pending design
 
-- **Full operation set.** Monotonic clock, sleep-until, time-zone retrieval, calendar operations.
-- **Determinism in tests.** The `test` block for `Time` must be deterministic — likely `seed fn advance(d: Duration)` and `seed fn set_now(i: Instant)` to control the mock clock. The full surface is pending.
-- **`Async` boundary.** See above.
-
-## Provider
-
-`mod SystemTime provides Time` is the expected production provider. A `mod FixedTime provides Time` is the obvious test mock; the bundled `test` block in the effect declaration is the default.
+- **Calendar / date-time API.** Year/month/day, week-of-year, time-zone
+  conversion, parsing, and formatting — built on `Instant` plus a `TimeZone`
+  value. Whether it is a `DateTime` type, methods on `Instant`, or a `Calendar`
+  module is a separate design. See [type_instant.md](type_instant.md#calendar-operations).
+- **Duration literal grammar.** The suffix set is locked; composites (`2h30m`)
+  and fractional (`1.5s`) forms are finalized in [../syntax.md](../syntax.md) and
+  [type_duration.md](type_duration.md).
+- **`Async` itself** — `Async::delay`/`tick` and the scheduler that makes
+  yielding waits work. Still Pending ([effect_async.md](effect_async.md)).
+- **Monotonic origin semantics across restarts.** `MonoInstant::origin()` is
+  process-local and arbitrary; whether replay/record pins it is a runtime concern.
 
 ## See also
 
-- [type_instant.md](type_instant.md), [type_duration.md](type_duration.md) — the value types.
+- [type_instant.md](type_instant.md) — `Instant` (wall) and `MonoInstant` (monotonic).
+- [type_duration.md](type_duration.md) — `Duration`, its literals, and the affine arithmetic.
 - [effect_async.md](effect_async.md) — `Async::delay` vs `Time::sleep`.
+- [effect_file.md](effect_file.md) — the other leaf, single-provider effect; `Metadata.modified` is an `Instant`.
 - [../effects.md](../effects.md) — effect mechanics.

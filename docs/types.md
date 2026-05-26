@@ -200,8 +200,9 @@ The following types are part of the standard library and are referenced througho
 | Type | Purpose |
 |---|---|
 | `Path` | File-system path values. Used by `effect File` operations. |
-| `Duration` | A length of time (e.g., `30s`, `500ms`). |
-| `Instant` | A point in time on the system clock. Returned by `Time::now()`. |
+| `Duration` | A length of time (e.g., `30s`, `500ms`). Signed. |
+| `Instant` | A point on the **wall clock** (timestamps, persistence). Returned by `Time::now()`. |
+| `MonoInstant` | A reading of the **monotonic clock** (elapsed-time measurement; never goes backward). Returned by `Time::mono()`. Does not mix with `Instant`. |
 | `TraceId` | Correlation identifier used in `MetaEvent` envelopes. |
 | `SourceLoc` | Compile-time-injected file:line:col on error envelopes and meta events. |
 | `Frame` | Stack frame element in `Err<T>.stacktrace`. |
