@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/ck_span",
     "crates/ck_lex",
+    "crates/ck_highlight",
     "crates/ck_syntax",
     "crates/ck_parser",
     "crates/ck_resolve",

@@ -40,6 +40,9 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ("ck_driver", &["ck_cktest", "ck_diag", "ck_lex", "ck_span"]),
     ("ck_effects", &["ck_diag", "ck_hir", "ck_span"]),
     ("ck_eval", &["ck_diag", "ck_hir", "ck_span"]),
+    // Tiny stdin->stdout syntax-highlighting helper spawned by the
+    // bootstrap CkEditor; lexer-only, so it depends on nothing past ck_lex.
+    ("ck_highlight", &["ck_lex", "ck_span"]),
     ("ck_hir", &["ck_span"]),
     ("ck_lex", &["ck_diag", "ck_span"]),
     ("ck_parser", &["ck_diag", "ck_lex", "ck_span", "ck_syntax"]),
