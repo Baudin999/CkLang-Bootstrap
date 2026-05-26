@@ -44,7 +44,7 @@ The standard effect set is committed by name (see [../effects.md](../effects.md#
 | `Net` | Sketched | [effect_net.md](effect_net.md) | Network access. |
 | `Time` | Sketched | [effect_time.md](effect_time.md) | Clock and sleep. |
 | `Rand` | Sketched | [effect_rand.md](effect_rand.md) | Randomness. |
-| `Log` | Sketched | [effect_log.md](effect_log.md) | Logging. |
+| `Log` | Locked | [effect_log.md](effect_log.md) | Logging. Six levels; `LOG_LEVEL` filtering via the [`.env`](../configuration.md) layer. |
 | `Proc` | Sketched | [effect_proc.md](effect_proc.md) | Subprocess, environment, signals. |
 | `Async` | Pending | [effect_async.md](effect_async.md) | Yield / delay / tick / async iteration. Design open per [../../todo.md](../../todo.md) item 3. |
 | `Sql` | Sketched | [effect_sql.md](effect_sql.md) | Relational database access. The first **composed** effect; declares a `permits` capability budget. Closes the `Db` sub-question of [open question #9](../open-questions.md#9-standard-library-scope). |
@@ -81,7 +81,7 @@ The standard type set is committed by name and rough role (see [../types.md](../
 
 Per [../../todo.md](../../todo.md), several items here will be locked in the standard-library design pass:
 
-- Operation contracts for `File`, `Net`, `Time`, `Rand`, `Log`, `Proc` (effects.md:276).
+- Operation contracts for `File`, `Net`, `Time`, `Rand`, `Proc` (effects.md:276). (`Log` — done, 2026-05-26: [effect_log.md](effect_log.md).)
 - `TaggedValue` shape.
 - `Async` operation set.
 - `Future<T>` return-type-per-lifetime mapping.

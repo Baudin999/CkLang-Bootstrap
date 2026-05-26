@@ -30,6 +30,7 @@ CkLang is in the design phase. There is no implementation yet. These documents c
 - **[effects.md](effects.md)** — effect declarations, the mandatory `test` block, `test fn` for test functions, mocks-as-parameters
 - **[actors.md](actors.md)** — the unit of execution, the slot model, multi-typed `receive`, HTTP auto-routing, supervision
 - **[modules.md](modules.md)** — file = module, mandatory `mod` header line, `.ckh` header + `.ck` impl pair, structural visibility
+- **[configuration.md](configuration.md)** — the three config layers: effect surface, `config.{env}.ck` resolution, and the `.env` runtime-values layer (`LOG_LEVEL`, `CK_TRANSPORT`, secrets)
 - **[errors.md](errors.md)** — the `effect` clause, error propagation, `catch`, defer
 - **[assert.md](assert.md)** — invariant checks, the four-failure-modes positioning, observability hook
 - **[meta-substrate.md](meta-substrate.md)** — the AI-input substrate: Meta effect, MetaEvent schema, subscription, custom telemetry

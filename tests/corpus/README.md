@@ -10,14 +10,25 @@ interface with a single implementation resolves to it automatically, and only
 when several implementations exist does a `config.{env}.ck` file pick one per
 environment (`Effect <- Provider`). Nothing is hidden — resolution is the sole
 implementation, an explicit config choice, or a compile error (docs/effects.md ·
-"Resolving an effect to a provider"). A multi-file app lives in its own folder.
-Module files are PascalCase to match their `mod Name` (modules.md);
-`config.*.ck` files are not modules, so they stay lowercase.
+"Resolving an effect to a provider"). Runtime *values* — tuning knobs like
+`LOG_LEVEL` and secrets — are a separate layer again: a flat `.env.{env}` file,
+never `config.{env}.ck` (docs/configuration.md). A multi-file app lives in its
+own folder. Module files are PascalCase to match their `mod Name` (modules.md);
+`config.*.ck` and `.env.*` files are not modules, so they stay lowercase.
 
 Current apps:
 
-- `greeter.ck` — the smallest effect/test loop (`Log`); a single-file app.
-- `todo/` — a task list over a domain effect (`TaskStore`), in four kinds of
+- `greeter/` — the smallest complete app: it *consumes* a stdlib effect (`Log`)
+  and tests against its bundled mock, in two files.
+  - `Main.ck` — `mod Main`: `greet`, the entry `actor Main`, and the test. It
+    declares no effect — `Log` is stdlib, and a second `effect Log` would be a
+    project-global name-uniqueness compile error (effect_log.md). The complement
+    to `todo/`, which *authors* an effect.
+  - `config.dev.ck` — the one-line **resolution** that makes greeter runnable.
+    `Log` ships three sinks, so naming the interface is ambiguous until config
+    picks one: `Log <- StdoutLog`. The test path skips it (mock resolution is
+    implicit); there is no `.env` because `LOG_LEVEL` defaults to `info`.
+- `todo/` — a task list over a domain effect (`TaskStore`), in five kinds of
   file that split cleanly by concern:
   - `Todo.ck` — the **contract**: `Task`, `TaskErr`, and the `TaskStore` effect
     plus its mandatory mock. The shared seam; no policy, no entry point.
@@ -25,11 +36,17 @@ Current apps:
     `actor Main`, and the tests. Written against `TaskStore`; names no provider.
   - `TodoSqlite.ck` — a **provider**: the SQLite-backed `provides TaskStore`,
     built on the stdlib `Sql` effect.
-  - `config.dev.ck` — the **wiring** for one environment. It binds only the
+  - `config.dev.ck` — the **resolution** for one environment. It binds only the
     effects with a *choice* to make: `Sql <- SqliteEngine` and
-    `Log <- StdoutLog`, each of which has two providers. `TaskStore` is absent —
-    its one implementation (`TodoSqlite`) resolves with no config. There is no
-    `config.test.ck`: testing routes through each interface's mock implicitly.
+    `Log <- StdoutLog`, each of which has multiple providers. `TaskStore` is
+    absent — its one implementation (`TodoSqlite`) resolves with no config.
+    There is no `config.test.ck`: testing routes through each interface's mock
+    implicitly.
+  - `.env.dev` — the **runtime values** for that environment. A flat
+    `KEY=VALUE` file beside the config, carrying `LOG_LEVEL` (how loud `Log` is)
+    and `CK_TRANSPORT`. It tunes the implementations config.dev.ck already chose;
+    it never selects one. Shows the resolution-vs-values split concretely
+    (docs/configuration.md).
 
   Shows the same app code running on a deep provider stack in prod
   (`Main` → `TaskStore` → `Sql` → embedded SQLite) and on a single in-memory

@@ -173,7 +173,7 @@ uses `File`) or a server provider (which uses `Net` + `Async`). If the lower
 effects leaked into the caller's row, swapping the backend would change every
 database-touching signature in the program. Encapsulation is what makes the
 backend a deployment choice instead of a source-code choice — the same
-property [the greeter](../../tests/corpus/greeter.ck) relies on for `Log`.
+property [the greeter](../../tests/corpus/greeter/Main.ck) relies on for `Log`.
 
 This is **not** the "umbrella `Io` effect" anti-pattern (see
 [../effects.md](../effects.md)). An umbrella effect bundles *unrelated*
@@ -325,13 +325,12 @@ test {
 
   seed fn stub(stmt: String, rows: List<Row>) -> Unit { stubs.set(stmt, rows) }
   seed fn set_affected(n: u64)                -> Unit { affected = n }
-  seed fn ran()                               -> List<String> { statements }
 }
 ```
 
 A test names `(db: Sql)` to get a fresh stub, seeds the rows a `SELECT` should
-return, exercises the code, and asserts on `db.ran()` — the SQL that actually
-executed. Note the consequence for *application* testing: because the `Sql`
+return, exercises the code, and asserts on `db.statements` — the SQL that
+actually executed, read directly from the mock's state. Note the consequence for *application* testing: because the `Sql`
 mock asserts on SQL strings rather than behaviour, the right seam to test an
 application against is its **domain effect** (e.g. `TodoStore`), whose mock
 holds real in-memory state and asserts on outcomes. `Sql` is the
@@ -365,9 +364,13 @@ the `SqliteTodoStore provides TodoStore` provider, not in the todo app.
 - **`Row` accessor ergonomics.** Decoding via `match row.cells[...]` is verbose;
   a typed-accessor or row-to-record derivation is a candidate for the design pass.
 - **Connection configuration.** Provider *selection* is settled (config's
-  `Sql <- PgClient` — see [../effects.md](../effects.md#resolving-an-effect-to-a-provider));
-  how a selected provider then learns its DSN/credentials (config *values* vs
-  `spawn` args) is still open.
+  `Sql <- PgClient` — see [../effects.md](../effects.md#resolving-an-effect-to-a-provider)),
+  and *where* the DSN/credentials live is now settled too: the
+  [`.env` values layer](../configuration.md), not `config.{env}.ck`. What
+  remains open is the *injection mechanism* — a `Sql` provider's budget excludes
+  `Proc`, so it cannot read `DATABASE_URL` itself; the runtime must inject the
+  value into the provider's `spawn` args. That wiring is the cross-cutting gap
+  tracked in [../configuration.md](../configuration.md#what-is-pending-design).
 - **`Async` dependency for server providers.** The composed-provider shape
   above depends on `Async`, still `Pending` ([effect_async.md](effect_async.md)).
   The embedded floor provider does not, which is why it ships first.

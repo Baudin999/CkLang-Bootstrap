@@ -126,7 +126,7 @@ Every effect declaration must include a `test` block. Its job is to provide a wo
 |---|---|
 | `state { ... }` | Internal storage for the mock; persists across operation calls within a test |
 | `fn ...` | Body for each operation declared in the effect's contract |
-| `seed fn ...` | Test-only API for setup and inspection; not part of the production contract |
+| `seed fn ...` | Test-only API for **setup only** — seeds the mock's `state` before the code runs; never reads it back. Not part of the production contract |
 
 The `fn` signatures in the `test` block must match the contract signatures exactly. The compiler enforces this.
 
@@ -141,7 +141,7 @@ fn say_hello(name: String) -> Unit effect Log {
 
 test fn say_hello(l: Log) {
   say_hello("Vincent")
-  expect::equal(l.entries[0], "Hi, Vincent")
+  expect::equal(l.entries[0].message, "Hi, Vincent")
 }
 ```
 
@@ -155,16 +155,16 @@ Each test parameter is a fresh mock instance for an effect. `(l: Log, f: File)` 
 
 Inside the body:
 - Calls to functions using those effects are wired to the mocks automatically. No setup ceremony.
-- The mock parameter exposes its `state` fields directly via `.`: `l.entries`, `f.files`.
-- Seed functions live under `.seed`: `l.seed.clear()`, `f.seed.put(path, bytes)`.
+- **Inspection** reads the mock's `state` fields directly via `.`: `l.entries`, `f.files`, `p.last`. There is no inspection accessor — you read the field. (Derived inspection — a filter or count over a state field — is a plain `fn` in the `test` block, not a `seed fn`.)
+- **Seeding** lives under `.seed` and only ever *writes* state: `l.seed.clear()`, `f.seed.put(path, bytes)`. A `seed fn` never reads state back — a read-back accessor would be inspection wearing a seed's clothes.
 
 ### Multiple tests per function
 
 Distinct names:
 
 ```
-test fn say_hello_normal(l: Log)  { say_hello("Vincent"); expect::equal(l.entries[0], "Hi, Vincent") }
-test fn say_hello_empty(l: Log)   { say_hello("");        expect::equal(l.entries[0], "Hi, ") }
+test fn say_hello_normal(l: Log)  { say_hello("Vincent"); expect::equal(l.entries[0].message, "Hi, Vincent") }
+test fn say_hello_empty(l: Log)   { say_hello("");        expect::equal(l.entries[0].message, "Hi, ") }
 ```
 
 ### Custom mocks
@@ -420,7 +420,7 @@ The language commits to these effect *names* as part of the standard set. Their 
 | `Net` | Network access | `connect`, `recv`, `send`, `close` (TCP shape; full set pending) |
 | `Time` | Clock and sleep | `now`, `sleep` |
 | `Rand` | Randomness | `next_u64`, `range`, `bool` |
-| `Log` | Logging | `info`, `warn`, `error`, `debug` |
+| `Log` | Logging (**locked**) | `trace`, `debug`, `info`, `warn`, `error`, `fatal`. See [stdlib/effect_log.md](stdlib/effect_log.md) |
 | `Proc` | Subprocess, environment, signals | `env`, `args`, `exit`, `spawn_proc`, signal hooks (full set pending) |
 | `Panic` | The unified failure transport | See ["Panic — the unified failure transport"](#panic--the-unified-failure-transport) above |
 | `Async` | Yield / delay / tick / async iteration | Operations sketched as `delay`, `yield`, `tick`, plus async iterators; **full design open — see [todo.md](../todo.md) item 3** |
@@ -428,7 +428,7 @@ The language commits to these effect *names* as part of the standard set. Their 
 | `Alloc<Ctx>` | Marker — allocates in context Ctx | No operations (marker) |
 | `Meta` | Observability substrate; implicit binding in every actor | See [meta-substrate.md](meta-substrate.md) |
 
-Full operation contracts for `File`, `Net`, `Time`, `Rand`, `Log`, `Proc` are part of the standard-library design pass — see [todo.md](../todo.md). The contracts here may evolve before v1 ships.
+Full operation contracts for `File`, `Net`, `Time`, `Rand`, `Proc` are part of the standard-library design pass — see [todo.md](../todo.md). The contracts here may evolve before v1 ships. (`Log` is locked — see [stdlib/effect_log.md](stdlib/effect_log.md); `Sql`'s surface is settled per [stdlib/effect_sql.md](stdlib/effect_sql.md).)
 
 Libraries can define their own effects. An HTTP library can declare `effect Http { ... }` with its own contract and test block, subject to the name-uniqueness rule.
 
@@ -459,7 +459,6 @@ effect Panic {
     state { last: Err<_> or NoCause = NoCause }
     fn raise<T>(payload: T, hint: String) -> Nothing { … }
     fn raise<T>(payload: T, hint: String, cause: Err<_>) -> Nothing { … }
-    seed fn last_err() -> Err<_> or NoCause { last }
   }
 }
 ```
@@ -482,17 +481,14 @@ fn divide(a: Int, b: Int) -> Int or DivErr effect Panic {
 
 test fn divide_by_zero(p: Panic) {
   divide(10, 0)
-  match p.seed.last_err() {
+  match p.last {
     Err<DivErr> { payload, .. } -> assert(payload == DivErr::ByZero)
-    NoCause                     -> Panic::raise(
-                                     AssertFailed { predicate: "expected raise" },
-                                     "expected Panic::raise to have fired"
-                                   )
+    NoCause                     -> assert(false, "expected divide(10, 0) to raise DivErr::ByZero")
   }
 }
 ```
 
-In test mode, `raise` records the envelope and triggers a `TestPanic` that the runner catches. The syntax stays the same; the runtime semantics differ in test vs. production. The recorded envelope is inspectable via the bundled `test { }` mock's `seed` helpers.
+In test mode, `raise` records the envelope and triggers a `TestPanic` that the runner catches. The syntax stays the same; the runtime semantics differ in test vs. production. The recorded envelope is inspectable by reading the mock's `last` state field directly (`p.last`) — never through a seed accessor. Note the test arm above *asserts* the unexpected case (`assert(false, …)`); a test never `raise`s to signal a failed expectation, only when a raise is itself the thing under test.
 
 See [errors.md](errors.md) for full propagation semantics, catch syntax, and the visibility rules that distinguish typed errors from asserts and exceptions.
 

@@ -11,7 +11,12 @@
 //
 //   - `Sql`  has two providers — `SqliteEngine` (embedded, file-backed) and
 //            `PgClient` (server, socket-backed). Dev picks the embedded one.
-//   - `Log`  has two providers — `StdoutLog` and `FileLog`. Dev logs to stdout.
+//   - `Log`  ships three sinks — `StdoutLog`, `StderrLog`, `FileLog`
+//            (docs/stdlib/effect_log.md · "Standard providers"). Dev logs to stdout.
+//
+// This file is RESOLUTION only — which implementation. How those implementations
+// are *tuned* (the `Log` minimum level) is a different layer: the `LOG_LEVEL`
+// runtime value in the sibling `.env.dev`, never here (docs/configuration.md).
 //
 // `TaskStore` is NOT bound here: it has exactly one implementation
 // (`TodoSqlite`, which `provides TaskStore`), so it resolves with no tie to
@@ -32,7 +37,8 @@ config {
   // the floor provider TodoSqlite's `effect Sql` ops resolve to.
   Sql <- SqliteEngine
 
-  // Among { StdoutLog, FileLog }: dev writes log lines to stdout
-  // (docs/stdlib/effect_log.md · "Production providers").
+  // Among { StdoutLog, StderrLog, FileLog }: dev writes log lines to stdout
+  // (docs/stdlib/effect_log.md · "Standard providers"). HOW LOUD it logs is
+  // not decided here — see `.env.dev` (`LOG_LEVEL`).
   Log <- StdoutLog
 }

@@ -188,7 +188,7 @@ Inside any `receive`:
 
 Messages between actors travel over a **transport**. The transport is a runtime concern, not a per-actor source declaration: the actor source describes *what* is sent and received (typed messages); the deployment describes *how* those messages physically move. The source-level call site is always `target.send(msg)` regardless of transport — the wire is invisible at the call site by design, so source is portable across transports.
 
-Transport is configured at application startup via the `CK_TRANSPORT` environment variable. A project config file may also declare a default; the environment variable wins so deployment pipelines can override per-environment without source changes.
+Transport is configured at application startup via the `CK_TRANSPORT` environment variable — one of the runtime's reserved keys in the [`.env` values layer](configuration.md#reserved-keys). A `.env.{env}` file may declare a default; the OS environment variable wins so deployment pipelines can override per-environment without source changes. That override rule is now the general rule for every runtime value (see [configuration.md](configuration.md#precedence)); `CK_TRANSPORT` is the precedent it generalizes.
 
 ```
 CK_TRANSPORT=mailbox  ck run myapp        # the v1 default
@@ -234,7 +234,7 @@ actor Counter {
 
 ## `test`
 
-Every actor must include a `test { ... }` block — **no exceptions, `Main` included**. When non-empty, the block provides an in-memory implementation mirroring the actor's surface — same slots, same signatures — with deterministic in-memory bodies and `seed fn` helpers for setup/inspection:
+Every actor must include a `test { ... }` block — **no exceptions, `Main` included**. When non-empty, the block provides an in-memory implementation mirroring the actor's surface — same slots, same signatures — with deterministic in-memory bodies and `seed fn` helpers for setup (seeding `state` only; inspection reads the state fields directly):
 
 ```
 actor Counter {
@@ -255,8 +255,7 @@ actor Counter {
     }
     despawn() {}
 
-    seed fn current() -> Int    { count }
-    seed fn set(n: Int) -> Unit { count = n }
+    seed fn set(n: Int) -> Unit { count = n }   // seeds state; a test reads `count` directly to inspect
   }
 }
 ```
