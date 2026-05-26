@@ -53,11 +53,13 @@ effect Meta {
       subscribers.get(kind).remove(subscriber.id())
     }
 
-    seed fn all_events() -> List<MetaEvent> { events }
-    seed fn events_of(kind: EventKind) -> List<MetaEvent> {
+    // Derived inspection helpers — plain `fn`s, not `seed fn`s: they read
+    // state, they don't seed it. The full recording is read directly as
+    // `m.events`; these just filter and count it.
+    fn events_of(kind: EventKind) -> List<MetaEvent> {
       events.filter((e) => e.kind() == kind)
     }
-    seed fn subscriber_count(kind: EventKind) -> u32 {
+    fn subscriber_count(kind: EventKind) -> u32 {
       subscribers.get(kind).length
     }
   }
@@ -294,12 +296,12 @@ The `effect Meta` declaration above includes a bundled `test { }` block. Any `te
 test fn order_emits_checkout(o: OrderTelemetry, m: Meta) {
   process_order(Order { id: 42, total: 1999, items: 3 })
 
-  assert(o.seed.last_checkout().order_id == 42)
-  assert(m.seed.events_of(EventKind::EffectCalled).length > 0)
+  assert(o.last_checkout.order_id == 42)
+  assert(m.events_of(EventKind::EffectCalled).length > 0)
 }
 ```
 
-The mock records every emit; `seed.all_events()` and `seed.events_of(kind)` inspect the recording; `seed.subscriber_count(kind)` confirms registrations. State is fresh per test invocation.
+The mock records every emit. Inspection reads state directly — `m.events` is the full recording — and the `events_of(kind)` / `subscriber_count(kind)` `fn` helpers filter and count it. State is fresh per test invocation.
 
 ## What's not in v1
 

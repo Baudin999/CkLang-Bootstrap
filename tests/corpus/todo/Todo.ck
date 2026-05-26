@@ -118,7 +118,7 @@ effect TaskStore permits Sql {
       // `Map` lookup return-shape is pending (type_collections.md); the
       // contains-then-index form stays agnostic to whichever shape lands.
       match rows.contains(id) {
-        false -> Panic::raise(TaskErr::NotFound(id), "no task has id " + id.show())
+        false -> Panic::raise(TaskErr::NotFound(id), "no task has id " + Show::show(id))
         true  -> {
           let done_task = rows[id] with { done: true };
           rows.set(id, done_task);
@@ -129,7 +129,7 @@ effect TaskStore permits Sql {
 
     fn remove(id: i64) -> Unit or TaskErr {
       match rows.contains(id) {
-        false -> Panic::raise(TaskErr::NotFound(id), "no task has id " + id.show())
+        false -> Panic::raise(TaskErr::NotFound(id), "no task has id " + Show::show(id))
         true  -> { rows.remove(id); }
       }
     }

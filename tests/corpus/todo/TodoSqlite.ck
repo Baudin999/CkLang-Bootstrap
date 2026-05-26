@@ -88,7 +88,7 @@ fn complete(id: i64) -> Todo::Task or Todo::TaskErr effect Sql, Panic {
   );
   match rows {
     [r, ..] -> decode_task(r)
-    []      -> Panic::raise(Todo::TaskErr::NotFound(id), "no task has id " + id.show())
+    []      -> Panic::raise(Todo::TaskErr::NotFound(id), "no task has id " + Show::show(id))
   }
 }
 
@@ -98,7 +98,7 @@ fn remove(id: i64) -> Unit or Todo::TaskErr effect Sql, Panic {
   }
   let affected = Sql::execute("DELETE FROM todos WHERE id = ?", [SqlValue::Int(id)]);
   match affected {
-    0 -> Panic::raise(Todo::TaskErr::NotFound(id), "no task has id " + id.show())
+    0 -> Panic::raise(Todo::TaskErr::NotFound(id), "no task has id " + Show::show(id))
     _ -> ()
   }
 }

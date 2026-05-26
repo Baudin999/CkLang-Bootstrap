@@ -87,13 +87,25 @@ block. No remaining open question here.
    inspection handle. `config.test.ck` was deleted from the todo corpus; the
    corpus and effects.md/actors.md now tell the same story.
 
-3. **`p.last` vs `p.seed.last_err()`** — still open (next item). The corpus reads
-   the Panic state field directly (`p.last`, Main.ck) — consistent with
-   effects.md's "mock exposes its `state` fields directly." But effect_panic.md:32
-   still ships a `seed fn last_err()` and its example reads `p.seed.last_err()`.
-   The corpus is on the newer "seed fn only seeds, inspection reads state" model;
-   effect_panic.md's mock still has a read-back seed fn that violates it. (Docs
-   lag, not a corpus error.)
+3. ✅ **`p.last` vs `p.seed.last_err()` — RESOLVED (2026-05-26).** One rule now,
+   not two models: an effect is a stateless **interface**; its `test {}` is the
+   default **mock** (an implementation), and *state belongs to the mock*. A
+   `seed fn` **only seeds** that state; **inspection reads the state field
+   directly** (`p.last`) — there is no inspection accessor; and **tests assert,
+   they never `raise`** unless a raise is the thing under test. The read-back
+   seed fns were the antipattern, and it was pervasive, not Panic-only — all were
+   reconciled:
+   - `last_err()` deleted from effect_panic.md and effects.md; the effects.md
+     `divide_by_zero` example now reads `p.last` **and** its failure arm uses
+     `assert(false, …)` instead of `Panic::raise(AssertFailed …)`.
+   - `seed fn ran()` deleted from effect_sql.md (read `db.statements`).
+   - `seed fn all_events()` deleted from meta-substrate.md (read `m.events`);
+     `events_of` / `subscriber_count` reclassified from `seed fn` to plain `fn`
+     (they read, don't seed).
+   - `seed fn current()` deleted from actors.md (read `count` directly).
+   - The root prose bug — effects.md's table and actors.md both said `seed fn`
+     was for "setup *and inspection*" — was corrected to "setup only," and
+     effects.md's mock-inspection bullets now state the rule explicitly.
 
 ## ✅ Resolved: cross-corpus config consistency (2026-05-26)
 

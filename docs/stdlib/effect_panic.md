@@ -29,7 +29,6 @@ effect Panic {
     state { last: Err<_> or NoCause = NoCause }
     fn raise<T>(payload: T, hint: String) -> Nothing { … }
     fn raise<T>(payload: T, hint: String, cause: Err<_>) -> Nothing { … }
-    seed fn last_err() -> Err<_> or NoCause { last }
   }
 }
 ```
