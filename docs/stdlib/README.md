@@ -40,7 +40,7 @@ The standard effect set is committed by name (see [../effects.md](../effects.md#
 | `Panic` | Locked | [effect_panic.md](effect_panic.md) | The unified failure transport — raise typed payloads with hints. |
 | `Meta` | Locked | [effect_meta.md](effect_meta.md) | Observability substrate; implicit binding in every actor. |
 | `Alloc<Ctx>` | Locked | [effect_alloc.md](effect_alloc.md) | Marker effect — allocates in context `Ctx`. |
-| `File` | Sketched | [effect_file.md](effect_file.md) | File-system access. |
+| `File` | Locked | [effect_file.md](effect_file.md) | File-system access. C#-style byte/text/line ops + directory ops. |
 | `Net` | Sketched | [effect_net.md](effect_net.md) | Network access. |
 | `Time` | Sketched | [effect_time.md](effect_time.md) | Clock and sleep. |
 | `Rand` | Sketched | [effect_rand.md](effect_rand.md) | Randomness. |
@@ -81,7 +81,7 @@ The standard type set is committed by name and rough role (see [../types.md](../
 
 Per [../../todo.md](../../todo.md), several items here will be locked in the standard-library design pass:
 
-- Operation contracts for `File`, `Net`, `Time`, `Rand`, `Proc` (effects.md:276). (`Log` — done, 2026-05-26: [effect_log.md](effect_log.md).)
+- Operation contracts for `Net`, `Time`, `Rand`, `Proc` (effects.md:276). (`File` and `Log` — done, 2026-05-26: [effect_file.md](effect_file.md), [effect_log.md](effect_log.md).)
 - `TaggedValue` shape.
 - `Async` operation set.
 - `Future<T>` return-type-per-lifetime mapping.

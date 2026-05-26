@@ -22,9 +22,11 @@ effect File {
     }
 
     fn read(p: Path) -> Bytes or FileErr {
-      match files.get(p) {
-        Some(b) -> b
-        None    -> FileErr::NotFound
+      // `Map` lookup return-shape is pending (type_collections.md); the
+      // contains-then-index form stays agnostic to whichever shape lands.
+      match files.contains(p) {
+        true  -> files[p]
+        false -> Panic::raise(FileErr::NotFound(p), "no file at " + p.to_display_string())
       }
     }
 
@@ -33,9 +35,9 @@ effect File {
     }
 
     fn delete(p: Path) -> Unit or FileErr {
-      match files.remove(p) {
-        Some(_) -> ()
-        None    -> FileErr::NotFound
+      match files.contains(p) {
+        true  -> { files.remove(p); }
+        false -> Panic::raise(FileErr::NotFound(p), "no file at " + p.to_display_string())
       }
     }
 
@@ -54,6 +56,8 @@ effect File {
 ```
 
 The compiler refuses an effect declaration without a `test` block. Mocks are part of the contract, not an afterthought.
+
+This `File` declaration is a *simplified* teaching example — five operations, enough to show the `effect`/`test`/`state`/`fn`/`seed fn` machinery. The full locked `File` contract (byte/text/line read·write·append, `metadata`, directory operations, `rename`, `copy`) lives in [stdlib/effect_file.md](stdlib/effect_file.md). Note the mock raises through `Panic::raise` — the [unified failure transport](#panic--the-unified-failure-transport) — never a bare error return, and inspects via `contains`-then-index since `Map` lookup's return-shape is still pending.
 
 Effect names are PascalCase, matching the rest of the language's type-level declarations (`data`, `record`, `trait`, `actor`, `mod`).
 
@@ -416,7 +420,7 @@ The language commits to these effect *names* as part of the standard set. Their 
 
 | Effect | Role | Operation sketch |
 |---|---|---|
-| `File` | File system access | `read`, `write`, `delete`, `exists`, `list` |
+| `File` | File-system access (**locked**) | `read`/`write`/`append` (bytes·text·lines), `exists`, `metadata`, `list`, dir ops, `rename`, `copy`. See [stdlib/effect_file.md](stdlib/effect_file.md) |
 | `Net` | Network access | `connect`, `recv`, `send`, `close` (TCP shape; full set pending) |
 | `Time` | Clock and sleep | `now`, `sleep` |
 | `Rand` | Randomness | `next_u64`, `range`, `bool` |
@@ -428,7 +432,7 @@ The language commits to these effect *names* as part of the standard set. Their 
 | `Alloc<Ctx>` | Marker — allocates in context Ctx | No operations (marker) |
 | `Meta` | Observability substrate; implicit binding in every actor | See [meta-substrate.md](meta-substrate.md) |
 
-Full operation contracts for `File`, `Net`, `Time`, `Rand`, `Proc` are part of the standard-library design pass — see [todo.md](../todo.md). The contracts here may evolve before v1 ships. (`Log` is locked — see [stdlib/effect_log.md](stdlib/effect_log.md); `Sql`'s surface is settled per [stdlib/effect_sql.md](stdlib/effect_sql.md).)
+Full operation contracts for `Net`, `Time`, `Rand`, `Proc` are part of the standard-library design pass — see [todo.md](../todo.md). The contracts here may evolve before v1 ships. (`File` and `Log` are locked — see [stdlib/effect_file.md](stdlib/effect_file.md), [stdlib/effect_log.md](stdlib/effect_log.md); `Sql`'s surface is settled per [stdlib/effect_sql.md](stdlib/effect_sql.md).)
 
 Libraries can define their own effects. An HTTP library can declare `effect Http { ... }` with its own contract and test block, subject to the name-uniqueness rule.
 
