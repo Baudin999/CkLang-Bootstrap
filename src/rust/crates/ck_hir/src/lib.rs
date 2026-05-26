@@ -1,4 +1,490 @@
 #![forbid(unsafe_code)]
 
-//! Post-resolution, post-desugar HIR. Empty stub; shape lands alongside
-//! `docs/impl/04-name-resolution.md` and `docs/impl/05-type-system.md`.
+//! Post-resolution HIR substrate: the handle interner and the per-module
+//! symbol table that the name resolver (`ck_resolve`) builds into.
+//!
+//! Design: `docs/impl/resolution/N1-hir-symbol-table.md`. Two mechanisms live
+//! here behind the one word "interner":
+//!
+//! - **String interning** — identifier text is deduplicated into [`Symbol`],
+//!   so name comparisons are `u32` compares, not `str` compares.
+//! - **Handle arenas** — each declaration gets a dense, stable id from a
+//!   per-kind arena (`FnId`, `TypeId`, …). Equal handles compare in O(1).
+//!
+//! The HIR is a *fresh owned tree*, not a CST overlay: every node carries its
+//! own [`Span`] as its source link. Expression-level HIR nodes land with body
+//! resolution (slice N3); N1 lands the declaration-level substrate only.
+//!
+//! Top-level names live in a **single flat namespace** per module: any name
+//! declared twice — regardless of kind — is a duplicate (`E0304`). The same
+//! text may not be both a type and a value, matching the language's
+//! "no context-dependent disambiguation" rule.
+
+use ck_span::Span;
+use std::collections::HashMap;
+
+/// Define an opaque-ish handle newtype. The inner `u32` is `pub` to match the
+/// `ck_span` convention (`FileId`, `BytePos`); handles are produced by the
+/// interner and compared by value.
+macro_rules! define_id {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+        pub struct $name(pub u32);
+    };
+}
+
+define_id!(/// Interned identifier text; equal names share one `Symbol`.
+    Symbol);
+define_id!(/// Handle to a module (or provider module) declaration.
+    ModuleId);
+define_id!(/// Handle to a `record` or `data` type declaration.
+    TypeId);
+define_id!(/// Handle to a `trait` declaration.
+    TraitId);
+define_id!(/// Handle to a function declaration (module / actor / trait / impl).
+    FnId);
+define_id!(/// Handle to a `const` declaration.
+    ConstId);
+define_id!(/// Handle to a `record` or actor `state` field.
+    FieldId);
+define_id!(/// Handle to an `effect` declaration.
+    EffectId);
+define_id!(/// Handle to one operation of an effect; its data carries the parent `EffectId`.
+    OpId);
+define_id!(/// Body-scoped binding handle: unique only within its owning body,
+    /// never compared across bodies. Allocated per-body in slice N3, not here.
+    LocalId);
+
+/// Declaration-level data for a module. Grows as later slices add fields.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ModuleData {
+    pub name: Symbol,
+    pub span: Span,
+}
+
+/// Declaration-level data for a `record` / `data` type.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TypeData {
+    pub name: Symbol,
+    pub span: Span,
+}
+
+/// Declaration-level data for a function.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FnData {
+    pub name: Symbol,
+    pub span: Span,
+}
+
+/// Declaration-level data for a `const`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ConstData {
+    pub name: Symbol,
+    pub span: Span,
+}
+
+/// The interner: string dedup plus per-kind handle arenas.
+///
+/// Arenas exist for the handle kinds that have a declaration walk today
+/// (module / type / fn / const); the remaining id newtypes are the shared
+/// vocabulary and gain arenas with their resolution slices (effects → N2,
+/// traits, fields).
+#[derive(Debug, Default)]
+pub struct Interner {
+    names: Vec<String>,
+    name_lookup: HashMap<String, Symbol>,
+    modules: Vec<ModuleData>,
+    types: Vec<TypeData>,
+    fns: Vec<FnData>,
+    consts: Vec<ConstData>,
+}
+
+impl Interner {
+    /// A fresh, empty interner.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Intern identifier text, returning its [`Symbol`]. Equal text always
+    /// returns the same handle.
+    #[must_use]
+    pub fn intern(&mut self, text: &str) -> Symbol {
+        if let Some(&sym) = self.name_lookup.get(text) {
+            return sym;
+        }
+        let sym = Symbol(push(&mut self.names, text.to_owned()));
+        self.name_lookup.insert(text.to_owned(), sym);
+        sym
+    }
+
+    /// The text behind a [`Symbol`].
+    ///
+    /// # Panics
+    /// Panics if `sym` was not produced by this interner.
+    #[must_use]
+    pub fn resolve(&self, sym: Symbol) -> &str {
+        &self.names[sym.0 as usize]
+    }
+
+    /// Allocate a module handle.
+    ///
+    /// # Panics
+    /// Panics if the module id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_module(&mut self, data: ModuleData) -> ModuleId {
+        ModuleId(push(&mut self.modules, data))
+    }
+
+    /// Allocate a type handle.
+    ///
+    /// # Panics
+    /// Panics if the type id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_type(&mut self, data: TypeData) -> TypeId {
+        TypeId(push(&mut self.types, data))
+    }
+
+    /// Allocate a function handle.
+    ///
+    /// # Panics
+    /// Panics if the fn id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_fn(&mut self, data: FnData) -> FnId {
+        FnId(push(&mut self.fns, data))
+    }
+
+    /// Allocate a `const` handle.
+    ///
+    /// # Panics
+    /// Panics if the const id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_const(&mut self, data: ConstData) -> ConstId {
+        ConstId(push(&mut self.consts, data))
+    }
+
+    /// The data behind a [`ModuleId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn module_data(&self, id: ModuleId) -> &ModuleData {
+        &self.modules[id.0 as usize]
+    }
+
+    /// The data behind a [`TypeId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn type_data(&self, id: TypeId) -> &TypeData {
+        &self.types[id.0 as usize]
+    }
+
+    /// The data behind a [`FnId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn fn_data(&self, id: FnId) -> &FnData {
+        &self.fns[id.0 as usize]
+    }
+
+    /// The data behind a [`ConstId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn const_data(&self, id: ConstId) -> &ConstData {
+        &self.consts[id.0 as usize]
+    }
+}
+
+/// Push `item` onto `arena` and return its dense index as a `u32`.
+///
+/// # Panics
+/// Panics if the arena already holds `u32::MAX` items.
+fn push<T>(arena: &mut Vec<T>, item: T) -> u32 {
+    let raw = u32::try_from(arena.len()).expect("ck_hir: handle id space exhausted (> u32::MAX)");
+    arena.push(item);
+    raw
+}
+
+/// What a top-level name refers to. Grows with `Trait` / `Effect` as those
+/// resolution slices land.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ItemRef {
+    Module(ModuleId),
+    Type(TypeId),
+    Fn(FnId),
+    Const(ConstId),
+}
+
+impl ItemRef {
+    /// A human-readable kind word for diagnostics ("already declared as a …").
+    #[must_use]
+    pub const fn kind_str(self) -> &'static str {
+        match self {
+            ItemRef::Module(_) => "module",
+            ItemRef::Type(_) => "type",
+            ItemRef::Fn(_) => "function",
+            ItemRef::Const(_) => "const",
+        }
+    }
+}
+
+/// Whether a declaration is visible outside its module. Visibility is purely
+/// structural: a declaration is `Public` exactly when it appears in the
+/// module's header (`.ckh`). There is no `pub` keyword.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Visibility {
+    Public,
+    Private,
+}
+
+/// One entry in a module's symbol table. A header declaration and its impl
+/// counterpart merge into a single entry (`has_header` and `has_impl` both
+/// set); N5 later checks their signatures agree.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SymbolEntry {
+    pub name: Symbol,
+    /// Span of the declaration's name token — the source link for diagnostics.
+    pub name_span: Span,
+    pub item: ItemRef,
+    pub vis: Visibility,
+    pub has_header: bool,
+    pub has_impl: bool,
+}
+
+/// Returned by [`ModuleScope::insert`] when a name is already bound. Carries
+/// the *existing* declaration's location and kind so the caller can render
+/// `E0304` ("`name` is already declared as a `kind` at …").
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Conflict {
+    pub name: Symbol,
+    pub existing_span: Span,
+    pub existing_kind: &'static str,
+}
+
+/// A module's symbol table: a flat map from name to its single declaration.
+/// Built before any body resolves, so intra-module forward references resolve.
+#[derive(Debug)]
+pub struct ModuleScope {
+    module: ModuleId,
+    entries: HashMap<Symbol, SymbolEntry>,
+}
+
+impl ModuleScope {
+    /// An empty scope for `module`.
+    #[must_use]
+    pub fn new(module: ModuleId) -> Self {
+        Self {
+            module,
+            entries: HashMap::new(),
+        }
+    }
+
+    /// The module this scope belongs to.
+    #[must_use]
+    pub const fn module(&self) -> ModuleId {
+        self.module
+    }
+
+    /// Look up a name in this module.
+    #[must_use]
+    pub fn lookup(&self, name: Symbol) -> Option<&SymbolEntry> {
+        self.entries.get(&name)
+    }
+
+    /// Mutable lookup — used by the resolver to flip `has_impl` when merging a
+    /// header declaration with its impl counterpart.
+    #[must_use]
+    pub fn lookup_mut(&mut self, name: Symbol) -> Option<&mut SymbolEntry> {
+        self.entries.get_mut(&name)
+    }
+
+    /// Insert a new top-level declaration. Flat namespace: any name already
+    /// bound is a duplicate, regardless of kind.
+    ///
+    /// # Errors
+    /// Returns [`Conflict`] naming the existing declaration if `entry.name`
+    /// is already bound in this module.
+    pub fn insert(&mut self, entry: SymbolEntry) -> Result<(), Conflict> {
+        if let Some(existing) = self.entries.get(&entry.name) {
+            return Err(Conflict {
+                name: entry.name,
+                existing_span: existing.name_span,
+                existing_kind: existing.item.kind_str(),
+            });
+        }
+        self.entries.insert(entry.name, entry);
+        Ok(())
+    }
+
+    /// Number of names bound in this module.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether the scope binds no names.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ck_span::{BytePos, FileId};
+
+    fn span(start: u32, end: u32) -> Span {
+        Span::new(FileId(0), BytePos(start), BytePos(end))
+    }
+
+    #[test]
+    fn intern_dedups_equal_text() {
+        let mut i = Interner::new();
+        let a = i.intern("checkout");
+        let b = i.intern("checkout");
+        let c = i.intern("refund");
+        assert_eq!(a, b, "equal text must share one Symbol");
+        assert_ne!(a, c, "distinct text must get distinct Symbols");
+        assert_eq!(i.resolve(a), "checkout");
+        assert_eq!(i.resolve(c), "refund");
+    }
+
+    #[test]
+    fn arenas_allocate_distinct_handles_and_round_trip() {
+        let mut i = Interner::new();
+        let f = i.intern("f");
+        let g = i.intern("g");
+        let f1 = i.alloc_fn(FnData {
+            name: f,
+            span: span(0, 1),
+        });
+        let f2 = i.alloc_fn(FnData {
+            name: g,
+            span: span(2, 3),
+        });
+        assert_ne!(f1, f2);
+        assert_eq!(i.fn_data(f1).name, f);
+        assert_eq!(i.fn_data(f2).span, span(2, 3));
+    }
+
+    #[test]
+    fn scope_inserts_and_looks_up() {
+        let mut i = Interner::new();
+        let mname = i.intern("Orders");
+        let m = i.alloc_module(ModuleData {
+            name: mname,
+            span: span(0, 6),
+        });
+        let name = i.intern("checkout");
+        let fid = i.alloc_fn(FnData {
+            name,
+            span: span(10, 18),
+        });
+        let mut scope = ModuleScope::new(m);
+        let entry = SymbolEntry {
+            name,
+            name_span: span(10, 18),
+            item: ItemRef::Fn(fid),
+            vis: Visibility::Public,
+            has_header: true,
+            has_impl: false,
+        };
+        assert!(scope.insert(entry).is_ok());
+        assert_eq!(scope.len(), 1);
+        assert_eq!(scope.lookup(name).expect("bound").item, ItemRef::Fn(fid));
+    }
+
+    #[test]
+    fn duplicate_name_conflicts_regardless_of_kind() {
+        // Flat namespace: a `type` and a `fn` sharing a name collide.
+        let mut i = Interner::new();
+        let mname = i.intern("M");
+        let m = i.alloc_module(ModuleData {
+            name: mname,
+            span: span(0, 1),
+        });
+        let order = i.intern("Order");
+        let tid = i.alloc_type(TypeData {
+            name: order,
+            span: span(0, 5),
+        });
+        let fid = i.alloc_fn(FnData {
+            name: order,
+            span: span(20, 25),
+        });
+        let mut scope = ModuleScope::new(m);
+        scope
+            .insert(SymbolEntry {
+                name: order,
+                name_span: span(0, 5),
+                item: ItemRef::Type(tid),
+                vis: Visibility::Public,
+                has_header: true,
+                has_impl: false,
+            })
+            .expect("first insert ok");
+        let conflict = scope
+            .insert(SymbolEntry {
+                name: order,
+                name_span: span(20, 25),
+                item: ItemRef::Fn(fid),
+                vis: Visibility::Private,
+                has_header: false,
+                has_impl: true,
+            })
+            .expect_err("second insert must conflict");
+        assert_eq!(conflict.existing_kind, "type");
+        assert_eq!(conflict.existing_span, span(0, 5));
+    }
+
+    #[test]
+    fn header_impl_merge_flips_has_impl() {
+        // The resolver merges a header declaration with its impl by name via
+        // lookup_mut, not by re-inserting (which would conflict).
+        let mut i = Interner::new();
+        let mname = i.intern("M");
+        let m = i.alloc_module(ModuleData {
+            name: mname,
+            span: span(0, 1),
+        });
+        let name = i.intern("checkout");
+        let fid = i.alloc_fn(FnData {
+            name,
+            span: span(0, 8),
+        });
+        let mut scope = ModuleScope::new(m);
+        scope
+            .insert(SymbolEntry {
+                name,
+                name_span: span(0, 8),
+                item: ItemRef::Fn(fid),
+                vis: Visibility::Public,
+                has_header: true,
+                has_impl: false,
+            })
+            .expect("header insert ok");
+        scope.lookup_mut(name).expect("present").has_impl = true;
+        let merged = scope.lookup(name).expect("present");
+        assert!(merged.has_header && merged.has_impl);
+    }
+
+    #[test]
+    fn module_handle_is_retained() {
+        let mut i = Interner::new();
+        let mname = i.intern("M");
+        let m = i.alloc_module(ModuleData {
+            name: mname,
+            span: span(0, 1),
+        });
+        let scope = ModuleScope::new(m);
+        assert_eq!(scope.module(), m);
+        assert!(scope.is_empty());
+    }
+}
