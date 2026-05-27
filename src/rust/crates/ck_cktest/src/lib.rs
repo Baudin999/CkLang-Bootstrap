@@ -21,9 +21,9 @@ use ck_diag::render as render_diag;
 use ck_hir::Interner;
 use ck_lex::{lex, render_tokens};
 use ck_parser::parse as parse_source;
-use ck_resolve::collect_module;
+use ck_resolve::{ModuleSource, collect_module, collect_project_effects};
 use ck_span::FileId;
-use ck_syntax::render_cst;
+use ck_syntax::{SyntaxNode, render_cst};
 
 /// A virtual-FS page: one entry in the documented `# page:` table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -265,6 +265,31 @@ pub fn render(test: &CkTest) -> RenderedSections {
     // space, mirroring how a real build resolves a module set (slice N1).
     let mut interner = Interner::new();
 
+    let parsed = lex_parse_pages(test, &mut tokens, &mut cst, &mut diagnostics);
+    resolve_pages(test, &parsed, &mut interner, &mut diagnostics);
+
+    if diagnostics.is_empty() {
+        diagnostics.push_str("(none)\n");
+    }
+
+    RenderedSections {
+        tokens,
+        cst,
+        diagnostics,
+    }
+}
+
+/// Pass 1: lex and parse every page, appending the `tokens` and `cst` sections
+/// and the parse diagnostics (in page order), and returning each page's parse
+/// tree paired with its page index — the resolution passes need the whole
+/// module set in hand.
+fn lex_parse_pages(
+    test: &CkTest,
+    tokens: &mut String,
+    cst: &mut String,
+    diagnostics: &mut String,
+) -> Vec<(usize, SyntaxNode)> {
+    let mut parsed = Vec::with_capacity(test.pages.len());
     for (idx, page) in test.pages.iter().enumerate() {
         // A single fixture has well under `u32::MAX` pages; the cast is
         // structurally safe.
@@ -292,25 +317,45 @@ pub fn render(test: &CkTest) -> RenderedSections {
         for diag in &parse_out.diagnostics {
             diagnostics.push_str(&render_diag(diag, &page.path));
         }
+        parsed.push((idx, parse_out.tree));
+    }
+    parsed
+}
 
-        // Name resolution (collect pass): builds the module's symbol table and
-        // surfaces resolution diagnostics (E0304 duplicate declaration). It
-        // runs even when parsing erred — collect skips malformed declarations,
-        // so it never cascades a second error onto a parse failure.
-        let resolved = collect_module(&parse_out.tree, &page.source, &mut interner);
+/// Passes 2–3: name resolution over the parsed module set, both sharing the one
+/// project-global `interner`. The effect-uniqueness pass (E0501) runs first —
+/// front-loaded so a duplicate effect surfaces before any per-module cascade
+/// (`docs/impl/resolution/N2-effect-uniqueness.md`) — then each module's
+/// collect pass builds its flat symbol table (E0304).
+fn resolve_pages(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    interner: &mut Interner,
+    diagnostics: &mut String,
+) {
+    let effects = collect_project_effects(
+        parsed.iter().map(|(idx, tree)| ModuleSource {
+            tree,
+            src: &test.pages[*idx].source,
+        }),
+        interner,
+    );
+    for diag in &effects.diagnostics {
+        // E0501's primary span identifies the duplicate's file; map it back to
+        // its page path. A "first declared here" label in another file renders
+        // against the primary's path until cross-file diagnostic rendering
+        // lands (`docs/impl/08-diagnostics.md`).
+        let path = &test.pages[diag.span.file.0 as usize].path;
+        diagnostics.push_str(&render_diag(diag, path));
+    }
+
+    for (idx, tree) in parsed {
+        // collect runs even when parsing erred — it skips malformed
+        // declarations, so it never cascades onto a parse failure.
+        let resolved = collect_module(tree, &test.pages[*idx].source, interner);
         for diag in &resolved.diagnostics {
-            diagnostics.push_str(&render_diag(diag, &page.path));
+            diagnostics.push_str(&render_diag(diag, &test.pages[*idx].path));
         }
-    }
-
-    if diagnostics.is_empty() {
-        diagnostics.push_str("(none)\n");
-    }
-
-    RenderedSections {
-        tokens,
-        cst,
-        diagnostics,
     }
 }
 

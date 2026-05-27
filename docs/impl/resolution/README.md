@@ -26,7 +26,7 @@ Slices are local to this stage (`N1…N5`). Global slice numbers (the `slices.md
 | # | Slice | What it lands | Gating fixture — the diagnostic that fires | Global # | Status |
 |---|---|---|---|---|---|
 | [**N1**](N1-hir-symbol-table.md) | HIR + handle interner + symbol table | HIR node shape; the handle interner (`ModuleId`/`TypeId`/`TraitId`/`FnId`/`ConstId`/`FieldId`/`EffectId`+`OpId`/`LocalId`); per-module symbol table built before any body resolves (enables unrestricted intra-module forward refs) | a record/data/fn/const module builds a complete symbol table; a duplicate top-level name is rejected | #30 | ✅ |
-| [**N2**](N2-effect-uniqueness.md) | Effect-uniqueness pass | the front-loaded, project-global pass: collect every `effect Name` in the dependency closure into a `ProjectEffectTable`; pure duplicate detection, independent of provider binding | a duplicate `effect Name` across the closure fires **E0501** naming both locations | #31 | ⬜ |
+| [**N2**](N2-effect-uniqueness.md) | Effect-uniqueness pass | the front-loaded, project-global pass: collect every `effect Name` in the dependency closure into a `ProjectEffectTable`; pure duplicate detection, independent of provider binding | a duplicate `effect Name` across the closure fires **E0501** naming both locations | #31 | ✅ |
 | [**N3**](N3-local-scope-resolution.md) | Local & item scope resolution | `let` / params / pattern / match-arm / lambda / `for` binders → `LocalId`; the block + item scope levels; body references resolve | a reference resolves to the right binder; an unknown identifier is diagnosed; the shadowing rule applies | #32 | ⬜ |
 | [**N4**](N4-qualified-paths.md) | Module & cross-module paths | `Foo::Bar::baz` segment narrowing, kind-checking (type vs value position), private-from-outside, module-cycle detection | wrong-kind → **E0303**; private access → **E0302**; module cycle → **E0601** | #33 | ⬜ |
 | [**N5**](N5-header-impl-matching.md) | Header/impl matching | cross-check `Name.ckh` against `Name.ck` | missing impl → **E0401**; impl-public without header → **E0402**; signature mismatch → **E0403** | #34 | ⬜ |
@@ -34,6 +34,8 @@ Slices are local to this stage (`N1…N5`). Global slice numbers (the `slices.md
 Each row's `#` links to that slice's **refinable spec file** (`N1-*.md` … `N5-*.md`): its goal, gating fixture, what it produces, dependency, and open questions, grown before and as the slice lands. This table stays the index.
 
 N1's gating fixture is met — `collect_module` builds the flat per-module symbol table and rejects duplicates with [E0304](../08-diagnostics.md#registry). One scoped sub-step remains: the **header/impl merge** (a `.ckh` public declaration sharing one symbol with its `.ck` body via `ModuleScope::lookup_mut`) is unreachable until a two-file module loader exists, so it follows that loader rather than blocking N1. See [N1 · the per-module symbol table](N1-hir-symbol-table.md#the-per-module-symbol-table).
+
+N2's gating fixture is met — `collect_project_effects` builds the `ProjectEffectTable` over the supplied module set and emits [E0501](../08-diagnostics.md#registry) on a recurring effect name. The pass is loader-agnostic (it needs the module *set*, not a dependency *order*), so it landed ahead of the module loader; see [N2 · Landed](N2-effect-uniqueness.md#landed). **N3 (local & item scope resolution) is next.**
 
 ## What's locked
 

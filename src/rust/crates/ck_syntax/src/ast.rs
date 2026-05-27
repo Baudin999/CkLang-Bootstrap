@@ -7,8 +7,10 @@
 //!
 //! Slice N1 needs only the **declaration heads** — enough to learn each
 //! top-level declaration's name and kind — plus the [`ModuleHeader`] for the
-//! module's own name. Bodies, parameters, fields, and expressions are *not*
-//! projected here; later resolution slices grow this module demand-driven
+//! module's own name. Slice N2 adds [`EffectDecl`] (and its [`EffectOp`]
+//! children) for the project-global effect-uniqueness pass. Bodies,
+//! parameters, fields, and expressions are *not* projected here; later
+//! resolution slices grow this module demand-driven
 //! (`docs/impl/resolution/N1-hir-symbol-table.md`).
 //!
 //! **The name rule.** Every declaration head writes its name as the first
@@ -135,6 +137,58 @@ decl_wrapper!(/// A `fn name(...) { ... }` declaration head.
 decl_wrapper!(/// A `const NAME: T = expr;` declaration head.
     ConstDecl);
 
+/// An `effect Name <Generics>? { EffectOp* }` declaration. Not a [`DeclHead`]:
+/// effects do not live in a module's flat top-level namespace — they are
+/// project-global, collected by the effect-uniqueness pass (slice N2,
+/// `docs/impl/resolution/N2-effect-uniqueness.md`) into a separate table the
+/// resolver reaches via the `Project effects` scope level, not module lookup.
+#[derive(Debug, Clone, Copy)]
+pub struct EffectDecl<'a>(&'a SyntaxNode);
+
+impl<'a> EffectDecl<'a> {
+    /// View `node` as an effect declaration, or `None` if it is a different
+    /// node kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::EffectDecl).then_some(Self(node))
+    }
+
+    /// The effect name token (first direct `Ident`, after `effect`), or `None`
+    /// if the declaration is malformed and has no name. A marker effect's
+    /// `<Ctx>` binder lives in a nested `GenericParams` node, so the first
+    /// direct `Ident` token is unambiguously the effect's own name.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+
+    /// The effect's operation signatures, in source order. An empty effect
+    /// body (the canonical marker effect `effect Alloc<Ctx> { test { … } }`)
+    /// yields none.
+    pub fn operations(&self) -> impl Iterator<Item = EffectOp<'a>> {
+        self.0.children.iter().filter_map(|child| match child {
+            SyntaxChild::Node(n) if n.kind == SyntaxKind::EffectOp => Some(EffectOp(n.as_ref())),
+            _ => None,
+        })
+    }
+}
+
+/// One `fn Name <Generics>? ( Params ) ReturnType? EffectClause?` operation
+/// signature inside an [`EffectDecl`] body. The signature itself (params /
+/// return / effect row) is projected when the type stage needs it; N2 reads
+/// only the operation's name.
+#[derive(Debug, Clone, Copy)]
+pub struct EffectOp<'a>(&'a SyntaxNode);
+
+impl EffectOp<'_> {
+    /// The operation name token (first direct `Ident`, after `fn`), or `None`
+    /// if the operation is malformed and has no name.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+}
+
 /// Find the first direct `Ident` *token* child of `node`. Nested nodes
 /// (generic params, param lists, fields, variants) are skipped, so this is
 /// the declaration's own name — never a parameter or field name.
@@ -230,6 +284,47 @@ mod tests {
         // ...but it IS a module header, with a readable name.
         let hdr = ModuleHeader::from_node(header_node).expect("ModuleHeader");
         assert_eq!(hdr.name().expect("name").text("mod Foo"), "Foo");
+    }
+
+    /// Build `effect Log { fn info(...) fn warn(...) }` with the effect name
+    /// as a direct token and two `EffectOp` child nodes, to prove `name()`
+    /// reads the effect name and `operations()` yields each op's name.
+    fn effect_decl_with_two_ops() -> SyntaxNode {
+        let mut b = SyntaxBuilder::new(FileId(0));
+        b.start_node(SyntaxKind::SourceFile);
+        b.start_node(SyntaxKind::EffectDecl);
+        b.token(tok(SyntaxKind::Effect, 0, 6));
+        b.token(tok(SyntaxKind::Ident, 7, 10)); // "Log" — the effect name
+        b.start_node(SyntaxKind::EffectOp);
+        b.token(tok(SyntaxKind::Fn, 13, 15));
+        b.token(tok(SyntaxKind::Ident, 16, 20)); // "info"
+        b.finish_node();
+        b.start_node(SyntaxKind::EffectOp);
+        b.token(tok(SyntaxKind::Fn, 21, 23));
+        b.token(tok(SyntaxKind::Ident, 24, 28)); // "warn"
+        b.finish_node();
+        b.finish_node();
+        b.finish_root()
+    }
+
+    #[test]
+    fn effect_decl_reads_name_and_operation_names() {
+        let src = "effect Log { fn info fn warn }";
+        let root = effect_decl_with_two_ops();
+        let node = first_decl(&root);
+        let eff = EffectDecl::from_node(node).expect("EffectDecl");
+        assert_eq!(eff.name().expect("effect name").text(src), "Log");
+        let ops: Vec<&str> = eff
+            .operations()
+            .map(|op| op.name().expect("op name").text(src))
+            .collect();
+        assert_eq!(ops, ["info", "warn"], "operations() yields ops in order");
+    }
+
+    #[test]
+    fn effect_decl_from_non_effect_node_is_none() {
+        let root = fn_decl_with_generics();
+        assert!(EffectDecl::from_node(first_decl(&root)).is_none());
     }
 
     #[test]

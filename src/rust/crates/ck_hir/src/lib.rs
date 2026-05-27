@@ -84,12 +84,33 @@ pub struct ConstData {
     pub span: Span,
 }
 
+/// Declaration-level data for an `effect`. `span` is the effect name token —
+/// the source link the effect-uniqueness pass (N2) points an `E0501` at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct EffectData {
+    pub name: Symbol,
+    pub span: Span,
+}
+
+/// Declaration-level data for one operation of an effect. Carries a back-
+/// pointer to its parent `EffectId` (operations are allocated in one global
+/// arena, not scoped within their effect — chosen for uniformity of equality,
+/// `docs/impl/resolution/N1-hir-symbol-table.md`). `span` is the op name
+/// token. Operation *signatures* (params / return) are not collected until
+/// the type stage; N2 records only the name and source link.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct OpData {
+    pub name: Symbol,
+    pub span: Span,
+    pub effect: EffectId,
+}
+
 /// The interner: string dedup plus per-kind handle arenas.
 ///
 /// Arenas exist for the handle kinds that have a declaration walk today
-/// (module / type / fn / const); the remaining id newtypes are the shared
-/// vocabulary and gain arenas with their resolution slices (effects → N2,
-/// traits, fields).
+/// (module / type / fn / const / effect + op); the remaining id newtypes are
+/// the shared vocabulary and gain arenas with their resolution slices (traits,
+/// fields).
 #[derive(Debug, Default)]
 pub struct Interner {
     names: Vec<String>,
@@ -98,6 +119,8 @@ pub struct Interner {
     types: Vec<TypeData>,
     fns: Vec<FnData>,
     consts: Vec<ConstData>,
+    effects: Vec<EffectData>,
+    ops: Vec<OpData>,
 }
 
 impl Interner {
@@ -164,6 +187,24 @@ impl Interner {
         ConstId(push(&mut self.consts, data))
     }
 
+    /// Allocate an `effect` handle.
+    ///
+    /// # Panics
+    /// Panics if the effect id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_effect(&mut self, data: EffectData) -> EffectId {
+        EffectId(push(&mut self.effects, data))
+    }
+
+    /// Allocate an effect-operation handle.
+    ///
+    /// # Panics
+    /// Panics if the op id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_op(&mut self, data: OpData) -> OpId {
+        OpId(push(&mut self.ops, data))
+    }
+
     /// The data behind a [`ModuleId`].
     ///
     /// # Panics
@@ -198,6 +239,24 @@ impl Interner {
     #[must_use]
     pub fn const_data(&self, id: ConstId) -> &ConstData {
         &self.consts[id.0 as usize]
+    }
+
+    /// The data behind an [`EffectId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn effect_data(&self, id: EffectId) -> &EffectData {
+        &self.effects[id.0 as usize]
+    }
+
+    /// The data behind an [`OpId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn op_data(&self, id: OpId) -> &OpData {
+        &self.ops[id.0 as usize]
     }
 }
 
@@ -372,6 +431,29 @@ mod tests {
         assert_ne!(f1, f2);
         assert_eq!(i.fn_data(f1).name, f);
         assert_eq!(i.fn_data(f2).span, span(2, 3));
+    }
+
+    #[test]
+    fn effect_and_op_arenas_round_trip_with_back_pointer() {
+        let mut i = Interner::new();
+        let log = i.intern("Log");
+        let eid = i.alloc_effect(EffectData {
+            name: log,
+            span: span(0, 3),
+        });
+        let info = i.intern("info");
+        let oid = i.alloc_op(OpData {
+            name: info,
+            span: span(10, 14),
+            effect: eid,
+        });
+        assert_eq!(i.effect_data(eid).name, log);
+        assert_eq!(i.op_data(oid).name, info);
+        assert_eq!(
+            i.op_data(oid).effect,
+            eid,
+            "op carries its parent effect handle"
+        );
     }
 
     #[test]

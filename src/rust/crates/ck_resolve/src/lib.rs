@@ -19,6 +19,9 @@
 //! so this pass treats each file as a single-file module and records its
 //! declarations as impl-side (`has_impl`, private).
 
+mod effects;
+pub use effects::{ModuleSource, ProjectEffectTable, ProjectEffects, collect_project_effects};
+
 use ck_diag::Diagnostic;
 use ck_hir::{
     Conflict, ConstData, FnData, Interner, ItemRef, ModuleData, ModuleScope, Symbol, SymbolEntry,
@@ -122,7 +125,7 @@ fn duplicate_decl(conflict: &Conflict, duplicate_span: Span, interner: &Interner
 
 /// The direct node children of `node`, skipping terminal tokens (trivia,
 /// keywords, punctuation).
-fn child_nodes(node: &SyntaxNode) -> impl Iterator<Item = &SyntaxNode> {
+pub(crate) fn child_nodes(node: &SyntaxNode) -> impl Iterator<Item = &SyntaxNode> {
     node.children.iter().filter_map(|child| match child {
         SyntaxChild::Node(n) => Some(n.as_ref()),
         SyntaxChild::Token(_) => None,
