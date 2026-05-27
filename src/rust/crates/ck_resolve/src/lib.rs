@@ -1,23 +1,32 @@
 #![forbid(unsafe_code)]
 
-//! Name resolution — the "collect" pass (slice N1).
+//! Name resolution — the front-end stage that maps every identifier to a stable
+//! handle and produces a name-resolved HIR (`docs/impl/resolution/README.md`).
 //!
-//! [`collect_module`] walks one module's top-level declarations and builds its
-//! [`ModuleScope`]: a flat name → handle table, interned through the project's
-//! [`Interner`]. Building the whole table *before* any body resolves is what
-//! makes intra-module forward references unrestricted
-//! (`docs/impl/resolution/N1-hir-symbol-table.md`).
+//! The stage is built as a cascade of slices, each in its own module here:
 //!
-//! This pass does **not** resolve bodies or references (slice N3+), run the
-//! effect-uniqueness pass (N2), or check cross-module paths (N4). Its one
-//! diagnostic is **E0304** — a top-level name declared twice, which names both
-//! the duplicate and the original location.
+//! - **N1 — collect** ([`collect_module`] / [`collect_file_decls`]): walk a
+//!   module's top-level declarations into a flat [`ModuleScope`] (name → handle,
+//!   interned through the project [`Interner`]) *before* any body resolves, so
+//!   intra-module forward references are unrestricted. Diagnostic: **E0304**
+//!   (duplicate top-level name).
+//! - **N2 — effect uniqueness** ([`collect_project_effects`], [`effects`]): the
+//!   front-loaded, project-global pass building the [`ProjectEffectTable`].
+//!   Diagnostic: **E0501**.
+//! - **L3–L5 — link** ([`link_project`], [`link`] + [`graph`]): pair each
+//!   module's `.ckh`/`.ck` into one merged scope, table every module, and build
+//!   the dependency [`ModuleGraph`]. Diagnostics: **E0602**, **E0601**.
+//! - **N3 — bodies** ([`resolve_module_bodies`], [`bodies`]): resolve every
+//!   function body and `const` initializer against the scope stack, assigning a
+//!   `LocalId` to each binder. Diagnostics: **E0301**, **E0305**.
+//! - **N4 — paths** ([`paths`]): resolve value-position qualified paths against
+//!   the linked tables. Diagnostics: **E0302**, **E0303**, qualified **E0301**.
+//! - **N5 — header/impl matching** ([`headers`]): cross-check each module's
+//!   header against its impl. Diagnostics: **E0401**, **E0403**.
 //!
-//! Header/impl merge (a `Name.ckh` public declaration sharing one symbol with
-//! its `Name.ck` body via `ModuleScope::lookup_mut`) is the immediately-
-//! following N1 step; it is unreachable until a two-file module loader exists,
-//! so this pass treats each file as a single-file module and records its
-//! declarations as impl-side (`has_impl`, private).
+//! The two deferred walls — provider/capability binding and method-call sugar —
+//! and the open type-position / data-variant axes are tracked in the stage
+//! README; everything else above is complete.
 
 mod bodies;
 pub use bodies::{LocalData, Resolution, ResolvedBody, ResolvedModule, resolve_module_bodies};
@@ -27,6 +36,8 @@ pub use effects::{ModuleSource, ProjectEffectTable, ProjectEffects, collect_proj
 
 mod graph;
 pub use graph::ModuleGraph;
+
+mod headers;
 
 mod link;
 pub use link::{LinkedProject, ModuleFile, ProjectModuleTable, link_project};

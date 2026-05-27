@@ -82,6 +82,58 @@ impl<'a> crate::ast::FnDecl<'a> {
     pub fn body(&self) -> Option<&'a SyntaxNode> {
         node_of_kind(self.node(), SyntaxKind::Block)
     }
+
+    /// The signature's *structural shape*: the significant-token text of every
+    /// signature element — generics, parameter list, return type, effect clause
+    /// — with runs of trivia collapsed to one space and the body block omitted.
+    ///
+    /// Header/impl matching (slice N5) compares a header `fn`'s shape against
+    /// its impl counterpart's; an inequality is **E0403**
+    /// (`docs/impl/resolution/N5-header-impl-matching.md`). The comparison is
+    /// deliberately syntactic — it sees `Int` vs `Float`, not their resolved
+    /// types — so it stays a name-resolution check, not a type-stage one. The
+    /// `fn` keyword and the name are token children, not nodes, so excluding the
+    /// body is the only filter needed to reach exactly the signature.
+    #[must_use]
+    pub fn signature_shape(&self, src: &str) -> String {
+        let mut tokens: Vec<&str> = Vec::new();
+        for child in &self.node().children {
+            if let SyntaxChild::Node(n) = child
+                && n.kind != SyntaxKind::Block
+            {
+                collect_significant_tokens(n, src, &mut tokens);
+            }
+        }
+        tokens.join(" ")
+    }
+}
+
+/// Append the text of every non-trivia token in `node`'s subtree to `out`, in
+/// source order. Used to render a signature's [structural shape](crate::FnDecl::signature_shape).
+fn collect_significant_tokens<'a>(node: &SyntaxNode, src: &'a str, out: &mut Vec<&'a str>) {
+    for child in &node.children {
+        match child {
+            SyntaxChild::Token(t) if !is_trivia(t.kind) => {
+                out.push(&src[t.span.start.to_usize()..t.span.end.to_usize()]);
+            }
+            SyntaxChild::Node(n) => collect_significant_tokens(n, src, out),
+            SyntaxChild::Token(_) => {}
+        }
+    }
+}
+
+/// Whether `kind` is a trivia token (whitespace, newline, or any comment) —
+/// content that carries no signature meaning and is skipped when comparing
+/// header/impl signature shapes.
+const fn is_trivia(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::Whitespace
+            | SyntaxKind::Newline
+            | SyntaxKind::LineComment
+            | SyntaxKind::BlockComment
+            | SyntaxKind::DocComment
+    )
 }
 
 impl<'a> crate::ast::ConstDecl<'a> {

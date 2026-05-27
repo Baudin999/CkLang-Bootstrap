@@ -12,13 +12,18 @@
 //! [`ProjectEffectTable`](crate::ProjectEffectTable) for modules
 //! (`docs/impl/module-system/README.md#the-tables-name-resolution-reads`).
 //!
-//! Three diagnostics:
+//! Diagnostics raised directly here:
 //! - **E0304** — a name declared twice within one file (from
 //!   [`collect_file_decls`](crate::collect_file_decls); the flat namespace).
 //! - **E0602** — the same `mod Name` declared by two units (a second `.ck` or
 //!   `.ckh` for one module), naming both.
 //! - **E0601** — a module dependency cycle, raised by [`crate::graph`] over the
 //!   edges this pass mines; N4 then resolves paths against the acyclic graph.
+//!
+//! Once a module's two files are merged, the header/impl cross-check
+//! ([`crate::headers`], slice **N5**) runs over the same group, folding its
+//! **E0401** / **E0403** into this pass's diagnostics so the closure of
+//! per-module checks lands in one place.
 //!
 //! Like [`crate::collect_project_effects`], the pass is **loader-agnostic**: it
 //! consumes whatever module-file set it is handed — a real on-disk walk or the
@@ -90,10 +95,11 @@ impl ProjectModuleTable {
 }
 
 /// The result of linking: the module table, the dependency graph (L5), every
-/// E0304 / E0602 / E0601 raised while building them, and — parallel to the
-/// input files — the [`ModuleId`] each file was folded into (a header and its
-/// impl share one id). Callers resolving a file's bodies use `file_modules` to
-/// reach that file's merged scope.
+/// E0304 / E0602 / E0601 raised while building them plus the N5 header/impl
+/// checks (E0401 / E0403), and — parallel to the input files — the [`ModuleId`]
+/// each file was folded into (a header and its impl share one id). Callers
+/// resolving a file's bodies use `file_modules` to reach that file's merged
+/// scope.
 #[derive(Debug)]
 pub struct LinkedProject {
     pub modules: ProjectModuleTable,
@@ -144,6 +150,19 @@ pub fn link_project<'a>(
     for group in &groups {
         diagnostics.extend(duplicate_module_diags(group, interner));
         let scope = build_module_scope(group, interner, &mut diagnostics);
+        // N5: cross-check the module's header against its impl (E0401 / E0403).
+        let role = |r: FileRole| {
+            group
+                .files
+                .iter()
+                .find(|(f, _)| f.role == r)
+                .map(|(f, _)| *f)
+        };
+        diagnostics.extend(crate::headers::check_header_impl(
+            role(FileRole::Header),
+            role(FileRole::Impl),
+            interner,
+        ));
         modules.by_name.insert(group.name, group.module);
         modules.scopes.insert(group.module, scope);
     }

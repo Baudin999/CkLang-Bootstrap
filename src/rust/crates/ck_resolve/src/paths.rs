@@ -272,13 +272,19 @@ fn not_in_namespace(name: &str, kind: &str, container: &str, span: Span) -> Diag
 }
 
 /// **E0302** — a private declaration reached from another module. The primary
-/// message is self-contained (it names the owning module); a secondary
-/// "declared here" label pointing into *that* module's file waits for cross-file
-/// diagnostic rendering, deferred alongside E0501's (`docs/impl/08-diagnostics.md`).
+/// message is self-contained: it names the owning module *and* the remedy —
+/// to call the declaration, expose it by adding it to that module's header
+/// (visibility is purely structural, so the header *is* the public surface,
+/// `docs/modules.md`). A secondary "declared here" label pointing into *that*
+/// module's file waits for cross-file diagnostic rendering, deferred alongside
+/// E0501's (`docs/impl/08-diagnostics.md`).
 fn private_access(name: &str, module: &str, span: Span) -> Diagnostic {
     Diagnostic::error(
         "E0302",
-        format!("`{name}` is private to module `{module}`, not in its header"),
+        format!(
+            "`{name}` is private to module `{module}` — to call it, declare \
+             it in `{module}`'s header to make it public"
+        ),
         span,
     )
 }

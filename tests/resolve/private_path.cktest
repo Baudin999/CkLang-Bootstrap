@@ -138,4 +138,4 @@ SourceFile [0..47]
 
 # expected: diagnostics
 
-error[E0302]: `secret` is private to module `Helpers`, not in its header [file=/src/App.ck bytes=36..42]
+error[E0302]: `secret` is private to module `Helpers` — to call it, declare it in `Helpers`'s header to make it public [file=/src/App.ck bytes=36..42]
