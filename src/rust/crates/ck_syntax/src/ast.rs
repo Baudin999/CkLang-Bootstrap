@@ -137,6 +137,24 @@ decl_wrapper!(/// A `fn name(...) { ... }` declaration head.
 decl_wrapper!(/// A `const NAME: T = expr;` declaration head.
     ConstDecl);
 
+impl<'a> FnDecl<'a> {
+    /// The underlying CST node — the body-resolution projection
+    /// (`crate::bodies`) reaches the parameter list and block through it.
+    #[must_use]
+    pub(crate) const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
+}
+
+impl<'a> ConstDecl<'a> {
+    /// The underlying CST node — the body-resolution projection
+    /// (`crate::bodies`) reaches the initializer expression through it.
+    #[must_use]
+    pub(crate) const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
+}
+
 /// An `effect Name <Generics>? { EffectOp* }` declaration. Not a [`DeclHead`]:
 /// effects do not live in a module's flat top-level namespace — they are
 /// project-global, collected by the effect-uniqueness pass (slice N2,
@@ -192,7 +210,7 @@ impl EffectOp<'_> {
 /// Find the first direct `Ident` *token* child of `node`. Nested nodes
 /// (generic params, param lists, fields, variants) are skipped, so this is
 /// the declaration's own name — never a parameter or field name.
-fn first_ident_token(node: &SyntaxNode) -> Option<NameToken> {
+pub(crate) fn first_ident_token(node: &SyntaxNode) -> Option<NameToken> {
     node.children.iter().find_map(|child| match child {
         SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => Some(NameToken { span: t.span }),
         _ => None,

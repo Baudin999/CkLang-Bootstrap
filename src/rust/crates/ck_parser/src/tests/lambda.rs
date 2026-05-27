@@ -36,7 +36,9 @@ fn lambda_param_count(l: &SyntaxNode) -> usize {
     params
         .children
         .iter()
-        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::LambdaParam))
+        .filter(
+            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::LambdaParam),
+        )
         .count()
 }
 

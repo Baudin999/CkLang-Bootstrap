@@ -87,4 +87,4 @@ SourceFile [0..42]
 
 # expected: diagnostics
 
-(none)
+error[E0301]: cannot find `log` in this scope [file=/src/Exprs.ck bytes=29..32]

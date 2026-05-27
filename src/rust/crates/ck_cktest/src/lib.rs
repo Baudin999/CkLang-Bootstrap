@@ -17,12 +17,15 @@
 
 use std::fmt;
 
-use ck_diag::render as render_diag;
+use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::Interner;
 use ck_lex::{lex, render_tokens};
 use ck_load::MemFs;
 use ck_parser::parse as parse_source;
-use ck_resolve::{ModuleSource, collect_module, collect_project_effects};
+use ck_resolve::{
+    FileRole, ModuleFile, ModuleSource, collect_project_effects, link_project,
+    resolve_module_bodies,
+};
 use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
 
@@ -335,11 +338,14 @@ fn lex_parse_pages(
     parsed
 }
 
-/// Passes 2–3: name resolution over the parsed module set, both sharing the one
+/// Passes 2–5: name resolution over the parsed module set, all sharing the one
 /// project-global `interner`. The effect-uniqueness pass (E0501) runs first —
 /// front-loaded so a duplicate effect surfaces before any per-module cascade
-/// (`docs/impl/resolution/N2-effect-uniqueness.md`) — then each module's
-/// collect pass builds its flat symbol table (E0304).
+/// (`docs/impl/resolution/N2-effect-uniqueness.md`). The linker then pairs each
+/// module's header/impl pages and assembles the project module table (E0304 /
+/// E0602, slices L3–L4). Finally each page's bodies resolve against its
+/// module's merged scope, with the project tables in hand for qualified paths
+/// (E0301 / E0302 / E0303 / E0305, slices N3–N4).
 fn resolve_pages(
     test: &CkTest,
     parsed: &[(usize, SyntaxNode)],
@@ -353,22 +359,58 @@ fn resolve_pages(
         }),
         interner,
     );
-    for diag in &effects.diagnostics {
-        // E0501's primary span identifies the duplicate's file; map it back to
-        // its page path. A "first declared here" label in another file renders
-        // against the primary's path until cross-file diagnostic rendering
-        // lands (`docs/impl/08-diagnostics.md`).
-        let path = &test.pages[diag.span.file.0 as usize].path;
-        diagnostics.push_str(&render_diag(diag, path));
-    }
+    render_diags(&effects.diagnostics, test, diagnostics);
 
-    for (idx, tree) in parsed {
-        // collect runs even when parsing erred — it skips malformed
-        // declarations, so it never cascades onto a parse failure.
-        let resolved = collect_module(tree, &test.pages[*idx].source, interner);
-        for diag in &resolved.diagnostics {
-            diagnostics.push_str(&render_diag(diag, &test.pages[*idx].path));
-        }
+    // L3 + L4: pair `.ckh`/`.ck` pages by module name and table every module.
+    let linked = link_project(
+        parsed.iter().map(|(idx, tree)| ModuleFile {
+            tree,
+            src: &test.pages[*idx].source,
+            role: role_of(&test.pages[*idx].path),
+        }),
+        interner,
+    );
+    render_diags(&linked.diagnostics, test, diagnostics);
+
+    // N3 + N4: resolve each page's bodies against its module's merged scope.
+    for ((idx, tree), &module) in parsed.iter().zip(&linked.file_modules) {
+        let Some(scope) = linked.modules.scope(module) else {
+            continue;
+        };
+        let resolved = resolve_module_bodies(
+            tree,
+            &test.pages[*idx].source,
+            scope,
+            &linked.modules,
+            &effects.table,
+            interner,
+        );
+        render_diags(&resolved.diagnostics, test, diagnostics);
+    }
+}
+
+/// Append each diagnostic, rendered against its own page's path. A diagnostic's
+/// primary span carries the `FileId` (= page index) it belongs to; a secondary
+/// label in another file still renders against the primary's path until
+/// cross-file diagnostic rendering lands (`docs/impl/08-diagnostics.md`).
+fn render_diags(diags: &[Diagnostic], test: &CkTest, out: &mut String) {
+    for diag in diags {
+        let path = &test.pages[diag.span.file.0 as usize].path;
+        out.push_str(&render_diag(diag, path));
+    }
+}
+
+/// A `.ckh` page is a module's public header; every other page (`.ck`) is its
+/// impl. This mirrors the two-file split the on-disk loader makes, derived here
+/// from the page path's extension.
+fn role_of(path: &str) -> FileRole {
+    if std::path::Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("ckh"))
+    {
+        FileRole::Header
+    } else {
+        FileRole::Impl
     }
 }
 

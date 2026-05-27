@@ -92,4 +92,4 @@ SourceFile [0..58]
 
 # expected: diagnostics
 
-(none)
+error[E0301]: cannot find `x` in this scope [file=/src/complete.ck bytes=54..55]

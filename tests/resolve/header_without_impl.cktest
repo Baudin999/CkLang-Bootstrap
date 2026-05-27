@@ -1,0 +1,174 @@
+# page: /src/Geo.ckh
+
+mod Geo
+
+fn area() -> Int { 0 }
+
+fn perimeter() -> Int { 0 }
+
+# page: /src/Geo.ck
+
+mod Geo
+
+fn area() -> Int { 0 }
+
+# expected: tokens
+
+/src/Geo.ckh:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Geo"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..11]   Fn            "fn"
+  [11..12]   Whitespace    " "
+  [12..16]   Ident         "area"
+  [16..17]   LParen        "("
+  [17..18]   RParen        ")"
+  [18..19]   Whitespace    " "
+  [19..21]   Arrow         "->"
+  [21..22]   Whitespace    " "
+  [22..25]   Ident         "Int"
+  [25..26]   Whitespace    " "
+  [26..27]   LBrace        "{"
+  [27..28]   Whitespace    " "
+  [28..29]   IntLit        "0"
+  [29..30]   Whitespace    " "
+  [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+  [32..33]   Newline       "\n"
+  [33..35]   Fn            "fn"
+  [35..36]   Whitespace    " "
+  [36..45]   Ident         "perimeter"
+  [45..46]   LParen        "("
+  [46..47]   RParen        ")"
+  [47..48]   Whitespace    " "
+  [48..50]   Arrow         "->"
+  [50..51]   Whitespace    " "
+  [51..54]   Ident         "Int"
+  [54..55]   Whitespace    " "
+  [55..56]   LBrace        "{"
+  [56..57]   Whitespace    " "
+  [57..58]   IntLit        "0"
+  [58..59]   Whitespace    " "
+  [59..60]   RBrace        "}"
+  [60..61]   Newline       "\n"
+  [61..61]   Eof
+
+/src/Geo.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Geo"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..11]   Fn            "fn"
+  [11..12]   Whitespace    " "
+  [12..16]   Ident         "area"
+  [16..17]   LParen        "("
+  [17..18]   RParen        ")"
+  [18..19]   Whitespace    " "
+  [19..21]   Arrow         "->"
+  [21..22]   Whitespace    " "
+  [22..25]   Ident         "Int"
+  [25..26]   Whitespace    " "
+  [26..27]   LBrace        "{"
+  [27..28]   Whitespace    " "
+  [28..29]   IntLit        "0"
+  [29..30]   Whitespace    " "
+  [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+  [32..32]   Eof
+
+# expected: cst
+
+/src/Geo.ckh:
+SourceFile [0..61]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Geo"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  FnDecl [9..31]
+    [9..11]   Fn            "fn"
+    [11..12]   Whitespace    " "
+    [12..16]   Ident         "area"
+    ParamList [16..18]
+      [16..17]   LParen        "("
+      [17..18]   RParen        ")"
+    ReturnType [18..25]
+      [18..19]   Whitespace    " "
+      [19..21]   Arrow         "->"
+      [21..22]   Whitespace    " "
+      TypeExpr [22..25]
+        TypePath [22..25]
+          [22..25]   Ident         "Int"
+    Block [25..31]
+      [25..26]   Whitespace    " "
+      [26..27]   LBrace        "{"
+      [27..28]   Whitespace    " "
+      Literal [28..29]
+        [28..29]   IntLit        "0"
+      [29..30]   Whitespace    " "
+      [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+  [32..33]   Newline       "\n"
+  FnDecl [33..60]
+    [33..35]   Fn            "fn"
+    [35..36]   Whitespace    " "
+    [36..45]   Ident         "perimeter"
+    ParamList [45..47]
+      [45..46]   LParen        "("
+      [46..47]   RParen        ")"
+    ReturnType [47..54]
+      [47..48]   Whitespace    " "
+      [48..50]   Arrow         "->"
+      [50..51]   Whitespace    " "
+      TypeExpr [51..54]
+        TypePath [51..54]
+          [51..54]   Ident         "Int"
+    Block [54..60]
+      [54..55]   Whitespace    " "
+      [55..56]   LBrace        "{"
+      [56..57]   Whitespace    " "
+      Literal [57..58]
+        [57..58]   IntLit        "0"
+      [58..59]   Whitespace    " "
+      [59..60]   RBrace        "}"
+  [60..61]   Newline       "\n"
+
+/src/Geo.ck:
+SourceFile [0..32]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Geo"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  FnDecl [9..31]
+    [9..11]   Fn            "fn"
+    [11..12]   Whitespace    " "
+    [12..16]   Ident         "area"
+    ParamList [16..18]
+      [16..17]   LParen        "("
+      [17..18]   RParen        ")"
+    ReturnType [18..25]
+      [18..19]   Whitespace    " "
+      [19..21]   Arrow         "->"
+      [21..22]   Whitespace    " "
+      TypeExpr [22..25]
+        TypePath [22..25]
+          [22..25]   Ident         "Int"
+    Block [25..31]
+      [25..26]   Whitespace    " "
+      [26..27]   LBrace        "{"
+      [27..28]   Whitespace    " "
+      Literal [28..29]
+        [28..29]   IntLit        "0"
+      [29..30]   Whitespace    " "
+      [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0401]: `perimeter` is declared in the header but has no body in the impl — add a `fn perimeter` body to the impl, or remove it from the header [file=/src/Geo.ckh bytes=36..45]

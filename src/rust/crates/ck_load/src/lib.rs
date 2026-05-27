@@ -10,13 +10,32 @@
 //! with two implementations, not two code paths through the loader.
 //!
 //! Design: `docs/impl/module-system/README.md#the-filesystem-abstraction`.
-//! This slice lands the trait and the in-memory implementation it is first
-//! exercised through; directory enumeration and `DiskFs` land with the
-//! discovery (L2) and root-walk (L1) slices that consume them.
+//! The trait and the in-memory implementation landed first; directory
+//! enumeration ([`FileSystem::read_dir`]) and the on-disk [`DiskFs`] landed
+//! with the discovery (L2) and root-walk (L1) slices in [`loader`], which read
+//! every byte through this trait.
 
 use std::collections::BTreeMap;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
+
+mod disk;
+pub use disk::DiskFs;
+
+mod manifest;
+pub use manifest::{Dependency, Manifest};
+
+mod loader;
+pub use loader::{LoadedFile, LoadedKind, LoadedProject, find_root, load_project};
+
+/// One entry returned by [`FileSystem::read_dir`]: a child path and whether it
+/// is itself a directory (so the loader can pick `<root>/src` vs. recurse into
+/// a nested unit) without a second filesystem call.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DirEntry {
+    pub path: PathBuf,
+    pub is_dir: bool,
+}
 
 /// Read access to a tree of source files, abstracted over disk vs. memory.
 /// The loader depends only on this trait, so it never learns whether a build
@@ -28,6 +47,15 @@ pub trait FileSystem {
     /// [`ErrorKind::NotFound`] when no file exists at `path`; any other
     /// [`Error`] the backing store raises (permission, encoding, …).
     fn read(&self, path: &Path) -> Result<String>;
+
+    /// List the immediate entries directly under `dir` (files and
+    /// subdirectories, not recursive). Order is unspecified — callers that
+    /// need determinism sort the result.
+    ///
+    /// # Errors
+    /// [`ErrorKind::NotFound`] when `dir` does not exist; any other [`Error`]
+    /// the backing store raises.
+    fn read_dir(&self, dir: &Path) -> Result<Vec<DirEntry>>;
 }
 
 /// An in-memory [`FileSystem`]: a path → contents map. Built from a `.cktest`
@@ -89,6 +117,39 @@ impl FileSystem for MemFs {
             )
         })
     }
+
+    /// Synthesize directory entries from the stored path set: every file whose
+    /// parent is `dir` is a file entry; every file nested deeper contributes
+    /// its first path component under `dir` as a subdirectory entry. A
+    /// component that appears both ways stays a directory. Unlike a real
+    /// filesystem there are no empty directories, so a `dir` no stored path
+    /// lies under is reported [`ErrorKind::NotFound`].
+    fn read_dir(&self, dir: &Path) -> Result<Vec<DirEntry>> {
+        let mut entries: BTreeMap<PathBuf, bool> = BTreeMap::new();
+        for path in self.files.keys() {
+            let Ok(rel) = path.strip_prefix(dir) else {
+                continue;
+            };
+            let mut comps = rel.components();
+            let Some(first) = comps.next() else {
+                continue; // `path` is `dir` itself, not a child.
+            };
+            let child = dir.join(first.as_os_str());
+            let is_dir = comps.next().is_some();
+            let slot = entries.entry(child).or_insert(is_dir);
+            *slot = *slot || is_dir;
+        }
+        if entries.is_empty() {
+            return Err(Error::new(
+                ErrorKind::NotFound,
+                format!("ck_load: no directory at {}", dir.display()),
+            ));
+        }
+        Ok(entries
+            .into_iter()
+            .map(|(path, is_dir)| DirEntry { path, is_dir })
+            .collect())
+    }
 }
 
 #[cfg(test)]
@@ -116,6 +177,43 @@ mod tests {
         fs.insert("/x.ck", "new");
         assert_eq!(fs.len(), 1, "same path overwrites, not appends");
         assert_eq!(fs.read(Path::new("/x.ck")).unwrap(), "new");
+    }
+
+    #[test]
+    fn read_dir_lists_files_and_synthesizes_subdirs() {
+        let fs: MemFs = [
+            ("/app/project.ck", "x"),
+            ("/app/Main.ck", "x"),
+            ("/app/src/Lib.ck", "x"),
+        ]
+        .into_iter()
+        .collect();
+        let entries = fs.read_dir(Path::new("/app")).unwrap();
+        assert_eq!(
+            entries,
+            vec![
+                DirEntry {
+                    path: PathBuf::from("/app/Main.ck"),
+                    is_dir: false
+                },
+                DirEntry {
+                    path: PathBuf::from("/app/project.ck"),
+                    is_dir: false
+                },
+                DirEntry {
+                    path: PathBuf::from("/app/src"),
+                    is_dir: true
+                },
+            ],
+            "immediate children only; `src` is a synthesized directory"
+        );
+    }
+
+    #[test]
+    fn read_dir_on_unknown_dir_is_not_found() {
+        let fs: MemFs = [("/app/Main.ck", "x")].into_iter().collect();
+        let err = fs.read_dir(Path::new("/nope")).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::NotFound);
     }
 
     #[test]

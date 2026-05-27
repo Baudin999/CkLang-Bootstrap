@@ -1,0 +1,132 @@
+# page: /src/Net.ck
+
+mod Net
+
+fn connect() -> Int { 0 }
+
+# page: /lib/Net.ck
+
+mod Net
+
+fn listen() -> Int { 0 }
+
+# expected: tokens
+
+/src/Net.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Net"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..11]   Fn            "fn"
+  [11..12]   Whitespace    " "
+  [12..19]   Ident         "connect"
+  [19..20]   LParen        "("
+  [20..21]   RParen        ")"
+  [21..22]   Whitespace    " "
+  [22..24]   Arrow         "->"
+  [24..25]   Whitespace    " "
+  [25..28]   Ident         "Int"
+  [28..29]   Whitespace    " "
+  [29..30]   LBrace        "{"
+  [30..31]   Whitespace    " "
+  [31..32]   IntLit        "0"
+  [32..33]   Whitespace    " "
+  [33..34]   RBrace        "}"
+  [34..35]   Newline       "\n"
+  [35..35]   Eof
+
+/lib/Net.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Net"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..11]   Fn            "fn"
+  [11..12]   Whitespace    " "
+  [12..18]   Ident         "listen"
+  [18..19]   LParen        "("
+  [19..20]   RParen        ")"
+  [20..21]   Whitespace    " "
+  [21..23]   Arrow         "->"
+  [23..24]   Whitespace    " "
+  [24..27]   Ident         "Int"
+  [27..28]   Whitespace    " "
+  [28..29]   LBrace        "{"
+  [29..30]   Whitespace    " "
+  [30..31]   IntLit        "0"
+  [31..32]   Whitespace    " "
+  [32..33]   RBrace        "}"
+  [33..34]   Newline       "\n"
+  [34..34]   Eof
+
+# expected: cst
+
+/src/Net.ck:
+SourceFile [0..35]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Net"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  FnDecl [9..34]
+    [9..11]   Fn            "fn"
+    [11..12]   Whitespace    " "
+    [12..19]   Ident         "connect"
+    ParamList [19..21]
+      [19..20]   LParen        "("
+      [20..21]   RParen        ")"
+    ReturnType [21..28]
+      [21..22]   Whitespace    " "
+      [22..24]   Arrow         "->"
+      [24..25]   Whitespace    " "
+      TypeExpr [25..28]
+        TypePath [25..28]
+          [25..28]   Ident         "Int"
+    Block [28..34]
+      [28..29]   Whitespace    " "
+      [29..30]   LBrace        "{"
+      [30..31]   Whitespace    " "
+      Literal [31..32]
+        [31..32]   IntLit        "0"
+      [32..33]   Whitespace    " "
+      [33..34]   RBrace        "}"
+  [34..35]   Newline       "\n"
+
+/lib/Net.ck:
+SourceFile [0..34]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Net"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  FnDecl [9..33]
+    [9..11]   Fn            "fn"
+    [11..12]   Whitespace    " "
+    [12..18]   Ident         "listen"
+    ParamList [18..20]
+      [18..19]   LParen        "("
+      [19..20]   RParen        ")"
+    ReturnType [20..27]
+      [20..21]   Whitespace    " "
+      [21..23]   Arrow         "->"
+      [23..24]   Whitespace    " "
+      TypeExpr [24..27]
+        TypePath [24..27]
+          [24..27]   Ident         "Int"
+    Block [27..33]
+      [27..28]   Whitespace    " "
+      [28..29]   LBrace        "{"
+      [29..30]   Whitespace    " "
+      Literal [30..31]
+        [30..31]   IntLit        "0"
+      [31..32]   Whitespace    " "
+      [32..33]   RBrace        "}"
+  [33..34]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0602]: module `Net` declared in two places [file=/lib/Net.ck bytes=4..7]
+  note: `Net` first declared here [file=/lib/Net.ck bytes=4..7]

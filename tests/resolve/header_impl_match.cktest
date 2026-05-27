@@ -1,0 +1,163 @@
+# page: /src/M.ckh
+
+mod M
+
+fn f(n: Int) -> Int { 0 }
+
+# page: /src/M.ck
+
+mod M
+
+fn f(n: Int) -> Int { n + n }
+
+# expected: tokens
+
+/src/M.ckh:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..5]   Ident         "M"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  [7..9]   Fn            "fn"
+  [9..10]   Whitespace    " "
+  [10..11]   Ident         "f"
+  [11..12]   LParen        "("
+  [12..13]   Ident         "n"
+  [13..14]   Colon         ":"
+  [14..15]   Whitespace    " "
+  [15..18]   Ident         "Int"
+  [18..19]   RParen        ")"
+  [19..20]   Whitespace    " "
+  [20..22]   Arrow         "->"
+  [22..23]   Whitespace    " "
+  [23..26]   Ident         "Int"
+  [26..27]   Whitespace    " "
+  [27..28]   LBrace        "{"
+  [28..29]   Whitespace    " "
+  [29..30]   IntLit        "0"
+  [30..31]   Whitespace    " "
+  [31..32]   RBrace        "}"
+  [32..33]   Newline       "\n"
+  [33..33]   Eof
+
+/src/M.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..5]   Ident         "M"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  [7..9]   Fn            "fn"
+  [9..10]   Whitespace    " "
+  [10..11]   Ident         "f"
+  [11..12]   LParen        "("
+  [12..13]   Ident         "n"
+  [13..14]   Colon         ":"
+  [14..15]   Whitespace    " "
+  [15..18]   Ident         "Int"
+  [18..19]   RParen        ")"
+  [19..20]   Whitespace    " "
+  [20..22]   Arrow         "->"
+  [22..23]   Whitespace    " "
+  [23..26]   Ident         "Int"
+  [26..27]   Whitespace    " "
+  [27..28]   LBrace        "{"
+  [28..29]   Whitespace    " "
+  [29..30]   Ident         "n"
+  [30..31]   Whitespace    " "
+  [31..32]   Plus          "+"
+  [32..33]   Whitespace    " "
+  [33..34]   Ident         "n"
+  [34..35]   Whitespace    " "
+  [35..36]   RBrace        "}"
+  [36..37]   Newline       "\n"
+  [37..37]   Eof
+
+# expected: cst
+
+/src/M.ckh:
+SourceFile [0..33]
+  ModuleHeader [0..5]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..5]   Ident         "M"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  FnDecl [7..32]
+    [7..9]   Fn            "fn"
+    [9..10]   Whitespace    " "
+    [10..11]   Ident         "f"
+    ParamList [11..19]
+      [11..12]   LParen        "("
+      Param [12..18]
+        [12..13]   Ident         "n"
+        [13..14]   Colon         ":"
+        [14..15]   Whitespace    " "
+        TypeExpr [15..18]
+          TypePath [15..18]
+            [15..18]   Ident         "Int"
+      [18..19]   RParen        ")"
+    ReturnType [19..26]
+      [19..20]   Whitespace    " "
+      [20..22]   Arrow         "->"
+      [22..23]   Whitespace    " "
+      TypeExpr [23..26]
+        TypePath [23..26]
+          [23..26]   Ident         "Int"
+    Block [26..32]
+      [26..27]   Whitespace    " "
+      [27..28]   LBrace        "{"
+      [28..29]   Whitespace    " "
+      Literal [29..30]
+        [29..30]   IntLit        "0"
+      [30..31]   Whitespace    " "
+      [31..32]   RBrace        "}"
+  [32..33]   Newline       "\n"
+
+/src/M.ck:
+SourceFile [0..37]
+  ModuleHeader [0..5]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..5]   Ident         "M"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  FnDecl [7..36]
+    [7..9]   Fn            "fn"
+    [9..10]   Whitespace    " "
+    [10..11]   Ident         "f"
+    ParamList [11..19]
+      [11..12]   LParen        "("
+      Param [12..18]
+        [12..13]   Ident         "n"
+        [13..14]   Colon         ":"
+        [14..15]   Whitespace    " "
+        TypeExpr [15..18]
+          TypePath [15..18]
+            [15..18]   Ident         "Int"
+      [18..19]   RParen        ")"
+    ReturnType [19..26]
+      [19..20]   Whitespace    " "
+      [20..22]   Arrow         "->"
+      [22..23]   Whitespace    " "
+      TypeExpr [23..26]
+        TypePath [23..26]
+          [23..26]   Ident         "Int"
+    Block [26..36]
+      [26..27]   Whitespace    " "
+      [27..28]   LBrace        "{"
+      [28..29]   Whitespace    " "
+      BinaryExpr [29..34]
+        PathExpr [29..30]
+          [29..30]   Ident         "n"
+        [30..31]   Whitespace    " "
+        [31..32]   Plus          "+"
+        PathExpr [32..34]
+          [32..33]   Whitespace    " "
+          [33..34]   Ident         "n"
+      [34..35]   Whitespace    " "
+      [35..36]   RBrace        "}"
+  [36..37]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

@@ -1,0 +1,90 @@
+# page: /src/Orders.ck
+
+mod Orders
+
+fn total(price: Int) -> Int { price + missing }
+
+# expected: tokens
+
+/src/Orders.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..10]   Ident         "Orders"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  [12..14]   Fn            "fn"
+  [14..15]   Whitespace    " "
+  [15..20]   Ident         "total"
+  [20..21]   LParen        "("
+  [21..26]   Ident         "price"
+  [26..27]   Colon         ":"
+  [27..28]   Whitespace    " "
+  [28..31]   Ident         "Int"
+  [31..32]   RParen        ")"
+  [32..33]   Whitespace    " "
+  [33..35]   Arrow         "->"
+  [35..36]   Whitespace    " "
+  [36..39]   Ident         "Int"
+  [39..40]   Whitespace    " "
+  [40..41]   LBrace        "{"
+  [41..42]   Whitespace    " "
+  [42..47]   Ident         "price"
+  [47..48]   Whitespace    " "
+  [48..49]   Plus          "+"
+  [49..50]   Whitespace    " "
+  [50..57]   Ident         "missing"
+  [57..58]   Whitespace    " "
+  [58..59]   RBrace        "}"
+  [59..60]   Newline       "\n"
+  [60..60]   Eof
+
+# expected: cst
+
+/src/Orders.ck:
+SourceFile [0..60]
+  ModuleHeader [0..10]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..10]   Ident         "Orders"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  FnDecl [12..59]
+    [12..14]   Fn            "fn"
+    [14..15]   Whitespace    " "
+    [15..20]   Ident         "total"
+    ParamList [20..32]
+      [20..21]   LParen        "("
+      Param [21..31]
+        [21..26]   Ident         "price"
+        [26..27]   Colon         ":"
+        [27..28]   Whitespace    " "
+        TypeExpr [28..31]
+          TypePath [28..31]
+            [28..31]   Ident         "Int"
+      [31..32]   RParen        ")"
+    ReturnType [32..39]
+      [32..33]   Whitespace    " "
+      [33..35]   Arrow         "->"
+      [35..36]   Whitespace    " "
+      TypeExpr [36..39]
+        TypePath [36..39]
+          [36..39]   Ident         "Int"
+    Block [39..59]
+      [39..40]   Whitespace    " "
+      [40..41]   LBrace        "{"
+      [41..42]   Whitespace    " "
+      BinaryExpr [42..57]
+        PathExpr [42..47]
+          [42..47]   Ident         "price"
+        [47..48]   Whitespace    " "
+        [48..49]   Plus          "+"
+        PathExpr [49..57]
+          [49..50]   Whitespace    " "
+          [50..57]   Ident         "missing"
+      [57..58]   Whitespace    " "
+      [58..59]   RBrace        "}"
+  [59..60]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0301]: cannot find `missing` in this scope [file=/src/Orders.ck bytes=50..57]

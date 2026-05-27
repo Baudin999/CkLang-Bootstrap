@@ -1,0 +1,601 @@
+//! The on-disk loader — slices L1 (root & manifest) and L2 (discovery &
+//! pairing).
+//!
+//! [`load_project`] turns a project root into a [`LoadedProject`]: the parsed
+//! files of the whole dependency closure, each tagged with the [`FileId`] its
+//! spans index, plus the structural diagnostics found while assembling them.
+//! Its output is exactly what `ck_resolve::link_project` consumes — the loader
+//! discovers and parses, the linker assembles (`docs/impl/module-system/`).
+//!
+//! What it does, reading every byte through the [`FileSystem`](crate::FileSystem) trait:
+//!
+//! - **L1.** [`find_root`] walks up to the directory holding `project.ck`; the
+//!   manifest is parsed for `name` + local-path `deps`; each dependency is
+//!   loaded recursively, forming the closure. A dependency whose source is
+//!   absent is **E0604**; a visited-set keeps a dependency diamond (or cycle)
+//!   from loading a unit twice.
+//! - **L2.** Each unit's modules are discovered in `<root>/src` (preferred) or
+//!   `<root>` (fallback), excluding the manifest and `config*.ck`; `.ckh`/`.ck`
+//!   files pair by stem. A filename that disagrees with its `mod Name` line is
+//!   **E0603**; a header that declares functions but has no impl file is
+//!   **E0404**.
+//!
+//! v0 boundaries (point and stop): discovery is **flat** — nested directories
+//! are not walked into module paths (`Net::Tcp` awaits the qualified-name
+//! slice), only crossed via the manifest as separate units; the **stdlib** unit
+//! and **package acquisition** are deferred (`docs/modules.md`). A lone `.ck`
+//! (no header) is legal — it has no public surface, every declaration private,
+//! exactly the linker's lone-impl behavior.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path, PathBuf};
+
+use ck_diag::Diagnostic;
+use ck_lex::lex;
+use ck_parser::parse;
+use ck_span::{FileId, Span};
+use ck_syntax::{DeclHead, ModuleHeader, SyntaxNode, child_nodes};
+
+use crate::FileSystem;
+use crate::manifest::{self, Manifest};
+
+/// What a loaded file is. A `project.ck` is the unit's [`Manifest`](LoadedKind::Manifest);
+/// every discovered module file is a [`Module`](LoadedKind::Module), public
+/// header (`.ckh`) or private impl (`.ck`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadedKind {
+    /// The unit's `project.ck` manifest (not a module; not linked).
+    Manifest,
+    /// A module source file. `is_header` distinguishes `.ckh` from `.ck`.
+    Module { is_header: bool },
+}
+
+/// One parsed file in the loaded closure. Files are stored in [`FileId`] order
+/// (`files[i].file == FileId(i)`), so a diagnostic's span resolves to its path
+/// via [`LoadedProject::path_of`].
+#[derive(Debug, Clone)]
+pub struct LoadedFile {
+    pub file: FileId,
+    pub path: PathBuf,
+    pub src: String,
+    pub tree: SyntaxNode,
+    pub kind: LoadedKind,
+}
+
+impl LoadedFile {
+    /// This file's declared `mod Name`, or `None` if its header is missing.
+    /// Borrows from [`src`](Self::src), the text its `tree` indexes into.
+    #[must_use]
+    pub fn module_name(&self) -> Option<&str> {
+        let header = child_nodes(&self.tree).find_map(ModuleHeader::from_node)?;
+        Some(header.name()?.text(&self.src))
+    }
+}
+
+/// The loader's output: every parsed file of the closure, plus the structural
+/// (L1/L2) and parse diagnostics found assembling it. The caller feeds the
+/// [`module_files`](Self::module_files) into the linker and renders diagnostics
+/// against [`path_of`](Self::path_of).
+#[derive(Debug, Clone, Default)]
+pub struct LoadedProject {
+    pub files: Vec<LoadedFile>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl LoadedProject {
+    /// The module files only (manifests excluded) — the linker's input.
+    pub fn module_files(&self) -> impl Iterator<Item = &LoadedFile> {
+        self.files
+            .iter()
+            .filter(|f| matches!(f.kind, LoadedKind::Module { .. }))
+    }
+
+    /// The source path the given [`FileId`] was loaded from, for rendering a
+    /// diagnostic carried on a span in that file.
+    #[must_use]
+    pub fn path_of(&self, file: FileId) -> Option<&Path> {
+        self.files.get(file.0 as usize).map(|f| f.path.as_path())
+    }
+}
+
+/// Walk upward from `start` to the nearest ancestor directory that holds a
+/// `project.ck`, the way `git` finds `.git`. Returns `None` if no ancestor has
+/// one (the caller then treats `start` itself as a manifest-less root).
+#[must_use]
+pub fn find_root(fs: &dyn FileSystem, start: &Path) -> Option<PathBuf> {
+    let mut dir = Some(start);
+    while let Some(d) = dir {
+        if fs.read(&d.join("project.ck")).is_ok() {
+            return Some(d.to_path_buf());
+        }
+        dir = d.parent();
+    }
+    None
+}
+
+/// Load the dependency closure rooted at `root` (the directory holding its
+/// `project.ck`). See the module docs for the L1/L2 steps and v0 boundaries.
+#[must_use]
+pub fn load_project(fs: &dyn FileSystem, root: &Path) -> LoadedProject {
+    let mut ctx = Ctx::default();
+    load_unit(fs, &normalize(root), &mut ctx);
+    LoadedProject {
+        files: ctx.files,
+        diagnostics: ctx.diagnostics,
+    }
+}
+
+/// Lexically collapse `.` and `..` in `path` without consulting the
+/// filesystem, so a dependency's `../lib` resolves to the same canonical key
+/// whether the [`FileSystem`] is the real disk or an exact-keyed [`MemFs`].
+fn normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push("..");
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// Loader accumulator threaded through the recursive unit walk.
+#[derive(Default)]
+struct Ctx {
+    files: Vec<LoadedFile>,
+    diagnostics: Vec<Diagnostic>,
+    /// Roots already loaded — guards a dependency diamond/cycle from loading a
+    /// unit (and re-reporting its modules) twice.
+    visited: BTreeSet<PathBuf>,
+}
+
+impl Ctx {
+    /// Lex, parse, and store one file under a fresh [`FileId`], returning that
+    /// id.
+    ///
+    /// Parse diagnostics are **not** folded in here: the loader's contract is
+    /// the *structural* L1/L2 checks (E0603 / E0404 / E0604). Lex/parse errors
+    /// are the parser's surface, gated by its own tests and the `.cktest`
+    /// harness — and a `.ckh` header's bodyless `fn` signatures are *expected*
+    /// there (the parser has no header mode yet), so surfacing them would
+    /// false-fire on every valid header. The parsed `tree` is handed on intact
+    /// for the linker and a future driver to consume.
+    fn ingest(&mut self, path: PathBuf, src: String, kind: LoadedKind) -> FileId {
+        let file = FileId(u32::try_from(self.files.len()).expect("file count fits u32"));
+        let parsed = parse(file, lex(file, &src));
+        self.files.push(LoadedFile {
+            file,
+            path,
+            src,
+            tree: parsed.tree,
+            kind,
+        });
+        file
+    }
+}
+
+/// Load one unit (project or dependency) and recurse into its dependencies.
+fn load_unit(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx) {
+    if !ctx.visited.insert(root.to_path_buf()) {
+        return; // already loaded via another dependency path.
+    }
+    let manifest = read_manifest(fs, root, ctx);
+    discover_modules(fs, root, ctx);
+    for dep in &manifest.deps {
+        let dep_root = normalize(&root.join(&dep.path));
+        if fs.read(&dep_root.join("project.ck")).is_ok() {
+            load_unit(fs, &dep_root, ctx);
+        } else {
+            ctx.diagnostics.push(dependency_absent(&dep.path, dep.span));
+        }
+    }
+}
+
+/// Read and parse `<root>/project.ck`, returning its [`Manifest`]. A missing
+/// manifest yields an empty one (no name, no deps) so a manifest-less directory
+/// still loads as a single bare unit rather than failing the whole build.
+fn read_manifest(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx) -> Manifest {
+    let path = root.join("project.ck");
+    let Ok(src) = fs.read(&path) else {
+        return Manifest::default();
+    };
+    let file = ctx.ingest(path, src, LoadedKind::Manifest);
+    let stored = &ctx.files[file.0 as usize];
+    manifest::extract(&stored.tree, &stored.src)
+}
+
+/// Discover and pair one unit's module files (L2). The module directory is
+/// `<root>/src` when present, else `<root>`.
+fn discover_modules(fs: &dyn FileSystem, root: &Path, ctx: &mut Ctx) {
+    let module_dir = module_dir(fs, root);
+    let mut paths = module_source_paths(fs, &module_dir);
+    paths.sort(); // deterministic FileId assignment regardless of FS order.
+
+    let mut unit: Vec<UnitFile> = Vec::new();
+    for path in paths {
+        let Ok(src) = fs.read(&path) else {
+            continue; // listed but unreadable — a racing FS; skip, don't crash.
+        };
+        let is_header = has_extension(&path, "ckh");
+        let file = ctx.ingest(path.clone(), src, LoadedKind::Module { is_header });
+        let stored = &ctx.files[file.0 as usize];
+        unit.push(UnitFile::from_tree(
+            &path,
+            is_header,
+            &stored.tree,
+            &stored.src,
+        ));
+    }
+    validate_unit(&unit, &mut ctx.diagnostics);
+}
+
+/// `<root>/src` if it is a directory, else `<root>` — "prefer `src/`, fall back
+/// to the root" (`docs/modules.md`).
+fn module_dir(fs: &dyn FileSystem, root: &Path) -> PathBuf {
+    let src = root.join("src");
+    let has_src = fs
+        .read_dir(root)
+        .into_iter()
+        .flatten()
+        .any(|e| e.is_dir && e.path.file_name() == src.file_name());
+    if has_src { src } else { root.to_path_buf() }
+}
+
+/// The `.ck` / `.ckh` files directly in `dir`, excluding the manifest and
+/// `config*.ck` (configuration, not a module). Non-recursive: nested
+/// directories are separate units, not part of this one's flat namespace.
+fn module_source_paths(fs: &dyn FileSystem, dir: &Path) -> Vec<PathBuf> {
+    fs.read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter(|e| !e.is_dir)
+        .map(|e| e.path)
+        .filter(|p| is_module_source(p))
+        .collect()
+}
+
+/// Whether `path` is a discoverable module file: a `.ck`/`.ckh` that is neither
+/// the `project.ck` manifest nor a `config*.ck` configuration file.
+fn is_module_source(path: &Path) -> bool {
+    if !(has_extension(path, "ck") || has_extension(path, "ckh")) {
+        return false;
+    }
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    name != "project.ck" && !name.starts_with("config.")
+}
+
+fn has_extension(path: &Path, ext: &str) -> bool {
+    path.extension().is_some_and(|e| e == ext)
+}
+
+/// One discovered module file, reduced to what pairing/validation needs.
+struct UnitFile {
+    stem: String,
+    is_header: bool,
+    mod_name: Option<(String, Span)>,
+    header_has_fn: bool,
+}
+
+impl UnitFile {
+    fn from_tree(path: &Path, is_header: bool, tree: &SyntaxNode, src: &str) -> Self {
+        Self {
+            stem: path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_owned(),
+            is_header,
+            mod_name: module_header_name(tree, src),
+            header_has_fn: is_header && declares_fn(tree),
+        }
+    }
+}
+
+/// The `mod Name` token text + span, or `None` if the header is missing (the
+/// parser already diagnosed that).
+fn module_header_name(tree: &SyntaxNode, src: &str) -> Option<(String, Span)> {
+    let header = child_nodes(tree).find_map(ModuleHeader::from_node)?;
+    let name = header.name()?;
+    Some((name.text(src).to_owned(), name.span))
+}
+
+/// Whether `tree` declares any top-level `fn` — a header that does needs an
+/// impl file (E0404); one of pure type definitions does not.
+fn declares_fn(tree: &SyntaxNode) -> bool {
+    child_nodes(tree).any(|n| matches!(DeclHead::from_node(n), Some(DeclHead::Fn(_))))
+}
+
+/// Emit E0603 (filename ≠ `mod Name`) per file and E0404 (a function-declaring
+/// header with no impl) per stem, for one unit's discovered files.
+fn validate_unit(unit: &[UnitFile], diagnostics: &mut Vec<Diagnostic>) {
+    for f in unit {
+        if let Some((name, span)) = &f.mod_name
+            && name != &f.stem
+        {
+            diagnostics.push(filename_mismatch(&f.stem, name, *span));
+        }
+    }
+    // Group by stem to find a function-declaring header whose `.ck` is absent.
+    let mut stems: BTreeMap<&str, StemInfo> = BTreeMap::new();
+    for f in unit {
+        let info = stems.entry(f.stem.as_str()).or_default();
+        if f.is_header {
+            if f.header_has_fn {
+                info.header_needing_impl = f.mod_name.as_ref().map(|(_, s)| *s);
+            }
+        } else {
+            info.has_impl = true;
+        }
+    }
+    for (stem, info) in stems {
+        if !info.has_impl
+            && let Some(span) = info.header_needing_impl
+        {
+            diagnostics.push(header_without_impl(stem, span));
+        }
+    }
+}
+
+/// Per-stem pairing state. `header_needing_impl` is `Some(span)` only for a
+/// header that declares functions (and so needs a `.ck`); a header of pure type
+/// definitions, or no header at all, leaves it `None`.
+#[derive(Default)]
+struct StemInfo {
+    has_impl: bool,
+    header_needing_impl: Option<Span>,
+}
+
+// -- Diagnostics -------------------------------------------------------------
+
+/// **E0603** — a file's name does not match its `mod Name` header line.
+fn filename_mismatch(stem: &str, mod_name: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0603",
+        format!("file is named `{stem}` but declares `mod {mod_name}`"),
+        span,
+    )
+}
+
+/// **E0404** — a header (`.ckh`) declares functions but has no `.ck` impl file
+/// to body them. (A header of pure type definitions needs no impl.)
+fn header_without_impl(stem: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0404",
+        format!("header `{stem}` declares functions but has no `.ck` implementation file"),
+        span,
+    )
+}
+
+/// **E0604** — a declared dependency's source is not present (no `project.ck`
+/// at its local path).
+fn dependency_absent(path: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0604",
+        format!("dependency `{path}` has no source on disk (no `project.ck` found there)"),
+        span,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MemFs;
+
+    /// Codes of all diagnostics, sorted — a stable comparison key.
+    fn codes(p: &LoadedProject) -> Vec<&'static str> {
+        let mut c: Vec<&'static str> = p.diagnostics.iter().map(|d| d.code).collect();
+        c.sort_unstable();
+        c
+    }
+
+    /// The `mod`-named module files the loader linked, sorted by source path.
+    fn module_names(p: &LoadedProject) -> Vec<String> {
+        let mut names: Vec<String> = p
+            .module_files()
+            .filter_map(|f| module_header_name(&f.tree, &f.src).map(|(n, _)| n))
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn manifest(name: &str, deps: &str) -> String {
+        format!(
+            "mod Project\nconst name: String = \"{name}\"\nconst deps: List<String> = [{deps}]\n"
+        )
+    }
+
+    #[test]
+    fn loads_a_flat_root_project() {
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "")),
+            (
+                "/app/Main.ck",
+                "mod Main\nfn run() -> Int { 0 }\n".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        assert_eq!(module_names(&loaded), ["Main"]);
+    }
+
+    #[test]
+    fn prefers_src_subtree_over_root() {
+        // With a `src/`, root-level `.ck` files are not this unit's modules.
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "")),
+            ("/app/Stray.ck", "mod Stray\n".to_owned()),
+            ("/app/src/Main.ck", "mod Main\n".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        assert_eq!(
+            module_names(&loaded),
+            ["Main"],
+            "root Stray.ck is not discovered"
+        );
+    }
+
+    #[test]
+    fn excludes_manifest_and_config_files() {
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "")),
+            ("/app/config.dev.ck", "mod Project\n".to_owned()),
+            ("/app/Main.ck", "mod Main\n".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        assert_eq!(module_names(&loaded), ["Main"]);
+    }
+
+    #[test]
+    fn filename_disagreeing_with_mod_name_is_e0603() {
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "")),
+            ("/app/Widget.ck", "mod Gadget\n".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert_eq!(codes(&loaded), ["E0603"]);
+    }
+
+    #[test]
+    fn header_with_fn_and_no_impl_is_e0404() {
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "")),
+            ("/app/Geo.ckh", "mod Geo\nfn area() -> Int\n".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert_eq!(codes(&loaded), ["E0404"]);
+    }
+
+    #[test]
+    fn header_of_pure_types_without_impl_is_ok() {
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "")),
+            (
+                "/app/Types.ckh",
+                "mod Types\nrecord Point { x: Int, y: Int }\n".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert!(
+            loaded.diagnostics.is_empty(),
+            "no impl needed: {:?}",
+            loaded.diagnostics
+        );
+    }
+
+    #[test]
+    fn lone_impl_without_header_is_ok() {
+        // No public surface — every declaration private. Legal, no E0404.
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "")),
+            (
+                "/app/Helpers.ck",
+                "mod Helpers\nfn helper() -> Int { 1 }\n".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+    }
+
+    #[test]
+    fn paired_header_and_impl_is_ok() {
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "")),
+            ("/app/Geo.ckh", "mod Geo\nfn area() -> Int\n".to_owned()),
+            (
+                "/app/Geo.ck",
+                "mod Geo\nfn area() -> Int { 0 }\n".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        assert_eq!(module_names(&loaded), ["Geo", "Geo"], "both files load");
+    }
+
+    #[test]
+    fn absent_dependency_is_e0604() {
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "\"../missing\"")),
+            ("/app/Main.ck", "mod Main\n".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert_eq!(codes(&loaded), ["E0604"]);
+    }
+
+    #[test]
+    fn present_dependency_loads_into_the_closure() {
+        // `../lib` is a sibling project; its module joins the closure.
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "\"../lib\"")),
+            ("/app/Main.ck", "mod Main\n".to_owned()),
+            ("/lib/project.ck", manifest("lib", "")),
+            (
+                "/lib/Util.ck",
+                "mod Util\nfn id() -> Int { 0 }\n".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/app"));
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        assert_eq!(
+            module_names(&loaded),
+            ["Main", "Util"],
+            "closure spans both units"
+        );
+    }
+
+    #[test]
+    fn find_root_walks_up_to_the_manifest() {
+        let fs: MemFs = [
+            ("/app/project.ck", manifest("app", "")),
+            ("/app/src/Main.ck", "mod Main\n".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        let root = find_root(&fs, Path::new("/app/src"));
+        assert_eq!(root.as_deref(), Some(Path::new("/app")));
+    }
+
+    #[test]
+    fn dependency_cycle_loads_each_unit_once() {
+        // A → B → A: the visited-set stops the recursion; no duplicate modules.
+        let fs: MemFs = [
+            ("/a/project.ck", manifest("a", "\"../b\"")),
+            ("/a/A.ck", "mod A\n".to_owned()),
+            ("/b/project.ck", manifest("b", "\"../a\"")),
+            ("/b/B.ck", "mod B\n".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        let loaded = load_project(&fs, Path::new("/a"));
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        assert_eq!(module_names(&loaded), ["A", "B"], "each unit loaded once");
+    }
+}

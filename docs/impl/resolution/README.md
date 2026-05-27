@@ -21,21 +21,25 @@ Same as [../slices.md](../slices.md): ✅ landed · ⏳ in progress · ⬜ not s
 
 ## The slice cascade
 
-Slices are local to this stage (`N1…N5`). Global slice numbers (the `slices.md` index) attach at landing, in landing order. N1 (**#30**) and N2 (**#31**) have landed; the [module loader/linker](../module-system/README.md) interleaves here (L1–L3 land before N3, L4–L5 before N4), so N3–N5 take their global numbers as they land rather than being pre-assigned.
+Slices are local to this stage (`N1…N5`). Global slice numbers (the `slices.md` index) attach at landing, in landing order. N1 (**#30**), N2 (**#31**), N3 (**#32**), N4 (**#35**), and N5 (**#39**) have all landed; the [module loader/linker](../module-system/README.md) interleaves here — N3 landed ahead of its nominal L1–L3 dependency (over the harness module set), then L3 + L4 (**#33**, **#34**) landed loader-agnostically to give N4 the module table it anchors against, the on-disk loader L1–L2 (**#36**, **#37**) and the dependency graph L5 (**#38**) followed, and N5 (the header/impl cross-check, run inside the linker) closed the stage.
 
 | # | Slice | What it lands | Gating fixture — the diagnostic that fires | Global # | Status |
 |---|---|---|---|---|---|
 | [**N1**](N1-hir-symbol-table.md) | HIR + handle interner + symbol table | HIR node shape; the handle interner (`ModuleId`/`TypeId`/`TraitId`/`FnId`/`ConstId`/`FieldId`/`EffectId`+`OpId`/`LocalId`); per-module symbol table built before any body resolves (enables unrestricted intra-module forward refs) | a record/data/fn/const module builds a complete symbol table; a duplicate top-level name is rejected | #30 | ✅ |
 | [**N2**](N2-effect-uniqueness.md) | Effect-uniqueness pass | the front-loaded, project-global pass: collect every `effect Name` in the dependency closure into a `ProjectEffectTable`; pure duplicate detection, independent of provider binding | a duplicate `effect Name` across the closure fires **E0501** naming both locations | #31 | ✅ |
-| [**N3**](N3-local-scope-resolution.md) | Local & item scope resolution | `let` / params / pattern / match-arm / lambda / `for` binders → `LocalId`; the block + item scope levels; body references resolve | a reference resolves to the right binder; an unknown identifier is diagnosed; the shadowing rule applies | at landing | ⬜ |
-| [**N4**](N4-qualified-paths.md) | Module & cross-module paths | `Foo::Bar::baz` segment narrowing, kind-checking (type vs value position), private-from-outside, module-cycle detection | wrong-kind → **E0303**; private access → **E0302**; module cycle → **E0601** | at landing | ⬜ |
-| [**N5**](N5-header-impl-matching.md) | Header/impl matching | cross-check `Name.ckh` against `Name.ck` | missing impl → **E0401**; impl-public without header → **E0402**; signature mismatch → **E0403** | at landing | ⬜ |
+| [**N3**](N3-local-scope-resolution.md) | Local & item scope resolution | `let` / params / pattern / match-arm / lambda / `for` / `catch` binders → `LocalId`; the block scope level; body references resolve against block→module | a reference resolves to the right binder; an unknown identifier is diagnosed (**E0301**); a same-scope duplicate binder is diagnosed (**E0305**); a nested shadow resolves lexically-closest-wins, silently | #32 | ✅ |
+| [**N4**](N4-qualified-paths.md) | Module & cross-module paths | value-position `Foo::bar` / `Effect::op` segment narrowing, kind-checking (type vs value position), private-from-outside; anchored on the linked module table ([L3–L4](../module-system/README.md)) | wrong-kind → **E0303**; private access → **E0302**; unresolved head → **E0301** | #35 | ✅ |
+| [**N5**](N5-header-impl-matching.md) | Header/impl matching | cross-check each module's `Name.ckh` against `Name.ck` (run in the linker); `fn` signature ↔ body pairing | missing impl body → **E0401**; signature mismatch → **E0403** (E0402 retired — see [N5](N5-header-impl-matching.md#why-there-is-no-e0402)) | #39 | ✅ |
 
 Each row's `#` links to that slice's **refinable spec file** (`N1-*.md` … `N5-*.md`): its goal, gating fixture, what it produces, dependency, and open questions, grown before and as the slice lands. This table stays the index.
 
-N1's gating fixture is met — `collect_module` builds the flat per-module symbol table and rejects duplicates with [E0304](../08-diagnostics.md#registry). One scoped sub-step remains: the **header/impl merge** (a `.ckh` public declaration sharing one symbol with its `.ck` body via `ModuleScope::lookup_mut`) is unreachable until the two-file module loader exists ([loader L3](../module-system/README.md)), so it follows that loader rather than blocking N1. See [N1 · the per-module symbol table](N1-hir-symbol-table.md#the-per-module-symbol-table).
+N1's gating fixture is met — `collect_module` builds the flat per-module symbol table and rejects duplicates with [E0304](../08-diagnostics.md#registry). The once-deferred sub-step, the **header/impl merge** (a `.ckh` public declaration sharing one symbol with its `.ck` body via `ModuleScope::lookup_mut`), has since landed in the linker ([L3](../module-system/README.md)): `collect_file_decls` folds a header file (public) and its impl file into one scope, flipping `has_impl` on the merged symbol. See [N1 · the per-module symbol table](N1-hir-symbol-table.md#the-per-module-symbol-table).
 
-N2's gating fixture is met — `collect_project_effects` builds the `ProjectEffectTable` over the supplied module set and emits [E0501](../08-diagnostics.md#registry) on a recurring effect name. The pass is loader-agnostic (it needs the module *set*, not a dependency *order*), so it landed ahead of the [module loader](../module-system/README.md); see [N2 · Landed](N2-effect-uniqueness.md#landed). **Next is the module loader (L1–L3), which produces the merged module scope N3 resolves into; N3 (local & item scope resolution) follows it.**
+N2's gating fixture is met — `collect_project_effects` builds the `ProjectEffectTable` over the supplied module set and emits [E0501](../08-diagnostics.md#registry) on a recurring effect name. The pass is loader-agnostic (it needs the module *set*, not a dependency *order*), so it landed ahead of the [module loader](../module-system/README.md); see [N2 · Landed](N2-effect-uniqueness.md#landed).
+
+N3's gating fixture is met — `resolve_module_bodies` walks every function body and `const` initializer, assigns a `LocalId` to each binder, and resolves every value-position reference against the scope-frame stack: a body-local binder (inner→outer, lexically-closest-wins), else a module-level declaration, else [E0301](../08-diagnostics.md#registry). A same-scope duplicate binder is [E0305](../08-diagnostics.md#registry); a nested-scope shadow is legal and silent. Like N2, N3 landed **ahead of the module loader**: its block-scope mechanics resolve against the single-module symbol table N1 already produces, and the loader's merged `.ckh`/`.ck` scope later enriches the *module-scope fallback level* without changing them. The CST-shape knowledge N3 needs lives entirely in the `ck_syntax` body projection (`bodies.rs`), since `ck_resolve` does not depend on `ck_lex` and so cannot match a `SyntaxKind`. See [N3 · the shadowing rule](N3-local-scope-resolution.md#the-shadowing-rule).
+
+N4's gating fixture is met — `ck_resolve::paths::resolve_qualified` resolves a value-position qualified path against the linked module table ([L4](../module-system/README.md)) and the effect table: it anchors the head to a module or effect, narrows each `::` segment, kind-checks the final segment ([E0303](../08-diagnostics.md#registry)), and enforces structural privacy ([E0302](../08-diagnostics.md#registry)); an unresolved head or segment is [E0301](../08-diagnostics.md#registry). It is fed by the linker ([L3 + L4](../module-system/README.md)), which landed loader-agnostically over the harness module set (as N2 did) to build the `ProjectModuleTable` and emit [E0602](../08-diagnostics.md#registry) on a duplicate `mod Name`. Data-variant paths (`Color::Red`) and type-position paths stay deferred — see [N4 · two deferred boundaries](N4-qualified-paths.md#two-deferred-boundaries-point-and-stop). The **on-disk loader (L1–L2)** has since landed (`ck_load`: walk-up root + `project.ck` manifest, `src/`-or-root discovery, `.ckh`/`.ck` pairing, **E0603**/**E0404**/**E0604**), feeding the same linker over a real directory or a fixture's `MemFs` ([module-system](../module-system/README.md)). The dependency graph + cycles (L5, **E0601**) and the header/impl cross-check (N5, **E0401**/**E0403**) have since landed, closing per-module resolution; the remaining open walls are type-position paths, data variants, nested module paths, and the stdlib unit.
 
 ## What's locked
 
@@ -99,25 +103,24 @@ Shadowing of stdlib or primitives is a compile error. The rest of the rule is **
 
 ### Cross-module references
 
-Every cross-module reference is fully qualified: `Net::Tcp::Socket`, `Parser::split::<Int>`, `OrderTelemetry::checkout_completed`. Resolution (slice [N4](N4-qualified-paths.md)):
+Every cross-module reference is fully qualified: `Net::Tcp::Socket`, `Parser::split::<Int>`, `OrderTelemetry::checkout_completed`. Resolution (slice [N4](N4-qualified-paths.md), landed for value position):
 
-1. Split the path at `::`.
-2. The first segment must be a top-level module name visible in the project. If not, **E0301 unresolved module** (code TBD).
-3. Each subsequent segment narrows the current resolved node: nested module → item in module → variant of `data` → operation of effect.
-4. The final segment's *kind* must be compatible with the surrounding grammar position. Type position expects a type-like; value position expects a value-like. Mismatch is **E0303 wrong-kind reference** (code TBD).
-5. Resolving to a private (impl-only) declaration from outside its declaring module is **E0302 name not in header** (code TBD).
+1. Split the path at `::` (`PathExpr::segments()`).
+2. The first segment must be a visible top-level module *or* a project effect. If neither, **E0301** (the qualified-path half of the code). A same-module **type** head is a `data`-variant access, deferred (see [N4 · deferred boundaries](N4-qualified-paths.md#two-deferred-boundaries-point-and-stop)).
+3. Each subsequent segment narrows the current node: item in module → operation of effect. (`data` variant and nested-module narrowing are deferred.)
+4. The final segment's *kind* must fit the grammar position. A value position expects a value-like (`fn` / `const` / effect op); a type or module there is **E0303 wrong-kind reference**. (The type-position side awaits the type-annotation walk.)
+5. Resolving to a private (impl-only) declaration from *outside* its module is **E0302 name not in header**.
 
-These codes live in the `E03xx` (resolution), `E04xx` (header/impl), and `E06xx` (modules) blocks of the locked [stage-block scheme](../08-diagnostics.md#the-code-block-scheme); the registry in [08-diagnostics.md](../08-diagnostics.md#registry) is the source of truth, where each is registered with a golden fixture as its slice lands.
+These codes live in the `E03xx` (resolution), `E04xx` (header/impl), and `E06xx` (modules) blocks of the locked [stage-block scheme](../08-diagnostics.md#the-code-block-scheme); the registry in [08-diagnostics.md](../08-diagnostics.md#registry) is the source of truth — E0301/E0302/E0303 are registered (N4) and E0602 (L4); each carries a golden fixture.
 
 ### Header/impl matching
 
-After `Name.ckh` and `Name.ck` have each resolved independently, the resolver cross-checks (slice [N5](N5-header-impl-matching.md)):
+After a module's `Name.ckh` and `Name.ck` are linked into one merged scope, the resolver cross-checks them (slice [N5](N5-header-impl-matching.md), `ck_resolve::headers`, run inside the linker). Only **functions** are split across the two files (signature in the header, body in the impl); a `record` / `data` / `const` lives wholly in one file ([modules.md](../../modules.md#what-goes-where)), so the check is over `fn` declarations:
 
-- Every header declaration must have a corresponding impl declaration with a matching signature → **E0401 header without impl** if missing.
-- Every impl declaration that *should* be public (per casing/role rules) must appear in the header → **E0402 impl-public without header** if missing.
-- Header and impl signatures must agree → **E0403 header/impl signature mismatch** with a precise diff.
+- Every header `fn` signature must have a matching impl body → **E0401 header without impl** if missing.
+- A header `fn` and its impl body must declare the same signature shape → **E0403 header/impl signature mismatch** (a self-contained diff carrying both shapes).
 
-(Codes TBD.)
+There is **no E0402.** Under purely-structural visibility an impl-only declaration is simply private, never an error in itself ([modules.md enforcement rule 2](../../modules.md#compiler-enforcement)); the reserved producer-side code was retired. The companion consumer-side error — *referencing* a private declaration from another module — is **E0302** (above, N4), whose message names the remedy: declare it in the header to make it public. See [N5 · why there is no E0402](N5-header-impl-matching.md#why-there-is-no-e0402).
 
 ### Forward references
 

@@ -30,9 +30,10 @@ From [modules.md](../../modules.md) and the design decisions taken 2026-05-27:
 
 ## What's open
 
-- **Manifest filename + schema.** The manifest's *role* is locked; its concrete form (proposed `project.ck`, following the CkLang-as-config line of `config.{env}.ck`) is to confirm. [modules.md · manifest](../../modules.md#the-manifest-and-the-project-root).
-- **Nested-module header line** — does `Net/Tcp.ck` declare `mod Tcp` (leaf; the directory supplies the `Net::` prefix) or `mod Net::Tcp`? Read here as **leaf**, consistent with "the name must match the filename"; to confirm.
-- **Stdlib location on disk** — bundled with the compiler binary vs. a configured path. The loader treats stdlib as an always-present unit regardless; only *where it reads it from* is open.
+- ~~**Manifest filename + schema.**~~ **Decided 2026-05-27 (L1)** — `project.ck`, parsed as CkLang (the `config.{env}.ck` line): v0 reads two top-level constants, `name: String` and `deps: List<String>` (dependency local paths). The reader is shallow (it collects the string literals under those constants; it does not evaluate the file), and forward-compatible — unknown constants are ignored. [modules.md · manifest](../../modules.md#the-manifest-and-the-project-root).
+- ~~**Project layout.**~~ **Decided 2026-05-27 (L2)** — a unit's modules live in `<root>/src` when present, else directly under `<root>` (the corpus apps are flat). `project.ck` and `config*.ck` are excluded from module discovery.
+- **Nested-module header line** — does `Net/Tcp.ck` declare `mod Tcp` (leaf; the directory supplies the `Net::` prefix) or `mod Net::Tcp`? Read here as **leaf**, consistent with "the name must match the filename"; to confirm. **Still deferred:** L2 discovery is **flat** (non-recursive) — qualified module names (`Net::Tcp`) exist at no layer yet (the parser accepts only `mod <Ident>`), so nested directories are crossed only as separate units via the manifest, never folded into one unit's namespace.
+- **Stdlib location on disk** — bundled with the compiler binary vs. a configured path. The loader treats stdlib as an always-present unit regardless; only *where it reads it from* is open. v0 links the project + its local-path dependency closure; the stdlib unit is **not yet injected**.
 - ~~**Crate placement.**~~ **Decided 2026-05-27** — see [The filesystem abstraction](#the-filesystem-abstraction) below. The **linker** is pure assembly over parsed trees and extends `ck_resolve`; the **loader** lives in a new `ck_load` crate and reads through a `FileSystem` trait, so it never touches `std::fs` directly.
 - **Incremental (salsa).** The loader is specced as plain functions; wrapping its steps in the incremental query layer is a later, API-preserving change, taken up only when the editor needs it — not now ([01-front-end.md](../01-front-end.md)). The `FileSystem` trait below is the natural input boundary for that layer when it lands.
 - **Package acquisition** — download, registry, version constraints, lockfiles — out of scope; v1 links local paths. [modules.md · v1 ships without](../../modules.md#what-v1-ships-without).
@@ -48,7 +49,7 @@ The [`.cktest`](../../compiler-level-testing.md) harness already cuts a fixture'
 
 This is the rust-analyzer `vfs` shape, and it makes the loader's I/O layer thin and its assembly testable without touching a disk — the "compiler is a library first" goal ([01-front-end.md](../01-front-end.md)). The trait and both implementations live in the `ck_load` crate; the linker (assembly) stays in `ck_resolve`. It is also the natural [incremental](#whats-open) input boundary.
 
-**Landed:** the `ck_load` crate with the `FileSystem` trait, `MemFs`, and the `ck_cktest::fs_from_pages` page pre-processor (a fixture's pages → a `MemFs`). **Pending:** directory enumeration on the trait and `DiskFs` — they land with the discovery (L2) and root-walk (L1) slices that first consume them.
+**Landed:** the `ck_load` crate with the `FileSystem` trait (`read` + `read_dir`), both implementations — `MemFs` (in-memory, from a fixture's pages) and **`DiskFs`** (the real filesystem) — and the loader (L1/L2) that reads through them. The trait is the only place the loader touches I/O, so the same discovery/pairing code runs against a directory walk or a fixture's pages; a `DiskFs` test loads each `tests/corpus/` app as its own root. **Pending:** the incremental (salsa) query layer that would wrap these steps — taken up only when the editor needs it.
 
 ## The tables name resolution reads
 
@@ -56,8 +57,8 @@ The linker builds two of these; the third — the effect table — is built by t
 
 | Table | What it maps | Built by |
 |---|---|---|
-| **Module table** | qualified name (`Net::Tcp`) → `ModuleId` → merged (header+impl) `ModuleScope` | linker · L4 |
-| **Module dependency graph** | module → the modules it references; a resolution order; cycles | linker · L5 |
+| **Module table** | qualified name (`Net::Tcp`) → `ModuleId` → merged (header+impl) `ModuleScope` | linker · L4 ✅ (`ProjectModuleTable`) |
+| **Module dependency graph** | module → the modules it references; a resolution order; cycles | linker · L5 ✅ (`ModuleGraph`) |
 | **Effect table** | `effect Name` → `EffectId` + ops, across the closure | N2 (landed) — *not the linker* |
 | trait-impl table | *(later)* `impl T on X` index for coherence + method sugar | post-front-end |
 
@@ -65,17 +66,17 @@ The module table generalizes exactly what `ProjectEffectTable` already does for 
 
 ## The slice cascade
 
-Local labels `L1…L5`; global numbers attach at landing ([slices.md](../slices.md)). **L1–L3 land before [N3](../resolution/N3-local-scope-resolution.md)** — they produce the merged module scope N3 resolves into; **L4–L5 are the linker proper and gate [N4](../resolution/N4-qualified-paths.md)**.
+Local labels `L1…L5`; global numbers attach at landing ([slices.md](../slices.md)). The planned interleave was **L1–L3 before [N3](../resolution/N3-local-scope-resolution.md)**, **L4–L5 before [N4](../resolution/N4-qualified-paths.md)**. In practice the assembly half landed first, loader-agnostically (the [N2](../resolution/N2-effect-uniqueness.md) pattern): N3 ahead of L1–L3 (over the harness module set), then **L3 + L4** (#33, #34) to give N4 its module table, then **N4** (#35). The **on-disk loader L1 + L2 then landed** (#36, #37) — `ck_load` walks a real directory (or a fixture's `MemFs`) into the parsed, paired `ModuleFile` set L4 already consumed, so disk and memory share one path. The **dependency graph + cycles (L5, E0601) then landed** (#38) — `link_project` mines a cross-module edge from every qualified path head that names *another* module (the [shared head check](#the-slice-cascade)), orders the closure dependency-first, and reports a cycle as **E0601** naming the full path.
 
 | # | Slice | Lands | Gating fixture — the diagnostic that fires | Status |
 |---|---|---|---|---|
-| L1 | Root & manifest | walk-up root detection; parse the manifest; enumerate units (project + dependency local paths + stdlib) | a project resolves to {root, deps, stdlib}; a declared dependency whose path is absent → **E0604** | ⬜ |
-| L2 | Discovery & pairing | walk each unit's `src/`; classify regular vs self-specifying modules; pair `.ckh`+`.ck`; validate filename ↔ `mod Name` | a two-file module pairs into one identity; filename mismatch → **E0603**; a `.ckh`/`.ck` missing its sibling → **E0404** | ⬜ |
-| L3 | Header/impl scope merge | the deferred [N1](../resolution/N1-hir-symbol-table.md) sub-step: merge a regular module's header (public) + impl (private) into one `ModuleScope` via `lookup_mut` | a name declared in `.ckh` and bodied in `.ck` shares one symbol; an impl body reference to a header type resolves — **unblocks N3** | ⬜ |
-| L4 | Linked module table | assemble every unit's modules into one project-global table; enforce global qualified-name uniqueness | two units declaring `mod Net::Tcp` → **E0602** naming both; a clean closure tables every module by qualified name | ⬜ |
-| L5 | Dependency graph & cycles | build edges (path-heads that resolve to modules), a resolution order, cycle detection | a cyclic `A → B → A` → **E0601** naming the full cycle; an acyclic closure yields the order N4 walks | ⬜ |
+| L1 | Root & manifest | walk-up root detection (`find_root`); parse `project.ck` (CkLang: `name` + local-path `deps`); enumerate the closure (project + deps, recursively; a visited-set guards a dependency cycle) | a declared dependency whose path has no `project.ck` → **E0604** | #36 ✅ |
+| L2 | Discovery & pairing | walk a unit's `src/` (preferred) or root; exclude `project.ck` / `config*.ck`; pair `.ckh`+`.ck` by stem; validate filename ↔ parsed `mod Name` | filename ≠ `mod Name` → **E0603**; a function-declaring `.ckh` with no `.ck` → **E0404** | #37 ✅ |
+| L3 | Header/impl scope merge | the deferred [N1](../resolution/N1-hir-symbol-table.md) sub-step: merge a regular module's header (public) + impl (private) into one `ModuleScope` (`collect_file_decls` flips `has_impl` on the merged symbol) | a name declared in `.ckh` and bodied in `.ck` shares one symbol; an impl-only declaration is private | #33 ✅ |
+| L4 | Linked module table | assemble every unit's modules into one project-global table (`ProjectModuleTable`); enforce global qualified-name uniqueness | two units declaring `mod Net` → **E0602** naming both; a clean closure tables every module by name | #34 ✅ |
+| L5 | Dependency graph & cycles | build edges (path-heads that resolve to modules), a resolution order, cycle detection | a cyclic `A → B → A` → **E0601** naming the full cycle; an acyclic closure yields the order N4 walks | #38 ✅ |
 
-A path head (the segment before the first `::`) is a cross-module edge only when it resolves to a module in the table and not to a same-module type — global qualified-name uniqueness (L4) plus the flat top-level namespace (E0304) make that classification unambiguous; the precise head kind-check is shared with [N4](../resolution/N4-qualified-paths.md).
+A path head (the segment before the first `::`) is a cross-module edge only when it resolves to a module in the table and not to a same-module type — global qualified-name uniqueness (L4) plus the flat top-level namespace (E0304) make that classification unambiguous; the precise head kind-check (`ck_resolve`'s `classify_head`) is **shared verbatim with [N4](../resolution/N4-qualified-paths.md)**, so the graph sees exactly the cross-module references N4 resolves and the two passes can never disagree on what a head names.
 
 Per-slice refinable specs (`L1-*.md` … `L5-*.md`) are split out as each slice is approached, mirroring the resolution cascade; until then this table is the index.
 
@@ -85,11 +86,11 @@ New codes in the **modules** (`E06xx`) and **header/impl** (`E04xx`) blocks ([08
 
 | Code | Block | Meaning | Slice |
 |---|---|---|---|
-| `E0404` | header/impl | a regular module is missing its `.ckh` or its `.ck` sibling (file-level two-file contract) | L2 |
-| `E0601` | modules | module dependency cycle (detected at graph build, not during path resolution) | L5 |
-| `E0602` | modules | duplicate module qualified name across the dependency closure | L4 |
-| `E0603` | modules | filename / directory path does not match the `mod Name` header line | L2 |
-| `E0604` | modules | a declared dependency's source is not present on disk | L1 |
+| `E0404` | header/impl | a function-declaring `.ckh` header with no `.ck` impl (a pure-type header needs none; a lone `.ck` is legal) | L2 ✅ (`ck_load` `MemFs` + `DiskFs` corpus tests) |
+| `E0601` | modules | module dependency cycle (detected at graph build, not during path resolution) | L5 ✅ (golden `tests/resolve/module_cycle.cktest`) |
+| `E0602` | modules | duplicate module qualified name across the dependency closure | L4 ✅ (golden `tests/resolve/duplicate_module.cktest`) |
+| `E0603` | modules | filename does not match the parsed `mod Name` header line | L2 ✅ (`ck_load` tests) |
+| `E0604` | modules | a declared dependency's source is not present (no `project.ck` at its local path) | L1 ✅ (`ck_load` tests) |
 
 `E0601` was previously reserved against N4; it moves here because a cycle is a structural property discovered when the graph is built, and N4 then walks an already-acyclic graph — consistent with the [resolution-vs-graph split](../08-diagnostics.md#the-code-block-scheme) the diagnostics scheme already draws.
 

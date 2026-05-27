@@ -139,4 +139,4 @@ SourceFile [0..92]
 
 # expected: diagnostics
 
-(none)
+error[E0301]: cannot find `log` in this scope [file=/src/TypedFor.ck bytes=80..83]

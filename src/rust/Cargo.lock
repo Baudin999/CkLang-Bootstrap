@@ -374,6 +374,13 @@ dependencies = [
 [[package]]
 name = "ck_load"
 version = "0.0.0"
+dependencies = [
+ "ck_diag",
+ "ck_lex",
+ "ck_parser",
+ "ck_span",
+ "ck_syntax",
+]
 
 [[package]]
 name = "ck_parser"
