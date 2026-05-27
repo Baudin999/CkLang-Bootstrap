@@ -4,6 +4,8 @@ The `docs/impl/type-system/*` docs describe the **type checker** — the stage t
 
 It runs after name resolution and before (interleaved with) effect-row checking and the executor. The resolver guarantees every reference carries a stable handle (`TypeId`, `FnId`, `EffectId`+`OpId`, …); the type checker is the first stage that reasons about what those handles *mean* as types.
 
+The checker consumes the **owned HIR** that body lowering ([N6](../resolution/N6-hir-lowering.md)) produces — "the CST is what we wrote; the owned HIR is how it will run" — and writes its result, the type of each expression, into a **side-table keyed by `ExprId`** rather than onto the nodes. The HIR therefore stays immutable after lowering and the checker is a clean separate pass (the [`TypeckResults`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/ty/struct.TypeckResults.html) shape). Every HIR node carries its source span, so a type error points at real source.
+
 The design rests on a small set of decisions, locked in conversation 2026-05-27, that keep the checker tractable, predictable, and fast — the AI-first and Go-speed commitments cashing out at the type level. The four design docs realize them:
 
 - **[type-representation.md](type-representation.md)** — the `Ty` IR, union normalization, and the **assignability relation**. The keystone: CkLang has *no general subtyping*. There are exactly three assignability relations and generics are invariant.

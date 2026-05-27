@@ -206,7 +206,13 @@ pub fn classify_expr(node: &SyntaxNode) -> Expr<'_> {
 #[derive(Debug, Clone, Copy)]
 pub struct PathExpr<'a>(&'a SyntaxNode);
 
-impl PathExpr<'_> {
+impl<'a> PathExpr<'a> {
+    /// View `node` as a path expression, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::PathExpr).then_some(Self(node))
+    }
+
     /// The head identifier token (first `Ident`), or `None` if malformed.
     #[must_use]
     pub fn head(&self) -> Option<NameToken> {
@@ -245,9 +251,83 @@ impl PathExpr<'_> {
 pub struct Block<'a>(&'a SyntaxNode);
 
 impl<'a> Block<'a> {
+    /// View `node` as a block, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::Block).then_some(Self(node))
+    }
+
     /// The block's statement / trailing-expression child nodes, in order.
     pub fn items(&self) -> impl Iterator<Item = &'a SyntaxNode> {
         child_nodes(self.0)
+    }
+}
+
+/// A literal expression (`Literal`) wrapping one literal token (`IntLit`,
+/// `StringLit`, `TrueKw`, …).
+#[derive(Debug, Clone, Copy)]
+pub struct LiteralExpr<'a>(&'a SyntaxNode);
+
+impl<'a> LiteralExpr<'a> {
+    /// View `node` as a literal, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::Literal).then_some(Self(node))
+    }
+
+    /// The literal token's kind (`IntLit`, `FloatLit`, `StringLit`, `CharLit`,
+    /// `TrueKw`, `FalseKw`) — the first non-trivia token child.
+    #[must_use]
+    pub fn token_kind(&self) -> Option<SyntaxKind> {
+        self.0.children.iter().find_map(|c| match c {
+            SyntaxChild::Token(t) if !is_trivia(t.kind) => Some(t.kind),
+            _ => None,
+        })
+    }
+}
+
+/// A call expression (`CallExpr`): a callee followed by an [`ArgList`].
+#[derive(Debug, Clone, Copy)]
+pub struct CallExpr<'a>(&'a SyntaxNode);
+
+impl<'a> CallExpr<'a> {
+    /// View `node` as a call, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::CallExpr).then_some(Self(node))
+    }
+
+    /// The callee expression — the first child node that is not the argument
+    /// list (the `CallExpr` shape is `Callee ArgList`).
+    #[must_use]
+    pub fn callee(&self) -> Option<&'a SyntaxNode> {
+        child_nodes(self.0).find(|n| n.kind != SyntaxKind::ArgList)
+    }
+
+    /// The argument expressions, in order (the child nodes of the `ArgList`).
+    pub fn args(&self) -> impl Iterator<Item = &'a SyntaxNode> {
+        node_of_kind(self.0, SyntaxKind::ArgList)
+            .into_iter()
+            .flat_map(child_nodes)
+    }
+}
+
+/// A parenthesized expression (`ParenExpr`): `( Expr )`, a pure grouping node
+/// that lowering unwraps.
+#[derive(Debug, Clone, Copy)]
+pub struct ParenExpr<'a>(&'a SyntaxNode);
+
+impl<'a> ParenExpr<'a> {
+    /// View `node` as a parenthesized expression, or `None` otherwise.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::ParenExpr).then_some(Self(node))
+    }
+
+    /// The inner expression the parentheses group.
+    #[must_use]
+    pub fn inner(&self) -> Option<&'a SyntaxNode> {
+        first_node(self.0)
     }
 }
 
@@ -376,6 +456,12 @@ impl<'a> CatchStmt<'a> {
 pub struct LetStmt<'a>(&'a SyntaxNode);
 
 impl<'a> LetStmt<'a> {
+    /// View `node` as a `let` statement, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::LetStmt).then_some(Self(node))
+    }
+
     /// The bound pattern (the first child node).
     #[must_use]
     pub fn pattern(&self) -> Option<&'a SyntaxNode> {
