@@ -6,6 +6,10 @@ target/
 # Claude Code per-user settings. The shared `.claude/` directory is fine to
 # commit if it grows shared config later, but per-user state stays local.
 .claude/settings.local.json
+# Git worktrees created under the repo (e.g. `ck`/Claude Code worktrees). These
+# are local checkouts, never repo content — keep them out of tracking so they
+# can't be committed as accidental gitlinks again.
+.claude/worktrees/
 
 # Editor / IDE local state.
 .idea/
