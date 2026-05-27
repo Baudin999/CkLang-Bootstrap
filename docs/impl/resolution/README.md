@@ -2,7 +2,7 @@
 
 The `docs/impl/resolution/*` docs describe the **resolver** — the stage that maps every identifier in source to a stable, fully-qualified declaration handle and produces a name-resolved HIR for the type checker. The high-level overview is [`../04-name-resolution.md`](../04-name-resolution.md); this directory is the mechanics, built one slice at a time per [../slices.md](../slices.md). It is the front-end stage that the [runtime](../runtime/README.md) consumes — the executor only ever evaluates what the resolver (and the type checker after it) can already produce typed HIR for.
 
-It runs after parsing (with an AST in hand) and before type-checking. Detailed type inference, constraint solving, and effect-row checking are out of scope here — see the planned `05-type-system.md` and `06-effect-graph.md` (tracked under [Planned documents](../README.md#planned-documents)).
+It runs after parsing (with an AST in hand) and before type-checking. Detailed type inference, constraint solving, and effect-row checking are out of scope here — see [../type-system/](../type-system/README.md) and the planned `06-effect-graph.md` (tracked under [Planned documents](../README.md#planned-documents)).
 
 The output is a HIR where every reference carries a typed handle (`ModuleId`, `TypeId`, `EffectId` + `OpId`, `FnId`, `ConstId`, `FieldId`, `LocalId`). Subsequent passes work in terms of handles, not strings. Original source spans are retained on every reference.
 
@@ -11,7 +11,7 @@ The output is a HIR where every reference carries a typed handle (`ModuleId`, `T
 "Full" name resolution stops at two points that no amount of work removes right now. Both are named here so the stage's scope stays honest:
 
 1. **Provider / capability binding — the DI graph.** Parser [slice 29](../slices.md) dropped the per-actor `uses { Effect <- Provider }` binding in favor of a callee-driven model (an actor's effect set is computed from its slots' rows; provider selection is per environment, not per actor). The binding **algorithm is now settled** ([../../effects.md](../../effects.md#resolving-an-effect-to-a-provider)): a row names a concrete provider directly, or names the interface and the build's `… provides Effect` set is searched — one implementation resolves, several need a `config.{env}.ck` `Effect <- Provider` tie-break, zero is an error. Its **implementation** is deferred to runtime **R6** (mocked effects). The resolver can still resolve effect *references* to `EffectId + OpId` — only *which provider binds* is deferred.
-2. **Method-call sugar.** `p.show()` → `Show::show(p)` requires partial type info (see [method-call sugar](#method-call-sugar)), so it interleaves with the type checker. The resolver emits an unresolved-method HIR node; the planned `05-type-system.md` finishes it.
+2. **Method-call sugar.** `p.show()` → `Show::show(p)` requires partial type info (see [method-call sugar](#method-call-sugar)), so it interleaves with the type checker. The resolver emits an unresolved-method HIR node; the type checker ([../type-system/](../type-system/README.md), slice TY5) finishes it.
 
 Everything else below is buildable now.
 
@@ -132,7 +132,7 @@ Forward references **across modules** are restricted to the dependency DAG. Modu
 
 `p.show()` desugars to `Show::show(p)` when uniquely resolvable ([../../traits.md](../../traits.md) via project-cklang memory). This is one of [the two deferred walls](#the-two-deferred-walls) — it needs partial type info, so the resolver emits an unresolved-method node and the type checker finishes it:
 
-1. Look up the type of `p` (requires partial type info; method-call sugar resolution interleaves with type inference — see the planned `05-type-system.md`).
+1. Look up the type of `p` (requires partial type info; method-call sugar resolution interleaves with type inference — see [../type-system/inference.md](../type-system/inference.md)).
 2. Find all traits `T` such that `impl T on TypeOf(p)` is in scope and `T` declares an `fn show`.
 3. If exactly one match: rewrite to `T::show(p)`.
 4. If zero: **E050X method not found**.

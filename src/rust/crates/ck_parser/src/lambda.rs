@@ -5,14 +5,16 @@
 //! ```text
 //! LambdaExpr      ::= LambdaParamList => Expr
 //! LambdaParamList ::= ( ( LambdaParam (, LambdaParam)* ,? )? )
-//! LambdaParam     ::= Ident
+//! LambdaParam     ::= Ident : TypeExpr
 //! ```
 //!
-//! Parameter type annotations (`(x: String) => ...`) are not in v0 —
-//! [`docs/syntax.md#lambda-syntax`] states the design is undecided and the
-//! parser infers from context. Slice 17 therefore parses bare-Ident params
-//! only; a `:` inside the param list emits the generic stray-token
-//! recovery via E0074, leaving the future annotation slot open.
+//! Lambda parameters carry a **mandatory** type annotation, exactly like a
+//! `fn` parameter — they are annotated, never inferred
+//! (`docs/syntax.md#lambda-syntax`, locked 2026-05-27). A lambda is as
+//! self-describing as a `fn`, so the type checker synthesizes its `Fn` type
+//! from the annotations rather than recovering them from the surrounding
+//! higher-order call. A parameter name not followed by `: TypeExpr` emits
+//! E0112 and recovers binder-only, so the body still parses.
 //!
 //! Wired as a [`Parser::parse_primary`] branch in `expr.rs` so a lambda
 //! composes with every slice-10 Pratt operator (`(x) => x + 1` is one
@@ -56,10 +58,14 @@
 //!
 //! ## Recovery
 //!
-//! - **Stray token in the param list** (e.g. `(x: Type) =>` — annotation
-//!   not in v0) — E0074 at the offending position, the token is wrapped
-//!   in an [`SyntaxKind::Error`] node, the loop continues so multi-error
-//!   recovery works. The terminating `)` and `=>` still consume cleanly.
+//! - **Missing parameter annotation** — a parameter name not followed by
+//!   `:` emits E0112; the param closes binder-only and the body still
+//!   parses (no E0019 "expected type" cascade — `parse_type_expr` runs only
+//!   when the colon is present).
+//! - **Stray token in the param list** (e.g. a leading `:` as in `(:) =>`)
+//!   — E0074 at the offending position, the token is wrapped in an
+//!   [`SyntaxKind::Error`] node, the loop continues so multi-error recovery
+//!   works. The terminating `)` and `=>` still consume cleanly.
 //! - **Missing `)` to close the param list** — E0073 at the cursor.
 //!   Reaching this branch from the lambda path is rare (the disambiguator
 //!   already saw a balanced `)`), but the diagnostic is owned by the
@@ -94,6 +100,8 @@
 //! - **E0073** — expected `)` to close lambda parameters.
 //! - **E0074** — expected parameter name (identifier) or `)` in lambda
 //!   parameters.
+//! - **E0112** — expected `:` after a lambda parameter name (lambda
+//!   parameters carry a mandatory type annotation).
 
 use ck_diag::Diagnostic;
 use ck_lex::SyntaxKind;
@@ -183,12 +191,12 @@ impl Parser {
             if self.at(SyntaxKind::Ident) {
                 self.parse_lambda_param();
             } else {
-                // Stray token inside the param list (e.g. an in-progress
-                // `: TypeExpr` annotation, a stray punctuation, etc.).
-                // Mirror the param-list / record-body recovery: emit one
-                // diagnostic at the offending token, wrap it in an Error
-                // node, keep scanning so multi-error recovery works and
-                // the loop is guaranteed to make progress.
+                // A non-Ident where a parameter name is expected (a leading
+                // `:` or other stray punctuation). Mirror the FnDecl
+                // param-list / record-body recovery: emit one diagnostic at
+                // the offending token, wrap it in an Error node, keep
+                // scanning so multi-error recovery works and the loop is
+                // guaranteed to make progress.
                 let span = self.cursor_span();
                 self.diagnostics.push(Diagnostic::error(
                     "E0074",
@@ -214,6 +222,23 @@ impl Parser {
     fn parse_lambda_param(&mut self) {
         self.builder.start_node(SyntaxKind::LambdaParam);
         self.bump(); // consume the binder Ident (validated by caller)
+        // Mandatory `: TypeExpr` annotation. Lambda parameters are
+        // annotated, never inferred (docs/syntax.md#lambda-syntax, locked
+        // 2026-05-27): a lambda is as self-describing as a `fn`, so the type
+        // checker synthesizes its `Fn` type from the annotations. The colon
+        // code (E0112) is distinct from the FnDecl param colon (E0032)
+        // because the grammatical slot is distinct (lambda parameter vs
+        // function parameter), keeping the per-code stable-message invariant
+        // intact. `parse_type_expr` runs only when the colon is present, so a
+        // bare `(x) =>` reports the single actionable error (E0112) rather
+        // than cascading into E0019.
+        if self.expect(
+            SyntaxKind::Colon,
+            "E0112",
+            "expected `:` after lambda parameter name",
+        ) {
+            self.parse_type_expr();
+        }
         self.builder.finish_node();
     }
 }

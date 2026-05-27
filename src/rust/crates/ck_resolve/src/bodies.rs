@@ -561,7 +561,9 @@ mod tests {
     fn lambda_for_and_match_binders_resolve() {
         // Lambda parameter, `for` binder, and `match`-arm binder each resolve
         // inside their own scope.
-        let lambda = "mod M\nfn f() -> Int { let g = (y) => y; g(0) }\n";
+        // Lambda params carry a mandatory type annotation (parser slice #40);
+        // the annotation is a type position, so it adds no value-reference.
+        let lambda = "mod M\nfn f() -> Int { let g = (y: Int) => y; g(0) }\n";
         let (out, interner) = resolve(lambda);
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
         let rs = refs(&out.bodies[0], lambda);

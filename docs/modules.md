@@ -159,7 +159,7 @@ fn split<T>(input: String, sep: Char) -> List<T> or ParseErr {
 }
 
 fn join<T>(parts: List<T>) -> String {
-  parts.map((p) => p.show()).collect("")
+  parts.map((p: T) => p.show()).collect("")
 }
 
 // not in header → private

@@ -57,7 +57,7 @@ effect Meta {
     // state, they don't seed it. The full recording is read directly as
     // `m.events`; these just filter and count it.
     fn events_of(kind: EventKind) -> List<MetaEvent> {
-      events.filter((e) => e.kind() == kind)
+      events.filter((e: MetaEvent) => e.kind() == kind)
     }
     fn subscriber_count(kind: EventKind) -> u32 {
       subscribers.get(kind).length

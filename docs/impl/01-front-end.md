@@ -1,6 +1,6 @@
 # Front-End Overview
 
-This is the umbrella doc for everything from source text to a name-resolved, type-checked HIR. Per-stage detail lives in numbered sibling docs (02-lexer, 03-parser, 04-name-resolution, 05-type-system, 06-effect-graph, 07-interpreter, 08-diagnostics).
+This is the umbrella doc for everything from source text to a name-resolved, type-checked HIR. Per-stage detail lives in numbered sibling docs (02-lexer, 03-parser, 04-name-resolution, type-system/, 06-effect-graph, 07-interpreter, 08-diagnostics).
 
 ## Scope
 
@@ -36,7 +36,7 @@ Rust, until self-hosting. The decision and the lineage live in [../editor.md](..
  Name Resolution        (04-name-resolution.md)
        │ resolved HIR
        ▼
- Type Checker           (05-type-system.md)
+ Type Checker           (type-system/README.md)
        │ typed HIR + returned-error (`or`) surface
        ▼
  Effect / DI Graph      (06-effect-graph.md)
@@ -121,7 +121,7 @@ Detailed designs for stages 03 onward depend on locking the following items in [
 |---|---|---|
 | Parser | 03-parser.md | #4 (impl syntax), #8 (HTTP route templating); `actor`/`task` shape gated on #1 |
 | Name resolution | 04-name-resolution.md | — (open items in body, none gate the scaffold) |
-| Type system | 05-type-system.md | #6 (linear types) |
+| Type system | [type-system/](type-system/README.md) | — (linear types dropped; forks locked 2026-05-27 — scaffolded) |
 | Effect graph | 06-effect-graph.md | #3 (Async), #7 (standard effect contracts) |
 | Interpreter | 07-interpreter.md | #1 (actor kinds), #3 |
 

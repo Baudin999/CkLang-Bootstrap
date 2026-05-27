@@ -1,0 +1,69 @@
+# Type system
+
+The `docs/impl/type-system/*` docs describe the **type checker** — the stage that takes the name-resolved HIR from the [resolver](../resolution/README.md), assigns a type to every expression, checks every assignment / argument / return against the type it must have, resolves generic instantiation and trait constraints, and hands the [runtime](../runtime/README.md) a fully-typed HIR. It owns the `E0700`–`E0799` diagnostic block in crate `ck_types` (see [../08-diagnostics.md](../08-diagnostics.md#the-code-block-scheme)).
+
+It runs after name resolution and before (interleaved with) effect-row checking and the executor. The resolver guarantees every reference carries a stable handle (`TypeId`, `FnId`, `EffectId`+`OpId`, …); the type checker is the first stage that reasons about what those handles *mean* as types.
+
+The design rests on a small set of decisions, locked in conversation 2026-05-27, that keep the checker tractable, predictable, and fast — the AI-first and Go-speed commitments cashing out at the type level. The four design docs realize them:
+
+- **[type-representation.md](type-representation.md)** — the `Ty` IR, union normalization, and the **assignability relation**. The keystone: CkLang has *no general subtyping*. There are exactly three assignability relations and generics are invariant.
+- **[inference.md](inference.md)** — the **local, bidirectional** inference discipline. What is inferred (`let` RHS, lambda params, generic arguments, empty-literal elements) and the hard boundary (never across a function signature).
+- **[traits-and-dispatch.md](traits-and-dispatch.md)** — constraint solving (`is` / `and` / `or`), the strict-orphan coherence check, auto-derive, trait-field access, method-call-sugar resolution, monomorphization, and **closed existentials**.
+- **[errors-and-narrowing.md](errors-and-narrowing.md)** — the type-system half of the [error model](../../errors.md): checking a function against its `or`-surface, exhaustive `match`, and flow narrowing from `match` / `Assert::guard` / the `String`/`EmptyString` split.
+
+## What's locked
+
+These come from already-locked language design plus the 2026-05-27 type-system conversation. The checker implements them; it does not re-decide them.
+
+- **No general subtyping.** The only assignability relations are (1) **tag membership** — a variant value is usable where its closed union is expected; (2) **`Nothing`** is uninhabited, usable where any type is expected; (3) the **`String` / `EmptyString`** literal typing + narrowing table. Everything else is nominal type identity. See [type-representation.md](type-representation.md#the-assignability-relation).
+- **`data` is tagging, not a subtype lattice.** A `data` declares a closed, finite set of tags. "Is this type a member of that union?" is a **decidable set-lookup**, not lattice inference — and because [variants stay namespaced](../../types.md#projecting-a-type-member-tm) (`Maybe::None`), the tag names its own union in its path. There is no join/meet, no variance.
+- **Generics are invariant.** `List<Cat>` is unrelated to `List<Animal>`. No declaration-site or use-site variance.
+- **No structural / width subtyping.** A `Wide` is never silently usable where a `Public` is expected. Converting between record shapes is explicit and visible in source via [`with` projection](../../records.md#projection--with-from-a-value).
+- **Inference is local and bidirectional only.** Never across a function signature — every parameter and return type is already mandatory ([00_why.md](../../00_why.md)). See [inference.md](inference.md).
+- **Lambda parameters are annotated, never inferred.** `(x: Int) => x * 2`, like every other parameter; a lambda synthesizes its own `Fn` type (locked 2026-05-27; [syntax.md](../../syntax.md#lambda-syntax)).
+- **Existentials are closed.** Only the built-in `Error` / meta existentials exist; there is no general `dyn Trait`. Runtime polymorphism is expressed with `data`. See [traits-and-dispatch.md](traits-and-dispatch.md#closed-existentials).
+- **Monomorphized traits, no vtable.** A generic bounded `where T is Trait` compiles to a direct call / field load per concrete `T` ([traits.md](../../traits.md#field-contribution-is-monomorphized)).
+- **Errors do not auto-propagate.** A returned error is a value in an `or`-union the caller must exhaustively `match`; there is no `?` and no implicit widening up the call chain ([errors.md](../../errors.md)). The `or`-surface is type-checked here.
+
+## The deferred walls
+
+Five points the type checker reaches and deliberately stops at, named here so the stage's scope stays honest:
+
+1. **Closure capture — the memory side.** The checker types a lambda's *signature* (params from the expected type, body result). **What a closure may capture, whether it can escape its arena, and whether it can cross an actor `send`** are reference-capability questions, not typing ones — they belong to the [memory model](../memory-model/capabilities.md). The checker produces the function type; the ownership pass bounds the capture.
+2. **Existential runtime representation.** The checker treats `Error`-as-a-type as a closed existential (recovered by `match` on the concrete type). The **boxing + type-tag layout** of that existential under no-GC is a [memory-model](../memory-model/README.md) concern, not a typing one.
+3. **Effect-row checking.** Producing typed HIR is this stage; checking that a function's declared `effect` row equals its direct effects ([effect-rows.md](../../effect-rows.md)) is the [effect-graph stage](../README.md#planned-documents) (`ck_effects`, `E05xx`). They interleave — method-sugar resolution (TY5) feeds the row computation — but the row diagnostics are not `ck_types`'.
+4. **`const` in type positions.** Any `const` whose *value* the checker needs (a type-level constant) must reduce to a literal at the point of use. The reduction rules are [open-questions #25](../../open-questions.md#25-const-evaluation-rules); until they land, the checker accepts only literal type arguments.
+5. **Integer-overflow trapping.** Overflow is a **runtime** failure (`Exception::IntegerOverflow`, uniform with [`Duration`](../../stdlib/type_duration.md)), raised at eval time in the `E08xx` block — not a type-system gate. The checker only assigns arithmetic *result types*; see [type-representation.md](type-representation.md#numeric-types-and-literals).
+
+## Status legend
+
+Same as [../slices.md](../slices.md): ✅ landed · ⏳ in progress · ⬜ not started, design locked · 🚫 blocked on an open design item.
+
+## The slice cascade
+
+Slices are local to this stage (`TY1…TY8`); the `TY` prefix keeps them visually distinct from the testing stage's `T`. Global slice numbers (the [slices.md](../slices.md) index) attach at landing, in landing order. Each slice is the smallest vertical that lands one gating diagnostic with its golden fixture.
+
+| # | Slice | What it lands | Gating fixture — the diagnostic that fires | Status |
+|---|---|---|---|---|
+| **TY1** | Type IR + assignability | the `Ty` representation (primitives, nominal records, normalized unions, type variables, `Fn(..)->..`, `Nothing`, `Unit`); union normalization (flatten / dedupe / order-insensitive); the three-relation `assignable(from, to)` judgment | a variant assigns to its union; `List<Cat>` does **not** assign to `List<Animal>`; a `P` does **not** assign to a `Q` | ⬜ |
+| **TY2** | Bidirectional core | synthesis + checking modes over literals, `let`, blocks, and calls; declared-return vs trailing-expression; `Nothing` coercion | `let x = 0` infers `Int`; a trailing `Int` in a `-> Unit` body errors; an argument-type mismatch errors | ⬜ |
+| **TY3** | Generics & instantiation | local inference of `<T>` from the expected type and from arguments; turbofish as the explicit pin; payload-free-variant `T` resolved from the expected union | `Maybe::None` checks against a `Maybe<Int>` slot; an un-pinnable `T` errors; `parse_all::<Int>(xs)` checks | ⬜ |
+| **TY4** | Constraints & coherence | `where T is X and …` solving; the strict-orphan one-impl check; auto-derive of `Equals`/`Hash`; trait-field access typing (`e.hint`) | an unsatisfied bound errors; a second `impl (Trait, Type)` errors; `composes` field access type-checks | ⬜ |
+| **TY5** | Method-call sugar | closes the [resolution deferred wall](../resolution/README.md#method-call-sugar): `p.show()` → `Show::show(p)` using the receiver type | `.show()` rewrites; ambiguous method → error; unknown method → error | ⬜ |
+| **TY6** | Construction & projection | completeness of `Type { … }` literals; the [`with` override vs projection](../../records.md#projection--with-from-a-value) rules | an incomplete literal errors; an unknown field in an override literal errors; `Q {} with p` projects; a missing projected field errors | ⬜ |
+| **TY7** | Exhaustive match & narrowing | exhaustiveness over closed unions / list patterns; flow narrowing from `match`, `Assert::guard`, and `==`/`!=` on `String`/`EmptyString` | a missing variant errors, pointing at the `data` decl; a narrowed binder carries the tag type | ⬜ |
+| **TY8** | `or`-surface & panic payloads | checking returns against the declared `T or E…` surface; caller-must-`match`; `Panic::raise`/`catch` payload typing; `AssertViolation`/`Exception::*` invisible to `or` | a return outside the declared surface errors; an unhandled error variant at a call site errors | ⬜ |
+
+The cascade order is forced: assignability (TY1) is the judgment every later slice calls; bidirectional checking (TY2) is the frame generics (TY3) extend; constraints (TY4) must resolve before method sugar (TY5) can pick a trait; construction (TY6), narrowing (TY7), and the `or`-surface (TY8) all consume the type of an expression that the first five slices establish.
+
+## What's open
+
+These gate parts of the checker; each points at its tracking item and stops.
+
+- **`const` evaluation in type positions** — [open-questions #25](../../open-questions.md#25-const-evaluation-rules). Until locked, type arguments must be literals.
+- **Closure-capture capability** — the ownership-model pass ([memory-model](../memory-model/README.md), todo #6). The checker types the lambda; capture bounds come later.
+- **`Ord` / comparison trait surface** — `Equals`/`Hash` auto-derive is locked ([traits.md](../../traits.md#auto-derive-rules)); the comparison trait that `<`/`<=` lower to, and float `==`, are pending the stdlib pass ([type_primitives.md](../../stdlib/type_primitives.md)).
+
+## How this integrates with `slices.md`
+
+This directory is the detail doc for the **type-system** stage of [../slices.md](../slices.md) — the role [resolution/](../resolution/README.md) plays for the resolver. When a type-system slice lands: assign its global number in `slices.md` (in landing order), move its row to **Done** there, and point the row at the most specific anchor here or at the slice's `TYn-*.md` file once one exists. The `TY1…TY8` labels are this doc's internal sequence; they are not global slice numbers. Per-slice spec files are grown before and as each slice lands, the same way the [resolution](../resolution/README.md#the-slice-cascade) `Nn-*.md` files are.

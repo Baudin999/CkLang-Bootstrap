@@ -185,7 +185,7 @@ test {
   }
 
   fn list(dir: Path) -> List<Path> or FileErr {
-    files.keys().filter((p) => p.starts_with(dir)).collect()
+    files.keys().filter((p: Path) => p.starts_with(dir)).collect()
   }
 
   fn create_dir_all(p: Path) -> Unit or FileErr {

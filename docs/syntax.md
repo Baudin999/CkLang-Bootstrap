@@ -180,7 +180,7 @@ Six shapes, one terminator: every statement except `CatchStmt` and `ForStmt` end
 fn run(input: String) -> Int {
   let parts = Parser::split::<Int>(input, ',');
   let first = parts[0];
-  let doubled = parts.map((x) => x * 2);
+  let doubled = parts.map((x: Int) => x * 2);
   first + doubled.sum
 }
 ```
@@ -241,10 +241,10 @@ There is no implicit "discard the trailing value if the function returns Unit" r
 Anonymous functions use parentheses around parameters and `=>` to introduce the body:
 
 ```
-(x) => x * 2
-(x, y) => x + y
+(x: Int) => x * 2
+(x: Int, y: Int) => x + y
 () => 42
-(p) => {
+(p: Path) => {
   let bytes = File::read(p);
   parse(bytes)
 }
@@ -253,11 +253,12 @@ Anonymous functions use parentheses around parameters and `=>` to introduce the 
 Rules:
 
 - **Parameters always go in parentheses**, even single-param. No paren-less `x => ...` form. This matches the "every two functions look the same" aesthetic — a single-param lambda has the same shape as a multi-param lambda and as a `fn` declaration.
+- **Parameters are annotated, never inferred.** Write `(x: Int) => x * 2`, not `(x) => x * 2`. The language infers no lambda parameter type from the surrounding higher-order call — a lambda is as self-describing as a `fn`, so reading it tells you the parameter types without resolving what it is passed to. This is the AI-first rule (every parameter carries its type) applied uniformly. The return type is the body's type and is not annotated.
 - **The body is either a single expression or a `{ ... }` block.** Block bodies follow the implicit-return rule (last expression is the value).
 - **`=>` is distinct from `->`.** `->` is the function-return-type arrow in declarations (`fn foo() -> Int`); `=>` is the lambda-body arrow. They never appear in the same grammar position, so even a fast reader can tell which one they are looking at.
 - **`|` is not in the grammar.** Lambdas do not use pipe delimiters. The `|` character is unused at the language level.
 
-Lambdas are values: pass to higher-order functions, store in variables, return from functions. Type annotations on lambda parameters are not yet decided; v0 infers them from context.
+Lambdas are values: pass to higher-order functions, store in variables, return from functions. Because their parameters are annotated, a lambda's full type is readable from the lambda itself — `let f = (x: Int) => x * 2;` needs no surrounding context to type.
 
 ## Worked example
 
@@ -271,7 +272,7 @@ actor Main {
 
     let parts: List<Int> = Parser::split::<Int>("1,2,3", ',');   // :: module path, <> type args
     let first   = parts[0];                                       // [] index
-    let doubled = parts.map((x) => x * 2);                        // . value access
+    let doubled = parts.map((x: Int) => x * 2);                   // . value access
 
     if parts.empty {
       let err = ParseErr::Empty;                                  // :: variant access

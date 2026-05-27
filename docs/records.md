@@ -83,6 +83,36 @@ u2 = u with { name: "Bob", email: "bob@b.com" }
 
 The `with` clause names only the fields to override; everything else is copied. The result is a new record value; `p` is unchanged.
 
+## Projection — `with` from a value
+
+`with` also builds a value of **one record type out of a value of another**. CkLang has no structural (width) subtyping: a `Wide` is never silently usable where a `Public` is expected, even when `Wide` has every field `Public` declares (see [types.md](types.md#errors-are-data) and [impl/type-system/](impl/type-system/README.md)). Converting between record shapes is therefore **explicit and visible in the source**, and `with` is the single form that does it:
+
+```
+record Wide   { id: u64, name: String, email: String, internal: Bool }
+record Public { id: u64, name: String }
+
+p   = Wide { id: 1, name: "Alice", email: "a@b.com", internal: true }
+pub = Public {} with p          // Public { id: 1, name: "Alice" }; email + internal dropped
+```
+
+The **left operand names the target shape** — `Public {}` is an ordinary constructor literal, so the result has type `Public`. The **right operand is the source** of field values, matched **by name**. This is the same `with` as above; the override form and the projection form differ by exactly one rule, about right-hand fields that do not match a target field:
+
+| Right operand | A field absent from the target type | Use |
+|---|---|---|
+| A brace literal `{ ... }` | compile error — a literal is an explicit enumeration, so a stray or mistyped field is caught | override (the common case) |
+| A value `p` | dropped — narrowing a wider record to the target *is* the intent | projection |
+
+Every field of the target type is filled in priority order — the left literal's own fields, then the source's same-named field, then the field's default — and a target field that none of the three supply is a compile error:
+
+```
+record Q { id: u64, label: String = "none", tag: String }
+
+Q { tag: "x" } with p     // id from p; tag from the literal; label defaults — OK
+Q {} with p               // compile error if p has no `tag` field and Q.tag has no default
+```
+
+Matched fields obey ordinary assignability: a source field's type must be usable at the target field's type under the locked rules (tag membership into a union, `Nothing`, the `String`/`EmptyString` split) — there is still no variance and no width subtyping. To *force* a field while projecting the rest, override after projecting: `(Q {} with p) with { tag: "forced" }`.
+
 ## Deconstruction
 
 Records destructure with `{ ... }` syntax, in `match` arms or `let` bindings:

@@ -19,7 +19,7 @@ The slice that completes the [program-substrate failure modes](../../principles.
 
 ## Gating fixture
 
-A `# tests` block where one test drives a function down its returned-error arm and `trap<UserError>(…)` reconciles it; another triggers a deliberate `panic` and `trap<Exception::*>(…)` reconciles it; and the stream shows a `DeferExecuted` on the error path, asserted with `Assert::any(meta.events, (e) => e is DeferExecuted { .. }, "defer ran on the error path")`.
+A `# tests` block where one test drives a function down its returned-error arm and `trap<UserError>(…)` reconciles it; another triggers a deliberate `panic` and `trap<Exception::*>(…)` reconciles it; and the stream shows a `DeferExecuted` on the error path, asserted with `Assert::any(meta.events, (e: MetaEvent) => e is DeferExecuted { .. }, "defer ran on the error path")`.
 
 ## Scope
 

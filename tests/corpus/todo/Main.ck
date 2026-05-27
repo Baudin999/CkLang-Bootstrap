@@ -65,7 +65,7 @@ fn snapshot() -> List<String> or Todo::TaskErr effect TaskStore {
     e: Todo::TaskErr -> return e
   };
   match TaskStore::all() {
-    tasks: List<Todo::Task> -> tasks.map((t) => render(t))
+    tasks: List<Todo::Task> -> tasks.map((t: Todo::Task) => render(t))
     e: Todo::TaskErr        -> return e
   }
 }

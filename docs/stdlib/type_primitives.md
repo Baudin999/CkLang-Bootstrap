@@ -30,11 +30,12 @@ When you have a reason — interop, memory-layout control, a specific protocol �
 - **`Char` is a Unicode scalar value**, not a byte. There is no path by which a `Char` represents an invalid UTF-8 surrogate.
 - **No null.** None of these types has a sentinel "missing" value. Optionality is expressed by `or None` or by a user-defined sum.
 - **No implicit coercion between widths.** `i32` to `i64` is explicit. The cast spelling is pending design.
+- **Integer overflow traps** (locked 2026-05-27). Arithmetic that exceeds a type's range raises `Exception::IntegerOverflow` — never wraps, never saturates. This is uniform with [`Duration`](type_duration.md#arithmetic-and-overflow) and follows from [errors-at-core](../principles.md#errors-as-a-first-class-concern): no silent corruption. The trap rides the panic transport (an `Exception::*`, invisible to `or`-surfaces). The rare intentional wrap is an explicit operation (`wrapping_add`, …, exact set pending). The trap is *semantic* — always present; the runtime as-if optimizer may elide a check it can prove cannot overflow. Overflow is detected at **eval time** (the `E08xx` runtime block), not by the type checker, which only assigns arithmetic result types — see [impl/type-system/type-representation.md](../impl/type-system/type-representation.md#numeric-types-and-literals).
 
 ## What is pending design
 
 - **`Int`'s concrete width** — `i32` or `i64`.
-- **Overflow policy.** Trap on overflow (panic with `Exception::IntegerOverflow`), saturate, or wrap? The expectation is "trap by default, opt into wrap/saturate at the call site." The `Exception::*` family suggests trap-on-overflow as the default. Exact policy pending.
+- ~~**Overflow policy.**~~ Resolved 2026-05-27 — **trap**, raising `Exception::IntegerOverflow`. See [What is locked](#what-is-locked) above. The `wrapping_*` operation set is the remaining sub-question.
 - **Division-by-zero policy.** Already partially answered — see the `DivErr` example in [effect_panic.md](effect_panic.md) and [../errors.md](../errors.md). Whether `/` itself raises (and is therefore a `Panic` effect operation in disguise) or whether integer division uses a separate operation, is pending.
 - **Float comparison and equality.** Whether `==` on floats is allowed, banned, or warned.
 - **Conversion API.** `i64::from(x)`, `as`, separate `try_from` for narrowing — the spelling is pending.
