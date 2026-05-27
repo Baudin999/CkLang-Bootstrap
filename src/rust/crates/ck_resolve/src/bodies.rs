@@ -25,7 +25,7 @@
 //! nothing here, so a reference to either currently surfaces as E0301.
 
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, ItemRef, LocalId, ModuleScope, OpId, Symbol};
+use ck_hir::{Interner, LocalId, ModuleScope, Symbol};
 use ck_span::Span;
 use ck_syntax::{
     DeclHead, Expr, NameToken, Pat, PathExpr, SyntaxNode, classify_expr, classify_pat,
@@ -36,20 +36,11 @@ use std::collections::HashMap;
 use crate::paths::{PathCx, resolve_qualified};
 use crate::{ProjectEffectTable, ProjectModuleTable, child_nodes};
 
-/// What a value-position reference resolved to.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Resolution {
-    /// A body-local binder (`let`, parameter, pattern binding).
-    Local(LocalId),
-    /// A module-level declaration (`fn`, `record`/`data`, `const`), in this
-    /// module or — via a qualified path (N4) — another.
-    Item(ItemRef),
-    /// An effect operation reached through a qualified path (`Log::info`, N4).
-    Op(OpId),
-    /// No binder and no declaration — diagnosed as E0301 (E0302 / E0303 for a
-    /// qualified path that resolved to a private or wrong-kind declaration).
-    Unresolved,
-}
+// What a value-position reference resolves to. The type now lives in the HIR
+// substrate (`ck_hir::Resolution`) — all its variants are `ck_hir` handles, and
+// the owned HIR carries it on each `Ref` node — and is re-exported here so the
+// resolver's public surface is unchanged.
+pub use ck_hir::Resolution;
 
 /// One local binder discovered while resolving a body. `LocalId(n)` indexes the
 /// owning body's [`ResolvedBody::locals`] at position `n`.

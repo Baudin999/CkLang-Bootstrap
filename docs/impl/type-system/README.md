@@ -4,6 +4,8 @@ The `docs/impl/type-system/*` docs describe the **type checker** — the stage t
 
 It runs after name resolution and before (interleaved with) effect-row checking and the executor. The resolver guarantees every reference carries a stable handle (`TypeId`, `FnId`, `EffectId`+`OpId`, …); the type checker is the first stage that reasons about what those handles *mean* as types.
 
+The checker consumes the **owned HIR** that body lowering ([N6](../resolution/N6-hir-lowering.md)) produces — "the CST is what we wrote; the owned HIR is how it will run" — and writes its result, the type of each expression, into a **side-table keyed by `ExprId`** rather than onto the nodes. The HIR therefore stays immutable after lowering and the checker is a clean separate pass (the [`TypeckResults`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/ty/struct.TypeckResults.html) shape). Every HIR node carries its source span, so a type error points at real source.
+
 The design rests on a small set of decisions, locked in conversation 2026-05-27, that keep the checker tractable, predictable, and fast — the AI-first and Go-speed commitments cashing out at the type level. The four design docs realize them:
 
 - **[type-representation.md](type-representation.md)** — the `Ty` IR, union normalization, and the **assignability relation**. The keystone: CkLang has *no general subtyping*. There are exactly three assignability relations and generics are invariant.
@@ -45,7 +47,7 @@ Slices are local to this stage (`TY1…TY8`); the `TY` prefix keeps them visuall
 
 | # | Slice | What it lands | Gating fixture — the diagnostic that fires | Status |
 |---|---|---|---|---|
-| **TY1** | Type IR + assignability | the `Ty` representation (primitives, nominal records, normalized unions, type variables, `Fn(..)->..`, `Nothing`, `Unit`); union normalization (flatten / dedupe / order-insensitive); the three-relation `assignable(from, to)` judgment | a variant assigns to its union; `List<Cat>` does **not** assign to `List<Animal>`; a `P` does **not** assign to a `Q` | ⬜ |
+| [**TY1**](TY1-type-ir-and-assignability.md) | Type IR + assignability | the `Ty` representation (primitives, nominal records, normalized unions, type variables, `Fn(..)->..`, `Nothing`, `Unit`); union normalization (flatten / dedupe / order-insensitive); the three-relation `assignable(from, to)` judgment | a variant assigns to its union; `List<Cat>` does **not** assign to `List<Animal>`; a `P` does **not** assign to a `Q` | ✅ (#41) |
 | **TY2** | Bidirectional core | synthesis + checking modes over literals, `let`, blocks, and calls; declared-return vs trailing-expression; `Nothing` coercion | `let x = 0` infers `Int`; a trailing `Int` in a `-> Unit` body errors; an argument-type mismatch errors | ⬜ |
 | **TY3** | Generics & instantiation | local inference of `<T>` from the expected type and from arguments; turbofish as the explicit pin; payload-free-variant `T` resolved from the expected union | `Maybe::None` checks against a `Maybe<Int>` slot; an un-pinnable `T` errors; `parse_all::<Int>(xs)` checks | ⬜ |
 | **TY4** | Constraints & coherence | `where T is X and …` solving; the strict-orphan one-impl check; auto-derive of `Equals`/`Hash`; trait-field access typing (`e.hint`) | an unsatisfied bound errors; a second `impl (Trait, Type)` errors; `composes` field access type-checks | ⬜ |

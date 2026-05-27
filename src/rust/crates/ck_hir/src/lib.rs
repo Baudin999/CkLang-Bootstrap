@@ -11,9 +11,20 @@
 //! - **Handle arenas** — each declaration gets a dense, stable id from a
 //!   per-kind arena (`FnId`, `TypeId`, …). Equal handles compare in O(1).
 //!
-//! The HIR is a *fresh owned tree*, not a CST overlay: every node carries its
-//! own [`Span`] as its source link. Expression-level HIR nodes land with body
-//! resolution (slice N3); N1 lands the declaration-level substrate only.
+//! Two views of a program coexist, by design. The **CST** (`ck_syntax`) plus
+//! the resolver's span-keyed side-tables are "what we wrote" — the
+//! source-faithful, resilient view the editor consumes. The **owned HIR** here
+//! is "how it will run" — the lowered view the type checker and runtime
+//! consume. N1 landed the declaration-level substrate (the interner + symbol
+//! table); the **owned expression HIR** ([`Expr`] / [`Stmt`] / [`Body`]) is
+//! built by a dedicated lowering pass (`ck_resolve::lower`) that projects a
+//! resolved body's CST into this tree — *not* during body resolution (N3),
+//! which only records the span-keyed side-tables the editor reads.
+//!
+//! **Projection invariant:** every HIR node carries its source [`Span`]. A node
+//! synthesized by a later desugaring pass inherits the span of the surface
+//! construct it lowers from, so a type error, runtime panic, or failed assert
+//! always points back at real source.
 //!
 //! Top-level names live in a **single flat namespace** per module: any name
 //! declared twice — regardless of kind — is a duplicate (`E0304`). The same
@@ -396,6 +407,15 @@ impl ModuleScope {
         self.entries.is_empty()
     }
 }
+
+// ---- Owned expression HIR --------------------------------------------------
+//
+// The owned, lowered "how it will run" view of a body lives in [`expr`]; the
+// CST plus the resolver's span-keyed side-tables remain the source-faithful
+// "what we wrote" view the editor reads. See that module for the projection
+// invariant (every node carries its source span).
+mod expr;
+pub use expr::{Body, BodyBuilder, Expr, ExprId, ExprKind, Lit, Resolution, Stmt, StmtKind};
 
 #[cfg(test)]
 mod tests {

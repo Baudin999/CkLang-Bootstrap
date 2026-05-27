@@ -1,0 +1,221 @@
+//! Owned expression HIR — the lowered, "how it will run" view of a body.
+//!
+//! "The CST is what we wrote; the HIR is how it will run." The CST
+//! (`ck_syntax`) plus the resolver's span-keyed side-tables remain the
+//! *source-faithful* view the editor consumes; the owned tree here is the
+//! *lowered* view the type checker and runtime consume. A dedicated lowering
+//! pass (`ck_resolve::lower`) projects a resolved body's CST into this tree.
+//!
+//! PROJECTION INVARIANT: every node carries its source [`Span`]. A node
+//! synthesized by a later desugaring pass inherits the span of the surface
+//! construct it lowers from, so a type error, runtime panic, or failed assert
+//! always points back at real source — "where in the language we made a booboo."
+
+use crate::{ItemRef, LocalId, OpId};
+use ck_span::Span;
+
+/// A node in one body's expression arena. Scoped to that [`Body`]; never
+/// compared across bodies. Allocated densely during lowering, and the key the
+/// type checker's per-expression results are stored against. (Same derives the
+/// `define_id!` handle macro gives the declaration-level ids.)
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct ExprId(pub u32);
+
+/// What a value-position reference resolves to — the outcome name resolution
+/// (`ck_resolve`) computes for a path in a body, carried on the
+/// [`ExprKind::Ref`] node it belongs to. Every variant is a `ck_hir` handle, so
+/// the type lives in the substrate rather than in the resolver.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Resolution {
+    /// A body-local binder (`let`, parameter, pattern binding).
+    Local(LocalId),
+    /// A module-level declaration (`fn` / `record`/`data` / `const`), in this
+    /// module or — via a qualified path — another.
+    Item(ItemRef),
+    /// An effect operation reached through a qualified path (`Log::info`).
+    Op(OpId),
+    /// No binder and no declaration; the resolver already diagnosed it.
+    Unresolved,
+}
+
+/// The syntactic kind of a literal. The literal's *value* is recovered from its
+/// span when needed — the interpreter parses it, and the checker reads the text
+/// to split `""` (`EmptyString`) from a non-empty `String` — so lowering
+/// records only the kind, not a parsed value.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Lit {
+    Int,
+    Float,
+    Str,
+    Char,
+    Bool,
+}
+
+/// One lowered expression node: its [`ExprKind`] and its source [`Span`] (the
+/// projection — never absent).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Expr {
+    pub kind: ExprKind,
+    pub span: Span,
+}
+
+/// The shape of a lowered expression. Only the forms the current front-end
+/// frame lowers are represented; any other surface form lowers to
+/// [`ExprKind::Unsupported`], which keeps the tree total and spanned while a
+/// later slice grows the real node.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ExprKind {
+    /// A literal; its value is read from the node's span.
+    Lit(Lit),
+    /// A resolved value reference (a path), carrying the resolver's outcome.
+    Ref(Resolution),
+    /// `callee(args…)`.
+    Call {
+        /// The expression being called.
+        callee: ExprId,
+        /// The argument expressions, in order.
+        args: Vec<ExprId>,
+    },
+    /// A `{ … }` block: zero or more statements then an optional trailing
+    /// expression — the block's value (its absence makes the block `Unit`).
+    Block {
+        /// The block's statements, in order.
+        stmts: Vec<Stmt>,
+        /// The trailing value expression, if any.
+        tail: Option<ExprId>,
+    },
+    /// A surface form not yet lowered. Still spanned, so the projection holds
+    /// and nothing is silently dropped; a later slice replaces it.
+    Unsupported,
+}
+
+/// One statement inside a [`ExprKind::Block`]. Statements are not arena-indexed
+/// — only expressions carry an [`ExprId`] and a checker result; a statement
+/// refers to its expressions by id.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Stmt {
+    pub kind: StmtKind,
+    pub span: Span,
+}
+
+/// The shape of a block statement.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum StmtKind {
+    /// `let <binder> = <value>;`. `binder` is the resolved [`LocalId`] of a
+    /// simple identifier pattern, or `None` for a compound pattern not yet
+    /// lowered. The bound local's type derives from `value`.
+    Let {
+        /// The bound local, if the pattern is a simple identifier.
+        binder: Option<LocalId>,
+        /// The initializer expression.
+        value: ExprId,
+    },
+    /// `<expr>;` — an expression evaluated for effect; its value is discarded.
+    Expr(ExprId),
+}
+
+/// One lowered body — a function body or a `const` initializer. Expressions
+/// live in a flat arena indexed by [`ExprId`]; `root` is the top expression.
+/// Per-expression results (types, in `ck_types`) are kept in side-tables keyed
+/// by [`ExprId`], leaving this tree immutable after lowering.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Body {
+    exprs: Vec<Expr>,
+    root: ExprId,
+}
+
+impl Body {
+    /// The expression node behind an [`ExprId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not allocated for this body.
+    #[must_use]
+    pub fn expr(&self, id: ExprId) -> &Expr {
+        &self.exprs[id.0 as usize]
+    }
+
+    /// The body's top (root) expression.
+    #[must_use]
+    pub const fn root(&self) -> ExprId {
+        self.root
+    }
+
+    /// Every expression node in allocation order — for walking the whole body
+    /// and for asserting the projection (every node carries a real span).
+    pub fn iter(&self) -> impl Iterator<Item = &Expr> {
+        self.exprs.iter()
+    }
+}
+
+/// Builds a [`Body`]'s expression arena during lowering: allocate child nodes
+/// first, then their parent, then [`finish`](BodyBuilder::finish) with the root.
+#[derive(Debug, Default)]
+pub struct BodyBuilder {
+    exprs: Vec<Expr>,
+}
+
+impl BodyBuilder {
+    /// A fresh, empty builder.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Allocate an expression node, returning its [`ExprId`].
+    ///
+    /// # Panics
+    /// Panics if the expression id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc(&mut self, kind: ExprKind, span: Span) -> ExprId {
+        let id = ExprId(
+            u32::try_from(self.exprs.len()).expect("ck_hir: ExprId space exhausted (> u32::MAX)"),
+        );
+        self.exprs.push(Expr { kind, span });
+        id
+    }
+
+    /// Finish the body with `root` as its top expression.
+    #[must_use]
+    pub fn finish(self, root: ExprId) -> Body {
+        Body {
+            exprs: self.exprs,
+            root,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ck_span::{BytePos, FileId};
+
+    fn span(start: u32, end: u32) -> Span {
+        Span::new(FileId(0), BytePos(start), BytePos(end))
+    }
+
+    #[test]
+    fn body_builder_allocates_spanned_nodes_and_round_trips() {
+        // Build `f(1)`: a literal arg, a callee ref, then the call over them.
+        let mut b = BodyBuilder::new();
+        let arg = b.alloc(ExprKind::Lit(Lit::Int), span(2, 3));
+        let callee = b.alloc(ExprKind::Ref(Resolution::Local(LocalId(0))), span(0, 1));
+        let call = b.alloc(
+            ExprKind::Call {
+                callee,
+                args: vec![arg],
+            },
+            span(0, 4),
+        );
+        let body = b.finish(call);
+
+        assert_eq!(body.root(), call);
+        assert_eq!(body.expr(arg).span, span(2, 3));
+        let ExprKind::Call { callee: c, args } = &body.expr(call).kind else {
+            panic!("root should be a call");
+        };
+        assert_eq!((*c, args.as_slice()), (callee, [arg].as_slice()));
+        // Projection: every allocated node carries a real (non-empty) span.
+        assert_eq!(body.iter().count(), 3);
+        assert!(body.iter().all(|e| e.span.start < e.span.end));
+    }
+}

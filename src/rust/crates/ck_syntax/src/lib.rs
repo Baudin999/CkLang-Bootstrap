@@ -26,12 +26,17 @@ pub use ast::{
 
 mod bodies;
 pub use bodies::{
-    Block, CatchStmt, ConsPattern, Expr, FieldPattern, ForStmt, IdentPattern, LambdaExpr,
-    LambdaParam, LetStmt, ListPattern, MatchArm, MatchExpr, Param, Pat, PathExpr, RestPattern,
-    TypeAssertPattern, child_nodes, classify_expr, classify_pat,
+    Block, CallExpr, CatchStmt, ConsPattern, Expr, FieldPattern, ForStmt, IdentPattern,
+    LambdaExpr, LambdaParam, LetStmt, ListPattern, LiteralExpr, MatchArm, MatchExpr, ParenExpr,
+    Param, Pat, PathExpr, RestPattern, TypeAssertPattern, child_nodes, classify_expr,
+    classify_pat,
 };
 
-use ck_lex::{SyntaxKind, Token};
+use ck_lex::Token;
+// `SyntaxKind` (lexer token kinds + parser node kinds) is part of the syntax
+// layer's vocabulary; re-export it so downstream crates match on tree shapes
+// through `ck_syntax` rather than reaching into `ck_lex` directly.
+pub use ck_lex::SyntaxKind;
 use ck_span::{BytePos, FileId, Span};
 
 /// A non-terminal CST node. `kind` identifies the production; `span`
