@@ -76,21 +76,21 @@ fn render(src: &str) -> String {
 #[allow(clippy::match_same_arms)]
 fn class_of(kind: SyntaxKind) -> &'static str {
     use SyntaxKind::{
-        Actor, And, Arrow, Assert, BangEq, BlockComment, Catch, CharLit, Colon, Colon2, Comma,
+        Actor, And, Arrow, BangEq, BlockComment, Catch, CharLit, Colon, Colon2, Comma, Composes,
         Const, Data, Defer, Despawn, DocComment, Dot, DotDot, DotDotEq, Effect, Else, Eq, EqEq,
         Error, FalseKw, FatArrow, FloatLit, Fn, For, Http, Ident, If, Impl, In, IntLit, Is, IsNot,
         LAngle, LAngleEq, LBrace, LBracket, LParen, Let, LineComment, Match, Minus, Mod, Newline,
         Not, Or, Percent, Plus, Provides, RAngle, RAngleEq, RBrace, RBracket, RParen, Receive,
-        Record, Return, Semicolon, Slash, Spawn, Star, State, StringLit, Test, Trait, Traits,
-        TrueKw, Underscore, When, Where, While, Whitespace, With,
+        Record, Return, Semicolon, Slash, Spawn, Star, State, StringLit, Test, Trait, TrueKw,
+        Underscore, When, Where, While, Whitespace, With,
     };
     match kind {
         // Reserved keywords and the boolean-operator keywords (`and`, `or`,
         // `not`, `is`, `is not`).
-        And | Or | Not | Is | IsNot | Actor | Assert | Catch | Const | Data | Defer | Despawn
+        And | Or | Not | Is | IsNot | Actor | Catch | Composes | Const | Data | Defer | Despawn
         | Effect | Else | Fn | For | Http | If | Impl | In | Let | Match | Mod | Provides
-        | Receive | Record | Return | Spawn | State | Test | Trait | Traits | Where | When
-        | While | With => "keyword",
+        | Receive | Record | Return | Spawn | State | Test | Trait | Where | When | While
+        | With => "keyword",
         // Boolean literals get their own class so a theme can tint them
         // like constants rather than like keywords.
         TrueKw | FalseKw => "boolean",

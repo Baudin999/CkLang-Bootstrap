@@ -2,31 +2,36 @@
 //! the [`SyntaxKind::LetStmt`] binding slot from a bare `Ident` to a full
 //! [`crate::Parser::parse_pattern`], folding the previously separate
 //! `: TypeExpr` annotation into a top-level
-//! [`SyntaxKind::TypeAssertPattern`]. Slice 15 adds the four
-//! keyword-introduced statement forms — `catch`, `defer`, `return`,
-//! `assert` — per the dependency cascade locked 2026-05-21
+//! [`SyntaxKind::TypeAssertPattern`]. Slice 15 adds the
+//! keyword-introduced statement forms — `catch`, `defer`, `return` —
+//! per the dependency cascade locked 2026-05-21
 //! ([`docs/impl/03-parser.md#expression-parsing`]). Slice 16 adds the
 //! `for` loop, closing the cascade.
+//!
+//! There is no `assert` statement. `assert` is not a keyword; the
+//! ambient `Assert` effect's ops (`Assert::guard(p)`,
+//! `Assert::check(p, hint)`, …) are ordinary call-expressions parsed as
+//! an [`ExprStmt`], and the narrowing recognizer for `Assert::guard` is
+//! a later-stage concern (see `docs/assert.md`).
 //!
 //! The grammar (locked in `docs/syntax.md#statements`) is
 //!
 //! ```text
 //! Block       ::= { Stmt* Expr? }
 //! Stmt        ::= LetStmt | ExprStmt
-//!               | CatchStmt | DeferStmt | ReturnStmt | AssertStmt   -- slice 15
-//!               | ForStmt                                            -- slice 16
+//!               | CatchStmt | DeferStmt | ReturnStmt   -- slice 15
+//!               | ForStmt                              -- slice 16
 //! LetStmt     ::= let Pattern = Expr ;          -- slice 13
 //! ExprStmt    ::= Expr ;
 //! CatchStmt   ::= catch ( Pattern ) Block       -- slice 15
 //! DeferStmt   ::= defer Expr ;                  -- slice 15
 //! ReturnStmt  ::= return Expr? ;                -- slice 15
-//! AssertStmt  ::= assert ( Expr ) ;             -- slice 15
 //! ForStmt     ::= for Pattern in Expr Block     -- slice 16
 //! ```
 //!
 //! The block loop ([`crate::Parser::parse_block_body`] in `fn_decl.rs`)
 //! dispatches on the cursor: a recognized statement keyword (`let`,
-//! `catch`, `defer`, `return`, `assert`, `for`) enters its production
+//! `catch`, `defer`, `return`, `for`) enters its production
 //! directly; anything else is parsed as an expression. The
 //! post-expression token decides retroactively whether that expression
 //! was a statement (`;` follows) or the block's trailing-expression
@@ -65,16 +70,21 @@
 //!   message from "expected binding name (identifier)").
 //! - **E0054** — expected `=` in let binding.
 //! - **E0055** — expected `;` to terminate statement (shared by
-//!   `LetStmt`, `ExprStmt`, `DeferStmt`, `ReturnStmt`, `AssertStmt` —
-//!   the grammatical role of the slot is the same at every call site).
+//!   `LetStmt`, `ExprStmt`, `DeferStmt`, `ReturnStmt` — the grammatical
+//!   role of the slot is the same at every call site).
 //!
-//! Slice 15 adds five new codes:
+//! Slice 15 adds three new codes (E0064/E0065 were the retired
+//! assert-statement codes — see below):
 //!
-//! - **E0064** — expected `(` after `assert`.
-//! - **E0065** — expected `)` to close assert.
 //! - **E0066** — expected `(` after `catch`.
 //! - **E0067** — expected `)` to close catch binder.
 //! - **E0068** — expected `{` to open catch body.
+//!
+//! **E0064 / E0065 are retired.** They named "expected `(`/`)` for an
+//! `assert` statement"; with `assert` no longer a keyword (the assert
+//! model moved to the ambient `Assert` effect, `docs/assert.md`) there
+//! is no assert-statement production and the codes are not re-used, the
+//! same way slice 29 retired E0012.
 //!
 //! Slice 16 adds three new codes:
 //!
@@ -233,37 +243,6 @@ impl Parser {
         if !self.at(SyntaxKind::Semicolon) {
             self.parse_expr(0);
         }
-        self.expect(
-            SyntaxKind::Semicolon,
-            "E0055",
-            "expected `;` to terminate statement",
-        );
-        self.builder.finish_node();
-    }
-
-    /// Parse an `assert` statement. Caller asserts the cursor is on the
-    /// `assert` keyword.
-    ///
-    /// Grammar (slice 15):
-    ///
-    /// ```text
-    /// AssertStmt ::= assert ( Expr ) ;
-    /// ```
-    ///
-    /// The parentheses are mandatory per [`docs/assert.md`] — `assert`
-    /// is a keyword, not a function call, but the surface mirrors a
-    /// call shape so the predicate sits inside parens. The hint slot
-    /// (`assert(p, "explanation")`), the type-narrowing recognizer, and
-    /// the soft/hard policy are deferred to later compiler stages —
-    /// the parser only captures the syntactic shape. A missing
-    /// expression inside the parens is named by E0048; a missing `;`
-    /// is named by E0055.
-    pub(super) fn parse_assert_stmt(&mut self) {
-        self.builder.start_node(SyntaxKind::AssertStmt);
-        self.bump(); // consume `assert`
-        self.expect(SyntaxKind::LParen, "E0064", "expected `(` after `assert`");
-        self.parse_expr(0);
-        self.expect(SyntaxKind::RParen, "E0065", "expected `)` to close assert");
         self.expect(
             SyntaxKind::Semicolon,
             "E0055",

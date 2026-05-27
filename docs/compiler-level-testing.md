@@ -85,15 +85,15 @@ Compiler-level test functions use the same `test fn` keyword as user-program tes
 
 ```
 test fn parses_one_actor(ast: Ast) {
-  expect::equal(ast.actors.length, 1)
+  Assert::equal(ast.actors.length, 1, "exactly one actor declared")
 }
 
 test fn type_check_flags_missing_effect(diags: Diagnostics) {
-  expect::contains(diags.codes, "E0413")
+  Assert::contains(diags.codes, "E0413", "missing-effect diagnostic raised")
 }
 
 test fn meta_emits_actor_spawn(meta: MetaStream) {
-  expect::any(meta.events, (e) => e is ActorSpawn { name: "Main", .. })
+  Assert::any(meta.events, (e) => e is ActorSpawn { name: "Main", .. }, "Main actor spawned")
 }
 
 test fn mixed(ast: Ast, meta: MetaStream, diags: Diagnostics) {
@@ -131,7 +131,7 @@ The framework's existence therefore depends on the DI/effect machinery landing f
 
 ## The `Testing::trap` operation — exhaustive failure verification
 
-`trap` is the test framework's mechanism for asserting that **specific failures occur and no other failures occur**. It is required because the [four failure modes](principles.md#four-failure-modes-four-primitives) are first-class in CkLang and tests must be able to assert against each one with the same precision.
+`trap` is the test framework's mechanism for asserting that **specific failures occur and no other failures occur**. It is required because the [failure categories](principles.md#failure-modes-and-the-observation-axis) are first-class in CkLang and tests must be able to assert against each one with the same precision.
 
 ### Surface
 
@@ -190,16 +190,18 @@ This is the only matching rule the framework needs to be deterministic in an any
 
 ### What `trap` traps
 
-The framework intercepts all four failure modes uniformly (see [principles.md](principles.md#four-failure-modes-four-primitives)):
+The framework intercepts each raise-transport category uniformly (see [principles.md](principles.md#failure-modes-and-the-observation-axis)):
 
-| Failure mode | Payload type | Example trap |
+| Category | Payload type | Example trap |
 |---|---|---|
 | Unhappy (typed error) | user-defined | `trap<DivErr>(DivErr::ByZero)` |
-| Invalid state (assert) | `AssertFailed` | `trap<AssertFailed>(AssertFailed { predicate: "l.length > 0" })` |
+| Guard violation (`Assert::guard`) | `AssertViolation` | `trap<AssertViolation>(AssertViolation { hint: "l.length > 0" })` |
 | Exception (panic) | `Exception::*` | `trap<Exception::OutOfMemory>(Exception::OutOfMemory { .. })` |
 | Compile diagnostic | `Diagnostic` | `trap<Diagnostic>(Diagnostic { code: "E0413", .. })` |
 
 The fourth row is the compiler-test-specific one: a fixture that should fail to compile traps the diagnostic it expects. The mechanism is the same as the other three.
+
+**Soft asserts are not trapped — they are read from the meta stream.** A failed `Assert::check` / `Assert::equal` / … does not raise; it emits a failed `AssertEvaluated` and continues (collect-all). The harness reads those failed observations off the `MetaStream` and fails the suite if any was not expected. Only the fatal `Assert::guard` rides the raise transport and is `trap`pable. This is the [non-fatal-is-not-non-blocking](assert.md#quality-non-fatal-is-not-non-blocking) rule.
 
 ## Layered validators
 

@@ -34,25 +34,31 @@ mod Todo
 
 // --- Domain data ----------------------------------------------------------
 //
-// A task is a plain product type (docs/records.md). `traits Equals` auto-derives
+// A task is a plain product type (docs/records.md). `composes Equals` auto-derives
 // field-by-field equality (records.md: "Equals and Hash are auto-derived"),
 // which the NotFound test in Main.ck relies on. `title: String` is the non-empty
 // String type (docs/types.md): a task with an empty title is rejected at the
 // type level — `TaskStore::add("")` is a compile error, because `""` has type
 // `EmptyString`, not `String`.
-record Task traits Equals {
+record Task composes Equals {
   id:    i64,
   title: String,
   done:  Bool,
 }
 
-// The domain error. `NotFound` is the only thing the store logic itself can go
-// wrong about; `Backend` is how a real provider surfaces an underlying storage
-// failure (the SQLite provider maps `SqlErr` into it — see TodoSqlite.ck). The
-// in-memory mock below never raises `Backend`, because a Map cannot be "down".
-data TaskErr traits Equals {
+// The domain error. It `composes Error` (docs/stdlib/type_err.md), which contributes
+// the `hint`/`site`/`stacktrace`/`cause` header to every variant — so variants are
+// bare by default and the descriptive detail lives in the mandatory `hint`
+// (docs/types.md · "Error variant shape: bare by default"). `NotFound` keeps a
+// payload because the id is caller-actionable — a test matches it
+// (`NotFound(id) -> Assert::equal(id, 404, ...)` in Main.ck), it is not merely echoed in the
+// hint. `Backend` is bare: a real provider's underlying failure (the SQLite
+// provider maps `SqlErr` into it — see TodoSqlite.ck) goes into `cause`, its
+// message into the `hint`, so there is nothing for a payload to duplicate. The
+// in-memory mock below never returns `Backend`, because a Map cannot be "down".
+data TaskErr composes Error {
   NotFound(i64),
-  Backend(String),
+  Backend,
 }
 
 // --- The capability: an interface, a budget, and a mock -------------------
@@ -117,8 +123,11 @@ effect TaskStore permits Sql {
     fn complete(id: i64) -> Task or TaskErr {
       // `Map` lookup return-shape is pending (type_collections.md); the
       // contains-then-index form stays agnostic to whichever shape lands.
+      // NotFound is an accounted-for outcome, so it is RETURNED as the error
+      // arm of the union (errors.md) — never raised. Each arm of the trailing
+      // `match` yields the function's result: a `TaskErr` or a `Task`.
       match rows.contains(id) {
-        false -> Panic::raise(TaskErr::NotFound(id), "no task has id " + Show::show(id))
+        false -> TaskErr::NotFound(id, "no task has id " + Show::show(id))
         true  -> {
           let done_task = rows[id] with { done: true };
           rows.set(id, done_task);
@@ -129,7 +138,7 @@ effect TaskStore permits Sql {
 
     fn remove(id: i64) -> Unit or TaskErr {
       match rows.contains(id) {
-        false -> Panic::raise(TaskErr::NotFound(id), "no task has id " + Show::show(id))
+        false -> TaskErr::NotFound(id, "no task has id " + Show::show(id))
         true  -> { rows.remove(id); }
       }
     }

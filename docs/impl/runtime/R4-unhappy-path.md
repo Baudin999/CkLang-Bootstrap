@@ -9,7 +9,7 @@
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `00-executor.md` |
 
-Lands the **unhappy** failure mode of the [four-failure-mode model](../../principles.md#four-failure-modes-four-primitives) — typed errors that are values, not exceptions. Part of the [runtime slice cascade](README.md#the-slice-cascade).
+Lands the **unhappy** program-substrate failure mode of the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis) — typed errors that are values, not exceptions. Part of the [runtime slice cascade](README.md#the-slice-cascade).
 
 ## Goal
 

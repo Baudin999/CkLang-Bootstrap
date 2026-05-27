@@ -81,6 +81,8 @@ The README says "every handle resolves through a stable interner; equal handles 
 | `Symbol` | interned (dedup) | a piece of identifier text |
 | `LocalId` | **body-scoped** counter | a block binding — see below |
 
+A `data`, a `record`, and each `data` variant all map to a `TypeId` because `data` is sugar over records + an `or`-union ([types.md](../../types.md#data-is-sugar-over-records--or-unions)): every variant is itself a record (a type), and the group name is the union of them. The collect walk records them as types on that basis; the parser surface (`data … { … }`) is unchanged — the expansion is a lowering step, not a parse-time rewrite.
+
 `LocalId` is the one handle that is **not** project-global: it is unique only within its owning body (an `FnId`, an actor handler, a lambda). Two functions both have a `LocalId(0)`; they are disambiguated by their owning body, never compared across bodies. N1 lands the type and the per-body allocation discipline; locals are *populated* in N3. Module-level handles, by contrast, are global to the interner.
 
 `OpId` is allocated globally (one arena) with a back-pointer to its `EffectId`, mirroring the other handles, rather than scoped within its effect — chosen for uniformity of equality; flagged as a minor open item.

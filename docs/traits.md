@@ -2,7 +2,7 @@
 
 Traits are type-class-style behavior contracts: a named bundle of function signatures that a type can implement. They are the language's mechanism for compile-time polymorphism — "any type that satisfies trait T can be used here."
 
-Traits are not classes. They carry no state. They are not inherited. A trait is a *predicate over types* — "does T implement this?"
+Traits are not classes. They are not inherited, and they hold no state of their own — but a trait *may* contribute fields to the values of every type that implements it (see [Trait fields](#trait-fields)), the way a Scala trait's `val` is inherited by the type that mixes it in. A trait is still a *predicate over types* — "does T implement this?" — plus, where it declares fields, a promise about what every implementing value carries.
 
 ## Declaration
 
@@ -23,9 +23,49 @@ trait Iter<It, Item> {
 }
 ```
 
-The body contains **only** signatures. No default method bodies, no associated types, no associated constants. Every implementation spells out every method.
+The body contains function signatures and, optionally, **field declarations** (see [Trait fields](#trait-fields)). It has no default method bodies, no associated types, and no associated constants. Every implementation spells out every method.
 
 Trait type parameters are ordinary generic names like any other. There is no privileged `Self` keyword — multi-parameter traits make a "Self is the first one" convention a half-rule, and a magic `Self` keyword would be exactly the context-dependent meaning the four-symbol grammar refuses. Pick whatever letter reads best (`T`, `It`, `Item`, …) and use it consistently inside the declaration.
+
+## Trait fields
+
+A trait body may declare **fields**, not only method signatures. This is a general feature — the Scala-trait / Swift-protocol-property style — and it is how a trait contributes data to every value of an implementing type:
+
+```
+trait Identified  { id: u64 }
+trait Timestamped { at: Instant }
+```
+
+A field is either **required** or **provided**:
+
+- **No default → required.** The implementor must supply a value at construction. `trait Identified { id: u64 }` means every implementing value carries an `id` that its constructor sets.
+- **A default → provided.** The trait fills it. For an ordinary user trait the default is a normal expression; for the built-in `Error` trait (only), "provided" means *the system supplies it* — the compiler or runtime fills the field and no constructor ever writes it (see [stdlib/type_err.md](stdlib/type_err.md)).
+
+Contributed fields are read as plain value members on the implementing value (`v.id`, `e.hint`) with `.`, like any declared field.
+
+A field-only trait such as `Error` declares **no type parameter** — there are no method signatures to range a `T` over; the `composes` clause alone ties it to each implementing type.
+
+### How a type takes a trait's fields — `composes`, not inheritance
+
+A type opts in with the same `composes` clause it uses for behavior:
+
+```
+record Event composes Timestamped { name: String }   // Event values also carry `at: Instant`
+```
+
+The `composes Timestamped` clause **is** the whole mechanism. It contributes the field mixin-style — the way a Scala trait's `val` is inherited by the class that mixes it in. It is **not** inheritance (`extends` does not exist; CkLang has no classes) and **not** `with` (which is value-level copy-override on an existing record — see [records.md](records.md#update)). The field lives on the implementing *value*; the trait itself holds no state.
+
+### Field contribution is monomorphized
+
+Used as a bound on a generic, a contributed field is a direct field access per concrete type — no vtable, no boxing, no envelope:
+
+```
+fn describe<E>(e: E) -> String where E is Error { e.hint }
+```
+
+At each concrete `E`, `e.hint` compiles to a plain field load. The [strict orphan rule](#strict-orphan-rule) is unchanged: one `(Trait, Type)` impl per project.
+
+The built-in `Error` trait is the canonical user of trait fields — it contributes `hint`, `site`, `stacktrace`, and `cause` to every error value. See [stdlib/type_err.md](stdlib/type_err.md) for its definition and [errors.md](errors.md) for how errors flow. (`Error` used as a *type* rather than a *bound* — the `cause` field, a wildcard `catch`, a meta payload — is existential; you recover the concrete error by matching on its type, which then exposes that type's own fields. See [stdlib/type_err.md](stdlib/type_err.md#the-error-trait).)
 
 ## Implementation
 
@@ -72,10 +112,10 @@ This is stricter than Rust's per-crate orphan rule. The motivation: AI-generated
 
 ## Records and traits
 
-Records declare their trait participation with the `traits` keyword:
+Records declare their trait participation with the `composes` keyword:
 
 ```
-record Point traits Show, Equals, Hash {
+record Point composes Show, Equals, Hash {
   x: u64,
   y: u64,
 }

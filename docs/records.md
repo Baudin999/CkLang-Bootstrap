@@ -104,10 +104,10 @@ User { name, .. } = u
 
 ## Trait participation
 
-Records declare which traits they implement with the `traits` keyword:
+Records declare which traits they implement with the `composes` keyword:
 
 ```
-record Point traits Show, Equals, Hash {
+record Point composes Show, Equals, Hash {
   x: u64,
   y: u64,
 }
@@ -144,3 +144,5 @@ e2 = e with { retryable: true }
 ```
 
 One "structured-field" shape across the language.
+
+This identity is not a coincidence. A `data` declaration is **sugar** over records + an `or`-union: each variant lowers to a record (`Result::Ok`, `Result::Err`) and the group name becomes the union of those records (see [types.md · `data` is sugar over records + `or`-unions](types.md#data-is-sugar-over-records--or-unions)). So `Result::Err` above *is* a record — the shared field syntax follows directly, and everything records do (defaults, `with`, deconstruction, `composes`) applies to a `data` variant unchanged.

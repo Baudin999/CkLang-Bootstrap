@@ -41,10 +41,10 @@ impl Parser {
         if self.at(SyntaxKind::LAngle) {
             self.parse_generic_params();
         }
-        // No `traits` participation clause on a trait declaration — a
+        // No `composes` participation clause on a trait declaration — a
         // trait does not itself implement other traits. If we ever add
         // super-traits, they get a dedicated `: Trait1, Trait2` slot,
-        // not a reused `traits` keyword (which is a record-only clause
+        // not a reused `composes` keyword (which is a record-only clause
         // per docs/records.md). For now the header ends at the `{`.
         if self.at(SyntaxKind::LBrace) {
             self.parse_trait_body();

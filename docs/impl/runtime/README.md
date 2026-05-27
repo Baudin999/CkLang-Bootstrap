@@ -12,7 +12,7 @@ Three consequences make this the right starting point, not merely a convenient o
 
 1. **Fastest path to a corpus.** The moment one pure `test fn` executes and the harness can assert on its `MetaStream`, the [context triangle](../../principles.md#the-context-triangle-header-test-meta) (header + test + meta) is closed and tests accumulate. Every later slice is then exercised by the corpus the earlier slices made writable — the suite grows ahead of the engine, not behind it.
 2. **The runner is the as-if contract's only verifier.** The as-if rule ([todo #9.1](../../../todo.md)) is defined *observationally*: a lowering is legal iff the four observable properties are preserved (see [runtime.md](../../runtime.md#one-semantics-plural-lowerings)). `MetaStream` is that observation apparatus. Without the runner there is no way to *check* a lowering, so the runner necessarily precedes the optimizer the open contract governs.
-3. **The cascade is already written as trap examples.** Each slice's gate is a fixture that already appears in [compiler-level-testing.md](../../compiler-level-testing.md): `trap<AssertFailed>`, the `ActorSpawn` meta event, `trap<Exception::OutOfMemory>`. A slice is done when its example trap fires.
+3. **The cascade is already written as trap examples.** Each slice's gate is a fixture that already appears in [compiler-level-testing.md](../../compiler-level-testing.md): `trap<AssertViolation>`, the `ActorSpawn` meta event, `trap<Exception::OutOfMemory>`. A slice is done when its example trap fires.
 
 ## The ordering is forced
 
@@ -34,9 +34,9 @@ Slices are local to this stage (`R1…R12`). Global slice numbers (the `slices.m
 
 | # | Slice | What it lands | Gating fixture — the trap that fires | Status |
 |---|---|---|---|---|
-| [**R1**](R1-executor-core.md) | Executor core | tree-walk eval of literals, arithmetic / comparison / logical ops, and `assert`; minimal `MetaStream` (test lifecycle + assert events); `trap` reconciliation wired to the harness | a failing `assert` fires `trap<AssertFailed>`; a passing one yields a clean stream | ⬜ |
+| [**R1**](R1-executor-core.md) | Executor core | tree-walk eval of literals, arithmetic / comparison / logical ops, and ambient `Assert::*` (soft ops + `guard`); minimal `MetaStream` (test lifecycle + `AssertEvaluated` events); `trap` reconciliation wired to the harness | a failing `Assert::guard` fires `trap<AssertViolation>`; a passing one yields a clean stream | ⬜ |
 | [**R2**](R2-bindings-control-flow.md) | Bindings & control flow | `let`, blocks, `if`/`else`, `match`, `while`, `for`, ranges | a `match`/`for` test computes the expected value | ⬜ |
-| [**R3**](R3-calls-recursion.md) | Calls & recursion | function application, call frames, recursion, lambdas (the `(e) => …` predicates the harness's `expect::*` uses) | a recursive helper + a lambda predicate evaluate | ⬜ |
+| [**R3**](R3-calls-recursion.md) | Calls & recursion | function application, call frames, recursion, lambdas (the `(e) => …` predicates the harness's `Assert::*` combinators use) | a recursive helper + a lambda predicate evaluate | ⬜ |
 | [**R4**](R4-unhappy-path.md) | Unhappy path | typed error values, `return`, `catch`, `defer`, error propagation | `trap<UserError>` fires; `defer` runs on the error path | ⬜ |
 | [**R5**](R5-exception-path.md) | Exception path | `panic`, `Exception` payloads, stack unwinding with `defer` (OOM excluded — needs the allocator, see R11) | `trap<Exception::*>` fires for a deliberate `panic` | ⬜ |
 | [**R6**](R6-mocked-effects.md) | Mocked effects | effect dispatch + provider auto-DI; `test { }` mock blocks wired as **synchronous-local** providers (`state` / `fn` / `seed fn`). No floor, no FFI | a test with a mocked effect asserts on the mock; effect-call meta events emit | ⬜ |
@@ -55,9 +55,9 @@ Hot-reload (impl doc 09) is a later phase of this same cascade and is numbered a
 
 ### Phase A — the executor (R1–R5): get tests running
 
-This is the priority. R1 is deliberately the smallest executable vertical: enough evaluation to run `assert 1 + 1 == 2`, enough `MetaStream` to record that it ran, and the `trap` reconciliation that turns "it ran" into "it passed / failed." From R1 on, the corpus can grow.
+This is the priority. R1 is deliberately the smallest executable vertical: enough evaluation to run `Assert::check(1 + 1 == 2, "arithmetic holds")`, enough `MetaStream` to record that it ran, and the `trap` reconciliation that turns "it ran" into "it passed / failed." From R1 on, the corpus can grow.
 
-R2–R5 widen the runner to cover any *pure* CkLang program and **all four failure modes except OOM**: R4 lands the unhappy (typed-error) path, R5 the exception (panic) path, and R1 already covers invalid-state (`assert`). The fourth — happy — is the default. This front-loads the [four-failure-mode model](../../principles.md#four-failure-modes-four-primitives) into the engine before any floor exists, which is exactly what makes the early corpus trustworthy: a test can assert against every failure path the language has.
+R2–R5 widen the runner to cover any *pure* CkLang program and **every failure category except OOM**: R4 lands the unhappy (typed-error) path, R5 the exception (panic) path, and R1 already covers the assert observation (soft asserts + `guard`). The happy path is the default. This front-loads the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis) into the engine before any floor exists, which is exactly what makes the early corpus trustworthy: a test can assert against every failure path the language has.
 
 **Front-end prerequisite:** R1 needs name-res + type-check for primitives and operators only; R2 adds binding/pattern resolution and control-flow result types; R3 adds function signatures and application; R4 touches the error-row typing (and brushes [effect graph](../../effects.md)); R5 needs the `Exception` types. Each is a thin widening, landed in step with its runtime slice.
 
@@ -87,7 +87,7 @@ Each is written when its first slice lands (per [../README.md](../README.md): im
 
 | Doc | Covers | First slice |
 |---|---|---|
-| `00-executor.md` | eval, four-failure-mode reporting, `trap` reconciliation, `MetaStream` emission | R1 |
+| `00-executor.md` | eval, failure-and-observation reporting, `trap` reconciliation, `MetaStream` emission | R1 |
 | `01-mock-providers.md` | effect dispatch, auto-DI, synchronous-local mocks | R6 |
 | `02-native-leaf.md` | the crossing intrinsic, native-leaf lowering | R7 |
 | `03-the-floor.md` | scheduler, mailbox, transport, carrier, arena | R8 |

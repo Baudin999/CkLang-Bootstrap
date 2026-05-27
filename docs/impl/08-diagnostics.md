@@ -13,7 +13,7 @@ Locked 2026-05-26. Each compiler stage owns a contiguous block of the `E####` sp
 | `E0400`–`E0499` | **Header/impl matching & visibility** — the two-file `.ckh`/`.ck` contract | `ck_resolve` |
 | `E0500`–`E0599` | **Effects** — project-global uniqueness, effect-row checking, provider/DI binding | `ck_resolve`, `ck_effects` |
 | `E0600`–`E0699` | **Modules** — graph structure: cycles, path validity | `ck_resolve` |
-| `E0700`–`E0799` | **Type system** — inference, constraints, narrowing, panic-payload propagation | `ck_types` |
+| `E0700`–`E0799` | **Type system** — inference, constraints, narrowing, returned-error (`or`-surface) checking | `ck_types` |
 | `E0800`–`E0899` | **Runtime / eval-time** (reserved) | `ck_eval` |
 | `E0900`+ | reserved | |
 

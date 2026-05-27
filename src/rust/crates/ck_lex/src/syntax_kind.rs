@@ -76,9 +76,12 @@ pub enum SyntaxKind {
     IsNot,
 
     // -- Reserved keywords (recognized in slice 2+) --
+    // NB: there is no `Assert` keyword — `Assert` is an ordinary ambient
+    // effect identifier and `Assert::*` is path-expression syntax
+    // (docs/assert.md). The assert *statement* form was retired with it.
     Actor,
-    Assert,
     Catch,
+    Composes,
     Const,
     Data,
     Defer,
@@ -102,7 +105,6 @@ pub enum SyntaxKind {
     State,
     Test,
     Trait,
-    Traits,
     Where,
     When,
     While,
@@ -159,7 +161,7 @@ pub enum SyntaxKind {
     /// `actor X provides Effect` form is a slice-29 concern (actor
     /// declarations); slice 28 is the `mod` header clause only. Slice 28.
     ProvidesClause,
-    /// `record Name <Generics>? <Traits>? { Field* }` declaration
+    /// `record Name <Generics>? <Composes>? { Field* }` declaration
     /// ([records.md](../../../../docs/records.md)). Slice 5.
     RecordDecl,
     /// One `name: TypeExpr` slot inside a `RecordDecl` body. Defaults
@@ -168,8 +170,16 @@ pub enum SyntaxKind {
     /// inside [`VariantNamed`], so a data variant's fields and a record's
     /// fields share the same AST projection.
     RecordField,
-    /// `data Name <Generics>? { Variant (, Variant)* ,? }` declaration
-    /// ([types.md](../../../../docs/types.md)). Slice 6.
+    /// `data Name <Generics>? <Composes>? { Variant (, Variant)* ,? }`
+    /// declaration ([types.md](../../../../docs/types.md)). Slice 6; the
+    /// optional [`ComposesClause`] reuses the record-side production
+    /// verbatim — `data TaskErr composes Error { ... }` is the canonical
+    /// error shape, and per [types.md](../../../../docs/types.md) the clause
+    /// is carried onto each variant record during lowering (so
+    /// `composes Error` contributes the error header to every variant). The
+    /// parser captures the clause shape; the per-variant distribution is a
+    /// lowering concern, the same way `data`-is-sugar leaves the surface
+    /// form intact.
     DataDecl,
     /// One variant inside a [`DataDecl`] body. Children: the variant
     /// name (`Ident`) plus optionally a [`VariantPositional`] or
@@ -200,14 +210,34 @@ pub enum SyntaxKind {
     /// type references use the bare `< TypeExpr,* >` form already covered
     /// by [`GenericArgs`]. Slice 24.
     Turbofish,
-    /// `traits Ident (, Ident)*` clause on a record declaration
-    /// ([records.md#trait-participation](../../../../docs/records.md)).
-    TraitsClause,
+    /// `composes Ident (, Ident)*` clause on a record *or* data
+    /// declaration ([records.md#trait-participation](../../../../docs/records.md),
+    /// [types.md](../../../../docs/types.md)). One production serves both:
+    /// `record Pair composes Show` and `data TaskErr composes Error` share
+    /// this node kind.
+    ComposesClause,
     /// Any type reference position. Wraps a [`TypePath`] plus an
     /// optional [`GenericArgs`]. Wrapping every type in `TypeExpr`
     /// keeps the AST projection uniform across field/return/param
     /// positions.
     TypeExpr,
+    /// `TypeExpr (or TypeExpr)+` — an `or`-union in type position
+    /// (`Task or TaskErr`, `String or EmptyString`, `Error or NoCause`),
+    /// per [types.md](../../../../docs/types.md#data-is-sugar-over-records--or-unions)
+    /// and [syntax.md](../../../../docs/syntax.md#boolean-keywords-in-types-and-constraints)
+    /// ("in type position, only `or` produces a type (a union)"). Wraps
+    /// two or more [`TypeExpr`] members joined by `Or` keyword tokens.
+    /// A single type stays a bare [`TypeExpr`] with **no** `UnionType`
+    /// wrapper, so the common case keeps the slice-5 CST shape and only a
+    /// genuine union pays for the extra node — the same "wrap only when
+    /// the operator is present" rule [`BinaryExpr`] and [`ExprStmt`]
+    /// follow. The fold is greedy and lookahead-free: in every type
+    /// position a following `or` can only continue the union (a return
+    /// type stops at `effect` / `{`, a param at `,` / `)`, a generic arg
+    /// at `,` / `>`), so there is no value-vs-type `or` ambiguity to
+    /// resolve here. `and` / `not` / `is` stay constraint/predicate-only
+    /// and never enter type position.
+    UnionType,
     /// `Ident (:: Ident)*` — the path-into-types operator from
     /// [syntax.md](../../../../docs/syntax.md#the-orthogonal-four-symbol-rule).
     /// Always present inside a `TypeExpr`, even for a single segment, so
@@ -331,10 +361,11 @@ pub enum SyntaxKind {
     /// a mock's state is a binding, and a working in-memory implementation
     /// needs its storage initialized. The value slot is any
     /// [`crate::SyntaxKind::Expr`] via the slice-10 Pratt parser, so
-    /// `files: Map<Path, Bytes> = Map::new()` parses for free. (Union types
-    /// like `Err<_> or NoCause` and `_` placeholders await a later
-    /// type-expression slice; that gap is general to every type position,
-    /// not specific to state fields.) Slice 27.
+    /// `files: Map<Path, Bytes> = Map::new()` parses for free. Union types
+    /// (`String or EmptyString`) in the field's [`TypeExpr`] now parse via
+    /// the shared type-expression production (see [`UnionType`]); `_`
+    /// placeholders (`List<_>`) remain deferred, a gap general to every type
+    /// position, not specific to state fields. Slice 27.
     StateField,
     /// `seed fn Name ...` — a test-only setup / inspection helper inside a
     /// [`TestBlock`], not part of the production contract
@@ -683,14 +714,10 @@ pub enum SyntaxKind {
     /// semantics are a resolver / interpreter concern; the parser only
     /// captures the syntactic shape. Slice 15.
     ReturnStmt,
-    /// `assert ( Expr ) ;` — runtime invariant check per
-    /// [assert.md](../../../../docs/assert.md). The predicate slot is
-    /// a single expression inside mandatory parentheses; the trailing
-    /// `;` keeps the statement terminator rule uniform. The hint slot,
-    /// type-narrowing recognizer, and soft/hard policy are deferred to
-    /// later compiler stages — the parser only captures the syntactic
-    /// shape. Slice 15.
-    AssertStmt,
+    // NB: there is no `AssertStmt` — `assert` is no longer a statement
+    // keyword. `Assert::guard(p)` / `Assert::check(p, hint)` parse as
+    // ordinary call-expressions (an `ExprStmt`); the narrowing recognizer
+    // for `Assert::guard` is a later-stage concern. See docs/assert.md.
     /// `for Pattern in Expr Block` — iterate `Expr` and bind each element
     /// to `Pattern` inside `Block`
     /// ([syntax.md#loops](../../../../docs/syntax.md#loops)). The binder

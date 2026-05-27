@@ -6,15 +6,15 @@ CkLang uses four punctuation operators, each with exactly one meaning. Together 
 
 | Symbol | Job | Examples |
 |---|---|---|
-| `::` | Path into a type or module | `FileErr::NotFound`, `parser::split`, `File::open` |
+| `::` | Path into a type or module; project a type member | `FileErr::NotFound`, `Foo::X`, `parser::split`, `File::open` |
 | `.` | Member access on a runtime value | `f.close()`, `character.statistics["int"].value` |
 | `<>` | Generic type parameters | `List<T>`, `Map<String, Int>` |
 | `[]` | Indexing into a value | `arr[0]`, `dict["key"]` |
 
 Punctuation tells you what kind of thing you are touching before you read the identifier:
 
-- `Foo::bar` reaches into the *type* or module `Foo`.
-- `foo.bar` reaches into the *value* `foo`.
+- `Foo::bar` reaches into the *type* or module `Foo`. As a **type-member projection**, `Foo::X` names a member of the type `Foo` *as a type* — the declared type of field `X` for a record, the variant type for a sum (see [types.md](types.md#projecting-a-type-member-tm)).
+- `foo.bar` reaches into the *value* `foo`. `.` reads a member's value (`foo.x`); `::` names a member's type (`Foo::X`). The two never overlap.
 - `List<T>` parameterizes a type.
 - `xs[i]` indexes a value.
 
@@ -137,7 +137,7 @@ This rule applies everywhere a function is declared: module-level `fn`, trait me
 ```
 effect Panic {
   fn raise<T>(payload: T, hint: String)                -> Nothing
-  fn raise<T>(payload: T, hint: String, cause: Err<_>) -> Nothing
+  fn raise<T>(payload: T, hint: String, cause: Error)  -> Nothing
 }
 
 // A provider is a module: `provides Effect` sits on the header line, and
@@ -145,11 +145,11 @@ effect Panic {
 // File: src/Providers/RuntimePanic.ck
 mod RuntimePanic provides Panic
 
-fn raise<T>(payload: T, hint: String)                -> Nothing { … }
-fn raise<T>(payload: T, hint: String, cause: Err<_>) -> Nothing { … }   // mirror required
+fn raise<T>(payload: T, hint: String)               -> Nothing { … }
+fn raise<T>(payload: T, hint: String, cause: Error) -> Nothing { … }   // mirror required
 ```
 
-Outside `effect` declarations, the rule is absolute. Optional behavior is expressed by passing a union (`String or EmptyString`), a sentinel (`Err<_> or NoCause`), or a record argument with defaulted fields — not by overloading the function or defaulting its parameters.
+Outside `effect` declarations, the rule is absolute. Optional behavior is expressed by passing a union (`String or EmptyString`), a sentinel (`Error or NoCause`), or a record argument with defaulted fields — not by overloading the function or defaulting its parameters.
 
 The rationale: in an AI-first language, one mechanism per concern beats two mechanisms doing nearly the same thing. Overloads make call-site resolution context-sensitive in a way that hurts both grep-ability and AI generation. The effect-op carve-out is narrow enough that the no-overload aesthetic still holds everywhere a user writes code.
 
@@ -160,18 +160,19 @@ A function body, a lambda block body, and any other `{ ... }` block is a sequenc
 ```
 Block       ::= { Stmt* Expr? }
 Stmt        ::= LetStmt | ExprStmt
-              | CatchStmt | DeferStmt | ReturnStmt | AssertStmt
+              | CatchStmt | DeferStmt | ReturnStmt
               | ForStmt
 LetStmt     ::= let Pattern = Expr ;
 ExprStmt    ::= Expr ;
 CatchStmt   ::= catch ( Pattern ) Block
 DeferStmt   ::= defer Expr ;
 ReturnStmt  ::= return Expr? ;
-AssertStmt  ::= assert ( Expr ) ;
 ForStmt     ::= for Pattern in Expr Block
 ```
 
-Seven shapes, one terminator: every statement except `CatchStmt` and `ForStmt` ends with `;`. Both exceptions are block-bodied — the closing `}` is the terminator, mirroring how `fn`/`impl`/`trait` declarations close at their own brace. The trailing expression in a `Block` has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
+There is no `assert` statement. `assert` is not a keyword: the ambient `Assert` effect's operations (`Assert::guard(p)`, `Assert::check(p, hint)`, …) are ordinary path-expression calls and parse as an `ExprStmt` (see [assert.md](assert.md)). The narrowing recognizer for `Assert::guard` is a later-stage concern, not a grammar one.
+
+Six shapes, one terminator: every statement except `CatchStmt` and `ForStmt` ends with `;`. Both exceptions are block-bodied — the closing `}` is the terminator, mirroring how `fn`/`impl`/`trait` declarations close at their own brace. The trailing expression in a `Block` has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
 
 **Why `let` and `;` when bare bindings would look prettier.** Dropping the keyword and the terminator (`x = expr` on a line of its own) is visually lighter, and several modern languages do it. CkLang doesn't, on purpose: this is an AI-first language, and `let` and `;` are *greppable*. `grep '^\s*let '` finds every binding; `grep ';'` finds every statement boundary. A bare-assignment surface forces tooling and AI agents to do a parse to recognize structure that an explicit marker hands them for free. Verbosity is the point — same reason `::` and `.` are split, same reason every effect must be listed in the signature. The prettier surface is the wrong tradeoff for the class of reader the language is designed around.
 
@@ -192,7 +193,7 @@ Rules:
 - **The trailing expression is optional.** `{ let x = 1; }` is well-formed: the function returns `Unit`. `{ let x = 1; x }` returns `x`.
 - **Newlines are not statement terminators.** Whitespace, including newlines, is trivia. The grammar reads identically with or without them; the formatter picks the canonical layout.
 
-`catch`, `defer`, `return`, and `assert` are additional statement forms whose semantics live in their own grammar pages ([errors.md](errors.md) for `catch` / `defer` / `return`, [assert.md](assert.md) for `assert`). The parser grammar above is the surface; the design pages describe what each one means at runtime.
+`catch`, `defer`, and `return` are additional statement forms whose semantics live in [errors.md](errors.md). The parser grammar above is the surface; the design pages describe what each one means at runtime. `assert` is **not** in this list — `Assert::*` is an ordinary call-expression (an `ExprStmt`); its model lives in [assert.md](assert.md).
 
 ### Loops
 

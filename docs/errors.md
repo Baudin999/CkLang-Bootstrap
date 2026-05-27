@@ -1,259 +1,229 @@
 # Errors
 
-This document describes how errors flow through a CkLang program: where they come from, how they propagate, how they are caught, and how they relate to the language's other failure primitives (`assert`, `Panic` for exceptions). It assumes you've read [principles.md](principles.md), especially "Errors as a first-class concern," "Four failure modes, four primitives," and "The two-substrate runtime."
+This document describes how failure flows through a CkLang program. It assumes you've read [principles.md](principles.md), especially "Errors as a first-class concern," "Failure modes and the observation axis," and "The two-substrate runtime."
 
-## Two slots
+The single most important sentence in this document:
 
-CkLang has a strict separation between *what a function produces* and *what a function does*:
+> **Returning an error and raising a panic are two different things.**
 
-- **Return type** — every value the function can produce, including success and possible panic payloads, joined with `or`.
-- **`effect` clause** — every ambient capability the function uses (file system, network, time, panic, log, etc.).
+An error is the *unhappy path you accounted for*. A panic is the admission that *a real, possible problem reached code that did not account for it*. They use different transports, are handled by different constructs, and mean different things to a reader. Conflating them is the mistake this document exists to prevent.
+
+## The two questions at every call site
+
+When you call a function that can fail, there are exactly two questions, and they have different answers:
+
+1. **Is failure part of the return?** Then the return type is a union (`T or E`), and you **exhaustively `match`** the result. The error is a value handed back; the stack never broke.
+2. **Can something be raised?** Then the function carries `effect Panic`, and you may install a **`catch`** to intercept it. The raise unwound the stack to get to you.
+
+`match` handles returned errors. `catch` handles raised panics. **They do not overlap.** A returned error is never caught; a raised panic is never matched.
+
+| | Returned error (unhappy) | Raised panic (exception) |
+|---|---|---|
+| Produced by | `return E_value` | `Panic::raise(E_value, hint)` |
+| Appears in the signature as | `or E` in the return type | `effect Panic` in the effect row |
+| Reaches the caller via | the return value | stack unwinding |
+| Handled by | exhaustive `match` | `catch(e: E)` |
+| Propagated by | re-`return` in a match arm | re-`Panic::raise` in a catch body |
+| If unhandled | **compile error** (match is exhaustive) | escalates to the actor supervisor |
+| Means | "a failure I planned for" | "a failure I did not plan for" |
+
+## An error is just data
+
+An error is never *wrapped*. There is no `Result`, no `Err<T>` envelope, and no error-carrying `Option` or `Either` — an error is not boxed inside a success/failure container. (`Option<T>` exists as an ordinary nullable — see [types.md](types.md#generics) — but errors do not ride inside it.) An error is an ordinary `data` value (see [types.md](types.md#data-declarations)), returned directly in a union. You declare it like any other sum type:
 
 ```
-fn handle(conn: Conn) -> Unit or Proto effect Net, Panic { ... }
-```
-
-`Unit or Proto` is the return type: success is `Unit`, or the function may raise a `Proto` payload. `Net, Panic` is the effect row: this function does network operations and may panic.
-
-This separation kills the `Result<Option<Future<T>>>` nesting other languages suffer from. Errors are not wrapped; options are not wrapped; async is not wrapped. Composition is union, never nesting.
-
-## Errors are typed `Panic` payloads
-
-There is no `Result` type. Errors are union members in the return type, joined with `or`:
-
-```
-fn login(u: String, p: String) -> Sess or AuthErr or DbErr effect Db, Time, Panic { ... }
-```
-
-The `or AuthErr or DbErr` clauses name the **panic-payload surface** — the set of payload types this function can raise via `Panic::raise`. They are not return-value variants in the traditional sense; they are the typed lane of the panic mechanism. (See [effects.md](effects.md#panic--the-unified-failure-transport) for the `Panic` effect's full contract.)
-
-To produce an error, call `Panic::raise` with the typed payload and a non-empty hint:
-
-```
-if user is None {
-  Panic::raise(AuthErr::NotFound, "no user matched the username")
+data TaskErr composes Error {
+  NotFound(i64),     // the id is caller-actionable — kept as a payload
+  Backend,           // bare: the store's message goes in the hint, the cause in `cause`
 }
 ```
 
-The compiler tracks that this function can raise `AuthErr` and verifies that callers handle the payload or include it in their own panic surface.
-
-## The `Err<T>` envelope
-
-Every raised payload travels wrapped in an `Err<T>` envelope (see [types.md](types.md#the-errt-envelope)). The runtime shape of the envelope at the point of catch looks like this (**illustration only — `Err` values are not constructed by hand**; `Panic::raise` produces them):
+You produce one by returning it, and you carry it in the return type with `or`:
 
 ```
-Err {
-  payload:    AuthErr::NotFound,
-  hint:       "no user matched the username",
-  cause:      NoCause,
-  stacktrace: [ ... captured at the raise site ... ],
-  site:       <login.ck:42:5>,
-}
-```
-
-The envelope is what `catch` operates on. The split between user-supplied fields (`payload`, `hint`, `cause`) and system-supplied fields (`stacktrace`, `site`) is mandatory: an empty hint does not type-check; a missing stacktrace is impossible by construction.
-
-## Implicit propagation by subtyping
-
-When a callee raises a payload type that is in the caller's panic surface, propagation is implicit. The assignment binds the success value; raises propagate up.
-
-```
-fn login(u: String, p: String) -> Sess or AuthErr or DbErr effect Db, Time, Panic {
-  user = Db::find(u)               // Db::find raises DbErr; propagates
-  verify(p, user.hash)             // verify raises AuthErr; propagates
-  mksess(user, Time::now())        // implicit return: Sess
-}
-```
-
-If a callee raises a payload type *not* in the caller's surface, that is a compile error:
-
-> error[E0231]: cannot propagate `NetErr` from `Db::find` on line 4
-> the enclosing function declares panic surface `Sess or AuthErr or DbErr`
-> add `or NetErr` to the return type, or handle locally with `catch`
-
-## Three visibility tiers for payloads
-
-Not every Panic payload appears in the `or` surface. The four failure modes (see [principles.md](principles.md#four-failure-modes-four-primitives)) produce three categories of payload, and the type system tracks them with different rules:
-
-| Payload | In `or` surface? | Caught by | Notes |
-|---|---|---|---|
-| User error types (`DbErr`, `AuthErr`, …) | **yes** | `catch(e: Err<T>)` for the specific type, or wildcard | normal subtyping rules; propagation is enforced |
-| `AssertFailed` (from `assert(p)`) | **no** — never | `catch(e: Err<AssertFailed>)` or wildcard `catch(e: Err<_>)` only | compiler special-cases as invisible to propagation |
-| `Exception::*` (catastrophic, built-in) | **no** — never | wildcard catch or supervisor only | compiler special-cases as invisible to propagation |
-
-The visibility distinction encodes the "errors vs invariants vs exceptions" categorical split from the four-failure-modes principle. User-typed errors must be acknowledged in every caller's signature; asserts and exceptions don't pollute every chain.
-
-## `catch` — type-directed handling
-
-`catch(e: Err<T>) { ... }` registers a handler at the point of declaration, applicable to errors raised after it within the enclosing lexical scope. The shape is the same as `defer`'s — declare once, handles everything matching that comes after.
-
-```
-fn login(u: String, p: String) -> Sess effect Db, Time, Log, Panic {
-  catch(e: Err<DbErr>)   { Log::error("db down: "   + e.hint); return guest() }
-  catch(e: Err<AuthErr>) { Log::error("bad creds: " + e.hint); return guest() }
-
-  user = Db::find(u)
-  verify(p, user.hash)
-  mksess(user, Time::now())
-}
-```
-
-Both error types are *subtracted* from the panic surface because they are handled here. The signature is just `-> Sess` even though inner code can raise `DbErr` or `AuthErr`.
-
-The catch binds the entire envelope `Err<T>`, not just the payload. Inside the catch body:
-
-- `e.payload` is the typed value the program raised.
-- `e.hint` is the non-empty AI-readable explanation.
-- `e.cause` is the previous error in a re-raise chain, or `NoCause`.
-- `e.stacktrace` is the captured stack at the raise site.
-- `e.site` is the source location.
-
-## Layered specificity
-
-Catches form a hierarchy. Best-match wins. Overlap at the same level of specificity is a compile error.
-
-```
-catch(e: Err<FileErr::NotFound>) { ... }   // most specific — one variant
-catch(e: Err<FileErr::DiskFull>) { ... }   // another specific variant
-catch(e: Err<FileErr>)           { ... }   // less specific — the whole union
-catch(e: Err<_>)                 { ... }   // wildcard — any payload type
-```
-
-If a call raises `FileErr::NotFound`, the first arm runs. If it raises `FileErr::Interrupted`, the third arm runs (since `Interrupted` is a `FileErr` variant but not listed specifically). If something *not* a `FileErr` is raised, the wildcard catches.
-
-## The wildcard catch — `catch(e: Err<_>)`
-
-`Err<_>` matches any payload type. It is the only way to catch:
-
-- `AssertFailed` events (they never appear in the `or` surface, so no typed catch can name them as part of a contract)
-- `Exception::*` payloads (same)
-- Any user error type without naming it specifically
-
-The wildcard is the **untyped lane** — last resort before the actor supervisor takes over. Use it for top-of-actor catch-alls that log and continue, or that escalate after recording context:
-
-```
-catch(e: Err<_>) {
-  Log::error("unhandled: " + e.hint)
-  // The Meta substrate already saw this; supervisor will see the panic if we re-raise.
-}
-```
-
-## Lexical scoping
-
-A catch applies only to errors raised *after* its declaration, within the enclosing scope. Different blocks can install different handlers for the same payload type, and the **lexically closest catch wins**:
-
-```
-fn handler(conn: Conn) -> Unit effect Net, Log, Panic {
-  catch(e: Err<NetErr>) { Log::warn("outer: " + e.hint) }            // outer
-
-  req = Net::recv(conn)              // outer catch applies here
-
-  {
-    catch(e: Err<NetErr>) { Log::warn("write phase: " + e.hint) }    // shadows outer
-    Net::send(conn, response(req))   // inner catch applies here
+fn complete(id: i64) -> Task or TaskErr {
+  match store.get(id) {
+    t: Task -> t with { done: true }
+    None    -> return TaskErr::NotFound(id, "no task has id " + Show::show(id))
   }
-
-  Log::info("post-write cleanup")    // still runs even if write raised — inner caught
 }
 ```
 
-When the inner catch handles a raise, execution resumes at the end of the inner block; the outer code continues normally. **An inner scope terminating because of a caught error does not abort the outer scope.**
+`-> Task or TaskErr` is the return type: the function yields a `Task`, **or** a `TaskErr`. That is the whole error mechanism for the unhappy path — a union return type and `return`.
 
-## Rule of thumb for catch placement
+### Every error value carries a hint, a site, a stacktrace, and a cause
 
-- **Distinguish by variant** when the *cause* of the error matters (`NotFound` vs `DiskFull`).
-- **Distinguish by scope** when the *phase* of the error matters (during open vs during write).
-- Both compose; pick whichever expresses the actual structure of the failure.
+Although an error is "just data," a type becomes an error by `composes Error` (see [types.md](types.md#errors-are-data) and [stdlib/type_err.md](stdlib/type_err.md#the-error-trait)), which contributes four fields beyond its declared payload:
 
-## No anonymous catch-all
+| Field | Supplied by | Purpose |
+|---|---|---|
+| `hint` | the author, at the construction site | A non-empty, AI-readable explanation of *why* this happened |
+| `site` | the compiler | The `file:line:col` where the error was created |
+| `stacktrace` | the runtime | A **snapshot** of the call stack captured *at creation* — see below |
+| `cause` | the runtime | The error being handled when this one was created, or `NoCause` |
 
-`catch(e)` without a type is forbidden. Every catch must name a payload type or wildcard. Anonymous catches degrade compiler error messages and let errors silently disappear. The compiler exists to tell us what can fail; we do not muffle it.
+The author supplies *meaning* (the `hint`); the system supplies *navigation* (`site`, `stacktrace`, `cause`). The `hint` is the **trailing argument** to the error constructor and is typed `String`, which is structurally non-empty (see [types.md](types.md#the-string-and-emptystring-types)) — so `TaskErr::NotFound(id, "")` does not type-check. There is no path to a hintless error. The remaining three fields are filled automatically; you never write them.
 
-The `Err<_>` wildcard is **not** an anonymous catch — it explicitly names the wildcard payload type. It is the deliberate untyped lane.
-
-## Multiple errors and multiple catch invocations
-
-A catch is a handler. When an error matches it, the body runs. The same catch can fire multiple times during a single function exit — for example, when the main body raises and a defer's cleanup also raises.
+Read them off any error value by name:
 
 ```
-fn save(p: Path, c: String) -> Unit effect File, Log, Panic {
-  catch(e: Err<FileErr>) { Log::error("file: " + e.hint) }
-  f = File::open(p)
+match complete(id) {
+  t: Task    -> render(t)
+  e: TaskErr -> Log::error(e.hint + " at " + Show::show(e.site))
+}
+```
+
+> **The stacktrace does not require unwinding.** It is captured at the moment the value is created, the way a snapshot backtrace works — so a *returned* error carries a full stacktrace even though nothing unwound. Richness is a property of the error value, independent of whether it travels by return or by raise. Stacktraces stop at the actor boundary; cross-actor causal chains are reconstructed from the meta-substrate's `MessageSent` / `MessageReceived` events sharing a `TraceId` (see [meta-substrate.md](meta-substrate.md)).
+
+## Returned errors: exhaustive `match`, explicit propagation
+
+A function whose return type is `T or E` hands back a value that is *either* a `T` or an `E`. The caller **must** account for both — `match` is exhaustive, and a missing arm is a compile error pointing at the union:
+
+```
+fn show_one(id: i64) -> String effect Log {
+  match complete(id) {
+    t: Task            -> render(t)
+    TaskErr::NotFound(_) -> "(no such task)"
+    TaskErr::Backend(_)  -> "(store unavailable)"
+  }
+}
+```
+
+Errors **do not propagate on their own.** There is no `?`-style operator and no implicit subtyping that floats an error up the call chain. If you want to pass an error to *your* caller, you say so, by re-returning it in a match arm:
+
+```
+fn label(id: i64) -> String or TaskErr {
+  match complete(id) {
+    t: Task    -> "task: " + t.title
+    e: TaskErr -> return e          // propagate: adds `or TaskErr` to this signature
+  }
+}
+```
+
+This is the rule from [principles.md](principles.md#failure-modes-and-the-observation-axis) made concrete: handling and propagation are both **explicit**. The `or` set in any signature lists exactly the errors that the function chose to pass on — nothing leaks into it silently, and nothing leaks out of it silently.
+
+### Converting one error into another
+
+A boundary that sits over a lower layer matches the lower error and returns its own:
+
+```
+fn add(title: String) -> Task or TaskErr effect Sql {
+  let rows = match Sql::query(
+    "INSERT INTO todos (title, done) VALUES (?, 0) RETURNING id, title, done",
+    [SqlValue::Text(title)]
+  ) {
+    rs: List<Row> -> rs
+    e:  SqlErr    -> return TaskErr::Backend(e.hint, "could not add task")
+  };
+  match rows {
+    [r, ..] -> decode_task(r)
+    []      -> return TaskErr::Backend("empty result", "insert returned no row")
+  }
+}
+```
+
+When you construct `TaskErr::Backend(...)` inside the `e: SqlErr` arm, the runtime sets the new error's `cause` to `e` automatically — the chain back to the original `SqlErr` is preserved without you threading it by hand. The effect row is just `Sql`: nothing is raised, so there is no `Panic`.
+
+## Raised panics: `catch`, and why they should be rare
+
+`Panic::raise(payload, hint)` is the other transport. It **breaks the stack** — the function does not return a value; its contribution to the result is `Nothing` (see [types.md](types.md#the-nothing-type)). The runtime unwinds frame by frame, running `defer`s, until it reaches a matching `catch` or the actor's supervisor.
+
+```
+fn parse_config(raw: String) -> Config effect Panic {
+  match validate(raw) {
+    c: Config -> c
+    Invalid   -> Panic::raise(Exception::Unreachable, "validate() already checked this")
+  }
+}
+```
+
+A function that can raise carries `effect Panic` in its effect row. The raised payload types are **not** enumerated in the signature — unlike returned errors, raises are not part of the typed return surface. `effect Panic` is the whole signal: "a panic can originate here."
+
+### `catch` — type-directed interception of raises
+
+`catch(e: T) { ... }` installs a handler for raised payloads of type `T`, applicable to raises that happen *after* it within the enclosing lexical scope. It binds the error value directly — `catch(e: SqlErr)`, **not** `catch(e: Err<SqlErr>)`; there is no envelope wrapper.
+
+```
+fn run(p: Path) -> Unit effect File, Log, Panic {
+  catch(e: FileErr) { Log::error("file: " + e.hint) }
+  let f = File::open(p)         // if File::open could raise FileErr, this catch sees it
   defer f.close()
-  f.write(c)                          // may raise FileErr::Write
+  f.write("data")
 }
 ```
 
-If `f.write` raises `FileErr::Write` and the deferred `f.close()` also raises `FileErr::Close`:
+Inside the catch body, `e.hint`, `e.cause`, `e.stacktrace`, and `e.site` are the fields described above. A catch can:
 
-1. `f.write` raises. The catch fires, logs `"file: <write hint>"`.
-2. Execution resumes at end of catch's scope (end of function).
-3. Defer runs. `f.close()` raises `FileErr::Close`.
-4. The catch fires *again*, logs `"file: <close hint>"`.
-5. Defer scope ends. Function returns Unit.
+- **Resolve** the raise (log, return a default, `return` a value);
+- **Convert** it to a returned error — `catch(e: SqlErr) { return TaskErr::Backend(e.hint, "store down") }` — which is the boundary pattern that turns a raise into the accounted-for return lane;
+- **Re-raise** it — `catch(e: DbErr) { Panic::raise(e) }` — to propagate the panic further up, for the genuinely unconvertible case.
 
-No suppression. No double-throw termination. Two errors, two log entries.
+Catches are **non-exhaustive**: you catch what you choose to, and anything uncaught escalates to the supervisor. This is the opposite of returned errors, where exhaustiveness is mandatory — and the asymmetry is the point.
+
+#### Layered specificity, lexical scoping, no resumption
+
+- **Best match wins.** `catch(e: FileErr::NotFound)` is more specific than `catch(e: FileErr)`, which is more specific than the wildcard `catch(e: _)`. Overlap at the same specificity is a compile error.
+- **Lexically closest wins.** An inner block can install a handler that shadows an outer one for the same type; the inner scope terminating on a caught raise does not abort the outer scope.
+- **No anonymous catch.** `catch(e)` without a type is forbidden; every catch names a payload type or the wildcard `_`. Muffling the compiler is not allowed.
+- **No resumption.** After a catch body completes, execution resumes at the *end of the catch's lexical scope* — not at the failing expression. There is no algebraic-effects-style "supply a replacement value and continue at the raise site." Resumption is easy to add later and impossible to remove; v1 omits it.
+
+## "Great design": drive raises to zero
+
+The two transports are not equals. The discipline that makes a CkLang program good is:
+
+> **Model every failure that *can* happen as a returned error, and trap every raise at its boundary, converting it into a returned error. Ideally, nothing is raised in application code.**
+
+The reasoning:
+
+- An **error** is a failure you *named* — `NotFound`, `Backend`, `Timeout`. You put it in a return union and the compiler forces every caller to match it. The failure is part of the design.
+- A **raise** is a failure you *did not* name. It is, by definition, the gap — the case you didn't model. A raise reaching the supervisor is not normal flow; it is a defect, and the fix is to go add the error you forgot, converting the raise into a matched return.
+
+This is why the stdlib's own fallible operations **return** their errors rather than raising them: a database being down or a file being missing is an accountable, nameable possibility, so `Sql::query` returns `List<Row> or SqlErr` and you match it (see [effects.md](effects.md), [stdlib/effect_sql.md](stdlib/effect_sql.md)). Raises remain for `assert` failures, `Exception::*` catastrophes, and the shrinking set of paths a program has not yet converted.
+
+### `effect Panic` is a smell in application code
+
+It follows that `effect Panic` appearing in an application-layer or boundary signature is a **detectable signal** that a raise has not been converted into a returned error. Well-designed code keeps `effect Panic` confined to the lowest layers (the native floor, the runtime). An app-layer function still carrying `effect Panic` is a candidate finding for a compiler/meta quality gate, in the same spirit as CkLang's other architectural contracts ([principles.md](principles.md#quality-rules-non-negotiable)). (The exception is `assert`, which does **not** contribute `effect Panic` — see below.)
+
+## Exceptions and asserts: off the `or` surface
+
+**`Exception::*`** — catastrophic conditions (`OutOfMemory`, `Unreachable`, `HardwareFault`) — are *only ever raised*, never returned and never matched. They never appear in an `or` return surface; you catch them by naming them in a `catch` or with the wildcard `catch(e: _)`, and otherwise they escalate to the supervisor. See [stdlib/type_err.md](stdlib/type_err.md#exception--the-exception-family).
+
+**`assert` is a different axis entirely** — it is a meta-substrate *observation*, not a returned error and not (for the soft forms) a raise (see [assert.md](assert.md) and [stdlib/effect_assert.md](stdlib/effect_assert.md)). Soft asserts (`Assert::check`, `Assert::equal`, …) emit a `MetaEvent` and continue. `Assert::guard` is the one fatal form: on failure it raises an `AssertViolation` through the Panic transport (caught as `catch(e: AssertViolation)` or trapped by the test runner). Neither shape ever appears in an `or` surface.
+
+`assert` is special in one further way: **even `guard`'s raise does not contribute `effect Panic` to its function's effect row.** A guard validating runtime data is an invariant observation, not an exception path — and keeping it out of the effect row is what lets `effect Panic` mean precisely "an explicit, non-assert `Panic::raise` lives here," so the "drive raises to zero" gate can actually reach zero.
+
+## Defer and cleanup
+
+`defer` runs its body when the enclosing scope ends, on every exit path — normal return, returned-error return, or raised-panic unwind. It is the language's cleanup guarantee.
+
+```
+fn save(p: Path, c: String) -> Unit or FileErr effect File {
+  let f = match File::open(p) {
+    h: File   -> h
+    e: FileErr -> return e
+  };
+  defer f.close()
+  match f.write(c) {
+    Unit       -> ()
+    e: FileErr -> return e
+  }
+}
+```
+
+Cleanup is satisfied by the *call* to `close()`, not by its success. If `f.close()` itself returns an error you care about, match it in the defer body. Resources whose lifetime equals the actor's are released by actor death instead; see [types.md](types.md#actor-bounded-resources).
 
 ## Returns and precedence
 
-A function commits to exactly one return value. **The first `return` reached during execution wins.** All subsequent `return`s are ignored.
-
-When a catch body executes `return value`, the function commits to that value at the first invocation. Later catch invocations or defer bodies may still run — their side effects happen — but their `return`s are silently subordinate to the committed value.
-
-In `-> Unit` functions, no `return` is required. The function exits with `Unit` naturally, including after catches that log without returning. Bare `return` (no value, for early exit) is permitted in `-> Unit` functions.
-
-A function's last expression is its **implicit return** if no explicit `return` was reached. A `defer` body cannot be the implicit return. The implicit return is type-checked against the declared return type the same as an explicit `return value` — there is no "silently discard the trailing value when the function returns `Unit`" rule (see [syntax.md](syntax.md#statements) for the example and remediation). `Nothing` coerces into any declared return type; nothing else coerces into `Unit`.
-
-## Defer and catch
-
-`defer` is, semantically, a syntactic guarantee: this code runs when the enclosing scope ends, regardless of success or raise path. It is the language's way of *gluing* and *mandating* execution on exit.
-
-Defers can themselves raise. Errors from defer bodies propagate to catches in scope the same as errors from the main body:
-
-```
-fn save(p: Path, c: String) -> Unit effect File, Log, Panic {
-  catch(e: Err<FileErr>) { Log::error("file: " + e.hint) }
-  f = File::open(p)
-  defer f.close()                     // close() may raise FileErr
-  f.write(c)
-}
-```
-
-This is legal even if `f.close()` declares `or FileErr`. If close raises inside the defer, the surrounding catch fires.
-
-A defer body can itself contain `return value`, which participates in the first-return-wins precedence. In practice defers rarely return; their role is side-effecting cleanup that the language forces to run on scope exit.
-
-## Resource cleanup
-
-Resources (`File`, `Socket`) live inside the actor that opens them — see [Actor-bounded resources](types.md#actor-bounded-resources). Two cleanup mechanisms apply:
-
-1. **Actor death.** When an actor terminates, its `despawn` runs and the runtime releases the resources it held. This is the ultimate cleanup; nothing escapes the actor.
-2. **`defer`.** For resources whose lifetime is shorter than the actor's, `defer` runs cleanup on every exit path of the enclosing scope:
-
-```
-f = File::open(p)
-defer f.close()
-f.write(content)
-```
-
-Cleanup is satisfied by the *call* to `close()`, not by its success. If `close()` raises, a catch handles the error; the bookkeeping is already discharged.
-
-Whether `defer`-or-explicit-close is **required** by the compiler at the value's declaration site, or whether reliance on actor death is permitted, is the remaining sub-question on the resource model — see [todo.md](../todo.md) item 6.
-
-## No resumption
-
-After a catch body completes, execution resumes at **the end of the catch's lexical scope**. It does not resume at the failing expression. There is no algebraic-effects-style "produce a replacement value, continue at the call site" mechanism.
-
-Decided and intentional: resumption is powerful but it makes control flow non-local in a way that hurts both human readers and AI generation. Adding resumption later is easy; removing it later is impossible.
+A function commits to exactly one result. **The first `return` reached during execution wins;** later `return`s (including from `defer` bodies) still run their side effects but their values are subordinate. A function's last expression is its implicit return, type-checked against the declared return type the same as an explicit `return` — there is no silent discard of a trailing value (see [syntax.md](syntax.md#statements)). `Nothing` coerces into any return type, so a trailing `Panic::raise` satisfies any signature; nothing else coerces into `Unit`. A `defer` body cannot be the implicit return.
 
 ## Errors and the meta-substrate
 
-Every `Panic::raise` emits to the meta-substrate (see [principles.md](principles.md#the-two-substrate-runtime)). The `Err<T>` envelope is the program-substrate value; a corresponding `MetaEvent::PanicRaised { err: Err<_> }` is the meta-substrate view. AI agents subscribing to the meta stream see every raise — caught and uncaught alike — as part of the program's runtime behavior.
+Every `Panic::raise` emits a `MetaEvent::PanicRaised` to the meta-substrate (see [principles.md](principles.md#the-two-substrate-runtime)) carrying the full error value — hint, site, stacktrace, cause. Because raises are meant to be rare and significant, a `PanicRaised` event is a high-signal record: it marks a path that escaped the return lane. Returned errors flow as ordinary values and are visible wherever the program inspects them; they are not separately emitted in v1. This is the observability half of "drive raises to zero": the AI subscribing to the substrate sees every raise as exactly the kind of unaccounted-for event worth investigating.
 
-This is why the envelope is rich and mandatory: every error in the system is also a record in the AI's understanding of what the program does.
+## See also
 
-## Assert failures and exceptions
-
-Both `assert(p)` and exception-class panics (e.g., out-of-memory) emit to the meta-substrate the same way, and are caught the same way (`catch(e: Err<AssertFailed>)`, `catch(e: Err<Exception>)`, or wildcard `catch(e: Err<_>)`). What distinguishes them from declared errors is purely the visibility-tier rule above — they don't propagate through `or` surfaces, so callers never have to declare them.
-
-See [assert.md](assert.md) for the assertion-specific semantics.
+- [principles.md](principles.md#failure-modes-and-the-observation-axis) — the failure-modes-and-observation taxonomy this document implements.
+- [types.md](types.md#errors-are-data) — `data` declarations, the error value's fields, `Nothing`, `Unit`.
+- [effects.md](effects.md#panic--the-raise-transport) — the `Panic` effect contract.
+- [assert.md](assert.md) — asserts as meta-substrate observations (soft asserts + `Assert::guard`).
+- [stdlib/type_err.md](stdlib/type_err.md) — `NoCause`, `Frame`, `SourceLoc`, `AssertViolation`, `Exception::*`.

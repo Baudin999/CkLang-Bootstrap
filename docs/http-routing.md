@@ -230,7 +230,7 @@ The slot invocation crosses an actor boundary, so it uses whatever transport is 
 | No route matches the request path | `404 Not Found` | Standard body; `MetaEvent::RouteNotFound` emitted |
 | Route matches but no slot for the method | `405 Method Not Allowed` | `Allow` header lists supported verbs; `MetaEvent::MethodNotAllowed` emitted |
 | Typed-placeholder `FromPathSegment::from_path_segment` raises | `400 Bad Request` | Body names the placeholder and the parse error; `MetaEvent::PathParseError` emitted |
-| Slot panics with an uncaught `Err<T>` | `500 Internal Server Error` | The `Err<T>` envelope is logged + emitted as `MetaEvent::PanicRaised`; the response body is the slot's `Panic` hint by default (configurable) |
+| Slot raises an uncaught panic | `500 Internal Server Error` | The raised error value is logged + emitted as `MetaEvent::PanicRaised`; the response body is its `hint` by default (configurable). An accountable failure should be a *returned* error the slot handles — a 500 means a raise escaped (see [errors.md](errors.md)) |
 | Slot returns a `Response` whose body type doesn't match the OpenAPI-emitted schema | (compile-time error, not runtime) | Caught at build time; `E0713` |
 
 All five conditions are observable through the meta substrate so the AI verify-and-adapt loop can react to them without log scraping.

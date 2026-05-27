@@ -30,8 +30,8 @@ AI code generation has well-known failure modes. The language is designed to mak
 | Diverging parallel paths that should be the same | One mechanism per concern; no overloads outside effect declarations; uniform grammar with no context-dependent disambiguation |
 | Writing useless tests (mock returns mock returns mock) | Mandatory `test { }` block per effect with a real mock contract; `test fn` with mocks-as-parameters; mocks expose inspectable `state` and `seed` helpers |
 | Hallucinating APIs that don't exist | Fully qualified paths everywhere; no `use` imports; header files (`.ckh`) as the only API surface; mandatory docstrings cross-checked against signatures |
-| Missing edge cases on boundary data | Non-empty `String` / `EmptyString` split; runtime `assert` with type narrowing; the four-failure-modes taxonomy |
-| Forgetting to handle errors | `or X` panic-payload surface tracked at every signature; implicit propagation by subtyping; no anonymous `catch` |
+| Missing edge cases on boundary data | Non-empty `String` / `EmptyString` split; runtime `Assert::guard` with type narrowing; the failure-and-observation taxonomy |
+| Forgetting to handle errors | errors are returned in an `or` union and **every caller must exhaustively `match`** — a missing case is a compile error; no implicit propagation, no anonymous `catch` |
 | Inconsistent style and structure | One canonical formatter with no options; mandatory header tags; punctuation rules with one meaning per symbol |
 
 Each of these is a verbosity tax. An AI doesn't notice the tax — it generates tokens at the same rate either way. A human does notice. CkLang chooses to make the human notice and the AI succeed.
@@ -63,26 +63,30 @@ Errors in most languages are bolted on — exceptions in some, return-value wrap
 
 CkLang inverts that. Errors are designed into the language from the syntax up, with three commitments:
 
-1. **The error envelope is mandatory and rich.** Every error carries a typed payload, a non-empty hint, a source location, a stacktrace, and (when constructed inside a catch) a `cause` chain back to the prior error. The envelope is `Err<T>` (see [types.md](types.md#the-errt-envelope)); the fields are not optional. There is no "I forgot to add a message" path.
-2. **Hints are AI-readable, not optional.** A raise without a hint is a compile error. The type `String` is structurally non-empty (see [types.md](types.md#the-string-and-emptystring-types)), so `Panic::raise(payload, "")` does not type-check. Every error tells a story.
+1. **An error is just data, and it is rich.** An error is an ordinary `data` value — there is no `Result` and no `Err<T>` wrapper. Yet every error value carries, beyond its payload, a non-empty `hint`, a `site`, a `stacktrace` (captured at creation, so even a *returned* error has one), and a `cause` chain back to the prior error. The author supplies the hint; the system fills the rest; none are optional (see [errors.md](errors.md#an-error-is-just-data)). There is no "I forgot to add a message" path.
+2. **Hints are AI-readable, not optional.** The `hint` is the trailing argument of every error constructor, typed `String` — structurally non-empty (see [types.md](types.md#the-string-and-emptystring-types)) — so `TaskErr::NotFound(id, "")` does not type-check. Every error tells a story.
 3. **Errors are designed for auto-investigation.** The future debugging loop involves AI agents reading error output and following up without a human in the loop. The richer and more structured the envelope, the more an agent can investigate autonomously. Stacktrace + hint + cause + site is the minimum schema for that.
 
 The cost is real: error sites are slightly more verbose, the compiler does more work tracking what can fail, the runtime captures stacktrace at every raise. The benefit is that *every* error in the system is comparable, navigable, and machine-readable — not just the ones the programmer thought to instrument.
 
-## Four failure modes, four primitives
+## Failure modes and the observation axis
 
-Most unreadable code is `if`-nested. Most `if`-nesting comes from conflating four different categories of branch — success-checks, invariant-checks, error-checks, and exception-checks — into the same `if` syntax. CkLang gives each category its own primitive, so the syntax tells the reader which kind of branch they are looking at:
+Most unreadable code is `if`-nested. Most `if`-nesting comes from conflating different categories of branch — success-checks, error-checks, exception-checks, and invariant-checks — into the same `if` syntax. CkLang gives each category its own primitive, so the syntax tells the reader which kind of branch they are looking at. Three of those categories are **program-substrate outcomes** — they decide what the program computes or returns. The fourth, the invariant check, is **not** a program outcome at all: it is an *observation* emitted to the meta substrate, on a different axis.
 
-| Bucket | What it means | Primitive |
+| Axis | Outcome | Primitive |
 |---|---|---|
-| Happy | normal flow, success return | implicit return / explicit `return` |
-| Unhappy (error) | expected failure declared in the contract; the caller is supposed to handle it | `or X` in the return signature + `catch(e: Err<X>) { ... }` |
-| Invalid state | "if execution reaches this point, my logic is broken" | `assert(p)` (see [assert.md](assert.md)) |
-| Exception (panic) | unforeseen, application-breaking; no caller can reasonably handle it | `Panic::raise(msg, hint)` |
+| Program substrate | Happy — normal flow, success return | implicit return / explicit `return` |
+| Program substrate | Unhappy (error) — expected failure the caller handles | `or X` in the return type, produced by `return`, handled by an exhaustive `match` |
+| Program substrate | Exception (panic) — unforeseen, application-breaking; no caller can reasonably handle it | `Panic::raise(payload, hint)` — breaks the stack, handled by `catch` |
+| **Meta substrate** | **Invariant observation** — what was true when execution passed through | **`assert`** — emits a `MetaEvent`; soft asserts continue, `Assert::guard` is the fatal sibling (see [assert.md](assert.md)) |
 
-The rule: each branch in the source belongs to exactly one bucket. If two adjacent branches handle different buckets, the syntax forces them apart — there is no way to collapse "is this an invariant violation?" and "is this a recoverable error?" into the same `if`.
+The rule: each branch in the source belongs to exactly one category. If two adjacent branches handle different categories, the syntax forces them apart — there is no way to collapse "is this an invariant violation?" and "is this a recoverable error?" into the same `if`.
 
-This is a sibling principle to *errors as a first-class concern*. The first says the language treats errors as load-bearing; this one goes further and gives each failure mode its own affordance, so the *shape* of failure handling is forced into clarity at the syntax level.
+Returning an error and raising a panic are **different transports, not two spellings of one thing.** A returned error is a value in an `or` union that the caller must exhaustively `match`; a raised panic breaks the stack and unwinds to a `catch`. The discipline that follows — model every accountable failure as a returned error, trap raises at boundaries, and aim for application code that raises nothing — is what CkLang calls *great design*. See [errors.md](errors.md) for the full mechanism.
+
+An `assert` is the odd one out by design: it neither returns a value nor (for the common soft case) breaks the stack. It records what was true when control passed through it, onto the meta substrate the AI consumes. A failed assert *poisons the handler's transaction* (commit is gated on zero violations), but detection is decoupled from recovery — see [assert.md](assert.md) for the full model.
+
+This is a sibling principle to *errors as a first-class concern*. The first says the language treats errors as load-bearing; this one goes further and gives each category its own affordance, so the *shape* of failure handling — and of observation — is forced into clarity at the syntax level.
 
 ## The two-substrate runtime
 
@@ -175,7 +179,7 @@ The three historical motivations for a GC do not apply here:
 2. **Programmer-time-over-machine-time ergonomics** — inverted by AI-first authorship: explicit allocation context is exactly the kind of verbosity the language wants, because it makes cost visible.
 3. **Safety from use-after-free** — handled at compile time by arena-scoped lifetimes and ownership transfer, not by a runtime tracer.
 
-This is load-bearing, not a performance footnote. A tracing collector is the single largest source of runtime non-determinism, so removing it is what makes **deterministic record/replay** and **time-travel debugging** ([editor.md](editor.md)) tractable. It also lets **out-of-memory be a first-class failure** the program can observe and a supervisor can act on, rather than an opaque runtime death — see [the four failure modes](#four-failure-modes-four-primitives). And because allocation is explicit, the source is the ground truth for runtime cost rather than hiding pauses and deallocations the reader cannot see. The mechanics — arenas as a floor primitive, ownership transfer as message transport — are in [runtime.md](runtime.md#the-native-floor).
+This is load-bearing, not a performance footnote. A tracing collector is the single largest source of runtime non-determinism, so removing it is what makes **deterministic record/replay** and **time-travel debugging** ([editor.md](editor.md)) tractable. It also lets **out-of-memory be a first-class failure** the program can observe and a supervisor can act on, rather than an opaque runtime death — see [the failure modes](#failure-modes-and-the-observation-axis). And because allocation is explicit, the source is the ground truth for runtime cost rather than hiding pauses and deallocations the reader cannot see. The mechanics — arenas as a floor primitive, ownership transfer as message transport — are in [runtime.md](runtime.md#the-native-floor).
 
 ## Closed modules
 

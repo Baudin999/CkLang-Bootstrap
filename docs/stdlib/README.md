@@ -37,8 +37,9 @@ The standard effect set is committed by name (see [../effects.md](../effects.md#
 
 | Effect | Status | Doc | Role |
 |---|---|---|---|
-| `Panic` | Locked | [effect_panic.md](effect_panic.md) | The unified failure transport — raise typed payloads with hints. |
+| `Panic` | Locked | [effect_panic.md](effect_panic.md) | The raise transport — breaks the stack to a `catch`; rare in app code (accountable failures are *returned* and matched). |
 | `Meta` | Locked | [effect_meta.md](effect_meta.md) | Observability substrate; implicit binding in every actor. |
+| `Assert` | Locked | [effect_assert.md](effect_assert.md) | Meta-substrate observation; ambient + signature-invisible. Soft asserts continue; `Assert::guard` is the fatal sibling. |
 | `Alloc<Ctx>` | Locked | [effect_alloc.md](effect_alloc.md) | Marker effect — allocates in context `Ctx`. |
 | `File` | Locked | [effect_file.md](effect_file.md) | File-system access. C#-style byte/text/line ops + directory ops. |
 | `Net` | Sketched | [effect_net.md](effect_net.md) | Network access. |
@@ -67,7 +68,7 @@ The standard type set is committed by name and rough role (see [../types.md](../
 | `MonoInstant` | Locked (core) | [type_instant.md](type_instant.md) | A monotonic-clock reading (elapsed measurement). Returned by `Time::mono()`; never mixes with `Instant`. |
 | `TraceId` | Locked (role) | [type_traceid.md](type_traceid.md) | Correlation identifier in meta envelopes. |
 | `TaggedValue` | Pending | [type_tagged_value.md](type_tagged_value.md) | Runtime-tagged value over primitives and user types. Shape open per [../open-questions.md](../open-questions.md#5-taggedvalue-shape). |
-| `Err<T>`, `NoCause`, `Frame`, `SourceLoc`, `AssertFailed`, `Exception::*` | Locked | [type_err.md](type_err.md) | The error envelope and its supporting cast. |
+| `NoCause`, `Frame`, `SourceLoc`, `AssertViolation`, `Exception::*` | Locked | [type_err.md](type_err.md) | Error values are just data (no `Err<T>` wrapper); these are the supporting types, the catastrophic `Exception::*` family, and `AssertViolation` (raised by `Assert::guard`). |
 | `Future<T>` | Pending | [type_future.md](type_future.md) | Handle for non-`Unit`-returning `Ephemeral` actors. Return-type-per-lifetime mapping open per [../../todo.md](../../todo.md) item 1. |
 
 ## What is *not* in the stdlib

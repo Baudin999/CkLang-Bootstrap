@@ -123,21 +123,20 @@ SourceFile [0..147]
       [50..51]   Comma         ","
     [51..52]   Newline       "\n"
     [52..54]   Whitespace    "  "
-    RecordField [54..67]
+    RecordField [54..83]
       [54..59]   Ident         "email"
       [59..60]   Colon         ":"
-      [60..61]   Whitespace    " "
-      TypeExpr [61..67]
-        TypePath [61..67]
-          [61..67]   Ident         "String"
-    [67..68]   Whitespace    " "
-    Error [68..70]
-      [68..70]   Or            "or"
-    [70..71]   Whitespace    " "
-    RecordField [71..83]
-      [71..82]   Ident         "EmptyString"
-      Error [82..82]
-      Error [82..82]
+      UnionType [60..82]
+        [60..61]   Whitespace    " "
+        TypeExpr [61..67]
+          TypePath [61..67]
+            [61..67]   Ident         "String"
+        [67..68]   Whitespace    " "
+        [68..70]   Or            "or"
+        [70..71]   Whitespace    " "
+        TypeExpr [71..82]
+          TypePath [71..82]
+            [71..82]   Ident         "EmptyString"
       [82..83]   Comma         ","
     [83..84]   Newline       "\n"
     [84..85]   RBrace        "}"
@@ -190,7 +189,4 @@ SourceFile [0..147]
 
 # expected: diagnostics
 
-error[E0017]: expected field name (identifier) or `}` [file=/src/main.ck bytes=68..68]
-error[E0018]: expected `:` after field name [file=/src/main.ck bytes=82..82]
-error[E0019]: expected type [file=/src/main.ck bytes=82..82]
 error[E0055]: expected `;` to terminate statement [file=/src/main.ck bytes=145..145]

@@ -83,6 +83,6 @@ actor Main {
 // does not collide with `Log` the way a second `effect Log` would.)
 test fn greet_uses_the_name(l: Log) {
   greet("Vincent")
-  expect::equal(l.entries[0].message, "Hi, Vincent")
-  expect::equal(l.entries[0].level, LogLevel::Info)
+  Assert::equal(l.entries[0].message, "Hi, Vincent", "greets the given name")
+  Assert::equal(l.entries[0].level, LogLevel::Info, "greeting is logged at Info level")
 }

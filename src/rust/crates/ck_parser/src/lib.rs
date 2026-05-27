@@ -374,8 +374,8 @@ impl Parser {
         if self.at(SyntaxKind::LAngle) {
             self.parse_generic_params();
         }
-        if self.at(SyntaxKind::Traits) {
-            self.parse_traits_clause();
+        if self.at(SyntaxKind::Composes) {
+            self.parse_composes_clause();
         }
         if self.at(SyntaxKind::LBrace) {
             self.parse_record_body();
@@ -479,14 +479,14 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    fn parse_traits_clause(&mut self) {
-        self.builder.start_node(SyntaxKind::TraitsClause);
-        self.bump(); // consume `traits`
+    fn parse_composes_clause(&mut self) {
+        self.builder.start_node(SyntaxKind::ComposesClause);
+        self.bump(); // consume `composes`
         loop {
             if !self.expect(
                 SyntaxKind::Ident,
                 "E0021",
-                "expected identifier in traits clause",
+                "expected identifier in composes clause",
             ) {
                 break;
             }
@@ -515,11 +515,17 @@ impl Parser {
         if self.at(SyntaxKind::LAngle) {
             self.parse_generic_params();
         }
-        // No `traits` clause on data declarations: docs/types.md treats
-        // each variant as a first-class type, and the trait-participation
-        // story lives on records (and later, traits/impls). If we want
-        // `data ... traits Show` later, parse_traits_clause is already
-        // reusable.
+        // A `data` carries a `composes` clause exactly like a record:
+        // `data TaskErr composes Error { ... }`. Per docs/types.md the
+        // clause is carried onto each variant record during lowering (so
+        // `composes Error` contributes the error header to every variant,
+        // `composes Equals` derives field equality, ...). The parser only
+        // captures the shape, reusing the record-side `parse_composes_clause`
+        // verbatim; the per-variant distribution is a lowering concern, the
+        // same way `data`-is-sugar leaves the surface form intact.
+        if self.at(SyntaxKind::Composes) {
+            self.parse_composes_clause();
+        }
         if self.at(SyntaxKind::LBrace) {
             self.parse_data_body();
         } else {
@@ -649,63 +655,9 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    // -- Type expressions --------------------------------------------------
-
-    fn parse_type_expr(&mut self) {
-        self.eat_trivia();
-        if !self.at(SyntaxKind::Ident) {
-            self.emit_error_at_cursor("E0019", "expected type");
-            return;
-        }
-        self.builder.start_node(SyntaxKind::TypeExpr);
-        self.parse_type_path();
-        if self.at(SyntaxKind::LAngle) {
-            self.parse_generic_args();
-        }
-        self.builder.finish_node();
-    }
-
-    fn parse_type_path(&mut self) {
-        // `Ident (:: Ident)*` per docs/syntax.md. The caller has
-        // already verified the leading Ident.
-        self.builder.start_node(SyntaxKind::TypePath);
-        self.bump(); // consume leading Ident
-        loop {
-            if !self.at(SyntaxKind::Colon2) {
-                break;
-            }
-            self.bump(); // consume `::`
-            if !self.expect(SyntaxKind::Ident, "E0019", "expected type") {
-                break;
-            }
-        }
-        self.builder.finish_node();
-    }
-
-    fn parse_generic_args(&mut self) {
-        self.builder.start_node(SyntaxKind::GenericArgs);
-        self.bump(); // consume `<`
-        loop {
-            self.eat_trivia();
-            if self.at(SyntaxKind::RAngle) {
-                self.bump();
-                break;
-            }
-            if self.at_eof() {
-                self.emit_error_at_cursor("E0020", "expected `>` to close generic list");
-                break;
-            }
-            self.parse_type_expr();
-            self.eat_trivia();
-            if self.at(SyntaxKind::Comma) {
-                self.bump();
-            } else if !self.at(SyntaxKind::RAngle) {
-                self.emit_error_at_cursor("E0020", "expected `>` to close generic list");
-                break;
-            }
-        }
-        self.builder.finish_node();
-    }
+    // Type-expression productions (`parse_type_expr` with `or`-unions,
+    // `parse_type_path`, `parse_generic_args`) live in `type_expr.rs` so
+    // this file stays under the per-file line cap (R3); see that module.
 }
 
 /// True iff `kind` can start a top-level declaration. The set is the
@@ -759,6 +711,7 @@ mod record_expr;
 mod stmt;
 mod test_decl;
 mod trait_decl;
+mod type_expr;
 mod while_expr;
 
 #[cfg(test)]

@@ -7,7 +7,8 @@ symlink/hard-link operations stay **Pending** — see [What is pending design](#
 
 The surface is modelled on C#'s `System.IO.File` / `System.IO.Directory` —
 whole-file convenience operations with explicit byte / text / line variants —
-adapted to CkLang idioms: `snake_case` names, `Panic::raise` error transport,
+adapted to CkLang idioms: `snake_case` names, the returned-error transport
+(`-> T or FileErr`, handled by an exhaustive `match`),
 the [`String`/`EmptyString` split](type_strings.md), and `Path` (never `String`)
 for every path.
 
@@ -71,7 +72,7 @@ effect File {
 [../effects.md](../effects.md#standard-effect-set)). The C#-style `_text` and
 `_lines` variants are convenience over them:
 
-- **`read`** returns `Bytes` and cannot raise `Utf8Err` — bytes don't decode.
+- **`read`** returns `Bytes` and cannot fail with `Utf8Err` — bytes don't decode.
 - **`read_text`** decodes UTF-8, so its surface honestly carries **two** error
   channels: `FileErr` (the file op) *and* `Utf8Err` (the decode), plus the
   `String`/`EmptyString` split on success. That four-way return is the visible
@@ -90,16 +91,16 @@ legitimate) and encode UTF-8; `append_*` create-or-append rather than truncate.
 question — "is there an entry here right now" — and a genuine access failure
 surfaces when you actually `read`/`write`. This matches the C# `File.Exists`
 convention and keeps `exists` usable directly in a condition. For "exists *and*
-what is it," use `metadata` (which raises `FileErr::NotFound`).
+what is it," use `metadata` (which returns `FileErr::NotFound`).
 
 ## Value types
 
 ```
 /// What a directory entry is.
-data FileKind traits Equals { File, Dir, Symlink }
+data FileKind composes Equals { File, Dir, Symlink }
 
 /// The result of `metadata` — a stat snapshot.
-record Metadata traits Equals {
+record Metadata composes Equals {
   kind:     FileKind,
   size:     u64,        // file size in bytes (directory size is platform-defined)
   modified: Instant,    // last-modified wall-clock time (see type_instant.md)
@@ -114,7 +115,7 @@ platform-divergent and lower-frequency.
 ## `FileErr`
 
 ```
-data FileErr traits Equals {
+data FileErr composes Error {
   NotFound(Path),                          // no entry at this path
   PermissionDenied(Path),                  // the OS refused access
   AlreadyExists(Path),                     // e.g. create_dir on an existing path
@@ -125,11 +126,16 @@ data FileErr traits Equals {
 }
 ```
 
-Every variant carries the offending `Path` (and `Io` adds the OS's own non-empty
-`message`), so the `Err<FileErr>` envelope reaching a `catch` — or the
-meta-substrate — names *which* path failed and *how*. This is the same
-"errors explain themselves" bet as [`SqlErr`](effect_sql.md#sqlerr) carrying the
-engine's words. `read_text`/`read_lines` additionally raise
+Every variant carries the offending `Path` as a typed payload — structured data
+a handler or the meta-substrate **reads as a field**, never parses back out of a
+string ([../types.md](../types.md#error-variant-shape-bare-by-default-structured-data-as-payload)).
+The human-readable *explanation* is the ambient `hint` (the trailing constructor
+argument); `Io` additionally keeps the OS's own non-empty `message`. So a
+`FileErr` reaching a `match` arm — or the meta-substrate — names *which* path
+failed (typed) and *how* (the hint). This is the opposite end of the same rule
+from [`SqlErr`](effect_sql.md#sqlerr), whose non-`TypeMismatch` variants are
+**bare**: what they would carry is a *prose* engine message, which belongs in the
+`hint`, not in a payload. A `Path` is data; a message is prose. `read_text`/`read_lines` additionally return
 [`Utf8Err`](type_strings.md#bytes) — the same decode error `Bytes::to_string`
 produces — kept separate from `FileErr` because a successful read of
 invalid-UTF-8 bytes is a decode failure, not a file failure.
@@ -153,7 +159,7 @@ test {
     // contains-then-index form stays agnostic to whichever shape lands.
     match files.contains(p) {
       true  -> files[p]
-      false -> Panic::raise(FileErr::NotFound(p), "no file at " + p.to_display_string())
+      false -> FileErr::NotFound(p, "no file at " + p.to_display_string())
     }
   }
 
@@ -189,14 +195,14 @@ test {
   fn delete(p: Path) -> Unit or FileErr {
     match files.contains(p) {
       true  -> { files.remove(p); }
-      false -> Panic::raise(FileErr::NotFound(p), "no file at " + p.to_display_string())
+      false -> FileErr::NotFound(p, "no file at " + p.to_display_string())
     }
   }
 
   fn rename(from: Path, to: Path) -> Unit or FileErr {
     match files.contains(from) {
       true  -> { files.set(to, files[from]); files.remove(from); }
-      false -> Panic::raise(FileErr::NotFound(from), "no file at " + from.to_display_string())
+      false -> FileErr::NotFound(from, "no file at " + from.to_display_string())
     }
   }
 
@@ -249,7 +255,7 @@ environment itself (no `Proc` in a leaf budget), so the root must be injected at
   `metadata`, `list`, the four directory ops, `delete`, `rename`, `copy`.
 - **`read`/`write`/`append` are byte primitives**; `_text`/`_lines` are
   UTF-8 conveniences that additionally surface `Utf8Err`.
-- **`exists` is total** (`Bool`, never raises); `metadata` raises `FileErr`.
+- **`exists` is total** (`Bool`, never fails); `metadata` returns `FileErr`.
 - **`FileErr` variants carry the offending `Path`**; `Io` adds the OS message.
 - **`Metadata { kind, size, modified }`** with `FileKind { File, Dir, Symlink }`.
 - **`File` is a leaf effect** — synchronous, no `permits`, floor-provided.

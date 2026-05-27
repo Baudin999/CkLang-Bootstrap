@@ -13,7 +13,7 @@ Makes OOM a first-class panic — the one failure mode Phase A deferred. Part of
 
 ## Goal
 
-The allocator upcalls a first-class `panic` on page-map failure instead of aborting (see [runtime.md · the floor's two interfaces](../../runtime.md#the-floors-two-interfaces)). Completes the [four-failure-mode model](../../principles.md#four-failure-modes-four-primitives) at runtime.
+The allocator upcalls a first-class `panic` on page-map failure instead of aborting (see [runtime.md · the floor's two interfaces](../../runtime.md#the-floors-two-interfaces)). Completes the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis) at runtime.
 
 ## Gating fixture
 

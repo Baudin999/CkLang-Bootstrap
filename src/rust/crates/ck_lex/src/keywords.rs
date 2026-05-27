@@ -35,8 +35,14 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"false" => SyntaxKind::FalseKw,
         // Reserved keywords
         b"actor" => SyntaxKind::Actor,
-        b"assert" => SyntaxKind::Assert,
+        // NB: `assert` is intentionally *not* a keyword. `Assert` is an
+        // ordinary ambient effect (`Assert::guard`, `Assert::check`, …) and
+        // `Assert::*` is plain path-expression syntax — see docs/assert.md.
         b"catch" => SyntaxKind::Catch,
+        // `composes` introduces a record's trait-participation clause
+        // (`record P composes Show, ...`) per docs/records.md. It is distinct
+        // from singular `trait`, which declares the trait itself.
+        b"composes" => SyntaxKind::Composes,
         b"const" => SyntaxKind::Const,
         b"data" => SyntaxKind::Data,
         b"defer" => SyntaxKind::Defer,
@@ -60,10 +66,6 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"state" => SyntaxKind::State,
         b"test" => SyntaxKind::Test,
         b"trait" => SyntaxKind::Trait,
-        // Plural `traits` is distinct from singular `trait`: it introduces a
-        // record's trait-participation clause (`record P traits Show, ...`)
-        // per docs/records.md. Singular `trait` declares the trait itself.
-        b"traits" => SyntaxKind::Traits,
         b"where" => SyntaxKind::Where,
         b"when" => SyntaxKind::When,
         b"while" => SyntaxKind::While,

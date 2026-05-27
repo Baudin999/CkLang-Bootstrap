@@ -1,5 +1,8 @@
-//! Slice-15 statement-keyword tests: `catch`, `defer`, `return`,
-//! `assert`. Slice 16 extended the file with `for`-loop tests.
+//! Slice-15 statement-keyword tests: `catch`, `defer`, `return`.
+//! Slice 16 extended the file with `for`-loop tests. (`assert` was a
+//! slice-15 statement keyword originally; it was retired when the assert
+//! model moved to the ambient `Assert` effect — `Assert::*` now parses as
+//! an ordinary call-expression, covered below.)
 //!
 //! All four productions live inside a `Block`, so every fixture wraps
 //! the statement under test in a function body — the production path
@@ -209,57 +212,35 @@ fn return_without_semicolon_emits_e0055() {
     assert!(codes(&out).contains(&"E0055"), "codes={:?}", codes(&out));
 }
 
-// -- AssertStmt happy paths -------------------------------------------
+// -- `Assert::*` is a call-expression, not a statement ----------------
+//
+// `assert` is no longer a keyword and there is no `AssertStmt`: the
+// ambient `Assert` effect's ops (`Assert::guard`, `Assert::check`, …)
+// parse as ordinary path-expression calls wrapped in an `ExprStmt` (see
+// docs/assert.md). These tests pin that there is no dedicated assert
+// production — the call shape goes through the speculative expression
+// parse like any other call, with no assert-specific diagnostics.
 
 #[test]
-fn assert_with_binary_predicate_parses() {
-    let src = "mod M\nfn f() { assert(l.length > 0); }\n";
+fn assert_guard_parses_as_a_call_expression() {
+    let src = "mod M\nfn f() { Assert::guard(l.length > 0); }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let block = first_block(&out);
-    let asserts = children_of_kind(block, SyntaxKind::AssertStmt);
-    assert_eq!(asserts.len(), 1);
-    assert!(find_first(asserts[0], SyntaxKind::BinaryExpr).is_some());
+    // It is an ordinary expression statement, not a statement keyword.
+    assert_eq!(children_of_kind(block, SyntaxKind::ExprStmt).len(), 1);
+    assert!(find_first(block, SyntaxKind::CallExpr).is_some());
+    assert!(find_first(block, SyntaxKind::BinaryExpr).is_some());
 }
 
 #[test]
-fn assert_with_simple_path_predicate_parses() {
-    let src = "mod M\nfn f() { assert(p); }\n";
+fn assert_check_with_hint_parses_as_a_call_expression() {
+    let src = "mod M\nfn f() { Assert::check(p, \"p holds\"); }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let block = first_block(&out);
-    assert_eq!(children_of_kind(block, SyntaxKind::AssertStmt).len(), 1);
-}
-
-// -- AssertStmt error recovery ----------------------------------------
-
-#[test]
-fn assert_without_open_paren_emits_e0064() {
-    let src = "mod M\nfn f() { assert p > 0); }\n";
-    let out = parse_str(src);
-    assert!(codes(&out).contains(&"E0064"), "codes={:?}", codes(&out));
-}
-
-#[test]
-fn assert_without_close_paren_emits_e0065() {
-    let src = "mod M\nfn f() { assert(p > 0; }\n";
-    let out = parse_str(src);
-    assert!(codes(&out).contains(&"E0065"), "codes={:?}", codes(&out));
-}
-
-#[test]
-fn assert_without_expression_emits_e0048() {
-    // Empty parens — parse_primary fires E0048 from inside the parens.
-    let src = "mod M\nfn f() { assert(); }\n";
-    let out = parse_str(src);
-    assert!(codes(&out).contains(&"E0048"), "codes={:?}", codes(&out));
-}
-
-#[test]
-fn assert_without_semicolon_emits_e0055() {
-    let src = "mod M\nfn f() { assert(p > 0) }\n";
-    let out = parse_str(src);
-    assert!(codes(&out).contains(&"E0055"), "codes={:?}", codes(&out));
+    assert_eq!(children_of_kind(block, SyntaxKind::ExprStmt).len(), 1);
+    assert!(find_first(block, SyntaxKind::CallExpr).is_some());
 }
 
 // -- ForStmt happy paths (slice 16) -----------------------------------
@@ -374,12 +355,14 @@ fn for_without_open_brace_emits_e0071() {
 // -- Composition across slice-15 statement keywords -------------------
 
 #[test]
-fn catch_defer_return_assert_for_compose_in_one_block() {
-    // All slice-15 + slice-16 statements in one block plus a slice-12
-    // let. Tests the dispatch order in parse_block_body: each keyword
-    // wins its own slot without falling through to the speculative
-    // expression parse (which would fire E0048 for these keywords).
-    let src = "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  assert(x > 0);\n  return x;\n}\n";
+fn catch_defer_return_for_compose_with_a_call_in_one_block() {
+    // All slice-15 + slice-16 statement keywords in one block plus a
+    // slice-12 let and an `Assert::guard(...)` call. Tests the dispatch
+    // order in parse_block_body: each keyword wins its own slot without
+    // falling through to the speculative expression parse, while the
+    // `Assert::*` call goes *through* that speculative parse as an
+    // ExprStmt (it is not a statement keyword).
+    let src = "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  Assert::guard(x > 0);\n  return x;\n}\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let block = first_block(&out);
@@ -387,7 +370,7 @@ fn catch_defer_return_assert_for_compose_in_one_block() {
     assert_eq!(children_of_kind(block, SyntaxKind::LetStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::ForStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::DeferStmt).len(), 1);
-    assert_eq!(children_of_kind(block, SyntaxKind::AssertStmt).len(), 1);
+    assert_eq!(children_of_kind(block, SyntaxKind::ExprStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::ReturnStmt).len(), 1);
 }
 
@@ -419,14 +402,14 @@ fn slice_15_tree_is_byte_complete() {
         "mod M\nfn f() -> Int { return 42; }\n",
         "mod M\nfn f() { return; }\n",
         "mod M\nfn f() -> Int { return a + b; }\n",
-        "mod M\nfn f() { assert(l.length > 0); }\n",
-        "mod M\nfn f() { assert(p); }\n",
+        "mod M\nfn f() { Assert::guard(l.length > 0); }\n",
+        "mod M\nfn f() { Assert::check(p, \"p holds\"); }\n",
         "mod M\nfn f() { for x in xs { log(x); } }\n",
         "mod M\nfn f() { for _ in xs { tick(); } }\n",
         "mod M\nfn f() { for x: User in users { log(x); } }\n",
         "mod M\nfn f() { for n in ns { let m = n; log(m); } }\n",
         "mod M\nfn f() { for x in xs.filter(p) { log(x); } }\n",
-        "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  assert(x > 0);\n  return x;\n}\n",
+        "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  Assert::guard(x > 0);\n  return x;\n}\n",
         // error recoveries — round-trip must still hold per the
         // lossless-CST contract.
         "mod M\nfn f() { catch e: Err<T>) { } }\n",
@@ -435,10 +418,6 @@ fn slice_15_tree_is_byte_complete() {
         "mod M\nfn f() { defer ; }\n",
         "mod M\nfn f() { defer f.close() }\n",
         "mod M\nfn f() -> Int { return 42 }\n",
-        "mod M\nfn f() { assert p > 0); }\n",
-        "mod M\nfn f() { assert(p > 0; }\n",
-        "mod M\nfn f() { assert(); }\n",
-        "mod M\nfn f() { assert(p > 0) }\n",
         "mod M\nfn f() { defer f.close() let y = 2; y }\n",
         "mod M\nfn f() { for in xs { log(); } }\n",
         "mod M\nfn f() { for x xs { log(x); } }\n",

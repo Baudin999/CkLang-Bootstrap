@@ -55,16 +55,17 @@ Locked alongside this closure:
 
 Clarifying lines added to [syntax.md](syntax.md#statements) (with the worked example) and [errors.md](errors.md#returns-and-precedence) (the type-match clause on implicit return); no other docs needed updating.
 
-### 4. ~~Assert details~~ — CLOSED (2026-05-22)
+### 4. ~~Assert details~~ — CLOSED (2026-05-22), then REOPENED and re-decided (2026-05-26)
 
-**Closed.** All four sub-questions are now answered in [assert.md](assert.md):
+**Re-decided.** The 2026-05-22 closure (assert = a keyword that *raises* on failure and is *stripped in release*) was **superseded** on 2026-05-26. The authoritative record is [`decisions-assert-model.md`](../decisions-assert-model.md); the model now lives in [assert.md](assert.md) and [stdlib/effect_assert.md](stdlib/effect_assert.md). What changed:
 
-- **Predicate set for narrowing.** Built on the language's clean type / value boolean-operator split: type-level (`is`, `is not`, `or`) covers `is T`, `is not T`, and `is T or is U`; value-level (`==`, `!=`, `||`) covers `!= EmptyString`, length comparisons, and `||` (which does *not* narrow — the compiler does not know which side held). `not` is type-level only (only in `is not`); value-level negation goes through `!=`. Multiple invariants compose via sequential `assert` statements, not boolean-AND.
-- **Release-mode behavior (replaces soft-vs-hard).** Asserts are **stripped in release**. Compile-time narrowing stays — it shapes the emitted code — but the runtime check produces no instructions. This subsumes the earlier "soft assert" idea: in release every assert is effectively soft (absent); in dev/test/debug every assert is hard (raises Panic on failure). No per-site, per-actor, or mode-based override needed. Matches Rust's `debug_assert` / Zig / C++ idiom, extended with narrowing. Knock-on: `meta-substrate.md` emission table updated — both `AssertEvaluated (pass)` and `(fail)` are now `—` in release (the assert isn't there to emit). If you need a release-mode check, you have stated a typed error, not an invariant — use `Panic::raise` with an `or X` surface.
-- **The two forms.** `assert(predicate)` (auto-hint from predicate text + source location) and `assert(predicate, "explanation")` (augmented hint — the explicit `String` adds the *why*, the auto-derived part keeps the *what* and *where*). Same overload pattern as `Panic::raise`, applied to the keyword. `assert` remains a keyword, not an effect operation; flow-sensitive narrowing stays compiler-internal.
-- **Placement.** Anywhere a statement is legal. No restriction to boundary positions — line-by-line imperative invariant checks are the intended idiom.
+- **`assert` is a meta-substrate *observation*, not a failure primitive.** It is neither a returned error nor a raised panic — it records what was true when execution passed through, on the [observation axis](principles.md#failure-modes-and-the-observation-axis).
+- **Two shapes, by op name.** Soft asserts (`Assert::check`, `Assert::equal`, …) are non-fatal: emit + continue (collect-all). `Assert::guard` is the fatal sibling: narrow on success, raise `AssertViolation` on failure. The earlier "no soft assert" conclusion is **reversed** — soft is now the default.
+- **Lifetime is a provider choice, not a release-strip.** The "stripped in release / three lifetimes" rule is gone: the production provider is OTEL and asserts stay **live**; a no-op provider reproduces the old free-in-release behavior.
+- **`Assert` is an ambient effect** (no effect row, no DI), reached with `::`; even `guard`'s raise is signature-invisible (adds no `effect Panic`).
+- **The narrowing predicate set carries over unchanged** — only the spelling moved from the `assert` keyword to `Assert::guard`.
 
-The relevant edits landed in [assert.md](assert.md), [meta-substrate.md](meta-substrate.md#mode-based-emission), and the project memory.
+The reconciliation swept [assert.md](assert.md), [stdlib/effect_assert.md](stdlib/effect_assert.md) (new), [errors.md](errors.md), [principles.md](principles.md), [stdlib/type_err.md](stdlib/type_err.md), [meta-substrate.md](meta-substrate.md), and the runtime slice docs. The lexer/parser `assert`-keyword removal is the remaining code step.
 
 ### 5. `TaggedValue` shape
 

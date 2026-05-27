@@ -34,6 +34,7 @@ mod stmt_keywords;
 mod test_decl;
 mod trait_decl;
 mod turbofish;
+mod union_type;
 mod while_expr;
 
 pub(super) fn parse_str(src: &str) -> ParseOutput {
@@ -189,8 +190,9 @@ fn record_simple_parses_cleanly() {
 }
 
 #[test]
-fn record_with_generics_and_traits_clause_parses() {
-    let out = parse_str("mod M\nrecord Pair<A, B> traits Show, Equals { first: A, second: B, }\n");
+fn record_with_generics_and_composes_clause_parses() {
+    let out =
+        parse_str("mod M\nrecord Pair<A, B> composes Show, Equals { first: A, second: B, }\n");
     assert!(
         out.diagnostics.is_empty(),
         "unexpected diagnostics: {:?}",
@@ -198,7 +200,7 @@ fn record_with_generics_and_traits_clause_parses() {
     );
     let rec = find_first(&out.tree, SyntaxKind::RecordDecl).expect("RecordDecl");
     assert!(find_first(rec, SyntaxKind::GenericParams).is_some());
-    assert!(find_first(rec, SyntaxKind::TraitsClause).is_some());
+    assert!(find_first(rec, SyntaxKind::ComposesClause).is_some());
 }
 
 #[test]
@@ -256,7 +258,7 @@ fn record_field_missing_colon_emits_e0018() {
 
 #[test]
 fn record_tree_is_byte_complete() {
-    let src = "mod M\nrecord Pair<A, B> traits Show { first: A, second: B }\n";
+    let src = "mod M\nrecord Pair<A, B> composes Show { first: A, second: B }\n";
     let out = parse_str(src);
     assert!(
         out.diagnostics.is_empty(),

@@ -42,5 +42,5 @@ These are deferred to the stdlib design phase. The marker effect exists; its ope
 ## See also
 
 - [../effects.md#operation-effects-vs-marker-effects](../effects.md#operation-effects-vs-marker-effects) — marker effects in general.
-- [../principles.md#no-gc](../principles.md#no-gc) — the no-GC commitment; load-bearing for record/replay, time-travel, and the four-failure-mode model.
+- [../principles.md#no-gc](../principles.md#no-gc) — the no-GC commitment; load-bearing for record/replay, time-travel, and the failure-and-observation model.
 - [../runtime.md](../runtime.md) — arenas as a floor primitive, ownership transfer as message transport.
