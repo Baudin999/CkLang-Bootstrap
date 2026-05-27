@@ -1,0 +1,73 @@
+// Parser — the header of the route-pattern parser: the public `parse` entry
+// point and the `RouteErr` it can return.
+//
+// This is the standalone route parser of docs/http-routing.md · "The route
+// parser": it turns a pattern string like `/api/users/{id: Int}/files/{path:
+// String+}` into the typed `Route::Route` AST. In the real compiler this parser
+// runs once per `const path` at compile time and its failures are compiler
+// diagnostics (E0701/E0702/E0703); here it is an ordinary library `fn` whose
+// failures are *returned* errors a caller matches.
+//
+// A second regular module, so a second `.ckh`/`.ck` pair (docs/modules.md). It
+// depends on `Route` — `parse` returns `Route::Route` — and a header may
+// reference another module's header types (docs/modules.md · enforcement rule 3,
+// "header declarations may only reference other header declarations or
+// primitive/stdlib types"). Every construct is traceable to the design docs;
+// this file invents nothing. It is reference material, not a parser fixture.
+
+mod Parser
+
+"""
+Parses an HTTP route *pattern* into the typed `Route::Route` AST.
+
+The grammar is docs/http-routing.md · "The route grammar": a route is `/`-joined
+segments; a segment is a literal, a `{name (: Type)? (?|*|+)?}` placeholder, or a
+`*` / `**` wildcard that desugars to an anonymous placeholder. Recognised
+placeholder types are the built-in set in `Route::TypeRef` (String, Int, Bool,
+UUID); an unrecognised one is `RouteErr::UnknownType`.
+
+FAILURE MODEL (docs/errors.md). A malformed pattern is an *accountable* failure,
+so `parse` RETURNS `... or RouteErr` — it never raises, carries no `effect
+Panic`, and a caller handles it by matching. The three variants mirror the
+parser diagnostics of docs/http-routing.md: `Malformed` (E0701), `GreedyNotLast`
+(E0702), `UnknownType` (E0703). Each carries the mandatory non-empty `hint` of
+the `Error` header (docs/stdlib/type_err.md).
+
+PENDING STRING SURFACE — read before trusting the bodies. Lexing a pattern needs
+to view a `String` as its characters and rebuild a `String` from characters. The
+stdlib string surface is sketched, not locked (docs/stdlib/type_strings.md ·
+"build strings by concatenation or by collecting into a list and joining";
+docs/stdlib/type_primitives.md · `Char`). So `Parser.ck` leans on exactly two
+provisional primitives — `String.chars() -> List<Char>` and
+`String::from_chars(List<Char>) -> String or EmptyString` — cited at their use
+sites and marked PROVISIONAL, the same way todo/ leans on the still-pending
+`Map`/`List` operations. Building lists by `+`-append (`xs + [x]`) is provisional
+in the same sense — what is locked is the return/match *shape*, not the
+collection method — exactly as todo/TodoSqlite.ck notes for its decode loop
+(docs/stdlib/type_collections.md · "What is pending design"). The genuinely
+locked language doing the structural work is: list *patterns* (`[x, ..rest]`),
+`match`, value-level `==`, and `+` over the `String`/`EmptyString` split. This is
+the corpus convention — show what a real parser looks like, and flag the parts
+the stdlib has not yet nailed down — not a claim these names are final.
+"""
+
+/// <summary>The ways a route pattern can be malformed. Mirrors the parser diagnostics of docs/http-routing.md.</summary>
+// `composes Error` contributes the `hint`/`site`/`stacktrace`/`cause` header to
+// every variant, so variants are bare unless a payload is caller-actionable
+// (docs/types.md · "Error variant shape: bare by default"). `UnknownType` keeps
+// the offending type name as a payload because a caller can act on it (the test
+// in Main.ck matches it); `Malformed` and `GreedyNotLast` are bare — the detail
+// lives in the mandatory `hint`. These are RETURNED, never raised (docs/errors.md).
+data RouteErr composes Error {
+  Malformed,            // E0701 — bad segment, stray/unbalanced brace, empty name, trailing slash
+  GreedyNotLast,        // E0702 — a greedy modifier (`+`/`*`) appears before the final segment
+  UnknownType(String),  // E0703 — a `{name: Type}` whose type is not a built-in; payload = the type name
+}
+
+/// <summary>Parse a route pattern into its typed AST.</summary>
+/// <param name="pattern">The route pattern, e.g. `/api/users/{id: Int}`. Must begin with `/`. The non-empty `String` type already excludes the empty pattern at the call site.</param>
+/// <returns>The parsed `Route::Route`.</returns>
+/// <raises name="RouteErr::Malformed">When the pattern does not begin with `/`, contains an empty segment (`//` or a trailing `/`), has an unbalanced brace, or names an empty placeholder.</raises>
+/// <raises name="RouteErr::GreedyNotLast">When a `+` or `*` modifier appears in a segment that is not the last.</raises>
+/// <raises name="RouteErr::UnknownType">When a placeholder names a type outside the built-in set (String, Int, Bool, UUID).</raises>
+fn parse(pattern: String) -> Route::Route or RouteErr

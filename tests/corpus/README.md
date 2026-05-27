@@ -52,6 +52,34 @@ Current apps:
   (`Main` → `TaskStore` → `Sql` → embedded SQLite) and on a single in-memory
   mock in tests — the test path needs no wiring at all, and a different
   environment swaps backends by writing a different `config.{env}.ck`.
+- `route/` — a parser for HTTP route patterns (`/api/users/{id: Int}/files/{path:
+  String+}`) into the typed `Route` AST of [http-routing.md](../../docs/http-routing.md).
+  The first corpus app built from **regular modules**, so the first to show the
+  header/impl split (`.ckh` + `.ck`), the mandatory `"""..."""` prose block, and
+  `<raises>` docstrings (modules.md). Three modules plus a config:
+  - `Route.ckh` / `Route.ck` — the **AST**: `Route`, `Segment` (`Literal` /
+    `Placeholder`), `Modifier`, `TypeRef`, all lifted from http-routing.md's
+    grammar, plus a pure `show_route` renderer. The `.ckh` declares the public
+    types and signatures; the `.ck` holds the bodies. Pure: no effects.
+  - `Parser.ckh` / `Parser.ck` — the **parser**: `parse(pattern) -> Route or
+    RouteErr`, a recursive descent over `List<Char>`. Malformed patterns are
+    *returned* errors (`RouteErr::Malformed` / `GreedyNotLast` / `UnknownType`,
+    mirroring http-routing.md's E0701/E0702/E0703), never raised — so no `Panic`,
+    no `catch`. It flags the two still-sketched string primitives it leans on
+    (`String.chars` / `String::from_chars`) as PROVISIONAL, the same way `todo/`
+    flags the pending `Map`/`List` ops.
+  - `Main.ck` — the **app**: an entry `actor Main` that parses a few patterns and
+    logs each outcome via `Log` (named as an interface; bound below), plus pure
+    parser tests that assert whole ASTs by value (`composes Equals`) and match the
+    returned errors. The test path touches no effect at all.
+  - `config.dev.ck` — the **resolution** `Log <- StdoutLog`. No `.env`
+    (`LOG_LEVEL` defaults to `info`); `Route`/`Parser` are pure, so nothing else
+    needs binding.
+
+  The complement to the other two: greeter/ *consumes* a stdlib effect and todo/
+  *authors* one, while route/ is mostly **pure logic** — its modules declare no
+  effects — and it is the only app whose public surface is plain `fn`s and types,
+  which is why it is the one that needs header files.
 
 These are **not** parser fixtures, even though they live under `tests/`:
 

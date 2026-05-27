@@ -84,6 +84,8 @@ Once the parser cascade closes, the next slices move down the pipeline into the 
 | Type system | (`05-type-system.md`, not yet scaffolded) | blocked on linear types (todo #6) |
 | Effect graph | (`06-effect-graph.md`, not yet scaffolded) | blocked on `Async` (todo #3) and standard effect contracts (todo #7) |
 | Runtime / interpreter | [runtime/README.md](runtime/README.md) | scaffolded — built **test-runner-first**; executor slices (R1–R7) gated only on front-end co-evolution, floor slices (R8+) blocked on actor kinds (todo #1) |
+| Memory subsystem | [memory-model/README.md](memory-model/README.md) | scaffolded — cross-cutting (M1–M7). Arena core co-lands with the runtime floor (R8); buffers are contract-locked ([type_buffer.md](../stdlib/type_buffer.md)); capabilities/spans/determinism are proposals feeding the ownership-model pass (todo #6, #9) |
+| Test runner | [runtime-testing/README.md](runtime-testing/README.md) | scaffolded — the harness side of the [compiler-level-testing](../compiler-level-testing.md) contract (T1–T8). The snapshot harness has shipped; `# tests` evaluation + trap reconciliation (T1) co-lands with R1, mocked-effect tests (T4) with R6, runtime/memory inspection (T5) with R8 + M-slices |
 
 The runtime stage is sequenced **test-runner-first**: its first slice is the smallest engine that executes one `test fn` and emits a `MetaStream` the harness can assert on, and each later slice widens what that runner can execute (pure eval → mocked effects → native leaf → the floor → upcalls). The forced order and the per-slice front-end prerequisites are written out in [runtime/README.md](runtime/README.md). This puts an executing test — and a growing corpus — ahead of the floor machinery rather than behind it.
 

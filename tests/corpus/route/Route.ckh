@@ -1,0 +1,97 @@
+// Route — the header (public API) of the route-AST module: what a parsed HTTP
+// route *is*, as typed data the rest of a system consumes.
+//
+// This is the third corpus app and the first to show a **regular module** — one
+// whose public surface is `fn`s and types, not an `actor`/`effect`/`trait`.
+// Regular modules come in two files (docs/modules.md · "Two files per regular
+// module"): this `.ckh` header declares the public API (the mandatory `"""`
+// prose block, the type declarations in full, and the `fn` *signatures* with
+// their docstrings); the sibling `Route.ck` carries the bodies. greeter/ and
+// todo/ never needed a header — their public surfaces are self-specifying
+// (`actor`, `effect`, `provides`) — so the header/impl split appears here first.
+//
+// The AST itself is lifted verbatim from docs/http-routing.md · "The route
+// parser": `record Route`, `data Segment { Literal, Placeholder }`, and
+// `data Modifier`. That doc's whole argument is that a route is *structured
+// data, not a string* — four consumers (the compiler, the OpenAPI emitter, the
+// editor's endpoint inspector, AI tooling) need its structure, so it deserves a
+// typed contract. This module is that contract; `Parser.ck` is one producer of
+// it. Every construct is traceable to the design docs (cited inline); this file
+// invents nothing. It is reference material, not a parser fixture.
+
+mod Route
+
+"""
+The typed AST for an HTTP route pattern such as `/api/users/{id: Int}/files/{path: String+}`.
+
+A `Route` is a list of `Segment`s. A segment is either a `Literal` (matches one
+fixed path component) or a `Placeholder` (a `{name}` variable, optionally typed
+and modified). This is the structure four independent consumers share — the
+compiler that checks placeholder/slot bindings, the OpenAPI emitter, the editor's
+endpoint inspector, and AI tooling — exactly the argument for language-level
+routing in docs/http-routing.md.
+
+This module is pure: it holds the data and one `show_route` renderer that prints
+an AST back to its canonical pattern string. It does *not* parse strings (that is
+`Parser.ck`) and it does *not* match concrete request paths or convert typed
+segments — `FromPathSegment`-based conversion happens at runtime dispatch and is
+out of scope here (docs/http-routing.md · "Typed segments" and "Runtime dispatch").
+
+Every declared type `composes Equals` so callers and tests can compare ASTs by
+value (auto-derived field-by-field equality — docs/records.md).
+"""
+
+/// <summary>Which built-in type a typed placeholder parses its segment as.</summary>
+// The built-in set named in docs/http-routing.md · "Typed segments — the
+// FromPathSegment trait": String (the identity / default), Int, Bool, UUID. A
+// `{name}` with no `: Type` defaults to `String` (docs/http-routing.md · grammar
+// table). User-defined placeholder types are a real feature in the design — any
+// type with a `FromPathSegment` impl — but enumerating them needs the trait
+// registry the standalone parser does not have, so this closed set is what the
+// parser validates; an unknown name is `RouteErr::UnknownType` (see Parser.ckh).
+data TypeRef composes Equals {
+  String,
+  Int,
+  Bool,
+  UUID,
+}
+
+/// <summary>How many path segments a placeholder consumes.</summary>
+// Verbatim from docs/http-routing.md · "Modifiers": no modifier = exactly one
+// segment; `?` = zero-or-one; `+` = one-or-more (greedy); `*` = zero-or-more
+// (greedy). Greedy modifiers (`OneOrMore`, `ZeroOrMore`) may appear only in the
+// final segment — a rule the parser enforces (E0702; see Parser.ck).
+data Modifier composes Equals {
+  One,
+  Optional,
+  OneOrMore,
+  ZeroOrMore,
+}
+
+/// <summary>One path component: a fixed literal or a `{name}` placeholder.</summary>
+// The two-variant shape from docs/http-routing.md · "The route parser". The
+// anonymous wildcards `*` and `**` are *sugar* (that doc's grammar table), so
+// they carry no variant of their own: the parser desugars `*` to
+// `Placeholder { name: "_", ty: String, modifier: One }` and `**` to the same
+// with `OneOrMore`. `Literal`/`Placeholder` are named-field variants
+// (docs/types.md · "Named" variant shape).
+data Segment composes Equals {
+  Literal     { value: String },
+  Placeholder { name: String, ty: TypeRef, modifier: Modifier },
+}
+
+/// <summary>A parsed route: its ordered segments.</summary>
+// `record Route { segments: List<Segment> }`, verbatim from
+// docs/http-routing.md. The empty list is the root route `"/"`.
+record Route composes Equals {
+  segments: List<Segment>,
+}
+
+/// <summary>Render a parsed route back to its canonical pattern string.</summary>
+/// <param name="r">The route AST to render.</param>
+/// <returns>The canonical pattern, e.g. `/api/users/{id: Int}`. Wildcards render in their desugared `{_}` / `{_+}` form, and the default `String` type is omitted.</returns>
+// Pure and total — it cannot fail, so there is no `or` in the return and no
+// `<raises>` (docs/modules.md · docstring tags). It is the inverse of
+// `Parser::parse` for well-formed input: `show_route(parse(p))` yields `p` in
+// canonical form, which the round-trip test in Main.ck asserts.
+fn show_route(r: Route) -> String

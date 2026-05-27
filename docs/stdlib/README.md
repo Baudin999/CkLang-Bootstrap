@@ -62,6 +62,7 @@ The standard type set is committed by name and rough role (see [../types.md](../
 | `String`, `EmptyString` | Locked | [type_strings.md](type_strings.md) | Text; structurally non-empty `String`, empty case as its own type. |
 | `Bytes` | Sketched | [type_strings.md](type_strings.md#bytes) | Immutable byte sequence. |
 | `List<T>`, `Map<K,V>`, `Set<T>`, `Tuple<…>` | Locked (existence) | [type_collections.md](type_collections.md) | Generic built-in containers. |
+| `Buffer<T>`, `StringBuf` | Locked | [type_buffer.md](type_buffer.md) | Mutable builders; `freeze` into an immutable `List<T>` / `String`. |
 | `Path` | Locked (role) | [type_path.md](type_path.md) | File-system path values. |
 | `Duration` | Locked (core) | [type_duration.md](type_duration.md) | A length of time; signed, affine arithmetic, overflow traps. |
 | `Instant` | Locked (core) | [type_instant.md](type_instant.md) | A point on the wall clock. Returned by `Time::now()`. |
@@ -88,7 +89,7 @@ Per [../../todo.md](../../todo.md), several items here will be locked in the sta
 - `Async` operation set.
 - `Future<T>` return-type-per-lifetime mapping.
 - ~~The `Db` question~~ — resolved as [`Sql`](effect_sql.md) (2026-05-24).
-- Tuple literal syntax and `StringBuf` shape (types.md:247).
+- Tuple literal syntax (types.md:247). (`StringBuf` shape — done, 2026-05-27: locked as a buffer in [type_buffer.md](type_buffer.md).)
 - Stdlib scope decision (open question #9).
 
 Each item lands by writing the locked surface into this directory's per-item doc and removing the **Pending** / **Sketched** banner from that file's header. The status table above is updated in the same change. The corresponding entry in `open-questions.md` or `todo.md` is closed out.
