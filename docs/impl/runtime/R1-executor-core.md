@@ -1,15 +1,16 @@
-# R1 — Executor core
+# Executor core (eval in a behavior)
 
 | | |
 |---|---|
-| **Phase** | A — the executor (R1–R5): get tests running |
+| **Phase** | B — the test actor (order 2): get tests running |
+| **Order** | 2 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | — (first runtime slice) |
-| **Front-end prerequisite** | name-resolution + type-check for primitives and operators only |
+| **Depends on** | [Substrate & supervisor](substrate-and-supervisor.md) (order 1) |
+| **Front-end prerequisite** | name-resolution for primitives and operators (type-check deferred — see [README · bootstrap-branch note](README.md#the-ordering-is-forced)) |
 | **Global slice #** | assigned at landing (see [README · integration](README.md#how-this-integrates-with-slicesmd)) |
 | **Landed-mechanics doc** | `00-executor.md` (written when this slice lands) |
 
-The smallest executable vertical in the [runtime slice cascade](README.md#the-slice-cascade): enough engine to run one `test fn` and emit a [`MetaStream`](../../meta-substrate.md) the [test harness](../../compiler-level-testing.md) can assert on. Every later slice widens what this runner can execute.
+The second slice of the [floor-first cascade](README.md#the-slice-cascade): the substrate ([order 1](substrate-and-supervisor.md)) already spawns an actor and runs a trivial behavior; this slice makes that **behavior evaluate a `test fn`** and emit a [`MetaStream`](../../meta-substrate.md) the [test harness](../../compiler-level-testing.md) can assert on. This is the old executor-core content, now living *inside an actor's behavior* rather than as a standalone tree-walker. Every later slice widens what a behavior can execute.
 
 ## Goal
 

@@ -1,23 +1,24 @@
-# R8 — The floor
+# The rest of the floor — multi-actor messaging
 
 | | |
 |---|---|
-| **Phase** | D — the floor (R8–R10): concurrency |
+| **Phase** | E — concurrency & supervision (order 10) |
+| **Order** | 10 (with [R10 — as-if optimizer](R10-as-if-optimizer.md)) |
 | **Status** | 🚫 blocked on an open design item |
-| **Depends on** | [R7 — Native leaf](R7-native-leaf.md) |
-| **Front-end prerequisite** | `actor` declarations + `spawn` / `send` / `receive` typing |
+| **Depends on** | [R7 — Native leaf](R7-native-leaf.md); the [substrate](substrate-and-supervisor.md) (order 1) |
+| **Front-end prerequisite** | `actor` declarations + user-facing `spawn` / `send` / `receive` typing |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `03-the-floor.md` |
 
-**The big bang of the cascade.** The smallest concurrent program drags in scheduler, mailbox, transport, and arena-on-`send` together — they are mutually recursive and cannot be sliced finer (see [runtime.md · the native floor](../../runtime.md#the-native-floor)). Part of the [runtime slice cascade](README.md#the-slice-cascade).
+The [substrate slice](substrate-and-supervisor.md) (order 1) already landed the floor's *basics* — single carrier, shared event loop, one mailbox, a safe arena, and the supervisor's spawn/reclaim mechanism. **This slice adds the rest:** `send` / `receive` *between user actors* and ownership-on-`send` transport (the concurrency the substrate's single-child-at-a-time loop did not need). See [runtime.md · the native floor](../../runtime.md#the-native-floor). Part of the [runtime slice cascade](README.md#the-slice-cascade).
 
 ## Goal
 
-A **minimal** floor: single carrier, one mailbox impl, round-robin scheduler, arena alloc + ownership-on-`send` transport; one actor's `spawn` / `send` / `receive`. Keep it minimal — no work-stealing, no multi-carrier (those arrive in [R10](R10-as-if-optimizer.md)).
+Multi-actor messaging on the minimal floor: two user actors `send` typed messages and `receive` them, with ownership-on-`send` transport moving an owned value between arenas. Keep it minimal — no work-stealing, no multi-carrier (those arrive with [R10](R10-as-if-optimizer.md), the same order).
 
 ## Gating fixture
 
-`meta_emits_actor_spawn` (`ActorSpawn`) + `MessageSent` / `MessageReceived`. This is where `trap`'s any-order rule first earns its keep.
+`MessageSent` / `MessageReceived` **between two user actors**. This is where `trap`'s any-order rule first earns its keep (the substrate's single-actor stream was totally ordered).
 
 ## Mechanism status
 
@@ -25,14 +26,14 @@ The floor *machinery* is design-locked: the floor in [runtime.md](../../runtime.
 
 ## Blocked on
 
-The **`spawn` surface** — what `Type::spawn()` returns to the caller — is open ([todo #1](../../../todo.md)). The slice is blocked **there**, not on the engine.
+The **user-facing `spawn` surface** — what `Type::spawn()` returns to the caller, and the `ActorId<T>` handle a sender holds — is open ([todo #1](../../../todo.md), [todo #2](../../../todo.md)). The substrate sidestepped this by spawning runtime-internally; *user-actor* messaging cannot — a sender needs a handle. The slice is blocked **there**, not on the engine.
 
 ## Scope
 
-- **In:** single-carrier scheduler, one mailbox, arena + ownership-on-`send`, one actor's `spawn` / `send` / `receive`.
-- **Out:** lifetimes & supervision (R9); the as-if optimizer + multi-carrier (R10).
+- **In:** user-actor `send` / `receive`, ownership-on-`send` transport between arenas, `ActorId<T>` handles.
+- **Out:** the floor basics already in the [substrate](substrate-and-supervisor.md) (order 1); lifetimes & supervision restart (order 9 / [R9](R9-lifetimes-supervision.md)); the as-if optimizer + multi-carrier ([R10](R10-as-if-optimizer.md)).
 
 ## Open questions / to refine
 
-- Resolve the `spawn` return surface ([todo #1](../../../todo.md)) before this can move 🚫 → ⬜.
+- Resolve the user-facing `spawn` return surface + `ActorId<T>` ([todo #1](../../../todo.md), [todo #2](../../../todo.md)) before this can move 🚫 → ⬜.
 - _(refine here)_

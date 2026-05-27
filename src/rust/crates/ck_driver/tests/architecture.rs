@@ -76,6 +76,12 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
         ],
     ),
     ("ck_resolve", &["ck_diag", "ck_hir", "ck_span", "ck_syntax"]),
+    // The runtime floor (order 1): root supervisor, single-carrier event loop,
+    // safe arena, MetaStream, RuntimeState. std-only by design — it spawns a
+    // built-in behavior, not an evaluated `test fn`, so it has no front-end deps
+    // yet; behavior evaluation (order 2) adds ck_hir via ck_eval. See
+    // docs/impl/runtime/substrate-and-supervisor.md.
+    ("ck_rt", &[]),
     ("ck_span", &[]),
     ("ck_syntax", &["ck_lex", "ck_span"]),
     ("ck_types", &["ck_diag", "ck_hir", "ck_span"]),

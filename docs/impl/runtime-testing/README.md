@@ -26,7 +26,7 @@ This is why the runner co-evolves with both the [executor](../runtime/README.md)
 
 ## Built test-runner-first — and the runner already half-exists
 
-The [runtime is built test-runner-first](../runtime/README.md#why-test-runner-first): the smallest executable vertical comes first and every later slice widens it. The runner is the *other side* of that methodology — and unlike the executor it has **already shipped in snapshot form**:
+The [runtime is built test-runner-first](../runtime/README.md#still-test-runner-first): the smallest executable vertical comes first and every later slice widens it. The runner is the *other side* of that methodology — and unlike the executor it has **already shipped in snapshot form**:
 
 - [`ck_cktest`](../../../src/rust/crates/ck_cktest/src/lib.rs) parses a `.cktest` file into a **page-VFS**, a verbatim-preserved `# tests` block, and `# expected: tokens|cst|diagnostics` snapshot sections.
 - [`ck_driver`'s conformance test](../../../src/rust/crates/ck_driver/tests/conformance.rs) walks `tests/`, runs lex → parse → resolve over every page, and asserts the rendered output matches the snapshots byte-for-byte (or rewrites them under `CK_BLESS=1`).

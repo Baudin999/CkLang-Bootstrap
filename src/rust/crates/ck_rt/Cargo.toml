@@ -1,0 +1,17 @@
+[package]
+name = "ck_rt"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The floor: the root supervisor, the single-carrier event loop, the safe arena
+# stand-in, the `MetaStream`, and the `RuntimeState`. Order 1 is HIR-independent —
+# it spawns a built-in behavior, not an evaluated `test fn` body — so it has no
+# front-end dependency yet. Behavior evaluation (order 2, in `ck_eval`) is what
+# adds `ck_hir`. See docs/impl/runtime/substrate-and-supervisor.md.
+
+[lints]
+workspace = true
