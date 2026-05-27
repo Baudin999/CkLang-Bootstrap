@@ -20,6 +20,7 @@ use std::fmt;
 use ck_diag::render as render_diag;
 use ck_hir::Interner;
 use ck_lex::{lex, render_tokens};
+use ck_load::MemFs;
 use ck_parser::parse as parse_source;
 use ck_resolve::{ModuleSource, collect_module, collect_project_effects};
 use ck_span::FileId;
@@ -234,6 +235,18 @@ fn canonicalize_body(s: &str) -> String {
     }
 }
 
+/// Build an in-memory filesystem from a fixture's pages — the **page
+/// pre-processor**. Each `# page: <path>` block becomes one file the module
+/// loader reads through [`ck_load::FileSystem`], so a fixture exercises the
+/// very same discovery / pairing / merge code a real on-disk build runs.
+#[must_use]
+pub fn fs_from_pages(test: &CkTest) -> MemFs {
+    test.pages
+        .iter()
+        .map(|p| (p.path.clone(), p.source.clone()))
+        .collect()
+}
+
 /// Render-output of one fixture, sectioned to mirror the `# expected:`
 /// shape.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -417,6 +430,20 @@ mod tests {
         assert_eq!(test.pages[0].source, "foo\n");
         assert!(test.expected.is_empty());
         assert!(test.tests_block.is_none());
+    }
+
+    #[test]
+    fn fs_from_pages_exposes_each_page_as_a_file() {
+        use ck_load::FileSystem;
+        use std::path::Path;
+        // A two-file module: header + impl as two pages. The pre-processor
+        // turns them into the in-memory FS the loader pairs and merges.
+        let src = "# page: /src/Foo.ckh\n\nmod Foo\n\n# page: /src/Foo.ck\n\nmod Foo\n";
+        let test = parse(src).unwrap();
+        let fs = fs_from_pages(&test);
+        assert_eq!(fs.len(), 2);
+        assert_eq!(fs.read(Path::new("/src/Foo.ckh")).unwrap(), "mod Foo\n");
+        assert_eq!(fs.read(Path::new("/src/Foo.ck")).unwrap(), "mod Foo\n");
     }
 
     #[test]

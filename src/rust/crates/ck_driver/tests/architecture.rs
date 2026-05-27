@@ -35,6 +35,7 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_diag",
             "ck_hir",
             "ck_lex",
+            "ck_load",
             "ck_parser",
             "ck_resolve",
             "ck_span",
@@ -53,6 +54,10 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ("ck_highlight", &["ck_lex", "ck_span"]),
     ("ck_hir", &["ck_span"]),
     ("ck_lex", &["ck_diag", "ck_span"]),
+    // Filesystem abstraction for the module loader; std-only by design — the
+    // loader reads through it instead of `std::fs`, so disk vs. memory is one
+    // trait with two impls. See docs/impl/module-system/README.md.
+    ("ck_load", &[]),
     ("ck_parser", &["ck_diag", "ck_lex", "ck_span", "ck_syntax"]),
     (
         "ck_playground",

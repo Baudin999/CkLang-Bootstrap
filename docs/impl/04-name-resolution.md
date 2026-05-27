@@ -9,19 +9,21 @@ Detailed type inference, constraint solving, and effect-row checking are out of 
 ## Where it sits
 
 ```
-… → Parser → AST → Effect-Uniqueness (project-global) → Name Resolution → Type Checker → …
+… → Parser → AST → Loader + Linker → Effect-Uniqueness (project-global) → Name Resolution → Type Checker → …
 ```
 
 The resolver consumes the AST and emits a HIR in which every reference carries a typed handle (`ModuleId`, `TypeId`, `EffectId` + `OpId`, `FnId`, `ConstId`, `FieldId`, `LocalId`). Subsequent passes work in terms of handles, not strings; source spans ride along on every reference. The [runtime](runtime/README.md) executor only ever evaluates what this stage (and the type checker after it) can already produce typed HIR for — so the resolver widens in lockstep with what the runtime needs to run.
 
 ## Two-pass shape
 
+Both passes run over the linked module set the [loader/linker](module-system/README.md) produces — discovery, `.ckh`/`.ck` pairing, the project-global module table, and the dependency graph (with cycle detection, E0601).
+
 1. **The effect-uniqueness pass** — front-loaded, project-global, runs before per-module resolution. Slice [N2](resolution/N2-effect-uniqueness.md); emits **E0501** on a duplicate `effect Name`.
 2. **Per-module resolution** — for each module's header and impl, resolve every identifier reference to a declaration. Slices [N3](resolution/N3-local-scope-resolution.md) (local/item scopes) and [N4](resolution/N4-qualified-paths.md) (cross-module paths), built on the HIR + symbol table from [N1](resolution/N1-hir-symbol-table.md), cross-checked by [N5](resolution/N5-header-impl-matching.md).
 
 ## The slice cascade
 
-Five slices, global **#30–#34**. The full table with gating fixtures lives in [resolution/README.md](resolution/README.md#the-slice-cascade):
+Five slices. N1 (**#30**) and N2 (**#31**) have landed; N3–N5 take their global numbers at landing, since the [module loader/linker](module-system/README.md) interleaves (L1–L3 before N3, L4–L5 before N4). The full table with gating fixtures lives in [resolution/README.md](resolution/README.md#the-slice-cascade):
 
 | # | Slice | Spec |
 |---|---|---|

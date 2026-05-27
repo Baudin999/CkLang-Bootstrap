@@ -24,6 +24,7 @@ For the per-slice index — which slices have landed, which are pending, which a
 | 01 | [front-end.md](01-front-end.md) | scaffolded | Pipeline overview, host language, workspace layout, build system, quality gates | — |
 | 02 | [lexer.md](02-lexer.md) | scaffolded | Tokens, `Span` with arithmetic, trivia, error tokens, lexer modes | minor — path-pattern mode if item 8 lifts routes language-level |
 | 03 | [parser.md](03-parser.md) | scaffolded | Predictive recursive descent, CST production, error recovery, AST projection, lookahead rules, sync sets | partial — `impl` / `actor` / route productions ship as placeholders until items 1, 4, 8 land |
+| L | [module-system/](module-system/README.md) | scaffolded | Module **loader** (root + manifest, discovery, `.ckh`/`.ck` pairing) + **linker** (project-global module table, dependency graph + cycles); reads between the parser and the front-loaded effect-uniqueness pass (N2, which builds the effect table) | package *acquisition* deferred (links local paths); manifest schema to confirm |
 | 04 | [name-resolution.md](04-name-resolution.md) → [resolution/](resolution/README.md) | scaffolded | Overview + the N1–N5 slice cascade: scopes, module paths, the front-loaded effect-uniqueness pass (E0501), forward references, method-call sugar | — (open items remain in body but none gate the scaffold) |
 | 05 | type-system.md | blocked | Inference, the constraint algebra, type narrowing from `assert`, panic-payload propagation | item 6 (linear types) |
 | 06 | effect-graph.md | blocked | Provider DI resolution, project-global effect uniqueness, effect-row checking | items 3 (Async), 7 (standard effect contracts) |
@@ -34,7 +35,7 @@ For the per-slice index — which slices have landed, which are pending, which a
 | 11 | editor-shell.md | blocked | egui as `Render` provider, source-editor widget, panel composition, the canonical editor's `.ck` sources | requires 01–08 |
 | 12 | lsp.md | blocked | LSP server as a thin adapter over the compiler library | requires 01–08 |
 
-Numbering reflects intended reading order, not implementation order. The list is not closed — entries will be added or merged as the design lands.
+Numbering reflects intended reading order, not implementation order. The list is not closed — entries will be added or merged as the design lands. The lettered entry (**L**) is the module loader/linker, inserted in reading order between the parser (03) and name resolution (04) without renumbering the existing front-end docs.
 
 ## How docs in this directory should be written
 

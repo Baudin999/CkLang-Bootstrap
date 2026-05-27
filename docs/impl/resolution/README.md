@@ -21,21 +21,21 @@ Same as [../slices.md](../slices.md): ✅ landed · ⏳ in progress · ⬜ not s
 
 ## The slice cascade
 
-Slices are local to this stage (`N1…N5`). Global slice numbers (the `slices.md` index) attach at landing; because name resolution is the next stage and nothing reorders before it, its global numbers are already assignable (**#30–#34**).
+Slices are local to this stage (`N1…N5`). Global slice numbers (the `slices.md` index) attach at landing, in landing order. N1 (**#30**) and N2 (**#31**) have landed; the [module loader/linker](../module-system/README.md) interleaves here (L1–L3 land before N3, L4–L5 before N4), so N3–N5 take their global numbers as they land rather than being pre-assigned.
 
 | # | Slice | What it lands | Gating fixture — the diagnostic that fires | Global # | Status |
 |---|---|---|---|---|---|
 | [**N1**](N1-hir-symbol-table.md) | HIR + handle interner + symbol table | HIR node shape; the handle interner (`ModuleId`/`TypeId`/`TraitId`/`FnId`/`ConstId`/`FieldId`/`EffectId`+`OpId`/`LocalId`); per-module symbol table built before any body resolves (enables unrestricted intra-module forward refs) | a record/data/fn/const module builds a complete symbol table; a duplicate top-level name is rejected | #30 | ✅ |
 | [**N2**](N2-effect-uniqueness.md) | Effect-uniqueness pass | the front-loaded, project-global pass: collect every `effect Name` in the dependency closure into a `ProjectEffectTable`; pure duplicate detection, independent of provider binding | a duplicate `effect Name` across the closure fires **E0501** naming both locations | #31 | ✅ |
-| [**N3**](N3-local-scope-resolution.md) | Local & item scope resolution | `let` / params / pattern / match-arm / lambda / `for` binders → `LocalId`; the block + item scope levels; body references resolve | a reference resolves to the right binder; an unknown identifier is diagnosed; the shadowing rule applies | #32 | ⬜ |
-| [**N4**](N4-qualified-paths.md) | Module & cross-module paths | `Foo::Bar::baz` segment narrowing, kind-checking (type vs value position), private-from-outside, module-cycle detection | wrong-kind → **E0303**; private access → **E0302**; module cycle → **E0601** | #33 | ⬜ |
-| [**N5**](N5-header-impl-matching.md) | Header/impl matching | cross-check `Name.ckh` against `Name.ck` | missing impl → **E0401**; impl-public without header → **E0402**; signature mismatch → **E0403** | #34 | ⬜ |
+| [**N3**](N3-local-scope-resolution.md) | Local & item scope resolution | `let` / params / pattern / match-arm / lambda / `for` binders → `LocalId`; the block + item scope levels; body references resolve | a reference resolves to the right binder; an unknown identifier is diagnosed; the shadowing rule applies | at landing | ⬜ |
+| [**N4**](N4-qualified-paths.md) | Module & cross-module paths | `Foo::Bar::baz` segment narrowing, kind-checking (type vs value position), private-from-outside, module-cycle detection | wrong-kind → **E0303**; private access → **E0302**; module cycle → **E0601** | at landing | ⬜ |
+| [**N5**](N5-header-impl-matching.md) | Header/impl matching | cross-check `Name.ckh` against `Name.ck` | missing impl → **E0401**; impl-public without header → **E0402**; signature mismatch → **E0403** | at landing | ⬜ |
 
 Each row's `#` links to that slice's **refinable spec file** (`N1-*.md` … `N5-*.md`): its goal, gating fixture, what it produces, dependency, and open questions, grown before and as the slice lands. This table stays the index.
 
-N1's gating fixture is met — `collect_module` builds the flat per-module symbol table and rejects duplicates with [E0304](../08-diagnostics.md#registry). One scoped sub-step remains: the **header/impl merge** (a `.ckh` public declaration sharing one symbol with its `.ck` body via `ModuleScope::lookup_mut`) is unreachable until a two-file module loader exists, so it follows that loader rather than blocking N1. See [N1 · the per-module symbol table](N1-hir-symbol-table.md#the-per-module-symbol-table).
+N1's gating fixture is met — `collect_module` builds the flat per-module symbol table and rejects duplicates with [E0304](../08-diagnostics.md#registry). One scoped sub-step remains: the **header/impl merge** (a `.ckh` public declaration sharing one symbol with its `.ck` body via `ModuleScope::lookup_mut`) is unreachable until the two-file module loader exists ([loader L3](../module-system/README.md)), so it follows that loader rather than blocking N1. See [N1 · the per-module symbol table](N1-hir-symbol-table.md#the-per-module-symbol-table).
 
-N2's gating fixture is met — `collect_project_effects` builds the `ProjectEffectTable` over the supplied module set and emits [E0501](../08-diagnostics.md#registry) on a recurring effect name. The pass is loader-agnostic (it needs the module *set*, not a dependency *order*), so it landed ahead of the module loader; see [N2 · Landed](N2-effect-uniqueness.md#landed). **N3 (local & item scope resolution) is next.**
+N2's gating fixture is met — `collect_project_effects` builds the `ProjectEffectTable` over the supplied module set and emits [E0501](../08-diagnostics.md#registry) on a recurring effect name. The pass is loader-agnostic (it needs the module *set*, not a dependency *order*), so it landed ahead of the [module loader](../module-system/README.md); see [N2 · Landed](N2-effect-uniqueness.md#landed). **Next is the module loader (L1–L3), which produces the merged module scope N3 resolves into; N3 (local & item scope resolution) follows it.**
 
 ## What's locked
 
@@ -95,7 +95,7 @@ For an identifier reference inside a module, lookup walks inner-to-outer:
 | 5 | **Stdlib** | Names from the standard library. Always visible without import. |
 | 6 | **Primitives** | `Int`, `String`, `EmptyString`, `Bool`, `Nothing`, `List`, `Map`, etc. Always visible. |
 
-Shadowing of stdlib or primitives is a compile error. Same-scope shadowing inside nested block scopes follows the design decision once locked — it is resolved in slice [N3](N3-local-scope-resolution.md) (currently open in the user feedback loop).
+Shadowing of stdlib or primitives is a compile error. The rest of the rule is **locked** (2026-05-27, slice [N3](N3-local-scope-resolution.md#the-shadowing-rule)): a same-scope duplicate binder is an error (**E03xx**), but an inner scope may shadow an enclosing block / item / module binder — lexically-closest-wins, with **no** compiler diagnostic. Discouraging that legal shadow is a style-lint concern, not a compiler one.
 
 ### Cross-module references
 
@@ -123,7 +123,7 @@ After `Name.ckh` and `Name.ck` have each resolved independently, the resolver cr
 
 Forward references **within a module** are unrestricted: a function may reference a record declared later in the same file. The resolver builds a complete symbol table for the module's header and impl before resolving any reference body — this is the symbol-table half of slice [N1](N1-hir-symbol-table.md).
 
-Forward references **across modules** are restricted to the dependency DAG. Cycles between modules are **E0601 module cycle** (code TBD) naming the full cycle.
+Forward references **across modules** are restricted to the dependency DAG. Module cycles are detected upstream, when the [linker](../module-system/README.md) builds the dependency graph — **E0601** ([loader L5](../module-system/README.md)) names the full cycle — so N4 resolves paths against an already-acyclic graph.
 
 ### Method-call sugar
 
@@ -154,7 +154,7 @@ Every handle resolves through a stable interner; equal handles compare equal in 
 
 ## Open questions
 
-- Shadowing rules at scope boundaries (same-scope shadowing: error or allow). Small design conversation; resolved in [N3](N3-local-scope-resolution.md).
+- ~~Shadowing rules at scope boundaries~~ — **resolved 2026-05-27** ([N3 · the shadowing rule](N3-local-scope-resolution.md#the-shadowing-rule)): same-scope duplicate → error; inner-scope shadow of an enclosing binder → allowed, silent at the compiler. A separate **style-lint layer** (its severity model an [open thread](N3-local-scope-resolution.md#why-nested-shadowing-is-silent-at-the-compiler), to reconcile with the locked no-warnings principle) is where a shadow would be flagged.
 - Capability / provider-binding algorithm — blocked on a dedicated design conversation; see [the two deferred walls](#the-two-deferred-walls).
 - Stdlib scope contents — gated on todo #7.
 - Cross-module visibility of `data` / `record` (graph-proximity vs flat) — open; surfaces in [N4](N4-qualified-paths.md).
@@ -162,4 +162,4 @@ Every handle resolves through a stable interner; equal handles compare equal in 
 
 ## How this integrates with `slices.md`
 
-This directory is the detail doc for the **name-resolution** stage of [../slices.md](../slices.md) — the role [03-parser.md](../03-parser.md) plays for the parser and [runtime/README.md](../runtime/README.md) plays for the executor. When a resolution slice lands: assign its global number in `slices.md` (the #30–#34 above), move its row to **Done** there, and point the row at the most specific anchor here or at the slice's `Nn-*.md` file. The `N1…N5` labels are this doc's internal sequence; they are not global slice numbers.
+This directory is the detail doc for the **name-resolution** stage of [../slices.md](../slices.md) — the role [03-parser.md](../03-parser.md) plays for the parser and [runtime/README.md](../runtime/README.md) plays for the executor. When a resolution slice lands: assign its global number in `slices.md` (in landing order — N1 took #30, N2 #31), move its row to **Done** there, and point the row at the most specific anchor here or at the slice's `Nn-*.md` file. The `N1…N5` labels are this doc's internal sequence; they are not global slice numbers.

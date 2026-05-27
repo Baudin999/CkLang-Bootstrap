@@ -7,7 +7,7 @@
 | **Depends on** | [N4](N4-qualified-paths.md) |
 | **Produces** | the `.ckh` ↔ `.ck` cross-check (E0401 / E0402 / E0403) |
 | **Parser prerequisite** | the two-file model — `Name.ckh` + `Name.ck` both parse (landed) |
-| **Global slice #** | #34 (assignable now) |
+| **Global slice #** | assigned at landing (the loader interleaves before N4/N5) |
 
 Closes per-module resolution: after `Name.ckh` and `Name.ck` each resolve independently, this slice cross-checks them per [header/impl matching](README.md#headerimpl-matching). Visibility is purely structural (header = public, impl = private), so this cross-check *is* the visibility contract.
 

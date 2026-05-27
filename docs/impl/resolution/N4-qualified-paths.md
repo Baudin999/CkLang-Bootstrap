@@ -5,9 +5,9 @@
 | **Phase** | Body resolution |
 | **Status** | ⬜ not started, design locked (one open item bounds it — see below) |
 | **Depends on** | [N3](N3-local-scope-resolution.md), [N1](N1-hir-symbol-table.md) |
-| **Produces** | qualified-path resolution; kind-checking; privacy; module-cycle detection |
+| **Produces** | qualified-path resolution; kind-checking; privacy |
 | **Parser prerequisite** | path expressions + turbofish (slices 10, 24, landed) |
-| **Global slice #** | #33 (assignable now) |
+| **Global slice #** | assigned at landing (the loader interleaves before N4) |
 
 Resolves every fully-qualified cross-module reference (`Net::Tcp::Socket`, `Parser::split::<Int>`) per the [cross-module rules](README.md#cross-module-references). No `use` imports exist, so every cross-module reference reaches here.
 
@@ -17,12 +17,12 @@ Split a `::` path, anchor its first segment to a visible top-level module, narro
 
 ## Gating fixture
 
-A wrong-kind reference (type-like in value position or vice versa) → **E0303**; a private impl-only declaration reached from outside → **E0302**; a module import cycle → **E0601** naming the full cycle; a valid qualified path resolves to the right handle.
+A wrong-kind reference (type-like in value position or vice versa) → **E0303**; a private impl-only declaration reached from outside → **E0302**; a valid qualified path resolves to the right handle. (Module cycles are caught upstream by the [linker](../module-system/README.md), **E0601**; N4 walks the acyclic graph.)
 
 ## Scope
 
-- **In:** `::` segment narrowing; kind-checking (type vs value position); structural privacy (E0302); unresolved-module (E0301); module-cycle detection (E0601).
-- **Out:** header/impl matching (N5); method-call sugar (deferred wall).
+- **In:** `::` segment narrowing; kind-checking (type vs value position); structural privacy (E0302); unresolved-module (E0301).
+- **Out:** module-cycle detection (E0601 — moved upstream to the [linker](../module-system/README.md)); header/impl matching (N5); method-call sugar (deferred wall).
 
 ## Blocked on
 

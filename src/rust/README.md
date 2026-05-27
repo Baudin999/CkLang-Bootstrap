@@ -24,6 +24,7 @@ src/rust/
     ├── ck_syntax/      CST nodes + AST projection         (stub)
     ├── ck_parser/      predictive recursive-descent parser (stub)
     ├── ck_resolve/     name resolution + effect uniqueness (stub)
+    ├── ck_load/        module loader: filesystem abstraction
     ├── ck_types/       type checker                        (stub)
     ├── ck_effects/     effect graph + provider DI          (stub)
     ├── ck_hir/         post-resolve, post-desugar HIR      (stub)
@@ -43,7 +44,8 @@ src/rust/
 | `ck_lex` | Hand-rolled, single-pass tokenizer. Produces `Token { kind, span }` and a separate diagnostic stream. Never fatally fails; invalid bytes become `SyntaxKind::Error`. | [02-lexer.md](../../docs/impl/02-lexer.md) |
 | `ck_syntax` | Lossless CST node types and the typed AST projection over the CST. | [03-parser.md](../../docs/impl/03-parser.md) |
 | `ck_parser` | Predictive recursive-descent parser. Builds the CST, attaches recoverable error nodes; the AST view sits on top. | [03-parser.md](../../docs/impl/03-parser.md) |
-| `ck_resolve` | Name resolution. Also hosts the project-global effect-uniqueness pass (E0501) that must run before per-module resolution. | [04-name-resolution.md](../../docs/impl/04-name-resolution.md) |
+| `ck_resolve` | Name resolution. Also hosts the project-global effect-uniqueness pass (E0501) that must run before per-module resolution, and (as it grows) the linker's pure-assembly module table + dependency graph. | [04-name-resolution.md](../../docs/impl/04-name-resolution.md) |
+| `ck_load` | Module loader. Owns the `FileSystem` abstraction (`MemFs` now; `DiskFs` with L1) the loader reads through, plus root/manifest discovery and `.ckh`/`.ck` pairing as those slices land. So resolution never touches `std::fs`. | [module-system/](../../docs/impl/module-system/README.md) |
 | `ck_types` | Type inference, constraint algebra, narrowing from `assert`, panic-payload propagation. | (05-type-system.md — blocked) |
 | `ck_effects` | Effect graph construction, provider DI resolution, effect-row checking. | (06-effect-graph.md — blocked) |
 | `ck_hir` | Post-resolution, post-desugar HIR. The shape the interpreter and codegen actually consume. | (lands with 04/05) |

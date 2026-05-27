@@ -1,0 +1,100 @@
+# Module system
+
+The loader and linker — the stage that turns a directory on disk into the linked, project-global tables that name resolution queries. It is the front-end stage between the [parser](../03-parser.md) and the [effect-uniqueness pass](../resolution/N2-effect-uniqueness.md) — the step every resolution doc so far has deferred to as "a future module loader." It has two halves:
+
+- the **loader** — *discovery*: find the build's units, walk their files, pair `.ckh` + `.ck`, parse, and assign each module its identity;
+- the **linker** — *assembly*: merge those parsed files into two of the project-global tables every later pass reads — the **module table** and the **module dependency graph**. (The third such table, the project-global **effect table**, is built not by the linker but by a distinct front-loaded pass, [N2](../resolution/N2-effect-uniqueness.md), which runs over this same linked module set — see [below](#the-tables-name-resolution-reads).)
+
+"Link against stdlib / packages / modules" is one operation: all three [unit kinds](../../modules.md#the-build-is-a-set-of-units) pour into the same tables. There is no second mechanism for library code — a package is just a project you depend on.
+
+## Where it sits
+
+```
+… → Parser → AST → Loader (discover · parse · pair)
+                 → Linker (module table · dep graph)
+                 → Effect-Uniqueness (N2, project-global · effect table)
+                 → Name Resolution (N3+) → …
+```
+
+The loader/linker runs once per build, before any per-module resolution. The effect-uniqueness pass ([N2](../resolution/N2-effect-uniqueness.md)) is a **distinct front-loaded pass, not part of the linker**: it runs over the linker's module set and builds the project-global effect table. It landed *ahead* of the loader precisely because it needs only the module *set*, not a dependency *order* ([N2 · Landed](../resolution/N2-effect-uniqueness.md#landed)) — folding it into the linker would misdescribe a pass that is deliberately loader-agnostic. Per-module resolution ([N3](../resolution/N3-local-scope-resolution.md)+) consumes the linker's tables and the effect table together.
+
+## What's locked
+
+From [modules.md](../../modules.md) and the design decisions taken 2026-05-27:
+
+- **The build is a dependency closure of units** — project + stdlib + packages — and all three contribute modules identically. [modules.md · units](../../modules.md#the-build-is-a-set-of-units).
+- **A manifest at the project root** names the project and lists dependencies (local paths in v1; acquisition deferred). The root is found by walking upward to the manifest. [modules.md · manifest](../../modules.md#the-manifest-and-the-project-root).
+- **Module qualified names are globally unique across the closure** — a duplicate `mod Net::Tcp` is an error (**E0602**), the same flat, supply-chain-driven rule as effect uniqueness; cross-module references carry no package prefix. [modules.md · global uniqueness](../../modules.md#module-names-are-globally-unique).
+- **Two files per regular module** (`.ckh` public + `.ck` impl), paired by the loader; self-specifying kinds (effect / actor / trait / provider) are single files. [modules.md · two files](../../modules.md#two-files-per-regular-module-header-and-impl).
+- **Filename / directory path must match the `mod Name` header line** (**E0603**). [modules.md · file = module](../../modules.md#file--module-header-line-is-mandatory).
+
+## What's open
+
+- **Manifest filename + schema.** The manifest's *role* is locked; its concrete form (proposed `project.ck`, following the CkLang-as-config line of `config.{env}.ck`) is to confirm. [modules.md · manifest](../../modules.md#the-manifest-and-the-project-root).
+- **Nested-module header line** — does `Net/Tcp.ck` declare `mod Tcp` (leaf; the directory supplies the `Net::` prefix) or `mod Net::Tcp`? Read here as **leaf**, consistent with "the name must match the filename"; to confirm.
+- **Stdlib location on disk** — bundled with the compiler binary vs. a configured path. The loader treats stdlib as an always-present unit regardless; only *where it reads it from* is open.
+- ~~**Crate placement.**~~ **Decided 2026-05-27** — see [The filesystem abstraction](#the-filesystem-abstraction) below. The **linker** is pure assembly over parsed trees and extends `ck_resolve`; the **loader** lives in a new `ck_load` crate and reads through a `FileSystem` trait, so it never touches `std::fs` directly.
+- **Incremental (salsa).** The loader is specced as plain functions; wrapping its steps in the incremental query layer is a later, API-preserving change, taken up only when the editor needs it — not now ([01-front-end.md](../01-front-end.md)). The `FileSystem` trait below is the natural input boundary for that layer when it lands.
+- **Package acquisition** — download, registry, version constraints, lockfiles — out of scope; v1 links local paths. [modules.md · v1 ships without](../../modules.md#what-v1-ships-without).
+
+## The filesystem abstraction
+
+Locked 2026-05-27. **Module resolution must not care whether it reads from disk or from memory.** The loader reads every byte through a `FileSystem` trait, never `std::fs` directly:
+
+- **`DiskFs`** — the production implementation, backed by the real filesystem.
+- **`MemFs`** — an in-memory implementation (path → source), used by tests.
+
+The [`.cktest`](../../compiler-level-testing.md) harness already cuts a fixture's `# page: <path>` blocks into `(path, source)` entries — its doc comment calls the page table "a virtual file system." A small **page pre-processor** turns those entries into a `MemFs`, so a multi-file module (`Foo.ckh` + `Foo.ck`) is expressed as two pages and the loader exercises the *same* discovery / pairing / merge code it runs on disk. There is no separate "fixture path" through the loader; disk vs. memory is one trait with two implementations.
+
+This is the rust-analyzer `vfs` shape, and it makes the loader's I/O layer thin and its assembly testable without touching a disk — the "compiler is a library first" goal ([01-front-end.md](../01-front-end.md)). The trait and both implementations live in the `ck_load` crate; the linker (assembly) stays in `ck_resolve`. It is also the natural [incremental](#whats-open) input boundary.
+
+**Landed:** the `ck_load` crate with the `FileSystem` trait, `MemFs`, and the `ck_cktest::fs_from_pages` page pre-processor (a fixture's pages → a `MemFs`). **Pending:** directory enumeration on the trait and `DiskFs` — they land with the discovery (L2) and root-walk (L1) slices that first consume them.
+
+## The tables name resolution reads
+
+The linker builds two of these; the third — the effect table — is built by the front-loaded [N2](../resolution/N2-effect-uniqueness.md) pass over the same module set, not by the linker. Together they are the input to name resolution:
+
+| Table | What it maps | Built by |
+|---|---|---|
+| **Module table** | qualified name (`Net::Tcp`) → `ModuleId` → merged (header+impl) `ModuleScope` | linker · L4 |
+| **Module dependency graph** | module → the modules it references; a resolution order; cycles | linker · L5 |
+| **Effect table** | `effect Name` → `EffectId` + ops, across the closure | N2 (landed) — *not the linker* |
+| trait-impl table | *(later)* `impl T on X` index for coherence + method sugar | post-front-end |
+
+The module table generalizes exactly what `ProjectEffectTable` already does for effects: one project-global structure assembled from many separate files. The two are parallel project-global tables built by different passes — the effect table (N2) is the proof of the model the linker's module table (L4) now follows.
+
+## The slice cascade
+
+Local labels `L1…L5`; global numbers attach at landing ([slices.md](../slices.md)). **L1–L3 land before [N3](../resolution/N3-local-scope-resolution.md)** — they produce the merged module scope N3 resolves into; **L4–L5 are the linker proper and gate [N4](../resolution/N4-qualified-paths.md)**.
+
+| # | Slice | Lands | Gating fixture — the diagnostic that fires | Status |
+|---|---|---|---|---|
+| L1 | Root & manifest | walk-up root detection; parse the manifest; enumerate units (project + dependency local paths + stdlib) | a project resolves to {root, deps, stdlib}; a declared dependency whose path is absent → **E0604** | ⬜ |
+| L2 | Discovery & pairing | walk each unit's `src/`; classify regular vs self-specifying modules; pair `.ckh`+`.ck`; validate filename ↔ `mod Name` | a two-file module pairs into one identity; filename mismatch → **E0603**; a `.ckh`/`.ck` missing its sibling → **E0404** | ⬜ |
+| L3 | Header/impl scope merge | the deferred [N1](../resolution/N1-hir-symbol-table.md) sub-step: merge a regular module's header (public) + impl (private) into one `ModuleScope` via `lookup_mut` | a name declared in `.ckh` and bodied in `.ck` shares one symbol; an impl body reference to a header type resolves — **unblocks N3** | ⬜ |
+| L4 | Linked module table | assemble every unit's modules into one project-global table; enforce global qualified-name uniqueness | two units declaring `mod Net::Tcp` → **E0602** naming both; a clean closure tables every module by qualified name | ⬜ |
+| L5 | Dependency graph & cycles | build edges (path-heads that resolve to modules), a resolution order, cycle detection | a cyclic `A → B → A` → **E0601** naming the full cycle; an acyclic closure yields the order N4 walks | ⬜ |
+
+A path head (the segment before the first `::`) is a cross-module edge only when it resolves to a module in the table and not to a same-module type — global qualified-name uniqueness (L4) plus the flat top-level namespace (E0304) make that classification unambiguous; the precise head kind-check is shared with [N4](../resolution/N4-qualified-paths.md).
+
+Per-slice refinable specs (`L1-*.md` … `L5-*.md`) are split out as each slice is approached, mirroring the resolution cascade; until then this table is the index.
+
+## Diagnostics
+
+New codes in the **modules** (`E06xx`) and **header/impl** (`E04xx`) blocks ([08-diagnostics.md](../08-diagnostics.md)). Registered with golden fixtures as each slice lands:
+
+| Code | Block | Meaning | Slice |
+|---|---|---|---|
+| `E0404` | header/impl | a regular module is missing its `.ckh` or its `.ck` sibling (file-level two-file contract) | L2 |
+| `E0601` | modules | module dependency cycle (detected at graph build, not during path resolution) | L5 |
+| `E0602` | modules | duplicate module qualified name across the dependency closure | L4 |
+| `E0603` | modules | filename / directory path does not match the `mod Name` header line | L2 |
+| `E0604` | modules | a declared dependency's source is not present on disk | L1 |
+
+`E0601` was previously reserved against N4; it moves here because a cycle is a structural property discovered when the graph is built, and N4 then walks an already-acyclic graph — consistent with the [resolution-vs-graph split](../08-diagnostics.md#the-code-block-scheme) the diagnostics scheme already draws.
+
+## How this integrates with resolution and `slices.md`
+
+- The "future module loader" the resolution docs defer to ([resolution/README.md](../resolution/README.md)) is this stage; L3 is the header/impl merge [N1](../resolution/N1-hir-symbol-table.md) parked, and L5 is where E0601 moved from N4.
+- N2's loader-agnostic `ModuleSource` set is produced by L1–L2 on disk — and, in fixtures, by the `.cktest` harness's `# page:` table (the same shape, a virtual unit). The linker logic is therefore testable against virtual pages today, with the filesystem walk a thin shell over it.
+- When a slice lands: assign its global number in [slices.md](../slices.md), move its row to Done there, and point it at the most specific anchor here or at its split-out `L*-*.md` file.

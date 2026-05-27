@@ -276,6 +276,34 @@ Aliases (`alias N = Very::Long::Path`) — v2 only, if long paths become genuine
 
 The runtime looks for `actor Main` declared in `src/Main.ck`. Exactly one entry per project; the file's `mod Main` declares the module, and the contained `actor Main` is the entry actor.
 
+## The build is a set of units
+
+A build is not one project's files in isolation — it is the **dependency closure**: your project, the standard library, and every package your project depends on, directly or transitively. The same closure the effect-uniqueness pass already walks ([effects.md](effects.md), project-global `effect Name` uniqueness). Three kinds of unit contribute modules to it, all the same way:
+
+| Unit | What it is |
+|---|---|
+| **Project** | Your code: a root directory holding a manifest and a `src/` module tree with one `actor Main`. |
+| **Stdlib** | The always-present built-in unit — `Log`, `File`, `List`, `String`, and the rest. Linked into every build without being declared a dependency. |
+| **Package** | A third-party dependency — its own rooted module tree, structured exactly like a project (manifest + `src/`). |
+
+There is no second mechanism for "library code." A package is just a project you depend on, and the stdlib is a package that is always present.
+
+## The manifest and the project root
+
+The project root is the directory holding the **manifest** — a single file that names the project and lists its dependencies. Tools find the root by walking upward from the working directory until they reach the manifest, the way `git` finds `.git`.
+
+The manifest's job in v1 is deliberately small: name the project, and list each dependency together with where its source lives **on disk** (a local path). Acquisition — downloading packages, a registry, version constraints, conflict resolution, lockfiles — is **not designed in v1** (see [What v1 ships without](#what-v1-ships-without)). v1 links against dependencies whose source is already present; the manifest only says where each one is.
+
+Configuration is already CkLang — `config.{env}.ck` selects effect providers ([effects.md](effects.md)) — so the manifest follows the same line: configuration is CkLang data, not a separate config language. (Proposed file: `project.ck`; the concrete schema is to confirm.)
+
+## Module names are globally unique
+
+A module's qualified path (`Net::Tcp`) must be unique across the **entire** dependency closure — project, stdlib, and every package. Two units that both declare `mod Net::Tcp` is a hard error naming both, exactly as a duplicate `effect Name` is ([effects.md](effects.md)).
+
+This is the deliberate, uniform consequence of **no package prefix on references**. A cross-module path is `Net::Tcp::connect` whether `Net::Tcp` lives in your project, the stdlib, or a package — the reader never writes, and never has to reason about, which package a name came from. The price is that a package author "spends" a global name: a dependency cannot ship a `mod Net::Tcp` that collides with yours, and the collision is caught at link time rather than hidden behind a namespace. This is the same supply-chain stance as effect uniqueness — a dependency cannot silently introduce a name that competes with your code; the conflict *is* the signal.
+
+The alternative — per-package namespaces, `PkgName::Net::Tcp` — was considered and rejected: it adds a second kind of top-level name and lets two packages quietly define the same module, which is exactly the ambiguity the flat rule removes.
+
 ## What v1 ships without
 
 - **`pub` / `priv` keywords.** Structural placement is the visibility marker.
@@ -285,5 +313,6 @@ The runtime looks for `actor Main` declared in `src/Main.ck`. Exactly one entry 
 - **Aliases.** Defer to v2.
 - **Header files for effects / actors / traits / providers.** Self-specifying — see above.
 - **Formal specification files.** A future `.cks` (or similar) file for design-by-contract specs and package-level architecture is sketched in [open-questions.md](open-questions.md#19-formal-specification-files-undesigned). Intentionally undesigned in v1.
+- **Package acquisition.** Downloading dependencies, a registry, version constraints, conflict resolution, and lockfiles are undesigned in v1. The manifest lists dependencies by local path and the [loader](impl/module-system/README.md) links whatever source is already present. See [the manifest](#the-manifest-and-the-project-root).
 
 These omissions are deliberate: every cross-module reference points at exactly one source location, and every public surface is explicitly designed.

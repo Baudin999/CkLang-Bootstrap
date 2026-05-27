@@ -27,6 +27,9 @@ Rust, until self-hosting. The decision and the lineage live in [../editor.md](..
    AST projection       (typed view over the CST)
        │
        ▼
+ Loader + Linker        (module-system/README.md; module table + dependency graph)
+       │ linked module set
+       ▼
  Effect-Uniqueness      (front-loaded, project-global; emits E0501)
        │
        ▼
@@ -45,7 +48,7 @@ Rust, until self-hosting. The decision and the lineage live in [../editor.md](..
   IR / Codegen          (later, post-bootstrap)
 ```
 
-Single-pass parser (no backtracking). Multi-pass analysis: each of name resolution, type checking, effect-graph wiring gets its own walk over the tree. The effect-uniqueness pass runs *before* per-module resolution because it is project-global (see [resolution/README.md](resolution/README.md#the-effect-uniqueness-pass)).
+Single-pass parser (no backtracking). Multi-pass analysis: each of name resolution, type checking, effect-graph wiring gets its own walk over the tree. The effect-uniqueness pass runs *before* per-module resolution because it is project-global (see [resolution/README.md](resolution/README.md#the-effect-uniqueness-pass)). The loader/linker runs before both, assembling the module table and dependency graph the analysis passes resolve against (see [module-system/README.md](module-system/README.md)).
 
 ## Architectural rules
 

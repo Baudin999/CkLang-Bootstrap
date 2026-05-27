@@ -6,6 +6,7 @@ members = [
     "crates/ck_highlight",
     "crates/ck_syntax",
     "crates/ck_parser",
+    "crates/ck_load",
     "crates/ck_resolve",
     "crates/ck_types",
     "crates/ck_effects",

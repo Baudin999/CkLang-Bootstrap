@@ -12,7 +12,7 @@ Locked 2026-05-26. Each compiler stage owns a contiguous block of the `E####` sp
 | `E0300`–`E0399` | **Name resolution** — scopes, reference resolution, kind-checking, duplicate declarations | `ck_resolve` |
 | `E0400`–`E0499` | **Header/impl matching & visibility** — the two-file `.ckh`/`.ck` contract | `ck_resolve` |
 | `E0500`–`E0599` | **Effects** — project-global uniqueness, effect-row checking, provider/DI binding | `ck_resolve`, `ck_effects` |
-| `E0600`–`E0699` | **Modules** — graph structure: cycles, path validity | `ck_resolve` |
+| `E0600`–`E0699` | **Modules** — graph structure: cycles, path validity, closure assembly | `ck_resolve` |
 | `E0700`–`E0799` | **Type system** — inference, constraints, narrowing, panic-payload propagation | `ck_types` |
 | `E0800`–`E0899` | **Runtime / eval-time** (reserved) | `ck_eval` |
 | `E0900`+ | reserved | |
@@ -47,8 +47,12 @@ The authoritative per-code list for the **syntax** block (`E0001`–`E0115`) liv
 | `E0401` | header/impl | header declaration without a matching impl | N5 *(reserved)* |
 | `E0402` | header/impl | impl-public declaration absent from header | N5 *(reserved)* |
 | `E0403` | header/impl | header/impl signature mismatch | N5 *(reserved)* |
+| `E0404` | header/impl | a regular module missing its `.ckh` or `.ck` sibling (file-level two-file contract) | [loader L2](module-system/README.md) *(reserved)* |
 | `E0501` | effects | effect `Name` declared in two places (project-global uniqueness) | [N2](resolution/N2-effect-uniqueness.md) |
-| `E0601` | modules | module dependency cycle | N4 *(reserved)* |
+| `E0601` | modules | module dependency cycle (detected at graph build, not during path resolution) | [loader L5](module-system/README.md) *(reserved)* |
+| `E0602` | modules | duplicate module qualified name across the dependency closure | [loader L4](module-system/README.md) *(reserved)* |
+| `E0603` | modules | filename / directory path does not match the `mod Name` header line | [loader L2](module-system/README.md) *(reserved)* |
+| `E0604` | modules | a declared dependency's source is not present on disk | [loader L1](module-system/README.md) *(reserved)* |
 
 *Reserved* rows fix the number and meaning now (the resolution docs already reference them); the row moves to a normal registered entry — with its golden fixture — when the slice lands. `E0304` is the first code this scheme registers: it landed with [N1](resolution/N1-hir-symbol-table.md), carrying a secondary label that names the original declaration, and golden fixtures at `tests/resolve/duplicate_decl.cktest` (the error) and `tests/resolve/symbol_table.cktest` (a clean four-kind module). `E0501` landed with [N2](resolution/N2-effect-uniqueness.md): the project-global effect-uniqueness pass emits it for an effect name declared twice across the build closure, with a "first declared here" label, and golden fixtures at `tests/resolve/duplicate_effect.cktest` (the error) and `tests/resolve/effect_table.cktest` (two distinct effects registering cleanly). Its label is same-file in the golden because cross-file label rendering is still deferred (above); the cross-module collision is covered by a `ck_resolve` unit test until then.
 

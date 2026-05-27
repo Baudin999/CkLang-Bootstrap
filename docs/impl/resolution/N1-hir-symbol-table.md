@@ -7,7 +7,7 @@
 | **Depends on** | — (first resolution slice) |
 | **Produces** | HIR node shape; the handle interner; the per-module symbol table |
 | **Parser prerequisite** | top-level declarations — `record`/`data`/`fn`/`trait`/`impl`/`const`/`effect`/`test`/provider/`actor` (slices 5–9, 25–29, all landed) |
-| **Global slice #** | #30 (assignable now — name resolution is the next stage) |
+| **Global slice #** | #30 (landed) |
 
 The foundation of the [name-resolution cascade](README.md#the-slice-cascade): the data substrate every later slice resolves *into*. Deliberately lands no body resolution — just the HIR shape, the interner, and the symbol table that makes intra-module forward references work.
 
@@ -118,4 +118,4 @@ Nothing. The interner *backing* — a plain interner now vs. a salsa-style query
 - ~~AST-projection scope — full layer vs. demand-driven.~~ **Decided: demand-driven** — `ck_syntax`'s typed projection grows declaration-heads-first; bodies/expressions project when N3 needs them.
 - `OpId` global vs. effect-scoped — recommended global with an `EffectId` back-pointer; minor.
 - Where the string interner lives long-term — `ck_hir` now; possible promotion to a shared `ck_intern` crate if `ck_lex`/`ck_diag` need interned names.
-- Same-scope shadowing is **not** decided here — it lands in [N3](N3-local-scope-resolution.md).
+- ~~Same-scope shadowing is not decided here~~ — **decided in [N3](N3-local-scope-resolution.md#the-shadowing-rule)** (locked 2026-05-27): same-scope duplicate → error; inner-scope shadow → allowed and silent at the compiler.
