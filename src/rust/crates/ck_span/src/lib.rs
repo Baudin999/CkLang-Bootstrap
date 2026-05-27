@@ -28,7 +28,11 @@ impl BytePos {
 /// A half-open byte range within a single source file.
 ///
 /// `start` is inclusive, `end` is exclusive. An empty span has `start == end`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+///
+/// `Ord` is by `(file, start, end)` — source order within a file — so spans
+/// serve as stable, source-ordered keys (e.g. the name resolver keys each
+/// reference's resolution by its head-token span).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Span {
     pub file: FileId,
     pub start: BytePos,

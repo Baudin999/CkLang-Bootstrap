@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Phase** | Body resolution |
-| **Status** | ⬜ not started, **design locked** (shadowing rule locked 2026-05-27 — see [The shadowing rule](#the-shadowing-rule)) |
+| **Status** | ✅ **landed** (#32, 2026-05-27) — shadowing rule locked 2026-05-27, see [The shadowing rule](#the-shadowing-rule); landed ahead of the module loader, see [Landed](#landed) |
 | **Depends on** | [N1](N1-hir-symbol-table.md) (HIR + symbol table) |
-| **Produces** | `LocalId` resolution; the block + item scope levels |
+| **Produces** | `LocalId` resolution; the block scope level; per-reference `Resolution` (local / module-item / unresolved) |
 | **Parser prerequisite** | expressions / statements / patterns / lambda / `for` (slices 10–24, all landed) |
-| **Global slice #** | assigned at landing (the loader's L1–L3 interleave before N3) |
+| **Global slice #** | #32 (landed ahead of the loader's L1–L3 — see [Landed](#landed)) |
 
 The bulk of per-module body resolution: every identifier reference inside a body resolves to its binder, walking the inner two levels of the [scope stack](README.md#scope-stack).
 
@@ -42,8 +42,25 @@ Decided 2026-05-27. Discouraging shadowing is a **style** concern — "don't do 
 
 > **Open thread (not specced here).** Two locked statements constrain the style-lint layer and must be reconciled before it is specced. (1) [00_why.md §4](../../00_why.md) reserves *"architecture"* for compiler-enforced **contracts** (layering, orphan rule, name uniqueness) and contrasts CkLang against architecture that "lives in linter configuration, where it is silently optional" — so this advisory layer needs a name that does not collide, and a story for why it is *not* silently optional. (2) [principles.md · Quality rules](../../principles.md) holds that "every quality rule is an error" and "'passes with N warnings' is not done" — so a layer carrying graded *warning* severities must explain how a "not pretty" advisory is not just a warning-tier by another name. Tracked as a new design thread; it does not gate N3.
 
+## Landed
+
+Landed 2026-05-27 as global slice **#32**, in `ck_resolve::resolve_module_bodies`. It walks every `fn` body and `const` initializer, pushes a scope frame per binding construct, assigns a per-body `LocalId` to each binder, and resolves each value-position reference to a `Resolution` (a body-local binder, a module-level declaration, or unresolved). The three-case rule is exactly the implemented behavior: same-scope duplicate → **E0301**'s sibling **E0305** (naming both binders), nested shadow → silent lexically-closest-wins, and an otherwise-unresolved single-segment reference → **E0301**. Golden fixtures: `tests/resolve/duplicate_binding.cktest` (E0305), `tests/resolve/unknown_reference.cktest` (E0301), `tests/resolve/body_resolution.cktest` and `tests/resolve/shadowing.cktest` (both clean — the latter proving the shadow is silent). Reference-to-binder resolution is asserted by `ck_resolve` unit tests, since the snapshot surface renders only diagnostics.
+
+**Frame model.** Parameters and the body block are **two** frames (params enclose the body), so a body `let` re-binding a parameter is an inner-scope shadow (legal, silent), while two like-named parameters are a same-scope duplicate (E0305). Every scope-opening construct — block, lambda, `for`, `match` arm, `catch` — pushes its own frame uniformly.
+
+**Where the CST knowledge lives.** `ck_resolve` does not depend on `ck_lex` and so cannot match a `SyntaxKind`. All node discrimination is therefore in the `ck_syntax` body projection (`bodies.rs`): `classify_expr` / `classify_pat` plus thin accessor wrappers. The resolver matches only the typed `Expr` / `Pat` enums.
+
+### Landed ahead of the module loader
+
+The slice cascade plans the loader's L1–L3 before N3 (they produce the merged `.ckh`/`.ck` module scope). N3 landed first anyway: its block-scope mechanics resolve against the **single-module** symbol table N1 already builds, and the module-scope level is just the outermost fallback (`ModuleScope::lookup`). The loader's merge later enriches *what that fallback sees* (header+impl merge, cross-file declarations) without changing the block/item walk. This mirrors how N2 landed loader-agnostic.
+
+### Deferred (resolve to nothing today, by design)
+
+- **Item scope** (trait generics, actor `state` fields, actor `const`s, `impl` `self`) — the locked scope stack reserves level 2 for these, but they are not collected as module bodies yet (N1 collects only `record`/`data`/`fn`/`const`), so no item-scope binders exist to resolve against. The frame machinery already supports an enclosing level; populating it follows actor/`impl`/trait collection.
+- **Stdlib / primitive scope** — gated on the standard library's contents (todo #7). Until populated, a bare reference to a stdlib name is simply unresolved (E0301). The locked "shadowing a stdlib/primitive name is a hard error" rule cannot fire against an empty scope and waits with it.
+- **Qualified paths** (`Mod::g`, `Effect::op`) — multi-segment references are skipped here (neither resolved nor diagnosed); they belong to [N4](N4-qualified-paths.md).
+- **Constructor-pattern heads and bare no-payload variants.** A `ConsPattern` head (`Some` in `Some(x)`) is a constructor reference deferred to N4; its sub-patterns bind here. A bare `IdentPattern` is always treated as a *binder* — disambiguating a no-payload variant reference (`None`) from a fresh binding needs variant collection, also deferred.
+
 ## Open questions / to refine
 
-- Exact `E03xx` code numbers for unknown-identifier and same-scope-duplicate — assigned with golden fixtures at landing, per the [diagnostics registry](../08-diagnostics.md#registry) discipline.
-- Whether parameters and the body's top-level block are one frame or two (above reads them as **two**: params enclose the body) — confirm against the eventual lambda-capture rules. Refinable at landing; does not change the three-case rule.
 - The style-lint layer itself (the open thread above) — its own design conversation.

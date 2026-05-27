@@ -19,6 +19,9 @@
 //! so this pass treats each file as a single-file module and records its
 //! declarations as impl-side (`has_impl`, private).
 
+mod bodies;
+pub use bodies::{LocalData, Resolution, ResolvedBody, ResolvedModule, resolve_module_bodies};
+
 mod effects;
 pub use effects::{ModuleSource, ProjectEffectTable, ProjectEffects, collect_project_effects};
 

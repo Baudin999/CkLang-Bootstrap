@@ -24,6 +24,13 @@ pub use ast::{
     RecordDecl,
 };
 
+mod bodies;
+pub use bodies::{
+    Block, CatchStmt, ConsPattern, Expr, FieldPattern, ForStmt, IdentPattern, LambdaExpr,
+    LambdaParam, LetStmt, ListPattern, MatchArm, MatchExpr, Param, Pat, PathExpr, RestPattern,
+    TypeAssertPattern, child_nodes, classify_expr, classify_pat,
+};
+
 use ck_lex::{SyntaxKind, Token};
 use ck_span::{BytePos, FileId, Span};
 

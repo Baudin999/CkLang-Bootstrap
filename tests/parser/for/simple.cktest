@@ -130,4 +130,4 @@ SourceFile [0..76]
 
 # expected: diagnostics
 
-(none)
+error[E0301]: cannot find `log` in this scope [file=/src/SimpleFor.ck bytes=64..67]

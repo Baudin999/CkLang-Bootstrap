@@ -223,3 +223,4 @@ SourceFile [0..166]
 
 error[E0055]: expected `;` to terminate statement [file=/src/main.ck bytes=73..73]
 error[E0036]: expected `}` to close block [file=/src/main.ck bytes=107..107]
+error[E0301]: cannot find `total` in this scope [file=/src/main.ck bytes=101..106]

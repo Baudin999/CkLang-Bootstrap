@@ -108,3 +108,4 @@ SourceFile [0..59]
 # expected: diagnostics
 
 error[E0070]: expected `in` after for-loop pattern [file=/src/MissingIn.ck bytes=42..42]
+error[E0301]: cannot find `log` in this scope [file=/src/MissingIn.ck bytes=47..50]

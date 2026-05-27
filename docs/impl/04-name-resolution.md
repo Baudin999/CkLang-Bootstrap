@@ -23,7 +23,7 @@ Both passes run over the linked module set the [loader/linker](module-system/REA
 
 ## The slice cascade
 
-Five slices. N1 (**#30**) and N2 (**#31**) have landed; N3–N5 take their global numbers at landing, since the [module loader/linker](module-system/README.md) interleaves (L1–L3 before N3, L4–L5 before N4). The full table with gating fixtures lives in [resolution/README.md](resolution/README.md#the-slice-cascade):
+Five slices. N1 (**#30**), N2 (**#31**), and N3 (**#32**) have landed; N4–N5 take their global numbers at landing, since the [module loader/linker](module-system/README.md) interleaves (L1–L3 refine the module-scope level N3 falls back to, L4–L5 before N4). The full table with gating fixtures lives in [resolution/README.md](resolution/README.md#the-slice-cascade):
 
 | # | Slice | Spec |
 |---|---|---|

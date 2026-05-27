@@ -1,0 +1,450 @@
+//! Typed CST projection for **body resolution** (name-resolution slice N3).
+//!
+//! Where [`crate::ast`] projects declaration *heads*, this module projects the
+//! constructs the resolver walks *inside* a body: the binders that introduce
+//! names (`let`, parameters, patterns, lambda / `for` / `match` / `catch`
+//! binders) and the value-position references that consume them. The name
+//! resolver (`ck_resolve`) does not depend on `ck_lex`, so it cannot match a
+//! [`SyntaxKind`]; every kind-discrimination therefore lives here, behind
+//! [`classify_expr`] / [`classify_pat`] and a set of thin accessor wrappers
+//! (`docs/impl/resolution/N3-local-scope-resolution.md`).
+//!
+//! The projection is deliberately coarse: only the nodes that open a scope,
+//! bind a name, or *are* a reference get a dedicated [`Expr`] / [`Pat`]
+//! variant. Every other expression form (calls, binary/unary ops, member /
+//! index access, `if` / `while`, record / list literals, …) collapses to
+//! [`Expr::Other`], and the resolver walks its child nodes generically — a
+//! reference can only surface as a [`PathExpr`] leaf, and a binder only inside
+//! a pattern position, both of which are projected explicitly.
+
+use crate::ast::{NameToken, first_ident_token};
+use crate::{SyntaxChild, SyntaxNode};
+use ck_lex::SyntaxKind;
+
+/// Direct child *nodes* of `node`, in source order, skipping terminal tokens
+/// (trivia, keywords, punctuation). The resolver iterates these to recurse
+/// into [`Expr::Other`] subtrees and to walk a [`Block`]'s statements.
+pub fn child_nodes(node: &SyntaxNode) -> impl Iterator<Item = &SyntaxNode> {
+    node.children.iter().filter_map(|child| match child {
+        SyntaxChild::Node(n) => Some(n.as_ref()),
+        SyntaxChild::Token(_) => None,
+    })
+}
+
+/// The first direct child node of `node`, or `None` if it has only tokens.
+fn first_node(node: &SyntaxNode) -> Option<&SyntaxNode> {
+    child_nodes(node).next()
+}
+
+/// The first direct child node of `node` whose kind is `kind`.
+fn node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode> {
+    child_nodes(node).find(|n| n.kind == kind)
+}
+
+/// The first direct child node that appears *after* the first token of kind
+/// `tok`. Used to read the right-hand side of `let … = rhs`, a lambda body
+/// after `=>`, a `for` iterable after `in`, and so on — positions defined by
+/// the separating token rather than by child kind.
+fn node_after_token(node: &SyntaxNode, tok: SyntaxKind) -> Option<&SyntaxNode> {
+    let mut seen = false;
+    for child in &node.children {
+        match child {
+            SyntaxChild::Token(t) if t.kind == tok => seen = true,
+            SyntaxChild::Node(n) if seen => return Some(n.as_ref()),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether `node` has a direct token child of kind `tok`.
+fn has_token(node: &SyntaxNode, tok: SyntaxKind) -> bool {
+    node.children
+        .iter()
+        .any(|c| matches!(c, SyntaxChild::Token(t) if t.kind == tok))
+}
+
+// -- Function / const bodies -------------------------------------------------
+
+impl<'a> crate::ast::FnDecl<'a> {
+    /// The function's parameters, in order. Empty for `fn f()`.
+    pub fn params(&self) -> impl Iterator<Item = Param<'a>> {
+        node_of_kind(self.node(), SyntaxKind::ParamList)
+            .into_iter()
+            .flat_map(child_nodes)
+            .filter(|n| n.kind == SyntaxKind::Param)
+            .map(Param)
+    }
+
+    /// The function's body block, or `None` if the declaration is malformed
+    /// (the parser already diagnosed a missing body).
+    #[must_use]
+    pub fn body(&self) -> Option<&'a SyntaxNode> {
+        node_of_kind(self.node(), SyntaxKind::Block)
+    }
+}
+
+impl<'a> crate::ast::ConstDecl<'a> {
+    /// The constant's initializer expression (the node after `=`), or `None`
+    /// if the declaration is malformed.
+    #[must_use]
+    pub fn value(&self) -> Option<&'a SyntaxNode> {
+        node_after_token(self.node(), SyntaxKind::Eq)
+    }
+}
+
+/// One `name: TypeExpr` parameter slot. A parameter binds `name` into the
+/// function's outermost (parameter) scope frame.
+#[derive(Debug, Clone, Copy)]
+pub struct Param<'a>(&'a SyntaxNode);
+
+impl Param<'_> {
+    /// The bound parameter name (first `Ident` token), or `None` if malformed.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+}
+
+// -- Expression-side classification ------------------------------------------
+
+/// What an expression-position node is, from the resolver's point of view.
+/// Only scope-opening, binding, and reference nodes are distinguished; every
+/// other form is [`Expr::Other`] and is walked generically via
+/// [`child_nodes`].
+#[derive(Debug, Clone, Copy)]
+pub enum Expr<'a> {
+    /// A value-position path — a reference to resolve (if single-segment) or
+    /// defer to qualified-path resolution (if it spans `::`).
+    Reference(PathExpr<'a>),
+    /// A `{ … }` block: opens a new block scope.
+    Block(Block<'a>),
+    /// A `(params) => body` lambda: its parameters open a new scope.
+    Lambda(LambdaExpr<'a>),
+    /// A `match scrutinee { arms }`: each arm's pattern opens a scope.
+    Match(MatchExpr<'a>),
+    /// A `for pat in iter { … }`: the binder pattern opens a scope.
+    For(ForStmt<'a>),
+    /// A `catch (pat) { … }`: the binder pattern opens a scope.
+    Catch(CatchStmt<'a>),
+    /// A `let pat = value;` binding statement.
+    Let(LetStmt<'a>),
+    /// Any other node — recurse into its child nodes.
+    Other(&'a SyntaxNode),
+}
+
+/// Classify an expression / statement-position `node` for the resolver.
+#[must_use]
+pub fn classify_expr(node: &SyntaxNode) -> Expr<'_> {
+    match node.kind {
+        SyntaxKind::PathExpr => Expr::Reference(PathExpr(node)),
+        SyntaxKind::Block => Expr::Block(Block(node)),
+        SyntaxKind::LambdaExpr => Expr::Lambda(LambdaExpr(node)),
+        SyntaxKind::MatchExpr => Expr::Match(MatchExpr(node)),
+        SyntaxKind::ForStmt => Expr::For(ForStmt(node)),
+        SyntaxKind::CatchStmt => Expr::Catch(CatchStmt(node)),
+        SyntaxKind::LetStmt => Expr::Let(LetStmt(node)),
+        _ => Expr::Other(node),
+    }
+}
+
+/// A value-position path expression. A single-segment path (`x`, `f`) is a
+/// name reference the resolver resolves now; a multi-segment path
+/// (`Mod::g`, `Effect::op`) is deferred to qualified-path resolution (N4).
+#[derive(Debug, Clone, Copy)]
+pub struct PathExpr<'a>(&'a SyntaxNode);
+
+impl PathExpr<'_> {
+    /// The head identifier token (first `Ident`), or `None` if malformed.
+    #[must_use]
+    pub fn head(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+
+    /// Whether the path spans more than one segment (`a::b`). Such paths are
+    /// resolved by the qualified-path pass (N4), not by local resolution.
+    #[must_use]
+    pub fn is_qualified(&self) -> bool {
+        has_token(self.0, SyntaxKind::Colon2)
+    }
+}
+
+/// A `{ … }` block. The resolver opens a scope frame for it and walks its
+/// statements in order; bindings accumulate into that one frame.
+#[derive(Debug, Clone, Copy)]
+pub struct Block<'a>(&'a SyntaxNode);
+
+impl<'a> Block<'a> {
+    /// The block's statement / trailing-expression child nodes, in order.
+    pub fn items(&self) -> impl Iterator<Item = &'a SyntaxNode> {
+        child_nodes(self.0)
+    }
+}
+
+/// A `(params) => body` lambda literal.
+#[derive(Debug, Clone, Copy)]
+pub struct LambdaExpr<'a>(&'a SyntaxNode);
+
+impl<'a> LambdaExpr<'a> {
+    /// The lambda's parameters, in order.
+    pub fn params(&self) -> impl Iterator<Item = LambdaParam<'a>> {
+        node_of_kind(self.0, SyntaxKind::LambdaParamList)
+            .into_iter()
+            .flat_map(child_nodes)
+            .filter(|n| n.kind == SyntaxKind::LambdaParam)
+            .map(LambdaParam)
+    }
+
+    /// The lambda body expression (the node after `=>`).
+    #[must_use]
+    pub fn body(&self) -> Option<&'a SyntaxNode> {
+        node_after_token(self.0, SyntaxKind::FatArrow)
+    }
+}
+
+/// One lambda parameter — a bare binder (`x`), no type annotation in v0.
+#[derive(Debug, Clone, Copy)]
+pub struct LambdaParam<'a>(&'a SyntaxNode);
+
+impl LambdaParam<'_> {
+    /// The bound parameter name, or `None` if malformed.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+}
+
+/// A `match scrutinee { arm* }` expression.
+#[derive(Debug, Clone, Copy)]
+pub struct MatchExpr<'a>(&'a SyntaxNode);
+
+impl<'a> MatchExpr<'a> {
+    /// The scrutinee expression (resolved in the enclosing scope).
+    #[must_use]
+    pub fn scrutinee(&self) -> Option<&'a SyntaxNode> {
+        first_node(self.0)
+    }
+
+    /// The match arms, in order.
+    pub fn arms(&self) -> impl Iterator<Item = MatchArm<'a>> {
+        child_nodes(self.0)
+            .filter(|n| n.kind == SyntaxKind::MatchArm)
+            .map(MatchArm)
+    }
+}
+
+/// One `pattern when guard? -> body` arm. The arm's pattern opens a scope that
+/// covers the guard and the body.
+#[derive(Debug, Clone, Copy)]
+pub struct MatchArm<'a>(&'a SyntaxNode);
+
+impl<'a> MatchArm<'a> {
+    /// The arm's binder pattern (the first child node).
+    #[must_use]
+    pub fn pattern(&self) -> Option<&'a SyntaxNode> {
+        first_node(self.0)
+    }
+
+    /// The arm's `when` guard expression, if present.
+    #[must_use]
+    pub fn guard(&self) -> Option<&'a SyntaxNode> {
+        node_of_kind(self.0, SyntaxKind::WhenGuard).and_then(first_node)
+    }
+
+    /// The arm body expression (the node after `->`).
+    #[must_use]
+    pub fn body(&self) -> Option<&'a SyntaxNode> {
+        node_after_token(self.0, SyntaxKind::Arrow)
+    }
+}
+
+/// A `for pat in iterable { body }` loop statement.
+#[derive(Debug, Clone, Copy)]
+pub struct ForStmt<'a>(&'a SyntaxNode);
+
+impl<'a> ForStmt<'a> {
+    /// The loop binder pattern (the first child node).
+    #[must_use]
+    pub fn pattern(&self) -> Option<&'a SyntaxNode> {
+        first_node(self.0)
+    }
+
+    /// The iterable expression (the node after `in`, resolved before the
+    /// binder is introduced).
+    #[must_use]
+    pub fn iterable(&self) -> Option<&'a SyntaxNode> {
+        node_after_token(self.0, SyntaxKind::In)
+    }
+
+    /// The loop body block.
+    #[must_use]
+    pub fn body(&self) -> Option<&'a SyntaxNode> {
+        node_of_kind(self.0, SyntaxKind::Block)
+    }
+}
+
+/// A `catch (pat) { body }` handler statement.
+#[derive(Debug, Clone, Copy)]
+pub struct CatchStmt<'a>(&'a SyntaxNode);
+
+impl<'a> CatchStmt<'a> {
+    /// The handler's binder pattern (the first child node).
+    #[must_use]
+    pub fn pattern(&self) -> Option<&'a SyntaxNode> {
+        first_node(self.0)
+    }
+
+    /// The handler body block.
+    #[must_use]
+    pub fn body(&self) -> Option<&'a SyntaxNode> {
+        node_of_kind(self.0, SyntaxKind::Block)
+    }
+}
+
+/// A `let pat = value;` binding statement.
+#[derive(Debug, Clone, Copy)]
+pub struct LetStmt<'a>(&'a SyntaxNode);
+
+impl<'a> LetStmt<'a> {
+    /// The bound pattern (the first child node).
+    #[must_use]
+    pub fn pattern(&self) -> Option<&'a SyntaxNode> {
+        first_node(self.0)
+    }
+
+    /// The initializer expression (the node after `=`). Resolved in the scope
+    /// *before* the pattern's binders are introduced.
+    #[must_use]
+    pub fn value(&self) -> Option<&'a SyntaxNode> {
+        node_after_token(self.0, SyntaxKind::Eq)
+    }
+}
+
+// -- Pattern-side classification ---------------------------------------------
+
+/// What a pattern-position node is, from the resolver's point of view.
+#[derive(Debug, Clone, Copy)]
+pub enum Pat<'a> {
+    /// A bare identifier — binds a fresh local.
+    Ident(IdentPattern<'a>),
+    /// A constructor pattern (`Some(x)`, `Point { x, y }`): the head is a
+    /// constructor reference (deferred to N4); the payload binds locals.
+    Cons(ConsPattern<'a>),
+    /// One field slot of a record-shaped constructor pattern.
+    Field(FieldPattern<'a>),
+    /// A `..rest` element — binds `rest` if a binder follows.
+    Rest(RestPattern<'a>),
+    /// A `pat : Type` assertion — binds `pat`; the type is resolved later.
+    TypeAssert(TypeAssertPattern<'a>),
+    /// A `[ … ]` list pattern — each element binds in turn.
+    List(ListPattern<'a>),
+    /// `_` — matches without binding.
+    Wildcard,
+    /// A literal pattern — matches without binding.
+    Literal,
+    /// Any other node (e.g. parser error recovery) — binds nothing.
+    Other,
+}
+
+/// Classify a pattern-position `node` for the resolver.
+#[must_use]
+pub fn classify_pat(node: &SyntaxNode) -> Pat<'_> {
+    match node.kind {
+        SyntaxKind::IdentPattern => Pat::Ident(IdentPattern(node)),
+        SyntaxKind::ConsPattern => Pat::Cons(ConsPattern(node)),
+        SyntaxKind::FieldPattern => Pat::Field(FieldPattern(node)),
+        SyntaxKind::RestPattern => Pat::Rest(RestPattern(node)),
+        SyntaxKind::TypeAssertPattern => Pat::TypeAssert(TypeAssertPattern(node)),
+        SyntaxKind::ListPattern => Pat::List(ListPattern(node)),
+        SyntaxKind::WildcardPattern => Pat::Wildcard,
+        SyntaxKind::LiteralPattern => Pat::Literal,
+        _ => Pat::Other,
+    }
+}
+
+/// A bare-identifier pattern. In a binding position it introduces a local; the
+/// resolver treats every `IdentPattern` as a binder (disambiguating a bare
+/// no-payload variant reference needs variant collection, deferred to N4).
+#[derive(Debug, Clone, Copy)]
+pub struct IdentPattern<'a>(&'a SyntaxNode);
+
+impl IdentPattern<'_> {
+    /// The bound name, or `None` if malformed.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+}
+
+/// A constructor pattern: a path head plus an optional positional
+/// (`PatternArgList`) or record-shaped (`FieldPatternList`) payload.
+#[derive(Debug, Clone, Copy)]
+pub struct ConsPattern<'a>(&'a SyntaxNode);
+
+impl<'a> ConsPattern<'a> {
+    /// The constructor's sub-patterns (positional args or field patterns), in
+    /// order. The path head itself is a constructor reference resolved by the
+    /// qualified-path pass, not a binder, so it is intentionally excluded.
+    pub fn subpatterns(&self) -> impl Iterator<Item = &'a SyntaxNode> {
+        node_of_kind(self.0, SyntaxKind::PatternArgList)
+            .or_else(|| node_of_kind(self.0, SyntaxKind::FieldPatternList))
+            .into_iter()
+            .flat_map(child_nodes)
+    }
+}
+
+/// One field slot inside a record-shaped pattern: `name` (pun — binds `name`)
+/// or `name : subpattern` (binds the sub-pattern; `name` is the field).
+#[derive(Debug, Clone, Copy)]
+pub struct FieldPattern<'a>(&'a SyntaxNode);
+
+impl<'a> FieldPattern<'a> {
+    /// The nested value pattern, if the slot is the explicit `name : pat`
+    /// form. `None` for the pun form `name`.
+    #[must_use]
+    pub fn value(&self) -> Option<&'a SyntaxNode> {
+        first_node(self.0)
+    }
+
+    /// The field name token — the bound local in the pun form.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+}
+
+/// A `..` rest element, optionally capturing the remainder into a binder.
+#[derive(Debug, Clone, Copy)]
+pub struct RestPattern<'a>(&'a SyntaxNode);
+
+impl RestPattern<'_> {
+    /// The capture binder (`..rest`), or `None` for a bare `..`.
+    #[must_use]
+    pub fn binder(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+}
+
+/// A `pat : Type` type-asserting pattern.
+#[derive(Debug, Clone, Copy)]
+pub struct TypeAssertPattern<'a>(&'a SyntaxNode);
+
+impl<'a> TypeAssertPattern<'a> {
+    /// The inner pattern (the first child node, before the `:`). The asserted
+    /// type is a later-pass concern.
+    #[must_use]
+    pub fn inner(&self) -> Option<&'a SyntaxNode> {
+        first_node(self.0)
+    }
+}
+
+/// A `[ … ]` list pattern.
+#[derive(Debug, Clone, Copy)]
+pub struct ListPattern<'a>(&'a SyntaxNode);
+
+impl<'a> ListPattern<'a> {
+    /// The element patterns, in order (ordinary patterns and `..rest`).
+    pub fn elements(&self) -> impl Iterator<Item = &'a SyntaxNode> {
+        child_nodes(self.0)
+    }
+}

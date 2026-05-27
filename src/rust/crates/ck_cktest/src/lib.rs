@@ -22,7 +22,7 @@ use ck_hir::Interner;
 use ck_lex::{lex, render_tokens};
 use ck_load::MemFs;
 use ck_parser::parse as parse_source;
-use ck_resolve::{ModuleSource, collect_module, collect_project_effects};
+use ck_resolve::{ModuleSource, collect_module, collect_project_effects, resolve_module_bodies};
 use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
 
@@ -335,11 +335,12 @@ fn lex_parse_pages(
     parsed
 }
 
-/// Passes 2–3: name resolution over the parsed module set, both sharing the one
+/// Passes 2–4: name resolution over the parsed module set, all sharing the one
 /// project-global `interner`. The effect-uniqueness pass (E0501) runs first —
 /// front-loaded so a duplicate effect surfaces before any per-module cascade
 /// (`docs/impl/resolution/N2-effect-uniqueness.md`) — then each module's
-/// collect pass builds its flat symbol table (E0304).
+/// collect pass builds its flat symbol table (E0304, N1) and its bodies are
+/// resolved against it (E0301 / E0305, N3).
 fn resolve_pages(
     test: &CkTest,
     parsed: &[(usize, SyntaxNode)],
@@ -363,11 +364,18 @@ fn resolve_pages(
     }
 
     for (idx, tree) in parsed {
+        let src = &test.pages[*idx].source;
+        let path = &test.pages[*idx].path;
         // collect runs even when parsing erred — it skips malformed
         // declarations, so it never cascades onto a parse failure.
-        let resolved = collect_module(tree, &test.pages[*idx].source, interner);
-        for diag in &resolved.diagnostics {
-            diagnostics.push_str(&render_diag(diag, &test.pages[*idx].path));
+        let collected = collect_module(tree, src, interner);
+        for diag in &collected.diagnostics {
+            diagnostics.push_str(&render_diag(diag, path));
+        }
+        // N3: resolve the module's bodies against the symbol table just built.
+        let bodies = resolve_module_bodies(tree, src, &collected.scope, interner);
+        for diag in &bodies.diagnostics {
+            diagnostics.push_str(&render_diag(diag, path));
         }
     }
 }

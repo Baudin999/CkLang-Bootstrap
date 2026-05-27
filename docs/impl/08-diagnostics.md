@@ -40,10 +40,11 @@ The authoritative per-code list for the **syntax** block (`E0001`–`E0115`) liv
 
 | Code | Stage | Meaning | Lands in |
 |---|---|---|---|
-| `E0301` | resolution | unresolved name / module reference | N3 / N4 *(reserved)* |
+| `E0301` | resolution | **unresolved name reference** (a single-segment value reference resolving to no binder and no module-level declaration); the qualified-path / module-reference half stays reserved for N4 | [N3](resolution/N3-local-scope-resolution.md) |
 | `E0302` | resolution | name not in header (private access from outside) | N4 *(reserved)* |
 | `E0303` | resolution | wrong-kind reference (type vs. value position) | N4 *(reserved)* |
 | `E0304` | resolution | **duplicate top-level declaration** (a name declared twice in one module, regardless of kind — the flat namespace) | [N1](resolution/N1-hir-symbol-table.md) |
+| `E0305` | resolution | **duplicate binding in the same scope** (two binders for one name in a single block / parameter list / `match`-arm — a redefinition, not a legal nested shadow) | [N3](resolution/N3-local-scope-resolution.md) |
 | `E0401` | header/impl | header declaration without a matching impl | N5 *(reserved)* |
 | `E0402` | header/impl | impl-public declaration absent from header | N5 *(reserved)* |
 | `E0403` | header/impl | header/impl signature mismatch | N5 *(reserved)* |
@@ -55,6 +56,8 @@ The authoritative per-code list for the **syntax** block (`E0001`–`E0115`) liv
 | `E0604` | modules | a declared dependency's source is not present on disk | [loader L1](module-system/README.md) *(reserved)* |
 
 *Reserved* rows fix the number and meaning now (the resolution docs already reference them); the row moves to a normal registered entry — with its golden fixture — when the slice lands. `E0304` is the first code this scheme registers: it landed with [N1](resolution/N1-hir-symbol-table.md), carrying a secondary label that names the original declaration, and golden fixtures at `tests/resolve/duplicate_decl.cktest` (the error) and `tests/resolve/symbol_table.cktest` (a clean four-kind module). `E0501` landed with [N2](resolution/N2-effect-uniqueness.md): the project-global effect-uniqueness pass emits it for an effect name declared twice across the build closure, with a "first declared here" label, and golden fixtures at `tests/resolve/duplicate_effect.cktest` (the error) and `tests/resolve/effect_table.cktest` (two distinct effects registering cleanly). Its label is same-file in the golden because cross-file label rendering is still deferred (above); the cross-module collision is covered by a `ck_resolve` unit test until then.
+
+`E0301` and `E0305` landed with [N3](resolution/N3-local-scope-resolution.md), the body-resolution pass. `E0301` fires for a single-segment value reference that resolves to no binder and no module-level declaration (golden `tests/resolve/unknown_reference.cktest`); `E0305` fires for a same-scope duplicate binder, carrying a "first bound here" label (golden `tests/resolve/duplicate_binding.cktest`). Two companion goldens assert what does **not** diagnose: `tests/resolve/body_resolution.cktest` (parameters, `let`s, and a cross-function reference all resolve cleanly) and `tests/resolve/shadowing.cktest` (a nested-scope shadow resolves lexically-closest-wins with no diagnostic — the locked silent-shadow rule). The reference-to-binder resolution itself (which `LocalId` / `ItemRef` each reference resolves to) is asserted by `ck_resolve` unit tests, since the `# expected:` snapshot surface only renders diagnostics, not the resolution map.
 
 ## Planned (not yet scaffolded)
 
