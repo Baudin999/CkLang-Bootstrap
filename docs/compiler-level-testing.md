@@ -93,7 +93,7 @@ test fn type_check_flags_missing_effect(diags: Diagnostics) {
 }
 
 test fn meta_emits_actor_spawn(meta: MetaStream) {
-  Assert::any(meta.events, (e) => e is ActorSpawn { name: "Main", .. }, "Main actor spawned")
+  Assert::any(meta.events, (e: MetaEvent) => e is ActorSpawn { name: "Main", .. }, "Main actor spawned")
 }
 
 test fn mixed(ast: Ast, meta: MetaStream, diags: Diagnostics) {

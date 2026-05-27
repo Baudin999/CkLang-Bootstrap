@@ -24,7 +24,7 @@ Once the floor ([R8](../runtime/R8-the-floor.md)) and the arena substrate ([M1](
 
 ## Gating fixture
 
-A `# tests` block where a test spawns a child actor, lets it stop, and the stream shows its arena `ArenaReclaimed` — `Assert::any(meta.events, (e) => e is ArenaReclaimed { arena: child_arena, .. }, "child memory reclaimed on stop")`; plus a leak fixture whose handler retains across messages, caught by an assertion that `ArenaHighWater` is flat (the assertion fails on the leaking version, passes once fixed).
+A `# tests` block where a test spawns a child actor, lets it stop, and the stream shows its arena `ArenaReclaimed` — `Assert::any(meta.events, (e: MetaEvent) => e is ArenaReclaimed { arena: child_arena, .. }, "child memory reclaimed on stop")`; plus a leak fixture whose handler retains across messages, caught by an assertion that `ArenaHighWater` is flat (the assertion fails on the leaking version, passes once fixed).
 
 ## Scope
 

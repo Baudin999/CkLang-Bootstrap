@@ -4,7 +4,7 @@
 |---|---|
 | **Pillar** | [capabilities.md](capabilities.md) |
 | **Status** | 🚫 blocked on an open design item |
-| **Depends on** | the type-system stage (`05-type-system.md`, not yet scaffolded) |
+| **Depends on** | the type-system stage ([type-system/](../type-system/README.md), scaffolded) |
 | **Co-lands with** | the type checker; **the ownership-model design pass** |
 | **Global slice #** | assigned at landing |
 

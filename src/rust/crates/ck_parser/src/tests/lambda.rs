@@ -1,12 +1,14 @@
 //! Slice-17 lambda expression tests.
 //!
-//! Covers each parameter-arity case, the disambiguation between
-//! `LambdaExpr` and `ParenExpr` at a leading `(`, lambda composition with
-//! the slice-10 Pratt operators, and the three diagnostic codes
-//! introduced (E0072..E0074). Tests use the slice-10 `#[cfg(test)]`
-//! expression seam where the lambda is the standalone primary, and the
-//! production-level `parse_str` path where the lambda sits inside a
-//! function body — proving both entry points see the same CST shape.
+//! Covers each parameter-arity case, the mandatory parameter type
+//! annotation (`docs/syntax.md#lambda-syntax`, locked 2026-05-27), the
+//! disambiguation between `LambdaExpr` and `ParenExpr` at a leading `(`,
+//! lambda composition with the slice-10 Pratt operators, and the
+//! diagnostic codes introduced (E0072..E0074, plus E0112 for a missing
+//! annotation). Tests use the slice-10 `#[cfg(test)]` expression seam where
+//! the lambda is the standalone primary, and the production-level
+//! `parse_str` path where the lambda sits inside a function body — proving
+//! both entry points see the same CST shape.
 
 use super::*;
 use crate::expr::parse_expression;
@@ -29,6 +31,15 @@ fn codes(out: &ParseOutput) -> Vec<&'static str> {
     out.diagnostics.iter().map(|d| d.code).collect()
 }
 
+fn lambda_param_count(l: &SyntaxNode) -> usize {
+    let params = find_first(l, SyntaxKind::LambdaParamList).expect("LambdaParamList");
+    params
+        .children
+        .iter()
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::LambdaParam))
+        .count()
+}
+
 // -- Happy paths via the expression test seam -------------------------
 
 #[test]
@@ -45,38 +56,41 @@ fn zero_arg_lambda_parses() {
 
 #[test]
 fn single_param_lambda_parses() {
-    let out = parse_expr_str("(x) => x * 2");
+    let out = parse_expr_str("(x: Int) => x * 2");
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let l = first_expr_child(&out);
     assert_eq!(l.kind, SyntaxKind::LambdaExpr);
-    let params = find_first(l, SyntaxKind::LambdaParamList).expect("LambdaParamList");
-    let count = params
-        .children
-        .iter()
-        .filter(
-            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::LambdaParam),
-        )
-        .count();
-    assert_eq!(count, 1);
+    assert_eq!(lambda_param_count(l), 1);
+    // The mandatory annotation lands as a TypeExpr child of the param.
+    let param = find_first(l, SyntaxKind::LambdaParam).expect("LambdaParam");
+    assert!(
+        find_first(param, SyntaxKind::TypeExpr).is_some(),
+        "annotated param should carry a TypeExpr"
+    );
     // Body composes with the Pratt operators: `x * 2` is BinaryExpr.
     assert!(find_first(l, SyntaxKind::BinaryExpr).is_some());
 }
 
 #[test]
 fn multi_param_lambda_parses() {
-    let out = parse_expr_str("(x, y) => x + y");
+    let out = parse_expr_str("(x: Int, y: Int) => x + y");
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let l = first_expr_child(&out);
     assert_eq!(l.kind, SyntaxKind::LambdaExpr);
-    let params = find_first(l, SyntaxKind::LambdaParamList).expect("LambdaParamList");
-    let count = params
-        .children
-        .iter()
-        .filter(
-            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::LambdaParam),
-        )
-        .count();
-    assert_eq!(count, 2);
+    assert_eq!(lambda_param_count(l), 2);
+}
+
+#[test]
+fn qualified_type_annotation_parses() {
+    // A `::`-qualified type in the annotation slot (`Todo::Task`) — the same
+    // `parse_type_expr` path every other type position uses, so a multi-
+    // segment path is a parse for free. Mirrors the corpus shape
+    // `tasks.map((t: Todo::Task) => render(t))`.
+    let out = parse_expr_str("(t: Todo::Task) => render(t)");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let l = first_expr_child(&out);
+    assert_eq!(l.kind, SyntaxKind::LambdaExpr);
+    assert_eq!(lambda_param_count(l), 1);
 }
 
 #[test]
@@ -84,7 +98,7 @@ fn lambda_with_trailing_comma_parses() {
     // Same trailing-comma convention as record fields / params / data
     // variants — the slice-17 production reuses the eat-comma-then-peek
     // loop, so the trailing form is a one-line addition for free.
-    let out = parse_expr_str("(x, y,) => x + y");
+    let out = parse_expr_str("(x: Int, y: Int,) => x + y");
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let l = first_expr_child(&out);
     assert_eq!(l.kind, SyntaxKind::LambdaExpr);
@@ -95,7 +109,7 @@ fn lambda_with_block_body_parses() {
     // The body slot accepts any expression; a brace-delimited body uses
     // the slice-11 block-as-primary form. The lambda is one CST node;
     // the block is its body child.
-    let out = parse_expr_str("(p) => { let bytes = read(p); parse(bytes) }");
+    let out = parse_expr_str("(p: Path) => { let bytes = read(p); parse(bytes) }");
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let l = first_expr_child(&out);
     assert_eq!(l.kind, SyntaxKind::LambdaExpr);
@@ -108,7 +122,7 @@ fn lambda_body_is_full_expression() {
     // (including method chains, member access, and Pratt-folded binary
     // ops) lives under the lambda — proving the body slot does not
     // accidentally terminate at the first primary.
-    let out = parse_expr_str("(x) => x.length() + 1");
+    let out = parse_expr_str("(x: Int) => x.length() + 1");
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let l = first_expr_child(&out);
     assert_eq!(l.kind, SyntaxKind::LambdaExpr);
@@ -118,10 +132,10 @@ fn lambda_body_is_full_expression() {
 
 #[test]
 fn nested_lambda_parses_right_recursively() {
-    // `(x) => (y) => x + y` — the inner lambda is the body of the outer
-    // one. One mechanism (lambdas-are-primary) covers curry-style
+    // `(x: Int) => (y: Int) => x + y` — the inner lambda is the body of the
+    // outer one. One mechanism (lambdas-are-primary) covers curry-style
     // composition for free.
-    let out = parse_expr_str("(x) => (y) => x + y");
+    let out = parse_expr_str("(x: Int) => (y: Int) => x + y");
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let outer = first_expr_child(&out);
     assert_eq!(outer.kind, SyntaxKind::LambdaExpr);
@@ -140,9 +154,9 @@ fn nested_lambda_parses_right_recursively() {
 #[test]
 fn lambda_in_call_argument_is_canonical_shape() {
     // The motivating example from `docs/syntax.md#lambda-syntax`:
-    // `parts.map((x) => x * 2)`. The outer call is the slice-10 postfix
+    // `parts.map((x: Int) => x * 2)`. The outer call is the slice-10 postfix
     // form; its argument is a `LambdaExpr`.
-    let out = parse_expr_str("xs.map((x) => x * 2)");
+    let out = parse_expr_str("xs.map((x: Int) => x * 2)");
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let call = first_expr_child(&out);
     assert_eq!(call.kind, SyntaxKind::CallExpr);
@@ -208,15 +222,23 @@ fn lambda_with_stray_token_in_params_emits_e0074() {
 }
 
 #[test]
-fn lambda_with_post_param_stray_emits_e0073() {
-    // `(x: T) => x` — the `:` is a post-param stray. v0 lambda parameters
-    // do not carry type annotations ([docs/syntax.md#lambda-syntax]); the
-    // loop's "expected `,` or `)` after a parameter" slot owns the
-    // diagnostic, so E0073 fires (slot-uniform with the corresponding
-    // FnDecl param-list code). E0072 then fires on the still-unmatched
-    // `=>` because the loop broke before consuming the trailing `)`.
-    let out = parse_expr_str("(x: T) => x");
-    assert!(codes(&out).contains(&"E0073"), "codes={:?}", codes(&out));
+fn lambda_missing_annotation_emits_e0112() {
+    // `(x) => x * 2` — a parameter name with no `: TypeExpr`. Lambda
+    // parameters are mandatorily annotated (docs/syntax.md#lambda-syntax,
+    // locked 2026-05-27), so the missing colon is E0112. Recovery is
+    // single-diagnostic: `parse_type_expr` runs only when the colon is
+    // present, so no E0019 "expected type" cascades, the param closes
+    // binder-only, and the body (`x * 2`) still parses into a LambdaExpr.
+    let out = parse_expr_str("(x) => x * 2");
+    assert!(codes(&out).contains(&"E0112"), "codes={:?}", codes(&out));
+    assert!(
+        !codes(&out).contains(&"E0019"),
+        "missing annotation should not cascade into E0019; codes={:?}",
+        codes(&out)
+    );
+    let l = first_expr_child(&out);
+    assert_eq!(l.kind, SyntaxKind::LambdaExpr);
+    assert!(find_first(l, SyntaxKind::BinaryExpr).is_some());
 }
 
 #[test]
@@ -225,7 +247,7 @@ fn lambda_inside_fn_body_parses_in_production_path() {
     // parse_expr → parse_primary → lambda) must agree with the
     // expression-only seam. This catches regressions where the lambda
     // is only wired in one of the two entry points.
-    let src = "mod M\nfn f() { let g = (x) => x * 2; g }\n";
+    let src = "mod M\nfn f() { let g = (x: Int) => x * 2; g }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     assert!(find_first(&out.tree, SyntaxKind::LambdaExpr).is_some());
@@ -237,12 +259,13 @@ fn lambda_inside_fn_body_parses_in_production_path() {
 fn lambda_tree_is_byte_complete() {
     for src in [
         "() => 42",
-        "(x) => x * 2",
-        "(x, y) => x + y",
-        "(x, y,) => x + y",
-        "(p) => { let b = read(p); parse(b) }",
-        "(x) => (y) => x + y",
-        "xs.map((x) => x * 2)",
+        "(x: Int) => x * 2",
+        "(x: Int, y: Int) => x + y",
+        "(x: Int, y: Int,) => x + y",
+        "(p: Path) => { let b = read(p); parse(b) }",
+        "(x: Int) => (y: Int) => x + y",
+        "(t: Todo::Task) => render(t)",
+        "xs.map((x: Int) => x * 2)",
     ] {
         let out = parse_expr_str(src);
         assert_eq!(

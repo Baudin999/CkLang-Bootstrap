@@ -46,7 +46,7 @@ effect File {
     }
 
     fn list(dir: Path) -> List<Path> or FileErr {
-      files.keys().filter((p) => p.starts_with(dir)).collect()
+      files.keys().filter((p: Path) => p.starts_with(dir)).collect()
     }
 
     seed fn put(p: Path, b: Bytes) -> Unit { files.set(p, b) }

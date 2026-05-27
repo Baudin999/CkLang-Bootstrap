@@ -31,7 +31,7 @@ Three variant shapes are supported:
 
 ## Variants are types
 
-Every variant is itself a type — a subtype of its union. You can refer to a variant by its full path and use it anywhere a type is expected, including in `catch` clauses:
+Every variant is itself a type — a **tag** of its union. A variant value is usable wherever its union is expected (*tag membership*), and you can refer to a variant by its full path anywhere a type is expected, including in `catch` clauses. This is membership in a closed, finite set decided by lookup — **not** a subtype lattice: there is no variance, no width or depth subtyping, and generics are invariant. The full assignability relation is in [impl/type-system/type-representation.md](impl/type-system/type-representation.md#the-assignability-relation).
 
 ```
 catch(e: Proto::Malformed) { ... }   // catches just this variant
@@ -96,6 +96,8 @@ fn map<A, B>(xs: List<A>, f: Fn(A) -> B) -> List<B> { ... }
 ```
 
 There is no `Option`, `Result`, or `Either` wrapper in the language. They are not needed: error variants go in the return union directly, joined with `or`. See [errors.md](errors.md).
+
+Generics are **invariant**: `List<Cat>` is unrelated to `List<Animal>` no matter how `Cat` and `Animal` relate. CkLang has no variance and no structural (width) subtyping; converting between record shapes is explicit, via [`with`-projection](records.md#projection--with-from-a-value). See [impl/type-system/type-representation.md](impl/type-system/type-representation.md) for the full model.
 
 ## Pattern matching
 

@@ -78,7 +78,7 @@ fn record_field_value_is_a_full_expression() {
     // member, list, lambda, match all sit inside the field as a single
     // child node — proving the value slot does not accidentally
     // terminate at a primary.
-    let out = parse_expr_str("R { x: a + b, y: xs.head(), z: [1, 2], f: (n) => n + 1 }");
+    let out = parse_expr_str("R { x: a + b, y: xs.head(), z: [1, 2], f: (n: Int) => n + 1 }");
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let r = first_expr_child(&out);
     assert_eq!(r.kind, SyntaxKind::RecordExpr);
@@ -351,7 +351,7 @@ fn record_tree_is_byte_complete() {
         "[Point { x: 1 }, Point { x: 2 }]",
         "Point { x: 1 } == p",
         "Point { x: 1 }.x",
-        "R { f: (n) => n + 1, xs: [1, 2, 3] }",
+        "R { f: (n: Int) => n + 1, xs: [1, 2, 3] }",
     ] {
         let out = parse_expr_str(src);
         assert_eq!(

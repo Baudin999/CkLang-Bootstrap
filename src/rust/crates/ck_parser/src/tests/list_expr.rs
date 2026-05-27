@@ -134,9 +134,9 @@ fn list_composes_with_binary_ops() {
 #[test]
 fn list_with_lambda_element_parses() {
     // A lambda is a primary; nothing about the element slot blocks it.
-    // The motivating shape would be `fns.map((x) => x + 1)` but the
-    // raw `[(x) => x * 2]` form is sufficient to prove composition.
-    let out = parse_expr_str("[(x) => x * 2]");
+    // The motivating shape would be `fns.map((x: Int) => x + 1)` but the
+    // raw `[(x: Int) => x * 2]` form is sufficient to prove composition.
+    let out = parse_expr_str("[(x: Int) => x * 2]");
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let l = first_expr_child(&out);
     assert_eq!(l.kind, SyntaxKind::ListExpr);
@@ -198,7 +198,7 @@ fn list_tree_is_byte_complete() {
         "[[1, 2], [3, 4]]",
         "xs.append([3])",
         "[1, 2] + xs",
-        "[(x) => x * 2]",
+        "[(x: Int) => x * 2]",
     ] {
         let out = parse_expr_str(src);
         assert_eq!(

@@ -67,6 +67,12 @@ At each concrete `E`, `e.hint` compiles to a plain field load. The [strict orpha
 
 The built-in `Error` trait is the canonical user of trait fields — it contributes `hint`, `site`, `stacktrace`, and `cause` to every error value. See [stdlib/type_err.md](stdlib/type_err.md) for its definition and [errors.md](errors.md) for how errors flow. (`Error` used as a *type* rather than a *bound* — the `cause` field, a wildcard `catch`, a meta payload — is existential; you recover the concrete error by matching on its type, which then exposes that type's own fields. See [stdlib/type_err.md](stdlib/type_err.md#the-error-trait).)
 
+### Traits are bounds, not types
+
+A trait names a *bound* (`where T is Show`), not a type. There is no general `dyn Trait` — you cannot declare `x: Show` and get "some value that implements `Show`." For runtime polymorphism over your own types, declare a `data` sum and `match` it; that closed-set tagging is the language's one runtime-polymorphism idiom (locked 2026-05-27).
+
+The single exception is the built-in **`Error`** (and the `MetaEvent` / `TaggedValue` payloads that carry arbitrary values): `Error`-as-a-type is a *closed existential*, recovered by matching on the concrete type. It is reserved — user traits do not become types. The reasoning is the [closed-modules](principles.md#closed-modules) one: a general `dyn Trait` reintroduces vtables and a boxing scheme that fights actor-local arenas, and gives the AI two ways ("a value that does X") to say what one — `data` + `match` — already says. The typing rules and the closed-existential representation boundary are in [impl/type-system/traits-and-dispatch.md](impl/type-system/traits-and-dispatch.md#closed-existentials).
+
 ## Implementation
 
 One form. Every impl binds the trait's type parameters to concrete types in a `<...>` argument list.
