@@ -169,9 +169,7 @@ fn lit_of_token(kind: SyntaxKind) -> Option<Lit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        FileRole, ModuleFile, ProjectEffectTable, link_project, resolve_module_bodies,
-    };
+    use crate::{FileRole, ModuleFile, ProjectEffectTable, link_project, resolve_module_bodies};
     use ck_hir::{Interner, ItemRef};
     use ck_lex::lex;
     use ck_parser::parse;
@@ -192,7 +190,11 @@ mod tests {
             }],
             &mut interner,
         );
-        assert!(linked.diagnostics.is_empty(), "link: {:?}", linked.diagnostics);
+        assert!(
+            linked.diagnostics.is_empty(),
+            "link: {:?}",
+            linked.diagnostics
+        );
         let (_, scope) = linked.modules.iter().next().expect("one module");
         let effects = ProjectEffectTable::default();
         let resolved = resolve_module_bodies(
@@ -203,7 +205,11 @@ mod tests {
             &effects,
             &mut interner,
         );
-        assert!(resolved.diagnostics.is_empty(), "resolve: {:?}", resolved.diagnostics);
+        assert!(
+            resolved.diagnostics.is_empty(),
+            "resolve: {:?}",
+            resolved.diagnostics
+        );
         let body_node = child_nodes(&parsed.tree)
             .find_map(|n| match DeclHead::from_node(n) {
                 Some(DeclHead::Fn(f)) => f.body(),
@@ -243,14 +249,16 @@ mod tests {
     #[test]
     fn lowers_call_with_a_literal_argument() {
         // `g(1)` — a call whose callee resolves to the module fn `g`.
-        let body =
-            lower_first_fn("mod M\nfn f() -> Int { g(1) }\n\nfn g(n: Int) -> Int { n }\n");
+        let body = lower_first_fn("mod M\nfn f() -> Int { g(1) }\n\nfn g(n: Int) -> Int { n }\n");
         let (_, tail) = root_block(&body);
         let ExprKind::Call { callee, args } = &body.expr(tail.expect("trailing call")).kind else {
             panic!("expected a call");
         };
         assert!(
-            matches!(body.expr(*callee).kind, ExprKind::Ref(Resolution::Item(ItemRef::Fn(_)))),
+            matches!(
+                body.expr(*callee).kind,
+                ExprKind::Ref(Resolution::Item(ItemRef::Fn(_)))
+            ),
             "callee resolves to fn g",
         );
         assert_eq!(args.len(), 1);
@@ -262,7 +270,10 @@ mod tests {
         // `(1)` lowers to the literal directly — no grouping node survives.
         let body = lower_first_fn("mod M\nfn f() -> Int { (1) }\n");
         let (_, tail) = root_block(&body);
-        assert_eq!(body.expr(tail.expect("trailing expr")).kind, ExprKind::Lit(Lit::Int));
+        assert_eq!(
+            body.expr(tail.expect("trailing expr")).kind,
+            ExprKind::Lit(Lit::Int)
+        );
     }
 
     #[test]
@@ -279,7 +290,9 @@ mod tests {
     #[test]
     fn every_node_carries_a_real_span() {
         // The projection invariant: every lowered node maps back to source.
-        let body = lower_first_fn("mod M\nfn f(a: Int) -> Int { let b = a; g(b) }\n\nfn g(n: Int) -> Int { n }\n");
+        let body = lower_first_fn(
+            "mod M\nfn f(a: Int) -> Int { let b = a; g(b) }\n\nfn g(n: Int) -> Int { n }\n",
+        );
         assert!(
             body.iter().all(|e| e.span.start < e.span.end),
             "every HIR node must carry a non-empty source span",
