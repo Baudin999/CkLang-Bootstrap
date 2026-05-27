@@ -29,7 +29,10 @@ use std::collections::HashMap;
 macro_rules! define_id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
-        #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+        // `Ord` orders handles by their dense allocation index — a stable,
+        // deterministic key for ordered collections (e.g. the L5 dependency
+        // graph's sorted adjacency), never a semantic ranking.
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
         pub struct $name(pub u32);
     };
 }

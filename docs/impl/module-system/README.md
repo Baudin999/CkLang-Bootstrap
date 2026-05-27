@@ -58,7 +58,7 @@ The linker builds two of these; the third — the effect table — is built by t
 | Table | What it maps | Built by |
 |---|---|---|
 | **Module table** | qualified name (`Net::Tcp`) → `ModuleId` → merged (header+impl) `ModuleScope` | linker · L4 ✅ (`ProjectModuleTable`) |
-| **Module dependency graph** | module → the modules it references; a resolution order; cycles | linker · L5 |
+| **Module dependency graph** | module → the modules it references; a resolution order; cycles | linker · L5 ✅ (`ModuleGraph`) |
 | **Effect table** | `effect Name` → `EffectId` + ops, across the closure | N2 (landed) — *not the linker* |
 | trait-impl table | *(later)* `impl T on X` index for coherence + method sugar | post-front-end |
 
@@ -66,7 +66,7 @@ The module table generalizes exactly what `ProjectEffectTable` already does for 
 
 ## The slice cascade
 
-Local labels `L1…L5`; global numbers attach at landing ([slices.md](../slices.md)). The planned interleave was **L1–L3 before [N3](../resolution/N3-local-scope-resolution.md)**, **L4–L5 before [N4](../resolution/N4-qualified-paths.md)**. In practice the assembly half landed first, loader-agnostically (the [N2](../resolution/N2-effect-uniqueness.md) pattern): N3 ahead of L1–L3 (over the harness module set), then **L3 + L4** (#33, #34) to give N4 its module table, then **N4** (#35). The **on-disk loader L1 + L2 then landed** (#36, #37) — `ck_load` walks a real directory (or a fixture's `MemFs`) into the parsed, paired `ModuleFile` set L4 already consumed, so disk and memory share one path. The dependency graph + cycles (**L5**, E0601) remain.
+Local labels `L1…L5`; global numbers attach at landing ([slices.md](../slices.md)). The planned interleave was **L1–L3 before [N3](../resolution/N3-local-scope-resolution.md)**, **L4–L5 before [N4](../resolution/N4-qualified-paths.md)**. In practice the assembly half landed first, loader-agnostically (the [N2](../resolution/N2-effect-uniqueness.md) pattern): N3 ahead of L1–L3 (over the harness module set), then **L3 + L4** (#33, #34) to give N4 its module table, then **N4** (#35). The **on-disk loader L1 + L2 then landed** (#36, #37) — `ck_load` walks a real directory (or a fixture's `MemFs`) into the parsed, paired `ModuleFile` set L4 already consumed, so disk and memory share one path. The **dependency graph + cycles (L5, E0601) then landed** (#38) — `link_project` mines a cross-module edge from every qualified path head that names *another* module (the [shared head check](#the-slice-cascade)), orders the closure dependency-first, and reports a cycle as **E0601** naming the full path.
 
 | # | Slice | Lands | Gating fixture — the diagnostic that fires | Status |
 |---|---|---|---|---|
@@ -74,9 +74,9 @@ Local labels `L1…L5`; global numbers attach at landing ([slices.md](../slices.
 | L2 | Discovery & pairing | walk a unit's `src/` (preferred) or root; exclude `project.ck` / `config*.ck`; pair `.ckh`+`.ck` by stem; validate filename ↔ parsed `mod Name` | filename ≠ `mod Name` → **E0603**; a function-declaring `.ckh` with no `.ck` → **E0404** | #37 ✅ |
 | L3 | Header/impl scope merge | the deferred [N1](../resolution/N1-hir-symbol-table.md) sub-step: merge a regular module's header (public) + impl (private) into one `ModuleScope` (`collect_file_decls` flips `has_impl` on the merged symbol) | a name declared in `.ckh` and bodied in `.ck` shares one symbol; an impl-only declaration is private | #33 ✅ |
 | L4 | Linked module table | assemble every unit's modules into one project-global table (`ProjectModuleTable`); enforce global qualified-name uniqueness | two units declaring `mod Net` → **E0602** naming both; a clean closure tables every module by name | #34 ✅ |
-| L5 | Dependency graph & cycles | build edges (path-heads that resolve to modules), a resolution order, cycle detection | a cyclic `A → B → A` → **E0601** naming the full cycle; an acyclic closure yields the order N4 walks | ⬜ |
+| L5 | Dependency graph & cycles | build edges (path-heads that resolve to modules), a resolution order, cycle detection | a cyclic `A → B → A` → **E0601** naming the full cycle; an acyclic closure yields the order N4 walks | #38 ✅ |
 
-A path head (the segment before the first `::`) is a cross-module edge only when it resolves to a module in the table and not to a same-module type — global qualified-name uniqueness (L4) plus the flat top-level namespace (E0304) make that classification unambiguous; the precise head kind-check is shared with [N4](../resolution/N4-qualified-paths.md).
+A path head (the segment before the first `::`) is a cross-module edge only when it resolves to a module in the table and not to a same-module type — global qualified-name uniqueness (L4) plus the flat top-level namespace (E0304) make that classification unambiguous; the precise head kind-check (`ck_resolve`'s `classify_head`) is **shared verbatim with [N4](../resolution/N4-qualified-paths.md)**, so the graph sees exactly the cross-module references N4 resolves and the two passes can never disagree on what a head names.
 
 Per-slice refinable specs (`L1-*.md` … `L5-*.md`) are split out as each slice is approached, mirroring the resolution cascade; until then this table is the index.
 
@@ -87,7 +87,7 @@ New codes in the **modules** (`E06xx`) and **header/impl** (`E04xx`) blocks ([08
 | Code | Block | Meaning | Slice |
 |---|---|---|---|
 | `E0404` | header/impl | a function-declaring `.ckh` header with no `.ck` impl (a pure-type header needs none; a lone `.ck` is legal) | L2 ✅ (`ck_load` `MemFs` + `DiskFs` corpus tests) |
-| `E0601` | modules | module dependency cycle (detected at graph build, not during path resolution) | L5 |
+| `E0601` | modules | module dependency cycle (detected at graph build, not during path resolution) | L5 ✅ (golden `tests/resolve/module_cycle.cktest`) |
 | `E0602` | modules | duplicate module qualified name across the dependency closure | L4 ✅ (golden `tests/resolve/duplicate_module.cktest`) |
 | `E0603` | modules | filename does not match the parsed `mod Name` header line | L2 ✅ (`ck_load` tests) |
 | `E0604` | modules | a declared dependency's source is not present (no `project.ck` at its local path) | L1 ✅ (`ck_load` tests) |

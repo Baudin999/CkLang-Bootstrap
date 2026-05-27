@@ -1,0 +1,151 @@
+# page: /src/A.ckh
+
+mod A
+
+fn a() -> Int { B::b() }
+
+# page: /src/B.ckh
+
+mod B
+
+fn b() -> Int { A::a() }
+
+# expected: tokens
+
+/src/A.ckh:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..5]   Ident         "A"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  [7..9]   Fn            "fn"
+  [9..10]   Whitespace    " "
+  [10..11]   Ident         "a"
+  [11..12]   LParen        "("
+  [12..13]   RParen        ")"
+  [13..14]   Whitespace    " "
+  [14..16]   Arrow         "->"
+  [16..17]   Whitespace    " "
+  [17..20]   Ident         "Int"
+  [20..21]   Whitespace    " "
+  [21..22]   LBrace        "{"
+  [22..23]   Whitespace    " "
+  [23..24]   Ident         "B"
+  [24..26]   Colon2        "::"
+  [26..27]   Ident         "b"
+  [27..28]   LParen        "("
+  [28..29]   RParen        ")"
+  [29..30]   Whitespace    " "
+  [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+  [32..32]   Eof
+
+/src/B.ckh:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..5]   Ident         "B"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  [7..9]   Fn            "fn"
+  [9..10]   Whitespace    " "
+  [10..11]   Ident         "b"
+  [11..12]   LParen        "("
+  [12..13]   RParen        ")"
+  [13..14]   Whitespace    " "
+  [14..16]   Arrow         "->"
+  [16..17]   Whitespace    " "
+  [17..20]   Ident         "Int"
+  [20..21]   Whitespace    " "
+  [21..22]   LBrace        "{"
+  [22..23]   Whitespace    " "
+  [23..24]   Ident         "A"
+  [24..26]   Colon2        "::"
+  [26..27]   Ident         "a"
+  [27..28]   LParen        "("
+  [28..29]   RParen        ")"
+  [29..30]   Whitespace    " "
+  [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+  [32..32]   Eof
+
+# expected: cst
+
+/src/A.ckh:
+SourceFile [0..32]
+  ModuleHeader [0..5]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..5]   Ident         "A"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  FnDecl [7..31]
+    [7..9]   Fn            "fn"
+    [9..10]   Whitespace    " "
+    [10..11]   Ident         "a"
+    ParamList [11..13]
+      [11..12]   LParen        "("
+      [12..13]   RParen        ")"
+    ReturnType [13..20]
+      [13..14]   Whitespace    " "
+      [14..16]   Arrow         "->"
+      [16..17]   Whitespace    " "
+      TypeExpr [17..20]
+        TypePath [17..20]
+          [17..20]   Ident         "Int"
+    Block [20..31]
+      [20..21]   Whitespace    " "
+      [21..22]   LBrace        "{"
+      [22..23]   Whitespace    " "
+      CallExpr [23..29]
+        PathExpr [23..27]
+          [23..24]   Ident         "B"
+          [24..26]   Colon2        "::"
+          [26..27]   Ident         "b"
+        ArgList [27..29]
+          [27..28]   LParen        "("
+          [28..29]   RParen        ")"
+      [29..30]   Whitespace    " "
+      [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+
+/src/B.ckh:
+SourceFile [0..32]
+  ModuleHeader [0..5]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..5]   Ident         "B"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  FnDecl [7..31]
+    [7..9]   Fn            "fn"
+    [9..10]   Whitespace    " "
+    [10..11]   Ident         "b"
+    ParamList [11..13]
+      [11..12]   LParen        "("
+      [12..13]   RParen        ")"
+    ReturnType [13..20]
+      [13..14]   Whitespace    " "
+      [14..16]   Arrow         "->"
+      [16..17]   Whitespace    " "
+      TypeExpr [17..20]
+        TypePath [17..20]
+          [17..20]   Ident         "Int"
+    Block [20..31]
+      [20..21]   Whitespace    " "
+      [21..22]   LBrace        "{"
+      [22..23]   Whitespace    " "
+      CallExpr [23..29]
+        PathExpr [23..27]
+          [23..24]   Ident         "A"
+          [24..26]   Colon2        "::"
+          [26..27]   Ident         "a"
+        ArgList [27..29]
+          [27..28]   LParen        "("
+          [28..29]   RParen        ")"
+      [29..30]   Whitespace    " "
+      [30..31]   RBrace        "}"
+  [31..32]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0601]: module dependency cycle: A → B → A [file=/src/B.ckh bytes=23..24]

@@ -25,6 +25,9 @@ pub use bodies::{LocalData, Resolution, ResolvedBody, ResolvedModule, resolve_mo
 mod effects;
 pub use effects::{ModuleSource, ProjectEffectTable, ProjectEffects, collect_project_effects};
 
+mod graph;
+pub use graph::ModuleGraph;
+
 mod link;
 pub use link::{LinkedProject, ModuleFile, ProjectModuleTable, link_project};
 

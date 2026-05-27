@@ -67,20 +67,56 @@ pub(crate) fn resolve_qualified(
     let head = *segs.first()?;
     let head_sym = interner.intern(head.text(cx.src));
 
-    // A same-module type as the head is a data-variant access (`Color::Red`).
-    // Variant collection is deferred, so point and stop — record nothing.
-    if matches!(cx.current_scope.lookup(head_sym), Some(e) if matches!(e.item, ItemRef::Type(_))) {
-        return None;
+    match classify_head(cx.current_scope, cx.modules, head_sym) {
+        // A same-module type as the head is a data-variant access (`Color::Red`).
+        // Variant collection is deferred, so point and stop — record nothing.
+        HeadKind::SameModuleType => None,
+        HeadKind::Module(module) => narrow_in_module(cx, module, &segs, interner, diags),
+        HeadKind::Other => {
+            if let Some(effect) = cx.effects.effect(head_sym) {
+                Some(narrow_in_effect(cx, effect, &segs, interner, diags))
+            } else {
+                diags.push(unresolved_head(head.text(cx.src), head.span));
+                Some(Resolution::Unresolved)
+            }
+        }
     }
+}
 
-    if let Some(module) = cx.modules.module(head_sym) {
-        return narrow_in_module(cx, module, &segs, interner, diags);
+/// What a qualified path's head segment names. Shared by N4 resolution
+/// ([`resolve_qualified`]) and L5 graph-building ([`crate::graph`]) so both
+/// classify a head identically — the single check the
+/// [module-system docs](../../../docs/impl/module-system/README.md#the-slice-cascade)
+/// call out as shared between the two passes.
+pub(crate) enum HeadKind {
+    /// The head is a *type* in the current module — a `Color::Red` data-variant
+    /// access. Variant collection has not landed, so it carries no module edge.
+    SameModuleType,
+    /// The head names a module in the project table (a cross-module reference,
+    /// or the current module itself).
+    Module(ModuleId),
+    /// Neither — an effect operation or an unresolved head; no module edge.
+    Other,
+}
+
+/// Classify a qualified path's `head` against the current module's `scope` and
+/// the project module table.
+///
+/// A same-module type takes precedence (the deferred variant access), then a
+/// name in the module table is a module reference; flat top-level uniqueness
+/// (E0304) and global module-name uniqueness (E0602) make this unambiguous.
+pub(crate) fn classify_head(
+    current_scope: &ModuleScope,
+    modules: &ProjectModuleTable,
+    head: Symbol,
+) -> HeadKind {
+    if matches!(current_scope.lookup(head), Some(e) if matches!(e.item, ItemRef::Type(_))) {
+        return HeadKind::SameModuleType;
     }
-    if let Some(effect) = cx.effects.effect(head_sym) {
-        return Some(narrow_in_effect(cx, effect, &segs, interner, diags));
+    match modules.module(head) {
+        Some(module) => HeadKind::Module(module),
+        None => HeadKind::Other,
     }
-    diags.push(unresolved_head(head.text(cx.src), head.span));
-    Some(Resolution::Unresolved)
 }
 
 /// Narrow `Module::item` (and the deferred `Module::Type::Variant`). The item

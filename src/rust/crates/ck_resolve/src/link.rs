@@ -1,27 +1,30 @@
-//! Slices L3 + L4 — header/impl scope merge and the linked module table.
+//! Slices L3 + L4 + L5 — header/impl scope merge, the linked module table, and
+//! the module dependency graph.
 //!
 //! [`link_project`] is the linker over a set of parsed [`ModuleFile`]s: it
 //! groups files by their declared `mod Name`, merges each module's header
 //! (`.ckh`, public) and impl (`.ck`, private) into one [`ModuleScope`] (the
-//! deferred N1 sub-step, **L3**), and assembles every module into the
-//! project-global [`ProjectModuleTable`] keyed by name (**L4**). The table is
-//! the cross-module anchor qualified-path resolution (N4, [`crate::paths`])
-//! walks — the exact parallel of [`ProjectEffectTable`](crate::ProjectEffectTable)
-//! for modules (`docs/impl/module-system/README.md#the-tables-name-resolution-reads`).
+//! deferred N1 sub-step, **L3**), assembles every module into the
+//! project-global [`ProjectModuleTable`] keyed by name (**L4**), and then builds
+//! the [`ModuleGraph`](crate::ModuleGraph) of cross-module references (**L5**,
+//! [`crate::graph`]). The table is the cross-module anchor qualified-path
+//! resolution (N4, [`crate::paths`]) walks — the exact parallel of
+//! [`ProjectEffectTable`](crate::ProjectEffectTable) for modules
+//! (`docs/impl/module-system/README.md#the-tables-name-resolution-reads`).
 //!
-//! Two diagnostics:
+//! Three diagnostics:
 //! - **E0304** — a name declared twice within one file (from
 //!   [`collect_file_decls`](crate::collect_file_decls); the flat namespace).
 //! - **E0602** — the same `mod Name` declared by two units (a second `.ck` or
 //!   `.ckh` for one module), naming both.
+//! - **E0601** — a module dependency cycle, raised by [`crate::graph`] over the
+//!   edges this pass mines; N4 then resolves paths against the acyclic graph.
 //!
 //! Like [`crate::collect_project_effects`], the pass is **loader-agnostic**: it
 //! consumes whatever module-file set it is handed — a real on-disk walk or the
 //! `.cktest` harness's pages — and never discovers files itself. The on-disk
 //! root walk, discovery, and `.ckh`/`.ck` pairing (loader slices L1–L2) feed
-//! this set; the dependency graph and cycle detection (L5, E0601) are a
-//! separate, later concern — N4 resolves paths against the acyclic graph and
-//! does not build it.
+//! this set.
 
 use ck_diag::Diagnostic;
 use ck_hir::{Interner, ModuleData, ModuleId, ModuleScope, Symbol};
@@ -29,6 +32,7 @@ use ck_span::Span;
 use ck_syntax::SyntaxNode;
 use std::collections::HashMap;
 
+use crate::graph::{GraphUnit, ModuleGraph, build_module_graph};
 use crate::{FileRole, collect_file_decls, module_name};
 
 /// One source file handed to the linker: its parse tree, the text its spans
@@ -85,13 +89,15 @@ impl ProjectModuleTable {
     }
 }
 
-/// The result of linking: the module table, every E0304 / E0602 raised while
-/// building it, and — parallel to the input files — the [`ModuleId`] each file
-/// was folded into (a header and its impl share one id). Callers resolving a
-/// file's bodies use `file_modules` to reach that file's merged scope.
+/// The result of linking: the module table, the dependency graph (L5), every
+/// E0304 / E0602 / E0601 raised while building them, and — parallel to the
+/// input files — the [`ModuleId`] each file was folded into (a header and its
+/// impl share one id). Callers resolving a file's bodies use `file_modules` to
+/// reach that file's merged scope.
 #[derive(Debug)]
 pub struct LinkedProject {
     pub modules: ProjectModuleTable,
+    pub graph: ModuleGraph,
     pub diagnostics: Vec<Diagnostic>,
     pub file_modules: Vec<ModuleId>,
 }
@@ -141,8 +147,22 @@ pub fn link_project<'a>(
         modules.by_name.insert(group.name, group.module);
         modules.scopes.insert(group.module, scope);
     }
+
+    // L5: mine cross-module edges from the linked modules' bodies, order the
+    // closure dependency-first, and report any cycle (E0601).
+    let units: Vec<GraphUnit<'a>> = groups
+        .iter()
+        .map(|group| GraphUnit {
+            module: group.module,
+            files: group.files.iter().map(|(f, _)| (f.tree, f.src)).collect(),
+        })
+        .collect();
+    let graph = build_module_graph(&modules, &units, interner);
+    diagnostics.extend(graph.diagnostics);
+
     LinkedProject {
         modules,
+        graph: graph.graph,
         diagnostics,
         file_modules,
     }
