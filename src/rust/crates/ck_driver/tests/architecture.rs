@@ -54,10 +54,15 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ("ck_highlight", &["ck_lex", "ck_span"]),
     ("ck_hir", &["ck_span"]),
     ("ck_lex", &["ck_diag", "ck_span"]),
-    // Filesystem abstraction for the module loader; std-only by design — the
-    // loader reads through it instead of `std::fs`, so disk vs. memory is one
-    // trait with two impls. See docs/impl/module-system/README.md.
-    ("ck_load", &[]),
+    // The module loader (L1/L2) plus its filesystem abstraction. It discovers,
+    // reads, parses, and pairs source files, so it depends on the front-end
+    // (lex + parse + CST) and the diagnostic/span vocabulary. It does *not*
+    // depend on ck_resolve — the linker consumes the loader's output, never the
+    // reverse. See docs/impl/module-system/README.md.
+    (
+        "ck_load",
+        &["ck_diag", "ck_lex", "ck_parser", "ck_span", "ck_syntax"],
+    ),
     ("ck_parser", &["ck_diag", "ck_lex", "ck_span", "ck_syntax"]),
     (
         "ck_playground",

@@ -127,4 +127,4 @@ SourceFile [0..112]
 
 # expected: diagnostics
 
-(none)
+error[E0301]: cannot find module or effect `File` [file=/src/Logger.ck bytes=64..68]

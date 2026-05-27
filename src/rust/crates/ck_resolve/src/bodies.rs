@@ -25,7 +25,7 @@
 //! nothing here, so a reference to either currently surfaces as E0301.
 
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, ItemRef, LocalId, ModuleScope, Symbol};
+use ck_hir::{Interner, ItemRef, LocalId, ModuleScope, OpId, Symbol};
 use ck_span::Span;
 use ck_syntax::{
     DeclHead, Expr, NameToken, Pat, PathExpr, SyntaxNode, classify_expr, classify_pat,
@@ -33,16 +33,21 @@ use ck_syntax::{
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 
-use crate::child_nodes;
+use crate::paths::{PathCx, resolve_qualified};
+use crate::{ProjectEffectTable, ProjectModuleTable, child_nodes};
 
 /// What a value-position reference resolved to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Resolution {
     /// A body-local binder (`let`, parameter, pattern binding).
     Local(LocalId),
-    /// A module-level declaration (`fn`, `record`/`data`, `const`).
+    /// A module-level declaration (`fn`, `record`/`data`, `const`), in this
+    /// module or — via a qualified path (N4) — another.
     Item(ItemRef),
-    /// No binder and no module declaration — diagnosed as E0301.
+    /// An effect operation reached through a qualified path (`Log::info`, N4).
+    Op(OpId),
+    /// No binder and no declaration — diagnosed as E0301 (E0302 / E0303 for a
+    /// qualified path that resolved to a private or wrong-kind declaration).
     Unresolved,
 }
 
@@ -72,14 +77,17 @@ pub struct ResolvedModule {
 }
 
 /// Resolve every function body and `const` initializer in `root` against
-/// `scope` (the module's flat symbol table, built by N1). `interner` is the
-/// project-global handle interner shared with N1, so a reference's interned
-/// name matches the symbols `scope` was built with.
+/// `scope` (the module's merged symbol table, built by N1 + the linker). The
+/// project-global `modules` and `effects` tables let qualified paths reach
+/// other modules and effects (N4); `interner` is the shared handle interner, so
+/// a reference's interned name matches the symbols `scope` was built with.
 #[must_use]
 pub fn resolve_module_bodies(
     root: &SyntaxNode,
     src: &str,
     scope: &ModuleScope,
+    modules: &ProjectModuleTable,
+    effects: &ProjectEffectTable,
     interner: &mut Interner,
 ) -> ResolvedModule {
     let mut diagnostics = Vec::new();
@@ -88,7 +96,7 @@ pub fn resolve_module_bodies(
         let Some(decl) = DeclHead::from_node(node) else {
             continue;
         };
-        let mut resolver = BodyResolver::new(src, scope, interner);
+        let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
         match decl {
             // A function: parameters form the body's outermost frame, enclosing
             // the body block (so a body `let` may shadow a parameter).
@@ -125,6 +133,8 @@ pub fn resolve_module_bodies(
 struct BodyResolver<'a> {
     src: &'a str,
     scope: &'a ModuleScope,
+    modules: &'a ProjectModuleTable,
+    effects: &'a ProjectEffectTable,
     interner: &'a mut Interner,
     /// Inner→outer scope frames; each maps a bound name to its `LocalId`.
     frames: Vec<HashMap<Symbol, LocalId>>,
@@ -134,10 +144,18 @@ struct BodyResolver<'a> {
 }
 
 impl<'a> BodyResolver<'a> {
-    fn new(src: &'a str, scope: &'a ModuleScope, interner: &'a mut Interner) -> Self {
+    fn new(
+        src: &'a str,
+        scope: &'a ModuleScope,
+        modules: &'a ProjectModuleTable,
+        effects: &'a ProjectEffectTable,
+        interner: &'a mut Interner,
+    ) -> Self {
         Self {
             src,
             scope,
+            modules,
+            effects,
             interner,
             frames: Vec::new(),
             locals: Vec::new(),
@@ -303,9 +321,11 @@ impl<'a> BodyResolver<'a> {
     }
 
     /// Resolve one value-position reference: a local binder (inner→outer), else
-    /// a module-level declaration, else **E0301**. Qualified paths defer to N4.
+    /// a module-level declaration, else **E0301**. A qualified path
+    /// (`Mod::item`, `Effect::op`) is handed to the N4 path resolver.
     fn resolve_ref(&mut self, path: PathExpr<'_>) {
         if path.is_qualified() {
+            self.resolve_qualified_ref(path);
             return;
         }
         let Some(tok) = path.head() else {
@@ -322,6 +342,24 @@ impl<'a> BodyResolver<'a> {
             Resolution::Unresolved
         };
         self.resolutions.insert(tok.span, resolution);
+    }
+
+    /// Resolve a qualified path (N4) and record its outcome at the head span —
+    /// the same stable, source-ordered key single-segment references use. A
+    /// `None` outcome is a *deferred* path (a data-variant access) that no pass
+    /// records yet; it is left out of the resolution map deliberately.
+    fn resolve_qualified_ref(&mut self, path: PathExpr<'_>) {
+        let cx = PathCx {
+            src: self.src,
+            current: self.scope.module(),
+            modules: self.modules,
+            effects: self.effects,
+            current_scope: self.scope,
+        };
+        let outcome = resolve_qualified(&cx, path, self.interner, &mut self.diagnostics);
+        if let (Some(res), Some(head)) = (outcome, path.head()) {
+            self.resolutions.insert(head.span, res);
+        }
     }
 
     /// Walk frames inner→outer; the first that binds `sym` wins
@@ -359,25 +397,43 @@ fn unresolved_name(name: &str, span: Span) -> Diagnostic {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::collect_module;
+    use crate::{FileRole, ModuleFile, link_project};
     use ck_hir::ItemRef;
     use ck_lex::lex;
     use ck_parser::parse;
     use ck_span::FileId;
 
-    /// Parse, collect the symbol table, then resolve bodies — the real N1→N3
-    /// pipeline a single-page build runs.
+    /// Parse, link the single page as one impl-only module, then resolve its
+    /// bodies — the real N1→L3/L4→N3/N4 pipeline a single-page build runs.
+    /// The project effect table is empty here; effect-op resolution is covered
+    /// by the qualified-path tests that build one.
     fn resolve(src: &str) -> (ResolvedModule, Interner) {
         let file = FileId(0);
         let parsed = parse(file, lex(file, src));
         let mut interner = Interner::new();
-        let collected = collect_module(&parsed.tree, src, &mut interner);
-        assert!(
-            collected.diagnostics.is_empty(),
-            "collect erred: {:?}",
-            collected.diagnostics
+        let linked = link_project(
+            [ModuleFile {
+                tree: &parsed.tree,
+                src,
+                role: FileRole::Impl,
+            }],
+            &mut interner,
         );
-        let resolved = resolve_module_bodies(&parsed.tree, src, &collected.scope, &mut interner);
+        assert!(
+            linked.diagnostics.is_empty(),
+            "link erred: {:?}",
+            linked.diagnostics
+        );
+        let (_, scope) = linked.modules.iter().next().expect("one linked module");
+        let effects = ProjectEffectTable::default();
+        let resolved = resolve_module_bodies(
+            &parsed.tree,
+            src,
+            scope,
+            &linked.modules,
+            &effects,
+            &mut interner,
+        );
         (resolved, interner)
     }
 
@@ -531,20 +587,6 @@ mod tests {
         assert_eq!(
             (rs[1].0, local_name(&out.bodies[0], &interner, a)),
             ("a", "a")
-        );
-    }
-
-    #[test]
-    fn qualified_path_reference_is_deferred_not_unresolved() {
-        // `Mod::g` is a multi-segment path — qualified-path resolution (N4)
-        // owns it, so N3 neither resolves nor diagnoses it.
-        let src = "mod M\nfn f() -> Int { Mod::g(1) }\n";
-        let (out, _) = resolve(src);
-        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-        assert!(
-            out.bodies[0].resolutions.is_empty(),
-            "qualified path is deferred, not recorded: {:?}",
-            out.bodies[0].resolutions
         );
     }
 

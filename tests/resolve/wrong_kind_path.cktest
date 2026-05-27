@@ -1,0 +1,162 @@
+# page: /src/Shapes.ckh
+
+mod Shapes
+
+record Point { x: Int, y: Int }
+
+# page: /src/App.ck
+
+mod App
+
+fn origin() -> Int { let p = Shapes::Point; 0 }
+
+# expected: tokens
+
+/src/Shapes.ckh:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..10]   Ident         "Shapes"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  [12..18]   Record        "record"
+  [18..19]   Whitespace    " "
+  [19..24]   Ident         "Point"
+  [24..25]   Whitespace    " "
+  [25..26]   LBrace        "{"
+  [26..27]   Whitespace    " "
+  [27..28]   Ident         "x"
+  [28..29]   Colon         ":"
+  [29..30]   Whitespace    " "
+  [30..33]   Ident         "Int"
+  [33..34]   Comma         ","
+  [34..35]   Whitespace    " "
+  [35..36]   Ident         "y"
+  [36..37]   Colon         ":"
+  [37..38]   Whitespace    " "
+  [38..41]   Ident         "Int"
+  [41..42]   Whitespace    " "
+  [42..43]   RBrace        "}"
+  [43..44]   Newline       "\n"
+  [44..44]   Eof
+
+/src/App.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "App"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..11]   Fn            "fn"
+  [11..12]   Whitespace    " "
+  [12..18]   Ident         "origin"
+  [18..19]   LParen        "("
+  [19..20]   RParen        ")"
+  [20..21]   Whitespace    " "
+  [21..23]   Arrow         "->"
+  [23..24]   Whitespace    " "
+  [24..27]   Ident         "Int"
+  [27..28]   Whitespace    " "
+  [28..29]   LBrace        "{"
+  [29..30]   Whitespace    " "
+  [30..33]   Let           "let"
+  [33..34]   Whitespace    " "
+  [34..35]   Ident         "p"
+  [35..36]   Whitespace    " "
+  [36..37]   Eq            "="
+  [37..38]   Whitespace    " "
+  [38..44]   Ident         "Shapes"
+  [44..46]   Colon2        "::"
+  [46..51]   Ident         "Point"
+  [51..52]   Semicolon     ";"
+  [52..53]   Whitespace    " "
+  [53..54]   IntLit        "0"
+  [54..55]   Whitespace    " "
+  [55..56]   RBrace        "}"
+  [56..57]   Newline       "\n"
+  [57..57]   Eof
+
+# expected: cst
+
+/src/Shapes.ckh:
+SourceFile [0..44]
+  ModuleHeader [0..10]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..10]   Ident         "Shapes"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  RecordDecl [12..43]
+    [12..18]   Record        "record"
+    [18..19]   Whitespace    " "
+    [19..24]   Ident         "Point"
+    [24..25]   Whitespace    " "
+    [25..26]   LBrace        "{"
+    [26..27]   Whitespace    " "
+    RecordField [27..34]
+      [27..28]   Ident         "x"
+      [28..29]   Colon         ":"
+      [29..30]   Whitespace    " "
+      TypeExpr [30..33]
+        TypePath [30..33]
+          [30..33]   Ident         "Int"
+      [33..34]   Comma         ","
+    [34..35]   Whitespace    " "
+    RecordField [35..41]
+      [35..36]   Ident         "y"
+      [36..37]   Colon         ":"
+      [37..38]   Whitespace    " "
+      TypeExpr [38..41]
+        TypePath [38..41]
+          [38..41]   Ident         "Int"
+    [41..42]   Whitespace    " "
+    [42..43]   RBrace        "}"
+  [43..44]   Newline       "\n"
+
+/src/App.ck:
+SourceFile [0..57]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "App"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  FnDecl [9..56]
+    [9..11]   Fn            "fn"
+    [11..12]   Whitespace    " "
+    [12..18]   Ident         "origin"
+    ParamList [18..20]
+      [18..19]   LParen        "("
+      [19..20]   RParen        ")"
+    ReturnType [20..27]
+      [20..21]   Whitespace    " "
+      [21..23]   Arrow         "->"
+      [23..24]   Whitespace    " "
+      TypeExpr [24..27]
+        TypePath [24..27]
+          [24..27]   Ident         "Int"
+    Block [27..56]
+      [27..28]   Whitespace    " "
+      [28..29]   LBrace        "{"
+      [29..30]   Whitespace    " "
+      LetStmt [30..52]
+        [30..33]   Let           "let"
+        IdentPattern [33..35]
+          [33..34]   Whitespace    " "
+          [34..35]   Ident         "p"
+        [35..36]   Whitespace    " "
+        [36..37]   Eq            "="
+        PathExpr [37..51]
+          [37..38]   Whitespace    " "
+          [38..44]   Ident         "Shapes"
+          [44..46]   Colon2        "::"
+          [46..51]   Ident         "Point"
+        [51..52]   Semicolon     ";"
+      [52..53]   Whitespace    " "
+      Literal [53..54]
+        [53..54]   IntLit        "0"
+      [54..55]   Whitespace    " "
+      [55..56]   RBrace        "}"
+  [56..57]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0303]: expected a value, but `Point` is a type [file=/src/App.ck bytes=46..51]

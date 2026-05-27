@@ -25,6 +25,11 @@ pub use bodies::{LocalData, Resolution, ResolvedBody, ResolvedModule, resolve_mo
 mod effects;
 pub use effects::{ModuleSource, ProjectEffectTable, ProjectEffects, collect_project_effects};
 
+mod link;
+pub use link::{LinkedProject, ModuleFile, ProjectModuleTable, link_project};
+
+mod paths;
+
 use ck_diag::Diagnostic;
 use ck_hir::{
     Conflict, ConstData, FnData, Interner, ItemRef, ModuleData, ModuleScope, Symbol, SymbolEntry,
@@ -42,18 +47,60 @@ pub struct CollectedModule {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Collect a module's top-level declarations into a [`ModuleScope`].
+/// Which file of a two-file module a set of declarations comes from. A regular
+/// module's public surface lives in its `Name.ckh` header; its bodies and
+/// privates in `Name.ck`. Self-specifying single-file modules (and the v0
+/// single-file fixtures N1 was first exercised on) are [`FileRole::Impl`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FileRole {
+    /// A `.ckh` header — its declarations are the module's public API.
+    Header,
+    /// A `.ck` impl — declarations merge onto their header counterpart
+    /// (flipping `has_impl`) or, lacking one, enter the module as private.
+    Impl,
+}
+
+/// Collect a single-file module's top-level declarations into a [`ModuleScope`].
 ///
 /// `root` is the parse tree's `SourceFile`; `src` is the text its spans index
 /// into; `interner` is the project-global handle interner the module's names
-/// and declarations are allocated through.
+/// and declarations are allocated through. Treats the file as an impl
+/// ([`FileRole::Impl`]) — its declarations are module-private, the shape the
+/// v0 fixtures and N1 unit tests use until the [linker](link) pairs a header.
 #[must_use]
 pub fn collect_module(root: &SyntaxNode, src: &str, interner: &mut Interner) -> CollectedModule {
     let (name, span) = module_name(root, src, interner);
     let module = interner.alloc_module(ModuleData { name, span });
     let mut scope = ModuleScope::new(module);
     let mut diagnostics = Vec::new();
+    collect_file_decls(
+        &mut scope,
+        root,
+        src,
+        FileRole::Impl,
+        interner,
+        &mut diagnostics,
+    );
+    CollectedModule { scope, diagnostics }
+}
 
+/// Fold one file's top-level declarations into `scope` under `role`.
+///
+/// A **header** declaration enters public (`has_header`, no impl yet). An
+/// **impl** declaration with a matching header entry *merges* — it flips that
+/// entry's `has_impl` and reuses its handle (the signature and its body are one
+/// logical declaration); lacking a header counterpart it enters module-private.
+/// A name declared twice from the *same* file is a duplicate → **E0304** naming
+/// both. (`has_impl` doubles as the "already bodied" marker, so a second impl
+/// declaration of one name conflicts rather than re-merging.)
+pub(crate) fn collect_file_decls(
+    scope: &mut ModuleScope,
+    root: &SyntaxNode,
+    src: &str,
+    role: FileRole,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     for node in child_nodes(root) {
         let Some(head) = DeclHead::from_node(node) else {
             continue;
@@ -64,27 +111,39 @@ pub fn collect_module(root: &SyntaxNode, src: &str, interner: &mut Interner) -> 
             continue;
         };
         let sym = interner.intern(name_tok.text(src));
+        // An impl declaration whose header counterpart is present (in scope but
+        // not yet bodied) provides that declaration's body: merge, don't insert.
+        let is_merge =
+            role == FileRole::Impl && matches!(scope.lookup(sym), Some(e) if !e.has_impl);
+        if is_merge {
+            if let Some(entry) = scope.lookup_mut(sym) {
+                entry.has_impl = true;
+            }
+            continue;
+        }
+        let (vis, has_header, has_impl) = match role {
+            FileRole::Header => (Visibility::Public, true, false),
+            FileRole::Impl => (Visibility::Private, false, true),
+        };
         let item = alloc_item(&head, sym, name_tok.span, interner);
         let entry = SymbolEntry {
             name: sym,
             name_span: name_tok.span,
             item,
-            vis: Visibility::Private,
-            has_header: false,
-            has_impl: true,
+            vis,
+            has_header,
+            has_impl,
         };
         if let Err(conflict) = scope.insert(entry) {
             diagnostics.push(duplicate_decl(&conflict, name_tok.span, interner));
         }
     }
-
-    CollectedModule { scope, diagnostics }
 }
 
 /// Find the module's name from its `mod Name` header. A file whose header is
 /// missing or unnamed (the parser already diagnosed it) gets the empty name;
 /// the module handle still allocates so collection proceeds.
-fn module_name(root: &SyntaxNode, src: &str, interner: &mut Interner) -> (Symbol, Span) {
+pub(crate) fn module_name(root: &SyntaxNode, src: &str, interner: &mut Interner) -> (Symbol, Span) {
     for node in child_nodes(root) {
         if let Some(header) = ModuleHeader::from_node(node) {
             return match header.name() {

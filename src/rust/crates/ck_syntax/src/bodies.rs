@@ -167,6 +167,24 @@ impl PathExpr<'_> {
     pub fn is_qualified(&self) -> bool {
         has_token(self.0, SyntaxKind::Colon2)
     }
+
+    /// Every segment name token, in source order: the head plus each segment
+    /// after a `::` (`Net::Tcp::Socket` → `Net`, `Tcp`, `Socket`). The
+    /// qualified-path pass (N4) walks these to anchor the head and narrow each
+    /// subsequent segment.
+    ///
+    /// A segment's turbofish (`List::<Int>::new`) lives in a nested
+    /// [`SyntaxKind::Turbofish`] node, so its type arguments are *not* direct
+    /// `Ident` token children and never appear here — `segments()` yields the
+    /// path's own segments only, never the types it is parameterised by.
+    pub fn segments(&self) -> impl Iterator<Item = NameToken> + '_ {
+        self.0.children.iter().filter_map(|child| match child {
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+                Some(NameToken { span: t.span })
+            }
+            _ => None,
+        })
+    }
 }
 
 /// A `{ … }` block. The resolver opens a scope frame for it and walks its

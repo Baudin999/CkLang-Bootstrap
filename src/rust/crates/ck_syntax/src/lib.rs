@@ -451,6 +451,38 @@ mod tests {
     }
 
     #[test]
+    fn path_segments_yield_each_segment_skipping_turbofish_args() {
+        // `List::<String>::new` — three `::`-joined segments with a turbofish
+        // on the first. `segments()` must yield `List`, `new` (the segment
+        // idents) and never `String` (a turbofish type argument).
+        let src = "List::<String>::new";
+        let mut b = SyntaxBuilder::new(FileId(0));
+        b.start_node(SyntaxKind::SourceFile);
+        b.start_node(SyntaxKind::PathExpr);
+        b.token(tok(SyntaxKind::Ident, 0, 4)); // List
+        b.start_node(SyntaxKind::Turbofish);
+        b.token(tok(SyntaxKind::Colon2, 4, 6));
+        b.token(tok(SyntaxKind::LAngle, 6, 7));
+        b.token(tok(SyntaxKind::Ident, 7, 13)); // String — nested, NOT a segment
+        b.token(tok(SyntaxKind::RAngle, 13, 14));
+        b.finish_node();
+        b.token(tok(SyntaxKind::Colon2, 14, 16));
+        b.token(tok(SyntaxKind::Ident, 16, 19)); // new
+        b.finish_node();
+        let root = b.finish_root();
+        let SyntaxChild::Node(path_node) = &root.children[0] else {
+            panic!("expected PathExpr node");
+        };
+        let Expr::Reference(path) = classify_expr(path_node) else {
+            panic!("PathExpr should classify as a reference");
+        };
+        let names: Vec<&str> = path.segments().map(|s| s.text(src)).collect();
+        assert_eq!(names, ["List", "new"], "turbofish args are not segments");
+        assert_eq!(path.head().expect("head").text(src), "List");
+        assert!(path.is_qualified());
+    }
+
+    #[test]
     fn start_node_at_with_no_prior_children_anchors_at_cursor() {
         // Edge case: checkpoint taken right after start_node, no
         // siblings added before start_node_at. The new frame opens

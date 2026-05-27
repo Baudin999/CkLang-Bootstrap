@@ -294,7 +294,16 @@ The project root is the directory holding the **manifest** — a single file tha
 
 The manifest's job in v1 is deliberately small: name the project, and list each dependency together with where its source lives **on disk** (a local path). Acquisition — downloading packages, a registry, version constraints, conflict resolution, lockfiles — is **not designed in v1** (see [What v1 ships without](#what-v1-ships-without)). v1 links against dependencies whose source is already present; the manifest only says where each one is.
 
-Configuration is already CkLang — `config.{env}.ck` selects effect providers ([effects.md](effects.md)) — so the manifest follows the same line: configuration is CkLang data, not a separate config language. (Proposed file: `project.ck`; the concrete schema is to confirm.)
+Configuration is already CkLang — `config.{env}.ck` selects effect providers ([effects.md](effects.md)) — so the manifest follows the same line: configuration is CkLang data, not a separate config language. The manifest is **`project.ck`**, and the [loader](impl/module-system/README.md) (slice L1) reads two top-level constants from it:
+
+```
+mod Project
+
+const name: String = "greeter"
+const deps: List<String> = ["../shared"]
+```
+
+`name` is the project's name; `deps` is the list of dependency source locations as **local paths** (relative to the manifest). The loader's reader is deliberately shallow — it collects the string literals under those two constants; it does not evaluate the file — and forward-compatible: unknown constants are ignored, so a later schema may add fields. A unit's modules then live under `<root>/src` (preferred) or `<root>` directly. (The schema is intentionally minimal for v1; package *acquisition* remains undesigned — see [What v1 ships without](#what-v1-ships-without).)
 
 ## Module names are globally unique
 

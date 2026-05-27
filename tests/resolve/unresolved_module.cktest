@@ -1,0 +1,79 @@
+# page: /src/App.ck
+
+mod App
+
+fn run() -> Int { Mailbox::poll() }
+
+# expected: tokens
+
+/src/App.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "App"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..11]   Fn            "fn"
+  [11..12]   Whitespace    " "
+  [12..15]   Ident         "run"
+  [15..16]   LParen        "("
+  [16..17]   RParen        ")"
+  [17..18]   Whitespace    " "
+  [18..20]   Arrow         "->"
+  [20..21]   Whitespace    " "
+  [21..24]   Ident         "Int"
+  [24..25]   Whitespace    " "
+  [25..26]   LBrace        "{"
+  [26..27]   Whitespace    " "
+  [27..34]   Ident         "Mailbox"
+  [34..36]   Colon2        "::"
+  [36..40]   Ident         "poll"
+  [40..41]   LParen        "("
+  [41..42]   RParen        ")"
+  [42..43]   Whitespace    " "
+  [43..44]   RBrace        "}"
+  [44..45]   Newline       "\n"
+  [45..45]   Eof
+
+# expected: cst
+
+/src/App.ck:
+SourceFile [0..45]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "App"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  FnDecl [9..44]
+    [9..11]   Fn            "fn"
+    [11..12]   Whitespace    " "
+    [12..15]   Ident         "run"
+    ParamList [15..17]
+      [15..16]   LParen        "("
+      [16..17]   RParen        ")"
+    ReturnType [17..24]
+      [17..18]   Whitespace    " "
+      [18..20]   Arrow         "->"
+      [20..21]   Whitespace    " "
+      TypeExpr [21..24]
+        TypePath [21..24]
+          [21..24]   Ident         "Int"
+    Block [24..44]
+      [24..25]   Whitespace    " "
+      [25..26]   LBrace        "{"
+      [26..27]   Whitespace    " "
+      CallExpr [27..42]
+        PathExpr [27..40]
+          [27..34]   Ident         "Mailbox"
+          [34..36]   Colon2        "::"
+          [36..40]   Ident         "poll"
+        ArgList [40..42]
+          [40..41]   LParen        "("
+          [41..42]   RParen        ")"
+      [42..43]   Whitespace    " "
+      [43..44]   RBrace        "}"
+  [44..45]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0301]: cannot find module or effect `Mailbox` [file=/src/App.ck bytes=27..34]
