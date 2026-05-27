@@ -11,6 +11,8 @@ ck_span = { path = "../ck_span" }
 ck_lex = { path = "../ck_lex" }
 ck_diag = { path = "../ck_diag" }
 ck_cktest = { path = "../ck_cktest" }
+# The `ck --interactive` REPL boots the runtime floor and spawns actors.
+ck_rt = { path = "../ck_rt" }
 
 [lints]
 workspace = true
