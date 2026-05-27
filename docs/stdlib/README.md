@@ -37,8 +37,9 @@ The standard effect set is committed by name (see [../effects.md](../effects.md#
 
 | Effect | Status | Doc | Role |
 |---|---|---|---|
-| `Panic` | Locked | [effect_panic.md](effect_panic.md) | The unified failure transport — raise typed payloads with hints. |
+| `Panic` | Locked | [effect_panic.md](effect_panic.md) | The raise transport — breaks the stack to a `catch`; rare in app code (accountable failures are *returned* and matched). |
 | `Meta` | Locked | [effect_meta.md](effect_meta.md) | Observability substrate; implicit binding in every actor. |
+| `Assert` | Locked | [effect_assert.md](effect_assert.md) | Meta-substrate observation; ambient + signature-invisible. Soft asserts continue; `Assert::guard` is the fatal sibling. |
 | `Alloc<Ctx>` | Locked | [effect_alloc.md](effect_alloc.md) | Marker effect — allocates in context `Ctx`. |
 | `File` | Locked | [effect_file.md](effect_file.md) | File-system access. C#-style byte/text/line ops + directory ops. |
 | `Net` | Sketched | [effect_net.md](effect_net.md) | Network access. |
@@ -61,13 +62,14 @@ The standard type set is committed by name and rough role (see [../types.md](../
 | `String`, `EmptyString` | Locked | [type_strings.md](type_strings.md) | Text; structurally non-empty `String`, empty case as its own type. |
 | `Bytes` | Sketched | [type_strings.md](type_strings.md#bytes) | Immutable byte sequence. |
 | `List<T>`, `Map<K,V>`, `Set<T>`, `Tuple<…>` | Locked (existence) | [type_collections.md](type_collections.md) | Generic built-in containers. |
+| `Buffer<T>`, `StringBuf` | Locked | [type_buffer.md](type_buffer.md) | Mutable builders; `freeze` into an immutable `List<T>` / `String`. |
 | `Path` | Locked (role) | [type_path.md](type_path.md) | File-system path values. |
 | `Duration` | Locked (core) | [type_duration.md](type_duration.md) | A length of time; signed, affine arithmetic, overflow traps. |
 | `Instant` | Locked (core) | [type_instant.md](type_instant.md) | A point on the wall clock. Returned by `Time::now()`. |
 | `MonoInstant` | Locked (core) | [type_instant.md](type_instant.md) | A monotonic-clock reading (elapsed measurement). Returned by `Time::mono()`; never mixes with `Instant`. |
 | `TraceId` | Locked (role) | [type_traceid.md](type_traceid.md) | Correlation identifier in meta envelopes. |
 | `TaggedValue` | Pending | [type_tagged_value.md](type_tagged_value.md) | Runtime-tagged value over primitives and user types. Shape open per [../open-questions.md](../open-questions.md#5-taggedvalue-shape). |
-| `Err<T>`, `NoCause`, `Frame`, `SourceLoc`, `AssertFailed`, `Exception::*` | Locked | [type_err.md](type_err.md) | The error envelope and its supporting cast. |
+| `NoCause`, `Frame`, `SourceLoc`, `AssertViolation`, `Exception::*` | Locked | [type_err.md](type_err.md) | Error values are just data (no `Err<T>` wrapper); these are the supporting types, the catastrophic `Exception::*` family, and `AssertViolation` (raised by `Assert::guard`). |
 | `Future<T>` | Pending | [type_future.md](type_future.md) | Handle for non-`Unit`-returning `Ephemeral` actors. Return-type-per-lifetime mapping open per [../../todo.md](../../todo.md) item 1. |
 
 ## What is *not* in the stdlib
@@ -87,7 +89,7 @@ Per [../../todo.md](../../todo.md), several items here will be locked in the sta
 - `Async` operation set.
 - `Future<T>` return-type-per-lifetime mapping.
 - ~~The `Db` question~~ — resolved as [`Sql`](effect_sql.md) (2026-05-24).
-- Tuple literal syntax and `StringBuf` shape (types.md:247).
+- Tuple literal syntax (types.md:247). (`StringBuf` shape — done, 2026-05-27: locked as a buffer in [type_buffer.md](type_buffer.md).)
 - Stdlib scope decision (open question #9).
 
 Each item lands by writing the locked surface into this directory's per-item doc and removing the **Pending** / **Sketched** banner from that file's header. The status table above is updated in the same change. The corresponding entry in `open-questions.md` or `todo.md` is closed out.

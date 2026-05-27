@@ -9,7 +9,7 @@
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `00-executor.md` |
 
-Lands the **exception** failure mode of the [four-failure-mode model](../../principles.md#four-failure-modes-four-primitives) and closes Phase A: with R5 the runner covers every failure mode the language has **except OOM**, which is deferred to [R11](R11-oom-panic-upcall.md) because it needs the allocator. Part of the [runtime slice cascade](README.md#the-slice-cascade).
+Lands the **exception** program-substrate failure mode of the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis) and closes Phase A: with R5 the runner covers every failure category the language has **except OOM**, which is deferred to [R11](R11-oom-panic-upcall.md) because it needs the allocator. Part of the [runtime slice cascade](README.md#the-slice-cascade).
 
 ## Goal
 

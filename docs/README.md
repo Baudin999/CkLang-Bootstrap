@@ -32,7 +32,7 @@ CkLang is in the design phase. There is no implementation yet. These documents c
 - **[modules.md](modules.md)** — file = module, mandatory `mod` header line, `.ckh` header + `.ck` impl pair, structural visibility
 - **[configuration.md](configuration.md)** — the three config layers: effect surface, `config.{env}.ck` resolution, and the `.env` runtime-values layer (`LOG_LEVEL`, `CK_TRANSPORT`, secrets)
 - **[errors.md](errors.md)** — the `effect` clause, error propagation, `catch`, defer
-- **[assert.md](assert.md)** — invariant checks, the four-failure-modes positioning, observability hook
+- **[assert.md](assert.md)** — invariant checks as meta-substrate observations (soft asserts + `Assert::guard`), the observability hook
 - **[meta-substrate.md](meta-substrate.md)** — the AI-input substrate: Meta effect, MetaEvent schema, subscription, custom telemetry
 - **[runtime.md](runtime.md)** — the execution engine: one-semantics/plural-lowerings, the actor lowering taxonomy, the native floor, FFI-as-actor, the floor's up/downcalls
 - **[editor.md](editor.md)** — the bundled editor: `ck edit`; UI as actor output; runtime inspection, hot reload, deterministic replay

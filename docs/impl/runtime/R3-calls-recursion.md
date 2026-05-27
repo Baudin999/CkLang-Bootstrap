@@ -13,7 +13,7 @@ Adds the call machinery the rest of the language is built on. Part of the [runti
 
 ## Goal
 
-Function application, call frames, recursion, and lambdas — including the `(e) => …` predicates the harness's `expect::*` combinators consume.
+Function application, call frames, recursion, and lambdas — including the `(e) => …` predicates the harness's `Assert::*` combinators (e.g. `Assert::any`) consume.
 
 ## Gating fixture
 

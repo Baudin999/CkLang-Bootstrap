@@ -17,7 +17,7 @@ that produces log output must declare `effect Log`. It is the human channel;
 ```
 /// Severity, ordered low -> high. The total order trace < debug < info <
 /// warn < error < fatal is what `LOG_LEVEL` filtering compares against.
-data LogLevel traits Equals {
+data LogLevel composes Equals {
   Trace,
   Debug,
   Info,
@@ -28,7 +28,7 @@ data LogLevel traits Equals {
 
 /// One captured log line: its severity and its message. This is what the
 /// test mock records; production sinks render it to text.
-record LogLine traits Equals {
+record LogLine composes Equals {
   level:   LogLevel,
   message: String,
 }
@@ -70,7 +70,7 @@ names sit next to other language mechanisms, and the boundaries are explicit:
   [`Proc::exit`](effect_proc.md). `fatal` exists for the human-readable line a
   program emits *right before* it raises or the supervisor kills the actor — the
   text companion to the structured `PanicRaised` meta event. Keeping `fatal`
-  inert preserves the [four-failure-modes](../principles.md#four-failure-modes-four-primitives)
+  inert preserves the [failure-and-observation](../principles.md#failure-modes-and-the-observation-axis)
   rule that one mechanism (`Panic`) owns failure: logging never doubles as
   control flow.
 
@@ -108,8 +108,8 @@ fn say_hello(name: String) -> Unit effect Log {
 
 test fn say_hello(l: Log) {
   say_hello("Vincent")
-  expect::equal(l.entries[0].message, "Hi, Vincent")
-  expect::equal(l.entries[0].level, LogLevel::Info)
+  Assert::equal(l.entries[0].message, "Hi, Vincent", "logged the greeting")
+  Assert::equal(l.entries[0].level, LogLevel::Info, "logged at Info level")
 }
 ```
 

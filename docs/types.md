@@ -38,6 +38,52 @@ catch(e: Proto::Malformed) { ... }   // catches just this variant
 catch(e: Proto)            { ... }   // catches any Proto variant
 ```
 
+## `data` is sugar over records + `or`-unions
+
+The type system has two fundamentals: **records** (product types — see [records.md](records.md)) and **`or`-unions**. `data` is **sugar** over them. A `data` declaration
+
+```
+data HttpErr composes Error {
+  NotFound,
+  RateLimited(Duration),
+}
+```
+
+desugars to one record per variant plus a union named by the group:
+
+```
+record HttpErr::NotFound    composes Error {}
+record HttpErr::RateLimited composes Error { Duration }    // the variant's payload is the record's field(s)
+HttpErr = HttpErr::NotFound or HttpErr::RateLimited       // the group name IS the union
+```
+
+This is why [a variant is itself a type](#variants-are-types): a variant is a record, and the union is just `or` over those records. It **generalizes to every `data`**, not only errors — `data Color { Red, Green, Blue }` becomes `record Color::Red {}` … and `Color = Color::Red or Color::Green or Color::Blue`. A `composes` clause on the `data` is carried onto each variant record (so `composes Error` contributes the [error header](#errors-are-data) to every variant); a positional payload becomes the record's field(s), a named-field variant becomes the record's named fields.
+
+Two consequences worth stating:
+
+- **A cross-cutting, reusable type need not be a variant.** When an error (or any record) is deliberately shared across groups, declare it flat — `record TimedOut composes Error {}` — and compose it into unions with `or` wherever it belongs. Namespaced (`Group::Variant`) when it belongs to one group; flat when shared.
+- **The surface form does not change.** You still write `data … { … }`; the parser still parses it as-is. The expansion to records + a union happens during lowering (CST → AST → HIR), so only the *semantic* model here (and in [records.md](records.md)) reflects the desugaring — not the grammar.
+
+## Projecting a type member: `T::M`
+
+`::` projects a **type member** — it names a member of a type, *as a type*. It is the type-level counterpart of `.`: `.` reads a member's *value* off a runtime value (`foo.x`, `e.hint`), while `::` names a member's *type*. `.` never appears in a type position and `::` never reads a value (see [syntax.md](syntax.md#the-orthogonal-four-symbol-rule)).
+
+`T::M` is **uniform across products and sums**:
+
+- For a **record**, the members are its fields, so `T::M` is the *declared type of field `M`*.
+- For a **sum** (`data`), the members are its variants, so `T::M` is the *variant type*.
+
+```
+record Foo { X: String or EmptyString }
+
+match (x: Foo::X) {        // Foo::X resolves to the field's type — `String or EmptyString`
+  String      -> ...
+  EmptyString -> ...
+}
+```
+
+For a sum the same projection names a variant: `HttpErr::NotFound` is that variant's type (itself a record — see [`data` is sugar](#data-is-sugar-over-records--or-unions)), and `Todo::Task` projects a type out of a module. **Variants stay namespaced** — `HttpErr::NotFound`, never a flat global `NotFound`; match arms are written fully qualified (`HttpErr::NotFound -> …`).
+
 ## Generics
 
 Generics use `<>` for parameters:
@@ -165,33 +211,61 @@ The match is exhaustive: every value of `String or EmptyString` is covered.
 
 This is a deliberate non-uniformity. The aesthetic of "uniform rules" loses to the practical observation that strings have a long history of misbehavior the type system can fix.
 
-## The `Err<T>` envelope
+## Errors are data
 
-Every error in CkLang travels wrapped in an `Err<T>` envelope. `T` is the typed payload — the variant the program raised — and the envelope carries the metadata that makes errors usable by humans, by tools, and by AI agents reading logs.
+An error is never *wrapped* — there is no `Result`, no `Err<T>` envelope, and no error-carrying `Option` or `Either` box. (`Option<T>` exists as an ordinary nullable — see [Generics](#generics) — but errors do not ride inside it.) An error is an ordinary `data` value, returned directly in a union (`T or E`) or raised with `Panic::raise`. See [errors.md](errors.md) for the full mechanism; this section specifies what every error *value* carries.
+
+A `data` type becomes an error by mixing in the built-in `Error` trait — `data FileErr composes Error { … }`. Like any [trait fields](traits.md#trait-fields), `composes Error` *contributes* four fields to every value of the type (mixin-style, not inheritance and not `Err<T>`-style wrapping):
 
 ```
-record NoCause { }                  // singleton sentinel: "no cause"
+// the four fields `composes Error` contributes to any error value `e` — NOT a wrapper type
+e.hint        // String, non-empty — the trailing argument at the construction site
+e.site        // SourceLoc — file:line:col where the error was created (compiler-injected)
+e.stacktrace  // List<Frame> — snapshot of the call stack captured at creation
+e.cause       // Error or NoCause — the error being handled when this one was made
+```
 
-record Err<T> traits Show {
-  payload:    T,
-  hint:       String,               // non-empty
-  cause:      Err<_> or NoCause,
-  stacktrace: List<Frame>,
-  site:       SourceLoc,
+| Field | Supplied by | Purpose |
+|---|---|---|
+| `hint` | author, at construction (trailing arg) | A non-empty, AI-readable explanation of *why* this happened |
+| `site` | compiler | The `file:line:col` of creation |
+| `stacktrace` | runtime | A snapshot of the call stack captured at creation — no unwinding required |
+| `cause` | runtime | The in-scope error being handled when this one was created, else `NoCause` |
+
+The author supplies *meaning* (`hint`); the system supplies *navigation* (`site`, `stacktrace`, `cause`). The `hint` is typed `String`, which is structurally non-empty (see [the String / EmptyString types](#the-string-and-emptystring-types)), so an empty hint does not type-check; the other three are filled automatically and are never written by hand. The richness is a property of the value, not of how it travels — a *returned* error carries a full stacktrace just like a raised one.
+
+The `Error` trait itself, plus the supporting types — `NoCause`, `Frame`, `SourceLoc`, the catastrophic `Exception::*` family, and `AssertViolation` (the bare `Error` that `Assert::guard` raises) — are specified in [stdlib/type_err.md](stdlib/type_err.md). `Error` used as a *type* (the `cause` field, a wildcard `catch`, a meta payload) is existential — you recover the concrete error by matching on its type, which exposes that type's own fields; see there.
+
+### Error variant shape: bare by default, structured data as payload
+
+Error variants are **bare by default** — just the tag plus the `Error` header — when all they have to add is *prose*. A descriptive message belongs in the `hint`, and the upstream error in `cause`, so there is nothing for a payload to carry:
+
+```
+data ParseErr composes Error {
+  Empty,            // ParseErr::Empty("input was empty")
+  BadSeparator,
 }
 ```
 
-| Field | Set by | Purpose |
-|---|---|---|
-| `payload` | raise site | The typed value the program raised |
-| `hint` | raise site | A non-empty AI-readable explanation of *why* this happened |
-| `cause` | raise site (in catch scope) or `NoCause` | Chains a re-raised error back to the prior error |
-| `stacktrace` | runtime | Captured at the raise site; stops at the actor boundary |
-| `site` | compiler | The file:line:col of the raise call |
+The smell is a payload that merely **restates the hint's prose** — a `String` field echoing the message. That `String` adds nothing the `hint` doesn't already say.
 
-The split between user-supplied and system-supplied fields is intentional. The user supplies *meaning*; the system supplies *navigation*. Neither is optional. An `Err<T>` with an empty hint does not type-check; a hint without a stacktrace does not exist.
+But **carry structured data as a typed payload** — even when it also appears in the hint. A `Path`, a `Duration`, an id is something a consumer (above all the meta-substrate) should read as a *typed field*, not parse back out of a string:
 
-`Err<T>` values are not constructed by hand. They are produced by the language's failure mechanism (see [errors.md](errors.md)); the system fills `stacktrace` and `site` automatically, the raise-site supplies `payload`, `hint`, and `cause`. Direct `Err { ... }` literal construction is not allowed — code snippets in other docs that show `Err { ... }`-shaped values are illustrations of the envelope's runtime shape, not call-site constructors.
+```
+data HttpErr composes Error {
+  NotFound,
+  RateLimited(Duration),   // the caller waits this long — typed, not parsed from prose
+}
+```
+
+```
+data FileErr composes Error {
+  NotFound(Path),          // the offending path — read as a Path, never re-parsed
+  PermissionDenied(Path),
+}
+```
+
+The rule of thumb: *is it prose, or data?* Prose describing what happened belongs in the `hint` and the variant stays bare; structured data the consumer computes with is a typed payload. The id in `TaskErr::NotFound(i64)`, the `Duration` in `RateLimited`, the `Path` in a `FileErr` are payloads; an engine's error *message* (`SqlErr`) is prose, so those variants are bare.
 
 ## Standard stdlib types
 
@@ -204,10 +278,10 @@ The following types are part of the standard library and are referenced througho
 | `Instant` | A point on the **wall clock** (timestamps, persistence). Returned by `Time::now()`. |
 | `MonoInstant` | A reading of the **monotonic clock** (elapsed-time measurement; never goes backward). Returned by `Time::mono()`. Does not mix with `Instant`. |
 | `TraceId` | Correlation identifier used in `MetaEvent` envelopes. |
-| `SourceLoc` | Compile-time-injected file:line:col on error envelopes and meta events. |
-| `Frame` | Stack frame element in `Err<T>.stacktrace`. |
+| `SourceLoc` | Compile-time-injected file:line:col on error values and meta events. |
+| `Frame` | Stack frame element in an error value's `stacktrace`. |
 | `TaggedValue` | Runtime-tagged value over the language's primitives and user types; used in `MetaEvent` payloads that need to carry arbitrary values. Exact shape pending. |
-| `AssertFailed` | Payload type for assert-failure events: `record AssertFailed { predicate: String }`. Never appears in any function's `or` surface. |
+| `AssertViolation` | The bare `Error` raised by `Assert::guard` on failure: `record AssertViolation composes Error { }`. Predicate → `hint`. Never appears in any function's `or` surface. |
 | `Exception::*` | Built-in exception family for catastrophic conditions: `Exception::OutOfMemory`, `Exception::Unreachable`, `Exception::HardwareFault`, etc. Never in `or` surfaces. |
 | `Future<T>` | The handle returned by spawning a non-`Unit`-returning `Ephemeral` actor (the Task shape). Exact return-type-per-lifetime mapping pending in [todo.md](../todo.md) item 1. |
 | Actor-bounded resources (`File`, `Socket`) | Held inside an actor; the actor's death is the cleanup mechanism. No separate linear-type system — see [Actor-bounded resources](#actor-bounded-resources) below. |
@@ -220,7 +294,7 @@ Resource types — files, sockets, channel ends — are not tracked by a separat
 
 - Resources live inside the actor that opens them. State is the mutable shared memory *within* an actor (see [Actor state is mutable](actors.md#actor-state-is-mutable--the-deliberate-carve-out)). Resources between actors are not shared — message passing is the only inter-actor channel.
 - The actor's death is the cleanup mechanism. When an actor terminates (gracefully, by `stop()`, or under supervision), its `despawn` runs and the runtime releases the resources it held.
-- `defer` remains the in-actor cleanup primitive for resources whose lifetime is shorter than the actor's — see [errors.md](errors.md#resource-cleanup).
+- `defer` remains the in-actor cleanup primitive for resources whose lifetime is shorter than the actor's — see [errors.md](errors.md#defer-and-cleanup).
 
 This is a deliberate simplification of an earlier "linear types" sketch. The actor model already enforces the isolation the linear-type system was being introduced for; layering linear-typing on top would duplicate the guarantee at higher compiler cost.
 

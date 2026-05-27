@@ -125,10 +125,10 @@ them in a domain-specific error.
 """
 
 /// <summary>The possible error variants raised by parsing.</summary>
-data ParseErr {
+data ParseErr composes Error {
   Empty,
   BadSeparator,
-  TrailingGarbage(String),
+  TrailingGarbage(String),   // the leftover text — caller-actionable, so a payload
 }
 
 /// <summary>The default separator used when none is supplied.</summary>

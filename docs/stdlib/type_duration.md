@@ -48,7 +48,7 @@ grammar admits.
 
 **Overflow traps.** A `Duration` is `i64` nanoseconds; arithmetic that exceeds
 that range raises `Exception::DurationOverflow` — a built-in
-[exception](../types.md#standard-stdlib-types) (the *invalid-state* failure mode:
+[exception](../types.md#standard-stdlib-types) (the *exception* failure mode:
 invisible to `or` surfaces, crashes the actor, reaches the supervisor). It does
 **not** silently saturate — a silently-wrong duration is exactly the kind of
 hidden failure the language rejects. The representable range (~292 years) is far

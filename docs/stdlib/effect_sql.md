@@ -111,20 +111,20 @@ split exists to force.
 Decoding a row matches on the cell type:
 
 ```
-fn decode_title(row: Row) -> String or SqlErr effect Sql {
-  // `Map` lookup return-shape is pending (see type_collections.md); the
-  // contains-then-index form here stays agnostic to whichever shape lands.
+fn decode_title(row: Row) -> String or SqlErr {
+  // Pure decoding — no `effect Sql`, and the failure is RETURNED, not raised
+  // (errors.md). `Map` lookup return-shape is pending (see type_collections.md);
+  // the contains-then-index form here stays agnostic to whichever shape lands.
   match row.cells.contains("title") {
-    false -> Panic::raise(SqlErr::StatementFailed("no 'title' column in row"),
-                          "expected the projection to include `title`")
+    false -> SqlErr::StatementFailed("no 'title' column in row; expected the projection to include `title`")
     true  -> match row.cells["title"] {
-               SqlValue::Text(t: String) -> t
-               SqlValue::Text(EmptyString) -> Panic::raise(
-                 SqlErr::TypeMismatch { column: "title", expected: "non-empty text" },
-                 "a todo title column was empty")
-               _ -> Panic::raise(
-                 SqlErr::TypeMismatch { column: "title", expected: "text" },
-                 "the `title` column was not text")
+               SqlValue::Text(t: String)   -> t
+               SqlValue::Text(EmptyString) -> SqlErr::TypeMismatch { column: "title",
+                                                expected: "non-empty text",
+                                                hint: "a todo title column was empty" }
+               _                           -> SqlErr::TypeMismatch { column: "title",
+                                                expected: "text",
+                                                hint: "the `title` column was not text" }
              }
   }
 }
@@ -133,18 +133,25 @@ fn decode_title(row: Row) -> String or SqlErr effect Sql {
 ## `SqlErr`
 
 ```
-data SqlErr {
-  ConnectionFailed(String),                       // engine unreachable / open failed
-  StatementFailed(String),                        // engine rejected the SQL
-  ConstraintViolation(String),                    // unique / FK / check failed
+data SqlErr composes Error {
+  ConnectionFailed,                               // engine unreachable / open failed
+  StatementFailed,                                // engine rejected the SQL
+  ConstraintViolation,                            // unique / FK / check failed
   TypeMismatch { column: String, expected: String },
 }
 ```
 
-The `String` payloads carry the engine's own message (non-empty by the
-`String` rule), so the `Err<SqlErr>` envelope that reaches a `catch` — or the
-meta-substrate — has both the typed variant *and* the engine's words. Errors
-explain themselves; this is the same bet as everywhere else in the language.
+`ConnectionFailed`, `StatementFailed`, and `ConstraintViolation` are **bare**
+([../types.md](../types.md#error-variant-shape-bare-by-default-structured-data-as-payload)):
+the engine's own message is not a payload — it goes into the mandatory `hint`
+(the constructor's trailing argument), so a separate `String` would only
+duplicate it. `TypeMismatch` keeps `column` and `expected` because those are
+**caller-actionable** structured data a handler computes with — not prose it
+would have to parse back out of the hint — and its explanation still lives in
+the `hint:` field. The `SqlErr` value a caller **matches** — or the
+meta-substrate sees — therefore carries the typed variant plus its `hint`, with
+`TypeMismatch` additionally exposing its two fields. Errors explain themselves;
+this is the same bet as everywhere else in the language.
 
 ## Composition and encapsulation
 

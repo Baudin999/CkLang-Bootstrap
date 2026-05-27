@@ -173,23 +173,26 @@ impl Parser {
     /// ```text
     /// Block       ::= { Stmt* Expr? }
     /// Stmt        ::= LetStmt | ExprStmt
-    ///               | CatchStmt | DeferStmt | ReturnStmt | AssertStmt
+    ///               | CatchStmt | DeferStmt | ReturnStmt
     ///               | ForStmt
     /// LetStmt     ::= let Pattern = Expr ;
     /// ExprStmt    ::= Expr ;
     /// CatchStmt   ::= catch ( Pattern ) Block
     /// DeferStmt   ::= defer Expr ;
     /// ReturnStmt  ::= return Expr? ;
-    /// AssertStmt  ::= assert ( Expr ) ;
     /// ForStmt     ::= for Pattern in Expr Block
     /// ```
+    ///
+    /// There is no `assert` statement: `Assert::guard(p)` /
+    /// `Assert::check(p, hint)` are ordinary call-expressions parsed as
+    /// `ExprStmt` (see `docs/assert.md`).
     ///
     /// Empty block (`{}`) is well-formed. The trailing `Expr?` is the
     /// implicit-return slot per `docs/syntax.md#statements` and the
     /// `project_cklang` memory; it has no `;`, which is exactly how
     /// the loop distinguishes it from an `ExprStmt`. Slice 15 added
     /// the four keyword-introduced statement forms — `catch`, `defer`,
-    /// `return`, `assert` — to the dispatch below; slice 16 added
+    /// `return` — to the dispatch below; slice 16 added
     /// `for`, closing the cascade. Each consumes its leading keyword
     /// unconditionally so the loop is guaranteed to make progress
     /// even on a malformed body.
@@ -211,17 +214,18 @@ impl Parser {
     /// Each production consumes its leading keyword unconditionally, so
     /// the block loop is guaranteed to make progress on a malformed
     /// body. The dispatch sits ahead of the speculative expression
-    /// parse because `catch`/`defer`/`return`/`assert` are not in the
+    /// parse because `catch`/`defer`/`return` are not in the
     /// slice-10 primary set — falling through would fire E0048 and
     /// never enter the slot-specific production. `let` joined the same
-    /// dispatch in slice 12 for the same reason.
+    /// dispatch in slice 12 for the same reason. `Assert::*` is *not*
+    /// here: it is a path-expression call, handled by the speculative
+    /// expression parse like any other call.
     fn try_parse_stmt_keyword(&mut self) -> bool {
         match self.current() {
             SyntaxKind::Let => self.parse_let_stmt(),
             SyntaxKind::Catch => self.parse_catch_stmt(),
             SyntaxKind::Defer => self.parse_defer_stmt(),
             SyntaxKind::Return => self.parse_return_stmt(),
-            SyntaxKind::Assert => self.parse_assert_stmt(),
             SyntaxKind::For => self.parse_for_stmt(),
             _ => return false,
         }

@@ -1,51 +1,65 @@
-# `Err<T>` envelope and its supporting cast
+# Error values and their supporting types
 
-**Status: Locked.** Canonical references: [../types.md#the-errt-envelope](../types.md#the-errt-envelope) and [../errors.md](../errors.md).
+**Status: Locked.** Canonical references: [../errors.md](../errors.md) and [../types.md#errors-are-data](../types.md#errors-are-data).
 
-This file groups the types that travel together with every `Panic::raise` in CkLang:
+An error in CkLang is **just data** — an ordinary `data` value, returned in an `or` union or raised with `Panic::raise`. There is **no `Err<T>` wrapper type**. This file specifies what every error value carries and the small set of supporting types that travel with errors:
 
-- `Err<T>` — the envelope wrapping every raised payload.
+- The `Error` trait and the four fields it contributes to every error value (`hint`, `site`, `stacktrace`, `cause`).
 - `NoCause` — singleton sentinel for "no upstream cause."
-- `Frame` — stack-frame element in `Err<T>.stacktrace`.
-- `SourceLoc` — compile-time-injected file:line:col on errors and meta events.
-- `AssertFailed` — payload type for assert-failure events.
-- `Exception::*` — the built-in exception family.
+- `Frame` — a stack-frame element in an error value's `stacktrace`.
+- `SourceLoc` — compile-time-injected `file:line:col`.
+- `AssertViolation` — the bare `Error` that `Assert::guard` raises on failure.
+- `Exception::*` — the built-in catastrophic-condition family.
 
-## `Err<T>` — the envelope
+## The `Error` trait
 
-Every raised payload travels wrapped in `Err<T>`. `T` is the typed payload — the variant the program raised — and the envelope carries the metadata that makes errors usable by humans, by tools, and by AI agents reading logs.
+Errors are data, and what makes a `data` value usable *as* an error is the built-in `Error` trait. It is a trait whose body is **four fields** and no methods:
 
 ```
-record NoCause { }                  // singleton sentinel: "no cause"
-
-record Err<T> traits Show {
-  payload:    T,
-  hint:       String,               // non-empty
-  cause:      Err<_> or NoCause,
-  stacktrace: List<Frame>,
-  site:       SourceLoc,
+trait Error {
+  hint:       String              // required — supplied at construction (the trailing arg)
+  site:       SourceLoc           // provided — filled by the compiler
+  stacktrace: List<Frame>         // provided — filled by the runtime (snapshot AT CREATION)
+  cause:      Error or NoCause    // provided — the in-scope handled error, else NoCause
 }
 ```
 
-| Field | Set by | Purpose |
-|---|---|---|
-| `payload` | raise site | The typed value the program raised. |
-| `hint` | raise site | A non-empty AI-readable explanation of *why* this happened. |
-| `cause` | raise site (in catch scope) or `NoCause` | Chains a re-raised error back to the prior error. |
-| `stacktrace` | runtime | Captured at the raise site; stops at the actor boundary. |
-| `site` | compiler | The file:line:col of the raise call. |
+A type becomes an error by mixing the trait in with the ordinary `composes` clause:
 
-The split between user-supplied and system-supplied fields is intentional. **The user supplies meaning; the system supplies navigation.** Neither is optional. An `Err<T>` with an empty hint does not type-check; a hint without a stacktrace does not exist.
+```
+data CacheErr composes Error { Miss, Expired }
+```
 
-### `Err` values are not constructed by hand
+`composes Error` **contributes** these four fields to every `CacheErr` value (mixin-style — see [traits.md · Trait fields](../traits.md#trait-fields)). This is **not** inheritance (`extends` does not exist) and **not** `with` (value-level copy-override). The `composes Error` clause is the whole mechanism; there is nothing else to write and no envelope to wrap.
 
-`Err` values are produced **only** by the language's failure mechanism — `Panic::raise` (see [effect_panic.md](effect_panic.md)). The system fills `stacktrace` and `site` automatically, the raise-site supplies `payload`, `hint`, and `cause`. Direct `Err { … }` literal construction is **not allowed**.
+`hint` is the one **required** field — its value is the mandatory trailing argument at every error construction (`CacheErr::Miss("no cache entry for key 'session:42'")`), or the `hint:` field on a named-field variant. The other three are **provided**: the system fills them, and no constructor ever writes them. Because `hint` is typed `String` (structurally non-empty — see [type_strings.md](type_strings.md)), an error with an empty hint does not type-check. Used as a *bound* (`fn f<E>(e: E) -> String where E is Error { e.hint }`), `e.hint` monomorphizes to a direct field load per concrete type — no vtable, no boxing.
 
-Code snippets across the docs that show `Err { … }`-shaped values are **illustrations of the envelope's runtime shape**, not call-site constructors.
+**Existential `Error` — recover it by matching.** Used as a *concrete type position* rather than a bound — the `cause` field above, the wildcard `catch(e: _)` / `catch(e: Error)`, and `MetaEvent::PanicRaised { err: Error }` — `Error` means "some value implementing `Error`", because a cause chain is inherently heterogeneous (a `TaskErr` caused by a `SqlErr`, …). You recover the concrete error the same way you handle any sum: **match on its type exhaustively.** A matched arm binds the value at its concrete type, so it exposes that type's own fields — including a `payload` when that type carries one (e.g. a variant composing a payload-bearing trait), and nothing extra when it does not:
 
-### `Err<T>` traits `Show`
+```
+match e.cause {
+  SqlErr        -> Log::warn("db: " + e.cause.hint)   // matched concrete type; SqlErr fields available
+  NoCause       -> ()                                  // no upstream cause
+  Error         -> ()                                  // some other error; only the four Error fields
+}
+```
 
-`Err<T>` implements the `Show` trait. The default rendering includes payload, hint, site, and a stacktrace summary — formatted for AI consumption with stable structure. Overriding the rendering is supported but rare; the canonical `Show` is what the AI reads when an error surfaces in a log line.
+The hint/site/stacktrace/cause header is always there because every arm is still an `Error`; a `payload` (or any other declared field) is reachable only in an arm that matched a type which actually has it. The only open point is the runtime *representation* of an erased `Error` (boxed trait object vs. a fixed header carrying a type tag) — both support the match, so it is an implementation choice, not a surface one.
+
+## The ambient fields on every error value
+
+`composes Error` contributes four fields beyond the payload you declare on the `data` type, readable by name (`e.hint`, `e.site`, …):
+
+| Field | Type | Supplied by | Purpose |
+|---|---|---|---|
+| `hint` | `String` (non-empty) | author, at construction (trailing arg) | An AI-readable explanation of *why* this happened. |
+| `site` | `SourceLoc` | compiler | The `file:line:col` where the error was created. |
+| `stacktrace` | `List<Frame>` | runtime | A snapshot of the call stack captured **at creation** — no unwinding needed. |
+| `cause` | `Error or NoCause` | runtime | The in-scope error being handled when this one was created, else `NoCause`. |
+
+The author supplies *meaning* (`hint`); the system supplies *navigation* (`site`, `stacktrace`, `cause`). The `hint` is structurally non-empty (it is `String`, see [type_strings.md](type_strings.md)), so an error with an empty hint does not type-check. The other three are filled automatically and are never written by hand — there is no error-literal constructor for them, and code snippets elsewhere that show `{ hint: …, site: … }`-shaped values are illustrations of the runtime shape, not call-site constructors.
+
+The richness is a property of the value, **not** of how it travels: a *returned* error carries a full stacktrace exactly as a *raised* one does, because the snapshot is taken when the value is created (see [../errors.md#an-error-is-just-data](../errors.md#an-error-is-just-data)).
 
 ## `NoCause`
 
@@ -53,11 +67,13 @@ Code snippets across the docs that show `Err { … }`-shaped values are **illust
 record NoCause { }
 ```
 
-A zero-field record used as the "no upstream cause" sentinel in `Err<T>.cause`. The cause field's type is `Err<_> or NoCause`, so every `Err` has a cause — either another `Err` or the explicit `NoCause` value. No nullable shenanigans.
+A zero-field record used as the "no upstream cause" sentinel for an error value's `cause`. The cause is typed `Error or NoCause` (where `Error` is existential — see [The `Error` trait](#the-error-trait)), so every error has a cause — either another error or the explicit `NoCause` value. No nullable shenanigans.
+
+When you construct an error inside a `catch` body or a `match` arm that bound an upstream error, the runtime sets the new error's `cause` to that upstream error automatically; otherwise `cause` is `NoCause`.
 
 ## `Frame` — stack frame
 
-A single frame in `Err<T>.stacktrace`. Captures function name, source location, and (in `debug` mode) bound parameter values. The exact `Frame` record shape is in [../types.md](../types.md) and the [meta-substrate](../meta-substrate.md) docs once finalized; expected fields:
+A single frame in an error value's `stacktrace`. Captures function name, source location, and (in `debug` mode) bound parameter values. Expected fields:
 
 ```
 record Frame {
@@ -67,7 +83,7 @@ record Frame {
 }
 ```
 
-Stacktraces stop at actor boundaries. A `send` from actor *A* to actor *B* is not a function call on the call stack — it is a message. An `Err` raised inside *B* does not carry frames from *A* in its stacktrace; instead, the meta-substrate's `MessageSent` / `MessageReceived` events with shared `TraceId` reconstruct the cross-actor causal chain. See [../meta-substrate.md](../meta-substrate.md).
+Stacktraces stop at actor boundaries. A `send` from actor *A* to actor *B* is not a function call on the call stack — it is a message. An error created inside *B* does not carry frames from *A*; instead, the meta-substrate's `MessageSent` / `MessageReceived` events with a shared `TraceId` reconstruct the cross-actor causal chain. See [../meta-substrate.md](../meta-substrate.md).
 
 ## `SourceLoc`
 
@@ -79,19 +95,17 @@ record SourceLoc {
 }
 ```
 
-The compile-time-injected file:line:col on every error envelope and every meta event. The compiler emits these literal values at every raise site, every assert site, and every `Meta::emit` site.
+The compile-time-injected `file:line:col` on every error value and every meta event. The compiler emits these literal values at every error-creation site, every assert site, and every `Meta::emit` site. The AI uses these locations to navigate from a logged error directly back to the source line.
 
-`SourceLoc` is a record with a stable shape — the AI uses these locations to navigate from a logged error directly back to the source line.
-
-## `AssertFailed`
+## `AssertViolation`
 
 ```
-record AssertFailed {
-  predicate: String,    // the textual predicate that failed
-}
+record AssertViolation composes Error { }   // bare: the failed predicate → hint
 ```
 
-The payload type for assert-failure events. Special-cased: `AssertFailed` **never appears in any function's `or` surface**. When an assert fails, `Panic::raise(AssertFailed { … }, hint)` fires and the actor crashes — the supervisor handles it, not a `catch` arm. See [../assert.md](../assert.md).
+The payload `Assert::guard` raises on failure (see [../assert.md](../assert.md) and [effect_assert.md](effect_assert.md)). It is an ordinary `Error` value — `composes Error` contributes `hint`/`site`/`stacktrace`/`cause` — and it is **bare**: the predicate and explanation live in the `hint`, not in a duplicated field. It is **never returned** and never appears in any function's `or` surface; it is caught by naming it in a `catch` (`catch(e: AssertViolation)`) — which is how the test runner traps it — or by the wildcard `catch(e: _)`, otherwise it escalates to the supervisor.
+
+Only the fatal `Assert::guard` raises an `AssertViolation`. Soft asserts (`Assert::check`, `Assert::equal`, …) raise nothing — they emit a `MetaEvent` observation and continue. Neither shape contributes `effect Panic` (the signature-invisible carve-out, [../assert.md](../assert.md#ambient-and-signature-invisible)).
 
 ## `Exception::*` — the exception family
 
@@ -104,48 +118,46 @@ data Exception {
 }
 ```
 
-The built-in exception family for **catastrophic conditions**. Variants known so far:
+The built-in family for **catastrophic conditions**. Variants known so far:
 
 - `Exception::OutOfMemory` — allocation failure.
 - `Exception::Unreachable` — `unreachable()` was called (see [../types.md#the-nothing-type](../types.md#the-nothing-type)).
 - `Exception::HardwareFault` — division by zero, integer overflow (if trap is the policy), or other CPU-detected fault.
 
-Like `AssertFailed`, `Exception::*` payloads **never appear in any function's `or` surface**. They are the third failure mode (catastrophic) — invisible to `or` propagation, handled by the supervisor or terminating the program. See [../principles.md#four-failure-modes-four-primitives](../principles.md#four-failure-modes-four-primitives).
-
-The exact variant set is pending — more variants will land as the language commits to specific catastrophic conditions.
+`Exception::*` payloads are **always raised, never returned** — they never appear in an `or` surface and are handled by the supervisor or terminate the program. They are the catastrophic program-substrate failure; see [../principles.md#failure-modes-and-the-observation-axis](../principles.md#failure-modes-and-the-observation-axis). (`AssertViolation` is also raise-only, but it rides the meta/assert axis rather than being a program-substrate exception — see above.) The exact variant set is pending.
 
 ## Why these are grouped
 
-The five types listed here are not independent — they form a coherent contract:
+These types are not independent — they form a coherent contract around error values:
 
-- `Panic::raise(payload, hint)` produces an `Err<T>` envelope.
-- The envelope's `cause` is `Err<_> or NoCause`.
-- The envelope's `stacktrace` is `List<Frame>`.
-- The envelope's `site` is `SourceLoc`.
-- Two payload kinds — `AssertFailed` and `Exception::*` — are special-cased to never appear in `or` surfaces.
+- Every error value carries `hint`, `site` (`SourceLoc`), `stacktrace` (`List<Frame>`), and `cause` (`Error or NoCause`) — the fields the `Error` trait contributes.
+- `AssertViolation` (raised by `Assert::guard`) and `Exception::*` are payloads that are *only* raised, never returned or matched.
 
-A program that touches one of these touches the others. Grouping them in one stdlib reference matches how they actually compose.
+A program that touches one of these touches the others; grouping them matches how they actually compose.
 
 ## What is locked
 
-- **`Err<T>` record shape, fields, mandatory non-empty hint.**
-- **No-construct-by-hand rule.**
+- **Errors are data; there is no `Err<T>` wrapper type.**
+- **`Error` is a trait with four fields** (`hint`/`site`/`stacktrace`/`cause`); a type becomes an error by `composes Error`, which contributes them mixin-style (not `extends`, not `with`).
+- **Every error value carries `hint` (mandatory, non-empty), `site`, `stacktrace`, `cause`.**
+- **No construct-the-ambient-fields-by-hand rule** (`hint` is the required trait field, supplied as the trailing constructor arg; the other three are system-filled).
 - **`NoCause` singleton.**
-- **`AssertFailed` and `Exception::*` are invisible to `or` propagation.**
-- **`SourceLoc` is compiler-injected, not user-supplied.**
-- **`Err<T>` traits `Show`.**
+- **`AssertViolation` (bare, `composes Error`, raised only by `Assert::guard`) and `Exception::*` are always-raised, never in `or` surfaces.**
+- **`SourceLoc` is compiler-injected.**
+- **Existential `Error` is read by exhaustive `match`** — a matched arm exposes the concrete type's own fields (e.g. `payload`) when present; the four `Error` header fields are available in every arm.
 
 ## What is pending
 
 - **Full `Frame` shape** in `debug` mode (which fields, when present).
-- **Full `Exception::*` variant set** — more variants will be added as the runtime commits to specific catastrophic-condition detection.
-- **Exact `Show` rendering** for `Err<T>` — the format is part of the formatter / output design.
+- **Full `Exception::*` variant set.**
+- **Existential `Error` runtime representation** — boxed trait object vs. a fixed erased header carrying a type tag. An *implementation* choice (both support the downcast-by-`match` that is locked above), not a surface question. See [The `Error` trait](#the-error-trait).
 
 ## See also
 
-- [../types.md#the-errt-envelope](../types.md#the-errt-envelope) — canonical record declaration.
-- [../errors.md](../errors.md) — propagation, `catch`, defer, four-failure-mode integration.
-- [../assert.md](../assert.md) — assert and `AssertFailed`.
-- [../principles.md#four-failure-modes-four-primitives](../principles.md#four-failure-modes-four-primitives) — why `AssertFailed` and `Exception::*` are special-cased.
-- [effect_panic.md](effect_panic.md) — the only producer of `Err` values.
-- [effect_meta.md](effect_meta.md) — every raise also emits a `PanicRaised` meta event carrying the same envelope.
+- [../types.md#errors-are-data](../types.md#errors-are-data) — the error value's fields.
+- [../errors.md](../errors.md) — the two transports, `match`, `catch`, and how asserts sit off the `or` surface.
+- [../assert.md](../assert.md) — `assert` as observation; `Assert::guard` and `AssertViolation`.
+- [effect_assert.md](effect_assert.md) — the `Assert` effect surface (soft ops + `guard`).
+- [../principles.md#failure-modes-and-the-observation-axis](../principles.md#failure-modes-and-the-observation-axis) — the program-outcome / observation taxonomy.
+- [effect_panic.md](effect_panic.md) — the `Panic::raise` transport.
+- [effect_meta.md](effect_meta.md) — every raise emits a `PanicRaised` meta event carrying the error value.

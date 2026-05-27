@@ -37,7 +37,7 @@ Rust, until self-hosting. The decision and the lineage live in [../editor.md](..
        │ resolved HIR
        ▼
  Type Checker           (05-type-system.md)
-       │ typed HIR + panic-payload surface
+       │ typed HIR + returned-error (`or`) surface
        ▼
  Effect / DI Graph      (06-effect-graph.md)
        │

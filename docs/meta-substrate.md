@@ -11,7 +11,7 @@ An AI improving a CkLang program needs six things at runtime:
 | Layer | What the AI does | What the substrate must provide |
 |---|---|---|
 | 1. Observability | See what the program is doing | Function calls, effect ops, message flow, state mutations, failures |
-| 2. Causality | Know what caused what | Trace IDs across actor boundaries; cause chains in `Err<T>`; parent-child spawn relationships |
+| 2. Causality | Know what caused what | Trace IDs across actor boundaries; `cause` chains on error values; parent-child spawn relationships |
 | 3. Comparison to expectation | Match runtime behavior against spec and test | Event fields structurally mirror signature elements (effect names, op names, payload types, predicate text) |
 | 4. Hypothesis formation | Given a discrepancy, what code paths explain it | Source location on every event; stacktrace on every failure; "what was happening just before" via correlated events |
 | 5. Validation | Did the proposed fix work | Test events (pass/fail); disappearance of previously-emitted events |
@@ -88,21 +88,21 @@ The header is structurally the same for every variant. The AI can correlate any 
 
 ```
 data MetaEvent {
-  // ── Failures ────────────────────────────────────────────────────────────
-  PanicRaised      { err: Err<_> },
-  AssertEvaluated  { predicate: String, passed: Bool, narrowed: List<TypeNarrowing> },
+  // ── Failures & observations ───────────────────────────────────────────────
+  PanicRaised      { err: Error },
+  AssertEvaluated  { predicate: String, passed: Bool, kind: AssertKind, operands: List<TaggedValue>, narrowed: List<TypeNarrowing> },
 
   // ── Control flow ────────────────────────────────────────────────────────
   FnEntered        { fn_name: String, args: List<TaggedValue> },
   FnExited         { fn_name: String, returned: TaggedValue, elapsed: Duration },
-  CatchInvoked     { handler_site: SourceLoc, caught: Err<_> },
-  DeferExecuted    { defer_site: SourceLoc, raised: Err<_> or NoErr },
+  CatchInvoked     { handler_site: SourceLoc, caught: Error },
+  DeferExecuted    { defer_site: SourceLoc, raised: Error or NoErr },
   MatchArmSelected { arm_site: SourceLoc, arm_index: u32 },
 
   // ── Actor lifecycle ─────────────────────────────────────────────────────
   ActorSpawned        { kind: String, args: List<TaggedValue>, parent: ActorId<_> or NoParent },
   ActorDespawned      { reason: DespawnReason },
-  ActorCrashed        { err: Err<_>, will_restart: Bool },
+  ActorCrashed        { err: Error, will_restart: Bool },
   SupervisorDecision  { policy: String, decision: SupervisorAction },
 
   // ── Effects ─────────────────────────────────────────────────────────────
@@ -124,16 +124,18 @@ data MetaEvent {
   // ── Tests ───────────────────────────────────────────────────────────────
   TestStarted { test_name: String, seed: u64 },
   TestPassed  { test_name: String, elapsed: Duration },
-  TestFailed  { test_name: String, failed_assert: Err<AssertFailed>, elapsed: Duration },
+  TestFailed  { test_name: String, failed_asserts: List<AssertEvaluated>, elapsed: Duration },
 }
 ```
+
+> **`AssertEvaluated` and `TestFailed` reflect the assert model** (see [assert.md](assert.md) and [decisions-assert-model.md §10](../decisions-assert-model.md)): every assert — soft or `Assert::guard` — emits an `AssertEvaluated`; the `kind` field marks which, the `operands` carry comparator values for a field-level diff, and `narrowed` is populated only for a `guard`. Because soft asserts are *collect-all* (non-fatal), a test fails with **the list** of failed observations, not a single payload — hence `TestFailed.failed_asserts`. A fatal `guard` failure additionally surfaces as the raised [`AssertViolation`](stdlib/type_err.md#assertviolation), observable via `PanicRaised` / `CatchInvoked` / `ActorCrashed` like any raise. **OPEN — the exact field shapes** of `AssertEvaluated` and `TestFailed` are still being finalized; the intent above is locked.
 
 ## What each variant gives the AI
 
 | Variant | What the AI does with it |
 |---|---|
-| `PanicRaised` | The full `Err<T>` envelope (payload, hint, cause, stacktrace, site) is the AI's primary failure-investigation record. Match against `<raises>` declarations in spec; surfaces drift between expected and actual error surface. |
-| `AssertEvaluated` | Passing asserts confirm invariants. Failing asserts mark *data-not-code* defects (see [assert.md](assert.md)). The `narrowed` list tells the AI what types tightened after the assert — useful for spec inference. |
+| `PanicRaised` | The full raised error value (payload, hint, cause, stacktrace, site) is the AI's primary failure-investigation record. A raise is by definition *unaccounted-for*, so a `PanicRaised` event flags a path that most likely should have been a returned, matched error — exactly the "drive raises to zero" signal (see [errors.md](errors.md#great-design-drive-raises-to-zero)). |
+| `AssertEvaluated` | Every assert — soft or `guard` — emits one (pass and fail). Passing asserts confirm invariants; failing ones mark *data-not-code* defects (see [assert.md](assert.md)). `kind` distinguishes soft (collect-all, continues) from `guard` (fatal); `operands` give comparators a field-level diff; `narrowed` (guard only) tells the AI what types tightened — useful for spec inference. Under stress, many soft firings are *informative*; `guard` failures are *defects*. |
 | `FnEntered` / `FnExited` | Reconstruct call chains; measure timing distributions; detect functions whose signatures don't match observed behavior (e.g., a fn declared `-> Int` returning negative when the AI expected non-negative). |
 | `CatchInvoked` | Distinguishes "error happened" from "error was handled." A `CatchInvoked` after a `PanicRaised` with matching trace_id closes the loop; an uncaught panic surfaces as `ActorCrashed`. |
 | `DeferExecuted` | Verifies cleanup actually ran (linear-cleanup property). The `raised` field surfaces defer-internal failures. |
@@ -163,12 +165,15 @@ data EventKind {
   TestStarted, TestPassed, TestFailed,
 }
 
-data DespawnReason       { Normal, Stopped, Crashed(Err<_>), SupervisorKilled, ProgramExit }
+data DespawnReason       { Normal, Stopped, Crashed(Error), SupervisorKilled, ProgramExit }
 data SupervisorAction    { Restart, NoRestart, Escalate, Kill }
 data NoParent            { }
 data NoErr               { }
 data TypeNarrowing       { variable: String, from_type: String, to_type: String }
+data AssertKind          { Soft, Guard }
 ```
+
+`Error` above is the built-in [`Error` trait](stdlib/type_err.md#the-error-trait) used as a *type* — "some value implementing `Error`." An error is just data — there is no `Err<T>` wrapper type (see [types.md](types.md#errors-are-data)); the rich `hint` / `site` / `stacktrace` / `cause` fields the trait contributes live on the value itself. Because a meta payload carries whatever concrete error was raised, this is an *existential* use of `Error`: a subscriber recovers the concrete error by matching on its type (which then exposes that type's own fields, `payload` included if it has one). Only the runtime representation of an erased `Error` is still an implementation choice — see [stdlib/type_err.md](stdlib/type_err.md#the-error-trait).
 
 `TaggedValue` is the runtime-tagged-value type defined by the stdlib (a closed sum type over the language's primitives plus user-defined records and variants — its exact shape lives in [types.md](types.md) once finalized).
 
@@ -179,8 +184,8 @@ The schema is fixed; what *actually* emits is gated at each emission site by the
 | Variant | `release` | `dev` | `debug` |
 |---|---|---|---|
 | `PanicRaised` | ✓ | ✓ | ✓ |
-| `AssertEvaluated` (pass) | — | sampled | ✓ |
-| `AssertEvaluated` (fail) | — | ✓ | ✓ |
+| `AssertEvaluated` (pass) | provider | sampled | ✓ |
+| `AssertEvaluated` (fail) | provider | ✓ | ✓ |
 | `ActorCrashed` | ✓ | ✓ | ✓ |
 | `SupervisorDecision` | ✓ | ✓ | ✓ |
 | `ActorSpawned` / `Despawned` | — | ✓ | ✓ |
@@ -197,7 +202,7 @@ The schema is fixed; what *actually* emits is gated at each emission site by the
 
 The compiler always generates code capable of emitting any event; the runtime checks the mode bit at each emission site. Disabled paths are branch-predicted and ~free.
 
-**`AssertEvaluated` is the exception.** In release mode, asserts are stripped from the binary entirely (see [assert.md](assert.md#three-lifetimes)), so the emission site for an `AssertEvaluated` event does not exist — neither pass nor fail can fire. This is why both rows are `—` for release. For every other event variant, the emission site is present and gated by the mode bit at runtime; for asserts, the *whole expression* is gone in release. The AI's verify-and-adapt loop reads asserts in dev/test/debug, never in release.
+**`AssertEvaluated` is the exception — it is provider-gated, not mode-gated.** Asserts are no longer "stripped in release"; their lifetime is a [provider choice](assert.md#the-provider-seam-test-vs-production). The default production provider is **OTEL**, so `AssertEvaluated` stays **live** in release (`guard` validating untrusted data is load-bearing for correctness and must not vanish) — hence `provider` rather than `—` in the release column. A no-op provider reproduces the old "free in release" behavior. In dev/test/debug the test/meta provider does the heavy lifting and the AI's verify-and-adapt loop reads every firing.
 
 ## Subscribing — AI clients as actors
 
@@ -296,8 +301,8 @@ The `effect Meta` declaration above includes a bundled `test { }` block. Any `te
 test fn order_emits_checkout(o: OrderTelemetry, m: Meta) {
   process_order(Order { id: 42, total: 1999, items: 3 })
 
-  assert(o.last_checkout.order_id == 42)
-  assert(m.events_of(EventKind::EffectCalled).length > 0)
+  Assert::equal(o.last_checkout.order_id, 42, "checkout recorded order 42")
+  Assert::check(m.events_of(EventKind::EffectCalled).length > 0, "at least one effect call emitted")
 }
 ```
 
