@@ -2,33 +2,39 @@
 
 | | |
 |---|---|
-| **Phase** | A — the floor substrate (order 1): a live actor system |
-| **Order** | 1 (first runtime slice) |
+| **Phase** | A — the smallest semantic vertical (orders 5–6) |
+| **Order** | 5 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | — (first runtime slice) |
+| **Depends on** | [F4 — Meta-stream wire](F4-meta-stream-wire.md) (`emit_meta_event` exists); [F2 — Cranelift backend](../lowering/F2-cranelift-backend.md) (binaries link `ck_rt`) |
 | **Front-end prerequisite** | `actor`-declaration name resolution only (already landed) |
-| **Landed-mechanics doc** | `03-the-floor.md` (written when this slice lands) |
+| **Landed-mechanics doc** | `04-the-floor.md` (written when this slice lands) |
 
-The first slice of the [floor-first cascade](README.md#the-slice-cascade): the smallest *actor substrate* that can boot, spawn one actor, run its behavior, and reclaim its arena on stop — emitting a [`MetaStream`](../../meta-substrate.md) the [test harness](../../compiler-level-testing.md) can assert on. Every later slice widens what a behavior can do, or thickens this floor.
+The first semantic slice: the floor library's **substrate** — supervisor, single carrier with a shared event loop, per-actor arenas — becomes real content. Every compiled binary statically links `ck_rt`; the binary's entry point boots the supervisor and runs whatever was compiled in. This slice lands the substrate as **library content executed by a compiled binary inside the [`ck` container](F3-container-scaffold.md)** — no REPL, no tree-walker (both retired 2026-05-28; see [README](README.md#why-this-shape-2026-05-28-reframe) and [[project_cranelift_container_runtime]]).
 
 ## Goal
 
-`ck --interactive` boots a **root supervisor** on a single carrier with a shared event loop. A REPL command `spawn <Name>` sends a spawn message to the supervisor; the supervisor spawns an `Ephemeral` child into **its own arena**, runs the child's behavior to completion, emits the lifecycle meta events (`ActorSpawned` → `ActorDespawned`), and **reclaims the arena on stop** (whole-arena free, [no GC](../../principles.md)). The first child behavior is trivial — it returns immediately. This is deliberately the smallest vertical that proves *a real actor lifecycle is observable end to end*, with no-GC teardown inspected via `RuntimeState` (the `ArenaReclaimed` *meta event* is [proposed](../runtime-testing/runtime-inspection.md), co-landing with M7 — **not** invented here).
+The compiled binary's entry point boots a **root supervisor** on a single carrier with a shared event loop. The supervisor spawns an `Ephemeral` child into **its own arena**, runs the child's behavior to completion, emits the lifecycle meta events (`ActorSpawned` → `ActorDespawned`) through F4's `emit_meta_event`, and **reclaims the arena on stop** (whole-arena free, [no GC](../../principles.md)). The first child behavior is trivial — it returns immediately. This is the smallest vertical that proves *a real actor lifecycle is observable end to end inside the container*, with no-GC teardown inspected via `RuntimeState`.
 
-This slice builds the **spawn mechanism**, not the user-facing `Type::spawn()` return surface ([todo #1](../../../todo.md)) — that stays deferred (see [README · locked sub-decisions](README.md#locked-sub-decisions-2026-05-27)).
+What spawns the child is determined by the compiled binary's content:
+
+- For an *application* binary (`ck run main.ck`): the supervisor auto-spawns the user's declared `Main` actor when the binary boots.
+- For a *test* binary (`ck test`, lands at order 6): the supervisor spawns the test-runner actor, which loads the `test fn` body the lowering compiled in.
+- At order 5 itself, the gating fixture is a tiny purpose-built binary that spawns one do-nothing actor and exits.
+
+This slice builds the **spawn mechanism**, not the user-facing `Type::spawn()` return surface ([todo #1](../../../todo.md)) — that stays deferred to order 13.
 
 ## Gating fixture
 
-Spawn a do-nothing actor; the meta stream shows `ActorSpawned` → `ActorDespawned { reason: Normal }`. A second `spawn` reuses the substrate cleanly (fresh actor id; `RuntimeState` shows the prior actor's arena reclaimed — no leak). The `spawn` command itself is the first real `MessageSent` / `MessageReceived` pair (REPL → supervisor mailbox).
+A purpose-built fixture binary spawns one do-nothing actor at boot, the substrate emits `ActorSpawned` → `ActorDespawned { reason: Normal }`, then the binary exits. The container runs the binary; the host streams the meta-event file (F4) and asserts both events are present in order. A second test binary spawns *two* actors sequentially — the meta stream shows two `ActorSpawned`/`ActorDespawned` pairs; `RuntimeState` (also written to the meta-stream file at exit) shows the first actor's arena was reclaimed before the second was spawned (no leak).
 
 ## Front-end prerequisite
 
-`actor`-declaration name resolution only — already landed. The N-layer makes actor names globally unique ([N-layer](../04-name-resolution.md) / E0501-family), so `spawn <Name>` resolves a name to an `actor` decl or is a compile error. The behavior body it runs starts trivial (no expression evaluation yet — that is [order 2](R1-executor-core.md)).
+`actor`-declaration name resolution only — already landed. The N-layer makes actor names globally unique ([N-layer](../04-name-resolution.md) / E0501-family), so the binary's auto-spawned `Main` (or the fixture's explicit spawn) resolves to an `actor` decl at compile time or is a compile error. The behavior body it runs starts trivial (no expression evaluation yet — that is [order 6](R1-executor-core.md)).
 
 ## Scope
 
-- **In:** `ck --interactive` entry; the root supervisor actor; single carrier + shared event loop (one thread, run-to-completion, no preemption); `spawn <Name>` as a message to the supervisor; `Ephemeral` child spawn; a **safe** per-actor arena (bootstrap stand-in); arena reclaim on stop; the minimal `MetaStream` events (`ActorSpawned` / `ActorDespawned` / `MessageSent` / `MessageReceived`) and a minimal `RuntimeState` (live-actor set + arena high-water, enough to observe reclaim).
-- **Out:** evaluating expressions in a behavior ([order 2](R1-executor-core.md)); multi-actor `send` / `receive` between user actors (order 10); supervisor **restart** and the full lifetime model (`Singleton` / `Bound`, order 9); the user-facing `spawn` return shape ([todo #1](../../../todo.md)); the real page-map arena and any `unsafe` (deferred — see decision 4); multi-carrier / work-stealing (order 10); the `ArenaReclaimed` meta event (proposed, co-lands with M7 — reclaim is observed here via `RuntimeState`, not a meta event).
+- **In:** the floor library (`ck_rt`) gains: the root supervisor actor; single carrier + shared event loop (one thread, run-to-completion, no preemption); `Ephemeral` child spawn primitive; a **safe** per-actor arena (bootstrap stand-in); arena reclaim on stop; the minimal `MetaEvent` emissions (`ActorSpawned` / `ActorDespawned` / `MessageSent` / `MessageReceived`) via F4's `emit_meta_event`; and a minimal `RuntimeState` (live-actor set + arena high-water, enough to observe reclaim) flushed at binary exit. The compiled binary's entry point is updated to boot the supervisor.
+- **Out:** evaluating expressions in a behavior ([order 6](R1-executor-core.md)); multi-actor `send` / `receive` between user actors (order 14); supervisor **restart** and the full lifetime model (`Singleton` / `Bound`, order 13); the user-facing `spawn` return shape ([todo #1](../../../todo.md)); the real page-map arena and any `unsafe` (deferred); multi-carrier / work-stealing (order 15); the `ArenaReclaimed` meta event (proposed, co-lands with M7 — reclaim is observed here via `RuntimeState`, not a meta event).
 
 ## Design anchors
 
@@ -36,9 +42,7 @@ Spawn a do-nothing actor; the meta stream shows `ActorSpawned` → `ActorDespawn
 - **The floor's two interfaces** ([runtime.md](../../runtime.md#the-floors-two-interfaces)): the scheduler / allocator / transport push their bottom-most events as **upcalls** into the meta stream. This slice wires the first upcalls (spawn / stop / arena reclaim / message).
 - **Bootstrap reality** ([runtime.md](../../runtime.md#bootstrap-reality-vs-destination)): the floor is Rust today; design its interface *as if it were already CkLang*, so the eventual self-hosted swap changes only the implementation language, never the layer boundary.
 
-## Open questions / to refine
+## Locked stance
 
-- **Crate boundary.** Does the floor (supervisor + scheduler + carrier + arena) live in a new crate (e.g. `ck_rt`) with `ck_eval` reserved for behavior evaluation (order 2), or start folded together and split when the seam is clear? (Slice test-runner-first: simplest place first, abstract outward.)
-- **REPL surface.** Minimal command grammar for the interactive shell (`spawn <Name>`, observe stream, quit). Is the meta stream printed live, or queried after?
-- **`Main` auto-spawn vs explicit.** Decision 2 says "running an app" auto-spawns `Main`; the interactive shell spawns explicitly. This slice only needs explicit `spawn <Name>`; the auto-spawn-on-run path can be a thin follow-up.
-- _(refine here)_
+- **The floor library is `ck_rt`** (already an existing crate). The substrate slice grows its content; the staticlib build profile from [F2](../lowering/F2-cranelift-backend.md) is what gets linked into compiled binaries.
+- **`Main` auto-spawns at binary boot.** No interactive shell, no `spawn <Name>` command — the binary IS the application. `ck run main.ck` produces a binary whose entry point boots the supervisor, which immediately spawns the user's declared `Main` actor. For the order 5 gating fixture, the binary's "Main" is a synthetic do-nothing actor compiled in by the fixture's lowering.

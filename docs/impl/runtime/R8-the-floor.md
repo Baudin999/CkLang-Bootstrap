@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | E — concurrency & supervision (order 10) |
-| **Order** | 10 (with [R10 — as-if optimizer](R10-as-if-optimizer.md)) |
+| **Phase** | D — concurrency & supervision (orders 13–15) |
+| **Order** | 14 |
 | **Status** | 🚫 blocked on an open design item |
-| **Depends on** | [R7 — Native leaf](R7-native-leaf.md); the [substrate](substrate-and-supervisor.md) (order 1) |
+| **Depends on** | [R7 — Native leaf](R7-native-leaf.md) (order 12); the [substrate](substrate-and-supervisor.md) (order 5); [R9 — Lifetimes & supervision](R9-lifetimes-supervision.md) (order 13) |
 | **Front-end prerequisite** | `actor` declarations + user-facing `spawn` / `send` / `receive` typing |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `03-the-floor.md` |

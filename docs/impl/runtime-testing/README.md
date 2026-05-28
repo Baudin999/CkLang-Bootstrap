@@ -26,14 +26,14 @@ This is why the runner co-evolves with both the [executor](../runtime/README.md)
 
 ## Built test-runner-first — and the runner already half-exists
 
-The [runtime is built test-runner-first](../runtime/README.md#still-test-runner-first): the smallest executable vertical comes first and every later slice widens it. The runner is the *other side* of that methodology — and unlike the executor it has **already shipped in snapshot form**:
+The [runtime is built test-runner-first](../runtime/README.md#what-lives-here): the smallest executable vertical comes first and every later slice widens it. The runner is the *other side* of that methodology — and unlike the executor it has **already shipped in snapshot form**:
 
 - [`ck_cktest`](../../../src/rust/crates/ck_cktest/src/lib.rs) parses a `.cktest` file into a **page-VFS**, a verbatim-preserved `# tests` block, and `# expected: tokens|cst|diagnostics` snapshot sections.
 - [`ck_driver`'s conformance test](../../../src/rust/crates/ck_driver/tests/conformance.rs) walks `tests/`, runs lex → parse → resolve over every page, and asserts the rendered output matches the snapshots byte-for-byte (or rewrites them under `CK_BLESS=1`).
 
 What does **not** yet exist is the half that *evaluates* the `# tests` block — auto-DI, the executor, `Testing::trap`, soft-assert harvesting, runtime inspection. [`ck_eval`](../../../src/rust/crates/ck_eval/src/lib.rs) and [`ck_driver`'s CLI](../../../src/rust/crates/ck_driver/src/lib.rs) are empty stubs. The T-cascade below grows the runner from the shipped snapshot harness to a full evaluator that runs `# tests` and the corpus.
 
-**No shortcuts.** Each T-slice consumes the *real* artifacts a landed front-end / runtime / memory slice produces. A slice never injects a faked `MetaStream` or a stubbed arena to run ahead of the engine that produces it — the runner inspects what the runtime actually did, so it can only inspect what the runtime can already do. This is the same forcing rule the [executor obeys](../runtime/README.md#the-ordering-is-forced), read from the test side: **the runner only ever asserts on what a landed slice can already produce.**
+**No shortcuts.** Each T-slice consumes the *real* artifacts a landed front-end / runtime / memory slice produces. A slice never injects a faked `MetaStream` or a stubbed arena to run ahead of the engine that produces it — the runner inspects what the runtime actually did, so it can only inspect what the runtime can already do. This is the same forcing rule the [executor obeys](../runtime/README.md#why-this-shape-2026-05-28-reframe), read from the test side: **the runner only ever asserts on what a landed slice can already produce.**
 
 ## Component architecture
 

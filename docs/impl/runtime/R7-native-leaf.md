@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | C — native leaf (R7): first real I/O |
+| **Phase** | C — effects (orders 11–12) |
+| **Order** | 12 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R6 — Mocked effects](R6-mocked-effects.md) |
+| **Depends on** | [R6 — Mocked effects](R6-mocked-effects.md) (order 11) |
 | **Front-end prerequisite** | (none beyond R6 — same effect surface) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `02-native-leaf.md` |

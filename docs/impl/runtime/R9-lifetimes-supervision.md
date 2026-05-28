@@ -2,14 +2,15 @@
 
 | | |
 |---|---|
-| **Phase** | D — the floor (R8–R10): concurrency |
+| **Phase** | D — concurrency & supervision (orders 13–15) |
+| **Order** | 13 |
 | **Status** | 🚫 blocked on an open design item |
-| **Depends on** | [R8 — The floor](R8-the-floor.md) |
+| **Depends on** | [Substrate & supervisor](substrate-and-supervisor.md) (order 5) — R9 thickens the supervisor that order 5 introduced |
 | **Front-end prerequisite** | actor-lifetime + supervisor typing |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `03-the-floor.md` (lifetimes) · `04-upcalls.md` (supervision) |
 
-Adds the actor-lifetime framework and supervision on top of the [R8](R8-the-floor.md) floor. Part of the [runtime slice cascade](README.md#the-slice-cascade).
+Thickens the supervisor that the [substrate slice](substrate-and-supervisor.md) (order 1) introduced — adds the actor-lifetime framework, restart, and `despawn`. Part of the [runtime slice cascade](README.md#the-slice-cascade).
 
 ## Goal
 

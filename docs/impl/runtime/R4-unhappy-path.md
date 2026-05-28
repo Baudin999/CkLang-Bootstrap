@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | A — the executor (R1–R5): get tests running |
+| **Phase** | B — pure behavior (orders 7–10) |
+| **Order** | 9 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R3 — Calls & recursion](R3-calls-recursion.md) |
+| **Depends on** | [R3 — Calls & recursion](R3-calls-recursion.md) (order 8) |
 | **Front-end prerequisite** | error-row typing (brushes the [effect graph](../../effects.md)) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `00-executor.md` |
@@ -30,7 +31,7 @@ Error-row typing — the first runtime slice that brushes the [effect graph](../
 
 ## Blocked on
 
-Nothing — Phase A is gated only on the front-end widening above.
+Nothing — Phase B is gated only on the front-end widening above. **`defer` is desugared in the Floor IR pass** ([[project_cranelift_container_runtime]] decision) — Cranelift sees cleanup-wrapped exit paths, not a `defer` construct.
 
 ## Open questions / to refine
 
