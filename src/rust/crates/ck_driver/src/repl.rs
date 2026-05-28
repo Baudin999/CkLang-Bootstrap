@@ -1,14 +1,21 @@
 //! The `ck --interactive` REPL: boot the floor, spawn actors, observe the stream.
 //!
 //! The interactive loop is a thin wrapper over [`parse_command`] / [`run_command`],
-//! which are pure and unit-tested. Order 1 spawns a built-in trivial behavior;
-//! resolving `<Name>` to a declared actor (and running its real behavior over the
-//! lowered HIR) is the next increment.
+//! which are pure and unit-tested. With a loaded module, `spawn <Name>` resolves
+//! against its actor decls (slice N8) — unknown names and non-actor kinds are
+//! reported, only `actor` decls actually run; without one, every `spawn` reports
+//! "no module loaded". The behavior body itself stays trivial at order 1
+//! (`docs/impl/runtime/substrate-and-supervisor.md`); evaluating real bodies is
+//! order 2.
 
 use std::io::{self, Write};
+use std::path::Path;
 use std::process::ExitCode;
 
 use ck_rt::{DespawnReason, MetaEvent, Runtime, RuntimeState};
+
+use crate::app::{ActorLookup, lookup_actor};
+use crate::load::{LoadedProgram, load_program};
 
 const BANNER: &str = "\
 ck interactive — the runtime floor is live (root supervisor #0).
@@ -22,9 +29,32 @@ commands:
   help           print this help
   quit | exit    leave";
 
-/// Boot the floor and run the read-eval-print loop over stdin/stdout.
-pub fn run_interactive() -> ExitCode {
-    let mut runtime = Runtime::boot();
+/// Boot the floor and run the read-eval-print loop over stdin/stdout. If
+/// `program` is given, load it before entering the loop; a load failure aborts
+/// before the REPL starts.
+pub(crate) fn run_interactive(program: Option<&Path>) -> ExitCode {
+    let mut state = ReplState {
+        runtime: Runtime::boot(),
+        program: None,
+    };
+    if let Some(path) = program {
+        match load_program(path) {
+            Ok(loaded) => {
+                println!(
+                    "loaded module `{}` from {}",
+                    loaded.module_name, loaded.path
+                );
+                state.program = Some(loaded);
+            }
+            Err(report) => {
+                eprint!("{report}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        println!("(no module loaded — `spawn <Name>` will report it)");
+    }
+
     let stdin = io::stdin();
     let mut stdout = io::stdout();
     let mut line = String::new();
@@ -49,12 +79,19 @@ pub fn run_interactive() -> ExitCode {
         if matches!(command, Command::Quit) {
             break;
         }
-        let output = run_command(&mut runtime, &command);
+        let output = run_command(&mut state, &command);
         if !output.is_empty() && writeln!(stdout, "{output}").is_err() {
             return ExitCode::FAILURE;
         }
     }
     ExitCode::SUCCESS
+}
+
+/// The REPL's owned state: the live runtime and (optionally) a loaded module
+/// to resolve `spawn <Name>` against.
+pub(crate) struct ReplState {
+    pub(crate) runtime: Runtime,
+    pub(crate) program: Option<LoadedProgram>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -84,24 +121,40 @@ fn parse_command(line: &str) -> Command {
     }
 }
 
-fn run_command(runtime: &mut Runtime, command: &Command) -> String {
+fn run_command(state: &mut ReplState, command: &Command) -> String {
     match command {
-        Command::Spawn(name) => spawn_actor(runtime, name),
-        Command::Stream => format_events(runtime.meta().events()),
-        Command::State => format_state(runtime.state()),
+        Command::Spawn(name) => spawn_actor(state, name),
+        Command::Stream => format_events(state.runtime.meta().events()),
+        Command::State => format_state(state.runtime.state()),
         Command::Help => HELP.to_owned(),
         Command::Empty | Command::Quit => String::new(),
         Command::Unknown(what) => format!("? {what} (try `help`)"),
     }
 }
 
-fn spawn_actor(runtime: &mut Runtime, name: &str) -> String {
-    let before = runtime.meta().events().len();
-    // Order 1: a built-in trivial behavior, run to completion. Resolving `<Name>`
-    // to a declared actor and running its real behavior is the next increment.
-    let id = runtime.spawn(name, Box::new(|_ctx| {}));
-    let new_events = format_events(&runtime.meta().events()[before..]);
-    format!("spawned `{name}` as #{}\n{new_events}", id.0)
+/// Resolve `name` against the loaded module's symbol table, then spawn — or
+/// report exactly why we can't. The behavior is the order-1 trivial one;
+/// running the actor's real body comes with the evaluator (order 2).
+fn spawn_actor(state: &mut ReplState, name: &str) -> String {
+    let Some(program) = state.program.as_mut() else {
+        return format!("error: no module loaded — cannot resolve `{name}`");
+    };
+    match lookup_actor(program, name) {
+        ActorLookup::Unknown => format!(
+            "error: no actor named `{name}` in module `{}`",
+            program.module_name,
+        ),
+        ActorLookup::WrongKind(kind) => format!(
+            "error: `{name}` is a {kind}, not an actor (module `{}`)",
+            program.module_name,
+        ),
+        ActorLookup::Actor => {
+            let before = state.runtime.meta().events().len();
+            let id = state.runtime.spawn(name, Box::new(|_ctx| {}));
+            let new_events = format_events(&state.runtime.meta().events()[before..]);
+            format!("spawned `{name}` as #{}\n{new_events}", id.0)
+        }
+    }
 }
 
 fn format_events(events: &[MetaEvent]) -> String {
@@ -156,8 +209,78 @@ fn format_state(state: &RuntimeState) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, parse_command, run_command};
+    use super::{Command, LoadedProgram, ReplState, parse_command, run_command};
+    use ck_hir::{ActorData, Conflict, FnData, FnKind, Interner, ItemRef, ModuleData, ModuleScope, SymbolEntry, Visibility};
     use ck_rt::Runtime;
+    use ck_span::{BytePos, FileId, Span};
+
+    fn span(start: u32, end: u32) -> Span {
+        Span::new(FileId(0), BytePos(start), BytePos(end))
+    }
+
+    /// Build a [`LoadedProgram`] directly via the interner — avoids running the
+    /// lex/parse/collect pipeline for unit tests that only care about REPL
+    /// dispatch on a known symbol table.
+    fn fixture(module: &str, decls: &[(&str, DeclKind)]) -> LoadedProgram {
+        let mut interner = Interner::new();
+        let module_sym = interner.intern(module);
+        let module_id = interner.alloc_module(ModuleData {
+            name: module_sym,
+            span: span(0, 0),
+        });
+        let mut scope = ModuleScope::new(module_id);
+        for &(name, kind) in decls {
+            let sym = interner.intern(name);
+            let item = match kind {
+                DeclKind::Actor => ItemRef::Actor(interner.alloc_actor(ActorData {
+                    name: sym,
+                    span: span(0, 0),
+                })),
+                DeclKind::Fn => ItemRef::Fn(interner.alloc_fn(FnData {
+                    name: sym,
+                    span: span(0, 0),
+                    kind: FnKind::Regular,
+                })),
+            };
+            let entry = SymbolEntry {
+                name: sym,
+                name_span: span(0, 0),
+                item,
+                vis: Visibility::Public,
+                has_header: false,
+                has_impl: true,
+            };
+            scope.insert(entry).unwrap_or_else(|c: Conflict| {
+                panic!("fixture conflict on `{}`", interner.resolve(c.name))
+            });
+        }
+        LoadedProgram {
+            interner,
+            scope,
+            module_name: module.to_owned(),
+            path: format!("<fixture {module}>"),
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    enum DeclKind {
+        Actor,
+        Fn,
+    }
+
+    fn state_with_program(program: LoadedProgram) -> ReplState {
+        ReplState {
+            runtime: Runtime::boot(),
+            program: Some(program),
+        }
+    }
+
+    fn empty_state() -> ReplState {
+        ReplState {
+            runtime: Runtime::boot(),
+            program: None,
+        }
+    }
 
     #[test]
     fn parses_each_command() {
@@ -177,28 +300,70 @@ mod tests {
     }
 
     #[test]
-    fn spawn_command_runs_an_actor_and_reports_its_lifecycle() {
-        let mut runtime = Runtime::boot();
-        let out = run_command(&mut runtime, &Command::Spawn("Greeter".to_owned()));
+    fn spawn_without_a_loaded_module_reports_it() {
+        let mut state = empty_state();
+        let out = run_command(&mut state, &Command::Spawn("Greeter".to_owned()));
+        assert!(out.contains("no module loaded"), "got: {out}");
+        // Nothing was actually spawned — only the root supervisor lives.
+        assert_eq!(state.runtime.state().live_count(), 1);
+        // No spurious meta events.
+        assert_eq!(state.runtime.meta().events().len(), 1);
+    }
+
+    #[test]
+    fn spawn_resolves_a_known_actor_and_runs_its_lifecycle() {
+        let program = fixture("app", &[("Greeter", DeclKind::Actor)]);
+        let mut state = state_with_program(program);
+
+        let out = run_command(&mut state, &Command::Spawn("Greeter".to_owned()));
 
         assert!(out.contains("spawned `Greeter` as #1"), "got: {out}");
         assert!(out.contains("ActorSpawned"), "got: {out}");
         assert!(out.contains("ActorDespawned"), "got: {out}");
         // Ran to completion and was reclaimed; only the root supervisor remains.
-        assert_eq!(runtime.state().live_count(), 1);
+        assert_eq!(state.runtime.state().live_count(), 1);
+    }
+
+    #[test]
+    fn spawn_unknown_name_reports_module_and_does_not_emit_events() {
+        let program = fixture("app", &[("Greeter", DeclKind::Actor)]);
+        let mut state = state_with_program(program);
+
+        let out = run_command(&mut state, &Command::Spawn("Nope".to_owned()));
+
+        assert!(out.contains("no actor named `Nope`"), "got: {out}");
+        assert!(out.contains("module `app`"), "got: {out}");
+        // No actor spawned, no meta events past the root supervisor's spawn.
+        assert_eq!(state.runtime.state().live_count(), 1);
+        assert_eq!(state.runtime.meta().events().len(), 1);
+    }
+
+    #[test]
+    fn spawn_wrong_kind_reports_the_kind_and_does_not_emit_events() {
+        let program = fixture("app", &[("helper", DeclKind::Fn)]);
+        let mut state = state_with_program(program);
+
+        let out = run_command(&mut state, &Command::Spawn("helper".to_owned()));
+
+        assert!(
+            out.contains("`helper` is a function, not an actor"),
+            "got: {out}"
+        );
+        assert_eq!(state.runtime.state().live_count(), 1);
+        assert_eq!(state.runtime.meta().events().len(), 1);
     }
 
     #[test]
     fn state_command_reports_live_actors() {
-        let mut runtime = Runtime::boot();
-        let out = run_command(&mut runtime, &Command::State);
+        let mut state = empty_state();
+        let out = run_command(&mut state, &Command::State);
         assert!(out.contains("live actors: 1"), "got: {out}");
     }
 
     #[test]
     fn unknown_command_is_reported_not_fatal() {
-        let mut runtime = Runtime::boot();
-        let out = run_command(&mut runtime, &Command::Unknown("wat".to_owned()));
+        let mut state = empty_state();
+        let out = run_command(&mut state, &Command::Unknown("wat".to_owned()));
         assert!(out.contains("wat"), "got: {out}");
     }
 }

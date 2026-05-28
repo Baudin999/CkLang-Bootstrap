@@ -9,6 +9,10 @@ publish.workspace = true
 [dependencies]
 ck_span = { path = "../ck_span" }
 ck_lex = { path = "../ck_lex" }
+ck_parser = { path = "../ck_parser" }
+ck_syntax = { path = "../ck_syntax" }
+ck_hir = { path = "../ck_hir" }
+ck_resolve = { path = "../ck_resolve" }
 ck_diag = { path = "../ck_diag" }
 ck_cktest = { path = "../ck_cktest" }
 # The `ck --interactive` REPL boots the runtime floor and spawns actors.

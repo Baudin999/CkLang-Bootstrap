@@ -46,9 +46,23 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ("ck_diag", &["ck_span"]),
     // Standalone docs-tree link gate; std-only, no workspace deps by design.
     ("ck_docs_linkchecker", &[]),
+    // The driver hosts `ck --interactive` and (post-N8) resolves `spawn <Name>`
+    // against a loaded module's symbol table before asking ck_rt to spawn — so
+    // it now depends on the front-end (lex/parse/syntax) and on ck_resolve +
+    // ck_hir to project a single `.ck` file into a ModuleScope the REPL queries.
     (
         "ck_driver",
-        &["ck_cktest", "ck_diag", "ck_lex", "ck_rt", "ck_span"],
+        &[
+            "ck_cktest",
+            "ck_diag",
+            "ck_hir",
+            "ck_lex",
+            "ck_parser",
+            "ck_resolve",
+            "ck_rt",
+            "ck_span",
+            "ck_syntax",
+        ],
     ),
     ("ck_effects", &["ck_diag", "ck_hir", "ck_span"]),
     ("ck_eval", &["ck_diag", "ck_hir", "ck_span"]),
