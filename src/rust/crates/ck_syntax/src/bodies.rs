@@ -145,6 +145,20 @@ impl<'a> crate::ast::ConstDecl<'a> {
     }
 }
 
+impl<'a> crate::ast::ActorMethodSlot<'a> {
+    /// The slot's typed parameters, in source order. Empty for `spawn()` /
+    /// `despawn()` (and any `http(…)` slot the resolver lowers). Mirrors
+    /// [`crate::ast::FnDecl::params`] — the three function-shaped actor slots
+    /// share the same `ParamList` shape (`docs/impl/resolution/N8-actor-decl.md`).
+    pub fn params(&self) -> impl Iterator<Item = Param<'a>> {
+        node_of_kind(self.node(), SyntaxKind::ParamList)
+            .into_iter()
+            .flat_map(child_nodes)
+            .filter(|n| n.kind == SyntaxKind::Param)
+            .map(Param)
+    }
+}
+
 /// One `name: TypeExpr` parameter slot. A parameter binds `name` into the
 /// function's outermost (parameter) scope frame.
 #[derive(Debug, Clone, Copy)]

@@ -565,4 +565,7 @@ SourceFile [0..452]
 
 # expected: diagnostics
 
-(none)
+error[E0301]: cannot find `Bound` in this scope [file=/src/Counter.ck bytes=48..53]
+error[E0301]: cannot find `handle` in this scope [file=/src/Counter.ck bytes=183..189]
+error[E0301]: cannot find `stop` in this scope [file=/src/Counter.ck bytes=235..239]
+error[E0301]: cannot find `step` in this scope [file=/src/Counter.ck bytes=299..303]

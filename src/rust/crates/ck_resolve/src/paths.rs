@@ -243,7 +243,11 @@ fn value_or_wrong_kind(
 ) -> Resolution {
     match item {
         ItemRef::Fn(_) | ItemRef::Const(_) => Resolution::Item(item),
-        ItemRef::Type(_) | ItemRef::Module(_) => {
+        // `ItemRef::Actor` is not a value: an actor name is not callable from
+        // a qualified path in value position. Surface it as a wrong-kind
+        // reference (the four-symbol grammar deliberately does not give actors
+        // a value form — actor lifetime is supervisor-driven, not call-site).
+        ItemRef::Type(_) | ItemRef::Module(_) | ItemRef::Actor(_) => {
             diags.push(wrong_kind(seg.text(src), item.kind_str(), seg.span));
             Resolution::Unresolved
         }

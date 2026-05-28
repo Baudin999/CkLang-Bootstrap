@@ -66,6 +66,11 @@ define_id!(/// Handle to an `effect` declaration.
     EffectId);
 define_id!(/// Handle to one operation of an effect; its data carries the parent `EffectId`.
     OpId);
+define_id!(/// Handle to an `actor` declaration (slice N8). Actors share the module's
+    /// flat top-level namespace (a duplicate fires E0304 like any other top-level
+    /// kind), and own a per-actor item scope the resolver consults at lookup
+    /// level 2 (`docs/impl/resolution/N8-actor-decl.md`).
+    ActorId);
 define_id!(/// Body-scoped binding handle: unique only within its owning body,
     /// never compared across bodies. Allocated per-body in slice N3, not here.
     LocalId);
@@ -137,6 +142,17 @@ pub struct OpData {
     pub effect: EffectId,
 }
 
+/// Declaration-level data for an `actor`. Mirrors [`FnData`] / [`TypeData`] —
+/// just the name and source link. The actor's slot lists (state fields, root
+/// consts, slot fns, the `test` body) live in side-tables built by the
+/// resolver in slice N8 and grow as later stages need them; the interner
+/// carries only the symbol-table-level handle ([`ActorId`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ActorData {
+    pub name: Symbol,
+    pub span: Span,
+}
+
 /// The interner: string dedup plus per-kind handle arenas.
 ///
 /// Arenas exist for the handle kinds that have a declaration walk today
@@ -153,6 +169,7 @@ pub struct Interner {
     consts: Vec<ConstData>,
     effects: Vec<EffectData>,
     ops: Vec<OpData>,
+    actors: Vec<ActorData>,
 }
 
 impl Interner {
@@ -237,6 +254,15 @@ impl Interner {
         OpId(push(&mut self.ops, data))
     }
 
+    /// Allocate an `actor` handle.
+    ///
+    /// # Panics
+    /// Panics if the actor id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_actor(&mut self, data: ActorData) -> ActorId {
+        ActorId(push(&mut self.actors, data))
+    }
+
     /// The data behind a [`ModuleId`].
     ///
     /// # Panics
@@ -290,6 +316,15 @@ impl Interner {
     pub fn op_data(&self, id: OpId) -> &OpData {
         &self.ops[id.0 as usize]
     }
+
+    /// The data behind an [`ActorId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn actor_data(&self, id: ActorId) -> &ActorData {
+        &self.actors[id.0 as usize]
+    }
 }
 
 /// Push `item` onto `arena` and return its dense index as a `u32`.
@@ -310,6 +345,10 @@ pub enum ItemRef {
     Type(TypeId),
     Fn(FnId),
     Const(ConstId),
+    /// An `actor Name { … }` declaration (slice N8). Like other top-level
+    /// items, actors are part of the flat per-module namespace and collide
+    /// with same-named kinds under E0304.
+    Actor(ActorId),
 }
 
 impl ItemRef {
@@ -321,6 +360,7 @@ impl ItemRef {
             ItemRef::Type(_) => "type",
             ItemRef::Fn(_) => "function",
             ItemRef::Const(_) => "const",
+            ItemRef::Actor(_) => "actor",
         }
     }
 }

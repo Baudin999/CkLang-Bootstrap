@@ -20,8 +20,9 @@
 
 mod ast;
 pub use ast::{
-    ConstDecl, DataDecl, DeclHead, EffectDecl, EffectOp, FnDecl, ModuleHeader, NameToken,
-    RecordDecl, SeedFn, StateBlock, StateField, TestBlock, TestDecl,
+    ActorConst, ActorDecl, ActorMethodSlot, ConstDecl, DataDecl, DeclHead, EffectDecl, EffectOp,
+    FnDecl, ModuleHeader, NameToken, ReceiveSlot, RecordDecl, SeedFn, StateBlock, StateField,
+    TestBlock, TestDecl,
 };
 
 mod bodies;

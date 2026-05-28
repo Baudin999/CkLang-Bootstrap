@@ -346,4 +346,4 @@ SourceFile [0..287]
 
 # expected: diagnostics
 
-(none)
+error[E0301]: cannot find `lookup` in this scope [file=/src/UsersApi.ck bytes=227..233]

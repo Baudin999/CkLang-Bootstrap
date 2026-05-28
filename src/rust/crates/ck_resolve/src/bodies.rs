@@ -84,61 +84,106 @@ pub fn resolve_module_bodies(
     let mut diagnostics = Vec::new();
     let mut bodies = Vec::new();
     for node in child_nodes(root) {
-        let Some(decl) = DeclHead::from_node(node) else {
+        if let Some(decl) = DeclHead::from_node(node) {
+            resolve_decl_head(
+                decl,
+                src,
+                scope,
+                modules,
+                effects,
+                interner,
+                &mut bodies,
+                &mut diagnostics,
+            );
             continue;
-        };
-        let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
-        match decl {
-            // A function: parameters form the body's outermost frame, enclosing
-            // the body block (so a body `let` may shadow a parameter).
-            DeclHead::Fn(f) => resolve_fn(&mut resolver, f),
-            // A top-level `test fn` (slice N7): identical resolution to a
-            // regular fn — the `kind: Test` marker on its FnId is the only
-            // semantic difference, and that is recorded at collection time.
-            DeclHead::Test(t) => {
-                if let Some(inner) = t.inner_fn() {
-                    resolve_fn(&mut resolver, inner);
-                }
-            }
-            // A `const`: its initializer is a self-contained body (it can open
-            // its own scopes via a block or lambda, but has no parameters).
-            DeclHead::Const(c) => {
-                if let Some(value) = c.value() {
-                    resolver.resolve_expr(value);
-                }
-            }
-            // Records and `data` declarations have no resolvable body.
-            DeclHead::Record(_) | DeclHead::Data(_) => continue,
         }
-        bodies.push(resolver.finish(&mut diagnostics));
-    }
-
-    // Effect declarations are not in `DeclHead` (they live in the
-    // project-global effect table, not the module's flat namespace), but their
-    // bundled `test { … }` mock block does carry resolvable bodies — slice N7.
-    for node in child_nodes(root) {
-        let Some(eff) = EffectDecl::from_node(node) else {
-            continue;
-        };
-        let Some(block) = eff.test_block() else {
-            continue;
-        };
-        crate::test_blocks::resolve_effect_test_block(
-            eff,
-            block,
-            src,
-            scope,
-            modules,
-            effects,
-            interner,
-            &mut bodies,
-            &mut diagnostics,
-        );
+        // Effect declarations are not in `DeclHead` (they live in the
+        // project-global effect table, not the module's flat namespace), but
+        // their bundled `test { … }` mock block does carry resolvable bodies
+        // — slice N7.
+        if let Some(eff) = EffectDecl::from_node(node)
+            && let Some(block) = eff.test_block()
+        {
+            crate::test_blocks::resolve_effect_test_block(
+                eff,
+                block,
+                src,
+                scope,
+                modules,
+                effects,
+                interner,
+                &mut bodies,
+                &mut diagnostics,
+            );
+        }
     }
 
     ResolvedModule {
         bodies,
         diagnostics,
+    }
+}
+
+/// Resolve one top-level declaration's body (or bodies, for actors). Pulled
+/// out of [`resolve_module_bodies`] so the per-kind dispatch fits under the
+/// R4 function-LoC cap.
+#[allow(clippy::too_many_arguments)]
+fn resolve_decl_head(
+    decl: DeclHead<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    modules: &ProjectModuleTable,
+    effects: &ProjectEffectTable,
+    interner: &mut Interner,
+    bodies: &mut Vec<ResolvedBody>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    match decl {
+        // A function: parameters form the body's outermost frame, enclosing
+        // the body block (so a body `let` may shadow a parameter).
+        DeclHead::Fn(f) => {
+            let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
+            resolve_fn(&mut resolver, f);
+            bodies.push(resolver.finish(diagnostics));
+        }
+        // A top-level `test fn` (slice N7): identical resolution to a regular
+        // fn — the `kind: Test` marker on its FnId is the only semantic
+        // difference, and that is recorded at collection time.
+        DeclHead::Test(t) => {
+            let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
+            if let Some(inner) = t.inner_fn() {
+                resolve_fn(&mut resolver, inner);
+            }
+            bodies.push(resolver.finish(diagnostics));
+        }
+        // A `const`: its initializer is a self-contained body (it can open
+        // its own scopes via a block or lambda, but has no parameters).
+        DeclHead::Const(c) => {
+            let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
+            if let Some(value) = c.value() {
+                resolver.resolve_expr(value);
+            }
+            bodies.push(resolver.finish(diagnostics));
+        }
+        // An `actor` declaration (slice N8): the resolver collects the
+        // per-actor item scope (state fields, root consts, helpers) and lowers
+        // every slot body through it; E0306 fires on duplicate single-kind
+        // slots (`spawn`, `despawn`). The actor-context `test { … }` slot
+        // reuses N7's test-block lowering.
+        DeclHead::Actor(a) => {
+            crate::actors::resolve_actor_decl(
+                a,
+                src,
+                scope,
+                modules,
+                effects,
+                interner,
+                bodies,
+                diagnostics,
+            );
+        }
+        // Records and `data` declarations have no resolvable body.
+        DeclHead::Record(_) | DeclHead::Data(_) => {}
     }
 }
 
@@ -317,6 +362,13 @@ impl<'a> BodyResolver<'a> {
             }
             self.pop_frame();
         }
+    }
+
+    /// Introduce every binder of `node` into the current (top) frame.
+    /// `pub(crate)` so [`crate::actors`] can bind a `receive<T>(pattern)`
+    /// slot's pattern through the same machinery (slice N8).
+    pub(crate) fn bind_pattern_node(&mut self, node: &SyntaxNode) {
+        self.bind_pattern(node);
     }
 
     /// Introduce every binder of `node` into the current (top) frame.

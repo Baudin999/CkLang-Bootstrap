@@ -28,6 +28,8 @@
 //! and the open type-position / data-variant axes are tracked in the stage
 //! README; everything else above is complete.
 
+mod actors;
+
 mod bodies;
 pub use bodies::{LocalData, Resolution, ResolvedBody, ResolvedModule, resolve_module_bodies};
 
@@ -51,8 +53,8 @@ mod test_blocks;
 
 use ck_diag::Diagnostic;
 use ck_hir::{
-    Conflict, ConstData, FnData, FnKind, Interner, ItemRef, ModuleData, ModuleScope, Symbol,
-    SymbolEntry, TypeData, Visibility,
+    ActorData, Conflict, ConstData, FnData, FnKind, Interner, ItemRef, ModuleData, ModuleScope,
+    Symbol, SymbolEntry, TypeData, Visibility,
 };
 use ck_span::Span;
 use ck_syntax::{DeclHead, ModuleHeader, SyntaxChild, SyntaxNode};
@@ -178,7 +180,8 @@ pub(crate) fn module_name(root: &SyntaxNode, src: &str, interner: &mut Interner)
 /// `record` and `data` are both types; `fn` and `const` get their own arenas.
 /// A `test fn` (slice N7) allocates as an ordinary [`FnId`] with
 /// [`FnKind::Test`] — test fns share the regular fn machinery and the flat
-/// top-level namespace, only the marker distinguishes them.
+/// top-level namespace, only the marker distinguishes them. An `actor`
+/// (slice N8) allocates an [`ck_hir::ActorId`].
 fn alloc_item(head: &DeclHead, name: Symbol, span: Span, interner: &mut Interner) -> ItemRef {
     match head {
         DeclHead::Record(_) | DeclHead::Data(_) => {
@@ -195,6 +198,7 @@ fn alloc_item(head: &DeclHead, name: Symbol, span: Span, interner: &mut Interner
             kind: FnKind::Test,
         })),
         DeclHead::Const(_) => ItemRef::Const(interner.alloc_const(ConstData { name, span })),
+        DeclHead::Actor(_) => ItemRef::Actor(interner.alloc_actor(ActorData { name, span })),
     }
 }
 
