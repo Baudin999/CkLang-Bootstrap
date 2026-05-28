@@ -92,7 +92,7 @@ effect Log {
   [161..162]   RBrace        "}"
   [162..163]   Newline       "\n"
   [163..167]   Whitespace    "    "
-  [167..171]   Ident         "seed"
+  [167..171]   Seed          "seed"
   [171..172]   Whitespace    " "
   [172..174]   Fn            "fn"
   [174..175]   Whitespace    " "
@@ -237,7 +237,7 @@ SourceFile [0..217]
       [162..163]   Newline       "\n"
       [163..167]   Whitespace    "    "
       SeedFn [167..210]
-        [167..171]   Ident         "seed"
+        [167..171]   Seed          "seed"
         FnDecl [171..210]
           [171..172]   Whitespace    " "
           [172..174]   Fn            "fn"

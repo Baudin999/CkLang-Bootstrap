@@ -62,6 +62,11 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"receive" => SyntaxKind::Receive,
         b"record" => SyntaxKind::Record,
         b"return" => SyntaxKind::Return,
+        // `seed` is the precedence-marker modifier on a `seed fn` inside a
+        // test block (slice 27; promoted to a hard keyword in slice 30 once
+        // its two prior identifier uses — `TestStarted.seed` and
+        // `l.seed.clear()` — were removed as design drift).
+        b"seed" => SyntaxKind::Seed,
         b"spawn" => SyntaxKind::Spawn,
         b"state" => SyntaxKind::State,
         b"test" => SyntaxKind::Test,

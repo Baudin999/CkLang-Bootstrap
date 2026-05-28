@@ -228,7 +228,7 @@ actor Counter {
   [405..406]   RBrace        "}"
   [406..407]   Newline       "\n"
   [407..411]   Whitespace    "    "
-  [411..415]   Ident         "seed"
+  [411..415]   Seed          "seed"
   [415..416]   Whitespace    " "
   [416..418]   Fn            "fn"
   [418..419]   Whitespace    " "
@@ -532,7 +532,7 @@ SourceFile [0..452]
       [406..407]   Newline       "\n"
       [407..411]   Whitespace    "    "
       SeedFn [411..445]
-        [411..415]   Ident         "seed"
+        [411..415]   Seed          "seed"
         FnDecl [415..445]
           [415..416]   Whitespace    " "
           [416..418]   Fn            "fn"

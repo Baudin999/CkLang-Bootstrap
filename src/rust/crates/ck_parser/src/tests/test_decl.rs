@@ -201,6 +201,25 @@ fn state_field_missing_value_emits_e0100() {
     assert!(codes.contains(&"E0100"), "codes={codes:?}");
 }
 
+// -- `seed` is a hard keyword (slice 30) ------------------------------
+
+#[test]
+fn seed_outside_test_block_is_a_keyword_not_an_ident() {
+    // Slice 30 promoted `seed` from a contextual identifier to a hard
+    // keyword. A bare `seed` at the top level (where an `Ident` would
+    // start a record / data / fn / const declaration) must now lex as
+    // the `Seed` keyword, which the top-level dispatch does not accept,
+    // so an unexpected-token error surfaces. Pre-slice-30 this source
+    // would have lexed `seed` as a plain identifier and the dispatch
+    // would have produced a *different* shape of diagnostic.
+    let out = parse_str("mod M\nseed = 0\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(
+        codes.contains(&"E0013"),
+        "expected top-level unexpected-token recovery, got {codes:?}",
+    );
+}
+
 // -- Lossless CST ------------------------------------------------------
 
 #[test]

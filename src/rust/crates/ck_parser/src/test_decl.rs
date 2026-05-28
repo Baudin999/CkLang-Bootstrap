@@ -12,7 +12,7 @@
 //! TestMember ::= StateBlock | FnDecl | SeedFn
 //! StateBlock ::= state { StateField* }
 //! StateField ::= Ident : TypeExpr = Expr
-//! SeedFn     ::= seed FnDecl                        -- `seed` is a contextual ident
+//! SeedFn     ::= seed FnDecl                        -- `seed` is a hard keyword from slice 30
 //! ```
 //!
 //! Three reuse decisions keep the production small:
@@ -22,16 +22,20 @@
 //!   param-list / return-type / effect-clause / block helpers are reused
 //!   verbatim and the [`SyntaxKind::TestDecl`] wrapper is the only new
 //!   shape. Same for a test-block operation body (a bare [`SyntaxKind::FnDecl`])
-//!   and a [`SyntaxKind::SeedFn`] (`seed` ident + `FnDecl`). Unlike an
+//!   and a [`SyntaxKind::SeedFn`] (`seed` keyword + `FnDecl`). Unlike an
 //!   [`SyntaxKind::EffectOp`] signature, a test-block `fn` has a body.
 //!
-//! - **`seed` stays an identifier, not a keyword.** It also appears as a
-//!   record field name (`seed: u64`) and a member-access path
-//!   (`l.seed.clear()`) in `docs/effects.md`, so a hard keyword would break
-//!   those positions. A seed fn is recognized by the `Ident fn` shape
-//!   inside a test block; the rule that the modifier is literally `seed`
-//!   is a resolver check, matching how the parser defers every other
-//!   effect-block semantic rule (mandatory-test-block, name uniqueness).
+//! - **`seed` is a hard keyword (slice 30).** The earlier "contextual
+//!   identifier" rule (slice 27) rested on two documented uses of `seed`
+//!   as an ordinary `Ident` — a record field (`seed: u64`) and a
+//!   member-access path (`l.seed.clear()`) — that have since been
+//!   recognised as design drift and removed (`TestStarted.seed` was
+//!   renamed to `rnd_seed`, and `seed fn`s are precedence-marked auto-run
+//!   setup that tests never reach into). With both identifier positions
+//!   gone, `seed` is promoted to a keyword in `ck_lex`'s table and the
+//!   parser dispatches on [`SyntaxKind::Seed`] directly rather than the
+//!   `Ident fn` lookahead. The CST shape is unchanged: `SeedFn` still
+//!   wraps a `FnDecl`.
 //!
 //! - **A state field is a binding with a mandatory value.** `Ident : T = E`
 //!   mirrors [`ConstDecl`]: a mock's storage must be initialized to be a
@@ -126,7 +130,7 @@ impl Parser {
                 self.parse_despawn_slot();
                 continue;
             }
-            if self.at(SyntaxKind::Ident) && self.nth(1) == SyntaxKind::Fn {
+            if self.at(SyntaxKind::Seed) {
                 self.parse_seed_fn();
                 continue;
             }
@@ -144,12 +148,11 @@ impl Parser {
         }
     }
 
-    /// `seed fn ...`. Caller asserts the cursor is at an `Ident` whose next
-    /// non-trivia token is `fn`, so `parse_fn_decl` is guaranteed to land
-    /// on its `fn`.
+    /// `seed fn ...`. Caller asserts the cursor is at the `seed` keyword;
+    /// the inner `parse_fn_decl` lands on the `fn` that must follow it.
     fn parse_seed_fn(&mut self) {
         self.builder.start_node(SyntaxKind::SeedFn);
-        self.bump(); // consume the `seed` contextual-keyword identifier
+        self.bump(); // consume the `seed` keyword
         self.parse_fn_decl();
         self.builder.finish_node();
     }

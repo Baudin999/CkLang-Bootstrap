@@ -24,14 +24,16 @@
 //! Three reuse / shape decisions:
 //!
 //! - **`receive` / `despawn` / `http` are hard keywords**, completing the
-//!   actor-slot set that `actor` / `spawn` / `state` already opened.
-//!   Contextual recognition (the `seed` approach) is infeasible: the parser
-//!   holds no source text, and `despawn()` / `http(...)` are structurally
-//!   identical at the token level (`Ident (`), so only a distinct keyword
-//!   tells the parser which slot it is. `receive` also forces the issue —
-//!   its binder `(msg)` / `(_)` is *untyped* (the type is the `<T>`), unlike
-//!   the typed params of the other slots, so the parser must know it is in a
-//!   `receive` before reaching the binder.
+//!   actor-slot set that `actor` / `spawn` / `state` already opened. The
+//!   parser holds no source text, and `despawn()` / `http(...)` are
+//!   structurally identical at the token level (`Ident (`), so only a
+//!   distinct keyword tells the parser which slot it is. `receive` also
+//!   forces the issue — its binder `(msg)` / `(_)` is *untyped* (the type
+//!   is the `<T>`), unlike the typed params of the other slots, so the
+//!   parser must know it is in a `receive` before reaching the binder.
+//!   (`seed`, the one remaining contextual modifier at the time of slice
+//!   29, was likewise promoted to a hard keyword in slice 30 once its
+//!   prior identifier uses were retired.)
 //!
 //! - **An actor-root `const` has no type annotation and no `;`** — unlike the
 //!   module-level [`crate::SyntaxKind::ConstDecl`]. It is inside the actor
