@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Phase** | E — concurrency & supervision (order 10) |
+| **Phase** | E — concurrency & supervision (orders 9–10) |
 | **Order** | 10 (with [R10 — as-if optimizer](R10-as-if-optimizer.md)) |
 | **Status** | 🚫 blocked on an open design item |
 | **Depends on** | [R7 — Native leaf](R7-native-leaf.md); the [substrate](substrate-and-supervisor.md) (order 1) |

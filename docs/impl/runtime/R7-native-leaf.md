@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | C — native leaf (R7): first real I/O |
+| **Phase** | D — effects (orders 7–8): hermetic then real |
+| **Order** | 8 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R6 — Mocked effects](R6-mocked-effects.md) |
+| **Depends on** | [R6 — Mocked effects](R6-mocked-effects.md) (order 7) |
 | **Front-end prerequisite** | (none beyond R6 — same effect surface) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `02-native-leaf.md` |
@@ -26,7 +27,7 @@ A test against the real `Time` provider; its meta event is **shape-identical** t
 
 ## Blocked on
 
-Nothing — Phase C needs only the crossing intrinsic, which is design-locked in [runtime.md](../../runtime.md).
+Nothing — Phase D needs only the crossing intrinsic, which is design-locked in [runtime.md](../../runtime.md).
 
 ## Open questions / to refine
 

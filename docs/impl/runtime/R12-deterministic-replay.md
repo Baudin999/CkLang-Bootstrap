@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | E — upcalls (R11–R12): failure-mode and replay |
+| **Phase** | F — upcalls (orders 11–12): failure-mode and replay |
+| **Order** | 12 |
 | **Status** | 🚫 blocked on an open design item |
-| **Depends on** | [R8 — The floor](R8-the-floor.md) (the scheduler) |
+| **Depends on** | [R8 — the rest of the floor](R8-the-floor.md) (the scheduler, order 10) |
 | **Front-end prerequisite** | (none — backend recording surface) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `04-upcalls.md` |

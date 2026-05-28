@@ -2,10 +2,11 @@
 
 | | |
 |---|---|
-| **Phase** | A — the executor (R1–R5): get tests running |
+| **Phase** | C — pure behavior, all failure modes (orders 3–6): widen the runner |
+| **Order** | 3 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R1 — Executor core](R1-executor-core.md) |
-| **Front-end prerequisite** | binding / pattern resolution + control-flow result types |
+| **Depends on** | [R1 — Executor core](R1-executor-core.md) (order 2) |
+| **Front-end prerequisite** | binding / pattern resolution + control-flow result types + [TY7](../type-system/TY7-exhaustive-match-and-narrowing.md) (exhaustive match) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `00-executor.md` |
 
@@ -30,7 +31,7 @@ Binding and pattern resolution. Control-flow result types from the [manifest typ
 
 ## Blocked on
 
-Nothing — Phase A is gated only on the front-end widening above.
+Nothing — Phase C is gated only on the front-end widening above.
 
 ## Locked stance
 

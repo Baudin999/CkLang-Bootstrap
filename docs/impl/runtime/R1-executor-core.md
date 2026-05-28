@@ -4,7 +4,7 @@
 |---|---|
 | **Phase** | B — the test actor (order 2): get tests running |
 | **Order** | 2 |
-| **Status** | ✅ landed on the `runtime` branch (not yet on master) |
+| **Status** | ✅ landed |
 | **Depends on** | [Substrate & supervisor](substrate-and-supervisor.md) (order 1) |
 | **Front-end prerequisite** | name-resolution for primitives and operators (type-check deferred — see [README · bootstrap-branch note](README.md#the-ordering-is-forced)) |
 | **Global slice #** | assigned at landing on master (see [README · integration](README.md#how-this-integrates-with-slicesmd)) |

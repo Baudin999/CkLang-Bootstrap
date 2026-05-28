@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | A — the executor (R1–R5): get tests running |
+| **Phase** | C — pure behavior, all failure modes (orders 3–6): widen the runner |
+| **Order** | 4 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R2 — Bindings & control flow](R2-bindings-control-flow.md) |
+| **Depends on** | [R2 — Bindings & control flow](R2-bindings-control-flow.md) (order 3) |
 | **Front-end prerequisite** | function signatures + application |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `00-executor.md` |
@@ -30,7 +31,7 @@ Function signatures and application typing.
 
 ## Blocked on
 
-Nothing — Phase A is gated only on the front-end widening above.
+Nothing — Phase C is gated only on the front-end widening above.
 
 ## Open questions / to refine
 

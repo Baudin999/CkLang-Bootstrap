@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | A — the executor (R1–R5): get tests running |
+| **Phase** | C — pure behavior, all failure modes (orders 3–6): widen the runner |
+| **Order** | 5 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R3 — Calls & recursion](R3-calls-recursion.md) |
+| **Depends on** | [R3 — Calls & recursion](R3-calls-recursion.md) (order 4) |
 | **Front-end prerequisite** | error-row typing (brushes the [effect graph](../../effects.md)) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `00-executor.md` |
@@ -30,7 +31,7 @@ Error-row typing — the first runtime slice that brushes the [effect graph](../
 
 ## Blocked on
 
-Nothing — Phase A is gated only on the front-end widening above.
+Nothing — Phase C is gated only on the front-end widening above.
 
 ## Open questions / to refine
 
