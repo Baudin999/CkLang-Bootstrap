@@ -10,8 +10,9 @@
 
 use std::path::PathBuf;
 
-use ck_driver::app::run_actor;
-use ck_rt::{ActorId, DespawnReason, MetaEvent};
+use ck_cktest::{Trap, reconcile_traps};
+use ck_driver::app::{run_actor, run_test};
+use ck_rt::{ActorId, AssertKind, DespawnReason, MetaEvent};
 
 /// Where the repo's `tests/corpus/` lives, relative to this integration test's
 /// own crate. `CARGO_MANIFEST_DIR` is `<repo>/src/rust/crates/ck_driver`; the
@@ -135,13 +136,178 @@ fn invalid_actor_body_corpus_app_must_fail_to_load() {
     );
 }
 
+// -- Order 2 (R1 executor-core): assert observations ----------------------
+
+/// Run a top-level `test fn` from the `assertions` corpus app through the
+/// real loader + evaluator and return its meta events. Panics on a load
+/// error — load is the corpus contract; the *outcome* of the test is what
+/// each per-test assertion below inspects.
+fn run_assertions_test(test_name: &str) -> Vec<MetaEvent> {
+    let path = corpus_main("assertions");
+    run_test(&path, test_name)
+        .unwrap_or_else(|err| panic!("assertions test `{test_name}` failed to load:\n{err}"))
+}
+
+#[test]
+fn passing_assert_check_emits_assertevaluated_pass_and_testpassed() {
+    let events = run_assertions_test("arithmetic_holds");
+    // The order-2 lifecycle inside the spawned actor: TestStarted, then one
+    // passing AssertEvaluated, then TestPassed. The actor's spawn/despawn
+    // events wrap the whole sequence.
+    let has = |needle: fn(&MetaEvent) -> bool| events.iter().any(needle);
+    assert!(
+        has(|e| matches!(e, MetaEvent::TestStarted { test_name, .. } if test_name == "arithmetic_holds")),
+        "expected TestStarted for `arithmetic_holds`, got {events:#?}",
+    );
+    assert!(
+        has(|e| matches!(
+            e,
+            MetaEvent::AssertEvaluated {
+                kind: AssertKind::Soft,
+                passed: true,
+                ..
+            }
+        )),
+        "expected one passing soft AssertEvaluated, got {events:#?}",
+    );
+    assert!(
+        has(|e| matches!(e, MetaEvent::TestPassed { test_name, .. } if test_name == "arithmetic_holds")),
+        "expected TestPassed, got {events:#?}",
+    );
+    assert!(
+        !has(|e| matches!(e, MetaEvent::TestFailed { .. })),
+        "no TestFailed expected, got {events:#?}",
+    );
+}
+
+#[test]
+fn failing_soft_assert_emits_assertevaluated_fail_and_testfailed() {
+    let events = run_assertions_test("comparison_fails");
+    let assert_evt = events
+        .iter()
+        .find_map(|e| match e {
+            MetaEvent::AssertEvaluated {
+                kind: AssertKind::Soft,
+                predicate,
+                passed,
+                ..
+            } => Some((predicate.as_str(), *passed)),
+            _ => None,
+        })
+        .expect("an AssertEvaluated event must fire");
+    assert!(
+        !assert_evt.1,
+        "soft assert should report passed=false, got `{}` passed={}",
+        assert_evt.0, assert_evt.1,
+    );
+    let failed_count = events
+        .iter()
+        .find_map(|e| match e {
+            MetaEvent::TestFailed { failed, .. } => Some(failed.len()),
+            _ => None,
+        })
+        .expect("TestFailed must fire with the failed assert list");
+    assert_eq!(
+        failed_count, 1,
+        "the failed soft assert must appear in TestFailed.failed",
+    );
+    // No fatal violation — soft asserts are collect-all.
+    let has_guard_fail = events.iter().any(|e| matches!(
+        e,
+        MetaEvent::AssertEvaluated {
+            kind: AssertKind::Guard,
+            passed: false,
+            ..
+        },
+    ));
+    assert!(!has_guard_fail, "no guard violation expected for soft-assert failure");
+}
+
+#[test]
+fn failing_guard_emits_fatal_assertevaluated_and_aborts_the_body() {
+    let events = run_assertions_test("guard_violation_aborts");
+    // The first emission inside the body is the guard's failure observation.
+    let guard_fail = events.iter().any(|e| matches!(
+        e,
+        MetaEvent::AssertEvaluated {
+            kind: AssertKind::Guard,
+            passed: false,
+            ..
+        },
+    ));
+    assert!(guard_fail, "guard failure must emit AssertEvaluated(Guard,false): {events:#?}");
+
+    // The subsequent `Assert::check` is unreached: only ONE assert evaluated.
+    let assert_count = events
+        .iter()
+        .filter(|e| matches!(e, MetaEvent::AssertEvaluated { .. }))
+        .count();
+    assert_eq!(
+        assert_count, 1,
+        "the body aborts at the guard; the trailing assert is unreached: {events:#?}",
+    );
+
+    // TestFailed carries the fatal violation in its failed list.
+    let failed = events
+        .iter()
+        .find_map(|e| match e {
+            MetaEvent::TestFailed { failed, .. } => Some(failed.clone()),
+            _ => None,
+        })
+        .expect("guard violation must produce TestFailed");
+    assert_eq!(failed.len(), 1, "the single failure is the guard violation");
+    assert_eq!(failed[0].kind, AssertKind::Guard, "marked as a guard failure");
+}
+
+#[test]
+fn r1_gating_fixture_trap_on_assertviolation_reconciles_clean() {
+    // The R1 gating fixture (`docs/impl/runtime/R1-executor-core.md`): a
+    // failing `Assert::guard` fires `trap<AssertViolation>`. Run
+    // `guard_violation_aborts`, declare the trap, and confirm the
+    // reconciliation has no untrapped failures and no unconsumed traps.
+    let events = run_assertions_test("guard_violation_aborts");
+    let traps = vec![Trap::AssertViolation {
+        predicate_substring: Some("1 == 2".to_owned()),
+    }];
+    let report = reconcile_traps(traps, &events);
+    assert!(
+        report.is_clean(),
+        "trap reconciliation must consume the guard violation cleanly: {report:?}",
+    );
+}
+
+#[test]
+fn r1_passing_test_reconciles_with_no_traps_and_no_failures() {
+    // The other half of the gating fixture: a passing assert yields a clean
+    // stream. With no traps declared, reconciliation is clean iff no failure
+    // ever fired.
+    let events = run_assertions_test("arithmetic_holds");
+    let report = reconcile_traps(vec![], &events);
+    assert!(
+        report.is_clean(),
+        "a passing test has nothing to reconcile against: {report:?}",
+    );
+}
+
+#[test]
+fn r1_untrapped_guard_violation_is_flagged() {
+    // The strict-exhaustiveness rule from `docs/compiler-level-testing.md`:
+    // a fired failure without a matching trap is *untrapped*, and the suite
+    // fails. We don't declare a trap, so the violation must surface.
+    let events = run_assertions_test("guard_violation_aborts");
+    let report = reconcile_traps(vec![], &events);
+    assert!(!report.is_clean());
+    assert_eq!(report.untrapped_failures.len(), 1);
+    assert_eq!(report.untrapped_failures[0].kind, AssertKind::Guard);
+}
+
 /// Every corpus app must be reachable from the repo and conform to the
 /// `tests/corpus/<app>/Main.ck` shape every corpus test relies on. New apps
 /// added to this list need a matching `#[test]` above (positive or negative)
 /// so they actually exercise the pipeline.
 #[test]
 fn every_listed_corpus_app_has_a_main_file() {
-    for app in ["noop", "helloWorld", "invalid-actor-body"] {
+    for app in ["noop", "helloWorld", "invalid-actor-body", "assertions"] {
         let main = corpus_main(app);
         assert!(
             main.is_file(),

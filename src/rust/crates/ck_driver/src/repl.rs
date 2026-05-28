@@ -12,18 +12,19 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use ck_rt::{DespawnReason, MetaEvent, Runtime, RuntimeState};
+use ck_rt::{AssertKind, DespawnReason, MetaEvent, Runtime, RuntimeState};
 
-use crate::app::{ActorLookup, lookup_actor};
+use crate::app::{ActorLookup, lookup_actor, run_test_fn, TestLookup};
 use crate::load::{LoadedProgram, load_program};
 
 const BANNER: &str = "\
 ck interactive — the runtime floor is live (root supervisor #0).
-commands: spawn <Name> · stream · state · help · quit";
+commands: spawn <Name> · run <test> · stream · state · help · quit";
 
 const HELP: &str = "\
 commands:
   spawn <Name>   spawn an actor under the root and run it to completion
+  run <test>     spawn an actor that evaluates a top-level `test fn` body
   stream         print every meta event recorded so far
   state          print the live actors and arena high-water
   help           print this help
@@ -97,6 +98,7 @@ pub(crate) struct ReplState {
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
     Spawn(String),
+    Run(String),
     Stream,
     State,
     Help,
@@ -113,6 +115,10 @@ fn parse_command(line: &str) -> Command {
             || Command::Unknown("spawn needs an actor name".to_owned()),
             |name| Command::Spawn(name.to_owned()),
         ),
+        Some("run") => parts.next().map_or_else(
+            || Command::Unknown("run needs a test name".to_owned()),
+            |name| Command::Run(name.to_owned()),
+        ),
         Some("stream") => Command::Stream,
         Some("state") => Command::State,
         Some("help") => Command::Help,
@@ -124,11 +130,36 @@ fn parse_command(line: &str) -> Command {
 fn run_command(state: &mut ReplState, command: &Command) -> String {
     match command {
         Command::Spawn(name) => spawn_actor(state, name),
+        Command::Run(name) => run_test(state, name),
         Command::Stream => format_events(state.runtime.meta().events()),
         Command::State => format_state(state.runtime.state()),
         Command::Help => HELP.to_owned(),
         Command::Empty | Command::Quit => String::new(),
         Command::Unknown(what) => format!("? {what} (try `help`)"),
+    }
+}
+
+/// Spawn an actor that evaluates the top-level `test fn` named `name`. The
+/// resolver / lower / evaluate pipeline runs end to end, emitting
+/// `TestStarted`, every `AssertEvaluated`, and `TestPassed` / `TestFailed`
+/// onto the floor's meta stream. The result is then formatted for the REPL.
+fn run_test(state: &mut ReplState, name: &str) -> String {
+    let Some(program) = state.program.as_mut() else {
+        return format!("error: no module loaded — cannot resolve `{name}`");
+    };
+    match run_test_fn(program, name, &mut state.runtime) {
+        TestLookup::Unknown => format!(
+            "error: no test fn named `{name}` in module `{}`",
+            program.module_name,
+        ),
+        TestLookup::NotATest(kind) => format!(
+            "error: `{name}` is a {kind}, not a `test fn` (module `{}`)",
+            program.module_name,
+        ),
+        TestLookup::Ran { actor, events } => {
+            let new_events = format_events(&events);
+            format!("ran `{name}` as #{}\n{new_events}", actor.0)
+        }
     }
 }
 
@@ -186,6 +217,43 @@ fn format_event(event: &MetaEvent) -> String {
         MetaEvent::MessageReceived { by, type_name } => {
             format!("  MessageReceived #{} `{type_name}`", by.0)
         }
+        MetaEvent::AssertEvaluated {
+            actor,
+            kind,
+            predicate,
+            passed,
+            hint,
+            ..
+        } => {
+            let verdict = if *passed { "PASS" } else { "FAIL" };
+            let kind_label = match kind {
+                AssertKind::Soft => "soft",
+                AssertKind::Guard => "guard",
+            };
+            let hint = hint
+                .as_deref()
+                .map(|h| format!(" — {h}"))
+                .unwrap_or_default();
+            format!(
+                "  AssertEvaluated #{} {verdict} {kind_label} `{predicate}`{hint}",
+                actor.0
+            )
+        }
+        MetaEvent::TestStarted { actor, test_name } => {
+            format!("  TestStarted     #{} `{test_name}`", actor.0)
+        }
+        MetaEvent::TestPassed { actor, test_name } => {
+            format!("  TestPassed      #{} `{test_name}`", actor.0)
+        }
+        MetaEvent::TestFailed {
+            actor,
+            test_name,
+            failed,
+        } => format!(
+            "  TestFailed      #{} `{test_name}` ({} failed)",
+            actor.0,
+            failed.len()
+        ),
     }
 }
 

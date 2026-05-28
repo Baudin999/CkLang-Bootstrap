@@ -51,6 +51,33 @@ pub enum Lit {
     Bool,
 }
 
+/// A binary operator. Arithmetic and comparison only at slice R1 — `&&` / `||`
+/// are deferred until the parser commits to a precedence for the `and` / `or`
+/// keywords (today the parser still emits `E0047` on either; see
+/// `docs/impl/runtime/R1-executor-core.md` for the deferral note).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BinOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+/// A prefix unary operator. Only numeric negation today — the boolean `not`
+/// shares the deferral above (the parser emits `E0047` on `not` until
+/// precedence lands).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UnOp {
+    Neg,
+}
+
 /// One lowered expression node: its [`ExprKind`] and its source [`Span`] (the
 /// projection — never absent).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -75,6 +102,23 @@ pub enum ExprKind {
         callee: ExprId,
         /// The argument expressions, in order.
         args: Vec<ExprId>,
+    },
+    /// `lhs op rhs` — an arithmetic or comparison binary operator. Logical
+    /// `&&` / `||` are deferred (see [`BinOp`]).
+    BinaryOp {
+        /// The operator.
+        op: BinOp,
+        /// Left operand.
+        lhs: ExprId,
+        /// Right operand.
+        rhs: ExprId,
+    },
+    /// `op operand` — a prefix unary operator (see [`UnOp`]).
+    UnaryOp {
+        /// The operator.
+        op: UnOp,
+        /// The operand.
+        operand: ExprId,
     },
     /// A `{ … }` block: zero or more statements then an optional trailing
     /// expression — the block's value (its absence makes the block `Unit`).

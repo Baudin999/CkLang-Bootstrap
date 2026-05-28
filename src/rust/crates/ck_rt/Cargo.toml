@@ -12,6 +12,11 @@ publish.workspace = true
 # it spawns a built-in behavior, not an evaluated `test fn` body — so it has no
 # front-end dependency yet. Behavior evaluation (order 2, in `ck_eval`) is what
 # adds `ck_hir`. See docs/impl/runtime/substrate-and-supervisor.md.
+#
+# `ck_span` is taken on for the order-2 widening: every `AssertEvaluated` /
+# test-lifecycle event carries the source `Span` of the construct that emitted
+# it (the projection invariant from `docs/impl/runtime/README.md`).
+ck_span = { path = "../ck_span" }
 
 [lints]
 workspace = true

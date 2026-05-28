@@ -25,7 +25,7 @@
 //! nothing here, so a reference to either currently surfaces as E0301.
 
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, LocalId, ModuleScope, Symbol};
+use ck_hir::{FnId, Interner, LocalId, ModuleScope, Symbol};
 use ck_span::Span;
 use ck_syntax::{
     DeclHead, EffectDecl, Expr, NameToken, Pat, PathExpr, SyntaxNode, classify_expr, classify_pat,
@@ -61,10 +61,19 @@ pub struct ResolvedBody {
 }
 
 /// The result of resolving every body in one module.
+///
+/// `bodies` is the dense, walk-order arena of [`ResolvedBody`]s; `bodies_by_fn`
+/// maps the [`FnId`] of every top-level `fn` / `test fn` to its index in that
+/// arena, so the runtime (`ck_eval`) can find the resolved body for a fn it
+/// looked up by symbol. The map covers top-level fns only — actor slot
+/// bodies, effect-test-block bodies, and `const` initializers are reached via
+/// their own structural traversals; tracking those here would duplicate state
+/// the resolver already maintains.
 #[derive(Debug, Default)]
 pub struct ResolvedModule {
     pub bodies: Vec<ResolvedBody>,
     pub diagnostics: Vec<Diagnostic>,
+    pub bodies_by_fn: HashMap<FnId, usize>,
 }
 
 /// Resolve every function body and `const` initializer in `root` against
@@ -83,6 +92,7 @@ pub fn resolve_module_bodies(
 ) -> ResolvedModule {
     let mut diagnostics = Vec::new();
     let mut bodies = Vec::new();
+    let mut bodies_by_fn: HashMap<FnId, usize> = HashMap::new();
     for node in child_nodes(root) {
         if let Some(decl) = DeclHead::from_node(node) {
             resolve_decl_head(
@@ -94,6 +104,7 @@ pub fn resolve_module_bodies(
                 interner,
                 &mut bodies,
                 &mut diagnostics,
+                &mut bodies_by_fn,
             );
             continue;
         }
@@ -121,12 +132,17 @@ pub fn resolve_module_bodies(
     ResolvedModule {
         bodies,
         diagnostics,
+        bodies_by_fn,
     }
 }
 
 /// Resolve one top-level declaration's body (or bodies, for actors). Pulled
 /// out of [`resolve_module_bodies`] so the per-kind dispatch fits under the
 /// R4 function-LoC cap.
+///
+/// `bodies_by_fn` is populated here for **top-level** `fn` / `test fn` decls
+/// only — actor slot bodies, effect-test-block bodies, and `const` initializers
+/// have their own structural traversal paths in the runtime.
 #[allow(clippy::too_many_arguments)]
 fn resolve_decl_head(
     decl: DeclHead<'_>,
@@ -137,11 +153,15 @@ fn resolve_decl_head(
     interner: &mut Interner,
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
+    bodies_by_fn: &mut HashMap<FnId, usize>,
 ) {
     match decl {
         // A function: parameters form the body's outermost frame, enclosing
         // the body block (so a body `let` may shadow a parameter).
         DeclHead::Fn(f) => {
+            if let Some(fn_id) = lookup_decl_fn(scope, src, interner, f.name()) {
+                bodies_by_fn.insert(fn_id, bodies.len());
+            }
             let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
             resolve_fn(&mut resolver, f);
             bodies.push(resolver.finish(diagnostics));
@@ -150,8 +170,14 @@ fn resolve_decl_head(
         // fn — the `kind: Test` marker on its FnId is the only semantic
         // difference, and that is recorded at collection time.
         DeclHead::Test(t) => {
+            let inner = t.inner_fn();
+            if let Some(fn_id) =
+                inner.and_then(|f| lookup_decl_fn(scope, src, interner, f.name()))
+            {
+                bodies_by_fn.insert(fn_id, bodies.len());
+            }
             let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
-            if let Some(inner) = t.inner_fn() {
+            if let Some(inner) = inner {
                 resolve_fn(&mut resolver, inner);
             }
             bodies.push(resolver.finish(diagnostics));
@@ -184,6 +210,25 @@ fn resolve_decl_head(
         }
         // Records and `data` declarations have no resolvable body.
         DeclHead::Record(_) | DeclHead::Data(_) => {}
+    }
+}
+
+/// Look the `FnId` of a top-level `fn` / `test fn` decl up in the module's
+/// symbol table by its name token. Returns `None` for a malformed (nameless)
+/// decl or a decl whose name resolved to a non-`Fn` entry (e.g. a `type` and
+/// `fn` collision the linker has already reported under E0304).
+fn lookup_decl_fn(
+    scope: &ModuleScope,
+    src: &str,
+    interner: &mut Interner,
+    name: Option<NameToken>,
+) -> Option<ck_hir::FnId> {
+    let tok = name?;
+    let sym = interner.intern(tok.text(src));
+    let entry = scope.lookup(sym)?;
+    match entry.item {
+        ck_hir::ItemRef::Fn(id) => Some(id),
+        _ => None,
     }
 }
 
