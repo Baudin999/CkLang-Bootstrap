@@ -209,63 +209,31 @@ fn format_state(state: &RuntimeState) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, LoadedProgram, ReplState, parse_command, run_command};
-    use ck_hir::{ActorData, Conflict, FnData, FnKind, Interner, ItemRef, ModuleData, ModuleScope, SymbolEntry, Visibility};
+    use super::{Command, ReplState, parse_command, run_command};
+    use crate::load::{LoadedProgram, load_program};
     use ck_rt::Runtime;
-    use ck_span::{BytePos, FileId, Span};
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
-    fn span(start: u32, end: u32) -> Span {
-        Span::new(FileId(0), BytePos(start), BytePos(end))
-    }
-
-    /// Build a [`LoadedProgram`] directly via the interner — avoids running the
-    /// lex/parse/collect pipeline for unit tests that only care about REPL
-    /// dispatch on a known symbol table.
-    fn fixture(module: &str, decls: &[(&str, DeclKind)]) -> LoadedProgram {
-        let mut interner = Interner::new();
-        let module_sym = interner.intern(module);
-        let module_id = interner.alloc_module(ModuleData {
-            name: module_sym,
-            span: span(0, 0),
+    /// Write `content` to a unique `.ck` file in the temp dir and run the real
+    /// loader over it. Driving every lookup-path test through the real
+    /// front-end (lex / parse / link / body resolution) is the whole point of
+    /// having tightened `load_program` past `collect_module` — a hand-rolled
+    /// fixture would skip the very passes those gates rely on.
+    fn temp_program(content: &str) -> LoadedProgram {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path: PathBuf = std::env::temp_dir().join(format!(
+            "ck-repl-{}-{}.ck",
+            std::process::id(),
+            n
+        ));
+        std::fs::write(&path, content).expect("write temp .ck");
+        let program = load_program(&path).unwrap_or_else(|err| {
+            panic!("temp program failed to load:\n{err}\nsource:\n{content}")
         });
-        let mut scope = ModuleScope::new(module_id);
-        for &(name, kind) in decls {
-            let sym = interner.intern(name);
-            let item = match kind {
-                DeclKind::Actor => ItemRef::Actor(interner.alloc_actor(ActorData {
-                    name: sym,
-                    span: span(0, 0),
-                })),
-                DeclKind::Fn => ItemRef::Fn(interner.alloc_fn(FnData {
-                    name: sym,
-                    span: span(0, 0),
-                    kind: FnKind::Regular,
-                })),
-            };
-            let entry = SymbolEntry {
-                name: sym,
-                name_span: span(0, 0),
-                item,
-                vis: Visibility::Public,
-                has_header: false,
-                has_impl: true,
-            };
-            scope.insert(entry).unwrap_or_else(|c: Conflict| {
-                panic!("fixture conflict on `{}`", interner.resolve(c.name))
-            });
-        }
-        LoadedProgram {
-            interner,
-            scope,
-            module_name: module.to_owned(),
-            path: format!("<fixture {module}>"),
-        }
-    }
-
-    #[derive(Clone, Copy)]
-    enum DeclKind {
-        Actor,
-        Fn,
+        let _ = std::fs::remove_file(&path);
+        program
     }
 
     fn state_with_program(program: LoadedProgram) -> ReplState {
@@ -312,7 +280,9 @@ mod tests {
 
     #[test]
     fn spawn_resolves_a_known_actor_and_runs_its_lifecycle() {
-        let program = fixture("app", &[("Greeter", DeclKind::Actor)]);
+        let program = temp_program(
+            "mod Sample\n\nactor Greeter {\n  spawn() {}\n  test {}\n}\n",
+        );
         let mut state = state_with_program(program);
 
         let out = run_command(&mut state, &Command::Spawn("Greeter".to_owned()));
@@ -326,13 +296,15 @@ mod tests {
 
     #[test]
     fn spawn_unknown_name_reports_module_and_does_not_emit_events() {
-        let program = fixture("app", &[("Greeter", DeclKind::Actor)]);
+        let program = temp_program(
+            "mod Sample\n\nactor Greeter {\n  spawn() {}\n  test {}\n}\n",
+        );
         let mut state = state_with_program(program);
 
         let out = run_command(&mut state, &Command::Spawn("Nope".to_owned()));
 
         assert!(out.contains("no actor named `Nope`"), "got: {out}");
-        assert!(out.contains("module `app`"), "got: {out}");
+        assert!(out.contains("module `Sample`"), "got: {out}");
         // No actor spawned, no meta events past the root supervisor's spawn.
         assert_eq!(state.runtime.state().live_count(), 1);
         assert_eq!(state.runtime.meta().events().len(), 1);
@@ -340,7 +312,7 @@ mod tests {
 
     #[test]
     fn spawn_wrong_kind_reports_the_kind_and_does_not_emit_events() {
-        let program = fixture("app", &[("helper", DeclKind::Fn)]);
+        let program = temp_program("mod Sample\n\nfn helper() {}\n");
         let mut state = state_with_program(program);
 
         let out = run_command(&mut state, &Command::Spawn("helper".to_owned()));
@@ -351,6 +323,35 @@ mod tests {
         );
         assert_eq!(state.runtime.state().live_count(), 1);
         assert_eq!(state.runtime.meta().events().len(), 1);
+    }
+
+    #[test]
+    fn body_resolution_failure_blocks_the_load() {
+        // The whole point of lifting `load_program` past `collect_module`:
+        // a spawn body that calls an undeclared name must fire E0301 and the
+        // loader must refuse to start, instead of passing the garbage through
+        // to a "successful" spawn.
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path: PathBuf = std::env::temp_dir().join(format!(
+            "ck-repl-garbage-{}-{}.ck",
+            std::process::id(),
+            n
+        ));
+        std::fs::write(
+            &path,
+            "mod Sample\n\nactor Main {\n  spawn() { undeclared_thing() }\n  test {}\n}\n",
+        )
+        .expect("write garbage .ck");
+
+        let result = load_program(&path);
+        let _ = std::fs::remove_file(&path);
+
+        let err = result.expect_err("garbage body must block the load");
+        assert!(
+            err.contains("E0301"),
+            "expected E0301 on the undeclared name, got: {err}"
+        );
     }
 
     #[test]

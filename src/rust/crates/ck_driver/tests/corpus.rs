@@ -114,20 +114,42 @@ fn hello_world_corpus_app_loads_and_runs_main_through_a_clean_lifecycle() {
     assert_clean_lifecycle(&events, "Main");
 }
 
+#[test]
+fn invalid_actor_body_corpus_app_must_fail_to_load() {
+    // Negative companion to `noop` / `helloWorld`: the spawn body references an
+    // undeclared name, so body resolution (N3) must fire **E0301** and the
+    // loader must refuse to start. If this test ever passes the "Ok" branch,
+    // the post-`collect_module` gate has regressed and "garbage body silently
+    // spawns" is back.
+    let path = corpus_main("invalid-actor-body");
+    let err = run_actor(&path, "Main").expect_err(
+        "invalid-actor-body must not load — its spawn body is intentionally broken",
+    );
+    assert!(
+        err.contains("E0301"),
+        "expected E0301 on the undeclared name in invalid-actor-body, got:\n{err}"
+    );
+    assert!(
+        err.contains("nonexistent_helper"),
+        "diagnostic should name the undeclared symbol `nonexistent_helper`, got:\n{err}"
+    );
+}
+
 /// Every corpus app must be reachable from the repo and conform to the
 /// `tests/corpus/<app>/Main.ck` shape every corpus test relies on. New apps
-/// added to this list need a matching `#[test]` above so they actually run.
+/// added to this list need a matching `#[test]` above (positive or negative)
+/// so they actually exercise the pipeline.
 #[test]
 fn every_listed_corpus_app_has_a_main_file() {
-    for app in ["noop", "helloWorld"] {
+    for app in ["noop", "helloWorld", "invalid-actor-body"] {
         let main = corpus_main(app);
         assert!(
             main.is_file(),
             "corpus app `{app}` is missing its entry file at {}",
             main.display(),
         );
-        // Sanity: the file is loadable too. If a future commit breaks parsing,
-        // this fires before the actor tests, giving a sharper error.
+        // Sanity: the file is readable. If a future commit moves or renames
+        // it, this fires before the actor tests, giving a sharper error.
         assert!(
             std::fs::read_to_string(&main).is_ok(),
             "corpus app `{app}` entry file is unreadable: {}",

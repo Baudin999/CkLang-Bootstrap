@@ -28,7 +28,11 @@ pub(crate) enum ActorLookup {
 /// Resolve `name` against `program`'s top-level symbol table.
 pub(crate) fn lookup_actor(program: &mut LoadedProgram, name: &str) -> ActorLookup {
     let sym = program.interner.intern(name);
-    match program.scope.lookup(sym) {
+    let scope = program
+        .modules
+        .scope(program.module_id)
+        .expect("loaded program must have its module's scope in the table");
+    match scope.lookup(sym) {
         None => ActorLookup::Unknown,
         Some(entry) => match entry.item {
             ItemRef::Actor(_) => ActorLookup::Actor,
