@@ -76,6 +76,14 @@ TY8 is the slice that adds a `Ty` variant. It is the *only* slice in the TY casc
 
 This is the same constraint structure as Rust's `dyn Error`, minus the trait-object generality.
 
+### TY8's payload typing is the unwinder's landing-pad layout
+
+Per the 2026-05-28 [lowering switch](../lowering/README.md) — tree-walker retired, HIR → Floor IR → Cranelift, `Panic::raise` lowered through the **system unwinder** — every `catch(p: T) Block` becomes a landing pad whose layout is `T`'s payload typing. The pad materializes a value of `T` (concrete variant, union, or the closed `Error` existential) from the unwinder's payload buffer and binds it to `p`.
+
+TY8 does not grow a responsibility for this — goals #4 (`Panic::raise` payload / hint / cause) and #5 (`catch` pattern typing) are exactly the input the [F2 lowering](../lowering/F2-cranelift-backend.md) needs. The shift is downstream: a regression in either is now a codegen bug, not only a type-error bug.
+
+For the `Error` existential, the per-concrete dispatch table backing `match e { Concrete -> … _ -> … }` is built from TY4's coherence-table output — the strict-orphan one-impl rule guarantees the table is total and closed at link time. TY8 types the existential as one opaque `Ty::Existential(ErrorKind)`; the lowering reads the runtime tag and dispatches.
+
 ## What's open
 
 - **Reachability analysis granularity.** "Every later use" of a `let`-bound union — does the analysis dominate-walk the CFG, or is it a simpler "every textual use after the `let`"? **Locked (2026-05-28): textual sweep, augmented with a "match's scrutinee is a use that closes the value" rule.** The bodies TY8 sees are small (one function), a CFG/dominator walk is over-engineered, and the analysis is local (never crosses a signature). Cost: textual sweep is O(body size) per `let`-bound union; bounded and predictable.
