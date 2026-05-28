@@ -1,0 +1,159 @@
+# page: /src/TurbofishPin.ck
+
+mod TurbofishPin
+
+fn first<T>(xs: Int) -> Int {
+  xs
+}
+
+fn caller() -> Int {
+  first::<Int>(0)
+}
+
+# expected: tokens
+
+/src/TurbofishPin.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..16]   Ident         "TurbofishPin"
+  [16..17]   Newline       "\n"
+  [17..18]   Newline       "\n"
+  [18..20]   Fn            "fn"
+  [20..21]   Whitespace    " "
+  [21..26]   Ident         "first"
+  [26..27]   LAngle        "<"
+  [27..28]   Ident         "T"
+  [28..29]   RAngle        ">"
+  [29..30]   LParen        "("
+  [30..32]   Ident         "xs"
+  [32..33]   Colon         ":"
+  [33..34]   Whitespace    " "
+  [34..37]   Ident         "Int"
+  [37..38]   RParen        ")"
+  [38..39]   Whitespace    " "
+  [39..41]   Arrow         "->"
+  [41..42]   Whitespace    " "
+  [42..45]   Ident         "Int"
+  [45..46]   Whitespace    " "
+  [46..47]   LBrace        "{"
+  [47..48]   Newline       "\n"
+  [48..50]   Whitespace    "  "
+  [50..52]   Ident         "xs"
+  [52..53]   Newline       "\n"
+  [53..54]   RBrace        "}"
+  [54..55]   Newline       "\n"
+  [55..56]   Newline       "\n"
+  [56..58]   Fn            "fn"
+  [58..59]   Whitespace    " "
+  [59..65]   Ident         "caller"
+  [65..66]   LParen        "("
+  [66..67]   RParen        ")"
+  [67..68]   Whitespace    " "
+  [68..70]   Arrow         "->"
+  [70..71]   Whitespace    " "
+  [71..74]   Ident         "Int"
+  [74..75]   Whitespace    " "
+  [75..76]   LBrace        "{"
+  [76..77]   Newline       "\n"
+  [77..79]   Whitespace    "  "
+  [79..84]   Ident         "first"
+  [84..86]   Colon2        "::"
+  [86..87]   LAngle        "<"
+  [87..90]   Ident         "Int"
+  [90..91]   RAngle        ">"
+  [91..92]   LParen        "("
+  [92..93]   IntLit        "0"
+  [93..94]   RParen        ")"
+  [94..95]   Newline       "\n"
+  [95..96]   RBrace        "}"
+  [96..97]   Newline       "\n"
+  [97..97]   Eof
+
+# expected: cst
+
+/src/TurbofishPin.ck:
+SourceFile [0..97]
+  ModuleHeader [0..16]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..16]   Ident         "TurbofishPin"
+  [16..17]   Newline       "\n"
+  [17..18]   Newline       "\n"
+  FnDecl [18..54]
+    [18..20]   Fn            "fn"
+    [20..21]   Whitespace    " "
+    [21..26]   Ident         "first"
+    GenericParams [26..29]
+      [26..27]   LAngle        "<"
+      [27..28]   Ident         "T"
+      [28..29]   RAngle        ">"
+    ParamList [29..38]
+      [29..30]   LParen        "("
+      Param [30..37]
+        [30..32]   Ident         "xs"
+        [32..33]   Colon         ":"
+        [33..34]   Whitespace    " "
+        TypeExpr [34..37]
+          TypePath [34..37]
+            [34..37]   Ident         "Int"
+      [37..38]   RParen        ")"
+    ReturnType [38..45]
+      [38..39]   Whitespace    " "
+      [39..41]   Arrow         "->"
+      [41..42]   Whitespace    " "
+      TypeExpr [42..45]
+        TypePath [42..45]
+          [42..45]   Ident         "Int"
+    Block [45..54]
+      [45..46]   Whitespace    " "
+      [46..47]   LBrace        "{"
+      [47..48]   Newline       "\n"
+      [48..50]   Whitespace    "  "
+      PathExpr [50..52]
+        [50..52]   Ident         "xs"
+      [52..53]   Newline       "\n"
+      [53..54]   RBrace        "}"
+  [54..55]   Newline       "\n"
+  [55..56]   Newline       "\n"
+  FnDecl [56..96]
+    [56..58]   Fn            "fn"
+    [58..59]   Whitespace    " "
+    [59..65]   Ident         "caller"
+    ParamList [65..67]
+      [65..66]   LParen        "("
+      [66..67]   RParen        ")"
+    ReturnType [67..74]
+      [67..68]   Whitespace    " "
+      [68..70]   Arrow         "->"
+      [70..71]   Whitespace    " "
+      TypeExpr [71..74]
+        TypePath [71..74]
+          [71..74]   Ident         "Int"
+    Block [74..96]
+      [74..75]   Whitespace    " "
+      [75..76]   LBrace        "{"
+      [76..77]   Newline       "\n"
+      [77..79]   Whitespace    "  "
+      CallExpr [79..94]
+        PathExpr [79..91]
+          [79..84]   Ident         "first"
+          Turbofish [84..91]
+            [84..86]   Colon2        "::"
+            GenericArgs [86..91]
+              [86..87]   LAngle        "<"
+              TypeExpr [87..90]
+                TypePath [87..90]
+                  [87..90]   Ident         "Int"
+              [90..91]   RAngle        ">"
+        ArgList [91..94]
+          [91..92]   LParen        "("
+          Literal [92..93]
+            [92..93]   IntLit        "0"
+          [93..94]   RParen        ")"
+      [94..95]   Newline       "\n"
+      [95..96]   RBrace        "}"
+  [96..97]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

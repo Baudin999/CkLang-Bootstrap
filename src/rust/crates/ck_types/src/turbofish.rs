@@ -1,0 +1,167 @@
+//! The turbofish reader — TY3's "source 1" pre-bind step.
+//!
+//! At a generic call site, the user may write `::<T₁, T₂, …>` at the callee
+//! to pin the type arguments explicitly
+//! (`docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin`).
+//! This module walks the call's CST, locates the `Turbofish` child of the
+//! callee `PathExpr`, lifts each type-argument `TypeRef` into a `Ty`, and
+//! pre-fills the [`Instantiation`] binding map positionally with
+//! [`BindingOrigin::Turbofish`] origins. The argument-source pass that runs
+//! next sees those bindings and produces an `E0707` conflict if it disagrees
+//! with one — the turbofish runs first so its label is the *first* secondary
+//! on a conflict diagnostic.
+//!
+//! **E0708** fires when the turbofish arity does not match the callee's
+//! generic-parameter list — primary on the `Turbofish` span, secondary on
+//! the callee's `<…>` declaration. The mismatched turbofish does *not*
+//! pre-fill; the binding map stays empty so the unpinned-variable diagnostic
+//! (E0706) still fires for every uncovered parameter and the user sees both
+//! pieces of the picture.
+
+use ck_diag::Diagnostic;
+use ck_hir::{Body, ExprId, FnId, Interner, ModuleScope};
+use ck_span::Span;
+use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
+
+use crate::diag::e0708;
+use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
+use crate::lift::{GenericParam, lift_required_type_ref};
+use crate::signature::FnSignature;
+
+/// Pre-fill `inst`'s binding map from a turbofish at the callee. Returns the
+/// per-arg span list (so the E0707 builder can render a conflict secondary at
+/// the specific type argument's CST span) and pushes any binding conflict
+/// against an already-pinned slot into `conflicts`. An absent turbofish
+/// returns an empty vec (no bindings, no diagnostic).
+///
+/// `body_cst` is the body's CST root — `None` for a malformed source the
+/// parser already diagnosed, in which case the reader degrades to "no
+/// turbofish" silently.
+#[allow(clippy::too_many_arguments)]
+// Reason: this is the seam where the CST reader, the instantiation map, the
+// interner, the diagnostic sink, and the surrounding-fn lift context meet.
+// Bundling these into a struct would duplicate the unpacking the call site
+// already does.
+pub(crate) fn read_turbofish_bindings(
+    body: &Body,
+    body_cst: Option<&SyntaxNode>,
+    callee: ExprId,
+    fn_id: FnId,
+    sig: &FnSignature,
+    src: &str,
+    scope: &ModuleScope,
+    caller_generics: &[GenericParam],
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+    inst: &mut Instantiation,
+    conflicts: &mut Vec<Conflict>,
+) -> Vec<Span> {
+    let Some(turbofish_cst) = find_turbofish_for_callee(body, body_cst, callee) else {
+        return Vec::new();
+    };
+    let arg_refs: Vec<TypeRef<'_>> = turbofish_type_refs(turbofish_cst).collect();
+    if arg_refs.len() != sig.type_params.len() {
+        diagnostics.push(e0708(
+            interner.resolve(interner.fn_data(fn_id).name),
+            sig.type_params.len(),
+            arg_refs.len(),
+            turbofish_cst.span,
+            generic_params_decl_span(sig, fn_id, interner),
+        ));
+        return arg_refs.iter().map(|t| t.node().span).collect();
+    }
+    let mut spans: Vec<Span> = Vec::with_capacity(arg_refs.len());
+    for (i, tref) in arg_refs.into_iter().enumerate() {
+        let ty = lift_required_type_ref(tref, src, scope, interner, caller_generics);
+        let span = tref.node().span;
+        spans.push(span);
+        if let Some((prior_ty, prior_origin)) =
+            inst.try_bind(inst.fresh[i], ty.clone(), BindingOrigin::Turbofish(i))
+        {
+            conflicts.push(Conflict {
+                var: inst.fresh[i],
+                a: prior_ty,
+                a_origin: prior_origin,
+                b: ty,
+                b_origin: BindingOrigin::Turbofish(i),
+            });
+        }
+    }
+    spans
+}
+
+/// Find the `Turbofish` CST node attached to a generic call's callee
+/// `PathExpr`. The search walks the body's CST: locate the `PathExpr` whose
+/// span equals the callee's, then look at its children for the first
+/// `Turbofish`. `None` means the call has no turbofish — or `body_cst` is
+/// absent (malformed source).
+fn find_turbofish_for_callee<'a>(
+    body: &Body,
+    body_cst: Option<&'a SyntaxNode>,
+    callee: ExprId,
+) -> Option<&'a SyntaxNode> {
+    let callee_span = body.expr(callee).span;
+    let path_expr = find_path_expr_with_span(body_cst?, callee_span)?;
+    first_child_node_of_kind(path_expr, SyntaxKind::Turbofish)
+}
+
+/// The span the callee's `<…>` declaration occupies, falling back to the
+/// fn's full declaration span for the E0708 secondary.
+fn generic_params_decl_span(sig: &FnSignature, fn_id: FnId, interner: &Interner) -> Span {
+    sig.type_params
+        .first()
+        .map_or_else(|| interner.fn_data(fn_id).span, |b| b.decl_span)
+}
+
+/// Search `root`'s subtree for the [`SyntaxKind::PathExpr`] whose span equals
+/// `target`. Subtrees whose own span does not contain `target` are pruned —
+/// the callee's span lies wholly inside the call's span by parser construction.
+fn find_path_expr_with_span(root: &SyntaxNode, target: Span) -> Option<&SyntaxNode> {
+    if root.kind == SyntaxKind::PathExpr && root.span == target {
+        return Some(root);
+    }
+    if !span_contains(root.span, target) {
+        return None;
+    }
+    for child in &root.children {
+        if let SyntaxChild::Node(n) = child
+            && let Some(found) = find_path_expr_with_span(n.as_ref(), target)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Whether `outer` contains `inner` byte-wise. The two spans share their
+/// `FileId` because the body CST and the call's HIR span come from the same
+/// body parse.
+fn span_contains(outer: Span, inner: Span) -> bool {
+    inner.start >= outer.start && inner.end <= outer.end
+}
+
+/// The first direct child node of `node` whose kind is `kind`.
+fn first_child_node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode> {
+    node.children.iter().find_map(|child| match child {
+        SyntaxChild::Node(n) if n.kind == kind => Some(n.as_ref()),
+        _ => None,
+    })
+}
+
+/// Iterate the type-position children of a [`SyntaxKind::Turbofish`] node —
+/// the `TypeExpr` / `UnionType` arguments inside its `GenericArgs` payload.
+fn turbofish_type_refs(turbofish: &SyntaxNode) -> impl Iterator<Item = TypeRef<'_>> {
+    debug_assert_eq!(turbofish.kind, SyntaxKind::Turbofish);
+    turbofish
+        .children
+        .iter()
+        .filter_map(|child| match child {
+            SyntaxChild::Node(n) if n.kind == SyntaxKind::GenericArgs => Some(n.as_ref()),
+            _ => None,
+        })
+        .flat_map(|args_node| args_node.children.iter())
+        .filter_map(|child| match child {
+            SyntaxChild::Node(n) => TypeRef::from_node(n.as_ref()),
+            SyntaxChild::Token(_) => None,
+        })
+}

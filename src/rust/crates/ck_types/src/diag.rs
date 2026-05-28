@@ -146,9 +146,13 @@ pub fn e0707(
     .with_label(b_source.span, b_label)
 }
 
-/// The phrase used in the message body — e.g. "the i-th argument".
+/// The phrase used in the message body — e.g. "the i-th argument" or
+/// "turbofish type argument j".
 fn source_phrase(kind: BindingOrigin) -> String {
     match kind {
+        BindingOrigin::Turbofish(i) => {
+            format!("turbofish type argument {idx}", idx = i + 1)
+        }
         BindingOrigin::Argument(i) => format!("argument {idx}", idx = i + 1),
     }
 }
@@ -156,8 +160,32 @@ fn source_phrase(kind: BindingOrigin) -> String {
 /// The label text attached to each binding-source secondary span.
 fn source_label(kind: BindingOrigin, ty: &str) -> String {
     match kind {
+        BindingOrigin::Turbofish(i) => {
+            format!("turbofish type argument {idx} pins `{ty}`", idx = i + 1)
+        }
         BindingOrigin::Argument(i) => {
             format!("argument {idx} pins `{ty}`", idx = i + 1)
         }
     }
+}
+
+/// **E0708** — turbofish arity does not match the callee's generic-parameter
+/// list. Primary on the turbofish, secondary on the callee's `<…>` declaration.
+#[must_use]
+pub fn e0708(
+    callee_name: &str,
+    expected: usize,
+    found: usize,
+    primary: Span,
+    generic_decl: Span,
+) -> Diagnostic {
+    Diagnostic::error(
+        "E0708",
+        format!(
+            "turbofish provides {found} type argument{f_plural}, `{callee_name}` declares {expected}",
+            f_plural = if found == 1 { "" } else { "s" },
+        ),
+        primary,
+    )
+    .with_label(generic_decl, "type parameters declared here")
 }

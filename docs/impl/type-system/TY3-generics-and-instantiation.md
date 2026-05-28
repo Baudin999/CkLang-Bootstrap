@@ -1,6 +1,6 @@
 # TY3 — Generics & instantiation
 
-**Status:** ⚙️ v0 partially landed (arg-driven inference + E0706 + E0707); turbofish reader and variant-flow goldens are follow-ups. Depends on [TY2](TY2-bidirectional-core.md) (the synthesis walk this slice extends). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md · Generic arguments](inference.md#generic-arguments) and [type-representation.md · `data` is tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice).
+**Status:** ⚙️ v0 partially landed (arg-driven inference + turbofish reader at call sites + E0706 + E0707 + E0708). Variant-flow goldens, turbofish at non-call value sites (variant refs, empty literals, numeric literals) are follow-ups. Depends on [TY2](TY2-bidirectional-core.md) (the synthesis walk this slice extends). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md · Generic arguments](inference.md#generic-arguments) and [type-representation.md · `data` is tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice).
 
 TY3 grows the [TY2 frame](TY2-bidirectional-core.md) to type calls of generic functions and references to payload-free variants, by adding type-variable instantiation. It is the slice that makes `map(nums, doubler)` and `Maybe::None::<Int>` type-check. Per the keystone, instantiation is **local, first-order, no Hindley-Milner** and **synthesis-only** — the combination of [no general subtyping](type-representation.md#the-assignability-relation), [no cross-signature inference](inference.md#the-boundary-never-across-a-signature), and [no checking-mode propagation](inference.md#the-one-mode) leaves nothing to a fixpoint engine.
 
@@ -24,7 +24,7 @@ TY3 grows the [TY2 frame](TY2-bidirectional-core.md) to type calls of generic fu
 - An error case: `let m = Maybe::None; consume_anything(m);` where `consume_anything`'s param is generic-open and no other source pins `T` fires **E0706** at the call. Fix: `Maybe::None::<Int>` or `consume_anything::<Int>(m)`.
 - An error case: `pair(1, "hi")` for `fn pair<T>(a: T, b: T) -> T` fires **E0707** at the call, citing both the `Int` (from arg 1) and `String` (from arg 2).
 
-Goldens: `infer_from_args.cktest`, `unpinnable_variable.cktest`, `conflicting_bindings.cktest` (landed); `turbofish_pin.cktest`, `payload_free_variant.cktest` (follow-ups — turbofish reader + data-variant lowering).
+Goldens: `infer_from_args.cktest`, `unpinnable_variable.cktest`, `conflicting_bindings.cktest`, `turbofish_pin.cktest` (landed); `payload_free_variant.cktest` (follow-up — data-variant lowering).
 
 ## Scope
 
@@ -60,12 +60,13 @@ A `Nominal { id: Maybe, args: [Int] }` and another `Nominal { id: Maybe, args: [
 
 ### Diagnostic shapes
 
-Two codes ship with TY3. Format mirrors [TY2's table](TY2-bidirectional-core.md#diagnostic-shapes); the `Ty` display form is the one TY2 already added.
+Three codes ship with TY3. Format mirrors [TY2's table](TY2-bidirectional-core.md#diagnostic-shapes); the `Ty` display form is the one TY2 already added.
 
 | Code | Primary | Secondary | Message template |
 |---|---|---|---|
 | **E0706** | the variant reference or the call expression whose `Var` could not be pinned | the type parameter's declaration (`<T>` in `fn f<T>(…)` or in the `data` head) | "cannot determine type argument `T` for `name`" |
 | **E0707** | the call's argument-list span (or the turbofish if it is one of the sources) | one secondary per binding source — each conflicting argument, the turbofish | "conflicting bindings for `T`: `S₁` from \{source 1\}, `S₂` from \{source 2\}" |
+| **E0708** | the turbofish `::<…>` | the callee's `<…>` declaration | "turbofish provides *M* type arguments, `name` declares *N*" |
 
 E0706 names the unpinned variable at the **use site** of the value whose `T` is open — the variant reference for the `Maybe::None` case, the call expression for an unpinned `fn first<T>(xs: List<T>) -> Maybe<T>` whose argument list does not mention `T`. The secondary points at the declaration so the user reads "this `<T>` here, at this use, has no source." The remediation hint is always the same: pin via turbofish at one of the value sites (`Maybe::None::<Int>` or `first::<Int>(xs)`).
 

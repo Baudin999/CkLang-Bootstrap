@@ -56,10 +56,17 @@ pub struct Instantiation {
 
 /// Which source pinned a binding. Read by the E0707 diagnostic builder to
 /// render the per-binding-source label set. Spans are filled in by the
-/// builder from the walker's context (the call-site span for an argument; the
-/// turbofish source — when the CST reader lands — carries its own span).
+/// builder from the walker's context: the i-th argument's expression span
+/// for [`Self::Argument`]; the i-th turbofish type-argument's CST span for
+/// [`Self::Turbofish`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindingOrigin {
+    /// The i-th type argument of the turbofish pinned this slot — index into
+    /// the call's turbofish `<…>` list, positional. Turbofish runs first
+    /// (`docs/impl/type-system/inference.md#generic-arguments`), so a later
+    /// argument-source disagreement is reported with the turbofish as the
+    /// first label.
+    Turbofish(usize),
     /// The i-th argument's type pinned this slot — index into the call's
     /// `args` vector.
     Argument(usize),

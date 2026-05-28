@@ -36,6 +36,7 @@ pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 mod check;
 mod diag;
 mod instantiate;
+mod turbofish;
 pub use check::{TypeckResults, check_fn_body};
 
 mod driver;

@@ -22,6 +22,7 @@
 //! - **E0704** — callee synthesizes to something that is not a function type.
 //! - **E0706** — generic type argument could not be pinned (TY3).
 //! - **E0707** — generic type argument has conflicting bindings (TY3).
+//! - **E0708** — turbofish arity does not match the callee's generic-parameter list (TY3).
 
 use std::collections::HashMap;
 
@@ -29,11 +30,12 @@ use ck_diag::Diagnostic;
 use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, Lit, LocalId, Resolution, StmtKind};
 use ck_resolve::{LocalData, ResolvedBody};
 use ck_span::Span;
-use ck_syntax::FnDecl;
+use ck_syntax::{FnDecl, SyntaxNode};
 
 use crate::diag::{BindingSource, e0701, e0702, e0703, e0704, e0706, e0707};
 use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
-use crate::lift::lift_type_ref;
+use crate::lift::{GenericParam, lift_type_ref};
+use crate::turbofish::read_turbofish_bindings;
 use crate::signature::{FnSignature, SignatureTable};
 use crate::{Primitive, Ty, assignable, display};
 
@@ -91,11 +93,14 @@ pub fn check_fn_body(
     let return_type_span = fn_decl
         .return_type()
         .map_or(fn_decl_name_span(fn_decl), |t| t.node().span);
-    let _ = scope; // reserved for nominal-type lift fallbacks once `let` annotations come on.
+    let body_cst = fn_decl.body();
     let mut cx = Walker {
         body,
+        body_cst,
         resolved,
         signatures,
+        scope,
+        caller_generics: &signature.type_params,
         src,
         interner,
         diagnostics,
@@ -133,14 +138,31 @@ struct CallSite<'b> {
     callee: ExprId,
     args: &'b [ExprId],
     call_span: Span,
+    /// One span per turbofish type argument, in turbofish-list order. Empty
+    /// when the call has no turbofish — `BindingOrigin::Turbofish` cannot be
+    /// produced in that case, so the empty slice is never indexed.
+    turbofish_arg_spans: &'b [Span],
 }
 
 /// The walker state: the body + side-tables under construction, plus the
 /// project-level lookups the walk consults.
 struct Walker<'a> {
     body: &'a Body,
+    /// The body's CST node — the root of the parse tree the resolver lowered
+    /// the body from. The turbofish reader walks this tree to find a generic
+    /// call's `::<…>` CST. `None` for a malformed source the parser already
+    /// diagnosed (no body block at all); the turbofish reader degrades to "no
+    /// turbofish" silently in that case.
+    body_cst: Option<&'a SyntaxNode>,
     resolved: &'a ResolvedBody,
     signatures: &'a SignatureTable,
+    /// The enclosing module's scope — used to lift turbofish type arguments
+    /// (which name types declared at the module level).
+    scope: &'a ck_hir::ModuleScope,
+    /// The surrounding fn's generic-parameter binders. A turbofish type
+    /// argument that names one of these resolves to its `Ty::Var`, matching
+    /// the lift the signature pass did for the fn's own parameter types.
+    caller_generics: &'a [GenericParam],
     src: &'a str,
     interner: &'a mut ck_hir::Interner,
     diagnostics: &'a mut Vec<Diagnostic>,
@@ -376,6 +398,21 @@ impl Walker<'_> {
         }
 
         let mut conflicts: Vec<Conflict> = Vec::new();
+        // Turbofish runs first — pre-fills the binding map positionally.
+        let turbofish_arg_spans = read_turbofish_bindings(
+            self.body,
+            self.body_cst,
+            callee,
+            fn_id,
+            sig,
+            self.src,
+            self.scope,
+            self.caller_generics,
+            self.interner,
+            self.diagnostics,
+            &mut inst,
+            &mut conflicts,
+        );
         let arg_tys = self.collect_arg_bindings(args, &params, &mut inst, &mut conflicts);
         inst.close_var_chains();
 
@@ -383,6 +420,7 @@ impl Walker<'_> {
             callee,
             args,
             call_span,
+            turbofish_arg_spans: &turbofish_arg_spans,
         };
         self.report_generic_conflicts(sig, &inst, &conflicts, site);
         self.report_generic_unbound(sig, &inst, fn_id, call_span);
@@ -569,14 +607,17 @@ impl Walker<'_> {
     }
 
     /// The source span the E0707 builder attaches to a given binding source.
-    /// Today only the argument source ships; the turbofish source lands with
-    /// the CST reader (deferred follow-up).
     fn binding_source_span(&self, kind: BindingOrigin, site: CallSite<'_>) -> Span {
         match kind {
             BindingOrigin::Argument(i) => site.args.get(i).map_or_else(
                 || self.body.expr(site.callee).span,
                 |a| self.body.expr(*a).span,
             ),
+            BindingOrigin::Turbofish(i) => site
+                .turbofish_arg_spans
+                .get(i)
+                .copied()
+                .unwrap_or_else(|| self.body.expr(site.callee).span),
         }
     }
 
