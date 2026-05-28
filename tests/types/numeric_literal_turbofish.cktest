@@ -1,0 +1,85 @@
+# page: /src/NumericLiteralTurbofish.ck
+
+mod NumericLiteralTurbofish
+
+fn width_pinned() -> I32 {
+  8::<I32>
+}
+
+# expected: tokens
+
+/src/NumericLiteralTurbofish.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..27]   Ident         "NumericLiteralTurbofish"
+  [27..28]   Newline       "\n"
+  [28..29]   Newline       "\n"
+  [29..31]   Fn            "fn"
+  [31..32]   Whitespace    " "
+  [32..44]   Ident         "width_pinned"
+  [44..45]   LParen        "("
+  [45..46]   RParen        ")"
+  [46..47]   Whitespace    " "
+  [47..49]   Arrow         "->"
+  [49..50]   Whitespace    " "
+  [50..53]   Ident         "I32"
+  [53..54]   Whitespace    " "
+  [54..55]   LBrace        "{"
+  [55..56]   Newline       "\n"
+  [56..58]   Whitespace    "  "
+  [58..59]   IntLit        "8"
+  [59..61]   Colon2        "::"
+  [61..62]   LAngle        "<"
+  [62..65]   Ident         "I32"
+  [65..66]   RAngle        ">"
+  [66..67]   Newline       "\n"
+  [67..68]   RBrace        "}"
+  [68..69]   Newline       "\n"
+  [69..69]   Eof
+
+# expected: cst
+
+/src/NumericLiteralTurbofish.ck:
+SourceFile [0..69]
+  ModuleHeader [0..27]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..27]   Ident         "NumericLiteralTurbofish"
+  [27..28]   Newline       "\n"
+  [28..29]   Newline       "\n"
+  FnDecl [29..68]
+    [29..31]   Fn            "fn"
+    [31..32]   Whitespace    " "
+    [32..44]   Ident         "width_pinned"
+    ParamList [44..46]
+      [44..45]   LParen        "("
+      [45..46]   RParen        ")"
+    ReturnType [46..53]
+      [46..47]   Whitespace    " "
+      [47..49]   Arrow         "->"
+      [49..50]   Whitespace    " "
+      TypeExpr [50..53]
+        TypePath [50..53]
+          [50..53]   Ident         "I32"
+    Block [53..68]
+      [53..54]   Whitespace    " "
+      [54..55]   LBrace        "{"
+      [55..56]   Newline       "\n"
+      [56..58]   Whitespace    "  "
+      Literal [58..66]
+        [58..59]   IntLit        "8"
+        Turbofish [59..66]
+          [59..61]   Colon2        "::"
+          GenericArgs [61..66]
+            [61..62]   LAngle        "<"
+            TypeExpr [62..65]
+              TypePath [62..65]
+                [62..65]   Ident         "I32"
+            [65..66]   RAngle        ">"
+      [66..67]   Newline       "\n"
+      [67..68]   RBrace        "}"
+  [68..69]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

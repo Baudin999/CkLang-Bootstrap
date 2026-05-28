@@ -55,11 +55,11 @@ mod test_blocks;
 
 use ck_diag::Diagnostic;
 use ck_hir::{
-    ActorData, Conflict, ConstData, FnData, FnKind, Interner, ItemRef, ModuleData, ModuleScope,
-    Symbol, SymbolEntry, TypeData, Visibility,
+    ActorData, Conflict, ConstData, DataInfo, FnData, FnKind, Interner, ItemRef, ModuleData,
+    ModuleScope, Symbol, SymbolEntry, TypeData, TypeId, VariantInfo, Visibility,
 };
 use ck_span::Span;
-use ck_syntax::{DeclHead, ModuleHeader, SyntaxChild, SyntaxNode};
+use ck_syntax::{DataDecl, DeclHead, ModuleHeader, SyntaxChild, SyntaxNode};
 
 /// The result of collecting one module: its symbol table plus any diagnostics
 /// raised while building it. The module's own handle is reachable via
@@ -148,7 +148,7 @@ pub(crate) fn collect_file_decls(
             FileRole::Header => (Visibility::Public, true, false),
             FileRole::Impl => (Visibility::Private, false, true),
         };
-        let item = alloc_item(&head, sym, name_tok.span, interner);
+        let item = alloc_item(&head, sym, name_tok.span, src, interner);
         let entry = SymbolEntry {
             name: sym,
             name_span: name_tok.span,
@@ -184,11 +184,17 @@ pub(crate) fn module_name(root: &SyntaxNode, src: &str, interner: &mut Interner)
 /// [`FnKind::Test`] — test fns share the regular fn machinery and the flat
 /// top-level namespace, only the marker distinguishes them. An `actor`
 /// (slice N8) allocates an [`ck_hir::ActorId`].
-fn alloc_item(head: &DeclHead, name: Symbol, span: Span, interner: &mut Interner) -> ItemRef {
+///
+/// A `data` declaration additionally walks its variants: each gets its own
+/// fresh [`TypeId`] (allocated with the qualified name `Parent::Variant` so
+/// diagnostic display reads `Maybe::None`, not just `None`), and the parent's
+/// [`DataInfo`] is registered on the interner so the type lift and N4 path
+/// resolver can reach the variant set in one read. `record` declarations need
+/// no variant collection — they have one shape, no tag set.
+fn alloc_item(head: &DeclHead, name: Symbol, span: Span, src: &str, interner: &mut Interner) -> ItemRef {
     match head {
-        DeclHead::Record(_) | DeclHead::Data(_) => {
-            ItemRef::Type(interner.alloc_type(TypeData { name, span }))
-        }
+        DeclHead::Record(_) => ItemRef::Type(interner.alloc_type(TypeData { name, span })),
+        DeclHead::Data(d) => ItemRef::Type(alloc_data_type(*d, name, span, src, interner)),
         DeclHead::Fn(_) => ItemRef::Fn(interner.alloc_fn(FnData {
             name,
             span,
@@ -202,6 +208,54 @@ fn alloc_item(head: &DeclHead, name: Symbol, span: Span, interner: &mut Interner
         DeclHead::Const(_) => ItemRef::Const(interner.alloc_const(ConstData { name, span })),
         DeclHead::Actor(_) => ItemRef::Actor(interner.alloc_actor(ActorData { name, span })),
     }
+}
+
+/// Allocate the parent [`TypeId`] for a `data` declaration, then walk its
+/// generic-param list and variants. Each variant gets its own [`TypeId`]
+/// with a qualified name (`Maybe::None`) so diagnostic display reads the
+/// fully-qualified form without a join step at every render site. The
+/// parent's [`DataInfo`] is registered on the interner; the reverse
+/// variant→parent map is built alongside ([`Interner::register_data`]).
+fn alloc_data_type(
+    decl: DataDecl<'_>,
+    name: Symbol,
+    span: Span,
+    src: &str,
+    interner: &mut Interner,
+) -> TypeId {
+    let parent = interner.alloc_type(TypeData { name, span });
+    let parent_text = interner.resolve(name).to_owned();
+    let generic_params: Vec<Symbol> = decl
+        .generic_param_names()
+        .map(|tok| interner.intern(tok.text(src)))
+        .collect();
+    let mut variants: Vec<VariantInfo> = Vec::new();
+    for variant in decl.variants() {
+        let Some(var_name) = variant.name() else {
+            continue;
+        };
+        let local_text = var_name.text(src);
+        let local_sym = interner.intern(local_text);
+        let qualified = format!("{parent_text}::{local_text}");
+        let qualified_sym = interner.intern(&qualified);
+        let variant_id = interner.alloc_type(TypeData {
+            name: qualified_sym,
+            span: var_name.span,
+        });
+        variants.push(VariantInfo {
+            name: local_sym,
+            type_id: variant_id,
+            payload_arity: variant.payload_arity(),
+        });
+    }
+    interner.register_data(
+        parent,
+        DataInfo {
+            generic_params,
+            variants,
+        },
+    );
+    parent
 }
 
 /// Build the E0304 diagnostic: a primary error on the duplicate declaration

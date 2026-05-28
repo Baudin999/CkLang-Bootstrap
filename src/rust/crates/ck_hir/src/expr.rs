@@ -11,7 +11,7 @@
 //! construct it lowers from, so a type error, runtime panic, or failed assert
 //! always points back at real source — "where in the language we made a booboo."
 
-use crate::{ItemRef, LocalId, OpId};
+use crate::{ItemRef, LocalId, OpId, TypeId};
 use ck_span::Span;
 
 /// A node in one body's expression arena. Scoped to that [`Body`]; never
@@ -34,6 +34,15 @@ pub enum Resolution {
     Item(ItemRef),
     /// An effect operation reached through a qualified path (`Log::info`).
     Op(OpId),
+    /// A data-type variant reached through a qualified path
+    /// (`Maybe::None`, `Color::Red`). Carries the **variant's** own
+    /// [`TypeId`] — the nominal record the value-position reference names —
+    /// per the locked "data is sugar over records + or-unions" rule
+    /// (`docs/impl/type-system/type-representation.md#data-is-tagging-not-a-subtype-lattice`).
+    /// The parent's id is reachable via [`crate::Interner::variant_parent`]
+    /// for stages that need it (the type lift's union expansion, the
+    /// variant-turbofish reader).
+    Variant(TypeId),
     /// No binder and no declaration; the resolver already diagnosed it.
     Unresolved,
 }

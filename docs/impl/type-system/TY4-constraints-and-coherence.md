@@ -9,7 +9,7 @@ It is what makes `fn merge<T>(xs: List<T>) -> T where (T is Show or T is Hash)` 
 ## Goal
 
 1. **Build the project-global coherence table.** A front-loaded pass — sibling to [N2's effect-uniqueness](../resolution/N2-effect-uniqueness.md), but in `ck_types` — collects every `impl Trait<…> for Type<…>` in the dependency closure into a `(TraitId, TypeId) → ImplId` map. A second registration for the same `(TraitId, TypeId)` is **E0709 duplicate impl** ([traits-and-dispatch.md · strict-orphan](traits-and-dispatch.md#coherence--the-strict-orphan-check)), with both sites cited.
-2. **Check `where`-predicates at each call site.** Once [TY3](TY3-generics-and-instantiation.md) has fixed `T` (or carried it symbolically — see [hypothesis discharge](#predicate-hypothesis-discharge-the-where-bound-carries-through-the-body) below), evaluate the predicate per [the table](traits-and-dispatch.md#predicate-checking):
+2. **Check `where`-predicates at each call site.** Once [TY3](TY3-generics-and-instantiation.md) has fixed `T` (or carried it symbolically — see [hypothesis discharge](#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body) below), evaluate the predicate per [the table](traits-and-dispatch.md#predicate-checking):
 
    | Predicate leaf | Decided by |
    |---|---|
@@ -49,7 +49,7 @@ Goldens: `unsatisfied_predicate.cktest`, `duplicate_impl.cktest`, `trait_field_a
 TY4 has no constraint store, no unifier, no fixpoint, no "search the impl space," no specialization lattice. Every leaf of a `where`-predicate is one lookup; the Boolean combinators are evaluated by propositional logic on the leaf answers. The three manifest commitments that collapse the problem to lookup, named here because they are the load-bearing invariants:
 
 1. **The bound is written at the signature.** Every `where`-clause is part of the manifest type the AI consumer (and the human reader) sees without reading the body. TY4 reads the clause; it never infers one.
-2. **`T` is fixed before TY4 runs.** [TY3](TY3-generics-and-instantiation.md) pins `T` from the turbofish (manifest) or from argument-type matching (local, first-order, single-pass). No third source contributes; no surrounding-context propagation reaches into a call. TY4 sees a concrete `T` (or a symbolic `T` carrying the surrounding `where`-clause as hypothesis — [below](#predicate-hypothesis-discharge-the-where-bound-carries-through-the-body)).
+2. **`T` is fixed before TY4 runs.** [TY3](TY3-generics-and-instantiation.md) pins `T` from the turbofish (manifest) or from argument-type matching (local, first-order, single-pass). No third source contributes; no surrounding-context propagation reaches into a call. TY4 sees a concrete `T` (or a symbolic `T` carrying the surrounding `where`-clause as hypothesis — [below](#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body)).
 3. **One impl per `(Trait, Type)`, project-globally.** The strict-orphan rule makes `T is Trait` literally one hash probe in the coherence table. There is no candidate ranking, no overlap adjudication, no per-crate qualification ([traits-and-dispatch.md · Coherence](traits-and-dispatch.md#coherence--the-strict-orphan-check)).
 
 The three together cash out at one rule: **every predicate check is a finite sequence of decidable lookups, evaluated left-to-right, terminating in `true`, `false`, or `unsatisfied → E0710`.** That is the whole machine; there is nothing else.

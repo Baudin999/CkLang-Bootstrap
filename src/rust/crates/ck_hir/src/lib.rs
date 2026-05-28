@@ -153,6 +153,52 @@ pub struct ActorData {
     pub span: Span,
 }
 
+/// Per-data-type declaration index: the generic-parameter binder names (in
+/// source order) and the variants. Built during N1 collection alongside the
+/// parent's [`TypeId`]; queried by N4 (same-module variant access), the type
+/// lift (data type → lowered union), and TY3 (variant-ref synth, variant
+/// turbofish).
+///
+/// Variant collection is per the locked "data is sugar" rule
+/// (`docs/impl/type-system/type-representation.md#data-is-tagging-not-a-subtype-lattice`):
+/// each `data Maybe<T> { Some(T), None }` lowers to one record per variant
+/// (`Maybe::Some<T>`, `Maybe::None`) plus a union over them. The variant's
+/// own [`TypeId`] (allocated with the qualified name `Maybe::None`) is what
+/// every nominal lookup compares; the parent's [`TypeId`] is the handle the
+/// surface text `Maybe<Int>` refers to.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct DataInfo {
+    /// Generic-parameter binder names, in source order. `Maybe<T>` records
+    /// one entry for `T`; `data Color { Red, Green }` is empty.
+    pub generic_params: Vec<Symbol>,
+    /// Variants in source order. Each is a separate record reachable both
+    /// directly (`Maybe::None`) and through the parent union (`Maybe<Int>`).
+    pub variants: Vec<VariantInfo>,
+}
+
+/// One variant of a `data` declaration: its local name (`None` — the unqualified
+/// identifier, the key N4 looks up under), its variant [`TypeId`] (allocated
+/// with the qualified name `Maybe::None` for display), and its payload positional
+/// types, lifted lazily by [`crate::Interner::resolve_variant_payload`] is *not*
+/// here — payload lifts run at TY3 with the surrounding generic-param map and
+/// are cached per variant in the type-stage. N1 records only the structural
+/// signal that downstream needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VariantInfo {
+    /// Unqualified variant name (the `None` in `Maybe::None`).
+    pub name: Symbol,
+    /// The variant's own [`TypeId`], allocated alongside the parent's. Equal
+    /// `TypeId`s compare identical types; downstream stages never have to
+    /// match the `(parent, name)` pair to know if two variant references
+    /// name the same record.
+    pub type_id: TypeId,
+    /// Number of positional payload slots (`Some(T)` → 1, `None` → 0,
+    /// `Auth { reason: String, attempts: u32 }` → its field count). The
+    /// per-slot types are not collected here; the type lift reads them off
+    /// the parent's CST at TY3 with the current generic-param map in scope.
+    pub payload_arity: usize,
+}
+
 /// The interner: string dedup plus per-kind handle arenas.
 ///
 /// Arenas exist for the handle kinds that have a declaration walk today
@@ -170,6 +216,14 @@ pub struct Interner {
     effects: Vec<EffectData>,
     ops: Vec<OpData>,
     actors: Vec<ActorData>,
+    /// Per-parent-type variant info, keyed by the parent's [`TypeId`].
+    /// Absent for non-`data` types (a plain `record`) and for not-yet-collected
+    /// `data` types; both cases mean "no variant flow."
+    data_info: HashMap<TypeId, DataInfo>,
+    /// Reverse map: a variant's own [`TypeId`] back to its parent's. Built
+    /// alongside [`Self::data_info`] so the type lift can detect "this `Ty`
+    /// names a variant" in one read without scanning the `data_info` arena.
+    variant_parent: HashMap<TypeId, TypeId>,
 }
 
 impl Interner {
@@ -324,6 +378,44 @@ impl Interner {
     #[must_use]
     pub fn actor_data(&self, id: ActorId) -> &ActorData {
         &self.actors[id.0 as usize]
+    }
+
+    /// Register the variant set of a `data` declaration. `parent` is the
+    /// declaration's [`TypeId`] (already allocated). Each variant's own
+    /// `type_id` field must also be a fresh allocation; this method records
+    /// the reverse parent lookup so the type lift can detect a variant `Ty`
+    /// in one read.
+    ///
+    /// # Panics
+    /// Panics if `parent` is already registered as a `data` parent — N1
+    /// allocates one entry per declaration.
+    pub fn register_data(&mut self, parent: TypeId, info: DataInfo) {
+        for v in &info.variants {
+            self.variant_parent.insert(v.type_id, parent);
+        }
+        let prev = self.data_info.insert(parent, info);
+        assert!(
+            prev.is_none(),
+            "ck_hir: data type already registered for {parent:?}",
+        );
+    }
+
+    /// The [`DataInfo`] registered for `parent`, if any. A `None` means the
+    /// type is not a `data` declaration (so it has no variant flow) or was
+    /// not collected — both treated the same downstream.
+    #[must_use]
+    pub fn data_info(&self, parent: TypeId) -> Option<&DataInfo> {
+        self.data_info.get(&parent)
+    }
+
+    /// The parent [`TypeId`] of `variant`, if `variant` is a registered
+    /// data-variant `TypeId`. The reverse map is built alongside
+    /// [`Self::register_data`]; a `None` means `variant` is not a variant
+    /// (a plain record, a not-yet-collected variant, or a non-type id used
+    /// in error recovery).
+    #[must_use]
+    pub fn variant_parent(&self, variant: TypeId) -> Option<TypeId> {
+        self.variant_parent.get(&variant).copied()
     }
 }
 

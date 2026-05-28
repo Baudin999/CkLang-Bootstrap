@@ -170,8 +170,24 @@ impl Parser {
             | SyntaxKind::CharLit
             | SyntaxKind::TrueKw
             | SyntaxKind::FalseKw => {
+                let tok_kind = self.current();
                 self.builder.start_node(SyntaxKind::Literal);
                 self.bump();
+                // **Numeric-literal turbofish** (TY3) — `8::<I32>`, `3.14::<F64>`.
+                // The universal explicit-pin syntax from
+                // [inference.md · turbofish](../../../../docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin)
+                // attaches at the five sites: generic call, variant
+                // reference, empty list / map, **numeric literal**. Only
+                // numeric literal kinds accept it — `true::<I32>` or
+                // `"x"::<I32>` would be a typing nonsense, and rejecting
+                // them at the parser keeps later stages from re-checking
+                // the same rule. A stray `::<` after a non-numeric literal
+                // falls through to the outer postfix / path-loop recovery.
+                if matches!(tok_kind, SyntaxKind::IntLit | SyntaxKind::FloatLit)
+                    && self.at_turbofish_start()
+                {
+                    self.parse_turbofish();
+                }
                 self.builder.finish_node();
             }
             SyntaxKind::Ident => self.parse_path_expr(),

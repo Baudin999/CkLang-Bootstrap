@@ -236,8 +236,8 @@ impl Walker<'_> {
     fn synth_uncached(&mut self, id: ExprId) -> Ty {
         let expr = self.body.expr(id);
         match &expr.kind {
-            ExprKind::Lit(lit) => self.synth_lit(*lit, expr.span),
-            ExprKind::Ref(res) => self.synth_ref(*res),
+            ExprKind::Lit(lit) => self.synth_lit_at(*lit, expr.span),
+            ExprKind::Ref(res) => self.synth_ref_at(*res, id),
             ExprKind::Call { callee, args } => self.synth_call(*callee, args, expr.span),
             ExprKind::BinaryOp { lhs, rhs, .. } => {
                 // TY2 records totality only; operator typing (numeric vs
@@ -260,10 +260,14 @@ impl Walker<'_> {
 
     /// Per-literal-kind synthesis. The `String` / `EmptyString` split reads
     /// the literal's source text (`""` is empty); everything else is uniform.
-    fn synth_lit(&self, lit: Lit, span: Span) -> Ty {
+    /// For numeric literals (`Int` / `Float`) the CST is consulted for a
+    /// **turbofish** child (`8::<I32>`) which, when present, pins the
+    /// literal's type to the ascribed primitive instead of the default
+    /// `Int` / `F64`. The universal-pin syntax is
+    /// `docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin`.
+    fn synth_lit_at(&mut self, lit: Lit, span: Span) -> Ty {
         match lit {
-            Lit::Int => Ty::Primitive(Primitive::Int),
-            Lit::Float => Ty::Primitive(Primitive::F64),
+            Lit::Int | Lit::Float => self.synth_numeric_literal(lit, span),
             Lit::Bool => Ty::Primitive(Primitive::Bool),
             Lit::Char => Ty::Primitive(Primitive::Char),
             Lit::Str => {
@@ -278,7 +282,29 @@ impl Walker<'_> {
         }
     }
 
-    fn synth_ref(&mut self, res: Resolution) -> Ty {
+    /// Synthesize a numeric literal honoring any turbofish.
+    ///
+    /// Delegates to [`crate::value_turbofish::synth_numeric_literal`]; the
+    /// reader lives there so the variant-ref + numeric-literal turbofish
+    /// machinery sits in one module rather than threaded through the body
+    /// walker.
+    fn synth_numeric_literal(&mut self, lit: Lit, span: Span) -> Ty {
+        crate::value_turbofish::synth_numeric_literal(
+            lit,
+            span,
+            self.body_cst,
+            self.src,
+            self.scope,
+            self.caller_generics,
+            self.interner,
+            self.diagnostics,
+        )
+    }
+
+    /// Synthesize a value-position reference. `ref_id` is the `Ref` node's
+    /// own `ExprId` — used by the variant-turbofish branch to find the
+    /// `PathExpr` CST so it can read a value-site turbofish (`Maybe::None::<Int>`).
+    fn synth_ref_at(&mut self, res: Resolution, ref_id: ExprId) -> Ty {
         match res {
             Resolution::Local(id) => self.results.locals.get(&id).cloned().unwrap_or(Ty::Unknown),
             Resolution::Item(ItemRef::Fn(id)) => {
@@ -291,12 +317,26 @@ impl Walker<'_> {
                     Ty::Unknown
                 }
             }
+            // A data-variant reference. Bare (`Maybe::None`) synthesizes the
+            // variant's own nominal record; with a value-site turbofish
+            // (`Maybe::None::<Int>`) the parent's generic params are pinned
+            // and the synth lifts to the parent's lowered union. The reader
+            // lives in [`crate::value_turbofish`].
+            Resolution::Variant(vid) => crate::value_turbofish::synth_variant_ref(
+                vid,
+                self.body.expr(ref_id).span,
+                self.body_cst,
+                self.src,
+                self.scope,
+                self.caller_generics,
+                self.interner,
+                self.diagnostics,
+            ),
             // N4 already rejected type/module heads at value position with
             // E0303; lift to Unknown defensively so a stray case never panics.
             Resolution::Item(_) | Resolution::Op(_) | Resolution::Unresolved => Ty::Unknown,
         }
     }
-
     /// Type a call expression. If the callee is a generic `fn` (its signature
     /// has type-params), branches to [`Self::synth_generic_call`] which
     /// instantiates fresh `Var`s and runs the TY3 binding-collection pass;

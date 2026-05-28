@@ -37,6 +37,7 @@ mod check;
 mod diag;
 mod instantiate;
 mod turbofish;
+mod value_turbofish;
 pub use check::{TypeckResults, check_fn_body};
 
 mod driver;

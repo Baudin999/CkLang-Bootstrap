@@ -163,6 +163,13 @@ impl<'a> FnDecl<'a> {
     }
 }
 
+impl<'a> DataDecl<'a> {
+    #[must_use]
+    pub(crate) const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
+}
+
 impl<'a> ConstDecl<'a> {
     /// The underlying CST node — the body-resolution projection
     /// (`crate::bodies`) reaches the initializer expression through it.

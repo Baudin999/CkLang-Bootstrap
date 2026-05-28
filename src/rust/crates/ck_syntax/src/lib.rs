@@ -25,6 +25,9 @@ pub use ast::{
     TestBlock, TestDecl,
 };
 
+mod data_variants;
+pub use data_variants::DataVariant;
+
 mod bodies;
 pub use bodies::{
     Block, CallExpr, CatchStmt, ConsPattern, Expr, FieldPattern, ForStmt, IdentPattern, LambdaExpr,

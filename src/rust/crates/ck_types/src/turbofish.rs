@@ -150,7 +150,7 @@ fn first_child_node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&Synt
 
 /// Iterate the type-position children of a [`SyntaxKind::Turbofish`] node —
 /// the `TypeExpr` / `UnionType` arguments inside its `GenericArgs` payload.
-fn turbofish_type_refs(turbofish: &SyntaxNode) -> impl Iterator<Item = TypeRef<'_>> {
+pub(crate) fn turbofish_type_refs(turbofish: &SyntaxNode) -> impl Iterator<Item = TypeRef<'_>> {
     debug_assert_eq!(turbofish.kind, SyntaxKind::Turbofish);
     turbofish
         .children

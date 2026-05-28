@@ -32,7 +32,7 @@
 //!   value-position paths; the type-position axis arrives with the type walk.
 
 use ck_diag::Diagnostic;
-use ck_hir::{EffectId, Interner, ItemRef, ModuleId, ModuleScope, OpId, Symbol, Visibility};
+use ck_hir::{EffectId, Interner, ItemRef, ModuleId, ModuleScope, OpId, Symbol, TypeId, Visibility};
 use ck_span::Span;
 use ck_syntax::{NameToken, PathExpr};
 
@@ -69,8 +69,16 @@ pub(crate) fn resolve_qualified(
 
     match classify_head(cx.current_scope, cx.modules, head_sym) {
         // A same-module type as the head is a data-variant access (`Color::Red`).
-        // Variant collection is deferred, so point and stop — record nothing.
-        HeadKind::SameModuleType => None,
+        // Resolve the variant name in the type's `DataInfo` table; non-data
+        // types or unknown variant names fall through to a wrong-kind /
+        // unresolved diagnostic.
+        HeadKind::SameModuleType => Some(resolve_same_module_variant(
+            cx,
+            head_sym,
+            &segs,
+            interner,
+            diags,
+        )),
         HeadKind::Module(module) => narrow_in_module(cx, module, &segs, interner, diags),
         HeadKind::Other => {
             if let Some(effect) = cx.effects.effect(head_sym) {
@@ -117,6 +125,67 @@ pub(crate) fn classify_head(
         Some(module) => HeadKind::Module(module),
         None => HeadKind::Other,
     }
+}
+
+/// Resolve a same-module data-variant access (`Color::Red`, `Maybe::None`):
+/// `segs[0]` is the parent type's name (already classified as
+/// [`HeadKind::SameModuleType`]); `segs[1]` is the variant name. The variant
+/// table for the parent lives on the interner ([`Interner::data_info`]).
+///
+/// Diagnostics:
+/// - `segs[0]` is a `record` (not a `data` type) → returns unresolved silently
+///   (records have no variant table; a same-module head was already validated
+///   as a type by [`classify_head`]).
+/// - `segs[1]` is not a variant of the data type → **E0301** unresolved.
+/// - A third+ segment after the variant → **E0301** on the stray segment
+///   (variants have no nested namespace).
+/// - Missing variant segment → returns [`Resolution::Unresolved`] silently
+///   (the parser already diagnosed the trailing `::`).
+fn resolve_same_module_variant(
+    cx: &PathCx,
+    head: Symbol,
+    segs: &[NameToken],
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) -> Resolution {
+    let entry = cx
+        .current_scope
+        .lookup(head)
+        .expect("classify_head: same-module type");
+    let ItemRef::Type(parent_id) = entry.item else {
+        return Resolution::Unresolved;
+    };
+    let Some(var_seg) = segs.get(1) else {
+        return Resolution::Unresolved;
+    };
+    let var_text = var_seg.text(cx.src);
+    let Some(vid) = lookup_variant(interner, parent_id, var_text) else {
+        let parent_name = interner
+            .resolve(interner.type_data(parent_id).name)
+            .to_owned();
+        diags.push(not_in_namespace(
+            var_text,
+            "data type",
+            &parent_name,
+            var_seg.span,
+        ));
+        return Resolution::Unresolved;
+    };
+    if segs.len() > 2 {
+        let seg = segs[2];
+        diags.push(unresolved_head(seg.text(cx.src), seg.span));
+        return Resolution::Unresolved;
+    }
+    Resolution::Variant(vid)
+}
+
+/// Look up `variant_name` in `parent`'s [`DataInfo`] table on the interner.
+/// Returns the variant's own [`TypeId`] if present.
+fn lookup_variant(interner: &mut Interner, parent: TypeId, variant_name: &str) -> Option<TypeId> {
+    let sym = interner.intern(variant_name);
+    interner
+        .data_info(parent)
+        .and_then(|info| info.variants.iter().find(|v| v.name == sym).map(|v| v.type_id))
 }
 
 /// Narrow `Module::item` (and the deferred `Module::Type::Variant`). The item
@@ -390,17 +459,40 @@ mod tests {
     }
 
     #[test]
-    fn same_module_type_head_is_deferred_not_resolved() {
-        // `Color::Red` — `Color` is a same-module type, so this is a data-
-        // variant access. Variant collection is deferred, so N4 records nothing
-        // and emits no diagnostic.
+    fn same_module_data_variant_resolves_to_variant_handle() {
+        // `Color::Red` — `Color` is a same-module data type. Variant
+        // collection (this slice) records `Red` under its own TypeId; N4
+        // returns `Resolution::Variant(red_id)` at the head span.
         let src = "mod M\n\ndata Color { Red, Green }\n\nfn f() -> Color { Color::Red }\n";
         let (out, _) = resolve_project(&[(FileRole::Impl, src)]);
         assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        let rs = refs(&out.bodies[0], src);
+        assert_eq!(rs.len(), 1, "one variant ref recorded: {rs:?}");
+        assert_eq!(rs[0].0, "Color");
         assert!(
-            out.bodies[0].resolutions.is_empty(),
-            "variant access is deferred, not recorded: {:?}",
-            out.bodies[0].resolutions
+            matches!(rs[0].1, Resolution::Variant(_)),
+            "variant access resolves to Resolution::Variant: {:?}",
+            rs[0].1,
+        );
+    }
+
+    #[test]
+    fn unknown_variant_on_same_module_data_type_fires_e0301() {
+        // `Color::Purple` — `Color` is a data type but `Purple` is not one
+        // of its variants. The narrower diagnostic ("`Purple` not in data
+        // type `Color`") wins over the generic unresolved-head form because
+        // we already know the head is a data type.
+        let src = "mod M\n\ndata Color { Red, Green }\n\nfn f() -> Color { Color::Purple }\n";
+        let (out, _) = resolve_project(&[(FileRole::Impl, src)]);
+        assert_eq!(out.diagnostics.len(), 1, "{:?}", out.diagnostics);
+        assert_eq!(out.diagnostics[0].code, "E0301");
+        assert!(
+            out.diagnostics[0]
+                .message
+                .contains("`Purple`")
+                && out.diagnostics[0].message.contains("`Color`"),
+            "diagnostic names both the missing variant and the parent: {}",
+            out.diagnostics[0].message,
         );
     }
 

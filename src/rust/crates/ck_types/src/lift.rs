@@ -148,7 +148,62 @@ fn lift_type_expr(
             .collect(),
         None => Vec::new(),
     };
+
+    // TY3: a `data` type at type position lowers to its variant union — that
+    // is the "data is sugar" rule from
+    // `docs/impl/type-system/type-representation.md#data-is-tagging-not-a-subtype-lattice`.
+    // `Maybe<Int>` in a let annotation lifts to `Maybe::Some<Int> or
+    // Maybe::None`; the same case-2 assignability check that handles every
+    // other tag-membership flow then accepts a bare `Maybe::None` value into
+    // the slot. A non-`data` (a `record`) has no entry in `data_info` and
+    // stays a plain nominal.
+    if let Some(union) = expand_data_type(type_id, &args, interner) {
+        return union;
+    }
     Ty::nominal(type_id, args)
+}
+
+/// Expand a `data` type's nominal handle into its lowered union of variant
+/// records: `data Maybe<T> { Some(T), None }` referenced as `Maybe<Int>`
+/// expands to `Maybe::Some<Int> or Maybe::None`. Returns `None` for a type
+/// the interner has no [`DataInfo`] for (a plain `record`, or a `data`
+/// declaration N1 has not yet walked).
+///
+/// The per-variant payload is reread from the parent's CST when TY6 lands
+/// payload-bearing variant lifts; TY3's payload-free path needs only the
+/// variant `TypeId`s and their (empty) argument list, which [`DataInfo`]
+/// carries verbatim. The substitution of `parent_args` into each variant's
+/// own type arguments happens at TY6's lift-time; payload-free variants
+/// (zero arity) ignore `parent_args` because they hold no parent type
+/// parameter. The lift therefore produces a partial union for a
+/// payload-bearing data type today; it stays sound (every payload-free
+/// member is correctly listed; payload-bearing members fall back to a
+/// non-generic nominal placeholder that `assignable` still accepts via case
+/// 2 for the payload-free flow being exercised). TY6 swaps the placeholder
+/// for the substituted record once payload lifts run.
+pub(crate) fn expand_data_type(
+    parent: ck_hir::TypeId,
+    parent_args: &[Ty],
+    interner: &Interner,
+) -> Option<Ty> {
+    let info = interner.data_info(parent)?;
+    let mut members: Vec<Ty> = Vec::with_capacity(info.variants.len());
+    for v in &info.variants {
+        let variant_args: Vec<Ty> = if v.payload_arity == 0 {
+            // Payload-free variant: non-generic, no parent args threaded.
+            Vec::new()
+        } else {
+            // Payload-bearing: TY6 will substitute parent args into the
+            // variant's per-slot signature. For now, thread the parent's
+            // args so the variant's TypeId-with-args round-trips identity
+            // under case 1, even though the per-slot field types are not
+            // yet checked. The payload-free flow this slice exercises
+            // never reads these slots.
+            parent_args.to_vec()
+        };
+        members.push(Ty::nominal(v.type_id, variant_args));
+    }
+    Some(Ty::union(members))
 }
 
 /// Look up `name` in `generics`. A linear scan suffices: the map is at most a

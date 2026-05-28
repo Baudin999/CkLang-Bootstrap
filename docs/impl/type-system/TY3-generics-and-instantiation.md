@@ -1,6 +1,6 @@
 # TY3 — Generics & instantiation
 
-**Status:** ⚙️ v0 partially landed (arg-driven inference + turbofish reader at call sites + E0706 + E0707 + E0708). Variant-flow goldens, turbofish at non-call value sites (variant refs, empty literals, numeric literals) are follow-ups. Depends on [TY2](TY2-synthesis-core.md) (the synthesis walk this slice extends). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md · Generic arguments](inference.md#generic-arguments) and [type-representation.md · `data` is tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice).
+**Status:** ⚙️ v0 landed (arg-driven inference + turbofish reader at call sites + variant refs + value-site variant turbofish + numeric-literal turbofish + E0706 + E0707 + E0708 + union-vs-union binding pairing). Empty-list / empty-map turbofish remains deferred — see [below](#deferred-to-later-slices). Depends on [TY2](TY2-synthesis-core.md) (the synthesis walk this slice extends). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md · Generic arguments](inference.md#generic-arguments) and [type-representation.md · `data` is tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice).
 
 TY3 grows the [TY2 frame](TY2-synthesis-core.md) to type calls of generic functions and references to payload-free variants, by adding type-variable instantiation. It is the slice that makes `map(nums, doubler)` and `Maybe::None::<Int>` type-check. Per the keystone, instantiation is **local, first-order, no Hindley-Milner** and **synthesis-only** — the combination of [no general subtyping](type-representation.md#the-assignability-relation), [no cross-signature inference](inference.md#the-boundary-never-across-a-signature), and [no checking-mode propagation](inference.md#the-one-mode) leaves nothing to a fixpoint engine.
 
@@ -24,7 +24,7 @@ TY3 grows the [TY2 frame](TY2-synthesis-core.md) to type calls of generic functi
 - An error case: `let m = Maybe::None; consume_anything(m);` where `consume_anything`'s param is generic-open and no other source pins `T` fires **E0706** at the call. Fix: `Maybe::None::<Int>` or `consume_anything::<Int>(m)`.
 - An error case: `pair(1, "hi")` for `fn pair<T>(a: T, b: T) -> T` fires **E0707** at the call, citing both the `Int` (from arg 1) and `String` (from arg 2).
 
-Goldens: `infer_from_args.cktest`, `unpinnable_variable.cktest`, `conflicting_bindings.cktest`, `turbofish_pin.cktest` (landed); `payload_free_variant.cktest` (follow-up — data-variant lowering).
+Goldens: `infer_from_args.cktest`, `unpinnable_variable.cktest`, `conflicting_bindings.cktest`, `turbofish_pin.cktest`, `payload_free_variant.cktest`, `variant_turbofish_pin.cktest`, `numeric_literal_turbofish.cktest` (all landed).
 
 ## Scope
 
@@ -86,11 +86,14 @@ E0707 carries **N** secondaries — one per source that pinned the same `Var`. T
 
 `where`-bound predicates (TY4) — TY3 instantiates but does not yet check `where T is Trait`. Method-sugar (TY5) — receiver-typed method resolution interacts with instantiation but lands later. Construction-literal completeness (TY6).
 
-**Turbofish at non-call value sites.** The [universal-turbofish design](inference.md#turbofish-the-universal-explicit-pin) attaches `::<T>` at five sites: generic call, variant reference, empty list, empty map, numeric literal. TY3 wires the *generic-call* site (Delta C of the 2026-05-28 coordinated landing); the other four are deferred:
+**Turbofish at non-call value sites.** The [universal-turbofish design](inference.md#turbofish-the-universal-explicit-pin) attaches `::<T>` at five sites: generic call, variant reference, empty list, empty map, numeric literal. TY3 ships **three of the five**:
 
-- **Variant reference** (`Maybe::None::<Int>`) — blocked on resolver data-variant lowering. The resolver currently lowers a `Maybe::None` reference to a generic constructor `FnId`; the `::<Int>` site reuses TY3's reader once that lowering distinguishes payload-free variant resolutions from ordinary fn references.
-- **Numeric literal** (`8::<u8>`) — blocked on parser support. `parse_primary` consumes a literal token into a `Literal` node with no postfix turbofish slot; the grammar grows `Literal Turbofish?` once a stdlib-numeric body needs it. The synthesis-only lock (locked 2026-05-28) requires the turbofish at the literal site for any fixed-width value, so this is the load-bearing case the parser extension must serve.
-- **Empty list** (`[]::<Int>`) — blocked on TY6 (the slice that lowers `[]` to its HIR shape).
-- **Empty map** (`{}::<String, Int>`) — blocked on TY6.
+- **Generic call** (`f::<T>(x)`) — landed.
+- **Variant reference** (`Maybe::None::<Int>`) — landed. The resolver now collects each `data` declaration's variants (with their own `TypeId`s and a per-parent `DataInfo` side-table on the interner), the path resolver returns a new `Resolution::Variant` for same-module variant access, and the TY3 walker reads the trailing turbofish off the variant's `PathExpr` CST and expands the parent's lowered union with the pinned arguments. The `data_variants` infrastructure also feeds [type-representation.md · data is tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice) — `Maybe<Int>` at type position lifts to `Maybe::Some<Int> or Maybe::None` so a bare `Maybe::None` flows in by [case 2 of `assignable`](type-representation.md#the-assignability-relation).
+- **Numeric literal** (`8::<I32>`) — landed. The parser accepts an optional `Turbofish` postfix on a numeric `Literal` token; the type lift reads it and pins the literal's primitive width (`I32` / `I64` / `U16` / `F64`) against the literal kind (a float turbofish on an `IntLit`, or vice versa, fails the kind gate). A bare numeric literal still synthesizes its unlimited default (`Int` / `F64`).
 
-Each of the four is a thin extension of the [TY3 reader](#two-sources-in-order) at its own site, not a redesign — the binding shape (`BindingOrigin::Turbofish(i)`), the lift (`lift_required_type_ref` with the caller's `GenericParamMap`), and the `inst.try_bind` step are already wired and ready for re-use.
+Remaining follow-ups:
+
+- **Empty list** (`[]::<Int>`) and **empty map** (`{}::<String, Int>`) — both blocked on TY6's empty-literal HIR *and* on `List` / `Map` not being real `TypeId`s yet (no stdlib-types pass). The parser has no `MapExpr` at all, so the empty-map form is twice blocked. Each lands as a thin extension of the [TY3 reader](#two-sources-in-order) at its own site once those preconditions exist.
+
+Cross-module variant access (`Mod::Maybe::None`) is also still deferred — `paths.rs::deeper_segment` returns `None` when narrowing a `Mod::Type::Variant` segment past a foreign-module type. Same-module variants cover the gating fixtures; cross-module follows when [N4 · paths](../resolution/N4-qualified-paths.md) widens.

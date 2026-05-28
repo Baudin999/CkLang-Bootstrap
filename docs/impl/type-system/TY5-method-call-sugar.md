@@ -28,7 +28,7 @@ Goldens: `method_call_rewrite.cktest`, `method_call_via_bound.cktest`, `ambiguou
 ## Scope
 
 - **In:** the `MethodCall` HIR node; the receiver-typed rewrite; the three new codes (E0713 / E0714 / E0725); the side-table update.
-- **Out:** dot-access for field reads (`p.field`) — that lowers as a separate `FieldAccess` HIR node, typed by [TY4](TY4-constraints-and-coherence.md#trait-field-access--one-dispatch-path-collisions-rejected) (trait fields) or [TY6](TY6-construction-and-projection.md) (record fields). TY5 is **method calls only** (`p.name(args…)`, distinguished by the `()`); the parser already separates the two.
+- **Out:** dot-access for field reads (`p.field`) — that lowers as a separate `FieldAccess` HIR node, typed by [TY4](TY4-constraints-and-coherence.md#trait-field-access-is-typed-by-the-manifest-bound) (trait fields) or [TY6](TY6-construction-and-projection.md) (record fields). TY5 is **method calls only** (`p.name(args…)`, distinguished by the `()`); the parser already separates the two.
 
 ## Deferred wall — why TY5 cannot run with the resolver
 

@@ -333,6 +333,26 @@ impl<'a> LiteralExpr<'a> {
             _ => None,
         })
     }
+
+    /// The optional `Turbofish` child carried by numeric literals
+    /// (`8::<I32>`, `3.14::<F64>`) — the universal-pin syntax at the literal
+    /// site (`docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin`).
+    /// `None` for a non-numeric literal or a numeric literal with no
+    /// explicit type ascription.
+    #[must_use]
+    pub fn turbofish(self) -> Option<&'a SyntaxNode> {
+        self.0.children.iter().find_map(|c| match c {
+            SyntaxChild::Node(n) if n.kind == SyntaxKind::Turbofish => Some(n.as_ref()),
+            _ => None,
+        })
+    }
+
+    /// The underlying CST node — needed by the type stage to read the
+    /// literal's source text and any [`turbofish`](Self::turbofish) child.
+    #[must_use]
+    pub const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
 }
 
 /// A call expression (`CallExpr`): a callee followed by an [`ArgList`].

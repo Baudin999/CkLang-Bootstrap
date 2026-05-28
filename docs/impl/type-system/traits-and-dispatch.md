@@ -25,7 +25,7 @@ At each call site, once `T` is fixed by [generic-argument synthesis](inference.m
 
 Because there is [no general subtyping](type-representation.md#the-assignability-relation), a predicate leaf is satisfied or not — there is no "most specific impl" search, no specialization lattice, no coherence-by-overlap to adjudicate. The strict-orphan rule (below) means a `(Trait, Type)` pair has at most one impl, so `T is Trait` is a single hash probe with a yes/no answer.
 
-When `T` is *symbolic* (a body walking under its own `where`-clause that calls a generic whose `where` references the same `T`), the per-site evaluator switches from coherence-table lookup to **hypothesis discharge** against the surrounding `where`-clause — set-containment over the predicate atoms, still decidable, still one walk. See [TY4 · Predicate hypothesis discharge](TY4-constraints-and-coherence.md#predicate-hypothesis-discharge-the-where-bound-carries-through-the-body).
+When `T` is *symbolic* (a body walking under its own `where`-clause that calls a generic whose `where` references the same `T`), the per-site evaluator switches from coherence-table lookup to **hypothesis discharge** against the surrounding `where`-clause — set-containment over the predicate atoms, still decidable, still one walk. See [TY4 · Predicate hypothesis discharge](TY4-constraints-and-coherence.md#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body).
 
 ## Coherence — the strict-orphan check
 

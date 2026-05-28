@@ -146,59 +146,111 @@ impl Instantiation {
     ) {
         match (param, arg) {
             // A `Var` slot on the parameter side pins to whatever the arg is.
-            (Ty::Var(v), concrete) => {
-                if let Some((prior_ty, prior_origin)) =
-                    self.try_bind(*v, concrete.clone(), origin)
-                {
-                    out_conflicts.push(Conflict {
-                        var: *v,
-                        a: prior_ty,
-                        a_origin: prior_origin,
-                        b: concrete.clone(),
-                        b_origin: origin,
-                    });
-                }
-            }
+            (Ty::Var(v), concrete) => self.bind_var_or_conflict(*v, concrete, origin, out_conflicts),
             // Recurse into nominals when the head matches: `List<A>` vs.
             // `List<Int>` binds `A = Int`. A head mismatch falls through to
             // TY2's E0702 (no Var to bind, no information for TY3).
             (
-                Ty::Nominal {
-                    id: pid,
-                    args: pargs,
-                },
-                Ty::Nominal {
-                    id: aid,
-                    args: aargs,
-                },
+                Ty::Nominal { id: pid, args: pargs },
+                Ty::Nominal { id: aid, args: aargs },
             ) if pid == aid && pargs.len() == aargs.len() => {
                 for (p, a) in pargs.iter().zip(aargs.iter()) {
                     self.collect_from_match(a, p, origin, out_conflicts);
                 }
             }
-            // Function types: same shape, recurse on params and ret. A
-            // `Fn(A) -> B` parameter against a `Fn(Int) -> String` argument
-            // binds `A = Int`, `B = String`.
+            // Function types: same shape, recurse on params and ret.
             (
-                Ty::Fn {
-                    params: pp,
-                    ret: pr,
-                },
-                Ty::Fn {
-                    params: ap,
-                    ret: ar,
-                },
+                Ty::Fn { params: pp, ret: pr },
+                Ty::Fn { params: ap, ret: ar },
             ) if pp.len() == ap.len() => {
                 for (p, a) in pp.iter().zip(ap.iter()) {
                     self.collect_from_match(a, p, origin, out_conflicts);
                 }
                 self.collect_from_match(ar, pr, origin, out_conflicts);
             }
-            // Everything else — leaf types, mismatched heads, `Unknown` on
-            // either side — yields no binding information. TY2's case-1 /
-            // case-2 check at the call's E0702 site catches outright
-            // mismatches.
+            // Union pairing — load-bearing for variant turbofish. See
+            // [`Self::collect_union_pairs`] for the head-pairing rule.
+            (Ty::Union(pmembers), Ty::Union(amembers)) => {
+                self.collect_union_pairs(pmembers, amembers, origin, out_conflicts);
+            }
+            // A nominal argument against a union parameter: the payload-free
+            // variant flow (`Maybe::None` against `Maybe::Some<?A> or
+            // Maybe::None`). Treated as a 1-member union on the arg side so
+            // the union-pairing code path handles both shapes.
+            (Ty::Union(pmembers), arg @ Ty::Nominal { id: aid, .. }) => {
+                self.collect_nominal_into_union(arg, *aid, pmembers, origin, out_conflicts);
+            }
+            // Everything else yields no binding information; TY2's E0702
+            // catches outright mismatches at the boundary.
             _ => {}
+        }
+    }
+
+    /// Bind `var` to `concrete` (cloned), or push the disagreement onto
+    /// `out_conflicts` so the caller can render one **E0707** per conflict.
+    fn bind_var_or_conflict(
+        &mut self,
+        var: TypeVarId,
+        concrete: &Ty,
+        origin: BindingOrigin,
+        out_conflicts: &mut Vec<Conflict>,
+    ) {
+        if let Some((prior_ty, prior_origin)) = self.try_bind(var, concrete.clone(), origin) {
+            out_conflicts.push(Conflict {
+                var,
+                a: prior_ty,
+                a_origin: prior_origin,
+                b: concrete.clone(),
+                b_origin: origin,
+            });
+        }
+    }
+
+    /// Pair each parameter union member with each arg union member that
+    /// shares its nominal head, then recurse to bind type arguments.
+    ///
+    /// The pairing is by-`TypeId`-and-arity, not positional: union member
+    /// order is the canonical-sort order, not source order, so a positional
+    /// pair would mis-bind. Members without a head counterpart on the other
+    /// side are ignored — they contribute no binding, and the boundary
+    /// case-2 check catches a genuine membership mismatch.
+    fn collect_union_pairs(
+        &mut self,
+        pmembers: &[Ty],
+        amembers: &[Ty],
+        origin: BindingOrigin,
+        out_conflicts: &mut Vec<Conflict>,
+    ) {
+        for pmember in pmembers {
+            let Ty::Nominal { id: pid, .. } = pmember else {
+                continue;
+            };
+            for amember in amembers {
+                if let Ty::Nominal { id: aid, .. } = amember
+                    && pid == aid
+                {
+                    self.collect_from_match(amember, pmember, origin, out_conflicts);
+                }
+            }
+        }
+    }
+
+    /// Pair a nominal argument against each parameter union member sharing
+    /// its head — the payload-free variant flow case.
+    fn collect_nominal_into_union(
+        &mut self,
+        arg: &Ty,
+        arg_id: ck_hir::TypeId,
+        pmembers: &[Ty],
+        origin: BindingOrigin,
+        out_conflicts: &mut Vec<Conflict>,
+    ) {
+        for pmember in pmembers {
+            if let Ty::Nominal { id: pid, .. } = pmember
+                && *pid == arg_id
+            {
+                self.collect_from_match(arg, pmember, origin, out_conflicts);
+            }
         }
     }
 
