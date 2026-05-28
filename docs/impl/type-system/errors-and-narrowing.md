@@ -25,7 +25,7 @@ fn label(id: i64) -> String or TaskErr {
 
 A call producing `T or E…` cannot be used as if it were just `T`. The result must be consumed by an **exhaustive `match`** (or re-returned, which propagates — below). A `match` that omits a member of the surface is a compile error pointing at the union ([errors.md](../../errors.md)). This is what makes "forgetting to handle an error" structurally impossible: the missing arm does not compile.
 
-**Propagation is explicit, never implicit.** There is no `?` and no auto-widening up the call chain ([errors.md](../../errors.md), [assignability](type-representation.md#widening-is-one-directional-and-bounded-to-a-checking-position)). To pass an error to *your* caller you `return` it in a `match` arm — and doing so means the error's type must be a member of *your* declared surface, or it is a compile error telling you to add it. The `or` set of every signature therefore lists exactly the errors that function chose to pass on: nothing leaks in or out silently.
+**Propagation is explicit, never implicit.** There is no `?` and no auto-widening up the call chain ([errors.md](../../errors.md), [assignability](type-representation.md#widening-is-one-directional-and-lives-at-the-assignment-boundary)). To pass an error to *your* caller you `return` it in a `match` arm — and doing so means the error's type must be a member of *your* declared surface, or it is a compile error telling you to add it. The `or` set of every signature therefore lists exactly the errors that function chose to pass on: nothing leaks in or out silently.
 
 ### What never appears in an `or`-surface
 

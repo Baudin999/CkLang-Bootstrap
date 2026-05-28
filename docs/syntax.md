@@ -27,22 +27,29 @@ No overlap. No context disambiguation. As a side effect, this is a free index fo
 - **Patterns**: `match x { _ -> default }`, `User { name, .. } = u`
 - **Type positions**: `List<_>`, `where T is not List<_>`
 
-## Disambiguating `<>` from comparison
+## Disambiguating `<>` from comparison — and the universal turbofish
 
 In *type position*, `List<T>` is unambiguous — comparison operators cannot appear inside types.
 
-In *value position*, `foo<bar>(x)` would be ambiguous: two comparisons, or one generic call? CkLang resolves this by requiring `::` before generic arguments in value position — the same path operator doing its existing job:
+In *value position*, `foo<bar>(x)` would be ambiguous: two comparisons, or one generic call? CkLang resolves this by requiring `::` before generic arguments in value position — the same path operator doing its existing job. Locked 2026-05-28: **turbofish (`::<T>`) is the universal explicit-pin syntax**, accepted uniformly at every value site where the value's own text does not determine its type.
 
 ```
 // Type position — no `::`, no ambiguity
 fn parse_all<T>(input: List<String>) -> List<T> { ... }
 
-// Value position — `::` disambiguates
-xs = parse_all::<Int>(input)
-v  = List::<String>::new()
+// Value position — `::` disambiguates, and is the same form at every site:
+xs = parse_all::<Int>(input)       // generic call
+v  = List::<String>::new()         // generic constructor call
+m  = Maybe::None::<Int>            // payload-free variant reference
+xs = []::<Int>                     // empty list literal
+n  = 8::<u8>                       // fixed-width numeric literal
 ```
 
 If `::` is absent, `<` is comparison. Zero lookahead, zero ambiguity, no new mechanism.
+
+The five surfaces above are the same parser rule — a `Turbofish` CST node attaches at the path segment / literal — and the same type-checker semantics: the turbofish pre-fills the type arguments before any other source. See [inference.md · Turbofish](impl/type-system/inference.md#turbofish-the-universal-explicit-pin).
+
+There is **no** literal-suffix sugar (`8_u8`). The turbofish is the one syntax; sugar is deferred until a load-bearing case justifies it.
 
 ## Method calls and their root form
 

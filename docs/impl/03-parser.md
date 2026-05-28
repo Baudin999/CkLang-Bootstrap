@@ -56,7 +56,7 @@ Most productions decide on the current token. A few need one extra peek:
 | Situation | Why |
 |---|---|
 | `::` after an identifier | Distinguishes a path from a bare identifier in pattern / expression context. |
-| `::<` (turbofish) | Distinguishes generic args from comparison `<` in value position ([../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison)). |
+| `::<` (turbofish) | Distinguishes generic args from comparison `<` in value position ([../syntax.md#disambiguating--from-comparison--and-the-universal-turbofish](../syntax.md#disambiguating--from-comparison--and-the-universal-turbofish)). |
 | `..` in list / record patterns | Spread sigil; distinguishes `[x, ..xs]` from a syntax error after `,`. |
 | `->` after a `)` | Function-return arrow vs. end of expression. |
 | `=>` after a `)` | Lambda body vs. parenthesized expression / function call. |
@@ -178,7 +178,7 @@ This is the parser making an implementation choice (refuse to commit) that defer
 
 A `PathExpr` consumes `Segment (:: Segment)*`, where each segment is `Ident Turbofish?` and `Turbofish` is `:: < TypeExpr (, TypeExpr)* ,? >`. Slice 24 lifted the slice-10 deferral: on `::<` the parser wraps the type-argument list in a `Turbofish` node (containing the leading `Colon2` token plus an inner `GenericArgs` node — the same node kind used for type-position `< TypeExpr,* >`, so the type-argument shape lives in one production) and continues. The lookahead is one non-trivia token (`nth(1) == LAngle` after `Colon2`); a second turbofish without an intervening Ident breaks the path loop and lets outer recovery handle the stray `::<`.
 
-The disambiguation contract from [../syntax.md#disambiguating--from-comparison](../syntax.md#disambiguating--from-comparison) ("if `::` is absent, `<` is comparison") is preserved at the parser layer: type-position `parse_type_path` consumes only `Ident (:: Ident)*` and never enters the turbofish branch, so a `List<T>` reference in a type slot remains unambiguous with no new mechanism.
+The disambiguation contract from [../syntax.md#disambiguating--from-comparison--and-the-universal-turbofish](../syntax.md#disambiguating--from-comparison--and-the-universal-turbofish) ("if `::` is absent, `<` is comparison") is preserved at the parser layer: type-position `parse_type_path` consumes only `Ident (:: Ident)*` and never enters the turbofish branch, so a `List<T>` reference in a type slot remains unambiguous with no new mechanism.
 
 Pattern-position parity (`ConsPattern` head) lands in the same slice — see the slice-13 pattern note below for the lookahead that was lifted in lockstep. Diagnostics reuse the slice-5 codes from `parse_generic_args` (E0019 for a missing type, E0020 for a missing `>`) so the slice introduces no new E-codes.
 

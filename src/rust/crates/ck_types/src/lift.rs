@@ -17,11 +17,36 @@
 //! that span `::` — falls through to the cases above. Cross-module type paths
 //! (`Mod::Type`) are the wider type-position resolution gated on a later slice
 //! (see `docs/impl/resolution/README.md`); TY2 lifts those to [`Ty::Unknown`].
+//!
+//! **TY3 extension — generic-parameter binders.** A path head whose identifier
+//! matches a generic-parameter binder in the surrounding `fn` signature lifts
+//! to [`Ty::Var`], not [`Ty::Unknown`] and not a nominal lookup. The map is
+//! passed as a [`GenericParamMap`]; the empty map (an empty `[]`) recovers
+//! TY2's pre-generics behavior verbatim, so non-generic signatures pay nothing.
 
-use ck_hir::{Interner, ItemRef, ModuleScope};
+use ck_hir::{Interner, ItemRef, ModuleScope, Symbol};
+use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
-use crate::{Primitive, Ty};
+use crate::{Primitive, Ty, TypeVarId};
+
+/// One generic-parameter binder lifted from a `fn`'s [`SyntaxKind::GenericParams`]
+/// node: the interned binder name, the [`TypeVarId`] the signature pass
+/// allocated, and the binder's source span (the secondary-label target for
+/// **E0706**). Stored as a small `Vec` rather than a `HashMap` because most
+/// signatures have zero or one type parameter and linear scan beats a hash
+/// lookup for tiny lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GenericParam {
+    pub name: Symbol,
+    pub var: TypeVarId,
+    pub decl_span: Span,
+}
+
+/// The set of generic-parameter binders visible at a [`TypeRef`] lift site.
+/// A `&[]` slice recovers the non-generic lift path. Constructed by the
+/// signature pass (one map per `fn`); read-only at every lift site.
+pub type GenericParamMap<'a> = &'a [GenericParam];
 
 /// Lift an optional [`TypeRef`] (e.g. a function's `return_type()` or a
 /// `let x: T` annotation) into a [`Ty`]. A missing return type reads `Unit` (the
@@ -33,9 +58,10 @@ pub fn lift_type_ref(
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
+    generics: GenericParamMap<'_>,
 ) -> Ty {
     type_ref.map_or(Ty::Unit, |tr| {
-        lift_required_type_ref(tr, src, scope, interner)
+        lift_required_type_ref(tr, src, scope, interner, generics)
     })
 }
 
@@ -48,15 +74,16 @@ pub fn lift_required_type_ref(
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
+    generics: GenericParamMap<'_>,
 ) -> Ty {
     if type_ref.is_union() {
         let members: Vec<Ty> = type_ref
             .members()
-            .map(|m| lift_type_expr(m.node(), src, scope, interner))
+            .map(|m| lift_type_expr(m.node(), src, scope, interner, generics))
             .collect();
         Ty::union(members)
     } else {
-        lift_type_expr(type_ref.node(), src, scope, interner)
+        lift_type_expr(type_ref.node(), src, scope, interner, generics)
     }
 }
 
@@ -67,6 +94,7 @@ fn lift_type_expr(
     src: &str,
     scope: &ModuleScope,
     interner: &mut Interner,
+    generics: GenericParamMap<'_>,
 ) -> Ty {
     debug_assert_eq!(node.kind, SyntaxKind::TypeExpr);
     let Some(path) = first_node_of_kind(node, SyntaxKind::TypePath) else {
@@ -83,6 +111,17 @@ fn lift_type_expr(
 
     // Generic argument list, if any.
     let generic_args = first_node_of_kind(node, SyntaxKind::GenericArgs);
+
+    // TY3: a path head that names a generic-parameter binder lifts to its
+    // allocated `TypeVarId`. Done before the primitive lookup so a binder named
+    // `Int` (degenerate but legal at this level) still resolves to the binder —
+    // the resolver would catch that shadow at N3 with E03xx; we just respect
+    // the lexically-closest-wins rule.
+    if generic_args.is_none()
+        && let Some(var) = lookup_generic_param(head, interner, generics)
+    {
+        return Ty::Var(var);
+    }
 
     if let Some(ty) = primitive_from_name(head) {
         // A primitive does not accept generic arguments (today's `Int` /
@@ -105,11 +144,25 @@ fn lift_type_expr(
 
     let args: Vec<Ty> = match generic_args {
         Some(args_node) => generic_arg_members(args_node)
-            .map(|m| lift_required_type_ref(m, src, scope, interner))
+            .map(|m| lift_required_type_ref(m, src, scope, interner, generics))
             .collect(),
         None => Vec::new(),
     };
     Ty::nominal(type_id, args)
+}
+
+/// Look up `name` in `generics`. A linear scan suffices: the map is at most a
+/// handful of binders (Rust-style `<T, U>` rarely exceeds two or three).
+fn lookup_generic_param(
+    name: &str,
+    interner: &mut Interner,
+    generics: GenericParamMap<'_>,
+) -> Option<TypeVarId> {
+    if generics.is_empty() {
+        return None;
+    }
+    let sym = interner.intern(name);
+    generics.iter().find(|p| p.name == sym).map(|p| p.var)
 }
 
 /// The built-in spellings TY2 lifts directly, without any nominal lookup. The

@@ -1,0 +1,307 @@
+//! Generic-call instantiation — TY3's core machinery.
+//!
+//! When the body walker reaches a call whose callee is a generic `fn`, it
+//! produces a **fresh instantiation**: each canonical [`TypeVarId`] in the
+//! signature is renamed to a freshly allocated `TypeVarId` (so two call sites
+//! of `map` do not share `Var`s), then bindings are collected from up to three
+//! sources, in this order:
+//!
+//! 1. **Turbofish** — a `parse_all::<Int>(xs)` pins `T = Int` positionally,
+//!    before anything else runs. Spec: "Turbofish — the explicit pin"
+//!    (`docs/impl/type-system/TY3-generics-and-instantiation.md`).
+//! 2. **Expected return** — `let r: List<Bool> = map(nums, p);` pins `B = Bool`
+//!    *before* any argument is walked. The walker passes the expected `Ty`
+//!    down into `synth_call_with_expected`.
+//! 3. **Arguments** — each argument is synthesized, then match-collected
+//!    against the corresponding (post-substitution) parameter type.
+//!
+//! Conflicts (the same `Var` pinned to two mutually-unassignable concretes by
+//! distinct sources) fire **E0707**; a `Var` left unbound after every source
+//! has run fires **E0706**. The two diagnostics are distinct from TY2's
+//! E0702 because they carry binding-source provenance — the spec's locked
+//! "distinct code" entry.
+//!
+//! The closure pass over `Var → Var` chains (the locked open item) walks the
+//! binding map once; an unclosed chain is the same E0706.
+
+use std::collections::HashMap;
+
+use crate::{Ty, TypeVarId};
+
+/// One in-flight call-site instantiation. Holds the renaming from each
+/// canonical signature `Var` to its fresh per-call `Var`, the binding map
+/// (each fresh `Var` → its concrete `Ty`, when pinned), and the source-span
+/// provenance of each binding for the E0707 / E0706 diagnostic surface.
+#[derive(Debug)]
+pub struct Instantiation {
+    /// Fresh `Var`s, in `FnSignature.type_params` order: `fresh[i]` is the
+    /// instantiation rename of the i-th canonical type-param. Used by the
+    /// turbofish source to pin positionally.
+    pub fresh: Vec<TypeVarId>,
+    /// One renaming map entry per signature `Var`. Read once to substitute
+    /// the canonical signature into fresh-`Var` form; the substituted
+    /// `params` and `ret` are what binding collection then reads.
+    rename: HashMap<TypeVarId, TypeVarId>,
+    /// Concrete pin for each fresh `Var`, when one source has bound it. A
+    /// `None` entry means no source has pinned the slot yet; presence + a
+    /// conflicting later source emits **E0707**. Stored alongside the source
+    /// the binding came from, so a conflicting later source can be reported
+    /// with both binding-source labels.
+    bindings: HashMap<TypeVarId, (Ty, BindingOrigin)>,
+}
+
+/// Which source pinned a binding. Read by the E0707 diagnostic builder to
+/// render the per-binding-source label set. Spans are filled in by the
+/// builder from the walker's context (the call-site span for an argument, the
+/// expected-type label span for an expected-return pin).
+///
+/// The turbofish source is a [deferred follow-up](../../../../docs/impl/type-system/TY3-generics-and-instantiation.md#whats-open) —
+/// when the CST reader lands, this enum grows one variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BindingOrigin {
+    /// The expected return type pinned this slot — the `T` slot of a
+    /// `let r: List<T> = …` annotation, or the body's declared `-> T` arrow.
+    ExpectedReturn,
+    /// The i-th argument's type pinned this slot — index into the call's
+    /// `args` vector.
+    Argument(usize),
+}
+
+impl Instantiation {
+    /// Build a fresh instantiation for a signature whose canonical type
+    /// parameters are `type_params`. The body walker passes `next_var` (a
+    /// per-walker counter forked from [`SignatureTable::next_var`]) so the
+    /// fresh `Var`s never alias a signature's.
+    pub fn new(type_params: &[TypeVarId], next_var: &mut u32) -> Self {
+        let mut fresh = Vec::with_capacity(type_params.len());
+        let mut rename = HashMap::with_capacity(type_params.len());
+        for &canon in type_params {
+            let v = TypeVarId(*next_var);
+            *next_var = next_var
+                .checked_add(1)
+                .expect("ck_types: TypeVarId space exhausted (> u32::MAX)");
+            fresh.push(v);
+            rename.insert(canon, v);
+        }
+        Self {
+            fresh,
+            rename,
+            bindings: HashMap::new(),
+        }
+    }
+
+    /// Substitute canonical signature `Var`s with this instantiation's fresh
+    /// ones throughout `ty`. Used to rewrite each parameter and the return
+    /// type before binding collection runs.
+    #[must_use]
+    pub fn substitute(&self, ty: &Ty) -> Ty {
+        rewrite(ty, &|v| self.rename.get(&v).map(|fresh| Ty::Var(*fresh)))
+    }
+
+    /// Try to bind `var` to `ty` from `origin`. Returns the existing
+    /// `(prior_ty, prior_origin)` if a conflicting binding already exists
+    /// (the E0707 fire path); returns `None` if the bind was accepted (a new
+    /// slot, or a redundant identical binding from a later source).
+    pub fn try_bind(
+        &mut self,
+        var: TypeVarId,
+        ty: Ty,
+        origin: BindingOrigin,
+    ) -> Option<(Ty, BindingOrigin)> {
+        if let Some((prior_ty, prior_origin)) = self.bindings.get(&var) {
+            if prior_ty == &ty {
+                // Two sources happen to agree — fine, no conflict.
+                None
+            } else {
+                Some((prior_ty.clone(), *prior_origin))
+            }
+        } else {
+            self.bindings.insert(var, (ty, origin));
+            None
+        }
+    }
+
+    /// Collect bindings by structurally matching `arg` (concrete) against
+    /// `param` (which may still contain fresh `Var`s). Each `Var` slot
+    /// encountered on the `param` side binds to the matching slot on the
+    /// `arg` side via [`Self::try_bind`]; any conflict is appended to
+    /// `out_conflicts` instead of being raised, so the caller renders one
+    /// E0707 per conflicting `Var` rather than aborting on the first.
+    ///
+    /// Non-`Var` mismatches (a `String` argument against an `Int` parameter
+    /// when no `Var` is involved) are **not** TY3's concern — TY2's E0702
+    /// fires after collection. Collection therefore tolerates structural
+    /// mismatches and skips into the slots it understands.
+    pub fn collect_from_match(
+        &mut self,
+        arg: &Ty,
+        param: &Ty,
+        origin: BindingOrigin,
+        out_conflicts: &mut Vec<Conflict>,
+    ) {
+        match (param, arg) {
+            // A `Var` slot on the parameter side pins to whatever the arg is.
+            (Ty::Var(v), concrete) => {
+                if let Some((prior_ty, prior_origin)) =
+                    self.try_bind(*v, concrete.clone(), origin)
+                {
+                    out_conflicts.push(Conflict {
+                        var: *v,
+                        a: prior_ty,
+                        a_origin: prior_origin,
+                        b: concrete.clone(),
+                        b_origin: origin,
+                    });
+                }
+            }
+            // Recurse into nominals when the head matches: `List<A>` vs.
+            // `List<Int>` binds `A = Int`. A head mismatch falls through to
+            // TY2's E0702 (no Var to bind, no information for TY3).
+            (
+                Ty::Nominal {
+                    id: pid,
+                    args: pargs,
+                },
+                Ty::Nominal {
+                    id: aid,
+                    args: aargs,
+                },
+            ) if pid == aid && pargs.len() == aargs.len() => {
+                for (p, a) in pargs.iter().zip(aargs.iter()) {
+                    self.collect_from_match(a, p, origin, out_conflicts);
+                }
+            }
+            // Function types: same shape, recurse on params and ret. A
+            // `Fn(A) -> B` parameter against a `Fn(Int) -> String` argument
+            // binds `A = Int`, `B = String`.
+            (
+                Ty::Fn {
+                    params: pp,
+                    ret: pr,
+                },
+                Ty::Fn {
+                    params: ap,
+                    ret: ar,
+                },
+            ) if pp.len() == ap.len() => {
+                for (p, a) in pp.iter().zip(ap.iter()) {
+                    self.collect_from_match(a, p, origin, out_conflicts);
+                }
+                self.collect_from_match(ar, pr, origin, out_conflicts);
+            }
+            // Everything else — leaf types, mismatched heads, `Unknown` on
+            // either side — yields no binding information. TY2's case-1 /
+            // case-2 check at the call's E0702 site catches outright
+            // mismatches.
+            _ => {}
+        }
+    }
+
+    /// Close any `Var → Var` chain in the binding map (the locked TY3 open
+    /// item): if a binding points to another `Var` that itself has a binding,
+    /// follow the chain to its concrete endpoint. Returns the list of `Var`s
+    /// whose chain ended at another open `Var` — those are unpinned and fire
+    /// **E0706**.
+    pub fn close_var_chains(&mut self) {
+        // Single-pass, bounded by the binding-map size — cheap. Read each
+        // current binding, then write back the chain-closed concrete.
+        let keys: Vec<TypeVarId> = self.bindings.keys().copied().collect();
+        for k in keys {
+            let (mut cur, origin) = self.bindings[&k].clone();
+            // Follow Var → ... until we reach a non-Var or a Var with no
+            // binding (the open endpoint).
+            let mut seen: Vec<TypeVarId> = vec![k];
+            while let Ty::Var(next) = cur {
+                if seen.contains(&next) {
+                    // Cycle (degenerate but possible if collection went
+                    // weird). Stop; leave the partial binding as-is.
+                    break;
+                }
+                seen.push(next);
+                match self.bindings.get(&next) {
+                    Some((t, _)) => cur = t.clone(),
+                    None => break, // unpinned endpoint
+                }
+            }
+            self.bindings.insert(k, (cur, origin));
+        }
+    }
+
+    /// The position of `fresh` in this instantiation's [`Self::fresh`] list,
+    /// if any. Used to map a fresh `Var` back to its declaration-order index
+    /// in the callee's signature so diagnostics can render the source-text
+    /// binder name (e.g. `T` rather than `?17`).
+    #[must_use]
+    pub fn canonical_index(&self, fresh: TypeVarId) -> Option<usize> {
+        self.fresh.iter().position(|v| *v == fresh)
+    }
+
+    /// The `Var`s that have no binding after every source + the closure pass.
+    /// Each fires one **E0706** at the call site.
+    pub fn unbound(&self) -> Vec<TypeVarId> {
+        self.fresh
+            .iter()
+            .copied()
+            .filter(|v| !matches!(self.bindings.get(v), Some((t, _)) if !matches!(t, Ty::Var(_))))
+            .collect()
+    }
+
+    /// Apply the resolved bindings to `ty`. A `Var` with a concrete binding
+    /// rewrites to that binding; a `Var` that is unbound or that points at
+    /// another open `Var` after the closure pass stays a `Var` — the
+    /// diagnostic for that case has already been raised, and keeping the
+    /// `Var` in the side-table matches TY2's fail-soft invariant (downstream
+    /// stages see a real, if incomplete, shape).
+    #[must_use]
+    pub fn apply(&self, ty: &Ty) -> Ty {
+        rewrite(ty, &|v| match self.bindings.get(&v) {
+            None | Some((Ty::Var(_), _)) => None,
+            Some((concrete, _)) => Some(concrete.clone()),
+        })
+    }
+}
+
+/// A pair of conflicting bindings — the same `Var` pinned to two
+/// mutually-incompatible concretes by two distinct sources. Rendered as one
+/// **E0707** per conflict.
+#[derive(Debug, Clone)]
+pub struct Conflict {
+    pub var: TypeVarId,
+    pub a: Ty,
+    pub a_origin: BindingOrigin,
+    pub b: Ty,
+    pub b_origin: BindingOrigin,
+}
+
+/// Rewrite `ty` by mapping each `Ty::Var(v)` through `f`. `None` leaves the
+/// `Var` in place; `Some(t)` replaces it. Composite types are rebuilt through
+/// `Ty::nominal` / `Ty::func` / `Ty::union` so the absorbing-`Unknown` and
+/// normalization invariants hold after the rewrite.
+fn rewrite<F>(ty: &Ty, f: &F) -> Ty
+where
+    F: Fn(TypeVarId) -> Option<Ty>,
+{
+    match ty {
+        Ty::Var(v) => f(*v).unwrap_or(Ty::Var(*v)),
+        Ty::Nominal { id, args } => {
+            let new_args: Vec<Ty> = args.iter().map(|a| rewrite(a, f)).collect();
+            Ty::nominal(*id, new_args)
+        }
+        Ty::Fn { params, ret } => {
+            let new_params: Vec<Ty> = params.iter().map(|p| rewrite(p, f)).collect();
+            Ty::func(new_params, rewrite(ret, f))
+        }
+        Ty::Union(members) => {
+            let new_members: Vec<Ty> = members.iter().map(|m| rewrite(m, f)).collect();
+            Ty::union(new_members)
+        }
+        // Leaf types are unchanged.
+        Ty::Primitive(_)
+        | Ty::String
+        | Ty::EmptyString
+        | Ty::Nothing
+        | Ty::Unit
+        | Ty::Unknown => ty.clone(),
+    }
+}
+

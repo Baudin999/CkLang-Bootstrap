@@ -76,6 +76,23 @@ impl<'a> crate::ast::FnDecl<'a> {
             .map(Param)
     }
 
+    /// The generic-parameter binders this fn introduces, in declaration order.
+    /// `fn map<A, B>(…)` yields `A` then `B`; a non-generic `fn f(…)` yields
+    /// none. Each [`NameToken`] points at one direct `Ident` token inside the
+    /// fn's [`SyntaxKind::GenericParams`] node — the slot the parser
+    /// (`ck_parser::parse_generic_params`) reserves. Slice TY3.
+    pub fn generic_params(&self) -> impl Iterator<Item = NameToken> + '_ {
+        node_of_kind(self.node(), SyntaxKind::GenericParams)
+            .into_iter()
+            .flat_map(|n| n.children.iter())
+            .filter_map(|child| match child {
+                SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+                    Some(NameToken { span: t.span })
+                }
+                _ => None,
+            })
+    }
+
     /// The function's body block, or `None` if the declaration is malformed
     /// (the parser already diagnosed a missing body).
     #[must_use]

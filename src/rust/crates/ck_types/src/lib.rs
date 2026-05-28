@@ -28,13 +28,14 @@ use ck_hir::{Interner, TypeId};
 use std::fmt;
 
 mod lift;
-pub use lift::{lift_required_type_ref, lift_type_ref};
+pub use lift::{GenericParam, GenericParamMap, lift_required_type_ref, lift_type_ref};
 
 mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
 mod check;
 mod diag;
+mod instantiate;
 pub use check::{TypeckResults, check_fn_body};
 
 mod driver;

@@ -46,7 +46,8 @@ This framing is the reason there is no variance to reason about. The classic var
 `Maybe::None` uses no `T`, so it lowers to a **non-generic** record shared by every `Maybe<T>`. Consequences:
 
 - A bare `Maybe::None` value has type `Maybe::None` — *not* `Maybe<?>`. `let x = Maybe::None;` needs no annotation and infers no `T`.
-- `Maybe::None` is a member of `Maybe<Int>`, of `Maybe<String>`, of every `Maybe<_>`. It flows into any of them; **the `T` comes from the expected type at the boundary, never from the value** (see [inference.md](inference.md#generic-arguments)).
+- `Maybe::None` is a member of `Maybe<Int>`, of `Maybe<String>`, of every `Maybe<_>`. It flows into any of them via **case 2 of `assignable`** (tag membership) — no inference, no checking-mode propagation, just the same one-step lookup every other variant-into-union case uses. `let m: Maybe<Int> = Maybe::None;` types because `assignable(Maybe::None, Maybe<Int>)` is true by tag membership; nothing is "pulled inward" from the `Maybe<Int>` slot.
+- When tag-membership cannot pin a `T` because the slot is itself generic-open (`fn use_any<T>(m: Maybe<T>)` called with `Maybe::None`), the value site pins via [turbofish](inference.md#turbofish-the-universal-explicit-pin): `Maybe::None::<Int>`. There is no implicit "infer T from somewhere else" mechanism.
 - The `is` predicate reads off membership: `Maybe::None is Maybe<_>` is `true`; `Maybe::None is Maybe<Int>` is `true`; `Maybe::Some<Int> is Maybe<String>` is `false` (distinct tag sets); `Int is Maybe<_>` is `false`.
 
 ## Union normalization
@@ -76,14 +77,16 @@ Everything outside these four is **not assignable** and is a compile error (`E07
 - **No variance.** `List<Cat>` is not assignable to `List<Animal>` even though `Cat` is assignable to `Animal` when `Animal` is a union containing `Cat`. Containers are invariant in their type arguments.
 - **No numeric coercion.** `i32` is not assignable to `i64`; the cast is explicit ([type_primitives.md](../../stdlib/type_primitives.md), spelling pending).
 
-### Widening is one-directional and bounded to a checking position
+### Widening is one-directional and lives at the assignment boundary
 
-Tag membership (case 2) is *widening*: a value flows **up** from a tag to its union, only where an expected union type is in hand (a checking-mode position — see [inference.md](inference.md)). There is no path **down** from a union to a tag except `match` / `Assert::guard` narrowing ([errors-and-narrowing.md](errors-and-narrowing.md)). And widening never chains into auto-propagation: a returned error widening into a local `or`-union is assignment, not the `?`-style float-up that [errors.md](../../errors.md) forbids — propagation is always an explicit re-return in a `match` arm.
+Tag membership (case 2) is *widening*: a value flows **up** from a tag to its union at the assignment boundary — `let x: Maybe<Int> = Maybe::None;`, a return statement, an argument-vs-parameter assertion. The check is the disjunction in [`assignable`](#the-assignability-relation); there is no "checking-mode walk" that pulls types inward to make a body synthesize differently. The synth produces the tag's type; the boundary tests membership; either it passes or it fails.
+
+There is no path **down** from a union to a tag except `match` / `Assert::guard` narrowing ([errors-and-narrowing.md](errors-and-narrowing.md)). And widening never chains into auto-propagation: a returned error widening into a local `or`-union is assignment, not the `?`-style float-up that [errors.md](../../errors.md) forbids — propagation is always an explicit re-return in a `match` arm.
 
 ## Numeric types and literals
 
-- **`Int` is the default integer.** A literal with no contextual type infers `Int` (`let x = 42`). Its concrete width (`i32` vs `i64`, leaning `i64`) is pending the stdlib pass ([type_primitives.md](../../stdlib/type_primitives.md)); the checker treats `Int` as a distinct `Ty` that the width decision later pins.
-- **A literal checks against an expected width.** In a checking position with expected type `u16`, the literal `8080` is a `u16` (range-checked at compile time); with no expected type it is `Int`.
+- **`Int` and `Float` are the defaults.** A bare integer literal always synthesizes to `Int` (`let x = 42` ⇒ `x : Int`); a bare floating-point literal always synthesizes to `F64`. There is **no width-narrowing-as-inference**: the surrounding context cannot reach into the literal to pin a different width. The locked synthesis-only inference ([inference.md](inference.md#the-one-mode)) makes this explicit.
+- **Fixed widths via turbofish.** To produce a fixed-width value, the user writes a turbofish at the literal site: `8::<u8>`, `42::<i32>`, `3.14::<f32>`. This is the [universal explicit-pin syntax](inference.md#turbofish-the-universal-explicit-pin), the same one used at variant refs and empty literals. A range-check fires when the literal value cannot represent the ascribed width (`300::<u8>` — diagnostic code lands with the first numeric-turbofish fixture).
 - **Arithmetic result types are computed here; overflow is not checked here.** `a + b` on `i64` has type `i64`. Whether the addition *overflows* is a [runtime trap](README.md#the-deferred-walls) (raises an `IntegerOverflow` — ordinary `data IntegerOverflow composes Error`), not a typing question. The checker assigns the result type and moves on.
 
 ## Worked examples

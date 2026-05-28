@@ -17,6 +17,13 @@
 //! sentinel), keeping diagnostics quiet until those slices land. See
 //! [TY2's "What's open" entry on lazy vs eager signature
 //! caching](../../../../docs/impl/type-system/TY2-bidirectional-core.md#whats-open).
+//!
+//! **TY3 extension — generic parameters.** A `fn map<A, B>(…)` allocates one
+//! [`TypeVarId`] per binder in declaration order; the [`FnSignature`] records
+//! the list, and parameter / return types lift with the binder map so a path
+//! head named `A` becomes [`Ty::Var`] instead of falling through to the
+//! nominal lookup. A non-generic `fn` allocates zero `TypeVarId`s and its
+//! signature carries an empty `type_params` list — pre-TY3 behavior verbatim.
 
 use std::collections::HashMap;
 
@@ -24,17 +31,33 @@ use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_resolve::ProjectModuleTable;
 use ck_syntax::{DeclHead, NameToken, SyntaxNode, child_nodes};
 
-use crate::Ty;
-use crate::lift::lift_type_ref;
+use crate::lift::{GenericParam, lift_type_ref};
+use crate::{Ty, TypeVarId};
 
-/// One function's lifted signature: parameter types in order plus the return.
-/// A function declared `-> Ret` lifts `ret` from its `return_type()`; a
-/// function declared without a `-> Ret` clause reads `Unit` (the implicit-
-/// `Unit` rule from `docs/syntax.md#statements`).
+/// One function's lifted signature: parameter types in order, the return type,
+/// and the generic-parameter binders allocated by this pass. A non-generic
+/// `fn` carries an empty `type_params` list.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FnSignature {
     pub params: Vec<Ty>,
     pub ret: Ty,
+    /// One entry per generic-parameter binder, in declaration order. Each
+    /// carries the binder's interned name, its allocated [`TypeVarId`], and
+    /// the binder's source span (the secondary-label target for **E0706**).
+    /// The body walker instantiates a generic call by allocating one
+    /// **fresh** `TypeVarId` per entry (renaming) and substituting into
+    /// `params` / `ret` before argument-vs-parameter collection — see
+    /// [TY3's binding collection](../../../../docs/impl/type-system/TY3-generics-and-instantiation.md).
+    pub type_params: Vec<crate::lift::GenericParam>,
+}
+
+impl FnSignature {
+    /// Just the [`TypeVarId`]s of `type_params`, in declaration order — the
+    /// shape `Instantiation::new` reads.
+    #[must_use]
+    pub fn type_param_vars(&self) -> Vec<TypeVarId> {
+        self.type_params.iter().map(|p| p.var).collect()
+    }
 }
 
 /// The project-global signature cache. Read-only after [`lift_signatures`]
@@ -42,6 +65,11 @@ pub struct FnSignature {
 #[derive(Default, Debug)]
 pub struct SignatureTable {
     fns: HashMap<FnId, FnSignature>,
+    /// The first [`TypeVarId`] not allocated by [`lift_signatures`]. The body
+    /// walker forks its per-call instantiation counter from this value so
+    /// fresh instantiation `Var`s do not collide with the ones in any
+    /// signature. Read-only after the lift returns.
+    next_var: u32,
 }
 
 impl SignatureTable {
@@ -58,6 +86,14 @@ impl SignatureTable {
     #[must_use]
     pub fn fn_signature(&self, id: FnId) -> Option<&FnSignature> {
         self.fns.get(&id)
+    }
+
+    /// The first [`TypeVarId`] index not allocated by the signature pass. The
+    /// body walker uses this as the seed for its per-call instantiation
+    /// counter — guaranteeing fresh `Var`s never alias a signature's.
+    #[must_use]
+    pub fn next_var(&self) -> u32 {
+        self.next_var
     }
 
     /// Number of fn signatures cached.
@@ -86,6 +122,12 @@ pub struct ParsedModule<'a> {
 /// Walk every page's top-level declarations and lift each [`FnId`]'s signature.
 /// The first encounter of a given `FnId` wins (the header-impl merge in
 /// `ck_resolve` already verified the two declarations agree, slice N5).
+///
+/// The shared `next_var` counter is threaded through every signature lift so
+/// `TypeVarId`s allocated for distinct fns never collide. The body walker
+/// re-uses the same counter via the [`TypeVarAllocator`] in `check.rs` when it
+/// instantiates a call, so instantiation `Var`s never collide with signature
+/// `Var`s.
 #[must_use]
 pub fn lift_signatures<'a>(
     pages: impl IntoIterator<Item = ParsedModule<'a>>,
@@ -141,12 +183,39 @@ fn lift_fn_signature(
         // the two would lift to the same `Ty` either way.
         return;
     }
+
+    // Allocate one `TypeVarId` per generic-parameter binder, in declaration
+    // order. The map is consulted by `lift_type_ref` so a parameter or return
+    // type that names a binder resolves to `Ty::Var` instead of falling
+    // through to the nominal lookup (and thence `Unknown`).
+    let mut binders: Vec<GenericParam> = Vec::new();
+    for binder in fn_decl.generic_params() {
+        let sym = interner.intern(binder.text(src));
+        let var = TypeVarId(table.next_var);
+        table.next_var = table
+            .next_var
+            .checked_add(1)
+            .expect("ck_types: TypeVarId space exhausted (> u32::MAX)");
+        binders.push(GenericParam {
+            name: sym,
+            var,
+            decl_span: binder.span,
+        });
+    }
+
     let params: Vec<Ty> = fn_decl
         .params()
-        .map(|p| lift_type_ref(p.ty(), src, scope, interner))
+        .map(|p| lift_type_ref(p.ty(), src, scope, interner, &binders))
         .collect();
-    let ret = lift_type_ref(fn_decl.return_type(), src, scope, interner);
-    table.fns.insert(id, FnSignature { params, ret });
+    let ret = lift_type_ref(fn_decl.return_type(), src, scope, interner, &binders);
+    table.fns.insert(
+        id,
+        FnSignature {
+            params,
+            ret,
+            type_params: binders,
+        },
+    );
 }
 
 /// Resolve a fn name token to its [`FnId`] via the module scope.

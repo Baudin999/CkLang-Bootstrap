@@ -55,7 +55,7 @@ Goldens: `match_missing_variant.cktest`, `match_narrows_binding.cktest`, `assert
 
 ### One walk, one narrowed environment
 
-The narrowing recognizer extends a per-arm / per-branch local environment that downstream checks consult. Concretely: a `match` arm types its body **with a narrowed `LocalId → Ty` map** layered over the surrounding map; an `Assert::guard` types every statement *after* it with a similar layer. The data structure is the natural one for bidirectional checking — an arena of layered maps, lookups walk innermost-first — and is the [persistent context](inference.md#two-modes) the bidirectional walk already threads.
+The narrowing recognizer extends a per-arm / per-branch local environment that downstream checks consult. Concretely: a `match` arm types its body **with a narrowed `LocalId → Ty` map** layered over the surrounding map; an `Assert::guard` types every statement *after* it with a similar layer. The data structure is the natural one for bidirectional checking — an arena of layered maps, lookups walk innermost-first — and is the [persistent context](inference.md#the-one-mode) the bidirectional walk already threads.
 
 ### Maranget for list patterns; tag-set for unions
 
