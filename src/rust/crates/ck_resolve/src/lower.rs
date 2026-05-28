@@ -17,11 +17,13 @@
 //! [`crate::bodies`]) already resolved every reference, keyed by its head-name
 //! span; lowering looks each up and hangs it on the `Ref` node.
 
-use ck_hir::{Body, BodyBuilder, ExprId, ExprKind, Lit, LocalId, Resolution, Stmt, StmtKind};
+use ck_hir::{
+    BinOp, Body, BodyBuilder, ExprId, ExprKind, Lit, LocalId, Resolution, Stmt, StmtKind, UnOp,
+};
 use ck_span::Span;
 use ck_syntax::{
-    CallExpr, LetStmt, LiteralExpr, ParenExpr, Pat, PathExpr, SyntaxKind, SyntaxNode, child_nodes,
-    classify_pat,
+    CallExpr, LetStmt, LiteralExpr, ParenExpr, Pat, PathExpr, SyntaxChild, SyntaxKind, SyntaxNode,
+    child_nodes, classify_pat,
 };
 
 use crate::bodies::ResolvedBody;
@@ -63,12 +65,60 @@ impl Lowering<'_> {
                 self.builder.alloc(ExprKind::Ref(res), span)
             }
             SyntaxKind::CallExpr => self.lower_call(node, span),
+            SyntaxKind::BinaryExpr => self.lower_binary(node, span),
+            SyntaxKind::UnaryExpr => self.lower_unary(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
             // A grouping node carries no meaning of its own — unwrap one level.
             SyntaxKind::ParenExpr => match ParenExpr::from_node(node).and_then(|p| p.inner()) {
                 Some(inner) => self.lower_expr(inner),
                 None => self.builder.alloc(ExprKind::Unsupported, span),
             },
+            _ => self.builder.alloc(ExprKind::Unsupported, span),
+        }
+    }
+
+    /// Lower a `BinaryExpr` (`lhs op rhs`). The parser's Pratt loop emits the
+    /// shape `[lhs_node, op_token, rhs_node]` (see `ck_parser::expr`), so we
+    /// read the two child nodes and find the operator token between them.
+    /// An unrecognized operator (only logical `&&`/`||` today — parser still
+    /// gates them on E0047) falls through to `Unsupported`.
+    fn lower_binary(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let mut nodes = child_nodes(node);
+        let lhs_node = nodes.next();
+        let rhs_node = nodes.next();
+        let op_tok = node
+            .children
+            .iter()
+            .find_map(|c| match c {
+                SyntaxChild::Token(t) => bin_op_of_token(t.kind).map(|op| (op, t.kind)),
+                SyntaxChild::Node(_) => None,
+            })
+            .map(|(op, _)| op);
+        match (lhs_node, rhs_node, op_tok) {
+            (Some(l), Some(r), Some(op)) => {
+                let lhs = self.lower_expr(l);
+                let rhs = self.lower_expr(r);
+                self.builder
+                    .alloc(ExprKind::BinaryOp { op, lhs, rhs }, span)
+            }
+            _ => self.builder.alloc(ExprKind::Unsupported, span),
+        }
+    }
+
+    /// Lower a `UnaryExpr` (`op operand`). Today the only token the parser
+    /// wraps as a unary is prefix `-` (boolean `not` is parser-gated on
+    /// E0047).
+    fn lower_unary(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let op_tok = node.children.iter().find_map(|c| match c {
+            SyntaxChild::Token(t) => un_op_of_token(t.kind),
+            SyntaxChild::Node(_) => None,
+        });
+        let operand_node = child_nodes(node).next();
+        match (op_tok, operand_node) {
+            (Some(op), Some(inner)) => {
+                let operand = self.lower_expr(inner);
+                self.builder.alloc(ExprKind::UnaryOp { op, operand }, span)
+            }
             _ => self.builder.alloc(ExprKind::Unsupported, span),
         }
     }
@@ -162,6 +212,37 @@ fn lit_of_token(kind: SyntaxKind) -> Option<Lit> {
         SyntaxKind::StringLit => Lit::Str,
         SyntaxKind::CharLit => Lit::Char,
         SyntaxKind::TrueKw | SyntaxKind::FalseKw => Lit::Bool,
+        _ => return None,
+    })
+}
+
+/// Map an operator token kind to its HIR [`BinOp`]; `None` for a non-operator.
+/// `..` / `..=` are operator tokens too, but the parser wraps them under
+/// `RangeExpr` (a distinct node kind) rather than `BinaryExpr`, so they never
+/// reach this matcher.
+fn bin_op_of_token(kind: SyntaxKind) -> Option<BinOp> {
+    Some(match kind {
+        SyntaxKind::Plus => BinOp::Add,
+        SyntaxKind::Minus => BinOp::Sub,
+        SyntaxKind::Star => BinOp::Mul,
+        SyntaxKind::Slash => BinOp::Div,
+        SyntaxKind::Percent => BinOp::Mod,
+        SyntaxKind::EqEq => BinOp::Eq,
+        SyntaxKind::BangEq => BinOp::Ne,
+        SyntaxKind::LAngle => BinOp::Lt,
+        SyntaxKind::LAngleEq => BinOp::Le,
+        SyntaxKind::RAngle => BinOp::Gt,
+        SyntaxKind::RAngleEq => BinOp::Ge,
+        _ => return None,
+    })
+}
+
+/// Map a prefix-token kind to its HIR [`UnOp`]; `None` for a non-prefix.
+/// Today only `-` (numeric negation); boolean `not` is parser-gated on E0047
+/// (precedence undecided).
+fn un_op_of_token(kind: SyntaxKind) -> Option<UnOp> {
+    Some(match kind {
+        SyntaxKind::Minus => UnOp::Neg,
         _ => return None,
     })
 }
@@ -285,6 +366,70 @@ mod tests {
         let tail = tail.expect("trailing if-expr");
         assert_eq!(body.expr(tail).kind, ExprKind::Unsupported);
         assert!(body.expr(tail).span.start < body.expr(tail).span.end);
+    }
+
+    #[test]
+    fn lowers_arithmetic_binary_op() {
+        // `1 + 2` — the BinaryExpr wraps two literal operands under a Plus token.
+        let body = lower_first_fn("mod M\nfn f() -> Int { 1 + 2 }\n");
+        let (_, tail) = root_block(&body);
+        let ExprKind::BinaryOp { op, lhs, rhs } = body.expr(tail.expect("tail")).kind else {
+            panic!("expected BinaryOp, got {:?}", body.expr(tail.unwrap()).kind);
+        };
+        assert_eq!(op, ck_hir::BinOp::Add);
+        assert_eq!(body.expr(lhs).kind, ExprKind::Lit(Lit::Int));
+        assert_eq!(body.expr(rhs).kind, ExprKind::Lit(Lit::Int));
+    }
+
+    #[test]
+    fn lowers_each_comparison_op() {
+        // One fixture per operator keeps a regression visible to whichever
+        // operator the lowering breaks.
+        let cases = [
+            ("==", ck_hir::BinOp::Eq),
+            ("!=", ck_hir::BinOp::Ne),
+            ("<", ck_hir::BinOp::Lt),
+            ("<=", ck_hir::BinOp::Le),
+            (">", ck_hir::BinOp::Gt),
+            (">=", ck_hir::BinOp::Ge),
+        ];
+        for (src_op, expected) in cases {
+            let src = format!("mod M\nfn f() -> Int {{ 1 {src_op} 2 }}\n");
+            let body = lower_first_fn(&src);
+            let (_, tail) = root_block(&body);
+            let ExprKind::BinaryOp { op, .. } = body.expr(tail.expect("tail")).kind else {
+                panic!("expected BinaryOp for `{src_op}`");
+            };
+            assert_eq!(op, expected, "operator `{src_op}` lowered to wrong BinOp");
+        }
+    }
+
+    #[test]
+    fn lowers_unary_negation() {
+        // `-5` wraps the literal in a UnaryExpr with Minus token.
+        let body = lower_first_fn("mod M\nfn f() -> Int { -5 }\n");
+        let (_, tail) = root_block(&body);
+        let ExprKind::UnaryOp { op, operand } = body.expr(tail.expect("tail")).kind else {
+            panic!("expected UnaryOp, got {:?}", body.expr(tail.unwrap()).kind);
+        };
+        assert_eq!(op, ck_hir::UnOp::Neg);
+        assert_eq!(body.expr(operand).kind, ExprKind::Lit(Lit::Int));
+    }
+
+    #[test]
+    fn lowers_nested_arithmetic_with_correct_precedence() {
+        // `1 + 2 * 3` — precedence is the parser's job; we just check the
+        // shape: outer Add with rhs being a Mul.
+        let body = lower_first_fn("mod M\nfn f() -> Int { 1 + 2 * 3 }\n");
+        let (_, tail) = root_block(&body);
+        let ExprKind::BinaryOp { op, rhs, .. } = body.expr(tail.expect("tail")).kind else {
+            panic!("expected outer BinaryOp");
+        };
+        assert_eq!(op, ck_hir::BinOp::Add);
+        let ExprKind::BinaryOp { op: inner, .. } = body.expr(rhs).kind else {
+            panic!("expected nested BinaryOp on rhs");
+        };
+        assert_eq!(inner, ck_hir::BinOp::Mul);
     }
 
     #[test]

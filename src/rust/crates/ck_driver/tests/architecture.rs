@@ -38,6 +38,7 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_load",
             "ck_parser",
             "ck_resolve",
+            "ck_rt",
             "ck_span",
             "ck_syntax",
             "ck_types",
@@ -47,15 +48,17 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ("ck_diag", &["ck_span"]),
     // Standalone docs-tree link gate; std-only, no workspace deps by design.
     ("ck_docs_linkchecker", &[]),
-    // The driver hosts `ck --interactive` and (post-N8) resolves `spawn <Name>`
-    // against a loaded module's symbol table before asking ck_rt to spawn — so
-    // it now depends on the front-end (lex/parse/syntax) and on ck_resolve +
-    // ck_hir to project a single `.ck` file into a ModuleScope the REPL queries.
+    // The driver hosts `ck --interactive` and resolves both `spawn <Name>`
+    // (N8 actor lookup) and `run <test>` (R1: lower a `test fn` body to HIR
+    // and run it through ck_eval) against a loaded module's symbol table
+    // before asking ck_rt to spawn. The front-end (lex/parse/syntax),
+    // ck_resolve + ck_hir, and ck_eval are all driven from here.
     (
         "ck_driver",
         &[
             "ck_cktest",
             "ck_diag",
+            "ck_eval",
             "ck_hir",
             "ck_lex",
             "ck_parser",
@@ -66,7 +69,13 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
         ],
     ),
     ("ck_effects", &["ck_diag", "ck_hir", "ck_span"]),
-    ("ck_eval", &["ck_diag", "ck_hir", "ck_span"]),
+    // Order 2 (R1 executor-core): the tree-walker consumes lowered HIR
+    // (`ck_hir::Body`), reads literal source text via the interner, recognises
+    // the ambient `Assert::*` ops the resolver registered
+    // (`ck_resolve::BuiltinAssert`), and pushes meta events into the floor via
+    // the actor context (`ck_rt::ActorCtx`). See
+    // docs/impl/runtime/R1-executor-core.md.
+    ("ck_eval", &["ck_hir", "ck_resolve", "ck_rt", "ck_span"]),
     // Tiny stdin->stdout syntax-highlighting helper spawned by the
     // bootstrap CkEditor; lexer-only, so it depends on nothing past ck_lex.
     ("ck_highlight", &["ck_lex", "ck_span"]),
@@ -94,12 +103,13 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
         ],
     ),
     ("ck_resolve", &["ck_diag", "ck_hir", "ck_span", "ck_syntax"]),
-    // The runtime floor (order 1): root supervisor, single-carrier event loop,
-    // safe arena, MetaStream, RuntimeState. std-only by design — it spawns a
-    // built-in behavior, not an evaluated `test fn`, so it has no front-end deps
-    // yet; behavior evaluation (order 2) adds ck_hir via ck_eval. See
-    // docs/impl/runtime/substrate-and-supervisor.md.
-    ("ck_rt", &[]),
+    // The runtime floor: root supervisor, single-carrier event loop, safe arena,
+    // MetaStream, RuntimeState. Order 1 was std-only; order 2 (R1 executor-core)
+    // adds the AssertEvaluated / test-lifecycle event variants whose `site`
+    // field carries a source `Span` — hence the ck_span edge. Behavior
+    // evaluation still lives a layer up in ck_eval (which depends on both ck_rt
+    // and ck_hir). See docs/impl/runtime/R1-executor-core.md.
+    ("ck_rt", &["ck_span"]),
     ("ck_span", &[]),
     ("ck_syntax", &["ck_lex", "ck_span"]),
     // TY2 (the bidirectional core) lifts CST type positions, walks lowered

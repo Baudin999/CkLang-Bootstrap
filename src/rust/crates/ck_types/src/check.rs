@@ -197,6 +197,20 @@ impl Walker<'_> {
             ExprKind::Lit(lit) => self.synth_lit(*lit, expr.span),
             ExprKind::Ref(res) => self.synth_ref(*res),
             ExprKind::Call { callee, args } => self.synth_call(*callee, args, expr.span),
+            ExprKind::BinaryOp { lhs, rhs, .. } => {
+                // TY2 records totality only; operator typing (numeric vs
+                // comparison vs trait-dispatched) is TY3/TY4 work
+                // (`docs/impl/type-system/TY4-constraints-and-coherence.md`).
+                // Synth the operands so the side-table stays total, then leave
+                // the result `Unknown` for the later slices to fill in.
+                self.synth(*lhs);
+                self.synth(*rhs);
+                Ty::Unknown
+            }
+            ExprKind::UnaryOp { operand, .. } => {
+                self.synth(*operand);
+                Ty::Unknown
+            }
             ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail),
             ExprKind::Unsupported => Ty::Unknown,
         }

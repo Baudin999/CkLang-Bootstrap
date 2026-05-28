@@ -16,6 +16,8 @@
 
 use std::collections::BTreeSet;
 
+use ck_span::Span;
+
 /// Stable identity for a running actor. The order-1 mirror of `ActorId<_>`
 /// (`docs/actors.md`); the root supervisor is always [`ActorId`]`(0)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -39,13 +41,28 @@ pub enum DespawnReason {
     ProgramExit,
 }
 
+/// Which shape an `Assert::*` operation is — soft (non-fatal, collect-all) or
+/// `guard` (fatal, raises). Mirrors `data AssertKind { Soft, Guard }` from
+/// `docs/meta-substrate.md`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssertKind {
+    /// `Assert::check` / `Assert::equal` / … — non-fatal observation. Continues.
+    Soft,
+    /// `Assert::guard` — fatal: on failure, raises `AssertViolation` and
+    /// abandons the handler (`docs/assert.md`). The transport is the Panic
+    /// transport; the signature stays clean (ambient + signature-invisible).
+    Guard,
+}
+
 /// One observation on the meta substrate.
 ///
-/// This is the **order-1 subset** of the closed `MetaEvent` sum type defined in
-/// `docs/meta-substrate.md`. The common envelope every event eventually carries
-/// (`trace_id` / `site` / `wallclock` / `mode`) is deferred until a later order
-/// needs it; keeping it off now also keeps the recorded stream deterministic for
-/// assertions.
+/// This is the **order-1 + order-2 subset** of the closed `MetaEvent` sum type
+/// defined in `docs/meta-substrate.md`. The common envelope every event
+/// eventually carries (`trace_id` / `wallclock` / `mode`) is deferred until a
+/// later order needs it; keeping it off now also keeps the recorded stream
+/// deterministic for assertions. `site` is carried per-variant where the
+/// projection invariant requires it (every assert observation must point back
+/// at real source — `docs/impl/runtime/README.md`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MetaEvent {
     /// An actor entered the system.
@@ -80,6 +97,72 @@ pub enum MetaEvent {
         /// The message type's name.
         type_name: String,
     },
+    /// One assert observation — soft or `guard`, pass or fail. Both shapes emit
+    /// on **both** outcomes per `docs/assert.md`. The `operands` /
+    /// `narrowed` fields of the canonical spec are deferred (a per-comparator
+    /// payload shape and the guard-narrowing recognizer both depend on TY3/TY4
+    /// — see `docs/meta-substrate.md`'s OPEN note); v0 carries the predicate
+    /// text and hint, which is what the AI's verify-and-adapt loop reads first.
+    AssertEvaluated {
+        /// The actor whose behavior was evaluating the assert.
+        actor: ActorId,
+        /// Soft (`check` / `equal` / …) vs `guard`.
+        kind: AssertKind,
+        /// Verbatim predicate source text — the AI reads it side-by-side with
+        /// `site` to locate the failing line.
+        predicate: String,
+        /// Whether the predicate held.
+        passed: bool,
+        /// Optional human-written explanation (the second arg to `Assert::*`).
+        hint: Option<String>,
+        /// Source location of the assert call site.
+        site: Span,
+    },
+    /// A `test fn` or actor `test` body started running.
+    TestStarted {
+        /// The actor whose behavior is the test.
+        actor: ActorId,
+        /// The displayable test name.
+        test_name: String,
+    },
+    /// A `test fn` or actor `test` body finished with no failed asserts and no
+    /// guard violation.
+    TestPassed {
+        /// The actor whose test passed.
+        actor: ActorId,
+        /// The displayable test name.
+        test_name: String,
+    },
+    /// A `test fn` or actor `test` body finished with one or more failed soft
+    /// asserts *and/or* a fatal `Assert::guard` raise. The `failed` list mirrors
+    /// the canonical `failed_asserts: List<AssertEvaluated>` — v0 carries the
+    /// fields the harness needs to render the test failure report; richer
+    /// `operands`/`narrowed` fields land with the assert-data widening.
+    TestFailed {
+        /// The actor whose test failed.
+        actor: ActorId,
+        /// The displayable test name.
+        test_name: String,
+        /// One entry per failed assert (soft *and* the fatal guard if any).
+        failed: Vec<FailedAssert>,
+    },
+}
+
+/// One failed-assert record carried inside [`MetaEvent::TestFailed`]. Holds the
+/// same key fields as [`MetaEvent::AssertEvaluated`] (kind / predicate / hint /
+/// site) — but never `passed`, since by construction these are all `false` —
+/// so the test report can render every failure in one summary without scanning
+/// the stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FailedAssert {
+    /// Soft (`check` / `equal` / …) vs `guard`.
+    pub kind: AssertKind,
+    /// Verbatim predicate source text.
+    pub predicate: String,
+    /// Optional human-written explanation.
+    pub hint: Option<String>,
+    /// Source location of the assert call site.
+    pub site: Span,
 }
 
 /// The in-memory recording of the meta substrate that the test harness inspects.
@@ -149,24 +232,38 @@ impl RuntimeState {
     }
 }
 
-/// The handle a running behavior uses to talk to the floor. Order 1 only exposes
-/// the actor's own identity; messaging and child-spawn land in later increments.
+/// The handle a running behavior uses to talk to the floor. Order 1 exposed the
+/// actor's identity; order 2 adds the meta-substrate emission seam — the
+/// behavior pushes [`MetaEvent`]s through here, and the floor records them on
+/// the [`MetaStream`].
 #[derive(Debug)]
-pub struct ActorCtx {
+pub struct ActorCtx<'a> {
     actor: ActorId,
+    meta: &'a mut MetaStream,
 }
 
-impl ActorCtx {
+impl ActorCtx<'_> {
     /// The identity of the actor this behavior is running as.
     #[must_use]
     pub fn actor_id(&self) -> ActorId {
         self.actor
     }
+
+    /// Record one observation on the actor's meta substrate. The behavior layer
+    /// (`ck_eval`) calls this for `AssertEvaluated` / `TestStarted` / `TestPassed`
+    /// / `TestFailed` — the order-2 event set defined in
+    /// `docs/meta-substrate.md`. Lifecycle events (`ActorSpawned` /
+    /// `ActorDespawned`) are emitted by the floor itself, not by behaviors, so
+    /// nothing routes them through here.
+    pub fn emit(&mut self, event: MetaEvent) {
+        self.meta.emit(event);
+    }
 }
 
-/// What an actor does when it runs. Order 1 runs it to completion on the single
-/// carrier; order 2 makes this evaluate a `test fn` body over the lowered HIR.
-pub type Behavior = Box<dyn FnOnce(&mut ActorCtx)>;
+/// What an actor does when it runs. Order 1 ran it to completion as a Rust
+/// closure; order 2 makes this evaluate a `test fn` body over the lowered HIR
+/// (the closure is built by `ck_eval::run_body`).
+pub type Behavior = Box<dyn for<'a> FnOnce(&mut ActorCtx<'a>)>;
 
 /// The runtime floor: the root supervisor, the single-carrier event loop, the
 /// `MetaStream`, and the `RuntimeState`. Boot it, then spawn actors under the
@@ -238,7 +335,10 @@ impl Runtime {
 
         // Single carrier, run-to-completion: the behavior runs here, start to end.
         // The arena lives for exactly this span.
-        let mut ctx = ActorCtx { actor };
+        let mut ctx = ActorCtx {
+            actor,
+            meta: &mut self.meta,
+        };
         behavior(&mut ctx);
 
         // Stop: the arena is reclaimed and the actor leaves the live set. The safe

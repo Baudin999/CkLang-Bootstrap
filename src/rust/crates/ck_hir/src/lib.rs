@@ -473,7 +473,9 @@ impl ModuleScope {
 // "what we wrote" view the editor reads. See that module for the projection
 // invariant (every node carries its source span).
 mod expr;
-pub use expr::{Body, BodyBuilder, Expr, ExprId, ExprKind, Lit, Resolution, Stmt, StmtKind};
+pub use expr::{
+    BinOp, Body, BodyBuilder, Expr, ExprId, ExprKind, Lit, Resolution, Stmt, StmtKind, UnOp,
+};
 
 #[cfg(test)]
 mod tests {

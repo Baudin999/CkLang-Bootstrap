@@ -301,6 +301,7 @@ dependencies = [
  "ck_load",
  "ck_parser",
  "ck_resolve",
+ "ck_rt",
  "ck_span",
  "ck_syntax",
  "ck_types",
@@ -327,6 +328,7 @@ version = "0.0.0"
 dependencies = [
  "ck_cktest",
  "ck_diag",
+ "ck_eval",
  "ck_hir",
  "ck_lex",
  "ck_parser",
@@ -349,9 +351,13 @@ dependencies = [
 name = "ck_eval"
 version = "0.0.0"
 dependencies = [
- "ck_diag",
  "ck_hir",
+ "ck_lex",
+ "ck_parser",
+ "ck_resolve",
+ "ck_rt",
  "ck_span",
+ "ck_syntax",
 ]
 
 [[package]]
@@ -427,6 +433,9 @@ dependencies = [
 [[package]]
 name = "ck_rt"
 version = "0.0.0"
+dependencies = [
+ "ck_span",
+]
 
 [[package]]
 name = "ck_span"

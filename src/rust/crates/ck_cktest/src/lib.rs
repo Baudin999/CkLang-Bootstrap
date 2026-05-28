@@ -30,6 +30,9 @@ use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
 use ck_types::{ParsedModule, lift_signatures, type_check_module};
 
+pub mod traps;
+pub use traps::{Reconciliation, Trap, reconcile_traps};
+
 /// A virtual-FS page: one entry in the documented `# page:` table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
