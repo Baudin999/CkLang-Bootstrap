@@ -1,11 +1,18 @@
-//! The bidirectional body walker — TY2's centerpiece, extended by TY3 to
+//! The synthesis-only body walker — TY2's centerpiece, extended by TY3 to
 //! instantiate generic calls.
 //!
-//! One walk per function body, parameterised by an optional expected [`Ty`]:
-//! synthesis (`None`) and checking (`Some(T)`) share the same traversal so the
-//! side-table population stays uniform. Every [`ExprId`] receives exactly one
-//! `Ty` (possibly [`Ty::Unknown`]) — the side-table is **total** after the
-//! walk, an invariant the runtime and effect-graph rely on
+//! One walk per function body: every [`ExprId`] synthesizes its type bottom-up
+//! from its own text (`docs/impl/type-system/inference.md`). Where a declared
+//! boundary exists — the body's `-> Ret`, an argument vs parameter, a `let`
+//! annotation — the walk synthesizes the expression then asserts
+//! `assignable(synth, expected)` (`check` below). There is no expected-type
+//! parameter threaded through the walker and no checking-mode propagation;
+//! the synthesis-only lock (2026-05-28) makes the bottom-up direction the
+//! only direction.
+//!
+//! Every [`ExprId`] receives exactly one `Ty` (possibly [`Ty::Unknown`]) — the
+//! side-table is **total** after the walk, an invariant the runtime and
+//! effect-graph rely on
 //! (`docs/impl/type-system/TY2-bidirectional-core.md#where-this-leaves-the-side-table`).
 //!
 //! Diagnostics emitted here:
@@ -126,10 +133,6 @@ struct CallSite<'b> {
     callee: ExprId,
     args: &'b [ExprId],
     call_span: Span,
-    /// The span used for `BindingOrigin::ExpectedReturn` secondaries — today
-    /// the callee expression, as a tight proxy for the surrounding-context
-    /// span that `let`-annotation reading will later make precise.
-    expected_span: Span,
 }
 
 /// The walker state: the body + side-tables under construction, plus the
@@ -172,44 +175,24 @@ impl Walker<'_> {
         }
     }
 
-    /// Synthesize the type of `id` and record it in the side-table.
+    /// Synthesize the type of `id` and record it in the side-table. This is
+    /// the **one** entry point into the walker: synthesis-only inference means
+    /// every expression produces its type bottom-up from its own text, with
+    /// no expected-type pulled inward from the surrounding context.
     fn synth(&mut self, id: ExprId) -> Ty {
-        self.synth_with_expected(id, None)
-    }
-
-    /// Internal dispatch: synthesize `id` with optional checking-position
-    /// information. The expected `Ty` reaches generic-call instantiation so
-    /// the expected-return source can pin a `Var` *before* the argument walk
-    /// runs (the order rule from
-    /// `docs/impl/type-system/TY3-generics-and-instantiation.md#expected-return-propagation-runs-first`).
-    /// For non-call expressions the expected is unused — TY2's frame already
-    /// handles those through `check`'s assignability tie.
-    fn synth_with_expected(&mut self, id: ExprId, expected: Option<&Ty>) -> Ty {
-        let ty = self.synth_uncached(id, expected);
+        let ty = self.synth_uncached(id);
         self.results.types.insert(id, ty.clone());
         ty
     }
 
-    /// Synth-then-tie: at every checking site the walk synthesizes the
-    /// expression's type and asserts `assignable(synth, expected)` (the
-    /// keystone tie rule from `docs/impl/type-system/inference.md`). The
-    /// recorded type is the **synthesized** one, so the side-table always
-    /// holds what was, not what was wanted — and an expected `Unknown` is
-    /// absorbed in `assignable` rather than overwriting the real synth.
+    /// Synth-then-tie: at every declared boundary (the body's `-> Ret`, an
+    /// argument vs. parameter, a `let` annotation) the walk synthesizes the
+    /// expression's type and asserts `assignable(synth, expected)` — the
+    /// keystone tie rule from `docs/impl/type-system/inference.md`. The
+    /// recorded type is the synthesized one; an expected `Unknown` is absorbed
+    /// in `assignable` rather than overwriting the real synth.
     fn check(&mut self, id: ExprId, expected: &Ty, expected_span: Span) -> Ty {
-        // Literal width-narrowing in checking position: an `Int`-kind literal
-        // against a fixed-width integer expected pin synthesizes as the
-        // expected width directly. The literal-range diagnostic that comes
-        // with a stdlib-numeric body is deferred (see TY2's "what's open").
-        if let ExprKind::Lit(Lit::Int) = self.body.expr(id).kind
-            && let Ty::Primitive(p) = expected
-            && matches!(p, Primitive::I32 | Primitive::I64 | Primitive::U16,)
-        {
-            let ty = Ty::Primitive(*p);
-            self.results.types.insert(id, ty.clone());
-            return ty;
-        }
-        let synth = self.synth_with_expected(id, Some(expected));
+        let synth = self.synth(id);
         if !assignable(&synth, expected) {
             // E0703 — trailing-expression-vs-declared-return. The walker only
             // calls `check` with an "expected_span" pointing at the declared
@@ -227,13 +210,13 @@ impl Walker<'_> {
     }
 
     /// Per-kind synthesis dispatch. The recorded type for `id` is whatever
-    /// this returns — its caller [`Self::synth_with_expected`] stores it.
-    fn synth_uncached(&mut self, id: ExprId, expected: Option<&Ty>) -> Ty {
+    /// this returns — its caller [`Self::synth`] stores it.
+    fn synth_uncached(&mut self, id: ExprId) -> Ty {
         let expr = self.body.expr(id);
         match &expr.kind {
             ExprKind::Lit(lit) => self.synth_lit(*lit, expr.span),
             ExprKind::Ref(res) => self.synth_ref(*res),
-            ExprKind::Call { callee, args } => self.synth_call(*callee, args, expr.span, expected),
+            ExprKind::Call { callee, args } => self.synth_call(*callee, args, expr.span),
             ExprKind::BinaryOp { lhs, rhs, .. } => {
                 // TY2 records totality only; operator typing (numeric vs
                 // comparison vs trait-dispatched) is TY3/TY4 work
@@ -248,7 +231,7 @@ impl Walker<'_> {
                 self.synth(*operand);
                 Ty::Unknown
             }
-            ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail, expected),
+            ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail),
             ExprKind::Unsupported => Ty::Unknown,
         }
     }
@@ -296,13 +279,7 @@ impl Walker<'_> {
     /// has type-params), branches to [`Self::synth_generic_call`] which
     /// instantiates fresh `Var`s and runs the TY3 binding-collection pass;
     /// otherwise this is TY2's per-argument-checking path.
-    fn synth_call(
-        &mut self,
-        callee: ExprId,
-        args: &[ExprId],
-        call_span: Span,
-        expected: Option<&Ty>,
-    ) -> Ty {
+    fn synth_call(&mut self, callee: ExprId, args: &[ExprId], call_span: Span) -> Ty {
         // Generic-callee fast path: if the callee resolves to a `fn` with
         // declared type params, divert to the instantiation walker. We do
         // this *before* `synth(callee)` so the callee's `ExprId` still gets
@@ -315,7 +292,7 @@ impl Walker<'_> {
             // Clone the signature to release the borrow on `self.signatures`
             // — the walker then takes `&mut self` for the instantiation path.
             let sig = sig.clone();
-            return self.synth_generic_call(callee, args, call_span, fn_id, &sig, expected);
+            return self.synth_generic_call(callee, args, call_span, fn_id, &sig);
         }
 
         let callee_ty = self.synth(callee);
@@ -366,12 +343,12 @@ impl Walker<'_> {
         *ret
     }
 
-    /// Type a generic-callee call. The five steps mirror the spec's
+    /// Type a generic-callee call. The four steps mirror the spec's
     /// `docs/impl/type-system/TY3-generics-and-instantiation.md` order:
     /// (1) instantiate fresh `Var`s and substitute, (2) source 1 — turbofish
-    /// (deferred follow-up), (3) source 2 — expected return, (4) source 3 —
-    /// per-argument match, (5) close `Var` chains and diagnose. Each step
-    /// lives in its own helper so the orchestrator stays small.
+    /// (deferred follow-up), (3) source 2 — per-argument match, (4) close
+    /// `Var` chains and diagnose. Each step lives in its own helper so the
+    /// orchestrator stays small.
     fn synth_generic_call(
         &mut self,
         callee: ExprId,
@@ -379,7 +356,6 @@ impl Walker<'_> {
         call_span: Span,
         fn_id: FnId,
         sig: &FnSignature,
-        expected: Option<&Ty>,
     ) -> Ty {
         // synth_ref normally records the callee def span for E0701 / E0702;
         // we bypass it on the generic path, so do the same here.
@@ -400,10 +376,6 @@ impl Walker<'_> {
         }
 
         let mut conflicts: Vec<Conflict> = Vec::new();
-        let expected_span = self.body.expr(callee).span;
-        if let Some(exp) = expected {
-            inst.collect_from_match(exp, &ret_template, BindingOrigin::ExpectedReturn, &mut conflicts);
-        }
         let arg_tys = self.collect_arg_bindings(args, &params, &mut inst, &mut conflicts);
         inst.close_var_chains();
 
@@ -411,7 +383,6 @@ impl Walker<'_> {
             callee,
             args,
             call_span,
-            expected_span,
         };
         self.report_generic_conflicts(sig, &inst, &conflicts, site);
         self.report_generic_unbound(sig, &inst, fn_id, call_span);
@@ -475,7 +446,7 @@ impl Walker<'_> {
     ) -> Vec<Ty> {
         let mut arg_tys: Vec<Ty> = Vec::with_capacity(args.len());
         for (idx, arg) in args.iter().enumerate() {
-            let arg_ty = self.synth_with_expected(*arg, Some(&params[idx]));
+            let arg_ty = self.synth(*arg);
             inst.collect_from_match(&arg_ty, &params[idx], BindingOrigin::Argument(idx), conflicts);
             arg_tys.push(arg_ty);
         }
@@ -598,13 +569,10 @@ impl Walker<'_> {
     }
 
     /// The source span the E0707 builder attaches to a given binding source.
-    /// Turbofish is not yet wired (deferred follow-up), so it falls back to
-    /// the callee's span; expected-return uses the callee span as a tight
-    /// proxy (the call's surrounding context — the let annotation or the
-    /// declared return — would be more precise once `let` annotations land).
+    /// Today only the argument source ships; the turbofish source lands with
+    /// the CST reader (deferred follow-up).
     fn binding_source_span(&self, kind: BindingOrigin, site: CallSite<'_>) -> Span {
         match kind {
-            BindingOrigin::ExpectedReturn => site.expected_span,
             BindingOrigin::Argument(i) => site.args.get(i).map_or_else(
                 || self.body.expr(site.callee).span,
                 |a| self.body.expr(*a).span,
@@ -633,12 +601,7 @@ impl Walker<'_> {
         }
     }
 
-    fn synth_block(
-        &mut self,
-        stmts: &[ck_hir::Stmt],
-        tail: Option<ExprId>,
-        expected: Option<&Ty>,
-    ) -> Ty {
+    fn synth_block(&mut self, stmts: &[ck_hir::Stmt], tail: Option<ExprId>) -> Ty {
         for stmt in stmts {
             match &stmt.kind {
                 StmtKind::Let { binder, value } => {
@@ -648,17 +611,12 @@ impl Walker<'_> {
                     // says fn / const / op are eager; everything else, lazy.
                     let annotation = Self::let_annotation(stmt.span);
                     if let Some(ann) = annotation {
-                        // The let's expected-type span is the annotation node;
-                        // an unannotated `let` synth-only path takes the else.
-                        // E0703 is the only check-mode diagnostic the walker
-                        // emits today, and it fires at *body return* — let
-                        // mismatches deliberately stay silent in TY2 (no code
-                        // assigned yet; see the spec's open question).
+                        // Synth then tie. The synth side-table records what
+                        // was *typed*; the local binder takes the user's
+                        // *annotated* type so downstream references read the
+                        // stated intent. A mismatch here stays silent in TY2
+                        // (no code assigned yet — TY2 "what's open").
                         let synth = self.synth(*value);
-                        // Bind the local with the *annotated* type even if
-                        // assignability fails, so downstream references read
-                        // the user's stated intent rather than the inferred
-                        // mismatch.
                         let _ = assignable(&synth, &ann);
                         if let Some(id) = binder {
                             self.results.locals.insert(*id, ann);
@@ -675,10 +633,10 @@ impl Walker<'_> {
                 }
             }
         }
-        // The block's value is the tail expression's type; the block inherits
-        // the surrounding expected (TY3: a tail call uses it to pin its
-        // generic type arguments from the body's declared return).
-        tail.map_or(Ty::Unit, |t| self.synth_with_expected(t, expected))
+        // The block's value is the tail expression's type. Synthesis-only:
+        // the tail synths from its own text, with no expected-type pulled
+        // inward from the surrounding context.
+        tail.map_or(Ty::Unit, |t| self.synth(t))
     }
 
     /// Read the optional annotation off a `let` statement by going back to

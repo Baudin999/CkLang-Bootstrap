@@ -92,8 +92,8 @@ pub fn e0704(callee_ty: &Ty, primary: Span, callee_def: Span, interner: &Interne
 }
 
 /// **E0706** — a generic type argument could not be pinned from any source
-/// (turbofish, expected return, arguments). Primary on the call expression,
-/// secondary on the type-parameter's declaration in the callee header.
+/// (turbofish or arguments). Primary on the call expression, secondary on the
+/// type-parameter's declaration in the callee header.
 #[must_use]
 pub fn e0706(param_name: &str, callee_name: &str, primary: Span, param_decl: Span) -> Diagnostic {
     Diagnostic::error(
@@ -146,11 +146,9 @@ pub fn e0707(
     .with_label(b_source.span, b_label)
 }
 
-/// The phrase used in the message body — "the expected return" or "the i-th
-/// argument".
+/// The phrase used in the message body — e.g. "the i-th argument".
 fn source_phrase(kind: BindingOrigin) -> String {
     match kind {
-        BindingOrigin::ExpectedReturn => "the expected return".to_owned(),
         BindingOrigin::Argument(i) => format!("argument {idx}", idx = i + 1),
     }
 }
@@ -158,7 +156,6 @@ fn source_phrase(kind: BindingOrigin) -> String {
 /// The label text attached to each binding-source secondary span.
 fn source_label(kind: BindingOrigin, ty: &str) -> String {
     match kind {
-        BindingOrigin::ExpectedReturn => format!("expected return pins `{ty}`"),
         BindingOrigin::Argument(i) => {
             format!("argument {idx} pins `{ty}`", idx = i + 1)
         }

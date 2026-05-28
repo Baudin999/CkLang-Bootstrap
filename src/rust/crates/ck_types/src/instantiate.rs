@@ -3,17 +3,21 @@
 //! When the body walker reaches a call whose callee is a generic `fn`, it
 //! produces a **fresh instantiation**: each canonical [`TypeVarId`] in the
 //! signature is renamed to a freshly allocated `TypeVarId` (so two call sites
-//! of `map` do not share `Var`s), then bindings are collected from up to three
-//! sources, in this order:
+//! of `map` do not share `Var`s), then bindings are collected from two
+//! sources, in this order
+//! (`docs/impl/type-system/inference.md#generic-arguments`):
 //!
 //! 1. **Turbofish** — a `parse_all::<Int>(xs)` pins `T = Int` positionally,
-//!    before anything else runs. Spec: "Turbofish — the explicit pin"
-//!    (`docs/impl/type-system/TY3-generics-and-instantiation.md`).
-//! 2. **Expected return** — `let r: List<Bool> = map(nums, p);` pins `B = Bool`
-//!    *before* any argument is walked. The walker passes the expected `Ty`
-//!    down into `synth_call_with_expected`.
-//! 3. **Arguments** — each argument is synthesized, then match-collected
+//!    before anything else runs.
+//! 2. **Arguments** — each argument is synthesized, then match-collected
 //!    against the corresponding (post-substitution) parameter type.
+//!
+//! There is **no** expected-return source: the synthesis-only inference lock
+//! (2026-05-28, `docs/impl/type-system/inference.md`) closes the door on
+//! pulling a type inward from the surrounding context. The LHS annotation of
+//! a `let`, the declared return of the enclosing fn — neither contributes to
+//! a generic call's instantiation. If the arguments do not pin a type
+//! parameter, the user writes a turbofish at the call site.
 //!
 //! Conflicts (the same `Var` pinned to two mutually-unassignable concretes by
 //! distinct sources) fire **E0707**; a `Var` left unbound after every source
@@ -52,16 +56,10 @@ pub struct Instantiation {
 
 /// Which source pinned a binding. Read by the E0707 diagnostic builder to
 /// render the per-binding-source label set. Spans are filled in by the
-/// builder from the walker's context (the call-site span for an argument, the
-/// expected-type label span for an expected-return pin).
-///
-/// The turbofish source is a [deferred follow-up](../../../../docs/impl/type-system/TY3-generics-and-instantiation.md#whats-open) —
-/// when the CST reader lands, this enum grows one variant.
+/// builder from the walker's context (the call-site span for an argument; the
+/// turbofish source — when the CST reader lands — carries its own span).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindingOrigin {
-    /// The expected return type pinned this slot — the `T` slot of a
-    /// `let r: List<T> = …` annotation, or the body's declared `-> T` arrow.
-    ExpectedReturn,
     /// The i-th argument's type pinned this slot — index into the call's
     /// `args` vector.
     Argument(usize),
