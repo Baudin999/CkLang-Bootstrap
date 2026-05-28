@@ -21,7 +21,7 @@ A `match` / `for` test computes the expected value.
 
 ## Front-end prerequisite
 
-Binding and pattern resolution, plus control-flow result types (so `if` / `match` arms unify to a value type the type checker can produce HIR for).
+Binding and pattern resolution. Control-flow result types from the [manifest type system](../type-system/README.md) — `if` / `match` arm types are the union of each arm's synthesized type, via [tag-membership widening](../type-system/type-representation.md#the-assignability-relation). [TY7](../type-system/TY7-exhaustive-match-and-narrowing.md) (exhaustive-match checking) is a hard prerequisite for `match`: R2 trusts that an unmatched arm cannot reach eval in shipped code.
 
 ## Scope
 
@@ -32,6 +32,6 @@ Binding and pattern resolution, plus control-flow result types (so `if` / `match
 
 Nothing — Phase A is gated only on the front-end widening above.
 
-## Open questions / to refine
+## Locked stance
 
-- _(refine here)_
+**`match` is first-arm-wins.** Arms are tried in declaration order; the first whose pattern matches the scrutinee is taken. Exhaustiveness is [TY7](../type-system/TY7-exhaustive-match-and-narrowing.md)'s contract — if no arm matches at eval, that is a TY7 (or fixture) bug, and the walker raises `Panic::raise(Unreachable)`, the uniform catastrophic-invariant escape ([runtime.md](../../runtime.md#the-floors-two-interfaces)). The runtime does not duplicate the checker's soundness work.

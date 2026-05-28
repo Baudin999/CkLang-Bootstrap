@@ -6,7 +6,17 @@ It runs after name resolution and before (interleaved with) effect-row checking 
 
 The checker consumes the **owned HIR** that body lowering ([N6](../resolution/N6-hir-lowering.md)) produces — "the CST is what we wrote; the owned HIR is how it will run" — and writes its result, the type of each expression, into a **side-table keyed by `ExprId`** rather than onto the nodes. The HIR therefore stays immutable after lowering and the checker is a clean separate pass (the [`TypeckResults`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/ty/struct.TypeckResults.html) shape). Every HIR node carries its source span, so a type error points at real source.
 
-The design rests on a small set of decisions, locked in conversation 2026-05-27, that keep the checker tractable, predictable, and fast — the AI-first and Go-speed commitments cashing out at the type level. The four design docs realize them:
+## The property the type system exists to deliver
+
+CkLang's type system is **manifest** (the PL-theory term: types are written, not implicit — distinct from "structural typing," which means shape-equality). Every type in a program is **visible in the source**. The type at any expression is computable from *that expression's own text* plus the declarations it names — never propagated inward from a surrounding context, never reconstructed by a global solver.
+
+This is the property. The mechanisms in the doc set below — mandatory signatures, synthesis-only inference, universal turbofish, no general subtyping, invariant generics, closed existentials — exist *to enforce it*. When a future decision is weighed, the test is: does it preserve "every type visible in the source"? If it would let a type leak in from somewhere the reader cannot see at the call site, it violates the design.
+
+The property is the AI-first and Go-speed commitments expressed at the type level. Every checker decision is decidable by local lookup. Each function checks against a fully-known frame independent of every other body — parallelizable, no global constraint set, no fixpoint. A reader (human or AI) assigns the same types the checker does, in the same order, from the same text. The signature is complete context without reading the body.
+
+## The design docs
+
+The design rests on a small set of decisions, locked in conversation 2026-05-27, that realize the manifest property. The four design docs:
 
 - **[type-representation.md](type-representation.md)** — the `Ty` IR, union normalization, and the **assignability relation**. The keystone: CkLang has *no general subtyping*. There are exactly three assignability relations and generics are invariant.
 - **[inference.md](inference.md)** — the **synthesis-only** inference discipline. What is inferred (`let` RHS, generic arguments from argument types) and what is **not** (no checking-mode propagation, no expected-type pulled inward). The hard boundary (never across a function signature) is preserved.
