@@ -13,7 +13,7 @@ The empty case **is not its own type** — `List<T>` includes the empty list. Th
 Expected surface (sketched):
 
 - Length: `.len()`.
-- Indexing: `xs[i]` — return type pending; likely `T or OutOfBounds` or trap-on-out-of-bounds (`Exception::IndexOutOfBounds`).
+- Indexing: `xs[i]` — return type pending; likely `T or OutOfBounds` or trap-on-out-of-bounds (raise an `IndexOutOfBounds`, ordinary `data IndexOutOfBounds composes Error`).
 - Iteration via the `Iter` trait.
 - `map`, `filter`, `fold`, `collect`, `concat`.
 - Construction: `List::new()`, `[a, b, c]` literal, comprehension syntax (pending).
@@ -67,7 +67,7 @@ Until locked, prefer named records over tuples for anything with more than two c
 ## What is pending design
 
 - **Full method surfaces** for all four.
-- **Index / lookup return shapes** — `T or OutOfBounds`, `Exception::*` trap, or per-collection sentinel.
+- **Index / lookup return shapes** — `T or OutOfBounds` (returned-error form) or raise an `IndexOutOfBounds`-style error (catastrophic-condition form) or per-collection sentinel.
 - **Iteration trait** (`Iter<T>`) — exact shape, async-iter relationship (see [effect_async.md](effect_async.md) open question 4).
 - **`Hash` / `Eq` trait surface** — what `Map` keys and `Set` elements need to satisfy.
 - **Tuple literal syntax.**

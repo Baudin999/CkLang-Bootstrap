@@ -120,7 +120,7 @@ Bare variants match by name. Positional payloads destructure with `(...)`. Named
 
 ## The `Nothing` type
 
-`Nothing` is the **bottom type** — a type with zero inhabitants. Functions returning `Nothing` do not return normally; they terminate the call chain.
+`Nothing` is the **stack-termination marker** — the type of an expression that does not return to its caller because it terminates the actor's stack at that point. Hitting a `Nothing`-typed expression on an execution path is the runtime instruction "this branch is not valid; stop the actor here." (The type-theory framing — `Nothing` is the bottom type, with zero inhabitants — falls out of the same idea: there is no value to return because the stack does not return.)
 
 Standard uses:
 
@@ -130,11 +130,11 @@ fn die<T>(payload: T, hint: String) -> Nothing effect Panic {
 }
 
 fn unreachable() -> Nothing effect Panic {
-  Panic::raise(Exception::Unreachable, "code believed unreachable was reached")
+  Panic::raise(Unreachable {}, "code believed unreachable was reached")
 }
 ```
 
-Because no value of type `Nothing` can exist, `Nothing` coerces into any other type. This is useful in `match` arms that must produce a value but might also panic:
+Because no value of type `Nothing` can exist (control never returns), `Nothing` coerces into any other type. This is useful in `match` arms that must produce a value but might also panic:
 
 ```
 match maybe_value {
@@ -146,7 +146,7 @@ match maybe_value {
 `Nothing` and `Unit` are easy to confuse:
 
 - **`Unit`** has one value (`()`); functions returning `Unit` complete normally without producing useful data.
-- **`Nothing`** has no values; functions returning `Nothing` never complete normally.
+- **`Nothing`** has no values; functions returning `Nothing` never complete — control leaves the actor's stack and does not come back.
 
 ## The `String` and `EmptyString` types
 
@@ -236,7 +236,7 @@ e.cause       // Error or NoCause — the error being handled when this one was 
 
 The author supplies *meaning* (`hint`); the system supplies *navigation* (`site`, `stacktrace`, `cause`). The `hint` is typed `String`, which is structurally non-empty (see [the String / EmptyString types](#the-string-and-emptystring-types)), so an empty hint does not type-check; the other three are filled automatically and are never written by hand. The richness is a property of the value, not of how it travels — a *returned* error carries a full stacktrace just like a raised one.
 
-The `Error` trait itself, plus the supporting types — `NoCause`, `Frame`, `SourceLoc`, the catastrophic `Exception::*` family, and `AssertViolation` (the bare `Error` that `Assert::guard` raises) — are specified in [stdlib/type_err.md](stdlib/type_err.md). `Error` used as a *type* (the `cause` field, a wildcard `catch`, a meta payload) is existential — you recover the concrete error by matching on its type, which exposes that type's own fields; see there.
+The `Error` trait itself, plus the supporting types — `NoCause`, `Frame`, `SourceLoc`, the catastrophic-condition errors (`OutOfMemory`, `Unreachable`, `HardwareFault`, …; each its own `data X composes Error`, no `Exception::*` family per the [2026-05-28 lock](stdlib/type_err.md#catastrophic-condition-errors)), and `AssertViolation` (the bare `Error` that `Assert::guard` raises) — are specified in [stdlib/type_err.md](stdlib/type_err.md). `Error` used as a *type* (the `cause` field, a wildcard `catch`, a meta payload) is existential — you recover the concrete error by matching on its type, which exposes that type's own fields; see there.
 
 ### Error variant shape: bare by default, structured data as payload
 
@@ -284,7 +284,7 @@ The following types are part of the standard library and are referenced througho
 | `Frame` | Stack frame element in an error value's `stacktrace`. |
 | `TaggedValue` | Runtime-tagged value over the language's primitives and user types; used in `MetaEvent` payloads that need to carry arbitrary values. Exact shape pending. |
 | `AssertViolation` | The bare `Error` raised by `Assert::guard` on failure: `record AssertViolation composes Error { }`. Predicate → `hint`. Never appears in any function's `or` surface. |
-| `Exception::*` | Built-in exception family for catastrophic conditions: `Exception::OutOfMemory`, `Exception::Unreachable`, `Exception::HardwareFault`, etc. Never in `or` surfaces. |
+| Catastrophic-condition errors | `OutOfMemory`, `Unreachable`, `HardwareFault`, … — each an ordinary `data X composes Error` (no `Exception::*` family; removed 2026-05-28). Produced by `Panic::raise` today by runtime convention; the static `or`-surface check imposes no carve-out. |
 | `Future<T>` | The handle returned by spawning a non-`Unit`-returning `Ephemeral` actor (the Task shape). Exact return-type-per-lifetime mapping pending in [todo.md](../todo.md) item 1. |
 | Actor-bounded resources (`File`, `Socket`) | Held inside an actor; the actor's death is the cleanup mechanism. No separate linear-type system — see [Actor-bounded resources](#actor-bounded-resources) below. |
 

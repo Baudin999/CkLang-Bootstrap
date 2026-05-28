@@ -4,8 +4,8 @@
 |---|---|
 | **Phase** | E — upcalls (R11–R12): failure-mode and replay |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R8 — The floor](R8-the-floor.md) (the allocator) · [R5 — Exception path](R5-exception-path.md) (panic) |
-| **Front-end prerequisite** | (none beyond R5 — the `Exception` types) |
+| **Depends on** | [R8 — The floor](R8-the-floor.md) (the allocator) · [R5 — Raise path](R5-raise-path.md) (`Panic::raise`) |
+| **Front-end prerequisite** | (none beyond R5 — the catastrophic-condition error types: `OutOfMemory`, `Unreachable`, `HardwareFault`, …) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `04-upcalls.md` |
 
@@ -17,7 +17,7 @@ The allocator upcalls a first-class `panic` on page-map failure instead of abort
 
 ## Gating fixture
 
-`trap<Exception::OutOfMemory>` fires under a constrained arena.
+`trap<OutOfMemory>` fires under a constrained arena.
 
 ## Scope
 

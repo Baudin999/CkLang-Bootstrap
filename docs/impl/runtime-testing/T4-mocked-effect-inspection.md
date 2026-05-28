@@ -14,7 +14,7 @@ The slice that wires effect mocks into the runner — and the slice at which the
 ## Goal
 
 - [Auto-DI of effect mocks](auto-di.md#binding-effect-mocks) by parameter type: `test fn f(l: Log, f: File)` injects a fresh instance of each effect's bundled [`test {}` mock](../../effects.md#mocks-as-parameters). Co-lands with [R6](../runtime/R6-mocked-effects.md), which lands effect dispatch + provider auto-DI and wires `test {}` mocks as synchronous-local providers.
-- **State inspection by direct field read** — `l.entries[0].message` — and **seeding under `.seed`** (`f.seed.put(path, bytes)`), exactly as [effects.md](../../effects.md#mocks-as-parameters) specifies; no getters, no setup ceremony.
+- **State inspection by direct field read** — `l.entries[0].message`. **Seeding is automatic** — `seed fn`s declared on the mock run first, before the test body, per the precedence-marker rule ([effects.md](../../effects.md#mocks-as-parameters)). No getters, no setup ceremony, no `.seed.X` accessor (locked 2026-05-28 — `seed` is a hard keyword reserved for the declaration modifier).
 - `EffectCalled` / `EffectReturned` observable on the stream, so a test can assert the *sequence* of effect calls against the function's effect row, not just the mock's final state.
 - The [`Meta` mock](auto-di.md#the-meta-effect-mock-vs-real-stream) (`m: Meta`) — a fresh in-memory meta-supervisor — distinct from the integration `MetaStream`.
 

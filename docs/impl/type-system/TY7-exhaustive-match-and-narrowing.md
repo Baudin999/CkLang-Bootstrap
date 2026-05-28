@@ -1,0 +1,99 @@
+# TY7 — Exhaustive match & narrowing
+
+**Status:** ⬜ design locked; not started. Depends on [TY6](TY6-construction-and-projection.md) (a `match` arm pattern destructures a record / variant, reusing TY6's field-lookup machinery). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [errors-and-narrowing.md](errors-and-narrowing.md) (Exhaustive match; Flow narrowing). The narrowing recognizer's source is [assert.md · guard narrows types](../../assert.md#guard-narrows-types).
+
+TY7 is what makes "forgetting to handle a case" a compile error. It lands two intertwined checks: **exhaustiveness** of `match` over the closed sets [`data` tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice) defines, and **flow narrowing** from `match` arms, `Assert::guard`, and the `String` / `EmptyString` split. Both rest on the same finite recognizer; landing one without the other would split a single judgment.
+
+## Goal
+
+1. **Land the `match` HIR node** (an additive `ExprKind::Match { scrutinee, arms: Vec<Arm> }` in `ck_hir`, with each `Arm` carrying a `pattern: Pattern` + `guard: Option<ExprId>` + `body: ExprId`). [N6](../resolution/N6-hir-lowering.md) currently lowers `match` to `Unsupported`; TY7's prerequisite is the real node, in the same shape as the existing `Block` / `Call`.
+2. **Type the scrutinee, the arms, and the result.** Scrutinee is synthesized; each arm body is checked `⇐` the expected result type (or, in synthesis position, synthesized and unioned across arms via [union normalization](type-representation.md#union-normalization)); each pattern's binders extend a *narrowed* local table for that arm's body.
+3. **Exhaustiveness.** For a scrutinee of type `T`:
+   - **Union** — coverage by member tag (`Cat` arm + `Dog` arm covers `Cat or Dog`). A missing member is **E0719 non-exhaustive match**, naming each missing tag.
+   - **`String or EmptyString`** — coverage by the two members (or by a wildcard).
+   - **List patterns** — `[]`, `[x]`, `[x, ..xs]`, `[..xs, y]`, `[_]`, `[..]` ([syntax.md · List patterns](../../syntax.md#list-patterns)). Coverage = `[]` + at least one cons-shape; the algorithm is [Maranget-style](https://moscova.inria.fr/~maranget/papers/warn/index.html) over the cons-and-empty constructors only.
+   - **Wildcard `_`** — covers the residual after preceding arms.
+   - **Pattern guards `when …`** ([errors-and-narrowing.md · Exhaustive match](errors-and-narrowing.md#exhaustive-match)) do **not** count toward coverage; a guarded arm cannot be the sole arm for a tag.
+4. **Narrowing — the recognizer from [errors-and-narrowing.md · Flow narrowing](errors-and-narrowing.md#flow-narrowing)**:
+
+   | Source | Predicate / pattern | Narrows |
+   |---|---|---|
+   | `match` arm | `t: Task` | `t` to `Task` inside the arm |
+   | `match` arm | `EmptyString` | scrutinee to `EmptyString` inside the arm |
+   | `match` arm wildcard | residual after preceding arms | scrutinee to that residual |
+   | `Assert::guard(x is T)` | `x` to `T` in the continuation |
+   | `Assert::guard(x is not T)` | `x` to residual after removing `T` |
+   | `Assert::guard(x is T or x is U)` | `x` to `T or U` |
+   | `Assert::guard(s != EmptyString)` | `s: String or EmptyString` → `String` |
+   | `Assert::guard(s == EmptyString)` | `s` to `EmptyString` |
+   | `Assert::guard(p || q)` | **no narrowing** (the checker does not know which side held) |
+   | `==` / `!=` on `String` / `EmptyString` | the value-level version of the same split |
+
+   Narrowing is **flow-sensitive and local** — it never crosses a signature ([inference.md · The boundary](inference.md#the-boundary-never-across-a-signature)). Soft asserts (`Assert::check`, `Assert::equal`, …) do **not** narrow ([assert.md](../../assert.md#guard-narrows-types)).
+5. **Land the new code:**
+   - **E0719 non-exhaustive match** (the cascade-table fixture);
+   - **E0720 unreachable arm** — an arm whose pattern is already covered by preceding arms (a dead-code arm; this is a real ergonomic win on top of E0719);
+   - **E0721 unreachable code after `Nothing`** — a statement following a `Panic::raise` (a value of type `Nothing` makes subsequent stmts dead). *Lean: this is a TY7 code because the `Nothing` propagation is what makes it detectable, but the actual trigger may be later — flag as open.*
+
+## Gating fixture
+
+The four from the cascade table:
+
+- A missing variant: `match m { Maybe::Some(_) -> 1 }` for `m: Maybe<Int>` fires **E0719** at the match, message naming `Maybe::None`. Adding a `Maybe::None -> 0` arm closes it cleanly.
+- A type-asserting arm narrows: `match x { c: Cat -> c.name … }` types `c` as `Cat` (not `Cat or Dog`) inside the arm.
+- The `String` / `EmptyString` split narrows: `Assert::guard(s != EmptyString); s.length` types `s` as `String` after the guard, allowing operations that require non-empty.
+- A guarded sole arm: `match x { c: Cat when c.age > 0 -> … }` for `x: Cat or Dog` fires **E0719** (the `Dog` case is missing, *and* the guarded `Cat` arm cannot cover it because the guard may fail).
+
+Goldens: `match_missing_variant.cktest`, `match_narrows_binding.cktest`, `assert_guard_narrows.cktest`, `string_empty_split_narrows.cktest`, `guarded_sole_arm.cktest`, `unreachable_arm.cktest`.
+
+## Scope
+
+- **In:** the `match` HIR node; exhaustiveness over closed unions / list patterns / `String`-`EmptyString`; flow narrowing per the recognizer; the three new codes (E0719 / E0720 / E0721). The pattern grammar TY7 lifts: type-asserting (`x: T`), variant (`Maybe::Some(p)`), wildcard (`_`), bare binder (`y`), and list patterns. Record-destructuring patterns (`Cat { name }`) follow the same field-lookup as [TY6](TY6-construction-and-projection.md).
+- **Out:** `if` typing (will become a syntactic sugar for `match _ { true → … false → … }` later; deferred until the syntax lands; today `if` lowers to `Unsupported` and stays out of TY7). `catch` and `Panic` payload narrowing (TY8). `effect Panic` row checking (`ck_effects`).
+
+## Design
+
+### One walk, one narrowed environment
+
+The narrowing recognizer extends a per-arm / per-branch local environment that downstream checks consult. Concretely: a `match` arm types its body **with a narrowed `LocalId → Ty` map** layered over the surrounding map; an `Assert::guard` types every statement *after* it with a similar layer. The data structure is the natural one for bidirectional checking — an arena of layered maps, lookups walk innermost-first — and is the [persistent context](inference.md#two-modes) the bidirectional walk already threads.
+
+### Maranget for list patterns; tag-set for unions
+
+[errors-and-narrowing.md · Exhaustive match](errors-and-narrowing.md#exhaustive-match) names the structural cases. The implementation differs:
+
+- **Union exhaustiveness** is a *set-difference* operation on the union's tag set: `arm coverage ⊕ … ⊕ arm coverage = full member set` ⇒ exhaustive; difference ≠ ∅ ⇒ E0719 naming the difference. No search.
+- **List exhaustiveness** has only two structural shapes — empty and cons — so a small Maranget-style algorithm over those two constructors handles it. The algorithm is well-known and bounded; the implementation is ~50 lines.
+
+Records / nominals on their own (a `match c { c: Cat -> … }` for `c: Cat`) are trivially exhaustive — a single concrete type is its own coverage; the single arm closes it.
+
+### Narrowing's three sources are one recognizer
+
+The [recognizer table](#goal) lists three sources but they all funnel into one routine: given a *boolean predicate* over an expression (a match arm's pattern; an `Assert::guard`'s argument; an `==` / `!=` test as a value-level guard later), return a `LocalId → Ty` delta that holds for the continuation. The routine is finite, pattern-matches over a closed enumeration of recognized predicate shapes ([assert.md · guard narrows types](../../assert.md#guard-narrows-types)), and silently returns the empty delta for anything not in the table. **A predicate the recognizer does not understand simply does not narrow** — it is not an error. This is the same "no Hindley-Milner" discipline as TY3, applied to narrowing.
+
+### Unreachable arms (E0720) — the dual of exhaustiveness
+
+If a preceding arm already covers everything a later arm could match, the later arm is unreachable. This is the *reverse* set-operation of the exhaustiveness check: instead of "arm coverage ≠ full set", check "this arm's coverage ⊆ preceding coverage." The implementation is one extra subset-check per arm during the same Maranget / tag-set walk — cheap.
+
+### Stack-termination propagation and dead code (E0721)
+
+`Panic::raise` synthesizes `Nothing` per [TY8](TY8-or-surface-and-panic-payloads.md) — the [stack-termination marker](type-representation.md#the-ty-representation): the actor's stack ends on that branch. A statement after a `Nothing`-typed expression in a block is therefore dead code — control already left the actor and cannot reach it. TY7 — which knows about flow because of narrowing — is the natural slice to detect it, even though the value source is TY8's. The check is a single backward sweep over a block's statements: once a statement's type is `Nothing`, every subsequent statement is **E0721**.
+
+## What's open
+
+- **`if` syntax.** Out of scope per the slice list, but the *typing* of `if cond { … } else { … }` is exactly a `match cond { true → … false → … }`. If the syntax lands before TY7 closes, TY7 absorbs it as one sugar over an existing form. *Lean: TY7 does not block on it; if `if` lands TY7 covers it under one extra HIR node arm.*
+- **`when` predicate narrowing.** A guarded arm's body has the *pattern*'s narrowing but no guard-derived narrowing (the guard is not in the recognizer). Is `match x { c: Cat when c.age > 0 -> … }` typed as `c: Cat` inside the body and the `c.age > 0` is just a runtime predicate? **Locked (2026-05-28): pattern-narrowed only; the `when` guard is observation-free, mirroring soft asserts.** `Assert::guard` narrows because it guarantees the predicate held; `when` may not fire on a given match, so its predicate is a runtime filter, not a static guarantee. The recognizer table stays smaller and uniformly tied to "the predicate definitely held."
+- **Closed-vs-open list match.** Locked: `[]` + `[..xs]` is exhaustive (the cons-vs-empty constructors). But `[x]` + `[x, y]` + `[x, y, z]` is **not** exhaustive (no `[..]` arm). The diagnostic is E0719; the question is the *example pattern* the message offers. *Lean: message lists the missing structural case (e.g., "missing case: 4-or-more-element list"); fall back to "missing case: a list with more than 3 elements" when the count is large.*
+- **Negative narrowing's residual.** `x is not T` removes `T` from `x`'s union. If the residual is empty (`x: Int`, `x is not Int` ⇒ `x: Nothing`), is the continuation dead code (E0721) or is the guard itself diagnosable as "this guard is always false"? **Locked (2026-05-28): the guard fires no diagnostic; the continuation type-checks against any expectation by case 3 of `assignable`; if a downstream statement exists, E0721 fires on it.** The recognizer is finite and silent about what it cannot prove; making the "residual is empty" case noisy means the recognizer needs more knowledge, which breaks the uniform "recognizer either recognizes a predicate or stays silent" rule. Letting `Nothing` flow through case 3 and E0721 catch the downstream is the consistent outcome.
+- **E0721's trigger placement.** Backward sweep over a block as described — but what about `match` arms whose body's type is `Nothing` and the `match`'s context expects a `T`? The `match` itself synthesizes `Nothing` (every arm `Nothing`), which is assignable to `T` by case 3. The arm is *reachable*; the dead-code rule only fires on **subsequent statements** in the enclosing block, not on the match. *Lean: TY7 only fires E0721 on the next statement after a `Nothing`-typed expression in the *same block*, not on a child of the expression.*
+- **Pattern-binding inside a `with`-projection scrutinee.** Can a `match (Q {} with v) { … }` bind names? The projection is a regular expression; the match operates on the projection's *value*, so yes. *Lean: TY7 has no projection-specific case; the scrutinee is just an `ExprId` of type `Q`.*
+- **Boolean `||` / `&&` mixing the algebras.** **Locked (2026-05-28): no recognizer extension for `&&`; sequential guards are the idiom.** The earlier lean ("extend the recognizer with `&&`") proposed examples like `Assert::guard(x is Int && x > 0)` — which the user (correctly) flagged as **mixing semantics**: `is` lives in the [type-algebra](../../syntax.md#boolean-operators-type-algebra-vs-value-algebra) (`and`/`or`/`not`/`is`/`is not`), `&&` in the value-algebra (`&&`/`||`/`==`/`!=`/comparisons), and the two never mix in one expression (now locked language-wide in [syntax.md](../../syntax.md#boolean-operators-type-algebra-vs-value-algebra)). The narrowing idiom is **two sequential guards**, each pure in its own algebra and each adding its own narrowing layer downstream:
+   ```
+   Assert::guard(x is Int)   // type guard — narrows x to Int
+   Assert::guard(x >= 0)     // value guard — narrows the runtime range; e.g. allows division
+   ```
+   The recognizer stays decidable per-algebra, sequential composition does the work, and the mixed form is not a recognizer concern (a user who writes it parses, but does not narrow — same as any unrecognized predicate). `||` likewise does not narrow because disjunction is genuinely ambiguous in either algebra.
+- **Reachability of `_ ->` after exhaustive coverage.** If a `match` covers every member tag and then has `_ -> …`, is the `_` arm E0720? **Locked (2026-05-28): yes — E0720 (unreachable arm) is a compile error, not a warning.** "Using `_` while you cover all variants is a bad smell" (user, 2026-05-28). The wildcard's coverage is `residual = ∅`, so the arm is unreachable; per the [no-warnings](../../00_why.md) principle, this is a hard error. A user who wanted defensive insurance must instead make the union open (turn the `data` into a non-exhaustive form, currently impossible — `data` is closed by design), or restructure the match so the wildcard genuinely covers an open case. There is no `@deny(unreachable)`-style escape at the compiler layer.
+
+## Deferred to later slices
+
+The `or`-surface check (TY8) — a `match`'s arm bodies are checked against the surrounding return type via [`assignable`](type-representation.md#the-assignability-relation), so TY7 lands the *arm-body typing* but TY8 lands the *surface-membership check*. `catch` patterns (TY8) — same shape as `match` patterns over the closed `Error` existential.

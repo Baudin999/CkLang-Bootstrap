@@ -16,15 +16,15 @@ allocator side of runtime [R11](../runtime/R11-oom-panic-upcall.md). Part of the
 ## Goal
 
 A `push` / allocation that fails on page-map exhaustion **upcalls** a first-class
-`Exception::OutOfMemory` (a panic that breaks the stack to a `catch`), instead of
+`OutOfMemory` (a panic that breaks the stack to a `catch`), instead of
 aborting. This is why the buffer surface has no `or OutOfMemory` return arm — OOM
 is not an accountable, locally-handled error but the
-[exception failure mode](../../principles.md#failure-modes-and-the-observation-axis)
+[raise failure mode](../../principles.md#failure-modes-and-the-observation-axis)
 ([type_buffer.md](../../stdlib/type_buffer.md) states this).
 
 ## Gating fixture
 
-`trap<Exception::OutOfMemory>` fires under a deliberately constrained arena — the
+`trap<OutOfMemory>` fires under a deliberately constrained arena — the
 same fixture as runtime [R11](../runtime/R11-oom-panic-upcall.md).
 
 ## Mechanism status
@@ -37,7 +37,7 @@ half.
 ## Scope
 
 - **In:** arena page-map-failure detection; the upcall that raises
-  `Exception::OutOfMemory`.
+  `OutOfMemory`.
 - **Out:** recording/replaying an OOM ([M7](M7-determinism-observability.md) /
   [R12](../runtime/R12-deterministic-replay.md)); supervision response to an
   OOM-killed actor (runtime [R9](../runtime/R9-lifetimes-supervision.md)).

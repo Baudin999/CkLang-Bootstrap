@@ -129,13 +129,7 @@ test {
 }
 ```
 
-A test names `(t: Time)` to get a fresh fake clock, optionally seeds it
-(`t.seed.set_now(...)`, `t.seed.advance(...)`), exercises code, and inspects by
-reading `t.wall` / `t.steady` directly — no accessor
-([../effects.md](../effects.md#mocks-as-parameters)). Code under test that calls
-`Time::sleep(1h)` advances the mock an hour with zero real delay, so a timeout
-or retry-backoff path is fully testable. The monotonic clock advances in lock
-step, so elapsed-time logic is deterministic too.
+A test names `(t: Time)` to get a fresh fake clock; any `seed fn`s declared on the `Time` mock run automatically before the test body to position the clock (the precedence-marker rule — see [../effects.md · the test block](../effects.md#the-test-block)). The test exercises code and inspects by reading `t.wall` / `t.steady` directly — no accessor ([../effects.md](../effects.md#mocks-as-parameters)). Code under test that calls `Time::sleep(1h)` advances the mock an hour with zero real delay, so a timeout or retry-backoff path is fully testable. The monotonic clock advances in lock step, so elapsed-time logic is deterministic too. **The test never calls `t.seed.X` to manipulate the clock** — setup runs automatically before the body; `seed` is a hard keyword reserved for the declaration modifier (locked 2026-05-28; the earlier `t.seed.set_now(...)` doc pattern was design drift).
 
 ## What is locked
 

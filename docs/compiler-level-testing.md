@@ -196,7 +196,7 @@ The framework intercepts each raise-transport category uniformly (see [principle
 |---|---|---|
 | Unhappy (typed error) | user-defined | `trap<DivErr>(DivErr::ByZero)` |
 | Guard violation (`Assert::guard`) | `AssertViolation` | `trap<AssertViolation>(AssertViolation { hint: "l.length > 0" })` |
-| Exception (panic) | `Exception::*` | `trap<Exception::OutOfMemory>(Exception::OutOfMemory { .. })` |
+| Raise (`Panic::raise`) | any raised error (e.g. `OutOfMemory`) | `trap<OutOfMemory>(OutOfMemory { .. })` or `trap<_>(...)` (wildcard for any raised) |
 | Compile diagnostic | `Diagnostic` | `trap<Diagnostic>(Diagnostic { code: "E0413", .. })` |
 
 The fourth row is the compiler-test-specific one: a fixture that should fail to compile traps the diagnostic it expects. The mechanism is the same as the other three.

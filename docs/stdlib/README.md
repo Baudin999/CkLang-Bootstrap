@@ -69,7 +69,7 @@ The standard type set is committed by name and rough role (see [../types.md](../
 | `MonoInstant` | Locked (core) | [type_instant.md](type_instant.md) | A monotonic-clock reading (elapsed measurement). Returned by `Time::mono()`; never mixes with `Instant`. |
 | `TraceId` | Locked (role) | [type_traceid.md](type_traceid.md) | Correlation identifier in meta envelopes. |
 | `TaggedValue` | Pending | [type_tagged_value.md](type_tagged_value.md) | Runtime-tagged value over primitives and user types. Shape open per [../open-questions.md](../open-questions.md#5-taggedvalue-shape). |
-| `NoCause`, `Frame`, `SourceLoc`, `AssertViolation`, `Exception::*` | Locked | [type_err.md](type_err.md) | Error values are just data (no `Err<T>` wrapper); these are the supporting types, the catastrophic `Exception::*` family, and `AssertViolation` (raised by `Assert::guard`). |
+| `NoCause`, `Frame`, `SourceLoc`, `AssertViolation`, catastrophic-condition errors | Locked | [type_err.md](type_err.md) | Error values are just data (no `Err<T>` wrapper); these are the supporting types, the catastrophic-condition errors (`OutOfMemory`, `Unreachable`, `HardwareFault`, …) — each an ordinary `data X composes Error`; no `Exception::*` family (locked 2026-05-28) — and `AssertViolation` (raised by `Assert::guard`). |
 | `Future<T>` | Pending | [type_future.md](type_future.md) | Handle for non-`Unit`-returning `Ephemeral` actors. Return-type-per-lifetime mapping open per [../../todo.md](../../todo.md) item 1. |
 
 ## What is *not* in the stdlib

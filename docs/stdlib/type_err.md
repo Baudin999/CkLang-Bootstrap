@@ -9,7 +9,7 @@ An error in CkLang is **just data** — an ordinary `data` value, returned in an
 - `Frame` — a stack-frame element in an error value's `stacktrace`.
 - `SourceLoc` — compile-time-injected `file:line:col`.
 - `AssertViolation` — the bare `Error` that `Assert::guard` raises on failure.
-- `Exception::*` — the built-in catastrophic-condition family.
+- Catastrophic-condition errors (`OutOfMemory`, `Unreachable`, `HardwareFault`, …) — ordinary `data X composes Error` types; previously grouped as `Exception::*`, family removed 2026-05-28.
 
 ## The `Error` trait
 
@@ -107,31 +107,27 @@ The payload `Assert::guard` raises on failure (see [../assert.md](../assert.md) 
 
 Only the fatal `Assert::guard` raises an `AssertViolation`. Soft asserts (`Assert::check`, `Assert::equal`, …) raise nothing — they emit a `MetaEvent` observation and continue. Neither shape contributes `effect Panic` (the signature-invisible carve-out, [../assert.md](../assert.md#ambient-and-signature-invisible)).
 
-## `Exception::*` — the exception family
+## Catastrophic-condition errors
+
+There is **no `data Exception { … }` family** (locked 2026-05-28). "An exception is something you did not expect. `OutOfMemory` is not an exception — it's an error" (user). Conditions previously framed as `Exception::*` are ordinary errors, each its own top-level `data` type `composes Error`:
 
 ```
-data Exception {
-  OutOfMemory,
-  Unreachable,
-  HardwareFault,
-  // … more variants
-}
+data OutOfMemory   composes Error { }
+data Unreachable   composes Error { }
+data HardwareFault composes Error { }
+// further conditions land as additional top-level `data X composes Error` declarations
 ```
 
-The built-in family for **catastrophic conditions**. Variants known so far:
+These are produced today by `Panic::raise(payload, …)` — the runtime treats allocation failure, reached `unreachable()`, and CPU faults as stack-breaking conditions. **That is a per-call-site choice of transport, not a property of the type.** A `try_alloc` function that wanted to return `T or OutOfMemory` would be free to do so; the static `or`-surface check imposes no carve-out forbidding it.
 
-- `Exception::OutOfMemory` — allocation failure.
-- `Exception::Unreachable` — `unreachable()` was called (see [../types.md#the-nothing-type](../types.md#the-nothing-type)).
-- `Exception::HardwareFault` — division by zero, integer overflow (if trap is the policy), or other CPU-detected fault.
-
-`Exception::*` payloads are **always raised, never returned** — they never appear in an `or` surface and are handled by the supervisor or terminate the program. They are the catastrophic program-substrate failure; see [../principles.md#failure-modes-and-the-observation-axis](../principles.md#failure-modes-and-the-observation-axis). (`AssertViolation` is also raise-only, but it rides the meta/assert axis rather than being a program-substrate exception — see above.) The exact variant set is pending.
+The "raised, not returned" convention for catastrophic conditions is therefore **descriptive**, not prescriptive: it describes how the runtime produces these errors today, not a language rule about a privileged family. A user catches them by naming the specific type (`catch(e: OutOfMemory)`) or with the wildcard `catch(e: _)`; otherwise they escalate to the supervisor.
 
 ## Why these are grouped
 
 These types are not independent — they form a coherent contract around error values:
 
 - Every error value carries `hint`, `site` (`SourceLoc`), `stacktrace` (`List<Frame>`), and `cause` (`Error or NoCause`) — the fields the `Error` trait contributes.
-- `AssertViolation` (raised by `Assert::guard`) and `Exception::*` are payloads that are *only* raised, never returned or matched.
+- `AssertViolation` (raised by `Assert::guard`) rides the meta/assert axis: it is raise-only by virtue of being an assert observation, not by membership in any error sub-family.
 
 A program that touches one of these touches the others; grouping them matches how they actually compose.
 
@@ -142,14 +138,14 @@ A program that touches one of these touches the others; grouping them matches ho
 - **Every error value carries `hint` (mandatory, non-empty), `site`, `stacktrace`, `cause`.**
 - **No construct-the-ambient-fields-by-hand rule** (`hint` is the required trait field, supplied as the trailing constructor arg; the other three are system-filled).
 - **`NoCause` singleton.**
-- **`AssertViolation` (bare, `composes Error`, raised only by `Assert::guard`) and `Exception::*` are always-raised, never in `or` surfaces.**
+- **`AssertViolation` (bare, `composes Error`, raised only by `Assert::guard`) is the meta-substrate observation: never in `or` surfaces by virtue of riding the meta/assert axis. Catastrophic conditions (`OutOfMemory`, `Unreachable`, `HardwareFault`, …) are ordinary `data X composes Error` types; their "raised, not returned" status is the runtime's per-call-site choice, not a type-level rule (locked 2026-05-28 — no `Exception::*` family).**
 - **`SourceLoc` is compiler-injected.**
 - **Existential `Error` is read by exhaustive `match`** — a matched arm exposes the concrete type's own fields (e.g. `payload`) when present; the four `Error` header fields are available in every arm.
 
 ## What is pending
 
 - **Full `Frame` shape** in `debug` mode (which fields, when present).
-- **Full `Exception::*` variant set.**
+- **Full set of catastrophic-condition `data` types** (`OutOfMemory`, `Unreachable`, `HardwareFault`, and any further conditions the runtime needs to surface).
 - **Existential `Error` runtime representation** — boxed trait object vs. a fixed erased header carrying a type tag. An *implementation* choice (both support the downcast-by-`match` that is locked above), not a surface question. See [The `Error` trait](#the-error-trait).
 
 ## See also

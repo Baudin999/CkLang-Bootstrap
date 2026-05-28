@@ -10,7 +10,7 @@ The [failure-and-observation model](../../principles.md#failure-modes-and-the-ob
 |---|---|---|---|
 | Unhappy (typed error, **returned**) | the value-return path | `trap<UserError>` | an accountable failure returns as data |
 | Guard violation (`Assert::guard`) | the **raise** path | `trap<AssertViolation>` | `guard` is the one assert that raises |
-| Exception (`panic`) | the **raise** path | `trap<Exception::*>` | a panic breaks the stack |
+| Raise (`Panic::raise`) | the **raise** path | `trap<_>` (wildcard) or `trap<SpecificError>` | `Panic::raise(payload, hint)` breaks the stack |
 | Compile diagnostic | produced by the front-end | `trap<Diagnostic>` | a fixture that should fail to compile |
 | **Soft assert** (`Assert::check`/`equal`/…) | **none — non-fatal** | **harvested off the `MetaStream`** | a failed soft assert *continues* |
 

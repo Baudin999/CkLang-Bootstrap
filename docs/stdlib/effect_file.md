@@ -220,11 +220,7 @@ test {
 }
 ```
 
-A test names `(f: File)` to get a fresh in-memory FS, seeds files with
-`f.seed.put(...)`, exercises the code, and inspects by reading `f.files` /
-`f.dirs` directly — there is no inspection accessor
-([../effects.md](../effects.md#mocks-as-parameters)). Per the seed-only rule,
-`seed fn`s only *write* state; a test reads the maps back itself.
+A test names `(f: File)` to get a fresh in-memory FS; any `seed fn`s declared on the `File` mock run automatically before the test body to populate `f.files` / `f.dirs` (the precedence-marker rule — see [../effects.md · the test block](../effects.md#the-test-block)). The test then exercises the code and inspects by reading `f.files` / `f.dirs` directly — there is no inspection accessor ([../effects.md](../effects.md#mocks-as-parameters)). **The test never calls a `seed fn` itself** — setup is automatic; there is no `mock.seed.X` access pattern (removed 2026-05-28; `seed` is a hard keyword reserved for the modifier on declarations).
 
 ## Providers and resolution
 

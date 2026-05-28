@@ -9,7 +9,7 @@
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `00-executor.md` |
 
-Lands the **unhappy** program-substrate failure mode of the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis) — typed errors that are values, not exceptions. Part of the [runtime slice cascade](README.md#the-slice-cascade).
+Lands the **unhappy** program-substrate failure mode of the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis) — typed errors that are *returned* in the type, distinct from errors that are *raised* via `Panic::raise` (R5). Part of the [runtime slice cascade](README.md#the-slice-cascade).
 
 ## Goal
 
@@ -26,7 +26,7 @@ Error-row typing — the first runtime slice that brushes the [effect graph](../
 ## Scope
 
 - **In:** typed error values, `return`, `catch`, `defer`, error propagation.
-- **Out:** the exception (`panic`) path — R5.
+- **Out:** the raise (`Panic::raise`) path — R5.
 
 ## Blocked on
 

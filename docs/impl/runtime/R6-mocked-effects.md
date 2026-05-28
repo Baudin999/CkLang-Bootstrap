@@ -4,7 +4,7 @@
 |---|---|
 | **Phase** | B — mocked effects (R6): hermetic effectful tests |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R5 — Exception path](R5-exception-path.md) |
+| **Depends on** | [R5 — Raise path](R5-raise-path.md) |
 | **Front-end prerequisite** | effect dispatch typing (mock blocks parsed in slice 27) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `01-mock-providers.md` |

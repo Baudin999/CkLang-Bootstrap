@@ -160,7 +160,7 @@ Each test parameter is a fresh mock instance for an effect. `(l: Log, f: File)` 
 Inside the body:
 - Calls to functions using those effects are wired to the mocks automatically. No setup ceremony.
 - **Inspection** reads the mock's `state` fields directly via `.`: `l.entries`, `f.files`, `sql.statements`. There is no inspection accessor — you read the field. (Returned errors are inspected by `match`ing the call's return value, not by reading a mock field.) (Derived inspection — a filter or count over a state field — is a plain `fn` in the `test` block, not a `seed fn`.)
-- **Seeding** lives under `.seed` and only ever *writes* state: `l.seed.clear()`, `f.seed.put(path, bytes)`. A `seed fn` never reads state back — a read-back accessor would be inspection wearing a seed's clothes.
+- **Seeding is automatic.** Any `seed fn`s declared in the mock's `test { … }` block run **first**, before the test body, populating the mock's `state` (the precedence-marker rule — `seed` is a hard keyword, locked 2026-05-28). **The test never calls a `seed fn` itself** — there is no `.seed.X` accessor pattern; setup runs before the body. To customize setup per-test-scenario, derive a mock variant: `effect ExtraTestLog with Log { test { … different seed fns … } }`, then a different test names `(l: ExtraTestLog)` — the [Custom mocks](#custom-mocks) section.
 
 ### Multiple tests per function
 
@@ -438,12 +438,12 @@ Libraries can define their own effects. An HTTP library can declare `effect Http
 
 ## `Panic` — the raise transport
 
-`Panic::raise` is the **raise transport**: it produces a failure that *breaks the stack*, unwinding to a `catch` or the actor supervisor. It is **not** how you produce an ordinary error — accountable errors are *returned* in an `or` union and matched (see [errors.md](errors.md)). Reserve `Panic::raise` for the genuinely unaccounted-for: a reached `unreachable()`, a catastrophic `Exception::*`, or a path not yet converted into a returned error. In well-designed code it is rare, and `effect Panic` in an application-layer row is a smell (see [errors.md](errors.md#effect-panic-is-a-smell-in-application-code)).
+`Panic::raise` is the **raise transport**: it produces a failure that *breaks the stack*, unwinding to a `catch` or the actor supervisor. It is **not** how you produce an ordinary error — accountable errors are *returned* in an `or` union and matched (see [errors.md](errors.md)). Reserve `Panic::raise` for the genuinely unaccounted-for: a reached `unreachable()`, a catastrophic condition the runtime surfaces by raise today (`OutOfMemory`, `HardwareFault`, …), or a path not yet converted into a returned error. In well-designed code it is rare, and `effect Panic` in an application-layer row is a smell (see [errors.md](errors.md#effect-panic-is-a-smell-in-application-code)).
 
 What travels on the raise transport:
 
-- **`Exception::*`** — built-in catastrophic payloads, invisible to `or` propagation;
-- **`AssertViolation`** — raised by a failed `Assert::guard`; it rides the raise *transport* but is a meta-substrate observation, invisible to `or` propagation, and does **not** add `effect Panic` (see [assert.md](assert.md));
+- **Catastrophic-condition errors** (`OutOfMemory`, `Unreachable`, `HardwareFault`, …) — each an ordinary `data X composes Error`; the runtime currently surfaces these by raise rather than return, but that is a per-call-site transport choice, not a type-level rule (locked 2026-05-28 — no `Exception::*` family; see [stdlib/type_err.md](stdlib/type_err.md#catastrophic-condition-errors));
+- **`AssertViolation`** — raised by a failed `Assert::guard`; it rides the raise *transport* but is a meta-substrate observation, and does **not** add `effect Panic` (see [assert.md](assert.md));
 - **a user payload you deliberately raise** rather than return — the unconverted case.
 
 The contract:
@@ -483,7 +483,7 @@ The hint parameter has type `String`, which is structurally non-empty (see [type
 fn checked_div(a: Int, b: Int) -> Int {
   // the caller already guaranteed b != 0; reaching the zero case is a bug
   match b {
-    0 -> Panic::raise(Exception::Unreachable, "divisor was bounds-checked by the caller")
+    0 -> Panic::raise(Unreachable {}, "divisor was bounds-checked by the caller")
     _ -> a / b
   }
 }
@@ -492,9 +492,9 @@ fn checked_div(a: Int, b: Int) -> Int {
 catch(e: _) { Log::error("unaccounted: " + e.hint) }
 ```
 
-`catch(e: _)` is the wildcard — it binds any raised error value and reads its `hint` / `site` / `cause` (see [errors.md](errors.md#raised-panics-catch-and-why-they-should-be-rare)). The choice between *returning* `DivErr` and *raising* `Exception::Unreachable` **is** the choice of failure mode (see [principles.md](principles.md#failure-modes-and-the-observation-axis)).
+`catch(e: _)` is the wildcard — it binds any raised error value and reads its `hint` / `site` / `cause` (see [errors.md](errors.md#raised-panics-catch-and-why-they-should-be-rare)). The choice between *returning* `DivErr` and *raising* `Unreachable` **is** the choice of failure mode (see [principles.md](principles.md#failure-modes-and-the-observation-axis)).
 
-See [errors.md](errors.md) for the full picture — the two transports, `match` vs `catch`, propagation, and the visibility rules for `AssertViolation` and `Exception::*`. See [stdlib/effect_panic.md](stdlib/effect_panic.md) for the standalone contract.
+See [errors.md](errors.md) for the full picture — the two transports, `match` vs `catch`, propagation, and the visibility rules for `AssertViolation` and the catastrophic-condition errors. See [stdlib/effect_panic.md](stdlib/effect_panic.md) for the standalone contract.
 
 ## `Alloc<Ctx>` — the marker exception
 

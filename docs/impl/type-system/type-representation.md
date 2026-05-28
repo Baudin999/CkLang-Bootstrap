@@ -16,7 +16,7 @@ After name resolution, every type reference is a handle. The checker lifts handl
 | Union | a **normalized set** of member `Ty`s | the `or` type; what a `data` group name denotes |
 | Type variable | a `TypeVarId` | a generic parameter awaiting instantiation |
 | `Fn(T₁, …, Tₙ) -> R` | a function type | lambdas and function references |
-| `Nothing` | `Nothing` | the uninhabited bottom type ([types.md](../../types.md#the-nothing-type)) |
+| `Nothing` | `Nothing` | the **stack-termination marker** — the type of an expression that does not return because it ends the actor's stack at that point ([types.md](../../types.md#the-nothing-type)) |
 | `Unit` | `Unit` | the one-value type |
 
 Two things this list does *not* contain, by the locked decisions:
@@ -67,7 +67,7 @@ Normalization runs at construction, so the checker never compares unions structu
 
 1. **Identity.** `from` and `to` are the same `Ty` (same primitive, or same nominal `TypeId` with **identical** type arguments — invariant). `List<Cat>` is assignable to `List<Cat>`, never to `List<Animal>`.
 2. **Tag membership into a union.** `to` is a union and `from` is one of its members (a tag, or a sub-union whose members are all members of `to`). `Maybe::None` → `Maybe<Int>` ✓. `Cat` → `Cat or Dog` ✓. `(Cat or Dog)` → `Cat or Dog or Fish` ✓ (every member of the left is a member of the right).
-3. **`Nothing` into anything.** `from` is `Nothing`. A value that can never exist is vacuously usable anywhere — this is what makes a `match` arm ending in `Panic::raise` type-check against any arm's type ([types.md](../../types.md#the-nothing-type)).
+3. **`Nothing` into anything.** `from` is `Nothing`. The expression terminates the actor's stack on that branch, so control never reaches the use site to demand a value of the expected type — case 3 makes a `match` arm ending in `Panic::raise` type-check against any arm's type ([types.md](../../types.md#the-nothing-type)).
 4. **The `String` / `EmptyString` membership.** `EmptyString` and `String` are members of the union `String or EmptyString`; the concat/slice result narrowing is the locked table in [types.md](../../types.md#operators-across-the-split). This is case 2 specialized to the built-in text split, called out because it is the one the standard library leans on most.
 
 Everything outside these four is **not assignable** and is a compile error (`E07xx`, registered per slice). In particular:
@@ -84,7 +84,7 @@ Tag membership (case 2) is *widening*: a value flows **up** from a tag to its un
 
 - **`Int` is the default integer.** A literal with no contextual type infers `Int` (`let x = 42`). Its concrete width (`i32` vs `i64`, leaning `i64`) is pending the stdlib pass ([type_primitives.md](../../stdlib/type_primitives.md)); the checker treats `Int` as a distinct `Ty` that the width decision later pins.
 - **A literal checks against an expected width.** In a checking position with expected type `u16`, the literal `8080` is a `u16` (range-checked at compile time); with no expected type it is `Int`.
-- **Arithmetic result types are computed here; overflow is not checked here.** `a + b` on `i64` has type `i64`. Whether the addition *overflows* is a [runtime trap](README.md#the-deferred-walls) (`Exception::IntegerOverflow`), not a typing question. The checker assigns the result type and moves on.
+- **Arithmetic result types are computed here; overflow is not checked here.** `a + b` on `i64` has type `i64`. Whether the addition *overflows* is a [runtime trap](README.md#the-deferred-walls) (raises an `IntegerOverflow` — ordinary `data IntegerOverflow composes Error`), not a typing question. The checker assigns the result type and moves on.
 
 ## Worked examples
 

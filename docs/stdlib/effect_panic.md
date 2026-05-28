@@ -7,7 +7,7 @@
 It is **not** how you produce an ordinary error. Accountable failures — the ones a caller should handle — are **returned** in an `or` union and **matched** (see [../errors.md](../errors.md)); they never touch `Panic`. `Panic::raise` is for the genuinely unaccounted-for:
 
 - a reached `unreachable()` or other "this cannot happen" state;
-- a catastrophic `Exception::*` condition (`OutOfMemory`, `HardwareFault`);
+- a catastrophic-condition error (`OutOfMemory`, `HardwareFault`, …) — each an ordinary `data X composes Error`; no `Exception::*` family (locked 2026-05-28);
 - a path you have not *yet* converted into a returned error.
 
 (A failed `Assert::guard` also rides the raise *transport* — raising an [`AssertViolation`](type_err.md#assertviolation) — but it is **not** a `Panic::raise` call and contributes no `effect Panic`; it is a meta-substrate observation, see [../assert.md](../assert.md).)
@@ -73,7 +73,7 @@ Every `Panic::raise` desugars into a `Meta::emit(PanicRaised { … })` call alon
 ## See also
 
 - [../errors.md](../errors.md) — the two transports, `match` vs `catch`, propagation, great-design discipline.
-- [type_err.md](type_err.md) — what every error value carries; `AssertViolation`; `Exception::*`.
+- [type_err.md](type_err.md) — what every error value carries; `AssertViolation`; the catastrophic-condition errors (`OutOfMemory`, `Unreachable`, `HardwareFault`, …).
 - [../assert.md](../assert.md) — `assert` as observation; `Assert::guard`'s `AssertViolation` raise (which does not add `effect Panic`).
 - [effect_assert.md](effect_assert.md) — the `Assert` effect surface (soft ops + `guard`).
 - [type_strings.md](type_strings.md) — why `hint` cannot be empty.

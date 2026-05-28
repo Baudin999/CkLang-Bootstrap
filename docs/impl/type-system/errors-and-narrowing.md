@@ -31,10 +31,10 @@ A call producing `T or E…` cannot be used as if it were just `T`. The result m
 
 The raise transport is invisible to the return type ([errors.md](../../errors.md#raised-panics-catch-and-why-they-should-be-rare), [types.md](../../types.md#standard-stdlib-types)):
 
-- **`Exception::*`** — catastrophic payloads (`OutOfMemory`, `Unreachable`, `IntegerOverflow`, …).
+- **Catastrophic-condition errors** (`OutOfMemory`, `Unreachable`, `IntegerOverflow`, `HardwareFault`, …) — each an ordinary `data X composes Error`; the runtime surfaces them by raise rather than return.
 - **`AssertViolation`** — what a failed `Assert::guard` raises; a meta-substrate observation that rides the raise transport but adds nothing to any signature ([assert.md](../../assert.md)).
 
-`Panic::raise(payload, hint)` has result type `Nothing` (it breaks the stack), so it satisfies any surface by case 3 without contributing the payload's type to it. The checker never adds these to a function's `or` set, and rejects an attempt to write `Exception::*` or `AssertViolation` into one.
+`Panic::raise(payload, hint)` has result type `Nothing` (it breaks the stack), so it satisfies any surface by case 3 without contributing the payload's type to it. The checker never adds these to a function's `or` set, and rejects an attempt to write `AssertViolation` into one (catastrophic-condition errors like `OutOfMemory` are *not* rejected — they are ordinary `data X composes Error` and may legally appear in any `or`-surface; the runtime's choice to raise them today is per-call-site transport, not a type-level rule. Locked 2026-05-28 — see [stdlib/type_err.md](../../stdlib/type_err.md#catastrophic-condition-errors)).
 
 ## Exhaustive `match`
 

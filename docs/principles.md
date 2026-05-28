@@ -28,7 +28,7 @@ AI code generation has well-known failure modes. The language is designed to mak
 |---|---|
 | Reimplementing existing functionality under a new name | Closed modules; project-global effect uniqueness; strict orphan rule; no re-exports or aliases |
 | Diverging parallel paths that should be the same | One mechanism per concern; no overloads outside effect declarations; uniform grammar with no context-dependent disambiguation |
-| Writing useless tests (mock returns mock returns mock) | Mandatory `test { }` block per effect with a real mock contract; `test fn` with mocks-as-parameters; mocks expose inspectable `state` and `seed` helpers |
+| Writing useless tests (mock returns mock returns mock) | Mandatory `test { }` block per effect with a real mock contract; `test fn` with mocks-as-parameters; mocks expose inspectable `state` and run `seed fn`s automatically before the test body |
 | Hallucinating APIs that don't exist | Fully qualified paths everywhere; no `use` imports; header files (`.ckh`) as the only API surface; mandatory docstrings cross-checked against signatures |
 | Missing edge cases on boundary data | Non-empty `String` / `EmptyString` split; runtime `Assert::guard` with type narrowing; the failure-and-observation taxonomy |
 | Forgetting to handle errors | errors are returned in an `or` union and **every caller must exhaustively `match`** — a missing case is a compile error; no implicit propagation, no anonymous `catch` |
@@ -71,18 +71,20 @@ The cost is real: error sites are slightly more verbose, the compiler does more 
 
 ## Failure modes and the observation axis
 
-Most unreadable code is `if`-nested. Most `if`-nesting comes from conflating different categories of branch — success-checks, error-checks, exception-checks, and invariant-checks — into the same `if` syntax. CkLang gives each category its own primitive, so the syntax tells the reader which kind of branch they are looking at. Three of those categories are **program-substrate outcomes** — they decide what the program computes or returns. The fourth, the invariant check, is **not** a program outcome at all: it is an *observation* emitted to the meta substrate, on a different axis.
+Most unreadable code is `if`-nested. Most `if`-nesting comes from conflating different categories of branch — success-checks, error-checks (returned), error-checks (raised), and invariant-checks — into the same `if` syntax. CkLang gives each category its own primitive, so the syntax tells the reader which kind of branch they are looking at. Three of those categories are **program-substrate outcomes** — they decide what the program computes or returns. The fourth, the invariant check, is **not** a program outcome at all: it is an *observation* emitted to the meta substrate, on a different axis.
 
 | Axis | Outcome | Primitive |
 |---|---|---|
 | Program substrate | Happy — normal flow, success return | implicit return / explicit `return` |
-| Program substrate | Unhappy (error) — expected failure the caller handles | `or X` in the return type, produced by `return`, handled by an exhaustive `match` |
-| Program substrate | Exception (panic) — unforeseen, application-breaking; no caller can reasonably handle it | `Panic::raise(payload, hint)` — breaks the stack, handled by `catch` |
+| Program substrate | Unhappy — error the caller handles, returned in the type | `or X` in the return type, produced by `return`, handled by an exhaustive `match` |
+| Program substrate | Raise — error the caller did not name, surfaced by `Panic::raise` | `Panic::raise(payload, hint)` — breaks the stack, handled by `catch` |
 | **Meta substrate** | **Invariant observation** — what was true when execution passed through | **`assert`** — emits a `MetaEvent`; soft asserts continue, `Assert::guard` is the fatal sibling (see [assert.md](assert.md)) |
+
+Everything in the program substrate is an **error** — a `data X composes Error` value. The two outcomes differ only in how the error reaches the consumer: **unhappy** errors are *returned* in the type and matched; **raised** errors travel via `Panic::raise` and are caught (locked 2026-05-28: there is no separate `Exception` family; the choice between return and raise is per-call-site transport, not a property of the error's type).
 
 The rule: each branch in the source belongs to exactly one category. If two adjacent branches handle different categories, the syntax forces them apart — there is no way to collapse "is this an invariant violation?" and "is this a recoverable error?" into the same `if`.
 
-Returning an error and raising a panic are **different transports, not two spellings of one thing.** A returned error is a value in an `or` union that the caller must exhaustively `match`; a raised panic breaks the stack and unwinds to a `catch`. The discipline that follows — model every accountable failure as a returned error, trap raises at boundaries, and aim for application code that raises nothing — is what CkLang calls *great design*. See [errors.md](errors.md) for the full mechanism.
+Returning an error and raising one are **different transports, not two spellings of one thing.** A returned error is a value in an `or` union that the caller must exhaustively `match`; a raised error breaks the stack and unwinds to a `catch`. The discipline that follows — model every accountable failure as a returned error, trap raises at boundaries, and aim for application code that raises nothing — is what CkLang calls *great design*. See [errors.md](errors.md) for the full mechanism.
 
 An `assert` is the odd one out by design: it neither returns a value nor (for the common soft case) breaks the stack. It records what was true when control passed through it, onto the meta substrate the AI consumes. A failed assert *poisons the handler's transaction* (commit is gated on zero violations), but detection is decoupled from recovery — see [assert.md](assert.md) for the full model.
 

@@ -47,9 +47,10 @@ grammar admits.
 - `d1 * d2` → **compile error** (duration × duration is not a duration)
 
 **Overflow traps.** A `Duration` is `i64` nanoseconds; arithmetic that exceeds
-that range raises `Exception::DurationOverflow` — a built-in
-[exception](../types.md#standard-stdlib-types) (the *exception* failure mode:
-invisible to `or` surfaces, crashes the actor, reaches the supervisor). It does
+that range raises a `DurationOverflow` — an ordinary
+[`data DurationOverflow composes Error`](../types.md#standard-stdlib-types)
+(the *panic* failure mode: the runtime surfaces it by raise rather than return,
+crashes the actor, reaches the supervisor). It does
 **not** silently saturate — a silently-wrong duration is exactly the kind of
 hidden failure the language rejects. The representable range (~292 years) is far
 beyond any realistic interval, so the trap fires only on a genuine bug.
@@ -80,7 +81,7 @@ compile error.
 - **Signed.** Negative durations are valid; instant subtraction is total.
 - **Affine arithmetic** (the tables above); `Duration × Duration` and
   cross-clock operations are compile errors.
-- **Overflow traps** as `Exception::DurationOverflow`, never saturates.
+- **Overflow traps** as `DurationOverflow` (ordinary `data DurationOverflow composes Error`), never saturates.
 - **Literal suffix set** `ns`/`us`/`ms`/`s`/`m`/`h`/`d`.
 - **Consumed by `Time::sleep`/`sleep_until`, `Async::delay`/`tick`.**
 

@@ -122,7 +122,7 @@ data MetaEvent {
   HttpRequestCompleted  { actor: ActorId<_>, method: String, path: String, status: u32, latency: Duration },
 
   // ── Tests ───────────────────────────────────────────────────────────────
-  TestStarted { test_name: String, seed: u64 },
+  TestStarted { test_name: String, rnd_seed: u64 },
   TestPassed  { test_name: String, elapsed: Duration },
   TestFailed  { test_name: String, failed_asserts: List<AssertEvaluated>, elapsed: Duration },
 }

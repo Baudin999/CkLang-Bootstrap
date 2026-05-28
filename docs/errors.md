@@ -15,9 +15,9 @@ When you call a function that can fail, there are exactly two questions, and the
 1. **Is failure part of the return?** Then the return type is a union (`T or E`), and you **exhaustively `match`** the result. The error is a value handed back; the stack never broke.
 2. **Can something be raised?** Then the function carries `effect Panic`, and you may install a **`catch`** to intercept it. The raise unwound the stack to get to you.
 
-`match` handles returned errors. `catch` handles raised panics. **They do not overlap.** A returned error is never caught; a raised panic is never matched.
+`match` handles returned errors. `catch` handles raised errors. **They do not overlap.** A returned error is never caught; a raised error is never matched.
 
-| | Returned error (unhappy) | Raised panic (exception) |
+| | Returned error (unhappy) | Raised error (via `Panic::raise`) |
 |---|---|---|
 | Produced by | `return E_value` | `Panic::raise(E_value, hint)` |
 | Appears in the signature as | `or E` in the return type | `effect Panic` in the effect row |
@@ -132,7 +132,7 @@ When you construct `TaskErr::Backend(...)` inside the `e: SqlErr` arm, the runti
 fn parse_config(raw: String) -> Config effect Panic {
   match validate(raw) {
     c: Config -> c
-    Invalid   -> Panic::raise(Exception::Unreachable, "validate() already checked this")
+    Invalid   -> Panic::raise(Unreachable {}, "validate() already checked this")
   }
 }
 ```
@@ -178,19 +178,19 @@ The reasoning:
 - An **error** is a failure you *named* — `NotFound`, `Backend`, `Timeout`. You put it in a return union and the compiler forces every caller to match it. The failure is part of the design.
 - A **raise** is a failure you *did not* name. It is, by definition, the gap — the case you didn't model. A raise reaching the supervisor is not normal flow; it is a defect, and the fix is to go add the error you forgot, converting the raise into a matched return.
 
-This is why the stdlib's own fallible operations **return** their errors rather than raising them: a database being down or a file being missing is an accountable, nameable possibility, so `Sql::query` returns `List<Row> or SqlErr` and you match it (see [effects.md](effects.md), [stdlib/effect_sql.md](stdlib/effect_sql.md)). Raises remain for `assert` failures, `Exception::*` catastrophes, and the shrinking set of paths a program has not yet converted.
+This is why the stdlib's own fallible operations **return** their errors rather than raising them: a database being down or a file being missing is an accountable, nameable possibility, so `Sql::query` returns `List<Row> or SqlErr` and you match it (see [effects.md](effects.md), [stdlib/effect_sql.md](stdlib/effect_sql.md)). Raises remain for `assert` failures, catastrophic-condition errors (`OutOfMemory`, `HardwareFault`, `Unreachable`, …) that the runtime currently surfaces by raise rather than by return, and the shrinking set of paths a program has not yet converted into named, returned errors.
 
 ### `effect Panic` is a smell in application code
 
 It follows that `effect Panic` appearing in an application-layer or boundary signature is a **detectable signal** that a raise has not been converted into a returned error. Well-designed code keeps `effect Panic` confined to the lowest layers (the native floor, the runtime). An app-layer function still carrying `effect Panic` is a candidate finding for a compiler/meta quality gate, in the same spirit as CkLang's other architectural contracts ([principles.md](principles.md#quality-rules-non-negotiable)). (The exception is `assert`, which does **not** contribute `effect Panic` — see below.)
 
-## Exceptions and asserts: off the `or` surface
+## Asserts off the `or` surface
 
-**`Exception::*`** — catastrophic conditions (`OutOfMemory`, `Unreachable`, `HardwareFault`) — are *only ever raised*, never returned and never matched. They never appear in an `or` return surface; you catch them by naming them in a `catch` or with the wildcard `catch(e: _)`, and otherwise they escalate to the supervisor. See [stdlib/type_err.md](stdlib/type_err.md#exception--the-exception-family).
+There is **no static "tags forbidden in `or`-surface" rule** (locked 2026-05-28 — see [stdlib/type_err.md](stdlib/type_err.md#catastrophic-condition-errors)). Catastrophic-condition errors (`OutOfMemory`, `Unreachable`, `HardwareFault`, …) are ordinary `data X composes Error` types; the runtime *currently* surfaces them by raise rather than return, but that is a per-call-site transport choice, not a property of the type. A user `try_alloc` returning `T or OutOfMemory` would be entirely well-typed.
 
-**`assert` is a different axis entirely** — it is a meta-substrate *observation*, not a returned error and not (for the soft forms) a raise (see [assert.md](assert.md) and [stdlib/effect_assert.md](stdlib/effect_assert.md)). Soft asserts (`Assert::check`, `Assert::equal`, …) emit a `MetaEvent` and continue. `Assert::guard` is the one fatal form: on failure it raises an `AssertViolation` through the Panic transport (caught as `catch(e: AssertViolation)` or trapped by the test runner). Neither shape ever appears in an `or` surface.
+**`assert` is a different axis entirely** — it is a meta-substrate *observation*, not a returned error and not (for the soft forms) a raise (see [assert.md](assert.md) and [stdlib/effect_assert.md](stdlib/effect_assert.md)). Soft asserts (`Assert::check`, `Assert::equal`, …) emit a `MetaEvent` and continue. `Assert::guard` is the one fatal form: on failure it raises an `AssertViolation` through the Panic transport (caught as `catch(e: AssertViolation)` or trapped by the test runner). `AssertViolation` rides the meta/assert axis — it does not appear in any function's `or` surface because of how the meta layer is wired, not because of any type-level rule about a forbidden family.
 
-`assert` is special in one further way: **even `guard`'s raise does not contribute `effect Panic` to its function's effect row.** A guard validating runtime data is an invariant observation, not an exception path — and keeping it out of the effect row is what lets `effect Panic` mean precisely "an explicit, non-assert `Panic::raise` lives here," so the "drive raises to zero" gate can actually reach zero.
+`assert` is special in one further way: **even `guard`'s raise does not contribute `effect Panic` to its function's effect row.** A guard validating runtime data is an invariant observation, not a raise path — and keeping it out of the effect row is what lets `effect Panic` mean precisely "an explicit, non-assert `Panic::raise` lives here," so the "drive raises to zero" gate can actually reach zero.
 
 ## Defer and cleanup
 
@@ -226,4 +226,4 @@ Every `Panic::raise` emits a `MetaEvent::PanicRaised` to the meta-substrate (see
 - [types.md](types.md#errors-are-data) — `data` declarations, the error value's fields, `Nothing`, `Unit`.
 - [effects.md](effects.md#panic--the-raise-transport) — the `Panic` effect contract.
 - [assert.md](assert.md) — asserts as meta-substrate observations (soft asserts + `Assert::guard`).
-- [stdlib/type_err.md](stdlib/type_err.md) — `NoCause`, `Frame`, `SourceLoc`, `AssertViolation`, `Exception::*`.
+- [stdlib/type_err.md](stdlib/type_err.md) — `NoCause`, `Frame`, `SourceLoc`, `AssertViolation`, and the catastrophic-condition errors (`OutOfMemory`, `Unreachable`, `HardwareFault`, …).

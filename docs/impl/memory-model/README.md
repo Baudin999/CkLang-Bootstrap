@@ -71,7 +71,7 @@ slice it travels with.
 | [**M3**](M3-buffers.md) | Buffers | `Buffer<T>` / `StringBuf` backed by the arena; `freeze` adopts the buffer's storage in place | front-end (buffer types) + M1 | ⬜ |
 | [**M4**](M4-ownership-checker.md) | Ownership / capability checker | the capability lattice enforced statically: `freeze` consumes, `send` moves, use-after-move is a compile error | type-system stage; **the ownership-model design pass** | 🚫 |
 | [**M5**](M5-spans.md) | Spans | stack-only zero-copy views (`Span<T>` / `StrSpan`); escape is a compile error; allocation-free slicing/parsing | type-system stage; span design decision | 🚫 |
-| [**M6**](M6-oom-upcall.md) | OOM upcall | arena page-map failure raises a first-class `Exception::OutOfMemory` instead of aborting | runtime [R11](../runtime/R11-oom-panic-upcall.md) | ⬜ |
+| [**M6**](M6-oom-upcall.md) | OOM upcall | arena page-map failure raises a first-class `Panic::raise(OutOfMemory)` instead of aborting | runtime [R11](../runtime/R11-oom-panic-upcall.md) | ⬜ |
 | [**M7**](M7-determinism-observability.md) | Determinism & observability | arena-relative handles for replay-stable heaps; allocation telemetry on the meta stream | runtime [R12](../runtime/R12-deterministic-replay.md); meta emission table | 🚫 |
 
 ## The ordering is forced

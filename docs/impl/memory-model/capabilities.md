@@ -97,7 +97,7 @@ slot; a reference is `(pointer, generation)`; a dereference checks the generatio
 still matches and **fails loudly** otherwise. This is a cheap *runtime* check, not
 a borrow checker. It fits CkLang's
 [four-failure-mode model](../../principles.md#failure-modes-and-the-observation-axis)
-cleanly: a generation mismatch is a *defect* → it raises an `Exception` (a panic
+cleanly: a generation mismatch is a *defect* → it `Panic::raise`s a catastrophic-condition error (a panic
 that breaks the stack) and is **emitted to the meta substrate**
 ([determinism-and-observability.md](determinism-and-observability.md)) — the bug
 is caught *and* the AI sees it, rather than corrupting memory silently. Whether

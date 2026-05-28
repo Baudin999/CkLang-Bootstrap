@@ -62,9 +62,21 @@ File::open                  // the open function as a value
 paths.map(File::open)       // pass it as a callback
 ```
 
-## Boolean keywords in types and constraints
+## Boolean operators: type-algebra vs. value-algebra
 
-`and`, `or`, `not`, `is`, `is not` are keywords that form a small algebra over types and type predicates. See [traits.md](traits.md) for the full constraint algebra. In type position, only `or` currently produces a type (a union); `and` is constraint-only.
+CkLang's boolean operators split STRICTLY across two algebras, and the two never mix in one expression (locked 2026-05-28):
+
+- **Type-algebra (over types and type predicates):** `and`, `or`, `not`, `is`, `is not` — keywords. See [traits.md](traits.md) for the full constraint algebra. In type position, only `or` currently produces a type (a union); `and` is constraint-only.
+- **Value-algebra (over runtime boolean values):** `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=` — symbolic operators.
+
+**No mixed-semantics expression.** `x is Int && x > 0` is not a single guard, because `is` lives in the type-algebra and `&&` in the value-algebra. To express both checks the user writes **two sequential guards**, each pure in its own algebra — they compose by layering narrowings, and the [TY7 narrowing recognizer](impl/type-system/TY7-exhaustive-match-and-narrowing.md) handles each algebra independently:
+
+```
+Assert::guard(x is Int)   // type guard — narrows x to Int
+Assert::guard(x >= 0)     // value guard — narrows the runtime range
+```
+
+This keeps every algebraic predicate decidable in its own substrate.
 
 ## List patterns
 

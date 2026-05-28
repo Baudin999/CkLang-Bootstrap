@@ -30,7 +30,7 @@ Each runtime invariant is a question a `test fn` asks by matching events on `met
 | Is this message handler allocating per-message churn? | `MessageAllocated` flat vs. climbing with input | **proposed** |
 | Did the message actually cross? | `MessageSent` / `MessageReceived` with matching `trace_id` | [R8](../runtime/R8-the-floor.md) |
 | Is the mailbox backing up? | `MailboxDepth` | [R8](../runtime/R8-the-floor.md) |
-| Did cleanup run on the error path? | `DeferExecuted` (`raised` field) | [R5](../runtime/R5-exception-path.md) |
+| Did cleanup run on the error path? | `DeferExecuted` (`raised` field) | [R5](../runtime/R5-raise-path.md) |
 | Did the supervisor restart the crashed child? | `ActorCrashed` (`will_restart`) + `SupervisorDecision` | [R9](../runtime/R9-lifetimes-supervision.md) |
 
 The first column is the user-facing payoff. Memory bugs that are invisible in other languages — a leak, allocation churn, a missed `freeze` — become **assertions on the stream** here, because [no other language has the meta substrate as a first-class, always-present channel](../memory-model/determinism-and-observability.md#allocation-observability) rather than an opt-in profiler.

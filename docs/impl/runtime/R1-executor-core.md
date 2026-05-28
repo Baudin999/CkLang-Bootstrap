@@ -18,7 +18,7 @@ Tree-walk evaluation of literals, arithmetic / comparison / logical operators, a
 
 `Assert` is **ambient** ([assert.md](../../assert.md#ambient-and-signature-invisible)) — like `Meta`, it has no effect row and no per-call DI — so the executor special-cases `Assert::*` and routes it to a built-in observation path, the same way it already emits the minimal `MetaStream`. This precedes the general effect-dispatch + auto-DI machinery (R6); ambient `Assert`/`Meta` are not user-bound effects.
 
-This slice already covers the **assert observation** (soft asserts + `guard`) of the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis); **happy** is the default path. The unhappy and exception program-substrate modes land in R4 and R5.
+This slice already covers the **assert observation** (soft asserts + `guard`) of the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis); **happy** is the default path. The unhappy and raise program-substrate modes land in R4 and R5.
 
 ## Gating fixture
 
@@ -31,7 +31,7 @@ Name-resolution and type-check admit primitives and operators only — no bindin
 ## Scope
 
 - **In:** literal eval; arithmetic / comparison / logical ops; the ambient `Assert::*` ops (soft + `guard`); the test-lifecycle + `AssertEvaluated` `MetaStream` events; `trap` reconciliation against the harness.
-- **Out:** everything from R2 on — bindings, control flow, calls, the program-substrate failure modes (unhappy, exception).
+- **Out:** everything from R2 on — bindings, control flow, calls, the program-substrate failure modes (unhappy, raise).
 
 ## Blocked on
 
