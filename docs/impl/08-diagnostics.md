@@ -61,10 +61,10 @@ The authoritative per-code list for the **syntax** block (`E0001`–`E0115`) liv
 | `E0403` | header/impl | **header/impl `fn` signature mismatch** (structural-shape diff: arity, parameter types/names, return type, generics, effect clause — not resolved types) | [N5](resolution/N5-header-impl-matching.md) |
 | `E0404` | header/impl | **a `.ckh` header that declares functions but has no `.ck` impl** to body them (a header of pure type definitions needs no impl; a lone `.ck` is legal, with no public surface — the narrow file-level half of the two-file contract; per-declaration matching is N5) | [loader L2](module-system/README.md) |
 | `E0501` | effects | effect `Name` declared in two places (project-global uniqueness) | [N2](resolution/N2-effect-uniqueness.md) |
-| `E0701` | type system | **wrong arity at a call site** — the callee takes *N* arguments, *M* were given | [TY2](type-system/TY2-bidirectional-core.md) |
-| `E0702` | type system | **argument-type mismatch** — the argument's synthesized type is not assignable to the parameter's declared type | [TY2](type-system/TY2-bidirectional-core.md) |
-| `E0703` | type system | **trailing-expression mismatch** — the body's trailing expression's type is not assignable to the declared return | [TY2](type-system/TY2-bidirectional-core.md) |
-| `E0704` | type system | **callee is not a function** — the callee expression synthesizes to a non-`Fn` type | [TY2](type-system/TY2-bidirectional-core.md) |
+| `E0701` | type system | **wrong arity at a call site** — the callee takes *N* arguments, *M* were given | [TY2](type-system/TY2-synthesis-core.md) |
+| `E0702` | type system | **argument-type mismatch** — the argument's synthesized type is not assignable to the parameter's declared type | [TY2](type-system/TY2-synthesis-core.md) |
+| `E0703` | type system | **trailing-expression mismatch** — the body's trailing expression's type is not assignable to the declared return | [TY2](type-system/TY2-synthesis-core.md) |
+| `E0704` | type system | **callee is not a function** — the callee expression synthesizes to a non-`Fn` type | [TY2](type-system/TY2-synthesis-core.md) |
 | `E0706` | type system | **cannot determine type argument** — at a generic call, a type parameter is pinned by neither the turbofish nor any argument's structural match | [TY3](type-system/TY3-generics-and-instantiation.md) |
 | `E0707` | type system | **conflicting type-argument bindings** — two sources (turbofish slot, argument *i*, argument *j*, …) pin the same type variable to mutually-unassignable concretes | [TY3](type-system/TY3-generics-and-instantiation.md) |
 | `E0708` | type system | **turbofish arity mismatch** — the `::<…>` provides a different number of type arguments than the callee's `<…>` declares | [TY3](type-system/TY3-generics-and-instantiation.md) |

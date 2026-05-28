@@ -1,5 +1,7 @@
 # Inference
 
+> **Frame.** Read [README · this is a manifest type system, not Hindley-Milner](README.md#read-this-first--this-is-a-manifest-type-system-not-hindley-milner) first. This doc spells out the small *synthesis* discipline that the manifest frame allows: every type either appears in the source or is computed bottom-up from the source. Nothing is pulled inward; nothing is unified globally.
+
 CkLang infers types **synthesis-only** — every expression has one type, computed bottom-up from its own text. There is no checking-mode propagation, no bidirectional walk, no expected-type pulled inward from a surrounding context. The locked design (2026-05-28): the only direction in the walk is up.
 
 This is the AI-first and Go-speed commitments at the inference level. A function's signature is complete context for the AI without reading its body, and the body checks against a known frame in one local pass — per-function, parallelizable, with no whole-program constraint graph. Every type the checker assigns is the *same* type a reader (human or AI) would assign by reading the expression in isolation — there is no "this expression has type T *because* the surrounding context said so" hiding in the walk.

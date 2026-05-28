@@ -6,7 +6,7 @@ TY1 lands the foundation every later type-system slice calls: the `Ty` represent
 
 ## Goal
 
-Lift name-resolved HIR handles into a `Ty` the checker can compare and instantiate, and provide the single assignability relation that [bidirectional checking](inference.md) (TY2) and every slice after it consult. Nothing in TY1 walks an expression or emits a diagnostic — it is pure judgment infrastructure.
+Lift name-resolved HIR handles into a `Ty` the checker can compare and instantiate, and provide the single assignability relation that the [synthesis walk](inference.md) (TY2) and every slice after it consult. Nothing in TY1 walks an expression or emits a diagnostic — it is pure judgment infrastructure.
 
 ## What landed
 

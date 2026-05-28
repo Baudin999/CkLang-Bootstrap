@@ -1,8 +1,8 @@
 # TY3 — Generics & instantiation
 
-**Status:** ⚙️ v0 partially landed (arg-driven inference + turbofish reader at call sites + E0706 + E0707 + E0708). Variant-flow goldens, turbofish at non-call value sites (variant refs, empty literals, numeric literals) are follow-ups. Depends on [TY2](TY2-bidirectional-core.md) (the synthesis walk this slice extends). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md · Generic arguments](inference.md#generic-arguments) and [type-representation.md · `data` is tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice).
+**Status:** ⚙️ v0 partially landed (arg-driven inference + turbofish reader at call sites + E0706 + E0707 + E0708). Variant-flow goldens, turbofish at non-call value sites (variant refs, empty literals, numeric literals) are follow-ups. Depends on [TY2](TY2-synthesis-core.md) (the synthesis walk this slice extends). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md · Generic arguments](inference.md#generic-arguments) and [type-representation.md · `data` is tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice).
 
-TY3 grows the [TY2 frame](TY2-bidirectional-core.md) to type calls of generic functions and references to payload-free variants, by adding type-variable instantiation. It is the slice that makes `map(nums, doubler)` and `Maybe::None::<Int>` type-check. Per the keystone, instantiation is **local, first-order, no Hindley-Milner** and **synthesis-only** — the combination of [no general subtyping](type-representation.md#the-assignability-relation), [no cross-signature inference](inference.md#the-boundary-never-across-a-signature), and [no checking-mode propagation](inference.md#the-one-mode) leaves nothing to a fixpoint engine.
+TY3 grows the [TY2 frame](TY2-synthesis-core.md) to type calls of generic functions and references to payload-free variants, by adding type-variable instantiation. It is the slice that makes `map(nums, doubler)` and `Maybe::None::<Int>` type-check. Per the keystone, instantiation is **local, first-order, no Hindley-Milner** and **synthesis-only** — the combination of [no general subtyping](type-representation.md#the-assignability-relation), [no cross-signature inference](inference.md#the-boundary-never-across-a-signature), and [no checking-mode propagation](inference.md#the-one-mode) leaves nothing to a fixpoint engine.
 
 ## Goal
 
@@ -33,7 +33,7 @@ Goldens: `infer_from_args.cktest`, `unpinnable_variable.cktest`, `conflicting_bi
 
 ## Design
 
-### The unification is one-directional
+### Bindings are one-directional — no unification
 
 Unlike Hindley-Milner, TY3 does *not* unify two unknowns. The bindings collected from arguments are **`Var` ↦ concrete `Ty`** (or `Var` ↦ `Var` only when the binding propagates one generic call's variable into another's, e.g., `map(map(xs, f), g)`). The collection is a single in-order walk; once a `Var` is bound, a second source that disagrees is **E0707**, not a unify-and-merge. This is the simplification [inference.md · Why no inference engine](inference.md#why-no-inference-engine) describes; TY3 is its realization.
 
@@ -60,7 +60,7 @@ A `Nominal { id: Maybe, args: [Int] }` and another `Nominal { id: Maybe, args: [
 
 ### Diagnostic shapes
 
-Three codes ship with TY3. Format mirrors [TY2's table](TY2-bidirectional-core.md#diagnostic-shapes); the `Ty` display form is the one TY2 already added.
+Three codes ship with TY3. Format mirrors [TY2's table](TY2-synthesis-core.md#diagnostic-shapes); the `Ty` display form is the one TY2 already added.
 
 | Code | Primary | Secondary | Message template |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Three codes ship with TY3. Format mirrors [TY2's table](TY2-bidirectional-core.m
 
 E0706 names the unpinned variable at the **use site** of the value whose `T` is open — the variant reference for the `Maybe::None` case, the call expression for an unpinned `fn first<T>(xs: List<T>) -> Maybe<T>` whose argument list does not mention `T`. The secondary points at the declaration so the user reads "this `<T>` here, at this use, has no source." The remediation hint is always the same: pin via turbofish at one of the value sites (`Maybe::None::<Int>` or `first::<Int>(xs)`).
 
-E0707 carries **N** secondaries — one per source that pinned the same `Var`. This is the structural reason it is distinct from [TY2's E0702](TY2-bidirectional-core.md#diagnostic-shapes) (one argument span only): collapsing both sources into one diagnostic would force the reader to chase the second.
+E0707 carries **N** secondaries — one per source that pinned the same `Var`. This is the structural reason it is distinct from [TY2's E0702](TY2-synthesis-core.md#diagnostic-shapes) (one argument span only): collapsing both sources into one diagnostic would force the reader to chase the second.
 
 ## What's open
 
@@ -80,7 +80,7 @@ E0707 carries **N** secondaries — one per source that pinned the same `Var`. T
 - **Instantiation per-actor.** When TY3 lands together with [N8](../resolution/N8-actor-decl.md), a `receive<Ping>(msg) { … }` slot is a generic function with `Ping` already pinned in the slot header. The instantiation is therefore *fixed at the slot's declaration*, not at a call. Whether to interleave with TY3 or grow it as a thin slot-specific case is the surface — **Locked (2026-05-28): thin case, same machinery.** [N8](../resolution/N8-actor-decl.md) puts `Ping` directly in the slot's message-type slot; TY3 treats the slot body as a generic body whose binding map is *pre-seeded* from the slot header, then walks. The seeding step is one extra source on top of the [turbofish / arguments](#two-sources-in-order) pair — no new code path. The actor case is therefore a `receive` row's slot header registering a single binding before the body walks; nothing else changes.
 - **The recursive-instantiation cache key.** [type-representation.md · open](type-representation.md#open-sub-questions) names this; TY3 lands it. **Locked (2026-05-28): slice-equal over interned `Ty`s, keyed on `(TypeId, args)` where `args` is already canonical.** Gives O(1) compare after the first registration and makes the [recursive-type case](type-representation.md#open-sub-questions) terminate: a `Tree<Int>` referencing its own `Tree<Int>` finds the entry pre-existing in the interner, no infinite expansion.
 - **Effect rows on generic calls.** A `fn fetch<R>(url: String) -> R effect Net` propagates the row at every instantiation. TY3 does not check the row (that is `ck_effects`), but it must keep the row attached to the instantiation so the effect pass reads the same handle. **Locked (2026-05-28): extend `Ty::Fn` with an effect-row slot now (carry-through only); actual row-checking stays in `ck_effects`.** Deferring the slot forces a later TY-stage retrofit on every `Ty::Fn` construction site; doing it now is one struct-field addition.
-- **Existential closure over `Error`.** TY3 instantiates generics; [TY8](TY8-or-surface-and-panic-payloads.md) types the closed `Error` existential. If a generic call returns `T or SomeError`, does TY3 see the `or` and just produce the union (yes — TY1 normalization handles that), or does it interact with the closed-existential lookup? **Locked (2026-05-28): TY3 sees a plain union.** A `T or SomeError` signature lifts via [TY2's `TypeRef → Ty`](TY2-bidirectional-core.md#the-typeref--ty-lift) to a `Ty::union([Var(T), Nominal(SomeError)])` and instantiates the `Var(T)` like any other; the union flows through [`assignable` case 2](type-representation.md#the-assignability-relation) as the union of two members. The `Error`-as-a-type existential is only consulted at the [`catch` boundary](TY8-or-surface-and-panic-payloads.md) and at the [exhaustive `or`-surface match](errors-and-narrowing.md), both downstream. Keeping the lookup TY8-local matches the [closed-existentials principle](traits-and-dispatch.md#closed-existentials): the existential is *one* surface, not a generic-instantiation concern.
+- **Existential closure over `Error`.** TY3 instantiates generics; [TY8](TY8-or-surface-and-panic-payloads.md) types the closed `Error` existential. If a generic call returns `T or SomeError`, does TY3 see the `or` and just produce the union (yes — TY1 normalization handles that), or does it interact with the closed-existential lookup? **Locked (2026-05-28): TY3 sees a plain union.** A `T or SomeError` signature lifts via [TY2's `TypeRef → Ty`](TY2-synthesis-core.md#the-typeref--ty-lift) to a `Ty::union([Var(T), Nominal(SomeError)])` and instantiates the `Var(T)` like any other; the union flows through [`assignable` case 2](type-representation.md#the-assignability-relation) as the union of two members. The `Error`-as-a-type existential is only consulted at the [`catch` boundary](TY8-or-surface-and-panic-payloads.md) and at the [exhaustive `or`-surface match](errors-and-narrowing.md), both downstream. Keeping the lookup TY8-local matches the [closed-existentials principle](traits-and-dispatch.md#closed-existentials): the existential is *one* surface, not a generic-instantiation concern.
 
 ## Deferred to later slices
 

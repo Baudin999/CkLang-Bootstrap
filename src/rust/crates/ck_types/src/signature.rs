@@ -16,7 +16,7 @@
 //! body walker treats an absent entry as `Ty::Unknown` (the fail-soft
 //! sentinel), keeping diagnostics quiet until those slices land. See
 //! [TY2's "What's open" entry on lazy vs eager signature
-//! caching](../../../../docs/impl/type-system/TY2-bidirectional-core.md#whats-open).
+//! caching](../../../../docs/impl/type-system/TY2-synthesis-core.md#whats-open).
 //!
 //! **TY3 extension — generic parameters.** A `fn map<A, B>(…)` allocates one
 //! [`TypeVarId`] per binder in declaration order; the [`FnSignature`] records

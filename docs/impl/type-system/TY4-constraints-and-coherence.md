@@ -1,66 +1,119 @@
-# TY4 — Constraints & coherence
+# TY4 — `where`-predicate checking & coherence
 
-**Status:** ⬜ design locked; not started. Depends on [TY3](TY3-generics-and-instantiation.md) (every `where`-bound predicate is checked against a *fixed* `T`, so instantiation must run first). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [traits-and-dispatch.md](traits-and-dispatch.md) (Constraint solving, Coherence, Auto-derive, Trait fields).
+**Status:** ⬜ design locked; not started. Depends on [TY3](TY3-generics-and-instantiation.md) (every `where`-bound predicate is checked against a `T` that TY3 has already pinned, so instantiation must run first). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [traits-and-dispatch.md](traits-and-dispatch.md) (Predicate checking, Coherence, Auto-derive, Trait fields).
 
-TY4 lands the `where` algebra and the strict-orphan check: the [decidable set-lookup](traits-and-dispatch.md#constraint-solving) that picks an impl for `T is Trait`, auto-derives `Equals` / `Hash` where one reasonable behavior exists, and types `e.hint`-shape trait-field accesses. It is what makes `fn merge<T>(xs: List<T>) -> T where (T is Show or T is Hash)` a typed call and `e.hint` a typed field read.
+TY4 lands the `where` algebra and the strict-orphan check. Per the [README's manifest-typing frame](README.md#read-this-first--this-is-a-manifest-type-system-not-hindley-milner), TY4 has **no solver**: the bound is written at the signature (manifest), `T` is fixed by TY3 before TY4 runs (turbofish-manifest or arg-driven first-order matching, never context-pulled), and the strict-orphan rule makes every leaf — `T is Trait`, `T is ConcreteType`, `T is not X` — *one* table or `assignable` lookup. The Boolean combinators evaluate against those leaves; there is no constraint store, no unifier, no most-specific-impl search.
+
+It is what makes `fn merge<T>(xs: List<T>) -> T where (T is Show or T is Hash)` a typed call and `e.hint` a typed field read.
 
 ## Goal
 
-1. **Build the project-global coherence table.** A new front-loaded pass — sibling to [N2's effect-uniqueness](../resolution/N2-effect-uniqueness.md), but in `ck_types` — collects every `impl Trait<…> for Type<…>` in the dependency closure into a `(TraitId, TypeId) → ImplId` map. A second registration for the same `(TraitId, TypeId)` is **E0708 duplicate impl** ([traits-and-dispatch.md · strict-orphan](traits-and-dispatch.md#coherence--the-strict-orphan-check)), with both sites cited.
-2. **Solve `where`-predicates at each call site.** Once [TY3](TY3-generics-and-instantiation.md) has fixed `T`, evaluate the predicate against the coherence table and the [`assignable`](type-representation.md#the-assignability-relation) relation, per [the table](traits-and-dispatch.md#constraint-solving):
+1. **Build the project-global coherence table.** A front-loaded pass — sibling to [N2's effect-uniqueness](../resolution/N2-effect-uniqueness.md), but in `ck_types` — collects every `impl Trait<…> for Type<…>` in the dependency closure into a `(TraitId, TypeId) → ImplId` map. A second registration for the same `(TraitId, TypeId)` is **E0709 duplicate impl** ([traits-and-dispatch.md · strict-orphan](traits-and-dispatch.md#coherence--the-strict-orphan-check)), with both sites cited.
+2. **Check `where`-predicates at each call site.** Once [TY3](TY3-generics-and-instantiation.md) has fixed `T` (or carried it symbolically — see [hypothesis discharge](#predicate-hypothesis-discharge-the-where-bound-carries-through-the-body) below), evaluate the predicate per [the table](traits-and-dispatch.md#predicate-checking):
 
-   | Predicate | Decided by |
+   | Predicate leaf | Decided by |
    |---|---|
-   | `T is Trait` | coherence-table lookup for `(Trait, T)` |
+   | `T is Trait` | coherence-table lookup for `(Trait, T)` — one hash probe |
    | `T is ConcreteType` | `assignable(T, ConcreteType)` |
    | `T is not X` | negation of the above |
-   | `P and Q` / `P or Q` / `(…)` | boolean combination |
+   | `P and Q` / `P or Q` / `(…)` | Boolean combination over decidable leaves |
 
-   An unsatisfied predicate is **E0709 unsatisfied constraint**, naming the failing predicate and the concrete `T`.
-3. **Auto-derive `Equals` and `Hash`.** A `record` (or `data` variant) declared with `composes Equals` / `composes Hash` and no explicit `impl` synthesizes one: field-by-field equality / field-by-field hash-combine ([traits-and-dispatch.md · Auto-derive](traits-and-dispatch.md#auto-derive)). If a field's type is itself not `Equals` / `Hash` (per the coherence table after this pass), fire **E0710 cannot derive — field type is not Equals/Hash**, pointing at the offending field.
-4. **Type trait-contributed field accesses.** A `record.field` whose base is a generic parameter `E` with `E is Error` (or any trait that contributes fields) looks the field up in the *trait's* field set, not the base's record fields ([traits-and-dispatch.md · Trait fields](traits-and-dispatch.md#trait-fields-are-monomorphized)). At each concrete `E`, this is a direct field load — no vtable.
-5. **Reject record/trait field-name collisions.** A `record R { f: … } composes Tr` where `Tr` contributes a field also named `f` is **E0712 trait-contributed-field collision with record field**, primary at the `composes Tr` clause, secondary at the record's `f` declaration. The two fields would resolve to the same name at every access; the user must either rename the record's field or drop the `composes` ([decided 2026-05-28](#whats-open) — silently picking a winner would let two different things share one syntax).
-6. **Track instantiations needing dispatch.** Each `where`-predicate-satisfied call records a `(Trait, Type, ImplId)` triple into a per-program **instantiation set** ([traits-and-dispatch.md · Monomorphization](traits-and-dispatch.md#monomorphization)) that code-gen later consumes.
+   A leaf that fails to decide at a concrete `T`, *and* is not discharged by the surrounding `where`-clause as a hypothesis (below), is **E0710 unsatisfied predicate**, naming the failing leaf and the concrete `T`.
+3. **Auto-derive `Equals` and `Hash`.** A `record` (or `data` group) declared with `composes Equals` / `composes Hash` and no explicit `impl` synthesizes one: field-by-field equality / field-by-field hash-combine for records; tag-then-payload for `data` ([traits-and-dispatch.md · Auto-derive](traits-and-dispatch.md#auto-derive)). The derive is **body generation**, not a new typing path — see [Auto-derive is body generation](#auto-derive-is-body-generation-not-a-new-typing-path). If a field's type is itself not `Equals` / `Hash` (per the coherence table after this pass), fire **E0711 cannot derive — field type is not Equals/Hash**, pointing at the offending field.
+4. **Type trait-contributed field accesses.** A `record.field` whose base is a generic parameter `E` with `E is Error` (or any trait that contributes fields) looks the field up in the *trait's* field set, not the base's record fields ([traits-and-dispatch.md · Trait fields](traits-and-dispatch.md#trait-fields-are-monomorphized)). The trait field set is **manifest** in the trait declaration; the bound is **manifest** at the signature; the access is one lookup. At each concrete `E`, this is a direct field load — no vtable.
+5. **Reject record/trait field-name collisions.** A `record R { f: … } composes Tr` where `Tr` contributes a field also named `f` is **E0727 trait-contributed-field collision with record field**, primary at the `composes Tr` clause, secondary at the record's `f` declaration. The two fields would resolve to the same name at every access; the user must either rename the record's field or drop the `composes` ([decided 2026-05-28](#whats-open) — silently picking a winner would let two different things share one syntax).
+6. **Track instantiations needing dispatch.** Each predicate-satisfied call records a `(Trait, Type, ImplId)` triple into a per-program **instantiation set** ([traits-and-dispatch.md · Monomorphization](traits-and-dispatch.md#monomorphization)) that code-gen later consumes.
 
 ## Gating fixture
 
 The four from the cascade table + the auto-derive case:
 
-- An unsatisfied bound: `fn show_all<T>(xs: List<T>) where T is Show { … }` called as `show_all(list_of_records_without_show)` fires **E0709** at the call, message naming `T is Show` and citing the concrete `T`.
-- A duplicate impl: two `impl Show for Cat { … }` in the build closure fires **E0708** at the second, naming both files / lines (cross-file label deferred — same secondary-label hold as [E0501](../08-diagnostics.md#registry)).
+- An unsatisfied predicate: `fn show_all<T>(xs: List<T>) where T is Show { … }` called as `show_all(list_of_records_without_show)` fires **E0710** at the call, message naming `T is Show` and citing the concrete `T`.
+- A duplicate impl: two `impl Show for Cat { … }` in the build closure fires **E0709** at the second, naming both files / lines (cross-file label deferred — same secondary-label hold as [E0501](../08-diagnostics.md#registry)).
 - Trait-field typing: `fn describe<E>(e: E) -> String where E is Error { e.hint }` types `e.hint` as `String` (the field `Error` contributes).
-- Auto-derive: `record Box { val: Int } composes Equals` — `Box::==` is synthesized from the field-by-field rule; the call `Box {val:1} == Box {val:1}` types as `Bool` with no extra `impl`.
-- Auto-derive failure: `record Wrap { val: SomeNonEqualsType } composes Equals` fires **E0710** at the `val` field.
-- Field collision: a `record Composer { format: String } composes Show` where `Show` contributes a `format` field of any type fires **E0712**, primary at `composes Show`, secondary at the record's `format`.
+- Auto-derive: `record Box { val: Int } composes Equals` — `Equals::==` for `Box` is synthesized from the field-by-field rule; the call `Box {val:1} == Box {val:1}` types as `Bool` with no extra `impl`.
+- Auto-derive failure: `record Wrap { val: SomeNonEqualsType } composes Equals` fires **E0711** at the `val` field.
+- Field collision: a `record Composer { format: String } composes Show` where `Show` contributes a `format` field of any type fires **E0727**, primary at `composes Show`, secondary at the record's `format`.
 
-Goldens: `unsatisfied_constraint.cktest`, `duplicate_impl.cktest`, `trait_field_access.cktest`, `auto_derive_equals.cktest`, `auto_derive_field_not_equals.cktest`, `record_trait_field_collision.cktest`.
+Goldens: `unsatisfied_predicate.cktest`, `duplicate_impl.cktest`, `trait_field_access.cktest`, `auto_derive_equals.cktest`, `auto_derive_field_not_equals.cktest`, `record_trait_field_collision.cktest`.
 
 ## Scope
 
-- **In:** the coherence table; constraint solving; the five new codes (E0708 / E0709 / E0710 / E0711 / E0712); auto-derive synthesis for `Equals` / `Hash`; trait-field access typing; the instantiation set.
+- **In:** the coherence table; the per-site predicate check; hypothesis discharge against the surrounding `where`-clause; the five new codes (E0709 / E0710 / E0711 / E0712 / E0727); auto-derive body generation for `Equals` / `Hash`; trait-field access typing; the instantiation set.
 - **Out:** method-sugar (TY5 — `p.show()` rewriting uses the coherence table TY4 builds, but TY5 is its own slice). Closed existentials (TY8) — `Error`-as-a-type interacts with the trait-field machinery but the existential surface is TY8's.
 
 ## Design
 
+### There is no solver
+
+TY4 has no constraint store, no unifier, no fixpoint, no "search the impl space," no specialization lattice. Every leaf of a `where`-predicate is one lookup; the Boolean combinators are evaluated by propositional logic on the leaf answers. The three manifest commitments that collapse the problem to lookup, named here because they are the load-bearing invariants:
+
+1. **The bound is written at the signature.** Every `where`-clause is part of the manifest type the AI consumer (and the human reader) sees without reading the body. TY4 reads the clause; it never infers one.
+2. **`T` is fixed before TY4 runs.** [TY3](TY3-generics-and-instantiation.md) pins `T` from the turbofish (manifest) or from argument-type matching (local, first-order, single-pass). No third source contributes; no surrounding-context propagation reaches into a call. TY4 sees a concrete `T` (or a symbolic `T` carrying the surrounding `where`-clause as hypothesis — [below](#predicate-hypothesis-discharge-the-where-bound-carries-through-the-body)).
+3. **One impl per `(Trait, Type)`, project-globally.** The strict-orphan rule makes `T is Trait` literally one hash probe in the coherence table. There is no candidate ranking, no overlap adjudication, no per-crate qualification ([traits-and-dispatch.md · Coherence](traits-and-dispatch.md#coherence--the-strict-orphan-check)).
+
+The three together cash out at one rule: **every predicate check is a finite sequence of decidable lookups, evaluated left-to-right, terminating in `true`, `false`, or `unsatisfied → E0710`.** That is the whole machine; there is nothing else.
+
 ### The pass is front-loaded, like effect-uniqueness
 
-The strict-orphan rule is **project-global**: a `(Trait, Type)` pair has one impl across the whole build. So coherence-table construction runs *before* any per-function check, mirroring [N2's `collect_project_effects`](../resolution/N2-effect-uniqueness.md#landed). The output is a single `ProjectCoherenceTable` consulted by every subsequent constraint solve.
+The strict-orphan rule is **project-global**: a `(Trait, Type)` pair has one impl across the whole build. So coherence-table construction runs *before* any per-function check, mirroring [N2's `collect_project_effects`](../resolution/N2-effect-uniqueness.md#landed). The output is a single `ProjectCoherenceTable` consulted by every subsequent predicate check.
 
-### Constraint solving is decidable, not a search
+### Pass ordering with TY3
 
-Because the strict-orphan rule guarantees one impl per `(Trait, Type)`, "is `T` a `Trait`?" is **one lookup**. There is no specialization lattice, no most-specific search, no overlap adjudication ([traits-and-dispatch.md · Coherence](traits-and-dispatch.md#coherence--the-strict-orphan-check)). The Boolean combinators evaluate against this lookup; `is not` is its negation. The result is a yes/no, with a deterministic diagnostic on no.
+The per-site predicate check cannot run mid-TY3, because TY3 only closes its `Var → Var` chains at the end of the body walk ([TY3 · Var-to-Var bindings](TY3-generics-and-instantiation.md#whats-open)) and the predicate check needs the closed chain. **Locked: one body walk; TY3 collects bindings and instantiations; TY4 runs as a per-call deferred step that fires after TY3's per-function closure pass.** The walks share the body; TY4 hangs off TY3's per-call instantiation events, takes the now-concrete `T`, and evaluates the callee's `where`-predicate. No double-walk; no second visitor over the same body.
 
-### Trait-field access — one dispatch path, collisions rejected
+### Predicate hypothesis discharge — the `where`-bound carries through the body
+
+A generic body itself contains calls whose callees have their own `where`-clauses. When walking `outer<T>`'s body and reaching `inner::<T>(x)`, `T` is *symbolic* — it is `outer`'s type parameter, not yet pinned. The predicate to check is `inner`'s `where`, evaluated against `T`-as-symbol.
+
+The check is **hypothesis discharge**: structural set-containment between the *atoms* of `outer`'s `where`-clause and the atoms of `inner`'s. Each atom is one of `T is Trait` / `T is ConcreteType` / `T is not X`. Discharge succeeds iff every atom of `inner`'s clause is either:
+
+- syntactically present in `outer`'s clause; or
+- a Boolean consequence reachable from `outer`'s clause without referring to a coherence-table row for a symbolic `T`.
+
+Manifest, mechanical, decidable. No "I'll know it when I see the concrete type" lazy mode; the discharge is the static check.
+
+```
+fn outer<T> where T is Show { inner::<T>(x) }     // OK: discharges by hypothesis
+fn outer<T> where T is Show { inner::<T>(x) }     // ERROR (E0710 at the inner call):
+fn inner<T> where T is Hash { … }                 //   "to call inner, outer needs T is Hash"
+                                                  //   fix: add `and T is Hash` to outer's where
+```
+
+This is the manifest counterpart to Rust's implicit bound-propagation. In CkLang it is explicit: the user adds the bound to `outer`'s `where` — every constraint a body imposes is **visible at the signature**. That is the AI-first commitment cashed out at constraints: an AI consumer reads `outer`'s signature and knows every trait it transitively needs without descending into its body.
+
+The diagnostic's remediation hint is always uniform: *"to call `inner`, add `{atom}` to `{outer}`'s where-clause"*. This is one of the type-system's most load-bearing AI-readable error messages — the fix is exactly the text to paste at the signature.
+
+When `T` *is* concrete at the call site (a non-generic outer, or an inner whose `T` was pinned by turbofish or argument-driven inference), discharge skips and the leaves are checked against the concrete type via lookup. The two cases share the predicate-evaluator; the distinction is only what kind of leaf-evaluator they call.
+
+### Trait-field access is typed by the manifest bound
 
 `record.field` resolution under TY4:
 
 1. If `record`'s type is a concrete `Ty::Nominal { id, args }`, look up `field` in the `TypeId`'s record fields (this is [TY6](TY6-construction-and-projection.md)'s primary case; TY4 covers it for the trait-field overlap below).
-2. If `record`'s type is a `Ty::Var(T)` under a `T is Trait` constraint, look up `field` in **the trait's contributed-field set**. A match types as the field's declared type; no match falls through to the no-such-field error (a TY6 code — TY4 leans on the same diagnostic).
-3. **A record cannot have a field of the same name as a trait it composes contributes.** The collision is rejected at the `composes Tr` clause as **E0712** ([decided 2026-05-28](#whats-open)) — not silently picked. By the time any `record.field` lookup runs, the offending record/trait pair has already been caught, so no precedence rule is needed at the access site. If the user intends to use the trait's field they remove the record's same-named field; if they intend to use the record's they drop `composes Tr`. The two cannot coexist.
+2. If `record`'s type is a `Ty::Var(T)` under a `T is Trait` bound, look up `field` in **the trait's contributed-field set**. The bound IS the manifest type information that makes the field set visible — `e.hint` types because the user wrote `where E is Error`, and `Error` manifestly declares a `hint: String` field. No inference path; no implicit upcast; one lookup. A match types as the field's declared type; no match falls through to the no-such-field error (a TY6 code — TY4 leans on the same diagnostic).
+3. **A record cannot have a field of the same name as a trait it composes contributes.** The collision is rejected at the `composes Tr` clause as **E0727** ([decided 2026-05-28](#whats-open)) — not silently picked. By the time any `record.field` lookup runs, the offending record/trait pair has already been caught, so no precedence rule is needed at the access site.
 
-### Auto-derive synthesizes a typed body
+### Auto-derive is body generation, not a new typing path
 
-`composes Equals` on `record Box { val: Int }` synthesizes a `Fn(Box, Box) -> Bool` whose body is the field-by-field equality ([traits-and-dispatch.md · Auto-derive](traits-and-dispatch.md#auto-derive)). TY4's job is to **type** this synthesized body (its parameter types, field accesses, field-by-field result) and register it as an impl in the coherence table. Code-gen later emits the actual loop / unrolled comparisons. The synthesized body carries no source span of its own — it inherits the span of the `composes Equals` declaration, per the [N6 projection invariant](../resolution/N6-hir-lowering.md#the-projection-invariant) applied to synthesized HIR.
+`composes Equals` on `record Box { val: Int }` generates a synthetic HIR body `Fn(Box, Box) -> Bool` whose statements implement field-by-field equality ([traits-and-dispatch.md · Auto-derive](traits-and-dispatch.md#auto-derive)). The body is **HIR shape generation** — same machinery as any other lowered impl, with synthesized nodes carrying the `composes Equals` span via the [N6 projection invariant](../resolution/N6-hir-lowering.md#the-projection-invariant). TY4 does not invent a new typing rule for derived bodies; once the body exists, [TY2's synthesis walk](TY2-synthesis-core.md) types each node in the usual way.
+
+Two consequences worth naming:
+
+- **An auto-derived impl is a row in the coherence table.** A user `impl Equals for Box` for the same type collides with the derive under the strict-orphan rule — **E0709**, same as any other duplicate. The message names the `composes Equals` clause as the prior site instead of a second user file.
+- **`data` derives are tag-then-payload, in one step.** `data Maybe<T> { Some(T), None } composes Equals` generates `(a, b) match (a, b) { (Some(x), Some(y)) -> x == y, (None, None) -> true, _ -> false }`. The required precondition is `T is Equals`; if `T` itself is generic, `T is Equals` must be discharged by `outer`'s `where`-clause (same as any other hypothesis-discharge case above).
+
+### Primitives are language-defined rows in the coherence table
+
+Primitives (`Int`, `Bool`, `Char`, the fixed-width numeric types, the `String`/`EmptyString` split) satisfy `Equals` and `Hash` **by language definition** — not by a user `impl`. The checker carries the primitive/trait pairs as compiler-internal rows in the same coherence table the user's impls register into. Three guard-rails apply:
+
+1. **The hardcoded primitive-trait list lives in one place** in `ck_types`, with a doc-comment naming every primitive/trait pair and pointing back to this slice. A new primitive (the [stdlib pass](../../stdlib/type_primitives.md) may add one) or a new trait that primitives should satisfy must be added here, not anywhere else.
+2. **A user `impl SomeTrait for SomePrimitive` for a primitive-satisfied pair is a duplicate impl**, firing **E0709** — the checker's hardcoded knowledge counts as one entry in the coherence table for the strict-orphan rule. The message names the language-definition source instead of a second user file.
+3. **No primitive participates in the user-controlled `composes` machinery** for these hardcoded pairs. A `record MyInt { … } composes Equals` works through the user-side auto-derive; the primitive carve-out only covers primitives themselves.
+
+### `is not` is identity-based
+
+`T is not X` reads "`T` is not exactly this concrete type." Per [`assignable`](type-representation.md#the-assignability-relation), `Unit` is identity-equal only to itself, and `Unit or X` is the union, so `(Unit or X) is not Unit` is *true* (the union is not identity-equal to `Unit`). A user expecting it to fail because the union *could* be `Unit` at runtime is reasoning about *runtime values*, not types; the predicate is a static type-identity check, not a runtime-value check. This is uniform across the predicate algebra — `is`/`is not` decide at the static type, and the runtime-value question is what `match` is for.
 
 ### The instantiation set is the runtime's manifest
 
@@ -68,16 +121,10 @@ Because the strict-orphan rule guarantees one impl per `(Trait, Type)`, "is `T` 
 
 ## What's open
 
-- **Pass ordering — TY4 vs. TY3 vs. the per-actor pass.** The coherence table is project-global, so TY4's table-build runs once. But the per-call constraint solve runs *during* the per-function walk that TY3 also runs in. Do TY3 and TY4 share the walk, or does TY4 follow TY3 over the same body? *Lean: one walk, TY4 piggybacks on TY3's instantiation visitor — the alternative double-walks every body.*
-- **Trait-field-vs-record-field collision.** What happens when a record declares a field whose name a `composes`d trait also contributes? **Locked (2026-05-28): hard error.** When you implement a trait on a record, do it correctly — do not add a record field with the same name as a trait-contributed field. The two would resolve to one syntactic form (`r.field`); silently picking a winner ("record wins" / "trait wins") lets two different things share one name, and either choice surprises some user. The diagnostic is **E0712** at the `composes Tr` clause; the user renames the field or drops the `composes`.
-- **`composes Equals` on `data`.** Does the auto-derive descend into each variant and `composes Equals` on its fields, or does `data`-on-`Equals` derive a one-step "same tag and same payload" comparator? **Locked (2026-05-28): one-step "same tag and same payload."** `data Maybe<T> { Some(T), None } composes Equals` synthesizes `Maybe::== = (a, b) match (a, b) { (Some(x), Some(y)) -> x == y, (None, None) -> true, _ -> false }` — `T is Equals` is the precondition for the payload comparison. A per-variant descent would have to know how to handle records *and* the tag-match-then-payload-compare structure of `data`; the one-step form keeps the auto-derive uniform across `record` and `data`, with a crisp failure when `T is Equals` is unreachable.
-- **Negation and disjunction edge cases.** `T is not Unit` — does the predicate accept `Unit or X`? Per [`assignable`](type-representation.md#the-assignability-relation), `Unit` is identity-equal only to itself, and `Unit or X` is the union, so `Unit or X is not Unit` is *true* (the union is not identity-equal to `Unit`). **Locked (2026-05-28): identity-based — `is not` reads "is not exactly this concrete type." Documented uniformly across the constraint algebra so it is not a footgun:** a user expecting `Unit or X is not Unit` to fail because the union *could* be `Unit` at runtime is reasoning about *runtime values*, not types; the predicate is a static type-identity check, not a runtime-value check.
-- **Coherence cross-file labels.** E0708 cites two impl sites, which may be in different files. The same hold as [E0302 / E0501](../08-diagnostics.md#registry): cross-file rendering deferred. TY4 inherits the deferral. *Lean: same as the other affected codes — primary on the second, message-only mention of the first until cross-file rendering lands.*
-- **Standard-library auto-derives.** Does the stdlib's `record Int { … }` (or its primitive analogue) `composes Equals` / `composes Hash` automatically, or does the checker special-case primitives to satisfy these traits without an impl? **Locked (2026-05-28): checker special-case — primitives satisfy `Equals` / `Hash` by language definition; no `impl` row in the coherence table.** Be careful — three guard-rails apply:
-  1. **The hardcoded primitive-trait list lives in one place** in `ck_types`, with a doc-comment naming every primitive/trait pair and pointing back to this slice. A new primitive (the [stdlib pass](../../stdlib/type_primitives.md) may add one) or a new trait that primitives should satisfy must be added here, not anywhere else.
-  2. **A user `impl SomeTrait for SomePrimitive` for a primitive-satisfied pair is a duplicate impl**, firing **E0708** — the checker's hardcoded knowledge counts as one entry in the coherence table for the strict-orphan rule. The message names the language-definition source instead of a second user file.
-  3. **No primitive participates in the user-controlled `composes` machinery** for these hardcoded pairs. A `record MyInt { … } composes Equals` works through the user-side auto-derive (rule 3 of the goal); the primitive carve-out only covers primitives themselves.
-- **`Ord` and float `==`.** Both [open in type-representation.md](type-representation.md#open-sub-questions). **Locked (2026-05-28): a dedicated stub code `E0711 trait not yet available`** fires when a `where T is Ord` predicate or an `==` on `f64` is reached. The code is retired when the stdlib pass lands the comparison trait and decides the float-`==` question — at that point the stub is replaced by either the normal coherence-lookup or a specific diagnostic, and `E0711`'s row in the registry is marked retired (the `E0402` precedent).
+- **Cross-file labels on E0709.** E0709 cites two impl sites, which may be in different files. The same hold as [E0302 / E0501](../08-diagnostics.md#registry): cross-file rendering deferred. TY4 inherits the deferral. *Lean: same as the other affected codes — primary on the second, message-only mention of the first until cross-file rendering lands.*
+- **`Ord` and float `==`.** Both [open in type-representation.md](type-representation.md#open-sub-questions). **Locked (2026-05-28): a dedicated stub code `E0712 trait not yet available`** fires when a `where T is Ord` predicate or an `==` on `f64` is reached. The code is retired when the stdlib pass lands the comparison trait and decides the float-`==` question — at that point the stub is replaced by either the normal coherence-lookup or a specific diagnostic, and `E0712`'s row in the registry is marked retired (the `E0402` precedent).
+- **Hypothesis-discharge granularity for compound predicates.** The discharge described above handles atoms; what about `outer` declaring `(T is Show or T is Hash)` and `inner` requiring `T is Show`? Strict atom-set-containment rejects (the `or`-form does not imply either disjunct alone). **Locked (2026-05-28): strict atom-set-containment.** The user expressed weaker information than `inner` needs; the AI-readable fix is the same as any other discharge failure ("add `T is Show` to `outer`'s where, or drop the `or` if you can guarantee `Show` alone"). Inferring "well, in this branch we narrowed to `Show`" would be flow-sensitive predicate reasoning — a small constraint solver, exactly what the manifest frame rejects.
+- **Field-collision with non-trait shadow.** Today E0727 covers `record R { f } composes Tr where Tr contributes f`. What about a `record R` and a free function `f` (no trait involvement) with the same name accessible via `r.f`? Method-sugar (TY5) resolves the method side, not the field side, so the question is whether plain field access can ever collide with a non-trait `f`. *Lean: no — fields are nominal and live on the record; free functions live in modules; no syntactic site reads them as a field. Document and close.*
 
 ## Deferred to later slices
 

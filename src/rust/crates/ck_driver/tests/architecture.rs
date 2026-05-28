@@ -116,7 +116,7 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     // HIR bodies, and emits E07xx — so the type checker depends on the
     // resolver (LinkedProject / ResolvedBody / lower_body) and on the CST
     // (TypeRef + the param / fn / let accessors). See
-    // docs/impl/type-system/TY2-bidirectional-core.md.
+    // docs/impl/type-system/TY2-synthesis-core.md.
     (
         "ck_types",
         &["ck_diag", "ck_hir", "ck_resolve", "ck_span", "ck_syntax"],

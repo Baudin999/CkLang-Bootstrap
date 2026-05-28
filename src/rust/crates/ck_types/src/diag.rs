@@ -1,5 +1,5 @@
 //! Diagnostic builders for the `E07xx` codes the type checker ships
-//! (`docs/impl/type-system/TY2-bidirectional-core.md#diagnostic-shapes`,
+//! (`docs/impl/type-system/TY2-synthesis-core.md#diagnostic-shapes`,
 //! and TY3's
 //! `docs/impl/type-system/TY3-generics-and-instantiation.md#diagnostic-shapes`).
 //!

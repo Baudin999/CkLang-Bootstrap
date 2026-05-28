@@ -4,7 +4,7 @@ Maps every identifier in source to a stable, fully-qualified declaration handle.
 
 This is the **high-level overview**. The slice cascade, the detailed mechanics (scope stack, cross-module paths, header/impl matching, the HIR handle table), and the locked/open design rules all live in [resolution/README.md](resolution/README.md); each slice's refinable spec is its own `resolution/N*.md` file. This doc orients; the subdirectory is where the work happens.
 
-Detailed type inference, constraint solving, and effect-row checking are out of scope here — see [type-system/](type-system/README.md) and the planned `06-effect-graph.md` (tracked under [Planned documents](README.md#planned-documents)).
+Type synthesis, `where`-predicate checking, and effect-row checking are out of scope here — see [type-system/](type-system/README.md) and the planned `06-effect-graph.md` (tracked under [Planned documents](README.md#planned-documents)).
 
 ## Where it sits
 

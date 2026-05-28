@@ -3,7 +3,7 @@
 //!
 //! Each top-level entry point — [`lift_type_ref`] over an optional [`TypeRef`]
 //! that returns [`Ty::Unit`] when absent (the `-> Unit` rule of
-//! [TY2](../../../../docs/impl/type-system/TY2-bidirectional-core.md)), and
+//! [TY2](../../../../docs/impl/type-system/TY2-synthesis-core.md)), and
 //! [`lift_required_type_ref`] over a present [`TypeRef`] — produces a `Ty` from
 //! a `TypeExpr` or `UnionType` CST node. Unsupported shapes (lambdas, raw
 //! generics, function-type literals not yet in the parser, …) lift to

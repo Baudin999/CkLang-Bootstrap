@@ -2,7 +2,7 @@
 
 The `docs/impl/resolution/*` docs describe the **resolver** — the stage that maps every identifier in source to a stable, fully-qualified declaration handle and produces a name-resolved HIR for the type checker. The high-level overview is [`../04-name-resolution.md`](../04-name-resolution.md); this directory is the mechanics, built one slice at a time per [../slices.md](../slices.md). It is the front-end stage that the [runtime](../runtime/README.md) consumes — the executor only ever evaluates what the resolver (and the type checker after it) can already produce typed HIR for.
 
-It runs after parsing (with an AST in hand) and before type-checking. Detailed type inference, constraint solving, and effect-row checking are out of scope here — see [../type-system/](../type-system/README.md) and the planned `06-effect-graph.md` (tracked under [Planned documents](../README.md#planned-documents)).
+It runs after parsing (with an AST in hand) and before type-checking. Type synthesis, `where`-predicate checking, and effect-row checking are out of scope here — see [../type-system/](../type-system/README.md) and the planned `06-effect-graph.md` (tracked under [Planned documents](../README.md#planned-documents)).
 
 The output is a HIR where every reference carries a typed handle (`ModuleId`, `TypeId`, `EffectId` + `OpId`, `FnId`, `ConstId`, `FieldId`, `LocalId`). Subsequent passes work in terms of handles, not strings. Original source spans are retained on every reference.
 

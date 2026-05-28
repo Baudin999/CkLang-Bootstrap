@@ -7,7 +7,7 @@ TY7 is what makes "forgetting to handle a case" a compile error. It lands two in
 ## Goal
 
 1. **Land the `match` HIR node** (an additive `ExprKind::Match { scrutinee, arms: Vec<Arm> }` in `ck_hir`, with each `Arm` carrying a `pattern: Pattern` + `guard: Option<ExprId>` + `body: ExprId`). [N6](../resolution/N6-hir-lowering.md) currently lowers `match` to `Unsupported`; TY7's prerequisite is the real node, in the same shape as the existing `Block` / `Call`.
-2. **Type the scrutinee, the arms, and the result.** Scrutinee is synthesized; each arm body is checked `⇐` the expected result type (or, in synthesis position, synthesized and unioned across arms via [union normalization](type-representation.md#union-normalization)); each pattern's binders extend a *narrowed* local table for that arm's body.
+2. **Type the scrutinee, the arms, and the result.** Scrutinee is synthesized. Each arm body is synthesized to `Bᵢ`. When the `match` itself sits at a manifest-annotated slot with target `T`, each `Bᵢ` is asserted `assignable(Bᵢ, T)`; when the `match` is itself the synthesizer (no surrounding manifest annotation), its type is `union(B₁, …, Bₙ)` per [union normalization](type-representation.md#union-normalization). Each pattern's binders extend a *narrowed* local table for that arm's body.
 3. **Exhaustiveness.** For a scrutinee of type `T`:
    - **Union** — coverage by member tag (`Cat` arm + `Dog` arm covers `Cat or Dog`). A missing member is **E0719 non-exhaustive match**, naming each missing tag.
    - **`String or EmptyString`** — coverage by the two members (or by a wildcard).
@@ -55,7 +55,7 @@ Goldens: `match_missing_variant.cktest`, `match_narrows_binding.cktest`, `assert
 
 ### One walk, one narrowed environment
 
-The narrowing recognizer extends a per-arm / per-branch local environment that downstream checks consult. Concretely: a `match` arm types its body **with a narrowed `LocalId → Ty` map** layered over the surrounding map; an `Assert::guard` types every statement *after* it with a similar layer. The data structure is the natural one for bidirectional checking — an arena of layered maps, lookups walk innermost-first — and is the [persistent context](inference.md#the-one-mode) the bidirectional walk already threads.
+The narrowing recognizer extends a per-arm / per-branch local environment that downstream checks consult. Concretely: a `match` arm types its body **with a narrowed `LocalId → Ty` map** layered over the surrounding map; an `Assert::guard` types every statement *after* it with a similar layer. The data structure is a stack of layered maps — lookups walk innermost-first — threaded through the [single-mode synthesis walk](inference.md#the-one-mode) the same way TY2 already threads the per-body local table.
 
 ### Maranget for list patterns; tag-set for unions
 

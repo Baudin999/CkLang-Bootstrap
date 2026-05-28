@@ -1,10 +1,10 @@
 # Traits, coherence, and dispatch
 
-This doc covers how the checker resolves trait constraints (`is` / `and` / `or`), enforces the strict-orphan coherence rule, auto-derives where allowed, types trait-contributed fields, rewrites method-call sugar (closing the resolver's deferred wall), and — the one runtime-polymorphism decision — keeps **existentials closed**.
+This doc covers how the checker checks `where`-predicates (`is` / `and` / `or`), enforces the strict-orphan coherence rule, auto-derives where allowed, types trait-contributed fields, rewrites method-call sugar (closing the resolver's deferred wall), and — the one runtime-polymorphism decision — keeps **existentials closed**.
 
-The governing decision, from [traits.md](../../traits.md): traits are compile-time behavior contracts, resolved statically, **monomorphized with no vtable**. Dispatch is a name-resolution-plus-instantiation problem, not a runtime one.
+The governing decision, from [traits.md](../../traits.md): traits are compile-time behavior contracts, resolved statically, **monomorphized with no vtable**. Dispatch is a name-resolution-plus-instantiation problem, not a runtime one. Per the [README's manifest-typing frame](README.md#read-this-first--this-is-a-manifest-type-system-not-hindley-milner): the bound is written at the signature (manifest), the impl is written and project-globally unique (manifest), and `T` is fixed by TY3 before the predicate is checked (manifest). There is no solver.
 
-## Constraint solving
+## Predicate checking
 
 A generic declaration constrains its parameters with the `where` algebra ([traits.md](../../traits.md#type-constraints)):
 
@@ -12,18 +12,20 @@ A generic declaration constrains its parameters with the `where` algebra ([trait
 fn merge<T>(xs: List<T>) -> T where (T is Show or T is Hash) and T is not Unit
 ```
 
-At each call site, once `T` is fixed by [generic-argument inference](inference.md#generic-arguments), the checker evaluates the predicate against the known concrete `T`:
+At each call site, once `T` is fixed by [generic-argument synthesis](inference.md#generic-arguments), the checker evaluates the predicate by **lookup**, not by solving:
 
-| Predicate | Decided by |
+| Predicate leaf | Decided by |
 |---|---|
-| `T is Trait` | is there an `impl Trait<…, T, …>` in the project? (a lookup over the [coherence table](#coherence--the-strict-orphan-check)) |
-| `T is ConcreteType` | is `T` assignable to / identical with that type? ([assignability](type-representation.md#the-assignability-relation)) |
+| `T is Trait` | one probe of the [coherence table](#coherence--the-strict-orphan-check) for `(Trait, T)` |
+| `T is ConcreteType` | one [`assignable`](type-representation.md#the-assignability-relation) call: `assignable(T, ConcreteType)` |
 | `T is not X` | the negation of the above |
-| `P and Q`, `P or Q`, `( … )` | boolean combination |
+| `P and Q`, `P or Q`, `( … )` | Boolean combination over the decided leaves |
 
-`is` resolves at compile time — there is **no** runtime type-tag check ([traits.md](../../traits.md#type-constraints)). An unsatisfied bound at a call site is a compile error naming the failing predicate; runtime branching by type is always `match` on a sum, never `is`.
+`is` resolves at compile time — there is **no** runtime type-tag check ([traits.md](../../traits.md#type-constraints)). An unsatisfied predicate at a call site is a compile error naming the failing leaf; runtime branching by type is always `match` on a sum, never `is`.
 
-Because there is [no general subtyping](type-representation.md#the-assignability-relation), a bound is satisfied or not — there is no "most specific impl" search, no specialization lattice, no coherence-by-overlap to adjudicate. The strict-orphan rule (below) means a `(Trait, Type)` pair has at most one impl, so `T is Trait` is a single lookup with a yes/no answer.
+Because there is [no general subtyping](type-representation.md#the-assignability-relation), a predicate leaf is satisfied or not — there is no "most specific impl" search, no specialization lattice, no coherence-by-overlap to adjudicate. The strict-orphan rule (below) means a `(Trait, Type)` pair has at most one impl, so `T is Trait` is a single hash probe with a yes/no answer.
+
+When `T` is *symbolic* (a body walking under its own `where`-clause that calls a generic whose `where` references the same `T`), the per-site evaluator switches from coherence-table lookup to **hypothesis discharge** against the surrounding `where`-clause — set-containment over the predicate atoms, still decidable, still one walk. See [TY4 · Predicate hypothesis discharge](TY4-constraints-and-coherence.md#predicate-hypothesis-discharge-the-where-bound-carries-through-the-body).
 
 ## Coherence — the strict-orphan check
 

@@ -6,12 +6,56 @@ It runs after name resolution and before (interleaved with) effect-row checking 
 
 The checker consumes the **owned HIR** that body lowering ([N6](../resolution/N6-hir-lowering.md)) produces — "the CST is what we wrote; the owned HIR is how it will run" — and writes its result, the type of each expression, into a **side-table keyed by `ExprId`** rather than onto the nodes. The HIR therefore stays immutable after lowering and the checker is a clean separate pass (the [`TypeckResults`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/ty/struct.TypeckResults.html) shape). Every HIR node carries its source span, so a type error points at real source.
 
-The design rests on a small set of decisions, locked in conversation 2026-05-27, that keep the checker tractable, predictable, and fast — the AI-first and Go-speed commitments cashing out at the type level. The four design docs realize them:
+The design rests on a small set of decisions, locked in conversation 2026-05-27 and tightened 2026-05-28, that keep the checker tractable, predictable, and fast — the AI-first and Go-speed commitments cashing out at the type level. The four design docs realize them:
 
 - **[type-representation.md](type-representation.md)** — the `Ty` IR, union normalization, and the **assignability relation**. The keystone: CkLang has *no general subtyping*. There are exactly three assignability relations and generics are invariant.
 - **[inference.md](inference.md)** — the **synthesis-only** inference discipline. What is inferred (`let` RHS, generic arguments from argument types) and what is **not** (no checking-mode propagation, no expected-type pulled inward). The hard boundary (never across a function signature) is preserved.
-- **[traits-and-dispatch.md](traits-and-dispatch.md)** — constraint solving (`is` / `and` / `or`), the strict-orphan coherence check, auto-derive, trait-field access, method-call-sugar resolution, monomorphization, and **closed existentials**.
+- **[traits-and-dispatch.md](traits-and-dispatch.md)** — predicate checking (`is` / `and` / `or`), the strict-orphan coherence check, auto-derive, trait-field access, method-call-sugar resolution, monomorphization, and **closed existentials**.
 - **[errors-and-narrowing.md](errors-and-narrowing.md)** — the type-system half of the [error model](../../errors.md): checking a function against its `or`-surface, exhaustive `match`, and flow narrowing from `match` / `Assert::guard` / the `String`/`EmptyString` split.
+
+## Read this first — this is a manifest type system, not Hindley-Milner
+
+CkLang's type checker is a **manifest type system**: *every type that participates in a check is written somewhere in the syntax.* The checker reads; it does not solve.
+
+If a phrase elsewhere in these docs sounds HM-flavored — "unify," "constraint solving," "bidirectional," "checking mode," "most-specific impl," "principal type," "substitution," "let-polymorphism" — that is **residue to fix**, not the design. The checker has none of those machines. There is no constraint store, no unifier, no fixpoint, no expected-type pulled inward, no specialization lattice, no overlap adjudication.
+
+What there *is*:
+
+| You see in the source | The checker does |
+|---|---|
+| `let x: T = e` | synthesize `e ⇒ S`; assert `assignable(S, T)`. `T` is manifest. |
+| `f(arg)` for generic `fn f<A>(x: A)` | local first-order match of `arg`'s synthesized type against `A`. No global unification, no second source of constraints beyond turbofish + arg types. |
+| `parse::<Int>(s)` | read the turbofish; pin `A = Int`. Manifest. |
+| `where T is Trait` at a call site | one lookup in the project-global coherence table. Manifest impl, manifest bound, decidable. |
+| `match v { Cat -> … Dog -> … }` | set-difference over a closed tag set. Manifest `data`, decidable coverage. |
+| `e.hint` inside `where E is Error` | look `hint` up in `Error`'s declared field set. Manifest trait, manifest field. |
+
+The pattern is uniform: **everything is a written-down type, a written-down impl, or a closed finite set** — the checker walks the source and the side-tables, never a constraint graph.
+
+### Three principles every type-system decision is judged against
+
+Every fork in this stage's design (locked or open) was decided against three filters, in order. They are the operational form of the AI-first commitment:
+
+1. **Fastest to compile.** A check that is a single lookup is faster than a check that is a search; a per-function pass is faster than a whole-program one; a manifest annotation removes a fixpoint. Pick the design where the compiler does less work per source character.
+2. **Most information to an AI without reading everything.** A signature should tell an AI consumer the function's full type contract without it reading the body. A `where`-clause should tell it the constraint without it reading every call site. An impl should be findable by `grep`, not by lattice descent. Pick the design where local reading wins.
+3. **Closed sets, zero ambiguity.** Every check the checker performs must terminate in *one* answer, mechanically. A union has a finite, declared tag set; a coherence table has at most one row per `(Trait, Type)`; a method call has one trait or it errors; a predicate is one Boolean expression over decidable leaves. Pick the design that gives the closed set, even when it costs a turbofish or an explicit `match` arm.
+
+These three filters point the same way: **the manifest, single-lookup, decidable-set choice beats the inferred, search-based, lattice-resolved choice every time.** If a future change tempts you toward "infer it from context," "search the impl space," or "let overlap be resolved by specificity," the three filters reject it before any other argument runs.
+
+### What words to use, and what words mean what
+
+| Use this | Not this | Because |
+|---|---|---|
+| **synthesis** (`e ⇒ Ty`) | "inference," "deduce a type" | The walker has one mode; "infer" suggests global inference. |
+| **assignability assertion** (`assignable(S, T)`) | "checking mode," "check `e ⇐ T`" | There is no second mode; the assertion is at the boundary, not in the walker. |
+| **manifest type** (the user wrote it) | "expected type," "context type" | "Expected" suggests a type pulled into the walk; there is none. |
+| **predicate check** | "constraint solving," "unify the bound" | The bound is a Boolean expression over decidable leaves; one lookup per leaf, no solver. |
+| **coherence-table lookup** | "most-specific impl search" | The strict-orphan rule means there is one impl or none; lookup, not search. |
+| **arg-driven instantiation** | "Hindley-Milner inference," "global unification" | TY3 matches argument types against parameter types in one pass, no constraint set. |
+| **turbofish (`::<T>`)** | "type ascription at a call" | Universal explicit-pin syntax; one form, every value site. |
+| **tag membership** (case 2 of `assignable`) | "subtyping into a union" | There is no subtyping; membership is a decidable set-lookup. |
+| **closed existential** | "trait object," "`dyn Trait`" | Only `Error` exists as an existential; no general open construction. |
+| **hypothesis discharge** (a `where`-bound carried through a call) | "constraint propagation" | A symbolic-`T` call discharges against the surrounding `where` set by set-containment; manifest, no propagation. |
 
 ## What's locked
 
@@ -49,15 +93,15 @@ Slices are local to this stage (`TY1…TY8`); the `TY` prefix keeps them visuall
 | # | Slice | What it lands | Gating fixture — the diagnostic that fires | Status |
 |---|---|---|---|---|
 | [**TY1**](TY1-type-ir-and-assignability.md) | Type IR + assignability | the `Ty` representation (primitives, nominal records, normalized unions, type variables, `Fn(..)->..`, `Nothing`, `Unit`); union normalization (flatten / dedupe / order-insensitive); the three-relation `assignable(from, to)` judgment | a variant assigns to its union; `List<Cat>` does **not** assign to `List<Animal>`; a `P` does **not** assign to a `Q` | ✅ (#41) |
-| [**TY2**](TY2-bidirectional-core.md) | Synthesis core | synthesis-mode walk over literals, `let`, blocks, and calls; declared-return vs trailing-expression assignability; `Nothing` coercion | `let x = 0` synthesizes `Int`; a trailing `Int` in a `-> Unit` body errors; an argument-type mismatch errors | ✅ |
+| [**TY2**](TY2-synthesis-core.md) | Synthesis core | synthesis-mode walk over literals, `let`, blocks, and calls; declared-return vs trailing-expression assignability; `Nothing` coercion | `let x = 0` synthesizes `Int`; a trailing `Int` in a `-> Unit` body errors; an argument-type mismatch errors | ✅ |
 | [**TY3**](TY3-generics-and-instantiation.md) | Generics & instantiation | per-call instantiation of `<T>` from arguments; turbofish as the universal explicit pin (calls, variant refs, empty literals, numeric literals); payload-free-variant flow via tag-membership | `make_pair("a", 1)` infers `<String, Int>` from arguments; an un-pinnable `T` errors; `parse::<Int>(xs)` checks | ⚙️ v0 |
-| [**TY4**](TY4-constraints-and-coherence.md) | Constraints & coherence | `where T is X and …` solving; the strict-orphan one-impl check; auto-derive of `Equals`/`Hash`; trait-field access typing (`e.hint`) | an unsatisfied bound errors; a second `impl (Trait, Type)` errors; `composes` field access type-checks | ⬜ |
+| [**TY4**](TY4-constraints-and-coherence.md) | `where`-predicate checking & coherence | per-call `where T is X and …` checking (one lookup per leaf); hypothesis discharge of a callee's bound against the surrounding `where`; the strict-orphan one-impl check; auto-derive body generation for `Equals`/`Hash`; trait-field access typing (`e.hint`) | an unsatisfied predicate errors; a second `impl (Trait, Type)` errors; `composes` field access type-checks | ⬜ |
 | [**TY5**](TY5-method-call-sugar.md) | Method-call sugar | closes the [resolution deferred wall](../resolution/README.md#method-call-sugar): `p.show()` → `Show::show(p)` using the receiver type | `.show()` rewrites; ambiguous method → error; unknown method → error | ⬜ |
 | [**TY6**](TY6-construction-and-projection.md) | Construction & projection | completeness of `Type { … }` literals; the [`with` override vs projection](../../records.md#projection--with-from-a-value) rules | an incomplete literal errors; an unknown field in an override literal errors; `Q {} with p` projects; a missing projected field errors | ⬜ |
 | [**TY7**](TY7-exhaustive-match-and-narrowing.md) | Exhaustive match & narrowing | exhaustiveness over closed unions / list patterns; flow narrowing from `match`, `Assert::guard`, and `==`/`!=` on `String`/`EmptyString` | a missing variant errors, pointing at the `data` decl; a narrowed binder carries the tag type | ⬜ |
 | [**TY8**](TY8-or-surface-and-panic-payloads.md) | `or`-surface & panic payloads | checking returns against the declared `T or E…` surface; caller-must-`match`; `Panic::raise`/`catch` payload typing; only `AssertViolation` is statically forbidden in `or`-surfaces (no Exception family) | a return outside the declared surface errors; an unhandled error variant at a call site errors | ⬜ |
 
-The cascade order is forced: assignability (TY1) is the judgment every later slice calls; the synthesis walk (TY2) is the frame generics (TY3) extend; constraints (TY4) must resolve before method sugar (TY5) can pick a trait; construction (TY6), narrowing (TY7), and the `or`-surface (TY8) all consume the type of an expression that the first five slices establish.
+The cascade order is forced: assignability (TY1) is the judgment every later slice calls; the synthesis walk (TY2) is the frame generics (TY3) extend; `where`-predicate checking and coherence (TY4) must land before method sugar (TY5) can pick a trait; construction (TY6), narrowing (TY7), and the `or`-surface (TY8) all consume the type of an expression that the first five slices establish.
 
 ## What's open
 

@@ -13,7 +13,7 @@
 //! Every [`ExprId`] receives exactly one `Ty` (possibly [`Ty::Unknown`]) — the
 //! side-table is **total** after the walk, an invariant the runtime and
 //! effect-graph rely on
-//! (`docs/impl/type-system/TY2-bidirectional-core.md#where-this-leaves-the-side-table`).
+//! (`docs/impl/type-system/TY2-synthesis-core.md#where-this-leaves-the-side-table`).
 //!
 //! Diagnostics emitted here:
 //! - **E0701** — argument-count mismatch at a call site.
@@ -648,7 +648,7 @@ impl Walker<'_> {
                 StmtKind::Let { binder, value } => {
                     // `let x: T = e` lands its annotation lift here — TY2's
                     // lazy-vs-eager rule (the locked entry in
-                    // `docs/impl/type-system/TY2-bidirectional-core.md#whats-open`)
+                    // `docs/impl/type-system/TY2-synthesis-core.md#whats-open`)
                     // says fn / const / op are eager; everything else, lazy.
                     let annotation = Self::let_annotation(stmt.span);
                     if let Some(ann) = annotation {

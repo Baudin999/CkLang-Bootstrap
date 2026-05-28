@@ -10,7 +10,7 @@ A function returning `T or E1 or E2` produces a value of the [normalized union](
 
 ### A return must land in the declared surface
 
-Every return — explicit `return expr;`, the implicit trailing expression, and the value of every `match`/`if` arm that becomes the result — is checked `⇐` the declared return union ([assignability](type-representation.md#the-assignability-relation), case 2: tag membership). A returned value whose type is not a member of the surface is a compile error. The trailing-expression rule from [syntax.md](../../syntax.md#statements) is the `T = Unit` instance of this: a trailing `Int` under `-> Unit` is not assignable, hence an error; `Nothing` (a `Panic::raise`) is assignable to any surface (case 3).
+Every return — explicit `return expr;`, the implicit trailing expression, and the value of every `match`/`if` arm that becomes the result — synthesizes a type `S`; the boundary asserts `assignable(S, declared_return_union)` ([assignability](type-representation.md#the-assignability-relation), case 2: tag membership). A returned value whose type is not a member of the surface is a compile error. The trailing-expression rule from [syntax.md](../../syntax.md#statements) is the `declared_return = Unit` instance of this: a trailing `Int` under `-> Unit` is not assignable, hence an error; `Nothing` (a `Panic::raise`) is assignable to any surface (case 3).
 
 ```
 fn label(id: i64) -> String or TaskErr {

@@ -102,7 +102,7 @@ impl<'a> crate::ast::FnDecl<'a> {
 
     /// The declared return type — the [`TypeRef`] after `->`. `None` if the
     /// declaration omits the `-> Ret` clause; TY2 reads `Unit` in that
-    /// position (`docs/impl/type-system/TY2-bidirectional-core.md`).
+    /// position (`docs/impl/type-system/TY2-synthesis-core.md`).
     #[must_use]
     pub fn return_type(&self) -> Option<TypeRef<'a>> {
         let ret = node_of_kind(self.node(), SyntaxKind::ReturnType)?;
@@ -200,7 +200,7 @@ impl<'a> Param<'a> {
     /// The parameter's type annotation — the [`TypeRef`] after the mandatory
     /// `:`. `None` only on a malformed parameter (the parser already
     /// diagnosed). Type-stage slice TY2 consumes this; see
-    /// `docs/impl/type-system/TY2-bidirectional-core.md`.
+    /// `docs/impl/type-system/TY2-synthesis-core.md`.
     #[must_use]
     pub fn ty(&self) -> Option<TypeRef<'a>> {
         type_ref_child(self.0)

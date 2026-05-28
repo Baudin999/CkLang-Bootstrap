@@ -8,7 +8,7 @@ TY5 closes the [resolver's second deferred wall](../resolution/README.md#the-two
 
 1. **Land the unresolved-method HIR node.** [N6](../resolution/N6-hir-lowering.md) lowers `p.show()` into a placeholder today; TY5 needs a real `ExprKind::MethodCall { receiver, name, args }` to walk. This is an additive change to `ck_hir::ExprKind` — and the slice that demands a span on the **method name** (in addition to the call's outer span), because the diagnostics name the method.
 2. **The three-step rewrite** ([traits-and-dispatch.md · Method-call sugar](traits-and-dispatch.md#method-call-sugar--closing-the-resolvers-wall)):
-   1. Synthesize `receiver`'s type `TR` (via [TY2](TY2-bidirectional-core.md)).
+   1. Synthesize `receiver`'s type `TR` (via [TY2](TY2-synthesis-core.md)).
    2. Look in the [coherence table](TY4-constraints-and-coherence.md) for every trait `Tr` such that `impl Tr<…, TR, …>` exists and `Tr` declares a method named `name` with arity `args.len() + 1`.
    3. **Exactly one** → rewrite the node to `Tr::name(receiver, args…)` and re-check as an ordinary call. **Zero** → **E0713 method not found**. **More than one** → **E0714 ambiguous method**, listing every candidate trait and naming the canonical `Tr::name(receiver)` form as the remedy.
 3. **Generic-receiver case.** When `TR` is a `Ty::Var(T)` under a `T is Trait` constraint, the trait-set is exactly that constraint's traits (intersected with those declaring `name`); the same single-impl rule applies, but the candidate set is computed from `where` rather than the coherence table.
