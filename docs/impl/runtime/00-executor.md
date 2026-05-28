@@ -1,4 +1,28 @@
-# Executor — landed mechanics (order 2, R1)
+# Executor — landed mechanics (RETIRED)
+
+> **⚠️ This document describes the tree-walker `ck_eval` engine that landed
+> in commit `c1fd68d` and was retired by the 2026-05-28 reframe to
+> Cranelift + container ([[project_cranelift_container_runtime]]).**
+>
+> The CONTRACT this doc describes (`MetaEvent` shapes, assert observation
+> path, harness trap reconciliation, fixture corpus) is preserved — those
+> were locked at the test-suite layer and survive the engine swap. The
+> ENGINE this doc describes (`ck_eval` crate, `run_test_body` walker,
+> in-process `ActorCtx::emit` channel, REPL `run <test>` command) is
+> being removed.
+>
+> The replacement is described across [F1–F4](README.md#foundation--pipeline-scaffolding-orders-14)
+> (lowering + container + meta-stream wire) plus the new
+> [R1-executor-core.md](R1-executor-core.md) (test fn execution as a
+> compiled binary in the container).
+>
+> This file is retained as a HISTORICAL record of what landed in `c1fd68d`,
+> for reading the code at that commit. It is no longer load-bearing for
+> the design.
+
+---
+
+# Executor — landed mechanics (order 2, R1) — historical record
 
 > Per-phase mechanics doc. The refinable per-slice spec is
 > [R1-executor-core.md](R1-executor-core.md); this file is the **cross-cutting

@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | E — concurrency & supervision (orders 9–10) |
-| **Order** | 9 |
+| **Phase** | D — concurrency & supervision (orders 13–15) |
+| **Order** | 13 |
 | **Status** | 🚫 blocked on an open design item |
-| **Depends on** | [Substrate & supervisor](substrate-and-supervisor.md) (order 1) — R9 thickens the supervisor that order 1 introduced |
+| **Depends on** | [Substrate & supervisor](substrate-and-supervisor.md) (order 5) — R9 thickens the supervisor that order 5 introduced |
 | **Front-end prerequisite** | actor-lifetime + supervisor typing |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `03-the-floor.md` (lifetimes) · `04-upcalls.md` (supervision) |

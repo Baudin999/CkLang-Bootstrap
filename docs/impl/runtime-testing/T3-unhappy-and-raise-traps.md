@@ -28,7 +28,7 @@ A `# tests` block where one test drives a function down its returned-error arm a
 
 ## Blocked on
 
-R4 and R5. Both are gated only on the front-end ([runtime/README · Phase A](../runtime/README.md#phase-detail)); this slice co-lands with them and needs nothing beyond the trap engine T1 already built.
+R4 (unhappy path, order 9) and R5 (raise path, order 10). Both are gated only on the front-end ([runtime/README · Phase B](../runtime/README.md#phase-b--pure-behavior-orders-710)); this slice co-lands with them and needs nothing beyond the trap engine T1 already built.
 
 ## Open questions / to refine
 

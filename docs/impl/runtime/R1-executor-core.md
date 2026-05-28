@@ -1,55 +1,70 @@
-# Executor core (eval in a behavior)
+# Test fn execution (compiled)
 
 | | |
 |---|---|
-| **Phase** | B — the test actor (order 2): get tests running |
-| **Order** | 2 |
-| **Status** | ✅ landed |
-| **Depends on** | [Substrate & supervisor](substrate-and-supervisor.md) (order 1) |
-| **Front-end prerequisite** | name-resolution for primitives and operators (type-check deferred — see [README · bootstrap-branch note](README.md#the-ordering-is-forced)) |
-| **Global slice #** | assigned at landing on master (see [README · integration](README.md#how-this-integrates-with-slicesmd)) |
-| **Landed-mechanics doc** | [00-executor.md](00-executor.md) |
+| **Phase** | A — the smallest semantic vertical (orders 5–6) |
+| **Order** | 6 |
+| **Status** | ⬜ not started (the prior tree-walker landing in commit `c1fd68d` is **retired** per [[project_cranelift_container_runtime]] — see "What was retired" below) |
+| **Depends on** | [Substrate & supervisor](substrate-and-supervisor.md) (order 5); [F1](../lowering/F1-floor-ir-scaffold.md) + [F2](../lowering/F2-cranelift-backend.md) (lowering produces the binary); [F3](F3-container-scaffold.md) (binary runs in the container); [F4](F4-meta-stream-wire.md) (`emit_meta_event` exists) |
+| **Front-end prerequisite** | name-resolution + TY2 typing for primitives, ops, and ambient `Assert::*` |
+| **Landed-mechanics doc** | `04-the-floor.md` (substrate + test fn execution together) |
 
-The second slice of the [floor-first cascade](README.md#the-slice-cascade): the substrate ([order 1](substrate-and-supervisor.md)) already spawns an actor and runs a trivial behavior; this slice makes that **behavior evaluate a `test fn`** and emit a [`MetaStream`](../../meta-substrate.md) the [test harness](../../compiler-level-testing.md) can assert on. This is the old executor-core content, now living *inside an actor's behavior* rather than as a standalone tree-walker. Every later slice widens what a behavior can execute.
+The smallest test-running vertical, now realized as a **compiled binary running in the [`ck` container](F3-container-scaffold.md)**: the lowering walks a `test fn` body and emits Cranelift IR for it; the floor library's substrate spawns the test actor; the body calls `Assert::*` which lowers to floor-library calls that `emit_meta_event` (F4); the host harness streams those events and reconciles `Trap` expectations.
 
 ## Goal
 
-Tree-walk evaluation of literals, arithmetic / comparison / logical operators, and the ambient `Assert::*` ops (soft `check` / `equal` / … plus the fatal `guard`); a minimal `MetaStream` (test-lifecycle + `AssertEvaluated` events); and `trap` reconciliation wired to the harness. Deliberately the smallest vertical that can execute `Assert::check(1 + 1 == 2, "arithmetic holds")`, record that it ran, and turn "it ran" into "it passed / failed."
+Compile a `test fn` body that calls `Assert::check(1 + 1 == 2, "arithmetic holds")` to a real binary, ship it via [F3](F3-container-scaffold.md), run it in the container, observe the meta stream through F4's wire, and reconcile the harness's `Trap` expectations against the observed events.
 
-`Assert` is **ambient** ([assert.md](../../assert.md#ambient-and-signature-invisible)) — like `Meta`, it has no effect row and no per-call DI — so the executor special-cases `Assert::*` and routes it to a built-in observation path, the same way it already emits the minimal `MetaStream`. This precedes the general effect-dispatch + auto-DI machinery (R6); ambient `Assert`/`Meta` are not user-bound effects.
+The `Assert::*` ops are **ambient** ([assert.md](../../assert.md#ambient-and-signature-invisible)) — no effect row, no per-call DI — so the lowering special-cases them, emitting direct calls to the floor library's `assert_check`, `assert_equal`, `assert_guard` primitives. These primitives `emit_meta_event(AssertEvaluated { ... })` per the meta-stream protocol; `guard` failure unwinds the actor's stack via `Panic::raise(AssertViolation)` (using the unwind machinery introduced piecewise in R5 — at this order the floor implements the `assert_guard` primitive directly without depending on user `defer` / `catch`, since order 6 has no `defer`/`catch` yet).
 
-This slice already covers the **assert observation** (soft asserts + `guard`) of the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis); **happy** is the default path. The unhappy and raise program-substrate modes land in R4 and R5.
+This slice covers the **assert observation** axis of the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis); the **happy** path is the default; **unhappy** (typed errors) lands at order 9, **raise** lands at order 10.
 
 ## Gating fixture
 
-A failing `Assert::guard` fires `trap<AssertViolation>`; a failing soft assert emits a failed `AssertEvaluated` the harness reads off the stream; a passing assert yields a clean stream.
+A failing `Assert::guard` fires `trap<AssertViolation>` (host reads `AssertEvaluated { kind: Guard, passed: false, ... }` and a subsequent `ActorDespawned { reason: AssertViolation }` from the meta-stream file); a failing soft assert emits a failed `AssertEvaluated` while the test continues to its natural end; a passing assert yields a clean stream with the lifecycle pair only.
+
+The R1-era `tests/corpus/assertions/Main.ck` corpus (three test fns: `arithmetic_holds`, `comparison_fails`, `guard_violation_aborts`) re-runs unchanged under the new engine — the fixtures and harness contract were already locked at the test-suite layer, the engine swap is invisible to them.
 
 ## Front-end prerequisite
 
-Name-resolution and type-check admit primitives and operators only — no bindings, no control flow, no calls. The thinnest front-end widening of the cascade: the executor "only ever evaluates what the front-end can already produce typed HIR for."
+Name-resolution and TY2-level typing for the operator + assert frame. The lowering ([F1](../lowering/F1-floor-ir-scaffold.md), grown to cover BinaryOp/UnaryOp arithmetic + the ambient `Assert::*` op resolution) produces Floor IR for the body; F2's Cranelift backend emits the object file. No bindings, no control flow, no calls beyond `Assert::*` — those widen in R2–R5.
 
 ## Scope
 
-- **In:** literal eval; arithmetic / comparison / logical ops; the ambient `Assert::*` ops (soft + `guard`); the test-lifecycle + `AssertEvaluated` `MetaStream` events; `trap` reconciliation against the harness.
-- **Out:** everything from R2 on — bindings, control flow, calls, the program-substrate failure modes (unhappy, raise).
+- **In:** Floor IR lowering and Cranelift emit for: literal eval, arithmetic / comparison ops, prefix `-`, ambient `Assert::*` (soft + `guard`) — these lower to direct floor-library function calls; the floor library gains `assert_check` / `assert_equal` / `assert_guard` primitives that emit `AssertEvaluated`; test-lifecycle emission (`TestStarted` / `TestPassed` / `TestFailed`) at test actor spawn / despawn; the harness's `Trap::AssertViolation` / `Trap::SoftAssertFailure` reconciliation reading from F4's wire.
+- **Out:** logical `&&` / `||` (parser still gates `and` / `or` on E0047 — lands when the parser commits); bindings, control flow, calls beyond `Assert::*` (R2); typed errors / `defer` / `catch` (R4); `Panic::raise` for user code (R5; the floor's internal `assert_guard` unwind path is implemented for this slice as a stub — full unwind machinery lands at R5).
+- **Out:** the entire tree-walker (`ck_eval`) — retired with this slice.
+
+## What was retired (the prior tree-walker landing, commit `c1fd68d`)
+
+The tree-walker `ck_eval` crate, the `run_test_body` walker, the in-Rust-process `ActorCtx::emit` seam, and the REPL's `run <test>` command all landed in `c1fd68d` and were retired by the 2026-05-28 reframe ([[project_cranelift_container_runtime]]). What **stays** from that landing is the *contract*:
+
+- `ck_hir::ExprKind::BinaryOp` / `UnaryOp` + `BinOp` / `UnOp` enums (HIR widening — the lowering reads these).
+- The ambient `Assert` built-in registration in `ck_resolve::collect_project_effects` (`BuiltinAssert` carries the `EffectId` + the `check`/`equal`/`guard` `OpId`s; user `effect Assert` fires E0501).
+- The `MetaEvent` variants for `AssertEvaluated`, `TestStarted`, `TestPassed`, `TestFailed` + `AssertKind` + `FailedAssert` (canonical in `docs/meta-substrate.md`).
+- The `tests/corpus/assertions/Main.ck` test corpus — runs unchanged under the new engine.
+- `ck_cktest::traps::reconcile_traps` — the matching logic, reading from F4's wire instead of an in-process channel.
+
+What's *removed*:
+
+- The `ck_eval` crate.
+- The `run_test_body` walker and `Value` enum.
+- The in-process `ActorCtx::emit` channel.
+- The REPL `run <test>` command (no REPL under the new model — `ck test main.ck` runs the test as a compiled binary in the container).
+- The `ck_driver::app::run_test` in-process entry — superseded by F3's container-exec path.
 
 ## Blocked on
 
-Nothing. Gated **only on the front-end** — none of todo items 1, 3, 7, or 9.1 touch it. Startable as soon as name-resolution and type-check produce HIR for primitives + operators.
+Nothing on design. Order-prerequisites are F1–F4 + order 5 (substrate). The Floor IR + Cranelift widening for the order-6 frame is the smallest the lowering allows; the floor library's assert primitives are 3 short functions.
 
-## What landed (runtime branch)
+## Locked stance
 
-- **HIR widening** — `ck_hir::ExprKind::BinaryOp { op, lhs, rhs }` + `BinOp` (arith / cmp) and `ExprKind::UnaryOp { op, operand }` + `UnOp` (prefix `-`). Logical `&&` / `||` deferred (the parser still gates the `and` / `or` keywords on E0047). `ck_resolve::lower` lowers `BinaryExpr` / `UnaryExpr` to those nodes.
-- **Ambient `Assert` built-in** — `ck_resolve::collect_project_effects` pre-registers `Assert` as a built-in effect before walking the user closure; `BuiltinAssert` carries the `EffectId` + the `check` / `equal` / `guard` `OpId`s. A user `effect Assert` fires E0501 (the built-in is the first registration); the diagnostic's "first declared here" label points at a synthetic `BUILTIN_FILE` span.
-- **MetaStream widening** (`ck_rt`) — added `AssertEvaluated { actor, kind, predicate, passed, hint, site }`, `TestStarted` / `TestPassed` / `TestFailed`, plus the supporting `AssertKind` + `FailedAssert` types. Mirrors the canonical shapes in `docs/meta-substrate.md`; `operands` / `narrowed` / `elapsed` fields deferred.
-- **Tree-walker** — new `ck_eval` crate; `run_test_body(ctx, body, interner, src, builtin, name)` walks the lowered body, emits the lifecycle events through `ActorCtx::emit`, and routes `Assert::*` ops via `OpId` equality to the soft / guard observation paths. Guard failure returns `Err(Aborted::AssertViolation(...))` — the unwind transport at R1 (no `defer` / `catch` frames yet).
-- **Runtime integration** — `ActorCtx` grew an `emit(MetaEvent)` seam; `Behavior` is still `Box<dyn FnOnce(&mut ActorCtx)>`. The REPL's `run <test>` command (and the non-interactive `ck_driver::app::run_test`) load a `.ck` file, look up a top-level `test fn`, lower its body, and pass an evaluator-driven closure to `Runtime::spawn`.
-- **Trap reconciliation** — `ck_cktest::traps` provides `Trap` + `reconcile_traps(traps, events)`. R1 supports `Trap::AssertViolation` and `Trap::SoftAssertFailure`; later orders add the typed-error / raised-panic / diagnostic axes.
-- **Corpus** — `tests/corpus/assertions/Main.ck` carries three test fns (`arithmetic_holds`, `comparison_fails`, `guard_violation_aborts`); integration tests in `crates/ck_driver/tests/corpus.rs` assert the meta-stream shape and the trap reconciler's verdict.
+- **`Assert::*` lowers to direct floor-library calls.** No effect dispatch, no DI. `Assert::*` is ambient ([[project_assert_meta_model]]); the lowering knows its `OpId`s from the `BuiltinAssert` registration and emits direct `call` instructions into `ck_rt`'s assert primitives.
+- **The harness reads from F4's wire.** No in-process channel between the test body and the harness; everything flows through `/work/meta.stream`.
+- **The test corpus is the engine-swap regression test.** The R1-era `Main.ck` corpus runs unchanged under the new engine; if any event shape differs, the engine swap broke contract.
 
-## Open questions / to refine
+## Open
 
-- **TY3 / TY4 typing for `BinaryOp` / `UnaryOp`.** TY2 records `Ty::Unknown` for both arms (the side-table stays total). Proper typing — numeric-trait dispatch, comparison returning `Bool`, eventual method-sugar interaction — lands with TY3 / TY4 / TY5.
-- **Logical operators.** `&&` / `||` need the parser to commit a precedence for the `and` / `or` keywords; once that lands, this slice's `BinOp` gains `And` / `Or` and the walker gains short-circuit eval.
-- **`# tests` block evaluation.** The cktest harness still uses `# expected:` snapshots; the post-self-hosting bridge that evaluates `# tests` source as CkLang is the next axis of the harness work.
-- **Actor `test` slot.** R1 runs **top-level `test fn`s** (via `run <name>`). Running an actor's `test { … }` slot needs a per-actor body-id map analogous to `ResolvedModule::bodies_by_fn` — deferred to the actor-execution slice.
+- **Logical `&&` / `||`.** Parser gates them on E0047. Once committed, the lowering grows `BinOp::And` / `Or` with short-circuit lowering (jump on false / true to skip the right operand). This is a one-line lowering addition per op.
+- **Actor `test` slot.** The order-6 frame runs top-level `test fn`s. Running an actor's `test { … }` slot needs the per-actor body-id map analogous to `ResolvedModule::bodies_by_fn`; defer to whichever later slice lands actor-decl execution alongside.
+- **`# tests` block evaluation.** The cktest harness still uses `# expected:` snapshots; the post-self-hosting bridge that evaluates `# tests` source as CkLang is independent of this slice and lands separately on the harness axis.

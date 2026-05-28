@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | E — concurrency & supervision (orders 9–10) |
-| **Order** | 10 (co-lands with [R8 — the rest of the floor](R8-the-floor.md)) |
+| **Phase** | D — concurrency & supervision (orders 13–15) |
+| **Order** | 15 |
 | **Status** | 🚫 blocked on an open design item |
-| **Depends on** | [R8 — the rest of the floor](R8-the-floor.md) — R10 is the optimizer over R8's naive classifier |
+| **Depends on** | [R8 — Multi-actor messaging](R8-the-floor.md) (order 14) — R10 is the optimizer over R8's naive classifier |
 | **Front-end prerequisite** | (none beyond R9 — this is a backend optimization) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `03-the-floor.md` (multi-carrier) |
@@ -27,7 +27,7 @@ The formal as-if contract, [todo #9.1](../../../todo.md).
 ## Scope
 
 - **In:** the as-if optimizer over R8's naive classifier; multi-carrier / work-stealing.
-- **Out:** the upcall features (Phase F: R11–R12).
+- **Out:** the upcall features (Phase E: R11–R12, orders 16–17).
 
 ## Open questions / to refine
 

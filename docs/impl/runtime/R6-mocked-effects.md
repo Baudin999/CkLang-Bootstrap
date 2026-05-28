@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Phase** | D — effects (orders 7–8): hermetic then real |
-| **Order** | 7 |
+| **Phase** | C — effects (orders 11–12) |
+| **Order** | 11 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R5 — Raise path](R5-raise-path.md) (order 6) |
+| **Depends on** | [R5 — Raise path](R5-raise-path.md) (order 10) |
 | **Front-end prerequisite** | effect dispatch typing (mock blocks parsed in slice 27) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `01-mock-providers.md` |

@@ -38,6 +38,19 @@ keeps the heap gone. (The arena's own pages still come from the OS wholesale, an
 very large objects may be tracked individually — see
 [below](#large-objects-and-growth) — but neither is a managed/GC heap.)
 
+## Arena size is inferred from the actor's types
+
+**Locked 2026-05-28.** An actor's arena size is **computed by the compiler** from the actor's reachable types — not configured, not estimated, not user-annotated as a number. The mechanism is the [bounded-collection rule](../../types.md#collections-carry-a-maximum-size): every collection type carries its maximum size at the type level (`List<Int>(12)`, `String(256)`, `Buffer<u8>(4096)`), bounds compose recursively (a record's bound is the sum of its fields'; a variant's is the max of its variants'), and the actor's arena bound is the sum of every live value's max size plus the scheduler / mailbox / defer overhead. Compiler-computable, statically.
+
+The consequence: **out-of-memory becomes a designed-in failure mode, not an emergent one.** Either the bounds compose to fit the actor's declared arena and the actor cannot OOM by construction, or the compiler rejects the actor declaration with the offending field cited. The runtime [`Panic::raise(OutOfMemory)`](../runtime/R11-oom-panic-upcall.md) fires only when an explicit overflow happens (a `Buffer<T>(N)` filled past `N`, etc.) — never because a hidden allocation failed somewhere.
+
+Two adjacent bounds still need a home in the type / actor declaration to make the sum complete:
+
+- **Stack-depth bound** per actor — bounds the call stack inside one behavior. Probably `actor X { stack: 256 }` or equivalent, with `Panic::raise(StackOverflow)` (an ordinary `data composes Error`) on exceed.
+- **Mailbox-depth bound** per actor — bounds how many messages can sit queued before send back-pressures. Probably `actor X { mailbox: 8 }`. Locked-in shape pending [actors.md](../../actors.md).
+
+These are uniform with the collection bound: written by the user, enforced by the compiler, exceed fires a catastrophic raise.
+
 ## Bump-pointer allocation
 
 Within an arena, allocation is a **bump pointer**: keep a cursor, hand out the

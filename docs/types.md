@@ -99,6 +99,29 @@ There is no `Option`, `Result`, or `Either` wrapper in the language. They are no
 
 Generics are **invariant**: `List<Cat>` is unrelated to `List<Animal>` no matter how `Cat` and `Animal` relate. CkLang has no variance and no structural (width) subtyping; converting between record shapes is explicit, via [`with`-projection](records.md#projection--with-from-a-value). See [impl/type-system/type-representation.md](impl/type-system/type-representation.md) for the full model.
 
+## Collections carry a maximum size
+
+Every collection type in CkLang carries its **maximum size** at the type level. A bare `List<T>` is never accepted; the bound is mandatory and visible in the source:
+
+```
+List<Int>(12)         // a list of up to 12 Ints
+String(256)           // a string of up to 256 bytes
+Map<String, Int>(100) // a map of up to 100 entries
+Buffer<u8>(4096)      // a 4 KB buffer
+```
+
+The bound is part of the type's identity. `List<Int>(12)` and `List<Int>(13)` are **distinct types** under the invariant-generics rule above; widening or narrowing is explicit (with explicit copy / projection). The compiler accepts only **literal** size arguments today; the `const`-evaluation rules ([open-questions #25](open-questions.md)) lift this to `const`-parameterised sizes, and size arithmetic in return types (`N+M`, `2*N`, …) is the follow-up.
+
+Why mandatory? The bound is what makes the [no-GC arena model](impl/memory-model/arenas.md) exact:
+
+- A record's max size is the sum of its fields' max sizes.
+- A variant's max size is the max of its variants'.
+- An actor's arena bound is the sum of every live value's max size + scheduler / mailbox / defer overhead.
+
+The compiler computes the arena size per actor by walking these bounds. **Out-of-memory becomes a designed-in failure mode, not an emergent one**: either the bounds compose to fit and the actor cannot OOM by construction, or the compiler rejects the actor declaration. The runtime `Panic::raise(OutOfMemory)` fires only when an explicit overflow is hit (a `Buffer<T>(N)` filled past `N`, etc.) — not because a hidden allocation failed somewhere.
+
+This pairs with [no GC](principles.md), with [`Buffer<T>` as the explicit mutable-build primitive](impl/memory-model/buffers-and-spans.md), and with the [manifest type system](impl/type-system/README.md) (every type — *including* its size — visible in the source).
+
 ## Pattern matching
 
 `match` covers exhaustive case analysis. Each arm matches a value of the union:

@@ -2,19 +2,19 @@
 
 | | |
 |---|---|
-| **Phase** | C — pure behavior, all failure modes (orders 3–6): widen the runner |
-| **Order** | 3 |
+| **Phase** | B — pure behavior (orders 7–10) |
+| **Order** | 7 |
 | **Status** | ⬜ not started, design locked |
-| **Depends on** | [R1 — Executor core](R1-executor-core.md) (order 2) |
+| **Depends on** | [R1 — Test fn execution (compiled)](R1-executor-core.md) (order 6) |
 | **Front-end prerequisite** | binding / pattern resolution + control-flow result types + [TY7](../type-system/TY7-exhaustive-match-and-narrowing.md) (exhaustive match) |
 | **Global slice #** | assigned at landing |
 | **Landed-mechanics doc** | `00-executor.md` |
 
-Widens the [R1](R1-executor-core.md) runner from single expressions to structured pure code: it can now thread values through bindings and branches. Part of the [runtime slice cascade](README.md#the-slice-cascade).
+Widens the [R1](R1-executor-core.md) test-fn execution from single expressions to structured pure code: it can now thread values through bindings and branches. The Floor IR pass grows to handle these constructs (notably, `match` lowers to a decision tree); the Cranelift backend grows the corresponding emissions. Part of the [runtime slice cascade](README.md#the-slice-cascade).
 
 ## Goal
 
-`let`, blocks, `if` / `else`, `match`, `while`, `for`, and ranges — evaluated as a tree-walk over typed HIR.
+`let`, blocks, `if` / `else`, `match`, `while`, `for`, and ranges — lowered through Floor IR to Cranelift IR and executed in the compiled binary. `match` desugars to a decision tree at the Floor IR pass.
 
 ## Gating fixture
 
@@ -31,7 +31,7 @@ Binding and pattern resolution. Control-flow result types from the [manifest typ
 
 ## Blocked on
 
-Nothing — Phase C is gated only on the front-end widening above.
+Nothing — Phase B is gated only on the front-end widening above.
 
 ## Locked stance
 

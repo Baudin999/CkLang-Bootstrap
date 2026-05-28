@@ -35,7 +35,7 @@ A `# tests` block in which: `Assert::check(1 + 1 == 2, "arithmetic holds")` pass
 
 ## Blocked on
 
-Nothing beyond R1 itself. R1 is gated only on the front-end ([runtime/README](../runtime/README.md#phase-detail)); T1 co-lands with it. The trap engine's pure logic is buildable and unit-testable *ahead* of R1 against synthetic failures, then wired to R1's hook in the co-landing PR.
+Nothing beyond R1 itself. R1 (test fn execution, order 6) is gated only on the front-end ([runtime/README · Phase A](../runtime/README.md#phase-a--the-smallest-semantic-vertical-orders-56)); T1 co-lands with it. The trap engine's pure logic is buildable and unit-testable *ahead* of R1 against synthetic failures, then wired to R1's hook in the co-landing PR.
 
 ## Open questions / to refine
 
