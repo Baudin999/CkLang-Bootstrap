@@ -1,42 +1,44 @@
 # TY2 — Bidirectional core
 
-**Status:** ⬜ design locked; not started. Depends on [TY1](TY1-type-ir-and-assignability.md) (the `Ty` IR + [`assignable`](type-representation.md#the-assignability-relation)) and on [N6](../resolution/N6-hir-lowering.md) (the owned HIR `Body` this slice walks). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md](inference.md).
+**Status:** landed. Depends on [TY1](TY1-type-ir-and-assignability.md) (the `Ty` IR + [`assignable`](type-representation.md#the-assignability-relation)) and on [N6](../resolution/N6-hir-lowering.md) (the owned HIR `Body` this slice walks). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md](inference.md).
 
 TY2 is the first slice that *walks an expression*. It lands the two-mode bidirectional frame — **synthesize** ("what type does this expression have?") and **check** ("does it have *this* type?") — over the small expression set N6 currently lowers: literals, value references, `let` statements, blocks, and calls. Every later slice (TY3–TY8) extends this frame; TY2 establishes it.
 
 ## Goal
 
-1. **The check-mode + synth-mode walk** of [`ck_hir::Body`](../../../src/rust/crates/ck_hir/src/expr.rs), keyed by `ExprId`. Results live in a side-table (`TypeckResults` shape — see [README](README.md)), one `Ty` per `ExprId`. The walk is per-function and free of cross-function state.
+1. **The check-mode + synth-mode walk** of [`ck_hir::Body`](../../../src/rust/crates/ck_hir/src/expr.rs), keyed by `ExprId`. Results live in a [`TypeckResults`](#the-typeckresults-side-table) side-table, one `Ty` per `ExprId`. The walk is per-function and free of cross-function state.
 2. **The synth/check tie rule** from [inference.md](inference.md#two-modes): to check `e ⇐ T`, synthesize `e ⇒ S` and require [`assignable(S, T)`](type-representation.md#the-assignability-relation) — applied at every checking site.
 3. **The frame for the current HIR**:
-   - `Lit` — literal synthesis: `Int` / `Float` / `Bool` / `Char` per kind; the `Str` case reads the span and splits `""` (synthesizes `EmptyString`) from a non-empty `"…"` (synthesizes `String`), per [types.md](../../types.md#the-string-and-emptystring-types). In a checking position with a numeric expected width, an `Int` literal range-checks (the [numeric literals](type-representation.md#numeric-types-and-literals) rule).
-   - `Ref(Resolution)` — value-reference synthesis from the [resolver's handle](../resolution/N6-hir-lowering.md#what-landed): a `LocalId` reads its declared/inferred type from the local table; an `ItemRef` reads a top-level `fn` / `const`'s declared type; an `OpId` reads the effect operation's signature.
-   - `Let { binder, value }` — `let x = e;` synthesizes `e` and binds the `LocalId`; `let x: T = e;` checks `e ⇐ T` and binds with `T` (annotation parsing per the [N6 deferred](../resolution/N6-hir-lowering.md#deferred) — `ck_syntax` needs `LetStmt::ty()`, see below).
-   - `Block { stmts, tail }` — types the statements left-to-right (each `Let` extends the local table; each `ExprStmt` types its expression in synthesis mode and discards the type), then types `tail`. A block's type is `tail`'s type, or `Unit` if `tail` is absent (the [`Unit` block rule](../../syntax.md#statements)).
-   - `Call { callee, args }` — synthesizes `callee` (must be a `Fn(params) -> ret`), then **checks each `args[i] ⇐ params[i]`**, then the call synthesizes `ret`. Argument count must match; wrong arity is **E0701**, wrong type is **E0702**.
-4. **The declared-return frame.** A function body lowers to one `Body`; TY2 types it in check mode against the declared return `Ty`. The trailing-expression rule of the [syntax model](../../syntax.md#statements) falls out: the body's `tail` is checked against the return, and a function declared `-> Unit` whose trailing expression has type `Int` (e.g.) errors via case-1 identity in `assignable`. A `-> Nothing` (a body that always panics) is satisfied by case 3.
-5. **The new `E07xx` codes** registered here, the first to ship in the type-system block:
+   - `Lit` — per-kind synthesis: `Int` → `Ty::Primitive(Int)` (the [default integer](type-representation.md#numeric-types-and-literals)); `Float` → `Ty::Primitive(F64)`; `Bool` → `Ty::Primitive(Bool)`; `Char` → `Ty::Primitive(Char)`; `Str` splits the span — `""` synthesizes `Ty::EmptyString`, a non-empty `"…"` synthesizes `Ty::String` ([types.md](../../types.md#the-string-and-emptystring-types)). In a checking position with a fixed-width integer expected type (`I32` / `U16` / …), an `Int`-kind literal *narrows* to that width directly (rather than synthesizing as the default `Int` and failing case-1 identity); the literal-range diagnostic that follows is [deferred](#deferred-to-later-slices).
+   - `Ref(Resolution)` — value-reference synthesis from the [resolver's handle](../resolution/N6-hir-lowering.md#what-landed): `Local(LocalId)` reads its type from the body-local table the walk maintains as it descends through `Let` statements; `Item(ItemRef::Fn(_))` and `Item(ItemRef::Const(_))` read from the [signature pre-pass](#what-lift_signatures-lifts) cache; `Op(OpId)` reads from the same cache. `Item(ItemRef::Module | ::Type | ::Actor)` cannot reach TY2 — [N4](../resolution/N4-qualified-paths.md) rejects type/module heads at value position with **E0303** — but is handled defensively as `Ty::Unknown` so a stray case never panics. `Unresolved` lifts to `Ty::Unknown` silently (N3 already diagnosed).
+   - `Let { binder, value }` — `let x = e;` synthesizes `e` and binds the `LocalId`; `let x: T = e;` checks `e ⇐ T` and binds with `T` (annotation lift via the [`ck_syntax` projection](#the-typeref--ty-lift) added by this slice). `Let { binder: None, value }` (a compound pattern N6 has not decomposed yet) still types `value` and records its side-table entry, but binds no local — see the locked [What's open](#whats-open) entry.
+   - `Block { stmts, tail }` — types the statements left-to-right (each `Let` extends the local table; each `Expr(_)` stmt types its expression in synthesis mode and discards the type), then types `tail`. A block's type is `tail`'s type, or `Unit` if `tail` is absent (the [`Unit` block rule](../../syntax.md#statements)); a block whose `tail` has type `Nothing` synthesizes `Nothing` (the [stack-termination](type-representation.md#the-ty-representation) propagates through).
+   - `Call { callee, args }` — synthesizes `callee` (must be a `Fn(params) -> ret`), then **checks each `args[i] ⇐ params[i]`**, then the call synthesizes `ret`. Argument count must match.
+   - `Unsupported` — a spanned placeholder a later slice replaces. Types as `Ty::Unknown`, no diagnostic; the body still has a total side-table.
+4. **The declared-return frame.** A function body lowers to one `Body`; TY2 types it in check mode against the declared return `Ty`. The trailing-expression rule of the [syntax model](../../syntax.md#statements) falls out: the body's `tail` is checked against the return, and a function declared `-> Unit` whose trailing expression has type `Int` (e.g.) errors as **E0703**. A `-> Nothing` (a body that always panics) is satisfied by case 3 of `assignable`.
+5. **Four new `E07xx` codes** — the first to ship in the type-system block. Full diagnostic shape in [Diagnostic shapes](#diagnostic-shapes):
    - **E0701** wrong arity at a call site;
    - **E0702** argument-type mismatch (the cascade-table fixture);
-   - **E0703** trailing-expression type does not match declared return (the `-> Unit` case);
-   - **E0704** unknown-callee (the callee synthesizes to something that is not a function type — e.g., `let x = 1; x()`);
-   - **E0705** unannotated `let` whose RHS is the unpinnable `[]` (the [empty-literal](inference.md#what-is-inferred) inference failure surfaces here for the first time, even though list literals are a later TY6 form — the diagnostic *name* is registered now so it can fire from any later slice).
+   - **E0703** trailing-expression type does not match declared return;
+   - **E0704** unknown-callee (the callee synthesizes to something that is not a function type).
 
 ## Gating fixture
 
-The three from the cascade table, plus the structural baseline:
+One body per fixture, one diagnostic (or none for the baselines):
 
-- `let x = 0;` followed by a reference to `x` synthesizes `Int` (the [default integer](type-representation.md#numeric-types-and-literals)); the side-table records `Ty::Int` against both the `Lit` and the `Ref`.
-- A `fn f() -> Unit { 0 }` errors as **E0703**, the primary span on the trailing `0`, message naming both types.
-- A `fn double(x: Int) -> Int { … }` called as `double("hi")` errors as **E0702** at the argument; `double()` errors as **E0701** at the call.
-- A clean baseline: `fn id(x: Int) -> Int { x }` types with no diagnostics, the side-table assigns `Int` at every node.
+- `let_infers_int.cktest` — `let x = 0;` followed by a reference to `x` synthesizes `Ty::Primitive(Int)`; the side-table records that type against both the `Lit` and the `Ref`. No diagnostic.
+- `trailing_expr_unit_mismatch.cktest` — `fn f() -> Unit { 0 }` fires **E0703**, primary span on the trailing `0`, secondary on the `-> Unit` arrow, message names both types.
+- `arg_type_mismatch.cktest` — `fn double(x: Int) -> Int { x }` called as `double("hi")` fires **E0702** at the `"hi"` argument; secondary points at `x: Int` in the callee.
+- `arity_mismatch.cktest` — `double()` and `double(1, 2)` each fire one **E0701** at the call's argument list; message reads "expected 1 argument, found 0/2".
+- `unknown_callee.cktest` — `let x = 1; x()` fires **E0704** at the `x` callee; message reads "expected a function, found `Int`".
+- `clean_body.cktest` — `fn id(x: Int) -> Int { x }` types with no diagnostics, side-table assigns `Int` at every node.
 
-Golden fixtures under `tests/types/` (mirrors `tests/resolve/`): `let_infers_int.cktest`, `trailing_expr_unit_mismatch.cktest`, `arg_type_mismatch.cktest`, `arity_mismatch.cktest`, `clean_body.cktest`.
+Goldens live under `tests/types/`, mirroring `tests/resolve/`.
 
 ## Scope
 
-- **In:** synth + check over the N6 frame (Lit / Ref / Let / Block / Call); the declared-return check; the five new codes above; the `ExprId`-keyed side-table.
-- **Out:** generics and turbofish (TY3); constraints and `where`-bound calls (TY4); method-sugar (TY5 — the call here is the canonical `path(args)` form only); record / list / map literals (TY6); `match` and narrowing (TY7); the `or`-surface, `catch`, `Panic::raise` payload typing (TY8). Lambdas are out — they synthesize a `Fn(…) -> _` per [inference.md](inference.md#two-modes), but no current HIR node lowers a lambda; the frame grows when one does.
+- **In:** synth + check over the N6 frame (Lit / Ref / Let / Block / Call / Unsupported); the declared-return check; the four new codes above; the [`ExprId`-keyed `TypeckResults`](#the-typeckresults-side-table); the [`lift_signatures` pre-pass](#what-lift_signatures-lifts) over the linked module set; the [`TypeRef → Ty` lift](#the-typeref--ty-lift) for the shapes the current corpus uses; the [`Ty::Unknown`](#tyunknown-the-absorbing-fail-soft-sentinel) variant + its assignability short-circuit.
+- **Out:** generics and turbofish (TY3); constraints and `where`-bound calls (TY4); method-sugar (TY5 — the call here is the canonical `path(args)` form only); record / list / map literals (TY6); `match` and narrowing (TY7); the `or`-surface, `catch`, `Panic::raise` payload typing (TY8). Lambdas are out — they synthesize a `Fn(…) -> _` per [inference.md](inference.md#two-modes), but no current HIR node lowers a lambda; the frame grows when one does. Effect-row checking is the [effect-graph stage](../README.md#planned-documents), not TY2.
 
 ## Design
 
@@ -44,32 +46,139 @@ Golden fixtures under `tests/types/` (mirrors `tests/resolve/`): `let_infers_int
 
 The "two modes" of [inference.md](inference.md#two-modes) are *one* recursive walk, parameterized by an optional expected `Ty`. A synthesis call passes `None`; a checking call passes `Some(T)`. Returning a `Ty` is unconditional — even check mode returns the synthesized type (after asserting `assignable` against the expected). This keeps the side-table population uniform: one `Ty` per `ExprId`, no "expected vs. actual" pair.
 
-The forms that are checked *directly* against an expected type (lambda body return — later; empty `[]` literal — later; payload-free variant flow — TY3) special-case in their own arm of the walk; the rest fall through the [synth-then-assignable](inference.md#two-modes) tie.
+The forms that are checked *directly* against an expected type (lambda body return — later; empty `[]` literal — later; payload-free variant flow — TY3; the [`Int`-literal width narrowing](#goal) rule above) special-case in their own arm of the walk; the rest fall through the [synth-then-assignable](inference.md#two-modes) tie.
 
-### The `ck_syntax` projection grows
+### The pipeline: signatures first, then bodies
 
-N6 deferred two accessors `ck_syntax` needs before TY2 runs: `FnDecl::param_types()` / `FnDecl::return_type()` (for the declared-return check) and `LetStmt::ty()` (for `let x: T = e`). They are minimal AST projections like the rest — typed wrappers over the CST that return `Option<TypeRef>` per slot. The TypeRef itself needs lifting to a `Ty` (a small recursive walk: a path → a `TypeId` via [N4](../resolution/N4-qualified-paths.md), a `Fn(…) -> …` shape, a union, a generic instantiation — TY3 will grow this further). TY2 lifts only the shapes the current corpus uses.
+TY2 runs in two phases:
 
-### The unresolved-reference fail-soft
+1. **`lift_signatures`** — one walk over every `FnId` / `ConstId` / `OpId` in the linked module set, lifting declared types into a side-table cache. Mirrors [N2's effect-uniqueness](../resolution/N2-effect-uniqueness.md) pass shape: loader-agnostic, project-global, sequential, builds *before* any body is walked.
+2. **Per-body walk** — for each `fn` body and `const` initializer with a resolved [`Body`](../../../src/rust/crates/ck_hir/src/expr.rs), one independent walk producing one `TypeckResults`. Bodies do not refer to each other's locals; the walks are independent and could parallelize (TY2 ships them sequential; the property is what matters).
 
-A `Ref(Resolution::Unresolved)` was already diagnosed by [N3](../resolution/N3-local-scope-resolution.md); TY2 must not cascade a second error. The standard remedy is an internal **sentinel `Ty`** (`Ty::Unknown`) that absorbs into [`assignable`](type-representation.md#the-assignability-relation) without producing a diagnostic. Whether `Unknown` is a real variant of `Ty` or a flag on the side-table entry is the first **open** below.
+Forward references inside a module ("a function calls one declared later in the same module") are absorbed by the pre-pass: by the time any body walks, every reachable callee has a known `Fn`-shape `Ty`.
+
+### What `lift_signatures` lifts
+
+For each `FnId` in the build: a `FnSignature { params: Vec<Ty>, ret: Ty }`. Parameter and return types lift via the [`TypeRef → Ty`](#the-typeref--ty-lift) walk. If any slot is unresolved or its shape is not yet supported, the slot lifts to `Ty::Unknown` (silent — N3/N4 already diagnosed); the body still type-checks against the partial signature, with `Unknown` short-circuiting `assignable`.
+
+For each `ConstId`: the const's annotated type, lifted the same way. Its initializer body walks in check mode against it.
+
+For each `OpId`: the op's signature, lifted from the effect declaration's op header. Op signatures were [deferred at N1](../resolution/N1-hir-symbol-table.md) ("Operation *signatures* (params / return) are not collected until the type stage") — this is that stage. The lifted signature looks the same as a fn's; the *effect-row* implication of calling an op is [`ck_effects`](../../effect-rows.md)' concern, not TY2's.
+
+The cache lives in `ck_types` (the type stage owns it):
+
+```rust
+pub struct SignatureTable {
+    fns:    HashMap<FnId,    FnSignature>,
+    consts: HashMap<ConstId, Ty>,
+    ops:    HashMap<OpId,    FnSignature>,
+}
+```
+
+It is read-only after the pre-pass; body walks look up but never mutate.
+
+### The `TypeRef → Ty` lift
+
+`ck_syntax` gains the smallest set of accessors TY2 needs (the [N6-deferred](../resolution/N6-hir-lowering.md#deferred) projections):
+
+- `Param::ty()` — the parameter's annotation (always present; per [00_why.md](../../00_why.md) every parameter is annotated).
+- `FnDecl::return_type()` — the declared return.
+- `LetStmt::ty()` — the optional `let x: T = e` annotation.
+
+Each returns an `Option<TypeRef>` shaped after the rest of N6's projections. The lift then walks the `TypeRef` and produces a `Ty`:
+
+- A path resolved to a primitive (`Int`, `Bool`, `Char`, `f64`, `String`, `EmptyString`, `Unit`, `Nothing`) → the corresponding `Ty` variant.
+- A path resolved to a nominal `TypeId` → `Ty::Nominal { id, args: [] }` (no generic instantiation yet — TY3).
+- A `Fn(A, B) -> R` shape → `Ty::Fn { params: [⟦A⟧, ⟦B⟧], ret: ⟦R⟧ }` (each component lifted recursively).
+- A union `A or B` → `Ty::union([⟦A⟧, ⟦B⟧])` (using [TY1's normalizer](type-representation.md#union-normalization)).
+- Any unresolved head, unsupported shape, or generic argument list → `Ty::Unknown` (silent).
+
+The lift is recursive but bounded: each `TypeRef` shape is finite, and the recursion follows the source structure without cycles. Generic instantiation (`Maybe<Int>`) lands with TY3, which grows this walk.
+
+### `Ty::Unknown`: the absorbing fail-soft sentinel
+
+TY2 extends TY1's `Ty` enum with one new variant — `Ty::Unknown` — and adds one short-circuit in `assignable`:
+
+```rust
+pub fn assignable(from: &Ty, to: &Ty) -> bool {
+    // TY2: fail-soft short-circuit. The upstream pass already reported the
+    // real error; do not cascade.
+    if matches!(from, Ty::Unknown) || matches!(to, Ty::Unknown) {
+        return true;
+    }
+    // ... TY1's existing four cases.
+}
+```
+
+This is the **implementation's** short-circuit, not a fifth semantic case. The keystone [`assignable`](type-representation.md#the-assignability-relation) still lists four cases — the language's model. `Unknown` is a checker-internal sentinel; it has no source spelling.
+
+Composites are **absorbing**: any composite `Ty` that would contain `Ty::Unknown` collapses to `Ty::Unknown` at construction:
+
+- `Ty::union([…, Unknown, …])` → `Unknown` (overrides TY1's normalization for this one input).
+- `Ty::Nominal { args: […, Unknown, …] }` → `Unknown`.
+- `Ty::Fn { params: […, Unknown, …], ret }` → `Unknown`; same if `ret == Unknown`.
+
+The invariant: `Unknown` only ever appears at the *top* of a `Ty`, never nested. The one short-circuit in `assignable` is then sufficient — a downstream consumer that sees a non-`Unknown` `Ty` can trust every nested slot is real.
+
+Distinct from `Nothing`, which TY1's `Ty::union` *drops* (adds no inhabitant), `Unknown` *absorbs* (poisons the union — the upstream error is reported, and downstream cannot ascribe partial structure to the result).
+
+`Ty::Unknown` is the entry for an `Unsupported` expression, an unresolved `Ref`, an unresolved type-position, a not-yet-supported `TypeRef` shape, and a `Let { binder: None }`'s value (the entry exists for the value, but no local is bound).
+
+### The `TypeckResults` side-table
+
+One per body. The shape:
+
+```rust
+pub struct TypeckResults {
+    pub types:  HashMap<ExprId,  Ty>,
+    pub locals: HashMap<LocalId, Ty>,
+}
+```
+
+- `types` is **total** over the body's `ExprId`s after the walk — every node has an entry, possibly `Ty::Unknown`. Absence is a bug, not "didn't infer."
+- `locals` records the inferred or annotated type of each `let`-bound `LocalId`, populated as the walk descends through `Let` statements; parameters are seeded from the function's lifted signature before the walk starts.
+
+The body itself stays immutable (the contract [N6](../resolution/N6-hir-lowering.md) established). The runtime ([R-cascade](../runtime/README.md)) and effect-graph (`ck_effects`) consume this side-table alongside the `Body`.
+
+### Diagnostic shapes
+
+Every code carries one primary span, an optional secondary, and a templated message naming the offending types in display form. (`Ty`'s display form is a small `impl Display` TY2 adds — qualified paths for nominals, the keyword for primitives, `A or B` for unions, `Fn(A) -> B` for function types, `Nothing` / `Unit` / `_` for the bottom / unit / unknown.)
+
+| Code | Primary | Secondary | Message template |
+|---|---|---|---|
+| **E0701** | the call's argument-list span (or the call's `()` if empty) | the callee's declaration name | "expected *N* argument(s), found *M*" |
+| **E0702** | the offending argument expression | the parameter's annotation in the callee declaration | "argument has type `S`, parameter declared with type `T`" |
+| **E0703** | the trailing expression of the body | the function's `-> Ret` segment | "trailing expression of `-> T` body cannot have type `S`" |
+| **E0704** | the callee expression | the callee's binding site (a local's `let`, or the item's declaration) | "expected a function, found `S`" |
+
+`Ty::Unknown` on either side of an assignability check produces **no** diagnostic — the fail-soft short-circuit fires first. Same for `Unknown` appearing as the callee type in a `Call` (no `E0704` cascade).
+
+Argument-count granularity: **one** `E0701` per call ("expected 2, found 3"), not one per surplus/missing arg — same shape as [N5](../resolution/N5-header-impl-matching.md) and the resolver's other N-vs-1 mismatches.
 
 ### Where this leaves the side-table
 
-After TY2, every `ExprId` in a body has a `Ty` (or `Unknown`). The side-table is the contract the runtime and the effect-graph consume: when [the executor R-cascade](../runtime/README.md) walks a typed body, every reference and every call has a type the executor can dispatch on; when [`ck_effects`](../../effect-rows.md) walks the same body, every call has a callee type whose declared row is reachable.
+After TY2, every `ExprId` in every walked body has a `Ty` (possibly `Ty::Unknown`). The side-table is the contract the runtime and the effect-graph consume: when [the executor R-cascade](../runtime/README.md) walks a typed body, every reference and every call has a type the executor can dispatch on; when [`ck_effects`](../../effect-rows.md) walks the same body, every call has a callee type whose declared row is reachable.
 
 ## What's open
 
-These are the questions worth resolving before TY2 implementation starts. Each is *local* to TY2 — every one of them can be answered without disturbing the keystone design docs, but every one of them shapes the slice's code.
+These questions are local to TY2 — answers shape the slice's code, but do not disturb the keystone design docs. Each is recorded with its lock for future reference.
 
-- **`Ty::Unknown` sentinel.** Add a variant to `Ty` (and teach `assignable` to make it vacuous on both sides — case 0), or keep it out of the IR and carry "unresolved" as a flag in the side-table? **Locked (2026-05-28): variant.** Adding `Ty::Unknown` to the enum mirrors how compilers conventionally carry an "error type"; it keeps the side-table uniform (`HashMap<ExprId, Ty>` with no parallel "unresolved" flag) and lets `assignable` short-circuit cleanly via case 0 (vacuous on both sides).
-- **Block type when the tail is `Nothing`.** A block whose `tail` is `Panic::raise(…)` (`Nothing`) — does the block synthesize `Unit`, `Nothing`, or "whatever the tail says"? Per [`assignable` case 3](type-representation.md#the-assignability-relation) it satisfies any expected type regardless of which we pick, but TY2 needs to commit on the synthesis-mode answer. **Locked: synthesize `Nothing`.** `Nothing` is the [stack-termination marker](type-representation.md#the-ty-representation): a block whose trailing expression terminates the actor's stack on every reachable path *itself* terminates the stack, so its type is `Nothing`. Synthesizing `Unit` would falsely suggest the block returns a value; case 3 of `assignable` then makes the `Nothing` block satisfy any expected type without an extra rule.
-- **Numeric literal default vs. width inference.** A bare `0` is `Int` and checking against `u16` makes it `u16`. But what about checking against a *union* containing `Int` and `u16` (`let x: Int or u16 = 0`)? **Locked (2026-05-28): pick `Int`.** The default is the way ambiguity already resolves in synthesis, so bringing checking into line keeps one principle, not two. A user who wanted `u16` must annotate at the binding. Width-in-union is a [stdlib-pass numeric primitives](../../stdlib/type_primitives.md) concern; until then, the case does not arise in code that compiles.
-- **`Let { binder: None, value }` (compound pattern not yet lowered).** N6 already lowers these as a let-without-binder; TY2 still types the RHS but has no `LocalId` to bind. Skip the binding step silently, or surface a "pattern not yet supported" `Ty::Unknown`? *Lean: type the RHS, skip the binding step. The pattern decompose will land in a later N-slice; TY2 doesn't need to know about it.*
-- **E0703 framing — is the trailing-expression error a *distinct* code from the assignment-mismatch?** It is structurally case-2/case-1 fail in `assignable`. **Locked (2026-05-28): distinct code.** "Trailing expression of `-> Unit` body cannot have type `Int`" reads better than the generic "`Int` is not assignable to `Unit`," and the spans differ (the trailing expression is the primary, not a call argument) — the [error-quality principle](../../errors.md) wins over registry-economy. Cost: one more code in the [E07xx block](../08-diagnostics.md#the-code-block-scheme).
-- **Where the function-signature `Ty` is built.** Per-call (lazily on a `Ref` to an `ItemRef::Fn`), or eagerly during a project-level pre-pass (mirroring [N2's effect-uniqueness](../resolution/N2-effect-uniqueness.md))? **Locked (2026-05-28): eager pre-pass for `fn` signatures; lazy for everything else.** Signatures are the one forward-reference TY2 needs (a function calls one declared later in the same module), and a small `lift_signatures` pass mirrors N2's shape — runs once, caches into the interner, makes the per-function walk cheap. Other `Ty` lifting (`let`-annotations, etc.) stays lazy at the use site.
-- **Argument-count diagnostic granularity.** One `E0701` per call (saying "expected 2 args, found 3"), or one per surplus/missing arg? *Lean: one per call, mirroring how the resolver handles N-vs-1 mismatches.*
+- **`Ty::Unknown` sentinel.** Add a variant to `Ty` (and teach `assignable` to make it vacuous on both sides), or carry "unresolved" as a flag in the side-table? **Locked (2026-05-28): variant.** Adding `Ty::Unknown` mirrors how compilers conventionally carry an "error type"; keeps the side-table uniform (one `HashMap<ExprId, Ty>`, no parallel "unresolved" flag); lets `assignable` short-circuit cleanly. Composites involving `Unknown` collapse to `Unknown` at construction (see [`Ty::Unknown`: the absorbing fail-soft sentinel](#tyunknown-the-absorbing-fail-soft-sentinel)).
+- **Block type when the tail is `Nothing`.** Does the block synthesize `Unit`, `Nothing`, or the tail's type? **Locked: synthesize `Nothing`.** `Nothing` is the [stack-termination marker](type-representation.md#the-ty-representation): a block whose trailing expression terminates on every reachable path *itself* terminates, so its type is `Nothing`. Synthesizing `Unit` would falsely suggest the block returns a value; case 3 of `assignable` then makes the `Nothing` block satisfy any expected type without an extra rule.
+- **Numeric literal default vs. width inference.** Checking `0` against a union containing `Int` and `u16` — which wins? **Locked (2026-05-28): pick `Int`.** The default is how ambiguity already resolves in synthesis; bringing checking into line keeps one principle, not two. A user who wanted `u16` must annotate at the binding. Width-in-union is a [stdlib-pass numeric primitives](../../stdlib/type_primitives.md) concern; until then, the case does not arise in code that compiles.
+- **`Let { binder: None, value }` (compound pattern not yet lowered).** Type the RHS or surface a "pattern not yet supported" `Ty::Unknown`? **Locked (2026-05-28): type the RHS, skip the binding step silently.** The compound-pattern decompose is a later N-slice; TY2 does not need to know about it. The value still gets a `TypeckResults.types` entry (the side-table stays total); no `LocalId` is bound (because none was allocated by N6).
+- **E0703 framing — distinct code from the assignment-mismatch?** **Locked (2026-05-28): distinct code.** "Trailing expression of `-> Unit` body cannot have type `Int`" reads better than the generic "`Int` is not assignable to `Unit`," and the spans differ (the trailing expression is the primary, not a call argument) — the [error-quality principle](../../errors.md) wins over registry-economy. Cost: one more code in the [E07xx block](../08-diagnostics.md#the-code-block-scheme).
+- **Where the function-signature `Ty` is built.** Per-call lazy, or eager pre-pass? **Locked (2026-05-28): eager pre-pass for `fn` / `const` / `op` signatures; lazy for everything else (`let`-annotations, etc.).** Signatures are the one forward-reference TY2 needs; the [`lift_signatures` pre-pass](#what-lift_signatures-lifts) mirrors N2's shape and makes the per-body walk cheap.
+- **Argument-count diagnostic granularity.** One `E0701` per call, or one per surplus/missing arg? **Locked (2026-05-28): one per call.** Mirrors the resolver's N-vs-1 mismatch shape; the user sees one clear "expected *N*, found *M*" rather than a list of per-arg errors that all derive from the same call-site disagreement.
+- **Literal-range diagnostic code.** When a fixed-width integer literal in checking position overflows its expected type (`let x: u8 = 300`), what code fires? Today TY2 *implements* the width-narrowing rule but no fixture exercises the overflow path (no fixed-width primitive is reachable in the current corpus). **Open:** the diagnostic code lands with the slice that ships the first stdlib-numeric body using fixed widths — same precedent as deferring `E0705` to TY6 (see [Deferred to later slices](#deferred-to-later-slices)).
 
 ## Deferred to later slices
 
-Generics (TY3) — calls of `fn map<A, B>(…)` will need `Ty::Var` instantiation; TY2 rejects an unfixed `Var` at use. Constraints (TY4) — a call whose callee declares `where T is Trait` checks the bound at TY4. Method-sugar (TY5) — `p.show()` is not yet an HIR form. Record / list / map literals (TY6). `match` (TY7) — needed for narrowing and for `or`-surface returns. `or`-surface, `catch`, raise payloads (TY8) — TY2 types a `-> T` declared-return; `-> T or E` widens to a union but the per-arm surface check is TY8.
+- **`E0705`** (unannotated `let` whose RHS is `[]`) — lands with [TY6](TY6-construction-and-projection.md), the slice where empty list/map literals first lower into HIR. Registering codes that no slice fixture exercises bloats the registry; the code lands where its trigger lives.
+- **Generics and turbofish** ([TY3](TY3-generics-and-instantiation.md)) — calls of `fn map<A, B>(…)` will need `Ty::Var` instantiation; TY2 lifts a generic param's type to `Ty::Unknown` and the call types vacuously until TY3.
+- **Constraints** ([TY4](TY4-constraints-and-coherence.md)) — a call whose callee declares `where T is Trait` checks the bound at TY4.
+- **Method-sugar** ([TY5](TY5-method-call-sugar.md)) — `p.show()` is not yet an HIR form; TY2 types only the canonical `path(args)` call.
+- **Record / list / map literals** ([TY6](TY6-construction-and-projection.md)).
+- **`match` and narrowing** ([TY7](TY7-exhaustive-match-and-narrowing.md)).
+- **`or`-surface returns and panic payloads** ([TY8](TY8-or-surface-and-panic-payloads.md)) — TY2 types a `-> T` declared-return; `-> T or E` widens to a union (the lift produces a union `Ty`), but the per-arm exhaustiveness check is TY8.
+- **`const` initializers with no explicit annotation** — gated on [const evaluation rules](../../open-questions.md#25-const-evaluation-rules).

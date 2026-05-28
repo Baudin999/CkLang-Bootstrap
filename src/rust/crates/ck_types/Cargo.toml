@@ -10,6 +10,15 @@ publish.workspace = true
 ck_span = { path = "../ck_span" }
 ck_hir = { path = "../ck_hir" }
 ck_diag = { path = "../ck_diag" }
+ck_syntax = { path = "../ck_syntax" }
+ck_resolve = { path = "../ck_resolve" }
+
+# Test-only: the per-body walker tests parse real source rather than build
+# hand-rolled HIR. Dev-deps don't appear in the architectural R1 dependency
+# graph.
+[dev-dependencies]
+ck_lex = { path = "../ck_lex" }
+ck_parser = { path = "../ck_parser" }
 
 [lints]
 workspace = true
