@@ -31,7 +31,7 @@ A `# tests` block in which: `Assert::check(1 + 1 == 2, "arithmetic holds")` pass
 ## Scope
 
 - **In:** the evaluator loop; the `Testing` binding; the trap engine + matching algorithm + exhaustiveness; the soft-assert harvester; `TestStarted/Passed/Failed`; auto-DI for the R1-available artifacts.
-- **Out:** diagnostic traps as a category ([T2](T2-diagnostic-traps-and-migration.md)); unhappy + exception traps ([T3](T3-unhappy-and-exception-traps.md)); mocked effects ([T4](T4-mocked-effect-inspection.md)); runtime/memory inspection ([T5](T5-runtime-and-memory-inspection.md)); the rich failure-report schema ([failure-report.md](failure-report.md)).
+- **Out:** diagnostic traps as a category ([T2](T2-diagnostic-traps-and-migration.md)); unhappy + raise traps ([T3](T3-unhappy-and-raise-traps.md)); mocked effects ([T4](T4-mocked-effect-inspection.md)); runtime/memory inspection ([T5](T5-runtime-and-memory-inspection.md)); the rich failure-report schema ([failure-report.md](failure-report.md)).
 
 ## Blocked on
 

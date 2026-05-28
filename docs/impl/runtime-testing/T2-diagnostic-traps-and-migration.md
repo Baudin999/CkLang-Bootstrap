@@ -24,7 +24,7 @@ The existing [`tests/resolve/duplicate_decl.cktest`](../../../tests/resolve) exp
 ## Scope
 
 - **In:** the `Diagnostic` trap category; front-end artifact auto-DI; the snapshot↔trap coexistence and one-at-a-time migration; the [stronger-than-snapshot](validators.md#mutation-reuses-the-injected-ast) property that makes a migrated fixture mutation-testable.
-- **Out:** runtime failure categories ([T3](T3-unhappy-and-exception-traps.md)); the mutation validator that exploits the migrated traps ([T6](T6-mutation-validator.md)).
+- **Out:** runtime failure categories ([T3](T3-unhappy-and-raise-traps.md)); the mutation validator that exploits the migrated traps ([T6](T6-mutation-validator.md)).
 
 ## Blocked on
 

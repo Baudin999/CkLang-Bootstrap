@@ -9,7 +9,7 @@ TY2 is the first slice that *walks an expression*. It lands the two-mode bidirec
 1. **The check-mode + synth-mode walk** of [`ck_hir::Body`](../../../src/rust/crates/ck_hir/src/expr.rs), keyed by `ExprId`. Results live in a side-table (`TypeckResults` shape — see [README](README.md)), one `Ty` per `ExprId`. The walk is per-function and free of cross-function state.
 2. **The synth/check tie rule** from [inference.md](inference.md#two-modes): to check `e ⇐ T`, synthesize `e ⇒ S` and require [`assignable(S, T)`](type-representation.md#the-assignability-relation) — applied at every checking site.
 3. **The frame for the current HIR**:
-   - `Lit` — literal synthesis: `Int` / `Float` / `Bool` / `Char` per kind; the `Str` case reads the span and splits `""` (synthesizes `EmptyString`) from a non-empty `"…"` (synthesizes `String`), per [type-representation.md](type-representation.md#the-string-and-emptystring-types). In a checking position with a numeric expected width, an `Int` literal range-checks (the [numeric literals](type-representation.md#numeric-types-and-literals) rule).
+   - `Lit` — literal synthesis: `Int` / `Float` / `Bool` / `Char` per kind; the `Str` case reads the span and splits `""` (synthesizes `EmptyString`) from a non-empty `"…"` (synthesizes `String`), per [types.md](../../types.md#the-string-and-emptystring-types). In a checking position with a numeric expected width, an `Int` literal range-checks (the [numeric literals](type-representation.md#numeric-types-and-literals) rule).
    - `Ref(Resolution)` — value-reference synthesis from the [resolver's handle](../resolution/N6-hir-lowering.md#what-landed): a `LocalId` reads its declared/inferred type from the local table; an `ItemRef` reads a top-level `fn` / `const`'s declared type; an `OpId` reads the effect operation's signature.
    - `Let { binder, value }` — `let x = e;` synthesizes `e` and binds the `LocalId`; `let x: T = e;` checks `e ⇐ T` and binds with `T` (annotation parsing per the [N6 deferred](../resolution/N6-hir-lowering.md#deferred) — `ck_syntax` needs `LetStmt::ty()`, see below).
    - `Block { stmts, tail }` — types the statements left-to-right (each `Let` extends the local table; each `ExprStmt` types its expression in synthesis mode and discards the type), then types `tail`. A block's type is `tail`'s type, or `Unit` if `tail` is absent (the [`Unit` block rule](../../syntax.md#statements)).
@@ -56,7 +56,7 @@ A `Ref(Resolution::Unresolved)` was already diagnosed by [N3](../resolution/N3-l
 
 ### Where this leaves the side-table
 
-After TY2, every `ExprId` in a body has a `Ty` (or `Unknown`). The side-table is the contract the runtime and the effect-graph consume: when [the executor R-cascade](../runtime/README.md) walks a typed body, every reference and every call has a type the executor can dispatch on; when [`ck_effects`](../effect-rows.md) walks the same body, every call has a callee type whose declared row is reachable.
+After TY2, every `ExprId` in a body has a `Ty` (or `Unknown`). The side-table is the contract the runtime and the effect-graph consume: when [the executor R-cascade](../runtime/README.md) walks a typed body, every reference and every call has a type the executor can dispatch on; when [`ck_effects`](../../effect-rows.md) walks the same body, every call has a callee type whose declared row is reachable.
 
 ## What's open
 

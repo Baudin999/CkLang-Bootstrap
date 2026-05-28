@@ -16,7 +16,7 @@ The [failure-and-observation model](../../principles.md#failure-modes-and-the-ob
 
 The first four ride a transport and are **trapped**. The fifth does not raise at all — it emits an [`AssertEvaluated`](../../meta-substrate.md#the-closed-metaevent-sum-type) and execution continues ([collect-all](../../assert.md#two-shapes-soft-observation-and-fatal-guard)). It is therefore **read off the stream**, never trapped. This split is locked by [compiler-level-testing.md](../../compiler-level-testing.md#what-trap-traps): *"Soft asserts are not trapped — they are read from the meta stream. Only the fatal `Assert::guard` rides the raise transport and is `trap`pable."*
 
-The four trap categories light up across slices: guard violations at [T1](T1-tests-eval-and-trap-core.md), diagnostics at [T2](T2-diagnostic-traps-and-migration.md), unhappy + exception at [T3](T3-unhappy-and-exception-traps.md). Soft-assert harvesting lands with the first stream, at [T1](T1-tests-eval-and-trap-core.md).
+The four trap categories light up across slices: guard violations at [T1](T1-tests-eval-and-trap-core.md), diagnostics at [T2](T2-diagnostic-traps-and-migration.md), unhappy + raise at [T3](T3-unhappy-and-raise-traps.md). Soft-assert harvesting lands with the first stream, at [T1](T1-tests-eval-and-trap-core.md).
 
 ## The `Testing` effect is runner-provided
 

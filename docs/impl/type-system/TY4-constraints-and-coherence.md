@@ -44,7 +44,7 @@ Goldens: `unsatisfied_constraint.cktest`, `duplicate_impl.cktest`, `trait_field_
 
 ### The pass is front-loaded, like effect-uniqueness
 
-The strict-orphan rule is **project-global**: a `(Trait, Type)` pair has one impl across the whole build. So coherence-table construction runs *before* any per-function check, mirroring [N2's `collect_project_effects`](../resolution/N2-effect-uniqueness.md#what-landed). The output is a single `ProjectCoherenceTable` consulted by every subsequent constraint solve.
+The strict-orphan rule is **project-global**: a `(Trait, Type)` pair has one impl across the whole build. So coherence-table construction runs *before* any per-function check, mirroring [N2's `collect_project_effects`](../resolution/N2-effect-uniqueness.md#landed). The output is a single `ProjectCoherenceTable` consulted by every subsequent constraint solve.
 
 ### Constraint solving is decidable, not a search
 
