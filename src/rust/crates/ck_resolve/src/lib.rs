@@ -47,10 +47,12 @@ pub use lower::lower_body;
 
 mod paths;
 
+mod test_blocks;
+
 use ck_diag::Diagnostic;
 use ck_hir::{
-    Conflict, ConstData, FnData, Interner, ItemRef, ModuleData, ModuleScope, Symbol, SymbolEntry,
-    TypeData, Visibility,
+    Conflict, ConstData, FnData, FnKind, Interner, ItemRef, ModuleData, ModuleScope, Symbol,
+    SymbolEntry, TypeData, Visibility,
 };
 use ck_span::Span;
 use ck_syntax::{DeclHead, ModuleHeader, SyntaxChild, SyntaxNode};
@@ -174,12 +176,24 @@ pub(crate) fn module_name(root: &SyntaxNode, src: &str, interner: &mut Interner)
 
 /// Allocate the handle for a declaration and wrap it as an [`ItemRef`].
 /// `record` and `data` are both types; `fn` and `const` get their own arenas.
+/// A `test fn` (slice N7) allocates as an ordinary [`FnId`] with
+/// [`FnKind::Test`] — test fns share the regular fn machinery and the flat
+/// top-level namespace, only the marker distinguishes them.
 fn alloc_item(head: &DeclHead, name: Symbol, span: Span, interner: &mut Interner) -> ItemRef {
     match head {
         DeclHead::Record(_) | DeclHead::Data(_) => {
             ItemRef::Type(interner.alloc_type(TypeData { name, span }))
         }
-        DeclHead::Fn(_) => ItemRef::Fn(interner.alloc_fn(FnData { name, span })),
+        DeclHead::Fn(_) => ItemRef::Fn(interner.alloc_fn(FnData {
+            name,
+            span,
+            kind: FnKind::Regular,
+        })),
+        DeclHead::Test(_) => ItemRef::Fn(interner.alloc_fn(FnData {
+            name,
+            span,
+            kind: FnKind::Test,
+        })),
         DeclHead::Const(_) => ItemRef::Const(interner.alloc_const(ConstData { name, span })),
     }
 }

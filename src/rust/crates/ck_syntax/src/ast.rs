@@ -69,21 +69,27 @@ impl<'a> ModuleHeader<'a> {
 }
 
 /// A typed view over one top-level declaration node's head: just its kind and
-/// name. The four kinds N1 collects — `record`, `data`, `fn`, `const` — each
-/// wrap the underlying node so later slices can hang body accessors off them
-/// without re-classifying.
+/// name. The kinds N1 collects — `record`, `data`, `fn`, `const` — plus
+/// [`TestDecl`] (a top-level `test fn`, slice N7) each wrap the underlying
+/// node so later slices can hang body accessors off them without
+/// re-classifying.
 #[derive(Debug, Clone, Copy)]
 pub enum DeclHead<'a> {
     Record(RecordDecl<'a>),
     Data(DataDecl<'a>),
     Fn(FnDecl<'a>),
     Const(ConstDecl<'a>),
+    /// A top-level `test fn Name(…)` — [`TestDecl`] wraps a `test` keyword
+    /// plus a nested [`FnDecl`]; the test fn participates in the module's flat
+    /// top-level namespace with a `kind: Test` marker that the test runner
+    /// filters by (slice N7).
+    Test(TestDecl<'a>),
 }
 
 impl<'a> DeclHead<'a> {
     /// Classify a top-level node as a declaration head, or `None` for nodes
-    /// that are not one of the four N1 declaration kinds (module headers,
-    /// trivia, error nodes, and not-yet-projected declaration kinds).
+    /// that are not one of the declaration kinds collected today (module
+    /// headers, trivia, error nodes, and not-yet-projected declaration kinds).
     #[must_use]
     pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
         match node.kind {
@@ -91,12 +97,14 @@ impl<'a> DeclHead<'a> {
             SyntaxKind::DataDecl => Some(Self::Data(DataDecl(node))),
             SyntaxKind::FnDecl => Some(Self::Fn(FnDecl(node))),
             SyntaxKind::ConstDecl => Some(Self::Const(ConstDecl(node))),
+            SyntaxKind::TestDecl => Some(Self::Test(TestDecl(node))),
             _ => None,
         }
     }
 
     /// The declared name token (first direct `Ident`), or `None` if the
-    /// declaration is malformed and has no name.
+    /// declaration is malformed and has no name. For a [`TestDecl`] the name
+    /// lives on the nested `FnDecl`, not on the wrapper.
     #[must_use]
     pub fn name(&self) -> Option<NameToken> {
         match self {
@@ -104,6 +112,7 @@ impl<'a> DeclHead<'a> {
             Self::Data(d) => d.name(),
             Self::Fn(d) => d.name(),
             Self::Const(d) => d.name(),
+            Self::Test(d) => d.name(),
         }
     }
 }
@@ -189,6 +198,186 @@ impl<'a> EffectDecl<'a> {
             _ => None,
         })
     }
+
+    /// The effect's bundled `test { … }` mock block, if one is present. Every
+    /// effect *must* declare one ([effects.md · the test block][1]), but the
+    /// parser accepts effects with or without — enforcing the rule is a
+    /// resolver-stage concern, not the parser's. N7 walks this accessor.
+    ///
+    /// [1]: ../../../../docs/effects.md#the-test-block
+    #[must_use]
+    pub fn test_block(&self) -> Option<TestBlock<'a>> {
+        child_nodes(self.0).find_map(TestBlock::from_node)
+    }
+
+    /// The effect's underlying CST node — the `effect` keyword span, useful for
+    /// pointing diagnostics (like the E0307 secondary label) at the enclosing
+    /// effect declaration.
+    #[must_use]
+    pub const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
+}
+
+/// A top-level `test fn Name(…) { … }` declaration. The parser wraps the inner
+/// `FnDecl` so the same machinery (params / return type / effect clause /
+/// block body) is reused verbatim; this projection unwraps to that inner node.
+/// Slice N7.
+#[derive(Debug, Clone, Copy)]
+pub struct TestDecl<'a>(&'a SyntaxNode);
+
+impl<'a> TestDecl<'a> {
+    /// View `node` as a top-level test declaration, or `None` if it is a
+    /// different node kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::TestDecl).then_some(Self(node))
+    }
+
+    /// The wrapped `fn` declaration — every signature slot and the body live
+    /// on it, not on the `TestDecl` wrapper. Malformed test declarations
+    /// (`test` without a following `fn`, already diagnosed as E0092 by the
+    /// parser) yield `None`.
+    #[must_use]
+    pub fn inner_fn(self) -> Option<FnDecl<'a>> {
+        child_nodes(self.0).find_map(|n| (n.kind == SyntaxKind::FnDecl).then_some(FnDecl(n)))
+    }
+
+    /// The declared test-fn name token — the inner `FnDecl`'s name. `None` if
+    /// the wrapper is malformed (no `fn` after `test`).
+    #[must_use]
+    pub fn name(self) -> Option<NameToken> {
+        self.inner_fn().and_then(|f| f.name())
+    }
+}
+
+/// A bundled `test { … }` mock block — the same shape inside an effect
+/// declaration and (from slice 29) an actor declaration. The block's members
+/// are a [`StateBlock`], operation bodies (full [`FnDecl`] nodes — a test op
+/// has a body, unlike an [`EffectOp`] signature), and [`SeedFn`] test-only
+/// helpers. Slice N7 lowers this uniformly across both call sites.
+#[derive(Debug, Clone, Copy)]
+pub struct TestBlock<'a>(&'a SyntaxNode);
+
+impl<'a> TestBlock<'a> {
+    /// View `node` as a test block, or `None` if it is a different node kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::TestBlock).then_some(Self(node))
+    }
+
+    /// The block's `state { … }` sub-block, if any. The marker effect
+    /// `effect Alloc<Ctx> { test { state {} } }` has one with no fields; an
+    /// effect that declares no state at all has none.
+    #[must_use]
+    pub fn state_block(&self) -> Option<StateBlock<'a>> {
+        child_nodes(self.0).find_map(StateBlock::from_node)
+    }
+
+    /// The block's operation-body `FnDecl`s, in source order. These are full
+    /// functions (signature *and* body), not signatures: a test op implements
+    /// the surrounding effect/actor surface for the mock.
+    pub fn op_fns(&self) -> impl Iterator<Item = FnDecl<'a>> {
+        child_nodes(self.0).filter_map(|n| (n.kind == SyntaxKind::FnDecl).then_some(FnDecl(n)))
+    }
+
+    /// The block's `seed fn …` helpers, in source order — test-only setup
+    /// functions visible only inside this block.
+    pub fn seed_fns(&self) -> impl Iterator<Item = SeedFn<'a>> {
+        child_nodes(self.0).filter_map(SeedFn::from_node)
+    }
+
+    /// Direct child *nodes* matching `kind`. Used by N7's E0307 walk to look
+    /// for the actor-only slot kinds (`SpawnSlot` / `ReceiveSlot` /
+    /// `DespawnSlot`) the parser superset-accepts in any test block but the
+    /// resolver rejects inside an effect's block.
+    pub fn members_of_kind(&self, kind: SyntaxKind) -> impl Iterator<Item = &'a SyntaxNode> {
+        child_nodes(self.0).filter(move |n| n.kind == kind)
+    }
+}
+
+/// A `state { StateField* }` sub-block inside a [`TestBlock`] — the internal
+/// mock storage that persists across operation calls within one test. Slice N7.
+#[derive(Debug, Clone, Copy)]
+pub struct StateBlock<'a>(&'a SyntaxNode);
+
+impl<'a> StateBlock<'a> {
+    /// View `node` as a state block, or `None` if it is a different node kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::StateBlock).then_some(Self(node))
+    }
+
+    /// The state block's fields, in source order. An empty `state {}` yields
+    /// none.
+    pub fn fields(&self) -> impl Iterator<Item = StateField<'a>> {
+        child_nodes(self.0).filter_map(StateField::from_node)
+    }
+}
+
+/// One `Ident : TypeExpr = Expr` slot inside a [`StateBlock`]. Unlike a
+/// `RecordField`, a state field carries a **mandatory** initial value (by
+/// analogy with [`ConstDecl`]). Slice N7 lowers its initializer expression
+/// via the same N6 body-lowering path everything else uses.
+#[derive(Debug, Clone, Copy)]
+pub struct StateField<'a>(&'a SyntaxNode);
+
+impl<'a> StateField<'a> {
+    /// View `node` as a state field, or `None` if it is a different node kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::StateField).then_some(Self(node))
+    }
+
+    /// The field's name token (first direct `Ident`), or `None` if malformed.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+
+    /// The field's initializer expression — the node after `=`. `None` only if
+    /// the parser already diagnosed a missing `=` or value (E0100 / E0048).
+    #[must_use]
+    pub fn value(&self) -> Option<&'a SyntaxNode> {
+        let mut seen_eq = false;
+        for child in &self.0.children {
+            match child {
+                SyntaxChild::Token(t) if t.kind == SyntaxKind::Eq => seen_eq = true,
+                SyntaxChild::Node(n) if seen_eq => return Some(n.as_ref()),
+                _ => {}
+            }
+        }
+        None
+    }
+}
+
+/// A `seed fn Name(…) { … }` helper inside a [`TestBlock`] — a test-only setup
+/// or inspection helper, visible only inside its enclosing test block. The
+/// wrapper marks "this fn is a setup helper" so the test runner runs it before
+/// the test body; the inner `FnDecl` carries every signature slot. Slice N7.
+#[derive(Debug, Clone, Copy)]
+pub struct SeedFn<'a>(&'a SyntaxNode);
+
+impl<'a> SeedFn<'a> {
+    /// View `node` as a seed function, or `None` if it is a different node kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::SeedFn).then_some(Self(node))
+    }
+
+    /// The wrapped `fn` declaration. `None` if the wrapper is malformed (no
+    /// `fn` after `seed`, already diagnosed by the parser).
+    #[must_use]
+    pub fn inner_fn(self) -> Option<FnDecl<'a>> {
+        child_nodes(self.0).find_map(|n| (n.kind == SyntaxKind::FnDecl).then_some(FnDecl(n)))
+    }
+
+    /// The seed-fn name token — the inner `FnDecl`'s name. `None` if the
+    /// wrapper is malformed.
+    #[must_use]
+    pub fn name(self) -> Option<NameToken> {
+        self.inner_fn().and_then(|f| f.name())
+    }
 }
 
 /// One `fn Name <Generics>? ( Params ) ReturnType? EffectClause?` operation
@@ -214,6 +403,16 @@ pub(crate) fn first_ident_token(node: &SyntaxNode) -> Option<NameToken> {
     node.children.iter().find_map(|child| match child {
         SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => Some(NameToken { span: t.span }),
         _ => None,
+    })
+}
+
+/// The direct child *nodes* of `node`, skipping terminal tokens (trivia,
+/// keywords, punctuation). Used by the test-block / state-block / effect-decl
+/// projections to walk members without dragging in `crate::bodies`.
+fn child_nodes(node: &SyntaxNode) -> impl Iterator<Item = &SyntaxNode> {
+    node.children.iter().filter_map(|child| match child {
+        SyntaxChild::Node(n) => Some(n.as_ref()),
+        SyntaxChild::Token(_) => None,
     })
 }
 

@@ -89,6 +89,24 @@ pub struct TypeData {
 pub struct FnData {
     pub name: Symbol,
     pub span: Span,
+    /// What kind of function this is. Ordinary `fn` is [`FnKind::Regular`];
+    /// a top-level `test fn` (slice N7) carries [`FnKind::Test`] so the test
+    /// runner can filter test fns out of the regular call graph and run them
+    /// in test mode (`docs/impl/resolution/N7-test-decl.md`).
+    pub kind: FnKind,
+}
+
+/// Discriminates an ordinary `fn` from a top-level `test fn`. Test fns share
+/// the regular fn machinery (one signature, one body, one [`FnId`]) but are
+/// run by the test harness, not the runtime. Slice N7.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FnKind {
+    /// A regular `fn` declaration.
+    Regular,
+    /// A `test fn` declaration. Test fns participate in the flat top-level
+    /// namespace (E0304 on duplicates) but the test runner reads this marker
+    /// to decide which fns to execute.
+    Test,
 }
 
 /// Declaration-level data for a `const`.
@@ -446,10 +464,12 @@ mod tests {
         let f1 = i.alloc_fn(FnData {
             name: f,
             span: span(0, 1),
+            kind: FnKind::Regular,
         });
         let f2 = i.alloc_fn(FnData {
             name: g,
             span: span(2, 3),
+            kind: FnKind::Regular,
         });
         assert_ne!(f1, f2);
         assert_eq!(i.fn_data(f1).name, f);
@@ -491,6 +511,7 @@ mod tests {
         let fid = i.alloc_fn(FnData {
             name,
             span: span(10, 18),
+            kind: FnKind::Regular,
         });
         let mut scope = ModuleScope::new(m);
         let entry = SymbolEntry {
@@ -523,6 +544,7 @@ mod tests {
         let fid = i.alloc_fn(FnData {
             name: order,
             span: span(20, 25),
+            kind: FnKind::Regular,
         });
         let mut scope = ModuleScope::new(m);
         scope
@@ -563,6 +585,7 @@ mod tests {
         let fid = i.alloc_fn(FnData {
             name,
             span: span(0, 8),
+            kind: FnKind::Regular,
         });
         let mut scope = ModuleScope::new(m);
         scope

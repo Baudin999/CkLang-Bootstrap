@@ -21,7 +21,7 @@
 mod ast;
 pub use ast::{
     ConstDecl, DataDecl, DeclHead, EffectDecl, EffectOp, FnDecl, ModuleHeader, NameToken,
-    RecordDecl,
+    RecordDecl, SeedFn, StateBlock, StateField, TestBlock, TestDecl,
 };
 
 mod bodies;

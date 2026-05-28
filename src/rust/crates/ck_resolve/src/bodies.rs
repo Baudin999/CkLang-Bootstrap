@@ -28,7 +28,7 @@ use ck_diag::Diagnostic;
 use ck_hir::{Interner, LocalId, ModuleScope, Symbol};
 use ck_span::Span;
 use ck_syntax::{
-    DeclHead, Expr, NameToken, Pat, PathExpr, SyntaxNode, classify_expr, classify_pat,
+    DeclHead, EffectDecl, Expr, NameToken, Pat, PathExpr, SyntaxNode, classify_expr, classify_pat,
 };
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -91,15 +91,14 @@ pub fn resolve_module_bodies(
         match decl {
             // A function: parameters form the body's outermost frame, enclosing
             // the body block (so a body `let` may shadow a parameter).
-            DeclHead::Fn(f) => {
-                resolver.push_frame();
-                for param in f.params() {
-                    resolver.bind(param.name());
+            DeclHead::Fn(f) => resolve_fn(&mut resolver, f),
+            // A top-level `test fn` (slice N7): identical resolution to a
+            // regular fn — the `kind: Test` marker on its FnId is the only
+            // semantic difference, and that is recorded at collection time.
+            DeclHead::Test(t) => {
+                if let Some(inner) = t.inner_fn() {
+                    resolve_fn(&mut resolver, inner);
                 }
-                if let Some(body) = f.body() {
-                    resolver.resolve_expr(body);
-                }
-                resolver.pop_frame();
             }
             // A `const`: its initializer is a self-contained body (it can open
             // its own scopes via a block or lambda, but has no parameters).
@@ -113,15 +112,65 @@ pub fn resolve_module_bodies(
         }
         bodies.push(resolver.finish(&mut diagnostics));
     }
+
+    // Effect declarations are not in `DeclHead` (they live in the
+    // project-global effect table, not the module's flat namespace), but their
+    // bundled `test { … }` mock block does carry resolvable bodies — slice N7.
+    for node in child_nodes(root) {
+        let Some(eff) = EffectDecl::from_node(node) else {
+            continue;
+        };
+        let Some(block) = eff.test_block() else {
+            continue;
+        };
+        crate::test_blocks::resolve_effect_test_block(
+            eff,
+            block,
+            src,
+            scope,
+            modules,
+            effects,
+            interner,
+            &mut bodies,
+            &mut diagnostics,
+        );
+    }
+
     ResolvedModule {
         bodies,
         diagnostics,
     }
 }
 
+/// Resolve a function's body: push a frame, bind every parameter into it,
+/// resolve the body block (a body `let` may shadow a parameter, hence one
+/// outermost frame for params), then pop.
+pub(crate) fn resolve_fn(resolver: &mut BodyResolver, f: ck_syntax::FnDecl<'_>) {
+    resolver.push_frame();
+    for param in f.params() {
+        resolver.bind(param.name());
+    }
+    if let Some(body) = f.body() {
+        resolver.resolve_expr(body);
+    }
+    resolver.pop_frame();
+}
+
+/// One item inside a test block: its interned name plus the span of its name
+/// token. Pre-N3-frame data — [`BodyResolver::push_outer_bindings`] consumes
+/// these to thread a test-block-item frame above each contained body
+/// ([`crate::test_blocks`], slice N7).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TestBlockItem {
+    pub(crate) name: Symbol,
+    pub(crate) span: Span,
+}
+
 /// The per-body resolution state: the scope-frame stack plus the locals,
 /// reference resolutions, and diagnostics accumulated while walking one body.
-struct BodyResolver<'a> {
+/// `pub(crate)` so [`crate::test_blocks`] can drive its own bodies through the
+/// same resolver (slice N7's effect-context test block).
+pub(crate) struct BodyResolver<'a> {
     src: &'a str,
     scope: &'a ModuleScope,
     modules: &'a ProjectModuleTable,
@@ -135,7 +184,7 @@ struct BodyResolver<'a> {
 }
 
 impl<'a> BodyResolver<'a> {
-    fn new(
+    pub(crate) fn new(
         src: &'a str,
         scope: &'a ModuleScope,
         modules: &'a ProjectModuleTable,
@@ -155,17 +204,38 @@ impl<'a> BodyResolver<'a> {
         }
     }
 
-    fn push_frame(&mut self) {
+    pub(crate) fn push_frame(&mut self) {
         self.frames.push(HashMap::new());
     }
 
-    fn pop_frame(&mut self) {
+    pub(crate) fn pop_frame(&mut self) {
         self.frames.pop();
+    }
+
+    /// Push a frame pre-bound with the given test-block items, one fresh
+    /// [`LocalId`] per item (slice N7). Used by
+    /// [`crate::test_blocks::resolve_effect_test_block`] to thread the
+    /// test-block's `state` fields, `seed fn`s, and op fns above each
+    /// contained body — so a bare reference inside an op body resolves
+    /// against the test-block-item scope before falling back to the module.
+    /// Duplicate names were already filtered out at collection (E0305).
+    pub(crate) fn push_outer_bindings(&mut self, items: &[TestBlockItem]) {
+        let mut frame = HashMap::new();
+        for item in items {
+            let id =
+                LocalId(u32::try_from(self.locals.len()).expect("ck_resolve: LocalId overflow"));
+            self.locals.push(LocalData {
+                name: item.name,
+                span: item.span,
+            });
+            frame.insert(item.name, id);
+        }
+        self.frames.push(frame);
     }
 
     /// Resolve an expression / statement-position node, opening scopes and
     /// introducing binders as their constructs dictate.
-    fn resolve_expr(&mut self, node: &SyntaxNode) {
+    pub(crate) fn resolve_expr(&mut self, node: &SyntaxNode) {
         match classify_expr(node) {
             Expr::Reference(path) => self.resolve_ref(path),
             Expr::Block(block) => {
@@ -286,7 +356,7 @@ impl<'a> BodyResolver<'a> {
     /// Bind `name` into the current frame, allocating a fresh `LocalId`. A name
     /// already bound *in the same frame* is a redefinition → **E0305**; the
     /// first binding is kept so later references still resolve.
-    fn bind(&mut self, name: Option<NameToken>) {
+    pub(crate) fn bind(&mut self, name: Option<NameToken>) {
         let Some(tok) = name else {
             return;
         };
@@ -360,7 +430,7 @@ impl<'a> BodyResolver<'a> {
     }
 
     /// Drain this body's diagnostics into `diags` and return its resolution.
-    fn finish(self, diags: &mut Vec<Diagnostic>) -> ResolvedBody {
+    pub(crate) fn finish(self, diags: &mut Vec<Diagnostic>) -> ResolvedBody {
         diags.extend(self.diagnostics);
         ResolvedBody {
             locals: self.locals,
