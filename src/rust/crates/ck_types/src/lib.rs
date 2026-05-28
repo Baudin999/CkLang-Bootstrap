@@ -24,7 +24,21 @@
 //! bidirectional checker consults when it walks an expression. The first fired
 //! `E07xx` (an argument-type mismatch) lands with TY2.
 
-use ck_hir::TypeId;
+use ck_hir::{Interner, TypeId};
+use std::fmt;
+
+mod lift;
+pub use lift::{lift_required_type_ref, lift_type_ref};
+
+mod signature;
+pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
+
+mod check;
+mod diag;
+pub use check::{TypeckResults, check_fn_body};
+
+mod driver;
+pub use driver::{ModuleTypecheck, type_check_module};
 
 /// A generic type parameter awaiting instantiation — the `T` in `List<T>`
 /// before it is pinned to a concrete type. Allocated by the checker (not the
@@ -100,6 +114,47 @@ pub enum Ty {
     Nothing,
     /// The one-value type.
     Unit,
+    /// The checker-internal **fail-soft sentinel** — a type the upstream
+    /// resolver could not pin down (an unresolved reference, an unsupported
+    /// type-position shape, an `Unsupported` HIR placeholder, …). It is not a
+    /// source-spellable type and is **not** a fifth case of [`assignable`];
+    /// the four-case relation in `docs/impl/type-system/type-representation.md`
+    /// still names the language's whole model. `Unknown` is **absorbing**: a
+    /// composite that would contain it collapses to `Unknown` at construction,
+    /// so the invariant is that `Unknown` only ever appears at the top of a
+    /// `Ty`. The one short-circuit in [`assignable`] then suppresses cascades:
+    /// upstream already reported the real error, so neither side of an
+    /// assignability check involving `Unknown` raises another. Distinct from
+    /// [`Nothing`](Ty::Nothing), which a union *drops*; `Unknown` *poisons*.
+    Unknown,
+}
+
+impl Ty {
+    /// Build a [`Ty::Nominal`] with the absorbing-`Unknown` rule applied: a
+    /// nominal whose type arguments include [`Ty::Unknown`] collapses to
+    /// `Ty::Unknown`. Use this constructor instead of the variant directly so
+    /// the "no nested `Unknown`" invariant holds at every call site.
+    #[must_use]
+    pub fn nominal(id: TypeId, args: Vec<Ty>) -> Ty {
+        if args.iter().any(|a| matches!(a, Ty::Unknown)) {
+            return Ty::Unknown;
+        }
+        Ty::Nominal { id, args }
+    }
+
+    /// Build a [`Ty::Fn`] with the absorbing-`Unknown` rule applied: any
+    /// `Unknown` in `params` or `ret` collapses the whole function type to
+    /// `Ty::Unknown`. Mirrors [`Ty::nominal`].
+    #[must_use]
+    pub fn func(params: Vec<Ty>, ret: Ty) -> Ty {
+        if matches!(ret, Ty::Unknown) || params.iter().any(|p| matches!(p, Ty::Unknown)) {
+            return Ty::Unknown;
+        }
+        Ty::Fn {
+            params,
+            ret: Box::new(ret),
+        }
+    }
 }
 
 impl Ty {
@@ -110,10 +165,18 @@ impl Ty {
     /// one-member union *is* that member, and an empty union (every member was
     /// `Nothing`) is [`Nothing`](Ty::Nothing). The result is therefore never a
     /// single-member [`Union`](Ty::Union).
+    ///
+    /// **`Unknown` poisons.** If any input member is [`Ty::Unknown`] the union
+    /// collapses to `Unknown`, overriding the normalization above. This keeps
+    /// the "no nested `Unknown`" invariant the rest of TY2 relies on: an
+    /// `Unknown` only ever appears at the top of a `Ty`.
     #[must_use]
     pub fn union(members: impl IntoIterator<Item = Ty>) -> Ty {
         let mut leaves = Vec::new();
         for m in members {
+            if matches!(m, Ty::Unknown) {
+                return Ty::Unknown;
+            }
             flatten_into(m, &mut leaves);
         }
         leaves.sort();
@@ -161,6 +224,14 @@ fn flatten_into(ty: Ty, out: &mut Vec<Ty>) {
 /// subtyping, no variance, no numeric coercion.
 #[must_use]
 pub fn assignable(from: &Ty, to: &Ty) -> bool {
+    // TY2 fail-soft short-circuit: an `Unknown` on either side suppresses the
+    // cascade. The upstream pass already reported the real error; the checker
+    // would otherwise emit a second, derived diagnostic with no extra signal.
+    // This is the **implementation's** short-circuit, not a fifth semantic
+    // case — see the keystone in `docs/impl/type-system/type-representation.md`.
+    if matches!(from, Ty::Unknown) || matches!(to, Ty::Unknown) {
+        return true;
+    }
     // Case 1: identity (type arguments must match exactly — invariance).
     if from == to {
         return true;
@@ -180,6 +251,96 @@ pub fn assignable(from: &Ty, to: &Ty) -> bool {
     false
 }
 
+/// Render `ty` as the user-facing string the diagnostic templates name it by
+/// (the "named in display form" phrase in the TY2 spec). The interner resolves
+/// nominal [`TypeId`]s back to their declared text; primitives use their
+/// keyword spelling, unions render as `A or B`, function types as
+/// `Fn(A) -> B`, the bottom / one-value / fail-soft sentinels as `Nothing` /
+/// `Unit` / `_`.
+///
+/// `Display` is on the wrapper rather than directly on [`Ty`] because nominal
+/// rendering needs the interner; carrying it through the wrapper keeps `Ty`'s
+/// own surface free of the dependency. Idiom: `format!("{}", display(&ty, &i))`.
+#[must_use]
+pub fn display<'a>(ty: &'a Ty, interner: &'a Interner) -> TyDisplay<'a> {
+    TyDisplay { ty, interner }
+}
+
+/// The [`Display`](fmt::Display) carrier for a [`Ty`], paired with the interner
+/// that resolves its nominal handles back to source text. Construct one via
+/// [`display`].
+#[derive(Clone, Copy)]
+pub struct TyDisplay<'a> {
+    ty: &'a Ty,
+    interner: &'a Interner,
+}
+
+impl fmt::Display for TyDisplay<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_ty(self.ty, self.interner, f)
+    }
+}
+
+fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match ty {
+        Ty::Primitive(p) => f.write_str(primitive_name(*p)),
+        Ty::String => f.write_str("String"),
+        Ty::EmptyString => f.write_str("EmptyString"),
+        Ty::Nominal { id, args } => {
+            f.write_str(interner.resolve(interner.type_data(*id).name))?;
+            if !args.is_empty() {
+                f.write_str("<")?;
+                for (i, arg) in args.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write_ty(arg, interner, f)?;
+                }
+                f.write_str(">")?;
+            }
+            Ok(())
+        }
+        // Union members are normalized into a canonical order, so the rendered
+        // form is the same for every spelling of one union.
+        Ty::Union(members) => {
+            for (i, m) in members.iter().enumerate() {
+                if i > 0 {
+                    f.write_str(" or ")?;
+                }
+                write_ty(m, interner, f)?;
+            }
+            Ok(())
+        }
+        Ty::Var(v) => write!(f, "?{}", v.0),
+        Ty::Fn { params, ret } => {
+            f.write_str("Fn(")?;
+            for (i, p) in params.iter().enumerate() {
+                if i > 0 {
+                    f.write_str(", ")?;
+                }
+                write_ty(p, interner, f)?;
+            }
+            f.write_str(") -> ")?;
+            write_ty(ret, interner, f)
+        }
+        Ty::Nothing => f.write_str("Nothing"),
+        Ty::Unit => f.write_str("Unit"),
+        Ty::Unknown => f.write_str("_"),
+    }
+}
+
+const fn primitive_name(p: Primitive) -> &'static str {
+    match p {
+        Primitive::Int => "Int",
+        Primitive::I32 => "I32",
+        Primitive::I64 => "I64",
+        Primitive::U16 => "U16",
+        Primitive::Bool => "Bool",
+        Primitive::Char => "Char",
+        Primitive::F64 => "F64",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,10 +348,7 @@ mod tests {
     // ---- construction helpers ------------------------------------------------
 
     fn nominal(id: u32, args: Vec<Ty>) -> Ty {
-        Ty::Nominal {
-            id: TypeId(id),
-            args,
-        }
+        Ty::nominal(TypeId(id), args)
     }
 
     /// Three distinct nominal records and a unit-less `data`-style tag set,
@@ -389,5 +547,110 @@ mod tests {
         };
         assert!(assignable(&f, &g));
         assert!(!assignable(&f, &h));
+    }
+
+    // ---- TY2: `Unknown` is the absorbing fail-soft sentinel ------------------
+
+    #[test]
+    fn unknown_short_circuits_assignable_on_either_side() {
+        // Either side `Unknown` → vacuously assignable (no cascade).
+        assert!(assignable(&Ty::Unknown, &int()));
+        assert!(assignable(&int(), &Ty::Unknown));
+        assert!(assignable(&Ty::Unknown, &Ty::Unknown));
+    }
+
+    #[test]
+    fn union_poisoned_by_unknown_collapses_to_unknown() {
+        // `Unknown` poisons a union — distinct from `Nothing`, which a union
+        // *drops*.
+        assert_eq!(Ty::union([cat(), Ty::Unknown]), Ty::Unknown);
+        assert_eq!(Ty::union([Ty::Unknown, cat(), dog()]), Ty::Unknown);
+        // Sanity check: `Nothing` is still dropped, not absorbed.
+        assert_eq!(Ty::union([cat(), Ty::Nothing]), cat());
+    }
+
+    #[test]
+    fn nominal_constructor_absorbs_unknown_argument() {
+        // `List<_>` (an unknown argument) collapses the whole nominal to
+        // `Unknown` rather than nesting an `Unknown` inside.
+        let lifted = Ty::nominal(TypeId(20), vec![Ty::Unknown]);
+        assert_eq!(lifted, Ty::Unknown);
+        // A clean argument list is preserved unchanged.
+        let clean = Ty::nominal(TypeId(20), vec![cat()]);
+        assert_eq!(clean, list(cat()));
+    }
+
+    #[test]
+    fn display_renders_each_variant_in_its_keyword_form() {
+        let mut i = Interner::new();
+        let cat_name = i.intern("Cat");
+        let cat_id = i.alloc_type(ck_hir::TypeData {
+            name: cat_name,
+            span: ck_span::Span::new(ck_span::FileId(0), ck_span::BytePos(0), ck_span::BytePos(3)),
+        });
+        let dog_name = i.intern("Dog");
+        let dog_id = i.alloc_type(ck_hir::TypeData {
+            name: dog_name,
+            span: ck_span::Span::new(ck_span::FileId(0), ck_span::BytePos(3), ck_span::BytePos(6)),
+        });
+        let list_name = i.intern("List");
+        let list_id = i.alloc_type(ck_hir::TypeData {
+            name: list_name,
+            span: ck_span::Span::new(
+                ck_span::FileId(0),
+                ck_span::BytePos(6),
+                ck_span::BytePos(10),
+            ),
+        });
+
+        let cat_nominal = Ty::nominal(cat_id, vec![]);
+        let dog_nominal = Ty::nominal(dog_id, vec![]);
+        assert_eq!(
+            format!("{}", display(&Ty::Primitive(Primitive::Int), &i)),
+            "Int"
+        );
+        assert_eq!(format!("{}", display(&Ty::String, &i)), "String");
+        assert_eq!(format!("{}", display(&Ty::EmptyString, &i)), "EmptyString");
+        assert_eq!(format!("{}", display(&Ty::Unit, &i)), "Unit");
+        assert_eq!(format!("{}", display(&Ty::Nothing, &i)), "Nothing");
+        assert_eq!(format!("{}", display(&Ty::Unknown, &i)), "_");
+        assert_eq!(format!("{}", display(&cat_nominal, &i)), "Cat");
+        let list_int = Ty::nominal(list_id, vec![Ty::Primitive(Primitive::Int)]);
+        assert_eq!(format!("{}", display(&list_int, &i)), "List<Int>");
+        let animal = Ty::union([cat_nominal.clone(), dog_nominal.clone()]);
+        // Canonical-order render: members are sorted by `Ty`'s `Ord` key, so a
+        // stable string is fine to assert even though source order can differ.
+        let rendered = format!("{}", display(&animal, &i));
+        assert!(rendered == "Cat or Dog" || rendered == "Dog or Cat");
+        assert_eq!(
+            format!(
+                "{}",
+                display(
+                    &Ty::func(
+                        vec![Ty::Primitive(Primitive::Int)],
+                        Ty::Primitive(Primitive::Bool)
+                    ),
+                    &i,
+                ),
+            ),
+            "Fn(Int) -> Bool",
+        );
+    }
+
+    #[test]
+    fn fn_constructor_absorbs_unknown_in_params_or_ret() {
+        // Either an `Unknown` parameter or an `Unknown` return collapses the
+        // function type to `Unknown`.
+        assert_eq!(Ty::func(vec![Ty::Unknown], int()), Ty::Unknown);
+        assert_eq!(Ty::func(vec![int()], Ty::Unknown), Ty::Unknown);
+        // A clean signature builds the expected `Fn` shape.
+        let f = Ty::func(vec![int()], Ty::String);
+        assert_eq!(
+            f,
+            Ty::Fn {
+                params: vec![int()],
+                ret: Box::new(Ty::String),
+            }
+        );
     }
 }

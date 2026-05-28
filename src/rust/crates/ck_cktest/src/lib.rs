@@ -23,11 +23,12 @@ use ck_lex::{lex, render_tokens};
 use ck_load::MemFs;
 use ck_parser::parse as parse_source;
 use ck_resolve::{
-    FileRole, ModuleFile, ModuleSource, collect_project_effects, link_project,
+    FileRole, ModuleFile, ModuleSource, ResolvedModule, collect_project_effects, link_project,
     resolve_module_bodies,
 };
 use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
+use ck_types::{ParsedModule, lift_signatures, type_check_module};
 
 /// A virtual-FS page: one entry in the documented `# page:` table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -373,6 +374,10 @@ fn resolve_pages(
     render_diags(&linked.diagnostics, test, diagnostics);
 
     // N3 + N4: resolve each page's bodies against its module's merged scope.
+    // Stash the resolved modules so the TY2 type-check pass below can walk
+    // them alongside the parsed trees without re-running resolution.
+    let mut resolved_per_page: Vec<(usize, ResolvedModule, ck_hir::ModuleId)> =
+        Vec::with_capacity(parsed.len());
     for ((idx, tree), &module) in parsed.iter().zip(&linked.file_modules) {
         let Some(scope) = linked.modules.scope(module) else {
             continue;
@@ -386,6 +391,61 @@ fn resolve_pages(
             interner,
         );
         render_diags(&resolved.diagnostics, test, diagnostics);
+        resolved_per_page.push((*idx, resolved, module));
+    }
+
+    typecheck_pages(
+        test,
+        parsed,
+        &linked,
+        &resolved_per_page,
+        interner,
+        diagnostics,
+    );
+}
+
+/// TY2: bidirectional core. First the project-wide signature lift (so forward
+/// references inside one module resolve to a known `Fn`-shape type), then
+/// per-page body walks producing the E07xx diagnostics. Pulled out of
+/// [`resolve_pages`] for the R4 line-count cap; the cascade reads top-down.
+fn typecheck_pages(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    linked: &ck_resolve::LinkedProject,
+    resolved_per_page: &[(usize, ResolvedModule, ck_hir::ModuleId)],
+    interner: &mut Interner,
+    diagnostics: &mut String,
+) {
+    let signatures = lift_signatures(
+        parsed.iter().map(|(idx, tree)| {
+            let module = linked.file_modules[*idx];
+            ParsedModule {
+                tree,
+                src: &test.pages[*idx].source,
+                module,
+            }
+        }),
+        &linked.modules,
+        interner,
+    );
+    for (idx, resolved, module) in resolved_per_page {
+        let Some(scope) = linked.modules.scope(*module) else {
+            continue;
+        };
+        let tree = &parsed
+            .iter()
+            .find(|(i, _)| i == idx)
+            .expect("tree for resolved page")
+            .1;
+        let typecheck = type_check_module(
+            tree,
+            &test.pages[*idx].source,
+            scope,
+            resolved,
+            &signatures,
+            interner,
+        );
+        render_diags(&typecheck.diagnostics, test, diagnostics);
     }
 }
 

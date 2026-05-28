@@ -29,7 +29,7 @@ mod bodies;
 pub use bodies::{
     Block, CallExpr, CatchStmt, ConsPattern, Expr, FieldPattern, ForStmt, IdentPattern, LambdaExpr,
     LambdaParam, LetStmt, ListPattern, LiteralExpr, MatchArm, MatchExpr, Param, ParenExpr, Pat,
-    PathExpr, RestPattern, TypeAssertPattern, child_nodes, classify_expr, classify_pat,
+    PathExpr, RestPattern, TypeAssertPattern, TypeRef, child_nodes, classify_expr, classify_pat,
 };
 
 use ck_lex::Token;

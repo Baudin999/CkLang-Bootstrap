@@ -15,6 +15,7 @@ ck_parser = { path = "../ck_parser" }
 ck_hir = { path = "../ck_hir" }
 ck_load = { path = "../ck_load" }
 ck_resolve = { path = "../ck_resolve" }
+ck_types = { path = "../ck_types" }
 
 [lints]
 workspace = true

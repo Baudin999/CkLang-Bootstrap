@@ -83,6 +83,15 @@ impl<'a> crate::ast::FnDecl<'a> {
         node_of_kind(self.node(), SyntaxKind::Block)
     }
 
+    /// The declared return type — the [`TypeRef`] after `->`. `None` if the
+    /// declaration omits the `-> Ret` clause; TY2 reads `Unit` in that
+    /// position (`docs/impl/type-system/TY2-bidirectional-core.md`).
+    #[must_use]
+    pub fn return_type(&self) -> Option<TypeRef<'a>> {
+        let ret = node_of_kind(self.node(), SyntaxKind::ReturnType)?;
+        type_ref_child(ret)
+    }
+
     /// The signature's *structural shape*: the significant-token text of every
     /// signature element — generics, parameter list, return type, effect clause
     /// — with runs of trivia collapsed to one space and the body block omitted.
@@ -164,11 +173,20 @@ impl<'a> crate::ast::ActorMethodSlot<'a> {
 #[derive(Debug, Clone, Copy)]
 pub struct Param<'a>(&'a SyntaxNode);
 
-impl Param<'_> {
+impl<'a> Param<'a> {
     /// The bound parameter name (first `Ident` token), or `None` if malformed.
     #[must_use]
     pub fn name(&self) -> Option<NameToken> {
         first_ident_token(self.0)
+    }
+
+    /// The parameter's type annotation — the [`TypeRef`] after the mandatory
+    /// `:`. `None` only on a malformed parameter (the parser already
+    /// diagnosed). Type-stage slice TY2 consumes this; see
+    /// `docs/impl/type-system/TY2-bidirectional-core.md`.
+    #[must_use]
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        type_ref_child(self.0)
     }
 }
 
@@ -488,6 +506,105 @@ impl<'a> LetStmt<'a> {
     pub fn value(&self) -> Option<&'a SyntaxNode> {
         node_after_token(self.0, SyntaxKind::Eq)
     }
+
+    /// The optional `: T` annotation — present when the binder is wrapped in a
+    /// [`SyntaxKind::TypeAssertPattern`] (`let x: Int = e`), absent when the
+    /// pattern is a bare identifier (`let x = e`). TY2 reads this to decide
+    /// whether the initializer types in synth or check mode.
+    #[must_use]
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        let pat = self.pattern()?;
+        if pat.kind != SyntaxKind::TypeAssertPattern {
+            return None;
+        }
+        type_ref_child(pat)
+    }
+}
+
+/// A type-position reference — either a single [`SyntaxKind::TypeExpr`] (the
+/// common case: `Int`, `List<Cat>`) or a [`SyntaxKind::UnionType`] of two or
+/// more `TypeExpr` members (`Task or TaskErr`). The slim wrapper keeps the
+/// shape uniform across the three accessors that read a type-position node
+/// — [`Param::ty`], [`crate::ast::FnDecl::return_type`], [`LetStmt::ty`] — and
+/// is the input the type-stage lift (`ck_types`) walks.
+#[derive(Debug, Clone, Copy)]
+pub struct TypeRef<'a>(&'a SyntaxNode);
+
+impl<'a> TypeRef<'a> {
+    /// View `node` as a type-position reference. Returns `Some` for either a
+    /// single-type [`SyntaxKind::TypeExpr`] or a [`SyntaxKind::UnionType`].
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        matches!(node.kind, SyntaxKind::TypeExpr | SyntaxKind::UnionType).then_some(Self(node))
+    }
+
+    /// The underlying CST node — the type lift consults `node.kind` to choose
+    /// between the single-type and union shapes, and walks its children.
+    #[must_use]
+    pub const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
+
+    /// `true` if this reference wraps a union of two or more members.
+    #[must_use]
+    pub fn is_union(self) -> bool {
+        self.0.kind == SyntaxKind::UnionType
+    }
+
+    /// Iterate the union's members for a [`SyntaxKind::UnionType`] node, or
+    /// yield the single member for a [`SyntaxKind::TypeExpr`] node. The
+    /// resulting `TypeRef`s are always single-type (`is_union()` is `false`),
+    /// because [`Self::from_node`]'s `TypeExpr`/`UnionType` discriminant only
+    /// folds **one** level — a union's members are bare `TypeExpr`s by parser
+    /// construction (`docs/impl/03-parser.md#type-expressions`).
+    pub fn members(self) -> impl Iterator<Item = TypeRef<'a>> + 'a {
+        TypeRefMembers {
+            outer: self.0,
+            single_yielded: false,
+            child_idx: 0,
+        }
+    }
+}
+
+/// Iterator over a [`TypeRef`]'s member `TypeExpr` children — yields the wrapped
+/// node itself for a single type and each `TypeExpr` child for a union.
+struct TypeRefMembers<'a> {
+    outer: &'a SyntaxNode,
+    /// For a single-type outer: whether the lone member has already been yielded.
+    single_yielded: bool,
+    /// For a union outer: cursor into the union's children.
+    child_idx: usize,
+}
+
+impl<'a> Iterator for TypeRefMembers<'a> {
+    type Item = TypeRef<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.outer.kind == SyntaxKind::UnionType {
+            while self.child_idx < self.outer.children.len() {
+                let idx = self.child_idx;
+                self.child_idx += 1;
+                if let SyntaxChild::Node(n) = &self.outer.children[idx]
+                    && n.kind == SyntaxKind::TypeExpr
+                {
+                    return Some(TypeRef(n.as_ref()));
+                }
+            }
+            None
+        } else if self.single_yielded {
+            None
+        } else {
+            self.single_yielded = true;
+            Some(TypeRef(self.outer))
+        }
+    }
+}
+
+/// Find the first direct child node that is a [`SyntaxKind::TypeExpr`] or a
+/// [`SyntaxKind::UnionType`]. The three accessors above share this lookup —
+/// the parser wraps every type position in one of those two nodes.
+fn type_ref_child(node: &SyntaxNode) -> Option<TypeRef<'_>> {
+    child_nodes(node).find_map(TypeRef::from_node)
 }
 
 // -- Pattern-side classification ---------------------------------------------

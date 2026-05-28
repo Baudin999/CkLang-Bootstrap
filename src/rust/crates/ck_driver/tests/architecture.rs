@@ -40,6 +40,7 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_resolve",
             "ck_span",
             "ck_syntax",
+            "ck_types",
         ],
     ),
     ("ck_db", &[]),
@@ -101,7 +102,15 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ("ck_rt", &[]),
     ("ck_span", &[]),
     ("ck_syntax", &["ck_lex", "ck_span"]),
-    ("ck_types", &["ck_diag", "ck_hir", "ck_span"]),
+    // TY2 (the bidirectional core) lifts CST type positions, walks lowered
+    // HIR bodies, and emits E07xx — so the type checker depends on the
+    // resolver (LinkedProject / ResolvedBody / lower_body) and on the CST
+    // (TypeRef + the param / fn / let accessors). See
+    // docs/impl/type-system/TY2-bidirectional-core.md.
+    (
+        "ck_types",
+        &["ck_diag", "ck_hir", "ck_resolve", "ck_span", "ck_syntax"],
+    ),
     ("ckc", &["ck_driver"]),
 ];
 
