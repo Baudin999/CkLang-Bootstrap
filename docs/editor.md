@@ -4,13 +4,19 @@
 
 CkLang ships with its editor. There is one canonical editor, maintained alongside the compiler and the runtime, distributed in the same toolchain as `ck edit`.
 
-The editor is itself a CkLang program — a set of actors that produce UI as data. egui is the renderer: the smallest possible host shell that paints whatever those actors emit and routes user input back as messages. The renderer is dumb. The editor's behavior, layout, refactor logic, replay UI, supervision visualizer, AI-patch review pane — all of it is actors. **Turtles all the way down.**
+The editor exists because CkLang's primary author is an AI agent (see [principles.md](principles.md#designed-for-ai-not-for-human-comfort)). The AI generates the code; the AI consumes the meta substrate; the AI proposes patches. The human needs a window into all of that. The editor is that window: source editor, diagnostics, actor tree, endpoint inspector, replay scrubber, supervision-tree visualizer. One artifact, one process, one place the human goes — and crucially, an artifact built from the same primitives as the program it is inspecting. The load-bearing reason for that last constraint is **observability**: an editor built from the same actors, effects, and meta-stream as the program lets you inspect the editor with the same tools you inspect any program. The Smalltalk inspiration is observability, not image-based persistence; "everything is an actor, including the editor" is how we get there on the file-based side of the axis. The corollary that the editor is therefore a CkLang program — same actors, same effects, same supervision — is downstream of that.
 
-The editor exists because CkLang's primary author is an AI agent (see [principles.md](principles.md#designed-for-ai-not-for-human-comfort)). The AI generates the code; the AI consumes the meta substrate; the AI proposes patches. The human needs a window into all of that. The editor is that window: source editor, diagnostics, actor tree, endpoint inspector, replay scrubber, supervision-tree visualizer. One artifact, one process, one place the human goes — and crucially, an artifact built from the same primitives as the program it is inspecting.
+## Present and destination
+
+This doc describes both the **destination architecture** (the editor as a CkLang program producing UI-as-data, rendered by egui) and the **present scaffold** (a Rust+egui binary that already exists). They are the same artifact at two points on its evolution path, not two artifacts.
+
+The present scaffold lives at [`~/Projects/CkEditor`](../../CkEditor) — a sibling repo today, bundled into the toolchain at ship time. It is **the editor**, not a placeholder for one. It is the base from which work proceeds: when we need to host or run CkLang code interactively, the host is CkEditor; when we extend the editor's behaviour, we extend CkEditor. The fact that CkEditor's UI is currently driven by Rust code, not by CkLang actors emitting UI-as-data, is a bootstrap reality — the same shape as "the v0 compiler is in Rust" — not a disqualification. The destination is hosting CkLang programs inside CkEditor; the bridge is the `ck-highlight` binary today, more boundaries as the language grows the surfaces the editor consumes.
+
+Do **not** build parallel editor scaffolding (small egui demos, ad-hoc `scripts/run.sh` UIs, fresh CkLang-host harnesses) as a separate substrate. Every such artifact is one more thing to retire later. The growth path is CkEditor → CkEditor hosting more of itself in CkLang → eventually the renderer is the only Rust piece, then that goes too.
 
 ## Lineage
 
-The editor borrows from four traditions and explicitly rejects a fifth:
+The editor borrows from five traditions, taking a different thing from each, and explicitly rejects one piece of one of them:
 
 | Borrowed from | What we take |
 |---|---|
@@ -18,15 +24,15 @@ The editor borrows from four traditions and explicitly rejects a fifth:
 | **Erlang Observer** | Side-car inspection over the same actor protocol the program uses. Read mostly; *send message* is the principled write. |
 | **Erlang / BEAM** | Hot code reload at message boundaries. Supervisor-aware. The actor model is the reload unit. |
 | **rr / Pernosco** | Deterministic replay debugging via recorded effect streams; re-run against alternate providers to verify proposed patches. |
-| ~~**Smalltalk / Lisp Machine**~~ | **Not borrowed.** Image-based persistence and direct mutation of live objects are out of scope. Source of truth remains files. |
+| **Smalltalk** | **Observability of every action.** Every assert, send, receive, spawn, despawn, effect call, error raise — *observable through one structured stream*. The Smalltalk discipline is "everything in the system is inspectable through one substrate"; we borrow that, applied to actions and events. The image model — persistence-by-snapshotting, direct mutation of live objects — is rejected: files remain source of truth. |
 
-The defining axis between borrowed and rejected is **image vs files as source of truth.** Smalltalk's living image *is* its artifact; saving means dumping the image. Everything else we want from "live runtime" — hot reload, replay, inspection, mutation via messages, even live-editable UI — works on the file-based side of that axis. Erlang has had it since the 90s without ever being Smalltalk. We follow.
+The defining axis between *Smalltalk borrowed* and *Smalltalk rejected* is **image vs files as source of truth.** Smalltalk's living image *is* its artifact; saving means dumping the image. The observability discipline that made the image *useful* — that any object's state and history is reachable by one uniform inspection mechanism — is independent of how persistence works, and it is what we borrow. Erlang has had this since the 90s on the file side without ever being Smalltalk. We follow that path: file-based source, Smalltalk-grade observability.
 
-## The editor is a CkLang program
+## The editor is a CkLang program (destination)
 
-This is the load-bearing design decision. Everything else in this doc descends from it.
+The destination architecture. The corollary of the observability decision above: if the editor is built from the same primitives as any other CkLang program, the editor can be observed, hot-reloaded, replayed, and supervised the same way. The present scaffold ([above](#present-and-destination)) is the file-system-level realisation of this; the architecture below is what it becomes once CkLang is doing the work the Rust shell does today.
 
-The editor binary is `ck edit`. What `ck edit` actually does is launch a CkLang runtime, instantiate the canonical editor actor (shipped as part of the toolchain), wire in a small set of host providers (egui, file I/O, network, the compiler-as-effect), and run. The actors do the work. egui paints.
+The editor binary is `ck edit`. What `ck edit` actually does is launch a CkLang runtime, instantiate the canonical editor actor (shipped as part of the toolchain), wire in a small set of host providers (egui, file I/O, network, the compiler-as-effect), and run. The actors do the work. egui paints. The editor's behaviour, layout, refactor logic, replay UI, supervision visualizer, AI-patch review pane — at the destination, all of it is actors; the renderer is dumb, painting whatever those actors emit as `UI` values and routing user input back as typed messages.
 
 ```
         ck edit                            

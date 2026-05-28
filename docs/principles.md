@@ -137,7 +137,7 @@ The editor is a peer artifact, not a feature. Three commitments follow:
 
 The motivation is the same AI-first argument as elsewhere. The AI generates the code and consumes the meta stream; the human needs one coherent view over both. Bundling avoids context-switching across five tools; building the editor on the language itself is the canonical eat-your-own-dogfood test — every primitive the editor uses must work.
 
-This closes the runtime-tooling lineage question (see [editor.md](editor.md#lineage)). The four traditions are Delphi (bundled toolchain), Erlang Observer (side-car inspection), Erlang/BEAM (hot reload), and rr/Pernosco (deterministic replay). Smalltalk and Lisp Machines are explicitly *not* in the lineage — the defining axis is "image vs files as source of truth," and we stay on the file side.
+This closes the runtime-tooling lineage question (see [editor.md](editor.md#lineage)). The five traditions are Delphi (bundled toolchain), Erlang Observer (side-car inspection), Erlang/BEAM (hot reload), rr/Pernosco (deterministic replay), and **Smalltalk (observability of every action — every assert, send, receive, spawn, effect call, error raise is reachable through one uniform substrate)**. Smalltalk's *image model* — persistence-by-snapshotting, direct mutation of live objects — is not in the lineage; the defining axis there is "image vs files as source of truth," and we stay on the file side. The observability discipline, applied to events instead of objects, is exactly what makes the meta substrate above coherent as a peer surface.
 
 ## The context triangle: header, test, meta
 
