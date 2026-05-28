@@ -58,7 +58,7 @@ These are locked. They guide every implementation choice and every API design.
 
 ## Status
 
-CkLang is currently in **bootstrap** — a Rust v0 compiler at `src/rust/`. The bootstrap implements the front end (lex / parse / module-load / name-resolve / type-check / effects) and a small runtime. The destination is **self-hosting**: a CkLang compiler written in CkLang that emits direct lowerings via the irreducible intrinsics (the crossing intrinsic + page map + raw typed storage). The Rust v0 is a stand-in on a tracked path to that destination, not a permanent choice.
+CkLang is currently in **bootstrap** — a Rust v0 compiler at `src/rust/`. The front end is partly landed: lexer, parser, module loader / linker (L1–L5), and name resolution (N1–N5). The type checker (TY1–TY8) and effect-row checker are designed and pending; the runtime (F1–F4 + R1–R12) is the next cascade to land — see [docs/impl/runtime/README.md](docs/impl/runtime/README.md). The destination is **self-hosting**: a CkLang compiler written in CkLang that emits direct lowerings via the irreducible intrinsics (the crossing intrinsic + page map + raw typed storage). The Rust v0 is a stand-in on a tracked path to that destination, not a permanent choice.
 
 For impl status by slice: [docs/impl/slices.md](docs/impl/slices.md). For the runtime cascade: [docs/impl/runtime/README.md](docs/impl/runtime/README.md). For the type-system cascade: [docs/impl/type-system/README.md](docs/impl/type-system/README.md).
 

@@ -46,13 +46,13 @@ The intermediate the user requested ("almost floor level") is named **Floor IR**
 |---|---|
 | `defer cleanup; ...; expr` | wrapped: `let result = expr; cleanup; result` at every exit path |
 | `match e { ... }` | decision tree of tag-load + `cmp` + jump |
-| Closure `|x| body` capturing `y` | explicit `Closure { captures: [y], body: |x, captures| ... }` |
+| Closure `(x: T) => body` capturing `y` | explicit `Closure { captures: [y], body: (x: T, captures) => ... }` |
 | Trait-bounded call `x.show()` where `T: Show` | direct call to the monomorphized `Show_for_T::show(x)` |
 | Generic `f::<Int>(...)` | direct call to the monomorphized `f_Int(...)` |
-| `for x in range { body }` | iterator protocol: `let it = range.iter(); while let Some(x) = it.next() { body }` (Range stays as a value) |
+| `for x in range { body }` | Floor IR loop primitive over `range.iter()` — pump `it.next()`, bind each `Some(payload)` to `x`, exit on `None`. Range stays as a value; the loop primitive is a Floor IR construct (CkLang surface has only `for` per [syntax.md](../../syntax.md#loops)). |
 | Variant construction `Some(42)` | record construction with the variant's tag set |
 
-Constructs that *already* lower 1-to-1 (literals, arithmetic, comparisons, blocks, `let`, references, `if`, `while`, `return`, raw record / variant / field operations) pass through unchanged — Floor IR's representation mirrors HIR for those.
+Constructs that *already* lower 1-to-1 (literals, arithmetic, comparisons, blocks, `let`, references, `if`, `return`, raw record / variant / field operations) pass through unchanged — Floor IR's representation mirrors HIR for those.
 
 The pass is a single recursive walk over `Body` with a side-table for the lowering's results, mirroring the [`TypeckResults` pattern](../type-system/README.md) that type-check already uses.
 
@@ -67,7 +67,7 @@ The two lowering-side foundation slices that ship from here:
 | **F1** | Floor IR scaffold | [F1-floor-ir-scaffold.md](F1-floor-ir-scaffold.md) | The Floor IR types; a stub `HIR → Floor IR` pass; the pass walks a literal-returning function and produces a Floor IR `Body` with the same root |
 | **F2** | Cranelift backend | [F2-cranelift-backend.md](F2-cranelift-backend.md) | Cranelift dependency; `Floor IR → Cranelift IR` for literal-returning functions; object emit; static link against a stub floor library; the resulting binary exits with the literal value |
 
-Every later semantic slice (R3 bindings, R4 calls, R5 unhappy, R6 raise, …) extends both passes: each new HIR construct gets a Floor IR form and a Cranelift lowering. The pattern is established by F1–F2; each later slice is "one new node, one new lowering rule, one new gating fixture."
+Every later semantic slice (R2 bindings, R3 calls, R4 unhappy, R5 raise, …) extends both passes: each new HIR construct gets a Floor IR form and a Cranelift lowering. The pattern is established by F1–F2; each later slice is "one new node, one new lowering rule, one new gating fixture."
 
 ## How this integrates with `slices.md`
 

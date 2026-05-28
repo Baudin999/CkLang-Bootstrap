@@ -25,7 +25,7 @@ See [../lowering/README.md](../lowering/README.md#why-no-tree-walker-2026-05-28-
 
 ## The slice cascade
 
-The cascade is split between this directory (running) and [../lowering/](../lowering/README.md) (compile pipeline). The **Order** column is the landing sequence — across both directories. The **Spec** column points at the per-slice file. Stable file identifiers (`F1`–`F4`, `R1`–`R13`) are *not* global slice numbers; global numbers attach at landing per [../slices.md](../slices.md).
+The cascade is split between this directory (running) and [../lowering/](../lowering/README.md) (compile pipeline). The **Order** column is the landing sequence — across both directories. The **Spec** column points at the per-slice file. Stable file identifiers (`F1`–`F4`, `R1`–`R12`) are *not* global slice numbers; global numbers attach at landing per [../slices.md](../slices.md).
 
 ### Foundation — pipeline scaffolding (orders 1–4)
 
@@ -53,7 +53,7 @@ Bindings, calls, recursion bounds, errors, raise. The Floor IR pass grows (`defe
 
 | Order | Slice | Spec | What it lands | Gating fixture | Status |
 |---|---|---|---|---|---|
-| **7** | Bindings & control flow | [R2-bindings-control-flow.md](R2-bindings-control-flow.md) | `let`, blocks, `if`/`else`, `while`, `for`, `match` (decision tree in Floor IR), ranges as values | a `match`/`for` test computes the expected value | ⬜ |
+| **7** | Bindings & control flow | [R2-bindings-control-flow.md](R2-bindings-control-flow.md) | `let`, blocks, `if`/`else`, `for` (the one loop primitive per [syntax.md](../../syntax.md#loops)), `match` (decision tree in Floor IR), ranges as values | a `match`/`for` test computes the expected value | ⬜ |
 | **8** | Calls, recursion bounds | [R3-calls-recursion.md](R3-calls-recursion.md) | function application, call frames, lambdas (explicit captures in Floor IR), **recursion-depth bounds enforced** per [[project_recursion_bounds]] (compile-time call-graph check, contributes to actor arena sizing) | a recursive helper with declared depth runs; an undeclared-bound recursion is a compile error | ⬜ |
 | **9** | Unhappy path | [R4-unhappy-path.md](R4-unhappy-path.md) | typed error values, `return`, `catch`, **`defer` desugared in Floor IR**, error propagation | `trap<UserError>` fires; `defer` runs on the error path | ⬜ |
 | **10** | Raise path | [R5-raise-path.md](R5-raise-path.md) | `Panic::raise`, raised payloads, stack unwinding via system unwinder + Floor-IR-emitted unwind tables (OOM and StackOverflow as catastrophic-condition errors; OOM upcall itself in order 17) | `trap<_>` fires for a deliberate `Panic::raise` | ⬜ |
