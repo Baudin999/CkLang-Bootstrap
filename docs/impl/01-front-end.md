@@ -111,7 +111,23 @@ Two layers (CI deferred until the project takes contributors), both enforcing th
 
 CI is intentionally deferred. Pre-commit + unit tests is the v0 enforcement boundary. CI lands when more than one developer commits.
 
-Zero-warning, zero-error is the default state. A commit that lands with warnings has either fixed the rule, deleted the rule, or added a justified allow-list entry in the same commit.
+### What "zero warnings" means (locked)
+
+**Zero warnings means zero warnings, on every gate, every commit.** "Green" is the conjunction — not a single command — of all four checks below. A commit that lands fails this rule unless *every* one is clean:
+
+1. **Compilation.** `cargo build --workspace` finishes with no warnings, no errors. A `warning:` line in the build output is a failed gate, not a deferred TODO.
+2. **`cargo test --workspace`.** Every test passes (0 failed); the suite emits no warning lines from the compiler either.
+3. **`cargo clippy --workspace --all-targets -- -D warnings`.** Lint as error. The `--all-targets` flag is non-negotiable: a lint that fires only in `#[test]` code is still a real lint. `-D warnings` is what turns clippy into a gate; a green clippy without it is meaningless.
+4. **The actor-based integration tests.** The corpus apps under `tests/corpus/` (`assertions/`, `greeter/`, `todo/`, `route/`, …) drive the executor end-to-end through `ck_driver`'s `run_test` / corpus harness — actors spawn, behaviors evaluate, asserts and traps reconcile against the meta-event stream. These are conformance for the **runtime** the same way `tests/parser/*.cktest` are for the front-end: a green Rust suite with broken corpus apps is not green.
+
+"Passed `cargo test`" is not "green" — clippy can still be red, the corpus can still be broken. A reported finish must say all four. If even one is not run, that is the missing-evidence case: say so, do not call the commit green.
+
+The corresponding obligations on a commit that has a violation:
+- **Fix it.** First option for every kind of warning.
+- **Allow-list with reason.** `#[allow(lint_name)]` at the narrowest possible site, with a one-line comment justifying the exemption.
+- **Delete the rule.** If the rule is wrong, remove it from the workspace config in the same commit, with a commit message that explains the decision.
+
+Never: lower a `-D warnings` to a warning; mute a corpus test; report green while skipping a gate. These are the migration-state behaviors [../principles.md#quality-rules-non-negotiable](../principles.md#quality-rules-non-negotiable) forbids as a steady state.
 
 ## What's blocked
 
