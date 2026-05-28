@@ -85,3 +85,12 @@ E0707 carries **N** secondaries — one per source that pinned the same `Var`. T
 ## Deferred to later slices
 
 `where`-bound predicates (TY4) — TY3 instantiates but does not yet check `where T is Trait`. Method-sugar (TY5) — receiver-typed method resolution interacts with instantiation but lands later. Construction-literal completeness (TY6).
+
+**Turbofish at non-call value sites.** The [universal-turbofish design](inference.md#turbofish-the-universal-explicit-pin) attaches `::<T>` at five sites: generic call, variant reference, empty list, empty map, numeric literal. TY3 wires the *generic-call* site (Delta C of the 2026-05-28 coordinated landing); the other four are deferred:
+
+- **Variant reference** (`Maybe::None::<Int>`) — blocked on resolver data-variant lowering. The resolver currently lowers a `Maybe::None` reference to a generic constructor `FnId`; the `::<Int>` site reuses TY3's reader once that lowering distinguishes payload-free variant resolutions from ordinary fn references.
+- **Numeric literal** (`8::<u8>`) — blocked on parser support. `parse_primary` consumes a literal token into a `Literal` node with no postfix turbofish slot; the grammar grows `Literal Turbofish?` once a stdlib-numeric body needs it. The synthesis-only lock (locked 2026-05-28) requires the turbofish at the literal site for any fixed-width value, so this is the load-bearing case the parser extension must serve.
+- **Empty list** (`[]::<Int>`) — blocked on TY6 (the slice that lowers `[]` to its HIR shape).
+- **Empty map** (`{}::<String, Int>`) — blocked on TY6.
+
+Each of the four is a thin extension of the [TY3 reader](#two-sources-in-order) at its own site, not a redesign — the binding shape (`BindingOrigin::Turbofish(i)`), the lift (`lift_required_type_ref` with the caller's `GenericParamMap`), and the `inst.try_bind` step are already wired and ready for re-use.
