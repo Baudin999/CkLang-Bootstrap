@@ -59,10 +59,46 @@ impl Parser {
         if self.at(SyntaxKind::Effect) {
             self.parse_effect_clause();
         }
+        if self.at(SyntaxKind::Where) {
+            self.parse_where_clause();
+        }
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();
         } else {
             self.emit_error_at_cursor("E0035", "expected `{` to open function body");
+        }
+        self.builder.finish_node();
+    }
+
+    /// `where TypeExpr is TypeExpr (, TypeExpr is TypeExpr)*` — the generic
+    /// constraint clause (Q6 lock 2026-05-29, docs/traits.md). Sits between
+    /// the effect clause and the body `{` on a [`SyntaxKind::FnDecl`]:
+    /// `fn capacity<T>(c: T) -> Size where T is Sized<_, _> { ... }`. Each
+    /// predicate is a `TypeExpr Is TypeExpr` triple kept flat under
+    /// [`SyntaxKind::WhereClause`]; the bound's `_` placeholders parse as
+    /// wildcard generic args (`parse_generic_args`). A missing `is` emits
+    /// **E0118**; a missing type on either side reuses E0019. The leading
+    /// `where` is consumed unconditionally, and each predicate's `is` /
+    /// comma loop always advances, so the production cannot stall before
+    /// the body brace.
+    fn parse_where_clause(&mut self) {
+        self.builder.start_node(SyntaxKind::WhereClause);
+        self.bump(); // consume `where`
+        loop {
+            self.parse_type_expr_single(); // constrained type (`T`)
+            self.eat_trivia();
+            if self.at(SyntaxKind::Is) {
+                self.bump(); // consume `is`
+            } else {
+                self.emit_error_at_cursor("E0118", "expected `is` in where clause");
+            }
+            self.parse_type_expr_single(); // the bound (`Sized<_, _>`)
+            self.eat_trivia();
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+                continue;
+            }
+            break;
         }
         self.builder.finish_node();
     }

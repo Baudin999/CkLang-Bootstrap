@@ -32,7 +32,9 @@
 //!   value-position paths; the type-position axis arrives with the type walk.
 
 use ck_diag::Diagnostic;
-use ck_hir::{EffectId, Interner, ItemRef, ModuleId, ModuleScope, OpId, Symbol, TypeId, Visibility};
+use ck_hir::{
+    EffectId, Interner, ItemRef, ModuleId, ModuleScope, OpId, Symbol, TypeId, Visibility,
+};
 use ck_span::Span;
 use ck_syntax::{NameToken, PathExpr};
 
@@ -73,11 +75,7 @@ pub(crate) fn resolve_qualified(
         // types or unknown variant names fall through to a wrong-kind /
         // unresolved diagnostic.
         HeadKind::SameModuleType => Some(resolve_same_module_variant(
-            cx,
-            head_sym,
-            &segs,
-            interner,
-            diags,
+            cx, head_sym, &segs, interner, diags,
         )),
         HeadKind::Module(module) => narrow_in_module(cx, module, &segs, interner, diags),
         HeadKind::Other => {
@@ -183,9 +181,12 @@ fn resolve_same_module_variant(
 /// Returns the variant's own [`TypeId`] if present.
 fn lookup_variant(interner: &mut Interner, parent: TypeId, variant_name: &str) -> Option<TypeId> {
     let sym = interner.intern(variant_name);
-    interner
-        .data_info(parent)
-        .and_then(|info| info.variants.iter().find(|v| v.name == sym).map(|v| v.type_id))
+    interner.data_info(parent).and_then(|info| {
+        info.variants
+            .iter()
+            .find(|v| v.name == sym)
+            .map(|v| v.type_id)
+    })
 }
 
 /// Narrow `Module::item` (and the deferred `Module::Type::Variant`). The item
@@ -487,9 +488,7 @@ mod tests {
         assert_eq!(out.diagnostics.len(), 1, "{:?}", out.diagnostics);
         assert_eq!(out.diagnostics[0].code, "E0301");
         assert!(
-            out.diagnostics[0]
-                .message
-                .contains("`Purple`")
+            out.diagnostics[0].message.contains("`Purple`")
                 && out.diagnostics[0].message.contains("`Color`"),
             "diagnostic names both the missing variant and the parent: {}",
             out.diagnostics[0].message,

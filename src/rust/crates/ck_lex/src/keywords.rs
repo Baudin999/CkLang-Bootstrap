@@ -58,6 +58,9 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"let" => SyntaxKind::Let,
         b"match" => SyntaxKind::Match,
         b"mod" => SyntaxKind::Mod,
+        // `newtype` and `type` are the opaque-primitive and alias
+        // type-declaration keywords (Q4 lock 2026-05-29, docs/types.md).
+        b"newtype" => SyntaxKind::Newtype,
         b"provides" => SyntaxKind::Provides,
         b"receive" => SyntaxKind::Receive,
         b"record" => SyntaxKind::Record,
@@ -71,6 +74,7 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"state" => SyntaxKind::State,
         b"test" => SyntaxKind::Test,
         b"trait" => SyntaxKind::Trait,
+        b"type" => SyntaxKind::Type,
         b"where" => SyntaxKind::Where,
         b"when" => SyntaxKind::When,
         b"while" => SyntaxKind::While,

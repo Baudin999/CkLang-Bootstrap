@@ -29,13 +29,16 @@ mod pattern;
 mod provides_clause;
 mod range_expr;
 mod record_expr;
+mod size_bound;
 mod stmt;
 mod stmt_keywords;
 mod test_decl;
 mod trait_decl;
 mod turbofish;
+mod type_decl;
 mod union_type;
 mod while_expr;
+mod with_expr;
 
 pub(super) fn parse_str(src: &str) -> ParseOutput {
     parse(FileId(0), lex(FileId(0), src))

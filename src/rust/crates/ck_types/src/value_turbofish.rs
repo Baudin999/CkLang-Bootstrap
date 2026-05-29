@@ -158,10 +158,7 @@ fn numeric_pin_matches(lit: Lit, pinned: &Ty) -> bool {
 /// HIR span is `ref_span`. The CST shape for `Maybe::None::<Int>` is a
 /// `PathExpr` whose span equals `ref_span` and which has a final `Turbofish`
 /// child.
-fn find_variant_turbofish(
-    body_cst: Option<&SyntaxNode>,
-    ref_span: Span,
-) -> Option<&SyntaxNode> {
+fn find_variant_turbofish(body_cst: Option<&SyntaxNode>, ref_span: Span) -> Option<&SyntaxNode> {
     let root = body_cst?;
     let path = find_node_with_span(root, ref_span, SyntaxKind::PathExpr)?;
     last_child_node_of_kind(path, SyntaxKind::Turbofish)
@@ -169,11 +166,7 @@ fn find_variant_turbofish(
 
 /// Search `root` for the node of `kind` whose span equals `target`.
 /// Subtrees whose own span does not contain `target` are pruned.
-fn find_node_with_span(
-    root: &SyntaxNode,
-    target: Span,
-    kind: SyntaxKind,
-) -> Option<&SyntaxNode> {
+fn find_node_with_span(root: &SyntaxNode, target: Span, kind: SyntaxKind) -> Option<&SyntaxNode> {
     if root.kind == kind && root.span == target {
         return Some(root);
     }
@@ -195,10 +188,7 @@ fn find_node_with_span(
 /// its parent, so "last" and "any" coincide; the search is robust against
 /// a future grammar extension that allows turbofish at a non-final
 /// position.
-fn last_child_node_of_kind(
-    node: &SyntaxNode,
-    kind: SyntaxKind,
-) -> Option<&SyntaxNode> {
+fn last_child_node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode> {
     node.children.iter().rev().find_map(|child| match child {
         SyntaxChild::Node(n) if n.kind == kind => Some(n.as_ref()),
         _ => None,

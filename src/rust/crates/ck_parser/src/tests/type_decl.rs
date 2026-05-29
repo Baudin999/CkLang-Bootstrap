@@ -1,0 +1,169 @@
+//! Tests for the type-declaration slice (2026-05-29): the `type` and
+//! `newtype` keywords, named lowercase generic parameters
+//! (`<size: Size>`), `composes` on traits with generic args, the `where`
+//! clause on functions, and type-level value / wildcard generic arguments
+//! (`String<12>`, `Role<"Admin">`, `Sized<_, _>`). Grammar locked in
+//! `docs/types.md` · "Five type-declaration keywords" and
+//! `docs/traits.md` · "Named lowercase parameters".
+
+use super::*;
+use ck_lex::SyntaxKind;
+
+// -- `type` aliases ---------------------------------------------------
+
+#[test]
+fn type_alias_over_primitive_parses() {
+    let out = parse_str("mod M\ntype Id = u64\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    assert!(find_first(&out.tree, SyntaxKind::TypeAliasDecl).is_some());
+}
+
+#[test]
+fn type_alias_with_numeric_generic_arg_parses() {
+    // `String<12>` — an integer literal in a generic-argument slot.
+    let out = parse_str("mod M\ntype Name = String<12>\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let alias = find_first(&out.tree, SyntaxKind::TypeAliasDecl).expect("TypeAliasDecl");
+    assert!(find_first(alias, SyntaxKind::GenericArgs).is_some());
+}
+
+#[test]
+fn type_alias_nested_numeric_generic_args_parse() {
+    let out = parse_str("mod M\ntype Addresses = List<String<256>, 8>\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+}
+
+#[test]
+fn type_alias_with_generic_params_and_union_rhs_parses() {
+    // `type Result<T> = T or Error` — binder list on the alias name plus a
+    // union right-hand side via the shared type-expression production.
+    let out = parse_str("mod M\ntype Result<T> = T or Error\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let alias = find_first(&out.tree, SyntaxKind::TypeAliasDecl).expect("TypeAliasDecl");
+    assert!(find_first(alias, SyntaxKind::GenericParams).is_some());
+    assert!(find_first(alias, SyntaxKind::UnionType).is_some());
+}
+
+#[test]
+fn type_alias_missing_name_emits_e0115() {
+    let out = parse_str("mod M\ntype = u64\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0115"), "codes={codes:?}");
+}
+
+#[test]
+fn type_alias_missing_eq_emits_e0116() {
+    let out = parse_str("mod M\ntype Id u64\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0116"), "codes={codes:?}");
+}
+
+// -- `newtype` --------------------------------------------------------
+
+#[test]
+fn newtype_named_param_no_body_parses() {
+    // `newtype Role<tag: Name>` — a lowercase named parameter, no body.
+    let out = parse_str("mod M\nnewtype Role<tag: Name>\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let nt = find_first(&out.tree, SyntaxKind::NewtypeDecl).expect("NewtypeDecl");
+    assert!(find_first(nt, SyntaxKind::GenericParams).is_some());
+}
+
+#[test]
+fn newtype_composes_with_generic_args_parses() {
+    let src = "mod M\nnewtype List<T, size: Size> composes Collection<T, size>, Eq, Ord, Show\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let nt = find_first(&out.tree, SyntaxKind::NewtypeDecl).expect("NewtypeDecl");
+    let composes = find_first(nt, SyntaxKind::ComposesClause).expect("ComposesClause");
+    // The composed `Collection<T, size>` carries a GenericArgs child.
+    assert!(find_first(composes, SyntaxKind::GenericArgs).is_some());
+}
+
+#[test]
+fn newtype_missing_name_emits_e0117() {
+    let out = parse_str("mod M\nnewtype = u64\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0117"), "codes={codes:?}");
+}
+
+// -- Named lowercase parameter annotation -----------------------------
+
+#[test]
+fn record_named_param_annotation_parses() {
+    // The `: Size` annotation on `size` is captured as a TypeExpr sibling
+    // under GenericParams; the binder Idents stay direct children.
+    let out = parse_str("mod M\nrecord Tape<T, size: Size> { cursor: usize }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let params = find_first(&out.tree, SyntaxKind::GenericParams).expect("GenericParams");
+    assert!(
+        find_first(params, SyntaxKind::TypeExpr).is_some(),
+        "the `: Size` annotation parses as a TypeExpr",
+    );
+}
+
+// -- `composes` on a trait --------------------------------------------
+
+#[test]
+fn trait_composes_trait_with_generic_args_parses() {
+    let src = "mod M\ntrait Collection<T, size: Size> composes Sized<T, size> {\n  fn len(c: T) -> usize\n}\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let tr = find_first(&out.tree, SyntaxKind::TraitDecl).expect("TraitDecl");
+    assert!(find_first(tr, SyntaxKind::ComposesClause).is_some());
+    assert!(find_first(tr, SyntaxKind::TraitMethod).is_some());
+}
+
+// -- `where` clause ---------------------------------------------------
+
+#[test]
+fn fn_where_clause_with_wildcard_args_parses() {
+    let src = "mod M\nfn capacity<T>(c: T) -> Size where T is Sized<_, _> {\n  c.size\n}\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    assert!(find_first(f, SyntaxKind::WhereClause).is_some());
+    // The body still parses after the where clause.
+    assert!(find_first(f, SyntaxKind::Block).is_some());
+}
+
+#[test]
+fn where_clause_missing_is_emits_e0118() {
+    let out = parse_str("mod M\nfn f<T>(c: T) -> T where T Sized<_, _> {\n  c\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0118"), "codes={codes:?}");
+}
+
+// -- Top-level dispatch + round-trip ----------------------------------
+
+#[test]
+fn type_and_newtype_are_top_level_keywords() {
+    // Neither emits E0013 (unexpected top-level token); both lex as
+    // keywords now, not Idents.
+    let out = parse_str("mod M\ntype Id = u64\nnewtype Role<tag: Name>\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(out.diagnostics.is_empty(), "codes={codes:?}");
+}
+
+#[test]
+fn type_decl_trees_are_byte_complete() {
+    for src in [
+        "mod M\ntype Id = u64\n",
+        "mod M\ntype Name = String<12>\n",
+        "mod M\ntype Addresses = List<String<256>, 8>\n",
+        "mod M\ntype Result<T> = T or Error\n",
+        "mod M\nnewtype Role<tag: Name>\n",
+        "mod M\nnewtype List<T, size: Size> composes Collection<T, size>, Eq\n",
+        "mod M\ntype Admin = Role<\"Admin\">\n",
+        "mod M\nfn capacity<T>(c: T) -> Size where T is Sized<_, _> {\n  c.size\n}\n",
+    ] {
+        let out = parse_str(src);
+        assert_eq!(
+            covered_bytes(&out.tree),
+            src.len(),
+            "byte-incomplete for {src:?}"
+        );
+        let rendered = ck_syntax::cst_to_source(&out.tree, src);
+        assert_eq!(rendered, src, "round-trip failed for {src:?}");
+    }
+}

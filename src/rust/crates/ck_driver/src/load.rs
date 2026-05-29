@@ -86,8 +86,13 @@ pub(crate) fn load_program(path: &Path) -> Result<LoadedProgram, String> {
 
     // N3 + N4 — body resolution against the merged scope and the linked table,
     // with the effect table in hand for qualified `Effect::op` paths.
-    let (file_module_id, resolved_for_file, body_diagnostics) =
-        resolve_file_bodies(&parse_out.tree, &src, &linked, &effects.table, &mut interner);
+    let (file_module_id, resolved_for_file, body_diagnostics) = resolve_file_bodies(
+        &parse_out.tree,
+        &src,
+        &linked,
+        &effects.table,
+        &mut interner,
+    );
 
     let mut diags = parse_out.diagnostics;
     diags.extend(effects.diagnostics);
@@ -97,10 +102,10 @@ pub(crate) fn load_program(path: &Path) -> Result<LoadedProgram, String> {
         return Err(render_all(&diags, &path_str));
     }
 
-    let module_id = file_module_id
-        .ok_or_else(|| format!("ck: no module declaration in `{path_str}`"))?;
-    let resolved = resolved_for_file
-        .ok_or_else(|| format!("ck: no resolved module for `{path_str}`"))?;
+    let module_id =
+        file_module_id.ok_or_else(|| format!("ck: no module declaration in `{path_str}`"))?;
+    let resolved =
+        resolved_for_file.ok_or_else(|| format!("ck: no resolved module for `{path_str}`"))?;
     let module_name = interner
         .resolve(interner.module_data(module_id).name)
         .to_owned();

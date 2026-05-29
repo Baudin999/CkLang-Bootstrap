@@ -311,7 +311,22 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `keywords.rs` module (needed to add the `receive` / `despawn` / `http`
 /// actor keywords and the `<-` token without breaching the cap). New
 /// worst case is `ck_lex/src/tests.rs` at 783 lines.
-const MAX_FILE_LOC: usize = 783;
+/// Bounded-collections slice (2026-05-28): widened from 783 → 784 for one
+/// new `SizeBound` variant + its one-line doc in `ck_lex/src/syntax_kind.rs`
+/// (the bounded-collections `( IntLit )` suffix on a `TypeExpr` per
+/// [docs/types.md · Collections carry a maximum size](../../../../docs/types.md#collections-carry-a-maximum-size)).
+/// Adding a new token/node kind is the natural growth direction for this
+/// file; the variant cannot live elsewhere. New worst case is
+/// `ck_lex/src/syntax_kind.rs` at 784 lines.
+/// Type-declaration slice (2026-05-29): widened from 784 → 800 for the six
+/// new `SyntaxKind` variants the five-keyword carve-up needs — two keyword
+/// tokens (`Type`, `Newtype`) and four node kinds (`TypeAliasDecl`,
+/// `NewtypeDecl`, `WhereClause`, `WithExpr`) — plus their (deliberately
+/// terse) docs in `ck_lex/src/syntax_kind.rs`. New token/node kinds are the
+/// file's natural growth direction and cannot live elsewhere; the docs were
+/// trimmed to land the file at exactly the cap. New worst case is
+/// `ck_lex/src/syntax_kind.rs` at 800 lines.
+const MAX_FILE_LOC: usize = 800;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

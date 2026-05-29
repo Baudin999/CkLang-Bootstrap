@@ -118,7 +118,8 @@ pub(crate) fn run_test_fn(
     let actor = runtime.spawn(
         name,
         Box::new(move |ctx| {
-            let _ = ck_eval::run_test_body(ctx, &lowered, &interner_holder, &src, builtin, &test_name);
+            let _ =
+                ck_eval::run_test_body(ctx, &lowered, &interner_holder, &src, builtin, &test_name);
         }),
     );
     let events = runtime.meta().events()[before..].to_vec();

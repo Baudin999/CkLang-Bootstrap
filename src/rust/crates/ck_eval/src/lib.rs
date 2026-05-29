@@ -273,11 +273,7 @@ impl Walker<'_, '_> {
 
     /// `Assert::check(predicate: Bool, hint: String) -> Unit`. Always emits
     /// `AssertEvaluated`; on a `false` predicate records a [`FailedAssert`].
-    fn eval_assert_check(
-        &mut self,
-        args: &[ExprId],
-        call_span: Span,
-    ) -> Result<Value, Aborted> {
+    fn eval_assert_check(&mut self, args: &[ExprId], call_span: Span) -> Result<Value, Aborted> {
         let predicate_text = self.predicate_text(args.first().copied(), call_span);
         let pred = self.eval_predicate(args.first().copied())?;
         let hint = self.eval_optional_string_hint(args.get(1).copied())?;
@@ -288,11 +284,7 @@ impl Walker<'_, '_> {
     /// `Assert::equal(actual, expected, hint: String) -> Unit`. Equality is by
     /// value (the `Value` derive); operands and narrowed-types fields are
     /// deferred (`docs/meta-substrate.md` OPEN note).
-    fn eval_assert_equal(
-        &mut self,
-        args: &[ExprId],
-        call_span: Span,
-    ) -> Result<Value, Aborted> {
+    fn eval_assert_equal(&mut self, args: &[ExprId], call_span: Span) -> Result<Value, Aborted> {
         // The predicate text for `equal(a, b, …)` is rendered as `a == b` so
         // the AI's hypothesis-formation step reads the same shape `check`
         // would have produced for an inline `==`.
@@ -309,13 +301,7 @@ impl Walker<'_, '_> {
         };
         let hint = self.eval_optional_string_hint(args.get(2).copied())?;
         let passed = values_equal(&actual, &expected);
-        self.observe_assert(
-            AssertKind::Soft,
-            predicate_text,
-            passed,
-            hint,
-            call_span,
-        );
+        self.observe_assert(AssertKind::Soft, predicate_text, passed, hint, call_span);
         Ok(Value::Unit)
     }
 
@@ -324,11 +310,7 @@ impl Walker<'_, '_> {
     /// `AssertViolation`, and returns `Err(Aborted)` — the body terminates
     /// (the Panic transport's unwind, modeled as a `Result` return at R1
     /// because there are no `defer`/`catch` frames yet).
-    fn eval_assert_guard(
-        &mut self,
-        args: &[ExprId],
-        call_span: Span,
-    ) -> Result<Value, Aborted> {
+    fn eval_assert_guard(&mut self, args: &[ExprId], call_span: Span) -> Result<Value, Aborted> {
         let predicate_text = self.predicate_text(args.first().copied(), call_span);
         let pred = self.eval_predicate(args.first().copied())?;
         let hint = self.eval_optional_string_hint(args.get(1).copied())?;
@@ -603,9 +585,8 @@ mod tests {
 
     #[test]
     fn passing_assert_check_emits_assertevaluated_and_testpassed() {
-        let (outcome, events) = run(
-            "mod M\nfn t() -> Unit { Assert::check(1 + 1 == 2, \"arithmetic holds\") }\n",
-        );
+        let (outcome, events) =
+            run("mod M\nfn t() -> Unit { Assert::check(1 + 1 == 2, \"arithmetic holds\") }\n");
         assert!(outcome.passed(), "outcome: {outcome:?}");
         let evals: Vec<_> = events
             .iter()
@@ -681,14 +662,10 @@ mod tests {
     #[test]
     fn assert_equal_compares_by_value() {
         // 2 * 3 evaluates to 6, equal to 6 → passes.
-        let (outcome, _) = run(
-            "mod M\nfn t() -> Unit { Assert::equal(2 * 3, 6, \"product\") }\n",
-        );
+        let (outcome, _) = run("mod M\nfn t() -> Unit { Assert::equal(2 * 3, 6, \"product\") }\n");
         assert!(outcome.passed(), "outcome: {outcome:?}");
 
-        let (outcome, _) = run(
-            "mod M\nfn t() -> Unit { Assert::equal(2 * 3, 7, \"miscount\") }\n",
-        );
+        let (outcome, _) = run("mod M\nfn t() -> Unit { Assert::equal(2 * 3, 7, \"miscount\") }\n");
         assert!(!outcome.passed());
         assert_eq!(outcome.failed_soft.len(), 1);
         assert_eq!(outcome.failed_soft[0].predicate, "2 * 3 == 7");
@@ -712,11 +689,12 @@ mod tests {
             "(-5) + 10 == 5",
         ];
         for pred in cases {
-            let src = format!(
-                "mod M\nfn t() -> Unit {{ Assert::check({pred}, \"holds\") }}\n"
-            );
+            let src = format!("mod M\nfn t() -> Unit {{ Assert::check({pred}, \"holds\") }}\n");
             let (outcome, _) = run(&src);
-            assert!(outcome.passed(), "predicate `{pred}` did not hold: {outcome:?}");
+            assert!(
+                outcome.passed(),
+                "predicate `{pred}` did not hold: {outcome:?}"
+            );
         }
     }
 

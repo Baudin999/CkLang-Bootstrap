@@ -31,7 +31,11 @@ fn repo_root() -> PathBuf {
 }
 
 fn corpus_main(app: &str) -> PathBuf {
-    repo_root().join("tests").join("corpus").join(app).join("Main.ck")
+    repo_root()
+        .join("tests")
+        .join("corpus")
+        .join(app)
+        .join("Main.ck")
 }
 
 /// Run `tests/corpus/<app>/Main.ck`'s `actor Main` through the order-1
@@ -88,7 +92,10 @@ fn assert_clean_lifecycle(events: &[MetaEvent], actor_name: &str) {
 
     match despawn {
         MetaEvent::ActorDespawned { actor, reason } => {
-            assert_eq!(*actor, spawned_id, "the same actor that spawned must despawn");
+            assert_eq!(
+                *actor, spawned_id,
+                "the same actor that spawned must despawn"
+            );
             assert_eq!(
                 *reason,
                 DespawnReason::Normal,
@@ -123,9 +130,8 @@ fn invalid_actor_body_corpus_app_must_fail_to_load() {
     // the post-`collect_module` gate has regressed and "garbage body silently
     // spawns" is back.
     let path = corpus_main("invalid-actor-body");
-    let err = run_actor(&path, "Main").expect_err(
-        "invalid-actor-body must not load — its spawn body is intentionally broken",
-    );
+    let err = run_actor(&path, "Main")
+        .expect_err("invalid-actor-body must not load — its spawn body is intentionally broken");
     assert!(
         err.contains("E0301"),
         "expected E0301 on the undeclared name in invalid-actor-body, got:\n{err}"
@@ -156,7 +162,9 @@ fn passing_assert_check_emits_assertevaluated_pass_and_testpassed() {
     // events wrap the whole sequence.
     let has = |needle: fn(&MetaEvent) -> bool| events.iter().any(needle);
     assert!(
-        has(|e| matches!(e, MetaEvent::TestStarted { test_name, .. } if test_name == "arithmetic_holds")),
+        has(
+            |e| matches!(e, MetaEvent::TestStarted { test_name, .. } if test_name == "arithmetic_holds")
+        ),
         "expected TestStarted for `arithmetic_holds`, got {events:#?}",
     );
     assert!(
@@ -171,7 +179,9 @@ fn passing_assert_check_emits_assertevaluated_pass_and_testpassed() {
         "expected one passing soft AssertEvaluated, got {events:#?}",
     );
     assert!(
-        has(|e| matches!(e, MetaEvent::TestPassed { test_name, .. } if test_name == "arithmetic_holds")),
+        has(
+            |e| matches!(e, MetaEvent::TestPassed { test_name, .. } if test_name == "arithmetic_holds")
+        ),
         "expected TestPassed, got {events:#?}",
     );
     assert!(
@@ -212,30 +222,40 @@ fn failing_soft_assert_emits_assertevaluated_fail_and_testfailed() {
         "the failed soft assert must appear in TestFailed.failed",
     );
     // No fatal violation — soft asserts are collect-all.
-    let has_guard_fail = events.iter().any(|e| matches!(
-        e,
-        MetaEvent::AssertEvaluated {
-            kind: AssertKind::Guard,
-            passed: false,
-            ..
-        },
-    ));
-    assert!(!has_guard_fail, "no guard violation expected for soft-assert failure");
+    let has_guard_fail = events.iter().any(|e| {
+        matches!(
+            e,
+            MetaEvent::AssertEvaluated {
+                kind: AssertKind::Guard,
+                passed: false,
+                ..
+            },
+        )
+    });
+    assert!(
+        !has_guard_fail,
+        "no guard violation expected for soft-assert failure"
+    );
 }
 
 #[test]
 fn failing_guard_emits_fatal_assertevaluated_and_aborts_the_body() {
     let events = run_assertions_test("guard_violation_aborts");
     // The first emission inside the body is the guard's failure observation.
-    let guard_fail = events.iter().any(|e| matches!(
-        e,
-        MetaEvent::AssertEvaluated {
-            kind: AssertKind::Guard,
-            passed: false,
-            ..
-        },
-    ));
-    assert!(guard_fail, "guard failure must emit AssertEvaluated(Guard,false): {events:#?}");
+    let guard_fail = events.iter().any(|e| {
+        matches!(
+            e,
+            MetaEvent::AssertEvaluated {
+                kind: AssertKind::Guard,
+                passed: false,
+                ..
+            },
+        )
+    });
+    assert!(
+        guard_fail,
+        "guard failure must emit AssertEvaluated(Guard,false): {events:#?}"
+    );
 
     // The subsequent `Assert::check` is unreached: only ONE assert evaluated.
     let assert_count = events
@@ -256,7 +276,11 @@ fn failing_guard_emits_fatal_assertevaluated_and_aborts_the_body() {
         })
         .expect("guard violation must produce TestFailed");
     assert_eq!(failed.len(), 1, "the single failure is the guard violation");
-    assert_eq!(failed[0].kind, AssertKind::Guard, "marked as a guard failure");
+    assert_eq!(
+        failed[0].kind,
+        AssertKind::Guard,
+        "marked as a guard failure"
+    );
 }
 
 #[test]

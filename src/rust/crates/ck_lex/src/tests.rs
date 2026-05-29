@@ -374,6 +374,8 @@ fn keyword_table_basics() {
     assert_eq!(kinds("else"), vec![SyntaxKind::Else, SyntaxKind::Eof]);
     assert_eq!(kinds("while"), vec![SyntaxKind::While, SyntaxKind::Eof]);
     assert_eq!(kinds("in"), vec![SyntaxKind::In, SyntaxKind::Eof]);
+    assert_eq!(kinds("type"), vec![SyntaxKind::Type, SyntaxKind::Eof]);
+    assert_eq!(kinds("newtype"), vec![SyntaxKind::Newtype, SyntaxKind::Eof]);
     assert_eq!(
         kinds("is"),
         vec![SyntaxKind::Is, SyntaxKind::Eof],

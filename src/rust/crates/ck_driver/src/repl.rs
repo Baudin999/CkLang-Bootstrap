@@ -14,7 +14,7 @@ use std::process::ExitCode;
 
 use ck_rt::{AssertKind, DespawnReason, MetaEvent, Runtime, RuntimeState};
 
-use crate::app::{ActorLookup, lookup_actor, run_test_fn, TestLookup};
+use crate::app::{ActorLookup, TestLookup, lookup_actor, run_test_fn};
 use crate::load::{LoadedProgram, load_program};
 
 const BANNER: &str = "\
@@ -291,11 +291,8 @@ mod tests {
     fn temp_program(content: &str) -> LoadedProgram {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path: PathBuf = std::env::temp_dir().join(format!(
-            "ck-repl-{}-{}.ck",
-            std::process::id(),
-            n
-        ));
+        let path: PathBuf =
+            std::env::temp_dir().join(format!("ck-repl-{}-{}.ck", std::process::id(), n));
         std::fs::write(&path, content).expect("write temp .ck");
         let program = load_program(&path).unwrap_or_else(|err| {
             panic!("temp program failed to load:\n{err}\nsource:\n{content}")
@@ -348,9 +345,7 @@ mod tests {
 
     #[test]
     fn spawn_resolves_a_known_actor_and_runs_its_lifecycle() {
-        let program = temp_program(
-            "mod Sample\n\nactor Greeter {\n  spawn() {}\n  test {}\n}\n",
-        );
+        let program = temp_program("mod Sample\n\nactor Greeter {\n  spawn() {}\n  test {}\n}\n");
         let mut state = state_with_program(program);
 
         let out = run_command(&mut state, &Command::Spawn("Greeter".to_owned()));
@@ -364,9 +359,7 @@ mod tests {
 
     #[test]
     fn spawn_unknown_name_reports_module_and_does_not_emit_events() {
-        let program = temp_program(
-            "mod Sample\n\nactor Greeter {\n  spawn() {}\n  test {}\n}\n",
-        );
+        let program = temp_program("mod Sample\n\nactor Greeter {\n  spawn() {}\n  test {}\n}\n");
         let mut state = state_with_program(program);
 
         let out = run_command(&mut state, &Command::Spawn("Nope".to_owned()));
@@ -401,11 +394,8 @@ mod tests {
         // to a "successful" spawn.
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path: PathBuf = std::env::temp_dir().join(format!(
-            "ck-repl-garbage-{}-{}.ck",
-            std::process::id(),
-            n
-        ));
+        let path: PathBuf =
+            std::env::temp_dir().join(format!("ck-repl-garbage-{}-{}.ck", std::process::id(), n));
         std::fs::write(
             &path,
             "mod Sample\n\nactor Main {\n  spawn() { undeclared_thing() }\n  test {}\n}\n",

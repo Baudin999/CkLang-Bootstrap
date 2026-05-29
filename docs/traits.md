@@ -52,8 +52,8 @@ A lowercase parameter on a trait declaration (or on a `newtype` / `record`) cont
 ```
 type Size = u8
 
-trait Sized<size: Size> {                  // every implementing value carries `c.size : Size`
-  size_of(c) -> Size                       //   and Sized<12> ≠ Sized<13> as bounds
+trait Sized<T, size: Size> {               // every implementing value carries `c.size : Size`
+  fn size_of(c: T) -> Size                 //   and Sized<_, 12> ≠ Sized<_, 13> as bounds
 }
 
 newtype String<size: u8>                   // every String value carries `s.size : u8`

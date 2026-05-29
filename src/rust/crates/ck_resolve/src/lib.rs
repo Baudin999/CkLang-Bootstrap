@@ -191,7 +191,13 @@ pub(crate) fn module_name(root: &SyntaxNode, src: &str, interner: &mut Interner)
 /// [`DataInfo`] is registered on the interner so the type lift and N4 path
 /// resolver can reach the variant set in one read. `record` declarations need
 /// no variant collection — they have one shape, no tag set.
-fn alloc_item(head: &DeclHead, name: Symbol, span: Span, src: &str, interner: &mut Interner) -> ItemRef {
+fn alloc_item(
+    head: &DeclHead,
+    name: Symbol,
+    span: Span,
+    src: &str,
+    interner: &mut Interner,
+) -> ItemRef {
     match head {
         DeclHead::Record(_) => ItemRef::Type(interner.alloc_type(TypeData { name, span })),
         DeclHead::Data(d) => ItemRef::Type(alloc_data_type(*d, name, span, src, interner)),

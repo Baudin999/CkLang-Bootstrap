@@ -30,22 +30,24 @@ type Size = u8
 //   1. It is a type-level parameter — `Sized<12>` ≠ `Sized<13>`.
 //   2. It contributes a field of the same name to every implementing value.
 //
-// `size_of(c) -> Size` is redundant with the field — it returns `c.size`
-// by construction — but it gives generic code that constrains on
-// `Sized<_>` a method to call without naming the field directly. (Whether
-// this method is needed at all is open; the parameter-as-field rule
-// already provides `c.size`.)
-trait Sized<size: Size> {
-  size_of(c) -> Size
+// `fn size_of(c: T) -> Size` is redundant with the field — it returns
+// `c.size` by construction — but it gives generic code that constrains on
+// `Sized<_, _>` a method to call without naming the field directly.
+// (Whether this method is needed at all is open; the parameter-as-field
+// rule already provides `c.size`.) The receiver `c` is typed by the
+// trait's `T` parameter — there is no privileged `Self`, so the
+// implementing type is named explicitly like every other generic.
+trait Sized<T, size: Size> {
+  fn size_of(c: T) -> Size
 }
 
-// `Collection<T, size: Size>` composes Sized<size> — every Collection IS
+// `Collection<T, size: Size>` composes Sized<T, size> — every Collection IS
 // Sized. `len(c)` is the runtime length, bounded above by `size` (the
 // type-level capacity). The "len ≤ size" relation is a contract; whether
 // the type system enforces it via refinements or only via runtime invariant
 // is open.
-trait Collection<T, size: Size> composes Sized<size> {
-  len(c) -> usize
+trait Collection<T, size: Size> composes Sized<T, size> {
+  fn len(c: T) -> usize
 }
 
 // --- stdlib newtypes -----------------------------------------------------
@@ -89,7 +91,7 @@ record Tape<T, size: Size> composes Collection<T, size> {
 // no matter how it was constructed. That's not a special method on
 // Collection — it falls out of the parameter-as-field rule (temp.md ·
 // "Named lowercase parameters").
-fn capacity<T>(c: T) -> Size where T is Sized<_> {
+fn capacity<T>(c: T) -> Size where T is Sized<_, _> {
   c.size
 }
 

@@ -139,6 +139,30 @@ impl Parser {
                 ));
                 break;
             }
+            // `with` — record copy-override / projection (docs/records.md).
+            // A low-precedence left-associative infix: the left operand is
+            // the target shape, the right operand supplies field values.
+            // The right operand is either a `{ field: value }` literal
+            // (override form) or any expression (projection source, e.g.
+            // `{}::<Admin> with u`). Left-assoc binding power `(10, 11)`
+            // keeps it looser than every arithmetic / comparison operator
+            // and lets `(Q {} with p) with { tag: "x" }` chain.
+            if op == SyntaxKind::With {
+                if WITH_BP.0 < min_bp {
+                    break;
+                }
+                self.builder.start_node_at(cp, SyntaxKind::WithExpr);
+                self.bump(); // consume `with`
+                if self.at(SyntaxKind::LBrace) && self.at_record_expr_start() {
+                    let rhs = self.builder.checkpoint();
+                    self.parse_record_expr(rhs);
+                } else {
+                    self.parse_expr(WITH_BP.1);
+                }
+                self.builder.finish_node();
+                self.parse_postfix_loop(cp);
+                continue;
+            }
             let Some((l_bp, r_bp)) = infix_binding_power(op) else {
                 break;
             };
@@ -200,6 +224,9 @@ impl Parser {
                 } else {
                     self.parse_paren_expr();
                 }
+            }
+            SyntaxKind::LBrace if self.at_empty_literal_turbofish() => {
+                self.parse_empty_literal_turbofish();
             }
             SyntaxKind::LBrace => self.parse_block(),
             SyntaxKind::LBracket => self.parse_list_expr(),
@@ -298,11 +325,44 @@ impl Parser {
     /// [`SyntaxKind::Turbofish`] gives the AST projection a single
     /// accessor per segment without rediscriminating tokens at the
     /// `PathExpr` level.
-    fn parse_turbofish(&mut self) {
+    pub(super) fn parse_turbofish(&mut self) {
         self.builder.start_node(SyntaxKind::Turbofish);
         self.bump(); // consume `::`
         self.parse_generic_args();
         self.builder.finish_node();
+    }
+
+    /// Non-consuming peek: is the upcoming `{` an **empty-literal
+    /// turbofish** (`{}::<T>`) rather than a block? The universal turbofish
+    /// pins an empty record / map literal's type
+    /// ([inference.md · turbofish](../../../../docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin),
+    /// `{}::<Admin> with u` in the Roles corpus). True iff the brace is
+    /// immediately followed (modulo trivia) by `}` then a `::<` turbofish
+    /// opener. A bare `{}` with no turbofish stays a [`SyntaxKind::Block`],
+    /// preserving the empty-block shape.
+    pub(super) fn at_empty_literal_turbofish(&self) -> bool {
+        debug_assert_eq!(self.current(), SyntaxKind::LBrace);
+        // `{` `}` `::` `<` as the next four non-trivia tokens.
+        self.nth(1) == SyntaxKind::RBrace
+            && self.nth(2) == SyntaxKind::Colon2
+            && self.nth(3) == SyntaxKind::LAngle
+    }
+
+    /// Parse `{}::<T,…>` — an empty record / map literal pinned by a
+    /// turbofish. Reuses [`SyntaxKind::RecordExpr`] with an empty
+    /// [`SyntaxKind::RecordExprFieldList`] plus the shared `Turbofish`
+    /// child, so the existing record-literal AST projection walks it
+    /// unchanged. Caller has verified the shape via
+    /// [`Self::at_empty_literal_turbofish`].
+    fn parse_empty_literal_turbofish(&mut self) {
+        self.builder.start_node(SyntaxKind::RecordExpr);
+        self.builder.start_node(SyntaxKind::RecordExprFieldList);
+        self.bump(); // consume `{`
+        self.eat_trivia();
+        self.bump(); // consume `}`
+        self.builder.finish_node(); // RecordExprFieldList
+        self.parse_turbofish(); // `::<T,…>`
+        self.builder.finish_node(); // RecordExpr
     }
 
     fn parse_paren_expr(&mut self) {
@@ -471,6 +531,15 @@ impl Parser {
 /// the table; chained-range detection (`a..b..c`) is a semantic
 /// concern for the type/flow stage, mirroring how chained-comparison
 /// detection is handled.
+/// Left/right binding power of the `with` operator (docs/records.md).
+/// Looser than every entry in [`infix_binding_power`] so `a + b with c`
+/// reads as `(a + b) with c`; left-associative `(10, 11)` chains
+/// `x with p with { f: 1 }` as `((x with p) with { f: 1 })`. Kept out of
+/// `infix_binding_power` because the right operand has a bespoke shape
+/// (record-literal override vs projection source), handled inline in
+/// [`Parser::parse_expr`].
+const WITH_BP: (u8, u8) = (10, 11);
+
 const fn infix_binding_power(kind: SyntaxKind) -> Option<(u8, u8)> {
     Some(match kind {
         SyntaxKind::Star | SyntaxKind::Slash | SyntaxKind::Percent => (50, 51),

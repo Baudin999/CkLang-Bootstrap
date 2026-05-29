@@ -142,12 +142,12 @@ So the bounded story is:
 ```
 type Size = u8
 
-trait Sized<size: Size> {
-  size_of(c) -> Size                                 // = size, by construction
+trait Sized<T, size: Size> {
+  fn size_of(c: T) -> Size                           // = size, by construction
 }
 
-trait Collection<T, size: Size> composes Sized<size> {
-  len(c) -> usize                                    // ≤ size
+trait Collection<T, size: Size> composes Sized<T, size> {
+  fn len(c: T) -> usize                              // ≤ size
 }
 
 newtype List<T, size: Size>   composes Collection<T, size>, Eq, Ord, Show

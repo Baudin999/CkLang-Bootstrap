@@ -171,8 +171,7 @@ fn resolve_decl_head(
         // difference, and that is recorded at collection time.
         DeclHead::Test(t) => {
             let inner = t.inner_fn();
-            if let Some(fn_id) =
-                inner.and_then(|f| lookup_decl_fn(scope, src, interner, f.name()))
+            if let Some(fn_id) = inner.and_then(|f| lookup_decl_fn(scope, src, interner, f.name()))
             {
                 bodies_by_fn.insert(fn_id, bodies.len());
             }

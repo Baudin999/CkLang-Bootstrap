@@ -35,8 +35,8 @@ use ck_syntax::{FnDecl, SyntaxNode};
 use crate::diag::{BindingSource, e0701, e0702, e0703, e0704, e0706, e0707};
 use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
 use crate::lift::{GenericParam, lift_type_ref};
-use crate::turbofish::read_turbofish_bindings;
 use crate::signature::{FnSignature, SignatureTable};
+use crate::turbofish::read_turbofish_bindings;
 use crate::{Primitive, Ty, assignable, display};
 
 /// The per-expression result of one body's TY2 walk.
@@ -525,7 +525,12 @@ impl Walker<'_> {
         let mut arg_tys: Vec<Ty> = Vec::with_capacity(args.len());
         for (idx, arg) in args.iter().enumerate() {
             let arg_ty = self.synth(*arg);
-            inst.collect_from_match(&arg_ty, &params[idx], BindingOrigin::Argument(idx), conflicts);
+            inst.collect_from_match(
+                &arg_ty,
+                &params[idx],
+                BindingOrigin::Argument(idx),
+                conflicts,
+            );
             arg_tys.push(arg_ty);
         }
         arg_tys

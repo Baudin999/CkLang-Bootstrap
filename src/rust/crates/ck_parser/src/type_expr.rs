@@ -59,11 +59,26 @@ impl Parser {
         }
     }
 
-    /// Parse one union member: `TypePath GenericArgs?` wrapped in a
-    /// [`SyntaxKind::TypeExpr`]. Returns `true` when a `TypeExpr` was
+    /// Parse one union member: `TypePath GenericArgs? SizeBound?` wrapped
+    /// in a [`SyntaxKind::TypeExpr`]. Returns `true` when a `TypeExpr` was
     /// produced and `false` (after emitting E0019) when the cursor was not
     /// on a type head — the `bool` lets [`Self::parse_type_expr`] decide
     /// whether there is anything to fold into a union.
+    ///
+    /// The trailing `( IntLit )` slot is the **size bound** from
+    /// [types.md · Collections carry a maximum size](../../../../docs/types.md#collections-carry-a-maximum-size)
+    /// (locked 2026-05-28): `List<Int>(12)`, `String(256)`, `Map<K, V>(N)`,
+    /// `Buffer<u8>(4096)`. The bound is part of the type's identity.
+    ///
+    /// The parser accepts the bound on **any** type reference, even ones the
+    /// type system will later say cannot carry one — every type position
+    /// terminates on a token that can only be a bound's `(` (a record field
+    /// closes on `,` / `}`; a param on `,` / `)`; a return type on `{` /
+    /// `effect` / `or`; a generic arg on `,` / `>`; a `const` annotation on
+    /// `=`; a `catch` binder on `)`). So a `(` here is unambiguous and the
+    /// fold is greedy without lookahead. The rule that a *collection* type
+    /// must carry a bound (and a non-collection cannot) is a type-system
+    /// concern (`E07xx`), not the parser's.
     pub(super) fn parse_type_expr_single(&mut self) -> bool {
         self.eat_trivia();
         if !self.at(SyntaxKind::Ident) {
@@ -75,8 +90,52 @@ impl Parser {
         if self.at(SyntaxKind::LAngle) {
             self.parse_generic_args();
         }
+        if self.at(SyntaxKind::LParen) {
+            self.parse_size_bound();
+        }
         self.builder.finish_node();
         true
+    }
+
+    /// Parse a `( IntLit )` size-bound suffix into a
+    /// [`SyntaxKind::SizeBound`] node. The caller has already verified the
+    /// leading `(`.
+    ///
+    /// Today the slot accepts a single integer literal only — per
+    /// [types.md](../../../../docs/types.md#collections-carry-a-maximum-size):
+    /// *"the compiler accepts only literal size arguments today"*. A
+    /// non-literal slot (`List<Int>(N)`, `List<Int>(N+M)`) emits **E0113**
+    /// and recovers by accepting the next token as the bound's contents so
+    /// the surrounding production keeps going; a missing close paren emits
+    /// **E0114**. `const`-parameterised sizes ([open-questions #25](../../../../docs/open-questions.md))
+    /// and size arithmetic are deferred.
+    fn parse_size_bound(&mut self) {
+        self.builder.start_node(SyntaxKind::SizeBound);
+        self.bump(); // consume `(`
+        self.eat_trivia();
+        if self.at(SyntaxKind::IntLit) {
+            self.bump();
+        } else if !self.at(SyntaxKind::RParen) {
+            // Non-literal token at the bound slot — emit E0113 and consume
+            // the offending token as an Error node so the close-paren
+            // recovery still has a chance to fire on the same `)`.
+            self.emit_error_at_cursor("E0113", "expected integer literal in size bound");
+            if !self.at_eof() {
+                self.builder.start_node(SyntaxKind::Error);
+                self.bump();
+                self.builder.finish_node();
+            }
+        } else {
+            // Empty `()` — emit E0113, fall through to the close-paren expect.
+            self.emit_error_at_cursor("E0113", "expected integer literal in size bound");
+        }
+        self.eat_trivia();
+        if self.at(SyntaxKind::RParen) {
+            self.bump();
+        } else {
+            self.emit_error_at_cursor("E0114", "expected `)` to close size bound");
+        }
+        self.builder.finish_node();
     }
 
     pub(super) fn parse_type_path(&mut self) {
@@ -109,7 +168,22 @@ impl Parser {
                 self.emit_error_at_cursor("E0020", "expected `>` to close generic list");
                 break;
             }
-            self.parse_type_expr();
+            // A generic argument is either a type expression or a
+            // **type-level value / wildcard**: an integer literal
+            // (`String<12>`, `List<Int, 8>`), a string literal
+            // (`Role<"Admin">`), or `_` (`Sized<_, _>`, an inferred slot).
+            // These are bumped as bare tokens under `GenericArgs` — they
+            // round-trip losslessly and the type-arg readers skip
+            // non-`TypeRef` children. The const-generic semantics are a
+            // type-system concern (docs/types.md, open-questions #25).
+            if matches!(
+                self.current(),
+                SyntaxKind::IntLit | SyntaxKind::StringLit | SyntaxKind::Underscore
+            ) {
+                self.bump();
+            } else {
+                self.parse_type_expr();
+            }
             self.eat_trivia();
             if self.at(SyntaxKind::Comma) {
                 self.bump();

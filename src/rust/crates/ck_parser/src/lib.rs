@@ -21,7 +21,7 @@
 //! (`actor`), so the parser no longer emits E0012. The cursor / trivia /
 //! sync-set infrastructure is generic over the production set.
 //!
-//! Parser-level diagnostic codes (E0009..E0115) are a stable contract.
+//! Parser-level diagnostic codes (E0009..E0118) are a stable contract.
 //! The canonical table — code, message, and the exact emit site for each
 //! — lives in `docs/impl/03-parser.md#diagnostic-codes`. It is not
 //! duplicated here: one canonical place per fact (the same rule that
@@ -299,6 +299,8 @@ impl Parser {
             match self.current() {
                 SyntaxKind::Record => self.parse_record_decl(),
                 SyntaxKind::Data => self.parse_data_decl(),
+                SyntaxKind::Type => self.parse_type_alias_decl(),
+                SyntaxKind::Newtype => self.parse_newtype_decl(),
                 SyntaxKind::Fn => self.parse_fn_decl(),
                 SyntaxKind::Trait => self.parse_trait_decl(),
                 SyntaxKind::Impl => self.parse_impl_decl(),
@@ -465,6 +467,20 @@ impl Parser {
                     self.bump();
                 }
             }
+            // Optional `: TypeExpr` annotation: a **named lowercase
+            // parameter** (`<size: Size>`, `<tag: Name>`) carries a declared
+            // type that both fixes the parameter's kind and contributes a
+            // same-named field to every implementing value (Q4 lock
+            // 2026-05-29, docs/traits.md · "Named lowercase parameters").
+            // The binder Ident stays a direct child of `GenericParams`; the
+            // annotation is appended as a sibling `TypeExpr` so existing
+            // binder readers are unaffected. A missing type after `:`
+            // reuses E0019 from `parse_type_expr`.
+            self.eat_trivia();
+            if self.at(SyntaxKind::Colon) {
+                self.bump(); // consume `:`
+                self.parse_type_expr();
+            }
             self.eat_trivia();
             if self.at(SyntaxKind::Comma) {
                 self.bump();
@@ -489,6 +505,14 @@ impl Parser {
                 "expected identifier in composes clause",
             ) {
                 break;
+            }
+            // A composed trait may carry generic arguments
+            // (`composes Collection<T, size>`, `composes Sized<T, size>`) —
+            // the trait name's Ident stays a direct child and the
+            // `GenericArgs` is appended as a sibling, mirroring how a
+            // generic param's `: TypeExpr` annotation hangs off its binder.
+            if self.at(SyntaxKind::LAngle) {
+                self.parse_generic_args();
             }
             // No eat_trivia here: same reasoning as parse_record_field.
             // Trivia trailing the last Ident belongs to the parent so
@@ -568,6 +592,15 @@ impl Parser {
     fn parse_data_variant(&mut self) {
         self.builder.start_node(SyntaxKind::DataVariant);
         self.bump(); // consume the variant-name Ident (validated by caller)
+        // Optional turbofish slot pinning the variant's type-level
+        // discriminator (`AdminRole::<Admin>`, variant-shape lock
+        // 2026-05-29 in docs/types.md). Reuses the value-position
+        // `::<T,…>` operator verbatim, so it composes with the positional
+        // and named payload shapes below (`AdminGrant::<Admin>(Duration)`,
+        // `UserGrant::<User> { apps: List<String, 8> }`).
+        if self.at_turbofish_start() {
+            self.parse_turbofish();
+        }
         // Payload shape is decided by the next non-trivia token. A bare
         // variant has none; `(` starts positional; `{` starts named.
         match self.current() {
@@ -675,6 +708,8 @@ const fn is_top_level_decl_start(kind: SyntaxKind) -> bool {
         kind,
         SyntaxKind::Record
             | SyntaxKind::Data
+            | SyntaxKind::Type
+            | SyntaxKind::Newtype
             | SyntaxKind::Fn
             | SyntaxKind::Const
             | SyntaxKind::Effect
@@ -711,6 +746,7 @@ mod record_expr;
 mod stmt;
 mod test_decl;
 mod trait_decl;
+mod type_decl;
 mod type_expr;
 mod while_expr;
 

@@ -97,6 +97,7 @@ pub enum SyntaxKind {
     Let,
     Match,
     Mod,
+    Newtype,
     Provides,
     Receive,
     Record,
@@ -106,6 +107,7 @@ pub enum SyntaxKind {
     State,
     Test,
     Trait,
+    Type,
     Where,
     When,
     While,
@@ -171,6 +173,20 @@ pub enum SyntaxKind {
     /// inside [`VariantNamed`], so a data variant's fields and a record's
     /// fields share the same AST projection.
     RecordField,
+    /// `type Name <Generics>? = TypeExpr` — a type **alias** (no new
+    /// entity); `type Id = u64` makes `Id` and `u64` interchangeable. RHS is
+    /// any [`TypeExpr`] / [`UnionType`]. Q4 lock, [types.md](../../../../docs/types.md).
+    TypeAliasDecl,
+    /// `newtype Name <Generics>? <Composes>?` — an opaque-bodied primitive
+    /// with type-level params: no body (unlike [`RecordDecl`]); an optional
+    /// [`ComposesClause`] mixes in traits only. Q4 lock, [types.md](../../../../docs/types.md).
+    NewtypeDecl,
+    /// `where TypeExpr is TypeExpr (, …)*` — a generic constraint clause on a
+    /// [`FnDecl`]; predicates kept flat. Q6 lock, [traits.md](../../../../docs/traits.md).
+    WhereClause,
+    /// `Expr with Expr` — record copy-override (`p with { x: 3.0 }`) or
+    /// projection (`{}::<Admin> with u`); [records.md](../../../../docs/records.md).
+    WithExpr,
     /// `data Name <Generics>? <Composes>? { Variant (, Variant)* ,? }`
     /// declaration ([types.md](../../../../docs/types.md)). Slice 6; the
     /// optional [`ComposesClause`] reuses the record-side production
@@ -201,6 +217,8 @@ pub enum SyntaxKind {
     /// Optional `< TypeExpr (, TypeExpr)* >` argument list at a type
     /// reference (`List<T>`, `Map<String, Int>`).
     GenericArgs,
+    /// `( IntLit )` size suffix on a [`TypeExpr`] (`List<Int>(12)`), per [types.md](../../../../docs/types.md#collections-carry-a-maximum-size).
+    SizeBound,
     /// `:: < TypeExpr (, TypeExpr)* ,? >` — value-position type-argument
     /// list ("turbofish") on a [`PathExpr`] segment, per
     /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).

@@ -41,11 +41,14 @@ impl Parser {
         if self.at(SyntaxKind::LAngle) {
             self.parse_generic_params();
         }
-        // No `composes` participation clause on a trait declaration — a
-        // trait does not itself implement other traits. If we ever add
-        // super-traits, they get a dedicated `: Trait1, Trait2` slot,
-        // not a reused `composes` keyword (which is a record-only clause
-        // per docs/records.md). For now the header ends at the `{`.
+        // A trait may compose other traits (Q4 lock 2026-05-29,
+        // docs/types.md): `trait Collection<T, size: Size> composes
+        // Sized<T, size>` makes every Collection also Sized. `composes`
+        // mixes in **traits only** — the same clause records and data use,
+        // reused verbatim (each composed trait may carry generic args).
+        if self.at(SyntaxKind::Composes) {
+            self.parse_composes_clause();
+        }
         if self.at(SyntaxKind::LBrace) {
             self.parse_trait_body();
         } else {

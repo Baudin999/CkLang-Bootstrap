@@ -146,13 +146,21 @@ impl Instantiation {
     ) {
         match (param, arg) {
             // A `Var` slot on the parameter side pins to whatever the arg is.
-            (Ty::Var(v), concrete) => self.bind_var_or_conflict(*v, concrete, origin, out_conflicts),
+            (Ty::Var(v), concrete) => {
+                self.bind_var_or_conflict(*v, concrete, origin, out_conflicts)
+            }
             // Recurse into nominals when the head matches: `List<A>` vs.
             // `List<Int>` binds `A = Int`. A head mismatch falls through to
             // TY2's E0702 (no Var to bind, no information for TY3).
             (
-                Ty::Nominal { id: pid, args: pargs },
-                Ty::Nominal { id: aid, args: aargs },
+                Ty::Nominal {
+                    id: pid,
+                    args: pargs,
+                },
+                Ty::Nominal {
+                    id: aid,
+                    args: aargs,
+                },
             ) if pid == aid && pargs.len() == aargs.len() => {
                 for (p, a) in pargs.iter().zip(aargs.iter()) {
                     self.collect_from_match(a, p, origin, out_conflicts);
@@ -160,8 +168,14 @@ impl Instantiation {
             }
             // Function types: same shape, recurse on params and ret.
             (
-                Ty::Fn { params: pp, ret: pr },
-                Ty::Fn { params: ap, ret: ar },
+                Ty::Fn {
+                    params: pp,
+                    ret: pr,
+                },
+                Ty::Fn {
+                    params: ap,
+                    ret: ar,
+                },
             ) if pp.len() == ap.len() => {
                 for (p, a) in pp.iter().zip(ap.iter()) {
                     self.collect_from_match(a, p, origin, out_conflicts);
@@ -353,12 +367,8 @@ where
             Ty::union(new_members)
         }
         // Leaf types are unchanged.
-        Ty::Primitive(_)
-        | Ty::String
-        | Ty::EmptyString
-        | Ty::Nothing
-        | Ty::Unit
-        | Ty::Unknown => ty.clone(),
+        Ty::Primitive(_) | Ty::String | Ty::EmptyString | Ty::Nothing | Ty::Unit | Ty::Unknown => {
+            ty.clone()
+        }
     }
 }
-
