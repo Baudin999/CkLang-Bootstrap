@@ -78,11 +78,11 @@ impl Parser {
     pub(super) fn parse_while_expr(&mut self) {
         self.builder.start_node(SyntaxKind::WhileExpr);
         self.bump(); // consume `while`
-        // Condition. `{` is not in the slice-10 postfix/infix tables, so
-        // the parse stops at the body brace without any lookahead — the
-        // same trick the match scrutinee (slice 14), for-loop iterable
+        // Condition. The `no_record_literal` restriction suppresses the
+        // record-literal postfix so the parse stops at the body brace — the
+        // same mechanism the match scrutinee (slice 14), for-loop iterable
         // (slice 16), and if-condition (slice 21) use.
-        self.parse_expr(0);
+        self.with_no_record_literal(|p| p.parse_expr(0));
         self.eat_trivia();
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();

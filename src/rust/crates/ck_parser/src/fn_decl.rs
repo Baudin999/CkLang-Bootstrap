@@ -247,7 +247,10 @@ impl Parser {
     pub(super) fn parse_block(&mut self) {
         self.builder.start_node(SyntaxKind::Block);
         self.bump(); // consume `{`
-        self.parse_block_body();
+        // A block body is a delimited group: inside it a `{` after a path is
+        // a record literal again, so clear any control-flow-head record
+        // restriction for the whole body (e.g. `if c { f(Oops {}) } …`).
+        self.with_record_literal(Self::parse_block_body);
         self.builder.finish_node();
     }
 

@@ -301,7 +301,10 @@ impl Parser {
             "E0070",
             "expected `in` after for-loop pattern",
         );
-        self.parse_expr(0);
+        // Iterable. The `no_record_literal` restriction suppresses the
+        // record-literal postfix so the parse stops at the body brace —
+        // the same mechanism the if/while conditions and match scrutinee use.
+        self.with_no_record_literal(|p| p.parse_expr(0));
         self.eat_trivia();
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();

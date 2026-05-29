@@ -81,12 +81,13 @@ impl Parser {
     pub(super) fn parse_match_expr(&mut self) {
         self.builder.start_node(SyntaxKind::MatchExpr);
         self.bump(); // consume `match`
-        // Scrutinee. `{` is not in the slice-10 postfix/infix tables, so
-        // the parse stops at the body's opening brace without any
-        // lookahead. The slice-11 block-as-primary form (`{ x }`) still
-        // works as a scrutinee — it gets consumed as a primary, and the
-        // body brace that follows is then a separate token.
-        self.parse_expr(0);
+        // Scrutinee. The `no_record_literal` restriction suppresses the
+        // record-literal postfix so the parse stops at the body's opening
+        // brace. The slice-11 block-as-primary form (`{ x }`) still works as
+        // a scrutinee — it gets consumed as a primary (its body clears the
+        // restriction), and the match body brace that follows is a separate
+        // token.
+        self.with_no_record_literal(|p| p.parse_expr(0));
         self.eat_trivia();
         if self.at(SyntaxKind::LBrace) {
             self.parse_match_body();

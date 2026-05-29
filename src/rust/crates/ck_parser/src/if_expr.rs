@@ -94,11 +94,12 @@ impl Parser {
     pub(super) fn parse_if_expr(&mut self) {
         self.builder.start_node(SyntaxKind::IfExpr);
         self.bump(); // consume `if`
-        // Condition. `{` is not in the slice-10 postfix/infix tables, so
-        // the parse stops at the then-branch brace without any
-        // lookahead — exactly the same trick the match scrutinee
-        // (slice 14) and for-loop iterable (slice 16) use.
-        self.parse_expr(0);
+        // Condition. The `no_record_literal` restriction suppresses the
+        // record-literal postfix so the parse stops at the then-branch brace
+        // — `{` is read as the body, not a record literal on the condition.
+        // The same restriction guards the match scrutinee and for-loop
+        // iterable. One mechanism, three call sites.
+        self.with_no_record_literal(|p| p.parse_expr(0));
         self.eat_trivia();
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();

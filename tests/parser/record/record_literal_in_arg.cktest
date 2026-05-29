@@ -12,11 +12,6 @@ fn f() -> Int {
   g(Oops { }, 1)
 }
 
-# trap
-
-E0050: 10, 10
-E0036: 10, 10
-
 # expected: tokens
 
 /src/RecordArg.ck:
@@ -171,28 +166,28 @@ SourceFile [0..105]
       [84..85]   LBrace        "{"
       [85..86]   Newline       "\n"
       [86..88]   Whitespace    "  "
-      CallExpr [88..95]
+      CallExpr [88..102]
         PathExpr [88..89]
           [88..89]   Ident         "g"
-        ArgList [89..95]
+        ArgList [89..102]
           [89..90]   LParen        "("
-          PathExpr [90..94]
-            [90..94]   Ident         "Oops"
-          [94..95]   Whitespace    " "
-          Error [95..95]
-      Error [95..102]
-        [95..96]   LBrace        "{"
-        [96..97]   Whitespace    " "
-        [97..98]   RBrace        "}"
-        [98..99]   Comma         ","
-        [99..100]   Whitespace    " "
-        [100..101]   IntLit        "1"
-        [101..102]   RParen        ")"
+          RecordExpr [90..98]
+            PathExpr [90..94]
+              [90..94]   Ident         "Oops"
+            RecordExprFieldList [94..98]
+              [94..95]   Whitespace    " "
+              [95..96]   LBrace        "{"
+              [96..97]   Whitespace    " "
+              [97..98]   RBrace        "}"
+          [98..99]   Comma         ","
+          [99..100]   Whitespace    " "
+          Literal [100..101]
+            [100..101]   IntLit        "1"
+          [101..102]   RParen        ")"
       [102..103]   Newline       "\n"
       [103..104]   RBrace        "}"
   [104..105]   Newline       "\n"
 
 # expected: diagnostics
 
-error[E0050]: expected `)` to close argument list [file=/src/RecordArg.ck bytes=95..95]
-error[E0036]: expected `}` to close block [file=/src/RecordArg.ck bytes=95..95]
+(none)
