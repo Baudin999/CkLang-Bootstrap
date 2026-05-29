@@ -27,13 +27,36 @@ and spans it carries:
 
 - `code` — the stable `E####`.
 - `doc` — a URI built from the code, `ck://errors/E0304`, resolving to the doc
-  page below. The inline message stays terse; the doc is the depth.
+  page below. The inline message stays terse; the doc is the depth. The
+  `ck://` scheme **always resolves against docs bundled into the compiler**,
+  never the network — the full corpus ships in the binary so every diagnostic
+  is explainable offline (on a plane, in an air-gapped CI). No code path
+  fetches a doc at runtime.
 - `hint` — a machine-readable, **occurrence-specific** next action (e.g. the
   suggested edit at *these* spans). This is the per-site fix.
 
 Two altitudes of fix, deliberately separated: the **doc** holds the static,
 hand-authored *general* remedy for the code; the **`hint`** holds the concrete
 fix for the specific occurrence. The doc never tries to enumerate every site.
+
+## Resolving a doc — `ck explain E####`
+
+The `doc` URI is resolved by a **stateless** command that reads only the
+bundled corpus — no project, no compile, no runtime required:
+
+```
+ck explain E0304        # prints the bundled docs/errors/E0304.md
+```
+
+This is the floor of the layered-disclosure ladder: tier 1 (the inline
+`code` + terse message + `hint`) names the code, and `ck explain` pulls
+tier 2 (the full doc, canonical example included) on demand, offline. Because
+it never starts the runtime, it works in air-gapped CI and inside other tools.
+The interactive `ck` shell's `inspect error N` is sugar on top — it holds the
+last compile's diagnostics and calls the same resolver — never a second code
+path. A `retired:` code still resolves (to its page, which points at
+`superseded_by`), so a URI in an old diagnostic or AI transcript never
+dead-ends.
 
 ## The doc contract — `docs/errors/E####.md`
 
@@ -47,6 +70,9 @@ severity: error            # error (CkLang has no warnings by default)
 category: resolution       # syntax | resolution | header-impl | effects | modules | types | runtime
 since: <slice that landed it>
 related: [E0305, E0501, E0602]   # sibling "duplicate" codes
+# --- optional, only on a code that no longer fires ---
+retired: <slice that retired it>      # present ⇒ no live registry row expected
+superseded_by: E0302                  # the code that now covers these cases
 ---
 
 ## What            — one-line meaning, plain language
@@ -80,16 +106,26 @@ it needs ([[project_type_system_framing]]). (Tagging mechanism: TBD — open.)
 
 ## The no-drift gate
 
-The registry check planned in `08-diagnostics.md` extends here: every `E####`
-in the code base must have (a) a registry row, (b) a golden fixture, and
-(c) a `docs/errors/E####.md` page — and vice versa. A missing or orphaned doc
-is a test failure, not a warning ([[project_no_warnings]]). This is what makes
-the doc corpus a contract rather than aspirational prose.
+The registry check planned in `08-diagnostics.md` extends here: every live
+`E####` in the code base must have (a) a registry row, (b) a golden fixture,
+and (c) a `docs/errors/E####.md` page — and vice versa. A missing or orphaned
+doc is a test failure, not a warning ([[project_no_warnings]]). This is what
+makes the doc corpus a contract rather than aspirational prose.
+
+A doc carrying `retired:` is the one exception: it is expected to have **no
+live registry row and no fixture**, its `superseded_by` must name a code that
+*does*, and the gate keeps the page reachable so the URI in old diagnostics
+(and old AI transcripts) never dead-ends. Retiring a code edits its doc, it
+never deletes it.
 
 ## Status
 
-- ⬜ Design locked here (2026-05-29).
+- ✅ Design locked here (2026-05-29): doc contract, bundled-offline `ck://`
+  resolution, and the `retired`/`superseded_by` slot.
 - ✅ First example doc authored: [`docs/errors/E0304.md`](../../errors/E0304.md).
 - ⬜ `doc` URI field on the diagnostic record — not yet emitted.
+- ⬜ Bundled-offline doc-corpus resolver (`ck://errors/E####` → in-binary page)
+  + its stateless `ck explain E####` CLI surface.
 - ⬜ Corpus tagging mechanism — open.
-- ⬜ No-drift registry/doc gate — lands with the generated registry check.
+- ⬜ No-drift registry/doc gate (incl. retired-code exception) — lands with the
+  generated registry check.

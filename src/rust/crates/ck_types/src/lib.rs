@@ -34,13 +34,17 @@ mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
 mod check;
+mod check_util;
 mod coherence;
 mod diag;
 mod instantiate;
+mod predicate;
+mod predicate_check;
 mod turbofish;
 mod value_turbofish;
 pub use check::{TypeckResults, check_fn_body};
 pub use coherence::{ProjectCoherenceTable, build_coherence_table};
+pub use predicate::{Predicate, PredicateBound, lift_where_predicates};
 
 mod driver;
 pub use driver::{ModuleTypecheck, type_check_module};

@@ -307,6 +307,19 @@ impl Instantiation {
         self.fresh.iter().position(|v| *v == fresh)
     }
 
+    /// The closed binding of a fresh `Var` after [`Self::close_var_chains`],
+    /// cloned. `None` is "no source pinned this slot" (the E0706 case). A
+    /// `Some(Ty::Var(_))` endpoint is a binding that bottomed out at another
+    /// still-open `Var` — typically the **caller's** own type parameter, the
+    /// hypothesis-discharge case `TY4b` reads. A `Some(concrete)` is a fully
+    /// pinned type. Distinct from [`Self::apply`], which *erases* a `Var`
+    /// endpoint back to the original `Var`; the predicate check needs to see the
+    /// endpoint to know whether to discharge or to look up.
+    #[must_use]
+    pub fn binding_of(&self, var: TypeVarId) -> Option<Ty> {
+        self.bindings.get(&var).map(|(t, _)| t.clone())
+    }
+
     /// The `Var`s that have no binding after every source + the closure pass.
     /// Each fires one **E0706** at the call site.
     pub fn unbound(&self) -> Vec<TypeVarId> {

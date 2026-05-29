@@ -18,6 +18,7 @@ use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 
 use crate::check::{TypeckResults, check_fn_body};
+use crate::coherence::ProjectCoherenceTable;
 use crate::signature::SignatureTable;
 
 /// One module's TY2 output: the per-`FnId` `TypeckResults` (in source order)
@@ -39,6 +40,7 @@ pub fn type_check_module(
     scope: &ModuleScope,
     resolved: &ResolvedModule,
     signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
     interner: &mut Interner,
 ) -> ModuleTypecheck {
     let mut out = ModuleTypecheck::default();
@@ -51,14 +53,15 @@ pub fn type_check_module(
         match decl {
             DeclHead::Fn(f) => {
                 check_one_fn(
-                    f, body_idx, src, scope, resolved, signatures, interner, &mut out,
+                    f, body_idx, src, scope, resolved, signatures, coherence, interner, &mut out,
                 );
                 body_idx += 1;
             }
             DeclHead::Test(t) => {
                 if let Some(inner) = t.inner_fn() {
                     check_one_fn(
-                        inner, body_idx, src, scope, resolved, signatures, interner, &mut out,
+                        inner, body_idx, src, scope, resolved, signatures, coherence, interner,
+                        &mut out,
                     );
                 }
                 body_idx += 1;
@@ -103,6 +106,7 @@ fn check_one_fn(
     scope: &ModuleScope,
     resolved: &ResolvedModule,
     signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -137,6 +141,7 @@ fn check_one_fn(
         resolved_body,
         &signature_owned,
         signatures,
+        coherence,
         src,
         scope,
         interner,

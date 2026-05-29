@@ -14,7 +14,7 @@ use ck_hir::Interner;
 use ck_span::Span;
 
 use crate::Ty;
-use crate::check::render_ty;
+use crate::check_util::render_ty;
 use crate::instantiate::BindingOrigin;
 
 /// **E0701** — wrong arity at a call site. Primary on the call's full span,
@@ -182,6 +182,68 @@ pub fn e0709(trait_name: &str, type_name: &str, primary: Span, prior: Span) -> D
         primary,
     )
     .with_label(prior, "first implementation here")
+}
+
+/// **E0710** — a `where`-predicate is not satisfied at a call site where the
+/// constrained type variable is **concrete**. Primary on the call expression,
+/// message naming the failing leaf (`T is Show`) and the concrete type the
+/// bound was checked against; secondary on the bound's declaration in the
+/// callee's `where`-clause.
+#[must_use]
+pub fn e0710_concrete(
+    constrained: &str,
+    bound: &str,
+    concrete: &str,
+    primary: Span,
+    bound_decl: Span,
+) -> Diagnostic {
+    Diagnostic::error(
+        "E0710",
+        format!(
+            "unsatisfied bound `{constrained} is {bound}`: `{concrete}` does not satisfy `{bound}`"
+        ),
+        primary,
+    )
+    .with_label(bound_decl, "bound declared here")
+}
+
+/// **E0710** — a `where`-predicate could not be **discharged** by the enclosing
+/// fn's `where`-clause: a generic body calls a callee that needs `T is Bound`,
+/// but the surrounding signature does not state it. Primary on the call; the
+/// message is the uniform AI-readable remediation — the exact atom to paste at
+/// the signature
+/// ([TY4 · hypothesis discharge](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body)).
+/// Secondary on the callee's bound declaration.
+#[must_use]
+pub fn e0710_discharge(
+    callee: &str,
+    outer_var: &str,
+    bound: &str,
+    primary: Span,
+    bound_decl: Span,
+) -> Diagnostic {
+    Diagnostic::error(
+        "E0710",
+        format!("to call `{callee}`, add `{outer_var} is {bound}` to the enclosing `where`-clause"),
+        primary,
+    )
+    .with_label(bound_decl, "bound declared here")
+}
+
+/// **E0712** — a `where T is Ord` predicate (or any not-yet-landed comparison
+/// trait) was reached. A deliberate **stub** retired when the stdlib pass lands
+/// the comparison trait
+/// ([TY4 · what's open](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#whats-open),
+/// the `E0402` retirement precedent). Primary on the call, secondary on the
+/// bound declaration.
+#[must_use]
+pub fn e0712(bound: &str, primary: Span, bound_decl: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0712",
+        format!("trait `{bound}` is not yet available"),
+        primary,
+    )
+    .with_label(bound_decl, "bound declared here")
 }
 
 /// **E0708** — turbofish arity does not match the callee's generic-parameter

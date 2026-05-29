@@ -20,7 +20,8 @@
 //! no row (the "unknown trait in impl" diagnostic is a later slice's). The
 //! implementing type is the **first** type argument (`impl Show<Point>` →
 //! `Point`); a first argument that is a primitive (no `TypeId` yet) or a value
-//! argument is skipped — primitive coherence rows land with `TY4b`.
+//! argument is skipped — the language-defined primitive coherence rows land
+//! with `TY4c` (the auto-derive / `Equals` / `Hash` slice).
 
 use std::collections::HashMap;
 
@@ -121,16 +122,14 @@ fn register_impl(
     let Some((trait_id, ty, span)) = resolve_impl_key(impl_decl, src, scope, interner) else {
         return;
     };
-    let impl_id = interner.alloc_impl(ImplData {
-        trait_id,
-        ty,
-        span,
-    });
+    let impl_id = interner.alloc_impl(ImplData { trait_id, ty, span });
     if let Some(&prior) = table.rows.get(&(trait_id, ty)) {
         // Strict-orphan violation: keep the first registration, report the
         // second. The first impl's span is the secondary label.
         let prior_span = interner.impl_data(prior).span;
-        let trait_name = interner.resolve(interner.trait_data(trait_id).name).to_owned();
+        let trait_name = interner
+            .resolve(interner.trait_data(trait_id).name)
+            .to_owned();
         let type_name = interner.resolve(interner.type_data(ty).name).to_owned();
         diagnostics.push(e0709(&trait_name, &type_name, span, prior_span));
     } else {

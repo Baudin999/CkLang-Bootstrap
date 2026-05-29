@@ -28,16 +28,19 @@ use std::collections::HashMap;
 
 use ck_diag::Diagnostic;
 use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, Lit, LocalId, Resolution, StmtKind};
-use ck_resolve::{LocalData, ResolvedBody};
+use ck_resolve::ResolvedBody;
 use ck_span::Span;
 use ck_syntax::{FnDecl, SyntaxNode};
 
+use crate::check_util::{fn_decl_name_span, local_for_span, soften_unbound};
+use crate::coherence::ProjectCoherenceTable;
 use crate::diag::{BindingSource, e0701, e0702, e0703, e0704, e0706, e0707};
 use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
 use crate::lift::{GenericParam, lift_type_ref};
+use crate::predicate::Predicate;
 use crate::signature::{FnSignature, SignatureTable};
 use crate::turbofish::read_turbofish_bindings;
-use crate::{Primitive, Ty, assignable, display};
+use crate::{Primitive, Ty, assignable};
 
 /// The per-expression result of one body's TY2 walk.
 ///
@@ -85,6 +88,7 @@ pub fn check_fn_body(
     resolved: &ResolvedBody,
     signature: &FnSignature,
     signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -99,8 +103,10 @@ pub fn check_fn_body(
         body_cst,
         resolved,
         signatures,
+        coherence,
         scope,
         caller_generics: &signature.type_params,
+        caller_predicates: &signature.predicates,
         src,
         interner,
         diagnostics,
@@ -112,20 +118,6 @@ pub fn check_fn_body(
     let root = body.root();
     cx.check(root, &signature.ret, return_type_span);
     cx.results
-}
-
-/// The name-token span of a function declaration — used as the secondary span
-/// for E0703 when the declaration omits an explicit `-> Ret` arrow.
-fn fn_decl_name_span(fn_decl: FnDecl<'_>) -> Span {
-    fn_decl.name().map_or_else(
-        || {
-            fn_decl.body().map_or(
-                Span::new(ck_span::FileId(0), ck_span::BytePos(0), ck_span::BytePos(0)),
-                |b| b.span,
-            )
-        },
-        |n| n.span,
-    )
 }
 
 /// Call-site context threaded through the TY3 generic-call helpers. Bundles
@@ -156,6 +148,9 @@ struct Walker<'a> {
     body_cst: Option<&'a SyntaxNode>,
     resolved: &'a ResolvedBody,
     signatures: &'a SignatureTable,
+    /// The project-global coherence table (`TY4a`). The `TY4b` `T is Trait`
+    /// predicate leaf is one [`ProjectCoherenceTable::implements`] probe of it.
+    coherence: &'a ProjectCoherenceTable,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
     scope: &'a ck_hir::ModuleScope,
@@ -163,6 +158,11 @@ struct Walker<'a> {
     /// argument that names one of these resolves to its `Ty::Var`, matching
     /// the lift the signature pass did for the fn's own parameter types.
     caller_generics: &'a [GenericParam],
+    /// The enclosing fn's own `where`-predicates — the hypothesis set a generic
+    /// body's inner generic call discharges against when its constrained type
+    /// is still symbolic (the caller's own `T`). Empty for a non-generic or
+    /// unconstrained enclosing fn.
+    caller_predicates: &'a [Predicate],
     src: &'a str,
     interner: &'a mut ck_hir::Interner,
     diagnostics: &'a mut Vec<Diagnostic>,
@@ -465,6 +465,24 @@ impl Walker<'_> {
         self.report_generic_conflicts(sig, &inst, &conflicts, site);
         self.report_generic_unbound(sig, &inst, fn_id, call_span);
         self.check_args_post_subst(callee, args, &arg_tys, &params, &inst);
+        // TY4b: every `where`-predicate of the callee, evaluated against the
+        // now-closed instantiation. Runs after `close_var_chains` so each
+        // constrained `Var` reads its final concrete (or symbolic-caller-`Var`)
+        // binding (`docs/impl/type-system/TY4-constraints-and-coherence.md#pass-ordering-with-ty3`).
+        let env = crate::predicate_check::PredicateEnv {
+            coherence: self.coherence,
+            caller_generics: self.caller_generics,
+            caller_predicates: self.caller_predicates,
+            interner: self.interner,
+        };
+        crate::predicate_check::check_call_predicates(
+            &env,
+            sig,
+            &inst,
+            fn_id,
+            call_span,
+            self.diagnostics,
+        );
 
         inst.apply(&ret_template)
     }
@@ -570,6 +588,13 @@ impl Walker<'_> {
     /// Emit one **E0706** per fresh type-variable left unbound after every
     /// source ran and `Var → Var` chains were closed. The secondary span
     /// points at the binder's declaration in the callee header.
+    ///
+    /// A slot whose closed binding is one of the **enclosing fn's own** type
+    /// parameters is *not* unbound — it is pinned symbolically to the caller's
+    /// `T` (the hypothesis-discharge case, `docs/impl/type-system/TY4-constraints-and-coherence.md#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body`).
+    /// TY3 alone flags it because the chain bottomed out at a `Var`; `TY4b` knows
+    /// that `Var` is determined, so the call types and [`Self::check_predicates`]
+    /// discharges its bounds against the caller's `where`-clause.
     fn report_generic_unbound(
         &mut self,
         sig: &FnSignature,
@@ -578,6 +603,11 @@ impl Walker<'_> {
         call_span: Span,
     ) {
         for var in inst.unbound() {
+            if let Some(Ty::Var(endpoint)) = inst.binding_of(var)
+                && self.caller_generics.iter().any(|p| p.var == endpoint)
+            {
+                continue;
+            }
             let (param_name, param_decl_span) = self.type_param_name_and_span(sig, inst, var);
             let callee_name = self
                 .interner
@@ -743,43 +773,4 @@ impl Walker<'_> {
         let _ = lift_type_ref; // keep the dependency live for the impl
         None
     }
-}
-
-/// A residual `Var` in the post-substitution parameter type is replaced by
-/// `Unknown` so the `assignable` short-circuit suppresses the E0702 cascade
-/// — the E0706 already named the slot that could not be pinned. Composites
-/// are walked, so a `List<?A>` against `List<Int>` softens to `List<Unknown>`
-/// (which collapses to `Unknown` per the absorbing rule) rather than firing
-/// a misleading "expected `?` found `Int`" diagnostic.
-fn soften_unbound(ty: &Ty) -> Ty {
-    match ty {
-        Ty::Var(_) => Ty::Unknown,
-        Ty::Nominal { id, args } => {
-            let new_args: Vec<Ty> = args.iter().map(soften_unbound).collect();
-            Ty::nominal(*id, new_args)
-        }
-        Ty::Fn { params, ret } => {
-            let new_params: Vec<Ty> = params.iter().map(soften_unbound).collect();
-            Ty::func(new_params, soften_unbound(ret))
-        }
-        Ty::Union(members) => {
-            let new_members: Vec<Ty> = members.iter().map(soften_unbound).collect();
-            Ty::union(new_members)
-        }
-        other => other.clone(),
-    }
-}
-
-/// Find the [`LocalId`] whose name-span equals `span`. Mirrors the lookup the
-/// lowering pass uses for `let` binders.
-fn local_for_span(locals: &[LocalData], span: Span) -> Option<LocalId> {
-    locals
-        .iter()
-        .position(|l| l.span == span)
-        .map(|i| LocalId(u32::try_from(i).expect("ck_types: LocalId fits in u32")))
-}
-
-/// `display` is re-exported for the diagnostics module's templated messages.
-pub(crate) fn render_ty(ty: &Ty, interner: &ck_hir::Interner) -> String {
-    format!("{}", display(ty, interner))
 }

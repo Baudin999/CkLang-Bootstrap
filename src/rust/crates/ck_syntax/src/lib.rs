@@ -32,11 +32,13 @@ mod type_decls;
 pub use type_decls::{NewtypeDecl, TypeAliasDecl, TypeParam, generic_params};
 
 mod bodies;
+mod where_clause;
 pub use bodies::{
     Block, CallExpr, CatchStmt, ConsPattern, Expr, FieldPattern, ForStmt, IdentPattern, LambdaExpr,
     LambdaParam, LetStmt, ListPattern, LiteralExpr, MatchArm, MatchExpr, Param, ParenExpr, Pat,
     PathExpr, RestPattern, TypeAssertPattern, TypeRef, child_nodes, classify_expr, classify_pat,
 };
+pub use where_clause::WherePredicate;
 
 use ck_lex::Token;
 // `SyntaxKind` (lexer token kinds + parser node kinds) is part of the syntax

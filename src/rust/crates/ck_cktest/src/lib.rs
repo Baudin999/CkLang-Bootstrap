@@ -431,10 +431,10 @@ fn typecheck_pages(
         &linked.modules,
         interner,
     );
-    // TY4a: the project-global coherence table is front-loaded like the
-    // signature lift. Its only diagnostic today is E0709 (duplicate impl); the
-    // table itself feeds TY4b's predicate checks once those land.
-    let (_coherence, coherence_diags) = build_coherence_table(
+    // TY4a builds the project-global coherence table (front-loaded like the
+    // signature lift); E0709 fires here on a duplicate impl. TY4b then consults
+    // the table at each generic call site to decide `T is Trait` predicates.
+    let (coherence, coherence_diags) = build_coherence_table(
         parsed.iter().map(|(idx, tree)| {
             let module = linked.file_modules[*idx];
             ParsedModule {
@@ -462,6 +462,7 @@ fn typecheck_pages(
             scope,
             resolved,
             &signatures,
+            &coherence,
             interner,
         );
         render_diags(&typecheck.diagnostics, test, diagnostics);
