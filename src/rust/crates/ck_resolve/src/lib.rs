@@ -55,11 +55,12 @@ mod test_blocks;
 
 use ck_diag::Diagnostic;
 use ck_hir::{
-    ActorData, Conflict, ConstData, DataInfo, FnData, FnKind, Interner, ItemRef, ModuleData,
-    ModuleScope, Symbol, SymbolEntry, TypeData, TypeId, VariantInfo, Visibility,
+    ActorData, Conflict, ConstData, DataInfo, FnData, FnKind, GenericParamDecl, Interner, ItemRef,
+    ModuleData, ModuleScope, ParamKind, Symbol, SymbolEntry, TypeData, TypeId, VariantInfo,
+    Visibility,
 };
 use ck_span::Span;
-use ck_syntax::{DataDecl, DeclHead, ModuleHeader, SyntaxChild, SyntaxNode};
+use ck_syntax::{DataDecl, DeclHead, ModuleHeader, SyntaxChild, SyntaxNode, TypeParam};
 
 /// The result of collecting one module: its symbol table plus any diagnostics
 /// raised while building it. The module's own handle is reachable via
@@ -199,8 +200,26 @@ fn alloc_item(
     interner: &mut Interner,
 ) -> ItemRef {
     match head {
+        // `record` generic parameters are not collected yet — records carry no
+        // bounded-collection value parameters this slice targets, and did not
+        // register params before it. The TY4 field-access slice adds them.
         DeclHead::Record(_) => ItemRef::Type(interner.alloc_type(TypeData { name, span })),
         DeclHead::Data(d) => ItemRef::Type(alloc_data_type(*d, name, span, src, interner)),
+        DeclHead::Newtype(d) => {
+            let id = interner.alloc_type(TypeData { name, span });
+            register_generic_params(id, d.generic_params(), src, interner);
+            ItemRef::Type(id)
+        }
+        DeclHead::TypeAlias(d) => {
+            // `type` lowers to a `TypeId` + namespace entry so the name
+            // resolves and dedups (E0304). Its generic parameters are
+            // recorded uniformly. Transparent substitution of the alias
+            // target is a documented follow-up (see the TY value-parameter
+            // doc) — it needs the lift to reach the target's `TypeRef`.
+            let id = interner.alloc_type(TypeData { name, span });
+            register_generic_params(id, d.generic_params(), src, interner);
+            ItemRef::Type(id)
+        }
         DeclHead::Fn(_) => ItemRef::Fn(interner.alloc_fn(FnData {
             name,
             span,
@@ -230,11 +249,8 @@ fn alloc_data_type(
     interner: &mut Interner,
 ) -> TypeId {
     let parent = interner.alloc_type(TypeData { name, span });
+    register_generic_params(parent, decl.generic_params(), src, interner);
     let parent_text = interner.resolve(name).to_owned();
-    let generic_params: Vec<Symbol> = decl
-        .generic_param_names()
-        .map(|tok| interner.intern(tok.text(src)))
-        .collect();
     let mut variants: Vec<VariantInfo> = Vec::new();
     for variant in decl.variants() {
         let Some(var_name) = variant.name() else {
@@ -254,14 +270,38 @@ fn alloc_data_type(
             payload_arity: variant.payload_arity(),
         });
     }
-    interner.register_data(
-        parent,
-        DataInfo {
-            generic_params,
-            variants,
-        },
-    );
+    interner.register_data(parent, DataInfo { variants });
     parent
+}
+
+/// Lower a type declaration's [`TypeParam`]s into [`GenericParamDecl`]s and
+/// register them under `id`. A bare binder is a type parameter; an annotated
+/// binder (`size: Size`) is a value parameter carrying its declared type's head
+/// name (resolved later by the type lift). Registers nothing for a non-generic
+/// declaration so the `generic_params` table stays sparse.
+fn register_generic_params(
+    id: TypeId,
+    params: Vec<TypeParam<'_>>,
+    src: &str,
+    interner: &mut Interner,
+) {
+    if params.is_empty() {
+        return;
+    }
+    let decls: Vec<GenericParamDecl> = params
+        .into_iter()
+        .map(|p| {
+            let name = interner.intern(p.name().text(src));
+            let kind = match p.annotation_head() {
+                Some(head) => ParamKind::Value {
+                    ty: interner.intern(head.text(src)),
+                },
+                None => ParamKind::Type,
+            };
+            GenericParamDecl { name, kind }
+        })
+        .collect();
+    interner.register_type_params(id, decls);
 }
 
 /// Build the E0304 diagnostic: a primary error on the duplicate declaration

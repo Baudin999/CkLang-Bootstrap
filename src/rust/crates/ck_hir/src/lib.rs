@@ -168,12 +168,36 @@ pub struct ActorData {
 /// surface text `Maybe<Int>` refers to.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct DataInfo {
-    /// Generic-parameter binder names, in source order. `Maybe<T>` records
-    /// one entry for `T`; `data Color { Red, Green }` is empty.
-    pub generic_params: Vec<Symbol>,
     /// Variants in source order. Each is a separate record reachable both
     /// directly (`Maybe::None`) and through the parent union (`Maybe<Int>`).
+    ///
+    /// Generic parameters are **not** stored here — they live in the uniform
+    /// per-type [`Interner::generic_params`] table, which every type-declaration
+    /// kind (`record` / `data` / `newtype` / `type`) populates the same way.
     pub variants: Vec<VariantInfo>,
+}
+
+/// One generic parameter of a type declaration, with its **kind**: a list
+/// `<T, size: Size>` mixes an ordinary type parameter and a named lowercase
+/// **value** parameter (Q4 lock — `docs/types.md`). The kind tells the type
+/// lift whether a use-site argument is a type (`Int`) or a value (`12`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GenericParamDecl {
+    pub name: Symbol,
+    pub kind: ParamKind,
+}
+
+/// The kind of a [`GenericParamDecl`]. A value parameter's declared type is
+/// stored by **name** (`Size`), not [`TypeId`]: item collection is a single
+/// pass (the annotation may name a type allocated later), so resolution is
+/// deferred to the type lift, which runs against the complete module scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParamKind {
+    /// An ordinary type parameter (`T`).
+    Type,
+    /// A named lowercase value parameter (`size: Size`); `ty` is its declared
+    /// type's head name.
+    Value { ty: Symbol },
 }
 
 /// One variant of a `data` declaration: its local name (`None` — the unqualified
@@ -224,6 +248,10 @@ pub struct Interner {
     /// alongside [`Self::data_info`] so the type lift can detect "this `Ty`
     /// names a variant" in one read without scanning the `data_info` arena.
     variant_parent: HashMap<TypeId, TypeId>,
+    /// Per-type generic parameters (with kinds), keyed by [`TypeId`]. Populated
+    /// by N1 for every type-declaration kind; the uniform home the type lift
+    /// reads to instantiate both type and value arguments.
+    type_params: HashMap<TypeId, Vec<GenericParamDecl>>,
 }
 
 impl Interner {
@@ -416,6 +444,23 @@ impl Interner {
     #[must_use]
     pub fn variant_parent(&self, variant: TypeId) -> Option<TypeId> {
         self.variant_parent.get(&variant).copied()
+    }
+
+    /// Register the generic parameters (with kinds) of a type declaration,
+    /// once per generic type during N1 collection.
+    ///
+    /// # Panics
+    /// Panics if `id` already has parameters registered (a double walk).
+    pub fn register_type_params(&mut self, id: TypeId, params: Vec<GenericParamDecl>) {
+        let prev = self.type_params.insert(id, params);
+        assert!(prev.is_none(), "ck_hir: generic params already for {id:?}");
+    }
+
+    /// The generic parameters (with kinds) of `id`, in declaration order.
+    /// Empty for a non-generic or uncollected type.
+    #[must_use]
+    pub fn generic_params(&self, id: TypeId) -> &[GenericParamDecl] {
+        self.type_params.get(&id).map_or(&[], Vec::as_slice)
     }
 }
 

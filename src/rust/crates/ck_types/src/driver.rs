@@ -76,7 +76,11 @@ pub fn type_check_module(
             // the cursor stays correct as long as a fixture does not mix actors
             // with fns. A later slice (TY2-actor-extension) lands the per-slot
             // pairing.
-            DeclHead::Record(_) | DeclHead::Data(_) | DeclHead::Actor(_) => {}
+            DeclHead::Record(_)
+            | DeclHead::Data(_)
+            | DeclHead::Actor(_)
+            | DeclHead::Newtype(_)
+            | DeclHead::TypeAlias(_) => {}
         }
     }
 

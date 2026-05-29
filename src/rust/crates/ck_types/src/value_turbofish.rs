@@ -57,9 +57,7 @@ pub(crate) fn synth_variant_ref(
     let Some(parent) = interner.variant_parent(vid) else {
         return Ty::nominal(vid, Vec::new());
     };
-    let parent_generic_count = interner
-        .data_info(parent)
-        .map_or(0, |info| info.generic_params.len());
+    let parent_generic_count = interner.generic_params(parent).len();
     let arg_refs: Vec<TypeRef<'_>> = turbofish_type_refs(turbofish_cst).collect();
     if arg_refs.len() != parent_generic_count {
         let parent_name = interner.resolve(interner.type_data(parent).name).to_owned();

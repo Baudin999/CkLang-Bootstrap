@@ -21,6 +21,7 @@
 //! with no name — the parser already emitted a diagnostic) has no such token,
 //! so [`name`](DeclHead::name) returns `None` and the resolver skips it.
 
+use crate::type_decls::{NewtypeDecl, TypeAliasDecl};
 use crate::{SyntaxChild, SyntaxNode};
 use ck_lex::SyntaxKind;
 use ck_span::Span;
@@ -90,6 +91,12 @@ pub enum DeclHead<'a> {
     /// resolved against the per-actor item scope by [`crate::ast::ActorDecl`]'s
     /// accessors.
     Actor(ActorDecl<'a>),
+    /// A `newtype Name<…> composes …` opaque primitive (Q4 carve-up); accessors
+    /// in [`crate::type_decls`].
+    Newtype(NewtypeDecl<'a>),
+    /// A `type Name<…> = TypeExpr` transparent alias (Q4 carve-up); accessors in
+    /// [`crate::type_decls`].
+    TypeAlias(TypeAliasDecl<'a>),
 }
 
 impl<'a> DeclHead<'a> {
@@ -105,6 +112,8 @@ impl<'a> DeclHead<'a> {
             SyntaxKind::ConstDecl => Some(Self::Const(ConstDecl(node))),
             SyntaxKind::TestDecl => Some(Self::Test(TestDecl(node))),
             SyntaxKind::ActorDecl => Some(Self::Actor(ActorDecl(node))),
+            SyntaxKind::NewtypeDecl => Some(Self::Newtype(NewtypeDecl::new(node))),
+            SyntaxKind::TypeAliasDecl => Some(Self::TypeAlias(TypeAliasDecl::new(node))),
             _ => None,
         }
     }
@@ -121,6 +130,8 @@ impl<'a> DeclHead<'a> {
             Self::Const(d) => d.name(),
             Self::Test(d) => d.name(),
             Self::Actor(d) => d.name(),
+            Self::Newtype(d) => d.name(),
+            Self::TypeAlias(d) => d.name(),
         }
     }
 }

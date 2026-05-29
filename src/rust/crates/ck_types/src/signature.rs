@@ -156,7 +156,9 @@ pub fn lift_signatures<'a>(
                 DeclHead::Record(_)
                 | DeclHead::Data(_)
                 | DeclHead::Const(_)
-                | DeclHead::Actor(_) => {}
+                | DeclHead::Actor(_)
+                | DeclHead::Newtype(_)
+                | DeclHead::TypeAlias(_) => {}
             }
         }
     }

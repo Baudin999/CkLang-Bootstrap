@@ -207,8 +207,11 @@ fn resolve_decl_head(
                 diagnostics,
             );
         }
-        // Records and `data` declarations have no resolvable body.
-        DeclHead::Record(_) | DeclHead::Data(_) => {}
+        // Type declarations with no resolvable body: `record` / `data` /
+        // `newtype` (opaque) / `type` (an alias target is a type position, not
+        // a value body). Their generic params and shapes are collected at N1.
+        DeclHead::Record(_) | DeclHead::Data(_) | DeclHead::Newtype(_) | DeclHead::TypeAlias(_) => {
+        }
     }
 }
 

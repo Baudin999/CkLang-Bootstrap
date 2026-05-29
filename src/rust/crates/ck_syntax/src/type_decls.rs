@@ -1,0 +1,198 @@
+//! Accessors for the `newtype` and `type` declaration heads (Q4 carve-up,
+//! 2026-05-29 — `docs/types.md` · "Five type-declaration keywords") plus the
+//! shared **generic-parameter** projection every type declaration uses.
+//!
+//! Separated from [`crate::ast`] (the cross-decl name / `from_node` shape) and
+//! [`crate::data_variants`] (the `data` variant walk) so each declaration
+//! family's body projection lives next to its consumers — here, the resolver's
+//! type-decl lowering and the type-stage lift.
+//!
+//! A generic-parameter list `<T, size: Size>` mixes two kinds in one syntactic
+//! slot: an ordinary **type parameter** (`T`, a bare binder) and a **named
+//! lowercase value parameter** (`size: Size`, a binder with a `: TypeExpr`
+//! annotation). The annotation is what fixes the kind — the parser appends it
+//! as a sibling node so the binder Ident stays a direct child
+//! (`crate::Parser::parse_generic_params`). [`TypeParam`] carries both, and
+//! [`generic_params`] pairs each binder with its following annotation, if any.
+
+use ck_lex::SyntaxKind;
+
+use crate::ast::{DataDecl, NameToken, first_ident_token};
+use crate::bodies::TypeRef;
+use crate::{SyntaxChild, SyntaxNode};
+
+/// A `newtype Name<…> composes …` declaration head (Q4 carve-up): an opaque
+/// primitive type. Lives in the module's flat top-level namespace like a
+/// `record` / `data`.
+#[derive(Debug, Clone, Copy)]
+pub struct NewtypeDecl<'a>(&'a SyntaxNode);
+
+/// A `type Name<…> = TypeExpr` transparent alias declaration head (Q4 carve-up).
+#[derive(Debug, Clone, Copy)]
+pub struct TypeAliasDecl<'a>(&'a SyntaxNode);
+
+impl<'a> NewtypeDecl<'a> {
+    pub(crate) const fn new(node: &'a SyntaxNode) -> Self {
+        Self(node)
+    }
+    const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
+    /// The declared name token (first direct `Ident`), or `None` if malformed.
+    #[must_use]
+    pub fn name(self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+}
+
+impl<'a> TypeAliasDecl<'a> {
+    pub(crate) const fn new(node: &'a SyntaxNode) -> Self {
+        Self(node)
+    }
+    const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
+    /// The declared name token (first direct `Ident`), or `None` if malformed.
+    #[must_use]
+    pub fn name(self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+}
+
+/// One generic-parameter binder of a type declaration: its name token and, for
+/// a named lowercase value parameter, its `: TypeExpr` annotation. A bare
+/// binder (no annotation) is a **type parameter**; an annotated binder is a
+/// **value parameter** whose annotation names the value's declared type.
+#[derive(Debug, Clone, Copy)]
+pub struct TypeParam<'a> {
+    name: NameToken,
+    annotation: Option<&'a SyntaxNode>,
+}
+
+impl<'a> TypeParam<'a> {
+    /// The binder's name token (`T`, `size`).
+    #[must_use]
+    pub const fn name(self) -> NameToken {
+        self.name
+    }
+
+    /// The `: TypeExpr` annotation, if this is a named lowercase value
+    /// parameter. `None` for an ordinary type parameter. A `Some` is the
+    /// declared type of the value the parameter pins (`Size` in `size: Size`).
+    #[must_use]
+    pub fn annotation(self) -> Option<TypeRef<'a>> {
+        self.annotation.and_then(TypeRef::from_node)
+    }
+
+    /// The **head identifier** of this parameter's value-type annotation
+    /// (`Size` in `size: Size`, `String` in `size: String<12>`), or `None` for
+    /// a type parameter (no annotation). The resolver interns this to record
+    /// the value parameter's declared-type name in [`crate`]-external
+    /// `GenericParamDecl`; the type lift resolves the name against module scope.
+    #[must_use]
+    pub fn annotation_head(self) -> Option<NameToken> {
+        self.annotation.and_then(first_ident_deep)
+    }
+}
+
+/// The first `Ident` token anywhere in `node`'s subtree, in pre-order. Used to
+/// read a value-parameter annotation's head name (`Size` from the `TypeExpr`
+/// wrapping a `TypePath`). A bare value-type annotation is a single-segment
+/// path, so the first `Ident` is its head.
+fn first_ident_deep(node: &SyntaxNode) -> Option<NameToken> {
+    for child in &node.children {
+        match child {
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+                return Some(NameToken { span: t.span });
+            }
+            SyntaxChild::Node(n) => {
+                if let Some(found) = first_ident_deep(n.as_ref()) {
+                    return Some(found);
+                }
+            }
+            SyntaxChild::Token(_) => {}
+        }
+    }
+    None
+}
+
+/// The generic-parameter binders of a type declaration node, in source order.
+/// Empty when the declaration has no `<…>` list. Each binder pairs with the
+/// `TypeExpr` annotation that immediately follows it inside the
+/// [`GenericParams`](SyntaxKind::GenericParams) node, so a named lowercase
+/// value parameter (`size: Size`) reads its declared type and a bare type
+/// parameter (`T`) reads `None`.
+#[must_use]
+pub fn generic_params(decl_node: &SyntaxNode) -> Vec<TypeParam<'_>> {
+    let Some(list) = decl_node.children.iter().find_map(|child| match child {
+        SyntaxChild::Node(n) if n.kind == SyntaxKind::GenericParams => Some(n.as_ref()),
+        _ => None,
+    }) else {
+        return Vec::new();
+    };
+    let mut params: Vec<TypeParam<'_>> = Vec::new();
+    for child in &list.children {
+        match child {
+            // A binder Ident opens a new parameter (annotation filled by a
+            // following TypeExpr, if any).
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => params.push(TypeParam {
+                name: NameToken { span: t.span },
+                annotation: None,
+            }),
+            // A `TypeExpr` / `UnionType` node is the `: TypeExpr` annotation of
+            // the most recent binder — it makes that binder a value parameter.
+            SyntaxChild::Node(n)
+                if matches!(n.kind, SyntaxKind::TypeExpr | SyntaxKind::UnionType) =>
+            {
+                if let Some(last) = params.last_mut() {
+                    last.annotation = Some(n.as_ref());
+                }
+            }
+            _ => {}
+        }
+    }
+    params
+}
+
+impl<'a> DataDecl<'a> {
+    /// The data type's generic parameters (with kinds), in source order.
+    /// Supersedes the names-only [`Self::generic_param_names`] for consumers
+    /// that need the type/value kind split.
+    #[must_use]
+    pub fn generic_params(self) -> Vec<TypeParam<'a>> {
+        generic_params(self.node())
+    }
+}
+
+impl<'a> NewtypeDecl<'a> {
+    /// The newtype's generic parameters, in source order (`<T, size: Size>`).
+    #[must_use]
+    pub fn generic_params(self) -> Vec<TypeParam<'a>> {
+        generic_params(self.node())
+    }
+}
+
+impl<'a> TypeAliasDecl<'a> {
+    /// The alias's generic parameters, in source order (`type Result<T> = …`).
+    #[must_use]
+    pub fn generic_params(self) -> Vec<TypeParam<'a>> {
+        generic_params(self.node())
+    }
+
+    /// The alias's target type — the `TypeExpr` / `UnionType` after `=`
+    /// (`u64` in `type Id = u64`, `T or Error` in `type Result<T> = T or
+    /// Error`). `None` for a malformed alias with no target (the parser
+    /// already emitted E0116 / E0019). The generic-parameter list is a
+    /// separate node, so the target is the first direct type-reference child.
+    #[must_use]
+    pub fn target(self) -> Option<TypeRef<'a>> {
+        self.node().children.iter().find_map(|child| match child {
+            SyntaxChild::Node(n)
+                if matches!(n.kind, SyntaxKind::TypeExpr | SyntaxKind::UnionType) =>
+            {
+                TypeRef::from_node(n.as_ref())
+            }
+            _ => None,
+        })
+    }
+}

@@ -28,6 +28,9 @@ pub use ast::{
 mod data_variants;
 pub use data_variants::DataVariant;
 
+mod type_decls;
+pub use type_decls::{NewtypeDecl, TypeAliasDecl, TypeParam, generic_params};
+
 mod bodies;
 pub use bodies::{
     Block, CallExpr, CatchStmt, ConsPattern, Expr, FieldPattern, ForStmt, IdentPattern, LambdaExpr,
