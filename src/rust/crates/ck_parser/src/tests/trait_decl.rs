@@ -155,3 +155,65 @@ fn trait_tree_is_byte_complete() {
     let covered = covered_bytes(&out.tree);
     assert_eq!(covered, src.len());
 }
+
+/// Helper: count direct children of `trait` decl `t` that are `kind`.
+fn count_children(t: &ck_syntax::SyntaxNode, kind: SyntaxKind) -> usize {
+    t.children
+        .iter()
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == kind))
+        .count()
+}
+
+#[test]
+fn trait_body_field_parses_cleanly() {
+    // A field-only trait — the `Error` / `Identified` shape (no type
+    // parameter, no methods): a body field is a `RecordField` slot.
+    let out = parse_str("mod M\ntrait Identified {\n  id: u64\n}\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let t = find_first(&out.tree, SyntaxKind::TraitDecl).expect("TraitDecl");
+    assert_eq!(count_children(t, SyntaxKind::RecordField), 1);
+    assert_eq!(count_children(t, SyntaxKind::TraitMethod), 0);
+    // The field reuses the record-field shape: Ident name + TypeExpr type.
+    let field = find_first(t, SyntaxKind::RecordField).expect("RecordField");
+    assert!(find_first(field, SyntaxKind::TypeExpr).is_some());
+}
+
+#[test]
+fn trait_fields_and_methods_interleave() {
+    let out = parse_str(
+        "mod M\ntrait Sized<T> {\n  size: Size\n  fn size_of(c: T) -> Size\n  unit: Bool\n}\n",
+    );
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let t = find_first(&out.tree, SyntaxKind::TraitDecl).expect("TraitDecl");
+    assert_eq!(count_children(t, SyntaxKind::RecordField), 2);
+    assert_eq!(count_children(t, SyntaxKind::TraitMethod), 1);
+}
+
+#[test]
+fn trait_with_fields_is_byte_complete() {
+    let src = "mod M\ntrait Timestamped {\n  at: Instant\n  fn touch(t: Instant) -> Unit\n}\n";
+    let out = parse_str(src);
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    assert_eq!(covered_bytes(&out.tree), src.len());
+}
+
+#[test]
+fn trait_field_missing_colon_emits_e0018() {
+    // A field's `:` is mandatory — the same E0018 a record field fires,
+    // since trait fields reuse `parse_record_field`.
+    let out = parse_str("mod M\ntrait Bad {\n  id u64\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0018"), "codes={codes:?}");
+}

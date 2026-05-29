@@ -142,3 +142,41 @@ fn malformed_decl_without_name_returns_none() {
     let decl = DeclHead::from_node(first_decl(&root)).expect("FnDecl");
     assert!(decl.name().is_none());
 }
+
+/// Build `trait Identified { id: u64 }` — a field-only trait body whose lone
+/// field is the shared `RecordField` node (Ident name + `TypeExpr` type).
+fn trait_with_one_field() -> SyntaxNode {
+    let mut b = SyntaxBuilder::new(FileId(0));
+    b.start_node(SyntaxKind::SourceFile);
+    b.start_node(SyntaxKind::TraitDecl);
+    b.token(tok(SyntaxKind::Trait, 0, 5));
+    b.token(tok(SyntaxKind::Ident, 6, 16)); // "Identified" — the trait name
+    b.start_node(SyntaxKind::RecordField);
+    b.token(tok(SyntaxKind::Ident, 19, 21)); // "id" — the field name
+    b.token(tok(SyntaxKind::Colon, 21, 22));
+    b.start_node(SyntaxKind::TypeExpr);
+    b.start_node(SyntaxKind::TypePath);
+    b.token(tok(SyntaxKind::Ident, 23, 26)); // "u64"
+    b.finish_node();
+    b.finish_node();
+    b.finish_node(); // RecordField
+    b.finish_node(); // TraitDecl
+    b.finish_root()
+}
+
+#[test]
+fn trait_decl_projects_its_body_fields() {
+    let root = trait_with_one_field();
+    let DeclHead::Trait(t) = DeclHead::from_node(first_decl(&root)).expect("TraitDecl") else {
+        panic!("expected a TraitDecl");
+    };
+    // The trait name is the first direct Ident, not the field name.
+    let src = "trait Identified { id: u64 }";
+    assert_eq!(t.name().expect("name").text(src), "Identified");
+    // fields() yields the one body field, with its name and type readable
+    // through the shared RecordField projection.
+    let fields: Vec<_> = t.fields().collect();
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields[0].name().expect("field name").text(src), "id");
+    assert!(fields[0].ty().is_some(), "field type projects");
+}

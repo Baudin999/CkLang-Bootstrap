@@ -22,7 +22,7 @@
 //! so [`name`](DeclHead::name) returns `None` and the resolver skips it.
 
 use crate::type_decls::{NewtypeDecl, TypeAliasDecl};
-use crate::{SyntaxChild, SyntaxNode};
+use crate::{SyntaxChild, SyntaxNode, TypeRef};
 use ck_lex::SyntaxKind;
 use ck_span::Span;
 
@@ -180,10 +180,56 @@ decl_wrapper!(/// A `fn name(...) { ... }` declaration head.
     FnDecl);
 decl_wrapper!(/// A `const NAME: T = expr;` declaration head.
     ConstDecl);
-decl_wrapper!(/// A `trait Name { ... }` declaration head. The name token (the first
-    /// direct `Ident`, right after the `trait` keyword) is all slice `TY4a` reads;
-    /// the trait method / field set is projected by a later trait-field slice.
+decl_wrapper!(/// A `trait Name { ... }` declaration head. Beyond [`TraitDecl::name`],
+    /// the trait body's **fields** project via [`TraitDecl::fields`] — the
+    /// trait-field slice's surface, the field set `TY4c` collects and the
+    /// `where E is Error { e.hint }` access lookup reads
+    /// (`docs/traits.md#trait-fields`). Method signatures are not projected
+    /// here yet; method-call sugar (`TY5`) grows that accessor.
     TraitDecl);
+
+impl<'a> TraitDecl<'a> {
+    /// The trait's body **fields**, in source order — each a
+    /// [`SyntaxKind::RecordField`] slot (`id: u64`), the same node a `record`
+    /// body emits. A method-only trait (or an empty body) yields none. The
+    /// field set a type takes on via `composes Tr` and the `e.hint`-style
+    /// trait-bound field access both read this projection
+    /// (`docs/traits.md#trait-fields`).
+    pub fn fields(&self) -> impl Iterator<Item = RecordField<'a>> {
+        child_nodes(self.0).filter_map(RecordField::from_node)
+    }
+}
+
+/// One `name: TypeExpr` field slot — a [`SyntaxKind::RecordField`]. The **one**
+/// projection shared by a `record` body field, a named-`data`-variant payload
+/// field, and a `trait` body field (`docs/traits.md#trait-fields`), so every
+/// consumer reads a field's name and type through one accessor pair regardless
+/// of which declaration carries it. An optional `= default` value is not parsed
+/// yet (deferred with the record-field default), so no `value()` accessor exists.
+#[derive(Debug, Clone, Copy)]
+pub struct RecordField<'a>(&'a SyntaxNode);
+
+impl<'a> RecordField<'a> {
+    /// View `node` as a record/trait field, or `None` for a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::RecordField).then_some(Self(node))
+    }
+
+    /// The field's name token (first direct `Ident`), or `None` if malformed.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+
+    /// The field's declared type — the [`TypeRef`] after the mandatory `:`.
+    /// `None` only on a malformed field the parser already diagnosed
+    /// (`E0018` / `E0019`). The type-stage field-set lift consumes this.
+    #[must_use]
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        child_nodes(self.0).find_map(TypeRef::from_node)
+    }
+}
 
 /// An `impl Trait<Type, …> { FnDecl* }` block. Unlike the other declaration
 /// heads it is **anonymous** — it names no item — so it carries no `name()`;

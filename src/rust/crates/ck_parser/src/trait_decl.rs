@@ -3,12 +3,20 @@
 //! The grammar (locked in `docs/traits.md`) is
 //!
 //! ```text
-//! trait Name <Generics>? { TraitMethod* }
+//! trait Name <Generics>? <Composes>? { (TraitMethod | RecordField)* }
 //! TraitMethod = fn Name <Generics>? ( Params ) ReturnType? EffectClause?
 //! ```
 //!
-//! A trait body holds only method signatures — no default bodies, no
-//! associated types, no associated constants. The trait-method node
+//! A trait body holds method signatures **and** field declarations — the
+//! Scala-trait / Swift-protocol-property style (`docs/traits.md#trait-fields`):
+//! a body field `id: u64` contributes a same-named field to every value of an
+//! implementing type. Fields and methods interleave freely. A field is one
+//! `name: TypeExpr` slot, parsed by the **shared** [`SyntaxKind::RecordField`]
+//! production (`parse_record_field`) — the same node a `record` body and a
+//! named-variant payload use — so every consumer walks fields with one CST
+//! projection. An optional `= default` on a field is deferred with the
+//! record-field default. No default method bodies, associated types, or
+//! associated constants. The trait-method node
 //! intentionally does *not* carry a [`SyntaxKind::Block`] child; the
 //! body absence is part of the grammar, not a parse error.
 //!
@@ -73,6 +81,15 @@ impl Parser {
                 self.parse_trait_method();
                 continue;
             }
+            if self.at(SyntaxKind::Ident) {
+                // A body field (`id: u64`). Reuse the record-field production
+                // verbatim so a trait field, a record field, and a named-variant
+                // payload field all project as one `RecordField` node
+                // (`docs/traits.md#trait-fields`). The leading `Ident` is the
+                // field name, validated here exactly as `parse_record_body` does.
+                self.parse_record_field();
+                continue;
+            }
             if self.at(SyntaxKind::LBrace) {
                 // Stray inner block — almost certainly a user who wrote a
                 // method *body* inside a trait. Brace-balance through it
@@ -80,7 +97,7 @@ impl Parser {
                 // mistake the matching `}` for its own close. Without
                 // this, a single misplaced `{}` would cascade into an
                 // E0039 ("unterminated trait body") for the wrong reason.
-                self.emit_error_at_cursor("E0040", "expected `fn` to start a trait method, or `}`");
+                self.emit_error_at_cursor("E0040", "expected `fn`, a field name, or `}`");
                 self.builder.start_node(SyntaxKind::Error);
                 self.skip_brace_balanced();
                 self.builder.finish_node();
@@ -93,7 +110,7 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0040",
-                "expected `fn` to start a trait method, or `}`",
+                "expected `fn`, a field name, or `}`",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);
