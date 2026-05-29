@@ -32,7 +32,7 @@ fn cktest_fixtures_match_goldens() {
     let fixtures = collect_fixtures(&tests_root);
     assert!(
         !fixtures.is_empty(),
-        "no .cktest fixtures under {tests_root:?}; add one in tests/lex/, tests/parse/, etc."
+        "no .cktest fixtures under {tests_root:?}; add one in tests/lex/, tests/parser/, etc."
     );
 
     let mut failures = Vec::new();

@@ -21,7 +21,7 @@ A `.cktest` file carries two independent ways to state an expectation, and the r
 | `# expected: <kind>` | a byte-stable golden snapshot of a stage's output | render the stage, compare bytes (or bless) | shipped |
 | `# tests` | CkLang `test fn`s using `Testing::trap` + `Assert::*` | evaluate each `test fn` through the executor; reconcile | T1 onward |
 
-These are **additive**. A fixture may have only snapshots (every fixture in `tests/lex`, `tests/parse`, `tests/resolve` today), only a `# tests` block, or both during migration. The on-disk format never breaks: [compiler-level-testing.md](../../compiler-level-testing.md) commits that `# expected:` is a v0 affordance and `# tests` is its structural successor, and a fixture migrates one expectation at a time. The migration lever is [T2](T2-diagnostic-traps-and-migration.md) (diagnostic traps); see [validators.md](validators.md) for why a migrated fixture is *stronger* than the snapshot it replaces.
+These are **additive**. A fixture may have only snapshots (every fixture in `tests/lex`, `tests/parser`, `tests/resolve` today), only a `# tests` block, or both during migration. The on-disk format never breaks: [compiler-level-testing.md](../../compiler-level-testing.md) commits that `# expected:` is a v0 affordance and `# tests` is its structural successor, and a fixture migrates one expectation at a time. The migration lever is [T2](T2-diagnostic-traps-and-migration.md) (diagnostic traps); see [validators.md](validators.md) for why a migrated fixture is *stronger* than the snapshot it replaces.
 
 ## The evaluation loop
 
