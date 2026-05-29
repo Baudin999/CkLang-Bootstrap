@@ -45,6 +45,30 @@ Contributed fields are read as plain value members on the implementing value (`v
 
 A field-only trait such as `Error` declares **no type parameter** — there are no method signatures to range a `T` over; the `composes` clause alone ties it to each implementing type.
 
+### Named lowercase parameters — fields with type identity
+
+A lowercase parameter on a trait declaration (or on a `newtype` / `record`) contributes a field of the same name to every value of an implementing type — and, unlike a body field, **participates in type identity** (locked 2026-05-29):
+
+```
+type Size = u8
+
+trait Sized<size: Size> {                  // every implementing value carries `c.size : Size`
+  size_of(c) -> Size                       //   and Sized<12> ≠ Sized<13> as bounds
+}
+
+newtype String<size: u8>                   // every String value carries `s.size : u8`
+newtype Role<tag: String<12>>              // every Role value carries `r.tag : String<12>`
+```
+
+Body fields and parameter fields are different jobs:
+
+| Form          | Example                              | Type identity? | Set when?                |
+|---------------|--------------------------------------|----------------|--------------------------|
+| Body field    | `trait Identified { id: u64 }`       | no             | at runtime construction  |
+| Parameter field | `trait Sized<size: Size>`          | yes            | pinned at instantiation  |
+
+So `trait Identified { id: u64 }` and `trait Sized<size: Size>` do *not* overlap — pick the body form when the value is set per instance and the trait should NOT split by value; pick the parameter form when distinct values mean distinct types (a `List<Int, 12>` and a `List<Int, 13>` are not interchangeable). For the bounded-collection contract built on this, see [types.md · How the bound is enforced — named lowercase parameter](types.md#how-the-bound-is-enforced--named-lowercase-parameter).
+
 ### How a type takes a trait's fields — `composes`, not inheritance
 
 A type opts in with the same `composes` clause it uses for behavior:
@@ -70,6 +94,14 @@ The built-in `Error` trait is the canonical user of trait fields — it contribu
 ### Traits are bounds, not types
 
 A trait names a *bound* (`where T is Show`), not a type. There is no general `dyn Trait` — you cannot declare `x: Show` and get "some value that implements `Show`." For runtime polymorphism over your own types, declare a `data` sum and `match` it; that closed-set tagging is the language's one runtime-polymorphism idiom (locked 2026-05-27).
+
+Trait names only appear in three positions (locked 2026-05-29):
+
+- `composes` clauses (`record Point composes Show`),
+- generic bounds (`<T: Identified>`, `where T is Identified`),
+- `is` / `is not` predicates (`u is Identified`).
+
+A trait name in a value-position type annotation — `let i: Identified = u`, `fn f(x: Identified)` — is a hard parse / type error with its own diagnostic. Admitting it would quietly import subtyping under the [no-subtyping lock](impl/type-system/type-representation.md#the-assignability-relation); the diagnostic is the way that lock stays honest.
 
 The single exception is the built-in **`Error`** (and the `MetaEvent` / `TaggedValue` payloads that carry arbitrary values): `Error`-as-a-type is a *closed existential*, recovered by matching on the concrete type. It is reserved — user traits do not become types. The reasoning is the [closed-modules](principles.md#closed-modules) one: a general `dyn Trait` reintroduces vtables and a boxing scheme that fights actor-local arenas, and gives the AI two ways ("a value that does X") to say what one — `data` + `match` — already says. The typing rules and the closed-existential representation boundary are in [impl/type-system/traits-and-dispatch.md](impl/type-system/traits-and-dispatch.md#closed-existentials).
 

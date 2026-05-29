@@ -2,6 +2,24 @@
 
 This document covers **sum types** declared with `data`. For product types, see [records.md](records.md). For type-class behavior contracts, see [traits.md](traits.md).
 
+## The five type-declaration keywords
+
+The type-declaration universe is exactly five keywords, each with one job (locked 2026-05-29):
+
+| Keyword   | Role                                                                       | `composes`?                  |
+|-----------|----------------------------------------------------------------------------|------------------------------|
+| `type`    | alias — names an existing type, no new entity (`type Id = u64`)            | n/a                          |
+| `newtype` | opaque-bodied primitive with type-level params (`newtype String<size: u8>`) | composes **traits**          |
+| `record`  | transparent product type                                                   | composes **traits**          |
+| `data`    | tagged union (sum)                                                         | composes **traits**          |
+| `trait`   | composition contract; no representation                                    | composes **other traits**    |
+
+**`composes` mixes in traits only.** Newtypes never compose other newtypes; records never compose other records; data never composes data. This keeps the trait/newtype line crisp and stops `composes` sliding into class inheritance. To wrap an existing type with new behavior, declare a `newtype` whose representation references the other type and let `composes` add the traits — that is a *new* type, not a subclass.
+
+Effects and actors are separate declaration families — program structure, not type structure — and use their own keywords (see [effects.md](effects.md) and [actors.md](actors.md)).
+
+A worked example of the carve-up — including the `newtype` primitives, the bounded-collection contract, and the type-level-tag pattern — lives in [../tests/corpus/types/](../tests/corpus/types/README.md).
+
 ## `data` declarations
 
 Sum types are declared with `data`. Variants are listed in braces; payloads are optional.
@@ -111,6 +129,32 @@ Buffer<u8>(4096)      // a 4 KB buffer
 ```
 
 The bound is part of the type's identity. `List<Int>(12)` and `List<Int>(13)` are **distinct types** under the invariant-generics rule above; widening or narrowing is explicit (with explicit copy / projection). The compiler accepts only **literal** size arguments today; the `const`-evaluation rules ([open-questions #25](open-questions.md)) lift this to `const`-parameterised sizes, and size arithmetic in return types (`N+M`, `2*N`, …) is the follow-up.
+
+### How the bound is enforced — named lowercase parameter
+
+The mechanism that makes `List<Int>(12)` carry its `12` is the **named lowercase trait parameter** (locked 2026-05-29). A lowercase parameter on a `newtype`, `trait`, or `record` declaration does two things at once:
+
+1. **Type-level slot** — filled at instantiation, part of type identity (`Sized<12>` ≠ `Sized<13>`).
+2. **Value-level field** — every value of an implementing type carries a readable field of the same name.
+
+So the bounded story is:
+
+```
+type Size = u8
+
+trait Sized<size: Size> {
+  size_of(c) -> Size                                 // = size, by construction
+}
+
+trait Collection<T, size: Size> composes Sized<size> {
+  len(c) -> usize                                    // ≤ size
+}
+
+newtype List<T, size: Size>   composes Collection<T, size>, Eq, Ord, Show
+newtype Map<K, V, size: Size> composes Collection<V, size>, Eq, Show
+```
+
+The lowercase `size` participates in type identity, and every `List<Int, 12>` value carries `xs.size = 12`. On a `data` sum, a field is readable as `s.f` when every variant carries a field `f` of compatible type — no special "common-row" mechanism, just the parameter-as-field rule applied uniformly. The trait-fields story in [traits.md · Trait fields](traits.md#trait-fields) is the body-form; this is the parameter-form, extending it with type identity. Body fields are runtime-only; parameter fields are pinned at the type level. Different jobs, no overlap.
 
 Why mandatory? The bound is what makes the [no-GC arena model](impl/memory-model/arenas.md) exact:
 
