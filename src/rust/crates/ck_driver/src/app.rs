@@ -101,7 +101,12 @@ pub(crate) fn run_test_fn(
     let Some(body_node) = find_fn_body_node(&program.tree, &program.src, name) else {
         return TestLookup::Unknown;
     };
-    let lowered = lower_body(body_node, &program.resolved.bodies[body_index]);
+    let lowered = lower_body(
+        body_node,
+        &program.resolved.bodies[body_index],
+        &program.src,
+        &mut program.interner,
+    );
 
     // Move the per-spawn evaluation context into the boxed `Behavior`. The
     // `Interner` doesn't impl `Clone`, so we hand the boxed closure a fresh

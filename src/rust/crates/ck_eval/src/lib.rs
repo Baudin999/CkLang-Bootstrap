@@ -162,8 +162,11 @@ impl Walker<'_, '_> {
             ExprKind::Block { stmts, tail } => self.eval_block(stmts, *tail),
             ExprKind::Call { callee, args } => self.eval_call(*callee, args, expr.span),
             // Refs are only callable through `Call` at R1; a stand-alone Ref
-            // would be a binding lookup the spec defers to R3.
-            ExprKind::Ref(_) | ExprKind::Unsupported => Ok(Value::Unit),
+            // would be a binding lookup the spec defers to R3. Field access
+            // (`r.f`) is likewise deferred — record values do not exist at R1.
+            ExprKind::Ref(_) | ExprKind::FieldAccess { .. } | ExprKind::Unsupported => {
+                Ok(Value::Unit)
+            }
         }
     }
 
@@ -536,7 +539,7 @@ mod tests {
                 _ => None,
             })
             .expect("a fn body block");
-        let body = lower_body(body_node, &resolved.bodies[0]);
+        let body = lower_body(body_node, &resolved.bodies[0], src, &mut interner);
         (body, interner, effects.builtin_assert, src.to_owned())
     }
 

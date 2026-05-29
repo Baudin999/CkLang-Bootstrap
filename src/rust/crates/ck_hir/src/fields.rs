@@ -1,0 +1,98 @@
+//! Field arena + per-owner field side-tables (the `TY4c` prerequisite).
+//!
+//! Split out of [`crate`]'s [`Interner`] impl so the crate root stays under
+//! architectural rule R3's file line-count cap; these are [`Interner`] methods
+//! like any other, just housed next to the field tables they serve.
+//!
+//! N1 allocates one [`FieldId`] per `record` / `trait` body field into the
+//! shared field arena and records, per owner, the field-id list in source
+//! order (`record_fields` / `trait_fields`) plus the head names of the traits
+//! a type `composes` (`composed_traits`). Only names + source links are stored
+//! here; the field's *type* and the composed-trait *handle* are resolved
+//! lazily at the type stage (see [`FieldData`]).
+
+use crate::{FieldData, FieldId, Interner, Symbol, TraitId, TypeId, push};
+
+impl Interner {
+    /// Allocate a field handle (a `record` / `trait` / `state` field).
+    ///
+    /// # Panics
+    /// Panics if the field id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_field(&mut self, data: FieldData) -> FieldId {
+        FieldId(push(&mut self.fields, data))
+    }
+
+    /// The data behind a [`FieldId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn field_data(&self, id: FieldId) -> &FieldData {
+        &self.fields[id.0 as usize]
+    }
+
+    /// Register a `record`'s body fields (in source order) under its [`TypeId`],
+    /// once during N1 collection. Registers nothing for a fieldless record so
+    /// the table stays sparse.
+    ///
+    /// # Panics
+    /// Panics if `id` already has record fields registered (a double walk).
+    pub fn register_record_fields(&mut self, id: TypeId, fields: Vec<FieldId>) {
+        if fields.is_empty() {
+            return;
+        }
+        let prev = self.record_fields.insert(id, fields);
+        assert!(prev.is_none(), "ck_hir: record fields already for {id:?}");
+    }
+
+    /// The body fields of `id` (a `record`), in declaration order. Empty for a
+    /// non-record, a fieldless record, or an uncollected type.
+    #[must_use]
+    pub fn record_fields(&self, id: TypeId) -> &[FieldId] {
+        self.record_fields.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    /// Register a `trait`'s body fields (in source order) under its [`TraitId`],
+    /// once during N1 collection. Registers nothing for a method-only trait so
+    /// the table stays sparse.
+    ///
+    /// # Panics
+    /// Panics if `id` already has trait fields registered (a double walk).
+    pub fn register_trait_fields(&mut self, id: TraitId, fields: Vec<FieldId>) {
+        if fields.is_empty() {
+            return;
+        }
+        let prev = self.trait_fields.insert(id, fields);
+        assert!(prev.is_none(), "ck_hir: trait fields already for {id:?}");
+    }
+
+    /// The body fields of `id` (a `trait`), in declaration order. Empty for a
+    /// method-only or uncollected trait.
+    #[must_use]
+    pub fn trait_fields(&self, id: TraitId) -> &[FieldId] {
+        self.trait_fields.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    /// Register the head names of the traits `id` `composes` (in source order),
+    /// once during N1 collection. Registers nothing when the type composes
+    /// nothing so the table stays sparse. `TY4c` resolves each name to a
+    /// [`TraitId`] against module scope.
+    ///
+    /// # Panics
+    /// Panics if `id` already has composed traits registered (a double walk).
+    pub fn register_composed_traits(&mut self, id: TypeId, traits: Vec<Symbol>) {
+        if traits.is_empty() {
+            return;
+        }
+        let prev = self.composed_traits.insert(id, traits);
+        assert!(prev.is_none(), "ck_hir: composed traits already for {id:?}");
+    }
+
+    /// The head names of the traits `id` `composes`, in source order. Empty
+    /// when the type composes nothing or was not collected.
+    #[must_use]
+    pub fn composed_traits(&self, id: TypeId) -> &[Symbol] {
+        self.composed_traits.get(&id).map_or(&[], Vec::as_slice)
+    }
+}

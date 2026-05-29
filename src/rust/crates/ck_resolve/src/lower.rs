@@ -18,34 +18,48 @@
 //! span; lowering looks each up and hangs it on the `Ref` node.
 
 use ck_hir::{
-    BinOp, Body, BodyBuilder, ExprId, ExprKind, Lit, LocalId, Resolution, Stmt, StmtKind, UnOp,
+    BinOp, Body, BodyBuilder, ExprId, ExprKind, Interner, Lit, LocalId, Resolution, Stmt, StmtKind,
+    UnOp,
 };
 use ck_span::Span;
 use ck_syntax::{
-    CallExpr, LetStmt, LiteralExpr, ParenExpr, Pat, PathExpr, SyntaxChild, SyntaxKind, SyntaxNode,
-    child_nodes, classify_pat,
+    CallExpr, LetStmt, LiteralExpr, MemberExpr, ParenExpr, Pat, PathExpr, SyntaxChild, SyntaxKind,
+    SyntaxNode, child_nodes, classify_pat,
 };
 
 use crate::bodies::ResolvedBody;
 
 /// Lower one resolved body's CST (`root` — a function body block or a `const`
 /// initializer) into an owned [`Body`], attaching the resolutions `resolved`
-/// computed for it.
+/// computed for it. `interner` is the project handle interner — a member access
+/// (`r.f`) interns its field name into a [`ck_hir::Symbol`] carried on the
+/// `FieldAccess` node.
 #[must_use]
-pub fn lower_body(root: &SyntaxNode, resolved: &ResolvedBody) -> Body {
+pub fn lower_body(
+    root: &SyntaxNode,
+    resolved: &ResolvedBody,
+    src: &str,
+    interner: &mut Interner,
+) -> Body {
     let mut cx = Lowering {
         builder: BodyBuilder::new(),
         resolved,
+        src,
+        interner,
     };
     let root_id = cx.lower_expr(root);
     cx.builder.finish(root_id)
 }
 
-/// Per-body lowering state: the arena builder plus the resolved body whose
-/// resolutions are attached to `Ref` nodes and whose locals back `let` binders.
+/// Per-body lowering state: the arena builder, the resolved body whose
+/// resolutions are attached to `Ref` nodes and whose locals back `let` binders,
+/// the source text a field-access name is read from, and the interner it is
+/// interned through.
 struct Lowering<'a> {
     builder: BodyBuilder,
     resolved: &'a ResolvedBody,
+    src: &'a str,
+    interner: &'a mut Interner,
 }
 
 impl Lowering<'_> {
@@ -65,6 +79,7 @@ impl Lowering<'_> {
                 self.builder.alloc(ExprKind::Ref(res), span)
             }
             SyntaxKind::CallExpr => self.lower_call(node, span),
+            SyntaxKind::MemberExpr => self.lower_member(node, span),
             SyntaxKind::BinaryExpr => self.lower_binary(node, span),
             SyntaxKind::UnaryExpr => self.lower_unary(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
@@ -126,6 +141,14 @@ impl Lowering<'_> {
     fn lower_call(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
         let call = CallExpr::from_node(node);
         let callee = match call.and_then(|c| c.callee()) {
+            // A `MemberExpr` callee is the method-call form `r.f(...)`, *not* a
+            // field-access value used as a callee: it stays its own path for
+            // the method-sugar slice (TY5). Lowering it through `lower_expr`
+            // would synthesize a `FieldAccess` callee and conflate the two, so
+            // hold it as a spanned placeholder until TY5 grows the method node.
+            Some(c) if c.kind == SyntaxKind::MemberExpr => {
+                self.builder.alloc(ExprKind::Unsupported, c.span)
+            }
             Some(c) => self.lower_expr(c),
             None => self.builder.alloc(ExprKind::Unsupported, span),
         };
@@ -134,6 +157,32 @@ impl Lowering<'_> {
             None => Vec::new(),
         };
         self.builder.alloc(ExprKind::Call { callee, args }, span)
+    }
+
+    /// Lower a bare member access `r.f` to [`ExprKind::FieldAccess`], interning
+    /// the field name. The receiver is lowered recursively; a malformed access
+    /// missing its receiver or field name (the parser emitted E0051) keeps the
+    /// node total by falling back to a spanned `Unsupported`. *Which* field the
+    /// name binds — record field, trait-contributed field, or unknown (E0718)
+    /// — is the type stage's job (`TY4c` / `TY6`), not lowering's.
+    fn lower_member(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let member = MemberExpr::from_node(node);
+        let receiver = member.and_then(|m| m.receiver());
+        let field = member.and_then(|m| m.field_name());
+        match (receiver, field) {
+            (Some(r), Some(name_tok)) => {
+                let receiver = self.lower_expr(r);
+                let field_name = self.interner.intern(name_tok.text(self.src));
+                self.builder.alloc(
+                    ExprKind::FieldAccess {
+                        receiver,
+                        field_name,
+                    },
+                    span,
+                )
+            }
+            _ => self.builder.alloc(ExprKind::Unsupported, span),
+        }
     }
 
     fn lower_block(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
@@ -258,8 +307,10 @@ mod tests {
     use ck_syntax::{DeclHead, child_nodes};
 
     /// Run the real N1→link→N3 pipeline on one page, then lower the first
-    /// function's body block (which pairs with `bodies[0]`).
-    fn lower_first_fn(src: &str) -> Body {
+    /// function's body block (which pairs with `bodies[0]`). Returns the
+    /// lowered body and the populated interner (so a test can resolve an
+    /// interned field name back to its source text).
+    fn lower_first_fn_with_interner(src: &str) -> (Body, Interner) {
         let file = FileId(0);
         let parsed = parse(file, lex(file, src));
         let mut interner = Interner::new();
@@ -297,7 +348,14 @@ mod tests {
                 _ => None,
             })
             .expect("a fn body block");
-        lower_body(body_node, &resolved.bodies[0])
+        let body = lower_body(body_node, &resolved.bodies[0], src, &mut interner);
+        (body, interner)
+    }
+
+    /// As [`lower_first_fn_with_interner`], discarding the interner — the shape
+    /// the existing tests use.
+    fn lower_first_fn(src: &str) -> Body {
+        lower_first_fn_with_interner(src).0
     }
 
     /// The block at the body's root: its statements and trailing expression.
@@ -442,5 +500,51 @@ mod tests {
             body.iter().all(|e| e.span.start < e.span.end),
             "every HIR node must carry a non-empty source span",
         );
+    }
+
+    #[test]
+    fn lowers_member_access_to_field_access() {
+        // `p.x` — a bare member access lowers to FieldAccess: the receiver is a
+        // Ref to the param local, and the interned field name is `x`.
+        let (body, interner) = lower_first_fn_with_interner("mod M\nfn f(p: Int) -> Int { p.x }\n");
+        let (_, tail) = root_block(&body);
+        let ExprKind::FieldAccess {
+            receiver,
+            field_name,
+        } = body.expr(tail.expect("trailing member access")).kind
+        else {
+            panic!(
+                "expected FieldAccess, got {:?}",
+                body.expr(tail.unwrap()).kind
+            );
+        };
+        assert_eq!(interner.resolve(field_name), "x", "field name is interned");
+        assert_eq!(
+            body.expr(receiver).kind,
+            ExprKind::Ref(Resolution::Local(LocalId(0))),
+            "receiver lowers to a Ref to the param local",
+        );
+    }
+
+    #[test]
+    fn method_call_stays_distinct_from_field_access() {
+        // `p.f(1)` is the method-call form: the callee is held as a spanned
+        // placeholder (its own path for TY5), NOT lowered to a FieldAccess, so
+        // a method call never collapses into "field-access used as a callee".
+        let body = lower_first_fn("mod M\nfn f(p: Int) -> Int { p.f(1) }\n");
+        let (_, tail) = root_block(&body);
+        let ExprKind::Call { callee, args } = &body.expr(tail.expect("trailing call")).kind else {
+            panic!("expected a Call");
+        };
+        assert_eq!(
+            body.expr(*callee).kind,
+            ExprKind::Unsupported,
+            "method-call callee is a placeholder, not a FieldAccess",
+        );
+        assert!(
+            body.expr(*callee).span.start < body.expr(*callee).span.end,
+            "the placeholder still carries a real source span",
+        );
+        assert_eq!(args.len(), 1);
     }
 }

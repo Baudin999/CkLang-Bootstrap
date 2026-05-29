@@ -1,0 +1,166 @@
+# page: /src/TraitFieldMemberAccess.ck
+
+mod TraitFieldMemberAccess
+
+trait Identified { id: u64 }
+
+record User composes Identified { name: String }
+
+fn name_of(u: User) -> String {
+  u.name
+}
+
+# expected: tokens
+
+/src/TraitFieldMemberAccess.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..26]   Ident         "TraitFieldMemberAccess"
+  [26..27]   Newline       "\n"
+  [27..28]   Newline       "\n"
+  [28..33]   Trait         "trait"
+  [33..34]   Whitespace    " "
+  [34..44]   Ident         "Identified"
+  [44..45]   Whitespace    " "
+  [45..46]   LBrace        "{"
+  [46..47]   Whitespace    " "
+  [47..49]   Ident         "id"
+  [49..50]   Colon         ":"
+  [50..51]   Whitespace    " "
+  [51..54]   Ident         "u64"
+  [54..55]   Whitespace    " "
+  [55..56]   RBrace        "}"
+  [56..57]   Newline       "\n"
+  [57..58]   Newline       "\n"
+  [58..64]   Record        "record"
+  [64..65]   Whitespace    " "
+  [65..69]   Ident         "User"
+  [69..70]   Whitespace    " "
+  [70..78]   Composes      "composes"
+  [78..79]   Whitespace    " "
+  [79..89]   Ident         "Identified"
+  [89..90]   Whitespace    " "
+  [90..91]   LBrace        "{"
+  [91..92]   Whitespace    " "
+  [92..96]   Ident         "name"
+  [96..97]   Colon         ":"
+  [97..98]   Whitespace    " "
+  [98..104]   Ident         "String"
+  [104..105]   Whitespace    " "
+  [105..106]   RBrace        "}"
+  [106..107]   Newline       "\n"
+  [107..108]   Newline       "\n"
+  [108..110]   Fn            "fn"
+  [110..111]   Whitespace    " "
+  [111..118]   Ident         "name_of"
+  [118..119]   LParen        "("
+  [119..120]   Ident         "u"
+  [120..121]   Colon         ":"
+  [121..122]   Whitespace    " "
+  [122..126]   Ident         "User"
+  [126..127]   RParen        ")"
+  [127..128]   Whitespace    " "
+  [128..130]   Arrow         "->"
+  [130..131]   Whitespace    " "
+  [131..137]   Ident         "String"
+  [137..138]   Whitespace    " "
+  [138..139]   LBrace        "{"
+  [139..140]   Newline       "\n"
+  [140..142]   Whitespace    "  "
+  [142..143]   Ident         "u"
+  [143..144]   Dot           "."
+  [144..148]   Ident         "name"
+  [148..149]   Newline       "\n"
+  [149..150]   RBrace        "}"
+  [150..151]   Newline       "\n"
+  [151..151]   Eof
+
+# expected: cst
+
+/src/TraitFieldMemberAccess.ck:
+SourceFile [0..151]
+  ModuleHeader [0..26]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..26]   Ident         "TraitFieldMemberAccess"
+  [26..27]   Newline       "\n"
+  [27..28]   Newline       "\n"
+  TraitDecl [28..56]
+    [28..33]   Trait         "trait"
+    [33..34]   Whitespace    " "
+    [34..44]   Ident         "Identified"
+    [44..45]   Whitespace    " "
+    [45..46]   LBrace        "{"
+    [46..47]   Whitespace    " "
+    RecordField [47..54]
+      [47..49]   Ident         "id"
+      [49..50]   Colon         ":"
+      [50..51]   Whitespace    " "
+      TypeExpr [51..54]
+        TypePath [51..54]
+          [51..54]   Ident         "u64"
+    [54..55]   Whitespace    " "
+    [55..56]   RBrace        "}"
+  [56..57]   Newline       "\n"
+  [57..58]   Newline       "\n"
+  RecordDecl [58..106]
+    [58..64]   Record        "record"
+    [64..65]   Whitespace    " "
+    [65..69]   Ident         "User"
+    ComposesClause [69..89]
+      [69..70]   Whitespace    " "
+      [70..78]   Composes      "composes"
+      [78..79]   Whitespace    " "
+      [79..89]   Ident         "Identified"
+    [89..90]   Whitespace    " "
+    [90..91]   LBrace        "{"
+    [91..92]   Whitespace    " "
+    RecordField [92..104]
+      [92..96]   Ident         "name"
+      [96..97]   Colon         ":"
+      [97..98]   Whitespace    " "
+      TypeExpr [98..104]
+        TypePath [98..104]
+          [98..104]   Ident         "String"
+    [104..105]   Whitespace    " "
+    [105..106]   RBrace        "}"
+  [106..107]   Newline       "\n"
+  [107..108]   Newline       "\n"
+  FnDecl [108..150]
+    [108..110]   Fn            "fn"
+    [110..111]   Whitespace    " "
+    [111..118]   Ident         "name_of"
+    ParamList [118..127]
+      [118..119]   LParen        "("
+      Param [119..126]
+        [119..120]   Ident         "u"
+        [120..121]   Colon         ":"
+        [121..122]   Whitespace    " "
+        TypeExpr [122..126]
+          TypePath [122..126]
+            [122..126]   Ident         "User"
+      [126..127]   RParen        ")"
+    ReturnType [127..137]
+      [127..128]   Whitespace    " "
+      [128..130]   Arrow         "->"
+      [130..131]   Whitespace    " "
+      TypeExpr [131..137]
+        TypePath [131..137]
+          [131..137]   Ident         "String"
+    Block [137..150]
+      [137..138]   Whitespace    " "
+      [138..139]   LBrace        "{"
+      [139..140]   Newline       "\n"
+      [140..142]   Whitespace    "  "
+      MemberExpr [142..148]
+        PathExpr [142..143]
+          [142..143]   Ident         "u"
+        [143..144]   Dot           "."
+        [144..148]   Ident         "name"
+      [148..149]   Newline       "\n"
+      [149..150]   RBrace        "}"
+  [150..151]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

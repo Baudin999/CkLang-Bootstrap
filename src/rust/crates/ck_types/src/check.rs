@@ -253,6 +253,14 @@ impl Walker<'_> {
                 self.synth(*operand);
                 Ty::Unknown
             }
+            ExprKind::FieldAccess { receiver, .. } => {
+                // Keep the side-table total by synthesizing the receiver; the
+                // real field typing (record-field lookup, trait-contributed
+                // field under a bound, E0718 unknown-field) is TY4c/TY6
+                // (`docs/impl/type-system/TY4-constraints-and-coherence.md`).
+                self.synth(*receiver);
+                Ty::Unknown
+            }
             ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail),
             ExprKind::Unsupported => Ty::Unknown,
         }

@@ -55,12 +55,14 @@ mod test_blocks;
 
 use ck_diag::Diagnostic;
 use ck_hir::{
-    ActorData, Conflict, ConstData, DataInfo, FnData, FnKind, GenericParamDecl, Interner, ItemRef,
-    ModuleData, ModuleScope, ParamKind, Symbol, SymbolEntry, TraitData, TypeData, TypeId,
-    VariantInfo, Visibility,
+    ActorData, Conflict, ConstData, DataInfo, FieldData, FieldId, FnData, FnKind, GenericParamDecl,
+    Interner, ItemRef, ModuleData, ModuleScope, ParamKind, Symbol, SymbolEntry, TraitData,
+    TypeData, TypeId, VariantInfo, Visibility,
 };
 use ck_span::Span;
-use ck_syntax::{DataDecl, DeclHead, ModuleHeader, SyntaxChild, SyntaxNode, TypeParam};
+use ck_syntax::{
+    DataDecl, DeclHead, ModuleHeader, RecordField, SyntaxChild, SyntaxNode, TypeParam,
+};
 
 /// The result of collecting one module: its symbol table plus any diagnostics
 /// raised while building it. The module's own handle is reachable via
@@ -200,10 +202,24 @@ fn alloc_item(
     interner: &mut Interner,
 ) -> ItemRef {
     match head {
-        // `record` generic parameters are not collected yet — records carry no
-        // bounded-collection value parameters this slice targets, and did not
-        // register params before it. The TY4 field-access slice adds them.
-        DeclHead::Record(_) => ItemRef::Type(interner.alloc_type(TypeData { name, span })),
+        // A `record` allocates its `TypeId`, then registers — uniformly with
+        // the other type-declaration kinds — its generic parameters, its body
+        // field set (one `FieldId` per `name: TypeExpr` slot), and the head
+        // names of the traits it `composes` (the `TY4c` prerequisite). Field
+        // *types* and composed-trait *handles* are lifted lazily at the type
+        // stage; N1 records only names + source links (single-pass-safe).
+        DeclHead::Record(d) => {
+            let id = interner.alloc_type(TypeData { name, span });
+            register_generic_params(id, d.generic_params(), src, interner);
+            let fields = collect_fields(d.fields(), src, interner);
+            interner.register_record_fields(id, fields);
+            let composed: Vec<Symbol> = d
+                .composed_traits()
+                .map(|t| interner.intern(t.text(src)))
+                .collect();
+            interner.register_composed_traits(id, composed);
+            ItemRef::Type(id)
+        }
         DeclHead::Data(d) => ItemRef::Type(alloc_data_type(*d, name, span, src, interner)),
         DeclHead::Newtype(d) => {
             let id = interner.alloc_type(TypeData { name, span });
@@ -233,8 +249,15 @@ fn alloc_item(
         DeclHead::Const(_) => ItemRef::Const(interner.alloc_const(ConstData { name, span })),
         DeclHead::Actor(_) => ItemRef::Actor(interner.alloc_actor(ActorData { name, span })),
         // A `trait` is a named top-level item (slice `TY4a`): it collects into the
-        // flat namespace like any other kind and collides under E0304.
-        DeclHead::Trait(_) => ItemRef::Trait(interner.alloc_trait(TraitData { name, span })),
+        // flat namespace like any other kind and collides under E0304. Its body
+        // field set is collected the same way a record's is (the `TY4c`
+        // prerequisite); method signatures stay deferred to `TY5`.
+        DeclHead::Trait(d) => {
+            let id = interner.alloc_trait(TraitData { name, span });
+            let fields = collect_fields(d.fields(), src, interner);
+            interner.register_trait_fields(id, fields);
+            ItemRef::Trait(id)
+        }
         // An `impl` is anonymous — `DeclHead::name()` returns `None`, so the
         // collect walk skips it before reaching `alloc_item`. It never gets here.
         DeclHead::Impl(_) => {
@@ -310,6 +333,32 @@ fn register_generic_params(
         })
         .collect();
     interner.register_type_params(id, decls);
+}
+
+/// Collect a declaration's `name: TypeExpr` body fields into freshly-allocated
+/// [`FieldId`]s, in source order — the shared walk a `record` and a `trait`
+/// both use (both project their fields as `ck_syntax::RecordField`). Only the
+/// field's name and source span are recorded; its **type** is lifted lazily at
+/// the type stage from the CST, mirroring `VariantInfo::payload_arity` —
+/// collection is one pass, so a field's type annotation may name a declaration
+/// allocated later. A malformed field with no name token (the parser already
+/// emitted E0018 / E0019) is skipped, the way variant collection skips an
+/// unnamed variant.
+fn collect_fields<'a>(
+    fields: impl Iterator<Item = RecordField<'a>>,
+    src: &str,
+    interner: &mut Interner,
+) -> Vec<FieldId> {
+    fields
+        .filter_map(|f| f.name())
+        .map(|name_tok| {
+            let name = interner.intern(name_tok.text(src));
+            interner.alloc_field(FieldData {
+                name,
+                span: name_tok.span,
+            })
+        })
+        .collect()
 }
 
 /// Build the E0304 diagnostic: a primary error on the duplicate declaration
@@ -426,5 +475,52 @@ mod tests {
         let (collected, _) = collect(src);
         assert!(collected.diagnostics.is_empty());
         assert_eq!(collected.scope.len(), 0);
+    }
+
+    #[test]
+    fn collects_record_and_trait_field_sets_composes_and_record_generics() {
+        // A generic record composing a field-only trait, plus that trait — the
+        // TY4c prerequisite's whole collection surface in one fixture.
+        let src = "mod M\n\ntrait Timestamped { at: Instant }\n\n\
+                   record Event<T> composes Timestamped { name: String, payload: T }\n";
+        let (collected, mut interner) = collect(src);
+        assert!(
+            collected.diagnostics.is_empty(),
+            "clean module: {:?}",
+            collected.diagnostics
+        );
+        // Intern every name up front so the immutable side-table queries below
+        // never overlap a mutable `intern` borrow.
+        let (ts_sym, event_sym, name_sym, payload_sym, at_sym) = (
+            interner.intern("Timestamped"),
+            interner.intern("Event"),
+            interner.intern("name"),
+            interner.intern("payload"),
+            interner.intern("at"),
+        );
+        let ItemRef::Trait(ts) = collected.scope.lookup(ts_sym).expect("trait").item else {
+            panic!("Timestamped should collect as a trait");
+        };
+        let ItemRef::Type(event) = collected.scope.lookup(event_sym).expect("record").item else {
+            panic!("Event should collect as a type");
+        };
+
+        // Record body fields: `name`, `payload` — in source order, interned.
+        let rfields = interner.record_fields(event).to_vec();
+        assert_eq!(rfields.len(), 2);
+        assert_eq!(interner.field_data(rfields[0]).name, name_sym);
+        assert_eq!(interner.field_data(rfields[1]).name, payload_sym);
+
+        // Trait body field: `at`.
+        let tfields = interner.trait_fields(ts).to_vec();
+        assert_eq!(tfields.len(), 1);
+        assert_eq!(interner.field_data(tfields[0]).name, at_sym);
+
+        // Composed traits recorded by head name (resolution to TraitId is TY4c).
+        assert_eq!(interner.composed_traits(event), [ts_sym]);
+
+        // The record's generic param `T` is registered (the arm previously
+        // skipped this), uniformly with `data` / `newtype`.
+        assert_eq!(interner.generic_params(event).len(), 1);
     }
 }

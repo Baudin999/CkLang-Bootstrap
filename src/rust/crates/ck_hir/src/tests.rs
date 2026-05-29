@@ -179,3 +179,64 @@ fn module_handle_is_retained() {
     assert_eq!(scope.module(), m);
     assert!(scope.is_empty());
 }
+
+#[test]
+fn field_arena_round_trips_and_side_tables_key_by_owner() {
+    let mut i = Interner::new();
+    // A record `Event composes Timestamped { name: String }` and a trait
+    // `Timestamped { at: Instant }`, collected the way N1 does.
+    let (event_n, name_n, ts_n, at_n) = (
+        i.intern("Event"),
+        i.intern("name"),
+        i.intern("Timestamped"),
+        i.intern("at"),
+    );
+    let event = i.alloc_type(TypeData {
+        name: event_n,
+        span: span(0, 5),
+    });
+    let name_field = i.alloc_field(FieldData {
+        name: name_n,
+        span: span(10, 14),
+    });
+    let ts = i.alloc_trait(TraitData {
+        name: ts_n,
+        span: span(20, 31),
+    });
+    let at_field = i.alloc_field(FieldData {
+        name: at_n,
+        span: span(40, 42),
+    });
+    assert_ne!(name_field, at_field, "distinct fields get distinct handles");
+    assert_eq!(i.field_data(name_field).name, name_n);
+
+    i.register_record_fields(event, vec![name_field]);
+    i.register_trait_fields(ts, vec![at_field]);
+    i.register_composed_traits(event, vec![ts_n]);
+
+    assert_eq!(i.record_fields(event), [name_field]);
+    assert_eq!(i.trait_fields(ts), [at_field]);
+    assert_eq!(i.composed_traits(event), [ts_n]);
+}
+
+#[test]
+fn empty_field_sets_stay_sparse() {
+    let mut i = Interner::new();
+    let (unit_n, bare_n) = (i.intern("Unit"), i.intern("Bare"));
+    let unit = i.alloc_type(TypeData {
+        name: unit_n,
+        span: span(0, 4),
+    });
+    let bare = i.alloc_trait(TraitData {
+        name: bare_n,
+        span: span(5, 9),
+    });
+    // A fieldless record / method-only trait / composes-nothing type register
+    // nothing — the queries return empty, never panic.
+    i.register_record_fields(unit, vec![]);
+    i.register_trait_fields(bare, vec![]);
+    i.register_composed_traits(unit, vec![]);
+    assert!(i.record_fields(unit).is_empty());
+    assert!(i.trait_fields(bare).is_empty());
+    assert!(i.composed_traits(unit).is_empty());
+}

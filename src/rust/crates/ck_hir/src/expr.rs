@@ -11,7 +11,7 @@
 //! construct it lowers from, so a type error, runtime panic, or failed assert
 //! always points back at real source — "where in the language we made a booboo."
 
-use crate::{ItemRef, LocalId, OpId, TypeId};
+use crate::{ItemRef, LocalId, OpId, Symbol, TypeId};
 use ck_span::Span;
 
 /// A node in one body's expression arena. Scoped to that [`Body`]; never
@@ -128,6 +128,18 @@ pub enum ExprKind {
         op: UnOp,
         /// The operand.
         operand: ExprId,
+    },
+    /// `receiver.field_name` — a field/member read. Carries only the field's
+    /// interned name: *which* field it is — a record's own field, a
+    /// trait-contributed field under a bound, or unknown (`E0718`) — is the
+    /// type stage's job (`TY4c` / `TY6`), not the resolver's. The method-call
+    /// form `r.f(...)` is **not** lowered here — it stays a [`Self::Call`]
+    /// whose path the method-sugar slice (`TY5`) grows.
+    FieldAccess {
+        /// The receiver expression (`r` in `r.f`).
+        receiver: ExprId,
+        /// The accessed field's interned name (`f` in `r.f`).
+        field_name: Symbol,
     },
     /// A `{ … }` block: zero or more statements then an optional trailing
     /// expression — the block's value (its absence makes the block `Unit`).

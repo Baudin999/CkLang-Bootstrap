@@ -159,11 +159,28 @@ pub struct ActorData {
 
 /// Declaration-level data for a `trait`. Mirrors [`TypeData`] — the name and
 /// source link (the trait name token, the secondary-label target when an
-/// `impl` of the trait conflicts). Trait method / field sets live in
-/// side-tables grown by the trait-field slice (`TY4c`); the interner carries the
-/// symbol-table-level handle ([`TraitId`]).
+/// `impl` of the trait conflicts). Trait *method* sets live in side-tables
+/// grown by method-call sugar (`TY5`); the trait *field* set is collected
+/// into [`Interner::trait_fields`] (the `TY4c` prerequisite). The interner
+/// carries the symbol-table-level handle ([`TraitId`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TraitData {
+    pub name: Symbol,
+    pub span: Span,
+}
+
+/// Declaration-level data for one `record` body field, `trait` body field, or
+/// actor `state` field — every `name: TypeExpr` slot the shared
+/// `ck_syntax::RecordField` node projects. Records **only the name and source
+/// link**; the field's *type* is lifted lazily at the type stage from the
+/// declaration's CST ([`ck_syntax::RecordField::ty`]), mirroring the
+/// `VariantInfo::payload_arity` precedent — item collection is one pass, so a
+/// field's type annotation may name a declaration collected later, and
+/// resolving it eagerly here would be unsound. The owning declaration's
+/// field-id list ([`Interner::record_fields`] / [`Interner::trait_fields`])
+/// fixes source order and the index the lazy type lift reads by.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FieldData {
     pub name: Symbol,
     pub span: Span,
 }
@@ -270,6 +287,7 @@ pub struct Interner {
     actors: Vec<ActorData>,
     traits: Vec<TraitData>,
     impls: Vec<ImplData>,
+    fields: Vec<FieldData>,
     /// Per-parent-type variant info, keyed by the parent's [`TypeId`].
     /// Absent for non-`data` types (a plain `record`) and for not-yet-collected
     /// `data` types; both cases mean "no variant flow."
@@ -282,6 +300,22 @@ pub struct Interner {
     /// by N1 for every type-declaration kind; the uniform home the type lift
     /// reads to instantiate both type and value arguments.
     type_params: HashMap<TypeId, Vec<GenericParamDecl>>,
+    /// A `record`'s body fields in source order, keyed by its [`TypeId`].
+    /// Populated by N1 (the `TY4c` prerequisite); absent for a non-record type
+    /// or a record with no fields. The type stage reads it for field-access
+    /// typing and field-by-field auto-derive.
+    record_fields: HashMap<TypeId, Vec<FieldId>>,
+    /// A `trait`'s body fields in source order, keyed by its [`TraitId`].
+    /// Populated by N1; absent for a method-only trait. The type stage reads it
+    /// to type a trait-contributed field access (`e.hint` under `E is Error`).
+    trait_fields: HashMap<TraitId, Vec<FieldId>>,
+    /// The **head names** of the traits a type `composes`, in source order,
+    /// keyed by its [`TypeId`] (`composes Timestamped` → `[Timestamped]`).
+    /// Populated by N1; absent when the type composes nothing. Stored by name,
+    /// not [`TraitId`]: a composed trait may be declared later in the single
+    /// collection pass or imported, so name→handle resolution is deferred to
+    /// `TY4c` (mirrors [`ParamKind::Value`] storing its type by name).
+    composed_traits: HashMap<TypeId, Vec<Symbol>>,
 }
 
 impl Interner {
@@ -528,6 +562,9 @@ impl Interner {
     pub fn generic_params(&self, id: TypeId) -> &[GenericParamDecl] {
         self.type_params.get(&id).map_or(&[], Vec::as_slice)
     }
+
+    // The field arena + per-owner field side-tables (the `TY4c` prerequisite)
+    // live in `mod fields` so this file stays under the R3 line-count cap.
 }
 
 /// Push `item` onto `arena` and return its dense index as a `u32`.
@@ -684,6 +721,10 @@ mod expr;
 pub use expr::{
     BinOp, Body, BodyBuilder, Expr, ExprId, ExprKind, Lit, Resolution, Stmt, StmtKind, UnOp,
 };
+
+// The field arena + per-owner field side-table methods of [`Interner`]; housed
+// next to their tables to keep this file under the R3 line-count cap.
+mod fields;
 
 #[cfg(test)]
 mod tests;

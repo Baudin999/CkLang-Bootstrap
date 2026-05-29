@@ -118,7 +118,7 @@ fn check_one_fn(
         // is the linker's job; here we just skip the no-body case.)
         return;
     };
-    let body = lower_body(body_node, resolved_body);
+    let body = lower_body(body_node, resolved_body, src, interner);
     let Some(name) = fn_decl.name() else { return };
     let sym = interner.intern(name.text(src));
     let Some(entry) = scope.lookup(sym) else {
