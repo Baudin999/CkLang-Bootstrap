@@ -1,0 +1,66 @@
+# page: /src/Bad.ck
+
+mod Bad
+
+record Foo composes { x: Int }
+
+# expected: tokens
+
+/src/Bad.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..15]   Record        "record"
+  [15..16]   Whitespace    " "
+  [16..19]   Ident         "Foo"
+  [19..20]   Whitespace    " "
+  [20..28]   Composes      "composes"
+  [28..29]   Whitespace    " "
+  [29..30]   LBrace        "{"
+  [30..31]   Whitespace    " "
+  [31..32]   Ident         "x"
+  [32..33]   Colon         ":"
+  [33..34]   Whitespace    " "
+  [34..37]   Ident         "Int"
+  [37..38]   Whitespace    " "
+  [38..39]   RBrace        "}"
+  [39..40]   Newline       "\n"
+  [40..40]   Eof
+
+# expected: cst
+
+/src/Bad.ck:
+SourceFile [0..40]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  RecordDecl [9..39]
+    [9..15]   Record        "record"
+    [15..16]   Whitespace    " "
+    [16..19]   Ident         "Foo"
+    ComposesClause [19..28]
+      [19..20]   Whitespace    " "
+      [20..28]   Composes      "composes"
+      Error [28..28]
+    [28..29]   Whitespace    " "
+    [29..30]   LBrace        "{"
+    [30..31]   Whitespace    " "
+    RecordField [31..37]
+      [31..32]   Ident         "x"
+      [32..33]   Colon         ":"
+      [33..34]   Whitespace    " "
+      TypeExpr [34..37]
+        TypePath [34..37]
+          [34..37]   Ident         "Int"
+    [37..38]   Whitespace    " "
+    [38..39]   RBrace        "}"
+  [39..40]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0021]: expected identifier in composes clause [file=/src/Bad.ck bytes=29..29]

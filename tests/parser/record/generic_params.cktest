@@ -1,0 +1,67 @@
+# page: /src/Holder.ck
+
+mod Holder
+
+record Holder<T> { item: T }
+
+# expected: tokens
+
+/src/Holder.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..10]   Ident         "Holder"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  [12..18]   Record        "record"
+  [18..19]   Whitespace    " "
+  [19..25]   Ident         "Holder"
+  [25..26]   LAngle        "<"
+  [26..27]   Ident         "T"
+  [27..28]   RAngle        ">"
+  [28..29]   Whitespace    " "
+  [29..30]   LBrace        "{"
+  [30..31]   Whitespace    " "
+  [31..35]   Ident         "item"
+  [35..36]   Colon         ":"
+  [36..37]   Whitespace    " "
+  [37..38]   Ident         "T"
+  [38..39]   Whitespace    " "
+  [39..40]   RBrace        "}"
+  [40..41]   Newline       "\n"
+  [41..41]   Eof
+
+# expected: cst
+
+/src/Holder.ck:
+SourceFile [0..41]
+  ModuleHeader [0..10]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..10]   Ident         "Holder"
+  [10..11]   Newline       "\n"
+  [11..12]   Newline       "\n"
+  RecordDecl [12..40]
+    [12..18]   Record        "record"
+    [18..19]   Whitespace    " "
+    [19..25]   Ident         "Holder"
+    GenericParams [25..28]
+      [25..26]   LAngle        "<"
+      [26..27]   Ident         "T"
+      [27..28]   RAngle        ">"
+    [28..29]   Whitespace    " "
+    [29..30]   LBrace        "{"
+    [30..31]   Whitespace    " "
+    RecordField [31..38]
+      [31..35]   Ident         "item"
+      [35..36]   Colon         ":"
+      [36..37]   Whitespace    " "
+      TypeExpr [37..38]
+        TypePath [37..38]
+          [37..38]   Ident         "T"
+    [38..39]   Whitespace    " "
+    [39..40]   RBrace        "}"
+  [40..41]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)
