@@ -56,8 +56,8 @@ mod test_blocks;
 use ck_diag::Diagnostic;
 use ck_hir::{
     ActorData, Conflict, ConstData, DataInfo, FnData, FnKind, GenericParamDecl, Interner, ItemRef,
-    ModuleData, ModuleScope, ParamKind, Symbol, SymbolEntry, TypeData, TypeId, VariantInfo,
-    Visibility,
+    ModuleData, ModuleScope, ParamKind, Symbol, SymbolEntry, TraitData, TypeData, TypeId,
+    VariantInfo, Visibility,
 };
 use ck_span::Span;
 use ck_syntax::{DataDecl, DeclHead, ModuleHeader, SyntaxChild, SyntaxNode, TypeParam};
@@ -232,6 +232,14 @@ fn alloc_item(
         })),
         DeclHead::Const(_) => ItemRef::Const(interner.alloc_const(ConstData { name, span })),
         DeclHead::Actor(_) => ItemRef::Actor(interner.alloc_actor(ActorData { name, span })),
+        // A `trait` is a named top-level item (slice `TY4a`): it collects into the
+        // flat namespace like any other kind and collides under E0304.
+        DeclHead::Trait(_) => ItemRef::Trait(interner.alloc_trait(TraitData { name, span })),
+        // An `impl` is anonymous — `DeclHead::name()` returns `None`, so the
+        // collect walk skips it before reaching `alloc_item`. It never gets here.
+        DeclHead::Impl(_) => {
+            unreachable!("impl declarations have no name and are skipped before allocation")
+        }
     }
 }
 

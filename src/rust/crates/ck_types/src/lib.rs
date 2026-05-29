@@ -34,11 +34,13 @@ mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
 mod check;
+mod coherence;
 mod diag;
 mod instantiate;
 mod turbofish;
 mod value_turbofish;
 pub use check::{TypeckResults, check_fn_body};
+pub use coherence::{ProjectCoherenceTable, build_coherence_table};
 
 mod driver;
 pub use driver::{ModuleTypecheck, type_check_module};

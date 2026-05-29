@@ -153,12 +153,17 @@ pub fn lift_signatures<'a>(
                 // Records, data, consts, and actors do not contribute fn
                 // signatures here. `const` annotations lift lazily when the
                 // body walker encounters their initializer (TY2 "what's open").
+                // A `trait` contributes no module-level fn signature, and an
+                // `impl`'s method signatures are a later TY4 slice's concern;
+                // the TY4a coherence pass reads only impl headers.
                 DeclHead::Record(_)
                 | DeclHead::Data(_)
                 | DeclHead::Const(_)
                 | DeclHead::Actor(_)
                 | DeclHead::Newtype(_)
-                | DeclHead::TypeAlias(_) => {}
+                | DeclHead::TypeAlias(_)
+                | DeclHead::Trait(_)
+                | DeclHead::Impl(_) => {}
             }
         }
     }

@@ -317,7 +317,10 @@ fn value_or_wrong_kind(
         // a qualified path in value position. Surface it as a wrong-kind
         // reference (the four-symbol grammar deliberately does not give actors
         // a value form — actor lifetime is supervisor-driven, not call-site).
-        ItemRef::Type(_) | ItemRef::Module(_) | ItemRef::Actor(_) => {
+        // A `trait` name is never a value either: traits appear only in
+        // `composes` clauses, generic bounds, and `is` / `is not` predicates
+        // (`docs/traits.md`), never in value position.
+        ItemRef::Type(_) | ItemRef::Module(_) | ItemRef::Actor(_) | ItemRef::Trait(_) => {
             diags.push(wrong_kind(seg.text(src), item.kind_str(), seg.span));
             Resolution::Unresolved
         }

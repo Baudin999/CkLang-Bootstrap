@@ -210,8 +210,18 @@ fn resolve_decl_head(
         // Type declarations with no resolvable body: `record` / `data` /
         // `newtype` (opaque) / `type` (an alias target is a type position, not
         // a value body). Their generic params and shapes are collected at N1.
-        DeclHead::Record(_) | DeclHead::Data(_) | DeclHead::Newtype(_) | DeclHead::TypeAlias(_) => {
-        }
+        //
+        // A `trait` holds method *signatures* only (no bodies). An `impl`'s
+        // method bodies are real value bodies, but resolving and type-checking
+        // them is a later TY4 slice; the TY4a coherence pass reads only the
+        // impl header (`trait_name` / `self_type_name`), so neither pushes a
+        // body slot here.
+        DeclHead::Record(_)
+        | DeclHead::Data(_)
+        | DeclHead::Newtype(_)
+        | DeclHead::TypeAlias(_)
+        | DeclHead::Trait(_)
+        | DeclHead::Impl(_) => {}
     }
 }
 

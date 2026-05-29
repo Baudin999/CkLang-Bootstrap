@@ -169,6 +169,21 @@ fn source_label(kind: BindingOrigin, ty: &str) -> String {
     }
 }
 
+/// **E0709** — a `(Trait, Type)` pair is implemented more than once in the
+/// build closure (the [strict-orphan rule](../../../../docs/traits.md#strict-orphan-rule)).
+/// Primary on the offending (second) impl's trait reference, secondary on the
+/// first impl. Cross-file rendering of the secondary is deferred (the same hold
+/// as E0501); within one file the label points at the prior impl directly.
+#[must_use]
+pub fn e0709(trait_name: &str, type_name: &str, primary: Span, prior: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0709",
+        format!("`{trait_name}` is already implemented for `{type_name}`"),
+        primary,
+    )
+    .with_label(prior, "first implementation here")
+}
+
 /// **E0708** — turbofish arity does not match the callee's generic-parameter
 /// list. Primary on the turbofish, secondary on the callee's `<…>` declaration.
 #[must_use]

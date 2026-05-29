@@ -28,7 +28,7 @@ use ck_resolve::{
 };
 use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
-use ck_types::{ParsedModule, lift_signatures, type_check_module};
+use ck_types::{ParsedModule, build_coherence_table, lift_signatures, type_check_module};
 
 pub mod traps;
 pub use traps::{Reconciliation, Trap, reconcile_traps};
@@ -431,6 +431,22 @@ fn typecheck_pages(
         &linked.modules,
         interner,
     );
+    // TY4a: the project-global coherence table is front-loaded like the
+    // signature lift. Its only diagnostic today is E0709 (duplicate impl); the
+    // table itself feeds TY4b's predicate checks once those land.
+    let (_coherence, coherence_diags) = build_coherence_table(
+        parsed.iter().map(|(idx, tree)| {
+            let module = linked.file_modules[*idx];
+            ParsedModule {
+                tree,
+                src: &test.pages[*idx].source,
+                module,
+            }
+        }),
+        &linked.modules,
+        interner,
+    );
+    render_diags(&coherence_diags, test, diagnostics);
     for (idx, resolved, module) in resolved_per_page {
         let Some(scope) = linked.modules.scope(*module) else {
             continue;

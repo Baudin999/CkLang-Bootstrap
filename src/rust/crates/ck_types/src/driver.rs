@@ -80,7 +80,11 @@ pub fn type_check_module(
             | DeclHead::Data(_)
             | DeclHead::Actor(_)
             | DeclHead::Newtype(_)
-            | DeclHead::TypeAlias(_) => {}
+            | DeclHead::TypeAlias(_)
+            // A `trait` has no fn body; an `impl`'s method bodies are a later
+            // TY4 slice. Neither consumes a body slot in this driver.
+            | DeclHead::Trait(_)
+            | DeclHead::Impl(_) => {}
         }
     }
 
