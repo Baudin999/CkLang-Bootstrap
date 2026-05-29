@@ -21,8 +21,8 @@
 mod ast;
 pub use ast::{
     ActorConst, ActorDecl, ActorMethodSlot, ConstDecl, DataDecl, DeclHead, EffectDecl, EffectOp,
-    FnDecl, ImplDecl, ModuleHeader, NameToken, ReceiveSlot, RecordDecl, RecordField, SeedFn,
-    StateBlock, StateField, TestBlock, TestDecl, TraitDecl,
+    FnDecl, ImplDecl, MemberExpr, ModuleHeader, NameToken, ReceiveSlot, RecordDecl, RecordField,
+    SeedFn, StateBlock, StateField, TestBlock, TestDecl, TraitDecl,
 };
 
 mod data_variants;

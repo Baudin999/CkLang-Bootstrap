@@ -1,0 +1,88 @@
+//! Field / member-access CST projections — the `record` body-field and
+//! `composes` accessors plus the `MemberExpr` value form.
+//!
+//! A child module of [`crate::ast`] (not a sibling) so it can reach the
+//! `RecordDecl` tuple field and the parent's `child_nodes` / `first_ident_token`
+//! helpers; split out only to keep `ast.rs` under architectural rule R3's file
+//! line-count cap. The shared `RecordField` slot itself stays in the parent.
+
+use ck_lex::SyntaxKind;
+
+use super::{NameToken, RecordDecl, RecordField, child_nodes, first_ident_token};
+use crate::{SyntaxChild, SyntaxNode};
+
+impl<'a> RecordDecl<'a> {
+    /// The underlying CST node — the shared generic-param projection
+    /// (`crate::type_decls`) reaches the `<…>` list through it.
+    #[must_use]
+    pub(crate) const fn node(self) -> &'a SyntaxNode {
+        self.0
+    }
+
+    /// The record's body **fields**, in source order — each a
+    /// [`SyntaxKind::RecordField`] slot (`x: Int`), the same node a `trait`
+    /// body emits. An empty record (`record Unit {}`) yields none. The N1
+    /// field-set collection (`TY4c` prerequisite) walks this projection to
+    /// allocate one `FieldId` per field; the type stage lifts each field's
+    /// type from [`RecordField::ty`] lazily (`docs/records.md`).
+    pub fn fields(&self) -> impl Iterator<Item = RecordField<'a>> {
+        child_nodes(self.0).filter_map(RecordField::from_node)
+    }
+
+    /// The **head names** of the traits this record `composes`, in source
+    /// order (`Timestamped` in `record Event composes Timestamped { … }`).
+    /// Empty when there is no `composes` clause. A composed trait may carry
+    /// generic arguments (`composes Collection<T, size>`) — those live in a
+    /// nested [`SyntaxKind::GenericArgs`] node, so only the trait's own head
+    /// `Ident` token surfaces here, never the types it is parameterised by.
+    ///
+    /// The N1 collection records these names (not `TraitId`s): item collection
+    /// is a single pass, so a composed trait may be declared later in the
+    /// module or imported and have no handle yet — name resolution to a
+    /// `TraitId` is deferred to `TY4c`, mirroring how a value parameter's
+    /// declared type is stored by name (`docs/traits.md#trait-fields`).
+    pub fn composed_traits(&self) -> impl Iterator<Item = NameToken> + 'a {
+        child_nodes(self.0)
+            .find(|n| n.kind == SyntaxKind::ComposesClause)
+            .into_iter()
+            .flat_map(|clause| {
+                clause.children.iter().filter_map(|child| match child {
+                    SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+                        Some(NameToken { span: t.span })
+                    }
+                    _ => None,
+                })
+            })
+    }
+}
+
+/// A member-access expression (`MemberExpr`): `Receiver . field`. The bare
+/// access (`r.f`) is the field-read form the N6 lowering projects to
+/// [`ck_hir`]'s `FieldAccess`; the method-call form `r.f(...)` wraps this node
+/// in a [`crate::CallExpr`] and stays its own path (the parser layers the call
+/// postfix over the member postfix), so lowering keeps the two distinct. Lives
+/// next to [`RecordField`] — both are field-name projections the type stage
+/// (`TY4c` / `TY6`) resolves against a type.
+#[derive(Debug, Clone, Copy)]
+pub struct MemberExpr<'a>(&'a SyntaxNode);
+
+impl<'a> MemberExpr<'a> {
+    /// View `node` as a member access, or `None` for a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::MemberExpr).then_some(Self(node))
+    }
+
+    /// The receiver expression — the node before the `.` (`r` in `r.f`).
+    #[must_use]
+    pub fn receiver(&self) -> Option<&'a SyntaxNode> {
+        child_nodes(self.0).next()
+    }
+
+    /// The accessed field-name token — the `Ident` after the `.`. The receiver
+    /// is a child *node*, so the first direct `Ident` token is the field name.
+    #[must_use]
+    pub fn field_name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+}

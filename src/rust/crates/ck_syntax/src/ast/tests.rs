@@ -180,3 +180,87 @@ fn trait_decl_projects_its_body_fields() {
     assert_eq!(fields[0].name().expect("field name").text(src), "id");
     assert!(fields[0].ty().is_some(), "field type projects");
 }
+
+/// Build `record Event composes Timestamped, Collection<T> { name: String }` —
+/// a record with a `composes` clause (one bare trait, one generic-args trait)
+/// and one body field, exercising both new `RecordDecl` accessors.
+fn record_with_composes_and_field() -> SyntaxNode {
+    let mut b = SyntaxBuilder::new(FileId(0));
+    b.start_node(SyntaxKind::SourceFile);
+    b.start_node(SyntaxKind::RecordDecl);
+    b.token(tok(SyntaxKind::Record, 0, 6));
+    b.token(tok(SyntaxKind::Ident, 7, 12)); // "Event" — the record name
+    b.start_node(SyntaxKind::ComposesClause);
+    b.token(tok(SyntaxKind::Composes, 13, 21));
+    b.token(tok(SyntaxKind::Ident, 22, 33)); // "Timestamped"
+    b.token(tok(SyntaxKind::Comma, 33, 34));
+    b.token(tok(SyntaxKind::Ident, 35, 45)); // "Collection"
+    b.start_node(SyntaxKind::GenericArgs);
+    b.token(tok(SyntaxKind::LAngle, 45, 46));
+    b.token(tok(SyntaxKind::Ident, 46, 47)); // "T" — NOT a composed-trait name
+    b.token(tok(SyntaxKind::RAngle, 47, 48));
+    b.finish_node(); // GenericArgs
+    b.finish_node(); // ComposesClause
+    b.start_node(SyntaxKind::RecordField);
+    b.token(tok(SyntaxKind::Ident, 51, 55)); // "name" — the field name
+    b.token(tok(SyntaxKind::Colon, 55, 56));
+    b.start_node(SyntaxKind::TypeExpr);
+    b.start_node(SyntaxKind::TypePath);
+    b.token(tok(SyntaxKind::Ident, 57, 63)); // "String"
+    b.finish_node();
+    b.finish_node();
+    b.finish_node(); // RecordField
+    b.finish_node(); // RecordDecl
+    b.finish_root()
+}
+
+#[test]
+fn record_decl_projects_body_fields_and_composed_traits() {
+    let src = "record Event composes Timestamped, Collection<T> { name: String }";
+    let root = record_with_composes_and_field();
+    let DeclHead::Record(r) = DeclHead::from_node(first_decl(&root)).expect("RecordDecl") else {
+        panic!("expected a RecordDecl");
+    };
+    // fields() yields the one body field via the shared RecordField node.
+    let fields: Vec<_> = r.fields().collect();
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields[0].name().expect("field name").text(src), "name");
+    assert!(fields[0].ty().is_some(), "field type projects");
+    // composed_traits() yields only the trait *head* names — the generic arg
+    // `T` of `Collection<T>` is nested and must not surface.
+    let composed: Vec<_> = r
+        .composed_traits()
+        .map(|t| t.text(src).to_owned())
+        .collect();
+    assert_eq!(composed, ["Timestamped", "Collection"]);
+}
+
+/// Build `r.f` — a `MemberExpr` wrapping a `PathExpr` receiver and a field
+/// `Ident` token after the `.`.
+fn member_access_expr() -> SyntaxNode {
+    let mut b = SyntaxBuilder::new(FileId(0));
+    b.start_node(SyntaxKind::SourceFile);
+    b.start_node(SyntaxKind::MemberExpr);
+    b.start_node(SyntaxKind::PathExpr);
+    b.token(tok(SyntaxKind::Ident, 0, 1)); // "r" — the receiver
+    b.finish_node();
+    b.token(tok(SyntaxKind::Dot, 1, 2));
+    b.token(tok(SyntaxKind::Ident, 2, 3)); // "f" — the field name
+    b.finish_node(); // MemberExpr
+    b.finish_root()
+}
+
+#[test]
+fn member_expr_projects_receiver_and_field_name() {
+    let src = "r.f";
+    let root = member_access_expr();
+    let member = MemberExpr::from_node(first_decl(&root)).expect("MemberExpr");
+    // The receiver is the child node (the `PathExpr` for `r`), not a token.
+    assert_eq!(
+        member.receiver().expect("receiver").kind,
+        SyntaxKind::PathExpr
+    );
+    // The field name is the direct Ident token after the `.` — `f`, not `r`
+    // (which is nested inside the receiver node).
+    assert_eq!(member.field_name().expect("field name").text(src), "f");
+}

@@ -17,7 +17,7 @@
 
 use ck_lex::SyntaxKind;
 
-use crate::ast::{DataDecl, NameToken, first_ident_token};
+use crate::ast::{DataDecl, NameToken, RecordDecl, first_ident_token};
 use crate::bodies::TypeRef;
 use crate::{SyntaxChild, SyntaxNode};
 
@@ -166,6 +166,18 @@ impl<'a> DataDecl<'a> {
 
 impl<'a> NewtypeDecl<'a> {
     /// The newtype's generic parameters, in source order (`<T, size: Size>`).
+    #[must_use]
+    pub fn generic_params(self) -> Vec<TypeParam<'a>> {
+        generic_params(self.node())
+    }
+}
+
+impl<'a> RecordDecl<'a> {
+    /// The record's generic parameters, in source order (`record Pair<A, B>`).
+    /// N1 registers these uniformly with the other type-declaration kinds (the
+    /// `TY4c` prerequisite filled in the call the record arm previously
+    /// skipped), so a record's `<T, size: Size>` reaches the type lift the same
+    /// way a `data` / `newtype`'s does.
     #[must_use]
     pub fn generic_params(self) -> Vec<TypeParam<'a>> {
         generic_params(self.node())

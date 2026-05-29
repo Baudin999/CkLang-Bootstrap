@@ -747,5 +747,11 @@ fn child_nodes(node: &SyntaxNode) -> impl Iterator<Item = &SyntaxNode> {
     })
 }
 
+// Field / member-access projections (the `RecordDecl` field accessors and the
+// `MemberExpr` value form) — a child module so it reaches `RecordDecl`'s tuple
+// field and the helpers above, split out for the R3 line-count cap.
+mod members;
+pub use members::MemberExpr;
+
 #[cfg(test)]
 mod tests;
