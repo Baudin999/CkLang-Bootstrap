@@ -1,0 +1,75 @@
+# page: /src/ListLiteralEmptyNeedsPin.ck
+
+mod ListLiteralEmptyNeedsPin
+
+fn f() -> Int {
+  []
+}
+
+# expected: tokens
+
+/src/ListLiteralEmptyNeedsPin.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..28]   Ident         "ListLiteralEmptyNeedsPin"
+  [28..29]   Newline       "\n"
+  [29..30]   Newline       "\n"
+  [30..32]   Fn            "fn"
+  [32..33]   Whitespace    " "
+  [33..34]   Ident         "f"
+  [34..35]   LParen        "("
+  [35..36]   RParen        ")"
+  [36..37]   Whitespace    " "
+  [37..39]   Arrow         "->"
+  [39..40]   Whitespace    " "
+  [40..43]   Ident         "Int"
+  [43..44]   Whitespace    " "
+  [44..45]   LBrace        "{"
+  [45..46]   Newline       "\n"
+  [46..48]   Whitespace    "  "
+  [48..49]   LBracket      "["
+  [49..50]   RBracket      "]"
+  [50..51]   Newline       "\n"
+  [51..52]   RBrace        "}"
+  [52..53]   Newline       "\n"
+  [53..53]   Eof
+
+# expected: cst
+
+/src/ListLiteralEmptyNeedsPin.ck:
+SourceFile [0..53]
+  ModuleHeader [0..28]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..28]   Ident         "ListLiteralEmptyNeedsPin"
+  [28..29]   Newline       "\n"
+  [29..30]   Newline       "\n"
+  FnDecl [30..52]
+    [30..32]   Fn            "fn"
+    [32..33]   Whitespace    " "
+    [33..34]   Ident         "f"
+    ParamList [34..36]
+      [34..35]   LParen        "("
+      [35..36]   RParen        ")"
+    ReturnType [36..43]
+      [36..37]   Whitespace    " "
+      [37..39]   Arrow         "->"
+      [39..40]   Whitespace    " "
+      TypeExpr [40..43]
+        TypePath [40..43]
+          [40..43]   Ident         "Int"
+    Block [43..52]
+      [43..44]   Whitespace    " "
+      [44..45]   LBrace        "{"
+      [45..46]   Newline       "\n"
+      [46..48]   Whitespace    "  "
+      ListExpr [48..50]
+        [48..49]   LBracket      "["
+        [49..50]   RBracket      "]"
+      [50..51]   Newline       "\n"
+      [51..52]   RBrace        "}"
+  [52..53]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0713]: empty list literal needs a turbofish pin — write `[]::<T, N>` to fix the element type and the size bound [file=/src/ListLiteralEmptyNeedsPin.ck bytes=48..50]

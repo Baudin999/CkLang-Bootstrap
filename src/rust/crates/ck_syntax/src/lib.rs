@@ -32,11 +32,16 @@ mod type_decls;
 pub use type_decls::{NewtypeDecl, TypeAliasDecl, TypeParam, generic_params};
 
 mod bodies;
+mod patterns;
 mod where_clause;
 pub use bodies::{
-    Block, CallExpr, CatchStmt, ConsPattern, Expr, FieldPattern, ForStmt, IdentPattern, LambdaExpr,
-    LambdaParam, LetStmt, ListPattern, LiteralExpr, MatchArm, MatchExpr, Param, ParenExpr, Pat,
-    PathExpr, RestPattern, TypeAssertPattern, TypeRef, child_nodes, classify_expr, classify_pat,
+    Block, CallExpr, CatchStmt, Expr, ForStmt, LambdaExpr, LambdaParam, LetStmt, ListExpr,
+    LiteralExpr, MatchArm, MatchExpr, Param, ParenExpr, PathExpr, TypeRef, child_nodes,
+    classify_expr,
+};
+pub use patterns::{
+    ConsPattern, FieldPattern, IdentPattern, ListPattern, Pat, RestPattern, TypeAssertPattern,
+    classify_pat,
 };
 pub use where_clause::WherePredicate;
 

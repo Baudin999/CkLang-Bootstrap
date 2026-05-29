@@ -26,11 +26,101 @@ use ck_hir::{Interner, ModuleScope, TypeId};
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
-use crate::diag::e0708;
-use crate::lift::{GenericParam, expand_data_type, lift_required_type_ref};
+use crate::diag::{e0708, e0713, e0714, e0715};
+use crate::lift::{
+    GenericParam, expand_data_type, lift_required_type_ref, list_literal_nominal, parse_int_literal,
+};
 use crate::turbofish::turbofish_type_refs;
 use crate::{Primitive, Ty};
 use ck_hir::Lit;
+
+/// Synthesize a `[ … ]` list literal to a `List<Elem, Bound>` nominal.
+///
+/// Element type and bound follow the locked rule from
+/// [syntax.md#collection-literals](../../../../docs/syntax.md#collection-literals):
+/// a turbofish (`::<Elem>` or `::<Elem, Bound>`) pins them; otherwise the
+/// element type is synthesized from the first element and the bound is the
+/// literal's length. The diagnostics are:
+///
+/// - **E0713** — a bare empty literal (`[]`): no element to synthesize from and
+///   no pinned bound, so the pin is mandatory.
+/// - **E0714** — an element whose type is not assignable to the element type
+///   (lists are homogeneous; `List<T, N>` carries one `T`).
+/// - **E0715** — more elements than a pinned bound allows (designed-in
+///   over-capacity rejection, per bounded collections).
+///
+/// `elem_tys` / `elem_spans` are the already-synthesized element types and
+/// their source spans (the caller walks the elements for totality before
+/// delegating here). The result fail-softs to `Ty::Unknown` when no `List`
+/// type is in scope — see [`list_literal_nominal`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn synth_list_literal(
+    elem_tys: &[Ty],
+    elem_spans: &[Span],
+    list_span: Span,
+    body_cst: Option<&SyntaxNode>,
+    src: &str,
+    scope: &ModuleScope,
+    caller_generics: &[GenericParam],
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Ty {
+    let turbofish = body_cst
+        .and_then(|root| find_node_with_span(root, list_span, SyntaxKind::ListExpr))
+        .and_then(|list| last_child_node_of_kind(list, SyntaxKind::Turbofish));
+
+    // Element type: a pinned `::<Elem, …>` wins; else the first element's type.
+    let pinned_elem = turbofish.and_then(|tf| {
+        turbofish_type_refs(tf)
+            .next()
+            .map(|tref| lift_required_type_ref(tref, src, scope, interner, caller_generics))
+    });
+    let elem_ty = match (pinned_elem, elem_tys.first()) {
+        (Some(pinned), _) => pinned,
+        (None, Some(first)) => first.clone(),
+        (None, None) => {
+            // Bare `[]` — nothing to synthesize the element type or bound from.
+            diagnostics.push(e0713(list_span));
+            return Ty::Unknown;
+        }
+    };
+
+    // Every element must be assignable to the element type (homogeneity).
+    for (ty, span) in elem_tys.iter().zip(elem_spans) {
+        if !crate::assignable(ty, &elem_ty) {
+            diagnostics.push(e0714(ty, &elem_ty, *span, interner));
+        }
+    }
+
+    // Bound: a pinned size argument wins; else the literal's length. A pinned
+    // bound smaller than the element count is an over-capacity error (E0715),
+    // reported on the literal; the type still carries the pinned bound.
+    let pinned_bound = turbofish.and_then(|tf| list_turbofish_bound(tf, src));
+    let bound = match pinned_bound {
+        Some(bound) => {
+            if elem_tys.len() as u64 > bound {
+                diagnostics.push(e0715(elem_tys.len(), bound, list_span));
+            }
+            bound
+        }
+        None => elem_tys.len() as u64,
+    };
+
+    list_literal_nominal(elem_ty, bound, scope, interner)
+}
+
+/// The size bound pinned by a list-literal turbofish's value argument — the
+/// `12` in `::<Int, 12>`. `None` when the turbofish carries only an element
+/// type (`::<Int>`), so the caller falls back to the literal's length.
+fn list_turbofish_bound(turbofish: &SyntaxNode, src: &str) -> Option<u64> {
+    let args = last_child_node_of_kind(turbofish, SyntaxKind::GenericArgs)?;
+    args.children.iter().find_map(|c| match c {
+        SyntaxChild::Token(t) if t.kind == SyntaxKind::IntLit => Some(parse_int_literal(
+            &src[t.span.start.to_usize()..t.span.end.to_usize()],
+        )),
+        _ => None,
+    })
+}
 
 /// Synthesize a value-position variant reference. Returns the variant's
 /// **non-generic** nominal record when the reference is bare

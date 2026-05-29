@@ -481,7 +481,7 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    /// Slice-18 list literal: `[ ( Expr (, Expr)* ,? )? ]`. The
+    /// Slice-18 list literal: `[ ( Expr (, Expr)* ,? )? ] Turbofish?`. The
     /// element / trailing-comma / close-bracket loop mirrors
     /// `parse_list_pattern` in `pattern.rs` — same brackets, same
     /// trailing-comma rule, same eat-comma-then-peek convention — but
@@ -491,6 +491,17 @@ impl Parser {
     /// a stray `..` falls through to the inner `parse_expr` which emits
     /// E0048, and the loop's "expected `,` or `]`" recovery then handles
     /// the unconsumed `..`).
+    ///
+    /// The literals slice attaches the optional value-position
+    /// [`SyntaxKind::Turbofish`] after the closing `]`: `[1, 2, 3]::<Int, 12>`
+    /// pins the element type and the size bound, and `[]::<Int, 12>` is the
+    /// only well-formed empty literal (a bare `[]` cannot synthesize its
+    /// element type or bound — that is the type stage's E0713). Unlike the
+    /// `{}::<T>` empty-record turbofish, the list opener is never ambiguous
+    /// with a block, so no `at_empty_literal_turbofish` guard is needed — the
+    /// turbofish is read inline here, on both the empty and non-empty forms,
+    /// via the shared [`Self::parse_turbofish`] production
+    /// ([syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison)).
     fn parse_list_expr(&mut self) {
         self.builder.start_node(SyntaxKind::ListExpr);
         self.bump(); // consume `[`
@@ -512,6 +523,9 @@ impl Parser {
                 self.emit_error_at_cursor("E0075", "expected `]` to close list literal");
                 break;
             }
+        }
+        if self.at_turbofish_start() {
+            self.parse_turbofish();
         }
         self.builder.finish_node();
     }

@@ -32,12 +32,12 @@ pub fn child_nodes(node: &SyntaxNode) -> impl Iterator<Item = &SyntaxNode> {
 }
 
 /// The first direct child node of `node`, or `None` if it has only tokens.
-fn first_node(node: &SyntaxNode) -> Option<&SyntaxNode> {
+pub(crate) fn first_node(node: &SyntaxNode) -> Option<&SyntaxNode> {
     child_nodes(node).next()
 }
 
 /// The first direct child node of `node` whose kind is `kind`.
-fn node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode> {
+pub(crate) fn node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode> {
     child_nodes(node).find(|n| n.kind == kind)
 }
 
@@ -400,6 +400,38 @@ impl<'a> ParenExpr<'a> {
     }
 }
 
+/// A list literal (`ListExpr`): `[ Expr (, Expr)* ,? ] Turbofish?`. The
+/// optional [`turbofish`](Self::turbofish) carries the element-type / size
+/// pin (`[1, 2, 3]::<Int, 12>`, `[]::<Int, 12>`); a bare literal synthesizes
+/// its element type from its contents and its size bound from its length.
+#[derive(Debug, Clone, Copy)]
+pub struct ListExpr<'a>(&'a SyntaxNode);
+
+impl<'a> ListExpr<'a> {
+    /// View `node` as a list literal, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::ListExpr).then_some(Self(node))
+    }
+
+    /// The element expressions, in order. The optional trailing `Turbofish`
+    /// child is *not* an element, so it is filtered out — element walkers see
+    /// only the bracketed expressions.
+    pub fn elements(&self) -> impl Iterator<Item = &'a SyntaxNode> {
+        child_nodes(self.0).filter(|n| n.kind != SyntaxKind::Turbofish)
+    }
+
+    /// The optional `Turbofish` child (`::<Int, 12>`) — the universal-pin
+    /// syntax at the list-literal site. `None` for a bare literal.
+    #[must_use]
+    pub fn turbofish(self) -> Option<&'a SyntaxNode> {
+        self.0.children.iter().find_map(|c| match c {
+            SyntaxChild::Node(n) if n.kind == SyntaxKind::Turbofish => Some(n.as_ref()),
+            _ => None,
+        })
+    }
+}
+
 /// A `(params) => body` lambda literal.
 #[derive(Debug, Clone, Copy)]
 pub struct LambdaExpr<'a>(&'a SyntaxNode);
@@ -642,133 +674,4 @@ impl<'a> Iterator for TypeRefMembers<'a> {
 /// the parser wraps every type position in one of those two nodes.
 fn type_ref_child(node: &SyntaxNode) -> Option<TypeRef<'_>> {
     child_nodes(node).find_map(TypeRef::from_node)
-}
-
-// -- Pattern-side classification ---------------------------------------------
-
-/// What a pattern-position node is, from the resolver's point of view.
-#[derive(Debug, Clone, Copy)]
-pub enum Pat<'a> {
-    /// A bare identifier — binds a fresh local.
-    Ident(IdentPattern<'a>),
-    /// A constructor pattern (`Some(x)`, `Point { x, y }`): the head is a
-    /// constructor reference (deferred to N4); the payload binds locals.
-    Cons(ConsPattern<'a>),
-    /// One field slot of a record-shaped constructor pattern.
-    Field(FieldPattern<'a>),
-    /// A `..rest` element — binds `rest` if a binder follows.
-    Rest(RestPattern<'a>),
-    /// A `pat : Type` assertion — binds `pat`; the type is resolved later.
-    TypeAssert(TypeAssertPattern<'a>),
-    /// A `[ … ]` list pattern — each element binds in turn.
-    List(ListPattern<'a>),
-    /// `_` — matches without binding.
-    Wildcard,
-    /// A literal pattern — matches without binding.
-    Literal,
-    /// Any other node (e.g. parser error recovery) — binds nothing.
-    Other,
-}
-
-/// Classify a pattern-position `node` for the resolver.
-#[must_use]
-pub fn classify_pat(node: &SyntaxNode) -> Pat<'_> {
-    match node.kind {
-        SyntaxKind::IdentPattern => Pat::Ident(IdentPattern(node)),
-        SyntaxKind::ConsPattern => Pat::Cons(ConsPattern(node)),
-        SyntaxKind::FieldPattern => Pat::Field(FieldPattern(node)),
-        SyntaxKind::RestPattern => Pat::Rest(RestPattern(node)),
-        SyntaxKind::TypeAssertPattern => Pat::TypeAssert(TypeAssertPattern(node)),
-        SyntaxKind::ListPattern => Pat::List(ListPattern(node)),
-        SyntaxKind::WildcardPattern => Pat::Wildcard,
-        SyntaxKind::LiteralPattern => Pat::Literal,
-        _ => Pat::Other,
-    }
-}
-
-/// A bare-identifier pattern. In a binding position it introduces a local; the
-/// resolver treats every `IdentPattern` as a binder (disambiguating a bare
-/// no-payload variant reference needs variant collection, deferred to N4).
-#[derive(Debug, Clone, Copy)]
-pub struct IdentPattern<'a>(&'a SyntaxNode);
-
-impl IdentPattern<'_> {
-    /// The bound name, or `None` if malformed.
-    #[must_use]
-    pub fn name(&self) -> Option<NameToken> {
-        first_ident_token(self.0)
-    }
-}
-
-/// A constructor pattern: a path head plus an optional positional
-/// (`PatternArgList`) or record-shaped (`FieldPatternList`) payload.
-#[derive(Debug, Clone, Copy)]
-pub struct ConsPattern<'a>(&'a SyntaxNode);
-
-impl<'a> ConsPattern<'a> {
-    /// The constructor's sub-patterns (positional args or field patterns), in
-    /// order. The path head itself is a constructor reference resolved by the
-    /// qualified-path pass, not a binder, so it is intentionally excluded.
-    pub fn subpatterns(&self) -> impl Iterator<Item = &'a SyntaxNode> {
-        node_of_kind(self.0, SyntaxKind::PatternArgList)
-            .or_else(|| node_of_kind(self.0, SyntaxKind::FieldPatternList))
-            .into_iter()
-            .flat_map(child_nodes)
-    }
-}
-
-/// One field slot inside a record-shaped pattern: `name` (pun — binds `name`)
-/// or `name : subpattern` (binds the sub-pattern; `name` is the field).
-#[derive(Debug, Clone, Copy)]
-pub struct FieldPattern<'a>(&'a SyntaxNode);
-
-impl<'a> FieldPattern<'a> {
-    /// The nested value pattern, if the slot is the explicit `name : pat`
-    /// form. `None` for the pun form `name`.
-    #[must_use]
-    pub fn value(&self) -> Option<&'a SyntaxNode> {
-        first_node(self.0)
-    }
-
-    /// The field name token — the bound local in the pun form.
-    #[must_use]
-    pub fn name(&self) -> Option<NameToken> {
-        first_ident_token(self.0)
-    }
-}
-
-/// A `..` rest element, optionally capturing the remainder into a binder.
-#[derive(Debug, Clone, Copy)]
-pub struct RestPattern<'a>(&'a SyntaxNode);
-
-impl RestPattern<'_> {
-    /// The capture binder (`..rest`), or `None` for a bare `..`.
-    #[must_use]
-    pub fn binder(&self) -> Option<NameToken> {
-        first_ident_token(self.0)
-    }
-}
-
-/// A `pat : Type` type-asserting pattern.
-#[derive(Debug, Clone, Copy)]
-pub struct TypeAssertPattern<'a>(&'a SyntaxNode);
-
-impl<'a> TypeAssertPattern<'a> {
-    /// The inner pattern (the first child node, before the `:`). The asserted
-    /// type is a later-pass concern.
-    #[must_use]
-    pub fn inner(&self) -> Option<&'a SyntaxNode> {
-        first_node(self.0)
-    }
-}
-
-/// A `[ … ]` list pattern.
-#[derive(Debug, Clone, Copy)]
-pub struct ListPattern<'a>(&'a SyntaxNode);
-
-impl<'a> ListPattern<'a> {
-    /// The element patterns, in order (ordinary patterns and `..rest`).
-    pub fn elements(&self) -> impl Iterator<Item = &'a SyntaxNode> {
-        child_nodes(self.0)
-    }
 }

@@ -334,6 +334,49 @@ fn value_param_binding(
     }
 }
 
+/// Build the `List<Elem, Bound>` nominal a collection literal synthesizes to.
+/// Looks up the built-in `List` type in module scope and pins its element type
+/// and size bound; the size argument is built through the same
+/// [`value_param_binding`] path a `List<Int, 12>` *annotation* takes, so a
+/// literal's synthesized type is **identical** to the annotated one (and thus
+/// assignable into it under invariant equality).
+///
+/// Returns [`Ty::Unknown`] (fail-soft) when no `List` type is in scope — the
+/// same degradation a `List<Int, N>` annotation suffers until the
+/// prelude/stdlib lands a `List` declaration. The literal therefore types
+/// exactly as far as the annotation does today, no further.
+pub(crate) fn list_literal_nominal(
+    elem: Ty,
+    bound: u64,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Ty {
+    let list_sym = interner.intern("List");
+    let Some(entry) = scope.lookup(list_sym) else {
+        return Ty::Unknown;
+    };
+    let ItemRef::Type(list_id) = entry.item else {
+        return Ty::Unknown;
+    };
+    // The `List` head's params are `<T, size: Size>`; the size value parameter
+    // is the second slot. Reuse `value_param_binding` so the synthesized
+    // `Ty::Value` carries the same name + declared type the annotation path
+    // produces — identity, not just an equal `ConstValue`.
+    let params: Vec<GenericParamDecl> = interner.generic_params(list_id).to_vec();
+    let (name, ty) = value_param_binding(params.get(1), scope, interner);
+    Ty::nominal(
+        list_id,
+        vec![
+            elem,
+            Ty::Value {
+                name,
+                ty: Box::new(ty),
+                value: ConstValue::Int(bound),
+            },
+        ],
+    )
+}
+
 /// Resolve an interned type **name** (a value parameter's declared-type head,
 /// e.g. `Size`) into a [`Ty`]: a primitive by spelling, else a nominal looked
 /// up in module scope, else [`Ty::Unknown`]. Transparent alias expansion (`type
@@ -356,7 +399,7 @@ fn resolve_named_type(name: Symbol, scope: &ModuleScope, interner: &Interner) ->
 /// separators. The parser already validated the token shape; an overflowing or
 /// otherwise unparsable literal falls soft to `0` (a later TY check owns the
 /// range diagnostic).
-fn parse_int_literal(text: &str) -> u64 {
+pub(crate) fn parse_int_literal(text: &str) -> u64 {
     let cleaned: String = text.chars().filter(|c| *c != '_').collect();
     cleaned.parse().unwrap_or(0)
 }
@@ -497,5 +540,63 @@ mod tests {
         );
         assert_ne!(a, b, "List<Int, 12> and List<Int, 13> are distinct types");
         assert!(!crate::assignable(&a, &b));
+    }
+
+    #[test]
+    fn list_literal_nominal_builds_bounded_list() {
+        let mut interner = Interner::new();
+        let scope = list_scope(&mut interner);
+        let ty = list_literal_nominal(Ty::Primitive(Primitive::Int), 3, &scope, &mut interner);
+        let Ty::Nominal { args, .. } = &ty else {
+            panic!("expected a nominal `List<...>`, got {ty:?}");
+        };
+        assert_eq!(args.len(), 2, "a list literal types as `List<Elem, Bound>`");
+        assert_eq!(args[0], Ty::Primitive(Primitive::Int));
+        let Ty::Value { value, .. } = &args[1] else {
+            panic!("the bound should be a value argument, got {:?}", args[1]);
+        };
+        assert_eq!(
+            *value,
+            ConstValue::Int(3),
+            "the bound is the literal's length"
+        );
+    }
+
+    #[test]
+    fn list_literal_type_is_identical_to_annotation() {
+        // The synthesized type of `[1, 2, 3]` (List<Int, 3>) must be the *same*
+        // type a `List<Int, 3>` annotation lifts to — same args, including the
+        // size value parameter's name + declared type — so the literal is
+        // assignable into the annotated slot under invariant equality.
+        let mut interner = Interner::new();
+        let scope = list_scope(&mut interner);
+        let from_literal =
+            list_literal_nominal(Ty::Primitive(Primitive::Int), 3, &scope, &mut interner);
+        let from_annotation = lift_return_type(
+            "mod M\nfn f() -> List<Int, 3> { x }\n",
+            &scope,
+            &mut interner,
+        );
+        assert_eq!(
+            from_literal, from_annotation,
+            "literal and annotation must produce the identical `List<Int, 3>` type"
+        );
+        assert!(crate::assignable(&from_literal, &from_annotation));
+    }
+
+    #[test]
+    fn list_literal_fail_softs_without_list_in_scope() {
+        // Until the prelude/stdlib registers `List`, a list literal types to
+        // `Unknown` — exactly the degradation a `List<Int, N>` annotation
+        // suffers — rather than fabricating a nominal.
+        let mut interner = Interner::new();
+        let m_sym = interner.intern("M");
+        let module = interner.alloc_module(ModuleData {
+            name: m_sym,
+            span: span(),
+        });
+        let scope = ModuleScope::new(module);
+        let ty = list_literal_nominal(Ty::Primitive(Primitive::Int), 3, &scope, &mut interner);
+        assert_eq!(ty, Ty::Unknown);
     }
 }

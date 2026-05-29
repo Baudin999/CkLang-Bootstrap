@@ -23,8 +23,8 @@ use ck_hir::{
 };
 use ck_span::Span;
 use ck_syntax::{
-    CallExpr, LetStmt, LiteralExpr, MemberExpr, ParenExpr, Pat, PathExpr, SyntaxChild, SyntaxKind,
-    SyntaxNode, child_nodes, classify_pat,
+    CallExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, Pat, PathExpr, SyntaxChild,
+    SyntaxKind, SyntaxNode, child_nodes, classify_pat,
 };
 
 use crate::bodies::ResolvedBody;
@@ -82,6 +82,7 @@ impl Lowering<'_> {
             SyntaxKind::MemberExpr => self.lower_member(node, span),
             SyntaxKind::BinaryExpr => self.lower_binary(node, span),
             SyntaxKind::UnaryExpr => self.lower_unary(node, span),
+            SyntaxKind::ListExpr => self.lower_list(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
             // A grouping node carries no meaning of its own — unwrap one level.
             SyntaxKind::ParenExpr => match ParenExpr::from_node(node).and_then(|p| p.inner()) {
@@ -183,6 +184,20 @@ impl Lowering<'_> {
             }
             _ => self.builder.alloc(ExprKind::Unsupported, span),
         }
+    }
+
+    /// Lower a `[ … ]` list literal to [`ExprKind::List`], lowering each
+    /// element expression in source order. The optional `::<Int, 12>`
+    /// turbofish is *not* lowered here — it stays on the CST for the type
+    /// stage to read, exactly as the numeric-literal turbofish does (the HIR
+    /// records the element expressions; the element-type / size pin is a
+    /// synth-time read off the span).
+    fn lower_list(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let elements: Vec<ExprId> = match ListExpr::from_node(node) {
+            Some(list) => list.elements().map(|e| self.lower_expr(e)).collect(),
+            None => Vec::new(),
+        };
+        self.builder.alloc(ExprKind::List { elements }, span)
     }
 
     fn lower_block(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
@@ -413,6 +428,34 @@ mod tests {
             body.expr(tail.expect("trailing expr")).kind,
             ExprKind::Lit(Lit::Int)
         );
+    }
+
+    #[test]
+    fn lowers_list_literal_elements() {
+        // `[1, 2, 3]` lowers to `ExprKind::List` holding the three element
+        // literals in order; the `::<…>` turbofish (when present) is not an
+        // element and stays on the CST for the type stage.
+        let body = lower_first_fn("mod M\nfn f() -> Int { [1, 2, 3] }\n");
+        let (_, tail) = root_block(&body);
+        let ExprKind::List { elements } = &body.expr(tail.expect("trailing list")).kind else {
+            panic!("expected a list literal");
+        };
+        assert_eq!(elements.len(), 3);
+        for e in elements {
+            assert_eq!(body.expr(*e).kind, ExprKind::Lit(Lit::Int));
+        }
+    }
+
+    #[test]
+    fn lowers_empty_list_literal() {
+        // `[]` lowers to an `ExprKind::List` with no elements — no longer the
+        // `Unsupported` placeholder it was before the literals slice.
+        let body = lower_first_fn("mod M\nfn f() -> Int { [] }\n");
+        let (_, tail) = root_block(&body);
+        let ExprKind::List { elements } = &body.expr(tail.expect("trailing list")).kind else {
+            panic!("expected a list literal");
+        };
+        assert!(elements.is_empty());
     }
 
     #[test]

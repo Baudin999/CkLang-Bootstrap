@@ -27,7 +27,7 @@
 use std::collections::HashMap;
 
 use ck_diag::Diagnostic;
-use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, Lit, LocalId, Resolution, StmtKind};
+use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, LocalId, Resolution, StmtKind};
 use ck_resolve::ResolvedBody;
 use ck_span::Span;
 use ck_syntax::{FnDecl, SyntaxNode};
@@ -41,7 +41,7 @@ use crate::lift::{GenericParam, lift_type_ref};
 use crate::predicate::Predicate;
 use crate::signature::{FnSignature, SignatureTable};
 use crate::turbofish::read_turbofish_bindings;
-use crate::{Primitive, Ty, assignable};
+use crate::{Ty, assignable};
 
 /// The per-expression result of one body's TY2 walk.
 ///
@@ -141,14 +141,14 @@ struct CallSite<'b> {
 
 /// The walker state: the body + side-tables under construction, plus the
 /// project-level lookups the walk consults.
-struct Walker<'a> {
-    body: &'a Body,
+pub(crate) struct Walker<'a> {
+    pub(crate) body: &'a Body,
     /// The body's CST node — the root of the parse tree the resolver lowered
     /// the body from. The turbofish reader walks this tree to find a generic
     /// call's `::<…>` CST. `None` for a malformed source the parser already
     /// diagnosed (no body block at all); the turbofish reader degrades to "no
     /// turbofish" silently in that case.
-    body_cst: Option<&'a SyntaxNode>,
+    pub(crate) body_cst: Option<&'a SyntaxNode>,
     resolved: &'a ResolvedBody,
     signatures: &'a SignatureTable,
     /// The project-global coherence table (`TY4a`). The `TY4b` `T is Trait`
@@ -159,19 +159,19 @@ struct Walker<'a> {
     field_types: &'a FieldTypeTable,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
-    scope: &'a ck_hir::ModuleScope,
+    pub(crate) scope: &'a ck_hir::ModuleScope,
     /// The surrounding fn's generic-parameter binders. A turbofish type
     /// argument that names one of these resolves to its `Ty::Var`, matching
     /// the lift the signature pass did for the fn's own parameter types.
-    caller_generics: &'a [GenericParam],
+    pub(crate) caller_generics: &'a [GenericParam],
     /// The enclosing fn's own `where`-predicates — the hypothesis set a generic
     /// body's inner generic call discharges against when its constrained type
     /// is still symbolic (the caller's own `T`). Empty for a non-generic or
     /// unconstrained enclosing fn.
     caller_predicates: &'a [Predicate],
-    src: &'a str,
-    interner: &'a mut ck_hir::Interner,
-    diagnostics: &'a mut Vec<Diagnostic>,
+    pub(crate) src: &'a str,
+    pub(crate) interner: &'a mut ck_hir::Interner,
+    pub(crate) diagnostics: &'a mut Vec<Diagnostic>,
     results: TypeckResults,
     /// The declaration span attached to each fn id the walker has seen as a
     /// callee — used as the secondary label on E0701 / E0702.
@@ -207,7 +207,7 @@ impl Walker<'_> {
     /// the **one** entry point into the walker: synthesis-only inference means
     /// every expression produces its type bottom-up from its own text, with
     /// no expected-type pulled inward from the surrounding context.
-    fn synth(&mut self, id: ExprId) -> Ty {
+    pub(crate) fn synth(&mut self, id: ExprId) -> Ty {
         let ty = self.synth_uncached(id);
         self.results.types.insert(id, ty.clone());
         ty
@@ -274,52 +274,10 @@ impl Walker<'_> {
                     self.interner,
                 )
             }
+            ExprKind::List { elements } => self.synth_list_at(elements, expr.span),
             ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail),
             ExprKind::Unsupported => Ty::Unknown,
         }
-    }
-
-    /// Per-literal-kind synthesis. The `String` / `EmptyString` split reads
-    /// the literal's source text (`""` is empty); everything else is uniform.
-    /// For numeric literals (`Int` / `Float`) the CST is consulted for a
-    /// **turbofish** child (`8::<I32>`) which, when present, pins the
-    /// literal's type to the ascribed primitive instead of the default
-    /// `Int` / `F64`. The universal-pin syntax is
-    /// `docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin`.
-    fn synth_lit_at(&mut self, lit: Lit, span: Span) -> Ty {
-        match lit {
-            Lit::Int | Lit::Float => self.synth_numeric_literal(lit, span),
-            Lit::Bool => Ty::Primitive(Primitive::Bool),
-            Lit::Char => Ty::Primitive(Primitive::Char),
-            Lit::Str => {
-                let text = &self.src[span.start.to_usize()..span.end.to_usize()];
-                // Quotes still in the slice; an empty literal is exactly `""`.
-                if text == "\"\"" {
-                    Ty::EmptyString
-                } else {
-                    Ty::String
-                }
-            }
-        }
-    }
-
-    /// Synthesize a numeric literal honoring any turbofish.
-    ///
-    /// Delegates to [`crate::value_turbofish::synth_numeric_literal`]; the
-    /// reader lives there so the variant-ref + numeric-literal turbofish
-    /// machinery sits in one module rather than threaded through the body
-    /// walker.
-    fn synth_numeric_literal(&mut self, lit: Lit, span: Span) -> Ty {
-        crate::value_turbofish::synth_numeric_literal(
-            lit,
-            span,
-            self.body_cst,
-            self.src,
-            self.scope,
-            self.caller_generics,
-            self.interner,
-            self.diagnostics,
-        )
     }
 
     /// Synthesize a value-position reference. `ref_id` is the `Ref` node's

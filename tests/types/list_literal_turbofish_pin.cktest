@@ -1,0 +1,110 @@
+# page: /src/ListLiteralTurbofishPin.ck
+
+mod ListLiteralTurbofishPin
+
+fn f() -> Int {
+  [1, 2, 3]::<Int, 12>
+}
+
+# expected: tokens
+
+/src/ListLiteralTurbofishPin.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..27]   Ident         "ListLiteralTurbofishPin"
+  [27..28]   Newline       "\n"
+  [28..29]   Newline       "\n"
+  [29..31]   Fn            "fn"
+  [31..32]   Whitespace    " "
+  [32..33]   Ident         "f"
+  [33..34]   LParen        "("
+  [34..35]   RParen        ")"
+  [35..36]   Whitespace    " "
+  [36..38]   Arrow         "->"
+  [38..39]   Whitespace    " "
+  [39..42]   Ident         "Int"
+  [42..43]   Whitespace    " "
+  [43..44]   LBrace        "{"
+  [44..45]   Newline       "\n"
+  [45..47]   Whitespace    "  "
+  [47..48]   LBracket      "["
+  [48..49]   IntLit        "1"
+  [49..50]   Comma         ","
+  [50..51]   Whitespace    " "
+  [51..52]   IntLit        "2"
+  [52..53]   Comma         ","
+  [53..54]   Whitespace    " "
+  [54..55]   IntLit        "3"
+  [55..56]   RBracket      "]"
+  [56..58]   Colon2        "::"
+  [58..59]   LAngle        "<"
+  [59..62]   Ident         "Int"
+  [62..63]   Comma         ","
+  [63..64]   Whitespace    " "
+  [64..66]   IntLit        "12"
+  [66..67]   RAngle        ">"
+  [67..68]   Newline       "\n"
+  [68..69]   RBrace        "}"
+  [69..70]   Newline       "\n"
+  [70..70]   Eof
+
+# expected: cst
+
+/src/ListLiteralTurbofishPin.ck:
+SourceFile [0..70]
+  ModuleHeader [0..27]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..27]   Ident         "ListLiteralTurbofishPin"
+  [27..28]   Newline       "\n"
+  [28..29]   Newline       "\n"
+  FnDecl [29..69]
+    [29..31]   Fn            "fn"
+    [31..32]   Whitespace    " "
+    [32..33]   Ident         "f"
+    ParamList [33..35]
+      [33..34]   LParen        "("
+      [34..35]   RParen        ")"
+    ReturnType [35..42]
+      [35..36]   Whitespace    " "
+      [36..38]   Arrow         "->"
+      [38..39]   Whitespace    " "
+      TypeExpr [39..42]
+        TypePath [39..42]
+          [39..42]   Ident         "Int"
+    Block [42..69]
+      [42..43]   Whitespace    " "
+      [43..44]   LBrace        "{"
+      [44..45]   Newline       "\n"
+      [45..47]   Whitespace    "  "
+      ListExpr [47..67]
+        [47..48]   LBracket      "["
+        Literal [48..49]
+          [48..49]   IntLit        "1"
+        [49..50]   Comma         ","
+        [50..51]   Whitespace    " "
+        Literal [51..52]
+          [51..52]   IntLit        "2"
+        [52..53]   Comma         ","
+        [53..54]   Whitespace    " "
+        Literal [54..55]
+          [54..55]   IntLit        "3"
+        [55..56]   RBracket      "]"
+        Turbofish [56..67]
+          [56..58]   Colon2        "::"
+          GenericArgs [58..67]
+            [58..59]   LAngle        "<"
+            TypeExpr [59..62]
+              TypePath [59..62]
+                [59..62]   Ident         "Int"
+            [62..63]   Comma         ","
+            [63..64]   Whitespace    " "
+            [64..66]   IntLit        "12"
+            [66..67]   RAngle        ">"
+      [67..68]   Newline       "\n"
+      [68..69]   RBrace        "}"
+  [69..70]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

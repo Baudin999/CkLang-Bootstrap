@@ -141,6 +141,18 @@ pub enum ExprKind {
         /// The accessed field's interned name (`f` in `r.f`).
         field_name: Symbol,
     },
+    /// A `[ … ]` list literal (`[1, 2, 3]`, `[]::<Int, 12>`). Carries only the
+    /// element expressions; the element-type / size-bound pin
+    /// (`::<Int, 12>`) is read off the CST at synth time, exactly as the
+    /// numeric-literal and variant-reference turbofishes are — the HIR node
+    /// records *what was written*, not the resolved pin. A bare literal's
+    /// element type is synthesized from its contents and its size bound from
+    /// its length; the empty bare form (`[]`) is a type-stage error (E0713,
+    /// nothing to synthesize from).
+    List {
+        /// The element expressions, in source order.
+        elements: Vec<ExprId>,
+    },
     /// A `{ … }` block: zero or more statements then an optional trailing
     /// expression — the block's value (its absence makes the block `Unit`).
     Block {

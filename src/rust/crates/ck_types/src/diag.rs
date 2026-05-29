@@ -270,6 +270,55 @@ pub fn e0711(
     .with_label(composes, "derive requested here")
 }
 
+/// **E0713** — a bare empty list literal (`[]`) appears with no turbofish pin.
+/// Synthesis-only inference cannot recover an empty literal's element type or
+/// size bound from its (absent) contents, so the pin is mandatory:
+/// `[]::<Int, 12>` ([syntax.md#collection-literals](../../../../docs/syntax.md#collection-literals)).
+/// Single span on the literal.
+#[must_use]
+pub fn e0713(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0713",
+        "empty list literal needs a turbofish pin — write `[]::<T, N>` to fix the element type \
+         and the size bound"
+            .to_owned(),
+        primary,
+    )
+}
+
+/// **E0714** — a list literal mixes element types: an element's type is not
+/// assignable to the literal's element type (the pinned `::<T, …>` type, or
+/// the first element's type when no pin is present). Lists are homogeneous —
+/// `List<T, N>` carries one `T`. Single span on the offending element.
+#[must_use]
+pub fn e0714(elem_ty: &Ty, list_elem_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
+    Diagnostic::error(
+        "E0714",
+        format!(
+            "list element has type `{elem}`, but the list's element type is `{list}`",
+            elem = render_ty(elem_ty, interner),
+            list = render_ty(list_elem_ty, interner),
+        ),
+        primary,
+    )
+}
+
+/// **E0715** — a list literal holds more elements than its pinned size bound
+/// allows (`[1, 2, 3]::<Int, 2>`). Bounded collections reject over-capacity at
+/// compile time ([bounded-collections](../../../../docs/types.md), the
+/// designed-in OOM rule). Single span on the literal.
+#[must_use]
+pub fn e0715(found: usize, bound: u64, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0715",
+        format!(
+            "list literal has {found} element{plural} but its declared size bound is {bound}",
+            plural = if found == 1 { "" } else { "s" },
+        ),
+        primary,
+    )
+}
+
 /// **E0727** — a `record` declares a field whose name collides with a field a
 /// trait it `composes` contributes; the two would resolve to one name at every
 /// access ([TY4 · goal 5](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md)).

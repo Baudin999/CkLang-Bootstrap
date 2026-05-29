@@ -41,7 +41,7 @@ fn parse_all<T>(input: List<String>) -> List<T> { ... }
 xs = parse_all::<Int>(input)       // generic call
 v  = List::<String>::new()         // generic constructor call
 m  = Maybe::None::<Int>            // payload-free variant reference
-xs = []::<Int>                     // empty list literal
+xs = []::<Int, 12>                 // empty list literal (element + size bound)
 n  = 8::<u8>                       // fixed-width numeric literal
 ```
 
@@ -118,9 +118,28 @@ match results {
 }
 ```
 
-`[]` is also the literal for constructing an empty list; its element type is inferred from context.
+`[]` is also the literal for constructing an empty list — see [Collection literals](#collection-literals) for how its element type and size bound are fixed.
 
 The same `..` is used in record patterns to ignore unmatched fields. One sigil, one job ("everything else here"), consistent across patterns.
+
+## Collection literals
+
+`[e1, e2, …]` constructs a list; `[]` is the empty list. A list literal types as a **bounded** `List<Elem, Bound>` ([bounded collections](types.md) — every collection carries its max size). Both the element type and the bound come from the literal itself, never from a surrounding annotation, because inference is [synthesis-only](impl/type-system/inference.md#turbofish-the-universal-explicit-pin): the literal must produce its own complete type.
+
+- **Element type** — the turbofish's first argument (`[a, b]::<Int>`) when present, otherwise the type synthesized from the first element. Every element must then be assignable to that element type (a list is homogeneous — one `Elem`); a mismatch is **E0714**.
+- **Size bound** — the turbofish's second argument (`[a, b]::<Int, 12>`) when present, otherwise the literal's own length. A literal holding more elements than a pinned bound allows is **E0715** (designed-in over-capacity rejection).
+
+```
+let a = [1, 2, 3];            // List<Int, 3>     — element + bound both synthesized
+let b = [1, 2, 3]::<Int, 12>; // List<Int, 12>    — bound pinned to a larger capacity
+let e = []::<Int, 12>;        // List<Int, 12>    — empty, capacity pinned
+```
+
+Because `[1, 2, 3]` is `List<Int, 3>` and generics are invariant (`List<Int, 3>` and `List<Int, 12>` are distinct types), assigning a literal into a wider-bounded slot requires the turbofish — `let xs: List<Int, 12> = [1, 2, 3]` does **not** type-check; write `[1, 2, 3]::<Int, 12>`. The turbofish is the one pin, uniform with every other site.
+
+A **bare empty literal** (`[]` with no turbofish) is **E0713**: there is no element to synthesize from and no length to take a bound from, so the pin is mandatory (`[]::<T, N>`).
+
+> Until the prelude/stdlib registers the built-in `List` type, a list literal — like a `List<Int, N>` *annotation* — types to `Unknown` rather than a concrete nominal. The element/bound rules, the homogeneity check, and E0713–E0715 all apply regardless; only the final nominal awaits the `List` declaration.
 
 ## Pattern guards with `when`
 
