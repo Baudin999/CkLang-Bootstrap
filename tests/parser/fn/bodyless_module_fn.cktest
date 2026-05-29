@@ -1,0 +1,102 @@
+# page: /src/BodylessFn.ck
+
+mod BodylessFn
+
+fn arena_alloc() -> Int
+
+fn bar() -> Int {
+  1
+}
+
+# expected: tokens
+
+/src/BodylessFn.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..14]   Ident         "BodylessFn"
+  [14..15]   Newline       "\n"
+  [15..16]   Newline       "\n"
+  [16..18]   Fn            "fn"
+  [18..19]   Whitespace    " "
+  [19..30]   Ident         "arena_alloc"
+  [30..31]   LParen        "("
+  [31..32]   RParen        ")"
+  [32..33]   Whitespace    " "
+  [33..35]   Arrow         "->"
+  [35..36]   Whitespace    " "
+  [36..39]   Ident         "Int"
+  [39..40]   Newline       "\n"
+  [40..41]   Newline       "\n"
+  [41..43]   Fn            "fn"
+  [43..44]   Whitespace    " "
+  [44..47]   Ident         "bar"
+  [47..48]   LParen        "("
+  [48..49]   RParen        ")"
+  [49..50]   Whitespace    " "
+  [50..52]   Arrow         "->"
+  [52..53]   Whitespace    " "
+  [53..56]   Ident         "Int"
+  [56..57]   Whitespace    " "
+  [57..58]   LBrace        "{"
+  [58..59]   Newline       "\n"
+  [59..61]   Whitespace    "  "
+  [61..62]   IntLit        "1"
+  [62..63]   Newline       "\n"
+  [63..64]   RBrace        "}"
+  [64..65]   Newline       "\n"
+  [65..65]   Eof
+
+# expected: cst
+
+/src/BodylessFn.ck:
+SourceFile [0..65]
+  ModuleHeader [0..14]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..14]   Ident         "BodylessFn"
+  [14..15]   Newline       "\n"
+  [15..16]   Newline       "\n"
+  FnDecl [16..39]
+    [16..18]   Fn            "fn"
+    [18..19]   Whitespace    " "
+    [19..30]   Ident         "arena_alloc"
+    ParamList [30..32]
+      [30..31]   LParen        "("
+      [31..32]   RParen        ")"
+    ReturnType [32..39]
+      [32..33]   Whitespace    " "
+      [33..35]   Arrow         "->"
+      [35..36]   Whitespace    " "
+      TypeExpr [36..39]
+        TypePath [36..39]
+          [36..39]   Ident         "Int"
+  [39..40]   Newline       "\n"
+  [40..41]   Newline       "\n"
+  FnDecl [41..64]
+    [41..43]   Fn            "fn"
+    [43..44]   Whitespace    " "
+    [44..47]   Ident         "bar"
+    ParamList [47..49]
+      [47..48]   LParen        "("
+      [48..49]   RParen        ")"
+    ReturnType [49..56]
+      [49..50]   Whitespace    " "
+      [50..52]   Arrow         "->"
+      [52..53]   Whitespace    " "
+      TypeExpr [53..56]
+        TypePath [53..56]
+          [53..56]   Ident         "Int"
+    Block [56..64]
+      [56..57]   Whitespace    " "
+      [57..58]   LBrace        "{"
+      [58..59]   Newline       "\n"
+      [59..61]   Whitespace    "  "
+      Literal [61..62]
+        [61..62]   IntLit        "1"
+      [62..63]   Newline       "\n"
+      [63..64]   RBrace        "}"
+  [64..65]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

@@ -37,7 +37,16 @@ use ck_lex::SyntaxKind;
 use crate::Parser;
 
 impl Parser {
-    pub(super) fn parse_fn_decl(&mut self) {
+    /// Parse a `fn` declaration. `allow_bodyless` controls whether a
+    /// signature with no `{ … }` body is accepted: module-level `fn`s pass
+    /// `true` (a bodyless `fn` is an **abstract declaration** — an
+    /// intrinsic / operation signature, structurally the signature-only
+    /// shape a trait method already has), while `impl`, `actor`, and `test`
+    /// methods pass `false` (an implementation, message handler, or test
+    /// must carry a body, so a missing one is E0035). Name resolution
+    /// treats the body as optional either way (`resolve_fn`), so a bodyless
+    /// `FnDecl` resolves its signature and skips the body.
+    pub(super) fn parse_fn_decl(&mut self, allow_bodyless: bool) {
         self.builder.start_node(SyntaxKind::FnDecl);
         self.bump(); // consume `fn`
         self.expect(
@@ -64,7 +73,7 @@ impl Parser {
         }
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();
-        } else {
+        } else if !allow_bodyless {
             self.emit_error_at_cursor("E0035", "expected `{` to open function body");
         }
         self.builder.finish_node();

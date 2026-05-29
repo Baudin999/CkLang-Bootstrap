@@ -152,8 +152,24 @@ fn fn_param_list_stray_token_emits_e0031() {
 }
 
 #[test]
-fn fn_missing_open_brace_emits_e0035() {
+fn module_fn_may_be_bodyless() {
+    // A module-level `fn` with no `{ … }` body is an abstract declaration
+    // (an intrinsic / operation signature) — accepted with no diagnostic.
+    // The following `fn bar() {}` is a sibling top-level item, not the
+    // missing body of `foo`.
     let out = parse_str("mod M\nfn foo() -> Int\nfn bar() {}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(
+        !codes.contains(&"E0035"),
+        "bodyless module fn must not emit E0035; codes={codes:?}"
+    );
+}
+
+#[test]
+fn impl_method_missing_body_emits_e0035() {
+    // A bodyless `fn` is *not* accepted inside an `impl` block: an impl
+    // method is an implementation and must carry a body.
+    let out = parse_str("mod M\nimpl Foo {\n  fn m() -> Int\n}\n");
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"E0035"), "codes={codes:?}");
 }

@@ -301,7 +301,9 @@ impl Parser {
                 SyntaxKind::Data => self.parse_data_decl(),
                 SyntaxKind::Type => self.parse_type_alias_decl(),
                 SyntaxKind::Newtype => self.parse_newtype_decl(),
-                SyntaxKind::Fn => self.parse_fn_decl(),
+                // Module-level `fn`s may be bodyless (abstract / intrinsic
+                // signatures); see `parse_fn_decl`.
+                SyntaxKind::Fn => self.parse_fn_decl(true),
                 SyntaxKind::Trait => self.parse_trait_decl(),
                 SyntaxKind::Impl => self.parse_impl_decl(),
                 SyntaxKind::Const => self.parse_const_decl(),

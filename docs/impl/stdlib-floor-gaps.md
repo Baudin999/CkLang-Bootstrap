@@ -14,25 +14,6 @@ and must be updated or deleted. That is the ratchet
 
 ## Open gaps
 
-### 1. Bodyless module-level `fn` — E0035
-
-A `fn` declared at module top level with no `{ … }` body is rejected
-(`expected `{` to open function body`). Bodyless `fn`s parse only inside
-`effect` / `trait` blocks (cf. `Panic.ck`).
-
-```
-fn arena_alloc() -> Int        // E0035
-```
-
-- **Repro:** `tests/parser/gaps/bodyless_module_fn.cktest`
-- **Blocks:** every intrinsic/operation signature that has no CkLang body —
-  the `Buffer`/`StringBuf`/`Span`/`String` operation surfaces are currently
-  parked in `DEFERRED` comment blocks because of this. (`Memory.ck` sidesteps
-  it by giving each intrinsic the placeholder `{ intrinsic }` body — see gap 3.)
-- **Likely fix direction:** either accept a bodyless `fn` as an abstract
-  declaration, or require the intrinsic-body form (gap 3) so there is always a
-  body. Decide together with gap 3.
-
 ### 2. Record/struct literal in call-argument position — E0050 (+ E0036 cascade)
 
 A record literal passed directly as a call argument is not recognized: the
@@ -70,6 +51,29 @@ lowering.
   enumerates the entire trusted floor), plus the lowering rule that maps the
   call to a Cranelift op / OS call by the fn's signature.
 - **Pairs with gap 1.**
+
+## Closed
+
+### Bodyless module-level `fn` (was gap 1) — closed
+
+A module-level `fn` may now omit its `{ … }` body: a bodyless `fn` is an
+**abstract declaration** (an intrinsic / operation signature), structurally the
+signature-only shape a trait method already has. `parse_fn_decl` takes an
+`allow_bodyless` flag — `true` at module level, `false` inside `impl` / `actor`
+/ `test` blocks, where a body is still required (E0035). Name resolution already
+treated the body as optional (`resolve_fn`), so a bodyless `FnDecl` resolves its
+signature and skips the body.
+
+```
+fn arena_alloc() -> Int        // accepted: abstract signature
+```
+
+- **Regression fixture:** `tests/parser/fn/bodyless_module_fn.cktest` (clean
+  parse) + `tests/parser/impl/*` E0035 coverage for the impl case.
+- **Un-blocks:** intrinsic/operation signatures with no CkLang body — the
+  `Buffer`/`StringBuf`/`Span`/`String` operation surfaces can be un-parked from
+  their `DEFERRED` comment blocks. (`Memory.ck`'s `{ intrinsic }` placeholder is
+  still a separate question — see gap 3.)
 
 ## Closed / un-blocked by the merge (`8b43d1d`)
 

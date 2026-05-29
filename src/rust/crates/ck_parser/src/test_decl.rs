@@ -64,7 +64,7 @@ impl Parser {
             // A test function is the same `fn` as any other, prefixed by
             // `test`; the nested `FnDecl` carries every signature slot and
             // the body, so the AST projection reads the inner node.
-            self.parse_fn_decl();
+            self.parse_fn_decl(false);
         } else {
             self.emit_error_at_cursor(
                 "E0092",
@@ -107,7 +107,7 @@ impl Parser {
             if self.at(SyntaxKind::Fn) {
                 // A test-block operation body is a full function (signature
                 // plus block), unlike an effect-declaration signature.
-                self.parse_fn_decl();
+                self.parse_fn_decl(false);
                 continue;
             }
             // Actor test blocks mirror the actor surface: the mock provides
@@ -153,7 +153,7 @@ impl Parser {
     fn parse_seed_fn(&mut self) {
         self.builder.start_node(SyntaxKind::SeedFn);
         self.bump(); // consume the `seed` keyword
-        self.parse_fn_decl();
+        self.parse_fn_decl(false);
         self.builder.finish_node();
     }
 
