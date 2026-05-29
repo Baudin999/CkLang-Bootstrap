@@ -24,7 +24,7 @@
 //! bidirectional checker consults when it walks an expression. The first fired
 //! `E07xx` (an argument-type mismatch) lands with TY2.
 
-use ck_hir::{Interner, TypeId};
+use ck_hir::{Interner, Symbol, TypeId};
 use std::fmt;
 
 mod lift;
@@ -70,6 +70,18 @@ pub enum Primitive {
     F64,
 }
 
+/// A compile-time **value** that fills a named lowercase value parameter (the
+/// `12` in `List<Int, 12>`). Only literals are representable today — the
+/// `const`-evaluation rules ([open-questions #25]) lift this to const-param
+/// values and size arithmetic later.
+///
+/// [open-questions #25]: ../../../../docs/open-questions.md
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum ConstValue {
+    /// An integer literal value argument (`12`, `4096`).
+    Int(u64),
+}
+
 /// A type, as the checker reasons about it.
 ///
 /// `Ty` derives a total order (`PartialOrd`/`Ord`). That order is a **canonical
@@ -105,6 +117,18 @@ pub enum Ty {
     Union(Vec<Ty>),
     /// A generic parameter awaiting instantiation.
     Var(TypeVarId),
+    /// A **value** type-argument — the `12` in `List<Int, 12>` — pinning a
+    /// named lowercase value parameter (`size: Size`). Carries the parameter
+    /// name (`size`), its declared type (`Size`), and the literal value.
+    /// Appears only inside a [`Nominal`](Ty::Nominal)'s `args`, never as a
+    /// standalone expression type. Identity is by value: `List<Int, 12>` and
+    /// `List<Int, 13>` are distinct types, the same invariance the type
+    /// arguments already have.
+    Value {
+        name: Symbol,
+        ty: Box<Ty>,
+        value: ConstValue,
+    },
     /// A function type — the type of a lambda or a function reference.
     Fn {
         /// Parameter types, in order.
@@ -315,6 +339,11 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
             Ok(())
         }
         Ty::Var(v) => write!(f, "?{}", v.0),
+        // A value argument renders as its literal (`List<Int, 12>` shows `12`).
+        Ty::Value {
+            value: ConstValue::Int(n),
+            ..
+        } => write!(f, "{n}"),
         Ty::Fn { params, ret } => {
             f.write_str("Fn(")?;
             for (i, p) in params.iter().enumerate() {
@@ -382,6 +411,19 @@ mod tests {
     }
     fn int() -> Ty {
         Ty::Primitive(Primitive::Int)
+    }
+    /// A `size: Size` value argument pinned to `n` — `Size` is nominal id 30,
+    /// the value-parameter name is symbol id 0 (a fixed test sentinel).
+    fn size_val(n: u64) -> Ty {
+        Ty::Value {
+            name: Symbol(0),
+            ty: Box::new(nominal(30, vec![])),
+            value: ConstValue::Int(n),
+        }
+    }
+    /// `List<Int, n>` — a bounded list carrying its size as a value argument.
+    fn bounded_list(n: u64) -> Ty {
+        nominal(20, vec![int(), size_val(n)])
     }
 
     // ---- union normalization -------------------------------------------------
@@ -455,6 +497,24 @@ mod tests {
         let animal = Ty::union([cat(), dog()]);
         assert!(!assignable(&list(cat()), &list(animal.clone())));
         assert!(!assignable(&list(animal), &list(cat())));
+    }
+
+    #[test]
+    fn value_args_are_invariant_in_identity() {
+        // `List<Int, 12>` and `List<Int, 13>` are distinct types — value
+        // arguments are part of identity, the same as type arguments
+        // (docs/types.md · "Collections carry a maximum size").
+        assert!(assignable(&bounded_list(12), &bounded_list(12)));
+        assert_ne!(bounded_list(12), bounded_list(13));
+        assert!(!assignable(&bounded_list(12), &bounded_list(13)));
+        assert!(!assignable(&bounded_list(13), &bounded_list(12)));
+    }
+
+    #[test]
+    fn value_arg_renders_as_its_literal() {
+        // A value argument renders as its literal (`List<Int, 12>` → `12`).
+        let interner = Interner::new();
+        assert_eq!(format!("{}", display(&size_val(12), &interner)), "12");
     }
 
     // ---- case 2: tag membership into a union ---------------------------------

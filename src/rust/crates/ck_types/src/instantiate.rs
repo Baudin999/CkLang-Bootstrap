@@ -366,9 +366,15 @@ where
             let new_members: Vec<Ty> = members.iter().map(|m| rewrite(m, f)).collect();
             Ty::union(new_members)
         }
-        // Leaf types are unchanged.
-        Ty::Primitive(_) | Ty::String | Ty::EmptyString | Ty::Nothing | Ty::Unit | Ty::Unknown => {
-            ty.clone()
-        }
+        // Leaf types are unchanged. `Ty::Value` is a leaf too: its declared
+        // type is a concrete scalar (no `Var` to substitute), and its literal
+        // value never participates in type-variable instantiation.
+        Ty::Primitive(_)
+        | Ty::String
+        | Ty::EmptyString
+        | Ty::Nothing
+        | Ty::Unit
+        | Ty::Unknown
+        | Ty::Value { .. } => ty.clone(),
     }
 }

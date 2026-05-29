@@ -22,6 +22,7 @@ The design rests on a small set of decisions, locked in conversation 2026-05-27 
 - **[inference.md](inference.md)** — the **synthesis-only** inference discipline. What is inferred (`let` RHS, generic arguments from argument types) and what is **not** (no checking-mode propagation, no expected-type pulled inward). The hard boundary (never across a function signature) is preserved.
 - **[traits-and-dispatch.md](traits-and-dispatch.md)** — predicate checking (`is` / `and` / `or`), the strict-orphan coherence check, auto-derive, trait-field access, method-call-sugar resolution, monomorphization, and **closed existentials**.
 - **[errors-and-narrowing.md](errors-and-narrowing.md)** — the type-system half of the [error model](../../errors.md): checking a function against its `or`-surface, exhaustive `match`, and flow narrowing from `match` / `Assert::guard` / the `String`/`EmptyString` split.
+- **[value-parameters.md](value-parameters.md)** — **named lowercase value parameters** (the `size` in `List<Int, 12>`) and the `Ty::Value` IR case. A TY1+TY3 extension: how a literal type-argument is lifted, why it is part of type identity, and the `newtype` / `type` lowering it rests on. Per-value field access is deferred to TY4.
 
 ## Read this first — this is a manifest type system, not Hindley-Milner
 
