@@ -147,7 +147,7 @@ impl Instantiation {
         match (param, arg) {
             // A `Var` slot on the parameter side pins to whatever the arg is.
             (Ty::Var(v), concrete) => {
-                self.bind_var_or_conflict(*v, concrete, origin, out_conflicts)
+                self.bind_var_or_conflict(*v, concrete, origin, out_conflicts);
             }
             // Recurse into nominals when the head matches: `List<A>` vs.
             // `List<Int>` binds `A = Int`. A head mismatch falls through to
