@@ -4,6 +4,10 @@ mod Bad
 
 record Foo { x: }
 
+# trap
+
+E0019: 3, 17
+
 # expected: tokens
 
 /src/Bad.ck:

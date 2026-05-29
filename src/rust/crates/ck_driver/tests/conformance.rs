@@ -22,7 +22,62 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ck_cktest::{ExpectedKind, parse, render, render_blessed};
+use ck_cktest::{ExpectedKind, parse, reconcile_diagnostic_traps, render, render_blessed};
+
+/// Ratchet: the total number of diagnostics across the whole `tests/` suite
+/// that are **not** claimed by a `# trap` block. A fixture with no `# trap`
+/// contributes all of its diagnostics; a fully-trapped fixture contributes
+/// zero. The cap only ratchets **down** — every change that adds `# trap`
+/// coverage to a topic lowers it, and when it reaches 0 every diagnostic the
+/// suite emits is authored intent. Do **not** raise it to land new untrapped
+/// diagnostics: add `# trap` lines (or fix the fixture) instead.
+///
+/// Baseline 113 (2026-05-29): the whole suite except `tests/parser/record/`,
+/// which is the pilot — fully `# trap`-covered, contributing 0. Bring other
+/// topics up to the same bar and lower this each time.
+const MAX_UNTRAPPED_DIAGNOSTICS: usize = 113;
+
+/// Enforces the [`MAX_UNTRAPPED_DIAGNOSTICS`] ratchet. Fails if the suite has
+/// *more* untrapped diagnostics than the cap (regression) **or fewer** (the cap
+/// went stale and must be tightened — ratchets only ratchet).
+#[test]
+fn untrapped_diagnostics_do_not_exceed_ratchet() {
+    let tests_root = repo_root().join("tests");
+    let mut total = 0usize;
+    let mut breakdown = Vec::new();
+    for path in collect_fixtures(&tests_root) {
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(test) = parse(&raw) else { continue };
+        if test.pages.is_empty() {
+            continue;
+        }
+        let actual = render(&test);
+        let recon = reconcile_diagnostic_traps(&test.traps, &actual.actual_traps);
+        if !recon.untrapped.is_empty() {
+            total += recon.untrapped.len();
+            breakdown.push(format!(
+                "  {}: {} untrapped",
+                rel(&path, &tests_root),
+                recon.untrapped.len()
+            ));
+        }
+    }
+    breakdown.sort();
+    assert!(
+        total <= MAX_UNTRAPPED_DIAGNOSTICS,
+        "untrapped-diagnostic ratchet exceeded: {total} > cap {MAX_UNTRAPPED_DIAGNOSTICS}.\n\
+         Cover these with `# trap` lines (`E####: line, col`), do not raise the cap:\n{}",
+        breakdown.join("\n"),
+    );
+    assert!(
+        total == MAX_UNTRAPPED_DIAGNOSTICS,
+        "untrapped-diagnostic ratchet is loose: actual {total} < cap \
+         {MAX_UNTRAPPED_DIAGNOSTICS}. Lower MAX_UNTRAPPED_DIAGNOSTICS to {total} \
+         (ratchets only tighten).",
+    );
+}
 
 #[test]
 fn cktest_fixtures_match_goldens() {
@@ -109,6 +164,31 @@ fn check_one(path: &Path, bless: bool) -> Result<(), String> {
                 expected = section.body,
                 actual = actual_body,
             ));
+        }
+    }
+
+    // A `# trap` block (hand-authored, never blessed) is reconciled
+    // strict-exhaustively against the actual diagnostics: every declared trap
+    // must fire and no diagnostic may go untrapped. It coexists with the
+    // `# expected: diagnostics` snapshot until the diagnostic-trap migration
+    // (T2) retires the latter.
+    if !test.traps.is_empty() {
+        let recon = reconcile_diagnostic_traps(&test.traps, &actual.actual_traps);
+        if !recon.is_clean() {
+            let mut lines = vec!["`# trap` reconciliation failed:".to_string()];
+            lines.extend(
+                recon
+                    .unfired
+                    .iter()
+                    .map(|t| format!("  declared trap never fired: {t}")),
+            );
+            lines.extend(
+                recon
+                    .untrapped
+                    .iter()
+                    .map(|t| format!("  diagnostic emitted but not trapped: {t}")),
+            );
+            issues.push(lines.join("\n"));
         }
     }
 

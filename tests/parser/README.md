@@ -56,6 +56,13 @@ A `record` fixture carries three blessed sections — `# expected: tokens`,
 `# expected: cst`, and `# expected: diagnostics`. Bless produces all three; the
 plain test asserts them byte-for-byte.
 
+Every error fixture additionally carries a **`# trap`** block — hand-authored
+`E####: line, col` lines reconciled strict-exhaustively against the actual
+diagnostics (see [`../README.md`](../README.md)). It is authored intent, never
+blessed, so it states *which* diagnostic the fixture exists to provoke and
+survives byte-offset churn. Coexists with the blessed snapshot until the
+`Testing::trap<Diagnostic>` migration (T2) retires the latter.
+
 ## `record/` — the reference set
 
 Reachable diagnostics (from `parse_record_decl` and its callees

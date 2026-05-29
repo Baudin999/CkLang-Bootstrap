@@ -53,6 +53,22 @@ Sections:
   lex output. The harness asserts this exactly.
 - **`# expected: diagnostics`** is the byte-stable rendering of every
   page's diagnostics. `(none)` when there are no diagnostics.
+- **`# trap`** — hand-authored diagnostic expectations, one per line as
+  `E####: line, col` (1-based; column counts Unicode scalar values). The
+  harness reconciles them against the actual diagnostics **strict-exhaustively**:
+  every declared trap must fire and no diagnostic may go untrapped, in any
+  order. Unlike `# expected: diagnostics` this block is authored, **never
+  blessed** — bless round-trips it verbatim — so it states intent and survives
+  unrelated byte-offset churn. It is the v0 interim of the locked
+  `Testing::trap<Diagnostic>` model
+  ([`runtime-testing/T2`](../docs/impl/runtime-testing/T2-diagnostic-traps-and-migration.md));
+  the two surfaces coexist until T1/T2 land. Example:
+
+  ```
+  # trap
+
+  E0015: 5, 1
+  ```
 - **`# tests`** — reserved by [`compiler-level-testing.md`](../docs/compiler-level-testing.md)
   for CkLang `test fn` declarations using `Testing::trap`. The v0 harness
   preserves a `# tests` block verbatim but does not evaluate it. Once the
@@ -87,6 +103,15 @@ in place. The result is idempotent — re-blessing a blessed file is a no-op.
 - Compared output is byte-exact. No fuzzy matching, no implicit
   whitespace normalisation beyond the canonical-body trimming the parser
   applies to every section.
+- **Untrapped-diagnostic ratchet.** A diagnostic the suite emits that no
+  `# trap` line claims counts as *untrapped*. The
+  `untrapped_diagnostics_do_not_exceed_ratchet` test caps the suite-wide total
+  at `MAX_UNTRAPPED_DIAGNOSTICS` (in `ck_driver/tests/conformance.rs`) and
+  fails if the total is higher (a regression) **or lower** (the cap went stale —
+  lower it). The cap only ratchets down; the target is 0, at which point every
+  diagnostic in `tests/` is authored `# trap` intent. `tests/parser/record/` is
+  already there. Add `# trap` coverage to a topic, then lower the cap in the
+  same change.
 
 ## What slice 1 does *not* enforce yet
 

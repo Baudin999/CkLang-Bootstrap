@@ -6,6 +6,10 @@ record Foo
 
 record Bar { y: Int }
 
+# trap
+
+E0015: 5, 1
+
 # expected: tokens
 
 /src/Recover.ck:
