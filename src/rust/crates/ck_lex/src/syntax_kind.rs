@@ -217,8 +217,6 @@ pub enum SyntaxKind {
     /// Optional `< TypeExpr (, TypeExpr)* >` argument list at a type
     /// reference (`List<T>`, `Map<String, Int>`).
     GenericArgs,
-    /// `( IntLit )` size suffix on a [`TypeExpr`] (`List<Int>(12)`), per [types.md](../../../../docs/types.md#collections-carry-a-maximum-size).
-    SizeBound,
     /// `:: < TypeExpr (, TypeExpr)* ,? >` — value-position type-argument
     /// list ("turbofish") on a [`PathExpr`] segment, per
     /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).

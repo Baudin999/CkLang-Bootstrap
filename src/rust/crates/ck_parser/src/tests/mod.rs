@@ -29,7 +29,6 @@ mod pattern;
 mod provides_clause;
 mod range_expr;
 mod record_expr;
-mod size_bound;
 mod stmt;
 mod stmt_keywords;
 mod test_decl;
