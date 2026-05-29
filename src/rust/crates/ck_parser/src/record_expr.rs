@@ -148,8 +148,18 @@ impl Parser {
         debug_assert_eq!(open.kind, SyntaxKind::LBrace);
         idx += 1;
 
-        // Rule (1): first non-trivia after `{` must be `Ident`.
+        // Rule (0): an **empty** record literal — `R { }` — has no first
+        // field to inspect; the first non-trivia past `{` is the closing
+        // `}`. This is the `Panic::raise(SomeError { }, hint)` shape. The
+        // caller suppresses record literals (`no_record_literal`) in every
+        // position where `{ }` could instead be a control-flow body brace,
+        // so reaching here means the empty braces are unambiguously a record.
         idx = skip_trivia(&self.tokens, idx);
+        if self.tokens.get(idx).map(|t| t.kind) == Some(SyntaxKind::RBrace) {
+            return true;
+        }
+
+        // Rule (1): first non-trivia after `{` must be `Ident`.
         let Some(first) = self.tokens.get(idx) else {
             return false;
         };

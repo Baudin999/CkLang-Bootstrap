@@ -105,7 +105,7 @@ fn check_file(file: &Path, repo_root: &Path, out: &mut Vec<BrokenLink>) {
     let text = std::fs::read_to_string(file)
         .unwrap_or_else(|e| panic!("ck_docs_linkchecker: cannot read {}: {e}", file.display()));
     for (line, target) in links::extract(&text) {
-        if let Some(problem) = classify(file, &target) {
+        if let Some(problem) = classify(file, &target, repo_root) {
             out.push(BrokenLink {
                 file: relative_to(file, repo_root),
                 line,
@@ -118,7 +118,14 @@ fn check_file(file: &Path, repo_root: &Path, out: &mut Vec<BrokenLink>) {
 
 /// Resolve a single link target against the file that contains it. Returns
 /// `None` when the link is fine (or external / out of scope).
-fn classify(from_file: &Path, target: &str) -> Option<Problem> {
+///
+/// `repo_root` bounds the checker's scope: a target that normalizes to a path
+/// *outside* the repo (e.g. `docs/editor.md`'s `../../CkEditor`, pointing at a
+/// sibling repo) is out of scope — the checker guards repo-internal integrity
+/// only, the same reason `http://` links are skipped. Such a link is also
+/// checkout-relative: it resolves correctly from the canonical clone but lands
+/// elsewhere from a git worktree, so asserting its existence is not our job.
+fn classify(from_file: &Path, target: &str, repo_root: &Path) -> Option<Problem> {
     if is_external(target) {
         return None;
     }
@@ -131,6 +138,12 @@ fn classify(from_file: &Path, target: &str) -> Option<Problem> {
         let base = from_file.parent().unwrap_or(from_file);
         normalize(&base.join(file_part))
     };
+
+    if !resolved.starts_with(repo_root) {
+        // Escapes the repository — a sibling repo or other out-of-tree target.
+        // Out of scope, like an external URL.
+        return None;
+    }
 
     if !resolved.exists() {
         // `exists`, not `is_file`: a link may legitimately point at a
@@ -211,11 +224,31 @@ mod tests {
 
     #[test]
     fn external_links_are_skipped() {
+        let repo = Path::new("/repo");
         assert_eq!(
-            classify(Path::new("docs/x.md"), "https://example.com"),
+            classify(Path::new("/repo/docs/x.md"), "https://example.com", repo),
             None
         );
-        assert_eq!(classify(Path::new("docs/x.md"), "mailto:a@b.c"), None);
+        assert_eq!(
+            classify(Path::new("/repo/docs/x.md"), "mailto:a@b.c", repo),
+            None
+        );
+    }
+
+    #[test]
+    fn links_escaping_the_repo_are_out_of_scope() {
+        // `docs/editor.md` → `../../CkEditor` resolves to `/CkEditor`, outside
+        // the repo root, so it is skipped rather than reported missing. This is
+        // why the gate stays green from a git worktree, where the relative hop
+        // would otherwise land on a nonexistent path.
+        assert_eq!(
+            classify(
+                Path::new("/repo/docs/editor.md"),
+                "../../CkEditor",
+                Path::new("/repo")
+            ),
+            None
+        );
     }
 
     #[test]

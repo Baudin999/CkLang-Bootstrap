@@ -254,6 +254,95 @@ fn record_literal_inside_for_body_still_parses() {
     assert!(find_first(&out.tree, SyntaxKind::RecordExpr).is_some());
 }
 
+// -- Empty record literals --------------------------------------------
+
+#[test]
+fn empty_record_parses_in_leading_position() {
+    // `Oops { }` — an empty record literal. The disambiguator recognizes
+    // the `{ }` (no first field) as a record because the `no_record_literal`
+    // restriction is clear in expression position.
+    let out = parse_expr_str("Oops { }");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let r = first_expr_child(&out);
+    assert_eq!(r.kind, SyntaxKind::RecordExpr);
+    let list = find_first(r, SyntaxKind::RecordExprFieldList).expect("RecordExprFieldList");
+    assert_eq!(child_count(list, SyntaxKind::RecordExprField), 0);
+}
+
+#[test]
+fn empty_record_parses_in_call_argument() {
+    // The gap-2 shape: an empty record literal as a call argument —
+    // `Panic::raise(SomeError { }, hint)`. Previously this emitted E0050
+    // (the `{` after the path closed the arg list early) plus an E0036
+    // cascade. The arg list clears the record restriction, so `SomeError { }`
+    // is now recognized as an empty record.
+    let out = parse_expr_str("Panic::raise(SomeError { }, hint)");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let call = first_expr_child(&out);
+    assert_eq!(call.kind, SyntaxKind::CallExpr);
+    assert!(find_first(call, SyntaxKind::RecordExpr).is_some());
+}
+
+#[test]
+fn empty_record_mid_argument_list_parses() {
+    // `g(a, Foo {}, b)` — empty record between other arguments; the arg
+    // loop recovers cleanly past it.
+    let out = parse_expr_str("g(a, Foo {}, b)");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let call = first_expr_child(&out);
+    assert_eq!(call.kind, SyntaxKind::CallExpr);
+    assert!(find_first(call, SyntaxKind::RecordExpr).is_some());
+}
+
+#[test]
+fn empty_if_body_does_not_become_record() {
+    // The reason the restriction is position-scoped, not global: an empty
+    // `{ }` after a path in control-flow-head position is the body brace,
+    // not an empty record. `if c { } else { }` must keep both block bodies.
+    let src = "mod M\nfn f() { if c { } else { } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    assert!(find_first(&out.tree, SyntaxKind::IfExpr).is_some());
+    assert!(
+        find_first(&out.tree, SyntaxKind::RecordExpr).is_none(),
+        "empty if/else body wrongly wrapped in RecordExpr"
+    );
+}
+
+#[test]
+fn empty_while_and_for_bodies_do_not_become_record() {
+    for src in [
+        "mod M\nfn f() { while c { } }\n",
+        "mod M\nfn f() { for x in xs { } }\n",
+    ] {
+        let out = parse_str(src);
+        assert!(
+            out.diagnostics.is_empty(),
+            "src={src:?} diags={:?}",
+            out.diagnostics
+        );
+        assert!(
+            find_first(&out.tree, SyntaxKind::RecordExpr).is_none(),
+            "empty loop body wrongly wrapped in RecordExpr ({src:?})"
+        );
+    }
+}
+
+#[test]
+fn empty_record_in_call_inside_if_head_parses() {
+    // The argument list clears the head restriction even while the `if`
+    // condition is being parsed: `if f(Oops {}) { }` — the `Oops {}` is a
+    // record argument, the trailing `{ }` is the if-body.
+    let src = "mod M\nfn f() { if g(Oops {}) { } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    assert!(find_first(&out.tree, SyntaxKind::IfExpr).is_some());
+    assert!(
+        find_first(&out.tree, SyntaxKind::RecordExpr).is_some(),
+        "Oops {{}} argument should be a RecordExpr"
+    );
+}
+
 // -- Pun-shorthand is disabled by design ------------------------------
 
 #[test]

@@ -6,6 +6,10 @@ fn f() -> Int {
   [1, "a"]
 }
 
+# trap
+
+E0714: 4, 7
+
 # expected: tokens
 
 /src/ListLiteralHeterogeneous.ck:

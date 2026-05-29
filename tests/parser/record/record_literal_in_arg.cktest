@@ -1,0 +1,193 @@
+# page: /src/RecordArg.ck
+
+mod RecordArg
+
+record Oops { }
+
+fn g(o: Oops, n: Int) -> Int {
+  n
+}
+
+fn f() -> Int {
+  g(Oops { }, 1)
+}
+
+# expected: tokens
+
+/src/RecordArg.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..13]   Ident         "RecordArg"
+  [13..14]   Newline       "\n"
+  [14..15]   Newline       "\n"
+  [15..21]   Record        "record"
+  [21..22]   Whitespace    " "
+  [22..26]   Ident         "Oops"
+  [26..27]   Whitespace    " "
+  [27..28]   LBrace        "{"
+  [28..29]   Whitespace    " "
+  [29..30]   RBrace        "}"
+  [30..31]   Newline       "\n"
+  [31..32]   Newline       "\n"
+  [32..34]   Fn            "fn"
+  [34..35]   Whitespace    " "
+  [35..36]   Ident         "g"
+  [36..37]   LParen        "("
+  [37..38]   Ident         "o"
+  [38..39]   Colon         ":"
+  [39..40]   Whitespace    " "
+  [40..44]   Ident         "Oops"
+  [44..45]   Comma         ","
+  [45..46]   Whitespace    " "
+  [46..47]   Ident         "n"
+  [47..48]   Colon         ":"
+  [48..49]   Whitespace    " "
+  [49..52]   Ident         "Int"
+  [52..53]   RParen        ")"
+  [53..54]   Whitespace    " "
+  [54..56]   Arrow         "->"
+  [56..57]   Whitespace    " "
+  [57..60]   Ident         "Int"
+  [60..61]   Whitespace    " "
+  [61..62]   LBrace        "{"
+  [62..63]   Newline       "\n"
+  [63..65]   Whitespace    "  "
+  [65..66]   Ident         "n"
+  [66..67]   Newline       "\n"
+  [67..68]   RBrace        "}"
+  [68..69]   Newline       "\n"
+  [69..70]   Newline       "\n"
+  [70..72]   Fn            "fn"
+  [72..73]   Whitespace    " "
+  [73..74]   Ident         "f"
+  [74..75]   LParen        "("
+  [75..76]   RParen        ")"
+  [76..77]   Whitespace    " "
+  [77..79]   Arrow         "->"
+  [79..80]   Whitespace    " "
+  [80..83]   Ident         "Int"
+  [83..84]   Whitespace    " "
+  [84..85]   LBrace        "{"
+  [85..86]   Newline       "\n"
+  [86..88]   Whitespace    "  "
+  [88..89]   Ident         "g"
+  [89..90]   LParen        "("
+  [90..94]   Ident         "Oops"
+  [94..95]   Whitespace    " "
+  [95..96]   LBrace        "{"
+  [96..97]   Whitespace    " "
+  [97..98]   RBrace        "}"
+  [98..99]   Comma         ","
+  [99..100]   Whitespace    " "
+  [100..101]   IntLit        "1"
+  [101..102]   RParen        ")"
+  [102..103]   Newline       "\n"
+  [103..104]   RBrace        "}"
+  [104..105]   Newline       "\n"
+  [105..105]   Eof
+
+# expected: cst
+
+/src/RecordArg.ck:
+SourceFile [0..105]
+  ModuleHeader [0..13]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..13]   Ident         "RecordArg"
+  [13..14]   Newline       "\n"
+  [14..15]   Newline       "\n"
+  RecordDecl [15..30]
+    [15..21]   Record        "record"
+    [21..22]   Whitespace    " "
+    [22..26]   Ident         "Oops"
+    [26..27]   Whitespace    " "
+    [27..28]   LBrace        "{"
+    [28..29]   Whitespace    " "
+    [29..30]   RBrace        "}"
+  [30..31]   Newline       "\n"
+  [31..32]   Newline       "\n"
+  FnDecl [32..68]
+    [32..34]   Fn            "fn"
+    [34..35]   Whitespace    " "
+    [35..36]   Ident         "g"
+    ParamList [36..53]
+      [36..37]   LParen        "("
+      Param [37..45]
+        [37..38]   Ident         "o"
+        [38..39]   Colon         ":"
+        [39..40]   Whitespace    " "
+        TypeExpr [40..44]
+          TypePath [40..44]
+            [40..44]   Ident         "Oops"
+        [44..45]   Comma         ","
+      [45..46]   Whitespace    " "
+      Param [46..52]
+        [46..47]   Ident         "n"
+        [47..48]   Colon         ":"
+        [48..49]   Whitespace    " "
+        TypeExpr [49..52]
+          TypePath [49..52]
+            [49..52]   Ident         "Int"
+      [52..53]   RParen        ")"
+    ReturnType [53..60]
+      [53..54]   Whitespace    " "
+      [54..56]   Arrow         "->"
+      [56..57]   Whitespace    " "
+      TypeExpr [57..60]
+        TypePath [57..60]
+          [57..60]   Ident         "Int"
+    Block [60..68]
+      [60..61]   Whitespace    " "
+      [61..62]   LBrace        "{"
+      [62..63]   Newline       "\n"
+      [63..65]   Whitespace    "  "
+      PathExpr [65..66]
+        [65..66]   Ident         "n"
+      [66..67]   Newline       "\n"
+      [67..68]   RBrace        "}"
+  [68..69]   Newline       "\n"
+  [69..70]   Newline       "\n"
+  FnDecl [70..104]
+    [70..72]   Fn            "fn"
+    [72..73]   Whitespace    " "
+    [73..74]   Ident         "f"
+    ParamList [74..76]
+      [74..75]   LParen        "("
+      [75..76]   RParen        ")"
+    ReturnType [76..83]
+      [76..77]   Whitespace    " "
+      [77..79]   Arrow         "->"
+      [79..80]   Whitespace    " "
+      TypeExpr [80..83]
+        TypePath [80..83]
+          [80..83]   Ident         "Int"
+    Block [83..104]
+      [83..84]   Whitespace    " "
+      [84..85]   LBrace        "{"
+      [85..86]   Newline       "\n"
+      [86..88]   Whitespace    "  "
+      CallExpr [88..102]
+        PathExpr [88..89]
+          [88..89]   Ident         "g"
+        ArgList [89..102]
+          [89..90]   LParen        "("
+          RecordExpr [90..98]
+            PathExpr [90..94]
+              [90..94]   Ident         "Oops"
+            RecordExprFieldList [94..98]
+              [94..95]   Whitespace    " "
+              [95..96]   LBrace        "{"
+              [96..97]   Whitespace    " "
+              [97..98]   RBrace        "}"
+          [98..99]   Comma         ","
+          [99..100]   Whitespace    " "
+          Literal [100..101]
+            [100..101]   IntLit        "1"
+          [101..102]   RParen        ")"
+      [102..103]   Newline       "\n"
+      [103..104]   RBrace        "}"
+  [104..105]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

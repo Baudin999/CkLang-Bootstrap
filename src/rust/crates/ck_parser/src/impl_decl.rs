@@ -88,8 +88,9 @@ impl Parser {
                 // as a top-level free function, body and all. The body's
                 // brace-balance is handled inside `parse_block`, so the
                 // outer impl body's `}` is never mistaken for a method's
-                // inner one.
-                self.parse_fn_decl();
+                // inner one. An impl method must carry a body (E0035 on a
+                // missing one), so `allow_bodyless` is false.
+                self.parse_fn_decl(false);
                 continue;
             }
             if self.at(SyntaxKind::LBrace) {

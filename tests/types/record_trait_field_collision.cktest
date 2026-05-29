@@ -6,6 +6,10 @@ trait Show { format: String }
 
 record Composer composes Show { format: String }
 
+# trap
+
+E0727: 5, 26
+
 # expected: tokens
 
 /src/RecordTraitFieldCollision.ck:

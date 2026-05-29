@@ -58,6 +58,17 @@ struct Parser {
     cursor: usize,
     builder: SyntaxBuilder,
     diagnostics: Vec<Diagnostic>,
+    /// Restriction flag: when set, a `{` in the postfix slot does **not**
+    /// open a record literal — it is the body brace of the surrounding
+    /// `if` / `while` / `for` / `match` construct. Set only while parsing a
+    /// control-flow *head* expression (the condition / iterable / scrutinee);
+    /// cleared again the moment parsing descends into a delimited group
+    /// (`( … )`, `[ … ]`, an argument list, or a `{ … }` block body), where
+    /// the brace ambiguity no longer exists. This is the standard "no struct
+    /// literal" restriction (cf. Rust's `NO_STRUCT_LITERAL`) and is what lets
+    /// an *empty* record literal — `Oops { }` — be recognized in argument
+    /// position while `for x in xs { }` still reads `{ }` as the loop body.
+    no_record_literal: bool,
 }
 
 impl Parser {
@@ -68,7 +79,30 @@ impl Parser {
             cursor: 0,
             builder: SyntaxBuilder::new(file),
             diagnostics: lex_out.diagnostics,
+            no_record_literal: false,
         }
+    }
+
+    /// Run `f` with record-literal postfixes **suppressed** — `{` is treated
+    /// as a body brace, not a record literal. Used for control-flow head
+    /// expressions. Saves and restores the prior restriction so nesting
+    /// composes (e.g. a `match` whose scrutinee contains another `if`).
+    fn with_no_record_literal(&mut self, f: impl FnOnce(&mut Self)) {
+        let saved = self.no_record_literal;
+        self.no_record_literal = true;
+        f(self);
+        self.no_record_literal = saved;
+    }
+
+    /// Run `f` with record-literal postfixes **allowed** — clears the
+    /// restriction for the duration. Used when parsing descends into a
+    /// delimited group (`( … )`, `[ … ]`, an argument list, a block body),
+    /// where a `{` after a path can only be a record literal.
+    fn with_record_literal(&mut self, f: impl FnOnce(&mut Self)) {
+        let saved = self.no_record_literal;
+        self.no_record_literal = false;
+        f(self);
+        self.no_record_literal = saved;
     }
 
     fn finish(self) -> ParseOutput {
@@ -301,7 +335,9 @@ impl Parser {
                 SyntaxKind::Data => self.parse_data_decl(),
                 SyntaxKind::Type => self.parse_type_alias_decl(),
                 SyntaxKind::Newtype => self.parse_newtype_decl(),
-                SyntaxKind::Fn => self.parse_fn_decl(),
+                // Module-level `fn`s may be bodyless (abstract / intrinsic
+                // signatures); see `parse_fn_decl`.
+                SyntaxKind::Fn => self.parse_fn_decl(true),
                 SyntaxKind::Trait => self.parse_trait_decl(),
                 SyntaxKind::Impl => self.parse_impl_decl(),
                 SyntaxKind::Const => self.parse_const_decl(),

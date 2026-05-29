@@ -11,6 +11,14 @@
 
 The slice that adds the **fourth trap category** — compile diagnostics — and with it the lever that migrates the existing snapshot fixtures to structural traps.
 
+> **Interim shipped (pre-T1).** A text-only `# trap` block now lives in the
+> `.cktest` format (`ck_cktest::diag_trap`): hand-authored `E####: line, col`
+> lines reconciled strict-exhaustively against the actual diagnostics, coexisting
+> with the `# expected: diagnostics` snapshot. It needs no evaluator, so it gives
+> authored-intent diagnostic assertions today (the `tests/parser/record/` error
+> fixtures use it). When this slice lands, `# trap` lines migrate mechanically to
+> `Testing::trap<Diagnostic>` calls inside `# tests`, and the snapshot retires.
+
 ## Goal
 
 - The [diagnostic trap category](trap-and-observe.md#the-split-raise-transport-vs-stream-observed): a fixture that should fail to compile declares `trap<Diagnostic>(Diagnostic { code: "E0304", .. })`, and the front-end's accumulated `Diagnostics` are replayed through the [trap engine's hook](trap-and-observe.md#the-executor--engine-hook) as the fourth category — same matching algorithm, no special case.

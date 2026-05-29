@@ -19,21 +19,14 @@ use std::fmt;
 
 use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::Interner;
-use ck_lex::{lex, render_tokens};
 use ck_load::MemFs;
-use ck_parser::parse as parse_source;
-use ck_resolve::{
-    FileRole, ModuleFile, ModuleSource, ResolvedModule, collect_project_effects, link_project,
-    resolve_module_bodies,
-};
-use ck_span::FileId;
-use ck_syntax::{SyntaxNode, render_cst};
-use ck_types::{
-    ParsedModule, build_coherence_table, build_field_types, check_field_rules, lift_signatures,
-    type_check_module,
-};
 
+mod diag_trap;
+mod pipeline;
 pub mod traps;
+pub use diag_trap::{TrapLine, TrapReconciliation, reconcile_diagnostic_traps};
+use diag_trap::{line_col, parse_trap_line};
+use pipeline::{lex_parse_pages, resolve_pages};
 pub use traps::{Reconciliation, Trap, reconcile_traps};
 
 /// A virtual-FS page: one entry in the documented `# page:` table.
@@ -91,6 +84,9 @@ pub struct ExpectedSection {
 pub struct CkTest {
     pub pages: Vec<Page>,
     pub expected: Vec<ExpectedSection>,
+    /// Hand-authored diagnostic expectations from a `# trap` block. Empty when
+    /// the fixture declares none. See [`TrapLine`].
+    pub traps: Vec<TrapLine>,
     /// Verbatim contents of a `# tests` block, preserved for forward
     /// compatibility. The v0 harness does not evaluate them.
     pub tests_block: Option<String>,
@@ -111,100 +107,149 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
+/// One recognised `# ...` directive line. The section-content case is the
+/// `None` arm of [`classify_directive`].
+enum Directive {
+    Page(String),
+    Expected(ExpectedKind),
+    Tests,
+    Trap,
+}
+
+/// Recognise a `# ...` directive on a (left-trimmed) line. `Ok(None)` means the
+/// line is section content, not a directive. Per-directive validation (a
+/// `# page:` needs a path, a `# expected:` kind must be known) happens here so
+/// [`parse`] only sequences sections.
+fn classify_directive(trimmed: &str, lineno: usize) -> Result<Option<Directive>, ParseError> {
+    if let Some(rest) = trimmed.strip_prefix("# page:") {
+        let path = rest.trim();
+        if path.is_empty() {
+            return Err(ParseError {
+                line: lineno,
+                message: "`# page:` directive needs a path".into(),
+            });
+        }
+        return Ok(Some(Directive::Page(path.to_string())));
+    }
+    if let Some(rest) = trimmed.strip_prefix("# expected:") {
+        let kind_str = rest.trim();
+        let Some(kind) = ExpectedKind::from_str(kind_str) else {
+            return Err(ParseError {
+                line: lineno,
+                message: format!("unknown `# expected:` kind `{kind_str}`"),
+            });
+        };
+        return Ok(Some(Directive::Expected(kind)));
+    }
+    if trimmed == "# tests" {
+        return Ok(Some(Directive::Tests));
+    }
+    if trimmed == "# trap" {
+        return Ok(Some(Directive::Trap));
+    }
+    Ok(None)
+}
+
 /// Parse a `.cktest` file's source text.
 ///
 /// # Errors
 /// Returns `ParseError` for malformed directives: missing path on `# page:`,
-/// unknown `# expected:` kind, duplicate `# tests` block, or non-blank
-/// content before the first directive.
+/// unknown `# expected:` kind, duplicate `# tests` / `# trap` block, a
+/// malformed `# trap` line, or non-blank content before the first directive.
 pub fn parse(src: &str) -> Result<CkTest, ParseError> {
     enum Section {
         None,
         Page(usize),
         Expected(usize),
         Tests,
+        Trap,
     }
 
     let mut pages: Vec<Page> = Vec::new();
     let mut expected: Vec<ExpectedSection> = Vec::new();
     let mut tests_block: Option<String> = None;
     let mut tests_body = String::new();
+    // Raw `# trap` lines paired with their source line number, parsed into
+    // `TrapLine`s after the scan. `saw_trap` rejects a duplicate block.
+    let mut trap_lines: Vec<(usize, String)> = Vec::new();
+    let mut saw_trap = false;
     let mut cursor = Section::None;
 
     for (idx, line) in src.lines().enumerate() {
         let lineno = idx + 1;
         let trimmed = line.trim_start();
 
-        if let Some(rest) = trimmed.strip_prefix("# page:") {
-            let path = rest.trim();
-            if path.is_empty() {
-                return Err(ParseError {
-                    line: lineno,
-                    message: "`# page:` directive needs a path".into(),
+        // Any new directive while a `# tests` block is open finalizes it.
+        match classify_directive(trimmed, lineno)? {
+            Some(Directive::Page(path)) => {
+                if matches!(cursor, Section::Tests) {
+                    tests_block = Some(std::mem::take(&mut tests_body));
+                }
+                pages.push(Page {
+                    path,
+                    source: String::new(),
                 });
+                cursor = Section::Page(pages.len() - 1);
             }
-            if matches!(cursor, Section::Tests) {
-                tests_block = Some(std::mem::take(&mut tests_body));
-            }
-            pages.push(Page {
-                path: path.to_string(),
-                source: String::new(),
-            });
-            cursor = Section::Page(pages.len() - 1);
-            continue;
-        }
-
-        if let Some(rest) = trimmed.strip_prefix("# expected:") {
-            let kind_str = rest.trim();
-            let Some(kind) = ExpectedKind::from_str(kind_str) else {
-                return Err(ParseError {
-                    line: lineno,
-                    message: format!("unknown `# expected:` kind `{kind_str}`"),
+            Some(Directive::Expected(kind)) => {
+                if matches!(cursor, Section::Tests) {
+                    tests_block = Some(std::mem::take(&mut tests_body));
+                }
+                expected.push(ExpectedSection {
+                    kind,
+                    body: String::new(),
                 });
-            };
-            if matches!(cursor, Section::Tests) {
-                tests_block = Some(std::mem::take(&mut tests_body));
+                cursor = Section::Expected(expected.len() - 1);
             }
-            expected.push(ExpectedSection {
-                kind,
-                body: String::new(),
-            });
-            cursor = Section::Expected(expected.len() - 1);
-            continue;
-        }
-
-        if trimmed == "# tests" {
-            if tests_block.is_some() || matches!(cursor, Section::Tests) {
-                return Err(ParseError {
-                    line: lineno,
-                    message: "duplicate `# tests` block".into(),
-                });
-            }
-            cursor = Section::Tests;
-            continue;
-        }
-
-        match cursor {
-            Section::None => {
-                if !trimmed.is_empty() {
+            Some(Directive::Tests) => {
+                if tests_block.is_some() || matches!(cursor, Section::Tests) {
                     return Err(ParseError {
                         line: lineno,
-                        message: "content before first directive".into(),
+                        message: "duplicate `# tests` block".into(),
                     });
                 }
+                cursor = Section::Tests;
             }
-            Section::Page(i) => {
-                pages[i].source.push_str(line);
-                pages[i].source.push('\n');
+            Some(Directive::Trap) => {
+                if saw_trap {
+                    return Err(ParseError {
+                        line: lineno,
+                        message: "duplicate `# trap` block".into(),
+                    });
+                }
+                if matches!(cursor, Section::Tests) {
+                    tests_block = Some(std::mem::take(&mut tests_body));
+                }
+                saw_trap = true;
+                cursor = Section::Trap;
             }
-            Section::Expected(i) => {
-                expected[i].body.push_str(line);
-                expected[i].body.push('\n');
-            }
-            Section::Tests => {
-                tests_body.push_str(line);
-                tests_body.push('\n');
-            }
+            None => match cursor {
+                Section::None => {
+                    if !trimmed.is_empty() {
+                        return Err(ParseError {
+                            line: lineno,
+                            message: "content before first directive".into(),
+                        });
+                    }
+                }
+                Section::Page(i) => {
+                    pages[i].source.push_str(line);
+                    pages[i].source.push('\n');
+                }
+                Section::Expected(i) => {
+                    expected[i].body.push_str(line);
+                    expected[i].body.push('\n');
+                }
+                Section::Tests => {
+                    tests_body.push_str(line);
+                    tests_body.push('\n');
+                }
+                Section::Trap => {
+                    if !trimmed.is_empty() {
+                        trap_lines.push((lineno, trimmed.to_string()));
+                    }
+                }
+            },
         }
     }
 
@@ -212,6 +257,18 @@ pub fn parse(src: &str) -> Result<CkTest, ParseError> {
         tests_block = Some(tests_body);
     }
 
+    finish_parse(pages, expected, tests_block, trap_lines)
+}
+
+/// Canonicalize every section body, parse the raw `# trap` lines, and assemble
+/// the [`CkTest`]. Split out of [`parse`] to keep its scanning loop under the
+/// line-count cap.
+fn finish_parse(
+    mut pages: Vec<Page>,
+    mut expected: Vec<ExpectedSection>,
+    mut tests_block: Option<String>,
+    trap_lines: Vec<(usize, String)>,
+) -> Result<CkTest, ParseError> {
     for p in &mut pages {
         p.source = canonicalize_body(&p.source);
     }
@@ -222,9 +279,15 @@ pub fn parse(src: &str) -> Result<CkTest, ParseError> {
         *body = canonicalize_body(body);
     }
 
+    let mut traps = Vec::with_capacity(trap_lines.len());
+    for (lineno, raw) in trap_lines {
+        traps.push(parse_trap_line(&raw, lineno)?);
+    }
+
     Ok(CkTest {
         pages,
         expected,
+        traps,
         tests_block,
     })
 }
@@ -264,6 +327,10 @@ pub struct RenderedSections {
     pub tokens: String,
     pub cst: String,
     pub diagnostics: String,
+    /// Every actual diagnostic lowered to a [`TrapLine`] (code + 1-based
+    /// line/col of its primary span), in the same order as `diagnostics`. The
+    /// harness reconciles a fixture's `# trap` block against this.
+    pub actual_traps: Vec<TrapLine>,
 }
 
 impl RenderedSections {
@@ -283,245 +350,46 @@ impl RenderedSections {
 pub fn render(test: &CkTest) -> RenderedSections {
     let mut tokens = String::new();
     let mut cst = String::new();
-    let mut diagnostics = String::new();
+    // Diagnostics are collected structurally first, then lowered to both the
+    // text `diagnostics` section and the `actual_traps` list — one pass, two
+    // surfaces. The collection order (parse diags per page, then effect /
+    // linker / resolve / coherence / typecheck) is the byte-stable section
+    // order the goldens assert.
+    let mut diags: Vec<Diagnostic> = Vec::new();
     // One interner spans the whole fixture: pages share a project-global handle
     // space, mirroring how a real build resolves a module set (slice N1).
     let mut interner = Interner::new();
 
-    let parsed = lex_parse_pages(test, &mut tokens, &mut cst, &mut diagnostics);
-    resolve_pages(test, &parsed, &mut interner, &mut diagnostics);
+    let parsed = lex_parse_pages(test, &mut tokens, &mut cst, &mut diags);
+    resolve_pages(test, &parsed, &mut interner, &mut diags);
 
+    let mut diagnostics = String::new();
+    for diag in &diags {
+        let path = &test.pages[diag.span.file.0 as usize].path;
+        diagnostics.push_str(&render_diag(diag, path));
+    }
     if diagnostics.is_empty() {
         diagnostics.push_str("(none)\n");
     }
+
+    let actual_traps = diags
+        .iter()
+        .map(|diag| {
+            let src = &test.pages[diag.span.file.0 as usize].source;
+            let (line, col) = line_col(src, diag.span.start.0);
+            TrapLine {
+                code: diag.code.to_string(),
+                line,
+                col,
+            }
+        })
+        .collect();
 
     RenderedSections {
         tokens,
         cst,
         diagnostics,
-    }
-}
-
-/// Pass 1: lex and parse every page, appending the `tokens` and `cst` sections
-/// and the parse diagnostics (in page order), and returning each page's parse
-/// tree paired with its page index — the resolution passes need the whole
-/// module set in hand.
-fn lex_parse_pages(
-    test: &CkTest,
-    tokens: &mut String,
-    cst: &mut String,
-    diagnostics: &mut String,
-) -> Vec<(usize, SyntaxNode)> {
-    let mut parsed = Vec::with_capacity(test.pages.len());
-    for (idx, page) in test.pages.iter().enumerate() {
-        // A single fixture has well under `u32::MAX` pages; the cast is
-        // structurally safe.
-        #[allow(clippy::cast_possible_truncation)]
-        // Reason: page count is bounded by file size, far below u32::MAX.
-        let file = FileId(idx as u32);
-        let lex_out = lex(file, &page.source);
-
-        if !tokens.is_empty() {
-            tokens.push('\n');
-        }
-        tokens.push_str(&page.path);
-        tokens.push_str(":\n");
-        tokens.push_str(&render_tokens(&lex_out, &page.source));
-
-        let parse_out = parse_source(file, lex_out);
-
-        if !cst.is_empty() {
-            cst.push('\n');
-        }
-        cst.push_str(&page.path);
-        cst.push_str(":\n");
-        cst.push_str(&render_cst(&parse_out.tree, &page.source));
-
-        for diag in &parse_out.diagnostics {
-            diagnostics.push_str(&render_diag(diag, &page.path));
-        }
-        parsed.push((idx, parse_out.tree));
-    }
-    parsed
-}
-
-/// Passes 2–5: name resolution over the parsed module set, all sharing the one
-/// project-global `interner`. The effect-uniqueness pass (E0501) runs first —
-/// front-loaded so a duplicate effect surfaces before any per-module cascade
-/// (`docs/impl/resolution/N2-effect-uniqueness.md`). The linker then pairs each
-/// module's header/impl pages and assembles the project module table (E0304 /
-/// E0602, slices L3–L4). Finally each page's bodies resolve against its
-/// module's merged scope, with the project tables in hand for qualified paths
-/// (E0301 / E0302 / E0303 / E0305, slices N3–N4).
-fn resolve_pages(
-    test: &CkTest,
-    parsed: &[(usize, SyntaxNode)],
-    interner: &mut Interner,
-    diagnostics: &mut String,
-) {
-    let effects = collect_project_effects(
-        parsed.iter().map(|(idx, tree)| ModuleSource {
-            tree,
-            src: &test.pages[*idx].source,
-        }),
-        interner,
-    );
-    render_diags(&effects.diagnostics, test, diagnostics);
-
-    // L3 + L4: pair `.ckh`/`.ck` pages by module name and table every module.
-    let linked = link_project(
-        parsed.iter().map(|(idx, tree)| ModuleFile {
-            tree,
-            src: &test.pages[*idx].source,
-            role: role_of(&test.pages[*idx].path),
-        }),
-        interner,
-    );
-    render_diags(&linked.diagnostics, test, diagnostics);
-
-    // N3 + N4: resolve each page's bodies against its module's merged scope.
-    // Stash the resolved modules so the TY2 type-check pass below can walk
-    // them alongside the parsed trees without re-running resolution.
-    let mut resolved_per_page: Vec<(usize, ResolvedModule, ck_hir::ModuleId)> =
-        Vec::with_capacity(parsed.len());
-    for ((idx, tree), &module) in parsed.iter().zip(&linked.file_modules) {
-        let Some(scope) = linked.modules.scope(module) else {
-            continue;
-        };
-        let resolved = resolve_module_bodies(
-            tree,
-            &test.pages[*idx].source,
-            scope,
-            &linked.modules,
-            &effects.table,
-            interner,
-        );
-        render_diags(&resolved.diagnostics, test, diagnostics);
-        resolved_per_page.push((*idx, resolved, module));
-    }
-
-    typecheck_pages(
-        test,
-        parsed,
-        &linked,
-        &resolved_per_page,
-        interner,
-        diagnostics,
-    );
-}
-
-/// TY2: bidirectional core. First the project-wide signature lift (so forward
-/// references inside one module resolve to a known `Fn`-shape type), then
-/// per-page body walks producing the E07xx diagnostics. Pulled out of
-/// [`resolve_pages`] for the R4 line-count cap; the cascade reads top-down.
-fn typecheck_pages(
-    test: &CkTest,
-    parsed: &[(usize, SyntaxNode)],
-    linked: &ck_resolve::LinkedProject,
-    resolved_per_page: &[(usize, ResolvedModule, ck_hir::ModuleId)],
-    interner: &mut Interner,
-    diagnostics: &mut String,
-) {
-    let signatures = lift_signatures(
-        parsed.iter().map(|(idx, tree)| {
-            let module = linked.file_modules[*idx];
-            ParsedModule {
-                tree,
-                src: &test.pages[*idx].source,
-                module,
-            }
-        }),
-        &linked.modules,
-        interner,
-    );
-    // TY4a builds the project-global coherence table (front-loaded like the
-    // signature lift); E0709 fires here on a duplicate impl. TY4b then consults
-    // the table at each generic call site to decide `T is Trait` predicates.
-    let (coherence, coherence_diags) = build_coherence_table(
-        parsed.iter().map(|(idx, tree)| {
-            let module = linked.file_modules[*idx];
-            ParsedModule {
-                tree,
-                src: &test.pages[*idx].source,
-                module,
-            }
-        }),
-        &linked.modules,
-        interner,
-    );
-    render_diags(&coherence_diags, test, diagnostics);
-    let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diagnostics);
-    for (idx, resolved, module) in resolved_per_page {
-        let Some(scope) = linked.modules.scope(*module) else {
-            continue;
-        };
-        let tree = &parsed
-            .iter()
-            .find(|(i, _)| i == idx)
-            .expect("tree for resolved page")
-            .1;
-        let typecheck = type_check_module(
-            tree,
-            &test.pages[*idx].source,
-            scope,
-            resolved,
-            &signatures,
-            &coherence,
-            &field_types,
-            interner,
-        );
-        render_diags(&typecheck.diagnostics, test, diagnostics);
-    }
-}
-
-/// `TY4c`: build the project-global field-type cache (lazy field types N1
-/// deferred), then run the record/trait field-rule checks — **E0711** (a
-/// derived `Equals`/`Hash` whose field types are not themselves derivable) and
-/// **E0727** (a record field colliding with a composed trait's contributed
-/// field). Returns the cache the per-body walk reads to type `record.field`.
-fn build_field_checks(
-    test: &CkTest,
-    parsed: &[(usize, SyntaxNode)],
-    linked: &ck_resolve::LinkedProject,
-    coherence: &ck_types::ProjectCoherenceTable,
-    interner: &mut Interner,
-    diagnostics: &mut String,
-) -> ck_types::FieldTypeTable {
-    let pages = || {
-        parsed.iter().map(|(idx, tree)| ParsedModule {
-            tree,
-            src: &test.pages[*idx].source,
-            module: linked.file_modules[*idx],
-        })
-    };
-    let field_types = build_field_types(pages(), &linked.modules, interner);
-    let diags = check_field_rules(pages(), &linked.modules, coherence, &field_types, interner);
-    render_diags(&diags, test, diagnostics);
-    field_types
-}
-
-/// Append each diagnostic, rendered against its own page's path. A diagnostic's
-/// primary span carries the `FileId` (= page index) it belongs to; a secondary
-/// label in another file still renders against the primary's path until
-/// cross-file diagnostic rendering lands (`docs/impl/08-diagnostics.md`).
-fn render_diags(diags: &[Diagnostic], test: &CkTest, out: &mut String) {
-    for diag in diags {
-        let path = &test.pages[diag.span.file.0 as usize].path;
-        out.push_str(&render_diag(diag, path));
-    }
-}
-
-/// A `.ckh` page is a module's public header; every other page (`.ck`) is its
-/// impl. This mirrors the two-file split the on-disk loader makes, derived here
-/// from the page path's extension.
-fn role_of(path: &str) -> FileRole {
-    if std::path::Path::new(path)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("ckh"))
-    {
-        FileRole::Header
-    } else {
-        FileRole::Impl
+        actual_traps,
     }
 }
 
@@ -544,6 +412,17 @@ pub fn render_blessed(test: &CkTest) -> String {
     if let Some(tests) = &test.tests_block {
         out.push_str("# tests\n\n");
         out.push_str(tests);
+        out.push('\n');
+    }
+
+    // A `# trap` block is authored intent, never blessed from compiler output —
+    // bless round-trips it verbatim so re-blessing a trap fixture is a no-op.
+    if !test.traps.is_empty() {
+        out.push_str("# trap\n\n");
+        for trap in &test.traps {
+            out.push_str(&trap.to_string());
+            out.push('\n');
+        }
         out.push('\n');
     }
 
@@ -570,6 +449,7 @@ mod tests {
                 source: canonicalize_body(source),
             }],
             expected: Vec::new(),
+            traps: Vec::new(),
             tests_block: None,
         }
     }

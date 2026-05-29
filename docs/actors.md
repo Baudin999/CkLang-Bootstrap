@@ -18,7 +18,7 @@ An actor is a typed bag of named slots. The runtime introspects which slots an a
 | `state { ... }` | Per-actor state, same shape as in [effects](effects.md) | optional |
 | `spawn(...) -> Unit` | One-time initializer | required |
 | `receive<T>(msg) { ... }` | Typed mailbox handler — one block per accepted message type | optional |
-| `http(path, req) -> Response` | HTTP endpoint handler | optional |
+| `get` / `post` / `put` / `patch` / `delete` / … `(req, …) -> Response` | Per-verb HTTP endpoint handlers; the actor carries one `const path` (see [http-routing.md](http-routing.md)) | optional |
 | `despawn() -> Unit` | Cleanup before destruction | optional |
 | `test { ... }` | Bundled test implementation | required |
 | `const name = expr` | Compile-time constants at the actor root | optional |
@@ -38,7 +38,7 @@ actor Worker {
 
 | Lifetime | Cardinality | Lives until |
 |---|---|---|
-| `Ephemeral` | many concurrent | `spawn` (and any further work in `receive` / `http`) completes; then it terminates |
+| `Ephemeral` | many concurrent | `spawn` (and any further work in `receive` / HTTP slots) completes; then it terminates |
 | `Singleton` | exactly one across the whole program | program exit |
 | `Bound` | many concurrent, each tied to one parent | its spawning actor terminates; then it dies with the parent |
 
@@ -47,7 +47,7 @@ The defaults:
 - `Main` defaults to `Singleton` — exactly one `Main` per program. There is no syntax to override Main's lifetime.
 - All other actors default to `Ephemeral`. Long-lived behavior is opt-in.
 
-Lifetime and slots are orthogonal: the slot configuration (`receive`, `http`) determines an actor's *behavior*; the lifetime declares *persistence and cardinality*. An `Ephemeral` actor with a `receive` slot processes its mailbox until it chooses to `stop()`, then terminates. A `Singleton` with no `receive` runs its `spawn` once at program start and lives until exit (useful for actors that exist solely to be reached via `http`).
+Lifetime and slots are orthogonal: the slot configuration (`receive`, HTTP verb slots) determines an actor's *behavior*; the lifetime declares *persistence and cardinality*. An `Ephemeral` actor with a `receive` slot processes its mailbox until it chooses to `stop()`, then terminates. A `Singleton` with no `receive` runs its `spawn` once at program start and lives until exit (useful for actors that exist solely to be reached via an HTTP slot).
 
 Lifetime interacts with supervision (see [Supervision](#supervision)): a `Singleton + Permanent` is always-on with restart; an `Ephemeral + Temporary` is the fire-and-forget shape. Not every combination is meaningful — `Ephemeral + Permanent` ("restart this thing that's designed to die immediately") is a compile error. The full combination matrix is part of the open sub-questions in [todo.md](../todo.md).
 
@@ -81,7 +81,7 @@ actor Main {
 }
 ```
 
-`Main` is the entry actor. The runtime spawns it when the program starts; `Main`'s `spawn` runs once, kicks off `HelloWorld`, and — since `Main` has no `receive` or `http` — terminates. `HelloWorld` does its work and terminates too. The program exits when all actors are dead.
+`Main` is the entry actor. The runtime spawns it when the program starts; `Main`'s `spawn` runs once, kicks off `HelloWorld`, and — since `Main` has no `receive` or HTTP slot — terminates. `HelloWorld` does its work and terminates too. The program exits when all actors are dead.
 
 ## State
 
@@ -111,7 +111,7 @@ The carve-out exists because actors are isolation boundaries — mutation is bou
 
 ## Effects are resolved callee-driven
 
-An actor does **not** declare or bind the effects it uses. Its effect set is *computed*: read off the effect rows of its slots (`spawn` / `receive` / `http` / `despawn`) and everything they transitively call. If `spawn` calls a function declaring `effect Log`, the actor needs `Log` — without restating it.
+An actor does **not** declare or bind the effects it uses. Its effect set is *computed*: read off the effect rows of its slots (`spawn` / `receive` / HTTP verb slots / `despawn`) and everything they transitively call. If `spawn` calls a function declaring `effect Log`, the actor needs `Log` — without restating it.
 
 ```
 actor Counter {
@@ -202,7 +202,7 @@ CK_TRANSPORT=mailbox  ck run myapp        # the v1 default
 
 The transport is **symmetric per actor pair**: if actor A sends to actor B over a given transport, B's responses to A travel the same way. The model has no concept of "A uses Mailbox, B uses gRPC for the same conversation" — that pathology is ruled out at the framework level.
 
-Inter-actor transport is distinct from the `http` slot. The `http` slot is an **external receiver** that accepts requests from outside the actor system over HTTP (see [HTTP actors and auto-routing](#http-actors-and-auto-routing)). It is layered on top of whatever internal transport is in use. An actor with an `http` slot still talks to peer actors via the configured internal transport; HTTP is purely how external callers reach it.
+Inter-actor transport is distinct from an actor's HTTP verb slots. Those slots are **external receivers** that accept requests from outside the actor system over HTTP (see [HTTP actors and auto-routing](#http-actors-and-auto-routing)). They are layered on top of whatever internal transport is in use. An HTTP actor still talks to peer actors via the configured internal transport; HTTP is purely how external callers reach it.
 
 ### Why Mailbox is the v1-only transport
 
@@ -278,51 +278,35 @@ actor Main {
 
 HTTP is the first protocol with language-level support. WebSocket and gRPC will follow the same auto-routing + schema-emission pattern; the design here is the template, not a permanent privilege.
 
-Any actor with an `http` slot and a `const path` becomes an HTTP endpoint. The `{id}`-style placeholders inside paths are a `Path::matches` library convention, not language-level syntax — they live in the stdlib's path-pattern module.
+The full route grammar, the standalone route parser, placeholder destructuring, static analysis, OpenAPI emission, and the runtime dispatch path live in [http-routing.md](http-routing.md). This section gives only the actor-shaped summary.
 
-
+An HTTP actor is **one actor per route**: it declares a single `const path` and one slot per HTTP verb it handles. The slot's name *is* the lowercase verb (`get`, `post`, `put`, `patch`, `delete`, `head`, `options`); each is declared independently and may have its own signature. Typed placeholders in the path (`{id: Int}`) destructure into matching, name- and type-checked slot parameters — they are language-level route syntax, not a `Path::matches` library convention.
 
 ```
 actor UsersApi {
-  const path = "/api/users/*"
+  const path = "/api/users/{id: Int}"
 
-  state {}
-  spawn() -> Unit {}
-
-  http(path: String, req: Request) -> Response effect Db {
-    match (req.method, path) {
-      ("GET",  p) when Path::matches(p, "/api/users/{id}") -> get_user(p)
-      ("POST", "/api/users")                               -> create_user(req.body)
-      _                                                     -> Response::not_found()
-    }
+  get(req: Request, id: Int) -> Response effect Db {
+    user = Db::find_by_id(id)
+    Response::ok_json(user)
   }
 
-  fn get_user(p: String)    -> Response effect Db { ... }
-  fn create_user(b: Bytes)  -> Response effect Db { ... }
+  delete(req: Request, id: Int) -> Response effect Db {
+    Db::delete_by_id(id)
+    Response::no_content()
+  }
 
-  despawn() -> Unit {}
   test { ... }
 }
 ```
 
-At compile time:
+At compile time the compiler aggregates every HTTP actor's `const path` and verb slots, validates that no two routes can match the same path (collision → compile error naming both locations), rejects a `const path` with no verb slot (dead route), and emits an OpenAPI 3.1 document as a build artifact. At runtime a single HTTP listener dispatches each request to the matching actor's verb slot; a route match with no slot for the method returns an automatic `405 Method Not Allowed`. HTTP actors are spawned at program start and live for the program's lifetime.
 
-1. The compiler aggregates every actor with an `http` slot and a `const path`.
-2. It validates that no two actors share a path prefix.
-3. It emits an OpenAPI specification as a build artifact.
-
-At runtime, a single HTTP listener dispatches incoming requests by path prefix to the matching actor. HTTP actors are spawned at program start and live for the program's lifetime.
-
-`const path` may use wildcards:
-
-- `*` matches a single path segment.
-- `**` matches anything below this point (greedy).
-
-Overlapping paths across two actors are a compile error naming both source locations.
+`const path` segments may use placeholders and wildcards (`*` = one segment, `**` = greedy remainder); the full grammar and modifiers are in [http-routing.md](http-routing.md#the-route-grammar).
 
 ## Supervision
 
-The runtime maintains a supervisor tree. Every spawned actor has its spawner as parent; the runtime watches for panics in `spawn`, `receive`, `http`, or `despawn` and applies the actor's declared supervision policy.
+The runtime maintains a supervisor tree. Every spawned actor has its spawner as parent; the runtime watches for panics in `spawn`, `receive`, an HTTP slot, or `despawn` and applies the actor's declared supervision policy.
 
 Policy is declared at the actor root via the special const `supervise`. Default if absent: `Permanent`.
 
@@ -378,7 +362,7 @@ State fields and `const` declarations are also accessible by bare name inside th
 
 1. The actor is created via `Type::spawn(args)`. Memory and state are allocated.
 2. `spawn(args)` runs.
-3. If neither `receive` nor `http` is declared, the actor's job is done; proceed to step 5.
+3. If neither `receive` nor an HTTP slot is declared, the actor's job is done; proceed to step 5.
 4. Otherwise the actor lives, processing messages and HTTP requests, until:
    - `stop()` is called from within, or
    - the supervisor decides to terminate it, or
@@ -423,7 +407,7 @@ Actors emit observability events to the **meta substrate** (see [principles.md](
 - Message rates (per typed mailbox)
 - Mailbox depths (queue lengths)
 - Per-`receive` processing time
-- HTTP request/response latency (for `http` actors)
+- HTTP request/response latency (for HTTP actors)
 - Spawn/despawn lifecycle events
 - Supervisor restart counts and policy decisions
 - Trace propagation across `send` boundaries (automatic)

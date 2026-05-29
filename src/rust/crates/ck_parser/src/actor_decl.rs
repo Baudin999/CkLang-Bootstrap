@@ -122,7 +122,7 @@ impl Parser {
             SyntaxKind::Despawn => self.parse_despawn_slot(),
             SyntaxKind::Test => self.parse_test_block(),
             SyntaxKind::Http => self.parse_http_slot(),
-            SyntaxKind::Fn => self.parse_fn_decl(),
+            SyntaxKind::Fn => self.parse_fn_decl(false),
             _ => return false,
         }
         true

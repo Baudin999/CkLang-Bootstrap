@@ -368,7 +368,8 @@ impl Parser {
     fn parse_paren_expr(&mut self) {
         self.builder.start_node(SyntaxKind::ParenExpr);
         self.bump(); // consume `(`
-        self.parse_expr(0);
+        // Inside parentheses the record-literal restriction lifts.
+        self.with_record_literal(|p| p.parse_expr(0));
         self.eat_trivia();
         if self.at(SyntaxKind::RParen) {
             self.bump();
@@ -424,7 +425,7 @@ impl Parser {
                     self.parse_arg_list();
                     self.builder.finish_node();
                 }
-                SyntaxKind::LBrace if self.at_record_expr_start() => {
+                SyntaxKind::LBrace if !self.no_record_literal && self.at_record_expr_start() => {
                     self.parse_record_expr(cp);
                 }
                 SyntaxKind::LBracket => {
@@ -446,7 +447,8 @@ impl Parser {
         self.builder.start_node_at(cp, SyntaxKind::IndexExpr);
         self.bump(); // consume `[`
         self.eat_trivia();
-        self.parse_expr(0);
+        // Inside the index brackets the record-literal restriction lifts.
+        self.with_record_literal(|p| p.parse_expr(0));
         self.eat_trivia();
         if self.at(SyntaxKind::RBracket) {
             self.bump();
@@ -469,7 +471,10 @@ impl Parser {
                 self.emit_error_at_cursor("E0050", "expected `)` to close argument list");
                 break;
             }
-            self.parse_expr(0);
+            // Inside the parenthesized argument list a `{` after a path is
+            // unambiguously a record literal, so clear any control-flow-head
+            // record-literal restriction for the argument expression.
+            self.with_record_literal(|p| p.parse_expr(0));
             self.eat_trivia();
             if self.at(SyntaxKind::Comma) {
                 self.bump();
@@ -515,7 +520,9 @@ impl Parser {
                 self.emit_error_at_cursor("E0075", "expected `]` to close list literal");
                 break;
             }
-            self.parse_expr(0);
+            // Inside the list-literal brackets the record-literal restriction
+            // lifts.
+            self.with_record_literal(|p| p.parse_expr(0));
             self.eat_trivia();
             if self.at(SyntaxKind::Comma) {
                 self.bump();

@@ -8,6 +8,10 @@ record Plain { x: Int }
 
 record Wrap composes Equals { val: Plain }
 
+# trap
+
+E0711: 7, 31
+
 # expected: tokens
 
 /src/AutoDeriveFieldNotEquals.ck:

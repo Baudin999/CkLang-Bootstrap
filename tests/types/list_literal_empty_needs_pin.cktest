@@ -6,6 +6,10 @@ fn f() -> Int {
   []
 }
 
+# trap
+
+E0713: 4, 3
+
 # expected: tokens
 
 /src/ListLiteralEmptyNeedsPin.ck:

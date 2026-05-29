@@ -1,0 +1,230 @@
+//! The v0 compiler pipeline, run page-by-page over a parsed `.cktest` fixture.
+//!
+//! [`render`](crate::render) owns the structural diagnostic collection and the
+//! two output surfaces; this module is the cascade it drives — lex/parse, then
+//! the name-resolution passes (N2–N4 / L3–L4), then the type-check passes
+//! (TY2 / TY4a–c). Each pass appends to the shared `diags` vec in the
+//! byte-stable order the goldens assert. Pulled out of `lib.rs` for the R3
+//! file-LoC cap; the cascade reads top-down.
+
+use ck_diag::Diagnostic;
+use ck_hir::Interner;
+use ck_lex::{lex, render_tokens};
+use ck_parser::parse as parse_source;
+use ck_resolve::{
+    FileRole, ModuleFile, ModuleSource, ResolvedModule, collect_project_effects, link_project,
+    resolve_module_bodies,
+};
+use ck_span::FileId;
+use ck_syntax::{SyntaxNode, render_cst};
+use ck_types::{
+    ParsedModule, build_coherence_table, build_field_types, check_field_rules, lift_signatures,
+    type_check_module,
+};
+
+use crate::CkTest;
+
+/// Pass 1: lex and parse every page, appending the `tokens` and `cst` sections
+/// and the parse diagnostics (in page order), and returning each page's parse
+/// tree paired with its page index — the resolution passes need the whole
+/// module set in hand.
+pub(crate) fn lex_parse_pages(
+    test: &CkTest,
+    tokens: &mut String,
+    cst: &mut String,
+    diags: &mut Vec<Diagnostic>,
+) -> Vec<(usize, SyntaxNode)> {
+    let mut parsed = Vec::with_capacity(test.pages.len());
+    for (idx, page) in test.pages.iter().enumerate() {
+        // A single fixture has well under `u32::MAX` pages; the cast is
+        // structurally safe.
+        #[allow(clippy::cast_possible_truncation)]
+        // Reason: page count is bounded by file size, far below u32::MAX.
+        let file = FileId(idx as u32);
+        let lex_out = lex(file, &page.source);
+
+        if !tokens.is_empty() {
+            tokens.push('\n');
+        }
+        tokens.push_str(&page.path);
+        tokens.push_str(":\n");
+        tokens.push_str(&render_tokens(&lex_out, &page.source));
+
+        let parse_out = parse_source(file, lex_out);
+
+        if !cst.is_empty() {
+            cst.push('\n');
+        }
+        cst.push_str(&page.path);
+        cst.push_str(":\n");
+        cst.push_str(&render_cst(&parse_out.tree, &page.source));
+
+        diags.extend(parse_out.diagnostics);
+        parsed.push((idx, parse_out.tree));
+    }
+    parsed
+}
+
+/// Passes 2–5: name resolution over the parsed module set, all sharing the one
+/// project-global `interner`. The effect-uniqueness pass (E0501) runs first —
+/// front-loaded so a duplicate effect surfaces before any per-module cascade
+/// (`docs/impl/resolution/N2-effect-uniqueness.md`). The linker then pairs each
+/// module's header/impl pages and assembles the project module table (E0304 /
+/// E0602, slices L3–L4). Finally each page's bodies resolve against its
+/// module's merged scope, with the project tables in hand for qualified paths
+/// (E0301 / E0302 / E0303 / E0305, slices N3–N4).
+pub(crate) fn resolve_pages(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let effects = collect_project_effects(
+        parsed.iter().map(|(idx, tree)| ModuleSource {
+            tree,
+            src: &test.pages[*idx].source,
+        }),
+        interner,
+    );
+    diags.extend_from_slice(&effects.diagnostics);
+
+    // L3 + L4: pair `.ckh`/`.ck` pages by module name and table every module.
+    let linked = link_project(
+        parsed.iter().map(|(idx, tree)| ModuleFile {
+            tree,
+            src: &test.pages[*idx].source,
+            role: role_of(&test.pages[*idx].path),
+        }),
+        interner,
+    );
+    diags.extend_from_slice(&linked.diagnostics);
+
+    // N3 + N4: resolve each page's bodies against its module's merged scope.
+    // Stash the resolved modules so the TY2 type-check pass below can walk
+    // them alongside the parsed trees without re-running resolution.
+    let mut resolved_per_page: Vec<(usize, ResolvedModule, ck_hir::ModuleId)> =
+        Vec::with_capacity(parsed.len());
+    for ((idx, tree), &module) in parsed.iter().zip(&linked.file_modules) {
+        let Some(scope) = linked.modules.scope(module) else {
+            continue;
+        };
+        let resolved = resolve_module_bodies(
+            tree,
+            &test.pages[*idx].source,
+            scope,
+            &linked.modules,
+            &effects.table,
+            interner,
+        );
+        diags.extend_from_slice(&resolved.diagnostics);
+        resolved_per_page.push((*idx, resolved, module));
+    }
+
+    typecheck_pages(test, parsed, &linked, &resolved_per_page, interner, diags);
+}
+
+/// TY2: bidirectional core. First the project-wide signature lift (so forward
+/// references inside one module resolve to a known `Fn`-shape type), then
+/// per-page body walks producing the E07xx diagnostics. Pulled out of
+/// [`resolve_pages`] for the R4 line-count cap; the cascade reads top-down.
+fn typecheck_pages(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    linked: &ck_resolve::LinkedProject,
+    resolved_per_page: &[(usize, ResolvedModule, ck_hir::ModuleId)],
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let signatures = lift_signatures(
+        parsed.iter().map(|(idx, tree)| {
+            let module = linked.file_modules[*idx];
+            ParsedModule {
+                tree,
+                src: &test.pages[*idx].source,
+                module,
+            }
+        }),
+        &linked.modules,
+        interner,
+    );
+    // TY4a builds the project-global coherence table (front-loaded like the
+    // signature lift); E0709 fires here on a duplicate impl. TY4b then consults
+    // the table at each generic call site to decide `T is Trait` predicates.
+    let (coherence, coherence_diags) = build_coherence_table(
+        parsed.iter().map(|(idx, tree)| {
+            let module = linked.file_modules[*idx];
+            ParsedModule {
+                tree,
+                src: &test.pages[*idx].source,
+                module,
+            }
+        }),
+        &linked.modules,
+        interner,
+    );
+    diags.extend_from_slice(&coherence_diags);
+    let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
+    for (idx, resolved, module) in resolved_per_page {
+        let Some(scope) = linked.modules.scope(*module) else {
+            continue;
+        };
+        let tree = &parsed
+            .iter()
+            .find(|(i, _)| i == idx)
+            .expect("tree for resolved page")
+            .1;
+        let typecheck = type_check_module(
+            tree,
+            &test.pages[*idx].source,
+            scope,
+            resolved,
+            &signatures,
+            &coherence,
+            &field_types,
+            interner,
+        );
+        diags.extend_from_slice(&typecheck.diagnostics);
+    }
+}
+
+/// `TY4c`: build the project-global field-type cache (lazy field types N1
+/// deferred), then run the record/trait field-rule checks — **E0711** (a
+/// derived `Equals`/`Hash` whose field types are not themselves derivable) and
+/// **E0727** (a record field colliding with a composed trait's contributed
+/// field). Returns the cache the per-body walk reads to type `record.field`;
+/// the rule diagnostics are collected into the shared `diags` vec.
+fn build_field_checks(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    linked: &ck_resolve::LinkedProject,
+    coherence: &ck_types::ProjectCoherenceTable,
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) -> ck_types::FieldTypeTable {
+    let pages = || {
+        parsed.iter().map(|(idx, tree)| ParsedModule {
+            tree,
+            src: &test.pages[*idx].source,
+            module: linked.file_modules[*idx],
+        })
+    };
+    let field_types = build_field_types(pages(), &linked.modules, interner);
+    let field_diags =
+        check_field_rules(pages(), &linked.modules, coherence, &field_types, interner);
+    diags.extend_from_slice(&field_diags);
+    field_types
+}
+
+/// A `.ckh` page is a module's public header; every other page (`.ck`) is its
+/// impl. This mirrors the two-file split the on-disk loader makes, derived here
+/// from the page path's extension.
+fn role_of(path: &str) -> FileRole {
+    if std::path::Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("ckh"))
+    {
+        FileRole::Header
+    } else {
+        FileRole::Impl
+    }
+}
