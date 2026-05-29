@@ -27,16 +27,33 @@ use ck_cktest::{ExpectedKind, parse, render, render_blessed};
 #[test]
 fn cktest_fixtures_match_goldens() {
     let bless = std::env::var_os("CK_BLESS").is_some();
+    // Suite mode: `CK_CKTEST_FILTER=record` (or `record/missing_brace`) keeps
+    // only the fixtures whose path under `tests/` contains the filter, and
+    // prints each match's diagnostics. Set by `scripts/test.sh --NAME[:FILE]`.
+    let filter = std::env::var("CK_CKTEST_FILTER")
+        .ok()
+        .filter(|s| !s.is_empty());
     let tests_root = repo_root().join("tests");
 
-    let fixtures = collect_fixtures(&tests_root);
+    let mut fixtures = collect_fixtures(&tests_root);
     assert!(
         !fixtures.is_empty(),
         "no .cktest fixtures under {tests_root:?}; add one in tests/lex/, tests/parser/, etc."
     );
 
+    if let Some(needle) = &filter {
+        fixtures.retain(|p| rel(p, &tests_root).contains(needle.as_str()));
+        assert!(
+            !fixtures.is_empty(),
+            "no .cktest fixtures match filter {needle:?} under {tests_root:?}"
+        );
+    }
+
     let mut failures = Vec::new();
     for path in &fixtures {
+        if filter.is_some() && !bless {
+            print_diagnostics(path, &tests_root);
+        }
         if let Err(msg) = check_one(path, bless) {
             failures.push(format!("--- {} ---\n{msg}", path.display()));
         }
@@ -100,6 +117,30 @@ fn check_one(path: &Path, bless: bool) -> Result<(), String> {
     } else {
         Err(issues.join("\n"))
     }
+}
+
+/// `tests/`-relative path with `/` separators, for filtering and display.
+fn rel(path: &Path, root: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// Print one fixture's actual diagnostics (suite mode). Lets `--NAME`
+/// surface exactly what parse errors a topic emits without manually opening
+/// each fixture. Read/parse failures print rather than panic so one broken
+/// fixture doesn't mask the rest; the assertion loop still reports them.
+fn print_diagnostics(path: &Path, root: &Path) {
+    println!("\n=== {} ===", rel(path, root));
+    let body = match fs::read_to_string(path) {
+        Ok(raw) => match parse(&raw) {
+            Ok(test) => render(&test).get(ExpectedKind::Diagnostics).to_string(),
+            Err(e) => format!("<parse error: {e}>\n"),
+        },
+        Err(e) => format!("<read error: {e}>\n"),
+    };
+    print!("{body}");
 }
 
 fn collect_fixtures(root: &Path) -> Vec<PathBuf> {
