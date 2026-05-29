@@ -2,7 +2,11 @@
 
 mod Bad
 
-record { x: Int }
+record Foo { x: }
+
+# trap
+
+E0019: 3, 17
 
 # expected: tokens
 
@@ -14,12 +18,12 @@ record { x: Int }
   [8..9]   Newline       "\n"
   [9..15]   Record        "record"
   [15..16]   Whitespace    " "
-  [16..17]   LBrace        "{"
-  [17..18]   Whitespace    " "
-  [18..19]   Ident         "x"
-  [19..20]   Colon         ":"
-  [20..21]   Whitespace    " "
-  [21..24]   Ident         "Int"
+  [16..19]   Ident         "Foo"
+  [19..20]   Whitespace    " "
+  [20..21]   LBrace        "{"
+  [21..22]   Whitespace    " "
+  [22..23]   Ident         "x"
+  [23..24]   Colon         ":"
   [24..25]   Whitespace    " "
   [25..26]   RBrace        "}"
   [26..27]   Newline       "\n"
@@ -37,21 +41,19 @@ SourceFile [0..27]
   [8..9]   Newline       "\n"
   RecordDecl [9..26]
     [9..15]   Record        "record"
-    Error [15..15]
     [15..16]   Whitespace    " "
-    [16..17]   LBrace        "{"
-    [17..18]   Whitespace    " "
-    RecordField [18..24]
-      [18..19]   Ident         "x"
-      [19..20]   Colon         ":"
-      [20..21]   Whitespace    " "
-      TypeExpr [21..24]
-        TypePath [21..24]
-          [21..24]   Ident         "Int"
-    [24..25]   Whitespace    " "
+    [16..19]   Ident         "Foo"
+    [19..20]   Whitespace    " "
+    [20..21]   LBrace        "{"
+    [21..22]   Whitespace    " "
+    RecordField [22..25]
+      [22..23]   Ident         "x"
+      [23..24]   Colon         ":"
+      [24..25]   Whitespace    " "
+      Error [25..25]
     [25..26]   RBrace        "}"
   [26..27]   Newline       "\n"
 
 # expected: diagnostics
 
-error[E0014]: expected record name (identifier) after `record` [file=/src/Bad.ck bytes=16..16]
+error[E0019]: expected type [file=/src/Bad.ck bytes=25..25]

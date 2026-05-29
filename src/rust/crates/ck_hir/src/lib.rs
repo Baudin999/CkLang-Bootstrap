@@ -56,6 +56,10 @@ define_id!(/// Handle to a `record` or `data` type declaration.
     TypeId);
 define_id!(/// Handle to a `trait` declaration.
     TraitId);
+define_id!(/// Handle to one `impl Trait<Type, …> { … }` block. Impls are anonymous
+    /// (they do not enter the module symbol table); the handle keys the
+    /// project-global coherence table the type checker builds in slice TY4.
+    ImplId);
 define_id!(/// Handle to a function declaration (module / actor / trait / impl).
     FnId);
 define_id!(/// Handle to a `const` declaration.
@@ -153,6 +157,30 @@ pub struct ActorData {
     pub span: Span,
 }
 
+/// Declaration-level data for a `trait`. Mirrors [`TypeData`] — the name and
+/// source link (the trait name token, the secondary-label target when an
+/// `impl` of the trait conflicts). Trait method / field sets live in
+/// side-tables grown by the trait-field slice (`TY4c`); the interner carries the
+/// symbol-table-level handle ([`TraitId`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TraitData {
+    pub name: Symbol,
+    pub span: Span,
+}
+
+/// Declaration-level data for one `impl Trait<Type, …>` block: the trait it
+/// implements, the implementing type (the first type argument — the receiver
+/// the trait ranges over), and the source link (the `impl` header span, the
+/// site an [`E0709`] duplicate-impl diagnostic points at). Built by the
+/// coherence pass (`TY4a`); the `(trait, ty)` pair is the strict-orphan
+/// coherence key (`docs/traits.md#strict-orphan-rule`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ImplData {
+    pub trait_id: TraitId,
+    pub ty: TypeId,
+    pub span: Span,
+}
+
 /// Per-data-type declaration index: the generic-parameter binder names (in
 /// source order) and the variants. Built during N1 collection alongside the
 /// parent's [`TypeId`]; queried by N4 (same-module variant access), the type
@@ -168,12 +196,36 @@ pub struct ActorData {
 /// surface text `Maybe<Int>` refers to.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct DataInfo {
-    /// Generic-parameter binder names, in source order. `Maybe<T>` records
-    /// one entry for `T`; `data Color { Red, Green }` is empty.
-    pub generic_params: Vec<Symbol>,
     /// Variants in source order. Each is a separate record reachable both
     /// directly (`Maybe::None`) and through the parent union (`Maybe<Int>`).
+    ///
+    /// Generic parameters are **not** stored here — they live in the uniform
+    /// per-type [`Interner::generic_params`] table, which every type-declaration
+    /// kind (`record` / `data` / `newtype` / `type`) populates the same way.
     pub variants: Vec<VariantInfo>,
+}
+
+/// One generic parameter of a type declaration, with its **kind**: a list
+/// `<T, size: Size>` mixes an ordinary type parameter and a named lowercase
+/// **value** parameter (Q4 lock — `docs/types.md`). The kind tells the type
+/// lift whether a use-site argument is a type (`Int`) or a value (`12`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GenericParamDecl {
+    pub name: Symbol,
+    pub kind: ParamKind,
+}
+
+/// The kind of a [`GenericParamDecl`]. A value parameter's declared type is
+/// stored by **name** (`Size`), not [`TypeId`]: item collection is a single
+/// pass (the annotation may name a type allocated later), so resolution is
+/// deferred to the type lift, which runs against the complete module scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParamKind {
+    /// An ordinary type parameter (`T`).
+    Type,
+    /// A named lowercase value parameter (`size: Size`); `ty` is its declared
+    /// type's head name.
+    Value { ty: Symbol },
 }
 
 /// One variant of a `data` declaration: its local name (`None` — the unqualified
@@ -216,6 +268,8 @@ pub struct Interner {
     effects: Vec<EffectData>,
     ops: Vec<OpData>,
     actors: Vec<ActorData>,
+    traits: Vec<TraitData>,
+    impls: Vec<ImplData>,
     /// Per-parent-type variant info, keyed by the parent's [`TypeId`].
     /// Absent for non-`data` types (a plain `record`) and for not-yet-collected
     /// `data` types; both cases mean "no variant flow."
@@ -224,6 +278,10 @@ pub struct Interner {
     /// alongside [`Self::data_info`] so the type lift can detect "this `Ty`
     /// names a variant" in one read without scanning the `data_info` arena.
     variant_parent: HashMap<TypeId, TypeId>,
+    /// Per-type generic parameters (with kinds), keyed by [`TypeId`]. Populated
+    /// by N1 for every type-declaration kind; the uniform home the type lift
+    /// reads to instantiate both type and value arguments.
+    type_params: HashMap<TypeId, Vec<GenericParamDecl>>,
 }
 
 impl Interner {
@@ -317,6 +375,24 @@ impl Interner {
         ActorId(push(&mut self.actors, data))
     }
 
+    /// Allocate a `trait` handle.
+    ///
+    /// # Panics
+    /// Panics if the trait id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_trait(&mut self, data: TraitData) -> TraitId {
+        TraitId(push(&mut self.traits, data))
+    }
+
+    /// Allocate an `impl` handle.
+    ///
+    /// # Panics
+    /// Panics if the impl id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc_impl(&mut self, data: ImplData) -> ImplId {
+        ImplId(push(&mut self.impls, data))
+    }
+
     /// The data behind a [`ModuleId`].
     ///
     /// # Panics
@@ -380,6 +456,24 @@ impl Interner {
         &self.actors[id.0 as usize]
     }
 
+    /// The data behind a [`TraitId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn trait_data(&self, id: TraitId) -> &TraitData {
+        &self.traits[id.0 as usize]
+    }
+
+    /// The data behind an [`ImplId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not produced by this interner.
+    #[must_use]
+    pub fn impl_data(&self, id: ImplId) -> &ImplData {
+        &self.impls[id.0 as usize]
+    }
+
     /// Register the variant set of a `data` declaration. `parent` is the
     /// declaration's [`TypeId`] (already allocated). Each variant's own
     /// `type_id` field must also be a fresh allocation; this method records
@@ -417,6 +511,23 @@ impl Interner {
     pub fn variant_parent(&self, variant: TypeId) -> Option<TypeId> {
         self.variant_parent.get(&variant).copied()
     }
+
+    /// Register the generic parameters (with kinds) of a type declaration,
+    /// once per generic type during N1 collection.
+    ///
+    /// # Panics
+    /// Panics if `id` already has parameters registered (a double walk).
+    pub fn register_type_params(&mut self, id: TypeId, params: Vec<GenericParamDecl>) {
+        let prev = self.type_params.insert(id, params);
+        assert!(prev.is_none(), "ck_hir: generic params already for {id:?}");
+    }
+
+    /// The generic parameters (with kinds) of `id`, in declaration order.
+    /// Empty for a non-generic or uncollected type.
+    #[must_use]
+    pub fn generic_params(&self, id: TypeId) -> &[GenericParamDecl] {
+        self.type_params.get(&id).map_or(&[], Vec::as_slice)
+    }
 }
 
 /// Push `item` onto `arena` and return its dense index as a `u32`.
@@ -429,14 +540,18 @@ fn push<T>(arena: &mut Vec<T>, item: T) -> u32 {
     raw
 }
 
-/// What a top-level name refers to. Grows with `Trait` / `Effect` as those
-/// resolution slices land.
+/// What a top-level name refers to. Grows with `Effect` as that resolution
+/// slice lands.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ItemRef {
     Module(ModuleId),
     Type(TypeId),
     Fn(FnId),
     Const(ConstId),
+    /// A `trait Name { … }` declaration (slice `TY4a`). Traits are named items in
+    /// the flat per-module namespace (a collision with another kind is E0304);
+    /// `impl` blocks resolve their trait reference to this handle.
+    Trait(TraitId),
     /// An `actor Name { … }` declaration (slice N8). Like other top-level
     /// items, actors are part of the flat per-module namespace and collide
     /// with same-named kinds under E0304.
@@ -453,6 +568,7 @@ impl ItemRef {
             ItemRef::Fn(_) => "function",
             ItemRef::Const(_) => "const",
             ItemRef::Actor(_) => "actor",
+            ItemRef::Trait(_) => "trait",
         }
     }
 }
@@ -570,183 +686,4 @@ pub use expr::{
 };
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ck_span::{BytePos, FileId};
-
-    fn span(start: u32, end: u32) -> Span {
-        Span::new(FileId(0), BytePos(start), BytePos(end))
-    }
-
-    #[test]
-    fn intern_dedups_equal_text() {
-        let mut i = Interner::new();
-        let a = i.intern("checkout");
-        let b = i.intern("checkout");
-        let c = i.intern("refund");
-        assert_eq!(a, b, "equal text must share one Symbol");
-        assert_ne!(a, c, "distinct text must get distinct Symbols");
-        assert_eq!(i.resolve(a), "checkout");
-        assert_eq!(i.resolve(c), "refund");
-    }
-
-    #[test]
-    fn arenas_allocate_distinct_handles_and_round_trip() {
-        let mut i = Interner::new();
-        let f = i.intern("f");
-        let g = i.intern("g");
-        let f1 = i.alloc_fn(FnData {
-            name: f,
-            span: span(0, 1),
-            kind: FnKind::Regular,
-        });
-        let f2 = i.alloc_fn(FnData {
-            name: g,
-            span: span(2, 3),
-            kind: FnKind::Regular,
-        });
-        assert_ne!(f1, f2);
-        assert_eq!(i.fn_data(f1).name, f);
-        assert_eq!(i.fn_data(f2).span, span(2, 3));
-    }
-
-    #[test]
-    fn effect_and_op_arenas_round_trip_with_back_pointer() {
-        let mut i = Interner::new();
-        let log = i.intern("Log");
-        let eid = i.alloc_effect(EffectData {
-            name: log,
-            span: span(0, 3),
-        });
-        let info = i.intern("info");
-        let oid = i.alloc_op(OpData {
-            name: info,
-            span: span(10, 14),
-            effect: eid,
-        });
-        assert_eq!(i.effect_data(eid).name, log);
-        assert_eq!(i.op_data(oid).name, info);
-        assert_eq!(
-            i.op_data(oid).effect,
-            eid,
-            "op carries its parent effect handle"
-        );
-    }
-
-    #[test]
-    fn scope_inserts_and_looks_up() {
-        let mut i = Interner::new();
-        let mname = i.intern("Orders");
-        let m = i.alloc_module(ModuleData {
-            name: mname,
-            span: span(0, 6),
-        });
-        let name = i.intern("checkout");
-        let fid = i.alloc_fn(FnData {
-            name,
-            span: span(10, 18),
-            kind: FnKind::Regular,
-        });
-        let mut scope = ModuleScope::new(m);
-        let entry = SymbolEntry {
-            name,
-            name_span: span(10, 18),
-            item: ItemRef::Fn(fid),
-            vis: Visibility::Public,
-            has_header: true,
-            has_impl: false,
-        };
-        assert!(scope.insert(entry).is_ok());
-        assert_eq!(scope.len(), 1);
-        assert_eq!(scope.lookup(name).expect("bound").item, ItemRef::Fn(fid));
-    }
-
-    #[test]
-    fn duplicate_name_conflicts_regardless_of_kind() {
-        // Flat namespace: a `type` and a `fn` sharing a name collide.
-        let mut i = Interner::new();
-        let mname = i.intern("M");
-        let m = i.alloc_module(ModuleData {
-            name: mname,
-            span: span(0, 1),
-        });
-        let order = i.intern("Order");
-        let tid = i.alloc_type(TypeData {
-            name: order,
-            span: span(0, 5),
-        });
-        let fid = i.alloc_fn(FnData {
-            name: order,
-            span: span(20, 25),
-            kind: FnKind::Regular,
-        });
-        let mut scope = ModuleScope::new(m);
-        scope
-            .insert(SymbolEntry {
-                name: order,
-                name_span: span(0, 5),
-                item: ItemRef::Type(tid),
-                vis: Visibility::Public,
-                has_header: true,
-                has_impl: false,
-            })
-            .expect("first insert ok");
-        let conflict = scope
-            .insert(SymbolEntry {
-                name: order,
-                name_span: span(20, 25),
-                item: ItemRef::Fn(fid),
-                vis: Visibility::Private,
-                has_header: false,
-                has_impl: true,
-            })
-            .expect_err("second insert must conflict");
-        assert_eq!(conflict.existing_kind, "type");
-        assert_eq!(conflict.existing_span, span(0, 5));
-    }
-
-    #[test]
-    fn header_impl_merge_flips_has_impl() {
-        // The resolver merges a header declaration with its impl by name via
-        // lookup_mut, not by re-inserting (which would conflict).
-        let mut i = Interner::new();
-        let mname = i.intern("M");
-        let m = i.alloc_module(ModuleData {
-            name: mname,
-            span: span(0, 1),
-        });
-        let name = i.intern("checkout");
-        let fid = i.alloc_fn(FnData {
-            name,
-            span: span(0, 8),
-            kind: FnKind::Regular,
-        });
-        let mut scope = ModuleScope::new(m);
-        scope
-            .insert(SymbolEntry {
-                name,
-                name_span: span(0, 8),
-                item: ItemRef::Fn(fid),
-                vis: Visibility::Public,
-                has_header: true,
-                has_impl: false,
-            })
-            .expect("header insert ok");
-        scope.lookup_mut(name).expect("present").has_impl = true;
-        let merged = scope.lookup(name).expect("present");
-        assert!(merged.has_header && merged.has_impl);
-    }
-
-    #[test]
-    fn module_handle_is_retained() {
-        let mut i = Interner::new();
-        let mname = i.intern("M");
-        let m = i.alloc_module(ModuleData {
-            name: mname,
-            span: span(0, 1),
-        });
-        let scope = ModuleScope::new(m);
-        assert_eq!(scope.module(), m);
-        assert!(scope.is_empty());
-    }
-}
+mod tests;

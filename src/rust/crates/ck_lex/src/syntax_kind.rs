@@ -167,11 +167,11 @@ pub enum SyntaxKind {
     /// `record Name <Generics>? <Composes>? { Field* }` declaration
     /// ([records.md](../../../../docs/records.md)). Slice 5.
     RecordDecl,
-    /// One `name: TypeExpr` slot inside a `RecordDecl` body. Defaults
-    /// (`= expr`) are not parsed in slice 5 — they arrive with the
-    /// expression parser. Also used for the named-field variant shape
-    /// inside [`VariantNamed`], so a data variant's fields and a record's
-    /// fields share the same AST projection.
+    /// One `name: TypeExpr` slot inside a `RecordDecl` body (defaults `= expr`
+    /// arrive with the expression parser). Shared by the named-field variant
+    /// shape inside [`VariantNamed`] and by a [`TraitDecl`] body field
+    /// (`trait Identified { id: u64 }`), so record, data-variant, and trait
+    /// fields all project through one node ([traits.md](../../../../docs/traits.md#trait-fields)).
     RecordField,
     /// `type Name <Generics>? = TypeExpr` — a type **alias** (no new
     /// entity); `type Id = u64` makes `Id` and `u64` interchangeable. RHS is
@@ -217,8 +217,6 @@ pub enum SyntaxKind {
     /// Optional `< TypeExpr (, TypeExpr)* >` argument list at a type
     /// reference (`List<T>`, `Map<String, Int>`).
     GenericArgs,
-    /// `( IntLit )` size suffix on a [`TypeExpr`] (`List<Int>(12)`), per [types.md](../../../../docs/types.md#collections-carry-a-maximum-size).
-    SizeBound,
     /// `:: < TypeExpr (, TypeExpr)* ,? >` — value-position type-argument
     /// list ("turbofish") on a [`PathExpr`] segment, per
     /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).
@@ -293,10 +291,10 @@ pub enum SyntaxKind {
     /// the dependency cascade in
     /// [docs/impl/03-parser.md](../../../../docs/impl/03-parser.md).
     Block,
-    /// `trait Name <Generics>? { TraitMethod* }` top-level declaration
-    /// ([traits.md](../../../../docs/traits.md)). Slice 8. Trait type
-    /// parameters use ordinary generic names (no privileged `Self`,
-    /// locked 2026-05-21 per `todo.md`).
+    /// `trait Name <Generics>? <Composes>? { (TraitMethod | RecordField)* }`
+    /// top-level declaration; a body interleaves method signatures and fields
+    /// (`trait Identified { id: u64 }`, [traits.md](../../../../docs/traits.md#trait-fields)).
+    /// Type parameters use ordinary generic names (no privileged `Self`, locked 2026-05-21).
     TraitDecl,
     /// One method-signature slot inside a [`TraitDecl`] body. Shape is
     /// `fn Name <Generics>? ( Params ) ReturnType? EffectClause?` — a

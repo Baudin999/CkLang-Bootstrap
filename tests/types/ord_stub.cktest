@@ -1,0 +1,194 @@
+# page: /src/OrdStub.ck
+
+mod OrdStub
+
+fn pick<T>(a: T, b: T) -> T where T is Ord { a }
+
+fn run(x: Int) -> Int { pick(x, x) }
+
+# expected: tokens
+
+/src/OrdStub.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..11]   Ident         "OrdStub"
+  [11..12]   Newline       "\n"
+  [12..13]   Newline       "\n"
+  [13..15]   Fn            "fn"
+  [15..16]   Whitespace    " "
+  [16..20]   Ident         "pick"
+  [20..21]   LAngle        "<"
+  [21..22]   Ident         "T"
+  [22..23]   RAngle        ">"
+  [23..24]   LParen        "("
+  [24..25]   Ident         "a"
+  [25..26]   Colon         ":"
+  [26..27]   Whitespace    " "
+  [27..28]   Ident         "T"
+  [28..29]   Comma         ","
+  [29..30]   Whitespace    " "
+  [30..31]   Ident         "b"
+  [31..32]   Colon         ":"
+  [32..33]   Whitespace    " "
+  [33..34]   Ident         "T"
+  [34..35]   RParen        ")"
+  [35..36]   Whitespace    " "
+  [36..38]   Arrow         "->"
+  [38..39]   Whitespace    " "
+  [39..40]   Ident         "T"
+  [40..41]   Whitespace    " "
+  [41..46]   Where         "where"
+  [46..47]   Whitespace    " "
+  [47..48]   Ident         "T"
+  [48..49]   Whitespace    " "
+  [49..51]   Is            "is"
+  [51..52]   Whitespace    " "
+  [52..55]   Ident         "Ord"
+  [55..56]   Whitespace    " "
+  [56..57]   LBrace        "{"
+  [57..58]   Whitespace    " "
+  [58..59]   Ident         "a"
+  [59..60]   Whitespace    " "
+  [60..61]   RBrace        "}"
+  [61..62]   Newline       "\n"
+  [62..63]   Newline       "\n"
+  [63..65]   Fn            "fn"
+  [65..66]   Whitespace    " "
+  [66..69]   Ident         "run"
+  [69..70]   LParen        "("
+  [70..71]   Ident         "x"
+  [71..72]   Colon         ":"
+  [72..73]   Whitespace    " "
+  [73..76]   Ident         "Int"
+  [76..77]   RParen        ")"
+  [77..78]   Whitespace    " "
+  [78..80]   Arrow         "->"
+  [80..81]   Whitespace    " "
+  [81..84]   Ident         "Int"
+  [84..85]   Whitespace    " "
+  [85..86]   LBrace        "{"
+  [86..87]   Whitespace    " "
+  [87..91]   Ident         "pick"
+  [91..92]   LParen        "("
+  [92..93]   Ident         "x"
+  [93..94]   Comma         ","
+  [94..95]   Whitespace    " "
+  [95..96]   Ident         "x"
+  [96..97]   RParen        ")"
+  [97..98]   Whitespace    " "
+  [98..99]   RBrace        "}"
+  [99..100]   Newline       "\n"
+  [100..100]   Eof
+
+# expected: cst
+
+/src/OrdStub.ck:
+SourceFile [0..100]
+  ModuleHeader [0..11]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..11]   Ident         "OrdStub"
+  [11..12]   Newline       "\n"
+  [12..13]   Newline       "\n"
+  FnDecl [13..61]
+    [13..15]   Fn            "fn"
+    [15..16]   Whitespace    " "
+    [16..20]   Ident         "pick"
+    GenericParams [20..23]
+      [20..21]   LAngle        "<"
+      [21..22]   Ident         "T"
+      [22..23]   RAngle        ">"
+    ParamList [23..35]
+      [23..24]   LParen        "("
+      Param [24..29]
+        [24..25]   Ident         "a"
+        [25..26]   Colon         ":"
+        [26..27]   Whitespace    " "
+        TypeExpr [27..28]
+          TypePath [27..28]
+            [27..28]   Ident         "T"
+        [28..29]   Comma         ","
+      [29..30]   Whitespace    " "
+      Param [30..34]
+        [30..31]   Ident         "b"
+        [31..32]   Colon         ":"
+        [32..33]   Whitespace    " "
+        TypeExpr [33..34]
+          TypePath [33..34]
+            [33..34]   Ident         "T"
+      [34..35]   RParen        ")"
+    ReturnType [35..40]
+      [35..36]   Whitespace    " "
+      [36..38]   Arrow         "->"
+      [38..39]   Whitespace    " "
+      TypeExpr [39..40]
+        TypePath [39..40]
+          [39..40]   Ident         "T"
+    WhereClause [40..56]
+      [40..41]   Whitespace    " "
+      [41..46]   Where         "where"
+      [46..47]   Whitespace    " "
+      TypeExpr [47..48]
+        TypePath [47..48]
+          [47..48]   Ident         "T"
+      [48..49]   Whitespace    " "
+      [49..51]   Is            "is"
+      [51..52]   Whitespace    " "
+      TypeExpr [52..55]
+        TypePath [52..55]
+          [52..55]   Ident         "Ord"
+      [55..56]   Whitespace    " "
+    Block [56..61]
+      [56..57]   LBrace        "{"
+      [57..58]   Whitespace    " "
+      PathExpr [58..59]
+        [58..59]   Ident         "a"
+      [59..60]   Whitespace    " "
+      [60..61]   RBrace        "}"
+  [61..62]   Newline       "\n"
+  [62..63]   Newline       "\n"
+  FnDecl [63..99]
+    [63..65]   Fn            "fn"
+    [65..66]   Whitespace    " "
+    [66..69]   Ident         "run"
+    ParamList [69..77]
+      [69..70]   LParen        "("
+      Param [70..76]
+        [70..71]   Ident         "x"
+        [71..72]   Colon         ":"
+        [72..73]   Whitespace    " "
+        TypeExpr [73..76]
+          TypePath [73..76]
+            [73..76]   Ident         "Int"
+      [76..77]   RParen        ")"
+    ReturnType [77..84]
+      [77..78]   Whitespace    " "
+      [78..80]   Arrow         "->"
+      [80..81]   Whitespace    " "
+      TypeExpr [81..84]
+        TypePath [81..84]
+          [81..84]   Ident         "Int"
+    Block [84..99]
+      [84..85]   Whitespace    " "
+      [85..86]   LBrace        "{"
+      [86..87]   Whitespace    " "
+      CallExpr [87..97]
+        PathExpr [87..91]
+          [87..91]   Ident         "pick"
+        ArgList [91..97]
+          [91..92]   LParen        "("
+          PathExpr [92..93]
+            [92..93]   Ident         "x"
+          [93..94]   Comma         ","
+          [94..95]   Whitespace    " "
+          PathExpr [95..96]
+            [95..96]   Ident         "x"
+          [96..97]   RParen        ")"
+      [97..98]   Whitespace    " "
+      [98..99]   RBrace        "}"
+  [99..100]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0712]: trait `Ord` is not yet available [file=/src/OrdStub.ck bytes=87..97]
+  note: bound declared here [file=/src/OrdStub.ck bytes=52..55]

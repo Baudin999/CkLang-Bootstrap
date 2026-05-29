@@ -49,6 +49,13 @@ pub struct FnSignature {
     /// `params` / `ret` before argument-vs-parameter collection — see
     /// [TY3's binding collection](../../../../docs/impl/type-system/TY3-generics-and-instantiation.md).
     pub type_params: Vec<crate::lift::GenericParam>,
+    /// The fn's `where`-clause predicates (`TY4b`), each constraining one of
+    /// `type_params` to a trait / concrete-type bound. Empty for a fn with no
+    /// `where`-clause. The per-call check evaluates the **callee's** list at
+    /// each generic call; the **caller's** list is the hypothesis set a generic
+    /// body's inner call discharges against
+    /// (`docs/impl/type-system/TY4-constraints-and-coherence.md#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body`).
+    pub predicates: Vec<crate::predicate::Predicate>,
 }
 
 impl FnSignature {
@@ -153,10 +160,17 @@ pub fn lift_signatures<'a>(
                 // Records, data, consts, and actors do not contribute fn
                 // signatures here. `const` annotations lift lazily when the
                 // body walker encounters their initializer (TY2 "what's open").
+                // A `trait` contributes no module-level fn signature, and an
+                // `impl`'s method signatures are a later TY4 slice's concern;
+                // the TY4a coherence pass reads only impl headers.
                 DeclHead::Record(_)
                 | DeclHead::Data(_)
                 | DeclHead::Const(_)
-                | DeclHead::Actor(_) => {}
+                | DeclHead::Actor(_)
+                | DeclHead::Newtype(_)
+                | DeclHead::TypeAlias(_)
+                | DeclHead::Trait(_)
+                | DeclHead::Impl(_) => {}
             }
         }
     }
@@ -208,12 +222,17 @@ fn lift_fn_signature(
         .map(|p| lift_type_ref(p.ty(), src, scope, interner, &binders))
         .collect();
     let ret = lift_type_ref(fn_decl.return_type(), src, scope, interner, &binders);
+    // TY4b: lift the `where`-clause predicates against the fn's own binders, so
+    // each constrained side resolves to a canonical `Ty::Var`.
+    let predicates =
+        crate::predicate::lift_where_predicates(fn_decl, src, scope, interner, &binders);
     table.fns.insert(
         id,
         FnSignature {
             params,
             ret,
             type_params: binders,
+            predicates,
         },
     );
 }

@@ -326,7 +326,14 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// file's natural growth direction and cannot live elsewhere; the docs were
 /// trimmed to land the file at exactly the cap. New worst case is
 /// `ck_lex/src/syntax_kind.rs` at 800 lines.
-const MAX_FILE_LOC: usize = 800;
+/// `SizeBound` retirement (2026-05-29): tightened from 800 → 798 after
+/// removing the `SizeBound` variant + its doc from `ck_lex/src/syntax_kind.rs`.
+/// The bounded-collection `( IntLit )` suffix (`List<Int>(12)`) was retired
+/// in favour of the canonical type-level argument form (`List<Int, 12>` — the
+/// `size` named lowercase parameter filled like any generic argument), so the
+/// dedicated node, its `parse_size_bound` reader, and E0113/E0114 are gone.
+/// New worst case is still `ck_lex/src/syntax_kind.rs` at 798 lines.
+const MAX_FILE_LOC: usize = 798;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

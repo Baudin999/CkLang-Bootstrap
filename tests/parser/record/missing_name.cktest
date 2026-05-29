@@ -1,0 +1,61 @@
+# page: /src/Bad.ck
+
+mod Bad
+
+record { x: Int }
+
+# trap
+
+E0014: 3, 8
+
+# expected: tokens
+
+/src/Bad.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..15]   Record        "record"
+  [15..16]   Whitespace    " "
+  [16..17]   LBrace        "{"
+  [17..18]   Whitespace    " "
+  [18..19]   Ident         "x"
+  [19..20]   Colon         ":"
+  [20..21]   Whitespace    " "
+  [21..24]   Ident         "Int"
+  [24..25]   Whitespace    " "
+  [25..26]   RBrace        "}"
+  [26..27]   Newline       "\n"
+  [27..27]   Eof
+
+# expected: cst
+
+/src/Bad.ck:
+SourceFile [0..27]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  RecordDecl [9..26]
+    [9..15]   Record        "record"
+    Error [15..15]
+    [15..16]   Whitespace    " "
+    [16..17]   LBrace        "{"
+    [17..18]   Whitespace    " "
+    RecordField [18..24]
+      [18..19]   Ident         "x"
+      [19..20]   Colon         ":"
+      [20..21]   Whitespace    " "
+      TypeExpr [21..24]
+        TypePath [21..24]
+          [21..24]   Ident         "Int"
+    [24..25]   Whitespace    " "
+    [25..26]   RBrace        "}"
+  [26..27]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0014]: expected record name (identifier) after `record` [file=/src/Bad.ck bytes=16..16]

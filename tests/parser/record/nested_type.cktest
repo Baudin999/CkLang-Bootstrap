@@ -1,0 +1,79 @@
+# page: /src/Peers.ck
+
+mod Peers
+
+record Peers { hosts: List<Net::Host, 8> }
+
+# expected: tokens
+
+/src/Peers.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..9]   Ident         "Peers"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  [11..17]   Record        "record"
+  [17..18]   Whitespace    " "
+  [18..23]   Ident         "Peers"
+  [23..24]   Whitespace    " "
+  [24..25]   LBrace        "{"
+  [25..26]   Whitespace    " "
+  [26..31]   Ident         "hosts"
+  [31..32]   Colon         ":"
+  [32..33]   Whitespace    " "
+  [33..37]   Ident         "List"
+  [37..38]   LAngle        "<"
+  [38..41]   Ident         "Net"
+  [41..43]   Colon2        "::"
+  [43..47]   Ident         "Host"
+  [47..48]   Comma         ","
+  [48..49]   Whitespace    " "
+  [49..50]   IntLit        "8"
+  [50..51]   RAngle        ">"
+  [51..52]   Whitespace    " "
+  [52..53]   RBrace        "}"
+  [53..54]   Newline       "\n"
+  [54..54]   Eof
+
+# expected: cst
+
+/src/Peers.ck:
+SourceFile [0..54]
+  ModuleHeader [0..9]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..9]   Ident         "Peers"
+  [9..10]   Newline       "\n"
+  [10..11]   Newline       "\n"
+  RecordDecl [11..53]
+    [11..17]   Record        "record"
+    [17..18]   Whitespace    " "
+    [18..23]   Ident         "Peers"
+    [23..24]   Whitespace    " "
+    [24..25]   LBrace        "{"
+    [25..26]   Whitespace    " "
+    RecordField [26..51]
+      [26..31]   Ident         "hosts"
+      [31..32]   Colon         ":"
+      [32..33]   Whitespace    " "
+      TypeExpr [33..51]
+        TypePath [33..37]
+          [33..37]   Ident         "List"
+        GenericArgs [37..51]
+          [37..38]   LAngle        "<"
+          TypeExpr [38..47]
+            TypePath [38..47]
+              [38..41]   Ident         "Net"
+              [41..43]   Colon2        "::"
+              [43..47]   Ident         "Host"
+          [47..48]   Comma         ","
+          [48..49]   Whitespace    " "
+          [49..50]   IntLit        "8"
+          [50..51]   RAngle        ">"
+    [51..52]   Whitespace    " "
+    [52..53]   RBrace        "}"
+  [53..54]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

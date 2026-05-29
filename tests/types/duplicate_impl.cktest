@@ -1,0 +1,292 @@
+# page: /src/Dup.ck
+
+mod Dup
+
+trait Show {
+  fn show(c: Cat) -> String
+}
+
+record Cat { name: String }
+
+impl Show<Cat> {
+  fn show(c: Cat) -> String { "cat" }
+}
+
+impl Show<Cat> {
+  fn show(c: Cat) -> String { "feline" }
+}
+
+# expected: tokens
+
+/src/Dup.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Dup"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..14]   Trait         "trait"
+  [14..15]   Whitespace    " "
+  [15..19]   Ident         "Show"
+  [19..20]   Whitespace    " "
+  [20..21]   LBrace        "{"
+  [21..22]   Newline       "\n"
+  [22..24]   Whitespace    "  "
+  [24..26]   Fn            "fn"
+  [26..27]   Whitespace    " "
+  [27..31]   Ident         "show"
+  [31..32]   LParen        "("
+  [32..33]   Ident         "c"
+  [33..34]   Colon         ":"
+  [34..35]   Whitespace    " "
+  [35..38]   Ident         "Cat"
+  [38..39]   RParen        ")"
+  [39..40]   Whitespace    " "
+  [40..42]   Arrow         "->"
+  [42..43]   Whitespace    " "
+  [43..49]   Ident         "String"
+  [49..50]   Newline       "\n"
+  [50..51]   RBrace        "}"
+  [51..52]   Newline       "\n"
+  [52..53]   Newline       "\n"
+  [53..59]   Record        "record"
+  [59..60]   Whitespace    " "
+  [60..63]   Ident         "Cat"
+  [63..64]   Whitespace    " "
+  [64..65]   LBrace        "{"
+  [65..66]   Whitespace    " "
+  [66..70]   Ident         "name"
+  [70..71]   Colon         ":"
+  [71..72]   Whitespace    " "
+  [72..78]   Ident         "String"
+  [78..79]   Whitespace    " "
+  [79..80]   RBrace        "}"
+  [80..81]   Newline       "\n"
+  [81..82]   Newline       "\n"
+  [82..86]   Impl          "impl"
+  [86..87]   Whitespace    " "
+  [87..91]   Ident         "Show"
+  [91..92]   LAngle        "<"
+  [92..95]   Ident         "Cat"
+  [95..96]   RAngle        ">"
+  [96..97]   Whitespace    " "
+  [97..98]   LBrace        "{"
+  [98..99]   Newline       "\n"
+  [99..101]   Whitespace    "  "
+  [101..103]   Fn            "fn"
+  [103..104]   Whitespace    " "
+  [104..108]   Ident         "show"
+  [108..109]   LParen        "("
+  [109..110]   Ident         "c"
+  [110..111]   Colon         ":"
+  [111..112]   Whitespace    " "
+  [112..115]   Ident         "Cat"
+  [115..116]   RParen        ")"
+  [116..117]   Whitespace    " "
+  [117..119]   Arrow         "->"
+  [119..120]   Whitespace    " "
+  [120..126]   Ident         "String"
+  [126..127]   Whitespace    " "
+  [127..128]   LBrace        "{"
+  [128..129]   Whitespace    " "
+  [129..134]   StringLit     "\"cat\""
+  [134..135]   Whitespace    " "
+  [135..136]   RBrace        "}"
+  [136..137]   Newline       "\n"
+  [137..138]   RBrace        "}"
+  [138..139]   Newline       "\n"
+  [139..140]   Newline       "\n"
+  [140..144]   Impl          "impl"
+  [144..145]   Whitespace    " "
+  [145..149]   Ident         "Show"
+  [149..150]   LAngle        "<"
+  [150..153]   Ident         "Cat"
+  [153..154]   RAngle        ">"
+  [154..155]   Whitespace    " "
+  [155..156]   LBrace        "{"
+  [156..157]   Newline       "\n"
+  [157..159]   Whitespace    "  "
+  [159..161]   Fn            "fn"
+  [161..162]   Whitespace    " "
+  [162..166]   Ident         "show"
+  [166..167]   LParen        "("
+  [167..168]   Ident         "c"
+  [168..169]   Colon         ":"
+  [169..170]   Whitespace    " "
+  [170..173]   Ident         "Cat"
+  [173..174]   RParen        ")"
+  [174..175]   Whitespace    " "
+  [175..177]   Arrow         "->"
+  [177..178]   Whitespace    " "
+  [178..184]   Ident         "String"
+  [184..185]   Whitespace    " "
+  [185..186]   LBrace        "{"
+  [186..187]   Whitespace    " "
+  [187..195]   StringLit     "\"feline\""
+  [195..196]   Whitespace    " "
+  [196..197]   RBrace        "}"
+  [197..198]   Newline       "\n"
+  [198..199]   RBrace        "}"
+  [199..200]   Newline       "\n"
+  [200..200]   Eof
+
+# expected: cst
+
+/src/Dup.ck:
+SourceFile [0..200]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Dup"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  TraitDecl [9..51]
+    [9..14]   Trait         "trait"
+    [14..15]   Whitespace    " "
+    [15..19]   Ident         "Show"
+    [19..20]   Whitespace    " "
+    [20..21]   LBrace        "{"
+    [21..22]   Newline       "\n"
+    [22..24]   Whitespace    "  "
+    TraitMethod [24..49]
+      [24..26]   Fn            "fn"
+      [26..27]   Whitespace    " "
+      [27..31]   Ident         "show"
+      ParamList [31..39]
+        [31..32]   LParen        "("
+        Param [32..38]
+          [32..33]   Ident         "c"
+          [33..34]   Colon         ":"
+          [34..35]   Whitespace    " "
+          TypeExpr [35..38]
+            TypePath [35..38]
+              [35..38]   Ident         "Cat"
+        [38..39]   RParen        ")"
+      ReturnType [39..49]
+        [39..40]   Whitespace    " "
+        [40..42]   Arrow         "->"
+        [42..43]   Whitespace    " "
+        TypeExpr [43..49]
+          TypePath [43..49]
+            [43..49]   Ident         "String"
+    [49..50]   Newline       "\n"
+    [50..51]   RBrace        "}"
+  [51..52]   Newline       "\n"
+  [52..53]   Newline       "\n"
+  RecordDecl [53..80]
+    [53..59]   Record        "record"
+    [59..60]   Whitespace    " "
+    [60..63]   Ident         "Cat"
+    [63..64]   Whitespace    " "
+    [64..65]   LBrace        "{"
+    [65..66]   Whitespace    " "
+    RecordField [66..78]
+      [66..70]   Ident         "name"
+      [70..71]   Colon         ":"
+      [71..72]   Whitespace    " "
+      TypeExpr [72..78]
+        TypePath [72..78]
+          [72..78]   Ident         "String"
+    [78..79]   Whitespace    " "
+    [79..80]   RBrace        "}"
+  [80..81]   Newline       "\n"
+  [81..82]   Newline       "\n"
+  ImplDecl [82..138]
+    [82..86]   Impl          "impl"
+    [86..87]   Whitespace    " "
+    TypePath [87..91]
+      [87..91]   Ident         "Show"
+    GenericArgs [91..96]
+      [91..92]   LAngle        "<"
+      TypeExpr [92..95]
+        TypePath [92..95]
+          [92..95]   Ident         "Cat"
+      [95..96]   RAngle        ">"
+    [96..97]   Whitespace    " "
+    [97..98]   LBrace        "{"
+    [98..99]   Newline       "\n"
+    [99..101]   Whitespace    "  "
+    FnDecl [101..136]
+      [101..103]   Fn            "fn"
+      [103..104]   Whitespace    " "
+      [104..108]   Ident         "show"
+      ParamList [108..116]
+        [108..109]   LParen        "("
+        Param [109..115]
+          [109..110]   Ident         "c"
+          [110..111]   Colon         ":"
+          [111..112]   Whitespace    " "
+          TypeExpr [112..115]
+            TypePath [112..115]
+              [112..115]   Ident         "Cat"
+        [115..116]   RParen        ")"
+      ReturnType [116..126]
+        [116..117]   Whitespace    " "
+        [117..119]   Arrow         "->"
+        [119..120]   Whitespace    " "
+        TypeExpr [120..126]
+          TypePath [120..126]
+            [120..126]   Ident         "String"
+      Block [126..136]
+        [126..127]   Whitespace    " "
+        [127..128]   LBrace        "{"
+        [128..129]   Whitespace    " "
+        Literal [129..134]
+          [129..134]   StringLit     "\"cat\""
+        [134..135]   Whitespace    " "
+        [135..136]   RBrace        "}"
+    [136..137]   Newline       "\n"
+    [137..138]   RBrace        "}"
+  [138..139]   Newline       "\n"
+  [139..140]   Newline       "\n"
+  ImplDecl [140..199]
+    [140..144]   Impl          "impl"
+    [144..145]   Whitespace    " "
+    TypePath [145..149]
+      [145..149]   Ident         "Show"
+    GenericArgs [149..154]
+      [149..150]   LAngle        "<"
+      TypeExpr [150..153]
+        TypePath [150..153]
+          [150..153]   Ident         "Cat"
+      [153..154]   RAngle        ">"
+    [154..155]   Whitespace    " "
+    [155..156]   LBrace        "{"
+    [156..157]   Newline       "\n"
+    [157..159]   Whitespace    "  "
+    FnDecl [159..197]
+      [159..161]   Fn            "fn"
+      [161..162]   Whitespace    " "
+      [162..166]   Ident         "show"
+      ParamList [166..174]
+        [166..167]   LParen        "("
+        Param [167..173]
+          [167..168]   Ident         "c"
+          [168..169]   Colon         ":"
+          [169..170]   Whitespace    " "
+          TypeExpr [170..173]
+            TypePath [170..173]
+              [170..173]   Ident         "Cat"
+        [173..174]   RParen        ")"
+      ReturnType [174..184]
+        [174..175]   Whitespace    " "
+        [175..177]   Arrow         "->"
+        [177..178]   Whitespace    " "
+        TypeExpr [178..184]
+          TypePath [178..184]
+            [178..184]   Ident         "String"
+      Block [184..197]
+        [184..185]   Whitespace    " "
+        [185..186]   LBrace        "{"
+        [186..187]   Whitespace    " "
+        Literal [187..195]
+          [187..195]   StringLit     "\"feline\""
+        [195..196]   Whitespace    " "
+        [196..197]   RBrace        "}"
+    [197..198]   Newline       "\n"
+    [198..199]   RBrace        "}"
+  [199..200]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0709]: `Show` is already implemented for `Cat` [file=/src/Dup.ck bytes=145..149]
+  note: first implementation here [file=/src/Dup.ck bytes=87..91]

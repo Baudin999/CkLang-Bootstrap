@@ -4,6 +4,10 @@ mod Unclosed
 
 record Foo { x: Int
 
+# trap
+
+E0016: 4, 1
+
 # expected: tokens
 
 /src/Unclosed.ck:

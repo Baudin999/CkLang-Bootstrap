@@ -24,11 +24,11 @@
 //! passed as a [`GenericParamMap`]; the empty map (an empty `[]`) recovers
 //! TY2's pre-generics behavior verbatim, so non-generic signatures pay nothing.
 
-use ck_hir::{Interner, ItemRef, ModuleScope, Symbol};
+use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, ParamKind, Symbol};
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
-use crate::{Primitive, Ty, TypeVarId};
+use crate::{ConstValue, Primitive, Ty, TypeVarId};
 
 /// One generic-parameter binder lifted from a `fn`'s [`SyntaxKind::GenericParams`]
 /// node: the interned binder name, the [`TypeVarId`] the signature pass
@@ -143,9 +143,7 @@ fn lift_type_expr(
     };
 
     let args: Vec<Ty> = match generic_args {
-        Some(args_node) => generic_arg_members(args_node)
-            .map(|m| lift_required_type_ref(m, src, scope, interner, generics))
-            .collect(),
+        Some(args_node) => lift_generic_args(args_node, type_id, src, scope, interner, generics),
         None => Vec::new(),
     };
 
@@ -256,15 +254,111 @@ fn type_path_segments<'a>(path: &'a SyntaxNode, src: &'a str) -> Vec<&'a str> {
     out
 }
 
-/// Iterate the [`TypeExpr`](SyntaxKind::TypeExpr) / [`UnionType`](SyntaxKind::UnionType)
-/// children of a [`GenericArgs`](SyntaxKind::GenericArgs) list, each wrapped as
-/// a [`TypeRef`]. The parser's grammar puts one type per argument slot.
-fn generic_arg_members(args_node: &SyntaxNode) -> impl Iterator<Item = TypeRef<'_>> {
-    debug_assert_eq!(args_node.kind, SyntaxKind::GenericArgs);
-    args_node.children.iter().filter_map(|child| match child {
-        SyntaxChild::Node(n) => TypeRef::from_node(n.as_ref()),
-        SyntaxChild::Token(_) => None,
-    })
+/// Lift a [`GenericArgs`](SyntaxKind::GenericArgs) list into the `args` of a
+/// nominal, in source order. Each slot is one of:
+///
+/// - a **type argument** — a [`TypeExpr`](SyntaxKind::TypeExpr) /
+///   [`UnionType`](SyntaxKind::UnionType) node, lifted recursively;
+/// - a **value argument** — an `IntLit` token (`12` in `List<Int, 12>`),
+///   lifted to a [`Ty::Value`] that pins the named lowercase value parameter at
+///   this position. The parameter's name and declared type come from the head
+///   type's [`generic_params`](Interner::generic_params); the declared type is
+///   resolved against module scope here (where the full scope exists).
+///
+/// `String` / `_` value-or-wildcard slots are not yet lifted (string-valued
+/// parameters and inference holes are later slices); they contribute
+/// [`Ty::Unknown`], which is fail-soft and absorbing.
+fn lift_generic_args(
+    args_node: &SyntaxNode,
+    head: ck_hir::TypeId,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    generics: GenericParamMap<'_>,
+) -> Vec<Ty> {
+    // Snapshot the head's params (small, `Copy`) so the immutable borrow ends
+    // before the recursive lift takes `interner` mutably.
+    let params: Vec<GenericParamDecl> = interner.generic_params(head).to_vec();
+    let mut args = Vec::new();
+    let mut slot = 0usize;
+    for child in &args_node.children {
+        match child {
+            SyntaxChild::Node(n) => {
+                if let Some(tref) = TypeRef::from_node(n.as_ref()) {
+                    args.push(lift_required_type_ref(tref, src, scope, interner, generics));
+                    slot += 1;
+                }
+            }
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::IntLit => {
+                let text = &src[t.span.start.to_usize()..t.span.end.to_usize()];
+                let value = ConstValue::Int(parse_int_literal(text));
+                let (name, ty) = value_param_binding(params.get(slot), scope, interner);
+                args.push(Ty::Value {
+                    name,
+                    ty: Box::new(ty),
+                    value,
+                });
+                slot += 1;
+            }
+            // `Role<"Admin">` (string-valued) and `Sized<_, _>` (wildcard) are
+            // later slices — fail-soft to `Unknown` for now.
+            SyntaxChild::Token(t)
+                if matches!(t.kind, SyntaxKind::StringLit | SyntaxKind::Underscore) =>
+            {
+                args.push(Ty::Unknown);
+                slot += 1;
+            }
+            SyntaxChild::Token(_) => {}
+        }
+    }
+    args
+}
+
+/// The `(name, declared-type)` of the value parameter at a use-site value slot.
+/// Reads the parameter's name and declared-type head from `param` (the head
+/// type's [`GenericParamDecl`] at this position) and resolves the declared type
+/// against module scope. A missing or non-value parameter (a value argument
+/// where a type parameter was declared — a kind mismatch a later TY check
+/// diagnoses) falls soft to an empty name and [`Ty::Unknown`].
+fn value_param_binding(
+    param: Option<&GenericParamDecl>,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> (Symbol, Ty) {
+    match param {
+        Some(GenericParamDecl {
+            name,
+            kind: ParamKind::Value { ty },
+        }) => (*name, resolve_named_type(*ty, scope, interner)),
+        _ => (interner.intern(""), Ty::Unknown),
+    }
+}
+
+/// Resolve an interned type **name** (a value parameter's declared-type head,
+/// e.g. `Size`) into a [`Ty`]: a primitive by spelling, else a nominal looked
+/// up in module scope, else [`Ty::Unknown`]. Transparent alias expansion (`type
+/// Size = u8`) is a documented follow-up — an alias resolves to its own nominal
+/// here, which is sufficient for value-argument identity.
+fn resolve_named_type(name: Symbol, scope: &ModuleScope, interner: &Interner) -> Ty {
+    if let Some(ty) = primitive_from_name(interner.resolve(name)) {
+        return ty;
+    }
+    match scope.lookup(name) {
+        Some(entry) => match entry.item {
+            ItemRef::Type(id) => Ty::nominal(id, Vec::new()),
+            _ => Ty::Unknown,
+        },
+        None => Ty::Unknown,
+    }
+}
+
+/// Parse an `IntLit`'s source text into a `u64`, ignoring `_` digit
+/// separators. The parser already validated the token shape; an overflowing or
+/// otherwise unparsable literal falls soft to `0` (a later TY check owns the
+/// range diagnostic).
+fn parse_int_literal(text: &str) -> u64 {
+    let cleaned: String = text.chars().filter(|c| *c != '_').collect();
+    cleaned.parse().unwrap_or(0)
 }
 
 /// The first direct child node of `node` whose kind is `kind` — local
@@ -275,4 +369,133 @@ fn first_node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode
         SyntaxChild::Node(n) if n.kind == kind => Some(n.as_ref()),
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ck_hir::{ItemRef, ModuleData, SymbolEntry, Visibility};
+    use ck_lex::lex;
+    use ck_parser::parse;
+    use ck_span::{BytePos, FileId};
+
+    fn span() -> Span {
+        Span::new(FileId(0), BytePos(0), BytePos(0))
+    }
+
+    fn type_entry(name: Symbol, id: ck_hir::TypeId) -> SymbolEntry {
+        SymbolEntry {
+            name,
+            name_span: span(),
+            item: ItemRef::Type(id),
+            vis: Visibility::Public,
+            has_header: true,
+            has_impl: true,
+        }
+    }
+
+    /// The first `TypeExpr` node in pre-order — the outer return type in the
+    /// fixtures below (its inner type arguments nest beneath it).
+    fn first_type_expr(node: &SyntaxNode) -> Option<&SyntaxNode> {
+        if node.kind == SyntaxKind::TypeExpr {
+            return Some(node);
+        }
+        node.children.iter().find_map(|c| match c {
+            SyntaxChild::Node(n) => first_type_expr(n.as_ref()),
+            SyntaxChild::Token(_) => None,
+        })
+    }
+
+    /// A module scope with `Size` (id 30) and `newtype List<T, size: Size>`
+    /// (id 20, params `[Type T, Value size: Size]`) registered — the minimal
+    /// shape the bounded-collection value-argument lift reads.
+    fn list_scope(interner: &mut Interner) -> ModuleScope {
+        let m_sym = interner.intern("M");
+        let module = interner.alloc_module(ModuleData {
+            name: m_sym,
+            span: span(),
+        });
+        let size_sym = interner.intern("Size");
+        let size_id = interner.alloc_type(ck_hir::TypeData {
+            name: size_sym,
+            span: span(),
+        });
+        let list_sym = interner.intern("List");
+        let list_id = interner.alloc_type(ck_hir::TypeData {
+            name: list_sym,
+            span: span(),
+        });
+        let t_sym = interner.intern("T");
+        let size_param_sym = interner.intern("size");
+        interner.register_type_params(
+            list_id,
+            vec![
+                GenericParamDecl {
+                    name: t_sym,
+                    kind: ParamKind::Type,
+                },
+                GenericParamDecl {
+                    name: size_param_sym,
+                    kind: ParamKind::Value { ty: size_sym },
+                },
+            ],
+        );
+        let mut scope = ModuleScope::new(module);
+        scope.insert(type_entry(size_sym, size_id)).unwrap();
+        scope.insert(type_entry(list_sym, list_id)).unwrap();
+        scope
+    }
+
+    fn lift_return_type(src: &str, scope: &ModuleScope, interner: &mut Interner) -> Ty {
+        let out = parse(FileId(0), lex(FileId(0), src));
+        assert!(
+            out.diagnostics.is_empty(),
+            "parse diags: {:?}",
+            out.diagnostics
+        );
+        let te = first_type_expr(&out.tree).expect("a TypeExpr in the fixture");
+        let tref = TypeRef::from_node(te).expect("TypeExpr is a TypeRef");
+        lift_required_type_ref(tref, src, scope, interner, &[])
+    }
+
+    #[test]
+    fn bounded_collection_lifts_value_argument() {
+        let mut interner = Interner::new();
+        let scope = list_scope(&mut interner);
+        let ty = lift_return_type(
+            "mod M\nfn f() -> List<Int, 12> { x }\n",
+            &scope,
+            &mut interner,
+        );
+        let Ty::Nominal { args, .. } = &ty else {
+            panic!("expected a nominal `List<...>`, got {ty:?}");
+        };
+        assert_eq!(args.len(), 2, "List<Int, 12> has two arguments");
+        assert_eq!(args[0], Ty::Primitive(Primitive::Int));
+        let Ty::Value { value, .. } = &args[1] else {
+            panic!(
+                "second argument should be a value argument, got {:?}",
+                args[1]
+            );
+        };
+        assert_eq!(*value, ConstValue::Int(12));
+    }
+
+    #[test]
+    fn bounded_collections_differ_by_size() {
+        let mut interner = Interner::new();
+        let scope = list_scope(&mut interner);
+        let a = lift_return_type(
+            "mod M\nfn f() -> List<Int, 12> { x }\n",
+            &scope,
+            &mut interner,
+        );
+        let b = lift_return_type(
+            "mod M\nfn f() -> List<Int, 13> { x }\n",
+            &scope,
+            &mut interner,
+        );
+        assert_ne!(a, b, "List<Int, 12> and List<Int, 13> are distinct types");
+        assert!(!crate::assignable(&a, &b));
+    }
 }

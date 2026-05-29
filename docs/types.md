@@ -122,17 +122,19 @@ Generics are **invariant**: `List<Cat>` is unrelated to `List<Animal>` no matter
 Every collection type in CkLang carries its **maximum size** at the type level. A bare `List<T>` is never accepted; the bound is mandatory and visible in the source:
 
 ```
-List<Int>(12)         // a list of up to 12 Ints
-String(256)           // a string of up to 256 bytes
-Map<String, Int>(100) // a map of up to 100 entries
-Buffer<u8>(4096)      // a 4 KB buffer
+List<Int, 12>         // a list of up to 12 Ints
+String<256>           // a string of up to 256 bytes
+Map<String, Int, 100> // a map of up to 100 entries
+Buffer<u8, 4096>      // a 4 KB buffer
 ```
 
-The bound is part of the type's identity. `List<Int>(12)` and `List<Int>(13)` are **distinct types** under the invariant-generics rule above; widening or narrowing is explicit (with explicit copy / projection). The compiler accepts only **literal** size arguments today; the `const`-evaluation rules ([open-questions #25](open-questions.md)) lift this to `const`-parameterised sizes, and size arithmetic in return types (`N+M`, `2*N`, …) is the follow-up.
+The size is an ordinary **type-level argument** — the `size` [named lowercase parameter](#how-the-bound-is-enforced--named-lowercase-parameter) filled positionally inside the angle brackets, like any generic argument. There is no separate suffix syntax.
+
+The bound is part of the type's identity. `List<Int, 12>` and `List<Int, 13>` are **distinct types** under the invariant-generics rule above; widening or narrowing is explicit (with explicit copy / projection). The compiler accepts only **literal** size arguments today; the `const`-evaluation rules ([open-questions #25](open-questions.md)) lift this to `const`-parameterised sizes, and size arithmetic in return types (`N+M`, `2*N`, …) is the follow-up.
 
 ### How the bound is enforced — named lowercase parameter
 
-The mechanism that makes `List<Int>(12)` carry its `12` is the **named lowercase trait parameter** (locked 2026-05-29). A lowercase parameter on a `newtype`, `trait`, or `record` declaration does two things at once:
+The mechanism that makes `List<Int, 12>` carry its `12` is the **named lowercase trait parameter** (locked 2026-05-29). A lowercase parameter on a `newtype`, `trait`, or `record` declaration does two things at once:
 
 1. **Type-level slot** — filled at instantiation, part of type identity (`Sized<12>` ≠ `Sized<13>`).
 2. **Value-level field** — every value of an implementing type carries a readable field of the same name.
@@ -162,7 +164,7 @@ Why mandatory? The bound is what makes the [no-GC arena model](impl/memory-model
 - A variant's max size is the max of its variants'.
 - An actor's arena bound is the sum of every live value's max size + scheduler / mailbox / defer overhead.
 
-The compiler computes the arena size per actor by walking these bounds. **Out-of-memory becomes a designed-in failure mode, not an emergent one**: either the bounds compose to fit and the actor cannot OOM by construction, or the compiler rejects the actor declaration. The runtime `Panic::raise(OutOfMemory)` fires only when an explicit overflow is hit (a `Buffer<T>(N)` filled past `N`, etc.) — not because a hidden allocation failed somewhere.
+The compiler computes the arena size per actor by walking these bounds. **Out-of-memory becomes a designed-in failure mode, not an emergent one**: either the bounds compose to fit and the actor cannot OOM by construction, or the compiler rejects the actor declaration. The runtime `Panic::raise(OutOfMemory)` fires only when an explicit overflow is hit (a `Buffer<T, N>` filled past `N`, etc.) — not because a hidden allocation failed somewhere.
 
 This pairs with [no GC](principles.md), with [`Buffer<T>` as the explicit mutable-build primitive](impl/memory-model/buffers-and-spans.md), and with the [manifest type system](impl/type-system/README.md) (every type — *including* its size — visible in the source).
 

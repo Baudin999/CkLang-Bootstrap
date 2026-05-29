@@ -1,0 +1,70 @@
+# page: /src/Bad.ck
+
+mod Bad
+
+record Foo<A { x: Int }
+
+# trap
+
+E0020: 3, 14
+
+# expected: tokens
+
+/src/Bad.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..15]   Record        "record"
+  [15..16]   Whitespace    " "
+  [16..19]   Ident         "Foo"
+  [19..20]   LAngle        "<"
+  [20..21]   Ident         "A"
+  [21..22]   Whitespace    " "
+  [22..23]   LBrace        "{"
+  [23..24]   Whitespace    " "
+  [24..25]   Ident         "x"
+  [25..26]   Colon         ":"
+  [26..27]   Whitespace    " "
+  [27..30]   Ident         "Int"
+  [30..31]   Whitespace    " "
+  [31..32]   RBrace        "}"
+  [32..33]   Newline       "\n"
+  [33..33]   Eof
+
+# expected: cst
+
+/src/Bad.ck:
+SourceFile [0..33]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Bad"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  RecordDecl [9..32]
+    [9..15]   Record        "record"
+    [15..16]   Whitespace    " "
+    [16..19]   Ident         "Foo"
+    GenericParams [19..22]
+      [19..20]   LAngle        "<"
+      [20..21]   Ident         "A"
+      [21..22]   Whitespace    " "
+      Error [22..22]
+    [22..23]   LBrace        "{"
+    [23..24]   Whitespace    " "
+    RecordField [24..30]
+      [24..25]   Ident         "x"
+      [25..26]   Colon         ":"
+      [26..27]   Whitespace    " "
+      TypeExpr [27..30]
+        TypePath [27..30]
+          [27..30]   Ident         "Int"
+    [30..31]   Whitespace    " "
+    [31..32]   RBrace        "}"
+  [32..33]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0020]: expected `>` to close generic list [file=/src/Bad.ck bytes=22..22]

@@ -1,0 +1,60 @@
+# page: /src/Box.ck
+
+mod Box
+
+record Box { value: Int }
+
+# expected: tokens
+
+/src/Box.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..7]   Ident         "Box"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  [9..15]   Record        "record"
+  [15..16]   Whitespace    " "
+  [16..19]   Ident         "Box"
+  [19..20]   Whitespace    " "
+  [20..21]   LBrace        "{"
+  [21..22]   Whitespace    " "
+  [22..27]   Ident         "value"
+  [27..28]   Colon         ":"
+  [28..29]   Whitespace    " "
+  [29..32]   Ident         "Int"
+  [32..33]   Whitespace    " "
+  [33..34]   RBrace        "}"
+  [34..35]   Newline       "\n"
+  [35..35]   Eof
+
+# expected: cst
+
+/src/Box.ck:
+SourceFile [0..35]
+  ModuleHeader [0..7]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..7]   Ident         "Box"
+  [7..8]   Newline       "\n"
+  [8..9]   Newline       "\n"
+  RecordDecl [9..34]
+    [9..15]   Record        "record"
+    [15..16]   Whitespace    " "
+    [16..19]   Ident         "Box"
+    [19..20]   Whitespace    " "
+    [20..21]   LBrace        "{"
+    [21..22]   Whitespace    " "
+    RecordField [22..32]
+      [22..27]   Ident         "value"
+      [27..28]   Colon         ":"
+      [28..29]   Whitespace    " "
+      TypeExpr [29..32]
+        TypePath [29..32]
+          [29..32]   Ident         "Int"
+    [32..33]   Whitespace    " "
+    [33..34]   RBrace        "}"
+  [34..35]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)
