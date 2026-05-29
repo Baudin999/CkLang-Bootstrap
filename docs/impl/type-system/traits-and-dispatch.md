@@ -44,7 +44,7 @@ One consequence the checker leans on everywhere: **trait-method resolution never
 | `Show` | no | explicit `impl` required |
 | `Ord` | no | explicit `impl` required |
 
-An explicit `impl` overrides an auto-derive when both are present. A derived `Equals`/`Hash` requires every field's type to itself be `Equals`/`Hash`; a field that is not is a compile error pointing at the offending field.
+A `composes Equals` / `composes Hash` and an explicit `impl` of the *same* `(Trait, Type)` pair do **not** coexist — under the [strict-orphan rule](#coherence--the-strict-orphan-check) a pair has exactly one impl, and the auto-derive registers one, so a user `impl` for the same pair is a duplicate (**E0709**, the `composes` clause cited as the prior site). To customize the behavior, drop `composes` and write only the explicit `impl`. (This supersedes an earlier "explicit impl overrides the derive" framing, which would have meant two registrations for one pair — incompatible with strict-orphan; reconciled with TY4c, 2026-05-29.) A derived `Equals`/`Hash` requires every field's type to itself be `Equals`/`Hash`; a field that is not is a compile error (**E0711**) pointing at the offending field.
 
 ## Trait fields are monomorphized
 

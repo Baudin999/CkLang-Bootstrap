@@ -35,6 +35,7 @@ use ck_syntax::{FnDecl, SyntaxNode};
 use crate::check_util::{fn_decl_name_span, local_for_span, soften_unbound};
 use crate::coherence::ProjectCoherenceTable;
 use crate::diag::{BindingSource, e0701, e0702, e0703, e0704, e0706, e0707};
+use crate::fields::FieldTypeTable;
 use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
 use crate::lift::{GenericParam, lift_type_ref};
 use crate::predicate::Predicate;
@@ -89,6 +90,7 @@ pub fn check_fn_body(
     signature: &FnSignature,
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
+    field_types: &FieldTypeTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -104,6 +106,7 @@ pub fn check_fn_body(
         resolved,
         signatures,
         coherence,
+        field_types,
         scope,
         caller_generics: &signature.type_params,
         caller_predicates: &signature.predicates,
@@ -151,6 +154,9 @@ struct Walker<'a> {
     /// The project-global coherence table (`TY4a`). The `TY4b` `T is Trait`
     /// predicate leaf is one [`ProjectCoherenceTable::implements`] probe of it.
     coherence: &'a ProjectCoherenceTable,
+    /// The project-global field-type cache (`TY4c`); a `record.field` access
+    /// reads it via [`crate::field_access`].
+    field_types: &'a FieldTypeTable,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
     scope: &'a ck_hir::ModuleScope,
@@ -253,13 +259,20 @@ impl Walker<'_> {
                 self.synth(*operand);
                 Ty::Unknown
             }
-            ExprKind::FieldAccess { receiver, .. } => {
-                // Keep the side-table total by synthesizing the receiver; the
-                // real field typing (record-field lookup, trait-contributed
-                // field under a bound, E0718 unknown-field) is TY4c/TY6
-                // (`docs/impl/type-system/TY4-constraints-and-coherence.md`).
-                self.synth(*receiver);
-                Ty::Unknown
+            ExprKind::FieldAccess {
+                receiver,
+                field_name,
+            } => {
+                // Synth the receiver (totality), then resolve the field (`TY4c`).
+                let recv_ty = self.synth(*receiver);
+                crate::field_access::field_type_of(
+                    &recv_ty,
+                    *field_name,
+                    self.scope,
+                    self.field_types,
+                    self.caller_predicates,
+                    self.interner,
+                )
             }
             ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail),
             ExprKind::Unsupported => Ty::Unknown,
@@ -725,6 +738,7 @@ impl Walker<'_> {
         }
     }
 
+    /// Type a `receiver.field` access (`TY4c` / TY6). The receiver is
     fn synth_block(&mut self, stmts: &[ck_hir::Stmt], tail: Option<ExprId>) -> Ty {
         for stmt in stmts {
             match &stmt.kind {

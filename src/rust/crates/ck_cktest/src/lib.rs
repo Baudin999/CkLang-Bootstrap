@@ -28,7 +28,10 @@ use ck_resolve::{
 };
 use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
-use ck_types::{ParsedModule, build_coherence_table, lift_signatures, type_check_module};
+use ck_types::{
+    ParsedModule, build_coherence_table, build_field_types, check_field_rules, lift_signatures,
+    type_check_module,
+};
 
 pub mod traps;
 pub use traps::{Reconciliation, Trap, reconcile_traps};
@@ -447,6 +450,7 @@ fn typecheck_pages(
         interner,
     );
     render_diags(&coherence_diags, test, diagnostics);
+    let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diagnostics);
     for (idx, resolved, module) in resolved_per_page {
         let Some(scope) = linked.modules.scope(*module) else {
             continue;
@@ -463,10 +467,37 @@ fn typecheck_pages(
             resolved,
             &signatures,
             &coherence,
+            &field_types,
             interner,
         );
         render_diags(&typecheck.diagnostics, test, diagnostics);
     }
+}
+
+/// `TY4c`: build the project-global field-type cache (lazy field types N1
+/// deferred), then run the record/trait field-rule checks — **E0711** (a
+/// derived `Equals`/`Hash` whose field types are not themselves derivable) and
+/// **E0727** (a record field colliding with a composed trait's contributed
+/// field). Returns the cache the per-body walk reads to type `record.field`.
+fn build_field_checks(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    linked: &ck_resolve::LinkedProject,
+    coherence: &ck_types::ProjectCoherenceTable,
+    interner: &mut Interner,
+    diagnostics: &mut String,
+) -> ck_types::FieldTypeTable {
+    let pages = || {
+        parsed.iter().map(|(idx, tree)| ParsedModule {
+            tree,
+            src: &test.pages[*idx].source,
+            module: linked.file_modules[*idx],
+        })
+    };
+    let field_types = build_field_types(pages(), &linked.modules, interner);
+    let diags = check_field_rules(pages(), &linked.modules, coherence, &field_types, interner);
+    render_diags(&diags, test, diagnostics);
+    field_types
 }
 
 /// Append each diagnostic, rendered against its own page's path. A diagnostic's

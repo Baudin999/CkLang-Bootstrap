@@ -37,13 +37,16 @@ mod check;
 mod check_util;
 mod coherence;
 mod diag;
+mod field_access;
+mod fields;
 mod instantiate;
 mod predicate;
 mod predicate_check;
 mod turbofish;
 mod value_turbofish;
 pub use check::{TypeckResults, check_fn_body};
-pub use coherence::{ProjectCoherenceTable, build_coherence_table};
+pub use coherence::{ProjectCoherenceTable, Satisfies, build_coherence_table};
+pub use fields::{FieldTypeTable, build_field_types, check_field_rules};
 pub use predicate::{Predicate, PredicateBound, lift_where_predicates};
 
 mod driver;

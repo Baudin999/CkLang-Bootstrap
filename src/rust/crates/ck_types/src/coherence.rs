@@ -28,10 +28,49 @@ use std::collections::HashMap;
 use ck_diag::Diagnostic;
 use ck_hir::{ImplData, ImplId, Interner, ItemRef, TraitId, TypeId};
 use ck_resolve::ProjectModuleTable;
-use ck_syntax::{DeclHead, ImplDecl, NameToken, child_nodes};
+use ck_syntax::{DeclHead, ImplDecl, NameToken, RecordDecl, child_nodes};
 
+use crate::Ty;
 use crate::diag::e0709;
 use crate::signature::ParsedModule;
+
+/// The traits CkLang **auto-derives** from a `composes` clause (`TY4c`,
+/// [traits-and-dispatch · Auto-derive](../../../../docs/impl/type-system/traits-and-dispatch.md#auto-derive)):
+/// `Equals` (field-by-field equality) and `Hash` (field-by-field hash-combine).
+/// Every other trait (`Show`, `Ord`, …) requires an explicit `impl`. This is
+/// **the one place** the derivable-trait set is named; the same set is the
+/// language-defined primitive-trait set ([`PRIMITIVE_TRAITS`]).
+pub(crate) const DERIVABLE_TRAITS: &[&str] = &["Equals", "Hash"];
+
+/// The traits every **primitive** (`Int`, the fixed-width numerics, `Bool`,
+/// `Char`, and the `String` / `EmptyString` split) satisfies **by language
+/// definition**, not by any user `impl`
+/// ([TY4 · primitives are language-defined rows](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#primitives-are-language-defined-rows-in-the-coherence-table)).
+/// THE ONE PLACE the primitive-trait list lives: a new primitive, or a new
+/// trait primitives should satisfy, is added here and nowhere else. Identical to
+/// [`DERIVABLE_TRAITS`] today (a primitive satisfies exactly what a record can
+/// auto-derive); the two are named separately because they answer different
+/// questions and the stdlib pass may grow them apart.
+const PRIMITIVE_TRAITS: &[&str] = &["Equals", "Hash"];
+
+/// A three-valued coherence answer — the result of asking "does this concrete
+/// type satisfy this trait?" ([`ProjectCoherenceTable::decide`]).
+///
+/// `Unknown` is the fail-soft middle: the pair is *not decidable* at this slice
+/// (a primitive against a non-language-defined trait, a fail-soft `Ty::Unknown`
+/// receiver, …). A caller treats `Unknown` like the TY2 `Ty::Unknown`
+/// short-circuit — neither satisfied nor a diagnosed failure — so an upstream
+/// error is never doubled and a not-yet-modelled case never wrongly rejects.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Satisfies {
+    /// The pair is implemented (a coherence row, or a language-defined primitive
+    /// row).
+    Yes,
+    /// The pair is decidably **not** implemented (a nominal with no row).
+    No,
+    /// Undecidable at this slice — fail-soft, no diagnostic.
+    Unknown,
+}
 
 /// The project-global coherence table: one [`ImplId`] per `(TraitId, TypeId)`
 /// pair. Read-only after [`build_coherence_table`] returns; predicate checks
@@ -62,6 +101,41 @@ impl ProjectCoherenceTable {
         self.rows.contains_key(&(trait_id, ty))
     }
 
+    /// Does the concrete type `ty` satisfy `trait_id`? The `TY4c` generalization
+    /// of [`Self::implements`] over a whole [`Ty`] (not just a [`TypeId`]):
+    ///
+    /// - a [`Ty::Nominal`] is one row probe — present → [`Satisfies::Yes`],
+    ///   absent → [`Satisfies::No`] (the strict-orphan rule makes this exact:
+    ///   one impl or none);
+    /// - a **primitive** (the scalars + the `String` / `EmptyString` split) is a
+    ///   [`PRIMITIVE_TRAITS`] membership test — a language-defined row, no user
+    ///   `impl` consulted. A primitive against a non-language-defined trait is
+    ///   [`Satisfies::Unknown`] (a user `impl Trait for Primitive` is not
+    ///   representable in v0, so we cannot say `No`);
+    /// - anything else (a union, a function, a fail-soft `Unknown`, a `Var`) is
+    ///   [`Satisfies::Unknown`] — undecidable here, fail-soft.
+    #[must_use]
+    pub fn decide(&self, trait_id: TraitId, ty: &Ty, interner: &Interner) -> Satisfies {
+        match ty {
+            Ty::Nominal { id, .. } => {
+                if self.implements(trait_id, *id) {
+                    Satisfies::Yes
+                } else {
+                    Satisfies::No
+                }
+            }
+            Ty::Primitive(_) | Ty::String | Ty::EmptyString => {
+                let name = interner.resolve(interner.trait_data(trait_id).name);
+                if PRIMITIVE_TRAITS.contains(&name) {
+                    Satisfies::Yes
+                } else {
+                    Satisfies::Unknown
+                }
+            }
+            _ => Satisfies::Unknown,
+        }
+    }
+
     /// Number of registered `(Trait, Type)` rows.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -88,7 +162,11 @@ pub fn build_coherence_table<'a>(
 ) -> (ProjectCoherenceTable, Vec<Diagnostic>) {
     let mut table = ProjectCoherenceTable::new();
     let mut diagnostics = Vec::new();
-    for page in pages {
+    // Phase 1 — user impls. Walked first so that a later auto-derive of the same
+    // `(Trait, Type)` pair sees the user's prior registration and reports the
+    // collision against it (E0709), not the other way round.
+    let pages: Vec<ParsedModule<'a>> = pages.into_iter().collect();
+    for page in &pages {
         let Some(scope) = project.scope(page.module) else {
             continue;
         };
@@ -105,7 +183,85 @@ pub fn build_coherence_table<'a>(
             }
         }
     }
+    // Phase 2 — auto-derives. A `record … composes Equals` / `composes Hash`
+    // with no explicit `impl` synthesizes one, registered here as an ordinary
+    // coherence row so a `T is Equals` predicate probe and a duplicate-user-impl
+    // E0709 both fall out of the same machine ([TY4 · auto-derive is body
+    // generation](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#auto-derive-is-body-generation-not-a-new-typing-path)).
+    // The derived **body** is deferred with the instantiation set (no code-gen
+    // consumer yet); the *row* is what TY4c needs.
+    for page in &pages {
+        let Some(scope) = project.scope(page.module) else {
+            continue;
+        };
+        for node in child_nodes(page.tree) {
+            if let Some(DeclHead::Record(record)) = DeclHead::from_node(node) {
+                register_derives(
+                    record,
+                    page.src,
+                    scope,
+                    interner,
+                    &mut table,
+                    &mut diagnostics,
+                );
+            }
+        }
+    }
     (table, diagnostics)
+}
+
+/// Whether a composed trait spelled `name` is one CkLang auto-derives
+/// ([`DERIVABLE_TRAITS`]). Public to the crate so the `TY4c` field-rules pass
+/// reuses the same single source for "does this `composes` trigger a derive?".
+#[must_use]
+pub(crate) fn is_derivable(name: &str) -> bool {
+    DERIVABLE_TRAITS.contains(&name)
+}
+
+/// Register the auto-derived impls for one `record`'s `composes` clause. Each
+/// composed trait that is [`is_derivable`] and resolves to a [`TraitId`]
+/// contributes a `(Trait, Type)` row; a pair already present (a user `impl`, or
+/// the same trait composed twice) fires **E0709** at the `composes` token,
+/// citing the prior site. A non-derivable composed trait (`Show`, a field-only
+/// trait like `Identified`) registers no row — it contributes fields, not a
+/// behavior impl.
+fn register_derives(
+    record: RecordDecl<'_>,
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut Interner,
+    table: &mut ProjectCoherenceTable,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(name_tok) = record.name() else {
+        return;
+    };
+    let Some(type_id) = lookup_type(name_tok, src, scope, interner) else {
+        return;
+    };
+    for trait_tok in record.composed_traits() {
+        let text = trait_tok.text(src);
+        if !is_derivable(text) {
+            continue;
+        }
+        let Some(trait_id) = lookup_trait(trait_tok, src, scope, interner) else {
+            continue;
+        };
+        let impl_id = interner.alloc_impl(ImplData {
+            trait_id,
+            ty: type_id,
+            span: trait_tok.span,
+        });
+        if let Some(&prior) = table.rows.get(&(trait_id, type_id)) {
+            let prior_span = interner.impl_data(prior).span;
+            let type_name = interner
+                .resolve(interner.type_data(type_id).name)
+                .to_owned();
+            diagnostics.push(e0709(text, &type_name, trait_tok.span, prior_span));
+        } else {
+            table.rows.insert((trait_id, type_id), impl_id);
+        }
+    }
 }
 
 /// Resolve one impl's `(Trait, Type)` key and register it, or fire E0709 on a
@@ -180,5 +336,93 @@ fn lookup_type(
     match scope.lookup(sym)?.item {
         ItemRef::Type(id) => Some(id),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Primitive;
+    use ck_hir::{TraitData, TypeData};
+    use ck_span::{BytePos, FileId, Span};
+
+    fn span() -> Span {
+        Span::new(FileId(0), BytePos(0), BytePos(0))
+    }
+
+    /// An interner carrying a `trait Equals`, a `trait Show`, and a
+    /// `record Cat`, plus a coherence table with `Show` implemented for `Cat`.
+    fn fixture() -> (Interner, ProjectCoherenceTable, TraitId, TraitId, TypeId) {
+        let mut interner = Interner::new();
+        let equals = interner.intern("Equals");
+        let equals_id = interner.alloc_trait(TraitData {
+            name: equals,
+            span: span(),
+        });
+        let show = interner.intern("Show");
+        let show_id = interner.alloc_trait(TraitData {
+            name: show,
+            span: span(),
+        });
+        let cat = interner.intern("Cat");
+        let cat_id = interner.alloc_type(TypeData {
+            name: cat,
+            span: span(),
+        });
+        let mut table = ProjectCoherenceTable::new();
+        let impl_id = interner.alloc_impl(ImplData {
+            trait_id: show_id,
+            ty: cat_id,
+            span: span(),
+        });
+        table.rows.insert((show_id, cat_id), impl_id);
+        (interner, table, equals_id, show_id, cat_id)
+    }
+
+    #[test]
+    fn decide_nominal_is_yes_with_a_row_no_without() {
+        let (interner, table, equals_id, show_id, cat_id) = fixture();
+        let cat = Ty::nominal(cat_id, Vec::new());
+        // `Show` has a row for `Cat`; `Equals` does not — the strict-orphan rule
+        // makes the absence a decided `No`, not undecidable.
+        assert_eq!(table.decide(show_id, &cat, &interner), Satisfies::Yes);
+        assert_eq!(table.decide(equals_id, &cat, &interner), Satisfies::No);
+    }
+
+    #[test]
+    fn decide_primitive_satisfies_only_language_defined_traits() {
+        let (interner, table, equals_id, show_id, _) = fixture();
+        let int = Ty::Primitive(Primitive::Int);
+        // Every primitive satisfies `Equals` by language definition; a primitive
+        // against a non-language-defined trait (`Show`) is undecidable, not `No`
+        // (a user `impl Show for Int` is not representable in v0).
+        assert_eq!(table.decide(equals_id, &int, &interner), Satisfies::Yes);
+        assert_eq!(table.decide(show_id, &int, &interner), Satisfies::Unknown);
+        assert_eq!(
+            table.decide(equals_id, &Ty::String, &interner),
+            Satisfies::Yes
+        );
+    }
+
+    #[test]
+    fn decide_non_concrete_is_unknown() {
+        let (interner, table, equals_id, _, _) = fixture();
+        // A union / fail-soft receiver has no single type identity to probe.
+        assert_eq!(
+            table.decide(equals_id, &Ty::Unknown, &interner),
+            Satisfies::Unknown
+        );
+        assert_eq!(
+            table.decide(equals_id, &Ty::Unit, &interner),
+            Satisfies::Unknown
+        );
+    }
+
+    #[test]
+    fn is_derivable_names_only_equals_and_hash() {
+        assert!(is_derivable("Equals"));
+        assert!(is_derivable("Hash"));
+        assert!(!is_derivable("Show"));
+        assert!(!is_derivable("Ord"));
     }
 }

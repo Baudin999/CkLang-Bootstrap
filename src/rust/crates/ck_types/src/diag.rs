@@ -246,6 +246,48 @@ pub fn e0712(bound: &str, primary: Span, bound_decl: Span) -> Diagnostic {
     .with_label(bound_decl, "bound declared here")
 }
 
+/// **E0711** — a `composes Equals` / `composes Hash` cannot be auto-derived
+/// because a field's type does not itself satisfy the derived trait
+/// ([TY4 · goal 3](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md)).
+/// Primary on the offending field, secondary on the `composes` clause that
+/// requested the derive.
+#[must_use]
+pub fn e0711(
+    field_name: &str,
+    field_ty: &str,
+    trait_name: &str,
+    primary: Span,
+    composes: Span,
+) -> Diagnostic {
+    Diagnostic::error(
+        "E0711",
+        format!(
+            "cannot derive `{trait_name}`: field `{field_name}` has type `{field_ty}`, \
+             which does not satisfy `{trait_name}`"
+        ),
+        primary,
+    )
+    .with_label(composes, "derive requested here")
+}
+
+/// **E0727** — a `record` declares a field whose name collides with a field a
+/// trait it `composes` contributes; the two would resolve to one name at every
+/// access ([TY4 · goal 5](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md)).
+/// Primary on the `composes Tr` clause, secondary on the record's own field
+/// declaration.
+#[must_use]
+pub fn e0727(field_name: &str, trait_name: &str, primary: Span, record_field: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0727",
+        format!(
+            "field `{field_name}` collides with the field `{trait_name}` contributes — \
+             rename the record's field or drop `composes {trait_name}`"
+        ),
+        primary,
+    )
+    .with_label(record_field, "record field declared here")
+}
+
 /// **E0708** — turbofish arity does not match the callee's generic-parameter
 /// list. Primary on the turbofish, secondary on the callee's `<…>` declaration.
 #[must_use]

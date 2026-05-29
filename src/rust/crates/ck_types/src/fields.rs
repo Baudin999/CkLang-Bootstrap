@@ -1,0 +1,315 @@
+//! Field typing + field rules — `TY4c`'s record/trait field surface.
+//!
+//! Three front-loaded pieces, all siblings of [`crate::lift_signatures`] and
+//! [`crate::build_coherence_table`] (project-global, loader-agnostic, run before
+//! the per-body walk):
+//!
+//! - [`FieldTypeTable`] / [`build_field_types`] — lift every `record` / `trait`
+//!   body field's *type* (deferred by N1, which recorded only name + span) into
+//!   a [`FieldId`]-keyed table. The body walker reads it to type a
+//!   `record.field` access (`docs/impl/type-system/traits-and-dispatch.md#trait-fields-are-monomorphized`).
+//! - [`check_field_rules`] — the two field-level diagnostics:
+//!   - **E0711** — a `composes Equals` / `composes Hash` whose field types do
+//!     not themselves satisfy the derived trait (per the coherence table after
+//!     the auto-derive pass).
+//!   - **E0727** — a `record` field whose name collides with a field a composed
+//!     trait contributes ([decided 2026-05-28](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#whats-open)).
+//!
+//! Generic-record field types lift against an **empty** generic map today: a
+//! field of a record's own type parameter (`record Box<T> { val: T }`) lifts to
+//! [`Ty::Unknown`] (fail-soft) rather than a `Ty::Var`, because records do not
+//! yet allocate `TypeVarId`s (only `fn` signatures do, slice TY3). The gating
+//! fixtures exercise only concrete and primitive field types; the `Ty::Var`
+//! path lands when record generics get canonical vars.
+
+use std::collections::HashMap;
+
+use ck_diag::Diagnostic;
+use ck_hir::{FieldId, Interner, ItemRef, ModuleScope, Symbol, TraitId, TypeId};
+use ck_resolve::ProjectModuleTable;
+use ck_syntax::{DeclHead, NameToken, RecordDecl, RecordField, child_nodes};
+
+use crate::Ty;
+use crate::coherence::{ProjectCoherenceTable, Satisfies, is_derivable};
+use crate::diag::{e0711, e0727};
+use crate::lift::lift_type_ref;
+use crate::signature::ParsedModule;
+
+/// The project-global field-type cache: one [`Ty`] per record / trait body
+/// [`FieldId`]. Read-only after [`build_field_types`] returns; the body walker
+/// only looks up.
+#[derive(Default, Debug)]
+pub struct FieldTypeTable {
+    types: HashMap<FieldId, Ty>,
+}
+
+impl FieldTypeTable {
+    /// A fresh, empty table.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The lifted type of `field`, if it was collected. Absence means the field
+    /// belongs to an uncollected owner or its type lifted from an unsupported
+    /// shape — the caller treats it as [`Ty::Unknown`] (fail-soft).
+    #[must_use]
+    pub fn type_of(&self, field: FieldId) -> Option<&Ty> {
+        self.types.get(&field)
+    }
+
+    /// Number of cached field types.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.types.len()
+    }
+
+    /// Whether the cache holds no field types.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.types.is_empty()
+    }
+}
+
+/// Lift every `record` / `trait` body field's type into a [`FieldTypeTable`].
+/// Mirrors [`crate::lift_signatures`]: one pass over all pages, each field's
+/// type resolved against its own module scope. The field-id list N1 recorded
+/// (`record_fields` / `trait_fields`) is zipped, in source order, with the
+/// declaration's CST fields — the same named-field order N1 collected.
+#[must_use]
+pub fn build_field_types<'a>(
+    pages: impl IntoIterator<Item = ParsedModule<'a>>,
+    project: &ProjectModuleTable,
+    interner: &mut Interner,
+) -> FieldTypeTable {
+    let mut table = FieldTypeTable::new();
+    for page in pages {
+        let Some(scope) = project.scope(page.module) else {
+            continue;
+        };
+        for node in child_nodes(page.tree) {
+            match DeclHead::from_node(node) {
+                Some(DeclHead::Record(record)) => {
+                    let ids = owner_field_ids(record.name(), page.src, scope, interner, false);
+                    collect_field_types(
+                        &ids,
+                        record.fields(),
+                        page.src,
+                        scope,
+                        interner,
+                        &mut table,
+                    );
+                }
+                Some(DeclHead::Trait(trait_decl)) => {
+                    let ids = owner_field_ids(trait_decl.name(), page.src, scope, interner, true);
+                    collect_field_types(
+                        &ids,
+                        trait_decl.fields(),
+                        page.src,
+                        scope,
+                        interner,
+                        &mut table,
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    table
+}
+
+/// The body field-ids of a record / trait whose name token is `name`, resolved
+/// through module scope. `is_trait` selects which side-table to read; a missing
+/// name or a name that resolves to the wrong kind yields an empty list.
+fn owner_field_ids(
+    name: Option<NameToken>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    is_trait: bool,
+) -> Vec<FieldId> {
+    let Some(name) = name else { return Vec::new() };
+    let sym = interner.intern(name.text(src));
+    let Some(entry) = scope.lookup(sym) else {
+        return Vec::new();
+    };
+    match (is_trait, entry.item) {
+        (false, ItemRef::Type(id)) => interner.record_fields(id).to_vec(),
+        (true, ItemRef::Trait(id)) => interner.trait_fields(id).to_vec(),
+        _ => Vec::new(),
+    }
+}
+
+/// Zip a collected field-id list with the declaration's CST fields (in the same
+/// named-field source order N1 walked) and lift each field's type into `table`.
+fn collect_field_types<'a>(
+    field_ids: &[FieldId],
+    cst_fields: impl Iterator<Item = RecordField<'a>>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    table: &mut FieldTypeTable,
+) {
+    let named: Vec<RecordField<'a>> = cst_fields.filter(|f| f.name().is_some()).collect();
+    for (id, field) in field_ids.iter().zip(named) {
+        let ty = lift_type_ref(field.ty(), src, scope, interner, &[]);
+        table.types.insert(*id, ty);
+    }
+}
+
+/// The two `TY4c` field-level checks over every `record`: **E0711** (a derived
+/// `Equals` / `Hash` whose field types are not themselves derivable) and
+/// **E0727** (a record field colliding with a composed trait's contributed
+/// field). Run after [`build_coherence_table`](crate::build_coherence_table)
+/// (so the derived rows are present) and [`build_field_types`].
+#[must_use]
+pub fn check_field_rules<'a>(
+    pages: impl IntoIterator<Item = ParsedModule<'a>>,
+    project: &ProjectModuleTable,
+    coherence: &ProjectCoherenceTable,
+    field_types: &FieldTypeTable,
+    interner: &mut Interner,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for page in pages {
+        let Some(scope) = project.scope(page.module) else {
+            continue;
+        };
+        for node in child_nodes(page.tree) {
+            if let Some(DeclHead::Record(record)) = DeclHead::from_node(node) {
+                check_one_record(
+                    record,
+                    page.src,
+                    scope,
+                    coherence,
+                    field_types,
+                    interner,
+                    &mut diagnostics,
+                );
+            }
+        }
+    }
+    diagnostics
+}
+
+/// Run E0727 then E0711 for one `record`. Both walk the `composes` clause; the
+/// collision check (E0727) runs first because a colliding field makes the
+/// derive feasibility moot (the user must rename or drop `composes` either way).
+fn check_one_record(
+    record: RecordDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    coherence: &ProjectCoherenceTable,
+    field_types: &FieldTypeTable,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(name) = record.name() else { return };
+    let sym = interner.intern(name.text(src));
+    let Some(entry) = scope.lookup(sym) else {
+        return;
+    };
+    let ItemRef::Type(type_id) = entry.item else {
+        return;
+    };
+    for trait_tok in record.composed_traits() {
+        let Some(trait_id) = lookup_trait(trait_tok, src, scope, interner) else {
+            continue;
+        };
+        check_collision(type_id, trait_id, trait_tok, interner, diagnostics);
+        if is_derivable(trait_tok.text(src)) {
+            check_derive_fields(
+                type_id,
+                trait_id,
+                trait_tok,
+                coherence,
+                field_types,
+                interner,
+                diagnostics,
+            );
+        }
+    }
+}
+
+/// **E0727** — every record field whose name also names a field the composed
+/// trait `trait_id` contributes. One diagnostic per colliding field, primary on
+/// the `composes` token, secondary on the record's own field declaration.
+fn check_collision(
+    type_id: TypeId,
+    trait_id: TraitId,
+    trait_tok: NameToken,
+    interner: &Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let trait_field_names: Vec<Symbol> = interner
+        .trait_fields(trait_id)
+        .iter()
+        .map(|f| interner.field_data(*f).name)
+        .collect();
+    if trait_field_names.is_empty() {
+        return;
+    }
+    let trait_name = interner
+        .resolve(interner.trait_data(trait_id).name)
+        .to_owned();
+    for field_id in interner.record_fields(type_id) {
+        let field = interner.field_data(*field_id);
+        if trait_field_names.contains(&field.name) {
+            let field_name = interner.resolve(field.name).to_owned();
+            diagnostics.push(e0727(&field_name, &trait_name, trait_tok.span, field.span));
+        }
+    }
+}
+
+/// **E0711** — every record field whose type does not satisfy the derived trait
+/// (`Equals` / `Hash`). A field type the coherence table decides is `No` fires;
+/// `Yes` / `Unknown` (a primitive, or a fail-soft lift) pass.
+fn check_derive_fields(
+    type_id: TypeId,
+    trait_id: TraitId,
+    trait_tok: NameToken,
+    coherence: &ProjectCoherenceTable,
+    field_types: &FieldTypeTable,
+    interner: &Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let trait_name = interner
+        .resolve(interner.trait_data(trait_id).name)
+        .to_owned();
+    for field_id in interner.record_fields(type_id) {
+        let field = interner.field_data(*field_id);
+        let Some(field_ty) = field_types.type_of(*field_id) else {
+            continue;
+        };
+        if matches!(
+            coherence.decide(trait_id, field_ty, interner),
+            Satisfies::No
+        ) {
+            let field_name = interner.resolve(field.name).to_owned();
+            let field_ty_name = crate::check_util::render_ty(field_ty, interner);
+            diagnostics.push(e0711(
+                &field_name,
+                &field_ty_name,
+                &trait_name,
+                field.span,
+                trait_tok.span,
+            ));
+        }
+    }
+}
+
+/// Resolve a trait-name token to its [`TraitId`] via module scope; `None` when
+/// the head names no trait (a composed name that resolves to a type, or to
+/// nothing — fail-soft, the unknown-composed-trait diagnostic is a later slice).
+fn lookup_trait(
+    tok: NameToken,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<TraitId> {
+    let sym = interner.intern(tok.text(src));
+    match scope.lookup(sym)?.item {
+        ItemRef::Trait(id) => Some(id),
+        _ => None,
+    }
+}

@@ -19,6 +19,7 @@ use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 
 use crate::check::{TypeckResults, check_fn_body};
 use crate::coherence::ProjectCoherenceTable;
+use crate::fields::FieldTypeTable;
 use crate::signature::SignatureTable;
 
 /// One module's TY2 output: the per-`FnId` `TypeckResults` (in source order)
@@ -34,6 +35,10 @@ pub struct ModuleTypecheck {
 /// `Test` / `Const` decl in source order — the walk consumes them in lockstep
 /// (skipping non-fn slots) so the body indexing stays correct without a
 /// separate `FnId → BodyIdx` table.
+#[allow(clippy::too_many_arguments)]
+// Reason: the per-module driver threads the project-global caches (signatures,
+// coherence, field types) plus scope / interner / resolver through one entry
+// point; bundling them would only move the unpacking inward.
 pub fn type_check_module(
     tree: &SyntaxNode,
     src: &str,
@@ -41,6 +46,7 @@ pub fn type_check_module(
     resolved: &ResolvedModule,
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
+    field_types: &FieldTypeTable,
     interner: &mut Interner,
 ) -> ModuleTypecheck {
     let mut out = ModuleTypecheck::default();
@@ -53,15 +59,16 @@ pub fn type_check_module(
         match decl {
             DeclHead::Fn(f) => {
                 check_one_fn(
-                    f, body_idx, src, scope, resolved, signatures, coherence, interner, &mut out,
+                    f, body_idx, src, scope, resolved, signatures, coherence, field_types,
+                    interner, &mut out,
                 );
                 body_idx += 1;
             }
             DeclHead::Test(t) => {
                 if let Some(inner) = t.inner_fn() {
                     check_one_fn(
-                        inner, body_idx, src, scope, resolved, signatures, coherence, interner,
-                        &mut out,
+                        inner, body_idx, src, scope, resolved, signatures, coherence, field_types,
+                        interner, &mut out,
                     );
                 }
                 body_idx += 1;
@@ -107,6 +114,7 @@ fn check_one_fn(
     resolved: &ResolvedModule,
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
+    field_types: &FieldTypeTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -142,6 +150,7 @@ fn check_one_fn(
         &signature_owned,
         signatures,
         coherence,
+        field_types,
         src,
         scope,
         interner,

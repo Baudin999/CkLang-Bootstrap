@@ -23,7 +23,7 @@ use ck_hir::{FnId, Interner};
 use ck_span::Span;
 
 use crate::check_util::render_ty;
-use crate::coherence::ProjectCoherenceTable;
+use crate::coherence::{ProjectCoherenceTable, Satisfies};
 use crate::diag::{e0710_concrete, e0710_discharge, e0712};
 use crate::instantiate::Instantiation;
 use crate::lift::GenericParam;
@@ -96,24 +96,26 @@ fn eval_concrete_predicate(
 ) {
     match &pred.bound {
         PredicateBound::Trait(trait_id) => {
-            let Ty::Nominal { id: type_id, .. } = concrete else {
-                // No `TypeId` to probe (a primitive / union / fn). Primitive
-                // coherence rows are TY4c; undecidable here — fail-soft.
-                return;
-            };
-            if env.coherence.implements(*trait_id, *type_id) {
-                return;
+            // `TY4c`: one three-valued probe over the whole concrete type — a
+            // nominal row, a language-defined primitive row, or undecidable.
+            // `Unknown` is fail-soft (a primitive against a non-language trait,
+            // or a fail-soft receiver); only a decided `No` is the unsatisfied
+            // bound E0710.
+            match env.coherence.decide(*trait_id, concrete, env.interner) {
+                Satisfies::Yes | Satisfies::Unknown => {}
+                Satisfies::No => {
+                    let constrained = env.interner.resolve(pred.constrained_name).to_owned();
+                    let bound = render_bound(env, &pred.bound);
+                    let concrete_name = render_ty(concrete, env.interner);
+                    diagnostics.push(e0710_concrete(
+                        &constrained,
+                        &bound,
+                        &concrete_name,
+                        call_span,
+                        pred.span,
+                    ));
+                }
             }
-            let constrained = env.interner.resolve(pred.constrained_name).to_owned();
-            let bound = render_bound(env, &pred.bound);
-            let concrete_name = render_ty(concrete, env.interner);
-            diagnostics.push(e0710_concrete(
-                &constrained,
-                &bound,
-                &concrete_name,
-                call_span,
-                pred.span,
-            ));
         }
         PredicateBound::Concrete(expected) => {
             // The bound was lifted with the callee's canonical `Var`s; map them
