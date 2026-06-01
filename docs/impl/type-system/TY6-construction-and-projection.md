@@ -32,7 +32,7 @@ Goldens: `record_literal_complete.cktest`, `record_literal_missing_field.cktest`
 ## Scope
 
 - **In:** record / list / map literals; `with`-override; `with`-projection; field-read typing; anonymous-record check-only form; six new codes (E0705 / E0715 / E0716 / E0717 / E0718 / E0726) — E0705 lives here because TY6 is the slice where its trigger (an empty list/map literal) first lowers into HIR.
-- **Out:** construction of `data` variants — those go through the variant constructor `FnId`, typed by [TY3](TY3-generics-and-instantiation.md) as a generic call (no completeness diagnostic needed because variant arity is structural). Buffer / StringBuf — explicit `Buffer::new()` is an ordinary typed call; nothing TY6-specific.
+- **Out:** construction of `data` variants — those go through the variant constructor `FnId`, typed by [TY3](TY3-generics-and-instantiation.md) as a generic call (no completeness diagnostic needed because variant arity is structural). Buffer / StringBuf — explicit `Buffer::new()` is an ordinary typed call; nothing TY6-specific. **Inherent-impl statics** (`Person::adult("Ada")`) — a receiver-less member of a closed `impl Foo`, resolved on this `::` projection path against the concrete type; the binding model and why open traits cannot host statics are specified in [inherent-impls-and-receiver-binding.md](inherent-impls-and-receiver-binding.md).
 
 ## Design
 

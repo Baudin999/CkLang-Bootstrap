@@ -408,3 +408,24 @@ pub fn e0720(method: &str, primary: Span) -> Diagnostic {
         primary,
     )
 }
+
+/// **E0730** — a trait/inherent method has a parameter of the primary type
+/// variable `T` (so it *is* meant to be method-callable) but that `T` is not in
+/// the final position, e.g. `fn wrong(t: T, s: String)`
+/// ([inherent-impls-and-receiver-binding · §1](../../../../docs/impl/type-system/inherent-impls-and-receiver-binding.md#1-receiver-binding-is-data-last)).
+/// Under [data-last receiver binding](../../../../docs/impl/type-system/inherent-impls-and-receiver-binding.md)
+/// the receiver binds the **final** parameter, so the misplaced `T` cannot bind
+/// it. A declaration-time check; single span on the mis-placed `T` parameter. A
+/// method with **no** `T` parameter is *not* this error — it is simply not
+/// method-callable.
+#[must_use]
+pub fn e0730(param_name: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0730",
+        format!(
+            "receiver parameter `{param_name}` must be the final parameter — \
+             move it to the end of the parameter list so a `r.method(…)` call binds it"
+        ),
+        primary,
+    )
+}

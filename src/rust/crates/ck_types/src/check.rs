@@ -407,18 +407,8 @@ impl Walker<'_> {
             }
             return *ret;
         }
-        for (idx, arg) in args.iter().enumerate() {
-            let synth = self.synth(*arg);
-            if !assignable(&synth, &params[idx]) {
-                self.diagnostics.push(e0702(
-                    &synth,
-                    &params[idx],
-                    self.body.expr(*arg).span,
-                    self.callee_secondary_span(callee),
-                    self.interner,
-                ));
-            }
-        }
+        let secondary = self.callee_secondary_span(callee);
+        crate::method_call::check_arg_assignability(self, args, &params, secondary);
         *ret
     }
 

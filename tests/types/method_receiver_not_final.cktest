@@ -1,0 +1,113 @@
+# page: /src/MisplacedReceiver.ck
+
+mod MisplacedReceiver
+
+trait Examples<T> {
+  fn wrong(t: T, s: String) -> Int
+}
+
+# trap
+
+E0730: 4, 12
+
+# expected: tokens
+
+/src/MisplacedReceiver.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..21]   Ident         "MisplacedReceiver"
+  [21..22]   Newline       "\n"
+  [22..23]   Newline       "\n"
+  [23..28]   Trait         "trait"
+  [28..29]   Whitespace    " "
+  [29..37]   Ident         "Examples"
+  [37..38]   LAngle        "<"
+  [38..39]   Ident         "T"
+  [39..40]   RAngle        ">"
+  [40..41]   Whitespace    " "
+  [41..42]   LBrace        "{"
+  [42..43]   Newline       "\n"
+  [43..45]   Whitespace    "  "
+  [45..47]   Fn            "fn"
+  [47..48]   Whitespace    " "
+  [48..53]   Ident         "wrong"
+  [53..54]   LParen        "("
+  [54..55]   Ident         "t"
+  [55..56]   Colon         ":"
+  [56..57]   Whitespace    " "
+  [57..58]   Ident         "T"
+  [58..59]   Comma         ","
+  [59..60]   Whitespace    " "
+  [60..61]   Ident         "s"
+  [61..62]   Colon         ":"
+  [62..63]   Whitespace    " "
+  [63..69]   Ident         "String"
+  [69..70]   RParen        ")"
+  [70..71]   Whitespace    " "
+  [71..73]   Arrow         "->"
+  [73..74]   Whitespace    " "
+  [74..77]   Ident         "Int"
+  [77..78]   Newline       "\n"
+  [78..79]   RBrace        "}"
+  [79..80]   Newline       "\n"
+  [80..80]   Eof
+
+# expected: cst
+
+/src/MisplacedReceiver.ck:
+SourceFile [0..80]
+  ModuleHeader [0..21]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..21]   Ident         "MisplacedReceiver"
+  [21..22]   Newline       "\n"
+  [22..23]   Newline       "\n"
+  TraitDecl [23..79]
+    [23..28]   Trait         "trait"
+    [28..29]   Whitespace    " "
+    [29..37]   Ident         "Examples"
+    GenericParams [37..40]
+      [37..38]   LAngle        "<"
+      [38..39]   Ident         "T"
+      [39..40]   RAngle        ">"
+    [40..41]   Whitespace    " "
+    [41..42]   LBrace        "{"
+    [42..43]   Newline       "\n"
+    [43..45]   Whitespace    "  "
+    TraitMethod [45..77]
+      [45..47]   Fn            "fn"
+      [47..48]   Whitespace    " "
+      [48..53]   Ident         "wrong"
+      ParamList [53..70]
+        [53..54]   LParen        "("
+        Param [54..59]
+          [54..55]   Ident         "t"
+          [55..56]   Colon         ":"
+          [56..57]   Whitespace    " "
+          TypeExpr [57..58]
+            TypePath [57..58]
+              [57..58]   Ident         "T"
+          [58..59]   Comma         ","
+        [59..60]   Whitespace    " "
+        Param [60..69]
+          [60..61]   Ident         "s"
+          [61..62]   Colon         ":"
+          [62..63]   Whitespace    " "
+          TypeExpr [63..69]
+            TypePath [63..69]
+              [63..69]   Ident         "String"
+        [69..70]   RParen        ")"
+      ReturnType [70..77]
+        [70..71]   Whitespace    " "
+        [71..73]   Arrow         "->"
+        [73..74]   Whitespace    " "
+        TypeExpr [74..77]
+          TypePath [74..77]
+            [74..77]   Ident         "Int"
+    [77..78]   Newline       "\n"
+    [78..79]   RBrace        "}"
+  [79..80]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0730]: receiver parameter `t` must be the final parameter — move it to the end of the parameter list so a `r.method(…)` call binds it [file=/src/MisplacedReceiver.ck bytes=54..55]

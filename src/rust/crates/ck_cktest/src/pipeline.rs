@@ -165,7 +165,9 @@ fn typecheck_pages(
     diags.extend_from_slice(&coherence_diags);
     // TY5 builds the project-global trait-method table (front-loaded like the
     // coherence table); the per-body walk reads it to resolve `r.f(…)` sugar.
-    let trait_methods = build_trait_methods(
+    // The lift also emits E0730 for a mis-placed (non-final) primary-`T`
+    // receiver parameter (the data-last trailing-`T` rule).
+    let (trait_methods, trait_method_diags) = build_trait_methods(
         parsed.iter().map(|(idx, tree)| {
             let module = linked.file_modules[*idx];
             ParsedModule {
@@ -177,6 +179,7 @@ fn typecheck_pages(
         &linked.modules,
         interner,
     );
+    diags.extend_from_slice(&trait_method_diags);
     let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
     for (idx, resolved, module) in resolved_per_page {
         let Some(scope) = linked.modules.scope(*module) else {
