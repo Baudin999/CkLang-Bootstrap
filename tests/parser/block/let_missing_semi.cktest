@@ -7,42 +7,6 @@ fn f() -> Int {
   x
 }
 
-# expected: tokens
-
-/src/MissSemi.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..12]   Ident         "MissSemi"
-  [12..13]   Newline       "\n"
-  [13..14]   Newline       "\n"
-  [14..16]   Fn            "fn"
-  [16..17]   Whitespace    " "
-  [17..18]   Ident         "f"
-  [18..19]   LParen        "("
-  [19..20]   RParen        ")"
-  [20..21]   Whitespace    " "
-  [21..23]   Arrow         "->"
-  [23..24]   Whitespace    " "
-  [24..27]   Ident         "Int"
-  [27..28]   Whitespace    " "
-  [28..29]   LBrace        "{"
-  [29..30]   Newline       "\n"
-  [30..32]   Whitespace    "  "
-  [32..35]   Let           "let"
-  [35..36]   Whitespace    " "
-  [36..37]   Ident         "x"
-  [37..38]   Whitespace    " "
-  [38..39]   Eq            "="
-  [39..40]   Whitespace    " "
-  [40..41]   IntLit        "1"
-  [41..42]   Newline       "\n"
-  [42..44]   Whitespace    "  "
-  [44..45]   Ident         "x"
-  [45..46]   Newline       "\n"
-  [46..47]   RBrace        "}"
-  [47..48]   Newline       "\n"
-  [48..48]   Eof
-
 # expected: cst
 
 /src/MissSemi.ck:

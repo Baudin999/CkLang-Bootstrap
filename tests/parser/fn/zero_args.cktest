@@ -4,25 +4,6 @@ mod Noop
 
 fn noop() {}
 
-# expected: tokens
-
-/src/Noop.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "Noop"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..12]   Fn            "fn"
-  [12..13]   Whitespace    " "
-  [13..17]   Ident         "noop"
-  [17..18]   LParen        "("
-  [18..19]   RParen        ")"
-  [19..20]   Whitespace    " "
-  [20..21]   LBrace        "{"
-  [21..22]   RBrace        "}"
-  [22..23]   Newline       "\n"
-  [23..23]   Eof
-
 # expected: cst
 
 /src/Noop.ck:

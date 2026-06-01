@@ -10,49 +10,6 @@ fn outer() -> Int {
 
 fn after() {}
 
-# expected: tokens
-
-/src/Block.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..9]   Ident         "Block"
-  [9..10]   Newline       "\n"
-  [10..11]   Newline       "\n"
-  [11..13]   Fn            "fn"
-  [13..14]   Whitespace    " "
-  [14..19]   Ident         "outer"
-  [19..20]   LParen        "("
-  [20..21]   RParen        ")"
-  [21..22]   Whitespace    " "
-  [22..24]   Arrow         "->"
-  [24..25]   Whitespace    " "
-  [25..28]   Ident         "Int"
-  [28..29]   Whitespace    " "
-  [29..30]   LBrace        "{"
-  [30..31]   Newline       "\n"
-  [31..33]   Whitespace    "  "
-  [33..34]   LBrace        "{"
-  [34..35]   Newline       "\n"
-  [35..39]   Whitespace    "    "
-  [39..40]   IntLit        "1"
-  [40..41]   Newline       "\n"
-  [41..43]   Whitespace    "  "
-  [43..44]   RBrace        "}"
-  [44..45]   Newline       "\n"
-  [45..46]   RBrace        "}"
-  [46..47]   Newline       "\n"
-  [47..48]   Newline       "\n"
-  [48..50]   Fn            "fn"
-  [50..51]   Whitespace    " "
-  [51..56]   Ident         "after"
-  [56..57]   LParen        "("
-  [57..58]   RParen        ")"
-  [58..59]   Whitespace    " "
-  [59..60]   LBrace        "{"
-  [60..61]   RBrace        "}"
-  [61..62]   Newline       "\n"
-  [62..62]   Eof
-
 # expected: cst
 
 /src/Block.ck:

@@ -6,42 +6,6 @@ trait Show<T> {
   fn show(t: T) -> String
 }
 
-# expected: tokens
-
-/src/Show.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "Show"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..15]   Trait         "trait"
-  [15..16]   Whitespace    " "
-  [16..20]   Ident         "Show"
-  [20..21]   LAngle        "<"
-  [21..22]   Ident         "T"
-  [22..23]   RAngle        ">"
-  [23..24]   Whitespace    " "
-  [24..25]   LBrace        "{"
-  [25..26]   Newline       "\n"
-  [26..28]   Whitespace    "  "
-  [28..30]   Fn            "fn"
-  [30..31]   Whitespace    " "
-  [31..35]   Ident         "show"
-  [35..36]   LParen        "("
-  [36..37]   Ident         "t"
-  [37..38]   Colon         ":"
-  [38..39]   Whitespace    " "
-  [39..40]   Ident         "T"
-  [40..41]   RParen        ")"
-  [41..42]   Whitespace    " "
-  [42..44]   Arrow         "->"
-  [44..45]   Whitespace    " "
-  [45..51]   Ident         "String"
-  [51..52]   Newline       "\n"
-  [52..53]   RBrace        "}"
-  [53..54]   Newline       "\n"
-  [54..54]   Eof
-
 # expected: cst
 
 /src/Show.ck:

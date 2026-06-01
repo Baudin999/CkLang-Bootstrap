@@ -2,15 +2,21 @@
 //!
 //! Scans every `.cktest` file under the repo's top-level `tests/`, parses
 //! it, runs the v0 compiler pipeline over its `# page:` blocks, and asserts
-//! the result matches the fixture's `# expected: tokens` and
-//! `# expected: diagnostics` sections byte-for-byte.
+//! the result matches the fixture's `# expected:` sections byte-for-byte.
+//!
+//! Which sections a fixture carries is decided by its `tests/<topic>/`
+//! directory, via [`topic_sections`]: a `lex` fixture blesses `tokens` +
+//! `diagnostics`, a `parser` fixture blesses `cst` + `diagnostics`, and every
+//! other topic (`resolve`, `types`, …) blesses `diagnostics` only — a token or
+//! CST dump is not the subject there. A section outside the topic's set is
+//! rejected as an error; re-bless to strip it.
 //!
 //! Bless mode (`CK_BLESS=1 cargo test`) rewrites every fixture with the
 //! freshly-rendered output instead of asserting. Workflow:
 //!
 //!   1. Write `tests/<topic>/<name>.cktest` with `# page:` blocks only.
 //!   2. `CK_BLESS=1 cargo test --test conformance` — fixture gains its
-//!      `# expected:` sections.
+//!      topic's `# expected:` sections.
 //!   3. Eyeball the generated sections; if correct, commit both source +
 //!      expected. Drift later fails the test loudly.
 //!
@@ -22,7 +28,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ck_cktest::{ExpectedKind, parse, reconcile_diagnostic_traps, render, render_blessed};
+use ck_cktest::{
+    CkTest, ExpectedKind, parse, reconcile_diagnostic_traps, render, render_blessed, topic_sections,
+};
 
 /// Ratchet: the total number of diagnostics across the whole `tests/` suite
 /// that are **not** claimed by a `# trap` block. A fixture with no `# trap`
@@ -114,7 +122,7 @@ fn cktest_fixtures_match_goldens() {
         if filter.is_some() && !bless {
             print_diagnostics(path, &tests_root);
         }
-        if let Err(msg) = check_one(path, bless) {
+        if let Err(msg) = check_one(path, &tests_root, bless) {
             failures.push(format!("--- {} ---\n{msg}", path.display()));
         }
     }
@@ -128,7 +136,7 @@ fn cktest_fixtures_match_goldens() {
     );
 }
 
-fn check_one(path: &Path, bless: bool) -> Result<(), String> {
+fn check_one(path: &Path, tests_root: &Path, bless: bool) -> Result<(), String> {
     let raw = fs::read_to_string(path).map_err(|e| format!("read failed: {e}"))?;
     let test = parse(&raw).map_err(|e| format!("parse: {e}"))?;
 
@@ -136,8 +144,14 @@ fn check_one(path: &Path, bless: bool) -> Result<(), String> {
         return Err("fixture has no `# page:` blocks".into());
     }
 
+    // The `tests/<topic>/` directory selects which `# expected:` sections this
+    // fixture blesses and is checked against: lex → tokens, parser → cst, and
+    // diagnostics everywhere. A type-system fixture carries no token/CST dump.
+    let topic = topic_of(path, tests_root);
+    let required = topic_sections(&topic);
+
     if bless {
-        let blessed = render_blessed(&test);
+        let blessed = render_blessed(&test, &topic);
         if blessed != raw {
             fs::write(path, &blessed).map_err(|e| format!("write failed: {e}"))?;
         }
@@ -145,19 +159,7 @@ fn check_one(path: &Path, bless: bool) -> Result<(), String> {
     }
 
     let actual = render(&test);
-    let mut issues = Vec::new();
-
-    let has_tokens = test.expected.iter().any(|s| s.kind == ExpectedKind::Tokens);
-    let has_diags = test
-        .expected
-        .iter()
-        .any(|s| s.kind == ExpectedKind::Diagnostics);
-    if !has_tokens {
-        issues.push("missing required `# expected: tokens` section".into());
-    }
-    if !has_diags {
-        issues.push("missing required `# expected: diagnostics` section".into());
-    }
+    let mut issues = topic_section_issues(&test, &topic, required);
 
     for section in &test.expected {
         let actual_body = actual.get(section.kind);
@@ -202,6 +204,47 @@ fn check_one(path: &Path, bless: bool) -> Result<(), String> {
     } else {
         Err(issues.join("\n"))
     }
+}
+
+/// Validate a fixture's `# expected:` sections against its topic's set: every
+/// `required` section must be present, and no section outside the set may
+/// appear. Returns one issue string per violation (empty when the shape is
+/// clean). A stray section is an error, not tolerated bloat — re-bless strips it.
+fn topic_section_issues(test: &CkTest, topic: &str, required: &[ExpectedKind]) -> Vec<String> {
+    let mut issues = Vec::new();
+    for &kind in required {
+        if !test.expected.iter().any(|s| s.kind == kind) {
+            issues.push(format!("missing required `# expected: {kind}` section"));
+        }
+    }
+    for section in &test.expected {
+        if !required.contains(&section.kind) {
+            issues.push(format!(
+                "unexpected `# expected: {kind}` section for topic `{topic}` \
+                 (run with CK_BLESS=1 to strip it). This topic blesses only: {allowed}",
+                kind = section.kind,
+                allowed = required
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ));
+        }
+    }
+    issues
+}
+
+/// The `tests/<topic>/` directory a fixture lives under (`lex`, `parser`,
+/// `resolve`, `types`, …) — the first path component below `tests/`. Drives
+/// which `# expected:` sections the fixture blesses. A fixture sitting directly
+/// in `tests/` (no topic dir) yields its file stem, which falls through to the
+/// diagnostics-only default in [`topic_sections`].
+fn topic_of(path: &Path, root: &Path) -> String {
+    rel(path, root)
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// `tests/`-relative path with `/` separators, for filtering and display.

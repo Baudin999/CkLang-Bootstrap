@@ -4,33 +4,6 @@ mod User
 
 record User composes Show { name: String }
 
-# expected: tokens
-
-/src/User.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "User"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..16]   Record        "record"
-  [16..17]   Whitespace    " "
-  [17..21]   Ident         "User"
-  [21..22]   Whitespace    " "
-  [22..30]   Composes      "composes"
-  [30..31]   Whitespace    " "
-  [31..35]   Ident         "Show"
-  [35..36]   Whitespace    " "
-  [36..37]   LBrace        "{"
-  [37..38]   Whitespace    " "
-  [38..42]   Ident         "name"
-  [42..43]   Colon         ":"
-  [43..44]   Whitespace    " "
-  [44..50]   Ident         "String"
-  [50..51]   Whitespace    " "
-  [51..52]   RBrace        "}"
-  [52..53]   Newline       "\n"
-  [53..53]   Eof
-
 # expected: cst
 
 /src/User.ck:

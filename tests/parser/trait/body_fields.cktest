@@ -8,51 +8,6 @@ trait Identified {
   fn touch(t: Instant) -> Unit
 }
 
-# expected: tokens
-
-/src/Identified.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..14]   Ident         "Identified"
-  [14..15]   Newline       "\n"
-  [15..16]   Newline       "\n"
-  [16..21]   Trait         "trait"
-  [21..22]   Whitespace    " "
-  [22..32]   Ident         "Identified"
-  [32..33]   Whitespace    " "
-  [33..34]   LBrace        "{"
-  [34..35]   Newline       "\n"
-  [35..37]   Whitespace    "  "
-  [37..39]   Ident         "id"
-  [39..40]   Colon         ":"
-  [40..41]   Whitespace    " "
-  [41..44]   Ident         "u64"
-  [44..45]   Newline       "\n"
-  [45..47]   Whitespace    "  "
-  [47..49]   Ident         "at"
-  [49..50]   Colon         ":"
-  [50..51]   Whitespace    " "
-  [51..58]   Ident         "Instant"
-  [58..59]   Newline       "\n"
-  [59..61]   Whitespace    "  "
-  [61..63]   Fn            "fn"
-  [63..64]   Whitespace    " "
-  [64..69]   Ident         "touch"
-  [69..70]   LParen        "("
-  [70..71]   Ident         "t"
-  [71..72]   Colon         ":"
-  [72..73]   Whitespace    " "
-  [73..80]   Ident         "Instant"
-  [80..81]   RParen        ")"
-  [81..82]   Whitespace    " "
-  [82..84]   Arrow         "->"
-  [84..85]   Whitespace    " "
-  [85..89]   Ident         "Unit"
-  [89..90]   Newline       "\n"
-  [90..91]   RBrace        "}"
-  [91..92]   Newline       "\n"
-  [92..92]   Eof
-
 # expected: cst
 
 /src/Identified.ck:

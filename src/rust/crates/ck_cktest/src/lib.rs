@@ -72,6 +72,32 @@ impl fmt::Display for ExpectedKind {
     }
 }
 
+/// The `# expected:` sections a fixture under `tests/<topic>/` blesses and is
+/// checked against, in render order.
+///
+/// `Diagnostics` is **universal**: every stage can emit diagnostics, and
+/// `# trap` reconciliation reads them, so every topic carries it. The *primary*
+/// section is topic-specific — the thing actually under test:
+///
+/// - `lex`    → [`Tokens`](ExpectedKind::Tokens): the lexer's output is its token stream.
+/// - `parser` → [`Cst`](ExpectedKind::Cst): the parser's output is its concrete syntax tree.
+/// - anything else (`resolve`, `types`, …) → diagnostics only: name resolution
+///   and type checking are observed through the diagnostics they emit, not
+///   through a token or CST dump.
+///
+/// A `tests/types/` fixture carrying a `# expected: tokens` or `# expected: cst`
+/// section is bloat: token/CST snapshots belong to `tests/lex/` and
+/// `tests/parser/` respectively, where lexing and parsing are the subject. Bless
+/// emits only this set, and the conformance check rejects any section outside it.
+#[must_use]
+pub fn topic_sections(topic: &str) -> &'static [ExpectedKind] {
+    match topic {
+        "lex" => &[ExpectedKind::Tokens, ExpectedKind::Diagnostics],
+        "parser" => &[ExpectedKind::Cst, ExpectedKind::Diagnostics],
+        _ => &[ExpectedKind::Diagnostics],
+    }
+}
+
 /// One sub-section of a `.cktest` file's `# expected:` block.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpectedSection {
@@ -396,8 +422,14 @@ pub fn render(test: &CkTest) -> RenderedSections {
 /// Render the canonical text of a `.cktest` fixture after running the
 /// compiler against it. Output is byte-equal to the on-disk fixture when
 /// the fixture is already blessed; bless mode rewrites the file with this.
+///
+/// `topic` is the fixture's `tests/<topic>/` directory; it selects which
+/// `# expected:` sections are emitted via [`topic_sections`]. A `lex` fixture
+/// blesses `tokens` + `diagnostics`, a `parser` fixture blesses `cst` +
+/// `diagnostics`, and everything else (`resolve`, `types`, …) blesses
+/// `diagnostics` only — token and CST dumps are not the subject there.
 #[must_use]
-pub fn render_blessed(test: &CkTest) -> String {
+pub fn render_blessed(test: &CkTest, topic: &str) -> String {
     let sections = render(test);
     let mut out = String::new();
 
@@ -426,14 +458,18 @@ pub fn render_blessed(test: &CkTest) -> String {
         out.push('\n');
     }
 
-    out.push_str("# expected: tokens\n\n");
-    out.push_str(&sections.tokens);
-    out.push('\n');
-    out.push_str("# expected: cst\n\n");
-    out.push_str(&sections.cst);
-    out.push('\n');
-    out.push_str("# expected: diagnostics\n\n");
-    out.push_str(&sections.diagnostics);
+    let kinds = topic_sections(topic);
+    for (i, kind) in kinds.iter().enumerate() {
+        out.push_str("# expected: ");
+        out.push_str(kind.as_str());
+        out.push_str("\n\n");
+        out.push_str(sections.get(*kind));
+        // Separate sections with a blank line; the last section ends the file
+        // with a single trailing newline (rendered bodies already end in `\n`).
+        if i + 1 < kinds.len() {
+            out.push('\n');
+        }
+    }
 
     out
 }
@@ -586,18 +622,44 @@ mod tests {
         // A fixture rendered_blessed → parsed → rendered_blessed is a fixed
         // point. This is the contract the bless mode relies on.
         let initial = one_page("/src/main.ck", "foo");
-        let blessed_once = render_blessed(&initial);
+        let blessed_once = render_blessed(&initial, "parser");
         let reparsed = parse(&blessed_once).unwrap();
-        let blessed_twice = render_blessed(&reparsed);
+        let blessed_twice = render_blessed(&reparsed, "parser");
         assert_eq!(blessed_once, blessed_twice);
     }
 
     #[test]
-    fn render_blessed_emits_all_expected_sections() {
+    fn render_blessed_lex_topic_emits_tokens_and_diagnostics_only() {
         let test = one_page("/src/main.ck", "x");
-        let blessed = render_blessed(&test);
+        let blessed = render_blessed(&test, "lex");
         assert!(blessed.contains("# expected: tokens\n"));
+        assert!(blessed.contains("# expected: diagnostics\n"));
+        assert!(
+            !blessed.contains("# expected: cst\n"),
+            "lex fixtures must not carry a CST snapshot"
+        );
+    }
+
+    #[test]
+    fn render_blessed_parser_topic_emits_cst_and_diagnostics_only() {
+        let test = one_page("/src/main.ck", "x");
+        let blessed = render_blessed(&test, "parser");
         assert!(blessed.contains("# expected: cst\n"));
         assert!(blessed.contains("# expected: diagnostics\n"));
+        assert!(
+            !blessed.contains("# expected: tokens\n"),
+            "parser fixtures must not carry a token snapshot"
+        );
+    }
+
+    #[test]
+    fn render_blessed_types_topic_emits_diagnostics_only() {
+        // The whole point of the topic-aware bless: a type-system fixture is
+        // just pages (+ trap) + diagnostics — no token/CST bloat.
+        let test = one_page("/src/main.ck", "x");
+        let blessed = render_blessed(&test, "types");
+        assert!(blessed.contains("# expected: diagnostics\n"));
+        assert!(!blessed.contains("# expected: tokens\n"));
+        assert!(!blessed.contains("# expected: cst\n"));
     }
 }

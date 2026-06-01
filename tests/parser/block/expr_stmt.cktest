@@ -7,39 +7,6 @@ fn f() -> Int {
   1
 }
 
-# expected: tokens
-
-/src/Exprs.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..9]   Ident         "Exprs"
-  [9..10]   Newline       "\n"
-  [10..11]   Newline       "\n"
-  [11..13]   Fn            "fn"
-  [13..14]   Whitespace    " "
-  [14..15]   Ident         "f"
-  [15..16]   LParen        "("
-  [16..17]   RParen        ")"
-  [17..18]   Whitespace    " "
-  [18..20]   Arrow         "->"
-  [20..21]   Whitespace    " "
-  [21..24]   Ident         "Int"
-  [24..25]   Whitespace    " "
-  [25..26]   LBrace        "{"
-  [26..27]   Newline       "\n"
-  [27..29]   Whitespace    "  "
-  [29..32]   Ident         "log"
-  [32..33]   LParen        "("
-  [33..34]   RParen        ")"
-  [34..35]   Semicolon     ";"
-  [35..36]   Newline       "\n"
-  [36..38]   Whitespace    "  "
-  [38..39]   IntLit        "1"
-  [39..40]   Newline       "\n"
-  [40..41]   RBrace        "}"
-  [41..42]   Newline       "\n"
-  [42..42]   Eof
-
 # expected: cst
 
 /src/Exprs.ck:

@@ -8,39 +8,6 @@ fn outer() -> Int {
   }
 }
 
-# expected: tokens
-
-/src/Nest.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "Nest"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..12]   Fn            "fn"
-  [12..13]   Whitespace    " "
-  [13..18]   Ident         "outer"
-  [18..19]   LParen        "("
-  [19..20]   RParen        ")"
-  [20..21]   Whitespace    " "
-  [21..23]   Arrow         "->"
-  [23..24]   Whitespace    " "
-  [24..27]   Ident         "Int"
-  [27..28]   Whitespace    " "
-  [28..29]   LBrace        "{"
-  [29..30]   Newline       "\n"
-  [30..32]   Whitespace    "  "
-  [32..33]   LBrace        "{"
-  [33..34]   Newline       "\n"
-  [34..38]   Whitespace    "    "
-  [38..39]   IntLit        "1"
-  [39..40]   Newline       "\n"
-  [40..42]   Whitespace    "  "
-  [42..43]   RBrace        "}"
-  [43..44]   Newline       "\n"
-  [44..45]   RBrace        "}"
-  [45..46]   Newline       "\n"
-  [46..46]   Eof
-
 # expected: cst
 
 /src/Nest.ck:

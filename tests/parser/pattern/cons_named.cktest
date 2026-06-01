@@ -7,56 +7,6 @@ fn unpack(p: Point) -> Int {
   x
 }
 
-# expected: tokens
-
-/src/ConsNamed.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..13]   Ident         "ConsNamed"
-  [13..14]   Newline       "\n"
-  [14..15]   Newline       "\n"
-  [15..17]   Fn            "fn"
-  [17..18]   Whitespace    " "
-  [18..24]   Ident         "unpack"
-  [24..25]   LParen        "("
-  [25..26]   Ident         "p"
-  [26..27]   Colon         ":"
-  [27..28]   Whitespace    " "
-  [28..33]   Ident         "Point"
-  [33..34]   RParen        ")"
-  [34..35]   Whitespace    " "
-  [35..37]   Arrow         "->"
-  [37..38]   Whitespace    " "
-  [38..41]   Ident         "Int"
-  [41..42]   Whitespace    " "
-  [42..43]   LBrace        "{"
-  [43..44]   Newline       "\n"
-  [44..46]   Whitespace    "  "
-  [46..49]   Let           "let"
-  [49..50]   Whitespace    " "
-  [50..55]   Ident         "Point"
-  [55..56]   Whitespace    " "
-  [56..57]   LBrace        "{"
-  [57..58]   Whitespace    " "
-  [58..59]   Ident         "x"
-  [59..60]   Comma         ","
-  [60..61]   Whitespace    " "
-  [61..62]   Ident         "y"
-  [62..63]   Whitespace    " "
-  [63..64]   RBrace        "}"
-  [64..65]   Whitespace    " "
-  [65..66]   Eq            "="
-  [66..67]   Whitespace    " "
-  [67..68]   Ident         "p"
-  [68..69]   Semicolon     ";"
-  [69..70]   Newline       "\n"
-  [70..72]   Whitespace    "  "
-  [72..73]   Ident         "x"
-  [73..74]   Newline       "\n"
-  [74..75]   RBrace        "}"
-  [75..76]   Newline       "\n"
-  [76..76]   Eof
-
 # expected: cst
 
 /src/ConsNamed.ck:

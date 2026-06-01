@@ -6,38 +6,6 @@ test fn say_hello(l: Log) {
   say_hello("Vincent")
 }
 
-# expected: tokens
-
-/src/greet_test.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..9]   Ident         "Greet"
-  [9..10]   Newline       "\n"
-  [10..11]   Newline       "\n"
-  [11..15]   Test          "test"
-  [15..16]   Whitespace    " "
-  [16..18]   Fn            "fn"
-  [18..19]   Whitespace    " "
-  [19..28]   Ident         "say_hello"
-  [28..29]   LParen        "("
-  [29..30]   Ident         "l"
-  [30..31]   Colon         ":"
-  [31..32]   Whitespace    " "
-  [32..35]   Ident         "Log"
-  [35..36]   RParen        ")"
-  [36..37]   Whitespace    " "
-  [37..38]   LBrace        "{"
-  [38..39]   Newline       "\n"
-  [39..41]   Whitespace    "  "
-  [41..50]   Ident         "say_hello"
-  [50..51]   LParen        "("
-  [51..60]   StringLit     "\"Vincent\""
-  [60..61]   RParen        ")"
-  [61..62]   Newline       "\n"
-  [62..63]   RBrace        "}"
-  [63..64]   Newline       "\n"
-  [64..64]   Eof
-
 # expected: cst
 
 /src/greet_test.ck:

@@ -8,31 +8,6 @@ record Foo composes { x: Int }
 
 E0021: 3, 21
 
-# expected: tokens
-
-/src/Bad.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..7]   Ident         "Bad"
-  [7..8]   Newline       "\n"
-  [8..9]   Newline       "\n"
-  [9..15]   Record        "record"
-  [15..16]   Whitespace    " "
-  [16..19]   Ident         "Foo"
-  [19..20]   Whitespace    " "
-  [20..28]   Composes      "composes"
-  [28..29]   Whitespace    " "
-  [29..30]   LBrace        "{"
-  [30..31]   Whitespace    " "
-  [31..32]   Ident         "x"
-  [32..33]   Colon         ":"
-  [33..34]   Whitespace    " "
-  [34..37]   Ident         "Int"
-  [37..38]   Whitespace    " "
-  [38..39]   RBrace        "}"
-  [39..40]   Newline       "\n"
-  [40..40]   Eof
-
 # expected: cst
 
 /src/Bad.ck:

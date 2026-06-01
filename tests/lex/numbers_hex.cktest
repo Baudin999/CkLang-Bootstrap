@@ -32,30 +32,6 @@
   [60..61]   Newline       "\n"
   [61..61]   Eof
 
-# expected: cst
-
-/src/main.ck:
-SourceFile [0..61]
-  Error [0..61]
-    [0..3]   IntLit        "0x0"
-    [3..4]   Newline       "\n"
-    [4..8]   IntLit        "0xff"
-    [8..9]   Newline       "\n"
-    [9..13]   IntLit        "0xFF"
-    [13..14]   Newline       "\n"
-    [14..18]   IntLit        "0x1F"
-    [18..19]   Newline       "\n"
-    [19..25]   IntLit        "0xCAFE"
-    [25..26]   Newline       "\n"
-    [26..37]   IntLit        "0xCAFE_BABE"
-    [37..38]   Newline       "\n"
-    [38..49]   IntLit        "0xDEAD_BEEF"
-    [49..50]   Newline       "\n"
-    [50..54]   IntLit        "0xFF"
-    [54..56]   DotDot        ".."
-    [56..60]   IntLit        "0xAA"
-    [60..61]   Newline       "\n"
-
 # expected: diagnostics
 
 error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]

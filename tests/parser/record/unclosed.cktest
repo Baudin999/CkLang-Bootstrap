@@ -8,27 +8,6 @@ record Foo { x: Int
 
 E0016: 4, 1
 
-# expected: tokens
-
-/src/Unclosed.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..12]   Ident         "Unclosed"
-  [12..13]   Newline       "\n"
-  [13..14]   Newline       "\n"
-  [14..20]   Record        "record"
-  [20..21]   Whitespace    " "
-  [21..24]   Ident         "Foo"
-  [24..25]   Whitespace    " "
-  [25..26]   LBrace        "{"
-  [26..27]   Whitespace    " "
-  [27..28]   Ident         "x"
-  [28..29]   Colon         ":"
-  [29..30]   Whitespace    " "
-  [30..33]   Ident         "Int"
-  [33..34]   Newline       "\n"
-  [34..34]   Eof
-
 # expected: cst
 
 /src/Unclosed.ck:

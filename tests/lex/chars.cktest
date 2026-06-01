@@ -24,24 +24,6 @@
   [28..29]   Newline       "\n"
   [29..29]   Eof
 
-# expected: cst
-
-/src/main.ck:
-SourceFile [0..29]
-  Error [0..29]
-    [0..3]   CharLit       "'x'"
-    [3..4]   Newline       "\n"
-    [4..8]   CharLit       "'\\n'"
-    [8..9]   Newline       "\n"
-    [9..13]   CharLit       "'\\''"
-    [13..14]   Newline       "\n"
-    [14..18]   CharLit       "'\\\\'"
-    [18..19]   Newline       "\n"
-    [19..23]   CharLit       "'\\t'"
-    [23..24]   Newline       "\n"
-    [24..28]   CharLit       "'\\0'"
-    [28..29]   Newline       "\n"
-
 # expected: diagnostics
 
 error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]

@@ -4,23 +4,6 @@ mod Unit
 
 record Singleton {}
 
-# expected: tokens
-
-/src/Unit.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "Unit"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..16]   Record        "record"
-  [16..17]   Whitespace    " "
-  [17..26]   Ident         "Singleton"
-  [26..27]   Whitespace    " "
-  [27..28]   LBrace        "{"
-  [28..29]   RBrace        "}"
-  [29..30]   Newline       "\n"
-  [30..30]   Eof
-
 # expected: cst
 
 /src/Unit.ck:

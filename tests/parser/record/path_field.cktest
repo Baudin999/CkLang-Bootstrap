@@ -4,31 +4,6 @@ mod Conn
 
 record Conn { host: Net::Host }
 
-# expected: tokens
-
-/src/Conn.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "Conn"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..16]   Record        "record"
-  [16..17]   Whitespace    " "
-  [17..21]   Ident         "Conn"
-  [21..22]   Whitespace    " "
-  [22..23]   LBrace        "{"
-  [23..24]   Whitespace    " "
-  [24..28]   Ident         "host"
-  [28..29]   Colon         ":"
-  [29..30]   Whitespace    " "
-  [30..33]   Ident         "Net"
-  [33..35]   Colon2        "::"
-  [35..39]   Ident         "Host"
-  [39..40]   Whitespace    " "
-  [40..41]   RBrace        "}"
-  [41..42]   Newline       "\n"
-  [42..42]   Eof
-
 # expected: cst
 
 /src/Conn.ck:

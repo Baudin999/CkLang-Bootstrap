@@ -1,11 +1,6 @@
 # page: /src/Foo.ck
 
 
-# expected: tokens
-
-/src/Foo.ck:
-  [0..0]   Eof
-
 # expected: cst
 
 /src/Foo.ck:

@@ -33,30 +33,6 @@
   [39..40]   Newline       "\n"
   [40..40]   Eof
 
-# expected: cst
-
-/src/main.ck:
-SourceFile [0..40]
-  Error [0..40]
-    [0..2]   Error         "0x"
-    [2..3]   Newline       "\n"
-    [3..6]   Error         "0xG"
-    [6..7]   Newline       "\n"
-    [7..12]   Error         "0x_FF"
-    [12..13]   Newline       "\n"
-    [13..18]   Error         "0xFF_"
-    [18..19]   Newline       "\n"
-    [19..21]   Error         "1_"
-    [21..22]   Newline       "\n"
-    [22..26]   Error         "1__0"
-    [26..27]   Newline       "\n"
-    [27..31]   Error         "1.5_"
-    [31..32]   Newline       "\n"
-    [32..35]   Error         "0b2"
-    [35..36]   Newline       "\n"
-    [36..39]   Error         "0o9"
-    [39..40]   Newline       "\n"
-
 # expected: diagnostics
 
 error[E0011]: hex literal `0x` requires at least one digit after the prefix [file=/src/main.ck bytes=0..2]

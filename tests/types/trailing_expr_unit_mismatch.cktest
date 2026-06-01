@@ -6,68 +6,6 @@ fn f() -> Unit {
   0
 }
 
-# expected: tokens
-
-/src/TrailingMismatch.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..20]   Ident         "TrailingMismatch"
-  [20..21]   Newline       "\n"
-  [21..22]   Newline       "\n"
-  [22..24]   Fn            "fn"
-  [24..25]   Whitespace    " "
-  [25..26]   Ident         "f"
-  [26..27]   LParen        "("
-  [27..28]   RParen        ")"
-  [28..29]   Whitespace    " "
-  [29..31]   Arrow         "->"
-  [31..32]   Whitespace    " "
-  [32..36]   Ident         "Unit"
-  [36..37]   Whitespace    " "
-  [37..38]   LBrace        "{"
-  [38..39]   Newline       "\n"
-  [39..41]   Whitespace    "  "
-  [41..42]   IntLit        "0"
-  [42..43]   Newline       "\n"
-  [43..44]   RBrace        "}"
-  [44..45]   Newline       "\n"
-  [45..45]   Eof
-
-# expected: cst
-
-/src/TrailingMismatch.ck:
-SourceFile [0..45]
-  ModuleHeader [0..20]
-    [0..3]   Mod           "mod"
-    [3..4]   Whitespace    " "
-    [4..20]   Ident         "TrailingMismatch"
-  [20..21]   Newline       "\n"
-  [21..22]   Newline       "\n"
-  FnDecl [22..44]
-    [22..24]   Fn            "fn"
-    [24..25]   Whitespace    " "
-    [25..26]   Ident         "f"
-    ParamList [26..28]
-      [26..27]   LParen        "("
-      [27..28]   RParen        ")"
-    ReturnType [28..36]
-      [28..29]   Whitespace    " "
-      [29..31]   Arrow         "->"
-      [31..32]   Whitespace    " "
-      TypeExpr [32..36]
-        TypePath [32..36]
-          [32..36]   Ident         "Unit"
-    Block [36..44]
-      [36..37]   Whitespace    " "
-      [37..38]   LBrace        "{"
-      [38..39]   Newline       "\n"
-      [39..41]   Whitespace    "  "
-      Literal [41..42]
-        [41..42]   IntLit        "0"
-      [42..43]   Newline       "\n"
-      [43..44]   RBrace        "}"
-  [44..45]   Newline       "\n"
-
 # expected: diagnostics
 
 error[E0703]: trailing expression of `-> Unit` body cannot have type `Int` [file=/src/TrailingMismatch.ck bytes=36..44]

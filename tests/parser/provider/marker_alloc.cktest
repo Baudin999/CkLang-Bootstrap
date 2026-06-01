@@ -2,22 +2,6 @@
 
 mod ArenaAlloc provides Alloc<Ctx>
 
-# expected: tokens
-
-/src/Providers/ArenaAlloc.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..14]   Ident         "ArenaAlloc"
-  [14..15]   Whitespace    " "
-  [15..23]   Provides      "provides"
-  [23..24]   Whitespace    " "
-  [24..29]   Ident         "Alloc"
-  [29..30]   LAngle        "<"
-  [30..33]   Ident         "Ctx"
-  [33..34]   RAngle        ">"
-  [34..35]   Newline       "\n"
-  [35..35]   Eof
-
 # expected: cst
 
 /src/Providers/ArenaAlloc.ck:

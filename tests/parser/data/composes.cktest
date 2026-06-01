@@ -7,39 +7,6 @@ data TaskErr composes Error {
   Backend,
 }
 
-# expected: tokens
-
-/src/TaskErr.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..11]   Ident         "TaskErr"
-  [11..12]   Newline       "\n"
-  [12..13]   Newline       "\n"
-  [13..17]   Data          "data"
-  [17..18]   Whitespace    " "
-  [18..25]   Ident         "TaskErr"
-  [25..26]   Whitespace    " "
-  [26..34]   Composes      "composes"
-  [34..35]   Whitespace    " "
-  [35..40]   Ident         "Error"
-  [40..41]   Whitespace    " "
-  [41..42]   LBrace        "{"
-  [42..43]   Newline       "\n"
-  [43..45]   Whitespace    "  "
-  [45..53]   Ident         "NotFound"
-  [53..54]   LParen        "("
-  [54..57]   Ident         "i64"
-  [57..58]   RParen        ")"
-  [58..59]   Comma         ","
-  [59..60]   Newline       "\n"
-  [60..62]   Whitespace    "  "
-  [62..69]   Ident         "Backend"
-  [69..70]   Comma         ","
-  [70..71]   Newline       "\n"
-  [71..72]   RBrace        "}"
-  [72..73]   Newline       "\n"
-  [73..73]   Eof
-
 # expected: cst
 
 /src/TaskErr.ck:

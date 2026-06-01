@@ -2,13 +2,6 @@
 
 mod
 
-# expected: tokens
-
-/src/Foo.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Newline       "\n"
-  [4..4]   Eof
-
 # expected: cst
 
 /src/Foo.ck:

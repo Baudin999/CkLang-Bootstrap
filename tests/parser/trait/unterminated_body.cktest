@@ -5,37 +5,6 @@ mod Bad
 trait Foo {
   fn f(x: Int) -> Int
 
-# expected: tokens
-
-/src/Bad.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..7]   Ident         "Bad"
-  [7..8]   Newline       "\n"
-  [8..9]   Newline       "\n"
-  [9..14]   Trait         "trait"
-  [14..15]   Whitespace    " "
-  [15..18]   Ident         "Foo"
-  [18..19]   Whitespace    " "
-  [19..20]   LBrace        "{"
-  [20..21]   Newline       "\n"
-  [21..23]   Whitespace    "  "
-  [23..25]   Fn            "fn"
-  [25..26]   Whitespace    " "
-  [26..27]   Ident         "f"
-  [27..28]   LParen        "("
-  [28..29]   Ident         "x"
-  [29..30]   Colon         ":"
-  [30..31]   Whitespace    " "
-  [31..34]   Ident         "Int"
-  [34..35]   RParen        ")"
-  [35..36]   Whitespace    " "
-  [36..38]   Arrow         "->"
-  [38..39]   Whitespace    " "
-  [39..42]   Ident         "Int"
-  [42..43]   Newline       "\n"
-  [43..43]   Eof
-
 # expected: cst
 
 /src/Bad.ck:

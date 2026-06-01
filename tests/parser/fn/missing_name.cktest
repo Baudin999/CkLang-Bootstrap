@@ -4,24 +4,6 @@ mod Bad
 
 fn () {}
 
-# expected: tokens
-
-/src/Bad.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..7]   Ident         "Bad"
-  [7..8]   Newline       "\n"
-  [8..9]   Newline       "\n"
-  [9..11]   Fn            "fn"
-  [11..12]   Whitespace    " "
-  [12..13]   LParen        "("
-  [13..14]   RParen        ")"
-  [14..15]   Whitespace    " "
-  [15..16]   LBrace        "{"
-  [16..17]   RBrace        "}"
-  [17..18]   Newline       "\n"
-  [18..18]   Eof
-
 # expected: cst
 
 /src/Bad.ck:

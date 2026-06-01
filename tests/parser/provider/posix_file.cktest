@@ -5,60 +5,6 @@ mod PosixFile provides File
 fn read(p: Path) -> Bytes { p }
 fn exists(p: Path) -> Bool { true }
 
-# expected: tokens
-
-/src/Providers/PosixFile.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..13]   Ident         "PosixFile"
-  [13..14]   Whitespace    " "
-  [14..22]   Provides      "provides"
-  [22..23]   Whitespace    " "
-  [23..27]   Ident         "File"
-  [27..28]   Newline       "\n"
-  [28..29]   Newline       "\n"
-  [29..31]   Fn            "fn"
-  [31..32]   Whitespace    " "
-  [32..36]   Ident         "read"
-  [36..37]   LParen        "("
-  [37..38]   Ident         "p"
-  [38..39]   Colon         ":"
-  [39..40]   Whitespace    " "
-  [40..44]   Ident         "Path"
-  [44..45]   RParen        ")"
-  [45..46]   Whitespace    " "
-  [46..48]   Arrow         "->"
-  [48..49]   Whitespace    " "
-  [49..54]   Ident         "Bytes"
-  [54..55]   Whitespace    " "
-  [55..56]   LBrace        "{"
-  [56..57]   Whitespace    " "
-  [57..58]   Ident         "p"
-  [58..59]   Whitespace    " "
-  [59..60]   RBrace        "}"
-  [60..61]   Newline       "\n"
-  [61..63]   Fn            "fn"
-  [63..64]   Whitespace    " "
-  [64..70]   Ident         "exists"
-  [70..71]   LParen        "("
-  [71..72]   Ident         "p"
-  [72..73]   Colon         ":"
-  [73..74]   Whitespace    " "
-  [74..78]   Ident         "Path"
-  [78..79]   RParen        ")"
-  [79..80]   Whitespace    " "
-  [80..82]   Arrow         "->"
-  [82..83]   Whitespace    " "
-  [83..87]   Ident         "Bool"
-  [87..88]   Whitespace    " "
-  [88..89]   LBrace        "{"
-  [89..90]   Whitespace    " "
-  [90..94]   TrueKw        "true"
-  [94..95]   Whitespace    " "
-  [95..96]   RBrace        "}"
-  [96..97]   Newline       "\n"
-  [97..97]   Eof
-
 # expected: cst
 
 /src/Providers/PosixFile.ck:

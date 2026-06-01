@@ -18,20 +18,6 @@
   [21..22]   Newline       "\n"
   [22..22]   Eof
 
-# expected: cst
-
-/src/main.ck:
-SourceFile [0..22]
-  Error [0..22]
-    [0..4]   IntLit        "0x1F"
-    [4..5]   Newline       "\n"
-    [5..10]   Error         "42u32"
-    [10..11]   Newline       "\n"
-    [11..15]   Error         "1e10"
-    [15..16]   Newline       "\n"
-    [16..21]   IntLit        "1_000"
-    [21..22]   Newline       "\n"
-
 # expected: diagnostics
 
 error[E0008]: extended numeric literal not yet supported (type suffixes like `42u32`, exponent notation like `1e10`, and uppercase base prefixes like `0X1F` are not in v0) [file=/src/main.ck bytes=5..10]

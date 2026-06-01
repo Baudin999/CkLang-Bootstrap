@@ -11,56 +11,6 @@ fn save(line: String) -> Unit effect File, Time {
 E0301: 4, 3
 E0728: 4, 40
 
-# expected: tokens
-
-/src/Logger.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..10]   Ident         "Logger"
-  [10..11]   Newline       "\n"
-  [11..12]   Newline       "\n"
-  [12..14]   Fn            "fn"
-  [14..15]   Whitespace    " "
-  [15..19]   Ident         "save"
-  [19..20]   LParen        "("
-  [20..24]   Ident         "line"
-  [24..25]   Colon         ":"
-  [25..26]   Whitespace    " "
-  [26..32]   Ident         "String"
-  [32..33]   RParen        ")"
-  [33..34]   Whitespace    " "
-  [34..36]   Arrow         "->"
-  [36..37]   Whitespace    " "
-  [37..41]   Ident         "Unit"
-  [41..42]   Whitespace    " "
-  [42..48]   Effect        "effect"
-  [48..49]   Whitespace    " "
-  [49..53]   Ident         "File"
-  [53..54]   Comma         ","
-  [54..55]   Whitespace    " "
-  [55..59]   Ident         "Time"
-  [59..60]   Whitespace    " "
-  [60..61]   LBrace        "{"
-  [61..62]   Newline       "\n"
-  [62..64]   Whitespace    "  "
-  [64..68]   Ident         "File"
-  [68..70]   Colon2        "::"
-  [70..75]   Ident         "write"
-  [75..76]   LParen        "("
-  [76..94]   StringLit     "\"/var/log/app.log\""
-  [94..95]   Comma         ","
-  [95..96]   Whitespace    " "
-  [96..100]   Ident         "line"
-  [100..101]   Dot           "."
-  [101..106]   Ident         "bytes"
-  [106..107]   LParen        "("
-  [107..108]   RParen        ")"
-  [108..109]   RParen        ")"
-  [109..110]   Newline       "\n"
-  [110..111]   RBrace        "}"
-  [111..112]   Newline       "\n"
-  [112..112]   Eof
-
 # expected: cst
 
 /src/Logger.ck:

@@ -4,31 +4,6 @@ mod Bad
 
 data Option<T> { Some(T }
 
-# expected: tokens
-
-/src/Bad.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..7]   Ident         "Bad"
-  [7..8]   Newline       "\n"
-  [8..9]   Newline       "\n"
-  [9..13]   Data          "data"
-  [13..14]   Whitespace    " "
-  [14..20]   Ident         "Option"
-  [20..21]   LAngle        "<"
-  [21..22]   Ident         "T"
-  [22..23]   RAngle        ">"
-  [23..24]   Whitespace    " "
-  [24..25]   LBrace        "{"
-  [25..26]   Whitespace    " "
-  [26..30]   Ident         "Some"
-  [30..31]   LParen        "("
-  [31..32]   Ident         "T"
-  [32..33]   Whitespace    " "
-  [33..34]   RBrace        "}"
-  [34..35]   Newline       "\n"
-  [35..35]   Eof
-
 # expected: cst
 
 /src/Bad.ck:

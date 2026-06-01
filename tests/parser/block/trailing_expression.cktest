@@ -6,47 +6,6 @@ fn add(x: Int, y: Int) -> Int {
   x + y
 }
 
-# expected: tokens
-
-/src/Trail.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..9]   Ident         "Trail"
-  [9..10]   Newline       "\n"
-  [10..11]   Newline       "\n"
-  [11..13]   Fn            "fn"
-  [13..14]   Whitespace    " "
-  [14..17]   Ident         "add"
-  [17..18]   LParen        "("
-  [18..19]   Ident         "x"
-  [19..20]   Colon         ":"
-  [20..21]   Whitespace    " "
-  [21..24]   Ident         "Int"
-  [24..25]   Comma         ","
-  [25..26]   Whitespace    " "
-  [26..27]   Ident         "y"
-  [27..28]   Colon         ":"
-  [28..29]   Whitespace    " "
-  [29..32]   Ident         "Int"
-  [32..33]   RParen        ")"
-  [33..34]   Whitespace    " "
-  [34..36]   Arrow         "->"
-  [36..37]   Whitespace    " "
-  [37..40]   Ident         "Int"
-  [40..41]   Whitespace    " "
-  [41..42]   LBrace        "{"
-  [42..43]   Newline       "\n"
-  [43..45]   Whitespace    "  "
-  [45..46]   Ident         "x"
-  [46..47]   Whitespace    " "
-  [47..48]   Plus          "+"
-  [48..49]   Whitespace    " "
-  [49..50]   Ident         "y"
-  [50..51]   Newline       "\n"
-  [51..52]   RBrace        "}"
-  [52..53]   Newline       "\n"
-  [53..53]   Eof
-
 # expected: cst
 
 /src/Trail.ck:

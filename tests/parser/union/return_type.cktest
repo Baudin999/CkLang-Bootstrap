@@ -6,41 +6,6 @@ fn complete(id: i64) -> Task or TaskErr {
   x
 }
 
-# expected: tokens
-
-/src/complete.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "Todo"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..12]   Fn            "fn"
-  [12..13]   Whitespace    " "
-  [13..21]   Ident         "complete"
-  [21..22]   LParen        "("
-  [22..24]   Ident         "id"
-  [24..25]   Colon         ":"
-  [25..26]   Whitespace    " "
-  [26..29]   Ident         "i64"
-  [29..30]   RParen        ")"
-  [30..31]   Whitespace    " "
-  [31..33]   Arrow         "->"
-  [33..34]   Whitespace    " "
-  [34..38]   Ident         "Task"
-  [38..39]   Whitespace    " "
-  [39..41]   Or            "or"
-  [41..42]   Whitespace    " "
-  [42..49]   Ident         "TaskErr"
-  [49..50]   Whitespace    " "
-  [50..51]   LBrace        "{"
-  [51..52]   Newline       "\n"
-  [52..54]   Whitespace    "  "
-  [54..55]   Ident         "x"
-  [55..56]   Newline       "\n"
-  [56..57]   RBrace        "}"
-  [57..58]   Newline       "\n"
-  [58..58]   Eof
-
 # expected: cst
 
 /src/complete.ck:

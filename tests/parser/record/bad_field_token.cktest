@@ -8,26 +8,6 @@ record Foo { 42 }
 
 E0017: 3, 14
 
-# expected: tokens
-
-/src/Bad.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..7]   Ident         "Bad"
-  [7..8]   Newline       "\n"
-  [8..9]   Newline       "\n"
-  [9..15]   Record        "record"
-  [15..16]   Whitespace    " "
-  [16..19]   Ident         "Foo"
-  [19..20]   Whitespace    " "
-  [20..21]   LBrace        "{"
-  [21..22]   Whitespace    " "
-  [22..24]   IntLit        "42"
-  [24..25]   Whitespace    " "
-  [25..26]   RBrace        "}"
-  [26..27]   Newline       "\n"
-  [27..27]   Eof
-
 # expected: cst
 
 /src/Bad.ck:

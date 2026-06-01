@@ -6,40 +6,6 @@ fn id<T>(x: T) -> T {
   x
 }
 
-# expected: tokens
-
-/src/Id.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..6]   Ident         "Id"
-  [6..7]   Newline       "\n"
-  [7..8]   Newline       "\n"
-  [8..10]   Fn            "fn"
-  [10..11]   Whitespace    " "
-  [11..13]   Ident         "id"
-  [13..14]   LAngle        "<"
-  [14..15]   Ident         "T"
-  [15..16]   RAngle        ">"
-  [16..17]   LParen        "("
-  [17..18]   Ident         "x"
-  [18..19]   Colon         ":"
-  [19..20]   Whitespace    " "
-  [20..21]   Ident         "T"
-  [21..22]   RParen        ")"
-  [22..23]   Whitespace    " "
-  [23..25]   Arrow         "->"
-  [25..26]   Whitespace    " "
-  [26..27]   Ident         "T"
-  [27..28]   Whitespace    " "
-  [28..29]   LBrace        "{"
-  [29..30]   Newline       "\n"
-  [30..32]   Whitespace    "  "
-  [32..33]   Ident         "x"
-  [33..34]   Newline       "\n"
-  [34..35]   RBrace        "}"
-  [35..36]   Newline       "\n"
-  [36..36]   Eof
-
 # expected: cst
 
 /src/Id.ck:

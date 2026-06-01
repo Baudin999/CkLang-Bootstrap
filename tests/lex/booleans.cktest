@@ -18,20 +18,6 @@ falseness
   [27..28]   Newline       "\n"
   [28..28]   Eof
 
-# expected: cst
-
-/src/main.ck:
-SourceFile [0..28]
-  Error [0..28]
-    [0..4]   TrueKw        "true"
-    [4..5]   Newline       "\n"
-    [5..10]   FalseKw       "false"
-    [10..11]   Newline       "\n"
-    [11..17]   Ident         "truely"
-    [17..18]   Newline       "\n"
-    [18..27]   Ident         "falseness"
-    [27..28]   Newline       "\n"
-
 # expected: diagnostics
 
 error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]

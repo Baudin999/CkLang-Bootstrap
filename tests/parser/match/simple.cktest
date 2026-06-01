@@ -9,61 +9,6 @@ fn describe(x: Option) -> Int {
   }
 }
 
-# expected: tokens
-
-/src/SimpleMatch.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..15]   Ident         "SimpleMatch"
-  [15..16]   Newline       "\n"
-  [16..17]   Newline       "\n"
-  [17..19]   Fn            "fn"
-  [19..20]   Whitespace    " "
-  [20..28]   Ident         "describe"
-  [28..29]   LParen        "("
-  [29..30]   Ident         "x"
-  [30..31]   Colon         ":"
-  [31..32]   Whitespace    " "
-  [32..38]   Ident         "Option"
-  [38..39]   RParen        ")"
-  [39..40]   Whitespace    " "
-  [40..42]   Arrow         "->"
-  [42..43]   Whitespace    " "
-  [43..46]   Ident         "Int"
-  [46..47]   Whitespace    " "
-  [47..48]   LBrace        "{"
-  [48..49]   Newline       "\n"
-  [49..51]   Whitespace    "  "
-  [51..56]   Match         "match"
-  [56..57]   Whitespace    " "
-  [57..58]   Ident         "x"
-  [58..59]   Whitespace    " "
-  [59..60]   LBrace        "{"
-  [60..61]   Newline       "\n"
-  [61..65]   Whitespace    "    "
-  [65..69]   Ident         "Some"
-  [69..70]   LParen        "("
-  [70..71]   Ident         "y"
-  [71..72]   RParen        ")"
-  [72..73]   Whitespace    " "
-  [73..75]   Arrow         "->"
-  [75..76]   Whitespace    " "
-  [76..77]   Ident         "y"
-  [77..78]   Newline       "\n"
-  [78..82]   Whitespace    "    "
-  [82..86]   Ident         "None"
-  [86..87]   Whitespace    " "
-  [87..89]   Arrow         "->"
-  [89..90]   Whitespace    " "
-  [90..91]   IntLit        "0"
-  [91..92]   Newline       "\n"
-  [92..94]   Whitespace    "  "
-  [94..95]   RBrace        "}"
-  [95..96]   Newline       "\n"
-  [96..97]   RBrace        "}"
-  [97..98]   Newline       "\n"
-  [98..98]   Eof
-
 # expected: cst
 
 /src/SimpleMatch.ck:

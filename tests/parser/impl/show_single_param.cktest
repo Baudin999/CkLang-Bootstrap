@@ -6,50 +6,6 @@ impl Show<Point> {
   fn show(p: Point) -> String { p.x }
 }
 
-# expected: tokens
-
-/src/Show.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "Show"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..14]   Impl          "impl"
-  [14..15]   Whitespace    " "
-  [15..19]   Ident         "Show"
-  [19..20]   LAngle        "<"
-  [20..25]   Ident         "Point"
-  [25..26]   RAngle        ">"
-  [26..27]   Whitespace    " "
-  [27..28]   LBrace        "{"
-  [28..29]   Newline       "\n"
-  [29..31]   Whitespace    "  "
-  [31..33]   Fn            "fn"
-  [33..34]   Whitespace    " "
-  [34..38]   Ident         "show"
-  [38..39]   LParen        "("
-  [39..40]   Ident         "p"
-  [40..41]   Colon         ":"
-  [41..42]   Whitespace    " "
-  [42..47]   Ident         "Point"
-  [47..48]   RParen        ")"
-  [48..49]   Whitespace    " "
-  [49..51]   Arrow         "->"
-  [51..52]   Whitespace    " "
-  [52..58]   Ident         "String"
-  [58..59]   Whitespace    " "
-  [59..60]   LBrace        "{"
-  [60..61]   Whitespace    " "
-  [61..62]   Ident         "p"
-  [62..63]   Dot           "."
-  [63..64]   Ident         "x"
-  [64..65]   Whitespace    " "
-  [65..66]   RBrace        "}"
-  [66..67]   Newline       "\n"
-  [67..68]   RBrace        "}"
-  [68..69]   Newline       "\n"
-  [69..69]   Eof
-
 # expected: cst
 
 /src/Show.ck:

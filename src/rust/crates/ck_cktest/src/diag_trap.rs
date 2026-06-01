@@ -283,10 +283,10 @@ mod tests {
             }],
             tests_block: None,
         };
-        let blessed_once = render_blessed(&test);
+        let blessed_once = render_blessed(&test, "lex");
         assert!(blessed_once.contains("# trap\n\nE0001: 1, 1\n"));
         let reparsed = parse(&blessed_once).unwrap();
         assert_eq!(reparsed.traps, test.traps);
-        assert_eq!(render_blessed(&reparsed), blessed_once);
+        assert_eq!(render_blessed(&reparsed, "lex"), blessed_once);
     }
 }

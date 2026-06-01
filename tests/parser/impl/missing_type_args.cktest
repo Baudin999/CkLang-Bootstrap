@@ -6,45 +6,6 @@ impl Show {
   fn show(p: Point) -> String { x }
 }
 
-# expected: tokens
-
-/src/Bad.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..7]   Ident         "Bad"
-  [7..8]   Newline       "\n"
-  [8..9]   Newline       "\n"
-  [9..13]   Impl          "impl"
-  [13..14]   Whitespace    " "
-  [14..18]   Ident         "Show"
-  [18..19]   Whitespace    " "
-  [19..20]   LBrace        "{"
-  [20..21]   Newline       "\n"
-  [21..23]   Whitespace    "  "
-  [23..25]   Fn            "fn"
-  [25..26]   Whitespace    " "
-  [26..30]   Ident         "show"
-  [30..31]   LParen        "("
-  [31..32]   Ident         "p"
-  [32..33]   Colon         ":"
-  [33..34]   Whitespace    " "
-  [34..39]   Ident         "Point"
-  [39..40]   RParen        ")"
-  [40..41]   Whitespace    " "
-  [41..43]   Arrow         "->"
-  [43..44]   Whitespace    " "
-  [44..50]   Ident         "String"
-  [50..51]   Whitespace    " "
-  [51..52]   LBrace        "{"
-  [52..53]   Whitespace    " "
-  [53..54]   Ident         "x"
-  [54..55]   Whitespace    " "
-  [55..56]   RBrace        "}"
-  [56..57]   Newline       "\n"
-  [57..58]   RBrace        "}"
-  [58..59]   Newline       "\n"
-  [59..59]   Eof
-
 # expected: cst
 
 /src/Bad.ck:

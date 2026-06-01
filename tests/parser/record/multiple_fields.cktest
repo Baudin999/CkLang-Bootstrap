@@ -4,35 +4,6 @@ mod Geom
 
 record Point { x: Int, y: Int }
 
-# expected: tokens
-
-/src/Geom.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "Geom"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..16]   Record        "record"
-  [16..17]   Whitespace    " "
-  [17..22]   Ident         "Point"
-  [22..23]   Whitespace    " "
-  [23..24]   LBrace        "{"
-  [24..25]   Whitespace    " "
-  [25..26]   Ident         "x"
-  [26..27]   Colon         ":"
-  [27..28]   Whitespace    " "
-  [28..31]   Ident         "Int"
-  [31..32]   Comma         ","
-  [32..33]   Whitespace    " "
-  [33..34]   Ident         "y"
-  [34..35]   Colon         ":"
-  [35..36]   Whitespace    " "
-  [36..39]   Ident         "Int"
-  [39..40]   Whitespace    " "
-  [40..41]   RBrace        "}"
-  [41..42]   Newline       "\n"
-  [42..42]   Eof
-
 # expected: cst
 
 /src/Geom.ck:

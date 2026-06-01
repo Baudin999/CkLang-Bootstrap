@@ -18,20 +18,6 @@
   [15..16]   Newline       "\n"
   [16..16]   Eof
 
-# expected: cst
-
-/src/main.ck:
-SourceFile [0..16]
-  Error [0..16]
-    [0..2]   Error         "''"
-    [2..3]   Newline       "\n"
-    [3..7]   Error         "'ab'"
-    [7..8]   Newline       "\n"
-    [8..10]   Error         "'x"
-    [10..11]   Newline       "\n"
-    [11..15]   Error         "'\\q'"
-    [15..16]   Newline       "\n"
-
 # expected: diagnostics
 
 error[E0006]: empty character literal [file=/src/main.ck bytes=0..2]

@@ -8,13 +8,6 @@
   [0..16]   Error         "/* never closed\n"
   [16..16]   Eof
 
-# expected: cst
-
-/src/main.ck:
-SourceFile [0..16]
-  Error [0..16]
-    [0..16]   Error         "/* never closed\n"
-
 # expected: diagnostics
 
 error[E0002]: unterminated block comment [file=/src/main.ck bytes=0..16]

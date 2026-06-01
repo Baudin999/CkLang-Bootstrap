@@ -6,47 +6,6 @@ fn add(x: Int, y: Int) -> Int {
   x + y
 }
 
-# expected: tokens
-
-/src/Math.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..8]   Ident         "Math"
-  [8..9]   Newline       "\n"
-  [9..10]   Newline       "\n"
-  [10..12]   Fn            "fn"
-  [12..13]   Whitespace    " "
-  [13..16]   Ident         "add"
-  [16..17]   LParen        "("
-  [17..18]   Ident         "x"
-  [18..19]   Colon         ":"
-  [19..20]   Whitespace    " "
-  [20..23]   Ident         "Int"
-  [23..24]   Comma         ","
-  [24..25]   Whitespace    " "
-  [25..26]   Ident         "y"
-  [26..27]   Colon         ":"
-  [27..28]   Whitespace    " "
-  [28..31]   Ident         "Int"
-  [31..32]   RParen        ")"
-  [32..33]   Whitespace    " "
-  [33..35]   Arrow         "->"
-  [35..36]   Whitespace    " "
-  [36..39]   Ident         "Int"
-  [39..40]   Whitespace    " "
-  [40..41]   LBrace        "{"
-  [41..42]   Newline       "\n"
-  [42..44]   Whitespace    "  "
-  [44..45]   Ident         "x"
-  [45..46]   Whitespace    " "
-  [46..47]   Plus          "+"
-  [47..48]   Whitespace    " "
-  [48..49]   Ident         "y"
-  [49..50]   Newline       "\n"
-  [50..51]   RBrace        "}"
-  [51..52]   Newline       "\n"
-  [52..52]   Eof
-
 # expected: cst
 
 /src/Math.ck:

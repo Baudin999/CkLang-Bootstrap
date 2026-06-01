@@ -4,27 +4,6 @@ mod Bad
 
 data Color { Red, Green
 
-# expected: tokens
-
-/src/Bad.ck:
-  [0..3]   Mod           "mod"
-  [3..4]   Whitespace    " "
-  [4..7]   Ident         "Bad"
-  [7..8]   Newline       "\n"
-  [8..9]   Newline       "\n"
-  [9..13]   Data          "data"
-  [13..14]   Whitespace    " "
-  [14..19]   Ident         "Color"
-  [19..20]   Whitespace    " "
-  [20..21]   LBrace        "{"
-  [21..22]   Whitespace    " "
-  [22..25]   Ident         "Red"
-  [25..26]   Comma         ","
-  [26..27]   Whitespace    " "
-  [27..32]   Ident         "Green"
-  [32..33]   Newline       "\n"
-  [33..33]   Eof
-
 # expected: cst
 
 /src/Bad.ck:
