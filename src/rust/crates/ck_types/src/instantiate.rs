@@ -357,13 +357,21 @@ pub struct Conflict {
     pub b_origin: BindingOrigin,
 }
 
-/// Substitute every `Ty::Var(var)` in `ty` with `with`, leaving all other
-/// variables in place. The method-call resolver (`TY5`) uses this to bind a
-/// trait method's return-type parameter (`-> T`, lifted to the trait's primary
-/// [`Ty::Var`]) to the receiver's concrete type, so `c.duplicate()` on a `Cat`
-/// types as `Cat` rather than the fail-soft `Unknown`.
-pub(crate) fn subst_var(ty: &Ty, var: TypeVarId, with: &Ty) -> Ty {
-    rewrite(ty, &|v| (v == var).then(|| with.clone()))
+/// Substitute several `Ty::Var`s at once: each `(var, with)` in `subst` rewrites
+/// `Ty::Var(var)` to `with`, leaving every other variable in place. The method-
+/// call resolver (`TY5`) uses this to bind **all** of a trait's type-parameter
+/// vars positionally to the chosen impl's type arguments, so a method naming the
+/// trait's primary parameter (`fn duplicate(t: T) -> T`) *or* a non-primary one
+/// (`fn into(t: T) -> U` under `impl Convert<Celsius, Fahrenheit>`) types
+/// concretely rather than the fail-soft `Unknown`. The targets are concrete
+/// impl-head types (no `Var`s), so a single pass suffices — there is no risk of
+/// re-substituting an introduced variable.
+pub(crate) fn subst_vars(ty: &Ty, subst: &[(TypeVarId, Ty)]) -> Ty {
+    rewrite(ty, &|v| {
+        subst
+            .iter()
+            .find_map(|(var, with)| (*var == v).then(|| with.clone()))
+    })
 }
 
 /// Rewrite `ty` by mapping each `Ty::Var(v)` through `f`. `None` leaves the

@@ -21,16 +21,19 @@
 //! declaration-time **E0730** ([`e0730`](crate::diag::e0730)). A method with no
 //! `T` parameter is simply not `.`-callable, not an error.
 //!
-//! **Primary-type-parameter binding.** Parameter and return types lift against
-//! a one-entry generic-binder map for the trait's **primary** type parameter
-//! (the `T` in `trait Show<T>`): a method type naming it (`fn duplicate(t: T)
-//! -> T`) lifts that position to a [`Ty::Var`], and the resolver substitutes the
-//! receiver's type for it at the call site — so `c.duplicate()` on a `Cat` types
-//! `Cat`, not `Unknown`. Only the first type parameter is bound, because the
-//! coherence table keys on the implementing type (the first type argument), so
-//! that is the parameter the receiver pins; a method naming a *second* type
-//! parameter lifts it to [`Ty::Unknown`] (sound fail-soft). The candidate filter
-//! itself still consults only the parameter **count**.
+//! **Type-parameter binding (all N).** Parameter and return types lift against
+//! a generic-binder map for **every** type parameter of the trait (`<T, U>` in
+//! `trait Convert<T, U>`): a method type naming any of them (`fn into(t: T) ->
+//! U`) lifts that position to a [`Ty::Var`], recorded in declaration order on
+//! [`TraitMethodSig::type_param_vars`]. The resolver then binds them positionally
+//! against the chosen `impl`'s type arguments — the **primary** (first) to the
+//! receiver type, the rest to the impl head's remaining arguments — so
+//! `c.into()` on a `Celsius` under `impl Convert<Celsius, Fahrenheit>` types
+//! `Fahrenheit`, not the fail-soft `Unknown`. This is sound because the
+//! strict-orphan rule gives exactly one `impl` per `(Trait, Type)`, so the
+//! receiver type uniquely determines all of the trait's remaining parameters (no
+//! turbofish needed; locked 2026-06-01). The candidate filter itself still
+//! consults only the parameter **count**.
 
 use std::collections::HashMap;
 
@@ -71,7 +74,16 @@ pub struct TraitMethodSig {
     /// [`Ty::Var`] [`params`](Self::params) / [`ret`](Self::ret) lift it to —
     /// `None` for a trait with no type parameter (a field-only or `<>` trait).
     /// The method-call resolver substitutes the receiver's type for this var.
+    /// Always equals `type_param_vars.first()`.
     pub primary_var: Option<TypeVarId>,
+    /// **Every** type parameter of the trait, in declaration order (`[T, U]` for
+    /// `trait Convert<T, U>`), as the [`Ty::Var`]s the signature lifts them to.
+    /// The method-call resolver binds these positionally against the chosen
+    /// `impl`'s type arguments so a method returning a *non-primary* parameter
+    /// (`fn into(t: T) -> U`) types concretely — `c.into()` on a `Celsius` with
+    /// `impl Convert<Celsius, Fahrenheit>` types `Fahrenheit`, not the fail-soft
+    /// `Unknown`. Generalizes [`primary_var`](Self::primary_var) from one to N.
+    pub type_param_vars: Vec<TypeVarId>,
     /// The source span of the **receiver** parameter (the *last* parameter
     /// under data-last binding) — the secondary "parameter declared here" label
     /// on the **E0702** a method call whose receiver is not assignable to that
@@ -124,6 +136,14 @@ impl TraitMethodTable {
     pub fn is_empty(&self) -> bool {
         self.methods.is_empty()
     }
+
+    /// Append one method signature under `trait_id` — a test-only constructor
+    /// for cross-module tests (e.g. the coherence resolver tests) that cannot
+    /// reach the private `methods` map directly.
+    #[cfg(test)]
+    pub(crate) fn insert_for_test(&mut self, trait_id: TraitId, sig: TraitMethodSig) {
+        self.methods.entry(trait_id).or_default().push(sig);
+    }
 }
 
 /// Walk every page's top-level `trait` declarations and collect each one's
@@ -162,12 +182,16 @@ pub fn build_trait_methods<'a>(
                 let Some(trait_id) = lookup_trait(name_tok, page.src, scope, interner) else {
                     continue;
                 };
-                // Bind the trait's primary type parameter (`T` in `Show<T>`) to
-                // a fresh var so a method's `-> T` lifts to `Ty::Var` rather
-                // than `Unknown`; the resolver substitutes the receiver type.
-                let primary = primary_type_param(trait_decl, page.src, interner, &mut next_var);
-                let generics: &[GenericParam] = primary.as_slice();
-                let primary_var = primary.first().map(|p| p.var);
+                // Bind *every* trait type parameter (`<T, U>` in
+                // `Convert<T, U>`) to a fresh var so a method naming any of them
+                // (`fn into(t: T) -> U`) lifts to `Ty::Var` rather than
+                // `Unknown`; the resolver substitutes the chosen impl's type
+                // arguments positionally. The first is the primary (receiver-
+                // binding / E0730) parameter.
+                let generic_params = trait_type_params(trait_decl, page.src, interner, &mut next_var);
+                let generics: &[GenericParam] = generic_params.as_slice();
+                let type_param_vars: Vec<TypeVarId> =
+                    generic_params.iter().map(|p| p.var).collect();
                 let sigs: Vec<TraitMethodSig> = trait_decl
                     .methods()
                     .filter_map(|m| {
@@ -177,7 +201,7 @@ pub fn build_trait_methods<'a>(
                             scope,
                             interner,
                             generics,
-                            primary_var,
+                            &type_param_vars,
                             &mut diagnostics,
                         )
                     })
@@ -208,9 +232,12 @@ fn lift_method(
     scope: &ck_hir::ModuleScope,
     interner: &mut Interner,
     generics: &[GenericParam],
-    primary_var: Option<TypeVarId>,
+    type_param_vars: &[TypeVarId],
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<TraitMethodSig> {
+    // The primary (receiver-binding / E0730) parameter is the first type
+    // parameter; `None` for a trait with none.
+    let primary_var = type_param_vars.first().copied();
     let name_tok = method.name()?;
     let name = interner.intern(name_tok.text(src));
     // Collect parameter types and capture each parameter's name + span in one
@@ -236,6 +263,7 @@ fn lift_method(
         params,
         ret,
         primary_var,
+        type_param_vars: type_param_vars.to_vec(),
         recv_param_span,
     })
 }
@@ -273,35 +301,35 @@ fn check_receiver_position(
     Some(e0730(&ident.text, ident.span))
 }
 
-/// The trait's **primary type parameter** as a one-entry [`GenericParam`] map
-/// (or empty for a trait with none): the first bare binder of `trait Tr<…>`
-/// (`T` in `Show<T>`), skipping value parameters (`size: Size`). A fresh
-/// [`TypeVarId`] is drawn from `next_var` so a method's `-> T` lifts to a
-/// `Ty::Var` the resolver later binds to the receiver's type. Only the *first*
-/// type parameter is bound — the coherence table keys on the implementing type
-/// (the first type argument), so that is the one the receiver pins; a method
-/// naming a second type parameter stays `Unknown` (sound fail-soft).
-fn primary_type_param(
+/// The trait's **type parameters** as a [`GenericParam`] map, in declaration
+/// order (`[T, U]` for `trait Convert<T, U>`), skipping value parameters
+/// (`size: Size`). Each draws a fresh [`TypeVarId`] from `next_var` so a method
+/// naming any of them (`fn into(t: T) -> U`) lifts that position to a `Ty::Var`
+/// the resolver later binds to the chosen impl's matching type argument. The
+/// **first** entry is the primary (receiver-binding) parameter — the coherence
+/// table keys on the implementing type, which is the first type argument, so the
+/// receiver pins it; the rest are bound positionally from the impl head.
+fn trait_type_params(
     trait_decl: ck_syntax::TraitDecl<'_>,
     src: &str,
     interner: &mut Interner,
     next_var: &mut u32,
 ) -> Vec<GenericParam> {
-    let Some(param) = trait_decl
+    trait_decl
         .generic_params()
         .into_iter()
-        .find(|p: &TypeParam<'_>| p.annotation().is_none())
-    else {
-        return Vec::new();
-    };
-    let tok = param.name();
-    let var = TypeVarId(*next_var);
-    *next_var += 1;
-    vec![GenericParam {
-        name: interner.intern(tok.text(src)),
-        var,
-        decl_span: tok.span,
-    }]
+        .filter(|p: &TypeParam<'_>| p.annotation().is_none())
+        .map(|param| {
+            let tok = param.name();
+            let var = TypeVarId(*next_var);
+            *next_var += 1;
+            GenericParam {
+                name: interner.intern(tok.text(src)),
+                var,
+                decl_span: tok.span,
+            }
+        })
+        .collect()
 }
 
 /// Resolve a trait-name token to its [`TraitId`] via module scope. `None` for a
@@ -348,6 +376,7 @@ mod tests {
                 params: vec![Ty::Unknown],
                 ret: Ty::String,
                 primary_var: None,
+                type_param_vars: vec![],
                 recv_param_span: span(),
             }],
         );
@@ -389,6 +418,7 @@ mod tests {
                 params: vec![Ty::Var(primary)],
                 ret: Ty::Var(primary),
                 primary_var: Some(primary),
+                type_param_vars: vec![primary],
                 recv_param_span: span(),
             }],
         );
@@ -447,6 +477,7 @@ mod tests {
                 params: vec![Ty::String, Ty::Primitive(crate::Primitive::Int)],
                 ret: Ty::Primitive(crate::Primitive::Int),
                 primary_var: Some(primary),
+                type_param_vars: vec![primary],
                 recv_param_span: span(),
             }],
         );
@@ -504,6 +535,7 @@ mod tests {
                 params: vec![Ty::String, Ty::Var(primary)],
                 ret: Ty::Var(primary),
                 primary_var: Some(primary),
+                type_param_vars: vec![primary],
                 recv_param_span: span(),
             }],
         );

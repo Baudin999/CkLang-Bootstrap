@@ -263,7 +263,7 @@ impl<'a> RecordField<'a> {
 #[derive(Debug, Clone, Copy)]
 pub struct ImplDecl<'a>(&'a SyntaxNode);
 
-impl ImplDecl<'_> {
+impl<'a> ImplDecl<'a> {
     /// The trait name being implemented — the head identifier of the `impl`'s
     /// leading `TypePath` (`Show` in `impl Show<Point>`). `None` for a
     /// parser-recovered impl missing its trait reference.
@@ -286,6 +286,21 @@ impl ImplDecl<'_> {
             .find(|n| matches!(n.kind, SyntaxKind::TypeExpr | SyntaxKind::UnionType))?;
         let path = child_nodes(first_ty).find(|n| n.kind == SyntaxKind::TypePath)?;
         first_ident_token(path)
+    }
+
+    /// Every **type** argument of the impl head's `<…>` list, in source order
+    /// (`[Celsius, Fahrenheit]` for `impl Convert<Celsius, Fahrenheit>`; the
+    /// first is the implementing type). The method-call resolver (`TY5`) binds
+    /// these positionally against the trait's type-parameter vars, so a method
+    /// returning a non-primary parameter (`fn into(t: T) -> U`) types concretely.
+    /// Value arguments (`12` in `impl Sized<Buf, 12>`) are skipped — the zip is
+    /// over type parameters only.
+    pub fn type_args(&self) -> impl Iterator<Item = TypeRef<'a>> {
+        child_nodes(self.0)
+            .find(|n| n.kind == SyntaxKind::GenericArgs)
+            .into_iter()
+            .flat_map(child_nodes)
+            .filter_map(TypeRef::from_node)
     }
 }
 

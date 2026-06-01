@@ -31,8 +31,8 @@ use crate::check::Walker;
 use crate::coherence::ProjectCoherenceTable;
 use crate::diag::{e0702, e0720, e0728, e0729};
 use crate::predicate::{Predicate, PredicateBound};
-use crate::trait_methods::TraitMethodTable;
-use crate::{Ty, assignable};
+use crate::trait_methods::{TraitMethodSig, TraitMethodTable};
+use crate::{Ty, TypeVarId, assignable};
 
 /// Type a `receiver.method(args…)` call (`TY5`) and update the walker's
 /// side-tables. Synthesizes the receiver (for the candidate set), resolves the
@@ -256,6 +256,45 @@ pub(crate) enum MethodResolution {
     Ambiguous(Vec<TraitId>),
 }
 
+/// Build the positional type-parameter substitution for one candidate trait:
+/// each of the trait's type-parameter vars (`[T, U]` for `Convert<T, U>`) mapped
+/// to a concrete type. The **primary** (first) var binds to the receiver type
+/// itself; the **rest** bind to the chosen `impl`'s remaining type arguments
+/// (`impl Convert<Celsius, Fahrenheit>` → `U = Fahrenheit`). For a symbolic
+/// [`Ty::Var`] receiver (the `where T is Trait` path) there is no `impl` and the
+/// bound carries no type arguments, so only the primary binds and any further
+/// vars fail soft to [`Ty::Unknown`]. Scales to N parameters: the strict-orphan
+/// rule (one `impl` per `(Trait, Type)`) makes every non-primary parameter
+/// uniquely determined by that one impl, so no turbofish is needed.
+fn receiver_subst(
+    recv_ty: &Ty,
+    trait_id: TraitId,
+    sig: &TraitMethodSig,
+    coherence: &ProjectCoherenceTable,
+) -> Vec<(TypeVarId, Ty)> {
+    let impl_args: &[Ty] = match recv_ty {
+        Ty::Nominal { id, .. } => coherence.type_args_for(trait_id, *id),
+        _ => &[],
+    };
+    sig.type_param_vars
+        .iter()
+        .enumerate()
+        .map(|(i, &var)| {
+            // The primary parameter always binds to the *actual* receiver type
+            // — identical to the original single-var behavior, and it keeps the
+            // receiver-mismatch (E0702) check exact even when the impl head and
+            // the synthesized receiver differ in generic arguments. Non-primary
+            // parameters bind to the impl head's matching argument.
+            let bind = if i == 0 {
+                recv_ty.clone()
+            } else {
+                impl_args.get(i).cloned().unwrap_or(Ty::Unknown)
+            };
+            (var, bind)
+        })
+        .collect()
+}
+
 /// Resolve `receiver.name(args…)` from the already-synthesized receiver type.
 /// `arity` is `args.len() + 1` — the receiver occupies the final parameter slot.
 pub(crate) fn resolve_method_call(
@@ -293,17 +332,15 @@ pub(crate) fn resolve_method_call(
         .into_iter()
         .filter_map(|trait_id| {
             trait_methods.lookup(trait_id, name, arity).map(|sig| {
-                // Bind the trait's primary type parameter to the receiver type
-                // in the receiver-parameter slot, the leading argument slots, and
-                // the return type: a method declared `(t: T) -> T` takes and
-                // returns the receiver's own type, so `c.duplicate()` on a `Cat`
-                // expects / yields `Cat`, not the fail-soft `Unknown`. A position
-                // naming no type parameter (`-> String`, `s: String`) has no
-                // `Var` to rewrite.
-                let subst = |t: &Ty| match sig.primary_var {
-                    Some(var) => crate::instantiate::subst_var(t, var, recv_ty),
-                    None => t.clone(),
-                };
+                // Bind *every* trait type parameter, in declaration order:
+                // the primary (first) to the receiver type, the rest to the
+                // chosen impl's matching type arguments. A method declared
+                // `(t: T) -> U` under `impl Convert<Celsius, Fahrenheit>` thus
+                // takes `Celsius` and returns `Fahrenheit`, both concrete rather
+                // than the fail-soft `Unknown`. A position naming no type
+                // parameter (`-> String`, `s: String`) has no `Var` to rewrite.
+                let subst_map = receiver_subst(recv_ty, trait_id, sig, coherence);
+                let subst = |t: &Ty| crate::instantiate::subst_vars(t, &subst_map);
                 // Data-last: the receiver binds the *final* parameter; the
                 // leading parameters are the call's explicit arguments.
                 Candidate {

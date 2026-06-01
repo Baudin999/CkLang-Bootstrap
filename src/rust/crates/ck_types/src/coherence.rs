@@ -32,6 +32,7 @@ use ck_syntax::{DeclHead, ImplDecl, NameToken, RecordDecl, child_nodes};
 
 use crate::Ty;
 use crate::diag::e0709;
+use crate::lift::lift_required_type_ref;
 use crate::signature::ParsedModule;
 
 /// The traits CkLang **auto-derives** from a `composes` clause (`TY4c`,
@@ -78,6 +79,14 @@ pub enum Satisfies {
 #[derive(Default, Debug)]
 pub struct ProjectCoherenceTable {
     rows: HashMap<(TraitId, TypeId), ImplId>,
+    /// The chosen impl's **type arguments**, in source order (`[Celsius,
+    /// Fahrenheit]` for `impl Convert<Celsius, Fahrenheit>`), keyed by the same
+    /// `(Trait, Type)` pair as [`rows`](Self::rows). The method-call resolver
+    /// (`TY5`) binds these positionally against the trait's type-parameter vars,
+    /// so a method returning a non-primary parameter (`fn into(t: T) -> U`) types
+    /// concretely. The first argument is the implementing type (the row key's
+    /// `TypeId`); the rest are the trait's remaining type parameters.
+    impl_type_args: HashMap<(TraitId, TypeId), Vec<Ty>>,
 }
 
 impl ProjectCoherenceTable {
@@ -113,6 +122,19 @@ impl ProjectCoherenceTable {
             .filter(|(_, ty)| *ty == type_id)
             .map(|(trait_id, _)| *trait_id)
             .collect()
+    }
+
+    /// The chosen `impl`'s type arguments for `(trait_id, type_id)`, in source
+    /// order — `[Celsius, Fahrenheit]` for `impl Convert<Celsius, Fahrenheit>`.
+    /// Empty when no row exists or the impl head carried no type arguments. The
+    /// method-call resolver (`TY5`) binds these positionally against the trait's
+    /// type-parameter vars so a method naming a non-primary parameter types
+    /// concretely; the first argument is the implementing type.
+    #[must_use]
+    pub(crate) fn type_args_for(&self, trait_id: TraitId, type_id: TypeId) -> &[Ty] {
+        self.impl_type_args
+            .get(&(trait_id, type_id))
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Does the concrete type `ty` satisfy `trait_id`? The `TY4c` generalization
@@ -273,7 +295,13 @@ fn register_derives(
                 .to_owned();
             diagnostics.push(e0709(text, &type_name, trait_tok.span, prior_span));
         } else {
+            // A derivable trait (`Equals` / `Hash`) is single-type-parameter
+            // over the implementing type, so the impl's only type argument is
+            // the type itself — the receiver slot a derived method binds.
             table.rows.insert((trait_id, type_id), impl_id);
+            table
+                .impl_type_args
+                .insert((trait_id, type_id), vec![Ty::nominal(type_id, Vec::new())]);
         }
     }
 }
@@ -303,7 +331,16 @@ fn register_impl(
         let type_name = interner.resolve(interner.type_data(ty).name).to_owned();
         diagnostics.push(e0709(&trait_name, &type_name, span, prior_span));
     } else {
+        // Lift the impl head's type arguments (`<Celsius, Fahrenheit>`) so the
+        // method-call resolver can bind a method's non-primary type parameters
+        // positionally. Lifted with no generic binders — a v0 impl head names
+        // concrete types; a free type variable there fail-softs to `Unknown`.
+        let type_args: Vec<Ty> = impl_decl
+            .type_args()
+            .map(|tref| lift_required_type_ref(tref, src, scope, interner, &[]))
+            .collect();
         table.rows.insert((trait_id, ty), impl_id);
+        table.impl_type_args.insert((trait_id, ty), type_args);
     }
 }
 
@@ -391,6 +428,85 @@ mod tests {
         });
         table.rows.insert((show_id, cat_id), impl_id);
         (interner, table, equals_id, show_id, cat_id)
+    }
+
+    #[test]
+    fn non_primary_type_parameter_binds_from_the_impl_arguments() {
+        use crate::TypeVarId;
+        use crate::method_call::{MethodResolution, resolve_method_call};
+        use crate::trait_methods::{TraitMethodSig, TraitMethodTable};
+
+        // `trait Convert<T, U> { fn into(t: T) -> U }`, `record Celsius`,
+        // `record Fahrenheit`, and `impl Convert<Celsius, Fahrenheit>`. The
+        // coherence row's type arguments are `[Celsius, Fahrenheit]`, keyed by
+        // the implementing type `Celsius`.
+        let mut interner = Interner::new();
+        let convert_name = interner.intern("Convert");
+        let convert = interner.alloc_trait(TraitData {
+            name: convert_name,
+            span: span(),
+        });
+        let celsius_name = interner.intern("Celsius");
+        let celsius = interner.alloc_type(TypeData {
+            name: celsius_name,
+            span: span(),
+        });
+        let fahrenheit_name = interner.intern("Fahrenheit");
+        let fahrenheit = interner.alloc_type(TypeData {
+            name: fahrenheit_name,
+            span: span(),
+        });
+        let into = interner.intern("into");
+
+        // `T = Var(1)` (primary, the receiver slot), `U = Var(2)` (the return).
+        let (var_t, var_u) = (TypeVarId(1), TypeVarId(2));
+        let mut methods = TraitMethodTable::new();
+        methods.insert_for_test(
+            convert,
+            TraitMethodSig {
+                name: into,
+                name_span: span(),
+                params: vec![Ty::Var(var_t)],
+                ret: Ty::Var(var_u),
+                primary_var: Some(var_t),
+                type_param_vars: vec![var_t, var_u],
+                recv_param_span: span(),
+            },
+        );
+
+        let mut table = ProjectCoherenceTable::new();
+        let impl_id = interner.alloc_impl(ImplData {
+            trait_id: convert,
+            ty: celsius,
+            span: span(),
+        });
+        table.rows.insert((convert, celsius), impl_id);
+        table.impl_type_args.insert(
+            (convert, celsius),
+            vec![Ty::nominal(celsius, Vec::new()), Ty::nominal(fahrenheit, Vec::new())],
+        );
+
+        // `c.into()` on a `Celsius` receiver: arity 1 (just the receiver). It
+        // resolves through `Convert`, and the return `U` must bind to the impl's
+        // second type argument `Fahrenheit` — not the trait-internal `Var(2)`,
+        // and not the fail-soft `Unknown`.
+        let resolution = resolve_method_call(
+            &Ty::nominal(celsius, Vec::new()),
+            into,
+            1,
+            &table,
+            &methods,
+            &[],
+        );
+        let MethodResolution::Resolved { trait_id, ret, .. } = resolution else {
+            panic!("expected a resolved method, got a non-resolved outcome");
+        };
+        assert_eq!(trait_id, convert);
+        assert_eq!(
+            ret,
+            Ty::nominal(fahrenheit, Vec::new()),
+            "the non-primary return parameter `U` must bind to the impl's `Fahrenheit`"
+        );
     }
 
     #[test]

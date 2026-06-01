@@ -1,0 +1,28 @@
+# page: /src/SecondParam.ck
+
+mod SecondParam
+
+trait Convert<T, U> {
+  fn convert(other: U, c: T) -> U
+}
+
+record Celsius { degrees: Int }
+
+record Fahrenheit { degrees: Int }
+
+impl Convert<Celsius, Fahrenheit> {
+  fn convert(other: Fahrenheit, c: Celsius) -> Fahrenheit { other }
+}
+
+fn check(c: Celsius, f: Fahrenheit) -> String {
+  c.convert(f)
+}
+
+# trap
+
+E0703: 15, 46
+
+# expected: diagnostics
+
+error[E0703]: trailing expression of `-> String` body cannot have type `Fahrenheit` [file=/src/SecondParam.ck bytes=297..316]
+  note: declared return here [file=/src/SecondParam.ck bytes=291..297]
