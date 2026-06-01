@@ -213,9 +213,18 @@ pub(crate) fn resolve_method_call(
     let mut matches: Vec<(TraitId, Ty)> = candidate_traits
         .into_iter()
         .filter_map(|trait_id| {
-            trait_methods
-                .lookup(trait_id, name, arity)
-                .map(|sig| (trait_id, sig.ret.clone()))
+            trait_methods.lookup(trait_id, name, arity).map(|sig| {
+                // Bind the trait's primary type parameter to the receiver type:
+                // a method declared `-> T` returns the receiver's own type, so
+                // `c.duplicate()` on a `Cat` types `Cat`, not the fail-soft
+                // `Unknown` (TY5's return-type-parameter substitution). A return
+                // naming no type parameter (`-> String`) has no `Var` to rewrite.
+                let ret = match sig.primary_var {
+                    Some(var) => crate::instantiate::subst_var(&sig.ret, var, recv_ty),
+                    None => sig.ret.clone(),
+                };
+                (trait_id, ret)
+            })
         })
         .collect();
 

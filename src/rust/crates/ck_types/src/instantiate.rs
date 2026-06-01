@@ -357,6 +357,15 @@ pub struct Conflict {
     pub b_origin: BindingOrigin,
 }
 
+/// Substitute every `Ty::Var(var)` in `ty` with `with`, leaving all other
+/// variables in place. The method-call resolver (`TY5`) uses this to bind a
+/// trait method's return-type parameter (`-> T`, lifted to the trait's primary
+/// [`Ty::Var`]) to the receiver's concrete type, so `c.duplicate()` on a `Cat`
+/// types as `Cat` rather than the fail-soft `Unknown`.
+pub(crate) fn subst_var(ty: &Ty, var: TypeVarId, with: &Ty) -> Ty {
+    rewrite(ty, &|v| (v == var).then(|| with.clone()))
+}
+
 /// Rewrite `ty` by mapping each `Ty::Var(v)` through `f`. `None` leaves the
 /// `Var` in place; `Some(t)` replaces it. Composite types are rebuilt through
 /// `Ty::nominal` / `Ty::func` / `Ty::union` so the absorbing-`Unknown` and

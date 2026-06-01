@@ -13,25 +13,27 @@
 //! whose parameter list has `args.len() + 1` entries (the receiver plus the
 //! call's explicit arguments).
 //!
-//! **v0 scope.** Parameter and return types are lifted with an **empty**
-//! generic-binder map: a method type that names the trait's own type parameter
-//! (`fn show(t: T) -> T`) lifts that position to [`Ty::Unknown`] rather than a
-//! `Var`. The candidate filter only consults the parameter **count**, and the
-//! gating fixtures return concrete types (`String`), so this is exact for them;
-//! return-type-parameter substitution (`-> T` → the receiver type) is deferred
-//! with the rest of the generic-method machinery (see the `TY5` "deferred"
-//! note).
+//! **Primary-type-parameter binding.** Parameter and return types lift against
+//! a one-entry generic-binder map for the trait's **primary** type parameter
+//! (the `T` in `trait Show<T>`): a method type naming it (`fn duplicate(t: T)
+//! -> T`) lifts that position to a [`Ty::Var`], and the resolver substitutes the
+//! receiver's type for it at the call site — so `c.duplicate()` on a `Cat` types
+//! `Cat`, not `Unknown`. Only the first type parameter is bound, because the
+//! coherence table keys on the implementing type (the first type argument), so
+//! that is the parameter the receiver pins; a method naming a *second* type
+//! parameter lifts it to [`Ty::Unknown`] (sound fail-soft). The candidate filter
+//! itself still consults only the parameter **count**.
 
 use std::collections::HashMap;
 
 use ck_hir::{Interner, ItemRef, Symbol, TraitId};
 use ck_resolve::ProjectModuleTable;
 use ck_span::Span;
-use ck_syntax::{DeclHead, NameToken, child_nodes};
+use ck_syntax::{DeclHead, NameToken, TypeParam, child_nodes};
 
-use crate::Ty;
-use crate::lift::lift_type_ref;
+use crate::lift::{GenericParam, lift_type_ref};
 use crate::signature::ParsedModule;
+use crate::{Ty, TypeVarId};
 
 /// One trait method's lifted signature: its name (and the name's source span,
 /// for `E0728` / `E0729`), its parameter types in order, and its return type.
@@ -45,10 +47,19 @@ pub struct TraitMethodSig {
     /// other declaration tables and any future "declared here" secondary label.
     pub name_span: Span,
     /// The method's parameter types, in source order. Its length is the arity
-    /// the call's `args.len() + 1` must equal.
+    /// the call's `args.len() + 1` must equal. A position naming the trait's
+    /// primary type parameter is a [`Ty::Var`]\([`primary_var`](Self::primary_var)).
     pub params: Vec<Ty>,
-    /// The method's declared return type (`Unit` if it omits `-> Ret`).
+    /// The method's declared return type (`Unit` if it omits `-> Ret`). A `-> T`
+    /// naming the trait's primary type parameter lifts to a [`Ty::Var`]; the
+    /// resolver substitutes the receiver's type for it at the call site (`TY5`'s
+    /// return-type-parameter binding), so `c.duplicate()` on a `Cat` types `Cat`.
     pub ret: Ty,
+    /// The trait's primary type parameter (the `T` in `trait Show<T>`), as the
+    /// [`Ty::Var`] [`params`](Self::params) / [`ret`](Self::ret) lift it to —
+    /// `None` for a trait with no type parameter (a field-only or `<>` trait).
+    /// The method-call resolver substitutes the receiver's type for this var.
+    pub primary_var: Option<TypeVarId>,
 }
 
 /// The project-global trait-method cache: the method-signature list of every
@@ -108,6 +119,12 @@ pub fn build_trait_methods<'a>(
     interner: &mut Interner,
 ) -> TraitMethodTable {
     let mut table = TraitMethodTable::new();
+    // A monotonic counter for the type-variable ids the trait's primary type
+    // parameter lifts to. The ids are local to this table — a method sig's
+    // `Ty::Var` only appears in its own trait's signatures and is substituted
+    // away by the resolver before it reaches the body type-world — so they
+    // never need to agree with the per-fn vars the signature pass allocates.
+    let mut next_var = 0u32;
     for page in pages {
         let Some(scope) = project.scope(page.module) else {
             continue;
@@ -120,9 +137,15 @@ pub fn build_trait_methods<'a>(
                 let Some(trait_id) = lookup_trait(name_tok, page.src, scope, interner) else {
                     continue;
                 };
+                // Bind the trait's primary type parameter (`T` in `Show<T>`) to
+                // a fresh var so a method's `-> T` lifts to `Ty::Var` rather
+                // than `Unknown`; the resolver substitutes the receiver type.
+                let primary = primary_type_param(trait_decl, page.src, interner, &mut next_var);
+                let generics: &[GenericParam] = primary.as_slice();
+                let primary_var = primary.first().map(|p| p.var);
                 let sigs: Vec<TraitMethodSig> = trait_decl
                     .methods()
-                    .filter_map(|m| lift_method(m, page.src, scope, interner))
+                    .filter_map(|m| lift_method(m, page.src, scope, interner, generics, primary_var))
                     .collect();
                 // A field-only trait yields an empty list; record it anyway so a
                 // later lookup short-circuits without re-deciding "seen or not".
@@ -134,28 +157,64 @@ pub fn build_trait_methods<'a>(
 }
 
 /// Lift one trait-method `FnDecl` (a `TraitMethod` node projected as a
-/// [`ck_syntax::FnDecl`]) into a [`TraitMethodSig`]. The parameter and return
-/// types lift with an empty generic-binder map (see the module note). A method
-/// missing its name token is skipped — the parser already recovered it.
+/// [`ck_syntax::FnDecl`]) into a [`TraitMethodSig`]. Parameter and return types
+/// lift against `generics` — the one-entry map binding the trait's primary type
+/// parameter — so a `-> T` (or a `t: T` receiver) lifts to its [`Ty::Var`]; any
+/// other type-parameter name falls through to `Unknown` (see the module note).
+/// A method missing its name token is skipped — the parser already recovered it.
 fn lift_method(
     method: ck_syntax::FnDecl<'_>,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut Interner,
+    generics: &[GenericParam],
+    primary_var: Option<TypeVarId>,
 ) -> Option<TraitMethodSig> {
     let name_tok = method.name()?;
     let name = interner.intern(name_tok.text(src));
     let params: Vec<Ty> = method
         .params()
-        .map(|p| lift_type_ref(p.ty(), src, scope, interner, &[]))
+        .map(|p| lift_type_ref(p.ty(), src, scope, interner, generics))
         .collect();
-    let ret = lift_type_ref(method.return_type(), src, scope, interner, &[]);
+    let ret = lift_type_ref(method.return_type(), src, scope, interner, generics);
     Some(TraitMethodSig {
         name,
         name_span: name_tok.span,
         params,
         ret,
+        primary_var,
     })
+}
+
+/// The trait's **primary type parameter** as a one-entry [`GenericParam`] map
+/// (or empty for a trait with none): the first bare binder of `trait Tr<…>`
+/// (`T` in `Show<T>`), skipping value parameters (`size: Size`). A fresh
+/// [`TypeVarId`] is drawn from `next_var` so a method's `-> T` lifts to a
+/// `Ty::Var` the resolver later binds to the receiver's type. Only the *first*
+/// type parameter is bound — the coherence table keys on the implementing type
+/// (the first type argument), so that is the one the receiver pins; a method
+/// naming a second type parameter stays `Unknown` (sound fail-soft).
+fn primary_type_param(
+    trait_decl: ck_syntax::TraitDecl<'_>,
+    src: &str,
+    interner: &mut Interner,
+    next_var: &mut u32,
+) -> Vec<GenericParam> {
+    let Some(param) = trait_decl
+        .generic_params()
+        .into_iter()
+        .find(|p: &TypeParam<'_>| p.annotation().is_none())
+    else {
+        return Vec::new();
+    };
+    let tok = param.name();
+    let var = TypeVarId(*next_var);
+    *next_var += 1;
+    vec![GenericParam {
+        name: interner.intern(tok.text(src)),
+        var,
+        decl_span: tok.span,
+    }]
 }
 
 /// Resolve a trait-name token to its [`TraitId`] via module scope. `None` for a
@@ -201,6 +260,7 @@ mod tests {
                 name_span: span(),
                 params: vec![Ty::Unknown],
                 ret: Ty::String,
+                primary_var: None,
             }],
         );
 
@@ -213,5 +273,61 @@ mod tests {
         // Unknown method name → no match.
         let beep = interner.intern("beep");
         assert!(table.lookup(show, beep, 1).is_none());
+    }
+
+    #[test]
+    fn return_type_parameter_binds_to_the_receiver() {
+        use crate::coherence::ProjectCoherenceTable;
+        use crate::method_call::{MethodResolution, resolve_method_call};
+        use crate::predicate::{Predicate, PredicateBound};
+
+        let mut interner = Interner::new();
+        let clone_name = interner.intern("Clone");
+        let clone = interner.alloc_trait(TraitData {
+            name: clone_name,
+            span: span(),
+        });
+        let duplicate = interner.intern("duplicate");
+
+        // `trait Clone<T> { fn duplicate(t: T) -> T }`: the primary type
+        // parameter is `Ty::Var(7)`, and the method both takes and returns it.
+        let primary = TypeVarId(7);
+        let mut table = TraitMethodTable::new();
+        table.methods.insert(
+            clone,
+            vec![TraitMethodSig {
+                name: duplicate,
+                name_span: span(),
+                params: vec![Ty::Var(primary)],
+                ret: Ty::Var(primary),
+                primary_var: Some(primary),
+            }],
+        );
+
+        // A receiver `Ty::Var(99)` bound by `where R is Clone` — the symbolic
+        // path, so no coherence row is consulted.
+        let receiver = TypeVarId(99);
+        let predicates = vec![Predicate {
+            var: receiver,
+            constrained_name: interner.intern("R"),
+            bound: PredicateBound::Trait(clone),
+            span: span(),
+        }];
+        let resolution = resolve_method_call(
+            &Ty::Var(receiver),
+            duplicate,
+            1,
+            &ProjectCoherenceTable::new(),
+            &table,
+            &predicates,
+        );
+
+        // `-> T` must come back as the *receiver's* type (`Var(99)`), not the
+        // trait's internal `Var(7)` and not the fail-soft `Unknown`.
+        let MethodResolution::Resolved { trait_id, ret } = resolution else {
+            panic!("expected a resolved method");
+        };
+        assert_eq!(trait_id, clone);
+        assert_eq!(ret, Ty::Var(receiver));
     }
 }

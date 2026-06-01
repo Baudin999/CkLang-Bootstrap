@@ -212,6 +212,17 @@ impl<'a> TraitDecl<'a> {
             .filter(|n| n.kind == SyntaxKind::TraitMethod)
             .map(FnDecl)
     }
+
+    /// The trait's own generic parameters, in source order (`<T>` in
+    /// `trait Show<T>`). A bare binder is a type parameter, an annotated one a
+    /// value parameter — the same `<T, size: Size>` split every type
+    /// declaration's `generic_params()` reads. The method-call sugar slice
+    /// (`TY5`) reads these to bind a method's return-type parameter (`-> T`) to
+    /// the receiver's type at a call site.
+    #[must_use]
+    pub fn generic_params(&self) -> Vec<crate::TypeParam<'a>> {
+        crate::generic_params(self.0)
+    }
 }
 
 /// One `name: TypeExpr` field slot — a [`SyntaxKind::RecordField`]. The **one**
