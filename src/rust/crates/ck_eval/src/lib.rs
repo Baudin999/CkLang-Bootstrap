@@ -166,10 +166,15 @@ impl Walker<'_, '_> {
             // (`r.f`) is likewise deferred — record values do not exist at R1.
             // List literals are a collection-runtime concern (no `List` value
             // exists at R1), so they evaluate to `Unit` alongside the others.
+            // Record construction (`R { … }`) and `with` are typed at TY6 but
+            // carry no R1 runtime value (record values do not exist at R1),
+            // so they evaluate to `Unit` alongside the other deferred forms.
             ExprKind::Ref(_)
             | ExprKind::FieldAccess { .. }
             | ExprKind::MethodCall { .. }
             | ExprKind::List { .. }
+            | ExprKind::Record { .. }
+            | ExprKind::With { .. }
             | ExprKind::Unsupported => Ok(Value::Unit),
         }
     }

@@ -1,6 +1,13 @@
 # TY6 — Construction & projection
 
-**Status:** ⬜ design locked; not started. Depends on [TY4](TY4-constraints-and-coherence.md) (`record.field` is the same dispatch path; trait-field overlap rule lives there). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [records.md](../../records.md) (Construction completeness; `with`-override; `with`-from-a-value projection).
+**Status:** ✅ landed (2026-06-01). Depends on [TY4](TY4-constraints-and-coherence.md) (`record.field` is the same dispatch path; trait-field overlap rule lives there). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs) — the construction surface lives in `construct.rs`, the shared field-name lookup in `field_access.rs`. Design keystone: [records.md](../../records.md) (Construction completeness; `with`-override; `with`-from-a-value projection).
+
+**Codes as landed (reconciled 2026-06-01).** This spec was drafted before the L1 list-literal slice claimed `E0713` (empty-list-needs-pin), `E0714` (heterogeneous list), and `E0715` (list over-capacity). Two draft numbers here are therefore stale and were remapped — the [diagnostics registry](../08-diagnostics.md) is canonical:
+
+- the draft **E0705 unannotated empty literal** already shipped as **E0713** in L1 — TY6 adds no empty-literal code;
+- the draft **E0715 unknown field** (in a literal / `with`-brace) is unified with the field-read unknown-field code into the one **E0718 unknown field** — they ask the same question ("does this record declare field `f`?"), exactly as [Design · the field-name resolution is a typed lookup](#the-field-name-resolution-is-a-typed-lookup) argues. **E0702** (value-type mismatch), **E0716** (missing field), **E0717** (projection source missing field), and **E0726** (anonymous record cannot synthesize) land as drafted.
+
+Wherever the prose below says "E0715 unknown field" read **E0718**, and wherever it says "E0705" read **E0713 (already shipped, L1)**. Record-field **defaults** (`= expr`) are deferred: the parser does not yet accept them, so every declared field is required and the actor-`state` default-fill path is not exercised — both land when the front-end grows field defaults.
 
 TY6 types the construction surface. Three things land here: the **completeness** check on a `Record { field: value, … }` literal; the **override** form `r with { field: value }`; and the **projection** form `Public {} with wide` — the one place CkLang reads fields *across* two record shapes despite the [no-width-subtyping](type-representation.md#the-assignability-relation) rule.
 

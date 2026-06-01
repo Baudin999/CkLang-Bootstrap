@@ -1,0 +1,18 @@
+# page: /src/RecordLiteralMissing.ck
+
+mod RecordLiteralMissing
+
+record Counter { count: Int, name: String }
+
+fn make() -> Counter {
+  Counter { count: 0 }
+}
+
+# trap
+
+E0716: 6, 3
+
+# expected: diagnostics
+
+error[E0716]: missing field `name` in `Counter` literal [file=/src/RecordLiteralMissing.ck bytes=96..116]
+  note: field declared here [file=/src/RecordLiteralMissing.ck bytes=55..59]

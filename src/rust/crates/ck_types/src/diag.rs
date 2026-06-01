@@ -337,6 +337,76 @@ pub fn e0727(field_name: &str, trait_name: &str, primary: Span, record_field: Sp
     .with_label(record_field, "record field declared here")
 }
 
+/// **E0716** — a record literal omits a declared field that has no default and
+/// no other source (`TY6`). **One event per missing field** (the collection
+/// layer; the reporting layer merges them per literal —
+/// `docs/impl/type-system/TY6-construction-and-projection.md`). Primary on the
+/// literal as a whole, secondary "field declared here" on the omitted field's
+/// declaration.
+#[must_use]
+pub fn e0716(record: &str, field: &str, primary: Span, field_decl: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0716",
+        format!("missing field `{field}` in `{record}` literal"),
+        primary,
+    )
+    .with_label(field_decl, "field declared here")
+}
+
+/// **E0717** — a `with`-projection's source value does not carry a field the
+/// target record declares (and the left literal did not supply). **One event
+/// per missing field** (collection layer). Primary on the projection expression
+/// as a whole — the source has no slot to point at — naming both record types
+/// and the specific field; secondary "field declared here" on the target's
+/// field declaration (`TY6`).
+#[must_use]
+pub fn e0717(target: &str, source: &str, field: &str, primary: Span, field_decl: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0717",
+        format!(
+            "projection source `{source}` has no field `{field}` required by target `{target}`"
+        ),
+        primary,
+    )
+    .with_label(field_decl, "field declared here")
+}
+
+/// **E0718** — a field name is not declared on the type it is read or
+/// constructed against. The one **unknown-field** code, shared across the
+/// field-read `r.f`, the record literal `R { bad: … }`, and the `with`-brace
+/// `… with { bad: … }` — they ask the same question, "does this record declare
+/// field `f`?" (`TY6`; unified 2026-06-01 because the doc's draft E0715 was
+/// already claimed by L1 list over-capacity). Single span on the offending
+/// field-name slot, naming the field and the type.
+#[must_use]
+pub fn e0718(field: &str, ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
+    Diagnostic::error(
+        "E0718",
+        format!(
+            "no field `{field}` on type `{ty}`",
+            ty = render_ty(ty, interner),
+        ),
+        primary,
+    )
+}
+
+/// **E0726** — an anonymous record brace `{ f: v, … }` appears in a synthesis
+/// position. The brace is a scope-local tag value with no type of its own; it
+/// is valid **only** on the right of a `with` and cannot escape
+/// (`docs/impl/type-system/TY6-construction-and-projection.md` —
+/// "we cannot return an anonymous record"). Single span on the brace, naming
+/// the two legal forms.
+#[must_use]
+pub fn e0726(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0726",
+        "an anonymous record `{ … }` has no type of its own — it is valid only on the right \
+         of `with`; name a record type (`R { … }`) or project with `Target { … } with source`"
+            .to_owned(),
+        primary,
+    )
+}
+
 /// **E0708** — turbofish arity does not match the callee's generic-parameter
 /// list. Primary on the turbofish, secondary on the callee's `<…>` declaration.
 #[must_use]

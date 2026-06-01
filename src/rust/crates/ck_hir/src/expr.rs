@@ -161,6 +161,35 @@ pub enum ExprKind {
         /// The non-receiver argument expressions, in source order.
         args: Vec<ExprId>,
     },
+    /// A record-construction literal — `R { f₁: e₁, … }` (named), the
+    /// projection-target shell `Q {}` (left of a `with`), or the anonymous
+    /// brace `{ f: v }` (right of a `with`, a scope-local tag value that has
+    /// no synthesizable type and cannot escape — `docs/impl/type-system/TY6-construction-and-projection.md`).
+    /// `ty` carries the resolved base type when a head path is present
+    /// (`Resolution::Item(ItemRef::Type)` / `Resolution::Variant`); it is
+    /// `None` for the anonymous brace form, which the type stage accepts only
+    /// as a `with` operand and otherwise rejects (E0726). Fields are in source
+    /// order; *which* field each names, completeness, and value typing are the
+    /// type stage's job (`TY6`), not lowering's.
+    Record {
+        /// The resolved base type, or `None` for the anonymous-record brace.
+        ty: Option<Resolution>,
+        /// The field initializers, in source order.
+        fields: Vec<FieldInit>,
+    },
+    /// `base with value` — record copy-override (`r with { f: v }`) or
+    /// projection (`Q {} with src`). The two forms and the override /
+    /// projection / anonymous-source typing rules are routed by the operand
+    /// shapes at the type stage (`TY6`); lowering records only the two
+    /// operands (`docs/records.md` — Update / Projection).
+    With {
+        /// The left operand: the override target value, or the projection
+        /// target shell (`Q {}`, a [`Self::Record`] with a head `ty`).
+        base: ExprId,
+        /// The right operand: the override / anonymous-projection brace (a
+        /// headless [`Self::Record`]) or the projection source value.
+        value: ExprId,
+    },
     /// A `[ … ]` list literal (`[1, 2, 3]`, `[]::<Int, 12>`). Carries only the
     /// element expressions; the element-type / size-bound pin
     /// (`::<Int, 12>`) is read off the CST at synth time, exactly as the
@@ -184,6 +213,21 @@ pub enum ExprKind {
     /// A surface form not yet lowered. Still spanned, so the projection holds
     /// and nothing is silently dropped; a later slice replaces it.
     Unsupported,
+}
+
+/// One `name: value` field initializer inside an [`ExprKind::Record`] literal.
+/// Carries the interned field name, the name token's own [`Span`] (the
+/// diagnostic target when the name is not a field of the constructed type —
+/// `E0718`), and the value expression's [`ExprId`]. Not arena-indexed: only
+/// expressions carry an id; a field refers to its value by id.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FieldInit {
+    /// The field's interned name (`f` in `f: v`).
+    pub name: Symbol,
+    /// The source span of the field-name identifier — the `E0718` target.
+    pub name_span: Span,
+    /// The field's value expression.
+    pub value: ExprId,
 }
 
 /// One statement inside a [`ExprKind::Block`]. Statements are not arena-indexed

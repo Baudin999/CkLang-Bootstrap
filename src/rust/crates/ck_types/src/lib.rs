@@ -37,6 +37,7 @@ mod check;
 mod check_lit;
 mod check_util;
 mod coherence;
+mod construct;
 mod diag;
 mod field_access;
 mod fields;

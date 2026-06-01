@@ -172,8 +172,9 @@ pub(crate) struct Walker<'a> {
     /// "declares method `f` at arity `n`" to pick the trait `r.f(…)` sugars to.
     pub(crate) trait_methods: &'a TraitMethodTable,
     /// The project-global field-type cache (`TY4c`); a `record.field` access
-    /// reads it via [`crate::field_access`].
-    field_types: &'a FieldTypeTable,
+    /// reads it via [`crate::field_access`] and TY6 construction via
+    /// [`crate::construct`].
+    pub(crate) field_types: &'a FieldTypeTable,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
     pub(crate) scope: &'a ck_hir::ModuleScope,
@@ -230,6 +231,16 @@ impl Walker<'_> {
         ty
     }
 
+    /// Record `ty` as the side-table entry for `id` **without** walking it. Used
+    /// by TY6 construction for the brace / projection-shell [`ExprKind::Record`]
+    /// nodes a `with` types directly against its target (rather than through
+    /// [`Self::synth`], which would fire E0726 / a spurious completeness check):
+    /// the node still needs a total side-table entry, so its checked-against type
+    /// is recorded here.
+    pub(crate) fn record_type(&mut self, id: ExprId, ty: Ty) {
+        self.results.types.insert(id, ty);
+    }
+
     /// Synth-then-tie: at every declared boundary (the body's `-> Ret`, an
     /// argument vs. parameter, a `let` annotation) the walk synthesizes the
     /// expression's type and asserts `assignable(synth, expected)` — the
@@ -279,18 +290,7 @@ impl Walker<'_> {
             ExprKind::FieldAccess {
                 receiver,
                 field_name,
-            } => {
-                // Synth the receiver (totality), then resolve the field (`TY4c`).
-                let recv_ty = self.synth(*receiver);
-                crate::field_access::field_type_of(
-                    &recv_ty,
-                    *field_name,
-                    self.scope,
-                    self.field_types,
-                    self.caller_predicates,
-                    self.interner,
-                )
-            }
+            } => crate::field_access::synth_field_access(self, *receiver, *field_name, expr.span),
             ExprKind::MethodCall {
                 receiver,
                 method,
@@ -313,6 +313,17 @@ impl Walker<'_> {
                 )
             }
             ExprKind::List { elements } => self.synth_list_at(elements, expr.span),
+            // TY6: record construction and `with` (override / projection). The
+            // operand-shape routing and the construction diagnostics live in
+            // `construct`, keeping this file under the R3 cap. `*ty` copies the
+            // `Option<Resolution>`; `fields` borrows the body arena (lifetime
+            // `'a`, independent of `&mut self`).
+            ExprKind::Record { ty, fields } => {
+                crate::construct::synth_record(self, *ty, fields, expr.span)
+            }
+            ExprKind::With { base, value } => {
+                crate::construct::synth_with(self, *base, *value, expr.span)
+            }
             ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail),
             ExprKind::Unsupported => Ty::Unknown,
         }

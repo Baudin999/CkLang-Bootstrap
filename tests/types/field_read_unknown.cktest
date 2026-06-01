@@ -1,0 +1,17 @@
+# page: /src/FieldReadUnknown.ck
+
+mod FieldReadUnknown
+
+record Counter { count: Int }
+
+fn read(c: Counter) -> Int {
+  c.missing
+}
+
+# trap
+
+E0718: 6, 3
+
+# expected: diagnostics
+
+error[E0718]: no field `missing` on type `Counter` [file=/src/FieldReadUnknown.ck bytes=84..93]

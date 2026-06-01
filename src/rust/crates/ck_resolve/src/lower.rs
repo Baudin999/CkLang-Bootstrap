@@ -18,13 +18,13 @@
 //! span; lowering looks each up and hangs it on the `Ref` node.
 
 use ck_hir::{
-    BinOp, Body, BodyBuilder, ExprId, ExprKind, Interner, Lit, LocalId, Resolution, Stmt, StmtKind,
-    UnOp,
+    BinOp, Body, BodyBuilder, ExprId, ExprKind, FieldInit, Interner, Lit, LocalId, Resolution,
+    Stmt, StmtKind, UnOp,
 };
 use ck_span::Span;
 use ck_syntax::{
-    CallExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, Pat, PathExpr, SyntaxChild,
-    SyntaxKind, SyntaxNode, child_nodes, classify_pat,
+    CallExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, Pat, PathExpr, RecordExpr,
+    RecordExprField, SyntaxChild, SyntaxKind, SyntaxNode, WithExpr, child_nodes, classify_pat,
 };
 
 use crate::bodies::ResolvedBody;
@@ -83,6 +83,8 @@ impl Lowering<'_> {
             SyntaxKind::BinaryExpr => self.lower_binary(node, span),
             SyntaxKind::UnaryExpr => self.lower_unary(node, span),
             SyntaxKind::ListExpr => self.lower_list(node, span),
+            SyntaxKind::RecordExpr => self.lower_record(node, span),
+            SyntaxKind::WithExpr => self.lower_with(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
             // A grouping node carries no meaning of its own — unwrap one level.
             SyntaxKind::ParenExpr => match ParenExpr::from_node(node).and_then(|p| p.inner()) {
@@ -236,6 +238,62 @@ impl Lowering<'_> {
             None => Vec::new(),
         };
         self.builder.alloc(ExprKind::List { elements }, span)
+    }
+
+    /// Lower a `RecordExpr` to [`ExprKind::Record`]. The head [`PathExpr`]
+    /// (when present) supplies the base type's resolution via [`Self::lookup_ref`]
+    /// — the same head-span keyed lookup ordinary path references use; the
+    /// anonymous brace form (the right of a `with`) has no head and lowers with
+    /// `ty: None`. Each field lowers its value recursively; *which* field the
+    /// name binds, completeness, and value typing are the type stage's job
+    /// (`TY6`). The optional `::<…>` turbofish stays on the CST for that stage.
+    fn lower_record(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let record = RecordExpr::from_node(node);
+        let ty = record.and_then(|r| r.head()).map(|head| self.lookup_ref(head));
+        let fields: Vec<FieldInit> = match record {
+            Some(r) => r
+                .fields()
+                .filter_map(|f| self.lower_record_field(f))
+                .collect(),
+            None => Vec::new(),
+        };
+        self.builder.alloc(ExprKind::Record { ty, fields }, span)
+    }
+
+    /// Lower one `RecordExprField` (`name: value`) to a [`FieldInit`], interning
+    /// the field name and recursively lowering the value. A field missing its
+    /// name (parser-recovered) is dropped; a field missing its value keeps a
+    /// spanned `Unsupported` value so the projection invariant holds.
+    fn lower_record_field(&mut self, field: RecordExprField<'_>) -> Option<FieldInit> {
+        let name_tok = field.name()?;
+        let name = self.interner.intern(name_tok.text(self.src));
+        let value = match field.value() {
+            Some(v) => self.lower_expr(v),
+            None => self.builder.alloc(ExprKind::Unsupported, name_tok.span),
+        };
+        Some(FieldInit {
+            name,
+            name_span: name_tok.span,
+            value,
+        })
+    }
+
+    /// Lower a `WithExpr` to [`ExprKind::With`], lowering the two operands in
+    /// source order (left then right) before allocating the parent — the
+    /// override / projection routing is the type stage's job (`TY6`). A missing
+    /// operand (parser-recovered) keeps a spanned `Unsupported` so the tree
+    /// stays total.
+    fn lower_with(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let with = WithExpr::from_node(node);
+        let base = match with.and_then(|w| w.base()) {
+            Some(b) => self.lower_expr(b),
+            None => self.builder.alloc(ExprKind::Unsupported, span),
+        };
+        let value = match with.and_then(|w| w.value()) {
+            Some(v) => self.lower_expr(v),
+            None => self.builder.alloc(ExprKind::Unsupported, span),
+        };
+        self.builder.alloc(ExprKind::With { base, value }, span)
     }
 
     fn lower_block(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
@@ -604,6 +662,78 @@ mod tests {
             body.expr(receiver).kind,
             ExprKind::Ref(Resolution::Local(LocalId(0))),
             "receiver lowers to a Ref to the param local",
+        );
+    }
+
+    #[test]
+    fn lowers_record_literal() {
+        // `Point { x: 1, y: 2 }` lowers to `ExprKind::Record`: the head resolves
+        // to the record type, and the two field initializers carry interned
+        // names and literal values in source order.
+        let (body, interner) = lower_first_fn_with_interner(
+            "mod M\nrecord Point { x: Int, y: Int }\nfn f() -> Int { Point { x: 1, y: 2 } }\n",
+        );
+        let (_, tail) = root_block(&body);
+        let ExprKind::Record { ty, fields } = &body.expr(tail.expect("trailing record")).kind else {
+            panic!("expected a Record, got {:?}", body.expr(tail.unwrap()).kind);
+        };
+        assert!(
+            matches!(ty, Some(Resolution::Item(ItemRef::Type(_)))),
+            "head resolves to the record type, got {ty:?}",
+        );
+        assert_eq!(fields.len(), 2);
+        assert_eq!(interner.resolve(fields[0].name), "x");
+        assert_eq!(interner.resolve(fields[1].name), "y");
+        assert_eq!(body.expr(fields[0].value).kind, ExprKind::Lit(Lit::Int));
+    }
+
+    #[test]
+    fn lowers_with_override() {
+        // `p with { x: 3 }` lowers to `ExprKind::With`: the base is a Ref to the
+        // local `p`, the value is a headless (anonymous) Record holding `x: 3`.
+        let body = lower_first_fn(
+            "mod M\nrecord Point { x: Int }\nfn f(p: Point) -> Point { p with { x: 3 } }\n",
+        );
+        let (_, tail) = root_block(&body);
+        let ExprKind::With { base, value } = body.expr(tail.expect("trailing with")).kind else {
+            panic!("expected a With, got {:?}", body.expr(tail.unwrap()).kind);
+        };
+        assert_eq!(
+            body.expr(base).kind,
+            ExprKind::Ref(Resolution::Local(LocalId(0))),
+            "base is the param local",
+        );
+        let ExprKind::Record { ty, fields } = &body.expr(value).kind else {
+            panic!("with value should be an anonymous Record");
+        };
+        assert!(ty.is_none(), "anonymous brace has no head type");
+        assert_eq!(fields.len(), 1);
+    }
+
+    #[test]
+    fn lowers_with_projection() {
+        // `Public {} with wide` lowers to `ExprKind::With`: the base is the
+        // projection-target shell `Public {}` (a head Record with no fields),
+        // the value is a Ref to the source local `wide`.
+        let body = lower_first_fn(
+            "mod M\nrecord Public { id: Int }\nrecord Wide { id: Int, extra: Int }\n\
+             fn f(wide: Wide) -> Public { Public {} with wide }\n",
+        );
+        let (_, tail) = root_block(&body);
+        let ExprKind::With { base, value } = body.expr(tail.expect("trailing with")).kind else {
+            panic!("expected a With, got {:?}", body.expr(tail.unwrap()).kind);
+        };
+        let ExprKind::Record { ty, fields } = &body.expr(base).kind else {
+            panic!("projection base should be a head Record shell");
+        };
+        assert!(
+            matches!(ty, Some(Resolution::Item(ItemRef::Type(_)))),
+            "projection target resolves to the record type",
+        );
+        assert!(fields.is_empty(), "the `Public {{}}` shell supplies no fields");
+        assert!(
+            matches!(body.expr(value).kind, ExprKind::Ref(Resolution::Local(_))),
+            "projection source is the `wide` local",
         );
     }
 

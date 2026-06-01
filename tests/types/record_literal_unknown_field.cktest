@@ -1,0 +1,17 @@
+# page: /src/RecordLiteralUnknown.ck
+
+mod RecordLiteralUnknown
+
+record Counter { count: Int }
+
+fn make() -> Counter {
+  Counter { count: 0, weight: 1 }
+}
+
+# trap
+
+E0718: 6, 23
+
+# expected: diagnostics
+
+error[E0718]: no field `weight` on type `Counter` [file=/src/RecordLiteralUnknown.ck bytes=102..108]

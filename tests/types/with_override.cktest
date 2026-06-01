@@ -1,0 +1,13 @@
+# page: /src/WithOverride.ck
+
+mod WithOverride
+
+record Counter { count: Int }
+
+fn bump(original: Counter) -> Counter {
+  original with { count: 1 }
+}
+
+# expected: diagnostics
+
+(none)

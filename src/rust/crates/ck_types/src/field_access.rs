@@ -12,99 +12,158 @@
 //!   contributes (`e.hint` typed by `where E is Error`). The bound IS the
 //!   manifest information that makes the trait's field set visible.
 //!
-//! A field resolving to none of these is [`Ty::Unknown`] (fail-soft — the
-//! no-such-field diagnostic `E0718` is TY6's, not `TY4c`'s).
+//! A field resolving to none of these is reported as **E0718** (unknown field)
+//! by [`synth_field_access`], the body-walker entry — pairing a pure lookup
+//! ([`read_field`]) with a `&mut Walker` entry, the same split
+//! [`crate::method_call`] uses.
 
-use ck_hir::{FieldId, Interner, ItemRef, ModuleScope, Symbol, TraitId, TypeId};
+use ck_hir::{ExprId, FieldId, Interner, ItemRef, ModuleScope, Symbol, TraitId, TypeId};
+use ck_span::Span;
 
+use crate::check::Walker;
+use crate::diag::e0718;
 use crate::fields::FieldTypeTable;
 use crate::predicate::{Predicate, PredicateBound};
 use crate::{Ty, TypeVarId};
 
-/// Type a `receiver.field` access from the already-synthesized receiver type.
-/// Returns the field's lifted type, or [`Ty::Unknown`] when `field_name`
-/// resolves to no field reachable from `recv_ty`.
-#[must_use]
-pub(crate) fn field_type_of(
+/// Type a `receiver.field` read (`TY4c` read side; `TY6` owns the not-found
+/// diagnostic) and update the walker's side-table. Synthesizes the receiver,
+/// resolves the field via [`read_field`], and routes the [`FieldOutcome`]: a
+/// hit types the access; a [`Missing`](FieldOutcome::Missing) fires **E0718**
+/// (the receiver is a record / bound variable with no such field) and types
+/// `Unknown`; an [`Opaque`](FieldOutcome::Opaque) receiver fail-softs silently.
+/// A free function over `&mut Walker` so the body-walker file stays under the
+/// R3 cap, mirroring [`crate::method_call::synth_method_call`].
+pub(crate) fn synth_field_access(
+    cx: &mut Walker<'_>,
+    receiver: ExprId,
+    field_name: Symbol,
+    span: Span,
+) -> Ty {
+    let recv_ty = cx.synth(receiver);
+    match read_field(
+        &recv_ty,
+        field_name,
+        cx.scope,
+        cx.field_types,
+        cx.caller_predicates,
+        cx.interner,
+    ) {
+        FieldOutcome::Found(ty) => ty,
+        FieldOutcome::Missing => {
+            let name = cx.interner.resolve(field_name).to_owned();
+            cx.diagnostics
+                .push(e0718(&name, &recv_ty, span, cx.interner));
+            Ty::Unknown
+        }
+        FieldOutcome::Opaque => Ty::Unknown,
+    }
+}
+
+/// The result of resolving a `receiver.field` read against the receiver's type.
+/// The walker routes it: [`Found`](FieldOutcome::Found) types the access;
+/// [`Missing`](FieldOutcome::Missing) fires **E0718** (the receiver is a record
+/// — or a bound type variable — but declares no such field);
+/// [`Opaque`](FieldOutcome::Opaque) fail-softs to [`Ty::Unknown`] with no
+/// diagnostic (the receiver shape carries no field surface to probe — an
+/// [`Ty::Unknown`], an unbound variable, a primitive, …).
+pub(crate) enum FieldOutcome {
+    Found(Ty),
+    Missing,
+    Opaque,
+}
+
+/// Resolve a `receiver.field` read from the already-synthesized receiver type
+/// (`TY4c` / `TY6`). Mirrors the two manifest-typed cases: a concrete record
+/// (own field, then a composed trait's contributed field) and a `where T is
+/// Trait`-bound type variable (the bound trait's field). Pure lookup — the
+/// walker emits the diagnostic from the returned [`FieldOutcome`].
+pub(crate) fn read_field(
     recv_ty: &Ty,
     field_name: Symbol,
     scope: &ModuleScope,
     field_types: &FieldTypeTable,
     caller_predicates: &[Predicate],
     interner: &Interner,
-) -> Ty {
+) -> FieldOutcome {
     match recv_ty {
-        Ty::Nominal { id, .. } => {
-            field_in_record(*id, field_name, scope, field_types, interner).unwrap_or(Ty::Unknown)
-        }
-        Ty::Var(var) => {
-            field_in_bound_traits(*var, field_name, caller_predicates, field_types, interner)
-                .unwrap_or(Ty::Unknown)
-        }
-        _ => Ty::Unknown,
+        Ty::Nominal { id, .. } => match record_field_id(*id, field_name, scope, interner) {
+            Some(fid) => FieldOutcome::Found(field_type_of_id(fid, field_types)),
+            None => FieldOutcome::Missing,
+        },
+        Ty::Var(var) => field_in_bound_traits(*var, field_name, caller_predicates, field_types, interner),
+        _ => FieldOutcome::Opaque,
     }
 }
 
-/// Resolve `name` against a concrete record `type_id`: its own body fields
-/// first, then the fields contributed by each trait it `composes` (resolved by
-/// head name against module scope).
-fn field_in_record(
+/// Resolve `name` to a [`FieldId`] against a concrete record `type_id`: its own
+/// body fields first, then the fields contributed by each trait it `composes`
+/// (resolved by head name against module scope). The one shared field-name
+/// lookup the construction surface (`TY6` record literal / `with`) and the read
+/// surface both call (`docs/impl/type-system/TY6-construction-and-projection.md`
+/// — "the field-name resolution is a typed lookup").
+pub(crate) fn record_field_id(
     type_id: TypeId,
     name: Symbol,
     scope: &ModuleScope,
-    field_types: &FieldTypeTable,
     interner: &Interner,
-) -> Option<Ty> {
-    if let Some(ty) = field_in_set(interner.record_fields(type_id), name, field_types, interner) {
-        return Some(ty);
+) -> Option<FieldId> {
+    if let Some(fid) = field_id_in_set(interner.record_fields(type_id), name, interner) {
+        return Some(fid);
     }
     for trait_sym in interner.composed_traits(type_id) {
         if let Some(trait_id) = resolve_trait_name(*trait_sym, scope)
-            && let Some(ty) =
-                field_in_set(interner.trait_fields(trait_id), name, field_types, interner)
+            && let Some(fid) = field_id_in_set(interner.trait_fields(trait_id), name, interner)
         {
-            return Some(ty);
+            return Some(fid);
         }
     }
     None
 }
 
+/// The lifted type of a resolved field id; [`Ty::Unknown`] (fail-soft) when the
+/// table has no entry (an unsupported type-shape lift — e.g. a generic record's
+/// own type parameter, which records do not yet allocate vars for).
+pub(crate) fn field_type_of_id(field_id: FieldId, field_types: &FieldTypeTable) -> Ty {
+    field_types.type_of(field_id).cloned().unwrap_or(Ty::Unknown)
+}
+
 /// Resolve `name` against the traits a symbolic `var` is bound to by the
-/// enclosing fn's `where`-clause — the `where E is Error { e.hint }` case.
+/// enclosing fn's `where`-clause — the `where E is Error { e.hint }` case. A
+/// hit is [`Found`](FieldOutcome::Found); a `var` with at least one trait bound
+/// but no matching field is [`Missing`](FieldOutcome::Missing) (E0718); a `var`
+/// with no bounds carries no field surface, so [`Opaque`](FieldOutcome::Opaque).
 fn field_in_bound_traits(
     var: TypeVarId,
     name: Symbol,
     caller_predicates: &[Predicate],
     field_types: &FieldTypeTable,
     interner: &Interner,
-) -> Option<Ty> {
+) -> FieldOutcome {
+    let mut had_bound = false;
     for pred in caller_predicates {
         if pred.var == var
             && let PredicateBound::Trait(trait_id) = pred.bound
-            && let Some(ty) =
-                field_in_set(interner.trait_fields(trait_id), name, field_types, interner)
         {
-            return Some(ty);
+            had_bound = true;
+            if let Some(fid) = field_id_in_set(interner.trait_fields(trait_id), name, interner) {
+                return FieldOutcome::Found(field_type_of_id(fid, field_types));
+            }
         }
     }
-    None
+    if had_bound {
+        FieldOutcome::Missing
+    } else {
+        FieldOutcome::Opaque
+    }
 }
 
-/// Find `name` in a field-id list and return its lifted type from the
-/// project-global [`FieldTypeTable`]. A collected field whose type the table has
-/// no entry for (an unsupported type-shape lift) reads `None`.
-fn field_in_set(
-    field_ids: &[FieldId],
-    name: Symbol,
-    field_types: &FieldTypeTable,
-    interner: &Interner,
-) -> Option<Ty> {
-    for field_id in field_ids {
-        if interner.field_data(*field_id).name == name {
-            return field_types.type_of(*field_id).cloned();
-        }
-    }
-    None
+/// Find `name` in a field-id list, returning its [`FieldId`].
+fn field_id_in_set(field_ids: &[FieldId], name: Symbol, interner: &Interner) -> Option<FieldId> {
+    field_ids
+        .iter()
+        .copied()
+        .find(|fid| interner.field_data(*fid).name == name)
 }
 
 /// Resolve an interned trait **head name** to its [`TraitId`] via module scope.

@@ -1,0 +1,15 @@
+# page: /src/WithProjection.ck
+
+mod WithProjection
+
+record Public { id: Int }
+
+record Wide { id: Int, extra: Int }
+
+fn narrow(wide: Wide) -> Public {
+  Public {} with wide
+}
+
+# expected: diagnostics
+
+(none)

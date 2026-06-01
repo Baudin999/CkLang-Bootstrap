@@ -1,0 +1,13 @@
+# page: /src/RecordLiteralComplete.ck
+
+mod RecordLiteralComplete
+
+record Counter { count: Int, name: String }
+
+fn make() -> Counter {
+  Counter { count: 0, name: "start" }
+}
+
+# expected: diagnostics
+
+(none)

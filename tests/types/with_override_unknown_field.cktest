@@ -1,0 +1,17 @@
+# page: /src/WithOverrideUnknown.ck
+
+mod WithOverrideUnknown
+
+record Counter { count: Int }
+
+fn bump(original: Counter) -> Counter {
+  original with { weight: 1 }
+}
+
+# trap
+
+E0718: 6, 19
+
+# expected: diagnostics
+
+error[E0718]: no field `weight` on type `Counter` [file=/src/WithOverrideUnknown.ck bytes=114..120]

@@ -432,6 +432,98 @@ impl<'a> ListExpr<'a> {
     }
 }
 
+/// A record-construction literal (`RecordExpr`): an optional head [`PathExpr`]
+/// followed by a [`SyntaxKind::RecordExprFieldList`]. Three surface shapes share
+/// the node: the named literal `R { f: v, … }` (head present), the
+/// projection-target shell `Q {}` (head present, empty field list), and the
+/// anonymous brace `{ f: v }` on the right of a `with` (no head). The optional
+/// `::<…>` turbofish (the type-pinned `{}::<Admin>` projection target) lives in
+/// a trailing [`SyntaxKind::Turbofish`] child, like the list / literal sites.
+#[derive(Debug, Clone, Copy)]
+pub struct RecordExpr<'a>(&'a SyntaxNode);
+
+impl<'a> RecordExpr<'a> {
+    /// View `node` as a record literal, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::RecordExpr).then_some(Self(node))
+    }
+
+    /// The head type path (`R` in `R { … }`), or `None` for the anonymous
+    /// brace form (`{ f: v }` on the right of a `with`). The head is the first
+    /// child node that is a [`PathExpr`]; the field list and any turbofish are
+    /// the other children.
+    #[must_use]
+    pub fn head(&self) -> Option<&'a SyntaxNode> {
+        child_nodes(self.0).find(|n| n.kind == SyntaxKind::PathExpr)
+    }
+
+    /// The field initializers, in source order (the children of the
+    /// [`SyntaxKind::RecordExprFieldList`]). Empty for `R {}` / `Q {}`.
+    pub fn fields(&self) -> impl Iterator<Item = RecordExprField<'a>> {
+        node_of_kind(self.0, SyntaxKind::RecordExprFieldList)
+            .into_iter()
+            .flat_map(child_nodes)
+            .filter_map(RecordExprField::from_node)
+    }
+}
+
+/// One `name: value` slot inside a [`RecordExpr`]'s field list
+/// (`RecordExprField`). Pun shorthand is not in the grammar (slice 19), so every
+/// field is `Ident : Expr` — the name token then the value expression.
+#[derive(Debug, Clone, Copy)]
+pub struct RecordExprField<'a>(&'a SyntaxNode);
+
+impl<'a> RecordExprField<'a> {
+    /// View `node` as a record-literal field, or `None` for a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::RecordExprField).then_some(Self(node))
+    }
+
+    /// The field's name token (the leading `Ident`), or `None` if malformed.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+
+    /// The field's value expression (the node after `:`), or `None` for a
+    /// parser-recovered field missing its value.
+    #[must_use]
+    pub fn value(&self) -> Option<&'a SyntaxNode> {
+        first_node(self.0)
+    }
+}
+
+/// A `base with value` expression (`WithExpr`): the left operand (override
+/// target value, or projection-target [`RecordExpr`] shell) and the right
+/// operand (override / anonymous-projection brace [`RecordExpr`], or projection
+/// source value). The override-vs-projection typing is the type stage's job
+/// (`TY6`); the node carries only the two operand nodes.
+#[derive(Debug, Clone, Copy)]
+pub struct WithExpr<'a>(&'a SyntaxNode);
+
+impl<'a> WithExpr<'a> {
+    /// View `node` as a `with` expression, or `None` for a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::WithExpr).then_some(Self(node))
+    }
+
+    /// The left operand (the value/target before `with`) — the first child node.
+    #[must_use]
+    pub fn base(&self) -> Option<&'a SyntaxNode> {
+        child_nodes(self.0).next()
+    }
+
+    /// The right operand (the override / projection source after `with`) — the
+    /// second child node.
+    #[must_use]
+    pub fn value(&self) -> Option<&'a SyntaxNode> {
+        child_nodes(self.0).nth(1)
+    }
+}
+
 /// A `(params) => body` lambda literal.
 #[derive(Debug, Clone, Copy)]
 pub struct LambdaExpr<'a>(&'a SyntaxNode);

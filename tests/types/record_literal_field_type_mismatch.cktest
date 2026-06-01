@@ -1,0 +1,18 @@
+# page: /src/RecordLiteralFieldMismatch.ck
+
+mod RecordLiteralFieldMismatch
+
+record Counter { count: Int }
+
+fn make() -> Counter {
+  Counter { count: "hi" }
+}
+
+# trap
+
+E0702: 6, 19
+
+# expected: diagnostics
+
+error[E0702]: argument has type `String`, parameter declared with type `Int` [file=/src/RecordLiteralFieldMismatch.ck bytes=104..109]
+  note: parameter declared here [file=/src/RecordLiteralFieldMismatch.ck bytes=49..54]
