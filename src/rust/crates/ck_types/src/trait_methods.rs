@@ -60,6 +60,12 @@ pub struct TraitMethodSig {
     /// `None` for a trait with no type parameter (a field-only or `<>` trait).
     /// The method-call resolver substitutes the receiver's type for this var.
     pub primary_var: Option<TypeVarId>,
+    /// The source span of the **receiver** parameter (`params[0]`) — the
+    /// secondary "parameter declared here" label on the **E0702** a method call
+    /// whose receiver is not assignable to that parameter fires. Falls back to
+    /// the method-name span for a param-less method (which never matches a
+    /// `r.f(…)` call, so the fallback is never the label of a real diagnostic).
+    pub recv_param_span: Span,
 }
 
 /// The project-global trait-method cache: the method-signature list of every
@@ -172,10 +178,16 @@ fn lift_method(
 ) -> Option<TraitMethodSig> {
     let name_tok = method.name()?;
     let name = interner.intern(name_tok.text(src));
-    let params: Vec<Ty> = method
-        .params()
-        .map(|p| lift_type_ref(p.ty(), src, scope, interner, generics))
-        .collect();
+    // Collect parameter types and capture the receiver (`params[0]`) span for
+    // the E0702 secondary label in one pass.
+    let mut params: Vec<Ty> = Vec::new();
+    let mut recv_param_span = name_tok.span;
+    for (i, p) in method.params().enumerate() {
+        if i == 0 {
+            recv_param_span = p.name().map_or(name_tok.span, |n| n.span);
+        }
+        params.push(lift_type_ref(p.ty(), src, scope, interner, generics));
+    }
     let ret = lift_type_ref(method.return_type(), src, scope, interner, generics);
     Some(TraitMethodSig {
         name,
@@ -183,6 +195,7 @@ fn lift_method(
         params,
         ret,
         primary_var,
+        recv_param_span,
     })
 }
 
@@ -261,6 +274,7 @@ mod tests {
                 params: vec![Ty::Unknown],
                 ret: Ty::String,
                 primary_var: None,
+                recv_param_span: span(),
             }],
         );
 
@@ -301,6 +315,7 @@ mod tests {
                 params: vec![Ty::Var(primary)],
                 ret: Ty::Var(primary),
                 primary_var: Some(primary),
+                recv_param_span: span(),
             }],
         );
 
@@ -329,5 +344,61 @@ mod tests {
         };
         assert_eq!(trait_id, clone);
         assert_eq!(ret, Ty::Var(receiver));
+    }
+
+    #[test]
+    fn receiver_not_assignable_to_first_parameter_is_a_mismatch() {
+        use crate::coherence::ProjectCoherenceTable;
+        use crate::method_call::{MethodResolution, resolve_method_call};
+        use crate::predicate::{Predicate, PredicateBound};
+
+        let mut interner = Interner::new();
+        let from_string_name = interner.intern("FromString");
+        let from_string = interner.alloc_trait(TraitData {
+            name: from_string_name,
+            span: span(),
+        });
+        let parse = interner.intern("parse");
+
+        // `trait FromString<T> { fn parse(s: String) -> T }`: the receiver slot
+        // (`params[0]`) is a concrete `String`, *not* the primary parameter.
+        let primary = TypeVarId(3);
+        let mut table = TraitMethodTable::new();
+        table.methods.insert(
+            from_string,
+            vec![TraitMethodSig {
+                name: parse,
+                name_span: span(),
+                params: vec![Ty::String],
+                ret: Ty::Var(primary),
+                primary_var: Some(primary),
+                recv_param_span: span(),
+            }],
+        );
+
+        // A receiver `Ty::Var(99)` bound by `where R is FromString` — name and
+        // arity match, but `R` is not assignable to the `String` receiver slot.
+        let receiver = TypeVarId(99);
+        let predicates = vec![Predicate {
+            var: receiver,
+            constrained_name: interner.intern("R"),
+            bound: PredicateBound::Trait(from_string),
+            span: span(),
+        }];
+        let resolution = resolve_method_call(
+            &Ty::Var(receiver),
+            parse,
+            1,
+            &ProjectCoherenceTable::new(),
+            &table,
+            &predicates,
+        );
+
+        // Method found, but the receiver is the wrong type for it → E0702, with
+        // the expected `String` parameter type carried for the diagnostic.
+        let MethodResolution::ReceiverMismatch { expected, .. } = resolution else {
+            panic!("expected a receiver mismatch, got a different resolution");
+        };
+        assert_eq!(expected, Ty::String);
     }
 }

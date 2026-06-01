@@ -1,0 +1,287 @@
+# page: /src/ReceiverMismatch.ck
+
+mod ReceiverMismatch
+
+trait Countable<T> {
+  fn count(n: Int) -> Int
+}
+
+record Cat { name: String }
+
+impl Countable<Cat> {
+  fn count(n: Int) -> Int { n }
+}
+
+fn build(c: Cat) -> Int {
+  c.count()
+}
+
+# trap
+
+E0702: 14, 5
+
+# expected: tokens
+
+/src/ReceiverMismatch.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..20]   Ident         "ReceiverMismatch"
+  [20..21]   Newline       "\n"
+  [21..22]   Newline       "\n"
+  [22..27]   Trait         "trait"
+  [27..28]   Whitespace    " "
+  [28..37]   Ident         "Countable"
+  [37..38]   LAngle        "<"
+  [38..39]   Ident         "T"
+  [39..40]   RAngle        ">"
+  [40..41]   Whitespace    " "
+  [41..42]   LBrace        "{"
+  [42..43]   Newline       "\n"
+  [43..45]   Whitespace    "  "
+  [45..47]   Fn            "fn"
+  [47..48]   Whitespace    " "
+  [48..53]   Ident         "count"
+  [53..54]   LParen        "("
+  [54..55]   Ident         "n"
+  [55..56]   Colon         ":"
+  [56..57]   Whitespace    " "
+  [57..60]   Ident         "Int"
+  [60..61]   RParen        ")"
+  [61..62]   Whitespace    " "
+  [62..64]   Arrow         "->"
+  [64..65]   Whitespace    " "
+  [65..68]   Ident         "Int"
+  [68..69]   Newline       "\n"
+  [69..70]   RBrace        "}"
+  [70..71]   Newline       "\n"
+  [71..72]   Newline       "\n"
+  [72..78]   Record        "record"
+  [78..79]   Whitespace    " "
+  [79..82]   Ident         "Cat"
+  [82..83]   Whitespace    " "
+  [83..84]   LBrace        "{"
+  [84..85]   Whitespace    " "
+  [85..89]   Ident         "name"
+  [89..90]   Colon         ":"
+  [90..91]   Whitespace    " "
+  [91..97]   Ident         "String"
+  [97..98]   Whitespace    " "
+  [98..99]   RBrace        "}"
+  [99..100]   Newline       "\n"
+  [100..101]   Newline       "\n"
+  [101..105]   Impl          "impl"
+  [105..106]   Whitespace    " "
+  [106..115]   Ident         "Countable"
+  [115..116]   LAngle        "<"
+  [116..119]   Ident         "Cat"
+  [119..120]   RAngle        ">"
+  [120..121]   Whitespace    " "
+  [121..122]   LBrace        "{"
+  [122..123]   Newline       "\n"
+  [123..125]   Whitespace    "  "
+  [125..127]   Fn            "fn"
+  [127..128]   Whitespace    " "
+  [128..133]   Ident         "count"
+  [133..134]   LParen        "("
+  [134..135]   Ident         "n"
+  [135..136]   Colon         ":"
+  [136..137]   Whitespace    " "
+  [137..140]   Ident         "Int"
+  [140..141]   RParen        ")"
+  [141..142]   Whitespace    " "
+  [142..144]   Arrow         "->"
+  [144..145]   Whitespace    " "
+  [145..148]   Ident         "Int"
+  [148..149]   Whitespace    " "
+  [149..150]   LBrace        "{"
+  [150..151]   Whitespace    " "
+  [151..152]   Ident         "n"
+  [152..153]   Whitespace    " "
+  [153..154]   RBrace        "}"
+  [154..155]   Newline       "\n"
+  [155..156]   RBrace        "}"
+  [156..157]   Newline       "\n"
+  [157..158]   Newline       "\n"
+  [158..160]   Fn            "fn"
+  [160..161]   Whitespace    " "
+  [161..166]   Ident         "build"
+  [166..167]   LParen        "("
+  [167..168]   Ident         "c"
+  [168..169]   Colon         ":"
+  [169..170]   Whitespace    " "
+  [170..173]   Ident         "Cat"
+  [173..174]   RParen        ")"
+  [174..175]   Whitespace    " "
+  [175..177]   Arrow         "->"
+  [177..178]   Whitespace    " "
+  [178..181]   Ident         "Int"
+  [181..182]   Whitespace    " "
+  [182..183]   LBrace        "{"
+  [183..184]   Newline       "\n"
+  [184..186]   Whitespace    "  "
+  [186..187]   Ident         "c"
+  [187..188]   Dot           "."
+  [188..193]   Ident         "count"
+  [193..194]   LParen        "("
+  [194..195]   RParen        ")"
+  [195..196]   Newline       "\n"
+  [196..197]   RBrace        "}"
+  [197..198]   Newline       "\n"
+  [198..198]   Eof
+
+# expected: cst
+
+/src/ReceiverMismatch.ck:
+SourceFile [0..198]
+  ModuleHeader [0..20]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..20]   Ident         "ReceiverMismatch"
+  [20..21]   Newline       "\n"
+  [21..22]   Newline       "\n"
+  TraitDecl [22..70]
+    [22..27]   Trait         "trait"
+    [27..28]   Whitespace    " "
+    [28..37]   Ident         "Countable"
+    GenericParams [37..40]
+      [37..38]   LAngle        "<"
+      [38..39]   Ident         "T"
+      [39..40]   RAngle        ">"
+    [40..41]   Whitespace    " "
+    [41..42]   LBrace        "{"
+    [42..43]   Newline       "\n"
+    [43..45]   Whitespace    "  "
+    TraitMethod [45..68]
+      [45..47]   Fn            "fn"
+      [47..48]   Whitespace    " "
+      [48..53]   Ident         "count"
+      ParamList [53..61]
+        [53..54]   LParen        "("
+        Param [54..60]
+          [54..55]   Ident         "n"
+          [55..56]   Colon         ":"
+          [56..57]   Whitespace    " "
+          TypeExpr [57..60]
+            TypePath [57..60]
+              [57..60]   Ident         "Int"
+        [60..61]   RParen        ")"
+      ReturnType [61..68]
+        [61..62]   Whitespace    " "
+        [62..64]   Arrow         "->"
+        [64..65]   Whitespace    " "
+        TypeExpr [65..68]
+          TypePath [65..68]
+            [65..68]   Ident         "Int"
+    [68..69]   Newline       "\n"
+    [69..70]   RBrace        "}"
+  [70..71]   Newline       "\n"
+  [71..72]   Newline       "\n"
+  RecordDecl [72..99]
+    [72..78]   Record        "record"
+    [78..79]   Whitespace    " "
+    [79..82]   Ident         "Cat"
+    [82..83]   Whitespace    " "
+    [83..84]   LBrace        "{"
+    [84..85]   Whitespace    " "
+    RecordField [85..97]
+      [85..89]   Ident         "name"
+      [89..90]   Colon         ":"
+      [90..91]   Whitespace    " "
+      TypeExpr [91..97]
+        TypePath [91..97]
+          [91..97]   Ident         "String"
+    [97..98]   Whitespace    " "
+    [98..99]   RBrace        "}"
+  [99..100]   Newline       "\n"
+  [100..101]   Newline       "\n"
+  ImplDecl [101..156]
+    [101..105]   Impl          "impl"
+    [105..106]   Whitespace    " "
+    TypePath [106..115]
+      [106..115]   Ident         "Countable"
+    GenericArgs [115..120]
+      [115..116]   LAngle        "<"
+      TypeExpr [116..119]
+        TypePath [116..119]
+          [116..119]   Ident         "Cat"
+      [119..120]   RAngle        ">"
+    [120..121]   Whitespace    " "
+    [121..122]   LBrace        "{"
+    [122..123]   Newline       "\n"
+    [123..125]   Whitespace    "  "
+    FnDecl [125..154]
+      [125..127]   Fn            "fn"
+      [127..128]   Whitespace    " "
+      [128..133]   Ident         "count"
+      ParamList [133..141]
+        [133..134]   LParen        "("
+        Param [134..140]
+          [134..135]   Ident         "n"
+          [135..136]   Colon         ":"
+          [136..137]   Whitespace    " "
+          TypeExpr [137..140]
+            TypePath [137..140]
+              [137..140]   Ident         "Int"
+        [140..141]   RParen        ")"
+      ReturnType [141..148]
+        [141..142]   Whitespace    " "
+        [142..144]   Arrow         "->"
+        [144..145]   Whitespace    " "
+        TypeExpr [145..148]
+          TypePath [145..148]
+            [145..148]   Ident         "Int"
+      Block [148..154]
+        [148..149]   Whitespace    " "
+        [149..150]   LBrace        "{"
+        [150..151]   Whitespace    " "
+        PathExpr [151..152]
+          [151..152]   Ident         "n"
+        [152..153]   Whitespace    " "
+        [153..154]   RBrace        "}"
+    [154..155]   Newline       "\n"
+    [155..156]   RBrace        "}"
+  [156..157]   Newline       "\n"
+  [157..158]   Newline       "\n"
+  FnDecl [158..197]
+    [158..160]   Fn            "fn"
+    [160..161]   Whitespace    " "
+    [161..166]   Ident         "build"
+    ParamList [166..174]
+      [166..167]   LParen        "("
+      Param [167..173]
+        [167..168]   Ident         "c"
+        [168..169]   Colon         ":"
+        [169..170]   Whitespace    " "
+        TypeExpr [170..173]
+          TypePath [170..173]
+            [170..173]   Ident         "Cat"
+      [173..174]   RParen        ")"
+    ReturnType [174..181]
+      [174..175]   Whitespace    " "
+      [175..177]   Arrow         "->"
+      [177..178]   Whitespace    " "
+      TypeExpr [178..181]
+        TypePath [178..181]
+          [178..181]   Ident         "Int"
+    Block [181..197]
+      [181..182]   Whitespace    " "
+      [182..183]   LBrace        "{"
+      [183..184]   Newline       "\n"
+      [184..186]   Whitespace    "  "
+      CallExpr [186..195]
+        MemberExpr [186..193]
+          PathExpr [186..187]
+            [186..187]   Ident         "c"
+          [187..188]   Dot           "."
+          [188..193]   Ident         "count"
+        ArgList [193..195]
+          [193..194]   LParen        "("
+          [194..195]   RParen        ")"
+      [195..196]   Newline       "\n"
+      [196..197]   RBrace        "}"
+  [197..198]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0702]: argument has type `Cat`, parameter declared with type `Int` [file=/src/ReceiverMismatch.ck bytes=188..193]
+  note: parameter declared here [file=/src/ReceiverMismatch.ck bytes=54..55]

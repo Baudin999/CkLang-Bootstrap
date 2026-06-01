@@ -27,12 +27,12 @@ use ck_diag::Diagnostic;
 use ck_hir::{ExprId, Interner, Symbol, TraitId};
 use ck_span::Span;
 
-use crate::Ty;
 use crate::check::Walker;
 use crate::coherence::ProjectCoherenceTable;
-use crate::diag::{e0720, e0728, e0729};
+use crate::diag::{e0702, e0720, e0728, e0729};
 use crate::predicate::{Predicate, PredicateBound};
 use crate::trait_methods::TraitMethodTable;
+use crate::{Ty, assignable};
 
 /// Type a `receiver.method(args…)` call (`TY5`) and update the walker's
 /// side-tables. Synthesizes the receiver (for the candidate set) and every
@@ -51,10 +51,10 @@ pub(crate) fn synth_method_call(
     args: &[ExprId],
 ) -> Ty {
     let recv_ty = cx.synth(receiver);
-    // Synth every argument so the side-table stays total regardless of how
-    // resolution lands (no expected-type to check against until the chosen
-    // method's parameter list is consulted — deferred with the receiver-self
-    // assignability check, see TY5 "deferred").
+    // Synth every non-receiver argument so the side-table stays total. The
+    // receiver (argument 0) is checked against the chosen method's first
+    // parameter inside `resolve_method_call` (E0702); checking the remaining
+    // arguments against parameters 1.. is the adjacent, still-deferred step.
     for arg in args {
         cx.synth(*arg);
     }
@@ -137,6 +137,16 @@ pub(crate) fn apply_resolution(
             let name = interner.resolve(method).to_owned();
             unknown(Some(e0728(&name, recv_ty, method_span, interner)))
         }
+        MethodResolution::ReceiverMismatch {
+            expected,
+            param_span,
+        } => unknown(Some(e0702(
+            recv_ty,
+            &expected,
+            method_span,
+            param_span,
+            interner,
+        ))),
         MethodResolution::Ambiguous(traits) => {
             let name = interner.resolve(method).to_owned();
             let mut candidates: Vec<String> = traits
@@ -172,6 +182,17 @@ pub(crate) enum MethodResolution {
     /// No trait implemented for the receiver declares this method at this arity
     /// (**E0728**).
     NotFound,
+    /// A trait declares this method at this arity, but the receiver's type is
+    /// not assignable to the method's first (receiver) parameter (**E0702**) —
+    /// e.g. `someCat.parse()` against `fn parse(s: String) -> T`. Carries the
+    /// expected parameter type and its declaration span for the diagnostic.
+    ReceiverMismatch {
+        /// The first parameter's type the receiver failed to satisfy (with the
+        /// trait's primary type parameter already substituted).
+        expected: Ty,
+        /// The receiver parameter's source span — the E0702 secondary label.
+        param_span: Span,
+    },
     /// More than one trait implemented for the receiver declares this method at
     /// this arity (**E0729**); carries the candidates for the diagnostic.
     Ambiguous(Vec<TraitId>),
@@ -210,30 +231,72 @@ pub(crate) fn resolve_method_call(
         _ => Vec::new(),
     };
 
-    let mut matches: Vec<(TraitId, Ty)> = candidate_traits
+    let matches: Vec<Candidate> = candidate_traits
         .into_iter()
         .filter_map(|trait_id| {
             trait_methods.lookup(trait_id, name, arity).map(|sig| {
-                // Bind the trait's primary type parameter to the receiver type:
-                // a method declared `-> T` returns the receiver's own type, so
-                // `c.duplicate()` on a `Cat` types `Cat`, not the fail-soft
-                // `Unknown` (TY5's return-type-parameter substitution). A return
-                // naming no type parameter (`-> String`) has no `Var` to rewrite.
-                let ret = match sig.primary_var {
-                    Some(var) => crate::instantiate::subst_var(&sig.ret, var, recv_ty),
-                    None => sig.ret.clone(),
+                // Bind the trait's primary type parameter to the receiver type
+                // in both the receiver-parameter slot and the return type: a
+                // method declared `(t: T) -> T` takes and returns the receiver's
+                // own type, so `c.duplicate()` on a `Cat` expects / yields `Cat`,
+                // not the fail-soft `Unknown`. A position naming no type
+                // parameter (`-> String`, `s: String`) has no `Var` to rewrite.
+                let subst = |t: &Ty| match sig.primary_var {
+                    Some(var) => crate::instantiate::subst_var(t, var, recv_ty),
+                    None => t.clone(),
                 };
-                (trait_id, ret)
+                Candidate {
+                    trait_id,
+                    expected_recv: sig.params.first().map_or(Ty::Unknown, &subst),
+                    recv_param_span: sig.recv_param_span,
+                    ret: subst(&sig.ret),
+                }
             })
         })
         .collect();
 
-    match matches.len() {
-        0 => MethodResolution::NotFound,
+    select_candidate(matches, recv_ty)
+}
+
+/// Pick the resolution from the name+arity matches by the **receiver-as-argument-0**
+/// rule: a candidate whose first parameter does not accept the receiver's type
+/// is not callable as `r.f(…)` (the `someCat.parse()` against `fn parse(s:
+/// String) -> T` case). Partitioning on that check first means a wrong receiver
+/// neither resolves nor causes a spurious ambiguity: exactly one accepting →
+/// resolved; many → **E0729**; none, but a match was rejected only on the
+/// receiver → **E0702**; no match at all → **E0728**.
+fn select_candidate(matches: Vec<Candidate>, recv_ty: &Ty) -> MethodResolution {
+    let (mut accepting, rejected): (Vec<Candidate>, Vec<Candidate>) = matches
+        .into_iter()
+        .partition(|c| assignable(recv_ty, &c.expected_recv));
+
+    match accepting.len() {
         1 => {
-            let (trait_id, ret) = matches.pop().expect("len checked == 1");
-            MethodResolution::Resolved { trait_id, ret }
+            let c = accepting.pop().expect("len checked == 1");
+            MethodResolution::Resolved {
+                trait_id: c.trait_id,
+                ret: c.ret,
+            }
         }
-        _ => MethodResolution::Ambiguous(matches.into_iter().map(|(t, _)| t).collect()),
+        // Deterministic pick by `TraitId` so the E0702 message is stable.
+        0 => match rejected.into_iter().min_by_key(|c| c.trait_id) {
+            Some(c) => MethodResolution::ReceiverMismatch {
+                expected: c.expected_recv,
+                param_span: c.recv_param_span,
+            },
+            None => MethodResolution::NotFound,
+        },
+        _ => MethodResolution::Ambiguous(accepting.into_iter().map(|c| c.trait_id).collect()),
     }
+}
+
+/// One name+arity-matched method, with the trait's primary type parameter
+/// already substituted by the receiver type: the receiver-parameter slot to
+/// check the receiver against, its span for the E0702 secondary, and the result
+/// type to record on a clean resolution.
+struct Candidate {
+    trait_id: TraitId,
+    expected_recv: Ty,
+    recv_param_span: Span,
+    ret: Ty,
 }
