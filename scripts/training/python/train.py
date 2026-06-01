@@ -25,6 +25,12 @@ import os
 os.environ["TORCHDYNAMO_DISABLE"] = "1"
 os.environ["TORCH_COMPILE_DISABLE"] = "1"
 
+# Disable HF's Xet download backend: its ~96-connection CAS storm hangs behind
+# a VPN/NAT (the export step froze the base download at 4% this way). The
+# classic single-stream CDN path is slower but does not stall. setdefault keeps
+# an explicit HF_HUB_DISABLE_XET=0 override working.
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
 import argparse
 from pathlib import Path
 

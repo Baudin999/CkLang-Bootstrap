@@ -18,6 +18,13 @@ Run via `./eval.sh` (preferred) or:
 
 from __future__ import annotations
 
+# Disable HF's Xet download backend BEFORE any HF/unsloth import: its
+# ~96-connection CAS storm hangs behind a VPN/NAT (the export step froze the
+# base download at 4% this way). The classic single-stream CDN path is slower
+# but does not stall. setdefault keeps an explicit HF_HUB_DISABLE_XET=0 override.
+import os
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
 import argparse
 import json
 from pathlib import Path
