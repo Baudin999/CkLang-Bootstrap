@@ -141,15 +141,21 @@ impl Lowering<'_> {
 
     fn lower_call(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
         let call = CallExpr::from_node(node);
+        // A `MemberExpr` callee is the method-call form `r.f(...)`, *not* a
+        // field-access value used as a callee. It cannot lower to an ordinary
+        // `Call` because the resolver cannot pick the trait — that needs `r`'s
+        // type — so it lowers to a `MethodCall` the method-sugar slice (TY5)
+        // closes with the receiver's type in hand. Lowering the callee through
+        // `lower_expr` would synthesize a `FieldAccess` callee and conflate the
+        // two surfaces, so this branch is kept distinct from the value-callee one.
+        if let Some(member) = call
+            .and_then(|c| c.callee())
+            .filter(|c| c.kind == SyntaxKind::MemberExpr)
+            .and_then(MemberExpr::from_node)
+        {
+            return self.lower_method_call(member, call, span);
+        }
         let callee = match call.and_then(|c| c.callee()) {
-            // A `MemberExpr` callee is the method-call form `r.f(...)`, *not* a
-            // field-access value used as a callee: it stays its own path for
-            // the method-sugar slice (TY5). Lowering it through `lower_expr`
-            // would synthesize a `FieldAccess` callee and conflate the two, so
-            // hold it as a spanned placeholder until TY5 grows the method node.
-            Some(c) if c.kind == SyntaxKind::MemberExpr => {
-                self.builder.alloc(ExprKind::Unsupported, c.span)
-            }
             Some(c) => self.lower_expr(c),
             None => self.builder.alloc(ExprKind::Unsupported, span),
         };
@@ -158,6 +164,38 @@ impl Lowering<'_> {
             None => Vec::new(),
         };
         self.builder.alloc(ExprKind::Call { callee, args }, span)
+    }
+
+    /// Lower a method-call-sugar form `r.f(args…)` to [`ExprKind::MethodCall`].
+    /// The receiver lowers recursively; the method **name** keeps its own span
+    /// (TY5's `E0728` / `E0729` underline `.f`, not the whole call). A
+    /// `MemberExpr` missing its receiver or field name (a parser-recovered
+    /// malformed access) falls back to a spanned `Unsupported`, as the bare
+    /// member-access path does.
+    fn lower_method_call(
+        &mut self,
+        member: MemberExpr<'_>,
+        call: Option<CallExpr<'_>>,
+        span: Span,
+    ) -> ExprId {
+        let (Some(r), Some(name_tok)) = (member.receiver(), member.field_name()) else {
+            return self.builder.alloc(ExprKind::Unsupported, span);
+        };
+        let receiver = self.lower_expr(r);
+        let method = self.interner.intern(name_tok.text(self.src));
+        let args: Vec<ExprId> = match call {
+            Some(c) => c.args().map(|a| self.lower_expr(a)).collect(),
+            None => Vec::new(),
+        };
+        self.builder.alloc(
+            ExprKind::MethodCall {
+                receiver,
+                method,
+                method_span: name_tok.span,
+                args,
+            },
+            span,
+        )
     }
 
     /// Lower a bare member access `r.f` to [`ExprKind::FieldAccess`], interning
@@ -570,23 +608,36 @@ mod tests {
     }
 
     #[test]
-    fn method_call_stays_distinct_from_field_access() {
-        // `p.f(1)` is the method-call form: the callee is held as a spanned
-        // placeholder (its own path for TY5), NOT lowered to a FieldAccess, so
-        // a method call never collapses into "field-access used as a callee".
-        let body = lower_first_fn("mod M\nfn f(p: Int) -> Int { p.f(1) }\n");
+    fn method_call_lowers_to_method_call_node() {
+        // `p.f(1)` is the method-call form: it lowers to a `MethodCall` node
+        // (TY5's surface), NOT a `Call` over a `FieldAccess` callee — a method
+        // call never collapses into "field-access used as a callee". The
+        // receiver is the param local, the method name is interned, and the one
+        // argument is carried.
+        let (body, interner) =
+            lower_first_fn_with_interner("mod M\nfn f(p: Int) -> Int { p.f(1) }\n");
         let (_, tail) = root_block(&body);
-        let ExprKind::Call { callee, args } = &body.expr(tail.expect("trailing call")).kind else {
-            panic!("expected a Call");
+        let ExprKind::MethodCall {
+            receiver,
+            method,
+            method_span,
+            args,
+        } = &body.expr(tail.expect("trailing method call")).kind
+        else {
+            panic!(
+                "expected MethodCall, got {:?}",
+                body.expr(tail.unwrap()).kind
+            );
         };
+        assert_eq!(interner.resolve(*method), "f", "method name is interned");
         assert_eq!(
-            body.expr(*callee).kind,
-            ExprKind::Unsupported,
-            "method-call callee is a placeholder, not a FieldAccess",
+            body.expr(*receiver).kind,
+            ExprKind::Ref(Resolution::Local(LocalId(0))),
+            "receiver lowers to a Ref to the param local",
         );
         assert!(
-            body.expr(*callee).span.start < body.expr(*callee).span.end,
-            "the placeholder still carries a real source span",
+            method_span.start < method_span.end,
+            "the method name carries a real source span",
         );
         assert_eq!(args.len(), 1);
     }

@@ -198,6 +198,20 @@ impl<'a> TraitDecl<'a> {
     pub fn fields(&self) -> impl Iterator<Item = RecordField<'a>> {
         child_nodes(self.0).filter_map(RecordField::from_node)
     }
+
+    /// The trait's body **method signatures**, in source order — each a
+    /// [`SyntaxKind::TraitMethod`] node, structurally a [`FnDecl`] minus the
+    /// body (`docs/traits.md`). Projected as [`FnDecl`] so the same `name()` /
+    /// `params()` / `return_type()` / `generic_params()` accessors a module-level
+    /// `fn` uses read a trait method's signature — the parser builds both from
+    /// the shared signature productions (`ck_parser::fn_decl`). The method-call
+    /// sugar slice (`TY5`) reads this projection to build the trait-method table
+    /// it resolves `r.f(…)` against.
+    pub fn methods(&self) -> impl Iterator<Item = FnDecl<'a>> {
+        child_nodes(self.0)
+            .filter(|n| n.kind == SyntaxKind::TraitMethod)
+            .map(FnDecl)
+    }
 }
 
 /// One `name: TypeExpr` field slot — a [`SyntaxKind::RecordField`]. The **one**

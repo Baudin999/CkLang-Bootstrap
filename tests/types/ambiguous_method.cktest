@@ -1,0 +1,449 @@
+# page: /src/AmbiguousMethod.ck
+
+mod AmbiguousMethod
+
+trait Show<T> {
+  fn format(t: T) -> String
+}
+
+trait Pretty<T> {
+  fn format(t: T) -> String
+}
+
+record Cat { name: String }
+
+impl Show<Cat> {
+  fn format(c: Cat) -> String { c.name }
+}
+
+impl Pretty<Cat> {
+  fn format(c: Cat) -> String { c.name }
+}
+
+fn label(c: Cat) -> String {
+  c.format()
+}
+
+# trap
+
+E0729: 22, 5
+
+# expected: tokens
+
+/src/AmbiguousMethod.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..19]   Ident         "AmbiguousMethod"
+  [19..20]   Newline       "\n"
+  [20..21]   Newline       "\n"
+  [21..26]   Trait         "trait"
+  [26..27]   Whitespace    " "
+  [27..31]   Ident         "Show"
+  [31..32]   LAngle        "<"
+  [32..33]   Ident         "T"
+  [33..34]   RAngle        ">"
+  [34..35]   Whitespace    " "
+  [35..36]   LBrace        "{"
+  [36..37]   Newline       "\n"
+  [37..39]   Whitespace    "  "
+  [39..41]   Fn            "fn"
+  [41..42]   Whitespace    " "
+  [42..48]   Ident         "format"
+  [48..49]   LParen        "("
+  [49..50]   Ident         "t"
+  [50..51]   Colon         ":"
+  [51..52]   Whitespace    " "
+  [52..53]   Ident         "T"
+  [53..54]   RParen        ")"
+  [54..55]   Whitespace    " "
+  [55..57]   Arrow         "->"
+  [57..58]   Whitespace    " "
+  [58..64]   Ident         "String"
+  [64..65]   Newline       "\n"
+  [65..66]   RBrace        "}"
+  [66..67]   Newline       "\n"
+  [67..68]   Newline       "\n"
+  [68..73]   Trait         "trait"
+  [73..74]   Whitespace    " "
+  [74..80]   Ident         "Pretty"
+  [80..81]   LAngle        "<"
+  [81..82]   Ident         "T"
+  [82..83]   RAngle        ">"
+  [83..84]   Whitespace    " "
+  [84..85]   LBrace        "{"
+  [85..86]   Newline       "\n"
+  [86..88]   Whitespace    "  "
+  [88..90]   Fn            "fn"
+  [90..91]   Whitespace    " "
+  [91..97]   Ident         "format"
+  [97..98]   LParen        "("
+  [98..99]   Ident         "t"
+  [99..100]   Colon         ":"
+  [100..101]   Whitespace    " "
+  [101..102]   Ident         "T"
+  [102..103]   RParen        ")"
+  [103..104]   Whitespace    " "
+  [104..106]   Arrow         "->"
+  [106..107]   Whitespace    " "
+  [107..113]   Ident         "String"
+  [113..114]   Newline       "\n"
+  [114..115]   RBrace        "}"
+  [115..116]   Newline       "\n"
+  [116..117]   Newline       "\n"
+  [117..123]   Record        "record"
+  [123..124]   Whitespace    " "
+  [124..127]   Ident         "Cat"
+  [127..128]   Whitespace    " "
+  [128..129]   LBrace        "{"
+  [129..130]   Whitespace    " "
+  [130..134]   Ident         "name"
+  [134..135]   Colon         ":"
+  [135..136]   Whitespace    " "
+  [136..142]   Ident         "String"
+  [142..143]   Whitespace    " "
+  [143..144]   RBrace        "}"
+  [144..145]   Newline       "\n"
+  [145..146]   Newline       "\n"
+  [146..150]   Impl          "impl"
+  [150..151]   Whitespace    " "
+  [151..155]   Ident         "Show"
+  [155..156]   LAngle        "<"
+  [156..159]   Ident         "Cat"
+  [159..160]   RAngle        ">"
+  [160..161]   Whitespace    " "
+  [161..162]   LBrace        "{"
+  [162..163]   Newline       "\n"
+  [163..165]   Whitespace    "  "
+  [165..167]   Fn            "fn"
+  [167..168]   Whitespace    " "
+  [168..174]   Ident         "format"
+  [174..175]   LParen        "("
+  [175..176]   Ident         "c"
+  [176..177]   Colon         ":"
+  [177..178]   Whitespace    " "
+  [178..181]   Ident         "Cat"
+  [181..182]   RParen        ")"
+  [182..183]   Whitespace    " "
+  [183..185]   Arrow         "->"
+  [185..186]   Whitespace    " "
+  [186..192]   Ident         "String"
+  [192..193]   Whitespace    " "
+  [193..194]   LBrace        "{"
+  [194..195]   Whitespace    " "
+  [195..196]   Ident         "c"
+  [196..197]   Dot           "."
+  [197..201]   Ident         "name"
+  [201..202]   Whitespace    " "
+  [202..203]   RBrace        "}"
+  [203..204]   Newline       "\n"
+  [204..205]   RBrace        "}"
+  [205..206]   Newline       "\n"
+  [206..207]   Newline       "\n"
+  [207..211]   Impl          "impl"
+  [211..212]   Whitespace    " "
+  [212..218]   Ident         "Pretty"
+  [218..219]   LAngle        "<"
+  [219..222]   Ident         "Cat"
+  [222..223]   RAngle        ">"
+  [223..224]   Whitespace    " "
+  [224..225]   LBrace        "{"
+  [225..226]   Newline       "\n"
+  [226..228]   Whitespace    "  "
+  [228..230]   Fn            "fn"
+  [230..231]   Whitespace    " "
+  [231..237]   Ident         "format"
+  [237..238]   LParen        "("
+  [238..239]   Ident         "c"
+  [239..240]   Colon         ":"
+  [240..241]   Whitespace    " "
+  [241..244]   Ident         "Cat"
+  [244..245]   RParen        ")"
+  [245..246]   Whitespace    " "
+  [246..248]   Arrow         "->"
+  [248..249]   Whitespace    " "
+  [249..255]   Ident         "String"
+  [255..256]   Whitespace    " "
+  [256..257]   LBrace        "{"
+  [257..258]   Whitespace    " "
+  [258..259]   Ident         "c"
+  [259..260]   Dot           "."
+  [260..264]   Ident         "name"
+  [264..265]   Whitespace    " "
+  [265..266]   RBrace        "}"
+  [266..267]   Newline       "\n"
+  [267..268]   RBrace        "}"
+  [268..269]   Newline       "\n"
+  [269..270]   Newline       "\n"
+  [270..272]   Fn            "fn"
+  [272..273]   Whitespace    " "
+  [273..278]   Ident         "label"
+  [278..279]   LParen        "("
+  [279..280]   Ident         "c"
+  [280..281]   Colon         ":"
+  [281..282]   Whitespace    " "
+  [282..285]   Ident         "Cat"
+  [285..286]   RParen        ")"
+  [286..287]   Whitespace    " "
+  [287..289]   Arrow         "->"
+  [289..290]   Whitespace    " "
+  [290..296]   Ident         "String"
+  [296..297]   Whitespace    " "
+  [297..298]   LBrace        "{"
+  [298..299]   Newline       "\n"
+  [299..301]   Whitespace    "  "
+  [301..302]   Ident         "c"
+  [302..303]   Dot           "."
+  [303..309]   Ident         "format"
+  [309..310]   LParen        "("
+  [310..311]   RParen        ")"
+  [311..312]   Newline       "\n"
+  [312..313]   RBrace        "}"
+  [313..314]   Newline       "\n"
+  [314..314]   Eof
+
+# expected: cst
+
+/src/AmbiguousMethod.ck:
+SourceFile [0..314]
+  ModuleHeader [0..19]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..19]   Ident         "AmbiguousMethod"
+  [19..20]   Newline       "\n"
+  [20..21]   Newline       "\n"
+  TraitDecl [21..66]
+    [21..26]   Trait         "trait"
+    [26..27]   Whitespace    " "
+    [27..31]   Ident         "Show"
+    GenericParams [31..34]
+      [31..32]   LAngle        "<"
+      [32..33]   Ident         "T"
+      [33..34]   RAngle        ">"
+    [34..35]   Whitespace    " "
+    [35..36]   LBrace        "{"
+    [36..37]   Newline       "\n"
+    [37..39]   Whitespace    "  "
+    TraitMethod [39..64]
+      [39..41]   Fn            "fn"
+      [41..42]   Whitespace    " "
+      [42..48]   Ident         "format"
+      ParamList [48..54]
+        [48..49]   LParen        "("
+        Param [49..53]
+          [49..50]   Ident         "t"
+          [50..51]   Colon         ":"
+          [51..52]   Whitespace    " "
+          TypeExpr [52..53]
+            TypePath [52..53]
+              [52..53]   Ident         "T"
+        [53..54]   RParen        ")"
+      ReturnType [54..64]
+        [54..55]   Whitespace    " "
+        [55..57]   Arrow         "->"
+        [57..58]   Whitespace    " "
+        TypeExpr [58..64]
+          TypePath [58..64]
+            [58..64]   Ident         "String"
+    [64..65]   Newline       "\n"
+    [65..66]   RBrace        "}"
+  [66..67]   Newline       "\n"
+  [67..68]   Newline       "\n"
+  TraitDecl [68..115]
+    [68..73]   Trait         "trait"
+    [73..74]   Whitespace    " "
+    [74..80]   Ident         "Pretty"
+    GenericParams [80..83]
+      [80..81]   LAngle        "<"
+      [81..82]   Ident         "T"
+      [82..83]   RAngle        ">"
+    [83..84]   Whitespace    " "
+    [84..85]   LBrace        "{"
+    [85..86]   Newline       "\n"
+    [86..88]   Whitespace    "  "
+    TraitMethod [88..113]
+      [88..90]   Fn            "fn"
+      [90..91]   Whitespace    " "
+      [91..97]   Ident         "format"
+      ParamList [97..103]
+        [97..98]   LParen        "("
+        Param [98..102]
+          [98..99]   Ident         "t"
+          [99..100]   Colon         ":"
+          [100..101]   Whitespace    " "
+          TypeExpr [101..102]
+            TypePath [101..102]
+              [101..102]   Ident         "T"
+        [102..103]   RParen        ")"
+      ReturnType [103..113]
+        [103..104]   Whitespace    " "
+        [104..106]   Arrow         "->"
+        [106..107]   Whitespace    " "
+        TypeExpr [107..113]
+          TypePath [107..113]
+            [107..113]   Ident         "String"
+    [113..114]   Newline       "\n"
+    [114..115]   RBrace        "}"
+  [115..116]   Newline       "\n"
+  [116..117]   Newline       "\n"
+  RecordDecl [117..144]
+    [117..123]   Record        "record"
+    [123..124]   Whitespace    " "
+    [124..127]   Ident         "Cat"
+    [127..128]   Whitespace    " "
+    [128..129]   LBrace        "{"
+    [129..130]   Whitespace    " "
+    RecordField [130..142]
+      [130..134]   Ident         "name"
+      [134..135]   Colon         ":"
+      [135..136]   Whitespace    " "
+      TypeExpr [136..142]
+        TypePath [136..142]
+          [136..142]   Ident         "String"
+    [142..143]   Whitespace    " "
+    [143..144]   RBrace        "}"
+  [144..145]   Newline       "\n"
+  [145..146]   Newline       "\n"
+  ImplDecl [146..205]
+    [146..150]   Impl          "impl"
+    [150..151]   Whitespace    " "
+    TypePath [151..155]
+      [151..155]   Ident         "Show"
+    GenericArgs [155..160]
+      [155..156]   LAngle        "<"
+      TypeExpr [156..159]
+        TypePath [156..159]
+          [156..159]   Ident         "Cat"
+      [159..160]   RAngle        ">"
+    [160..161]   Whitespace    " "
+    [161..162]   LBrace        "{"
+    [162..163]   Newline       "\n"
+    [163..165]   Whitespace    "  "
+    FnDecl [165..203]
+      [165..167]   Fn            "fn"
+      [167..168]   Whitespace    " "
+      [168..174]   Ident         "format"
+      ParamList [174..182]
+        [174..175]   LParen        "("
+        Param [175..181]
+          [175..176]   Ident         "c"
+          [176..177]   Colon         ":"
+          [177..178]   Whitespace    " "
+          TypeExpr [178..181]
+            TypePath [178..181]
+              [178..181]   Ident         "Cat"
+        [181..182]   RParen        ")"
+      ReturnType [182..192]
+        [182..183]   Whitespace    " "
+        [183..185]   Arrow         "->"
+        [185..186]   Whitespace    " "
+        TypeExpr [186..192]
+          TypePath [186..192]
+            [186..192]   Ident         "String"
+      Block [192..203]
+        [192..193]   Whitespace    " "
+        [193..194]   LBrace        "{"
+        [194..195]   Whitespace    " "
+        MemberExpr [195..201]
+          PathExpr [195..196]
+            [195..196]   Ident         "c"
+          [196..197]   Dot           "."
+          [197..201]   Ident         "name"
+        [201..202]   Whitespace    " "
+        [202..203]   RBrace        "}"
+    [203..204]   Newline       "\n"
+    [204..205]   RBrace        "}"
+  [205..206]   Newline       "\n"
+  [206..207]   Newline       "\n"
+  ImplDecl [207..268]
+    [207..211]   Impl          "impl"
+    [211..212]   Whitespace    " "
+    TypePath [212..218]
+      [212..218]   Ident         "Pretty"
+    GenericArgs [218..223]
+      [218..219]   LAngle        "<"
+      TypeExpr [219..222]
+        TypePath [219..222]
+          [219..222]   Ident         "Cat"
+      [222..223]   RAngle        ">"
+    [223..224]   Whitespace    " "
+    [224..225]   LBrace        "{"
+    [225..226]   Newline       "\n"
+    [226..228]   Whitespace    "  "
+    FnDecl [228..266]
+      [228..230]   Fn            "fn"
+      [230..231]   Whitespace    " "
+      [231..237]   Ident         "format"
+      ParamList [237..245]
+        [237..238]   LParen        "("
+        Param [238..244]
+          [238..239]   Ident         "c"
+          [239..240]   Colon         ":"
+          [240..241]   Whitespace    " "
+          TypeExpr [241..244]
+            TypePath [241..244]
+              [241..244]   Ident         "Cat"
+        [244..245]   RParen        ")"
+      ReturnType [245..255]
+        [245..246]   Whitespace    " "
+        [246..248]   Arrow         "->"
+        [248..249]   Whitespace    " "
+        TypeExpr [249..255]
+          TypePath [249..255]
+            [249..255]   Ident         "String"
+      Block [255..266]
+        [255..256]   Whitespace    " "
+        [256..257]   LBrace        "{"
+        [257..258]   Whitespace    " "
+        MemberExpr [258..264]
+          PathExpr [258..259]
+            [258..259]   Ident         "c"
+          [259..260]   Dot           "."
+          [260..264]   Ident         "name"
+        [264..265]   Whitespace    " "
+        [265..266]   RBrace        "}"
+    [266..267]   Newline       "\n"
+    [267..268]   RBrace        "}"
+  [268..269]   Newline       "\n"
+  [269..270]   Newline       "\n"
+  FnDecl [270..313]
+    [270..272]   Fn            "fn"
+    [272..273]   Whitespace    " "
+    [273..278]   Ident         "label"
+    ParamList [278..286]
+      [278..279]   LParen        "("
+      Param [279..285]
+        [279..280]   Ident         "c"
+        [280..281]   Colon         ":"
+        [281..282]   Whitespace    " "
+        TypeExpr [282..285]
+          TypePath [282..285]
+            [282..285]   Ident         "Cat"
+      [285..286]   RParen        ")"
+    ReturnType [286..296]
+      [286..287]   Whitespace    " "
+      [287..289]   Arrow         "->"
+      [289..290]   Whitespace    " "
+      TypeExpr [290..296]
+        TypePath [290..296]
+          [290..296]   Ident         "String"
+    Block [296..313]
+      [296..297]   Whitespace    " "
+      [297..298]   LBrace        "{"
+      [298..299]   Newline       "\n"
+      [299..301]   Whitespace    "  "
+      CallExpr [301..311]
+        MemberExpr [301..309]
+          PathExpr [301..302]
+            [301..302]   Ident         "c"
+          [302..303]   Dot           "."
+          [303..309]   Ident         "format"
+        ArgList [309..311]
+          [309..310]   LParen        "("
+          [310..311]   RParen        ")"
+      [311..312]   Newline       "\n"
+      [312..313]   RBrace        "}"
+  [313..314]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0729]: method `format` is ambiguous: declared by Pretty, Show — write `Pretty::format(…)` to choose [file=/src/AmbiguousMethod.ck bytes=303..309]

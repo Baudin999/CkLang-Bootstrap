@@ -141,6 +141,26 @@ pub enum ExprKind {
         /// The accessed field's interned name (`f` in `r.f`).
         field_name: Symbol,
     },
+    /// `receiver.method(args…)` — a method-call-sugar node, **not** a field
+    /// read (`r.f` with no `()` lowers to [`Self::FieldAccess`]). The resolver
+    /// cannot pick the trait, because choosing it needs the receiver's type;
+    /// so it lowers the syntactic form here and the method-sugar slice (`TY5`)
+    /// walks the node with the receiver's type in hand, rewriting it to the
+    /// canonical `Tr::method(receiver, args…)` call (recorded in a side-table,
+    /// leaving this node immutable — `TY5` design). The method **name** carries
+    /// its own span so the not-found / ambiguous diagnostics (`E0728` / `E0729`)
+    /// can underline `.method` rather than the whole call.
+    MethodCall {
+        /// The receiver expression (`r` in `r.f(…)`).
+        receiver: ExprId,
+        /// The called method's interned name (`f` in `r.f(…)`).
+        method: Symbol,
+        /// The source span of the method-name identifier — the diagnostic
+        /// target for `E0728` / `E0729`.
+        method_span: Span,
+        /// The non-receiver argument expressions, in source order.
+        args: Vec<ExprId>,
+    },
     /// A `[ … ]` list literal (`[1, 2, 3]`, `[]::<Int, 12>`). Carries only the
     /// element expressions; the element-type / size-bound pin
     /// (`::<Int, 12>`) is read off the CST at synth time, exactly as the

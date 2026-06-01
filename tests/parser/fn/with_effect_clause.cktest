@@ -6,6 +6,11 @@ fn save(line: String) -> Unit effect File, Time {
   File::write("/var/log/app.log", line.bytes())
 }
 
+# trap
+
+E0301: 4, 3
+E0728: 4, 40
+
 # expected: tokens
 
 /src/Logger.ck:
@@ -128,3 +133,4 @@ SourceFile [0..112]
 # expected: diagnostics
 
 error[E0301]: cannot find module or effect `File` [file=/src/Logger.ck bytes=64..68]
+error[E0728]: no method `bytes` on type `String` — no trait implemented for it declares `bytes` [file=/src/Logger.ck bytes=101..106]

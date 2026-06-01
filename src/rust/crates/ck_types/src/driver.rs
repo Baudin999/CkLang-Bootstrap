@@ -21,6 +21,7 @@ use crate::check::{TypeckResults, check_fn_body};
 use crate::coherence::ProjectCoherenceTable;
 use crate::fields::FieldTypeTable;
 use crate::signature::SignatureTable;
+use crate::trait_methods::TraitMethodTable;
 
 /// One module's TY2 output: the per-`FnId` `TypeckResults` (in source order)
 /// plus any new diagnostics raised by the walk.
@@ -46,6 +47,7 @@ pub fn type_check_module(
     resolved: &ResolvedModule,
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     interner: &mut Interner,
 ) -> ModuleTypecheck {
@@ -59,16 +61,16 @@ pub fn type_check_module(
         match decl {
             DeclHead::Fn(f) => {
                 check_one_fn(
-                    f, body_idx, src, scope, resolved, signatures, coherence, field_types,
-                    interner, &mut out,
+                    f, body_idx, src, scope, resolved, signatures, coherence, trait_methods,
+                    field_types, interner, &mut out,
                 );
                 body_idx += 1;
             }
             DeclHead::Test(t) => {
                 if let Some(inner) = t.inner_fn() {
                     check_one_fn(
-                        inner, body_idx, src, scope, resolved, signatures, coherence, field_types,
-                        interner, &mut out,
+                        inner, body_idx, src, scope, resolved, signatures, coherence,
+                        trait_methods, field_types, interner, &mut out,
                     );
                 }
                 body_idx += 1;
@@ -114,6 +116,7 @@ fn check_one_fn(
     resolved: &ResolvedModule,
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
@@ -150,6 +153,7 @@ fn check_one_fn(
         &signature_owned,
         signatures,
         coherence,
+        trait_methods,
         field_types,
         src,
         scope,

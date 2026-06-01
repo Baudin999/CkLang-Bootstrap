@@ -168,6 +168,7 @@ impl Walker<'_, '_> {
             // exists at R1), so they evaluate to `Unit` alongside the others.
             ExprKind::Ref(_)
             | ExprKind::FieldAccess { .. }
+            | ExprKind::MethodCall { .. }
             | ExprKind::List { .. }
             | ExprKind::Unsupported => Ok(Value::Unit),
         }

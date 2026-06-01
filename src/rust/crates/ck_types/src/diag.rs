@@ -357,3 +357,54 @@ pub fn e0708(
     )
     .with_label(generic_decl, "type parameters declared here")
 }
+
+/// **E0728** — a method call `r.f(…)` whose receiver type implements no trait
+/// declaring a method `f` at that arity ([TY5 · method-call
+/// sugar](../../../../docs/impl/type-system/TY5-method-call-sugar.md)). Single
+/// span on the method name (`.f`). Names the receiver type and the method.
+#[must_use]
+pub fn e0728(method: &str, recv_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
+    Diagnostic::error(
+        "E0728",
+        format!(
+            "no method `{method}` on type `{recv}` — no trait implemented for it declares `{method}`",
+            recv = render_ty(recv_ty, interner),
+        ),
+        primary,
+    )
+}
+
+/// **E0729** — a method call `r.f(…)` matches more than one trait (two traits
+/// implemented for the receiver both declare `f` at that arity). The receiver's
+/// type alone cannot pick between them; the user disambiguates with the
+/// canonical `Tr::f(r)` root form. Single span on the method name; the message
+/// lists every candidate trait ([TY5](../../../../docs/impl/type-system/TY5-method-call-sugar.md)).
+#[must_use]
+pub fn e0729(method: &str, candidate_traits: &[String], primary: Span) -> Diagnostic {
+    let candidates = candidate_traits.join(", ");
+    // Name the canonical form for the first candidate as the worked remedy.
+    let remedy = candidate_traits
+        .first()
+        .map_or_else(String::new, |first| format!(" — write `{first}::{method}(…)` to choose"));
+    Diagnostic::error(
+        "E0729",
+        format!("method `{method}` is ambiguous: declared by {candidates}{remedy}"),
+        primary,
+    )
+}
+
+/// **E0720** — a method call on a receiver that synthesizes to `Nothing`. The
+/// receiver terminates the actor's stack, so the call is structurally dead code
+/// ([TY5 · methods on `Nothing`](../../../../docs/impl/type-system/TY5-method-call-sugar.md);
+/// the code is shared with TY7's unreachable-after-`Nothing` check). Single span
+/// on the method name.
+#[must_use]
+pub fn e0720(method: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0720",
+        format!(
+            "method call `{method}` on an expression that terminates the actor's stack is dead code"
+        ),
+        primary,
+    )
+}

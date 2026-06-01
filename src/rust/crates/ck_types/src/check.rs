@@ -38,8 +38,10 @@ use crate::diag::{BindingSource, e0701, e0702, e0703, e0704, e0706, e0707};
 use crate::fields::FieldTypeTable;
 use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
 use crate::lift::{GenericParam, lift_type_ref};
+use crate::method_call::ResolvedMethod;
 use crate::predicate::Predicate;
 use crate::signature::{FnSignature, SignatureTable};
+use crate::trait_methods::TraitMethodTable;
 use crate::turbofish::read_turbofish_bindings;
 use crate::{Ty, assignable};
 
@@ -53,6 +55,15 @@ use crate::{Ty, assignable};
 pub struct TypeckResults {
     pub types: HashMap<ExprId, Ty>,
     pub locals: HashMap<LocalId, Ty>,
+    /// `TY5`: for every `r.f(…)` [`ExprKind::MethodCall`] the walker resolved to
+    /// exactly one trait, the chosen `(trait, method)` — the canonical
+    /// `Tr::f(r, …)` form downstream readers (effects, runtime) treat the node
+    /// as. The HIR node itself is **not** rewritten (N6 immutability); this
+    /// side-table carries the resolution, the `types` table carries the result
+    /// type. A `MethodCall` absent from this map is an unresolved one (its
+    /// E0728 / E0729 / E0720 diagnostic already fired) — its `types` entry is
+    /// the fail-soft `Unknown`.
+    pub resolved_method: HashMap<ExprId, ResolvedMethod>,
 }
 
 impl TypeckResults {
@@ -90,6 +101,7 @@ pub fn check_fn_body(
     signature: &FnSignature,
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
@@ -106,6 +118,7 @@ pub fn check_fn_body(
         resolved,
         signatures,
         coherence,
+        trait_methods,
         field_types,
         scope,
         caller_generics: &signature.type_params,
@@ -153,7 +166,11 @@ pub(crate) struct Walker<'a> {
     signatures: &'a SignatureTable,
     /// The project-global coherence table (`TY4a`). The `TY4b` `T is Trait`
     /// predicate leaf is one [`ProjectCoherenceTable::implements`] probe of it.
-    coherence: &'a ProjectCoherenceTable,
+    pub(crate) coherence: &'a ProjectCoherenceTable,
+    /// The project-global trait-method table (`TY5`). The method-call resolver
+    /// intersects [`ProjectCoherenceTable::traits_for`] with this table's
+    /// "declares method `f` at arity `n`" to pick the trait `r.f(…)` sugars to.
+    pub(crate) trait_methods: &'a TraitMethodTable,
     /// The project-global field-type cache (`TY4c`); a `record.field` access
     /// reads it via [`crate::field_access`].
     field_types: &'a FieldTypeTable,
@@ -168,11 +185,11 @@ pub(crate) struct Walker<'a> {
     /// body's inner generic call discharges against when its constrained type
     /// is still symbolic (the caller's own `T`). Empty for a non-generic or
     /// unconstrained enclosing fn.
-    caller_predicates: &'a [Predicate],
+    pub(crate) caller_predicates: &'a [Predicate],
     pub(crate) src: &'a str,
     pub(crate) interner: &'a mut ck_hir::Interner,
     pub(crate) diagnostics: &'a mut Vec<Diagnostic>,
-    results: TypeckResults,
+    pub(crate) results: TypeckResults,
     /// The declaration span attached to each fn id the walker has seen as a
     /// callee — used as the secondary label on E0701 / E0702.
     callee_def_spans: HashMap<FnId, Span>,
@@ -272,6 +289,27 @@ impl Walker<'_> {
                     self.field_types,
                     self.caller_predicates,
                     self.interner,
+                )
+            }
+            ExprKind::MethodCall {
+                receiver,
+                method,
+                method_span,
+                args,
+            } => {
+                // Copy the scalar fields and clone the small arg list so the
+                // borrow on `self.body` is released before the resolver takes
+                // `&mut self`. The receiver-typed rewrite + diagnostics live in
+                // `method_call` (TY5), keeping this file under the R3 cap.
+                let (receiver, method, method_span) = (*receiver, *method, *method_span);
+                let args = args.clone();
+                crate::method_call::synth_method_call(
+                    self,
+                    id,
+                    receiver,
+                    method,
+                    method_span,
+                    &args,
                 )
             }
             ExprKind::List { elements } => self.synth_list_at(elements, expr.span),

@@ -35,7 +35,12 @@ use ck_cktest::{ExpectedKind, parse, reconcile_diagnostic_traps, render, render_
 /// Baseline 113 (2026-05-29): the whole suite except `tests/parser/record/`,
 /// which is the pilot — fully `# trap`-covered, contributing 0. Bring other
 /// topics up to the same bar and lower this each time.
-const MAX_UNTRAPPED_DIAGNOSTICS: usize = 113;
+///
+/// 112 (2026-05-30, TY5): `tests/parser/fn/with_effect_clause.cktest` gained a
+/// `# trap` block (its `line.bytes()` now lowers to a method call and fires
+/// **E0728** — no `String::bytes` in v0; trapping it forced trapping its
+/// pre-existing **E0301** too, removing one untrapped diagnostic).
+const MAX_UNTRAPPED_DIAGNOSTICS: usize = 112;
 
 /// Enforces the [`MAX_UNTRAPPED_DIAGNOSTICS`] ratchet. Fails if the suite has
 /// *more* untrapped diagnostics than the cap (regression) **or fewer** (the cap

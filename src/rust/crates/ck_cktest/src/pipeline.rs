@@ -18,8 +18,8 @@ use ck_resolve::{
 use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
 use ck_types::{
-    ParsedModule, build_coherence_table, build_field_types, check_field_rules, lift_signatures,
-    type_check_module,
+    ParsedModule, build_coherence_table, build_field_types, build_trait_methods, check_field_rules,
+    lift_signatures, type_check_module,
 };
 
 use crate::CkTest;
@@ -163,6 +163,20 @@ fn typecheck_pages(
         interner,
     );
     diags.extend_from_slice(&coherence_diags);
+    // TY5 builds the project-global trait-method table (front-loaded like the
+    // coherence table); the per-body walk reads it to resolve `r.f(…)` sugar.
+    let trait_methods = build_trait_methods(
+        parsed.iter().map(|(idx, tree)| {
+            let module = linked.file_modules[*idx];
+            ParsedModule {
+                tree,
+                src: &test.pages[*idx].source,
+                module,
+            }
+        }),
+        &linked.modules,
+        interner,
+    );
     let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
     for (idx, resolved, module) in resolved_per_page {
         let Some(scope) = linked.modules.scope(*module) else {
@@ -180,6 +194,7 @@ fn typecheck_pages(
             resolved,
             &signatures,
             &coherence,
+            &trait_methods,
             &field_types,
             interner,
         );

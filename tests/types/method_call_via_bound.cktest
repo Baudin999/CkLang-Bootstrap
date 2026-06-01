@@ -1,0 +1,191 @@
+# page: /src/MethodCallViaBound.ck
+
+mod MethodCallViaBound
+
+trait Show<T> {
+  fn show(t: T) -> String
+}
+
+fn describe<T>(x: T) -> String where T is Show {
+  x.show()
+}
+
+# expected: tokens
+
+/src/MethodCallViaBound.ck:
+  [0..3]   Mod           "mod"
+  [3..4]   Whitespace    " "
+  [4..22]   Ident         "MethodCallViaBound"
+  [22..23]   Newline       "\n"
+  [23..24]   Newline       "\n"
+  [24..29]   Trait         "trait"
+  [29..30]   Whitespace    " "
+  [30..34]   Ident         "Show"
+  [34..35]   LAngle        "<"
+  [35..36]   Ident         "T"
+  [36..37]   RAngle        ">"
+  [37..38]   Whitespace    " "
+  [38..39]   LBrace        "{"
+  [39..40]   Newline       "\n"
+  [40..42]   Whitespace    "  "
+  [42..44]   Fn            "fn"
+  [44..45]   Whitespace    " "
+  [45..49]   Ident         "show"
+  [49..50]   LParen        "("
+  [50..51]   Ident         "t"
+  [51..52]   Colon         ":"
+  [52..53]   Whitespace    " "
+  [53..54]   Ident         "T"
+  [54..55]   RParen        ")"
+  [55..56]   Whitespace    " "
+  [56..58]   Arrow         "->"
+  [58..59]   Whitespace    " "
+  [59..65]   Ident         "String"
+  [65..66]   Newline       "\n"
+  [66..67]   RBrace        "}"
+  [67..68]   Newline       "\n"
+  [68..69]   Newline       "\n"
+  [69..71]   Fn            "fn"
+  [71..72]   Whitespace    " "
+  [72..80]   Ident         "describe"
+  [80..81]   LAngle        "<"
+  [81..82]   Ident         "T"
+  [82..83]   RAngle        ">"
+  [83..84]   LParen        "("
+  [84..85]   Ident         "x"
+  [85..86]   Colon         ":"
+  [86..87]   Whitespace    " "
+  [87..88]   Ident         "T"
+  [88..89]   RParen        ")"
+  [89..90]   Whitespace    " "
+  [90..92]   Arrow         "->"
+  [92..93]   Whitespace    " "
+  [93..99]   Ident         "String"
+  [99..100]   Whitespace    " "
+  [100..105]   Where         "where"
+  [105..106]   Whitespace    " "
+  [106..107]   Ident         "T"
+  [107..108]   Whitespace    " "
+  [108..110]   Is            "is"
+  [110..111]   Whitespace    " "
+  [111..115]   Ident         "Show"
+  [115..116]   Whitespace    " "
+  [116..117]   LBrace        "{"
+  [117..118]   Newline       "\n"
+  [118..120]   Whitespace    "  "
+  [120..121]   Ident         "x"
+  [121..122]   Dot           "."
+  [122..126]   Ident         "show"
+  [126..127]   LParen        "("
+  [127..128]   RParen        ")"
+  [128..129]   Newline       "\n"
+  [129..130]   RBrace        "}"
+  [130..131]   Newline       "\n"
+  [131..131]   Eof
+
+# expected: cst
+
+/src/MethodCallViaBound.ck:
+SourceFile [0..131]
+  ModuleHeader [0..22]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..22]   Ident         "MethodCallViaBound"
+  [22..23]   Newline       "\n"
+  [23..24]   Newline       "\n"
+  TraitDecl [24..67]
+    [24..29]   Trait         "trait"
+    [29..30]   Whitespace    " "
+    [30..34]   Ident         "Show"
+    GenericParams [34..37]
+      [34..35]   LAngle        "<"
+      [35..36]   Ident         "T"
+      [36..37]   RAngle        ">"
+    [37..38]   Whitespace    " "
+    [38..39]   LBrace        "{"
+    [39..40]   Newline       "\n"
+    [40..42]   Whitespace    "  "
+    TraitMethod [42..65]
+      [42..44]   Fn            "fn"
+      [44..45]   Whitespace    " "
+      [45..49]   Ident         "show"
+      ParamList [49..55]
+        [49..50]   LParen        "("
+        Param [50..54]
+          [50..51]   Ident         "t"
+          [51..52]   Colon         ":"
+          [52..53]   Whitespace    " "
+          TypeExpr [53..54]
+            TypePath [53..54]
+              [53..54]   Ident         "T"
+        [54..55]   RParen        ")"
+      ReturnType [55..65]
+        [55..56]   Whitespace    " "
+        [56..58]   Arrow         "->"
+        [58..59]   Whitespace    " "
+        TypeExpr [59..65]
+          TypePath [59..65]
+            [59..65]   Ident         "String"
+    [65..66]   Newline       "\n"
+    [66..67]   RBrace        "}"
+  [67..68]   Newline       "\n"
+  [68..69]   Newline       "\n"
+  FnDecl [69..130]
+    [69..71]   Fn            "fn"
+    [71..72]   Whitespace    " "
+    [72..80]   Ident         "describe"
+    GenericParams [80..83]
+      [80..81]   LAngle        "<"
+      [81..82]   Ident         "T"
+      [82..83]   RAngle        ">"
+    ParamList [83..89]
+      [83..84]   LParen        "("
+      Param [84..88]
+        [84..85]   Ident         "x"
+        [85..86]   Colon         ":"
+        [86..87]   Whitespace    " "
+        TypeExpr [87..88]
+          TypePath [87..88]
+            [87..88]   Ident         "T"
+      [88..89]   RParen        ")"
+    ReturnType [89..99]
+      [89..90]   Whitespace    " "
+      [90..92]   Arrow         "->"
+      [92..93]   Whitespace    " "
+      TypeExpr [93..99]
+        TypePath [93..99]
+          [93..99]   Ident         "String"
+    WhereClause [99..116]
+      [99..100]   Whitespace    " "
+      [100..105]   Where         "where"
+      [105..106]   Whitespace    " "
+      TypeExpr [106..107]
+        TypePath [106..107]
+          [106..107]   Ident         "T"
+      [107..108]   Whitespace    " "
+      [108..110]   Is            "is"
+      [110..111]   Whitespace    " "
+      TypeExpr [111..115]
+        TypePath [111..115]
+          [111..115]   Ident         "Show"
+      [115..116]   Whitespace    " "
+    Block [116..130]
+      [116..117]   LBrace        "{"
+      [117..118]   Newline       "\n"
+      [118..120]   Whitespace    "  "
+      CallExpr [120..128]
+        MemberExpr [120..126]
+          PathExpr [120..121]
+            [120..121]   Ident         "x"
+          [121..122]   Dot           "."
+          [122..126]   Ident         "show"
+        ArgList [126..128]
+          [126..127]   LParen        "("
+          [127..128]   RParen        ")"
+      [128..129]   Newline       "\n"
+      [129..130]   RBrace        "}"
+  [130..131]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

@@ -101,6 +101,20 @@ impl ProjectCoherenceTable {
         self.rows.contains_key(&(trait_id, ty))
     }
 
+    /// Every trait with a coherence row for `type_id`, in unspecified order.
+    /// The method-call resolver (`TY5`) intersects this set with "declares a
+    /// method named `m`" to find the candidate trait(s) for `r.f(…)`. The
+    /// strict-orphan rule guarantees one row per `(Trait, Type)`, so a trait
+    /// appears at most once.
+    #[must_use]
+    pub fn traits_for(&self, type_id: TypeId) -> Vec<TraitId> {
+        self.rows
+            .keys()
+            .filter(|(_, ty)| *ty == type_id)
+            .map(|(trait_id, _)| *trait_id)
+            .collect()
+    }
+
     /// Does the concrete type `ty` satisfy `trait_id`? The `TY4c` generalization
     /// of [`Self::implements`] over a whole [`Ty`] (not just a [`TypeId`]):
     ///
@@ -416,6 +430,23 @@ mod tests {
             table.decide(equals_id, &Ty::Unit, &interner),
             Satisfies::Unknown
         );
+    }
+
+    #[test]
+    fn traits_for_lists_every_trait_with_a_row_and_nothing_else() {
+        let (interner, table, _equals_id, show_id, cat_id) = fixture();
+        // `Show` is implemented for `Cat`; nothing else is.
+        assert_eq!(table.traits_for(cat_id), vec![show_id]);
+        // A type with no coherence row yields an empty candidate set.
+        let dog = {
+            let mut i = interner;
+            let dog = i.intern("Dog");
+            i.alloc_type(TypeData {
+                name: dog,
+                span: span(),
+            })
+        };
+        assert!(table.traits_for(dog).is_empty());
     }
 
     #[test]
