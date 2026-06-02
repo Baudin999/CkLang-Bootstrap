@@ -1,0 +1,12 @@
+# page: /src/EmptyListInferred.ck
+
+mod EmptyListInferred
+
+fn f() -> Int {
+  let xs: List<Int, 12> = [];
+  0
+}
+
+# expected: diagnostics
+
+(none)

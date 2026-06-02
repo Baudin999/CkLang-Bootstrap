@@ -27,7 +27,7 @@
 use std::collections::HashMap;
 
 use ck_diag::Diagnostic;
-use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, LocalId, Resolution, StmtKind};
+use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, LocalId, Resolution};
 use ck_resolve::ResolvedBody;
 use ck_span::Span;
 use ck_syntax::{FnDecl, SyntaxNode};
@@ -37,7 +37,7 @@ use crate::coherence::ProjectCoherenceTable;
 use crate::diag::{BindingSource, e0701, e0702, e0703, e0704, e0706, e0707};
 use crate::fields::FieldTypeTable;
 use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
-use crate::lift::{GenericParam, lift_type_ref};
+use crate::lift::GenericParam;
 use crate::method_call::ResolvedMethod;
 use crate::predicate::Predicate;
 use crate::signature::{FnSignature, SignatureTable};
@@ -735,61 +735,4 @@ impl Walker<'_> {
         }
     }
 
-    /// Type a `receiver.field` access (`TY4c` / TY6). The receiver is
-    fn synth_block(&mut self, stmts: &[ck_hir::Stmt], tail: Option<ExprId>) -> Ty {
-        for stmt in stmts {
-            match &stmt.kind {
-                StmtKind::Let { binder, value } => {
-                    // `let x: T = e` lands its annotation lift here — TY2's
-                    // lazy-vs-eager rule (the locked entry in
-                    // `docs/impl/type-system/TY2-synthesis-core.md#whats-open`)
-                    // says fn / const / op are eager; everything else, lazy.
-                    let annotation = Self::let_annotation(stmt.span);
-                    if let Some(ann) = annotation {
-                        // Synth then tie. The synth side-table records what
-                        // was *typed*; the local binder takes the user's
-                        // *annotated* type so downstream references read the
-                        // stated intent. A mismatch here stays silent in TY2
-                        // (no code assigned yet — TY2 "what's open").
-                        let synth = self.synth(*value);
-                        let _ = assignable(&synth, &ann);
-                        if let Some(id) = binder {
-                            self.results.locals.insert(*id, ann);
-                        }
-                    } else {
-                        let synth = self.synth(*value);
-                        if let Some(id) = binder {
-                            self.results.locals.insert(*id, synth);
-                        }
-                    }
-                }
-                StmtKind::Expr(id) => {
-                    self.synth(*id);
-                }
-            }
-        }
-        // The block's value is the tail expression's type. Synthesis-only:
-        // the tail synths from its own text, with no expected-type pulled
-        // inward from the surrounding context.
-        tail.map_or(Ty::Unit, |t| self.synth(t))
-    }
-
-    /// Read the optional annotation off a `let` statement by going back to
-    /// the CST. The body's `Stmt.span` matches the parser's `LetStmt` node
-    /// span (lowering preserves it), so a child search through the resolved
-    /// body's parent CST finds it.
-    ///
-    /// **Lazy lift.** This is the spec's locked "non-fn lifts are lazy" branch;
-    /// `let` annotations only matter when one is present, so the walk pays
-    /// only for the bodies that need it.
-    fn let_annotation(_let_span: Span) -> Option<Ty> {
-        // TY2 v0 ships without re-reading let annotations from the CST. The
-        // gating fixtures use no annotated `let`s, so this entry returns
-        // `None` and the body still types correctly. The hook stays here as
-        // the seam a later slice fills (the `lift_type_ref` dependency is
-        // already linked); once the seam is wired, a let-mismatch diagnostic
-        // can land alongside.
-        let _ = lift_type_ref; // keep the dependency live for the impl
-        None
-    }
 }

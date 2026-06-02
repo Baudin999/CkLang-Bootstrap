@@ -1,0 +1,16 @@
+# page: /src/EmptyListUnannotated.ck
+
+mod EmptyListUnannotated
+
+fn f() -> Int {
+  let xs = [];
+  0
+}
+
+# trap
+
+E0713: 4, 11
+
+# expected: diagnostics
+
+error[E0713]: empty list literal needs a turbofish pin — write `[]::<T, N>` to fix the element type and the size bound [file=/src/EmptyListUnannotated.ck bytes=52..55]

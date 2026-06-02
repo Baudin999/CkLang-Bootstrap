@@ -34,6 +34,7 @@ mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
 mod check;
+mod check_block;
 mod check_lit;
 mod check_util;
 mod coherence;

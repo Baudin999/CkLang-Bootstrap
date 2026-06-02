@@ -253,8 +253,14 @@ fn find_variant_turbofish(body_cst: Option<&SyntaxNode>, ref_span: Span) -> Opti
 }
 
 /// Search `root` for the node of `kind` whose span equals `target`.
-/// Subtrees whose own span does not contain `target` are pruned.
-fn find_node_with_span(root: &SyntaxNode, target: Span, kind: SyntaxKind) -> Option<&SyntaxNode> {
+/// Subtrees whose own span does not contain `target` are pruned. Shared with
+/// the body walker's [`let`-annotation reader](crate::check) (TY6), which
+/// finds a `LetStmt` CST node by its lowered `Stmt.span`.
+pub(crate) fn find_node_with_span(
+    root: &SyntaxNode,
+    target: Span,
+    kind: SyntaxKind,
+) -> Option<&SyntaxNode> {
     if root.kind == kind && root.span == target {
         return Some(root);
     }
