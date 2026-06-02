@@ -792,6 +792,7 @@ fn child_nodes(node: &SyntaxNode) -> impl Iterator<Item = &SyntaxNode> {
 // field and the helpers above, split out for the R3 line-count cap.
 mod members;
 pub use members::MemberExpr;
+pub(crate) use members::composes_clause_names;
 
 #[cfg(test)]
 mod tests;

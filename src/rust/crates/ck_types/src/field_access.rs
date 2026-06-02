@@ -91,7 +91,9 @@ pub(crate) fn read_field(
             Some(fid) => FieldOutcome::Found(field_type_of_id(fid, field_types)),
             None => FieldOutcome::Missing,
         },
-        Ty::Var(var) => field_in_bound_traits(*var, field_name, caller_predicates, field_types, interner),
+        Ty::Var(var) => {
+            field_in_bound_traits(*var, field_name, scope, caller_predicates, field_types, interner)
+        }
         _ => FieldOutcome::Opaque,
     }
 }
@@ -111,9 +113,41 @@ pub(crate) fn record_field_id(
     if let Some(fid) = field_id_in_set(interner.record_fields(type_id), name, interner) {
         return Some(fid);
     }
+    let mut visited = Vec::new();
     for trait_sym in interner.composed_traits(type_id) {
         if let Some(trait_id) = resolve_trait_name(*trait_sym, scope)
-            && let Some(fid) = field_id_in_set(interner.trait_fields(trait_id), name, interner)
+            && let Some(fid) =
+                trait_contributed_field(trait_id, name, scope, interner, &mut visited)
+        {
+            return Some(fid);
+        }
+    }
+    None
+}
+
+/// Find `name` among the fields trait `trait_id` contributes: its own body
+/// fields first, then — transitively — the fields of every trait it itself
+/// `composes` (`trait Entity composes Identified` lets a `User composes Entity`
+/// read `u.id`). Cycle-guarded by `visited` (an erroneous `composes` cycle
+/// terminates instead of looping). The one walk both the read surface and the
+/// E0727 collision check share.
+pub(crate) fn trait_contributed_field(
+    trait_id: TraitId,
+    name: Symbol,
+    scope: &ModuleScope,
+    interner: &Interner,
+    visited: &mut Vec<TraitId>,
+) -> Option<FieldId> {
+    if visited.contains(&trait_id) {
+        return None;
+    }
+    visited.push(trait_id);
+    if let Some(fid) = field_id_in_set(interner.trait_fields(trait_id), name, interner) {
+        return Some(fid);
+    }
+    for sub_sym in interner.trait_composed_traits(trait_id) {
+        if let Some(sub_id) = resolve_trait_name(*sub_sym, scope)
+            && let Some(fid) = trait_contributed_field(sub_id, name, scope, interner, visited)
         {
             return Some(fid);
         }
@@ -136,17 +170,24 @@ pub(crate) fn field_type_of_id(field_id: FieldId, field_types: &FieldTypeTable) 
 fn field_in_bound_traits(
     var: TypeVarId,
     name: Symbol,
+    scope: &ModuleScope,
     caller_predicates: &[Predicate],
     field_types: &FieldTypeTable,
     interner: &Interner,
 ) -> FieldOutcome {
     let mut had_bound = false;
+    let mut visited = Vec::new();
     for pred in caller_predicates {
         if pred.var == var
             && let PredicateBound::Trait(trait_id) = pred.bound
         {
             had_bound = true;
-            if let Some(fid) = field_id_in_set(interner.trait_fields(trait_id), name, interner) {
+            // Walk the bound trait *and the traits it composes* — `where E is
+            // Error` sees `Error`'s own fields and any field-bearing trait
+            // `Error` composes (`e.line` when `Error composes Located`).
+            if let Some(fid) =
+                trait_contributed_field(trait_id, name, scope, interner, &mut visited)
+            {
                 return FieldOutcome::Found(field_type_of_id(fid, field_types));
             }
         }

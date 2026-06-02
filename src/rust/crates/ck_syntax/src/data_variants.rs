@@ -8,14 +8,23 @@
 
 use ck_lex::SyntaxKind;
 
-use crate::ast::{DataDecl, NameToken};
-use crate::{SyntaxChild, SyntaxNode, ast::first_ident_token};
+use crate::ast::{DataDecl, NameToken, RecordField, composes_clause_names};
+use crate::{SyntaxChild, SyntaxNode, TypeRef, ast::first_ident_token};
 
 impl<'a> DataDecl<'a> {
     /// The `data` declaration's variants, in source order. Each is a
     /// [`DataVariant`] wrapper.
     pub fn variants(self) -> impl Iterator<Item = DataVariant<'a>> {
         node_children(self.node()).filter_map(DataVariant::from_node)
+    }
+
+    /// The **head names** of the traits this `data` declaration `composes`, in
+    /// source order (`Equals` in `data Maybe composes Equals { … }`). Empty when
+    /// it composes nothing. A `data … composes Equals` / `composes Hash`
+    /// auto-derives field-by-field-over-each-variant-payload (`TY4c`); the same
+    /// shared `composes` projection a `record` / `trait` head reads.
+    pub fn composed_traits(self) -> impl Iterator<Item = NameToken> + 'a {
+        composes_clause_names(self.node())
     }
 
     /// The `data` declaration's generic-parameter binder name tokens, in
@@ -61,6 +70,37 @@ impl<'a> DataVariant<'a> {
     /// (`Auth { reason, attempts }` → 2). The lift produces an empty record
     /// (`Maybe::None`) when this is 0; a payload-bearing variant is a
     /// generic record in TY6.
+    /// The variant's **named**-payload field slots, in source order — each a
+    /// [`RecordField`] (`Auth { reason: String, attempts: Int }` → two). Empty
+    /// for a bare (`None`) or positional (`Some(T)`) variant. The auto-derive
+    /// field-rules pass (`TY4c` E0711) reads each field's name + type to check
+    /// the payload is itself `Equals` / `Hash`.
+    pub fn named_payload_fields(self) -> impl Iterator<Item = RecordField<'a>> {
+        self.payload_node(SyntaxKind::VariantNamed)
+            .into_iter()
+            .flat_map(node_children)
+            .filter_map(RecordField::from_node)
+    }
+
+    /// The variant's **positional**-payload type slots, in source order — each a
+    /// [`TypeRef`] (`Some(T)` → one, `Pair(A, B)` → two). Empty for a bare or
+    /// named-payload variant. The auto-derive field-rules pass (`TY4c` E0711)
+    /// reads each type to check the payload is itself `Equals` / `Hash`; a
+    /// positional slot carries no field name, so the diagnostic labels it by its
+    /// rendered type.
+    pub fn positional_payload_types(self) -> impl Iterator<Item = TypeRef<'a>> {
+        self.payload_node(SyntaxKind::VariantPositional)
+            .into_iter()
+            .flat_map(node_children)
+            .filter_map(TypeRef::from_node)
+    }
+
+    /// The variant's payload node of `kind` ([`SyntaxKind::VariantNamed`] or
+    /// [`SyntaxKind::VariantPositional`]), if present.
+    fn payload_node(self, kind: SyntaxKind) -> Option<&'a SyntaxNode> {
+        node_children(self.0).find(|n| n.kind == kind)
+    }
+
     #[must_use]
     pub fn payload_arity(self) -> usize {
         for child in &self.0.children {

@@ -28,7 +28,7 @@ use std::collections::HashMap;
 use ck_diag::Diagnostic;
 use ck_hir::{ImplData, ImplId, Interner, ItemRef, TraitId, TypeId};
 use ck_resolve::ProjectModuleTable;
-use ck_syntax::{DeclHead, ImplDecl, NameToken, RecordDecl, child_nodes};
+use ck_syntax::{DeclHead, ImplDecl, NameToken, child_nodes};
 
 use crate::Ty;
 use crate::diag::e0709;
@@ -231,16 +231,26 @@ pub fn build_coherence_table<'a>(
             continue;
         };
         for node in child_nodes(page.tree) {
-            if let Some(DeclHead::Record(record)) = DeclHead::from_node(node) {
-                register_derives(
-                    record,
-                    page.src,
-                    scope,
-                    interner,
-                    &mut table,
-                    &mut diagnostics,
-                );
-            }
+            let (name_tok, composed) = match DeclHead::from_node(node) {
+                Some(DeclHead::Record(record)) => {
+                    (record.name(), record.composed_traits().collect::<Vec<_>>())
+                }
+                // A `data … composes Equals` auto-derives tag-then-payload; its
+                // parent type takes a derived row exactly like a record's.
+                Some(DeclHead::Data(data)) => {
+                    (data.name(), data.composed_traits().collect::<Vec<_>>())
+                }
+                _ => continue,
+            };
+            register_derives(
+                name_tok,
+                &composed,
+                page.src,
+                scope,
+                interner,
+                &mut table,
+                &mut diagnostics,
+            );
         }
     }
     (table, diagnostics)
@@ -254,28 +264,30 @@ pub(crate) fn is_derivable(name: &str) -> bool {
     DERIVABLE_TRAITS.contains(&name)
 }
 
-/// Register the auto-derived impls for one `record`'s `composes` clause. Each
-/// composed trait that is [`is_derivable`] and resolves to a [`TraitId`]
+/// Register the auto-derived impls for one `record` / `data` declaration's
+/// `composes` clause (its `name_tok` + the collected composed-trait tokens).
+/// Each composed trait that is [`is_derivable`] and resolves to a [`TraitId`]
 /// contributes a `(Trait, Type)` row; a pair already present (a user `impl`, or
 /// the same trait composed twice) fires **E0709** at the `composes` token,
 /// citing the prior site. A non-derivable composed trait (`Show`, a field-only
 /// trait like `Identified`) registers no row — it contributes fields, not a
 /// behavior impl.
 fn register_derives(
-    record: RecordDecl<'_>,
+    name_tok: Option<NameToken>,
+    composed: &[NameToken],
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut Interner,
     table: &mut ProjectCoherenceTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let Some(name_tok) = record.name() else {
+    let Some(name_tok) = name_tok else {
         return;
     };
     let Some(type_id) = lookup_type(name_tok, src, scope, interner) else {
         return;
     };
-    for trait_tok in record.composed_traits() {
+    for &trait_tok in composed {
         let text = trait_tok.text(src);
         if !is_derivable(text) {
             continue;

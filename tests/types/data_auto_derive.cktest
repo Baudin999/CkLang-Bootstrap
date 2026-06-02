@@ -1,0 +1,36 @@
+# page: /src/DataDeriveClean.ck
+
+mod DataDeriveClean
+
+trait Equals {}
+
+data Maybe composes Equals { Some { val: Int }, None {} }
+
+# page: /src/DataDeriveRow.ck
+
+mod DataDeriveRow
+
+trait Equals {}
+
+data Color composes Equals { Red {}, Green {} }
+
+record Pixel composes Equals { shade: Color }
+
+# page: /src/DataDeriveBad.ck
+
+mod DataDeriveBad
+
+trait Equals {}
+
+record Plain { x: Int }
+
+data Box composes Equals { Wrapped { val: Plain }, Empty {} }
+
+# trap
+
+E0711: 7, 38
+
+# expected: diagnostics
+
+error[E0711]: cannot derive `Equals`: field `val` has type `Plain`, which does not satisfy `Equals` [file=/src/DataDeriveBad.ck bytes=98..101]
+  note: derive requested here [file=/src/DataDeriveBad.ck bytes=79..85]

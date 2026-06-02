@@ -316,6 +316,13 @@ pub struct Interner {
     /// collection pass or imported, so name→handle resolution is deferred to
     /// `TY4c` (mirrors [`ParamKind::Value`] storing its type by name).
     composed_traits: HashMap<TypeId, Vec<Symbol>>,
+    /// The **head names** of the other traits a `trait` `composes`, in source
+    /// order, keyed by its [`TraitId`] (`trait Entity composes Identified` →
+    /// `[Identified]`). Populated by N1; absent when the trait composes nothing.
+    /// Stored by name like [`Self::composed_traits`] for the same single-pass
+    /// reason; `TY4c` resolves each name against module scope and walks it to
+    /// gather a trait's *transitively*-contributed field set.
+    trait_composed_traits: HashMap<TraitId, Vec<Symbol>>,
 }
 
 impl Interner {

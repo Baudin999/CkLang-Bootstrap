@@ -25,13 +25,14 @@
 use std::collections::HashMap;
 
 use ck_diag::Diagnostic;
-use ck_hir::{FieldId, Interner, ItemRef, ModuleScope, Symbol, TraitId, TypeId};
+use ck_hir::{FieldId, Interner, ItemRef, ModuleScope, TraitId, TypeId};
 use ck_resolve::ProjectModuleTable;
-use ck_syntax::{DeclHead, NameToken, RecordDecl, RecordField, child_nodes};
+use ck_syntax::{DataDecl, DeclHead, NameToken, RecordDecl, RecordField, child_nodes};
 
 use crate::Ty;
 use crate::coherence::{ProjectCoherenceTable, Satisfies, is_derivable};
 use crate::diag::{e0711, e0727};
+use crate::field_access::trait_contributed_field;
 use crate::lift::lift_type_ref;
 use crate::signature::ParsedModule;
 
@@ -176,8 +177,8 @@ pub fn check_field_rules<'a>(
             continue;
         };
         for node in child_nodes(page.tree) {
-            if let Some(DeclHead::Record(record)) = DeclHead::from_node(node) {
-                check_one_record(
+            match DeclHead::from_node(node) {
+                Some(DeclHead::Record(record)) => check_one_record(
                     record,
                     page.src,
                     scope,
@@ -185,11 +186,92 @@ pub fn check_field_rules<'a>(
                     field_types,
                     interner,
                     &mut diagnostics,
-                );
+                ),
+                Some(DeclHead::Data(data)) => {
+                    check_one_data(data, page.src, scope, coherence, interner, &mut diagnostics);
+                }
+                _ => {}
             }
         }
     }
     diagnostics
+}
+
+/// **E0711** for a `data` declaration: a `data … composes Equals` / `composes
+/// Hash` auto-derives field-by-field over **each variant payload** (tag-then-
+/// payload, `docs/impl/type-system/TY4-constraints-and-coherence.md#auto-derive-is-body-generation-not-a-new-typing-path`).
+/// Every payload slot — named (`Wrapped { val: T }`) or positional (`Some(T)`) —
+/// must itself satisfy the derived trait. A slot the coherence table decides is
+/// `No` fires E0711, labelled by the field name (named) or the rendered type
+/// (positional). The collision check (E0727) is record-only — a `data` variant
+/// contributes no trait fields of its own.
+fn check_one_data(
+    data: DataDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    coherence: &ProjectCoherenceTable,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for trait_tok in data.composed_traits() {
+        if !is_derivable(trait_tok.text(src)) {
+            continue;
+        }
+        let Some(trait_id) = lookup_trait(trait_tok, src, scope, interner) else {
+            continue;
+        };
+        let trait_name = interner
+            .resolve(interner.trait_data(trait_id).name)
+            .to_owned();
+        // Each payload slot — named (`Wrapped { val: T }`, labelled by field
+        // name) or positional (`Some(T)`, labelled by rendered type) — must
+        // itself satisfy the derived trait, else E0711 at the slot.
+        for variant in data.variants() {
+            for field in variant.named_payload_fields() {
+                let Some(name_tok) = field.name() else { continue };
+                let ty = lift_type_ref(field.ty(), src, scope, interner, &[]);
+                let label = name_tok.text(src).to_owned();
+                emit_if_underivable(
+                    &ty, &label, name_tok.span, trait_id, &trait_name, trait_tok, coherence,
+                    interner, diagnostics,
+                );
+            }
+            for tref in variant.positional_payload_types() {
+                let span = tref.node().span;
+                let ty = lift_type_ref(Some(tref), src, scope, interner, &[]);
+                let label = crate::check_util::render_ty(&ty, interner);
+                emit_if_underivable(
+                    &ty, &label, span, trait_id, &trait_name, trait_tok, coherence, interner,
+                    diagnostics,
+                );
+            }
+        }
+    }
+}
+
+/// Fire **E0711** if `ty` does not satisfy the derived `trait_id` (the coherence
+/// table decides `No`); a `Yes` / `Unknown` (primitive or fail-soft) slot
+/// passes. Shared by the record-field and data-payload derive checks so both
+/// phrase the same diagnostic — `slot_label` is a record/variant field name or
+/// a rendered positional-payload type.
+#[allow(clippy::too_many_arguments)]
+fn emit_if_underivable(
+    ty: &Ty,
+    slot_label: &str,
+    slot_span: ck_span::Span,
+    trait_id: TraitId,
+    trait_name: &str,
+    trait_tok: NameToken,
+    coherence: &ProjectCoherenceTable,
+    interner: &Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if matches!(coherence.decide(trait_id, ty, interner), Satisfies::No) {
+        let ty_name = crate::check_util::render_ty(ty, interner);
+        diagnostics.push(e0711(
+            slot_label, &ty_name, trait_name, slot_span, trait_tok.span,
+        ));
+    }
 }
 
 /// Run E0727 then E0711 for one `record`. Both walk the `composes` clause; the
@@ -216,7 +298,7 @@ fn check_one_record(
         let Some(trait_id) = lookup_trait(trait_tok, src, scope, interner) else {
             continue;
         };
-        check_collision(type_id, trait_id, trait_tok, interner, diagnostics);
+        check_collision(type_id, trait_id, trait_tok, scope, interner, diagnostics);
         if is_derivable(trait_tok.text(src)) {
             check_derive_fields(
                 type_id,
@@ -232,29 +314,26 @@ fn check_one_record(
 }
 
 /// **E0727** — every record field whose name also names a field the composed
-/// trait `trait_id` contributes. One diagnostic per colliding field, primary on
-/// the `composes` token, secondary on the record's own field declaration.
+/// trait `trait_id` contributes, **including transitively** (a field a trait
+/// `trait_id` itself `composes` brings in). One diagnostic per colliding field,
+/// primary on the `composes` token, secondary on the record's own field
+/// declaration. Shares the [`trait_contributed_field`] walk with the read
+/// surface so "what a `composes Tr` contributes" is decided in one place.
 fn check_collision(
     type_id: TypeId,
     trait_id: TraitId,
     trait_tok: NameToken,
+    scope: &ModuleScope,
     interner: &Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let trait_field_names: Vec<Symbol> = interner
-        .trait_fields(trait_id)
-        .iter()
-        .map(|f| interner.field_data(*f).name)
-        .collect();
-    if trait_field_names.is_empty() {
-        return;
-    }
     let trait_name = interner
         .resolve(interner.trait_data(trait_id).name)
         .to_owned();
     for field_id in interner.record_fields(type_id) {
         let field = interner.field_data(*field_id);
-        if trait_field_names.contains(&field.name) {
+        let mut visited = Vec::new();
+        if trait_contributed_field(trait_id, field.name, scope, interner, &mut visited).is_some() {
             let field_name = interner.resolve(field.name).to_owned();
             diagnostics.push(e0727(&field_name, &trait_name, trait_tok.span, field.span));
         }
@@ -278,23 +357,14 @@ fn check_derive_fields(
         .to_owned();
     for field_id in interner.record_fields(type_id) {
         let field = interner.field_data(*field_id);
-        let Some(field_ty) = field_types.type_of(*field_id) else {
+        let Some(field_ty) = field_types.type_of(*field_id).cloned() else {
             continue;
         };
-        if matches!(
-            coherence.decide(trait_id, field_ty, interner),
-            Satisfies::No
-        ) {
-            let field_name = interner.resolve(field.name).to_owned();
-            let field_ty_name = crate::check_util::render_ty(field_ty, interner);
-            diagnostics.push(e0711(
-                &field_name,
-                &field_ty_name,
-                &trait_name,
-                field.span,
-                trait_tok.span,
-            ));
-        }
+        let label = interner.resolve(field.name).to_owned();
+        emit_if_underivable(
+            &field_ty, &label, field.span, trait_id, &trait_name, trait_tok, coherence, interner,
+            diagnostics,
+        );
     }
 }
 

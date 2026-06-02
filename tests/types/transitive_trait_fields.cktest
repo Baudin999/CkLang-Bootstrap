@@ -1,0 +1,40 @@
+# page: /src/TransitiveAccess.ck
+
+mod TransitiveAccess
+
+trait Identified { id: u64 }
+
+trait Entity composes Identified { name: String }
+
+record User composes Entity {}
+
+fn id_of(u: User) -> u64 { u.id }
+
+# page: /src/TransitiveBound.ck
+
+mod TransitiveBound
+
+trait Located { line: Int }
+
+trait Error composes Located { hint: String }
+
+fn line_of<E>(e: E) -> Int where E is Error { e.line }
+
+# page: /src/TransitiveCollision.ck
+
+mod TransitiveCollision
+
+trait Identified { id: u64 }
+
+trait Entity composes Identified { name: String }
+
+record Account composes Entity { id: u64 }
+
+# trap
+
+E0727: 7, 25
+
+# expected: diagnostics
+
+error[E0727]: field `id` collides with the field `Entity` contributes — rename the record's field or drop `composes Entity` [file=/src/TransitiveCollision.ck bytes=130..136]
+  note: record field declared here [file=/src/TransitiveCollision.ck bytes=139..141]

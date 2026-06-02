@@ -8,8 +8,43 @@
 
 use ck_lex::SyntaxKind;
 
-use super::{NameToken, RecordDecl, RecordField, child_nodes, first_ident_token};
+use super::{NameToken, RecordDecl, RecordField, TraitDecl, child_nodes, first_ident_token};
 use crate::{SyntaxChild, SyntaxNode};
+
+/// The head-name tokens of a `composes` clause that is a direct child of
+/// `node` — the `Identified` in `… composes Identified, Show { … }`. The **one**
+/// projection shared by every declaration head that spells `composes`
+/// (`record` / `trait` / `data`); each calls it through its own
+/// `composed_traits()` accessor. Empty when there is no `ComposesClause` child.
+/// A composed trait's own generic arguments live in a nested `GenericArgs`
+/// node, so only each trait's head `Ident` surfaces here, never the types it is
+/// parameterised by.
+pub(crate) fn composes_clause_names(node: &SyntaxNode) -> impl Iterator<Item = NameToken> + '_ {
+    child_nodes(node)
+        .find(|n| n.kind == SyntaxKind::ComposesClause)
+        .into_iter()
+        .flat_map(|clause| {
+            clause.children.iter().filter_map(|child| match child {
+                SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+                    Some(NameToken { span: t.span })
+                }
+                _ => None,
+            })
+        })
+}
+
+impl<'a> TraitDecl<'a> {
+    /// The **head names** of the other traits this trait `composes`, in source
+    /// order (`Identified` in `trait Entity composes Identified { … }`). A trait
+    /// composing another trait contributes that trait's fields transitively to
+    /// every type that composes it (`docs/types.md` — `composes` mixes in
+    /// traits). Empty when the trait composes nothing. Same shared `composes`
+    /// projection a `record` / `data` head reads; N1 records these names (not
+    /// `TraitId`s) and `TY4c` resolves them against module scope.
+    pub fn composed_traits(&self) -> impl Iterator<Item = NameToken> + 'a {
+        composes_clause_names(self.0)
+    }
+}
 
 impl<'a> RecordDecl<'a> {
     /// The underlying CST node — the shared generic-param projection
@@ -42,17 +77,7 @@ impl<'a> RecordDecl<'a> {
     /// `TraitId` is deferred to `TY4c`, mirroring how a value parameter's
     /// declared type is stored by name (`docs/traits.md#trait-fields`).
     pub fn composed_traits(&self) -> impl Iterator<Item = NameToken> + 'a {
-        child_nodes(self.0)
-            .find(|n| n.kind == SyntaxKind::ComposesClause)
-            .into_iter()
-            .flat_map(|clause| {
-                clause.children.iter().filter_map(|child| match child {
-                    SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
-                        Some(NameToken { span: t.span })
-                    }
-                    _ => None,
-                })
-            })
+        composes_clause_names(self.0)
     }
 }
 

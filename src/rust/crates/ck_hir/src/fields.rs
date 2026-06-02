@@ -95,4 +95,31 @@ impl Interner {
     pub fn composed_traits(&self, id: TypeId) -> &[Symbol] {
         self.composed_traits.get(&id).map_or(&[], Vec::as_slice)
     }
+
+    /// Register the head names of the other traits trait `id` `composes` (in
+    /// source order), once during N1 collection. Registers nothing when the
+    /// trait composes nothing so the table stays sparse. `TY4c` resolves each
+    /// name to a [`TraitId`] against module scope and walks it transitively.
+    ///
+    /// # Panics
+    /// Panics if `id` already has composed traits registered (a double walk).
+    pub fn register_trait_composed_traits(&mut self, id: TraitId, traits: Vec<Symbol>) {
+        if traits.is_empty() {
+            return;
+        }
+        let prev = self.trait_composed_traits.insert(id, traits);
+        assert!(
+            prev.is_none(),
+            "ck_hir: trait composed traits already for {id:?}",
+        );
+    }
+
+    /// The head names of the other traits trait `id` `composes`, in source
+    /// order. Empty when the trait composes nothing or was not collected.
+    #[must_use]
+    pub fn trait_composed_traits(&self, id: TraitId) -> &[Symbol] {
+        self.trait_composed_traits
+            .get(&id)
+            .map_or(&[], Vec::as_slice)
+    }
 }

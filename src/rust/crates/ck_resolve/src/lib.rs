@@ -256,6 +256,14 @@ fn alloc_item(
             let id = interner.alloc_trait(TraitData { name, span });
             let fields = collect_fields(d.fields(), src, interner);
             interner.register_trait_fields(id, fields);
+            // A trait may itself `composes` other field-bearing traits; record
+            // the head names (resolved + walked transitively by `TY4c`) so a
+            // type composing this trait inherits the composed traits' fields.
+            let composed: Vec<Symbol> = d
+                .composed_traits()
+                .map(|t| interner.intern(t.text(src)))
+                .collect();
+            interner.register_trait_composed_traits(id, composed);
             ItemRef::Trait(id)
         }
         // An `impl` is anonymous — `DeclHead::name()` returns `None`, so the
@@ -281,6 +289,14 @@ fn alloc_data_type(
 ) -> TypeId {
     let parent = interner.alloc_type(TypeData { name, span });
     register_generic_params(parent, decl.generic_params(), src, interner);
+    // A `data … composes Equals` / `composes Hash` auto-derives over each
+    // variant payload (`TY4c`); record the composed-trait head names on the
+    // parent `TypeId`, the same table a `record`'s `composes` uses.
+    let composed: Vec<Symbol> = decl
+        .composed_traits()
+        .map(|t| interner.intern(t.text(src)))
+        .collect();
+    interner.register_composed_traits(parent, composed);
     let parent_text = interner.resolve(name).to_owned();
     let mut variants: Vec<VariantInfo> = Vec::new();
     for variant in decl.variants() {
