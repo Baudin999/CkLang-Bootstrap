@@ -56,14 +56,16 @@ newtype String<size: Size> composes Eq, Ord, Show, Hash
 // and `freeze` once — `+` in a loop is O(n²) and the language refuses to
 // hide that (Buffer.ck · "Why explicit").
 
-// --- bytes() — encode to Bytes (DEFERRED signature) -----------------------
+// --- bytes() — encode to Bytes --------------------------------------------
 //
 // UTF-8 encode. The byte length is bounded by the same `size`, so the result
 // is `Bytes<size>` (Bytes.ck). `Bytes::to_string` is the fallible inverse.
-// Bodyless module-level `fn`s do not parse yet (E0035 — see Buffer.ck), so
-// the signature is the locked contract, held here:
-//
-//   fn bytes<size: Size>(s: String<size>) -> Bytes<size>
+// `String` is an opaque `newtype` over a UTF-8 byte store, so the encode is
+// `intrinsic` (Memory.ck · "intrinsic"); the `intrinsic` traps E0301 today
+// (trap.md) and ratchets away with the Memory floor's.
+fn bytes<size: Size>(s: String<size>) -> Bytes<size> {
+  intrinsic
+}
 
 // --- slice — PENDING (the span fork) --------------------------------------
 //

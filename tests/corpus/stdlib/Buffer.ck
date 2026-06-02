@@ -49,13 +49,7 @@ mod Buffer
 //      silently-growing allocation — the bound is a hard ceiling.
 newtype Buffer<T, size: Size>
 
-// --- Operation surface (DEFERRED) -----------------------------------------
-//
-// DEFERRED, same reason as Error.ck's `Error` trait: the parser accepts a
-// bodyless `fn` only inside an `effect`/`trait` block (Panic.ck), not at
-// module top level (it demands a `{ … }` body — E0035). These intrinsic
-// operations have no CkLang body, so their signatures live here as the
-// locked contract until the grammar for intrinsic/`impl` bindings arrives.
+// --- Operation surface ----------------------------------------------------
 //
 // `new` is the only static — `Buffer::<T, size>::new()`. The instance
 // operations take the buffer first; the `.` sugar (`buf.push(x)`) desugars
@@ -65,12 +59,36 @@ newtype Buffer<T, size: Size>
 // immutable list; `List<T, size>` is NOT split into empty/non-empty (the
 // deliberate non-uniformity with String) — an empty buffer freezes to `[]`.
 //
-//   fn new<T, size: Size>() -> Buffer<T, size>
-//   fn push<T, size: Size>(buf: Buffer<T, size>, x: T) -> Unit
-//   fn push_all<T, size: Size>(buf: Buffer<T, size>, xs: List<T, size>) -> Unit
-//   fn len<T, size: Size>(buf: Buffer<T, size>) -> usize
-//   fn clear<T, size: Size>(buf: Buffer<T, size>) -> Unit
-//   fn freeze<T, size: Size>(buf: Buffer<T, size>) -> List<T, size>
+// Bodies are `intrinsic`, exactly as on the Memory.ck floor: a `Buffer` is an
+// opaque `newtype` whose backing storage cannot be reached or destructured
+// from CkLang, so its operations are runtime-provided and lowered 1:1 by
+// codegen (Memory.ck · "intrinsic"). `intrinsic` is not yet a resolved body
+// form, so each occurrence traps E0301 today (trap.md) and ratchets away when
+// codegen learns to bind it — the same gap, and the same ratchet, the Memory
+// intrinsics already carry.
+fn new<T, size: Size>() -> Buffer<T, size> {
+  intrinsic
+}
+
+fn push<T, size: Size>(buf: Buffer<T, size>, x: T) -> Unit {
+  intrinsic
+}
+
+fn push_all<T, size: Size>(buf: Buffer<T, size>, xs: List<T, size>) -> Unit {
+  intrinsic
+}
+
+fn len<T, size: Size>(buf: Buffer<T, size>) -> usize {
+  intrinsic
+}
+
+fn clear<T, size: Size>(buf: Buffer<T, size>) -> Unit {
+  intrinsic
+}
+
+fn freeze<T, size: Size>(buf: Buffer<T, size>) -> List<T, size> {
+  intrinsic
+}
 
 // `StringBuf` (the text builder that freezes to `String`) and `BytesBuf`
 // (the `Bytes` builder, deferred) live in their own modules — StringBuf.ck —

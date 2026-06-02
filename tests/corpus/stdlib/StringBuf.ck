@@ -22,18 +22,7 @@ mod StringBuf
 // UTF-8 byte store) is the runtime's concern, so `newtype` is the keyword.
 newtype StringBuf<size: Size>
 
-// --- Operation surface (DEFERRED) -----------------------------------------
-//
-// DEFERRED for the same reason as Buffer.ck: a bodyless `fn` parses only
-// inside an `effect`/`trait` block, not at module top level (E0035). The
-// intrinsic signatures, as the locked contract:
-//
-//   fn new<size: Size>() -> StringBuf<size>
-//   fn push<size: Size>(buf: StringBuf<size>, c: Char) -> Unit
-//   fn push_str<size: Size>(buf: StringBuf<size>, s: String<size> or EmptyString) -> Unit
-//   fn len<size: Size>(buf: StringBuf<size>) -> usize
-//   fn clear<size: Size>(buf: StringBuf<size>) -> Unit
-//   fn freeze<size: Size>(buf: StringBuf<size>) -> String<size> or EmptyString
+// --- Operation surface ----------------------------------------------------
 //
 // `new` is the only static; `with_capacity` folds away (the type-level
 // `size` IS the byte capacity, reserved exactly up front — DESIGN INFERENCE,
@@ -48,6 +37,34 @@ newtype StringBuf<size: Size>
 // caller must handle, or match away, the empty arm. This shape difference
 // from `Buffer::freeze` (a plain `List<T, size>` including `[]`) is the
 // String/List empty-handling asymmetry, surfaced exactly at the freeze.
+//
+// Bodies are `intrinsic` — `StringBuf` is an opaque `newtype` over a UTF-8
+// byte store, runtime-provided exactly like `Buffer` (Buffer.ck · "Operation
+// surface", Memory.ck · "intrinsic"). Each `intrinsic` traps E0301 today
+// (trap.md) and ratchets away with the Memory floor's.
+fn new<size: Size>() -> StringBuf<size> {
+  intrinsic
+}
+
+fn push<size: Size>(buf: StringBuf<size>, c: Char) -> Unit {
+  intrinsic
+}
+
+fn push_str<size: Size>(buf: StringBuf<size>, s: String<size> or EmptyString) -> Unit {
+  intrinsic
+}
+
+fn len<size: Size>(buf: StringBuf<size>) -> usize {
+  intrinsic
+}
+
+fn clear<size: Size>(buf: StringBuf<size>) -> Unit {
+  intrinsic
+}
+
+fn freeze<size: Size>(buf: StringBuf<size>) -> String<size> or EmptyString {
+  intrinsic
+}
 
 // --- BytesBuf — DEFERRED --------------------------------------------------
 //
