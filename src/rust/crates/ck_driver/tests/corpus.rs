@@ -309,117 +309,45 @@ fn reconcile_app(app: &str) -> Vec<String> {
     failures
 }
 
-/// How each `tests/corpus/` folder is covered today (`corpus_diagnostics` §6).
-/// **Every** folder is named here — "uncovered" is never silent (the
-/// `coverage_manifest_names_every_corpus_folder` test enforces it). Onboarding
-/// a reconciled app is one entry here plus its `trap.md`, never a new `#[test]`.
-enum Coverage {
-    /// Trap-gated by [`reconcile_app`] in `corpus_apps_match_their_trap_md`
-    /// (no `trap.md` ⇒ must compile clean).
-    Reconciled,
-    /// Not yet trap-gated; the string is the blocker, so review sees exactly
-    /// why and the transition to `Reconciled` is a one-line manifest edit.
-    Parked(&'static str),
+/// Every app folder under `tests/corpus/`, sorted. The reconcile sweep and the
+/// inspect print both iterate this directly — there is **no coverage manifest
+/// and no "parked" state**. Every app is reconciled; a newly-added folder is
+/// under the gate the moment it lands (it must compile clean or declare its gaps
+/// in a `trap.md`). Directory iteration is the strongest form of "no silent
+/// caps" (`corpus_diagnostics` §5/§6): nothing can be omitted, because nothing is
+/// enumerated by hand. A multi-file app's cross-module `E0301` (today's
+/// single-file loader can't see a sibling module) is *not* an excuse to park it
+/// — it is a real compiler gap, declared in the app's `trap.md`, that ratchets
+/// away when closure resolution lands.
+fn corpus_apps() -> Vec<String> {
+    let root = repo_root().join("tests").join("corpus");
+    let mut apps: Vec<String> = std::fs::read_dir(&root)
+        .unwrap_or_else(|e| panic!("read tests/corpus: {e}"))
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    apps.sort();
+    apps
 }
-
-const COVERAGE: &[(&str, Coverage)] = &[
-    ("helloWorld", Coverage::Reconciled),
-    ("noop", Coverage::Reconciled),
-    ("greeter", Coverage::Reconciled),
-    (
-        "counter",
-        Coverage::Parked(
-            "single-file, but its actor-messaging surface (`send`/`receive`/`data` variants) \
-             isn't fully parsed yet (E0062/E0063/E0048/E0052/E0055) and the diagnostics need \
-             gap-vs-defect triage (corpus_diagnostics §7) before trapping — best next onboard",
-        ),
-    ),
-    (
-        "calc",
-        Coverage::Parked(
-            "multi-file (.ckh/.ck pair): needs closure resolution; single-file load would \
-             manufacture cross-module noise, not real gaps",
-        ),
-    ),
-    (
-        "route",
-        Coverage::Parked("multi-file (3 modules + headers): needs closure resolution"),
-    ),
-    (
-        "todo",
-        Coverage::Parked("multi-file (contract/app/provider): needs closure resolution"),
-    ),
-    (
-        "assertions",
-        Coverage::Parked(
-            "order-2 runtime app; gated by the assertions runtime #[test]s in this file, \
-             not by trap.md",
-        ),
-    ),
-    // stdlib is not a runnable app, but the point of having it in the corpus is
-    // to answer "does it compile" — so it is reconciled at full front-end depth,
-    // not merely parsed. It is mostly self-contained (most modules resolve clean
-    // single-file), so single-file reconciliation is real signal rather than the
-    // cross-module noise that parks the example apps; the few genuine gaps
-    // (intrinsic bodies, the Memory closure ref, the builtin-Assert duplication)
-    // are declared in stdlib/trap.md and ratchet away as the compiler grows.
-    ("stdlib", Coverage::Reconciled),
-    (
-        "types",
-        Coverage::Parked("type-system corpus, not a runnable app; no trap gate yet"),
-    ),
-];
 
 #[test]
 fn corpus_apps_match_their_trap_md() {
-    // One data-driven sweep over every Reconciled app: each app's expected
-    // diagnostics live in its own `trap.md`; the reconciliation is identical
-    // for all. As the compiler matures the trap.md files shrink; when one
-    // empties, its app compiles clean and its runtime test ratchets up to
-    // assert behavior (e.g. `helloWorld` → the logged "hello, world" line).
-    let failures: Vec<String> = COVERAGE
+    // One data-driven sweep over **every** corpus app — no exemptions, no parked
+    // state. Each app's expected diagnostics live in its own `trap.md`; the
+    // reconciliation is identical for all. As the compiler matures the trap.md
+    // files shrink; when one empties, its app compiles clean and its runtime test
+    // ratchets up to assert behavior (e.g. `helloWorld` → the "hello, world"
+    // line). An app that emits nothing ships no `trap.md` and is asserted clean.
+    let failures: Vec<String> = corpus_apps()
         .iter()
-        .filter(|(_, cov)| matches!(cov, Coverage::Reconciled))
-        .flat_map(|(app, _)| reconcile_app(app))
+        .flat_map(|app| reconcile_app(app))
         .collect();
     assert!(
         failures.is_empty(),
         "corpus trap reconciliation failed for {} file(s):\n\n{}",
         failures.len(),
         failures.join("\n\n"),
-    );
-}
-
-#[test]
-fn coverage_manifest_names_every_corpus_folder() {
-    // No silent caps (corpus_diagnostics §5): a folder that exists but is not in
-    // COVERAGE is invisible debt, and a COVERAGE entry for a folder that no
-    // longer exists is stale. Both fail here, so the manifest stays honest.
-    let root = repo_root().join("tests").join("corpus");
-    let on_disk: BTreeSet<String> = std::fs::read_dir(&root)
-        .expect("read tests/corpus")
-        .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    let listed: BTreeSet<&str> = COVERAGE.iter().map(|(a, _)| *a).collect();
-
-    let unlisted: Vec<&String> = on_disk
-        .iter()
-        .filter(|d| !listed.contains(d.as_str()))
-        .collect();
-    assert!(
-        unlisted.is_empty(),
-        "every corpus folder must be named in COVERAGE (no silent caps); unlisted: {unlisted:?}",
-    );
-    let stale: Vec<&str> = listed
-        .iter()
-        .copied()
-        .filter(|a| !on_disk.contains(*a))
-        .collect();
-    assert!(
-        stale.is_empty(),
-        "COVERAGE names folders that do not exist on disk: {stale:?}",
     );
 }
 
@@ -438,26 +366,45 @@ fn corpus_inspect() {
         Some((a, f)) => (a, Some(f)),
         None => (raw, None),
     };
-    let apps: Vec<&str> = COVERAGE
-        .iter()
-        .map(|(a, _)| *a)
-        .filter(|a| app_filter.is_empty() || app_filter == "*" || *a == app_filter)
+    let apps: Vec<String> = corpus_apps()
+        .into_iter()
+        .filter(|a| app_filter.is_empty() || app_filter == "*" || a == app_filter)
         .collect();
     assert!(
         !apps.is_empty(),
-        "CK_CORPUS_FILTER={raw:?} matched no app in COVERAGE",
+        "CK_CORPUS_FILTER={raw:?} matched no corpus app",
     );
 
     println!("\n--- corpus inspect ({} app(s)) ---", apps.len());
-    for app in apps {
-        let cov = COVERAGE.iter().find(|(a, _)| *a == app).map(|(_, c)| c);
-        let tag = match cov {
-            Some(Coverage::Reconciled) => "reconciled".to_string(),
-            Some(Coverage::Parked(reason)) => format!("parked: {reason}"),
-            None => "?".to_string(),
+    for app in &apps {
+        let dir = corpus_dir(app);
+        let tag = if dir.join("trap.md").is_file() {
+            "trap.md"
+        } else {
+            "clean (no trap.md)"
         };
         println!("\n# {app}  [{tag}]");
-        let dir = corpus_dir(app);
+        // Load the app's declared traps once so every module file can be
+        // reconciled against them in-line: the inspect view answers
+        // "were this file's diagnostics exhaustively trapped?", not "what
+        // are they?" (the trap.md block already records the spans).
+        let declared: BTreeMap<String, Vec<TrapLine>> = {
+            let trap_md = dir.join("trap.md");
+            if trap_md.is_file() {
+                match std::fs::read_to_string(&trap_md)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| parse_trap_md(&t))
+                {
+                    Ok(map) => map,
+                    Err(e) => {
+                        println!("  ERR    trap.md unreadable/invalid: {e}");
+                        BTreeMap::new()
+                    }
+                }
+            } else {
+                BTreeMap::new()
+            }
+        };
         let mut entries: Vec<PathBuf> = std::fs::read_dir(&dir)
             .unwrap_or_else(|e| panic!("read {}: {e}", dir.display()))
             .filter_map(Result::ok)
@@ -470,27 +417,53 @@ fn corpus_inspect() {
                 continue;
             }
             match classify(name) {
-                Some(FileRole::Module) => match load_diagnostics(&path) {
-                    Ok((_, diags)) if diags.is_empty() => println!("  OK     {name}"),
-                    Ok((src, diags)) => {
-                        println!("  DIAGS  {name} ({} diagnostic(s))", diags.len());
-                        for t in diagnostics_to_traps(&diags, &src) {
-                            println!("           {t}");
-                        }
-                    }
-                    Err(err) => {
-                        println!("  ERR    {name} (front-end error, no spans):");
-                        for l in err.lines() {
-                            println!("           {l}");
-                        }
-                    }
-                },
+                Some(FileRole::Module) => inspect_module(name, &path, &declared),
                 Some(role) => println!("  skip   {name} [{role:?}]"),
                 None => {}
             }
         }
     }
     println!("\n--- end corpus inspect ---\n");
+}
+
+/// Inspect-mode print for one module file: reconcile its diagnostics against the
+/// app's declared traps and report **counts** (OK / MISS / ERR), not the raw
+/// diagnostic list. `OK ... exhaustive` means every emitted diagnostic was
+/// trapped and every declared trap fired; `MISS` lists only the mismatches.
+fn inspect_module(name: &str, path: &Path, declared: &BTreeMap<String, Vec<TrapLine>>) {
+    match load_diagnostics(path) {
+        Ok((src, diags)) => {
+            let actual = diagnostics_to_traps(&diags, &src);
+            let want = declared.get(name).cloned().unwrap_or_default();
+            let report = reconcile_diagnostic_traps(&want, &actual);
+            let trapped = actual.len() - report.untrapped.len();
+            if report.is_clean() {
+                if actual.is_empty() {
+                    println!("  OK     {name}  (clean, no diagnostics)");
+                } else {
+                    println!("  OK     {name}  ({trapped} trapped, exhaustive)");
+                }
+            } else {
+                println!(
+                    "  MISS   {name}  ({trapped} trapped, {} untrapped, {} unfired)",
+                    report.untrapped.len(),
+                    report.unfired.len(),
+                );
+                for t in &report.untrapped {
+                    println!("           untrapped (emitted, not in trap.md): {t}");
+                }
+                for t in &report.unfired {
+                    println!("           unfired   (in trap.md, not emitted): {t}");
+                }
+            }
+        }
+        Err(err) => {
+            println!("  ERR    {name} (front-end error, no spans):");
+            for l in err.lines() {
+                println!("           {l}");
+            }
+        }
+    }
 }
 
 // -- Order 2 (R1 executor-core): assert observations ----------------------
@@ -676,25 +649,84 @@ fn r1_untrapped_guard_violation_is_flagged() {
     assert_eq!(report.untrapped_failures[0].kind, AssertKind::Guard);
 }
 
-/// Every corpus app must be reachable from the repo and conform to the
-/// `tests/corpus/<app>/Main.ck` shape every corpus test relies on. New apps
-/// added to this list need a matching `#[test]` above (positive or negative)
-/// so they actually exercise the pipeline.
+/// Corpus apps whose **runtime behavior** (not just diagnostics) is asserted by
+/// a `#[test]` in this file. This is the runtime-coverage allow-list, and every
+/// entry needs the one-line justification naming the test that drives it
+/// (CLAUDE.md allow-list discipline). `runtime_coverage_is_exhaustive` turns it
+/// into an error-level gate: a clean, runnable app missing from here fails the
+/// build, and a stale or non-clean entry here fails too.
+const RUNTIME_TESTED: &[&str] = &[
+    // `noop_corpus_app_loads_and_runs_main_through_a_clean_lifecycle`.
+    "noop",
+    // The assert/test-runner suite: `passing_assert_check_*`, `failing_*`, `r1_*`.
+    "assertions",
+];
+
+/// Disk-derived runtime-coverage gate. The corpus app set comes from
+/// [`corpus_apps`] (the directory listing), never a hand-kept list, so a new app
+/// is under the gate the moment it lands. The contract, for every app on disk:
+///
+/// - **runnable** = it has a `Main.ck` entry; **clean** = it ships no `trap.md`.
+/// - A clean, runnable app MUST appear in [`RUNTIME_TESTED`] — emptying a
+///   `trap.md` cannot silently leave a runnable app un-run (the silent cap this
+///   replaces: the retired hand-typed 3-app list over 11 apps on disk).
+/// - Every [`RUNTIME_TESTED`] entry must exist on disk, be clean (a runtime test
+///   asserts against a finished front-end, so the app may not still declare a
+///   `trap.md`), and have a readable `Main.ck`.
+///
+/// Apps without a `Main.ck` are library units (e.g. `stdlib`, `types`); they are
+/// diagnostics-only by construction and carry no runtime obligation here.
 #[test]
-fn every_listed_corpus_app_has_a_main_file() {
-    for app in ["noop", "helloWorld", "assertions"] {
-        let main = corpus_main(app);
-        assert!(
-            main.is_file(),
-            "corpus app `{app}` is missing its entry file at {}",
-            main.display(),
-        );
-        // Sanity: the file is readable. If a future commit moves or renames
-        // it, this fires before the actor tests, giving a sharper error.
-        assert!(
-            std::fs::read_to_string(&main).is_ok(),
-            "corpus app `{app}` entry file is unreadable: {}",
-            main.display(),
-        );
+fn runtime_coverage_is_exhaustive() {
+    let apps = corpus_apps();
+    let tested: BTreeSet<&str> = RUNTIME_TESTED.iter().copied().collect();
+    let mut failures = Vec::new();
+
+    // No stale entries: every RUNTIME_TESTED app exists on disk.
+    for app in &tested {
+        if !apps.iter().any(|a| a == app) {
+            failures.push(format!(
+                "`RUNTIME_TESTED` lists `{app}`, which is not a corpus app on disk",
+            ));
+        }
     }
+
+    for app in &apps {
+        let runnable = corpus_main(app).is_file();
+        let clean = !corpus_dir(app).join("trap.md").is_file();
+        let is_tested = tested.contains(app.as_str());
+
+        // A clean, runnable app with no runtime test is the silent cap we forbid.
+        if clean && runnable && !is_tested {
+            failures.push(format!(
+                "corpus app `{app}` compiles clean (no trap.md) and is runnable (has Main.ck) \
+                 but has no runtime `#[test]`; write one and add `{app}` to `RUNTIME_TESTED` \
+                 (do not leave a clean app diagnostics-only)",
+            ));
+        }
+
+        if is_tested {
+            if !clean {
+                failures.push(format!(
+                    "corpus app `{app}` is in `RUNTIME_TESTED` but still ships a `trap.md`; a \
+                     runtime test must assert against a clean front-end — remove it from \
+                     `RUNTIME_TESTED` until the trap.md empties",
+                ));
+            }
+            let main = corpus_main(app);
+            if let Err(e) = std::fs::read_to_string(&main) {
+                failures.push(format!(
+                    "runtime-tested corpus app `{app}` has no readable entry at {}: {e}",
+                    main.display(),
+                ));
+            }
+        }
+    }
+
+    assert!(
+        failures.is_empty(),
+        "runtime-coverage gate failed ({} issue(s)):\n\n{}",
+        failures.len(),
+        failures.join("\n\n"),
+    );
 }

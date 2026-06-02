@@ -86,10 +86,15 @@ they fall straight out of existing principles:
    justified known-gap, and the file is the machine-readable record of exactly
    how far the compiler is from the intended language.
 
-5. **No silent caps.** Anything the harness does *not* cover — a parked
-   multi-file app, an unparsed config file — is named explicitly, in the
-   coverage manifest (§6) and in `inspect` output. "Uncovered" is never the same
-   as "clean."
+5. **No silent caps, no parking.** Every app folder is reconciled — the gate
+   sweeps the `tests/corpus/` directory directly, so there is no manifest to
+   forget and a new folder is gated the moment it lands. There is no "parked"
+   state: a multi-file app's cross-module `E0301` is a real compiler gap (the
+   single-file loader can't see siblings yet), trapped now and ratcheted away
+   when closure resolution lands — never an excuse to exempt the app. The only
+   things the module surface does *not* reconcile are non-module files (config,
+   `.env`, manifest), which the classifier names explicitly in `inspect` output.
+   "Uncovered" is never the same as "clean."
 
 ---
 
@@ -163,40 +168,56 @@ grep-friendliness is the intent.
   human-visibility value is preserved by *inspect mode*, which is role-aware and
   phase-complete.
 - **Onboarding an app is data, not code.** A single data-driven test sweeps the
-  coverage manifest (§6); adding an app is one manifest entry plus its `trap.md`,
-  **never a new `#[test]`**. (This corrects the first cut, which grew one test
-  per app.)
+  `tests/corpus/` directory (§6); adding an app is just the folder plus its
+  `trap.md` (or nothing at all, if it compiles clean), **never a new `#[test]`**.
+  (This corrects the first cut, which grew one test per app.)
 - **Both modes share the core**: classify files (§3) → run the pipeline → lower
   to `TrapLine`s. Gate mode reconciles + asserts and reports *every* failing app
   at once (accumulate, don't panic on the first). Inspect mode prints.
 
 ---
 
-## 6. Coverage staging (LOCKED shape, dated state)
+## 6. Coverage: every app is reconciled (LOCKED)
+
+There is **no coverage manifest and no "parked" state**. The gate
+(`corpus_apps_match_their_trap_md`) sweeps every folder under `tests/corpus/`
+directly and reconciles each one; `corpus_inspect` prints the same sweep. A new
+app folder is under the gate the moment it lands — it must compile clean (no
+`trap.md`) or declare its gaps (a `trap.md`). Directory iteration is the
+strongest form of "no silent caps" (§2.5): nothing is omitted, because nothing
+is enumerated by hand.
 
 The bootstrap loader is **single-file today** (`load_program` loads one `.ck`;
 nested-path / stdlib-unit / multi-file closure resolution is the pending slice).
-The harness is honest about this through an
-explicit **coverage manifest**: each app is tagged with its coverage state, and
-nothing is silently dropped.
+A multi-file app's cross-module references therefore resolve to nothing — a real
+compiler gap (`E0301`), declared in the app's `trap.md`, that ratchets away when
+closure resolution lands. This is **not** a reason to exempt the app: a
+multi-file app is reconciled exactly like a single-file one; its `trap.md` is
+simply larger. A large `trap.md` is the honest measure of how far the compiler
+is from the intended language — not a failure, and never a thing to hide in the
+harness.
 
-| App | State (2026-06-01) | Reason |
+State snapshot (2026-06-02), for orientation only — the gate is the directory,
+not this table:
+
+| App | `trap.md` | Dominant gap today |
 |---|---|---|
-| `helloWorld` | **reconciled** | single module (`Main.ck`); loads today |
-| `greeter` | **reconciled** | single module; its `test fn` body is `;`-terminated per `docs/syntax.md` (the former OPEN-1 was a stale doc question, §7), so the only gaps left are two stdlib-unresolved `E0301`s (`Log`, `LogLevel`), declared in `greeter/trap.md` |
-| `noop` | **reconciled** (clean) | single module, no diagnostics |
-| `counter` | **parked: triage** | single-file, but its actor-messaging surface (`send`/`receive`/`data` variants) isn't fully parsed yet; its diagnostics need the gap-vs-defect call (§7) before trapping. Best next onboard |
-| `route`, `todo`, `calc` | **parked: multi-file** | need closure resolution; loading a module file alone would manufacture cross-module-unresolved noise, not real gaps |
-| `assertions` | **parked: runtime-gated** | covered by dedicated runtime `#[test]`s in the harness, not by `trap.md` |
-| `stdlib` | **reconciled** | not a runnable app, but in the corpus to answer *does it compile* — reconciled at full front-end depth (not merely parsed); mostly self-contained, the few gaps (`intrinsic` bodies, the `Memory` closure ref, the builtin-`Assert` duplication) declared in `stdlib/trap.md`. The old parser-only gate (`ck_parser/tests/corpus_stdlib.rs`) is retired — subsumed |
-| `types` | **parked: not an app** | type-system corpus, not a runnable app; no trap gate yet |
-| every `config.*.ck` | **parked: no config parser** | a config-DSL parser does not exist yet; until it does, config files are classified and skipped, not module-parsed |
-| every `.env.*` | **out of scope** | not CkLang |
+| `noop` | none (clean) | — |
+| `assertions` | none (clean) | front-end clean; runtime behavior gated by the order-2 `#[test]`s in the harness |
+| `helloWorld` | 1 × `E0301` | stdlib `Log` not resolvable single-file |
+| `greeter` | 2 × `E0301` | stdlib `Log`/`LogLevel` (the former OPEN-1 was a stale doc question, §7) |
+| `types` | 1 × `E0301` | stdlib `Log` (`Aliases`/`Bounded` already clean) |
+| `counter` | parse + `E0301` | actor-messaging surface (`match` body, `::` variant paths) unparsed; the dangling names then unresolved |
+| `calc` | `"""` cascade + parse + `E0301` | `.ckh` prose-block not lexed, `match` parsing, closure resolution |
+| `route` | `"""` cascade + parse + `E0301` | two `.ckh` headers, recursive-descent bodies, closure resolution |
+| `todo` | parse + `E0301` | effect/body parsing, closure resolution |
+| `stdlib` | a few `E0301`/`E0501` | `intrinsic` bodies, the `Memory` closure ref, builtin-`Assert` duplication; reconciled at full front-end depth, not merely parsed (the old `ck_parser/tests/corpus_stdlib.rs` is retired) |
 
-When closure resolution lands, parked multi-file apps move to **reconciled** and
-gain per-file `trap.md` blocks. When a config-DSL parser lands, `config.*.ck`
-gets its own role-appropriate diagnostic surface, reconciled the same way. Each
-transition is a manifest edit, visible in review.
+Non-module files are a separate axis: `config.*.ck` is **classified and
+skipped** by the module surface until a config-DSL parser exists (named in
+`inspect`, never module-parsed); `.env.*` is not CkLang. When a config-DSL
+parser lands, `config.*.ck` gets its own role-appropriate diagnostic surface,
+reconciled the same way (§8 · OPEN-2).
 
 ---
 
@@ -254,10 +275,14 @@ over. The corpus harness did its job: it forced a real defect out of hiding.
   exists, do `config.*.ck` files get their own `trap.md` blocks (so a typo'd
   `Log <- Nonexistent` is gated), or are config errors gated elsewhere? Leaning
   toward "same mechanism, config role," but deferred until the parser exists.
-- **OPEN-3 — multi-file trap location for `.ckh`/`.ck` pairs.** A paired module
-  (`Route.ckh` + `Route.ck`) is one module across two files. Confirm whether its
-  block heading keys on the module name or carries one heading per file. Decide
-  when closure resolution lands and the first paired app onboards.
+- **OPEN-3 — multi-file trap location for `.ckh`/`.ck` pairs.** *Current form:
+  one heading per file* — `route/` and `calc/` are onboarded with separate
+  `### Route.ckh` / `### Route.ck` blocks, since today's single-file loader
+  reconciles each file independently and every diagnostic carries a per-file
+  span. Open part: when closure resolution lands and a pair loads as one module,
+  confirm the per-file heading still holds (it should — spans stay per-file) or
+  whether the block should key on the module name. Revisit when the first paired
+  app loads as a unit.
 
 ---
 
@@ -271,9 +296,11 @@ All six steps **landed 2026-06-02** in `ck_driver/tests/corpus.rs`.
 2. ✅ **`trap.md` generalised to per-file `### <File>` blocks**;
    `helloWorld/trap.md` rewritten into the heading form (and trimmed from prose
    to a trap file). — *implements §4*
-3. ✅ **`COVERAGE` manifest replaces the per-app sweep list** (§6); the
-   data-driven gate reads it, and `coverage_manifest_names_every_corpus_folder`
-   fails if any folder is unlisted (or any entry stale). — *implements §5, §6*
+3. ✅ **Directory-swept gate, every app reconciled** (§6): the data-driven gate
+   iterates `tests/corpus/` directly and reconciles every folder — no coverage
+   manifest, no "parked" state. A new folder is gated the moment it lands (clean,
+   or with a `trap.md`); a multi-file app's cross-module `E0301` is trapped as a
+   real gap, not used to exempt it. — *implements §5, §6*
 4. ✅ **Inspect mode** (`corpus_inspect`, role-aware + full-pipeline) added and
    the parser-only smoke `ck_parser/tests/corpus.rs` **retired**;
    `scripts/test.sh --corpus` repointed at the new harness. — *implements §5*
@@ -281,8 +308,9 @@ All six steps **landed 2026-06-02** in `ck_driver/tests/corpus.rs`.
    was already definitive): `greeter`'s body and the `docs/effects.md` example
    were missing-`;` defects, now fixed; `greeter` is onboarded reconciled with a
    `trap.md` for its two stdlib-unresolved `E0301`s. The same `;`-rule clears the
-   `E0036` half of `counter`'s triage (it stays parked for its other unparsed
-   actor-messaging surface). — *implements §6*
+   `E0036` half of `counter`'s triage; `counter` — and every other app
+   (`calc`, `route`, `todo`, `types`) — is now reconciled with its own `trap.md`
+   declaring today's parse / `"""`-lexing / closure-resolution gaps. — *implements §6*
 6. ✅ **[`tests/corpus/README.md`](tests/corpus/README.md)** updated to describe
    the one unified surface. — *keeps the canonical corpus doc honest*
 

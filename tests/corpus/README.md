@@ -201,10 +201,13 @@ ratchets up to assert behavior. An app with no `trap.md` is asserted to compile
 with zero diagnostics. (`helloWorld/trap.md` is the worked example: one `E0301`
 for the not-yet-resolvable stdlib `Log` effect.)
 
-Which apps are trap-gated today, and why the rest are parked (multi-file apps
-await closure resolution; others await a gap-vs-defect call), is the `COVERAGE`
-manifest in the harness — **every** corpus folder is named there, so "uncovered"
-is never silent. The same harness has an **inspect mode** for humans
+**Every** app is trap-gated — there is no manifest and no "parked" state. The
+gate sweeps this directory directly, so a new folder is reconciled the moment it
+lands, and "uncovered" is never silent. A multi-file app is reconciled like any
+other: today's single-file loader can't see sibling modules, so its cross-module
+references resolve to nothing (`E0301`) — that is a real compiler gap, declared
+in the app's `trap.md` and ratcheted away when closure resolution lands, never
+an excuse to exempt the app. The same harness has an **inspect mode** for humans
 (`./scripts/test.sh --corpus[:NAME[:FILE]]`): a role-aware, full-pipeline print
 of every file's diagnostics, replacing the retired parser-only smoke. Run it to
 see exactly what a file emits before writing its `trap.md`.
