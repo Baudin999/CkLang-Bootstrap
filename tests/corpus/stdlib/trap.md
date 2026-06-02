@@ -8,16 +8,18 @@ Unicode scalars). Files not listed here resolve clean already. Reconciled
 strict-exhaustive both ways — `unfired`/`untrapped` fails the build; ratchet
 down as each gap closes.
 
-Two recurring trap shapes dominate. First, the `intrinsic` body: an opaque
-`newtype`'s operations (StringBuf, Bytes, String, and the Memory floor) cannot
-be written in CkLang — their storage is below anything CkLang can spell — so
-they are runtime-provided, and `intrinsic` (not yet a resolved body form)
-resolves as an undeclared name (E0301) until codegen learns to bind it.
-Second, cross-module floor refs (`Memory::*`, `Panic`, `OutOfMemory`): the
-single-file loader can't see sibling stdlib modules yet, so they resolve to
-nothing (E0301) until the stdlib-unit closure lands. Buffer.ck is now real
-CkLang over the floor (see its entry) and adds two more transient gaps —
-`size` in value position and the not-yet-parsed `with mut` operator.
+Two recurring trap shapes dominate. First, the `intrinsic` body: where an
+operation is genuinely below CkLang — the Memory floor's load/store, a
+capability transition (`freeze`), a UTF-8 encode with no bitwise operators to
+write it (`StringBuf::encode_utf8`), or an opaque builtin whose CkLang
+representation hasn't landed (Bytes, String) — it is runtime-provided, and
+`intrinsic` (not yet a resolved body form) resolves as an undeclared name
+(E0301) until codegen binds it. Second, cross-module floor refs (`Memory::*`,
+`Panic`, `OutOfMemory`): the single-file loader can't see sibling stdlib
+modules yet, so they resolve to nothing (E0301) until the stdlib-unit closure
+lands. Buffer.ck and StringBuf.ck are now real CkLang over the floor (see their
+entries) and add two transient gaps — `size` in value position (in `new`) and
+the locked-but-not-yet-parsed `with mut` operator.
 
 ### Arena.ck
 
@@ -52,27 +54,27 @@ parse errors — `record`, `match`, `for`, and `with mut` all parse:
 - **cross-module floor refs** (7): `Memory::os_acquire` / `size_of` ×2 /
   `handle_at` / `store`, plus `Panic` / `OutOfMemory` — the single-file loader
   can't see sibling stdlib modules yet (stdlib-unit closure unbuilt);
-- **`size` in value position** (2, at 81:57 and 90:19): a type-level bound used
-  as a `usize` value is not resolved as a binding yet (const-generic-in-value
-  gap; ties to the `Size = usize` flag in Buffer.ck's note);
-- **`with mut`** (2, at 95:16 and 116:12): the mutation operator is locked in
-  syntax.md but not yet parsed, so `mut` resolves as a bare name;
-- **`intrinsic`** (1, at 130:3): `freeze`, the one capability transition left
+- **`size` in value position** (1, at 85:57): `new` reads the type-level bound
+  as a `usize` to size the allocation, not yet resolved as a value binding
+  (`buf.size` field reads resolve fine — it is only the bare type-param value
+  in `new` that gaps; ties to the `Size = usize` flag in Buffer.ck's note);
+- **`with mut`** (2, at 99:16 and 120:12): the operator is locked in syntax.md
+  but not yet parsed, so `mut` resolves as a bare name;
+- **`intrinsic`** (1, at 134:3): `freeze`, the one capability transition left
   below CkLang — retires with the Memory floor's intrinsics.
 
 ```trap
-E0301: 81, 13
-E0301: 81, 32
-E0301: 81, 57
-E0301: 90, 19
-E0301: 91, 14
-E0301: 91, 27
-E0301: 93, 18
-E0301: 93, 63
-E0301: 94, 7
-E0301: 95, 16
-E0301: 116, 12
-E0301: 130, 3
+E0301: 85, 13
+E0301: 85, 32
+E0301: 85, 57
+E0301: 95, 14
+E0301: 95, 27
+E0301: 97, 18
+E0301: 97, 63
+E0301: 98, 7
+E0301: 99, 16
+E0301: 120, 12
+E0301: 134, 3
 ```
 
 ### Bytes.ck
@@ -106,14 +108,27 @@ E0301: 67, 3
 
 ### StringBuf.ck
 
-E0301 ×6 — the `intrinsic` body of every `StringBuf` operation (`new` / `push` /
-`push_str` / `len` / `clear` / `freeze`).
+Real CkLang over the floor, the StringBuf twin of Buffer.ck — same four trap
+kinds (all E0301, no parse errors):
+
+- **cross-module floor refs** (4): `Memory::os_acquire` / `handle_at`, plus
+  `Panic` / `OutOfMemory` (stdlib-unit closure unbuilt);
+- **`size` in value position** (1, at 51:32): `new` sizing the allocation, as
+  in Buffer.ck;
+- **`with mut`** (2, at 66:16 and 88:12): operator locked, not yet parsed;
+- **`intrinsic`** (2, at 97:3 and 106:3): `freeze` (the `uniq → imm`
+  transition) and `encode_utf8` (UTF-8 encode is bit math, and CkLang has no
+  bitwise operators yet, so the encode is below CkLang — reduces to ordinary
+  CkLang once bitwise operators land).
 
 ```trap
-E0301: 46, 3
-E0301: 50, 3
-E0301: 54, 3
-E0301: 58, 3
-E0301: 62, 3
-E0301: 66, 3
+E0301: 51, 13
+E0301: 51, 32
+E0301: 62, 14
+E0301: 62, 27
+E0301: 64, 16
+E0301: 66, 16
+E0301: 88, 12
+E0301: 97, 3
+E0301: 106, 3
 ```

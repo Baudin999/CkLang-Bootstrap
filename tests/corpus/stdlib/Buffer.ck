@@ -65,12 +65,16 @@ record Buffer<T, size: Size> {
 // `freeze` consumes it. `Alloc<Ctx>` is compiler-attached to the bodies that
 // allocate (`new`) — never spelled here.
 //
-// NOTE on bounds-in-value-position: the bodies use the type-level bound `size`
-// as a `usize` value (`buf.len < size`, `size * size_of`). That only type-
-// checks if `Size` is `usize`-compatible — concrete evidence for resolving the
-// open `Size = u8` width flag (Primitives.ck) toward `usize`, since a builder
-// cannot bound-check or address its storage with a value `Int`-coercion the
-// language forbids. Flagged, not silently assumed.
+// NOTE on `size`. The lowercase type param `size: Size` IS an immutable field
+// of the record (named-lowercase-param = field + type identity, the five-
+// keyword carve-up), so the bodies read it as `buf.size` — ordinary field
+// access, no special const-generic-in-value form. It is never written (only
+// `len` is `with mut`-patched), so it is immutable in practice as well as by
+// the binding. The one place the type-level value is still needed as a number
+// is `new`, to size the freshly-acquired region (`size_of * size`); that, plus
+// the `buf.len < buf.size` comparison mixing `usize` and `Size`, is the
+// concrete evidence for resolving the open `Size = u8` width flag toward
+// `usize` (Primitives.ck) — deferred, flagged, not silently assumed.
 
 // `new` reserves the backing block. Under `Alloc<Ctx>` the block is reserved
 // from the actor's scratch arena (compiler-attached); expressed standalone
@@ -87,7 +91,7 @@ fn new<T, size: Size>() -> Buffer<T, size> {
 // it is the catastrophic OOM path (Panic::raise — the R11 upcall), not a
 // silently-growing allocation: the bound is a hard ceiling.
 fn push<T, size: Size>(buf: Buffer<T, size>, x: T) -> Unit {
-  match buf.len < size {
+  match buf.len < buf.size {
     false -> Panic::raise(OutOfMemory {}, "buffer filled past its bound")
     true  -> {
       let slot = Memory::handle_at::<T>(buf.region, buf.len * Memory::size_of::<T>());
