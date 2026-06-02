@@ -10,6 +10,9 @@ target/
 # are local checkouts, never repo content — keep them out of tracking so they
 # can't be committed as accidental gitlinks again.
 .claude/worktrees/
+# Claude Code MCP server config. Machine-local: it hard-codes absolute paths
+# and a per-session socket UUID, so it is never shareable repo content.
+.mcp.json
 
 # Editor / IDE local state.
 .idea/
