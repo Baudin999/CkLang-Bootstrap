@@ -3,6 +3,16 @@
 Real, complete example applications — written in the **full intended CkLang**,
 as reference material we can read and talk about.
 
+The corpus is **positive examples only**: every app is valid, runnable
+CkLang that demonstrates how a real implementation is written. It is *not* a
+place to test unhappy paths. A deliberately-broken program (an undeclared name,
+a malformed body, a resolution error) is not a "real-world example" — it is a
+unit test, and its home is a `.cktest` fixture under `tests/resolve/`,
+`tests/parser/`, `tests/types/`, … where the diagnostic it must fire is asserted
+exactly. The corpus's own gaps are different: they are the *unfinished
+compiler's* failures on otherwise-valid code, declared per app in `trap.md` and
+ratcheted away (below) — never authored-invalid source.
+
 Because `file = module`, the parts of an app are separate files: the contract
 it agrees on, the application that uses it, and each provider that implements
 it. An app names either an effect *interface* or a concrete provider; an

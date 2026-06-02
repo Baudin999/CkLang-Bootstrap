@@ -356,13 +356,6 @@ const COVERAGE: &[(&str, Coverage)] = &[
              not by trap.md",
         ),
     ),
-    (
-        "invalid-actor-body",
-        Coverage::Parked(
-            "negative load test; gated by invalid_actor_body_corpus_app_must_fail_to_load, \
-             not by trap.md",
-        ),
-    ),
     // stdlib is not a runnable app, but the point of having it in the corpus is
     // to answer "does it compile" — so it is reconciled at full front-end depth,
     // not merely parsed. It is mostly self-contained (most modules resolve clean
@@ -498,28 +491,6 @@ fn corpus_inspect() {
         }
     }
     println!("\n--- end corpus inspect ---\n");
-}
-
-#[test]
-fn invalid_actor_body_corpus_app_must_fail_to_load() {
-    // Negative companion to `noop`: the spawn body references an undeclared
-    // name, so body resolution (N3) must fire **E0301** and the loader must
-    // refuse to start. (`helloWorld` also fires E0301 today, but on the
-    // unresolved stdlib `Log` effect — a trapped, ratcheting condition; this one
-    // is a permanent garbage-body rejection.) If this test ever passes "Ok",
-    // the post-`collect_module` gate has regressed and "garbage body silently
-    // spawns" is back.
-    let path = corpus_main("invalid-actor-body");
-    let err = run_actor(&path, "Main")
-        .expect_err("invalid-actor-body must not load — its spawn body is intentionally broken");
-    assert!(
-        err.contains("E0301"),
-        "expected E0301 on the undeclared name in invalid-actor-body, got:\n{err}"
-    );
-    assert!(
-        err.contains("nonexistent_helper"),
-        "diagnostic should name the undeclared symbol `nonexistent_helper`, got:\n{err}"
-    );
 }
 
 // -- Order 2 (R1 executor-core): assert observations ----------------------
@@ -711,7 +682,7 @@ fn r1_untrapped_guard_violation_is_flagged() {
 /// so they actually exercise the pipeline.
 #[test]
 fn every_listed_corpus_app_has_a_main_file() {
-    for app in ["noop", "helloWorld", "invalid-actor-body", "assertions"] {
+    for app in ["noop", "helloWorld", "assertions"] {
         let main = corpus_main(app);
         assert!(
             main.is_file(),

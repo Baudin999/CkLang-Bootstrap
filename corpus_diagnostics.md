@@ -187,7 +187,7 @@ nothing is silently dropped.
 | `noop` | **reconciled** (clean) | single module, no diagnostics |
 | `counter` | **parked: triage** | single-file, but its actor-messaging surface (`send`/`receive`/`data` variants) isn't fully parsed yet; its diagnostics need the gap-vs-defect call (§7) before trapping. Best next onboard |
 | `route`, `todo`, `calc` | **parked: multi-file** | need closure resolution; loading a module file alone would manufacture cross-module-unresolved noise, not real gaps |
-| `assertions`, `invalid-actor-body` | **parked: runtime-gated** | covered by dedicated runtime/negative `#[test]`s in the harness, not by `trap.md` |
+| `assertions` | **parked: runtime-gated** | covered by dedicated runtime `#[test]`s in the harness, not by `trap.md` |
 | `stdlib` | **reconciled** | not a runnable app, but in the corpus to answer *does it compile* — reconciled at full front-end depth (not merely parsed); mostly self-contained, the few gaps (`intrinsic` bodies, the `Memory` closure ref, the builtin-`Assert` duplication) declared in `stdlib/trap.md`. The old parser-only gate (`ck_parser/tests/corpus_stdlib.rs`) is retired — subsumed |
 | `types` | **parked: not an app** | type-system corpus, not a runnable app; no trap gate yet |
 | every `config.*.ck` | **parked: no config parser** | a config-DSL parser does not exist yet; until it does, config files are classified and skipped, not module-parsed |

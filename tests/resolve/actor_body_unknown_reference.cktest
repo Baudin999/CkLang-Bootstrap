@@ -1,0 +1,19 @@
+# page: /src/Main.ck
+
+mod Main
+
+actor Main {
+  spawn() -> Unit {
+    nonexistent_helper()
+  }
+
+  test {}
+}
+
+# expected: diagnostics
+
+error[E0301]: cannot find `nonexistent_helper` in this scope [file=/src/Main.ck bytes=47..65]
+
+# trap
+
+E0301: 5, 5
