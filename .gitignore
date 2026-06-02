@@ -6,6 +6,8 @@ target/
 # Claude Code per-user settings. The shared `.claude/` directory is fine to
 # commit if it grows shared config later, but per-user state stays local.
 .claude/settings.local.json
+# Per-user MCP server config (local credentials / endpoints), never repo content.
+.mcp.json
 # Git worktrees created under the repo (e.g. `ck`/Claude Code worktrees). These
 # are local checkouts, never repo content — keep them out of tracking so they
 # can't be committed as accidental gitlinks again.
