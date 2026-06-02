@@ -37,6 +37,14 @@ six; for an AI-first, verbose-but-*simple* language, three carry the weight:
 | **`imm`** — immutable-shared | deeply immutable, frozen | no | yes, freely | yes — serialized out, deserialized into the receiver's arena |
 | **`tag`** — opaque identity | a name with no readable contents (`ActorId`) | no | yes | yes — the identity serializes |
 
+**Surface (locked).** The `uniq` / `imm` split reaches the surface through
+bindings and one operator, so the full lattice need not be spelled as keywords:
+`let x` binds `imm`, `let mut x` binds `uniq`, and the single mutation operator
+`with mut` mutates a `uniq` binding in place (`with` copies an `imm` value) —
+locked in [syntax.md · Mutation](../../syntax.md#mutation-with-and-with-mut).
+The lattice *semantics* and its static checker (below, [M4](M4-ownership-checker.md))
+remain the proposed part; the surface they project onto is fixed.
+
 `freeze` is the one capability *transition*; `send` is a *transport* across
 actors, not a capability change:
 

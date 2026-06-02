@@ -8,13 +8,16 @@ Unicode scalars). Files not listed here resolve clean already. Reconciled
 strict-exhaustive both ways — `unfired`/`untrapped` fails the build; ratchet
 down as each gap closes.
 
-Almost every trap below is one shape: a body whose single expression is the
-bare word `intrinsic`. An opaque `newtype`'s operations (Buffer, StringBuf,
-Bytes, String, and the Memory floor) cannot be written in CkLang — their
-storage is below anything CkLang can spell — so they are runtime-provided and
-lowered 1:1 by codegen. `intrinsic` marks that, but it is not yet a resolved
-body form, so it resolves as an undeclared name (E0301). The whole class
-ratchets away together when codegen learns to bind `intrinsic`.
+Two recurring trap shapes dominate. First, the `intrinsic` body: an opaque
+`newtype`'s operations (StringBuf, Bytes, String, and the Memory floor) cannot
+be written in CkLang — their storage is below anything CkLang can spell — so
+they are runtime-provided, and `intrinsic` (not yet a resolved body form)
+resolves as an undeclared name (E0301) until codegen learns to bind it.
+Second, cross-module floor refs (`Memory::*`, `Panic`, `OutOfMemory`): the
+single-file loader can't see sibling stdlib modules yet, so they resolve to
+nothing (E0301) until the stdlib-unit closure lands. Buffer.ck is now real
+CkLang over the floor (see its entry) and adds two more transient gaps —
+`size` in value position and the not-yet-parsed `with mut` operator.
 
 ### Arena.ck
 
@@ -42,16 +45,34 @@ E0501: 51, 8
 
 ### Buffer.ck
 
-E0301 ×6 — the `intrinsic` body of every `Buffer` operation (`new` / `push` /
-`push_all` / `len` / `clear` / `freeze`); see the note above.
+Buffer is real CkLang over the Memory floor now (only `freeze` stays
+`intrinsic`), so its traps are four kinds, all resolution-stage (E0301), no
+parse errors — `record`, `match`, `for`, and `with mut` all parse:
+
+- **cross-module floor refs** (7): `Memory::os_acquire` / `size_of` ×2 /
+  `handle_at` / `store`, plus `Panic` / `OutOfMemory` — the single-file loader
+  can't see sibling stdlib modules yet (stdlib-unit closure unbuilt);
+- **`size` in value position** (2, at 81:57 and 90:19): a type-level bound used
+  as a `usize` value is not resolved as a binding yet (const-generic-in-value
+  gap; ties to the `Size = usize` flag in Buffer.ck's note);
+- **`with mut`** (2, at 95:16 and 116:12): the mutation operator is locked in
+  syntax.md but not yet parsed, so `mut` resolves as a bare name;
+- **`intrinsic`** (1, at 130:3): `freeze`, the one capability transition left
+  below CkLang — retires with the Memory floor's intrinsics.
 
 ```trap
-E0301: 70, 3
-E0301: 74, 3
-E0301: 78, 3
-E0301: 82, 3
-E0301: 86, 3
-E0301: 90, 3
+E0301: 81, 13
+E0301: 81, 32
+E0301: 81, 57
+E0301: 90, 19
+E0301: 91, 14
+E0301: 91, 27
+E0301: 93, 18
+E0301: 93, 63
+E0301: 94, 7
+E0301: 95, 16
+E0301: 116, 12
+E0301: 130, 3
 ```
 
 ### Bytes.ck

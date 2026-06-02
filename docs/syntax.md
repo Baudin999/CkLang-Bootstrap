@@ -274,6 +274,30 @@ fn useless() -> Unit {
 
 There is no implicit "discard the trailing value if the function returns Unit" rule. The fix is one of: end the statement with `;` so the value is explicitly discarded (`i;`), drop the line entirely, or change the function's declared return type to `Int`. The compiler picks the most likely intent and suggests the matching edit. The general rule: implicit return is *return*, with all the type-checking that the word implies. `Nothing` coerces into any type (see [types.md](types.md#the-nothing-type)), so a trailing expression of type `Nothing` (a `Panic::raise` call) satisfies any declared return type — but nothing else coerces *into* `Unit`.
 
+## Mutation: `with` and `with mut`
+
+CkLang has **one** mutation operator. There is no bare `=` reassignment statement — `x = expr` is not a statement form (see the grammar above) — so that every place a value changes carries the word `mut` and is greppable: `grep 'with mut'` finds every mutation in a program, the same discipline `let` and `;` carry for bindings and statement boundaries. Verbosity is again the point.
+
+A value is changed by `with`, in one of two modes that differ by a single keyword:
+
+- `x with { f: v, … }` — **copy.** Produces a *new* value with those fields overridden; `x` is unchanged. Works on any binding. This is the record update / projection operator ([records.md](records.md#update)).
+- `x with mut { f: v, … }` — **in-place.** Mutates `x`'s interior and evaluates to `Unit`. The receiver must be a **mutable (`uniq`)** binding — a `let mut` local, an actor `state` field, or a `uniq` builder such as a `Buffer` ([impl/memory-model/capabilities.md](impl/memory-model/capabilities.md)). `with mut` on a non-`mut` binding is a compile error.
+
+`with mut` has a second shape for replacing the **whole** value instead of patching fields: a bare expression in place of the brace block.
+
+```
+let mut i: Int = 12;
+i with mut 13;                        // whole-value replace
+i with mut i + 1;                     // the accumulator / counter idiom (no bare `=`)
+buf with mut { len: buf.len + 1 };    // patch named interior fields
+```
+
+The brace form patches the named fields; the bare-expression form replaces the value. `with mut {` is therefore always a field patch, never a block — exactly as `with {` is today.
+
+The split puts the **cost in the source**: `with` allocates and copies (O(size)); `with mut` mutates in place (O(1)) and is available only where the capability model proves a single live, mutable reference. Copy-vs-mutate is the author's visible, greppable choice — never an optimizer's invisible one (the banned covert-cost rewrite, [stdlib/type_buffer.md](stdlib/type_buffer.md), [impl/memory-model/buffers-and-spans.md](impl/memory-model/buffers-and-spans.md)).
+
+`freeze` is the one *transition* off the mutable side: it consumes a `uniq` value and hands its storage to an immutable one (`uniq → imm`); after `freeze` the original binding is dead. The static checker that enforces "`with mut` / `freeze` only on a live `uniq` binding" is the ownership pass ([M4](impl/memory-model/M4-ownership-checker.md)); `send` is the transport that moves an `imm` value to another actor ([capabilities.md](impl/memory-model/capabilities.md)).
+
 ## Lambda syntax
 
 Anonymous functions use parentheses around parameters and `=>` to introduce the body:

@@ -83,6 +83,8 @@ u2 = u with { name: "Bob", email: "bob@b.com" }
 
 The `with` clause names only the fields to override; everything else is copied. The result is a new record value; `p` is unchanged.
 
+`with` always **copies**. To mutate a record-shaped value **in place** — only possible when it is held in a `uniq` binding (a `let mut` local, an actor `state` field, a buffer) — use the in-place sibling `with mut`, the language's single mutation operator ([syntax.md](syntax.md#mutation-with-and-with-mut)). `p with mut { x: 3.0 }` writes the field of `p` and evaluates to `Unit`; `p with { x: 3.0 }` leaves `p` alone and yields a new value. On a plain immutable binding only `with` is legal — `with mut` there is a compile error.
+
 ## Projection — `with` from a value
 
 `with` also builds a value of **one record type out of a value of another**. CkLang has no structural (width) subtyping: a `Wide` is never silently usable where a `Public` is expected, even when `Wide` has every field `Public` declares (see [types.md](types.md#errors-are-data) and [impl/type-system/](impl/type-system/README.md)). Converting between record shapes is therefore **explicit and visible in the source**, and `with` is the single form that does it:

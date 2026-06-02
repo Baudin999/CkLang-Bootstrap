@@ -96,18 +96,18 @@ actor Counter {
 
 The `state` block declares the actor's persistent storage across handlers. Fields support defaults the same way records do. State is private to the actor — nobody outside can read or write it directly. Messages are the only interface.
 
-Inside the actor, state fields are accessed by bare name: `count = count + 1`.
+Inside the actor, state fields are read by bare name (`count`) and mutated in place with `with mut`: `count with mut count + 1` ([syntax.md](syntax.md#mutation-with-and-with-mut)).
 
 ### Actor state is mutable — the deliberate carve-out
 
-Records ([records.md](records.md)) are immutable: updating a record produces a new value via `with`. Actor `state { ... }` is **explicitly different** — it is the one place in the language where in-place assignment to a declared field is allowed.
+Records ([records.md](records.md)) are immutable: updating a record produces a *new* value via `with` (copy). An actor's `state { ... }` is **`uniq`** — mutable-unique, like a `let mut` local or a `Buffer` ([impl/memory-model/capabilities.md](impl/memory-model/capabilities.md)) — so its fields are mutated in place with `with mut`, the language's single mutation operator. There is no bare-`=` reassignment carve-out; `state` is not a special syntax, just a `uniq` binding.
 
 ```
-record Counter   { count: Int }     // immutable: c with { count: c.count + 1 }
-actor  Counter { state { count: Int = 0 } ; ... }   // mutable: count = count + 1
+record Counter   { count: Int }     // immutable: count2 = c with { count: c.count + 1 }
+actor  Counter { state { count: Int = 0 } ; ... }   // uniq: count with mut count + 1
 ```
 
-The carve-out exists because actors are isolation boundaries — mutation is bounded by the actor's mailbox semantics (one receive at a time), so it's race-free by construction. Outside an actor (in records, in module-level data, in mock `state` blocks within `test { }`, which follow the same actor-style mutability rule), values are immutable. The single mutability rule across the language: **state fields inside an actor (or effect/actor `test` mock) may be reassigned; everything else is immutable, use `with`.**
+What makes the in-place mutation sound is the actor isolation boundary — `state` is touched by one receive at a time, so it is race-free by construction, which is exactly why an actor's `state` carries the `uniq` capability. Outside an actor (in records, in module-level data, in mock `state` blocks within `test { }`, which follow the same `uniq` rule), the same operator applies: `with` copies an `imm` value, `with mut` mutates a `uniq` one. The single mutability rule across the language: **`with mut` mutates a `uniq` binding in place (actor/mock `state`, `let mut`, buffers); everything else is `imm`, copied with `with`.**
 
 ## Effects are resolved callee-driven
 
