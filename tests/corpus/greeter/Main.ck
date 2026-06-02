@@ -17,6 +17,15 @@
 //
 // Every construct is traceable to the design docs (cited inline); this file
 // invents nothing. It is reference material, not a parser fixture.
+//
+// IMPL NOTE: this is full intended CkLang, not what the bootstrap slice runs
+// today. The multi-statement `test fn` body is `;`-terminated per docs/syntax.md
+// ("`;` terminates every statement; newlines are trivia"), so it parses cleanly.
+// What still fails is stdlib resolution: the single-file loader can't yet resolve
+// the stdlib `Log` effect or `LogLevel` type (the stdlib-unit slice is unbuilt),
+// so both surface as E0301. Those two gaps are *trapped* in `greeter/trap.md`,
+// full both ways — green while the names are unresolvable, RED the moment stdlib
+// resolution lands, forcing the trap to ratchet up to the clean lifecycle.
 
 mod Main
 
@@ -82,7 +91,7 @@ actor Main {
 // members, keep the rest. (`ExtraTestLog` is a new, unique effect name, so it
 // does not collide with `Log` the way a second `effect Log` would.)
 test fn greet_uses_the_name(l: Log) {
-  greet("Vincent")
-  Assert::equal(l.entries[0].message, "Hi, Vincent", "greets the given name")
-  Assert::equal(l.entries[0].level, LogLevel::Info, "greeting is logged at Info level")
+  greet("Vincent");
+  Assert::equal(l.entries[0].message, "Hi, Vincent", "greets the given name");
+  Assert::equal(l.entries[0].level, LogLevel::Info, "greeting is logged at Info level");
 }

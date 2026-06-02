@@ -11,12 +11,13 @@
 
 use std::path::Path;
 
+use ck_diag::Diagnostic;
 use ck_hir::{FnKind, ItemRef};
 use ck_resolve::lower_body;
 use ck_rt::{ActorId, MetaEvent, Runtime};
 use ck_syntax::{DeclHead, SyntaxNode, child_nodes};
 
-use crate::load::{LoadedProgram, load_program};
+use crate::load::{FrontEnd, LoadedProgram, front_end, load_program};
 
 /// What looking `name` up in a loaded module told us.
 pub(crate) enum ActorLookup {
@@ -187,6 +188,23 @@ pub fn run_actor(path: &Path, actor: &str) -> Result<Vec<MetaEvent>, String> {
             "`{actor}` is a {kind}, not an actor (module `{}`)",
             program.module_name
         )),
+    }
+}
+
+/// The structured front-end diagnostics for `path`, paired with the source
+/// text their spans index into — for callers that *reconcile* diagnostics
+/// rather than render them (the corpus `trap.md` harness in `tests/corpus.rs`).
+/// A file that loads clean yields an empty diagnostic vec.
+///
+/// # Errors
+/// Returns a rendered message for the non-diagnostic failures (unreadable file,
+/// no module declaration) — failures with no span to reconcile.
+pub fn load_diagnostics(path: &Path) -> Result<(String, Vec<Diagnostic>), String> {
+    match front_end(path)? {
+        FrontEnd::Loaded(program) => Ok((program.src, Vec::new())),
+        FrontEnd::Diagnostics {
+            src, diagnostics, ..
+        } => Ok((src, diagnostics)),
     }
 }
 

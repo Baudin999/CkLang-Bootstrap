@@ -18,6 +18,16 @@ own folder. Module files are PascalCase to match their `mod Name` (modules.md);
 
 Current apps:
 
+- `helloWorld/` — the canonical first program: print one fixed line. Printing
+  is never a free statement (the only way to emit text is the `Log` capability),
+  so even this declares an effect — `greeter/` stripped to its core, without the
+  parameter or the test.
+  - `Main.ck` — `mod Main`: an entry `actor Main` whose `spawn` prints
+    `"hello, world"` via `Log::info`, naming the `Log` interface (bound below).
+    Empty `test {}` — no state to mock.
+  - `config.dev.ck` — the one-line **resolution** `Log <- StdoutLog`, the same
+    tie-break greeter needs because `Log` ships three sinks. No `.env`
+    (`LOG_LEVEL` defaults to `info`). The test path needs neither file.
 - `greeter/` — the smallest complete app: it *consumes* a stdlib effect (`Log`)
   and tests against its bundled mock, in two files.
   - `Main.ck` — `mod Main`: `greet`, the entry `actor Main`, and the test. It
@@ -80,6 +90,49 @@ Current apps:
   *authors* one, while route/ is mostly **pure logic** — its modules declare no
   effects — and it is the only app whose public surface is plain `fn`s and types,
   which is why it is the one that needs header files.
+- `counter/` — the smallest program where two actors *talk to each other*. The
+  other three apps each have a single `actor Main` whose only slot is `spawn`;
+  counter/ is the one that shows the rest of the actor model. One file plus a
+  config:
+  - `Main.ck` — `mod Main`: a `data CounterMsg { Inc, Report }`, a `Counter`
+    actor with mutable `state` and a `receive<CounterMsg>` mailbox that replies
+    through `sender` and `stop()`s, and an entry `Main` that spawns the counter,
+    drives it with `target.send(msg)`, and receives the reply in its own
+    `receive<i64>` (actors.md · "Multi-typed receive"). Two tests: one drives
+    the actor's `test {}` mock and reads its `state` back (the same direct-field
+    inspection greeter/ and todo/ use), and one asserts the *message exchange
+    itself* over the meta substrate (`meta: MetaStream`, matching `MessageSent`
+    / `MessageReceived` / `ActorDespawned`) — the inter-actor flow no other
+    corpus app can assert, and the surface that lands with the floor (R8) and the
+    runtime-test slice (T5), the same floor route/ waits on.
+  - `config.dev.ck` — `Log <- StdoutLog`, so `Main` can log the final total. No
+    `.env`: `LOG_LEVEL` and `CK_TRANSPORT` defaults (`info`, `mailbox`) suffice.
+
+  The messaging counterpart to greeter/'s effect loop: greeter/ shows the
+  effect/test loop with one actor, counter/ shows two actors and a typed mailbox.
+- `calc/` — a tiny arithmetic evaluator, built to show **both failure lanes of
+  errors.md side by side**. route/ shows accountable failures that are
+  *returned*; calc/ shows that lane *and* the raise-to-return boundary. A second
+  regular module (so a `.ckh`/`.ck` pair) plus an app and a config:
+  - `Calc.ckh` / `Calc.ck` — the **module**: a self-recursive `Expr` AST
+    (`Lit` / `Add` / `Mul` / `Div`), a `CalcErr` (`DivByZero` / `Overflow`), and
+    a pure `evaluate`. Division by zero is an accountable outcome, so it is a
+    RETURNED `CalcErr::DivByZero` propagated with explicit `match` arms (no
+    `?`-operator; errors.md). Integer overflow is the runtime's catastrophic
+    `IntegerOverflow` *raise* (type_primitives.md · "Integer overflow traps");
+    `evaluate` TRAPS it with a boundary `catch` and converts it to a returned
+    `CalcErr::Overflow` — "the boundary pattern that turns a raise into the
+    accounted-for return lane" (errors.md · "catch"). Pure: no effects.
+  - `Main.ck` — the **app**: an entry `actor Main` that evaluates a couple of
+    expressions and logs each outcome via `Log`, plus pure tests that match the
+    returned union for the happy path, the returned `DivByZero`, and the
+    trapped-and-returned `Overflow`. The test path touches no effect.
+  - `config.dev.ck` — `Log <- StdoutLog`; the `Calc` module is pure, so nothing
+    else needs binding. No `.env`.
+
+  The complement to route/ on the failure axis: route/ returns its errors and
+  raises nothing, calc/ adds the *raise* lane and the discipline of trapping it
+  at the boundary (errors.md · "Great design: drive raises to zero").
 
 These are **not** parser fixtures, even though they live under `tests/`:
 
@@ -99,3 +152,49 @@ carry the block, and the compiler infers an empty `spawn` — see
 [actors.md](../../docs/actors.md) · "test".)
 
 Each file cites where its constructs come from so claims stay checkable.
+
+## `trap.md` — declaring the gap to the unfinished compiler
+
+Because a corpus app is the *full intended language* and the bootstrap compiler
+is not finished, running an app through today's front-end provokes diagnostics —
+a different set per app, and per file within an app. We do **not** hide that in
+the test harness; we declare it, next to the app, in an optional `trap.md`. It
+is a **trap file, not a README**: its machine-read part is, **per module file**,
+a `### <File>` heading followed by a ```` ```trap ```` fenced block of
+`E####: line, col` lines — the exact `# trap` grammar `.cktest` fixtures use
+(1-based, column in Unicode scalars). An empty block under a heading declares
+"checked, currently clean"; any non-`trap` fenced block and all prose are
+ignored. (`trap.md` is for the **corpus only** — fixtures use `# trap` directly.)
+
+```markdown
+### Main.ck
+
+​```trap
+E0301: 37, 5
+​```
+```
+
+The single corpus harness (`crates/ck_driver/tests/corpus.rs`) reconciles each
+module file's declared block against the diagnostics that file actually
+produces, **strict-exhaustive and full both ways** (`reconcile_diagnostic_traps`,
+the same engine `.cktest` uses):
+
+- a declared trap that **stops firing** (the compiler grew — e.g. stdlib `Log`
+  resolution lands) is reported `unfired` and fails the build — the cue to
+  ratchet `trap.md` *down*;
+- a diagnostic with **no declared trap** (a regression, or new intended-language
+  surface the slice now reaches) is reported `untrapped` and fails the build.
+
+So `trap.md` is a ratchet, not a waiver: as the compiler matures each app's file
+shrinks, and when it empties the app compiles clean and its runtime test
+ratchets up to assert behavior. An app with no `trap.md` is asserted to compile
+with zero diagnostics. (`helloWorld/trap.md` is the worked example: one `E0301`
+for the not-yet-resolvable stdlib `Log` effect.)
+
+Which apps are trap-gated today, and why the rest are parked (multi-file apps
+await closure resolution; others await a gap-vs-defect call), is the `COVERAGE`
+manifest in the harness — **every** corpus folder is named there, so "uncovered"
+is never silent. The same harness has an **inspect mode** for humans
+(`./scripts/test.sh --corpus[:NAME[:FILE]]`): a role-aware, full-pipeline print
+of every file's diagnostics, replacing the retired parser-only smoke. Run it to
+see exactly what a file emits before writing its `trap.md`.

@@ -8,10 +8,14 @@
 //! the evaluator (order 2) and effects land, this test gets to assert on the
 //! body's effect-call meta events too.
 
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
-use ck_cktest::{Trap, reconcile_traps};
-use ck_driver::app::{run_actor, run_test};
+use ck_cktest::{
+    Trap, TrapLine, diagnostics_to_traps, parse_trap_lines, reconcile_diagnostic_traps,
+    reconcile_traps,
+};
+use ck_driver::app::{load_diagnostics, run_actor, run_test};
 use ck_rt::{ActorId, AssertKind, DespawnReason, MetaEvent};
 
 /// Where the repo's `tests/corpus/` lives, relative to this integration test's
@@ -112,21 +116,397 @@ fn noop_corpus_app_loads_and_runs_main_through_a_clean_lifecycle() {
     assert_clean_lifecycle(&events, "Main");
 }
 
+// ===========================================================================
+// Corpus diagnostics: one role-aware, ratcheting surface.
+//
+// (Design: repo-root `corpus_diagnostics.md`.) A corpus app is a *folder* of
+// real CkLang written in the full intended language; today's front-end is
+// unfinished, so compiling it provokes diagnostics. The gap is declared per app
+// in a co-located `trap.md` and reconciled **both ways** (strict-exhaustive)
+// so it can only shrink, never silently drift. This is the single corpus
+// surface: `corpus_apps_match_their_trap_md` (gate mode, under `cargo test`)
+// and `corpus_inspect` (inspect mode, under `scripts/test.sh --corpus`) share
+// one classify → run → lower core, so they cannot disagree. It replaces the
+// retired parser-only smoke (`ck_parser/tests/corpus.rs`), which parsed every
+// file (including non-modules) and never failed.
+// ===========================================================================
+
+/// `tests/corpus/<app>/`.
+fn corpus_dir(app: &str) -> PathBuf {
+    repo_root().join("tests").join("corpus").join(app)
+}
+
+/// The role a corpus file plays, decided by **name alone** (`corpus_diagnostics`
+/// §3 · tests/corpus/README.md). Only [`FileRole::Module`] files are handed to
+/// the module front-end; the classifier is the single gate that stops a
+/// non-module — the config DSL, a flat `.env`, the manifest — from ever being
+/// module-parsed, which is what produced the spurious `E0009`-on-config noise
+/// in the retired smoke.
+#[derive(Debug, PartialEq, Eq)]
+enum FileRole {
+    /// `PascalCase.ck` / `PascalCase.ckh` — a module; runs the full pipeline.
+    Module,
+    /// `config.*.ck` — the config DSL; skipped until a config parser exists.
+    Config,
+    /// `.env.*` — flat `KEY=VALUE`, not CkLang.
+    Env,
+    /// `project.ck` — the manifest; covered by loader tests, not here.
+    Manifest,
+}
+
+/// Classify a file by name. Returns `None` for non-source files (`trap.md`,
+/// `README.md`, …). Config/env/manifest are matched before the `PascalCase`
+/// module rule so `config.dev.ck` and `project.ck` never fall through to it.
+fn classify(file_name: &str) -> Option<FileRole> {
+    if file_name == "project.ck" {
+        return Some(FileRole::Manifest);
+    }
+    if file_name.starts_with(".env") {
+        return Some(FileRole::Env);
+    }
+    let ext = Path::new(file_name).extension().and_then(|e| e.to_str());
+    if file_name.starts_with("config.") && ext == Some("ck") {
+        return Some(FileRole::Config);
+    }
+    let module_ext = matches!(ext, Some("ck" | "ckh"));
+    let pascal = file_name
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_uppercase());
+    (module_ext && pascal).then_some(FileRole::Module)
+}
+
+/// The [`FileRole::Module`] files in `dir`, sorted by name. Each is one unit
+/// the single-file front-end is handed on its own today; when closure
+/// resolution lands, multi-file apps load as a folder and these become the
+/// per-file keys of their `trap.md`.
+fn module_files(dir: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("read corpus dir {}: {e}", dir.display()))
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| {
+            matches!(
+                p.file_name().and_then(|s| s.to_str()).and_then(classify),
+                Some(FileRole::Module)
+            )
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Parse a corpus `trap.md` into a per-module-file map of declared traps
+/// (`corpus_diagnostics` §4). The machine-read part is, **per module file**, a
+/// `### <File>` heading followed by a ```` ```trap ```` fenced block whose lines
+/// use the exact `.cktest` `# trap` grammar (`E####: line, col`, parsed by the
+/// shared [`parse_trap_lines`]). An empty block under a heading declares
+/// "checked, currently clean". All prose — and any non-`trap` fenced block — is
+/// ignored, so examples can be shown without being read as data.
+fn parse_trap_md(text: &str) -> Result<BTreeMap<String, Vec<TrapLine>>, String> {
+    let mut map = BTreeMap::new();
+    let mut current: Option<String> = None;
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") {
+            // Consume the whole fenced block; only a ```trap one is data.
+            let is_trap = trimmed.trim_start_matches('`').trim() == "trap";
+            let mut body = String::new();
+            for inner in lines.by_ref() {
+                if inner.trim_start().starts_with("```") {
+                    break;
+                }
+                body.push_str(inner);
+                body.push('\n');
+            }
+            if is_trap {
+                let Some(file) = current.clone() else {
+                    return Err("```trap block has no preceding `### <File>` heading".to_string());
+                };
+                let declared = parse_trap_lines(&body)
+                    .map_err(|e| format!("malformed trap block under `### {file}`: {e:?}"))?;
+                if map.insert(file.clone(), declared).is_some() {
+                    return Err(format!("duplicate `### {file}` trap block"));
+                }
+            }
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("### ") {
+            current = Some(rest.trim().to_string());
+        }
+    }
+    Ok(map)
+}
+
+/// Reconcile one app's `trap.md` against the diagnostics today's front-end
+/// emits, **per module file, strict-exhaustive both ways**
+/// (`ck_cktest::reconcile_diagnostic_traps`, the same engine `.cktest` `# trap`
+/// blocks use). Returns the list of mismatch descriptions (empty = clean) so
+/// the gate can report every failing file across every app at once:
+///
+/// - a declared trap that no longer fires (the compiler grew) surfaces as
+///   `unfired` — ratchet `trap.md` *down*;
+/// - a diagnostic with no matching trap (a regression, or new intended-language
+///   surface the slice now reaches) surfaces as `untrapped` — declare or fix it.
+///
+/// An app with no `trap.md` must compile clean (every module file: zero
+/// diagnostics). A `### <file>` heading naming an absent module is stale and
+/// fails.
+fn reconcile_app(app: &str) -> Vec<String> {
+    let dir = corpus_dir(app);
+    let trap_md = dir.join("trap.md");
+    let declared = if trap_md.is_file() {
+        match std::fs::read_to_string(&trap_md) {
+            Ok(text) => match parse_trap_md(&text) {
+                Ok(map) => map,
+                Err(e) => return vec![format!("`{app}/trap.md`: {e}")],
+            },
+            Err(e) => return vec![format!("`{app}/trap.md` unreadable: {e}")],
+        }
+    } else {
+        BTreeMap::new()
+    };
+
+    let mut failures = Vec::new();
+    let mut seen = BTreeSet::new();
+    for path in module_files(&dir) {
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("?")
+            .to_string();
+        seen.insert(name.clone());
+        let actual = match load_diagnostics(&path) {
+            Ok((src, diags)) => diagnostics_to_traps(&diags, &src),
+            Err(err) => {
+                failures.push(format!(
+                    "`{app}/{name}`: front-end errored before diagnostics:\n{err}"
+                ));
+                continue;
+            }
+        };
+        // A module file with diagnostics but no `### <file>` heading reconciles
+        // against an empty list — every diagnostic surfaces as `untrapped`.
+        let want = declared.get(&name).cloned().unwrap_or_default();
+        let report = reconcile_diagnostic_traps(&want, &actual);
+        if !report.is_clean() {
+            failures.push(format!(
+                "`{app}/{name}`: trap.md does not match the front-end's diagnostics.\n  \
+                 unfired  (declared but NO LONGER emitted — ratchet trap.md down): {:?}\n  \
+                 untrapped (emitted but NOT declared — add to trap.md, or it's a regression): {:?}",
+                report.unfired, report.untrapped,
+            ));
+        }
+    }
+    for declared_file in declared.keys() {
+        if !seen.contains(declared_file) {
+            failures.push(format!(
+                "`{app}/trap.md` declares traps for `{declared_file}`, which is not a module file in the app",
+            ));
+        }
+    }
+    failures
+}
+
+/// How each `tests/corpus/` folder is covered today (`corpus_diagnostics` §6).
+/// **Every** folder is named here — "uncovered" is never silent (the
+/// `coverage_manifest_names_every_corpus_folder` test enforces it). Onboarding
+/// a reconciled app is one entry here plus its `trap.md`, never a new `#[test]`.
+enum Coverage {
+    /// Trap-gated by [`reconcile_app`] in `corpus_apps_match_their_trap_md`
+    /// (no `trap.md` ⇒ must compile clean).
+    Reconciled,
+    /// Not yet trap-gated; the string is the blocker, so review sees exactly
+    /// why and the transition to `Reconciled` is a one-line manifest edit.
+    Parked(&'static str),
+}
+
+const COVERAGE: &[(&str, Coverage)] = &[
+    ("helloWorld", Coverage::Reconciled),
+    ("noop", Coverage::Reconciled),
+    ("greeter", Coverage::Reconciled),
+    (
+        "counter",
+        Coverage::Parked(
+            "single-file, but its actor-messaging surface (`send`/`receive`/`data` variants) \
+             isn't fully parsed yet (E0062/E0063/E0048/E0052/E0055) and the diagnostics need \
+             gap-vs-defect triage (corpus_diagnostics §7) before trapping — best next onboard",
+        ),
+    ),
+    (
+        "calc",
+        Coverage::Parked(
+            "multi-file (.ckh/.ck pair): needs closure resolution; single-file load would \
+             manufacture cross-module noise, not real gaps",
+        ),
+    ),
+    (
+        "route",
+        Coverage::Parked("multi-file (3 modules + headers): needs closure resolution"),
+    ),
+    (
+        "todo",
+        Coverage::Parked("multi-file (contract/app/provider): needs closure resolution"),
+    ),
+    (
+        "assertions",
+        Coverage::Parked(
+            "order-2 runtime app; gated by the assertions runtime #[test]s in this file, \
+             not by trap.md",
+        ),
+    ),
+    (
+        "invalid-actor-body",
+        Coverage::Parked(
+            "negative load test; gated by invalid_actor_body_corpus_app_must_fail_to_load, \
+             not by trap.md",
+        ),
+    ),
+    // stdlib is not a runnable app, but the point of having it in the corpus is
+    // to answer "does it compile" — so it is reconciled at full front-end depth,
+    // not merely parsed. It is mostly self-contained (most modules resolve clean
+    // single-file), so single-file reconciliation is real signal rather than the
+    // cross-module noise that parks the example apps; the few genuine gaps
+    // (intrinsic bodies, the Memory closure ref, the builtin-Assert duplication)
+    // are declared in stdlib/trap.md and ratchet away as the compiler grows.
+    ("stdlib", Coverage::Reconciled),
+    (
+        "types",
+        Coverage::Parked("type-system corpus, not a runnable app; no trap gate yet"),
+    ),
+];
+
 #[test]
-fn hello_world_corpus_app_loads_and_runs_main_through_a_clean_lifecycle() {
-    // `helloWorld` exercises a non-trivial body (`let greeting = "..."`) that
-    // the order-1 substrate doesn't yet evaluate — the lifecycle is identical
-    // to `noop` until order 2 lands, then this test ratchets up to assert on
-    // the body's effect calls / asserts.
-    let events = run_corpus_main("helloWorld");
-    assert_clean_lifecycle(&events, "Main");
+fn corpus_apps_match_their_trap_md() {
+    // One data-driven sweep over every Reconciled app: each app's expected
+    // diagnostics live in its own `trap.md`; the reconciliation is identical
+    // for all. As the compiler matures the trap.md files shrink; when one
+    // empties, its app compiles clean and its runtime test ratchets up to
+    // assert behavior (e.g. `helloWorld` → the logged "hello, world" line).
+    let failures: Vec<String> = COVERAGE
+        .iter()
+        .filter(|(_, cov)| matches!(cov, Coverage::Reconciled))
+        .flat_map(|(app, _)| reconcile_app(app))
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "corpus trap reconciliation failed for {} file(s):\n\n{}",
+        failures.len(),
+        failures.join("\n\n"),
+    );
+}
+
+#[test]
+fn coverage_manifest_names_every_corpus_folder() {
+    // No silent caps (corpus_diagnostics §5): a folder that exists but is not in
+    // COVERAGE is invisible debt, and a COVERAGE entry for a folder that no
+    // longer exists is stale. Both fail here, so the manifest stays honest.
+    let root = repo_root().join("tests").join("corpus");
+    let on_disk: BTreeSet<String> = std::fs::read_dir(&root)
+        .expect("read tests/corpus")
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    let listed: BTreeSet<&str> = COVERAGE.iter().map(|(a, _)| *a).collect();
+
+    let unlisted: Vec<&String> = on_disk
+        .iter()
+        .filter(|d| !listed.contains(d.as_str()))
+        .collect();
+    assert!(
+        unlisted.is_empty(),
+        "every corpus folder must be named in COVERAGE (no silent caps); unlisted: {unlisted:?}",
+    );
+    let stale: Vec<&str> = listed
+        .iter()
+        .copied()
+        .filter(|a| !on_disk.contains(*a))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "COVERAGE names folders that do not exist on disk: {stale:?}",
+    );
+}
+
+/// Inspect mode (`scripts/test.sh --corpus[:NAME[:FILE]]`): role-aware,
+/// full-pipeline per-file diagnostic print for a human. Same classify → run →
+/// lower core as the gate, so the two cannot disagree. Opt-in via `#[ignore]`;
+/// the filter is `CK_CORPUS_FILTER` (`*`/empty = all apps, `NAME` = one app,
+/// `NAME/File.ck` = one file). Non-module files are listed with their role so
+/// "skipped" is visible rather than silent.
+#[test]
+#[ignore = "opt-in via scripts/test.sh --corpus"]
+fn corpus_inspect() {
+    let raw = std::env::var("CK_CORPUS_FILTER").unwrap_or_default();
+    let raw = raw.trim();
+    let (app_filter, file_filter) = match raw.split_once('/') {
+        Some((a, f)) => (a, Some(f)),
+        None => (raw, None),
+    };
+    let apps: Vec<&str> = COVERAGE
+        .iter()
+        .map(|(a, _)| *a)
+        .filter(|a| app_filter.is_empty() || app_filter == "*" || *a == app_filter)
+        .collect();
+    assert!(
+        !apps.is_empty(),
+        "CK_CORPUS_FILTER={raw:?} matched no app in COVERAGE",
+    );
+
+    println!("\n--- corpus inspect ({} app(s)) ---", apps.len());
+    for app in apps {
+        let cov = COVERAGE.iter().find(|(a, _)| *a == app).map(|(_, c)| c);
+        let tag = match cov {
+            Some(Coverage::Reconciled) => "reconciled".to_string(),
+            Some(Coverage::Parked(reason)) => format!("parked: {reason}"),
+            None => "?".to_string(),
+        };
+        println!("\n# {app}  [{tag}]");
+        let dir = corpus_dir(app);
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("read {}: {e}", dir.display()))
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("?");
+            if file_filter.is_some_and(|f| f != name) {
+                continue;
+            }
+            match classify(name) {
+                Some(FileRole::Module) => match load_diagnostics(&path) {
+                    Ok((_, diags)) if diags.is_empty() => println!("  OK     {name}"),
+                    Ok((src, diags)) => {
+                        println!("  DIAGS  {name} ({} diagnostic(s))", diags.len());
+                        for t in diagnostics_to_traps(&diags, &src) {
+                            println!("           {t}");
+                        }
+                    }
+                    Err(err) => {
+                        println!("  ERR    {name} (front-end error, no spans):");
+                        for l in err.lines() {
+                            println!("           {l}");
+                        }
+                    }
+                },
+                Some(role) => println!("  skip   {name} [{role:?}]"),
+                None => {}
+            }
+        }
+    }
+    println!("\n--- end corpus inspect ---\n");
 }
 
 #[test]
 fn invalid_actor_body_corpus_app_must_fail_to_load() {
-    // Negative companion to `noop` / `helloWorld`: the spawn body references an
-    // undeclared name, so body resolution (N3) must fire **E0301** and the
-    // loader must refuse to start. If this test ever passes the "Ok" branch,
+    // Negative companion to `noop`: the spawn body references an undeclared
+    // name, so body resolution (N3) must fire **E0301** and the loader must
+    // refuse to start. (`helloWorld` also fires E0301 today, but on the
+    // unresolved stdlib `Log` effect — a trapped, ratcheting condition; this one
+    // is a permanent garbage-body rejection.) If this test ever passes "Ok",
     // the post-`collect_module` gate has regressed and "garbage body silently
     // spawns" is back.
     let path = corpus_main("invalid-actor-body");

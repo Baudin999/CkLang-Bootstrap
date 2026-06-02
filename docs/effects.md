@@ -144,8 +144,8 @@ fn say_hello(name: String) -> Unit effect Log {
 }
 
 test fn say_hello(l: Log) {
-  say_hello("Vincent")
-  Assert::equal(l.entries[0].message, "Hi, Vincent", "logged the greeting")
+  say_hello("Vincent");
+  Assert::equal(l.entries[0].message, "Hi, Vincent", "logged the greeting");
 }
 ```
 

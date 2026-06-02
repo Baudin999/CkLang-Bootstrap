@@ -3,9 +3,10 @@
 # verify locally without staging. Mirrors .githooks/pre-commit by design:
 # any divergence between this and the hook is a bug.
 #
-# Corpus mode (`--corpus[:NAME[:FILE]]`) skips the gates and instead runs
-# the parser over a corpus subtree, printing per-file diagnostics. See
-# `src/rust/crates/ck_parser/tests/corpus.rs` for the harness.
+# Corpus mode (`--corpus[:NAME[:FILE]]`) skips the gates and instead runs the
+# role-aware corpus harness in inspect mode over a corpus subtree, printing
+# per-file diagnostics (full front-end: parse + resolve). See
+# `src/rust/crates/ck_driver/tests/corpus.rs` (`corpus_inspect`) for the harness.
 #
 # Suite mode (`--NAME[:FILE]`, e.g. `--record` or `--record:missing_brace`)
 # skips the gates and runs the `.cktest` conformance harness over just the
@@ -25,7 +26,7 @@ RUST_ROOT="$REPO_ROOT/src/rust"
 #   ./scripts/test.sh --corpus:types:Roles.ck   # one file in one corpus
 #
 # We translate the second `:` to a `/` for the env-var contract
-# (`tests/corpus/<NAME>/<FILE>`), then call cargo test on the smoke
+# (`tests/corpus/<NAME>/<FILE>`), then call cargo test on the inspect-mode
 # integration test.
 if [[ "${1:-}" == --corpus* ]]; then
     raw="${1#--corpus}"
@@ -37,9 +38,9 @@ if [[ "${1:-}" == --corpus* ]]; then
         exit 2
     fi
     cd "$RUST_ROOT"
-    echo "test: corpus smoke (filter='${filter:-*}')"
-    CK_CORPUS_FILTER="$filter" cargo test -p ck_parser --test corpus -- \
-        --ignored --nocapture corpus_smoke
+    echo "test: corpus inspect (filter='${filter:-*}')"
+    CK_CORPUS_FILTER="$filter" cargo test -p ck_driver --test corpus -- \
+        --ignored --nocapture corpus_inspect
     exit 0
 fi
 

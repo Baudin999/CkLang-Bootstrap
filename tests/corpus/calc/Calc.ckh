@@ -1,0 +1,95 @@
+// Calc — the header of a tiny arithmetic evaluator: the typed expression AST,
+// the errors it can produce, and the one public `evaluate` entry point.
+//
+// This is the fourth corpus app and the second regular module (after route/),
+// so it is a `.ckh`/`.ck` pair: this header declares the public types and the
+// `fn` signature; the sibling `Calc.ck` carries the bodies (docs/modules.md ·
+// "Two files per regular module").
+//
+// Its reason to exist is the *failure model*. route/ shows accountable failures
+// that are RETURNED (`RouteErr`, matched by the caller). This app shows BOTH
+// lanes of docs/errors.md side by side:
+//
+//   - a division by zero is an accountable, nameable outcome, so it is a
+//     RETURNED `CalcErr::DivByZero` the caller matches — never raised;
+//   - an arithmetic *overflow* is the runtime's catastrophic `IntegerOverflow`
+//     trap, which rides the *raise* transport (docs/stdlib/type_primitives.md ·
+//     "Integer overflow traps"). `evaluate` TRAPS that raise at its boundary
+//     and converts it into a returned `CalcErr::Overflow`.
+//
+// That conversion is docs/errors.md's central discipline made concrete:
+// "Model every failure that can happen as a returned error, and trap every
+// raise at its boundary, converting it into a returned error" (docs/errors.md ·
+// "Great design: drive raises to zero"). The internal recursion that does the
+// real work mirrors route/Parser.ck's recursive descent — structural, and (like
+// that parser) carrying no depth annotation, since the recursion-bound spelling
+// is still open (docs/open-questions.md).
+//
+// Every construct is traceable to the design docs (cited inline); this file
+// invents nothing. It is reference material, not a parser fixture.
+
+mod Calc
+
+"""
+A typed AST for integer arithmetic expressions, and a total `evaluate` that
+folds one to an `i64` or an accountable `CalcErr`.
+
+An `Expr` is a literal or a binary node over two sub-expressions; evaluation is
+structural recursion that bottoms out at `Lit`. Two things can go wrong, and the
+two illustrate the two failure transports of docs/errors.md:
+
+  - **Division by zero** is a failure the evaluator *names*: `evaluate` RETURNS
+    `CalcErr::DivByZero`, and a caller handles it with an exhaustive `match`.
+  - **Overflow** is the runtime's catastrophic `IntegerOverflow` trap — `i64`
+    arithmetic that leaves the range raises rather than wrapping
+    (docs/stdlib/type_primitives.md · "Integer overflow traps"). `evaluate`
+    catches it at the boundary and returns `CalcErr::Overflow`, so callers see a
+    single uniform return surface and never have to install a `catch`
+    themselves.
+
+Pure: the module declares no effects. Every type `composes Equals` so callers
+and tests can build expected ASTs and compare by value (docs/records.md).
+"""
+
+/// <summary>An integer arithmetic expression: a literal or a binary operation.</summary>
+// A self-recursive `data` sum — the binary variants hold two sub-`Expr`s — which
+// is the AST shape `data` exists for (docs/types.md; the same modelling as
+// route/'s `Segment`). Variants are named-field (docs/types.md · "Named" variant
+// shape). The set is deliberately minimal: `Add` is the plain recursive case,
+// `Mul` is the one that can overflow `i64`, and `Div` is the one that can divide
+// by zero — one variant per behaviour the failure model needs to show.
+data Expr composes Equals {
+  Lit { value: i64 },
+  Add { left: Expr, right: Expr },
+  Mul { left: Expr, right: Expr },
+  Div { left: Expr, right: Expr },
+}
+
+/// <summary>The ways evaluation can fail, both surfaced to the caller as a returned error.</summary>
+// `composes Error` contributes the `hint`/`site`/`stacktrace`/`cause` header to
+// every variant, so both variants are bare and the detail lives in the mandatory
+// non-empty `hint` (docs/types.md · "Error variant shape: bare by default";
+// docs/stdlib/type_err.md). `DivByZero` is produced by `evaluate` itself, in the
+// return lane. `Overflow` is the *converted* form of the runtime's
+// `IntegerOverflow` raise — a catastrophic-condition error is an ordinary
+// `data X composes Error` with no special status (docs/stdlib/type_err.md ·
+// "Catastrophic-condition errors"), so re-presenting it as a domain variant at
+// the boundary is ordinary error construction.
+data CalcErr composes Error {
+  DivByZero,
+  Overflow,
+}
+
+/// <summary>Evaluate an expression to its integer value, or a returned error.</summary>
+/// <param name="expr">The expression AST to evaluate.</param>
+/// <returns>The computed `i64`.</returns>
+/// <raises name="CalcErr::DivByZero">When a `Div` node's right operand evaluates to zero. Returned, not raised.</raises>
+/// <raises name="CalcErr::Overflow">When `i64` arithmetic overflows; the runtime's `IntegerOverflow` raise is trapped here and converted to this returned error.</raises>
+// `evaluate` is the boundary: it carries the whole failure surface in its `or`
+// type, so callers match one union and never see a raise. It declares no
+// `effect Panic`: the only raise it handles is the runtime's `IntegerOverflow`
+// trap, which the runtime surfaces by raise "by convention, not by any
+// type-level rule" (docs/stdlib/type_primitives.md · "Integer overflow traps"),
+// the same way a failed `Assert::guard` rides the raise transport without
+// contributing `effect Panic` (docs/errors.md · "assert is a different axis").
+fn evaluate(expr: Expr) -> i64 or CalcErr

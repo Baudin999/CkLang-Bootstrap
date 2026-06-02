@@ -47,10 +47,28 @@ pub(crate) struct LoadedProgram {
     pub(crate) builtin_assert: BuiltinAssert,
 }
 
-/// Read, lex, parse, link, and body-resolve `path` into a [`LoadedProgram`].
-/// Any lexer / parser / linker / effect / body-resolution diagnostic blocks
-/// loading.
-pub(crate) fn load_program(path: &Path) -> Result<LoadedProgram, String> {
+/// The outcome of running the single-file front-end over a `.ck` source:
+/// either a fully [`LoadedProgram`], or the structured diagnostics that blocked
+/// it — *retained, not rendered*, so a caller can reconcile them (the corpus
+/// `trap.md` harness) instead of only seeing a rendered string. The large
+/// loaded variant is boxed to keep the enum small.
+pub(crate) enum FrontEnd {
+    Loaded(Box<LoadedProgram>),
+    /// `src` is kept beside the diagnostics so spans can be lowered to
+    /// `(line, col)` without re-reading the file.
+    Diagnostics {
+        path: String,
+        src: String,
+        diagnostics: Vec<Diagnostic>,
+    },
+}
+
+/// Read, lex, parse, link, and body-resolve `path`. Any lexer / parser / linker
+/// / effect / body-resolution diagnostic yields [`FrontEnd::Diagnostics`]
+/// rather than a built program; a clean run yields [`FrontEnd::Loaded`]. The
+/// `Err` channel carries only the non-diagnostic failures (unreadable file, no
+/// module declaration) that have no span to reconcile.
+pub(crate) fn front_end(path: &Path) -> Result<FrontEnd, String> {
     let path_str = path.display().to_string();
     let src = std::fs::read_to_string(path)
         .map_err(|e| format!("ck: failed to read `{path_str}`: {e}"))?;
@@ -99,7 +117,11 @@ pub(crate) fn load_program(path: &Path) -> Result<LoadedProgram, String> {
     diags.extend(linked.diagnostics);
     diags.extend(body_diagnostics);
     if !diags.is_empty() {
-        return Err(render_all(&diags, &path_str));
+        return Ok(FrontEnd::Diagnostics {
+            path: path_str,
+            src,
+            diagnostics: diags,
+        });
     }
 
     let module_id =
@@ -109,7 +131,7 @@ pub(crate) fn load_program(path: &Path) -> Result<LoadedProgram, String> {
     let module_name = interner
         .resolve(interner.module_data(module_id).name)
         .to_owned();
-    Ok(LoadedProgram {
+    Ok(FrontEnd::Loaded(Box::new(LoadedProgram {
         interner,
         modules: linked.modules,
         module_id,
@@ -119,7 +141,20 @@ pub(crate) fn load_program(path: &Path) -> Result<LoadedProgram, String> {
         src,
         resolved,
         builtin_assert: effects.builtin_assert,
-    })
+    })))
+}
+
+/// Read, lex, parse, link, and body-resolve `path` into a [`LoadedProgram`].
+/// Any lexer / parser / linker / effect / body-resolution diagnostic blocks
+/// loading and is returned rendered. The structured-diagnostic sibling is
+/// [`front_end`].
+pub(crate) fn load_program(path: &Path) -> Result<LoadedProgram, String> {
+    match front_end(path)? {
+        FrontEnd::Loaded(program) => Ok(*program),
+        FrontEnd::Diagnostics {
+            path, diagnostics, ..
+        } => Err(render_all(&diagnostics, &path)),
+    }
 }
 
 /// Resolve every body in the file's single module, keeping the `ResolvedModule`

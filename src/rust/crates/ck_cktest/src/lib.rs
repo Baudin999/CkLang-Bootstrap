@@ -24,7 +24,7 @@ use ck_load::MemFs;
 mod diag_trap;
 mod pipeline;
 pub mod traps;
-pub use diag_trap::{TrapLine, TrapReconciliation, reconcile_diagnostic_traps};
+pub use diag_trap::{TrapLine, TrapReconciliation, parse_trap_lines, reconcile_diagnostic_traps};
 use diag_trap::{line_col, parse_trap_line};
 use pipeline::{lex_parse_pages, resolve_pages};
 pub use traps::{Reconciliation, Trap, reconcile_traps};
@@ -400,15 +400,7 @@ pub fn render(test: &CkTest) -> RenderedSections {
 
     let actual_traps = diags
         .iter()
-        .map(|diag| {
-            let src = &test.pages[diag.span.file.0 as usize].source;
-            let (line, col) = line_col(src, diag.span.start.0);
-            TrapLine {
-                code: diag.code.to_string(),
-                line,
-                col,
-            }
-        })
+        .map(|diag| diag_to_trap(diag, &test.pages[diag.span.file.0 as usize].source))
         .collect();
 
     RenderedSections {
@@ -417,6 +409,29 @@ pub fn render(test: &CkTest) -> RenderedSections {
         diagnostics,
         actual_traps,
     }
+}
+
+/// Lower one real compiler diagnostic to the `(code, line, col)` [`TrapLine`]
+/// the diagnostic-trap engine reconciles against. `src` is the source text the
+/// diagnostic's primary span indexes into. Single source of the lowering used
+/// by both [`render`] (per fixture page) and [`diagnostics_to_traps`].
+fn diag_to_trap(diag: &Diagnostic, src: &str) -> TrapLine {
+    let (line, col) = line_col(src, diag.span.start.0);
+    TrapLine {
+        code: diag.code.to_string(),
+        line,
+        col,
+    }
+}
+
+/// Lower a slice of real compiler diagnostics to declared-comparable
+/// [`TrapLine`]s — the same lowering [`render`] applies to a `.cktest` fixture,
+/// for callers that hold `Diagnostic`s directly rather than a fixture (the
+/// corpus `trap.md` harness). All `diags` are assumed to index into the single
+/// `src` — the single-file shape the corpus harness reconciles today.
+#[must_use]
+pub fn diagnostics_to_traps(diags: &[Diagnostic], src: &str) -> Vec<TrapLine> {
+    diags.iter().map(|diag| diag_to_trap(diag, src)).collect()
 }
 
 /// Render the canonical text of a `.cktest` fixture after running the

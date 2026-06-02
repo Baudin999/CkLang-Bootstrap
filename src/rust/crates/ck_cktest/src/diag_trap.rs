@@ -99,6 +99,26 @@ pub(crate) fn parse_trap_line(raw: &str, lineno: usize) -> Result<TrapLine, Pars
     })
 }
 
+/// Parse the body of a corpus `trap.md` ```` ```trap ```` block — one
+/// `E####: line, col` per non-blank line — into the declared [`TrapLine`]s.
+/// Shares the exact line grammar with the `.cktest` `# trap` block via
+/// [`parse_trap_line`], so a corpus trap and a fixture trap read identically.
+///
+/// # Errors
+/// Returns a [`ParseError`] on the first malformed line (the line number is
+/// 1-based within `body`).
+pub fn parse_trap_lines(body: &str) -> Result<Vec<TrapLine>, ParseError> {
+    let mut out = Vec::new();
+    for (i, raw) in body.lines().enumerate() {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        out.push(parse_trap_line(trimmed, i + 1)?);
+    }
+    Ok(out)
+}
+
 /// 1-based `(line, col)` of byte offset `byte` within `src`; the column counts
 /// Unicode scalar values from the line start. A `byte` at or past the end of
 /// `src` clamps to the final position — the location an EOF diagnostic carries.
