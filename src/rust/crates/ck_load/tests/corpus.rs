@@ -37,7 +37,7 @@ fn module_set(loaded: &LoadedProject) -> BTreeSet<String> {
 
 fn expect<const N: usize>(app: &str, modules: [&str; N]) {
     let root = corpus_dir().join(app);
-    let loaded = load_project(&DiskFs::new(), &root);
+    let loaded = load_project(&DiskFs::new(), &root, None);
     assert!(
         loaded.diagnostics.is_empty(),
         "`{app}` should load with no loader diagnostics, got: {:?}",
@@ -68,11 +68,41 @@ fn todo_loads_its_three_modules() {
 fn apps_do_not_bleed_into_each_other() {
     // Loaded independently, `greeter`'s closure contains only its own module —
     // none of `route`'s (`Parser`) or `todo`'s (`TodoSqlite`).
-    let greeter = load_project(&DiskFs::new(), &corpus_dir().join("greeter"));
+    let greeter = load_project(&DiskFs::new(), &corpus_dir().join("greeter"), None);
     let names = module_set(&greeter);
     assert!(names.contains("Main"));
     assert!(
         !names.contains("Parser") && !names.contains("TodoSqlite"),
         "no cross-app bleed: {names:?}"
     );
+}
+
+/// L6 on disk: the same `DiskFs` walk, now with `tests/corpus/stdlib/` injected
+/// as the implicit always-present unit. The app's own modules and the whole
+/// stdlib floor (`Memory`, `Panic`, `Assert`, …) share one closure — the
+/// structural precondition for the floor refs (`Memory::*`, `Panic`) to
+/// cross-module-resolve. Resolution itself is asserted by the `ck_cktest`
+/// end-to-end fixture; here the loader's contract is the merged module set.
+#[test]
+fn stdlib_injects_into_a_corpus_apps_closure() {
+    let stdlib = corpus_dir().join("stdlib");
+    let loaded = load_project(&DiskFs::new(), &corpus_dir().join("todo"), Some(&stdlib));
+    assert!(
+        loaded.diagnostics.is_empty(),
+        "`todo` + stdlib should load with no loader diagnostics, got: {:?}",
+        loaded.diagnostics
+    );
+    let names = module_set(&loaded);
+    // The app's own modules…
+    assert!(
+        names.contains("Main") && names.contains("Todo") && names.contains("TodoSqlite"),
+        "the app's modules are present: {names:?}",
+    );
+    // …alongside the injected floor.
+    for floor in ["Memory", "Panic", "Assert", "Arena", "Error"] {
+        assert!(
+            names.contains(floor),
+            "stdlib `{floor}` joined the closure: {names:?}",
+        );
+    }
 }
