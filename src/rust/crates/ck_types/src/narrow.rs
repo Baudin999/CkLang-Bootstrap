@@ -72,9 +72,7 @@ fn recognize(cx: &mut Walker<'_>, pred: ExprId, flip: bool) -> Vec<(LocalId, Ty)
     // Match ergonomics bind the (Copy) operand handles as references behind
     // `&self.body`; deref them before the recursive calls take `&mut cx`.
     match &cx.body.expr(pred).kind {
-        ExprKind::TypeTest { value, negated } => {
-            type_test_delta(cx, pred, *value, *negated ^ flip)
-        }
+        ExprKind::TypeTest { value, negated } => type_test_delta(cx, pred, *value, *negated ^ flip),
         ExprKind::UnaryOp {
             op: UnOp::Not,
             operand,
@@ -119,7 +117,12 @@ fn type_test_delta(
         return Vec::new();
     };
     let narrowed = if negated {
-        let current = cx.results.locals.get(&local).cloned().unwrap_or(Ty::Unknown);
+        let current = cx
+            .results
+            .locals
+            .get(&local)
+            .cloned()
+            .unwrap_or(Ty::Unknown);
         residual(&current, &asserted)
     } else {
         asserted
@@ -170,8 +173,8 @@ fn lift_test_type(cx: &mut Walker<'_>, test: ExprId) -> Option<Ty> {
 /// type test narrows to. Leaves are a union's members (or the type itself);
 /// the kept leaves are re-unioned, collapsing to `Nothing` when nothing
 /// remains (`x: Int`, `x is not Int` ⇒ `Nothing`, which `assignable` then
-/// absorbs — a downstream statement after such a guard is dead code, caught by
-/// the deferred E0720 sweep).
+/// absorbs — a downstream statement after such a guard is dead code, flagged
+/// **E0720** by the dead-code sweep in [`crate::check::Walker::synth_block`]).
 fn residual(current: &Ty, removed: &Ty) -> Ty {
     let removed_leaves = leaves(removed);
     let kept = leaves(current)
@@ -230,7 +233,10 @@ mod tests {
     fn residual_removing_a_union_drops_each_leaf() {
         // `x is not (Cat or Dog)` removes both leaves.
         assert_eq!(
-            residual(&Ty::union([cat(), dog(), bird()]), &Ty::union([cat(), dog()])),
+            residual(
+                &Ty::union([cat(), dog(), bird()]),
+                &Ty::union([cat(), dog()])
+            ),
             bird(),
         );
     }

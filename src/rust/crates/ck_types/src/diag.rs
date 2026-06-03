@@ -360,7 +360,13 @@ pub fn e0716(record: &str, field: &str, primary: Span, field_decl: Span) -> Diag
 /// and the specific field; secondary "field declared here" on the target's
 /// field declaration (`TY6`).
 #[must_use]
-pub fn e0717(target: &str, source: &str, field: &str, primary: Span, field_decl: Span) -> Diagnostic {
+pub fn e0717(
+    target: &str,
+    source: &str,
+    field: &str,
+    primary: Span,
+    field_decl: Span,
+) -> Diagnostic {
     Diagnostic::error(
         "E0717",
         format!(
@@ -489,9 +495,9 @@ pub fn e0728(method: &str, recv_ty: &Ty, primary: Span, interner: &Interner) -> 
 pub fn e0729(method: &str, candidate_traits: &[String], primary: Span) -> Diagnostic {
     let candidates = candidate_traits.join(", ");
     // Name the canonical form for the first candidate as the worked remedy.
-    let remedy = candidate_traits
-        .first()
-        .map_or_else(String::new, |first| format!(" — write `{first}::{method}(…)` to choose"));
+    let remedy = candidate_traits.first().map_or_else(String::new, |first| {
+        format!(" — write `{first}::{method}(…)` to choose")
+    });
     Diagnostic::error(
         "E0729",
         format!("method `{method}` is ambiguous: declared by {candidates}{remedy}"),
@@ -511,6 +517,28 @@ pub fn e0720(method: &str, primary: Span) -> Diagnostic {
         format!(
             "method call `{method}` on an expression that terminates the actor's stack is dead code"
         ),
+        primary,
+    )
+}
+
+/// **E0720** — the **block-statement** sweep half: a statement (or a block's
+/// tail) that control provably cannot reach. A preceding statement put the
+/// branch into the [stack-termination](../../../../docs/impl/type-system/type-representation.md#the-ty-representation)
+/// state — its expression synthesized to `Nothing` (a future `Panic::raise`, an
+/// empty `match`), or an `Assert::guard` narrowed a local to `Nothing` (its
+/// predicate is unsatisfiable, the locked negative-residual rule in
+/// [TY7](../../../../docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md)).
+/// `Nothing` is [`assignable`](crate::assignable) to anything, so no type
+/// mismatch competes — E0720 is the only signal. Single span on the dead
+/// statement / tail. Shares the code with the [TY5](../../../../docs/impl/type-system/TY5-method-call-sugar.md)
+/// method-on-`Nothing` form (both are dead-code-after-`Nothing`).
+#[must_use]
+pub fn e0720_dead_stmt(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0720",
+        "unreachable code: a preceding statement terminates the actor's stack, \
+         so this never runs"
+            .to_owned(),
         primary,
     )
 }
