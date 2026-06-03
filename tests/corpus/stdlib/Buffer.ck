@@ -30,47 +30,111 @@ mod Buffer
 
 // --- Buffer<T, size> — builds a List<T, size> -----------------------------
 //
-// Opaque-bodied primitive: the backing storage layout is the runtime's
-// concern, so `newtype` is the keyword (a `record` would expose fields). The
-// `size` parameter is the type-level MAX capacity — the same bound the
-// frozen `List<T, size>` carries (bounded-everything, locked 2026-05-28).
+// A `record`, NOT a `newtype` — and this is the load-bearing consequence of
+// "the stdlib is CkLang." A `newtype` is opaque, so its operations could only
+// be `intrinsic` (runtime-provided); but a buffer's ops ARE writable in
+// CkLang over the Memory.ck floor (below), so the type must expose the fields
+// those ops read — i.e. a `record`. The general rule that falls out: `newtype`
+// is reserved for the irreducible floor whose representation is genuinely
+// below CkLang (Region, Handle — Memory.ck); everything implementable in
+// CkLang is a `record` over that floor, and its user-facing OPACITY rides on
+// field PRIVACY (module-private fields — privacy spelling still open), not on
+// `newtype`. Buffer is the first worked example.
 //
-// DESIGN INFERENCE — FLAG FOR REVIEW: type_buffer.md predates the
-// bounded-everything lock and shows an unbounded `Buffer<T>` with a runtime
-// `with_capacity(n: Int)`. Since the freeze target is `List<T, size>` (no
-// bare `List<T>` is accepted), the buffer building it must know `size` too —
-// hence `Buffer<T, size>`. Two consequences I am proposing, for you to
-// challenge:
-//   1. `with_capacity` FOLDS AWAY. The type-level `size` IS the capacity;
-//      the arena reserves exactly `size` up front (this is precisely the
-//      "bounds compose -> arenas exact-sized" payoff). There is nothing left
-//      for `with_capacity` to choose, so it is dropped from the surface.
-//   2. Pushing past `size` is the OOM/overflow path (R11 upcall), not a
-//      silently-growing allocation — the bound is a hard ceiling.
-newtype Buffer<T, size: Size>
+// The fields: `region` is the backing block from the Memory floor; `len` is
+// how many `T`s have been pushed. Capacity is the type-level `size` (no `cap`
+// field) — the bound IS the capacity, reserved exactly up front, so the
+// type_buffer.md `with_capacity` folds away (the freeze target `List<T, size>`
+// is bounded, so the builder must know `size` too; bounded-everything, locked
+// 2026-05-28). A buffer instance always lives in a `uniq` binding (`let mut`),
+// which is what licenses the in-place `with mut` writes below and forbids
+// aliasing/sending it (capabilities.md); `record` describes its shape, the
+// binding's capability governs its mutation.
+record Buffer<T, size: Size> {
+  region: Region,
+  len:    usize,
+}
 
-// --- Operation surface (DEFERRED) -----------------------------------------
-//
-// DEFERRED, same reason as Error.ck's `Error` trait: the parser accepts a
-// bodyless `fn` only inside an `effect`/`trait` block (Panic.ck), not at
-// module top level (it demands a `{ … }` body — E0035). These intrinsic
-// operations have no CkLang body, so their signatures live here as the
-// locked contract until the grammar for intrinsic/`impl` bindings arrives.
+// --- Operation surface (CkLang over the Memory floor) ---------------------
 //
 // `new` is the only static — `Buffer::<T, size>::new()`. The instance
-// operations take the buffer first; the `.` sugar (`buf.push(x)`) desugars
-// to the `Buffer::push(buf, x)` root form (syntax.md · method-call sugar).
-// `Alloc<Ctx>` is compiler-attached to every body that allocates — never
-// written here. `freeze` consumes `buf` (move, zero-copy) and yields the
-// immutable list; `List<T, size>` is NOT split into empty/non-empty (the
-// deliberate non-uniformity with String) — an empty buffer freezes to `[]`.
+// operations take the buffer first; the `.` sugar (`buf.push(x)`) desugars to
+// the `Buffer::push(buf, x)` root form (syntax.md · method-call sugar). Every
+// mutating op writes the buffer in place with `with mut` (syntax.md ·
+// Mutation) — legal because `buf` is `uniq` — and returns `Unit`; only
+// `freeze` consumes it. `Alloc<Ctx>` is compiler-attached to the bodies that
+// allocate (`new`) — never spelled here.
 //
-//   fn new<T, size: Size>() -> Buffer<T, size>
-//   fn push<T, size: Size>(buf: Buffer<T, size>, x: T) -> Unit
-//   fn push_all<T, size: Size>(buf: Buffer<T, size>, xs: List<T, size>) -> Unit
-//   fn len<T, size: Size>(buf: Buffer<T, size>) -> usize
-//   fn clear<T, size: Size>(buf: Buffer<T, size>) -> Unit
-//   fn freeze<T, size: Size>(buf: Buffer<T, size>) -> List<T, size>
+// NOTE on `size`. The lowercase type param `size: Size` IS an immutable field
+// of the record (named-lowercase-param = field + type identity, the five-
+// keyword carve-up), so the bodies read it as `buf.size` — ordinary field
+// access, no special const-generic-in-value form. It is never written (only
+// `len` is `with mut`-patched), so it is immutable in practice as well as by
+// the binding. The one place the type-level value is still needed as a number
+// is `new`, to size the freshly-acquired region (`size_of * size`); that, plus
+// the `buf.len < buf.size` comparison mixing `usize` and `Size`, is why `new`
+// widens the `Size`-typed bound to `usize` explicitly. (`Size` is `u16` as of
+// 2026-06-03 — Primitives.ck. `usize` was the competing width for exactly
+// these arithmetic sites, but the type-level slot stays compact and the few
+// sites widen, rather than `Size` itself growing to eight bytes.)
+
+// `new` reserves the backing block. Under `Alloc<Ctx>` the block is reserved
+// from the actor's scratch arena (compiler-attached); expressed standalone
+// here it acquires a region sized to exactly the bound — the "arenas exact-
+// sized" payoff. The fresh buffer is empty (`len: 0`).
+fn new<T, size: Size>() -> Buffer<T, size> {
+  Buffer {
+    region: Memory::os_acquire(Memory::size_of::<T>() * size),
+    len:    0,
+  }
+}
+
+// `push` stores `x` in the next slot and bumps `len` in place. Past the bound
+// it is the catastrophic OOM path (Panic::raise — the R11 upcall), not a
+// silently-growing allocation: the bound is a hard ceiling.
+fn push<T, size: Size>(buf: Buffer<T, size>, x: T) -> Unit {
+  match buf.len < buf.size {
+    false -> Panic::raise(OutOfMemory {}, "buffer filled past its bound")
+    true  -> {
+      let slot = Memory::handle_at::<T>(buf.region, buf.len * Memory::size_of::<T>());
+      Memory::store(slot, x);
+      buf with mut { len: buf.len + 1 }
+    }
+  }
+}
+
+// `push_all` appends every element of `xs`, reusing `push` (so the bound check
+// rides along per element). `for` evaluates to `Unit`.
+fn push_all<T, size: Size>(buf: Buffer<T, size>, xs: List<T, size>) -> Unit {
+  for x in xs {
+    buf.push(x);
+  }
+}
+
+// `len` reads the live count.
+fn len<T, size: Size>(buf: Buffer<T, size>) -> usize {
+  buf.len
+}
+
+// `clear` resets the length to zero, keeping the region for reuse — the
+// allocation is retained, only the cursor rewinds.
+fn clear<T, size: Size>(buf: Buffer<T, size>) -> Unit {
+  buf with mut { len: 0 }
+}
+
+// `freeze` is the one capability TRANSITION (`uniq -> imm`): it consumes `buf`
+// and hands its region to a fresh immutable `List<T, size>` with no copy. The
+// data move is trivial — the list adopts `buf.region` and `buf.len` — but the
+// target `List` is an opaque builtin today (its CkLang representation lands
+// with type_collections in its own module), so freeze is the SOLE remaining
+// `intrinsic` here. When `List` lands as a `record` over the floor it reduces
+// to `List { region: buf.region, len: buf.len }`, and the `uniq -> imm` move
+// (buf dead after) is enforced by the ownership pass (M4), not by a copy.
+// `List<T, size>` is NOT split into empty/non-empty (the deliberate non-
+// uniformity with String) — an empty buffer freezes to `[]`.
+fn freeze<T, size: Size>(buf: Buffer<T, size>) -> List<T, size> {
+  intrinsic
+}
 
 // `StringBuf` (the text builder that freezes to `String`) and `BytesBuf`
 // (the `Bytes` builder, deferred) live in their own modules — StringBuf.ck —

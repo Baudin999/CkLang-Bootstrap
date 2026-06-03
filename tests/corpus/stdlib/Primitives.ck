@@ -42,12 +42,13 @@ mod Primitives
 // Every collection and every String carries its maximum size at the type
 // level (bounded-everything, locked 2026-05-28). `Size` is the type those
 // bounds are written in: `String<256>`, `List<Int, 12>`, `Buffer<T, size>`.
-// It is a plain alias over `u8` (Bounded.ck · `type Size = u8`), so the
-// bound rides in a single byte of type-level data.
+// It is a plain alias over `u16` (Bounded.ck · `type Size = u16`), so the
+// bound rides in two bytes of type-level data.
 //
-// FLAG FOR REVIEW (inconsistency in the current docs): `u8` caps a bound at
-// 255, but Aliases.ck writes `String<256>` and `List<String<256>, 8>`, and
-// type_strings examples use 256. 256 does not fit a `u8`. Either `Size` must
-// widen to `u16`, or the `<256>` examples are off-by-one and should read
-// `<255>`. Surfaced here, not silently resolved — see the turn summary.
-type Size = u8
+// WIDTH (locked 2026-06-03): `u16` (cap 65535). A `u8` capped at 255 and
+// could not hold the `String<256>` / `List<String<256>, 8>` bounds the
+// stdlib already uses. `usize` was the competing candidate (Buffer.ck reads
+// the bound arithmetically in `new`), but `Size` is a type-level identity,
+// so the compact slot wins and Buffer's arithmetic sites widen `Size` to
+// `usize` explicitly. Both flags resolved toward `u16`.
+type Size = u16

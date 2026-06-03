@@ -9,7 +9,7 @@ The type-declaration universe is exactly five keywords, each with one job (locke
 | Keyword   | Role                                                                       | `composes`?                  |
 |-----------|----------------------------------------------------------------------------|------------------------------|
 | `type`    | alias — names an existing type, no new entity (`type Id = u64`)            | n/a                          |
-| `newtype` | opaque-bodied primitive with type-level params (`newtype String<size: u8>`) | composes **traits**          |
+| `newtype` | opaque-bodied primitive with type-level params (`newtype String<size: Size>`) | composes **traits**          |
 | `record`  | transparent product type                                                   | composes **traits**          |
 | `data`    | tagged union (sum)                                                         | composes **traits**          |
 | `trait`   | composition contract; no representation                                    | composes **other traits**    |
@@ -142,7 +142,7 @@ The mechanism that makes `List<Int, 12>` carry its `12` is the **named lowercase
 So the bounded story is:
 
 ```
-type Size = u8
+type Size = u16
 
 trait Sized<T, size: Size> {
   fn size_of(c: T) -> Size                           // = size, by construction

@@ -58,11 +58,14 @@ newtype Span<T>
 
 // --- Operation surface (DEFERRED) -----------------------------------------
 //
-// DEFERRED for the same grammar reason as Buffer.ck: a bodyless `fn` parses
-// only inside an `effect`/`trait` block, not at module top level (E0035).
-// Signatures, as the proposed contract — a span has a READ side (the buffer
-// has none); it is minted by slicing an owner (`xs.slice(a, b)`), never by a
-// `Span::new()` static:
+// DEFERRED on DESIGN, not grammar (the grammar excuse is stale — an opaque
+// `newtype`'s ops are written today as `intrinsic` bodies, see Buffer.ck).
+// Span itself is proposed-status, and two of the four ops are not writable as
+// real code yet: `get` returns `T or OutOfBounds` but no `OutOfBounds` error
+// type is designed, and `to_owned`'s `size` reopens the bound fork below. So
+// the contract is held here until Span locks. A span has a READ side (the
+// buffer has none); it is minted by slicing an owner (`xs.slice(a, b)`),
+// never by a `Span::new()` static:
 //
 //   fn len<T>(s: Span<T>) -> usize
 //   fn get<T>(s: Span<T>, i: usize) -> T or OutOfBounds   // by ELEMENT/byte offset, never char position

@@ -52,25 +52,20 @@ fn new(bytes: usize) -> Arena {
 // cursor and returns the arena advanced past the reservation.
 fn reserve<T>(a: Arena, count: usize) -> Reserved<T> {
   let needed = Memory::size_of::<T>() * count;
-  let handle = Memory::handle_at::<T>(a.region, a.cursor);
-  Reserved {
-    arena:  a with { cursor: a.cursor + needed },
-    handle: handle,
+  let remaining = a.capacity - a.cursor;
+  // The bound check IS the result: overflowing the region is the catastrophic
+  // OOM path (Panic::raise — the R11 upcall), not a returned error, because
+  // there is no useful local recovery. The `true` arm raises (`Nothing`
+  // coerces into `Reserved<T>`); the `false` arm forms the handle at the
+  // current cursor and returns the arena advanced past the reservation. The
+  // check is the tail `match`, not a statement-position one — statement-
+  // position `match` (a `match` followed by more block statements) does not
+  // parse yet (E0036).
+  match needed > remaining {
+    true  -> Panic::raise(OutOfMemory {}, "arena region exhausted by reserve")
+    false -> Reserved {
+      arena:  a with { cursor: a.cursor + needed },
+      handle: Memory::handle_at::<T>(a.region, a.cursor),
+    }
   }
 }
-
-// BOUND CHECK — DEFERRED pending two parser questions surfaced writing this:
-// (1) a `match` on a `Bool` scrutinee with `true`/`false` arm patterns, and
-// (2) a struct literal in call-argument position (`Panic::raise(OutOfMemory
-// {}, "…")`) both fail to parse today (E0062 / E0050). The check belongs at
-// the top of `reserve`:
-//
-//   let remaining = a.capacity - a.cursor;
-//   match needed > remaining {
-//     true  -> Panic::raise(OutOfMemory {}, "arena region exhausted by reserve")
-//     false -> {}
-//   }
-//
-// Overflowing the region is the catastrophic OOM path (Panic::raise — the
-// R11 upcall), not a returned error: there is no useful local recovery.
-// Restore the check once the conditional/struct-arg grammar is confirmed.

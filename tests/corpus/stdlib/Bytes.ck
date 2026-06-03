@@ -18,17 +18,19 @@ mod Bytes
 // ordering vs. some domain order is not a settled question — sketched).
 newtype Bytes<size: Size> composes Eq, Show
 
-// --- to_string — the fallible decode (DEFERRED signature) -----------------
+// --- to_string — the fallible decode --------------------------------------
 //
 // UTF-8 decode. Fails with a typed, RETURNED error (not a raise) on invalid
 // UTF-8 — `or Utf8Err`, matched by the caller (errors.md · accountable
 // failures are returned). Yields `String<size> or EmptyString` because the
 // decoded text may be empty (an empty `Bytes` decodes to `EmptyString`) and
-// because, on success, the byte bound is also the char-byte bound. Bodyless
-// module-level `fn`s do not parse yet (E0035 — see Buffer.ck), so the
-// signature is the locked contract, held here:
-//
-//   fn to_string<size: Size>(b: Bytes<size>) -> String<size> or EmptyString or Utf8Err
+// because, on success, the byte bound is also the char-byte bound. `Bytes` is
+// an opaque `newtype`, so the decode is `intrinsic` (Buffer.ck · "Operation
+// surface", Memory.ck · "intrinsic"); the `intrinsic` traps E0301 today
+// (trap.md) and ratchets away with the Memory floor's.
+fn to_string<size: Size>(b: Bytes<size>) -> String<size> or EmptyString or Utf8Err {
+  intrinsic
+}
 
 // --- Utf8Err --------------------------------------------------------------
 //

@@ -19,22 +19,25 @@ mod Error
 
 // --- The Error trait ------------------------------------------------------
 //
-// DEFERRED: the parser does not yet accept trait FIELDS (only `fn` methods
-// in trait bodies — E0040). The `Error` trait is the canonical example of a
-// field-bearing trait (four ambient fields, no methods); its declaration is
-// withheld from this file until the parser learns trait-field grammar. The
-// shape is locked at docs/stdlib/type_err.md:
+// Four ambient fields, no methods — the canonical field-bearing trait
+// (traits.md · "trait fields"). A `composes Error` clause on a `data`/`record`
+// below contributes all four fields to every value of the implementing type:
+// `hint` is author-supplied at construction (the trailing arg); `site`,
+// `stacktrace`, and `cause` are system-supplied. Used as a bound
+// (`where E is Error`) each monomorphizes to a direct field load — no vtable;
+// used as a type position (the `cause` field, a wildcard `catch`, a meta
+// payload) `Error` is the one existential CkLang admits. Shape locked at
+// docs/stdlib/type_err.md.
 //
-//   trait Error {
-//     hint:       String,
-//     site:       SourceLoc,
-//     stacktrace: List<Frame>,
-//     cause:      Error or NoCause,
-//   }
-//
-// `composes Error` clauses below still parse — the parser does not require
-// the trait to be declared to accept the clause; that's a later semantic
-// pass.
+// `List<Frame>` is written bare (no size bound) to match the locked doc
+// shape; the bounded-everything rule (List<T, N>) is not yet parser-enforced
+// (Assert.ck carries the same note).
+trait Error {
+  hint:       String,
+  site:       SourceLoc,
+  stacktrace: List<Frame>,
+  cause:      Error or NoCause,
+}
 
 // --- NoCause --------------------------------------------------------------
 //
