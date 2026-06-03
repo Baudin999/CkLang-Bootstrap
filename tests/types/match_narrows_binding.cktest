@@ -1,0 +1,18 @@
+# page: /src/MatchNarrowsBinding.ck
+
+mod MatchNarrowsBinding
+
+record Cat { name: String }
+
+record Dog { name: String }
+
+fn speak(animal: Cat or Dog) -> String {
+  match animal {
+    c: Cat -> c.name
+    d: Dog -> d.name
+  }
+}
+
+# expected: diagnostics
+
+(none)

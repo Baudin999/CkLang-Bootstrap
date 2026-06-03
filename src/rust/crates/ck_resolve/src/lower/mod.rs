@@ -29,6 +29,11 @@ use ck_syntax::{
 
 use crate::bodies::ResolvedBody;
 
+/// `match` / pattern lowering — split out of this file so it stays under the R3
+/// per-file line cap, mirroring `ck_syntax`'s `patterns.rs` split from
+/// `bodies.rs`. The methods are `impl Lowering` blocks over the same struct.
+mod match_lower;
+
 /// Lower one resolved body's CST (`root` — a function body block or a `const`
 /// initializer) into an owned [`Body`], attaching the resolutions `resolved`
 /// computed for it. `interner` is the project handle interner — a member access
@@ -86,6 +91,7 @@ impl Lowering<'_> {
             SyntaxKind::RecordExpr => self.lower_record(node, span),
             SyntaxKind::WithExpr => self.lower_with(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
+            SyntaxKind::MatchExpr => self.lower_match(node, span),
             // A grouping node carries no meaning of its own — unwrap one level.
             SyntaxKind::ParenExpr => match ParenExpr::from_node(node).and_then(|p| p.inner()) {
                 Some(inner) => self.lower_expr(inner),
@@ -341,7 +347,15 @@ impl Lowering<'_> {
         let Pat::Ident(ident) = classify_pat(pat) else {
             return None;
         };
-        let name_span = ident.name()?.span;
+        self.binder_for_span(ident.name()?.span)
+    }
+
+    /// The [`LocalId`] the resolver allocated for a binder whose name token is
+    /// at `name_span`. N3 allocated one local per binder in source order, keyed
+    /// by its name span (the same key [`Self::let_binder`] matches against), so
+    /// a pattern binder resolves to its local in one scan. `None` for a name
+    /// the resolver never bound (a parser-recovered or unresolved pattern).
+    fn binder_for_span(&self, name_span: Span) -> Option<LocalId> {
         let index = self
             .resolved
             .locals
@@ -464,13 +478,15 @@ mod tests {
     }
 
     /// As [`lower_first_fn_with_interner`], discarding the interner — the shape
-    /// the existing tests use.
-    fn lower_first_fn(src: &str) -> Body {
+    /// the existing tests use. `pub(crate)` so the [`super::match_lower`] test
+    /// module reuses the same one-page pipeline harness.
+    pub(crate) fn lower_first_fn(src: &str) -> Body {
         lower_first_fn_with_interner(src).0
     }
 
     /// The block at the body's root: its statements and trailing expression.
-    fn root_block(body: &Body) -> (&[Stmt], Option<ExprId>) {
+    /// `pub(crate)` for the [`super::match_lower`] test module (see above).
+    pub(crate) fn root_block(body: &Body) -> (&[Stmt], Option<ExprId>) {
         match &body.expr(body.root()).kind {
             ExprKind::Block { stmts, tail } => (stmts, *tail),
             other => panic!("body root should be a block, got {other:?}"),

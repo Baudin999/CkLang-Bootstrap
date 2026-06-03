@@ -1,0 +1,21 @@
+# page: /src/GuardedSoleArm.ck
+
+mod GuardedSoleArm
+
+record Cat { age: Int }
+
+record Dog { age: Int }
+
+fn check(animal: Cat or Dog) -> Int {
+  match animal {
+    c: Cat when c.age > 0 -> 1
+  }
+}
+
+# trap
+
+E0719: 8, 3
+
+# expected: diagnostics
+
+error[E0719]: non-exhaustive match: add an arm for `Cat`, `Dog` [file=/src/GuardedSoleArm.ck bytes=110..159]

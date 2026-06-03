@@ -407,6 +407,42 @@ pub fn e0726(primary: Span) -> Diagnostic {
     )
 }
 
+/// **E0719** — a `match` is **non-exhaustive**: the scrutinee's closed tag set
+/// has members no arm covers. Synthesis-only case analysis must be total over a
+/// closed `data` union (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`);
+/// the message names each missing tag in display form so the AI can paste the
+/// arm it must add. Single span on the `match` expression.
+#[must_use]
+pub fn e0719(missing: &[Ty], primary: Span, interner: &Interner) -> Diagnostic {
+    let names: Vec<String> = missing
+        .iter()
+        .map(|t| format!("`{}`", render_ty(t, interner)))
+        .collect();
+    Diagnostic::error(
+        "E0719",
+        format!(
+            "non-exhaustive match: add an arm for {missing}",
+            missing = names.join(", "),
+        ),
+        primary,
+    )
+}
+
+/// **E0721** — an **unreachable match arm**: every value the arm's pattern can
+/// match is already covered by a preceding arm (a duplicate tag, or a wildcard
+/// `_` after the union's tags are all covered — "using `_` while you cover all
+/// variants is a bad smell", locked 2026-05-28). Per the no-warnings principle
+/// this is a hard error, not a lint. Single span on the offending arm's pattern.
+#[must_use]
+pub fn e0721(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0721",
+        "unreachable match arm — a preceding arm already covers every value this pattern matches"
+            .to_owned(),
+        primary,
+    )
+}
+
 /// **E0708** — turbofish arity does not match the callee's generic-parameter
 /// list. Primary on the turbofish, secondary on the callee's `<…>` declaration.
 #[must_use]

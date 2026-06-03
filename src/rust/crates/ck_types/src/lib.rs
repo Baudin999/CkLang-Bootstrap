@@ -43,6 +43,7 @@ mod diag;
 mod field_access;
 mod fields;
 mod instantiate;
+mod match_check;
 mod method_call;
 mod predicate;
 mod predicate_check;

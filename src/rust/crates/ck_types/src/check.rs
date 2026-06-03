@@ -325,6 +325,13 @@ impl Walker<'_> {
                 crate::construct::synth_with(self, *base, *value, expr.span)
             }
             ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail),
+            // TY7: `match` typing, exhaustiveness, and per-arm narrowing live
+            // in `match_check`, keeping this file under the R3 cap. `*scrutinee`
+            // copies the id; `arms` borrows the body arena (lifetime `'a`,
+            // independent of `&mut self`).
+            ExprKind::Match { scrutinee, arms } => {
+                crate::match_check::synth_match(self, *scrutinee, arms, expr.span)
+            }
             ExprKind::Unsupported => Ty::Unknown,
         }
     }
