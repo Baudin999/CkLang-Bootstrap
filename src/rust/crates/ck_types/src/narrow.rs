@@ -18,10 +18,20 @@
 //! - `not (x is T)`      → same as `x is not T` (and `not` flips a nested test)
 //! - `p and q`           → both deltas apply (conjunction)
 //! - `x is T or x is U`  → `x` to `T or U` (same local on both sides)
+//! - `s == EmptyString`  → `s` to `EmptyString` (the value-level `String` split)
+//! - `s != EmptyString`  → `s` to the residual (its current type minus
+//!   `EmptyString`, i.e. `String` for a `String or EmptyString` local)
+//!
+//! The `== / != EmptyString` rows are the **value-algebra** mirror of the
+//! `is / is not` type-algebra rows: an operand whose synthesized type is
+//! [`Ty::EmptyString`] (the `""` literal) on one side and a bare local on the
+//! other narrows exactly as the corresponding `is` / `is not` would. The two
+//! algebras never mix in one expression ([`docs/syntax.md`]), so this row is
+//! recognized only when no outstanding `not` is in flight.
 //!
 //! Deferred (no narrowing yet, no false diagnostic): De Morgan under `not`
-//! (`not (p and q)`), the `== / != EmptyString` value-level `String` split, and
-//! `Assert::guard` continuation across non-block boundaries.
+//! (`not (p and q)`) and `Assert::guard` continuation across non-block
+//! boundaries.
 //!
 //! The asserted type is read off the CST `TypeTestExpr` node at the test's
 //! span (the manifest-read discipline the turbofish and `let`-annotation
@@ -97,6 +107,20 @@ fn recognize(cx: &mut Walker<'_>, pred: ExprId, flip: bool) -> Vec<(LocalId, Ty)
             let rhs = recognize(cx, rhs, false);
             merge_disjunction(&lhs, &rhs)
         }
+        // The value-algebra `String` split. `==` is the positive case (narrow
+        // to `EmptyString`), `!=` the negative (narrow to the residual) — the
+        // exact mirror of `is` / `is not`. Recognized only with no outstanding
+        // `not`, since the value- and type-algebras never mix in one expression.
+        ExprKind::BinaryOp {
+            op: BinOp::Eq,
+            lhs,
+            rhs,
+        } if !flip => string_split_delta(cx, *lhs, *rhs, false),
+        ExprKind::BinaryOp {
+            op: BinOp::Ne,
+            lhs,
+            rhs,
+        } if !flip => string_split_delta(cx, *lhs, *rhs, true),
         _ => Vec::new(),
     }
 }
@@ -116,7 +140,39 @@ fn type_test_delta(
     let Some(asserted) = lift_test_type(cx, test) else {
         return Vec::new();
     };
-    let narrowed = if negated {
+    vec![(local, narrow_to(cx, local, asserted, negated))]
+}
+
+/// The delta for an `s == EmptyString` / `s != EmptyString` test. Narrows when
+/// one operand is a bare local reference and the **other** operand's
+/// synthesized type is exactly [`Ty::EmptyString`] (the `""` literal). `==`
+/// narrows the local to `EmptyString` (positive); `!=` to the residual of its
+/// current type minus `EmptyString` (negative) — the value-algebra mirror of
+/// `is` / `is not`. Any other shape yields the empty delta.
+fn string_split_delta(
+    cx: &Walker<'_>,
+    lhs: ExprId,
+    rhs: ExprId,
+    negated: bool,
+) -> Vec<(LocalId, Ty)> {
+    let local = if synthed_empty_string(cx, rhs) {
+        local_ref(cx, lhs)
+    } else if synthed_empty_string(cx, lhs) {
+        local_ref(cx, rhs)
+    } else {
+        None
+    };
+    let Some(local) = local else {
+        return Vec::new();
+    };
+    vec![(local, narrow_to(cx, local, Ty::EmptyString, negated))]
+}
+
+/// Narrow `local` to `asserted` (positive) or to the residual of its current
+/// type minus `asserted` (negated) — the shared core of the `is` / `is not`
+/// and `== / != EmptyString` rows.
+fn narrow_to(cx: &Walker<'_>, local: LocalId, asserted: Ty, negated: bool) -> Ty {
+    if negated {
         let current = cx
             .results
             .locals
@@ -126,8 +182,15 @@ fn type_test_delta(
         residual(&current, &asserted)
     } else {
         asserted
-    };
-    vec![(local, narrowed)]
+    }
+}
+
+/// Whether the expression `id` synthesized to the `EmptyString` split member.
+/// The body walk types every operand before the block-level recognizer runs
+/// (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`), so the
+/// side-table entry is present; a missing entry (totality bug) reads as `false`.
+fn synthed_empty_string(cx: &Walker<'_>, id: ExprId) -> bool {
+    matches!(cx.results.types.get(&id), Some(Ty::EmptyString))
 }
 
 /// Merge the two sides of a recognized disjunction (`p or q`). Sound only when

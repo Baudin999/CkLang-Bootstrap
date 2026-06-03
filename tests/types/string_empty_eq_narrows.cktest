@@ -1,0 +1,16 @@
+# page: /src/StringEmptyEqNarrows.ck
+
+mod StringEmptyEqNarrows
+
+fn use_empty(e: EmptyString) -> EmptyString {
+  e
+}
+
+fn describe(s: String or EmptyString) -> EmptyString {
+  Assert::guard(s == "");
+  use_empty(s)
+}
+
+# expected: diagnostics
+
+(none)

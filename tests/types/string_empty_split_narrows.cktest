@@ -1,0 +1,16 @@
+# page: /src/StringEmptySplitNarrows.ck
+
+mod StringEmptySplitNarrows
+
+fn shout(s: String) -> String {
+  s
+}
+
+fn describe(s: String or EmptyString) -> String {
+  Assert::guard(s != "");
+  shout(s)
+}
+
+# expected: diagnostics
+
+(none)
