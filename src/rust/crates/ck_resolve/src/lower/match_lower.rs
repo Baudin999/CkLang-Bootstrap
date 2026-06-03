@@ -154,7 +154,10 @@ mod tests {
         );
         assert_eq!(arms.len(), 2, "two arms");
         let PatternKind::Variant { subpatterns } = &arms[0].pattern.kind else {
-            panic!("first arm is a variant pattern, got {:?}", arms[0].pattern.kind);
+            panic!(
+                "first arm is a variant pattern, got {:?}",
+                arms[0].pattern.kind
+            );
         };
         assert_eq!(subpatterns.len(), 1, "Maybe::Some(s) has one sub-pattern");
         assert!(

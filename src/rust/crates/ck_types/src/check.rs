@@ -750,5 +750,4 @@ impl Walker<'_> {
             _ => self.body.expr(callee).span,
         }
     }
-
 }

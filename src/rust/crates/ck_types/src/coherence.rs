@@ -495,7 +495,10 @@ mod tests {
         table.rows.insert((convert, celsius), impl_id);
         table.impl_type_args.insert(
             (convert, celsius),
-            vec![Ty::nominal(celsius, Vec::new()), Ty::nominal(fahrenheit, Vec::new())],
+            vec![
+                Ty::nominal(celsius, Vec::new()),
+                Ty::nominal(fahrenheit, Vec::new()),
+            ],
         );
 
         // `c.into()` on a `Celsius` receiver: arity 1 (just the receiver). It

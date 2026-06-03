@@ -40,7 +40,12 @@ use crate::value_turbofish::find_node_with_span;
 
 /// Type a `match scrutinee { arm* }` node. Returns the union of the arm bodies'
 /// types (synthesis-only); the surrounding boundary asserts assignability.
-pub(crate) fn synth_match(cx: &mut Walker<'_>, scrutinee: ck_hir::ExprId, arms: &[Arm], span: Span) -> Ty {
+pub(crate) fn synth_match(
+    cx: &mut Walker<'_>,
+    scrutinee: ck_hir::ExprId,
+    arms: &[Arm],
+    span: Span,
+) -> Ty {
     let scrutinee_ty = cx.synth(scrutinee);
     let tags = ClosedTags::of(&scrutinee_ty, cx);
 
@@ -102,12 +107,22 @@ fn accumulate(cover: &Cover, covered: &mut Vec<Ty>, covers_all: &mut bool) {
 
 /// Fire **E0719** if the scrutinee's closed tag set has members no arm covered
 /// (and no residual arm caught them). No-op for an open / unknown scrutinee.
-fn report_missing(cx: &mut Walker<'_>, tags: &ClosedTags, covered: &[Ty], covers_all: bool, span: Span) {
+fn report_missing(
+    cx: &mut Walker<'_>,
+    tags: &ClosedTags,
+    covered: &[Ty],
+    covers_all: bool,
+    span: Span,
+) {
     if covers_all {
         return;
     }
     let Some(all) = &tags.0 else { return };
-    let missing: Vec<Ty> = all.iter().filter(|t| !covered.contains(t)).cloned().collect();
+    let missing: Vec<Ty> = all
+        .iter()
+        .filter(|t| !covered.contains(t))
+        .cloned()
+        .collect();
     if !missing.is_empty() {
         let diag = e0719(&missing, span, cx.interner);
         cx.diagnostics.push(diag);
@@ -176,7 +191,11 @@ fn is_nominal(t: &Ty) -> bool {
 fn tag_name(interner: &ck_hir::Interner, id: TypeId) -> Option<ck_hir::Symbol> {
     if let Some(parent) = interner.variant_parent(id) {
         let info = interner.data_info(parent)?;
-        return info.variants.iter().find(|v| v.type_id == id).map(|v| v.name);
+        return info
+            .variants
+            .iter()
+            .find(|v| v.type_id == id)
+            .map(|v| v.name);
     }
     Some(interner.type_data(id).name)
 }
@@ -217,12 +236,18 @@ fn process_pattern(cx: &mut Walker<'_>, pat: &Pattern, scrutinee: &Ty, tags: &Cl
 
 /// The leaves of `ty` (its union members, or itself) that are scrutinee tags.
 fn tag_leaves(ty: &Ty, tags: &ClosedTags) -> Vec<Ty> {
-    let Some(all) = &tags.0 else { return Vec::new() };
+    let Some(all) = &tags.0 else {
+        return Vec::new();
+    };
     let leaves: Vec<&Ty> = match ty {
         Ty::Union(members) => members.iter().collect(),
         other => vec![other],
     };
-    leaves.into_iter().filter(|l| all.contains(l)).cloned().collect()
+    leaves
+        .into_iter()
+        .filter(|l| all.contains(l))
+        .cloned()
+        .collect()
 }
 
 /// Lift the `: Type` of a type-asserting pattern at `span`, reading it off the

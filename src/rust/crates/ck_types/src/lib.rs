@@ -52,9 +52,9 @@ mod trait_methods;
 mod turbofish;
 mod value_turbofish;
 pub use check::{TypeckResults, check_fn_body};
-pub use method_call::ResolvedMethod;
 pub use coherence::{ProjectCoherenceTable, Satisfies, build_coherence_table};
 pub use fields::{FieldTypeTable, build_field_types, check_field_rules};
+pub use method_call::ResolvedMethod;
 pub use predicate::{Predicate, PredicateBound, lift_where_predicates};
 pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
 

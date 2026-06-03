@@ -214,7 +214,9 @@ impl Lowering<'_> {
     /// (`TY6`). The optional `::<…>` turbofish stays on the CST for that stage.
     fn lower_record(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
         let record = RecordExpr::from_node(node);
-        let ty = record.and_then(|r| r.head()).map(|head| self.lookup_ref(head));
+        let ty = record
+            .and_then(|r| r.head())
+            .map(|head| self.lookup_ref(head));
         let fields: Vec<FieldInit> = match record {
             Some(r) => r
                 .fields()
@@ -618,7 +620,8 @@ mod tests {
             "mod M\nrecord Point { x: Int, y: Int }\nfn f() -> Int { Point { x: 1, y: 2 } }\n",
         );
         let (_, tail) = root_block(&body);
-        let ExprKind::Record { ty, fields } = &body.expr(tail.expect("trailing record")).kind else {
+        let ExprKind::Record { ty, fields } = &body.expr(tail.expect("trailing record")).kind
+        else {
             panic!("expected a Record, got {:?}", body.expr(tail.unwrap()).kind);
         };
         assert!(
@@ -674,7 +677,10 @@ mod tests {
             matches!(ty, Some(Resolution::Item(ItemRef::Type(_)))),
             "projection target resolves to the record type",
         );
-        assert!(fields.is_empty(), "the `Public {{}}` shell supplies no fields");
+        assert!(
+            fields.is_empty(),
+            "the `Public {{}}` shell supplies no fields"
+        );
         assert!(
             matches!(body.expr(value).kind, ExprKind::Ref(Resolution::Local(_))),
             "projection source is the `wide` local",

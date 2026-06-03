@@ -27,7 +27,8 @@ impl Lowering<'_> {
             (Some(l), Some(r), Some(op)) => {
                 let lhs = self.lower_expr(l);
                 let rhs = self.lower_expr(r);
-                self.builder.alloc(ExprKind::BinaryOp { op, lhs, rhs }, span)
+                self.builder
+                    .alloc(ExprKind::BinaryOp { op, lhs, rhs }, span)
             }
             _ => self.builder.alloc(ExprKind::Unsupported, span),
         }
