@@ -25,6 +25,13 @@ impl Walker<'_> {
     /// own text, with no expected-type pulled inward from the surrounding
     /// context.
     pub(crate) fn synth_block(&mut self, stmts: &[ck_hir::Stmt], tail: Option<ExprId>) -> Ty {
+        // TY7 flow narrowing: a successful `Assert::guard(p)` narrows the locals
+        // `p` constrains for the rest of *this* block (and its tail). The
+        // narrowing is layered — each delta saves the local's prior table entry
+        // and is unwound at block end, so references after the guard read the
+        // narrowed type while the local's declared type is restored on exit
+        // (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`).
+        let mut saved: Vec<(ck_hir::LocalId, Option<Ty>)> = Vec::new();
         for stmt in stmts {
             match &stmt.kind {
                 StmtKind::Let { binder, value } => {
@@ -69,10 +76,31 @@ impl Walker<'_> {
                 }
                 StmtKind::Expr(id) => {
                     self.synth(*id);
+                    // After typing an `Assert::guard(p)` statement, apply `p`'s
+                    // narrowing to every later statement and the tail.
+                    if let Some(pred) = crate::narrow::assert_guard_arg(self, *id) {
+                        for (local, ty) in crate::narrow::guard_narrowing(self, pred) {
+                            saved.push((local, self.results.locals.get(&local).cloned()));
+                            self.results.locals.insert(local, ty);
+                        }
+                    }
                 }
             }
         }
-        tail.map_or(Ty::Unit, |t| self.synth(t))
+        let result = tail.map_or(Ty::Unit, |t| self.synth(t));
+        // Unwind the narrowings in reverse so the local table holds each
+        // binder's declared type again outside this block.
+        for (local, prior) in saved.into_iter().rev() {
+            match prior {
+                Some(ty) => {
+                    self.results.locals.insert(local, ty);
+                }
+                None => {
+                    self.results.locals.remove(&local);
+                }
+            }
+        }
+        result
     }
 
     /// Read the optional `: T` annotation off a `let` statement by going back

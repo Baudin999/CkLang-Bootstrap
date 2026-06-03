@@ -1,0 +1,20 @@
+# page: /src/AssertGuardNarrows.ck
+
+mod AssertGuardNarrows
+
+record Cat { name: String }
+
+record Dog { name: String }
+
+fn describe(animal: Cat or Dog) -> String {
+  Assert::guard(animal is Cat);
+  animal.bark
+}
+
+# trap
+
+E0718: 9, 3
+
+# expected: diagnostics
+
+error[E0718]: no field `bark` on type `Cat` [file=/src/AssertGuardNarrows.ck bytes=160..171]

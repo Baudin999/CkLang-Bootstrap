@@ -45,6 +45,7 @@ mod fields;
 mod instantiate;
 mod match_check;
 mod method_call;
+mod narrow;
 mod predicate;
 mod predicate_check;
 mod trait_methods;
