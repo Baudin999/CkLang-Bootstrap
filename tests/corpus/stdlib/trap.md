@@ -54,27 +54,28 @@ parse errors — `record`, `match`, `for`, and `with mut` all parse:
 - **cross-module floor refs** (7): `Memory::os_acquire` / `size_of` ×2 /
   `handle_at` / `store`, plus `Panic` / `OutOfMemory` — the single-file loader
   can't see sibling stdlib modules yet (stdlib-unit closure unbuilt);
-- **`size` in value position** (1, at 85:57): `new` reads the type-level bound
+- **`size` in value position** (1, at 87:57): `new` reads the type-level bound
   as a `usize` to size the allocation, not yet resolved as a value binding
   (`buf.size` field reads resolve fine — it is only the bare type-param value
-  in `new` that gaps; ties to the `Size = usize` flag in Buffer.ck's note);
-- **`with mut`** (2, at 99:16 and 120:12): the operator is locked in syntax.md
+  in `new` that gaps; orthogonal to the `Size` width, now locked `u16` —
+  `new` widens the `Size`-typed bound to `usize` at the arithmetic site);
+- **`with mut`** (2, at 101:16 and 122:12): the operator is locked in syntax.md
   but not yet parsed, so `mut` resolves as a bare name;
-- **`intrinsic`** (1, at 134:3): `freeze`, the one capability transition left
+- **`intrinsic`** (1, at 136:3): `freeze`, the one capability transition left
   below CkLang — retires with the Memory floor's intrinsics.
 
 ```trap
-E0301: 85, 13
-E0301: 85, 32
-E0301: 85, 57
-E0301: 95, 14
-E0301: 95, 27
-E0301: 97, 18
-E0301: 97, 63
-E0301: 98, 7
-E0301: 99, 16
-E0301: 120, 12
-E0301: 134, 3
+E0301: 87, 13
+E0301: 87, 32
+E0301: 87, 57
+E0301: 97, 14
+E0301: 97, 27
+E0301: 99, 18
+E0301: 99, 63
+E0301: 100, 7
+E0301: 101, 16
+E0301: 122, 12
+E0301: 136, 3
 ```
 
 ### Bytes.ck

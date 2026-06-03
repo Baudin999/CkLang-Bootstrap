@@ -72,9 +72,11 @@ record Buffer<T, size: Size> {
 // `len` is `with mut`-patched), so it is immutable in practice as well as by
 // the binding. The one place the type-level value is still needed as a number
 // is `new`, to size the freshly-acquired region (`size_of * size`); that, plus
-// the `buf.len < buf.size` comparison mixing `usize` and `Size`, is the
-// concrete evidence for resolving the open `Size = u8` width flag toward
-// `usize` (Primitives.ck) — deferred, flagged, not silently assumed.
+// the `buf.len < buf.size` comparison mixing `usize` and `Size`, is why `new`
+// widens the `Size`-typed bound to `usize` explicitly. (`Size` is `u16` as of
+// 2026-06-03 — Primitives.ck. `usize` was the competing width for exactly
+// these arithmetic sites, but the type-level slot stays compact and the few
+// sites widen, rather than `Size` itself growing to eight bytes.)
 
 // `new` reserves the backing block. Under `Alloc<Ctx>` the block is reserved
 // from the actor's scratch arena (compiler-attached); expressed standalone

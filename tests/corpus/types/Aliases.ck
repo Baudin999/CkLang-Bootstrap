@@ -19,7 +19,7 @@ mod Aliases
 type Id = u64
 
 // Alias over a bounded primitive — `String<12>` is itself a type (every
-// String value carries `size: u8` per the named-lowercase-parameter rule;
+// String value carries `size: Size` per the named-lowercase-parameter rule;
 // see Bounded.ck and temp.md "Named lowercase parameters").
 type Name = String<12>
 

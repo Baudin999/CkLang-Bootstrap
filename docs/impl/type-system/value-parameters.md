@@ -83,14 +83,14 @@ the `12`/`13` identity distinction. The position-aware walk fixes that.
 
 ## What's deferred
 
-- **Transparent alias substitution.** `type Size = u8` lowers to its own
+- **Transparent alias substitution.** `type Size = u16` lowers to its own
   nominal; the lift resolves a value parameter's `Size` annotation to
-  `Nominal { Size }` rather than expanding it to `u8`. This is sufficient for
+  `Nominal { Size }` rather than expanding it to `u16`. This is sufficient for
   value-argument **identity** (the annotation is the same on both sides of a
   `12` vs `13` comparison). Full expansion needs the lift to reach an alias's
   target `TypeRef`; it is a follow-up.
-- **The precise value fit-check.** Whether `12` fits the declared `Size` (`= u8`)
-  is not checked yet — `u8` is not even in the provisional `Primitive` set, and
+- **The precise value fit-check.** Whether `12` fits the declared `Size` (`= u16`)
+  is not checked yet — `u16` is not even in the provisional `Primitive` set, and
   literal-vs-`const` range rules wait on
   [open-questions #25](../../open-questions.md). The lift fails soft (an
   unparsable literal reads `0`); the range diagnostic is a later TY check.

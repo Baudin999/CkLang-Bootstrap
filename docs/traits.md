@@ -50,13 +50,13 @@ A field-only trait such as `Error` declares **no type parameter** — there are 
 A lowercase parameter on a trait declaration (or on a `newtype` / `record`) contributes a field of the same name to every value of an implementing type — and, unlike a body field, **participates in type identity** (locked 2026-05-29):
 
 ```
-type Size = u8
+type Size = u16
 
 trait Sized<T, size: Size> {               // every implementing value carries `c.size : Size`
   fn size_of(c: T) -> Size                 //   and Sized<_, 12> ≠ Sized<_, 13> as bounds
 }
 
-newtype String<size: u8>                   // every String value carries `s.size : u8`
+newtype String<size: Size>                 // every String value carries `s.size : Size`
 newtype Role<tag: String<12>>              // every Role value carries `r.tag : String<12>`
 ```
 

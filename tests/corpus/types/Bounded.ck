@@ -20,10 +20,15 @@
 
 mod Bounded
 
-// `Size = u8`. The maximum bound for any sized type. Picked small on
-// purpose — a 256-byte array is roomy enough for the language's intended
-// collection sizes and tight enough to land in a u8 type-level slot.
-type Size = u8
+// `Size = u16`. The type every size bound is written in (`String<256>`,
+// `List<Int, 12>`, `Buffer<T, size>`). Locked 2026-06-03: `u16` caps a bound
+// at 65535 — wide enough for `String<256>` and the language's intended
+// collection sizes, and still a compact two-byte type-level slot. (A `u8`
+// capped at 255 and could not hold the `<256>` bounds the stdlib already
+// uses; `usize` would bloat the type-level slot to eight bytes to save a
+// couple of explicit widening casts at arithmetic sites — `Size` is a
+// type-level identity, so compactness wins and the sites widen explicitly.)
+type Size = u16
 
 // `Sized<size: Size>` — the base contract: "this type carries a max size."
 // `size` is lowercase, so:
