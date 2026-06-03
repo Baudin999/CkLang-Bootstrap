@@ -543,10 +543,14 @@ pub enum SyntaxKind {
     RecordExprField,
     /// Infix binary expression. Slice 10 covers `*` `/` `%` `+` `-`
     /// `<` `<=` `>` `>=` `==` `!=` per the Pratt table in
-    /// `docs/impl/03-parser.md#pratt-precedence-table`. Boolean-keyword
-    /// operators are intentionally excluded and emit E0047 until their
-    /// precedence is enumerated in syntax.md.
+    /// `docs/impl/03-parser.md#pratt-precedence-table`. The TY7-front-end
+    /// slice (locked 2026-06-03) adds the type-algebra logical `and` /
+    /// `or` at the loosest tier — they reuse this node kind, discriminated
+    /// by the operator token.
     BinaryExpr,
+    /// `Expr is [not] TypeExpr` — value-position type test (`Bool`); single
+    /// `TypeExpr` right child. Locked 2026-06-03 (`docs/impl/03-parser.md`).
+    TypeTestExpr,
     /// `Expr .. Expr` (exclusive) or `Expr ..= Expr` (inclusive) — infix
     /// range expression per [syntax.md](../../../../docs/syntax.md).
     /// Wired into `expr.rs`'s Pratt loop at the post-arithmetic tier

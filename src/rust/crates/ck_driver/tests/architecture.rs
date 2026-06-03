@@ -333,7 +333,15 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `size` named lowercase parameter filled like any generic argument), so the
 /// dedicated node, its `parse_size_bound` reader, and E0113/E0114 are gone.
 /// New worst case is still `ck_lex/src/syntax_kind.rs` at 798 lines.
-const MAX_FILE_LOC: usize = 798;
+/// TY7 front-end slice (2026-06-03): widened from 798 → 802 for the
+/// `TypeTestExpr` node kind (value-position `is` / `is not`), whose doc is
+/// deliberately terse. A new node kind is the file's natural growth direction
+/// and cannot live elsewhere — the same rationale as the 784 → 800 bump. The
+/// operator lowering that grew alongside it was *split* into
+/// `ck_resolve/src/lower/operators.rs` rather than inflating `lower/mod.rs`, so
+/// only the unavoidable enum growth touches the cap. New worst case is
+/// `ck_lex/src/syntax_kind.rs` at 802 lines.
+const MAX_FILE_LOC: usize = 802;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

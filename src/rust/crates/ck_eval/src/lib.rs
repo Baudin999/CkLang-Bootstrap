@@ -171,7 +171,10 @@ impl Walker<'_, '_> {
             // so they evaluate to `Unit` alongside the other deferred forms.
             // `match` is typed at TY7 but its runtime evaluation (pattern
             // dispatch over a scrutinee value) is a later runtime slice; like
-            // the other deferred forms it carries no R1 value yet.
+            // the other deferred forms it carries no R1 value yet. A `TypeTest`
+            // (`x is T`) is likewise typed at TY7 (it synthesizes `Bool` and
+            // feeds the narrowing recognizer) but its runtime discrimination is
+            // a later slice — no R1 value yet.
             ExprKind::Ref(_)
             | ExprKind::FieldAccess { .. }
             | ExprKind::MethodCall { .. }
@@ -179,6 +182,7 @@ impl Walker<'_, '_> {
             | ExprKind::Record { .. }
             | ExprKind::With { .. }
             | ExprKind::Match { .. }
+            | ExprKind::TypeTest { .. }
             | ExprKind::Unsupported => Ok(Value::Unit),
         }
     }

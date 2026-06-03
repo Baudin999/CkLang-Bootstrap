@@ -85,6 +85,24 @@ Assert::guard(x >= 0)     // value guard — narrows the runtime range
 
 This keeps every algebraic predicate decidable in its own substrate.
 
+### Value-position precedence (locked 2026-06-03)
+
+The type-algebra operators are value-producing in expression position (a guard predicate is a `Bool`), so they take their own precedence tier — **looser than every value-algebra operator**, including `with`. Tightest-to-loosest:
+
+| Operator | Form | Associativity |
+|---|---|---|
+| `is` / `is not` | `value is Type` / `value is not Type` — left side is any value expression, right side is a **single** type (a path with optional generic arguments, **no top-level `or`**) | non-associative |
+| `not` | `not Pred` (prefix) | right |
+| `and` | `P and Q` | left |
+| `or` | `P or Q` | left |
+
+Two consequences fall out of "the `is` right side is a single type, and value-position `or` is the logical connective":
+
+- `x is Cat or x is Dog` parses as `(x is Cat) or (x is Dog)` — the `or` joins two `Bool` tests, it does **not** build a `Cat or Dog` union on the right of one `is`. The [TY7 narrowing recognizer](impl/type-system/TY7-exhaustive-match-and-narrowing.md) collapses that same-value disjunction back to a `Cat or Dog` narrowing. To test against a union in one `is`, parenthesize the type: `x is (Cat or Dog)`.
+- Because the tier is looser than `with`, `q with p is Admin` reads as `(q with p) is Admin`, and `not x is Int` reads as `not (x is Int)` (`is` binds tighter than `not`).
+
+`is not` is two tokens (`is` then `not`); the lexer never fuses them, so the parser consumes the trailing `not` as the negation of the type-test rather than as a prefix `not` on the right-hand type.
+
 ## List patterns
 
 Lists pattern-match with bracket-delimited shapes. The spread sigil is `..`, consistent with record `..` for "ignore unmatched fields":

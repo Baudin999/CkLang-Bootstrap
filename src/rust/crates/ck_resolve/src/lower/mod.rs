@@ -18,13 +18,13 @@
 //! span; lowering looks each up and hangs it on the `Ref` node.
 
 use ck_hir::{
-    BinOp, Body, BodyBuilder, ExprId, ExprKind, FieldInit, Interner, Lit, LocalId, Resolution,
-    Stmt, StmtKind, UnOp,
+    Body, BodyBuilder, ExprId, ExprKind, FieldInit, Interner, Lit, LocalId, Resolution, Stmt,
+    StmtKind,
 };
 use ck_span::Span;
 use ck_syntax::{
     CallExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, Pat, PathExpr, RecordExpr,
-    RecordExprField, SyntaxChild, SyntaxKind, SyntaxNode, WithExpr, child_nodes, classify_pat,
+    RecordExprField, SyntaxKind, SyntaxNode, WithExpr, child_nodes, classify_pat,
 };
 
 use crate::bodies::ResolvedBody;
@@ -33,6 +33,10 @@ use crate::bodies::ResolvedBody;
 /// per-file line cap, mirroring `ck_syntax`'s `patterns.rs` split from
 /// `bodies.rs`. The methods are `impl Lowering` blocks over the same struct.
 mod match_lower;
+
+/// Operator lowering (binary / unary / type test) — split out for the same R3
+/// reason; `impl Lowering` blocks over the same struct.
+mod operators;
 
 /// Lower one resolved body's CST (`root` — a function body block or a `const`
 /// initializer) into an owned [`Body`], attaching the resolutions `resolved`
@@ -90,6 +94,7 @@ impl Lowering<'_> {
             SyntaxKind::ListExpr => self.lower_list(node, span),
             SyntaxKind::RecordExpr => self.lower_record(node, span),
             SyntaxKind::WithExpr => self.lower_with(node, span),
+            SyntaxKind::TypeTestExpr => self.lower_type_test(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
             SyntaxKind::MatchExpr => self.lower_match(node, span),
             // A grouping node carries no meaning of its own — unwrap one level.
@@ -97,52 +102,6 @@ impl Lowering<'_> {
                 Some(inner) => self.lower_expr(inner),
                 None => self.builder.alloc(ExprKind::Unsupported, span),
             },
-            _ => self.builder.alloc(ExprKind::Unsupported, span),
-        }
-    }
-
-    /// Lower a `BinaryExpr` (`lhs op rhs`). The parser's Pratt loop emits the
-    /// shape `[lhs_node, op_token, rhs_node]` (see `ck_parser::expr`), so we
-    /// read the two child nodes and find the operator token between them.
-    /// An unrecognized operator (only logical `&&`/`||` today — parser still
-    /// gates them on E0047) falls through to `Unsupported`.
-    fn lower_binary(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
-        let mut nodes = child_nodes(node);
-        let lhs_node = nodes.next();
-        let rhs_node = nodes.next();
-        let op_tok = node
-            .children
-            .iter()
-            .find_map(|c| match c {
-                SyntaxChild::Token(t) => bin_op_of_token(t.kind).map(|op| (op, t.kind)),
-                SyntaxChild::Node(_) => None,
-            })
-            .map(|(op, _)| op);
-        match (lhs_node, rhs_node, op_tok) {
-            (Some(l), Some(r), Some(op)) => {
-                let lhs = self.lower_expr(l);
-                let rhs = self.lower_expr(r);
-                self.builder
-                    .alloc(ExprKind::BinaryOp { op, lhs, rhs }, span)
-            }
-            _ => self.builder.alloc(ExprKind::Unsupported, span),
-        }
-    }
-
-    /// Lower a `UnaryExpr` (`op operand`). Today the only token the parser
-    /// wraps as a unary is prefix `-` (boolean `not` is parser-gated on
-    /// E0047).
-    fn lower_unary(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
-        let op_tok = node.children.iter().find_map(|c| match c {
-            SyntaxChild::Token(t) => un_op_of_token(t.kind),
-            SyntaxChild::Node(_) => None,
-        });
-        let operand_node = child_nodes(node).next();
-        match (op_tok, operand_node) {
-            (Some(op), Some(inner)) => {
-                let operand = self.lower_expr(inner);
-                self.builder.alloc(ExprKind::UnaryOp { op, operand }, span)
-            }
             _ => self.builder.alloc(ExprKind::Unsupported, span),
         }
     }
@@ -386,37 +345,6 @@ fn lit_of_token(kind: SyntaxKind) -> Option<Lit> {
         SyntaxKind::StringLit => Lit::Str,
         SyntaxKind::CharLit => Lit::Char,
         SyntaxKind::TrueKw | SyntaxKind::FalseKw => Lit::Bool,
-        _ => return None,
-    })
-}
-
-/// Map an operator token kind to its HIR [`BinOp`]; `None` for a non-operator.
-/// `..` / `..=` are operator tokens too, but the parser wraps them under
-/// `RangeExpr` (a distinct node kind) rather than `BinaryExpr`, so they never
-/// reach this matcher.
-fn bin_op_of_token(kind: SyntaxKind) -> Option<BinOp> {
-    Some(match kind {
-        SyntaxKind::Plus => BinOp::Add,
-        SyntaxKind::Minus => BinOp::Sub,
-        SyntaxKind::Star => BinOp::Mul,
-        SyntaxKind::Slash => BinOp::Div,
-        SyntaxKind::Percent => BinOp::Mod,
-        SyntaxKind::EqEq => BinOp::Eq,
-        SyntaxKind::BangEq => BinOp::Ne,
-        SyntaxKind::LAngle => BinOp::Lt,
-        SyntaxKind::LAngleEq => BinOp::Le,
-        SyntaxKind::RAngle => BinOp::Gt,
-        SyntaxKind::RAngleEq => BinOp::Ge,
-        _ => return None,
-    })
-}
-
-/// Map a prefix-token kind to its HIR [`UnOp`]; `None` for a non-prefix.
-/// Today only `-` (numeric negation); boolean `not` is parser-gated on E0047
-/// (precedence undecided).
-fn un_op_of_token(kind: SyntaxKind) -> Option<UnOp> {
-    Some(match kind {
-        SyntaxKind::Minus => UnOp::Neg,
         _ => return None,
     })
 }

@@ -287,6 +287,15 @@ impl Walker<'_> {
                 self.synth(*operand);
                 Ty::Unknown
             }
+            // TY7: a value-position type test (`x is T` / `x is not T`)
+            // synthesizes `Bool`. Its narrowing effect on the continuation is
+            // applied by the recognizer at the block / `Assert::guard` level
+            // (`crate::narrow`), not here; this arm only types the test value
+            // (totality) and the test itself.
+            &ExprKind::TypeTest { value, .. } => {
+                self.synth(value);
+                Ty::Primitive(crate::Primitive::Bool)
+            }
             ExprKind::FieldAccess {
                 receiver,
                 field_name,

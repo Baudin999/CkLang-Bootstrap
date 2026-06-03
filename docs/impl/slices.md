@@ -79,8 +79,9 @@ Items still gated on an open design decision; no slice number until they unblock
 
 | Title | Impl doc | Blocked on |
 |---|---|---|
-| Boolean-keyword algebra (`and` / `or` / `not` / `is` / `is not`) | [03-parser.md · Boolean-keyword algebra](03-parser.md#boolean-keyword-algebra-parens-required) | precedence enumeration in [../syntax.md](../syntax.md); currently emits E0047 |
 | HTTP route literals (if language-level) | [03-parser.md · What's blocked](03-parser.md#whats-blocked) | todo #8; design in [../http-routing.md](../http-routing.md) |
+
+> **Unblocked 2026-06-03:** the type-algebra value-position operators (`and` / `or` / `not` / `is` / `is not`) landed with precedence enumerated in [../syntax.md · value-position precedence](../syntax.md#value-position-precedence-locked-2026-06-03) and [03-parser.md · boolean-keyword algebra](03-parser.md#boolean-keyword-algebra-value-position-precedence-locked-2026-06-03). E0047 is retired; `is` / `is not` parse as `TypeTestExpr`, `and` / `or` as `BinaryExpr`, `not` as prefix `UnaryExpr`.
 
 ## After the parser
 
