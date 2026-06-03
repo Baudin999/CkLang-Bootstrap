@@ -131,6 +131,7 @@ impl<'src> Lexer<'src> {
             b'\n' => self.scan_newline_lf(),
             b'\r' => self.scan_newline_cr(),
             b'/' => self.scan_slash_or_comment(start),
+            b'"' if self.at_triple_quote() => self.scan_prose_block(start),
             b'"' => self.scan_string_lit(start),
             b'\'' => self.scan_char_lit(start),
             b'0'..=b'9' => self.scan_number_lit(start),
@@ -455,6 +456,33 @@ impl<'src> Lexer<'src> {
 
     fn sweep_to_literal_end(&mut self) {
         while self.pos < self.src.len() && is_ident_continue(self.src[self.pos]) {
+            self.pos += 1;
+        }
+    }
+
+    /// Whether the cursor (known to be on `"`) opens or closes a `"""`
+    /// triple-quote, as opposed to a `"`/`""` string literal.
+    fn at_triple_quote(&self) -> bool {
+        self.src.len() - self.pos >= 3
+            && self.src[self.pos + 1] == b'"'
+            && self.src[self.pos + 2] == b'"'
+    }
+
+    /// `"""…"""` module prose ([modules.md](../../../../docs/modules.md)): a
+    /// multi-line, content-opaque block closed by the next `"""`, lexed to one
+    /// [`SyntaxKind::ProseBlock`] (trivia at parse level). EOF before the close
+    /// is unterminated — the same **E0003** a `"..."` string raises.
+    fn scan_prose_block(&mut self, start: usize) -> SyntaxKind {
+        self.pos += 3; // consume the opening `"""`
+        loop {
+            if self.pos >= self.src.len() {
+                self.push_lit_diag("E0003", "unterminated module prose block", start);
+                return SyntaxKind::Error;
+            }
+            if self.src[self.pos] == b'"' && self.at_triple_quote() {
+                self.pos += 3; // consume the closing `"""`
+                return SyntaxKind::ProseBlock;
+            }
             self.pos += 1;
         }
     }

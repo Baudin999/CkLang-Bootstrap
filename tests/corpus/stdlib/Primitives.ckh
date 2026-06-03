@@ -1,0 +1,43 @@
+mod Primitives
+
+"""
+The floor. Canonical spec: docs/stdlib/type_primitives.md,
+docs/types.md#built-in-primitives.
+
+This is the bottom of the tower. The scalar types are INTRINSIC: the compiler
+provides them, and there is no CkLang form that declares them, because there is
+nothing more primitive to build them from. The five type-declaration keywords
+(type/newtype/record/data/trait) all build *on* this floor; none can express
+the floor itself.
+
+So this module declares almost nothing. It is the documented contract of the
+floor, plus the one alias (`Size`) the rest of the stdlib's bounded types stand
+on. Everything in Buffer.ck, String.ck, and the collections builds from here.
+
+The intrinsic scalars (undefined, compiler-provided):
+
+  Bool                       two values; behaves like `data Bool { True, False }`
+                             for matching, storage specialised by the compiler.
+  Int                        default integer width (i32 or i64, pending).
+  i8  i16  i32  i64          signed fixed-width integers.
+  u8  u16  u32  u64          unsigned fixed-width integers.
+  f32 f64                    IEEE-754 floats.
+  Char                       one Unicode scalar value — NOT a byte.
+
+Locked properties of the floor (type_primitives.md · "What is locked"):
+  - No null. Optionality is `T or None`, never a sentinel.
+  - No implicit width coercion; i32 -> i64 is explicit (cast spelling pending).
+  - Integer overflow TRAPS (raises IntegerOverflow), never wraps. Detected at
+    eval time, not by the type checker.
+  - Char is always a valid scalar; no path yields an invalid surrogate.
+
+`String`, `Bytes` and `List`/`Map`/`Set` are the other built-in primitives;
+their REPRESENTATION reaches into this floor but they live one layer up, in
+String.ck and the collections, not here.
+"""
+
+/// <summary>The bound type for every sized type — `String<256>`, `List<Int, 12>`,
+/// `Buffer<T, size>`. A plain alias over `u16` (cap 65535), so the bound rides in
+/// two bytes of type-level data. Width locked `u16` 2026-06-03 (was the `u8`-vs-
+/// `usize` fork); arithmetic sites widen `Size` to `usize` explicitly.</summary>
+type Size = u16

@@ -159,6 +159,7 @@ const fn is_trivia(kind: SyntaxKind) -> bool {
             | SyntaxKind::LineComment
             | SyntaxKind::BlockComment
             | SyntaxKind::DocComment
+            | SyntaxKind::ProseBlock
     )
 }
 

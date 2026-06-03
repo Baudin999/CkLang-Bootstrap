@@ -333,7 +333,16 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `size` named lowercase parameter filled like any generic argument), so the
 /// dedicated node, its `parse_size_bound` reader, and E0113/E0114 are gone.
 /// New worst case is still `ck_lex/src/syntax_kind.rs` at 798 lines.
-const MAX_FILE_LOC: usize = 798;
+/// Module-prose lexing (2026-06-03): widened from 798 → 805 for the `"""…"""`
+/// module-prose token. Two files grew with genuinely new functionality that
+/// cannot live elsewhere: `ck_lex/src/syntax_kind.rs` gained the `ProseBlock`
+/// variant (the file is the language's token catalogue — its natural growth
+/// direction, as the type-declaration and bounded-collection slices widened it
+/// before), and `ck_lex/src/lib.rs` gained the `scan_prose_block` /
+/// `at_triple_quote` scanner pair (the lexer core, where every literal scanner
+/// lives). Both docs were trimmed to land at the cap. New worst case is
+/// `ck_lex/src/lib.rs` at 805 lines.
+const MAX_FILE_LOC: usize = 805;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

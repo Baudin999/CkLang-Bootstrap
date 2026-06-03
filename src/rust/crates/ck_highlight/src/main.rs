@@ -80,9 +80,9 @@ fn class_of(kind: SyntaxKind) -> &'static str {
         Const, Data, Defer, Despawn, DocComment, Dot, DotDot, DotDotEq, Effect, Else, Eq, EqEq,
         Error, FalseKw, FatArrow, FloatLit, Fn, For, Http, Ident, If, Impl, In, IntLit, Is, IsNot,
         LAngle, LAngleEq, LBrace, LBracket, LParen, Let, LineComment, Match, Minus, Mod, Newline,
-        Not, Or, Percent, Plus, Provides, RAngle, RAngleEq, RBrace, RBracket, RParen, Receive,
-        Record, Return, Semicolon, Slash, Spawn, Star, State, StringLit, Test, Trait, TrueKw,
-        Underscore, When, Where, While, Whitespace, With,
+        Not, Or, Percent, Plus, ProseBlock, Provides, RAngle, RAngleEq, RBrace, RBracket, RParen,
+        Receive, Record, Return, Semicolon, Slash, Spawn, Star, State, StringLit, Test, Trait,
+        TrueKw, Underscore, When, Where, While, Whitespace, With,
     };
     match kind {
         // Reserved keywords and the boolean-operator keywords (`and`, `or`,
@@ -99,7 +99,7 @@ fn class_of(kind: SyntaxKind) -> &'static str {
         StringLit => "string",
         CharLit => "char",
         LineComment | BlockComment => "comment",
-        DocComment => "doc",
+        DocComment | ProseBlock => "doc",
         Eq | EqEq | BangEq | LAngle | RAngle | LAngleEq | RAngleEq | Plus | Minus | Star
         | Slash | Percent | Arrow | FatArrow | DotDot | DotDotEq => "operator",
         Colon2 | Dot | LBracket | RBracket | LParen | RParen | LBrace | RBrace | Comma

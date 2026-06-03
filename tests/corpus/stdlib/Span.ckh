@@ -1,0 +1,44 @@
+mod Span
+
+"""
+The view path. Canonical spec: docs/impl/memory-model/buffers-and-spans.md
+(status: proposed), docs/impl/memory-model/M5-spans.md.
+
+A span is the read-only DUAL of a buffer. Where `Buffer<T>` is write-only
+scratch you fill and `freeze` into an owned value (Buffer.ck), a `Span<T>` is a
+`(handle, length)` VIEW into memory something else already owns — a substring,
+a sub-slice, a token — produced WITHOUT allocating. Building and viewing are
+the two halves a real program spends its allocation budget on; buffers make the
+build path cheap, spans make the view path cheap. The motivating case is
+in-repo: the route/ corpus parser allocates a fresh String per segment; over
+spans those segments borrow slices of the original pattern, parsing with zero
+allocation.
+
+What sits BELOW Span: a span's first component is a pointer-like thing. CkLang
+does NOT expose a raw machine pointer (it would break record/replay
+determinism). The primitive under a span is an arena-relative DETERMINISTIC
+HANDLE — a stable, replayable reference into an actor arena — provided by the
+Floor IR / runtime as a codegen intrinsic, the same way the `u8`/`Char` scalars
+are (Primitives.ck). It is below even `newtype`. So `Span<T>` is the LOWEST view
+EXPRESSIBLE in CkLang, and its opaque body (handle + length) is
+compiler-provided.
+
+Lifetime (the one hard property): a span MUST NOT outlive what it views. The
+chosen mechanism is the C# `ref struct` discipline — a span may not be stored in
+a field, boxed, captured by a closure, sent to another actor, or returned past
+the owner's frame — enforced by a CHECKER, not spelled in syntax, exactly as
+`Buffer`'s move-on-`freeze` and not-sendable rules are.
+
+Operation surface DEFERRED on design (Span itself is proposed-status): `len`,
+`get` (by element/byte offset, returns `T or OutOfBounds` — no `OutOfBounds`
+type designed yet), `slice` (sub-span, still zero-copy), and the `to_owned`
+escape hatch (materialise to an owned `List<T, size>`; `size` reopens the bound
+fork). Iteration is via the `Iter` trait. The text view (`StrSpan`) lands in its
+own module once String's slice surface locks.
+"""
+
+/// <summary>A borrowed, read-only view into memory another value owns — a
+/// zero-copy `(handle, length)` slice. Opaque-bodied, so `newtype`. Carries NO
+/// type-level `size` bound (it allocates nothing; its length is a runtime value
+/// bounded by what it views). Stack-only by checker discipline.</summary>
+newtype Span<T>
