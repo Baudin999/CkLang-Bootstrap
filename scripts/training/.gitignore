@@ -2,9 +2,10 @@
 __pycache__/
 *.pyc
 
-# Generated artifacts — re-runnable from sources in tests/.
+# Generated artifacts — re-runnable from sources in tests/ and docs/.
 corpus.jsonl
 corpus.eval.jsonl
+pretrain.jsonl
 
 # Training outputs — large, machine-specific, not source of truth.
 adapters/

@@ -1,7 +1,22 @@
 # CkLang training pipeline
 
-Local QLoRA fine-tune of Gemma 4 E4B (8B, instruction-tuned) on the
-`.cktest` corpus in `../../tests/`. Runs end-to-end on a single 4090.
+Local QLoRA fine-tune of Gemma 4 E4B (8B, instruction-tuned) on the CkLang
+sources in `../../tests/`. Runs end-to-end on a single 4090.
+
+Two sources, teaching opposite things, are kept strictly apart:
+
+- `tests/corpus/**` — real, complete, **valid** apps in the full intended
+  language. The source for *writing* CkLang (`code-gen` whole-file examples
+  and `impl-from-header` `.ckh`→`.ck` pairs). Never fragments.
+- `tests/**/*.cktest` — conformance fixtures: tiny, mostly **deliberately
+  invalid** snippets, each paired with the diagnostics the compiler must emit.
+  The source for *diagnosing* CkLang (`diagnostics` examples; `(none)` kept as
+  a negative example) — never for writing it.
+
+Conflating them was the original bug: the builder walked `.cktest` only,
+emitted a code-gen pair from every fixture (the malformed ones included), and
+never read the corpus — so the model learned broken fragments as canonical and
+never saw a real program.
 
 This directory is a **build tool**, not part of CkLang. Nothing in
 `src/rust/` or `src/ck/` ever imports from it.
@@ -25,15 +40,23 @@ ollama run cklang-gemma:dev 'Write a CkLang program that ...'
 
 ## Individual scripts (debugging only)
 
-`run.sh` is just these four chained with `set -euo pipefail`. Run them
+`run.sh` is just these chained with `set -euo pipefail`. Run them
 individually if you want to inspect a single stage:
 
 ```sh
-./build-corpus.sh   # walk tests/**/*.cktest → corpus.jsonl + corpus.eval.jsonl
-./train.sh          # QLoRA fine-tune → adapters/cklang-e4b/
-./eval.sh           # run model against held-out fixtures
-./export-gguf.sh    # merge + gguf-convert + ollama create cklang-gemma:dev
+./build-corpus.sh    # corpus apps + .cktest fixtures → corpus.jsonl + corpus.eval.jsonl
+./build-pretrain.sh  # docs + corpus source → pretrain.jsonl (raw CPT text)
+./train.sh           # CPT (raw text) then SFT (instruction pairs) → adapters/cklang-e4b/
+./eval.sh            # run model against held-out fixtures
+./export-gguf.sh     # merge + gguf-convert + ollama create cklang-gemma:dev
 ```
+
+`train.sh` runs two phases on one LoRA adapter: a **CPT** pass over
+`pretrain.jsonl` (raw next-token on the docs + corpus source — this is what
+teaches the *language*), then the **SFT** pass over `corpus.jsonl` (what shapes
+the *assistant*). The CPT phase is skipped if `pretrain.jsonl` is absent, so
+`./build-pretrain.sh` is a prerequisite for it; pass `--skip-pretrain` to
+`train.py` to force SFT-only.
 
 ## First-time setup
 
@@ -44,8 +67,9 @@ unsloth, peft, trl, bitsandbytes). Nothing to install by hand beyond
 
 ## Layout
 
-- `python/build_corpus.py` — `.cktest` → JSONL training pairs.
-- `python/train.py` — QLoRA fine-tune via Unsloth.
+- `python/build_corpus.py` — corpus apps + `.cktest` fixtures → SFT JSONL pairs.
+- `python/build_pretrain.py` — docs + corpus source → raw-text CPT JSONL.
+- `python/train.py` — CPT then SFT QLoRA fine-tune via Unsloth.
 - `python/eval.py` — adapter eval against held-out fixtures.
 - `export-gguf.sh` — adapter + base → GGUF → Ollama.
 - `pyproject.toml` — uv-managed deps, lockfile in `uv.lock`.

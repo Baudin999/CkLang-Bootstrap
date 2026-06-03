@@ -128,7 +128,7 @@ def main() -> int:
             diag_total += 1
             if generated.strip() == expected.strip():
                 diag_exact += 1
-        elif ex["kind"] == "code-gen":
+        elif ex["kind"] in ("code-gen", "impl-from-header"):
             codegen_total += 1
             if generated.strip():
                 codegen_nonempty += 1
