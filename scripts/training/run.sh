@@ -23,19 +23,22 @@ step() {
     echo "============================================================"
 }
 
-step "1/5  Build corpus from tests/**/*.cktest"
+step "1/6  Build SFT corpus from corpus apps + .cktest fixtures"
 ./build-corpus.sh
 
-step "2/5  QLoRA fine-tune Gemma 4 E4B on the corpus"
+step "2/6  Build CPT corpus from docs + corpus source"
+./build-pretrain.sh
+
+step "3/6  CPT + SFT fine-tune of Gemma 4 E4B"
 ./train.sh
 
-step "3/5  Evaluate adapter against held-out fixtures"
+step "4/6  Evaluate adapter against held-out fixtures"
 ./eval.sh
 
-step "4/5  Merge + convert to GGUF + register with Ollama"
+step "5/6  Merge + convert to GGUF + register with Ollama"
 ./export-gguf.sh
 
-step "5/5  Smoke-test the registered model in Ollama"
+step "6/6  Smoke-test the registered model in Ollama"
 if command -v ollama >/dev/null 2>&1; then
     ollama run "$OLLAMA_NAME" \
         "Write a CkLang hello-world program. Output only the code."

@@ -40,15 +40,23 @@ ollama run cklang-gemma:dev 'Write a CkLang program that ...'
 
 ## Individual scripts (debugging only)
 
-`run.sh` is just these four chained with `set -euo pipefail`. Run them
+`run.sh` is just these chained with `set -euo pipefail`. Run them
 individually if you want to inspect a single stage:
 
 ```sh
-./build-corpus.sh   # corpus apps + .cktest fixtures → corpus.jsonl + corpus.eval.jsonl
-./train.sh          # QLoRA fine-tune → adapters/cklang-e4b/
-./eval.sh           # run model against held-out fixtures
-./export-gguf.sh    # merge + gguf-convert + ollama create cklang-gemma:dev
+./build-corpus.sh    # corpus apps + .cktest fixtures → corpus.jsonl + corpus.eval.jsonl
+./build-pretrain.sh  # docs + corpus source → pretrain.jsonl (raw CPT text)
+./train.sh           # CPT (raw text) then SFT (instruction pairs) → adapters/cklang-e4b/
+./eval.sh            # run model against held-out fixtures
+./export-gguf.sh     # merge + gguf-convert + ollama create cklang-gemma:dev
 ```
+
+`train.sh` runs two phases on one LoRA adapter: a **CPT** pass over
+`pretrain.jsonl` (raw next-token on the docs + corpus source — this is what
+teaches the *language*), then the **SFT** pass over `corpus.jsonl` (what shapes
+the *assistant*). The CPT phase is skipped if `pretrain.jsonl` is absent, so
+`./build-pretrain.sh` is a prerequisite for it; pass `--skip-pretrain` to
+`train.py` to force SFT-only.
 
 ## First-time setup
 
@@ -59,8 +67,9 @@ unsloth, peft, trl, bitsandbytes). Nothing to install by hand beyond
 
 ## Layout
 
-- `python/build_corpus.py` — corpus apps + `.cktest` fixtures → JSONL training pairs.
-- `python/train.py` — QLoRA fine-tune via Unsloth.
+- `python/build_corpus.py` — corpus apps + `.cktest` fixtures → SFT JSONL pairs.
+- `python/build_pretrain.py` — docs + corpus source → raw-text CPT JSONL.
+- `python/train.py` — CPT then SFT QLoRA fine-tune via Unsloth.
 - `python/eval.py` — adapter eval against held-out fixtures.
 - `export-gguf.sh` — adapter + base → GGUF → Ollama.
 - `pyproject.toml` — uv-managed deps, lockfile in `uv.lock`.

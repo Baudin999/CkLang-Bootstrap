@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
 """QLoRA fine-tune of Gemma 4 E4B-it on the CkLang corpus.
 
+Two phases on one LoRA adapter, in order:
+
+  1. CPT  — continued pre-training on raw CkLang text (pretrain.jsonl: the
+            design docs + corpus source). Teaches the *language* by next-token
+            exposure. Skipped if pretrain.jsonl is absent. Lower LR, 1 epoch.
+  2. SFT  — supervised fine-tune on the instruction pairs (corpus.jsonl).
+            Teaches the model to *behave* as a CkLang assistant.
+
 Reads:
-  corpus.jsonl       — training examples (OAI chat format).
-  corpus.eval.jsonl  — held-out eval set.
+  pretrain.jsonl     — raw-text CPT chunks ({"text": ...}). Optional.
+  corpus.jsonl       — SFT examples (OAI chat format).
+  corpus.eval.jsonl  — held-out SFT eval set.
 
 Produces:
   adapters/cklang-e4b/   — PEFT adapter (loadable on top of base for inference).
@@ -65,13 +74,23 @@ def parse_args() -> argparse.Namespace:
                    default=TRAINING_DIR / "corpus.jsonl")
     p.add_argument("--eval-corpus", type=Path,
                    default=TRAINING_DIR / "corpus.eval.jsonl")
+    p.add_argument("--pretrain", type=Path,
+                   default=TRAINING_DIR / "pretrain.jsonl",
+                   help="Raw-text CPT corpus. CPT phase is skipped if absent.")
     p.add_argument("--out", type=Path,
                    default=TRAINING_DIR / "adapters" / "cklang-e4b",
                    help="Adapter output directory.")
     p.add_argument("--epochs", type=int, default=3)
+    p.add_argument("--pretrain-epochs", type=int, default=1,
+                   help="Epochs for the CPT phase (raw-text exposure).")
     p.add_argument("--batch-size", type=int, default=4)
     p.add_argument("--grad-accum", type=int, default=4)
     p.add_argument("--lr", type=float, default=2e-4)
+    p.add_argument("--pretrain-lr", type=float, default=5e-5,
+                   help="CPT learning rate — lower than SFT to avoid "
+                        "destabilizing the base on a small raw corpus.")
+    p.add_argument("--skip-pretrain", action="store_true",
+                   help="Force-skip the CPT phase even if pretrain.jsonl exists.")
     p.add_argument("--rank", type=int, default=DEFAULT_RANK)
     p.add_argument("--max-seq-length", type=int, default=DEFAULT_MAX_SEQ_LENGTH)
     return p.parse_args()
@@ -103,6 +122,58 @@ def main() -> int:
         random_state=SEED,
     )
 
+    # --- Phase 1: CPT (continued pre-training on raw CkLang text) -----------
+    #
+    # Same LoRA adapter, raw next-token over docs + corpus source. NOTE: this
+    # adapts the attention/MLP projections only — it does NOT retrain
+    # embed_tokens / lm_head, which is the stronger (and heavier) recipe for
+    # teaching genuinely new tokens/language. For CkLang, whose lexemes are
+    # mostly ASCII the Gemma tokenizer already covers, projection-level CPT is
+    # the right first step; revisit embedding training if eval shows the model
+    # mis-tokenizing CkLang-specific spellings.
+    if args.pretrain.exists() and not args.skip_pretrain:
+        pt = load_dataset("json", data_files={"train": str(args.pretrain)})["train"]
+        pt_run_dir = TRAINING_DIR / "runs" / "cklang-e4b-cpt"
+        pt_config = SFTConfig(
+            output_dir=str(pt_run_dir),
+            dataset_text_field="text",
+            max_length=args.max_seq_length,
+            num_train_epochs=args.pretrain_epochs,
+            per_device_train_batch_size=args.batch_size,
+            gradient_accumulation_steps=args.grad_accum,
+            learning_rate=args.pretrain_lr,
+            lr_scheduler_type="cosine",
+            warmup_steps=10,
+            optim="adamw_8bit",
+            weight_decay=0.01,
+            bf16=is_bfloat16_supported(),
+            fp16=not is_bfloat16_supported(),
+            logging_steps=1,
+            save_strategy="no",
+            report_to="none",
+            seed=SEED,
+            packing=True,  # concatenate + window raw text; nothing truncated
+            dataset_num_proc=1,
+            dataloader_num_workers=0,
+        )
+        print("=" * 60)
+        print("Phase 1/2: CPT (continued pre-training on raw CkLang text)")
+        print(f"  Corpus chunks   : {len(pt)}  ({args.pretrain})")
+        print(f"  Epochs / LR     : {args.pretrain_epochs} / {args.pretrain_lr}")
+        print("=" * 60)
+        SFTTrainer(
+            model=model,
+            processing_class=tokenizer,
+            train_dataset=pt,
+            args=pt_config,
+        ).train()
+    elif args.skip_pretrain:
+        print("CPT phase skipped (--skip-pretrain).")
+    else:
+        print(f"CPT phase skipped: {args.pretrain} not found "
+              "(run build-pretrain.sh to enable it).")
+
+    # --- Phase 2: SFT (instruction tuning) ---------------------------------
     ds = load_dataset(
         "json",
         data_files={"train": str(args.corpus), "eval": str(args.eval_corpus)},
@@ -159,6 +230,7 @@ def main() -> int:
     # tokens dominate the loss anyway, so skipping the mask is benign.
 
     print("=" * 60)
+    print("Phase 2/2: SFT (instruction tuning)")
     print(f"Base model        : {args.model}")
     print(f"Train examples    : {len(ds['train'])}")
     print(f"Eval examples     : {len(ds['eval'])}")
