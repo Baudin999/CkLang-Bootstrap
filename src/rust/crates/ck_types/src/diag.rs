@@ -461,6 +461,25 @@ pub fn e0719_list(missing_case: &str, primary: Span) -> Diagnostic {
     )
 }
 
+/// **E0719** for a match on the closed [`Error` existential](crate::ExistentialKind::Error)
+/// — the one **open** set in the type system. Its concrete-type set is total only
+/// at link time, so the standard tag-set exhaustiveness has nothing to walk; the
+/// match must carry a `_` arm to be provably total. Distinct message from the
+/// closed-union form because the fix is a wildcard, not a named missing tag
+/// (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`). A closed
+/// `data … composes Error` union never reaches here — it is a normal closed set.
+#[must_use]
+pub fn e0719_existential(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0719",
+        "non-exhaustive match on the `Error` existential: add a `_` arm — its \
+         concrete-type set is open (total only at link time), so the match cannot \
+         be proven exhaustive without a wildcard"
+            .to_owned(),
+        primary,
+    )
+}
+
 /// **E0721** — an **unreachable match arm**: every value the arm's pattern can
 /// match is already covered by a preceding arm (a duplicate tag, or a wildcard
 /// `_` after the union's tags are all covered — "using `_` while you cover all
@@ -530,6 +549,24 @@ pub fn e0724(primary: Span) -> Diagnostic {
         "`AssertViolation` cannot appear in an `or`-surface — it rides the assert axis \
          (a failed `Assert::guard` raises it) and is never a returned value; \
          remove it from the declared return type"
+            .to_owned(),
+        primary,
+    )
+}
+
+/// **E0725** — an **anonymous catch**: a `catch(e)` binder with no `: Type`
+/// annotation (or a non-binding shape that names no payload type). Every catch
+/// must name the payload type it intercepts — a concrete variant, an `or`-union,
+/// or the wildcard `_` / `Error` (the closed existential) — so the handler's
+/// scope is manifest and the AI can see exactly what it catches (`docs/errors.md`
+/// — "No anonymous catch"). Single span on the offending binder pattern.
+#[must_use]
+pub fn e0725(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0725",
+        "anonymous `catch` — name the payload type it intercepts \
+         (a concrete error, an `or`-union, or the wildcard `_` for any error); \
+         a bare `catch(e)` does not say what it catches"
             .to_owned(),
         primary,
     )

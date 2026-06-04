@@ -10,13 +10,15 @@
 //! `TypeRef → Ty` lift the signature pass runs, so a `let` annotation reads
 //! identically to a parameter or return type.
 
-use ck_hir::{ExprId, ExprKind, StmtKind};
+use ck_hir::{ExprId, ExprKind, LocalId, StmtKind};
 use ck_span::Span;
-use ck_syntax::{LetStmt, SyntaxKind};
+use ck_syntax::{CatchStmt, LetStmt, SyntaxKind, TypeRef, child_nodes};
 
 use crate::check::Walker;
-use crate::lift::lift_required_type_ref;
-use crate::{Ty, assignable};
+use crate::check_util::ERROR_NAME;
+use crate::lift::{lift_required_type_ref, single_type_head_name};
+use crate::value_turbofish::find_node_with_span;
+use crate::{ExistentialKind, Ty, assignable};
 
 impl Walker<'_> {
     /// Type a `{ … }` block: walk each statement for its side effects on the
@@ -68,6 +70,9 @@ impl Walker<'_> {
                     if self.walk_expr_stmt(*id, &mut saved) {
                         terminated = true;
                     }
+                }
+                StmtKind::Catch { binder, body } => {
+                    self.synth_catch_stmt(*binder, *body, stmt.span);
                 }
             }
         }
@@ -148,6 +153,61 @@ impl Walker<'_> {
                 self.return_ty_span,
                 self.interner,
             ));
+        }
+    }
+
+    /// Type a `catch (pat) { body }` statement: bind the error local to its
+    /// declared payload type, then type the handler body. The payload type is
+    /// re-read off the CST (manifest-read discipline); a binder-less `catch(_)`
+    /// catch-all skips the binding, and an anonymous `catch(e)` with no `: Type`
+    /// fires **E0725**.
+    fn synth_catch_stmt(&mut self, binder: Option<LocalId>, body: ExprId, catch_span: Span) {
+        if let Some(ty) = self.catch_binder_type(catch_span)
+            && let Some(local) = binder
+        {
+            self.results.locals.insert(local, ty);
+        }
+        self.synth(body);
+    }
+
+    /// Resolve the declared payload type of a catch binder, reading it off the
+    /// CST at `catch_span`. A `catch(e: T)` lifts `T` (a concrete error or an
+    /// `or`-union); the wildcard `catch(e: _)` and the named `catch(e: Error)`
+    /// both bind the closed [`Error`](ExistentialKind::Error) existential; a
+    /// binder-less `catch(_)` catches every error and binds nothing (`None`, no
+    /// diagnostic); an anonymous `catch(e)` (a binder with no `: Type`) is the
+    /// forbidden form — **E0725**, `None`.
+    fn catch_binder_type(&mut self, catch_span: Span) -> Option<Ty> {
+        let root = self.body_cst?;
+        let node = find_node_with_span(root, catch_span, SyntaxKind::CatchStmt)?;
+        let pat = CatchStmt::from_node(node)?.pattern()?;
+        match pat.kind {
+            // `catch(_)` — catch-all, binds nothing.
+            SyntaxKind::WildcardPattern => None,
+            // `catch(e: T)` / `catch(e: _)` / `catch(e: Error)`. The wildcard `_`
+            // is a `WildcardType` child (never a liftable `TypeRef`); it and the
+            // named `Error` both bind the closed existential.
+            SyntaxKind::TypeAssertPattern => {
+                if child_nodes(pat).any(|n| n.kind == SyntaxKind::WildcardType) {
+                    return Some(Ty::Existential(ExistentialKind::Error));
+                }
+                let tref = child_nodes(pat).find_map(TypeRef::from_node)?;
+                if single_type_head_name(tref, self.src) == Some(ERROR_NAME) {
+                    return Some(Ty::Existential(ExistentialKind::Error));
+                }
+                Some(lift_required_type_ref(
+                    tref,
+                    self.src,
+                    self.scope,
+                    self.interner,
+                    self.caller_generics,
+                ))
+            }
+            // `catch(e)` and any other non-type binder — anonymous catch.
+            _ => {
+                self.diagnostics.push(crate::diag::e0725(pat.span));
+                None
+            }
         }
     }
 

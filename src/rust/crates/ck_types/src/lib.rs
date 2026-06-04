@@ -107,6 +107,23 @@ pub enum ConstValue {
     Int(u64),
 }
 
+/// The discriminant of a [`Ty::Existential`] — the closed, non-extensible set
+/// of existential types the language admits. There is exactly one today, the
+/// built-in [`Error`](ExistentialKind::Error); the enum is named (rather than
+/// `Ty` carrying a bare `Error` case) so the future meta-substrate payload
+/// existentials (`MetaEvent` / `TaggedValue`) slot in without reshaping `Ty`
+/// (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md` — "Existential
+/// variant's place in the IR", locked 2026-05-28).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum ExistentialKind {
+    /// The built-in `Error` existential — "some value implementing `Error`".
+    /// Bound by `catch(e: _)` / `catch(e: Error)`, the type of a `cause` field
+    /// and a three-arg `Panic::raise`'s `cause`. Opaque under [`assignable`]
+    /// (identity only); its concrete type is recovered by an exhaustive `match`
+    /// whose open tag set forces a `_` arm.
+    Error,
+}
+
 /// A type, as the checker reasons about it.
 ///
 /// `Ty` derives a total order (`PartialOrd`/`Ord`). That order is a **canonical
@@ -166,6 +183,17 @@ pub enum Ty {
     Nothing,
     /// The one-value type.
     Unit,
+    /// A **closed existential** — "some value of a closed, link-time-total set of
+    /// types", recovered by an exhaustive `match`. The only one the language
+    /// admits is [`Error`](ExistentialKind::Error); there is no `dyn Trait`. It
+    /// is **opaque** under [`assignable`] (case-1 identity with itself only — no
+    /// width into or out of it); the runtime tag is read by a `match` whose tag
+    /// set is open, so that match must carry a `_` arm (E0719). A concrete type
+    /// composing `Error` packs into it only at the explicit
+    /// [`Panic::raise`](crate::panic_raise) `cause` site, where the interner is in
+    /// hand to verify the `composes Error` relation — never as a general
+    /// `assignable` rule (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`).
+    Existential(ExistentialKind),
     /// The checker-internal **fail-soft sentinel** — a type the upstream
     /// resolver could not pin down (an unresolved reference, an unsupported
     /// type-position shape, an `Unsupported` HIR placeholder, …). It is not a
@@ -382,6 +410,9 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
         }
         Ty::Nothing => f.write_str("Nothing"),
         Ty::Unit => f.write_str("Unit"),
+        // The only existential renders by its source name — the trait it stands
+        // for. `catch(e: _)` and a `cause` field both display as `Error`.
+        Ty::Existential(ExistentialKind::Error) => f.write_str("Error"),
         Ty::Unknown => f.write_str("_"),
     }
 }
@@ -514,6 +545,21 @@ mod tests {
     fn distinct_nominals_are_not_assignable() {
         // A Dog is never silently a Cat — no width/structural subtyping.
         assert!(!assignable(&dog(), &cat()));
+    }
+
+    #[test]
+    fn error_existential_is_identity_only() {
+        // The closed `Error` existential is opaque under `assignable`: identity
+        // with itself, but no width into or out of a concrete error (recovery is
+        // by `match`, and packing happens only at the `Panic::raise` cause site).
+        let err = Ty::Existential(ExistentialKind::Error);
+        assert!(assignable(&err, &err));
+        assert!(!assignable(&cat(), &err));
+        assert!(!assignable(&err, &cat()));
+        // `Nothing` still flows in (case 3), and the existential is an ordinary
+        // member of a union it belongs to (case 2).
+        assert!(assignable(&Ty::Nothing, &err));
+        assert!(assignable(&err, &Ty::union([err.clone(), cat()])));
     }
 
     #[test]
@@ -702,6 +748,10 @@ mod tests {
         assert_eq!(format!("{}", display(&Ty::Unit, &i)), "Unit");
         assert_eq!(format!("{}", display(&Ty::Nothing, &i)), "Nothing");
         assert_eq!(format!("{}", display(&Ty::Unknown, &i)), "_");
+        assert_eq!(
+            format!("{}", display(&Ty::Existential(ExistentialKind::Error), &i)),
+            "Error"
+        );
         assert_eq!(format!("{}", display(&cat_nominal, &i)), "Cat");
         let list_int = Ty::nominal(list_id, vec![Ty::Primitive(Primitive::Int)]);
         assert_eq!(format!("{}", display(&list_int, &i)), "List<Int>");

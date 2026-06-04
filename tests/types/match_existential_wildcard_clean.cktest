@@ -1,0 +1,21 @@
+# page: /src/MatchExistentialClean.ck
+
+mod MatchExistentialClean
+
+trait Error { hint: String }
+
+record SqlErr { }
+
+fn f(n: Int) -> Int {
+  catch (e: _) {
+    match (e) {
+      x: SqlErr -> n
+      _ -> n
+    }
+  }
+  n
+}
+
+# expected: diagnostics
+
+(none)

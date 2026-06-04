@@ -1,0 +1,16 @@
+# page: /src/CatchAnon.ck
+
+mod CatchAnon
+
+fn f(n: Int) -> Int {
+  catch (e) { }
+  n
+}
+
+# trap
+
+E0725: 4, 10
+
+# expected: diagnostics
+
+error[E0725]: anonymous `catch` — name the payload type it intercepts (a concrete error, an `or`-union, or the wildcard `_` for any error); a bare `catch(e)` does not say what it catches [file=/src/CatchAnon.ck bytes=46..47]

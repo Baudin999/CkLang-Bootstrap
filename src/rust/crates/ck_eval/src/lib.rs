@@ -252,6 +252,12 @@ impl Walker<'_, '_> {
                         self.eval(v)?;
                     }
                 }
+                // R1 has no raise transport, so a `catch` handler never fires.
+                // Unlike a `return` value (which always runs), a handler body is
+                // conditional on a raise this slice cannot produce, so it is not
+                // evaluated — its side-effects would be spurious. Handler
+                // semantics land with the raise slice.
+                StmtKind::Catch { .. } => {}
             }
         }
         match tail {

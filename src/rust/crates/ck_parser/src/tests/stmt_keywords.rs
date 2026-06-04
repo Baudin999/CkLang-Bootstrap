@@ -55,11 +55,10 @@ fn catch_with_type_assert_binder_parses() {
 
 #[test]
 fn catch_with_wildcard_binder_parses() {
-    // `catch(e: Err<_>) { ... }` — the wildcard is a TypeExpr-position
-    // ident `_`, which slice-5 type parsing handles via its E0019 fallback.
-    // For the parser's purposes the binder is still a TypeAssertPattern.
-    // We use the simpler `_` binder form here to exercise the wildcard
-    // pattern path: `catch(_) { ... }` binds nothing.
+    // `catch(_) { ... }` — the bare wildcard *pattern* (a `WildcardPattern`,
+    // not a typed binder): a catch-all that binds nothing. Distinct from
+    // `catch(e: _)` (the typed wildcard `WildcardType`, binding the `Error`
+    // existential) covered by `catch_wildcard_type_binder_parses`.
     let src = "mod M\nfn f() { catch (_) { log(); } }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
@@ -67,6 +66,20 @@ fn catch_with_wildcard_binder_parses() {
     let catches = children_of_kind(block, SyntaxKind::CatchStmt);
     assert_eq!(catches.len(), 1);
     assert!(find_first(catches[0], SyntaxKind::WildcardPattern).is_some());
+}
+
+#[test]
+fn catch_wildcard_type_binder_parses() {
+    // `catch(e: _) { ... }` — the canonical wildcard catch binding the `Error`
+    // existential (TY8). The `_` is a standalone `WildcardType` (slice 5's type
+    // grammar accepts it as a type head), wrapped in the binder's
+    // `TypeAssertPattern`. No E0019: a bare `_` is a valid standalone type now.
+    let src = "mod M\nfn f() { catch (e: _) { log(e); } }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let catch = find_first(&out.tree, SyntaxKind::CatchStmt).expect("CatchStmt");
+    let assert_pat = find_first(catch, SyntaxKind::TypeAssertPattern).expect("TypeAssertPattern");
+    assert!(find_first(assert_pat, SyntaxKind::WildcardType).is_some());
 }
 
 #[test]

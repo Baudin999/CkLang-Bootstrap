@@ -92,7 +92,7 @@ pub(crate) fn synth_match(
         accumulate(&cover, &mut covered, &mut covers_all);
     }
 
-    report_missing(cx, &tags, &covered, covers_all, span);
+    report_missing(cx, &scrutinee_ty, &tags, &covered, covers_all, span);
     Ty::union(body_tys)
 }
 
@@ -136,12 +136,23 @@ fn accumulate(cover: &Cover, covered: &mut Vec<Ty>, covers_all: &mut bool) {
 /// (and no residual arm caught them). No-op for an open / unknown scrutinee.
 fn report_missing(
     cx: &mut Walker<'_>,
+    scrutinee: &Ty,
     tags: &ClosedTags,
     covered: &[Ty],
     covers_all: bool,
     span: Span,
 ) {
     if covers_all {
+        return;
+    }
+    // The `Error` existential is the one **open** set in the type system: its
+    // concrete-type set is total only at link time, so static exhaustiveness has
+    // no closed set to walk. A match on it must therefore carry a `_` arm
+    // (E0719, specialized) — the locked open-set rule
+    // (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`). A closed
+    // `data … composes Error` union is unaffected: it is a normal closed tag set.
+    if matches!(scrutinee, Ty::Existential(_)) {
+        cx.diagnostics.push(crate::diag::e0719_existential(span));
         return;
     }
     let Some(all) = &tags.0 else { return };

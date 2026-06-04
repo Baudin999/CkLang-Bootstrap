@@ -1,0 +1,14 @@
+# page: /src/CatchConcrete.ck
+
+mod CatchConcrete
+
+record DbErr { code: Int }
+
+fn f(n: Int) -> Int {
+  catch (e: DbErr) { let c = e.code; }
+  n
+}
+
+# expected: diagnostics
+
+(none)

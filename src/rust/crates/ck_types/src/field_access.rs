@@ -21,10 +21,11 @@ use ck_hir::{ExprId, FieldId, Interner, ItemRef, ModuleScope, Symbol, TraitId, T
 use ck_span::Span;
 
 use crate::check::Walker;
+use crate::check_util::ERROR_NAME;
 use crate::diag::e0718;
 use crate::fields::FieldTypeTable;
 use crate::predicate::{Predicate, PredicateBound};
-use crate::{Ty, TypeVarId};
+use crate::{ExistentialKind, Ty, TypeVarId};
 
 /// Type a `receiver.field` read (`TY4c` read side; `TY6` owns the not-found
 /// diagnostic) and update the walker's side-table. Synthesizes the receiver,
@@ -41,14 +42,23 @@ pub(crate) fn synth_field_access(
     span: Span,
 ) -> Ty {
     let recv_ty = cx.synth(receiver);
-    match read_field(
-        &recv_ty,
-        field_name,
-        cx.scope,
-        cx.field_types,
-        cx.caller_predicates,
-        cx.interner,
-    ) {
+    let outcome = match &recv_ty {
+        // The closed `Error` existential exposes exactly the fields the `Error`
+        // trait contributes (`e.hint`, …) — resolved against the trait of that
+        // name via the same TY4 trait-field walk a `where E is Error` bound uses.
+        Ty::Existential(ExistentialKind::Error) => {
+            existential_error_field(field_name, cx.interner, cx.scope, cx.field_types)
+        }
+        _ => read_field(
+            &recv_ty,
+            field_name,
+            cx.scope,
+            cx.field_types,
+            cx.caller_predicates,
+            cx.interner,
+        ),
+    };
+    match outcome {
         FieldOutcome::Found(ty) => ty,
         FieldOutcome::Missing => {
             let name = cx.interner.resolve(field_name).to_owned();
@@ -100,6 +110,32 @@ pub(crate) fn read_field(
             interner,
         ),
         _ => FieldOutcome::Opaque,
+    }
+}
+
+/// Resolve a field read on the closed `Error` existential (`catch(e: _) { e.hint }`).
+/// The existential's field surface *is* the `Error` trait's contributed fields,
+/// so this resolves the trait of name [`ERROR_NAME`] in scope and walks it with
+/// the shared [`trait_contributed_field`] machinery. A field the trait
+/// contributes is [`Found`](FieldOutcome::Found); a probe with an `Error` trait
+/// in scope but no such field is [`Missing`](FieldOutcome::Missing) (E0718); no
+/// `Error` trait in scope leaves the existential without a field surface, so
+/// [`Opaque`](FieldOutcome::Opaque) (fail-soft — the prelude that declares
+/// `Error` is the [deferred stdlib unit](../../../docs/impl/type-system/TY8-or-surface-and-panic-payloads.md)).
+fn existential_error_field(
+    field_name: Symbol,
+    interner: &mut Interner,
+    scope: &ModuleScope,
+    field_types: &FieldTypeTable,
+) -> FieldOutcome {
+    let error_sym = interner.intern(ERROR_NAME);
+    let Some(trait_id) = resolve_trait_name(error_sym, scope) else {
+        return FieldOutcome::Opaque;
+    };
+    let mut visited = Vec::new();
+    match trait_contributed_field(trait_id, field_name, scope, interner, &mut visited) {
+        Some(fid) => FieldOutcome::Found(field_type_of_id(fid, field_types)),
+        None => FieldOutcome::Missing,
     }
 }
 

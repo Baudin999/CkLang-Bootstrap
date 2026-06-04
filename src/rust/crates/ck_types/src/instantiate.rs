@@ -404,6 +404,7 @@ where
         | Ty::EmptyString
         | Ty::Nothing
         | Ty::Unit
+        | Ty::Existential(_)
         | Ty::Unknown
         | Ty::Value { .. } => ty.clone(),
     }

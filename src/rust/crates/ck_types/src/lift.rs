@@ -87,6 +87,24 @@ pub fn lift_required_type_ref(
     }
 }
 
+/// The single head identifier of a non-union, non-wildcard [`TypeRef`] — the
+/// `Error` in `e: Error`. `None` for a union, a wildcard, a multi-segment path
+/// (`Net::Tcp`), or a malformed node. Used by the catch typing to recognize the
+/// `Error` existential by name (mirroring the `AssertViolation` name probe in
+/// [`crate::check_util`], pending a well-known-`TypeId` registry).
+#[must_use]
+pub(crate) fn single_type_head_name<'a>(type_ref: TypeRef<'a>, src: &'a str) -> Option<&'a str> {
+    if type_ref.is_union() {
+        return None;
+    }
+    let path = first_node_of_kind(type_ref.node(), SyntaxKind::TypePath)?;
+    let segments = type_path_segments(path, src);
+    match segments.as_slice() {
+        [single] => Some(single),
+        _ => None,
+    }
+}
+
 /// Lift one single-type `TypeExpr` (no `or`). The shape is `TypePath
 /// GenericArgs?`. A turbofish-free path's head identifier is the type name.
 fn lift_type_expr(

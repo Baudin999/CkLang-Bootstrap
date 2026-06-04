@@ -663,6 +663,12 @@ impl<'a> ForStmt<'a> {
 pub struct CatchStmt<'a>(&'a SyntaxNode);
 
 impl<'a> CatchStmt<'a> {
+    /// View `node` as a `catch` statement, or `None` if it is a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::CatchStmt).then_some(Self(node))
+    }
+
     /// The handler's binder pattern (the first child node).
     #[must_use]
     pub fn pattern(&self) -> Option<&'a SyntaxNode> {

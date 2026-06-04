@@ -1,0 +1,14 @@
+# page: /src/CatchWildcard.ck
+
+mod CatchWildcard
+
+trait Error { hint: String }
+
+fn f(n: Int) -> Int {
+  catch (e: _) { let h = e.hint; }
+  n
+}
+
+# expected: diagnostics
+
+(none)

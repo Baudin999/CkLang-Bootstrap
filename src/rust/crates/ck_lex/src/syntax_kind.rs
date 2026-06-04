@@ -258,6 +258,8 @@ pub enum SyntaxKind {
     /// resolve here. `and` / `not` / `is` stay constraint/predicate-only
     /// and never enter type position.
     UnionType,
+    /// A bare `_` standalone type — the `Error` existential in `catch(e: _)`, `Unknown` elsewhere (TY8).
+    WildcardType,
     /// `Ident (:: Ident)*` — the path-into-types operator from
     /// [syntax.md](../../../../docs/syntax.md#the-orthogonal-four-symbol-rule).
     /// Always present inside a `TypeExpr`, even for a single segment, so

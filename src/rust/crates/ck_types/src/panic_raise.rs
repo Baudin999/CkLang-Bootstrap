@@ -24,11 +24,12 @@
 //! ordinary argument-mismatch [E0702](crate::diag::e0702) — the locked
 //! "hint must be non-empty" rule with no code of its own.
 
-use ck_hir::{ExprId, ExprKind, Interner, OpId, Resolution};
+use ck_hir::{ExprId, ExprKind, Interner, OpId, Resolution, TypeId};
 
 use crate::check::Walker;
+use crate::check_util::ERROR_NAME;
 use crate::diag::e0702;
-use crate::{Ty, assignable};
+use crate::{ExistentialKind, Ty, assignable};
 
 /// Whether `op` is the `Panic::raise` operation — recognized by its operation
 /// name (`raise`) and its enclosing effect's name (`Panic`).
@@ -68,7 +69,51 @@ pub(crate) fn synth_panic_raise(cx: &mut Walker<'_>, callee: ExprId, args: &[Exp
             .push(e0702(hint_ty, &Ty::String, primary, secondary, cx.interner));
     }
 
+    // The cause — the third positional argument of the `raise<T, C>` overload —
+    // is the closed `Error` existential: another `Error` value flows in by
+    // identity, and a concrete type composing `Error` *packs* into it. This is
+    // the one sanctioned existential-pack site (the interner is in hand to verify
+    // the `composes Error` relation), never a general `assignable` rule.
+    if let (Some(cause), Some(cause_ty)) = (args.get(2), arg_tys.get(2))
+        && !cause_is_error(cx, cause_ty)
+    {
+        let primary = cx.body.expr(*cause).span;
+        let secondary = raise_op_span(cx, callee);
+        cx.diagnostics.push(e0702(
+            cause_ty,
+            &Ty::Existential(ExistentialKind::Error),
+            primary,
+            secondary,
+            cx.interner,
+        ));
+    }
+
     Ty::Nothing
+}
+
+/// Whether `ty` may flow into a `Panic::raise` `cause` slot — the closed `Error`
+/// existential. Another `Error` value satisfies it by identity; a concrete type
+/// composing the `Error` trait packs into it; an `or`-union of such packs whole;
+/// the `Unknown` fail-soft sentinel and the `Nothing` bottom pack vacuously.
+/// Anything else is an E0702 ("cause must be an `Error`").
+fn cause_is_error(cx: &Walker<'_>, ty: &Ty) -> bool {
+    match ty {
+        Ty::Existential(ExistentialKind::Error) | Ty::Unknown | Ty::Nothing => true,
+        Ty::Nominal { id, .. } => type_composes_error(cx, *id),
+        Ty::Union(members) => members.iter().all(|m| cause_is_error(cx, m)),
+        _ => false,
+    }
+}
+
+/// Whether the type (or its `data` parent, for a variant) declares `composes
+/// Error`. Recognition is by trait-head name, mirroring the `AssertViolation`
+/// name probe, pending a well-known-`TypeId` registry.
+fn type_composes_error(cx: &Walker<'_>, id: TypeId) -> bool {
+    let owner = cx.interner.variant_parent(id).unwrap_or(id);
+    cx.interner
+        .composed_traits(owner)
+        .iter()
+        .any(|sym| cx.interner.resolve(*sym) == ERROR_NAME)
 }
 
 /// The declaration span of the `raise` operation `callee` references — the

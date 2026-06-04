@@ -1,0 +1,18 @@
+# page: /src/PanicRaiseCause.ck
+
+mod PanicRaiseCause
+
+trait Error { hint: String }
+
+effect Panic {
+  fn raise<T>(payload: T, hint: String) -> Nothing
+}
+
+fn f(n: Int) -> Int {
+  catch (e: _) { Panic::raise(n, "boom", e) }
+  n
+}
+
+# expected: diagnostics
+
+(none)
