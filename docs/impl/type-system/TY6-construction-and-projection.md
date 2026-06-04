@@ -94,4 +94,4 @@ E0716 lists *all* missing fields in one message ("missing fields: `name`, `weigh
 
 ## Deferred to later slices
 
-`match` and exhaustiveness (TY7) — a `record { … } match` arm pattern lands its own field-binding rules. The `or`-surface (TY8) — record literals in a return position are case-2 widening into the declared union, no TY6-specific consideration.
+`match` and exhaustiveness (TY7) — a `record { … } match` arm pattern lands its own field-binding rules. **Record-destructuring (named-payload) match-arm binder typing is still deferred:** TY6 landed the field-lookup machinery (`field_access.rs`) that this binder typing will reuse, but TY7 left a bare binder over a named-payload variant (`Auth { reason }`) typed `Unknown` (see `ck_types/src/payload.rs` and `match_check.rs`); the slice that types these binders has not landed. The `or`-surface (TY8) — record literals in a return position are case-2 widening into the declared union, no TY6-specific consideration.
