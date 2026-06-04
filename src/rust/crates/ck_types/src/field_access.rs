@@ -91,9 +91,14 @@ pub(crate) fn read_field(
             Some(fid) => FieldOutcome::Found(field_type_of_id(fid, field_types)),
             None => FieldOutcome::Missing,
         },
-        Ty::Var(var) => {
-            field_in_bound_traits(*var, field_name, scope, caller_predicates, field_types, interner)
-        }
+        Ty::Var(var) => field_in_bound_traits(
+            *var,
+            field_name,
+            scope,
+            caller_predicates,
+            field_types,
+            interner,
+        ),
         _ => FieldOutcome::Opaque,
     }
 }
@@ -159,7 +164,10 @@ pub(crate) fn trait_contributed_field(
 /// table has no entry (an unsupported type-shape lift — e.g. a generic record's
 /// own type parameter, which records do not yet allocate vars for).
 pub(crate) fn field_type_of_id(field_id: FieldId, field_types: &FieldTypeTable) -> Ty {
-    field_types.type_of(field_id).cloned().unwrap_or(Ty::Unknown)
+    field_types
+        .type_of(field_id)
+        .cloned()
+        .unwrap_or(Ty::Unknown)
 }
 
 /// Resolve `name` against the traits a symbolic `var` is bound to by the

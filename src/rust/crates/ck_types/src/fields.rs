@@ -228,12 +228,21 @@ fn check_one_data(
         // itself satisfy the derived trait, else E0711 at the slot.
         for variant in data.variants() {
             for field in variant.named_payload_fields() {
-                let Some(name_tok) = field.name() else { continue };
+                let Some(name_tok) = field.name() else {
+                    continue;
+                };
                 let ty = lift_type_ref(field.ty(), src, scope, interner, &[]);
                 let label = name_tok.text(src).to_owned();
                 emit_if_underivable(
-                    &ty, &label, name_tok.span, trait_id, &trait_name, trait_tok, coherence,
-                    interner, diagnostics,
+                    &ty,
+                    &label,
+                    name_tok.span,
+                    trait_id,
+                    &trait_name,
+                    trait_tok,
+                    coherence,
+                    interner,
+                    diagnostics,
                 );
             }
             for tref in variant.positional_payload_types() {
@@ -241,7 +250,14 @@ fn check_one_data(
                 let ty = lift_type_ref(Some(tref), src, scope, interner, &[]);
                 let label = crate::check_util::render_ty(&ty, interner);
                 emit_if_underivable(
-                    &ty, &label, span, trait_id, &trait_name, trait_tok, coherence, interner,
+                    &ty,
+                    &label,
+                    span,
+                    trait_id,
+                    &trait_name,
+                    trait_tok,
+                    coherence,
+                    interner,
                     diagnostics,
                 );
             }
@@ -269,7 +285,11 @@ fn emit_if_underivable(
     if matches!(coherence.decide(trait_id, ty, interner), Satisfies::No) {
         let ty_name = crate::check_util::render_ty(ty, interner);
         diagnostics.push(e0711(
-            slot_label, &ty_name, trait_name, slot_span, trait_tok.span,
+            slot_label,
+            &ty_name,
+            trait_name,
+            slot_span,
+            trait_tok.span,
         ));
     }
 }
@@ -362,7 +382,14 @@ fn check_derive_fields(
         };
         let label = interner.resolve(field.name).to_owned();
         emit_if_underivable(
-            &field_ty, &label, field.span, trait_id, &trait_name, trait_tok, coherence, interner,
+            &field_ty,
+            &label,
+            field.span,
+            trait_id,
+            &trait_name,
+            trait_tok,
+            coherence,
+            interner,
             diagnostics,
         );
     }

@@ -1,0 +1,16 @@
+# page: /src/EmptyMatchTerminates.ck
+
+mod EmptyMatchTerminates
+
+fn f(x: Int) -> Int {
+  match x {};
+  x
+}
+
+# trap
+
+E0720: 5, 3
+
+# expected: diagnostics
+
+error[E0720]: unreachable code: a preceding statement terminates the actor's stack, so this never runs [file=/src/EmptyMatchTerminates.ck bytes=64..65]

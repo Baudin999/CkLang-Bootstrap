@@ -1,0 +1,21 @@
+# page: /src/ListMatchMissingEmpty.ck
+
+mod ListMatchMissingEmpty
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+fn head(xs: List<Int, 8>) -> Int {
+  match xs {
+    [first, ..rest] -> 1
+  }
+}
+
+# trap
+
+E0719: 8, 3
+
+# expected: diagnostics
+
+error[E0719]: non-exhaustive match: add an arm for an empty list `[]` [file=/src/ListMatchMissingEmpty.ck bytes=110..149]

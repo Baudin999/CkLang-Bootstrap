@@ -14,7 +14,11 @@ use ck_span::FileId;
 /// The token kinds `src` lexes to (Eof included), the shape `src/tests.rs`'s
 /// `kinds` helper uses.
 fn kinds(src: &str) -> Vec<SyntaxKind> {
-    lex(FileId(0), src).tokens.into_iter().map(|t| t.kind).collect()
+    lex(FileId(0), src)
+        .tokens
+        .into_iter()
+        .map(|t| t.kind)
+        .collect()
 }
 
 #[test]

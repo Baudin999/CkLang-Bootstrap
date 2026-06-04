@@ -334,22 +334,29 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `size` named lowercase parameter filled like any generic argument), so the
 /// dedicated node, its `parse_size_bound` reader, and E0113/E0114 are gone.
 /// New worst case is still `ck_lex/src/syntax_kind.rs` at 798 lines.
-/// Module-prose lexing (2026-06-03): widened from 798 → 805 for the `"""…"""`
-/// module-prose token. Two files grew with genuinely new functionality that
-/// cannot live elsewhere: `ck_lex/src/syntax_kind.rs` gained the `ProseBlock`
-/// variant (the file is the language's token catalogue — its natural growth
-/// direction, as the type-declaration and bounded-collection slices widened it
-/// before), and `ck_lex/src/lib.rs` gained the `scan_prose_block` /
-/// `at_triple_quote` scanner pair (the lexer core, where every literal scanner
-/// lives). Both docs were trimmed to land at the cap. New worst case is
-/// `ck_lex/src/lib.rs` at 805 lines.
-/// Constructor-head resolution (2026-06-03): widened from 805 → 813 for
+/// Widened from 798 → 805 (2026-06-04) as two front-end slices landed together,
+/// each adding genuinely new functionality that cannot live elsewhere:
+///   - TY7 front-end (ai/ai-8178): the `TypeTestExpr` node kind (value-position
+///     `is` / `is not`). A new node kind is the catalogue's natural growth
+///     direction; the operator lowering that grew with it was *split* into
+///     `ck_resolve/src/lower/operators.rs` rather than inflating `lower/mod.rs`,
+///     so only the unavoidable enum growth touches the cap.
+///   - Module-prose lexing (ai/ai-dabc): the `"""…"""` token added the
+///     `ProseBlock` variant to `syntax_kind.rs` and the `scan_prose_block` /
+///     `at_triple_quote` scanner pair to `ck_lex/src/lib.rs` (the lexer core,
+///     where every literal scanner lives).
+///
+/// `syntax_kind.rs` took both growths and `lib.rs` took the scanner, so they
+/// tied at 805 lines.
+///
+/// Constructor-head resolution (2026-06-04): widened from 805 → 813 for
 /// `ck_resolve/src/bodies.rs`, which gained `resolve_record` — the N4 dispatch
 /// arm that resolves a record literal's head type path as a *constructor*
 /// (`Error::OutOfMemory {}`) rather than a value (the qualified-path closure
 /// reconcile exposed this gap). Body-resolution dispatch is the file's natural
 /// home (the path-narrow half lives in `paths.rs::resolve_constructor_path`).
-/// New worst case is `ck_resolve/src/bodies.rs` at 813 lines.
+/// New worst case is `ck_resolve/src/bodies.rs` at 813 lines. Tighten on the
+/// next refactor that shrinks it.
 const MAX_FILE_LOC: usize = 813;
 
 /// Cap on per-function line count (signature line through closing `}`,

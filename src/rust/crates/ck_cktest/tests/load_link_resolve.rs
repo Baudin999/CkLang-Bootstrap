@@ -64,7 +64,10 @@ fn project_with_floor_ref() -> MemFs {
             "mod Project\nconst name: String = \"stdlib\"\nconst deps: List<String> = []\n",
         ),
         ("/std/Memory.ckh", "mod Memory\nfn page_size() -> Int\n"),
-        ("/std/Memory.ck", "mod Memory\nfn page_size() -> Int { 4096 }\n"),
+        (
+            "/std/Memory.ck",
+            "mod Memory\nfn page_size() -> Int { 4096 }\n",
+        ),
     ]
     .into_iter()
     .collect()
@@ -134,7 +137,10 @@ fn resolve_entry(
 #[test]
 fn cross_module_call_resolves_through_a_loaded_project() {
     let (codes, resolutions) = resolve_entry(&project_fs(), None, "Main");
-    assert!(codes.is_empty(), "front-end should be clean, got: {codes:?}");
+    assert!(
+        codes.is_empty(),
+        "front-end should be clean, got: {codes:?}"
+    );
     assert!(
         resolutions
             .iter()
@@ -147,7 +153,8 @@ fn cross_module_call_resolves_through_a_loaded_project() {
 fn injected_stdlib_makes_a_floor_ref_resolve_clean() {
     // L6: with the stdlib root handed to the loader, `Memory` joins the closure
     // and `Memory::page_size()` resolves to the stdlib function handle.
-    let (codes, resolutions) = resolve_entry(&project_with_floor_ref(), Some(Path::new("/std")), "Main");
+    let (codes, resolutions) =
+        resolve_entry(&project_with_floor_ref(), Some(Path::new("/std")), "Main");
     assert!(
         codes.is_empty(),
         "with the stdlib injected the floor ref resolves clean, got: {codes:?}",
@@ -166,7 +173,8 @@ fn without_injection_the_floor_ref_is_e0301() {
     // qualified head resolves to nothing — the E0301 the corpus declares today.
     let (codes, _) = resolve_entry(&project_with_floor_ref(), None, "Main");
     assert_eq!(
-        codes, ["E0301"],
+        codes,
+        ["E0301"],
         "without injection the floor ref is an undeclared name",
     );
 }

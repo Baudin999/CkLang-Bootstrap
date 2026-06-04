@@ -1,0 +1,21 @@
+# page: /src/UnreachableArm.ck
+
+mod UnreachableArm
+
+data Shape { Circle {}, Square {} }
+
+fn area(s: Shape) -> Int {
+  match s {
+    Shape::Circle -> 1
+    Shape::Square -> 2
+    _ -> 0
+  }
+}
+
+# trap
+
+E0721: 9, 5
+
+# expected: diagnostics
+
+error[E0721]: unreachable match arm — a preceding arm already covers every value this pattern matches [file=/src/UnreachableArm.ck bytes=146..147]

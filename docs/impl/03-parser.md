@@ -77,7 +77,7 @@ Productions:
 - **ParenExpr**: `( Expr )`.
 - **CallExpr**: `Callee ArgList` where `ArgList = ( Expr (, Expr)* ,? )`. The argument list is wrapped in its own `ArgList` node so the AST's `args()` accessor has one span to point at.
 - **MemberExpr**: `Receiver . Ident`. Field access in value position; the four-symbol rule (`.` is value access; `::` is path-into-types) is enforced at the lex/parse boundary by `.` taking only an Ident on the right.
-- **UnaryExpr**: prefix `-` only. Applies to any expression to its right with right-binding-power 60. No unary `+`. `not` is a boolean keyword and lives in the deferred boolean algebra (see below).
+- **UnaryExpr**: prefix `-` (numeric negation, right-binding-power 60) and prefix `not` (type-algebra logical negation, right-binding-power 7 — see the [boolean-keyword algebra](#boolean-keyword-algebra-value-position-precedence-locked-2026-06-03)). No unary `+`.
 - **BinaryExpr**: see precedence table.
 
 Deferred to later slices: the boolean-keyword algebra. (`for`/`match` landed in slices 14/16; lambdas in slice 17; list literals in slice 18; record literals in slice 19; indexing in slice 20; `if`/`else` in slice 21; `while` in slice 22; range in slice 23; turbofish in slice 24.)
@@ -165,14 +165,23 @@ Tighter binding at the top. Binding-power pairs are `(left, right)`; left-associ
 | range       | `..` `..=`           | left          | (35, 36)           |
 | comparison  | `<` `<=` `>` `>=`    | left          | (30, 31)           |
 | equality    | `==` `!=`            | left          | (20, 21)           |
+| `with`      | `with` (override / projection) | left | (10, 11)           |
+| type-test   | `is` `is not`        | non-assoc     | left = 8           |
+| logical not | `not` (prefix)       | right         | right = 7          |
+| logical and | `and`                | left          | (6, 7)             |
+| logical or  | `or`                 | left          | (4, 5)             |
 
 `%` is included at multiplicative level by standard convention. Comparison and equality are left-associative in v0; chained-comparison detection (`a < b < c`) is a semantic concern for the type/flow stage, not the parser. The range tier sits between add/sub and comparison so `a + 1 .. b * 2` reads as `(a + 1) .. (b * 2)` (range looser than arithmetic) and `a..b < c..d` reads as `(a..b) < (c..d)` (range tighter than comparison); chained-range detection (`a..b..c`) is the same kind of semantic concern as chained comparison — locked 2026-05-22.
 
-### Boolean-keyword algebra: parens required
+### Boolean-keyword algebra: value-position precedence (locked 2026-06-03)
 
-`and`, `or`, `not`, `is`, `is not` are **not** in the slice-10 Pratt table. Their precedence relative to arithmetic, comparison, and to each other is not yet enumerated in `../syntax.md`. Until it lands, any occurrence of one of these tokens in an expression context — binary or prefix — emits **E0047** and stops the expression: the parser does not consume the operator (or operands following it) under a binary or unary node. Wrapping the boolean-keyword construct in parentheses does **not** suppress the diagnostic, because the precedence inside the parens is equally undecided. When the design lands, E0047 goes away and the Pratt table extends.
+`and`, `or`, `not`, `is`, `is not` are the **type-algebra** operators ([../syntax.md#boolean-operators-type-algebra-vs-value-algebra](../syntax.md#boolean-operators-type-algebra-vs-value-algebra)). In value position they produce a `Bool` and occupy the loosest tier of the Pratt table above (looser than `with`), with the precedence locked in [../syntax.md#value-position-precedence-locked-2026-06-03](../syntax.md#value-position-precedence-locked-2026-06-03). E0047 is **retired** — the parser commits to these productions:
 
-This is the parser making an implementation choice (refuse to commit) that defers a design question (what the precedence is) without locking either direction.
+- **`is` / `is not`** wraps `(LHS, is, [not,] TypeExpr)` in a [`TypeTestExpr`](#expression-parsing) node at left-binding-power 8. The left operand is whatever the Pratt loop already folded; the right operand is **one** type parsed by `parse_type_expr_single` (no `or`-union fold — a top-level `or` after the type is the value-position logical `or`, not a union continuation). The optional `not` immediately after `is` is consumed into the same node (the lexer keeps `is`/`not` as two tokens).
+- **`and` / `or`** are ordinary left-associative infix `BinaryExpr`s at `(6, 7)` / `(4, 5)`, reusing the slice-10 binary mechanics and the `bin_op_of_token` map (HIR `BinOp::And` / `BinOp::Or`).
+- **`not`** is a prefix `UnaryExpr` at right-binding-power 7 (HIR `UnOp::Not`), parsed in `parse_primary` exactly like prefix `-`, recursing `parse_expr(7)` so it binds tighter than `and`/`or` and looser than `is`.
+
+The value-algebra logical operators `&&` / `||` are not yet in the grammar at all (no token, no production) and land with their own precedence later; this slice settles only the type-algebra spelling, which is what the [TY7 narrowing recognizer](type-system/TY7-exhaustive-match-and-narrowing.md) consumes from `Assert::guard`.
 
 ### Path expressions vs turbofish
 
@@ -348,7 +357,7 @@ TypePath  ::= Ident (:: Ident)*
 
 **Size bounds.** A bounded collection carries its maximum size as an ordinary **type-level argument** inside the generic list — `List<Int, 12>`, `Map<String, Int, 100>`, `String<256>`, `Buffer<u8, 4096>` (per [../types.md · Collections carry a maximum size](../types.md#collections-carry-a-maximum-size)). The size is the `size` [named lowercase parameter](../types.md#how-the-bound-is-enforced--named-lowercase-parameter) filled positionally, like any generic argument; `parse_generic_args` accepts an `IntLit` (and `StringLit` / `_`) as a bare type-level-value token. There is **no** separate bound syntax — the earlier `( IntLit )` suffix (`List<Int>(12)`) and its `SizeBound` node were retired 2026-05-29 in favour of this uniform form. The slot accepts a single `IntLit` only — *"the compiler accepts only literal size arguments today"*; const-parameterised sizes ([../open-questions.md](../open-questions.md)) and size arithmetic are deferred. The rule that *every collection type carries a bound* (and a non-collection cannot) is a type-system concern (`E07xx`), not the parser's.
 
-`or` is the **only** boolean keyword that produces a type ([../syntax.md#boolean-operators-type-algebra-vs-value-algebra](../syntax.md#boolean-operators-type-algebra-vs-value-algebra): *"In type position, only `or` produces a type (a union); `and` is constraint-only"*). The fold is **greedy and lookahead-free** because in every type position a following `or` can only continue the union — a return type stops at `effect` / `{` / `where`, a param at `,` / `)`, a generic arg at `,` / `>`, a `const` / state field at `=` — none of which is `or`. There is therefore no value-vs-type `or` ambiguity to resolve in type position (the value-level `or` lives on the separate expression path, where it still emits E0047 until its precedence is enumerated). `and` / `not` / `is` / `is not` never enter type position; constraints (`where T is not List<_>`) are a later constraint-clause concern.
+`or` is the **only** boolean keyword that produces a type ([../syntax.md#boolean-operators-type-algebra-vs-value-algebra](../syntax.md#boolean-operators-type-algebra-vs-value-algebra): *"In type position, only `or` produces a type (a union); `and` is constraint-only"*). The fold is **greedy and lookahead-free** because in every type position a following `or` can only continue the union — a return type stops at `effect` / `{` / `where`, a param at `,` / `)`, a generic arg at `,` / `>`, a `const` / state field at `=` — none of which is `or`. There is therefore no value-vs-type `or` ambiguity to resolve in type position (the value-level `or` lives on the separate expression path, where it is the loosest-tier logical connective — see the [boolean-keyword algebra](#boolean-keyword-algebra-value-position-precedence-locked-2026-06-03)). The one interaction point is the right side of a value-position `is`: it is parsed by `parse_type_expr_single` (not `parse_type_expr`), so a trailing `or` there is the value-level connective, never a union continuation — `x is Cat or x is Dog` is two tests joined by `or`, and `x is (Cat or Dog)` is the parenthesized union form. `and` / `not` / `is` / `is not` never enter type position; constraints (`where T is not List<_>`) are a later constraint-clause concern.
 
 A union inside a generic argument (`List<Task or TaskErr>`, `Map<String or EmptyString, Int>`) parses for free: the member fold stops at the arg-list `,` / `>`, so `parse_generic_args`' separator logic is untouched.
 

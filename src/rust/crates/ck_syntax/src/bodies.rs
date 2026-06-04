@@ -525,6 +525,37 @@ impl<'a> WithExpr<'a> {
     }
 }
 
+/// A value-position type test (`TypeTestExpr`): `value is Type` /
+/// `value is not Type`. `TY7` reads the type + negation for narrowing.
+#[derive(Debug, Clone, Copy)]
+pub struct TypeTestExpr<'a>(&'a SyntaxNode);
+
+impl<'a> TypeTestExpr<'a> {
+    /// View `node` as a type test, or `None` for a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::TypeTestExpr).then_some(Self(node))
+    }
+
+    /// The tested value — the first child node that is not the type operand.
+    #[must_use]
+    pub fn value(&self) -> Option<&'a SyntaxNode> {
+        child_nodes(self.0).find(|n| TypeRef::from_node(n).is_none())
+    }
+
+    /// The asserted type — the [`TypeRef`] child after `is` (`is not`).
+    #[must_use]
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        child_nodes(self.0).find_map(TypeRef::from_node)
+    }
+
+    /// `true` for the `is not` form (a `Not` token follows the `Is`).
+    #[must_use]
+    pub fn is_negated(&self) -> bool {
+        has_token(self.0, SyntaxKind::Not)
+    }
+}
+
 /// A `(params) => body` lambda literal.
 #[derive(Debug, Clone, Copy)]
 pub struct LambdaExpr<'a>(&'a SyntaxNode);

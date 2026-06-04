@@ -1,0 +1,19 @@
+# page: /src/MatchMissingVariant.ck
+
+mod MatchMissingVariant
+
+data Shape { Circle {}, Square {} }
+
+fn area(s: Shape) -> Int {
+  match s {
+    Shape::Circle -> 1
+  }
+}
+
+# trap
+
+E0719: 6, 3
+
+# expected: diagnostics
+
+error[E0719]: non-exhaustive match: add an arm for `Shape::Square` [file=/src/MatchMissingVariant.ck bytes=91..127]

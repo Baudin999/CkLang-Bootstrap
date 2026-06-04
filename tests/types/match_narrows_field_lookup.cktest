@@ -1,0 +1,22 @@
+# page: /src/MatchNarrowsFieldLookup.ck
+
+mod MatchNarrowsFieldLookup
+
+record Cat { name: String }
+
+record Dog { name: String }
+
+fn speak(animal: Cat or Dog) -> String {
+  match animal {
+    c: Cat -> c.bark
+    d: Dog -> d.name
+  }
+}
+
+# trap
+
+E0718: 9, 14
+
+# expected: diagnostics
+
+error[E0718]: no field `bark` on type `Cat` [file=/src/MatchNarrowsFieldLookup.ck bytes=158..165]
