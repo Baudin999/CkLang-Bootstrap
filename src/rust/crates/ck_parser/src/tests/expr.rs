@@ -266,39 +266,152 @@ fn percent_is_multiplicative() {
     assert!(token_kinds(inner).contains(&SyntaxKind::Percent));
 }
 
-// -- Boolean-keyword E0047 -------------------------------------------
+// -- Type-algebra value-position operators (locked 2026-06-03) -------
+//
+// `and` / `or` / `not` / `is` / `is not` parse cleanly now; E0047 is
+// retired. See `docs/impl/03-parser.md#boolean-keyword-algebra-value-position-precedence-locked-2026-06-03`.
 
 #[test]
-fn bool_kw_and_emits_e0047() {
+fn logical_and_parses_as_binary_expr() {
     let out = parse_expr_str("a and b");
-    assert!(codes(&out).contains(&"E0047"), "codes={:?}", codes(&out));
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let expr = first_expr_child(&out);
+    assert_eq!(expr.kind, SyntaxKind::BinaryExpr);
+    assert!(token_kinds(expr).contains(&SyntaxKind::And));
 }
 
 #[test]
-fn bool_kw_or_emits_e0047() {
+fn logical_or_parses_as_binary_expr() {
     let out = parse_expr_str("a or b");
-    assert!(codes(&out).contains(&"E0047"));
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let expr = first_expr_child(&out);
+    assert_eq!(expr.kind, SyntaxKind::BinaryExpr);
+    assert!(token_kinds(expr).contains(&SyntaxKind::Or));
 }
 
 #[test]
-fn bool_kw_is_emits_e0047() {
+fn type_test_is_parses_as_type_test_expr() {
     let out = parse_expr_str("a is String");
-    assert!(codes(&out).contains(&"E0047"));
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let expr = first_expr_child(&out);
+    assert_eq!(expr.kind, SyntaxKind::TypeTestExpr);
+    // The right operand is a single `TypeExpr`, not a value expression.
+    assert!(find_first(expr, SyntaxKind::TypeExpr).is_some());
+    // No `not` token on the affirmative form.
+    assert!(!token_kinds(expr).contains(&SyntaxKind::Not));
 }
 
 #[test]
-fn bool_kw_inside_parens_still_emits_e0047() {
-    // The parens-required diagnostic is about *precedence being
-    // undecided*, not about syntactic grouping. Wrapping in parens
-    // does not suppress it.
-    let out = parse_expr_str("(a and b)");
-    assert!(codes(&out).contains(&"E0047"));
+fn type_test_is_not_carries_the_not_token() {
+    let out = parse_expr_str("a is not String");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let expr = first_expr_child(&out);
+    assert_eq!(expr.kind, SyntaxKind::TypeTestExpr);
+    assert!(token_kinds(expr).contains(&SyntaxKind::Not));
+    assert!(token_kinds(expr).contains(&SyntaxKind::Is));
 }
 
 #[test]
-fn bool_kw_not_in_prefix_emits_e0047() {
+fn prefix_not_parses_as_unary_expr() {
     let out = parse_expr_str("not x");
-    assert!(codes(&out).contains(&"E0047"));
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let expr = first_expr_child(&out);
+    assert_eq!(expr.kind, SyntaxKind::UnaryExpr);
+    assert!(token_kinds(expr).contains(&SyntaxKind::Not));
+}
+
+#[test]
+fn type_algebra_works_inside_parens() {
+    let out = parse_expr_str("(a and b)");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let paren = first_expr_child(&out);
+    assert_eq!(paren.kind, SyntaxKind::ParenExpr);
+    assert!(find_first(paren, SyntaxKind::BinaryExpr).is_some());
+}
+
+#[test]
+fn is_binds_tighter_than_and() {
+    // `x is Int and y is Dog` => BinaryExpr(And) over two TypeTestExprs.
+    let out = parse_expr_str("x is Int and y is Dog");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let expr = first_expr_child(&out);
+    assert_eq!(expr.kind, SyntaxKind::BinaryExpr);
+    assert!(token_kinds(expr).contains(&SyntaxKind::And));
+    let tests: usize = expr
+        .children
+        .iter()
+        .filter(
+            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::TypeTestExpr),
+        )
+        .count();
+    assert_eq!(tests, 2, "both operands are type tests");
+}
+
+#[test]
+fn and_binds_tighter_than_or() {
+    // `a and b or c` => BinaryExpr(Or) whose left is BinaryExpr(And).
+    let out = parse_expr_str("a and b or c");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let outer = first_expr_child(&out);
+    assert_eq!(outer.kind, SyntaxKind::BinaryExpr);
+    assert!(token_kinds(outer).contains(&SyntaxKind::Or));
+    let inner = direct_child(outer, SyntaxKind::BinaryExpr).expect("inner BinaryExpr");
+    assert!(token_kinds(inner).contains(&SyntaxKind::And));
+}
+
+#[test]
+fn not_binds_tighter_than_and() {
+    // `not a and b` => BinaryExpr(And) whose left is UnaryExpr(not a).
+    let out = parse_expr_str("not a and b");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let outer = first_expr_child(&out);
+    assert_eq!(outer.kind, SyntaxKind::BinaryExpr);
+    assert!(token_kinds(outer).contains(&SyntaxKind::And));
+    assert!(direct_child(outer, SyntaxKind::UnaryExpr).is_some());
+}
+
+#[test]
+fn not_binds_looser_than_is() {
+    // `not x is Int` => UnaryExpr(not (x is Int)): the TypeTestExpr is
+    // nested under the prefix `not`, not a sibling.
+    let out = parse_expr_str("not x is Int");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let outer = first_expr_child(&out);
+    assert_eq!(outer.kind, SyntaxKind::UnaryExpr);
+    assert!(direct_child(outer, SyntaxKind::TypeTestExpr).is_some());
+}
+
+#[test]
+fn type_test_left_operand_absorbs_with() {
+    // `q with p is Admin` => TypeTestExpr whose left operand is a WithExpr
+    // (the test tier is looser than `with`).
+    let out = parse_expr_str("q with p is Admin");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let expr = first_expr_child(&out);
+    assert_eq!(expr.kind, SyntaxKind::TypeTestExpr);
+    assert!(direct_child(expr, SyntaxKind::WithExpr).is_some());
+}
+
+#[test]
+fn or_after_is_joins_two_tests_not_a_union() {
+    // `x is Cat or x is Dog` => BinaryExpr(Or) over two TypeTestExprs —
+    // the `or` is the value-level connective, not a `Cat or Dog` union on
+    // the right of one `is`.
+    let out = parse_expr_str("x is Cat or x is Dog");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let expr = first_expr_child(&out);
+    assert_eq!(expr.kind, SyntaxKind::BinaryExpr);
+    assert!(token_kinds(expr).contains(&SyntaxKind::Or));
+    let tests: usize = expr
+        .children
+        .iter()
+        .filter(
+            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::TypeTestExpr),
+        )
+        .count();
+    assert_eq!(tests, 2);
+    // No UnionType anywhere — the type RHS of each `is` is a single type.
+    assert!(find_first(expr, SyntaxKind::UnionType).is_none());
 }
 
 // -- Error productions ------------------------------------------------

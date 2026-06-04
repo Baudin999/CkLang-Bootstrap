@@ -188,7 +188,8 @@ pub fn build_trait_methods<'a>(
                 // `Unknown`; the resolver substitutes the chosen impl's type
                 // arguments positionally. The first is the primary (receiver-
                 // binding / E0730) parameter.
-                let generic_params = trait_type_params(trait_decl, page.src, interner, &mut next_var);
+                let generic_params =
+                    trait_type_params(trait_decl, page.src, interner, &mut next_var);
                 let generics: &[GenericParam] = generic_params.as_slice();
                 let type_param_vars: Vec<TypeVarId> =
                     generic_params.iter().map(|p| p.var).collect();
@@ -246,9 +247,9 @@ fn lift_method(
     let mut params: Vec<Ty> = Vec::new();
     let mut param_idents: Vec<ParamIdent> = Vec::new();
     for p in method.params() {
-        let (text, span) = p
-            .name()
-            .map_or((String::new(), name_tok.span), |n| (n.text(src).to_owned(), n.span));
+        let (text, span) = p.name().map_or((String::new(), name_tok.span), |n| {
+            (n.text(src).to_owned(), n.span)
+        });
         param_idents.push(ParamIdent { text, span });
         params.push(lift_type_ref(p.ty(), src, scope, interner, generics));
     }
@@ -602,9 +603,7 @@ mod tests {
         };
 
         // `fn one(t: T)` — final param is the bare `T`: legal, no E0730.
-        assert!(
-            check_receiver_position(&[Ty::Var(primary)], &idents(1), Some(primary)).is_none()
-        );
+        assert!(check_receiver_position(&[Ty::Var(primary)], &idents(1), Some(primary)).is_none());
         // `fn four(t: T, s: String, v: T)` — final param is bare `T`, so the
         // leading `t: T` is a free argument, not a misplaced receiver: legal.
         let four = vec![Ty::Var(primary), Ty::String, Ty::Var(primary)];

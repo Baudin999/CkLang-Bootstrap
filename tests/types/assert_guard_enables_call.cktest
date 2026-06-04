@@ -1,0 +1,20 @@
+# page: /src/AssertGuardEnablesCall.ck
+
+mod AssertGuardEnablesCall
+
+record Cat { name: String }
+
+record Dog { name: String }
+
+fn pet(c: Cat) -> String {
+  c.name
+}
+
+fn describe(animal: Cat or Dog) -> String {
+  Assert::guard(animal is Cat);
+  pet(animal)
+}
+
+# expected: diagnostics
+
+(none)

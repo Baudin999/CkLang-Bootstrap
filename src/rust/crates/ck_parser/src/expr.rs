@@ -40,11 +40,14 @@
 //! block (`{ { 1 } }`) and a `fn` body share one production and one CST
 //! shape — exactly the uniformity the four-symbol grammar asks for.
 //!
-//! Boolean-keyword operators (`and`, `or`, `not`, `is`, `is not`) are
-//! intentionally **not** part of the table: their precedence relative to
-//! arithmetic, comparison, and themselves is undecided in syntax.md, so the
-//! parser emits E0047 on sight and bails out of the expression rather than
-//! commit to a precedence the design hasn't locked.
+//! The type-algebra operators (`and`, `or`, `not`, `is`, `is not`) occupy
+//! the loosest tier of the table (looser than `with`), locked 2026-06-03 in
+//! `docs/impl/03-parser.md#boolean-keyword-algebra-value-position-precedence-locked-2026-06-03`:
+//! `is` / `is not` fold a [`SyntaxKind::TypeTestExpr`] (left = 8; the right
+//! operand is a single type, not a value expression); `and` / `or` are
+//! ordinary infix [`SyntaxKind::BinaryExpr`]s at `(6, 7)` / `(4, 5)`; `not`
+//! is a prefix [`SyntaxKind::UnaryExpr`] at right-binding-power 7. The
+//! value-algebra `&&` / `||` are not yet in the grammar.
 //!
 //! Productions live in their own file so `lib.rs` stays under the
 //! architectural per-file line cap (R3). The shared cursor / builder /
@@ -130,14 +133,26 @@ impl Parser {
         self.parse_postfix_loop(cp);
         loop {
             let op = self.current();
-            if is_bool_keyword_op(op) {
-                let span = self.cursor_span();
-                self.diagnostics.push(Diagnostic::error(
-                    "E0047",
-                    "boolean-keyword operator requires parentheses (precedence not yet decided)",
-                    span,
-                ));
-                break;
+            // `is` / `is not` — a value-position type test (docs/syntax.md ·
+            // value-position precedence). Left-binding-power 8 (looser than
+            // every value operator incl. `with`); the right operand is a
+            // single type, parsed by `parse_type_expr_single`, so a trailing
+            // `or` stays the value-level logical connective rather than a
+            // union continuation. The optional `not` after `is` folds into
+            // the same `TypeTestExpr`.
+            if op == SyntaxKind::Is {
+                if TYPE_TEST_BP < min_bp {
+                    break;
+                }
+                self.builder.start_node_at(cp, SyntaxKind::TypeTestExpr);
+                self.bump(); // consume `is`
+                if self.at(SyntaxKind::Not) {
+                    self.bump(); // consume the `not` of `is not`
+                }
+                self.parse_type_expr_single();
+                self.builder.finish_node();
+                self.parse_postfix_loop(cp);
+                continue;
             }
             // `with` — record copy-override / projection (docs/records.md).
             // A low-precedence left-associative infix: the left operand is
@@ -233,23 +248,13 @@ impl Parser {
             SyntaxKind::Match => self.parse_match_expr(),
             SyntaxKind::If => self.parse_if_expr(),
             SyntaxKind::While => self.parse_while_expr(),
-            SyntaxKind::Minus => self.parse_unary_expr(),
-            SyntaxKind::Not => {
-                // Boolean keyword in prefix position — precedence
-                // undecided. Emit E0047, consume the `not` under an
-                // Error node so the checkpoint has a child and we make
-                // progress, and continue. The follow-up token (if any
-                // primary) parses as a sibling under the outer frame.
-                let span = self.cursor_span();
-                self.diagnostics.push(Diagnostic::error(
-                    "E0047",
-                    "boolean-keyword operator requires parentheses (precedence not yet decided)",
-                    span,
-                ));
-                self.builder.start_node(SyntaxKind::Error);
-                self.bump();
-                self.builder.finish_node();
-            }
+            // Prefix `-` (numeric negation, right-bp 60) and prefix `not`
+            // (type-algebra logical negation, right-bp 7). Both wrap a
+            // `UnaryExpr`; the right-binding-power differs so `not` binds
+            // looser than `is` and tighter than `and` / `or` per the
+            // value-position precedence (docs/syntax.md).
+            SyntaxKind::Minus => self.parse_unary_expr(NEG_BP),
+            SyntaxKind::Not => self.parse_unary_expr(NOT_BP),
             _ => {
                 let span = self.cursor_span();
                 self.diagnostics
@@ -379,13 +384,16 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    fn parse_unary_expr(&mut self) {
-        // Right-binding power 60 — see the table in 03-parser.md. The
-        // `-` token covers numeric negation only; boolean `not` is
-        // handled separately under E0047 until precedence lands.
+    /// Prefix unary: `-` (numeric, `right_bp` = [`NEG_BP`]) or `not`
+    /// (type-algebra logical, `right_bp` = [`NOT_BP`]). The caller has
+    /// verified the leading token; the right-binding-power fixes how much
+    /// the operand greedily captures — `not x is Int` reads as
+    /// `not (x is Int)` because [`NOT_BP`] (7) is below the type-test tier
+    /// (8) but above `and` / `or`.
+    fn parse_unary_expr(&mut self, right_bp: u8) {
         self.builder.start_node(SyntaxKind::UnaryExpr);
-        self.bump(); // consume `-`
-        self.parse_expr(60);
+        self.bump(); // consume `-` or `not`
+        self.parse_expr(right_bp);
         self.builder.finish_node();
     }
 
@@ -570,9 +578,27 @@ const fn infix_binding_power(kind: SyntaxKind) -> Option<(u8, u8)> {
             (30, 31)
         }
         SyntaxKind::EqEq | SyntaxKind::BangEq => (20, 21),
+        // Type-algebra logical connectives (value position), looser than
+        // `with` (10, 11): `and` tighter than `or`, both left-associative.
+        // Locked 2026-06-03 (docs/impl/03-parser.md).
+        SyntaxKind::And => (6, 7),
+        SyntaxKind::Or => (4, 5),
         _ => return None,
     })
 }
+
+/// Right-binding-power of prefix `-` (numeric negation).
+const NEG_BP: u8 = 60;
+/// Right-binding-power of prefix `not` (type-algebra logical negation) —
+/// below the `is` type-test tier ([`TYPE_TEST_BP`] = 8) so `not x is Int`
+/// reads as `not (x is Int)`, and above `and` / `or` so `not x and y`
+/// reads as `(not x) and y`.
+const NOT_BP: u8 = 7;
+/// Left-binding-power of the `is` / `is not` type test. Looser than every
+/// value operator (`with` is `(10, 11)`) so the test's left operand is the
+/// whole preceding value expression; the test takes no right-binding-power
+/// because its right operand is a type, not a value (no Pratt recursion).
+const TYPE_TEST_BP: u8 = 8;
 
 /// Node kind to wrap an infix operator's `(LHS, op, RHS)` triple under.
 /// Slice 10 lands every binary as [`SyntaxKind::BinaryExpr`]; slice 23
@@ -586,12 +612,4 @@ const fn infix_node_kind(kind: SyntaxKind) -> SyntaxKind {
         SyntaxKind::DotDot | SyntaxKind::DotDotEq => SyntaxKind::RangeExpr,
         _ => SyntaxKind::BinaryExpr,
     }
-}
-
-/// True iff `kind` is one of the boolean keywords whose precedence is
-/// still undecided in `syntax.md`. The parser emits E0047 and bails on
-/// sight; `is not` is detected via the leading `Is` token (the lexer
-/// keeps them as two separate tokens — see `ck_lex::keyword_lookup`).
-const fn is_bool_keyword_op(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::And | SyntaxKind::Or | SyntaxKind::Is)
 }

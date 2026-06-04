@@ -360,7 +360,13 @@ pub fn e0716(record: &str, field: &str, primary: Span, field_decl: Span) -> Diag
 /// and the specific field; secondary "field declared here" on the target's
 /// field declaration (`TY6`).
 #[must_use]
-pub fn e0717(target: &str, source: &str, field: &str, primary: Span, field_decl: Span) -> Diagnostic {
+pub fn e0717(
+    target: &str,
+    source: &str,
+    field: &str,
+    primary: Span,
+    field_decl: Span,
+) -> Diagnostic {
     Diagnostic::error(
         "E0717",
         format!(
@@ -402,6 +408,59 @@ pub fn e0726(primary: Span) -> Diagnostic {
         "E0726",
         "an anonymous record `{ … }` has no type of its own — it is valid only on the right \
          of `with`; name a record type (`R { … }`) or project with `Target { … } with source`"
+            .to_owned(),
+        primary,
+    )
+}
+
+/// **E0719** — a `match` is **non-exhaustive**: the scrutinee's closed tag set
+/// has members no arm covers. Synthesis-only case analysis must be total over a
+/// closed `data` union (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`);
+/// the message names each missing tag in display form so the AI can paste the
+/// arm it must add. Single span on the `match` expression.
+#[must_use]
+pub fn e0719(missing: &[Ty], primary: Span, interner: &Interner) -> Diagnostic {
+    let names: Vec<String> = missing
+        .iter()
+        .map(|t| format!("`{}`", render_ty(t, interner)))
+        .collect();
+    Diagnostic::error(
+        "E0719",
+        format!(
+            "non-exhaustive match: add an arm for {missing}",
+            missing = names.join(", "),
+        ),
+        primary,
+    )
+}
+
+/// **E0719** for a **list** scrutinee: the structural (empty / cons) coverage is
+/// incomplete. The same code as the union form — a `match` whose case analysis
+/// is not total — but the missing case is a list *shape* rather than a tag, so
+/// the message names that shape (`an empty list`, `a list of 1 element`, `a list
+/// of 4 or more elements`) for the AI to paste an arm. The Maranget analysis is
+/// over the cons-and-empty constructors only
+/// (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`). Single span
+/// on the `match` expression.
+#[must_use]
+pub fn e0719_list(missing_case: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0719",
+        format!("non-exhaustive match: add an arm for {missing_case}"),
+        primary,
+    )
+}
+
+/// **E0721** — an **unreachable match arm**: every value the arm's pattern can
+/// match is already covered by a preceding arm (a duplicate tag, or a wildcard
+/// `_` after the union's tags are all covered — "using `_` while you cover all
+/// variants is a bad smell", locked 2026-05-28). Per the no-warnings principle
+/// this is a hard error, not a lint. Single span on the offending arm's pattern.
+#[must_use]
+pub fn e0721(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0721",
+        "unreachable match arm — a preceding arm already covers every value this pattern matches"
             .to_owned(),
         primary,
     )
@@ -453,9 +512,9 @@ pub fn e0728(method: &str, recv_ty: &Ty, primary: Span, interner: &Interner) -> 
 pub fn e0729(method: &str, candidate_traits: &[String], primary: Span) -> Diagnostic {
     let candidates = candidate_traits.join(", ");
     // Name the canonical form for the first candidate as the worked remedy.
-    let remedy = candidate_traits
-        .first()
-        .map_or_else(String::new, |first| format!(" — write `{first}::{method}(…)` to choose"));
+    let remedy = candidate_traits.first().map_or_else(String::new, |first| {
+        format!(" — write `{first}::{method}(…)` to choose")
+    });
     Diagnostic::error(
         "E0729",
         format!("method `{method}` is ambiguous: declared by {candidates}{remedy}"),
@@ -475,6 +534,28 @@ pub fn e0720(method: &str, primary: Span) -> Diagnostic {
         format!(
             "method call `{method}` on an expression that terminates the actor's stack is dead code"
         ),
+        primary,
+    )
+}
+
+/// **E0720** — the **block-statement** sweep half: a statement (or a block's
+/// tail) that control provably cannot reach. A preceding statement put the
+/// branch into the [stack-termination](../../../../docs/impl/type-system/type-representation.md#the-ty-representation)
+/// state — its expression synthesized to `Nothing` (a future `Panic::raise`, an
+/// empty `match`), or an `Assert::guard` narrowed a local to `Nothing` (its
+/// predicate is unsatisfiable, the locked negative-residual rule in
+/// [TY7](../../../../docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md)).
+/// `Nothing` is [`assignable`](crate::assignable) to anything, so no type
+/// mismatch competes — E0720 is the only signal. Single span on the dead
+/// statement / tail. Shares the code with the [TY5](../../../../docs/impl/type-system/TY5-method-call-sugar.md)
+/// method-on-`Nothing` form (both are dead-code-after-`Nothing`).
+#[must_use]
+pub fn e0720_dead_stmt(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0720",
+        "unreachable code: a preceding statement terminates the actor's stack, \
+         so this never runs"
+            .to_owned(),
         primary,
     )
 }

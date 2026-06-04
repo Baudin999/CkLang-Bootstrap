@@ -60,10 +60,10 @@ pub enum Lit {
     Bool,
 }
 
-/// A binary operator. Arithmetic and comparison only at slice R1 — `&&` / `||`
-/// are deferred until the parser commits to a precedence for the `and` / `or`
-/// keywords (today the parser still emits `E0047` on either; see
-/// `docs/impl/runtime/R1-executor-core.md` for the deferral note).
+/// A binary operator: the arithmetic / comparison set plus the type-algebra
+/// logical connectives `and` / `or` (value position, locked 2026-06-03 —
+/// `docs/impl/03-parser.md`). The value-algebra `&&` / `||` are a separate,
+/// not-yet-grammared spelling and are **not** these variants.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BinOp {
     Add,
@@ -77,14 +77,19 @@ pub enum BinOp {
     Le,
     Gt,
     Ge,
+    /// Type-algebra logical conjunction (`P and Q`).
+    And,
+    /// Type-algebra logical disjunction (`P or Q`).
+    Or,
 }
 
-/// A prefix unary operator. Only numeric negation today — the boolean `not`
-/// shares the deferral above (the parser emits `E0047` on `not` until
-/// precedence lands).
+/// A prefix unary operator: numeric negation (`-`) and type-algebra logical
+/// negation (`not`, value position — locked 2026-06-03).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UnOp {
     Neg,
+    /// Type-algebra logical negation (`not P`).
+    Not,
 }
 
 /// One lowered expression node: its [`ExprKind`] and its source [`Span`] (the
@@ -210,9 +215,113 @@ pub enum ExprKind {
         /// The trailing value expression, if any.
         tail: Option<ExprId>,
     },
+    /// `match scrutinee { arm* }` — the closed-set case analysis (`TY7`). The
+    /// scrutinee is synthesized in the enclosing scope; each [`Arm`] opens a
+    /// fresh scope (its pattern's binders) covering the guard and the body. The
+    /// type stage synthesizes the scrutinee, types every arm body, asserts the
+    /// match is **exhaustive** over the scrutinee's closed tag set (E0719) and
+    /// no arm is unreachable (E0721), and types the match to the union of its
+    /// arm bodies.
+    Match {
+        /// The scrutinee expression.
+        scrutinee: ExprId,
+        /// The match arms, in source order.
+        arms: Vec<Arm>,
+    },
+    /// `value is Type` / `value is not Type` — a value-position **type test**
+    /// (`TY7`). Synthesizes to `Bool`. The asserted type is **not** carried in
+    /// the node: the type stage reads it off the CST `TypeTestExpr` node at
+    /// this expression's span (the manifest-read discipline a type-assert
+    /// pattern and the turbofish reader use), so the node holds only the tested
+    /// value and whether the test is negated. The flow-narrowing recognizer
+    /// consumes this shape from an `Assert::guard` continuation
+    /// (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`).
+    TypeTest {
+        /// The tested value expression (the left operand).
+        value: ExprId,
+        /// `true` for the `is not` form — the recognizer narrows to the
+        /// residual after removing the type rather than to the type.
+        negated: bool,
+    },
     /// A surface form not yet lowered. Still spanned, so the projection holds
     /// and nothing is silently dropped; a later slice replaces it.
     Unsupported,
+}
+
+/// One `pattern when guard? -> body` arm of a [`ExprKind::Match`]. The
+/// pattern's binders are in scope across `guard` and `body`; a guarded arm
+/// (`guard.is_some()`) does **not** count toward exhaustive coverage — the
+/// guard may fail at runtime — so it can never be the sole arm covering a tag
+/// (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Arm {
+    /// The arm's pattern.
+    pub pattern: Pattern,
+    /// The optional `when` guard expression (a runtime filter, not a static
+    /// guarantee — it never narrows, mirroring soft asserts).
+    pub guard: Option<ExprId>,
+    /// The arm's body expression.
+    pub body: ExprId,
+}
+
+/// One lowered match-arm pattern: its [`PatternKind`] and its source [`Span`]
+/// (the projection — never absent; the type stage reads the CST node at this
+/// span to recover a type-assertion's `: Type` or a variant head's path,
+/// exactly as the turbofish and `let`-annotation readers do).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Pattern {
+    /// The shape of the pattern.
+    pub kind: PatternKind,
+    /// The source span.
+    pub span: Span,
+}
+
+/// The shape of a lowered match-arm pattern. Only the forms `TY7` types are
+/// distinguished; the asserted type of a [`TypeAssert`](PatternKind::TypeAssert)
+/// and the head of a [`Variant`](PatternKind::Variant) are read off the CST at
+/// check time (so the HIR carries only the binders the resolver already
+/// allocated), matching the manifest-read discipline of the turbofish reader.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum PatternKind {
+    /// `_` — matches anything, binds nothing (the residual cover).
+    Wildcard,
+    /// A bare identifier `x` — binds a fresh local and matches anything (the
+    /// residual cover, with a binder).
+    Binder(LocalId),
+    /// `inner : Type` — asserts the scrutinee has the named type and binds
+    /// `inner` (when `inner` is a bare identifier) to that type. The asserted
+    /// type is lifted from the CST at check time.
+    TypeAssert {
+        /// The bound local of the inner identifier pattern, if any.
+        binder: Option<LocalId>,
+    },
+    /// A constructor / variant pattern — `Maybe::Some(p)`, `Maybe::None`,
+    /// `Cat { name }`. The head path is resolved against the scrutinee's tag
+    /// set at check time; the sub-patterns bind their own locals.
+    Variant {
+        /// The sub-patterns (positional args or field-pattern values), in
+        /// source order.
+        subpatterns: Vec<Pattern>,
+    },
+    /// A `[ … ]` list pattern. Lowered structurally; list-pattern
+    /// exhaustiveness (Maranget) is a later `TY7` sliver, so the type stage
+    /// does not yet derive coverage from it.
+    List {
+        /// The element patterns, in source order.
+        elements: Vec<Pattern>,
+    },
+    /// A `..rest` element inside a list pattern, optionally capturing the
+    /// remainder into `binder`.
+    Rest {
+        /// The capture binder, if `..rest` (vs. a bare `..`).
+        binder: Option<LocalId>,
+    },
+    /// A literal pattern (`1`, `"x"`, `true`) — matches by value. Coverage
+    /// from value patterns is a later sliver.
+    Literal,
+    /// A parser-recovered or not-yet-lowered pattern shape — binds nothing and
+    /// contributes no coverage.
+    Other,
 }
 
 /// One `name: value` field initializer inside an [`ExprKind::Record`] literal.

@@ -1,0 +1,23 @@
+# page: /src/ListMatchUnreachableArm.ck
+
+mod ListMatchUnreachableArm
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+fn classify(xs: List<Int, 8>) -> Int {
+  match xs {
+    [] -> 0,
+    [first, ..rest] -> 1,
+    [only] -> 2,
+  }
+}
+
+# trap
+
+E0721: 11, 5
+
+# expected: diagnostics
+
+error[E0721]: unreachable match arm — a preceding arm already covers every value this pattern matches [file=/src/ListMatchUnreachableArm.ck bytes=170..176]

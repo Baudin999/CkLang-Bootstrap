@@ -287,6 +287,15 @@ impl Walker<'_> {
                 self.synth(*operand);
                 Ty::Unknown
             }
+            // TY7: a value-position type test (`x is T` / `x is not T`)
+            // synthesizes `Bool`. Its narrowing effect on the continuation is
+            // applied by the recognizer at the block / `Assert::guard` level
+            // (`crate::narrow`), not here; this arm only types the test value
+            // (totality) and the test itself.
+            &ExprKind::TypeTest { value, .. } => {
+                self.synth(value);
+                Ty::Primitive(crate::Primitive::Bool)
+            }
             ExprKind::FieldAccess {
                 receiver,
                 field_name,
@@ -325,6 +334,13 @@ impl Walker<'_> {
                 crate::construct::synth_with(self, *base, *value, expr.span)
             }
             ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail),
+            // TY7: `match` typing, exhaustiveness, and per-arm narrowing live
+            // in `match_check`, keeping this file under the R3 cap. `*scrutinee`
+            // copies the id; `arms` borrows the body arena (lifetime `'a`,
+            // independent of `&mut self`).
+            ExprKind::Match { scrutinee, arms } => {
+                crate::match_check::synth_match(self, *scrutinee, arms, expr.span)
+            }
             ExprKind::Unsupported => Ty::Unknown,
         }
     }
@@ -734,5 +750,4 @@ impl Walker<'_> {
             _ => self.body.expr(callee).span,
         }
     }
-
 }

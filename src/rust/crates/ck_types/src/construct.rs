@@ -158,7 +158,11 @@ fn synth_field_values(cx: &mut Walker<'_>, fields: &[FieldInit]) {
 /// assignable to the field type (**E0702**), or report an unknown field name
 /// (**E0718**). Returns the supplied field names, in order, for the caller's
 /// completeness check.
-fn check_supplied_fields(cx: &mut Walker<'_>, type_id: TypeId, fields: &[FieldInit]) -> Vec<Symbol> {
+fn check_supplied_fields(
+    cx: &mut Walker<'_>,
+    type_id: TypeId,
+    fields: &[FieldInit],
+) -> Vec<Symbol> {
     let mut supplied = Vec::with_capacity(fields.len());
     for f in fields {
         let value_ty = cx.synth(f.value);
@@ -167,8 +171,13 @@ fn check_supplied_fields(cx: &mut Walker<'_>, type_id: TypeId, fields: &[FieldIn
             if !assignable(&value_ty, &field_ty) {
                 let decl_span = cx.interner.field_data(fid).span;
                 let value_span = cx.body.expr(f.value).span;
-                cx.diagnostics
-                    .push(e0702(&value_ty, &field_ty, value_span, decl_span, cx.interner));
+                cx.diagnostics.push(e0702(
+                    &value_ty,
+                    &field_ty,
+                    value_span,
+                    decl_span,
+                    cx.interner,
+                ));
             }
         } else {
             let name = cx.interner.resolve(f.name).to_owned();

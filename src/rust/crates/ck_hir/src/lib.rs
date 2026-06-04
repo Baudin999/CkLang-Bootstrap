@@ -726,8 +726,8 @@ impl ModuleScope {
 // invariant (every node carries its source span).
 mod expr;
 pub use expr::{
-    BinOp, Body, BodyBuilder, Expr, ExprId, ExprKind, FieldInit, Lit, Resolution, Stmt, StmtKind,
-    UnOp,
+    Arm, BinOp, Body, BodyBuilder, Expr, ExprId, ExprKind, FieldInit, Lit, Pattern, PatternKind,
+    Resolution, Stmt, StmtKind, UnOp,
 };
 
 // The field arena + per-owner field side-table methods of [`Interner`]; housed

@@ -1,0 +1,18 @@
+# page: /src/ListMatchExhaustive.ck
+
+mod ListMatchExhaustive
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+fn sum(xs: List<Int, 8>) -> Int {
+  match xs {
+    [] -> 0,
+    [first, ..rest] -> 1,
+  }
+}
+
+# expected: diagnostics
+
+(none)

@@ -24,8 +24,14 @@ impl Walker<'_> {
             Lit::Bool => Ty::Primitive(Primitive::Bool),
             Lit::Char => Ty::Primitive(Primitive::Char),
             Lit::Str => {
-                let text = &self.src[span.start.to_usize()..span.end.to_usize()];
-                // Quotes still in the slice; an empty literal is exactly `""`.
+                // The `Literal` node span can carry leading/trailing whitespace
+                // trivia (e.g. the RHS of an infix `s != ""` spans ` ""`), so
+                // trim before the emptiness test. Whitespace outside the quote
+                // delimiters is never part of the literal's value, so trimming
+                // is exact, not heuristic: an empty literal is `""` once the
+                // surrounding trivia is gone (a quoted-whitespace value like
+                // `" "` keeps its inner space and stays `String`).
+                let text = self.src[span.start.to_usize()..span.end.to_usize()].trim();
                 if text == "\"\"" {
                     Ty::EmptyString
                 } else {
