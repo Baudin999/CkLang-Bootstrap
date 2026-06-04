@@ -1,5 +1,5 @@
-//! The on-disk loader — slices L1 (root & manifest) and L2 (discovery &
-//! pairing).
+//! The on-disk loader — slices L1 (root & manifest), L2 (discovery &
+//! pairing), and L6 (stdlib unit injection).
 //!
 //! [`load_project`] turns a project root into a [`LoadedProject`]: the parsed
 //! files of the whole dependency closure, each tagged with the [`FileId`] its
@@ -19,13 +19,24 @@
 //!   files pair by stem. A filename that disagrees with its `mod Name` line is
 //!   **E0603**; a header that declares functions but has no impl file is
 //!   **E0404**.
+//! - **L6.** When the caller supplies a `stdlib` root, it is loaded *first*, as
+//!   an implicit always-present unit pouring its modules into the same closure
+//!   (`Ctx.files` / `visited`) the project and its deps use — **not** a manifest
+//!   `dep` (the stdlib carries no package prefix and is never declared per-app).
+//!   This is what makes the floor refs (`Memory::*`, `Panic`, `OutOfMemory`)
+//!   cross-module-resolve and lets the builtin `Assert` effect come *from*
+//!   `Assert.ck`. The injection is just another `load_unit` call; no new
+//!   discovery or linking code.
 //!
 //! v0 boundaries (point and stop): discovery is **flat** — nested directories
 //! are not walked into module paths (`Net::Tcp` awaits the qualified-name
-//! slice), only crossed via the manifest as separate units; the **stdlib** unit
-//! and **package acquisition** are deferred (`docs/modules.md`). A lone `.ck`
-//! (no header) is legal — it has no public surface, every declaration private,
-//! exactly the linker's lone-impl behavior.
+//! slice), only crossed via the manifest as separate units; **package
+//! acquisition** is deferred (`docs/modules.md`). The stdlib *path* is a caller
+//! input (the corpus harness passes `tests/corpus/stdlib/`, the production
+//! driver the bundled location); where that bundled location resolves to is the
+//! one piece L6 leaves open. A lone `.ck` (no header) is legal — it has no
+//! public surface, every declaration private, exactly the linker's lone-impl
+//! behavior.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -114,10 +125,24 @@ pub fn find_root(fs: &dyn FileSystem, start: &Path) -> Option<PathBuf> {
 }
 
 /// Load the dependency closure rooted at `root` (the directory holding its
-/// `project.ck`). See the module docs for the L1/L2 steps and v0 boundaries.
+/// `project.ck`), optionally with a caller-supplied `stdlib` root injected as
+/// an implicit always-present unit (**L6**).
+///
+/// When `stdlib` is `Some`, it is loaded *before* the project so its modules
+/// (`Memory`, `Panic`, `Assert`, …) join the same closure the project and its
+/// deps pour into — the mechanism that lets the project's floor refs
+/// cross-module-resolve. It is not a manifest `dep`: the stdlib is never
+/// declared per-app and carries no package prefix. The closure's [`visited`](Ctx::visited)
+/// set still loads each unit once, so a project that *also* reached the stdlib
+/// path some other way would not double-load it.
+///
+/// See the module docs for the L1/L2 steps and v0 boundaries.
 #[must_use]
-pub fn load_project(fs: &dyn FileSystem, root: &Path) -> LoadedProject {
+pub fn load_project(fs: &dyn FileSystem, root: &Path, stdlib: Option<&Path>) -> LoadedProject {
     let mut ctx = Ctx::default();
+    if let Some(stdlib_root) = stdlib {
+        load_unit(fs, &normalize(stdlib_root), &mut ctx);
+    }
     load_unit(fs, &normalize(root), &mut ctx);
     LoadedProject {
         files: ctx.files,
@@ -422,7 +447,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(module_names(&loaded), ["Main"]);
     }
@@ -437,7 +462,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(
             module_names(&loaded),
@@ -455,7 +480,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(module_names(&loaded), ["Main"]);
     }
@@ -468,7 +493,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert_eq!(codes(&loaded), ["E0603"]);
     }
 
@@ -480,7 +505,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert_eq!(codes(&loaded), ["E0404"]);
     }
 
@@ -495,7 +520,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert!(
             loaded.diagnostics.is_empty(),
             "no impl needed: {:?}",
@@ -515,7 +540,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
     }
 
@@ -531,7 +556,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(module_names(&loaded), ["Geo", "Geo"], "both files load");
     }
@@ -544,7 +569,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert_eq!(codes(&loaded), ["E0604"]);
     }
 
@@ -562,7 +587,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/app"));
+        let loaded = load_project(&fs, Path::new("/app"), None);
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(
             module_names(&loaded),
@@ -594,8 +619,99 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let loaded = load_project(&fs, Path::new("/a"));
+        let loaded = load_project(&fs, Path::new("/a"), None);
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(module_names(&loaded), ["A", "B"], "each unit loaded once");
+    }
+
+    // -- L6: stdlib unit injection -----------------------------------------
+
+    /// A minimal one-module stdlib at `/std`: a `Memory` module the floor refs
+    /// resolve against, plus its own `project.ck`.
+    fn stdlib_fs(into: &mut Vec<(&'static str, String)>) {
+        into.push(("/std/project.ck", manifest("stdlib", "")));
+        into.push((
+            "/std/Memory.ck",
+            "mod Memory\nfn size_of() -> Int { 0 }\n".to_owned(),
+        ));
+    }
+
+    #[test]
+    fn injected_stdlib_joins_the_closure() {
+        let mut entries = vec![
+            ("/app/project.ck", manifest("app", "")),
+            ("/app/Main.ck", "mod Main\n".to_owned()),
+        ];
+        stdlib_fs(&mut entries);
+        let fs: MemFs = entries.into_iter().collect();
+
+        let loaded = load_project(&fs, Path::new("/app"), Some(Path::new("/std")));
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        assert_eq!(
+            module_names(&loaded),
+            ["Main", "Memory"],
+            "the stdlib `Memory` module pours into the project closure",
+        );
+    }
+
+    #[test]
+    fn without_injection_the_stdlib_is_absent() {
+        // The same project, loaded with no stdlib root: its closure is itself
+        // alone — the floor modules are simply not present (the E0301 baseline
+        // the resolver then reports for any floor ref).
+        let mut entries = vec![
+            ("/app/project.ck", manifest("app", "")),
+            ("/app/Main.ck", "mod Main\n".to_owned()),
+        ];
+        stdlib_fs(&mut entries);
+        let fs: MemFs = entries.into_iter().collect();
+
+        let loaded = load_project(&fs, Path::new("/app"), None);
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        assert_eq!(
+            module_names(&loaded),
+            ["Main"],
+            "no stdlib root → no floor modules in the closure",
+        );
+    }
+
+    #[test]
+    fn stdlib_loads_first_for_stable_file_ids() {
+        // Injected first, the stdlib's files take the low FileIds; the project
+        // follows. Deterministic ordering matters for span→path rendering.
+        let mut entries = vec![
+            ("/app/project.ck", manifest("app", "")),
+            ("/app/Main.ck", "mod Main\n".to_owned()),
+        ];
+        stdlib_fs(&mut entries);
+        let fs: MemFs = entries.into_iter().collect();
+
+        let loaded = load_project(&fs, Path::new("/app"), Some(Path::new("/std")));
+        let module_paths: Vec<&Path> = loaded.module_files().map(|f| f.path.as_path()).collect();
+        assert_eq!(
+            module_paths,
+            [Path::new("/std/Memory.ck"), Path::new("/app/Main.ck")],
+            "stdlib module precedes the project module in FileId order",
+        );
+    }
+
+    #[test]
+    fn stdlib_overlapping_a_dep_is_loaded_once() {
+        // If a project's dependency path happens to *be* the stdlib root, the
+        // visited-set collapses the two into one load — no duplicate `Memory`.
+        let mut entries = vec![
+            ("/app/project.ck", manifest("app", "\"../std\"")),
+            ("/app/Main.ck", "mod Main\n".to_owned()),
+        ];
+        stdlib_fs(&mut entries);
+        let fs: MemFs = entries.into_iter().collect();
+
+        let loaded = load_project(&fs, Path::new("/app"), Some(Path::new("/std")));
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+        assert_eq!(
+            module_names(&loaded),
+            ["Main", "Memory"],
+            "the shared unit loads once despite two routes to it",
+        );
     }
 }

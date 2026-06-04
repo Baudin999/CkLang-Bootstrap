@@ -9,23 +9,17 @@ diagnostic with no trap (`untrapped`) fails the build. Ratchet down as the
 compiler grows; an empty block means "checked, currently clean".
 
 `route/` is the first app built from regular modules — two `.ckh`/`.ck` pairs
-(`Route`, `Parser`) plus an app — so it is the biggest single concentration of
-the front-end's current gaps. Three roots:
+(`Route`, `Parser`) plus an app. With `"""` module prose now lexed, both headers
+(`Route.ckh`, `Parser.ckh`) read clean and their blocks are gone; two roots
+remain, both in the impl/app files:
 
-- **`"""…"""` module prose is not lexed.** Every header (`Route.ckh`,
-  `Parser.ckh`) carries the mandatory prose block
-  ([modules.md](../../../docs/modules.md)); the lexer reads it as an unterminated
-  string (`E0003`) and a flood of unrecognized characters (`E0001`), trailed by
-  the `E0013`/`E0005`/`E0023`/`E0024`/`E0088`/`E0115`/`E0116` recovery codes.
-  That single gap is most of the `.ckh` lines.
 - **Recursive-descent body parsing is incomplete.** `Parser.ck`'s `match` over
   `List<Char>`, list literals and index expressions cascade into
   `E0048`/`E0062`/`E0063`/`E0036`/`E0075`/`E0079`/`E0054`/`E0055`.
 - **No closure resolution.** Cross-module names (`Route`, `Segment`, `RouteErr`,
   the string primitives, `Log`, …) resolve to nothing (`E0301`).
 
-All of it ratchets away as `"""` lexing, body parsing and closure resolution
-land.
+All of it ratchets away as body parsing and closure resolution land.
 
 ### Main.ck
 
@@ -180,95 +174,6 @@ E0301: 199, 21
 E0301: 259, 9
 ```
 
-### Parser.ckh
-
-```trap
-E0003: 20, 3
-E0001: 21, 47
-E0001: 21, 60
-E0001: 23, 37
-E0001: 23, 71
-E0001: 23, 73
-E0001: 24, 37
-E0001: 24, 52
-E0001: 24, 55
-E0001: 24, 56
-E0001: 24, 58
-E0001: 24, 61
-E0001: 24, 63
-E0001: 25, 1
-E0001: 25, 3
-E0001: 25, 7
-E0001: 25, 10
-E0001: 26, 43
-E0001: 26, 58
-E0001: 27, 31
-E0001: 27, 53
-E0001: 30, 4
-E0001: 30, 10
-E0001: 30, 20
-E0001: 30, 36
-E0001: 30, 38
-E0001: 30, 68
-E0001: 31, 6
-E0001: 32, 45
-E0001: 32, 55
-E0001: 32, 66
-E0001: 32, 80
-E0001: 33, 10
-E0001: 33, 22
-E0001: 33, 70
-E0001: 33, 75
-E0001: 34, 5
-E0001: 34, 11
-E0001: 36, 24
-E0001: 37, 11
-E0001: 37, 18
-E0001: 37, 52
-E0001: 37, 59
-E0001: 38, 76
-E0001: 40, 32
-E0001: 40, 34
-E0001: 40, 39
-E0001: 40, 46
-E0001: 40, 56
-E0001: 41, 24
-E0001: 41, 26
-E0001: 41, 55
-E0001: 42, 1
-E0001: 42, 57
-E0001: 42, 59
-E0001: 44, 1
-E0001: 44, 5
-E0001: 44, 7
-E0001: 44, 12
-E0001: 44, 44
-E0001: 44, 46
-E0001: 44, 56
-E0001: 44, 65
-E0001: 45, 19
-E0001: 46, 19
-E0001: 47, 34
-E0001: 48, 64
-E0001: 48, 76
-E0001: 49, 1
-E0001: 49, 7
-E0001: 49, 22
-E0001: 49, 25
-E0001: 49, 32
-E0001: 49, 34
-E0001: 49, 45
-E0001: 49, 52
-E0001: 49, 54
-E0001: 49, 66
-E0001: 50, 23
-E0001: 51, 36
-E0003: 52, 3
-E0013: 20, 1
-E0088: 31, 6
-E0013: 31, 6
-```
-
 ### Route.ck
 
 ```trap
@@ -279,44 +184,4 @@ E0062: 39, 17
 E0063: 39, 36
 E0048: 39, 36
 E0301: 38, 6
-```
-
-### Route.ckh
-
-```trap
-E0003: 24, 3
-E0001: 25, 49
-E0001: 25, 92
-E0001: 27, 3
-E0001: 27, 9
-E0001: 27, 24
-E0001: 27, 32
-E0001: 27, 58
-E0001: 27, 66
-E0001: 28, 28
-E0001: 28, 40
-E0001: 28, 45
-E0001: 28, 52
-E0001: 29, 71
-E0005: 30, 80
-E0001: 31, 36
-E0001: 34, 48
-E0001: 34, 59
-E0001: 36, 1
-E0001: 36, 11
-E0001: 37, 10
-E0001: 37, 12
-E0001: 37, 28
-E0001: 38, 41
-E0001: 40, 21
-E0001: 40, 37
-E0001: 41, 45
-E0003: 42, 3
-E0013: 24, 1
-E0023: 34, 40
-E0024: 34, 40
-E0013: 34, 40
-E0115: 40, 21
-E0116: 40, 21
-E0013: 40, 21
 ```

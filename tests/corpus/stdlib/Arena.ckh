@@ -1,0 +1,46 @@
+mod Arena
+
+"""
+The actor-local bump allocator, written in CkLang. Canonical spec:
+docs/impl/memory-model/arenas.md.
+
+This is the first proof that the floor is CkLang, not a native runtime library:
+an Arena is an ordinary `record` over a `Memory::Region`, and `reserve` is
+ordinary CkLang — a multiply, a bounds check, one `Memory::handle_at` call, a
+`with`-update of the cursor. The only thing below it is the Memory.ck intrinsic
+set (os_acquire / size_of / handle_at). No GC: memory is these actor-local
+arenas, reclaimed wholesale when the actor stops (no per-value free).
+
+Allocation is a bump: `cursor` walks forward through the region, `reserve` hands
+back a typed handle to the current position and advances. Because every CkLang
+collection is bounded (List<T, size>, String<size>), the total an actor can
+reserve is known at compile time and the region is sized exactly once — the
+bounded-everything payoff (arenas exact-sized).
+"""
+
+/// <summary>One actor-local bump allocator. `region` is the OS block; `cursor`
+/// is the bump position (bytes used); `capacity` is the block's byte size.
+/// Immutable like every record — a bump returns a NEW Arena.</summary>
+record Arena {
+  region:   Region,
+  cursor:   usize,
+  capacity: usize,
+}
+
+/// <summary>The result of a reservation: the advanced arena PLUS the handle to
+/// the freshly-reserved slot. A record rather than a tuple — a named pair reads
+/// clearer and tuple-literal syntax is still open.</summary>
+record Reserved<T> {
+  arena:  Arena,
+  handle: Handle<T>,
+}
+
+/// <summary>Acquire one OS region and start the cursor at zero. `Alloc<Ctx>` is
+/// compiler-attached (the acquire allocates); never spelled by hand.</summary>
+fn new(bytes: usize) -> Arena
+
+/// <summary>Carve room for `count` contiguous `T`s. Checks the bound first:
+/// overflowing the region is the catastrophic OOM path (`Panic::raise` — the
+/// R11 upcall), not a returned error. On success forms the handle at the cursor
+/// and returns the arena advanced past the reservation.</summary>
+fn reserve<T>(a: Arena, count: usize) -> Reserved<T>

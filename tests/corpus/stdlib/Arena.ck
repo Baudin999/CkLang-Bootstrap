@@ -1,42 +1,14 @@
-// Arena — the actor-local bump allocator, written in CkLang. Canonical spec:
-// docs/impl/memory-model/arenas.md.
-//
-// This is the first proof that the floor is CkLang, not a native runtime
-// library: an Arena is an ordinary `record` over a `Memory::Region`, and
-// `reserve` is ordinary CkLang — a multiply, a bounds check, one
-// `Memory::handle_at` call, a `with`-update of the cursor. The only thing
-// below it is the Memory.ck intrinsic set (os_acquire / size_of / handle_at).
-// No GC: memory is these actor-local arenas, reclaimed wholesale when the
-// actor stops (no per-value free).
-//
-// Allocation is a bump: `cursor` walks forward through the region, `reserve`
-// hands back a typed handle to the current position and advances. Because
-// every CkLang collection is bounded (List<T, size>, String<size>), the
-// total an actor can reserve is known at compile time and the region is
-// sized exactly once — the bounded-everything payoff (arenas exact-sized).
+// Arena — impl: the bump-allocate bodies. Public surface (record Arena /
+// Reserved, the `new` / `reserve` signatures) + prose in Arena.ckh. Ordinary
+// CkLang over the Memory.ck floor — the proof that the allocator is not a
+// native runtime library. The cross-module `Memory::*` / `Panic` / `OutOfMemory`
+// refs resolve to nothing single-file (E0301) until the stdlib-unit closure
+// lands.
 
 mod Arena
 
-// `region` is the OS block; `cursor` is the bump position (bytes used);
-// `capacity` is the block's byte size. Immutable like every record — a bump
-// returns a NEW Arena (below), and the actor reassigns the arena it holds in
-// state (the no-shared-mutable-memory model — memory-model/capabilities.md).
-record Arena {
-  region:   Region,
-  cursor:   usize,
-  capacity: usize,
-}
-
-// The result of a reservation: the advanced arena PLUS the handle to the
-// freshly-reserved slot. A record rather than a tuple — tuple-literal syntax
-// is still open (types.md) and a named pair reads clearer anyway.
-record Reserved<T> {
-  arena:  Arena,
-  handle: Handle<T>,
-}
-
-// `new` acquires one OS region and starts the cursor at zero. `Alloc<Ctx>`
-// is compiler-attached (the acquire allocates); never spelled by hand.
+// `new` acquires one OS region and starts the cursor at zero. `Alloc<Ctx>` is
+// compiler-attached (the acquire allocates); never spelled by hand.
 fn new(bytes: usize) -> Arena {
   Arena {
     region:   Memory::os_acquire(bytes),
@@ -45,22 +17,15 @@ fn new(bytes: usize) -> Arena {
   }
 }
 
-// `reserve<T>(a, count)` carves room for `count` contiguous `T`s. It checks
-// the bound first: overflowing the region is the catastrophic OOM path
-// (Panic::raise — the R11 upcall), not a returned error, because there is no
-// useful local recovery. On success it forms the handle at the current
-// cursor and returns the arena advanced past the reservation.
+// `reserve<T>(a, count)` carves room for `count` contiguous `T`s. The bound
+// check IS the result: the `true` arm raises the catastrophic OOM path
+// (`Panic::raise` — the R11 upcall, `Nothing` coerces into `Reserved<T>`); the
+// `false` arm forms the handle at the current cursor and returns the arena
+// advanced past the reservation. The check is the tail `match`, not a
+// statement-position one — statement-position `match` does not parse yet (E0036).
 fn reserve<T>(a: Arena, count: usize) -> Reserved<T> {
   let needed = Memory::size_of::<T>() * count;
   let remaining = a.capacity - a.cursor;
-  // The bound check IS the result: overflowing the region is the catastrophic
-  // OOM path (Panic::raise — the R11 upcall), not a returned error, because
-  // there is no useful local recovery. The `true` arm raises (`Nothing`
-  // coerces into `Reserved<T>`); the `false` arm forms the handle at the
-  // current cursor and returns the arena advanced past the reservation. The
-  // check is the tail `match`, not a statement-position one — statement-
-  // position `match` (a `match` followed by more block statements) does not
-  // parse yet (E0036).
   match needed > remaining {
     true  -> Panic::raise(OutOfMemory {}, "arena region exhausted by reserve")
     false -> Reserved {

@@ -333,15 +333,22 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `size` named lowercase parameter filled like any generic argument), so the
 /// dedicated node, its `parse_size_bound` reader, and E0113/E0114 are gone.
 /// New worst case is still `ck_lex/src/syntax_kind.rs` at 798 lines.
-/// TY7 front-end slice (2026-06-03): widened from 798 → 802 for the
-/// `TypeTestExpr` node kind (value-position `is` / `is not`), whose doc is
-/// deliberately terse. A new node kind is the file's natural growth direction
-/// and cannot live elsewhere — the same rationale as the 784 → 800 bump. The
-/// operator lowering that grew alongside it was *split* into
-/// `ck_resolve/src/lower/operators.rs` rather than inflating `lower/mod.rs`, so
-/// only the unavoidable enum growth touches the cap. New worst case is
-/// `ck_lex/src/syntax_kind.rs` at 802 lines.
-const MAX_FILE_LOC: usize = 802;
+/// Widened from 798 → 805 (2026-06-04) as two front-end slices landed together,
+/// each adding genuinely new functionality that cannot live elsewhere:
+///   - TY7 front-end (ai/ai-8178): the `TypeTestExpr` node kind (value-position
+///     `is` / `is not`). A new node kind is the catalogue's natural growth
+///     direction; the operator lowering that grew with it was *split* into
+///     `ck_resolve/src/lower/operators.rs` rather than inflating `lower/mod.rs`,
+///     so only the unavoidable enum growth touches the cap.
+///   - Module-prose lexing (ai/ai-dabc): the `"""…"""` token added the
+///     `ProseBlock` variant to `syntax_kind.rs` and the `scan_prose_block` /
+///     `at_triple_quote` scanner pair to `ck_lex/src/lib.rs` (the lexer core,
+///     where every literal scanner lives).
+///
+/// `syntax_kind.rs` took both growths and `lib.rs` took the scanner, so the new
+/// worst case is a tie: `ck_lex/src/syntax_kind.rs` and `ck_lex/src/lib.rs`
+/// both at 805 lines. Tighten on the next refactor that shrinks either.
+const MAX_FILE_LOC: usize = 805;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

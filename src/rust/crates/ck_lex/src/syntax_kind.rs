@@ -134,6 +134,9 @@ pub enum SyntaxKind {
     LineComment,
     BlockComment,
     DocComment,
+    /// `"""…"""` module prose ([modules.md](../../../../docs/modules.md)) —
+    /// the mandatory header narrative; one opaque multi-line trivia token.
+    ProseBlock,
 
     // -- Parser node kinds (never emitted by the lexer) --
     /// Root node of a parsed `.ck` (or `.ckh`) file. Always present even

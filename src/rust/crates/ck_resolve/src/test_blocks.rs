@@ -228,6 +228,7 @@ fn leading_keyword_span(node: &SyntaxNode) -> Option<Span> {
                     | SyntaxKind::LineComment
                     | SyntaxKind::BlockComment
                     | SyntaxKind::DocComment
+                    | SyntaxKind::ProseBlock
             ) =>
         {
             Some(t.span)

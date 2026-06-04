@@ -1,0 +1,70 @@
+mod Error
+
+"""
+The trait every error value mixes in, plus the small supporting types that
+travel with errors. Canonical spec: docs/stdlib/type_err.md.
+
+An error in CkLang is just data — an ordinary `data` value, returned in an `or`
+union or raised with `Panic::raise`. There is no `Err<T>` wrapper. What makes a
+`data` value usable AS an error is `composes Error` (mixin), which contributes
+four ambient fields: `hint` (author-supplied at construction, the trailing
+arg), `site`, `stacktrace`, `cause` (all system-supplied).
+
+Used as a bound (`where E is Error`), `e.hint` monomorphizes to a direct field
+load per concrete type — no vtable, no boxing. Used as a concrete type position
+(the `cause` field, a wildcard `catch`, a meta payload), `Error` is the one
+existential CkLang admits. You recover the concrete error by matching on its
+type.
+
+There is no `data Exception` family (locked 2026-05-28). Catastrophic conditions
+(`OutOfMemory`, `Unreachable`, `HardwareFault`) are ordinary `data X composes
+Error` types; produced today by `Panic::raise` via runtime convention, but that
+is a per-call-site choice of transport, not a property of the type.
+"""
+
+/// <summary>The field-bearing trait every error composes. Four ambient fields,
+/// no methods: `hint` (author-supplied at construction), `site`, `stacktrace`,
+/// `cause` (system-supplied). `List<Frame>` is written bare to match the locked
+/// doc shape; the bounded-everything rule is not yet parser-enforced.</summary>
+trait Error {
+  hint:       String,
+  site:       SourceLoc,
+  stacktrace: List<Frame>,
+  cause:      Error or NoCause,
+}
+
+/// <summary>Zero-field sentinel for "no upstream cause." `cause` is typed
+/// `Error or NoCause` so every error has a cause — another error or NoCause.</summary>
+record NoCause { }
+
+/// <summary>One element of `stacktrace`, snapshotted at creation (no unwinding).
+/// Stacktraces stop at actor boundaries; cross-actor causality is reconstructed
+/// from MessageSent / MessageReceived meta events with a shared TraceId.</summary>
+record Frame {
+  fn_name: String,
+  site:    SourceLoc,
+}
+
+/// <summary>Compile-time-injected `file:line:col`, emitted at every
+/// error-creation site, assert site, and `Meta::emit` site.</summary>
+record SourceLoc {
+  file: String,
+  line: u32,
+  col:  u32,
+}
+
+/// <summary>What `Assert::guard` raises on failure. Bare `Error` (the four
+/// ambient fields, nothing else); the failed predicate rides `hint`. Never
+/// returned, never in any `or` surface; caught by naming the type or wildcard.</summary>
+record AssertViolation composes Error { }
+
+/// <summary>The out-of-memory condition — an ordinary error, not an exception.
+/// `try_alloc` returning `T or OutOfMemory` is well-typed; today it rides the
+/// `Panic::raise` transport by runtime convention.</summary>
+data OutOfMemory   composes Error { }
+
+/// <summary>A reached `unreachable()` path.</summary>
+data Unreachable   composes Error { }
+
+/// <summary>A hardware-level fault surfaced as an error value.</summary>
+data HardwareFault composes Error { }
