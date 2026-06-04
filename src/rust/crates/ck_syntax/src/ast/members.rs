@@ -8,8 +8,54 @@
 
 use ck_lex::SyntaxKind;
 
-use super::{NameToken, RecordDecl, RecordField, TraitDecl, child_nodes, first_ident_token};
-use crate::{SyntaxChild, SyntaxNode};
+use super::{
+    NameToken, RecordDecl, RecordField, StateField, TraitDecl, child_nodes, first_ident_token,
+};
+use crate::{SyntaxChild, SyntaxNode, TypeRef};
+use ck_lex::SyntaxKind as Kind;
+
+/// The `= default` value accessor for a [`RecordField`], split here (with the
+/// other field-slot projections) to keep `ast.rs` under R3's line cap.
+impl<'a> RecordField<'a> {
+    /// The field's `= default` value expression (the node after `=`), or `None`
+    /// when the field declares no default. The type annotation is a [`TypeRef`]
+    /// *before* the `=`, so scanning for the first node after the `Eq` token
+    /// correctly skips it. A present-but-malformed default (a bare `=` with no
+    /// expression) the parser already diagnosed (`E0048`) yields `None`. TY6
+    /// type-checks the returned expression against the field's declared type and
+    /// uses its presence to suppress the missing-field diagnostic (`E0716`).
+    #[must_use]
+    pub fn value(&self) -> Option<&'a SyntaxNode> {
+        value_after_eq(self.0)
+    }
+}
+
+/// The declared-type accessor for an actor [`StateField`], split here with the
+/// other field-slot projections (R3 line cap).
+impl<'a> StateField<'a> {
+    /// The field's declared type — the [`TypeRef`] after the mandatory `:` and
+    /// before the `=` default. `None` on a malformed field the parser already
+    /// diagnosed. TY6 lifts this to type-check the field's `= default` value.
+    #[must_use]
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        child_nodes(self.0).find_map(TypeRef::from_node)
+    }
+}
+
+/// The first node child appearing after the field's `=` token — the shared
+/// reader behind a record/state field's `= default` value (the type annotation
+/// is a node *before* the `=`, so this skips it).
+fn value_after_eq(node: &SyntaxNode) -> Option<&SyntaxNode> {
+    let mut seen_eq = false;
+    for child in &node.children {
+        match child {
+            SyntaxChild::Token(t) if t.kind == Kind::Eq => seen_eq = true,
+            SyntaxChild::Node(n) if seen_eq => return Some(n.as_ref()),
+            _ => {}
+        }
+    }
+    None
+}
 
 /// The head-name tokens of a `composes` clause that is a direct child of
 /// `node` — the `Identified` in `… composes Identified, Show { … }`. The **one**

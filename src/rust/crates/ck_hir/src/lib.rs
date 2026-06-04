@@ -183,6 +183,14 @@ pub struct TraitData {
 pub struct FieldData {
     pub name: Symbol,
     pub span: Span,
+    /// Whether the field declares a `= default` value (`records.md` · field
+    /// defaults). Set by N1 from [`ck_syntax::RecordField::value`]. TY6's
+    /// construction-completeness check reads it: a defaulted field omitted from
+    /// a record literal is filled from its default, not reported as a missing
+    /// field (`E0716`). The default *expression* itself is not stored here — it
+    /// is lowered and type-checked through the span-keyed field-default body
+    /// side-channel — only its presence, the one bit completeness needs.
+    pub has_default: bool,
 }
 
 /// Declaration-level data for one `impl Trait<Type, …>` block: the trait it

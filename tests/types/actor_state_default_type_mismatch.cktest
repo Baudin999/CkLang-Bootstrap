@@ -1,0 +1,20 @@
+# page: /src/ActorStateDefaultMismatch.ck
+
+mod ActorStateDefaultMismatch
+
+actor Counter {
+  state { count: Int = "zero" }
+
+  spawn() -> Unit { count }
+
+  test {}
+}
+
+# trap
+
+E0702: 4, 23
+
+# expected: diagnostics
+
+error[E0702]: argument has type `String`, parameter declared with type `Int` [file=/src/ActorStateDefaultMismatch.ck bytes=69..76]
+  note: parameter declared here [file=/src/ActorStateDefaultMismatch.ck bytes=57..62]

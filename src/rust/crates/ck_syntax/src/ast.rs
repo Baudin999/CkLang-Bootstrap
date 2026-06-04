@@ -229,8 +229,11 @@ impl<'a> TraitDecl<'a> {
 /// projection shared by a `record` body field, a named-`data`-variant payload
 /// field, and a `trait` body field (`docs/traits.md#trait-fields`), so every
 /// consumer reads a field's name and type through one accessor pair regardless
-/// of which declaration carries it. An optional `= default` value is not parsed
-/// yet (deferred with the record-field default), so no `value()` accessor exists.
+/// of which declaration carries it. An optional `= default` value
+/// (`records.md` · field defaults) is read by [`value`](RecordField::value);
+/// the shared production accepts it on every field kind, but only `record`
+/// fields (and actor `state` fields) give it meaning — N1 diagnoses a default
+/// on a `trait` field or a `data` variant payload.
 #[derive(Debug, Clone, Copy)]
 pub struct RecordField<'a>(&'a SyntaxNode);
 
@@ -254,6 +257,9 @@ impl<'a> RecordField<'a> {
     pub fn ty(&self) -> Option<TypeRef<'a>> {
         child_nodes(self.0).find_map(TypeRef::from_node)
     }
+
+    // `value()` (the `= default` accessor) lives in `ast::members` alongside the
+    // other field-slot projections, to keep this file under R3's line cap.
 }
 
 /// An `impl Trait<Type, …> { FnDecl* }` block. Unlike the other declaration
@@ -720,6 +726,9 @@ impl<'a> StateField<'a> {
         }
         None
     }
+
+    // `ty()` (the declared-type accessor TY6 lifts to check the default) lives
+    // in `ast::members` with the other field-slot projections (R3 line cap).
 }
 
 /// A `seed fn Name(…) { … }` helper inside a [`TestBlock`] — a test-only setup

@@ -355,9 +355,13 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// (`Error::OutOfMemory {}`) rather than a value (the qualified-path closure
 /// reconcile exposed this gap). Body-resolution dispatch is the file's natural
 /// home (the path-narrow half lives in `paths.rs::resolve_constructor_path`).
-/// New worst case is `ck_resolve/src/bodies.rs` at 813 lines. Tighten on the
-/// next refactor that shrinks it.
-const MAX_FILE_LOC: usize = 813;
+/// Field-`= default` sliver (2026-06-04): tightened 813 → 807. The TY6
+/// field-default slice added the span-keyed default side-channel to
+/// `ck_resolve/src/bodies.rs`; rather than grow that file past the cap, its
+/// body-resolution tests moved to a sibling `bodies/tests.rs`, dropping it to
+/// 631 lines. The new worst case is `ck_syntax/src/ast.rs` at 807 lines.
+/// Tighten on the next refactor that shrinks it.
+const MAX_FILE_LOC: usize = 807;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

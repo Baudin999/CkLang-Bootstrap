@@ -102,6 +102,22 @@ pub fn type_check_module(
         }
     }
 
+    // Field `= default` values are typed off the span-keyed side-channel,
+    // independent of the fn-body cursor above ([`crate::field_defaults`]).
+    crate::check_field_defaults(
+        tree,
+        src,
+        scope,
+        resolved,
+        signatures,
+        coherence,
+        trait_methods,
+        field_types,
+        payload_types,
+        interner,
+        &mut out,
+    );
+
     out
 }
 

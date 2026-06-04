@@ -1,0 +1,13 @@
+# page: /src/RecordFieldDefaultOmitted.ck
+
+mod RecordFieldDefaultOmitted
+
+record Q { id: u64, label: String = "none" }
+
+fn make() -> Q {
+  Q { id: 1 }
+}
+
+# expected: diagnostics
+
+(none)

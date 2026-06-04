@@ -198,6 +198,7 @@ fn field_arena_round_trips_and_side_tables_key_by_owner() {
     let name_field = i.alloc_field(FieldData {
         name: name_n,
         span: span(10, 14),
+        has_default: false,
     });
     let ts = i.alloc_trait(TraitData {
         name: ts_n,
@@ -206,6 +207,7 @@ fn field_arena_round_trips_and_side_tables_key_by_owner() {
     let at_field = i.alloc_field(FieldData {
         name: at_n,
         span: span(40, 42),
+        has_default: false,
     });
     assert_ne!(name_field, at_field, "distinct fields get distinct handles");
     assert_eq!(i.field_data(name_field).name, name_n);

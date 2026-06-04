@@ -190,20 +190,21 @@ fn check_supplied_fields(
     supplied
 }
 
-/// **E0716** — every own field of `type_id` not present in `supplied`. One event
-/// per missing field, primary on the literal `span`, secondary on the field's
-/// declaration. v0 records carry no `= expr` defaults (the parser does not yet
-/// accept them), so every declared field is required; default-fill lands when
-/// the front-end grows field defaults.
+/// **E0716** — every own field of `type_id` not present in `supplied` **and**
+/// without a declared `= default`. One event per missing field, primary on the
+/// literal `span`, secondary on the field's declaration. A defaulted field
+/// omitted from the literal is filled from its default (the default expression
+/// is type-checked separately, against the field type — see
+/// [`crate::field_defaults`]), so it is not reported missing.
 fn check_completeness(cx: &mut Walker<'_>, type_id: TypeId, supplied: &[Symbol], span: Span) {
     let record_name = type_name(cx, type_id);
     let field_ids: Vec<FieldId> = cx.interner.record_fields(type_id).to_vec();
     for fid in field_ids {
-        let (fname, decl_span) = {
+        let (fname, decl_span, has_default) = {
             let fd = cx.interner.field_data(fid);
-            (fd.name, fd.span)
+            (fd.name, fd.span, fd.has_default)
         };
-        if !supplied.contains(&fname) {
+        if !has_default && !supplied.contains(&fname) {
             let missing = cx.interner.resolve(fname).to_owned();
             cx.diagnostics
                 .push(e0716(&record_name, &missing, span, decl_span));

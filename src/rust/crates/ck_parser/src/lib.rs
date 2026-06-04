@@ -459,6 +459,17 @@ impl Parser {
         self.bump(); // consume the field-name Ident (validated by caller)
         self.expect(SyntaxKind::Colon, "E0018", "expected `:` after field name");
         self.parse_type_expr();
+        // Optional `= Expr` default value (records.md · field defaults). A field
+        // that omits it is required at construction; one that supplies it fills
+        // the slot when a literal leaves the field out (TY6 completeness). The
+        // value reuses the Pratt expression parser; a missing RHS after `=` is
+        // covered by the slice-10 E0048 ("expected expression"). The default
+        // node lives as the field's expression child, read by
+        // `RecordField::value()`.
+        if self.at(SyntaxKind::Eq) {
+            self.bump(); // consume `=`
+            self.parse_expr(0);
+        }
         // Optional trailing comma. We don't pre-eat trivia: `at` peeks
         // past trivia, and only the bump-on-match path absorbs it.
         // That way a field's span ends at its last significant token

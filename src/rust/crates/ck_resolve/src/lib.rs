@@ -38,6 +38,8 @@ pub use effects::{
     BuiltinAssert, ModuleSource, ProjectEffectTable, ProjectEffects, collect_project_effects,
 };
 
+mod field_defaults;
+
 mod graph;
 pub use graph::ModuleGraph;
 
@@ -366,12 +368,13 @@ fn collect_fields<'a>(
     interner: &mut Interner,
 ) -> Vec<FieldId> {
     fields
-        .filter_map(|f| f.name())
-        .map(|name_tok| {
+        .filter_map(|f| f.name().map(|name_tok| (name_tok, f.value().is_some())))
+        .map(|(name_tok, has_default)| {
             let name = interner.intern(name_tok.text(src));
             interner.alloc_field(FieldData {
                 name,
                 span: name_tok.span,
+                has_default,
             })
         })
         .collect()

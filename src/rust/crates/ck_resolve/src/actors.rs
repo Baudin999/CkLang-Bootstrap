@@ -31,6 +31,7 @@ use ck_syntax::{
 
 use crate::bodies::{BodyResolver, ResolvedBody, TestBlockItem, resolve_fn};
 use crate::{ProjectEffectTable, ProjectModuleTable};
+use std::collections::BTreeMap;
 
 /// Read-only inputs shared across every actor-resolution helper. Bundling
 /// them keeps the per-helper signatures terse and lets the dispatcher in
@@ -74,6 +75,7 @@ pub(crate) fn resolve_actor_decl(
     interner: &mut Interner,
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
+    field_defaults: &mut BTreeMap<Span, ResolvedBody>,
 ) {
     let item_scope = collect_actor_item_scope(actor, src, interner, diagnostics);
     diagnose_duplicate_single_kind_slots(actor, diagnostics);
@@ -86,7 +88,7 @@ pub(crate) fn resolve_actor_decl(
         item_scope: &item_scope,
     };
 
-    resolve_state_initializers(actor, &cx, interner, bodies, diagnostics);
+    resolve_state_initializers(actor, &cx, interner, bodies, diagnostics, field_defaults);
     resolve_root_consts(actor, &cx, interner, bodies, diagnostics);
     for slot in actor.spawn_slots() {
         resolve_method_slot(slot, &cx, interner, bodies, diagnostics);
@@ -128,6 +130,7 @@ fn resolve_state_initializers(
     interner: &mut Interner,
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
+    field_defaults: &mut BTreeMap<Span, ResolvedBody>,
 ) {
     let Some(state) = actor.state_block() else {
         return;
@@ -136,7 +139,13 @@ fn resolve_state_initializers(
         if let Some(value) = field.value() {
             let mut resolver = cx.new_resolver(interner);
             resolver.resolve_expr(value);
-            bodies.push(resolver.finish(diagnostics));
+            // Resolve once; diagnostics are pushed once. The state default is
+            // both an eval-visible body (the `bodies` arena, as before) and a
+            // TY6 type-check target (the span-keyed `field_defaults` channel,
+            // so the same walk that types record defaults types these too).
+            let body = resolver.finish(diagnostics);
+            field_defaults.insert(value.span, body.clone());
+            bodies.push(body);
         }
     }
 }

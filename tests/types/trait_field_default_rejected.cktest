@@ -1,0 +1,16 @@
+# page: /src/TraitFieldDefaultRejected.ck
+
+mod TraitFieldDefaultRejected
+
+trait Named {
+  name: String = "anon"
+}
+
+# trap
+
+E0308: 4, 17
+
+# expected: diagnostics
+
+error[E0308]: a `= default` value is not allowed on this field — defaults belong to `record` fields (and actor `state` fields) only [file=/src/TraitFieldDefaultRejected.ck bytes=61..68]
+  note: field `name` declared here [file=/src/TraitFieldDefaultRejected.ck bytes=47..51]

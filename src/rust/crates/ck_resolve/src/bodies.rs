@@ -55,7 +55,7 @@ pub struct LocalData {
 /// The resolution of one body: its locals (indexed by `LocalId`) and the
 /// resolution of every value-position reference, keyed by the reference's
 /// head-name span (a stable, source-ordered key).
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ResolvedBody {
     pub locals: Vec<LocalData>,
     pub resolutions: BTreeMap<Span, Resolution>,
@@ -75,6 +75,15 @@ pub struct ResolvedModule {
     pub bodies: Vec<ResolvedBody>,
     pub diagnostics: Vec<Diagnostic>,
     pub bodies_by_fn: HashMap<FnId, usize>,
+    /// Each `record` field `= default` initializer, resolved as a
+    /// self-contained body (the `const`-initializer pattern: module scope, no
+    /// parameters) and keyed by the **default value expression's span**. A
+    /// span is a stable, source-ordered key TY6 re-derives by walking the same
+    /// CST ([`ck_syntax::RecordField::value`]) — so this side-channel stays out
+    /// of the fragile source-order `bodies` cursor the fn walk indexes by.
+    /// `data`-variant payload and `trait` field defaults are rejected (E0308),
+    /// not stored. Actor `state` field defaults flow through here too.
+    pub field_defaults: BTreeMap<Span, ResolvedBody>,
 }
 
 /// Resolve every function body and `const` initializer in `root` against
@@ -94,6 +103,7 @@ pub fn resolve_module_bodies(
     let mut diagnostics = Vec::new();
     let mut bodies = Vec::new();
     let mut bodies_by_fn: HashMap<FnId, usize> = HashMap::new();
+    let mut field_defaults: BTreeMap<Span, ResolvedBody> = BTreeMap::new();
     for node in child_nodes(root) {
         if let Some(decl) = DeclHead::from_node(node) {
             resolve_decl_head(
@@ -106,6 +116,20 @@ pub fn resolve_module_bodies(
                 &mut bodies,
                 &mut diagnostics,
                 &mut bodies_by_fn,
+                &mut field_defaults,
+            );
+            // Field `= default` initializers (a record's into the side-channel;
+            // a misplaced trait/data default → E0308) are span-keyed, off the
+            // `bodies` cursor `resolve_decl_head` drives.
+            crate::field_defaults::resolve_decl_field_defaults(
+                decl,
+                src,
+                scope,
+                modules,
+                effects,
+                interner,
+                &mut field_defaults,
+                &mut diagnostics,
             );
             continue;
         }
@@ -134,6 +158,7 @@ pub fn resolve_module_bodies(
         bodies,
         diagnostics,
         bodies_by_fn,
+        field_defaults,
     }
 }
 
@@ -155,6 +180,7 @@ fn resolve_decl_head(
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
     bodies_by_fn: &mut HashMap<FnId, usize>,
+    field_defaults: &mut BTreeMap<Span, ResolvedBody>,
 ) {
     match decl {
         // A function: parameters form the body's outermost frame, enclosing
@@ -206,17 +232,15 @@ fn resolve_decl_head(
                 interner,
                 bodies,
                 diagnostics,
+                field_defaults,
             );
         }
-        // Type declarations with no resolvable body: `record` / `data` /
-        // `newtype` (opaque) / `type` (an alias target is a type position, not
-        // a value body). Their generic params and shapes are collected at N1.
-        //
-        // A `trait` holds method *signatures* only (no bodies). An `impl`'s
-        // method bodies are real value bodies, but resolving and type-checking
-        // them is a later TY4 slice; the TY4a coherence pass reads only the
-        // impl header (`trait_name` / `self_type_name`), so neither pushes a
-        // body slot here.
+        // Type declarations with no resolvable value body: `record` / `data` /
+        // `newtype` / `type` / `trait` / `impl`. Their generic params and shapes
+        // are collected at N1. Field `= default` initializers (a record's, plus
+        // the misplaced-default E0308 on a `trait` / `data` field) are resolved
+        // by the separate [`crate::field_defaults`] walk in `resolve_module_bodies`,
+        // keyed by span — off the source-order `bodies` cursor this fn drives.
         DeclHead::Record(_)
         | DeclHead::Data(_)
         | DeclHead::Newtype(_)
@@ -604,210 +628,4 @@ fn unresolved_name(name: &str, span: Span) -> Diagnostic {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{FileRole, ModuleFile, link_project};
-    use ck_hir::ItemRef;
-    use ck_lex::lex;
-    use ck_parser::parse;
-    use ck_span::FileId;
-
-    /// Parse, link the single page as one impl-only module, then resolve its
-    /// bodies — the real N1→L3/L4→N3/N4 pipeline a single-page build runs.
-    /// The project effect table is empty here; effect-op resolution is covered
-    /// by the qualified-path tests that build one.
-    fn resolve(src: &str) -> (ResolvedModule, Interner) {
-        let file = FileId(0);
-        let parsed = parse(file, lex(file, src));
-        let mut interner = Interner::new();
-        let linked = link_project(
-            [ModuleFile {
-                tree: &parsed.tree,
-                src,
-                role: FileRole::Impl,
-            }],
-            &mut interner,
-        );
-        assert!(
-            linked.diagnostics.is_empty(),
-            "link erred: {:?}",
-            linked.diagnostics
-        );
-        let (_, scope) = linked.modules.iter().next().expect("one linked module");
-        let effects = ProjectEffectTable::default();
-        let resolved = resolve_module_bodies(
-            &parsed.tree,
-            src,
-            scope,
-            &linked.modules,
-            &effects,
-            &mut interner,
-        );
-        (resolved, interner)
-    }
-
-    /// Every reference resolution in `body`, paired with its source text, in
-    /// source order (the `BTreeMap` is span-keyed).
-    fn refs<'a>(body: &ResolvedBody, src: &'a str) -> Vec<(&'a str, Resolution)> {
-        body.resolutions
-            .iter()
-            .map(|(span, res)| (&src[span.start.to_usize()..span.end.to_usize()], *res))
-            .collect()
-    }
-
-    fn local_name<'a>(body: &ResolvedBody, interner: &'a Interner, id: LocalId) -> &'a str {
-        interner.resolve(body.locals[id.0 as usize].name)
-    }
-
-    #[test]
-    fn parameter_and_let_references_resolve_to_their_binders() {
-        let src = "mod M\nfn f(a: Int) -> Int { let b = a; b }\n";
-        let (out, interner) = resolve(src);
-        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-        let body = &out.bodies[0];
-        let rs = refs(body, src);
-        // `a` (in `let b = a`) → the parameter; `b` (trailing) → the `let`.
-        assert_eq!(rs.len(), 2);
-        let Resolution::Local(a) = rs[0].1 else {
-            panic!("`a` should be a local: {:?}", rs[0]);
-        };
-        assert_eq!((rs[0].0, local_name(body, &interner, a)), ("a", "a"));
-        let Resolution::Local(b) = rs[1].1 else {
-            panic!("`b` should be a local: {:?}", rs[1]);
-        };
-        assert_eq!((rs[1].0, local_name(body, &interner, b)), ("b", "b"));
-    }
-
-    #[test]
-    fn inner_scope_shadow_resolves_closest_and_is_silent() {
-        // The inner block re-binds `p`; the trailing `p` must resolve to the
-        // inner binder, with NO diagnostic (shadowing is silent at the compiler).
-        let src = "mod M\nfn f() -> Int { let p = 1; { let p = 2; p } }\n";
-        let (out, _) = resolve(src);
-        assert!(
-            out.diagnostics.is_empty(),
-            "nested shadow must be silent: {:?}",
-            out.diagnostics
-        );
-        let body = &out.bodies[0];
-        // Two `p` binders allocated outer-first; trailing `p` resolves to the
-        // inner one (LocalId 1), not the outer (LocalId 0).
-        let rs = refs(body, src);
-        assert_eq!(rs, vec![("p", Resolution::Local(LocalId(1)))]);
-    }
-
-    #[test]
-    fn same_scope_duplicate_let_fires_e0305_naming_both() {
-        let src = "mod M\nfn f() -> Int { let x = 1; let x = 2; x }\n";
-        let (out, _) = resolve(src);
-        assert_eq!(out.diagnostics.len(), 1);
-        let diag = &out.diagnostics[0];
-        assert_eq!(diag.code, "E0305");
-        assert_eq!(diag.labels.len(), 1, "names the first binding");
-        assert!(
-            diag.labels[0].span.start < diag.span.start,
-            "label points at the earlier binder"
-        );
-        // The reference still resolves — to the first (kept) binding.
-        let rs = refs(&out.bodies[0], src);
-        assert_eq!(rs, vec![("x", Resolution::Local(LocalId(0)))]);
-    }
-
-    #[test]
-    fn duplicate_parameter_fires_e0305() {
-        let src = "mod M\nfn f(x: Int, x: Int) -> Int { x }\n";
-        let (out, _) = resolve(src);
-        assert_eq!(out.diagnostics.len(), 1);
-        assert_eq!(out.diagnostics[0].code, "E0305");
-    }
-
-    #[test]
-    fn unknown_reference_fires_e0301() {
-        let src = "mod M\nfn f() -> Int { nope }\n";
-        let (out, _) = resolve(src);
-        assert_eq!(out.diagnostics.len(), 1);
-        assert_eq!(out.diagnostics[0].code, "E0301");
-        let rs = refs(&out.bodies[0], src);
-        assert_eq!(rs, vec![("nope", Resolution::Unresolved)]);
-    }
-
-    #[test]
-    fn reference_to_module_level_declaration_resolves_to_item() {
-        // `g` is not a local; it resolves through the module symbol table.
-        let src = "mod M\nfn f() -> Int { g() }\n\nfn g() -> Int { 1 }\n";
-        let (out, _) = resolve(src);
-        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-        let rs = refs(&out.bodies[0], src);
-        assert_eq!(rs.len(), 1);
-        assert_eq!(rs[0].0, "g");
-        assert!(matches!(rs[0].1, Resolution::Item(ItemRef::Fn(_))));
-    }
-
-    #[test]
-    fn let_rhs_resolves_in_scope_before_the_new_binder() {
-        // `let x = x;` — the RHS `x` reads the parameter (outer), then the
-        // body binder shadows it; the trailing `x` reads the body binder.
-        let src = "mod M\nfn f(x: Int) -> Int { let x = x; x }\n";
-        let (out, _) = resolve(src);
-        assert!(
-            out.diagnostics.is_empty(),
-            "param→body is a shadow, not a same-scope dup: {:?}",
-            out.diagnostics
-        );
-        let rs = refs(&out.bodies[0], src);
-        // RHS `x` (earlier span) → parameter (LocalId 0); trailing `x` → the
-        // body `let` (LocalId 1).
-        assert_eq!(
-            rs,
-            vec![
-                ("x", Resolution::Local(LocalId(0))),
-                ("x", Resolution::Local(LocalId(1))),
-            ]
-        );
-    }
-
-    #[test]
-    fn lambda_for_and_match_binders_resolve() {
-        // Lambda parameter, `for` binder, and `match`-arm binder each resolve
-        // inside their own scope.
-        // Lambda params carry a mandatory type annotation (parser slice #40);
-        // the annotation is a type position, so it adds no value-reference.
-        let lambda = "mod M\nfn f() -> Int { let g = (y: Int) => y; g(0) }\n";
-        let (out, interner) = resolve(lambda);
-        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-        let rs = refs(&out.bodies[0], lambda);
-        // `y` (lambda body) → the lambda param; `g` (call) → the `let`.
-        let Resolution::Local(y) = rs[0].1 else {
-            panic!("lambda body `y` should be a local: {:?}", rs[0]);
-        };
-        assert_eq!(
-            (rs[0].0, local_name(&out.bodies[0], &interner, y)),
-            ("y", "y")
-        );
-
-        let matched = "mod M\nfn f(xs: List<Int>) -> Int { match xs { [a] -> a, _ -> 0 } }\n";
-        let (out, interner) = resolve(matched);
-        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-        let rs = refs(&out.bodies[0], matched);
-        // scrutinee `xs` → parameter; arm body `a` → the list-pattern binder.
-        assert_eq!(rs[0].0, "xs");
-        assert!(matches!(rs[0].1, Resolution::Local(_)));
-        let Resolution::Local(a) = rs[1].1 else {
-            panic!("arm body `a` should be a local: {:?}", rs[1]);
-        };
-        assert_eq!(
-            (rs[1].0, local_name(&out.bodies[0], &interner, a)),
-            ("a", "a")
-        );
-    }
-
-    #[test]
-    fn const_initializer_is_a_resolved_body() {
-        let src = "mod M\nconst K: Int = base;\n";
-        let (out, _) = resolve(src);
-        // `base` is undefined → E0301 inside the const initializer body.
-        assert_eq!(out.bodies.len(), 1);
-        assert_eq!(out.diagnostics.len(), 1);
-        assert_eq!(out.diagnostics[0].code, "E0301");
-    }
-}
+mod tests;

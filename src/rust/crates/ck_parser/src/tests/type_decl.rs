@@ -102,6 +102,43 @@ fn record_named_param_annotation_parses() {
     );
 }
 
+// -- Record-field `= default` value -----------------------------------
+
+#[test]
+fn record_field_default_value_parses() {
+    // `label: String = "none"` — the `= Expr` default lives as the field's
+    // expression child (read by `RecordField::value()`), TY6 fills it.
+    let out = parse_str("mod M\nrecord Q { id: u64, label: String = \"none\", tag: String }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    // A mixed record (defaulted field between two required ones) parses
+    // cleanly; the `"none"` default is captured as a Literal somewhere in the
+    // record body.
+    let rec = find_first(&out.tree, SyntaxKind::RecordDecl).expect("RecordDecl");
+    assert!(
+        find_first(rec, SyntaxKind::Literal).is_some(),
+        "the `\"none\"` default parses as a Literal in the record body",
+    );
+}
+
+#[test]
+fn record_field_default_numeric_parses() {
+    let out = parse_str("mod M\nrecord Counter { count: Int = 0 }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let field = find_first(&out.tree, SyntaxKind::RecordField).expect("RecordField");
+    assert!(
+        find_first(field, SyntaxKind::Literal).is_some(),
+        "the `= 0` default parses as a Literal child of the field",
+    );
+}
+
+#[test]
+fn record_field_missing_default_rhs_emits_e0048() {
+    // `= ` with no expression after it surfaces the slice-10 missing-RHS code.
+    let out = parse_str("mod M\nrecord Q { label: String = }\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0048"), "codes={codes:?}");
+}
+
 // -- `composes` on a trait --------------------------------------------
 
 #[test]

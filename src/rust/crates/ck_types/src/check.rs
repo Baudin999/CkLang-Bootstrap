@@ -113,10 +113,9 @@ pub fn check_fn_body(
     let return_type_span = fn_decl
         .return_type()
         .map_or(fn_decl_name_span(fn_decl), |t| t.node().span);
-    let body_cst = fn_decl.body();
-    let mut cx = Walker {
+    let mut cx = Walker::new(
         body,
-        body_cst,
+        fn_decl.body(),
         resolved,
         signatures,
         coherence,
@@ -124,15 +123,12 @@ pub fn check_fn_body(
         field_types,
         payload_types,
         scope,
-        caller_generics: &signature.type_params,
-        caller_predicates: &signature.predicates,
+        &signature.type_params,
+        &signature.predicates,
         src,
         interner,
         diagnostics,
-        results: TypeckResults::default(),
-        callee_def_spans: HashMap::new(),
-        next_var: signatures.next_var(),
-    };
+    );
     cx.seed_parameters(fn_decl, signature);
     let root = body.root();
     cx.check(root, &signature.ret, return_type_span);
@@ -206,6 +202,49 @@ pub(crate) struct Walker<'a> {
     /// signature `Var`s; incremented through [`Instantiation::new`] at every
     /// generic call site.
     next_var: u32,
+}
+
+impl<'a> Walker<'a> {
+    /// Construct a fresh body walker — shared by [`check_fn_body`] (fn generics
+    /// as caller context) and `field_defaults` (empty caller context).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        body: &'a Body,
+        body_cst: Option<&'a SyntaxNode>,
+        resolved: &'a ResolvedBody,
+        signatures: &'a SignatureTable,
+        coherence: &'a ProjectCoherenceTable,
+        trait_methods: &'a TraitMethodTable,
+        field_types: &'a FieldTypeTable,
+        payload_types: &'a PayloadTypeTable,
+        scope: &'a ck_hir::ModuleScope,
+        caller_generics: &'a [GenericParam],
+        caller_predicates: &'a [Predicate],
+        src: &'a str,
+        interner: &'a mut ck_hir::Interner,
+        diagnostics: &'a mut Vec<Diagnostic>,
+    ) -> Self {
+        let next_var = signatures.next_var();
+        Walker {
+            body,
+            body_cst,
+            resolved,
+            signatures,
+            coherence,
+            trait_methods,
+            field_types,
+            payload_types,
+            scope,
+            caller_generics,
+            caller_predicates,
+            src,
+            interner,
+            diagnostics,
+            results: TypeckResults::default(),
+            callee_def_spans: HashMap::new(),
+            next_var,
+        }
+    }
 }
 
 impl Walker<'_> {

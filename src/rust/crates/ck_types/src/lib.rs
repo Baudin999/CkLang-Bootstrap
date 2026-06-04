@@ -41,6 +41,7 @@ mod coherence;
 mod construct;
 mod diag;
 mod field_access;
+mod field_defaults;
 mod fields;
 mod instantiate;
 mod match_check;
@@ -63,6 +64,7 @@ pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
 
 mod driver;
 pub use driver::{ModuleTypecheck, type_check_module};
+pub use field_defaults::check_field_defaults;
 
 /// A generic type parameter awaiting instantiation — the `T` in `List<T>`
 /// before it is pinned to a concrete type. Allocated by the checker (not the
