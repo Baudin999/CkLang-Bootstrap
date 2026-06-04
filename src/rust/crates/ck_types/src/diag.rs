@@ -434,6 +434,23 @@ pub fn e0719(missing: &[Ty], primary: Span, interner: &Interner) -> Diagnostic {
     )
 }
 
+/// **E0719** for a **list** scrutinee: the structural (empty / cons) coverage is
+/// incomplete. The same code as the union form — a `match` whose case analysis
+/// is not total — but the missing case is a list *shape* rather than a tag, so
+/// the message names that shape (`an empty list`, `a list of 1 element`, `a list
+/// of 4 or more elements`) for the AI to paste an arm. The Maranget analysis is
+/// over the cons-and-empty constructors only
+/// (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`). Single span
+/// on the `match` expression.
+#[must_use]
+pub fn e0719_list(missing_case: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0719",
+        format!("non-exhaustive match: add an arm for {missing_case}"),
+        primary,
+    )
+}
+
 /// **E0721** — an **unreachable match arm**: every value the arm's pattern can
 /// match is already covered by a preceding arm (a duplicate tag, or a wildcard
 /// `_` after the union's tags are all covered — "using `_` while you cover all

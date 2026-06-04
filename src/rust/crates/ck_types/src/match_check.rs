@@ -16,12 +16,18 @@
 //!   a wildcard `_` after the closed set is fully covered, is **E0721** (the
 //!   dual of exhaustiveness; a hard error per the no-warnings principle).
 //!
-//! What this sliver defers (a value still flows, no false diagnostic fires):
-//! `Assert::guard` / `String`-`EmptyString` flow narrowing, list-pattern
-//! (Maranget) exhaustiveness, value-literal coverage, and variant-payload
-//! binder typing (a `Maybe::Some(s)` binder reads `Unknown` until TY6's
-//! field-lookup threads the payload type). Design:
-//! `docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`.
+//! **List patterns** take a separate Maranget-style path ([`synth_list_match`]):
+//! a list match is exhaustive iff its arms cover the empty list and every
+//! cons-length up to an open `[…, ..rest]` tail; a gap fires **E0719** naming
+//! the missing shape. List exhaustiveness is purely structural (over the empty /
+//! cons constructors), so element sub-patterns are treated as irrefutable.
+//!
+//! What this module defers (a value still flows, no false diagnostic fires):
+//! `Assert::guard` / `String`-`EmptyString` flow narrowing, list-arm
+//! *unreachability* (a length already covered), value-literal coverage, and
+//! variant- / list-element binder typing (a `Maybe::Some(s)` or `[x, ..xs]`
+//! binder reads `Unknown` until TY6's field-lookup threads the payload / element
+//! type). Design: `docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`.
 //!
 //! Free functions over `&mut Walker` (not `Walker` methods) so the body-walker
 //! file stays under the R3 per-file line cap, mirroring [`crate::construct`].
@@ -47,6 +53,15 @@ pub(crate) fn synth_match(
     span: Span,
 ) -> Ty {
     let scrutinee_ty = cx.synth(scrutinee);
+
+    // A list match is driven by its *patterns* (the empty / cons constructors),
+    // not by a closed tag set — so it takes a separate Maranget-style path. A
+    // list scrutinee is otherwise a single `Nominal` (`List<T, N>`), which the
+    // tag-set path below would wrongly treat as one exhaustive tag.
+    if arms_match_list(arms) {
+        return synth_list_match(cx, &scrutinee_ty, arms, span);
+    }
+
     let tags = ClosedTags::of(&scrutinee_ty, cx);
 
     let mut covered: Vec<Ty> = Vec::new();
@@ -75,6 +90,151 @@ pub(crate) fn synth_match(
 
     report_missing(cx, &tags, &covered, covers_all, span);
     Ty::union(body_tys)
+}
+
+/// Whether this match is list-shaped: at least one arm is a `[ … ]` list
+/// pattern. The empty list `[]` is itself a list pattern, so a match that splits
+/// empty-vs-cons is detected even when every cons arm is written `[x, ..xs]`.
+fn arms_match_list(arms: &[Arm]) -> bool {
+    arms.iter()
+        .any(|a| matches!(a.pattern.kind, PatternKind::List { .. }))
+}
+
+/// Type a list `match` and check its **structural** exhaustiveness (Maranget
+/// over the two list constructors — empty and cons). Element-binder typing is a
+/// later sliver: a `[x, ..xs]` binder reads `Unknown` for now, exactly as a
+/// variant-payload binder does, so no false diagnostic fires. Returns the union
+/// of the arm bodies (synthesis-only), like the tag-set path.
+fn synth_list_match(cx: &mut Walker<'_>, scrutinee_ty: &Ty, arms: &[Arm], span: Span) -> Ty {
+    let no_tags = ClosedTags(None);
+    let mut body_tys: Vec<Ty> = Vec::with_capacity(arms.len());
+    // The covered length set, split into exact lengths and the smallest "cons
+    // tail" an open arm (`[…, ..rest]`) covers — every length ≥ that is caught.
+    let mut exact: Vec<usize> = Vec::new();
+    let mut min_open: Option<usize> = None;
+    let mut covers_all = false;
+
+    for arm in arms {
+        // Seed binders (a bare binder / wildcard arm binds the whole list) and
+        // synth the guard + body unconditionally — totality of the side-table.
+        let _ = process_pattern(cx, &arm.pattern, scrutinee_ty, &no_tags);
+        if let Some(guard) = arm.guard {
+            cx.synth(guard);
+        }
+        body_tys.push(cx.synth(arm.body));
+
+        // A guarded arm contributes no coverage (the guard may fail).
+        if arm.guard.is_some() {
+            continue;
+        }
+        match list_cover(&arm.pattern) {
+            ListCover::All => covers_all = true,
+            ListCover::Exact(n) => {
+                if !exact.contains(&n) {
+                    exact.push(n);
+                }
+            }
+            ListCover::Open(min) => {
+                min_open = Some(min_open.map_or(min, |m| m.min(min)));
+            }
+            ListCover::None => {}
+        }
+    }
+
+    // Fail-soft: don't cascade a spurious "non-exhaustive" onto already-broken
+    // input — the same no-cascade discipline `Unknown` enforces elsewhere.
+    // Suppress when the scrutinee type is `Unknown` (an unresolved / unbounded
+    // `List<T>`, mirroring the tag-set path's `ClosedTags::of` skip) or when an
+    // arm failed to lower (a parse-error recovery node leaves coverage partial).
+    let broken = matches!(scrutinee_ty, Ty::Unknown)
+        || arms
+            .iter()
+            .any(|a| matches!(a.pattern.kind, PatternKind::Other));
+    if !broken && let Some(missing) = list_missing_case(&exact, min_open, covers_all) {
+        cx.diagnostics.push(crate::diag::e0719_list(&missing, span));
+    }
+    Ty::union(body_tys)
+}
+
+/// What a single arm's pattern covers in a list match.
+enum ListCover {
+    /// A residual — `_` or a bare binder matches every list.
+    All,
+    /// A fixed-length list pattern with no `..rest`, matching exactly that length.
+    Exact(usize),
+    /// An open `[…, ..rest, …]` pattern, matching every length ≥ its fixed count.
+    Open(usize),
+    /// Not a list-coverage shape (a stray non-list pattern in a list match).
+    None,
+}
+
+/// Classify a pattern's list coverage. A `[…]` with no `..rest` element matches
+/// exactly its element count; one *with* a rest matches every length ≥ the
+/// non-rest count. Element sub-patterns are treated as irrefutable: list
+/// exhaustiveness is purely structural over the empty / cons constructors
+/// (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`), so a refined
+/// element like `[x: Cat, ..]` still covers its whole length class.
+fn list_cover(pat: &Pattern) -> ListCover {
+    match &pat.kind {
+        PatternKind::Wildcard | PatternKind::Binder(_) => ListCover::All,
+        PatternKind::List { elements } => {
+            let rests = elements
+                .iter()
+                .filter(|e| matches!(e.kind, PatternKind::Rest { .. }))
+                .count();
+            let fixed = elements.len() - rests;
+            if rests == 0 {
+                ListCover::Exact(fixed)
+            } else {
+                ListCover::Open(fixed)
+            }
+        }
+        _ => ListCover::None,
+    }
+}
+
+/// The smallest list shape no arm covers, or `None` when the match is
+/// exhaustive. A bare-binder/`_` arm covers everything; otherwise coverage is
+/// the union of the exact lengths and (if any open arm exists) every length ≥
+/// its smallest fixed count. The smallest uncovered length is reported as the
+/// missing case — a specific length below an open tail, or the open tail itself
+/// when no `..rest` arm bounds the list.
+fn list_missing_case(exact: &[usize], min_open: Option<usize>, covers_all: bool) -> Option<String> {
+    if covers_all {
+        return None;
+    }
+    // An open arm catches every length ≥ `m`; the match is then exhaustive iff
+    // each shorter length `0..m` is covered exactly. Report the first gap.
+    if let Some(m) = min_open {
+        return (0..m)
+            .find(|n| !exact.contains(n))
+            .map(describe_list_length);
+    }
+    // No open arm: every length beyond the largest exact one is uncovered.
+    // Report the first gap below the max, else the unbounded tail. With no exact
+    // arm either (e.g. only guarded arms) the empty list is the smallest gap.
+    let Some(mx) = exact.iter().copied().max() else {
+        return Some(describe_list_length(0));
+    };
+    Some(
+        (0..mx)
+            .find(|n| !exact.contains(n))
+            .map_or_else(|| describe_list_tail(mx + 1), describe_list_length),
+    )
+}
+
+/// Render a missing exact-length list shape for the E0719 message.
+fn describe_list_length(n: usize) -> String {
+    match n {
+        0 => "an empty list `[]`".to_owned(),
+        1 => "a list of 1 element".to_owned(),
+        _ => format!("a list of {n} elements"),
+    }
+}
+
+/// Render a missing unbounded-tail shape (every length ≥ `from`) for the message.
+fn describe_list_tail(from: usize) -> String {
+    format!("a list of {from} or more elements (add a `..rest` arm)")
 }
 
 /// Whether `arm`'s coverage is wholly subsumed by what preceding arms covered.
@@ -274,4 +434,129 @@ fn resolve_variant_head(cx: &Walker<'_>, span: Span, tags: &ClosedTags) -> Optio
     let path = child_nodes(node).find(|n| n.kind == SyntaxKind::PathExpr)?;
     let name = PathExpr::from_node(path)?.segments().last()?.text(cx.src);
     tags.by_name(cx).get(name).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ck_hir::LocalId;
+    use ck_span::{BytePos, FileId, Span};
+
+    fn pat(kind: PatternKind) -> Pattern {
+        Pattern {
+            kind,
+            span: Span::new(FileId(0), BytePos::new(0), BytePos::new(0)),
+        }
+    }
+
+    fn binder() -> Pattern {
+        pat(PatternKind::Binder(LocalId(0)))
+    }
+
+    fn rest() -> Pattern {
+        pat(PatternKind::Rest { binder: None })
+    }
+
+    fn list_cover_kind(elements: Vec<Pattern>) -> ListCover {
+        list_cover(&pat(PatternKind::List { elements }))
+    }
+
+    #[test]
+    fn residual_patterns_cover_every_list() {
+        assert!(matches!(
+            list_cover(&pat(PatternKind::Wildcard)),
+            ListCover::All
+        ));
+        assert!(matches!(list_cover(&binder()), ListCover::All));
+    }
+
+    #[test]
+    fn fixed_list_patterns_cover_their_exact_length() {
+        assert!(matches!(list_cover_kind(vec![]), ListCover::Exact(0)));
+        assert!(matches!(
+            list_cover_kind(vec![binder()]),
+            ListCover::Exact(1)
+        ));
+        assert!(matches!(
+            list_cover_kind(vec![binder(), binder()]),
+            ListCover::Exact(2)
+        ));
+    }
+
+    #[test]
+    fn rest_patterns_cover_an_open_tail_from_their_fixed_count() {
+        // `[..rest]` → every length ≥ 0; `[x, ..rest]` → ≥ 1; `[x, y, ..]` → ≥ 2.
+        assert!(matches!(list_cover_kind(vec![rest()]), ListCover::Open(0)));
+        assert!(matches!(
+            list_cover_kind(vec![binder(), rest()]),
+            ListCover::Open(1)
+        ));
+        assert!(matches!(
+            list_cover_kind(vec![binder(), binder(), rest()]),
+            ListCover::Open(2)
+        ));
+    }
+
+    #[test]
+    fn non_list_pattern_yields_no_list_coverage() {
+        assert!(matches!(
+            list_cover(&pat(PatternKind::Literal)),
+            ListCover::None
+        ));
+    }
+
+    #[test]
+    fn a_residual_arm_makes_the_match_exhaustive() {
+        assert_eq!(list_missing_case(&[], None, true), None);
+    }
+
+    #[test]
+    fn empty_plus_open_cons_is_exhaustive() {
+        // `[]` + `[x, ..rest]`  ⇒  lengths 0 and ≥1 covered.
+        assert_eq!(list_missing_case(&[0], Some(1), false), None);
+    }
+
+    #[test]
+    fn open_cons_without_empty_misses_the_empty_list() {
+        // `[x, ..rest]` alone leaves length 0 uncovered.
+        assert_eq!(
+            list_missing_case(&[], Some(1), false).as_deref(),
+            Some("an empty list `[]`")
+        );
+    }
+
+    #[test]
+    fn a_gap_below_the_open_tail_is_reported_by_length() {
+        // exact {0, 2}, open ≥3  ⇒  length 1 is the gap.
+        assert_eq!(
+            list_missing_case(&[0, 2], Some(3), false).as_deref(),
+            Some("a list of 1 element")
+        );
+    }
+
+    #[test]
+    fn no_open_arm_leaves_the_tail_uncovered() {
+        // `[]` + `[x]` with no `..rest`  ⇒  lengths ≥2 uncovered.
+        assert_eq!(
+            list_missing_case(&[0, 1], None, false).as_deref(),
+            Some("a list of 2 or more elements (add a `..rest` arm)")
+        );
+    }
+
+    #[test]
+    fn no_open_arm_reports_a_lower_gap_before_the_tail() {
+        // exact {0, 2}, no open  ⇒  the smaller gap (length 1) wins over the tail.
+        assert_eq!(
+            list_missing_case(&[0, 2], None, false).as_deref(),
+            Some("a list of 1 element")
+        );
+    }
+
+    #[test]
+    fn no_arms_at_all_miss_the_empty_list() {
+        assert_eq!(
+            list_missing_case(&[], None, false).as_deref(),
+            Some("an empty list `[]`")
+        );
+    }
 }
