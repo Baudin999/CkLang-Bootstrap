@@ -18,8 +18,8 @@ use ck_resolve::{
 use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
 use ck_types::{
-    ParsedModule, build_coherence_table, build_field_types, build_trait_methods, check_field_rules,
-    lift_signatures, type_check_module,
+    ParsedModule, build_coherence_table, build_field_types, build_payload_types,
+    build_trait_methods, check_field_rules, lift_signatures, type_check_module,
 };
 
 use crate::CkTest;
@@ -181,6 +181,7 @@ fn typecheck_pages(
     );
     diags.extend_from_slice(&trait_method_diags);
     let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
+    let payload_types = build_payload_cache(test, parsed, linked, interner);
     for (idx, resolved, module) in resolved_per_page {
         let Some(scope) = linked.modules.scope(*module) else {
             continue;
@@ -199,6 +200,7 @@ fn typecheck_pages(
             &coherence,
             &trait_methods,
             &field_types,
+            &payload_types,
             interner,
         );
         diags.extend_from_slice(&typecheck.diagnostics);
@@ -231,6 +233,24 @@ fn build_field_checks(
         check_field_rules(pages(), &linked.modules, coherence, &field_types, interner);
     diags.extend_from_slice(&field_diags);
     field_types
+}
+
+/// `TY7`: build the project-global variant-payload cache the per-body walk reads
+/// to type a `match` arm's payload binders (`Maybe::Some(s)` ⇒ `s: Int`). A
+/// pure cache build — no diagnostics of its own (a payload's own type errors are
+/// the declaration site's concern, raised elsewhere).
+fn build_payload_cache(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    linked: &ck_resolve::LinkedProject,
+    interner: &mut Interner,
+) -> ck_types::PayloadTypeTable {
+    let pages = parsed.iter().map(|(idx, tree)| ParsedModule {
+        tree,
+        src: &test.pages[*idx].source,
+        module: linked.file_modules[*idx],
+    });
+    build_payload_types(pages, &linked.modules, interner)
 }
 
 /// A `.ckh` page is a module's public header; every other page (`.ck`) is its

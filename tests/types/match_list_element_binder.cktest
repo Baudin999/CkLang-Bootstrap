@@ -1,0 +1,24 @@
+# page: /src/MatchListElementBinder.ck
+
+mod MatchListElementBinder
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+record Cat { name: String }
+
+fn first_bark(xs: List<Cat, 8>) -> Int {
+  match xs {
+    [] -> 0,
+    [first, ..rest] -> first.bark,
+  }
+}
+
+# trap
+
+E0718: 12, 23
+
+# expected: diagnostics
+
+error[E0718]: no field `bark` on type `Cat` [file=/src/MatchListElementBinder.ck bytes=192..203]

@@ -388,7 +388,10 @@ mod tests {
         // De Morgan `not (x is Bird or x is Cat)` over Cat|Dog|Bird is the
         // conjunction of the two residuals (Cat|Dog) and (Dog|Bird) ⇒ Dog.
         let x = LocalId(0);
-        let merged = merge_conjunction(&[(x, Ty::union([cat(), dog()]))], &[(x, Ty::union([dog(), bird()]))]);
+        let merged = merge_conjunction(
+            &[(x, Ty::union([cat(), dog()]))],
+            &[(x, Ty::union([dog(), bird()]))],
+        );
         assert_eq!(merged, vec![(x, dog())]);
     }
 

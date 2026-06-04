@@ -24,11 +24,18 @@
 //! List coverage is purely structural (over the empty / cons constructors), so
 //! element sub-patterns are treated as irrefutable.
 //!
+//! **Pattern binders are typed** ([`bind_variant_payloads`],
+//! [`bind_list_element_binders`]): a variant pattern's positional sub-binder
+//! takes the variant's payload type instantiated with the matched tag's args
+//! (`Maybe::Some(s)` over `Maybe<Int>` ⇒ `s: Int`, via [`crate::PayloadTypeTable`]),
+//! and a list pattern's element binder takes the scrutinee's element type
+//! (`[x, ..xs]` over `List<Cat, 8>` ⇒ `x: Cat`; the `..xs` rest binds the
+//! scrutinee list type, an element-correct over-approximation of its size).
+//!
 //! What this module defers (a value still flows, no false diagnostic fires):
 //! `Assert::guard` / `String`-`EmptyString` flow narrowing, value-literal
-//! coverage, and variant- / list-element binder typing (a `Maybe::Some(s)` or
-//! `[x, ..xs]` binder reads `Unknown` until TY6's field-lookup threads the
-//! payload / element type). Design:
+//! coverage, named-payload-variant binders (`Auth { reason }` — record
+//! destructuring), and the `..rest` binder's exact (smaller) size bound. Design:
 //! `docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`.
 //!
 //! Free functions over `&mut Walker` (not `Walker` methods) so the body-walker
@@ -120,6 +127,8 @@ fn synth_list_match(cx: &mut Walker<'_>, scrutinee_ty: &Ty, arms: &[Arm], span: 
         // Seed binders (a bare binder / wildcard arm binds the whole list) and
         // synth the guard + body unconditionally — totality of the side-table.
         let _ = process_pattern(cx, &arm.pattern, scrutinee_ty, &no_tags);
+        // A `[x, ..xs]` arm's element / rest binders take the element type.
+        bind_list_element_binders(cx, &arm.pattern, scrutinee_ty);
         if let Some(guard) = arm.guard {
             cx.synth(guard);
         }
@@ -413,11 +422,15 @@ fn process_pattern(cx: &mut Walker<'_>, pat: &Pattern, scrutinee: &Ty, tags: &Cl
             }
             Cover::Tags(tag_leaves(&asserted, tags))
         }
-        PatternKind::Variant { .. } => {
-            // Payload-binder typing is deferred (an unset binder reads
-            // `Unknown`); only the head decides coverage.
+        PatternKind::Variant { subpatterns } => {
+            // The head decides coverage; its positional sub-binders take the
+            // variant's payload types, instantiated with the matched tag's args
+            // (`Maybe::Some(s)` over `Maybe<Int>` ⇒ `s: Int`).
             match resolve_variant_head(cx, pat.span, tags) {
-                Some(tag) => Cover::Tags(vec![tag]),
+                Some(tag) => {
+                    bind_variant_payloads(cx, subpatterns, &tag);
+                    Cover::Tags(vec![tag])
+                }
                 None => Cover::None,
             }
         }
@@ -468,6 +481,67 @@ fn resolve_variant_head(cx: &Walker<'_>, span: Span, tags: &ClosedTags) -> Optio
     let path = child_nodes(node).find(|n| n.kind == SyntaxKind::PathExpr)?;
     let name = PathExpr::from_node(path)?.segments().last()?.text(cx.src);
     tags.by_name(cx).get(name).cloned()
+}
+
+/// Seed a variant pattern's positional sub-binders with the variant's payload
+/// types, instantiated with the matched tag's type arguments (the payload cache
+/// substitutes the scrutinee's args — `Maybe::Some(s)` over `Maybe<Int>` binds
+/// `s: Int`). Only a bare [`PatternKind::Binder`] sub-pattern is seeded; a
+/// wildcard binds nothing, and a nested / type-asserting sub-pattern keeps its
+/// own typing (or stays `Unknown`), so no false type flows. A payload-free or
+/// named-payload variant (the cache misses) leaves every sub-binder `Unknown`.
+fn bind_variant_payloads(cx: &mut Walker<'_>, subpatterns: &[Pattern], tag: &Ty) {
+    let Ty::Nominal { id, args } = tag else {
+        return;
+    };
+    let Some(payloads) = cx.payload_types.instantiate(*id, args) else {
+        return;
+    };
+    for (sub, payload_ty) in subpatterns.iter().zip(payloads) {
+        if let PatternKind::Binder(local) = sub.kind {
+            cx.results.locals.insert(local, payload_ty);
+        }
+    }
+}
+
+/// Seed a list pattern's element binders from the scrutinee's element type: a
+/// fixed element binder (`[x, …]`) takes the element type, and a `..rest`
+/// capture takes the scrutinee list type itself (element-correct; its smaller
+/// size bound is a deferred refinement — see the module header). Wildcards and
+/// nested element patterns are left to their own typing. No-op for a non-list
+/// pattern (the bare-binder / wildcard arms are handled by `process_pattern`).
+fn bind_list_element_binders(cx: &mut Walker<'_>, pat: &Pattern, scrutinee_ty: &Ty) {
+    let PatternKind::List { elements } = &pat.kind else {
+        return;
+    };
+    let elem = list_element_type(scrutinee_ty);
+    for e in elements {
+        match &e.kind {
+            PatternKind::Binder(local) => {
+                cx.results.locals.insert(*local, elem.clone());
+            }
+            PatternKind::Rest {
+                binder: Some(local),
+            } => {
+                cx.results.locals.insert(*local, scrutinee_ty.clone());
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The element type of a list scrutinee — its first non-value type argument
+/// (`List<Int, 8>` ⇒ `Int`; the `8` is a `Ty::Value` size, skipped). `Unknown`
+/// for a non-nominal scrutinee or one with no type argument (fail-soft).
+fn list_element_type(scrutinee: &Ty) -> Ty {
+    match scrutinee {
+        Ty::Nominal { args, .. } => args
+            .iter()
+            .find(|a| !matches!(a, Ty::Value { .. }))
+            .cloned()
+            .unwrap_or(Ty::Unknown),
+        _ => Ty::Unknown,
+    }
 }
 
 #[cfg(test)]
@@ -597,12 +671,7 @@ mod tests {
     #[test]
     fn a_residual_after_full_structural_coverage_is_unreachable() {
         // `[]` + `[x, ..rest]` already cover every list, so a trailing `_` is dead.
-        assert!(list_arm_unreachable(
-            &ListCover::All,
-            &[0],
-            Some(1),
-            false
-        ));
+        assert!(list_arm_unreachable(&ListCover::All, &[0], Some(1), false));
     }
 
     #[test]
@@ -613,12 +682,7 @@ mod tests {
     #[test]
     fn a_residual_with_a_remaining_gap_is_reachable() {
         // `[x, ..rest]` alone still misses `[]`, so a following `_` is live.
-        assert!(!list_arm_unreachable(
-            &ListCover::All,
-            &[],
-            Some(1),
-            false
-        ));
+        assert!(!list_arm_unreachable(&ListCover::All, &[], Some(1), false));
     }
 
     #[test]

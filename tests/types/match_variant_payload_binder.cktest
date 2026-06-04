@@ -1,0 +1,22 @@
+# page: /src/MatchVariantPayloadBinder.ck
+
+mod MatchVariantPayloadBinder
+
+record Cat { name: String }
+
+data Maybe<T> { Some(T), None }
+
+fn describe(m: Maybe<Cat>) -> Int {
+  match m {
+    Maybe::Some(c) -> c.bark,
+    Maybe::None -> 0,
+  }
+}
+
+# trap
+
+E0718: 9, 22
+
+# expected: diagnostics
+
+error[E0718]: no field `bark` on type `Cat` [file=/src/MatchVariantPayloadBinder.ck bytes=162..169]
