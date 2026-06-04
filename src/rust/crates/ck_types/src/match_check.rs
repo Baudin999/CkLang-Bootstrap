@@ -19,15 +19,17 @@
 //! **List patterns** take a separate Maranget-style path ([`synth_list_match`]):
 //! a list match is exhaustive iff its arms cover the empty list and every
 //! cons-length up to an open `[…, ..rest]` tail; a gap fires **E0719** naming
-//! the missing shape. List exhaustiveness is purely structural (over the empty /
-//! cons constructors), so element sub-patterns are treated as irrefutable.
+//! the missing shape, and an arm whose whole length class a preceding arm
+//! already covers fires **E0721** (the structural dual, [`list_arm_unreachable`]).
+//! List coverage is purely structural (over the empty / cons constructors), so
+//! element sub-patterns are treated as irrefutable.
 //!
 //! What this module defers (a value still flows, no false diagnostic fires):
-//! `Assert::guard` / `String`-`EmptyString` flow narrowing, list-arm
-//! *unreachability* (a length already covered), value-literal coverage, and
-//! variant- / list-element binder typing (a `Maybe::Some(s)` or `[x, ..xs]`
-//! binder reads `Unknown` until TY6's field-lookup threads the payload / element
-//! type). Design: `docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`.
+//! `Assert::guard` / `String`-`EmptyString` flow narrowing, value-literal
+//! coverage, and variant- / list-element binder typing (a `Maybe::Some(s)` or
+//! `[x, ..xs]` binder reads `Unknown` until TY6's field-lookup threads the
+//! payload / element type). Design:
+//! `docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`.
 //!
 //! Free functions over `&mut Walker` (not `Walker` methods) so the body-walker
 //! file stays under the R3 per-file line cap, mirroring [`crate::construct`].
@@ -123,11 +125,18 @@ fn synth_list_match(cx: &mut Walker<'_>, scrutinee_ty: &Ty, arms: &[Arm], span: 
         }
         body_tys.push(cx.synth(arm.body));
 
-        // A guarded arm contributes no coverage (the guard may fail).
+        // A guarded arm contributes no coverage (the guard may fail) and is
+        // never flagged unreachable on coverage grounds.
         if arm.guard.is_some() {
             continue;
         }
-        match list_cover(&arm.pattern) {
+        let cover = list_cover(&arm.pattern);
+        // Reachability is judged against the coverage **before** this arm — the
+        // tag-set path's `is_unreachable`-then-`accumulate` order, for lists.
+        if list_arm_unreachable(&cover, &exact, min_open, covers_all) {
+            cx.diagnostics.push(e0721(arm.pattern.span));
+        }
+        match cover {
             ListCover::All => covers_all = true,
             ListCover::Exact(n) => {
                 if !exact.contains(&n) {
@@ -190,6 +199,31 @@ fn list_cover(pat: &Pattern) -> ListCover {
             }
         }
         _ => ListCover::None,
+    }
+}
+
+/// Whether a list arm's coverage is wholly subsumed by the preceding arms — the
+/// structural dual of [`is_unreachable`], fired as **E0721**. Mirrors the
+/// tag-set rule against the length space: a residual (`_` / bare binder) is dead
+/// once a prior residual ran or the structural space is already exhaustive (the
+/// locked "`_` after full coverage is a bad smell" rule, read off the same
+/// coverage core as exhaustiveness); a fixed-length arm is dead once that length
+/// is already covered by an equal exact arm, an open tail at-or-below it, or a
+/// residual; an open arm `[…, ..rest]` (every length ≥ k) is dead only under a
+/// wider-or-equal open tail or a residual — finite exact arms can never cover
+/// its infinite tail. A guarded arm never reaches here, and a stray non-list
+/// pattern (`ListCover::None`) makes no claim, exactly like `Cover::None`.
+fn list_arm_unreachable(
+    cover: &ListCover,
+    exact: &[usize],
+    min_open: Option<usize>,
+    covers_all: bool,
+) -> bool {
+    match cover {
+        ListCover::All => covers_all || list_missing_case(exact, min_open, false).is_none(),
+        ListCover::Exact(n) => covers_all || exact.contains(n) || min_open.is_some_and(|m| *n >= m),
+        ListCover::Open(k) => covers_all || min_open.is_some_and(|m| m <= *k),
+        ListCover::None => false,
     }
 }
 
@@ -558,5 +592,92 @@ mod tests {
             list_missing_case(&[], None, false).as_deref(),
             Some("an empty list `[]`")
         );
+    }
+
+    #[test]
+    fn a_residual_after_full_structural_coverage_is_unreachable() {
+        // `[]` + `[x, ..rest]` already cover every list, so a trailing `_` is dead.
+        assert!(list_arm_unreachable(
+            &ListCover::All,
+            &[0],
+            Some(1),
+            false
+        ));
+    }
+
+    #[test]
+    fn a_residual_after_a_prior_residual_is_unreachable() {
+        assert!(list_arm_unreachable(&ListCover::All, &[], None, true));
+    }
+
+    #[test]
+    fn a_residual_with_a_remaining_gap_is_reachable() {
+        // `[x, ..rest]` alone still misses `[]`, so a following `_` is live.
+        assert!(!list_arm_unreachable(
+            &ListCover::All,
+            &[],
+            Some(1),
+            false
+        ));
+    }
+
+    #[test]
+    fn a_duplicate_exact_length_is_unreachable() {
+        // length 1 already covered exactly.
+        assert!(list_arm_unreachable(
+            &ListCover::Exact(1),
+            &[0, 1],
+            None,
+            false
+        ));
+    }
+
+    #[test]
+    fn an_exact_length_under_an_open_tail_is_unreachable() {
+        // open ≥1 already catches length 2.
+        assert!(list_arm_unreachable(
+            &ListCover::Exact(2),
+            &[],
+            Some(1),
+            false
+        ));
+    }
+
+    #[test]
+    fn a_fresh_exact_length_is_reachable() {
+        // length 2 not yet covered (exact {0,1}, no open tail).
+        assert!(!list_arm_unreachable(
+            &ListCover::Exact(2),
+            &[0, 1],
+            None,
+            false
+        ));
+    }
+
+    #[test]
+    fn an_open_tail_under_a_wider_open_tail_is_unreachable() {
+        // a prior `[..rest]` (≥0) subsumes a later `[x, ..rest]` (≥1).
+        assert!(list_arm_unreachable(
+            &ListCover::Open(1),
+            &[],
+            Some(0),
+            false
+        ));
+    }
+
+    #[test]
+    fn a_narrower_open_tail_is_reachable() {
+        // a prior `[x, ..rest]` (≥1) does not subsume a later `[..rest]` (≥0).
+        assert!(!list_arm_unreachable(
+            &ListCover::Open(0),
+            &[],
+            Some(1),
+            false
+        ));
+    }
+
+    #[test]
+    fn a_stray_non_list_pattern_is_never_unreachable() {
+        assert!(!list_arm_unreachable(&ListCover::None, &[], None, true));
     }
 }
