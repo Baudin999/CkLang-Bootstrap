@@ -1,0 +1,29 @@
+# page: /src/MatchListRestSizeBinder.ck
+
+mod MatchListRestSizeBinder
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+record Cat { name: String }
+
+fn need_eight(xs: List<Cat, 8>) -> Int {
+  0
+}
+
+fn tail_size(xs: List<Cat, 8>) -> Int {
+  match xs {
+    [] -> 0,
+    [_, ..rest] -> need_eight(rest),
+  }
+}
+
+# trap
+
+E0702: 16, 31
+
+# expected: diagnostics
+
+error[E0702]: argument has type `List<Cat, 7>`, parameter declared with type `List<Cat, 8>` [file=/src/MatchListRestSizeBinder.ck bytes=248..252]
+  note: parameter declared here [file=/src/MatchListRestSizeBinder.ck bytes=107..117]

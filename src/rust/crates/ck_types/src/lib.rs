@@ -44,6 +44,7 @@ mod field_access;
 mod fields;
 mod instantiate;
 mod match_check;
+mod match_list;
 mod method_call;
 mod narrow;
 mod payload;
