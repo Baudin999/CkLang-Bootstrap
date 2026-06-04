@@ -1,0 +1,13 @@
+# page: /src/ReturnErrVariant.ck
+
+mod ReturnErrVariant
+
+data CalcErr { Overflow {}, DivZero {} }
+
+fn eval(n: Int) -> Int or CalcErr {
+  return CalcErr::Overflow;
+}
+
+# expected: diagnostics
+
+(none)

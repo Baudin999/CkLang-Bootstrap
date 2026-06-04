@@ -113,7 +113,9 @@ pub(crate) fn check_arg_assignability(
         if let Some(param) = params.get(idx)
             && !assignable(&synth, param)
         {
-            cx.diagnostics.push(e0702(
+            // TY8 caller-must-consume: a `T or E…` argument narrowed to a member
+            // routes to E0723 (match-it-first); any other mismatch is E0702.
+            cx.diagnostics.push(crate::diag::arg_mismatch(
                 &synth,
                 param,
                 cx.body.expr(*arg).span,

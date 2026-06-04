@@ -54,22 +54,32 @@ pub fn e0702(
     .with_label(callee_def, "parameter declared here")
 }
 
-/// **E0703** — the body's trailing expression mismatches the declared return.
-/// Primary on the trailing expression, secondary on the `-> Ret` arrow.
+/// **E0722** — a return value falls outside the declared `or`-surface. Every
+/// return synthesizes a type `S` checked `assignable(S, surface)`: an explicit
+/// `return expr;`, the implicit trailing expression, and the value of every
+/// `match` / `if` arm that becomes the result all route here
+/// (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`, goal 1). The
+/// message names both the surface and the offending value's type. This is the
+/// surface-membership check TY2 shipped as the E0703 trailing-expr stub;
+/// **E0703 folded into E0722** when TY8 generalized it to all returns (the
+/// E0402→E0302 retirement precedent). Primary on the return value, secondary on
+/// the `-> Ret` arrow. A `T or E…` value whose members are not all in the
+/// surface is the caller-must-consume [E0723](e0723) instead (see
+/// [`return_mismatch`]).
 #[must_use]
-pub fn e0703(
-    tail_ty: &Ty,
-    ret_ty: &Ty,
+pub fn e0722(
+    value_ty: &Ty,
+    surface: &Ty,
     primary: Span,
     return_type_span: Span,
     interner: &Interner,
 ) -> Diagnostic {
     Diagnostic::error(
-        "E0703",
+        "E0722",
         format!(
-            "trailing expression of `-> {ret}` body cannot have type `{tail}`",
-            ret = render_ty(ret_ty, interner),
-            tail = render_ty(tail_ty, interner),
+            "returning `{value}` is outside the declared surface `{surface}`",
+            value = render_ty(value_ty, interner),
+            surface = render_ty(surface, interner),
         ),
         primary,
     )
@@ -464,6 +474,114 @@ pub fn e0721(primary: Span) -> Diagnostic {
             .to_owned(),
         primary,
     )
+}
+
+/// **E0723** — a `T or E…` union value is consumed as if it were one of its
+/// members (passed where a narrower type is expected, or returned against a
+/// surface it is not a sub-union of) **without** first being handled by a
+/// `match`. The caller-must-consume contract
+/// (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`): an `or`-surface
+/// may not be silently narrowed — forgetting to handle an error is structurally
+/// impossible. The message names each member the consuming context leaves
+/// unhandled, so the AI pastes the `match` arms it must add. Primary on the
+/// offending expression; secondary on the consuming context's declaration
+/// (parameter or `-> Ret` arrow).
+#[must_use]
+pub fn e0723(
+    union: &Ty,
+    unhandled: &[Ty],
+    expected: &Ty,
+    primary: Span,
+    context_decl: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    let tags: Vec<String> = unhandled
+        .iter()
+        .map(|t| format!("`{}`", render_ty(t, interner)))
+        .collect();
+    Diagnostic::error(
+        "E0723",
+        format!(
+            "unhandled variant{plural} {tags} in `{union}` — consume it with a `match` \
+             before using it as `{expected}`",
+            plural = if unhandled.len() == 1 { "" } else { "s" },
+            tags = tags.join(", "),
+            union = render_ty(union, interner),
+            expected = render_ty(expected, interner),
+        ),
+        primary,
+    )
+    .with_label(context_decl, "consumed as this type here")
+}
+
+/// **E0724** — `AssertViolation` appears in a function's declared `or`-surface.
+/// `AssertViolation` rides the meta/assert axis (`docs/assert.md`): it is what a
+/// failed `Assert::guard` *raises*, never a value a function *returns*, so it
+/// cannot meaningfully sit in any `-> T or E…` surface
+/// (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`). The one
+/// statically-excluded tag — catastrophic-condition errors (`OutOfMemory`, …)
+/// are ordinary `data X composes Error` and remain legal in a surface
+/// (the no-Exception-family lock, 2026-05-28). Single span on the declared
+/// return type.
+#[must_use]
+pub fn e0724(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0724",
+        "`AssertViolation` cannot appear in an `or`-surface — it rides the assert axis \
+         (a failed `Assert::guard` raises it) and is never a returned value; \
+         remove it from the declared return type"
+            .to_owned(),
+        primary,
+    )
+}
+
+/// The diagnostic for an **argument** that failed assignability into `param`:
+/// a `T or E…` argument narrowed to a member is the caller-must-consume
+/// [E0723](e0723); any other mismatch is the ordinary [E0702](e0702). Folds the
+/// TY8 union-vs-member branch so both call sites (`method_call`, `check`) route
+/// through one place.
+#[must_use]
+pub fn arg_mismatch(
+    arg_ty: &Ty,
+    param_ty: &Ty,
+    primary: Span,
+    callee_def: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    let unhandled = crate::check_util::union_unhandled(arg_ty, param_ty);
+    if unhandled.is_empty() {
+        e0702(arg_ty, param_ty, primary, callee_def, interner)
+    } else {
+        e0723(arg_ty, &unhandled, param_ty, primary, callee_def, interner)
+    }
+}
+
+/// The diagnostic for a **return** (explicit `return expr;` or the trailing
+/// expression) that failed assignability into the declared surface `ret_ty`: a
+/// `T or E…` value returned against a surface it is not a sub-union of is the
+/// caller-must-consume [E0723](e0723); any other mismatch is the
+/// surface-membership [E0722](e0722).
+#[must_use]
+pub fn return_mismatch(
+    tail_ty: &Ty,
+    ret_ty: &Ty,
+    primary: Span,
+    return_type_span: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    let unhandled = crate::check_util::union_unhandled(tail_ty, ret_ty);
+    if unhandled.is_empty() {
+        e0722(tail_ty, ret_ty, primary, return_type_span, interner)
+    } else {
+        e0723(
+            tail_ty,
+            &unhandled,
+            ret_ty,
+            primary,
+            return_type_span,
+            interner,
+        )
+    }
 }
 
 /// **E0708** — turbofish arity does not match the callee's generic-parameter

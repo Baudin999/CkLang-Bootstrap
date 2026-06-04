@@ -243,6 +243,15 @@ impl Walker<'_, '_> {
                 StmtKind::Expr(e) => {
                     self.eval(e)?;
                 }
+                // R1 has no control flow (deferred to R2+); a `return <expr>;`
+                // still evaluates its value for observable side-effects (an
+                // embedded `Assert::*` must fire), the same as a discarded
+                // expression statement. The early-exit semantics land with R2.
+                StmtKind::Return(value) => {
+                    if let Some(v) = value {
+                        self.eval(v)?;
+                    }
+                }
             }
         }
         match tail {

@@ -279,6 +279,16 @@ impl Lowering<'_> {
                         span: item.span,
                     });
                 }
+                // `return <expr>?;` — the optional value lowers like any
+                // expression; a bare `return;` carries `None`. The surface
+                // check + branch termination are the type checker's (TY8).
+                SyntaxKind::ReturnStmt => {
+                    let value = child_nodes(item).next().map(|e| self.lower_expr(e));
+                    stmts.push(Stmt {
+                        kind: StmtKind::Return(value),
+                        span: item.span,
+                    });
+                }
                 // A bare expression (no trailing `;`) is the block's value.
                 _ => tail = Some(self.lower_expr(item)),
             }

@@ -54,8 +54,67 @@ pub fn type_check_module(
     interner: &mut Interner,
 ) -> ModuleTypecheck {
     let mut out = ModuleTypecheck::default();
-    let mut body_idx = 0usize;
+    check_fn_bodies(
+        tree,
+        src,
+        scope,
+        resolved,
+        signatures,
+        coherence,
+        trait_methods,
+        field_types,
+        payload_types,
+        interner,
+        &mut out,
+    );
 
+    // TY8 — the `AssertViolation`-in-`or`-surface exclusion (E0724). A
+    // signature-level check, independent of the body cursor: it scans every
+    // `fn` declaration's declared return type (header-only fns included), so it
+    // does not ride the body-checking path above.
+    check_assert_violation_surfaces(tree, src, scope, signatures, interner, &mut out);
+
+    // Field `= default` values are typed off the span-keyed side-channel,
+    // independent of the fn-body cursor above ([`crate::field_defaults`]).
+    crate::check_field_defaults(
+        tree,
+        src,
+        scope,
+        resolved,
+        signatures,
+        coherence,
+        trait_methods,
+        field_types,
+        payload_types,
+        interner,
+        &mut out,
+    );
+
+    out
+}
+
+/// Walk the module's top-level declarations in source order, type-checking each
+/// `fn` / `test fn` body against its lifted signature and advancing the
+/// resolver's body cursor in lockstep (skipping non-fn slots). Extracted from
+/// [`type_check_module`] so that orchestrator stays under the R4 function cap.
+#[allow(clippy::too_many_arguments)]
+// Reason: the same project-global caches `type_check_module` threads, passed
+// straight through to `check_one_fn` — bundling them would only move the
+// field-by-field unpacking inward.
+fn check_fn_bodies(
+    tree: &SyntaxNode,
+    src: &str,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
+    field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
+    interner: &mut Interner,
+    out: &mut ModuleTypecheck,
+) {
+    let mut body_idx = 0usize;
     for node in child_nodes(tree) {
         let Some(decl) = DeclHead::from_node(node) else {
             continue;
@@ -64,7 +123,7 @@ pub fn type_check_module(
             DeclHead::Fn(f) => {
                 check_one_fn(
                     f, body_idx, src, scope, resolved, signatures, coherence, trait_methods,
-                    field_types, payload_types, interner, &mut out,
+                    field_types, payload_types, interner, out,
                 );
                 body_idx += 1;
             }
@@ -72,7 +131,7 @@ pub fn type_check_module(
                 if let Some(inner) = t.inner_fn() {
                     check_one_fn(
                         inner, body_idx, src, scope, resolved, signatures, coherence,
-                        trait_methods, field_types, payload_types, interner, &mut out,
+                        trait_methods, field_types, payload_types, interner, out,
                     );
                 }
                 body_idx += 1;
@@ -101,24 +160,6 @@ pub fn type_check_module(
             | DeclHead::Impl(_) => {}
         }
     }
-
-    // Field `= default` values are typed off the span-keyed side-channel,
-    // independent of the fn-body cursor above ([`crate::field_defaults`]).
-    crate::check_field_defaults(
-        tree,
-        src,
-        scope,
-        resolved,
-        signatures,
-        coherence,
-        trait_methods,
-        field_types,
-        payload_types,
-        interner,
-        &mut out,
-    );
-
-    out
 }
 
 /// Type-check one fn declaration whose body sits at `resolved.bodies[body_idx]`.
@@ -181,4 +222,50 @@ fn check_one_fn(
         &mut out.diagnostics,
     );
     out.bodies.push(results);
+}
+
+/// TY8 E0724: scan every `fn` declaration's declared return type for an
+/// `AssertViolation` tag in its `or`-surface and diagnose it. Iterates all fn
+/// declarations (header-only included), independent of the body-checking
+/// cursor — the exclusion is a property of the *signature*, not the body.
+fn check_assert_violation_surfaces(
+    tree: &SyntaxNode,
+    src: &str,
+    scope: &ModuleScope,
+    signatures: &SignatureTable,
+    interner: &mut Interner,
+    out: &mut ModuleTypecheck,
+) {
+    for node in child_nodes(tree) {
+        let Some(decl) = DeclHead::from_node(node) else {
+            continue;
+        };
+        let fn_decl = match decl {
+            DeclHead::Fn(f) => f,
+            DeclHead::Test(t) => match t.inner_fn() {
+                Some(inner) => inner,
+                None => continue,
+            },
+            _ => continue,
+        };
+        // A fn with no explicit `-> Ret` returns `Unit` — no surface to check.
+        let Some(ret_type) = fn_decl.return_type() else {
+            continue;
+        };
+        let Some(name) = fn_decl.name() else { continue };
+        let sym = interner.intern(name.text(src));
+        let Some(entry) = scope.lookup(sym) else {
+            continue;
+        };
+        let ck_hir::ItemRef::Fn(id) = entry.item else {
+            continue;
+        };
+        let Some(signature) = signatures.fn_signature(id) else {
+            continue;
+        };
+        if crate::check_util::surface_names_assert_violation(&signature.ret, interner) {
+            out.diagnostics
+                .push(crate::diag::e0724(ret_type.node().span));
+        }
+    }
 }

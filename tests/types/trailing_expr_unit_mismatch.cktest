@@ -8,5 +8,5 @@ fn f() -> Unit {
 
 # expected: diagnostics
 
-error[E0703]: trailing expression of `-> Unit` body cannot have type `Int` [file=/src/TrailingMismatch.ck bytes=36..44]
+error[E0722]: returning `Int` is outside the declared surface `Unit` [file=/src/TrailingMismatch.ck bytes=36..44]
   note: declared return here [file=/src/TrailingMismatch.ck bytes=32..36]

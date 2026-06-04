@@ -216,9 +216,11 @@ fn type_one_default(
     // generics or predicates): synthesize its root and assert it is assignable
     // to `field_ty`. A mismatch is the field-value boundary failure **E0702**
     // (the code a wrong-typed value in a record *literal* fires — see
-    // `crate::construct`), not the return-position E0703, because a default
+    // `crate::construct`), not the return-position E0722, because a default
     // fills a field slot, it does not return from a body. Primary on the default
-    // expression, secondary on the field declaration.
+    // expression, secondary on the field declaration. The walker's return-surface
+    // is `Unknown` (a `return` cannot appear in a field initializer; `assignable`
+    // absorbs it), so no E0722 / E0723 can fire from this path.
     let mut cx = Walker::new(
         &body,
         Some(value),
@@ -231,6 +233,8 @@ fn type_one_default(
         scope,
         &[],
         &[],
+        Ty::Unknown,
+        value.span,
         src,
         interner,
         &mut out.diagnostics,

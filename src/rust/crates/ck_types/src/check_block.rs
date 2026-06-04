@@ -56,24 +56,17 @@ impl Walker<'_> {
                         terminated = true;
                     }
                 }
+                StmtKind::Return(value) => {
+                    // TY8: a `return expr;` checks its value against the
+                    // enclosing fn's declared surface (E0722 / E0723) and
+                    // terminates the branch — control leaves, so every later
+                    // statement and the tail are dead (E0720 above / below).
+                    self.check_return_stmt(*value, stmt.span);
+                    terminated = true;
+                }
                 StmtKind::Expr(id) => {
-                    let stmt_ty = self.synth(*id);
-                    if matches!(stmt_ty, Ty::Nothing) {
+                    if self.walk_expr_stmt(*id, &mut saved) {
                         terminated = true;
-                    }
-                    // After typing an `Assert::guard(p)` statement, apply `p`'s
-                    // narrowing to every later statement and the tail. A
-                    // narrowing that empties a local's type (`Nothing`) means
-                    // the guard's predicate is unsatisfiable — the continuation
-                    // is dead.
-                    if let Some(pred) = crate::narrow::assert_guard_arg(self, *id) {
-                        for (local, ty) in crate::narrow::guard_narrowing(self, pred) {
-                            if matches!(ty, Ty::Nothing) {
-                                terminated = true;
-                            }
-                            saved.push((local, self.results.locals.get(&local).cloned()));
-                            self.results.locals.insert(local, ty);
-                        }
                     }
                 }
             }
@@ -82,7 +75,18 @@ impl Walker<'_> {
             self.diagnostics
                 .push(crate::diag::e0720_dead_stmt(self.body.expr(t).span));
         }
-        let result = tail.map_or(Ty::Unit, |t| self.synth(t));
+        // A block whose control flow provably diverges before the tail (a
+        // `return` / `Panic::raise` / empty `match` / unsatisfiable guard) yields
+        // no value — its type is `Nothing`, the stack-termination marker, so a
+        // `fn f() -> Int { return n; }` body is `assignable` to its surface
+        // rather than tripping a spurious E0722. The dead tail is still synth'd
+        // for side-table totality.
+        let result = if terminated {
+            tail.map(|t| self.synth(t));
+            Ty::Nothing
+        } else {
+            tail.map_or(Ty::Unit, |t| self.synth(t))
+        };
         // Unwind the narrowings in reverse so the local table holds each
         // binder's declared type again outside this block.
         for (local, prior) in saved.into_iter().rev() {
@@ -96,6 +100,55 @@ impl Walker<'_> {
             }
         }
         result
+    }
+
+    /// Walk one `<expr>;` statement: synthesize it, then — if it is an
+    /// `Assert::guard(p)` — apply `p`'s narrowing to every later statement and
+    /// the tail, recording each prior local-table entry in `saved` for the
+    /// block-end unwind. Returns whether the statement terminated the branch:
+    /// the statement synthesized to `Nothing` (a `Panic::raise`, an empty
+    /// `match`), or a guard narrowed a local to `Nothing` (its predicate is
+    /// unsatisfiable, so its continuation is dead — the locked negative-residual
+    /// rule in TY7).
+    fn walk_expr_stmt(
+        &mut self,
+        id: ExprId,
+        saved: &mut Vec<(ck_hir::LocalId, Option<Ty>)>,
+    ) -> bool {
+        let mut terminated = matches!(self.synth(id), Ty::Nothing);
+        if let Some(pred) = crate::narrow::assert_guard_arg(self, id) {
+            for (local, ty) in crate::narrow::guard_narrowing(self, pred) {
+                if matches!(ty, Ty::Nothing) {
+                    terminated = true;
+                }
+                saved.push((local, self.results.locals.get(&local).cloned()));
+                self.results.locals.insert(local, ty);
+            }
+        }
+        terminated
+    }
+
+    /// Check a `return <value>?;` against the enclosing fn's declared surface
+    /// (TY8). A bare `return;` returns `Unit` (the `-> Unit` shorthand). The
+    /// surface-membership / caller-must-consume routing is the same
+    /// [`crate::diag::return_mismatch`] the body's trailing expression uses, so
+    /// an explicit `return` and the implicit tail diagnose identically (E0722 /
+    /// E0723). The returned value's `ExprId` is synth'd for side-table totality.
+    fn check_return_stmt(&mut self, value: Option<ExprId>, stmt_span: Span) {
+        let (synth, primary) = match value {
+            Some(e) => (self.synth(e), self.body.expr(e).span),
+            None => (Ty::Unit, stmt_span),
+        };
+        let surface = self.return_ty.clone();
+        if !assignable(&synth, &surface) {
+            self.diagnostics.push(crate::diag::return_mismatch(
+                &synth,
+                &surface,
+                primary,
+                self.return_ty_span,
+                self.interner,
+            ));
+        }
     }
 
     /// Type a single `let [binder]: T? = value` statement and return the

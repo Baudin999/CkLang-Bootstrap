@@ -1,0 +1,22 @@
+# page: /src/ReturnUnhandled.ck
+
+mod ReturnUnhandled
+
+data TaskErr { Failed {} }
+
+fn g(x: Int or TaskErr) -> Int or TaskErr {
+  x
+}
+
+fn h(src: Int or TaskErr) -> Int {
+  g(src)
+}
+
+# trap
+
+E0723: 9, 33
+
+# expected: diagnostics
+
+error[E0723]: unhandled variant `TaskErr::Failed` in `Int or TaskErr::Failed` — consume it with a `match` before using it as `Int` [file=/src/ReturnUnhandled.ck bytes=132..145]
+  note: consumed as this type here [file=/src/ReturnUnhandled.ck bytes=129..132]

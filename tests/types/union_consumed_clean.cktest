@@ -1,0 +1,22 @@
+# page: /src/UnionConsumed.ck
+
+mod UnionConsumed
+
+data TaskErr { Failed {} }
+
+fn g(x: Int or TaskErr) -> Int or TaskErr {
+  x
+}
+
+fn consume(x: Int or TaskErr) -> Int or TaskErr {
+  x
+}
+
+fn h(src: Int or TaskErr) -> Int or TaskErr {
+  let x = g(src);
+  consume(x)
+}
+
+# expected: diagnostics
+
+(none)

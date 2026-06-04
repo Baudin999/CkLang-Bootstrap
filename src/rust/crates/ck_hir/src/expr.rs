@@ -362,6 +362,13 @@ pub enum StmtKind {
     },
     /// `<expr>;` — an expression evaluated for effect; its value is discarded.
     Expr(ExprId),
+    /// `return <expr>?;` — an explicit return. `value` is the returned
+    /// expression, or `None` for the bare `return;` shorthand (`return ();` in a
+    /// `-> Unit` function). Like a trailing expression, the value is checked
+    /// against the enclosing fn's declared `or`-surface
+    /// (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`); unlike it,
+    /// a `return` may appear mid-body and terminates the branch it sits on.
+    Return(Option<ExprId>),
 }
 
 /// One lowered body — a function body or a `const` initializer. Expressions

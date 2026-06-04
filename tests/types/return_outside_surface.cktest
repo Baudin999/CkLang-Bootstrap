@@ -1,0 +1,18 @@
+# page: /src/ReturnOutsideSurface.ck
+
+mod ReturnOutsideSurface
+
+record Box { }
+
+fn f(b: Box) -> Int {
+  return b;
+}
+
+# trap
+
+E0722: 6, 9
+
+# expected: diagnostics
+
+error[E0722]: returning `Box` is outside the declared surface `Int` [file=/src/ReturnOutsideSurface.ck bytes=72..74]
+  note: declared return here [file=/src/ReturnOutsideSurface.ck bytes=58..61]

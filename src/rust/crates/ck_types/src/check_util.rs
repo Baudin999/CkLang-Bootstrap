@@ -7,7 +7,7 @@ use ck_resolve::LocalData;
 use ck_span::Span;
 use ck_syntax::FnDecl;
 
-use crate::{Ty, display};
+use crate::{Ty, assignable, display};
 use ck_hir::{Interner, LocalId};
 
 /// The name-token span of a function declaration — used as the secondary span
@@ -62,4 +62,48 @@ pub(crate) fn local_for_span(locals: &[LocalData], span: Span) -> Option<LocalId
 /// messages.
 pub(crate) fn render_ty(ty: &Ty, interner: &Interner) -> String {
     format!("{}", display(ty, interner))
+}
+
+/// The interned name a v0 build recognizes as the assert-axis violation type —
+/// the single tag [E0724](crate::diag::e0724) excludes from an `or`-surface.
+/// Recognition is by name because v0 has no well-known-`TypeId` registry yet;
+/// the name is effectively reserved by the global module/type uniqueness rule
+/// (E0602), so a user cannot shadow it. Replace with a `TypeId` probe once the
+/// stdlib pass interns the builtin types.
+pub(crate) const ASSERT_VIOLATION: &str = "AssertViolation";
+
+/// Whether `ret` (a function's declared return type) names `AssertViolation` at
+/// the top level — directly (`-> AssertViolation`) or as a member of its
+/// `or`-surface (`-> T or AssertViolation`). Drives [E0724](crate::diag::e0724).
+/// The check is top-level only: a user `data` whose *variant payload* embeds an
+/// `AssertViolation` value is legal (errors are data — the exclusion fires on
+/// the direct surface, not on transitively-carried payload types,
+/// `docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`).
+pub(crate) fn surface_names_assert_violation(ret: &Ty, interner: &Interner) -> bool {
+    let is_av = |ty: &Ty| matches!(ty, Ty::Nominal { id, .. } if interner.resolve(interner.type_data(*id).name) == ASSERT_VIOLATION);
+    match ret {
+        Ty::Union(members) => members.iter().any(is_av),
+        single => is_av(single),
+    }
+}
+
+/// The members of a union `from` that the consuming type `to` does **not**
+/// admit — the "unhandled variants" of the [E0723](crate::diag::e0723)
+/// caller-must-consume check. A member is *handled* when it is on its own
+/// [`assignable`] into `to` (so `Int` is handled when returned against
+/// `Int or TaskErr`, and `TaskErr` is the residual when narrowed to `Int`).
+///
+/// Returns an empty vec when `from` is not a union, or when every member is
+/// admitted (the assignability already held — no E0723). The result drives
+/// both the *decision* to fire E0723 (non-empty ⇒ fire) and the tag list the
+/// message names.
+pub(crate) fn union_unhandled(from: &Ty, to: &Ty) -> Vec<Ty> {
+    let Ty::Union(members) = from else {
+        return Vec::new();
+    };
+    members
+        .iter()
+        .filter(|m| !assignable(m, to))
+        .cloned()
+        .collect()
 }

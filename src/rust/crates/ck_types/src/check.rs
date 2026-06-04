@@ -32,18 +32,17 @@ use ck_resolve::ResolvedBody;
 use ck_span::Span;
 use ck_syntax::{FnDecl, SyntaxNode};
 
-use crate::check_util::{fn_decl_name_span, local_for_span, soften_unbound};
+use crate::check_util::{fn_decl_name_span, local_for_span};
 use crate::coherence::ProjectCoherenceTable;
-use crate::diag::{BindingSource, e0701, e0702, e0703, e0704, e0706, e0707};
+use crate::diag::{e0701, e0704};
 use crate::fields::FieldTypeTable;
-use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
+use crate::instantiate::{BindingOrigin, Instantiation};
 use crate::lift::GenericParam;
 use crate::method_call::ResolvedMethod;
 use crate::payload::PayloadTypeTable;
 use crate::predicate::Predicate;
 use crate::signature::{FnSignature, SignatureTable};
 use crate::trait_methods::TraitMethodTable;
-use crate::turbofish::read_turbofish_bindings;
 use crate::{Ty, assignable};
 
 /// The per-expression result of one body's TY2 walk.
@@ -125,6 +124,8 @@ pub fn check_fn_body(
         scope,
         &signature.type_params,
         &signature.predicates,
+        signature.ret.clone(),
+        return_type_span,
         src,
         interner,
         diagnostics,
@@ -141,14 +142,14 @@ pub fn check_fn_body(
 /// the [E0706 / E0707 templates](../../../../docs/impl/type-system/TY3-generics-and-instantiation.md#diagnostic-shapes)
 /// expect.
 #[derive(Clone, Copy)]
-struct CallSite<'b> {
-    callee: ExprId,
-    args: &'b [ExprId],
-    call_span: Span,
+pub(crate) struct CallSite<'b> {
+    pub(crate) callee: ExprId,
+    pub(crate) args: &'b [ExprId],
+    pub(crate) call_span: Span,
     /// One span per turbofish type argument, in turbofish-list order. Empty
     /// when the call has no turbofish — `BindingOrigin::Turbofish` cannot be
     /// produced in that case, so the empty slice is never indexed.
-    turbofish_arg_spans: &'b [Span],
+    pub(crate) turbofish_arg_spans: &'b [Span],
 }
 
 /// The walker state: the body + side-tables under construction, plus the
@@ -191,17 +192,25 @@ pub(crate) struct Walker<'a> {
     /// unconstrained enclosing fn.
     pub(crate) caller_predicates: &'a [Predicate],
     pub(crate) src: &'a str,
+    /// The enclosing fn's declared `or`-surface and the span of its `-> Ret`
+    /// annotation. Every `return expr;` checks against this (TY8 / E0722 /
+    /// E0723), the same surface the body root's trailing expression checks
+    /// against. A body with no declared return type carries `Ty::Unit`; the
+    /// `field_defaults` walker (no enclosing fn) carries `Ty::Unknown`, which
+    /// `assignable` absorbs — a `return` cannot appear in a field initializer.
+    pub(crate) return_ty: Ty,
+    pub(crate) return_ty_span: Span,
     pub(crate) interner: &'a mut ck_hir::Interner,
     pub(crate) diagnostics: &'a mut Vec<Diagnostic>,
     pub(crate) results: TypeckResults,
     /// The declaration span attached to each fn id the walker has seen as a
     /// callee — used as the secondary label on E0701 / E0702.
-    callee_def_spans: HashMap<FnId, Span>,
+    pub(crate) callee_def_spans: HashMap<FnId, Span>,
     /// The per-walker [`crate::TypeVarId`] allocator. Seeded from
     /// [`SignatureTable::next_var`] so fresh instantiation `Var`s never alias
     /// signature `Var`s; incremented through [`Instantiation::new`] at every
     /// generic call site.
-    next_var: u32,
+    pub(crate) next_var: u32,
 }
 
 impl<'a> Walker<'a> {
@@ -220,6 +229,8 @@ impl<'a> Walker<'a> {
         scope: &'a ck_hir::ModuleScope,
         caller_generics: &'a [GenericParam],
         caller_predicates: &'a [Predicate],
+        return_ty: Ty,
+        return_ty_span: Span,
         src: &'a str,
         interner: &'a mut ck_hir::Interner,
         diagnostics: &'a mut Vec<Diagnostic>,
@@ -237,6 +248,8 @@ impl<'a> Walker<'a> {
             scope,
             caller_generics,
             caller_predicates,
+            return_ty,
+            return_ty_span,
             src,
             interner,
             diagnostics,
@@ -296,11 +309,13 @@ impl Walker<'_> {
     fn check(&mut self, id: ExprId, expected: &Ty, expected_span: Span) -> Ty {
         let synth = self.synth(id);
         if !assignable(&synth, expected) {
-            // E0703 — trailing-expression-vs-declared-return. The walker only
-            // calls `check` with an "expected_span" pointing at the declared
-            // return for the body root; the per-arg checks emit E0702 in their
-            // own arm of the call walk.
-            self.diagnostics.push(e0703(
+            // The walker only calls `check` with an `expected_span` pointing at
+            // the declared return for the body root, so this is the return
+            // boundary: a `T or E…` tail returned against a surface it is not a
+            // sub-union of is the caller-must-consume E0723; any other mismatch
+            // is the ordinary trailing-expr E0703. The per-arg checks emit their
+            // own E0702 / E0723 in the call walk.
+            self.diagnostics.push(crate::diag::return_mismatch(
                 &synth,
                 expected,
                 self.body.expr(id).span,
@@ -432,6 +447,12 @@ impl Walker<'_> {
     /// instantiates fresh `Var`s and runs the TY3 binding-collection pass;
     /// otherwise this is TY2's per-argument-checking path.
     fn synth_call(&mut self, callee: ExprId, args: &[ExprId], call_span: Span) -> Ty {
+        // TY8: `Panic::raise(…)` breaks the stack — no `Fn` signature to route
+        // through (effect-op signatures unlifted), result is `Nothing`.
+        if crate::panic_raise::callee_is_raise(self, callee) {
+            return crate::panic_raise::synth_panic_raise(self, callee, args);
+        }
+
         // Generic-callee fast path: if the callee resolves to a `fn` with
         // declared type params, divert to the instantiation walker. We do
         // this *before* `synth(callee)` so the callee's `ExprId` still gets
@@ -485,249 +506,6 @@ impl Walker<'_> {
         *ret
     }
 
-    /// Type a generic-callee call. The four steps mirror the spec's
-    /// `docs/impl/type-system/TY3-generics-and-instantiation.md` order:
-    /// (1) instantiate fresh `Var`s and substitute, (2) source 1 — turbofish
-    /// (deferred follow-up), (3) source 2 — per-argument match, (4) close
-    /// `Var` chains and diagnose. Each step lives in its own helper so the
-    /// orchestrator stays small.
-    fn synth_generic_call(
-        &mut self,
-        callee: ExprId,
-        args: &[ExprId],
-        call_span: Span,
-        fn_id: FnId,
-        sig: &FnSignature,
-    ) -> Ty {
-        // synth_ref normally records the callee def span for E0701 / E0702;
-        // we bypass it on the generic path, so do the same here.
-        self.callee_def_spans
-            .insert(fn_id, self.interner.fn_data(fn_id).span);
-
-        let (mut inst, params, ret_template) = self.instantiate_signature(callee, sig);
-
-        if params.len() != args.len() {
-            return self.report_arity_and_apply(
-                callee,
-                args,
-                call_span,
-                params.len(),
-                &inst,
-                &ret_template,
-            );
-        }
-
-        let mut conflicts: Vec<Conflict> = Vec::new();
-        // Turbofish runs first — pre-fills the binding map positionally.
-        let turbofish_arg_spans = read_turbofish_bindings(
-            self.body,
-            self.body_cst,
-            callee,
-            fn_id,
-            sig,
-            self.src,
-            self.scope,
-            self.caller_generics,
-            self.interner,
-            self.diagnostics,
-            &mut inst,
-            &mut conflicts,
-        );
-        let arg_tys = self.collect_arg_bindings(args, &params, &mut inst, &mut conflicts);
-        inst.close_var_chains();
-
-        let site = CallSite {
-            callee,
-            args,
-            call_span,
-            turbofish_arg_spans: &turbofish_arg_spans,
-        };
-        self.report_generic_conflicts(sig, &inst, &conflicts, site);
-        self.report_generic_unbound(sig, &inst, fn_id, call_span);
-        self.check_args_post_subst(callee, args, &arg_tys, &params, &inst);
-        // TY4b: every `where`-predicate of the callee, evaluated against the
-        // now-closed instantiation. Runs after `close_var_chains` so each
-        // constrained `Var` reads its final concrete (or symbolic-caller-`Var`)
-        // binding (`docs/impl/type-system/TY4-constraints-and-coherence.md#pass-ordering-with-ty3`).
-        let env = crate::predicate_check::PredicateEnv {
-            coherence: self.coherence,
-            caller_generics: self.caller_generics,
-            caller_predicates: self.caller_predicates,
-            interner: self.interner,
-        };
-        crate::predicate_check::check_call_predicates(
-            &env,
-            sig,
-            &inst,
-            fn_id,
-            call_span,
-            self.diagnostics,
-        );
-
-        inst.apply(&ret_template)
-    }
-
-    /// Build a fresh [`Instantiation`] for `sig` and substitute its canonical
-    /// `Var`s into the signature's parameters and return type. Also records
-    /// the callee's `ExprId` in the side-table as the (post-substitution)
-    /// `Fn`-shape type so totality holds without a separate `synth(callee)`.
-    fn instantiate_signature(
-        &mut self,
-        callee: ExprId,
-        sig: &FnSignature,
-    ) -> (Instantiation, Vec<Ty>, Ty) {
-        let canon_vars = sig.type_param_vars();
-        let inst = Instantiation::new(&canon_vars, &mut self.next_var);
-        let params: Vec<Ty> = sig.params.iter().map(|p| inst.substitute(p)).collect();
-        let ret_template = inst.substitute(&sig.ret);
-        let callee_ty = Ty::func(params.clone(), ret_template.clone());
-        self.results.types.insert(callee, callee_ty);
-        (inst, params, ret_template)
-    }
-
-    /// Fire E0701 on a generic-call arity mismatch and apply whatever
-    /// bindings *did* land before the arity check failed; arg expressions
-    /// are still synthesized so the side-table stays total.
-    fn report_arity_and_apply(
-        &mut self,
-        callee: ExprId,
-        args: &[ExprId],
-        call_span: Span,
-        expected_arity: usize,
-        inst: &Instantiation,
-        ret_template: &Ty,
-    ) -> Ty {
-        self.diagnostics.push(e0701(
-            expected_arity,
-            args.len(),
-            call_span,
-            self.callee_secondary_span(callee),
-        ));
-        for arg in args {
-            self.synth(*arg);
-        }
-        inst.apply(ret_template)
-    }
-
-    /// Synthesize each argument expression (recording its side-table entry)
-    /// and collect bindings from the structural match against the
-    /// (substituted) parameter type. Returns the synthesized argument types
-    /// so the later post-substitution E0702 check reads the same values.
-    fn collect_arg_bindings(
-        &mut self,
-        args: &[ExprId],
-        params: &[Ty],
-        inst: &mut Instantiation,
-        conflicts: &mut Vec<Conflict>,
-    ) -> Vec<Ty> {
-        let mut arg_tys: Vec<Ty> = Vec::with_capacity(args.len());
-        for (idx, arg) in args.iter().enumerate() {
-            let arg_ty = self.synth(*arg);
-            inst.collect_from_match(
-                &arg_ty,
-                &params[idx],
-                BindingOrigin::Argument(idx),
-                conflicts,
-            );
-            arg_tys.push(arg_ty);
-        }
-        arg_tys
-    }
-
-    /// Emit one **E0707** per binding conflict the collection accumulated.
-    /// Each conflict carries the two sources that disagreed — rendered as
-    /// the two secondaries — and the type variable that could not be
-    /// uniformly pinned.
-    fn report_generic_conflicts(
-        &mut self,
-        sig: &FnSignature,
-        inst: &Instantiation,
-        conflicts: &[Conflict],
-        site: CallSite<'_>,
-    ) {
-        for conflict in conflicts {
-            let (var_name, _) = self.type_param_name_and_span(sig, inst, conflict.var);
-            self.diagnostics.push(e0707(
-                &var_name,
-                &conflict.a,
-                BindingSource {
-                    kind: conflict.a_origin,
-                    span: self.binding_source_span(conflict.a_origin, site),
-                },
-                &conflict.b,
-                BindingSource {
-                    kind: conflict.b_origin,
-                    span: self.binding_source_span(conflict.b_origin, site),
-                },
-                site.call_span,
-                self.interner,
-            ));
-        }
-    }
-
-    /// Emit one **E0706** per fresh type-variable left unbound after every
-    /// source ran and `Var → Var` chains were closed. The secondary span
-    /// points at the binder's declaration in the callee header.
-    ///
-    /// A slot whose closed binding is one of the **enclosing fn's own** type
-    /// parameters is *not* unbound — it is pinned symbolically to the caller's
-    /// `T` (the hypothesis-discharge case, `docs/impl/type-system/TY4-constraints-and-coherence.md#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body`).
-    /// TY3 alone flags it because the chain bottomed out at a `Var`; `TY4b` knows
-    /// that `Var` is determined, so the call types and [`Self::check_predicates`]
-    /// discharges its bounds against the caller's `where`-clause.
-    fn report_generic_unbound(
-        &mut self,
-        sig: &FnSignature,
-        inst: &Instantiation,
-        fn_id: FnId,
-        call_span: Span,
-    ) {
-        for var in inst.unbound() {
-            if let Some(Ty::Var(endpoint)) = inst.binding_of(var)
-                && self.caller_generics.iter().any(|p| p.var == endpoint)
-            {
-                continue;
-            }
-            let (param_name, param_decl_span) = self.type_param_name_and_span(sig, inst, var);
-            let callee_name = self
-                .interner
-                .resolve(self.interner.fn_data(fn_id).name)
-                .to_owned();
-            let decl_span = param_decl_span.unwrap_or_else(|| self.interner.fn_data(fn_id).span);
-            self.diagnostics
-                .push(e0706(&param_name, &callee_name, call_span, decl_span));
-        }
-    }
-
-    /// Apply the resolved bindings to each parameter, then check each
-    /// argument against the substituted form. A residual `Var` (an unbound
-    /// slot) soften-to-`Unknown` so `assignable`'s short-circuit suppresses
-    /// the cascading E0702 — the canonical diagnostic is the E0706 already
-    /// emitted by [`Self::report_generic_unbound`].
-    fn check_args_post_subst(
-        &mut self,
-        callee: ExprId,
-        args: &[ExprId],
-        arg_tys: &[Ty],
-        params: &[Ty],
-        inst: &Instantiation,
-    ) {
-        for (idx, arg) in args.iter().enumerate() {
-            let final_param = inst.apply(&params[idx]);
-            let arg_ty = &arg_tys[idx];
-            let softened = soften_unbound(&final_param);
-            if !assignable(arg_ty, &softened) {
-                self.diagnostics.push(e0702(
-                    arg_ty,
-                    &final_param,
-                    self.body.expr(*arg).span,
-                    self.callee_secondary_span(callee),
-                    self.interner,
-                ));
-            }
-        }
-    }
-
     /// The [`FnId`] of a call's callee, if the callee is a direct `Ref`
     /// to a `fn`. Used to detect the generic-instantiation fork.
     fn callee_fn_id(&self, callee: ExprId) -> Option<FnId> {
@@ -743,7 +521,7 @@ impl Walker<'_> {
     /// declaration-order index through the [`Instantiation::canonical_index`]
     /// lookup. A missing entry — never expected for a well-formed
     /// signature — falls back to the placeholder name `?N`.
-    fn type_param_name_and_span(
+    pub(crate) fn type_param_name_and_span(
         &self,
         sig: &FnSignature,
         inst: &Instantiation,
@@ -762,7 +540,7 @@ impl Walker<'_> {
     }
 
     /// The source span the E0707 builder attaches to a given binding source.
-    fn binding_source_span(&self, kind: BindingOrigin, site: CallSite<'_>) -> Span {
+    pub(crate) fn binding_source_span(&self, kind: BindingOrigin, site: CallSite<'_>) -> Span {
         match kind {
             BindingOrigin::Argument(i) => site.args.get(i).map_or_else(
                 || self.body.expr(site.callee).span,
@@ -781,7 +559,7 @@ impl Walker<'_> {
     /// `let x = 1; x()`) the span is the local's binder; for an item callee
     /// it is the declaration site. Falls back to the callee expression span
     /// when neither is known.
-    fn callee_secondary_span(&self, callee: ExprId) -> Span {
+    pub(crate) fn callee_secondary_span(&self, callee: ExprId) -> Span {
         match &self.body.expr(callee).kind {
             ExprKind::Ref(Resolution::Local(id)) => self
                 .resolved

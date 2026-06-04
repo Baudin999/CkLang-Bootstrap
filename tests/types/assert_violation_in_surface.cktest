@@ -1,0 +1,23 @@
+# page: /src/AssertSurface.ck
+
+mod AssertSurface
+
+record AssertViolation { }
+
+record OutOfMemory { }
+
+fn k(n: Int) -> Int or AssertViolation {
+  n
+}
+
+fn k2(n: Int) -> Int or OutOfMemory {
+  n
+}
+
+# trap
+
+E0724: 7, 16
+
+# expected: diagnostics
+
+error[E0724]: `AssertViolation` cannot appear in an `or`-surface — it rides the assert axis (a failed `Assert::guard` raises it) and is never a returned value; remove it from the declared return type [file=/src/AssertSurface.ck bytes=86..109]

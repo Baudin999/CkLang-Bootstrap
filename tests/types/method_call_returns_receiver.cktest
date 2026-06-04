@@ -18,9 +18,9 @@ fn twin(c: Cat) -> String {
 
 # trap
 
-E0703: 13, 26
+E0722: 13, 26
 
 # expected: diagnostics
 
-error[E0703]: trailing expression of `-> String` body cannot have type `Cat` [file=/src/ReturnsReceiver.ck bytes=178..198]
+error[E0722]: returning `Cat` is outside the declared surface `String` [file=/src/ReturnsReceiver.ck bytes=178..198]
   note: declared return here [file=/src/ReturnsReceiver.ck bytes=172..178]
