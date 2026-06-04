@@ -120,7 +120,11 @@ pub(crate) fn resolve_constructor_path(
     let item_seg = *segs.get(1)?;
     let scope = cx.modules.scope(module)?;
     let item_sym = interner.intern(item_seg.text(cx.src));
-    let module_name = || interner.resolve(interner.module_data(module).name).to_owned();
+    let module_name = || {
+        interner
+            .resolve(interner.module_data(module).name)
+            .to_owned()
+    };
     let Some(entry) = scope.lookup(item_sym) else {
         diags.push(not_in_namespace(
             item_seg.text(cx.src),

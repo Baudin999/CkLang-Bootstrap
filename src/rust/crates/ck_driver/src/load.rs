@@ -224,7 +224,11 @@ pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<Fi
     diags.extend(linked.diagnostics.iter().cloned());
     diags.extend(app_parse_diagnostics(&loaded, app_root));
     diags.extend(resolve_app_bodies(
-        &loaded, app_root, &linked, &effects.table, &mut interner,
+        &loaded,
+        app_root,
+        &linked,
+        &effects.table,
+        &mut interner,
     ));
     group_app_diagnostics(&loaded, app_root, diags)
 }
@@ -260,7 +264,9 @@ fn resolve_app_bodies(
         if !is_impl || !f.path.starts_with(app_root) {
             continue;
         }
-        let Some(name) = f.module_name() else { continue };
+        let Some(name) = f.module_name() else {
+            continue;
+        };
         let Some(id) = linked.modules.module(interner.intern(name)) else {
             continue;
         };
