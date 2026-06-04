@@ -16,7 +16,12 @@
 //! - `x is T`            → `x` to `T`
 //! - `x is not T`        → `x` to the residual (its current type minus `T`)
 //! - `not (x is T)`      → same as `x is not T` (and `not` flips a nested test)
-//! - `p and q`           → both deltas apply (conjunction)
+//! - `p and q`           → both deltas apply; a local constrained by **both**
+//!   sides narrows to their **intersection** (`x is (A or B) and x is (B or C)`
+//!   ⇒ `x: B`; disjoint sides ⇒ `Nothing`, an unsatisfiable guard)
+//! - `not (p and q)`     → De Morgan: `(not p) or (not q)` (a disjunction)
+//! - `not (p or q)`      → De Morgan: `(not p) and (not q)` — the useful case,
+//!   `not (x is Cat or x is Dog)` over `Cat or Dog or Bird` ⇒ `x: Bird`
 //! - `x is T or x is U`  → `x` to `T or U` (same local on both sides)
 //! - `s == EmptyString`  → `s` to `EmptyString` (the value-level `String` split)
 //! - `s != EmptyString`  → `s` to the residual (its current type minus
@@ -29,9 +34,8 @@
 //! algebras never mix in one expression ([`docs/syntax.md`]), so this row is
 //! recognized only when no outstanding `not` is in flight.
 //!
-//! Deferred (no narrowing yet, no false diagnostic): De Morgan under `not`
-//! (`not (p and q)`) and `Assert::guard` continuation across non-block
-//! boundaries.
+//! Deferred (no narrowing yet, no false diagnostic): `Assert::guard`
+//! continuation across non-block boundaries.
 //!
 //! The asserted type is read off the CST `TypeTestExpr` node at the test's
 //! span (the manifest-read discipline the turbofish and `let`-annotation
@@ -75,9 +79,8 @@ pub(crate) fn guard_narrowing(cx: &mut Walker<'_>, pred: ExprId) -> Vec<(LocalId
 
 /// Walk a boolean predicate, accumulating narrowings. `flip` carries an
 /// outstanding logical negation (one `not`): a flipped type test narrows to the
-/// residual instead of the type. `flip` deliberately does **not** distribute
-/// through `and` / `or` (De Morgan) — a flipped conjunction/disjunction is not
-/// recognized and yields the empty delta.
+/// residual instead of the type, and — via **De Morgan** — flips `and` into a
+/// disjunction and `or` into a conjunction of the flipped operands.
 fn recognize(cx: &mut Walker<'_>, pred: ExprId, flip: bool) -> Vec<(LocalId, Ty)> {
     // Match ergonomics bind the (Copy) operand handles as references behind
     // `&self.body`; deref them before the recursive calls take `&mut cx`.
@@ -87,25 +90,38 @@ fn recognize(cx: &mut Walker<'_>, pred: ExprId, flip: bool) -> Vec<(LocalId, Ty)
             op: UnOp::Not,
             operand,
         } => recognize(cx, *operand, !flip),
+        // `and` is a conjunction (both sides hold) when un-flipped; under an
+        // outstanding `not` it is De Morgan's disjunction `(not p) or (not q)`.
         ExprKind::BinaryOp {
             op: BinOp::And,
             lhs,
             rhs,
-        } if !flip => {
+        } => {
             let (lhs, rhs) = (*lhs, *rhs);
-            let mut delta = recognize(cx, lhs, false);
-            delta.extend(recognize(cx, rhs, false));
-            delta
+            let lhs = recognize(cx, lhs, flip);
+            let rhs = recognize(cx, rhs, flip);
+            if flip {
+                merge_disjunction(&lhs, &rhs)
+            } else {
+                merge_conjunction(&lhs, &rhs)
+            }
         }
+        // `or` is a disjunction when un-flipped; under a `not` it is De Morgan's
+        // conjunction `(not p) and (not q)` — the case that actually narrows
+        // (`not (x is Cat or x is Dog)` ⇒ the residual after removing both).
         ExprKind::BinaryOp {
             op: BinOp::Or,
             lhs,
             rhs,
-        } if !flip => {
+        } => {
             let (lhs, rhs) = (*lhs, *rhs);
-            let lhs = recognize(cx, lhs, false);
-            let rhs = recognize(cx, rhs, false);
-            merge_disjunction(&lhs, &rhs)
+            let lhs = recognize(cx, lhs, flip);
+            let rhs = recognize(cx, rhs, flip);
+            if flip {
+                merge_conjunction(&lhs, &rhs)
+            } else {
+                merge_disjunction(&lhs, &rhs)
+            }
         }
         // The value-algebra `String` split. `==` is the positive case (narrow
         // to `EmptyString`), `!=` the negative (narrow to the residual) — the
@@ -191,6 +207,32 @@ fn narrow_to(cx: &Walker<'_>, local: LocalId, asserted: Ty, negated: bool) -> Ty
 /// side-table entry is present; a missing entry (totality bug) reads as `false`.
 fn synthed_empty_string(cx: &Walker<'_>, id: ExprId) -> bool {
     matches!(cx.results.types.get(&id), Some(Ty::EmptyString))
+}
+
+/// Merge two recognized deltas under **conjunction** (`p and q`, or De Morgan's
+/// `not (p or q)`): both predicates hold, so a local constrained by *both* sides
+/// narrows to the **intersection** of the two types (the leaves common to both),
+/// while a local on only one side keeps that side's narrowing. Disjoint
+/// constraints intersect to `Nothing` — the conjunction is unsatisfiable, so its
+/// continuation is dead (E0720), the same outcome as a residual that empties a
+/// local. First-seen order is preserved so the delta reads deterministically.
+fn merge_conjunction(lhs: &[(LocalId, Ty)], rhs: &[(LocalId, Ty)]) -> Vec<(LocalId, Ty)> {
+    let mut out: Vec<(LocalId, Ty)> = lhs.to_vec();
+    for (r, rt) in rhs {
+        match out.iter_mut().find(|(l, _)| l == r) {
+            Some(slot) => slot.1 = intersect(&slot.1, rt),
+            None => out.push((*r, rt.clone())),
+        }
+    }
+    out
+}
+
+/// The intersection of two types by leaf membership — the leaves of `a` also
+/// present in `b`, re-unioned (collapsing to `Nothing` when the two are
+/// disjoint). The dual of [`residual`], which *removes* the shared leaves.
+fn intersect(a: &Ty, b: &Ty) -> Ty {
+    let b_leaves = leaves(b);
+    Ty::union(leaves(a).into_iter().filter(|l| b_leaves.contains(l)))
 }
 
 /// Merge the two sides of a recognized disjunction (`p or q`). Sound only when
@@ -324,5 +366,47 @@ mod tests {
         let x = LocalId(0);
         assert!(merge_disjunction(&[(x, cat())], &[]).is_empty());
         assert!(merge_disjunction(&[], &[(x, dog())]).is_empty());
+    }
+
+    #[test]
+    fn intersect_keeps_only_the_common_leaves() {
+        // (Cat or Dog) ∩ (Dog or Bird) = Dog
+        assert_eq!(
+            intersect(&Ty::union([cat(), dog()]), &Ty::union([dog(), bird()])),
+            dog()
+        );
+    }
+
+    #[test]
+    fn intersect_of_disjoint_types_is_nothing() {
+        // Cat ∩ Dog = ∅  ⇒  Nothing (an unsatisfiable conjunction).
+        assert_eq!(intersect(&cat(), &dog()), Ty::Nothing);
+    }
+
+    #[test]
+    fn conjunction_intersects_a_doubly_constrained_local() {
+        // De Morgan `not (x is Bird or x is Cat)` over Cat|Dog|Bird is the
+        // conjunction of the two residuals (Cat|Dog) and (Dog|Bird) ⇒ Dog.
+        let x = LocalId(0);
+        let merged = merge_conjunction(&[(x, Ty::union([cat(), dog()]))], &[(x, Ty::union([dog(), bird()]))]);
+        assert_eq!(merged, vec![(x, dog())]);
+    }
+
+    #[test]
+    fn conjunction_keeps_distinct_locals_side_by_side() {
+        // `x is Cat and y is Dog` narrows each independently.
+        let (x, y) = (LocalId(0), LocalId(1));
+        let merged = merge_conjunction(&[(x, cat())], &[(y, dog())]);
+        assert_eq!(merged, vec![(x, cat()), (y, dog())]);
+    }
+
+    #[test]
+    fn conjunction_of_disjoint_constraints_empties_the_local() {
+        // `x is Cat and x is Dog` is unsatisfiable ⇒ x: Nothing (dead continuation).
+        let x = LocalId(0);
+        assert_eq!(
+            merge_conjunction(&[(x, cat())], &[(x, dog())]),
+            vec![(x, Ty::Nothing)]
+        );
     }
 }

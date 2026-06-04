@@ -1,0 +1,22 @@
+# page: /src/AssertGuardDeMorganNarrows.ck
+
+mod AssertGuardDeMorganNarrows
+
+record Cat { name: String }
+
+record Dog { name: String }
+
+record Bird { song: String }
+
+fn describe(animal: Cat or Dog or Bird) -> String {
+  Assert::guard(not (animal is Cat or animal is Dog));
+  animal.name
+}
+
+# trap
+
+E0718: 11, 3
+
+# expected: diagnostics
+
+error[E0718]: no field `name` on type `Bird` [file=/src/AssertGuardDeMorganNarrows.ck bytes=229..240]
