@@ -39,6 +39,7 @@ use crate::fields::FieldTypeTable;
 use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
 use crate::lift::GenericParam;
 use crate::method_call::ResolvedMethod;
+use crate::payload::PayloadTypeTable;
 use crate::predicate::Predicate;
 use crate::signature::{FnSignature, SignatureTable};
 use crate::trait_methods::TraitMethodTable;
@@ -103,6 +104,7 @@ pub fn check_fn_body(
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -120,6 +122,7 @@ pub fn check_fn_body(
         coherence,
         trait_methods,
         field_types,
+        payload_types,
         scope,
         caller_generics: &signature.type_params,
         caller_predicates: &signature.predicates,
@@ -175,6 +178,10 @@ pub(crate) struct Walker<'a> {
     /// reads it via [`crate::field_access`] and TY6 construction via
     /// [`crate::construct`].
     pub(crate) field_types: &'a FieldTypeTable,
+    /// The project-global variant-payload cache (`TY7`); a `match` arm's
+    /// variant pattern reads it via [`crate::match_check`] to type its
+    /// payload binders (`Maybe::Some(s)` ⇒ `s: Int`).
+    pub(crate) payload_types: &'a PayloadTypeTable,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
     pub(crate) scope: &'a ck_hir::ModuleScope,

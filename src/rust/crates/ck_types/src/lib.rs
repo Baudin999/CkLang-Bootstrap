@@ -46,6 +46,7 @@ mod instantiate;
 mod match_check;
 mod method_call;
 mod narrow;
+mod payload;
 mod predicate;
 mod predicate_check;
 mod trait_methods;
@@ -55,6 +56,7 @@ pub use check::{TypeckResults, check_fn_body};
 pub use coherence::{ProjectCoherenceTable, Satisfies, build_coherence_table};
 pub use fields::{FieldTypeTable, build_field_types, check_field_rules};
 pub use method_call::ResolvedMethod;
+pub use payload::{PayloadTypeTable, build_payload_types};
 pub use predicate::{Predicate, PredicateBound, lift_where_predicates};
 pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
 

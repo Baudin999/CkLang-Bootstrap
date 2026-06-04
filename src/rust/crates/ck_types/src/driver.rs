@@ -20,6 +20,7 @@ use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 use crate::check::{TypeckResults, check_fn_body};
 use crate::coherence::ProjectCoherenceTable;
 use crate::fields::FieldTypeTable;
+use crate::payload::PayloadTypeTable;
 use crate::signature::SignatureTable;
 use crate::trait_methods::TraitMethodTable;
 
@@ -49,6 +50,7 @@ pub fn type_check_module(
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
     interner: &mut Interner,
 ) -> ModuleTypecheck {
     let mut out = ModuleTypecheck::default();
@@ -62,7 +64,7 @@ pub fn type_check_module(
             DeclHead::Fn(f) => {
                 check_one_fn(
                     f, body_idx, src, scope, resolved, signatures, coherence, trait_methods,
-                    field_types, interner, &mut out,
+                    field_types, payload_types, interner, &mut out,
                 );
                 body_idx += 1;
             }
@@ -70,7 +72,7 @@ pub fn type_check_module(
                 if let Some(inner) = t.inner_fn() {
                     check_one_fn(
                         inner, body_idx, src, scope, resolved, signatures, coherence,
-                        trait_methods, field_types, interner, &mut out,
+                        trait_methods, field_types, payload_types, interner, &mut out,
                     );
                 }
                 body_idx += 1;
@@ -118,6 +120,7 @@ fn check_one_fn(
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -155,6 +158,7 @@ fn check_one_fn(
         coherence,
         trait_methods,
         field_types,
+        payload_types,
         src,
         scope,
         interner,
