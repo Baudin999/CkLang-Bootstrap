@@ -10,8 +10,17 @@ compiler grows; an empty block means "checked, currently clean".
 
 ### Main.ck
 
-E0301 — the single-file loader can't resolve the stdlib `Log` effect yet.
+**Front-end clean.** The corpus harness reconciles through the project closure
+(app + injected stdlib), so `Log::info` resolves to the `Log` capability's
+effect operation. The empty block records "checked, currently clean".
+
+Retained, not deleted, because the **run** path (`run_actor`, used by
+`runtime_coverage_is_exhaustive`) is still single-file and does not inject the
+stdlib, and the runtime cannot execute the `Log` effect yet — so the app cannot
+be *run* clean. Deleting trap.md would mark it clean+runnable and demand a
+runtime `#[test]` that cannot pass. Retire when the run path routes through the
+closure and effect execution lands, at which point the runtime test ratchets up
+to assert the clean lifecycle and the logged "hello, world" line.
 
 ```trap
-E0301: 37, 5
 ```

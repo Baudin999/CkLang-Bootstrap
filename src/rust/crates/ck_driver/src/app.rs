@@ -17,6 +17,8 @@ use ck_resolve::lower_body;
 use ck_rt::{ActorId, MetaEvent, Runtime};
 use ck_syntax::{DeclHead, SyntaxNode, child_nodes};
 
+use std::path::PathBuf;
+
 use crate::load::{FrontEnd, LoadedProgram, front_end, load_program};
 
 /// What looking `name` up in a loaded module told us.
@@ -206,6 +208,26 @@ pub fn load_diagnostics(path: &Path) -> Result<(String, Vec<Diagnostic>), String
             src, diagnostics, ..
         } => Ok((src, diagnostics)),
     }
+}
+
+/// The per-file front-end diagnostics for the project closure rooted at
+/// `app_root`, with `stdlib_root` injected as the always-present unit. Each
+/// returned triple is `(source path, that file's text, its diagnostics)` for one
+/// **app-owned** module file; the injected stdlib's own files are linked (so the
+/// app's cross-module refs resolve) but reconcile against *their* `trap.md`, not
+/// this app's. The closure sibling of [`load_diagnostics`], used by the corpus
+/// `trap.md` harness so floor refs and `.ckh`/`.ck` header pairs resolve.
+///
+/// A file with no diagnostics is omitted; the harness treats "absent" as "clean".
+#[must_use]
+pub fn closure_diagnostics(
+    app_root: &Path,
+    stdlib_root: &Path,
+) -> Vec<(PathBuf, String, Vec<Diagnostic>)> {
+    crate::load::closure_diagnostics(app_root, stdlib_root)
+        .into_iter()
+        .map(|f| (f.path, f.src, f.diagnostics))
+        .collect()
 }
 
 /// Load `path`, find the top-level `test fn` named `name`, run its body as

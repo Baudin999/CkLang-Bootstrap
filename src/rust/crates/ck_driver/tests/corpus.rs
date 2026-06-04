@@ -15,7 +15,7 @@ use ck_cktest::{
     Trap, TrapLine, diagnostics_to_traps, parse_trap_lines, reconcile_diagnostic_traps,
     reconcile_traps,
 };
-use ck_driver::app::{load_diagnostics, run_actor, run_test};
+use ck_driver::app::{closure_diagnostics, run_actor, run_test};
 use ck_rt::{ActorId, AssertKind, DespawnReason, MetaEvent};
 
 /// Where the repo's `tests/corpus/` lives, relative to this integration test's
@@ -239,6 +239,28 @@ fn parse_trap_md(text: &str) -> Result<BTreeMap<String, Vec<TrapLine>>, String> 
     Ok(map)
 }
 
+/// The actual front-end traps for one app, **per module file**, loaded as a
+/// project *closure*: the app's own files plus the injected `stdlib` unit, run
+/// through `ck_load::load_project` + N2/link/N3 (`ck_driver::app::closure_diagnostics`).
+/// This is the join L1–L6 built: cross-module floor refs (`Memory::*`, `Panic`)
+/// and `.ckh`/`.ck` header pairs resolve against the merged closure instead of
+/// failing as undeclared names the single-file front-end never linked. The
+/// injected stdlib's *own* files are excluded (they reconcile under the `stdlib`
+/// app); when the app under test **is** `stdlib`, its files are the app-owned
+/// ones. Keyed by file name (unique within one app). The single classify → run
+/// → lower core both [`reconcile_app`] (gate) and [`corpus_inspect`] read.
+fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
+    let dir = corpus_dir(app);
+    let stdlib = corpus_dir("stdlib");
+    let mut map = BTreeMap::new();
+    for (path, src, diags) in closure_diagnostics(&dir, &stdlib) {
+        if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+            map.insert(name.to_string(), diagnostics_to_traps(&diags, &src));
+        }
+    }
+    map
+}
+
 /// Reconcile one app's `trap.md` against the diagnostics today's front-end
 /// emits, **per module file, strict-exhaustive both ways**
 /// (`ck_cktest::reconcile_diagnostic_traps`, the same engine `.cktest` `# trap`
@@ -268,6 +290,7 @@ fn reconcile_app(app: &str) -> Vec<String> {
         BTreeMap::new()
     };
 
+    let actual_by_file = app_actual_traps(app);
     let mut failures = Vec::new();
     let mut seen = BTreeSet::new();
     for path in module_files(&dir) {
@@ -277,15 +300,8 @@ fn reconcile_app(app: &str) -> Vec<String> {
             .unwrap_or("?")
             .to_string();
         seen.insert(name.clone());
-        let actual = match load_diagnostics(&path) {
-            Ok((src, diags)) => diagnostics_to_traps(&diags, &src),
-            Err(err) => {
-                failures.push(format!(
-                    "`{app}/{name}`: front-end errored before diagnostics:\n{err}"
-                ));
-                continue;
-            }
-        };
+        // Absent from the closure map = the file emitted no diagnostics.
+        let actual = actual_by_file.get(&name).cloned().unwrap_or_default();
         // A module file with diagnostics but no `### <file>` heading reconciles
         // against an empty list — every diagnostic surfaces as `untrapped`.
         let want = declared.get(&name).cloned().unwrap_or_default();
@@ -384,6 +400,9 @@ fn corpus_inspect() {
             "clean (no trap.md)"
         };
         println!("\n# {app}  [{tag}]");
+        // The same closure core the gate uses: each app-owned file's actual
+        // traps, loaded as the app + injected stdlib unit.
+        let actual_by_file = app_actual_traps(app);
         // Load the app's declared traps once so every module file can be
         // reconciled against them in-line: the inspect view answers
         // "were this file's diagnostics exhaustively trapped?", not "what
@@ -417,7 +436,10 @@ fn corpus_inspect() {
                 continue;
             }
             match classify(name) {
-                Some(FileRole::Module) => inspect_module(name, &path, &declared),
+                Some(FileRole::Module) => {
+                    let actual = actual_by_file.get(name).cloned().unwrap_or_default();
+                    inspect_module(name, &actual, &declared);
+                }
                 Some(role) => println!("  skip   {name} [{role:?}]"),
                 None => {}
             }
@@ -430,38 +452,27 @@ fn corpus_inspect() {
 /// app's declared traps and report **counts** (OK / MISS / ERR), not the raw
 /// diagnostic list. `OK ... exhaustive` means every emitted diagnostic was
 /// trapped and every declared trap fired; `MISS` lists only the mismatches.
-fn inspect_module(name: &str, path: &Path, declared: &BTreeMap<String, Vec<TrapLine>>) {
-    match load_diagnostics(path) {
-        Ok((src, diags)) => {
-            let actual = diagnostics_to_traps(&diags, &src);
-            let want = declared.get(name).cloned().unwrap_or_default();
-            let report = reconcile_diagnostic_traps(&want, &actual);
-            let trapped = actual.len() - report.untrapped.len();
-            if report.is_clean() {
-                if actual.is_empty() {
-                    println!("  OK     {name}  (clean, no diagnostics)");
-                } else {
-                    println!("  OK     {name}  ({trapped} trapped, exhaustive)");
-                }
-            } else {
-                println!(
-                    "  MISS   {name}  ({trapped} trapped, {} untrapped, {} unfired)",
-                    report.untrapped.len(),
-                    report.unfired.len(),
-                );
-                for t in &report.untrapped {
-                    println!("           untrapped (emitted, not in trap.md): {t}");
-                }
-                for t in &report.unfired {
-                    println!("           unfired   (in trap.md, not emitted): {t}");
-                }
-            }
+fn inspect_module(name: &str, actual: &[TrapLine], declared: &BTreeMap<String, Vec<TrapLine>>) {
+    let want = declared.get(name).cloned().unwrap_or_default();
+    let report = reconcile_diagnostic_traps(&want, actual);
+    let trapped = actual.len() - report.untrapped.len();
+    if report.is_clean() {
+        if actual.is_empty() {
+            println!("  OK     {name}  (clean, no diagnostics)");
+        } else {
+            println!("  OK     {name}  ({trapped} trapped, exhaustive)");
         }
-        Err(err) => {
-            println!("  ERR    {name} (front-end error, no spans):");
-            for l in err.lines() {
-                println!("           {l}");
-            }
+    } else {
+        println!(
+            "  MISS   {name}  ({trapped} trapped, {} untrapped, {} unfired)",
+            report.untrapped.len(),
+            report.unfired.len(),
+        );
+        for t in &report.untrapped {
+            println!("           untrapped (emitted, not in trap.md): {t}");
+        }
+        for t in &report.unfired {
+            println!("           unfired   (in trap.md, not emitted): {t}");
         }
     }
 }

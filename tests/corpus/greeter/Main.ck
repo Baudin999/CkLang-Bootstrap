@@ -93,5 +93,5 @@ actor Main {
 test fn greet_uses_the_name(l: Log) {
   greet("Vincent");
   Assert::equal(l.entries[0].message, "Hi, Vincent", "greets the given name");
-  Assert::equal(l.entries[0].level, LogLevel::Info, "greeting is logged at Info level");
+  Assert::equal(l.entries[0].level, Log::LogLevel::Info, "greeting is logged at Info level");
 }

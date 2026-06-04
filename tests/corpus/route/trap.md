@@ -16,10 +16,13 @@ remain, both in the impl/app files:
 - **Recursive-descent body parsing is incomplete.** `Parser.ck`'s `match` over
   `List<Char>`, list literals and index expressions cascade into
   `E0048`/`E0062`/`E0063`/`E0036`/`E0075`/`E0079`/`E0054`/`E0055`.
-- **No closure resolution.** Cross-module names (`Route`, `Segment`, `RouteErr`,
-  the string primitives, `Log`, …) resolve to nothing (`E0301`).
+- **Names dangling on failed parses.** Closure resolution has landed, so the
+  app's cross-module names now resolve — `Main.ck` is clean but for the three
+  `E0048`. The `E0301`s that survive in `Parser.ck`/`Route.ck` are names left
+  unresolved *because* their enclosing construct failed to parse; they ratchet
+  away with the body-parsing work, not with the loader.
 
-All of it ratchets away as body parsing and closure resolution land.
+All of it ratchets away as body parsing lands.
 
 ### Main.ck
 
@@ -27,37 +30,6 @@ All of it ratchets away as body parsing and closure resolution land.
 E0048: 152, 42
 E0048: 162, 42
 E0048: 172, 42
-E0301: 36, 13
-E0301: 37, 32
-E0301: 37, 67
-E0301: 38, 32
-E0301: 62, 9
-E0301: 65, 7
-E0301: 66, 9
-E0301: 67, 9
-E0301: 68, 9
-E0301: 68, 55
-E0301: 68, 86
-E0301: 78, 9
-E0301: 81, 7
-E0301: 82, 9
-E0301: 83, 9
-E0301: 83, 55
-E0301: 83, 89
-E0301: 94, 9
-E0301: 97, 7
-E0301: 98, 9
-E0301: 99, 9
-E0301: 99, 54
-E0301: 99, 88
-E0301: 114, 9
-E0301: 116, 7
-E0301: 127, 9
-E0301: 129, 7
-E0301: 140, 9
-E0301: 150, 9
-E0301: 160, 9
-E0301: 170, 9
 ```
 
 ### Parser.ck
@@ -148,30 +120,11 @@ E0062: 228, 15
 E0062: 228, 17
 E0063: 229, 3
 E0048: 229, 3
-E0301: 38, 23
-E0301: 43, 23
 E0301: 58, 6
-E0301: 97, 23
-E0301: 113, 14
-E0301: 114, 20
-E0301: 115, 31
-E0301: 116, 31
-E0301: 141, 43
-E0301: 143, 23
-E0301: 153, 47
-E0301: 165, 54
-E0301: 170, 32
-E0301: 180, 9
-E0301: 181, 21
-E0301: 182, 21
-E0301: 193, 9
-E0301: 194, 21
-E0301: 195, 21
-E0301: 196, 21
-E0301: 197, 21
-E0301: 198, 21
-E0301: 199, 21
-E0301: 259, 9
+E0301: 114, 28
+E0301: 180, 17
+E0301: 193, 17
+E0301: 259, 17
 ```
 
 ### Route.ck

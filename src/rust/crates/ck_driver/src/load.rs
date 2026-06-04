@@ -7,10 +7,12 @@
 //! (N6) is *not* run yet: order 2's evaluator will consume it, and rerunning
 //! it here ahead of that consumer would land unused HIR on disk every load.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::{Interner, ModuleId};
+use ck_load::{DiskFs, LoadedKind, LoadedProject, load_project};
 use ck_resolve::{
     BuiltinAssert, FileRole, ModuleFile, ModuleSource, ProjectModuleTable, ResolvedModule,
     collect_project_effects, link_project, resolve_module_bodies,
@@ -155,6 +157,157 @@ pub(crate) fn load_program(path: &Path) -> Result<LoadedProgram, String> {
             path, diagnostics, ..
         } => Err(render_all(&diagnostics, &path)),
     }
+}
+
+/// One source file's structured diagnostics, paired with the text its spans
+/// index into. The closure sibling of the `(src, Vec<Diagnostic>)` pair
+/// [`front_end`] yields for a single file — but here each file of a whole
+/// project *closure* carries its own, attributed by [`FileId`] (the corpus
+/// `trap.md` harness reconciles per file, not per build).
+pub(crate) struct FileDiagnostics {
+    /// The source path the diagnostics' spans index into.
+    pub(crate) path: PathBuf,
+    /// That file's full source text (for lowering spans to `(line, col)`).
+    pub(crate) src: String,
+    /// Every front-end diagnostic whose span falls in this file.
+    pub(crate) diagnostics: Vec<Diagnostic>,
+}
+
+/// Run the whole front-end over the project closure rooted at `app_root`, with
+/// the `stdlib_root` unit injected (**L6**), and return the diagnostics for
+/// every **app-owned** module file, attributed to that file.
+///
+/// This is the closure form of [`front_end`]: rather than resolving one `.ck`
+/// in isolation (where every cross-module floor ref and every `.ckh`-declared
+/// type is an undeclared name), it loads the unit through [`load_project`] and
+/// runs N2 effects + link + N3 bodies over the merged closure — exactly the
+/// pipeline `ck_cktest`'s `load_link_resolve` proves end-to-end. Files belonging
+/// to the injected stdlib (or any dependency) are linked so the app's refs
+/// resolve, but their *own* diagnostics are not returned: each unit reconciles
+/// against its own `trap.md`. When `app_root == stdlib_root` the stdlib **is**
+/// the app under test, so its files are the app-owned ones.
+///
+/// Body resolution runs only for app-owned impl modules; link / effect / loader
+/// diagnostics are kept when their span lands in an app-owned file. The result
+/// is sorted by path for a deterministic sweep.
+pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<FileDiagnostics> {
+    let fs = DiskFs::new();
+    let loaded = load_project(&fs, app_root, Some(stdlib_root));
+    let mut interner = Interner::new();
+
+    // N2 + link run over the *whole* closure: that is what lets an app-owned
+    // ref bind to a stdlib (or dependency) symbol in the first place.
+    let effects = collect_project_effects(
+        loaded.module_files().map(|f| ModuleSource {
+            tree: &f.tree,
+            src: &f.src,
+        }),
+        &mut interner,
+    );
+    let linked = link_project(
+        loaded.module_files().map(|f| ModuleFile {
+            tree: &f.tree,
+            src: &f.src,
+            role: match f.kind {
+                LoadedKind::Module { is_header: true } => FileRole::Header,
+                // Impl modules and (never-yielded) manifests both link as Impl;
+                // `module_files()` excludes manifests, so this only sees `.ck`.
+                _ => FileRole::Impl,
+            },
+        }),
+        &mut interner,
+    );
+
+    let mut diags: Vec<Diagnostic> = Vec::new();
+    diags.extend(loaded.diagnostics.iter().cloned());
+    diags.extend(effects.diagnostics.iter().cloned());
+    diags.extend(linked.diagnostics.iter().cloned());
+    diags.extend(app_parse_diagnostics(&loaded, app_root));
+    diags.extend(resolve_app_bodies(
+        &loaded, app_root, &linked, &effects.table, &mut interner,
+    ));
+    group_app_diagnostics(&loaded, app_root, diags)
+}
+
+/// Re-derive parse diagnostics for each **app-owned** module file under its own
+/// [`FileId`]. The loader keeps each file's parsed *tree* but discards its parse
+/// diagnostics (its contract is the structural L1/L2 checks only — `loader.rs`),
+/// so without this the lexer/parser diagnostics (E0036 statement-`match`, E0048,
+/// …) the single-file [`front_end`] surfaced would silently vanish from the
+/// closure reconcile.
+fn app_parse_diagnostics(loaded: &LoadedProject, app_root: &Path) -> Vec<Diagnostic> {
+    loaded
+        .module_files()
+        .filter(|f| f.path.starts_with(app_root))
+        .flat_map(|f| ck_parser::parse(f.file, ck_lex::lex(f.file, &f.src)).diagnostics)
+        .collect()
+}
+
+/// Run N3 body resolution for the **app-owned impl** modules against the linked
+/// closure, returning their diagnostics. The injected stdlib's (or a dep's) own
+/// bodies are *not* resolved here: they reconcile against their own `trap.md`,
+/// so emitting their diagnostics into this app's reconcile would be wrong.
+fn resolve_app_bodies(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    linked: &ck_resolve::LinkedProject,
+    effects: &ck_resolve::ProjectEffectTable,
+    interner: &mut Interner,
+) -> Vec<Diagnostic> {
+    let mut diags = Vec::new();
+    for f in loaded.module_files() {
+        let is_impl = matches!(f.kind, LoadedKind::Module { is_header: false });
+        if !is_impl || !f.path.starts_with(app_root) {
+            continue;
+        }
+        let Some(name) = f.module_name() else { continue };
+        let Some(id) = linked.modules.module(interner.intern(name)) else {
+            continue;
+        };
+        let Some(scope) = linked.modules.scope(id) else {
+            continue;
+        };
+        let resolved =
+            resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
+        diags.extend(resolved.diagnostics);
+    }
+    diags
+}
+
+/// Attribute each diagnostic to its source file via the span's [`FileId`], keep
+/// only those landing in an app-owned file, and group by path (the corpus
+/// harness reconciles per file). A file with no diagnostics is omitted.
+fn group_app_diagnostics(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    diags: Vec<Diagnostic>,
+) -> Vec<FileDiagnostics> {
+    let mut by_file: BTreeMap<PathBuf, Vec<Diagnostic>> = BTreeMap::new();
+    for diag in diags {
+        let Some(path) = loaded.path_of(diag.span.file) else {
+            continue;
+        };
+        if !path.starts_with(app_root) {
+            continue;
+        }
+        by_file.entry(path.to_path_buf()).or_default().push(diag);
+    }
+    by_file
+        .into_iter()
+        .map(|(path, diagnostics)| {
+            let src = loaded
+                .files
+                .iter()
+                .find(|f| f.path == path)
+                .map(|f| f.src.clone())
+                .unwrap_or_default();
+            FileDiagnostics {
+                path,
+                src,
+                diagnostics,
+            }
+        })
+        .collect()
 }
 
 /// Resolve every body in the file's single module, keeping the `ResolvedModule`

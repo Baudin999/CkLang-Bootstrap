@@ -331,6 +331,7 @@ dependencies = [
  "ck_eval",
  "ck_hir",
  "ck_lex",
+ "ck_load",
  "ck_parser",
  "ck_resolve",
  "ck_rt",

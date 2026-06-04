@@ -19,10 +19,12 @@ cleanly:
 - `match`/record-pattern/block bodies cascade into the
   `E0048`/`E0062`/`E0063`/`E0036`/`E0054`/`E0055`/`E0058`/`E0059`/`E0092` parse
   codes;
-- with no closure resolution, every cross-module name resolves to nothing
-  (`E0301`).
+- closure resolution has landed, so the surviving `E0301`s are names left
+  dangling by those failed parses; a couple of cross-module refs reach a symbol
+  that is private to its module (`E0302`) — a real privacy gap, not the loader.
 
-All of it ratchets away as effect/body parsing and closure resolution land.
+All of it ratchets away as effect/body parsing lands (the `E0302` pair needs the
+referenced declarations exposed in their module headers).
 
 ### Main.ck
 
@@ -60,13 +62,13 @@ E0062: 84, 65
 E0036: 85, 7
 E0092: 94, 8
 E0013: 94, 8
-E0301: 55, 19
-E0301: 59, 9
-E0301: 63, 9
-E0301: 67, 9
-E0301: 115, 24
-E0301: 116, 24
-E0301: 135, 9
+E0301: 55, 30
+E0301: 59, 20
+E0301: 63, 20
+E0301: 67, 20
+E0302: 115, 30
+E0302: 116, 30
+E0301: 135, 20
 ```
 
 ### Todo.ck
@@ -156,9 +158,9 @@ E0301: 103, 20
 E0301: 105, 6
 E0301: 120, 9
 E0301: 120, 57
-E0301: 121, 18
+E0302: 121, 24
 E0301: 121, 66
-E0301: 141, 3
+E0302: 141, 9
 E0301: 147, 14
 E0301: 159, 25
 E0301: 170, 36

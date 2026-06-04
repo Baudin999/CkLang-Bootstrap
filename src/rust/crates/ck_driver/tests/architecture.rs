@@ -61,6 +61,7 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_eval",
             "ck_hir",
             "ck_lex",
+            "ck_load",
             "ck_parser",
             "ck_resolve",
             "ck_rt",
@@ -342,7 +343,14 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `at_triple_quote` scanner pair (the lexer core, where every literal scanner
 /// lives). Both docs were trimmed to land at the cap. New worst case is
 /// `ck_lex/src/lib.rs` at 805 lines.
-const MAX_FILE_LOC: usize = 805;
+/// Constructor-head resolution (2026-06-03): widened from 805 → 813 for
+/// `ck_resolve/src/bodies.rs`, which gained `resolve_record` — the N4 dispatch
+/// arm that resolves a record literal's head type path as a *constructor*
+/// (`Error::OutOfMemory {}`) rather than a value (the qualified-path closure
+/// reconcile exposed this gap). Body-resolution dispatch is the file's natural
+/// home (the path-narrow half lives in `paths.rs::resolve_constructor_path`).
+/// New worst case is `ck_resolve/src/bodies.rs` at 813 lines.
+const MAX_FILE_LOC: usize = 813;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

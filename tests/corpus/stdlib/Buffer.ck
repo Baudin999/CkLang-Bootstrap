@@ -19,7 +19,7 @@ fn new<T, size: Size>() -> Buffer<T, size> {
 
 fn push<T, size: Size>(buf: Buffer<T, size>, x: T) -> Unit {
   match buf.len < buf.size {
-    false -> Panic::raise(OutOfMemory {}, "buffer filled past its bound")
+    false -> Panic::raise(Error::OutOfMemory {}, "buffer filled past its bound")
     true  -> {
       let slot = Memory::handle_at::<T>(buf.region, buf.len * Memory::size_of::<T>());
       Memory::store(slot, x);

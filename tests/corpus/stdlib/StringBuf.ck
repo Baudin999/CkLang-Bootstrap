@@ -18,7 +18,7 @@ fn new<size: Size>() -> StringBuf<size> {
 
 fn push<size: Size>(buf: StringBuf<size>, c: Char) -> Unit {
   match buf.len < buf.size {
-    false -> Panic::raise(OutOfMemory {}, "string buffer filled past its bound")
+    false -> Panic::raise(Error::OutOfMemory {}, "string buffer filled past its bound")
     true  -> {
       let at = Memory::handle_at::<u8>(buf.region, buf.len);
       let n  = encode_utf8(at, c);

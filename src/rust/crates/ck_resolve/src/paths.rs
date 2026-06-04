@@ -89,6 +89,68 @@ pub(crate) fn resolve_qualified(
     }
 }
 
+/// Resolve a qualified path in *constructor* position — the head type of a
+/// record literal (`Error::OutOfMemory {}`, `Geometry::Point { … }`). The final
+/// segment must name a **type**, which the literal constructs.
+///
+/// This is value-position work: a record literal is a value expression. But
+/// [`resolve_qualified`]'s [`value_or_wrong_kind`] rejects a type in value
+/// position (E0303), which is right for `let x = Mod::SomeType` and wrong for a
+/// constructor head — so constructor heads get this narrow, which accepts the
+/// type. (The deferred type-position axis is type *annotations* like
+/// `x: Net::Tcp::Socket`; a constructor head is not that.)
+///
+/// A non-module head (a same-module type is a *bare* single segment, resolved by
+/// the body resolver; an effect or unknown head is not a record type) defers to
+/// [`resolve_qualified`] so the existing value-position diagnostics apply. A
+/// `Mod::Data::Variant { … }` (three-segment) variant constructor is deferred
+/// with the rest of cross-module variant access (`None`, recorded by no one).
+pub(crate) fn resolve_constructor_path(
+    cx: &PathCx,
+    path: PathExpr,
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<Resolution> {
+    let segs: Vec<NameToken> = path.segments().collect();
+    let head = *segs.first()?;
+    let head_sym = interner.intern(head.text(cx.src));
+    let HeadKind::Module(module) = classify_head(cx.current_scope, cx.modules, head_sym) else {
+        return resolve_qualified(cx, path, interner, diags);
+    };
+    let item_seg = *segs.get(1)?;
+    let scope = cx.modules.scope(module)?;
+    let item_sym = interner.intern(item_seg.text(cx.src));
+    let module_name = || interner.resolve(interner.module_data(module).name).to_owned();
+    let Some(entry) = scope.lookup(item_sym) else {
+        diags.push(not_in_namespace(
+            item_seg.text(cx.src),
+            "module",
+            &module_name(),
+            item_seg.span,
+        ));
+        return Some(Resolution::Unresolved);
+    };
+    if module != cx.current && entry.vis == Visibility::Private {
+        diags.push(private_access(
+            item_seg.text(cx.src),
+            &module_name(),
+            item_seg.span,
+        ));
+        return Some(Resolution::Unresolved);
+    }
+    // `Mod::Data::Variant { … }` — a variant constructor, deferred with the rest
+    // of cross-module variant access.
+    if segs.len() > 2 {
+        return None;
+    }
+    match entry.item {
+        ItemRef::Type(_) => Some(Resolution::Item(entry.item)),
+        // A non-type named in constructor position is wrong-kind; reuse the
+        // value-position diagnostic so the message is consistent.
+        other => Some(value_or_wrong_kind(other, &item_seg, cx.src, diags)),
+    }
+}
+
 /// What a qualified path's head segment names. Shared by N4 resolution
 /// ([`resolve_qualified`]) and L5 graph-building ([`crate::graph`]) so both
 /// classify a head identically — the single check the
@@ -204,9 +266,19 @@ fn narrow_in_module(
     let scope = cx.modules.scope(module)?;
     let item_sym = interner.intern(item_seg.text(cx.src));
     let Some(entry) = scope.lookup(item_sym) else {
-        let module_name = interner
-            .resolve(interner.module_data(module).name)
-            .to_owned();
+        // A module may share its name with an effect — the stdlib capability
+        // pattern, where `mod Log` wraps `effect Log` (Log.ck), `mod Panic`
+        // wraps `effect Panic`, etc. `Log::info` then anchors to the *module*
+        // (modules win in `classify_head`), but `info` is an effect operation,
+        // not a top-level module item. Before failing, try the same-named
+        // effect's operations, so `Log::info` / `Panic::raise` resolve to the
+        // op. Module items still take precedence (this is reached only when the
+        // module has no such item).
+        let module_sym = interner.module_data(module).name;
+        if let Some(effect) = cx.effects.effect(module_sym) {
+            return Some(narrow_in_effect(cx, effect, segs, interner, diags));
+        }
+        let module_name = interner.resolve(module_sym).to_owned();
         diags.push(not_in_namespace(
             item_seg.text(cx.src),
             "module",
@@ -586,5 +658,76 @@ mod tests {
         let (out, _) = resolve_project(&[logging, app]);
         assert_eq!(out.diagnostics.len(), 1);
         assert_eq!(out.diagnostics[0].code, "E0301");
+    }
+
+    #[test]
+    fn effect_op_resolves_through_a_same_named_capability_module() {
+        // The stdlib capability pattern: `mod Log` *wraps* `effect Log`, so the
+        // head `Log` classifies as a module. `Log::info` must still reach the
+        // effect operation — `narrow_in_module` falls back to the same-named
+        // effect when the segment names no module item. (Regression guard for
+        // the corpus `Log::info` / `Panic::raise` gap the closure exposed.)
+        let logging = (
+            FileRole::Impl,
+            "mod Log\n\neffect Log {\n  fn info(msg: String) -> Unit\n}\n",
+        );
+        let app = (
+            FileRole::Impl,
+            "mod App\n\nfn run() -> Unit { Log::info(\"hi\") }\n",
+        );
+        let (out, _) = resolve_project(&[logging, app]);
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        let rs = refs(&out.bodies[0], app.1);
+        assert_eq!(rs.len(), 1);
+        assert_eq!(rs[0].0, "Log");
+        assert!(
+            matches!(rs[0].1, Resolution::Op(_)),
+            "`Log::info` resolves to the wrapped effect's op: {:?}",
+            rs[0].1,
+        );
+    }
+
+    #[test]
+    fn qualified_type_in_constructor_position_resolves_to_the_type() {
+        // `Shapes::Point { … }` — a record literal whose head is a *qualified*
+        // type path. In value position a type is wrong-kind (E0303, the
+        // `wrong_kind_type_in_value_position` test), but a constructor head
+        // legitimately names a type, so it resolves to the type rather than
+        // erroring. (Regression guard for the corpus `Error::OutOfMemory {}`.)
+        let header = (
+            FileRole::Header,
+            "mod Shapes\n\nrecord Point { x: Int, y: Int }\n",
+        );
+        let app = (
+            FileRole::Impl,
+            "mod App\n\nfn run() -> Int { Shapes::Point { x: 1, y: 2 }; 0 }\n",
+        );
+        let (out, _) = resolve_project(&[header, app]);
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        let rs = refs(&out.bodies[0], app.1);
+        assert!(
+            rs.iter()
+                .any(|(t, r)| *t == "Shapes" && matches!(r, Resolution::Item(ItemRef::Type(_)))),
+            "constructor head resolves to the cross-module type: {rs:?}",
+        );
+    }
+
+    #[test]
+    fn qualified_constructor_head_on_a_type_in_value_position_still_fires_e0303() {
+        // The constructor relaxation is scoped to *record-literal heads*: a
+        // qualified type used as a bare value (no `{ … }`) is still wrong-kind
+        // (E0303). This guards that `resolve_constructor_path` did not loosen
+        // the value-position rule `resolve_qualified` enforces.
+        let header = (
+            FileRole::Header,
+            "mod Shapes\n\nrecord Point { x: Int, y: Int }\n",
+        );
+        let app = (
+            FileRole::Impl,
+            "mod App\n\nfn run() -> Int { let p = Shapes::Point; 0 }\n",
+        );
+        let (out, _) = resolve_project(&[header, app]);
+        assert_eq!(out.diagnostics.len(), 1, "{:?}", out.diagnostics);
+        assert_eq!(out.diagnostics[0].code, "E0303");
     }
 }

@@ -20,8 +20,8 @@ surface the parser doesn't cover yet:
 
 Everything those broken parses leave dangling — `count`, `sender`, `Counter`,
 `CounterMsg`, `Log`, `Show`, `MetaStream` — then resolves to nothing (`E0301`).
-All of it ratchets away as the actor-messaging parser and stdlib/closure
-resolution land.
+Closure resolution has landed (so closure-reachable names resolve); the rest
+ratchets away as the actor-messaging parser lands.
 
 ### Main.ck
 
@@ -41,7 +41,6 @@ E0048: 167, 20
 E0301: 60, 9
 E0301: 61, 9
 E0301: 113, 13
-E0301: 121, 5
 E0301: 121, 28
 E0301: 122, 5
 E0301: 167, 11

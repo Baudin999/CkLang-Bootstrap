@@ -19,6 +19,15 @@ Resolves every fully-qualified cross-module reference (`Net::Tcp::Socket`, `Pars
 - The body resolver (N3) hands every `is_qualified()` path to `resolve_qualified`, which **anchors the head** to a module (→ narrow into its items) or an effect (→ narrow into its operations), narrows the next segment, then **kind-checks** the final segment against value position (a type or module there → **E0303**) and enforces **privacy** (a private declaration reached cross-module → **E0302**). An unresolved head, or a segment naming nothing in its container, is **E0301**.
 - Resolutions are recorded as `Resolution::Item(ItemRef)` (cross-module `fn`/`const`/type) or `Resolution::Op(OpId)` (effect operation), keyed by the path's head span — the same map N3 fills for single-segment references.
 
+### Refinements (2026-06-03, closure reconcile)
+
+Routing the corpus harness through the project closure ([module-system](../module-system/README.md)) exercised N4 against the real stdlib for the first time and exposed two narrows it had not needed before:
+
+- **Effect operation through a same-named capability module.** The stdlib wraps each capability effect in a like-named module — `mod Log` ⊃ `effect Log`, `mod Panic` ⊃ `effect Panic`. So `classify_head` anchors `Log` to the **module**, and `narrow_in_module` looks up `info` as a module item — which it is not. The narrow now **falls back to the same-named effect's operations** when a segment names no module item, so `Log::info` / `Panic::raise` resolve to the op. Module items still take precedence; the fallback only fires when the module has no such item.
+- **Constructor-head qualified type paths.** A record literal whose head is a qualified type path (`Error::OutOfMemory {}`) is *value-position* code, but its head legitimately names a **type** — which `value_or_wrong_kind` rejects (E0303, correct for `let x = Mod::T`). `resolve_constructor_path` gives constructor heads their own narrow that accepts the type; the body resolver (`resolve_record`) routes record-literal heads through it. This is **not** the deferred type-annotation axis — a record literal is a value expression.
+
+This makes the cross-module **type/variant qualification rule** concrete: a type or variant declared in another module is named `Module::Type` / `Module::Type::Variant` (e.g. `Error::OutOfMemory`, `Log::LogLevel::Info`), never bare — type names are module-scoped (only *module* names are flat-global, E0602). Cross-module `Mod::Type::Variant` variant access remains deferred (recorded by no one) alongside same-module variants.
+
 Codes register in [08-diagnostics.md](../08-diagnostics.md#registry) with goldens `tests/resolve/{qualified_path,wrong_kind_path,private_path,unresolved_module}.cktest` (and `duplicate_module.cktest` for the linker's E0602); resolved handles are asserted by `ck_resolve` unit tests, since the snapshot surface renders only diagnostics.
 
 ### Two deferred boundaries (point and stop)

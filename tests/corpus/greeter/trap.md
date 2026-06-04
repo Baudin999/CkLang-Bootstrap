@@ -10,18 +10,20 @@ compiler grows; an empty block means "checked, currently clean".
 
 ### Main.ck
 
-The single-file loader can't resolve stdlib names yet (the stdlib-unit slice is
-unbuilt), so the two stdlib references resolve to nothing:
+**Front-end clean.** With the corpus harness reconciling through the project
+closure (app + injected stdlib), every reference resolves: `Log::info` to the
+`Log` capability's effect operation, and `Log::LogLevel::Info` to the
+module-qualified stdlib variant. The empty block records "checked, currently
+clean".
 
-- `Log::info` in `greet` — the stdlib `Log` effect (same gap as `helloWorld`);
-- `LogLevel::Info` in the test — the stdlib `LogLevel` type.
-
-Both ratchet away the moment stdlib resolution lands, at which point this app
-goes clean (no `data`/source defect remains: the multi-statement test body is
-`;`-terminated per [docs/syntax.md](../../../docs/syntax.md), so the former
-`E0036` is gone).
+This trap.md is retained, rather than deleted, for one reason: the **run** path
+(`run_actor` / `run_test`, used by `runtime_coverage_is_exhaustive`) is still
+single-file and does not inject the stdlib, so the app cannot be *run* yet — and
+the runtime cannot execute its `Log` effect regardless. Deleting trap.md would
+mark the app clean+runnable and demand a runtime `#[test]` that cannot pass.
+Retire this file when the run path routes through the closure and effect
+execution lands, at which point the runtime test asserts the clean lifecycle and
+the logged greeting.
 
 ```trap
-E0301: 39, 3
-E0301: 96, 37
 ```

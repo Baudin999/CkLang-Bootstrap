@@ -28,12 +28,13 @@ use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, LocalId, ModuleScope, Symbol};
 use ck_span::Span;
 use ck_syntax::{
-    DeclHead, EffectDecl, Expr, NameToken, Pat, PathExpr, SyntaxNode, classify_expr, classify_pat,
+    DeclHead, EffectDecl, Expr, NameToken, Pat, PathExpr, RecordExpr, SyntaxNode, classify_expr,
+    classify_pat,
 };
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 
-use crate::paths::{PathCx, resolve_qualified};
+use crate::paths::{PathCx, resolve_constructor_path, resolve_qualified};
 use crate::{ProjectEffectTable, ProjectModuleTable, child_nodes};
 
 // What a value-position reference resolves to. The type now lives in the HIR
@@ -393,9 +394,47 @@ impl<'a> BodyResolver<'a> {
                 }
             }
             Expr::Other(other) => {
-                for child in child_nodes(other) {
-                    self.resolve_expr(child);
+                if let Some(rec) = RecordExpr::from_node(other) {
+                    self.resolve_record(rec);
+                } else {
+                    for child in child_nodes(other) {
+                        self.resolve_expr(child);
+                    }
                 }
+            }
+        }
+    }
+
+    /// Resolve a record-construction literal (`R { f: v }`, `Mod::T { … }`, or
+    /// the anonymous `{ f: v }` `with`-update form). The head type path is a
+    /// *constructor*, not a value — a qualified head (`Error::OutOfMemory`)
+    /// resolves to its type via [`resolve_constructor_path`] rather than tripping
+    /// N4's value-position wrong-kind check; a bare head (`LogLine`) resolves as
+    /// a single-segment reference, exactly as it did under the generic walk. The
+    /// field *values* are ordinary value expressions; the field *names* are a
+    /// type-stage concern and are not resolved here.
+    fn resolve_record(&mut self, rec: RecordExpr<'_>) {
+        if let Some(head) = rec.head().and_then(PathExpr::from_node) {
+            if head.is_qualified() {
+                let cx = PathCx {
+                    src: self.src,
+                    current: self.scope.module(),
+                    modules: self.modules,
+                    effects: self.effects,
+                    current_scope: self.scope,
+                };
+                let outcome =
+                    resolve_constructor_path(&cx, head, self.interner, &mut self.diagnostics);
+                if let (Some(res), Some(seg)) = (outcome, head.head()) {
+                    self.resolutions.insert(seg.span, res);
+                }
+            } else {
+                self.resolve_ref(head);
+            }
+        }
+        for field in rec.fields() {
+            if let Some(value) = field.value() {
+                self.resolve_expr(value);
             }
         }
     }

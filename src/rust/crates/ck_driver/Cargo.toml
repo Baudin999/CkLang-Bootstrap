@@ -13,6 +13,10 @@ ck_parser = { path = "../ck_parser" }
 ck_syntax = { path = "../ck_syntax" }
 ck_hir = { path = "../ck_hir" }
 ck_resolve = { path = "../ck_resolve" }
+# The corpus diagnostic harness loads each app as a project *closure* (app +
+# injected stdlib) so cross-module and header/impl refs resolve, instead of the
+# single-file front-end. `ck_load` builds that closure (L1–L6).
+ck_load = { path = "../ck_load" }
 ck_diag = { path = "../ck_diag" }
 ck_cktest = { path = "../ck_cktest" }
 # The `ck --interactive` REPL boots the runtime floor and spawns actors.

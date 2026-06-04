@@ -27,7 +27,7 @@ fn reserve<T>(a: Arena, count: usize) -> Reserved<T> {
   let needed = Memory::size_of::<T>() * count;
   let remaining = a.capacity - a.cursor;
   match needed > remaining {
-    true  -> Panic::raise(OutOfMemory {}, "arena region exhausted by reserve")
+    true  -> Panic::raise(Error::OutOfMemory {}, "arena region exhausted by reserve")
     false -> Reserved {
       arena:  a with { cursor: a.cursor + needed },
       handle: Memory::handle_at::<T>(a.region, a.cursor),
