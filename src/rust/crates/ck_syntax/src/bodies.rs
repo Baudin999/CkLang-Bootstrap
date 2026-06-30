@@ -93,8 +93,8 @@ impl<'a> crate::ast::FnDecl<'a> {
             })
     }
 
-    /// The function's body block, or `None` if the declaration is malformed
-    /// (the parser already diagnosed a missing body).
+    /// The function's body block, or `None` if the declaration is malformed,
+    /// bodyless (abstract), or carries an `= intrinsic` body.
     #[must_use]
     pub fn body(&self) -> Option<&'a SyntaxNode> {
         node_of_kind(self.node(), SyntaxKind::Block)
@@ -124,8 +124,10 @@ impl<'a> crate::ast::FnDecl<'a> {
     pub fn signature_shape(&self, src: &str) -> String {
         let mut tokens: Vec<&str> = Vec::new();
         for child in &self.node().children {
+            // Exclude both body shapes so a header's bodyless `fn` matches its impl.
             if let SyntaxChild::Node(n) = child
                 && n.kind != SyntaxKind::Block
+                && n.kind != SyntaxKind::IntrinsicBody
             {
                 collect_significant_tokens(n, src, &mut tokens);
             }

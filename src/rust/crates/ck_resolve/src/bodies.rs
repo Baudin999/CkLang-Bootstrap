@@ -28,8 +28,8 @@ use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, LocalId, ModuleScope, Symbol};
 use ck_span::Span;
 use ck_syntax::{
-    DeclHead, EffectDecl, Expr, NameToken, Pat, PathExpr, RecordExpr, SyntaxNode, classify_expr,
-    classify_pat,
+    DeclHead, EffectDecl, Expr, ModuleHeader, NameToken, Pat, PathExpr, RecordExpr, SyntaxNode,
+    classify_expr, classify_pat,
 };
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -104,6 +104,9 @@ pub fn resolve_module_bodies(
     let mut bodies = Vec::new();
     let mut bodies_by_fn: HashMap<FnId, usize> = HashMap::new();
     let mut field_defaults: BTreeMap<Span, ResolvedBody> = BTreeMap::new();
+    // The floor-intrinsic membership check (E0309) for every `= intrinsic`-bodied
+    // fn in this file — a self-contained pass over the module's own name.
+    collect_unknown_intrinsics(root, src, &mut diagnostics);
     for node in child_nodes(root) {
         if let Some(decl) = DeclHead::from_node(node) {
             resolve_decl_head(
@@ -184,7 +187,8 @@ fn resolve_decl_head(
 ) {
     match decl {
         // A function: parameters form the body's outermost frame, enclosing
-        // the body block (so a body `let` may shadow a parameter).
+        // the body block (so a body `let` may shadow a parameter). An
+        // `= intrinsic` body skips resolution; E0309 is a separate pass.
         DeclHead::Fn(f) => {
             if let Some(fn_id) = lookup_decl_fn(scope, src, interner, f.name()) {
                 bodies_by_fn.insert(fn_id, bodies.len());
@@ -625,6 +629,44 @@ fn duplicate_binding(name: &str, duplicate_span: Span, original_span: Span) -> D
 /// Build the **E0301** diagnostic: an unresolved single-segment reference.
 fn unresolved_name(name: &str, span: Span) -> Diagnostic {
     Diagnostic::error("E0301", format!("cannot find `{name}` in this scope"), span)
+}
+
+/// Emit **E0309** for every `= intrinsic`-bodied top-level `fn` whose
+/// `Module::op` qualified name is not in the closed floor registry
+/// (`crate::intrinsics`). The module name (`mod Name`) is the registry-key
+/// prefix; a malformed file with no header is skipped. The floor *target* is
+/// deliberately not in source — only the op name is checked. A self-contained
+/// pass, so body resolution stays untouched.
+fn collect_unknown_intrinsics(root: &SyntaxNode, src: &str, diagnostics: &mut Vec<Diagnostic>) {
+    let Some(module) = child_nodes(root)
+        .find_map(ModuleHeader::from_node)
+        .and_then(|h| h.name())
+        .map(|tok| tok.text(src))
+    else {
+        return;
+    };
+    for node in child_nodes(root) {
+        let Some(DeclHead::Fn(f)) = DeclHead::from_node(node) else {
+            continue;
+        };
+        let Some(span) = f.intrinsic_keyword_span() else {
+            continue; // not an `= intrinsic` body
+        };
+        let Some(op) = f.name().map(|n| n.text(src)) else {
+            continue;
+        };
+        if crate::intrinsics::is_registered_intrinsic(module, op) {
+            continue;
+        }
+        diagnostics.push(Diagnostic::error(
+            "E0309",
+            format!(
+                "`{module}::{op}` is not a known floor intrinsic; only a registered \
+                 floor operation may use an `= intrinsic` body"
+            ),
+            span,
+        ));
+    }
 }
 
 #[cfg(test)]

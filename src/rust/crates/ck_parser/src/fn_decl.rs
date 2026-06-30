@@ -46,6 +46,14 @@ impl Parser {
     /// must carry a body, so a missing one is E0035). Name resolution
     /// treats the body as optional either way (`resolve_fn`), so a bodyless
     /// `FnDecl` resolves its signature and skips the body.
+    ///
+    /// A third body shape is the **intrinsic body** `= intrinsic` (a floor
+    /// function whose body is a backend intrinsic, not CkLang). It is legal
+    /// exactly where a bodyless `fn` is — module level (`allow_bodyless`) —
+    /// and reuses the same E0035 path to reject it inside `impl` / `actor` /
+    /// `test`. It is *distinct* from a bodyless `fn`: a bodyless `fn` carries
+    /// no body at all and means *abstract declaration*; `= intrinsic` is a
+    /// present-but-non-CkLang body the registry check (E0309) validates.
     pub(super) fn parse_fn_decl(&mut self, allow_bodyless: bool) {
         self.builder.start_node(SyntaxKind::FnDecl);
         self.bump(); // consume `fn`
@@ -73,9 +81,37 @@ impl Parser {
         }
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();
+        } else if self.at(SyntaxKind::Eq) {
+            // `= intrinsic` body form. A `=` after a fn signature has no other
+            // meaning, so it always opens an intrinsic body. The form is legal
+            // only where a bodyless `fn` is (module level); inside `impl` /
+            // `actor` / `test` (`!allow_bodyless`) it reuses the same E0035
+            // path that rejects a missing body. The tokens are consumed either
+            // way so the CST stays byte-complete and recovery is clean.
+            if !allow_bodyless {
+                self.emit_error_at_cursor("E0035", "expected `{` to open function body");
+            }
+            self.parse_intrinsic_body();
         } else if !allow_bodyless {
             self.emit_error_at_cursor("E0035", "expected `{` to open function body");
         }
+        self.builder.finish_node();
+    }
+
+    /// Parse a `= intrinsic` body. Caller asserts the cursor is at `=`. Wraps
+    /// the `=` and the reserved `intrinsic` keyword in an [`SyntaxKind::IntrinsicBody`]
+    /// node; the floor *target* the call lowers to is never named in source —
+    /// it lives in the compiler-internal registry (`ck_resolve`), so a
+    /// bootstrap target swap needs no `.ck` edit. A `=` followed by anything
+    /// other than `intrinsic` is **E0119**: there is no `fn f() = expr` form.
+    fn parse_intrinsic_body(&mut self) {
+        self.builder.start_node(SyntaxKind::IntrinsicBody);
+        self.bump(); // consume `=`
+        self.expect(
+            SyntaxKind::Intrinsic,
+            "E0119",
+            "expected `intrinsic` after `=` to mark a floor-intrinsic body",
+        );
         self.builder.finish_node();
     }
 

@@ -51,6 +51,8 @@ pub use graph::ModuleGraph;
 
 mod headers;
 
+mod intrinsics;
+
 mod link;
 pub use link::{LinkedProject, ModuleFile, ProjectModuleTable, link_project};
 

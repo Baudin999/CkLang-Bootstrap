@@ -94,6 +94,7 @@ pub enum SyntaxKind {
     If,
     Impl,
     In,
+    Intrinsic, // `= intrinsic` floor-fn body marker (hard keyword); gaps §3
     Let,
     Match,
     Mod,
@@ -296,6 +297,7 @@ pub enum SyntaxKind {
     /// the dependency cascade in
     /// [docs/impl/03-parser.md](../../../../docs/impl/03-parser.md).
     Block,
+    IntrinsicBody, // `= intrinsic` body of a `FnDecl` (`=` + `intrinsic`); floor fn, gaps §3
     /// `trait Name <Generics>? <Composes>? { (TraitMethod | RecordField)* }`
     /// top-level declaration; a body interleaves method signatures and fields
     /// (`trait Identified { id: u64 }`, [traits.md](../../../../docs/traits.md#trait-fields)).

@@ -15,29 +15,62 @@ either closure: the gaps were trapped, contributing zero to it.
 
 ## Open gaps
 
-*(none — both diagnostic gaps are closed; see below. Gap 3 remains a design
-question, not a diagnostic.)*
-
-### 3. No `intrinsic` body form — design gap, not a diagnostic
-
-The floor bottoms out at a handful of ops that lower 1:1 to Cranelift
-instructions (`Memory.ck`: `os_acquire`/`size_of`/`handle_at`/`load`/`store`).
-They have no CkLang body. `Memory.ck` currently fakes one with a bare
-`{ intrinsic }`, which **parses only because `intrinsic` lexes as a stray
-identifier** — there is no such construct in the grammar, name resolution, or
-lowering.
-
-- **No fixture:** this is a missing feature, not a parse error, so it has no
-  `# trap` entry.
-- **Needs:** a real spelling for "this fn's body is a backend intrinsic"
-  (proposed: `intrinsic` as a reserved body form, greppable — `grep intrinsic`
-  enumerates the entire trusted floor), plus the lowering rule that maps the
-  call to a Cranelift op / OS call by the fn's signature.
-- **Pairs with the bodyless-`fn` change (was gap 1, now closed):** a bodyless
-  module `fn` already parses as an abstract signature, so `Memory.ck` can drop
-  the `{ intrinsic }` placeholder once a real intrinsic-body spelling lands.
+*(none — all three gaps are closed; see below.)*
 
 ## Closed
+
+### 3. `intrinsic` body form — closed (2026-06-30)
+
+A function body may be the reserved word `intrinsic`, spelled
+`fn name(args) -> Ret = intrinsic`. It means "this fn's body is the floor, not
+CkLang." One keyword covers both crossing flavors: a **Cranelift-op intrinsic**
+(`Memory.ck`: `os_acquire` / `size_of` / `handle_at` / `load` / `store`) and a
+**native-leaf foreign call** (`StdoutLog::info`, `Time::now`). It is greppable —
+`grep intrinsic` over the stdlib enumerates the entire trusted floor surface,
+which is the point of reserving a keyword rather than reusing the old
+`{ intrinsic }` stray-identifier hack.
+
+- **Keyword reservation.** `intrinsic` is a hard keyword (`ck_lex`), so it no
+  longer lexes as an identifier. The body form is a dedicated `IntrinsicBody`
+  CST node (the `=` plus the `intrinsic` keyword), parsed by
+  `parse_intrinsic_body`. It is **distinct from a bodyless `fn`**: a bodyless
+  `fn` (gap 1) carries no body at all and means *abstract declaration*;
+  `= intrinsic` is a present-but-non-CkLang body. The two are separate CST
+  shapes (`IntrinsicBody` vs neither-body) and stay separate meanings.
+- **Where legal.** Module level only — exactly where a bodyless `fn` is legal
+  (the parser's `allow_bodyless`). Inside `impl` / `actor` / `test` it is the
+  existing **E0035** ("expected `{` to open function body"), the same path that
+  rejects a missing body there.
+- **Name resolution** resolves the signature and **skips the body** (it mirrors
+  how a bodyless fn resolves — there is no CkLang to walk).
+- **The target stays out of source.** The lowering target — the Cranelift op or
+  a Rust floor symbol such as `ck_rt_write_stdout` — is a swappable bootstrap
+  detail self-hosting will replace, so **no `.ck` source names it**. It lives in
+  a closed, compiler-internal, by-qualified-name **registry**
+  (`ck_resolve::intrinsics`), keyed by `Module::op`. The registry is *closed*
+  (not user-extensible) per the closed-surfaces stance. An `intrinsic`-bodied
+  fn whose qualified name is not in the registry is a hard error, the new
+  **E0309** (resolution stage), anchored on the `intrinsic` keyword.
+- **Registered ops (v0):** `Memory::{os_acquire, size_of, handle_at, load,
+  store}`, `StdoutLog::{trace, debug, info, warn, error, fatal}`, `Time::now`,
+  `Buffer::freeze`, `StringBuf::{freeze, encode_utf8}`, `Bytes::to_string`,
+  `String::bytes`.
+- **Call lowering is *not* in this slice.** This slice is surface + resolution +
+  the registry seam only. Mapping an `intrinsic` call to its floor symbol /
+  Cranelift op (string-value lowering, the Rust floor write primitive) is left
+  as a marked `todo:` at the lowering seam.
+- **Source migrated + traps ratcheted.** `Memory.ck`, `Bytes.ck`, `String.ck`,
+  `Buffer.ck` (`freeze`), `StringBuf.ck` (`freeze`, `encode_utf8`) moved from
+  the bare-`intrinsic` placeholder to `= intrinsic`; `StdoutLog.ck`'s six ops
+  moved from empty `Unit` blocks to `= intrinsic`. The retired E0301
+  `intrinsic`-as-stray-identifier traps in `tests/corpus/stdlib/trap.md`
+  (Memory ×5, Bytes, String, Buffer ×1, StringBuf ×2) were removed; the corpus
+  closure reconciles clean both ways.
+- **Fixtures:** `tests/parser/fn/intrinsic_body.cktest` (clean parse + CST
+  shape), parser unit tests (`module_fn_intrinsic_body_parses`,
+  `bodyless_fn_is_distinct_from_intrinsic`, `impl_method_intrinsic_body_emits_e0035`,
+  `eq_without_intrinsic_emits_e0119`), and resolve unit tests
+  (`registered_intrinsic_body_resolves_clean`, `unregistered_intrinsic_body_emits_e0309`).
 
 ### Bodyless module-level `fn` (was gap 1) — closed
 

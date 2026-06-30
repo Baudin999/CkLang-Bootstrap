@@ -124,7 +124,7 @@ allow_in_tests = true        # fixtures and assertions inline values by nature
 # carry no `#[test]`/`#[cfg(test)]` attribute, so `allow_in_tests` cannot reach
 # them. Each fragment MUST contain "test" — the gate rejects the contract at
 # load otherwise, so this cannot be widened into a general allow-list.
-test_paths = []
+test_paths = ["/tests/"] # any `…/tests/…` tree: integration helpers/fixtures inline values by nature, carry no `#[test]` attr
 
 # Dead link: every Markdown link in the workspace whose target does not exist — a
 # relative file path with no file behind it, or a `#fragment` naming a heading

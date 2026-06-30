@@ -208,3 +208,26 @@ fn const_initializer_is_a_resolved_body() {
     assert_eq!(out.diagnostics.len(), 1);
     assert_eq!(out.diagnostics[0].code, "E0301");
 }
+
+#[test]
+fn registered_intrinsic_body_resolves_clean() {
+    // `Memory::load` is in the closed floor registry: the `= intrinsic` body
+    // resolves with no diagnostic (the body is skipped, as for a bodyless
+    // abstract fn).
+    let (out, _) = resolve("mod Memory\nfn load() -> Int = intrinsic\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "registered intrinsic should resolve clean: {:?}",
+        out.diagnostics
+    );
+}
+
+#[test]
+fn unregistered_intrinsic_body_emits_e0309() {
+    // `Memory::frobnicate` is not a registered floor op → E0309. The qualified
+    // name (`Module::op`) is the registry key; the floor target is never named
+    // in source.
+    let (out, _) = resolve("mod Memory\nfn frobnicate() -> Int = intrinsic\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0309"), "codes={codes:?}");
+}

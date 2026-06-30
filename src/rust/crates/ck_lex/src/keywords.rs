@@ -55,6 +55,11 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"if" => SyntaxKind::If,
         b"impl" => SyntaxKind::Impl,
         b"in" => SyntaxKind::In,
+        // `intrinsic` is the reserved body marker for a floor function
+        // (`fn name(…) -> Ret = intrinsic`) — a hard keyword so the body form
+        // is unambiguous in a text-less parser and `grep intrinsic` enumerates
+        // the entire trusted floor surface (docs/impl/stdlib-floor-gaps.md §3).
+        b"intrinsic" => SyntaxKind::Intrinsic,
         b"let" => SyntaxKind::Let,
         b"match" => SyntaxKind::Match,
         b"mod" => SyntaxKind::Mod,

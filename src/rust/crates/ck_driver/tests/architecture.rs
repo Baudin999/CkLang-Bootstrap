@@ -373,7 +373,16 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `ck_lex/src/syntax_kind.rs` (a single `enum SyntaxKind` — the true ceiling,
 /// not splittable across files without restructuring the kind set). Tighten
 /// only once *both* drop below the new worst case.
-const MAX_FILE_LOC: usize = 807;
+/// Intrinsic-body slice (2026-06-30): widened 807 → 809. The `= intrinsic`
+/// floor-fn body form adds two variants (`Intrinsic` keyword, `IntrinsicBody`
+/// node) to the non-splittable `ck_lex/src/syntax_kind.rs` kind registry — which
+/// *must* grow with every new production — taking it to 809; and one essential
+/// `IntrinsicBody` exclusion line to `ck_syntax/src/bodies.rs`'s `signature_shape`
+/// (so a header's bodyless `fn` still matches its `= intrinsic` impl under N5),
+/// taking that cap-tied file to 809 too. The two new `FnDecl` accessors moved to
+/// a sibling `fn_intrinsic.rs` to hold the growth to the one unavoidable line.
+/// Tighten once either file drops below 809.
+const MAX_FILE_LOC: usize = 809;
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

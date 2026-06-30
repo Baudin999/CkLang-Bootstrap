@@ -6,7 +6,8 @@
 // consumes. Transient gaps until later slices: cross-module `Memory::*` /
 // `Panic` / `OutOfMemory` (E0301, stdlib-unit closure unbuilt), `size` in value
 // position in `new` (the type-level bound read as a `usize`), `with mut` (locked
-// but not yet parsed), and `freeze`'s `intrinsic`.
+// but not yet parsed). `freeze`'s body is `= intrinsic` (the one capability
+// transition below CkLang; registered floor op `Buffer::freeze`).
 
 mod Buffer
 
@@ -42,6 +43,4 @@ fn clear<T, size: Size>(buf: Buffer<T, size>) -> Unit {
   buf with mut { len: 0 }
 }
 
-fn freeze<T, size: Size>(buf: Buffer<T, size>) -> List<T, size> {
-  intrinsic
-}
+fn freeze<T, size: Size>(buf: Buffer<T, size>) -> List<T, size> = intrinsic

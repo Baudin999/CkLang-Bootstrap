@@ -32,6 +32,7 @@ mod type_decls;
 pub use type_decls::{NewtypeDecl, TypeAliasDecl, TypeParam, generic_params};
 
 mod bodies;
+mod fn_intrinsic;
 mod patterns;
 mod where_clause;
 pub use bodies::{

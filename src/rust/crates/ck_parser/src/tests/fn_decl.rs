@@ -175,6 +175,50 @@ fn impl_method_missing_body_emits_e0035() {
 }
 
 #[test]
+fn module_fn_intrinsic_body_parses() {
+    // `= intrinsic` is a module-level body form: an `IntrinsicBody` node and
+    // no `Block`. (The registry membership check is a resolve-stage concern,
+    // E0309 — not the parser's, so no diagnostic here.)
+    let out = parse_str("mod M\nfn read() -> Int = intrinsic\nfn bar() {}\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    assert!(find_first(f, SyntaxKind::IntrinsicBody).is_some());
+    assert!(find_first(f, SyntaxKind::Block).is_none());
+}
+
+#[test]
+fn bodyless_fn_is_distinct_from_intrinsic() {
+    // A bodyless (abstract) `fn` carries *neither* a `Block` nor an
+    // `IntrinsicBody` — the two body meanings stay distinct CST shapes.
+    let out = parse_str("mod M\nfn foo() -> Int\nfn bar() {}\n");
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    assert!(find_first(f, SyntaxKind::IntrinsicBody).is_none());
+    assert!(find_first(f, SyntaxKind::Block).is_none());
+}
+
+#[test]
+fn impl_method_intrinsic_body_emits_e0035() {
+    // `= intrinsic` is rejected inside an `impl` block via the same E0035 path
+    // that rejects a missing body: a floor intrinsic is a module-level form.
+    let out = parse_str("mod M\nimpl Foo {\n  fn m() -> Int = intrinsic\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0035"), "codes={codes:?}");
+}
+
+#[test]
+fn eq_without_intrinsic_emits_e0119() {
+    // A `=` after a fn signature opens an intrinsic body; anything other than
+    // the `intrinsic` keyword following it is E0119 (there is no `fn f() = expr`).
+    let out = parse_str("mod M\nfn read() -> Int = 5\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0119"), "codes={codes:?}");
+}
+
+#[test]
 fn fn_unterminated_body_emits_e0036() {
     // Body opens with `{` but never closes. Slice 11 emits E0036 from
     // `parse_block` whether the failure is EOF-before-close or
