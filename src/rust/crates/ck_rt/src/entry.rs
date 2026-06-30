@@ -53,3 +53,43 @@ pub extern "C" fn ck_rt_boot() {
     });
     crate::emit::hold_for_streaming_proof();
 }
+
+/// The floor entry an order-5a *actor* binary calls at boot: boot the root
+/// supervisor, spawn the named actor as an `Ephemeral` child with a trivial
+/// (no-op) behavior, run it to completion, and emit the lifecycle —
+/// `ActorSpawned` (root) → `ActorSpawned` (child, parented to root) →
+/// `ActorDespawned { Normal }` — through the F4 file wire
+/// ([`crate::emit_meta_event`]). Returns the process exit code; always `0` at
+/// order-5a, since the trivial behavior runs nothing that can fail.
+///
+/// `name_ptr` / `name_len` point at the actor's `kind` name — a UTF-8 byte slice
+/// the Cranelift backend embedded as a read-only data symbol in the binary
+/// (`ck_lower::codegen::emit_actor_object`). The lifecycle order and identities
+/// come from [`crate::single_actor_lifecycle`] — the same sequence the in-memory
+/// [`crate::Runtime`] produces — so the compiled file wire and the host-side
+/// model can never drift. This replaces the F4 stub `TestStarted` boot emit for
+/// *actor* binaries; a literal `fn main` binary still calls [`ck_rt_boot`].
+///
+/// Like [`ck_rt_exit_code`], the export name is unique, so linking the floor's
+/// rlib into the in-process test harnesses never clashes with their own `main`.
+#[unsafe(no_mangle)]
+pub extern "C" fn ck_rt_run_actor(name_ptr: *const u8, name_len: usize) -> i32 {
+    let name = if name_len == 0 {
+        ""
+    } else {
+        // SAFETY: the Cranelift backend (`emit_actor_object`) passes the address
+        // and byte length of a read-only data symbol it defined from a Rust
+        // `&str`'s bytes — valid UTF-8, valid for `name_len` bytes, immutable,
+        // and outliving this call. This is the crate's only `unsafe { }` block:
+        // a single bounded, read-only slice materialization at the C-ABI
+        // boundary — no writes, no aliasing, no further raw-pointer arithmetic.
+        // `from_utf8` re-validates defensively, so the (by-construction
+        // impossible) non-UTF-8 case degrades to an empty kind rather than UB.
+        let bytes = unsafe { std::slice::from_raw_parts(name_ptr, name_len) };
+        std::str::from_utf8(bytes).unwrap_or("")
+    };
+    for event in crate::single_actor_lifecycle(name) {
+        crate::emit_meta_event(&event);
+    }
+    0
+}

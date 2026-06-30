@@ -42,7 +42,7 @@ After foundation: the pipeline exists end-to-end. `ck run main.ck` compiles a `.
 
 | Order | Slice | Spec | Layer | What it lands | Gating fixture | Status |
 |---|---|---|---|---|---|---|
-| **5** | Substrate | [substrate-and-supervisor.md](substrate-and-supervisor.md) | Floor | supervisor + per-actor arena + carrier in the floor library; `spawn` is a floor-library call; `ActorSpawned` / `ActorDespawned` events emit | spawn a do-nothing actor in compiled form; container exits; host sees the lifecycle pair | ⬜ |
+| **5** | Substrate | [substrate-and-supervisor.md](substrate-and-supervisor.md) | Floor | supervisor + per-actor arena + carrier in the floor library; `spawn` is a floor-library call; `ActorSpawned` / `ActorDespawned` events emit | spawn a do-nothing actor in compiled form; container exits; host sees the lifecycle pair | ⏳ 5a |
 | **6** | Test fn execution | [R1-executor-core.md](R1-executor-core.md) | All three | `test fn` bodies lower to Cranelift; `Assert::check` lowers to a floor-library call; `AssertEvaluated` emits; harness reconciles `Trap` against the meta stream | a failing `Assert::guard` fires `trap<AssertViolation>`; a passing one yields a clean stream | ⬜ |
 
 After Phase A: the harness is alive. Tests run as compiled binaries; assert observation works; the meta stream carries lifecycle + assert events. The fixtures and harness contract that the *old* R1 (tree-walker) established stay — only the engine changes.

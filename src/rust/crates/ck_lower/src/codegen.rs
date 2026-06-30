@@ -22,11 +22,11 @@
 use std::fmt;
 
 use cranelift_codegen::Context;
-use cranelift_codegen::ir::{AbiParam, InstBuilder, Value, types};
+use cranelift_codegen::ir::{AbiParam, InstBuilder, Type, Value, types};
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{Linkage, Module, default_libcall_names};
+use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 use ck_span::Span;
@@ -42,6 +42,12 @@ const EXIT_SYMBOL: &str = "ck_rt_exit_code";
 /// Defined by `ck_rt`'s static library (`ck_rt::entry::ck_rt_boot`); imported
 /// here and resolved against `libck_rt.a` at link time, like [`EXIT_SYMBOL`].
 const BOOT_SYMBOL: &str = "ck_rt_boot";
+
+/// The floor symbol an *actor* binary's `main` calls to boot the supervisor and
+/// run the declared actor (order-5a). Defined by `ck_rt`'s static library
+/// (`ck_rt::entry::ck_rt_run_actor`); imported here and resolved against
+/// `libck_rt.a` at link time like [`EXIT_SYMBOL`].
+const RUN_ACTOR_SYMBOL: &str = "ck_rt_run_actor";
 
 /// A failure to lower a [`floor_ir::Body`] to a host object.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +127,101 @@ pub fn emit_object(body: &floor_ir::Body, src: &str) -> Result<Vec<u8>, CodegenE
         .finish()
         .emit()
         .map_err(|e| CodegenError::Backend(e.to_string()))
+}
+
+/// Emit a host object whose `main` boots the floor and runs the actor `name` —
+/// the order-5a actor-entry path (`substrate-and-supervisor.md`). No user body
+/// is lowered: the synthesized `main` embeds `name` as a read-only data symbol
+/// and tail-calls the floor's `ck_rt_run_actor` with `(name_ptr, name_len)`,
+/// returning that call's `i32` exit status. The actor's `spawn` behavior is not
+/// evaluated yet — behavior evaluation is a later slice. The literal/arith
+/// `fn main` path stays in [`emit_object`], untouched.
+///
+/// # Errors
+/// [`CodegenError::Backend`] if Cranelift fails to build the host ISA, declare
+/// the import or the data symbol, or assemble the object module.
+pub fn emit_actor_object(name: &str) -> Result<Vec<u8>, CodegenError> {
+    let isa = host_isa()?;
+    let pointer = isa.pointer_type();
+    let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let mut module = ObjectModule::new(object_builder);
+
+    // `i32 ck_rt_run_actor(const u8 *name, usize name_len)` — both pointer-width.
+    let mut run_sig = module.make_signature();
+    run_sig.params.push(AbiParam::new(pointer));
+    run_sig.params.push(AbiParam::new(pointer));
+    run_sig.returns.push(AbiParam::new(types::I32));
+    let run_id = module
+        .declare_function(RUN_ACTOR_SYMBOL, Linkage::Import, &run_sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+
+    // The actor name as a private read-only data symbol the entry reads via
+    // `(ptr, len)`; not exported, so it never clashes across binaries.
+    let name_id = module
+        .declare_data("ck_actor_name", Linkage::Local, false, false)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let mut name_data = DataDescription::new();
+    name_data.define(name.as_bytes().to_vec().into_boxed_slice());
+    module
+        .define_data(name_id, &name_data)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+
+    let mut main_sig = module.make_signature();
+    main_sig.returns.push(AbiParam::new(types::I32));
+    let main_id = module
+        .declare_function("main", Linkage::Export, &main_sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+
+    let mut ctx = module.make_context();
+    ctx.func.signature = main_sig;
+    let mut fb_ctx = FunctionBuilderContext::new();
+    build_actor_main(
+        &mut module,
+        &mut ctx,
+        &mut fb_ctx,
+        (run_id, name_id, name.len()),
+        pointer,
+    );
+    module
+        .define_function(main_id, &mut ctx)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    module.clear_context(&mut ctx);
+
+    module
+        .finish()
+        .emit()
+        .map_err(|e| CodegenError::Backend(e.to_string()))
+}
+
+/// Build the body of an actor binary's `main`: materialize the embedded name
+/// symbol's address, pass `(name_ptr, name_len)` to the imported
+/// `ck_rt_run_actor`, and return its `i32` result. `parts` is
+/// `(run_id, name_id, name_len)` — the import, the name data symbol, and the
+/// name's byte length; `pointer` is the host pointer type (also `usize`'s type).
+fn build_actor_main(
+    module: &mut ObjectModule,
+    ctx: &mut Context,
+    fb_ctx: &mut FunctionBuilderContext,
+    parts: (FuncId, DataId, usize),
+    pointer: Type,
+) {
+    let (run_id, name_id, name_len) = parts;
+    let mut fb = FunctionBuilder::new(&mut ctx.func, fb_ctx);
+    let entry = fb.create_block();
+    fb.switch_to_block(entry);
+    fb.seal_block(entry);
+
+    let name_gv = module.declare_data_in_func(name_id, fb.func);
+    let name_ptr = fb.ins().symbol_value(pointer, name_gv);
+    let len = i64::try_from(name_len).unwrap_or(i64::MAX);
+    let name_len_val = fb.ins().iconst(pointer, len);
+
+    let run_ref = module.declare_func_in_func(run_id, fb.func);
+    let call = fb.ins().call(run_ref, &[name_ptr, name_len_val]);
+    let code = fb.inst_results(call)[0];
+    fb.ins().return_(&[code]);
+    fb.finalize();
 }
 
 /// Build the host ISA for the F2 backend: no optimization (the F1 frame has

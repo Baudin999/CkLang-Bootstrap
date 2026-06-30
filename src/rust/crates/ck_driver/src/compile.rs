@@ -120,6 +120,13 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
     if !diags.is_empty() {
         return Err(CompileError::FrontEnd(render_all(&diags, &path_str)));
     }
+    // An actor binary auto-spawns its declared actor at boot (order-5a): no
+    // `fn main`, no user body lowered here — the synthesized entry runs the
+    // single-actor lifecycle. A `fn main` file keeps the F1/F2 literal path.
+    if let Some(actor_name) = first_actor_name(&parse_out.tree, &src) {
+        return ck_lower::codegen::emit_actor_object(&actor_name)
+            .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")));
+    }
     emit_main(
         &parse_out.tree,
         &src,
@@ -182,6 +189,18 @@ fn build_tables(
         field_types,
         payload_types,
     }
+}
+
+/// The first `actor` declaration's name in source order, if the module declares
+/// one. An actor binary auto-spawns this actor at boot (order-5a) instead of
+/// running a `fn main`; name uniqueness is already enforced by name resolution.
+fn first_actor_name(tree: &SyntaxNode, src: &str) -> Option<String> {
+    child_nodes(tree)
+        .filter_map(DeclHead::from_node)
+        .find_map(|d| match d {
+            DeclHead::Actor(a) => a.name().map(|n| n.text(src).to_owned()),
+            _ => None,
+        })
 }
 
 /// Find `main`, type-check it, and lower → emit its object bytes.

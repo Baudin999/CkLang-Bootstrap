@@ -169,6 +169,42 @@ pub struct FailedAssert {
     pub site: Span,
 }
 
+/// The canonical lifecycle event sequence for a program that boots the root
+/// supervisor and runs exactly one `Ephemeral` child to completion — the
+/// single-actor shape order-5a compiles (`substrate-and-supervisor.md`). The
+/// root is the universal [`ActorId`]`(0)` (`kind = "RootSupervisor"`, no
+/// parent); the child is the first allocated id ([`ActorId`]`(1)`, `kind = name`,
+/// parented to the root); the child then leaves with
+/// [`DespawnReason::Normal`].
+///
+/// This is the **single source of truth** for the lifecycle's order, identities,
+/// and kinds. The in-memory [`Runtime`] (the host-side model `ck_cktest` and
+/// `app::run_actor` drive) reproduces this exact sequence through its own
+/// [`MetaStream`]; the compiled floor entry (`entry::ck_rt_run_actor`) emits the
+/// same sequence through the F4 file wire ([`emit_meta_event`]). A unit test
+/// asserts the two agree, so the two emit sinks can never drift.
+#[must_use]
+pub fn single_actor_lifecycle(name: &str) -> [MetaEvent; 3] {
+    let root = ActorId(0);
+    let child = ActorId(1);
+    [
+        MetaEvent::ActorSpawned {
+            actor: root,
+            kind: "RootSupervisor".to_owned(),
+            parent: None,
+        },
+        MetaEvent::ActorSpawned {
+            actor: child,
+            kind: name.to_owned(),
+            parent: Some(root),
+        },
+        MetaEvent::ActorDespawned {
+            actor: child,
+            reason: DespawnReason::Normal,
+        },
+    ]
+}
+
 /// The in-memory recording of the meta substrate that the test harness inspects.
 /// A later order serializes it at the substrate boundary; v1 keeps it transient.
 #[derive(Debug, Default)]
@@ -443,6 +479,21 @@ mod tests {
 
         assert_eq!(*seen.borrow(), Some(child));
         assert_ne!(child, runtime.root());
+    }
+
+    #[test]
+    fn single_actor_lifecycle_matches_the_in_memory_runtime() {
+        // The factored sequence the compiled file-wire entry emits must be the
+        // exact sequence the in-memory `Runtime` records for boot + one spawn —
+        // same order, ids, kinds, despawn reason — so the two emit sinks (file
+        // wire vs in-memory `MetaStream`) can never drift.
+        let mut runtime = Runtime::boot();
+        runtime.spawn("Main", Box::new(|_ctx| {}));
+
+        assert_eq!(
+            runtime.meta().events().to_vec(),
+            super::single_actor_lifecycle("Main").to_vec(),
+        );
     }
 
     #[test]
