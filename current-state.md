@@ -1,0 +1,206 @@
+# CkLang — current state (2026-06-30)
+
+Handoff after the **helloWorld runtime climb**. As of today, a real CkLang
+program compiles through the full native pipeline and runs in an isolated
+container:
+
+```
+ckc run tests/corpus/helloWorld
+# → hello, world
+```
+
+No tree-walker, no interpreter. Source → typed HIR → Floor IR → Cranelift →
+static native binary → long-lived Alpine container → stdout + a meta-event
+stream. This document is the map for writing **larger** applications next.
+
+---
+
+## 1. How to build, run, clean
+
+| | |
+|---|---|
+| **Install the compiler** | `./scripts/deploy.sh` (release; `debug` arg for fast iteration). Installs `ckc` to `~/.local/bin` (a thin launcher) + the real binary and `libck_rt.a` to `~/.local/libexec`. Distinct from the unrelated `ck` menu — never clobbered. |
+| **Run a program** | `ckc run <file.ck \| project-dir>`. A directory loads the project closure (app + injected stdlib). Stdlib default = repo `tests/corpus/stdlib`; override with `--stdlib <path>` or `$CK_STDLIB`. |
+| **Front-end only** | `ckc check <path>` — diagnostics for one file (no run). |
+| **Tear down** | `./scripts/clean.sh` (removes `ck` containers + `/tmp/ck-work/*`; `--build` also `cargo clean`). |
+| **Tests / gates** | from `src/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`, `cargo build --workspace`. All four are green. Container fixtures need Docker. |
+
+### Where artifacts live
+- **Compiler:** `src/rust/target/{debug,release}/ck` + `libck_rt.a` (cargo). Deployed: `~/.local/libexec/ckc` + `libck_rt.a`, launcher `~/.local/bin/ckc`.
+- **Compiled programs:** `/tmp/ck-work/<container>/` (host) ↔ `/work/` (container, bind-mounted). Per run: `<App>` (5.9 MB static binary), `<App>.o` (Cranelift object, ~1 KB), `meta.stream`. The binary persists; re-run with `docker exec <container> /work/<App>`.
+
+---
+
+## 2. The pipeline (and which crate owns each stage)
+
+```
+.ck source
+  │  ck_lex / ck_parser / ck_syntax        lex → parse → CST
+  │  ck_load                               discover + pair files, inject stdlib (closure)
+  │  ck_resolve                            name resolution, effect table (N2),
+  │                                        provider table (C2), intrinsic registry
+  │  ck_types                              type checker (TY1–TY8)  — NOT run by `ck run` yet
+  ▼
+owned typed HIR (ck_hir)                   the semantic reference
+  │  ck_lower::lower_body                  F1
+  ▼
+Floor IR (ck_lower::floor_ir)
+  │  ck_lower::codegen                     F2 — Floor IR → Cranelift → object
+  ▼
+object  →  ck_driver::link (cc -static + libck_rt.a)  →  native binary
+  │  ck_driver::container / run            F3 — drop in /work, docker exec
+  ▼
+runs in the `ck` Alpine container
+  │  ck_rt (the floor, staticlib)          F4/order-5 — supervisor, lifecycle,
+  ▼                                        emit_meta_event, ck_rt_write_stdout
+stdout  +  /work/meta.stream (length-prefixed MetaEvents)
+```
+
+The **floor** (`ck_rt`) is Rust today by design (bootstrap); the layer boundary
+is held so it can become self-hosted CkLang later. The only native crossing a
+program touches is the syscall leaf (`ck_rt_write_stdout` today).
+
+---
+
+## 3. What the executor supports TODAY (read this before writing apps)
+
+`ck run` executes a **deliberately narrow vertical** — we beelined to
+`hello, world` and skipped the general "pure behavior" slices. What actually
+runs:
+
+**Entry forms**
+- `actor Main { spawn() -> Unit { <body> } test {} }` — boots supervisor, spawns
+  Main, runs the spawn body, despawns; lifecycle on the meta stream.
+- `fn main() -> Unit { <body> }` — runs the body, exits 0.
+- `fn main() -> Int { <int-literal arithmetic> }` — exits with that value (F2).
+
+**Bodies** (`spawn`/`fn main`) currently lower **only**:
+- A `Block` whose statements are **expression statements** (no `let`, no `return`).
+- Each expression statement is a **call to an effect/provider operation that
+  bottoms out in an `= intrinsic`** (e.g. `Log::info(...)` → `StdoutLog::info`,
+  or the concrete `StdoutLog::info(...)`), resolved via the provider table
+  (sole-impl) or a direct fn ref.
+- **Arguments:** `String` and `Int` literals only (`String` → `(ptr,len)`).
+- The only intrinsic with a lowering target wired is `StdoutLog::{trace..fatal}`
+  → `ck_rt_write_stdout`. So in practice: **a body can print string literals to
+  stdout, and nothing else yet.**
+
+**Not yet supported in bodies — the wall for larger apps:**
+`let` bindings · `if`/`else` · `match` · `for` · ranges · user (non-intrinsic)
+function calls · lambdas · recursion · references to locals/params · records ·
+`data`/variant construction · collections · using an effect call's **return
+value** · non-`String`/`Int` values · `return`/`catch`/`defer` ·
+`Panic::raise` · `send`/`receive` · multiple actors · supervision/restart ·
+config-based provider selection · effect ops other than the stdout leaf.
+
+**Also true today (important):**
+- **`ck run` does NOT type-check** — the run path is *resolve-only*. Type/effect
+  errors are caught by `ck check` and the corpus harness, **not** by `ck run`.
+  An un-lowerable construct surfaces as a codegen "Unsupported" error, not a
+  friendly diagnostic. Type-check your files with `ck check` while building.
+- **Provider resolution:** sole-impl only. `Log` resolves to `StdoutLog` because
+  it is the *only* `provides Log` in the stdlib. Two+ providers = error
+  (`config.{env}.ck`'s `Effect <- Provider` is **not consumed** yet).
+- **`Log::info` writes the exact bytes, no trailing newline.**
+
+---
+
+## 4. To write LARGER applications — the next slices
+
+The canonical plan is **`docs/impl/runtime/README.md`** (the R-cascade). We
+landed Foundation (F1–F4) + the smallest semantic vertical, then jumped ahead to
+effects to reach `hello, world`. The "pure behavior" middle is what unlocks
+real programs, roughly in this order:
+
+1. **Bindings & control flow (R2):** `let`, blocks with multiple statements,
+   `if`/`else`, `for`, `match` (decision tree), ranges. → variables, branching,
+   loops. *This is the single biggest unlock.*
+2. **Calls & recursion (R3):** user function application, call frames, lambdas
+   (explicit captures), recursion-depth bounds. → real functions, not just
+   intrinsic leaves.
+3. **More value types:** records, `data`/variants, collections, and **using
+   effect-call results** (the executor currently discards return values). →
+   data modeling.
+4. **Unhappy path (R4) + raise (R5):** typed errors, `return`, `catch`, `defer`,
+   `Panic::raise`. → error handling.
+5. **More real effects:** wire lowering targets for registered intrinsics beyond
+   stdout (`Time::now` → `clock_gettime`, etc.), and add providers. → I/O.
+6. **Type-checking in the run path:** run `ck_types` over the closure before
+   codegen so `ck run` reports type/effect errors (today it's resolve-only).
+7. **Later:** `send`/`receive` + multiple actors (R8), supervision (R9),
+   config-based provider tie-break, the as-if optimizer (R10).
+
+Each slice is "one new Floor IR form + one new Cranelift lowering + one gating
+fixture." The pattern is established by the landed slices; mirror them.
+
+**Practical advice for tomorrow:** the fastest path to "larger apps that
+actually run" is **R2 (control flow + let) then R3 (user function calls)** —
+with those, the executor stops being print-only. Until then, apps are limited to
+sequences of string-printing effect calls.
+
+---
+
+## 5. Slice ledger (this session, on `master`)
+
+| Commit | Slice |
+|---|---|
+| `53c8eb8` | **F1** Floor IR scaffold (`ck_lower`) |
+| `b56a2f2` | **F2** Cranelift backend → native binary (exit code) |
+| `563bfcc` | **F3** container scaffold (Alpine, bind-mount, `ck run`) |
+| `75f253a` | **F4** meta-stream wire (`emit_meta_event` + host reader) |
+| `5df26b5` | **order-5a** compiled actor lifecycle on the file wire |
+| `9f561b7` | **C2** provider table (effect → provider, resolve side) |
+| `48ef9a0` | **intrinsic body form** `fn f() -> R = intrinsic` (closes Gap 3) |
+| `c66bd21` | **Cleaf** `ck_rt_write_stdout` floor primitive |
+| `3326afa` | **closure-routed run** (`ck run <dir>`; helloWorld lifecycle) |
+| `ee356f7` | **first stdout** (`fn main` calls intrinsic provider op + string) |
+| `208643b` | **effect dispatch** (`Log::info` → sole provider's fn) |
+| `8c7c769` | **actor behavior execution** — helloWorld prints `hello, world` |
+| `5d6615f` / `abafc98` | `scripts/deploy.sh` / `scripts/clean.sh` |
+
+**Ratified design decision:** the `intrinsic` body form (a fn body may be the
+reserved word `intrinsic`, meaning "this fn's body is the floor"; the lowering
+target lives in a closed compiler registry, never in source). Canonical:
+`docs/impl/stdlib-floor-gaps.md` §3 (Closed).
+
+---
+
+## 6. Known gaps / debt (tracked, not blocking)
+
+- **Binary size:** the static binary is 5.9 MB but **unstripped — ~3.9 MB is
+  debug info**. `strip` → 2.1 MB; one `-s` flag on the `cc` link in
+  `ck_driver/src/link.rs`. The rest is static glibc + Rust std (a fixed floor
+  baseline, not per-program). Smaller path: `panic=abort`, `opt-level="z"`, then
+  musl-static / a freestanding no-std floor (F3 doc flags `scratch` follow-up).
+- **Run-path type-checking:** `ck run` is resolve-only (§3).
+- **Provider-fn privacy:** `ck_resolve::link` promotes **all** of a provider
+  module's fns to public (works because `StdoutLog` is op-only; narrow to
+  op-fns-only before providers gain private helpers).
+- **Config provider selection** (`Effect <- Provider`) is not consumed — only
+  sole-impl resolution works.
+- **`Log` has no newline**; multiple `Log` sinks (`StderrLog`/`FileLog`) and the
+  real provider matrix are not built (stdlib ships only `StdoutLog`).
+- **Work-dir GC:** `/tmp/ck-work/<name>/` is not auto-collected (`clean.sh`
+  handles it; F3 flagged auto-GC as open).
+- **Deferred slice 5b:** arena-reclaim / `RuntimeState` observability (two-actor
+  no-leak) — not on the print path, deferred to the polish pass.
+- **DoD bookkeeping still open:** retire `tests/corpus/helloWorld/trap.md` (its
+  retirement condition is now met) and replace its retention rationale with a
+  formal runtime `#[test]` asserting the lifecycle + the `hello, world` line.
+
+---
+
+## 7. Pointers
+
+- **Runtime/slice plan:** `docs/impl/runtime/README.md` (the R-cascade — the
+  authority on what to build next).
+- **Lowering pipeline:** `docs/impl/lowering/README.md` + `00-`/`01-` mechanics.
+- **Effects & providers:** `docs/effects.md` (resolution algorithm),
+  `docs/modules.md` (provider modules), `docs/impl/resolution/C2-provider-table.md`.
+- **The floor:** `docs/impl/runtime/04-the-floor.md`, `03-meta-wire.md`,
+  `02-container-orchestration.md`; floor library = `src/rust/crates/ck_rt`.
+- **Codegen seam to extend for larger apps:** `src/rust/crates/ck_lower/src/codegen.rs`
+  (`emit_effect`, `emit_value`, `emit_intrinsic_call`) +
+  `src/rust/crates/ck_driver/src/compile.rs` (entry selection, maps).
+- **Quality gates:** `src/rust/crates/ck_driver/tests/architecture.rs` (R1–R4).
+</content>
