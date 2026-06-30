@@ -352,7 +352,15 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `ck_resolve/src/bodies.rs`; rather than grow that file past the cap, its
 /// body-resolution tests moved to a sibling `bodies/tests.rs`, dropping it to
 /// 631 lines. The new worst case is `ck_syntax/src/ast.rs` at 807 lines.
-/// Tighten on the next refactor that shrinks it.
+/// `ast.rs` split (2026-06-05): the actor-declaration projections (`ActorDecl`
+/// and its slots) and the bundled test/mock-block projections (`TestBlock`,
+/// `StateField`, …) moved to sibling `ast/actors.rs` (218) and `ast/mock.rs`
+/// (186) child modules, dropping `ast.rs` to 450 lines. The cap stays 807
+/// because two files remain tied at it: `ck_syntax/src/bodies.rs` (an
+/// expression-AST projection collection that splits the same way) and
+/// `ck_lex/src/syntax_kind.rs` (a single `enum SyntaxKind` — the true ceiling,
+/// not splittable across files without restructuring the kind set). Tighten
+/// only once *both* drop below the new worst case.
 const MAX_FILE_LOC: usize = 807;
 
 /// Cap on per-function line count (signature line through closing `}`,

@@ -8,10 +8,8 @@
 
 use ck_lex::SyntaxKind;
 
-use super::{
-    NameToken, RecordDecl, RecordField, StateField, TraitDecl, child_nodes, first_ident_token,
-};
-use crate::{SyntaxChild, SyntaxNode, TypeRef};
+use super::{NameToken, RecordDecl, RecordField, TraitDecl, child_nodes, first_ident_token};
+use crate::{SyntaxChild, SyntaxNode};
 use ck_lex::SyntaxKind as Kind;
 
 /// The `= default` value accessor for a [`RecordField`], split here (with the
@@ -27,18 +25,6 @@ impl<'a> RecordField<'a> {
     #[must_use]
     pub fn value(&self) -> Option<&'a SyntaxNode> {
         value_after_eq(self.0)
-    }
-}
-
-/// The declared-type accessor for an actor [`StateField`], split here with the
-/// other field-slot projections (R3 line cap).
-impl<'a> StateField<'a> {
-    /// The field's declared type — the [`TypeRef`] after the mandatory `:` and
-    /// before the `=` default. `None` on a malformed field the parser already
-    /// diagnosed. TY6 lifts this to type-check the field's `= default` value.
-    #[must_use]
-    pub fn ty(&self) -> Option<TypeRef<'a>> {
-        child_nodes(self.0).find_map(TypeRef::from_node)
     }
 }
 
