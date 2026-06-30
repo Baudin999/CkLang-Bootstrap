@@ -32,13 +32,13 @@
 //! this set.
 
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, ModuleData, ModuleId, ModuleScope, Symbol};
+use ck_hir::{Interner, ModuleData, ModuleId, ModuleScope, Symbol, Visibility};
 use ck_span::Span;
-use ck_syntax::SyntaxNode;
+use ck_syntax::{DeclHead, ModuleHeader, SyntaxNode};
 use std::collections::HashMap;
 
 use crate::graph::{GraphUnit, ModuleGraph, build_module_graph};
-use crate::{FileRole, collect_file_decls, module_name};
+use crate::{FileRole, child_nodes, collect_file_decls, module_name};
 
 /// One source file handed to the linker: its parse tree, the text its spans
 /// index into, and whether it is the public header (`.ckh`) or private impl
@@ -223,8 +223,50 @@ fn build_module_scope(
             interner,
             diagnostics,
         );
+        // A `mod X provides E` module is its own header: the effect contract is
+        // the public surface, so its operation `fn`s are callable as the concrete
+        // provider (`StdoutLog::info(line)`) — "neither is hidden"
+        // (docs/effects.md#resolving-an-effect-to-a-provider). Without a `.ckh`
+        // those impl `fn`s collected as module-private; a provider module promotes
+        // them back to public. Non-provider impl-only modules keep N5 privacy.
+        if is_provider_module(impl_.tree) {
+            promote_provider_ops(&mut scope, impl_.tree, impl_.src, interner);
+        }
     }
     scope
+}
+
+/// Whether `tree`'s module header carries a `provides E` clause — i.e. the file
+/// is a `mod X provides E` provider module (the effect-as-header form).
+fn is_provider_module(tree: &SyntaxNode) -> bool {
+    child_nodes(tree)
+        .filter_map(ModuleHeader::from_node)
+        .any(|h| h.provides().is_some())
+}
+
+/// Promote every top-level `fn` of a provider module to [`Visibility::Public`]:
+/// a provider's operation implementations are its public surface (the effect is
+/// the header), so a concrete-provider call from another module reaches them
+/// rather than tripping the N5 privacy check (E0302). Only `fn`s are promoted —
+/// any incidental type/const stays module-private.
+fn promote_provider_ops(
+    scope: &mut ModuleScope,
+    tree: &SyntaxNode,
+    src: &str,
+    interner: &mut Interner,
+) {
+    for node in child_nodes(tree) {
+        let Some(DeclHead::Fn(f)) = DeclHead::from_node(node) else {
+            continue;
+        };
+        let Some(name_tok) = f.name() else {
+            continue;
+        };
+        let sym = interner.intern(name_tok.text(src));
+        if let Some(entry) = scope.lookup_mut(sym) {
+            entry.vis = Visibility::Public;
+        }
+    }
 }
 
 /// Emit **E0602** for every file past the first of its role in `group`: a

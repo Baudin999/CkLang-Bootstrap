@@ -111,10 +111,61 @@ if `cargo test`'s scheduler has not emitted the staticlib yet). They use a
 Cargo permits because it passes through a dev-dependency, and which `EXPECTED_GRAPH`
 (which tracks only `[dependencies]`) keeps out of the architectural graph.
 
+### First stdout — String values + the intrinsic-call seam (landed)
+
+The first time a CkLang program prints. A `-> Unit` `fn main` whose body calls a
+floor intrinsic (`StdoutLog::info("hello, world")`) lowers end-to-end through the
+real pipeline — no special-cased write, no hardcoded string. Three new pieces in
+`ck_lower::codegen`, reached by `emit_fn_main_object` (the Unit-main sibling of
+`emit_object`: it calls `ck_rt_boot`, walks the body for effect, then returns
+`ck_rt_exit_code(0)` — a `-> Unit` main has no value to use as the status).
+
+- **String value lowering.** A `Lit::Str` node lowers to a private, read-only
+  **anonymous data symbol** holding the literal's *unescaped* UTF-8 bytes
+  (`declare_anonymous_data`, so several strings in one body never clash on a
+  name). The bytes are recovered from the node's source span — trim the span's
+  whitespace trivia (the same trim the type checker's `""`-emptiness split uses),
+  strip the surrounding `"` delimiters, then decode the conservative floor escape
+  table (`\\ \" \n \t \r \0`) one-for-one with the lexer's `consume_string_escape`.
+  The expression's runtime value is the pair `(ptr, len)`: the symbol's address
+  plus byte length, both pointer-width, matching the leaf's `*const u8` / `usize`.
+
+- **Intrinsic-call → floor-symbol lowering (the call-lowering seam).** A `Call`
+  whose callee resolves to `Resolution::Item(ItemRef::Fn(fn_id))` is lowered as a
+  foreign call **iff** `fn_id` is a registered floor intrinsic. The intrinsic-ness
+  comes from the callee fn's `= intrinsic` identity, *never* from string-matching
+  the call site. Two halves bridge the `ck_lower`↔`ck_resolve` crate boundary
+  (`ck_lower` cannot depend on `ck_resolve`): the driver builds an
+  `IntrinsicTargets` table — resolved `FnId` → its `(module, op)` qualified name —
+  by re-scanning the closure's `= intrinsic`-bodied `fn`s (the same scan the
+  resolver's E0309 membership check uses); codegen then maps that `(module, op)`
+  to the floor symbol via its own `intrinsic_target` map (`("StdoutLog", "info"
+  …) → "ck_rt_write_stdout"`). The floor target name lives **only** in this
+  codegen map, out of `.ck` source, swappable under self-hosting. The call's
+  arguments lower to a flat value list (a `String` → two values, `(ptr, len)`),
+  the imported symbol's signature is read off those values' Cranelift types, and
+  the call is emitted — so `StdoutLog::info("…")` becomes
+  `ck_rt_write_stdout(ptr, len)`, which writes the bytes to fd 1 in the container.
+
+- **`fn main` entry, project closure.** `ck_driver::compile_project_object` now
+  picks the entry by declaration kind: an `actor` still wins (the order-5a
+  lifecycle path), else a `fn main` is resolved against the merged closure scope,
+  lowered, and emitted via `emit_fn_main_object`. The whole-closure type-check is
+  *not* run on this path (the injected stdlib carries trapped type-stage gaps, so
+  type-checking it would not be clean); codegen reads only spans + resolutions, so
+  the floor type side-table is empty here.
+
+- **Provider visibility (`ck_resolve::link`).** A concrete-provider call needs the
+  provider's op `fn` to be reachable. A `mod X provides E` module is its own
+  header — the effect contract is the public surface — so the linker promotes its
+  top-level `fn`s to public, matching docs/effects.md ("neither is hidden"). Non-
+  provider impl-only modules keep N5 privacy (E0302).
+
 ### Resolved / deferred
 
 - **Resolved:** entry-point shape (compiled `main` + floor `ck_rt_exit_code`
-  helper); Cranelift version pin (0.132.x for Rust 1.93).
+  helper); Cranelift version pin (0.132.x for Rust 1.93); first source-driven
+  stdout (String values + the `= intrinsic` call-lowering seam).
 - **Deferred:** per-function content-addressed caching (revisit when build times
   matter); overflow trapping (R5); everything past the literal/arithmetic frame
   (bindings, calls, control flow — later R-slices, each "one new node, one new

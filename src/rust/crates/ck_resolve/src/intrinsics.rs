@@ -12,8 +12,13 @@
 //! source changes when the target does.
 //!
 //! This table is the front-end half: it answers only *"is this a known floor
-//! op?"* (E0309 if not). The call → target lowering is a later, codegen-side
-//! concern — see the `todo:` at the lowering seam noted in the slice report.
+//! op?"* (E0309 if not). The call → target lowering is the **codegen-side** half
+//! of the seam and now lives in `ck_lower::codegen`: the `intrinsic_target(module,
+//! op) -> floor symbol` map (e.g. `StdoutLog::info` → `ck_rt_write_stdout`) plus
+//! the driver-built `IntrinsicTargets` table that keys a resolved `FnId` to its
+//! `(module, op)` name. `ck_lower` cannot depend on `ck_resolve`, so the two
+//! halves are split across the crate boundary but share this one `Module::op`
+//! key.
 //!
 //! The registry is **closed** and compiler-internal: it is not user-extensible
 //! (a third party cannot add a floor op), matching the closed-surfaces stance.
@@ -21,14 +26,15 @@
 //! grep-able floor surface in the compiler, the mirror of `grep intrinsic`
 //! over the stdlib source.
 
-// todo(call-lowering seam): this slice lands only the *membership* check
-// (E0309). The companion `intrinsic_target(module, op) -> FloorSymbol` — the
-// map from a registered op to its Cranelift op / Rust floor symbol (e.g.
-// `StdoutLog::info` → `ck_rt_write_stdout`) — is NOT here yet: string-value
-// lowering and the Rust floor write primitive have not landed. When the
-// Floor IR / codegen path can emit a foreign call, add the target lookup here
-// (keyed by the same `Module::op` pair) so the lowering target stays out of
-// `.ck` source and swappable under self-hosting.
+// call-lowering seam (landed): this table owns only the *membership* check
+// (E0309). The companion target map — `intrinsic_target(module, op) -> floor
+// symbol` (e.g. `StdoutLog::info` → `ck_rt_write_stdout`) — lives in
+// `ck_lower::codegen`, NOT here: codegen owns the floor symbol so the target
+// stays out of `.ck` source and swappable under self-hosting, and `ck_lower`
+// cannot depend on `ck_resolve`. The driver bridges the two halves by passing
+// codegen an `IntrinsicTargets` table (resolved `FnId` → this `(module, op)`
+// key) built from the same `= intrinsic` scan this file's E0309 pass uses. Keep
+// the two halves in lockstep on the `Module::op` key when adding a floor op.
 
 /// Whether `Module::op` names a known floor intrinsic. Keyed by the pair so a
 /// same-named op in two modules (`Buffer::freeze` vs `StringBuf::freeze`) is

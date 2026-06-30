@@ -18,16 +18,16 @@ use std::path::Path;
 
 use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::{Interner, ItemRef, ModuleId};
-use ck_load::LoadedProject;
+use ck_load::{LoadedFile, LoadedKind, LoadedProject};
 use ck_resolve::{
     FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ResolvedModule,
     collect_project_effects, link_project, lower_body, resolve_module_bodies,
 };
 use ck_span::FileId;
-use ck_syntax::{DeclHead, SyntaxNode, child_nodes};
+use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
-    TraitMethodTable, build_coherence_table, build_field_types, build_payload_types,
+    TraitMethodTable, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
     build_trait_methods, check_field_rules, check_fn_body, lift_signatures,
 };
 
@@ -140,24 +140,29 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
 }
 
 /// Compile a multi-module **project closure** rooted at `app_root` (app +
-/// injected `stdlib_root`, **L6**) to the entry actor's object bytes.
+/// injected `stdlib_root`, **L6**) to the entry's object bytes.
 ///
 /// Where [`compile_main_object`] resolves one `.ck` in isolation, this routes
 /// the run path through the same closure cascade the corpus `trap.md` harness
 /// uses ([`crate::load::closure_load`]): `ck_load::load_project` → N2 effects +
 /// link + N3 bodies over the merged closure, so cross-module refs (a stdlib
-/// `Log` effect, a sibling module's surface) bind. A clean closure then emits
-/// the app's entry `actor` via the order-5a [`emit_actor_object`] path — the
-/// boot supervisor spawns it with a trivial behavior. The spawn body is **not**
-/// executed (behavior execution + effect dispatch are later slices), so a
-/// program that logs still prints nothing here.
+/// `Log` effect, a `StdoutLog` provider's surface) bind.
+///
+/// A clean closure then emits the app's **entry**, choosing by declaration kind:
+/// an `actor` is preferred and emitted via the order-5a [`emit_actor_object`]
+/// path (the boot supervisor spawns it with a trivial behavior; its spawn body
+/// is not executed yet). Otherwise a `fn main` is resolved, lowered, and emitted
+/// via [`emit_fn_main_object`] — the first **source-driven stdout** path: a
+/// `-> Unit` main whose body calls a floor intrinsic (`StdoutLog::info("…")`)
+/// runs that call's native leaf and prints, then exits `0`.
 ///
 /// [`emit_actor_object`]: ck_lower::codegen::emit_actor_object
+/// [`emit_fn_main_object`]: ck_lower::codegen::emit_fn_main_object
 ///
 /// # Errors
 /// [`CompileError::FrontEnd`] if any app-owned module raises a front-end
-/// diagnostic; [`CompileError::NoMain`] if no app module declares an `actor`;
-/// [`CompileError::Codegen`] if the actor entry fails to assemble.
+/// diagnostic; [`CompileError::NoMain`] if no app module declares an `actor` or a
+/// `fn main`; [`CompileError::Codegen`] if the entry fails to assemble.
 pub fn compile_project_object(
     app_root: &Path,
     stdlib_root: &Path,
@@ -169,14 +174,166 @@ pub fn compile_project_object(
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
     }
-    let actor = first_app_actor(&loaded, app_root).ok_or_else(|| {
-        CompileError::NoMain(format!(
-            "ck: no `actor` declared in the app at `{}` to run",
-            app_root.display()
-        ))
-    })?;
-    ck_lower::codegen::emit_actor_object(&actor)
+    // An `actor` entry wins when present (the order-5a lifecycle path); a `fn
+    // main` entry is the source-driven stdout path. Both can be legal; preferring
+    // the actor keeps the existing actor-binary behavior unchanged.
+    if let Some(actor) = first_app_actor(&loaded, app_root) {
+        return ck_lower::codegen::emit_actor_object(&actor)
+            .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")));
+    }
+    emit_app_fn_main(&loaded, app_root)
+}
+
+/// Re-link the loaded closure, find the app's `fn main`, resolve + lower its
+/// body, and emit it via [`ck_lower::codegen::emit_fn_main_object`]. The closure
+/// was already front-end-gated by [`crate::load::closure_load`]; this re-runs the
+/// link + body resolution over the same parsed files to obtain the resolved body
+/// the codegen path consumes (the gate dropped its resolved bodies). The intrinsic
+/// table is built over the whole closure so a call to a stdlib floor op (e.g.
+/// `StdoutLog::info`) lowers to its registered floor symbol.
+fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
+    let mut interner = Interner::new();
+    let effects = collect_project_effects(
+        loaded.module_files().map(|f| ModuleSource {
+            tree: &f.tree,
+            src: &f.src,
+        }),
+        &mut interner,
+    );
+    let linked = link_project(
+        loaded.module_files().map(|f| ModuleFile {
+            tree: &f.tree,
+            src: &f.src,
+            role: file_role(f),
+        }),
+        &mut interner,
+    );
+    let intrinsics = build_intrinsic_targets(loaded, &linked, &mut interner);
+
+    for f in loaded.module_files() {
+        if !f.path.starts_with(app_root) {
+            continue;
+        }
+        if let Some(bytes) =
+            try_emit_fn_main(f, &linked, &effects.table, &intrinsics, &mut interner)?
+        {
+            return Ok(bytes);
+        }
+    }
+    Err(CompileError::NoMain(format!(
+        "ck: no `actor` or `fn main` declared in the app at `{}` to run",
+        app_root.display()
+    )))
+}
+
+/// Try to emit `f`'s `fn main` (if it declares one) as the run entry. `Ok(None)`
+/// means this file has no `fn main` to run (the caller tries the next file);
+/// `Ok(Some(bytes))` is the emitted object; `Err` is a real failure (an
+/// un-bodied `main`, or a codegen error) the caller surfaces.
+fn try_emit_fn_main(
+    f: &LoadedFile,
+    linked: &LinkedProject,
+    effects: &ProjectEffectTable,
+    intrinsics: &ck_lower::codegen::IntrinsicTargets,
+    interner: &mut Interner,
+) -> Result<Option<Vec<u8>>, CompileError> {
+    let Some(fn_decl) = find_fn_main(&f.tree, &f.src) else {
+        return Ok(None);
+    };
+    let Some(module_id) = f
+        .module_name()
+        .and_then(|name| linked.modules.module(interner.intern(name)))
+    else {
+        return Ok(None);
+    };
+    let Some(scope) = linked.modules.scope(module_id) else {
+        return Ok(None);
+    };
+    let main_sym = interner.intern("main");
+    let Some(ItemRef::Fn(fn_id)) = scope.lookup(main_sym).map(|e| e.item) else {
+        return Ok(None);
+    };
+    let resolved =
+        resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
+    let body_idx = *resolved
+        .bodies_by_fn
+        .get(&fn_id)
+        .ok_or_else(|| CompileError::NoMain("ck: `main` has no resolved body".to_owned()))?;
+    let body_node = fn_decl
+        .body()
+        .ok_or_else(|| CompileError::NoMain("ck: `main` has no body".to_owned()))?;
+    let hir = lower_body(body_node, &resolved.bodies[body_idx], &f.src, interner);
+    // Codegen reads only spans + resolutions for this slice (literal bytes,
+    // intrinsic identity), so the floor type side-table is empty here; the
+    // whole-closure type-check is not run (the injected stdlib carries trapped
+    // type-stage gaps, so type-checking it would not be clean).
+    let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
+    ck_lower::codegen::emit_fn_main_object(&floor, &f.src, intrinsics)
+        .map(Some)
         .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")))
+}
+
+/// Build the codegen-side intrinsic table over the whole closure: every
+/// top-level `= intrinsic`-bodied `fn`, keyed by its resolved [`ck_hir::FnId`] to
+/// its `(module, op)` qualified name. Codegen maps that pair to the floor symbol,
+/// so a call's intrinsic-ness comes from the callee fn's registered identity, not
+/// from the call site's text. Mirrors the resolver's `collect_unknown_intrinsics`
+/// scan, but records the target context instead of checking membership.
+fn build_intrinsic_targets(
+    loaded: &LoadedProject,
+    linked: &LinkedProject,
+    interner: &mut Interner,
+) -> ck_lower::codegen::IntrinsicTargets {
+    let mut targets = ck_lower::codegen::IntrinsicTargets::new();
+    for f in loaded.module_files() {
+        let Some(module_id) = f
+            .module_name()
+            .and_then(|name| linked.modules.module(interner.intern(name)))
+        else {
+            continue;
+        };
+        let Some(scope) = linked.modules.scope(module_id) else {
+            continue;
+        };
+        let Some(module_name) = f.module_name() else {
+            continue;
+        };
+        for node in child_nodes(&f.tree) {
+            let Some(DeclHead::Fn(fdecl)) = DeclHead::from_node(node) else {
+                continue;
+            };
+            if !fdecl.is_intrinsic() {
+                continue;
+            }
+            let Some(op) = fdecl.name().map(|n| n.text(&f.src)) else {
+                continue;
+            };
+            if let Some(ItemRef::Fn(fn_id)) = scope.lookup(interner.intern(op)).map(|e| e.item) {
+                targets.insert(fn_id, module_name.to_owned(), op.to_owned());
+            }
+        }
+    }
+    targets
+}
+
+/// The first `fn main` declaration in `tree`, in source order, if any. Mirrors
+/// the single-file [`emit_main`] lookup.
+fn find_fn_main<'a>(tree: &'a SyntaxNode, src: &str) -> Option<FnDecl<'a>> {
+    child_nodes(tree)
+        .filter_map(DeclHead::from_node)
+        .find_map(|d| match d {
+            DeclHead::Fn(f) if f.name().is_some_and(|n| n.text(src) == "main") => Some(f),
+            _ => None,
+        })
+}
+
+/// The link [`FileRole`] of a loaded closure file: a `.ckh` header links as a
+/// header page, everything else as an impl page (mirrors [`crate::load`]).
+fn file_role(f: &LoadedFile) -> FileRole {
+    match f.kind {
+        LoadedKind::Module { is_header: true } => FileRole::Header,
+        _ => FileRole::Impl,
+    }
 }
 
 /// Render every app-owned closure diagnostic against its own source path, or

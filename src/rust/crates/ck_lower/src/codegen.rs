@@ -19,6 +19,7 @@
 //! (mirroring the HIR — see [`ck_hir::Lit`]); it is recovered from the node's
 //! source span, so `emit_object` takes the body's source text alongside it.
 
+use std::collections::HashMap;
 use std::fmt;
 
 use cranelift_codegen::Context;
@@ -29,9 +30,10 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
+use ck_hir::{FnId, ItemRef};
 use ck_span::Span;
 
-use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, UnOp};
+use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
 
 /// The floor symbol the emitted `main` calls with the program's result. Defined
 /// by `ck_rt`'s static library (`ck_rt::entry::ck_rt_exit_code`); imported here.
@@ -58,6 +60,10 @@ pub enum CodegenError {
     /// An `Int` literal whose source text could not be read as a base-10 integer
     /// — the span did not index into `src`, or the slice was not an integer.
     IntLiteral(Span),
+    /// A `String` literal whose source text could not be read — the span did not
+    /// index into `src`, the slice was not quote-delimited, or it held an escape
+    /// the conservative floor escape table does not recognize.
+    StrLiteral(Span),
     /// Cranelift could not build the host ISA or assemble the object module.
     Backend(String),
 }
@@ -67,6 +73,7 @@ impl fmt::Display for CodegenError {
         match self {
             Self::Unsupported(span) => write!(f, "unsupported Floor IR form at {span:?}"),
             Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
+            Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),
             Self::Backend(msg) => write!(f, "cranelift backend error: {msg}"),
         }
     }
@@ -315,4 +322,337 @@ fn read_int(src: &str, span: Span) -> Result<i64, CodegenError> {
     src.get(span.start.0 as usize..span.end.0 as usize)
         .and_then(|t| t.trim().parse::<i64>().ok())
         .ok_or(CodegenError::IntLiteral(span))
+}
+
+// -- intrinsic call lowering (the codegen half of the `= intrinsic` seam) -----
+
+/// The driver-built half of the call-lowering seam: which resolved [`FnId`]s are
+/// floor intrinsics, and the fully-qualified `(module, op)` name of each.
+///
+/// `ck_lower` cannot depend on `ck_resolve` (where the `= intrinsic` membership
+/// registry lives), so the driver — which holds both the resolved bodies and the
+/// `= intrinsic` syntactic marker — passes this table down. Codegen then maps the
+/// `(module, op)` pair to the floor symbol via [`intrinsic_target`], keeping the
+/// floor target name out of `.ck` source and swappable under self-hosting. The
+/// intrinsic-ness of a call thus comes from the callee fn's registered identity,
+/// never from string-matching the call site.
+#[derive(Debug, Default, Clone)]
+pub struct IntrinsicTargets {
+    by_fn: HashMap<FnId, (String, String)>,
+}
+
+impl IntrinsicTargets {
+    /// An empty table.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record that `fn_id`'s body is the floor intrinsic `module::op`.
+    pub fn insert(&mut self, fn_id: FnId, module: String, op: String) {
+        self.by_fn.insert(fn_id, (module, op));
+    }
+
+    /// The `(module, op)` qualified name of an intrinsic fn, if `fn_id` is one.
+    #[must_use]
+    fn lookup(&self, fn_id: FnId) -> Option<(&str, &str)> {
+        self.by_fn
+            .get(&fn_id)
+            .map(|(m, o)| (m.as_str(), o.as_str()))
+    }
+}
+
+/// Map a registered floor intrinsic's `(module, op)` qualified name to the floor
+/// symbol the call lowers to. This is the codegen-side target map the
+/// `ck_resolve::intrinsics` registry's `todo(call-lowering seam)` referred to —
+/// it lives here, not in `.ck` source, so self-hosting can swap the target with
+/// no surface change. `StdoutLog`'s six `Log` operations are all fd-1 writes, so
+/// every one lowers to the floor's `ck_rt_write_stdout` leaf.
+fn intrinsic_target(module: &str, op: &str) -> Option<&'static str> {
+    match (module, op) {
+        ("StdoutLog", "trace" | "debug" | "info" | "warn" | "error" | "fatal") => {
+            Some("ck_rt_write_stdout")
+        }
+        _ => None,
+    }
+}
+
+/// Emit a host object whose `main` boots the floor, runs a `-> Unit` `fn main`'s
+/// body for its effects, then exits `0` — the first source-driven stdout path.
+///
+/// `body` is the lowered Floor IR of `main`'s block; `src` is its source text
+/// (literal values are recovered from spans); `intrinsics` identifies which
+/// callee `FnId`s are floor intrinsics. The synthesized `main` mirrors
+/// [`emit_object`]'s entry shape: it calls `ck_rt_boot` first (the F4 meta
+/// channel), walks the body emitting each effectful call, and reuses
+/// `ck_rt_exit_code` with `0` for the Unit result (a `-> Unit` main carries no
+/// value to return as the status).
+///
+/// # Errors
+/// [`CodegenError::Unsupported`] for a body form outside this slice's frame (only
+/// a block of intrinsic calls), [`CodegenError::StrLiteral`] for an unreadable
+/// `String` argument, or [`CodegenError::Backend`] if Cranelift fails.
+pub fn emit_fn_main_object(
+    body: &floor_ir::Body,
+    src: &str,
+    intrinsics: &IntrinsicTargets,
+) -> Result<Vec<u8>, CodegenError> {
+    let isa = host_isa()?;
+    let pointer = isa.pointer_type();
+    let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let mut module = ObjectModule::new(object_builder);
+
+    let boot_sig = module.make_signature();
+    let boot_id = module
+        .declare_function(BOOT_SYMBOL, Linkage::Import, &boot_sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let mut exit_sig = module.make_signature();
+    exit_sig.params.push(AbiParam::new(types::I64));
+    exit_sig.returns.push(AbiParam::new(types::I32));
+    let exit_id = module
+        .declare_function(EXIT_SYMBOL, Linkage::Import, &exit_sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+
+    let mut main_sig = module.make_signature();
+    main_sig.returns.push(AbiParam::new(types::I32));
+    let main_id = module
+        .declare_function("main", Linkage::Export, &main_sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+
+    let mut ctx = module.make_context();
+    ctx.func.signature = main_sig;
+    let mut fb_ctx = FunctionBuilderContext::new();
+    build_unit_main(
+        &mut module,
+        &mut ctx,
+        &mut fb_ctx,
+        (boot_id, exit_id),
+        &UnitMainBody {
+            body,
+            src,
+            intrinsics,
+            pointer,
+        },
+    )?;
+    module
+        .define_function(main_id, &mut ctx)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    module.clear_context(&mut ctx);
+
+    module
+        .finish()
+        .emit()
+        .map_err(|e| CodegenError::Backend(e.to_string()))
+}
+
+/// The body-side inputs `build_unit_main` threads into the effect walk: the
+/// lowered body, its source text, the intrinsic table, and the host pointer type
+/// (also `usize`'s Cranelift type). Grouped so the builder's parameter list stays
+/// readable.
+struct UnitMainBody<'a> {
+    body: &'a floor_ir::Body,
+    src: &'a str,
+    intrinsics: &'a IntrinsicTargets,
+    pointer: Type,
+}
+
+/// Build the body of a `fn main` binary's `main`: call `ck_rt_boot`, walk the
+/// body emitting each effectful intrinsic call, then return `ck_rt_exit_code(0)`.
+/// `floor_ids` is `(boot_id, exit_id)` — the two imported floor symbols.
+fn build_unit_main(
+    module: &mut ObjectModule,
+    ctx: &mut Context,
+    fb_ctx: &mut FunctionBuilderContext,
+    floor_ids: (FuncId, FuncId),
+    inputs: &UnitMainBody<'_>,
+) -> Result<(), CodegenError> {
+    let (boot_id, exit_id) = floor_ids;
+    let mut fb = FunctionBuilder::new(&mut ctx.func, fb_ctx);
+    let entry = fb.create_block();
+    fb.switch_to_block(entry);
+    fb.seal_block(entry);
+
+    let boot_ref = module.declare_func_in_func(boot_id, fb.func);
+    fb.ins().call(boot_ref, &[]);
+
+    emit_effect(&mut fb, module, inputs, inputs.body.root())?;
+
+    let exit_ref = module.declare_func_in_func(exit_id, fb.func);
+    let zero = fb.ins().iconst(types::I64, 0);
+    let call = fb.ins().call(exit_ref, &[zero]);
+    let code = fb.inst_results(call)[0];
+    fb.ins().return_(&[code]);
+    fb.finalize();
+    Ok(())
+}
+
+/// Emit one Floor IR expression for its **effect** (its value, if any, is
+/// discarded — the Unit-main frame). The frame: a `Block` of effectful
+/// statements and/or an effectful tail expression, each of which is an intrinsic
+/// `Call`. Any other form is outside this slice's frame.
+fn emit_effect(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    id: ExprId,
+) -> Result<(), CodegenError> {
+    let node = inputs.body.expr(id);
+    match &node.kind {
+        ExprKind::Block { stmts, tail } => {
+            for stmt in stmts {
+                match &stmt.kind {
+                    StmtKind::Expr(e) => emit_effect(fb, module, inputs, *e)?,
+                    _ => return Err(CodegenError::Unsupported(stmt.span)),
+                }
+            }
+            match tail {
+                Some(t) => emit_effect(fb, module, inputs, *t),
+                None => Ok(()),
+            }
+        }
+        ExprKind::Call { callee, args } => emit_intrinsic_call(fb, module, inputs, *callee, args),
+        _ => Err(CodegenError::Unsupported(node.span)),
+    }
+}
+
+/// Lower a call to a floor-intrinsic fn: identify the callee as a resolved
+/// intrinsic `FnId`, map its `(module, op)` to a floor symbol, lower the
+/// arguments to a flat value list, import the floor symbol with a signature read
+/// off those argument values, and emit the call. The call's intrinsic-ness comes
+/// entirely from the callee's registered identity — never from the call site.
+fn emit_intrinsic_call(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    callee: ExprId,
+    args: &[ExprId],
+) -> Result<(), CodegenError> {
+    let callee_node = inputs.body.expr(callee);
+    let ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) = callee_node.kind else {
+        return Err(CodegenError::Unsupported(callee_node.span));
+    };
+    let (module_name, op) = inputs
+        .intrinsics
+        .lookup(fn_id)
+        .ok_or(CodegenError::Unsupported(callee_node.span))?;
+    let symbol =
+        intrinsic_target(module_name, op).ok_or(CodegenError::Unsupported(callee_node.span))?;
+
+    let mut arg_vals = Vec::new();
+    for &arg in args {
+        emit_arg(fb, module, inputs, arg, &mut arg_vals)?;
+    }
+    let mut sig = module.make_signature();
+    for &value in &arg_vals {
+        sig.params
+            .push(AbiParam::new(fb.func.dfg.value_type(value)));
+    }
+    let func_id = module
+        .declare_function(symbol, Linkage::Import, &sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let func_ref = module.declare_func_in_func(func_id, fb.func);
+    fb.ins().call(func_ref, &arg_vals);
+    Ok(())
+}
+
+/// Lower one call argument into the flat Cranelift value list the floor symbol is
+/// invoked with. A `String` literal expands to the pair `(ptr, len)`; an `Int`
+/// literal to one `i64`. Other argument forms are outside this slice's frame.
+fn emit_arg(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    id: ExprId,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    let node = inputs.body.expr(id);
+    match &node.kind {
+        ExprKind::Lit(Lit::Str) => {
+            let (ptr, len) = emit_string(fb, module, inputs.src, node.span, inputs.pointer)?;
+            out.push(ptr);
+            out.push(len);
+            Ok(())
+        }
+        ExprKind::Lit(Lit::Int) => {
+            out.push(
+                fb.ins()
+                    .iconst(types::I64, read_int(inputs.src, node.span)?),
+            );
+            Ok(())
+        }
+        _ => Err(CodegenError::Unsupported(node.span)),
+    }
+}
+
+/// Lower a `String` literal to a runtime `(ptr, len)` pair: define its unescaped
+/// UTF-8 bytes as a private read-only data symbol and materialize the symbol's
+/// address plus byte length (both pointer-width, matching the floor leaf's
+/// `*const u8` / `usize` C-ABI parameters). An anonymous data symbol per literal
+/// avoids name clashes when a body holds several strings.
+fn emit_string(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    src: &str,
+    span: Span,
+    pointer: Type,
+) -> Result<(Value, Value), CodegenError> {
+    let bytes = read_str_bytes(src, span)?;
+    let len = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+    let data_id = module
+        .declare_anonymous_data(false, false)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let mut data = DataDescription::new();
+    data.define(bytes.into_boxed_slice());
+    module
+        .define_data(data_id, &data)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let gv = module.declare_data_in_func(data_id, fb.func);
+    let ptr = fb.ins().symbol_value(pointer, gv);
+    let len_val = fb.ins().iconst(pointer, len);
+    Ok((ptr, len_val))
+}
+
+/// Recover a `String` literal's unescaped bytes from its source span: trim the
+/// span's whitespace trivia (a literal's value never spans surrounding
+/// whitespace — the same trim the type checker's emptiness split uses), strip the
+/// surrounding `"` delimiters, and decode the conservative floor escape table.
+fn read_str_bytes(src: &str, span: Span) -> Result<Vec<u8>, CodegenError> {
+    let text = src
+        .get(span.start.0 as usize..span.end.0 as usize)
+        .ok_or(CodegenError::StrLiteral(span))?
+        .trim();
+    let inner = text
+        .strip_prefix('"')
+        .and_then(|t| t.strip_suffix('"'))
+        .ok_or(CodegenError::StrLiteral(span))?;
+    decode_escapes(inner, span)
+}
+
+/// Decode the conservative floor string-escape table (`\\`, `\"`, `\n`, `\t`,
+/// `\r`, `\0`) into raw UTF-8 bytes, mirroring the lexer's `consume_string_escape`
+/// table one-for-one. The lexer already validated escapes at lex time, so an
+/// unknown escape here is a defensive [`CodegenError::StrLiteral`], not a path a
+/// clean front-end reaches.
+fn decode_escapes(inner: &str, span: Span) -> Result<Vec<u8>, CodegenError> {
+    let mut out = Vec::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    let mut buf = [0u8; 4];
+    while let Some(c) = chars.next() {
+        let decoded = if c == '\\' {
+            match chars.next() {
+                Some('\\') => '\\',
+                Some('n') => '\n',
+                Some('t') => '\t',
+                Some('r') => '\r',
+                Some('0') => '\0',
+                Some('"') => '"',
+                _ => return Err(CodegenError::StrLiteral(span)),
+            }
+        } else {
+            c
+        };
+        out.extend_from_slice(decoded.encode_utf8(&mut buf).as_bytes());
+    }
+    Ok(out)
 }
