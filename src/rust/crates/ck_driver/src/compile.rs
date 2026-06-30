@@ -19,7 +19,7 @@ use std::path::Path;
 use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
-use ck_lower::codegen::OpDispatch;
+use ck_lower::codegen::{ActorBehavior, IntrinsicTargets, OpDispatch};
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{
     FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderEntry,
@@ -27,7 +27,7 @@ use ck_resolve::{
     link_project, lower_body, resolve_module_bodies,
 };
 use ck_span::{FileId, Span};
-use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
+use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
     TraitMethodTable, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
@@ -125,11 +125,10 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
         return Err(CompileError::FrontEnd(render_all(&diags, &path_str)));
     }
     // An actor binary auto-spawns its declared actor at boot (order-5a): no
-    // `fn main`, no user body lowered here — the synthesized entry runs the
-    // single-actor lifecycle. A `fn main` file keeps the F1/F2 literal path.
-    if let Some(actor_name) = first_actor_name(&parse_out.tree, &src) {
-        return ck_lower::codegen::emit_actor_object(&actor_name)
-            .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")));
+    // `fn main`, but its `spawn` body now runs as the actor's behavior between
+    // spawn and despawn. A `fn main` file keeps the F1/F2 literal path.
+    if let Some(actor) = first_actor_decl(&parse_out.tree) {
+        return emit_single_file_actor(actor, &resolved, &src, &mut interner);
     }
     emit_main(
         &parse_out.tree,
@@ -152,15 +151,11 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
 /// `Log` effect, a `StdoutLog` provider's surface) bind.
 ///
 /// A clean closure then emits the app's **entry**, choosing by declaration kind:
-/// an `actor` is preferred and emitted via the order-5a [`emit_actor_object`]
-/// path (the boot supervisor spawns it with a trivial behavior; its spawn body
-/// is not executed yet). Otherwise a `fn main` is resolved, lowered, and emitted
-/// via [`emit_fn_main_object`] — the first **source-driven stdout** path: a
-/// `-> Unit` main whose body calls a floor intrinsic (`StdoutLog::info("…")`)
+/// an `actor` is preferred ([`emit_app_actor`], the order-5a path now running the
+/// `spawn` body as the actor's behavior), otherwise a `fn main` is resolved,
+/// lowered, and emitted via [`emit_app_fn_main`] — the **source-driven stdout**
+/// path: a `-> Unit` main whose body calls a floor intrinsic (`StdoutLog::info`)
 /// runs that call's native leaf and prints, then exits `0`.
-///
-/// [`emit_actor_object`]: ck_lower::codegen::emit_actor_object
-/// [`emit_fn_main_object`]: ck_lower::codegen::emit_fn_main_object
 ///
 /// # Errors
 /// [`CompileError::FrontEnd`] if any app-owned module raises a front-end
@@ -177,14 +172,204 @@ pub fn compile_project_object(
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
     }
-    // An `actor` entry wins when present (the order-5a lifecycle path); a `fn
-    // main` entry is the source-driven stdout path. Both can be legal; preferring
-    // the actor keeps the existing actor-binary behavior unchanged.
-    if let Some(actor) = first_app_actor(&loaded, app_root) {
-        return ck_lower::codegen::emit_actor_object(&actor)
-            .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")));
+    // An `actor` entry wins when present (the order-5a lifecycle path, now running
+    // the `spawn` body as the actor's behavior); a `fn main` entry is the
+    // source-driven stdout path. Both legal; preferring the actor is unchanged.
+    if first_app_actor(&loaded, app_root).is_some() {
+        return emit_app_actor(&loaded, app_root);
     }
     emit_app_fn_main(&loaded, app_root)
+}
+
+/// The whole-closure analysis the two entry-emit paths share: the cross-module
+/// link result, the project effect table, the codegen intrinsic table, and the
+/// C2 provider table. Built once over the already-front-end-gated closure (the
+/// collectors' diagnostics are dropped here).
+struct ClosureAnalysis {
+    effects: ProjectEffectTable,
+    linked: LinkedProject,
+    intrinsics: IntrinsicTargets,
+    providers: ProviderTable,
+}
+
+/// Run N2 effects + link + the intrinsic and provider collectors over the whole
+/// loaded closure, so cross-module refs (a stdlib `Log` effect, a `StdoutLog`
+/// provider's surface) bind for whichever entry the app declares.
+fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAnalysis {
+    let effects = collect_project_effects(
+        loaded.module_files().map(|f| ModuleSource {
+            tree: &f.tree,
+            src: &f.src,
+        }),
+        interner,
+    );
+    let linked = link_project(
+        loaded.module_files().map(|f| ModuleFile {
+            tree: &f.tree,
+            src: &f.src,
+            role: file_role(f),
+        }),
+        interner,
+    );
+    let intrinsics = build_intrinsic_targets(loaded, &linked, interner);
+    let providers = collect_project_providers(
+        loaded.module_files().map(|f| ModuleSource {
+            tree: &f.tree,
+            src: &f.src,
+        }),
+        &linked,
+        &effects.table,
+        interner,
+    );
+    ClosureAnalysis {
+        effects: effects.table,
+        linked,
+        intrinsics,
+        providers: providers.table,
+    }
+}
+
+/// Re-link the loaded closure, find the app's entry `actor`, resolve its `spawn`
+/// body, and emit it via [`emit_actor_entry`] — the order-5a actor path, now
+/// lowering the `spawn` body as the actor's behavior (it runs between the
+/// `Main`-spawned and `Main`-despawned events). This re-runs the link + body
+/// resolution over the already-gated closure to obtain the resolved slot body.
+fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
+    let mut interner = Interner::new();
+    let analysis = analyze_closure(loaded, &mut interner);
+
+    for f in loaded.module_files() {
+        if !f.path.starts_with(app_root) {
+            continue;
+        }
+        let Some(actor) = first_actor_decl(&f.tree) else {
+            continue;
+        };
+        let name = actor
+            .name()
+            .map(|n| n.text(&f.src).to_owned())
+            .ok_or_else(|| CompileError::Codegen("ck: actor declaration has no name".to_owned()))?;
+        let Some(module_id) = f
+            .module_name()
+            .and_then(|m| analysis.linked.modules.module(interner.intern(m)))
+        else {
+            continue;
+        };
+        let Some(scope) = analysis.linked.modules.scope(module_id) else {
+            continue;
+        };
+        let resolved = resolve_module_bodies(
+            &f.tree,
+            &f.src,
+            scope,
+            &analysis.linked.modules,
+            &analysis.effects,
+            &mut interner,
+        );
+        let spawn_body = actor.spawn_slots().next().and_then(|s| s.body());
+        return emit_actor_entry(
+            &name,
+            spawn_body,
+            &resolved,
+            &analysis.intrinsics,
+            &analysis.providers,
+            &f.src,
+            &mut interner,
+        );
+    }
+    Err(CompileError::NoMain(format!(
+        "ck: no `actor` declared in the app at `{}` to run",
+        app_root.display()
+    )))
+}
+
+/// Emit the actor `name`'s object: lower its `spawn` body to a behavior function
+/// (run between spawn and despawn), or a trivial null behavior for an empty /
+/// absent `spawn`. `resolved` carries the span-keyed resolved slot bodies;
+/// `intrinsics` / `providers` resolve the body's calls the same way the `fn main`
+/// path does. An empty `spawn {}` lowers to an empty block and stays the order-5a
+/// trivial (null-pointer) behavior, so the empty-body actor fixtures keep their
+/// exact three-event lifecycle with nothing printed.
+fn emit_actor_entry(
+    name: &str,
+    spawn_body: Option<&SyntaxNode>,
+    resolved: &ResolvedModule,
+    intrinsics: &IntrinsicTargets,
+    providers: &ProviderTable,
+    src: &str,
+    interner: &mut Interner,
+) -> Result<Vec<u8>, CompileError> {
+    let lowered =
+        spawn_body.and_then(|node| resolved.slot_bodies.get(&node.span).map(|rb| (node, rb)));
+    let Some((body_node, resolved_body)) = lowered else {
+        return emit_trivial_actor(name);
+    };
+    let hir = lower_body(body_node, resolved_body, src, interner);
+    let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
+    if is_empty_block(&floor) {
+        return emit_trivial_actor(name);
+    }
+    // Compile-time DI for the spawn body: bind every interface op it calls
+    // (`Log::info` → `Resolution::Op`) to its sole provider `fn`, exactly as the
+    // `fn main` path does — a concrete provider call (`StdoutLog::info`) needs no
+    // entry. A 0 / 2+ provider count is a resolution error surfaced before codegen.
+    let (dispatch, dispatch_diags) = build_op_dispatch(&floor, providers, interner);
+    if !dispatch_diags.is_empty() {
+        return Err(CompileError::FrontEnd(render_all(&dispatch_diags, name)));
+    }
+    ck_lower::codegen::emit_actor_object(
+        name,
+        Some(ActorBehavior {
+            body: &floor,
+            src,
+            intrinsics,
+            dispatch: &dispatch,
+        }),
+    )
+    .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")))
+}
+
+/// Emit a single-file actor (the `compile_main_object` path). A single file sees
+/// no stdlib closure, so it has no intrinsic fns and no providers — the maps are
+/// empty, so in practice this lowers a trivial behavior (an effectful `spawn` body
+/// would already have failed the front-end on the unresolved provider).
+fn emit_single_file_actor(
+    actor: ActorDecl<'_>,
+    resolved: &ResolvedModule,
+    src: &str,
+    interner: &mut Interner,
+) -> Result<Vec<u8>, CompileError> {
+    let name = actor
+        .name()
+        .map(|n| n.text(src).to_owned())
+        .ok_or_else(|| CompileError::Codegen("ck: actor declaration has no name".to_owned()))?;
+    let spawn_body = actor.spawn_slots().next().and_then(|s| s.body());
+    emit_actor_entry(
+        &name,
+        spawn_body,
+        resolved,
+        &IntrinsicTargets::new(),
+        &ProviderTable::default(),
+        src,
+        interner,
+    )
+}
+
+/// Emit an actor object with a trivial (null-pointer) behavior — the order-5a
+/// empty-`spawn` path: boot, spawn, despawn, with no body run between.
+fn emit_trivial_actor(name: &str) -> Result<Vec<u8>, CompileError> {
+    ck_lower::codegen::emit_actor_object(name, None)
+        .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")))
+}
+
+/// Whether a lowered Floor IR body is an empty block (no statements, no tail) —
+/// the shape an empty `spawn {}` lowers to. Such a behavior runs nothing, so it
+/// stays the trivial null-pointer behavior rather than emitting an empty function.
+fn is_empty_block(floor: &floor_ir::Body) -> bool {
+    matches!(
+        &floor.expr(floor.root()).kind,
+        ExprKind::Block { stmts, tail } if stmts.is_empty() && tail.is_none()
+    )
 }
 
 /// Re-link the loaded closure, find the app's `fn main`, resolve + lower its
@@ -196,36 +381,7 @@ pub fn compile_project_object(
 /// `StdoutLog::info`) lowers to its registered floor symbol.
 fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
-    let effects = collect_project_effects(
-        loaded.module_files().map(|f| ModuleSource {
-            tree: &f.tree,
-            src: &f.src,
-        }),
-        &mut interner,
-    );
-    let linked = link_project(
-        loaded.module_files().map(|f| ModuleFile {
-            tree: &f.tree,
-            src: &f.src,
-            role: file_role(f),
-        }),
-        &mut interner,
-    );
-    let intrinsics = build_intrinsic_targets(loaded, &linked, &mut interner);
-    // The C2 provider table over the whole closure — `EffectId → [provider]`,
-    // each provider's op-name → implementing `fn`. The compile-time DI tree-search
-    // ([`build_op_dispatch`]) reads it to bind an interface op (`Log::info`) to its
-    // sole provider's `fn`. Built once; the closure was already front-end-gated, so
-    // its own E0502 (unknown provided effect) cannot fire here.
-    let providers = collect_project_providers(
-        loaded.module_files().map(|f| ModuleSource {
-            tree: &f.tree,
-            src: &f.src,
-        }),
-        &linked,
-        &effects.table,
-        &mut interner,
-    );
+    let analysis = analyze_closure(loaded, &mut interner);
 
     for f in loaded.module_files() {
         if !f.path.starts_with(app_root) {
@@ -233,10 +389,10 @@ fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, 
         }
         if let Some(bytes) = try_emit_fn_main(
             f,
-            &linked,
-            &effects.table,
-            &intrinsics,
-            &providers.table,
+            &analysis.linked,
+            &analysis.effects,
+            &analysis.intrinsics,
+            &analysis.providers,
             &mut interner,
         )? {
             return Ok(bytes);
@@ -559,6 +715,18 @@ fn first_actor_name(tree: &SyntaxNode, src: &str) -> Option<String> {
         .filter_map(DeclHead::from_node)
         .find_map(|d| match d {
             DeclHead::Actor(a) => a.name().map(|n| n.text(src).to_owned()),
+            _ => None,
+        })
+}
+
+/// The first `actor` declaration in `tree`, in source order, if any — the
+/// [`ActorDecl`] projection (used to reach the actor's name and its `spawn` slot
+/// body), where [`first_actor_name`] reads only the name string.
+fn first_actor_decl(tree: &SyntaxNode) -> Option<ActorDecl<'_>> {
+    child_nodes(tree)
+        .filter_map(DeclHead::from_node)
+        .find_map(|d| match d {
+            DeclHead::Actor(a) => Some(a),
             _ => None,
         })
 }

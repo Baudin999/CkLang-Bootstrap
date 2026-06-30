@@ -55,42 +55,72 @@ pub extern "C" fn ck_rt_boot() {
 }
 
 /// The floor entry an order-5a *actor* binary calls at boot: boot the root
-/// supervisor, spawn the named actor as an `Ephemeral` child with a trivial
-/// (no-op) behavior, run it to completion, and emit the lifecycle —
-/// `ActorSpawned` (root) → `ActorSpawned` (child, parented to root) →
-/// `ActorDespawned { Normal }` — through the F4 file wire
-/// ([`crate::emit_meta_event`]). Returns the process exit code; always `0` at
-/// order-5a, since the trivial behavior runs nothing that can fail.
+/// supervisor, spawn the named actor as an `Ephemeral` child, **run its `spawn`
+/// behavior to completion**, and emit the lifecycle — `ActorSpawned` (root) →
+/// `ActorSpawned` (child, parented to root) → `ActorDespawned { Normal }` —
+/// through the F4 file wire ([`crate::emit_meta_event`]). Returns the process
+/// exit code; `0` for a clean run.
 ///
 /// `name_ptr` / `name_len` point at the actor's `kind` name — a UTF-8 byte slice
 /// the Cranelift backend embedded as a read-only data symbol in the binary
-/// (`ck_lower::codegen::emit_actor_object`). The lifecycle order and identities
-/// come from [`crate::single_actor_lifecycle`] — the same sequence the in-memory
-/// [`crate::Runtime`] produces — so the compiled file wire and the host-side
-/// model can never drift. This replaces the F4 stub `TestStarted` boot emit for
-/// *actor* binaries; a literal `fn main` binary still calls [`ck_rt_boot`].
+/// (`ck_lower::codegen::emit_actor_object`). `behavior` is the compiled `spawn`
+/// body: a `Some` pointer to a codegen-emitted `extern "C"` function (no
+/// arguments, no return — `ck_actor_behavior`) that runs the body for its
+/// effects (e.g. an `StdoutLog::info` write), or `None` for a trivial (empty)
+/// `spawn` (the order-5a no-op case). The behavior runs **between** the child's
+/// `ActorSpawned` and `ActorDespawned`, so its effects land during the actor's
+/// life — mirroring the in-memory [`crate::Runtime::spawn`], which likewise runs
+/// its `Behavior` closure between the two events.
+///
+/// The lifecycle order and identities come from [`crate::single_actor_lifecycle`]
+/// — the same sequence the in-memory [`crate::Runtime`] produces — so the
+/// compiled file wire and the host-side model can never drift. The despawn is
+/// emitted only *after* the behavior returns; the three events and their
+/// contents are otherwise exactly as `single_actor_lifecycle` defines them. This
+/// replaces the F4 stub `TestStarted` boot emit for *actor* binaries; a literal
+/// `fn main` binary still calls [`ck_rt_boot`].
 ///
 /// Like [`ck_rt_exit_code`], the export name is unique, so linking the floor's
 /// rlib into the in-process test harnesses never clashes with their own `main`.
 #[unsafe(no_mangle)]
-pub extern "C" fn ck_rt_run_actor(name_ptr: *const u8, name_len: usize) -> i32 {
+pub extern "C" fn ck_rt_run_actor(
+    name_ptr: *const u8,
+    name_len: usize,
+    behavior: Option<unsafe extern "C" fn()>,
+) -> i32 {
     let name = if name_len == 0 {
         ""
     } else {
         // SAFETY: the Cranelift backend (`emit_actor_object`) passes the address
         // and byte length of a read-only data symbol it defined from a Rust
         // `&str`'s bytes — valid UTF-8, valid for `name_len` bytes, immutable,
-        // and outliving this call. This is the crate's only `unsafe { }` block:
-        // a single bounded, read-only slice materialization at the C-ABI
-        // boundary — no writes, no aliasing, no further raw-pointer arithmetic.
-        // `from_utf8` re-validates defensively, so the (by-construction
-        // impossible) non-UTF-8 case degrades to an empty kind rather than UB.
+        // and outliving this call. A bounded, read-only slice materialization at
+        // the C-ABI boundary — no writes, no aliasing, no further raw-pointer
+        // arithmetic. `from_utf8` re-validates defensively, so the
+        // (by-construction impossible) non-UTF-8 case degrades to an empty kind
+        // rather than UB.
         let bytes = unsafe { std::slice::from_raw_parts(name_ptr, name_len) };
         std::str::from_utf8(bytes).unwrap_or("")
     };
-    for event in crate::single_actor_lifecycle(name) {
-        crate::emit_meta_event(&event);
+    // The exact 3-event sequence, split around the behavior: emit the two
+    // `ActorSpawned`s (root, then child), run the `spawn` body, then emit the
+    // child's `ActorDespawned`. The events themselves are unchanged — only the
+    // despawn moves to after the body, so the behavior executes during the
+    // actor's life.
+    let [root_spawned, child_spawned, child_despawned] = crate::single_actor_lifecycle(name);
+    crate::emit_meta_event(&root_spawned);
+    crate::emit_meta_event(&child_spawned);
+    if let Some(behavior) = behavior {
+        // SAFETY: `behavior` is a function pointer the Cranelift backend emitted
+        // for this binary's `spawn` body (`ck_lower::codegen` — the local
+        // `ck_actor_behavior` symbol), passed by address through the C-ABI third
+        // argument. It is an `extern "C" fn()` with no parameters and no return,
+        // matching this `Option<unsafe extern "C" fn()>` type exactly, and is
+        // valid for the duration of the process. Calling it runs the compiled
+        // body for its effects; it returns normally (the order-5a happy path).
+        unsafe { behavior() };
     }
+    crate::emit_meta_event(&child_despawned);
     0
 }
 

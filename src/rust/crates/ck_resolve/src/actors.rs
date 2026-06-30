@@ -76,6 +76,7 @@ pub(crate) fn resolve_actor_decl(
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
     field_defaults: &mut BTreeMap<Span, ResolvedBody>,
+    slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
 ) {
     let item_scope = collect_actor_item_scope(actor, src, interner, diagnostics);
     diagnose_duplicate_single_kind_slots(actor, diagnostics);
@@ -91,13 +92,13 @@ pub(crate) fn resolve_actor_decl(
     resolve_state_initializers(actor, &cx, interner, bodies, diagnostics, field_defaults);
     resolve_root_consts(actor, &cx, interner, bodies, diagnostics);
     for slot in actor.spawn_slots() {
-        resolve_method_slot(slot, &cx, interner, bodies, diagnostics);
+        resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
     }
     for slot in actor.despawn_slots() {
-        resolve_method_slot(slot, &cx, interner, bodies, diagnostics);
+        resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
     }
     for slot in actor.http_slots() {
-        resolve_method_slot(slot, &cx, interner, bodies, diagnostics);
+        resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
     }
     for slot in actor.receive_slots() {
         resolve_receive_slot(slot, &cx, interner, bodies, diagnostics);
@@ -169,24 +170,33 @@ fn resolve_root_consts(
 
 /// Resolve a `spawn` / `despawn` / `http` slot body: push the actor item
 /// scope, push the slot's parameter frame, bind each parameter, walk the
-/// body, finish.
+/// body, finish. The finished body is both pushed onto the `bodies` arena (as
+/// before) and recorded in the span-keyed `slot_bodies` side-channel (keyed by
+/// the slot body block's span) so the codegen path can recover a `spawn` body to
+/// lower as the actor's behavior — the slot has no `FnId` to index by.
 fn resolve_method_slot(
     slot: ActorMethodSlot<'_>,
     cx: &ResolveCx<'_>,
     interner: &mut Interner,
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
+    slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
 ) {
     let mut resolver = cx.new_resolver(interner);
     resolver.push_frame();
     for param in slot.params() {
         resolver.bind(param.name());
     }
+    let body_span = slot.body().map(|b| b.span);
     if let Some(body) = slot.body() {
         resolver.resolve_expr(body);
     }
     resolver.pop_frame();
-    bodies.push(resolver.finish(diagnostics));
+    let finished_body = resolver.finish(diagnostics);
+    if let Some(span) = body_span {
+        slot_bodies.insert(span, finished_body.clone());
+    }
+    bodies.push(finished_body);
 }
 
 /// Resolve a `receive<T>(pattern) { … }` slot. The pattern binds one or more

@@ -84,6 +84,14 @@ pub struct ResolvedModule {
     /// `data`-variant payload and `trait` field defaults are rejected (E0308),
     /// not stored. Actor `state` field defaults flow through here too.
     pub field_defaults: BTreeMap<Span, ResolvedBody>,
+    /// Each actor `spawn` / `despawn` / `http` slot body, resolved against its
+    /// actor item scope and keyed by the **slot body block's span**. Like
+    /// [`Self::field_defaults`], a span is a stable, source-ordered key the
+    /// driver re-derives by walking the same CST
+    /// ([`ck_syntax::ActorMethodSlot::body`]) — so the codegen path can recover a
+    /// `spawn` slot's resolved body to lower as the actor's behavior, without an
+    /// `FnId` (slots have none) and off the fragile source-order `bodies` cursor.
+    pub slot_bodies: BTreeMap<Span, ResolvedBody>,
 }
 
 /// Resolve every function body and `const` initializer in `root` against
@@ -104,6 +112,7 @@ pub fn resolve_module_bodies(
     let mut bodies = Vec::new();
     let mut bodies_by_fn: HashMap<FnId, usize> = HashMap::new();
     let mut field_defaults: BTreeMap<Span, ResolvedBody> = BTreeMap::new();
+    let mut slot_bodies: BTreeMap<Span, ResolvedBody> = BTreeMap::new();
     // The floor-intrinsic membership check (E0309) for every `= intrinsic`-bodied
     // fn in this file — a self-contained pass over the module's own name.
     collect_unknown_intrinsics(root, src, &mut diagnostics);
@@ -120,6 +129,7 @@ pub fn resolve_module_bodies(
                 &mut diagnostics,
                 &mut bodies_by_fn,
                 &mut field_defaults,
+                &mut slot_bodies,
             );
             // Field `= default` initializers (a record's into the side-channel;
             // a misplaced trait/data default → E0308) are span-keyed, off the
@@ -162,6 +172,7 @@ pub fn resolve_module_bodies(
         diagnostics,
         bodies_by_fn,
         field_defaults,
+        slot_bodies,
     }
 }
 
@@ -184,6 +195,7 @@ fn resolve_decl_head(
     diagnostics: &mut Vec<Diagnostic>,
     bodies_by_fn: &mut HashMap<FnId, usize>,
     field_defaults: &mut BTreeMap<Span, ResolvedBody>,
+    slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
 ) {
     match decl {
         // A function: parameters form the body's outermost frame, enclosing
@@ -237,14 +249,13 @@ fn resolve_decl_head(
                 bodies,
                 diagnostics,
                 field_defaults,
+                slot_bodies,
             );
         }
         // Type declarations with no resolvable value body: `record` / `data` /
-        // `newtype` / `type` / `trait` / `impl`. Their generic params and shapes
-        // are collected at N1. Field `= default` initializers (a record's, plus
-        // the misplaced-default E0308 on a `trait` / `data` field) are resolved
-        // by the separate [`crate::field_defaults`] walk in `resolve_module_bodies`,
-        // keyed by span — off the source-order `bodies` cursor this fn drives.
+        // `newtype` / `type` / `trait` / `impl`. Field `= default` initializers
+        // (and the misplaced-default E0308) are resolved by the separate
+        // [`crate::field_defaults`] walk, keyed by span — off this fn's cursor.
         DeclHead::Record(_)
         | DeclHead::Data(_)
         | DeclHead::Newtype(_)

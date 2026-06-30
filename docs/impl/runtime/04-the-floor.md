@@ -18,14 +18,20 @@ ActorSpawned  { actor: 1, kind: "Main",           parent: Some(0) }
 ActorDespawned { actor: 1, reason: Normal }
 ```
 
-then exits `0`. No user body is evaluated — the `spawn` behavior is trivial
-(empty) at 5a; behavior evaluation over the lowered HIR is a later order.
+then exits `0`. At 5a the `spawn` behavior is trivial (empty). A **later slice**
+(recorded in [Actor behavior execution](#actor-behavior-execution) below) makes a
+non-empty `spawn` body run as compiled code *between* the `Main`-spawned and
+`Main`-despawned events — so the lifecycle is unchanged but the body's effects
+(e.g. an `StdoutLog::info` write) land during the actor's life.
 
 ## The four pieces
 
 ### 1. The floor run-actor entry — `ck_rt::entry::ck_rt_run_actor`
 
-A new C-ABI export beside the F2/F4 entries (`ck_rt_exit_code`, `ck_rt_boot`):
+A new C-ABI export beside the F2/F4 entries (`ck_rt_exit_code`, `ck_rt_boot`). At
+5a it took just the name `(ptr, len)`; the later behavior-execution slice grew a
+third nullable behavior fn-pointer argument (see
+[Actor behavior execution](#actor-behavior-execution)):
 
 ```rust
 pub extern "C" fn ck_rt_run_actor(name_ptr: *const u8, name_len: usize) -> i32
@@ -100,6 +106,66 @@ compiles it through the actor-entry path, runs it in Alpine, and reads
 kinds, the `Main → root` parent linkage, and the order. Parallel-safe (unique
 container name) and leak-free (`Drop` guard `docker rm -f`), mirroring the
 F3/F4 fixtures.
+
+## Actor behavior execution
+
+The slice after 5a makes the actor's `spawn` body **run as compiled code** in the
+container, between its spawn and despawn — the last mechanism before the corpus
+`helloWorld` prints. Single execution path: the body is a real Cranelift function
+the floor calls, not an in-process interpretation.
+
+### The split lifecycle + behavior fn pointer
+
+`ck_rt_run_actor` grows a third C-ABI parameter — a **nullable behavior function
+pointer**:
+
+```rust
+pub extern "C" fn ck_rt_run_actor(
+    name_ptr: *const u8,
+    name_len: usize,
+    behavior: Option<unsafe extern "C" fn()>,
+) -> i32
+```
+
+The lifecycle sequence is still `single_actor_lifecycle(name)` — the same three
+events, identities, kinds, and despawn reason as before — but the entry now
+**splits it around the behavior**: it emits the two `ActorSpawned` events (root,
+then child), calls `behavior` if it is `Some`, then emits the child's
+`ActorDespawned`. The despawn moves to *after* the body runs, so the body executes
+during the actor's life; the events themselves are untouched. A `None` pointer is
+the order-5a trivial (empty) `spawn` — no body runs, three events as before. This
+mirrors the in-memory `Runtime::spawn`, which likewise runs its `Behavior` closure
+between the two events; the `single_actor_lifecycle_matches_the_in_memory_runtime`
+unit test keeps the two sinks in lock-step. Calling the fn pointer is the one new
+`unsafe` in the floor, confined to `entry.rs` with a SAFETY note: the pointer is a
+codegen-emitted `extern "C"` function with no args and no return, valid for the
+call.
+
+### The behavior function — `ck_lower::codegen`
+
+`emit_actor_object(name, behavior)` now takes the actor's `spawn` body (Floor IR)
+plus the intrinsic/dispatch maps (`Some(ActorBehavior { … })`), or `None` for an
+empty `spawn`. With `Some`, it lowers the body into a **separate** local Cranelift
+function `ck_actor_behavior` (`extern "C"`, no args, no return) using the *same*
+effect walk a `-> Unit` `fn main` body uses (`emit_effect` → `emit_intrinsic_call`
+→ `ck_rt_write_stdout`), and `main` takes that function's address (`func_addr`)
+and passes it as the third argument to `ck_rt_run_actor`. An empty / absent `spawn`
+lowers to an empty block, so `main` passes a null pointer (the trivial path is
+preserved). The driver (`ck_driver::compile`) finds the actor's `spawn` slot,
+recovers its resolved body from the resolver's new span-keyed `slot_bodies`
+side-channel (a slot has no `FnId`), lowers it, and builds the `IntrinsicTargets`
++ `OpDispatch` over the closure exactly as the `fn main` path does — so a concrete
+provider call (`StdoutLog::info`) and an interface call (`Log::info`, bound to its
+sole provider by compile-time DI) both run inside a `spawn` body.
+
+### Gating fixture
+
+`crates/ck_driver/tests/actor_behavior_run.rs` runs `ck run` on an `actor Main`
+whose `spawn` body prints, in two cases — a concrete `StdoutLog::info` call and an
+interface `Log::info` call — and asserts **both** the three-event `Main` lifecycle
+on the meta stream **and** the exact stdout bytes, proving the body ran between
+spawn and despawn. The empty-`spawn` fixtures (`actor_lifecycle`, `closure_run`)
+stay green as the trivial null-pointer behavior (no stdout).
 
 ## The stdout native-leaf — `ck_rt::entry::ck_rt_write_stdout`
 
