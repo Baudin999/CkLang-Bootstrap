@@ -8,16 +8,19 @@
 | **Co-lands with** | runtime [R8 — the floor](../runtime/R8-the-floor.md) (its `arena alloc`) |
 | **Global slice #** | assigned at landing |
 
-The allocator everything else stands on: a **bump-pointer arena per actor**,
-reclaimed whole when the actor dies. Implements the committed
+The substrate everything else stands on: an **arena per actor** — the hard
+boundary around that actor's [static frame layouts](arenas.md#static-frame-layout-not-a-heap)
+— reclaimed whole when the actor dies. Implements the committed
 [no-GC](../../principles.md#no-gc) stance. Part of the
 [memory-model cascade](README.md#the-slice-cascade).
 
 ## Goal
 
-One arena per actor; allocation is a pointer bump within it; actor death drops the
-arena in one operation (no per-object free, no tracing). The runtime floor
-allocates *through* this.
+One arena boundary per actor; the compiler computes the frame layout inside it
+(fixed `(offset, size)` slots, no surface allocator — a bump cursor only where an
+allocation count is data-dependent within a bound); actor death drops the arena
+in one operation (no per-object free, no tracing). The runtime floor lays out and
+frees *through* this.
 
 ## Gating fixture
 
@@ -30,7 +33,7 @@ lands; until then, an allocator-level assertion).
 
 Design-locked: [no GC](../../principles.md#no-gc) and per-actor lifetime
 ([types.md · actor-bounded resources](../../types.md#actor-bounded-resources)).
-The arena allocator and the `send` transport are **one big-bang** at the floor
+The arena layout machinery and the `send` transport are **one big-bang** at the floor
 ([runtime.md · the native floor](../../runtime.md#the-native-floor)) — so this
 slice's machinery lands *inside* [R8](../runtime/R8-the-floor.md); this file is its
 substrate view.
@@ -45,9 +48,9 @@ allocator; M1 replaces that at the floor.
 
 ## Scope
 
-- **In:** bump allocator, per-actor arena, whole-arena discard on death, the
-  allocate-through interface the floor calls.
-- **Out:** the scratch tier ([M2](M2-scratch-arena.md)); arena-relative handles +
+- **In:** the arena boundary, per-actor static frame layout, whole-arena discard
+  on death, the layout/free interface the floor calls.
+- **Out:** the state/stack split ([M2](M2-scratch-arena.md)); arena-relative handles +
   determinism ([M7](M7-determinism-observability.md)); the capability rules for
   what crosses arenas ([M4](M4-ownership-checker.md)).
 

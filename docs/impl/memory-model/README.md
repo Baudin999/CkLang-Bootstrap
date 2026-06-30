@@ -1,11 +1,17 @@
 # Memory model implementation
 
 The `docs/impl/memory-model/*` docs describe the **substrate every CkLang
-program stands on**: how memory is allocated (arenas, no GC), what may be
-mutated / shared / sent (reference capabilities), how immutable values are built
-(buffers) and viewed without copying (spans), and how all of that stays
-deterministic and observable (replay-stable handles + allocation telemetry on
-the [meta substrate](../../meta-substrate.md)).
+program stands on**: how memory is laid out (**static frame layout** inside
+per-actor arenas, no GC and no surface allocator), what may be mutated / shared /
+sent (reference capabilities), how immutable values are built (buffers) and
+viewed without copying (spans), and how all of that stays deterministic and
+observable (replay-stable handles + allocation telemetry on the
+[meta substrate](../../meta-substrate.md)).
+
+The one definition everything else hangs on: **an arena is the hard boundary
+around one actor's static frame layouts** — the wall nothing inside can reach
+past, and the unit against which out-of-memory is measured. It is not a heap and
+not, primarily, a bump allocator; see [arenas.md](arenas.md).
 
 This directory is intended to be **the root of the actual memory-subsystem
 implementation** — the runtime floor ([runtime/](../runtime/README.md)) allocates
@@ -23,8 +29,8 @@ keeps them visibly separate:
 
 | | |
 |---|---|
-| **Committed** (locked in the language design) | No GC ([principles.md · No GC](../../principles.md#no-gc)); per-actor arenas + ownership-transfer-on-`send` (same); the **build-then-freeze** primitive and its move semantics ([stdlib/type_buffer.md](../../stdlib/type_buffer.md), locked). |
-| **Proposed here** (research-backed, *feeds* a design pass, does **not** yet bind the language) | The **reference-capability lattice** ([capabilities.md](capabilities.md)); **spans** as stack-only views ([buffers-and-spans.md](buffers-and-spans.md)); **deterministic arena offsets** and **allocation observability** ([determinism-and-observability.md](determinism-and-observability.md)); the per-message **scratch arena** refinement ([arenas.md](arenas.md)). |
+| **Committed** (locked in the language design) | No GC ([principles.md · No GC](../../principles.md#no-gc)); **static frame layout** — every binding is a fixed `(offset, size)` slot, the compiler does alloc/free, no surface allocator (locked 2026-06-30, [arenas.md](arenas.md)); **arena = hard boundary** around one actor's frame layouts; **three nested bounded regions** (call stack / call-slots / actor instances) so total system RAM is computable before run; the **bounded mailbox** (`Mailbox<Msg, N>`) and the rejection of backpressure-as-buffering; per-actor arenas + ownership-transfer-on-`send`; the **build-then-freeze** primitive and its move semantics ([stdlib/type_buffer.md](../../stdlib/type_buffer.md), locked). |
+| **Proposed here** (research-backed, *feeds* a design pass, does **not** yet bind the language) | The **reference-capability lattice** ([capabilities.md](capabilities.md)); **spans** as stack-only views ([buffers-and-spans.md](buffers-and-spans.md)); **deterministic arena offsets** and **allocation observability** ([determinism-and-observability.md](determinism-and-observability.md)). Still open in spelling, not principle: the **call-slot overflow policy** (scale-out vs crash-and-supervise) and **what a full-mailbox `send` does** ([arenas.md](arenas.md)). |
 
 The proposed items are written here because the design conversation that produced
 them happened against concrete implementation needs (the `route/` corpus parser
@@ -40,9 +46,12 @@ flips 🚫 → ⬜ here. **No slice below lands ahead of the design it needs.**
 
 Four docs, each a pillar of the model:
 
-1. **[arenas.md](arenas.md)** — allocation. Bump-pointer arenas, one per actor,
-   discarded whole on actor death (the no-GC story); the proposed two-tier split
-   (persistent state arena + per-message scratch arena reset between messages).
+1. **[arenas.md](arenas.md)** — layout. The arena as a hard boundary around one
+   actor's **static frame layouts**; sizes computed by the compiler; the three
+   nested bounded regions (call stack / call-slots / actor instances); stack
+   discipline (return is the free) instead of a scratch reset; the bounded
+   mailbox and the unified three-boundary overflow model. No GC, no surface
+   allocator, no borrow checker.
 2. **[capabilities.md](capabilities.md)** — ownership. A small reference-capability
    lattice (mutable-unique / immutable-shared / opaque-identity) that makes
    `freeze`-consumes and the `send` ownership-transfer fall out of one model, and gives
@@ -66,8 +75,8 @@ slice it travels with.
 
 | # | Slice | What it lands | Co-lands with | Status |
 |---|---|---|---|---|
-| [**M1**](M1-arena-substrate.md) | Arena substrate | bump-pointer allocator; one arena per actor; whole-arena discard on actor death; the `ActorTerminated` arena-free meta event | runtime [R8](../runtime/R8-the-floor.md) (the floor's `arena alloc`) | ⬜ |
-| [**M2**](M2-scratch-arena.md) | Scratch arena | the two-tier split — persistent state arena vs. per-message scratch reset to zero between messages | [R8](../runtime/R8-the-floor.md) / [R9](../runtime/R9-lifetimes-supervision.md) | 🚫 |
+| [**M1**](M1-arena-substrate.md) | Arena substrate | the arena boundary + static frame layout; one arena per actor; whole-arena discard on actor death; the `ActorTerminated` arena-free meta event | runtime [R8](../runtime/R8-the-floor.md) (the floor's layout + free) | ⬜ |
+| [**M2**](M2-scratch-arena.md) | State / stack split | the state-region vs. call-stack split (return frees the frame, not a per-message reset); the call-slot free-list of fixed-shape frames | [R8](../runtime/R8-the-floor.md) / [R9](../runtime/R9-lifetimes-supervision.md) | 🚫 |
 | [**M3**](M3-buffers.md) | Buffers | `Buffer<T>` / `StringBuf` backed by the arena; `freeze` adopts the buffer's storage in place | front-end (buffer types) + M1 | ⬜ |
 | [**M4**](M4-ownership-checker.md) | Ownership / capability checker | the capability lattice enforced statically: `freeze` consumes, `send` moves, use-after-move is a compile error | type-system stage; **the ownership-model design pass** | 🚫 |
 | [**M5**](M5-spans.md) | Spans | stack-only zero-copy views (`Span<T>` / `StrSpan`); escape is a compile error; allocation-free slicing/parsing | type-system stage; span design decision | 🚫 |
@@ -78,15 +87,16 @@ slice it travels with.
 
 Like the runtime cascade, this sequence is a dependency chain:
 
-- **M1 is the floor's allocator.** Nothing in the model exists until there is an
-  arena to allocate from. It cannot land before the runtime reaches its floor
-  ([R8](../runtime/R8-the-floor.md)) — and [runtime.md](../../runtime.md#the-native-floor)
-  is explicit that the floor's allocator and its `send` transport are one
-  big-bang, not separately sliceable. So M1's machinery lands *inside* R8; this
-  doc is the substrate view of that work.
-- **M3 (buffers) needs M1** — a buffer's `freeze` is the moment arena storage
-  becomes an immutable value; before the arena, `Buffer`/`StringBuf` fall back to
-  the host allocator (usable in the pure-executor era, [R1–R7](../runtime/README.md)).
+- **M1 is the floor's layout substrate.** Nothing in the model exists until there
+  is an arena boundary and a computed frame layout inside it. It cannot land
+  before the runtime reaches its floor ([R8](../runtime/R8-the-floor.md)) — and
+  [runtime.md](../../runtime.md#the-native-floor) is explicit that the floor's
+  layout machinery and its `send` transport are one big-bang, not separately
+  sliceable. So M1's machinery lands *inside* R8; this doc is the substrate view
+  of that work.
+- **M3 (buffers) needs M1** — a buffer's `freeze` is the moment frame-layout
+  storage becomes an immutable value; before the arena, `Buffer`/`StringBuf` fall
+  back to the host allocator (usable in the pure-executor era, [R1–R7](../runtime/README.md)).
 - **M4 (capabilities) and M5 (spans) are front-end / type-system work**, gated on
   the ownership-model design pass, not on the runtime. They are what make `freeze`
   and `send` *checked* rather than merely *intended*.

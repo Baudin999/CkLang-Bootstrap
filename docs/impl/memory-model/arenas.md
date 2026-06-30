@@ -1,132 +1,239 @@
-# Arenas & regions
+# Arenas & static frame layout
 
-How memory is allocated. CkLang has **no garbage collector**
-([principles.md · No GC](../../principles.md#no-gc)); allocation is **arena
-(region) based**, and the arena's lifetime — not a tracing collector — is what
-reclaims memory.
+How memory is laid out. CkLang has **no garbage collector** and, in the surface
+language, **no allocator** ([principles.md · No GC](../../principles.md#no-gc)).
+Memory is **static frame layout**: every binding is a fixed `(offset, size)` slot
+in a region whose size the compiler computes ahead of time. An **arena** is the
+**hard boundary around one actor's static frame layouts** — the wall that
+nothing inside can reach past, and the unit against which out-of-memory is
+measured.
+
+## What "arena" means here
+
+**Locked 2026-06-30.** An arena is **not** a heap and **not**, primarily, a
+bump allocator. It is a *hard boundary* around the static frame layouts of one
+actor:
+
+- **It is a wall.** No value inside an actor can name or reach memory outside its
+  arena. There are no raw pointers and no pointer arithmetic in the surface
+  language to escape it (see [§ No pointers](#no-pointers-no-borrow-checker)),
+  so isolation is structural, not policed at runtime.
+- **It encloses frame layouts, not objects.** What lives inside is a set of
+  statically-sized frames (the actor's state, each live call's frame, the
+  mailbox). The arena is the sum of those layouts plus the boundary around them.
+- **It is the OOM unit.** Out-of-memory is *arena-local and deterministic*: a
+  given arena has a compile-time-known capacity, and overflow is a defined event
+  against that one boundary — never a global, timing-dependent heap failure.
+
+Everything below is what fills that boundary and how it is sized.
+
+## Static frame layout, not a heap
+
+The mental model is **1960s static allocation** (a FORTRAN common block), not a
+modern arena:
+
+- A binding such as `let foo: u16 = 12` does **not allocate**. It *names a slot*.
+  The resolver already knows its `(offset, size)` within the enclosing frame.
+- Because every size is known — primitives are fixed, records sum their fields,
+  variants take the max of their cases, and every collection carries its maximum
+  at the type level ([bounded collections](../../types.md#collections-carry-a-maximum-size),
+  `List<Int, 12>`, `String<256>`, `Buffer<u8, 4096>`) — a behavior's entire
+  footprint is a fixed layout computed at compile time.
+- **Bump allocation is the degenerate case, not the model.** A cursor is only
+  needed where allocation *count* is data-dependent within a bound, and even
+  there the storage is a capacity-reserved slot (`N` elements pre-sized) plus a
+  **length counter**. That length counter is the *only* dynamic memory state in
+  the entire system.
+
+So `int` is an `int` in a known slot, with no allocator overhead and no header —
+the data-oriented-design payoff falls out of the layout being static.
 
 ## The committed core
 
-Two decisions are locked in the language design:
-
-- **One arena per actor.** Everything an actor allocates comes from its own
-  arena. Actors share no mutable memory, so no arena is touched by two actors at
-  once — the data-race-free actor model ([capabilities.md](capabilities.md)) and
-  the per-actor arena reinforce each other.
+- **One arena per actor.** Everything an actor lays out lives inside its own
+  boundary. Actors share no mutable memory, so no arena is touched by two actors
+  at once — the data-race-free actor model ([capabilities.md](capabilities.md))
+  and the per-actor boundary reinforce each other.
 - **Whole-arena reclaim on actor death.** When an actor terminates, its arena is
   dropped in one operation — no per-object frees, no tracing, no finalizer walk.
-  This is the no-GC story: lifetime is *structural* (tied to the owning actor),
-  per [types.md · Actor-bounded resources](../../types.md#actor-bounded-resources).
+  Lifetime is *structural* (tied to the owning actor), per
+  [types.md · Actor-bounded resources](../../types.md#actor-bounded-resources).
+- **The compiler does alloc and free; the programmer never does.** There is no
+  `malloc`/`free`, no `new`/`drop`, no borrow checker to satisfy. Bounds make all
+  three unnecessary.
 
-The lineage is **Erlang's per-process heaps**: each BEAM process has its own heap,
-collected independently, and a dying process frees its heap wholesale. CkLang
-keeps the per-actor isolation and the cheap-death property, and replaces
-per-process GC with arena reclaim — no collector at all.
+The lineage is **Erlang's per-process heaps** (each BEAM process owns its heap,
+freed wholesale on death) for the *isolation and cheap-death* property, and
+**FORTRAN static allocation** for the *layout* property. CkLang keeps the
+per-actor isolation, replaces per-process GC with structural reclaim, and
+replaces the heap with a computed layout.
 
-## No heap — the dual of no cross-actor sharing
+## Arena size is computed by the compiler
 
-A garbage-collected heap is only forced when a value's lifetime is bounded by no
-structural scope and no single owner can decide when to free it — which is what
-shared, indeterminate-lifetime data creates. Here every value lives in an arena
-(scratch = one message, state = the actor's life) and crosses actor boundaries
-only as a *copy* (`send` is serialize → deserialize, [capabilities.md](capabilities.md)),
-so every lifetime is structural and reclaim is always wholesale: no per-object
-free, no tracing, no refcount, no heap. The dual is worth stating outright —
-implementing genuine zero-copy cross-actor *sharing* is exactly what would drag a
-refcount or a shared-immutable region back in, so staying copy-on-send is what
-keeps the heap gone. (The arena's own pages still come from the OS wholesale, and
-very large objects may be tracked individually — see
-[below](#large-objects-and-growth) — but neither is a managed/GC heap.)
+**Locked 2026-05-28, sharpened 2026-06-30.** An actor's arena size is **computed
+by the compiler** from the actor's reachable types — not configured, not
+estimated, not user-annotated as a number. Bounds compose recursively (a record's
+bound is the sum of its fields'; a variant's is the max of its cases'), and the
+arena boundary is the sum of every live frame layout plus the scheduler / mailbox
+overhead.
 
-## Arena size is inferred from the actor's types
+The consequence: **out-of-memory is a designed-in failure mode, not an emergent
+one.** Either the bounds compose to fit and the actor cannot OOM by construction,
+or the compiler rejects the actor declaration with the offending field cited. The
+runtime [`Panic::raise(OutOfMemory)`](../runtime/R11-oom-panic-upcall.md) fires
+only on an explicit overflow (a `Buffer<T, N>` filled past `N`, a recursion bound
+exceeded), never because a hidden allocation failed.
 
-**Locked 2026-05-28.** An actor's arena size is **computed by the compiler** from the actor's reachable types — not configured, not estimated, not user-annotated as a number. The mechanism is the [bounded-collection rule](../../types.md#collections-carry-a-maximum-size): every collection type carries its maximum size at the type level (`List<Int, 12>`, `String<256>`, `Buffer<u8, 4096>`), bounds compose recursively (a record's bound is the sum of its fields'; a variant's is the max of its variants'), and the actor's arena bound is the sum of every live value's max size plus the scheduler / mailbox / defer overhead. Compiler-computable, statically.
+## Three nested bounded regions
 
-The consequence: **out-of-memory becomes a designed-in failure mode, not an emergent one.** Either the bounds compose to fit the actor's declared arena and the actor cannot OOM by construction, or the compiler rejects the actor declaration with the offending field cited. The runtime [`Panic::raise(OutOfMemory)`](../runtime/R11-oom-panic-upcall.md) fires only when an explicit overflow happens (a `Buffer<T, N>` filled past `N`, etc.) — never because a hidden allocation failed somewhere.
+**Locked 2026-06-30.** An arena is sized by three bounds, each declared at its
+natural scope, each enforcing a separate boundary:
 
-Two adjacent bounds still need a home in the type / actor declaration to make the sum complete:
+| Region | Bound | Declared where |
+|---|---|---|
+| **Call stack** | recursion / call-cycle depth | the function (code); the declared recursion-depth bound (spelling open) |
+| **Call-slots** (per actor entry) | concurrent in-flight calls allowed into an entry | the actor's entry point |
+| **Actor instances** | concurrent instances / pool size | configuration (deployment) |
 
-- **Stack-depth bound** per actor — bounds the call stack inside one behavior. Probably `actor X { stack: 256 }` or equivalent, with `Panic::raise(StackOverflow)` (an ordinary `data composes Error`) on exceed.
-- **Mailbox-depth bound** per actor — bounds how many messages can sit queued before send back-pressures. Probably `actor X { mailbox: 8 }`. Locked-in shape pending [actors.md](../../actors.md).
+The per-actor arena is itself `state region + (concurrent_entries × call stack) +
+mailbox`. The marquee property follows:
 
-These are uniform with the collection bound: written by the user, enforced by the compiler, exceed fires a catastrophic raise.
+> **Total system memory = `Σ over actor types (max_instances × per_actor_arena)`,
+> and every factor is a declared number — so the maximum RAM the whole system can
+> ever use is known before it runs.**
 
-## Bump-pointer allocation
+This is the AI-first payoff: "how much can this ever consume?" has a static
+answer, computed at build + config time, not discovered under load.
 
-Within an arena, allocation is a **bump pointer**: keep a cursor, hand out the
-next *n* bytes, advance the cursor. Allocation is O(1) and branch-light;
-"freeing" the whole arena is resetting the cursor. The wins are the classic
-region wins:
+## Stack discipline, not a scratch reset
 
-- **Speed.** Allocation is a pointer add; bulk free is a pointer reset.
-- **Locality.** Objects allocated together sit together — cache-friendly, the
-  data-oriented-design payoff.
-- **No fragmentation within a lifetime.** A region fills linearly; there are no
-  free-list holes to manage.
-- **Whole classes of bug gone.** No per-object free means no use-after-free and
-  no double-free *within* the arena; the arena boundary also bounds leaks (see
-  [the scratch-arena proposal](#proposed-the-two-tier-arena) and
-  [determinism-and-observability.md](determinism-and-observability.md)).
+The transient memory of a behavior is **a bounded call stack**, not a per-message
+arena that resets. A frame's slots free when the function returns — *return is
+the free*. Because every recursion bound is declared, the deepest reachable call
+chain gives a static stack size; there is no cursor to rewind and no reset
+boundary to design.
 
-The research roots: **Tofte–Talpin region inference** and **MLKit** (regions as a
-GC alternative), **Cyclone** (regions made safe, an ancestor of Rust's
-lifetimes). CkLang does not *infer* regions à la Tofte–Talpin — the region is the
-actor, which the programmer already wrote — so it gets region benefits without
-region-inference's notorious unpredictability.
+Two tiers remain, but they fall out of ordinary stack/heap-of-state structure:
 
-## Proposed: the two-tier arena
+- **State region** — backs the actor's `with`-state and anything that outlives a
+  message. Reclaimed on actor death.
+- **Call stack** — backs the transient layout of in-flight calls. Each frame is
+  freed on return.
 
-> **Status: proposed.** Refines the committed per-actor arena; feeds the
-> ownership-model design pass. Not yet locked in `../`.
+A `Buffer` used to build a reply lives on the stack; if its `freeze`d value
+escapes into `state` or a reply it is moved into the state region or the outgoing
+message ([capabilities.md](capabilities.md) decides *what* escapes), otherwise it
+dies when its frame returns. This is the **frame-allocator** pattern from game
+engines, but driven by call/return rather than a per-tick reset.
 
-A single arena per actor reclaims only on *death*. An actor that lives forever
-(a `Singleton`) would then grow forever. The refinement is a **two-tier split**:
+## Concurrency, suspension, and call-slots
 
-- **State arena** — backs the actor's `state` and anything that outlives a single
-  message. Reclaimed on actor death (the committed behavior).
-- **Scratch arena** — backs the transient allocation of *one message handler*,
-  and is **reset to zero when the handler returns**.
+More than one call can be in flight in a single actor **only if a call can
+suspend** — e.g. it `ask`s another actor and awaits the reply. The actor stays
+single-threaded; it interleaves in-flight calls at suspension points.
 
-The result: a handler that allocates heavily per message produces **no
-steady-state growth** — the scratch cursor rewinds after each message. This is
-the **frame allocator** pattern from game engines (a per-frame arena reset every
-tick), applied per message. It composes with buffers
-([buffers-and-spans.md](buffers-and-spans.md)): a `Buffer` used to build a result
-lives in scratch; if its `freeze`d value escapes into `state` or a reply, that
-value is promoted to (or copied into) the state arena / the message in flight;
-otherwise it dies with the scratch reset.
+- **Call-slots are a free-list of fixed-shape frames.** An entry that allows `N`
+  concurrent calls reserves `N` identically-shaped slots. Because every slot has
+  the *same* static shape, occupancy is a bitmap, "clean and reuse" is clearing a
+  bit, and **fragmentation is impossible** — the cleanest possible reusable
+  region, and a direct consequence of manifest typing + bounds.
+- **Soundness invariant (required):** a call **may not hold `with`-state across a
+  suspension point.** State is read/committed between suspensions, never parked
+  across one. Otherwise two interleaved calls race on the actor's state —
+  cooperatively reintroducing exactly what the actor model exists to forbid. (How
+  this is *enforced* is open; see [capabilities.md](capabilities.md) and M4.)
 
-The open question this raises — *which values escape the message?* — is exactly
-the capability question, so the scratch-arena rule is co-designed with
-[capabilities.md](capabilities.md): a value that is `freeze`d-and-returned or
-`send`-moved escapes; everything else is scratch.
+## Overflow is one concept at three boundaries
+
+**Locked 2026-06-30.** Every region is bounded; **none grows**. "Overflow" is a
+defined, observable event at each boundary, not absorbed into a growing buffer:
+
+| Boundary | When full | Effect |
+|---|---|---|
+| Call stack | recursion depth exceeded | `Panic::raise(StackOverflow)` — a **defect** |
+| Call-slots | no free slot for a new in-flight call | **declared policy** (see below) |
+| Mailbox | `Mailbox<Msg, N>` full | `send` is **fallible** — surfaced at the *sender* |
+
+**The message bus is bounded.** There is no unbounded queue: the mailbox is a
+bounded collection (`Mailbox<Msg, N>`) and part of the actor's static footprint,
+exactly like a `List<T, N>`. An unbounded bus would break all three of the
+model's guarantees at once — computable RAM, deterministic replay, and visible
+failure — so it is rejected.
+
+**Backpressure-as-buffering is rejected.** The thing that "never ends well" — an
+elastic queue that hides overload by growing, turning a capacity problem into a
+deferred, timing-dependent latency bomb — is incompatible with this model.
+Saturation is instead made a **first-class, immediate, observable event on the
+[meta substrate](../../meta-substrate.md)**, with the replayable envelope in hand
+([send-is-serialize](capabilities.md)). The pressure lands on the *caller* as a
+return value, not in a hidden buffer.
+
+**Determinism comes from recording order, not from avoiding the queue.** Given
+the recorded message order ([R12](../runtime/R12-deterministic-replay.md)),
+mailbox occupancy is a pure function of order, so "the mailbox filled here"
+reproduces exactly on replay.
+
+Two decisions here are **still open** (spelling, not principle):
+
+- **Call-slot overflow policy**, per entry: *scale out* (spin another actor) or
+  *crash + supervisor restart* (sound because the in-flight envelopes are
+  replayable). Queue/backpressure is deliberately **not** a default. A stateful
+  entry cannot scale out transparently (a second instance has its own state), so
+  for stateful entries the realistic policy is crash-and-supervise.
+- **What a full-mailbox `send` does**: lean toward an **error-return at the send
+  site** (the caller can retry within its own bound, shed, or reroute) over a
+  stack-breaking raise. Pending [actors.md](../../actors.md).
+
+## No pointers, no borrow checker
+
+The surface language has **no pointer arithmetic and no raw pointers**. The floor
+still computes `base + offset` to reach a slot, but the safety invariant on every
+such access — `offset + size ≤ arena.len` — is **discharged statically by the
+type system**, because all sizes and offsets are known at compile time. A
+general-purpose allocator cannot make that claim; this model can.
+
+So CkLang reaches Rust-level memory safety with **neither a GC nor a borrow
+checker**: bounded-everything makes pointer arithmetic unnecessary, and with no
+pointer arithmetic there is nothing for a borrow checker to police. The unsafe
+required to implement the floor is correspondingly minimal and mechanical (see
+[the runtime floor](../runtime/R8-the-floor.md) and the `ck_rt` unsafe policy).
 
 ## Large objects and growth
 
 Open, to settle in M1/M2:
 
-- **Growth strategy.** A region that overflows its current block either grows by
-  chaining a new block (keeps bump-allocation, costs locality across blocks) or
-  by reallocating (keeps contiguity, costs a copy). Likely chained blocks with a
-  large first block sized from `with_capacity` hints.
-- **Large / out-of-line objects.** Very large allocations may bypass the bump
-  region and be tracked individually for early reclaim. Pending.
+- **Oversized actors.** If the composed bound exceeds a configured per-actor
+  ceiling, the compiler rejects the actor (the designed-in OOM above). Whether a
+  region's *pages* come from the OS in one block or a chained block list is an
+  implementation choice below the boundary — it does not change the static size.
+- **Out-of-line large values.** Very large single values may be tracked
+  individually below the bump layer for early reclaim. Pending; never a managed
+  heap.
 - **The floor binding.** [runtime.md · the native floor](../../runtime.md#the-native-floor)
-  is explicit that the arena allocator and the `send` transport are one
-  big-bang — they land together in [R8](../runtime/R8-the-floor.md). M1/M2 here
-  are the substrate view of that work, not a separable earlier stage.
+  is explicit that the arena machinery and the `send` transport are one big-bang
+  — they land together in [R8](../runtime/R8-the-floor.md). M1/M2 here are the
+  substrate view of that work, not a separable earlier stage.
+
+The research roots remain: **Tofte–Talpin region inference** and **MLKit**
+(regions as a GC alternative), **Cyclone** (regions made safe, ancestor of Rust's
+lifetimes). CkLang does not *infer* regions — the region is the actor and its
+bounds, both already written — so it gets the region benefits without
+region-inference's unpredictability.
 
 ## How this connects
 
 - **[capabilities.md](capabilities.md)** — what may cross an arena boundary
-  (`send`) and what becomes immutable-shareable (`freeze`).
-- **[buffers-and-spans.md](buffers-and-spans.md)** — buffers allocate in the
-  scratch arena and freeze in place; spans view arena memory without copying.
+  (`send` moves), what becomes immutable-shareable (`freeze`), and the
+  no-state-across-suspension invariant the move checker must enforce.
+- **[buffers-and-spans.md](buffers-and-spans.md)** — buffers build on the call
+  stack and freeze in place; spans view arena memory without copying.
 - **[determinism-and-observability.md](determinism-and-observability.md)** —
-  arena-relative handles make heaps replay-stable; arena high-water marks are the
-  leak signal emitted to the meta substrate.
+  arena-relative handles make heaps replay-stable; recorded message order makes
+  mailbox occupancy replay-stable; high-water marks are the leak signal on the
+  meta substrate.
 
 ## Slices
 
-[M1 — Arena substrate](M1-arena-substrate.md) (bump alloc, per-actor, discard on
-death) and [M2 — Scratch arena](M2-scratch-arena.md) (the two-tier split).
+[M1 — Arena substrate](M1-arena-substrate.md) (the boundary + static layout,
+per-actor, discard on death) and [M2 — Scratch arena](M2-scratch-arena.md)
+(reframed: the state-region / call-stack split and call-slot free-list).
