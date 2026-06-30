@@ -264,7 +264,7 @@ config {
 
 **Testing is implicit and routes through the interface.** A `mod StdoutLog provides Log` carries **no mock of its own** — `Log`'s `test {}` block is the mock for *everything* that resolves to `Log`. A test of code using either `effect Log` or `effect StdoutLog` exercises `Log`'s mock automatically: no `config.test.ck`, no binding, nothing to wire. (A provider still writes its own `test fn`s to cover its own surface — `StdoutLog` proving it really reaches stdout — but for *consumers* it inherits the interface's mock.)
 
-The tree-search-plus-config resolution above is the binding algorithm. Its *implementation* is deferred to runtime milestone R6 (see [open-questions.md](open-questions.md)); the design is settled.
+The tree-search-plus-config resolution above is the binding algorithm. The **resolve-side table it searches** has landed in the front-end — slice [C2](impl/resolution/C2-provider-table.md) builds the project-global provider table (each effect → the `… provides Effect` modules, with each provider's operation-name → implementing-`fn` map; diagnostic `E0502` for a `provides` clause naming an unknown effect). What remains deferred to runtime milestone R6 (see [open-questions.md](open-questions.md)) is the **call-site resolution** that consults the table — the one-impl/config-tie-break/zero-error selection above — and provider-vs-contract signature-coherence checking; the design is settled.
 
 ## Effects that compose — encapsulation
 

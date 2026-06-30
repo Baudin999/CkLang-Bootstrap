@@ -23,10 +23,16 @@
 //!   the linked tables. Diagnostics: **E0302**, **E0303**, qualified **E0301**.
 //! - **N5 — header/impl matching** ([`headers`]): cross-check each module's
 //!   header against its impl. Diagnostics: **E0401**, **E0403**.
+//! - **C2 — provider table** ([`collect_project_providers`], [`provider`]): the
+//!   front-loaded, project-global pass building the [`ProviderTable`] (effect →
+//!   the provider modules that `provide` it, each carrying its operation-name →
+//!   implementing-`fn` map). The provider analogue of N2. Diagnostic: **E0502**.
+//!   Call-site resolution (which provider wins) and provider signature coherence
+//!   are deferred (C4 / a later slice).
 //!
-//! The two deferred walls — provider/capability binding and method-call sugar —
-//! and the open type-position / data-variant axes are tracked in the stage
-//! README; everything else above is complete.
+//! The remaining deferred walls — call-site provider/capability *resolution* and
+//! method-call sugar — and the open type-position / data-variant axes are
+//! tracked in the stage README; everything else above is complete.
 
 mod actors;
 
@@ -52,6 +58,9 @@ mod lower;
 pub use lower::lower_body;
 
 mod paths;
+
+mod provider;
+pub use provider::{ProjectProviders, ProviderEntry, ProviderTable, collect_project_providers};
 
 mod test_blocks;
 

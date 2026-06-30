@@ -67,6 +67,25 @@ impl<'a> ModuleHeader<'a> {
     pub fn name(&self) -> Option<NameToken> {
         first_ident_token(self.0)
     }
+
+    /// The **provided effect's** name token, for a provider module
+    /// (`mod StdoutLog provides Log` → `Log`), or `None` for a regular module
+    /// with no `provides` clause. Reads the head identifier of the
+    /// [`SyntaxKind::ProvidesClause`]'s [`SyntaxKind::TypePath`] — the effect
+    /// reference's first segment, the same shape an `impl`'s trait reference
+    /// takes (`ImplDecl::trait_name`). A multi-segment effect path keeps only
+    /// the head (no nested effect paths exist today); the marker effect's
+    /// optional `<Ctx>` lives in a sibling `GenericArgs` node, so the first
+    /// `Ident` is unambiguously the effect's own name. The provider-table pass
+    /// (`ck_resolve::collect_project_providers`) reads this to bind each
+    /// provider module to the effect it implements
+    /// (`docs/impl/resolution/C2-provider-table.md`).
+    #[must_use]
+    pub fn provides(&self) -> Option<NameToken> {
+        let clause = child_nodes(self.0).find(|n| n.kind == SyntaxKind::ProvidesClause)?;
+        let path = child_nodes(clause).find(|n| n.kind == SyntaxKind::TypePath)?;
+        first_ident_token(path)
+    }
 }
 
 /// A typed view over one top-level declaration node's head: just its kind and
