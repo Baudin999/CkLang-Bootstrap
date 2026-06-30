@@ -101,6 +101,30 @@ kinds, the `Main → root` parent linkage, and the order. Parallel-safe (unique
 container name) and leak-free (`Drop` guard `docker rm -f`), mirroring the
 F3/F4 fixtures.
 
+## The stdout native-leaf — `ck_rt::entry::ck_rt_write_stdout`
+
+A C-ABI export beside the entries above:
+
+```rust
+pub extern "C" fn ck_rt_write_stdout(ptr: *const u8, len: usize)
+```
+
+This is the floor's **stdout native leaf** — the one irreducible instruction the
+program substrate's stdout I/O bottoms out in, the Rust implementation of the
+crossing intrinsic for the bootstrap ([runtime.md](../../runtime.md): the floor's
+I/O leaves are Rust today, reached by FFI; only the bottom instruction swaps
+language when the floor self-hosts). It materializes the `(ptr, len)` byte slice
+at the C boundary (same `len == 0` early-out + justified `unsafe` `from_raw_parts`
++ SAFETY-comment pattern as `ck_rt_run_actor`) and writes those bytes **verbatim
+to fd 1, flushed** — no newline added. The byte-writing core is factored into a
+testable `write_bytes(impl Write, &[u8])` helper a `ck_rt` unit test drives
+against an in-memory `Vec` and a temp-file fd, asserting the exact bytes round-trip
+with no stray newline.
+
+**Pending:** the CkLang call-lowering that targets this symbol (a `StdoutLog::info`
+call lowering to a call of `ck_rt_write_stdout`) is a later slice. This slice adds
+the primitive alone; no CkLang surface, provider, or effect is wired to it yet.
+
 ## Explicitly deferred to 5b
 
 - The real per-actor **arena** footprint and whole-arena free on stop (5a's

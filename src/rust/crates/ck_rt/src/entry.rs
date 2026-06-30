@@ -93,3 +93,98 @@ pub extern "C" fn ck_rt_run_actor(name_ptr: *const u8, name_len: usize) -> i32 {
     }
     0
 }
+
+/// The floor's stdout native-leaf: write a byte buffer verbatim to fd 1.
+///
+/// This is the one irreducible floor instruction the program substrate's
+/// stdout I/O bottoms out in — the Rust implementation of the crossing
+/// intrinsic for the bootstrap (`docs/runtime.md`: the floor's I/O leaves are
+/// Rust today, reached by FFI; only the bottom instruction swaps language when
+/// the floor self-hosts). A `StdoutLog::info` call will eventually lower to a
+/// call of *this* symbol; that call-lowering is a **later slice** — this slice
+/// adds the primitive alone and wires no CkLang surface, provider, or effect to
+/// it.
+///
+/// `ptr` / `len` describe a UTF-8 (by construction) byte buffer the caller owns;
+/// the bytes are written exactly as given — **no newline is appended**. The
+/// write is flushed so a short-lived binary's output is not lost at exit. The
+/// byte-writing logic lives in the testable [`write_bytes`] helper; this export
+/// only materializes the slice and points it at stdout.
+///
+/// Best-effort, like [`crate::emit_meta_event`]: a failed stdout write has
+/// nowhere to go through a `()`-returning C-ABI entry, so its outcome is
+/// deliberately dropped rather than crashing the program.
+///
+/// Like [`ck_rt_exit_code`], the export name is unique, so linking the floor's
+/// rlib into the in-process test harnesses never clashes with their own `main`.
+#[unsafe(no_mangle)]
+pub extern "C" fn ck_rt_write_stdout(ptr: *const u8, len: usize) {
+    if len == 0 {
+        return;
+    }
+    // SAFETY: the call-lowering that targets this symbol (a later slice) passes
+    // the address and byte length of a buffer the program owns — valid for
+    // `len` bytes, immutable for the duration of the call, properly aligned
+    // (`u8` has alignment 1), and outliving this call. The `len == 0` early-out
+    // above means a slice is never formed from a possibly-null/dangling pointer
+    // for an empty write. Mirroring `ck_rt_run_actor`, this is a single bounded,
+    // read-only slice materialization at the C-ABI boundary — no writes through
+    // the pointer, no aliasing, no further raw-pointer arithmetic.
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    // `drop` names the intent: the write is best-effort and its outcome is
+    // deliberately unobserved (see the doc comment) — a `()`-returning floor
+    // leaf has no channel to report a stdout failure on.
+    drop(write_bytes(std::io::stdout().lock(), bytes));
+}
+
+/// Write `bytes` to `writer` verbatim and flush — the byte-writing core of
+/// [`ck_rt_write_stdout`], factored out so it is unit-testable against an
+/// in-memory `Vec<u8>` or a temp-file fd without capturing the process's real
+/// stdout. Writes exactly the bytes given (no added newline) and flushes so the
+/// caller can rely on the bytes having left the writer's buffer on return.
+fn write_bytes(mut writer: impl std::io::Write, bytes: &[u8]) -> std::io::Result<()> {
+    writer.write_all(bytes)?;
+    writer.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_bytes;
+
+    #[test]
+    fn write_bytes_writes_exactly_the_input_with_no_trailing_newline() {
+        let mut sink: Vec<u8> = Vec::new();
+        let input = b"hello, world";
+
+        write_bytes(&mut sink, input).expect("an in-memory write cannot fail");
+
+        // Exact bytes, exact length, and crucially no stray newline appended.
+        assert_eq!(sink.as_slice(), input);
+        assert_eq!(sink.len(), input.len());
+        assert!(!sink.ends_with(b"\n"));
+    }
+
+    #[test]
+    fn write_bytes_through_a_real_fd_round_trips_the_exact_bytes() {
+        // Exercise the real-fd path the C-ABI export uses: a `File` is a genuine
+        // OS file descriptor (unlike the in-memory `Vec`), so this proves the
+        // flush actually lands the bytes that a temp-file read reads back.
+        let mut path = std::env::temp_dir();
+        path.push(format!(
+            "ck_rt_write_stdout_realfd_{}.bytes",
+            std::process::id()
+        ));
+
+        let input = b"hello, world";
+        {
+            let file = std::fs::File::create(&path).expect("create temp file");
+            write_bytes(file, input).expect("a temp-file fd write cannot fail");
+        }
+        let read_back = std::fs::read(&path).expect("read the temp file back");
+        drop(std::fs::remove_file(&path));
+
+        assert_eq!(read_back.as_slice(), input);
+        assert_eq!(read_back.len(), input.len());
+        assert!(!read_back.ends_with(b"\n"));
+    }
+}
