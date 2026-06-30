@@ -4,10 +4,10 @@
 |---|---|
 | **Phase** | Foundation — execution |
 | **Order** | 3 |
-| **Status** | ⬜ not started, design locked |
+| **Status** | ✅ landed |
 | **Depends on** | [F2 — Cranelift backend](../lowering/F2-cranelift-backend.md) (produces the binary this slice runs) |
 | **Front-end prerequisite** | — (driver / orchestration layer) |
-| **Landed-mechanics doc** | `02-container-orchestration.md` (written when this slice lands) |
+| **Landed-mechanics doc** | [`02-container-orchestration.md`](02-container-orchestration.md) |
 
 The third foundation slice and the first execution slice: stand up the long-lived `ck` container, bind-mount a work directory, and ship binaries from F2 into it via the mount. Part of the [runtime slice cascade](README.md).
 
@@ -51,8 +51,27 @@ Goldens under `tests/execution/`.
 - **Bind mount** as the binary delivery + meta-stream transport (user lock, 2026-05-28). No `docker cp`, no volumes, no piping over stdin. The mount is the channel.
 - **The container is dumb.** No CkLang-aware tooling inside. Alpine + the binary is enough. All interpretation happens host-side.
 
-## Open
+## Resolved at landing
 
-- **Container image pin.** Which Alpine tag? `alpine:3.20` for stability or `alpine:latest` for convenience? Pick at landing time; pin to a digest once landed.
-- **Bind-mount cleanup on crash.** If `ck` dies hard, the mount dir leaks. A startup scan + GC pass? Or accept the leak and let `/tmp` cleanup handle it? Skip until it bites.
-- **`docker` permission model.** Rootless docker on the user's host? `sudo`-required socket? Document the assumption; revisit if it surprises a user.
+- **Container image pin.** `alpine:3.21` — a concrete, stable tag (resolved the
+  "which Alpine tag" open question). A digest pin is a deferred nice-to-have; the
+  tag is the canonical constant `ck_driver::container::ALPINE_IMAGE`.
+- **Static linking forced by Alpine.** The F2 link was a *dynamically*-linked
+  glibc binary, which cannot start on musl Alpine (no glibc dynamic loader). The
+  fix was to statically link (`cc -static`), so the binary has no loader to find
+  and runs unchanged on Alpine and host-side. Recorded in
+  [`02-container-orchestration.md`](02-container-orchestration.md#the-static-link-decision).
+- **Per-container work dir.** Docker fixes a container's mounts at creation, so
+  all `ck run` invocations against one container share a single host work dir
+  keyed by the container name (`<temp>/ck-work/<name>`); a second run reuses both
+  the dir and the container.
+
+## Still open
+
+- **Bind-mount cleanup on crash.** If `ck` dies hard, the mount dir leaks. A
+  startup scan + GC pass? Or accept the leak and let `/tmp` cleanup handle it?
+  Skip until it bites. (`ck stop` cleans the container; the host dir is
+  best-effort.)
+- **`docker` permission model.** Rootless docker on the user's host?
+  `sudo`-required socket? Documented as a hard requirement; revisit if it
+  surprises a user.

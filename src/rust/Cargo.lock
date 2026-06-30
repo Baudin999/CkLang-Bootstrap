@@ -358,6 +358,7 @@ dependencies = [
  "ck_rt",
  "ck_span",
  "ck_syntax",
+ "ck_types",
 ]
 
 [[package]]

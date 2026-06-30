@@ -53,7 +53,10 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     // diagnostics. It also exposes the order-1 actor-spawn path (`app::run_actor`,
     // exercised by the corpus tests) — hence the ck_rt edge. The F2 codegen path
     // links the object `ck_lower` emits against the `ck_rt` static library into a
-    // runnable binary (`link::link_executable`) — hence the ck_lower edge.
+    // runnable binary (`link::link_executable`) — hence the ck_lower edge. The F3
+    // `ck run` path compiles a real `.ck` file end-to-end, driving the type-check
+    // cascade (signature lift + table builders + check_fn_body) to produce the
+    // typed HIR + `TypeckResults` that F1 lowering needs — hence the ck_types edge.
     (
         "ck_driver",
         &[
@@ -68,6 +71,7 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_rt",
             "ck_span",
             "ck_syntax",
+            "ck_types",
         ],
     ),
     ("ck_effects", &["ck_diag", "ck_hir", "ck_span"]),
