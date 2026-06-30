@@ -9,7 +9,10 @@ pass](#relationship-to-n2) (N2)**.
 
 It is one of [the two deferred walls](README.md#the-two-deferred-walls)
 (provider / capability binding) opening up: the *table* lands now; *which
-provider binds* at a call site stays deferred to runtime **R6** ([effects.md ·
+provider binds* at a call site for the **sole-implementation** case has since
+landed too (see [Call-site interface dispatch](#call-site-interface-dispatch)
+below). The remaining **config tie-break** (choosing among two-or-more providers
+per environment) stays deferred to runtime **R6** ([effects.md ·
 Resolving an effect to a provider](../../effects.md#resolving-an-effect-to-a-provider)).
 
 ## Gating fixture — the diagnostic that fires
@@ -56,11 +59,12 @@ linked module table, both already built before per-module body resolution.
 
 ## What C2 does NOT do
 
-- **It does not resolve which provider wins.** That is **C4** (call-site
-  dispatch). Per [effects.md](../../effects.md#resolving-an-effect-to-a-provider),
-  resolution must never silently pick among several providers: one
-  implementation resolves, several need a `config.{env}.ck` tie-break, zero is
-  an error. C2 records *all* providers of an effect; the tie-break is C4's.
+- **It does not resolve which provider wins among several.** Per
+  [effects.md](../../effects.md#resolving-an-effect-to-a-provider), resolution
+  must never silently pick among providers: one implementation resolves (this
+  *has* landed — [Call-site interface dispatch](#call-site-interface-dispatch)),
+  several need a `config.{env}.ck` tie-break (deferred), zero is an error. C2
+  records *all* providers of an effect; the multi-impl tie-break stays out of C2.
 - **It does not check signature coherence.** Matching a provider `fn` to an op
   is by **name** only at C2 — a provider missing an op simply omits it from its
   `ops` map (not an error here). Verifying every op is present and every
@@ -78,3 +82,42 @@ module needs **no `.ckh` header** — the effect contract *is* the header
 ([modules.md](../../modules.md#provider-modules-mod-name-provides-effect)) — so
 it is a single self-specifying `.ck` file. It reconciles clean in the corpus
 `stdlib` closure (no `trap.md` entry).
+
+## Call-site interface dispatch
+
+**Status: landed (sole-impl); config tie-break deferred.** The table C2 builds is
+now *consumed* at compile time to bind an **interface** call to a provider `fn`.
+A concrete call (`StdoutLog::info(…)`) already resolved straight to its `fn`
+([`Resolution::Item(Fn)`]); an interface call (`Log::info(…)`) resolves only to
+the effect operation ([`Resolution::Op(OpId)`]), and the binding to a provider is
+a **compile-time DI** decision the driver (`ck_driver`) makes — it owns the
+provider table, and `ck_lower` must not depend on `ck_resolve`, so the resolved
+`OpId → FnId` map is threaded down to codegen (`ck_lower::codegen::OpDispatch`,
+alongside the existing `IntrinsicTargets`).
+
+For each interface op a body calls, the driver runs the locked tree-search
+([effects.md](../../effects.md#resolving-an-effect-to-a-provider)):
+
+1. `OpId → (EffectId, op-name)` via the interner's [`ck_hir::OpData`] (an op
+   carries a back-pointer to its parent effect);
+2. tree-search the provider table for that `EffectId`:
+   - **exactly one** provider implementing the op → use its `FnId`;
+   - **zero** providers (or a sole provider not implementing the op) →
+     **[E0503](../08-diagnostics.md#registry)** (interface has no implementation);
+   - **two or more** providers → **[E0504](../08-diagnostics.md#registry)**
+     (ambiguous; config selection is not implemented yet, so an error for now).
+
+The resolved `FnId` then flows into the **same** intrinsic-call lowering a
+concrete provider call already uses (`FnId → (module, op) → floor symbol`, e.g.
+`StdoutLog::info → ck_rt_write_stdout`), so the two call forms converge on one
+target map and codegen never picks a provider. `Log::info("hi")` in a `fn main`
+thus dispatches to its sole provider `StdoutLog` and prints — proven end-to-end
+by `ck_driver/tests/log_interface_run.rs` (two literals through `ck run`). The
+**config tie-break** for the 2+ case (`config.{env}.ck`'s `Effect <- Provider`)
+is the remaining deferred slice (runtime **R6**); `config.dev.ck`'s
+`Log <- StdoutLog` is *not* consumed — `Log` resolves here only because
+`StdoutLog` is its sole provider.
+
+[`Resolution::Item(Fn)`]: ../../../src/rust/crates/ck_hir/src/expr.rs
+[`Resolution::Op(OpId)`]: ../../../src/rust/crates/ck_hir/src/expr.rs
+[`ck_hir::OpData`]: ../../../src/rust/crates/ck_hir/src/lib.rs

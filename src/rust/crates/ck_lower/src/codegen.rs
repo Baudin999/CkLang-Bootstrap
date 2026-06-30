@@ -30,7 +30,7 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
-use ck_hir::{FnId, ItemRef};
+use ck_hir::{FnId, ItemRef, OpId};
 use ck_span::Span;
 
 use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
@@ -377,12 +377,53 @@ fn intrinsic_target(module: &str, op: &str) -> Option<&'static str> {
     }
 }
 
+/// The driver-built **compile-time DI** map: which effect operation [`OpId`] each
+/// interface call (`Log::info(…)` → [`Resolution::Op`]) dispatches to, as the
+/// provider's implementing [`FnId`].
+///
+/// A *concrete* provider call (`StdoutLog::info(…)`) resolves straight to
+/// [`Resolution::Item`]`(`[`ItemRef::Fn`]`)` and needs no dispatch. An *interface*
+/// call names the effect op, not a `fn`: name resolution leaves it as
+/// [`Resolution::Op`], and the binding to a provider `fn` is a compile-time
+/// decision the driver makes by tree-searching the C2 provider table (sole impl →
+/// use it; zero / two-or-more → a resolution error before codegen). The driver
+/// owns that search (it holds the provider table — `ck_lower` must not depend on
+/// `ck_resolve`); it hands the resolved `OpId → FnId` result down as this map, and
+/// codegen folds an [`OpId`] callee through it into the *same*
+/// [`FnId`]→`(module, op)`→floor-symbol path a concrete call already takes. The
+/// dispatch is thus settled before codegen — codegen never picks a provider.
+#[derive(Debug, Default, Clone)]
+pub struct OpDispatch {
+    by_op: HashMap<OpId, FnId>,
+}
+
+impl OpDispatch {
+    /// An empty dispatch map.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record that the interface operation `op` dispatches to provider `fn_id`.
+    pub fn insert(&mut self, op: OpId, fn_id: FnId) {
+        self.by_op.insert(op, fn_id);
+    }
+
+    /// The provider [`FnId`] bound to operation `op`, if the driver resolved one.
+    #[must_use]
+    fn lookup(&self, op: OpId) -> Option<FnId> {
+        self.by_op.get(&op).copied()
+    }
+}
+
 /// Emit a host object whose `main` boots the floor, runs a `-> Unit` `fn main`'s
 /// body for its effects, then exits `0` — the first source-driven stdout path.
 ///
 /// `body` is the lowered Floor IR of `main`'s block; `src` is its source text
 /// (literal values are recovered from spans); `intrinsics` identifies which
-/// callee `FnId`s are floor intrinsics. The synthesized `main` mirrors
+/// callee `FnId`s are floor intrinsics; `dispatch` resolves an *interface* op
+/// callee (`Log::info` → [`Resolution::Op`]) to the provider `FnId` the driver's
+/// compile-time tree-search bound it to. The synthesized `main` mirrors
 /// [`emit_object`]'s entry shape: it calls `ck_rt_boot` first (the F4 meta
 /// channel), walks the body emitting each effectful call, and reuses
 /// `ck_rt_exit_code` with `0` for the Unit result (a `-> Unit` main carries no
@@ -396,6 +437,7 @@ pub fn emit_fn_main_object(
     body: &floor_ir::Body,
     src: &str,
     intrinsics: &IntrinsicTargets,
+    dispatch: &OpDispatch,
 ) -> Result<Vec<u8>, CodegenError> {
     let isa = host_isa()?;
     let pointer = isa.pointer_type();
@@ -432,6 +474,7 @@ pub fn emit_fn_main_object(
             body,
             src,
             intrinsics,
+            dispatch,
             pointer,
         },
     )?;
@@ -454,6 +497,7 @@ struct UnitMainBody<'a> {
     body: &'a floor_ir::Body,
     src: &'a str,
     intrinsics: &'a IntrinsicTargets,
+    dispatch: &'a OpDispatch,
     pointer: Type,
 }
 
@@ -516,11 +560,18 @@ fn emit_effect(
     }
 }
 
-/// Lower a call to a floor-intrinsic fn: identify the callee as a resolved
+/// Lower a call to a floor-intrinsic fn: resolve the callee to a concrete
 /// intrinsic `FnId`, map its `(module, op)` to a floor symbol, lower the
 /// arguments to a flat value list, import the floor symbol with a signature read
 /// off those argument values, and emit the call. The call's intrinsic-ness comes
 /// entirely from the callee's registered identity — never from the call site.
+///
+/// The callee is resolved to its `FnId` two ways, converging on the same target
+/// map: a **concrete** provider call ([`Resolution::Item`]`(`[`ItemRef::Fn`]`)`,
+/// e.g. `StdoutLog::info`) names the `fn` directly; an **interface** call
+/// ([`Resolution::Op`], e.g. `Log::info`) is folded through the driver's
+/// compile-time `OpDispatch` to the provider `fn` the tree-search bound it to.
+/// From the resolved `FnId` on, both forms share one path.
 fn emit_intrinsic_call(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -529,8 +580,18 @@ fn emit_intrinsic_call(
     args: &[ExprId],
 ) -> Result<(), CodegenError> {
     let callee_node = inputs.body.expr(callee);
-    let ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) = callee_node.kind else {
-        return Err(CodegenError::Unsupported(callee_node.span));
+    let fn_id = match callee_node.kind {
+        // Concrete provider call: the `fn` is named directly.
+        ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) => fn_id,
+        // Interface call: the driver's compile-time dispatch picked the provider
+        // `fn` for this op (sole impl). A missing entry means the driver did not
+        // bind it (0 / 2+ providers) — that is a resolution error it already
+        // raised, so reaching codegen unbound is a defensive `Unsupported`.
+        ExprKind::Ref(Resolution::Op(op_id)) => inputs
+            .dispatch
+            .lookup(op_id)
+            .ok_or(CodegenError::Unsupported(callee_node.span))?,
+        _ => return Err(CodegenError::Unsupported(callee_node.span)),
     };
     let (module_name, op) = inputs
         .intrinsics

@@ -17,13 +17,16 @@
 use std::path::Path;
 
 use ck_diag::{Diagnostic, render as render_diag};
-use ck_hir::{Interner, ItemRef, ModuleId};
+use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
+use ck_lower::codegen::OpDispatch;
+use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{
-    FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ResolvedModule,
-    collect_project_effects, link_project, lower_body, resolve_module_bodies,
+    FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderEntry,
+    ProviderTable, ResolvedModule, collect_project_effects, collect_project_providers,
+    link_project, lower_body, resolve_module_bodies,
 };
-use ck_span::FileId;
+use ck_span::{FileId, Span};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
@@ -209,14 +212,33 @@ fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, 
         &mut interner,
     );
     let intrinsics = build_intrinsic_targets(loaded, &linked, &mut interner);
+    // The C2 provider table over the whole closure — `EffectId → [provider]`,
+    // each provider's op-name → implementing `fn`. The compile-time DI tree-search
+    // ([`build_op_dispatch`]) reads it to bind an interface op (`Log::info`) to its
+    // sole provider's `fn`. Built once; the closure was already front-end-gated, so
+    // its own E0502 (unknown provided effect) cannot fire here.
+    let providers = collect_project_providers(
+        loaded.module_files().map(|f| ModuleSource {
+            tree: &f.tree,
+            src: &f.src,
+        }),
+        &linked,
+        &effects.table,
+        &mut interner,
+    );
 
     for f in loaded.module_files() {
         if !f.path.starts_with(app_root) {
             continue;
         }
-        if let Some(bytes) =
-            try_emit_fn_main(f, &linked, &effects.table, &intrinsics, &mut interner)?
-        {
+        if let Some(bytes) = try_emit_fn_main(
+            f,
+            &linked,
+            &effects.table,
+            &intrinsics,
+            &providers.table,
+            &mut interner,
+        )? {
             return Ok(bytes);
         }
     }
@@ -235,6 +257,7 @@ fn try_emit_fn_main(
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     intrinsics: &ck_lower::codegen::IntrinsicTargets,
+    providers: &ProviderTable,
     interner: &mut Interner,
 ) -> Result<Option<Vec<u8>>, CompileError> {
     let Some(fn_decl) = find_fn_main(&f.tree, &f.src) else {
@@ -268,9 +291,124 @@ fn try_emit_fn_main(
     // whole-closure type-check is not run (the injected stdlib carries trapped
     // type-stage gaps, so type-checking it would not be clean).
     let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
-    ck_lower::codegen::emit_fn_main_object(&floor, &f.src, intrinsics)
+    // Compile-time DI: bind every interface op the body calls (`Log::info` →
+    // `Resolution::Op`) to its provider `fn` via the sole-impl tree-search. A
+    // 0 / 2+ provider count is a resolution error surfaced against this file
+    // before codegen; a clean dispatch feeds the same intrinsic-call lowering a
+    // concrete provider call already uses.
+    let (dispatch, dispatch_diags) = build_op_dispatch(&floor, providers, interner);
+    if !dispatch_diags.is_empty() {
+        return Err(CompileError::FrontEnd(render_all(
+            &dispatch_diags,
+            &f.path.display().to_string(),
+        )));
+    }
+    ck_lower::codegen::emit_fn_main_object(&floor, &f.src, intrinsics, &dispatch)
         .map(Some)
         .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")))
+}
+
+/// Build the **compile-time DI** dispatch for one body: every interface effect
+/// operation it calls (`Log::info` → [`Resolution::Op`]) bound to the provider
+/// `fn` that implements it, by the locked tree-search
+/// (`docs/effects.md#resolving-an-effect-to-a-provider`). Each distinct [`OpId`]
+/// the floor body references is resolved through its parent effect:
+///
+/// 1. `OpId → (EffectId, op-name)` via the interner's [`ck_hir::OpData`];
+/// 2. tree-search the C2 provider table for that `EffectId`:
+///    - **exactly one** provider implementing the op → use its `FnId`;
+///    - **zero** providers (or a sole provider not implementing the op) →
+///      **E0503**: the interface has no implementation in the build;
+///    - **two or more** providers → **E0504**: ambiguous, and config-based
+///      selection is not implemented yet (deferred), so it is an error for now.
+///
+/// Returns the `OpId → FnId` map (only the cleanly-resolved ops) and any
+/// resolution diagnostics. The map feeds codegen, which never picks a provider —
+/// the choice is made here, forced (one impl) or an error, never silently.
+fn build_op_dispatch(
+    floor: &floor_ir::Body,
+    providers: &ProviderTable,
+    interner: &Interner,
+) -> (OpDispatch, Vec<Diagnostic>) {
+    let mut dispatch = OpDispatch::new();
+    let mut diagnostics = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    for expr in floor.iter() {
+        let ExprKind::Ref(Resolution::Op(op_id)) = expr.kind else {
+            continue;
+        };
+        // Each distinct op resolves once — a repeated call site reuses the bind
+        // and never re-diagnoses.
+        if !seen.insert(op_id) {
+            continue;
+        }
+        let op_data = interner.op_data(op_id);
+        let effect = op_data.effect;
+        let op_name = op_data.name;
+        let candidates = providers.providers(effect);
+        let effect_name = interner.resolve(interner.effect_data(effect).name);
+        match candidates {
+            [] => diagnostics.push(no_provider(effect_name, op_name, expr.span, interner)),
+            [only] => match only.op(op_name) {
+                Some(fn_id) => dispatch.insert(op_id, fn_id),
+                None => diagnostics.push(no_provider(effect_name, op_name, expr.span, interner)),
+            },
+            many => diagnostics.push(ambiguous_providers(
+                effect_name,
+                op_name,
+                many,
+                expr.span,
+                interner,
+            )),
+        }
+    }
+
+    (dispatch, diagnostics)
+}
+
+/// Build **E0503**: an interface op (`Effect::op`) whose effect has no provider in
+/// the build closure (no `mod … provides Effect`, or its sole provider does not
+/// implement the op). The interface has no implementation to dispatch to.
+fn no_provider(effect: &str, op: Symbol, span: Span, interner: &Interner) -> Diagnostic {
+    let op = interner.resolve(op);
+    Diagnostic::error(
+        "E0503",
+        format!(
+            "effect `{effect}` has no provider — calling `{effect}::{op}` cannot \
+             resolve; add a `mod … provides {effect}` that implements `{op}`"
+        ),
+        span,
+    )
+}
+
+/// Build **E0504**: an interface op whose effect has two-or-more providers. Per
+/// the locked algorithm a tie is broken only by the environment's config, and
+/// config-based selection is not implemented yet, so an ambiguous interface call
+/// is a resolution error for now — name a concrete provider directly instead.
+fn ambiguous_providers(
+    effect: &str,
+    op: Symbol,
+    candidates: &[ProviderEntry],
+    span: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    let op = interner.resolve(op);
+    let names = candidates
+        .iter()
+        .map(|p| interner.resolve(p.name))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Diagnostic::error(
+        "E0504",
+        format!(
+            "effect `{effect}` has multiple providers ({names}) — calling the \
+             interface `{effect}::{op}` is ambiguous; config-based provider \
+             selection is not implemented yet, so name a concrete provider \
+             directly (e.g. one of: {names})"
+        ),
+        span,
+    )
 }
 
 /// Build the codegen-side intrinsic table over the whole closure: every
