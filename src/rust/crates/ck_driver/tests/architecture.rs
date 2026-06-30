@@ -51,8 +51,9 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     // The driver hosts the `ck check <path>` CLI: it runs the front-end
     // (lex/parse/syntax → ck_resolve + ck_hir) over a file and renders the
     // diagnostics. It also exposes the order-1 actor-spawn path (`app::run_actor`,
-    // exercised by the corpus tests) — hence the ck_rt edge. Running an actor's
-    // real body is the codegen path (lowering → Cranelift → run), not yet landed.
+    // exercised by the corpus tests) — hence the ck_rt edge. The F2 codegen path
+    // links the object `ck_lower` emits against the `ck_rt` static library into a
+    // runnable binary (`link::link_executable`) — hence the ck_lower edge.
     (
         "ck_driver",
         &[
@@ -61,6 +62,7 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_hir",
             "ck_lex",
             "ck_load",
+            "ck_lower",
             "ck_parser",
             "ck_resolve",
             "ck_rt",

@@ -21,6 +21,9 @@ ck_diag = { path = "../ck_diag" }
 ck_cktest = { path = "../ck_cktest" }
 # The `ck --interactive` REPL boots the runtime floor and spawns actors.
 ck_rt = { path = "../ck_rt" }
+# The codegen path: the driver links the object `ck_lower` emits (F2) against the
+# `ck_rt` static library into a runnable binary (`link::link_executable`).
+ck_lower = { path = "../ck_lower" }
 
 [lints]
 workspace = true

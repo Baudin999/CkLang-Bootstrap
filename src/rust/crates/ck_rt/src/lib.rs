@@ -1,5 +1,3 @@
-#![forbid(unsafe_code)]
-
 //! The runtime floor — order 1 of the floor-first cascade
 //! (`docs/impl/runtime/substrate-and-supervisor.md`).
 //!
@@ -13,6 +11,8 @@
 //! a safe arena stand-in (`unsafe_code` stays forbidden — decision 4 in
 //! `docs/impl/runtime/README.md`). Concurrency between user actors, supervision
 //! restart, and behavior evaluation over the lowered HIR are later orders.
+
+mod entry;
 
 use std::collections::BTreeSet;
 

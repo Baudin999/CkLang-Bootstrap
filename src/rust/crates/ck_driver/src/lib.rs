@@ -10,6 +10,7 @@
 //! container. See `docs/impl/runtime/README.md`.
 
 pub mod app;
+pub mod link;
 mod load;
 
 use std::path::{Path, PathBuf};

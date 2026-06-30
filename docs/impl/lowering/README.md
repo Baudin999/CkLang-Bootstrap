@@ -65,7 +65,7 @@ The two lowering-side foundation slices that ship from here:
 | Order | Slice | Spec | What it lands |
 |---|---|---|---|
 | **F1** ✅ | Floor IR scaffold | [F1-floor-ir-scaffold.md](F1-floor-ir-scaffold.md) | **Landed** ([`00-lowering.md`](00-lowering.md)): the Floor IR types; a stub `HIR → Floor IR` pass; the pass walks a literal-returning function and produces a Floor IR `Body` with the same root |
-| **F2** | Cranelift backend | [F2-cranelift-backend.md](F2-cranelift-backend.md) | Cranelift dependency; `Floor IR → Cranelift IR` for literal-returning functions; object emit; static link against a stub floor library; the resulting binary exits with the literal value |
+| **F2** ✅ | Cranelift backend | [F2-cranelift-backend.md](F2-cranelift-backend.md) | **Landed** ([`01-cranelift-emit.md`](01-cranelift-emit.md)): Cranelift dependency (0.132.x, pinned to Rust 1.93); `Floor IR → Cranelift IR` for literal / `+`-`-`-`*` bodies; object emit; the driver static-links it against the `ck_rt` floor library; the resulting binary exits with the program's value |
 
 Every later semantic slice (R2 bindings, R3 calls, R4 unhappy, R5 raise, …) extends both passes: each new HIR construct gets a Floor IR form and a Cranelift lowering. The pattern is established by F1–F2; each later slice is "one new node, one new lowering rule, one new gating fixture."
 

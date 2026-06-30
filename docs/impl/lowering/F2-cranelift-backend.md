@@ -4,10 +4,10 @@
 |---|---|
 | **Phase** | Foundation — lowering pipeline |
 | **Order** | 2 |
-| **Status** | ⬜ not started, design locked |
+| **Status** | ✅ landed |
 | **Depends on** | [F1 — Floor IR scaffold](F1-floor-ir-scaffold.md) |
 | **Front-end prerequisite** | F1 produces Floor IR for literal-returning function bodies |
-| **Landed-mechanics doc** | `01-cranelift-emit.md` (written when this slice lands) |
+| **Landed-mechanics doc** | [`01-cranelift-emit.md`](01-cranelift-emit.md) |
 
 The second lowering slice: take the Floor IR from F1 and produce a real binary via Cranelift. After F2, `ck` can compile a `.ck` file to a native executable; running it (F3's job) is the next slice. Part of the [lowering pipeline](README.md).
 
@@ -46,7 +46,11 @@ Nothing on the design. Cranelift is a stable dependency. The lowering pass for t
 - **No `--target` flag yet.** The driver hardcodes the host target. Cross-compilation is a follow-up once F4+ lands real meta-stream consumers (the host has to know how to deserialize what the target binary emits).
 - **Object format follows the host.** ELF on Linux, Mach-O on macOS, COFF on Windows — Cranelift handles all three. The host system linker assembles the final binary; no custom linker.
 
-## Open
+## Resolved at landing
 
-- **Entry point shape.** Does `ck_rt` provide a `_start` that wraps the user's `fn main()` (Rust-style runtime setup, then call user main), or does the lowering emit a real `main` that the system C runtime starts? The first is more controlled (we own the entry); the second is simpler (defer to the platform). Pick at landing time; both work for F2's trivial fixture.
-- **Per-function caching.** A function's Cranelift output is deterministic from its Floor IR + the target. Worth a content-addressed cache so unchanged functions don't re-emit. Skip for F2; revisit when build times start to matter.
+- **Entry point shape** — *the lowering emits a real `main`* (option two: defer to the platform C runtime). The Cranelift backend emits `main` (C ABI, returns `i32`); it computes the program's `Int` result and tail-calls the floor's `ck_rt_exit_code` export, which returns it as the process exit status. The floor is still genuinely linked into every binary (the emitted `main` imports `ck_rt_exit_code` from `libck_rt.a`), but `main` lives on the compiled side. This avoided a hard blocker for the alternative (ck_rt owning a `#[no_mangle] main`): the `lib` artifact is linked in-process by `ck_driver` / `ck_cktest`, whose test harnesses define their own `main`, so a floor-owned `main` symbol would collide at link time. The uniquely-named helper sidesteps the clash. As a bonus it keeps the FFI out of Rust entirely — the only `unsafe` is the export attribute on `ck_rt_exit_code` (see [`01-cranelift-emit.md`](01-cranelift-emit.md)). Later slices grow this helper from "translate the result" into "boot the supervisor, spawn `Main`, run to completion."
+- **Cranelift version** — pinned to the **0.132.0** line, not 0.133+. The 0.133 release raised its MSRV to Rust 1.94 (via `cranelift-assembler-x64` / `wasmtime-internal-core`), but the workspace is pinned to **1.93** in [`rust-toolchain.toml`](../../../src/rust/rust-toolchain.toml). 0.132.0 is the latest line that builds on 1.93. Cranelift stays *the* codegen target; only the patch line tracks the toolchain pin. Revisit when the workspace moves to 1.94+.
+
+## Still open (deferred)
+
+- **Per-function caching.** A function's Cranelift output is deterministic from its Floor IR + the target. Worth a content-addressed cache so unchanged functions don't re-emit. Skipped for F2; revisit when build times start to matter.
