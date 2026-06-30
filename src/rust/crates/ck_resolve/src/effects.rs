@@ -156,9 +156,9 @@ impl ProjectEffectTable {
 pub struct ProjectEffects {
     pub table: ProjectEffectTable,
     pub diagnostics: Vec<Diagnostic>,
-    /// Handles for the ambient `Assert` built-in. The runtime (`ck_eval`) reads
-    /// these to recognize `Assert::*` call sites without paying for stringly-
-    /// typed dispatch.
+    /// Handles for the ambient `Assert` built-in. The runtime (the codegen path)
+    /// reads these to recognize `Assert::*` call sites without paying for
+    /// stringly-typed dispatch.
     pub builtin_assert: BuiltinAssert,
 }
 
@@ -292,8 +292,8 @@ mod tests {
     #[test]
     fn assert_builtin_is_registered_with_three_operations() {
         // Empty closure: only the built-in survives. The handles in the result
-        // are how `ck_eval` recognizes `Assert::*` call sites at runtime
-        // (`docs/assert.md` — ambient, signature-invisible).
+        // are how the runtime (the codegen path) recognizes `Assert::*` call
+        // sites (`docs/assert.md` — ambient, signature-invisible).
         let mut interner = Interner::new();
         let modules: [ModuleSource; 0] = [];
         let out = collect_project_effects(modules, &mut interner);

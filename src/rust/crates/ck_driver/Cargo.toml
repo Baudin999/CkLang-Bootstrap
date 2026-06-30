@@ -21,9 +21,6 @@ ck_diag = { path = "../ck_diag" }
 ck_cktest = { path = "../ck_cktest" }
 # The `ck --interactive` REPL boots the runtime floor and spawns actors.
 ck_rt = { path = "../ck_rt" }
-# Order 2 (R1): the REPL's `run <test>` command evaluates a `test fn` body via
-# the tree-walker, so the driver pulls in ck_eval to drive the floor.
-ck_eval = { path = "../ck_eval" }
 
 [lints]
 workspace = true

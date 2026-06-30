@@ -1,13 +1,15 @@
-// Assertions — R1 (order 2 / executor-core) gating fixtures.
+// Assertions — assert-observation gating fixtures.
 //
 // Three top-level `test fn`s exercise the assert observation surface
 // (`docs/assert.md`): a passing soft assert, a failing soft assert (the
 // collect-all path: continues, fails the suite), and a failing
 // `Assert::guard` (the fatal path: abandons the body, raises
-// `AssertViolation`). The integration test
-// (`crates/ck_driver/tests/corpus.rs`) runs each via `ck run <name>` and
-// asserts the recorded `MetaStream` shape — `AssertEvaluated` + the
-// `TestStarted` / `TestPassed` / `TestFailed` triad — matches the spec.
+// `AssertViolation`). These are forward-looking fixtures: running a `test fn`
+// body — emitting the `AssertEvaluated` + `TestStarted` / `TestPassed` /
+// `TestFailed` triad onto the `MetaStream` — is the job of the codegen path
+// (lowering → Cranelift → run), which has not landed. Today they front-end
+// clean and the integration test (`crates/ck_driver/tests/corpus.rs`) asserts
+// only the order-1 lifecycle of `actor Main`.
 //
 // `actor Main` is empty: the corpus convention is that every app has a Main
 // (so `ck` always has something to spawn), but the assertions live in the

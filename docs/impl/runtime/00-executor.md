@@ -8,8 +8,11 @@
 > path, harness trap reconciliation, fixture corpus) is preserved — those
 > were locked at the test-suite layer and survive the engine swap. The
 > ENGINE this doc describes (`ck_eval` crate, `run_test_body` walker,
-> in-process `ActorCtx::emit` channel, REPL `run <test>` command) is
-> being removed.
+> in-process `ActorCtx::emit` channel, REPL `run <test>` command) **has now
+> been removed** (2026-06-30): the `ck_eval` crate is deleted and the driver
+> carries no in-process evaluator, leaving a single execution path
+> (lowering → Cranelift → run). This doc is kept only as a record of the
+> retired mechanics.
 >
 > The replacement is described across [F1–F4](README.md#foundation--pipeline-scaffolding-orders-14)
 > (lowering + container + meta-stream wire) plus the new

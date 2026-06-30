@@ -65,8 +65,8 @@ pub struct ResolvedBody {
 ///
 /// `bodies` is the dense, walk-order arena of [`ResolvedBody`]s; `bodies_by_fn`
 /// maps the [`FnId`] of every top-level `fn` / `test fn` to its index in that
-/// arena, so the runtime (`ck_eval`) can find the resolved body for a fn it
-/// looked up by symbol. The map covers top-level fns only — actor slot
+/// arena, so the runtime (the codegen path) can find the resolved body for a fn
+/// it looked up by symbol. The map covers top-level fns only — actor slot
 /// bodies, effect-test-block bodies, and `const` initializers are reached via
 /// their own structural traversals; tracking those here would duplicate state
 /// the resolver already maintains.

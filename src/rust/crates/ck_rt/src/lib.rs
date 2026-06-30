@@ -250,19 +250,20 @@ impl ActorCtx<'_> {
     }
 
     /// Record one observation on the actor's meta substrate. The behavior layer
-    /// (`ck_eval`) calls this for `AssertEvaluated` / `TestStarted` / `TestPassed`
-    /// / `TestFailed` — the order-2 event set defined in
-    /// `docs/meta-substrate.md`. Lifecycle events (`ActorSpawned` /
-    /// `ActorDespawned`) are emitted by the floor itself, not by behaviors, so
-    /// nothing routes them through here.
+    /// (the codegen path: lowering → Cranelift → run) will call this for
+    /// `AssertEvaluated` / `TestStarted` / `TestPassed` / `TestFailed` — the
+    /// event set defined in `docs/meta-substrate.md`. Lifecycle events
+    /// (`ActorSpawned` / `ActorDespawned`) are emitted by the floor itself, not
+    /// by behaviors, so nothing routes them through here.
     pub fn emit(&mut self, event: MetaEvent) {
         self.meta.emit(event);
     }
 }
 
-/// What an actor does when it runs. Order 1 ran it to completion as a Rust
-/// closure; order 2 makes this evaluate a `test fn` body over the lowered HIR
-/// (the closure is built by `ck_eval::run_body`).
+/// What an actor does when it runs. Order 1 runs it to completion as a Rust
+/// closure; once the codegen path (lowering → Cranelift → run) lands, the
+/// closure is the compiled actor body, which emits its observations through the
+/// [`ActorCtx`].
 pub type Behavior = Box<dyn for<'a> FnOnce(&mut ActorCtx<'a>)>;
 
 /// The runtime floor: the root supervisor, the single-carrier event loop, the
