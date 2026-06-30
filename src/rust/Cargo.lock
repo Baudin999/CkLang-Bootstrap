@@ -382,6 +382,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ck_lower"
+version = "0.0.0"
+dependencies = [
+ "ck_hir",
+ "ck_span",
+ "ck_types",
+]
+
+[[package]]
 name = "ck_parser"
 version = "0.0.0"
 dependencies = [

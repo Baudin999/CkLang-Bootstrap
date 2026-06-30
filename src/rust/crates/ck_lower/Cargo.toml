@@ -1,0 +1,23 @@
+[package]
+name = "ck_lower"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ck_span = { path = "../ck_span" }
+ck_hir = { path = "../ck_hir" }
+ck_types = { path = "../ck_types" }
+
+# Test-only: the lowering goldens build a typed HIR body by hand (the same
+# by-hand `BodyBuilder` style `ck_hir`'s own unit tests use) and assert the
+# Floor IR projection. Dev-deps don't appear in the architectural R1 graph.
+[dev-dependencies]
+ck_span = { path = "../ck_span" }
+ck_hir = { path = "../ck_hir" }
+ck_types = { path = "../ck_types" }
+
+[lints]
+workspace = true

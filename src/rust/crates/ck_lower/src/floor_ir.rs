@@ -1,0 +1,219 @@
+//! The **Floor IR** — the "how it lowers" owned tree, one stage past the HIR.
+//!
+//! CST = what we wrote; [HIR](ck_hir) = how it resolves; **Floor IR** = how it
+//! lowers; Cranelift IR = how it runs. Each tree has a stable consumer. At F1
+//! the Floor IR is deliberately *near-identical* to the HIR: the recursive
+//! [`crate::lower_body`] walk is an identity projection (`Lit → Lit`,
+//! `Block → Block`, …). The separate IR earns its keep in later slices, which
+//! add the desugarings the floor has no primitive for (defer-wrapping, match
+//! decision trees, closure capture, monomorphization) — none of which exist
+//! yet.
+//!
+//! PROJECTION INVARIANT (mirrors the HIR's): every Floor IR node carries the
+//! source [`Span`] of the HIR node it lowered from, so a downstream type error,
+//! panic, or failed assert still points back at real source. A node synthesized
+//! by a later desugaring inherits the span of its nearest source ancestor.
+//!
+//! The leaf payload enums ([`Lit`], [`BinOp`], [`UnOp`], [`Resolution`]) are
+//! shared vocabulary, re-exported from [`ck_hir`] rather than re-declared — they
+//! carry no lowering decision, so duplicating them would only invite drift. The
+//! *tree shape* ([`Expr`] / [`Stmt`] / [`Body`] and their own [`ExprId`]) is
+//! Floor IR's own, keeping the two trees structurally independent.
+
+use std::collections::HashMap;
+
+use ck_span::Span;
+use ck_types::Ty;
+
+use ck_hir::LocalId;
+pub use ck_hir::{BinOp, Lit, Resolution, UnOp};
+
+/// A node in one Floor IR body's expression arena. Scoped to that [`Body`];
+/// never compared across bodies. Distinct from [`ck_hir::ExprId`] — the two
+/// trees own independent arenas, so a Floor IR id is keyed only against Floor
+/// IR side-tables.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct ExprId(pub u32);
+
+/// One lowered Floor IR expression node: its [`ExprKind`] and its source
+/// [`Span`] (the projection — never absent).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Expr {
+    pub kind: ExprKind,
+    pub span: Span,
+}
+
+/// The shape of a lowered Floor IR expression. At F1 the represented forms are
+/// exactly the HIR front-end frame (literals, references, calls, binary / unary
+/// operators, blocks); every other HIR form lowers to [`ExprKind::Unsupported`],
+/// which keeps the tree total and spanned while a later slice grows the real
+/// node.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ExprKind {
+    /// A literal; its value is read from the node's span (as in the HIR).
+    Lit(Lit),
+    /// A resolved value reference, carrying the resolver's outcome unchanged.
+    Ref(Resolution),
+    /// `callee(args…)`.
+    Call {
+        /// The expression being called.
+        callee: ExprId,
+        /// The argument expressions, in order.
+        args: Vec<ExprId>,
+    },
+    /// `lhs op rhs` — an arithmetic / comparison / type-algebra binary operator.
+    BinaryOp {
+        /// The operator.
+        op: BinOp,
+        /// Left operand.
+        lhs: ExprId,
+        /// Right operand.
+        rhs: ExprId,
+    },
+    /// `op operand` — a prefix unary operator.
+    UnaryOp {
+        /// The operator.
+        op: UnOp,
+        /// The operand.
+        operand: ExprId,
+    },
+    /// A `{ … }` block: zero or more statements then an optional trailing
+    /// (value) expression.
+    Block {
+        /// The block's statements, in order.
+        stmts: Vec<Stmt>,
+        /// The trailing value expression, if any.
+        tail: Option<ExprId>,
+    },
+    /// A HIR form not yet lowered by this slice's frame. Still spanned, so the
+    /// projection holds and nothing is silently dropped; a later slice replaces
+    /// it with the real desugaring.
+    Unsupported,
+}
+
+/// One statement inside a Floor IR [`ExprKind::Block`]. Statements are not
+/// arena-indexed — only expressions carry an [`ExprId`] and a side-table entry;
+/// a statement refers to its expressions by id. Mirrors [`ck_hir::Stmt`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Stmt {
+    pub kind: StmtKind,
+    pub span: Span,
+}
+
+/// The shape of a Floor IR block statement. The F1 frame mirrors the HIR's
+/// `let` / expression / `return` statements; the HIR's `catch` (a raise-handler,
+/// a later desugaring target) lowers to [`StmtKind::Unsupported`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum StmtKind {
+    /// `let <binder> = <value>;`. `binder` is the resolved [`LocalId`] of a
+    /// simple identifier pattern, or `None` for a compound pattern not yet
+    /// lowered.
+    Let {
+        /// The bound local, if the pattern is a simple identifier.
+        binder: Option<LocalId>,
+        /// The initializer expression.
+        value: ExprId,
+    },
+    /// `<expr>;` — an expression evaluated for effect; its value is discarded.
+    Expr(ExprId),
+    /// `return <expr>?;` — an explicit return, or the bare `return;` shorthand
+    /// (`None`).
+    Return(Option<ExprId>),
+    /// A HIR statement form not yet lowered by this slice's frame (today: the
+    /// raise-handling `catch`). Still spanned; a later slice replaces it.
+    Unsupported,
+}
+
+/// One lowered Floor IR body — a function body or a `const` initializer.
+/// Expressions live in a flat arena indexed by [`ExprId`]; `root` is the top
+/// expression. Per-node info lives in side-tables, mirroring the
+/// [`ck_types::TypeckResults`] pattern: the **source span** rides on each
+/// [`Expr`] / [`Stmt`] node (the projection invariant), and the **computed
+/// type** lives in the `types` map keyed by [`ExprId`]. The arena stays
+/// immutable after lowering; downstream passes (F2's Cranelift emit) read the
+/// side-tables.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Body {
+    exprs: Vec<Expr>,
+    root: ExprId,
+    types: HashMap<ExprId, Ty>,
+}
+
+impl Body {
+    /// The expression node behind an [`ExprId`].
+    ///
+    /// # Panics
+    /// Panics if `id` was not allocated for this body.
+    #[must_use]
+    pub fn expr(&self, id: ExprId) -> &Expr {
+        &self.exprs[id.0 as usize]
+    }
+
+    /// The body's top (root) expression.
+    #[must_use]
+    pub const fn root(&self) -> ExprId {
+        self.root
+    }
+
+    /// The computed type recorded for `id`, if any. In the real pipeline the
+    /// input [`ck_types::TypeckResults`] is total over the HIR arena, so every
+    /// lowered node carries a type; a `None` means the source side-table had no
+    /// entry for the HIR node this one lowered from.
+    #[must_use]
+    pub fn type_of(&self, id: ExprId) -> Option<&Ty> {
+        self.types.get(&id)
+    }
+
+    /// Every expression node in allocation order — for walking the whole body
+    /// and for asserting the projection (every node carries a real span).
+    pub fn iter(&self) -> impl Iterator<Item = &Expr> {
+        self.exprs.iter()
+    }
+}
+
+/// Builds a [`Body`]'s expression arena and type side-table during lowering:
+/// allocate child nodes first, then their parent, record each node's computed
+/// type, then [`finish`](BodyBuilder::finish) with the root. Mirrors
+/// [`ck_hir::BodyBuilder`].
+#[derive(Debug, Default)]
+pub struct BodyBuilder {
+    exprs: Vec<Expr>,
+    types: HashMap<ExprId, Ty>,
+}
+
+impl BodyBuilder {
+    /// A fresh, empty builder.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Allocate an expression node, returning its [`ExprId`].
+    ///
+    /// # Panics
+    /// Panics if the expression id space is exhausted (more than `u32::MAX`).
+    #[must_use]
+    pub fn alloc(&mut self, kind: ExprKind, span: Span) -> ExprId {
+        let id = ExprId(
+            u32::try_from(self.exprs.len()).expect("ck_lower: ExprId space exhausted (> u32::MAX)"),
+        );
+        self.exprs.push(Expr { kind, span });
+        id
+    }
+
+    /// Record the computed type of an already-allocated node into the body's
+    /// type side-table. No-op-safe to call once per node during the walk.
+    pub fn record_type(&mut self, id: ExprId, ty: Ty) {
+        self.types.insert(id, ty);
+    }
+
+    /// Finish the body with `root` as its top expression.
+    #[must_use]
+    pub fn finish(self, root: ExprId) -> Body {
+        Body {
+            exprs: self.exprs,
+            root,
+            types: self.types,
+        }
+    }
+}

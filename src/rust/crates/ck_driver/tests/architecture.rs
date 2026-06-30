@@ -83,6 +83,12 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
         "ck_load",
         &["ck_diag", "ck_lex", "ck_parser", "ck_span", "ck_syntax"],
     ),
+    // The lowering crate (slice F1): the Floor IR scaffold + the near-identity
+    // `HIR → Floor IR` pass. It consumes the typed HIR (`ck_hir` tree +
+    // `ck_types::TypeckResults`) and produces a fresh owned Floor IR tree; it
+    // carries source spans (`ck_span`) node-for-node. No Cranelift yet — F2
+    // takes the Floor IR and emits a binary. See docs/impl/lowering/.
+    ("ck_lower", &["ck_hir", "ck_span", "ck_types"]),
     ("ck_parser", &["ck_diag", "ck_lex", "ck_span", "ck_syntax"]),
     (
         "ck_playground",

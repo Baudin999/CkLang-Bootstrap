@@ -4,7 +4,7 @@
 |---|---|
 | **Phase** | Foundation — lowering pipeline |
 | **Order** | 1 |
-| **Status** | ⬜ not started, design locked |
+| **Status** | ✅ landed — `ck_lower` crate, `floor_ir` types + `lower_body`, two goldens (see [`00-lowering.md`](00-lowering.md)) |
 | **Depends on** | — (first lowering slice) |
 | **Front-end prerequisite** | N6 (HIR body lowering, landed) + TY2 (synthesis-only typing, landed); R1 quality gate (architecture rules) |
 | **Landed-mechanics doc** | `00-lowering.md` (written when this slice lands) |
