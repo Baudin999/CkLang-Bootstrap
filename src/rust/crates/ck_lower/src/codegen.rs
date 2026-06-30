@@ -37,6 +37,12 @@ use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, UnOp};
 /// by `ck_rt`'s static library (`ck_rt::entry::ck_rt_exit_code`); imported here.
 const EXIT_SYMBOL: &str = "ck_rt_exit_code";
 
+/// The floor boot hook the emitted `main` calls before the program body (slice
+/// F4): it emits the stub `TestStarted` so the meta channel is provably alive.
+/// Defined by `ck_rt`'s static library (`ck_rt::entry::ck_rt_boot`); imported
+/// here and resolved against `libck_rt.a` at link time, like [`EXIT_SYMBOL`].
+const BOOT_SYMBOL: &str = "ck_rt_boot";
+
 /// A failure to lower a [`floor_ir::Body`] to a host object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodegenError {
@@ -83,6 +89,12 @@ pub fn emit_object(body: &floor_ir::Body, src: &str) -> Result<Vec<u8>, CodegenE
         .declare_function(EXIT_SYMBOL, Linkage::Import, &exit_sig)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
 
+    // `void ck_rt_boot(void)` — the floor's boot hook, no params, no returns.
+    let boot_sig = module.make_signature();
+    let boot_id = module
+        .declare_function(BOOT_SYMBOL, Linkage::Import, &boot_sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+
     let mut main_sig = module.make_signature();
     main_sig.returns.push(AbiParam::new(types::I32));
     let main_id = module
@@ -92,7 +104,14 @@ pub fn emit_object(body: &floor_ir::Body, src: &str) -> Result<Vec<u8>, CodegenE
     let mut ctx = module.make_context();
     ctx.func.signature = main_sig;
     let mut fb_ctx = FunctionBuilderContext::new();
-    build_main(&mut module, &mut ctx, &mut fb_ctx, exit_id, body, src)?;
+    build_main(
+        &mut module,
+        &mut ctx,
+        &mut fb_ctx,
+        (boot_id, exit_id),
+        body,
+        src,
+    )?;
     module
         .define_function(main_id, &mut ctx)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
@@ -121,20 +140,27 @@ fn host_isa() -> Result<OwnedTargetIsa, CodegenError> {
         .map_err(|e| CodegenError::Backend(e.to_string()))
 }
 
-/// Emit the body of `main`: compute the program's `Int` result, hand it to the
-/// floor's `ck_rt_exit_code`, and return that exit status.
+/// Emit the body of `main`: call the floor's `ck_rt_boot` (the F4 stub meta
+/// emit), compute the program's `Int` result, hand it to the floor's
+/// `ck_rt_exit_code`, and return that exit status. `floor_ids` is
+/// `(boot_id, exit_id)` — the two imported floor symbols.
 fn build_main(
     module: &mut ObjectModule,
     ctx: &mut Context,
     fb_ctx: &mut FunctionBuilderContext,
-    exit_id: cranelift_module::FuncId,
+    floor_ids: (cranelift_module::FuncId, cranelift_module::FuncId),
     body: &floor_ir::Body,
     src: &str,
 ) -> Result<(), CodegenError> {
+    let (boot_id, exit_id) = floor_ids;
     let mut fb = FunctionBuilder::new(&mut ctx.func, fb_ctx);
     let entry = fb.create_block();
     fb.switch_to_block(entry);
     fb.seal_block(entry);
+
+    // Boot hook first: the meta channel is alive before the program body runs.
+    let boot_ref = module.declare_func_in_func(boot_id, fb.func);
+    fb.ins().call(boot_ref, &[]);
 
     let result = emit_value(&mut fb, body, src, body.root())?;
     let exit_ref = module.declare_func_in_func(exit_id, fb.func);

@@ -103,12 +103,21 @@ pub fn ensure(name: &str, work: &Path) -> Result<Attach, ContainerError> {
 /// its stdout/stderr to the host terminal, and return its exit code (128 if it
 /// was killed by a signal and reports no code).
 ///
+/// The exec sets `CK_META_STREAM=/work/meta.stream` (slice F4): the floor linked
+/// into the binary appends its meta events to that file, which the host reads
+/// back through the same bind-mount ([`crate::meta`]).
+///
 /// # Errors
 /// [`ContainerError`] if `docker` cannot be spawned. A non-zero *program* exit
 /// is **not** an error — it is the returned code (the program's value).
 pub fn exec(name: &str, bin: &str) -> Result<i32, ContainerError> {
+    let meta_env = format!(
+        "{}=/work/{}",
+        ck_rt::META_STREAM_ENV,
+        crate::meta::META_STREAM_FILE
+    );
     let status = Command::new("docker")
-        .args(["exec", name, &format!("/work/{bin}")])
+        .args(["exec", "-e", &meta_env, name, &format!("/work/{bin}")])
         .stdin(Stdio::null())
         .status()
         .map_err(ContainerError::DockerNotFound)?;

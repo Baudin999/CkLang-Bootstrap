@@ -12,7 +12,11 @@
 //! `docs/impl/runtime/README.md`). Concurrency between user actors, supervision
 //! restart, and behavior evaluation over the lowered HIR are later orders.
 
+mod emit;
 mod entry;
+pub mod wire;
+
+pub use emit::{BOOT_HOLD_ENV, META_STREAM_ENV, emit_meta_event};
 
 use std::collections::BTreeSet;
 

@@ -4,7 +4,7 @@
 |---|---|
 | **Phase** | Foundation — execution + floor |
 | **Order** | 4 |
-| **Status** | ⬜ not started, design locked |
+| **Status** | ✅ landed |
 | **Depends on** | [F3 — Container scaffold](F3-container-scaffold.md) (bind-mount this slice writes to) |
 | **Front-end prerequisite** | — |
 | **Landed-mechanics doc** | `03-meta-wire.md` (written when this slice lands) |

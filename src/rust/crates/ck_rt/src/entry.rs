@@ -34,3 +34,22 @@
 pub extern "C" fn ck_rt_exit_code(value: i64) -> i32 {
     i32::try_from(value & 0xff).unwrap_or(0)
 }
+
+/// The boot hook the compiled `main` calls *before* the program body (slice F4).
+///
+/// It emits exactly one stub `TestStarted` through the floor's
+/// [`crate::emit_meta_event`] primitive — proving the meta channel is alive end
+/// to end — then runs the env-gated streaming hold. The stub values are the
+/// universal root [`crate::ActorId`]`(0)` and the test name `"main"`; real emit
+/// call sites (`ActorSpawned`, `AssertEvaluated`, …) grow with later slices.
+///
+/// Like [`ck_rt_exit_code`], the export name is unique, so linking the floor's
+/// rlib into the in-process test harnesses never clashes with their own `main`.
+#[unsafe(no_mangle)]
+pub extern "C" fn ck_rt_boot() {
+    crate::emit_meta_event(&crate::MetaEvent::TestStarted {
+        actor: crate::ActorId(0),
+        test_name: "main".to_owned(),
+    });
+    crate::emit::hold_for_streaming_proof();
+}

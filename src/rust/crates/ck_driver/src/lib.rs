@@ -19,6 +19,7 @@ pub mod compile;
 pub mod container;
 pub mod link;
 mod load;
+pub mod meta;
 pub mod run;
 
 use std::path::{Path, PathBuf};
