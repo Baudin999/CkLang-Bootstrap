@@ -39,6 +39,13 @@ pub enum RunError {
     Container(container::ContainerError),
     /// The session work directory could not be created.
     Io(std::io::Error),
+    /// A run path (the app directory or the stdlib root) could not be resolved
+    /// to a canonical filesystem path — it likely does not exist. Carries the
+    /// offending path so the message can name it.
+    PathResolve {
+        path: PathBuf,
+        source: std::io::Error,
+    },
     /// `libck_rt.a` was not found next to the `ck` executable.
     NoFloorLib,
 }
@@ -50,6 +57,9 @@ impl std::fmt::Display for RunError {
             Self::Link(e) => write!(f, "ck: {e}"),
             Self::Container(e) => write!(f, "ck: {e}"),
             Self::Io(e) => write!(f, "ck: could not create the work directory: {e}"),
+            Self::PathResolve { path, source } => {
+                write!(f, "ck: could not resolve `{}`: {source}", path.display())
+            }
             Self::NoFloorLib => write!(
                 f,
                 "ck: the floor library `libck_rt.a` was not found next to `ck` — build `ck_rt` first"
@@ -68,11 +78,61 @@ impl std::error::Error for RunError {}
 /// [`RunOutcome::exit_code`], not as an error.
 pub fn run_file(path: &Path, container_name: &str) -> Result<RunOutcome, RunError> {
     let object = compile::compile_main_object(path).map_err(RunError::Compile)?;
+    link_and_run(&object, binary_name_for(path), container_name)
+}
+
+/// Compile, link, and run the **project closure** rooted at directory `dir`
+/// (app + injected `stdlib_root`, **L6**) inside `container_name`, starting that
+/// container if it is not already up. The app's entry `actor` is auto-spawned
+/// at boot (order-5a); its spawn body is not executed this slice, so a program
+/// that logs prints nothing yet — only its lifecycle reaches the meta stream.
+///
+/// Both `dir` and `stdlib_root` are **canonicalized** first: the loader stores
+/// each module under a path joined onto its (lexically-normalized) root, while
+/// the closure cascade filters app-owned files by `starts_with(app_root)` — so a
+/// user-supplied *relative* path (the normal `ck run tests/corpus/helloWorld`
+/// invocation), or one with `.`/`..`/a trailing slash, must be resolved to the
+/// same canonical form on both sides or the filter matches nothing and no entry
+/// actor is found. Canonicalizing at this boundary makes the run path robust to
+/// any spelling of the same directory.
+///
+/// # Errors
+/// [`RunError::PathResolve`] if `dir` or `stdlib_root` cannot be canonicalized
+/// (most often: it does not exist); otherwise [`RunError`] if any stage fails. A
+/// non-zero *program* exit is reported in [`RunOutcome::exit_code`], not as an
+/// error.
+pub fn run_project(
+    dir: &Path,
+    stdlib_root: &Path,
+    container_name: &str,
+) -> Result<RunOutcome, RunError> {
+    let dir = canonicalize(dir)?;
+    let stdlib_root = canonicalize(stdlib_root)?;
+    let object = compile::compile_project_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
+    link_and_run(&object, binary_name_for(&dir), container_name)
+}
+
+/// Resolve `path` to its canonical, absolute form, mapping the failure to
+/// [`RunError::PathResolve`] with the offending path attached.
+fn canonicalize(path: &Path) -> Result<PathBuf, RunError> {
+    std::fs::canonicalize(path).map_err(|source| RunError::PathResolve {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+/// Link `object` into `container_name`'s bind-mount as `binary_name`, ensure the
+/// container is up, exec the binary, and return the outcome. The shared tail of
+/// [`run_file`] and [`run_project`] — only the object's *source* differs.
+fn link_and_run(
+    object: &[u8],
+    binary_name: String,
+    container_name: &str,
+) -> Result<RunOutcome, RunError> {
     let work_dir = work_dir_for(container_name);
     std::fs::create_dir_all(&work_dir).map_err(RunError::Io)?;
-    let binary_name = binary_name_for(path);
     let floor = link::find_floor_lib().ok_or(RunError::NoFloorLib)?;
-    link::link_executable_at(&object, &floor, &work_dir, &binary_name).map_err(RunError::Link)?;
+    link::link_executable_at(object, &floor, &work_dir, &binary_name).map_err(RunError::Link)?;
 
     let attach = container::ensure(container_name, &work_dir).map_err(RunError::Container)?;
     let exit_code = container::exec(container_name, &binary_name).map_err(RunError::Container)?;

@@ -18,6 +18,7 @@ use std::path::Path;
 
 use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::{Interner, ItemRef, ModuleId};
+use ck_load::LoadedProject;
 use ck_resolve::{
     FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ResolvedModule,
     collect_project_effects, link_project, lower_body, resolve_module_bodies,
@@ -136,6 +137,70 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
         &tables,
         &mut interner,
     )
+}
+
+/// Compile a multi-module **project closure** rooted at `app_root` (app +
+/// injected `stdlib_root`, **L6**) to the entry actor's object bytes.
+///
+/// Where [`compile_main_object`] resolves one `.ck` in isolation, this routes
+/// the run path through the same closure cascade the corpus `trap.md` harness
+/// uses ([`crate::load::closure_load`]): `ck_load::load_project` → N2 effects +
+/// link + N3 bodies over the merged closure, so cross-module refs (a stdlib
+/// `Log` effect, a sibling module's surface) bind. A clean closure then emits
+/// the app's entry `actor` via the order-5a [`emit_actor_object`] path — the
+/// boot supervisor spawns it with a trivial behavior. The spawn body is **not**
+/// executed (behavior execution + effect dispatch are later slices), so a
+/// program that logs still prints nothing here.
+///
+/// [`emit_actor_object`]: ck_lower::codegen::emit_actor_object
+///
+/// # Errors
+/// [`CompileError::FrontEnd`] if any app-owned module raises a front-end
+/// diagnostic; [`CompileError::NoMain`] if no app module declares an `actor`;
+/// [`CompileError::Codegen`] if the actor entry fails to assemble.
+pub fn compile_project_object(
+    app_root: &Path,
+    stdlib_root: &Path,
+) -> Result<Vec<u8>, CompileError> {
+    let crate::load::ClosureLoad {
+        loaded,
+        diagnostics,
+    } = crate::load::closure_load(app_root, stdlib_root);
+    if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
+        return Err(CompileError::FrontEnd(rendered));
+    }
+    let actor = first_app_actor(&loaded, app_root).ok_or_else(|| {
+        CompileError::NoMain(format!(
+            "ck: no `actor` declared in the app at `{}` to run",
+            app_root.display()
+        ))
+    })?;
+    ck_lower::codegen::emit_actor_object(&actor)
+        .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")))
+}
+
+/// Render every app-owned closure diagnostic against its own source path, or
+/// `None` if the closure is clean. Each file's spans index its own text, so the
+/// path is the render key per file (not one shared file name).
+fn render_closure_diagnostics(files: &[crate::load::FileDiagnostics]) -> Option<String> {
+    let mut out = String::new();
+    for file in files {
+        let path = file.path.display().to_string();
+        for diag in &file.diagnostics {
+            out.push_str(&render_diag(diag, &path));
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The first `actor` declared in an **app-owned** module of the loaded closure
+/// (the injected stdlib's own modules are skipped — the entry is the app's).
+/// Files iterate in `FileId` order, so this is deterministic.
+fn first_app_actor(loaded: &LoadedProject, app_root: &Path) -> Option<String> {
+    loaded
+        .module_files()
+        .filter(|f| f.path.starts_with(app_root))
+        .find_map(|f| first_actor_name(&f.tree, &f.src))
 }
 
 /// Resolve the single module's bodies against its merged scope.

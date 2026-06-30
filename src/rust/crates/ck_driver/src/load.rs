@@ -158,9 +158,27 @@ pub(crate) struct FileDiagnostics {
     pub(crate) diagnostics: Vec<Diagnostic>,
 }
 
+/// The whole front-end run over a project closure: the [`LoadedProject`] (so a
+/// caller can also locate the entry actor) paired with the per-file diagnostics
+/// for every **app-owned** module file. Produced by [`closure_load`]; the
+/// `trap.md` harness keeps only [`diagnostics`](Self::diagnostics), the run path
+/// reads both.
+pub(crate) struct ClosureLoad {
+    /// Every parsed file of the closure (app + injected stdlib + deps).
+    pub(crate) loaded: LoadedProject,
+    /// The app-owned diagnostics, grouped per file (a clean file is omitted).
+    pub(crate) diagnostics: Vec<FileDiagnostics>,
+}
+
+/// The diagnostics-only projection of [`closure_load`] — the form the corpus
+/// `trap.md` harness reconciles. See [`closure_load`] for the full contract.
+pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<FileDiagnostics> {
+    closure_load(app_root, stdlib_root).diagnostics
+}
+
 /// Run the whole front-end over the project closure rooted at `app_root`, with
-/// the `stdlib_root` unit injected (**L6**), and return the diagnostics for
-/// every **app-owned** module file, attributed to that file.
+/// the `stdlib_root` unit injected (**L6**), returning the [`LoadedProject`] and
+/// the diagnostics for every **app-owned** module file, attributed to that file.
 ///
 /// This is the closure form of [`front_end`]: rather than resolving one `.ck`
 /// in isolation (where every cross-module floor ref and every `.ckh`-declared
@@ -175,7 +193,7 @@ pub(crate) struct FileDiagnostics {
 /// Body resolution runs only for app-owned impl modules; link / effect / loader
 /// diagnostics are kept when their span lands in an app-owned file. The result
 /// is sorted by path for a deterministic sweep.
-pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<FileDiagnostics> {
+pub(crate) fn closure_load(app_root: &Path, stdlib_root: &Path) -> ClosureLoad {
     let fs = DiskFs::new();
     let loaded = load_project(&fs, app_root, Some(stdlib_root));
     let mut interner = Interner::new();
@@ -215,7 +233,11 @@ pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<Fi
         &effects.table,
         &mut interner,
     ));
-    group_app_diagnostics(&loaded, app_root, diags)
+    let diagnostics = group_app_diagnostics(&loaded, app_root, diags);
+    ClosureLoad {
+        loaded,
+        diagnostics,
+    }
 }
 
 /// Re-derive parse diagnostics for each **app-owned** module file under its own

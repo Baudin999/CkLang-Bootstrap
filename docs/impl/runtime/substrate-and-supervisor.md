@@ -47,6 +47,22 @@ This order ships in two slices:
   `ActorDespawned { Normal }` through F4's file wire, then exits 0. The spawn
   body is **not** evaluated (behavior evaluation is a later order). The
   as-built mechanics are recorded in [04-the-floor.md](04-the-floor.md).
+  - **Closure-routed run (landed).** `ck run <dir>` treats a *directory* as a
+    project closure (app + injected stdlib, **L6**) rather than one file: it
+    loads through `ck_load::load_project` and runs the same cross-module
+    front-end cascade the corpus `trap.md` harness uses
+    (`ck_driver::compile::compile_project_object`), so a stdlib effect such as
+    `Log` resolves across modules. A clean closure then emits the **app's**
+    entry `actor` (the stdlib's own actors are skipped) through the identical
+    `emit_actor_object` path above. The stdlib root resolves from `--stdlib
+    <path>`, else `$CK_STDLIB`, else the repo `tests/corpus/stdlib` located
+    beside the `ck` executable (a bootstrap default; real stdlib packaging is a
+    later concern). `ck run <file>.ck` is unchanged — the single-file `main` and
+    single-file actor paths still apply. The spawn body is still not executed,
+    so a program that logs (e.g. `helloWorld`) prints nothing yet; the
+    "hello, world" line lands when behavior execution + effect dispatch + the
+    native leaf land. Gated by `ck_driver/tests/closure_run.rs`
+    (`closure_actor_lifecycle`, `hello_world_runs_main_lifecycle_through_the_closure`).
 - **5b (next)** — **arena-reclaim accounting + `RuntimeState` flush + the
   two-actor fixture**: the real per-actor arena footprint and whole-arena free on
   stop, the `RuntimeState` (live set + high-water) flushed to the meta-stream

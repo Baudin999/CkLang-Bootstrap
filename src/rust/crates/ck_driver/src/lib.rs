@@ -5,8 +5,13 @@
 //! Dispatches three commands:
 //! - `ck check <path>` — run the single-file front-end (lex, parse, link,
 //!   resolve) over a `.ck` file and render its diagnostics.
-//! - `ck run <path>` — compile `path`'s `main` (front-end → F1 → F2), link it,
-//!   and run it inside the `ck` container, propagating the exit code (slice F3).
+//! - `ck run <path>` — run `path` inside the `ck` container, propagating the
+//!   exit code (slice F3). A single `.ck` *file* compiles its `main`
+//!   (front-end → F1 → F2); a *directory* is a project closure (app + injected
+//!   stdlib), compiled through the cross-module front-end and auto-spawning its
+//!   entry `actor` (order-5a). The stdlib root is `--stdlib <path>`, else the
+//!   `CK_STDLIB` env var, else the repo `tests/corpus/stdlib` located next to
+//!   the `ck` executable (a bootstrap default; real packaging is later).
 //! - `ck stop` — tear the container down.
 //!
 //! A leading `--container <name>` overrides the default container name `ck`
@@ -33,12 +38,15 @@ ck v0 — bootstrap compiler
 
 usage:
   ck check <path>            run the front-end over `path` and report diagnostics
-  ck run <path>              compile `path` and run it in the `ck` container
+  ck run <path>              run `path` in the `ck` container — a `.ck` file, or a
+                             project directory (app + stdlib closure)
   ck stop                    tear the `ck` container down
 
 options:
   --container <name>         use container `name` instead of `ck` (place before
-                             the subcommand: `ck --container x run main.ck`)";
+                             the subcommand: `ck --container x run main.ck`)
+  --stdlib <path>            stdlib root for a directory run (else $CK_STDLIB,
+                             else the repo `tests/corpus/stdlib` beside `ck`)";
 
 /// Entry point for the `ck` binary: parse argv and dispatch.
 #[must_use]
@@ -92,19 +100,92 @@ fn check_cmd(args: &[String]) -> ExitCode {
     check(&path)
 }
 
-/// `ck run <path>` — compile and run in `container`, propagating the exit code.
+/// `ck run <path>` — run in `container`, propagating the exit code. A `.ck`
+/// *file* takes the single-file `main` path; a *directory* takes the project
+/// closure path, which needs a stdlib root (`--stdlib`, `$CK_STDLIB`, or the
+/// repo default).
 fn run_cmd(args: &[String], container: &str) -> ExitCode {
-    let Some(path) = args.first().map(PathBuf::from) else {
-        eprintln!("ck: `run` needs a path\n\n{USAGE}");
-        return ExitCode::FAILURE;
+    let parsed = match parse_run_args(args) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            eprintln!("ck: {message}\n\n{USAGE}");
+            return ExitCode::FAILURE;
+        }
     };
-    match run::run_file(&path, container) {
+    let result = if parsed.path.is_dir() {
+        match resolve_stdlib(parsed.stdlib) {
+            Ok(stdlib) => run::run_project(&parsed.path, &stdlib, container),
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        run::run_file(&parsed.path, container)
+    };
+    match result {
         Ok(outcome) => process_exit_code(outcome.exit_code),
         Err(error) => {
             eprintln!("{error}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// The positional path plus an optional `--stdlib <path>` override, parsed from
+/// the `run` subcommand's arguments (order-independent).
+struct RunArgs {
+    path: PathBuf,
+    stdlib: Option<PathBuf>,
+}
+
+/// Parse `run`'s arguments: one positional path and an optional `--stdlib
+/// <path>`. A second positional, an unknown flag, or a missing path is an error.
+fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
+    let mut path: Option<PathBuf> = None;
+    let mut stdlib: Option<PathBuf> = None;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--stdlib" => {
+                let value = iter.next().ok_or("`--stdlib` needs a path")?;
+                stdlib = Some(PathBuf::from(value));
+            }
+            flag if flag.starts_with("--") => return Err(format!("unknown flag `{flag}`")),
+            positional if path.is_none() => path = Some(PathBuf::from(positional)),
+            extra => return Err(format!("unexpected argument `{extra}`")),
+        }
+    }
+    Ok(RunArgs {
+        path: path.ok_or("`run` needs a path")?,
+        stdlib,
+    })
+}
+
+/// Resolve the stdlib root for a directory run: an explicit `--stdlib` override
+/// wins, else `$CK_STDLIB`, else the repo `tests/corpus/stdlib` located beside
+/// the `ck` executable (the bootstrap default — real stdlib packaging is later).
+fn resolve_stdlib(override_path: Option<PathBuf>) -> Result<PathBuf, String> {
+    if let Some(path) = override_path {
+        return Ok(path);
+    }
+    if let Ok(env) = std::env::var("CK_STDLIB") {
+        return Ok(PathBuf::from(env));
+    }
+    default_stdlib().ok_or_else(|| {
+        "ck: could not locate the bootstrap stdlib; pass `--stdlib <path>` or set `CK_STDLIB`"
+            .to_owned()
+    })
+}
+
+/// Walk up from the `ck` executable to the repo's `tests/corpus/stdlib`, the
+/// bootstrap stdlib location (`ck` lives at `<repo>/src/rust/target/.../ck`).
+/// Returns `None` outside a repo checkout, where the caller must be explicit.
+fn default_stdlib() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    exe.ancestors()
+        .map(|dir| dir.join("tests").join("corpus").join("stdlib"))
+        .find(|candidate| candidate.is_dir())
 }
 
 /// `ck stop` — tear the container down (best-effort; reports docker's error).
