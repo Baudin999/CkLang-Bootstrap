@@ -9,7 +9,7 @@ the `RuntimeState` flush, and the two-actor fixture (it is not covered here).
 
 ## What 5a lands
 
-`ck run` on a single file that declares `actor Main` (and **no** `fn main`)
+`ckc run` on a single file that declares `actor Main` (and **no** `fn main`)
 produces a binary whose synthesized entry, at boot, emits exactly:
 
 ```
@@ -84,7 +84,7 @@ resolves clean single-file.
 Nothing new in the wire codec: the three events are the existing
 `MetaEvent::ActorSpawned` / `ActorDespawned` variants, framed by `ck_rt::wire`
 and read back by the host `StreamReader` ([03-meta-wire.md](03-meta-wire.md)).
-The `ck run` container exec already sets `CK_META_STREAM=/work/meta.stream`, so
+The `ckc run` container exec already sets `CK_META_STREAM=/work/meta.stream`, so
 the events land in the bind-mount and the host reads them through the same mount.
 
 ## The F4 stub boot emit
@@ -99,7 +99,7 @@ neither regresses the other.
 ## Gating fixture
 
 `crates/ck_driver/tests/actor_lifecycle.rs` (`actor_lifecycle`) runs the real
-`ck --container <name> run Main.ck` on `actor Main { spawn() {} test {} }` (the
+`ckc --container <name> run Main.ck` on `actor Main { spawn() {} test {} }` (the
 `noop` corpus shape — the smallest actor that resolves clean single-file),
 compiles it through the actor-entry path, runs it in Alpine, and reads
 `/work/meta.stream` back through the mount. It asserts the three events, their
@@ -160,7 +160,7 @@ sole provider by compile-time DI) both run inside a `spawn` body.
 
 ### Gating fixture
 
-`crates/ck_driver/tests/actor_behavior_run.rs` runs `ck run` on an `actor Main`
+`crates/ck_driver/tests/actor_behavior_run.rs` runs `ckc run` on an `actor Main`
 whose `spawn` body prints, in two cases — a concrete `StdoutLog::info` call and an
 interface `Log::info` call — and asserts **both** the three-event `Main` lifecycle
 on the meta stream **and** the exact stdout bytes, proving the body ran between

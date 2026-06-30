@@ -22,11 +22,11 @@ stream. This document is the map for writing **larger** applications next.
 | **Install the compiler** | `./scripts/deploy.sh` (release; `debug` arg for fast iteration). Installs `ckc` to `~/.local/bin` (a thin launcher) + the real binary and `libck_rt.a` to `~/.local/libexec`. Distinct from the unrelated `ck` menu — never clobbered. |
 | **Run a program** | `ckc run <file.ck \| project-dir>`. A directory loads the project closure (app + injected stdlib). Stdlib default = repo `tests/corpus/stdlib`; override with `--stdlib <path>` or `$CK_STDLIB`. |
 | **Front-end only** | `ckc check <path>` — diagnostics for one file (no run). |
-| **Tear down** | `./scripts/clean.sh` (removes `ck` containers + `/tmp/ck-work/*`; `--build` also `cargo clean`). |
+| **Tear down** | `./scripts/clean.sh` (removes `ckc` containers + `/tmp/ck-work/*`; `--build` also `cargo clean`). |
 | **Tests / gates** | from `src/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`, `cargo build --workspace`. All four are green. Container fixtures need Docker. |
 
 ### Where artifacts live
-- **Compiler:** `src/rust/target/{debug,release}/ck` + `libck_rt.a` (cargo). Deployed: `~/.local/libexec/ckc` + `libck_rt.a`, launcher `~/.local/bin/ckc`.
+- **Compiler:** `src/rust/target/{debug,release}/ckc` + `libck_rt.a` (cargo). Deployed: `~/.local/libexec/ckc` + `libck_rt.a`, launcher `~/.local/bin/ckc`.
 - **Compiled programs:** `/tmp/ck-work/<container>/` (host) ↔ `/work/` (container, bind-mounted). Per run: `<App>` (5.9 MB static binary), `<App>.o` (Cranelift object, ~1 KB), `meta.stream`. The binary persists; re-run with `docker exec <container> /work/<App>`.
 
 ---
@@ -39,7 +39,7 @@ stream. This document is the map for writing **larger** applications next.
   │  ck_load                               discover + pair files, inject stdlib (closure)
   │  ck_resolve                            name resolution, effect table (N2),
   │                                        provider table (C2), intrinsic registry
-  │  ck_types                              type checker (TY1–TY8)  — NOT run by `ck run` yet
+  │  ck_types                              type checker (TY1–TY8)  — NOT run by `ckc run` yet
   ▼
 owned typed HIR (ck_hir)                   the semantic reference
   │  ck_lower::lower_body                  F1
@@ -50,7 +50,7 @@ Floor IR (ck_lower::floor_ir)
 object  →  ck_driver::link (cc -static + libck_rt.a)  →  native binary
   │  ck_driver::container / run            F3 — drop in /work, docker exec
   ▼
-runs in the `ck` Alpine container
+runs in the `ckc` Alpine container
   │  ck_rt (the floor, staticlib)          F4/order-5 — supervisor, lifecycle,
   ▼                                        emit_meta_event, ck_rt_write_stdout
 stdout  +  /work/meta.stream (length-prefixed MetaEvents)
@@ -64,7 +64,7 @@ program touches is the syscall leaf (`ck_rt_write_stdout` today).
 
 ## 3. What the executor supports TODAY (read this before writing apps)
 
-`ck run` executes a **deliberately narrow vertical** — we beelined to
+`ckc run` executes a **deliberately narrow vertical** — we beelined to
 `hello, world` and skipped the general "pure behavior" slices. What actually
 runs:
 
@@ -94,10 +94,10 @@ value** · non-`String`/`Int` values · `return`/`catch`/`defer` ·
 config-based provider selection · effect ops other than the stdout leaf.
 
 **Also true today (important):**
-- **`ck run` does NOT type-check** — the run path is *resolve-only*. Type/effect
-  errors are caught by `ck check` and the corpus harness, **not** by `ck run`.
+- **`ckc run` does NOT type-check** — the run path is *resolve-only*. Type/effect
+  errors are caught by `ckc check` and the corpus harness, **not** by `ckc run`.
   An un-lowerable construct surfaces as a codegen "Unsupported" error, not a
-  friendly diagnostic. Type-check your files with `ck check` while building.
+  friendly diagnostic. Type-check your files with `ckc check` while building.
 - **Provider resolution:** sole-impl only. `Log` resolves to `StdoutLog` because
   it is the *only* `provides Log` in the stdlib. Two+ providers = error
   (`config.{env}.ck`'s `Effect <- Provider` is **not consumed** yet).
@@ -126,7 +126,7 @@ real programs, roughly in this order:
 5. **More real effects:** wire lowering targets for registered intrinsics beyond
    stdout (`Time::now` → `clock_gettime`, etc.), and add providers. → I/O.
 6. **Type-checking in the run path:** run `ck_types` over the closure before
-   codegen so `ck run` reports type/effect errors (today it's resolve-only).
+   codegen so `ckc run` reports type/effect errors (today it's resolve-only).
 7. **Later:** `send`/`receive` + multiple actors (R8), supervision (R9),
    config-based provider tie-break, the as-if optimizer (R10).
 
@@ -146,13 +146,13 @@ sequences of string-printing effect calls.
 |---|---|
 | `53c8eb8` | **F1** Floor IR scaffold (`ck_lower`) |
 | `b56a2f2` | **F2** Cranelift backend → native binary (exit code) |
-| `563bfcc` | **F3** container scaffold (Alpine, bind-mount, `ck run`) |
+| `563bfcc` | **F3** container scaffold (Alpine, bind-mount, `ckc run`) |
 | `75f253a` | **F4** meta-stream wire (`emit_meta_event` + host reader) |
 | `5df26b5` | **order-5a** compiled actor lifecycle on the file wire |
 | `9f561b7` | **C2** provider table (effect → provider, resolve side) |
 | `48ef9a0` | **intrinsic body form** `fn f() -> R = intrinsic` (closes Gap 3) |
 | `c66bd21` | **Cleaf** `ck_rt_write_stdout` floor primitive |
-| `3326afa` | **closure-routed run** (`ck run <dir>`; helloWorld lifecycle) |
+| `3326afa` | **closure-routed run** (`ckc run <dir>`; helloWorld lifecycle) |
 | `ee356f7` | **first stdout** (`fn main` calls intrinsic provider op + string) |
 | `208643b` | **effect dispatch** (`Log::info` → sole provider's fn) |
 | `8c7c769` | **actor behavior execution** — helloWorld prints `hello, world` |
@@ -172,7 +172,7 @@ target lives in a closed compiler registry, never in source). Canonical:
   `ck_driver/src/link.rs`. The rest is static glibc + Rust std (a fixed floor
   baseline, not per-program). Smaller path: `panic=abort`, `opt-level="z"`, then
   musl-static / a freestanding no-std floor (F3 doc flags `scratch` follow-up).
-- **Run-path type-checking:** `ck run` is resolve-only (§3).
+- **Run-path type-checking:** `ckc run` is resolve-only (§3).
 - **Provider-fn privacy:** `ck_resolve::link` promotes **all** of a provider
   module's fns to public (works because `StdoutLog` is op-only; narrow to
   op-fns-only before providers gain private helpers).

@@ -227,7 +227,7 @@ fn run_ck_dir_in(name: &str, cwd: &Path, dir: &Path, stdlib: &Path) -> i32 {
         .arg("--stdlib")
         .arg(stdlib)
         .status()
-        .expect("spawn the `ck` binary");
+        .expect("spawn the `ckc` binary");
     status.code().expect("`ck` exited with a status code")
 }
 
@@ -265,7 +265,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Build (once) and locate the `ck` binary plus its `libck_rt.a` floor library,
+/// Build (once) and locate the `ckc` binary plus its `libck_rt.a` floor library,
 /// returning the binary's path. The staticlib is not a dependency of this test
 /// binary, so an explicit build of `ckc` (which produces `ck`) and `ck_rt`
 /// guarantees both sit in the target dir next to the test executable.
@@ -282,9 +282,9 @@ fn ck_binary() -> PathBuf {
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ck` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary and floor library");
     });
-    find_near_exe("ck").expect("`ck` binary next to the test executable")
+    find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }
 
 /// Search the test executable's ancestor directories for a sibling file `name`.

@@ -79,7 +79,7 @@ fn run_ck_capture(name: &str, dir: &Path) -> (i32, Vec<u8>) {
         .arg("--stdlib")
         .arg(&stdlib)
         .output()
-        .expect("spawn the `ck` binary");
+        .expect("spawn the `ckc` binary");
     (
         output
             .status
@@ -144,7 +144,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Build (once) and locate the `ck` binary plus its `libck_rt.a` floor library,
+/// Build (once) and locate the `ckc` binary plus its `libck_rt.a` floor library,
 /// returning the binary's path.
 fn ck_binary() -> PathBuf {
     static BUILD: Once = Once::new();
@@ -159,9 +159,9 @@ fn ck_binary() -> PathBuf {
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ck` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary and floor library");
     });
-    find_near_exe("ck").expect("`ck` binary next to the test executable")
+    find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }
 
 /// Search the test executable's ancestor directories for a sibling file `name`.

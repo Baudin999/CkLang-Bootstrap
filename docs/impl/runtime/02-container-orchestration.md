@@ -9,8 +9,8 @@ records the binary this slice runs.
 ## F3 — container scaffold (landed)
 
 F3 takes the statically-linked binary the compile path produces and runs it inside
-a long-lived Alpine container the `ck` driver orchestrates over the `docker` CLI.
-The chain `ck run <file>.ck` is one coupled vertical — *source becomes an
+a long-lived Alpine container the `ckc` driver orchestrates over the `docker` CLI.
+The chain `ckc run <file>.ck` is one coupled vertical — *source becomes an
 observed exit code* — split across three driver modules by the 2026-05-28
 "running belongs to running" directive:
 
@@ -26,7 +26,7 @@ F3. A missing `docker` is the fatal `ContainerError::DockerNotFound`.
 
 ## The container lifecycle
 
-`ck run` calls `container::ensure(name, work_dir)`:
+`ckc run` calls `container::ensure(name, work_dir)`:
 
 1. **Detect.** `docker ps --filter name=^<name>$ --format {{.Names}}` — the
    `^…$` anchors the otherwise-substring name filter to an exact match. A match
@@ -36,11 +36,11 @@ F3. A missing `docker` is the fatal `ContainerError::DockerNotFound`.
    `sleep infinity` so it stays alive across many `docker exec`s in one session
    (`Attach::Started`).
 
-`ck stop` (`container::stop`) tears it down with `docker rm -f <name>`. The
+`ckc stop` (`container::stop`) tears it down with `docker rm -f <name>`. The
 container is **dumb**: stock Alpine, no CkLang tooling inside, no package installs
 — all interpretation is host-side (2026-05-28 lock).
 
-The default container name is `ck`. There is **one container per session** by
+The default container name is `ckc`. There is **one container per session** by
 default; the `--container <name>` flag overrides it.
 
 ## The bind-mount layout
@@ -56,24 +56,24 @@ cp`, no volumes, no stdin piping — 2026-05-28 lock):
 ```
 
 The host work dir is keyed by **container name**, not by invocation. Docker fixes
-a container's mounts at creation time, so every `ck run` against the same
+a container's mounts at creation time, so every `ckc run` against the same
 container must reuse the same host directory — otherwise a second run's
 freshly-linked binary would sit in a directory the running container never
 mounted. `run::work_dir_for(name)` is the single source of that path.
 
 The compiler links the binary straight into this directory
 (`link::link_executable_at`), so it appears at `/work/<stem>` inside the container
-with no copy step. `ck run main.ck` ⇒ `/work/main`; the exit code of
+with no copy step. `ckc run main.ck` ⇒ `/work/main`; the exit code of
 `docker exec <name> /work/main` is propagated out as `ck`'s own exit status (low
 8 bits, per OS convention).
 
 ## The `--container` flag
 
-`ck --container <name> run main.ck` runs in container `<name>` instead of `ck`.
+`ckc --container <name> run main.ck` runs in container `<name>` instead of `ckc`.
 The flag is parsed as a leading global option, before the subcommand. It exists
 for isolation: parallel runs, hostile-binary inspection, deliberate experiment
 separation (user directive 2026-05-28: *"if we just run `ck` we get a container
-named `ck`. We will extend the flags with a container name if we need multiple
+named `ckc`. We will extend the flags with a container name if we need multiple
 containers."*). Each named container has its own work dir, so two differently
 -named runs are fully independent.
 
@@ -111,13 +111,13 @@ The gating fixtures (`crates/ck_driver/tests/execution.rs`) drive Docker for rea
 tests concurrently, so the suite must not contend on one shared container:
 
 - **Unique names.** Each test derives a process-unique container name
-  (`<prefix>-<pid>-<seq>`) and never touches the product default `ck`. Two tests
+  (`<prefix>-<pid>-<seq>`) and never touches the product default `ckc`. Two tests
   can run Docker simultaneously without colliding.
 - **Guaranteed teardown.** A `Drop` guard runs `docker rm -f <name>` (and removes
   the host work dir) for every container the test created — firing even when an
   assert panics, so a failing test leaks nothing.
 - **Real assertions.** `hello_container` asserts the propagated exit code is 0,
   the container is running, the binary is visible in `/work` through the host side
-  of the mount, and a second `ck run` reuses the same container (identical
+  of the mount, and a second `ckc run` reuses the same container (identical
   `docker ps` id — no second `docker run`). `named_container` asserts two
   differently-named runs are independent (both up, distinct ids).

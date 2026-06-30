@@ -1,7 +1,7 @@
-//! The `ck` container scaffold (slice F3) — "running belongs to running."
+//! The `ckc` container scaffold (slice F3) — "running belongs to running."
 //!
 //! A CkLang program is a real native binary; the engine that hosts it is a
-//! long-lived **Alpine** container the `ck` driver orchestrates over the `docker`
+//! long-lived **Alpine** container the `ckc` driver orchestrates over the `docker`
 //! CLI. This module owns that lifecycle: detect-or-start the named container,
 //! `docker exec` a binary that the compiler dropped into the bind-mount, stream
 //! its output, and propagate its exit code. It owns the *mount and execution*
@@ -46,7 +46,7 @@ impl std::fmt::Display for ContainerError {
 impl std::error::Error for ContainerError {}
 
 /// Whether [`ensure`] started a fresh container or attached to a running one.
-/// `ck run` reports it; the gating fixtures assert the second `run` is `Reused`.
+/// `ckc run` reports it; the gating fixtures assert the second `run` is `Reused`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Attach {
     /// No container by this name was running, so one was started.

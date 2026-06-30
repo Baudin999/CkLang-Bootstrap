@@ -1,7 +1,7 @@
 //! Order-5a gating golden: a compiled `actor Main` runs its lifecycle in the
 //! container and the host streams the lifecycle events back.
 //!
-//! Mirrors `execution.rs` / `meta.rs`: it invokes the real `ck` binary as
+//! Mirrors `execution.rs` / `meta.rs`: it invokes the real `ckc` binary as
 //! `ck --container <name> run Main.ck`, which compiles the actor source through
 //! the order-5a actor-entry path (compile branch → `emit_actor_object` →
 //! `ck_rt_run_actor`), statically links it, drops it in the per-container
@@ -146,7 +146,7 @@ fn run_ck(name: &str, src: &Path) -> i32 {
         .args(["--container", name, "run"])
         .arg(src)
         .status()
-        .expect("spawn the `ck` binary");
+        .expect("spawn the `ckc` binary");
     status.code().expect("`ck` exited with a status code")
 }
 
@@ -168,7 +168,7 @@ fn write_source(source: &str) -> PathBuf {
     path
 }
 
-/// Build (once) and locate the `ck` binary plus its `libck_rt.a` floor library,
+/// Build (once) and locate the `ckc` binary plus its `libck_rt.a` floor library,
 /// returning the binary's path. The staticlib is not a dependency of this test
 /// binary, so an explicit build of `ckc` (which produces `ck`) and `ck_rt`
 /// guarantees both sit in the target dir next to the test executable.
@@ -185,9 +185,9 @@ fn ck_binary() -> PathBuf {
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ck` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary and floor library");
     });
-    find_near_exe("ck").expect("`ck` binary next to the test executable")
+    find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }
 
 /// Search the test executable's ancestor directories for a sibling file `name`.

@@ -131,7 +131,7 @@ A CkLang program is not consumed by just a runtime. It is consumed by the editor
 
 The editor is a peer artifact, not a feature. Three commitments follow:
 
-1. **Bundled, not optional.** The compiler, the runtime, and the editor are one toolchain. `ck build`, `ck run`, `ck edit`, `ck inspect`, `ck replay` are subcommands of one binary. Editor and language ship and version together.
+1. **Bundled, not optional.** The compiler, the runtime, and the editor are one toolchain. `ck build`, `ckc run`, `ck edit`, `ck inspect`, `ck replay` are subcommands of one binary. Editor and language ship and version together.
 2. **Built on the language, not above it.** The editor's actors are subject to the same effect rules, supervision tree, and reload mechanics as user actors. The Rust→CkLang boundary is at host providers (egui, file I/O, the compiler-as-effect) — not at "the editor is special."
 3. **Same channel as everything else.** The editor talks to running programs over the meta substrate plus a control channel. Any actor — editor, AI client, dashboard — uses the same channel. There is no editor-specific protocol.
 

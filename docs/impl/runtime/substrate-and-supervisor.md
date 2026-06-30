@@ -17,7 +17,7 @@ The compiled binary's entry point boots a **root supervisor** on a single carrie
 
 What spawns the child is determined by the compiled binary's content:
 
-- For an *application* binary (`ck run main.ck`): the supervisor auto-spawns the user's declared `Main` actor when the binary boots.
+- For an *application* binary (`ckc run main.ck`): the supervisor auto-spawns the user's declared `Main` actor when the binary boots.
 - For a *test* binary (`ck test`, lands at order 6): the supervisor spawns the test-runner actor, which loads the `test fn` body the lowering compiled in.
 - At order 5 itself, the gating fixture is a tiny purpose-built binary that spawns one do-nothing actor and exits.
 
@@ -40,14 +40,14 @@ A purpose-built fixture binary spawns one do-nothing actor at boot, the substrat
 
 This order ships in two slices:
 
-- **5a (landed)** — the **single-actor compiled lifecycle**. `ck run` on a file
+- **5a (landed)** — the **single-actor compiled lifecycle**. `ckc run` on a file
   declaring `actor Main` (no `fn main`) synthesizes an entry that boots the root
   supervisor, spawns `Main` as an `Ephemeral` child with a trivial behavior, and
   emits `ActorSpawned` (root) → `ActorSpawned` (`Main`, parented to root) →
   `ActorDespawned { Normal }` through F4's file wire, then exits 0. The spawn
   body is **not** evaluated (behavior evaluation is a later order). The
   as-built mechanics are recorded in [04-the-floor.md](04-the-floor.md).
-  - **Closure-routed run (landed).** `ck run <dir>` treats a *directory* as a
+  - **Closure-routed run (landed).** `ckc run <dir>` treats a *directory* as a
     project closure (app + injected stdlib, **L6**) rather than one file: it
     loads through `ck_load::load_project` and runs the same cross-module
     front-end cascade the corpus `trap.md` harness uses
@@ -56,8 +56,8 @@ This order ships in two slices:
     entry `actor` (the stdlib's own actors are skipped) through the identical
     `emit_actor_object` path above. The stdlib root resolves from `--stdlib
     <path>`, else `$CK_STDLIB`, else the repo `tests/corpus/stdlib` located
-    beside the `ck` executable (a bootstrap default; real stdlib packaging is a
-    later concern). `ck run <file>.ck` is unchanged — the single-file `main` and
+    beside the `ckc` executable (a bootstrap default; real stdlib packaging is a
+    later concern). `ckc run <file>.ck` is unchanged — the single-file `main` and
     single-file actor paths still apply. The spawn body is still not executed,
     so a program that logs (e.g. `helloWorld`) prints nothing yet; the
     "hello, world" line lands when behavior execution + effect dispatch + the
@@ -78,4 +78,4 @@ This order ships in two slices:
 ## Locked stance
 
 - **The floor library is `ck_rt`** (already an existing crate). The substrate slice grows its content; the staticlib build profile from [F2](../lowering/F2-cranelift-backend.md) is what gets linked into compiled binaries.
-- **`Main` auto-spawns at binary boot.** No interactive shell, no `spawn <Name>` command — the binary IS the application. `ck run main.ck` produces a binary whose entry point boots the supervisor, which immediately spawns the user's declared `Main` actor. For the order 5 gating fixture, the binary's "Main" is a synthetic do-nothing actor compiled in by the fixture's lowering.
+- **`Main` auto-spawns at binary boot.** No interactive shell, no `spawn <Name>` command — the binary IS the application. `ckc run main.ck` produces a binary whose entry point boots the supervisor, which immediately spawns the user's declared `Main` actor. For the order 5 gating fixture, the binary's "Main" is a synthetic do-nothing actor compiled in by the fixture's lowering.

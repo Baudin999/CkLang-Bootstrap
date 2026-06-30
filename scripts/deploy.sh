@@ -42,7 +42,7 @@ launcher="$bin_dir/ckc"
 installed_bin="$libexec_dir/ckc"
 installed_floor="$libexec_dir/libck_rt.a"
 
-# Build both the driver (`ckc`/`ck`) and the floor staticlib (`ck_rt` emits
+# Build both the driver (`ckc`) and the floor staticlib (`ck_rt` emits
 # libck_rt.a). The compiler links every compiled program against libck_rt.a,
 # which it locates *next to its own binary* (link::find_floor_lib), so the
 # staticlib must be installed alongside the launcher's target.
@@ -51,7 +51,7 @@ flags=""
 [ "$profile" = release ] && flags="--release"
 ( cd "$repo_root/src/rust" && cargo build $flags -p ckc -p ck_rt )
 target_dir="$repo_root/src/rust/target/$profile"
-artifact="$target_dir/ck"
+artifact="$target_dir/ckc"
 floor_lib="$target_dir/libck_rt.a"
 
 if [ ! -f "$floor_lib" ]; then

@@ -4,11 +4,11 @@
 //! file's bytes; this module writes them out and invokes the host system linker
 //! (`cc`) to combine them with the `ck_rt` floor static library into a runnable
 //! native binary, returning its path. F3 takes that binary and runs it in the
-//! `ck` container; F2 runs it host-side only (the gating fixtures). The split is
+//! `ckc` container; F2 runs it host-side only (the gating fixtures). The split is
 //! the 2026-05-28 directive: *lowering* emits the object, *running* links it.
 //!
 //! **Static linking (F3 decision).** The link is `-static`: the binary carries
-//! no dynamic-loader dependency. The `ck` container is **Alpine** (musl libc),
+//! no dynamic-loader dependency. The `ckc` container is **Alpine** (musl libc),
 //! which has no glibc dynamic loader — a dynamically-linked glibc binary fails
 //! to start there (`docker exec` reports it as missing). A statically-linked
 //! glibc binary has no loader to find, so it runs unchanged on musl Alpine. The
@@ -20,7 +20,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Locate the `ck_rt` floor static library (`libck_rt.a`) next to the running
-/// executable. The staticlib is emitted to the target dir alongside `ck`, so a
+/// executable. The staticlib is emitted to the target dir alongside `ckc`, so a
 /// search up the current exe's ancestor directories finds it. Returns `None` if
 /// it is absent — the caller surfaces a "build `ck_rt` first" error.
 #[must_use]
@@ -61,7 +61,7 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 /// Link `object` (Cranelift's emitted object bytes) against the `ck_rt` floor
 /// static library at `floor_lib`, producing a runnable host binary named
 /// `program` in a fresh temp directory. Returns the binary's path. F2's host
-/// fixtures use this; `ck run` uses [`link_executable_at`] to land the binary
+/// fixtures use this; `ckc run` uses [`link_executable_at`] to land the binary
 /// directly in the container bind-mount.
 ///
 /// # Errors
@@ -76,7 +76,7 @@ pub fn link_executable(object: &[u8], floor_lib: &Path) -> Result<PathBuf, LinkE
 
 /// Link `object` against the `ck_rt` floor static library at `floor_lib` into
 /// `out_dir/name`, returning the binary's path. `out_dir` must already exist.
-/// `ck run` points `out_dir` at the per-session bind-mount host directory so the
+/// `ckc run` points `out_dir` at the per-session bind-mount host directory so the
 /// linked binary appears at `/work/name` inside the container with no copy step
 /// (the mount is the only channel — see the module docs).
 ///

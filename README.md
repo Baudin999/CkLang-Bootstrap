@@ -1,5 +1,7 @@
 # CkLang
 
+see an example: `ckc run tests/corpus/helloWorld`
+
 **A programming language for the AI authoring era.**
 
 CkLang writes like a 2024 type-driven language, runs like a 1972 Smalltalk image with the speed of 2010 Rust, and observes itself like a debugger from a decade we haven't reached yet. The synthesis is the design — none of those properties is the goal alone, and none of them is sacrificed for the others.

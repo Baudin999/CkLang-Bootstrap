@@ -1,19 +1,20 @@
-//! `ck run <file>.ck` — the end-to-end execution orchestration (slice F3).
+//! `ckc run <file>.ck` — the end-to-end execution orchestration (slice F3).
 //!
 //! Ties the three responsibilities together without owning any of them: compile
 //! the file's `main` to object bytes ([`crate::compile`]), link it into the
 //! session bind-mount ([`crate::link`]), and run it in the named container
 //! ([`crate::container`]), propagating the exit code. The bind-mount host
 //! directory is keyed by container name — `docker` fixes a container's mounts at
-//! creation, so every `ck run` against the same container must reuse the same
+//! creation, so every `ckc run` against the same container must reuse the same
 //! host directory, or a second run's freshly-linked binary would not be visible
 //! inside the already-running container.
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-use crate::{compile, container, link};
+use crate::{compile, container, link, progress};
 
-/// What one `ck run` did: the program's exit code, whether the container was
+/// What one `ckc run` did: the program's exit code, whether the container was
 /// freshly started or reused, and where the binary was dropped. The gating
 /// fixtures read `attach` (reuse) and `work_dir` (binary-in-`/work`).
 #[derive(Debug)]
@@ -46,7 +47,7 @@ pub enum RunError {
         path: PathBuf,
         source: std::io::Error,
     },
-    /// `libck_rt.a` was not found next to the `ck` executable.
+    /// `libck_rt.a` was not found next to the `ckc` executable.
     NoFloorLib,
 }
 
@@ -54,15 +55,15 @@ impl std::fmt::Display for RunError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Compile(e) => write!(f, "{e}"),
-            Self::Link(e) => write!(f, "ck: {e}"),
-            Self::Container(e) => write!(f, "ck: {e}"),
-            Self::Io(e) => write!(f, "ck: could not create the work directory: {e}"),
+            Self::Link(e) => write!(f, "ckc: {e}"),
+            Self::Container(e) => write!(f, "ckc: {e}"),
+            Self::Io(e) => write!(f, "ckc: could not create the work directory: {e}"),
             Self::PathResolve { path, source } => {
-                write!(f, "ck: could not resolve `{}`: {source}", path.display())
+                write!(f, "ckc: could not resolve `{}`: {source}", path.display())
             }
             Self::NoFloorLib => write!(
                 f,
-                "ck: the floor library `libck_rt.a` was not found next to `ck` — build `ck_rt` first"
+                "ckc: the floor library `libck_rt.a` was not found next to `ckc` — build `ck_rt` first"
             ),
         }
     }
@@ -77,8 +78,10 @@ impl std::error::Error for RunError {}
 /// [`RunError`] if any stage fails. A non-zero *program* exit is reported in
 /// [`RunOutcome::exit_code`], not as an error.
 pub fn run_file(path: &Path, container_name: &str) -> Result<RunOutcome, RunError> {
+    progress::compiling();
+    let compile_start = Instant::now();
     let object = compile::compile_main_object(path).map_err(RunError::Compile)?;
-    link_and_run(&object, binary_name_for(path), container_name)
+    link_and_run(&object, binary_name_for(path), container_name, compile_start)
 }
 
 /// Compile, link, and run the **project closure** rooted at directory `dir`
@@ -90,7 +93,7 @@ pub fn run_file(path: &Path, container_name: &str) -> Result<RunOutcome, RunErro
 /// Both `dir` and `stdlib_root` are **canonicalized** first: the loader stores
 /// each module under a path joined onto its (lexically-normalized) root, while
 /// the closure cascade filters app-owned files by `starts_with(app_root)` — so a
-/// user-supplied *relative* path (the normal `ck run tests/corpus/helloWorld`
+/// user-supplied *relative* path (the normal `ckc run tests/corpus/helloWorld`
 /// invocation), or one with `.`/`..`/a trailing slash, must be resolved to the
 /// same canonical form on both sides or the filter matches nothing and no entry
 /// actor is found. Canonicalizing at this boundary makes the run path robust to
@@ -108,8 +111,15 @@ pub fn run_project(
 ) -> Result<RunOutcome, RunError> {
     let dir = canonicalize(dir)?;
     let stdlib_root = canonicalize(stdlib_root)?;
+    progress::compiling();
+    let compile_start = Instant::now();
     let object = compile::compile_project_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
-    link_and_run(&object, binary_name_for(&dir), container_name)
+    link_and_run(
+        &object,
+        binary_name_for(&dir),
+        container_name,
+        compile_start,
+    )
 }
 
 /// Resolve `path` to its canonical, absolute form, mapping the failure to
@@ -124,18 +134,31 @@ fn canonicalize(path: &Path) -> Result<PathBuf, RunError> {
 /// Link `object` into `container_name`'s bind-mount as `binary_name`, ensure the
 /// container is up, exec the binary, and return the outcome. The shared tail of
 /// [`run_file`] and [`run_project`] — only the object's *source* differs.
+///
+/// Narrates each stage to stderr ([`crate::progress`]): `compile_start` is the
+/// instant the caller began compiling, so linking folds into the reported
+/// compile-and-link span (the point the executable exists); the container step
+/// and the program's own execution are each timed here, around their stage.
 fn link_and_run(
     object: &[u8],
     binary_name: String,
     container_name: &str,
+    compile_start: Instant,
 ) -> Result<RunOutcome, RunError> {
     let work_dir = work_dir_for(container_name);
     std::fs::create_dir_all(&work_dir).map_err(RunError::Io)?;
     let floor = link::find_floor_lib().ok_or(RunError::NoFloorLib)?;
     link::link_executable_at(object, &floor, &work_dir, &binary_name).map_err(RunError::Link)?;
+    progress::compiled(compile_start.elapsed(), &work_dir.join(&binary_name));
 
+    let container_start = Instant::now();
     let attach = container::ensure(container_name, &work_dir).map_err(RunError::Container)?;
+    progress::container(attach, container_start.elapsed());
+    progress::running(&binary_name);
+
+    let exec_start = Instant::now();
     let exit_code = container::exec(container_name, &binary_name).map_err(RunError::Container)?;
+    progress::finished(exec_start.elapsed());
     Ok(RunOutcome {
         exit_code,
         attach,

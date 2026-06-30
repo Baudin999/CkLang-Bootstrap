@@ -13,27 +13,27 @@ The third foundation slice and the first execution slice: stand up the long-live
 
 ## Goal
 
-1. **The named container.** First `ck` invocation in a session checks for a running container named `ck`. If absent, `ck` starts one: `docker run -d --name ck --rm -v <host-work>:/work alpine:<pinned> sleep infinity`. If present, reuse it. Subsequent `ck` invocations attach to the same container. `ck stop` (or normal session exit handling) tears it down.
-2. **The `--container <name>` flag.** Override the default name when multiple isolated containers are wanted (parallel test runs, hostile-binary inspection, deliberate experiment isolation). User directive 2026-05-28: *"if we just run `ck` we get a container named `ck`. We will extend the flags with a container name if we need multiple containers."*
+1. **The named container.** First `ck` invocation in a session checks for a running container named `ckc`. If absent, `ck` starts one: `docker run -d --name ck --rm -v <host-work>:/work alpine:<pinned> sleep infinity`. If present, reuse it. Subsequent `ck` invocations attach to the same container. `ckc stop` (or normal session exit handling) tears it down.
+2. **The `--container <name>` flag.** Override the default name when multiple isolated containers are wanted (parallel test runs, hostile-binary inspection, deliberate experiment isolation). User directive 2026-05-28: *"if we just run `ck` we get a container named `ckc`. We will extend the flags with a container name if we need multiple containers."*
 3. **The bind-mount.** `<host-work>` is a per-session host temp dir (`$XDG_RUNTIME_DIR/ck/<session-id>/` or `/tmp/ck-<session-id>/` fallback). It maps to `/work` inside the container. The compiler drops binaries here; the meta-stream file (F4) lives here; the host reads everything through this single mount.
-4. **`ck run <file>.ck`.** Lowers via F1+F2, drops the binary into the bind-mount at `/work/<binary-name>`, executes it via `docker exec ck /work/<binary-name>`, streams stdout/stderr back to the host terminal. Exit code propagates.
+4. **`ckc run <file>.ck`.** Lowers via F1+F2, drops the binary into the bind-mount at `/work/<binary-name>`, executes it via `docker exec ckc /work/<binary-name>`, streams stdout/stderr back to the host terminal. Exit code propagates.
 5. **Container lifecycle hygiene.** `--rm` so the container vanishes when stopped. The bind-mount dir is cleaned up at host session exit (best-effort; tests must not depend on host cleanup).
 
 ## Gating fixture
 
-`hello_container.cktest` — a `fn main() -> Unit { print("hello from the container") }` (using a stub `print` provided by the F4 floor library, or just an `exit(0)` if `print` isn't yet wired) compiles via F1+F2, runs in the `ck` container, host sees the output and a zero exit code. The fixture also asserts:
+`hello_container.cktest` — a `fn main() -> Unit { print("hello from the container") }` (using a stub `print` provided by the F4 floor library, or just an `exit(0)` if `print` isn't yet wired) compiles via F1+F2, runs in the `ckc` container, host sees the output and a zero exit code. The fixture also asserts:
 
 - The `ck` container is running before the test starts (or starts during it).
 - The binary appears in `/work/` (the bind-mount visible from host).
 - A second invocation reuses the same container (no second `docker run`).
 
-A second fixture, `named_container.cktest`, exercises `ck --container experiment run main.ck` — the container `experiment` is used instead of `ck`. After the test, both containers continue running independently.
+A second fixture, `named_container.cktest`, exercises `ckc --container experiment run main.ck` — the container `experiment` is used instead of `ckc`. After the test, both containers continue running independently.
 
 Goldens under `tests/execution/`.
 
 ## Scope
 
-- **In:** `ck` driver gains container management: detect-or-start the named container, bind-mount setup, `--container` flag, binary delivery via mount, `docker exec` invocation, stdout/stderr streaming, exit code propagation. Two gating fixtures.
+- **In:** `ckc` driver gains container management: detect-or-start the named container, bind-mount setup, `--container` flag, binary delivery via mount, `docker exec` invocation, stdout/stderr streaming, exit code propagation. Two gating fixtures.
 - **Out:** anything to do with meta-stream emission — F4 owns the `/work/meta.stream` file shape; F3 only owns the mount that file will live in.
 - **Out:** floor library content beyond F2's stub — supervisor, arenas, mailbox, real `emit_meta_event` all land in F4 (wire) or R1 (substrate).
 - **Out:** non-Alpine images — user directive: *"Start with Alpine, go lower later."* `scratch` + static-only binary is a follow-up after the floor library's static-link story is settled.
@@ -62,7 +62,7 @@ Goldens under `tests/execution/`.
   and runs unchanged on Alpine and host-side. Recorded in
   [`02-container-orchestration.md`](02-container-orchestration.md#the-static-link-decision).
 - **Per-container work dir.** Docker fixes a container's mounts at creation, so
-  all `ck run` invocations against one container share a single host work dir
+  all `ckc run` invocations against one container share a single host work dir
   keyed by the container name (`<temp>/ck-work/<name>`); a second run reuses both
   the dir and the container.
 
@@ -70,7 +70,7 @@ Goldens under `tests/execution/`.
 
 - **Bind-mount cleanup on crash.** If `ck` dies hard, the mount dir leaks. A
   startup scan + GC pass? Or accept the leak and let `/tmp` cleanup handle it?
-  Skip until it bites. (`ck stop` cleans the container; the host dir is
+  Skip until it bites. (`ckc stop` cleans the container; the host dir is
   best-effort.)
 - **`docker` permission model.** Rootless docker on the user's host?
   `sudo`-required socket? Documented as a hard requirement; revisit if it

@@ -51,7 +51,7 @@ A [corpus](../../../tests/corpus/README.md) app — `greeter`, `todo`, `route` �
 
 The difference is only at the edges:
 
-- **Provider resolution.** A fixture's `# tests` block runs against bundled mocks. A corpus app additionally has a `config.{env}.ck` selecting *production* providers — but **tests still resolve effects to their bundled `test {}` mocks**, implicitly, ignoring the config ([effects.md](../../effects.md#writing-tests); greeter's [config.dev.ck](../../../tests/corpus/greeter/config.dev.ck) is the production path only). So the runner ignores `config.*.ck` when running `test fn`s and consults it only for a real `ck run`.
+- **Provider resolution.** A fixture's `# tests` block runs against bundled mocks. A corpus app additionally has a `config.{env}.ck` selecting *production* providers — but **tests still resolve effects to their bundled `test {}` mocks**, implicitly, ignoring the config ([effects.md](../../effects.md#writing-tests); greeter's [config.dev.ck](../../../tests/corpus/greeter/config.dev.ck) is the production path only). So the runner ignores `config.*.ck` when running `test fn`s and consults it only for a real `ckc run`.
 - **Entry point.** A real run starts at `actor Main`; a test run does not — it invokes `test fn`s directly. Running the app (vs. testing it) is the executor's job, reached at [R8](../runtime/R8-the-floor.md).
 
 Reaching each corpus app is tracked in [README · reaching the corpus](README.md#reaching-the-corpus).

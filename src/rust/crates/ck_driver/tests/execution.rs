@@ -1,7 +1,7 @@
 //! F3 gating goldens for the `compile → link → container → run` chain.
 //!
 //! Unlike F2's host-side codegen goldens, these stand up the real `ck`
-//! container scaffold: each test invokes the built `ck` binary as
+//! container scaffold: each test invokes the built `ckc` binary as
 //! `ck --container <name> run <file>.ck`, which compiles a real `.ck` source via
 //! F1+F2, statically links it, drops it into the per-container bind-mount, and
 //! `docker exec`s it inside Alpine. The asserts are the F3 contract: a zero exit
@@ -120,7 +120,7 @@ fn run_ck(name: &str, src: &Path) -> i32 {
         .args(["--container", name, "run"])
         .arg(src)
         .status()
-        .expect("spawn the `ck` binary");
+        .expect("spawn the `ckc` binary");
     status.code().expect("`ck` exited with a status code")
 }
 
@@ -160,7 +160,7 @@ fn write_source(source: &str) -> PathBuf {
     path
 }
 
-/// Build (once) and locate the `ck` binary plus its `libck_rt.a` floor library,
+/// Build (once) and locate the `ckc` binary plus its `libck_rt.a` floor library,
 /// returning the binary's path. The staticlib is not a dependency of this test
 /// binary, so the scheduler may not have emitted it; an explicit build of `ckc`
 /// (which produces `ck`) and `ck_rt` guarantees both sit in the target dir.
@@ -177,13 +177,13 @@ fn ck_binary() -> PathBuf {
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ck` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary and floor library");
     });
-    find_near_exe("ck").expect("`ck` binary next to the test executable")
+    find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }
 
 /// Search the test executable's ancestor directories for a sibling file `name`
-/// (the `target/<profile>/` dir holds both the test binary's parent and `ck`).
+/// (the `target/<profile>/` dir holds both the test binary's parent and `ckc`).
 fn find_near_exe(name: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     exe.ancestors()

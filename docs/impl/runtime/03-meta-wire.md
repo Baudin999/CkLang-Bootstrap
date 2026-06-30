@@ -2,7 +2,7 @@
 
 The as-built record for slice [F4](F4-meta-stream-wire.md). After F4 the meta
 substrate is alive end to end: a compiled binary emits observable `MetaEvent`s
-to a file in the F3 bind-mount, and the host `ck` driver streams them back in
+to a file in the F3 bind-mount, and the host `ckc` driver streams them back in
 real time. This doc records *what shipped* — the wire layout, where the codec
 lives, the emit primitive's path-resolution and best-effort semantics, the
 boot-emit call site, the host reader, the streaming proof, and one doc-vs-code
@@ -131,7 +131,7 @@ records still mid-write stay buffered until their trailing bytes arrive.
 
 The container exec sets the env var: `ck_driver::container::exec` now passes
 `-e CK_META_STREAM=/work/meta.stream` (file name `meta::META_STREAM_FILE`) on the
-`docker exec`, so the product `ck run` path produces the stream and the host can
+`docker exec`, so the product `ckc run` path produces the stream and the host can
 read the same file through the bind-mount.
 
 ## Streaming proof — honest, not read-after-exit

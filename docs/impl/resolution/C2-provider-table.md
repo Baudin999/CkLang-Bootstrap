@@ -112,7 +112,7 @@ concrete provider call already uses (`FnId → (module, op) → floor symbol`, e
 `StdoutLog::info → ck_rt_write_stdout`), so the two call forms converge on one
 target map and codegen never picks a provider. `Log::info("hi")` in a `fn main`
 thus dispatches to its sole provider `StdoutLog` and prints — proven end-to-end
-by `ck_driver/tests/log_interface_run.rs` (two literals through `ck run`). The
+by `ck_driver/tests/log_interface_run.rs` (two literals through `ckc run`). The
 **config tie-break** for the 2+ case (`config.{env}.ck`'s `Effect <- Provider`)
 is the remaining deferred slice (runtime **R6**); `config.dev.ck`'s
 `Log <- StdoutLog` is *not* consumed — `Log` resolves here only because

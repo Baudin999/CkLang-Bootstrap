@@ -1,6 +1,6 @@
-//! Source → object bytes for `ck run` — the front-end + F1/F2 compile path.
+//! Source → object bytes for `ckc run` — the front-end + F1/F2 compile path.
 //!
-//! `ck run <file>.ck` needs a real binary; this module produces the object bytes
+//! `ckc run <file>.ck` needs a real binary; this module produces the object bytes
 //! for the file's `main` function by *driving* the existing stages end-to-end:
 //! the single-file front-end (lex / parse / effects / link / resolve), then the
 //! type-check cascade (`ck_types`' signature lift + coherence / trait / field /
@@ -76,7 +76,7 @@ struct Tables {
 pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
     let path_str = path.display().to_string();
     let src = std::fs::read_to_string(path)
-        .map_err(|e| CompileError::FrontEnd(format!("ck: failed to read `{path_str}`: {e}")))?;
+        .map_err(|e| CompileError::FrontEnd(format!("ckc: failed to read `{path_str}`: {e}")))?;
 
     let file = FileId(0);
     let parse_out = ck_parser::parse(file, ck_lex::lex(file, &src));
@@ -97,7 +97,7 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
         &mut interner,
     );
     let module = *linked.file_modules.first().ok_or_else(|| {
-        CompileError::FrontEnd(format!("ck: no module declaration in `{path_str}`"))
+        CompileError::FrontEnd(format!("ckc: no module declaration in `{path_str}`"))
     })?;
     let resolved = resolve_one(
         &parse_out.tree,
@@ -248,7 +248,7 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
         let name = actor
             .name()
             .map(|n| n.text(&f.src).to_owned())
-            .ok_or_else(|| CompileError::Codegen("ck: actor declaration has no name".to_owned()))?;
+            .ok_or_else(|| CompileError::Codegen("ckc: actor declaration has no name".to_owned()))?;
         let Some(module_id) = f
             .module_name()
             .and_then(|m| analysis.linked.modules.module(interner.intern(m)))
@@ -278,7 +278,7 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
         );
     }
     Err(CompileError::NoMain(format!(
-        "ck: no `actor` declared in the app at `{}` to run",
+        "ckc: no `actor` declared in the app at `{}` to run",
         app_root.display()
     )))
 }
@@ -326,7 +326,7 @@ fn emit_actor_entry(
             dispatch: &dispatch,
         }),
     )
-    .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")))
+    .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
 /// Emit a single-file actor (the `compile_main_object` path). A single file sees
@@ -342,7 +342,7 @@ fn emit_single_file_actor(
     let name = actor
         .name()
         .map(|n| n.text(src).to_owned())
-        .ok_or_else(|| CompileError::Codegen("ck: actor declaration has no name".to_owned()))?;
+        .ok_or_else(|| CompileError::Codegen("ckc: actor declaration has no name".to_owned()))?;
     let spawn_body = actor.spawn_slots().next().and_then(|s| s.body());
     emit_actor_entry(
         &name,
@@ -359,7 +359,7 @@ fn emit_single_file_actor(
 /// empty-`spawn` path: boot, spawn, despawn, with no body run between.
 fn emit_trivial_actor(name: &str) -> Result<Vec<u8>, CompileError> {
     ck_lower::codegen::emit_actor_object(name, None)
-        .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")))
+        .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
 /// Whether a lowered Floor IR body is an empty block (no statements, no tail) —
@@ -399,7 +399,7 @@ fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, 
         }
     }
     Err(CompileError::NoMain(format!(
-        "ck: no `actor` or `fn main` declared in the app at `{}` to run",
+        "ckc: no `actor` or `fn main` declared in the app at `{}` to run",
         app_root.display()
     )))
 }
@@ -437,10 +437,10 @@ fn try_emit_fn_main(
     let body_idx = *resolved
         .bodies_by_fn
         .get(&fn_id)
-        .ok_or_else(|| CompileError::NoMain("ck: `main` has no resolved body".to_owned()))?;
+        .ok_or_else(|| CompileError::NoMain("ckc: `main` has no resolved body".to_owned()))?;
     let body_node = fn_decl
         .body()
-        .ok_or_else(|| CompileError::NoMain("ck: `main` has no body".to_owned()))?;
+        .ok_or_else(|| CompileError::NoMain("ckc: `main` has no body".to_owned()))?;
     let hir = lower_body(body_node, &resolved.bodies[body_idx], &f.src, interner);
     // Codegen reads only spans + resolutions for this slice (literal bytes,
     // intrinsic identity), so the floor type side-table is empty here; the
@@ -461,7 +461,7 @@ fn try_emit_fn_main(
     }
     ck_lower::codegen::emit_fn_main_object(&floor, &f.src, intrinsics, &dispatch)
         .map(Some)
-        .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")))
+        .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
 /// Build the **compile-time DI** dispatch for one body: every interface effect
@@ -749,26 +749,26 @@ fn emit_main(
             DeclHead::Fn(f) if f.name().is_some_and(|n| n.text(src) == "main") => Some(f),
             _ => None,
         })
-        .ok_or_else(|| CompileError::NoMain("ck: no `main` function to run".to_owned()))?;
+        .ok_or_else(|| CompileError::NoMain("ckc: no `main` function to run".to_owned()))?;
 
     let Some(entry) = scope.lookup(main_sym) else {
         return Err(CompileError::NoMain(
-            "ck: no `main` function to run".to_owned(),
+            "ckc: no `main` function to run".to_owned(),
         ));
     };
     let ItemRef::Fn(fn_id) = entry.item else {
         return Err(CompileError::NoMain(
-            "ck: `main` is not a function".to_owned(),
+            "ckc: `main` is not a function".to_owned(),
         ));
     };
     let body_idx = *resolved
         .bodies_by_fn
         .get(&fn_id)
-        .ok_or_else(|| CompileError::NoMain("ck: `main` has no resolved body".to_owned()))?;
+        .ok_or_else(|| CompileError::NoMain("ckc: `main` has no resolved body".to_owned()))?;
     let resolved_body = &resolved.bodies[body_idx];
     let body_node = fn_decl
         .body()
-        .ok_or_else(|| CompileError::NoMain("ck: `main` has no body".to_owned()))?;
+        .ok_or_else(|| CompileError::NoMain("ckc: `main` has no body".to_owned()))?;
 
     let body = lower_body(body_node, resolved_body, src, interner);
     let signature = tables
@@ -797,7 +797,7 @@ fn emit_main(
     }
     let floor = ck_lower::lower_body(&body, &types);
     ck_lower::codegen::emit_object(&floor, src)
-        .map_err(|e| CompileError::Codegen(format!("ck: codegen failed: {e}")))
+        .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
 fn render_all(diags: &[Diagnostic], path: &str) -> String {

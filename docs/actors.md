@@ -191,7 +191,7 @@ Messages between actors travel over a **transport**. The transport is a runtime 
 Transport is configured at application startup via the `CK_TRANSPORT` environment variable — one of the runtime's reserved keys in the [`.env` values layer](configuration.md#reserved-keys). A `.env.{env}` file may declare a default; the OS environment variable wins so deployment pipelines can override per-environment without source changes. That override rule is now the general rule for every runtime value (see [configuration.md](configuration.md#precedence)); `CK_TRANSPORT` is the precedent it generalizes.
 
 ```
-CK_TRANSPORT=mailbox  ck run myapp        # the v1 default
+CK_TRANSPORT=mailbox  ckc run myapp        # the v1 default
 ```
 
 | Transport | Status | Wire model | Cluster boundary |

@@ -278,7 +278,7 @@ data to the implementation already chosen, it is a value (`.env`).**
 - **Configuration error-code range.** `E0601`/`E0602` above are illustrative;
   the full set is assigned when the loader is implemented.
 - **`CK_ENV` and the CLI.** How the environment is selected on the command line
-  (a `ck run --env prod` flag vs. `CK_ENV=prod`) is part of the CLI design.
+  (a `ckc run --env prod` flag vs. `CK_ENV=prod`) is part of the CLI design.
 - **Value typing surface.** The exact form of a "typed read" (a declared schema
   vs. per-call parse) is pending; only the fail-fast-at-startup *behavior* is
   locked.

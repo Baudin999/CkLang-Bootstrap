@@ -222,7 +222,7 @@ effect Compiler {
 
 A Rust-side provider (`mod RustCompiler provides Compiler`) wraps the actual compiler library. The editor's actors call `Compiler::hover(path, pos)` exactly the way they call `File::read(path)`. The compiler is not special; it is a service like any other, with a typed contract, swappable provider, and a bundled test mock.
 
-The implication for `ck` subcommands: every operation (`ck build`, `ck run`, `ck edit`, `ck inspect`, `ck replay`) is a thin shell over the same compiler library. The CLI is one client; the editor is another via the `Compiler` effect; the LSP server (below) is a third.
+The implication for `ck` subcommands: every operation (`ck build`, `ckc run`, `ck edit`, `ck inspect`, `ck replay`) is a thin shell over the same compiler library. The CLI is one client; the editor is another via the `Compiler` effect; the LSP server (below) is a third.
 
 ## LSP
 

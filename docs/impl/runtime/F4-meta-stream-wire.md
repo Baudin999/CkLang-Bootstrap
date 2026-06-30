@@ -53,5 +53,5 @@ Goldens under `tests/meta/`.
 ## Open
 
 - **`MetaEvent` schema versioning across container/host mismatches.** Today the host (`ck` binary) and the floor library (linked into compiled binaries) build from the same source tree, so the schema is always in sync. When/if we have remote binaries built from older sources, the schema mismatch becomes real. Skip until it bites.
-- **Multiple concurrent binaries in one container.** F4 hardcodes `/work/meta.stream` as the file. If two `ck run` invocations execute simultaneously inside the same container, they collide. Either serialize them at the driver, or namespace the file (`/work/meta-<pid>.stream`). Pick when concurrent-run becomes a real workload; until then, the driver runs them sequentially.
+- **Multiple concurrent binaries in one container.** F4 hardcodes `/work/meta.stream` as the file. If two `ckc run` invocations execute simultaneously inside the same container, they collide. Either serialize them at the driver, or namespace the file (`/work/meta-<pid>.stream`). Pick when concurrent-run becomes a real workload; until then, the driver runs them sequentially.
 - **Stream-tail mechanism portability.** Linux: inotify. macOS: kqueue. Other: polling. Bootstrap host is Linux-only ([[project_local_training]]), so start with inotify; portability follows when needed.

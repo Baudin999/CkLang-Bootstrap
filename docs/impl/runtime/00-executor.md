@@ -78,7 +78,7 @@ and `r1_passing_test_reconciles_with_no_traps_and_no_failures`.
 
 ## How a test fn becomes a meta stream
 
-The end-to-end path for `ck run <test>` (and the non-interactive
+The end-to-end path for `ckc run <test>` (and the non-interactive
 `ck_driver::app::run_test`):
 
 1. **Load.** `ck_driver::load::load_program` runs the full front-end on the

@@ -15,7 +15,7 @@ The second lowering slice: take the Floor IR from F1 and produce a real binary v
 
 1. **Cranelift dependency.** `ck_lower` adds the `cranelift-codegen`, `cranelift-frontend`, `cranelift-module`, `cranelift-object` crates. Pinned versions; the Bytecode Alliance ships these together.
 2. **The Floor IR → Cranelift IR pass.** A second pass in `ck_lower` walks the Floor IR `Body` and emits Cranelift IR via `FunctionBuilder`. For F2 the frame is intentionally trivial: a literal-returning function maps to a `FunctionBuilder` that emits one `iconst` and one `return`. A `BinaryOp::Add` over two `Lit::Int` operands emits `iconst`, `iconst`, `iadd`, `return`. The overflow-trap discipline ([type-representation.md](../type-system/type-representation.md#numeric-types-and-literals)) is *not yet* wired here — F2 leaves overflow as silent CPU behavior; trap-on-overflow lands with the unhappy-path slice (R5 in the runtime cascade).
-3. **Object file emit.** Cranelift's `ObjectModule` produces a `.o` file for the host target. F2 targets the host architecture only (x86_64-linux for development); multi-target support falls out of Cranelift but the `ck` driver doesn't take a `--target` flag yet.
+3. **Object file emit.** Cranelift's `ObjectModule` produces a `.o` file for the host target. F2 targets the host architecture only (x86_64-linux for development); multi-target support falls out of Cranelift but the `ckc` driver doesn't take a `--target` flag yet.
 4. **The stub floor library.** `ck_rt` is built as a static library (`crate-type = ["staticlib"]` for this build). At F2 the library is essentially empty — it exposes `_start` (or `main`, depending on entry shape) that calls into the compiled function and returns its result as the process exit code. The library exists so the linker has something to link against; real floor content (supervisor, arenas, mailboxes, meta emit) arrives with F3/F4/R1.
 5. **The linker invocation.** `ck` invokes the host system linker (`cc -nostartfiles` on Linux, or directly `ld`) with the `.o` from Cranelift and the `ck_rt` static lib to produce a binary at a temp path. The binary path is returned to the driver; F3 takes it from there.
 
@@ -41,7 +41,7 @@ Nothing on the design. Cranelift is a stable dependency. The lowering pass for t
 
 ## Locked stance
 
-- **Cranelift is the codegen target** (user lock, 2026-05-28). Multi-target (x86_64 / aarch64 / riscv / wasm) falls out of Cranelift; the `ck` driver wires one target at a time, host-first.
+- **Cranelift is the codegen target** (user lock, 2026-05-28). Multi-target (x86_64 / aarch64 / riscv / wasm) falls out of Cranelift; the `ckc` driver wires one target at a time, host-first.
 - **The stub floor library is a real Rust crate**, not a hand-rolled C runtime stub. `ck_rt` already exists as a Rust crate; for F2 it gains a `staticlib` build profile. The fact that it's a Rust library that links into the binary is the same shape it'll keep through R1+ (supervisor, arenas) — only the *contents* grow.
 - **No `--target` flag yet.** The driver hardcodes the host target. Cross-compilation is a follow-up once F4+ lands real meta-stream consumers (the host has to know how to deserialize what the target binary emits).
 - **Object format follows the host.** ELF on Linux, Mach-O on macOS, COFF on Windows — Cranelift handles all three. The host system linker assembles the final binary; no custom linker.

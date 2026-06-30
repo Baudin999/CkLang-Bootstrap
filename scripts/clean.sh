@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # clean.sh — remove CkLang *run* artifacts: the per-container work dirs the
-# compiler drops binaries into, and the host-side `ck` containers it runs them
+# compiler drops binaries into, and the host-side `ckc` containers it runs them
 # in. Each run leaves /tmp/ck-work/<container>/ (binary + object + meta.stream)
 # and a long-lived `--rm` container; neither is auto-collected today.
 #
@@ -10,7 +10,7 @@
 # to also `cargo clean` the Rust target (forces a full recompile next time).
 #
 # Usage:
-#   ./scripts/clean.sh            # remove ck containers + /tmp/ck-work/*
+#   ./scripts/clean.sh            # remove ckc containers + /tmp/ck-work/*
 #   ./scripts/clean.sh --build    # the above, plus `cargo clean`
 
 set -euo pipefail
@@ -27,9 +27,9 @@ done
 
 # 1. Remove the containers this project created. The names are derived from the
 #    per-container work dirs (each <work_root>/<name> maps to container <name>),
-#    plus the default container `ck` — so we only ever touch our own containers,
+#    plus the default container `ckc` — so we only ever touch our own containers,
 #    never an unrelated one.
-names=("ck")
+names=("ckc")
 if [ -d "$work_root" ]; then
   for d in "$work_root"/*/; do
     [ -d "$d" ] || continue
@@ -50,7 +50,7 @@ if command -v docker >/dev/null 2>&1; then
       removed=$((removed + 1))
     fi
   done < <(printf '%s\n' "${names[@]}" | sort -u)
-  [ "$removed" -eq 0 ] && echo "  no ck containers to remove"
+  [ "$removed" -eq 0 ] && echo "  no ckc containers to remove"
 else
   echo "  docker not found — skipping container cleanup"
 fi

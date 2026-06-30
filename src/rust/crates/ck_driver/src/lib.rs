@@ -1,21 +1,21 @@
 #![forbid(unsafe_code)]
 
-//! CLI orchestration for the `ck` binary.
+//! CLI orchestration for the `ckc` binary.
 //!
 //! Dispatches three commands:
-//! - `ck check <path>` — run the single-file front-end (lex, parse, link,
+//! - `ckc check <path>` — run the single-file front-end (lex, parse, link,
 //!   resolve) over a `.ck` file and render its diagnostics.
-//! - `ck run <path>` — run `path` inside the `ck` container, propagating the
+//! - `ckc run <path>` — run `path` inside the `ckc` container, propagating the
 //!   exit code (slice F3). A single `.ck` *file* compiles its `main`
 //!   (front-end → F1 → F2); a *directory* is a project closure (app + injected
 //!   stdlib), compiled through the cross-module front-end and auto-spawning its
 //!   entry `actor` (order-5a). The stdlib root is `--stdlib <path>`, else the
 //!   `CK_STDLIB` env var, else the repo `tests/corpus/stdlib` located next to
-//!   the `ck` executable (a bootstrap default; real packaging is later).
-//! - `ck stop` — tear the container down.
+//!   the `ckc` executable (a bootstrap default; real packaging is later).
+//! - `ckc stop` — tear the container down.
 //!
-//! A leading `--container <name>` overrides the default container name `ck`
-//! (`ck --container experiment run main.ck`). There is no in-process
+//! A leading `--container <name>` overrides the default container name `ckc`
+//! (`ckc --container experiment run main.ck`). There is no in-process
 //! interpreter — running a program is the codegen path (lowering → Cranelift →
 //! object → container). See `docs/impl/runtime/README.md`.
 
@@ -25,30 +25,31 @@ pub mod container;
 pub mod link;
 mod load;
 pub mod meta;
+pub mod progress;
 pub mod run;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 /// The default container name when no `--container` override is given.
-const DEFAULT_CONTAINER: &str = "ck";
+const DEFAULT_CONTAINER: &str = "ckc";
 
 const USAGE: &str = "\
-ck v0 — bootstrap compiler
+ckc v0 — bootstrap compiler
 
 usage:
-  ck check <path>            run the front-end over `path` and report diagnostics
-  ck run <path>              run `path` in the `ck` container — a `.ck` file, or a
+  ckc check <path>           run the front-end over `path` and report diagnostics
+  ckc run <path>             run `path` in the `ckc` container — a `.ck` file, or a
                              project directory (app + stdlib closure)
-  ck stop                    tear the `ck` container down
+  ckc stop                   tear the `ckc` container down
 
 options:
-  --container <name>         use container `name` instead of `ck` (place before
-                             the subcommand: `ck --container x run main.ck`)
+  --container <name>         use container `name` instead of `ckc` (place before
+                             the subcommand: `ckc --container x run main.ck`)
   --stdlib <path>            stdlib root for a directory run (else $CK_STDLIB,
-                             else the repo `tests/corpus/stdlib` beside `ck`)";
+                             else the repo `tests/corpus/stdlib` beside `ckc`)";
 
-/// Entry point for the `ck` binary: parse argv and dispatch.
+/// Entry point for the `ckc` binary: parse argv and dispatch.
 #[must_use]
 pub fn run() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -62,7 +63,7 @@ fn dispatch(args: &[String]) -> ExitCode {
     while let Some(first) = rest.first() {
         if first == "--container" {
             let Some(name) = rest.get(1) else {
-                eprintln!("ck: `--container` needs a name\n\n{USAGE}");
+                eprintln!("ckc: `--container` needs a name\n\n{USAGE}");
                 return ExitCode::FAILURE;
             };
             container.clone_from(name);
@@ -77,7 +78,7 @@ fn dispatch(args: &[String]) -> ExitCode {
         Some("run") => run_cmd(&rest[1..], &container),
         Some("stop") => stop_cmd(&rest[1..], &container),
         Some(other) => {
-            eprintln!("ck: unknown argument `{other}`\n\n{USAGE}");
+            eprintln!("ckc: unknown argument `{other}`\n\n{USAGE}");
             ExitCode::FAILURE
         }
         None => {
@@ -87,20 +88,20 @@ fn dispatch(args: &[String]) -> ExitCode {
     }
 }
 
-/// `ck check <path>`.
+/// `ckc check <path>`.
 fn check_cmd(args: &[String]) -> ExitCode {
     let Some(path) = args.first().map(PathBuf::from) else {
-        eprintln!("ck: `check` needs a path\n\n{USAGE}");
+        eprintln!("ckc: `check` needs a path\n\n{USAGE}");
         return ExitCode::FAILURE;
     };
     if let Some(extra) = args.get(1) {
-        eprintln!("ck: unexpected argument `{extra}`\n\n{USAGE}");
+        eprintln!("ckc: unexpected argument `{extra}`\n\n{USAGE}");
         return ExitCode::FAILURE;
     }
     check(&path)
 }
 
-/// `ck run <path>` — run in `container`, propagating the exit code. A `.ck`
+/// `ckc run <path>` — run in `container`, propagating the exit code. A `.ck`
 /// *file* takes the single-file `main` path; a *directory* takes the project
 /// closure path, which needs a stdlib root (`--stdlib`, `$CK_STDLIB`, or the
 /// repo default).
@@ -108,7 +109,7 @@ fn run_cmd(args: &[String], container: &str) -> ExitCode {
     let parsed = match parse_run_args(args) {
         Ok(parsed) => parsed,
         Err(message) => {
-            eprintln!("ck: {message}\n\n{USAGE}");
+            eprintln!("ckc: {message}\n\n{USAGE}");
             return ExitCode::FAILURE;
         }
     };
@@ -164,7 +165,7 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
 
 /// Resolve the stdlib root for a directory run: an explicit `--stdlib` override
 /// wins, else `$CK_STDLIB`, else the repo `tests/corpus/stdlib` located beside
-/// the `ck` executable (the bootstrap default — real stdlib packaging is later).
+/// the `ckc` executable (the bootstrap default — real stdlib packaging is later).
 fn resolve_stdlib(override_path: Option<PathBuf>) -> Result<PathBuf, String> {
     if let Some(path) = override_path {
         return Ok(path);
@@ -173,13 +174,13 @@ fn resolve_stdlib(override_path: Option<PathBuf>) -> Result<PathBuf, String> {
         return Ok(PathBuf::from(env));
     }
     default_stdlib().ok_or_else(|| {
-        "ck: could not locate the bootstrap stdlib; pass `--stdlib <path>` or set `CK_STDLIB`"
+        "ckc: could not locate the bootstrap stdlib; pass `--stdlib <path>` or set `CK_STDLIB`"
             .to_owned()
     })
 }
 
-/// Walk up from the `ck` executable to the repo's `tests/corpus/stdlib`, the
-/// bootstrap stdlib location (`ck` lives at `<repo>/src/rust/target/.../ck`).
+/// Walk up from the `ckc` executable to the repo's `tests/corpus/stdlib`, the
+/// bootstrap stdlib location (`ckc` lives at `<repo>/src/rust/target/.../ckc`).
 /// Returns `None` outside a repo checkout, where the caller must be explicit.
 fn default_stdlib() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -188,16 +189,16 @@ fn default_stdlib() -> Option<PathBuf> {
         .find(|candidate| candidate.is_dir())
 }
 
-/// `ck stop` — tear the container down (best-effort; reports docker's error).
+/// `ckc stop` — tear the container down (best-effort; reports docker's error).
 fn stop_cmd(args: &[String], container: &str) -> ExitCode {
     if let Some(extra) = args.first() {
-        eprintln!("ck: unexpected argument `{extra}`\n\n{USAGE}");
+        eprintln!("ckc: unexpected argument `{extra}`\n\n{USAGE}");
         return ExitCode::FAILURE;
     }
     match container::stop(container) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("ck: {error}");
+            eprintln!("ckc: {error}");
             ExitCode::FAILURE
         }
     }
@@ -222,7 +223,7 @@ fn check(path: &Path) -> ExitCode {
             ExitCode::FAILURE
         }
         Ok((_src, diagnostics)) if diagnostics.is_empty() => {
-            println!("ck: {} is clean", path.display());
+            println!("ckc: {} is clean", path.display());
             ExitCode::SUCCESS
         }
         Ok((_src, diagnostics)) => {

@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "ck"
+name = "ckc"
 path = "src/main.rs"
 
 [dependencies]
