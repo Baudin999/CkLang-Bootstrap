@@ -1,0 +1,346 @@
+# stdlib.md — a fully operational, self-hosting standard library
+
+**Status:** design locked → slice plan (owner-dictated 2026-07-01). §1–§5 record
+*what we want*; §6 records the decisions that unblock it (all now closed); §7–§8
+are the pinned Milestone 1 and the FS1–FS8 build cascade. What remains is
+execution.
+
+**Two decisions locked 2026-07-01 (owner):**
+- **Linux-only, by design.** The runtime target is Alpine in Docker; we do not
+  build native Windows/macOS apps. The per-OS-table framing stays (it's a clean
+  seam), but only the Linux x86-64 table is in scope. The Windows/macOS
+  non-generality is therefore moot, not a blocker.
+- **Syscalls via a tiny trampoline object (option (b)), not raw-byte emission or
+  a Cranelift backend hook.** A single hand-written assembly object — `_start` +
+  a generic `ck_syscall(nr, a1..a6)` — is the *entire* native floor (a **crt,
+  not a libc**: no malloc/printf/locale/allocator; the compiler reads `-errno`
+  off the return). Cranelift emits ordinary `call ck_syscall`; the per-OS table
+  holds only the syscall *number*. This is provably the floor: the only things
+  that can't be a normal Cranelift-emitted function are the `syscall` instruction
+  and `_start`'s entry ABI — both tiny and fixed. Rationale in §6.1.
+
+Related: [[project_stdlib_is_the_interface]] (the principle), `P2_5.md §0.H`
+(treeshake → KB — this is its endgame), `docs/impl/stdlib-floor-gaps.md` (the
+`= intrinsic` body form), `current-state.md` (what the floor is today).
+
+---
+
+## 1. The goal
+
+A **fully operational standard library**, and a compiled binary that depends on
+**neither Rust `std` nor libc**. The program, its stdlib, and the corpus we
+compile are the whole thing. The only thing "below" CkLang is the CPU and the
+kernel.
+
+Concretely, three requirements:
+
+1. **No third-party runtime in the binary.** No static glibc, no `libc.so`, no
+   Rust `std`. Today's `cc -static + libck_rt.a` (which drags in static glibc +
+   Rust std — the fixed ~2.1 MB floor) is replaced by a freestanding static ELF
+   the compiler emits itself.
+2. **The compiler injects syscalls directly.** A CkLang intrinsic like `now()`
+   is *not* routed through a C function (`clock_gettime@libc`). The compiler
+   emits the raw `syscall` instruction sequence inline, marshalling arguments
+   into the kernel's syscall registers. The syscall is part of *our* codegen,
+   not a linked dependency.
+3. **Per-OS syscall lookup.** For each intrinsic, the compiler consults a
+   **per-OS table** — a map `CkLang intrinsic name → OS syscall (number +
+   argument marshalling)`. We start with **Linux x86-64** (the owner's machine);
+   other targets get their own table later.
+
+The payoff: Cranelift lowers *everything* (stdlib logic as CkLang, the leaf
+crossings as inline syscalls), nothing external is linked, and the binary is
+**tiny** — KB, not MB. This is `P2_5.md §0.H` ("treeshake to KB") reached not by
+pruning a linked stdlib but by never linking one.
+
+---
+
+## 2. The layered model
+
+```
+CkLang program + corpus
+        │  (ordinary calls, lowered by Cranelift)
+CkLang stdlib            String, List, Buffer, Clock, Log, StdoutLog, …
+        │                — real CkLang, lowered normally
+intrinsic leaves         Memory::{load,store,handle_at,size_of}, Sys::{write,mmap,…}, Time::now
+        │  compiler lookup: per-OS intrinsic → syscall / machine-op
+        ▼
+Cranelift emits          • single machine instructions  (load / store / iadd / …)
+                         • raw syscall sequences         (mov regs; syscall)
+        ▼
+freestanding static ELF  own _start, no crt0, no libc, no std  → KB binary
+```
+
+Two kinds of leaf, and nothing else is native (the "thin floor" from the
+2026-07-01 discussion):
+
+- **Machine-instruction leaves** — `Memory::load<T>` / `store<T>` /
+  `handle_at` / `size_of<T>`, integer `add`/`cmp`/… . These *are* single
+  Cranelift IR ops; the compiler emits the instruction. No syscall, no CkLang
+  body (there is nothing more primitive to build them from).
+- **Syscall leaves** — the crossings whose result/effect comes from the kernel:
+  memory from the OS (`mmap`), byte output (`write`), time (`clock_gettime`),
+  process teardown (`exit_group`). These resolve through the per-OS table to a
+  raw `syscall`.
+
+Everything above those leaves — `memcpy`, `memcmp`, arena bump, `String::concat`,
+`==`, `List::append`, the `StdoutLog` level formatting, the supervisor/test/meta
+logic currently in `ck_rt` — is **CkLang**, lowered normally. (See the
+`P2_5.md §0` audit for the current debt list above the line.)
+
+---
+
+## 3. The per-OS syscall table (the compiler lookup)
+
+A hash table **per target OS**: `intrinsic name → SyscallSpec`. The intrinsic
+names are OS-independent (the stdlib is written once); the *table* is
+per-target. Selecting a compile target selects the table.
+
+`SyscallSpec` = the kernel entry number + how CkLang arguments marshal into the
+kernel's calling convention.
+
+### Linux x86-64 (the first table)
+
+Syscall ABI: number in `rax`; args in `rdi, rsi, rdx, r10, r8, r9`; execute
+`syscall`; result in `rax` (a value, or `-errno` on error); `rcx` and `r11` are
+clobbered by the instruction. (Note: `r10` for the 4th arg — *not* `rcx` as in
+the SysV C convention — so the marshalling is syscall-specific, not the C ABI.)
+
+Initial leaf set (grows as the stdlib needs it):
+
+| CkLang intrinsic | Linux x86-64 syscall | nr |
+|---|---|---|
+| `Sys::write(fd, ptr, len)` | `write` | 1 |
+| `Sys::read(fd, ptr, len)` | `read` | 0 |
+| `Memory::os_acquire(len)` → region | `mmap` | 9 |
+| `Memory::os_release(ptr, len)` | `munmap` | 11 |
+| `Time::now()` → timespec | `clock_gettime` | 228 |
+| `Sys::exit(code)` | `exit_group` | 231 |
+
+`StdoutLog` then becomes real CkLang: `match` the `LogLevel` → prefix,
+`String::concat` prefix + msg + `"\n"`, then **one** `Sys::write(1, ptr, len)`.
+`Log::info` finally does CkLang work instead of collapsing six ops onto one
+libc-shaped write.
+
+### Other targets (later, and with caveats — see §6)
+
+Each new OS is a new table. The intrinsic names don't change; `Sys::write` maps
+to whatever that kernel uses. **This model is clean on Linux and the BSDs
+(stable syscall ABI, direct `syscall` instruction). It does *not* generalize to
+Windows or macOS** — see the constraints in §6.
+
+---
+
+## 4. What changes in the compiler
+
+Today (see `current-state.md`): intrinsics resolve to `ck_rt_*` symbols
+(`ck_lower/src/codegen/resolution.rs`), the driver links `cc -static +
+libck_rt.a`, and `ck_rt` (Rust) provides alloc / stdout / arena / meta over Rust
+`std`. This vision replaces that stack:
+
+1. **Intrinsic registry → per-OS syscall table.** The intrinsic → `ck_rt_symbol`
+   map is replaced (for syscall leaves) by intrinsic → `SyscallSpec`. Codegen
+   emits the register marshalling + `syscall`, not a `call`.
+2. **Raw-syscall emission via the trampoline.** Cranelift has no `syscall` IR op
+   and no inline asm, so codegen never emits the instruction itself: it emits an
+   ordinary `call ck_syscall(nr, a1..a6)` to the hand-asm trampoline object
+   (decided in §6.1). The `syscall` instruction lives only in that one reviewed
+   `.s` function.
+3. **Own `_start`, no crt0.** Without libc there is no C runtime to call `main`.
+   The compiler emits the ELF entry `_start`: read `argc`/`argv` off the stack,
+   run the program, call `Sys::exit`. Link `-nostdlib -static` (or emit the ELF
+   directly).
+4. **Memory from `mmap`, not malloc.** `Memory::os_acquire` = `mmap`; the arena
+   bump (already sketched in `Arena.ck`) sits on top of it in CkLang. The host
+   `std::alloc` fallback and `ck_rt_alloc` retire.
+5. **`ck_rt` shrinks toward nothing.** The floor's Rust logic (supervisor, test
+   lifecycle, assert, meta wire framing) becomes CkLang over the syscall leaves;
+   `ck_rt` is left holding only whatever genuinely cannot be expressed yet.
+6. **Cranelift's *own* libcalls — control the ISA, don't just map names.**
+   There are two lowering passes: ours (CkLang → Floor IR → Cranelift IR, where
+   we lower every intrinsic to exactly the call we want) and **Cranelift's**
+   (Cranelift IR → machine code, which we don't write). For a small, enumerable
+   set of ordinary IR ops, Cranelift's pass emits a `call` to a runtime helper on
+   its own — there is no intrinsic call site to intercept, so the per-OS name map
+   (item 1) can't catch them. On x86-64 the set is: float `ceil`/`floor`/`trunc`/
+   `nearest`/`fma` (only if the ISA isn't told it has SSE4.1 — `roundsd` needs
+   it), and 128-bit integer `div`/`mod` → `__udivti3` etc. (only if we emit
+   `i128`). **Primary mitigation:** set the target ISA feature flags
+   (`has_sse41`, …) so Cranelift inlines these instead of calling out — every
+   real x86-64 CPU and the Alpine container has SSE4.1 — and don't emit
+   libcall-triggering ops we can't back. We emit our own byte-copies over
+   `Memory` load/store, so Cranelift's `memcpy`/`memset`/`memmove`/`memcmp`
+   helpers are not expected to fire at all. **Backstop:** the FS1 link gate
+   asserts *no undefined symbols* (`nm -u` empty), so any helper that slips
+   through unlinked fails the build loudly rather than at runtime; the
+   `libcall_names` closure can then either point the offender at a floor-provided
+   symbol or the op is lowered by hand.
+
+---
+
+## 5. Why this is the right endgame
+
+- **The binary is honest.** Today `Log::info` is "convoluted Rust wearing a
+  CkLang hat." After this, the CkLang program *is* what runs, down to one
+  `write` syscall the compiler emitted. Coheres with
+  [[project_synthesis_framing]] — *the CkLang runs it, not Rust*.
+- **Size.** Dropping static glibc + Rust std is the ~2.1 MB; a freestanding ELF
+  of a small program is KB. `§0.H` realized.
+- **Auditability.** The trust surface becomes: the CkLang stdlib you can read +
+  a short, per-OS list of syscalls the compiler emits. No opaque libc.
+- **Determinism / observability.** With the compiler owning the crossings, the
+  meta stream can observe every syscall at the exact boundary — good for the
+  oracle and record/replay.
+
+---
+
+## 6. Decisions (formerly open questions — all now closed)
+
+Everything that once had to be settled before slicing is settled. Each item
+keeps its original number so the §7–§8 back-references (`§6.1` … `§6.7`) still
+resolve; the two load-bearing decisions (1 trampoline, 5 Linux-only) keep their
+full rationale, the mechanical ones state the decision and point at the §8 slice
+where it lands.
+
+1. **How does Cranelift emit a raw syscall? — DECIDED: option (b), a tiny
+   trampoline object.** Cranelift has no `syscall` op and no inline asm. The
+   three routes were: (a) emit instruction bytes directly in codegen (`mov`s +
+   `0f 05`) — rejected as dangerous machine-code emission sprinkled per call
+   site; (b) a hand-assembled trampoline object we link — chosen; (c) a custom
+   Cranelift backend hook — rejected as coupling us to Cranelift internals.
+   **Chosen shape:** one `.s` object providing `_start` and a single generic
+   `ck_syscall(nr, a1..a6)` (SysV args → syscall regs `rax/rdi/rsi/rdx/r10/r8/r9`,
+   `syscall`, `ret`; ~9 instructions). Cranelift emits an ordinary `call
+   ck_syscall`; the danger of raw bytes is confined to one reviewed/tested asm
+   function; zero Cranelift coupling (it only sees an external `call`). This
+   object *replaces* `libck_rt.a` as the linked floor — it is a **crt, not a
+   libc**. Settled: **one generic 6-arg `ck_syscall`** (not per-arity — `mmap`
+   needs 6 args regardless), assembled with GNU `as` via `cc -c`. One asm detail
+   for the author: `ck_syscall(nr, a1..a6)` is *seven* SysV params but SysV has
+   only six integer arg-registers, so `a6` arrives on the stack — the stub loads
+   it (`mov r9, [rsp+8]`) rather than shuffling a register. This bites exactly one
+   caller: the 6-arg `mmap` (`os_acquire`, FS4); `write`(3)/`clock_gettime`(2)/
+   `exit_group`(1) are register-only and trivially small.
+2. **`_start` and teardown — DECIDED.** A hand-written entry stub in the
+   trampoline object (not Cranelift-emitted): standard Linux x86-64 entry
+   (`xor %rbp,%rbp`; `argc`/`argv` off `%rsp`; call the emitted entry; then
+   `exit_group`). Lands in **FS1** (§8).
+3. **Syscall error convention — DECIDED at first use.** Linux returns `-errno`
+   in `rax` (values in `-4095..-1` are errors). The returned-`or`-error vs
+   `Panic::raise` choice is made at the first syscall that can fail meaningfully
+   — `mmap` in **FS4b** (§8); `write`/`exit` before it ignore the result.
+4. **Initial syscall set — DECIDED, grows per slice.** FS1 `exit_group`(231);
+   FS2 `write`(1); FS4b `mmap`(9)/`munmap`(11); FS6 `openat`(257) (and
+   `clock_gettime`(228) when `Clock` lands). `brk`/`rt_sigaction`/`futex` are
+   deferred to the scheduler, out of this cascade's scope.
+5. **Multi-OS — CLOSED: Linux-only, by design.** The runtime target is Alpine in
+   Docker; we do not build native Windows/macOS apps, so the Windows (no stable
+   syscall ABI — needs `ntdll`/`kernel32` DLLs) and macOS (unstable syscalls —
+   Apple wants `libSystem`) non-generality is moot. The per-OS-table framing is
+   kept only because it's a clean seam, but the sole in-scope table is Linux
+   x86-64. If a non-Linux target is ever wanted, it becomes its own decision.
+6. **Relationship to `ck_rt` — DECIDED: staged retirement.** Two link modes
+   during the transition — the `fn main` path goes freestanding first, the actor
+   path keeps `ck_rt` + libc while Phase FS-3 ports the floor to CkLang — then
+   the freestanding link becomes universal and the Rust `ck_rt` is deleted at
+   **FS8** (§8). Not a big-bang rewrite.
+7. **Cross-compilation — DECIDED (scoped out).** `ckc` defaults to
+   `linux-x86_64`; a `--target` flag is out of scope this session.
+
+---
+
+## 7. Milestone 1 — the freestanding spine (PINNED: bare `fn main`)
+
+Owner-pinned 2026-07-01. The smallest vertical that proves the whole
+no-libc/no-std mechanism:
+
+```
+mod main
+fn main() -> Unit {}
+```
+
+compiles to a **freestanding static ELF** — no libc, no Rust `std`, no `ck_rt` —
+whose `_start` (from the trampoline object) calls the emitted entry, which
+returns immediately, and `_start` exits via a compiler-emitted `exit_group`
+syscall. No stdout, no meta, no allocation: pure `_start` → return → exit. It
+forces the trampoline (§6.1), `_start` (§6.2), `-nostdlib -static` linking (§4),
+and one syscall — nothing else. Everything (stdout, mmap/arena, clock, the
+actor/meta path) layers on after, per §8.
+
+---
+
+## 8. The build cascade (the `/orchestrate` plan)
+
+**Session goal:** a binary with **no Rust `std` and no libc** that runs the
+**`helloWorld` corpus** (the actor). Staged so each slice is one
+link/codegen/stdlib change with a runtime `#[test]` gate, mirroring the
+runtime R-cascade discipline.
+
+**Staging decision (closes §6.6): two link modes during the transition.** The
+`fn main` path goes freestanding first (FS-1/FS-2); the **actor path keeps
+today's `ck_rt` + libc link** until FS-3 ports the floor to CkLang, then the
+freestanding link becomes universal and the Rust `ck_rt` floor is retired. A
+binary is all-or-nothing on libc, so we cannot half-convert one binary — we
+convert one *entry path* at a time.
+
+**Stdlib staging (`stdlib_old/` holding pen).** A half-ported stdlib unit must
+not reach the freestanding pipeline — it would fail to lower. So the stdlib is
+physically split (`tests/corpus/stdlib_old/README.md`):
+
+- `tests/corpus/stdlib/` = the **live freestanding stdlib**, resolved by the
+  `fn main` vehicle and (from FS8) the actor path. It starts near-empty and a
+  unit enters **only when its freestanding rewrite compiles + lowers**, gated by
+  a per-file `#[test]`. Every FS slice's **Promotes** column names what moves in.
+- `tests/corpus/stdlib_old/` = the current `ck_rt`-backed units. The old link
+  mode (the ~20 green corpus apps + the actor path) resolves stdlib from here via
+  `$CK_STDLIB` / `--stdlib` so they stay green through the transition.
+- Promotion **moves** a unit (deletes it from `stdlib_old`); the two dirs never
+  hold the same live unit. FS8 empties `stdlib_old` and deletes it.
+
+The whole cascade starts at a **small no-op binary** (bare `fn main`, §7) and
+ends at the **`helloWorld` corpus actor** running freestanding (FS8).
+
+### Phase FS-1 — the freestanding spine (`fn main`)
+
+| Slice | Lands | Done when |
+|---|---|---|
+| **FS0 · stdlib staging seam** ✅ **DONE** | created `tests/corpus/stdlib_old/`; **moved** every current `ck_rt`-backed unit + `trap.md` there (`project.ck` kept in `stdlib/`, copied to `stdlib_old/`); `tests/corpus/stdlib/` is now near-empty (only `project.ck`); the old link mode's **default stdlib path** repointed `tests/corpus/stdlib` → `tests/corpus/stdlib_old` (driver `default_stdlib`, `deploy.sh`, the corpus + `_run.rs` harnesses; `$CK_STDLIB` / `--stdlib` still override); enabled the target ISA feature flag `has_sse41` on the Cranelift ISA builder (`ck_lower::codegen::host_isa`) per §4.6 | the ~20 existing corpus apps + `ckc test` **stay green** resolving stdlib from `stdlib_old`; `stdlib/` is empty; no regression in the current gates |
+| **FS1 · trampoline + freestanding link** | `crt/ck_start.s` (hand-asm: `_start` + generic `ck_syscall(nr, a1..a6)`); a build step assembles it to `ck_start.o`; the driver links the **`fn main` path** as `cc -nostdlib -static <obj> ck_start.o`; `_start` calls the emitted entry then `ck_syscall(231, ret)` (`exit_group`); the emitted object references **no** libc/`ck_rt` symbol | `mod main / fn main() -> Unit {}` → a static ELF with **empty `NEEDED`** (`readelf -d`), **no libc/`ck_rt` symbols** (`nm`), **no undefined symbols** (`nm -u` empty — catches any Cranelift-synthesized libcall per §4.6), **single-digit KB**, that **exits 0** in the Alpine container; runtime `#[test]` asserts exit 0 + the no-libc property |
+
+### Phase FS-2 — stdout via a real CkLang `Log` provider
+
+| Slice | Lands | Promotes into `stdlib/` | Done when |
+|---|---|---|---|
+| **FS2 · `Sys::write` syscall intrinsic** | per-OS table entry `Sys::write → 1`; codegen for the intrinsic emits `call ck_syscall(1, fd, ptr, len)`; a **static-literal** `String`→`(ptr,len)` view (the literal lives in rodata — no runtime `String` construction, which waits for the arena at FS5) | `Sys.ck` (the `write` decl) | a `fn main` calling `Sys::write(1, <literal>)` prints bytes freestanding, exit 0 |
+| **FS3 · CkLang `StdoutLog` provider** | rewrite `StdoutLog.ck`'s six `= intrinsic` ops into **real CkLang** that call `Sys::write(1, …)`; `Log` resolves to it | `String.ck`, `Bytes.ck`, `Log.ck`, `StdoutLog.ck` | `fn main() -> Unit effect Log { Log::info("Hello, world") }` compiles, runs **freestanding**, prints `Hello, world`, exit 0; gate asserts stdout + no-libc |
+
+> Note: FS2/FS3 handle **static string literals only** — a literal's `(ptr,len)`
+> is known at compile time and needs no allocation. Runtime `String`
+> *construction* needs the arena (FS5); the *formatted* `StdoutLog` (level prefix
+> `[INFO] ` + `msg` + `"\n"`) also needs `String::concat`, which is P2_5 gap **I**
+> (operators → declared traits). FS3 writes the raw message; the formatted
+> provider rides the operators arc, not this cascade.
+
+### Phase FS-3 — the floor in CkLang, up to the `helloWorld` corpus
+
+Ports `ck_rt`'s Rust logic to CkLang over syscalls so the **actor** path goes
+freestanding. `Memory` (FS4) and the supervisor (FS7) are each split so no slice
+carries more than one responsibility.
+
+| Slice | Lands | Promotes into `stdlib/` | Done when |
+|---|---|---|---|
+| **FS4a · machine-op memory leaves** | wire the `load`/`store`/`handle_at`/`size_of` intrinsics (single Cranelift IR ops, cannot fail — the machine-op leaves per §2), independent of any syscall | `Memory.ck` (machine-op fns) | a freestanding `fn main` stores then loads a value in a **static/stack** region (no `mmap` needed) |
+| **FS4b · OS memory + errno** | add `Memory::os_acquire`/`os_release` → `mmap`(9)/`munmap`(11) via `ck_syscall`; the §6.3 errno convention (returned-`or`-error vs `Panic::raise`) is decided **here**, at the first meaningfully-failing syscall | `Memory.ck` (+ the two OS fns) | a freestanding `fn main` mmaps a region, stores + loads via FS4a, munmaps; a failing `mmap` surfaces per the chosen errno convention |
+| **FS5 · `stdlib::Arena`** | the bump arena (`Arena.ck`, already sketched in CkLang) over `Memory`; retire `ck_rt_alloc` | `Arena.ck` (and `Alloc.ck` retired) | allocation via the CkLang arena works freestanding; runtime `String` construction now possible |
+| **FS6 · meta emit over syscalls** | `openat`(257) + `write`(1) to `/work/meta.stream`; the length-prefixed `MetaEvent` framing (`wire`) becomes CkLang | `Meta.ck` (framing) | a freestanding program emits a host-readable meta record |
+| **FS7a · single-actor lifecycle** | spawn → run → despawn + arena install/reclaim (the program-substrate half of `ck_rt_run_actor`) in CkLang | `Supervisor.ck` | a freestanding `fn main` spawns a trivial actor via `stdlib::Supervisor`, runs its behavior, despawns; arena installed then reclaimed |
+| **FS7b · lifecycle meta events** | emit the 5-event actor lifecycle + arena install/reclaim events over FS6's meta path (the meta-substrate half) | (extends `Supervisor.ck` + `Meta.ck`) | the FS7a run emits the full 5-event lifecycle + arena events to the meta stream, host-readable |
+| **FS8 · flip actor path + run the corpus** | the actor path links `-nostdlib + ck_start.o`; retire the Rust `ck_rt` floor; empty and delete `stdlib_old/` | (all units now in `stdlib/`) | **SESSION STOP:** `ckc run tests/corpus/helloWorld` → a freestanding static ELF (no libc, no Rust std, no `ck_rt`) that prints `hello, world` and emits the full actor + arena meta stream; the existing `helloWorld` gates re-run **green** against the freestanding binary + a no-libc assertion; `stdlib_old/` is gone |
+
+> **Deferred (not sliced here):** the **panic/teardown path** — `Panic::raise` →
+> stack termination → `exit_group` with a nonzero code. `helloWorld` never
+> panics, so it rides a later slice (FS9), but the supervisor's failure handling
+> is a known gap, not a covered case.
+
+> The decisions that unblock this cascade are recorded in §6 (each keyed to the
+> FS slice where it lands); they are not repeated here.

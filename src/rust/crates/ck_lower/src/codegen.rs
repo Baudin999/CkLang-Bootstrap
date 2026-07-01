@@ -412,6 +412,16 @@ fn build_actor_main(
 
 /// Build the host ISA for the F2 backend: no optimization (the F1 frame has
 /// nothing to optimize), position-independent so the default `cc` link works.
+///
+/// The target ISA feature flags (`has_sse41`, …) are enabled explicitly so
+/// Cranelift **inlines** float rounding (`ceil`/`floor`/`trunc`/`nearest` →
+/// `roundsd`, which needs SSE4.1) instead of emitting a `call` to a runtime
+/// libcall for which there is no floor symbol. This is the primary mitigation
+/// from `stdlib.md` §4 item 6 and prep for FS1's "no undefined symbols" gate:
+/// every real x86-64 CPU and the Alpine container has SSE4.1, so enabling it is
+/// safe and keeps the freestanding binary free of Cranelift-synthesized libcall
+/// dependencies. Enabling on the *ISA* builder (an ISA feature flag) is distinct
+/// from the shared `settings::Flags` above (`opt_level`, `is_pic`).
 fn host_isa() -> Result<OwnedTargetIsa, CodegenError> {
     let mut flags = settings::builder();
     flags
@@ -420,8 +430,11 @@ fn host_isa() -> Result<OwnedTargetIsa, CodegenError> {
     flags
         .set("is_pic", "true")
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let isa_builder =
+    let mut isa_builder =
         cranelift_native::builder().map_err(|e| CodegenError::Backend(e.to_owned()))?;
+    isa_builder
+        .enable("has_sse41")
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
     isa_builder
         .finish(settings::Flags::new(flags))
         .map_err(|e| CodegenError::Backend(e.to_string()))

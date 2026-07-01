@@ -37,7 +37,7 @@ closes the effect-mock cascade (E2–E5) end-to-end on the real greeter corpus a
 | | |
 |---|---|
 | **Install the compiler** | `./scripts/deploy.sh` (release; `debug` arg for fast iteration). Installs `ckc` to `~/.local/bin` (a thin launcher) + the real binary and `libck_rt.a` to `~/.local/libexec`. Distinct from the unrelated `ck` menu — never clobbered. |
-| **Run a program** | `ckc run <file.ck \| project-dir>`. A directory loads the project closure (app + injected stdlib). Stdlib default = repo `tests/corpus/stdlib`; override with `--stdlib <path>` or `$CK_STDLIB`. |
+| **Run a program** | `ckc run <file.ck \| project-dir>`. A directory loads the project closure (app + injected stdlib). Stdlib default = repo `tests/corpus/stdlib_old` (the old `ck_rt`/libc link mode during the freestanding migration, `stdlib.md` §8/FS0; `tests/corpus/stdlib` now holds only the near-empty live freestanding set); override with `--stdlib <path>` or `$CK_STDLIB`. |
 | **Front-end only** | `ckc check <path>` — diagnostics for one file (no run). |
 | **Tear down** | `./scripts/clean.sh` (removes `ckc` containers + `/tmp/ck-work/*`; `--build` also `cargo clean`). |
 | **Tests / gates** | from `src/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`, `cargo build --workspace`. All four are green. Container fixtures need Docker. |

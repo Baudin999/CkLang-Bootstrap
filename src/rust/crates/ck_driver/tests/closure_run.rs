@@ -60,7 +60,7 @@ fn closure_actor_lifecycle() {
     drop(guard);
 }
 
-/// `ck run tests/corpus/helloWorld --stdlib tests/corpus/stdlib` compiles
+/// `ck run tests/corpus/helloWorld --stdlib tests/corpus/stdlib_old` compiles
 /// through the closure: `Log` resolves via the injected stdlib (the front-end
 /// is clean), and `Main` runs its lifecycle. No stdout is asserted — the spawn
 /// body (`Log::info("hello, world")`) is not executed this slice; the
@@ -72,7 +72,7 @@ fn hello_world_runs_main_lifecycle_through_the_closure() {
     let name = unique_name("ck-hello");
     let guard = Teardown::new(&name);
     let app = repo_root().join("tests").join("corpus").join("helloWorld");
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
 
     let exit = run_ck_dir_with_stdlib(&name, &app, &stdlib);
     assert_eq!(
@@ -102,7 +102,7 @@ fn closure_run_accepts_a_relative_app_path() {
         &name,
         &cwd,
         Path::new("../../tests/corpus/helloWorld"),
-        Path::new("../../tests/corpus/stdlib"),
+        Path::new("../../tests/corpus/stdlib_old"),
     );
     assert_eq!(
         exit, 0,
@@ -219,7 +219,7 @@ impl Drop for Teardown {
 /// `ck --container <name> run <dir> --stdlib <repo stdlib>`, returning the exit
 /// code. Uses the repo's bootstrap stdlib so the run is location-independent.
 fn run_ck_dir(name: &str, dir: &Path) -> i32 {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
     run_ck_dir_with_stdlib(name, dir, &stdlib)
 }
 

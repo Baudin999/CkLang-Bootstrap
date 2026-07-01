@@ -114,7 +114,7 @@ fn read_arena_stream(path: &Path) -> Vec<MetaEvent> {
 /// `ckc --container <name> run <dir> --stdlib <repo stdlib>`, returning the exit
 /// code (stdout is asserted by the sibling greeter test, not here).
 fn run_ck(name: &str, dir: &Path) -> i32 {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
     Command::new(ck_binary())
         .args(["--container", name, "run"])
         .arg(dir)

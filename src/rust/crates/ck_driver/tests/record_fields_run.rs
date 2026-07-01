@@ -114,7 +114,7 @@ fn read_stream(path: &Path) -> Vec<MetaEvent> {
 /// `ckc --container <name> test <dir> --stdlib <repo stdlib>`, returning the exit
 /// code.
 fn run_ck(name: &str, dir: &Path) -> i32 {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
     Command::new(ck_binary())
         .args(["--container", name, "test"])
         .arg(dir)

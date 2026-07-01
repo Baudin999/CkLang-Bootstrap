@@ -184,7 +184,7 @@ fn read_lifecycle(path: &Path) -> Vec<MetaEvent> {
 /// returning `(exit_code, stdout_bytes)`. `docker exec` forwards the container
 /// program's stdout to this process, so the captured bytes are the program's.
 fn run_ck_capture(name: &str, dir: &Path) -> (i32, Vec<u8>) {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
     let output = Command::new(ck_binary())
         .args(["--container", name, "run"])
         .arg(dir)

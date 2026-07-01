@@ -4,7 +4,8 @@
 #
 # It installs the real compiler binary under ~/.local/libexec and a thin `ckc`
 # launcher under ~/.local/bin. The launcher defaults the stdlib root to the live
-# repo copy (tests/corpus/stdlib), so `ckc run <app>` "just works" from anywhere
+# repo copy (tests/corpus/stdlib_old — the old `ck_rt`/libc link mode's stdlib
+# during the freestanding migration, stdlib.md §8), so `ckc run <app>` "just works" from anywhere
 # without --stdlib or a shell-rc edit. Override per-invocation with `--stdlib
 # <path>` or by exporting $CK_STDLIB.
 #
@@ -29,7 +30,7 @@ esac
 # Repo root = parent of this script's directory; resolve symlinks for safety.
 script_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
-stdlib_root="$repo_root/tests/corpus/stdlib"
+stdlib_root="$repo_root/tests/corpus/stdlib_old"
 
 if [ ! -d "$stdlib_root" ]; then
   echo "deploy.sh: stdlib not found at $stdlib_root" >&2

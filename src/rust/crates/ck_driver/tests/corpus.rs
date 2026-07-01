@@ -242,13 +242,17 @@ fn parse_trap_md(text: &str) -> Result<BTreeMap<String, Vec<TrapLine>>, String> 
 /// This is the join L1–L6 built: cross-module floor refs (`Memory::*`, `Panic`)
 /// and `.ckh`/`.ck` header pairs resolve against the merged closure instead of
 /// failing as undeclared names the single-file front-end never linked. The
-/// injected stdlib's *own* files are excluded (they reconcile under the `stdlib`
-/// app); when the app under test **is** `stdlib`, its files are the app-owned
-/// ones. Keyed by file name (unique within one app). The single classify → run
+/// injected stdlib's *own* files are excluded (they reconcile under the
+/// `stdlib_old` app); when the app under test **is** `stdlib_old`, its files are
+/// the app-owned ones. Keyed by file name (unique within one app). The single classify → run
 /// → lower core both [`reconcile_app`] (gate) and [`corpus_inspect`] read.
 fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
     let dir = corpus_dir(app);
-    let stdlib = corpus_dir("stdlib");
+    // The old link mode resolves its stdlib from `stdlib_old/` during the
+    // freestanding migration (`stdlib.md` §8); the near-empty `stdlib/` holds
+    // only the live freestanding set. When the app under test *is* `stdlib_old`,
+    // `app_root == stdlib_root` and its files are the app-owned ones.
+    let stdlib = corpus_dir("stdlib_old");
     let mut map = BTreeMap::new();
     for (path, src, diags) in closure_diagnostics(&dir, &stdlib) {
         if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
@@ -552,7 +556,7 @@ const RUNTIME_TESTED: &[&str] = &[
 ///   asserts against a finished front-end, so the app may not still declare a
 ///   `trap.md`), and have a readable `Main.ck`.
 ///
-/// Apps without a `Main.ck` are library units (e.g. `stdlib`, `types`); they are
+/// Apps without a `Main.ck` are library units (e.g. `stdlib_old`, `types`); they are
 /// diagnostics-only by construction and carry no runtime obligation here.
 #[test]
 fn runtime_coverage_is_exhaustive() {

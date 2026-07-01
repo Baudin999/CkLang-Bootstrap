@@ -16,8 +16,8 @@
 //!   (front-end → F1 → F2); a *directory* is a project closure (app + injected
 //!   stdlib), compiled through the cross-module front-end and auto-spawning its
 //!   entry `actor` (order-5a). The stdlib root is `--stdlib <path>`, else the
-//!   `CK_STDLIB` env var, else the repo `tests/corpus/stdlib` located next to
-//!   the `ckc` executable (a bootstrap default; real packaging is later).
+//!   `CK_STDLIB` env var, else the repo `tests/corpus/stdlib_old` located next
+//!   to the `ckc` executable (a bootstrap default; real packaging is later).
 //! - `ckc stop` — tear the container down.
 //!
 //! A leading `--container <name>` overrides the default container name `ckc`
@@ -61,7 +61,7 @@ options:
   --container <name>         use container `name` instead of `ckc` (place before
                              the subcommand: `ckc --container x run main.ck`)
   --stdlib <path>            stdlib root for a directory run/check (else $CK_STDLIB,
-                             else the repo `tests/corpus/stdlib` beside `ckc`)
+                             else the repo `tests/corpus/stdlib_old` beside `ckc`)
   --traps                    with `check`, print diagnostics as `trap.md` blocks
                              (`### <File>` + a ```trap fence), ready to paste";
 
@@ -229,8 +229,9 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
 }
 
 /// Resolve the stdlib root for a directory run: an explicit `--stdlib` override
-/// wins, else `$CK_STDLIB`, else the repo `tests/corpus/stdlib` located beside
-/// the `ckc` executable (the bootstrap default — real stdlib packaging is later).
+/// wins, else `$CK_STDLIB`, else the repo `tests/corpus/stdlib_old` located
+/// beside the `ckc` executable (the bootstrap default — real stdlib packaging
+/// is later).
 fn resolve_stdlib(override_path: Option<PathBuf>) -> Result<PathBuf, String> {
     if let Some(path) = override_path {
         return Ok(path);
@@ -244,13 +245,16 @@ fn resolve_stdlib(override_path: Option<PathBuf>) -> Result<PathBuf, String> {
     })
 }
 
-/// Walk up from the `ckc` executable to the repo's `tests/corpus/stdlib`, the
-/// bootstrap stdlib location (`ckc` lives at `<repo>/src/rust/target/.../ckc`).
-/// Returns `None` outside a repo checkout, where the caller must be explicit.
+/// Walk up from the `ckc` executable to the repo's `tests/corpus/stdlib_old`,
+/// the bootstrap stdlib location during the freestanding migration (`stdlib.md`
+/// §8: the old `ck_rt`/libc link mode resolves its stdlib from `stdlib_old/`
+/// while `stdlib/` holds the near-empty live freestanding set). `ckc` lives at
+/// `<repo>/src/rust/target/.../ckc`. Returns `None` outside a repo checkout,
+/// where the caller must be explicit.
 fn default_stdlib() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     exe.ancestors()
-        .map(|dir| dir.join("tests").join("corpus").join("stdlib"))
+        .map(|dir| dir.join("tests").join("corpus").join("stdlib_old"))
         .find(|candidate| candidate.is_dir())
 }
 
