@@ -25,8 +25,8 @@ use std::collections::HashMap;
 use ck_span::Span;
 use ck_types::Ty;
 
-use ck_hir::LocalId;
 pub use ck_hir::{BinOp, Lit, Resolution, UnOp};
+use ck_hir::{LocalId, Symbol};
 
 /// A node in one Floor IR body's expression arena. Scoped to that [`Body`];
 /// never compared across bodies. Distinct from [`ck_hir::ExprId`] — the two
@@ -77,6 +77,24 @@ pub enum ExprKind {
         /// The operand.
         operand: ExprId,
     },
+    /// A record-construction literal `R { f: e, … }`, fields in source order
+    /// (P2.2). The head type is **not** carried: record layout is computed from
+    /// the fields' order + representations — the static frame layout law of
+    /// `docs/impl/memory-model/arenas.md` (record size = sum of field sizes, at
+    /// compile-time-known offsets, no header, no GC).
+    Record {
+        /// The field initializers, in source order.
+        fields: Vec<FieldInit>,
+    },
+    /// `receiver.field_name` — a record field projection (P2.2). Reads the
+    /// value at the field's compile-time offset within the receiver record's
+    /// frame layout.
+    FieldAccess {
+        /// The receiver expression (`r` in `r.f`).
+        receiver: ExprId,
+        /// The projected field's interned name (`f` in `r.f`).
+        field_name: Symbol,
+    },
     /// A `{ … }` block: zero or more statements then an optional trailing
     /// (value) expression.
     Block {
@@ -89,6 +107,19 @@ pub enum ExprKind {
     /// projection holds and nothing is silently dropped; a later slice replaces
     /// it with the real desugaring.
     Unsupported,
+}
+
+/// One `name: value` field initializer inside an [`ExprKind::Record`] literal —
+/// the interned field name and its value expression's [`ExprId`]. Mirrors
+/// [`ck_hir::FieldInit`] minus the diagnostic-only name span: lowering keeps
+/// only what codegen reads — the name (to match a projection to its slot) and
+/// the value. Not arena-indexed; a field refers to its value by id.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FieldInit {
+    /// The field's interned name (`f` in `f: v`).
+    pub name: Symbol,
+    /// The field's value expression.
+    pub value: ExprId,
 }
 
 /// One statement inside a Floor IR [`ExprKind::Block`]. Statements are not

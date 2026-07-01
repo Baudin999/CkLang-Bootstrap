@@ -26,8 +26,9 @@ use ck_span::Span;
 
 use crate::floor_ir::{ExprId, ExprKind, Resolution};
 
+use super::record::emit_scalar_value;
 use super::strings::{emit_bytes, emit_string};
-use super::{CodegenError, UnitMainBody, emit_value};
+use super::{CodegenError, LocalSlots, UnitMainBody};
 
 /// If `callee` names an ambient `Assert::*` soft-op, lower the call and return
 /// `Some(result)`; otherwise `None`, so the caller falls through to its ordinary
@@ -37,6 +38,7 @@ pub(super) fn try_emit(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
     callee: ExprId,
     args: &[ExprId],
     site: Span,
@@ -45,10 +47,10 @@ pub(super) fn try_emit(
         return None;
     };
     if Some(op_id) == inputs.asserts.check {
-        return Some(emit_check(fb, module, inputs, args, site));
+        return Some(emit_check(fb, module, inputs, locals, args, site));
     }
     if Some(op_id) == inputs.asserts.equal {
-        return Some(emit_equal(fb, module, inputs, args, site));
+        return Some(emit_equal(fb, module, inputs, locals, args, site));
     }
     None
 }
@@ -67,13 +69,14 @@ pub(super) fn emit_check(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
     args: &[ExprId],
     site: Span,
 ) -> Result<(), CodegenError> {
     let [pred, hint] = args else {
         return Err(CodegenError::Unsupported(site));
     };
-    let passed = emit_value(fb, inputs.body, inputs.src, *pred)?;
+    let passed = emit_scalar_value(fb, module, inputs, locals, *pred)?;
     let predicate = source_text(inputs, *pred)?;
     let (pred_ptr, pred_len) = emit_bytes(fb, module, predicate.as_bytes(), inputs.pointer)?;
     let (hint_ptr, hint_len) = emit_string(
@@ -100,14 +103,15 @@ pub(super) fn emit_equal(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
     args: &[ExprId],
     site: Span,
 ) -> Result<(), CodegenError> {
     let [lhs, rhs, hint] = args else {
         return Err(CodegenError::Unsupported(site));
     };
-    let l = emit_value(fb, inputs.body, inputs.src, *lhs)?;
-    let r = emit_value(fb, inputs.body, inputs.src, *rhs)?;
+    let l = emit_scalar_value(fb, module, inputs, locals, *lhs)?;
+    let r = emit_scalar_value(fb, module, inputs, locals, *rhs)?;
     let passed = fb.ins().icmp(IntCC::Equal, l, r);
     let predicate = format!(
         "{} == {}",

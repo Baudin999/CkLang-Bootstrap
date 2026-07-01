@@ -125,10 +125,26 @@ runs:
   → `ck_rt_write_stdout`. So in practice: **a body can print string literals or
   passed-through parameters to stdout, directly or via a user function.**
 
+- **Record construction + field projection (slice P2.2):** an **inline** record
+  `R { f: e, … }` is built into a Cranelift **stack slot** as *static frame
+  layout* (`docs/impl/memory-model/arenas.md`): field size = its value's width
+  (`Int` one `i64`, `String` the 16-byte `(ptr, len)` pair), offset = the running
+  byte sum in field order, record size = the sum — no header, no GC, no
+  per-object free. A projection `r.field` loads the value(s) at the field's known
+  offset. Both flow through `emit_scalar_value` / `emit_arg`, so a projected
+  field is a valid `Assert::equal` operand and effect-op argument. The record is
+  reached through a **base pointer** (`stack_addr` today), so the same layout
+  places into the actor arena — swap the origin for `ck_rt_alloc` — when a later
+  slice stores a record in state / a collection. New Floor IR nodes
+  `Record { fields }` + `FieldAccess { receiver, field_name }`
+  (`ck_lower::floor_ir`); layout + emit in `ck_lower::codegen::record`. Out of
+  frame: `let`-bound record receivers (R2), record `with`-update, `String`-field
+  **equality** (P2.5), nested-record fields, `data`/variants (P2.3).
+
 **Not yet supported in bodies — the wall for larger apps:**
 `let` bindings · `if`/`else` · `match` · `for` · ranges · lambdas · recursion +
 recursion-depth bounds (E0901) · cross-module user calls · value-returning user
-fns · records · `data`/variant construction · collections · using an effect
+fns · `data`/variant construction · collections · using an effect
 call's **return value** · non-`String`/`Int` values · `return`/`catch`/`defer` ·
 `Panic::raise` · `send`/`receive` · multiple actors · supervision/restart ·
 config-based provider selection · effect ops other than the stdout leaf.
@@ -200,6 +216,7 @@ sequences of string-printing effect calls.
 | _(committed)_ | **S1** user function application with parameters — a `spawn` / `fn main` body calls a user `fn` that takes + uses parameters (transitive callee discovery in `ck_driver::user_fns`, per-fn Cranelift emit + `LocalId`→value slots + `Ref`-to-local arg path in `ck_lower::codegen::user_fn`; gating test `user_fn_call_run.rs` prints `world`). Non-recursive subset of the R3 cascade; recursion bounds still ⬜. Codegen `codegen.rs` split into `codegen/{strings,user_fn}.rs`; driver `compile.rs` split out `dispatch.rs` + `user_fns.rs`. |
 | _(committed)_ | **S2** `String` `+` concatenation — `ckc run tests/corpus/greeter` prints `Hi, world`. New floor leaf `ck_rt::entry::ck_rt_alloc(n: usize) -> *mut u8` (interim host allocator, `std::alloc`, no `free`; M1/R8 supersedes it — one general primitive, reused by Phase 2 records/collections). Codegen `BinOp::Add`-over-`String` arm composes `ck_rt_alloc` + two libc `memcpy`s into a fresh `(ptr,len)` and threads the result as an argument (`codegen/concat.rs`, which also absorbed `emit_arg` to keep `codegen.rs` under the file-LoC cap). Gating runtime `#[test]` `greeter_concat_run.rs` (real corpus greeter, `Hi, world` + `Main` lifecycle) + two `ck_rt_alloc` unit tests. Integer `+` still `iadd`. |
 | _(committed)_ | **P2.1** `test fn` execution + soft `Assert` — `ckc test <dir>` discovers, compiles, and runs a project's `test fn`s in the container, emitting the `TestStarted` / `AssertEvaluated` / `TestPassed`\|`TestFailed` observation triad; a harness (`ck_driver::harness`) reconciles pass/fail off the meta stream. New floor leaves `ck_rt::assert::{ck_rt_run_test, ck_rt_assert_check}` (soft assert = non-fatal meta observation, execution continues); `Assert::check`/`equal` lower in `ck_lower::codegen::assert` (equal desugars to `check(a == b, …)`); Int `==` → `icmp eq`. New crate deps: none. New/split files: `ck_rt/src/assert.rs`, `ck_lower/src/codegen/{assert,resolution,test_object}.rs` (codegen.rs split under the 809 cap), `ck_driver/src/{harness.rs, compile/mod.rs + compile/test_compile.rs}` (compile.rs → dir module). Gate: `tests/corpus/soft_asserts` + `ck_driver/tests/soft_assert_run.rs` (Docker). `MetaEvent` unchanged (`AssertEvaluated`/`Test*` already in the closed sum). |
+| _(committed)_ | **P2.2** records — construction + field projection. An inline `R { f: e }` builds into a Cranelift stack slot as **static frame layout** (`arenas.md`: size = sum of field sizes, offsets = running byte sum in field order, `Int`=8 / `String`=16, no header/GC/free); `r.field` loads at the field's offset. Reached through a **base pointer** (`stack_addr`), so the layout is arena-placeable later (swap for `ck_rt_alloc`). New Floor IR nodes `Record`/`FieldAccess` (`ck_lower::floor_ir` + `lower.rs`), layout/emit in new `ck_lower::codegen::record` (`emit_record_addr`/`emit_field_values`/`emit_scalar_value`); `Assert::equal`/`emit_arg` thread a projected field through (`assert.rs`/`concat.rs` gained the `locals` context). Gate: `tests/corpus/record_fields` + `ck_driver/tests/record_fields_run.rs` (Docker) — two `Int` fields project at offsets 0/8, and a trailing `Int` reads back past a 16-byte `String` field. `String`-field **equality** is P2.5. |
 | _(prior slice)_ | **M-start** per-actor arena substrate (single-actor beginning of M1, landed early per owner directive; `docs/impl/memory-model/M1-arena-substrate.md`). New crate module `ck_rt::arena`: a per-actor bump arena (growable `Box<[u8]>` block-chain) installed by `ck_rt_run_actor` for the behavior's span and **reclaimed wholesale on despawn** (one drop, no per-object free). `ck_rt_alloc` retires the host `malloc` for the actor path — same C-ABI, only the backing swaps to arena-bump (codegen untouched); host `std::alloc` survives only as the `fn main` fallback. Two new closed `MetaEvent` variants — `ArenaHighWater { actor, bytes: u64 }` (measured peak) + `ArenaReclaimed { actor }` — wired through `ck_rt::wire` (tags 8/9, new `u64` field rule) and decoded host-side. Gating `#[test]` `arena_reclaim_run.rs` (real greeter: `ArenaHighWater` > 0 — observed **9 bytes** — and `ArenaReclaimed` fires; no leak across spawn/death); five lifecycle goldens updated to the 3+2 event stream + arena unit tests + wire round-trip. |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the

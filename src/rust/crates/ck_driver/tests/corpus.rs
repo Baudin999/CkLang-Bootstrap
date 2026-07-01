@@ -504,6 +504,9 @@ const RUNTIME_TESTED: &[&str] = &[
     // `soft_assert_run::soft_asserts_emit_pass_and_fail_observations_non_fatally`
     // — the P2.1 `ckc test` gate (test-fn execution + soft `Assert` observation).
     "soft_asserts",
+    // `record_fields_run::record_field_projections_pass_under_ckc_test` — the P2.2
+    // gate (record construction + field projection asserted via `ckc test`).
+    "record_fields",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

@@ -76,6 +76,26 @@ impl Lowering<'_> {
                 let tail = tail.map(|t| self.lower_expr(t));
                 ExprKind::Block { stmts, tail }
             }
+            // Record construction / field projection (P2.2). The HIR carries a
+            // head `ty` (diagnostic + type-stage input); lowering drops it —
+            // codegen computes the frame layout from the field order alone. A
+            // field's name is preserved so a projection matches it to its slot.
+            hir::ExprKind::Record { fields, .. } => ExprKind::Record {
+                fields: fields
+                    .iter()
+                    .map(|f| floor_ir::FieldInit {
+                        name: f.name,
+                        value: self.lower_expr(f.value),
+                    })
+                    .collect(),
+            },
+            hir::ExprKind::FieldAccess {
+                receiver,
+                field_name,
+            } => ExprKind::FieldAccess {
+                receiver: self.lower_expr(*receiver),
+                field_name: *field_name,
+            },
             // Out of this slice's frame — lowered to a single spanned placeholder
             // (the desugaring lands in a later slice). The whole subtree is
             // dropped: the placeholder is a leaf, mirroring the HIR's own

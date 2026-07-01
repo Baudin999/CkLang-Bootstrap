@@ -83,6 +83,13 @@ pub(crate) fn emit_arg(
             out.push(len);
             Ok(())
         }
+        // A projected record field (P2.2): its value(s) push straight onto the
+        // argument list — an `Int` field one `i64`, a `String` field the
+        // `(ptr, len)` pair — so a field can flow into an effect op or another
+        // record.
+        ExprKind::FieldAccess { .. } => {
+            super::record::emit_field_values(fb, module, inputs, locals, id, out)
+        }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }

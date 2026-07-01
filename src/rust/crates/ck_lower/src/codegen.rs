@@ -38,6 +38,7 @@ use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, 
 
 mod assert;
 mod concat;
+mod record;
 mod resolution;
 mod strings;
 mod test_object;
@@ -647,7 +648,9 @@ pub(super) fn emit_effect(
             // Ambient `Assert::*` (soft) is special-cased before dispatch: it
             // carries no provider, so it lowers straight to the floor soft-assert
             // leaf (P2.1) rather than through `OpDispatch`.
-            if let Some(result) = assert::try_emit(fb, module, inputs, *callee, args, node.span) {
+            if let Some(result) =
+                assert::try_emit(fb, module, inputs, locals, *callee, args, node.span)
+            {
                 return result;
             }
             if let ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) =

@@ -18,10 +18,19 @@ arena), mirroring `ck_hir`'s expression shapes for the current front-end frame:
 
 - `Expr { kind: ExprKind, span: Span }` — the projection invariant: every node
   carries the source span of the HIR node it lowered from.
-- `ExprKind`: `Lit`, `Ref`, `Call`, `BinaryOp`, `UnaryOp`, `Block`,
-  `Unsupported`. Any HIR form outside this frame (`match`, `with`, records,
-  lists, field / method access, type tests) lowers to a single spanned
+- `ExprKind`: `Lit`, `Ref`, `Call`, `BinaryOp`, `UnaryOp`, `Record`,
+  `FieldAccess`, `Block`, `Unsupported`. Any HIR form outside this frame
+  (`match`, `with`, lists, method access, type tests) lowers to a single spanned
   `Unsupported` — the tree stays total, nothing is silently dropped.
+  - `Record { fields: Vec<FieldInit> }` / `FieldAccess { receiver, field_name }`
+    (slice **P2.2**): record construction + field projection. The HIR head `ty`
+    is dropped — codegen computes the **static frame layout** (record size = sum
+    of field sizes, compile-time offsets, `docs/impl/memory-model/arenas.md`)
+    from the field order + each value's width. `FieldInit { name, value }` keeps
+    only what codegen reads: the name (to match a projection to its slot) and the
+    value. Emit lives in `ck_lower::codegen::record` (build into a stack slot
+    reached by a base pointer, arena-placeable later; project by loading at the
+    field's offset).
 - `Stmt { kind: StmtKind, span: Span }` with `StmtKind`: `Let`, `Expr`,
   `Return`, `Unsupported` (the HIR's raise-handling `catch` lowers to
   `Unsupported` for now).
