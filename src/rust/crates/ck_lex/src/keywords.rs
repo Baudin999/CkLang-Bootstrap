@@ -67,6 +67,11 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         // type-declaration keywords (Q4 lock 2026-05-29, docs/types.md).
         b"newtype" => SyntaxKind::Newtype,
         b"provides" => SyntaxKind::Provides,
+        // `rec` is the recursion-depth marker between `fn` and the name
+        // (`fn rec<N> name(...)`, owner-decided 2026-07-01). A hard keyword —
+        // it appears in a fixed position and `grep rec<` enumerates every
+        // declared recursion bound. FS5.2, docs/impl/memory-model/arenas.md.
+        b"rec" => SyntaxKind::Rec,
         b"receive" => SyntaxKind::Receive,
         b"record" => SyntaxKind::Record,
         b"return" => SyntaxKind::Return,

@@ -34,7 +34,9 @@ use ck_span::{BytePos, FileId, Span};
 
 mod keywords;
 mod syntax_kind;
-pub use syntax_kind::{SyntaxKind, Token};
+mod token;
+pub use syntax_kind::SyntaxKind;
+pub use token::Token;
 
 use keywords::keyword_lookup;
 

@@ -57,6 +57,13 @@ impl Parser {
     pub(super) fn parse_fn_decl(&mut self, allow_bodyless: bool) {
         self.builder.start_node(SyntaxKind::FnDecl);
         self.bump(); // consume `fn`
+        // `rec<N>` recursion-depth marker sits between `fn` and the name — a
+        // NEW slot, distinct from ordinary generics which come *after* the name
+        // (`fn name<T>`). `rec<N>` reserves `N + 1` stack frames (FS5.2,
+        // docs/impl/memory-model/arenas.md). A plain `fn` has no marker (depth 0).
+        if self.at(SyntaxKind::Rec) {
+            self.parse_rec_bound();
+        }
         self.expect(
             SyntaxKind::Ident,
             "E0029",
@@ -112,6 +119,44 @@ impl Parser {
             "E0119",
             "expected `intrinsic` after `=` to mark a floor-intrinsic body",
         );
+        self.builder.finish_node();
+    }
+
+    /// Parse the `rec < IntLit >` recursion-depth marker. Caller asserts the
+    /// cursor is at `rec`. Wraps `rec`, `<`, the depth literal, and `>` in a
+    /// [`SyntaxKind::RecBound`] node so [`crate::FnDecl::recursion_depth`] reads
+    /// the `N` back off it. `N` is an integer literal (the depth bound): the fn
+    /// reserves `N + 1` stack frames. Each token is consumed unconditionally so
+    /// the CST stays byte-complete and the following name/params still parse on a
+    /// malformed marker.
+    ///
+    /// Diagnostics (FS5.2): a missing `<` after `rec` is **E0120**, a missing
+    /// depth literal is **E0121**, a missing `>` is **E0122** — three distinct
+    /// slots, three codes, per the per-code stable-message rule.
+    fn parse_rec_bound(&mut self) {
+        self.builder.start_node(SyntaxKind::RecBound);
+        self.bump(); // consume `rec`
+        if self.at(SyntaxKind::LAngle) {
+            self.bump(); // consume `<`
+        } else {
+            self.emit_error_at_cursor(
+                "E0120",
+                "expected `<` after `rec` to open the recursion-depth bound",
+            );
+        }
+        self.expect(
+            SyntaxKind::IntLit,
+            "E0121",
+            "expected an integer recursion-depth bound in `rec<…>`",
+        );
+        if self.at(SyntaxKind::RAngle) {
+            self.bump(); // consume `>`
+        } else {
+            self.emit_error_at_cursor(
+                "E0122",
+                "expected `>` to close the recursion-depth bound `rec<…>`",
+            );
+        }
         self.builder.finish_node();
     }
 

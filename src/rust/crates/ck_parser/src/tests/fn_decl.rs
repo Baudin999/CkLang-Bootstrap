@@ -218,6 +218,113 @@ fn eq_without_intrinsic_emits_e0119() {
     assert!(codes.contains(&"E0119"), "codes={codes:?}");
 }
 
+// -- FS5.2 `rec<N>` recursion-depth marker ------------------------------------
+
+/// Project a `FnDecl` CST node through the public `DeclHead` view.
+fn fn_view(node: &SyntaxNode) -> ck_syntax::FnDecl<'_> {
+    match ck_syntax::DeclHead::from_node(node) {
+        Some(ck_syntax::DeclHead::Fn(d)) => d,
+        _ => panic!("node is not a FnDecl"),
+    }
+}
+
+#[test]
+fn fn_rec_bound_parses_between_fn_and_name() {
+    // `fn rec<10> fib(...)` — the marker is a RecBound node BEFORE the name; the
+    // name Ident and the params still parse.
+    let src = "mod M\nfn rec<10> fib(n: Int) -> Int { n }\n";
+    let out = parse_str(src);
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    let rb = find_first(f, SyntaxKind::RecBound).expect("RecBound");
+    // The depth literal is an IntLit token inside the RecBound.
+    let ints: usize = rb
+        .children
+        .iter()
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::IntLit))
+        .count();
+    assert_eq!(ints, 1, "one depth literal");
+    // The name accessor still finds `fib` — RecBound is a node, so its tokens are
+    // not direct Ident children of FnDecl.
+    let decl = fn_view(f);
+    assert_eq!(decl.name().expect("name token").text(src), "fib");
+    // Byte-complete.
+    assert_eq!(covered_bytes(&out.tree), src.len());
+}
+
+#[test]
+fn fn_rec_depth_accessor_reads_n() {
+    let src = "mod M\nfn rec<10> fib(n: Int) -> Int { n }\n";
+    let out = parse_str(src);
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    let decl = fn_view(f);
+    assert_eq!(decl.recursion_depth(src), Some(10));
+    assert!(decl.rec_keyword_span().is_some());
+}
+
+#[test]
+fn fn_rec_zero_is_a_valid_bound() {
+    let src = "mod M\nfn rec<0> f() { f() }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    let decl = fn_view(f);
+    assert_eq!(decl.recursion_depth(src), Some(0));
+}
+
+#[test]
+fn fn_rec_large_n_parses() {
+    let src = "mod M\nfn rec<65535> f() { f() }\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    let decl = fn_view(f);
+    assert_eq!(decl.recursion_depth(src), Some(65535));
+}
+
+#[test]
+fn plain_fn_has_no_recursion_depth() {
+    let src = "mod M\nfn f() -> Int { 0 }\n";
+    let out = parse_str(src);
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    assert!(find_first(f, SyntaxKind::RecBound).is_none());
+    let decl = fn_view(f);
+    assert_eq!(decl.recursion_depth(src), None);
+    assert!(decl.rec_keyword_span().is_none());
+}
+
+#[test]
+fn fn_rec_missing_open_angle_emits_e0120() {
+    let out = parse_str("mod M\nfn rec 10> f() {}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0120"), "codes={codes:?}");
+}
+
+#[test]
+fn fn_rec_missing_depth_literal_emits_e0121() {
+    let out = parse_str("mod M\nfn rec<> f() {}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0121"), "codes={codes:?}");
+}
+
+#[test]
+fn fn_rec_non_integer_depth_emits_e0121() {
+    let out = parse_str("mod M\nfn rec<abc> f() {}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0121"), "codes={codes:?}");
+}
+
+#[test]
+fn fn_rec_missing_close_angle_emits_e0122() {
+    let out = parse_str("mod M\nfn rec<10 f() {}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"E0122"), "codes={codes:?}");
+}
+
 #[test]
 fn fn_unterminated_body_emits_e0036() {
     // Body opens with `{` but never closes. Slice 11 emits E0036 from

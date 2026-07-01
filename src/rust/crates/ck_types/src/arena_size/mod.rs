@@ -71,7 +71,9 @@ use crate::{FieldTypeTable, PayloadTypeTable};
 mod tests;
 
 mod assembly;
-pub use assembly::{CallGraph, CallNode, assemble_arena, capture_size, deepest_chain};
+pub use assembly::{
+    CallGraph, CallNode, assemble_arena, capture_size, deepest_chain, deepest_chain_rec,
+};
 
 /// One machine word — an `i64` or a pointer (`Int`, a variant tag, a list buffer
 /// handle). Matches `ck_lower::codegen::record`'s 8-byte field words.

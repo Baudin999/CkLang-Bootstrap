@@ -42,12 +42,14 @@ mod fn_main;
 mod maps;
 mod mem;
 mod mock;
+mod recursion;
 mod test_compile;
 mod typecheck;
 
 use maps::{build_intrinsic_targets, build_variant_tags};
 
 pub use mem::actor_arena_size;
+pub use recursion::{AppRecursion, analyze_app_recursion};
 pub use test_compile::compile_tests_object;
 
 /// A failure to compile a `.ck` file to object bytes.
@@ -188,6 +190,12 @@ pub fn compile_project_object(
         diagnostics,
     } = crate::load::closure_load(app_root, stdlib_root);
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
+        return Err(CompileError::FrontEnd(rendered));
+    }
+    // FS5.2 — enforce the recursion-safety rule: every call cycle must declare a
+    // `rec<N>` depth bound (E0901), and a `rec<N>` on a non-recursive fn is
+    // rejected (E0902). Runs on the front-end-clean closure, before any emit.
+    if let Some(rendered) = recursion::analyze_app_recursion(app_root, stdlib_root)?.rendered {
         return Err(CompileError::FrontEnd(rendered));
     }
     // An `actor` entry wins when present (the order-5a lifecycle path, running the

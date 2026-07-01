@@ -50,6 +50,11 @@ pub struct CallNode {
     pub frame: TypeSize,
     /// The indices (into [`CallGraph::nodes`]) of this function's direct callees.
     pub callees: Vec<usize>,
+    /// The declared `rec<N>` recursion-depth bound, if any (FS5.2). Feeds the
+    /// recursion-aware sizing [`deepest_chain_rec`]: a recursive strongly-
+    /// connected component reserves `max(N in the SCC) + 1` copies of its frames
+    /// (the initial call + `N` re-entries). `None` on a non-recursive node.
+    pub recursion_depth: Option<u64>,
 }
 
 /// A reachable call graph, as an index-keyed node list. The driver builds one
@@ -74,8 +79,23 @@ impl CallGraph {
     /// `callees`, returning its index. Callees may be added later (forward
     /// references are fine — indices are resolved only during traversal).
     pub fn add_node(&mut self, frame: TypeSize, callees: Vec<usize>) -> usize {
+        self.add_rec_node(frame, callees, None)
+    }
+
+    /// Add a node carrying a declared `rec<N>` recursion-depth bound (FS5.2).
+    /// `add_node` is the `recursion_depth = None` (non-recursive) case.
+    pub fn add_rec_node(
+        &mut self,
+        frame: TypeSize,
+        callees: Vec<usize>,
+        recursion_depth: Option<u64>,
+    ) -> usize {
         let idx = self.nodes.len();
-        self.nodes.push(CallNode { frame, callees });
+        self.nodes.push(CallNode {
+            frame,
+            callees,
+            recursion_depth,
+        });
         idx
     }
 }
@@ -159,6 +179,234 @@ fn deepest_bounded(
     let total = frame.bounded_bytes.saturating_add(best_child);
     memo.insert(node, total);
     total
+}
+
+/// The **recursion-aware call-stack region** size (FS5.2): like [`deepest_chain`]
+/// but a *bounded* recursive cycle contributes real bytes instead of being
+/// reported unbounded. The rule (`docs/impl/memory-model/arenas.md`, "Three
+/// nested bounded regions") has three cases:
+///
+/// - Direct self-recursion (`fn rec<N> fib`) reserves `frame × (N+1)` — the
+///   initial call plus `N` re-entries.
+/// - A mutual / transitive cycle (a strongly-connected component of more than one
+///   function) reserves the sum of its members' frame bytes, times its maximum
+///   declared `N` plus one: the cycle body repeated `N+1` times. When members
+///   declare different `N`s the **maximum** is taken — a conservative
+///   over-approximation (the deepest any single traversal can reach), so an
+///   under-count can never slip through.
+/// - A cycle with no declared bound is still surfaced as
+///   [`UnboundedReason::Recursive`] (the safety check `analyze_recursion` rejects
+///   it as E0901 in parallel; here it simply cannot be sized).
+///
+/// The graph is condensed to its SCCs (a DAG); the bounded result is the longest
+/// SCC-to-leaf path over that condensation (each SCC weighted by the rule above),
+/// and the unbounded components are collected graph-wide (any unbounded frame or
+/// unbounded cycle anywhere makes the actor unbounded — honesty is graph-wide,
+/// the bounded stack size is path-local, exactly as in [`deepest_chain`]).
+#[must_use]
+pub fn deepest_chain_rec(graph: &CallGraph, entry: usize) -> TypeSize {
+    if entry >= graph.nodes.len() {
+        return TypeSize::default();
+    }
+    let (scc_of, sccs) = scc_partition(graph);
+
+    // Per-SCC weight (bounded) + its own unbounded components.
+    let weights: Vec<SccWeight> = sccs
+        .iter()
+        .map(|members| scc_weight(graph, members))
+        .collect();
+
+    // Condensation edges: SCC → distinct successor SCCs (excluding self-loops).
+    let edges: Vec<Vec<usize>> = condensation_edges(graph, &scc_of, sccs.len());
+
+    // Longest bounded path over the condensation DAG from the entry's SCC.
+    let entry_scc = scc_of[entry];
+    let mut memo: Vec<Option<u64>> = vec![None; sccs.len()];
+    let bounded = longest_scc_path(entry_scc, &edges, &weights, &mut memo);
+
+    // Unbounded: every SCC reachable from the entry SCC, each collected once.
+    let mut collected: Vec<UnboundedComponent> = Vec::new();
+    let mut seen = vec![false; sccs.len()];
+    collect_reachable_unbounded(entry_scc, &edges, &weights, &mut seen, &mut collected);
+
+    TypeSize {
+        bounded_bytes: bounded,
+        unbounded: collected,
+    }
+}
+
+/// One SCC's contribution: its bounded byte weight (frames × recursion multiplier
+/// where recursive) and its own unbounded components (member-frame unbounded +
+/// a `Recursive` marker for an unbounded cycle).
+struct SccWeight {
+    bounded: u64,
+    unbounded: Vec<UnboundedComponent>,
+}
+
+/// Compute an SCC's [`SccWeight`] per the FS5.2 rule.
+fn scc_weight(graph: &CallGraph, members: &[usize]) -> SccWeight {
+    let mut frames_sum = 0u64;
+    let mut unbounded: Vec<UnboundedComponent> = Vec::new();
+    for &m in members {
+        let f = &graph.nodes[m].frame;
+        frames_sum = frames_sum.saturating_add(f.bounded_bytes);
+        let mut own = f.unbounded.clone();
+        prefix_paths(&mut own, &format!("call.{m}"));
+        unbounded.extend(own);
+    }
+
+    let recursive = members.len() > 1 || graph.nodes[members[0]].callees.contains(&members[0]);
+    if !recursive {
+        return SccWeight {
+            bounded: frames_sum,
+            unbounded,
+        };
+    }
+
+    // A recursive SCC: multiply by (max declared N + 1) if a bound is declared.
+    let max_depth = members
+        .iter()
+        .filter_map(|&m| graph.nodes[m].recursion_depth)
+        .max();
+    let Some(n) = max_depth else {
+        // Unbounded cycle: not sizable (E0901 fires in parallel). Report it, do
+        // not fabricate a multiplier.
+        let repr = members.iter().min().copied().unwrap_or(0);
+        unbounded.push(component(
+            &format!("call.{repr}"),
+            "<call cycle>",
+            UnboundedReason::Recursive,
+        ));
+        return SccWeight {
+            bounded: 0,
+            unbounded,
+        };
+    };
+    let multiplier = n.saturating_add(1);
+    SccWeight {
+        bounded: frames_sum.saturating_mul(multiplier),
+        unbounded,
+    }
+}
+
+/// Distinct successor SCCs of each SCC (the condensation DAG's edges), excluding
+/// self-edges (an intra-SCC edge is part of the cycle, already priced in).
+fn condensation_edges(graph: &CallGraph, scc_of: &[usize], num_sccs: usize) -> Vec<Vec<usize>> {
+    let mut edges: Vec<std::collections::BTreeSet<usize>> =
+        vec![std::collections::BTreeSet::new(); num_sccs];
+    for (v, node) in graph.nodes.iter().enumerate() {
+        let sv = scc_of[v];
+        for &w in &node.callees {
+            let sw = scc_of[w];
+            if sv != sw {
+                edges[sv].insert(sw);
+            }
+        }
+    }
+    edges.into_iter().map(|s| s.into_iter().collect()).collect()
+}
+
+/// The longest bounded path over the condensation DAG from `scc`: this SCC's
+/// weight plus the heaviest successor path. Memoized (the condensation is a DAG,
+/// so no cycle-guard is needed).
+fn longest_scc_path(
+    scc: usize,
+    edges: &[Vec<usize>],
+    weights: &[SccWeight],
+    memo: &mut [Option<u64>],
+) -> u64 {
+    if let Some(v) = memo[scc] {
+        return v;
+    }
+    let mut best_child = 0u64;
+    for &child in &edges[scc] {
+        best_child = best_child.max(longest_scc_path(child, edges, weights, memo));
+    }
+    let total = weights[scc].bounded.saturating_add(best_child);
+    memo[scc] = Some(total);
+    total
+}
+
+/// Collect every reachable SCC's unbounded components once (graph-wide honesty).
+fn collect_reachable_unbounded(
+    scc: usize,
+    edges: &[Vec<usize>],
+    weights: &[SccWeight],
+    seen: &mut [bool],
+    out: &mut Vec<UnboundedComponent>,
+) {
+    if seen[scc] {
+        return;
+    }
+    seen[scc] = true;
+    out.extend(weights[scc].unbounded.iter().cloned());
+    for &child in &edges[scc] {
+        collect_reachable_unbounded(child, edges, weights, seen, out);
+    }
+}
+
+/// Partition the graph into strongly-connected components (Tarjan, iterative).
+/// Returns `(scc_of, sccs)`: `scc_of[node]` is the node's SCC index, and
+/// `sccs[i]` lists that SCC's member nodes.
+fn scc_partition(graph: &CallGraph) -> (Vec<usize>, Vec<Vec<usize>>) {
+    let n = graph.nodes.len();
+    let mut index_of: Vec<Option<u32>> = vec![None; n];
+    let mut lowlink: Vec<u32> = vec![0; n];
+    let mut on_stack: Vec<bool> = vec![false; n];
+    let mut scc_stack: Vec<usize> = Vec::new();
+    let mut scc_of: Vec<usize> = vec![usize::MAX; n];
+    let mut sccs: Vec<Vec<usize>> = Vec::new();
+    let mut next_index: u32 = 0;
+    let mut work: Vec<(usize, usize)> = Vec::new();
+
+    for start in 0..n {
+        if index_of[start].is_some() {
+            continue;
+        }
+        work.push((start, 0));
+        while let Some(&(v, ci)) = work.last() {
+            if ci == 0 {
+                index_of[v] = Some(next_index);
+                lowlink[v] = next_index;
+                next_index += 1;
+                scc_stack.push(v);
+                on_stack[v] = true;
+            }
+            let callees = &graph.nodes[v].callees;
+            if ci < callees.len() {
+                work.last_mut().expect("frame present").1 = ci + 1;
+                let w = callees[ci];
+                match index_of[w] {
+                    None => work.push((w, 0)),
+                    Some(idx) => {
+                        if on_stack[w] {
+                            lowlink[v] = lowlink[v].min(idx);
+                        }
+                    }
+                }
+            } else {
+                if lowlink[v] == index_of[v].expect("v is indexed") {
+                    let id = sccs.len();
+                    let mut component = Vec::new();
+                    loop {
+                        let w = scc_stack.pop().expect("scc stack non-empty");
+                        on_stack[w] = false;
+                        scc_of[w] = id;
+                        component.push(w);
+                        if w == v {
+                            break;
+                        }
+                    }
+                    sccs.push(component);
+                }
+                work.pop();
+                if let Some(&(parent, _)) = work.last() {
+                    lowlink[parent] = lowlink[parent].min(lowlink[v]);
+                }
+            }
+        }
+    }
+    (scc_of, sccs)
 }
 
 /// Assemble a per-actor [`ArenaSize`] from **pre-computed region footprints** —

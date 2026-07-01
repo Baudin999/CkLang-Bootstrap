@@ -235,9 +235,18 @@ runs:
   Out of frame: String ordering (`<`/`>`/`Ord`), other String methods, a general
   value-position `String !=`.
 
+**`fn rec<N>` recursion (FS5.2, 2026-07-01) — compile-time landed, execution not.**
+The `rec<N>` marker parses, the call-graph cycle check runs (every cycle must
+declare a bound → **E0901**; a `rec<N>` on a non-recursive fn → **E0902**), and
+the arena call-stack sizes to `frame × (N+1)` (`fib rec<10>` ⇒ 11 frames;
+`ck_types::{analyze_recursion, deepest_chain_rec}`, wired in
+`ck_driver::compile::recursion`, enforced in `compile_project_object`). **Not**
+yet: *executing* recursion (needs the `match`/arithmetic run-path, R2) and the
+runtime overflow trap `Panic::raise(StackOverflow)` (FS9).
+
 **Not yet supported in bodies — the wall for larger apps:**
-`let` bindings · `if`/`else` · `match` · `for` · ranges · lambdas · recursion +
-recursion-depth bounds (E0901) · cross-module user calls · value-returning user
+`let` bindings · `if`/`else` · `match` · `for` · ranges · lambdas · recursion
+*execution* (the `rec<N>` compile-time story above is landed) · cross-module user calls · value-returning user
 fns · **payload-carrying** `data`/variant construction (bare variants land in
 P2.3) · collection **mutation** / methods (`.append`/`map`/`len`; list literals
 + index-read land in P2.4) · using an effect

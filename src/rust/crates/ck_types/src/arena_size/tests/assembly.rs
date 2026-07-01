@@ -8,7 +8,7 @@ use super::{FakeLayout, int, rec};
 use crate::Ty;
 use crate::arena_size::{
     CallGraph, Mailbox, TypeSize, UnboundedComponent, UnboundedReason, assemble_arena,
-    capture_size, deepest_chain,
+    capture_size, deepest_chain, deepest_chain_rec,
 };
 
 // ---- FS5.1: mailbox factor (synthetic — no `send` in the front-end) --------
@@ -261,4 +261,120 @@ fn assemble_arena_all_bounded_is_bounded() {
     );
     assert!(a.is_bounded());
     assert_eq!(a.bounded_bytes(), 0);
+}
+
+// ---- FS5.2: recursion-aware call-stack sizing (`deepest_chain_rec`) ---------
+
+#[test]
+fn rec_non_recursive_graph_matches_plain_deepest_chain() {
+    // With no cycles and no declared depths, the recursion-aware pass is
+    // identical to the FS5.1 DAG pass (regression guard).
+    let mut g = CallGraph::new();
+    let e = g.add_node(frame(8), vec![1, 2]);
+    g.add_node(frame(16), vec![3]);
+    g.add_node(frame(4), vec![]);
+    g.add_node(frame(2), vec![]);
+    assert_eq!(
+        deepest_chain_rec(&g, e).bounded_bytes,
+        deepest_chain(&g, e).bounded_bytes
+    );
+    // Heaviest path is entry(8) → n1(16) → n3(2) = 26.
+    assert_eq!(deepest_chain_rec(&g, e).bounded_bytes, 26);
+}
+
+#[test]
+fn rec_fib_direct_self_recursion_reserves_n_plus_one_frames() {
+    // `fn rec<10> fib` with a self-edge → frame × (10 + 1) = 11 frames.
+    let mut g = CallGraph::new();
+    let fib = g.add_rec_node(frame(8), vec![0], Some(10));
+    let chain = deepest_chain_rec(&g, fib);
+    assert!(chain.is_bounded(), "a bounded recursion is not unbounded");
+    assert_eq!(chain.bounded_bytes, 8 * 11, "11 frames of an 8-byte frame");
+}
+
+#[test]
+fn rec_fib_reached_from_an_entry_adds_the_entry_frame_once() {
+    // entry(8) → fib(8, self, rec<10>): 8 + 8×11 = 96.
+    let mut g = CallGraph::new();
+    let entry = g.add_node(frame(8), vec![1]);
+    g.add_rec_node(frame(8), vec![1], Some(10));
+    assert_eq!(deepest_chain_rec(&g, entry).bounded_bytes, 8 + 8 * 11);
+}
+
+#[test]
+fn rec_unbounded_self_cycle_is_reported_recursive_not_sized() {
+    // A self-edge with NO declared depth cannot be sized — reported Recursive
+    // (E0901 fires in parallel via `analyze_recursion`).
+    let mut g = CallGraph::new();
+    let n = g.add_node(frame(8), vec![0]);
+    let chain = deepest_chain_rec(&g, n);
+    assert!(!chain.is_bounded());
+    assert!(
+        chain
+            .unbounded
+            .iter()
+            .any(|c| c.reason == UnboundedReason::Recursive)
+    );
+}
+
+#[test]
+fn rec_mutual_cycle_reserves_sum_of_frames_times_bound() {
+    // a(8) ↔ b(16), rec<5> on a: (8 + 16) × (5 + 1) = 144.
+    let mut g = CallGraph::new();
+    let a = g.add_rec_node(frame(8), vec![1], Some(5));
+    g.add_node(frame(16), vec![0]);
+    let chain = deepest_chain_rec(&g, a);
+    assert!(chain.is_bounded(), "{chain:?}");
+    assert_eq!(chain.bounded_bytes, (8 + 16) * 6);
+}
+
+#[test]
+fn rec_mutual_cycle_with_different_bounds_takes_the_max() {
+    // a(8, rec<3>) ↔ b(16, rec<7>): the SCC reserves (8+16) × (max(3,7)+1) = 192.
+    let mut g = CallGraph::new();
+    let a = g.add_rec_node(frame(8), vec![1], Some(3));
+    g.add_rec_node(frame(16), vec![0], Some(7));
+    assert_eq!(deepest_chain_rec(&g, a).bounded_bytes, (8 + 16) * 8);
+}
+
+#[test]
+fn rec_transitive_cycle_reserves_the_whole_body_times_bound() {
+    // a(8) → b(16) → c(4) → a, rec<2> on c: (8+16+4) × 3 = 84.
+    let mut g = CallGraph::new();
+    let a = g.add_node(frame(8), vec![1]);
+    g.add_node(frame(16), vec![2]);
+    g.add_rec_node(frame(4), vec![0], Some(2));
+    assert_eq!(deepest_chain_rec(&g, a).bounded_bytes, (8 + 16 + 4) * 3);
+}
+
+#[test]
+fn rec_bounded_cycle_plus_a_non_cycle_tail() {
+    // entry(4) → cycle{a(8)↔b(16), rec<1>} and the cycle also calls leaf(100).
+    // Bounded = entry(4) + cycle((8+16)×2 = 48) + leaf(100) = 152.
+    let mut g = CallGraph::new();
+    let entry = g.add_node(frame(4), vec![1]);
+    g.add_rec_node(frame(8), vec![2, 3], Some(1)); // a → b, leaf
+    g.add_node(frame(16), vec![1]); // b → a
+    g.add_node(frame(100), vec![]); // leaf
+    assert_eq!(
+        deepest_chain_rec(&g, entry).bounded_bytes,
+        4 + (8 + 16) * 2 + 100
+    );
+}
+
+#[test]
+fn rec_unbounded_frame_inside_a_bounded_cycle_still_propagates() {
+    // A bounded cycle whose member frame is itself unbounded (a bare String):
+    // the byte multiple is computed but the actor stays unbounded (honesty).
+    let mut g = CallGraph::new();
+    let a = g.add_rec_node(unbounded_frame(8), vec![0], Some(3));
+    let chain = deepest_chain_rec(&g, a);
+    assert!(!chain.is_bounded());
+    assert_eq!(chain.bounded_bytes, 8 * 4);
+}
+
+#[test]
+fn rec_out_of_range_entry_is_zero() {
+    let g = CallGraph::new();
+    assert_eq!(deepest_chain_rec(&g, 0).bounded_bytes, 0);
 }

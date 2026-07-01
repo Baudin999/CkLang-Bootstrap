@@ -91,7 +91,7 @@ natural scope, each enforcing a separate boundary:
 
 | Region | Bound | Declared where |
 |---|---|---|
-| **Call stack** | recursion / call-cycle depth | the function (code); the declared recursion-depth bound — spelling **`fn rec<N> name(...)`** (owner-decided 2026-07-01). `rec<N>` reserves **N+1 frames** (the initial call + N re-entries): `fn rec<10> fib(...)` ⇒ 11 frames. A non-recursive `fn` is depth 0 (1 frame). Not yet implemented — the parser/resolver support + the depth×frame arena sizing is a future language slice; recursion is skipped in the FS5.0/FS5.1 arena calc until then. |
+| **Call stack** | recursion / call-cycle depth | the function (code); the declared recursion-depth bound — spelling **`fn rec<N> name(...)`** (owner-decided 2026-07-01). `rec<N>` reserves **N+1 frames** (the initial call + N re-entries): `fn rec<10> fib(...)` ⇒ 11 frames. A non-recursive `fn` is depth 0 (1 frame). **Implemented 2026-07-01 (FS5.2):** the parser accepts the `rec<N>` marker between `fn` and the name; the resolver runs a call-graph cycle check (every cycle must declare a bound — **E0901** otherwise; a `rec<N>` on a non-recursive fn is **E0902**); and the arena sizing multiplies the recursive frame by `N+1`. Runtime overflow (`Panic::raise(StackOverflow)`) is still deferred to FS9. |
 | **Call-slots** (per actor entry) | concurrent in-flight calls allowed into an entry | the actor's entry point |
 | **Actor instances** | concurrent instances / pool size | configuration (deployment) |
 
@@ -112,6 +112,27 @@ arena that resets. A frame's slots free when the function returns — *return is
 the free*. Because every recursion bound is declared, the deepest reachable call
 chain gives a static stack size; there is no cursor to rewind and no reset
 boundary to design.
+
+**Recursion sizing (FS5.2, implemented 2026-07-01).** The call graph is condensed
+to its strongly-connected components, and each SCC is priced:
+
+- A **non-recursive** function contributes its frame once.
+- A **direct self-recursion** (`fn rec<N> fib`) contributes `frame × (N + 1)`.
+- A **mutual / transitive cycle** (an SCC of more than one function) contributes
+  `(Σ of the cycle's frame sizes) × (maxₖ Nₖ + 1)` — the cycle body repeated
+  `N + 1` times. When the members declare **different** bounds, the **maximum**
+  `N` in the cycle is taken: a conservative over-approximation (the deepest any
+  single traversal can reach), chosen so a sizing can never *under*-count a
+  reachable depth. One declared bound anywhere in the cycle satisfies the
+  safety rule (E0901); the sizing then uses the maximum of whatever bounds are
+  present.
+
+The whole call stack is the longest weighted path over the SCC-condensation DAG
+(a live stack holds one active chain, so it must fit the *heaviest* path, not the
+sum of all frames). The recursion "frame" is the activation record — modelled by
+the function's parameter slots on the run path, where body-local types are not
+yet computed (the honest lower bound, never a fabricated number). This lives in
+`ck_types::deepest_chain_rec`; the safety check is `ck_types::analyze_recursion`.
 
 Two tiers remain, but they fall out of ordinary stack/heap-of-state structure:
 

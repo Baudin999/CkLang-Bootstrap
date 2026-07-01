@@ -336,6 +336,45 @@ impl<'a> FnDecl<'a> {
     pub(crate) const fn node(self) -> &'a SyntaxNode {
         self.0
     }
+
+    /// The [`SyntaxKind::RecBound`] marker node (`rec<N>`), if this fn declares
+    /// a recursion-depth bound. `None` for a plain `fn` (depth 0 — one frame).
+    fn rec_bound(self) -> Option<&'a SyntaxNode> {
+        self.0.children.iter().find_map(|child| match child {
+            SyntaxChild::Node(n) if n.kind == SyntaxKind::RecBound => Some(n.as_ref()),
+            _ => None,
+        })
+    }
+
+    /// The declared recursion depth `N` from a `rec<N>` marker (`fn rec<10> fib`
+    /// ⇒ `Some(10)`), or `None` for a plain non-recursive `fn` (depth 0). `N`
+    /// bounds re-entries: the fn reserves `N + 1` stack frames (FS5.2,
+    /// `docs/impl/memory-model/arenas.md`). A malformed marker the parser already
+    /// diagnosed (E0121, no integer) reads `None`.
+    #[must_use]
+    pub fn recursion_depth(self, src: &str) -> Option<u64> {
+        let bound = self.rec_bound()?;
+        bound.children.iter().find_map(|child| match child {
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::IntLit => {
+                let text = &src[t.span.start.to_usize()..t.span.end.to_usize()];
+                let cleaned: String = text.chars().filter(|c| *c != '_').collect();
+                cleaned.parse().ok()
+            }
+            _ => None,
+        })
+    }
+
+    /// The source span of the `rec` keyword in a `rec<N>` marker, for pointing a
+    /// diagnostic (E0902, `rec` on a non-recursive fn) at the marker itself.
+    /// `None` for a plain `fn`.
+    #[must_use]
+    pub fn rec_keyword_span(self) -> Option<Span> {
+        let bound = self.rec_bound()?;
+        bound.children.iter().find_map(|child| match child {
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::Rec => Some(t.span),
+            _ => None,
+        })
+    }
 }
 
 impl<'a> DataDecl<'a> {

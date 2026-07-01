@@ -1,10 +1,9 @@
-//! `SyntaxKind` enum and the [`Token`] struct that ties a kind to a
-//! source span. Lives in its own module so the lexer's `lib.rs` stays
-//! under the per-file line-count cap (architectural rule R3); the enum
-//! itself is the contract shared between lexer and parser and changes
-//! with every new production, so it benefits from a focused home.
-
-use ck_span::Span;
+//! The `SyntaxKind` enum: every distinguishable token *and* CST node kind.
+//! Lives in its own module so the lexer's `lib.rs` stays under the per-file
+//! line-count cap (architectural rule R3); the enum is the contract shared
+//! between lexer and parser and changes with every new production, so it
+//! benefits from a focused home. The [`Token`](crate::Token) struct that pairs
+//! a kind with its span lives in the sibling `token.rs`.
 
 /// Every distinguishable token *and* CST node kind in the language. One
 /// enum, one kind per distinguishable thing — terminal tokens emitted by
@@ -96,6 +95,7 @@ pub enum SyntaxKind {
     In,
     Intrinsic, // `= intrinsic` floor-fn body marker (hard keyword); gaps §3
     Let,
+    Rec, // `fn rec<N> name(...)` recursion-depth marker (hard keyword); FS5.2
     Match,
     Mod,
     Newtype,
@@ -298,6 +298,11 @@ pub enum SyntaxKind {
     /// [docs/impl/03-parser.md](../../../../docs/impl/03-parser.md).
     Block,
     IntrinsicBody, // `= intrinsic` body of a `FnDecl` (`=` + `intrinsic`); floor fn, gaps §3
+    /// `rec < IntLit >` recursion-depth marker between `fn` and the name of a
+    /// [`FnDecl`] (`fn rec<10> fib(...)`). `rec<N>` reserves `N + 1` stack frames
+    /// (the initial call + `N` re-entries); a plain `fn` is depth 0 (1 frame).
+    /// FS5.2 — [docs/impl/memory-model/arenas.md](../../../../docs/impl/memory-model/arenas.md).
+    RecBound,
     /// `trait Name <Generics>? <Composes>? { (TraitMethod | RecordField)* }`
     /// top-level declaration; a body interleaves method signatures and fields
     /// (`trait Identified { id: u64 }`, [traits.md](../../../../docs/traits.md#trait-fields)).
@@ -798,12 +803,4 @@ pub enum SyntaxKind {
     /// vs `SyntaxChild::Node` — disambiguates.
     Error,
     Eof,
-}
-
-/// A lex token. Kind + span only; identifier text and literal values are
-/// re-sliced from the source via `span` when needed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Token {
-    pub kind: SyntaxKind,
-    pub span: Span,
 }

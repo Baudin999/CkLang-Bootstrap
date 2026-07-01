@@ -72,9 +72,12 @@ mod arena_size;
 pub use arena_size::{
     ArenaSize, CallGraph, CallNode, CallStack, InternerLayout, Mailbox, TypeLayout, TypeSize,
     UnboundedComponent, UnboundedReason, arena_size, assemble_arena, capture_size, deepest_chain,
-    frame_size, scalar_width, type_size,
+    deepest_chain_rec, frame_size, scalar_width, type_size,
 };
 pub use field_defaults::check_field_defaults;
+
+mod recursion;
+pub use recursion::{RecGraph, RecNode, RecursionReport, analyze_recursion};
 
 /// A generic type parameter awaiting instantiation — the `T` in `List<T>`
 /// before it is pinned to a concrete type. Allocated by the checker (not the

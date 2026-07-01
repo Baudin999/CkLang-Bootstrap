@@ -81,7 +81,7 @@ fn class_of(kind: SyntaxKind) -> &'static str {
         Error, FalseKw, FatArrow, FloatLit, Fn, For, Http, Ident, If, Impl, In, IntLit, Is, IsNot,
         LAngle, LAngleEq, LBrace, LBracket, LParen, Let, LineComment, Match, Minus, Mod, Newline,
         Not, Or, Percent, Plus, ProseBlock, Provides, RAngle, RAngleEq, RBrace, RBracket, RParen,
-        Receive, Record, Return, Semicolon, Slash, Spawn, Star, State, StringLit, Test, Trait,
+        Rec, Receive, Record, Return, Semicolon, Slash, Spawn, Star, State, StringLit, Test, Trait,
         TrueKw, Underscore, When, Where, While, Whitespace, With,
     };
     match kind {
@@ -89,7 +89,7 @@ fn class_of(kind: SyntaxKind) -> &'static str {
         // `not`, `is`, `is not`).
         And | Or | Not | Is | IsNot | Actor | Catch | Composes | Const | Data | Defer | Despawn
         | Effect | Else | Fn | For | Http | If | Impl | In | Let | Match | Mod | Provides
-        | Receive | Record | Return | Spawn | State | Test | Trait | Where | When | While
+        | Receive | Record | Rec | Return | Spawn | State | Test | Trait | Where | When | While
         | With => "keyword",
         // Boolean literals get their own class so a theme can tint them
         // like constants rather than like keywords.
