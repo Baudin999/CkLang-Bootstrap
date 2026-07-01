@@ -278,7 +278,10 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
 /// - `freestanding_log`: `Log::info` dispatches to the **CkLang** `StdoutLog`
 ///   provider that lives in `stdlib/` (its `Sys::write`-bodied form, FS3), so it
 ///   reconciles against the live set the freestanding run resolves.
-const LIVE_STDLIB_APPS: &[&str] = &["freestanding_write", "freestanding_log"];
+/// - `freestanding_mem`: calls `Memory::{os_acquire,os_release,handle_at,load,
+///   store}`, promoted into the live `stdlib/` (FS4); reconciles against the
+///   live set the freestanding run resolves.
+const LIVE_STDLIB_APPS: &[&str] = &["freestanding_write", "freestanding_log", "freestanding_mem"];
 
 /// The stdlib dir name a corpus app reconciles against: the live `stdlib` for a
 /// freestanding app ([`LIVE_STDLIB_APPS`]), else the transitional `stdlib_old`.
@@ -596,6 +599,12 @@ const RUNTIME_TESTED: &[&str] = &[
     // compiler-emitted `write`(1) syscall, links freestanding (empty NEEDED, no
     // undefined/libc/`ck_rt` symbols, low KB), exit 0.
     "freestanding_log",
+    // `freestanding_mem_run::fn_main_round_trips_memory_freestanding` — the FS4
+    // gate (`stdlib.md` §8, the Memory floor): a `-> Int` `fn main` mmaps a
+    // region, stores then loads `42` through the machine-op leaves (exit code ==
+    // the loaded value), and munmaps — links freestanding (empty NEEDED, no
+    // undefined/libc/`ck_rt` symbols, low KB), exit 42.
+    "freestanding_mem",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

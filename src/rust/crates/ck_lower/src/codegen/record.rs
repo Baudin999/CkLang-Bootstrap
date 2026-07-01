@@ -438,6 +438,12 @@ pub(super) fn emit_scalar_value(
         }
         return Err(CodegenError::Unsupported(node.span));
     }
+    // A call in value position (FS4): a `Memory` machine-op leaf (`handle_at` →
+    // `iadd`, `load`, `size_of`), a syscall value (`os_acquire` → `mmap`), or a
+    // value-returning user fn (`roundtrip`). All yield one scalar word here.
+    if let ExprKind::Call { .. } = &node.kind {
+        return super::call::emit_call_value(fb, module, inputs, locals, id);
+    }
     emit_value(fb, inputs.body, inputs.src, id)
 }
 

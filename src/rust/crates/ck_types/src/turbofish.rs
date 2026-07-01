@@ -23,10 +23,36 @@ use ck_hir::{Body, ExprId, FnId, Interner, ModuleScope};
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
+use crate::Ty;
 use crate::diag::e0708;
 use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
 use crate::lift::{GenericParam, lift_required_type_ref};
 use crate::signature::FnSignature;
+
+/// Read the **first type argument** of the turbofish attached to the call whose
+/// callee `PathExpr` occupies `callee_span`, lifted to a [`Ty`]. `None` when the
+/// callee has no turbofish (or the span names no `PathExpr`).
+///
+/// The FS4 driver uses this to settle each `Memory::{load,store,handle_at,
+/// size_of}::<T>` call's `T` into the codegen turbofish-width map without
+/// re-running the checker: `ck_lower` cannot depend on `ck_types`, so the driver
+/// reads `T` here and hands the width/Cranelift-type down. The callee span comes
+/// from the Floor IR node (the projection invariant makes it equal the CST
+/// `PathExpr` span, exactly as [`read_turbofish_bindings`] matches). No caller
+/// generics are threaded — a floor call-site pins a concrete type.
+#[must_use]
+pub fn read_call_turbofish_type(
+    body_cst: &SyntaxNode,
+    callee_span: Span,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<Ty> {
+    let path_expr = find_path_expr_with_span(body_cst, callee_span)?;
+    let turbofish = first_child_node_of_kind(path_expr, SyntaxKind::Turbofish)?;
+    let tref = turbofish_type_refs(turbofish).next()?;
+    Some(lift_required_type_ref(tref, src, scope, interner, &[]))
+}
 
 /// Pre-fill `inst`'s binding map from a turbofish at the callee. Returns the
 /// per-arg span list (so the E0707 builder can render a conflict secondary at

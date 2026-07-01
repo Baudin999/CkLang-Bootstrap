@@ -31,18 +31,20 @@ use ck_types::{Primitive, Ty};
 use crate::floor_ir::{self, ExprId};
 
 use super::{
-    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MockStateCx, OpDispatch, UnitMainBody,
-    VariantTags,
+    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
+    UnitMainBody, VariantTags,
 };
 
-/// The four compile-time resolution maps every user-fn body lowers through — the
-/// intrinsic targets, interface dispatch, ambient `Assert::*` ops, and variant
-/// tags — bundled so the emit signatures stay under the argument-count lint.
+/// The five compile-time resolution maps every user-fn body lowers through — the
+/// intrinsic targets, interface dispatch, ambient `Assert::*` ops, variant tags,
+/// and the FS4 `Memory` turbofish type-width map — bundled so the emit signatures
+/// stay under the argument-count lint.
 type BodyMaps<'a> = (
     &'a IntrinsicTargets,
     &'a OpDispatch,
     AssertOps,
     &'a VariantTags,
+    &'a MemTypes,
 );
 
 /// One user-defined `fn` the driver discovered as a (transitive) callee of the
@@ -60,6 +62,11 @@ pub struct UserFn<'a> {
     pub src: &'a str,
     /// The parameter types, in declaration order.
     pub params: &'a [Ty],
+    /// The function's return type (FS4). `Ty::Unit` returns void (the pre-FS4
+    /// frame); a value type (`Int`, or a floor newtype handle like `Region`) makes
+    /// the emitted function return that value — its body's tail expression — so a
+    /// value-returning callee (`roundtrip`) works.
+    pub ret: Ty,
     /// The [`LocalId`] the first parameter binds to. `0` for an ordinary user fn
     /// (parameters are the first locals). A **bundled mock op fn** (E5) is
     /// resolved with the effect's `test { }` items (state fields, seeds, ops)
@@ -79,10 +86,28 @@ fn abi_types(ty: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
     match ty {
         Ty::String | Ty::EmptyString => Ok(vec![pointer, pointer]),
         Ty::Primitive(Primitive::Int | Primitive::I64) => Ok(vec![types::I64]),
+        // A floor **newtype handle** — `Region` / `Handle<T>` (FS4) — is one
+        // pointer-width word (an address). A cross-module type name that the
+        // current type-position resolution leaves as `Ty::Unknown` (`usize`,
+        // `Memory::Region`) is likewise a single word here. Record params are NOT
+        // in the S1/FS4 frame, so a multi-word nominal never reaches codegen.
+        Ty::Nominal { .. } | Ty::Unknown => Ok(vec![pointer]),
         other => Err(CodegenError::Backend(format!(
-            "user-fn parameter type outside the S1 frame (String / Int only): {other:?}"
+            "user-fn parameter type outside the S1/FS4 frame (String / Int / floor handle): {other:?}"
         ))),
     }
+}
+
+/// The Cranelift return value list a user fn's return type lowers to: `Unit` is
+/// void (an empty list), and every other type reuses [`abi_types`] (an `Int` →
+/// one `i64`, a floor newtype handle → one pointer word). FS4's value-returning
+/// user fns (`roundtrip -> Int`) return one word; the pre-FS4 `Unit` callees
+/// return nothing, unchanged.
+fn ret_types(ret: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
+    if matches!(ret, Ty::Unit) {
+        return Ok(Vec::new());
+    }
+    abi_types(ret, pointer)
 }
 
 /// Build a user function's Cranelift signature from its parameter types: each
@@ -98,6 +123,9 @@ fn user_fn_signature(
         for ct in abi_types(ty, pointer)? {
             sig.params.push(AbiParam::new(ct));
         }
+    }
+    for ct in ret_types(&uf.ret, pointer)? {
+        sig.returns.push(AbiParam::new(ct));
     }
     Ok(sig)
 }
@@ -152,7 +180,7 @@ fn emit_user_fn_body(
     maps: BodyMaps<'_>,
     mock: &MockStateCx,
 ) -> Result<(), CodegenError> {
-    let (intrinsics, dispatch, asserts, variants) = maps;
+    let (intrinsics, dispatch, asserts, variants, mem_types) = maps;
     let sig = user_fn_signature(module, pointer, uf)?;
     let func_id = user_fns[&uf.fn_id];
     let mut ctx = module.make_context();
@@ -173,11 +201,20 @@ fn emit_user_fn_body(
             user_fns,
             asserts,
             variants,
+            mem_types,
             pointer,
             mock,
         };
-        super::emit_effect(&mut fb, module, &inputs, &locals, uf.body.root())?;
-        fb.ins().return_(&[]);
+        // A value-returning fn (FS4, `roundtrip -> Int`) runs its block for effect
+        // then returns the tail value; a `Unit` fn runs for effect and returns
+        // void (the pre-FS4 frame). One uniform predicate on the return type.
+        if matches!(uf.ret, Ty::Unit) {
+            super::emit_effect(&mut fb, module, &inputs, &locals, uf.body.root())?;
+            fb.ins().return_(&[]);
+        } else {
+            let value = super::emit_block_value(&mut fb, module, &inputs, &locals, uf.body.root())?;
+            fb.ins().return_(&[value]);
+        }
         fb.finalize();
     }
     module
@@ -230,4 +267,32 @@ pub(super) fn emit_user_call(
     let func_ref = module.declare_func_in_func(func_id, fb.func);
     fb.ins().call(func_ref, &arg_vals);
     Ok(())
+}
+
+/// Lower a call to a **value-returning** user fn (FS4), returning its single
+/// result word — the value-position twin of [`emit_user_call`]. Arguments emit
+/// through the same shared frame; the callee's signature (declared in
+/// [`emit_user_fns`]) carries the return, so the call instruction has one result.
+pub(super) fn emit_user_call_value(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    fn_id: FnId,
+    args: &[ExprId],
+) -> Result<cranelift_codegen::ir::Value, CodegenError> {
+    let func_id = inputs.user_fns[&fn_id];
+    let mut arg_vals = Vec::new();
+    for &arg in args {
+        super::emit_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
+    }
+    let func_ref = module.declare_func_in_func(func_id, fb.func);
+    let call = fb.ins().call(func_ref, &arg_vals);
+    match fb.inst_results(call) {
+        [value] => Ok(*value),
+        other => Err(CodegenError::Backend(format!(
+            "value-returning user call yielded {} results, expected one",
+            other.len()
+        ))),
+    }
 }

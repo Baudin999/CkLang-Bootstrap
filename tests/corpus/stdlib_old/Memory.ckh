@@ -33,6 +33,11 @@ newtype Handle<T>
 /// codegen wires the upcall.</summary>
 fn os_acquire(bytes: usize) -> Region
 
+/// <summary>Return `bytes` of memory at `region` to the OS (the munmap floor).
+/// The dual of `os_acquire`; after release the region must not be read — the
+/// arena reclaims wholesale, so this is called once at teardown.</summary>
+fn os_release(region: Region, bytes: usize) -> Unit
+
 /// <summary>The compile-time byte size of `T` — codegen knows every type's
 /// layout, so this folds to a constant. Turbofished at the call site
 /// (`Memory::size_of::<u8>()`), there being no value argument to infer from.</summary>

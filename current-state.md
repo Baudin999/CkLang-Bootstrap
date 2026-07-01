@@ -447,6 +447,29 @@ target lives in a closed compiler registry, never in source). Canonical:
   `ck_syscall`, `ck_user_fn_2` = `StdoutLog::info`). Gate
   `ck_driver/tests/freestanding_log_run.rs`. The formatted `[INFO] ` level prefix
   (needs `String::concat`) rides the operators arc, not this cascade.
+- **Freestanding Memory floor (FS4, 2026-07-01):** ✅ a freestanding `-> Int`
+  `fn main` **mmaps a region, stores then loads a value through the machine-op
+  leaves, munmaps, and the loaded value is the exit code** — no libc, no `ck_rt`.
+  `Memory::os_acquire` → `mmap`(9), `os_release` → `munmap`(11) via the
+  `ck_syscall` trampoline (custom marshalling: anon private rw for mmap); the
+  machine-op leaves `handle_at`/`load`/`store`/`size_of` lower to single Cranelift
+  ops (`iadd`/`load`/`store`/`iconst`) — a THIRD leaf kind in the shared
+  `ck_lower::codegen::call`. `load<T>`/`size_of<T>` read `T` from a driver-built
+  **turbofish→width map** (`MemTypes`, keyed by callee span; `T` read off the CST
+  via new `ck_types::read_call_turbofish_type`, threaded like `VariantTags`). The
+  round-trip holds the region as an **S1 fn parameter** (`roundtrip(r: Region)` —
+  no `let`/R2), so both `handle_at(r, 0)`s hit the same address. Needed
+  **value-returning user fns** (`UserFn.ret`, `emit_user_call_value`, floor
+  newtype handle → one pointer word in `abi_types`) and the `-> Int` freestanding
+  entry (returns the body value). **Errno:** the raw mmap result is returned;
+  `-errno` detection + the OOM `Panic::raise` upcall is a deferred **FS9** gap
+  (needs R2 branching). `Memory.ck`/`.ckh` (with `os_release` added) is **in both
+  `stdlib/` and `stdlib_old/`** (identical) — `Buffer`/`StringBuf`/`Arena` in
+  `stdlib_old` still consume `Memory::*`, so it is a dual presence (like
+  Log/StdoutLog), not the clean single-consumer move the plan assumed. Observed
+  binary: `tests/corpus/freestanding_mem` → **exit 42** (== stored value), empty
+  NEEDED, `nm -u` empty, no libc/`ck_rt` symbols, **5072 bytes**. Gate
+  `ck_driver/tests/freestanding_mem_run.rs`.
 - **Binary size:** ✅ **strip landed** + ✅ **freestanding `fn main` (FS1).** The
   libc `cc` link passes `-s` (`ck_driver/src/link.rs`), stripping the symbol
   table + DWARF at link time — the emitted `helloWorld` (actor/libc) binary

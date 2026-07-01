@@ -11,6 +11,9 @@
 use std::collections::HashMap;
 
 use ck_hir::{FnId, OpId, TypeId};
+use ck_span::Span;
+
+use super::mock_state::ScalarKind;
 
 /// The driver-built half of the call-lowering seam: which resolved [`FnId`]s are
 /// floor intrinsics, and the fully-qualified `(module, op)` name of each.
@@ -71,32 +74,112 @@ pub(super) fn intrinsic_target(module: &str, op: &str) -> Option<&'static str> {
     }
 }
 
+/// How a **syscall leaf**'s CkLang arguments marshal into the `ck_syscall(nr,
+/// a1..a6)` call (`stdlib.md` §3/§6.1). FS2's original shape was pure
+/// pass-through; FS4's `mmap` injects fixed ABI constants around its one `bytes`
+/// argument, so the shape is now per-op.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Marshal {
+    /// The op's arguments map 1:1 to `a1..` in order — `Sys::write(fd, ptr, len)`
+    /// → `ck_syscall(nr, fd, ptr, len)`, `Memory::os_release(region, bytes)` →
+    /// `ck_syscall(11, region, bytes)` (the `munmap(addr, len)` ABI).
+    PassThrough,
+    /// The Linux x86-64 **anonymous private read-write `mmap`** shape
+    /// (`Memory::os_acquire(bytes)`): the single `bytes` argument is `length`, and
+    /// the compiler injects the fixed ABI constants around it — `ck_syscall(9,
+    /// addr=0, length=bytes, prot=PROT_READ|PROT_WRITE=3,
+    /// flags=MAP_PRIVATE|MAP_ANONYMOUS=0x22, fd=-1, offset=0)`. These constants are
+    /// per-OS-table facts (Linux x86-64), not `.ck` source.
+    MmapAnon,
+}
+
 /// A **syscall leaf**'s per-OS target (`stdlib.md` §2/§3): the Linux x86-64
-/// syscall *number* the intrinsic lowers to. This is the OTHER leaf kind from
-/// [`intrinsic_target`]'s `ck_rt` symbols — a syscall leaf does not resolve to a
-/// linked symbol; codegen marshals its arguments and emits `call ck_syscall(nr,
-/// a1..a6)` to the hand-asm trampoline (`crt/ck_start.s`), which holds the sole
-/// `syscall` instruction. The struct carries only `nr` today; later slices
-/// (`mmap`/`munmap`/`clock_gettime`) extend it with any per-op marshalling notes.
+/// syscall *number* the intrinsic lowers to, plus how its arguments marshal. This
+/// is the OTHER leaf kind from [`intrinsic_target`]'s `ck_rt` symbols — a syscall
+/// leaf does not resolve to a linked symbol; codegen marshals its arguments and
+/// emits `call ck_syscall(nr, a1..a6)` to the hand-asm trampoline
+/// (`crt/ck_start.s`), which holds the sole `syscall` instruction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct SyscallSpec {
     /// The Linux x86-64 syscall entry number (loaded into `rax` by the
-    /// trampoline). `Sys::write` → `1`.
+    /// trampoline). `Sys::write` → `1`, `mmap` → `9`, `munmap` → `11`.
     pub nr: i64,
+    /// How the op's arguments marshal into the `ck_syscall` call.
+    pub marshal: Marshal,
 }
 
 /// The per-OS syscall table (Linux x86-64): a registered floor intrinsic's
 /// `(module, op)` name → its [`SyscallSpec`]. Keyed by the same `(module, op)`
 /// pair [`intrinsic_target`] uses, so a syscall leaf's identity comes from the
 /// callee fn's registered name (the `ck_resolve` intrinsics registry), never from
-/// string-matching the call site. `Sys::write` maps to `write`(1); the freestanding
-/// path (`super::freestanding`) reads this to emit `ck_syscall(1, fd, ptr, len)`.
-/// Linux-only by design (`stdlib.md` §6.5); a non-Linux target would add its own
-/// table.
+/// string-matching the call site. `Sys::write` → `write`(1); `Memory::os_acquire`
+/// → `mmap`(9) with the anon-private-rw marshalling; `Memory::os_release` →
+/// `munmap`(11) pass-through. Linux-only by design (`stdlib.md` §6.5); a non-Linux
+/// target would add its own table.
 pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
     match (module, op) {
-        ("Sys", "write") => Some(SyscallSpec { nr: 1 }),
+        ("Sys", "write") => Some(SyscallSpec {
+            nr: 1,
+            marshal: Marshal::PassThrough,
+        }),
+        ("Memory", "os_acquire") => Some(SyscallSpec {
+            nr: 9,
+            marshal: Marshal::MmapAnon,
+        }),
+        ("Memory", "os_release") => Some(SyscallSpec {
+            nr: 11,
+            marshal: Marshal::PassThrough,
+        }),
         _ => None,
+    }
+}
+
+/// Whether `(module, op)` names a **machine-op leaf** (`stdlib.md` §2): a floor
+/// intrinsic that lowers to a *single Cranelift IR op*, not a `ck_rt` symbol and
+/// not a syscall. `Memory::handle_at` → `iadd`, `load` → `load`, `store` →
+/// `store`, `size_of<T>` → a compile-time `iconst`. Like [`syscall_spec`] this is
+/// a freestanding leaf (no external symbol), so the link-mode predicate must not
+/// mistake it for a `ck_rt` (libc) leaf.
+#[must_use]
+pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
+    matches!(
+        (module, op),
+        ("Memory", "handle_at" | "load" | "store" | "size_of")
+    )
+}
+
+/// The driver-settled **turbofish type-width map** (FS4): each turbofished
+/// `Memory` machine-op call-site (`load::<T>` / `store::<T>` / `handle_at::<T>` /
+/// `size_of::<T>`) keyed by its **callee span** to the scalar kind of its pinned
+/// `T`. `ck_lower` must not depend on `ck_resolve`/`ck_types`, so the driver reads
+/// each call's turbofish off the CST, lifts it, and hands the decision down — like
+/// [`IntrinsicTargets`] / [`VariantTags`] — and codegen only reads it: `load<T>`
+/// needs `T`'s Cranelift type (the value it loads), `size_of<T>` needs `T`'s byte
+/// width. Keyed by `Span` (globally unique in the closure) because a Floor IR
+/// `ExprId` is scoped to one body and this map spans `main` + its user fns.
+#[derive(Debug, Default, Clone)]
+pub struct MemTypes {
+    by_call: HashMap<Span, ScalarKind>,
+}
+
+impl MemTypes {
+    /// An empty map.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record that the `Memory` machine-op call whose callee occupies `span` was
+    /// turbofished with a `T` of scalar kind `kind`.
+    pub fn insert(&mut self, span: Span, kind: ScalarKind) {
+        self.by_call.insert(span, kind);
+    }
+
+    /// The scalar kind of the `T` pinned at the call whose callee is `span`, if the
+    /// driver resolved one.
+    #[must_use]
+    pub(super) fn lookup(&self, span: Span) -> Option<ScalarKind> {
+        self.by_call.get(&span).copied()
     }
 }
 

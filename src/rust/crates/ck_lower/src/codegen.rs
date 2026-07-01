@@ -21,6 +21,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::LazyLock;
 
 use cranelift_codegen::Context;
 use cranelift_codegen::ir::condcodes::IntCC;
@@ -50,7 +51,7 @@ mod user_fn;
 
 pub use freestanding::{emit_fn_main_object_freestanding, fn_main_is_freestanding};
 pub use mock_state::{ElemField, ElemLayout, MockField, MockStateInput, ScalarKind};
-pub use resolution::{AssertOps, IntrinsicTargets, OpDispatch, VariantTags};
+pub use resolution::{AssertOps, IntrinsicTargets, MemTypes, OpDispatch, VariantTags};
 pub use test_object::{SharedTestArtifacts, TestFn, TestMock, emit_tests_object};
 pub use user_fn::UserFn;
 
@@ -63,6 +64,12 @@ use concat::emit_arg;
 /// values); an `Int` local one `i64`. Populated when a user function's parameters
 /// are bound to its entry-block params, and read by the `Ref`-to-local arg path.
 pub(crate) type LocalSlots = HashMap<LocalId, Vec<Value>>;
+
+/// The empty [`MemTypes`] map every body that touches no `Memory` machine-op leaf
+/// threads (`'static`, so one instance backs the actor / test / mock-init paths
+/// regardless of lifetime). Only the FS4 `fn main` memory path threads a
+/// populated map (built by the driver).
+static EMPTY_MEM_TYPES: LazyLock<resolution::MemTypes> = LazyLock::new(resolution::MemTypes::new);
 
 /// The floor symbol the emitted `main` calls with the program's result. Defined
 /// by `ck_rt`'s static library (`ck_rt::entry::ck_rt_exit_code`); imported here.
@@ -296,7 +303,13 @@ fn emit_actor_behavior(
         module,
         pointer,
         b.user_fns,
-        (b.intrinsics, b.dispatch, b.asserts, b.variants),
+        (
+            b.intrinsics,
+            b.dispatch,
+            b.asserts,
+            b.variants,
+            &EMPTY_MEM_TYPES,
+        ),
         &HashMap::new(),
     )?;
     Ok(Some(emit_behavior_fn(
@@ -332,6 +345,7 @@ fn emit_behavior_fn(
         user_fns,
         asserts: behavior.asserts,
         variants: behavior.variants,
+        mem_types: &EMPTY_MEM_TYPES,
         pointer,
         mock: &cx,
     };
@@ -549,6 +563,7 @@ fn read_int(src: &str, span: Span) -> Result<i64, CodegenError> {
 /// [`CodegenError::Unsupported`] for a body form outside this slice's frame (only
 /// a block of intrinsic calls), [`CodegenError::StrLiteral`] for an unreadable
 /// `String` argument, or [`CodegenError::Backend`] if Cranelift fails.
+#[allow(clippy::too_many_arguments)] // FS4: the libc `fn main` emit's inputs are irreducible — the body, its source, the four codegen resolution maps, and the turbofish width map.
 pub fn emit_fn_main_object(
     body: &floor_ir::Body,
     src: &str,
@@ -557,6 +572,7 @@ pub fn emit_fn_main_object(
     user_fns: &[UserFn<'_>],
     asserts: AssertOps,
     variants: &VariantTags,
+    mem_types: &MemTypes,
 ) -> Result<Vec<u8>, CodegenError> {
     let isa = host_isa()?;
     let pointer = isa.pointer_type();
@@ -570,7 +586,7 @@ pub fn emit_fn_main_object(
         &mut module,
         pointer,
         user_fns,
-        (intrinsics, dispatch, asserts, variants),
+        (intrinsics, dispatch, asserts, variants, mem_types),
         &HashMap::new(),
     )?;
 
@@ -608,6 +624,7 @@ pub fn emit_fn_main_object(
             user_fns: &user_ids,
             asserts,
             variants,
+            mem_types,
             pointer,
             mock: &empty_mock,
         },
@@ -640,6 +657,9 @@ pub(crate) struct UnitMainBody<'a> {
     asserts: AssertOps,
     /// The bare-variant discriminant map (P2.3).
     variants: &'a VariantTags,
+    /// The turbofish type-width map (FS4): each `Memory` machine-op call-site's
+    /// pinned `T`, keyed by callee span. Empty for a body with no `Memory` leaf.
+    mem_types: &'a MemTypes,
     pointer: Type,
     /// The mock-state access for this body (E3): the region a test-fn effect
     /// param names, or the state field an op-body bare sibling ref names. Empty
@@ -734,6 +754,35 @@ pub(super) fn emit_effect(
         ExprKind::ListMutate { .. } => list::emit_list_mutate(fb, module, inputs, locals, id),
         _ => Err(CodegenError::Unsupported(node.span)),
     }
+}
+
+/// Emit a body block for its **value** — the shape a value-returning user fn
+/// (FS4's `roundtrip`) and a `-> Int` freestanding entry share: run every leading
+/// statement for effect, then emit the trailing tail expression as a value
+/// ([`record::emit_scalar_value`], which handles a `Call` — a machine-op leaf, a
+/// syscall value, or a value-returning user call — a `Ref`-to-local, and the
+/// literal / arithmetic forms). A non-block body emits directly as a value. There
+/// is no `let` here (R2): a statement is an expression-statement evaluated for
+/// effect only.
+pub(super) fn emit_block_value(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    id: ExprId,
+) -> Result<Value, CodegenError> {
+    let node = inputs.body.expr(id);
+    if let ExprKind::Block { stmts, tail } = &node.kind {
+        for stmt in stmts {
+            match &stmt.kind {
+                StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
+                _ => return Err(CodegenError::Unsupported(stmt.span)),
+            }
+        }
+        let tail = tail.ok_or(CodegenError::Unsupported(node.span))?;
+        return record::emit_scalar_value(fb, module, inputs, locals, tail);
+    }
+    record::emit_scalar_value(fb, module, inputs, locals, id)
 }
 
 /// The [`FnId`] a `callee` reference denotes as a *user-defined* function, if

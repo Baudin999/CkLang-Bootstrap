@@ -34,8 +34,8 @@ use crate::floor_ir::{self, ExprId, ExprKind, Resolution};
 
 use super::resolution;
 use super::{
-    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MockStateCx, OpDispatch, UnitMainBody,
-    UserFn, VariantTags, host_isa_with,
+    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
+    UnitMainBody, UserFn, VariantTags, host_isa_with,
 };
 
 /// The freestanding program entry (FS1): the symbol the hand-asm `_start` calls,
@@ -106,7 +106,12 @@ fn call_is_libc_leaf(
         _ => return false,
     };
     match intrinsics.lookup(fn_id) {
-        Some((module, op)) => resolution::syscall_spec(module, op).is_none(),
+        // A registered intrinsic is a `ck_rt` (libc) leaf iff it is neither a
+        // syscall leaf nor a machine-op leaf (FS4) — both of those are freestanding
+        // (no external symbol beyond the imported `ck_syscall` trampoline).
+        Some((module, op)) => {
+            resolution::syscall_spec(module, op).is_none() && !resolution::is_machine_op(module, op)
+        }
         None => false,
     }
 }
@@ -127,6 +132,7 @@ fn call_is_libc_leaf(
 /// [`CodegenError::Unsupported`] for a body form outside the shared effect frame;
 /// [`CodegenError::StrLiteral`] for an unreadable `String` argument;
 /// [`CodegenError::Backend`] if Cranelift fails to build the ISA or emit.
+#[allow(clippy::too_many_arguments)] // FS4: the entry emit's inputs are irreducible — the body, its source, the four codegen maps, the turbofish widths, and whether `main` returns an `Int` value.
 pub fn emit_fn_main_object_freestanding(
     body: &floor_ir::Body,
     src: &str,
@@ -135,6 +141,8 @@ pub fn emit_fn_main_object_freestanding(
     user_fns: &[UserFn<'_>],
     asserts: AssertOps,
     variants: &VariantTags,
+    mem_types: &MemTypes,
+    main_returns_int: bool,
 ) -> Result<Vec<u8>, CodegenError> {
     // Non-PIC (`is_pic = false`): the object is linked `-no-pie -static` into a
     // non-PIE static ELF, so non-PIC code keeps the entry a plain direct call.
@@ -150,7 +158,7 @@ pub fn emit_fn_main_object_freestanding(
         &mut module,
         pointer,
         user_fns,
-        (intrinsics, dispatch, asserts, variants),
+        (intrinsics, dispatch, asserts, variants, mem_types),
         &HashMap::new(),
     )?;
 
@@ -179,14 +187,11 @@ pub fn emit_fn_main_object_freestanding(
             user_fns: &user_ids,
             asserts,
             variants,
+            mem_types,
             pointer,
             mock: &empty_mock,
         };
-        super::emit_effect(&mut fb, &mut module, &inputs, &locals, body.root())?;
-        // A `-> Unit` main carries no value — exit code 0 (FS1 unchanged); the
-        // hand-asm `_start` forwards this return as the `exit_group` status.
-        let zero = fb.ins().iconst(types::I64, 0);
-        fb.ins().return_(&[zero]);
+        emit_entry_return(&mut fb, &mut module, &inputs, &locals, main_returns_int)?;
         fb.finalize();
     }
     module
@@ -198,4 +203,28 @@ pub fn emit_fn_main_object_freestanding(
         .finish()
         .emit()
         .map_err(|e| CodegenError::Backend(e.to_string()))
+}
+
+/// Emit the `ck_entry` body's terminator. A `-> Int` main (FS4) emits its body as
+/// a value and returns it — the hand-asm `_start` forwards `ck_entry`'s return as
+/// the `exit_group` status, so `exit code == the stored value` observes the Memory
+/// round-trip (mirrors the libc `build_main -> Int` path). A `-> Unit` main runs
+/// its body for effect and returns `0` (FS1 unchanged).
+fn emit_entry_return(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    main_returns_int: bool,
+) -> Result<(), CodegenError> {
+    let root = inputs.body.root();
+    if main_returns_int {
+        let value = super::emit_block_value(fb, module, inputs, locals, root)?;
+        fb.ins().return_(&[value]);
+    } else {
+        super::emit_effect(fb, module, inputs, locals, root)?;
+        let zero = fb.ins().iconst(types::I64, 0);
+        fb.ins().return_(&[zero]);
+    }
+    Ok(())
 }

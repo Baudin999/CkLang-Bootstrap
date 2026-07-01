@@ -73,17 +73,7 @@ pub(crate) fn emit_arg(
             Ok(())
         }
         ExprKind::Ref(Resolution::Local(local_id)) => {
-            // A bare sibling reference to a mock-state field inside a mock op body
-            // (`count` in `fn peek`, E3): read it through the region's global
-            // base-pointer handle rather than a bound local slot.
-            if super::mock_state::try_emit_field_ref(fb, module, inputs, *local_id, out) {
-                return Ok(());
-            }
-            let values = locals
-                .get(local_id)
-                .ok_or(CodegenError::Unsupported(node.span))?;
-            out.extend_from_slice(values);
-            Ok(())
+            emit_local_arg(fb, module, inputs, locals, *local_id, node.span, out)
         }
         // A bare-variant reference (`Color::Green`) is its integer tag — one
         // `i64` word (P2.3) — so it embeds as a record field and flows into an
@@ -119,8 +109,40 @@ pub(crate) fn emit_arg(
         ExprKind::Index { .. } => {
             super::list::emit_index_values(fb, module, inputs, locals, id, out)
         }
+        // An intrinsic-leaf / value-returning-user call in argument position
+        // (FS4): `Memory::os_acquire(64)` as the `region` argument, `handle_at` /
+        // `load` nested in another call. Each yields one scalar word. NOT extended
+        // to general call nesting — only the leaves + a value-returning user fn.
+        ExprKind::Call { .. } => {
+            let value = super::call::emit_call_value(fb, module, inputs, locals, id)?;
+            out.push(value);
+            Ok(())
+        }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
+}
+
+/// Push a `Ref`-to-local argument's value words onto `out`. A bare sibling
+/// reference to a mock-state field inside a mock op body (`count`, E3) reads
+/// through the region's global base-pointer handle; otherwise the local's bound
+/// value list (a `String`'s `(ptr, len)`, an `Int`'s one word) is pushed verbatim.
+fn emit_local_arg(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &super::LocalSlots,
+    local_id: ck_hir::LocalId,
+    span: ck_span::Span,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    if super::mock_state::try_emit_field_ref(fb, module, inputs, local_id, out) {
+        return Ok(());
+    }
+    let values = locals
+        .get(&local_id)
+        .ok_or(CodegenError::Unsupported(span))?;
+    out.extend_from_slice(values);
+    Ok(())
 }
 
 /// Evaluate a `String`-valued expression to its `(ptr, len)` pair. The String

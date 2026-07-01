@@ -44,7 +44,7 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
     matches!(
         (module, op),
         // Memory.ck — the irreducible Cranelift-op / OS-call floor.
-        ("Memory", "os_acquire" | "size_of" | "handle_at" | "load" | "store")
+        ("Memory", "os_acquire" | "os_release" | "size_of" | "handle_at" | "load" | "store")
             // StdoutLog.ck — the six `Log` operations as native fd-1 leaves.
             | ("StdoutLog", "trace" | "debug" | "info" | "warn" | "error" | "fatal")
             // Sys.ck — the OS syscall leaves. `Sys::write(fd, data)` lowers to a

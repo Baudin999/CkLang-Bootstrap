@@ -55,6 +55,7 @@ mod predicate;
 mod predicate_check;
 mod trait_methods;
 mod turbofish;
+pub use turbofish::read_call_turbofish_type;
 mod value_turbofish;
 pub use check::{TypeckResults, check_fn_body};
 pub use coherence::{ProjectCoherenceTable, Satisfies, build_coherence_table};

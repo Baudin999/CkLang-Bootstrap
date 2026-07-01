@@ -8,6 +8,8 @@ mod Memory
 
 fn os_acquire(bytes: usize) -> Region = intrinsic
 
+fn os_release(region: Region, bytes: usize) -> Unit = intrinsic
+
 fn size_of<T>() -> usize = intrinsic
 
 fn handle_at<T>(base: Region, byte_offset: usize) -> Handle<T> = intrinsic

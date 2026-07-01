@@ -339,6 +339,7 @@ fn lower_mock_helper<'a>(
         fn_id,
         body: floor,
         params: Vec::new(),
+        ret: Ty::Unit,
         src: &file.src,
         param_base: 0,
     });
@@ -585,6 +586,7 @@ fn lower_mock_op<'a>(
         fn_id,
         body: floor,
         params,
+        ret: Ty::Unit,
         src: &file.src,
         param_base,
     });

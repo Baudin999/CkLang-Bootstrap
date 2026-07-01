@@ -12,10 +12,10 @@
 
 use ck_hir::{FnId, Interner, ItemRef, ModuleId, ModuleScope};
 use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::codegen::{OpDispatch, UserFn, VariantTags};
-use ck_lower::floor_ir;
+use ck_lower::codegen::{MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
+use ck_lower::floor_ir::{self, ExprKind};
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
-use ck_types::{ParsedModule, TypeckResults, lift_signatures};
+use ck_types::{ParsedModule, Primitive, Ty, TypeckResults, lift_signatures};
 
 use crate::config::EnvConfig;
 use crate::link::LinkMode;
@@ -77,13 +77,102 @@ pub(super) fn try_emit_fn_main<'a>(
     let mut all_user_fns = user_fn_refs(&main_user_fns);
     all_user_fns.extend(user_fn_refs(&provider_fns));
     let variants = build_variant_tags(interner);
+
+    // FS4: whether `main` returns an `Int` (its body value becomes the exit code).
+    let main_returns_int = main_returns_int(f, scope, module_id, &analysis.linked, interner);
+
+    // FS4: settle each `Memory::{load,store,handle_at,size_of}::<T>` call's `T`
+    // (the turbofish) into the codegen width map — over `main`'s body and every
+    // same-module user fn it reaches (`roundtrip`). The turbofish is read off the
+    // module CST (`f.tree`) at each Memory call's callee span.
+    let mem_bodies: Vec<&floor_ir::Body> = std::iter::once(&floor)
+        .chain(main_user_fns.iter().map(|u| &u.body))
+        .collect();
+    let mem_types = build_mem_types(&f.tree, &f.src, scope, &mem_bodies, interner);
+
     emit_by_link_mode(
         &floor,
         &f.src,
         analysis,
-        (&dispatch, &all_user_fns, &variants),
+        (&dispatch, &all_user_fns, &variants, &mem_types),
+        main_returns_int,
     )
     .map(Some)
+}
+
+/// Whether `main` is declared `-> Int` (FS4): its body's computed value becomes
+/// the process exit code, so a `-> Int` `fn main` emits its body as a value and
+/// returns it rather than exiting `0`.
+fn main_returns_int(
+    f: &LoadedFile,
+    scope: &ModuleScope,
+    module_id: ModuleId,
+    linked: &ck_resolve::LinkedProject,
+    interner: &mut Interner,
+) -> bool {
+    let signatures = lift_signatures(
+        std::iter::once(ParsedModule {
+            tree: &f.tree,
+            src: &f.src,
+            module: module_id,
+        }),
+        &linked.modules,
+        interner,
+    );
+    let main_sym = interner.intern("main");
+    let Some(ItemRef::Fn(fn_id)) = scope.lookup(main_sym).map(|e| e.item) else {
+        return false;
+    };
+    signatures
+        .fn_signature(fn_id)
+        .is_some_and(|s| matches!(s.ret, Ty::Primitive(Primitive::Int | Primitive::I64)))
+}
+
+/// Build the FS4 turbofish type-width map ([`MemTypes`]) over `bodies` (the entry
+/// `main` plus its same-module user fns): for every `Call` whose callee carries a
+/// turbofish, read + lift `T` off the module CST at the callee's span and record
+/// its scalar kind, keyed by that span. A non-turbofished call
+/// (`os_acquire`/`os_release`/a user call) contributes nothing; a turbofished
+/// non-`Memory` call would too (harmless — codegen only reads the map for the
+/// machine-op leaves). `ck_lower` stays free of `ck_types`: the driver resolves
+/// `T` here and hands the widths down.
+fn build_mem_types(
+    tree: &ck_syntax::SyntaxNode,
+    src: &str,
+    scope: &ModuleScope,
+    bodies: &[&floor_ir::Body],
+    interner: &mut Interner,
+) -> MemTypes {
+    let mut mem = MemTypes::new();
+    for body in bodies {
+        for expr in body.iter() {
+            let ExprKind::Call { callee, .. } = &expr.kind else {
+                continue;
+            };
+            let callee_span = body.expr(*callee).span;
+            let Some(ty) =
+                ck_types::read_call_turbofish_type(tree, callee_span, src, scope, interner)
+            else {
+                continue;
+            };
+            if let Some(kind) = scalar_kind_of(&ty) {
+                mem.insert(callee_span, kind);
+            }
+        }
+    }
+    mem
+}
+
+/// Map a turbofish `T` to its codegen [`ScalarKind`] (the FS4 width/Cranelift-type
+/// carrier). `Int`/`I64` → `Int`, `String` → `Str`, a nominal (a lowered variant)
+/// → `Variant`; any other shape contributes no entry.
+fn scalar_kind_of(ty: &Ty) -> Option<ScalarKind> {
+    match ty {
+        Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ScalarKind::Int),
+        Ty::String | Ty::EmptyString => Some(ScalarKind::Str),
+        Ty::Nominal { .. } => Some(ScalarKind::Variant),
+        _ => None,
+    }
 }
 
 /// Locate `f`'s `fn main` and resolve its body to Floor IR. `Ok(None)` if `f`
@@ -144,9 +233,10 @@ fn emit_by_link_mode(
     floor: &floor_ir::Body,
     src: &str,
     analysis: &ClosureAnalysis,
-    parts: (&OpDispatch, &[UserFn<'_>], &VariantTags),
+    parts: (&OpDispatch, &[UserFn<'_>], &VariantTags, &MemTypes),
+    main_returns_int: bool,
 ) -> Result<(Vec<u8>, LinkMode), CompileError> {
-    let (dispatch, user_fns, variants) = parts;
+    let (dispatch, user_fns, variants, mem_types) = parts;
     if ck_lower::codegen::fn_main_is_freestanding(floor, user_fns, dispatch, &analysis.intrinsics) {
         let bytes = ck_lower::codegen::emit_fn_main_object_freestanding(
             floor,
@@ -156,6 +246,8 @@ fn emit_by_link_mode(
             user_fns,
             analysis.asserts,
             variants,
+            mem_types,
+            main_returns_int,
         )
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))?;
         return Ok((bytes, LinkMode::Freestanding));
@@ -168,6 +260,7 @@ fn emit_by_link_mode(
         user_fns,
         analysis.asserts,
         variants,
+        mem_types,
     )
     .map(|bytes| (bytes, LinkMode::LibcFloor))
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
@@ -278,10 +371,9 @@ fn lower_module_targets<'a>(
         let Some(body_node) = decls.get(&t).and_then(ck_syntax::FnDecl::body) else {
             continue;
         };
-        let params = signatures
-            .fn_signature(t)
-            .map(|s| s.params.clone())
-            .unwrap_or_default();
+        let sig = signatures.fn_signature(t);
+        let params = sig.map(|s| s.params.clone()).unwrap_or_default();
+        let ret = sig.map_or(Ty::Unit, |s| s.ret.clone());
         let hir = lower_body(body_node, &resolved.bodies[idx], &f.src, interner);
         let body = ck_lower::lower_body(&hir, &TypeckResults::default());
         for c in crate::user_fns::user_callees(&body, &analysis.intrinsics) {
@@ -293,6 +385,7 @@ fn lower_module_targets<'a>(
             fn_id: t,
             body,
             params,
+            ret,
             src: &f.src,
             param_base: 0,
         });

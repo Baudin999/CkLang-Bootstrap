@@ -21,7 +21,7 @@ use ck_lower::codegen::IntrinsicTargets;
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{LinkedProject, ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
-use ck_types::{ParsedModule, SignatureTable, Ty, TypeckResults, lift_signatures};
+use ck_types::{ParsedModule, Primitive, SignatureTable, Ty, TypeckResults, lift_signatures};
 
 use crate::compile::CompileError;
 
@@ -35,6 +35,10 @@ pub(crate) struct LoweredUserFn<'a> {
     pub body: floor_ir::Body,
     /// The parameter types, in declaration order (read off the signature).
     pub params: Vec<Ty>,
+    /// The return type (read off the signature). `Ty::Unit` for the pre-FS4
+    /// void callees; a value type (`Int`, a floor newtype handle) for a
+    /// value-returning callee (FS4's `roundtrip -> Int`).
+    pub ret: Ty,
     /// The source text this fn's body spans index into. Threaded per-fn (not
     /// shared across a whole module) so a callee lowered from a *different* file
     /// than the entry — an effect's bundled mock op (E2) — still recovers its
@@ -135,18 +139,25 @@ pub(crate) fn collect_user_fns<'src>(
         let Some(body_node) = fn_decl.body() else {
             continue;
         };
+        // FS4: a value-returning callee is now in frame for a single scalar
+        // return — `Unit` (void), an `Int`, or a floor newtype handle (`Region` /
+        // `Handle`, which the current type-position resolution leaves as a
+        // nominal or `Unknown`). A multi-word return (`String`) is still out of
+        // frame.
         let signature = match cx.signatures.fn_signature(fn_id) {
-            Some(sig) if matches!(sig.ret, Ty::Unit) => sig,
+            Some(sig) if is_scalar_return(&sig.ret) => sig,
             Some(_) => {
                 return Err(CompileError::Codegen(
-                    "ckc: a called user function returns a non-`Unit` value, which is \
-                     outside this slice's frame (value returns land in a later slice)"
+                    "ckc: a called user function returns a value outside this slice's \
+                     frame (Unit / Int / floor handle only; String and other multi-word \
+                     returns land in a later slice)"
                         .to_owned(),
                 ));
             }
             None => continue,
         };
         let params = signature.params.clone();
+        let ret = signature.ret.clone();
 
         let hir = lower_body(body_node, &cx.resolved.bodies[body_idx], cx.src, interner);
         let body = ck_lower::lower_body(&hir, &TypeckResults::default());
@@ -156,12 +167,27 @@ pub(crate) fn collect_user_fns<'src>(
             fn_id,
             body,
             params,
+            ret,
             src: cx.src,
             param_base: 0,
         });
     }
 
     Ok(out)
+}
+
+/// Whether a return type lowers to a **single scalar word** codegen can return
+/// (FS4): `Unit` (void), an `Int`, or a floor newtype handle (`Region` /
+/// `Handle`, a nominal, or the `Unknown` a cross-module/floor type name currently
+/// lifts to). A `String` (two words) or other multi-word return is out of frame.
+fn is_scalar_return(ret: &Ty) -> bool {
+    matches!(
+        ret,
+        Ty::Unit
+            | Ty::Primitive(Primitive::Int | Primitive::I64)
+            | Ty::Nominal { .. }
+            | Ty::Unknown
+    )
 }
 
 /// The non-intrinsic `fn` callees a body references: every `Ref` to an

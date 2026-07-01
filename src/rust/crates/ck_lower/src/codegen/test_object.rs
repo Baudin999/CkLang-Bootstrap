@@ -149,6 +149,7 @@ pub fn emit_tests_object(
             shared.dispatch,
             shared.asserts,
             shared.variants,
+            &super::EMPTY_MEM_TYPES,
         ),
         &op_cx,
     )?;

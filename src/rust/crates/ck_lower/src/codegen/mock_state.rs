@@ -72,6 +72,7 @@ fn literal_only<'a>(body: &'a floor_ir::Body, src: &'a str, pointer: Type) -> Un
         user_fns: &EMPTY_USER_FNS,
         asserts: AssertOps::default(),
         variants: &EMPTY_VARIANTS,
+        mem_types: &super::EMPTY_MEM_TYPES,
         pointer,
         mock: &EMPTY_MOCK,
     }
@@ -83,11 +84,21 @@ fn literal_only<'a>(body: &'a floor_ir::Body, src: &'a str, pointer: Type) -> Un
 /// `data` tables); codegen only turns the kind into a [`FieldRepr`] and the
 /// static-frame widths, so `ck_lower` needs no nominal-lookup dependency. `Int`
 /// is one `i64`, `Str` the `(ptr, len)` pair, `Variant` the one-`i64` tag.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum ScalarKind {
     Int,
     Str,
     Variant,
+}
+
+impl ScalarKind {
+    /// This scalar's codegen [`FieldRepr`] — the shared static-frame representation
+    /// (its store/load word list + byte width). Reused by the FS4 `Memory`
+    /// machine-op leaves: `load<T>`'s Cranelift value type and `size_of<T>`'s byte
+    /// width both come from `T`'s repr.
+    pub(super) fn field_repr(self) -> FieldRepr {
+        scalar_repr(self)
+    }
 }
 
 /// The element layout of a mock-state `List<T>` field, computed by the driver
