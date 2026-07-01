@@ -346,3 +346,140 @@ carries more than one responsibility.
 
 > The decisions that unblock this cascade are recorded in §6 (each keyed to the
 > FS slice where it lands); they are not repeated here.
+
+---
+
+## 9. Session ledger — 2026-07-01 (progress, findings, shortcuts, next)
+
+An honest close-out of the `/orchestrate stdlib.md` session. Read this first when
+resuming.
+
+### 9.1 The bug we found (and fixed) — arena calc silent under-count
+
+An **adversarial review** of the FS5.0+5.1+5.2 arena calculation found ONE real
+correctness hole (clean bills on 8 other axes). It is the exact "bad calculation
+that bites later" class, so it is called out here even though it is now closed.
+
+- **What:** `ck_types::arena_size::walk_nominal`'s `else → walk_record` fallback
+  returned a **fabricated `bounded(0)`** for any nominal that is neither a list,
+  a variant, nor a field-bearing record — i.e. real stdlib **newtypes**
+  (`Region`, `Handle`, `Bytes`, `Span`), `type` aliases, `data` parents. A
+  `newtype` field/param silently sized to **0** instead of its 8-byte handle: a
+  silent under-count, a violation of the honesty rule, inconsistent with codegen's
+  newtype ABI, breaking `bounded_bytes() ≥ ArenaHighWater`.
+- **Why it slipped 116 tests + per-slice verification:** a **coverage gap** — no
+  test or fixture ever sized a bare newtype (all used `Int`/`String`/records/
+  variants). Green suite, blind path. Latent (no current program hit it) but live
+  via `frame_size` in `compile/recursion.rs`. **The adversarial pass is what
+  caught it** — routine gates did not.
+- **Fixed (commit `e83ceff`):** `TypeLayout` gained an `is_record` discriminator
+  (backed by a new `Interner::record_types` set; `register_record_fields` marks
+  even fieldless records); the fallback now reports **`Unbounded(Opaque)`**, never
+  a fake 0, while a declared empty record still returns 0. 5 new tests, verified
+  fail-pre-fix / pass-post-fix.
+- **Lesson for the cascade:** every future sizing path needs an explicit
+  opaque/unrecognized-input test, not just happy-path type kinds.
+
+### 9.2 Status — what landed this session (14 commits on `master`)
+
+The **freestanding `fn main` path** is real end-to-end (no libc, no Rust std, no
+`ck_rt`); the **actor path is still libc** by design until FS8 (two-link-mode).
+
+| # | Slice | Observable |
+|---|---|---|
+| FS0 | stdlib staging seam | live `stdlib/` vs `stdlib_old/`; default → old; `has_sse41` |
+| FS1 | trampoline + freestanding link | empty `fn main` → **4848-byte** no-libc ELF, exit 0; `binary size:` reporter |
+| FS2 | `Sys::write` syscall | freestanding stdout via `call ck_syscall(1,…)` |
+| FS3 | CkLang `StdoutLog` | `Log::info("Hello, world")` freestanding, **9040 B** |
+| FS4 | Memory floor *(merged FS4a+b)* | mmap→store→load→munmap, exit **42**, **5072 B** |
+| INFRA | shared Alpine test container | suite ~15s → **~9s** (18:3 reuse) |
+| FS5.0 | arena-size calc core | `ck_types::arena_size`, 77 exact-byte tests |
+| FS5.1 | arena assembly | body-alloc + deepest-chain + per-actor query, **116 tests** total |
+| FS5.2 | `fn rec<N>` recursion | parse + cycle-check (E0901/E0902) + `fib rec<10>` = **88 B = 8×11** |
+| fix | opaque-nominal under-count | review Finding 1 closed (`e83ceff`) |
+
+### 9.3 Updated slicing & judgement (deviations from the original §8 plan)
+
+- **FS4a+b MERGED → FS4.** FS4a ("machine-op leaves, no mmap") could NOT be gated
+  alone: the only `Region` producer is `os_acquire` (mmap), and a store-then-load
+  round-trip must hold one address. A static/`.bss` region would be off-model
+  (shared mutable global). So they became one slice; the round-trip rides an S1 fn
+  parameter (no `let`).
+- **FS5 SPLIT → FS5.0 / FS5.1 / FS5.2** (+ the `--mem` flag stays on FS5). The
+  arena work (owner: ≥100 tests, "rock solid") was too large for one slice:
+  composition core (5.0) → per-actor assembly (5.1) → recursion (5.2).
+- **INFRA slice inserted** (owner request) — shared test container for speed.
+- **`fn rec<N>` recursion spelling decided** (owner) — `rec<N>` reserves N+1
+  frames; recorded in `docs/impl/memory-model/arenas.md` + `[[project_recursion_bounds]]`.
+- Every slice: 4 gates green + the orchestrator independently re-inspected the real
+  ELF (`nm`/`readelf`) — no self-report trusted.
+
+### 9.4 Shortcuts / deferrals ledger (honest, unsugarcoated)
+
+None of these are hidden — each is a scoped deferral, recorded so it is not
+mistaken for done:
+
+- **errno on `mmap` failure → FS9.** Success path only; a `-errno` isn't detected
+  (needs an `if`-branch = R2) and the rich `Panic::raise(OutOfMemory)`/R11 upcall
+  isn't freestanding yet.
+- **Recursion runtime trap → FS9.** `Panic::raise(StackOverflow)` on bound-exceed
+  is unbuilt; FS5.2 is compile-time (parse + check + size) only.
+- **Recursive-fn EXECUTION → R2.** `fib` parses/checks/sizes but cannot RUN
+  (needs `match`/arithmetic run-path lowering).
+- **Arena query is UNTYPED on the run path.** The run path lowers with empty
+  `TypeckResults`, so real allocations report `UntypedAllocation` — `--mem` can
+  print, but the `calculated ≥ measured` reconcile is unmeetable on real apps
+  until typed run-path lowering **and** `String<N>` land.
+- **Mailbox + closure-capture arena factors are SYNTHETIC-only** (no `send`/
+  lambdas in the front-end) — plumbed + synthetic-tested, not wired from real
+  programs.
+- **`String`/`List` size as unbounded** until `String<N>`/`List<T,N>` static-N
+  land; today's corpus (greeter/helloWorld) is therefore not a clean arena
+  validation target.
+- **`Memory`/`Log`/`StdoutLog` live in BOTH `stdlib/` and `stdlib_old/`** (dual
+  form) during the two-link-mode transition; FS8 deletes the `stdlib_old` copies.
+- **Value-returning user fns = single-scalar-word R3-sliver** (FS4) — `String`/
+  multi-word returns out of frame.
+- **`u64` is not a lifted primitive yet** (`ck_types::lift`), so `fib(n: u64)`
+  sizes unbounded; the FS5.2 demo uses `Int`.
+- **Sub-word primitive padding/alignment** (Finding 5) — codegen emits no sub-word
+  fields yet, so the calc's contiguous-sum is not live but is a known ratchet
+  point. **Empty `List<T,0>`** (Finding 4) over-reports by ~1 byte vs codegen's
+  `.max(1)` — degenerate, not live. Both documented, not fixed.
+
+### 9.5 ⚠️ Tomorrow's starting point — the R2 wall (validated FS5–FS8)
+
+A read-only validation of the remaining slices found the cascade **silently
+assumes an R2 control-flow layer the executor does not have**: the Floor IR has
+**no `if`/`match`/`for` node**, and codegen rejects `let` as `Unsupported`. Every
+unit FS5-Arena→FS8 must port (`Arena.ck`, `Meta.ck`, `Supervisor.ck`) is written
+in `let`/`match`/`with`/generics/`Panic` — none of which lower. "Port the Rust
+floor to CkLang" will NOT just lower (the FS4a trap at 5× scale).
+
+Per-slice readiness:
+
+- **FS5 → split.** `--mem` **print** is the ONLY pickup-ready piece
+  (`actor_arena_size` + `ArenaHighWater` both exist) — ship it as an honest print,
+  do NOT gate it on the reconcile invariant (see §9.4). `Arena.ck` half is
+  **BLOCKED-ON-R2** (+ `with`, generics, `Panic`).
+- **FS6 / FS7a / FS7b / FS8 → BLOCKED** on R2 + FS5-Arena, plus: payload-carrying
+  `data` variants (for `MetaEvent`), `openat`(257) (trivial add), a **new
+  mechanism to call the compiled `spawn` behavior from CkLang** (FS7a — unbudgeted),
+  and the actor path currently hard-codes `LinkMode::LibcFloor` (FS8 has no
+  freestanding actor path yet).
+
+**Recommended order for the next session:**
+1. **FS5-mem** (print-only, ready — honest labels, no reconcile gate).
+2. **R2a** — `let` + local slots + int arithmetic in run-path bodies (`StmtKind::Let`
+   is an IR node already, just rejected in codegen).
+3. **R2b** — a branch IR node (`if`/`match`) + Cranelift blocks/`brif` (the single
+   biggest gap; gates `Arena.ck`'s tail `match` and the wire framing).
+4. **FS5-Arena** (needs R2a+R2b **and** `with` + generics + `Panic` — each plausibly
+   its own sub-slice; confront the budget explicitly).
+5. **FS6** (add `openat`; needs FS5-Arena + payload variants + a Buffer/StringBuf port).
+6. **FS7a** (needs FS5-Arena + the call-compiled-behavior mechanism).
+7. **FS7b → FS8** (last; CkLang Supervisor/Meta/Arena all lowering freestanding).
+
+The one-line takeaway: **the floor-in-CkLang tail is not "just port and lower" —
+it sits behind an explicit R2 (+`with`/generics/`Panic`/payload-variant/behavior-
+call) predecessor block. Start with FS5-mem, then build R2.**
