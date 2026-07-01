@@ -241,4 +241,36 @@ fn empty_field_sets_stay_sparse() {
     assert!(i.record_fields(unit).is_empty());
     assert!(i.trait_fields(bare).is_empty());
     assert!(i.composed_traits(unit).is_empty());
+    // ...but a fieldless record is still recognisable AS a record: the sparse
+    // field table stays empty while `is_record` reports true (the distinguisher
+    // that keeps a newtype/alias from masquerading as an empty record).
+    assert!(i.is_record(unit), "a fieldless record is still a record");
+}
+
+#[test]
+fn is_record_tells_records_from_bare_nominals() {
+    let mut i = Interner::new();
+    let (rec_n, opaque_n) = (i.intern("Point"), i.intern("Region"));
+    let rec = i.alloc_type(TypeData {
+        name: rec_n,
+        span: span(0, 5),
+    });
+    // A bare `alloc_type` with no record-field registration models a `newtype`
+    // / `type` alias — allocated, but never declared a record.
+    let opaque = i.alloc_type(TypeData {
+        name: opaque_n,
+        span: span(6, 12),
+    });
+    let x = i.intern("x");
+    let f = i.alloc_field(FieldData {
+        name: x,
+        span: span(0, 1),
+        has_default: false,
+    });
+    i.register_record_fields(rec, vec![f]);
+    assert!(i.is_record(rec), "a declared record is a record");
+    assert!(
+        !i.is_record(opaque),
+        "a bare nominal (newtype/alias) is not a record"
+    );
 }

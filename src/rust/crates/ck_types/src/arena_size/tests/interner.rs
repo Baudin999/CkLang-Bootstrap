@@ -190,6 +190,42 @@ fn interner_layout_detects_recursion() {
     );
 }
 #[test]
+fn interner_layout_newtype_is_opaque_not_zero() {
+    // A `newtype` / `type` alias is a bare `alloc_type` with no
+    // `register_record_fields` call — exactly what the resolver emits. It must
+    // report unbounded (Opaque), NOT a fabricated 0 (adversarial Finding 1).
+    let mut interner = Interner::new();
+    let fields = FieldTypeTable::new();
+    let payloads = PayloadTypeTable::new();
+    let region = alloc_type(&mut interner, "Region");
+
+    let layout = InternerLayout::new(&interner, &fields, &payloads, None);
+    assert!(!layout.is_record(region), "a newtype is not a record");
+    let s = type_size(&nom(region.0, vec![]), &layout);
+    assert!(!s.is_bounded(), "a newtype must not size to a bounded 0");
+    assert_eq!(s.bounded_bytes, 0);
+    assert_eq!(s.unbounded[0].reason, UnboundedReason::Opaque);
+    assert_eq!(s.unbounded[0].ty, "Region");
+}
+
+#[test]
+fn interner_layout_fieldless_record_is_bounded_zero() {
+    // A declared record with zero fields is still bounded-0 (distinct from the
+    // opaque newtype above): `register_record_fields(id, vec![])` marks it.
+    let mut interner = Interner::new();
+    let fields = FieldTypeTable::new();
+    let payloads = PayloadTypeTable::new();
+    let rid = alloc_type(&mut interner, "Empty");
+    interner.register_record_fields(rid, vec![]);
+
+    let layout = InternerLayout::new(&interner, &fields, &payloads, None);
+    assert!(layout.is_record(rid));
+    let s = type_size(&nom(rid.0, vec![]), &layout);
+    assert!(s.is_bounded());
+    assert_eq!(s.bounded_bytes, 0);
+}
+
+#[test]
 fn interner_layout_type_name_round_trips() {
     let mut interner = Interner::new();
     let fields = FieldTypeTable::new();

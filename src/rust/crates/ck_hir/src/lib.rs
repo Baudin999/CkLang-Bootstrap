@@ -32,7 +32,7 @@
 //! "no context-dependent disambiguation" rule.
 
 use ck_span::Span;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Define an opaque-ish handle newtype. The inner `u32` is `pub` to match the
 /// `ck_span` convention (`FileId`, `BytePos`); handles are produced by the
@@ -313,6 +313,15 @@ pub struct Interner {
     /// or a record with no fields. The type stage reads it for field-access
     /// typing and field-by-field auto-derive.
     record_fields: HashMap<TypeId, Vec<FieldId>>,
+    /// The set of [`TypeId`]s that were declared as a `record` (via
+    /// [`Self::register_record_fields`]) — **including fieldless records**,
+    /// which [`Self::record_fields`] deliberately keeps out of its sparse map.
+    /// This is the one interner fact that tells a legitimately-empty record
+    /// apart from a `newtype` / `type` alias / bare nominal, so a consumer never
+    /// has to infer "record-ness" from an empty field list. Read by
+    /// [`Self::is_record`] (the arena-size layout uses it to avoid sizing an
+    /// opaque nominal to a fabricated `0`).
+    record_types: HashSet<TypeId>,
     /// A `trait`'s body fields in source order, keyed by its [`TraitId`].
     /// Populated by N1; absent for a method-only trait. The type stage reads it
     /// to type a trait-contributed field access (`e.hint` under `E is Error`).

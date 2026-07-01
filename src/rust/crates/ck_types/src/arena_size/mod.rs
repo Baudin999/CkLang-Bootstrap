@@ -305,6 +305,15 @@ pub trait TypeLayout {
     /// is not a record or has no fields.
     fn record_fields(&self, id: TypeId) -> Vec<(String, Ty)>;
 
+    /// Whether `id` was declared as a **record** (a field-bearing shape), *even
+    /// when it has zero fields*. This is the distinguisher that keeps the
+    /// [`Calc::walk_nominal`] fallback honest: a legitimately-empty record sizes
+    /// to `0` bytes, but an unrecognised (opaque) nominal — a `newtype`, a
+    /// `type` alias, or any resolved-but-not-record type — must be reported
+    /// **unbounded** rather than given a fabricated `0`. `record_fields` alone
+    /// cannot tell the two apart (both yield an empty list).
+    fn is_record(&self, id: TypeId) -> bool;
+
     /// A human-readable name for `id` (for unbounded-component labels).
     fn type_name(&self, id: TypeId) -> String;
 }
@@ -455,8 +464,16 @@ impl<L: TypeLayout> Calc<'_, L> {
         self.walk(path, ty)
     }
 
-    /// A nominal type: a bounded `List`, a standalone `data` variant value, or a
-    /// record — dispatched on the layout facts.
+    /// A nominal type: a bounded `List`, a standalone `data` variant value, a
+    /// record, or an **opaque** nominal — dispatched on the layout facts.
+    ///
+    /// The final arm is the honesty guard (adversarial-review Finding 1): a
+    /// nominal that is not a list, not a variant, and not a **declared record**
+    /// (a `newtype`, a `type` alias, a `data` parent, or any unrecognised
+    /// resolved type) has no calculable layout here. It is reported
+    /// [`UnboundedReason::Opaque`] — never sized to a fabricated `0`, which
+    /// would silently under-count the arena. A declared record with zero fields
+    /// still legitimately sizes to `0` via [`Self::walk_record`].
     fn walk_nominal(&mut self, path: &str, id: TypeId, args: &[Ty]) -> TypeSize {
         if self.layout.is_list(id) {
             return self.walk_list(path, id, args);
@@ -467,7 +484,13 @@ impl<L: TypeLayout> Calc<'_, L> {
             out.combine(self.walk_variant_payload(path, id, args, arity));
             return out;
         }
-        self.walk_record(path, id)
+        if self.layout.is_record(id) {
+            return self.walk_record(path, id);
+        }
+        // Not a list, not a variant, not a declared record: an opaque nominal.
+        // Honest over a number — reported unbounded, never a fabricated 0.
+        let label = self.layout.type_name(id);
+        unsizable(path, &label, UnboundedReason::Opaque)
     }
 
     /// The payload bytes of a variant (no tag): Σ of the positional payload
@@ -505,9 +528,12 @@ impl<L: TypeLayout> Calc<'_, L> {
         out
     }
 
-    /// A record: Σ of its fields' sizes. A self-referential record (already on
-    /// the expansion stack) is reported unbounded rather than looping. An empty
-    /// record is zero bytes (header-less static frame layout).
+    /// A **declared** record (guarded by [`TypeLayout::is_record`] in
+    /// [`Self::walk_nominal`]): Σ of its fields' sizes. A self-referential
+    /// record (already on the expansion stack) is reported unbounded rather than
+    /// looping. A declared record with no fields is genuinely zero bytes
+    /// (header-less static frame layout) — distinct from an opaque nominal,
+    /// which never reaches here.
     fn walk_record(&mut self, path: &str, id: TypeId) -> TypeSize {
         if self.stack.contains(&id) {
             let label = self.layout.type_name(id);
@@ -593,8 +619,11 @@ pub struct InternerLayout<'a> {
 impl<'a> InternerLayout<'a> {
     /// Build the adapter. `list_id` is the built-in `List` type's handle,
     /// resolved by the caller through module scope (as `ck_types::lift` does);
-    /// `None` when no `List` type is in scope (bounded lists then read as
-    /// unbounded, the same degradation the lift suffers).
+    /// `None` when no `List` type is in scope. In that case a `List` nominal is
+    /// neither a known list, nor a variant, nor a *declared record* (the builtin
+    /// `List` is not registered via `register_record_fields`), so it falls to
+    /// the opaque arm and reads as unbounded ([`UnboundedReason::Opaque`]) —
+    /// never a fabricated `0`, the same honest degradation the lift suffers.
     #[must_use]
     pub fn new(
         interner: &'a Interner,
@@ -648,6 +677,14 @@ impl TypeLayout for InternerLayout<'_> {
                 (name, ty)
             })
             .collect()
+    }
+
+    fn is_record(&self, id: TypeId) -> bool {
+        // The one interner fact: `id` was declared a `record` (via
+        // `register_record_fields`, which marks even a fieldless record). A
+        // `newtype` / `type` alias / `data` type is a bare `alloc_type` with no
+        // such registration → not a record → the opaque arm reports it.
+        self.interner.is_record(id)
     }
 
     fn type_name(&self, id: TypeId) -> String {

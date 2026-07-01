@@ -51,6 +51,9 @@ impl TypeLayout for FakeLayout {
     fn record_fields(&self, id: TypeId) -> Vec<(String, Ty)> {
         self.records.get(&id.0).cloned().unwrap_or_default()
     }
+    fn is_record(&self, id: TypeId) -> bool {
+        self.records.contains_key(&id.0)
+    }
     fn type_name(&self, id: TypeId) -> String {
         self.names
             .get(&id.0)

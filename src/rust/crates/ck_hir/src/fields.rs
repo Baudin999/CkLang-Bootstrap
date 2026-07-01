@@ -33,12 +33,15 @@ impl Interner {
     }
 
     /// Register a `record`'s body fields (in source order) under its [`TypeId`],
-    /// once during N1 collection. Registers nothing for a fieldless record so
-    /// the table stays sparse.
+    /// once during N1 collection. The field-id **table** stays sparse — a
+    /// fieldless record registers no field list — but the id is always recorded
+    /// in the `record_types` set (see [`Self::is_record`]) so a fieldless record
+    /// is still recognisable as a record, not mistaken for a `newtype` / alias.
     ///
     /// # Panics
     /// Panics if `id` already has record fields registered (a double walk).
     pub fn register_record_fields(&mut self, id: TypeId, fields: Vec<FieldId>) {
+        self.record_types.insert(id);
         if fields.is_empty() {
             return;
         }
@@ -51,6 +54,19 @@ impl Interner {
     #[must_use]
     pub fn record_fields(&self, id: TypeId) -> &[FieldId] {
         self.record_fields.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether `id` was declared as a `record` (via
+    /// [`Self::register_record_fields`]), **including a fieldless record**.
+    /// `false` for a `newtype`, a `type` alias, a `data` parent / variant, or
+    /// any nominal that was allocated without a record-field registration.
+    ///
+    /// This is the distinguisher the arena-size calculation needs: an empty
+    /// record legitimately sizes to `0` bytes, whereas an unrecognised (opaque)
+    /// nominal must be reported unbounded rather than given a fabricated `0`.
+    #[must_use]
+    pub fn is_record(&self, id: TypeId) -> bool {
+        self.record_types.contains(&id)
     }
 
     /// Register a `trait`'s body fields (in source order) under its [`TraitId`],

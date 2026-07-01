@@ -80,6 +80,12 @@ impl TypeLayout for FakeLayout {
     fn record_fields(&self, id: TypeId) -> Vec<(String, Ty)> {
         self.records.get(&id.0).cloned().unwrap_or_default()
     }
+    fn is_record(&self, id: TypeId) -> bool {
+        // `.record(id, …)` inserts even a fieldless record into `records`, so an
+        // empty registered record reports `true`; an id no test registered is an
+        // opaque nominal and reports `false`.
+        self.records.contains_key(&id.0)
+    }
     fn type_name(&self, id: TypeId) -> String {
         self.names
             .get(&id.0)
@@ -240,8 +246,43 @@ fn error_existential_is_unbounded() {
 
 #[test]
 fn empty_record_is_zero() {
+    // A *declared* record with no fields legitimately sizes to 0 bytes — and is
+    // NOT confused with the opaque nominal below (it is registered as a record).
     let l = FakeLayout::new().record(1, &[]);
     assert_eq!(bounded(&rec(1), &l), 0);
+}
+
+#[test]
+fn opaque_nominal_is_unbounded_not_a_fabricated_zero() {
+    // Adversarial-review Finding 1: a nominal that is neither a list, a variant,
+    // nor a *declared record* (id 42 was registered nowhere — it models a
+    // `newtype` / `type` alias / bare resolved type). It must be reported
+    // UNBOUNDED (Opaque), never sized to a silent, fabricated 0.
+    let l = FakeLayout::new().named(42, "Region");
+    let s = type_size(&rec(42), &l);
+    assert!(
+        !s.is_bounded(),
+        "an opaque nominal must not be reported bounded"
+    );
+    assert_eq!(
+        s.bounded_bytes, 0,
+        "no fabricated bytes for an opaque nominal"
+    );
+    assert_eq!(s.unbounded.len(), 1);
+    assert_eq!(s.unbounded[0].reason, UnboundedReason::Opaque);
+    assert_eq!(s.unbounded[0].ty, "Region");
+}
+
+#[test]
+fn empty_record_and_opaque_nominal_are_distinguished() {
+    // The two cases share an empty field list but must size differently: the
+    // registered empty record is bounded-0; the unregistered nominal is Opaque.
+    let l = FakeLayout::new().record(1, &[]).named(2, "Handle");
+    let reg = type_size(&rec(1), &l);
+    let opq = type_size(&rec(2), &l);
+    assert!(reg.is_bounded() && reg.bounded_bytes == 0);
+    assert!(!opq.is_bounded());
+    assert_eq!(opq.unbounded[0].reason, UnboundedReason::Opaque);
 }
 #[test]
 fn single_int_field_is_one_word() {
