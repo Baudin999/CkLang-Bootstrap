@@ -1,0 +1,196 @@
+//! Call-argument materialization, including **String concatenation** (slice S2).
+//!
+//! [`emit_arg`] lowers one call argument to the flat Cranelift value list its
+//! callee is invoked with: a `String` literal expands to `(ptr, len)`, an `Int`
+//! literal to one `i64`, a reference to a body-local pushes that local's bound
+//! values, and — the S2 addition — a `+` over `String` operands lowers to a
+//! runtime concatenation.
+//!
+//! **Concatenation composes two floor leaves, no concat-specific primitive**
+//! (the project owner's decision): evaluate both operands to `(ptr, len)` pairs,
+//! `ck_rt_alloc(len_l + len_r)` a fresh block (the R1–R7 interim host allocator —
+//! `ck_rt::entry::ck_rt_alloc`), then `memcpy` the left bytes then the right into
+//! it, yielding `(result_ptr, len_l + len_r)`. Operands may themselves be nested
+//! concatenations, so evaluation recurses. Phase 2's records / collections reuse
+//! the *same* `ck_rt_alloc` leaf — this module owns only the String-shaped copy.
+//!
+//! Integer `+` is unaffected: it is lowered by the codegen root's `emit_value`
+//! (`iadd`), which serves the `-> Int` return path; this module's `+` arm is only
+//! reached in *argument* position, where the operands are String-shaped.
+
+use cranelift_codegen::ir::{AbiParam, InstBuilder, Type, Value, types};
+use cranelift_frontend::FunctionBuilder;
+use cranelift_module::{Linkage, Module};
+use cranelift_object::ObjectModule;
+
+use crate::floor_ir::{BinOp, ExprId, ExprKind, Lit, Resolution};
+
+use super::strings::emit_string;
+use super::{CodegenError, UnitMainBody, read_int};
+
+/// The floor's interim host-allocator leaf (`ck_rt::entry::ck_rt_alloc`), imported
+/// and resolved against `libck_rt.a` at link time. `*mut u8 ck_rt_alloc(usize)`.
+const ALLOC_SYMBOL: &str = "ck_rt_alloc";
+
+/// The C library's `memcpy`, available because the driver links the program
+/// against a static libc (`cc -static`). `void *memcpy(void *dst, const void
+/// *src, size_t n)` — the copy leaf concatenation composes with the allocator.
+const MEMCPY_SYMBOL: &str = "memcpy";
+
+/// Lower one call argument into the flat Cranelift value list the callee is
+/// invoked with. A `String` literal expands to the pair `(ptr, len)`; an `Int`
+/// literal to one `i64`; a **reference to a body-local** (a parameter) pushes that
+/// local's already-bound value list verbatim; and a `+` over `String` operands
+/// lowers to a runtime concatenation whose `(ptr, len)` result is pushed. Other
+/// argument forms are outside this frame.
+pub(crate) fn emit_arg(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &super::LocalSlots,
+    id: ExprId,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    let node = inputs.body.expr(id);
+    match &node.kind {
+        ExprKind::Lit(Lit::Str) => {
+            let (ptr, len) = emit_string(fb, module, inputs.src, node.span, inputs.pointer)?;
+            out.push(ptr);
+            out.push(len);
+            Ok(())
+        }
+        ExprKind::Lit(Lit::Int) => {
+            out.push(
+                fb.ins()
+                    .iconst(types::I64, read_int(inputs.src, node.span)?),
+            );
+            Ok(())
+        }
+        ExprKind::Ref(Resolution::Local(local_id)) => {
+            let values = locals
+                .get(local_id)
+                .ok_or(CodegenError::Unsupported(node.span))?;
+            out.extend_from_slice(values);
+            Ok(())
+        }
+        ExprKind::BinaryOp {
+            op: BinOp::Add,
+            lhs: _,
+            rhs: _,
+        } => {
+            let (ptr, len) = emit_string_expr(fb, module, inputs, locals, id)?;
+            out.push(ptr);
+            out.push(len);
+            Ok(())
+        }
+        _ => Err(CodegenError::Unsupported(node.span)),
+    }
+}
+
+/// Evaluate a `String`-valued expression to its `(ptr, len)` pair. The String
+/// operands S2 admits: a literal (materialized via [`emit_string`]), a reference
+/// to a body-local String parameter (its bound `(ptr, len)` slot), or a nested
+/// `+` concatenation (recursing through [`emit_concat`]). Any other form — or a
+/// local that is not the two-value `(ptr, len)` shape (e.g. an `Int`) — is outside
+/// this slice's String frame.
+fn emit_string_expr(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &super::LocalSlots,
+    id: ExprId,
+) -> Result<(Value, Value), CodegenError> {
+    let node = inputs.body.expr(id);
+    if let ExprKind::Lit(Lit::Str) = &node.kind {
+        return emit_string(fb, module, inputs.src, node.span, inputs.pointer);
+    }
+    if let ExprKind::Ref(Resolution::Local(local_id)) = &node.kind {
+        let values = locals
+            .get(local_id)
+            .ok_or(CodegenError::Unsupported(node.span))?;
+        let [ptr, len] = values.as_slice() else {
+            return Err(CodegenError::Unsupported(node.span));
+        };
+        return Ok((*ptr, *len));
+    }
+    if let ExprKind::BinaryOp { op: BinOp::Add, .. } = &node.kind {
+        return emit_concat(fb, module, inputs, locals, id);
+    }
+    Err(CodegenError::Unsupported(node.span))
+}
+
+/// Lower a `String` concatenation `lhs + rhs` to a runtime `(ptr, len)` pair:
+/// evaluate both operands to their pairs, `ck_rt_alloc(len_l + len_r)` a fresh
+/// block, `memcpy` the left bytes to the front and the right bytes after them, and
+/// return `(result_ptr, len_l + len_r)`. All lengths are pointer-width (matching
+/// the `String` `(ptr, usize)` shape), so their sum feeds `ck_rt_alloc`'s `usize`
+/// and `memcpy`'s `size_t` directly.
+fn emit_concat(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &super::LocalSlots,
+    id: ExprId,
+) -> Result<(Value, Value), CodegenError> {
+    let node = inputs.body.expr(id);
+    let ExprKind::BinaryOp {
+        op: BinOp::Add,
+        lhs,
+        rhs,
+    } = &node.kind
+    else {
+        return Err(CodegenError::Unsupported(node.span));
+    };
+    let (lptr, llen) = emit_string_expr(fb, module, inputs, locals, *lhs)?;
+    let (rptr, rlen) = emit_string_expr(fb, module, inputs, locals, *rhs)?;
+
+    let total = fb.ins().iadd(llen, rlen);
+    let dst = emit_alloc(fb, module, inputs.pointer, total)?;
+    emit_memcpy(fb, module, inputs.pointer, (dst, lptr, llen))?;
+    let dst_tail = fb.ins().iadd(dst, llen);
+    emit_memcpy(fb, module, inputs.pointer, (dst_tail, rptr, rlen))?;
+    Ok((dst, total))
+}
+
+/// Import and call the floor's [`ALLOC_SYMBOL`] (`*mut u8 ck_rt_alloc(usize)`),
+/// returning the allocated block's pointer. Re-declaring the same import with the
+/// same signature is idempotent in the object module (it returns the existing id).
+fn emit_alloc(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    pointer: Type,
+    n: Value,
+) -> Result<Value, CodegenError> {
+    let mut sig = module.make_signature();
+    sig.params.push(AbiParam::new(pointer));
+    sig.returns.push(AbiParam::new(pointer));
+    let func_id = module
+        .declare_function(ALLOC_SYMBOL, Linkage::Import, &sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let func_ref = module.declare_func_in_func(func_id, fb.func);
+    let call = fb.ins().call(func_ref, &[n]);
+    Ok(fb.inst_results(call)[0])
+}
+
+/// Import and call libc's [`MEMCPY_SYMBOL`] (`void *memcpy(void *dst, const void
+/// *src, size_t n)`) to copy `n` bytes from `src` to `dst`. `parts` is
+/// `(dst, src, n)`; the returned `dst` is discarded (the caller already holds it).
+fn emit_memcpy(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    pointer: Type,
+    parts: (Value, Value, Value),
+) -> Result<(), CodegenError> {
+    let (dst, src, n) = parts;
+    let mut sig = module.make_signature();
+    sig.params.push(AbiParam::new(pointer));
+    sig.params.push(AbiParam::new(pointer));
+    sig.params.push(AbiParam::new(pointer));
+    sig.returns.push(AbiParam::new(pointer));
+    let func_id = module
+        .declare_function(MEMCPY_SYMBOL, Linkage::Import, &sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let func_ref = module.declare_func_in_func(func_id, fb.func);
+    fb.ins().call(func_ref, &[dst, src, n]);
+    Ok(())
+}

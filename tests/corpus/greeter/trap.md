@@ -16,14 +16,23 @@ closure (app + injected stdlib), every reference resolves: `Log::info` to the
 module-qualified stdlib variant. The empty block records "checked, currently
 clean".
 
-This trap.md is retained, rather than deleted, for one reason: the **run** path
-(`run_actor` / `run_test`, used by `runtime_coverage_is_exhaustive`) is still
-single-file and does not inject the stdlib, so the app cannot be *run* yet — and
-the runtime cannot execute its `Log` effect regardless. Deleting trap.md would
-mark the app clean+runnable and demand a runtime `#[test]` that cannot pass.
-Retire this file when the run path routes through the closure and effect
-execution lands, at which point the runtime test asserts the clean lifecycle and
-the logged greeting.
+**Greeter is now runnable.** As of slice S2, `ckc run tests/corpus/greeter`
+compiles and runs the app in the container and prints exactly `Hi, world`:
+`greet(name)`'s `"Hi, " + name` lowers to the interim host allocator
+(`ck_rt_alloc`) plus two `memcpy`s, and the concatenated `(ptr, len)` flows to
+the `Log` leaf. The runtime `#[test]`
+`greeter_concat_run::greeter_concats_literal_and_argument_and_prints` asserts
+that output and the clean three-event `Main` lifecycle against the real corpus
+app — the formal gate this file used to stand in for.
+
+This trap.md is nonetheless retained (empty ```trap block = "front-end checked,
+currently clean") as a shared bookkeeping item: formally *deleting* it is coupled
+to the same helloWorld trap.md retirement (`current-state.md` §6), because a
+deleted trap.md flips the app to "clean" under `runtime_coverage_is_exhaustive`,
+which then demands a `RUNTIME_TESTED` entry. That deletion + `RUNTIME_TESTED`
+wiring is the separate bookkeeping slice; until then the empty block keeps the
+corpus harness's strict reconciliation green while the runtime test above is the
+real S2 gate.
 
 ```trap
 ```

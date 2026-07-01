@@ -167,6 +167,44 @@ pub extern "C" fn ck_rt_write_stdout(ptr: *const u8, len: usize) {
     drop(write_bytes(std::io::stdout().lock(), bytes));
 }
 
+/// The floor's **interim host allocator** — the one dynamic-allocation leaf the
+/// program substrate bottoms out in for the R1–R7 pure-executor era.
+///
+/// Codegen composes this with `memcpy` to build values it must materialize at
+/// runtime (String concatenation today; records and collections reuse the *same*
+/// leaf in Phase 2 — there is no operation-specific allocator). It returns a
+/// block valid for `n` bytes, byte-aligned (a `String`/byte buffer needs no
+/// stronger alignment), or null on allocation failure.
+///
+/// **This is the design-sanctioned interim, not an arena.** The memory model
+/// (`docs/impl/memory-model/M1-arena-substrate.md`) states that in the
+/// pure-executor era allocation uses the host allocator; **M1/R8 replaces this
+/// leaf with arena allocation** and wholesale reclaim. There is deliberately no
+/// `free`: a bootstrap program runs to completion and the process exits, so every
+/// block lives until exit (host-alloc-until-exit). The arena substrate reclaims
+/// wholesale later; this leaf never learns to free.
+///
+/// Like [`ck_rt_exit_code`], the export name is unique, so linking the floor's
+/// rlib into the in-process test harnesses never clashes with their own `main`.
+#[unsafe(no_mangle)]
+pub extern "C" fn ck_rt_alloc(n: usize) -> *mut u8 {
+    /// The invariant behind the `expect` below, hoisted to a `const` so the panic
+    /// message is not an inlined literal: byte alignment (1) is always valid and
+    /// `size` is forced `>= 1`, so `Layout::from_size_align` cannot fail here.
+    const LAYOUT_INVARIANT: &str = "ck_rt_alloc: a (size >= 1, align = 1) layout is always valid";
+    // A zero-size request still yields a valid, uniquely-owned pointer so a
+    // caller's `memcpy` of zero bytes has a real destination; the extra byte is
+    // negligible and, like every block this era, simply lives until process exit.
+    let size = if n == 0 { 1 } else { n };
+    let layout = std::alloc::Layout::from_size_align(size, 1).expect(LAYOUT_INVARIANT);
+    // SAFETY: `size` is >= 1 (the one precondition `std::alloc::alloc` places on
+    // its caller — a non-zero size), and the `Layout` above is well-formed. The
+    // returned pointer is either null, which the caller (codegen) receives as a
+    // null it is responsible for, or a fresh block valid for `size` bytes and
+    // owned solely by the caller. No pointer is read or written here.
+    unsafe { std::alloc::alloc(layout) }
+}
+
 /// Write `bytes` to `writer` verbatim and flush — the byte-writing core of
 /// [`ck_rt_write_stdout`], factored out so it is unit-testable against an
 /// in-memory `Vec<u8>` or a temp-file fd without capturing the process's real
@@ -179,7 +217,40 @@ fn write_bytes(mut writer: impl std::io::Write, bytes: &[u8]) -> std::io::Result
 
 #[cfg(test)]
 mod tests {
-    use super::write_bytes;
+    use super::{ck_rt_alloc, write_bytes};
+
+    #[test]
+    fn ck_rt_alloc_returns_a_writable_block_of_the_requested_size() {
+        let src: &[u8] = b"greeter!";
+        let n = src.len();
+        let ptr = ck_rt_alloc(n);
+        assert!(
+            !ptr.is_null(),
+            "the interim allocator must not return null here"
+        );
+        // SAFETY: `ck_rt_alloc(n)` returned a non-null block valid for `n` bytes
+        // (asserted above), owned solely here; writing then reading back every
+        // byte exercises that the block is real and writable. It is never freed —
+        // host-alloc-until-exit is this era's contract (see the fn's doc).
+        unsafe {
+            for (i, &b) in src.iter().enumerate() {
+                ptr.add(i).write(b);
+            }
+            let back = std::slice::from_raw_parts(ptr, n);
+            assert_eq!(back, src, "the block round-trips exactly the written bytes");
+        }
+    }
+
+    #[test]
+    fn ck_rt_alloc_of_zero_still_yields_a_valid_nonnull_pointer() {
+        // A zero-length concat result still needs a real destination for the
+        // caller's zero-byte `memcpy`; the leaf rounds up to one byte.
+        let ptr = ck_rt_alloc(0);
+        assert!(
+            !ptr.is_null(),
+            "a zero-size request still returns a valid pointer"
+        );
+    }
 
     #[test]
     fn write_bytes_writes_exactly_the_input_with_no_trailing_newline() {

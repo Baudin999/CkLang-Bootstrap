@@ -80,9 +80,17 @@ runs:
   bottoms out in an `= intrinsic`** (e.g. `Log::info(...)` → `StdoutLog::info`,
   or the concrete `StdoutLog::info(...)`), resolved via the provider table
   (sole-impl) or a direct fn ref.
-- **Arguments:** `String` and `Int` literals, **and references to parameters**
-  (a `Ref` to a body-local, slice S1) — a `String` is the `(ptr,len)` pair, an
-  `Int` one `i64`, and a parameter flows through a call verbatim.
+- **Arguments:** `String` and `Int` literals, **references to parameters**
+  (a `Ref` to a body-local, slice S1), **and `String` `+` concatenation**
+  (slice S2) — a `String` is the `(ptr,len)` pair, an `Int` one `i64`, and a
+  parameter flows through a call verbatim. `"a" + name` (operands may be a
+  literal, a `String` parameter, or a nested concat) lowers to
+  `ck_rt_alloc(len_l + len_r)` + two `memcpy`s, yielding a fresh `(ptr,len)`.
+  `ck_rt_alloc` is the **interim host allocator** (host `std::alloc`, no `free`,
+  host-alloc-until-exit) sanctioned by the memory model for the R1–R7 era;
+  M1/R8 replaces it with arena allocation. It is one general leaf — Phase 2's
+  records / collections reuse it, not a concat-specific primitive. Integer `+`
+  still lowers to `iadd` on the `-> Int` return path.
 - **User function calls (slice S1):** a `spawn` / `fn main` body may call a
   user-defined `fn` that takes parameters and uses them. The driver
   (`ck_driver::user_fns::collect_user_fns`) discovers the entry body's transitive
@@ -168,7 +176,8 @@ sequences of string-printing effect calls.
 | `208643b` | **effect dispatch** (`Log::info` → sole provider's fn) |
 | `8c7c769` | **actor behavior execution** — helloWorld prints `hello, world` |
 | `5d6615f` / `abafc98` | `scripts/deploy.sh` / `scripts/clean.sh` |
-| _(this slice)_ | **S1** user function application with parameters — a `spawn` / `fn main` body calls a user `fn` that takes + uses parameters (transitive callee discovery in `ck_driver::user_fns`, per-fn Cranelift emit + `LocalId`→value slots + `Ref`-to-local arg path in `ck_lower::codegen::user_fn`; gating test `user_fn_call_run.rs` prints `world`). Non-recursive subset of the R3 cascade; recursion bounds still ⬜. Codegen `codegen.rs` split into `codegen/{strings,user_fn}.rs`; driver `compile.rs` split out `dispatch.rs` + `user_fns.rs`. |
+| _(committed)_ | **S1** user function application with parameters — a `spawn` / `fn main` body calls a user `fn` that takes + uses parameters (transitive callee discovery in `ck_driver::user_fns`, per-fn Cranelift emit + `LocalId`→value slots + `Ref`-to-local arg path in `ck_lower::codegen::user_fn`; gating test `user_fn_call_run.rs` prints `world`). Non-recursive subset of the R3 cascade; recursion bounds still ⬜. Codegen `codegen.rs` split into `codegen/{strings,user_fn}.rs`; driver `compile.rs` split out `dispatch.rs` + `user_fns.rs`. |
+| _(this slice)_ | **S2** `String` `+` concatenation — `ckc run tests/corpus/greeter` prints `Hi, world`. New floor leaf `ck_rt::entry::ck_rt_alloc(n: usize) -> *mut u8` (interim host allocator, `std::alloc`, no `free`; M1/R8 supersedes it — one general primitive, reused by Phase 2 records/collections). Codegen `BinOp::Add`-over-`String` arm composes `ck_rt_alloc` + two libc `memcpy`s into a fresh `(ptr,len)` and threads the result as an argument (`codegen/concat.rs`, which also absorbed `emit_arg` to keep `codegen.rs` under the file-LoC cap). Gating runtime `#[test]` `greeter_concat_run.rs` (real corpus greeter, `Hi, world` + `Main` lifecycle) + two `ck_rt_alloc` unit tests. Integer `+` still `iadd`. |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
 reserved word `intrinsic`, meaning "this fn's body is the floor"; the lowering

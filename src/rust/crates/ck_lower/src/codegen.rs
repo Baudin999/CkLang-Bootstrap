@@ -35,12 +35,13 @@ use ck_span::Span;
 
 use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
 
+mod concat;
 mod strings;
 mod user_fn;
 
 pub use user_fn::UserFn;
 
-use strings::emit_string;
+use concat::emit_arg;
 
 /// A per-body map from a resolved body-local ([`LocalId`]) to the Cranelift
 /// value list it currently holds. A `String` local is the `(ptr, len)` pair (two
@@ -764,44 +765,4 @@ fn emit_intrinsic_call(
     let func_ref = module.declare_func_in_func(func_id, fb.func);
     fb.ins().call(func_ref, &arg_vals);
     Ok(())
-}
-
-/// Lower one call argument into the flat Cranelift value list the callee is
-/// invoked with. A `String` literal expands to the pair `(ptr, len)`; an `Int`
-/// literal to one `i64`; a **reference to a body-local** (a parameter, S1) pushes
-/// that local's already-bound value list verbatim — the same `(ptr, len)` pair
-/// for a `String`, one `i64` for an `Int` — so a parameter flows through a call
-/// uniformly, whatever its arity. Other argument forms are outside this frame.
-pub(super) fn emit_arg(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &LocalSlots,
-    id: ExprId,
-    out: &mut Vec<Value>,
-) -> Result<(), CodegenError> {
-    let node = inputs.body.expr(id);
-    match &node.kind {
-        ExprKind::Lit(Lit::Str) => {
-            let (ptr, len) = emit_string(fb, module, inputs.src, node.span, inputs.pointer)?;
-            out.push(ptr);
-            out.push(len);
-            Ok(())
-        }
-        ExprKind::Lit(Lit::Int) => {
-            out.push(
-                fb.ins()
-                    .iconst(types::I64, read_int(inputs.src, node.span)?),
-            );
-            Ok(())
-        }
-        ExprKind::Ref(Resolution::Local(local_id)) => {
-            let values = locals
-                .get(local_id)
-                .ok_or(CodegenError::Unsupported(node.span))?;
-            out.extend_from_slice(values);
-            Ok(())
-        }
-        _ => Err(CodegenError::Unsupported(node.span)),
-    }
 }

@@ -44,7 +44,12 @@ R8 is itself 🚫 (blocked on the `spawn` return surface,
 [todo #1](../../../todo.md)). M1's *design* is locked, but it cannot land before
 R8 unblocks, because there is no actor to own an arena until the floor exists. In
 the pure-executor era ([R1–R7](../runtime/README.md)) allocation uses the host
-allocator; M1 replaces that at the floor.
+allocator; M1 replaces that at the floor. As of runtime slice S2 that interim
+allocator exists concretely — `ck_rt::entry::ck_rt_alloc(n) -> *mut u8`, a host
+`std::alloc`-backed leaf with no `free` (host-alloc-until-exit), which codegen
+composes with `memcpy` for String concatenation and Phase 2 reuses for records /
+collections. M1/R8 supersedes this leaf with per-actor arena allocation and
+wholesale reclaim.
 
 ## Scope
 
