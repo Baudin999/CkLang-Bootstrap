@@ -1,13 +1,15 @@
 //! `ckc run <file>.ck` — the end-to-end execution orchestration (slice F3).
 //!
 //! Ties the three responsibilities together without owning any of them: compile
-//! the file's `main` to object bytes ([`crate::compile`]), link it into the
-//! session bind-mount ([`crate::link`]), and run it in the named container
-//! ([`crate::container`]), propagating the exit code. The bind-mount host
-//! directory is keyed by container name — `docker` fixes a container's mounts at
-//! creation, so every `ckc run` against the same container must reuse the same
-//! host directory, or a second run's freshly-linked binary would not be visible
-//! inside the already-running container.
+//! the file's `main` to object bytes ([`crate::compile`]), link it into a per-run
+//! subdir of the bind-mount ([`crate::link`]), and run it in the container
+//! ([`crate::container`]), propagating the exit code. `docker` fixes a
+//! container's mounts at creation, so the container mounts the bind-mount ROOT
+//! (`work_root`) once; each run then lives in its own `<root>/<work_key>` subdir
+//! (visible as `/work/<work_key>/` inside). Decoupling the run's subdir from the
+//! container name is what lets many runs — every `cargo test` container gate —
+//! share ONE long-lived container instead of each booting its own Alpine, while
+//! staying isolated (distinct binaries, distinct meta streams).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -26,9 +28,10 @@ pub struct RunOutcome {
     pub exit_code: i32,
     /// Whether this run started the container or attached to a running one.
     pub attach: container::Attach,
-    /// The host directory bind-mounted at `/work`; the linked binary lives here.
+    /// This run's host subdir of the bind-mount root; the linked binary and its
+    /// `meta.stream` live here (visible as `/work/<work_key>/` in the container).
     pub work_dir: PathBuf,
-    /// The binary's file name (`/work/<binary_name>` inside the container).
+    /// The binary's file name (`/work/<work_key>/<binary_name>` in the container).
     pub binary_name: String,
 }
 
@@ -80,7 +83,7 @@ impl std::error::Error for RunError {}
 /// # Errors
 /// [`RunError`] if any stage fails. A non-zero *program* exit is reported in
 /// [`RunOutcome::exit_code`], not as an error.
-pub fn run_file(path: &Path, container_name: &str) -> Result<RunOutcome, RunError> {
+pub fn run_file(path: &Path, container_name: &str, work_key: &str) -> Result<RunOutcome, RunError> {
     progress::compiling();
     let compile_start = Instant::now();
     let object = compile::compile_main_object(path).map_err(RunError::Compile)?;
@@ -89,6 +92,7 @@ pub fn run_file(path: &Path, container_name: &str) -> Result<RunOutcome, RunErro
         compile::LinkMode::LibcFloor,
         binary_name_for(path),
         container_name,
+        work_key,
         compile_start,
     )
 }
@@ -117,6 +121,7 @@ pub fn run_project(
     dir: &Path,
     stdlib_root: &Path,
     container_name: &str,
+    work_key: &str,
 ) -> Result<RunOutcome, RunError> {
     let dir = canonicalize(dir)?;
     let stdlib_root = canonicalize(stdlib_root)?;
@@ -129,6 +134,7 @@ pub fn run_project(
         link_mode,
         binary_name_for(&dir),
         container_name,
+        work_key,
         compile_start,
     )
 }
@@ -142,7 +148,7 @@ pub struct TestRunOutcome {
     pub events: Vec<MetaEvent>,
     /// The test binary's process exit code (the number of failed tests).
     pub exit_code: i32,
-    /// The host directory bind-mounted at `/work` (holds `meta.stream`).
+    /// This run's host subdir of the bind-mount root (holds `meta.stream`).
     pub work_dir: PathBuf,
 }
 
@@ -157,6 +163,7 @@ pub fn run_tests(
     dir: &Path,
     stdlib_root: &Path,
     container_name: &str,
+    work_key: &str,
 ) -> Result<TestRunOutcome, RunError> {
     let dir = canonicalize(dir)?;
     let stdlib_root = canonicalize(stdlib_root)?;
@@ -170,6 +177,7 @@ pub fn run_tests(
         compile::LinkMode::LibcFloor,
         binary_name_for(&dir),
         container_name,
+        work_key,
         compile_start,
     )?;
     let events = read_meta_stream(&outcome.work_dir.join(META_STREAM_FILE));
@@ -207,9 +215,10 @@ fn canonicalize(path: &Path) -> Result<PathBuf, RunError> {
     })
 }
 
-/// Link `object` into `container_name`'s bind-mount as `binary_name`, ensure the
-/// container is up, exec the binary, and return the outcome. The shared tail of
-/// [`run_file`] and [`run_project`] — only the object's *source* differs.
+/// Link `object` into this run's `<work root>/<work_key>` subdir as
+/// `binary_name`, ensure the container is up (mounting the root), exec the binary
+/// at `/work/<work_key>/<binary_name>`, and return the outcome. The shared tail
+/// of [`run_file`] and [`run_project`] — only the object's *source* differs.
 ///
 /// Narrates each stage to stderr ([`crate::progress`]): `compile_start` is the
 /// instant the caller began compiling, so linking folds into the reported
@@ -223,9 +232,10 @@ fn link_and_run(
     link_mode: compile::LinkMode,
     binary_name: String,
     container_name: &str,
+    work_key: &str,
     compile_start: Instant,
 ) -> Result<RunOutcome, RunError> {
-    let work_dir = work_dir_for(container_name);
+    let work_dir = work_dir_for(work_key);
     std::fs::create_dir_all(&work_dir).map_err(RunError::Io)?;
     let binary_path = match link_mode {
         // FS1: the freestanding `fn main` links with no libc / no `ck_rt`.
@@ -244,7 +254,12 @@ fn link_and_run(
     progress::compiled(compile_start.elapsed(), &binary_path);
 
     let container_start = Instant::now();
-    let attach = container::ensure(container_name, &work_dir).map_err(RunError::Container)?;
+    // Mount the bind-mount ROOT (not this run's subdir) so ONE container can host
+    // every run's `/work/<work_key>/` subdir — the shared-container reuse that
+    // keeps `cargo test` from booting an Alpine per gate. `docker` pins a
+    // container's mounts at creation, so the root must be the mount; the per-run
+    // subdir is selected at exec time.
+    let attach = container::ensure(container_name, &work_root()).map_err(RunError::Container)?;
     progress::container(attach, container_start.elapsed());
     progress::running(&binary_name);
 
@@ -256,7 +271,8 @@ fn link_and_run(
     drop(std::fs::remove_file(&meta_path));
 
     let exec_start = Instant::now();
-    let exit_code = container::exec(container_name, &binary_name).map_err(RunError::Container)?;
+    let exit_code =
+        container::exec(container_name, work_key, &binary_name).map_err(RunError::Container)?;
     let round_trip = exec_start.elapsed();
     // The honest program-runtime figure comes from what the floor observed on
     // the meta stream (first spawn → last despawn), not this host-side
@@ -275,12 +291,22 @@ fn link_and_run(
     })
 }
 
-/// The per-container bind-mount host directory: `<temp>/ck-work/<container>`.
-/// Stable across runs against the same container so its fixed `/work` mount
-/// keeps pointing at the directory the compiler drops binaries into.
+/// The bind-mount ROOT (`<temp>/ck-work`): the directory a container mounts at
+/// `/work`. Every run's per-run subdir lives under here, so one container that
+/// mounts this root can host many runs' binaries and meta streams at once.
 #[must_use]
-pub fn work_dir_for(container_name: &str) -> PathBuf {
-    std::env::temp_dir().join("ck-work").join(container_name)
+pub fn work_root() -> PathBuf {
+    std::env::temp_dir().join("ck-work")
+}
+
+/// The per-run bind-mount host subdir: `<work root>/<work_key>`. The compiler
+/// drops this run's binary and `meta.stream` here; inside the shared container it
+/// is visible as `/work/<work_key>/`. Keying by `work_key` (not the container
+/// name) is what lets gates share ONE container while staying isolated — each
+/// picks a unique `work_key`.
+#[must_use]
+pub fn work_dir_for(work_key: &str) -> PathBuf {
+    work_root().join(work_key)
 }
 
 /// The binary name for a source path: its file stem (`main.ck` → `main`),

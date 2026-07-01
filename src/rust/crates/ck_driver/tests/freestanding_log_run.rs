@@ -112,7 +112,13 @@ fn fn_main_logs_via_cklang_provider_freestanding_and_exits_zero() {
 fn run_ck_capture(name: &str, app: &Path) -> (i32, Vec<u8>) {
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     let output = Command::new(ck_binary())
-        .args(["--container", name, "run"])
+        .args([
+            "--container",
+            ck_driver::container::TEST_CONTAINER,
+            "--work",
+            name,
+            "run",
+        ])
         .arg(app)
         .arg("--stdlib")
         .arg(&stdlib)
@@ -154,8 +160,8 @@ fn nm_all(binary: &Path) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-/// Removes its container (`docker rm -f`) and work dir on drop — so a panicking
-/// assert still leaves no leaked container behind.
+/// Removes this run's work subdir on drop. The shared container persists across
+/// gates (many share it), so teardown only reclaims this run's per-run state.
 struct Teardown {
     name: String,
 }
@@ -170,9 +176,6 @@ impl Teardown {
 
 impl Drop for Teardown {
     fn drop(&mut self) {
-        let _ = Command::new("docker")
-            .args(["rm", "-f", &self.name])
-            .output();
         let _ = std::fs::remove_dir_all(ck_driver::run::work_dir_for(&self.name));
     }
 }

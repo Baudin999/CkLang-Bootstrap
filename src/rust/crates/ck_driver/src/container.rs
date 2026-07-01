@@ -22,6 +22,17 @@ use std::process::{Command, Output, Stdio};
 /// is a follow-up nice-to-have.
 pub const ALPINE_IMAGE: &str = "alpine:3.21";
 
+/// The one long-lived container the whole test suite shares. The container gates
+/// (`tests/*_run.rs`) and the corpus harness all `--work <unique>` into this
+/// single container instead of each booting its own Alpine, so `cargo test`
+/// pays the ~one container start once rather than ~once per gate. Each gate still
+/// links its own binary into its own `/work/<unique>/` subdir and reads back its
+/// own `meta.stream` there, so isolation is preserved (distinct binaries,
+/// distinct streams; parallel `docker exec` into one container is safe). Kept
+/// separate from the CLI default (`ckc`) so a developer's `ckc run` and the test
+/// suite never contend on one container. Cleaned by `scripts/clean.sh`.
+pub const TEST_CONTAINER: &str = "ck-test";
+
 /// A failure to orchestrate the container over the `docker` CLI.
 #[derive(Debug)]
 pub enum ContainerError {
@@ -77,6 +88,16 @@ pub fn is_running(name: &str) -> Result<bool, ContainerError> {
 /// (it vanishes when stopped), running `sleep infinity` so it stays alive
 /// across many `docker exec`s within the session.
 ///
+/// When a fixed `name` is shared across processes (the [`TEST_CONTAINER`] the
+/// gates all reuse), `cargo test`'s multi-threaded run makes several processes
+/// call `ensure` at once: they all see "not running" and all try `docker run
+/// --name <name>`. One wins; the rest get docker's `name … is already in use`.
+/// That is not a real failure — the container the loser wanted now exists — so
+/// this keys off that specific error and RE-CHECKS `is_running`, returning
+/// [`Attach::Reused`] once the winner's container is up (a short bounded poll
+/// covers the tiny created→running window). Any other `docker run` failure is
+/// propagated unchanged.
+///
 /// # Errors
 /// [`ContainerError`] if `docker` cannot be spawned or a subcommand fails.
 pub fn ensure(name: &str, work: &Path) -> Result<Attach, ContainerError> {
@@ -84,7 +105,7 @@ pub fn ensure(name: &str, work: &Path) -> Result<Attach, ContainerError> {
         return Ok(Attach::Reused);
     }
     let mount = format!("{}:/work", work.display());
-    capture(&[
+    match capture(&[
         "run",
         "-d",
         "--name",
@@ -95,29 +116,63 @@ pub fn ensure(name: &str, work: &Path) -> Result<Attach, ContainerError> {
         ALPINE_IMAGE,
         "sleep",
         "infinity",
-    ])?;
-    Ok(Attach::Started)
+    ]) {
+        Ok(_) => Ok(Attach::Started),
+        // A concurrent `ensure(<same name>)` won the create race. The container
+        // exists now; wait for the winner's `docker run -d` to reach running and
+        // report `Reused`. If it never comes up, the name-clash was with some
+        // other (unexpected) container — surface the original error honestly.
+        Err(ContainerError::Docker(stderr)) if is_name_in_use(&stderr) => {
+            for _ in 0..50 {
+                if is_running(name)? {
+                    return Ok(Attach::Reused);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(ContainerError::Docker(stderr))
+        }
+        Err(other) => Err(other),
+    }
 }
 
-/// `docker exec` the binary at `/work/bin` inside container `name`, streaming
-/// its stdout/stderr to the host terminal, and return its exit code (128 if it
-/// was killed by a signal and reports no code).
+/// Whether a `docker run` stderr is the "the container name is already in use"
+/// clash — the benign signal that a concurrent [`ensure`] won the create race
+/// for a shared container name (not a genuine orchestration failure).
+fn is_name_in_use(stderr: &str) -> bool {
+    stderr.contains("is already in use")
+}
+
+/// `docker exec` the binary at `/work/<work_subdir>/<bin>` inside container
+/// `name`, streaming its stdout/stderr to the host terminal, and return its exit
+/// code (128 if it was killed by a signal and reports no code).
 ///
-/// The exec sets `CK_META_STREAM=/work/meta.stream` (slice F4): the floor linked
-/// into the binary appends its meta events to that file, which the host reads
-/// back through the same bind-mount ([`crate::meta`]).
+/// The `work_subdir` is the per-run subdirectory of the bind-mount root: the
+/// container mounts the whole `<work root>` at `/work`, so each run lives in its
+/// own `/work/<work_subdir>/`. That is what lets many runs share ONE container
+/// without stepping on each other — distinct binaries, distinct meta streams.
+///
+/// The exec sets `CK_META_STREAM=/work/<work_subdir>/meta.stream` (slice F4): the
+/// floor linked into the binary appends its meta events to that file, which the
+/// host reads back through the same bind-mount ([`crate::meta`]).
 ///
 /// # Errors
 /// [`ContainerError`] if `docker` cannot be spawned. A non-zero *program* exit
 /// is **not** an error — it is the returned code (the program's value).
-pub fn exec(name: &str, bin: &str) -> Result<i32, ContainerError> {
+pub fn exec(name: &str, work_subdir: &str, bin: &str) -> Result<i32, ContainerError> {
     let meta_env = format!(
-        "{}=/work/{}",
+        "{}=/work/{}/{}",
         ck_rt::META_STREAM_ENV,
+        work_subdir,
         crate::meta::META_STREAM_FILE
     );
     let status = Command::new("docker")
-        .args(["exec", "-e", &meta_env, name, &format!("/work/{bin}")])
+        .args([
+            "exec",
+            "-e",
+            &meta_env,
+            name,
+            &format!("/work/{work_subdir}/{bin}"),
+        ])
         .stdin(Stdio::null())
         .status()
         .map_err(ContainerError::DockerNotFound)?;

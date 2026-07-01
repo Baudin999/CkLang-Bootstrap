@@ -25,11 +25,13 @@ for arg in "$@"; do
   esac
 done
 
-# 1. Remove the containers this project created. The names are derived from the
-#    per-container work dirs (each <work_root>/<name> maps to container <name>),
-#    plus the default container `ckc` — so we only ever touch our own containers,
-#    never an unrelated one.
-names=("ckc")
+# 1. Remove the containers this project created: the default CLI container `ckc`,
+#    the shared test container `ck-test` (which the `cargo test` container gates
+#    all reuse — it persists across the suite by design and is torn down here),
+#    plus any legacy per-run containers still named after a <work_root>/<name>
+#    subdir (older builds mapped each subdir to its own container). So we only
+#    ever touch our own containers, never an unrelated one.
+names=("ckc" "ck-test")
 if [ -d "$work_root" ]; then
   for d in "$work_root"/*/; do
     [ -d "$d" ] || continue

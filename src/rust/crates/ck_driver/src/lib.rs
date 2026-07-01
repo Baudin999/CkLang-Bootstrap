@@ -21,9 +21,14 @@
 //! - `ckc stop` — tear the container down.
 //!
 //! A leading `--container <name>` overrides the default container name `ckc`
-//! (`ckc --container experiment run main.ck`). There is no in-process
-//! interpreter — running a program is the codegen path (lowering → Cranelift →
-//! object → container). See `docs/impl/runtime/README.md`.
+//! (`ckc --container experiment run main.ck`); a leading `--work <key>` overrides
+//! this run's `/work/<key>/` subdir of the bind-mount (default: the container
+//! name). Decoupling the subdir from the container is what lets many runs — the
+//! `cargo test` container gates — share ONE long-lived container while staying
+//! isolated (each links its own binary and reads its own `meta.stream` in its own
+//! subdir). There is no in-process interpreter — running a program is the codegen
+//! path (lowering → Cranelift → object → container). See
+//! `docs/impl/runtime/README.md`.
 
 pub mod app;
 pub mod compile;
@@ -60,6 +65,9 @@ usage:
 options:
   --container <name>         use container `name` instead of `ckc` (place before
                              the subcommand: `ckc --container x run main.ck`)
+  --work <key>               run in the `/work/<key>/` subdir of the bind-mount
+                             (defaults to the container name); lets runs share one
+                             container while staying isolated
   --stdlib <path>            stdlib root for a directory run/check (else $CK_STDLIB,
                              else the repo `tests/corpus/stdlib_old` beside `ckc`)
   --traps                    with `check`, print diagnostics as `trap.md` blocks
@@ -72,27 +80,42 @@ pub fn run() -> ExitCode {
     dispatch(&args)
 }
 
-/// Parse a leading `--container <name>` override, then dispatch the subcommand.
+/// Parse leading `--container <name>` / `--work <key>` overrides, then dispatch
+/// the subcommand. `--work` names this run's subdir of the bind-mount root
+/// (`/work/<key>/`), decoupled from the container so many runs can share ONE
+/// container while staying isolated; it defaults to the container name (the
+/// single-container, one-subdir-per-name behavior a plain `ckc run` still sees).
 fn dispatch(args: &[String]) -> ExitCode {
     let mut container = DEFAULT_CONTAINER.to_owned();
+    let mut work: Option<String> = None;
     let mut rest = args;
     while let Some(first) = rest.first() {
-        if first == "--container" {
-            let Some(name) = rest.get(1) else {
-                eprintln!("ckc: `--container` needs a name\n\n{USAGE}");
-                return ExitCode::FAILURE;
-            };
-            container.clone_from(name);
-            rest = &rest[2..];
-        } else {
-            break;
+        match first.as_str() {
+            "--container" => {
+                let Some(name) = rest.get(1) else {
+                    eprintln!("ckc: `--container` needs a name\n\n{USAGE}");
+                    return ExitCode::FAILURE;
+                };
+                container.clone_from(name);
+                rest = &rest[2..];
+            }
+            "--work" => {
+                let Some(key) = rest.get(1) else {
+                    eprintln!("ckc: `--work` needs a key\n\n{USAGE}");
+                    return ExitCode::FAILURE;
+                };
+                work = Some(key.clone());
+                rest = &rest[2..];
+            }
+            _ => break,
         }
     }
+    let work_key = work.unwrap_or_else(|| container.clone());
 
     match rest.first().map(String::as_str) {
         Some("check") => check_cmd(&rest[1..]),
-        Some("run") => run_cmd(&rest[1..], &container),
-        Some("test") => test_cmd(&rest[1..], &container),
+        Some("run") => run_cmd(&rest[1..], &container, &work_key),
+        Some("test") => test_cmd(&rest[1..], &container, &work_key),
         Some("stop") => stop_cmd(&rest[1..], &container),
         Some(other) => {
             eprintln!("ckc: unknown argument `{other}`\n\n{USAGE}");
@@ -170,7 +193,7 @@ fn parse_check_args(args: &[String]) -> Result<CheckArgs, String> {
 /// *file* takes the single-file `main` path; a *directory* takes the project
 /// closure path, which needs a stdlib root (`--stdlib`, `$CK_STDLIB`, or the
 /// repo default).
-fn run_cmd(args: &[String], container: &str) -> ExitCode {
+fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
     let parsed = match parse_run_args(args) {
         Ok(parsed) => parsed,
         Err(message) => {
@@ -180,14 +203,14 @@ fn run_cmd(args: &[String], container: &str) -> ExitCode {
     };
     let result = if parsed.path.is_dir() {
         match resolve_stdlib(parsed.stdlib) {
-            Ok(stdlib) => run::run_project(&parsed.path, &stdlib, container),
+            Ok(stdlib) => run::run_project(&parsed.path, &stdlib, container, work_key),
             Err(message) => {
                 eprintln!("{message}");
                 return ExitCode::FAILURE;
             }
         }
     } else {
-        run::run_file(&parsed.path, container)
+        run::run_file(&parsed.path, container, work_key)
     };
     match result {
         Ok(outcome) => process_exit_code(outcome.exit_code),
@@ -263,7 +286,7 @@ fn default_stdlib() -> Option<PathBuf> {
 /// test failed (a failing soft assert fails the suite; the test still runs to
 /// completion — non-fatal). A project directory is required (the test closure
 /// needs the stdlib injected).
-fn test_cmd(args: &[String], container: &str) -> ExitCode {
+fn test_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
     let parsed = match parse_run_args(args) {
         Ok(parsed) => parsed,
         Err(message) => {
@@ -282,7 +305,7 @@ fn test_cmd(args: &[String], container: &str) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match run::run_tests(&parsed.path, &stdlib, container) {
+    match run::run_tests(&parsed.path, &stdlib, container, work_key) {
         Ok(outcome) => {
             let report = harness::reconcile(&outcome.events);
             print!("{}", report.render());

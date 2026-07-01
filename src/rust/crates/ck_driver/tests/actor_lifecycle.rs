@@ -131,8 +131,8 @@ fn read_lifecycle(path: &Path) -> Vec<MetaEvent> {
 
 // -- harness -----------------------------------------------------------------
 
-/// Removes its container (`docker rm -f`) and work dir on drop — so a panicking
-/// assert still leaves no leaked container behind.
+/// Removes this run's work subdir on drop. The shared container persists across
+/// gates (many share it), so teardown only reclaims this run's per-run state.
 struct Teardown {
     name: String,
 }
@@ -147,9 +147,6 @@ impl Teardown {
 
 impl Drop for Teardown {
     fn drop(&mut self) {
-        let _ = Command::new("docker")
-            .args(["rm", "-f", &self.name])
-            .output();
         let _ = std::fs::remove_dir_all(work_dir_for(&self.name));
     }
 }
@@ -157,7 +154,13 @@ impl Drop for Teardown {
 /// Invoke `ck --container <name> run <src>` and return its exit code.
 fn run_ck(name: &str, src: &Path) -> i32 {
     let status = Command::new(ck_binary())
-        .args(["--container", name, "run"])
+        .args([
+            "--container",
+            ck_driver::container::TEST_CONTAINER,
+            "--work",
+            name,
+            "run",
+        ])
         .arg(src)
         .status()
         .expect("spawn the `ckc` binary");

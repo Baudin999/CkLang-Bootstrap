@@ -114,7 +114,13 @@ fn read_stream(path: &Path) -> Vec<MetaEvent> {
 fn run_ck(name: &str, dir: &Path) -> i32 {
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
     Command::new(ck_binary())
-        .args(["--container", name, "test"])
+        .args([
+            "--container",
+            ck_driver::container::TEST_CONTAINER,
+            "--work",
+            name,
+            "test",
+        ])
         .arg(dir)
         .arg("--stdlib")
         .arg(&stdlib)
@@ -124,7 +130,7 @@ fn run_ck(name: &str, dir: &Path) -> i32 {
         .expect("`ckc` exited with a status code")
 }
 
-/// Removes its container (`docker rm -f`) and work dir on drop.
+/// Removes this run's work subdir on drop (the shared container persists).
 struct Teardown {
     name: String,
 }
@@ -139,9 +145,6 @@ impl Teardown {
 
 impl Drop for Teardown {
     fn drop(&mut self) {
-        let _ = Command::new("docker")
-            .args(["rm", "-f", &self.name])
-            .output();
         let _ = std::fs::remove_dir_all(work_dir_for(&self.name));
     }
 }
