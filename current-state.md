@@ -70,7 +70,11 @@ runs:
 
 **Entry forms**
 - `actor Main { spawn() -> Unit { <body> } test {} }` — boots supervisor, spawns
-  Main, runs the spawn body, despawns; lifecycle on the meta stream.
+  Main, runs the spawn body, despawns; lifecycle on the meta stream. The actor
+  runs with a real **per-actor arena** for its lifetime; at despawn the floor
+  emits `ArenaHighWater { actor, bytes }` (the measured peak) and
+  `ArenaReclaimed { actor }` (wholesale reclaim) after `ActorDespawned` — so an
+  actor run is a five-event stream (three lifecycle + two arena).
 - `fn main() -> Unit { <body> }` — runs the body, exits 0.
 - `fn main() -> Int { <int-literal arithmetic> }` — exits with that value (F2).
 
@@ -86,9 +90,14 @@ runs:
   parameter flows through a call verbatim. `"a" + name` (operands may be a
   literal, a `String` parameter, or a nested concat) lowers to
   `ck_rt_alloc(len_l + len_r)` + two `memcpy`s, yielding a fresh `(ptr,len)`.
-  `ck_rt_alloc` is the **interim host allocator** (host `std::alloc`, no `free`,
-  host-alloc-until-exit) sanctioned by the memory model for the R1–R7 era;
-  M1/R8 replaces it with arena allocation. It is one general leaf — Phase 2's
+  `ck_rt_alloc` is now **arena-backed** (slice M-start): it bumps within the
+  running actor's **per-actor arena** (`ck_rt::arena`, a growable `Box<[u8]>`
+  block-chain), which `ck_rt_run_actor` installs for the behavior's span and
+  **reclaims wholesale on despawn** (one drop, no per-object free) — so runtime
+  allocations live exactly as long as the actor and never leak across a
+  spawn/death cycle. The C-ABI signature is unchanged, so codegen is untouched.
+  The old host `std::alloc` leaf survives only as the fallback for the
+  not-yet-arena-backed bare `fn main` path. It is one general leaf — Phase 2's
   records / collections reuse it, not a concat-specific primitive. Integer `+`
   still lowers to `iadd` on the `-> Int` return path.
 - **User function calls (slice S1):** a `spawn` / `fn main` body may call a
@@ -177,7 +186,8 @@ sequences of string-printing effect calls.
 | `8c7c769` | **actor behavior execution** — helloWorld prints `hello, world` |
 | `5d6615f` / `abafc98` | `scripts/deploy.sh` / `scripts/clean.sh` |
 | _(committed)_ | **S1** user function application with parameters — a `spawn` / `fn main` body calls a user `fn` that takes + uses parameters (transitive callee discovery in `ck_driver::user_fns`, per-fn Cranelift emit + `LocalId`→value slots + `Ref`-to-local arg path in `ck_lower::codegen::user_fn`; gating test `user_fn_call_run.rs` prints `world`). Non-recursive subset of the R3 cascade; recursion bounds still ⬜. Codegen `codegen.rs` split into `codegen/{strings,user_fn}.rs`; driver `compile.rs` split out `dispatch.rs` + `user_fns.rs`. |
-| _(this slice)_ | **S2** `String` `+` concatenation — `ckc run tests/corpus/greeter` prints `Hi, world`. New floor leaf `ck_rt::entry::ck_rt_alloc(n: usize) -> *mut u8` (interim host allocator, `std::alloc`, no `free`; M1/R8 supersedes it — one general primitive, reused by Phase 2 records/collections). Codegen `BinOp::Add`-over-`String` arm composes `ck_rt_alloc` + two libc `memcpy`s into a fresh `(ptr,len)` and threads the result as an argument (`codegen/concat.rs`, which also absorbed `emit_arg` to keep `codegen.rs` under the file-LoC cap). Gating runtime `#[test]` `greeter_concat_run.rs` (real corpus greeter, `Hi, world` + `Main` lifecycle) + two `ck_rt_alloc` unit tests. Integer `+` still `iadd`. |
+| _(committed)_ | **S2** `String` `+` concatenation — `ckc run tests/corpus/greeter` prints `Hi, world`. New floor leaf `ck_rt::entry::ck_rt_alloc(n: usize) -> *mut u8` (interim host allocator, `std::alloc`, no `free`; M1/R8 supersedes it — one general primitive, reused by Phase 2 records/collections). Codegen `BinOp::Add`-over-`String` arm composes `ck_rt_alloc` + two libc `memcpy`s into a fresh `(ptr,len)` and threads the result as an argument (`codegen/concat.rs`, which also absorbed `emit_arg` to keep `codegen.rs` under the file-LoC cap). Gating runtime `#[test]` `greeter_concat_run.rs` (real corpus greeter, `Hi, world` + `Main` lifecycle) + two `ck_rt_alloc` unit tests. Integer `+` still `iadd`. |
+| _(this slice)_ | **M-start** per-actor arena substrate (single-actor beginning of M1, landed early per owner directive; `docs/impl/memory-model/M1-arena-substrate.md`). New crate module `ck_rt::arena`: a per-actor bump arena (growable `Box<[u8]>` block-chain) installed by `ck_rt_run_actor` for the behavior's span and **reclaimed wholesale on despawn** (one drop, no per-object free). `ck_rt_alloc` retires the host `malloc` for the actor path — same C-ABI, only the backing swaps to arena-bump (codegen untouched); host `std::alloc` survives only as the `fn main` fallback. Two new closed `MetaEvent` variants — `ArenaHighWater { actor, bytes: u64 }` (measured peak) + `ArenaReclaimed { actor }` — wired through `ck_rt::wire` (tags 8/9, new `u64` field rule) and decoded host-side. Gating `#[test]` `arena_reclaim_run.rs` (real greeter: `ArenaHighWater` > 0 — observed **9 bytes** — and `ArenaReclaimed` fires; no leak across spawn/death); five lifecycle goldens updated to the 3+2 event stream + arena unit tests + wire round-trip. |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
 reserved word `intrinsic`, meaning "this fn's body is the floor"; the lowering
@@ -222,8 +232,14 @@ target lives in a closed compiler registry, never in source). Canonical:
   real provider matrix are not built (stdlib ships only `StdoutLog`).
 - **Work-dir GC:** `/tmp/ck-work/<name>/` is not auto-collected (`clean.sh`
   handles it; F3 flagged auto-GC as open).
-- **Deferred slice 5b:** arena-reclaim / `RuntimeState` observability (two-actor
-  no-leak) — not on the print path, deferred to the polish pass.
+- **Arena substrate (slice M-start):** ✅ **single-actor arena-reclaim
+  observability landed** — a real per-actor bump arena (`ck_rt::arena`),
+  wholesale reclaim on despawn, and the `ArenaHighWater` / `ArenaReclaimed` meta
+  events (greeter's observed peak: 9 bytes). *Still open:* compiler-computed
+  arena **sizing** from reachable bounded types (rest of full M1); the
+  **two-actor / `send`** no-leak case + what crosses arena boundaries (R8 / M4);
+  the state-region / call-stack split (M2); OOM upcall on bound-exceed (R11); and
+  giving the bare `fn main` path an arena (still on the host-alloc fallback).
 - **DoD bookkeeping still open:** retire `tests/corpus/helloWorld/trap.md` (its
   retirement condition is now met) and replace its retention rationale with a
   formal runtime `#[test]` asserting the lifecycle + the `hello, world` line.

@@ -102,14 +102,21 @@ pub extern "C" fn ck_rt_run_actor(
         let bytes = unsafe { std::slice::from_raw_parts(name_ptr, name_len) };
         std::str::from_utf8(bytes).unwrap_or("")
     };
-    // The exact 3-event sequence, split around the behavior: emit the two
-    // `ActorSpawned`s (root, then child), run the `spawn` body, then emit the
-    // child's `ActorDespawned`. The events themselves are unchanged — only the
-    // despawn moves to after the body, so the behavior executes during the
-    // actor's life.
+    // The exact 3-event lifecycle sequence, split around the behavior, plus the
+    // two arena observations at despawn (slice M-start): emit the two
+    // `ActorSpawned`s (root, then child), install the child's arena, run the
+    // `spawn` body (which may bump-allocate through `ck_rt_alloc`), then emit the
+    // child's `ActorDespawned`, followed by `ArenaHighWater` (the measured peak)
+    // and `ArenaReclaimed` (once the arena is actually freed). The three lifecycle
+    // events are unchanged and keep their positions; the arena events are appended.
     let [root_spawned, child_spawned, child_despawned] = crate::single_actor_lifecycle(name);
+    let crate::MetaEvent::ActorSpawned { actor: child, .. } = &child_spawned else {
+        unreachable!("single_actor_lifecycle's second event is the child ActorSpawned");
+    };
+    let child = *child;
     crate::emit_meta_event(&root_spawned);
     crate::emit_meta_event(&child_spawned);
+    crate::arena::install();
     if let Some(behavior) = behavior {
         // SAFETY: `behavior` is a function pointer the Cranelift backend emitted
         // for this binary's `spawn` body (`ck_lower::codegen` — the local
@@ -120,7 +127,17 @@ pub extern "C" fn ck_rt_run_actor(
         // body for its effects; it returns normally (the order-5a happy path).
         unsafe { behavior() };
     }
+    // Read the peak while the arena is still alive, then despawn, reclaim the arena
+    // wholesale, and report both. Reclaim happens strictly after the high-water
+    // read and after the behavior that owns the allocations has returned.
+    let bytes = arena_high_water_bytes();
     crate::emit_meta_event(&child_despawned);
+    crate::emit_meta_event(&crate::MetaEvent::ArenaHighWater {
+        actor: child,
+        bytes,
+    });
+    crate::arena::reclaim();
+    crate::emit_meta_event(&crate::MetaEvent::ArenaReclaimed { actor: child });
     0
 }
 
@@ -167,42 +184,38 @@ pub extern "C" fn ck_rt_write_stdout(ptr: *const u8, len: usize) {
     drop(write_bytes(std::io::stdout().lock(), bytes));
 }
 
-/// The floor's **interim host allocator** — the one dynamic-allocation leaf the
-/// program substrate bottoms out in for the R1–R7 pure-executor era.
+/// The floor's dynamic-allocation leaf — the one symbol the program substrate
+/// bottoms out in when it must materialize a value at runtime.
 ///
-/// Codegen composes this with `memcpy` to build values it must materialize at
-/// runtime (String concatenation today; records and collections reuse the *same*
-/// leaf in Phase 2 — there is no operation-specific allocator). It returns a
-/// block valid for `n` bytes, byte-aligned (a `String`/byte buffer needs no
-/// stronger alignment), or null on allocation failure.
+/// Codegen composes this with `memcpy` to build values (String concatenation
+/// today; records and collections reuse the *same* leaf later — there is no
+/// operation-specific allocator). It returns a block valid for `n` bytes,
+/// byte-aligned (a `String`/byte buffer needs no stronger alignment), or null on
+/// allocation failure.
 ///
-/// **This is the design-sanctioned interim, not an arena.** The memory model
-/// (`docs/impl/memory-model/M1-arena-substrate.md`) states that in the
-/// pure-executor era allocation uses the host allocator; **M1/R8 replaces this
-/// leaf with arena allocation** and wholesale reclaim. There is deliberately no
-/// `free`: a bootstrap program runs to completion and the process exits, so every
-/// block lives until exit (host-alloc-until-exit). The arena substrate reclaims
-/// wholesale later; this leaf never learns to free.
+/// **Arena-backed (slice M-start).** The backing is the running actor's
+/// [`crate::arena`] bump region: [`ck_rt_run_actor`] installs a fresh arena
+/// before the behavior runs and reclaims it wholesale at despawn, so allocations a
+/// behavior makes live exactly as long as the actor and are freed in one drop — no
+/// per-object `free`, no leak across a spawn/death cycle
+/// (`docs/impl/memory-model/M1-arena-substrate.md`). The C-ABI signature is
+/// unchanged from the pre-arena host-`malloc` leaf, so codegen (the S2 concat
+/// path) is untouched — only the backing swapped. Outside an actor (a bare
+/// `fn main` binary, not yet arena-backed) the arena module falls back to the host
+/// allocator; a later slice gives that path an arena too.
 ///
 /// Like [`ck_rt_exit_code`], the export name is unique, so linking the floor's
 /// rlib into the in-process test harnesses never clashes with their own `main`.
 #[unsafe(no_mangle)]
 pub extern "C" fn ck_rt_alloc(n: usize) -> *mut u8 {
-    /// The invariant behind the `expect` below, hoisted to a `const` so the panic
-    /// message is not an inlined literal: byte alignment (1) is always valid and
-    /// `size` is forced `>= 1`, so `Layout::from_size_align` cannot fail here.
-    const LAYOUT_INVARIANT: &str = "ck_rt_alloc: a (size >= 1, align = 1) layout is always valid";
-    // A zero-size request still yields a valid, uniquely-owned pointer so a
-    // caller's `memcpy` of zero bytes has a real destination; the extra byte is
-    // negligible and, like every block this era, simply lives until process exit.
-    let size = if n == 0 { 1 } else { n };
-    let layout = std::alloc::Layout::from_size_align(size, 1).expect(LAYOUT_INVARIANT);
-    // SAFETY: `size` is >= 1 (the one precondition `std::alloc::alloc` places on
-    // its caller — a non-zero size), and the `Layout` above is well-formed. The
-    // returned pointer is either null, which the caller (codegen) receives as a
-    // null it is responsible for, or a fresh block valid for `size` bytes and
-    // owned solely by the caller. No pointer is read or written here.
-    unsafe { std::alloc::alloc(layout) }
+    crate::arena::alloc(n)
+}
+
+/// The current actor's arena peak, as the `u64` the `ArenaHighWater` wire field
+/// carries. A footprint larger than `u64` (impossible on any real host) saturates
+/// rather than wrapping — the value stays a monotone, honest upper bound.
+fn arena_high_water_bytes() -> u64 {
+    u64::try_from(crate::arena::high_water()).unwrap_or(u64::MAX)
 }
 
 /// Write `bytes` to `writer` verbatim and flush — the byte-writing core of

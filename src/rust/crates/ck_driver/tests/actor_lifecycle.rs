@@ -51,8 +51,9 @@ fn actor_lifecycle() {
     let events = read_lifecycle(&meta_path);
     assert_eq!(
         events.len(),
-        3,
-        "exactly three lifecycle events expected, got {events:?}"
+        5,
+        "three lifecycle events plus the two arena observations \
+         (ArenaHighWater, ArenaReclaimed) at despawn = five, got {events:?}"
     );
 
     // 1. The universal root supervisor, no parent.
@@ -96,19 +97,32 @@ fn actor_lifecycle() {
     );
     assert_eq!(*reason, DespawnReason::Normal, "a clean run-to-completion");
 
+    // 4. The arena's peak is reported — this empty-spawn actor allocates nothing,
+    //    so its high-water is honestly zero — and 5. the arena is reclaimed on
+    //    despawn (the no-leak-across-a-spawn/death-cycle invariant, slice M-start).
+    let MetaEvent::ArenaHighWater { actor, bytes } = &events[3] else {
+        panic!("event 3 must be ArenaHighWater, got {:?}", events[3]);
+    };
+    assert_eq!(*actor, child, "the high-water is the child's arena");
+    assert_eq!(*bytes, 0, "an empty spawn body allocates nothing");
+    let MetaEvent::ArenaReclaimed { actor } = &events[4] else {
+        panic!("event 4 must be ArenaReclaimed, got {:?}", events[4]);
+    };
+    assert_eq!(*actor, child, "the child's arena was reclaimed on despawn");
+
     drop(guard);
 }
 
-/// Poll the host side of the bind-mount until all three lifecycle records have
-/// decoded, or a generous deadline elapses (returning whatever streamed so the
-/// caller's `len` assert fails honestly).
+/// Poll the host side of the bind-mount until all five records (three lifecycle +
+/// two arena observations) have decoded, or a generous deadline elapses
+/// (returning whatever streamed so the caller's `len` assert fails honestly).
 fn read_lifecycle(path: &Path) -> Vec<MetaEvent> {
     let mut reader = StreamReader::new(path);
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut events = Vec::new();
     loop {
         events.extend(reader.poll());
-        if events.len() >= 3 || Instant::now() >= deadline {
+        if events.len() >= 5 || Instant::now() >= deadline {
             return events;
         }
         thread::sleep(Duration::from_millis(20));

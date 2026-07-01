@@ -49,6 +49,7 @@ Per-type field rules (all integers little-endian):
 | Type | Encoding |
 |---|---|
 | `u32`, `ActorId` (`u32` newtype) | 4 LE bytes |
+| `u64` (e.g. `ArenaHighWater.bytes`) | 8 LE bytes |
 | `bool` | 1 byte (`0` / `1`) |
 | `String` | `u32` length prefix, then the UTF-8 bytes |
 | `Option<T>` | 1 presence byte (`1` present / `0` absent), then `T`'s bytes iff present |
@@ -63,11 +64,18 @@ misparses and never crashes.
 
 ### Variants serialized
 
-All eight `MetaEvent` variants **as they currently exist in `ck_rt`**, plus the
+All ten `MetaEvent` variants **as they currently exist in `ck_rt`**, plus the
 nested `FailedAssert`:
 
 `ActorSpawned`, `ActorDespawned`, `MessageSent`, `MessageReceived`,
-`AssertEvaluated`, `TestStarted`, `TestPassed`, `TestFailed`.
+`AssertEvaluated`, `TestStarted`, `TestPassed`, `TestFailed`, `ArenaHighWater`,
+`ArenaReclaimed`.
+
+The two arena variants (discriminants `8` / `9`) landed with the per-actor arena
+substrate (slice M-start, `../memory-model/M1-arena-substrate.md`):
+`ArenaHighWater { actor: ActorId, bytes: u64 }` reports an actor's peak arena
+footprint and `ArenaReclaimed { actor: ActorId }` marks its wholesale reclaim at
+despawn.
 
 Round-trip (`deserialize(serialize(e)) == e`) is asserted for every variant —
 both kinds of `AssertKind`, both `Option` presences, parent `Some`/`None`, and a

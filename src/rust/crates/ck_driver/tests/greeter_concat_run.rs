@@ -64,8 +64,9 @@ fn greeter_concats_literal_and_argument_and_prints() {
 fn assert_main_lifecycle(events: &[MetaEvent]) {
     assert_eq!(
         events.len(),
-        3,
-        "exactly three lifecycle events expected, got {events:?}"
+        5,
+        "three lifecycle events plus the two arena observations \
+         (ArenaHighWater, ArenaReclaimed) at despawn = five, got {events:?}"
     );
 
     let MetaEvent::ActorSpawned {
@@ -105,6 +106,21 @@ fn assert_main_lifecycle(events: &[MetaEvent]) {
         "the actor that spawned is the one that despawns"
     );
     assert_eq!(*reason, DespawnReason::Normal, "a clean run-to-completion");
+
+    // The two arena observations at despawn (slice M-start): greeter's `"Hi, " +
+    // name` concat really bump-allocates, so its arena high-water is nonzero, and
+    // the arena is reclaimed wholesale on despawn (the no-leak invariant). The
+    // dedicated `arena_reclaim_run.rs` gate pins the nonzero high-water; here we
+    // hold the golden's shape and the reclaim.
+    let MetaEvent::ArenaHighWater { actor, bytes } = &events[3] else {
+        panic!("event 3 must be ArenaHighWater, got {:?}", events[3]);
+    };
+    assert_eq!(*actor, child, "the high-water is the child's arena");
+    assert!(*bytes > 0, "greeter's concat really allocated, got {bytes}");
+    let MetaEvent::ArenaReclaimed { actor } = &events[4] else {
+        panic!("event 4 must be ArenaReclaimed, got {:?}", events[4]);
+    };
+    assert_eq!(*actor, child, "the child's arena was reclaimed on despawn");
 }
 
 /// Poll the host side of the bind-mount until all three lifecycle records have
@@ -115,7 +131,7 @@ fn read_lifecycle(path: &Path) -> Vec<MetaEvent> {
     let mut events = Vec::new();
     loop {
         events.extend(reader.poll());
-        if events.len() >= 3 || Instant::now() >= deadline {
+        if events.len() >= 5 || Instant::now() >= deadline {
             return events;
         }
         thread::sleep(Duration::from_millis(20));

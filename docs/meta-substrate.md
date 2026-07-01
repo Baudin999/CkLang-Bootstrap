@@ -117,6 +117,10 @@ data MetaEvent {
   // ── State ───────────────────────────────────────────────────────────────
   StateMutated { actor: ActorId<_>, field: String, from: TaggedValue, to: TaggedValue },
 
+  // ── Memory / arenas ──────────────────────────────────────────────────────
+  ArenaHighWater { actor: ActorId<_>, bytes: u64 },
+  ArenaReclaimed { actor: ActorId<_> },
+
   // ── Performance ─────────────────────────────────────────────────────────
   AllocationOccurred    { size: u64, context: String },
   HttpRequestCompleted  { actor: ActorId<_>, method: String, path: String, status: u32, latency: Duration },
@@ -145,6 +149,7 @@ data MetaEvent {
 | `EffectCalled` / `EffectReturned` | Side-effect activity; per-op latency; sequence of effect calls within a function (compare to spec's effect row). |
 | `MessageSent` / `MessageReceived` / `MailboxDepth` | Inter-actor flow; detect backpressure (depth growing), starvation (no receives), and message types never consumed (potential bug). |
 | `StateMutated` | Causal debugging — "what changed just before the bug?" Pairs with trace_id for time-travel-style queries. |
+| `ArenaHighWater` / `ArenaReclaimed` | The per-actor [arena](impl/memory-model/arenas.md) leak/pressure signal: `ArenaHighWater.bytes` is the peak an actor's arena reached over its life (the leak signal), and `ArenaReclaimed` confirms the arena was freed wholesale on death — together they prove *no leak across a spawn/death cycle*. Emitted at despawn from a real measured high-water, never a hardcoded value. |
 | `AllocationOccurred` | Memory-pressure detection; allocator-context auditing (the `context` is the `Alloc<Ctx>` parameter). |
 | `HttpRequestCompleted` | User-facing performance and error rates by route. |
 | `TestStarted` / `TestPassed` / `TestFailed` | The verification side of the [context triangle](principles.md#the-context-triangle-header-test-meta). The AI runs tests after proposing a fix; the events confirm or refute the patch. |

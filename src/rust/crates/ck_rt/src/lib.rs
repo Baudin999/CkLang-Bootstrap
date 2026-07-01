@@ -12,6 +12,7 @@
 //! `docs/impl/runtime/README.md`). Concurrency between user actors, supervision
 //! restart, and behavior evaluation over the lowered HIR are later orders.
 
+mod arena;
 mod emit;
 mod entry;
 pub mod wire;
@@ -149,6 +150,28 @@ pub enum MetaEvent {
         test_name: String,
         /// One entry per failed assert (soft *and* the fatal guard if any).
         failed: Vec<FailedAssert>,
+    },
+    /// The **peak byte footprint** an actor's arena reached over its lifetime —
+    /// the leak / memory-pressure signal on the meta substrate
+    /// (`docs/impl/memory-model/arenas.md` · "high-water marks are the leak
+    /// signal"). Emitted at despawn from a real measured high-water
+    /// (`arena::high_water`), never a hardcoded value. Part of slice M-start (the
+    /// single-actor arena substrate); `MessageAllocated`-style per-message churn
+    /// events land with messaging (R8).
+    ArenaHighWater {
+        /// The actor whose arena is reported.
+        actor: ActorId,
+        /// The peak bytes the arena bump-allocated over its life.
+        bytes: u64,
+    },
+    /// An actor's arena was **reclaimed wholesale** on despawn — one drop of the
+    /// whole region, no per-object free (`docs/impl/memory-model/arenas.md` ·
+    /// "whole-arena reclaim on actor death"). Its presence for a spawned actor is
+    /// the no-leak-across-a-spawn/death-cycle invariant (M1). Emitted after
+    /// `ActorDespawned`, once the arena is actually freed.
+    ArenaReclaimed {
+        /// The actor whose arena was reclaimed.
+        actor: ActorId,
     },
 }
 

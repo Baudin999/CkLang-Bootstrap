@@ -55,6 +55,8 @@ const TAG_ASSERT_EVALUATED: u8 = 4;
 const TAG_TEST_STARTED: u8 = 5;
 const TAG_TEST_PASSED: u8 = 6;
 const TAG_TEST_FAILED: u8 = 7;
+const TAG_ARENA_HIGH_WATER: u8 = 8;
+const TAG_ARENA_RECLAIMED: u8 = 9;
 
 // `DespawnReason` discriminants.
 const REASON_NORMAL: u8 = 0;
@@ -148,6 +150,10 @@ impl Writer {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
+    fn put_u64(&mut self, value: u64) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
     fn put_bool(&mut self, value: bool) {
         self.put_u8(u8::from(value));
     }
@@ -221,6 +227,11 @@ impl<'a> Reader<'a> {
     fn get_u32(&mut self) -> Option<u32> {
         let array: [u8; LEN_PREFIX] = self.take(LEN_PREFIX)?.try_into().ok()?;
         Some(u32::from_le_bytes(array))
+    }
+
+    fn get_u64(&mut self) -> Option<u64> {
+        let array: [u8; TIMESTAMP_WIDTH] = self.take(TIMESTAMP_WIDTH)?.try_into().ok()?;
+        Some(u64::from_le_bytes(array))
     }
 
     fn get_bool(&mut self) -> Option<bool> {
@@ -364,6 +375,15 @@ fn write_event(w: &mut Writer, event: &MetaEvent) {
             w.put_str(test_name);
             write_failed(w, failed);
         }
+        MetaEvent::ArenaHighWater { actor, bytes } => {
+            w.put_u8(TAG_ARENA_HIGH_WATER);
+            w.put_actor(*actor);
+            w.put_u64(*bytes);
+        }
+        MetaEvent::ArenaReclaimed { actor } => {
+            w.put_u8(TAG_ARENA_RECLAIMED);
+            w.put_actor(*actor);
+        }
     }
 }
 
@@ -389,6 +409,8 @@ fn read_event(r: &mut Reader) -> Option<MetaEvent> {
         TAG_TEST_STARTED => read_test_started(r),
         TAG_TEST_PASSED => read_test_passed(r),
         TAG_TEST_FAILED => read_test_failed(r),
+        TAG_ARENA_HIGH_WATER => read_arena_high_water(r),
+        TAG_ARENA_RECLAIMED => read_arena_reclaimed(r),
         _ => None,
     }
 }
@@ -473,6 +495,17 @@ fn read_test_failed(r: &mut Reader) -> Option<MetaEvent> {
         test_name,
         failed,
     })
+}
+
+fn read_arena_high_water(r: &mut Reader) -> Option<MetaEvent> {
+    let actor = r.get_actor()?;
+    let bytes = r.get_u64()?;
+    Some(MetaEvent::ArenaHighWater { actor, bytes })
+}
+
+fn read_arena_reclaimed(r: &mut Reader) -> Option<MetaEvent> {
+    let actor = r.get_actor()?;
+    Some(MetaEvent::ArenaReclaimed { actor })
 }
 
 fn read_failed(r: &mut Reader) -> Option<Vec<FailedAssert>> {
@@ -592,11 +625,22 @@ mod tests {
         ]
     }
 
+    fn arena_samples() -> Vec<MetaEvent> {
+        vec![
+            MetaEvent::ArenaHighWater {
+                actor: ActorId(1),
+                bytes: 9,
+            },
+            MetaEvent::ArenaReclaimed { actor: ActorId(1) },
+        ]
+    }
+
     fn samples() -> Vec<MetaEvent> {
         let mut all = lifecycle_samples();
         all.extend(message_samples());
         all.extend(assert_samples());
         all.extend(test_samples());
+        all.extend(arena_samples());
         all
     }
 
