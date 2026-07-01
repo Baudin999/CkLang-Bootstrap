@@ -3,8 +3,14 @@
 //! CLI orchestration for the `ckc` binary.
 //!
 //! Dispatches three commands:
-//! - `ckc check <path>` — run the single-file front-end (lex, parse, link,
-//!   resolve) over a `.ck` file and render its diagnostics.
+//! - `ckc check <path>` — run the front-end and render its diagnostics. A `.ck`
+//!   *file* takes the single-file front-end (lex, parse, link, resolve); a
+//!   *directory* takes the project-closure front-end (app + injected stdlib, so
+//!   cross-module and floor refs resolve) — the *same* `closure_load` the `run`
+//!   path and the corpus `trap.md` harness share, so the three cannot diverge.
+//!   `--traps` emits the diagnostics as `trap.md` blocks (`### <File>` + a
+//!   ```` ```trap ```` fence) through the same `diagnostics_to_traps` converter
+//!   the reconcile gate reads.
 //! - `ckc run <path>` — run `path` inside the `ckc` container, propagating the
 //!   exit code (slice F3). A single `.ck` *file* compiles its `main`
 //!   (front-end → F1 → F2); a *directory* is a project closure (app + injected
@@ -41,7 +47,9 @@ const USAGE: &str = "\
 ckc v0 — bootstrap compiler
 
 usage:
-  ckc check <path>           run the front-end over `path` and report diagnostics
+  ckc check <path> [--traps] run the front-end over `path` and report diagnostics
+                             — a `.ck` file, or a project directory (app + stdlib
+                             closure). `--traps` emits `trap.md` blocks instead.
   ckc run <path>             run `path` in the `ckc` container — a `.ck` file, or a
                              project directory (app + stdlib closure)
   ckc test <dir>             compile + run the app's `test fn`s in the container and
@@ -51,8 +59,10 @@ usage:
 options:
   --container <name>         use container `name` instead of `ckc` (place before
                              the subcommand: `ckc --container x run main.ck`)
-  --stdlib <path>            stdlib root for a directory run (else $CK_STDLIB,
-                             else the repo `tests/corpus/stdlib` beside `ckc`)";
+  --stdlib <path>            stdlib root for a directory run/check (else $CK_STDLIB,
+                             else the repo `tests/corpus/stdlib` beside `ckc`)
+  --traps                    with `check`, print diagnostics as `trap.md` blocks
+                             (`### <File>` + a ```trap fence), ready to paste";
 
 /// Entry point for the `ckc` binary: parse argv and dispatch.
 #[must_use]
@@ -94,17 +104,65 @@ fn dispatch(args: &[String]) -> ExitCode {
     }
 }
 
-/// `ckc check <path>`.
+/// `ckc check <path> [--traps]` — render the front-end's diagnostics. A `.ck`
+/// *file* takes the single-file front-end; a *directory* takes the project-closure
+/// front-end (app + stdlib, resolving cross-module refs) via the same
+/// `closure_load` the `run` path and the `trap.md` harness share. `--traps` emits
+/// `trap.md` blocks instead of rendered diagnostics.
 fn check_cmd(args: &[String]) -> ExitCode {
-    let Some(path) = args.first().map(PathBuf::from) else {
-        eprintln!("ckc: `check` needs a path\n\n{USAGE}");
-        return ExitCode::FAILURE;
+    let parsed = match parse_check_args(args) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            eprintln!("ckc: {message}\n\n{USAGE}");
+            return ExitCode::FAILURE;
+        }
     };
-    if let Some(extra) = args.get(1) {
-        eprintln!("ckc: unexpected argument `{extra}`\n\n{USAGE}");
-        return ExitCode::FAILURE;
+    if parsed.path.is_dir() {
+        match resolve_stdlib(parsed.stdlib) {
+            Ok(stdlib) => check_project(&parsed.path, &stdlib, parsed.traps),
+            Err(message) => {
+                eprintln!("{message}");
+                ExitCode::FAILURE
+            }
+        }
+    } else {
+        check_file(&parsed.path, parsed.traps)
     }
-    check(&path)
+}
+
+/// The positional path, an optional `--stdlib <path>`, and the `--traps` flag,
+/// parsed from `check`'s arguments (order-independent).
+struct CheckArgs {
+    path: PathBuf,
+    stdlib: Option<PathBuf>,
+    traps: bool,
+}
+
+/// Parse `check`'s arguments: one positional path, an optional `--stdlib <path>`
+/// (used only for a directory), and the `--traps` flag. A second positional, an
+/// unknown flag, or a missing path is an error.
+fn parse_check_args(args: &[String]) -> Result<CheckArgs, String> {
+    let mut path: Option<PathBuf> = None;
+    let mut stdlib: Option<PathBuf> = None;
+    let mut traps = false;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--traps" => traps = true,
+            "--stdlib" => {
+                let value = iter.next().ok_or("`--stdlib` needs a path")?;
+                stdlib = Some(PathBuf::from(value));
+            }
+            flag if flag.starts_with("--") => return Err(format!("unknown flag `{flag}`")),
+            positional if path.is_none() => path = Some(PathBuf::from(positional)),
+            extra => return Err(format!("unexpected argument `{extra}`")),
+        }
+    }
+    Ok(CheckArgs {
+        path: path.ok_or("`check` needs a path")?,
+        stdlib,
+        traps,
+    })
 }
 
 /// `ckc run <path>` — run in `container`, propagating the exit code. A `.ck`
@@ -260,25 +318,105 @@ fn process_exit_code(code: i32) -> ExitCode {
     ExitCode::from((code & 0xff) as u8)
 }
 
-/// Run the single-file front-end over `path` and render any diagnostics. A clean
-/// file reports clean and exits 0; diagnostics — or a non-diagnostic load
-/// failure (unreadable file, no module declaration) — exit non-zero.
-fn check(path: &Path) -> ExitCode {
+/// Run the single-file front-end over `path`. Without `traps`, render any
+/// diagnostics (clean → reports clean, exit 0; otherwise exit non-zero). With
+/// `traps`, print the file's diagnostics as one `trap.md` block. A non-diagnostic
+/// load failure (unreadable file, no module declaration) exits non-zero.
+fn check_file(path: &Path, traps: bool) -> ExitCode {
     match app::load_diagnostics(path) {
         Err(message) => {
             eprint!("{message}");
             ExitCode::FAILURE
         }
-        Ok((_src, diagnostics)) if diagnostics.is_empty() => {
-            println!("ckc: {} is clean", path.display());
-            ExitCode::SUCCESS
-        }
-        Ok((_src, diagnostics)) => {
-            let path_str = path.display().to_string();
-            for diag in &diagnostics {
-                eprint!("{}", ck_diag::render(diag, &path_str));
+        Ok((src, diagnostics)) => {
+            if traps {
+                let name = file_label(path);
+                print_trap_block(&name, &ck_cktest::diagnostics_to_traps(&diagnostics, &src));
+            } else if diagnostics.is_empty() {
+                println!("ckc: {} is clean", path.display());
+            } else {
+                let path_str = path.display().to_string();
+                for diag in &diagnostics {
+                    eprint!("{}", ck_diag::render(diag, &path_str));
+                }
             }
-            ExitCode::FAILURE
+            if diagnostics.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
+}
+
+/// Run the project-closure front-end over the app rooted at `dir` (app + injected
+/// `stdlib`), attributing each diagnostic to its own file. Without `traps`, render
+/// them per file; with `traps`, print one `trap.md` block per file that emitted
+/// any. A clean app reports clean and exits 0; otherwise exits non-zero. Reuses
+/// [`app::closure_diagnostics`] — the same `closure_load` the `run` path and the
+/// corpus reconcile gate consume.
+fn check_project(dir: &Path, stdlib: &Path, traps: bool) -> ExitCode {
+    let files = app::closure_diagnostics(dir, stdlib);
+    let mut clean = true;
+    for (path, src, diagnostics) in &files {
+        if diagnostics.is_empty() {
+            continue;
+        }
+        clean = false;
+        if traps {
+            print_trap_block(
+                &file_label(path),
+                &ck_cktest::diagnostics_to_traps(diagnostics, src),
+            );
+        } else {
+            let path_str = path.display().to_string();
+            for diag in diagnostics {
+                eprint!("{}", ck_diag::render(diag, &path_str));
+            }
+        }
+    }
+    if clean {
+        println!("ckc: {} is clean", dir.display());
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// The per-file traps for the closure rooted at `dir` (app + injected `stdlib`),
+/// each app-owned file's diagnostics lowered to the `trap.md` `E####: line, col`
+/// grammar via the same [`ck_cktest::diagnostics_to_traps`] the reconcile gate
+/// reads. Files with no diagnostics are omitted. This is what `ckc check --traps`
+/// prints; exposed so a test can assert the command emits the same, well-formed
+/// grammar the gate consumes — one converter, no divergence.
+#[must_use]
+pub fn project_traps(dir: &Path, stdlib: &Path) -> Vec<(String, Vec<ck_cktest::TrapLine>)> {
+    app::closure_diagnostics(dir, stdlib)
+        .into_iter()
+        .filter(|(_, _, diags)| !diags.is_empty())
+        .map(|(path, src, diags)| {
+            (
+                file_label(&path),
+                ck_cktest::diagnostics_to_traps(&diags, &src),
+            )
+        })
+        .collect()
+}
+
+/// Print one `trap.md` block: a `### <File>` heading and a ```` ```trap ```` fence
+/// holding the lowered `E####: line, col` lines (empty fence = clean).
+fn print_trap_block(file_name: &str, traps: &[ck_cktest::TrapLine]) {
+    println!("### {file_name}\n");
+    println!("```trap");
+    for trap in traps {
+        println!("{trap}");
+    }
+    println!("```\n");
+}
+
+/// A path's file name for a `### <File>` heading, falling back to the full path.
+fn file_label(path: &Path) -> String {
+    path.file_name()
+        .and_then(|s| s.to_str())
+        .map_or_else(|| path.display().to_string(), ToOwned::to_owned)
 }
