@@ -71,11 +71,35 @@ Gate: `tests/corpus/greeter` + `ck_driver/tests/greeter_test_run.rs` (Docker) �
 `TestPassed { "greet_uses_the_name" }` and the two passing `AssertEvaluated`
 (`"greets the given name"`, `"greeting is logged at Info level"`).
 
+**Shared test-object emission — multiple tests share fn code + mock state (P2.6).**
+Every `test fn` in an app compiles into ONE object. Previously each test re-emitted
+its reachable user fns, its bundled mock op fns, and its mock-state region, so two
+tests that shared a user fn (`greet`) or dispatched to the same mock op (`Log::info`)
+— the greeter shape — re-emitted the same `ck_user_fn_<id>` / `ck_mock_state_<id>`
+symbol and Cranelift rejected the object (`Duplicate definition of identifier:
+ck_user_fn_28`). Now shared code is emitted **once**: each effect's mock is lowered a
+single time (stable `FnId`s + one `ck_mock_state_<effect>` region handle per effect),
+the deduped union of every reachable user + mock op fn is declared/defined once, and
+one merged dispatch covers all bodies. Only the per-test behavior fn and its projecting
+param locals stay per test.
+
+**Freshness** comes from re-init + sequential execution, not per-test symbols: the
+generated `main` calls `ck_rt_run_test` one test at a time (one thread, a fresh arena
+per test via `install`/`reclaim`), and each test's behavior re-inits its regions from
+the `state { }` initializers at its own entry — so the one shared handle always
+addresses the running test's fresh region (per [effects.md](../../effects.md) "state
+is fresh per test invocation"; no bleed, arena reclaimed wholesale). The driver
+lowers mocks per-effect (`mock.rs::lower_effect_mock_shared`) and hands codegen the
+deduped `SharedTestArtifacts`; codegen (`test_object.rs`) emits them once. `ck_lower ↛
+ck_resolve` and the `ck_types` surface are unchanged. Gates:
+`tests/corpus/mock_two_tests` (self-contained `Bag`: two tests share `store` +
+`Bag::push` + the region, each stores a distinct value and asserts its own `xs[0]`) +
+`ck_driver/tests/mock_two_tests_run.rs`; and `tests/corpus/greeter_two_tests` (the
+exact user scenario — the greeter with two `Log` tests both calling `greet` →
+`Log::info`, reading back distinct captured lines) + `greeter_two_tests_run.rs`.
+
 **Still open (follow-ups, not blockers):** bounded `List<T, N>` static-N sizing
-(shortcut C — still the growable copy-grow interim); multi-test mock-instance
-freshness (each `test fn` re-inits its region, but a shared per-effect global
-handle is not yet reset between tests in one binary — the current fixtures run one
-test each); nested-record / payload-carrying-variant record elements (the read
+(shortcut C — still the growable copy-grow interim); nested-record / payload-carrying-variant record elements (the read
 layout supports only scalar record fields today); fixtures for the other standard
 effects (`Net`, `Time`, …) still wait on their contracts ([todo #7](../../../todo.md)).
 

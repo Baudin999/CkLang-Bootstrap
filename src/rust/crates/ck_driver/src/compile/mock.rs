@@ -20,7 +20,7 @@
 //! greeter's `List<LogLine>` mock needs (the driver computes each `List<T>`
 //! field's element layout, E5). A `seed fn` still takes no parameters (rejected).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use ck_hir::{
     EffectId, FnData, FnId, FnKind, Interner, LocalId, ModuleScope, OpId, Symbol, TypeId,
@@ -41,31 +41,39 @@ use super::ClosureAnalysis;
 use super::CompileError;
 use crate::user_fns::LoweredUserFn;
 
-/// The lowered mock artifacts for one `test fn`: the mock operation fns to emit
-/// (as ordinary codegen user fns) and the `OpId → FnId` bindings the test's
-/// effect-parameter ops dispatch through.
-pub(super) struct MockArtifacts<'a> {
-    /// Each bundled mock op fn, lowered to Floor IR as a user fn to emit.
+/// One mocked effect's lowered mock, resolved **once per effect** and shared by
+/// every `test fn` that names it (P2.6 dedup): the mock operation + `seed fn`s to
+/// emit (as ordinary codegen user fns, each with a stable [`FnId`]), the
+/// `OpId → FnId` bindings the effect's ops dispatch through, and — for a stateful
+/// mock — its `state { }` region material. A mock is a property of the *effect*,
+/// identical for every test, so lowering it once (a) gives shared fn code emitted
+/// a single time in the one test object (no duplicate `ck_user_fn_<id>` /
+/// `ck_mock_state_<id>` symbol when two tests share an effect) and (b) keeps the
+/// op→fn dispatch binding consistent across those tests.
+pub(super) struct SharedMock<'a> {
+    /// Each bundled mock op / `seed fn`, lowered to Floor IR as a user fn to emit
+    /// once. Stable [`FnId`]s (allocated here), so the deduped emission and the
+    /// dispatch bindings agree across every test that mocks this effect.
     pub fns: Vec<LoweredUserFn<'a>>,
-    /// `OpId → mock FnId` for every op resolved to a bundled mock — the E2
+    /// `OpId → mock FnId` for every op resolved to this bundled mock — the E2
     /// pre-binding [`build_op_dispatch`](crate::dispatch::build_op_dispatch)
     /// consults before the provider tree-search.
     pub bindings: HashMap<OpId, FnId>,
-    /// Each mocked effect whose bundled mock carries an initialized `state { }`
-    /// block (E3): its field initializers (lowered to Floor IR), the test-fn
-    /// parameter that names it, and its mock op fns. Empty for a stateless mock
-    /// (the E2 shape). The owned initializer bodies back the codegen
-    /// `MockStateInput` borrows, so they live in this artifact set.
-    pub states: Vec<MockStateData<'a>>,
+    /// The mock's initialized `state { }` region material (E3), or `None` for a
+    /// stateless mock (the E2 shape). The owned initializer bodies back the codegen
+    /// `MockStateInput` borrows, so they live in this shared mock.
+    pub state: Option<SharedMockState<'a>>,
 }
 
 /// One mocked effect's `state { }` region material (E3), owned so its lowered
-/// initializer bodies outlive the codegen `TestFn` that borrows them.
-pub(super) struct MockStateData<'a> {
+/// initializer bodies outlive the codegen `MockStateInput` that borrows them. The
+/// region is **per effect** (its layout + global handle are identical for every
+/// test) — a `test fn` supplies only its own parameter [`LocalId`] at emit time,
+/// so each test re-inits the shared region from these initializers at its own
+/// (sequential) entry: fresh state per test invocation, one shared symbol.
+pub(super) struct SharedMockState<'a> {
     /// A stable per-effect key (the effect id) naming the global handle.
     pub key: u32,
-    /// The `test fn` parameter [`LocalId`] naming this effect.
-    pub param_local: LocalId,
     /// The state fields' lowered initializers, in `state { }` declaration order.
     pub fields: Vec<MockFieldData<'a>>,
     /// The mock op-fn ids whose bodies read *or mutate* this effect's state
@@ -88,43 +96,39 @@ pub(super) struct MockFieldData<'a> {
     pub elem: Option<ElemLayout>,
 }
 
-/// Resolve + lower the bundled `test { }` mocks for the effects a `test fn`
-/// names as parameters. For each parameter whose type names an effect declared
-/// in the closure, find the effect's mock op fns, resolve + lower each, allocate
-/// a fresh [`FnId`], and bind the matching [`OpId`] to it.
+/// Resolve + lower one effect's bundled `test { }` mock **once**, shared by every
+/// `test fn` that names it (P2.6 dedup). Finds the effect's mock op fns, lowers
+/// each under a fresh stable [`FnId`], binds the matching [`OpId`], and builds the
+/// state region material — with no `test fn` parameter baked in, so the result is
+/// reusable across tests. Returns `None` for an effect with no bundled mock
+/// (nothing to route).
 ///
 /// # Errors
 /// [`CompileError::FrontEnd`] if resolving a mock surfaces a diagnostic (the
 /// front-end gate already ran, so this is defensive); [`CompileError::Codegen`]
 /// if a mock `seed fn` is outside this slice's frame (declares parameters).
-pub(super) fn lower_test_mocks<'a>(
-    inner: FnDecl<'_>,
-    test_src: &str,
+pub(super) fn lower_effect_mock_shared<'a>(
+    effect: EffectId,
     loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
-) -> Result<MockArtifacts<'a>, CompileError> {
-    let mut artifacts = MockArtifacts {
+) -> Result<Option<SharedMock<'a>>, CompileError> {
+    let Some((file, block)) = find_effect_mock(effect, loaded, interner) else {
+        return Ok(None);
+    };
+    let mut mock = SharedMock {
         fns: Vec::new(),
         bindings: HashMap::new(),
-        states: Vec::new(),
+        state: None,
     };
-    let mut seen = HashSet::new();
-    for (effect, param_local) in param_effects(inner, test_src, analysis, interner) {
-        if !seen.insert(effect) {
-            continue;
-        }
-        if let Some((file, block)) = find_effect_mock(effect, loaded, interner) {
-            lower_effect_mock(
-                (effect, param_local),
-                (file, block),
-                (loaded, analysis),
-                interner,
-                &mut artifacts,
-            )?;
-        }
-    }
-    Ok(artifacts)
+    lower_effect_mock(
+        effect,
+        (file, block),
+        (loaded, analysis),
+        interner,
+        &mut mock,
+    )?;
+    Ok(Some(mock))
 }
 
 /// The effects a `test fn`'s parameters name: for each parameter, read its type
@@ -132,7 +136,7 @@ pub(super) fn lower_test_mocks<'a>(
 /// index into it) and resolve it against the project effect table. A parameter
 /// that is not an effect (a concrete provider, a data type) yields nothing —
 /// this slice mocks only effect parameters.
-fn param_effects(
+pub(super) fn param_effects(
     inner: FnDecl<'_>,
     test_src: &str,
     analysis: &ClosureAnalysis,
@@ -182,19 +186,18 @@ fn find_effect_mock<'a>(
     None
 }
 
-/// Resolve + lower one effect's mock op fns into `artifacts`: resolve every op
+/// Resolve + lower one effect's mock op fns into `mock`: resolve every op
 /// body (item scope threaded), then for each op fn pair it with its resolved
 /// body, match its name to the effect's [`OpId`], lower it to Floor IR under a
 /// fresh [`FnId`], and record the `OpId → FnId` binding.
 fn lower_effect_mock<'a>(
-    effect_binding: (EffectId, LocalId),
-    mock: (&'a LoadedFile, TestBlock<'_>),
+    effect: EffectId,
+    mock_block: (&'a LoadedFile, TestBlock<'_>),
     closure: (&'a LoadedProject, &ClosureAnalysis),
     interner: &mut Interner,
-    artifacts: &mut MockArtifacts<'a>,
+    mock: &mut SharedMock<'a>,
 ) -> Result<(), CompileError> {
-    let (effect, param_local) = effect_binding;
-    let (file, block) = mock;
+    let (file, block) = mock_block;
     let (loaded, analysis) = closure;
     let scope = mock_scope(file, analysis, interner).ok_or_else(|| {
         CompileError::Codegen("ckc: mock effect's module has no scope".to_owned())
@@ -234,7 +237,7 @@ fn lower_effect_mock<'a>(
             (op_fn, resolved),
             (analysis, interner),
             (list_methods, param_base),
-            artifacts,
+            mock,
         ) {
             op_fns.push(fn_id);
         }
@@ -242,22 +245,15 @@ fn lower_effect_mock<'a>(
     // E4: resolve + lower the mock's `seed fn`s (setup helpers run at test
     // entry, before the body). Lowered like op fns but with no `OpId` binding —
     // the test never calls a seed by name.
-    let seed_fns = lower_mock_seeds(
-        file,
-        block,
-        scope,
-        analysis,
-        interner,
-        list_methods,
-        artifacts,
-    )?;
+    let seed_fns = lower_mock_seeds(file, block, scope, analysis, interner, list_methods, mock)?;
     // E3/E4/E5: build the mock's state region material — its lowered field
-    // initializers plus the param + op fns + seed fns that read/mutate them.
+    // initializers plus the op fns + seed fns that read/mutate them. Shared per
+    // effect (no `test fn` param baked in); each test supplies its own param
+    // local at emit time and re-inits from these initializers.
     let fields = lower_mock_state(file, block, scope, (loaded, analysis), interner)?;
     if !fields.is_empty() {
-        artifacts.states.push(MockStateData {
+        mock.state = Some(SharedMockState {
             key: effect.0,
-            param_local,
             fields,
             op_fns,
             seed_fns,
@@ -279,7 +275,7 @@ fn lower_mock_seeds<'a>(
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
     list_methods: ListMethods,
-    artifacts: &mut MockArtifacts<'a>,
+    mock: &mut SharedMock<'a>,
 ) -> Result<Vec<FnId>, CompileError> {
     let mut diagnostics = Vec::new();
     let bodies = resolve_effect_mock_seed_bodies(
@@ -302,8 +298,7 @@ fn lower_mock_seeds<'a>(
         let Some(inner) = seed.inner_fn() else {
             continue;
         };
-        if let Some(fn_id) =
-            lower_mock_helper(file, inner, resolved, list_methods, interner, artifacts)?
+        if let Some(fn_id) = lower_mock_helper(file, inner, resolved, list_methods, interner, mock)?
         {
             seed_fns.push(fn_id);
         }
@@ -313,7 +308,7 @@ fn lower_mock_seeds<'a>(
 
 /// Lower one no-arg mock helper fn (a `seed fn`, E4) to a codegen user fn under a
 /// fresh [`FnId`]: reject a parameterised helper (outside this frame), lower its
-/// body with the E4 method-call classification, and push it onto `artifacts`.
+/// body with the E4 method-call classification, and push it onto `mock`.
 /// Returns the fresh id, or `None` for a malformed (bodiless) helper.
 fn lower_mock_helper<'a>(
     file: &'a LoadedFile,
@@ -321,7 +316,7 @@ fn lower_mock_helper<'a>(
     resolved: &ResolvedBody,
     list_methods: ListMethods,
     interner: &mut Interner,
-    artifacts: &mut MockArtifacts<'a>,
+    mock: &mut SharedMock<'a>,
 ) -> Result<Option<FnId>, CompileError> {
     if inner.params().next().is_some() {
         return Err(CompileError::Codegen(
@@ -340,7 +335,7 @@ fn lower_mock_helper<'a>(
     });
     let hir = lower_body(body_node, resolved, &file.src, interner);
     let floor = ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods);
-    artifacts.fns.push(LoweredUserFn {
+    mock.fns.push(LoweredUserFn {
         fn_id,
         body: floor,
         params: Vec::new(),
@@ -564,7 +559,7 @@ fn lower_mock_op<'a>(
     op: (FnDecl<'_>, &ResolvedBody),
     ctx: (&ClosureAnalysis, &mut Interner),
     lowering: (ListMethods, u32),
-    artifacts: &mut MockArtifacts<'a>,
+    mock: &mut SharedMock<'a>,
 ) -> Option<FnId> {
     let (op_fn, resolved) = op;
     let (analysis, interner) = ctx;
@@ -586,14 +581,14 @@ fn lower_mock_op<'a>(
     });
     let hir = lower_body(body_node, resolved, &file.src, interner);
     let floor = ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods);
-    artifacts.fns.push(LoweredUserFn {
+    mock.fns.push(LoweredUserFn {
         fn_id,
         body: floor,
         params,
         src: &file.src,
         param_base,
     });
-    artifacts.bindings.insert(op_id, fn_id);
+    mock.bindings.insert(op_id, fn_id);
     Some(fn_id)
 }
 

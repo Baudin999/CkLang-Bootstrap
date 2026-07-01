@@ -17,7 +17,7 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
-use ck_hir::FnId;
+use ck_hir::{FnId, LocalId};
 
 use crate::floor_ir;
 
@@ -36,10 +36,12 @@ use super::{
 const RUN_TEST_SYMBOL: &str = "ck_rt_run_test";
 
 /// One discovered top-level `test fn` ready for codegen: its display name, the
-/// lowered Floor IR of its body, that body's source, and the resolution maps its
-/// calls flow through (the same shape [`ActorBehavior`] carries). Each test fn
-/// lowers to its own local behavior function the test binary's `main` runs via
-/// the floor's `ck_rt_run_test`.
+/// lowered Floor IR of its body, that body's source, and the stateful mocked
+/// effects it names as parameters. The resolution maps (intrinsics / dispatch /
+/// asserts / variants), the user functions, and the mock-state region material
+/// are **shared** across every test in the one object ([`SharedTestArtifacts`],
+/// P2.6) — a user fn or mock op fn called by several tests is emitted once, not
+/// per test — so this per-test struct carries only what actually differs.
 pub struct TestFn<'a> {
     /// The test's display name (its `fn` name).
     pub name: &'a str,
@@ -47,22 +49,50 @@ pub struct TestFn<'a> {
     pub body: &'a floor_ir::Body,
     /// The body's source text, for recovering literal values from spans.
     pub src: &'a str,
+    /// The stateful mocked effects this test names as parameters (E3): each pairs
+    /// a shared region `key` with the test's own parameter [`LocalId`] projecting
+    /// it (`s.field`). The region's global handle + layout + op code are shared
+    /// per effect; this test re-inits the region at its entry and reads it through
+    /// `param_local`.
+    pub mocks: &'a [TestMock],
+}
+
+/// One stateful mocked effect a `test fn` names: the shared region `key` (the
+/// effect id) and the test's own parameter [`LocalId`] projecting the region in
+/// the test body. Region code + layout are shared per effect (P2.6); only this
+/// projecting param is per-test.
+pub struct TestMock {
+    /// The shared region key (the effect id) — matches a [`MockStateInput::key`].
+    pub key: u32,
+    /// The `test fn` parameter [`LocalId`] naming this effect (whole-region access
+    /// in the test body).
+    pub param_local: LocalId,
+}
+
+/// The material shared by **every** `test fn` in the one test object (P2.6): the
+/// deduped union of user + mock op fns (emitted once), the per-effect mock-state
+/// region inputs (declared once, re-init per test), and the resolution maps every
+/// body lowers through. Emitting shared code once is what keeps two tests that
+/// call the same user fn (`greet`) — or dispatch to the same mock op (`Log::info`)
+/// — from emitting a duplicate `ck_user_fn_<id>` / `ck_mock_state_<id>` symbol.
+pub struct SharedTestArtifacts<'a> {
+    /// The deduped union of every user function reachable from any test body plus
+    /// every bundled mock op / `seed fn` (each with a stable [`FnId`]). Declared +
+    /// defined once; every test's behavior resolves calls through the one map.
+    pub user_fns: &'a [UserFn<'a>],
+    /// One [`MockStateInput`] per stateful mocked effect (keyed by effect id): its
+    /// region layout, global handle, field initializers, and op/seed fn ids.
+    pub mock_states: &'a [MockStateInput<'a>],
     /// Which callee `FnId`s are floor intrinsics and their `(module, op)` names.
     pub intrinsics: &'a IntrinsicTargets,
-    /// Compile-time DI for any interface op the body calls.
+    /// Compile-time DI for the interface ops the bodies call — one merged dispatch
+    /// over all test + user-fn bodies (bindings are consistent across tests).
     pub dispatch: &'a OpDispatch,
-    /// The transitively-reachable user functions the body calls.
-    pub user_fns: &'a [UserFn<'a>],
-    /// The ambient `Assert::*` op ids the body calls (P2.1).
+    /// The ambient `Assert::*` op ids the bodies call (P2.1).
     pub asserts: AssertOps,
     /// The bare-variant discriminant map (P2.3): each `data` variant's own
     /// `TypeId` to its integer tag.
     pub variants: &'a VariantTags,
-    /// The mocked effects this test names as parameters whose bundled mock
-    /// carries an initialized `state { }` region (E3). Each drives a per-effect
-    /// global handle, a region init at test entry, and the field access the test
-    /// body (`s.field`) and the mock op bodies (bare siblings) read through.
-    pub mock_states: &'a [MockStateInput<'a>],
 }
 
 /// One test lowered to codegen artifacts: the embedded name data symbol, its
@@ -83,7 +113,10 @@ struct EmittedTest {
 /// # Errors
 /// [`CodegenError`] if any test body is outside this slice's frame (soft
 /// `Assert::*` over `Int` / `String` literals) or Cranelift fails.
-pub fn emit_tests_object(tests: &[TestFn<'_>]) -> Result<Vec<u8>, CodegenError> {
+pub fn emit_tests_object(
+    tests: &[TestFn<'_>],
+    shared: &SharedTestArtifacts<'_>,
+) -> Result<Vec<u8>, CodegenError> {
     let isa = host_isa()?;
     let pointer = isa.pointer_type();
     let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
@@ -100,9 +133,37 @@ pub fn emit_tests_object(tests: &[TestFn<'_>]) -> Result<Vec<u8>, CodegenError> 
         .declare_function(RUN_TEST_SYMBOL, Linkage::Import, &run_sig)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
 
+    // P2.6 — emit the shared code ONCE for the whole object: lay out each stateful
+    // mocked effect's region (one global handle per effect), bind the mock op fns
+    // to their region field access, then declare + define the deduped union of
+    // user + mock op fns. Each test's behavior then reuses this one FnId→FuncId
+    // map, so a fn called by several tests is not re-emitted (no duplicate symbol).
+    let regions = build_regions(&mut module, pointer, shared.mock_states)?;
+    let op_cx = build_op_cx(shared.mock_states, &regions);
+    let user_ids = user_fn::emit_user_fns(
+        &mut module,
+        pointer,
+        shared.user_fns,
+        (
+            shared.intrinsics,
+            shared.dispatch,
+            shared.asserts,
+            shared.variants,
+        ),
+        &op_cx,
+    )?;
+
     let mut emitted = Vec::with_capacity(tests.len());
     for (index, test) in tests.iter().enumerate() {
-        emitted.push(emit_one_test(&mut module, pointer, index, test)?);
+        emitted.push(emit_one_test(
+            &mut module,
+            pointer,
+            index,
+            test,
+            shared,
+            &user_ids,
+            &regions,
+        )?);
     }
 
     let mut main_sig = module.make_signature();
@@ -132,38 +193,31 @@ pub fn emit_tests_object(tests: &[TestFn<'_>]) -> Result<Vec<u8>, CodegenError> 
         .map_err(|e| CodegenError::Backend(e.to_string()))
 }
 
-/// Lower one `test fn`: emit its reachable user functions, its behavior function
-/// (a unique local symbol), and its embedded name data symbol.
+/// Lower one `test fn`'s behavior function (a unique local symbol) and its
+/// embedded name data symbol. The user + mock op fns and the mock-state regions
+/// are already emitted once for the whole object (P2.6); this reuses the shared
+/// `user_ids` map and `regions`, pairing each with the test's own param locals.
 fn emit_one_test(
     module: &mut ObjectModule,
     pointer: Type,
     index: usize,
     test: &TestFn<'_>,
+    shared: &SharedTestArtifacts<'_>,
+    user_ids: &HashMap<FnId, FuncId>,
+    regions: &HashMap<u32, StateRegion>,
 ) -> Result<EmittedTest, CodegenError> {
-    // E3: lay out each mocked effect's state region (declares its global handle),
-    // then bind each mock op fn to its effect's field access before emitting the
-    // user fns; the op cx is fully owned (no borrow of the regions).
-    let regions = build_regions(module, pointer, test.mock_states)?;
-    let op_cx = build_op_cx(test.mock_states, &regions);
-    let user_ids = user_fn::emit_user_fns(
-        module,
-        pointer,
-        test.user_fns,
-        (test.intrinsics, test.dispatch, test.asserts, test.variants),
-        &op_cx,
-    )?;
     let behavior = ActorBehavior {
         body: test.body,
         src: test.src,
-        intrinsics: test.intrinsics,
-        dispatch: test.dispatch,
-        user_fns: test.user_fns,
-        asserts: test.asserts,
-        variants: test.variants,
+        intrinsics: shared.intrinsics,
+        dispatch: shared.dispatch,
+        user_fns: shared.user_fns,
+        asserts: shared.asserts,
+        variants: shared.variants,
     };
-    let mocks = mock_emits(test.mock_states, regions);
+    let mocks = test_mock_emits(test.mocks, shared.mock_states, regions);
     let symbol = format!("ck_test_behavior_{index}");
-    let behavior_id = emit_behavior_fn(module, pointer, &behavior, &user_ids, &symbol, &mocks)?;
+    let behavior_id = emit_behavior_fn(module, pointer, &behavior, user_ids, &symbol, &mocks)?;
 
     let name_id = module
         .declare_data(
@@ -186,31 +240,36 @@ fn emit_one_test(
     })
 }
 
-/// Lay out every mocked effect's state region (E3), in `mock_states` order —
-/// each declares its per-effect global base-pointer handle and computes the
-/// record-style field layout from the field initializers.
+/// Lay out every stateful mocked effect's region **once** for the whole object
+/// (P2.6), keyed by effect id: each declares its one per-effect global
+/// base-pointer handle (`ck_mock_state_<key>`) and the record-style field layout.
+/// Every test that mocks the effect shares this region, re-initializing it at its
+/// own (sequential) entry.
 fn build_regions(
     module: &mut ObjectModule,
     pointer: Type,
     mock_states: &[MockStateInput<'_>],
-) -> Result<Vec<StateRegion>, CodegenError> {
-    mock_states
-        .iter()
-        .map(|input| build_region(module, pointer, input))
-        .collect()
+) -> Result<HashMap<u32, StateRegion>, CodegenError> {
+    let mut regions = HashMap::with_capacity(mock_states.len());
+    for input in mock_states {
+        regions.insert(input.key, build_region(module, pointer, input)?);
+    }
+    Ok(regions)
 }
 
 /// The op-body field access cx per mock op / seed fn (E3 read + E4 mutate): each
 /// of an effect's op fns *and* `seed fn`s reads/mutates that effect's state
 /// fields as bare siblings, so each maps to that region's [`op_body_cx`]. Fully
-/// owned (clones the `Rc` slot layout), so the regions are free to move into the
-/// region-init emits afterward.
+/// owned (clones the `Rc` slot layout). Built once for the shared op-fn emission.
 fn build_op_cx(
     mock_states: &[MockStateInput<'_>],
-    regions: &[StateRegion],
+    regions: &HashMap<u32, StateRegion>,
 ) -> HashMap<FnId, MockStateCx> {
     let mut op_cx = HashMap::new();
-    for (input, region) in mock_states.iter().zip(regions) {
+    for input in mock_states {
+        let Some(region) = regions.get(&input.key) else {
+            continue;
+        };
         for &fn_id in input.op_fns.iter().chain(&input.seed_fns) {
             op_cx.insert(fn_id, op_body_cx(region));
         }
@@ -218,21 +277,27 @@ fn build_op_cx(
     op_cx
 }
 
-/// Pair each laid-out region with its test-body access info — the param local it
-/// projects through and its field initializers (for the entry init) — moving the
-/// regions into the [`MockRegionEmit`]s the behavior fn consumes.
-fn mock_emits<'a>(
+/// Pair each of one test's named stateful mocks with the shared region it
+/// projects — cloning the per-effect region handle (cheap) and borrowing that
+/// effect's field initializers + seed fns from the shared inputs — into the
+/// [`MockRegionEmit`]s the behavior fn consumes (region re-init at test entry +
+/// `s.field` projection through `param_local`).
+fn test_mock_emits<'a>(
+    test_mocks: &[TestMock],
     mock_states: &'a [MockStateInput<'a>],
-    regions: Vec<StateRegion>,
+    regions: &HashMap<u32, StateRegion>,
 ) -> Vec<MockRegionEmit<'a>> {
-    mock_states
+    test_mocks
         .iter()
-        .zip(regions)
-        .map(|(input, region)| MockRegionEmit {
-            region,
-            param_local: input.param_local,
-            fields: &input.fields,
-            seed_fns: &input.seed_fns,
+        .filter_map(|tm| {
+            let input = mock_states.iter().find(|i| i.key == tm.key)?;
+            let region = regions.get(&tm.key)?.clone();
+            Some(MockRegionEmit {
+                region,
+                param_local: tm.param_local,
+                fields: &input.fields,
+                seed_fns: &input.seed_fns,
+            })
         })
         .collect()
 }

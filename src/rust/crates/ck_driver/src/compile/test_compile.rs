@@ -13,21 +13,42 @@
 //! addition over the production paths is E2's mock-aware dispatch: an effect a
 //! `test fn` names as a parameter routes its ops to the effect's bundled
 //! `test { }` mock (see [`super::mock`]) instead of a production provider.
+//!
+//! **Shared emission (P2.6).** Every `test fn` in the app compiles into *one*
+//! object. A user fn (`greet`) called by several tests, or a mock op (`Log::info`)
+//! several tests dispatch to, must be emitted *once* — else two tests re-emit the
+//! same `ck_user_fn_<id>` / `ck_mock_state_<id>` symbol and Cranelift rejects the
+//! object. So this module lowers each effect's mock **once** (per effect, shared),
+//! collects the **deduped union** of every reachable user + mock op fn, builds
+//! **one merged dispatch** over all bodies, and lays out **one region per effect**
+//! (re-inited at each test's sequential entry — fresh state per invocation). Only
+//! the per-test behavior fn and its projecting param locals stay per test.
 
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use ck_hir::{Interner, ItemRef, ModuleId};
+use ck_hir::{EffectId, Interner, ItemRef, LocalId, ModuleId};
 use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::codegen::{MockField, MockStateInput, OpDispatch, TestFn, UserFn};
+use ck_lower::codegen::{
+    MockField, MockStateInput, OpDispatch, SharedTestArtifacts, TestFn, TestMock, UserFn,
+};
 use ck_lower::floor_ir;
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
-use ck_syntax::{DeclHead, TestDecl, child_nodes};
+use ck_syntax::{DeclHead, FnDecl, TestDecl, child_nodes};
 use ck_types::{ParsedModule, SignatureTable, TypeckResults, lift_signatures};
 
+use super::mock::SharedMock;
 use super::{
     ClosureAnalysis, CompileError, analyze_closure, render_closure_diagnostics, user_fn_refs,
 };
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
+
+/// The bundled mocks resolved once per effect and shared by every `test fn` that
+/// names the effect (P2.6): an [`EffectId`] maps to `Some` shared mock, or `None`
+/// once an effect with no bundled `test { }` block has been checked (so it is not
+/// re-inspected). Keyed lazily as tests are lowered.
+type MockCache<'a> = HashMap<EffectId, Option<SharedMock<'a>>>;
 
 /// Compile the app's **`test fn`s** (P2.1) rooted at `app_root` (app + injected
 /// `stdlib_root`) to a single test-binary object. Where
@@ -59,97 +80,79 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
         super::typecheck::Surface::Tests,
         &mut interner,
     )?;
-    let lowered = lower_all_tests(&loaded, app_root, &analysis, &mut interner)?;
+    let mut mocks: MockCache = HashMap::new();
+    let lowered = lower_all_tests(&loaded, app_root, &analysis, &mut mocks, &mut interner)?;
     if lowered.is_empty() {
         return Err(CompileError::NoMain(format!(
             "ckc: no `test fn` declared in the app at `{}` to run",
             app_root.display()
         )));
     }
-    // The `UserFn` / `MockStateInput` borrow lists must outlive the `TestFn`s
-    // that reference them, so materialize them first, then assemble the borrowing
-    // `TestFn`s.
-    let user_ref_lists: Vec<Vec<UserFn>> = lowered
-        .iter()
-        .map(|lt| user_fn_refs(&lt.user_fns))
-        .collect();
-    let mock_state_lists: Vec<Vec<MockStateInput>> = lowered
-        .iter()
-        .map(|lt| mock_state_inputs(&lt.mock_states))
-        .collect();
+
+    // P2.6 — assemble the *shared* artifacts once. The owned bodies (in `lowered`
+    // and `mocks`) outlive every borrow below, so materialize the deduped user-fn
+    // union, the per-effect region inputs, and each test's mock-use list before
+    // building the borrowing `TestFn`s.
+    let user_fns = union_user_fns(&lowered, &mocks);
+    let dispatch = merged_dispatch(&lowered, &user_fns, &mocks, &analysis, &interner)?;
+    let mock_states = shared_mock_states(&mocks);
+    let test_mock_lists: Vec<Vec<TestMock>> =
+        lowered.iter().map(|lt| test_mocks(lt, &mocks)).collect();
     // The bare-variant discriminant map (P2.3), settled once off the interner
     // (N1 already registered every `data` type) and shared by every test.
     let variants = super::build_variant_tags(&interner);
+
     let tests: Vec<TestFn> = lowered
         .iter()
-        .zip(&user_ref_lists)
-        .zip(&mock_state_lists)
-        .map(|((lt, user_fns), mock_states)| TestFn {
+        .zip(&test_mock_lists)
+        .map(|(lt, test_mocks)| TestFn {
             name: &lt.name,
             body: &lt.floor,
             src: lt.src,
-            intrinsics: &analysis.intrinsics,
-            dispatch: &lt.dispatch,
-            user_fns,
-            asserts: analysis.asserts,
-            variants: &variants,
-            mock_states,
+            mocks: test_mocks,
         })
         .collect();
-    ck_lower::codegen::emit_tests_object(&tests)
+    let shared = SharedTestArtifacts {
+        user_fns: &user_fns,
+        mock_states: &mock_states,
+        intrinsics: &analysis.intrinsics,
+        dispatch: &dispatch,
+        asserts: analysis.asserts,
+        variants: &variants,
+    };
+    ck_lower::codegen::emit_tests_object(&tests, &shared)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
 /// One top-level `test fn` lowered to owned codegen artifacts: its display name,
 /// the lowered Floor IR body, the source text its spans index into (borrowed from
-/// the loaded closure), the transitive user-fn callees, and the compile-time DI
-/// dispatch over them. A [`TestFn`] borrows from this.
+/// the loaded closure), the **ordinary** transitive user-fn callees (mock op fns
+/// live in the shared [`MockCache`], not here), and the effects it names as
+/// parameters whose bundled mock routes its ops. A [`TestFn`] borrows from this;
+/// the shared dispatch + user-fn union + region inputs are assembled separately.
 struct LoweredTest<'a> {
     name: String,
     floor: floor_ir::Body,
     src: &'a str,
+    /// The ordinary (module-declared) user-fn callees of this test body. Deduped
+    /// with every other test's into the shared union at emit time.
     user_fns: Vec<LoweredUserFn<'a>>,
-    dispatch: OpDispatch,
-    /// The mocked effects this test names whose bundled mock has an initialized
-    /// `state { }` region (E3), owning the lowered field-initializer bodies the
-    /// codegen `MockStateInput` borrows.
-    mock_states: Vec<super::mock::MockStateData<'a>>,
-}
-
-/// Assemble the codegen [`MockStateInput`]s for one test, borrowing each mocked
-/// effect's owned initializer bodies (E3). The twin of [`user_fn_refs`] for the
-/// mock-state region material.
-fn mock_state_inputs<'a>(states: &'a [super::mock::MockStateData<'a>]) -> Vec<MockStateInput<'a>> {
-    states
-        .iter()
-        .map(|s| MockStateInput {
-            key: s.key,
-            param_local: s.param_local,
-            fields: s
-                .fields
-                .iter()
-                .map(|f| MockField {
-                    name: f.name,
-                    init: &f.init,
-                    src: f.src,
-                    elem: f.elem.clone(),
-                })
-                .collect(),
-            op_fns: s.op_fns.clone(),
-            seed_fns: s.seed_fns.clone(),
-        })
-        .collect()
+    /// The effects this test names as parameters whose bundled mock is in the
+    /// cache, each with the test's own parameter [`LocalId`]. Drives the per-test
+    /// region init + `s.field` projection (for effects with a `state { }` block).
+    mock_uses: Vec<(EffectId, LocalId)>,
 }
 
 /// Discover and lower every top-level `test fn` in the app-owned modules of the
-/// loaded closure. Each file is resolved once; each `test fn` body is lowered,
-/// its user-fn callees discovered, and its interface dispatch resolved (skipping
-/// the ambient `Assert::*` ops). The injected stdlib's own modules are skipped —
-/// the tests are the app's.
+/// loaded closure, populating the shared [`MockCache`] as effects are named. Each
+/// file is resolved once; each `test fn` body is lowered and its ordinary user-fn
+/// callees discovered. The injected stdlib's own modules are skipped — the tests
+/// are the app's.
 fn lower_all_tests<'a>(
     loaded: &'a LoadedProject,
     app_root: &Path,
     analysis: &ClosureAnalysis,
+    mocks: &mut MockCache<'a>,
     interner: &mut Interner,
 ) -> Result<Vec<LoweredTest<'a>>, CompileError> {
     let mut out = Vec::new();
@@ -191,10 +194,9 @@ fn lower_all_tests<'a>(
                 td,
                 f,
                 module_id,
-                loaded,
-                analysis,
-                &resolved,
-                &signatures,
+                (loaded, analysis),
+                (&resolved, &signatures),
+                mocks,
                 interner,
             )? {
                 out.push(test);
@@ -205,18 +207,22 @@ fn lower_all_tests<'a>(
 }
 
 /// Lower one `test fn` declaration to a [`LoweredTest`], or `Ok(None)` if it is
-/// malformed / unresolved (already diagnosed by the front-end).
-#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the whole loaded closure (to find effect mocks, E2), the shared closure analysis, the file's resolved bodies + signatures, and the interner.
+/// malformed / unresolved (already diagnosed by the front-end). Lowers the body,
+/// discovers its ordinary user-fn callees, records the effects it mocks (lowering
+/// each effect's mock into the shared cache on first sight), and defers dispatch
+/// to the one merged pass.
+#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the (loaded closure, analysis) pair (to find effect mocks, E2), the (resolved bodies, signatures) pair, the shared mock cache, and the interner.
 fn lower_one_test<'a>(
     td: TestDecl<'_>,
     f: &'a LoadedFile,
     module_id: ModuleId,
-    loaded: &'a LoadedProject,
-    analysis: &ClosureAnalysis,
-    resolved: &ResolvedModule,
-    signatures: &SignatureTable,
+    closure: (&'a LoadedProject, &ClosureAnalysis),
+    resolution: (&ResolvedModule, &SignatureTable),
+    mocks: &mut MockCache<'a>,
     interner: &mut Interner,
 ) -> Result<Option<LoweredTest<'a>>, CompileError> {
+    let (loaded, analysis) = closure;
+    let (resolved, signatures) = resolution;
     let Some(inner) = td.inner_fn() else {
         return Ok(None);
     };
@@ -249,57 +255,155 @@ fn lower_one_test<'a>(
         intrinsics: &analysis.intrinsics,
         signatures,
     };
-    let mut user_fns = collect_user_fns(&floor, &cx, interner)?;
-    // E2: resolve + lower the bundled `test { }` mocks for the effects this test
-    // fn names as parameters, and route their ops to the mock fns. The mock fns
-    // join the user-fn set (they are emitted like any callee); the OpId→mock-FnId
-    // bindings pre-empt the provider tree-search in `build_op_dispatch`.
-    let mocks = super::mock::lower_test_mocks(inner, &f.src, loaded, analysis, interner)?;
-    user_fns.extend(mocks.fns);
-    let dispatch = resolve_test_dispatch(
-        &floor,
-        &user_fns,
-        analysis,
-        &mocks.bindings,
-        interner,
-        &name,
-    )?;
+    let user_fns = collect_user_fns(&floor, &cx, interner)?;
+    // E2 / P2.6: the effects this test names as parameters. Each effect's bundled
+    // `test { }` mock is lowered ONCE into the shared cache (stable FnIds), so
+    // several tests mocking it share one emission + one op→fn binding.
+    let mock_uses = collect_mock_uses(inner, &f.src, (loaded, analysis), mocks, interner)?;
     Ok(Some(LoweredTest {
         name,
         floor,
         src: &f.src,
         user_fns,
-        dispatch,
-        mock_states: mocks.states,
+        mock_uses,
     }))
 }
 
-/// Build the compile-time DI dispatch for one `test fn` — the mock-aware sibling
-/// of [`super::resolve_dispatch`]. The test path routes effect-parameter ops
-/// through their bundled `test { }` mock (E2), never the production
-/// `config.{env}.ck` tie-break — so DI runs with an empty config, and the mock
-/// pre-bindings supply those ops' op→fn decisions ahead of any provider search.
-fn resolve_test_dispatch(
-    entry: &floor_ir::Body,
-    user_fns: &[LoweredUserFn<'_>],
+/// Record the effects a `test fn` names as parameters whose bundled mock routes
+/// its ops, lowering each effect's mock into the shared cache on first sight. An
+/// effect with no `test { }` block is cached as `None` and dropped from the uses;
+/// a mocked effect keeps its `(effect, param_local)` pair (the param local drives
+/// its per-test region projection).
+fn collect_mock_uses<'a>(
+    inner: FnDecl<'_>,
+    test_src: &str,
+    closure: (&'a LoadedProject, &ClosureAnalysis),
+    mocks: &mut MockCache<'a>,
+    interner: &mut Interner,
+) -> Result<Vec<(EffectId, LocalId)>, CompileError> {
+    let (loaded, analysis) = closure;
+    let mut uses = Vec::new();
+    let mut seen = HashSet::new();
+    for (effect, param_local) in super::mock::param_effects(inner, test_src, analysis, interner) {
+        if !seen.insert(effect) {
+            continue;
+        }
+        let cached = match mocks.entry(effect) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(slot) => {
+                let shared =
+                    super::mock::lower_effect_mock_shared(effect, loaded, analysis, interner)?;
+                slot.insert(shared)
+            }
+        };
+        if cached.is_some() {
+            uses.push((effect, param_local));
+        }
+    }
+    Ok(uses)
+}
+
+/// The deduped union of every user function to emit into the one object (P2.6):
+/// each test's ordinary callees (deduped by `FnId` across tests) followed by
+/// every shared mock op / `seed fn`. A function reachable from several tests is
+/// borrowed once, so the codegen declares + defines it a single time.
+fn union_user_fns<'a>(lowered: &'a [LoweredTest<'a>], mocks: &'a MockCache<'a>) -> Vec<UserFn<'a>> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for lt in lowered {
+        for uf in user_fn_refs(&lt.user_fns) {
+            if seen.insert(uf.fn_id) {
+                out.push(uf);
+            }
+        }
+    }
+    for mock in mocks.values().flatten() {
+        for uf in user_fn_refs(&mock.fns) {
+            if seen.insert(uf.fn_id) {
+                out.push(uf);
+            }
+        }
+    }
+    out
+}
+
+/// Build the compile-time DI dispatch **once** over every test body plus every
+/// deduped user-fn body, pre-binding each mocked op to its shared mock fn (the
+/// union of every effect's `OpId → FnId` bindings). One merged dispatch is correct
+/// because the bindings are consistent across tests: a mock is lowered once per
+/// effect, so `Log::info` resolves to the same fn for every test that mocks `Log`.
+/// The test path routes effect-parameter ops through their bundled mock (E2), so
+/// DI runs with an empty config — no production `config.{env}.ck` tie-break.
+fn merged_dispatch(
+    lowered: &[LoweredTest<'_>],
+    user_fns: &[UserFn<'_>],
+    mocks: &MockCache<'_>,
     analysis: &ClosureAnalysis,
-    mock_bindings: &std::collections::HashMap<ck_hir::OpId, ck_hir::FnId>,
     interner: &Interner,
-    label: &str,
 ) -> Result<OpDispatch, CompileError> {
-    let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + 1);
-    bodies.push(entry);
-    bodies.extend(user_fns.iter().map(|u| &u.body));
+    let mut bindings = HashMap::new();
+    for mock in mocks.values().flatten() {
+        for (&op, &fn_id) in &mock.bindings {
+            bindings.insert(op, fn_id);
+        }
+    }
+    let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(lowered.len() + user_fns.len());
+    bodies.extend(lowered.iter().map(|lt| &lt.floor));
+    bodies.extend(user_fns.iter().map(|u| u.body));
     let (dispatch, diags) = crate::dispatch::build_op_dispatch(
         &bodies,
         &analysis.providers,
         &crate::config::EnvConfig::default(),
         interner,
         analysis.asserts,
-        mock_bindings,
+        &bindings,
     );
     if !diags.is_empty() {
-        return Err(CompileError::FrontEnd(super::render_all(&diags, label)));
+        return Err(CompileError::FrontEnd(super::render_all(&diags, "test")));
     }
     Ok(dispatch)
+}
+
+/// Assemble the shared codegen [`MockStateInput`]s — one per stateful mocked
+/// effect (E3), borrowing each effect's owned initializer bodies. The region is
+/// laid out once and shared by every test that mocks the effect (P2.6); a test
+/// supplies its own projecting param local via [`test_mocks`].
+fn shared_mock_states<'a>(mocks: &'a MockCache<'a>) -> Vec<MockStateInput<'a>> {
+    mocks
+        .values()
+        .flatten()
+        .filter_map(|m| m.state.as_ref())
+        .map(|s| MockStateInput {
+            key: s.key,
+            fields: s
+                .fields
+                .iter()
+                .map(|f| MockField {
+                    name: f.name,
+                    init: &f.init,
+                    src: f.src,
+                    elem: f.elem.clone(),
+                })
+                .collect(),
+            op_fns: s.op_fns.clone(),
+            seed_fns: s.seed_fns.clone(),
+        })
+        .collect()
+}
+
+/// The stateful mocks one test names, as codegen [`TestMock`]s: each `(effect,
+/// param_local)` whose shared mock carries a `state { }` region, paired to the
+/// region key (the effect id). An effect whose mock is stateless contributes only
+/// its dispatch binding (no per-test region), so it is dropped here.
+fn test_mocks(lt: &LoweredTest<'_>, mocks: &MockCache<'_>) -> Vec<TestMock> {
+    lt.mock_uses
+        .iter()
+        .filter_map(|&(effect, param_local)| {
+            let state = mocks.get(&effect)?.as_ref()?.state.as_ref()?;
+            Some(TestMock {
+                key: state.key,
+                param_local,
+            })
+        })
+        .collect()
 }

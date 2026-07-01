@@ -281,7 +281,10 @@ effect ops other than the stdout leaf.
   `record.rs`'s static-frame writer), `ck_rt_alloc`ed in the arena at test entry,
   initialized from the `state { }` field initializers (a `List` field stores a
   buffer pointer word), with its base pointer stored into a per-effect **global
-  handle** (`ck_mock_state_<effect>`). It is then read two ways: in the **test
+  handle** (`ck_mock_state_<effect>`, declared once and shared by every `test fn`
+  that mocks the effect — P2.6; re-inited at each test's sequential entry, so state
+  is fresh per test invocation with no bleed). It is then read
+  two ways: in the **test
   body** via `param.field` (`s.count`, `s.items[0]`) and in a **mock op body** via
   a bare sibling ref (`count`, resolved to `LocalId(i)` = state-field index). No
   front-end change: `s.field` on an effect-typed param fail-softs to `Ty::Unknown`.
@@ -472,9 +475,36 @@ target lives in a closed compiler registry, never in source). Canonical:
   that take parameters** (still rejected — no use case); a general **bound-variable**
   list `.append` (not mock-owned state) needs a binding (R2); **nested-record /
   payload-carrying-variant** record elements (the read layout handles only scalar
-  record fields today); **multi-test mock-instance freshness** (each `test fn`
-  re-inits its region, but the shared per-effect global handle is not reset between
-  tests in one binary — today's fixtures run one test each).
+  record fields today).
+- **Shared test-object emission — multiple tests share fn code + mock state
+  (P2.6, fixed).** Every `test fn` in an app compiles into ONE object. Previously
+  each test re-emitted its reachable user fns + its bundled mock op fns + its
+  mock-state region, so two tests that shared a user fn (`greet`) or dispatched to
+  the same mock op (`Log::info`) — the greeter shape — re-emitted the same
+  `ck_user_fn_<id>` / `ck_mock_state_<id>` symbol and Cranelift rejected the object
+  (`Duplicate definition of identifier: ck_user_fn_28`). Now shared code is emitted
+  **once**: each effect's mock is lowered a single time (stable [`FnId`]s, one
+  region + `ck_mock_state_<effect>` handle per effect), the deduped union of every
+  reachable user + mock op fn is declared/defined once, and one merged dispatch
+  covers all bodies. Only the per-test behavior fn and its projecting param locals
+  stay per test. **Isolation** comes not from per-test symbols but from re-init +
+  sequential execution: `main` calls `ck_rt_run_test` one test at a time (one
+  thread, fresh arena per test via `install`/`reclaim`), and each test's behavior
+  re-inits its regions from the `state { }` initializers at its own entry — so the
+  shared handle always addresses the running test's fresh region (state is fresh
+  per invocation, no bleed; arena still reclaimed wholesale, no-GC unchanged).
+  Changes: driver `test_compile.rs` (lower mocks per-effect via `mock.rs`'s
+  `lower_effect_mock_shared`, union + dedup user fns, one merged dispatch, per-effect
+  region inputs, per-test `TestMock`s) + codegen `test_object.rs` (`SharedTestArtifacts`,
+  `TestFn.mocks`, emit shared code once, regions once keyed by effect); no `ck_types`
+  change, `ck_lower ↛ ck_resolve` intact. Gates: `tests/corpus/mock_two_tests`
+  (self-contained `Bag` effect: two tests share `store` + `Bag::push` + the region,
+  each stores a distinct value and asserts its own `xs[0]`) +
+  `mock_two_tests_run.rs`; and `tests/corpus/greeter_two_tests` (the exact user
+  scenario: the greeter with two `Log` tests both calling `greet` → `Log::info`,
+  reading back distinct captured lines) + `greeter_two_tests_run.rs`; both in
+  `corpus.rs::RUNTIME_TESTED`. A bled region would flip one `xs[0]` / `entries[0]`
+  assert to `passed: false`.
 - **`Log` has no newline**; multiple `Log` sinks (`StderrLog`/`FileLog`) and the
   real provider matrix are not built (stdlib ships only `StdoutLog`).
 - **Work-dir GC:** `/tmp/ck-work/<name>/` is not auto-collected (`clean.sh`

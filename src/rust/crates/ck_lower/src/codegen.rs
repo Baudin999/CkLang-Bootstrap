@@ -48,7 +48,7 @@ mod user_fn;
 
 pub use mock_state::{ElemField, ElemLayout, MockField, MockStateInput, ScalarKind};
 pub use resolution::{AssertOps, IntrinsicTargets, OpDispatch, VariantTags};
-pub use test_object::{TestFn, emit_tests_object};
+pub use test_object::{SharedTestArtifacts, TestFn, TestMock, emit_tests_object};
 pub use user_fn::UserFn;
 
 use mock_state::MockStateCx;

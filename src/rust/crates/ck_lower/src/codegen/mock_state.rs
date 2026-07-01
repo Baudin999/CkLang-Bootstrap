@@ -22,8 +22,11 @@
 //!
 //! **Base pointer (so E4 can mutate).** The region lives in the actor/mock arena
 //! (`ck_rt_alloc`), reclaimed wholesale — no per-object free. Its base pointer is
-//! stored into a per-effect **global handle** (`ck_mock_state_<key>`, a
-//! writable pointer-sized data symbol), so every body that names the mock —
+//! stored into a per-effect **global handle** (`ck_mock_state_<key>`, a writable
+//! pointer-sized data symbol) declared once and shared by every `test fn` that
+//! mocks the effect (P2.6); each test re-inits it with a fresh region at its own
+//! (sequential) entry, so it always addresses the running test's fresh state —
+//! and every body that names the mock —
 //! the test body (a whole-region param) and each op body (a single state field)
 //! — reaches the *same* region through that handle. E4 mutates the region in
 //! place through the same base pointer; only the *reads* land in E3.
@@ -195,6 +198,9 @@ pub(super) struct StateSlot {
 /// The lowered layout of one mock's state region plus the global handle holding
 /// the arena region's base pointer. `slots` is shared (`Rc`) between the region
 /// initializer, the test-body region access, and each op-body field access.
+/// `Clone` is cheap (a [`DataId`], an `Arc` bump, a `u32`) so the one per-effect
+/// region can be handed to each `test fn` that mocks it (P2.6).
+#[derive(Clone)]
 pub(super) struct StateRegion {
     pub global: DataId,
     pub slots: Arc<Vec<StateSlot>>,
@@ -236,16 +242,16 @@ impl MockStateCx {
     }
 }
 
-/// The driver-supplied material for one mocked effect's state region: a stable
-/// `key` (the effect id) naming the global handle, the `test fn` parameter local
-/// that names this effect (whole-region access in the test body), the state
-/// fields' initializers, and the mock op-fn ids that read those fields as bare
-/// siblings.
+/// The driver-supplied material for one mocked effect's state region, **shared by
+/// every `test fn` that mocks the effect** (P2.6): a stable `key` (the effect id)
+/// naming the one global handle, the state fields' initializers, and the mock
+/// op-fn ids that read those fields as bare siblings. A test supplies its own
+/// parameter [`LocalId`] separately (via [`super::TestFn::mocks`]) — the whole
+/// region is per-effect, only the projecting param is per-test.
 pub struct MockStateInput<'a> {
-    /// A stable per-effect key naming the global handle (`ck_mock_state_<key>`).
+    /// A stable per-effect key (the effect id) naming the global handle
+    /// (`ck_mock_state_<key>`). One region per effect, shared across tests.
     pub key: u32,
-    /// The `test fn` parameter [`LocalId`] naming this effect.
-    pub param_local: LocalId,
     /// The state fields' initializers, in `state { }` declaration order.
     pub fields: Vec<MockField<'a>>,
     /// The mock op-fn ids whose bodies read *or mutate* this effect's state
@@ -284,7 +290,17 @@ pub struct MockField<'a> {
 /// slot (offset = running byte sum, all field words 8-byte aligned); a `List`
 /// field occupies one pointer word (its buffer is arena-allocated at init). The
 /// handle is a writable, zero-initialized pointer-sized `Linkage::Local` data
-/// symbol — set to the arena region's base at test entry, read by every access.
+/// symbol — set to the arena region's base at each test's entry, read by every
+/// access.
+///
+/// The region is declared **once per effect** and shared by every `test fn` that
+/// names it (P2.6): the mock's layout + code are identical across tests, so the
+/// handle carries one symbol. Freshness comes from re-init, not per-test symbols
+/// — tests run sequentially (one thread, `main` calls `ck_rt_run_test` in turn,
+/// each with a fresh arena), and each test's behavior re-inits the region from
+/// these initializers at its own entry, so the shared handle always addresses the
+/// currently-running test's fresh region (`docs/effects.md` "state is fresh per
+/// test invocation").
 pub(super) fn build_region(
     module: &mut ObjectModule,
     pointer: Type,
@@ -372,7 +388,9 @@ fn list_elem(
 }
 
 /// Declare the per-effect global base-pointer handle `ck_mock_state_<key>`: a
-/// writable, zero-initialized pointer-sized `Linkage::Local` data symbol.
+/// writable, zero-initialized pointer-sized `Linkage::Local` data symbol. One
+/// symbol per effect (declared once, shared by every test that mocks it, P2.6);
+/// each test re-inits it with a fresh region at its own sequential entry.
 fn declare_handle(
     module: &mut ObjectModule,
     pointer: Type,

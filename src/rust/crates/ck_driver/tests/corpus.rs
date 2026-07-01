@@ -528,6 +528,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // (a bundled mock mutates a `List` state field via `.append` from empty +
     // executes a `seed fn` that clears it before the body, read back via `b.xs[i]`).
     "mock_mutate",
+    // `mock_two_tests_run::two_tests_sharing_an_effect_run_with_isolated_state` —
+    // the P2.6 shared-emission gate: TWO `test fn`s share a user fn + a mock op +
+    // the effect region (no duplicate `ck_user_fn_*` / `ck_mock_state_*` symbol)
+    // and each sees its OWN fresh mock state (a bleed flips one `xs[0]` assert).
+    "mock_two_tests",
+    // `greeter_two_tests_run::two_log_tests_share_greet_and_run_isolated` — the
+    // exact user scenario: the greeter with TWO `Log` `test fn`s, both calling the
+    // shared `greet` → `Log::info` (mutating the mock's `List<LogLine>`); both
+    // compile into one object and each reads back its OWN captured line at index 0.
+    "greeter_two_tests",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
