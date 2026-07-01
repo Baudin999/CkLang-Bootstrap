@@ -61,18 +61,27 @@ fn route_pairs_its_two_headers_and_loads_three_modules() {
 
 #[test]
 fn todo_loads_its_three_modules() {
-    expect("todo", ["Main", "Todo", "TodoSqlite"]);
+    // The actor-native store: domain (`Todo`), store + `Cmd` (`Tasks`), entry
+    // (`Main`).
+    expect("todo", ["Main", "Tasks", "Todo"]);
+}
+
+#[test]
+fn todo_effect_loads_its_four_modules() {
+    // The same store behind a capability: domain (`Todo`), the `TaskStore` effect
+    // (`Store`), the in-memory provider (`TodoMem`), the app (`Main`).
+    expect("todo_effect", ["Main", "Store", "Todo", "TodoMem"]);
 }
 
 #[test]
 fn apps_do_not_bleed_into_each_other() {
     // Loaded independently, `greeter`'s closure contains only its own module —
-    // none of `route`'s (`Parser`) or `todo`'s (`TodoSqlite`).
+    // none of `route`'s (`Parser`) or `todo`'s (`Tasks`).
     let greeter = load_project(&DiskFs::new(), &corpus_dir().join("greeter"), None);
     let names = module_set(&greeter);
     assert!(names.contains("Main"));
     assert!(
-        !names.contains("Parser") && !names.contains("TodoSqlite"),
+        !names.contains("Parser") && !names.contains("Tasks"),
         "no cross-app bleed: {names:?}"
     );
 }
@@ -95,7 +104,7 @@ fn stdlib_injects_into_a_corpus_apps_closure() {
     let names = module_set(&loaded);
     // The app's own modules…
     assert!(
-        names.contains("Main") && names.contains("Todo") && names.contains("TodoSqlite"),
+        names.contains("Main") && names.contains("Todo") && names.contains("Tasks"),
         "the app's modules are present: {names:?}",
     );
     // …alongside the injected floor.
