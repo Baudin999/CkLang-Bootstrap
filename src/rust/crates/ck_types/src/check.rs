@@ -383,6 +383,7 @@ impl Walker<'_> {
                 )
             }
             ExprKind::List { elements } => self.synth_list_at(elements, expr.span),
+            &ExprKind::Index { receiver, index } => self.synth_index_at(receiver, index),
             // TY6: record construction and `with` (override / projection). The
             // operand-shape routing and the construction diagnostics live in
             // `construct`, keeping this file under the R3 cap. `*ty` copies the

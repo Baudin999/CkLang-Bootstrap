@@ -80,4 +80,25 @@ impl Walker<'_> {
             self.diagnostics,
         )
     }
+
+    /// Synthesize a `receiver[index]` index-read (slice P2.4). Both operands are
+    /// walked first (totality: the side-table records a type for each), then the
+    /// read's type is the receiver's **element type** — the first non-value
+    /// argument of a bounded collection's `Nominal` type (`List<Elem, N>`'s
+    /// `Elem`). A receiver whose type is not a type-argument-carrying nominal
+    /// (the checker fail-soft path, or a not-yet-modelled receiver) yields
+    /// [`Ty::Unknown`], exactly as an unsupported form does. Bounds-checking and
+    /// the "not indexable" diagnostic are later slices — the run path is
+    /// resolve-only today.
+    pub(crate) fn synth_index_at(&mut self, receiver: ExprId, index: ExprId) -> Ty {
+        let recv = self.synth(receiver);
+        let _index_ty = self.synth(index);
+        if let Ty::Nominal { args, .. } = recv {
+            return args
+                .into_iter()
+                .find(|a| !matches!(a, Ty::Value { .. }))
+                .unwrap_or(Ty::Unknown);
+        }
+        Ty::Unknown
+    }
 }

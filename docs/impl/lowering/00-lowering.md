@@ -31,6 +31,28 @@ arena), mirroring `ck_hir`'s expression shapes for the current front-end frame:
     value. Emit lives in `ck_lower::codegen::record` (build into a stack slot
     reached by a base pointer, arena-placeable later; project by loading at the
     field's offset).
+  - `List { elements: Vec<ExprId> }` / `Index { receiver, index }` (slice
+    **P2.4**): list-literal construction + index-read. Same static-frame law as
+    a record — the element **stride** is the element type's width (`Int` 8,
+    `String` 16, variant 8, record = sum-of-fields, all via `record::value_width`
+    / `record::store_value_at`), elements stored contiguously. The list value is
+    the **growable arena-backed interim** `(ptr, len, cap)` with `len = cap =
+    count` (`docs/impl/memory-model/arenas.md`): the element buffer is
+    `ck_rt_alloc`'d in the actor arena and reclaimed wholesale — no header on the
+    element data, no GC, no per-object free. Because the run path is resolve-only
+    there is no static `N` to size a `List<T, N>` slot, so this is a deliberate
+    interim (mirrors the S2 host-alloc `String +`); the static-N bounded slot
+    lands with run-path type-checking + full M1. Emit lives in
+    `ck_lower::codegen::list`: construction allocates `count * stride` and stores
+    each element (records lay out in place via `store_value_at`); an index-read
+    loads at `buffer + index * stride`. Only the buffer pointer + the
+    statically-known `count` are materialized this slice (a list literal is only
+    ever the inline receiver of an index-read — never bound / passed / stored;
+    `let` is R2), so the `(ptr, len, cap)` header is not spilled to registers or
+    memory yet. `xs[0].field` works: `record::emit_field_values` accepts an
+    `Index` receiver, projecting the indexed record element's field off its base
+    pointer. In-bounds only — a designed `Panic::raise(IndexOutOfBounds)` is R5;
+    out-of-bounds is undefined for now.
 - `Stmt { kind: StmtKind, span: Span }` with `StmtKind`: `Let`, `Expr`,
   `Return`, `Unsupported` (the HIR's raise-handling `catch` lowers to
   `Unsupported` for now).

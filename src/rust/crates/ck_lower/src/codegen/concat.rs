@@ -101,6 +101,12 @@ pub(crate) fn emit_arg(
         ExprKind::FieldAccess { .. } => {
             super::record::emit_field_values(fb, module, inputs, locals, id, out)
         }
+        // An index-read (P2.4): its element value(s) push straight onto the
+        // argument list — a scalar element one `i64`, a `String` element the
+        // `(ptr, len)` pair — so `xs[i]` flows into an effect op or a record.
+        ExprKind::Index { .. } => {
+            super::list::emit_index_values(fb, module, inputs, locals, id, out)
+        }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }
@@ -173,7 +179,7 @@ fn emit_concat(
 /// Import and call the floor's [`ALLOC_SYMBOL`] (`*mut u8 ck_rt_alloc(usize)`),
 /// returning the allocated block's pointer. Re-declaring the same import with the
 /// same signature is idempotent in the object module (it returns the existing id).
-fn emit_alloc(
+pub(super) fn emit_alloc(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     pointer: Type,

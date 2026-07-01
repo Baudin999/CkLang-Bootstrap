@@ -1,0 +1,151 @@
+//! List construction + index-read lowering (slice P2.4).
+//!
+//! A bootstrap list is a **growable arena-backed interim** (`docs/impl/memory-model/arenas.md`):
+//! the run path is resolve-only, so there is no static `N` to size a
+//! `List<T, N>` slot yet. The element buffer is allocated in the actor arena via
+//! `ck_rt_alloc` and reclaimed **wholesale** with the arena — no header, no GC,
+//! no per-object free. Conceptually the list value is a small `(ptr, len, cap)`
+//! header with `len = cap = count`; because a list literal is only ever the
+//! inline receiver of an index-read this slice (it is never bound, passed, or
+//! stored — `let` is R2), codegen materializes only the buffer pointer and the
+//! statically-known `count`, deferring the full header to the bound-value /
+//! collection-method slices. The static-N bounded slot lands with run-path
+//! type-checking.
+//!
+//! - **Construction** `[a, b, c]` — the element **stride** is the element type's
+//!   width (the same static-frame law as a record field: `Int` 8, `String` 16,
+//!   variant 8, record = sum-of-fields), read manifestly from the elements;
+//!   allocate `count * stride`, store each element at `i * stride`
+//!   ([`emit_list_buffer`]).
+//! - **Index-read** `xs[i]` — load the element at `buffer + i * stride`:
+//!   [`emit_index_values`] loads a scalar / `String` element's word(s), and
+//!   [`emit_index_addr`] returns a record element's base pointer so
+//!   `xs[0].field` projects the indexed record's field. In-bounds only; a
+//!   designed `Panic::raise(IndexOutOfBounds)` is R5.
+
+use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, types};
+use cranelift_frontend::FunctionBuilder;
+use cranelift_object::ObjectModule;
+
+use crate::floor_ir::{ExprId, ExprKind};
+
+use super::concat::emit_alloc;
+use super::record::{
+    FieldRepr, emit_scalar_value, store_value_at, value_repr, value_width, word_offset,
+};
+use super::{CodegenError, LocalSlots, UnitMainBody};
+
+/// The element stride of a list literal in bytes — the element type's width
+/// ([`value_width`]), read from the first element (all elements share a type, so
+/// the first fixes the stride). An empty list has no elements and no stride.
+fn element_stride(
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    elements: &[ExprId],
+) -> Result<u32, CodegenError> {
+    match elements.first() {
+        Some(&first) => value_width(inputs, locals, first),
+        None => Ok(0),
+    }
+}
+
+/// The element representation of a list literal — the first element's
+/// [`FieldRepr`] (`Int` / `String` / variant), driving the index-read load. A
+/// record element has no scalar `FieldRepr`; it projects through
+/// [`emit_index_addr`] instead, so this path is scalar / `String` only.
+fn element_repr(
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    list_id: ExprId,
+) -> Result<FieldRepr, CodegenError> {
+    let node = inputs.body.expr(list_id);
+    let ExprKind::List { elements } = &node.kind else {
+        return Err(CodegenError::Unsupported(node.span));
+    };
+    let first = elements
+        .first()
+        .ok_or(CodegenError::Unsupported(node.span))?;
+    value_repr(inputs, locals, *first)
+}
+
+/// Build a list literal's element buffer in the actor arena, returning
+/// `(buffer_base, stride)`. Allocate `count * stride` via `ck_rt_alloc` (min 1
+/// byte for an empty list — a valid, addressable slot), then store each element
+/// at `i * stride` through the shared static-frame writer [`store_value_at`] (so
+/// a record element lays out contiguously in place).
+fn emit_list_buffer(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    list_id: ExprId,
+) -> Result<(Value, u32), CodegenError> {
+    let node = inputs.body.expr(list_id);
+    let ExprKind::List { elements } = &node.kind else {
+        return Err(CodegenError::Unsupported(node.span));
+    };
+    let stride = element_stride(inputs, locals, elements)?;
+    let count = u32::try_from(elements.len()).unwrap_or(u32::MAX);
+    let total = stride.saturating_mul(count).max(1);
+    let size = fb.ins().iconst(inputs.pointer, i64::from(total));
+    let base = emit_alloc(fb, module, inputs.pointer, size)?;
+    for (i, &element) in elements.iter().enumerate() {
+        let index = u32::try_from(i).unwrap_or(u32::MAX);
+        let offset = word_offset(index.saturating_mul(stride));
+        store_value_at(fb, module, inputs, locals, element, base, offset)?;
+    }
+    Ok((base, stride))
+}
+
+/// The element address of an index-read `xs[i]`, returning `(elem_ptr, stride)`:
+/// build the receiver list's buffer, then compute `buffer + i * stride`. The
+/// index is a scalar `i64` ([`emit_scalar_value`]). Used both to load a scalar
+/// element and as the base pointer of an indexed record element (`xs[0].field`).
+pub(super) fn emit_index_addr(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    index_id: ExprId,
+) -> Result<(Value, u32), CodegenError> {
+    let node = inputs.body.expr(index_id);
+    let ExprKind::Index { receiver, index } = &node.kind else {
+        return Err(CodegenError::Unsupported(node.span));
+    };
+    let (base, stride) = emit_list_buffer(fb, module, inputs, locals, *receiver)?;
+    let idx = emit_scalar_value(fb, module, inputs, locals, *index)?;
+    let stride_val = fb.ins().iconst(types::I64, i64::from(stride));
+    let byte_offset = fb.ins().imul(idx, stride_val);
+    let elem = fb.ins().iadd(base, byte_offset);
+    Ok((elem, stride))
+}
+
+/// Load the value(s) of a scalar / `String` index-read `xs[i]` into `out`: an
+/// `Int` / variant element is one `i64`, a `String` element the `(ptr, len)`
+/// pair. The element repr comes from the receiver list's first element (manifest
+/// typing — no inference). A record element is read as a base pointer through
+/// [`emit_index_addr`] instead (field projection), so it never reaches here.
+pub(super) fn emit_index_values(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    index_id: ExprId,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    let node = inputs.body.expr(index_id);
+    let ExprKind::Index { receiver, .. } = &node.kind else {
+        return Err(CodegenError::Unsupported(node.span));
+    };
+    let repr = element_repr(inputs, locals, *receiver)?;
+    let (elem, _stride) = emit_index_addr(fb, module, inputs, locals, index_id)?;
+    let mut offset: u32 = 0;
+    for ty in repr.value_types(inputs.pointer) {
+        out.push(
+            fb.ins()
+                .load(ty, MemFlags::trusted(), elem, word_offset(offset)),
+        );
+        offset += ty.bytes();
+    }
+    Ok(())
+}

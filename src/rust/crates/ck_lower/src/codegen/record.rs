@@ -54,7 +54,7 @@ const STRING_WORDS: usize = 2;
 /// `String` is the `(ptr, len)` pair (two pointer-width words), matching a
 /// `String` argument's `emit_arg` materialization.
 #[derive(Clone, Copy)]
-enum FieldRepr {
+pub(super) enum FieldRepr {
     Int,
     Str,
     /// A bare-variant field (`level: Color`): its discriminant **tag**, one
@@ -68,7 +68,7 @@ impl FieldRepr {
     /// byte widths sum to the field's size, so the layout advances by iterating
     /// them (no separate size table). An `Int` and a bare `Variant` are each one
     /// `i64`; a `String` is the `(ptr, len)` pair.
-    fn value_types(self, pointer: Type) -> Vec<Type> {
+    pub(super) fn value_types(self, pointer: Type) -> Vec<Type> {
         match self {
             Self::Int | Self::Variant => vec![types::I64],
             Self::Str => vec![pointer, pointer],
@@ -91,7 +91,7 @@ struct FieldPlan {
 /// literal or `String` concatenation (`+` in value position, per `emit_arg`) is
 /// the pair; a reference to a local takes the local's word count. Any other form
 /// is outside this slice's field frame.
-fn value_repr(
+pub(super) fn value_repr(
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     id: ExprId,
@@ -163,7 +163,7 @@ fn plan_fields(
 /// (their size composes from field bounds — `arenas.md`), so a real offset
 /// always fits `i32`; the saturating fallback mirrors the `TYPE::MAX` idiom the
 /// sibling `strings` / `concat` / `user_fn` size conversions use.
-fn word_offset(cursor: u32) -> i32 {
+pub(super) fn word_offset(cursor: u32) -> i32 {
     i32::try_from(cursor).unwrap_or(i32::MAX)
 }
 
@@ -189,16 +189,87 @@ pub(super) fn emit_record_addr(
     let data = StackSlotData::new(StackSlotKind::ExplicitSlot, slot_bytes, FIELD_ALIGN_SHIFT);
     let slot = fb.create_sized_stack_slot(data);
     let base = fb.ins().stack_addr(inputs.pointer, slot, word_offset(0));
-    for field in &plan {
-        let mut values = Vec::new();
-        emit_arg(fb, module, inputs, locals, field.value, &mut values)?;
-        let mut offset = field.offset;
-        for value in values {
-            fb.ins().store(MemFlags::trusted(), value, base, offset);
-            offset += word_offset(fb.func.dfg.value_type(value).bytes());
-        }
-    }
+    store_fields_at(fb, module, inputs, locals, &plan, base, 0)?;
     Ok(base)
+}
+
+/// Store one value's word(s) into a base pointer at `base_offset` — the write
+/// half of the static frame layout, shared by record construction and list
+/// element storage (P2.4). A **record** value stores its own fields at their
+/// sub-offsets (nested contiguous layout); every other value form materializes
+/// its Cranelift word list via [`emit_arg`] and stores them consecutively (an
+/// `Int` one `i64`, a `String` the `(ptr, len)` pair, a variant its tag word).
+/// The destination is reached only through `(base, base_offset)`, so the same
+/// code writes a stack slot, an arena record, or an arena list element buffer.
+pub(super) fn store_value_at(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    id: ExprId,
+    base: Value,
+    base_offset: i32,
+) -> Result<(), CodegenError> {
+    if let ExprKind::Record { fields } = &inputs.body.expr(id).kind {
+        let (plan, _size) = plan_fields(inputs, locals, fields, inputs.pointer)?;
+        return store_fields_at(fb, module, inputs, locals, &plan, base, base_offset);
+    }
+    let mut values = Vec::new();
+    emit_arg(fb, module, inputs, locals, id, &mut values)?;
+    let mut offset = base_offset;
+    for value in values {
+        fb.ins().store(MemFlags::trusted(), value, base, offset);
+        offset += word_offset(fb.func.dfg.value_type(value).bytes());
+    }
+    Ok(())
+}
+
+/// Store every field of a planned record into `base` at `base_offset + f.offset`
+/// (each field recursing through [`store_value_at`], so a nested record lays out
+/// contiguously). Shared by [`emit_record_addr`] and [`store_value_at`]'s record
+/// arm.
+fn store_fields_at(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    plan: &[FieldPlan],
+    base: Value,
+    base_offset: i32,
+) -> Result<(), CodegenError> {
+    for field in plan {
+        store_value_at(
+            fb,
+            module,
+            inputs,
+            locals,
+            field.value,
+            base,
+            base_offset + field.offset,
+        )?;
+    }
+    Ok(())
+}
+
+/// The byte width of one value in the static frame layout — a record is the sum
+/// of its fields (via [`plan_fields`]), every other form the sum of its
+/// representation's word widths (`Int` 8, `String` 16, variant 8). This is the
+/// list **element stride** (P2.4) and the record field size, one law.
+pub(super) fn value_width(
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    id: ExprId,
+) -> Result<u32, CodegenError> {
+    if let ExprKind::Record { fields } = &inputs.body.expr(id).kind {
+        let (_plan, size) = plan_fields(inputs, locals, fields, inputs.pointer)?;
+        return Ok(size);
+    }
+    let repr = value_repr(inputs, locals, id)?;
+    Ok(repr
+        .value_types(inputs.pointer)
+        .iter()
+        .map(|ty| ty.bytes())
+        .sum())
 }
 
 /// Project a record field, appending its value(s) to `out`: build the receiver
@@ -222,11 +293,8 @@ pub(super) fn emit_field_values(
     else {
         return Err(CodegenError::Unsupported(node.span));
     };
-    let base = emit_record_addr(fb, module, inputs, locals, *receiver)?;
-    let receiver_node = inputs.body.expr(*receiver);
-    let ExprKind::Record { fields } = &receiver_node.kind else {
-        return Err(CodegenError::Unsupported(receiver_node.span));
-    };
+    let base = emit_receiver_addr(fb, module, inputs, locals, *receiver)?;
+    let fields = receiver_record_fields(inputs, *receiver)?;
     let (plan, _size) = plan_fields(inputs, locals, fields, inputs.pointer)?;
     let field = plan
         .iter()
@@ -238,6 +306,62 @@ pub(super) fn emit_field_values(
         offset += word_offset(ty.bytes());
     }
     Ok(())
+}
+
+/// The base pointer of a field-projection receiver's record frame. A **record**
+/// construction places its frame and returns its base ([`emit_record_addr`]); an
+/// **index-read into a list of records** returns the indexed element's base
+/// pointer (P2.4 — so `xs[0].field` projects the field of the indexed element).
+/// Any other receiver is outside this slice's frame (`let`-bound receivers are
+/// R2).
+fn emit_receiver_addr(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    receiver: ExprId,
+) -> Result<Value, CodegenError> {
+    let node = inputs.body.expr(receiver);
+    if let ExprKind::Record { .. } = &node.kind {
+        return emit_record_addr(fb, module, inputs, locals, receiver);
+    }
+    if let ExprKind::Index { .. } = &node.kind {
+        return super::list::emit_index_addr(fb, module, inputs, locals, receiver)
+            .map(|(base, _stride)| base);
+    }
+    Err(CodegenError::Unsupported(node.span))
+}
+
+/// The record fields that describe a field-projection receiver's layout: a
+/// record construction's own fields, or — for an index-read into a list of
+/// records — the list's first element's fields (every element shares one layout,
+/// so the first fixes the offsets). Borrows the body arena for the returned
+/// slice's lifetime.
+fn receiver_record_fields<'a>(
+    inputs: &UnitMainBody<'a>,
+    receiver: ExprId,
+) -> Result<&'a [FieldInit], CodegenError> {
+    let node = inputs.body.expr(receiver);
+    if let ExprKind::Record { fields } = &node.kind {
+        return Ok(fields);
+    }
+    // An index-read into a list of records: every element shares one layout, so
+    // the list's first element's fields fix the offsets.
+    let ExprKind::Index { receiver: list, .. } = &node.kind else {
+        return Err(CodegenError::Unsupported(node.span));
+    };
+    let list_node = inputs.body.expr(*list);
+    let ExprKind::List { elements } = &list_node.kind else {
+        return Err(CodegenError::Unsupported(list_node.span));
+    };
+    let first = elements
+        .first()
+        .ok_or(CodegenError::Unsupported(list_node.span))?;
+    let elem_node = inputs.body.expr(*first);
+    let ExprKind::Record { fields } = &elem_node.kind else {
+        return Err(CodegenError::Unsupported(elem_node.span));
+    };
+    Ok(fields)
 }
 
 /// Emit one **scalar** value with full codegen context — the value form an
@@ -257,6 +381,14 @@ pub(super) fn emit_scalar_value(
     if let ExprKind::FieldAccess { .. } = &node.kind {
         let mut values = Vec::new();
         emit_field_values(fb, module, inputs, locals, id, &mut values)?;
+        return single_value(&values, node.span);
+    }
+    // An index-read `xs[i]` of a scalar element (`Int` / variant) is one `i64`,
+    // so it is a scalar `Assert::equal` operand (P2.4). A `String`-element read
+    // is two words — not a scalar operand this slice (`String ==` is P2.5).
+    if let ExprKind::Index { .. } = &node.kind {
+        let mut values = Vec::new();
+        super::list::emit_index_values(fb, module, inputs, locals, id, &mut values)?;
         return single_value(&values, node.span);
     }
     // A bare-variant reference (`Color::Red`) is its integer tag — a single

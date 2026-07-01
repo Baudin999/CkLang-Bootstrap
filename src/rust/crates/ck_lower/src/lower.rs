@@ -96,6 +96,16 @@ impl Lowering<'_> {
                 receiver: self.lower_expr(*receiver),
                 field_name: *field_name,
             },
+            // List construction / index-read (P2.4). Near-identity: the element
+            // stride + arena buffer are codegen decisions, so lowering only
+            // preserves the element / operand shape.
+            hir::ExprKind::List { elements } => ExprKind::List {
+                elements: elements.iter().map(|e| self.lower_expr(*e)).collect(),
+            },
+            hir::ExprKind::Index { receiver, index } => ExprKind::Index {
+                receiver: self.lower_expr(*receiver),
+                index: self.lower_expr(*index),
+            },
             // Out of this slice's frame — lowered to a single spanned placeholder
             // (the desugaring lands in a later slice). The whole subtree is
             // dropped: the placeholder is a leaf, mirroring the HIR's own

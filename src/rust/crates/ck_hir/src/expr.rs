@@ -207,6 +207,17 @@ pub enum ExprKind {
         /// The element expressions, in source order.
         elements: Vec<ExprId>,
     },
+    /// `receiver[index]` — a postfix index-read (slice P2.4). Carries the
+    /// receiver (the indexed collection) and the index expression; *which*
+    /// collection type it reads and whether the index is in bounds are the
+    /// type stage's / runtime's job, not the resolver's. Chained access
+    /// (`xs[0][1]`) nests: the inner `Index` is this node's `receiver`.
+    Index {
+        /// The indexed receiver expression (`xs` in `xs[i]`).
+        receiver: ExprId,
+        /// The index expression (`i` in `xs[i]`).
+        index: ExprId,
+    },
     /// A `{ … }` block: zero or more statements then an optional trailing
     /// expression — the block's value (its absence makes the block `Unit`).
     Block {

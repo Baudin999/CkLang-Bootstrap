@@ -510,6 +510,9 @@ const RUNTIME_TESTED: &[&str] = &[
     // `variants_run::bare_variants_compare_by_tag_under_ckc_test` — the P2.3 gate
     // (bare-variant construction + equality + variant record field via `ckc test`).
     "variants",
+    // `lists_run::list_index_reads_pass_under_ckc_test` — the P2.4 gate (list-literal
+    // construction + index-read, incl. `xs[0].field` on a list of records, via `ckc test`).
+    "lists",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

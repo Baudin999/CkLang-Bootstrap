@@ -38,6 +38,7 @@ use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, 
 
 mod assert;
 mod concat;
+mod list;
 mod record;
 mod resolution;
 mod strings;

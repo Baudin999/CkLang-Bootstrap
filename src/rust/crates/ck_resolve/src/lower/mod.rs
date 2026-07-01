@@ -93,6 +93,7 @@ impl Lowering<'_> {
             SyntaxKind::BinaryExpr => self.lower_binary(node, span),
             SyntaxKind::UnaryExpr => self.lower_unary(node, span),
             SyntaxKind::ListExpr => self.lower_list(node, span),
+            SyntaxKind::IndexExpr => self.lower_index(node, span),
             SyntaxKind::RecordExpr => self.lower_record(node, span),
             SyntaxKind::WithExpr => self.lower_with(node, span),
             SyntaxKind::TypeTestExpr => self.lower_type_test(node, span),
@@ -204,6 +205,26 @@ impl Lowering<'_> {
             None => Vec::new(),
         };
         self.builder.alloc(ExprKind::List { elements }, span)
+    }
+
+    /// Lower a postfix `receiver[index]` (`IndexExpr`) to [`ExprKind::Index`].
+    /// The node holds exactly two child expressions — the receiver then the
+    /// index (the brackets are trivia the CST filters out) — each lowered
+    /// recursively. A malformed access missing either child (parser-recovered
+    /// `xs[]` / a dangling `[`) keeps the tree total with a spanned
+    /// `Unsupported` in the empty slot, mirroring the record / with lowerings.
+    fn lower_index(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let mut children = child_nodes(node);
+        let receiver = match children.next() {
+            Some(r) => self.lower_expr(r),
+            None => self.builder.alloc(ExprKind::Unsupported, span),
+        };
+        let index = match children.next() {
+            Some(i) => self.lower_expr(i),
+            None => self.builder.alloc(ExprKind::Unsupported, span),
+        };
+        self.builder
+            .alloc(ExprKind::Index { receiver, index }, span)
     }
 
     /// Lower a `RecordExpr` to [`ExprKind::Record`]. The head [`PathExpr`]

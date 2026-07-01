@@ -95,6 +95,28 @@ pub enum ExprKind {
         /// The projected field's interned name (`f` in `r.f`).
         field_name: Symbol,
     },
+    /// A `[e, …]` list-literal construction (slice P2.4), elements in source
+    /// order. The head type is **not** carried: the element **stride** is the
+    /// element type's width, computed from the elements' representations —
+    /// exactly as [`Record`](ExprKind::Record) computes field widths — and the
+    /// buffer is arena-allocated (`ck_rt_alloc`). This is the *growable*
+    /// interim list value `(ptr, len, cap)` with `len = cap = count`, reclaimed
+    /// wholesale with the actor arena (`docs/impl/memory-model/arenas.md`); the
+    /// static-N bounded slot lands with run-path type-checking.
+    List {
+        /// The element initializers, in source order.
+        elements: Vec<ExprId>,
+    },
+    /// `receiver[index]` — an index-read (slice P2.4). Loads the element at
+    /// `buffer_base + index * stride` from the receiver list's arena buffer.
+    /// In-bounds only this slice (a designed `Panic::raise(IndexOutOfBounds)` is
+    /// R5); out-of-bounds is undefined for now.
+    Index {
+        /// The indexed receiver expression (`xs` in `xs[i]`).
+        receiver: ExprId,
+        /// The index expression (`i` in `xs[i]`).
+        index: ExprId,
+    },
     /// A `{ … }` block: zero or more statements then an optional trailing
     /// (value) expression.
     Block {
