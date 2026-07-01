@@ -204,10 +204,13 @@ fn lower_one_test<'a>(
         signatures,
     };
     let user_fns = collect_user_fns(&floor, &cx, interner)?;
+    // The test path routes effects through the interface mock (E2), never the
+    // production `config.{env}.ck` tie-break — so DI runs with an empty config.
     let dispatch = resolve_dispatch(
         &floor,
         &user_fns,
         &analysis.providers,
+        &crate::config::EnvConfig::default(),
         interner,
         &name,
         analysis.asserts,

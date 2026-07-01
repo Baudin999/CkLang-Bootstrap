@@ -6,11 +6,13 @@
 //! `ck_resolve`).
 
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, Symbol};
+use ck_hir::{FnId, Interner, Symbol};
 use ck_lower::codegen::{AssertOps, OpDispatch};
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{ProviderEntry, ProviderTable};
 use ck_span::Span;
+
+use crate::config::EnvConfig;
 
 /// Build the **compile-time DI** dispatch across a set of bodies: every interface
 /// effect operation any of them calls (`Log::info` → [`Resolution::Op`]) bound to
@@ -19,14 +21,18 @@ use ck_span::Span;
 /// the entry body and a user-fn body resolves — and is diagnosed — a single time.
 ///
 /// For each op, tree-search the C2 provider table for its parent effect:
-/// - **exactly one** provider implementing the op → use its `FnId`;
+/// - **exactly one** provider implementing the op → use its `FnId` (config is
+///   never consulted — a sole implementation is never a tie to break);
 /// - **zero** (or a sole provider not implementing the op) → **E0503**;
-/// - **two or more** → **E0504** (config tie-break is not implemented yet).
+/// - **two or more** → consult the active environment's `config` (**E1**): the
+///   binding `Effect <- Provider` picks one candidate; an absent / silent config
+///   is **E0504**, and a config naming a non-candidate provider is **E0505**.
 ///
 /// Returns the `OpId → FnId` map (cleanly-resolved ops only) and any diagnostics.
 pub(crate) fn build_op_dispatch(
     bodies: &[&floor_ir::Body],
     providers: &ProviderTable,
+    config: &EnvConfig,
     interner: &Interner,
     asserts: AssertOps,
 ) -> (OpDispatch, Vec<Diagnostic>) {
@@ -60,13 +66,17 @@ pub(crate) fn build_op_dispatch(
                         diagnostics.push(no_provider(effect_name, op_name, expr.span, interner));
                     }
                 },
-                many => diagnostics.push(ambiguous_providers(
+                many => match resolve_via_config(
+                    config,
                     effect_name,
                     op_name,
                     many,
                     expr.span,
                     interner,
-                )),
+                ) {
+                    Ok(fn_id) => dispatch.insert(op_id, fn_id),
+                    Err(diag) => diagnostics.push(diag),
+                },
             }
         }
     }
@@ -96,31 +106,225 @@ fn no_provider(effect: &str, op: Symbol, span: Span, interner: &Interner) -> Dia
     )
 }
 
-/// Build **E0504**: an interface op whose effect has two-or-more providers. Per
-/// the locked algorithm a tie is broken only by the environment's config, and
-/// config-based selection is not implemented yet, so an ambiguous interface call
-/// is a resolution error for now — name a concrete provider directly instead.
-fn ambiguous_providers(
+/// Break a **two-or-more-provider** tie by consulting the active environment's
+/// resolution config (**E1**, the locked `project_provider_binding_config`
+/// algorithm). The `config { Effect <- Provider }` binding must name one of the
+/// effect's candidate providers:
+/// - config binds the effect to a candidate implementing the op → use its `FnId`;
+/// - config absent, or present but silent on this effect → **E0504**;
+/// - config binds the effect to a **non-candidate** provider (unknown, or one
+///   that does not provide this effect / this op) → **E0505**.
+fn resolve_via_config(
+    config: &EnvConfig,
     effect: &str,
     op: Symbol,
     candidates: &[ProviderEntry],
     span: Span,
     interner: &Interner,
+) -> Result<FnId, Diagnostic> {
+    let Some(selected) = config.provider_for(effect) else {
+        return Err(ambiguous_providers(
+            effect,
+            op,
+            candidates,
+            config.is_present(),
+            span,
+            interner,
+        ));
+    };
+    let Some(entry) = candidates
+        .iter()
+        .find(|p| interner.resolve(p.name) == selected)
+    else {
+        return Err(config_selects_non_candidate(
+            effect, op, selected, candidates, span, interner,
+        ));
+    };
+    entry.op(op).ok_or_else(|| {
+        config_selects_non_candidate(effect, op, selected, candidates, span, interner)
+    })
+}
+
+/// Build **E0504**: an interface op whose effect has two-or-more providers, and
+/// the active environment's config did not resolve the tie — either no
+/// `config.{env}.ck` exists (`config_present == false`) or it exists but binds no
+/// provider for this effect. The fix is a `config { Effect <- Provider }` line
+/// (or naming a concrete provider at the call site).
+fn ambiguous_providers(
+    effect: &str,
+    op: Symbol,
+    candidates: &[ProviderEntry],
+    config_present: bool,
+    span: Span,
+    interner: &Interner,
 ) -> Diagnostic {
     let op = interner.resolve(op);
-    let names = candidates
-        .iter()
-        .map(|p| interner.resolve(p.name))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let names = candidate_names(candidates, interner);
+    let cause = if config_present {
+        "the active environment's config binds no provider for it"
+    } else {
+        "no `config.{env}.ck` selects one for this environment"
+    };
     Diagnostic::error(
         "E0504",
         format!(
             "effect `{effect}` has multiple providers ({names}) — calling the \
-             interface `{effect}::{op}` is ambiguous; config-based provider \
-             selection is not implemented yet, so name a concrete provider \
-             directly (e.g. one of: {names})"
+             interface `{effect}::{op}` is ambiguous and {cause}; add a \
+             `config {{ {effect} <- <provider> }}` binding (one of: {names}), or \
+             name a concrete provider directly at the call site"
         ),
         span,
     )
+}
+
+/// Build **E0505**: the active environment's config selects a provider for
+/// `effect` that is not among its candidates — the named provider is unknown, or
+/// does not `provide` this effect (or this operation). The binding cannot resolve
+/// the tie, so it is a clear config error rather than a silent fallback.
+fn config_selects_non_candidate(
+    effect: &str,
+    op: Symbol,
+    selected: &str,
+    candidates: &[ProviderEntry],
+    span: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    let op = interner.resolve(op);
+    let names = candidate_names(candidates, interner);
+    Diagnostic::error(
+        "E0505",
+        format!(
+            "config selects `{selected}` for effect `{effect}`, but `{selected}` \
+             does not provide `{effect}::{op}` — bind `{effect}` to one of its \
+             actual providers ({names})"
+        ),
+        span,
+    )
+}
+
+/// The candidate providers' names, comma-joined, for a resolution diagnostic.
+fn candidate_names(candidates: &[ProviderEntry], interner: &Interner) -> String {
+    candidates
+        .iter()
+        .map(|p| interner.resolve(p.name))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use ck_hir::{FnId, Interner, ModuleId, Symbol};
+    use ck_span::{BytePos, FileId, Span};
+
+    use super::*;
+
+    /// A dummy call-site span (the diagnostics carry it but the tests assert on
+    /// the code, not the location).
+    fn span() -> Span {
+        Span::new(FileId(0), BytePos(0), BytePos(0))
+    }
+
+    /// One provider named `name`, implementing operation `op` with `fn_id`. The
+    /// `module` handle is irrelevant to the tie-break (resolution matches by
+    /// name), so a fixed placeholder is used.
+    fn provider(interner: &mut Interner, name: &str, op: Symbol, fn_id: FnId) -> ProviderEntry {
+        let mut ops = HashMap::new();
+        ops.insert(op, fn_id);
+        ProviderEntry {
+            module: ModuleId(0),
+            name: interner.intern(name),
+            ops,
+        }
+    }
+
+    /// Config that names the **second** candidate (not the first in walk order)
+    /// resolves the tie to that provider's `fn` — proving the choice is
+    /// config-driven, not a positional "pick the first" fallback.
+    #[test]
+    fn config_selects_the_named_provider_not_the_first() {
+        let mut interner = Interner::new();
+        let op = interner.intern("info");
+        let candidates = [
+            provider(&mut interner, "StdoutLog", op, FnId(1)),
+            provider(&mut interner, "FileLog", op, FnId(2)),
+        ];
+        let config = EnvConfig::for_test(&[("Log", "FileLog")], true);
+
+        let resolved = resolve_via_config(&config, "Log", op, &candidates, span(), &interner)
+            .expect("config `Log <- FileLog` resolves the tie");
+        assert_eq!(resolved, FnId(2), "config `Log <- FileLog` picks FileLog");
+    }
+
+    /// No `config.{env}.ck` at all → the two-provider tie is unbroken: **E0504**,
+    /// never a silent pick.
+    #[test]
+    fn absent_config_is_e0504() {
+        let mut interner = Interner::new();
+        let op = interner.intern("info");
+        let candidates = [
+            provider(&mut interner, "StdoutLog", op, FnId(1)),
+            provider(&mut interner, "FileLog", op, FnId(2)),
+        ];
+        let config = EnvConfig::default();
+
+        let err = resolve_via_config(&config, "Log", op, &candidates, span(), &interner)
+            .expect_err("no config cannot break the tie");
+        assert_eq!(err.code, "E0504");
+    }
+
+    /// Config present but silent on this effect is also **E0504** — the binding
+    /// set does not resolve *this* tie.
+    #[test]
+    fn present_but_unbound_config_is_e0504() {
+        let mut interner = Interner::new();
+        let op = interner.intern("info");
+        let candidates = [
+            provider(&mut interner, "StdoutLog", op, FnId(1)),
+            provider(&mut interner, "FileLog", op, FnId(2)),
+        ];
+        let config = EnvConfig::for_test(&[("Sql", "PgClient")], true);
+
+        let err = resolve_via_config(&config, "Log", op, &candidates, span(), &interner)
+            .expect_err("a config that binds another effect cannot break this tie");
+        assert_eq!(err.code, "E0504");
+    }
+
+    /// Config naming a provider that is not a candidate (unknown, or one that does
+    /// not provide this effect) is a clear **E0505** — not a silent fallback to a
+    /// real candidate.
+    #[test]
+    fn config_naming_a_non_candidate_is_e0505() {
+        let mut interner = Interner::new();
+        let op = interner.intern("info");
+        let candidates = [
+            provider(&mut interner, "StdoutLog", op, FnId(1)),
+            provider(&mut interner, "FileLog", op, FnId(2)),
+        ];
+        let config = EnvConfig::for_test(&[("Log", "PgClient")], true);
+
+        let err = resolve_via_config(&config, "Log", op, &candidates, span(), &interner)
+            .expect_err("PgClient does not provide Log");
+        assert_eq!(err.code, "E0505");
+    }
+
+    /// Config naming a real candidate that does not implement the *called op* is
+    /// also **E0505** (the provider cannot service this call).
+    #[test]
+    fn config_provider_missing_the_op_is_e0505() {
+        let mut interner = Interner::new();
+        let info = interner.intern("info");
+        let warn = interner.intern("warn");
+        // FileLog implements only `warn`, not the called `info`.
+        let candidates = [
+            provider(&mut interner, "StdoutLog", info, FnId(1)),
+            provider(&mut interner, "FileLog", warn, FnId(2)),
+        ];
+        let config = EnvConfig::for_test(&[("Log", "FileLog")], true);
+
+        let err = resolve_via_config(&config, "Log", info, &candidates, span(), &interner)
+            .expect_err("FileLog does not implement info");
+        assert_eq!(err.code, "E0505");
+    }
 }

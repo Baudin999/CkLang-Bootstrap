@@ -95,7 +95,8 @@ runs:
 - Each expression statement is a **call to an effect/provider operation that
   bottoms out in an `= intrinsic`** (e.g. `Log::info(...)` → `StdoutLog::info`,
   or the concrete `StdoutLog::info(...)`), resolved via the provider table
-  (sole-impl) or a direct fn ref.
+  (sole-impl, or the `config.{env}.ck` tie-break for 2+ providers — E1) or a
+  direct fn ref.
 - **Arguments:** `String` and `Int` literals, **references to parameters**
   (a `Ref` to a body-local, slice S1), **and `String` `+` concatenation**
   (slice S2) — a `String` is the `(ptr,len)` pair, an `Int` one `i64`, and a
@@ -223,7 +224,7 @@ P2.3) · collection **mutation** / methods (`.append`/`map`/`len`; list literals
 + index-read land in P2.4) · using an effect
 call's **return value** · non-`String`/`Int` values · `return`/`catch`/`defer` ·
 `Panic::raise` · `send`/`receive` · multiple actors · supervision/restart ·
-config-based provider selection · effect ops other than the stdout leaf.
+effect ops other than the stdout leaf.
 
 **Also true today (important):**
 - **`ckc run` / `ckc test` type-check the closure (A1).** The run and test paths
@@ -236,9 +237,13 @@ config-based provider selection · effect ops other than the stdout leaf.
   check a non-`fn` slot yet (deferred to a TY2-actor-extension slice), so a type
   error *only* inside a spawn body (never reaching a `fn`) is still not caught;
   its transitive `fn` callees **are** checked.
-- **Provider resolution:** sole-impl only. `Log` resolves to `StdoutLog` because
-  it is the *only* `provides Log` in the stdlib. Two+ providers = error
-  (`config.{env}.ck`'s `Effect <- Provider` is **not consumed** yet).
+- **Provider resolution:** sole-impl **and** config-based multi-provider DI (E1).
+  A sole `provides Log` (`StdoutLog` in the stdlib) resolves with no config. When
+  an effect has **two+** providers in the closure, the driver consults the active
+  environment's `config.{env}.ck` (default env `dev`) — a `config { Effect <-
+  Provider }` binding breaks the tie; an absent/silent config is `E0504`, a
+  binding to a non-provider is `E0505`. (Sole-impl apps like greeter still resolve
+  without consulting config: greeter's `config.dev.ck` is present but unread.)
 - **`Log::info` writes the exact bytes, no trailing newline.**
 
 ---
@@ -306,6 +311,7 @@ sequences of string-printing effect calls.
 | _(this slice)_ | **P2.5** `String` `==` — byte-comparison equality between two `String` values (each a `(ptr, len)` pair, S2), so `Assert::equal` on strings works. **First compares lengths**, then `memcmp(lptr, rptr, len) == 0` (libc `memcmp`, imported like `concat`'s `memcpy` — static libc, **no new floor leaf, no new Floor IR node**); unequal lengths short-circuit `false`, empty strings compare equal without touching the pointers. The `==` is **dispatched by operand value form** (each operand flows through the shared `emit_arg` value frame — two words → `String` byte compare, one word → scalar `icmp eq`), so every String source is a valid operand: literal, param/local, `+` concat, projected record `String` field, indexed list `String` element. Codegen-only: `emit_eq` / `emit_string_eq` in `ck_lower::codegen::assert` (replacing the scalar-only `emit_equal`); `emit_memcmp` in `ck_lower::codegen::concat` beside `emit_memcpy`. Gate: `tests/corpus/string_eq` + `ck_driver/tests/string_eq_run.rs` (Docker) — `"hi" == "hi"` and `"Hi, " + "world" == "Hi, world"` pass, `"a" == "b"` fails non-fatally (both directions). **Also completed P2.4's missing `ck_types::synth_index_at`** — commit `6b2081e` shipped the `ExprKind::Index` call site without the method definition (the tree did not compile at HEAD); added it (walks both sub-exprs, types the read to the receiver's element type via `match_list::list_element_type`, now `pub(crate)`). Out of frame: String ordering (`<`/`>`/`Ord`), other String methods, value-position `String !=`. |
 | _(committed)_ | **P2.2** records — construction + field projection. An inline `R { f: e }` builds into a Cranelift stack slot as **static frame layout** (`arenas.md`: size = sum of field sizes, offsets = running byte sum in field order, `Int`=8 / `String`=16, no header/GC/free); `r.field` loads at the field's offset. Reached through a **base pointer** (`stack_addr`), so the layout is arena-placeable later (swap for `ck_rt_alloc`). New Floor IR nodes `Record`/`FieldAccess` (`ck_lower::floor_ir` + `lower.rs`), layout/emit in new `ck_lower::codegen::record` (`emit_record_addr`/`emit_field_values`/`emit_scalar_value`); `Assert::equal`/`emit_arg` thread a projected field through (`assert.rs`/`concat.rs` gained the `locals` context). Gate: `tests/corpus/record_fields` + `ck_driver/tests/record_fields_run.rs` (Docker) — two `Int` fields project at offsets 0/8, and a trailing `Int` reads back past a 16-byte `String` field. `String`-field **equality** is P2.5. |
 | _(this slice)_ | **A1** unify the compile pipeline — type-check the run/test path. `ckc run` / `ckc test` now run the **same** `ck_types` cascade the single-file path runs (signature lift + coherence / trait-method / field-type / field-rule / payload tables + `check_fn_body`), **project-global over the whole closure** (app + injected stdlib) and **before** lowering; the resolve-only fork (`TypeckResults::default()` straight into codegen) is gone. A type/effect/coherence/field error in an app-owned `fn` (run) or `fn` + `test fn` (test) is now a rendered `CompileError::FrontEnd` diagnostic (e.g. `E0722` return-surface mismatch) that blocks the run — not a codegen "Unsupported" panic. Integration-only: the driver **calls** `ck_types`' public API (`build_*` already take page iterators), it does not touch `ck_types`. New driver module `ck_driver/src/compile/typecheck.rs` (build project-global tables over an N-page closure + per-`fn` body check keyed by `FnId`/`bodies_by_fn`, never a positional cursor; stdlib-owned diagnostics filtered out, reconciled against their own `trap.md`) split out to keep `compile/mod.rs` under the 809 LoC cap; two call sites in `emit_app_actor` / `emit_app_fn_main` (`Surface::Run`) + one in `compile_tests_object` (`Surface::Tests`). Gate: every runtime `*_run.rs` + `corpus`/`check`/`conformance`/`execution`/`meta` green. Out of frame (residual): an actor `spawn`-slot body itself — a non-`fn` slot `ck_types` has no public check entry for yet (its `fn` callees **are** checked). |
+| _(this slice)_ | **E1** config-based multi-provider DI (production path). When an interface effect has **two+** providers in the build closure, the driver consults the active environment's `config.{env}.ck` (default env `dev`) `Effect <- Provider` bindings to break the tie — the locked `project_provider_binding_config` algorithm (1→use, 2+→config, 0→error); sole-impl still resolves without consulting config (greeter unchanged). New driver module `ck_driver/src/config.rs` parses the `config { … }` bindings (loader-separate, like the `project.ck` manifest — config files are excluded from the module closure): tokenises through the lexer (comments/whitespace fall away) and records each `Ident <- Ident` window (`<-` lexes as `LAngle` + `Minus`). `dispatch::build_op_dispatch`'s `many =>` arm now consults the config: a binding to a candidate implementing the op resolves; absent/silent config is `E0504` (message refined; was "not implemented yet"); a binding naming a non-candidate is the new `E0505`. Config threaded `emit_app_{actor,fn_main}` → `resolve_dispatch` → `build_op_dispatch`; test path passes an empty config (mock routing is E2). Gate: `tests/corpus/config_di` (2-provider `Log`, `config.dev.ck: Log <- StdoutLog` → prints the configured `StdoutLog`'s line) + `tests/corpus/config_di_ambiguous` (same app, no config → `E0504`) via `ck_driver/tests/config_di_run.rs` (Docker for the positive run; the negative fails at compile-time DI, before the container); 5 dispatch-algorithm unit tests (config picks the named-not-first provider; absent/unbound → E0504; non-candidate/missing-op → E0505) + 4 config-parser unit tests. Out of frame: `--env`/`CK_ENV` selection (hard-coded `dev`), the `.env` values layer, `config.test.ck` (E2), provider/contract signature coherence. |
 | _(prior slice)_ | **M-start** per-actor arena substrate (single-actor beginning of M1, landed early per owner directive; `docs/impl/memory-model/M1-arena-substrate.md`). New crate module `ck_rt::arena`: a per-actor bump arena (growable `Box<[u8]>` block-chain) installed by `ck_rt_run_actor` for the behavior's span and **reclaimed wholesale on despawn** (one drop, no per-object free). `ck_rt_alloc` retires the host `malloc` for the actor path — same C-ABI, only the backing swaps to arena-bump (codegen untouched); host `std::alloc` survives only as the `fn main` fallback. Two new closed `MetaEvent` variants — `ArenaHighWater { actor, bytes: u64 }` (measured peak) + `ArenaReclaimed { actor }` — wired through `ck_rt::wire` (tags 8/9, new `u64` field rule) and decoded host-side. Gating `#[test]` `arena_reclaim_run.rs` (real greeter: `ArenaHighWater` > 0 — observed **9 bytes** — and `ArenaReclaimed` fires; no leak across spawn/death); five lifecycle goldens updated to the 3+2 event stream + arena unit tests + wire round-trip. |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
@@ -349,8 +355,15 @@ target lives in a closed compiler registry, never in source). Canonical:
 - **Provider-fn privacy:** `ck_resolve::link` promotes **all** of a provider
   module's fns to public (works because `StdoutLog` is op-only; narrow to
   op-fns-only before providers gain private helpers).
-- **Config provider selection** (`Effect <- Provider`) is not consumed — only
-  sole-impl resolution works.
+- **Config provider selection** (`Effect <- Provider`): ✅ **landed (E1).** The
+  driver parses the active environment's `config.{env}.ck` (default env `dev`) and
+  consults its `Effect <- Provider` bindings to break a **two-or-more-provider**
+  tie; sole-impl still resolves without config. Diagnostics: `E0504` (2+ providers,
+  tie unbroken by config) / `E0505` (config names a non-provider). *Residual:* env
+  selection is hard-coded to `dev` (a `ckc run --env` flag / `CK_ENV` is the
+  documented extension point, `docs/configuration.md`); provider-vs-contract
+  signature-coherence checking is still deferred; `config.test.ck` is out of scope
+  (tests route through the interface mock — a later E2 slice).
 - **`Log` has no newline**; multiple `Log` sinks (`StderrLog`/`FileLog`) and the
   real provider matrix are not built (stdlib ships only `StdoutLog`).
 - **Work-dir GC:** `/tmp/ck-work/<name>/` is not auto-collected (`clean.sh`

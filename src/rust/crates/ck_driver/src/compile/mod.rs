@@ -29,6 +29,7 @@ use ck_resolve::{
 use ck_span::FileId;
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 
+use crate::config::{self, EnvConfig};
 use crate::dispatch::build_op_dispatch;
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 use ck_types::{
@@ -255,6 +256,7 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
 fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
+    let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
     typecheck::typecheck_app_closure(
         loaded,
         app_root,
@@ -318,6 +320,7 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
             &resolved,
             &analysis.intrinsics,
             &analysis.providers,
+            &env_config,
             &f.src,
             &mut interner,
             Some(&cx),
@@ -337,13 +340,14 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
 /// path does. An empty `spawn {}` lowers to an empty block and stays the order-5a
 /// trivial (null-pointer) behavior, so the empty-body actor fixtures keep their
 /// exact three-event lifecycle with nothing printed.
-#[allow(clippy::too_many_arguments)] // the actor-entry inputs are irreducible: name, body, resolutions, the two DI maps, source, interner, and the S1 discovery context.
+#[allow(clippy::too_many_arguments)] // the actor-entry inputs are irreducible: name, body, resolutions, the two DI maps, the env config, source, interner, and the S1 discovery context.
 fn emit_actor_entry(
     name: &str,
     spawn_body: Option<&SyntaxNode>,
     resolved: &ResolvedModule,
     intrinsics: &IntrinsicTargets,
     providers: &ProviderTable,
+    config: &EnvConfig,
     src: &str,
     interner: &mut Interner,
     discovery: Option<&DiscoveryCx<'_>>,
@@ -367,7 +371,9 @@ fn emit_actor_entry(
     let user_fn_refs = user_fn_refs(&user_fns, src);
     // Compile-time DI over the spawn body AND every user-fn body (an interface op
     // like `Log::info` may be called inside a callee, not just the entry body).
-    let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, name, asserts)?;
+    let dispatch = resolve_dispatch(
+        &floor, &user_fns, providers, config, interner, name, asserts,
+    )?;
     let variants = build_variant_tags(interner);
     ck_lower::codegen::emit_actor_object(
         name,
@@ -406,6 +412,7 @@ fn resolve_dispatch(
     entry: &floor_ir::Body,
     user_fns: &[LoweredUserFn],
     providers: &ProviderTable,
+    config: &EnvConfig,
     interner: &Interner,
     label: &str,
     asserts: AssertOps,
@@ -413,7 +420,7 @@ fn resolve_dispatch(
     let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + 1);
     bodies.push(entry);
     bodies.extend(user_fns.iter().map(|u| &u.body));
-    let (dispatch, diags) = build_op_dispatch(&bodies, providers, interner, asserts);
+    let (dispatch, diags) = build_op_dispatch(&bodies, providers, config, interner, asserts);
     if !diags.is_empty() {
         return Err(CompileError::FrontEnd(render_all(&diags, label)));
     }
@@ -441,6 +448,9 @@ fn emit_single_file_actor(
         resolved,
         &IntrinsicTargets::new(),
         &ProviderTable::default(),
+        // A single file sees no app directory (and no closure), so no config: an
+        // interface op with a multi-provider tie could not arise here anyway.
+        &EnvConfig::default(),
         src,
         interner,
         None,
@@ -475,6 +485,7 @@ fn is_empty_block(floor: &floor_ir::Body) -> bool {
 fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
+    let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
     typecheck::typecheck_app_closure(
         loaded,
         app_root,
@@ -494,6 +505,7 @@ fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, 
             &analysis.effects,
             &analysis.intrinsics,
             &analysis.providers,
+            &env_config,
             &mut interner,
             analysis.asserts,
         )? {
@@ -510,12 +522,14 @@ fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, 
 /// means this file has no `fn main` to run (the caller tries the next file);
 /// `Ok(Some(bytes))` is the emitted object; `Err` is a real failure (an
 /// un-bodied `main`, or a codegen error) the caller surfaces.
+#[allow(clippy::too_many_arguments)] // irreducible: the closure file, the link + effect tables, the two DI maps, the env config, interner, and the ambient asserts.
 fn try_emit_fn_main(
     f: &LoadedFile,
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     intrinsics: &ck_lower::codegen::IntrinsicTargets,
     providers: &ProviderTable,
+    config: &EnvConfig,
     interner: &mut Interner,
     asserts: AssertOps,
 ) -> Result<Option<Vec<u8>>, CompileError> {
@@ -550,31 +564,17 @@ fn try_emit_fn_main(
     // whole-closure type-check is not run (the injected stdlib carries trapped
     // type-stage gaps, so type-checking it would not be clean).
     let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
-    // S1: discover + lower the transitive user-fn callees `main` reaches, reading
-    // their manifest parameter types off the lifted signatures.
-    let signatures = lift_signatures(
-        std::iter::once(ParsedModule {
-            tree: &f.tree,
-            src: &f.src,
-            module: module_id,
-        }),
-        &linked.modules,
-        interner,
-    );
-    let cx = DiscoveryCx {
-        tree: &f.tree,
-        src: &f.src,
-        scope,
-        resolved: &resolved,
-        intrinsics,
-        signatures: &signatures,
-    };
-    let user_fns = collect_user_fns(&floor, &cx, interner)?;
+    // S1: discover + lower the transitive user-fn callees `main` reaches.
+    let user_fns = crate::user_fns::discover_main_user_fns(
+        f, module_id, scope, &resolved, linked, intrinsics, &floor, interner,
+    )?;
     let user_fn_refs = user_fn_refs(&user_fns, &f.src);
     // Compile-time DI over `main` AND every user-fn body (an interface op may be
     // called inside a callee). A 0 / 2+ provider count is a resolution error.
     let label = f.path.display().to_string();
-    let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, &label, asserts)?;
+    let dispatch = resolve_dispatch(
+        &floor, &user_fns, providers, config, interner, &label, asserts,
+    )?;
     let variants = build_variant_tags(interner);
     ck_lower::codegen::emit_fn_main_object(
         &floor,

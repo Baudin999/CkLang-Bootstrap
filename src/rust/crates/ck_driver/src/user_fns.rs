@@ -15,12 +15,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
+use ck_hir::{FnId, Interner, ItemRef, ModuleId, ModuleScope};
+use ck_load::LoadedFile;
 use ck_lower::codegen::IntrinsicTargets;
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
-use ck_resolve::{ResolvedModule, lower_body};
+use ck_resolve::{LinkedProject, ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
-use ck_types::{SignatureTable, Ty, TypeckResults};
+use ck_types::{ParsedModule, SignatureTable, Ty, TypeckResults, lift_signatures};
 
 use crate::compile::CompileError;
 
@@ -48,6 +49,46 @@ pub(crate) struct DiscoveryCx<'a> {
     pub resolved: &'a ResolvedModule,
     pub intrinsics: &'a IntrinsicTargets,
     pub signatures: &'a SignatureTable,
+}
+
+/// Discover + lower the transitive user-fn callees the `fn main` body `floor`
+/// reaches in `f`'s module (S1, the `ckc run <dir>` fn-main path): lift the
+/// module's signatures for the manifest parameter types, build the discovery
+/// context, and walk the callee set via [`collect_user_fns`]. A thin wrapper the
+/// driver's `try_emit_fn_main` calls so it stays under the R4 function-LoC cap.
+///
+/// # Errors
+/// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
+/// (propagated from [`collect_user_fns`]).
+#[allow(clippy::too_many_arguments)] // irreducible S1 inputs: the file, its module + scope + resolved bodies, the link table (for signatures), the intrinsic table, the entry body, and the interner.
+pub(crate) fn discover_main_user_fns(
+    f: &LoadedFile,
+    module_id: ModuleId,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    linked: &LinkedProject,
+    intrinsics: &IntrinsicTargets,
+    floor: &floor_ir::Body,
+    interner: &mut Interner,
+) -> Result<Vec<LoweredUserFn>, CompileError> {
+    let signatures = lift_signatures(
+        std::iter::once(ParsedModule {
+            tree: &f.tree,
+            src: &f.src,
+            module: module_id,
+        }),
+        &linked.modules,
+        interner,
+    );
+    let cx = DiscoveryCx {
+        tree: &f.tree,
+        src: &f.src,
+        scope,
+        resolved,
+        intrinsics,
+        signatures: &signatures,
+    };
+    collect_user_fns(floor, &cx, interner)
 }
 
 /// Walk the transitive non-intrinsic `fn` callees reachable from `entry_body`,

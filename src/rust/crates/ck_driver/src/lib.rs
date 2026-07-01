@@ -27,6 +27,7 @@
 
 pub mod app;
 pub mod compile;
+mod config;
 pub mod container;
 mod dispatch;
 pub mod harness;
