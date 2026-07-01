@@ -524,6 +524,10 @@ const RUNTIME_TESTED: &[&str] = &[
     // E3 gate (a bundled mock's initialized `state { }` region read by the op body
     // as a bare sibling and by the test via `param.field`, incl. `s.items[0]`).
     "mock_state",
+    // `mock_mutate_run::mock_list_append_and_seed_run_under_ckc_test` — the E4 gate
+    // (a bundled mock mutates a `List` state field via `.append` from empty +
+    // executes a `seed fn` that clears it before the body, read back via `b.xs[i]`).
+    "mock_mutate",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

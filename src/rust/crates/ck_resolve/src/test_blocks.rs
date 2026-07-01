@@ -193,6 +193,42 @@ pub fn resolve_effect_mock_op_bodies(
     bodies
 }
 
+/// Resolve just an effect mock's **`seed fn` bodies** — the resolution half of
+/// the driver's E4 seed execution. Returns one [`ResolvedBody`] per
+/// [`TestBlock::seed_fns`], in that iterator's source order, so the driver can
+/// pair each with its `SeedFn` decl and lower it as a setup helper run once at
+/// test entry (before the test body — [seed is setup-only][seed]).
+///
+/// Like [`resolve_effect_mock_op_bodies`], every test-block member participates
+/// in the shared per-test-block item scope (so a seed body may name a sibling
+/// state field to mutate), but only the seed-fn bodies are returned. Any E0305
+/// duplicate diagnostic is appended to `diagnostics` (the front-end gate already
+/// surfaced it).
+///
+/// [seed]: ../../../../docs/effects.md
+#[must_use]
+pub fn resolve_effect_mock_seed_bodies(
+    block: TestBlock<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    modules: &ProjectModuleTable,
+    effects: &ProjectEffectTable,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<ResolvedBody> {
+    let item_scope = collect_test_block_items(block, src, interner, diagnostics);
+    let mut bodies = Vec::new();
+    for seed in block.seed_fns() {
+        if let Some(inner) = seed.inner_fn() {
+            let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
+            resolver.push_outer_bindings(&item_scope);
+            resolve_fn(&mut resolver, inner);
+            bodies.push(resolver.finish(diagnostics));
+        }
+    }
+    bodies
+}
+
 /// Resolve just an effect mock's **`state` field initializers** — the
 /// resolution half of the driver's E3 mock-state region (mutation-free read).
 /// Returns one [`ResolvedBody`] per [`ck_syntax::StateField`] *that carries an

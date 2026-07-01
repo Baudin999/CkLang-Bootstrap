@@ -19,21 +19,51 @@
 //! [`ExprId`](floor_ir::ExprId). The HIR stays immutable throughout; the Floor
 //! IR is a fresh owned tree.
 
-use ck_hir::{self as hir, ExprId as HirExprId};
+use ck_hir::{self as hir, ExprId as HirExprId, Symbol};
 use ck_types::TypeckResults;
 
-use crate::floor_ir::{self, ExprId, ExprKind, Stmt, StmtKind};
+use crate::floor_ir::{self, ExprId, ExprKind, ListMethod, Stmt, StmtKind};
+
+/// The interned names of the mock-state list-mutation methods (slice E4), so F1
+/// can classify a [`hir::ExprKind::MethodCall`] into a [`ListMethod`] without a
+/// codegen-side interner. The driver interns them once (it owns the interner)
+/// and threads them into [`lower_body_with`]; a body with no method call — every
+/// non-mock body — lowers with the [`default`](ListMethods::default) empty set,
+/// where no method matches and a `MethodCall` stays `Unsupported`.
+#[derive(Clone, Copy, Default)]
+pub struct ListMethods {
+    /// The interned `append` method name, if the driver registered it.
+    pub append: Option<Symbol>,
+    /// The interned `clear` method name, if the driver registered it.
+    pub clear: Option<Symbol>,
+}
 
 /// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
 /// global state, no cross-function dependency, so bodies lower in parallel.
 ///
 /// `types` supplies the per-`ExprId` computed types the type checker recorded
-/// for `hir`; each is copied onto the corresponding Floor IR node.
+/// for `hir`; each is copied onto the corresponding Floor IR node. The
+/// [`ListMethods`] set is empty — no [`hir::ExprKind::MethodCall`] classifies,
+/// so every one stays `Unsupported`; a body that lowers `.append` / `.clear`
+/// (a mock op / seed body, E4) uses [`lower_body_with`] instead.
 #[must_use]
 pub fn lower_body(hir: &hir::Body, types: &TypeckResults) -> floor_ir::Body {
+    lower_body_with(hir, types, ListMethods::default())
+}
+
+/// Lower one typed HIR body, classifying `receiver.append(e)` / `receiver.clear()`
+/// method-call sugar into [`ExprKind::ListMutate`] using the interned method
+/// names in `methods` (slice E4). Every other behaviour matches [`lower_body`].
+#[must_use]
+pub fn lower_body_with(
+    hir: &hir::Body,
+    types: &TypeckResults,
+    methods: ListMethods,
+) -> floor_ir::Body {
     let mut cx = Lowering {
         hir,
         types,
+        methods,
         builder: floor_ir::BodyBuilder::new(),
     };
     let root = cx.lower_expr(hir.root());
@@ -41,10 +71,12 @@ pub fn lower_body(hir: &hir::Body, types: &TypeckResults) -> floor_ir::Body {
 }
 
 /// Per-body lowering state: the source HIR body being walked, its recorded
-/// types, and the Floor IR arena builder being filled.
+/// types, the mock-state method names to classify, and the Floor IR arena
+/// builder being filled.
 struct Lowering<'a> {
     hir: &'a hir::Body,
     types: &'a TypeckResults,
+    methods: ListMethods,
     builder: floor_ir::BodyBuilder,
 }
 
@@ -106,6 +138,13 @@ impl Lowering<'_> {
                 receiver: self.lower_expr(*receiver),
                 index: self.lower_expr(*index),
             },
+            // Method-call sugar (`xs.append(e)` / `xs.clear()`, E4).
+            hir::ExprKind::MethodCall {
+                receiver,
+                method,
+                args,
+                ..
+            } => self.lower_method_call(*receiver, *method, args),
             // Out of this slice's frame — lowered to a single spanned placeholder
             // (the desugaring lands in a later slice). The whole subtree is
             // dropped: the placeholder is a leaf, mirroring the HIR's own
@@ -115,6 +154,41 @@ impl Lowering<'_> {
         let id = self.builder.alloc(kind, node.span);
         self.record_type(id, hid);
         id
+    }
+
+    /// Lower method-call sugar (E4): classify the method name into a
+    /// [`ListMethod`] and, for a recognized `append` / `clear`, lower to a
+    /// [`ExprKind::ListMutate`] over the lowered receiver + args. Any other
+    /// method (or a body with no registered method names) is out of frame and
+    /// lowers to the [`ExprKind::Unsupported`] placeholder.
+    fn lower_method_call(
+        &mut self,
+        receiver: HirExprId,
+        method: Symbol,
+        args: &[HirExprId],
+    ) -> ExprKind {
+        match self.classify_method(method) {
+            Some(list_method) => ExprKind::ListMutate {
+                receiver: self.lower_expr(receiver),
+                method: list_method,
+                args: args.iter().map(|a| self.lower_expr(*a)).collect(),
+            },
+            None => ExprKind::Unsupported,
+        }
+    }
+
+    /// Classify a method-call name into a [`ListMethod`], or `None` if it is
+    /// neither `append` nor `clear` (out of the E4 mutation frame). The names
+    /// are matched by interned identity against the driver-supplied set, so no
+    /// interner is needed here.
+    fn classify_method(&self, method: Symbol) -> Option<ListMethod> {
+        if Some(method) == self.methods.append {
+            Some(ListMethod::Append)
+        } else if Some(method) == self.methods.clear {
+            Some(ListMethod::Clear)
+        } else {
+            None
+        }
     }
 
     /// Lower one HIR block statement into a Floor IR statement, recursing into

@@ -32,12 +32,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Type, Value};
+use cranelift_codegen::ir::{InstBuilder, MemFlags, Type, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
 
 use ck_hir::{FnId, LocalId, Symbol};
+use ck_types::{Primitive, Ty};
 
 use crate::floor_ir::{self, ExprKind};
 
@@ -150,12 +151,23 @@ pub struct MockStateInput<'a> {
     pub param_local: LocalId,
     /// The state fields' initializers, in `state { }` declaration order.
     pub fields: Vec<MockField<'a>>,
-    /// The mock op-fn ids whose bodies read this effect's state fields.
+    /// The mock op-fn ids whose bodies read *or mutate* this effect's state
+    /// fields (E3 read / E4 `.append` / `.clear`).
     pub op_fns: Vec<FnId>,
+    /// The mock `seed fn` ids (E4): setup helpers that run once at test entry —
+    /// after the region init, before the test body ([`seed_keyword`] /
+    /// [`mock_testing_model`]: seeds are setup-only, the test never calls them).
+    /// They read + mutate the same state fields as op bodies (bare siblings), so
+    /// they share the op-body field-access cx.
+    pub seed_fns: Vec<FnId>,
 }
 
-/// One state field's initializer for the region layout + init: its name and its
-/// value expression as a self-contained Floor IR body.
+/// One state field's initializer for the region layout + init: its name, its
+/// value expression as a self-contained Floor IR body, and — for a `List` field
+/// — the declared element type (E4). A growable list field's element **stride**
+/// and **repr** come from its `List<T>` annotation (manifest typing), so an
+/// *empty* initializer (`xs: List<Int> = []`) still lays out and reads correctly
+/// once `.append` fills it.
 pub struct MockField<'a> {
     /// The field's interned name.
     pub name: Symbol,
@@ -163,6 +175,11 @@ pub struct MockField<'a> {
     pub init: &'a floor_ir::Body,
     /// The initializer's source text, for recovering literal values from spans.
     pub src: &'a str,
+    /// The declared element type for a `List<T>` field (the driver lifts it off
+    /// the annotation), or `None` for a non-list field. Fixes the element
+    /// stride + repr independently of the initializer, so an empty list still
+    /// has a known element layout (E4).
+    pub elem: Option<Ty>,
 }
 
 /// Compute one mock's state-region layout from its field initializers and
@@ -196,9 +213,25 @@ pub(super) fn build_region(
     })
 }
 
-/// A state field's `(repr, list-info, byte-width)`. A `List` initializer is a
-/// buffer pointer (repr [`FieldRepr::ListPtr`], one pointer word) plus the
-/// element stride + repr read off its first element; every other initializer is
+/// The machine-word count of a **mutable list header** (E4): `(ptr, len)`. The
+/// buffer pointer stays first (offset 0 within the slot), so an E3 read
+/// (`region_list_buffer`) still loads it there; `len` is the second word,
+/// advanced by `.append` and reset by `.clear`. Growth is copy-grow (a fresh
+/// buffer per append), so no capacity word is tracked — the growable interim,
+/// not the bounded `List<T, N>` static slot (shortcut C).
+const LIST_HEADER_WORDS: u32 = 2;
+
+/// The byte offset of a list slot's `len` word within the region: one pointer
+/// past its `ptr` word.
+fn list_len_offset(slot_offset: i32, pointer: Type) -> i32 {
+    slot_offset + word_offset(pointer.bytes())
+}
+
+/// A state field's `(repr, list-info, byte-width)`. A `List` field is a mutable
+/// `(ptr, len)` header ([`LIST_HEADER_WORDS`]) whose element **stride + repr**
+/// come from the declared element type (`field.elem`, manifest typing) — so an
+/// empty initializer still has a known element layout — falling back to the
+/// first initializer element when no annotation was lifted. Every other field is
 /// its own value shape ([`value_repr`] / [`value_width`]).
 fn slot_shape(
     field: &MockField<'_>,
@@ -208,18 +241,58 @@ fn slot_shape(
     let locals = LocalSlots::new();
     let root = field.init.root();
     if let ExprKind::List { elements } = &field.init.expr(root).kind {
-        let elem = elements
-            .first()
+        let list = list_elem(field, &inputs, &locals, elements)
             .ok_or(CodegenError::Unsupported(field.init.expr(root).span))?;
-        let list = ListElem {
-            stride: value_width(&inputs, &locals, *elem)?,
-            repr: value_repr(&inputs, &locals, *elem)?,
-        };
-        return Ok((FieldRepr::ListPtr, Some(list), pointer.bytes()));
+        return Ok((
+            FieldRepr::ListPtr,
+            Some(list),
+            LIST_HEADER_WORDS * pointer.bytes(),
+        ));
     }
     let repr = value_repr(&inputs, &locals, root)?;
     let width = repr.value_types(pointer).iter().map(|t| t.bytes()).sum();
     Ok((repr, None, width))
+}
+
+/// One list field's element `(stride, repr)`: the declared element type
+/// (`field.elem`) fixes it independently of the initializer (so an empty `[]`
+/// still lays out), falling back to the first initializer element for a
+/// non-empty list with no lifted annotation.
+fn list_elem(
+    field: &MockField<'_>,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    elements: &[floor_ir::ExprId],
+) -> Option<ListElem> {
+    if let Some(ty) = &field.elem
+        && let Some(elem) = elem_from_ty(ty, inputs.pointer)
+    {
+        return Some(elem);
+    }
+    let first = *elements.first()?;
+    Some(ListElem {
+        stride: value_width(inputs, locals, first).ok()?,
+        repr: value_repr(inputs, locals, first).ok()?,
+    })
+}
+
+/// The `(stride, repr)` of a declared scalar element type (E4). Mirrors the
+/// value-frame widths [`FieldRepr`] carries: an `Int` is one `i64`, a `String`
+/// the `(ptr, len)` pair. A record / variant element type has no scalar
+/// [`FieldRepr`] here (its read-back is E5's greeter integration), so it yields
+/// `None` and the caller falls back to the initializer element.
+fn elem_from_ty(ty: &Ty, pointer: Type) -> Option<ListElem> {
+    match ty {
+        Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ListElem {
+            stride: types::I64.bytes(),
+            repr: FieldRepr::Int,
+        }),
+        Ty::String | Ty::EmptyString => Some(ListElem {
+            stride: 2 * pointer.bytes(),
+            repr: FieldRepr::Str,
+        }),
+        _ => None,
+    }
 }
 
 /// Declare the per-effect global base-pointer handle `ck_mock_state_<key>`: a
@@ -247,6 +320,9 @@ pub(super) struct MockRegionEmit<'a> {
     pub region: StateRegion,
     pub param_local: LocalId,
     pub fields: &'a [MockField<'a>],
+    /// The mock's `seed fn` ids (E4), called at test entry after this region's
+    /// init and before the test body.
+    pub seed_fns: &'a [FnId],
 }
 
 /// Build the per-body [`MockStateCx`] for a **test body**: each region's param
@@ -311,11 +387,34 @@ pub(super) fn init_region(
             base,
             slot.offset,
         )?;
+        // A list slot's `len` word (E4): the initializer's element count — `0`
+        // for the empty `[]`, `3` for `[10, 20, 30]` — so `.append` knows where
+        // to write and a read knows how many elements exist.
+        if slot.list.is_some() {
+            let len = initial_list_len(field.init);
+            let len_val = fb.ins().iconst(pointer, i64::from(len));
+            fb.ins().store(
+                MemFlags::trusted(),
+                len_val,
+                base,
+                list_len_offset(slot.offset, pointer),
+            );
+        }
     }
     let gv = module.declare_data_in_func(region.global, fb.func);
     let gaddr = fb.ins().symbol_value(pointer, gv);
     fb.ins().store(MemFlags::trusted(), base, gaddr, 0);
     Ok(())
+}
+
+/// A list initializer's element count — the header `len` the region starts with.
+/// Zero for any non-`List` root (defensive; a list slot always initializes from
+/// a `List` literal).
+fn initial_list_len(init: &floor_ir::Body) -> u32 {
+    match &init.expr(init.root()).kind {
+        ExprKind::List { elements } => u32::try_from(elements.len()).unwrap_or(u32::MAX),
+        _ => 0,
+    }
 }
 
 /// The region base pointer read back from a global handle: `load(&handle)`.
@@ -423,6 +522,51 @@ pub(super) fn region_list_buffer(
         .ins()
         .load(inputs.pointer, MemFlags::trusted(), base, slot.offset);
     Some((ptr, elem))
+}
+
+/// A mock op / seed body's mutable handle on a **bare-sibling list field** (E4):
+/// the `xs` in `xs.append(e)` / `xs.clear()`. `receiver` must be a `Ref(Local)`
+/// naming a state field (op-body cx) whose slot is a list; returns the region's
+/// global base handle, the field's byte offset (its `ptr` word), and the
+/// element info its buffer holds. `None` for any other receiver — the caller
+/// then reports the mutation as outside the frame.
+pub(super) fn field_list_header(
+    inputs: &UnitMainBody<'_>,
+    receiver: floor_ir::ExprId,
+) -> Option<ListHeader> {
+    let ExprKind::Ref(floor_ir::Resolution::Local(local)) = &inputs.body.expr(receiver).kind else {
+        return None;
+    };
+    let field = inputs.mock.field(*local)?;
+    // The slot must be a list (`.append` / `.clear` only apply to a list field);
+    // the element stride at the *append* site comes from the appended value, so
+    // the recorded element info is not needed here.
+    field.slot.list?;
+    Some(ListHeader {
+        global: field.global,
+        ptr_offset: field.slot.offset,
+        len_offset: list_len_offset(field.slot.offset, inputs.pointer),
+    })
+}
+
+/// The addressing info for one mutable list field in a mock's state region (E4):
+/// its region base handle and the byte offsets of its `(ptr, len)` header words.
+#[derive(Clone, Copy)]
+pub(super) struct ListHeader {
+    pub global: DataId,
+    pub ptr_offset: i32,
+    pub len_offset: i32,
+}
+
+/// Load a list field's region base pointer — the address the `(ptr, len)` header
+/// words are read from and written to, through the field's global handle.
+pub(super) fn list_region_base(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    pointer: Type,
+    header: &ListHeader,
+) -> Value {
+    region_base(fb, module, pointer, header.global)
 }
 
 /// The scalar [`FieldRepr`] of a region list field's element, if `receiver` /

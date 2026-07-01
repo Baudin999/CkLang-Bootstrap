@@ -23,12 +23,13 @@ use std::collections::{HashMap, HashSet};
 
 use ck_hir::{EffectId, FnData, FnId, FnKind, Interner, LocalId, ModuleScope, OpId, Symbol};
 use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::floor_ir;
+use ck_lower::{ListMethods, floor_ir};
 use ck_resolve::{
-    ResolvedBody, lower_body, resolve_effect_mock_op_bodies, resolve_effect_mock_state,
+    ResolvedBody, lower_body, resolve_effect_mock_op_bodies, resolve_effect_mock_seed_bodies,
+    resolve_effect_mock_state,
 };
 use ck_syntax::{EffectDecl, FnDecl, SyntaxChild, SyntaxKind, SyntaxNode, TestBlock, child_nodes};
-use ck_types::TypeckResults;
+use ck_types::{Ty, TypeckResults, lift_required_type_ref};
 
 use super::ClosureAnalysis;
 use super::CompileError;
@@ -61,16 +62,23 @@ pub(super) struct MockStateData<'a> {
     pub param_local: LocalId,
     /// The state fields' lowered initializers, in `state { }` declaration order.
     pub fields: Vec<MockFieldData<'a>>,
-    /// The mock op-fn ids whose bodies read this effect's state fields.
+    /// The mock op-fn ids whose bodies read *or mutate* this effect's state
+    /// fields (E3 read / E4 mutate).
     pub op_fns: Vec<FnId>,
+    /// The mock `seed fn` ids (E4): setup helpers run once at test entry before
+    /// the test body. Emitted like op fns and sharing their state-field access.
+    pub seed_fns: Vec<FnId>,
 }
 
 /// One state field's lowered initializer (E3): its name, its value expression as
-/// its own Floor IR body, and the source text its spans index into.
+/// its own Floor IR body, the source text its spans index into, and — for a
+/// `List<T>` field — the lifted element type (E4), so an empty `[]` still has a
+/// known element stride/repr for `.append` and read-back.
 pub(super) struct MockFieldData<'a> {
     pub name: Symbol,
     pub init: floor_ir::Body,
     pub src: &'a str,
+    pub elem: Option<Ty>,
 }
 
 /// Resolve + lower the bundled `test { }` mocks for the effects a `test fn`
@@ -202,16 +210,40 @@ fn lower_effect_mock<'a>(
             "effect mock",
         )));
     }
+    // E4: the interned `.append` / `.clear` method names, so F1 classifies the
+    // method-call sugar in every mock op / seed body into a `ListMutate`.
+    let list_methods = ListMethods {
+        append: Some(interner.intern("append")),
+        clear: Some(interner.intern("clear")),
+    };
     let mut op_fns = Vec::new();
     for (op_fn, resolved) in block.op_fns().zip(&bodies) {
-        if let Some(fn_id) =
-            lower_mock_op(effect, file, op_fn, resolved, analysis, interner, artifacts)?
-        {
+        if let Some(fn_id) = lower_mock_op(
+            effect,
+            file,
+            op_fn,
+            resolved,
+            (analysis, interner),
+            list_methods,
+            artifacts,
+        )? {
             op_fns.push(fn_id);
         }
     }
-    // E3: build the mock's state region material — its lowered field
-    // initializers plus the param + op fns that read them — if it declares any.
+    // E4: resolve + lower the mock's `seed fn`s (setup helpers run at test
+    // entry, before the body). Lowered like op fns but with no `OpId` binding —
+    // the test never calls a seed by name.
+    let seed_fns = lower_mock_seeds(
+        file,
+        block,
+        scope,
+        analysis,
+        interner,
+        list_methods,
+        artifacts,
+    )?;
+    // E3/E4: build the mock's state region material — its lowered field
+    // initializers plus the param + op fns + seed fns that read/mutate them.
     let fields = lower_mock_state(file, block, scope, analysis, interner)?;
     if !fields.is_empty() {
         artifacts.states.push(MockStateData {
@@ -219,9 +251,93 @@ fn lower_effect_mock<'a>(
             param_local,
             fields,
             op_fns,
+            seed_fns,
         });
     }
     Ok(())
+}
+
+/// Resolve + lower one effect mock's `seed fn` bodies (E4) to codegen user fns,
+/// returning their fresh [`FnId`]s in source order. Each seed is a no-arg,
+/// `Unit`-returning setup helper; a parameterised seed is outside this frame
+/// (rejected, like a parameterised op). Resolution stays in `ck_resolve`
+/// ([`resolve_effect_mock_seed_bodies`]); lowering (with the E4 method-call
+/// classification) is the driver's.
+fn lower_mock_seeds<'a>(
+    file: &'a LoadedFile,
+    block: TestBlock<'_>,
+    scope: &ModuleScope,
+    analysis: &ClosureAnalysis,
+    interner: &mut Interner,
+    list_methods: ListMethods,
+    artifacts: &mut MockArtifacts<'a>,
+) -> Result<Vec<FnId>, CompileError> {
+    let mut diagnostics = Vec::new();
+    let bodies = resolve_effect_mock_seed_bodies(
+        block,
+        &file.src,
+        scope,
+        &analysis.linked.modules,
+        &analysis.effects,
+        interner,
+        &mut diagnostics,
+    );
+    if !diagnostics.is_empty() {
+        return Err(CompileError::FrontEnd(super::render_all(
+            &diagnostics,
+            "effect mock seed",
+        )));
+    }
+    let mut seed_fns = Vec::new();
+    for (seed, resolved) in block.seed_fns().zip(&bodies) {
+        let Some(inner) = seed.inner_fn() else {
+            continue;
+        };
+        if let Some(fn_id) =
+            lower_mock_helper(file, inner, resolved, list_methods, interner, artifacts)?
+        {
+            seed_fns.push(fn_id);
+        }
+    }
+    Ok(seed_fns)
+}
+
+/// Lower one no-arg mock helper fn (a `seed fn`, E4) to a codegen user fn under a
+/// fresh [`FnId`]: reject a parameterised helper (outside this frame), lower its
+/// body with the E4 method-call classification, and push it onto `artifacts`.
+/// Returns the fresh id, or `None` for a malformed (bodiless) helper.
+fn lower_mock_helper<'a>(
+    file: &'a LoadedFile,
+    inner: FnDecl<'_>,
+    resolved: &ResolvedBody,
+    list_methods: ListMethods,
+    interner: &mut Interner,
+    artifacts: &mut MockArtifacts<'a>,
+) -> Result<Option<FnId>, CompileError> {
+    if inner.params().next().is_some() {
+        return Err(CompileError::Codegen(
+            "ckc: a bundled mock `seed fn` with parameters is outside this slice's frame"
+                .to_owned(),
+        ));
+    }
+    let (Some(name_tok), Some(body_node)) = (inner.name(), inner.body()) else {
+        return Ok(None);
+    };
+    let sym = interner.intern(name_tok.text(&file.src));
+    let fn_id = interner.alloc_fn(FnData {
+        name: sym,
+        span: name_tok.span,
+        kind: FnKind::Regular,
+    });
+    let hir = lower_body(body_node, resolved, &file.src, interner);
+    let floor = ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods);
+    artifacts.fns.push(LoweredUserFn {
+        fn_id,
+        body: floor,
+        params: Vec::new(),
+        src: &file.src,
+    });
+    Ok(Some(fn_id))
 }
 
 /// Resolve + lower one effect mock's `state { }` field initializers to owned
@@ -255,36 +371,66 @@ fn lower_mock_state<'a>(
         return Ok(Vec::new());
     };
     let mut fields = Vec::new();
-    let with_value = state.fields().filter(|f| f.value().is_some());
-    for (field, resolved) in with_value.zip(&bodies) {
+    let with_value: Vec<_> = state.fields().filter(|f| f.value().is_some()).collect();
+    for (field, resolved) in with_value.iter().zip(&bodies) {
         let (Some(name_tok), Some(value)) = (field.name(), field.value()) else {
             continue;
         };
         let name = interner.intern(name_tok.text(&file.src));
+        // E4: lift the declared element type off a `List<T>` annotation so an
+        // empty `[]` initializer still fixes the element stride/repr. A non-list
+        // field (`count: Int`) has no `<…>` arg, so this is `None`.
+        let elem = list_elem_ty(*field, &file.src, scope, interner);
         let hir = lower_body(value, resolved, &file.src, interner);
         let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
         fields.push(MockFieldData {
             name,
             init: floor,
             src: &file.src,
+            elem,
         });
     }
     Ok(fields)
 }
 
+/// Lift the element type of a `List<T>` state field off its annotation (E4): the
+/// first type argument of the field's declared type (`Int` in `List<Int>`). A
+/// field with no `<…>` argument (a scalar `count: Int`) yields `None`. Resolution
+/// stays manifest — the type is read straight from the syntax
+/// ([`lift_required_type_ref`]).
+fn list_elem_ty(
+    field: ck_syntax::StateField<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<Ty> {
+    // The element type is the first `TypeExpr` inside the field type's
+    // `GenericArgs` child (`Int` in `List<Int>`). A field with no `<…>` (a
+    // scalar `count: Int`) has no such child, so this yields `None`.
+    let field_ty = field.ty()?;
+    let elem_ref = child_nodes(field_ty.node())
+        .find(|n| n.kind == SyntaxKind::GenericArgs)
+        .into_iter()
+        .flat_map(child_nodes)
+        .find_map(ck_syntax::TypeRef::from_node)?;
+    Some(lift_required_type_ref(elem_ref, src, scope, interner, &[]))
+}
+
 /// Lower one mock op fn: reject a parameterised op (outside E2's frame), match
-/// its name to the effect's [`OpId`], lower its body to Floor IR under a fresh
-/// [`FnId`], and record the fn + its `OpId → FnId` binding.
-#[allow(clippy::too_many_arguments)] // the effect + its file, the op decl + its resolved body, the closure analysis, the interner, and the accumulator — each irreducible to lowering one mock op.
+/// its name to the effect's [`OpId`], lower its body to Floor IR (with the E4
+/// method-call classification) under a fresh [`FnId`], and record the fn + its
+/// `OpId → FnId` binding.
+#[allow(clippy::too_many_arguments)] // the effect + its file, the op decl + its resolved body, the (analysis, interner) pair, the E4 method names, and the accumulator — each irreducible to lowering one mock op.
 fn lower_mock_op<'a>(
     effect: EffectId,
     file: &'a LoadedFile,
     op_fn: FnDecl<'_>,
     resolved: &ResolvedBody,
-    analysis: &ClosureAnalysis,
-    interner: &mut Interner,
+    ctx: (&ClosureAnalysis, &mut Interner),
+    list_methods: ListMethods,
     artifacts: &mut MockArtifacts<'a>,
 ) -> Result<Option<FnId>, CompileError> {
+    let (analysis, interner) = ctx;
     if op_fn.params().next().is_some() {
         return Err(CompileError::Codegen(
             "ckc: a bundled mock operation with parameters is outside this slice's \
@@ -314,7 +460,7 @@ fn lower_mock_op<'a>(
         kind: FnKind::Regular,
     });
     let hir = lower_body(body_node, resolved, &file.src, interner);
-    let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
+    let floor = ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods);
     artifacts.fns.push(LoweredUserFn {
         fn_id,
         body: floor,

@@ -27,9 +27,10 @@ use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
-use crate::floor_ir::{ExprId, ExprKind};
+use crate::floor_ir::{ExprId, ExprKind, ListMethod};
 
-use super::concat::emit_alloc;
+use super::concat::{emit_alloc, emit_memcpy};
+use super::mock_state::{ListHeader, field_list_header, list_region_base};
 use super::record::{
     FieldRepr, emit_scalar_value, store_value_at, value_repr, value_width, word_offset,
 };
@@ -169,6 +170,102 @@ pub(super) fn emit_index_addr(
     let byte_offset = fb.ins().imul(idx, stride_val);
     let elem = fb.ins().iadd(base, byte_offset);
     Ok((elem, stride))
+}
+
+/// Lower a **list mutation** on a mock-state list field (E4): the `.append(e)` /
+/// `.clear()` desugared into [`ExprKind::ListMutate`]. The receiver is a bare
+/// sibling reference to the mock's owned `state { }` list field, mutated in
+/// place through its `(ptr, len)` header (`super::mock_state`). Any other
+/// receiver — or a receiver whose slot is not a list — is outside this frame.
+pub(super) fn emit_list_mutate(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    mutate_id: ExprId,
+) -> Result<(), CodegenError> {
+    let node = inputs.body.expr(mutate_id);
+    let ExprKind::ListMutate {
+        receiver,
+        method,
+        args,
+    } = &node.kind
+    else {
+        return Err(CodegenError::Unsupported(node.span));
+    };
+    let header =
+        field_list_header(inputs, *receiver).ok_or(CodegenError::Unsupported(node.span))?;
+    match method {
+        ListMethod::Append => {
+            let arg = *args.first().ok_or(CodegenError::Unsupported(node.span))?;
+            emit_append(fb, module, inputs, locals, &header, arg)
+        }
+        ListMethod::Clear => {
+            emit_clear(fb, module, inputs.pointer, &header);
+            Ok(())
+        }
+    }
+}
+
+/// Append one element to a mock-state list field's arena buffer (E4). Growth is
+/// **copy-grow**: allocate a fresh `(len + 1) * stride` buffer, copy the existing
+/// `len * stride` bytes (a `len == 0` copy is a safe no-op), store the new
+/// element at index `len` through the shared static-frame writer
+/// ([`store_value_at`], so the element stride is generic — an `Int` word or a
+/// record's fields), then advance the header's `ptr` + `len`. No capacity is
+/// reserved (the growable interim, not the bounded `List<T, N>` static slot —
+/// shortcut C); the arena is reclaimed wholesale, so the old buffer is not freed.
+fn emit_append(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    header: &ListHeader,
+    arg: ExprId,
+) -> Result<(), CodegenError> {
+    let pointer = inputs.pointer;
+    // The element stride is read from the appended value, not hard-coded (E5's
+    // greeter appends a record element), so `.append` is stride-generic.
+    let stride = value_width(inputs, locals, arg)?;
+    let base = list_region_base(fb, module, pointer, header);
+    let ptr = fb
+        .ins()
+        .load(pointer, MemFlags::trusted(), base, header.ptr_offset);
+    let len = fb
+        .ins()
+        .load(pointer, MemFlags::trusted(), base, header.len_offset);
+
+    let stride_val = fb.ins().iconst(pointer, i64::from(stride));
+    let old_bytes = fb.ins().imul(len, stride_val);
+    let one = fb.ins().iconst(pointer, 1);
+    let new_len = fb.ins().iadd(len, one);
+    let new_bytes = fb.ins().imul(new_len, stride_val);
+
+    let new_buf = emit_alloc(fb, module, pointer, new_bytes)?;
+    emit_memcpy(fb, module, pointer, (new_buf, ptr, old_bytes))?;
+    let elem_addr = fb.ins().iadd(new_buf, old_bytes);
+    store_value_at(fb, module, inputs, locals, arg, elem_addr, 0)?;
+
+    fb.ins()
+        .store(MemFlags::trusted(), new_buf, base, header.ptr_offset);
+    fb.ins()
+        .store(MemFlags::trusted(), new_len, base, header.len_offset);
+    Ok(())
+}
+
+/// Empty a mock-state list field (E4): reset its header `len` to `0`. The buffer
+/// pointer is left in place (a later `.append` copy-grows from `len == 0`,
+/// reading no bytes), and the arena is reclaimed wholesale — no free.
+fn emit_clear(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    pointer: cranelift_codegen::ir::Type,
+    header: &ListHeader,
+) {
+    let base = list_region_base(fb, module, pointer, header);
+    let zero = fb.ins().iconst(pointer, 0);
+    fb.ins()
+        .store(MemFlags::trusted(), zero, base, header.len_offset);
 }
 
 /// Load the value(s) of a scalar / `String` index-read `xs[i]` into `out`: an

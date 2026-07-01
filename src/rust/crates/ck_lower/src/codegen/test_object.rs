@@ -200,17 +200,18 @@ fn build_regions(
         .collect()
 }
 
-/// The op-body field access cx per mock op fn (E3): each of an effect's op fns
-/// reads that effect's state fields as bare siblings, so it maps to that
-/// region's [`op_body_cx`]. Fully owned (clones the `Rc` slot layout), so the
-/// regions are free to move into the region-init emits afterward.
+/// The op-body field access cx per mock op / seed fn (E3 read + E4 mutate): each
+/// of an effect's op fns *and* `seed fn`s reads/mutates that effect's state
+/// fields as bare siblings, so each maps to that region's [`op_body_cx`]. Fully
+/// owned (clones the `Rc` slot layout), so the regions are free to move into the
+/// region-init emits afterward.
 fn build_op_cx(
     mock_states: &[MockStateInput<'_>],
     regions: &[StateRegion],
 ) -> HashMap<FnId, MockStateCx> {
     let mut op_cx = HashMap::new();
     for (input, region) in mock_states.iter().zip(regions) {
-        for &fn_id in &input.op_fns {
+        for &fn_id in input.op_fns.iter().chain(&input.seed_fns) {
             op_cx.insert(fn_id, op_body_cx(region));
         }
     }
@@ -231,6 +232,7 @@ fn mock_emits<'a>(
             region,
             param_local: input.param_local,
             fields: &input.fields,
+            seed_fns: &input.seed_fns,
         })
         .collect()
 }

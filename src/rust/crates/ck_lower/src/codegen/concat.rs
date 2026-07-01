@@ -211,7 +211,10 @@ pub(super) fn emit_alloc(
 /// Import and call libc's [`MEMCPY_SYMBOL`] (`void *memcpy(void *dst, const void
 /// *src, size_t n)`) to copy `n` bytes from `src` to `dst`. `parts` is
 /// `(dst, src, n)`; the returned `dst` is discarded (the caller already holds it).
-fn emit_memcpy(
+/// Shared with the list-append copy-grow (E4, `super::list`) so growth reuses the
+/// same copy leaf String concatenation composes with. A `n == 0` copy is a safe
+/// no-op (an append from an empty list copies nothing).
+pub(super) fn emit_memcpy(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     pointer: Type,

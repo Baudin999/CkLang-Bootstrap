@@ -132,9 +132,11 @@ fn mock_state_inputs<'a>(states: &'a [super::mock::MockStateData<'a>]) -> Vec<Mo
                     name: f.name,
                     init: &f.init,
                     src: f.src,
+                    elem: f.elem.clone(),
                 })
                 .collect(),
             op_fns: s.op_fns.clone(),
+            seed_fns: s.seed_fns.clone(),
         })
         .collect()
 }

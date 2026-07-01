@@ -347,6 +347,16 @@ fn emit_behavior_fn(
         for m in mocks {
             mock_state::init_region(&mut fb, module, pointer, &m.region, m.fields)?;
         }
+        // E4: run each mock's `seed fn`s once, after every region is initialized
+        // and before the test body — setup-only, the test never calls them
+        // (`seed_keyword` / `mock_testing_model`). A seed takes no arguments and
+        // returns Unit, so its call passes and discards nothing.
+        for m in mocks {
+            for &seed in m.seed_fns {
+                let seed_ref = module.declare_func_in_func(user_fns[&seed], fb.func);
+                fb.ins().call(seed_ref, &[]);
+            }
+        }
         emit_effect(&mut fb, module, &inputs, &locals, inputs.body.root())?;
         fb.ins().return_(&[]);
         fb.finalize();
@@ -693,6 +703,10 @@ pub(super) fn emit_effect(
             }
             emit_intrinsic_call(fb, module, inputs, locals, *callee, args)
         }
+        // A mock-state list mutation evaluated for effect (E4): `xs.append(e);`
+        // / `xs.clear();` in a mock op or seed body. It yields no value — the
+        // Unit-effect frame — so the walk discards its (absent) result.
+        ExprKind::ListMutate { .. } => list::emit_list_mutate(fb, module, inputs, locals, id),
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }

@@ -18,4 +18,4 @@ pub mod codegen;
 pub mod floor_ir;
 
 mod lower;
-pub use lower::lower_body;
+pub use lower::{ListMethods, lower_body, lower_body_with};

@@ -117,6 +117,26 @@ pub enum ExprKind {
         /// The index expression (`i` in `xs[i]`).
         index: ExprId,
     },
+    /// A **list mutation** on a mock-state list field (slice E4) — the lowered
+    /// form of the `receiver.append(elem)` / `receiver.clear()` method-call
+    /// sugar ([`ck_hir::ExprKind::MethodCall`]). F1 classifies the method name
+    /// (which needs the interner) into a [`ListMethod`] here, so codegen — which
+    /// has no interner — dispatches on the enum alone. The `receiver` is a bare
+    /// sibling reference to the mock's owned `state { }` list field (the
+    /// growable interim, `docs/impl/memory-model/arenas.md`), mutated in place
+    /// through its `(ptr, len)` header; a method that is neither `append` nor
+    /// `clear`, or a receiver that is not such a field, is out of frame and
+    /// lowers to [`Unsupported`](ExprKind::Unsupported).
+    ListMutate {
+        /// The receiver expression — the mutated list field (`xs` in
+        /// `xs.append(e)`).
+        receiver: ExprId,
+        /// Which in-place mutation this is.
+        method: ListMethod,
+        /// The non-receiver argument expressions: one element for `append`,
+        /// none for `clear`.
+        args: Vec<ExprId>,
+    },
     /// A `{ … }` block: zero or more statements then an optional trailing
     /// (value) expression.
     Block {
@@ -129,6 +149,19 @@ pub enum ExprKind {
     /// projection holds and nothing is silently dropped; a later slice replaces
     /// it with the real desugaring.
     Unsupported,
+}
+
+/// Which in-place list mutation an [`ExprKind::ListMutate`] performs (slice E4).
+/// F1 resolves the method **name** (an interned [`Symbol`]) into this enum, so a
+/// later codegen decision reads only the variant — the name never leaves
+/// lowering.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ListMethod {
+    /// `receiver.append(elem)` — append one element, growing the list's arena
+    /// buffer and advancing its header `len`.
+    Append,
+    /// `receiver.clear()` — empty the list, resetting its header `len` to `0`.
+    Clear,
 }
 
 /// One `name: value` field initializer inside an [`ExprKind::Record`] literal —
