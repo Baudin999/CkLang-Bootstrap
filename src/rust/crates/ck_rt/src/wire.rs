@@ -6,13 +6,21 @@
 //! `ck` driver via the rlib) — **one source of truth for both directions**, so a
 //! schema can never drift between writer and reader.
 //!
-//! Layout (locked stance, 2026-05-28): each wire record is a 4-byte
-//! little-endian body length ([`LEN_PREFIX`]) followed by exactly that many body
-//! bytes. A body is a one-byte variant discriminant followed by the variant's
-//! fields, each encoded by a fixed per-type rule (no tags-as-varint, no
-//! reflection, no schema embedded in the stream — both sides know the layout at
-//! compile time). Reading is read-length-then-read-bytes; a half-written record
-//! decodes to `None` so a streaming reader simply waits for the rest.
+//! Layout (locked stance, 2026-05-28; envelope timestamp added 2026-07-01): each
+//! wire record is a 4-byte little-endian body length ([`LEN_PREFIX`]), then an
+//! 8-byte little-endian **emit timestamp** ([`TIMESTAMP_WIDTH`]) — nanoseconds
+//! since the Unix epoch, captured by the floor at emit time — then exactly that
+//! many body bytes. A body is a one-byte variant discriminant followed by the
+//! variant's fields, each encoded by a fixed per-type rule (no tags-as-varint,
+//! no reflection, no schema embedded in the stream — both sides know the layout
+//! at compile time). Reading is read-length-then-read-bytes; a half-written
+//! record decodes to `None` so a streaming reader simply waits for the rest.
+//!
+//! The timestamp is the first field of the deferred common envelope
+//! (`wallclock`) noted on [`MetaEvent`](crate::MetaEvent); it lets the host
+//! derive an *observed* span (e.g. an actor's lifetime, first `ActorSpawned` →
+//! last `ActorDespawned`) from what the floor actually recorded, rather than
+//! timing a host-side `docker exec` round-trip.
 
 use ck_span::{BytePos, FileId, Span};
 
@@ -20,6 +28,23 @@ use crate::{ActorId, AssertKind, DespawnReason, FailedAssert, MetaEvent};
 
 /// Width of every record's length prefix: a 4-byte little-endian body byte count.
 pub const LEN_PREFIX: usize = 4;
+
+/// Width of every record's emit-timestamp field: an 8-byte little-endian count
+/// of nanoseconds since the Unix epoch, written right after the length prefix.
+pub const TIMESTAMP_WIDTH: usize = 8;
+
+/// One decoded wire record: the emit [`timestamp_nanos`](Record::timestamp_nanos)
+/// carried in the envelope and the [`event`](Record::event) it framed. The host
+/// reads these to observe *when* each event happened, not just *what* it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Record {
+    /// Floor emit time: nanoseconds since the Unix epoch (`0` if the floor's
+    /// clock was unavailable). A single floor process stamps every record from
+    /// the same clock, so deltas between two records are self-consistent.
+    pub timestamp_nanos: u64,
+    /// The observation this record framed.
+    pub event: MetaEvent,
+}
 
 // Variant discriminants — the closed schema both sides know at compile time.
 const TAG_ACTOR_SPAWNED: u8 = 0;
@@ -63,31 +88,42 @@ pub fn deserialize(bytes: &[u8]) -> Option<MetaEvent> {
 }
 
 /// Frame one event as a length-prefixed wire record: a 4-byte little-endian body
-/// length, then the serialized body. This is the exact byte sequence the floor
+/// length, an 8-byte little-endian emit timestamp (nanoseconds since the Unix
+/// epoch), then the serialized body. This is the exact byte sequence the floor
 /// appends to the meta-stream file.
 #[must_use]
-pub fn frame(event: &MetaEvent) -> Vec<u8> {
+pub fn frame(event: &MetaEvent, timestamp_nanos: u64) -> Vec<u8> {
     let body = serialize(event);
     let len = u32::try_from(body.len()).unwrap_or(u32::MAX);
-    let mut record = Vec::with_capacity(LEN_PREFIX + body.len());
+    let mut record = Vec::with_capacity(LEN_PREFIX + TIMESTAMP_WIDTH + body.len());
     record.extend_from_slice(&len.to_le_bytes());
+    record.extend_from_slice(&timestamp_nanos.to_le_bytes());
     record.extend_from_slice(&body);
     record
 }
 
 /// Parse one length-prefixed record out of `buf` starting at byte `from`.
-/// Returns the decoded event and the offset just past it, or `None` if `buf`
-/// does not yet hold a complete record — the host poller retries as more bytes
-/// of the file arrive.
+/// Returns the decoded [`Record`] (timestamp + event) and the offset just past
+/// it, or `None` if `buf` does not yet hold a complete record — the host poller
+/// retries as more bytes of the file arrive.
 #[must_use]
-pub fn read_record(buf: &[u8], from: usize) -> Option<(MetaEvent, usize)> {
-    let header_end = from.checked_add(LEN_PREFIX)?;
-    let header: [u8; LEN_PREFIX] = buf.get(from..header_end)?.try_into().ok()?;
+pub fn read_record(buf: &[u8], from: usize) -> Option<(Record, usize)> {
+    let len_end = from.checked_add(LEN_PREFIX)?;
+    let header: [u8; LEN_PREFIX] = buf.get(from..len_end)?.try_into().ok()?;
     let len = usize::try_from(u32::from_le_bytes(header)).ok()?;
-    let body_end = header_end.checked_add(len)?;
-    let body = buf.get(header_end..body_end)?;
+    let ts_end = len_end.checked_add(TIMESTAMP_WIDTH)?;
+    let ts_bytes: [u8; TIMESTAMP_WIDTH] = buf.get(len_end..ts_end)?.try_into().ok()?;
+    let timestamp_nanos = u64::from_le_bytes(ts_bytes);
+    let body_end = ts_end.checked_add(len)?;
+    let body = buf.get(ts_end..body_end)?;
     let event = deserialize(body)?;
-    Some((event, body_end))
+    Some((
+        Record {
+            timestamp_nanos,
+            event,
+        },
+        body_end,
+    ))
 }
 
 // -- writer ------------------------------------------------------------------
@@ -572,33 +608,49 @@ mod tests {
         }
     }
 
+    /// A distinct per-record emit timestamp, so the sequence test proves each
+    /// record's envelope timestamp survives the round-trip independently.
+    fn stamp(index: usize) -> u64 {
+        1_000 + index as u64
+    }
+
     #[test]
     fn framed_records_round_trip_in_sequence() {
         let events = samples();
         let mut stream = Vec::new();
-        for event in &events {
-            stream.extend(frame(event));
+        for (index, event) in events.iter().enumerate() {
+            stream.extend(frame(event, stamp(index)));
         }
         let mut at = 0;
         let mut decoded = Vec::new();
-        while let Some((event, next)) = read_record(&stream, at) {
+        while let Some((record, next)) = read_record(&stream, at) {
             at = next;
-            decoded.push(event);
+            decoded.push(record);
         }
-        assert_eq!(decoded, events);
+        // Both the event payload and its envelope timestamp round-trip, in order.
+        let decoded_events: Vec<_> = decoded.iter().map(|r| r.event.clone()).collect();
+        let decoded_stamps: Vec<_> = decoded.iter().map(|r| r.timestamp_nanos).collect();
+        let expected_stamps: Vec<_> = (0..events.len()).map(stamp).collect();
+        assert_eq!(decoded_events, events);
+        assert_eq!(decoded_stamps, expected_stamps);
         assert_eq!(at, stream.len());
     }
 
     #[test]
     fn partial_record_waits_rather_than_misparses() {
-        let framed = frame(&MetaEvent::TestStarted {
-            actor: ActorId(0),
-            test_name: "main".to_owned(),
-        });
+        let framed = frame(
+            &MetaEvent::TestStarted {
+                actor: ActorId(0),
+                test_name: "main".to_owned(),
+            },
+            stamp(0),
+        );
         // One byte short of complete: the poller must yield `None`, not misread.
         assert_eq!(read_record(&framed[..framed.len() - 1], 0), None);
-        // The full record then decodes cleanly once the byte arrives.
-        assert!(read_record(&framed, 0).is_some());
+        // The full record then decodes cleanly once the byte arrives, carrying
+        // the emit timestamp it was framed with.
+        let (record, _) = read_record(&framed, 0).expect("full record decodes");
+        assert_eq!(record.timestamp_nanos, stamp(0));
     }
 
     #[test]

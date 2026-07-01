@@ -17,7 +17,7 @@
 use std::ffi::OsStr;
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::MetaEvent;
 use crate::wire;
@@ -45,7 +45,21 @@ pub fn emit_meta_event(event: &MetaEvent) {
     // `drop` names the intent: the write is best-effort and its outcome is
     // deliberately unobserved, because the meta channel must never crash the
     // program it observes.
-    drop(append_record(&path, &wire::frame(event)));
+    drop(append_record(&path, &wire::frame(event, now_nanos())));
+}
+
+/// The floor's emit-time wall clock: nanoseconds since the Unix epoch, stamped
+/// into every wire record's envelope. A single floor process reads this one
+/// clock for every event, so the host can subtract two records' timestamps to
+/// recover an *observed* span (an actor's lifetime) that the floor genuinely
+/// measured — not a host-side `docker exec` round-trip. A clock that predates
+/// the epoch or overflows `u64` degrades to `0`, matching emit's best-effort
+/// stance (a missing timestamp costs an observed span, never the program).
+fn now_nanos() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
 }
 
 /// Open-append-flush one record. Opening per call keeps the floor stateless and

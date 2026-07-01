@@ -143,7 +143,10 @@ fn canonicalize(path: &Path) -> Result<PathBuf, RunError> {
 /// Narrates each stage to stderr ([`crate::progress`]): `compile_start` is the
 /// instant the caller began compiling, so linking folds into the reported
 /// compile-and-link span (the point the executable exists); the container step
-/// and the program's own execution are each timed here, around their stage.
+/// is timed around its stage. The program's own execution is *not* taken from
+/// the `docker exec` wall-clock (which also pays process-spawn and container-I/O
+/// overhead) — it is read back from the floor's own observation on the meta
+/// stream ([`crate::meta::observed_app_runtime`]), the honest program runtime.
 fn link_and_run(
     object: &[u8],
     binary_name: String,
@@ -161,9 +164,21 @@ fn link_and_run(
     progress::container(attach, container_start.elapsed());
     progress::running(&binary_name);
 
+    // Clear any prior run's meta stream so the observed app-runtime span (read
+    // back below) covers only *this* run. The file lives in the bind-mount and
+    // the container reuses it across runs (the floor opens it append-only), so
+    // without this reset the derived span would stretch from the first-ever run.
+    let meta_path = work_dir.join(crate::meta::META_STREAM_FILE);
+    drop(std::fs::remove_file(&meta_path));
+
     let exec_start = Instant::now();
     let exit_code = container::exec(container_name, &binary_name).map_err(RunError::Container)?;
-    progress::finished(exec_start.elapsed());
+    let round_trip = exec_start.elapsed();
+    // The honest program-runtime figure comes from what the floor observed on
+    // the meta stream (first spawn → last despawn), not this host-side
+    // `docker exec` wall-clock — which also pays orchestration overhead.
+    let app_runtime = crate::meta::observed_app_runtime(&meta_path);
+    progress::finished(app_runtime, round_trip);
     Ok(RunOutcome {
         exit_code,
         attach,

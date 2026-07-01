@@ -55,11 +55,20 @@ pub fn running(binary: &str) {
     eprintln!();
 }
 
-/// Close the run phase: the program has exited, so report how long its execution
-/// took (the `docker exec` wall-clock, program output already streamed above).
-pub fn finished(elapsed: Duration) {
+/// Close the run phase: the program has exited (its output already streamed
+/// above), so report two distinct figures. `app` is the program's *actual*
+/// execution time as the floor observed it on the meta stream (first spawn →
+/// last despawn) — sub-millisecond for a trivial program — shown only when a
+/// span was observed. `round_trip` is the host-side `docker exec` wall-clock:
+/// the same work plus process-spawn, container-I/O, and meta-readback overhead
+/// the program never incurred. Labelling them apart keeps the app figure honest
+/// and still surfaces the orchestration cost.
+pub fn finished(app: Option<Duration>, round_trip: Duration) {
     eprintln!();
-    eprintln!("finished execution in {}", format_duration(elapsed));
+    if let Some(app) = app {
+        eprintln!("app execution: {}", format_duration(app));
+    }
+    eprintln!("container round-trip: {}", format_duration(round_trip));
 }
 
 /// Render a duration the way a person reads a build time: sub-millisecond and

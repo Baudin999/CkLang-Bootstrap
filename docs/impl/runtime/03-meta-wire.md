@@ -14,15 +14,28 @@ A **closed, per-variant binary codec** — both sides know every variant's layou
 at compile time. No tags-as-varint, no reflection, no schema embedded in the
 stream.
 
-Each record on the wire:
+Each record on the wire (envelope timestamp added 2026-07-01):
 
 ```
-+----------------------+------------------------------+
-| 4-byte LE body length | body (length bytes)         |
-+----------------------+------------------------------+
++----------------------+---------------------------+----------------------+
+| 4-byte LE body length | 8-byte LE emit timestamp | body (length bytes)  |
++----------------------+---------------------------+----------------------+
 ```
 
-The length prefix width is `ck_rt::wire::LEN_PREFIX` (= 4). The **body** is:
+The length prefix width is `ck_rt::wire::LEN_PREFIX` (= 4); the timestamp width
+is `ck_rt::wire::TIMESTAMP_WIDTH` (= 8). The **emit timestamp** is nanoseconds
+since the Unix epoch, stamped by the floor (`emit::now_nanos`) when it frames the
+record — the first field of the deferred common envelope (`wallclock`) noted on
+`MetaEvent`. A single floor process stamps every record from the same clock, so
+the host can subtract two records' timestamps to recover an **observed span**
+that the floor genuinely measured — e.g. `ckc run`'s "app execution" figure is
+the first `ActorSpawned` → last `ActorDespawned` delta
+(`ck_driver::meta::observed_app_runtime`), the honest program runtime, distinct
+from the host-side `docker exec` round-trip the reporter also shows. A clock that
+predates the epoch or overflows `u64` degrades to `0` (emit's best-effort
+stance — a missing timestamp costs an observed span, never the program).
+
+The **body** is:
 
 ```
 +-----------------+-----------------------------------+
@@ -68,11 +81,12 @@ module:
 
 - `wire::serialize(&MetaEvent) -> Vec<u8>` / `wire::deserialize(&[u8]) ->
   Option<MetaEvent>` — body codec.
-- `wire::frame(&MetaEvent) -> Vec<u8>` — the length-prefixed wire record the
-  floor appends.
-- `wire::read_record(buf, from) -> Option<(MetaEvent, usize)>` — the host's
-  streaming parser: decode one record at `from`, return it and the offset past
-  it, or `None` if `buf` does not yet hold a complete record.
+- `wire::frame(&MetaEvent, timestamp_nanos: u64) -> Vec<u8>` — the
+  length-prefixed, timestamp-stamped wire record the floor appends.
+- `wire::read_record(buf, from) -> Option<(wire::Record, usize)>` — the host's
+  streaming parser: decode one record (a `Record { timestamp_nanos, event }`) at
+  `from`, return it and the offset past it, or `None` if `buf` does not yet hold
+  a complete record.
 
 One source of truth means the floor-writer (linked via the `staticlib`) and the
 host-reader (linked via the `lib`/rlib into `ck`) can never drift. `ck_driver`

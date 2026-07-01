@@ -193,6 +193,16 @@ target lives in a closed compiler registry, never in source). Canonical:
   LTO / codegen-units** (a Cargo-profile tradeoff, likely tens–low-hundreds of
   KB); then a freestanding no-std floor (F3 doc flags `scratch` follow-up). None
   of these are implemented; each is its own slice.
+- **Run reporter (honest timing, 2026-07-01):** the meta-wire record gained an
+  8-byte LE **emit timestamp** envelope (nanoseconds since epoch, stamped in
+  `ck_rt::emit`; `wire::read_record` now yields a `wire::Record { timestamp_nanos,
+  event }` — see `docs/impl/runtime/03-meta-wire.md`). `ckc run` now reports
+  **`app execution:`** = the floor's *observed* span (first `ActorSpawned` → last
+  `ActorDespawned`, `ck_driver::meta::observed_app_runtime`), sub-millisecond for
+  `helloWorld`, separately from **`container round-trip:`** (the `docker exec`
+  wall-clock). The old single "finished execution in …" line conflated the two,
+  reporting the ~27 ms round-trip as the program's runtime. The run path now also
+  clears `meta.stream` before each exec so the observed span covers only that run.
 - **Run-path type-checking:** `ckc run` is resolve-only (§3).
 - **Provider-fn privacy:** `ck_resolve::link` promotes **all** of a provider
   module's fns to public (works because `StdoutLog` is op-only; narrow to

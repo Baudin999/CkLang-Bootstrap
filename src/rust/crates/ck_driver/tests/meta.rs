@@ -57,12 +57,16 @@ fn meta_event_shape() {
             "body round-trip for {event:?}"
         );
 
-        let framed = wire::frame(&event);
+        let stamp = 4_242u64;
+        let framed = wire::frame(&event, stamp);
+        let (record, next) = wire::read_record(&framed, 0)
+            .unwrap_or_else(|| panic!("framed round-trip for {event:?}"));
+        assert_eq!(record.event, event, "framed event round-trip for {event:?}");
         assert_eq!(
-            wire::read_record(&framed, 0),
-            Some((event.clone(), framed.len())),
-            "framed round-trip for {event:?}"
+            record.timestamp_nanos, stamp,
+            "framed timestamp round-trip for {event:?}"
         );
+        assert_eq!(next, framed.len(), "record consumes the whole frame");
     }
 }
 

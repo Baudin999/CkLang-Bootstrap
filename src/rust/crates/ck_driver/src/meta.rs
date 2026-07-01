@@ -9,6 +9,7 @@
 //! dependency, and enough for the bootstrap's tiny streams.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use ck_rt::MetaEvent;
 use ck_rt::wire;
@@ -51,10 +52,46 @@ impl StreamReader {
             self.buffer = bytes;
         }
         let mut events = Vec::new();
-        while let Some((event, next)) = wire::read_record(&self.buffer, self.cursor) {
+        while let Some((record, next)) = wire::read_record(&self.buffer, self.cursor) {
             self.cursor = next;
-            events.push(event);
+            events.push(record.event);
         }
         events
     }
+}
+
+/// The app's **observed execution span**: the wall-clock between the first
+/// `ActorSpawned` and the last `ActorDespawned` the floor recorded on the
+/// meta-stream file at `meta_path`, from the emit timestamps in the wire
+/// envelope ([`wire::Record::timestamp_nanos`]).
+///
+/// This is the honest "how long the program ran" figure — what the floor
+/// *itself* measured inside the container — as opposed to a host-side
+/// `docker exec` round-trip, which also pays process-spawn, container-I/O, and
+/// stream-readback costs the program never incurred. It aligns with the
+/// meta-as-observation model: the timing is read from what was observed, not
+/// timed around the orchestration.
+///
+/// Returns `None` when no such span was observed — an unreadable/absent file, or
+/// a stream without both a spawn and a later despawn (e.g. a bare `fn main`
+/// binary, whose boot emits only `TestStarted`). A clock that ran backwards
+/// between the two records saturates to [`Duration::ZERO`] rather than
+/// underflowing.
+#[must_use]
+pub fn observed_app_runtime(meta_path: &Path) -> Option<Duration> {
+    let bytes = std::fs::read(meta_path).ok()?;
+    let mut cursor = 0;
+    let mut first_spawn: Option<u64> = None;
+    let mut last_despawn: Option<u64> = None;
+    while let Some((record, next)) = wire::read_record(&bytes, cursor) {
+        cursor = next;
+        if matches!(record.event, MetaEvent::ActorSpawned { .. }) {
+            first_spawn.get_or_insert(record.timestamp_nanos);
+        } else if matches!(record.event, MetaEvent::ActorDespawned { .. }) {
+            last_despawn = Some(record.timestamp_nanos);
+        }
+    }
+    let start = first_spawn?;
+    let end = last_despawn?;
+    Some(Duration::from_nanos(end.saturating_sub(start)))
 }
