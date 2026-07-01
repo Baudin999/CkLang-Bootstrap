@@ -14,6 +14,7 @@
 //! See `docs/impl/lowering/` for the pipeline and the Floor IR design, and
 //! `docs/impl/lowering/00-lowering.md` for what F1 landed.
 
+pub mod arena;
 pub mod codegen;
 pub mod floor_ir;
 

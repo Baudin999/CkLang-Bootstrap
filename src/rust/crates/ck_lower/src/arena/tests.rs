@@ -1,0 +1,362 @@
+//! Exact-byte tests for the FS5.1 body-allocation analysis
+//! ([`frame_alloc_footprint`]). Each test hand-builds a Floor IR body with a
+//! populated type side-table (so sizes are exact) or a deliberately *empty* one
+//! (so the honest untyped-allocation path is exercised), and pins the frame
+//! footprint to the byte.
+
+use std::collections::HashMap;
+
+use ck_hir::{Symbol, TypeId};
+use ck_span::{BytePos, FileId, Span};
+use ck_types::{ConstValue, Primitive, Ty, TypeLayout, UnboundedReason};
+
+use super::frame_alloc_footprint;
+use crate::floor_ir::{BinOp, Body, BodyBuilder, ExprId, ExprKind, FieldInit, Lit};
+
+// ---- fake type-layout (mirrors the ck_types arena_size test style) --------
+
+const LIST: u32 = 100;
+
+#[derive(Default)]
+struct FakeLayout {
+    records: HashMap<u32, Vec<(String, Ty)>>,
+    names: HashMap<u32, String>,
+}
+
+impl FakeLayout {
+    fn new() -> Self {
+        Self::default()
+    }
+    fn record(mut self, id: u32, fields: &[(&str, Ty)]) -> Self {
+        let fields = fields
+            .iter()
+            .map(|(n, t)| ((*n).to_owned(), t.clone()))
+            .collect();
+        self.records.insert(id, fields);
+        self.names.entry(id).or_insert_with(|| format!("R{id}"));
+        self
+    }
+}
+
+impl TypeLayout for FakeLayout {
+    fn is_list(&self, id: TypeId) -> bool {
+        id.0 == LIST
+    }
+    fn variant_arity(&self, _id: TypeId) -> Option<usize> {
+        None
+    }
+    fn variant_payload(&self, _id: TypeId, _args: &[Ty]) -> Vec<Ty> {
+        Vec::new()
+    }
+    fn record_fields(&self, id: TypeId) -> Vec<(String, Ty)> {
+        self.records.get(&id.0).cloned().unwrap_or_default()
+    }
+    fn type_name(&self, id: TypeId) -> String {
+        self.names
+            .get(&id.0)
+            .cloned()
+            .unwrap_or_else(|| format!("T{}", id.0))
+    }
+}
+
+// ---- Ty / span helpers ----------------------------------------------------
+
+fn span() -> Span {
+    Span::new(FileId(0), BytePos(0), BytePos(0))
+}
+fn int() -> Ty {
+    Ty::Primitive(Primitive::Int)
+}
+fn nom(id: u32, args: Vec<Ty>) -> Ty {
+    Ty::Nominal {
+        id: TypeId(id),
+        args,
+    }
+}
+fn list_ty(elem: Ty, n: u64) -> Ty {
+    nom(
+        LIST,
+        vec![
+            elem,
+            Ty::Value {
+                name: Symbol(0),
+                ty: Box::new(int()),
+                value: ConstValue::Int(n),
+            },
+        ],
+    )
+}
+
+// ---- body builders --------------------------------------------------------
+
+/// A body whose root block holds one node of `kind`, with `ty` recorded for it
+/// (when `Some`). Returns the finished body.
+fn body_with(kind: ExprKind, ty: Option<Ty>) -> Body {
+    let mut b = BodyBuilder::new();
+    let node = b.alloc(kind, span());
+    if let Some(ty) = ty {
+        b.record_type(node, ty);
+    }
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![],
+            tail: Some(node),
+        },
+        span(),
+    );
+    b.finish(block)
+}
+
+/// An empty record-construction node (`R {}` shape — no field inits needed to
+/// exercise the footprint, which reads the node's recorded type, not its fields).
+fn record_node() -> ExprKind {
+    ExprKind::Record { fields: vec![] }
+}
+/// A record node with one field init (present only to prove the walk still sizes
+/// off the recorded type, not off the child value nodes).
+fn record_node_with_field(value: ExprId) -> ExprKind {
+    ExprKind::Record {
+        fields: vec![FieldInit {
+            name: Symbol(0),
+            value,
+        }],
+    }
+}
+fn list_node() -> ExprKind {
+    ExprKind::List { elements: vec![] }
+}
+fn add_node(lhs: ExprId, rhs: ExprId) -> ExprKind {
+    ExprKind::BinaryOp {
+        op: BinOp::Add,
+        lhs,
+        rhs,
+    }
+}
+
+// ---- allocating: records --------------------------------------------------
+
+#[test]
+fn record_alloc_is_its_type_size() {
+    // A fn that allocates a { x: Int, y: Int } record → 16 bytes.
+    let layout = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
+    let body = body_with(record_node(), Some(nom(1, vec![])));
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 16);
+    assert!(f.is_bounded());
+}
+
+#[test]
+fn empty_record_alloc_is_zero() {
+    let layout = FakeLayout::new().record(1, &[]);
+    let body = body_with(record_node(), Some(nom(1, vec![])));
+    assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 0);
+}
+
+#[test]
+fn record_alloc_with_string_field_is_bounded_part_plus_unbounded() {
+    let layout = FakeLayout::new().record(1, &[("id", int()), ("name", Ty::String)]);
+    let body = body_with(record_node(), Some(nom(1, vec![])));
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 24, "8 (Int) + 16 (String handle)");
+    assert_eq!(f.unbounded.len(), 1);
+    assert_eq!(f.unbounded[0].reason, UnboundedReason::StringContent);
+}
+
+// ---- allocating: lists ----------------------------------------------------
+
+#[test]
+fn list_alloc_is_header_plus_stride() {
+    // List<Int, 4> → handle (8) + 4 * 8.
+    let layout = FakeLayout::new();
+    let body = body_with(list_node(), Some(list_ty(int(), 4)));
+    assert_eq!(
+        frame_alloc_footprint(&body, &layout).bounded_bytes,
+        8 + 4 * 8
+    );
+}
+
+#[test]
+fn list_alloc_of_records_uses_record_stride() {
+    // List<{x,y}, 3> → 8 + 3 * 16.
+    let layout = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
+    let body = body_with(list_node(), Some(list_ty(nom(1, vec![]), 3)));
+    assert_eq!(
+        frame_alloc_footprint(&body, &layout).bounded_bytes,
+        8 + 3 * 16
+    );
+}
+
+#[test]
+fn list_alloc_of_int_n0_is_handle_only() {
+    let layout = FakeLayout::new();
+    let body = body_with(list_node(), Some(list_ty(int(), 0)));
+    assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 8);
+}
+
+// ---- allocating: String concat -------------------------------------------
+
+#[test]
+fn string_concat_reports_handle_and_unbounded_content() {
+    // A fn with a `String` `+` → the 16-byte handle counted, content unbounded.
+    let layout = FakeLayout::new();
+    let mut b = BodyBuilder::new();
+    let l = b.alloc(ExprKind::Lit(Lit::Str), span());
+    let r = b.alloc(ExprKind::Lit(Lit::Str), span());
+    let add = b.alloc(add_node(l, r), span());
+    b.record_type(add, Ty::String);
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![],
+            tail: Some(add),
+        },
+        span(),
+    );
+    let body = b.finish(block);
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 16, "the fresh (ptr, len) handle");
+    assert_eq!(f.unbounded.len(), 1);
+    assert_eq!(f.unbounded[0].reason, UnboundedReason::StringContent);
+    assert!(!f.is_bounded());
+}
+
+#[test]
+fn empty_string_concat_is_fully_bounded() {
+    // A `+` typed `EmptyString` (statically empty) allocates a fixed handle only.
+    let layout = FakeLayout::new();
+    let mut b = BodyBuilder::new();
+    let l = b.alloc(ExprKind::Lit(Lit::Str), span());
+    let r = b.alloc(ExprKind::Lit(Lit::Str), span());
+    let add = b.alloc(add_node(l, r), span());
+    b.record_type(add, Ty::EmptyString);
+    let body = b.finish(add);
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 16);
+    assert!(f.is_bounded());
+}
+
+#[test]
+fn int_add_is_not_an_allocation() {
+    // A `+` typed `Int` is an `iadd`, not an arena allocation → 0 bytes.
+    let layout = FakeLayout::new();
+    let mut b = BodyBuilder::new();
+    let l = b.alloc(ExprKind::Lit(Lit::Int), span());
+    let r = b.alloc(ExprKind::Lit(Lit::Int), span());
+    let add = b.alloc(add_node(l, r), span());
+    b.record_type(add, int());
+    let body = b.finish(add);
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 0);
+    assert!(f.is_bounded());
+}
+
+// ---- allocating: nothing --------------------------------------------------
+
+#[test]
+fn a_fn_allocating_nothing_is_zero() {
+    // Just a literal and a param-ref: no arena allocation.
+    let layout = FakeLayout::new();
+    let mut b = BodyBuilder::new();
+    let lit = b.alloc(ExprKind::Lit(Lit::Str), span());
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![],
+            tail: Some(lit),
+        },
+        span(),
+    );
+    let body = b.finish(block);
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 0);
+    assert!(f.is_bounded());
+}
+
+#[test]
+fn string_literal_does_not_allocate() {
+    // A bare `String` literal lives in .rodata, never the arena → 0 bytes.
+    let layout = FakeLayout::new();
+    let body = body_with(ExprKind::Lit(Lit::Str), Some(Ty::String));
+    assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 0);
+}
+
+// ---- multiple allocations sum --------------------------------------------
+
+#[test]
+fn multiple_allocations_sum_in_one_frame() {
+    // A record (16) + a list<Int,2> (8 + 16) in the same body → 40.
+    let layout = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
+    let mut b = BodyBuilder::new();
+    let rec = b.alloc(record_node(), span());
+    b.record_type(rec, nom(1, vec![]));
+    let lst = b.alloc(list_node(), span());
+    b.record_type(lst, list_ty(int(), 2));
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![crate::floor_ir::Stmt {
+                kind: crate::floor_ir::StmtKind::Expr(rec),
+                span: span(),
+            }],
+            tail: Some(lst),
+        },
+        span(),
+    );
+    let body = b.finish(block);
+    assert_eq!(
+        frame_alloc_footprint(&body, &layout).bounded_bytes,
+        16 + 8 + 2 * 8
+    );
+}
+
+#[test]
+fn nested_record_field_value_is_not_double_counted() {
+    // A record whose field init is itself a value expr: only the record node is
+    // an allocation; the child value node (a literal) is not.
+    let layout = FakeLayout::new().record(1, &[("x", int())]);
+    let mut b = BodyBuilder::new();
+    let lit = b.alloc(ExprKind::Lit(Lit::Int), span());
+    let rec = b.alloc(record_node_with_field(lit), span());
+    b.record_type(rec, nom(1, vec![]));
+    let body = b.finish(rec);
+    assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 8);
+}
+
+// ---- honesty: untyped allocations (empty TypeckResults, the run path) ------
+
+#[test]
+fn untyped_record_alloc_is_reported_unbounded() {
+    let layout = FakeLayout::new();
+    let body = body_with(record_node(), None);
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 0);
+    assert_eq!(f.unbounded.len(), 1);
+    assert_eq!(f.unbounded[0].reason, UnboundedReason::UntypedAllocation);
+}
+
+#[test]
+fn untyped_list_alloc_is_reported_unbounded() {
+    let layout = FakeLayout::new();
+    let body = body_with(list_node(), None);
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.unbounded.len(), 1);
+    assert_eq!(f.unbounded[0].reason, UnboundedReason::UntypedAllocation);
+}
+
+#[test]
+fn untyped_concat_is_reported_unbounded() {
+    // The greeter shape on the run path: a `+` with no recorded type is a
+    // candidate String concat → honestly unbounded, never a fabricated number.
+    let layout = FakeLayout::new();
+    let mut b = BodyBuilder::new();
+    let l = b.alloc(ExprKind::Lit(Lit::Str), span());
+    let r = b.alloc(ExprKind::Ref(dummy_local()), span());
+    let add = b.alloc(add_node(l, r), span());
+    let body = b.finish(add);
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 0);
+    assert_eq!(f.unbounded.len(), 1);
+    assert_eq!(f.unbounded[0].reason, UnboundedReason::UntypedAllocation);
+    assert_eq!(f.unbounded[0].ty, "String");
+}
+
+fn dummy_local() -> crate::floor_ir::Resolution {
+    crate::floor_ir::Resolution::Local(ck_hir::LocalId(0))
+}

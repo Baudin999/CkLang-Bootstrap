@@ -40,12 +40,14 @@ use ck_types::{
 
 mod fn_main;
 mod maps;
+mod mem;
 mod mock;
 mod test_compile;
 mod typecheck;
 
 use maps::{build_intrinsic_targets, build_variant_tags};
 
+pub use mem::actor_arena_size;
 pub use test_compile::compile_tests_object;
 
 /// A failure to compile a `.ck` file to object bytes.

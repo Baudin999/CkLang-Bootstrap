@@ -70,6 +70,9 @@ use crate::{FieldTypeTable, PayloadTypeTable};
 #[cfg(test)]
 mod tests;
 
+mod assembly;
+pub use assembly::{CallGraph, CallNode, assemble_arena, capture_size, deepest_chain};
+
 /// One machine word — an `i64` or a pointer (`Int`, a variant tag, a list buffer
 /// handle). Matches `ck_lower::codegen::record`'s 8-byte field words.
 const WORD: u64 = 8;
@@ -129,6 +132,14 @@ pub enum UnboundedReason {
     /// itself through its fields). Sizing would not terminate; FS5.1 owns
     /// declared recursion-depth bounds.
     Recursive,
+    /// An arena allocation whose value **type is not available** — the run path
+    /// lowers bodies with an empty [`crate::TypeckResults`], so a Floor IR
+    /// allocation node (a record / list / `String` concat) carries no computed
+    /// type to size (FS5.1 body-allocation analysis). Reported, never guessed:
+    /// the size is knowable only once the typed pipeline populates the node's
+    /// type. This is the *conservative* direction — an unprovable allocation is
+    /// surfaced as unbounded rather than silently assumed to fit.
+    UntypedAllocation,
 }
 
 /// One component of a type that has no calculable size, with the path that
@@ -172,10 +183,22 @@ impl TypeSize {
     }
 
     /// Add another size into this one: sum the bounded bytes (saturating) and
-    /// take on its unbounded components.
-    fn combine(&mut self, other: TypeSize) {
+    /// take on its unbounded components. `pub` so the FS5.1 body-allocation
+    /// analysis (in `ck_lower`, which owns the Floor IR walk) can fold each
+    /// allocation's [`type_size`] into a frame footprint without re-implementing
+    /// the saturating-sum + unbounded-union rule.
+    pub fn combine(&mut self, other: TypeSize) {
         self.bounded_bytes = self.bounded_bytes.saturating_add(other.bounded_bytes);
         self.unbounded.extend(other.unbounded);
+    }
+
+    /// A zero-bounded size carrying a single unbounded component — the honest
+    /// "this allocates but cannot be sized" record. `pub` for the FS5.1
+    /// body-allocation analysis (an untyped allocation on the run path) and the
+    /// capture / call-graph plumbing here.
+    #[must_use]
+    pub fn unbounded_component(path: &str, ty: &str, reason: UnboundedReason) -> Self {
+        unsizable(path, ty, reason)
     }
 }
 

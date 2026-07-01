@@ -592,9 +592,27 @@ target lives in a closed compiler registry, never in source). Canonical:
   end-to-end): calculated `bounded_bytes ≥` runtime `ArenaHighWater` for a
   *fully-bounded* actor — greeter/helloWorld use bare `String` (growable interim)
   so they report unbounded components and are **not clean validation targets
-  until `String<N>` lands**. *Still open:* FS5.1 (declared recursion-depth,
-  `send`/`Mailbox<Msg,N>`, closure/free-var capture, deepest-chain call-graph
-  traversal, per-actor assembly wiring + `--mem`); the **two-actor / `send`**
+  until `String<N>` lands**. ✅ **per-actor arena ASSEMBLY landed (FS5.1,
+  2026-07-01)** — the "arena = entire size of everything" wiring on top of
+  FS5.0: **body-allocation analysis** `ck_lower::arena::frame_alloc_footprint`
+  (a fn's frame footprint = Σ of its arena allocations — the codegen `Record` /
+  `List` / `String`-concat sites; a literal / scalar `+` / projection / call is
+  NOT an allocation), the pure **deepest-call-chain** `ck_types::deepest_chain`
+  (max-path Σ of frame bytes, not sum-of-all; unbounded collected graph-wide;
+  DAG-only, cycle→`Recursive`), **synthetic** mailbox + capture factors
+  (`Mailbox::bytes` / `ck_types::capture_size` — no `send`/lambdas yet, labelled
+  SYNTHETIC + documented not-wired), and the **per-actor driver query**
+  `ck_driver::compile::actor_arena_size(app, stdlib) -> ArenaSize`
+  (`assemble_arena(state, stack, mailbox)`; **FS5's `--mem` consumes this** —
+  the flag itself is still FS5). **Caveats:** recursion_depth = 1 (recursion is
+  FS5.2), mailbox = 0, captures synthetic; the run path lowers with an **empty
+  `TypeckResults`**, so an allocation with no computed type is reported
+  `UntypedAllocation` (honest, never guessed) — helloWorld sizes to **0 bounded
+  bytes** (its string is a `.rodata` literal, not an allocation), greeter to
+  **bounded 0 + unbounded** (its `greet` concat). **116 combined arena tests**
+  (97 `ck_types::arena_size` + 16 `ck_lower::arena` + 3 driver real-actor).
+  *Still open:* FS5.2 (`fn rec<N>` recursion-depth); typed run-path sizing;
+  `send`/`Mailbox<Msg,N>` + closures becoming real; the **two-actor / `send`**
   no-leak case + what crosses arena boundaries (R8 / M4); OOM upcall on
   bound-exceed (R11); and giving the bare `fn main` path an arena (still on the
   host-alloc fallback).

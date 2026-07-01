@@ -15,6 +15,7 @@ use super::{
 };
 use crate::{ConstValue, Primitive, Ty};
 
+mod assembly;
 mod interner;
 
 // ---- fixtures ------------------------------------------------------------
