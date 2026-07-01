@@ -18,7 +18,7 @@ use std::path::Path;
 
 use ck_hir::{Interner, ItemRef, ModuleId};
 use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::codegen::{OpDispatch, TestFn, UserFn};
+use ck_lower::codegen::{MockField, MockStateInput, OpDispatch, TestFn, UserFn};
 use ck_lower::floor_ir;
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
 use ck_syntax::{DeclHead, TestDecl, child_nodes};
@@ -66,11 +66,16 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
             app_root.display()
         )));
     }
-    // The `UserFn` borrow lists must outlive the `TestFn`s that reference them,
-    // so materialize them first, then assemble the borrowing `TestFn`s.
+    // The `UserFn` / `MockStateInput` borrow lists must outlive the `TestFn`s
+    // that reference them, so materialize them first, then assemble the borrowing
+    // `TestFn`s.
     let user_ref_lists: Vec<Vec<UserFn>> = lowered
         .iter()
         .map(|lt| user_fn_refs(&lt.user_fns))
+        .collect();
+    let mock_state_lists: Vec<Vec<MockStateInput>> = lowered
+        .iter()
+        .map(|lt| mock_state_inputs(&lt.mock_states))
         .collect();
     // The bare-variant discriminant map (P2.3), settled once off the interner
     // (N1 already registered every `data` type) and shared by every test.
@@ -78,7 +83,8 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
     let tests: Vec<TestFn> = lowered
         .iter()
         .zip(&user_ref_lists)
-        .map(|(lt, user_fns)| TestFn {
+        .zip(&mock_state_lists)
+        .map(|((lt, user_fns), mock_states)| TestFn {
             name: &lt.name,
             body: &lt.floor,
             src: lt.src,
@@ -87,6 +93,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
             user_fns,
             asserts: analysis.asserts,
             variants: &variants,
+            mock_states,
         })
         .collect();
     ck_lower::codegen::emit_tests_object(&tests)
@@ -103,6 +110,33 @@ struct LoweredTest<'a> {
     src: &'a str,
     user_fns: Vec<LoweredUserFn<'a>>,
     dispatch: OpDispatch,
+    /// The mocked effects this test names whose bundled mock has an initialized
+    /// `state { }` region (E3), owning the lowered field-initializer bodies the
+    /// codegen `MockStateInput` borrows.
+    mock_states: Vec<super::mock::MockStateData<'a>>,
+}
+
+/// Assemble the codegen [`MockStateInput`]s for one test, borrowing each mocked
+/// effect's owned initializer bodies (E3). The twin of [`user_fn_refs`] for the
+/// mock-state region material.
+fn mock_state_inputs<'a>(states: &'a [super::mock::MockStateData<'a>]) -> Vec<MockStateInput<'a>> {
+    states
+        .iter()
+        .map(|s| MockStateInput {
+            key: s.key,
+            param_local: s.param_local,
+            fields: s
+                .fields
+                .iter()
+                .map(|f| MockField {
+                    name: f.name,
+                    init: &f.init,
+                    src: f.src,
+                })
+                .collect(),
+            op_fns: s.op_fns.clone(),
+        })
+        .collect()
 }
 
 /// Discover and lower every top-level `test fn` in the app-owned modules of the
@@ -234,6 +268,7 @@ fn lower_one_test<'a>(
         src: &f.src,
         user_fns,
         dispatch,
+        mock_states: mocks.states,
     }))
 }
 

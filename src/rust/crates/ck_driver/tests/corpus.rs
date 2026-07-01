@@ -520,6 +520,10 @@ const RUNTIME_TESTED: &[&str] = &[
     // E2 gate (a `test fn`'s effect-parameter op routes to the bundled `test { }`
     // mock, proven by the mock's soft assert firing via `ckc test`).
     "mock_dispatch",
+    // `mock_state_run::mock_state_region_initializes_and_reads_under_ckc_test` — the
+    // E3 gate (a bundled mock's initialized `state { }` region read by the op body
+    // as a bare sibling and by the test via `param.field`, incl. `s.items[0]`).
+    "mock_state",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

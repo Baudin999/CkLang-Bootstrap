@@ -73,6 +73,12 @@ pub(crate) fn emit_arg(
             Ok(())
         }
         ExprKind::Ref(Resolution::Local(local_id)) => {
+            // A bare sibling reference to a mock-state field inside a mock op body
+            // (`count` in `fn peek`, E3): read it through the region's global
+            // base-pointer handle rather than a bound local slot.
+            if super::mock_state::try_emit_field_ref(fb, module, inputs, *local_id, out) {
+                return Ok(());
+            }
             let values = locals
                 .get(local_id)
                 .ok_or(CodegenError::Unsupported(node.span))?;

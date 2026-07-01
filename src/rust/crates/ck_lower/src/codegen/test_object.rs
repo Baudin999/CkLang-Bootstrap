@@ -9,14 +9,21 @@
 //! `AssertEvaluated` / `TestPassed`|`TestFailed` observation triad, and returns
 //! the failed-test count as the process exit code.
 
+use std::collections::HashMap;
+
 use cranelift_codegen::Context;
 use cranelift_codegen::ir::{AbiParam, InstBuilder, Type, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
+use ck_hir::FnId;
+
 use crate::floor_ir;
 
+use super::mock_state::{
+    MockRegionEmit, MockStateCx, MockStateInput, StateRegion, build_region, op_body_cx,
+};
 use super::{
     ActorBehavior, AssertOps, CodegenError, IntrinsicTargets, OpDispatch, UserFn, VariantTags,
     emit_behavior_fn, host_isa, user_fn,
@@ -51,6 +58,11 @@ pub struct TestFn<'a> {
     /// The bare-variant discriminant map (P2.3): each `data` variant's own
     /// `TypeId` to its integer tag.
     pub variants: &'a VariantTags,
+    /// The mocked effects this test names as parameters whose bundled mock
+    /// carries an initialized `state { }` region (E3). Each drives a per-effect
+    /// global handle, a region init at test entry, and the field access the test
+    /// body (`s.field`) and the mock op bodies (bare siblings) read through.
+    pub mock_states: &'a [MockStateInput<'a>],
 }
 
 /// One test lowered to codegen artifacts: the embedded name data symbol, its
@@ -128,14 +140,17 @@ fn emit_one_test(
     index: usize,
     test: &TestFn<'_>,
 ) -> Result<EmittedTest, CodegenError> {
+    // E3: lay out each mocked effect's state region (declares its global handle),
+    // then bind each mock op fn to its effect's field access before emitting the
+    // user fns; the op cx is fully owned (no borrow of the regions).
+    let regions = build_regions(module, pointer, test.mock_states)?;
+    let op_cx = build_op_cx(test.mock_states, &regions);
     let user_ids = user_fn::emit_user_fns(
         module,
         pointer,
         test.user_fns,
-        test.intrinsics,
-        test.dispatch,
-        test.asserts,
-        test.variants,
+        (test.intrinsics, test.dispatch, test.asserts, test.variants),
+        &op_cx,
     )?;
     let behavior = ActorBehavior {
         body: test.body,
@@ -146,8 +161,9 @@ fn emit_one_test(
         asserts: test.asserts,
         variants: test.variants,
     };
+    let mocks = mock_emits(test.mock_states, regions);
     let symbol = format!("ck_test_behavior_{index}");
-    let behavior_id = emit_behavior_fn(module, pointer, &behavior, &user_ids, &symbol)?;
+    let behavior_id = emit_behavior_fn(module, pointer, &behavior, &user_ids, &symbol, &mocks)?;
 
     let name_id = module
         .declare_data(
@@ -168,6 +184,55 @@ fn emit_one_test(
         name_len: test.name.len(),
         behavior: behavior_id,
     })
+}
+
+/// Lay out every mocked effect's state region (E3), in `mock_states` order —
+/// each declares its per-effect global base-pointer handle and computes the
+/// record-style field layout from the field initializers.
+fn build_regions(
+    module: &mut ObjectModule,
+    pointer: Type,
+    mock_states: &[MockStateInput<'_>],
+) -> Result<Vec<StateRegion>, CodegenError> {
+    mock_states
+        .iter()
+        .map(|input| build_region(module, pointer, input))
+        .collect()
+}
+
+/// The op-body field access cx per mock op fn (E3): each of an effect's op fns
+/// reads that effect's state fields as bare siblings, so it maps to that
+/// region's [`op_body_cx`]. Fully owned (clones the `Rc` slot layout), so the
+/// regions are free to move into the region-init emits afterward.
+fn build_op_cx(
+    mock_states: &[MockStateInput<'_>],
+    regions: &[StateRegion],
+) -> HashMap<FnId, MockStateCx> {
+    let mut op_cx = HashMap::new();
+    for (input, region) in mock_states.iter().zip(regions) {
+        for &fn_id in &input.op_fns {
+            op_cx.insert(fn_id, op_body_cx(region));
+        }
+    }
+    op_cx
+}
+
+/// Pair each laid-out region with its test-body access info — the param local it
+/// projects through and its field initializers (for the entry init) — moving the
+/// regions into the [`MockRegionEmit`]s the behavior fn consumes.
+fn mock_emits<'a>(
+    mock_states: &'a [MockStateInput<'a>],
+    regions: Vec<StateRegion>,
+) -> Vec<MockRegionEmit<'a>> {
+    mock_states
+        .iter()
+        .zip(regions)
+        .map(|(input, region)| MockRegionEmit {
+            region,
+            param_local: input.param_local,
+            fields: &input.fields,
+        })
+        .collect()
 }
 
 /// Build the test binary's `main`: for each emitted test, call

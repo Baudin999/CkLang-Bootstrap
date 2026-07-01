@@ -73,7 +73,7 @@ fn element_repr(
 /// byte for an empty list — a valid, addressable slot), then store each element
 /// at `i * stride` through the shared static-frame writer [`store_value_at`] (so
 /// a record element lays out contiguously in place).
-fn emit_list_buffer(
+pub(super) fn emit_list_buffer(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
@@ -97,6 +97,57 @@ fn emit_list_buffer(
     Ok((base, stride))
 }
 
+/// The `(buffer_base, stride)` of an index-read receiver: an inline **list
+/// literal** builds its buffer ([`emit_list_buffer`]); a mock-state region
+/// **`List` field** (`s.items` in `s.items[i]`, E3) loads its buffer pointer
+/// through the region handle, with the stride recorded at layout. Any other
+/// receiver is outside this slice's index frame.
+fn list_buffer_base(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    receiver: ExprId,
+) -> Result<(Value, u32), CodegenError> {
+    let node = inputs.body.expr(receiver);
+    if let ExprKind::List { .. } = &node.kind {
+        return emit_list_buffer(fb, module, inputs, locals, receiver);
+    }
+    if let ExprKind::FieldAccess {
+        receiver: r,
+        field_name,
+    } = &node.kind
+        && let Some((buffer, elem)) =
+            super::mock_state::region_list_buffer(fb, module, inputs, *r, *field_name)
+    {
+        return Ok((buffer, elem.stride));
+    }
+    Err(CodegenError::Unsupported(node.span))
+}
+
+/// The element [`FieldRepr`] of an index-read receiver (the load type), mirroring
+/// [`list_buffer_base`]: a list literal reads it off its first element; a region
+/// `List` field reads the stride/repr recorded at layout. Pure lookup, no emit.
+fn index_elem_repr(
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    receiver: ExprId,
+) -> Result<FieldRepr, CodegenError> {
+    let node = inputs.body.expr(receiver);
+    if let ExprKind::List { .. } = &node.kind {
+        return element_repr(inputs, locals, receiver);
+    }
+    if let ExprKind::FieldAccess {
+        receiver: r,
+        field_name,
+    } = &node.kind
+        && let Some(repr) = super::mock_state::region_list_elem_repr(inputs, *r, *field_name)
+    {
+        return Ok(repr);
+    }
+    Err(CodegenError::Unsupported(node.span))
+}
+
 /// The element address of an index-read `xs[i]`, returning `(elem_ptr, stride)`:
 /// build the receiver list's buffer, then compute `buffer + i * stride`. The
 /// index is a scalar `i64` ([`emit_scalar_value`]). Used both to load a scalar
@@ -112,7 +163,7 @@ pub(super) fn emit_index_addr(
     let ExprKind::Index { receiver, index } = &node.kind else {
         return Err(CodegenError::Unsupported(node.span));
     };
-    let (base, stride) = emit_list_buffer(fb, module, inputs, locals, *receiver)?;
+    let (base, stride) = list_buffer_base(fb, module, inputs, locals, *receiver)?;
     let idx = emit_scalar_value(fb, module, inputs, locals, *index)?;
     let stride_val = fb.ins().iconst(types::I64, i64::from(stride));
     let byte_offset = fb.ins().imul(idx, stride_val);
@@ -137,7 +188,7 @@ pub(super) fn emit_index_values(
     let ExprKind::Index { receiver, .. } = &node.kind else {
         return Err(CodegenError::Unsupported(node.span));
     };
-    let repr = element_repr(inputs, locals, *receiver)?;
+    let repr = index_elem_repr(inputs, locals, *receiver)?;
     let (elem, _stride) = emit_index_addr(fb, module, inputs, locals, index_id)?;
     let mut offset: u32 = 0;
     for ty in repr.value_types(inputs.pointer) {

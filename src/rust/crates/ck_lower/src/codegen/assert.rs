@@ -27,7 +27,7 @@ use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
-use crate::floor_ir::{ExprId, ExprKind, Resolution};
+use crate::floor_ir::{BinOp, ExprId, ExprKind, Resolution};
 
 use super::concat::{emit_arg, emit_memcmp};
 use super::record::emit_scalar_value;
@@ -80,7 +80,7 @@ pub(super) fn emit_check(
     let [pred, hint] = args else {
         return Err(CodegenError::Unsupported(site));
     };
-    let passed = emit_scalar_value(fb, module, inputs, locals, *pred)?;
+    let passed = emit_predicate(fb, module, inputs, locals, *pred, site)?;
     let predicate = source_text(inputs, *pred)?;
     let (pred_ptr, pred_len) = emit_bytes(fb, module, predicate.as_bytes(), inputs.pointer)?;
     let (hint_ptr, hint_len) = emit_string(
@@ -97,6 +97,30 @@ pub(super) fn emit_check(
         (passed, pred_ptr, pred_len, hint_ptr, hint_len),
         site,
     )
+}
+
+/// Evaluate an `Assert::check` predicate to its `i8` `Bool`. A top-level `==`
+/// predicate routes through the operand-value-form dispatch [`emit_eq`] (so a
+/// `String` / record-field / list-element / mock-state operand is a valid
+/// predicate, not just a scalar) — the same machinery `Assert::equal` desugars
+/// to; any other predicate is a scalar `Bool` ([`emit_scalar_value`]).
+fn emit_predicate(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    pred: ExprId,
+    site: Span,
+) -> Result<Value, CodegenError> {
+    if let ExprKind::BinaryOp {
+        op: BinOp::Eq,
+        lhs,
+        rhs,
+    } = inputs.body.expr(pred).kind
+    {
+        return emit_eq(fb, module, inputs, locals, (lhs, rhs), site);
+    }
+    emit_scalar_value(fb, module, inputs, locals, pred)
 }
 
 /// Lower `Assert::equal(a, b, hint)` at call site `site` by desugaring to

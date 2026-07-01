@@ -31,8 +31,19 @@ use ck_types::{Primitive, Ty};
 use crate::floor_ir::{self, ExprId};
 
 use super::{
-    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, OpDispatch, UnitMainBody, VariantTags,
+    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MockStateCx, OpDispatch, UnitMainBody,
+    VariantTags,
 };
+
+/// The four compile-time resolution maps every user-fn body lowers through — the
+/// intrinsic targets, interface dispatch, ambient `Assert::*` ops, and variant
+/// tags — bundled so the emit signatures stay under the argument-count lint.
+type BodyMaps<'a> = (
+    &'a IntrinsicTargets,
+    &'a OpDispatch,
+    AssertOps,
+    &'a VariantTags,
+);
 
 /// One user-defined `fn` the driver discovered as a (transitive) callee of the
 /// entry body, ready for codegen: its resolved [`FnId`], its lowered Floor IR
@@ -93,10 +104,8 @@ pub(super) fn emit_user_fns(
     module: &mut ObjectModule,
     pointer: Type,
     user_fns: &[UserFn<'_>],
-    intrinsics: &IntrinsicTargets,
-    dispatch: &OpDispatch,
-    asserts: AssertOps,
-    variants: &VariantTags,
+    maps: BodyMaps<'_>,
+    op_cx: &HashMap<FnId, MockStateCx>,
 ) -> Result<HashMap<FnId, FuncId>, CodegenError> {
     let mut ids = HashMap::new();
     for uf in user_fns {
@@ -106,14 +115,13 @@ pub(super) fn emit_user_fns(
             .map_err(|e| CodegenError::Backend(e.to_string()))?;
         ids.insert(uf.fn_id, func_id);
     }
+    let empty = MockStateCx::default();
     for uf in user_fns {
-        emit_user_fn_body(
-            module,
-            pointer,
-            uf,
-            &ids,
-            (intrinsics, dispatch, asserts, variants),
-        )?;
+        // A mock op fn (E3) reads its effect's state fields as bare siblings, so
+        // its body lowers with that effect's field access cx; any other user fn
+        // touches no mock state (the empty default).
+        let cx = op_cx.get(&uf.fn_id).unwrap_or(&empty);
+        emit_user_fn_body(module, pointer, uf, &ids, maps, cx)?;
     }
     Ok(ids)
 }
@@ -133,7 +141,8 @@ fn emit_user_fn_body(
     pointer: Type,
     uf: &UserFn<'_>,
     user_fns: &HashMap<FnId, FuncId>,
-    maps: (&IntrinsicTargets, &OpDispatch, AssertOps, &VariantTags),
+    maps: BodyMaps<'_>,
+    mock: &MockStateCx,
 ) -> Result<(), CodegenError> {
     let (intrinsics, dispatch, asserts, variants) = maps;
     let sig = user_fn_signature(module, pointer, uf)?;
@@ -157,6 +166,7 @@ fn emit_user_fn_body(
             asserts,
             variants,
             pointer,
+            mock,
         };
         super::emit_effect(&mut fb, module, &inputs, &locals, uf.body.root())?;
         fb.ins().return_(&[]);

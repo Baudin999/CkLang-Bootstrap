@@ -39,15 +39,19 @@ use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, 
 mod assert;
 mod concat;
 mod list;
+mod mock_state;
 mod record;
 mod resolution;
 mod strings;
 mod test_object;
 mod user_fn;
 
+pub use mock_state::{MockField, MockStateInput};
 pub use resolution::{AssertOps, IntrinsicTargets, OpDispatch, VariantTags};
 pub use test_object::{TestFn, emit_tests_object};
 pub use user_fn::UserFn;
+
+use mock_state::MockStateCx;
 
 use concat::emit_arg;
 
@@ -289,10 +293,8 @@ fn emit_actor_behavior(
         module,
         pointer,
         b.user_fns,
-        b.intrinsics,
-        b.dispatch,
-        b.asserts,
-        b.variants,
+        (b.intrinsics, b.dispatch, b.asserts, b.variants),
+        &HashMap::new(),
     )?;
     Ok(Some(emit_behavior_fn(
         module,
@@ -300,6 +302,7 @@ fn emit_actor_behavior(
         &b,
         &user_ids,
         BEHAVIOR_SYMBOL,
+        &[],
     )?))
 }
 
@@ -309,11 +312,15 @@ fn emit_behavior_fn(
     behavior: &ActorBehavior<'_>,
     user_fns: &HashMap<FnId, FuncId>,
     symbol: &str,
+    mocks: &[mock_state::MockRegionEmit<'_>],
 ) -> Result<FuncId, CodegenError> {
     let sig = module.make_signature();
     let func_id = module
         .declare_function(symbol, Linkage::Local, &sig)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    // E3: the whole-region access for each mocked effect param this test names —
+    // so `s.field` in the body projects the region through its global handle.
+    let cx = mock_state::test_body_cx(mocks);
     let inputs = UnitMainBody {
         body: behavior.body,
         src: behavior.src,
@@ -323,6 +330,7 @@ fn emit_behavior_fn(
         asserts: behavior.asserts,
         variants: behavior.variants,
         pointer,
+        mock: &cx,
     };
     let mut ctx = module.make_context();
     ctx.func.signature = sig;
@@ -332,8 +340,13 @@ fn emit_behavior_fn(
         let entry = fb.create_block();
         fb.switch_to_block(entry);
         fb.seal_block(entry);
-        // The `spawn` behavior has no parameters, so its local slot map is empty.
+        // The `spawn`/test behavior has no parameters, so its local slot map is
+        // empty. Initialize each mock's state region first (E3): allocate + fill
+        // from its `state { }` initializers, so every later read sees fresh state.
         let locals = LocalSlots::new();
+        for m in mocks {
+            mock_state::init_region(&mut fb, module, pointer, &m.region, m.fields)?;
+        }
         emit_effect(&mut fb, module, &inputs, &locals, inputs.body.root())?;
         fb.ins().return_(&[]);
         fb.finalize();
@@ -522,10 +535,8 @@ pub fn emit_fn_main_object(
         &mut module,
         pointer,
         user_fns,
-        intrinsics,
-        dispatch,
-        asserts,
-        variants,
+        (intrinsics, dispatch, asserts, variants),
+        &HashMap::new(),
     )?;
 
     let boot_sig = module.make_signature();
@@ -548,6 +559,7 @@ pub fn emit_fn_main_object(
     let mut ctx = module.make_context();
     ctx.func.signature = main_sig;
     let mut fb_ctx = FunctionBuilderContext::new();
+    let empty_mock = MockStateCx::default();
     build_unit_main(
         &mut module,
         &mut ctx,
@@ -562,6 +574,7 @@ pub fn emit_fn_main_object(
             asserts,
             variants,
             pointer,
+            mock: &empty_mock,
         },
     )?;
     module
@@ -579,6 +592,7 @@ pub fn emit_fn_main_object(
 /// lowered body, its source text, the intrinsic table, and the host pointer type
 /// (also `usize`'s Cranelift type). Grouped so the builder's parameter list stays
 /// readable.
+#[derive(Clone, Copy)]
 pub(crate) struct UnitMainBody<'a> {
     body: &'a floor_ir::Body,
     src: &'a str,
@@ -592,6 +606,10 @@ pub(crate) struct UnitMainBody<'a> {
     /// The bare-variant discriminant map (P2.3).
     variants: &'a VariantTags,
     pointer: Type,
+    /// The mock-state access for this body (E3): the region a test-fn effect
+    /// param names, or the state field an op-body bare sibling ref names. Empty
+    /// for every body that touches no mock state.
+    mock: &'a MockStateCx,
 }
 
 /// Build the body of a `fn main` binary's `main`: call `ck_rt_boot`, walk the

@@ -61,17 +61,24 @@ pub(super) enum FieldRepr {
     /// `i64` word (P2.3) — the max-of-cases layout collapsing to a tag when
     /// every case is empty (`docs/impl/memory-model/arenas.md`).
     Variant,
+    /// A `List` field (`items: List<Int>`): a single **buffer pointer** word
+    /// (E3). The element buffer itself is arena-allocated (`super::list`); the
+    /// field stores only the pointer to it, so a record / mock-state region field
+    /// stays fixed-size and an `xs[i]` read reaches the buffer through the word.
+    ListPtr,
 }
 
 impl FieldRepr {
     /// The Cranelift value types this field stores / loads as, in order. Their
     /// byte widths sum to the field's size, so the layout advances by iterating
     /// them (no separate size table). An `Int` and a bare `Variant` are each one
-    /// `i64`; a `String` is the `(ptr, len)` pair.
+    /// `i64`; a `String` is the `(ptr, len)` pair; a `List` field is one pointer
+    /// word (its buffer pointer).
     pub(super) fn value_types(self, pointer: Type) -> Vec<Type> {
         match self {
             Self::Int | Self::Variant => vec![types::I64],
             Self::Str => vec![pointer, pointer],
+            Self::ListPtr => vec![pointer],
         }
     }
 }
@@ -108,6 +115,11 @@ pub(super) fn value_repr(
     }
     if let ExprKind::Ref(Resolution::Variant(_)) = &node.kind {
         return Ok(FieldRepr::Variant);
+    }
+    // A `List` field / element stores a single buffer-pointer word (E3): the
+    // element buffer is arena-allocated separately (`super::list`).
+    if let ExprKind::List { .. } = &node.kind {
+        return Ok(FieldRepr::ListPtr);
     }
     if let ExprKind::Ref(Resolution::Local(local_id)) = &node.kind {
         return local_repr(locals, *local_id, node.span);
@@ -214,6 +226,15 @@ pub(super) fn store_value_at(
         let (plan, _size) = plan_fields(inputs, locals, fields, inputs.pointer)?;
         return store_fields_at(fb, module, inputs, locals, &plan, base, base_offset);
     }
+    // A `List` value stores a single buffer-pointer word (E3): build the element
+    // buffer in the arena, then store its base pointer at the slot. The list's
+    // own elements lay out inside that buffer, not inline in this frame.
+    if let ExprKind::List { .. } = &inputs.body.expr(id).kind {
+        let (buffer, _stride) = super::list::emit_list_buffer(fb, module, inputs, locals, id)?;
+        fb.ins()
+            .store(MemFlags::trusted(), buffer, base, base_offset);
+        return Ok(());
+    }
     let mut values = Vec::new();
     emit_arg(fb, module, inputs, locals, id, &mut values)?;
     let mut offset = base_offset;
@@ -293,6 +314,11 @@ pub(super) fn emit_field_values(
     else {
         return Err(CodegenError::Unsupported(node.span));
     };
+    // A projection off a mock-state region param (`s.count`, E3): read the field
+    // through the region's global base-pointer handle, not an inline record.
+    if super::mock_state::try_emit_region_field(fb, module, inputs, *receiver, *field_name, out)? {
+        return Ok(());
+    }
     let base = emit_receiver_addr(fb, module, inputs, locals, *receiver)?;
     let fields = receiver_record_fields(inputs, *receiver)?;
     let (plan, _size) = plan_fields(inputs, locals, fields, inputs.pointer)?;

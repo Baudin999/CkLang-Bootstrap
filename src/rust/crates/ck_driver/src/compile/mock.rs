@@ -21,9 +21,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ck_hir::{EffectId, FnData, FnId, FnKind, Interner, ModuleScope, OpId};
+use ck_hir::{EffectId, FnData, FnId, FnKind, Interner, LocalId, ModuleScope, OpId, Symbol};
 use ck_load::{LoadedFile, LoadedProject};
-use ck_resolve::{ResolvedBody, lower_body, resolve_effect_mock_op_bodies};
+use ck_lower::floor_ir;
+use ck_resolve::{
+    ResolvedBody, lower_body, resolve_effect_mock_op_bodies, resolve_effect_mock_state,
+};
 use ck_syntax::{EffectDecl, FnDecl, SyntaxChild, SyntaxKind, SyntaxNode, TestBlock, child_nodes};
 use ck_types::TypeckResults;
 
@@ -41,6 +44,33 @@ pub(super) struct MockArtifacts<'a> {
     /// pre-binding [`build_op_dispatch`](crate::dispatch::build_op_dispatch)
     /// consults before the provider tree-search.
     pub bindings: HashMap<OpId, FnId>,
+    /// Each mocked effect whose bundled mock carries an initialized `state { }`
+    /// block (E3): its field initializers (lowered to Floor IR), the test-fn
+    /// parameter that names it, and its mock op fns. Empty for a stateless mock
+    /// (the E2 shape). The owned initializer bodies back the codegen
+    /// `MockStateInput` borrows, so they live in this artifact set.
+    pub states: Vec<MockStateData<'a>>,
+}
+
+/// One mocked effect's `state { }` region material (E3), owned so its lowered
+/// initializer bodies outlive the codegen `TestFn` that borrows them.
+pub(super) struct MockStateData<'a> {
+    /// A stable per-effect key (the effect id) naming the global handle.
+    pub key: u32,
+    /// The `test fn` parameter [`LocalId`] naming this effect.
+    pub param_local: LocalId,
+    /// The state fields' lowered initializers, in `state { }` declaration order.
+    pub fields: Vec<MockFieldData<'a>>,
+    /// The mock op-fn ids whose bodies read this effect's state fields.
+    pub op_fns: Vec<FnId>,
+}
+
+/// One state field's lowered initializer (E3): its name, its value expression as
+/// its own Floor IR body, and the source text its spans index into.
+pub(super) struct MockFieldData<'a> {
+    pub name: Symbol,
+    pub init: floor_ir::Body,
+    pub src: &'a str,
 }
 
 /// Resolve + lower the bundled `test { }` mocks for the effects a `test fn`
@@ -62,14 +92,23 @@ pub(super) fn lower_test_mocks<'a>(
     let mut artifacts = MockArtifacts {
         fns: Vec::new(),
         bindings: HashMap::new(),
+        states: Vec::new(),
     };
     let mut seen = HashSet::new();
-    for effect in param_effects(inner, test_src, analysis, interner) {
+    for (effect, param_local) in param_effects(inner, test_src, analysis, interner) {
         if !seen.insert(effect) {
             continue;
         }
         if let Some((file, block)) = find_effect_mock(effect, loaded, interner) {
-            lower_effect_mock(effect, file, block, analysis, interner, &mut artifacts)?;
+            lower_effect_mock(
+                effect,
+                param_local,
+                file,
+                block,
+                analysis,
+                interner,
+                &mut artifacts,
+            )?;
         }
     }
     Ok(artifacts)
@@ -85,16 +124,20 @@ fn param_effects(
     test_src: &str,
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
-) -> Vec<EffectId> {
+) -> Vec<(EffectId, LocalId)> {
     let mut out = Vec::new();
-    for param in inner.params() {
+    // The test body's resolver binds parameters first, in order, so parameter
+    // `i` is `LocalId(i)` — the local the test body's `s.field` reference
+    // resolves to (E3).
+    for (i, param) in inner.params().enumerate() {
         let Some(ty) = param.ty() else { continue };
         let Some(name) = first_ident_text(ty.node(), test_src) else {
             continue;
         };
         let sym = interner.intern(name);
         if let Some(effect) = analysis.effects.effect(sym) {
-            out.push(effect);
+            let local = LocalId(u32::try_from(i).unwrap_or(u32::MAX));
+            out.push((effect, local));
         }
     }
     out
@@ -130,8 +173,10 @@ fn find_effect_mock<'a>(
 /// body (item scope threaded), then for each op fn pair it with its resolved
 /// body, match its name to the effect's [`OpId`], lower it to Floor IR under a
 /// fresh [`FnId`], and record the `OpId → FnId` binding.
+#[allow(clippy::too_many_arguments)] // the effect + the param local naming it, its file + mock block, the closure analysis, the interner, and the accumulator — each irreducible to lowering one effect's mock.
 fn lower_effect_mock<'a>(
     effect: EffectId,
+    param_local: LocalId,
     file: &'a LoadedFile,
     block: TestBlock<'_>,
     analysis: &ClosureAnalysis,
@@ -157,10 +202,74 @@ fn lower_effect_mock<'a>(
             "effect mock",
         )));
     }
+    let mut op_fns = Vec::new();
     for (op_fn, resolved) in block.op_fns().zip(&bodies) {
-        lower_mock_op(effect, file, op_fn, resolved, analysis, interner, artifacts)?;
+        if let Some(fn_id) =
+            lower_mock_op(effect, file, op_fn, resolved, analysis, interner, artifacts)?
+        {
+            op_fns.push(fn_id);
+        }
+    }
+    // E3: build the mock's state region material — its lowered field
+    // initializers plus the param + op fns that read them — if it declares any.
+    let fields = lower_mock_state(file, block, scope, analysis, interner)?;
+    if !fields.is_empty() {
+        artifacts.states.push(MockStateData {
+            key: effect.0,
+            param_local,
+            fields,
+            op_fns,
+        });
     }
     Ok(())
+}
+
+/// Resolve + lower one effect mock's `state { }` field initializers to owned
+/// Floor IR bodies (E3), in declaration order. Empty for a mock with no `state`
+/// block. Resolution stays in `ck_resolve` ([`resolve_effect_mock_state`]);
+/// lowering is the driver's, exactly as [`lower_mock_op`] lowers an op body.
+fn lower_mock_state<'a>(
+    file: &'a LoadedFile,
+    block: TestBlock<'_>,
+    scope: &ModuleScope,
+    analysis: &ClosureAnalysis,
+    interner: &mut Interner,
+) -> Result<Vec<MockFieldData<'a>>, CompileError> {
+    let mut diagnostics = Vec::new();
+    let bodies = resolve_effect_mock_state(
+        block,
+        &file.src,
+        scope,
+        &analysis.linked.modules,
+        &analysis.effects,
+        interner,
+        &mut diagnostics,
+    );
+    if !diagnostics.is_empty() {
+        return Err(CompileError::FrontEnd(super::render_all(
+            &diagnostics,
+            "effect mock state",
+        )));
+    }
+    let Some(state) = block.state_block() else {
+        return Ok(Vec::new());
+    };
+    let mut fields = Vec::new();
+    let with_value = state.fields().filter(|f| f.value().is_some());
+    for (field, resolved) in with_value.zip(&bodies) {
+        let (Some(name_tok), Some(value)) = (field.name(), field.value()) else {
+            continue;
+        };
+        let name = interner.intern(name_tok.text(&file.src));
+        let hir = lower_body(value, resolved, &file.src, interner);
+        let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
+        fields.push(MockFieldData {
+            name,
+            init: floor,
+            src: &file.src,
+        });
+    }
+    Ok(fields)
 }
 
 /// Lower one mock op fn: reject a parameterised op (outside E2's frame), match
@@ -175,7 +284,7 @@ fn lower_mock_op<'a>(
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
     artifacts: &mut MockArtifacts<'a>,
-) -> Result<(), CompileError> {
+) -> Result<Option<FnId>, CompileError> {
     if op_fn.params().next().is_some() {
         return Err(CompileError::Codegen(
             "ckc: a bundled mock operation with parameters is outside this slice's \
@@ -184,7 +293,7 @@ fn lower_mock_op<'a>(
         ));
     }
     let Some(name_tok) = op_fn.name() else {
-        return Ok(());
+        return Ok(None);
     };
     let sym = interner.intern(name_tok.text(&file.src));
     let Some(op_id) = analysis
@@ -194,10 +303,10 @@ fn lower_mock_op<'a>(
         .copied()
         .find(|&op| interner.op_data(op).name == sym)
     else {
-        return Ok(());
+        return Ok(None);
     };
     let Some(body_node) = op_fn.body() else {
-        return Ok(());
+        return Ok(None);
     };
     let fn_id = interner.alloc_fn(FnData {
         name: sym,
@@ -213,7 +322,7 @@ fn lower_mock_op<'a>(
         src: &file.src,
     });
     artifacts.bindings.insert(op_id, fn_id);
-    Ok(())
+    Ok(Some(fn_id))
 }
 
 /// The module scope for a mock effect's file, looked up the same way the test

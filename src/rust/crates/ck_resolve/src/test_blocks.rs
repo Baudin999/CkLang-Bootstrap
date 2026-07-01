@@ -193,6 +193,48 @@ pub fn resolve_effect_mock_op_bodies(
     bodies
 }
 
+/// Resolve just an effect mock's **`state` field initializers** — the
+/// resolution half of the driver's E3 mock-state region (mutation-free read).
+/// Returns one [`ResolvedBody`] per [`ck_syntax::StateField`] *that carries an
+/// initializer*, in `state { }` declaration order, so the driver can pair each
+/// with its field name + value node and lower it as the region's field-slot
+/// initializer.
+///
+/// Like [`resolve_effect_mock_op_bodies`], every test-block member (state
+/// fields, `seed fn`s, op fns) participates in the shared per-test-block item
+/// scope — so an initializer may name a sibling — but only the state-field
+/// initializer bodies are returned. A field with no `= value` contributes no
+/// body (its index is skipped); the driver reads the field values off the same
+/// CST, so the returned bodies align with the initializer-bearing fields in
+/// order. Any E0305 duplicate diagnostic is appended to `diagnostics` (the
+/// front-end gate already surfaced it).
+#[must_use]
+pub fn resolve_effect_mock_state(
+    block: TestBlock<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    modules: &ProjectModuleTable,
+    effects: &ProjectEffectTable,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<ResolvedBody> {
+    let item_scope = collect_test_block_items(block, src, interner, diagnostics);
+    let mut bodies = Vec::new();
+    let Some(state) = block.state_block() else {
+        return bodies;
+    };
+    for field in state.fields() {
+        let Some(value) = field.value() else {
+            continue;
+        };
+        let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
+        resolver.push_outer_bindings(&item_scope);
+        resolver.resolve_expr(value);
+        bodies.push(resolver.finish(diagnostics));
+    }
+    bodies
+}
+
 /// Walk a test block's members, intern every member name, and report
 /// **E0305** for any same-block duplicate. Returns the unique items in source
 /// order; on a duplicate, the *first* binding is kept (mirroring N3's
