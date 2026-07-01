@@ -22,11 +22,13 @@
 pub mod app;
 pub mod compile;
 pub mod container;
+mod dispatch;
 pub mod link;
 mod load;
 pub mod meta;
 pub mod progress;
 pub mod run;
+mod user_fns;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

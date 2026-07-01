@@ -30,10 +30,23 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
-use ck_hir::{FnId, ItemRef, OpId};
+use ck_hir::{FnId, ItemRef, LocalId, OpId};
 use ck_span::Span;
 
 use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
+
+mod strings;
+mod user_fn;
+
+pub use user_fn::UserFn;
+
+use strings::emit_string;
+
+/// A per-body map from a resolved body-local ([`LocalId`]) to the Cranelift
+/// value list it currently holds. A `String` local is the `(ptr, len)` pair (two
+/// values); an `Int` local one `i64`. Populated when a user function's parameters
+/// are bound to its entry-block params, and read by the `Ref`-to-local arg path.
+pub(crate) type LocalSlots = HashMap<LocalId, Vec<Value>>;
 
 /// The floor symbol the emitted `main` calls with the program's result. Defined
 /// by `ck_rt`'s static library (`ck_rt::entry::ck_rt_exit_code`); imported here.
@@ -156,6 +169,10 @@ pub struct ActorBehavior<'a> {
     pub intrinsics: &'a IntrinsicTargets,
     /// Compile-time DI: each interface op the body calls bound to a provider `fn`.
     pub dispatch: &'a OpDispatch,
+    /// The transitively-reachable user functions the body calls, each emitted as
+    /// its own local Cranelift function (S1). Empty when the body calls only
+    /// intrinsic leaves (the pre-S1 shape).
+    pub user_fns: &'a [UserFn<'a>],
 }
 
 /// Emit a host object whose `main` boots the floor and runs the actor `name` —
@@ -206,9 +223,14 @@ pub fn emit_actor_object(
         .define_data(name_id, &name_data)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
 
-    // Lower the `spawn` body into its own function, if present.
+    // Emit the reachable user functions (S1), then lower the `spawn` body into
+    // its own function referencing them — if a behavior is present at all.
     let behavior_id = match behavior {
-        Some(b) => Some(emit_behavior_fn(&mut module, pointer, &b)?),
+        Some(b) => {
+            let user_ids =
+                user_fn::emit_user_fns(&mut module, pointer, b.user_fns, b.intrinsics, b.dispatch)?;
+            Some(emit_behavior_fn(&mut module, pointer, &b, &user_ids)?)
+        }
         None => None,
     };
 
@@ -248,6 +270,7 @@ fn emit_behavior_fn(
     module: &mut ObjectModule,
     pointer: Type,
     behavior: &ActorBehavior<'_>,
+    user_fns: &HashMap<FnId, FuncId>,
 ) -> Result<FuncId, CodegenError> {
     let sig = module.make_signature();
     let func_id = module
@@ -258,6 +281,7 @@ fn emit_behavior_fn(
         src: behavior.src,
         intrinsics: behavior.intrinsics,
         dispatch: behavior.dispatch,
+        user_fns,
         pointer,
     };
     let mut ctx = module.make_context();
@@ -268,7 +292,9 @@ fn emit_behavior_fn(
         let entry = fb.create_block();
         fb.switch_to_block(entry);
         fb.seal_block(entry);
-        emit_effect(&mut fb, module, &inputs, inputs.body.root())?;
+        // The `spawn` behavior has no parameters, so its local slot map is empty.
+        let locals = LocalSlots::new();
+        emit_effect(&mut fb, module, &inputs, &locals, inputs.body.root())?;
         fb.ins().return_(&[]);
         fb.finalize();
     }
@@ -443,6 +469,14 @@ impl IntrinsicTargets {
         self.by_fn.insert(fn_id, (module, op));
     }
 
+    /// Whether `fn_id` is a registered floor intrinsic. The driver's user-fn
+    /// discovery uses this to tell an intrinsic callee (a floor leaf) from a
+    /// user-defined callee (a function to lower and emit).
+    #[must_use]
+    pub fn contains(&self, fn_id: FnId) -> bool {
+        self.by_fn.contains_key(&fn_id)
+    }
+
     /// The `(module, op)` qualified name of an intrinsic fn, if `fn_id` is one.
     #[must_use]
     fn lookup(&self, fn_id: FnId) -> Option<(&str, &str)> {
@@ -528,12 +562,17 @@ pub fn emit_fn_main_object(
     src: &str,
     intrinsics: &IntrinsicTargets,
     dispatch: &OpDispatch,
+    user_fns: &[UserFn<'_>],
 ) -> Result<Vec<u8>, CodegenError> {
     let isa = host_isa()?;
     let pointer = isa.pointer_type();
     let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     let mut module = ObjectModule::new(object_builder);
+
+    // Emit the reachable user functions (S1) before `main`, so its body can call
+    // them by id.
+    let user_ids = user_fn::emit_user_fns(&mut module, pointer, user_fns, intrinsics, dispatch)?;
 
     let boot_sig = module.make_signature();
     let boot_id = module
@@ -565,6 +604,7 @@ pub fn emit_fn_main_object(
             src,
             intrinsics,
             dispatch,
+            user_fns: &user_ids,
             pointer,
         },
     )?;
@@ -583,11 +623,14 @@ pub fn emit_fn_main_object(
 /// lowered body, its source text, the intrinsic table, and the host pointer type
 /// (also `usize`'s Cranelift type). Grouped so the builder's parameter list stays
 /// readable.
-struct UnitMainBody<'a> {
+pub(crate) struct UnitMainBody<'a> {
     body: &'a floor_ir::Body,
     src: &'a str,
     intrinsics: &'a IntrinsicTargets,
     dispatch: &'a OpDispatch,
+    /// The discovered user functions' resolved handles mapped to their emitted
+    /// Cranelift ids, so a `Call` to a user fn lowers to `call(FuncId, args)`.
+    user_fns: &'a HashMap<FnId, FuncId>,
     pointer: Type,
 }
 
@@ -610,7 +653,9 @@ fn build_unit_main(
     let boot_ref = module.declare_func_in_func(boot_id, fb.func);
     fb.ins().call(boot_ref, &[]);
 
-    emit_effect(&mut fb, module, inputs, inputs.body.root())?;
+    // `fn main` takes no parameters, so its local slot map is empty.
+    let locals = LocalSlots::new();
+    emit_effect(&mut fb, module, inputs, &locals, inputs.body.root())?;
 
     let exit_ref = module.declare_func_in_func(exit_id, fb.func);
     let zero = fb.ins().iconst(types::I64, 0);
@@ -625,10 +670,11 @@ fn build_unit_main(
 /// discarded — the Unit-main frame). The frame: a `Block` of effectful
 /// statements and/or an effectful tail expression, each of which is an intrinsic
 /// `Call`. Any other form is outside this slice's frame.
-fn emit_effect(
+pub(super) fn emit_effect(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
     id: ExprId,
 ) -> Result<(), CodegenError> {
     let node = inputs.body.expr(id);
@@ -636,16 +682,28 @@ fn emit_effect(
         ExprKind::Block { stmts, tail } => {
             for stmt in stmts {
                 match &stmt.kind {
-                    StmtKind::Expr(e) => emit_effect(fb, module, inputs, *e)?,
+                    StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
                     _ => return Err(CodegenError::Unsupported(stmt.span)),
                 }
             }
             match tail {
-                Some(t) => emit_effect(fb, module, inputs, *t),
+                Some(t) => emit_effect(fb, module, inputs, locals, *t),
                 None => Ok(()),
             }
         }
-        ExprKind::Call { callee, args } => emit_intrinsic_call(fb, module, inputs, *callee, args),
+        // A call to a discovered **user** function routes to its emitted local
+        // Cranelift function; every other call (a concrete provider `fn` or an
+        // interface op) bottoms out in a floor intrinsic. One `Call` arm, no
+        // special-casing on argument count.
+        ExprKind::Call { callee, args } => {
+            if let ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) =
+                inputs.body.expr(*callee).kind
+                && inputs.user_fns.contains_key(&fn_id)
+            {
+                return user_fn::emit_user_call(fb, module, inputs, locals, fn_id, args);
+            }
+            emit_intrinsic_call(fb, module, inputs, locals, *callee, args)
+        }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }
@@ -666,6 +724,7 @@ fn emit_intrinsic_call(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
     callee: ExprId,
     args: &[ExprId],
 ) -> Result<(), CodegenError> {
@@ -692,7 +751,7 @@ fn emit_intrinsic_call(
 
     let mut arg_vals = Vec::new();
     for &arg in args {
-        emit_arg(fb, module, inputs, arg, &mut arg_vals)?;
+        emit_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
     }
     let mut sig = module.make_signature();
     for &value in &arg_vals {
@@ -707,13 +766,17 @@ fn emit_intrinsic_call(
     Ok(())
 }
 
-/// Lower one call argument into the flat Cranelift value list the floor symbol is
+/// Lower one call argument into the flat Cranelift value list the callee is
 /// invoked with. A `String` literal expands to the pair `(ptr, len)`; an `Int`
-/// literal to one `i64`. Other argument forms are outside this slice's frame.
-fn emit_arg(
+/// literal to one `i64`; a **reference to a body-local** (a parameter, S1) pushes
+/// that local's already-bound value list verbatim — the same `(ptr, len)` pair
+/// for a `String`, one `i64` for an `Int` — so a parameter flows through a call
+/// uniformly, whatever its arity. Other argument forms are outside this frame.
+pub(super) fn emit_arg(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
     id: ExprId,
     out: &mut Vec<Value>,
 ) -> Result<(), CodegenError> {
@@ -732,78 +795,13 @@ fn emit_arg(
             );
             Ok(())
         }
+        ExprKind::Ref(Resolution::Local(local_id)) => {
+            let values = locals
+                .get(local_id)
+                .ok_or(CodegenError::Unsupported(node.span))?;
+            out.extend_from_slice(values);
+            Ok(())
+        }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
-}
-
-/// Lower a `String` literal to a runtime `(ptr, len)` pair: define its unescaped
-/// UTF-8 bytes as a private read-only data symbol and materialize the symbol's
-/// address plus byte length (both pointer-width, matching the floor leaf's
-/// `*const u8` / `usize` C-ABI parameters). An anonymous data symbol per literal
-/// avoids name clashes when a body holds several strings.
-fn emit_string(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    src: &str,
-    span: Span,
-    pointer: Type,
-) -> Result<(Value, Value), CodegenError> {
-    let bytes = read_str_bytes(src, span)?;
-    let len = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
-    let data_id = module
-        .declare_anonymous_data(false, false)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let mut data = DataDescription::new();
-    data.define(bytes.into_boxed_slice());
-    module
-        .define_data(data_id, &data)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let gv = module.declare_data_in_func(data_id, fb.func);
-    let ptr = fb.ins().symbol_value(pointer, gv);
-    let len_val = fb.ins().iconst(pointer, len);
-    Ok((ptr, len_val))
-}
-
-/// Recover a `String` literal's unescaped bytes from its source span: trim the
-/// span's whitespace trivia (a literal's value never spans surrounding
-/// whitespace — the same trim the type checker's emptiness split uses), strip the
-/// surrounding `"` delimiters, and decode the conservative floor escape table.
-fn read_str_bytes(src: &str, span: Span) -> Result<Vec<u8>, CodegenError> {
-    let text = src
-        .get(span.start.0 as usize..span.end.0 as usize)
-        .ok_or(CodegenError::StrLiteral(span))?
-        .trim();
-    let inner = text
-        .strip_prefix('"')
-        .and_then(|t| t.strip_suffix('"'))
-        .ok_or(CodegenError::StrLiteral(span))?;
-    decode_escapes(inner, span)
-}
-
-/// Decode the conservative floor string-escape table (`\\`, `\"`, `\n`, `\t`,
-/// `\r`, `\0`) into raw UTF-8 bytes, mirroring the lexer's `consume_string_escape`
-/// table one-for-one. The lexer already validated escapes at lex time, so an
-/// unknown escape here is a defensive [`CodegenError::StrLiteral`], not a path a
-/// clean front-end reaches.
-fn decode_escapes(inner: &str, span: Span) -> Result<Vec<u8>, CodegenError> {
-    let mut out = Vec::with_capacity(inner.len());
-    let mut chars = inner.chars();
-    let mut buf = [0u8; 4];
-    while let Some(c) = chars.next() {
-        let decoded = if c == '\\' {
-            match chars.next() {
-                Some('\\') => '\\',
-                Some('n') => '\n',
-                Some('t') => '\t',
-                Some('r') => '\r',
-                Some('0') => '\0',
-                Some('"') => '"',
-                _ => return Err(CodegenError::StrLiteral(span)),
-            }
-        } else {
-            c
-        };
-        out.extend_from_slice(decoded.encode_utf8(&mut buf).as_bytes());
-    }
-    Ok(out)
 }

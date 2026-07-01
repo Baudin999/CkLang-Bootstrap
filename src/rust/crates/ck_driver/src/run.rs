@@ -81,7 +81,12 @@ pub fn run_file(path: &Path, container_name: &str) -> Result<RunOutcome, RunErro
     progress::compiling();
     let compile_start = Instant::now();
     let object = compile::compile_main_object(path).map_err(RunError::Compile)?;
-    link_and_run(&object, binary_name_for(path), container_name, compile_start)
+    link_and_run(
+        &object,
+        binary_name_for(path),
+        container_name,
+        compile_start,
+    )
 }
 
 /// Compile, link, and run the **project closure** rooted at directory `dir`

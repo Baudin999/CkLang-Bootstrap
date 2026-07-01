@@ -80,16 +80,27 @@ runs:
   bottoms out in an `= intrinsic`** (e.g. `Log::info(...)` → `StdoutLog::info`,
   or the concrete `StdoutLog::info(...)`), resolved via the provider table
   (sole-impl) or a direct fn ref.
-- **Arguments:** `String` and `Int` literals only (`String` → `(ptr,len)`).
+- **Arguments:** `String` and `Int` literals, **and references to parameters**
+  (a `Ref` to a body-local, slice S1) — a `String` is the `(ptr,len)` pair, an
+  `Int` one `i64`, and a parameter flows through a call verbatim.
+- **User function calls (slice S1):** a `spawn` / `fn main` body may call a
+  user-defined `fn` that takes parameters and uses them. The driver
+  (`ck_driver::user_fns::collect_user_fns`) discovers the entry body's transitive
+  non-intrinsic `fn` callees (same-module), lowers each to its own
+  `Linkage::Local` Cranelift function with real parameters read manifestly off
+  its signature, and threads an `FnId → FuncId` map into codegen
+  (`ck_lower::codegen::user_fn`); the call site emits an ordinary
+  `fb.ins().call(...)`. One uniform path for n≥0 parameters — a 0-param call is
+  just the `n = 0` case. Callees return `Unit` (value returns land later).
 - The only intrinsic with a lowering target wired is `StdoutLog::{trace..fatal}`
-  → `ck_rt_write_stdout`. So in practice: **a body can print string literals to
-  stdout, and nothing else yet.**
+  → `ck_rt_write_stdout`. So in practice: **a body can print string literals or
+  passed-through parameters to stdout, directly or via a user function.**
 
 **Not yet supported in bodies — the wall for larger apps:**
-`let` bindings · `if`/`else` · `match` · `for` · ranges · user (non-intrinsic)
-function calls · lambdas · recursion · references to locals/params · records ·
-`data`/variant construction · collections · using an effect call's **return
-value** · non-`String`/`Int` values · `return`/`catch`/`defer` ·
+`let` bindings · `if`/`else` · `match` · `for` · ranges · lambdas · recursion +
+recursion-depth bounds (E0901) · cross-module user calls · value-returning user
+fns · records · `data`/variant construction · collections · using an effect
+call's **return value** · non-`String`/`Int` values · `return`/`catch`/`defer` ·
 `Panic::raise` · `send`/`receive` · multiple actors · supervision/restart ·
 config-based provider selection · effect ops other than the stdout leaf.
 
@@ -157,6 +168,7 @@ sequences of string-printing effect calls.
 | `208643b` | **effect dispatch** (`Log::info` → sole provider's fn) |
 | `8c7c769` | **actor behavior execution** — helloWorld prints `hello, world` |
 | `5d6615f` / `abafc98` | `scripts/deploy.sh` / `scripts/clean.sh` |
+| _(this slice)_ | **S1** user function application with parameters — a `spawn` / `fn main` body calls a user `fn` that takes + uses parameters (transitive callee discovery in `ck_driver::user_fns`, per-fn Cranelift emit + `LocalId`→value slots + `Ref`-to-local arg path in `ck_lower::codegen::user_fn`; gating test `user_fn_call_run.rs` prints `world`). Non-recursive subset of the R3 cascade; recursion bounds still ⬜. Codegen `codegen.rs` split into `codegen/{strings,user_fn}.rs`; driver `compile.rs` split out `dispatch.rs` + `user_fns.rs`. |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
 reserved word `intrinsic`, meaning "this fn's body is the floor"; the lowering

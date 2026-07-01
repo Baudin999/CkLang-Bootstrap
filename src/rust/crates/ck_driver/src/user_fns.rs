@@ -1,0 +1,149 @@
+//! User-function discovery — the S1 slice's driver half.
+//!
+//! Codegen can emit a user-defined `fn` call ([`ck_lower::codegen::UserFn`]), but
+//! something must first *find* the functions an entry body reaches and lower each
+//! to Floor IR with its manifest parameter types. That is this module's job:
+//! starting from the entry body (an actor's `spawn` or a `fn main`), it walks the
+//! **transitive** set of non-intrinsic `fn` callees, lowers each, and reads its
+//! parameter types off the lifted signature (manifest typing — never inferred).
+//!
+//! Scope: callees are resolved within the entry's own module (the fixture's
+//! `emit` lives beside `Main`). A cross-module or non-`Unit`-returning callee is
+//! out of this slice's frame — the former is left unlowered (codegen then rejects
+//! the call), the latter is an explicit error. Recursion bounds (E0901) belong to
+//! a later slice and are not checked here.
+
+use std::collections::{HashMap, HashSet};
+
+use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
+use ck_lower::codegen::IntrinsicTargets;
+use ck_lower::floor_ir::{self, ExprKind, Resolution};
+use ck_resolve::{ResolvedModule, lower_body};
+use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
+use ck_types::{SignatureTable, Ty, TypeckResults};
+
+use crate::compile::CompileError;
+
+/// One user function discovered as a (transitive) callee of the entry body,
+/// lowered to Floor IR and paired with its manifest parameter types. Owns its
+/// Floor IR body; the codegen [`ck_lower::codegen::UserFn`] borrows from it.
+pub(crate) struct LoweredUserFn {
+    /// The resolved handle of the function declaration.
+    pub fn_id: FnId,
+    /// The lowered Floor IR of the function's body block.
+    pub body: floor_ir::Body,
+    /// The parameter types, in declaration order (read off the signature).
+    pub params: Vec<Ty>,
+}
+
+/// The inputs the walk needs beyond the entry body: the entry module's CST,
+/// source, scope, and already-resolved bodies (callee bodies are reused from
+/// here, not re-resolved), the intrinsic table (to tell a floor leaf from a user
+/// callee), and the lifted signatures (for manifest parameter types). Grouped so
+/// [`collect_user_fns`] keeps a readable parameter list.
+pub(crate) struct DiscoveryCx<'a> {
+    pub tree: &'a SyntaxNode,
+    pub src: &'a str,
+    pub scope: &'a ModuleScope,
+    pub resolved: &'a ResolvedModule,
+    pub intrinsics: &'a IntrinsicTargets,
+    pub signatures: &'a SignatureTable,
+}
+
+/// Walk the transitive non-intrinsic `fn` callees reachable from `entry_body`,
+/// lowering each to Floor IR paired with its manifest parameter types.
+///
+/// # Errors
+/// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
+/// (outside this slice's frame — value-returning user fns land later).
+pub(crate) fn collect_user_fns(
+    entry_body: &floor_ir::Body,
+    cx: &DiscoveryCx<'_>,
+    interner: &mut Interner,
+) -> Result<Vec<LoweredUserFn>, CompileError> {
+    let decls = fn_decls_by_id(cx.tree, cx.src, cx.scope, interner);
+
+    let mut visited: HashSet<FnId> = HashSet::new();
+    let mut worklist: Vec<FnId> = user_callees(entry_body, cx.intrinsics);
+    let mut out = Vec::new();
+
+    while let Some(fn_id) = worklist.pop() {
+        if !visited.insert(fn_id) {
+            continue;
+        }
+        // A callee not declared in this module is cross-module — out of frame.
+        // Leave it unlowered; codegen rejects the call site if it is reached.
+        let Some(fn_decl) = decls.get(&fn_id) else {
+            continue;
+        };
+        let Some(&body_idx) = cx.resolved.bodies_by_fn.get(&fn_id) else {
+            continue;
+        };
+        let Some(body_node) = fn_decl.body() else {
+            continue;
+        };
+        let signature = match cx.signatures.fn_signature(fn_id) {
+            Some(sig) if matches!(sig.ret, Ty::Unit) => sig,
+            Some(_) => {
+                return Err(CompileError::Codegen(
+                    "ckc: a called user function returns a non-`Unit` value, which is \
+                     outside this slice's frame (value returns land in a later slice)"
+                        .to_owned(),
+                ));
+            }
+            None => continue,
+        };
+        let params = signature.params.clone();
+
+        let hir = lower_body(body_node, &cx.resolved.bodies[body_idx], cx.src, interner);
+        let body = ck_lower::lower_body(&hir, &TypeckResults::default());
+
+        worklist.extend(user_callees(&body, cx.intrinsics));
+        out.push(LoweredUserFn {
+            fn_id,
+            body,
+            params,
+        });
+    }
+
+    Ok(out)
+}
+
+/// The non-intrinsic `fn` callees a body references: every `Ref` to an
+/// [`ItemRef::Fn`] that is **not** a registered floor intrinsic. Interface ops
+/// (`Resolution::Op`) and intrinsic leaves are excluded — they are not user fns.
+fn user_callees(body: &floor_ir::Body, intrinsics: &IntrinsicTargets) -> Vec<FnId> {
+    body.iter()
+        .filter_map(|e| match e.kind {
+            ExprKind::Ref(Resolution::Item(ItemRef::Fn(id))) if !intrinsics.contains(id) => {
+                Some(id)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Map every top-level `fn` in `tree` to its declaration, keyed by the [`FnId`]
+/// its name resolves to in `scope`. Mirrors `ck_resolve`'s per-decl `FnId`
+/// lookup; a nameless or non-`Fn`-resolving decl is skipped.
+fn fn_decls_by_id<'a>(
+    tree: &'a SyntaxNode,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> HashMap<FnId, FnDecl<'a>> {
+    let mut map = HashMap::new();
+    for node in child_nodes(tree) {
+        let Some(DeclHead::Fn(f)) = DeclHead::from_node(node) else {
+            continue;
+        };
+        let Some(name) = f.name() else {
+            continue;
+        };
+        let sym = interner.intern(name.text(src));
+        if let Some(ItemRef::Fn(fn_id)) = scope.lookup(sym).map(|e| e.item) {
+            map.insert(fn_id, f);
+        }
+    }
+    map
+}

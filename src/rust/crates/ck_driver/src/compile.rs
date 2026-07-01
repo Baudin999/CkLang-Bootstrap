@@ -17,17 +17,20 @@
 use std::path::Path;
 
 use ck_diag::{Diagnostic, render as render_diag};
-use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
+use ck_hir::{Interner, ItemRef, ModuleId};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
-use ck_lower::codegen::{ActorBehavior, IntrinsicTargets, OpDispatch};
-use ck_lower::floor_ir::{self, ExprKind, Resolution};
+use ck_lower::codegen::{ActorBehavior, IntrinsicTargets, OpDispatch, UserFn};
+use ck_lower::floor_ir::{self, ExprKind};
 use ck_resolve::{
-    FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderEntry,
-    ProviderTable, ResolvedModule, collect_project_effects, collect_project_providers,
-    link_project, lower_body, resolve_module_bodies,
+    FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderTable,
+    ResolvedModule, collect_project_effects, collect_project_providers, link_project, lower_body,
+    resolve_module_bodies,
 };
-use ck_span::{FileId, Span};
+use ck_span::FileId;
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
+
+use crate::dispatch::build_op_dispatch;
+use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
     TraitMethodTable, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
@@ -248,7 +251,9 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
         let name = actor
             .name()
             .map(|n| n.text(&f.src).to_owned())
-            .ok_or_else(|| CompileError::Codegen("ckc: actor declaration has no name".to_owned()))?;
+            .ok_or_else(|| {
+                CompileError::Codegen("ckc: actor declaration has no name".to_owned())
+            })?;
         let Some(module_id) = f
             .module_name()
             .and_then(|m| analysis.linked.modules.module(interner.intern(m)))
@@ -267,6 +272,23 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
             &mut interner,
         );
         let spawn_body = actor.spawn_slots().next().and_then(|s| s.body());
+        let signatures = lift_signatures(
+            std::iter::once(ParsedModule {
+                tree: &f.tree,
+                src: &f.src,
+                module: module_id,
+            }),
+            &analysis.linked.modules,
+            &mut interner,
+        );
+        let cx = DiscoveryCx {
+            tree: &f.tree,
+            src: &f.src,
+            scope,
+            resolved: &resolved,
+            intrinsics: &analysis.intrinsics,
+            signatures: &signatures,
+        };
         return emit_actor_entry(
             &name,
             spawn_body,
@@ -275,6 +297,7 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
             &analysis.providers,
             &f.src,
             &mut interner,
+            Some(&cx),
         );
     }
     Err(CompileError::NoMain(format!(
@@ -290,6 +313,7 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
 /// path does. An empty `spawn {}` lowers to an empty block and stays the order-5a
 /// trivial (null-pointer) behavior, so the empty-body actor fixtures keep their
 /// exact three-event lifecycle with nothing printed.
+#[allow(clippy::too_many_arguments)] // the actor-entry inputs are irreducible: name, body, resolutions, the two DI maps, source, interner, and the S1 discovery context.
 fn emit_actor_entry(
     name: &str,
     spawn_body: Option<&SyntaxNode>,
@@ -298,6 +322,7 @@ fn emit_actor_entry(
     providers: &ProviderTable,
     src: &str,
     interner: &mut Interner,
+    discovery: Option<&DiscoveryCx<'_>>,
 ) -> Result<Vec<u8>, CompileError> {
     let lowered =
         spawn_body.and_then(|node| resolved.slot_bodies.get(&node.span).map(|rb| (node, rb)));
@@ -309,14 +334,15 @@ fn emit_actor_entry(
     if is_empty_block(&floor) {
         return emit_trivial_actor(name);
     }
-    // Compile-time DI for the spawn body: bind every interface op it calls
-    // (`Log::info` → `Resolution::Op`) to its sole provider `fn`, exactly as the
-    // `fn main` path does — a concrete provider call (`StdoutLog::info`) needs no
-    // entry. A 0 / 2+ provider count is a resolution error surfaced before codegen.
-    let (dispatch, dispatch_diags) = build_op_dispatch(&floor, providers, interner);
-    if !dispatch_diags.is_empty() {
-        return Err(CompileError::FrontEnd(render_all(&dispatch_diags, name)));
-    }
+    // S1: discover + lower the transitive user-fn callees the body reaches.
+    let user_fns = match discovery {
+        Some(cx) => collect_user_fns(&floor, cx, interner)?,
+        None => Vec::new(),
+    };
+    let user_fn_refs = user_fn_refs(&user_fns, src);
+    // Compile-time DI over the spawn body AND every user-fn body (an interface op
+    // like `Log::info` may be called inside a callee, not just the entry body).
+    let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, name)?;
     ck_lower::codegen::emit_actor_object(
         name,
         Some(ActorBehavior {
@@ -324,9 +350,45 @@ fn emit_actor_entry(
             src,
             intrinsics,
             dispatch: &dispatch,
+            user_fns: &user_fn_refs,
         }),
     )
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
+}
+
+/// Borrow each discovered [`LoweredUserFn`] as a codegen [`UserFn`]: the owned
+/// Floor IR body and parameter list are borrowed, and all callees share the
+/// entry module's `src` (discovery is same-module for this slice).
+fn user_fn_refs<'a>(fns: &'a [LoweredUserFn], src: &'a str) -> Vec<UserFn<'a>> {
+    fns.iter()
+        .map(|u| UserFn {
+            fn_id: u.fn_id,
+            body: &u.body,
+            src,
+            params: &u.params,
+        })
+        .collect()
+}
+
+/// Build the compile-time DI dispatch over the entry body plus every user-fn body
+/// (one seen-set across all), rendering any resolution diagnostics against
+/// `label`. A concrete provider call needs no entry; an interface op resolves to
+/// its sole provider `fn`, and a 0 / 2+ provider count is a resolution error.
+fn resolve_dispatch(
+    entry: &floor_ir::Body,
+    user_fns: &[LoweredUserFn],
+    providers: &ProviderTable,
+    interner: &Interner,
+    label: &str,
+) -> Result<OpDispatch, CompileError> {
+    let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + 1);
+    bodies.push(entry);
+    bodies.extend(user_fns.iter().map(|u| &u.body));
+    let (dispatch, diags) = build_op_dispatch(&bodies, providers, interner);
+    if !diags.is_empty() {
+        return Err(CompileError::FrontEnd(render_all(&diags, label)));
+    }
+    Ok(dispatch)
 }
 
 /// Emit a single-file actor (the `compile_main_object` path). A single file sees
@@ -352,6 +414,7 @@ fn emit_single_file_actor(
         &ProviderTable::default(),
         src,
         interner,
+        None,
     )
 }
 
@@ -447,124 +510,34 @@ fn try_emit_fn_main(
     // whole-closure type-check is not run (the injected stdlib carries trapped
     // type-stage gaps, so type-checking it would not be clean).
     let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
-    // Compile-time DI: bind every interface op the body calls (`Log::info` →
-    // `Resolution::Op`) to its provider `fn` via the sole-impl tree-search. A
-    // 0 / 2+ provider count is a resolution error surfaced against this file
-    // before codegen; a clean dispatch feeds the same intrinsic-call lowering a
-    // concrete provider call already uses.
-    let (dispatch, dispatch_diags) = build_op_dispatch(&floor, providers, interner);
-    if !dispatch_diags.is_empty() {
-        return Err(CompileError::FrontEnd(render_all(
-            &dispatch_diags,
-            &f.path.display().to_string(),
-        )));
-    }
-    ck_lower::codegen::emit_fn_main_object(&floor, &f.src, intrinsics, &dispatch)
+    // S1: discover + lower the transitive user-fn callees `main` reaches, reading
+    // their manifest parameter types off the lifted signatures.
+    let signatures = lift_signatures(
+        std::iter::once(ParsedModule {
+            tree: &f.tree,
+            src: &f.src,
+            module: module_id,
+        }),
+        &linked.modules,
+        interner,
+    );
+    let cx = DiscoveryCx {
+        tree: &f.tree,
+        src: &f.src,
+        scope,
+        resolved: &resolved,
+        intrinsics,
+        signatures: &signatures,
+    };
+    let user_fns = collect_user_fns(&floor, &cx, interner)?;
+    let user_fn_refs = user_fn_refs(&user_fns, &f.src);
+    // Compile-time DI over `main` AND every user-fn body (an interface op may be
+    // called inside a callee). A 0 / 2+ provider count is a resolution error.
+    let label = f.path.display().to_string();
+    let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, &label)?;
+    ck_lower::codegen::emit_fn_main_object(&floor, &f.src, intrinsics, &dispatch, &user_fn_refs)
         .map(Some)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
-}
-
-/// Build the **compile-time DI** dispatch for one body: every interface effect
-/// operation it calls (`Log::info` → [`Resolution::Op`]) bound to the provider
-/// `fn` that implements it, by the locked tree-search
-/// (`docs/effects.md#resolving-an-effect-to-a-provider`). Each distinct [`OpId`]
-/// the floor body references is resolved through its parent effect:
-///
-/// 1. `OpId → (EffectId, op-name)` via the interner's [`ck_hir::OpData`];
-/// 2. tree-search the C2 provider table for that `EffectId`:
-///    - **exactly one** provider implementing the op → use its `FnId`;
-///    - **zero** providers (or a sole provider not implementing the op) →
-///      **E0503**: the interface has no implementation in the build;
-///    - **two or more** providers → **E0504**: ambiguous, and config-based
-///      selection is not implemented yet (deferred), so it is an error for now.
-///
-/// Returns the `OpId → FnId` map (only the cleanly-resolved ops) and any
-/// resolution diagnostics. The map feeds codegen, which never picks a provider —
-/// the choice is made here, forced (one impl) or an error, never silently.
-fn build_op_dispatch(
-    floor: &floor_ir::Body,
-    providers: &ProviderTable,
-    interner: &Interner,
-) -> (OpDispatch, Vec<Diagnostic>) {
-    let mut dispatch = OpDispatch::new();
-    let mut diagnostics = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-
-    for expr in floor.iter() {
-        let ExprKind::Ref(Resolution::Op(op_id)) = expr.kind else {
-            continue;
-        };
-        // Each distinct op resolves once — a repeated call site reuses the bind
-        // and never re-diagnoses.
-        if !seen.insert(op_id) {
-            continue;
-        }
-        let op_data = interner.op_data(op_id);
-        let effect = op_data.effect;
-        let op_name = op_data.name;
-        let candidates = providers.providers(effect);
-        let effect_name = interner.resolve(interner.effect_data(effect).name);
-        match candidates {
-            [] => diagnostics.push(no_provider(effect_name, op_name, expr.span, interner)),
-            [only] => match only.op(op_name) {
-                Some(fn_id) => dispatch.insert(op_id, fn_id),
-                None => diagnostics.push(no_provider(effect_name, op_name, expr.span, interner)),
-            },
-            many => diagnostics.push(ambiguous_providers(
-                effect_name,
-                op_name,
-                many,
-                expr.span,
-                interner,
-            )),
-        }
-    }
-
-    (dispatch, diagnostics)
-}
-
-/// Build **E0503**: an interface op (`Effect::op`) whose effect has no provider in
-/// the build closure (no `mod … provides Effect`, or its sole provider does not
-/// implement the op). The interface has no implementation to dispatch to.
-fn no_provider(effect: &str, op: Symbol, span: Span, interner: &Interner) -> Diagnostic {
-    let op = interner.resolve(op);
-    Diagnostic::error(
-        "E0503",
-        format!(
-            "effect `{effect}` has no provider — calling `{effect}::{op}` cannot \
-             resolve; add a `mod … provides {effect}` that implements `{op}`"
-        ),
-        span,
-    )
-}
-
-/// Build **E0504**: an interface op whose effect has two-or-more providers. Per
-/// the locked algorithm a tie is broken only by the environment's config, and
-/// config-based selection is not implemented yet, so an ambiguous interface call
-/// is a resolution error for now — name a concrete provider directly instead.
-fn ambiguous_providers(
-    effect: &str,
-    op: Symbol,
-    candidates: &[ProviderEntry],
-    span: Span,
-    interner: &Interner,
-) -> Diagnostic {
-    let op = interner.resolve(op);
-    let names = candidates
-        .iter()
-        .map(|p| interner.resolve(p.name))
-        .collect::<Vec<_>>()
-        .join(", ");
-    Diagnostic::error(
-        "E0504",
-        format!(
-            "effect `{effect}` has multiple providers ({names}) — calling the \
-             interface `{effect}::{op}` is ambiguous; config-based provider \
-             selection is not implemented yet, so name a concrete provider \
-             directly (e.g. one of: {names})"
-        ),
-        span,
-    )
 }
 
 /// Build the codegen-side intrinsic table over the whole closure: every
