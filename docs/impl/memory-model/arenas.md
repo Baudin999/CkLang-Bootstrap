@@ -91,7 +91,7 @@ natural scope, each enforcing a separate boundary:
 
 | Region | Bound | Declared where |
 |---|---|---|
-| **Call stack** | recursion / call-cycle depth | the function (code); the declared recursion-depth bound (spelling open) |
+| **Call stack** | recursion / call-cycle depth | the function (code); the declared recursion-depth bound — spelling **`fn rec<N> name(...)`** (owner-decided 2026-07-01). `rec<N>` reserves **N+1 frames** (the initial call + N re-entries): `fn rec<10> fib(...)` ⇒ 11 frames. A non-recursive `fn` is depth 0 (1 frame). Not yet implemented — the parser/resolver support + the depth×frame arena sizing is a future language slice; recursion is skipped in the FS5.0/FS5.1 arena calc until then. |
 | **Call-slots** (per actor entry) | concurrent in-flight calls allowed into an entry | the actor's entry point |
 | **Actor instances** | concurrent instances / pool size | configuration (deployment) |
 
