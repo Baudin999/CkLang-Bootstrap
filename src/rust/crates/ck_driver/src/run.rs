@@ -10,8 +10,11 @@
 //! inside the already-running container.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use ck_rt::MetaEvent;
+
+use crate::meta::{META_STREAM_FILE, StreamReader};
 use crate::{compile, container, link, progress};
 
 /// What one `ckc run` did: the program's exit code, whether the container was
@@ -125,6 +128,68 @@ pub fn run_project(
         container_name,
         compile_start,
     )
+}
+
+/// What one `ckc test` run produced: the meta events the floor emitted (the
+/// `TestStarted` / `AssertEvaluated` / `TestPassed`|`TestFailed` observations the
+/// harness reconciles) and the binary's exit code (the failed-test count).
+#[derive(Debug)]
+pub struct TestRunOutcome {
+    /// The meta observations, in emission order.
+    pub events: Vec<MetaEvent>,
+    /// The test binary's process exit code (the number of failed tests).
+    pub exit_code: i32,
+    /// The host directory bind-mounted at `/work` (holds `meta.stream`).
+    pub work_dir: PathBuf,
+}
+
+/// Compile, link, and run the app's `test fn`s (P2.1) rooted at directory `dir`
+/// (app + injected `stdlib_root`) inside `container_name`, then read back the
+/// meta stream the floor emitted for reconciliation.
+///
+/// # Errors
+/// [`RunError::PathResolve`] if `dir` / `stdlib_root` cannot be canonicalized;
+/// otherwise [`RunError`] if any compile / link / container stage fails.
+pub fn run_tests(
+    dir: &Path,
+    stdlib_root: &Path,
+    container_name: &str,
+) -> Result<TestRunOutcome, RunError> {
+    let dir = canonicalize(dir)?;
+    let stdlib_root = canonicalize(stdlib_root)?;
+    progress::compiling();
+    let compile_start = Instant::now();
+    let object = compile::compile_tests_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
+    let outcome = link_and_run(
+        &object,
+        binary_name_for(&dir),
+        container_name,
+        compile_start,
+    )?;
+    let events = read_meta_stream(&outcome.work_dir.join(META_STREAM_FILE));
+    Ok(TestRunOutcome {
+        events,
+        exit_code: outcome.exit_code,
+        work_dir: outcome.work_dir,
+    })
+}
+
+/// Read every meta record the floor wrote for a finished run. The container exec
+/// is synchronous and the floor flushes each record, so a short poll settles the
+/// full stream; a generous deadline guards against filesystem latency.
+fn read_meta_stream(path: &Path) -> Vec<MetaEvent> {
+    let mut reader = StreamReader::new(path);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut events = Vec::new();
+    loop {
+        let batch = reader.poll();
+        let grew = !batch.is_empty();
+        events.extend(batch);
+        if (!grew && !events.is_empty()) || Instant::now() >= deadline {
+            return events;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Resolve `path` to its canonical, absolute form, mapping the failure to

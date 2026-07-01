@@ -7,7 +7,7 @@
 
 use ck_diag::Diagnostic;
 use ck_hir::{Interner, Symbol};
-use ck_lower::codegen::OpDispatch;
+use ck_lower::codegen::{AssertOps, OpDispatch};
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{ProviderEntry, ProviderTable};
 use ck_span::Span;
@@ -28,6 +28,7 @@ pub(crate) fn build_op_dispatch(
     bodies: &[&floor_ir::Body],
     providers: &ProviderTable,
     interner: &Interner,
+    asserts: AssertOps,
 ) -> (OpDispatch, Vec<Diagnostic>) {
     let mut dispatch = OpDispatch::new();
     let mut diagnostics = Vec::new();
@@ -38,6 +39,11 @@ pub(crate) fn build_op_dispatch(
             let ExprKind::Ref(Resolution::Op(op_id)) = expr.kind else {
                 continue;
             };
+            // Ambient `Assert::*` carries no provider — it lowers directly to the
+            // floor soft-assert leaf (P2.1), so it is never provider-dispatched.
+            if is_assert_op(op_id, asserts) {
+                continue;
+            }
             if !seen.insert(op_id) {
                 continue;
             }
@@ -66,6 +72,13 @@ pub(crate) fn build_op_dispatch(
     }
 
     (dispatch, diagnostics)
+}
+
+/// Whether `op` is one of the ambient `Assert::*` soft-ops. Those carry no
+/// provider (they lower to the floor soft-assert leaf, P2.1), so dispatch skips
+/// them. Factored out so [`build_op_dispatch`] keeps a single decision point.
+fn is_assert_op(op: ck_hir::OpId, asserts: AssertOps) -> bool {
+    Some(op) == asserts.check || Some(op) == asserts.equal
 }
 
 /// Build **E0503**: an interface op (`Effect::op`) whose effect has no provider in

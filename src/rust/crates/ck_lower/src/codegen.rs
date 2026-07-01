@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 use cranelift_codegen::Context;
+use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, InstBuilder, Type, Value, types};
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
@@ -30,15 +31,20 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
-use ck_hir::{FnId, ItemRef, LocalId, OpId};
+use ck_hir::{FnId, ItemRef, LocalId};
 use ck_span::Span;
 
 use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
 
+mod assert;
 mod concat;
+mod resolution;
 mod strings;
+mod test_object;
 mod user_fn;
 
+pub use resolution::{AssertOps, IntrinsicTargets, OpDispatch};
+pub use test_object::{TestFn, emit_tests_object};
 pub use user_fn::UserFn;
 
 use concat::emit_arg;
@@ -174,6 +180,9 @@ pub struct ActorBehavior<'a> {
     /// its own local Cranelift function (S1). Empty when the body calls only
     /// intrinsic leaves (the pre-S1 shape).
     pub user_fns: &'a [UserFn<'a>],
+    /// The ambient `Assert::*` op ids codegen lowers to the floor soft-assert
+    /// leaf (P2.1). Empty for a body that calls no `Assert::*`.
+    pub asserts: AssertOps,
 }
 
 /// Emit a host object whose `main` boots the floor and runs the actor `name` —
@@ -226,14 +235,7 @@ pub fn emit_actor_object(
 
     // Emit the reachable user functions (S1), then lower the `spawn` body into
     // its own function referencing them — if a behavior is present at all.
-    let behavior_id = match behavior {
-        Some(b) => {
-            let user_ids =
-                user_fn::emit_user_fns(&mut module, pointer, b.user_fns, b.intrinsics, b.dispatch)?;
-            Some(emit_behavior_fn(&mut module, pointer, &b, &user_ids)?)
-        }
-        None => None,
-    };
+    let behavior_id = emit_actor_behavior(&mut module, pointer, behavior)?;
 
     let mut main_sig = module.make_signature();
     main_sig.returns.push(AbiParam::new(types::I32));
@@ -267,15 +269,44 @@ pub fn emit_actor_object(
 /// [`BEHAVIOR_SYMBOL`] (no params, no return), whose body is the same effect walk
 /// a `-> Unit` `fn main` uses ([`emit_effect`]) — each call lowers to a floor
 /// symbol call (e.g. `ck_rt_write_stdout`) — then returns. Returns the func id.
+/// Emit an actor's `spawn` behavior (if any): lower its reachable user functions
+/// (S1), then its body into [`BEHAVIOR_SYMBOL`]. `None` for a trivial (empty /
+/// absent) `spawn` — the order-5a null-pointer behavior.
+fn emit_actor_behavior(
+    module: &mut ObjectModule,
+    pointer: Type,
+    behavior: Option<ActorBehavior<'_>>,
+) -> Result<Option<FuncId>, CodegenError> {
+    let Some(b) = behavior else {
+        return Ok(None);
+    };
+    let user_ids = user_fn::emit_user_fns(
+        module,
+        pointer,
+        b.user_fns,
+        b.intrinsics,
+        b.dispatch,
+        b.asserts,
+    )?;
+    Ok(Some(emit_behavior_fn(
+        module,
+        pointer,
+        &b,
+        &user_ids,
+        BEHAVIOR_SYMBOL,
+    )?))
+}
+
 fn emit_behavior_fn(
     module: &mut ObjectModule,
     pointer: Type,
     behavior: &ActorBehavior<'_>,
     user_fns: &HashMap<FnId, FuncId>,
+    symbol: &str,
 ) -> Result<FuncId, CodegenError> {
     let sig = module.make_signature();
     let func_id = module
-        .declare_function(BEHAVIOR_SYMBOL, Linkage::Local, &sig)
+        .declare_function(symbol, Linkage::Local, &sig)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     let inputs = UnitMainBody {
         body: behavior.body,
@@ -283,6 +314,7 @@ fn emit_behavior_fn(
         intrinsics: behavior.intrinsics,
         dispatch: behavior.dispatch,
         user_fns,
+        asserts: behavior.asserts,
         pointer,
     };
     let mut ctx = module.make_context();
@@ -415,6 +447,10 @@ fn emit_value(
                 BinOp::Add => Ok(fb.ins().iadd(l, r)),
                 BinOp::Sub => Ok(fb.ins().isub(l, r)),
                 BinOp::Mul => Ok(fb.ins().imul(l, r)),
+                // `Int` equality → `icmp eq`, yielding an `i8` `Bool` (0/1) — the
+                // condition an `Assert::check` / desugared `Assert::equal` reads.
+                // String / record / variant equality are later slices.
+                BinOp::Eq => Ok(fb.ins().icmp(IntCC::Equal, l, r)),
                 _ => Err(CodegenError::Unsupported(node.span)),
             }
         }
@@ -441,106 +477,6 @@ fn read_int(src: &str, span: Span) -> Result<i64, CodegenError> {
         .ok_or(CodegenError::IntLiteral(span))
 }
 
-// -- intrinsic call lowering (the codegen half of the `= intrinsic` seam) -----
-
-/// The driver-built half of the call-lowering seam: which resolved [`FnId`]s are
-/// floor intrinsics, and the fully-qualified `(module, op)` name of each.
-///
-/// `ck_lower` cannot depend on `ck_resolve` (where the `= intrinsic` membership
-/// registry lives), so the driver — which holds both the resolved bodies and the
-/// `= intrinsic` syntactic marker — passes this table down. Codegen then maps the
-/// `(module, op)` pair to the floor symbol via [`intrinsic_target`], keeping the
-/// floor target name out of `.ck` source and swappable under self-hosting. The
-/// intrinsic-ness of a call thus comes from the callee fn's registered identity,
-/// never from string-matching the call site.
-#[derive(Debug, Default, Clone)]
-pub struct IntrinsicTargets {
-    by_fn: HashMap<FnId, (String, String)>,
-}
-
-impl IntrinsicTargets {
-    /// An empty table.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Record that `fn_id`'s body is the floor intrinsic `module::op`.
-    pub fn insert(&mut self, fn_id: FnId, module: String, op: String) {
-        self.by_fn.insert(fn_id, (module, op));
-    }
-
-    /// Whether `fn_id` is a registered floor intrinsic. The driver's user-fn
-    /// discovery uses this to tell an intrinsic callee (a floor leaf) from a
-    /// user-defined callee (a function to lower and emit).
-    #[must_use]
-    pub fn contains(&self, fn_id: FnId) -> bool {
-        self.by_fn.contains_key(&fn_id)
-    }
-
-    /// The `(module, op)` qualified name of an intrinsic fn, if `fn_id` is one.
-    #[must_use]
-    fn lookup(&self, fn_id: FnId) -> Option<(&str, &str)> {
-        self.by_fn
-            .get(&fn_id)
-            .map(|(m, o)| (m.as_str(), o.as_str()))
-    }
-}
-
-/// Map a registered floor intrinsic's `(module, op)` qualified name to the floor
-/// symbol the call lowers to. This is the codegen-side target map the
-/// `ck_resolve::intrinsics` registry's `todo(call-lowering seam)` referred to —
-/// it lives here, not in `.ck` source, so self-hosting can swap the target with
-/// no surface change. `StdoutLog`'s six `Log` operations are all fd-1 writes, so
-/// every one lowers to the floor's `ck_rt_write_stdout` leaf.
-fn intrinsic_target(module: &str, op: &str) -> Option<&'static str> {
-    match (module, op) {
-        ("StdoutLog", "trace" | "debug" | "info" | "warn" | "error" | "fatal") => {
-            Some("ck_rt_write_stdout")
-        }
-        _ => None,
-    }
-}
-
-/// The driver-built **compile-time DI** map: which effect operation [`OpId`] each
-/// interface call (`Log::info(…)` → [`Resolution::Op`]) dispatches to, as the
-/// provider's implementing [`FnId`].
-///
-/// A *concrete* provider call (`StdoutLog::info(…)`) resolves straight to
-/// [`Resolution::Item`]`(`[`ItemRef::Fn`]`)` and needs no dispatch. An *interface*
-/// call names the effect op, not a `fn`: name resolution leaves it as
-/// [`Resolution::Op`], and the binding to a provider `fn` is a compile-time
-/// decision the driver makes by tree-searching the C2 provider table (sole impl →
-/// use it; zero / two-or-more → a resolution error before codegen). The driver
-/// owns that search (it holds the provider table — `ck_lower` must not depend on
-/// `ck_resolve`); it hands the resolved `OpId → FnId` result down as this map, and
-/// codegen folds an [`OpId`] callee through it into the *same*
-/// [`FnId`]→`(module, op)`→floor-symbol path a concrete call already takes. The
-/// dispatch is thus settled before codegen — codegen never picks a provider.
-#[derive(Debug, Default, Clone)]
-pub struct OpDispatch {
-    by_op: HashMap<OpId, FnId>,
-}
-
-impl OpDispatch {
-    /// An empty dispatch map.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Record that the interface operation `op` dispatches to provider `fn_id`.
-    pub fn insert(&mut self, op: OpId, fn_id: FnId) {
-        self.by_op.insert(op, fn_id);
-    }
-
-    /// The provider [`FnId`] bound to operation `op`, if the driver resolved one.
-    #[must_use]
-    fn lookup(&self, op: OpId) -> Option<FnId> {
-        self.by_op.get(&op).copied()
-    }
-}
-
 /// Emit a host object whose `main` boots the floor, runs a `-> Unit` `fn main`'s
 /// body for its effects, then exits `0` — the first source-driven stdout path.
 ///
@@ -564,6 +500,7 @@ pub fn emit_fn_main_object(
     intrinsics: &IntrinsicTargets,
     dispatch: &OpDispatch,
     user_fns: &[UserFn<'_>],
+    asserts: AssertOps,
 ) -> Result<Vec<u8>, CodegenError> {
     let isa = host_isa()?;
     let pointer = isa.pointer_type();
@@ -573,7 +510,14 @@ pub fn emit_fn_main_object(
 
     // Emit the reachable user functions (S1) before `main`, so its body can call
     // them by id.
-    let user_ids = user_fn::emit_user_fns(&mut module, pointer, user_fns, intrinsics, dispatch)?;
+    let user_ids = user_fn::emit_user_fns(
+        &mut module,
+        pointer,
+        user_fns,
+        intrinsics,
+        dispatch,
+        asserts,
+    )?;
 
     let boot_sig = module.make_signature();
     let boot_id = module
@@ -606,6 +550,7 @@ pub fn emit_fn_main_object(
             intrinsics,
             dispatch,
             user_fns: &user_ids,
+            asserts,
             pointer,
         },
     )?;
@@ -632,6 +577,8 @@ pub(crate) struct UnitMainBody<'a> {
     /// The discovered user functions' resolved handles mapped to their emitted
     /// Cranelift ids, so a `Call` to a user fn lowers to `call(FuncId, args)`.
     user_fns: &'a HashMap<FnId, FuncId>,
+    /// The ambient `Assert::*` op ids codegen lowers directly (P2.1).
+    asserts: AssertOps,
     pointer: Type,
 }
 
@@ -697,6 +644,12 @@ pub(super) fn emit_effect(
         // interface op) bottoms out in a floor intrinsic. One `Call` arm, no
         // special-casing on argument count.
         ExprKind::Call { callee, args } => {
+            // Ambient `Assert::*` (soft) is special-cased before dispatch: it
+            // carries no provider, so it lowers straight to the floor soft-assert
+            // leaf (P2.1) rather than through `OpDispatch`.
+            if let Some(result) = assert::try_emit(fb, module, inputs, *callee, args, node.span) {
+                return result;
+            }
             if let ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) =
                 inputs.body.expr(*callee).kind
                 && inputs.user_fns.contains_key(&fn_id)
@@ -747,8 +700,8 @@ fn emit_intrinsic_call(
         .intrinsics
         .lookup(fn_id)
         .ok_or(CodegenError::Unsupported(callee_node.span))?;
-    let symbol =
-        intrinsic_target(module_name, op).ok_or(CodegenError::Unsupported(callee_node.span))?;
+    let symbol = resolution::intrinsic_target(module_name, op)
+        .ok_or(CodegenError::Unsupported(callee_node.span))?;
 
     let mut arg_vals = Vec::new();
     for &arg in args {

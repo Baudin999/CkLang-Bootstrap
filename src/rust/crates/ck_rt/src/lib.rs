@@ -13,6 +13,7 @@
 //! restart, and behavior evaluation over the lowered HIR are later orders.
 
 mod arena;
+mod assert;
 mod emit;
 mod entry;
 pub mod wire;

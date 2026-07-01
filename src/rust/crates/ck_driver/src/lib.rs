@@ -23,6 +23,7 @@ pub mod app;
 pub mod compile;
 pub mod container;
 mod dispatch;
+pub mod harness;
 pub mod link;
 mod load;
 pub mod meta;
@@ -43,6 +44,8 @@ usage:
   ckc check <path>           run the front-end over `path` and report diagnostics
   ckc run <path>             run `path` in the `ckc` container — a `.ck` file, or a
                              project directory (app + stdlib closure)
+  ckc test <dir>             compile + run the app's `test fn`s in the container and
+                             report pass/fail (reconciled from the meta stream)
   ckc stop                   tear the `ckc` container down
 
 options:
@@ -78,6 +81,7 @@ fn dispatch(args: &[String]) -> ExitCode {
     match rest.first().map(String::as_str) {
         Some("check") => check_cmd(&rest[1..]),
         Some("run") => run_cmd(&rest[1..], &container),
+        Some("test") => test_cmd(&rest[1..], &container),
         Some("stop") => stop_cmd(&rest[1..], &container),
         Some(other) => {
             eprintln!("ckc: unknown argument `{other}`\n\n{USAGE}");
@@ -189,6 +193,47 @@ fn default_stdlib() -> Option<PathBuf> {
     exe.ancestors()
         .map(|dir| dir.join("tests").join("corpus").join("stdlib"))
         .find(|candidate| candidate.is_dir())
+}
+
+/// `ckc test <dir>` — compile the app's `test fn`s, run them in `container`, and
+/// reconcile the meta stream into a pass/fail report (P2.1). Exits non-zero if any
+/// test failed (a failing soft assert fails the suite; the test still runs to
+/// completion — non-fatal). A project directory is required (the test closure
+/// needs the stdlib injected).
+fn test_cmd(args: &[String], container: &str) -> ExitCode {
+    let parsed = match parse_run_args(args) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            eprintln!("ckc: {message}\n\n{USAGE}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if !parsed.path.is_dir() {
+        eprintln!("ckc: `test` needs a project directory\n\n{USAGE}");
+        return ExitCode::FAILURE;
+    }
+    let stdlib = match resolve_stdlib(parsed.stdlib) {
+        Ok(stdlib) => stdlib,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match run::run_tests(&parsed.path, &stdlib, container) {
+        Ok(outcome) => {
+            let report = harness::reconcile(&outcome.events);
+            print!("{}", report.render());
+            if report.all_passed() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// `ckc stop` — tear the container down (best-effort; reports docker's error).

@@ -133,6 +133,14 @@ data MetaEvent {
 ```
 
 > **`AssertEvaluated` and `TestFailed` reflect the assert model** (see [assert.md](assert.md) and [decisions-assert-model.md §10](../decisions-assert-model.md)): every assert — soft or `Assert::guard` — emits an `AssertEvaluated`; the `kind` field marks which, the `operands` carry comparator values for a field-level diff, and `narrowed` is populated only for a `guard`. Because soft asserts are *collect-all* (non-fatal), a test fails with **the list** of failed observations, not a single payload — hence `TestFailed.failed_asserts`. A fatal `guard` failure additionally surfaces as the raised [`AssertViolation`](stdlib/type_err.md#assertviolation), observable via `PanicRaised` / `CatchInvoked` / `ActorCrashed` like any raise. **OPEN — the exact field shapes** of `AssertEvaluated` and `TestFailed` are still being finalized; the intent above is locked.
+>
+> **Bootstrap status (v0, slice P2.1, 2026-07-01):** the Rust floor emits the
+> **soft** subset from the compiled `ckc test` path — `AssertEvaluated { actor,
+> kind: Soft, predicate, passed, hint, site }`, `TestStarted`, `TestPassed`, and
+> `TestFailed { actor, test_name, failed: List<FailedAssert> }`. A failing soft
+> assert is non-fatal (the test runs to completion). The `operands` /`narrowed`
+> fields and `Assert::guard` (fatal) are not emitted yet — those land with the
+> assert-data widening and the raise slice.
 
 ## What each variant gives the AI
 

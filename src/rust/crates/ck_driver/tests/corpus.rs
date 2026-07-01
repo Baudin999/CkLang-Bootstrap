@@ -501,6 +501,9 @@ const RUNTIME_TESTED: &[&str] = &[
     "noop",
     // `assertions_corpus_app_runs_main_through_a_clean_lifecycle`.
     "assertions",
+    // `soft_assert_run::soft_asserts_emit_pass_and_fail_observations_non_fatally`
+    // — the P2.1 `ckc test` gate (test-fn execution + soft `Assert` observation).
+    "soft_asserts",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

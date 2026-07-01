@@ -33,6 +33,19 @@ The [runtime is built test-runner-first](../runtime/README.md#what-lives-here): 
 
 What does **not** yet exist is the half that *evaluates* the `# tests` block — auto-DI, the executor, `Testing::trap`, soft-assert harvesting, runtime inspection. Execution is the codegen path (lowering → Cranelift → object → run), which has not landed; there is no in-process tree-walker (the earlier `ck_eval` interpreter was retired so the project has a single execution path). The T-cascade below grows the runner from the shipped snapshot harness to a full evaluator that runs `# tests` and the corpus on top of that engine.
 
+> **Update (slice P2.1, 2026-07-01):** the executor now *does* run `test fn`s.
+> `ckc test <dir>` compiles a project's top-level `test fn`s to a container
+> binary, runs them, and **harvests soft-assert observations off the meta
+> stream** — `TestStarted` / `AssertEvaluated` / `TestPassed`\|`TestFailed`,
+> reconciled by `ck_driver::harness` into a pass/fail report (a failing soft
+> assert is non-fatal; the test runs to completion). This is the first
+> executor-backed test runner and the R1 half T1 builds on. Still ⬜ for **T1**:
+> the `.cktest` `# tests`-block evaluator specifically — auto-DI of front-end
+> artifacts into `# tests` source, and the `Testing::trap` / `trap<…>`
+> reconciliation engine (including `Assert::guard`). P2.1 harvests soft asserts
+> from real corpus `test fn`s; T1 wires that harvesting into the `.cktest`
+> surface with trap reconciliation.
+
 **No shortcuts.** Each T-slice consumes the *real* artifacts a landed front-end / runtime / memory slice produces. A slice never injects a faked `MetaStream` or a stubbed arena to run ahead of the engine that produces it — the runner inspects what the runtime actually did, so it can only inspect what the runtime can already do. This is the same forcing rule the [executor obeys](../runtime/README.md#why-this-shape-2026-05-28-reframe), read from the test side: **the runner only ever asserts on what a landed slice can already produce.**
 
 ## Component architecture

@@ -4,7 +4,7 @@
 |---|---|
 | **Phase** | A — the smallest semantic vertical (orders 5–6) |
 | **Order** | 6 |
-| **Status** | ⬜ not started (the prior tree-walker landing in commit `c1fd68d` is **retired** per [[project_cranelift_container_runtime]] — see "What was retired" below) |
+| **Status** | 🟡 **landed — soft-assert subset (slice P2.1, 2026-07-01)**. `test fn` bodies compile, run in the container, and emit soft-`Assert` observations a harness reconciles; a failing soft assert is non-fatal (the test runs to completion). See "What landed (P2.1)" below. Still ⬜: `Assert::guard` (fatal narrowing, R5-adjacent), the `equal` operand diff payload, and non-literal operands (records / collections / `String ==`). The prior tree-walker landing in commit `c1fd68d` is **retired** per [[project_cranelift_container_runtime]] — see "What was retired" below. |
 | **Depends on** | [Substrate & supervisor](substrate-and-supervisor.md) (order 5); [F1](../lowering/F1-floor-ir-scaffold.md) + [F2](../lowering/F2-cranelift-backend.md) (lowering produces the binary); [F3](F3-container-scaffold.md) (binary runs in the container); [F4](F4-meta-stream-wire.md) (`emit_meta_event` exists) |
 | **Front-end prerequisite** | name-resolution + TY2 typing for primitives, ops, and ambient `Assert::*` |
 | **Landed-mechanics doc** | `04-the-floor.md` (substrate + test fn execution together) |
@@ -18,6 +18,34 @@ Compile a `test fn` body that calls `Assert::check(1 + 1 == 2, "arithmetic holds
 The `Assert::*` ops are **ambient** ([assert.md](../../assert.md#ambient-and-signature-invisible)) — no effect row, no per-call DI — so the lowering special-cases them, emitting direct calls to the floor library's `assert_check`, `assert_equal`, `assert_guard` primitives. These primitives `emit_meta_event(AssertEvaluated { ... })` per the meta-stream protocol; `guard` failure unwinds the actor's stack via `Panic::raise(AssertViolation)` (using the unwind machinery introduced piecewise in R5 — at this order the floor implements the `assert_guard` primitive directly without depending on user `defer` / `catch`, since order 6 has no `defer`/`catch` yet).
 
 This slice covers the **assert observation** axis of the [failure-and-observation model](../../principles.md#failure-modes-and-the-observation-axis); the **happy** path is the default; **unhappy** (typed errors) lands at order 9, **raise** lands at order 10.
+
+## What landed (P2.1)
+
+The soft-assert subset of this slice is live end to end:
+
+- **Discovery + lowering.** `ckc test <dir>` loads the project closure, finds
+  every top-level `test fn` in the app-owned modules
+  (`ck_driver::compile::compile_tests_object` → `test_compile.rs`), lowers each
+  body (reusing the S1 user-fn machinery), and emits **one** binary whose `main`
+  runs each test (`ck_lower::codegen::emit_tests_object`).
+- **Floor `Assert` primitive.** `Assert::check(pred, hint)` lowers to the floor
+  leaf `ck_rt::assert::ck_rt_assert_check`, which emits one `AssertEvaluated`
+  carrying the **real evaluated boolean**, the predicate source text, the hint,
+  and the call site — then **returns** (non-fatal). `Assert::equal(a, b, hint)`
+  is codegen sugar: it emits `a == b` (Int `==` → Cranelift `icmp eq`) and calls
+  the same `check` leaf. `Assert::*` is recognized by its built-in `OpId`
+  (ambient — no provider dispatch), threaded down as `codegen::AssertOps`.
+- **Test lifecycle.** `ck_rt::assert::ck_rt_run_test(name, behavior)` wraps one
+  test: emit `TestStarted`, install the actor arena, run the body (asserts emit +
+  record failures in a thread-local), then emit `TestPassed` (no failure) or
+  `TestFailed` (the collected `FailedAssert`s) and reclaim the arena. It returns
+  `1` for a failed test, so the binary exits non-zero for a failed suite.
+- **Harness reconciliation.** `ck_driver::harness::reconcile` reads the meta
+  stream back into a per-test pass/fail report; `ckc test` prints it and exits
+  non-zero if any test failed.
+- **Gate.** `tests/corpus/soft_asserts` (a passing `Assert::equal(1, 1, …)` and a
+  failing `Assert::equal(1, 2, …)`), run by the Docker-gated
+  `crates/ck_driver/tests/soft_assert_run.rs`.
 
 ## Gating fixture
 

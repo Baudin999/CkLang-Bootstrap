@@ -19,7 +19,7 @@ use std::path::Path;
 use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::{Interner, ItemRef, ModuleId};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
-use ck_lower::codegen::{ActorBehavior, IntrinsicTargets, OpDispatch, UserFn};
+use ck_lower::codegen::{ActorBehavior, AssertOps, IntrinsicTargets, OpDispatch, UserFn};
 use ck_lower::floor_ir::{self, ExprKind};
 use ck_resolve::{
     FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderTable,
@@ -36,6 +36,10 @@ use ck_types::{
     TraitMethodTable, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
     build_trait_methods, check_field_rules, check_fn_body, lift_signatures,
 };
+
+mod test_compile;
+
+pub use test_compile::compile_tests_object;
 
 /// A failure to compile a `.ck` file to object bytes.
 #[derive(Debug)]
@@ -193,6 +197,8 @@ struct ClosureAnalysis {
     linked: LinkedProject,
     intrinsics: IntrinsicTargets,
     providers: ProviderTable,
+    /// The ambient `Assert` built-in op handles, for lowering `Assert::*` (P2.1).
+    asserts: AssertOps,
 }
 
 /// Run N2 effects + link + the intrinsic and provider collectors over the whole
@@ -206,6 +212,10 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
         }),
         interner,
     );
+    let asserts = AssertOps {
+        check: Some(effects.builtin_assert.check),
+        equal: Some(effects.builtin_assert.equal),
+    };
     let linked = link_project(
         loaded.module_files().map(|f| ModuleFile {
             tree: &f.tree,
@@ -229,6 +239,7 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
         linked,
         intrinsics,
         providers: providers.table,
+        asserts,
     }
 }
 
@@ -298,6 +309,7 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
             &f.src,
             &mut interner,
             Some(&cx),
+            analysis.asserts,
         );
     }
     Err(CompileError::NoMain(format!(
@@ -323,6 +335,7 @@ fn emit_actor_entry(
     src: &str,
     interner: &mut Interner,
     discovery: Option<&DiscoveryCx<'_>>,
+    asserts: AssertOps,
 ) -> Result<Vec<u8>, CompileError> {
     let lowered =
         spawn_body.and_then(|node| resolved.slot_bodies.get(&node.span).map(|rb| (node, rb)));
@@ -342,7 +355,7 @@ fn emit_actor_entry(
     let user_fn_refs = user_fn_refs(&user_fns, src);
     // Compile-time DI over the spawn body AND every user-fn body (an interface op
     // like `Log::info` may be called inside a callee, not just the entry body).
-    let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, name)?;
+    let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, name, asserts)?;
     ck_lower::codegen::emit_actor_object(
         name,
         Some(ActorBehavior {
@@ -351,6 +364,7 @@ fn emit_actor_entry(
             intrinsics,
             dispatch: &dispatch,
             user_fns: &user_fn_refs,
+            asserts,
         }),
     )
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
@@ -380,11 +394,12 @@ fn resolve_dispatch(
     providers: &ProviderTable,
     interner: &Interner,
     label: &str,
+    asserts: AssertOps,
 ) -> Result<OpDispatch, CompileError> {
     let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + 1);
     bodies.push(entry);
     bodies.extend(user_fns.iter().map(|u| &u.body));
-    let (dispatch, diags) = build_op_dispatch(&bodies, providers, interner);
+    let (dispatch, diags) = build_op_dispatch(&bodies, providers, interner, asserts);
     if !diags.is_empty() {
         return Err(CompileError::FrontEnd(render_all(&diags, label)));
     }
@@ -415,6 +430,7 @@ fn emit_single_file_actor(
         src,
         interner,
         None,
+        AssertOps::default(),
     )
 }
 
@@ -457,6 +473,7 @@ fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, 
             &analysis.intrinsics,
             &analysis.providers,
             &mut interner,
+            analysis.asserts,
         )? {
             return Ok(bytes);
         }
@@ -478,6 +495,7 @@ fn try_emit_fn_main(
     intrinsics: &ck_lower::codegen::IntrinsicTargets,
     providers: &ProviderTable,
     interner: &mut Interner,
+    asserts: AssertOps,
 ) -> Result<Option<Vec<u8>>, CompileError> {
     let Some(fn_decl) = find_fn_main(&f.tree, &f.src) else {
         return Ok(None);
@@ -534,10 +552,17 @@ fn try_emit_fn_main(
     // Compile-time DI over `main` AND every user-fn body (an interface op may be
     // called inside a callee). A 0 / 2+ provider count is a resolution error.
     let label = f.path.display().to_string();
-    let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, &label)?;
-    ck_lower::codegen::emit_fn_main_object(&floor, &f.src, intrinsics, &dispatch, &user_fn_refs)
-        .map(Some)
-        .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
+    let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, &label, asserts)?;
+    ck_lower::codegen::emit_fn_main_object(
+        &floor,
+        &f.src,
+        intrinsics,
+        &dispatch,
+        &user_fn_refs,
+        asserts,
+    )
+    .map(Some)
+    .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
 /// Build the codegen-side intrinsic table over the whole closure: every

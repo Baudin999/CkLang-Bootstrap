@@ -25,12 +25,26 @@ pub(super) fn emit_string(
     pointer: Type,
 ) -> Result<(Value, Value), CodegenError> {
     let bytes = read_str_bytes(src, span)?;
+    emit_bytes(fb, module, &bytes, pointer)
+}
+
+/// Materialize an arbitrary byte buffer as a runtime `(ptr, len)` pair: define
+/// the bytes as a private read-only data symbol and return the symbol's address
+/// plus byte length (both pointer-width). Unlike [`emit_string`], the bytes are
+/// taken verbatim — no quote-stripping, no escape decoding — so this serves
+/// non-literal static text such as an assert's predicate *source* text.
+pub(super) fn emit_bytes(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    bytes: &[u8],
+    pointer: Type,
+) -> Result<(Value, Value), CodegenError> {
     let len = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
     let data_id = module
         .declare_anonymous_data(false, false)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     let mut data = DataDescription::new();
-    data.define(bytes.into_boxed_slice());
+    data.define(bytes.to_vec().into_boxed_slice());
     module
         .define_data(data_id, &data)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
