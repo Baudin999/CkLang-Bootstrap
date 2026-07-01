@@ -139,12 +139,35 @@ runs:
   `Record { fields }` + `FieldAccess { receiver, field_name }`
   (`ck_lower::floor_ir`); layout + emit in `ck_lower::codegen::record`. Out of
   frame: `let`-bound record receivers (R2), record `with`-update, `String`-field
-  **equality** (P2.5), nested-record fields, `data`/variants (P2.3).
+  **equality** (P2.5), nested-record fields.
+
+- **Bare-variant `data` types (slice P2.3):** a **bare** (no-payload) `data T { A,
+  B, C }` / or-union assigns each variant a distinct integer **tag** in
+  declaration order (`A = 0`, `B = 1`, …) — a variant value *is* that tag: one
+  `i64` word, no header, no GC (`docs/impl/memory-model/arenas.md`, the
+  max-of-cases layout collapsing to a tag when every case is empty). **Codegen
+  only**, no new Floor IR node — the front-end already resolves `T::Variant` to
+  `Ref(Resolution::Variant(type_id))` and `lower.rs` copies it verbatim.
+  **Construction** `Color::Red` lowers to that tag constant; **equality** `==`
+  between two `T`s is an integer compare of tags (the desugared
+  `Assert::equal(a, b, hint)` emits `icmp eq` over the two scalar tags, so
+  `Assert::equal(x, LogLevel::Info, …)` works); **as a record field** a variant
+  embeds the one tag word (`FieldRepr::Variant`, identical layout to `Int`), so a
+  `record Marker { color: Color, n: Int }` lays out with `n` one word past the
+  tag and the field projects back to its variant. The tag is a nominal fact of
+  the interner, so the driver settles it into a `VariantTags` map (`TypeId → i64`,
+  built off the new `Interner::variant_tags()` iterator in
+  `ck_driver::compile::maps`) and threads it through codegen alongside
+  `IntrinsicTargets` / `OpDispatch` (`ck_lower` never re-derives it). Out of
+  frame: **payload-carrying** variants (the real max-of-cases layout, needed for
+  `counter`'s messages — deferred), `match` / variant patterns (R2), the
+  turbofish variant slot, `String`-field equality (P2.5).
 
 **Not yet supported in bodies — the wall for larger apps:**
 `let` bindings · `if`/`else` · `match` · `for` · ranges · lambdas · recursion +
 recursion-depth bounds (E0901) · cross-module user calls · value-returning user
-fns · `data`/variant construction · collections · using an effect
+fns · **payload-carrying** `data`/variant construction (bare variants land in
+P2.3) · collections · using an effect
 call's **return value** · non-`String`/`Int` values · `return`/`catch`/`defer` ·
 `Panic::raise` · `send`/`receive` · multiple actors · supervision/restart ·
 config-based provider selection · effect ops other than the stdout leaf.
@@ -216,6 +239,7 @@ sequences of string-printing effect calls.
 | _(committed)_ | **S1** user function application with parameters — a `spawn` / `fn main` body calls a user `fn` that takes + uses parameters (transitive callee discovery in `ck_driver::user_fns`, per-fn Cranelift emit + `LocalId`→value slots + `Ref`-to-local arg path in `ck_lower::codegen::user_fn`; gating test `user_fn_call_run.rs` prints `world`). Non-recursive subset of the R3 cascade; recursion bounds still ⬜. Codegen `codegen.rs` split into `codegen/{strings,user_fn}.rs`; driver `compile.rs` split out `dispatch.rs` + `user_fns.rs`. |
 | _(committed)_ | **S2** `String` `+` concatenation — `ckc run tests/corpus/greeter` prints `Hi, world`. New floor leaf `ck_rt::entry::ck_rt_alloc(n: usize) -> *mut u8` (interim host allocator, `std::alloc`, no `free`; M1/R8 supersedes it — one general primitive, reused by Phase 2 records/collections). Codegen `BinOp::Add`-over-`String` arm composes `ck_rt_alloc` + two libc `memcpy`s into a fresh `(ptr,len)` and threads the result as an argument (`codegen/concat.rs`, which also absorbed `emit_arg` to keep `codegen.rs` under the file-LoC cap). Gating runtime `#[test]` `greeter_concat_run.rs` (real corpus greeter, `Hi, world` + `Main` lifecycle) + two `ck_rt_alloc` unit tests. Integer `+` still `iadd`. |
 | _(committed)_ | **P2.1** `test fn` execution + soft `Assert` — `ckc test <dir>` discovers, compiles, and runs a project's `test fn`s in the container, emitting the `TestStarted` / `AssertEvaluated` / `TestPassed`\|`TestFailed` observation triad; a harness (`ck_driver::harness`) reconciles pass/fail off the meta stream. New floor leaves `ck_rt::assert::{ck_rt_run_test, ck_rt_assert_check}` (soft assert = non-fatal meta observation, execution continues); `Assert::check`/`equal` lower in `ck_lower::codegen::assert` (equal desugars to `check(a == b, …)`); Int `==` → `icmp eq`. New crate deps: none. New/split files: `ck_rt/src/assert.rs`, `ck_lower/src/codegen/{assert,resolution,test_object}.rs` (codegen.rs split under the 809 cap), `ck_driver/src/{harness.rs, compile/mod.rs + compile/test_compile.rs}` (compile.rs → dir module). Gate: `tests/corpus/soft_asserts` + `ck_driver/tests/soft_assert_run.rs` (Docker). `MetaEvent` unchanged (`AssertEvaluated`/`Test*` already in the closed sum). |
+| _(committed)_ | **P2.3** bare-variant `data` types — construction + equality + as a record field. A **bare** (no-payload) variant is its **tag**: its 0-based declaration index, one `i64` word, no header/GC (`arenas.md` max-of-cases collapsing to a tag). **Codegen-only, no new Floor IR node** — the front-end already resolves `T::Variant` to `Ref(Resolution::Variant(type_id))`. Construction → `iconst(tag)`; `==` → integer compare of tags (desugared `Assert::equal` emits `icmp eq` over the two scalar tags); a variant record field embeds the one tag word (`FieldRepr::Variant`, identical layout to `Int`). The driver settles the tag into a `VariantTags` map (`TypeId → i64`) off the new `Interner::variant_tags()` iterator and threads it through codegen alongside `IntrinsicTargets`/`OpDispatch` (`ck_lower/src/codegen/{resolution,record,concat,user_fn,test_object}.rs` + `codegen.rs`). New driver module `ck_driver/src/compile/maps.rs` (the two interner-derived codegen maps — `build_intrinsic_targets` moved there with `build_variant_tags` to keep `compile/mod.rs` under the 809 LoC cap). Gate: `tests/corpus/variants` + `ck_driver/tests/variants_run.rs` (Docker) — `Color::Red == Color::Red`, `Blue == Blue`, and a `Marker { color: Color, n: Int }` whose variant field projects back to `Green` with the trailing `Int` reading past the tag. Out of frame: payload-carrying variants, `match` (R2), turbofish variant slot, `String`-field equality (P2.5). |
 | _(committed)_ | **P2.2** records — construction + field projection. An inline `R { f: e }` builds into a Cranelift stack slot as **static frame layout** (`arenas.md`: size = sum of field sizes, offsets = running byte sum in field order, `Int`=8 / `String`=16, no header/GC/free); `r.field` loads at the field's offset. Reached through a **base pointer** (`stack_addr`), so the layout is arena-placeable later (swap for `ck_rt_alloc`). New Floor IR nodes `Record`/`FieldAccess` (`ck_lower::floor_ir` + `lower.rs`), layout/emit in new `ck_lower::codegen::record` (`emit_record_addr`/`emit_field_values`/`emit_scalar_value`); `Assert::equal`/`emit_arg` thread a projected field through (`assert.rs`/`concat.rs` gained the `locals` context). Gate: `tests/corpus/record_fields` + `ck_driver/tests/record_fields_run.rs` (Docker) — two `Int` fields project at offsets 0/8, and a trailing `Int` reads back past a 16-byte `String` field. `String`-field **equality** is P2.5. |
 | _(prior slice)_ | **M-start** per-actor arena substrate (single-actor beginning of M1, landed early per owner directive; `docs/impl/memory-model/M1-arena-substrate.md`). New crate module `ck_rt::arena`: a per-actor bump arena (growable `Box<[u8]>` block-chain) installed by `ck_rt_run_actor` for the behavior's span and **reclaimed wholesale on despawn** (one drop, no per-object free). `ck_rt_alloc` retires the host `malloc` for the actor path — same C-ABI, only the backing swaps to arena-bump (codegen untouched); host `std::alloc` survives only as the `fn main` fallback. Two new closed `MetaEvent` variants — `ArenaHighWater { actor, bytes: u64 }` (measured peak) + `ArenaReclaimed { actor }` — wired through `ck_rt::wire` (tags 8/9, new `u64` field rule) and decoded host-side. Gating `#[test]` `arena_reclaim_run.rs` (real greeter: `ArenaHighWater` > 0 — observed **9 bytes** — and `ArenaReclaimed` fires; no leak across spawn/death); five lifecycle goldens updated to the 3+2 event stream + arena unit tests + wire round-trip. |
 

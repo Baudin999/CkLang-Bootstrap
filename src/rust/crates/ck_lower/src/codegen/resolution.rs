@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use ck_hir::{FnId, OpId};
+use ck_hir::{FnId, OpId, TypeId};
 
 /// The driver-built half of the call-lowering seam: which resolved [`FnId`]s are
 /// floor intrinsics, and the fully-qualified `(module, op)` name of each.
@@ -124,4 +124,40 @@ pub struct AssertOps {
     pub check: Option<OpId>,
     /// The `Assert::equal(a, b, hint)` soft-op, if the effect table registered it.
     pub equal: Option<OpId>,
+}
+
+/// The driver-built **variant discriminant** map (P2.3): each bare-variant
+/// `data` value's own [`TypeId`] to its integer **tag** — its 0-based index in
+/// the parent's declaration-order variant list (`A = 0`, `B = 1`, …).
+///
+/// A bare (no-payload) variant value *is* this tag: one word, no header, no GC
+/// (`docs/impl/memory-model/arenas.md`, the max-of-cases layout collapsing to a
+/// tag when every case is empty). Codegen lowers a `Resolution::Variant`
+/// reference to `iconst(tag)`, variant `==` to an integer compare of tags, and a
+/// variant record field to that one embedded word. The tag is a purely nominal
+/// fact of the interner's `data_info`, so — like [`IntrinsicTargets`] /
+/// [`OpDispatch`] — the driver settles it (`ck_lower` must not depend on
+/// `ck_resolve`) and hands the map down; codegen only reads it.
+#[derive(Debug, Default, Clone)]
+pub struct VariantTags {
+    by_variant: HashMap<TypeId, i64>,
+}
+
+impl VariantTags {
+    /// An empty map.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record that the variant whose own [`TypeId`] is `variant` has tag `tag`.
+    pub fn insert(&mut self, variant: TypeId, tag: i64) {
+        self.by_variant.insert(variant, tag);
+    }
+
+    /// The tag of a bare variant, if `variant` names a registered one.
+    #[must_use]
+    pub(super) fn lookup(&self, variant: TypeId) -> Option<i64> {
+        self.by_variant.get(&variant).copied()
+    }
 }

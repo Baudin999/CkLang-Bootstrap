@@ -161,6 +161,37 @@ real pipeline — no special-cased write, no hardcoded string. Three new pieces 
   top-level `fn`s to public, matching docs/effects.md ("neither is hidden"). Non-
   provider impl-only modules keep N5 privacy (E0302).
 
+### Bare-variant `data` types — tags (P2.3, landed)
+
+`data` is sugar over records + or-unions, and variants stay namespaced
+(`Color::Red`). A **bare** variant (no payload) takes the max of its cases, which
+— with every case empty — collapses to a small integer **tag**
+(`docs/impl/memory-model/arenas.md`): one `i64` word, no header, no GC. So a
+variant value *is* its tag, and P2.3 is a **codegen-only** slice — no new Floor
+IR node. The front-end already resolves a `T::Variant` path to
+`Resolution::Ref(Resolution::Variant(type_id))` and `lower.rs` copies it
+verbatim, so codegen only had to give that reference a value.
+
+- **Discriminant scheme.** Each variant's tag is its **0-based index in the
+  parent's declaration-order variant list** (`A = 0`, `B = 1`, …). This is a
+  purely nominal fact of the interner's `data_info`, so — like `IntrinsicTargets`
+  / `OpDispatch` — the driver settles it (`ck_lower` must not depend on
+  `ck_resolve`) and hands codegen a `VariantTags` map (`TypeId → i64`), built off
+  the new `Interner::variant_tags()` iterator (`ck_driver::compile::maps`).
+  Codegen only reads the map.
+- **Construction** `Color::Red` → the `iconst(tag)` of that variant's `TypeId`
+  (`emit_arg` for an argument / record field, `emit_scalar_value` for an
+  `Assert::equal` operand).
+- **Equality** `==` between two variants → an integer compare of tags; the
+  desugared `Assert::equal(a, b, hint)` (P2.1) emits `icmp eq` over the two
+  scalar tags, so `Assert::equal(x, LogLevel::Info, …)` works.
+- **As a record field** — a variant field embeds the one tag word
+  (`FieldRepr::Variant`, one `i64`, identical layout to `Int`), so a `record
+  Marker { color: Color, n: Int }` lays out with `n` one word past the tag, and
+  the field projects back to its variant.
+- **Deferred:** payload-carrying variants (the real max-of-cases layout with a
+  payload), `match` / variant patterns, and the turbofish variant slot.
+
 ### Resolved / deferred
 
 - **Resolved:** entry-point shape (compiled `main` + floor `ck_rt_exit_code`

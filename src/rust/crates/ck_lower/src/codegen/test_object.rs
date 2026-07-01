@@ -18,8 +18,8 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 use crate::floor_ir;
 
 use super::{
-    ActorBehavior, AssertOps, CodegenError, IntrinsicTargets, OpDispatch, UserFn, emit_behavior_fn,
-    host_isa, user_fn,
+    ActorBehavior, AssertOps, CodegenError, IntrinsicTargets, OpDispatch, UserFn, VariantTags,
+    emit_behavior_fn, host_isa, user_fn,
 };
 
 /// The floor symbol a test binary's `main` calls per `test fn` to run it as a
@@ -48,6 +48,9 @@ pub struct TestFn<'a> {
     pub user_fns: &'a [UserFn<'a>],
     /// The ambient `Assert::*` op ids the body calls (P2.1).
     pub asserts: AssertOps,
+    /// The bare-variant discriminant map (P2.3): each `data` variant's own
+    /// `TypeId` to its integer tag.
+    pub variants: &'a VariantTags,
 }
 
 /// One test lowered to codegen artifacts: the embedded name data symbol, its
@@ -132,6 +135,7 @@ fn emit_one_test(
         test.intrinsics,
         test.dispatch,
         test.asserts,
+        test.variants,
     )?;
     let behavior = ActorBehavior {
         body: test.body,
@@ -140,6 +144,7 @@ fn emit_one_test(
         dispatch: test.dispatch,
         user_fns: test.user_fns,
         asserts: test.asserts,
+        variants: test.variants,
     };
     let symbol = format!("ck_test_behavior_{index}");
     let behavior_id = emit_behavior_fn(module, pointer, &behavior, &user_ids, &symbol)?;

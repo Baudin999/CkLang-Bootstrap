@@ -30,7 +30,9 @@ use ck_types::{Primitive, Ty};
 
 use crate::floor_ir::{self, ExprId};
 
-use super::{AssertOps, CodegenError, IntrinsicTargets, LocalSlots, OpDispatch, UnitMainBody};
+use super::{
+    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, OpDispatch, UnitMainBody, VariantTags,
+};
 
 /// One user-defined `fn` the driver discovered as a (transitive) callee of the
 /// entry body, ready for codegen: its resolved [`FnId`], its lowered Floor IR
@@ -94,6 +96,7 @@ pub(super) fn emit_user_fns(
     intrinsics: &IntrinsicTargets,
     dispatch: &OpDispatch,
     asserts: AssertOps,
+    variants: &VariantTags,
 ) -> Result<HashMap<FnId, FuncId>, CodegenError> {
     let mut ids = HashMap::new();
     for uf in user_fns {
@@ -104,7 +107,13 @@ pub(super) fn emit_user_fns(
         ids.insert(uf.fn_id, func_id);
     }
     for uf in user_fns {
-        emit_user_fn_body(module, pointer, uf, &ids, intrinsics, dispatch, asserts)?;
+        emit_user_fn_body(
+            module,
+            pointer,
+            uf,
+            &ids,
+            (intrinsics, dispatch, asserts, variants),
+        )?;
     }
     Ok(ids)
 }
@@ -124,10 +133,9 @@ fn emit_user_fn_body(
     pointer: Type,
     uf: &UserFn<'_>,
     user_fns: &HashMap<FnId, FuncId>,
-    intrinsics: &IntrinsicTargets,
-    dispatch: &OpDispatch,
-    asserts: AssertOps,
+    maps: (&IntrinsicTargets, &OpDispatch, AssertOps, &VariantTags),
 ) -> Result<(), CodegenError> {
+    let (intrinsics, dispatch, asserts, variants) = maps;
     let sig = user_fn_signature(module, pointer, uf)?;
     let func_id = user_fns[&uf.fn_id];
     let mut ctx = module.make_context();
@@ -147,6 +155,7 @@ fn emit_user_fn_body(
             dispatch,
             user_fns,
             asserts,
+            variants,
             pointer,
         };
         super::emit_effect(&mut fb, module, &inputs, &locals, uf.body.root())?;

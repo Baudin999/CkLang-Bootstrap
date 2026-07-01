@@ -73,6 +73,17 @@ pub(crate) fn emit_arg(
             out.extend_from_slice(values);
             Ok(())
         }
+        // A bare-variant reference (`Color::Green`) is its integer tag — one
+        // `i64` word (P2.3) — so it embeds as a record field and flows into an
+        // effect op exactly like an `Int`.
+        ExprKind::Ref(Resolution::Variant(type_id)) => {
+            let tag = inputs
+                .variants
+                .lookup(*type_id)
+                .ok_or(CodegenError::Unsupported(node.span))?;
+            out.push(fb.ins().iconst(types::I64, tag));
+            Ok(())
+        }
         ExprKind::BinaryOp {
             op: BinOp::Add,
             lhs: _,

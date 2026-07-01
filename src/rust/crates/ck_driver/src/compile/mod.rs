@@ -37,7 +37,10 @@ use ck_types::{
     build_trait_methods, check_field_rules, check_fn_body, lift_signatures,
 };
 
+mod maps;
 mod test_compile;
+
+use maps::{build_intrinsic_targets, build_variant_tags};
 
 pub use test_compile::compile_tests_object;
 
@@ -356,6 +359,7 @@ fn emit_actor_entry(
     // Compile-time DI over the spawn body AND every user-fn body (an interface op
     // like `Log::info` may be called inside a callee, not just the entry body).
     let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, name, asserts)?;
+    let variants = build_variant_tags(interner);
     ck_lower::codegen::emit_actor_object(
         name,
         Some(ActorBehavior {
@@ -365,6 +369,7 @@ fn emit_actor_entry(
             dispatch: &dispatch,
             user_fns: &user_fn_refs,
             asserts,
+            variants: &variants,
         }),
     )
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
@@ -553,6 +558,7 @@ fn try_emit_fn_main(
     // called inside a callee). A 0 / 2+ provider count is a resolution error.
     let label = f.path.display().to_string();
     let dispatch = resolve_dispatch(&floor, &user_fns, providers, interner, &label, asserts)?;
+    let variants = build_variant_tags(interner);
     ck_lower::codegen::emit_fn_main_object(
         &floor,
         &f.src,
@@ -560,52 +566,10 @@ fn try_emit_fn_main(
         &dispatch,
         &user_fn_refs,
         asserts,
+        &variants,
     )
     .map(Some)
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
-}
-
-/// Build the codegen-side intrinsic table over the whole closure: every
-/// top-level `= intrinsic`-bodied `fn`, keyed by its resolved [`ck_hir::FnId`] to
-/// its `(module, op)` qualified name. Codegen maps that pair to the floor symbol,
-/// so a call's intrinsic-ness comes from the callee fn's registered identity, not
-/// from the call site's text. Mirrors the resolver's `collect_unknown_intrinsics`
-/// scan, but records the target context instead of checking membership.
-fn build_intrinsic_targets(
-    loaded: &LoadedProject,
-    linked: &LinkedProject,
-    interner: &mut Interner,
-) -> ck_lower::codegen::IntrinsicTargets {
-    let mut targets = ck_lower::codegen::IntrinsicTargets::new();
-    for f in loaded.module_files() {
-        let Some(module_id) = f
-            .module_name()
-            .and_then(|name| linked.modules.module(interner.intern(name)))
-        else {
-            continue;
-        };
-        let Some(scope) = linked.modules.scope(module_id) else {
-            continue;
-        };
-        let Some(module_name) = f.module_name() else {
-            continue;
-        };
-        for node in child_nodes(&f.tree) {
-            let Some(DeclHead::Fn(fdecl)) = DeclHead::from_node(node) else {
-                continue;
-            };
-            if !fdecl.is_intrinsic() {
-                continue;
-            }
-            let Some(op) = fdecl.name().map(|n| n.text(&f.src)) else {
-                continue;
-            };
-            if let Some(ItemRef::Fn(fn_id)) = scope.lookup(interner.intern(op)).map(|e| e.item) {
-                targets.insert(fn_id, module_name.to_owned(), op.to_owned());
-            }
-        }
-    }
-    targets
 }
 
 /// The first `fn main` declaration in `tree`, in source order, if any. Mirrors

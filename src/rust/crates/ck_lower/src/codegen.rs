@@ -44,7 +44,7 @@ mod strings;
 mod test_object;
 mod user_fn;
 
-pub use resolution::{AssertOps, IntrinsicTargets, OpDispatch};
+pub use resolution::{AssertOps, IntrinsicTargets, OpDispatch, VariantTags};
 pub use test_object::{TestFn, emit_tests_object};
 pub use user_fn::UserFn;
 
@@ -184,6 +184,9 @@ pub struct ActorBehavior<'a> {
     /// The ambient `Assert::*` op ids codegen lowers to the floor soft-assert
     /// leaf (P2.1). Empty for a body that calls no `Assert::*`.
     pub asserts: AssertOps,
+    /// The bare-variant discriminant map (P2.3): each `data` variant's own
+    /// `TypeId` to its integer tag. Empty for a body that references no variant.
+    pub variants: &'a VariantTags,
 }
 
 /// Emit a host object whose `main` boots the floor and runs the actor `name` —
@@ -288,6 +291,7 @@ fn emit_actor_behavior(
         b.intrinsics,
         b.dispatch,
         b.asserts,
+        b.variants,
     )?;
     Ok(Some(emit_behavior_fn(
         module,
@@ -316,6 +320,7 @@ fn emit_behavior_fn(
         dispatch: behavior.dispatch,
         user_fns,
         asserts: behavior.asserts,
+        variants: behavior.variants,
         pointer,
     };
     let mut ctx = module.make_context();
@@ -502,6 +507,7 @@ pub fn emit_fn_main_object(
     dispatch: &OpDispatch,
     user_fns: &[UserFn<'_>],
     asserts: AssertOps,
+    variants: &VariantTags,
 ) -> Result<Vec<u8>, CodegenError> {
     let isa = host_isa()?;
     let pointer = isa.pointer_type();
@@ -518,6 +524,7 @@ pub fn emit_fn_main_object(
         intrinsics,
         dispatch,
         asserts,
+        variants,
     )?;
 
     let boot_sig = module.make_signature();
@@ -552,6 +559,7 @@ pub fn emit_fn_main_object(
             dispatch,
             user_fns: &user_ids,
             asserts,
+            variants,
             pointer,
         },
     )?;
@@ -580,6 +588,8 @@ pub(crate) struct UnitMainBody<'a> {
     user_fns: &'a HashMap<FnId, FuncId>,
     /// The ambient `Assert::*` op ids codegen lowers directly (P2.1).
     asserts: AssertOps,
+    /// The bare-variant discriminant map (P2.3).
+    variants: &'a VariantTags,
     pointer: Type,
 }
 

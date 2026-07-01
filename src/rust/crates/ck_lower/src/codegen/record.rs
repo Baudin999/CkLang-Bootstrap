@@ -57,15 +57,20 @@ const STRING_WORDS: usize = 2;
 enum FieldRepr {
     Int,
     Str,
+    /// A bare-variant field (`level: Color`): its discriminant **tag**, one
+    /// `i64` word (P2.3) — the max-of-cases layout collapsing to a tag when
+    /// every case is empty (`docs/impl/memory-model/arenas.md`).
+    Variant,
 }
 
 impl FieldRepr {
     /// The Cranelift value types this field stores / loads as, in order. Their
     /// byte widths sum to the field's size, so the layout advances by iterating
-    /// them (no separate size table).
+    /// them (no separate size table). An `Int` and a bare `Variant` are each one
+    /// `i64`; a `String` is the `(ptr, len)` pair.
     fn value_types(self, pointer: Type) -> Vec<Type> {
         match self {
-            Self::Int => vec![types::I64],
+            Self::Int | Self::Variant => vec![types::I64],
             Self::Str => vec![pointer, pointer],
         }
     }
@@ -100,6 +105,9 @@ fn value_repr(
     }
     if let ExprKind::BinaryOp { op: BinOp::Add, .. } = &node.kind {
         return Ok(FieldRepr::Str);
+    }
+    if let ExprKind::Ref(Resolution::Variant(_)) = &node.kind {
+        return Ok(FieldRepr::Variant);
     }
     if let ExprKind::Ref(Resolution::Local(local_id)) = &node.kind {
         return local_repr(locals, *local_id, node.span);
@@ -250,6 +258,16 @@ pub(super) fn emit_scalar_value(
         let mut values = Vec::new();
         emit_field_values(fb, module, inputs, locals, id, &mut values)?;
         return single_value(&values, node.span);
+    }
+    // A bare-variant reference (`Color::Red`) is its integer tag — a single
+    // `i64` word (P2.3), so it is a scalar `Assert::equal` operand and variant
+    // `==` (via `emit_equal`'s `icmp`) reads the two tags here.
+    if let ExprKind::Ref(Resolution::Variant(type_id)) = &node.kind {
+        let tag = inputs
+            .variants
+            .lookup(*type_id)
+            .ok_or(CodegenError::Unsupported(node.span))?;
+        return Ok(fb.ins().iconst(types::I64, tag));
     }
     if let ExprKind::Ref(Resolution::Local(local_id)) = &node.kind {
         if let Some([value]) = locals.get(local_id).map(Vec::as_slice) {

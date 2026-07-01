@@ -62,6 +62,9 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
         .iter()
         .map(|lt| user_fn_refs(&lt.user_fns, lt.src))
         .collect();
+    // The bare-variant discriminant map (P2.3), settled once off the interner
+    // (N1 already registered every `data` type) and shared by every test.
+    let variants = super::build_variant_tags(&interner);
     let tests: Vec<TestFn> = lowered
         .iter()
         .zip(&user_ref_lists)
@@ -73,6 +76,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
             dispatch: &lt.dispatch,
             user_fns,
             asserts: analysis.asserts,
+            variants: &variants,
         })
         .collect();
     ck_lower::codegen::emit_tests_object(&tests)

@@ -507,6 +507,9 @@ const RUNTIME_TESTED: &[&str] = &[
     // `record_fields_run::record_field_projections_pass_under_ckc_test` — the P2.2
     // gate (record construction + field projection asserted via `ckc test`).
     "record_fields",
+    // `variants_run::bare_variants_compare_by_tag_under_ckc_test` — the P2.3 gate
+    // (bare-variant construction + equality + variant record field via `ckc test`).
+    "variants",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

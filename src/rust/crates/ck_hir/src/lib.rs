@@ -561,6 +561,24 @@ impl Interner {
         self.variant_parent.get(&variant).copied()
     }
 
+    /// Every registered data-variant's own [`TypeId`] paired with its integer
+    /// **discriminant** (tag): its 0-based index in the parent's
+    /// declaration-order variant list. A bare (no-payload) variant value *is*
+    /// this tag — a single word, no header
+    /// (`docs/impl/memory-model/arenas.md`) — so the driver folds this into the
+    /// `TypeId → tag` map codegen lowers a variant reference and variant `==`
+    /// against (P2.3). Yields each `data` type's variants in declaration order;
+    /// iteration order across types is unspecified (each pair is
+    /// self-describing).
+    pub fn variant_tags(&self) -> impl Iterator<Item = (TypeId, i64)> + '_ {
+        self.data_info.values().flat_map(|info| {
+            info.variants
+                .iter()
+                .enumerate()
+                .map(|(index, v)| (v.type_id, i64::try_from(index).unwrap_or(i64::MAX)))
+        })
+    }
+
     /// Register the generic parameters (with kinds) of a type declaration,
     /// once per generic type during N1 collection.
     ///
