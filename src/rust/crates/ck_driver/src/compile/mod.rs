@@ -70,6 +70,8 @@ impl std::fmt::Display for CompileError {
 
 impl std::error::Error for CompileError {}
 
+pub use crate::link::LinkMode;
+
 /// The project-global type-check tables `check_fn_body` consults, owned together
 /// so they outlive the per-fn borrow of the interner.
 struct Tables {
@@ -177,7 +179,7 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
 pub fn compile_project_object(
     app_root: &Path,
     stdlib_root: &Path,
-) -> Result<Vec<u8>, CompileError> {
+) -> Result<(Vec<u8>, LinkMode), CompileError> {
     let crate::load::ClosureLoad {
         loaded,
         diagnostics,
@@ -185,11 +187,12 @@ pub fn compile_project_object(
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
     }
-    // An `actor` entry wins when present (the order-5a lifecycle path, now running
-    // the `spawn` body as the actor's behavior); a `fn main` entry is the
-    // source-driven stdout path. Both legal; preferring the actor is unchanged.
+    // An `actor` entry wins when present (the order-5a lifecycle path, running the
+    // `spawn` body as the actor's behavior, always on the libc + `ck_rt` link
+    // until FS8); a `fn main` entry chooses its link mode by what its body lowers
+    // to (FS1: an empty body goes freestanding). Preferring the actor is unchanged.
     if first_app_actor(&loaded, app_root).is_some() {
-        return emit_app_actor(&loaded, app_root);
+        return Ok((emit_app_actor(&loaded, app_root)?, LinkMode::LibcFloor));
     }
     emit_app_fn_main(&loaded, app_root)
 }
@@ -488,7 +491,10 @@ fn is_empty_block(floor: &floor_ir::Body) -> bool {
 /// the codegen path consumes (the gate dropped its resolved bodies). The intrinsic
 /// table is built over the whole closure so a call to a stdlib floor op (e.g.
 /// `StdoutLog::info`) lowers to its registered floor symbol.
-fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
+fn emit_app_fn_main(
+    loaded: &LoadedProject,
+    app_root: &Path,
+) -> Result<(Vec<u8>, LinkMode), CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
@@ -505,7 +511,7 @@ fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, 
         if !f.path.starts_with(app_root) {
             continue;
         }
-        if let Some(bytes) = try_emit_fn_main(
+        if let Some(emitted) = try_emit_fn_main(
             f,
             &analysis.linked,
             &analysis.effects,
@@ -515,7 +521,7 @@ fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, 
             &mut interner,
             analysis.asserts,
         )? {
-            return Ok(bytes);
+            return Ok(emitted);
         }
     }
     Err(CompileError::NoMain(format!(
@@ -538,7 +544,7 @@ fn try_emit_fn_main(
     config: &EnvConfig,
     interner: &mut Interner,
     asserts: AssertOps,
-) -> Result<Option<Vec<u8>>, CompileError> {
+) -> Result<Option<(Vec<u8>, LinkMode)>, CompileError> {
     let Some(fn_decl) = find_fn_main(&f.tree, &f.src) else {
         return Ok(None);
     };
@@ -570,6 +576,15 @@ fn try_emit_fn_main(
     // whole-closure type-check is not run (the injected stdlib carries trapped
     // type-stage gaps, so type-checking it would not be clean).
     let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
+
+    // FS1 (`stdlib.md` §8 staging): an **empty** `fn main() -> Unit {}` lowers
+    // freestanding; an effectful body needs floor symbols (FS2+) → libc link below.
+    if is_empty_block(&floor) {
+        let bytes = ck_lower::codegen::emit_fn_main_object_freestanding(&floor, &f.src)
+            .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))?;
+        return Ok(Some((bytes, LinkMode::Freestanding)));
+    }
+
     // S1: discover + lower the transitive user-fn callees `main` reaches.
     let user_fns = crate::user_fns::discover_main_user_fns(
         f, module_id, scope, &resolved, linked, intrinsics, &floor, interner,
@@ -591,7 +606,7 @@ fn try_emit_fn_main(
         asserts,
         &variants,
     )
-    .map(Some)
+    .map(|bytes| Some((bytes, LinkMode::LibcFloor)))
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 

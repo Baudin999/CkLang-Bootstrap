@@ -414,13 +414,23 @@ target lives in a closed compiler registry, never in source). Canonical:
 
 ## 6. Known gaps / debt (tracked, not blocking)
 
-- **Binary size:** ✅ **strip landed** — the `cc` link now passes `-s`
-  (`ck_driver/src/link.rs`), stripping the symbol table + DWARF at link time. The
-  emitted `helloWorld` binary dropped **6,709,448 B (6.4 MB, "not stripped") →
-  2,180,576 B (2.1 MB, "stripped")** — a 67% reduction, with `hello, world` and
-  the actor lifecycle on the meta stream unchanged (observability is the meta
-  stream, not DWARF). *Still-open debt:* the remaining ~2.1 MB is static glibc +
-  Rust std (a fixed floor baseline, not per-program). Smaller path, in
+- **Binary size:** ✅ **strip landed** + ✅ **freestanding `fn main` (FS1).** The
+  libc `cc` link passes `-s` (`ck_driver/src/link.rs`), stripping the symbol
+  table + DWARF at link time — the emitted `helloWorld` (actor/libc) binary
+  dropped **6,709,448 B (6.4 MB) → 2,180,576 B (2.1 MB)**. **FS1** then made the
+  **`fn main` vehicle freestanding** (`stdlib.md` §7/§8): an empty
+  `fn main() -> Unit {}` now links `cc -nostdlib -static -no-pie <obj>
+  ck_start.o` — **no libc, no Rust std, no `ck_rt`** — via a hand-asm crt
+  (`crt/ck_start.s`: `_start` + `ck_syscall`, assembled by `ck_driver/build.rs`).
+  The observed freestanding no-op binary is **4,848 bytes** (empty `NEEDED`, no
+  undefined symbols, no `ck_rt`/libc symbols) — three orders of magnitude under
+  the 2.1 MB libc floor. The `ckc run`/`ckc test` reporter now prints
+  `binary size: <N> bytes` so the contrast is visible. Link mode is chosen
+  per-entry (`compile::LinkMode`): the actor path, the test path, and any
+  *effectful* `fn main` body still take the libc + `ck_rt` link (stdout is FS2,
+  arena FS5) until FS8 flips the actor path. *Still-open debt:* the libc-linked
+  paths' ~2.1 MB is static glibc + Rust std (a fixed floor baseline), retired as
+  the FS-cascade ports the floor to CkLang. Smaller path, in
   descending expected savings: **musl-static** (drops static glibc, the largest
   remaining chunk — plausibly to a few hundred KB); **`panic=abort`** (removes
   unwind tables — DESIGN-TOUCHY: R5's `Panic::raise` is specced on the system

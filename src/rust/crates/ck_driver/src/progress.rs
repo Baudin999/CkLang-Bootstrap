@@ -63,12 +63,18 @@ pub fn running(binary: &str) {
 /// the same work plus process-spawn, container-I/O, and meta-readback overhead
 /// the program never incurred. Labelling them apart keeps the app figure honest
 /// and still surfaces the orchestration cost.
-pub fn finished(app: Option<Duration>, round_trip: Duration) {
+pub fn finished(app: Option<Duration>, round_trip: Duration, binary_bytes: Option<u64>) {
     eprintln!();
     if let Some(app) = app {
         eprintln!("app execution: {}", format_duration(app));
     }
     eprintln!("container round-trip: {}", format_duration(round_trip));
+    // Raw bytes, not MB: the owner wants to *see* the freestanding binary carries
+    // no external floor (low KB) versus the ~2.1 MB libc-linked binaries. The
+    // contrast is the point, so the count is reported for every link mode.
+    if let Some(bytes) = binary_bytes {
+        eprintln!("binary size: {bytes} bytes");
+    }
 }
 
 /// Render a duration the way a person reads a build time: sub-millisecond and

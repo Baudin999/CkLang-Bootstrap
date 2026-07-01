@@ -38,6 +38,7 @@ use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, 
 
 mod assert;
 mod concat;
+mod freestanding;
 mod list;
 mod mock_state;
 mod record;
@@ -46,6 +47,7 @@ mod strings;
 mod test_object;
 mod user_fn;
 
+pub use freestanding::emit_fn_main_object_freestanding;
 pub use mock_state::{ElemField, ElemLayout, MockField, MockStateInput, ScalarKind};
 pub use resolution::{AssertOps, IntrinsicTargets, OpDispatch, VariantTags};
 pub use test_object::{SharedTestArtifacts, TestFn, TestMock, emit_tests_object};
@@ -423,12 +425,21 @@ fn build_actor_main(
 /// dependencies. Enabling on the *ISA* builder (an ISA feature flag) is distinct
 /// from the shared `settings::Flags` above (`opt_level`, `is_pic`).
 fn host_isa() -> Result<OwnedTargetIsa, CodegenError> {
+    host_isa_with(true)
+}
+
+/// Build the host ISA with the shared F2 settings, `is_pic` chosen by the caller
+/// (PIC for the libc-linked paths, non-PIC for the freestanding `-no-pie` path —
+/// see [`freestanding`]). `has_sse41` is always enabled — the primary
+/// `stdlib.md` §4.6 mitigation so Cranelift inlines float rounding instead of
+/// emitting an unbacked libcall.
+pub(super) fn host_isa_with(is_pic: bool) -> Result<OwnedTargetIsa, CodegenError> {
     let mut flags = settings::builder();
     flags
         .set("opt_level", "none")
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     flags
-        .set("is_pic", "true")
+        .set("is_pic", if is_pic { "true" } else { "false" })
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     let mut isa_builder =
         cranelift_native::builder().map_err(|e| CodegenError::Backend(e.to_owned()))?;

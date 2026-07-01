@@ -54,9 +54,19 @@ flags=""
 target_dir="$repo_root/src/rust/target/$profile"
 artifact="$target_dir/ckc"
 floor_lib="$target_dir/libck_rt.a"
+# The freestanding crt (ck_start.o), assembled by ck_driver's build.rs into the
+# profile target dir. The FS1 `fn main` link uses it instead of libck_rt.a
+# (stdlib.md §6.1); find_crt locates it next to the launcher target like the
+# floor lib. Deployed alongside libck_rt.a in ~/.local/libexec.
+crt_object="$target_dir/ck_start.o"
 
 if [ ! -f "$floor_lib" ]; then
   echo "deploy.sh: floor staticlib not found at $floor_lib" >&2
+  exit 1
+fi
+
+if [ ! -f "$crt_object" ]; then
+  echo "deploy.sh: freestanding crt not found at $crt_object" >&2
   exit 1
 fi
 
@@ -66,6 +76,7 @@ mkdir -p "$bin_dir" "$libexec_dir"
 # kept out of ~/.local/bin so only the launcher is on PATH.
 install -m 755 "$artifact" "$installed_bin"
 install -m 644 "$floor_lib" "$installed_floor"
+install -m 644 "$crt_object" "$libexec_dir/ck_start.o"
 
 # Thin launcher on PATH. Defaults CK_STDLIB to the live repo stdlib (caller's
 # CK_STDLIB / --stdlib still win). Distinct name `ckc` — never clobbers `ck`.
@@ -80,6 +91,7 @@ chmod 755 "$launcher"
 
 echo ">> installed $launcher  ->  $installed_bin"
 echo ">> floor lib:     $installed_floor"
+echo ">> freestanding crt: $libexec_dir/ck_start.o"
 echo ">> stdlib default: $stdlib_root"
 if ! printf '%s' ":$PATH:" | grep -q ":$bin_dir:"; then
   echo ">> NOTE: $bin_dir is not on \$PATH — add it to run \`ckc\` by name."

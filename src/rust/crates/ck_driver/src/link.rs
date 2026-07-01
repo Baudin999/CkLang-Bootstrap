@@ -19,15 +19,50 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// How an emitted entry object must be linked into a runnable binary — the FS1
+/// staged transition (`stdlib.md` §8): the `fn main` vehicle links
+/// **freestanding** (no libc, no `ck_rt`) once its body lowers freestanding,
+/// while the actor path and any not-yet-converted `fn main` body keep the libc +
+/// `libck_rt.a` link until FS8. A binary is all-or-nothing on libc, so the
+/// compile path tells the link path which mode this object needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkMode {
+    /// Link `-nostdlib -static -no-pie` against the freestanding crt (`ck_start.o`)
+    /// — no libc, no `libck_rt.a` ([`link_executable_freestanding_at`]).
+    Freestanding,
+    /// Link `-static` against `libck_rt.a` + libc ([`link_executable_at`]) — the
+    /// pre-FS8 floor link for actors and effectful `fn main` bodies.
+    LibcFloor,
+}
+
 /// Locate the `ck_rt` floor static library (`libck_rt.a`) next to the running
 /// executable. The staticlib is emitted to the target dir alongside `ckc`, so a
 /// search up the current exe's ancestor directories finds it. Returns `None` if
 /// it is absent — the caller surfaces a "build `ck_rt` first" error.
 #[must_use]
 pub fn find_floor_lib() -> Option<PathBuf> {
+    find_near_exe("libck_rt.a")
+}
+
+/// Locate the freestanding crt object (`ck_start.o`) next to the running
+/// executable — the hand-asm trampoline (`_start` + `ck_syscall`) the driver's
+/// `build.rs` assembles into the profile target dir beside `libck_rt.a` and
+/// `ckc` (FS1, `stdlib.md` §6.1). Found the same way as [`find_floor_lib`]: a
+/// search up the current exe's ancestor directories. Returns `None` if absent —
+/// the caller surfaces a "rebuild `ck_driver`" error.
+#[must_use]
+pub fn find_crt() -> Option<PathBuf> {
+    find_near_exe("ck_start.o")
+}
+
+/// Search the running executable's ancestor directories for a sibling file
+/// `name`. Both the floor staticlib and the freestanding crt land in the profile
+/// target dir (or, deployed, in `~/.local/libexec` beside `ckc`), so this one
+/// walk locates either.
+fn find_near_exe(name: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     exe.ancestors()
-        .map(|dir| dir.join("libck_rt.a"))
+        .map(|dir| dir.join(name))
         .find(|candidate| candidate.is_file())
 }
 
@@ -111,6 +146,52 @@ pub fn link_executable_at(
         .arg("-o")
         .arg(&binary_path)
         .arg("-lm")
+        .output()
+        .map_err(LinkError::LinkerNotFound)?;
+
+    if !output.status.success() {
+        return Err(LinkError::LinkFailed(
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        ));
+    }
+    Ok(binary_path)
+}
+
+/// Link `object` (the emitted **`ck_entry`** program object) against the
+/// freestanding crt at `crt` into `out_dir/name` — the FS1 no-libc link
+/// (`stdlib.md` §8). Returns the binary's path. `out_dir` must already exist.
+///
+/// This is the freestanding sibling of [`link_executable_at`]: **no** libc, **no**
+/// `libck_rt.a`, **no** `-lm`. `-nostdlib` drops the C runtime and standard
+/// libraries; `-static` produces a loader-free binary (so it runs in the musl
+/// Alpine container with no dynamic loader); `-no-pie` fixes a non-PIE static ELF
+/// whose entry ABI matches the hand-asm `_start` (a default-PIE static
+/// `-nostdlib` binary has a different entry ABI and will not start). The result
+/// has an empty `NEEDED`, no undefined symbols, and no libc/`ck_rt` symbols — the
+/// FS1 acceptance properties (`stdlib.md` §7). The crt supplies `_start`, which
+/// calls the object's `ck_entry` then exits via `ck_syscall(231, code)`.
+///
+/// # Errors
+/// Returns [`LinkError`] if the object cannot be written, if `cc` cannot be
+/// spawned, or if `cc` exits non-zero (the captured stderr rides along).
+pub fn link_executable_freestanding_at(
+    object: &[u8],
+    crt: &Path,
+    out_dir: &Path,
+    name: &str,
+) -> Result<PathBuf, LinkError> {
+    let object_path = out_dir.join(format!("{name}.o"));
+    let binary_path = out_dir.join(name);
+    std::fs::write(&object_path, object).map_err(LinkError::Io)?;
+
+    let output = Command::new("cc")
+        .arg("-nostdlib")
+        .arg("-static")
+        .arg("-no-pie")
+        .arg(&object_path)
+        .arg(crt)
+        .arg("-o")
+        .arg(&binary_path)
         .output()
         .map_err(LinkError::LinkerNotFound)?;
 

@@ -86,6 +86,7 @@ pub fn run_file(path: &Path, container_name: &str) -> Result<RunOutcome, RunErro
     let object = compile::compile_main_object(path).map_err(RunError::Compile)?;
     link_and_run(
         &object,
+        compile::LinkMode::LibcFloor,
         binary_name_for(path),
         container_name,
         compile_start,
@@ -121,9 +122,11 @@ pub fn run_project(
     let stdlib_root = canonicalize(stdlib_root)?;
     progress::compiling();
     let compile_start = Instant::now();
-    let object = compile::compile_project_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
+    let (object, link_mode) =
+        compile::compile_project_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
     link_and_run(
         &object,
+        link_mode,
         binary_name_for(&dir),
         container_name,
         compile_start,
@@ -160,8 +163,11 @@ pub fn run_tests(
     progress::compiling();
     let compile_start = Instant::now();
     let object = compile::compile_tests_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
+    // The test path keeps the libc + `ck_rt` floor link until FS8 (`stdlib.md`
+    // §8): the soft-assert / test-lifecycle floor leaves are still `ck_rt` Rust.
     let outcome = link_and_run(
         &object,
+        compile::LinkMode::LibcFloor,
         binary_name_for(&dir),
         container_name,
         compile_start,
@@ -214,15 +220,28 @@ fn canonicalize(path: &Path) -> Result<PathBuf, RunError> {
 /// stream ([`crate::meta::observed_app_runtime`]), the honest program runtime.
 fn link_and_run(
     object: &[u8],
+    link_mode: compile::LinkMode,
     binary_name: String,
     container_name: &str,
     compile_start: Instant,
 ) -> Result<RunOutcome, RunError> {
     let work_dir = work_dir_for(container_name);
     std::fs::create_dir_all(&work_dir).map_err(RunError::Io)?;
-    let floor = link::find_floor_lib().ok_or(RunError::NoFloorLib)?;
-    link::link_executable_at(object, &floor, &work_dir, &binary_name).map_err(RunError::Link)?;
-    progress::compiled(compile_start.elapsed(), &work_dir.join(&binary_name));
+    let binary_path = match link_mode {
+        // FS1: the freestanding `fn main` links with no libc / no `ck_rt`.
+        compile::LinkMode::Freestanding => {
+            let crt = link::find_crt().ok_or(RunError::NoFloorLib)?;
+            link::link_executable_freestanding_at(object, &crt, &work_dir, &binary_name)
+                .map_err(RunError::Link)?
+        }
+        // The pre-FS8 floor link for actors / effectful `fn main` / the test path.
+        compile::LinkMode::LibcFloor => {
+            let floor = link::find_floor_lib().ok_or(RunError::NoFloorLib)?;
+            link::link_executable_at(object, &floor, &work_dir, &binary_name)
+                .map_err(RunError::Link)?
+        }
+    };
+    progress::compiled(compile_start.elapsed(), &binary_path);
 
     let container_start = Instant::now();
     let attach = container::ensure(container_name, &work_dir).map_err(RunError::Container)?;
@@ -243,7 +262,11 @@ fn link_and_run(
     // the meta stream (first spawn → last despawn), not this host-side
     // `docker exec` wall-clock — which also pays orchestration overhead.
     let app_runtime = crate::meta::observed_app_runtime(&meta_path);
-    progress::finished(app_runtime, round_trip);
+    // The raw byte size of the actual linked binary that just ran — the
+    // human-facing proof of FS1's payoff: a freestanding `fn main` reads as low
+    // KB, the libc-linked actor/test binaries as ~2.1 MB. Measured after link.
+    let binary_bytes = std::fs::metadata(&binary_path).map(|m| m.len()).ok();
+    progress::finished(app_runtime, round_trip, binary_bytes);
     Ok(RunOutcome {
         exit_code,
         attach,

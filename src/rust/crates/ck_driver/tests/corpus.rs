@@ -542,6 +542,11 @@ const RUNTIME_TESTED: &[&str] = &[
     // shared `greet` → `Log::info` (mutating the mock's `List<LogLine>`); both
     // compile into one object and each reads back its OWN captured line at index 0.
     "greeter_two_tests",
+    // `freestanding_main_run::empty_fn_main_links_freestanding_and_exits_zero` —
+    // the FS1 gate (`stdlib.md` §7/§8): the pinned bare `fn main() -> Unit {}`
+    // links to a freestanding static ELF (empty NEEDED, no undefined symbols, no
+    // libc/`ck_rt` symbols, low KB) that exits 0 in the Alpine container.
+    "freestanding_main",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
