@@ -39,6 +39,7 @@ use ck_types::{
 
 mod maps;
 mod test_compile;
+mod typecheck;
 
 use maps::{build_intrinsic_targets, build_variant_tags};
 
@@ -254,6 +255,14 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
 fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
+    typecheck::typecheck_app_closure(
+        loaded,
+        app_root,
+        &analysis.linked,
+        &analysis.effects,
+        typecheck::Surface::Run,
+        &mut interner,
+    )?;
 
     for f in loaded.module_files() {
         if !f.path.starts_with(app_root) {
@@ -466,6 +475,14 @@ fn is_empty_block(floor: &floor_ir::Body) -> bool {
 fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
+    typecheck::typecheck_app_closure(
+        loaded,
+        app_root,
+        &analysis.linked,
+        &analysis.effects,
+        typecheck::Surface::Run,
+        &mut interner,
+    )?;
 
     for f in loaded.module_files() {
         if !f.path.starts_with(app_root) {

@@ -226,10 +226,16 @@ call's **return value** · non-`String`/`Int` values · `return`/`catch`/`defer`
 config-based provider selection · effect ops other than the stdout leaf.
 
 **Also true today (important):**
-- **`ckc run` does NOT type-check** — the run path is *resolve-only*. Type/effect
-  errors are caught by `ckc check` and the corpus harness, **not** by `ckc run`.
-  An un-lowerable construct surfaces as a codegen "Unsupported" error, not a
-  friendly diagnostic. Type-check your files with `ckc check` while building.
+- **`ckc run` / `ckc test` type-check the closure (A1).** The run and test paths
+  now run the *same* `ck_types` cascade the single-file path runs, project-global
+  over the whole closure (app + injected stdlib), **before** lowering: a
+  type/effect/coherence/field error in an app-owned `fn` (run path) or `fn` +
+  `test fn` (test path) surfaces as a rendered `FrontEnd` diagnostic and blocks
+  the run — it is no longer a codegen "Unsupported" panic. One caveat remains: an
+  actor's `spawn`-slot body is not a `fn`, and `ck_types` has no public entry to
+  check a non-`fn` slot yet (deferred to a TY2-actor-extension slice), so a type
+  error *only* inside a spawn body (never reaching a `fn`) is still not caught;
+  its transitive `fn` callees **are** checked.
 - **Provider resolution:** sole-impl only. `Log` resolves to `StdoutLog` because
   it is the *only* `provides Log` in the stdlib. Two+ providers = error
   (`config.{env}.ck`'s `Effect <- Provider` is **not consumed** yet).
@@ -257,8 +263,11 @@ real programs, roughly in this order:
    `Panic::raise`. → error handling.
 5. **More real effects:** wire lowering targets for registered intrinsics beyond
    stdout (`Time::now` → `clock_gettime`, etc.), and add providers. → I/O.
-6. **Type-checking in the run path:** run `ck_types` over the closure before
-   codegen so `ckc run` reports type/effect errors (today it's resolve-only).
+6. **Type-checking in the run path:** ✅ **DONE (A1).** `ckc run` / `ckc test`
+   run the full `ck_types` cascade project-global over the closure before
+   codegen, so type/effect errors are `FrontEnd` diagnostics. Remaining sliver:
+   an actor `spawn`-slot body itself (a non-`fn` slot `ck_types` has no public
+   entry for yet) — its `fn` callees are checked.
 7. **Later:** `send`/`receive` + multiple actors (R8), supervision (R9),
    config-based provider tie-break, the as-if optimizer (R10).
 
@@ -296,6 +305,7 @@ sequences of string-printing effect calls.
 | _(this slice)_ | **P2.4** lists — construction + index-read. A `[a, b, c]` / `[]` list literal builds an **arena-backed** element buffer (`ck_rt_alloc`, element **stride** = the element type's width — the same static-frame law records use) and `xs[i]` reads at `buffer + index * stride`; `xs[0].field` projects an indexed record element. The bootstrap list is a **growable interim** `(ptr, len, cap)` with `len = cap = count`, reclaimed **wholesale** with the actor arena (no header on the data, no GC — `arenas.md`); the static-N bounded slot lands with run-path type-checking. New Floor IR nodes `List` / `Index` (`ck_lower::floor_ir` + `lower.rs`); `ck_resolve` lowers `IndexExpr` → new `ck_hir::ExprKind::Index`, `ck_types::synth_index_at` types it to the receiver's element type. Emit in new `ck_lower::codegen::list`, reusing `codegen::record`'s extracted static-frame writers (`value_width` / `store_value_at` / `word_offset`, `FieldRepr`/`value_repr` made `pub(super)`; `emit_field_values` accepts an `Index` receiver); `emit_arg` / `emit_scalar_value` gained an `Index` arm; `concat::emit_alloc` made `pub(super)`. Gate: `tests/corpus/lists` + `ck_driver/tests/lists_run.rs` (Docker) — `[10, 20, 30][0] == 10`, `[…][2] == 30`, `[Point { x: 1, y: 2 }][0].y == 2`. Out of frame: list **mutation** (`.append`/`.clear`, P2.6), static-N sizing + bounds enforcement (run-path type-check), OOB behavior (`Panic::raise(IndexOutOfBounds)`, R5), list methods, `String`-element equality (P2.5). |
 | _(this slice)_ | **P2.5** `String` `==` — byte-comparison equality between two `String` values (each a `(ptr, len)` pair, S2), so `Assert::equal` on strings works. **First compares lengths**, then `memcmp(lptr, rptr, len) == 0` (libc `memcmp`, imported like `concat`'s `memcpy` — static libc, **no new floor leaf, no new Floor IR node**); unequal lengths short-circuit `false`, empty strings compare equal without touching the pointers. The `==` is **dispatched by operand value form** (each operand flows through the shared `emit_arg` value frame — two words → `String` byte compare, one word → scalar `icmp eq`), so every String source is a valid operand: literal, param/local, `+` concat, projected record `String` field, indexed list `String` element. Codegen-only: `emit_eq` / `emit_string_eq` in `ck_lower::codegen::assert` (replacing the scalar-only `emit_equal`); `emit_memcmp` in `ck_lower::codegen::concat` beside `emit_memcpy`. Gate: `tests/corpus/string_eq` + `ck_driver/tests/string_eq_run.rs` (Docker) — `"hi" == "hi"` and `"Hi, " + "world" == "Hi, world"` pass, `"a" == "b"` fails non-fatally (both directions). **Also completed P2.4's missing `ck_types::synth_index_at`** — commit `6b2081e` shipped the `ExprKind::Index` call site without the method definition (the tree did not compile at HEAD); added it (walks both sub-exprs, types the read to the receiver's element type via `match_list::list_element_type`, now `pub(crate)`). Out of frame: String ordering (`<`/`>`/`Ord`), other String methods, value-position `String !=`. |
 | _(committed)_ | **P2.2** records — construction + field projection. An inline `R { f: e }` builds into a Cranelift stack slot as **static frame layout** (`arenas.md`: size = sum of field sizes, offsets = running byte sum in field order, `Int`=8 / `String`=16, no header/GC/free); `r.field` loads at the field's offset. Reached through a **base pointer** (`stack_addr`), so the layout is arena-placeable later (swap for `ck_rt_alloc`). New Floor IR nodes `Record`/`FieldAccess` (`ck_lower::floor_ir` + `lower.rs`), layout/emit in new `ck_lower::codegen::record` (`emit_record_addr`/`emit_field_values`/`emit_scalar_value`); `Assert::equal`/`emit_arg` thread a projected field through (`assert.rs`/`concat.rs` gained the `locals` context). Gate: `tests/corpus/record_fields` + `ck_driver/tests/record_fields_run.rs` (Docker) — two `Int` fields project at offsets 0/8, and a trailing `Int` reads back past a 16-byte `String` field. `String`-field **equality** is P2.5. |
+| _(this slice)_ | **A1** unify the compile pipeline — type-check the run/test path. `ckc run` / `ckc test` now run the **same** `ck_types` cascade the single-file path runs (signature lift + coherence / trait-method / field-type / field-rule / payload tables + `check_fn_body`), **project-global over the whole closure** (app + injected stdlib) and **before** lowering; the resolve-only fork (`TypeckResults::default()` straight into codegen) is gone. A type/effect/coherence/field error in an app-owned `fn` (run) or `fn` + `test fn` (test) is now a rendered `CompileError::FrontEnd` diagnostic (e.g. `E0722` return-surface mismatch) that blocks the run — not a codegen "Unsupported" panic. Integration-only: the driver **calls** `ck_types`' public API (`build_*` already take page iterators), it does not touch `ck_types`. New driver module `ck_driver/src/compile/typecheck.rs` (build project-global tables over an N-page closure + per-`fn` body check keyed by `FnId`/`bodies_by_fn`, never a positional cursor; stdlib-owned diagnostics filtered out, reconciled against their own `trap.md`) split out to keep `compile/mod.rs` under the 809 LoC cap; two call sites in `emit_app_actor` / `emit_app_fn_main` (`Surface::Run`) + one in `compile_tests_object` (`Surface::Tests`). Gate: every runtime `*_run.rs` + `corpus`/`check`/`conformance`/`execution`/`meta` green. Out of frame (residual): an actor `spawn`-slot body itself — a non-`fn` slot `ck_types` has no public check entry for yet (its `fn` callees **are** checked). |
 | _(prior slice)_ | **M-start** per-actor arena substrate (single-actor beginning of M1, landed early per owner directive; `docs/impl/memory-model/M1-arena-substrate.md`). New crate module `ck_rt::arena`: a per-actor bump arena (growable `Box<[u8]>` block-chain) installed by `ck_rt_run_actor` for the behavior's span and **reclaimed wholesale on despawn** (one drop, no per-object free). `ck_rt_alloc` retires the host `malloc` for the actor path — same C-ABI, only the backing swaps to arena-bump (codegen untouched); host `std::alloc` survives only as the `fn main` fallback. Two new closed `MetaEvent` variants — `ArenaHighWater { actor, bytes: u64 }` (measured peak) + `ArenaReclaimed { actor }` — wired through `ck_rt::wire` (tags 8/9, new `u64` field rule) and decoded host-side. Gating `#[test]` `arena_reclaim_run.rs` (real greeter: `ArenaHighWater` > 0 — observed **9 bytes** — and `ArenaReclaimed` fires; no leak across spawn/death); five lifecycle goldens updated to the 3+2 event stream + arena unit tests + wire round-trip. |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
@@ -331,7 +341,11 @@ target lives in a closed compiler registry, never in source). Canonical:
   wall-clock). The old single "finished execution in …" line conflated the two,
   reporting the ~27 ms round-trip as the program's runtime. The run path now also
   clears `meta.stream` before each exec so the observed span covers only that run.
-- **Run-path type-checking:** `ckc run` is resolve-only (§3).
+- **Run-path type-checking:** ✅ **unified (A1).** `ckc run` / `ckc test` run the
+  full `ck_types` cascade project-global over the closure before lowering; the
+  resolve-only fork is gone (§3). Residual sliver: an actor `spawn`-slot body is a
+  non-`fn` slot with no `ck_types` public entry yet (TY2-actor-extension), so only
+  its `fn` callees are body-checked — not the slot body itself.
 - **Provider-fn privacy:** `ck_resolve::link` promotes **all** of a provider
   module's fns to public (works because `StdoutLog` is op-only; narrow to
   op-fns-only before providers gain private helpers).

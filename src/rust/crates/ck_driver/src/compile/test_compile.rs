@@ -49,6 +49,14 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
     }
     let mut interner = Interner::new();
     let analysis = analyze_closure(&loaded, &mut interner);
+    super::typecheck::typecheck_app_closure(
+        &loaded,
+        app_root,
+        &analysis.linked,
+        &analysis.effects,
+        super::typecheck::Surface::Tests,
+        &mut interner,
+    )?;
     let lowered = lower_all_tests(&loaded, app_root, &analysis, &mut interner)?;
     if lowered.is_empty() {
         return Err(CompileError::NoMain(format!(
