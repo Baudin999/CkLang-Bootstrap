@@ -513,6 +513,9 @@ const RUNTIME_TESTED: &[&str] = &[
     // `lists_run::list_index_reads_pass_under_ckc_test` — the P2.4 gate (list-literal
     // construction + index-read, incl. `xs[0].field` on a list of records, via `ckc test`).
     "lists",
+    // `string_eq_run::string_equality_passes_and_fails_under_ckc_test` — the P2.5 gate
+    // (`String == String` byte comparison: passing literal/concat + a failing direction).
+    "string_eq",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

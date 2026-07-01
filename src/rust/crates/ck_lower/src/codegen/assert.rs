@@ -10,14 +10,17 @@
 //!
 //! - `Assert::check(pred, hint)` — evaluate `pred` to an `i8` `Bool`, pass the
 //!   predicate's *source text* and the hint, and call the primitive.
-//! - `Assert::equal(a, b, hint)` — desugar to `check(a == b, hint)`: emit
-//!   `icmp eq` over the two operands and synthesize the predicate text
-//!   `"<a> == <b>"`. The floor primitive is `check`; `equal` is pure sugar.
+//! - `Assert::equal(a, b, hint)` — desugar to `check(a == b, hint)`, dispatching
+//!   the `==` by the operands' **value form** (manifest typing): a **scalar**
+//!   operand (`Int` / bare variant tag — one `i64`) uses `icmp eq`; a **`String`**
+//!   operand (the `(ptr, len)` pair — two words) uses a byte comparison (length
+//!   check + libc `memcmp`, P2.5). The predicate text `"<a> == <b>"` is synthesized
+//!   from source either way. The floor primitive is `check`; `equal` is pure sugar.
 //!
-//! `Assert::guard` (the fatal sibling) and non-`Int` operands are later slices.
+//! `Assert::guard` (the fatal sibling) is a later slice.
 
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{AbiParam, InstBuilder, Value, types};
+use cranelift_codegen::ir::{AbiParam, BlockArg, InstBuilder, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -26,6 +29,7 @@ use ck_span::Span;
 
 use crate::floor_ir::{ExprId, ExprKind, Resolution};
 
+use super::concat::{emit_arg, emit_memcmp};
 use super::record::emit_scalar_value;
 use super::strings::{emit_bytes, emit_string};
 use super::{CodegenError, LocalSlots, UnitMainBody};
@@ -96,9 +100,9 @@ pub(super) fn emit_check(
 }
 
 /// Lower `Assert::equal(a, b, hint)` at call site `site` by desugaring to
-/// `check(a == b, hint)`: emit `icmp eq` over the two operands, synthesize the
-/// predicate text `"<a> == <b>"` from their source, and call the same floor
-/// soft-assert leaf. `Int` operands only this slice.
+/// `check(a == b, hint)`: evaluate the `==` to an `i8` `Bool` ([`emit_eq`],
+/// dispatched by operand value form), synthesize the predicate text `"<a> == <b>"`
+/// from their source, and call the same floor soft-assert leaf.
 pub(super) fn emit_equal(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -110,9 +114,7 @@ pub(super) fn emit_equal(
     let [lhs, rhs, hint] = args else {
         return Err(CodegenError::Unsupported(site));
     };
-    let l = emit_scalar_value(fb, module, inputs, locals, *lhs)?;
-    let r = emit_scalar_value(fb, module, inputs, locals, *rhs)?;
-    let passed = fb.ins().icmp(IntCC::Equal, l, r);
+    let passed = emit_eq(fb, module, inputs, locals, (*lhs, *rhs), site)?;
     let predicate = format!(
         "{} == {}",
         source_text(inputs, *lhs)?,
@@ -133,6 +135,86 @@ pub(super) fn emit_equal(
         (passed, pred_ptr, pred_len, hint_ptr, hint_len),
         site,
     )
+}
+
+/// Lower `a == b` to an `i8` `Bool`, dispatched by the operands' **value form**
+/// (manifest typing — the run path is resolve-only, so the operand's kind is read
+/// from the Cranelift word list [`emit_arg`] materializes, not from a type). Each
+/// operand flows through the shared `emit_arg` value frame, so every source is a
+/// valid operand: a literal, a `String`/`Int` local (parameter), a `+`
+/// concatenation, a projected record field, or an indexed list element.
+///
+/// - **scalar `==` scalar** (`[l]` vs `[r]` — `Int` / bare-variant tag, one
+///   `i64`): `icmp eq` (P2.1/P2.3), yielding the `i8` condition.
+/// - **`String` `==` `String`** (`[lptr, llen]` vs `[rptr, rlen]` — the pair):
+///   a byte comparison ([`emit_string_eq`], P2.5) — value equality is a real byte
+///   compare (`[[project_type_vs_value_operators]]`).
+/// - a mismatched shape (scalar vs `String`, or an unsupported operand) is a
+///   defensive [`CodegenError::Unsupported`] (a type error the front-end catches).
+fn emit_eq(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    operands: (ExprId, ExprId),
+    site: Span,
+) -> Result<Value, CodegenError> {
+    let (lhs, rhs) = operands;
+    let mut lvals = Vec::new();
+    emit_arg(fb, module, inputs, locals, lhs, &mut lvals)?;
+    let mut rvals = Vec::new();
+    emit_arg(fb, module, inputs, locals, rhs, &mut rvals)?;
+    if let ([l], [r]) = (lvals.as_slice(), rvals.as_slice()) {
+        return Ok(fb.ins().icmp(IntCC::Equal, *l, *r));
+    }
+    if let ([lptr, llen], [rptr, rlen]) = (lvals.as_slice(), rvals.as_slice()) {
+        return emit_string_eq(fb, module, inputs, (*lptr, *llen), (*rptr, *rlen));
+    }
+    Err(CodegenError::Unsupported(site))
+}
+
+/// Byte-compare two `String` values to an `i8` `Bool` — value `==` is a real byte
+/// comparison (`[[project_type_vs_value_operators]]`). **First compare lengths**:
+/// unequal lengths short-circuit to `false` without touching the bytes; equal
+/// lengths decide on `memcmp(lptr, rptr, len) == 0`. A zero length makes `memcmp`
+/// a no-op that returns equal without reading either pointer (C `memcmp(_, _, 0)`),
+/// so empty strings compare equal for free. `lhs`/`rhs` are `(ptr, len)` pairs.
+fn emit_string_eq(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    lhs: (Value, Value),
+    rhs: (Value, Value),
+) -> Result<Value, CodegenError> {
+    let (lptr, llen) = lhs;
+    let (rptr, rlen) = rhs;
+    let eq_len = fb.ins().icmp(IntCC::Equal, llen, rlen);
+
+    let cmp_block = fb.create_block();
+    let merge_block = fb.create_block();
+    fb.append_block_param(merge_block, types::I8);
+
+    // Lengths differ → unequal, skip `memcmp` (guards against reading past the
+    // shorter block); lengths equal → compare the `llen` bytes.
+    let unequal = fb.ins().iconst(types::I8, 0);
+    fb.ins().brif(
+        eq_len,
+        cmp_block,
+        &[],
+        merge_block,
+        &[BlockArg::Value(unequal)],
+    );
+
+    fb.switch_to_block(cmp_block);
+    fb.seal_block(cmp_block);
+    let cmp = emit_memcmp(fb, module, inputs.pointer, (lptr, rptr, llen))?;
+    let zero = fb.ins().iconst(types::I32, 0);
+    let bytes_eq = fb.ins().icmp(IntCC::Equal, cmp, zero);
+    fb.ins().jump(merge_block, &[BlockArg::Value(bytes_eq)]);
+
+    fb.switch_to_block(merge_block);
+    fb.seal_block(merge_block);
+    Ok(fb.block_params(merge_block)[0])
 }
 
 /// Import and call the floor soft-assert leaf with the evaluated boolean, the

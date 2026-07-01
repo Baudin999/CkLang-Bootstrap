@@ -37,6 +37,12 @@ const ALLOC_SYMBOL: &str = "ck_rt_alloc";
 /// *src, size_t n)` — the copy leaf concatenation composes with the allocator.
 const MEMCPY_SYMBOL: &str = "memcpy";
 
+/// The C library's `memcmp`, available the same way as [`MEMCPY_SYMBOL`] (static
+/// libc). `int memcmp(const void *a, const void *b, size_t n)` — the byte-compare
+/// leaf `String` equality (P2.5) composes with a length check. Returns `0` iff the
+/// first `n` bytes are equal; `n == 0` returns `0` without reading either pointer.
+const MEMCMP_SYMBOL: &str = "memcmp";
+
 /// Lower one call argument into the flat Cranelift value list the callee is
 /// invoked with. A `String` literal expands to the pair `(ptr, len)`; an `Int`
 /// literal to one `i64`; a **reference to a body-local** (a parameter) pushes that
@@ -217,4 +223,30 @@ fn emit_memcpy(
     let func_ref = module.declare_func_in_func(func_id, fb.func);
     fb.ins().call(func_ref, &[dst, src, n]);
     Ok(())
+}
+
+/// Import and call libc's [`MEMCMP_SYMBOL`] (`int memcmp(const void *a, const
+/// void *b, size_t n)`) to byte-compare `n` bytes of `a` and `b`, returning the
+/// C `int` result (`i32`, zero iff equal) — the byte-compare leaf `String`
+/// equality composes with a length check. `parts` is `(a, b, n)`; the caller must
+/// only invoke this with `n` bytes known present in both blocks (guard `n == 0`
+/// and differing lengths upstream). Idempotent import, like [`emit_alloc`].
+pub(super) fn emit_memcmp(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    pointer: Type,
+    parts: (Value, Value, Value),
+) -> Result<Value, CodegenError> {
+    let (a, b, n) = parts;
+    let mut sig = module.make_signature();
+    sig.params.push(AbiParam::new(pointer));
+    sig.params.push(AbiParam::new(pointer));
+    sig.params.push(AbiParam::new(pointer));
+    sig.returns.push(AbiParam::new(types::I32));
+    let func_id = module
+        .declare_function(MEMCMP_SYMBOL, Linkage::Import, &sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let func_ref = module.declare_func_in_func(func_id, fb.func);
+    let call = fb.ins().call(func_ref, &[a, b, n]);
+    Ok(fb.inst_results(call)[0])
 }
