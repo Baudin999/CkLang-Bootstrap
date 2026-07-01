@@ -401,6 +401,7 @@ fn user_fn_refs<'a>(fns: &'a [LoweredUserFn<'a>]) -> Vec<UserFn<'a>> {
             body: &u.body,
             src: u.src,
             params: &u.params,
+            param_base: u.param_base,
         })
         .collect()
 }

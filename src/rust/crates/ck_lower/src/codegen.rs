@@ -46,7 +46,7 @@ mod strings;
 mod test_object;
 mod user_fn;
 
-pub use mock_state::{MockField, MockStateInput};
+pub use mock_state::{ElemField, ElemLayout, MockField, MockStateInput, ScalarKind};
 pub use resolution::{AssertOps, IntrinsicTargets, OpDispatch, VariantTags};
 pub use test_object::{TestFn, emit_tests_object};
 pub use user_fn::UserFn;

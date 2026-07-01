@@ -319,6 +319,11 @@ pub(super) fn emit_field_values(
     if super::mock_state::try_emit_region_field(fb, module, inputs, *receiver, *field_name, out)? {
         return Ok(());
     }
+    // A field of a **record element read off a region list** (`s.entries[0].message`,
+    // E5): the receiver is an index-read into a region `List` field of records.
+    if super::list::try_emit_region_record_field(fb, module, inputs, locals, access_id, out)? {
+        return Ok(());
+    }
     let base = emit_receiver_addr(fb, module, inputs, locals, *receiver)?;
     let fields = receiver_record_fields(inputs, *receiver)?;
     let (plan, _size) = plan_fields(inputs, locals, fields, inputs.pointer)?;

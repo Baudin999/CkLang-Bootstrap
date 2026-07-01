@@ -60,6 +60,14 @@ pub struct UserFn<'a> {
     pub src: &'a str,
     /// The parameter types, in declaration order.
     pub params: &'a [Ty],
+    /// The [`LocalId`] the first parameter binds to. `0` for an ordinary user fn
+    /// (parameters are the first locals). A **bundled mock op fn** (E5) is
+    /// resolved with the effect's `test { }` items (state fields, seeds, ops)
+    /// bound as an outer frame first, so its own parameters start at
+    /// `LocalId(item_count)` — the driver supplies that base so `msg` in
+    /// `fn info(msg)` binds to the local its body references, above the state
+    /// fields' locals (`entries` = `LocalId(0)`).
+    pub param_base: u32,
 }
 
 /// The Cranelift value list one CkLang parameter type lowers to: a `String` is
@@ -194,7 +202,8 @@ fn bind_params(
     for (i, ty) in uf.params.iter().enumerate() {
         let width = abi_types(ty, pointer)?.len();
         let values = block_params[cursor..cursor + width].to_vec();
-        locals.insert(LocalId(u32::try_from(i).unwrap_or(u32::MAX)), values);
+        let local = uf.param_base + u32::try_from(i).unwrap_or(u32::MAX);
+        locals.insert(LocalId(local), values);
         cursor += width;
     }
     Ok(locals)

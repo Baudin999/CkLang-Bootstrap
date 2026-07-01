@@ -12,24 +12,30 @@
 //! The driver hands the binding to [`crate::dispatch::build_op_dispatch`], which
 //! pre-binds those ops ahead of any provider search.
 //!
-//! **Scope (mechanism only).** This proves resolution + lowering + dispatch. The
-//! mock op body must lower with today's constructs (an Assert-only mock is the
-//! gating shape); mock-owned mutable `state { }` (E3) and collection mutation
-//! (E4) are later slices. A mock op that declares parameters is likewise outside
-//! this frame (a stateful mock taking args rides E3+), so it is rejected here
-//! rather than mis-lowered.
+//! **Scope.** E2 proved resolution + lowering + dispatch; E3/E4 added the mock's
+//! `state { }` region (allocate / read / mutate) and `seed fn` execution; **E5**
+//! lifts a mock op's **parameters** — `fn info(msg: String)` threads the effect
+//! call's argument into `msg` (lowered like an S1 user fn, its parameters bound
+//! above the test-block items' locals) — plus the record-element read-back the
+//! greeter's `List<LogLine>` mock needs (the driver computes each `List<T>`
+//! field's element layout, E5). A `seed fn` still takes no parameters (rejected).
 
 use std::collections::{HashMap, HashSet};
 
-use ck_hir::{EffectId, FnData, FnId, FnKind, Interner, LocalId, ModuleScope, OpId, Symbol};
+use ck_hir::{
+    EffectId, FnData, FnId, FnKind, Interner, LocalId, ModuleScope, OpId, Symbol, TypeId,
+};
 use ck_load::{LoadedFile, LoadedProject};
+use ck_lower::codegen::{ElemField, ElemLayout, ScalarKind};
 use ck_lower::{ListMethods, floor_ir};
 use ck_resolve::{
     ResolvedBody, lower_body, resolve_effect_mock_op_bodies, resolve_effect_mock_seed_bodies,
     resolve_effect_mock_state,
 };
-use ck_syntax::{EffectDecl, FnDecl, SyntaxChild, SyntaxKind, SyntaxNode, TestBlock, child_nodes};
-use ck_types::{Ty, TypeckResults, lift_required_type_ref};
+use ck_syntax::{
+    DeclHead, EffectDecl, FnDecl, SyntaxChild, SyntaxKind, SyntaxNode, TestBlock, child_nodes,
+};
+use ck_types::{Primitive, Ty, TypeckResults, lift_required_type_ref};
 
 use super::ClosureAnalysis;
 use super::CompileError;
@@ -72,13 +78,14 @@ pub(super) struct MockStateData<'a> {
 
 /// One state field's lowered initializer (E3): its name, its value expression as
 /// its own Floor IR body, the source text its spans index into, and — for a
-/// `List<T>` field — the lifted element type (E4), so an empty `[]` still has a
-/// known element stride/repr for `.append` and read-back.
+/// `List<T>` field — the driver-computed element layout (E4 scalar / E5 record),
+/// so an empty `[]` still has a known element stride/read-shape for `.append`
+/// and read-back.
 pub(super) struct MockFieldData<'a> {
     pub name: Symbol,
     pub init: floor_ir::Body,
     pub src: &'a str,
-    pub elem: Option<Ty>,
+    pub elem: Option<ElemLayout>,
 }
 
 /// Resolve + lower the bundled `test { }` mocks for the effects a `test fn`
@@ -89,7 +96,7 @@ pub(super) struct MockFieldData<'a> {
 /// # Errors
 /// [`CompileError::FrontEnd`] if resolving a mock surfaces a diagnostic (the
 /// front-end gate already ran, so this is defensive); [`CompileError::Codegen`]
-/// if a mock op is outside this slice's frame (declares parameters).
+/// if a mock `seed fn` is outside this slice's frame (declares parameters).
 pub(super) fn lower_test_mocks<'a>(
     inner: FnDecl<'_>,
     test_src: &str,
@@ -109,11 +116,9 @@ pub(super) fn lower_test_mocks<'a>(
         }
         if let Some((file, block)) = find_effect_mock(effect, loaded, interner) {
             lower_effect_mock(
-                effect,
-                param_local,
-                file,
-                block,
-                analysis,
+                (effect, param_local),
+                (file, block),
+                (loaded, analysis),
                 interner,
                 &mut artifacts,
             )?;
@@ -181,16 +186,16 @@ fn find_effect_mock<'a>(
 /// body (item scope threaded), then for each op fn pair it with its resolved
 /// body, match its name to the effect's [`OpId`], lower it to Floor IR under a
 /// fresh [`FnId`], and record the `OpId → FnId` binding.
-#[allow(clippy::too_many_arguments)] // the effect + the param local naming it, its file + mock block, the closure analysis, the interner, and the accumulator — each irreducible to lowering one effect's mock.
 fn lower_effect_mock<'a>(
-    effect: EffectId,
-    param_local: LocalId,
-    file: &'a LoadedFile,
-    block: TestBlock<'_>,
-    analysis: &ClosureAnalysis,
+    effect_binding: (EffectId, LocalId),
+    mock: (&'a LoadedFile, TestBlock<'_>),
+    closure: (&'a LoadedProject, &ClosureAnalysis),
     interner: &mut Interner,
     artifacts: &mut MockArtifacts<'a>,
 ) -> Result<(), CompileError> {
+    let (effect, param_local) = effect_binding;
+    let (file, block) = mock;
+    let (loaded, analysis) = closure;
     let scope = mock_scope(file, analysis, interner).ok_or_else(|| {
         CompileError::Codegen("ckc: mock effect's module has no scope".to_owned())
     })?;
@@ -216,17 +221,21 @@ fn lower_effect_mock<'a>(
         append: Some(interner.intern("append")),
         clear: Some(interner.intern("clear")),
     };
+    // E5: a parameterised mock op fn (`fn info(msg: String)`) is resolved with the
+    // test-block items bound as an outer frame first, so its own parameters start
+    // at `LocalId(item_count)`. Pass that base so codegen binds `msg` to the local
+    // its body references, above the state fields' locals.
+    let param_base = test_block_item_count(block);
     let mut op_fns = Vec::new();
     for (op_fn, resolved) in block.op_fns().zip(&bodies) {
         if let Some(fn_id) = lower_mock_op(
             effect,
             file,
-            op_fn,
-            resolved,
+            (op_fn, resolved),
             (analysis, interner),
-            list_methods,
+            (list_methods, param_base),
             artifacts,
-        )? {
+        ) {
             op_fns.push(fn_id);
         }
     }
@@ -242,9 +251,9 @@ fn lower_effect_mock<'a>(
         list_methods,
         artifacts,
     )?;
-    // E3/E4: build the mock's state region material — its lowered field
+    // E3/E4/E5: build the mock's state region material — its lowered field
     // initializers plus the param + op fns + seed fns that read/mutate them.
-    let fields = lower_mock_state(file, block, scope, analysis, interner)?;
+    let fields = lower_mock_state(file, block, scope, (loaded, analysis), interner)?;
     if !fields.is_empty() {
         artifacts.states.push(MockStateData {
             key: effect.0,
@@ -336,6 +345,7 @@ fn lower_mock_helper<'a>(
         body: floor,
         params: Vec::new(),
         src: &file.src,
+        param_base: 0,
     });
     Ok(Some(fn_id))
 }
@@ -348,9 +358,10 @@ fn lower_mock_state<'a>(
     file: &'a LoadedFile,
     block: TestBlock<'_>,
     scope: &ModuleScope,
-    analysis: &ClosureAnalysis,
+    closure: (&LoadedProject, &ClosureAnalysis),
     interner: &mut Interner,
 ) -> Result<Vec<MockFieldData<'a>>, CompileError> {
+    let (loaded, analysis) = closure;
     let mut diagnostics = Vec::new();
     let bodies = resolve_effect_mock_state(
         block,
@@ -377,10 +388,10 @@ fn lower_mock_state<'a>(
             continue;
         };
         let name = interner.intern(name_tok.text(&file.src));
-        // E4: lift the declared element type off a `List<T>` annotation so an
-        // empty `[]` initializer still fixes the element stride/repr. A non-list
-        // field (`count: Int`) has no `<…>` arg, so this is `None`.
-        let elem = list_elem_ty(*field, &file.src, scope, interner);
+        // E4/E5: compute the declared element layout off a `List<T>` annotation so
+        // an empty `[]` initializer still fixes the element stride + read shape. A
+        // non-list field (`count: Int`) has no `<…>` arg, so this is `None`.
+        let elem = list_elem_layout(*field, &file.src, scope, (loaded, analysis), interner);
         let hir = lower_body(value, resolved, &file.src, interner);
         let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
         fields.push(MockFieldData {
@@ -393,67 +404,181 @@ fn lower_mock_state<'a>(
     Ok(fields)
 }
 
-/// Lift the element type of a `List<T>` state field off its annotation (E4): the
-/// first type argument of the field's declared type (`Int` in `List<Int>`). A
+/// Compute the element layout of a `List<T>` state field off its annotation (E4
+/// scalar / E5 record): lift the first type argument (`LogLine` in
+/// `List<LogLine>`, `Int` in `List<Int>`) and map it to an [`ElemLayout`]. A
 /// field with no `<…>` argument (a scalar `count: Int`) yields `None`. Resolution
-/// stays manifest — the type is read straight from the syntax
-/// ([`lift_required_type_ref`]).
-fn list_elem_ty(
+/// stays manifest — the element type is read straight from the syntax.
+fn list_elem_layout(
     field: ck_syntax::StateField<'_>,
     src: &str,
     scope: &ModuleScope,
+    closure: (&LoadedProject, &ClosureAnalysis),
     interner: &mut Interner,
-) -> Option<Ty> {
+) -> Option<ElemLayout> {
     // The element type is the first `TypeExpr` inside the field type's
-    // `GenericArgs` child (`Int` in `List<Int>`). A field with no `<…>` (a
-    // scalar `count: Int`) has no such child, so this yields `None`.
+    // `GenericArgs` child (`LogLine` in `List<LogLine>`). A field with no `<…>`
+    // (a scalar `count: Int`) has no such child, so this yields `None`.
     let field_ty = field.ty()?;
     let elem_ref = child_nodes(field_ty.node())
         .find(|n| n.kind == SyntaxKind::GenericArgs)
         .into_iter()
         .flat_map(child_nodes)
         .find_map(ck_syntax::TypeRef::from_node)?;
-    Some(lift_required_type_ref(elem_ref, src, scope, interner, &[]))
+    let ty = lift_required_type_ref(elem_ref, src, scope, interner, &[]);
+    ty_elem_layout(&ty, closure, interner)
 }
 
-/// Lower one mock op fn: reject a parameterised op (outside E2's frame), match
-/// its name to the effect's [`OpId`], lower its body to Floor IR (with the E4
+/// Map a lifted element [`Ty`] to its codegen [`ElemLayout`]: a scalar / `String`
+/// / bare-variant type is one value shape ([`scalar_kind`]); a **record** type
+/// (`LogLine`) expands to its fields in declaration order ([`record_elem_fields`],
+/// E5). Any other shape (a nested collection, a payload-carrying variant) is
+/// outside the mock element frame — `None`.
+fn ty_elem_layout(
+    ty: &Ty,
+    closure: (&LoadedProject, &ClosureAnalysis),
+    interner: &mut Interner,
+) -> Option<ElemLayout> {
+    if let Some(kind) = scalar_kind(ty, interner) {
+        return Some(ElemLayout::Scalar(kind));
+    }
+    let Ty::Nominal { id, .. } = ty else {
+        return None;
+    };
+    record_elem_fields(*id, closure, interner).map(ElemLayout::Record)
+}
+
+/// The scalar shape of a value type, or `None` for a non-scalar (a record, a
+/// nested collection): an `Int` is [`ScalarKind::Int`], a `String`
+/// [`ScalarKind::Str`], and a **bare `data` type** (`LogLevel`) is stored as its
+/// one-`i64` discriminant tag ([`ScalarKind::Variant`], P2.3).
+fn scalar_kind(ty: &Ty, interner: &Interner) -> Option<ScalarKind> {
+    match ty {
+        Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ScalarKind::Int),
+        Ty::String | Ty::EmptyString => Some(ScalarKind::Str),
+        _ if is_bare_variant_type(ty, interner) => Some(ScalarKind::Variant),
+        _ => None,
+    }
+}
+
+/// Whether `ty` is a **bare `data` type** — one whose value is stored as a single
+/// `i64` discriminant tag (P2.3). `data` is or-union sugar, so a field typed
+/// `level: LogLevel` lifts to a [`Ty::Union`] of the variants' own [`TypeId`]s
+/// (not the parent [`Nominal`](Ty::Nominal)); this recognizes both that union and
+/// a direct parent/variant nominal, requiring every variant to be payload-free.
+fn is_bare_variant_type(ty: &Ty, interner: &Interner) -> bool {
+    match ty {
+        Ty::Nominal { id, .. } => is_bare_data(*id, interner) || is_bare_variant(*id, interner),
+        Ty::Union(members) => {
+            !members.is_empty()
+                && members.iter().all(|m| match m {
+                    Ty::Nominal { id, .. } => is_bare_variant(*id, interner),
+                    _ => false,
+                })
+        }
+        _ => false,
+    }
+}
+
+/// Whether `id` names a **bare** `data` type directly (its parent id) — every
+/// variant payload-free.
+fn is_bare_data(id: TypeId, interner: &Interner) -> bool {
+    interner
+        .data_info(id)
+        .is_some_and(|info| info.variants.iter().all(|v| v.payload_arity == 0))
+}
+
+/// Whether `id` is one **variant** of a bare `data` type (`LogLevel::Info`) — its
+/// parent is a bare `data` type ([`is_bare_data`]).
+fn is_bare_variant(id: TypeId, interner: &Interner) -> bool {
+    interner
+        .variant_parent(id)
+        .is_some_and(|parent| is_bare_data(parent, interner))
+}
+
+/// The record-element field layout for a `List<Record>` state field (E5): find
+/// the record decl named by `id` across the closure and lift each field's type to
+/// its scalar shape, in declaration order (`level: LogLevel` → variant,
+/// `message: String` → str). Returns `None` if the record is not found or a field
+/// is non-scalar (a nested record / collection — outside this slice's frame).
+fn record_elem_fields(
+    id: TypeId,
+    closure: (&LoadedProject, &ClosureAnalysis),
+    interner: &mut Interner,
+) -> Option<Vec<ElemField>> {
+    let (loaded, analysis) = closure;
+    let want = interner.type_data(id).name;
+    for f in loaded.module_files() {
+        let Some(scope) = f
+            .module_name()
+            .and_then(|m| analysis.linked.modules.module(interner.intern(m)))
+            .and_then(|mid| analysis.linked.modules.scope(mid))
+        else {
+            continue;
+        };
+        for node in child_nodes(&f.tree) {
+            let Some(DeclHead::Record(rd)) = DeclHead::from_node(node) else {
+                continue;
+            };
+            let Some(name) = rd.name() else { continue };
+            if interner.intern(name.text(&f.src)) != want {
+                continue;
+            }
+            return record_fields_layout(rd, &f.src, scope, interner);
+        }
+    }
+    None
+}
+
+/// Lift each field of a record decl to an [`ElemField`] (name + scalar shape), in
+/// declaration order. `None` if any field is malformed or non-scalar.
+fn record_fields_layout(
+    rd: ck_syntax::RecordDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<Vec<ElemField>> {
+    let mut out = Vec::new();
+    for rf in rd.fields() {
+        let (Some(name_tok), Some(tr)) = (rf.name(), rf.ty()) else {
+            return None;
+        };
+        let name = interner.intern(name_tok.text(src));
+        let fty = lift_required_type_ref(tr, src, scope, interner, &[]);
+        let kind = scalar_kind(&fty, interner)?;
+        out.push(ElemField { name, kind });
+    }
+    Some(out)
+}
+
+/// Lower one mock op fn: match its name to the effect's [`OpId`], lift its
+/// manifest parameter types (E5 — `fn info(msg: String)` threads the effect
+/// call's argument into `msg`), lower its body to Floor IR (with the E4
 /// method-call classification) under a fresh [`FnId`], and record the fn + its
-/// `OpId → FnId` binding.
-#[allow(clippy::too_many_arguments)] // the effect + its file, the op decl + its resolved body, the (analysis, interner) pair, the E4 method names, and the accumulator — each irreducible to lowering one mock op.
+/// `OpId → FnId` binding. `param_base` is the [`LocalId`] the op's first
+/// parameter binds to (above the test-block items' locals).
+#[allow(clippy::too_many_arguments)] // the effect + its file, the op decl + its resolved body, the (analysis, interner) pair, the (E4 method names, E5 param base) pair, and the accumulator — each irreducible to lowering one mock op.
 fn lower_mock_op<'a>(
     effect: EffectId,
     file: &'a LoadedFile,
-    op_fn: FnDecl<'_>,
-    resolved: &ResolvedBody,
+    op: (FnDecl<'_>, &ResolvedBody),
     ctx: (&ClosureAnalysis, &mut Interner),
-    list_methods: ListMethods,
+    lowering: (ListMethods, u32),
     artifacts: &mut MockArtifacts<'a>,
-) -> Result<Option<FnId>, CompileError> {
+) -> Option<FnId> {
+    let (op_fn, resolved) = op;
     let (analysis, interner) = ctx;
-    if op_fn.params().next().is_some() {
-        return Err(CompileError::Codegen(
-            "ckc: a bundled mock operation with parameters is outside this slice's \
-             frame (stateful mocks land in a later slice)"
-                .to_owned(),
-        ));
-    }
-    let Some(name_tok) = op_fn.name() else {
-        return Ok(None);
-    };
+    let (list_methods, param_base) = lowering;
+    let name_tok = op_fn.name()?;
     let sym = interner.intern(name_tok.text(&file.src));
-    let Some(op_id) = analysis
+    let op_id = analysis
         .effects
         .operations(effect)
         .iter()
         .copied()
-        .find(|&op| interner.op_data(op).name == sym)
-    else {
-        return Ok(None);
-    };
-    let Some(body_node) = op_fn.body() else {
-        return Ok(None);
-    };
+        .find(|&op| interner.op_data(op).name == sym)?;
+    let body_node = op_fn.body()?;
+    let params = lift_fn_params(op_fn, file, analysis, interner);
     let fn_id = interner.alloc_fn(FnData {
         name: sym,
         span: name_tok.span,
@@ -464,11 +589,46 @@ fn lower_mock_op<'a>(
     artifacts.fns.push(LoweredUserFn {
         fn_id,
         body: floor,
-        params: Vec::new(),
+        params,
         src: &file.src,
+        param_base,
     });
     artifacts.bindings.insert(op_id, fn_id);
-    Ok(Some(fn_id))
+    Some(fn_id)
+}
+
+/// Lift a mock op fn's parameter types off its signature (E5, manifest typing) —
+/// `[Ty::String]` for `fn info(msg: String)`. Each annotation lifts against the
+/// effect module's scope; codegen turns each into its ABI value list (a `String`
+/// is the `(ptr, len)` pair, an `Int` one `i64`). A parameter with an
+/// unresolvable scope or annotation lifts to [`Ty::Unknown`], which codegen
+/// rejects at emit — so a genuinely out-of-frame mock op still fails loudly.
+fn lift_fn_params(
+    op_fn: FnDecl<'_>,
+    file: &LoadedFile,
+    analysis: &ClosureAnalysis,
+    interner: &mut Interner,
+) -> Vec<Ty> {
+    let Some(scope) = mock_scope(file, analysis, interner) else {
+        return op_fn.params().map(|_| Ty::Unknown).collect();
+    };
+    op_fn
+        .params()
+        .map(|p| match p.ty() {
+            Some(tr) => lift_required_type_ref(tr, &file.src, scope, interner, &[]),
+            None => Ty::Unknown,
+        })
+        .collect()
+}
+
+/// The number of members a `test { }` mock block declares (state fields + `seed
+/// fn`s + op fns): the count of outer-frame locals the resolver binds above each
+/// op / seed body, so a mock op's own parameters start at `LocalId(count)` (E5).
+fn test_block_item_count(block: TestBlock<'_>) -> u32 {
+    let states = block.state_block().map_or(0, |s| s.fields().count());
+    let seeds = block.seed_fns().count();
+    let ops = block.op_fns().count();
+    u32::try_from(states + seeds + ops).unwrap_or(u32::MAX)
 }
 
 /// The module scope for a mock effect's file, looked up the same way the test

@@ -30,7 +30,7 @@ use cranelift_object::ObjectModule;
 use crate::floor_ir::{ExprId, ExprKind, ListMethod};
 
 use super::concat::{emit_alloc, emit_memcpy};
-use super::mock_state::{ListHeader, field_list_header, list_region_base};
+use super::mock_state::{ElemKind, ListHeader, field_list_header, list_region_base};
 use super::record::{
     FieldRepr, emit_scalar_value, store_value_at, value_repr, value_width, word_offset,
 };
@@ -170,6 +170,84 @@ pub(super) fn emit_index_addr(
     let byte_offset = fb.ins().imul(idx, stride_val);
     let elem = fb.ins().iadd(base, byte_offset);
     Ok((elem, stride))
+}
+
+/// Project a field of a **record element read off a region list** (E5): the
+/// `s.entries[0].message` / `.level` the greeter test asserts on. `access_id` is
+/// the outer `FieldAccess`; its receiver must be an `Index` whose receiver is a
+/// mock-state region `List` field of records (`FieldAccess { region-param,
+/// list-field }`). Loads the field's buffer through the region handle, computes
+/// the indexed element's base (`buffer + index * stride`), finds the named field
+/// in the element's record layout, and loads its value words into `out` — a
+/// `String` field the `(ptr, len)` pair, a variant field the one-`i64` tag. Any
+/// other receiver shape (not an index into a region **record** list) returns
+/// `false`, so the caller falls through to the inline-record path (P2.2).
+pub(super) fn try_emit_region_record_field(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    access_id: ExprId,
+    out: &mut Vec<Value>,
+) -> Result<bool, CodegenError> {
+    let node = inputs.body.expr(access_id);
+    let ExprKind::FieldAccess {
+        receiver: index_id,
+        field_name,
+    } = &node.kind
+    else {
+        return Ok(false);
+    };
+    let ExprKind::Index {
+        receiver: list_recv,
+        index,
+    } = &inputs.body.expr(*index_id).kind
+    else {
+        return Ok(false);
+    };
+    let ExprKind::FieldAccess {
+        receiver: region,
+        field_name: list_field,
+    } = &inputs.body.expr(*list_recv).kind
+    else {
+        return Ok(false);
+    };
+    let Some((buffer, elem)) =
+        super::mock_state::region_list_buffer(fb, module, inputs, *region, *list_field)
+    else {
+        return Ok(false);
+    };
+    let ElemKind::Record(slots) = &elem.kind else {
+        return Ok(false);
+    };
+    let slot = *slots
+        .iter()
+        .find(|s| s.name == *field_name)
+        .ok_or(CodegenError::Unsupported(node.span))?;
+    let elem_addr = element_address(fb, module, inputs, locals, buffer, elem.stride, *index)?;
+    let mut offset = slot.offset;
+    for ty in slot.repr.value_types(inputs.pointer) {
+        out.push(fb.ins().load(ty, MemFlags::trusted(), elem_addr, offset));
+        offset += word_offset(ty.bytes());
+    }
+    Ok(true)
+}
+
+/// The address of element `index` in a buffer of `stride`-byte elements:
+/// `buffer + index * stride`. The index is a scalar `i64` ([`emit_scalar_value`]).
+fn element_address(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    buffer: Value,
+    stride: u32,
+    index: ExprId,
+) -> Result<Value, CodegenError> {
+    let idx = emit_scalar_value(fb, module, inputs, locals, index)?;
+    let stride_val = fb.ins().iconst(types::I64, i64::from(stride));
+    let byte_offset = fb.ins().imul(idx, stride_val);
+    Ok(fb.ins().iadd(buffer, byte_offset))
 }
 
 /// Lower a **list mutation** on a mock-state list field (E4): the `.append(e)` /

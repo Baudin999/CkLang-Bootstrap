@@ -13,6 +13,23 @@ No tree-walker, no interpreter. Source → typed HIR → Floor IR → Cranelift 
 static native binary → long-lived Alpine container → stdout + a meta-event
 stream. This document is the map for writing **larger** applications next.
 
+**Phase 2 Definition of Done — MET (slice E5, 2026-07-01).** The greeter's
+`test fn greet_uses_the_name` now passes under `ckc test tests/corpus/greeter`:
+
+```
+ckc test tests/corpus/greeter
+# → test greet_uses_the_name ... ok   (exit 0)
+```
+
+`greet("Vincent")` calls `Log::info("Hi, " + name)`, which dispatches to the
+stdlib `Log` effect's bundled `test { }` mock `fn info(msg)` (the effect-call
+argument threaded into `msg`), appending a `LogLine { level: Info, message: "Hi,
+Vincent" }` record to the mock's owned `List<LogLine>`; the test reads both
+record fields back off the region list (`l.entries[0].message` /
+`.level`) and both `Assert::equal`s reconcile as passed on the meta stream. This
+closes the effect-mock cascade (E2–E5) end-to-end on the real greeter corpus app
+— gated by `ck_driver/tests/greeter_test_run.rs`.
+
 ---
 
 ## 1. How to build, run, clean
@@ -288,7 +305,29 @@ effect ops other than the stdout leaf.
   by the test). Resolution stays in `ck_resolve` (`resolve_effect_mock_seed_bodies`).
   Gate: `tests/corpus/mock_mutate` + `ck_driver/tests/mock_mutate_run.rs`. Still
   the **growable interim** — no capacity amortization, no bounded `List<T,N>`
-  static-N slot (shortcut C); a mock op that takes **parameters** is still rejected.
+  static-N slot (shortcut C).
+- **A mock op takes PARAMETERS, and a `List` field's RECORD element reads back
+  (E5 — the greeter, Phase 2 DoD).** (1) A mock op `fn info(msg: String)` is
+  lowered like an S1 user fn — its parameter types lifted off the signature
+  (manifest) — and the effect call `Log::info("Hi, " + name)` threads its argument
+  into `msg` (dispatch + arg-threading were already E2/`emit_user_call`). A mock op
+  body is resolved with the `test { }` items bound as an outer frame first, so its
+  own parameters start at `LocalId(item_count)`; the driver supplies that
+  `param_base` so `ck_lower` binds `msg` above the state fields' locals
+  (`entries` = `LocalId(0)`). (2) `entries: List<LogLine>` is a region list of
+  **records**; `entries.append(LogLine { … })` rode E4's stride-generic append, and
+  `l.entries[0].message` / `.level` now read back — the **driver** computes each
+  `List<T>` field's element layout from the declared element type (`ck_types` + the
+  interner's record / `data` tables) into an `ElemLayout` (`Scalar(Int|Str|Variant)`
+  or `Record(fields)`), and `ck_lower` turns a record layout into contiguous field
+  slots + a `try_emit_region_record_field` that computes `buffer + index*stride`,
+  finds the named field, and loads it (a `String` field → `String ==` P2.5, a
+  variant field → tag compare P2.3). Also: a **module-qualified variant path**
+  `Log::LogLevel::Info` (three segments) now resolves to `Resolution::Variant` in
+  `ck_resolve` (`paths.rs`), where it was previously deferred to `Unresolved`.
+  Gate: `tests/corpus/greeter` + `ck_driver/tests/greeter_test_run.rs`. Out of
+  frame: bounded `List<T,N>` static-N (shortcut C); nested-record / payload-variant
+  record elements; multi-test mock-instance freshness.
 - **`Log::info` writes the exact bytes, no trailing newline.**
 
 ---
@@ -360,6 +399,7 @@ sequences of string-printing effect calls.
 | _(this slice)_ | **E2** effect → bundled-mock dispatch (test path, **mechanism**). A `test fn` that names an effect as a parameter (`test fn t(b: Beacon)`) routes the ops it (transitively) calls on that effect to the effect's bundled `test { }` mock op fn — compile-time DI for tests (`docs/impl/runtime/R6-mocked-effects.md`; `docs/effects.md` · "Mocks as parameters"). So a mocked effect needs **no** production provider: `Beacon::ping` with no `provides Beacon` (an `E0503` in a run) resolves cleanly under test, and the mock's soft assert firing is the proof the op reached it. The driver reads each param's type-annotation head ident → resolves it to an effect, finds that effect's `EffectDecl` + `test { }` block across the closure, resolves its mock op bodies (new **public** `ck_resolve::resolve_effect_mock_op_bodies` — resolution stays in `ck_resolve`, the DI algorithm stays in the driver per split-by-responsibility), lowers each op fn to Floor IR as a user fn under a **fresh `FnId`** (`interner.alloc_fn`), and pre-binds `OpId → mock FnId`. `dispatch::build_op_dispatch` gained a `mock_bindings` source consulted **before** the provider tree-search (composing with E1: mock pre-empts sole-impl/config); codegen's `emit_effect` now routes a `Resolution::Op` whose dispatch target is a *user* fn (the mock) to `emit_user_call` (a provider-intrinsic op still falls through). New driver module `ck_driver/src/compile/mock.rs`; `LoweredUserFn` gained a per-fn `src` (a mock body indexes its own effect file's source, so the `DiscoveryCx` split its `'src` lifetime); the test path builds its own mock-aware dispatch (`resolve_test_dispatch`) so `compile/mod.rs`'s production `resolve_dispatch` stays unchanged and under the 809 LoC cap. Gate: `tests/corpus/mock_dispatch` (`effect Beacon` with an Assert-only mock, no provider; `test fn ping_dispatches(b: Beacon) { do_ping() }`) + `ck_driver/tests/mock_dispatch_run.rs` (Docker) — asserts `TestPassed { "ping_dispatches" }` and the mock's `AssertEvaluated { passed: true, hint: "beacon mock dispatched" }` (hint text lives only inside `fn ping`). Out of frame: mock-owned `state { }` (E3), mock op mutation `.append`/`.clear` (E4), **parameterised** mock ops (rejected today), the greeter's real `Log` mock (E5). Mock predicate uses `1 == 1` (the `icmp eq` soft-assert path; a bare `true` literal is a later codegen slice). |
 | _(this slice)_ | **E3** mock-owned `state { }` region — allocate, initialize, and **READ** (no mutation). Each mocked effect parameter whose bundled `test { }` mock declares a `state { }` block gets a per-instance state region: laid out record-style (field size = value width, contiguous offsets, no header/GC — reusing `ck_lower`'s `record.rs` static-frame writer `store_value_at`/`value_width`/`word_offset`), `ck_rt_alloc`ed in the arena at test entry, initialized from the `state { }` field initializers, and its base pointer stored into a per-effect **global handle** (`ck_mock_state_<effect_id>`, a writable pointer-sized `Linkage::Local` data symbol) so every body that names the mock reaches the *same* region — the base pointer E4 mutates through. A **scalar** field stores its value words inline; a **`List`** field stores one buffer-pointer word (new `FieldRepr::ListPtr`), its buffer built exactly as a list literal (`super::list::emit_list_buffer`, now `pub(super)`), so `s.items[0]` reaches the buffer through the word (index-read extended to a region list-field receiver). The region is read **two ways**: (1) test body `param.field` (`s.count`, `s.items[0]`) — a projection off the region param through the handle (`record::emit_field_values` region arm); (2) mock op body bare sibling ref (`count`) — the resolver already binds the test-block state fields as `LocalId(i)` in declaration order above every op body, so `emit_arg` reads it through the handle. `Assert::check`'s `==` predicate now routes through the locals/region-aware `emit_eq` (was context-free `emit_value`, which could not read a local/region operand). **No front-end change needed**: `s.field` on an effect-typed param fail-softs to `Ty::Unknown` in `ck_types` (opaque receiver, silent), and an index on it likewise — so resolution + codegen carry it. Resolution stays in `ck_resolve` (new **public** `resolve_effect_mock_state`, parallel to `resolve_effect_mock_op_bodies`); layout / global / region-init / reads are `ck_lower`'s (new `codegen/mock_state.rs`). Driver: `mock.rs` collects each effect's state-field initializers (lowered to owned Floor IR bodies) + the test-fn param `LocalId` naming it + its op-fn ids into `MockStateData`; `test_compile.rs` threads them as codegen `MockStateInput`s (borrow pattern mirroring `user_fn_refs`). Gate: `tests/corpus/mock_state` (`effect Store` with an initialized `state { count: Int = 3, items: List<Int> = [10,20,30] }` mock; `test fn reads_mock_state(s: Store)`) + `ck_driver/tests/mock_state_run.rs` (Docker) — asserts `TestPassed { "reads_mock_state" }` and the three passing `AssertEvaluated` hints (op-body scalar read, test-body scalar read, test-body list-element read). Registered in `corpus.rs::RUNTIME_TESTED`. Out of frame (E4): `state`/collection mutation (`.append`/`.clear`), `seed fn` **execution** (mutates state), parameterised mock ops. |
 | _(this slice)_ | **E4** mock-owned `state { }` **MUTATION** (`.append`/`.clear`) + **method-call-sugar lowering** + `seed fn` **execution**. (1) `receiver.append(e)` / `receiver.clear()` resolved to `ck_hir::ExprKind::MethodCall` but did not lower; F1 now classifies the interned method name into a new `floor_ir::ExprKind::ListMutate { receiver, method: ListMethod, args }`. The name→`ListMethod` decision needs the interner, which `ck_lower` lacks — so the driver interns `append`/`clear` and threads them via new `ck_lower::lower_body_with(hir, types, ListMethods)` (`lower_body` = the empty-set wrapper); every non-mock body lowers unchanged. (2) A `List` state field became a mutable **`(ptr, len)` header** (2 words; `ptr` stays first, so E3 index-reads are untouched). `.append` is **copy-grow** — `ck_rt_alloc((len+1)*stride)`, `memcpy` the old `len*stride` bytes (`emit_memcpy` made `pub(super)`), store the element at index `len` via the shared `store_value_at`, advance `ptr`+`len` — and **element-stride-generic** (stride = the appended value's `value_width`, *not* hard-coded, so E5's record element rides the same path); `.clear` resets `len` to 0. The empty-`[]` element `(stride, repr)` comes from the declared `List<T>` annotation (the driver lifts the first type-arg via `ck_types::lift_required_type_ref` into `MockField.elem`), so an empty list still lays out and reads back. (3) `seed fn`s resolve via new **public** `ck_resolve::resolve_effect_mock_seed_bodies`, lower like op fns (bare-sibling state access, `lower_body_with`) under fresh `FnId`s, and are **called once at test entry — after every region init, before the test body** (`emit_behavior_fn`), never by the test (`seed_keyword` / `mock_testing_model`). Codegen: `emit_list_mutate`/`emit_append`/`emit_clear` in `codegen/list.rs`; `field_list_header`/`ListHeader` + header-len init in `codegen/mock_state.rs`; `emit_effect` gained a `ListMutate` arm. Driver `mock.rs`: `lower_mock_seeds`/`lower_mock_helper`, `list_elem_ty`, `MockStateData.seed_fns` + `MockFieldData.elem`; `test_object.rs` `build_op_cx` includes seeds. Gate: `tests/corpus/mock_mutate` (`effect Bag` with `xs: List<Int> = []`, `fn add { xs.append(42) }`, `seed fn wipe { xs.clear() }`; `test fn appends_twice(b: Bag)`) + `ck_driver/tests/mock_mutate_run.rs` (Docker) — `TestPassed { "appends_twice" }` + two passing `AssertEvaluated` (`b.xs[0] == 42`, `b.xs[1] == 42`). Registered in `corpus.rs::RUNTIME_TESTED`. Still the **growable interim**: copy-grow reallocs every append (no capacity amortization), no bounded `List<T,N>` static-N slot (shortcut C); **record-element** read-back (`b.field[0].x` off a region list) is E5; parameterised mock ops/seeds still rejected. |
+| _(this slice)_ | **E5** greeter integration — **Phase 2 Definition of Done**. Two pieces made the stdlib `Log` mock work end-to-end (`ckc test tests/corpus/greeter` → `greet_uses_the_name ... ok`). (1) **Parameterised mock op fns:** a mock op `fn info(msg: String)` is lowered like an S1 user fn — its param types lifted off the signature via `ck_types::lift_required_type_ref` (the E2 param-rejection removed) — and the effect call `Log::info("Hi, " + name)` threads its argument into `msg` (dispatch + `emit_user_call` arg-threading were already E2). A mock op body is resolved with the `test { }` items bound as an outer frame first, so its own parameters start at `LocalId(item_count)`; the driver computes that `param_base` (new `test_block_item_count`) and `ck_lower::codegen::user_fn::bind_params` binds param `i` to `LocalId(param_base + i)` (both `UserFn`/`LoweredUserFn` gained a `param_base`, `0` for ordinary callees). (2) **Record-element read-back off a region list:** `l.entries[0].message` / `.level` project fields of the `LogLine` record appended to the mock's owned `List<LogLine>` (the append rode E4's stride-generic path). Codegen has no record-type info and the `[]` init is empty, so the **driver** computes each `List<T>` field's element layout from the declared element type (interner record/`data` tables + `lift_required_type_ref`) into a new codegen-public `ElemLayout` (`Scalar(Int\|Str\|Variant)` / `Record(Vec<ElemField>)`); `MockField.elem` changed `Option<Ty>` → `Option<ElemLayout>`. `ck_lower` turns a record layout into contiguous field slots (`ListElem` now carries `ElemKind::{Scalar(FieldRepr), Record(Arc<[RecordSlot]>)}`) and a new `list::try_emit_region_record_field` computes `buffer + index*stride`, finds the named field, and loads its words — routed from `record::emit_field_values` before the inline-record path. A `String` field flows to `String ==` (P2.5), a variant field to a tag compare (P2.3). Split held: `ck_lower ↛ ck_resolve`, layout computation in the driver (`compile/mock.rs`), emit in `codegen/{list,record,mock_state}.rs`. **Supporting resolver fix:** a **module-qualified variant path** `Log::LogLevel::Info` (three segments) now resolves to `Resolution::Variant` in `ck_resolve` (`paths.rs::resolve_module_variant`, mirroring same-module `LogLevel::Info`) — previously deferred to `Unresolved`. Gate: `tests/corpus/greeter` + `ck_driver/tests/greeter_test_run.rs` (Docker) — `TestPassed { "greet_uses_the_name" }` + two passing `AssertEvaluated` (`"greets the given name"`, `"greeting is logged at Info level"`). Greeter keeps its (empty, front-end-clean) `trap.md` — its formal deletion + `RUNTIME_TESTED` wiring stays coupled to the helloWorld bookkeeping slice (`§6`) — with the trap.md prose now pointing at the new E5 gate. Out of frame: bounded `List<T,N>` static-N (shortcut C); nested-record / payload-variant record elements; multi-test mock-instance freshness. |
 | _(prior slice)_ | **M-start** per-actor arena substrate (single-actor beginning of M1, landed early per owner directive; `docs/impl/memory-model/M1-arena-substrate.md`). New crate module `ck_rt::arena`: a per-actor bump arena (growable `Box<[u8]>` block-chain) installed by `ck_rt_run_actor` for the behavior's span and **reclaimed wholesale on despawn** (one drop, no per-object free). `ck_rt_alloc` retires the host `malloc` for the actor path — same C-ABI, only the backing swaps to arena-bump (codegen untouched); host `std::alloc` survives only as the `fn main` fallback. Two new closed `MetaEvent` variants — `ArenaHighWater { actor, bytes: u64 }` (measured peak) + `ArenaReclaimed { actor }` — wired through `ck_rt::wire` (tags 8/9, new `u64` field rule) and decoded host-side. Gating `#[test]` `arena_reclaim_run.rs` (real greeter: `ArenaHighWater` > 0 — observed **9 bytes** — and `ArenaReclaimed` fires; no leak across spawn/death); five lifecycle goldens updated to the 3+2 event stream + arena unit tests + wire round-trip. |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
@@ -413,28 +453,28 @@ target lives in a closed compiler registry, never in source). Canonical:
   signature-coherence checking is still deferred; `config.test.ck` is out of scope
   (tests route through the interface mock — the **mechanism landed in E2**; see
   the effect-mock debt line below).
-- **Effect mocks (E2 + E3 + E4 — partial):** ✅ **mechanism + state read + state
-  mutation + seed execution landed.** A `test fn`'s effect-parameter ops resolve +
-  dispatch to the effect's bundled `test { }` mock op fn (E2); that mock's
-  `state { }` region is allocated, initialized, and **readable** via `param.field`
-  and a bare sibling ref (E3); and a mock op / `seed fn` now **mutates** a `List`
-  state field via `.append`/`.clear` (E4) with `seed fn`s **executing** once at
-  test entry before the body — proven by `mock_dispatch`, `mock_state`, and
-  `mock_mutate` runtime gates. **`.append`/`.clear` growth strategy = copy-grow:**
-  each append reallocs a fresh `(len+1)*stride` arena buffer and copies (no
-  capacity amortization); the arena is reclaimed wholesale, so the old buffer is
-  not freed. This is the **growable interim** — the bounded `List<T,N>` static-N
-  slot + bounds enforcement is a separate shortcut-C slice (run-path type-check);
-  `.append` is deliberately written **element-stride-generic** (stride from the
-  appended value) so E5's record element rides it unchanged. *Still open:*
-  **record-element read-back** off a region list (`b.field[0].x`) — the append
-  machinery is record-capable but the read side is E5's greeter integration; a
-  general **bound-variable** list `.append` (not mock-owned state) needs a binding
-  (R2); and mock ops / `seed fn`s that take **parameters** (rejected today). The
-  greeter's real `Log` mock (`fn info { entries.append(…) }`) is E5. Cross-file
-  note: a mock's op body currently indexes the effect's own file source (correct
-  per-fn via `LoweredUserFn.src`), so a multi-file effect/test split is supported
-  by construction; the gates colocate them.
+- **Effect mocks (E2 + E3 + E4 + E5):** ✅ **complete through the greeter
+  integration** — mechanism + state read + state mutation + seed execution +
+  parameterised mock ops + record-element read-back; the greeter `test fn` passes
+  end-to-end (Phase 2 DoD). A `test fn`'s effect-parameter ops resolve + dispatch to
+  the effect's bundled `test { }` mock op fn (E2); that mock's `state { }` region is
+  allocated, initialized, and **readable** (E3); a mock op / `seed fn` **mutates** a
+  `List` field via `.append`/`.clear` (E4); a **parameterised** mock op threads the
+  effect call's argument into its parameter and a `List<Record>` field's elements
+  read back off the region list (E5) — proven by `mock_dispatch`, `mock_state`,
+  `mock_mutate`, **and `greeter_test_run`** runtime gates. **`.append`/`.clear`
+  growth strategy = copy-grow** (no capacity amortization; the arena is reclaimed
+  wholesale, so the old buffer is not freed): the **growable interim**, the bounded
+  `List<T,N>` static-N slot + bounds enforcement a separate shortcut-C slice
+  (run-path type-check). Cross-file note: a mock's op body indexes the effect's own
+  file source (per-fn `LoweredUserFn.src`), so a multi-file effect/test split is
+  supported by construction. *Still open (follow-ups, not blockers):* **`seed fn`s
+  that take parameters** (still rejected — no use case); a general **bound-variable**
+  list `.append` (not mock-owned state) needs a binding (R2); **nested-record /
+  payload-carrying-variant** record elements (the read layout handles only scalar
+  record fields today); **multi-test mock-instance freshness** (each `test fn`
+  re-inits its region, but the shared per-effect global handle is not reset between
+  tests in one binary — today's fixtures run one test each).
 - **`Log` has no newline**; multiple `Log` sinks (`StderrLog`/`FileLog`) and the
   real provider matrix are not built (stdlib ships only `StdoutLog`).
 - **Work-dir GC:** `/tmp/ck-work/<name>/` is not auto-collected (`clean.sh`

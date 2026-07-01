@@ -305,28 +305,65 @@ fn narrow_in_module(
         return Some(Resolution::Unresolved);
     }
     // A further segment narrows into the item: only a type has members
-    // (variants), which are deferred; anything else cannot be navigated.
+    // (variants); anything else cannot be navigated.
     if segs.len() > 2 {
-        return deeper_segment(cx, item, segs, diags);
+        return Some(deeper_segment(cx, item, segs, interner, diags));
     }
     Some(value_or_wrong_kind(item, item_seg, cx.src, diags))
 }
 
 /// Handle a third+ segment after `Module::X`. `X` being a type makes this a
-/// `Mod::Type::Variant` access (deferred); otherwise the path tries to navigate
-/// into a value, which has no members → E0301 on the offending segment.
+/// `Mod::Type::Variant` cross-module variant access (`Log::LogLevel::Info`),
+/// resolved the same way [`resolve_same_module_variant`] resolves the
+/// same-module `LogLevel::Info` — the middle segment's privacy was already
+/// checked in [`narrow_in_module`]. Otherwise the path navigates into a value,
+/// which has no members → E0301 on the offending segment.
 fn deeper_segment(
     cx: &PathCx,
     item: ItemRef,
     segs: &[NameToken],
+    interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
-) -> Option<Resolution> {
-    if matches!(item, ItemRef::Type(_)) {
-        return None; // data-variant access — deferred, record nothing.
+) -> Resolution {
+    if let ItemRef::Type(parent_id) = item {
+        return resolve_module_variant(cx, parent_id, segs, interner, diags);
     }
     let seg = segs[2];
     diags.push(unresolved_head(seg.text(cx.src), seg.span));
-    Some(Resolution::Unresolved)
+    Resolution::Unresolved
+}
+
+/// Resolve a `Mod::Type::Variant` variant access (`segs[2]` is the variant of the
+/// module-qualified `parent_id` type). Mirrors [`resolve_same_module_variant`]:
+/// look the variant up in the type's [`DataInfo`], E0301 if absent, and reject a
+/// stray fourth segment (variants have no nested namespace).
+fn resolve_module_variant(
+    cx: &PathCx,
+    parent_id: TypeId,
+    segs: &[NameToken],
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) -> Resolution {
+    let var_seg = segs[2];
+    let var_text = var_seg.text(cx.src);
+    let Some(vid) = lookup_variant(interner, parent_id, var_text) else {
+        let parent_name = interner
+            .resolve(interner.type_data(parent_id).name)
+            .to_owned();
+        diags.push(not_in_namespace(
+            var_text,
+            "data type",
+            &parent_name,
+            var_seg.span,
+        ));
+        return Resolution::Unresolved;
+    };
+    if segs.len() > 3 {
+        let seg = segs[3];
+        diags.push(unresolved_head(seg.text(cx.src), seg.span));
+        return Resolution::Unresolved;
+    }
+    Resolution::Variant(vid)
 }
 
 /// Narrow `Effect::op`. Effects are fully public (no privacy check); the op is

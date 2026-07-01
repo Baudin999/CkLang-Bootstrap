@@ -40,6 +40,10 @@ pub(crate) struct LoweredUserFn<'a> {
     /// than the entry — an effect's bundled mock op (E2) — still recovers its
     /// literal values from the correct source.
     pub src: &'a str,
+    /// The [`LocalId`] the first parameter binds to (E5). `0` for an ordinary
+    /// callee; a bundled mock op fn is resolved with the effect's `test { }`
+    /// items bound as an outer frame first, so its parameters start above them.
+    pub param_base: u32,
 }
 
 /// The inputs the walk needs beyond the entry body: the entry module's CST,
@@ -153,6 +157,7 @@ pub(crate) fn collect_user_fns<'src>(
             body,
             params,
             src: cx.src,
+            param_base: 0,
         });
     }
 

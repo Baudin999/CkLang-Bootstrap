@@ -4,7 +4,7 @@
 |---|---|
 | **Phase** | C — effects (orders 11–12) |
 | **Order** | 11 |
-| **Status** | 🟡 mechanism + state read + state mutation + seed execution landed (E2–E4), design locked |
+| **Status** | 🟢 complete through the greeter integration (E2–E5): mechanism + state read + state mutation + seed execution + parameterised mock ops + record-element read-back; the greeter `test fn` passes end-to-end (Phase 2 DoD), design locked |
 | **Depends on** | [R5 — Raise path](R5-raise-path.md) (order 10) |
 | **Front-end prerequisite** | effect dispatch typing (mock blocks parsed in slice 27) |
 | **Global slice #** | assigned at landing |
@@ -28,7 +28,56 @@ A test with a mocked effect asserts on the mock; effect-call meta events emit.
 
 **E4 landed mock-owned state MUTATION + method-call-sugar lowering + `seed fn` execution.** `receiver.append(elem)` / `receiver.clear()` resolved to `ck_hir::ExprKind::MethodCall` but did not lower; F1 now classifies the interned method name into a new `floor_ir::ExprKind::ListMutate` (the driver supplies the `append`/`clear` names via `ck_lower::lower_body_with` + `ListMethods`, so codegen needs no interner). A `List` state field became a mutable **`(ptr, len)` header** (the `ptr` word stays first, so E3 index-reads are unchanged); `.append` is **copy-grow** (a fresh `(len+1)*stride` arena buffer per append + `memcpy`, no capacity amortization — the growable interim, *not* the bounded `List<T, N>` static-N slot, shortcut C) and **element-stride-generic** (stride read from the appended value, so E5's record element rides the same path), and `.clear` resets `len` to 0. The empty-`[]` element `(stride, repr)` comes from the declared `List<T>` annotation (lifted by the driver). `seed fn`s resolve via `ck_resolve::resolve_effect_mock_seed_bodies`, lower like op fns, and run **once at test entry — after every region init, before the test body** (`seed_keyword` / `mock_testing_model`: setup-only, the test never calls them). Gate: `tests/corpus/mock_mutate` + `ck_driver/tests/mock_mutate_run.rs`.
 
-**Still to land:** **E5 — greeter integration** (the real `Log` mock `fn info { entries.append(LogLine { … }) }`: a **record** element appended to and read back from a region list, `b.entries[0].message`); parameterised mock ops / `seed fn`s (rejected today); bounded `List<T, N>` static-N sizing (shortcut C). Fixtures for the **standard** effects (`Log`, `Net`, `Time`, …) still wait on their contracts ([todo #7](../../../todo.md)); **user-defined** effects need nothing further for the mechanism.
+**E5 landed the greeter integration — the Phase 2 Definition of Done.** The real
+stdlib `Log` mock now works end-to-end: `ckc test tests/corpus/greeter` runs
+`greet_uses_the_name` and it **passes**. Two pieces closed the gap:
+
+1. **Parameterised mock op fns.** A mock op `fn info(msg: String)` is lowered like
+   an S1 user fn (its parameter types lifted off the signature, manifest), and the
+   effect call `Log::info("Hi, " + name)` threads its argument into `msg` — the
+   dispatch already routed the op to the mock fn (E2) and `emit_user_call` already
+   threads the call's args, so the driver only had to stop rejecting param'd ops
+   and lift their types. One wrinkle: a mock op body is resolved with the
+   `test { }` items (state fields / seeds / ops) bound as an outer frame first, so
+   the op's own parameters start at `LocalId(item_count)`; the driver supplies that
+   `param_base` so codegen binds `msg` above the state fields' locals
+   (`entries` = `LocalId(0)`). Lift stays in `ck_resolve`
+   (`lift_required_type_ref`); the base + rejection-removal are the driver's
+   (`compile/mock.rs`); the `param_base`-offset binding is `ck_lower`'s
+   (`codegen/user_fn.rs`).
+2. **Record-element read-back off a region list.** `entries: List<LogLine>` is a
+   region `List` field whose elements are **records** (`LogLine { level: LogLevel,
+   message: String }`). The append (`entries.append(LogLine { … })`) already rode
+   E4's stride-generic `.append` (stride from the constructed record). The read
+   `l.entries[0].message` / `.level` needed the record's field layout at the read
+   site — which the empty-`[]` initializer and codegen (no record-type info) can't
+   supply — so the **driver** computes each `List<T>` field's element layout from
+   the declared element type (`ck_types` + the interner's record / `data` tables)
+   and hands codegen an `ElemLayout` (`Scalar(Int|Str|Variant)` or
+   `Record(fields)`); `ck_lower` turns a record layout into contiguous field slots
+   (offset + `FieldRepr`), and a new `try_emit_region_record_field` computes
+   `buffer + index*stride`, finds the named field, and loads its words — a `String`
+   field to a `String ==` (P2.5), a variant field to a tag compare (P2.3). Layout
+   computation stays in the driver (`compile/mock.rs`, `ck_lower ↛ ck_resolve`
+   held); the read emit is `ck_lower`'s (`codegen/{list,record,mock_state}.rs`).
+
+A supporting resolver fix landed with E5: a **module-qualified variant path**
+`Log::LogLevel::Info` (three segments) now resolves to `Resolution::Variant` in
+`ck_resolve` (`paths.rs::resolve_module_variant`, mirroring the same-module
+`LogLevel::Info`), where it was previously deferred to `Unresolved` — the greeter
+test's `.level` RHS operand needs it.
+
+Gate: `tests/corpus/greeter` + `ck_driver/tests/greeter_test_run.rs` (Docker) —
+`TestPassed { "greet_uses_the_name" }` and the two passing `AssertEvaluated`
+(`"greets the given name"`, `"greeting is logged at Info level"`).
+
+**Still open (follow-ups, not blockers):** bounded `List<T, N>` static-N sizing
+(shortcut C — still the growable copy-grow interim); multi-test mock-instance
+freshness (each `test fn` re-inits its region, but a shared per-effect global
+handle is not yet reset between tests in one binary — the current fixtures run one
+test each); nested-record / payload-carrying-variant record elements (the read
+layout supports only scalar record fields today); fixtures for the other standard
+effects (`Net`, `Time`, …) still wait on their contracts ([todo #7](../../../todo.md)).
 
 Design-locked throughout: DI per [effects.md](../../effects.md); mock blocks parsed in [slice 27](../slices.md).
 

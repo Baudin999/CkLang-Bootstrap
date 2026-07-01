@@ -32,13 +32,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Type, Value, types};
+use cranelift_codegen::ir::{InstBuilder, MemFlags, Type, Value};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
 
 use ck_hir::{FnId, LocalId, Symbol};
-use ck_types::{Primitive, Ty};
 
 use crate::floor_ir::{self, ExprKind};
 
@@ -75,13 +74,111 @@ fn literal_only<'a>(body: &'a floor_ir::Body, src: &'a str, pointer: Type) -> Un
     }
 }
 
-/// One `List`-shaped state field's element info, recorded at layout time so a
-/// later `xs[i]` read reaches the arena buffer this field's pointer word
-/// addresses: the element **stride** (bytes) and its scalar [`FieldRepr`].
+/// A scalar / `String` / variant element or record-field shape, computed by the
+/// **driver** from a declared type (`docs/impl/runtime/R6-mocked-effects.md`,
+/// E5). The driver holds the type info (`ck_types` / the interner's record +
+/// `data` tables); codegen only turns the kind into a [`FieldRepr`] and the
+/// static-frame widths, so `ck_lower` needs no nominal-lookup dependency. `Int`
+/// is one `i64`, `Str` the `(ptr, len)` pair, `Variant` the one-`i64` tag.
 #[derive(Clone, Copy)]
+pub enum ScalarKind {
+    Int,
+    Str,
+    Variant,
+}
+
+/// The element layout of a mock-state `List<T>` field, computed by the driver
+/// from the declared element type `T` (E3 scalar / E5 record). A **scalar**
+/// element is one value shape; a **record** element is its fields in declaration
+/// order (each scalar) — the greeter's `List<LogLine>` read-back.
+#[derive(Clone)]
+pub enum ElemLayout {
+    /// A scalar / `String` / variant element.
+    Scalar(ScalarKind),
+    /// A record element: its fields in declaration order, each a scalar shape.
+    Record(Vec<ElemField>),
+}
+
+/// One record-element field the driver lifted (E5): its name (to match a
+/// projection) and its scalar shape.
+#[derive(Clone)]
+pub struct ElemField {
+    pub name: Symbol,
+    pub kind: ScalarKind,
+}
+
+/// The runtime element info of a `List` state field, recorded at layout time so a
+/// later `xs[i]` read reaches the arena buffer this field's pointer word
+/// addresses: the element **stride** (bytes) plus its read shape — a scalar
+/// [`FieldRepr`] (E3) or a record's field slots (E5).
+#[derive(Clone)]
 pub(super) struct ListElem {
     pub stride: u32,
+    pub kind: ElemKind,
+}
+
+/// A list element's read shape: a single scalar / `String` / variant value (E3),
+/// or a record laid out as field slots (E5, `s.entries[0].message`).
+#[derive(Clone)]
+pub(super) enum ElemKind {
+    Scalar(FieldRepr),
+    Record(Arc<Vec<RecordSlot>>),
+}
+
+/// One record-element field slot within the element buffer (E5): its name, byte
+/// offset from the element base, and its scalar [`FieldRepr`].
+#[derive(Clone, Copy)]
+pub(super) struct RecordSlot {
+    pub name: Symbol,
+    pub offset: i32,
     pub repr: FieldRepr,
+}
+
+/// Convert a driver-computed [`ScalarKind`] to its codegen [`FieldRepr`].
+fn scalar_repr(kind: ScalarKind) -> FieldRepr {
+    match kind {
+        ScalarKind::Int => FieldRepr::Int,
+        ScalarKind::Str => FieldRepr::Str,
+        ScalarKind::Variant => FieldRepr::Variant,
+    }
+}
+
+/// The byte width of one scalar [`FieldRepr`] in the static-frame layout.
+fn repr_width(repr: FieldRepr, pointer: Type) -> u32 {
+    repr.value_types(pointer).iter().map(|t| t.bytes()).sum()
+}
+
+/// Lower a driver [`ElemLayout`] into a runtime [`ListElem`]: a scalar element is
+/// its `FieldRepr` + width; a record element lays its fields out contiguously
+/// (offset = running byte sum, the same static-frame law records use), recording
+/// each slot's `(name, offset, repr)` for read-back and the summed stride.
+fn elem_from_layout(layout: &ElemLayout, pointer: Type) -> ListElem {
+    match layout {
+        ElemLayout::Scalar(kind) => {
+            let repr = scalar_repr(*kind);
+            ListElem {
+                stride: repr_width(repr, pointer),
+                kind: ElemKind::Scalar(repr),
+            }
+        }
+        ElemLayout::Record(fields) => {
+            let mut slots = Vec::with_capacity(fields.len());
+            let mut cursor: u32 = 0;
+            for field in fields {
+                let repr = scalar_repr(field.kind);
+                slots.push(RecordSlot {
+                    name: field.name,
+                    offset: word_offset(cursor),
+                    repr,
+                });
+                cursor += repr_width(repr, pointer);
+            }
+            ListElem {
+                stride: cursor.max(1),
+                kind: ElemKind::Record(Arc::new(slots)),
+            }
+        }
+    }
 }
 
 /// One state field's runtime slot within the region: its name (to match a
@@ -175,11 +272,11 @@ pub struct MockField<'a> {
     pub init: &'a floor_ir::Body,
     /// The initializer's source text, for recovering literal values from spans.
     pub src: &'a str,
-    /// The declared element type for a `List<T>` field (the driver lifts it off
-    /// the annotation), or `None` for a non-list field. Fixes the element
-    /// stride + repr independently of the initializer, so an empty list still
-    /// has a known element layout (E4).
-    pub elem: Option<Ty>,
+    /// The element layout for a `List<T>` field (the driver computes it from the
+    /// declared element type `T`), or `None` for a non-list field. Fixes the
+    /// element stride + read shape independently of the initializer, so an empty
+    /// list still has a known element layout (E4 scalar / E5 record).
+    pub elem: Option<ElemLayout>,
 }
 
 /// Compute one mock's state-region layout from its field initializers and
@@ -254,45 +351,24 @@ fn slot_shape(
     Ok((repr, None, width))
 }
 
-/// One list field's element `(stride, repr)`: the declared element type
+/// One list field's element info: the driver-computed [`ElemLayout`]
 /// (`field.elem`) fixes it independently of the initializer (so an empty `[]`
-/// still lays out), falling back to the first initializer element for a
-/// non-empty list with no lifted annotation.
+/// still lays out — a scalar E4 or a record E5), falling back to the first
+/// initializer element for a non-empty scalar list with no computed layout.
 fn list_elem(
     field: &MockField<'_>,
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     elements: &[floor_ir::ExprId],
 ) -> Option<ListElem> {
-    if let Some(ty) = &field.elem
-        && let Some(elem) = elem_from_ty(ty, inputs.pointer)
-    {
-        return Some(elem);
+    if let Some(layout) = &field.elem {
+        return Some(elem_from_layout(layout, inputs.pointer));
     }
     let first = *elements.first()?;
     Some(ListElem {
         stride: value_width(inputs, locals, first).ok()?,
-        repr: value_repr(inputs, locals, first).ok()?,
+        kind: ElemKind::Scalar(value_repr(inputs, locals, first).ok()?),
     })
-}
-
-/// The `(stride, repr)` of a declared scalar element type (E4). Mirrors the
-/// value-frame widths [`FieldRepr`] carries: an `Int` is one `i64`, a `String`
-/// the `(ptr, len)` pair. A record / variant element type has no scalar
-/// [`FieldRepr`] here (its read-back is E5's greeter integration), so it yields
-/// `None` and the caller falls back to the initializer element.
-fn elem_from_ty(ty: &Ty, pointer: Type) -> Option<ListElem> {
-    match ty {
-        Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ListElem {
-            stride: types::I64.bytes(),
-            repr: FieldRepr::Int,
-        }),
-        Ty::String | Ty::EmptyString => Some(ListElem {
-            stride: 2 * pointer.bytes(),
-            repr: FieldRepr::Str,
-        }),
-        _ => None,
-    }
 }
 
 /// Declare the per-effect global base-pointer handle `ck_mock_state_<key>`: a
@@ -516,7 +592,7 @@ pub(super) fn region_list_buffer(
 ) -> Option<(Value, ListElem)> {
     let region = region_of(inputs, receiver)?;
     let slot = region.slots.iter().find(|s| s.name == field_name)?;
-    let elem = slot.list?;
+    let elem = slot.list.clone()?;
     let base = region_base(fb, module, inputs.pointer, region.global);
     let ptr = fb
         .ins()
@@ -541,7 +617,7 @@ pub(super) fn field_list_header(
     // The slot must be a list (`.append` / `.clear` only apply to a list field);
     // the element stride at the *append* site comes from the appended value, so
     // the recorded element info is not needed here.
-    field.slot.list?;
+    field.slot.list.as_ref()?;
     Some(ListHeader {
         global: field.global,
         ptr_offset: field.slot.offset,
@@ -570,8 +646,10 @@ pub(super) fn list_region_base(
 }
 
 /// The scalar [`FieldRepr`] of a region list field's element, if `receiver` /
-/// `field_name` name one — the load type for a region `s.items[i]` read. Pure
-/// lookup (no emit), the read-side twin of [`region_list_buffer`].
+/// `field_name` name a **scalar** region list — the load type for a region
+/// `s.items[i]` read. A **record**-element list yields `None` (it reads through
+/// field projection, not a single scalar — E5). Pure lookup (no emit), the
+/// read-side twin of [`region_list_buffer`].
 pub(super) fn region_list_elem_repr(
     inputs: &UnitMainBody<'_>,
     receiver: floor_ir::ExprId,
@@ -579,5 +657,8 @@ pub(super) fn region_list_elem_repr(
 ) -> Option<FieldRepr> {
     let region = region_of(inputs, receiver)?;
     let slot = region.slots.iter().find(|s| s.name == field_name)?;
-    Some(slot.list?.repr)
+    match &slot.list.as_ref()?.kind {
+        ElemKind::Scalar(repr) => Some(*repr),
+        ElemKind::Record(_) => None,
+    }
 }
