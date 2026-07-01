@@ -39,6 +39,7 @@ use ck_types::{
 };
 
 mod maps;
+mod mock;
 mod test_compile;
 mod typecheck;
 
@@ -350,7 +351,7 @@ fn emit_actor_entry(
     config: &EnvConfig,
     src: &str,
     interner: &mut Interner,
-    discovery: Option<&DiscoveryCx<'_>>,
+    discovery: Option<&DiscoveryCx<'_, '_>>,
     asserts: AssertOps,
 ) -> Result<Vec<u8>, CompileError> {
     let lowered =
@@ -368,7 +369,7 @@ fn emit_actor_entry(
         Some(cx) => collect_user_fns(&floor, cx, interner)?,
         None => Vec::new(),
     };
-    let user_fn_refs = user_fn_refs(&user_fns, src);
+    let user_fn_refs = user_fn_refs(&user_fns);
     // Compile-time DI over the spawn body AND every user-fn body (an interface op
     // like `Log::info` may be called inside a callee, not just the entry body).
     let dispatch = resolve_dispatch(
@@ -393,12 +394,12 @@ fn emit_actor_entry(
 /// Borrow each discovered [`LoweredUserFn`] as a codegen [`UserFn`]: the owned
 /// Floor IR body and parameter list are borrowed, and all callees share the
 /// entry module's `src` (discovery is same-module for this slice).
-fn user_fn_refs<'a>(fns: &'a [LoweredUserFn], src: &'a str) -> Vec<UserFn<'a>> {
+fn user_fn_refs<'a>(fns: &'a [LoweredUserFn<'a>]) -> Vec<UserFn<'a>> {
     fns.iter()
         .map(|u| UserFn {
             fn_id: u.fn_id,
             body: &u.body,
-            src,
+            src: u.src,
             params: &u.params,
         })
         .collect()
@@ -407,10 +408,12 @@ fn user_fn_refs<'a>(fns: &'a [LoweredUserFn], src: &'a str) -> Vec<UserFn<'a>> {
 /// Build the compile-time DI dispatch over the entry body plus every user-fn body
 /// (one seen-set across all), rendering any resolution diagnostics against
 /// `label`. A concrete provider call needs no entry; an interface op resolves to
-/// its sole provider `fn`, and a 0 / 2+ provider count is a resolution error.
+/// its sole provider `fn`, and a 0 / 2+ provider count is a resolution error. The
+/// production paths carry no test mocks, so the pre-binding map is empty; the
+/// test path builds its own mock-aware dispatch (E2, [`test_compile`]).
 fn resolve_dispatch(
     entry: &floor_ir::Body,
-    user_fns: &[LoweredUserFn],
+    user_fns: &[LoweredUserFn<'_>],
     providers: &ProviderTable,
     config: &EnvConfig,
     interner: &Interner,
@@ -420,7 +423,9 @@ fn resolve_dispatch(
     let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + 1);
     bodies.push(entry);
     bodies.extend(user_fns.iter().map(|u| &u.body));
-    let (dispatch, diags) = build_op_dispatch(&bodies, providers, config, interner, asserts);
+    let no_mocks = std::collections::HashMap::new();
+    let (dispatch, diags) =
+        build_op_dispatch(&bodies, providers, config, interner, asserts, &no_mocks);
     if !diags.is_empty() {
         return Err(CompileError::FrontEnd(render_all(&diags, label)));
     }
@@ -568,7 +573,7 @@ fn try_emit_fn_main(
     let user_fns = crate::user_fns::discover_main_user_fns(
         f, module_id, scope, &resolved, linked, intrinsics, &floor, interner,
     )?;
-    let user_fn_refs = user_fn_refs(&user_fns, &f.src);
+    let user_fn_refs = user_fn_refs(&user_fns);
     // Compile-time DI over `main` AND every user-fn body (an interface op may be
     // called inside a callee). A 0 / 2+ provider count is a resolution error.
     let label = f.path.display().to_string();

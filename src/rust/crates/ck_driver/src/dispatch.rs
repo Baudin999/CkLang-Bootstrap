@@ -28,6 +28,14 @@ use crate::config::EnvConfig;
 ///   binding `Effect <- Provider` picks one candidate; an absent / silent config
 ///   is **E0504**, and a config naming a non-candidate provider is **E0505**.
 ///
+/// `mock_bindings` pre-binds any interface op the driver has already resolved to
+/// a bundled `test { }` mock fn (the E2 test path): such an op is dispatched to
+/// its mock and **skips the provider tree-search entirely** — a mocked effect
+/// needs no production provider (so an effect with no provider, which would be
+/// `E0503` in a run, resolves cleanly under test). The production paths pass an
+/// empty map, leaving their behavior unchanged. This is where the mock composes
+/// with E1: the mock pre-binding pre-empts the sole-impl / config tie-break.
+///
 /// Returns the `OpId → FnId` map (cleanly-resolved ops only) and any diagnostics.
 pub(crate) fn build_op_dispatch(
     bodies: &[&floor_ir::Body],
@@ -35,6 +43,7 @@ pub(crate) fn build_op_dispatch(
     config: &EnvConfig,
     interner: &Interner,
     asserts: AssertOps,
+    mock_bindings: &std::collections::HashMap<ck_hir::OpId, FnId>,
 ) -> (OpDispatch, Vec<Diagnostic>) {
     let mut dispatch = OpDispatch::new();
     let mut diagnostics = Vec::new();
@@ -51,6 +60,13 @@ pub(crate) fn build_op_dispatch(
                 continue;
             }
             if !seen.insert(op_id) {
+                continue;
+            }
+            // E2: an op bound to a bundled `test { }` mock dispatches straight to
+            // the mock fn, ahead of any provider search — a mocked effect has no
+            // production provider to find.
+            if let Some(&fn_id) = mock_bindings.get(&op_id) {
+                dispatch.insert(op_id, fn_id);
                 continue;
             }
             let op_data = interner.op_data(op_id);

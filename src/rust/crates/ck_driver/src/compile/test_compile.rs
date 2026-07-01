@@ -8,8 +8,11 @@
 //! runs each test through the floor's `ck_rt_run_test`.
 //!
 //! It reuses the compile root's private closure machinery via `super::` —
-//! `analyze_closure` / `ClosureAnalysis` / `resolve_dispatch` / `user_fn_refs` /
-//! `render_closure_diagnostics` — so no analysis logic is duplicated.
+//! `analyze_closure` / `ClosureAnalysis` / `user_fn_refs` / `render_all` /
+//! `render_closure_diagnostics` — so no analysis logic is duplicated. Its one
+//! addition over the production paths is E2's mock-aware dispatch: an effect a
+//! `test fn` names as a parameter routes its ops to the effect's bundled
+//! `test { }` mock (see [`super::mock`]) instead of a production provider.
 
 use std::path::Path;
 
@@ -22,8 +25,7 @@ use ck_syntax::{DeclHead, TestDecl, child_nodes};
 use ck_types::{ParsedModule, SignatureTable, TypeckResults, lift_signatures};
 
 use super::{
-    ClosureAnalysis, CompileError, analyze_closure, render_closure_diagnostics, resolve_dispatch,
-    user_fn_refs,
+    ClosureAnalysis, CompileError, analyze_closure, render_closure_diagnostics, user_fn_refs,
 };
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 
@@ -68,7 +70,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
     // so materialize them first, then assemble the borrowing `TestFn`s.
     let user_ref_lists: Vec<Vec<UserFn>> = lowered
         .iter()
-        .map(|lt| user_fn_refs(&lt.user_fns, lt.src))
+        .map(|lt| user_fn_refs(&lt.user_fns))
         .collect();
     // The bare-variant discriminant map (P2.3), settled once off the interner
     // (N1 already registered every `data` type) and shared by every test.
@@ -99,7 +101,7 @@ struct LoweredTest<'a> {
     name: String,
     floor: floor_ir::Body,
     src: &'a str,
-    user_fns: Vec<LoweredUserFn>,
+    user_fns: Vec<LoweredUserFn<'a>>,
     dispatch: OpDispatch,
 }
 
@@ -149,9 +151,16 @@ fn lower_all_tests<'a>(
             let Some(DeclHead::Test(td)) = DeclHead::from_node(node) else {
                 continue;
             };
-            if let Some(test) =
-                lower_one_test(td, f, module_id, analysis, &resolved, &signatures, interner)?
-            {
+            if let Some(test) = lower_one_test(
+                td,
+                f,
+                module_id,
+                loaded,
+                analysis,
+                &resolved,
+                &signatures,
+                interner,
+            )? {
                 out.push(test);
             }
         }
@@ -161,11 +170,12 @@ fn lower_all_tests<'a>(
 
 /// Lower one `test fn` declaration to a [`LoweredTest`], or `Ok(None)` if it is
 /// malformed / unresolved (already diagnosed by the front-end).
-#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the shared closure analysis, the file's resolved bodies + signatures, and the interner.
+#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the whole loaded closure (to find effect mocks, E2), the shared closure analysis, the file's resolved bodies + signatures, and the interner.
 fn lower_one_test<'a>(
     td: TestDecl<'_>,
     f: &'a LoadedFile,
     module_id: ModuleId,
+    loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
     resolved: &ResolvedModule,
     signatures: &SignatureTable,
@@ -203,17 +213,20 @@ fn lower_one_test<'a>(
         intrinsics: &analysis.intrinsics,
         signatures,
     };
-    let user_fns = collect_user_fns(&floor, &cx, interner)?;
-    // The test path routes effects through the interface mock (E2), never the
-    // production `config.{env}.ck` tie-break — so DI runs with an empty config.
-    let dispatch = resolve_dispatch(
+    let mut user_fns = collect_user_fns(&floor, &cx, interner)?;
+    // E2: resolve + lower the bundled `test { }` mocks for the effects this test
+    // fn names as parameters, and route their ops to the mock fns. The mock fns
+    // join the user-fn set (they are emitted like any callee); the OpId→mock-FnId
+    // bindings pre-empt the provider tree-search in `build_op_dispatch`.
+    let mocks = super::mock::lower_test_mocks(inner, &f.src, loaded, analysis, interner)?;
+    user_fns.extend(mocks.fns);
+    let dispatch = resolve_test_dispatch(
         &floor,
         &user_fns,
-        &analysis.providers,
-        &crate::config::EnvConfig::default(),
+        analysis,
+        &mocks.bindings,
         interner,
         &name,
-        analysis.asserts,
     )?;
     Ok(Some(LoweredTest {
         name,
@@ -222,4 +235,34 @@ fn lower_one_test<'a>(
         user_fns,
         dispatch,
     }))
+}
+
+/// Build the compile-time DI dispatch for one `test fn` — the mock-aware sibling
+/// of [`super::resolve_dispatch`]. The test path routes effect-parameter ops
+/// through their bundled `test { }` mock (E2), never the production
+/// `config.{env}.ck` tie-break — so DI runs with an empty config, and the mock
+/// pre-bindings supply those ops' op→fn decisions ahead of any provider search.
+fn resolve_test_dispatch(
+    entry: &floor_ir::Body,
+    user_fns: &[LoweredUserFn<'_>],
+    analysis: &ClosureAnalysis,
+    mock_bindings: &std::collections::HashMap<ck_hir::OpId, ck_hir::FnId>,
+    interner: &Interner,
+    label: &str,
+) -> Result<OpDispatch, CompileError> {
+    let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + 1);
+    bodies.push(entry);
+    bodies.extend(user_fns.iter().map(|u| &u.body));
+    let (dispatch, diags) = crate::dispatch::build_op_dispatch(
+        &bodies,
+        &analysis.providers,
+        &crate::config::EnvConfig::default(),
+        interner,
+        analysis.asserts,
+        mock_bindings,
+    );
+    if !diags.is_empty() {
+        return Err(CompileError::FrontEnd(super::render_all(&diags, label)));
+    }
+    Ok(dispatch)
 }

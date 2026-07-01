@@ -516,6 +516,10 @@ const RUNTIME_TESTED: &[&str] = &[
     // `string_eq_run::string_equality_passes_and_fails_under_ckc_test` — the P2.5 gate
     // (`String == String` byte comparison: passing literal/concat + a failing direction).
     "string_eq",
+    // `mock_dispatch_run::effect_op_dispatches_to_bundled_mock_under_ckc_test` — the
+    // E2 gate (a `test fn`'s effect-parameter op routes to the bundled `test { }`
+    // mock, proven by the mock's soft assert firing via `ckc test`).
+    "mock_dispatch",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

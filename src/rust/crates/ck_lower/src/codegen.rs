@@ -664,8 +664,11 @@ pub(super) fn emit_effect(
             {
                 return result;
             }
-            if let ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) =
-                inputs.body.expr(*callee).kind
+            // Both a direct user-fn call (`Resolution::Item`) and an interface op
+            // the driver dispatched to a *user* fn — a bundled `test { }` mock
+            // (E2) — route to the user-call path. An interface op dispatched to a
+            // provider intrinsic instead falls through to `emit_intrinsic_call`.
+            if let Some(fn_id) = user_fn_callee(inputs, *callee)
                 && inputs.user_fns.contains_key(&fn_id)
             {
                 return user_fn::emit_user_call(fb, module, inputs, locals, fn_id, args);
@@ -673,6 +676,21 @@ pub(super) fn emit_effect(
             emit_intrinsic_call(fb, module, inputs, locals, *callee, args)
         }
         _ => Err(CodegenError::Unsupported(node.span)),
+    }
+}
+
+/// The [`FnId`] a `callee` reference denotes as a *user-defined* function, if
+/// any: a direct `Resolution::Item(Fn)` names it, and a `Resolution::Op` that
+/// the driver's dispatch bound to a fn yields that fn (a bundled `test { }` mock
+/// under E2). Returns `None` for a callee that is neither — the caller then only
+/// treats it as a user call when the `FnId` is actually one of the emitted user
+/// fns (a provider intrinsic dispatch is not, so it falls through to the
+/// intrinsic path).
+fn user_fn_callee(inputs: &UnitMainBody<'_>, callee: ExprId) -> Option<FnId> {
+    match inputs.body.expr(callee).kind {
+        ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) => Some(fn_id),
+        ExprKind::Ref(Resolution::Op(op_id)) => inputs.dispatch.lookup(op_id),
+        _ => None,
     }
 }
 

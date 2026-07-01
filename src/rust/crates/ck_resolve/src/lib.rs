@@ -65,6 +65,7 @@ mod provider;
 pub use provider::{ProjectProviders, ProviderEntry, ProviderTable, collect_project_providers};
 
 mod test_blocks;
+pub use test_blocks::resolve_effect_mock_op_bodies;
 
 use ck_diag::Diagnostic;
 use ck_hir::{

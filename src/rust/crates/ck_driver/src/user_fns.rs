@@ -28,13 +28,18 @@ use crate::compile::CompileError;
 /// One user function discovered as a (transitive) callee of the entry body,
 /// lowered to Floor IR and paired with its manifest parameter types. Owns its
 /// Floor IR body; the codegen [`ck_lower::codegen::UserFn`] borrows from it.
-pub(crate) struct LoweredUserFn {
+pub(crate) struct LoweredUserFn<'a> {
     /// The resolved handle of the function declaration.
     pub fn_id: FnId,
     /// The lowered Floor IR of the function's body block.
     pub body: floor_ir::Body,
     /// The parameter types, in declaration order (read off the signature).
     pub params: Vec<Ty>,
+    /// The source text this fn's body spans index into. Threaded per-fn (not
+    /// shared across a whole module) so a callee lowered from a *different* file
+    /// than the entry — an effect's bundled mock op (E2) — still recovers its
+    /// literal values from the correct source.
+    pub src: &'a str,
 }
 
 /// The inputs the walk needs beyond the entry body: the entry module's CST,
@@ -42,9 +47,12 @@ pub(crate) struct LoweredUserFn {
 /// here, not re-resolved), the intrinsic table (to tell a floor leaf from a user
 /// callee), and the lifted signatures (for manifest parameter types). Grouped so
 /// [`collect_user_fns`] keeps a readable parameter list.
-pub(crate) struct DiscoveryCx<'a> {
+pub(crate) struct DiscoveryCx<'src, 'a> {
     pub tree: &'a SyntaxNode,
-    pub src: &'a str,
+    /// The entry file's source. Carries its own lifetime (`'src`) because each
+    /// [`LoweredUserFn`] borrows it for the whole compile, outliving the
+    /// short-lived borrows (`signatures`, `resolved`) of the discovery walk.
+    pub src: &'src str,
     pub scope: &'a ModuleScope,
     pub resolved: &'a ResolvedModule,
     pub intrinsics: &'a IntrinsicTargets,
@@ -61,8 +69,8 @@ pub(crate) struct DiscoveryCx<'a> {
 /// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
 /// (propagated from [`collect_user_fns`]).
 #[allow(clippy::too_many_arguments)] // irreducible S1 inputs: the file, its module + scope + resolved bodies, the link table (for signatures), the intrinsic table, the entry body, and the interner.
-pub(crate) fn discover_main_user_fns(
-    f: &LoadedFile,
+pub(crate) fn discover_main_user_fns<'a>(
+    f: &'a LoadedFile,
     module_id: ModuleId,
     scope: &ModuleScope,
     resolved: &ResolvedModule,
@@ -70,7 +78,7 @@ pub(crate) fn discover_main_user_fns(
     intrinsics: &IntrinsicTargets,
     floor: &floor_ir::Body,
     interner: &mut Interner,
-) -> Result<Vec<LoweredUserFn>, CompileError> {
+) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let signatures = lift_signatures(
         std::iter::once(ParsedModule {
             tree: &f.tree,
@@ -97,11 +105,11 @@ pub(crate) fn discover_main_user_fns(
 /// # Errors
 /// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
 /// (outside this slice's frame — value-returning user fns land later).
-pub(crate) fn collect_user_fns(
+pub(crate) fn collect_user_fns<'src>(
     entry_body: &floor_ir::Body,
-    cx: &DiscoveryCx<'_>,
+    cx: &DiscoveryCx<'src, '_>,
     interner: &mut Interner,
-) -> Result<Vec<LoweredUserFn>, CompileError> {
+) -> Result<Vec<LoweredUserFn<'src>>, CompileError> {
     let decls = fn_decls_by_id(cx.tree, cx.src, cx.scope, interner);
 
     let mut visited: HashSet<FnId> = HashSet::new();
@@ -144,6 +152,7 @@ pub(crate) fn collect_user_fns(
             fn_id,
             body,
             params,
+            src: cx.src,
         });
     }
 

@@ -158,6 +158,41 @@ pub(crate) fn resolve_actor_test_block(
     }
 }
 
+/// Resolve just an effect mock's **operation-fn bodies** — the resolution half
+/// of the driver's E2 test-mock dispatch. Returns one [`ResolvedBody`] per
+/// [`TestBlock::op_fns`], in that iterator's source order, so the driver can
+/// pair each with its `FnDecl` and lower it as the mock implementation an
+/// interface op dispatches to inside a test.
+///
+/// State fields and `seed fn`s participate in the shared per-test-block item
+/// scope (so an op body may name a sibling), but their bodies are **not**
+/// returned — E2 dispatches only the op fns (mock-owned state is E3, mutation
+/// E4). This is the same per-op resolution [`resolve_effect_test_block`] runs
+/// (item scope threaded above the body), narrowed to the op fns and returning
+/// them to the caller rather than appending into a mixed arena. Any E0305
+/// duplicate-member diagnostic is appended to `diagnostics`; the front-end gate
+/// already surfaced it, so the driver treats a non-empty set as a compile error.
+#[must_use]
+pub fn resolve_effect_mock_op_bodies(
+    block: TestBlock<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    modules: &ProjectModuleTable,
+    effects: &ProjectEffectTable,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<ResolvedBody> {
+    let item_scope = collect_test_block_items(block, src, interner, diagnostics);
+    let mut bodies = Vec::new();
+    for op in block.op_fns() {
+        let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
+        resolver.push_outer_bindings(&item_scope);
+        resolve_fn(&mut resolver, op);
+        bodies.push(resolver.finish(diagnostics));
+    }
+    bodies
+}
+
 /// Walk a test block's members, intern every member name, and report
 /// **E0305** for any same-block duplicate. Returns the unique items in source
 /// order; on a duplicate, the *first* binding is kept (mirroring N3's
