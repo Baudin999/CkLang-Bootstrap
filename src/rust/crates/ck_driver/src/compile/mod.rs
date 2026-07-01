@@ -38,6 +38,7 @@ use ck_types::{
     build_trait_methods, check_field_rules, check_fn_body, lift_signatures,
 };
 
+mod fn_main;
 mod maps;
 mod mock;
 mod test_compile;
@@ -507,107 +508,22 @@ fn emit_app_fn_main(
         &mut interner,
     )?;
 
-    for f in loaded.module_files() {
-        if !f.path.starts_with(app_root) {
-            continue;
-        }
-        if let Some(emitted) = try_emit_fn_main(
-            f,
-            &analysis.linked,
-            &analysis.effects,
-            &analysis.intrinsics,
-            &analysis.providers,
-            &env_config,
-            &mut interner,
-            analysis.asserts,
-        )? {
-            return Ok(emitted);
-        }
+    // `try_emit_fn_main` borrows the whole loaded closure (for cross-module
+    // provider lowering, FS3), so find the app-owned `fn main` file first, then
+    // emit with the closure in hand.
+    let entry = loaded
+        .module_files()
+        .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some());
+    if let Some(f) = entry
+        && let Some(emitted) =
+            fn_main::try_emit_fn_main(f, loaded, &analysis, &env_config, &mut interner)?
+    {
+        return Ok(emitted);
     }
     Err(CompileError::NoMain(format!(
         "ckc: no `actor` or `fn main` declared in the app at `{}` to run",
         app_root.display()
     )))
-}
-
-/// Try to emit `f`'s `fn main` (if it declares one) as the run entry. `Ok(None)`
-/// means this file has no `fn main` to run (the caller tries the next file);
-/// `Ok(Some(bytes))` is the emitted object; `Err` is a real failure (an
-/// un-bodied `main`, or a codegen error) the caller surfaces.
-#[allow(clippy::too_many_arguments)] // irreducible: the closure file, the link + effect tables, the two DI maps, the env config, interner, and the ambient asserts.
-fn try_emit_fn_main(
-    f: &LoadedFile,
-    linked: &LinkedProject,
-    effects: &ProjectEffectTable,
-    intrinsics: &ck_lower::codegen::IntrinsicTargets,
-    providers: &ProviderTable,
-    config: &EnvConfig,
-    interner: &mut Interner,
-    asserts: AssertOps,
-) -> Result<Option<(Vec<u8>, LinkMode)>, CompileError> {
-    let Some(fn_decl) = find_fn_main(&f.tree, &f.src) else {
-        return Ok(None);
-    };
-    let Some(module_id) = f
-        .module_name()
-        .and_then(|name| linked.modules.module(interner.intern(name)))
-    else {
-        return Ok(None);
-    };
-    let Some(scope) = linked.modules.scope(module_id) else {
-        return Ok(None);
-    };
-    let main_sym = interner.intern("main");
-    let Some(ItemRef::Fn(fn_id)) = scope.lookup(main_sym).map(|e| e.item) else {
-        return Ok(None);
-    };
-    let resolved =
-        resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
-    let body_idx = *resolved
-        .bodies_by_fn
-        .get(&fn_id)
-        .ok_or_else(|| CompileError::NoMain("ckc: `main` has no resolved body".to_owned()))?;
-    let body_node = fn_decl
-        .body()
-        .ok_or_else(|| CompileError::NoMain("ckc: `main` has no body".to_owned()))?;
-    let hir = lower_body(body_node, &resolved.bodies[body_idx], &f.src, interner);
-    // Codegen reads only spans + resolutions for this slice (literal bytes,
-    // intrinsic identity), so the floor type side-table is empty here; the
-    // whole-closure type-check is not run (the injected stdlib carries trapped
-    // type-stage gaps, so type-checking it would not be clean).
-    let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
-
-    // Freestanding staging (`stdlib.md` §8): a `fn main` whose body needs no `ck_rt`
-    // floor — empty (FS1) or syscall-leaf calls with literal args (FS2) — links no-libc.
-    if ck_lower::codegen::fn_main_is_freestanding(&floor, intrinsics) {
-        let bytes = ck_lower::codegen::emit_fn_main_object_freestanding(&floor, &f.src, intrinsics)
-            .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))?;
-        return Ok(Some((bytes, LinkMode::Freestanding)));
-    }
-
-    // S1: discover + lower the transitive user-fn callees `main` reaches.
-    let user_fns = crate::user_fns::discover_main_user_fns(
-        f, module_id, scope, &resolved, linked, intrinsics, &floor, interner,
-    )?;
-    let user_fn_refs = user_fn_refs(&user_fns);
-    // Compile-time DI over `main` AND every user-fn body (an interface op may be
-    // called inside a callee). A 0 / 2+ provider count is a resolution error.
-    let label = f.path.display().to_string();
-    let dispatch = resolve_dispatch(
-        &floor, &user_fns, providers, config, interner, &label, asserts,
-    )?;
-    let variants = build_variant_tags(interner);
-    ck_lower::codegen::emit_fn_main_object(
-        &floor,
-        &f.src,
-        intrinsics,
-        &dispatch,
-        &user_fn_refs,
-        asserts,
-        &variants,
-    )
-    .map(|bytes| Some((bytes, LinkMode::LibcFloor)))
-    .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
 /// The first `fn main` declaration in `tree`, in source order, if any. Mirrors

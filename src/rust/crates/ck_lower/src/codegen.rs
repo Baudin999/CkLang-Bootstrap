@@ -37,6 +37,7 @@ use ck_span::Span;
 use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
 
 mod assert;
+mod call;
 mod concat;
 mod freestanding;
 mod list;
@@ -725,7 +726,7 @@ pub(super) fn emit_effect(
             {
                 return user_fn::emit_user_call(fb, module, inputs, locals, fn_id, args);
             }
-            emit_intrinsic_call(fb, module, inputs, locals, *callee, args)
+            call::emit_intrinsic_call(fb, module, inputs, locals, *callee, args)
         }
         // A mock-state list mutation evaluated for effect (E4): `xs.append(e);`
         // / `xs.clear();` in a mock op or seed body. It yields no value — the
@@ -748,62 +749,4 @@ fn user_fn_callee(inputs: &UnitMainBody<'_>, callee: ExprId) -> Option<FnId> {
         ExprKind::Ref(Resolution::Op(op_id)) => inputs.dispatch.lookup(op_id),
         _ => None,
     }
-}
-
-/// Lower a call to a floor-intrinsic fn: resolve the callee to a concrete
-/// intrinsic `FnId`, map its `(module, op)` to a floor symbol, lower the
-/// arguments to a flat value list, import the floor symbol with a signature read
-/// off those argument values, and emit the call. The call's intrinsic-ness comes
-/// entirely from the callee's registered identity — never from the call site.
-///
-/// The callee is resolved to its `FnId` two ways, converging on the same target
-/// map: a **concrete** provider call ([`Resolution::Item`]`(`[`ItemRef::Fn`]`)`,
-/// e.g. `StdoutLog::info`) names the `fn` directly; an **interface** call
-/// ([`Resolution::Op`], e.g. `Log::info`) is folded through the driver's
-/// compile-time `OpDispatch` to the provider `fn` the tree-search bound it to.
-/// From the resolved `FnId` on, both forms share one path.
-fn emit_intrinsic_call(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &LocalSlots,
-    callee: ExprId,
-    args: &[ExprId],
-) -> Result<(), CodegenError> {
-    let callee_node = inputs.body.expr(callee);
-    let fn_id = match callee_node.kind {
-        // Concrete provider call: the `fn` is named directly.
-        ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) => fn_id,
-        // Interface call: the driver's compile-time dispatch picked the provider
-        // `fn` for this op (sole impl). A missing entry means the driver did not
-        // bind it (0 / 2+ providers) — that is a resolution error it already
-        // raised, so reaching codegen unbound is a defensive `Unsupported`.
-        ExprKind::Ref(Resolution::Op(op_id)) => inputs
-            .dispatch
-            .lookup(op_id)
-            .ok_or(CodegenError::Unsupported(callee_node.span))?,
-        _ => return Err(CodegenError::Unsupported(callee_node.span)),
-    };
-    let (module_name, op) = inputs
-        .intrinsics
-        .lookup(fn_id)
-        .ok_or(CodegenError::Unsupported(callee_node.span))?;
-    let symbol = resolution::intrinsic_target(module_name, op)
-        .ok_or(CodegenError::Unsupported(callee_node.span))?;
-
-    let mut arg_vals = Vec::new();
-    for &arg in args {
-        emit_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
-    }
-    let mut sig = module.make_signature();
-    for &value in &arg_vals {
-        sig.params
-            .push(AbiParam::new(fb.func.dfg.value_type(value)));
-    }
-    let func_id = module
-        .declare_function(symbol, Linkage::Import, &sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let func_ref = module.declare_func_in_func(func_id, fb.func);
-    fb.ins().call(func_ref, &arg_vals);
-    Ok(())
 }

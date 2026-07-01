@@ -426,8 +426,27 @@ target lives in a closed compiler registry, never in source). Canonical:
   **live** `tests/corpus/stdlib`. Observed binary: `tests/corpus/freestanding_write`
   prints `ck writes\n`, exits 0, **9000 bytes**, empty NEEDED, `nm -u` empty, no
   libc/`ck_rt` symbols. Gate `ck_driver/tests/freestanding_write_run.rs`. Still
-  static-literal-only (runtime `String` construction waits for the arena, FS5;
-  the CkLang `StdoutLog` provider is FS3).
+  static-literal-only (runtime `String` construction waits for the arena, FS5).
+- **Freestanding `Log::info` via a real CkLang provider (FS3, 2026-07-01):** ✅
+  `fn main() -> Unit effect Log { Log::info("Hello, world") }` now runs
+  **freestanding** — no libc, no `ck_rt`. `Log::info` dispatches to its sole
+  provider `StdoutLog::info`, whose body is now **real CkLang** (`Sys::write(1,
+  msg)`, the raw message) instead of `= intrinsic`, bottoming out in one
+  compiler-emitted `write`(1) syscall. **Thin fork held:** the syscall-leaf emit
+  moved into the shared intrinsic-call site (`ck_lower::codegen::call`), and the
+  freestanding entry reuses `user_fn::emit_user_fns` + `emit_effect` — the only
+  freestanding-specific code is the `ck_entry` wrapper + the `-nostdlib` link. The
+  driver lowers each dispatched CkLang provider fn cross-module as a user fn
+  (`compile/fn_main.rs`); the `LinkMode` predicate is now durable ("freestanding
+  iff every reachable intrinsic leaf is a syscall leaf, none a `ck_rt` symbol").
+  **Promoted `Log.ck`/`Log.ckh` + the rewritten `StdoutLog.ck` into the live
+  `tests/corpus/stdlib`** (they also stay, `= intrinsic`, in `stdlib_old` for the
+  libc apps during the two-link-mode transition). Observed binary:
+  `tests/corpus/freestanding_log` prints `Hello, world`, exits 0, **9040 bytes**,
+  empty NEEDED, `nm -u` empty, no libc/`ck_rt` symbols (symbols: `ck_entry`,
+  `ck_syscall`, `ck_user_fn_2` = `StdoutLog::info`). Gate
+  `ck_driver/tests/freestanding_log_run.rs`. The formatted `[INFO] ` level prefix
+  (needs `String::concat`) rides the operators arc, not this cascade.
 - **Binary size:** ✅ **strip landed** + ✅ **freestanding `fn main` (FS1).** The
   libc `cc` link passes `-s` (`ck_driver/src/link.rs`), stripping the symbol
   table + DWARF at link time — the emitted `helloWorld` (actor/libc) binary

@@ -137,6 +137,20 @@ impl OpDispatch {
     pub(super) fn lookup(&self, op: OpId) -> Option<FnId> {
         self.by_op.get(&op).copied()
     }
+
+    /// The distinct provider [`FnId`]s this dispatch binds any op to, ascending.
+    /// The driver reads these to lower each **CkLang** provider fn (e.g.
+    /// `StdoutLog::info`) as a user fn (FS3): an interface op that dispatches to a
+    /// provider whose body is real CkLang over a syscall leaf must be emitted like
+    /// any user fn, not routed to a floor symbol. Providers that are still
+    /// `= intrinsic` are filtered by the driver against [`IntrinsicTargets`].
+    #[must_use]
+    pub fn provider_fns(&self) -> Vec<FnId> {
+        let mut fns: Vec<FnId> = self.by_op.values().copied().collect();
+        fns.sort_unstable_by_key(|f| f.0);
+        fns.dedup();
+        fns
+    }
 }
 
 /// The built-in ambient `Assert` soft-op [`OpId`]s codegen special-cases. Unlike

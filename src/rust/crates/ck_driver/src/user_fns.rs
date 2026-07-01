@@ -167,7 +167,9 @@ pub(crate) fn collect_user_fns<'src>(
 /// The non-intrinsic `fn` callees a body references: every `Ref` to an
 /// [`ItemRef::Fn`] that is **not** a registered floor intrinsic. Interface ops
 /// (`Resolution::Op`) and intrinsic leaves are excluded — they are not user fns.
-fn user_callees(body: &floor_ir::Body, intrinsics: &IntrinsicTargets) -> Vec<FnId> {
+/// `pub(crate)` so the driver's cross-module provider lowering (FS3) can walk a
+/// dispatched provider fn's transitive `Item(Fn)` callees the same way.
+pub(crate) fn user_callees(body: &floor_ir::Body, intrinsics: &IntrinsicTargets) -> Vec<FnId> {
     body.iter()
         .filter_map(|e| match e.kind {
             ExprKind::Ref(Resolution::Item(ItemRef::Fn(id))) if !intrinsics.contains(id) => {
@@ -180,8 +182,10 @@ fn user_callees(body: &floor_ir::Body, intrinsics: &IntrinsicTargets) -> Vec<FnI
 
 /// Map every top-level `fn` in `tree` to its declaration, keyed by the [`FnId`]
 /// its name resolves to in `scope`. Mirrors `ck_resolve`'s per-decl `FnId`
-/// lookup; a nameless or non-`Fn`-resolving decl is skipped.
-fn fn_decls_by_id<'a>(
+/// lookup; a nameless or non-`Fn`-resolving decl is skipped. `pub(crate)` so the
+/// driver's cross-module provider lowering (FS3) can locate a dispatched provider
+/// fn's declaration by its `FnId` in any closure module.
+pub(crate) fn fn_decls_by_id<'a>(
     tree: &'a SyntaxNode,
     src: &str,
     scope: &ModuleScope,

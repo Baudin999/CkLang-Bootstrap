@@ -275,12 +275,24 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
 ///   the live `stdlib/` only (FS2). `freestanding_main` is intentionally NOT
 ///   here — its empty body references no live-only unit, so it reconciles clean
 ///   under `stdlib_old` unchanged.
-const LIVE_STDLIB_APPS: &[&str] = &["freestanding_write"];
+/// - `freestanding_log`: `Log::info` dispatches to the **CkLang** `StdoutLog`
+///   provider that lives in `stdlib/` (its `Sys::write`-bodied form, FS3), so it
+///   reconciles against the live set the freestanding run resolves.
+const LIVE_STDLIB_APPS: &[&str] = &["freestanding_write", "freestanding_log"];
 
 /// The stdlib dir name a corpus app reconciles against: the live `stdlib` for a
 /// freestanding app ([`LIVE_STDLIB_APPS`]), else the transitional `stdlib_old`.
+///
+/// A **stdlib dir itself** reconciles as its OWN closure (app == `stdlib_root`, no
+/// injection): it IS the stdlib, so injecting another would duplicate every module
+/// (E0602) and effect (E0501). `stdlib_old` already lands here via the default; the
+/// **live `stdlib`** must too, now that FS3 promoted `Log`/`StdoutLog` into it —
+/// those units live (in different forms) in BOTH dirs during the two-link-mode
+/// transition (`stdlib.md` §8: the libc apps need the `= intrinsic` `StdoutLog`
+/// from `stdlib_old`; the freestanding fixture needs the CkLang one here), so
+/// injecting `stdlib_old` into `stdlib` would collide on them.
 fn stdlib_for(app: &str) -> &'static str {
-    if LIVE_STDLIB_APPS.contains(&app) {
+    if app == "stdlib" || LIVE_STDLIB_APPS.contains(&app) {
         "stdlib"
     } else {
         "stdlib_old"
@@ -577,6 +589,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // prints those exact bytes via a compiler-emitted `write`(1) syscall, links
     // freestanding (empty NEEDED, no undefined/libc/`ck_rt` symbols, low KB), exit 0.
     "freestanding_write",
+    // `freestanding_log_run::fn_main_logs_via_cklang_provider_freestanding_and_exits_zero`
+    // — the FS3 gate (`stdlib.md` §8, the payoff): `fn main` calling
+    // `Log::info("Hello, world")` dispatches to the real CkLang `StdoutLog`
+    // provider (`Sys::write(1, msg)`), prints those exact bytes via one
+    // compiler-emitted `write`(1) syscall, links freestanding (empty NEEDED, no
+    // undefined/libc/`ck_rt` symbols, low KB), exit 0.
+    "freestanding_log",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
