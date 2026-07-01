@@ -69,6 +69,14 @@ impl PayloadTypeTable {
     pub fn is_empty(&self) -> bool {
         self.positional.is_empty()
     }
+
+    /// Insert one variant's positional payload types directly. Test-only: the
+    /// `arena_size` adapter tests populate a table without a full CST/resolve
+    /// pass (the real builder is [`build_payload_types`]).
+    #[cfg(test)]
+    pub(crate) fn insert_for_test(&mut self, variant: TypeId, tys: Vec<Ty>) {
+        self.positional.insert(variant, tys);
+    }
 }
 
 /// Lift every `data` variant's positional payload types into a

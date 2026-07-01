@@ -67,6 +67,12 @@ pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
 
 mod driver;
 pub use driver::{ModuleTypecheck, type_check_module};
+
+mod arena_size;
+pub use arena_size::{
+    ArenaSize, CallStack, InternerLayout, Mailbox, TypeLayout, TypeSize, UnboundedComponent,
+    UnboundedReason, arena_size, frame_size, scalar_width, type_size,
+};
 pub use field_defaults::check_field_defaults;
 
 /// A generic type parameter awaiting instantiation — the `T` in `List<T>`

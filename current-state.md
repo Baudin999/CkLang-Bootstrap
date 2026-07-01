@@ -578,11 +578,26 @@ target lives in a closed compiler registry, never in source). Canonical:
 - **Arena substrate (slice M-start):** ✅ **single-actor arena-reclaim
   observability landed** — a real per-actor bump arena (`ck_rt::arena`),
   wholesale reclaim on despawn, and the `ArenaHighWater` / `ArenaReclaimed` meta
-  events (greeter's observed peak: 9 bytes). *Still open:* compiler-computed
-  arena **sizing** from reachable bounded types (rest of full M1); the
-  **two-actor / `send`** no-leak case + what crosses arena boundaries (R8 / M4);
-  the state-region / call-stack split (M2); OOM upcall on bound-exceed (R11); and
-  giving the bare `fn main` path an arena (still on the host-alloc fallback).
+  events (greeter's observed peak: 9 bytes). ✅ **compile-time arena-size
+  CALCULATION landed (FS5.0, 2026-07-01)** — `ck_types::arena_size` statically
+  computes a type's / actor's bounded footprint from the interner type tables
+  (record = Σ fields, variant/`data` = max cases + tag, `List<T,N>` = handle +
+  N×stride, scalars fixed, widths reconciled with
+  `ck_lower::codegen::record::value_width`), with function-frame sizing (Σ locals)
+  and the state region; recursion-depth (default 1) and mailbox (default 0) are
+  named factors FS5.1 fills. **Honesty rule enforced**: an unbounded type (bare
+  `String`, `List<T>` sans `N`, `Unknown`/generic/opaque/named-payload-variant/
+  recursive) is reported as an unbounded component, **never a fabricated number**.
+  77 exhaustive unit tests. **Reconcile invariant** (not yet exercised
+  end-to-end): calculated `bounded_bytes ≥` runtime `ArenaHighWater` for a
+  *fully-bounded* actor — greeter/helloWorld use bare `String` (growable interim)
+  so they report unbounded components and are **not clean validation targets
+  until `String<N>` lands**. *Still open:* FS5.1 (declared recursion-depth,
+  `send`/`Mailbox<Msg,N>`, closure/free-var capture, deepest-chain call-graph
+  traversal, per-actor assembly wiring + `--mem`); the **two-actor / `send`**
+  no-leak case + what crosses arena boundaries (R8 / M4); OOM upcall on
+  bound-exceed (R11); and giving the bare `fn main` path an arena (still on the
+  host-alloc fallback).
 - **DoD bookkeeping still open:** retire `tests/corpus/helloWorld/trap.md` (its
   retirement condition is now met) and replace its retention rationale with a
   formal runtime `#[test]` asserting the lifecycle + the `hello, world` line.

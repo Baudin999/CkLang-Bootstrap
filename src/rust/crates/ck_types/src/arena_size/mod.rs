@@ -1,0 +1,633 @@
+//! FS5.0 — compile-time per-actor arena-size **calculation** (the composition
+//! core + function-frame sizing).
+//!
+//! The compiler computes each actor's required arena size ahead of time from its
+//! reachable **bounded** types, per the locked model in
+//! `docs/impl/memory-model/arenas.md` (§"Arena size is computed by the compiler",
+//! §"Three nested bounded regions"). FS5's `--mem` flag (a *later* slice) surfaces
+//! this and validates it against the runtime-measured `ArenaHighWater`; this slice
+//! only lands the reusable, correctness-critical calculation.
+//!
+//! # The composition rules (LOCKED — implemented here, not redesigned)
+//!
+//! Bounds compose recursively:
+//!
+//! - a **record**'s size is the **Σ** of its fields' sizes;
+//! - a **variant / `data`**'s size is the **max** of its cases' sizes **+ one tag
+//!   word** (max, never sum — the cases share one region);
+//! - a **bounded `List<T, N>`** is a buffer handle **+ `N × stride(T)`**;
+//! - **scalars** are fixed widths (see [`scalar_width`]).
+//!
+//! # Width reconciliation with codegen
+//!
+//! The scalar widths agree with `ck_lower::codegen::record::value_width` /
+//! `FieldRepr` (the static-frame writer): `Int` is one `i64` word (8), a `String`
+//! value is the `(ptr, len)` pair (16), a bare variant is its discriminant tag
+//! word (8), and a `List` field is a buffer-pointer word (8). Codegen's
+//! `value_width` measures the **inline frame slot**; this calculation measures the
+//! **total arena footprint**, so for a `List<T, N>` it *adds* the `N × stride(T)`
+//! element buffer that codegen `ck_rt_alloc`s out of line — the two agree on the
+//! 8-byte inline handle and differ only by that out-of-line buffer, by design.
+//! Sub-word primitives (`Bool` = 1, `U16` = 2, `I32` / `Char` = 4) are their
+//! natural byte widths; codegen does not yet lay these out, and when it does the
+//! inter-field alignment must be reconciled (a ratchet point — see
+//! [`scalar_width`]). No inter-field padding is modelled today because every
+//! codegen-supported field width is an 8-byte multiple, so contiguous == aligned.
+//!
+//! # Honesty over a number
+//!
+//! A type with **no static bound** — a bare `String` (unbounded content), a
+//! `List<T>` without an `N`, an unresolved / generic / opaque type — has **no
+//! calculable size**. It is **never** given a fabricated number: the result
+//! separates the [`TypeSize::bounded_bytes`] (the fixed frame part that *is*
+//! known) from a list of [`UnboundedComponent`]s naming exactly what is not
+//! bounded and why. An actor using a bare `String` reports its bounded part **and**
+//! an `unbounded: <field>: String` entry.
+//!
+//! # Region model + FS5.1 seams
+//!
+//! [`arena_size`] assembles `state region + call stack + mailbox`. This slice
+//! (FS5.0) computes the **state region** (Σ of the actor's state-field sizes) and
+//! the **call-stack frame bytes** (Σ of a reachable non-recursive call chain's
+//! frame sizes; a frame is Σ of its locals). The remaining factors are exposed as
+//! **named, documented fields** so FS5.1 fills them without reshaping the API:
+//!
+//! - [`CallStack::recursion_depth`] defaults to `1` (no recursion is declared in
+//!   the current front-end); FS5.1 fills a declared depth bound. The stack region
+//!   is `frame_bytes × recursion_depth`.
+//! - [`Mailbox::max_messages`] / [`Mailbox::message_size`] default to `0` (the
+//!   current front-end has no `send`); FS5.1 fills them from `Mailbox<Msg, N>`.
+//!   The mailbox region is `max_messages × message_size`.
+//!
+//! FS5.1 also owns free-variable / closure-capture sizing and the *deepest*-chain
+//! call-graph traversal (FS5.0 sums the chain the caller supplies).
+
+use ck_hir::{Interner, TypeId};
+
+use crate::{ConstValue, Primitive, Ty};
+use crate::{FieldTypeTable, PayloadTypeTable};
+
+#[cfg(test)]
+mod tests;
+
+/// One machine word — an `i64` or a pointer (`Int`, a variant tag, a list buffer
+/// handle). Matches `ck_lower::codegen::record`'s 8-byte field words.
+const WORD: u64 = 8;
+
+/// A `String` **value**'s width: the `(ptr, len)` pair (two pointer-width words).
+/// The pointed-to characters are *not* counted here — an un-bounded `String`
+/// reports an [`UnboundedComponent`] for its content instead.
+const STRING_BYTES: u64 = 16;
+
+/// A tagged union's / variant's discriminant word (the "+ tag" in
+/// `max(cases) + tag`). One `i64`, matching `FieldRepr::Variant`.
+const TAG_BYTES: u64 = WORD;
+
+/// A `List` field's inline buffer-pointer handle (`FieldRepr::ListPtr`). The
+/// element buffer (`N × stride`) is added on top for the arena footprint.
+const LIST_HANDLE_BYTES: u64 = WORD;
+
+/// The fixed byte width of a scalar [`Primitive`].
+///
+/// `Int` / `I64` / `F64` are one 8-byte word (reconciled with codegen, which lays
+/// `Int` out as an `i64`); `I32` / `Char` are 4; `U16` is 2; `Bool` is 1. The
+/// sub-word widths are the natural machine widths — codegen does not yet emit
+/// these field kinds, so when it does the inter-field **alignment** must be
+/// reconciled here (today every codegen-emitted field is an 8-byte multiple, so
+/// no padding is modelled).
+#[must_use]
+pub const fn scalar_width(p: Primitive) -> u64 {
+    match p {
+        Primitive::Int | Primitive::I64 | Primitive::F64 => 8,
+        Primitive::I32 | Primitive::Char => 4,
+        Primitive::U16 => 2,
+        Primitive::Bool => 1,
+    }
+}
+
+/// Why a component of a type has no calculable size (the honesty record).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnboundedReason {
+    /// A bare `String`: the `(ptr, len)` handle is fixed, but the character
+    /// content is unbounded.
+    StringContent,
+    /// A `List<T>` written without a static `N` bound.
+    ListWithoutBound,
+    /// A `data` variant with a **named** payload (`Auth { reason, attempts }`):
+    /// the front-end does not yet collect named-payload field types, so the
+    /// variant is not sizable. FS-follow-up seam — reported, never guessed.
+    NamedPayloadVariant,
+    /// An unresolved / fail-soft (`Ty::Unknown`) type — cannot be sized.
+    UnknownType,
+    /// An un-instantiated generic parameter (`Ty::Var`). A monomorphized use
+    /// site resolves it; at the type level it has no size.
+    GenericParam,
+    /// An opaque value with no static layout: a function value (`Fn`) or the
+    /// `Error` existential (any composing type).
+    Opaque,
+    /// A recursive type with no declared depth bound (a record that reaches
+    /// itself through its fields). Sizing would not terminate; FS5.1 owns
+    /// declared recursion-depth bounds.
+    Recursive,
+}
+
+/// One component of a type that has no calculable size, with the path that
+/// reaches it (e.g. `"inner.name"`) and a human-readable type label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnboundedComponent {
+    /// The field / element path from the sized root to this component. Empty for
+    /// the root itself.
+    pub path: String,
+    /// A human-readable label for the unbounded type (e.g. `"String"`).
+    pub ty: String,
+    /// Why this component is unbounded.
+    pub reason: UnboundedReason,
+}
+
+/// The size of a single type: its bounded byte total plus every unbounded
+/// component reached under it. Bounded exactly when [`Self::is_bounded`].
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct TypeSize {
+    /// The fixed, statically-known byte total (the part that *is* calculable).
+    pub bounded_bytes: u64,
+    /// Every component with no static bound, in reach order. Empty ⇒ fully
+    /// bounded.
+    pub unbounded: Vec<UnboundedComponent>,
+}
+
+impl TypeSize {
+    /// A fully-bounded size of exactly `bytes`.
+    #[must_use]
+    fn bounded(bytes: u64) -> Self {
+        Self {
+            bounded_bytes: bytes,
+            unbounded: Vec::new(),
+        }
+    }
+
+    /// Whether this type is fully bounded (no unbounded components).
+    #[must_use]
+    pub fn is_bounded(&self) -> bool {
+        self.unbounded.is_empty()
+    }
+
+    /// Add another size into this one: sum the bounded bytes (saturating) and
+    /// take on its unbounded components.
+    fn combine(&mut self, other: TypeSize) {
+        self.bounded_bytes = self.bounded_bytes.saturating_add(other.bounded_bytes);
+        self.unbounded.extend(other.unbounded);
+    }
+}
+
+/// The call-stack region: the reachable call chain's frame bytes multiplied by
+/// the recursion-depth bound.
+///
+/// FS5.0 computes [`Self::frame_bytes`] (Σ of a reachable non-recursive chain's
+/// frame sizes) and leaves [`Self::recursion_depth`] at `1` (the current
+/// front-end declares no recursion). FS5.1 fills a declared depth bound; the
+/// region is [`Self::bytes`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallStack {
+    /// The summed frame bytes of the reachable call chain (one frame = Σ locals).
+    pub frame_bytes: u64,
+    /// The recursion-depth multiplier. `1` today (no declared recursion); FS5.1
+    /// fills a declared bound.
+    pub recursion_depth: u64,
+}
+
+impl CallStack {
+    /// The call-stack region's byte total: `frame_bytes × recursion_depth`.
+    #[must_use]
+    pub const fn bytes(&self) -> u64 {
+        self.frame_bytes.saturating_mul(self.recursion_depth)
+    }
+}
+
+/// The mailbox region: `max_messages × message_size`.
+///
+/// FS5.0 leaves both at `0` (the current front-end has no `send` and no
+/// `Mailbox<Msg, N>`); FS5.1 fills them. Exposed as named factors so that fill
+/// does not reshape [`ArenaSize`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mailbox {
+    /// The declared mailbox capacity (`N` in `Mailbox<Msg, N>`). `0` today.
+    pub max_messages: u64,
+    /// The size of one message value. `0` today.
+    pub message_size: u64,
+}
+
+impl Mailbox {
+    /// The mailbox region's byte total: `max_messages × message_size`.
+    #[must_use]
+    pub const fn bytes(&self) -> u64 {
+        self.max_messages.saturating_mul(self.message_size)
+    }
+}
+
+/// A per-actor arena size: `state region + call stack + mailbox`, with the
+/// bounded/unbounded split and every region a named factor.
+///
+/// `bounded_bytes()` is the sum of the three regions; `is_bounded()` is true only
+/// when no [`UnboundedComponent`] was found. The **reconcile invariant** (see
+/// `docs/impl/memory-model/arenas.md`): for a *fully-bounded* actor,
+/// `bounded_bytes() ≥` the runtime-measured `ArenaHighWater`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArenaSize {
+    /// The state region: Σ of the actor's persistent (state-field) sizes.
+    pub state_bytes: u64,
+    /// The call-stack region (frame × recursion depth).
+    pub call_stack: CallStack,
+    /// The mailbox region (max messages × message size).
+    pub mailbox: Mailbox,
+    /// Every unbounded component across all regions (path-prefixed by region).
+    pub unbounded: Vec<UnboundedComponent>,
+}
+
+impl ArenaSize {
+    /// The total bounded arena bytes: `state + call_stack + mailbox`.
+    #[must_use]
+    pub fn bounded_bytes(&self) -> u64 {
+        self.state_bytes
+            .saturating_add(self.call_stack.bytes())
+            .saturating_add(self.mailbox.bytes())
+    }
+
+    /// Whether the whole actor is fully bounded (no unbounded components).
+    #[must_use]
+    pub fn is_bounded(&self) -> bool {
+        self.unbounded.is_empty()
+    }
+}
+
+/// The type-layout facts the size calculation reads. Backed by the interner + the
+/// type-stage tables in [`InternerLayout`]; a hand-rolled implementation drives
+/// the exhaustive unit tests. Keeping the calculation behind this trait is what
+/// makes it exactly testable without building CST/interner state.
+pub trait TypeLayout {
+    /// Whether `id` is the built-in bounded `List` type.
+    fn is_list(&self, id: TypeId) -> bool;
+
+    /// The declared payload arity of a `data` variant (`Some(T)` ⇒ 1, `None` ⇒
+    /// 0, `Auth { a, b }` ⇒ 2), or `None` when `id` is not a variant.
+    fn variant_arity(&self, id: TypeId) -> Option<usize>;
+
+    /// The **positional** payload types of a variant, instantiated with `args`
+    /// (the variant nominal's type arguments). Length equals the arity for a
+    /// positional variant; empty for a payload-free or a named-payload variant.
+    fn variant_payload(&self, id: TypeId, args: &[Ty]) -> Vec<Ty>;
+
+    /// A record's fields as `(name, type)` in declaration order. Empty when `id`
+    /// is not a record or has no fields.
+    fn record_fields(&self, id: TypeId) -> Vec<(String, Ty)>;
+
+    /// A human-readable name for `id` (for unbounded-component labels).
+    fn type_name(&self, id: TypeId) -> String;
+}
+
+/// Compute the [`TypeSize`] of one type under `layout` (the composition core).
+#[must_use]
+pub fn type_size(ty: &Ty, layout: &impl TypeLayout) -> TypeSize {
+    let mut calc = Calc {
+        layout,
+        stack: Vec::new(),
+    };
+    calc.walk("", ty)
+}
+
+/// Compute a function **frame**'s size: Σ of its locals' sizes. A frame's slots
+/// are freed on return (`docs/impl/memory-model/arenas.md` — "return is the
+/// free"); this is the transient layout of one in-flight call.
+#[must_use]
+pub fn frame_size(locals: &[Ty], layout: &impl TypeLayout) -> TypeSize {
+    let mut out = TypeSize::default();
+    for (i, ty) in locals.iter().enumerate() {
+        let mut sub = type_size(ty, layout);
+        prefix_paths(&mut sub.unbounded, &i.to_string());
+        out.combine(sub);
+    }
+    out
+}
+
+/// Assemble a per-actor [`ArenaSize`] from the actor's `state_fields` and a
+/// reachable, non-recursive `call_chain` (each entry the locals of one frame,
+/// deepest-first — FS5.0 sums the supplied chain; FS5.1 owns finding the deepest
+/// chain in the call graph). `recursion_depth` is `1` and the mailbox is `0`
+/// today; both are named factors FS5.1 fills.
+#[must_use]
+pub fn arena_size(
+    state_fields: &[Ty],
+    call_chain: &[Vec<Ty>],
+    layout: &impl TypeLayout,
+) -> ArenaSize {
+    let mut unbounded = Vec::new();
+
+    let mut state_bytes = 0u64;
+    for (i, ty) in state_fields.iter().enumerate() {
+        let mut s = type_size(ty, layout);
+        state_bytes = state_bytes.saturating_add(s.bounded_bytes);
+        prefix_paths(&mut s.unbounded, &format!("state.{i}"));
+        unbounded.extend(s.unbounded);
+    }
+
+    let mut frame_bytes = 0u64;
+    for (i, frame) in call_chain.iter().enumerate() {
+        let mut f = frame_size(frame, layout);
+        frame_bytes = frame_bytes.saturating_add(f.bounded_bytes);
+        prefix_paths(&mut f.unbounded, &format!("stack.{i}"));
+        unbounded.extend(f.unbounded);
+    }
+
+    ArenaSize {
+        state_bytes,
+        call_stack: CallStack {
+            frame_bytes,
+            recursion_depth: 1,
+        },
+        mailbox: Mailbox {
+            max_messages: 0,
+            message_size: 0,
+        },
+        unbounded,
+    }
+}
+
+/// Prefix every component path with `prefix` (`"x"` + `"a.b"` ⇒ `"x.a.b"`; an
+/// empty child path becomes just `prefix`).
+fn prefix_paths(components: &mut [UnboundedComponent], prefix: &str) {
+    for c in components {
+        c.path = join_path(prefix, &c.path);
+    }
+}
+
+/// Join two path segments with `.`, dropping an empty side.
+fn join_path(head: &str, tail: &str) -> String {
+    match (head.is_empty(), tail.is_empty()) {
+        (true, _) => tail.to_owned(),
+        (_, true) => head.to_owned(),
+        _ => format!("{head}.{tail}"),
+    }
+}
+
+/// The recursive size walker. `stack` holds the nominal ids currently being
+/// expanded so a self-referential type is detected (and reported unbounded)
+/// rather than recursing forever.
+struct Calc<'a, L: TypeLayout> {
+    layout: &'a L,
+    stack: Vec<TypeId>,
+}
+
+impl<L: TypeLayout> Calc<'_, L> {
+    /// Size `ty`, tagging any unbounded component with `path`.
+    fn walk(&mut self, path: &str, ty: &Ty) -> TypeSize {
+        match ty {
+            Ty::Primitive(p) => TypeSize::bounded(scalar_width(*p)),
+            // A non-empty `String` value: fixed handle, unbounded content.
+            Ty::String => {
+                let mut s = TypeSize::bounded(STRING_BYTES);
+                s.unbounded
+                    .push(component(path, "String", UnboundedReason::StringContent));
+                s
+            }
+            // The empty string `""` is statically empty: the handle is fixed and
+            // the content is known-empty, so it is fully BOUNDED.
+            Ty::EmptyString => TypeSize::bounded(STRING_BYTES),
+            // Zero-size types: the one-value `Unit` and the uninhabited `Nothing`
+            // carry no data. A compile-time value argument is not stored.
+            Ty::Unit | Ty::Nothing | Ty::Value { .. } => TypeSize::default(),
+            Ty::Var(_) => unsizable(path, "?", UnboundedReason::GenericParam),
+            Ty::Unknown => unsizable(path, "_", UnboundedReason::UnknownType),
+            Ty::Fn { .. } => unsizable(path, "Fn", UnboundedReason::Opaque),
+            Ty::Existential(_) => unsizable(path, "Error", UnboundedReason::Opaque),
+            Ty::Union(members) => self.walk_union(path, members),
+            Ty::Nominal { id, args } => self.walk_nominal(path, *id, args),
+        }
+    }
+
+    /// A tagged union: one tag word + the **max** of the members' payload sizes
+    /// (never the sum — the cases share the region). Every member's unbounded
+    /// components surface (any unbounded member ⇒ the union is unbounded).
+    fn walk_union(&mut self, path: &str, members: &[Ty]) -> TypeSize {
+        let mut out = TypeSize::bounded(TAG_BYTES);
+        let mut max_payload = 0u64;
+        for m in members {
+            let sub = self.walk_member(path, m);
+            max_payload = max_payload.max(sub.bounded_bytes);
+            out.unbounded.extend(sub.unbounded);
+        }
+        out.bounded_bytes = out.bounded_bytes.saturating_add(max_payload);
+        out
+    }
+
+    /// Size one union member in **payload mode**: a variant member contributes
+    /// only its payload (the union already counts the shared tag); any other
+    /// member (a plain record, a scalar) contributes its full size.
+    fn walk_member(&mut self, path: &str, ty: &Ty) -> TypeSize {
+        if let Ty::Nominal { id, args } = ty
+            && let Some(arity) = self.layout.variant_arity(*id)
+        {
+            return self.walk_variant_payload(path, *id, args, arity);
+        }
+        self.walk(path, ty)
+    }
+
+    /// A nominal type: a bounded `List`, a standalone `data` variant value, or a
+    /// record — dispatched on the layout facts.
+    fn walk_nominal(&mut self, path: &str, id: TypeId, args: &[Ty]) -> TypeSize {
+        if self.layout.is_list(id) {
+            return self.walk_list(path, id, args);
+        }
+        if let Some(arity) = self.layout.variant_arity(id) {
+            // A standalone variant value carries its own tag word + payload.
+            let mut out = TypeSize::bounded(TAG_BYTES);
+            out.combine(self.walk_variant_payload(path, id, args, arity));
+            return out;
+        }
+        self.walk_record(path, id)
+    }
+
+    /// The payload bytes of a variant (no tag): Σ of the positional payload
+    /// slots. A payload-free variant (arity 0) is zero; a named-payload variant
+    /// (arity > 0 with no positional types collected) is reported unbounded.
+    fn walk_variant_payload(
+        &mut self,
+        path: &str,
+        id: TypeId,
+        args: &[Ty],
+        arity: usize,
+    ) -> TypeSize {
+        if arity == 0 {
+            return TypeSize::default();
+        }
+        let payloads = self.layout.variant_payload(id, args);
+        if payloads.len() != arity {
+            // Named-payload variants are not yet representable (their field types
+            // are not collected). Honest report, not a guess.
+            let label = self.layout.type_name(id);
+            return unsizable(path, &label, UnboundedReason::NamedPayloadVariant);
+        }
+        if self.stack.contains(&id) {
+            let label = self.layout.type_name(id);
+            return unsizable(path, &label, UnboundedReason::Recursive);
+        }
+        self.stack.push(id);
+        let name = self.layout.type_name(id);
+        let mut out = TypeSize::default();
+        for (i, p) in payloads.iter().enumerate() {
+            let child = join_path(path, &format!("{name}.{i}"));
+            out.combine(self.walk(&child, p));
+        }
+        self.stack.pop();
+        out
+    }
+
+    /// A record: Σ of its fields' sizes. A self-referential record (already on
+    /// the expansion stack) is reported unbounded rather than looping. An empty
+    /// record is zero bytes (header-less static frame layout).
+    fn walk_record(&mut self, path: &str, id: TypeId) -> TypeSize {
+        if self.stack.contains(&id) {
+            let label = self.layout.type_name(id);
+            return unsizable(path, &label, UnboundedReason::Recursive);
+        }
+        self.stack.push(id);
+        let mut out = TypeSize::default();
+        for (name, ty) in self.layout.record_fields(id) {
+            let child = join_path(path, &name);
+            out.combine(self.walk(&child, &ty));
+        }
+        self.stack.pop();
+        out
+    }
+
+    /// A bounded `List<T, N>`: a buffer handle + `N × stride(T)`. `stride(T)` is
+    /// the element's full footprint. A `List<T>` with no `N` value argument (or
+    /// with no element) is reported unbounded (its handle stays counted).
+    fn walk_list(&mut self, path: &str, id: TypeId, args: &[Ty]) -> TypeSize {
+        let mut elem: Option<&Ty> = None;
+        let mut bound: Option<u64> = None;
+        for a in args {
+            match a {
+                Ty::Value {
+                    value: ConstValue::Int(n),
+                    ..
+                } => bound = Some(*n),
+                other if elem.is_none() => elem = Some(other),
+                _ => {}
+            }
+        }
+        let label = self.layout.type_name(id);
+        let Some(elem) = elem else {
+            return unsizable(path, &label, UnboundedReason::ListWithoutBound);
+        };
+        let Some(n) = bound else {
+            let mut out = TypeSize::bounded(LIST_HANDLE_BYTES);
+            out.unbounded
+                .push(component(path, &label, UnboundedReason::ListWithoutBound));
+            return out;
+        };
+        let stride = self.walk(&join_path(path, "[]"), elem);
+        let mut out = TypeSize::bounded(LIST_HANDLE_BYTES);
+        out.bounded_bytes = out
+            .bounded_bytes
+            .saturating_add(n.saturating_mul(stride.bounded_bytes));
+        // The element type's unbounded parts propagate (e.g. `List<String, N>`
+        // has N bounded handles but unbounded character content).
+        out.unbounded.extend(stride.unbounded);
+        out
+    }
+}
+
+/// A zero-bounded result carrying a single unbounded component.
+fn unsizable(path: &str, label: &str, reason: UnboundedReason) -> TypeSize {
+    TypeSize {
+        bounded_bytes: 0,
+        unbounded: vec![component(path, label, reason)],
+    }
+}
+
+/// Build one [`UnboundedComponent`].
+fn component(path: &str, ty: &str, reason: UnboundedReason) -> UnboundedComponent {
+    UnboundedComponent {
+        path: path.to_owned(),
+        ty: ty.to_owned(),
+        reason,
+    }
+}
+
+/// The [`TypeLayout`] implementation over the real interner + type-stage tables.
+/// This is the driver-consumable adapter: FS5's `--mem` builds one of these and
+/// calls [`type_size`] / [`arena_size`]. `ck_lower` never sees it (the
+/// split-by-responsibility lock — the driver threads the number down if codegen
+/// ever needs it).
+pub struct InternerLayout<'a> {
+    interner: &'a Interner,
+    field_types: &'a FieldTypeTable,
+    payloads: &'a PayloadTypeTable,
+    list_id: Option<TypeId>,
+}
+
+impl<'a> InternerLayout<'a> {
+    /// Build the adapter. `list_id` is the built-in `List` type's handle,
+    /// resolved by the caller through module scope (as `ck_types::lift` does);
+    /// `None` when no `List` type is in scope (bounded lists then read as
+    /// unbounded, the same degradation the lift suffers).
+    #[must_use]
+    pub fn new(
+        interner: &'a Interner,
+        field_types: &'a FieldTypeTable,
+        payloads: &'a PayloadTypeTable,
+        list_id: Option<TypeId>,
+    ) -> Self {
+        Self {
+            interner,
+            field_types,
+            payloads,
+            list_id,
+        }
+    }
+}
+
+impl TypeLayout for InternerLayout<'_> {
+    fn is_list(&self, id: TypeId) -> bool {
+        self.list_id == Some(id)
+    }
+
+    fn variant_arity(&self, id: TypeId) -> Option<usize> {
+        let parent = self.interner.variant_parent(id)?;
+        let info = self.interner.data_info(parent)?;
+        info.variants
+            .iter()
+            .find(|v| v.type_id == id)
+            .map(|v| v.payload_arity)
+    }
+
+    fn variant_payload(&self, id: TypeId, args: &[Ty]) -> Vec<Ty> {
+        self.payloads.instantiate(id, args).unwrap_or_default()
+    }
+
+    fn record_fields(&self, id: TypeId) -> Vec<(String, Ty)> {
+        self.interner
+            .record_fields(id)
+            .iter()
+            .map(|fid| {
+                let name = self
+                    .interner
+                    .resolve(self.interner.field_data(*fid).name)
+                    .to_owned();
+                // A field with no collected type reads `Unknown` (fail-soft →
+                // reported unbounded), never a fabricated size.
+                let ty = self
+                    .field_types
+                    .type_of(*fid)
+                    .cloned()
+                    .unwrap_or(Ty::Unknown);
+                (name, ty)
+            })
+            .collect()
+    }
+
+    fn type_name(&self, id: TypeId) -> String {
+        self.interner
+            .resolve(self.interner.type_data(id).name)
+            .to_owned()
+    }
+}

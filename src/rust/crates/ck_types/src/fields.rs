@@ -70,6 +70,14 @@ impl FieldTypeTable {
     pub fn is_empty(&self) -> bool {
         self.types.is_empty()
     }
+
+    /// Insert one field type directly. Test-only: the `arena_size` adapter tests
+    /// populate a table without a full CST/resolve pass (the real builder is
+    /// [`build_field_types`]).
+    #[cfg(test)]
+    pub(crate) fn insert_for_test(&mut self, field: FieldId, ty: Ty) {
+        self.types.insert(field, ty);
+    }
 }
 
 /// Lift every `record` / `trait` body field's type into a [`FieldTypeTable`].
