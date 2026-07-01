@@ -1,0 +1,77 @@
+// Fib — the header of a tiny Fibonacci module: two total functions that compute
+// the same sequence two ways, and nothing else.
+//
+// This is the sixth corpus app and the third regular module (after route/ and
+// calc/), so it is a `.ckh`/`.ck` pair: this header declares the two public `fn`
+// signatures; the sibling `Fib.ck` carries the bodies (docs/modules.md · "Two
+// files per regular module").
+//
+// Its reason to exist is *recursion itself*. route/ shows recursive descent over
+// a `List<Char>` and calc/ shows structural recursion over an `Expr` AST; both
+// recurse over a data shape. Fibonacci is the corpus's **numeric** recursion, and
+// the two functions here are the two canonical shapes:
+//
+//   - `fib` is the textbook naive definition — it calls *itself twice*, so it is
+//     a genuine self-cycle in the call graph and the exponential tree recursion
+//     every recursion-bounds discussion opens with (docs/impl/runtime/
+//     R3-calls-recursion.md; [[project_recursion_bounds]]);
+//   - `fib_linear` is the linear accumulator form — a single tail-position
+//     self-call that walks the sequence once.
+//
+// Both are the purest kind of function in the corpus: **total**. Fibonacci over
+// `u64` cannot divide by zero and (for the inputs shown) cannot overflow, so —
+// unlike calc/ — neither signature carries an `or` error surface and neither
+// touches the raise transport. This is the app that shows a `fn` with nothing on
+// it but its arguments and its result.
+//
+// RECURSION BOUNDS. Every function in a call-graph cycle must declare its maximum
+// depth ([[project_recursion_bounds]], locked): `fib`, and `fib_acc` in the
+// sibling file, are both cycles and would each carry that annotation. The
+// *spelling* is still open (docs/open-questions.md; docs/impl/runtime/
+// R3-calls-recursion.md · "the recursion-bound spelling is the only blocker"), so
+// — exactly as route/Parser.ck and calc/Calc.ck do for their recursion — these
+// signatures carry no depth annotation yet. When the spelling lands, this is the
+// app that gains it first.
+//
+// Every construct is traceable to the design docs (cited inline); this file
+// invents nothing. It is reference material, not a parser fixture.
+
+mod Fib
+
+"""
+Two computations of the Fibonacci sequence (`0, 1, 1, 2, 3, 5, 8, …`), agreeing
+on every input but recursing in different shapes.
+
+`fib` is the naive definition transcribed directly: `fib(n) = fib(n-1) +
+fib(n-2)`, bottoming out at `fib(0) = 0` and `fib(1) = 1`. It calls itself twice,
+so the number of calls grows exponentially — the shape that motivates the
+recursion-bound rule ([[project_recursion_bounds]]).
+
+`fib_linear` computes the same value in one pass, carrying the running pair of
+adjacent Fibonacci numbers in accumulator arguments; it recurses once per step,
+so its call depth is exactly `n`.
+
+Both take and return `u64`. The base-case guard (`n <= 1`, `remaining == 0`) is
+what keeps the `n - 1` / `n - 2` / `remaining - 1` subtractions from underflowing
+`u64` — an unsigned decrement is only reached once the value is known to be
+non-zero. Pure: the module declares no effects, and neither function can fail, so
+neither carries an `or` error surface (contrast calc/, whose reason to exist is
+the failure model).
+"""
+
+/// <summary>The n-th Fibonacci number, by the naive doubly-recursive definition.</summary>
+/// <param name="n">Which Fibonacci number to compute (`fib(0) = 0`, `fib(1) = 1`).</param>
+/// <returns>The n-th Fibonacci number.</returns>
+// A self-cycle in the call graph (`fib` calls `fib` twice), so under
+// [[project_recursion_bounds]] this is the signature that carries a depth
+// annotation once the spelling lands — omitted here while it is open, the same
+// way route/ and calc/ omit theirs.
+fn fib(n: u64) -> u64
+
+/// <summary>The n-th Fibonacci number, computed in a single linear pass.</summary>
+/// <param name="n">Which Fibonacci number to compute; agrees with `fib` on every input.</param>
+/// <returns>The n-th Fibonacci number.</returns>
+// Not itself recursive — it seeds and delegates to the private `fib_acc` in the
+// sibling file, which is the tail-recursive cycle. Same result as `fib`, linear
+// call depth instead of exponential call count.
+fn fib_linear(n: u64) -> u64

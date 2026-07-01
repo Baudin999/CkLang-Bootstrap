@@ -143,6 +143,37 @@ Current apps:
   The complement to route/ on the failure axis: route/ returns its errors and
   raises nothing, calc/ adds the *raise* lane and the discipline of trapping it
   at the boundary (errors.md · "Great design: drive raises to zero").
+- `fibonacci/` — the corpus's **numeric recursion**, built to show the two
+  canonical recursion shapes side by side and to be the poster child for the
+  recursion-bound family (recursion_bounds; docs/impl/runtime/R3). route/ and
+  calc/ recurse over a *data shape* (a `List<Char>`, an `Expr` AST); fibonacci
+  recurses over a *number*. A third regular module (a `.ckh`/`.ck` pair) plus an
+  app and a config:
+  - `Fib.ckh` / `Fib.ck` — the **module**: two total, pure functions over `u64`.
+    `fib` is the naive definition — it calls *itself twice*, the exponential tree
+    recursion (a self-cycle in the call graph) every recursion-bounds discussion
+    opens with; `fib_linear` seeds and delegates to a private tail-recursive
+    `fib_acc` that walks the sequence once (linear call depth). Both are the
+    purest functions in the corpus — **total**: no effect row and no `or` error
+    surface, the first module here whose `fn`s carry nothing but their arguments
+    and result. The base-case guard (`n <= 1`, `remaining == 0`) is what keeps
+    the unsigned `u64` decrements from underflowing. Being cycles, `fib` and
+    `fib_acc` would each carry a recursion-depth annotation — omitted while its
+    *spelling* is open (open-questions.md; R3 · "the recursion-bound spelling is
+    the only blocker"), exactly as route/ and calc/ omit theirs. When the
+    spelling lands, this is the app that gains it first.
+  - `Main.ck` — the **app**: an entry `actor Main` that logs one number from each
+    definition via `Log`, plus pure tests that pin the base cases and `fib(10) =
+    55`, and one that iterates a turbofish-bounded list literal (`[…]::<u64, 6>`)
+    with `for-in` to assert the two definitions agree. The test path touches no
+    effect.
+  - `config.dev.ck` — `Log <- StdoutLog`; the `Fib` module is pure, so nothing
+    else needs binding. No `.env`.
+
+  The complement to route/ and calc/ on the recursion axis: they recurse to
+  *parse* and to *evaluate*, fibonacci recurses to *count* — and it is the app
+  that will carry the recursion-bound annotation once its spelling is decided
+  (recursion_bounds).
 
 These are **not** parser fixtures, even though they live under `tests/`:
 
