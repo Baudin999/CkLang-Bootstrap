@@ -47,7 +47,7 @@ mod strings;
 mod test_object;
 mod user_fn;
 
-pub use freestanding::emit_fn_main_object_freestanding;
+pub use freestanding::{emit_fn_main_object_freestanding, fn_main_is_freestanding};
 pub use mock_state::{ElemField, ElemLayout, MockField, MockStateInput, ScalarKind};
 pub use resolution::{AssertOps, IntrinsicTargets, OpDispatch, VariantTags};
 pub use test_object::{SharedTestArtifacts, TestFn, TestMock, emit_tests_object};

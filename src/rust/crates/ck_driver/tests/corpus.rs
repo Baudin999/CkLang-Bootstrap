@@ -251,8 +251,10 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
     // The old link mode resolves its stdlib from `stdlib_old/` during the
     // freestanding migration (`stdlib.md` §8); the near-empty `stdlib/` holds
     // only the live freestanding set. When the app under test *is* `stdlib_old`,
-    // `app_root == stdlib_root` and its files are the app-owned ones.
-    let stdlib = corpus_dir("stdlib_old");
+    // `app_root == stdlib_root` and its files are the app-owned ones. A
+    // freestanding app resolves its floor from the LIVE `stdlib/` instead (it
+    // calls a live-only unit, e.g. `Sys.ck`), so it reconciles against that set.
+    let stdlib = corpus_dir(stdlib_for(app));
     let mut map = BTreeMap::new();
     for (path, src, diags) in closure_diagnostics(&dir, &stdlib) {
         if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
@@ -260,6 +262,29 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
         }
     }
     map
+}
+
+/// Corpus apps that resolve against the **live** freestanding stdlib
+/// (`tests/corpus/stdlib`) rather than the transitional `stdlib_old`. The
+/// freestanding `fn main` vehicle resolves its floor from the live set
+/// (`stdlib.md` §8); each app here calls a unit that lives ONLY in `stdlib/` and
+/// so would be an unresolved-name diagnostic under `stdlib_old`.
+///
+/// Justified per CLAUDE.md allow-list discipline (one line each):
+/// - `freestanding_write`: calls `Sys::write`, whose `Sys.ck`/`Sys.ckh` are in
+///   the live `stdlib/` only (FS2). `freestanding_main` is intentionally NOT
+///   here — its empty body references no live-only unit, so it reconciles clean
+///   under `stdlib_old` unchanged.
+const LIVE_STDLIB_APPS: &[&str] = &["freestanding_write"];
+
+/// The stdlib dir name a corpus app reconciles against: the live `stdlib` for a
+/// freestanding app ([`LIVE_STDLIB_APPS`]), else the transitional `stdlib_old`.
+fn stdlib_for(app: &str) -> &'static str {
+    if LIVE_STDLIB_APPS.contains(&app) {
+        "stdlib"
+    } else {
+        "stdlib_old"
+    }
 }
 
 /// Reconcile one app's `trap.md` against the diagnostics today's front-end
@@ -547,6 +572,11 @@ const RUNTIME_TESTED: &[&str] = &[
     // links to a freestanding static ELF (empty NEEDED, no undefined symbols, no
     // libc/`ck_rt` symbols, low KB) that exits 0 in the Alpine container.
     "freestanding_main",
+    // `freestanding_write_run::fn_main_writes_a_literal_freestanding_and_exits_zero`
+    // — the FS2 gate (`stdlib.md` §8): a `fn main` calling `Sys::write(1, <literal>)`
+    // prints those exact bytes via a compiler-emitted `write`(1) syscall, links
+    // freestanding (empty NEEDED, no undefined/libc/`ck_rt` symbols, low KB), exit 0.
+    "freestanding_write",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

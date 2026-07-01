@@ -577,10 +577,10 @@ fn try_emit_fn_main(
     // type-stage gaps, so type-checking it would not be clean).
     let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
 
-    // FS1 (`stdlib.md` §8 staging): an **empty** `fn main() -> Unit {}` lowers
-    // freestanding; an effectful body needs floor symbols (FS2+) → libc link below.
-    if is_empty_block(&floor) {
-        let bytes = ck_lower::codegen::emit_fn_main_object_freestanding(&floor, &f.src)
+    // Freestanding staging (`stdlib.md` §8): a `fn main` whose body needs no `ck_rt`
+    // floor — empty (FS1) or syscall-leaf calls with literal args (FS2) — links no-libc.
+    if ck_lower::codegen::fn_main_is_freestanding(&floor, intrinsics) {
+        let bytes = ck_lower::codegen::emit_fn_main_object_freestanding(&floor, &f.src, intrinsics)
             .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))?;
         return Ok(Some((bytes, LinkMode::Freestanding)));
     }

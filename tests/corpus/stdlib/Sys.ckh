@@ -1,0 +1,25 @@
+mod Sys
+
+"""
+The OS syscall leaves — the public surface. Impl (the `= intrinsic` bodies) in
+Sys.ck. Canonical: stdlib.md §2/§3 (the syscall-leaf kind + the per-OS table).
+
+A `Sys::*` operation is a **syscall leaf**: unlike the machine-op leaves in
+Memory.ck (single Cranelift instructions), its result/effect comes from the
+kernel. It resolves through the compiler's per-OS syscall table
+(`ck_lower::codegen::resolution::syscall_spec`) to a raw `syscall`, emitted as
+an ordinary `call ck_syscall(nr, a1..a6)` to the hand-asm trampoline
+(crt/ck_start.s) — the only place the `syscall` instruction lives. Linux
+x86-64 only (stdlib.md §6.5).
+
+Like Memory, this is a header (public surface) + impl (`= intrinsic` bodies)
+pair so the operations are callable across modules; a non-provider impl-only
+module keeps its `fn`s module-private (N5 privacy, E0302).
+"""
+
+/// <summary>Write `buf`'s bytes to file descriptor `fd`, returning `Unit`
+/// (FS2 ignores the kernel's returned byte count / `-errno`). Linux `write`(1):
+/// a `String` is a `(ptr, len)` pair, so the call marshals to
+/// `write(fd, ptr, len)`. The bundled `StdoutLog` provider (FS3) writes via
+/// `Sys::write(1, …)`.</summary>
+fn write(fd: Int, buf: String) -> Unit

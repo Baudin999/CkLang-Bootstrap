@@ -71,6 +71,35 @@ pub(super) fn intrinsic_target(module: &str, op: &str) -> Option<&'static str> {
     }
 }
 
+/// A **syscall leaf**'s per-OS target (`stdlib.md` §2/§3): the Linux x86-64
+/// syscall *number* the intrinsic lowers to. This is the OTHER leaf kind from
+/// [`intrinsic_target`]'s `ck_rt` symbols — a syscall leaf does not resolve to a
+/// linked symbol; codegen marshals its arguments and emits `call ck_syscall(nr,
+/// a1..a6)` to the hand-asm trampoline (`crt/ck_start.s`), which holds the sole
+/// `syscall` instruction. The struct carries only `nr` today; later slices
+/// (`mmap`/`munmap`/`clock_gettime`) extend it with any per-op marshalling notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct SyscallSpec {
+    /// The Linux x86-64 syscall entry number (loaded into `rax` by the
+    /// trampoline). `Sys::write` → `1`.
+    pub nr: i64,
+}
+
+/// The per-OS syscall table (Linux x86-64): a registered floor intrinsic's
+/// `(module, op)` name → its [`SyscallSpec`]. Keyed by the same `(module, op)`
+/// pair [`intrinsic_target`] uses, so a syscall leaf's identity comes from the
+/// callee fn's registered name (the `ck_resolve` intrinsics registry), never from
+/// string-matching the call site. `Sys::write` maps to `write`(1); the freestanding
+/// path (`super::freestanding`) reads this to emit `ck_syscall(1, fd, ptr, len)`.
+/// Linux-only by design (`stdlib.md` §6.5); a non-Linux target would add its own
+/// table.
+pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
+    match (module, op) {
+        ("Sys", "write") => Some(SyscallSpec { nr: 1 }),
+        _ => None,
+    }
+}
+
 /// The driver-built **compile-time DI** map: which effect operation [`OpId`] each
 /// interface call (`Log::info(…)` → `Resolution::Op`) dispatches to, as the
 /// provider's implementing [`FnId`].

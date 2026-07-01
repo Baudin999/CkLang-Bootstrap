@@ -414,6 +414,20 @@ target lives in a closed compiler registry, never in source). Canonical:
 
 ## 6. Known gaps / debt (tracked, not blocking)
 
+- **Freestanding stdout (FS2, 2026-07-01):** ✅ a freestanding `fn main` can now
+  `Sys::write` a **static string literal** to stdout via a **compiler-emitted
+  syscall** — no libc, no `ck_rt`. `fn main() -> Unit { Sys::write(1, "…") }`
+  lowers the literal to a **rodata** `(ptr, len)` and emits `call ck_syscall(1
+  /*write nr*/, fd, ptr, len)` to the hand-asm trampoline (`crt/ck_start.s`, the
+  sole `syscall` instruction). The per-OS syscall table
+  (`ck_lower::codegen::resolution::syscall_spec`, `Sys::write → 1`) is the second
+  leaf kind beside the `ck_rt` symbol map; `Sys::write` is registered in the
+  `ck_resolve` intrinsics registry, and `Sys.ck`/`Sys.ckh` are promoted into the
+  **live** `tests/corpus/stdlib`. Observed binary: `tests/corpus/freestanding_write`
+  prints `ck writes\n`, exits 0, **9000 bytes**, empty NEEDED, `nm -u` empty, no
+  libc/`ck_rt` symbols. Gate `ck_driver/tests/freestanding_write_run.rs`. Still
+  static-literal-only (runtime `String` construction waits for the arena, FS5;
+  the CkLang `StdoutLog` provider is FS3).
 - **Binary size:** ✅ **strip landed** + ✅ **freestanding `fn main` (FS1).** The
   libc `cc` link passes `-s` (`ck_driver/src/link.rs`), stripping the symbol
   table + DWARF at link time — the emitted `helloWorld` (actor/libc) binary

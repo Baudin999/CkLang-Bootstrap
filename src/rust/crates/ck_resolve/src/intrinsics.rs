@@ -47,6 +47,11 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
         ("Memory", "os_acquire" | "size_of" | "handle_at" | "load" | "store")
             // StdoutLog.ck — the six `Log` operations as native fd-1 leaves.
             | ("StdoutLog", "trace" | "debug" | "info" | "warn" | "error" | "fatal")
+            // Sys.ck — the OS syscall leaves. `Sys::write(fd, data)` lowers to a
+            // `write`(1) syscall via the freestanding trampoline (FS2, `stdlib.md`
+            // §3/§8); the codegen-side per-OS syscall NUMBER lives in
+            // `ck_lower::codegen::resolution::syscall_spec`, not here.
+            | ("Sys", "write")
             // Time — the wall-clock native leaf (no `.ck` source yet; registered
             // ahead of it so the op name is reserved as a floor leaf).
             | ("Time", "now")
