@@ -179,11 +179,20 @@ target lives in a closed compiler registry, never in source). Canonical:
 
 ## 6. Known gaps / debt (tracked, not blocking)
 
-- **Binary size:** the static binary is 5.9 MB but **unstripped — ~3.9 MB is
-  debug info**. `strip` → 2.1 MB; one `-s` flag on the `cc` link in
-  `ck_driver/src/link.rs`. The rest is static glibc + Rust std (a fixed floor
-  baseline, not per-program). Smaller path: `panic=abort`, `opt-level="z"`, then
-  musl-static / a freestanding no-std floor (F3 doc flags `scratch` follow-up).
+- **Binary size:** ✅ **strip landed** — the `cc` link now passes `-s`
+  (`ck_driver/src/link.rs`), stripping the symbol table + DWARF at link time. The
+  emitted `helloWorld` binary dropped **6,709,448 B (6.4 MB, "not stripped") →
+  2,180,576 B (2.1 MB, "stripped")** — a 67% reduction, with `hello, world` and
+  the actor lifecycle on the meta stream unchanged (observability is the meta
+  stream, not DWARF). *Still-open debt:* the remaining ~2.1 MB is static glibc +
+  Rust std (a fixed floor baseline, not per-program). Smaller path, in
+  descending expected savings: **musl-static** (drops static glibc, the largest
+  remaining chunk — plausibly to a few hundred KB); **`panic=abort`** (removes
+  unwind tables — DESIGN-TOUCHY: R5's `Panic::raise` is specced on the system
+  unwinder, so this is a separate decision, not a free win); **`opt-level="z"` /
+  LTO / codegen-units** (a Cargo-profile tradeoff, likely tens–low-hundreds of
+  KB); then a freestanding no-std floor (F3 doc flags `scratch` follow-up). None
+  of these are implemented; each is its own slice.
 - **Run-path type-checking:** `ckc run` is resolve-only (§3).
 - **Provider-fn privacy:** `ck_resolve::link` promotes **all** of a provider
   module's fns to public (works because `StdoutLog` is op-only; narrow to

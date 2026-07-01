@@ -98,9 +98,14 @@ pub fn link_executable_at(
     // out of the static archive. Rust's staticlib bundles the std symbols `main`
     // pulls in. `-lm` covers the floor's libm references on glibc. `-static`
     // produces a loader-free binary so it runs inside the musl Alpine container
-    // (which has no glibc dynamic loader) as well as host-side.
+    // (which has no glibc dynamic loader) as well as host-side. `-s` strips the
+    // symbol table and debug info at link time (~3.9 MB of the emitted program is
+    // DWARF the program never needs): observability is the meta stream, not the
+    // binary's DWARF, so stripping does not affect what the program observes. One
+    // link flag covers both entry points; no separate `strip` spawn.
     let output = Command::new("cc")
         .arg("-static")
+        .arg("-s")
         .arg(&object_path)
         .arg(floor_lib)
         .arg("-o")
