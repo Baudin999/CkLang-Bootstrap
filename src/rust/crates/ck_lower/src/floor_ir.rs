@@ -245,12 +245,16 @@ pub struct Stmt {
 /// a later desugaring target) lowers to [`StmtKind::Unsupported`].
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum StmtKind {
-    /// `let <binder> = <value>;`. `binder` is the resolved [`LocalId`] of a
-    /// simple identifier pattern, or `None` for a compound pattern not yet
-    /// lowered.
+    /// `let <pattern> = <value>;`. Destructuring is a language primitive (R2c):
+    /// the [`LetBinding`] is the codegen-facing reduction of the front-end's
+    /// irrefutable [`ck_hir::Pattern`] — a simple binder, an irrefutable record
+    /// destructure (field-name → binder local), or the pure `[..rest]` whole-list
+    /// bind. Anything else lowers to [`LetBinding::Simple`]`(None)`, which codegen
+    /// rejects as [`Unsupported`](StmtKind::Unsupported) at run time.
     Let {
-        /// The bound local, if the pattern is a simple identifier.
-        binder: Option<LocalId>,
+        /// How the initializer's value binds — a simple local, a record
+        /// destructure, or a `[..rest]` whole-list alias.
+        binding: LetBinding,
         /// The initializer expression.
         value: ExprId,
     },
@@ -262,6 +266,43 @@ pub enum StmtKind {
     /// A HIR statement form not yet lowered by this slice's frame (today: the
     /// raise-handling `catch`). Still spanned; a later slice replaces it.
     Unsupported,
+}
+
+/// How a [`StmtKind::Let`] binds its initializer's value — the codegen-facing
+/// reduction of the front-end's irrefutable [`ck_hir::Pattern`] (R2c). Only the
+/// shapes codegen runs are distinguished; a pattern outside this set (a nested
+/// destructure, a list-element pattern, a renaming field pattern whose binder
+/// name is not the field name) lowers to [`Simple`](LetBinding::Simple)`(None)`,
+/// so codegen [`Unsupported`](StmtKind::Unsupported)-rejects it rather than
+/// silently mis-binding. The full HIR pattern never crosses into Floor IR — only
+/// field-name → local (records) and the rest local (`[..rest]`), the same
+/// "lower to what codegen needs" discipline [`ArmPattern`] / [`ListMethod`] follow.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LetBinding {
+    /// A simple identifier `let x = e` binds the local; a `_` wildcard (or any
+    /// not-yet-lowered pattern) is `None` — evaluated for effect, bound to nothing.
+    Simple(Option<LocalId>),
+    /// An irrefutable record destructure `let Point { x, y } = r` — each field's
+    /// pun binder, projected from the record value's frame at the field's P2.2
+    /// offset. Empty is impossible (a zero-field record pattern is a `Simple`).
+    Record(Vec<FieldBind>),
+    /// The pure `[..rest]` whole-list bind `let [..rest] = xs` — the one
+    /// irrefutable list pattern (E0731). `rest` aliases the entire list value; no
+    /// per-element work, no new allocation.
+    RestList(LocalId),
+}
+
+/// One field slot of a [`LetBinding::Record`] destructure: the record field's
+/// interned name (to match it to the record value's layout slot) and the
+/// [`LocalId`] its pun binder resolved to. Mirrors the field-name → slot match a
+/// [`ExprKind::FieldAccess`] projection performs, but writes the projected
+/// word(s) into a local instead of reading them in value position.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FieldBind {
+    /// The destructured field's interned name (`x` in `Point { x, y }`).
+    pub field_name: Symbol,
+    /// The local its pun binder resolved to.
+    pub local: LocalId,
 }
 
 /// One lowered Floor IR body — a function body or a `const` initializer.

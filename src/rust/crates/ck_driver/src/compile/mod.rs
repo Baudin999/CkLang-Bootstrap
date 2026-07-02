@@ -17,14 +17,14 @@
 use std::path::Path;
 
 use ck_diag::{Diagnostic, render as render_diag};
-use ck_hir::{Interner, ItemRef, ModuleId};
+use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
 use ck_lower::codegen::{ActorBehavior, AssertOps, IntrinsicTargets, OpDispatch, UserFn};
 use ck_lower::floor_ir::{self, ExprKind};
 use ck_resolve::{
     FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderTable,
-    ResolvedModule, collect_project_effects, collect_project_providers, link_project, lower_body,
-    resolve_module_bodies,
+    ResolvedBody, ResolvedModule, collect_project_effects, collect_project_providers, link_project,
+    lower_body, resolve_module_bodies,
 };
 use ck_span::FileId;
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
@@ -539,6 +539,16 @@ fn emit_app_fn_main(
 
 /// The first `fn main` declaration in `tree`, in source order, if any. Mirrors
 /// the single-file [`emit_main`] lookup.
+/// The per-`LocalId` binder names of a resolved body, in dense `LocalId` order —
+/// the driver-side input the Floor IR lowering ([`ck_lower::lower_body_with`])
+/// reads to lower a record destructure `let Point { x, y } = r` to field-name →
+/// local [`ck_lower::floor_ir::FieldBind`]s (R2c). `ck_lower` holds no interner,
+/// so it cannot recover a binder's name itself; the resolver already interned
+/// each ([`ResolvedBody::locals`]), so this is a cheap projection.
+fn local_binder_names(resolved: &ResolvedBody) -> Vec<Symbol> {
+    resolved.locals.iter().map(|l| l.name).collect()
+}
+
 fn find_fn_main<'a>(tree: &'a SyntaxNode, src: &str) -> Option<FnDecl<'a>> {
     child_nodes(tree)
         .filter_map(DeclHead::from_node)

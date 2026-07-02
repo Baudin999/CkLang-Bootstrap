@@ -517,12 +517,26 @@ Per-slice readiness:
    → clean pure-`[..rest]`; `let_destructure_exact_arity` → E0731; new
    `let_refutable_list_prefix` (`[a, ..rest]` → E0731); unit tests in
    `let_pattern.rs` rewritten to the sound cases.
-   Codegen half = **R2c-cg**:
-   a destructuring `let` type-checks but does **not run yet** — the `ck_lower`
-   adaptor extracts only the simple-binder case, so a compound pattern lowers to a
-   `None` Floor-IR binder that codegen rejects as `Unsupported` at run time (R2a's
-   simple-`let` runtime is preserved exactly). Crate: `ck_types/src/let_pattern.rs`
-   (+ `check_block.rs`, `match_check::single_arm_covers_all`); goldens under
+   Codegen half:
+   ✅ **R2c-cg landed 2026-07-02 (runtime record destructure + `[..rest]`; the
+   destructure primitive R2d reuses).** An irrefutable destructuring `let` now
+   RUNS. A **record destructure** `let Point { x, y } = Point { x: 20, y: 22 };`
+   materializes the inline-record RHS's frame once (P2.2 static layout, no new
+   allocation) and projects each field into its pun binder at the field's offset —
+   the reusable `record::project_field` primitive (extracted from
+   `emit_field_values`; **R2d reuses it** for a matched variant's payload); offsets
+   correct past a wide `String` field (`let_destructure_wide`). The pure
+   **`[..rest]`** aliases the whole list value's word. Floor IR `StmtKind::Let`
+   carries a `LetBinding` (`Simple`/`Record(Vec<FieldBind>)`/`RestList`); the
+   field-name→local reduction reads a driver-threaded per-`LocalId` binder-name
+   slice (the resolver's `LocalData.name` — `ck_lower` has no interner). Gates:
+   `tests/corpus/let_destructure` + `let_destructure_wide` (freestanding `-> Int`
+   main, exit 42) via `ck_driver/tests/let_destructure_run.rs`, + 4 `ck_lower`
+   lowering unit tests. Out of frame: `match`-arm payload destructure + `when`
+   (R2d); nested/renaming/list-element field patterns (`Unsupported`); reading
+   `rest[i]` back / a freestanding list-literal alloc (deferred). Front-end crate:
+   `ck_types/src/let_pattern.rs` (+ `check_block.rs`,
+   `match_check::single_arm_covers_all`); goldens under
    `tests/types/let_destructure_*` and `let_refutable_*`.
 4. **FS5-Arena** (needs R2a+R2b **and** `with` + generics + `Panic` — each plausibly
    its own sub-slice; confront the budget explicitly).

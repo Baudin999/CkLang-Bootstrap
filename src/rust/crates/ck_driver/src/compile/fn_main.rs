@@ -216,11 +216,20 @@ fn resolve_fn_main<'a>(
     let body_node = fn_decl
         .body()
         .ok_or_else(|| CompileError::NoMain("ckc: `main` has no body".to_owned()))?;
-    let hir = lower_body(body_node, &resolved.bodies[body_idx], &f.src, interner);
+    let resolved_body = &resolved.bodies[body_idx];
+    let hir = lower_body(body_node, resolved_body, &f.src, interner);
     // Codegen reads only spans + resolutions for this slice (literal bytes,
     // intrinsic identity), so the floor type side-table is empty here; the
-    // whole-closure type-check ran already (`typecheck_app_closure`).
-    let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
+    // whole-closure type-check ran already (`typecheck_app_closure`). The binder
+    // names let a record destructure `let Point { x, y } = r` lower to
+    // field-name → local `FieldBind`s (R2c) — `ck_lower` has no interner.
+    let local_names = super::local_binder_names(resolved_body);
+    let floor = ck_lower::lower_body_with(
+        &hir,
+        &TypeckResults::default(),
+        ck_lower::ListMethods::default(),
+        &local_names,
+    );
     Ok(Some((module_id, scope, resolved, floor)))
 }
 

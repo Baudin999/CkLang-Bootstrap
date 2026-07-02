@@ -633,6 +633,18 @@ const RUNTIME_TESTED: &[&str] = &[
     // int-literal arms plus a wildcard catch-all (`icmp eq` + merge param);
     // freestanding, exit 42.
     "match_int",
+    // `let_destructure_run::fn_main_destructures_a_record_and_returns_the_sum_freestanding`
+    // — the R2c-cg gate (`stdlib.md` §9.5): a `-> Int` `fn main` destructures a
+    // record with an irrefutable `let Point { x, y } = Point { .. }` and returns
+    // `x + y`; each field projected into its pun binder via the P2.2 layout;
+    // freestanding, exit 42.
+    "let_destructure",
+    // `let_destructure_run::fn_main_destructures_past_a_wide_string_field_freestanding`
+    // — the R2c-cg offset-correctness gate: `let Tagged { label, lo, hi } = ..`
+    // destructures the two `Int` fields PAST a leading wide `String` field, proving
+    // the projection offsets are computed correctly past a 16-byte slot;
+    // freestanding, exit 42.
+    "let_destructure_wide",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

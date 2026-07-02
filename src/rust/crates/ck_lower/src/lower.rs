@@ -22,7 +22,7 @@
 use ck_hir::{self as hir, ExprId as HirExprId, Symbol};
 use ck_types::TypeckResults;
 
-use crate::floor_ir::{self, ExprId, ExprKind, ListMethod, Stmt, StmtKind};
+use crate::floor_ir::{self, ExprId, ExprKind, FieldBind, LetBinding, ListMethod, Stmt, StmtKind};
 
 /// The interned names of the mock-state list-mutation methods (slice E4), so F1
 /// can classify a [`hir::ExprKind::MethodCall`] into a [`ListMethod`] without a
@@ -48,22 +48,32 @@ pub struct ListMethods {
 /// (a mock op / seed body, E4) uses [`lower_body_with`] instead.
 #[must_use]
 pub fn lower_body(hir: &hir::Body, types: &TypeckResults) -> floor_ir::Body {
-    lower_body_with(hir, types, ListMethods::default())
+    lower_body_with(hir, types, ListMethods::default(), &[])
 }
 
 /// Lower one typed HIR body, classifying `receiver.append(e)` / `receiver.clear()`
 /// method-call sugar into [`ExprKind::ListMutate`] using the interned method
-/// names in `methods` (slice E4). Every other behaviour matches [`lower_body`].
+/// names in `methods` (slice E4). `local_names` maps each [`LocalId`] (by dense
+/// index) to its binder's interned name — the driver supplies it from the
+/// resolver's per-body locals so a record destructure `let Point { x, y } = r`
+/// can lower its pun binders to field-name → local [`FieldBind`]s (R2c);
+/// [`ck_lower`] holds no interner, so the names arrive already interned. An empty
+/// slice (a body with no record destructure to lower, or a call site that does
+/// not thread them) makes every compound pattern lower to a `Simple(None)` binding
+/// codegen rejects — honest, never a silent mis-bind. Every other behaviour
+/// matches [`lower_body`].
 #[must_use]
 pub fn lower_body_with(
     hir: &hir::Body,
     types: &TypeckResults,
     methods: ListMethods,
+    local_names: &[Symbol],
 ) -> floor_ir::Body {
     let mut cx = Lowering {
         hir,
         types,
         methods,
+        local_names,
         builder: floor_ir::BodyBuilder::new(),
     };
     let root = cx.lower_expr(hir.root());
@@ -71,12 +81,14 @@ pub fn lower_body_with(
 }
 
 /// Per-body lowering state: the source HIR body being walked, its recorded
-/// types, the mock-state method names to classify, and the Floor IR arena
-/// builder being filled.
+/// types, the mock-state method names to classify, the per-`LocalId` binder names
+/// (for record-destructure field matching), and the Floor IR arena builder being
+/// filled.
 struct Lowering<'a> {
     hir: &'a hir::Body,
     types: &'a TypeckResults,
     methods: ListMethods,
+    local_names: &'a [Symbol],
     builder: floor_ir::BodyBuilder,
 }
 
@@ -228,18 +240,14 @@ impl Lowering<'_> {
     /// lowers to a spanned [`StmtKind::Unsupported`].
     fn lower_stmt(&mut self, stmt: &hir::Stmt) -> Stmt {
         let kind = match &stmt.kind {
-            // Destructuring is a front-end primitive (R2c-fe): the HIR `Let`
-            // carries the full [`hir::Pattern`], but runtime destructure-to-locals
-            // is R2c-cg. Until then this adaptor extracts only the simple-binder
-            // case — a bare `let x = e` keeps its `LocalId`; a `_` wildcard or any
-            // destructure lowers to a `None` binder, which codegen rejects as
-            // `Unsupported` at run time (honest: the pattern type-checks now but
-            // does not run yet).
+            // Destructuring is a language primitive (R2c): the HIR `Let` carries
+            // the full irrefutable [`hir::Pattern`], reduced here to the
+            // codegen-facing [`LetBinding`] — a simple binder, a record
+            // destructure (field-name → local), or the pure `[..rest]` whole-list
+            // bind. A not-yet-lowered shape becomes `Simple(None)`, which codegen
+            // rejects as `Unsupported` (honest: no silent mis-bind).
             hir::StmtKind::Let { pattern, value } => StmtKind::Let {
-                binder: match pattern.kind {
-                    hir::PatternKind::Binder(local) => Some(local),
-                    _ => None,
-                },
+                binding: self.lower_let_binding(&pattern.kind),
                 value: self.lower_expr(*value),
             },
             hir::StmtKind::Expr(e) => StmtKind::Expr(self.lower_expr(*e)),
@@ -252,6 +260,60 @@ impl Lowering<'_> {
         }
     }
 
+    /// Reduce a `let` pattern to its codegen-facing [`LetBinding`] (R2c). The
+    /// irrefutable shapes the run path binds:
+    ///
+    /// - [`Binder`](hir::PatternKind::Binder) → [`LetBinding::Simple`]`(Some)` —
+    ///   the R2a simple `let x = e`.
+    /// - [`Wildcard`](hir::PatternKind::Wildcard) → `Simple(None)` — evaluated for
+    ///   effect, bound to nothing.
+    /// - A record destructure (a [`Variant`](hir::PatternKind::Variant) shape
+    ///   whose every sub-pattern is a pun `Binder`) → [`LetBinding::Record`], one
+    ///   [`FieldBind`] per binder keyed by the binder's own interned name (the
+    ///   field name a pun `{ x, y }` destructures). A renaming or nested field
+    ///   pattern, or a binder whose name is unavailable, drops the whole
+    ///   destructure to `Simple(None)`.
+    /// - The pure `[..rest]` list ([`List`](hir::PatternKind::List) of a single
+    ///   [`Rest`](hir::PatternKind::Rest)`{ Some }`) → [`LetBinding::RestList`].
+    ///
+    /// Every other shape (nested destructure, list-element pattern, type-assert)
+    /// is `Simple(None)` — codegen `Unsupported`-rejects it, never a silent bind.
+    fn lower_let_binding(&self, kind: &hir::PatternKind) -> LetBinding {
+        match kind {
+            hir::PatternKind::Binder(local) => LetBinding::Simple(Some(*local)),
+            hir::PatternKind::Variant { subpatterns } => self.record_binding(subpatterns),
+            hir::PatternKind::List { elements } => rest_binding(elements),
+            // `Wildcard` (bind nothing, evaluate for effect) and every other shape
+            // (nested destructure, list-element pattern, type-assert) → `Simple(None)`;
+            // codegen `Unsupported`-rejects it, never a silent bind.
+            _ => LetBinding::Simple(None),
+        }
+    }
+
+    /// Reduce a record-shaped `let` pattern's sub-patterns to a
+    /// [`LetBinding::Record`]. Each sub-pattern must be a pun [`Binder`] whose
+    /// interned name (looked up in `local_names`) is the destructured field's
+    /// name; any non-binder sub-pattern (a nested destructure) or a binder with no
+    /// recorded name drops the whole destructure to `Simple(None)` (codegen
+    /// rejects it — honest). An empty field set is `Simple(None)` too (nothing to
+    /// bind).
+    fn record_binding(&self, subpatterns: &[hir::Pattern]) -> LetBinding {
+        let mut binds = Vec::with_capacity(subpatterns.len());
+        for sub in subpatterns {
+            let hir::PatternKind::Binder(local) = sub.kind else {
+                return LetBinding::Simple(None);
+            };
+            let Some(&field_name) = self.local_names.get(local.0 as usize) else {
+                return LetBinding::Simple(None);
+            };
+            binds.push(FieldBind { field_name, local });
+        }
+        if binds.is_empty() {
+            return LetBinding::Simple(None);
+        }
+        LetBinding::Record(binds)
+    }
+
     /// Copy the computed type the checker recorded for the HIR node `hid` onto
     /// the freshly-allocated Floor IR node `id`. In the real pipeline the
     /// `types` table is total, so this always finds an entry; a missing entry is
@@ -262,6 +324,23 @@ impl Lowering<'_> {
             self.builder.record_type(id, ty.clone());
         }
     }
+}
+
+/// Reduce a list-shaped `let` pattern to a [`LetBinding::RestList`] iff it is the
+/// one irrefutable list pattern — a single `[..rest]` capturing element (E0731).
+/// Any other element shape (a fixed element, a bare `..`, a non-empty prefix) is
+/// refutable under bounded-list semantics and never reaches a `let` that
+/// type-checks, so it drops to [`LetBinding::Simple`]`(None)`. A free function: it
+/// reads no per-body state (the rest binder rides on the pattern itself).
+fn rest_binding(elements: &[hir::Pattern]) -> LetBinding {
+    if let [only] = elements
+        && let hir::PatternKind::Rest {
+            binder: Some(local),
+        } = only.kind
+    {
+        return LetBinding::RestList(local);
+    }
+    LetBinding::Simple(None)
 }
 
 /// Reduce one HIR match arm to a Floor IR [`floor_ir::ArmPattern`], or `None` when

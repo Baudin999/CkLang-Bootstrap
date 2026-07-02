@@ -86,12 +86,14 @@ impl FieldRepr {
 
 /// One planned field slot: its name (to match a projection), its value
 /// expression (to evaluate at construction), its byte offset within the record
-/// frame, and its representation.
-struct FieldPlan {
-    name: Symbol,
+/// frame, and its representation. Shared with the sibling destructure path
+/// ([`super::binding`], R2c), which reads a plan's `name`/`offset`/`repr` to
+/// project a field into a `let` binder's local.
+pub(super) struct FieldPlan {
+    pub(super) name: Symbol,
     value: ExprId,
-    offset: i32,
-    repr: FieldRepr,
+    pub(super) offset: i32,
+    pub(super) repr: FieldRepr,
 }
 
 /// Read a field value's runtime representation from its Floor IR form — the same
@@ -148,8 +150,10 @@ fn local_repr(
 /// Compute a record's frame layout from its fields, in source order: each field
 /// takes the next contiguous slot, offset = the running byte sum of the fields
 /// before it (all field words are 8-byte-aligned on the host, so contiguous is
-/// also aligned). Returns the plan and the total size in bytes.
-fn plan_fields(
+/// also aligned). Returns the plan and the total size in bytes. `pub(super)` so
+/// the destructure path ([`super::binding`], R2c) re-derives the same layout to
+/// project a field into a `let` binder.
+pub(super) fn plan_fields(
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     fields: &[FieldInit],
@@ -328,12 +332,33 @@ pub(super) fn emit_field_values(
     let base = emit_receiver_addr(fb, module, inputs, locals, *receiver)?;
     let fields = receiver_record_fields(inputs, *receiver)?;
     let (plan, _size) = plan_fields(inputs, locals, fields, inputs.pointer)?;
+    project_field(fb, inputs.pointer, &plan, *field_name, base, node.span, out)
+}
+
+/// Load one field's word(s) from a record's frame at `base`, appending them to
+/// `out` — the reusable field-projection primitive (R2c). Find the named field in
+/// `plan` (the record's [`plan_fields`] layout), then load its representation's
+/// words at the field's byte offset: an `Int`/variant one `i64`, a `String` the
+/// `(ptr, len)` pair. Shared by [`emit_field_values`] (a `r.field` value-position
+/// read) and the destructure path ([`super::binding::emit_let`], projecting each
+/// field into a `let` binder's local); R2d reuses it to bind a matched variant's
+/// payload fields. A name absent from the layout is [`CodegenError::Unsupported`]
+/// at `span` — never a guessed offset.
+pub(super) fn project_field(
+    fb: &mut FunctionBuilder,
+    pointer: Type,
+    plan: &[FieldPlan],
+    field_name: Symbol,
+    base: Value,
+    span: Span,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
     let field = plan
         .iter()
-        .find(|f| f.name == *field_name)
-        .ok_or(CodegenError::Unsupported(node.span))?;
+        .find(|f| f.name == field_name)
+        .ok_or(CodegenError::Unsupported(span))?;
     let mut offset = field.offset;
-    for ty in field.repr.value_types(inputs.pointer) {
+    for ty in field.repr.value_types(pointer) {
         out.push(fb.ins().load(ty, MemFlags::trusted(), base, offset));
         offset += word_offset(ty.bytes());
     }

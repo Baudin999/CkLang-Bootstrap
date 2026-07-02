@@ -708,10 +708,10 @@ pub(super) fn emit_effect(
         ExprKind::Block { stmts, tail } => {
             for stmt in stmts {
                 match &stmt.kind {
-                    // `let x = <expr>;` binds its value into the local slot map
-                    // (R2a); later statements and the tail read `x` like a param.
-                    StmtKind::Let { binder, value } => {
-                        let parts = (*binder, *value, stmt.span);
+                    // `let <pat> = <expr>;` binds its value into the local slot map
+                    // (R2a simple / R2c destructure); the tail reads the binder(s).
+                    StmtKind::Let { binding, value } => {
+                        let parts = (binding, *value, stmt.span);
                         binding::emit_let(fb, module, inputs, locals, parts)?;
                     }
                     StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
@@ -773,10 +773,10 @@ pub(super) fn emit_block_value(
     if let ExprKind::Block { stmts, tail } = &node.kind {
         for stmt in stmts {
             match &stmt.kind {
-                // `let x = <expr>;` binds its value's word(s) into `locals` (R2a); a
-                // dependent `let b = a + 22;` reads `a` back through the same map.
-                StmtKind::Let { binder, value } => {
-                    binding::emit_let(fb, module, inputs, locals, (*binder, *value, stmt.span))?;
+                // `let <pat> = <expr>;` binds its value's word(s) into `locals`
+                // (R2a simple / R2c destructure); a dependent read hits the map.
+                StmtKind::Let { binding, value } => {
+                    binding::emit_let(fb, module, inputs, locals, (binding, *value, stmt.span))?;
                 }
                 StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
                 _ => return Err(CodegenError::Unsupported(stmt.span)),

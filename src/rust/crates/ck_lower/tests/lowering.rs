@@ -13,12 +13,14 @@
 //! out of scope), so the literal / arithmetic the fixtures name is the block's
 //! *tail* expression, reached through the root block.
 
-use ck_hir::{BinOp, Body, BodyBuilder, ExprKind, Lit};
+use ck_hir::{
+    BinOp, Body, BodyBuilder, ExprKind, Lit, LocalId, Pattern, PatternKind, Stmt, StmtKind, Symbol,
+};
 use ck_span::{BytePos, FileId, Span};
 use ck_types::{Primitive, Ty, TypeckResults};
 
 use ck_lower::floor_ir;
-use ck_lower::lower_body;
+use ck_lower::{ListMethods, lower_body, lower_body_with};
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(FileId(0), BytePos(start), BytePos(end))
@@ -138,4 +140,157 @@ fn literal_arith_lowers_to_a_binaryop_over_lit_operands() {
     assert_eq!(floor.type_of(sum_id), Some(&int()));
     assert_eq!(floor.type_of(*lhs), Some(&int()));
     assert_eq!(floor.type_of(*rhs), Some(&int()));
+}
+
+// -- R2c: `let`-pattern → `LetBinding` reduction ------------------------------
+
+/// Build a one-statement body `{ let <pattern> = 0; }` — the `let` initializer is
+/// an `Int` literal (the binding shape is independent of the value), so the tests
+/// below drive `lower_let_binding` directly through the pass.
+fn let_body(pattern: PatternKind) -> Body {
+    let s = span(1, 2);
+    let mut b = BodyBuilder::new();
+    let value = b.alloc(ExprKind::Lit(Lit::Int), s);
+    let stmt = Stmt {
+        kind: StmtKind::Let {
+            pattern: Pattern {
+                kind: pattern,
+                span: s,
+            },
+            value,
+        },
+        span: s,
+    };
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![stmt],
+            tail: None,
+        },
+        s,
+    );
+    b.finish(block)
+}
+
+/// The lowered `LetBinding` of the body's single `let` statement.
+fn let_binding(floor: &floor_ir::Body) -> floor_ir::LetBinding {
+    let floor_ir::ExprKind::Block { stmts, .. } = &floor.expr(floor.root()).kind else {
+        panic!("root should be a Block");
+    };
+    let floor_ir::StmtKind::Let { binding, .. } = &stmts[0].kind else {
+        panic!("first statement should be a `let`");
+    };
+    binding.clone()
+}
+
+/// A simple `let x = e` lowers to `Simple(Some)`; `_` to `Simple(None)` — the R2a
+/// binder path, unchanged by R2c.
+#[test]
+fn simple_binder_and_wildcard_lower_to_simple() {
+    let hir = let_body(PatternKind::Binder(LocalId(3)));
+    assert_eq!(
+        let_binding(&lower_body(&hir, &TypeckResults::default())),
+        floor_ir::LetBinding::Simple(Some(LocalId(3))),
+    );
+
+    let hir = let_body(PatternKind::Wildcard);
+    assert_eq!(
+        let_binding(&lower_body(&hir, &TypeckResults::default())),
+        floor_ir::LetBinding::Simple(None),
+    );
+}
+
+/// An irrefutable record destructure `let Point { x, y } = r` (a `Variant` shape
+/// whose sub-patterns are pun binders) lowers to `Record`, one `FieldBind` per
+/// binder keyed by the binder's own interned name (the destructured field name).
+#[test]
+fn record_destructure_lowers_to_field_binds() {
+    let (x, y) = (Symbol(10), Symbol(11));
+    let hir = let_body(PatternKind::Variant {
+        subpatterns: vec![
+            Pattern {
+                kind: PatternKind::Binder(LocalId(0)),
+                span: span(1, 2),
+            },
+            Pattern {
+                kind: PatternKind::Binder(LocalId(1)),
+                span: span(1, 2),
+            },
+        ],
+    });
+    // `local_names[LocalId(n)]` = the binder's field name.
+    let names = [x, y];
+    let floor = lower_body_with(
+        &hir,
+        &TypeckResults::default(),
+        ListMethods::default(),
+        &names,
+    );
+    assert_eq!(
+        let_binding(&floor),
+        floor_ir::LetBinding::Record(vec![
+            floor_ir::FieldBind {
+                field_name: x,
+                local: LocalId(0)
+            },
+            floor_ir::FieldBind {
+                field_name: y,
+                local: LocalId(1)
+            },
+        ]),
+    );
+}
+
+/// A record-shaped pattern lowered with NO binder names available (the empty
+/// slice a call site that does not thread them supplies) drops to `Simple(None)`,
+/// which codegen rejects — never a silent mis-bind against a guessed field.
+#[test]
+fn record_destructure_without_names_drops_to_simple_none() {
+    let hir = let_body(PatternKind::Variant {
+        subpatterns: vec![Pattern {
+            kind: PatternKind::Binder(LocalId(0)),
+            span: span(1, 2),
+        }],
+    });
+    assert_eq!(
+        let_binding(&lower_body(&hir, &TypeckResults::default())),
+        floor_ir::LetBinding::Simple(None),
+    );
+}
+
+/// The one irrefutable list pattern — a pure `[..rest]` (a single capturing
+/// `Rest`) — lowers to `RestList`; any other element shape is `Simple(None)`.
+#[test]
+fn pure_rest_list_lowers_to_restlist() {
+    let hir = let_body(PatternKind::List {
+        elements: vec![Pattern {
+            kind: PatternKind::Rest {
+                binder: Some(LocalId(2)),
+            },
+            span: span(1, 2),
+        }],
+    });
+    assert_eq!(
+        let_binding(&lower_body(&hir, &TypeckResults::default())),
+        floor_ir::LetBinding::RestList(LocalId(2)),
+    );
+
+    // A fixed element beside the rest is refutable under bounded lists → dropped.
+    let hir = let_body(PatternKind::List {
+        elements: vec![
+            Pattern {
+                kind: PatternKind::Binder(LocalId(0)),
+                span: span(1, 2),
+            },
+            Pattern {
+                kind: PatternKind::Rest {
+                    binder: Some(LocalId(1)),
+                },
+                span: span(1, 2),
+            },
+        ],
+    });
+    assert_eq!(
+        let_binding(&lower_body(&hir, &TypeckResults::default())),
+        floor_ir::LetBinding::Simple(None),
+    );
 }

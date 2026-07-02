@@ -334,7 +334,9 @@ fn lower_mock_helper<'a>(
         kind: FnKind::Regular,
     });
     let hir = lower_body(body_node, resolved, &file.src, interner);
-    let floor = ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods);
+    let local_names = super::local_binder_names(resolved);
+    let floor =
+        ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods, &local_names);
     mock.fns.push(LoweredUserFn {
         fn_id,
         body: floor,
@@ -581,7 +583,9 @@ fn lower_mock_op<'a>(
         kind: FnKind::Regular,
     });
     let hir = lower_body(body_node, resolved, &file.src, interner);
-    let floor = ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods);
+    let local_names = super::local_binder_names(resolved);
+    let floor =
+        ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods, &local_names);
     mock.fns.push(LoweredUserFn {
         fn_id,
         body: floor,

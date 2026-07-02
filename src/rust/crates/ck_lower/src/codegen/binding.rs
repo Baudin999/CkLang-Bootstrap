@@ -22,46 +22,131 @@ use cranelift_object::ObjectModule;
 use ck_hir::LocalId;
 use ck_span::Span;
 
-use crate::floor_ir::{BinOp, ExprId, ExprKind, Lit, Resolution};
+use crate::floor_ir::{BinOp, ExprId, ExprKind, FieldBind, LetBinding, Lit, Resolution};
 
 use super::concat::emit_arg;
-use super::{CodegenError, LocalSlots, UnitMainBody, record};
+use super::{CodegenError, LocalSlots, UnitMainBody, list, record};
 
 /// The word count of a bound `String` local — its `(ptr, len)` pair.
 const STRING_WORDS: usize = 2;
 
-/// Bind one `let <binder> = <value>;` into the local slot map (R2a): emit the
-/// initializer's Cranelift word(s) — one `i64` for a scalar (`Int` literal,
-/// integer arithmetic, an `Int`/variant local, a scalar call) via
-/// [`record::emit_scalar_value`], the `(ptr, len)` pair for a `String` via
-/// [`emit_arg`] — then insert them under the bound [`LocalId`]. Reading the local
-/// back needs no new code: a bound local reads exactly like a parameter (the
-/// `Ref`-to-local path in `emit_scalar_value` / `emit_arg` handles either width).
+/// Bind one `let <pattern> = <value>;` into the local slot map — the R2a simple
+/// binder plus the R2c destructures. `parts` is `(binding, value, stmt_span)`:
 ///
-/// `parts` is `(binder, value, stmt_span)`. A `None` binder is a compound pattern
-/// the front-end has not yet lowered to a simple `LocalId` — it stays a real
-/// [`CodegenError::Unsupported`] rather than silently dropping the binding.
+/// - [`LetBinding::Simple`]`(Some)` — the R2a path: emit the initializer's
+///   Cranelift word(s) ([`bind_value_words`]) and insert them under the local. A
+///   bound local reads back exactly like a parameter (`emit_scalar_value` /
+///   `emit_arg` handle either width), so the read path needs no new code.
+/// - [`LetBinding::Record`] — an irrefutable record destructure: project each
+///   field into its binder ([`emit_let_record`]), reusing the P2.2 layout.
+/// - [`LetBinding::RestList`] — the pure `[..rest]` whole-list bind
+///   ([`emit_let_rest`]): `rest` aliases the list value's word(s).
+/// - [`LetBinding::Simple`]`(None)` — a `_` wildcard or a not-yet-lowered pattern:
+///   a real [`CodegenError::Unsupported`], never a silent drop or mis-bind.
 pub(super) fn emit_let(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
     locals: &mut LocalSlots,
-    parts: (Option<LocalId>, ExprId, Span),
+    parts: (&LetBinding, ExprId, Span),
 ) -> Result<(), CodegenError> {
-    let (binder, value, span) = parts;
-    let Some(local) = binder else {
-        return Err(CodegenError::Unsupported(span));
-    };
-    let words = if let_binds_string(inputs, locals, value) {
+    let (binding, value, span) = parts;
+    match binding {
+        LetBinding::Simple(Some(local)) => {
+            let words = bind_value_words(fb, module, inputs, locals, value)?;
+            locals.insert(*local, words);
+            Ok(())
+        }
+        LetBinding::Simple(None) => Err(CodegenError::Unsupported(span)),
+        LetBinding::Record(binds) => emit_let_record(fb, module, inputs, locals, value, binds),
+        LetBinding::RestList(local) => emit_let_rest(fb, module, inputs, locals, value, *local),
+    }
+}
+
+/// The Cranelift word(s) a `let` initializer binds: one `i64` for a scalar (`Int`
+/// literal, integer arithmetic, an `Int`/variant local, a scalar call) via
+/// [`record::emit_scalar_value`], the `(ptr, len)` pair for a `String` via
+/// [`emit_arg`]. Shared by the simple `let x = e` and each destructured record
+/// field (R2a/R2c).
+fn bind_value_words(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    value: ExprId,
+) -> Result<Vec<Value>, CodegenError> {
+    if let_binds_string(inputs, locals, value) {
         let mut words = Vec::new();
         emit_arg(fb, module, inputs, locals, value, &mut words)?;
-        words
-    } else {
-        vec![record::emit_scalar_value(
-            fb, module, inputs, locals, value,
-        )?]
+        return Ok(words);
+    }
+    Ok(vec![record::emit_scalar_value(
+        fb, module, inputs, locals, value,
+    )?])
+}
+
+/// Bind an irrefutable record destructure `let Point { x, y } = <record>` (R2c):
+/// materialize the RHS record's frame once ([`record::emit_record_addr`], no new
+/// allocation beyond the record's own stack slot), re-derive its P2.2 field
+/// layout, then project each destructured field into its binder's local
+/// ([`record::project_field`] — the reusable primitive R2d reuses for a matched
+/// variant payload). The RHS must be an inline record literal; a
+/// non-literal-record RHS (a `let`-bound / projected record) is
+/// [`CodegenError::Unsupported`] (the record-type layout would need driver
+/// threading, deferred). A field name absent from the RHS layout — e.g. a
+/// renaming field pattern whose binder name is not a field — is `Unsupported`,
+/// never a guessed offset.
+fn emit_let_record(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &mut LocalSlots,
+    value: ExprId,
+    binds: &[FieldBind],
+) -> Result<(), CodegenError> {
+    let node = inputs.body.expr(value);
+    let ExprKind::Record { fields } = &node.kind else {
+        return Err(CodegenError::Unsupported(node.span));
     };
-    locals.insert(local, words);
+    let base = record::emit_record_addr(fb, module, inputs, locals, value)?;
+    let (plan, _size) = record::plan_fields(inputs, locals, fields, inputs.pointer)?;
+    for bind in binds {
+        let mut words = Vec::new();
+        record::project_field(
+            fb,
+            inputs.pointer,
+            &plan,
+            bind.field_name,
+            base,
+            node.span,
+            &mut words,
+        )?;
+        locals.insert(bind.local, words);
+    }
+    Ok(())
+}
+
+/// Bind the pure `[..rest]` whole-list pattern `let [..rest] = <list>` (R2c): the
+/// rest binder aliases the entire list value — no per-element work, no new
+/// allocation. The RHS is materialized once to its list value's word(s) (an
+/// inline list literal to its arena buffer pointer via [`list::emit_list_buffer`])
+/// and inserted under `rest`. A non-literal-list RHS is
+/// [`CodegenError::Unsupported`] (run-path lists are only ever inline literals
+/// today; a list-valued local/param is deferred with the full list-value slice).
+fn emit_let_rest(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &mut LocalSlots,
+    value: ExprId,
+    local: LocalId,
+) -> Result<(), CodegenError> {
+    let node = inputs.body.expr(value);
+    let ExprKind::List { .. } = &node.kind else {
+        return Err(CodegenError::Unsupported(node.span));
+    };
+    let (buffer, _stride) = list::emit_list_buffer(fb, module, inputs, locals, value)?;
+    locals.insert(local, vec![buffer]);
     Ok(())
 }
 
