@@ -174,6 +174,23 @@ pub enum MetaEvent {
         /// The actor whose arena was reclaimed.
         actor: ActorId,
     },
+    /// An actor **crashed on an unhandled raise** (LC10;
+    /// `decisions-error-and-type-model.md` §0): a `Panic::raise` propagated
+    /// past every `trap` to the actor boundary. A crash is a VALID outcome —
+    /// *provided* the supervisor observes it and this event records **why**:
+    /// the raised payload's type, the mandatory hint, and the raise site. It
+    /// is emitted just before the actor's `ActorDespawned { Crashed }`. For a
+    /// bare `fn main` program the "actor" is the root [`ActorId`]`(0)`.
+    ActorCrashed {
+        /// The actor that crashed.
+        actor: ActorId,
+        /// The raised payload's type name (e.g. `BoomErr::Oops`).
+        error: String,
+        /// The raise's mandatory hint.
+        hint: String,
+        /// The raise site's source span.
+        site: Span,
+    },
 }
 
 /// One failed-assert record carried inside [`MetaEvent::TestFailed`]. Holds the

@@ -1,0 +1,20 @@
+# page: /src/RaisePayloadBad.ck
+
+mod RaisePayloadBad
+
+effect Panic {
+  fn raise<T>(payload: T, hint: String) -> Nothing
+}
+
+fn f(n: Int) -> Int {
+  Panic::raise(n, "boom")
+}
+
+# trap
+
+E0702: 8, 16
+
+# expected: diagnostics
+
+error[E0702]: argument has type `Int`, parameter declared with type `Error` [file=/src/RaisePayloadBad.ck bytes=127..128]
+  note: parameter declared here [file=/src/RaisePayloadBad.ck bytes=41..46]

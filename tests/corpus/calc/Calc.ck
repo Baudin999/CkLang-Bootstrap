@@ -8,7 +8,7 @@
 //     (docs/errors.md · "Returned errors: exhaustive match, explicit
 //     propagation"). There is no `?`-style operator in CkLang, so propagating a
 //     sub-expression's error is the explicit `err: CalcErr -> return err` arm.
-//   - `evaluate` TRAPS the runtime's `IntegerOverflow` raise with a `catch` and
+//   - `evaluate` TRAPS the runtime's `IntegerOverflow` raise with a `trap` and
 //     converts it into the returned `CalcErr::Overflow` — "the boundary pattern
 //     that turns a raise into the accounted-for return lane" (docs/errors.md ·
 //     "catch").
@@ -77,7 +77,7 @@ fn eval(expr: Expr) -> i64 or CalcErr {
 
 // --- The boundary: trap the overflow raise, return it ----------------------
 //
-// `evaluate` installs a `catch(ov: IntegerOverflow)` *before* it calls `eval`,
+// `evaluate` installs a `trap(ov: IntegerOverflow)` *before* it calls `eval`,
 // so the handler is in scope for any raise the evaluation produces
 // (docs/errors.md · "catch": a catch applies to raises after it in the
 // enclosing lexical scope). On overflow the runtime raises `IntegerOverflow`;
@@ -85,10 +85,10 @@ fn eval(expr: Expr) -> i64 or CalcErr {
 // raise-to-return conversion docs/errors.md calls the boundary pattern. With no
 // overflow, `eval(expr)` is `evaluate`'s result, carrying through any RETURNED
 // `CalcErr::DivByZero` untouched. The result is a single uniform `or` surface:
-// callers `match` one union and never install a `catch` of their own — the
+// callers `match` one union and never install a `trap` of their own — the
 // shape "drive raises to zero" aims for (docs/errors.md).
 fn evaluate(expr: Expr) -> i64 or CalcErr {
-  catch(ov: IntegerOverflow) {
+  trap(ov: IntegerOverflow) {
     return CalcErr::Overflow("arithmetic overflowed the i64 range during evaluation")
   }
   eval(expr)

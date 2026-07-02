@@ -38,7 +38,7 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         // NB: `assert` is intentionally *not* a keyword. `Assert` is an
         // ordinary ambient effect (`Assert::guard`, `Assert::check`, …) and
         // `Assert::*` is plain path-expression syntax — see docs/assert.md.
-        b"catch" => SyntaxKind::Catch,
+        b"trap" => SyntaxKind::Trap,
         // `composes` introduces a record's trait-participation clause
         // (`record P composes Show, ...`) per docs/records.md. It is distinct
         // from singular `trait`, which declares the trait itself.

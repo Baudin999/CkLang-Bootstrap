@@ -492,19 +492,19 @@ pub fn e0724(primary: Span) -> Diagnostic {
     )
 }
 
-/// **E0725** — an **anonymous catch**: a `catch(e)` binder with no `: Type`
-/// annotation (or a non-binding shape that names no payload type). Every catch
+/// **E0725** — an **anonymous trap**: a `trap(e)` binder with no `: Type`
+/// annotation (or a non-binding shape that names no payload type). Every trap
 /// must name the payload type it intercepts — a concrete variant, an `or`-union,
 /// or the wildcard `_` / `Error` (the closed existential) — so the handler's
-/// scope is manifest and the AI can see exactly what it catches (`docs/errors.md`
-/// — "No anonymous catch"). Single span on the offending binder pattern.
+/// scope is manifest and the AI can see exactly what it traps (`docs/errors.md`
+/// — "No anonymous trap"). Single span on the offending binder pattern.
 #[must_use]
 pub fn e0725(primary: Span) -> Diagnostic {
     Diagnostic::error(
         "E0725",
-        "anonymous `catch` — name the payload type it intercepts \
+        "anonymous `trap` — name the payload type it intercepts \
          (a concrete error, an `or`-union, or the wildcard `_` for any error); \
-         a bare `catch(e)` does not say what it catches"
+         a bare `trap(e)` does not say what it traps"
             .to_owned(),
         primary,
     )

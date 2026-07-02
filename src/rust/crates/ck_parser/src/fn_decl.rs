@@ -299,11 +299,11 @@ impl Parser {
     /// ```text
     /// Block       ::= { Stmt* Expr? }
     /// Stmt        ::= LetStmt | ExprStmt
-    ///               | CatchStmt | DeferStmt | ReturnStmt
+    ///               | TrapStmt | DeferStmt | ReturnStmt
     ///               | ForStmt
     /// LetStmt     ::= let Pattern = Expr ;
     /// ExprStmt    ::= Expr ;
-    /// CatchStmt   ::= catch ( Pattern ) Block
+    /// TrapStmt   ::= trap ( Pattern ) Block
     /// DeferStmt   ::= defer Expr ;
     /// ReturnStmt  ::= return Expr? ;
     /// ForStmt     ::= for Pattern in Expr Block
@@ -317,7 +317,7 @@ impl Parser {
     /// implicit-return slot per `docs/syntax.md#statements` and the
     /// `project_cklang` memory; it has no `;`, which is exactly how
     /// the loop distinguishes it from an `ExprStmt`. Slice 15 added
-    /// the four keyword-introduced statement forms — `catch`, `defer`,
+    /// the four keyword-introduced statement forms — `trap`, `defer`,
     /// `return` — to the dispatch below; slice 16 added
     /// `for`, closing the cascade. Each consumes its leading keyword
     /// unconditionally so the loop is guaranteed to make progress
@@ -343,7 +343,7 @@ impl Parser {
     /// Each production consumes its leading keyword unconditionally, so
     /// the block loop is guaranteed to make progress on a malformed
     /// body. The dispatch sits ahead of the speculative expression
-    /// parse because `catch`/`defer`/`return` are not in the
+    /// parse because `trap`/`defer`/`return` are not in the
     /// slice-10 primary set — falling through would fire E0048 and
     /// never enter the slot-specific production. `let` joined the same
     /// dispatch in slice 12 for the same reason. `Assert::*` is *not*
@@ -352,7 +352,7 @@ impl Parser {
     fn try_parse_stmt_keyword(&mut self) -> bool {
         match self.current() {
             SyntaxKind::Let => self.parse_let_stmt(),
-            SyntaxKind::Catch => self.parse_catch_stmt(),
+            SyntaxKind::Trap => self.parse_trap_stmt(),
             SyntaxKind::Defer => self.parse_defer_stmt(),
             SyntaxKind::Return => self.parse_return_stmt(),
             SyntaxKind::For => self.parse_for_stmt(),

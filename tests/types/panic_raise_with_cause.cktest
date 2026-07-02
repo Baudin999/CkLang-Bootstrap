@@ -4,12 +4,14 @@ mod PanicRaiseCause
 
 trait Error { hint: String }
 
+record Boom composes Error {}
+
 effect Panic {
   fn raise<T>(payload: T, hint: String) -> Nothing
 }
 
 fn f(n: Int) -> Int {
-  catch (e: _) { Panic::raise(n, "boom", e) }
+  trap (e: _) { Panic::raise(Boom {}, "boom", e) }
   n
 }
 

@@ -12,7 +12,7 @@
 
 use ck_hir::{ExprId, ExprKind, LocalId, PatternKind, StmtKind};
 use ck_span::Span;
-use ck_syntax::{CatchStmt, LetStmt, SyntaxKind, TypeRef, child_nodes};
+use ck_syntax::{LetStmt, SyntaxKind, TrapStmt, TypeRef, child_nodes};
 
 use crate::check::Walker;
 use crate::check_util::ERROR_NAME;
@@ -58,11 +58,9 @@ impl Walker<'_> {
                         terminated = true;
                     }
                 }
+                // TY8: a `return expr;` checks against the declared surface
+                // (E0722/E0723) and terminates the branch (E0720 above/below).
                 StmtKind::Return(value) => {
-                    // TY8: a `return expr;` checks its value against the
-                    // enclosing fn's declared surface (E0722 / E0723) and
-                    // terminates the branch — control leaves, so every later
-                    // statement and the tail are dead (E0720 above / below).
                     self.check_return_stmt(*value, stmt.span);
                     terminated = true;
                 }
@@ -71,9 +69,10 @@ impl Walker<'_> {
                         terminated = true;
                     }
                 }
-                StmtKind::Catch { binder, body } => {
-                    self.synth_catch_stmt(*binder, *body, stmt.span);
-                }
+                StmtKind::Trap { binder, body } => self.synth_trap_stmt(*binder, *body, stmt.span),
+                // A `defer` expr is synth'd for totality; it runs at scope
+                // exit, so it never terminates the branch here (TY8/LC10).
+                StmtKind::Defer(expr) => drop(self.synth(*expr)),
             }
         }
         if terminated && let Some(t) = tail {
@@ -156,13 +155,13 @@ impl Walker<'_> {
         }
     }
 
-    /// Type a `catch (pat) { body }` statement: bind the error local to its
+    /// Type a `trap (pat) { body }` statement: bind the error local to its
     /// declared payload type, then type the handler body. The payload type is
-    /// re-read off the CST (manifest-read discipline); a binder-less `catch(_)`
-    /// catch-all skips the binding, and an anonymous `catch(e)` with no `: Type`
+    /// re-read off the CST (manifest-read discipline); a binder-less `trap(_)`
+    /// catch-all skips the binding, and an anonymous `trap(e)` with no `: Type`
     /// fires **E0725**.
-    fn synth_catch_stmt(&mut self, binder: Option<LocalId>, body: ExprId, catch_span: Span) {
-        if let Some(ty) = self.catch_binder_type(catch_span)
+    fn synth_trap_stmt(&mut self, binder: Option<LocalId>, body: ExprId, trap_span: Span) {
+        if let Some(ty) = self.trap_binder_type(trap_span)
             && let Some(local) = binder
         {
             self.results.locals.insert(local, ty);
@@ -170,21 +169,21 @@ impl Walker<'_> {
         self.synth(body);
     }
 
-    /// Resolve the declared payload type of a catch binder, reading it off the
-    /// CST at `catch_span`. A `catch(e: T)` lifts `T` (a concrete error or an
-    /// `or`-union); the wildcard `catch(e: _)` and the named `catch(e: Error)`
+    /// Resolve the declared payload type of a trap binder, reading it off the
+    /// CST at `trap_span`. A `trap(e: T)` lifts `T` (a concrete error or an
+    /// `or`-union); the wildcard `trap(e: _)` and the named `trap(e: Error)`
     /// both bind the closed [`Error`](ExistentialKind::Error) existential; a
-    /// binder-less `catch(_)` catches every error and binds nothing (`None`, no
-    /// diagnostic); an anonymous `catch(e)` (a binder with no `: Type`) is the
+    /// binder-less `trap(_)` catches every error and binds nothing (`None`, no
+    /// diagnostic); an anonymous `trap(e)` (a binder with no `: Type`) is the
     /// forbidden form — **E0725**, `None`.
-    fn catch_binder_type(&mut self, catch_span: Span) -> Option<Ty> {
+    fn trap_binder_type(&mut self, trap_span: Span) -> Option<Ty> {
         let root = self.body_cst?;
-        let node = find_node_with_span(root, catch_span, SyntaxKind::CatchStmt)?;
-        let pat = CatchStmt::from_node(node)?.pattern()?;
+        let node = find_node_with_span(root, trap_span, SyntaxKind::TrapStmt)?;
+        let pat = TrapStmt::from_node(node)?.pattern()?;
         match pat.kind {
-            // `catch(_)` — catch-all, binds nothing.
+            // `trap(_)` — catch-all, binds nothing.
             SyntaxKind::WildcardPattern => None,
-            // `catch(e: T)` / `catch(e: _)` / `catch(e: Error)`. The wildcard `_`
+            // `trap(e: T)` / `trap(e: _)` / `trap(e: Error)`. The wildcard `_`
             // is a `WildcardType` child (never a liftable `TypeRef`); it and the
             // named `Error` both bind the closed existential.
             SyntaxKind::TypeAssertPattern => {
@@ -203,7 +202,7 @@ impl Walker<'_> {
                     self.caller_generics,
                 ))
             }
-            // `catch(e)` and any other non-type binder — anonymous catch.
+            // `trap(e)` and any other non-type binder — anonymous trap.
             _ => {
                 self.diagnostics.push(crate::diag::e0725(pat.span));
                 None

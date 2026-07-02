@@ -1,11 +1,11 @@
-# page: /src/CatchConcrete.ck
+# page: /src/TrapConcrete.ck
 
-mod CatchConcrete
+mod TrapConcrete
 
 record DbErr { code: Int }
 
 fn f(n: Int) -> Int {
-  catch (e: DbErr) { let c = e.code; }
+  trap (e: DbErr) { let c = e.code; }
   n
 }
 

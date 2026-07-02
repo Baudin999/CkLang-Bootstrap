@@ -77,11 +77,11 @@ impl Parser {
     pub(super) fn parse_type_expr_single(&mut self) -> bool {
         self.eat_trivia();
         // A bare `_` is the standalone wildcard type — its one meaningful home
-        // is the `catch(e: _)` binder, where the type stage reads it as the
+        // is the `trap(e: _)` binder, where the type stage reads it as the
         // closed `Error` existential. It parses as a distinct
         // [`SyntaxKind::WildcardType`] leaf (no `TypePath`), so the lift can tell
         // it apart from a malformed type and from the `_` inside a `GenericArgs`
-        // slot. Anywhere but a catch binder it is not a manifest type and the
+        // slot. Anywhere but a trap binder it is not a manifest type and the
         // lift fail-softs it to `Unknown` (docs/impl/type-system/TY8…).
         if self.at(SyntaxKind::Underscore) {
             self.builder.start_node(SyntaxKind::WildcardType);

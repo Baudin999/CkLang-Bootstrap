@@ -1,4 +1,4 @@
-//! Slice-15 statement-keyword tests: `catch`, `defer`, `return`.
+//! Slice-15 statement-keyword tests: `trap`, `defer`, `return`.
 //! Slice 16 extended the file with `for`-loop tests. (`assert` was a
 //! slice-15 statement keyword originally; it was retired when the assert
 //! model moved to the ambient `Assert` effect — `Assert::*` now parses as
@@ -36,97 +36,97 @@ fn children_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Vec<&SyntaxNode> {
         .collect()
 }
 
-// -- CatchStmt happy paths --------------------------------------------
+// -- TrapStmt happy paths --------------------------------------------
 
 #[test]
-fn catch_with_type_assert_binder_parses() {
-    // Canonical shape from `docs/errors.md`: `catch(e: Err<T>) { ... }`.
+fn trap_with_type_assert_binder_parses() {
+    // Canonical shape from `docs/errors.md`: `trap(e: Err<T>) { ... }`.
     // The binder is a TypeAssertPattern (slice 13), folded greedily
     // before the closing `)`.
-    let src = "mod M\nfn f() { catch (e: Err<DbErr>) { log(e); } }\n";
+    let src = "mod M\nfn f() { trap (e: Err<DbErr>) { log(e); } }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let block = first_block(&out);
-    let catches = children_of_kind(block, SyntaxKind::CatchStmt);
-    assert_eq!(catches.len(), 1);
-    assert!(find_first(catches[0], SyntaxKind::TypeAssertPattern).is_some());
-    assert!(find_first(catches[0], SyntaxKind::Block).is_some());
+    let traps = children_of_kind(block, SyntaxKind::TrapStmt);
+    assert_eq!(traps.len(), 1);
+    assert!(find_first(traps[0], SyntaxKind::TypeAssertPattern).is_some());
+    assert!(find_first(traps[0], SyntaxKind::Block).is_some());
 }
 
 #[test]
-fn catch_with_wildcard_binder_parses() {
-    // `catch(_) { ... }` — the bare wildcard *pattern* (a `WildcardPattern`,
-    // not a typed binder): a catch-all that binds nothing. Distinct from
-    // `catch(e: _)` (the typed wildcard `WildcardType`, binding the `Error`
-    // existential) covered by `catch_wildcard_type_binder_parses`.
-    let src = "mod M\nfn f() { catch (_) { log(); } }\n";
+fn trap_with_wildcard_binder_parses() {
+    // `trap(_) { ... }` — the bare wildcard *pattern* (a `WildcardPattern`,
+    // not a typed binder): a trap-all that binds nothing. Distinct from
+    // `trap(e: _)` (the typed wildcard `WildcardType`, binding the `Error`
+    // existential) covered by `trap_wildcard_type_binder_parses`.
+    let src = "mod M\nfn f() { trap (_) { log(); } }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let block = first_block(&out);
-    let catches = children_of_kind(block, SyntaxKind::CatchStmt);
-    assert_eq!(catches.len(), 1);
-    assert!(find_first(catches[0], SyntaxKind::WildcardPattern).is_some());
+    let traps = children_of_kind(block, SyntaxKind::TrapStmt);
+    assert_eq!(traps.len(), 1);
+    assert!(find_first(traps[0], SyntaxKind::WildcardPattern).is_some());
 }
 
 #[test]
-fn catch_wildcard_type_binder_parses() {
-    // `catch(e: _) { ... }` — the canonical wildcard catch binding the `Error`
+fn trap_wildcard_type_binder_parses() {
+    // `trap(e: _) { ... }` — the canonical wildcard trap binding the `Error`
     // existential (TY8). The `_` is a standalone `WildcardType` (slice 5's type
     // grammar accepts it as a type head), wrapped in the binder's
     // `TypeAssertPattern`. No E0019: a bare `_` is a valid standalone type now.
-    let src = "mod M\nfn f() { catch (e: _) { log(e); } }\n";
+    let src = "mod M\nfn f() { trap (e: _) { log(e); } }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
-    let catch = find_first(&out.tree, SyntaxKind::CatchStmt).expect("CatchStmt");
-    let assert_pat = find_first(catch, SyntaxKind::TypeAssertPattern).expect("TypeAssertPattern");
+    let trap = find_first(&out.tree, SyntaxKind::TrapStmt).expect("TrapStmt");
+    let assert_pat = find_first(trap, SyntaxKind::TypeAssertPattern).expect("TypeAssertPattern");
     assert!(find_first(assert_pat, SyntaxKind::WildcardType).is_some());
 }
 
 #[test]
-fn catch_followed_by_other_statements_parses() {
-    // `catch` does not take a trailing `;`; the block loop must resume
-    // cleanly at the next statement after the catch body's `}`.
-    let src = "mod M\nfn f() { catch (e: Err<DbErr>) { log(e); } let x = 1; x }\n";
+fn trap_followed_by_other_statements_parses() {
+    // `trap` does not take a trailing `;`; the block loop must resume
+    // cleanly at the next statement after the trap body's `}`.
+    let src = "mod M\nfn f() { trap (e: Err<DbErr>) { log(e); } let x = 1; x }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let block = first_block(&out);
-    assert_eq!(children_of_kind(block, SyntaxKind::CatchStmt).len(), 1);
+    assert_eq!(children_of_kind(block, SyntaxKind::TrapStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::LetStmt).len(), 1);
 }
 
 #[test]
-fn catch_body_is_a_real_block_with_inner_statements() {
+fn trap_body_is_a_real_block_with_inner_statements() {
     // The body is parsed via `parse_block`, so let-statements inside
-    // the catch body project to LetStmt nodes — proves the production
+    // the trap body project to LetStmt nodes — proves the production
     // shares the slice-11/12 block infrastructure.
-    let src = "mod M\nfn f() { catch (e: Err<NetErr>) { let h = e; log(h); } }\n";
+    let src = "mod M\nfn f() { trap (e: Err<NetErr>) { let h = e; log(h); } }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
-    let catch = find_first(&out.tree, SyntaxKind::CatchStmt).expect("CatchStmt");
-    let body = find_first(catch, SyntaxKind::Block).expect("Block");
+    let trap = find_first(&out.tree, SyntaxKind::TrapStmt).expect("TrapStmt");
+    let body = find_first(trap, SyntaxKind::Block).expect("Block");
     assert_eq!(children_of_kind(body, SyntaxKind::LetStmt).len(), 1);
     assert_eq!(children_of_kind(body, SyntaxKind::ExprStmt).len(), 1);
 }
 
-// -- CatchStmt error recovery -----------------------------------------
+// -- TrapStmt error recovery -----------------------------------------
 
 #[test]
-fn catch_without_open_paren_emits_e0066() {
-    let src = "mod M\nfn f() { catch e: Err<T>) { } }\n";
+fn trap_without_open_paren_emits_e0066() {
+    let src = "mod M\nfn f() { trap e: Err<T>) { } }\n";
     let out = parse_str(src);
     assert!(codes(&out).contains(&"E0066"), "codes={:?}", codes(&out));
 }
 
 #[test]
-fn catch_without_close_paren_emits_e0067() {
-    let src = "mod M\nfn f() { catch (e: Err<T> { } }\n";
+fn trap_without_close_paren_emits_e0067() {
+    let src = "mod M\nfn f() { trap (e: Err<T> { } }\n";
     let out = parse_str(src);
     assert!(codes(&out).contains(&"E0067"), "codes={:?}", codes(&out));
 }
 
 #[test]
-fn catch_without_open_brace_emits_e0068() {
-    let src = "mod M\nfn f() { catch (e: Err<T>) }\n";
+fn trap_without_open_brace_emits_e0068() {
+    let src = "mod M\nfn f() { trap (e: Err<T>) }\n";
     let out = parse_str(src);
     assert!(codes(&out).contains(&"E0068"), "codes={:?}", codes(&out));
 }
@@ -288,7 +288,7 @@ fn for_with_wildcard_binder_parses() {
 fn for_with_type_assert_binder_parses() {
     // The slice-13 greedy `: TypeExpr` suffix folds before `in`, so
     // `for x: User in users { ... }` parses with a TypeAssertPattern
-    // binder for free — same mechanism that gives `catch(e: Err<T>)`
+    // binder for free — same mechanism that gives `trap(e: Err<T>)`
     // its shape.
     let src = "mod M\nfn f() { for x: User in users { log(x); } }\n";
     let out = parse_str(src);
@@ -315,7 +315,7 @@ fn for_body_is_a_real_block_with_inner_statements() {
 fn for_followed_by_other_statements_parses() {
     // `for` does not take a trailing `;`; the block loop must resume
     // cleanly at the next statement after the body's `}` — same
-    // contract `catch` exercises in slice 15.
+    // contract `trap` exercises in slice 15.
     let src = "mod M\nfn f() { for x in xs { log(x); } let y = 1; y }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
@@ -368,18 +368,18 @@ fn for_without_open_brace_emits_e0071() {
 // -- Composition across slice-15 statement keywords -------------------
 
 #[test]
-fn catch_defer_return_for_compose_with_a_call_in_one_block() {
+fn trap_defer_return_for_compose_with_a_call_in_one_block() {
     // All slice-15 + slice-16 statement keywords in one block plus a
     // slice-12 let and an `Assert::guard(...)` call. Tests the dispatch
     // order in parse_block_body: each keyword wins its own slot without
     // falling through to the speculative expression parse, while the
     // `Assert::*` call goes *through* that speculative parse as an
     // ExprStmt (it is not a statement keyword).
-    let src = "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  Assert::guard(x > 0);\n  return x;\n}\n";
+    let src = "mod M\nfn f() -> Int {\n  trap (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  Assert::guard(x > 0);\n  return x;\n}\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let block = first_block(&out);
-    assert_eq!(children_of_kind(block, SyntaxKind::CatchStmt).len(), 1);
+    assert_eq!(children_of_kind(block, SyntaxKind::TrapStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::LetStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::ForStmt).len(), 1);
     assert_eq!(children_of_kind(block, SyntaxKind::DeferStmt).len(), 1);
@@ -407,9 +407,9 @@ fn malformed_keyword_statement_does_not_poison_block_loop() {
 fn slice_15_tree_is_byte_complete() {
     for src in [
         // happy paths
-        "mod M\nfn f() { catch (e: Err<DbErr>) { log(e); } }\n",
-        "mod M\nfn f() { catch (_) { log(); } }\n",
-        "mod M\nfn f() { catch (e: Err<NetErr>) { let h = e; log(h); } }\n",
+        "mod M\nfn f() { trap (e: Err<DbErr>) { log(e); } }\n",
+        "mod M\nfn f() { trap (_) { log(); } }\n",
+        "mod M\nfn f() { trap (e: Err<NetErr>) { let h = e; log(h); } }\n",
         "mod M\nfn f() { defer f.close(); }\n",
         "mod M\nfn f() { defer { Log::info(\"x\"); }; }\n",
         "mod M\nfn f() -> Int { return 42; }\n",
@@ -422,12 +422,12 @@ fn slice_15_tree_is_byte_complete() {
         "mod M\nfn f() { for x: User in users { log(x); } }\n",
         "mod M\nfn f() { for n in ns { let m = n; log(m); } }\n",
         "mod M\nfn f() { for x in xs.filter(p) { log(x); } }\n",
-        "mod M\nfn f() -> Int {\n  catch (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  Assert::guard(x > 0);\n  return x;\n}\n",
+        "mod M\nfn f() -> Int {\n  trap (e: Err<DbErr>) { log(e); }\n  let x = 1;\n  for n in ns { log(n); }\n  defer cleanup();\n  Assert::guard(x > 0);\n  return x;\n}\n",
         // error recoveries — round-trip must still hold per the
         // lossless-CST contract.
-        "mod M\nfn f() { catch e: Err<T>) { } }\n",
-        "mod M\nfn f() { catch (e: Err<T> { } }\n",
-        "mod M\nfn f() { catch (e: Err<T>) }\n",
+        "mod M\nfn f() { trap e: Err<T>) { } }\n",
+        "mod M\nfn f() { trap (e: Err<T> { } }\n",
+        "mod M\nfn f() { trap (e: Err<T>) }\n",
         "mod M\nfn f() { defer ; }\n",
         "mod M\nfn f() { defer f.close() }\n",
         "mod M\nfn f() -> Int { return 42 }\n",

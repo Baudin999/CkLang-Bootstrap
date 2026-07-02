@@ -7,7 +7,7 @@ trait Error { hint: String }
 record SqlErr { }
 
 fn f(n: Int) -> Int {
-  catch (e: _) {
+  trap (e: _) {
     match (e) {
       x: SqlErr -> n
     }
@@ -21,4 +21,4 @@ E0719: 9, 5
 
 # expected: diagnostics
 
-error[E0719]: non-exhaustive match on the `Error` existential: add a `_` arm — its concrete-type set is open (total only at link time), so the match cannot be proven exhaustive without a wildcard [file=/src/MatchExistential.ck bytes=114..152]
+error[E0719]: non-exhaustive match on the `Error` existential: add a `_` arm — its concrete-type set is open (total only at link time), so the match cannot be proven exhaustive without a wildcard [file=/src/MatchExistential.ck bytes=113..151]

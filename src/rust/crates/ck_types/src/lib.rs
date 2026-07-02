@@ -64,6 +64,7 @@ pub use check::{GenericInst, TypeckResults, check_fn_body, check_slot_body};
 pub use coherence::{ProjectCoherenceTable, Satisfies, build_coherence_table};
 pub use fields::{FieldTypeTable, build_field_types, check_field_rules};
 pub use method_call::ResolvedMethod;
+pub use panic_raise::is_raise_op;
 pub use payload::{PayloadTypeTable, build_payload_types};
 pub use predicate::{Predicate, PredicateBound, lift_where_predicates};
 pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
@@ -132,7 +133,7 @@ pub enum ConstValue {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum ExistentialKind {
     /// The built-in `Error` existential — "some value implementing `Error`".
-    /// Bound by `catch(e: _)` / `catch(e: Error)`, the type of a `cause` field
+    /// Bound by `trap(e: _)` / `trap(e: Error)`, the type of a `cause` field
     /// and a three-arg `Panic::raise`'s `cause`. Opaque under [`assignable`]
     /// (identity only); its concrete type is recovered by an exhaustive `match`
     /// whose open tag set forces a `_` arm.
@@ -425,8 +426,7 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
         }
         Ty::Nothing => f.write_str("Nothing"),
         Ty::Unit => f.write_str("Unit"),
-        // The only existential renders by its source name — the trait it stands
-        // for. `catch(e: _)` and a `cause` field both display as `Error`.
+        // The only existential renders by its source name (`trap(e: _)`).
         Ty::Existential(ExistentialKind::Error) => f.write_str("Error"),
         Ty::Unknown => f.write_str("_"),
     }

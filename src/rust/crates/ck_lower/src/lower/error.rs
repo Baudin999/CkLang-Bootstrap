@@ -59,6 +59,21 @@ pub enum LowerError {
     /// record-element list indexed outside a field projection — the shapes
     /// codegen already rejected pre-LC4).
     ListLayout(Span),
+    /// A `Panic::raise` outside the LC10 frame: the three-arg cause overload
+    /// (the cause chain rides the FS6 meta work), or a payload that is
+    /// neither a bare-variant word nor a driver-planned record of
+    /// `Int`/`String` fields fitting the raise cell's payload area
+    /// ([`crate::raise_cell`]).
+    RaiseShape(Span),
+    /// A call to a may-raise fn in an operand position (an argument, an
+    /// operand, a scrutinee). The error-return transform checks the raise
+    /// cell **after** a call, so a may-raise call must be a statement, a
+    /// `let` initializer, or a block tail — wrap it in a `let` or a block.
+    RaiseCallPosition(Span),
+    /// A `trap` binder whose declared type has no raise facts (an unchecked
+    /// body, a non-error type) or whose `or`-union mixes record shapes —
+    /// dispatch would need a per-member value shape (a later slice).
+    TrapBinder(Span),
 }
 
 impl std::fmt::Display for LowerError {
@@ -109,6 +124,25 @@ impl std::fmt::Display for LowerError {
                 f,
                 "cannot plan the list layout at {span:?}: an element's representation is \
                  outside the frame law, or the index-read has no scalar element to load (LC4)"
+            ),
+            Self::RaiseShape(span) => write!(
+                f,
+                "the `Panic::raise` at {span:?} is outside the LC10 frame: the payload must \
+                 be a bare-variant value or a record of Int/String fields fitting the raise \
+                 cell (32 bytes), and the three-arg cause overload does not lower yet (FS6)"
+            ),
+            Self::RaiseCallPosition(span) => write!(
+                f,
+                "a call to a may-raise fn at {span:?} sits in an operand position — the \
+                 raise check runs after a statement, `let` initializer, or block tail; \
+                 bind the call with a `let` (or wrap it in a block) first (LC10)"
+            ),
+            Self::TrapBinder(span) => write!(
+                f,
+                "the `trap` binder at {span:?} has no lowerable dispatch shape yet: the \
+                 declared type needs raise facts (a concrete error type, a bare-variant \
+                 union, or the wildcard `_`) — record-shaped union members are a later \
+                 slice (LC10)"
             ),
         }
     }

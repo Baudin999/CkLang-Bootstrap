@@ -62,9 +62,9 @@ static EMPTY_VARIANTS: LazyLock<VariantTags> = LazyLock::new(VariantTags::new);
 static EMPTY_USER_FNS: LazyLock<HashMap<FnId, FuncId>> = LazyLock::new(HashMap::new);
 static EMPTY_MOCK: LazyLock<MockStateCx> = LazyLock::new(MockStateCx::default);
 
-/// A [`UnitMainBody`] over one literal-only field-initializer body — enough for
-/// the layout ([`value_repr`] / [`value_width`]) and store ([`store_value_at`])
-/// paths, which read only the body + pointer type.
+/// A [`UnitMainBody`] over one literal-only field-initializer body — enough
+/// for the layout/store paths, which read only the body + pointer type
+/// (never a raise boundary, LC10).
 fn literal_only<'a>(body: &'a floor_ir::Body, src: &'a str, pointer: Type) -> UnitMainBody<'a> {
     UnitMainBody {
         body,
@@ -77,6 +77,7 @@ fn literal_only<'a>(body: &'a floor_ir::Body, src: &'a str, pointer: Type) -> Un
         mem_types: &super::EMPTY_MEM_TYPES,
         pointer,
         mock: &EMPTY_MOCK,
+        crash: super::raise::CrashSink::None,
     }
 }
 

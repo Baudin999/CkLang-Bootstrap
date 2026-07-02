@@ -2,7 +2,7 @@
 //!
 //! Where [`crate::ast`] projects declaration *heads*, this module projects the
 //! constructs the resolver walks *inside* a body: the binders that introduce
-//! names (`let`, parameters, patterns, lambda / `for` / `match` / `catch`
+//! names (`let`, parameters, patterns, lambda / `for` / `match` / `trap`
 //! binders) and the value-position references that consume them. The name
 //! resolver (`ck_resolve`) does not depend on `ck_lex`, so it cannot match a
 //! [`SyntaxKind`]; every kind-discrimination therefore lives here, behind
@@ -229,8 +229,8 @@ pub enum Expr<'a> {
     Match(MatchExpr<'a>),
     /// A `for pat in iter { … }`: the binder pattern opens a scope.
     For(ForStmt<'a>),
-    /// A `catch (pat) { … }`: the binder pattern opens a scope.
-    Catch(CatchStmt<'a>),
+    /// A `trap (pat) { … }`: the binder pattern opens a scope.
+    Trap(TrapStmt<'a>),
     /// A `let pat = value;` binding statement.
     Let(LetStmt<'a>),
     /// Any other node — recurse into its child nodes.
@@ -246,7 +246,7 @@ pub fn classify_expr(node: &SyntaxNode) -> Expr<'_> {
         SyntaxKind::LambdaExpr => Expr::Lambda(LambdaExpr(node)),
         SyntaxKind::MatchExpr => Expr::Match(MatchExpr(node)),
         SyntaxKind::ForStmt => Expr::For(ForStmt(node)),
-        SyntaxKind::CatchStmt => Expr::Catch(CatchStmt(node)),
+        SyntaxKind::TrapStmt => Expr::Trap(TrapStmt(node)),
         SyntaxKind::LetStmt => Expr::Let(LetStmt(node)),
         _ => Expr::Other(node),
     }
@@ -660,15 +660,15 @@ impl<'a> ForStmt<'a> {
     }
 }
 
-/// A `catch (pat) { body }` handler statement.
+/// A `trap (pat) { body }` handler statement.
 #[derive(Debug, Clone, Copy)]
-pub struct CatchStmt<'a>(&'a SyntaxNode);
+pub struct TrapStmt<'a>(&'a SyntaxNode);
 
-impl<'a> CatchStmt<'a> {
-    /// View `node` as a `catch` statement, or `None` if it is a different kind.
+impl<'a> TrapStmt<'a> {
+    /// View `node` as a `trap` statement, or `None` if it is a different kind.
     #[must_use]
     pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
-        (node.kind == SyntaxKind::CatchStmt).then_some(Self(node))
+        (node.kind == SyntaxKind::TrapStmt).then_some(Self(node))
     }
 
     /// The handler's binder pattern (the first child node).

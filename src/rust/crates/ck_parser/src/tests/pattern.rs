@@ -1,7 +1,7 @@
 //! Slice-13 pattern-production tests.
 //!
 //! Patterns are exercised through real `let` bindings — slice 13's only
-//! production caller. Match arms (slice 14) and catch binders (slice 15)
+//! production caller. Match arms (slice 14) and trap binders (slice 15)
 //! will add more callers; until then, every pattern shape we test rides
 //! on top of `parse_let_stmt`. Block-level shapes (trailing expression
 //! handling, `;` recovery) remain covered by `tests/stmt.rs` and

@@ -184,6 +184,8 @@ pub fn emit_fn_main_object(
             mem_types,
             pointer,
             mock: &empty_mock,
+            // LC10: report an unhandled raise via `ck_rt_main_crash`.
+            crash: super::raise::program_sink(super::raise::CrashSink::LibcMain, body, user_fns),
         },
     )?;
     module

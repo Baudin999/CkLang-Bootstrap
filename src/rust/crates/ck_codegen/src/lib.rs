@@ -54,6 +54,7 @@ mod leaf;
 mod list;
 mod mock_layout;
 mod mock_state;
+mod raise;
 mod resolution;
 mod strings;
 mod test_object;
@@ -178,6 +179,10 @@ pub(crate) struct UnitMainBody<'a> {
     /// param names, or the state field an op-body bare sibling ref names. Empty
     /// for every body that touches no mock state.
     mock: &'a MockStateCx,
+    /// Where this body's `Return`s report an unhandled pending raise (LC10):
+    /// a crash sink for the entry wrappers of a may-raise program,
+    /// [`raise::CrashSink::None`] everywhere else (bit-identical returns).
+    crash: raise::CrashSink,
 }
 
 /// How a Floor [`Terminator::Return`] materializes in the enclosing entry
@@ -330,6 +335,10 @@ fn emit_return(
     mode: ReturnMode,
 ) -> Result<(), CodegenError> {
     let (operand, span) = parts;
+    // LC10 boundary: an entry wrapper of a may-raise program checks the raise
+    // cell before its normal return — a pending raise propagated past every
+    // `trap` is a crash to report, never a silent exit 0.
+    raise::emit_crash_check(fb, module, inputs.pointer, inputs.crash)?;
     // The Unit-shaped modes run the tail (if any) for effect; the value mode
     // requires it as the returned word.
     match mode {
@@ -401,6 +410,9 @@ pub(crate) fn emit_effect(
             }
             call::emit_intrinsic_call(fb, module, inputs, locals, *callee, args)
         }
+        // A folded constant in effect position is a no-op: the LC10 raise
+        // desugaring's dead-continuation dummy (`raise_lower`) — nothing to run.
+        ExprKind::Const(_) => Ok(()),
         // A mock-state list mutation evaluated for effect (E4): `xs.append(e);`
         // / `xs.clear();` in a mock op or seed body. It yields no value — the
         // Unit-effect frame — so the walk discards its (absent) result.

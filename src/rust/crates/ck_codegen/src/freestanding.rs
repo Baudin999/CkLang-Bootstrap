@@ -168,6 +168,10 @@ pub fn emit_fn_main_object_freestanding(
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
 
     let empty_mock = MockStateCx::default();
+    // LC10: a may-raise freestanding `fn main` reports an unhandled raise on
+    // stderr and exits `CRASH_EXIT`; a raise-free program keeps `None`.
+    let crash =
+        super::raise::program_sink(super::raise::CrashSink::FreestandingMain, body, user_fns);
     let inputs = UnitMainBody {
         body,
         src,
@@ -179,6 +183,7 @@ pub fn emit_fn_main_object_freestanding(
         mem_types,
         pointer,
         mock: &empty_mock,
+        crash,
     };
     define_entry_fn(&mut module, entry_id, sig, &inputs, main_returns_int)?;
 

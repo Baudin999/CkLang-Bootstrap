@@ -2,7 +2,7 @@
 //!
 //! [`resolve_module_bodies`] walks every function body and `const` initializer
 //! in one module, assigning a [`LocalId`] to each binder (`let`, parameters,
-//! pattern / `match`-arm / lambda / `for` / `catch` bindings) and resolving
+//! pattern / `match`-arm / lambda / `for` / `trap` bindings) and resolving
 //! every value-position reference to its binder. It implements the locked
 //! scope-stack rule (`docs/impl/resolution/N3-local-scope-resolution.md`):
 //!
@@ -412,7 +412,7 @@ impl<'a> BodyResolver<'a> {
                 }
                 self.pop_frame();
             }
-            Expr::Catch(c) => {
+            Expr::Trap(c) => {
                 self.push_frame();
                 if let Some(pattern) = c.pattern() {
                     self.bind_pattern(pattern);

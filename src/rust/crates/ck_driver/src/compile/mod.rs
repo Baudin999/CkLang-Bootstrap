@@ -43,6 +43,7 @@ pub(crate) mod maps;
 mod mem;
 mod mock;
 pub(crate) mod mono;
+pub(crate) mod raise;
 mod recursion;
 mod test_compile;
 pub(crate) mod typecheck;
@@ -383,7 +384,22 @@ fn emit_actor_entry(
     let hir = lower_body(body_node, resolved_body, src, interner);
     let types =
         typecheck::slot_body_types(&hir, body_node, resolved_body, tables, src, scope, interner);
-    let floor = ck_lower::lower_body(&hir, &types, src).map_err(|e| lowering_failed(&e))?;
+    // LC10: the spawn body lowers with the module's raise facts, so a raise
+    // in the behavior (or a call into a may-raise fn) desugars — the actor
+    // boundary reports the crash (`ActorCrashed` + `Despawned { Crashed }`).
+    // Inert (bit-identical) when the module never raises.
+    let raise_facts = raise::build_raise_facts(interner, &tables.field_types, resolved);
+    let floor = ck_lower::lower_body_full(
+        &hir,
+        &types,
+        src,
+        ck_lower::ListMethods::default(),
+        &[],
+        &ck_lower::VariantFacts::default(),
+        &ck_lower::GenericStamps::default(),
+        &raise_facts,
+    )
+    .map_err(|e| lowering_failed(&e))?;
     if floor.is_empty() {
         return emit_trivial_actor(name);
     }

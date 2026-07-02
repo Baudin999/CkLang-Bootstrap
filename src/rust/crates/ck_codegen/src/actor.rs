@@ -175,6 +175,12 @@ fn emit_actor_behavior(
         ),
         &HashMap::new(),
     )?;
+    // LC10: a behavior that may raise reports an unhandled raise through the
+    // `ck_rt_actor_crash` upcall (the supervisor flips the despawn to
+    // `Crashed` and the run exits nonzero); a raise-free behavior keeps
+    // `None` (byte-identical emit).
+    let crash =
+        super::raise::program_sink(super::raise::CrashSink::ActorBehavior, b.body, b.user_fns);
     Ok(Some(emit_behavior_fn(
         module,
         pointer,
@@ -182,6 +188,7 @@ fn emit_actor_behavior(
         &user_ids,
         BEHAVIOR_SYMBOL,
         &[],
+        crash,
     )?))
 }
 
@@ -196,6 +203,7 @@ pub(super) fn emit_behavior_fn(
     user_fns: &HashMap<FnId, FuncId>,
     symbol: &str,
     mocks: &[mock_state::MockRegionEmit<'_>],
+    crash: super::raise::CrashSink,
 ) -> Result<FuncId, CodegenError> {
     let sig = module.make_signature();
     let func_id = module
@@ -215,6 +223,7 @@ pub(super) fn emit_behavior_fn(
         mem_types: &EMPTY_MEM_TYPES,
         pointer,
         mock: &cx,
+        crash,
     };
     let mut ctx = module.make_context();
     ctx.func.signature = sig;

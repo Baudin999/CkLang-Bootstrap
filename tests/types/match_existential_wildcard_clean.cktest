@@ -7,7 +7,7 @@ trait Error { hint: String }
 record SqlErr { }
 
 fn f(n: Int) -> Int {
-  catch (e: _) {
+  trap (e: _) {
     match (e) {
       x: SqlErr -> n
       _ -> n

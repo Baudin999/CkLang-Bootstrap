@@ -86,6 +86,11 @@ fn boom() -> Nothing effect Panic {
   [166..167]   Newline       "\n"
   [167..167]   Eof
 
+# trap
+
+E0702: 8, 16
+
 # expected: diagnostics
 
-(none)
+error[E0702]: argument has type `Int`, parameter declared with type `Error` [file=/src/main.ck bytes=153..155]
+  note: parameter declared here [file=/src/main.ck bytes=53..58]

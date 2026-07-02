@@ -1,0 +1,148 @@
+//! LC10's fact tables + scope bookkeeping types — split from `raise_lower`
+//! (the pass half) to stay under the R3 per-file line-count cap.
+
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use ck_hir::{ExprId as HirExprId, FnId, LocalId, OpId, TypeId};
+use ck_span::Span;
+
+use crate::floor_ir::BlockId;
+use crate::layout::RecordLayout;
+
+/// The driver-settled raise facts (`ck_lower` holds no interner — the
+/// `VariantFacts` pattern): which effect ops are `Panic::raise`, which fns
+/// may (transitively) raise, and the per-type tag / name / frame facts.
+/// The [`Default`] table is **inert**: raise calls lower as plain calls
+/// (codegen rejects them honestly, the pre-LC10 behavior) and `trap`
+/// statements stay [`StmtKind::Unsupported`] — the mock / test / mem paths
+/// keep their honest failures.
+#[derive(Debug, Default, Clone)]
+pub struct RaiseFacts {
+    raise_ops: HashSet<OpId>,
+    types: HashMap<TypeId, ErrTypeFacts>,
+    may_raise: HashSet<FnId>,
+}
+
+impl RaiseFacts {
+    /// An empty (inert) table.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Register an op resolved (by name, by the driver) as `Panic::raise`.
+    pub fn insert_raise_op(&mut self, op: OpId) {
+        self.raise_ops.insert(op);
+    }
+
+    /// Register one nominal type's raise facts.
+    pub fn insert_type(&mut self, id: TypeId, facts: ErrTypeFacts) {
+        self.types.insert(id, facts);
+    }
+
+    /// Register a fn that may (transitively) raise.
+    pub fn insert_may_raise(&mut self, f: FnId) {
+        self.may_raise.insert(f);
+    }
+
+    /// Whether the table is inert — no `Panic::raise` op was registered, so
+    /// LC10 lowering stays out of the way entirely.
+    #[must_use]
+    pub fn is_inert(&self) -> bool {
+        self.raise_ops.is_empty()
+    }
+
+    pub(super) fn is_raise_op(&self, op: OpId) -> bool {
+        self.raise_ops.contains(&op)
+    }
+
+    pub(super) fn fn_may_raise(&self, f: FnId) -> bool {
+        self.may_raise.contains(&f)
+    }
+
+    pub(super) fn type_facts(&self, id: TypeId) -> Option<&ErrTypeFacts> {
+        self.types.get(&id)
+    }
+}
+
+/// One nominal type's raise facts: its global runtime tag (distinct from the
+/// per-union P2.3 discriminant — this one identifies the *type* across the
+/// whole program), its display name (for the crash report / meta event), the
+/// tag set a `trap` binder of this type matches (itself, or a `data` group's
+/// variants), and — for a record — the declaration-order frame layout both
+/// the raise-site copy-in and the trap-side copy-out use.
+#[derive(Debug, Clone)]
+pub struct ErrTypeFacts {
+    /// The type's global tag (`TypeId + 1`; `0` is the cell's "clear" value).
+    pub tag: i64,
+    /// The type's display name.
+    pub name: Box<str>,
+    /// The tags a `trap` binder declared with this type intercepts.
+    pub match_tags: Vec<i64>,
+    /// How a value of this type crosses the raise cell.
+    pub shape: ErrValueShape,
+}
+
+/// How an error value of one type crosses the raise cell (driver-decided,
+/// from the declaration).
+#[derive(Debug, Clone)]
+pub enum ErrValueShape {
+    /// One immediate word — a bare-variant tag (P2.3) or an all-bare group.
+    Word,
+    /// A record copied field-by-field under this declaration-order frame plan
+    /// (`Int`/`String` fields fitting the cell's payload area).
+    Record(Rc<RecordLayout>),
+    /// No lowerable value shape yet (a mixed-union value, a generic parent, a
+    /// record outside the frame law) — an honest error at the raise/trap.
+    Inexpressible,
+}
+
+/// One lexical scope's LC10 events, in registration order.
+#[derive(Default)]
+pub(super) struct RaiseScope {
+    pub(super) events: Vec<ScopeEvent>,
+}
+
+/// A `defer` or `trap` registered in a scope.
+pub(super) enum ScopeEvent {
+    /// A registered `defer` — the HIR expression re-lowered at each exit.
+    Defer(HirExprId, Span),
+    /// An installed `trap` handler.
+    Trap(TrapSite),
+}
+
+/// An installed `trap`: its pre-created handler entry block (filled when the
+/// scope finalizes), the tag set it matches (`None` = wildcard), its binder
+/// and the binder's materialization shape, and the handler body.
+pub(super) struct TrapSite {
+    pub(super) entry: BlockId,
+    pub(super) tags: Option<Vec<i64>>,
+    pub(super) binder: Option<LocalId>,
+    pub(super) shape: BinderShape,
+    pub(super) body: HirExprId,
+    pub(super) span: Span,
+}
+
+/// How a trap binder materializes from the cell's payload area.
+#[derive(Clone)]
+pub(super) enum BinderShape {
+    /// One word (a bare-variant tag; also the opaque wildcard binder).
+    Word,
+    /// A record copied out into a fresh frame under this layout.
+    Record(Rc<RecordLayout>),
+}
+
+/// A snapshot of one propagation step (the scope stack cannot be borrowed
+/// while defers lower into the builder).
+pub(super) enum PropStep {
+    Defer(HirExprId, Span),
+    Trap {
+        entry: BlockId,
+        tags: Option<Vec<i64>>,
+    },
+}
+
+// (Variant fields of `PropStep` / `ScopeEvent` are read by the sibling
+// `raise_lower` / `raise_prop` halves — enum fields inherit the enum's
+// visibility, so no per-field annotations are needed.)

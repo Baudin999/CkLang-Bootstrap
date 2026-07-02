@@ -1,0 +1,16 @@
+# page: /src/TrapAnon.ck
+
+mod TrapAnon
+
+fn f(n: Int) -> Int {
+  trap (e) { }
+  n
+}
+
+# trap
+
+E0725: 4, 9
+
+# expected: diagnostics
+
+error[E0725]: anonymous `trap` — name the payload type it intercepts (a concrete error, an `or`-union, or the wildcard `_` for any error); a bare `trap(e)` does not say what it traps [file=/src/TrapAnon.ck bytes=44..45]

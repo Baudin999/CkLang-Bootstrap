@@ -1,0 +1,131 @@
+//! The pass's public entry points (`lower_body` / `_with` / `_full`) — split
+//! from `lower.rs` (the walk) to keep it under the R3 per-file line-count cap.
+
+use std::collections::HashMap;
+
+use ck_hir::{self as hir, Symbol};
+use ck_types::TypeckResults;
+
+use crate::floor_ir::{self, BlockId, Terminator};
+
+use super::synthetic::synthetic_base;
+use super::{GenericStamps, ListMethods, LowerError, Lowering, RaiseFacts, VariantFacts};
+
+/// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
+/// global state, no cross-function dependency, so bodies lower in parallel.
+///
+/// `types` supplies the per-`ExprId` computed types the checker recorded for
+/// `hir`; `src` is the body's source text (literal values fold here — LC2).
+/// The [`ListMethods`] / binder-name / variant-fact inputs are empty; a body
+/// that needs them uses [`lower_body_with`].
+///
+/// # Errors
+/// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
+pub fn lower_body(
+    hir: &hir::Body,
+    types: &TypeckResults,
+    src: &str,
+) -> Result<floor_ir::Body, LowerError> {
+    lower_body_with(
+        hir,
+        types,
+        src,
+        ListMethods::default(),
+        &[],
+        &VariantFacts::default(),
+        &GenericStamps::default(),
+    )
+}
+
+/// Lower one typed HIR body with the full driver-settled inputs: the interned
+/// mock-mutation method names (`methods`, E4), the per-[`LocalId`] binder
+/// names (`local_names`, R2c record destructures — `ck_lower` holds no
+/// interner), the variant fact table (`variant_facts`, R2d/LC5 — arm
+/// tags, the per-union mixed repr rule, and the tagged-record layouts), and
+/// the monomorphization stamp table (`generic_stamps`, LC6 — each generic
+/// call's callee retargeted to its driver-minted specialized copy). Every
+/// other behaviour matches [`lower_body`].
+///
+/// # Errors
+/// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
+pub fn lower_body_with(
+    hir: &hir::Body,
+    types: &TypeckResults,
+    src: &str,
+    methods: ListMethods,
+    local_names: &[Symbol],
+    variant_facts: &VariantFacts,
+    generic_stamps: &GenericStamps,
+) -> Result<floor_ir::Body, LowerError> {
+    lower_body_full(
+        hir,
+        types,
+        src,
+        methods,
+        local_names,
+        variant_facts,
+        generic_stamps,
+        &RaiseFacts::default(),
+    )
+}
+
+/// Lower one typed HIR body with the driver-settled inputs of
+/// [`lower_body_with`] **plus** the LC10 [`RaiseFacts`] (the `Panic::raise`
+/// ops, the may-raise fn set, and the per-type raise facts — `raise_lower`).
+/// An inert (default) table keeps LC10 out of the way: raise calls lower as
+/// plain calls and `trap` stays unsupported, the pre-LC10 honest failures.
+///
+/// # Errors
+/// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the LC cascade's one-fact-table-per-slice convention: each driver-settled table is positional (LC6 stamps + LC10 raise facts compose)"
+)]
+pub fn lower_body_full(
+    hir: &hir::Body,
+    types: &TypeckResults,
+    src: &str,
+    methods: ListMethods,
+    local_names: &[Symbol],
+    variant_facts: &VariantFacts,
+    generic_stamps: &GenericStamps,
+    raise_facts: &RaiseFacts,
+) -> Result<floor_ir::Body, LowerError> {
+    let root = hir.root();
+    let root_node = hir.expr(root);
+    let root_span = root_node.span;
+    // A body whose root is a bare (non-`Block`) expression is a mock
+    // `state { }` field initializer — the one surface whose list literal stays
+    // the transitional node (codegen's region init consumes it whole, LC4).
+    let bare_root = (!matches!(root_node.kind, hir::ExprKind::Block { .. })).then_some(root);
+    let mut cx = Lowering {
+        hir,
+        types,
+        src,
+        methods,
+        local_names,
+        variant_facts,
+        generic_stamps,
+        raise_facts,
+        builder: floor_ir::BodyBuilder::new(root_span),
+        current: BlockId(0),
+        next_synthetic: synthetic_base(hir, local_names),
+        local_words: HashMap::new(),
+        record_locals: HashMap::new(),
+        bare_root,
+        scopes: Vec::new(),
+        checked_call_ok: None,
+        body_ty: types.types.get(&root).cloned(),
+    };
+    // The resolver's invariant makes a fn body's root a `Block`; a mock
+    // `state { }` field initializer's root is its bare value expression. Both
+    // flatten to `Return`-terminated straight-line code unless a `match` (or
+    // an LC10 trap merge) splits the flow.
+    let tail = match &hir.expr(root).kind {
+        hir::ExprKind::Block { stmts, tail } => cx.lower_scope_block(stmts, *tail, root_span)?,
+        _ => Some(cx.lower_expr(root)?),
+    };
+    let end = cx.current;
+    cx.builder.terminate(end, Terminator::Return(tail));
+    Ok(cx.builder.finish())
+}

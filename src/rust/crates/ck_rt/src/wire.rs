@@ -57,6 +57,9 @@ const TAG_TEST_PASSED: u8 = 6;
 const TAG_TEST_FAILED: u8 = 7;
 const TAG_ARENA_HIGH_WATER: u8 = 8;
 const TAG_ARENA_RECLAIMED: u8 = 9;
+/// Appended 2026-07-02 (LC10) — versioning by appended discriminant, exactly
+/// as tags 8/9 were.
+const TAG_ACTOR_CRASHED: u8 = 10;
 
 // `DespawnReason` discriminants.
 const REASON_NORMAL: u8 = 0;
@@ -384,7 +387,27 @@ fn write_event(w: &mut Writer, event: &MetaEvent) {
             w.put_u8(TAG_ARENA_RECLAIMED);
             w.put_actor(*actor);
         }
+        MetaEvent::ActorCrashed { .. } => write_actor_crashed(w, event),
     }
+}
+
+/// Serialize [`MetaEvent::ActorCrashed`] — split out of [`write_event`] so it
+/// stays under the R4 per-function line cap.
+fn write_actor_crashed(w: &mut Writer, event: &MetaEvent) {
+    let MetaEvent::ActorCrashed {
+        actor,
+        error,
+        hint,
+        site,
+    } = event
+    else {
+        return;
+    };
+    w.put_u8(TAG_ACTOR_CRASHED);
+    w.put_actor(*actor);
+    w.put_str(error);
+    w.put_str(hint);
+    w.put_span(*site);
 }
 
 fn write_failed(w: &mut Writer, failed: &[FailedAssert]) {
@@ -411,6 +434,7 @@ fn read_event(r: &mut Reader) -> Option<MetaEvent> {
         TAG_TEST_FAILED => read_test_failed(r),
         TAG_ARENA_HIGH_WATER => read_arena_high_water(r),
         TAG_ARENA_RECLAIMED => read_arena_reclaimed(r),
+        TAG_ACTOR_CRASHED => read_actor_crashed(r),
         _ => None,
     }
 }
@@ -506,6 +530,19 @@ fn read_arena_high_water(r: &mut Reader) -> Option<MetaEvent> {
 fn read_arena_reclaimed(r: &mut Reader) -> Option<MetaEvent> {
     let actor = r.get_actor()?;
     Some(MetaEvent::ArenaReclaimed { actor })
+}
+
+fn read_actor_crashed(r: &mut Reader) -> Option<MetaEvent> {
+    let actor = r.get_actor()?;
+    let error = r.get_str()?;
+    let hint = r.get_str()?;
+    let site = r.get_span()?;
+    Some(MetaEvent::ActorCrashed {
+        actor,
+        error,
+        hint,
+        site,
+    })
 }
 
 fn read_failed(r: &mut Reader) -> Option<Vec<FailedAssert>> {
@@ -635,12 +672,22 @@ mod tests {
         ]
     }
 
+    fn crash_samples() -> Vec<MetaEvent> {
+        vec![MetaEvent::ActorCrashed {
+            actor: ActorId(1),
+            error: "CrashErr::Boom".to_owned(),
+            hint: "the behavior crashed on purpose".to_owned(),
+            site: site(),
+        }]
+    }
+
     fn samples() -> Vec<MetaEvent> {
         let mut all = lifecycle_samples();
         all.extend(message_samples());
         all.extend(assert_samples());
         all.extend(test_samples());
         all.extend(arena_samples());
+        all.extend(crash_samples());
         all
     }
 

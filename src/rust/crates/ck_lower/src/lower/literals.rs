@@ -1,0 +1,48 @@
+//! The literal readers (LC2's fold-once discipline) — split from `lower.rs`
+//! to keep it under the R3 per-file line-count cap.
+
+use ck_span::Span;
+
+use super::LowerError;
+
+/// Parse an `Int` literal's value from its source span (LC2: folded here, once
+/// — the manifest-read discipline's single reader).
+pub(super) fn read_int(src: &str, span: Span) -> Result<i64, LowerError> {
+    src.get(span.start.0 as usize..span.end.0 as usize)
+        .and_then(|t| t.trim().parse::<i64>().ok())
+        .ok_or(LowerError::IntLiteral(span))
+}
+
+/// Decode a `String` literal's unescaped text from its source span: trim the
+/// span's whitespace trivia, strip the `"` delimiters, and decode the
+/// conservative floor escape table (`\\` `\"` `\n` `\t` `\r` `\0`), mirroring
+/// the lexer's `consume_string_escape` one-for-one. The lexer already
+/// validated escapes, so a failure here is defensive.
+pub(super) fn read_str(src: &str, span: Span) -> Result<String, LowerError> {
+    let text = src
+        .get(span.start.0 as usize..span.end.0 as usize)
+        .ok_or(LowerError::StrLiteral(span))?
+        .trim();
+    let inner = text
+        .strip_prefix('"')
+        .and_then(|t| t.strip_suffix('"'))
+        .ok_or(LowerError::StrLiteral(span))?;
+    let mut out = String::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        out.push(match chars.next() {
+            Some('\\') => '\\',
+            Some('n') => '\n',
+            Some('t') => '\t',
+            Some('r') => '\r',
+            Some('0') => '\0',
+            Some('"') => '"',
+            _ => return Err(LowerError::StrLiteral(span)),
+        });
+    }
+    Ok(out)
+}

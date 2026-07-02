@@ -25,9 +25,10 @@
 pub mod arena;
 pub mod floor_ir;
 pub mod layout;
+pub mod raise_cell;
 
 mod lower;
 pub use lower::{
-    GenericStamps, ListMethods, LowerError, PayloadSlot, VariantFacts, VariantLayout, lower_body,
-    lower_body_with,
+    ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LowerError, PayloadSlot, RaiseFacts,
+    VariantFacts, VariantLayout, lower_body, lower_body_full, lower_body_with,
 };

@@ -59,7 +59,7 @@ use ck_span::Span;
 use ck_types::{Primitive, Ty, TypeckResults};
 
 use crate::floor_ir::{
-    self, BlockId, ConstVal, ExprId, ExprKind, IntBinOp, ListMethod, Stmt, StmtKind, Terminator,
+    self, BlockId, ConstVal, ExprId, ExprKind, IntBinOp, ListMethod, Stmt, StmtKind,
 };
 use crate::layout::RecordLayout;
 
@@ -74,92 +74,6 @@ pub struct ListMethods {
     pub append: Option<Symbol>,
     /// The interned `clear` method name, if the driver registered it.
     pub clear: Option<Symbol>,
-}
-
-/// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
-/// global state, no cross-function dependency, so bodies lower in parallel.
-///
-/// `types` supplies the per-`ExprId` computed types the checker recorded for
-/// `hir`; `src` is the body's source text (literal values fold here — LC2).
-/// The [`ListMethods`] / binder-name / variant-fact inputs are empty; a body
-/// that needs them uses [`lower_body_with`].
-///
-/// # Errors
-/// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
-pub fn lower_body(
-    hir: &hir::Body,
-    types: &TypeckResults,
-    src: &str,
-) -> Result<floor_ir::Body, LowerError> {
-    lower_body_with(
-        hir,
-        types,
-        src,
-        ListMethods::default(),
-        &[],
-        &VariantFacts::default(),
-        &GenericStamps::default(),
-    )
-}
-
-/// Lower one typed HIR body with the full driver-settled inputs: the interned
-/// mock-mutation method names (`methods`, E4), the per-[`LocalId`] binder
-/// names (`local_names`, R2c record destructures — `ck_lower` holds no
-/// interner), the variant fact table (`variant_facts`, R2d/LC5 — arm
-/// tags, the per-union mixed repr rule, and the tagged-record layouts), and
-/// the monomorphization stamp table (`generic_stamps`, LC6 — each generic
-/// call's callee retargeted to its driver-minted specialized copy). Every
-/// other behaviour matches [`lower_body`].
-///
-/// # Errors
-/// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
-pub fn lower_body_with(
-    hir: &hir::Body,
-    types: &TypeckResults,
-    src: &str,
-    methods: ListMethods,
-    local_names: &[Symbol],
-    variant_facts: &VariantFacts,
-    generic_stamps: &GenericStamps,
-) -> Result<floor_ir::Body, LowerError> {
-    let root = hir.root();
-    let root_node = hir.expr(root);
-    let root_span = root_node.span;
-    // A body whose root is a bare (non-`Block`) expression is a mock
-    // `state { }` field initializer — the one surface whose list literal stays
-    // the transitional node (codegen's region init consumes it whole, LC4).
-    let bare_root = (!matches!(root_node.kind, hir::ExprKind::Block { .. })).then_some(root);
-    let mut cx = Lowering {
-        hir,
-        types,
-        src,
-        methods,
-        local_names,
-        variant_facts,
-        generic_stamps,
-        builder: floor_ir::BodyBuilder::new(root_span),
-        current: BlockId(0),
-        next_synthetic: synthetic_base(hir, local_names),
-        local_words: HashMap::new(),
-        record_locals: HashMap::new(),
-        bare_root,
-    };
-    // The resolver's invariant makes a fn body's root a `Block`; a mock
-    // `state { }` field initializer's root is its bare value expression. Both
-    // flatten to `Return`-terminated straight-line code unless a `match`
-    // splits the flow.
-    let tail = match &hir.expr(root).kind {
-        hir::ExprKind::Block { stmts, tail } => {
-            for stmt in stmts {
-                cx.lower_stmt(stmt)?;
-            }
-            tail.map(|t| cx.lower_expr(t)).transpose()?
-        }
-        _ => Some(cx.lower_expr(root)?),
-    };
-    let end = cx.current;
-    cx.builder.terminate(end, Terminator::Return(tail));
-    Ok(cx.builder.finish())
 }
 
 /// Per-body lowering state: the source HIR body being walked, its recorded
@@ -178,6 +92,7 @@ struct Lowering<'a> {
     /// The LC6 stamp table: each generic call's callee span → the
     /// monomorphized copy it targets ([`GenericStamps`]).
     generic_stamps: &'a GenericStamps,
+    raise_facts: &'a RaiseFacts,
     builder: floor_ir::BodyBuilder,
     current: BlockId,
     next_synthetic: u32,
@@ -193,6 +108,16 @@ struct Lowering<'a> {
     /// `state { }` field initializer, whose root list literal stays the
     /// transitional [`ExprKind::List`] (LC4's one list-desugar exception).
     bare_root: Option<HirExprId>,
+    /// The LC10 scope stack — one frame per lexical block, holding its
+    /// registered `defer`s and installed `trap`s (`raise_lower`).
+    scopes: Vec<raise_facts::RaiseScope>,
+    /// The one HIR call the enclosing statement/tail hook sanctioned for a
+    /// post-call raise check — `lower_call_expr` rejects a may-raise call
+    /// anywhere else (an operand position has no place to put the check).
+    checked_call_ok: Option<HirExprId>,
+    /// The body root's checked type — shapes the propagation path's dummy
+    /// return so every entry wrapper's `ReturnMode` accepts it.
+    body_ty: Option<Ty>,
 }
 
 impl Lowering<'_> {
@@ -220,15 +145,14 @@ impl Lowering<'_> {
                 operand: self.lower_expr(*operand)?,
             },
             // A nested block in value position flattens into the current
-            // block: its statements append here, its tail is its value. A
-            // valueless nested block has no value to return — a spanned
-            // `Unsupported` keeps the arena total (codegen rejects a read).
+            // block (inside its own LC10 scope: `defer`s run at its exits,
+            // `trap`s merge at its end): its statements append here, its
+            // tail is its value. A valueless nested block has no value to
+            // return — a spanned `Unsupported` keeps the arena total
+            // (codegen rejects a read).
             hir::ExprKind::Block { stmts, tail } => {
-                for stmt in stmts {
-                    self.lower_stmt(stmt)?;
-                }
-                match tail {
-                    Some(t) => return self.lower_expr(*t),
+                match self.lower_scope_block(stmts, *tail, span)? {
+                    Some(value) => return Ok(value),
                     None => ExprKind::Unsupported,
                 }
             }
@@ -442,17 +366,33 @@ impl Lowering<'_> {
 
     /// Lower one HIR block statement into the current Floor block. A `let`
     /// dispatches by pattern shape (`record_lower::lower_let_stmt` — the LC3
-    /// record desugarings live there); the raise-handling `catch` and the
-    /// explicit `return` are non-local control (LC10) and lower to a spanned
-    /// [`StmtKind::Unsupported`], which codegen rejects — the pre-LC2
-    /// behavior, preserved.
+    /// record desugarings live there); `defer` / `trap` register with the
+    /// enclosing raise scope (LC10, `raise_lower`); the explicit `return`
+    /// stays a spanned [`StmtKind::Unsupported`], which codegen rejects.
     fn lower_stmt(&mut self, stmt: &hir::Stmt) -> Result<(), LowerError> {
         let kind = match &stmt.kind {
             hir::StmtKind::Let { pattern, value } => {
-                return self.lower_let_stmt(pattern, *value, stmt.span);
+                // A `let` whose initializer is a sanctioned may-raise call
+                // gets its post-call check after the bind (LC10).
+                let checked = self.is_may_raise_call(*value);
+                if checked {
+                    self.checked_call_ok = Some(*value);
+                }
+                self.lower_let_stmt(pattern, *value, stmt.span)?;
+                if checked {
+                    self.emit_post_call_check(stmt.span)?;
+                }
+                return Ok(());
             }
-            hir::StmtKind::Expr(e) => StmtKind::Expr(self.lower_expr(*e)?),
-            hir::StmtKind::Return(_) | hir::StmtKind::Catch { .. } => StmtKind::Unsupported,
+            hir::StmtKind::Expr(e) => return self.lower_expr_stmt(*e, stmt.span),
+            hir::StmtKind::Defer(e) => {
+                self.register_defer(*e, stmt.span);
+                return Ok(());
+            }
+            hir::StmtKind::Trap { binder, body } => {
+                return self.register_trap(*binder, *body, stmt.span);
+            }
+            hir::StmtKind::Return(_) => StmtKind::Unsupported,
         };
         self.push_stmt(kind, stmt.span);
         Ok(())
@@ -481,59 +421,24 @@ impl Lowering<'_> {
     }
 }
 
+mod entry;
 mod error;
 mod facts;
 mod list_lower;
+mod literals;
 mod match_lower;
 mod payload_lower;
+mod raise_facts;
+mod raise_lower;
+mod raise_prop;
 mod record_lower;
 mod stamps;
 mod str_lower;
 mod synthetic;
 
+pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
+use literals::{read_int, read_str};
+pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use stamps::GenericStamps;
-use synthetic::synthetic_base;
-
-/// Parse an `Int` literal's value from its source span (LC2: folded here, once
-/// — the manifest-read discipline's single reader).
-fn read_int(src: &str, span: Span) -> Result<i64, LowerError> {
-    src.get(span.start.0 as usize..span.end.0 as usize)
-        .and_then(|t| t.trim().parse::<i64>().ok())
-        .ok_or(LowerError::IntLiteral(span))
-}
-
-/// Decode a `String` literal's unescaped text from its source span: trim the
-/// span's whitespace trivia, strip the `"` delimiters, and decode the
-/// conservative floor escape table (`\\` `\"` `\n` `\t` `\r` `\0`), mirroring
-/// the lexer's `consume_string_escape` one-for-one. The lexer already
-/// validated escapes, so a failure here is defensive.
-fn read_str(src: &str, span: Span) -> Result<String, LowerError> {
-    let text = src
-        .get(span.start.0 as usize..span.end.0 as usize)
-        .ok_or(LowerError::StrLiteral(span))?
-        .trim();
-    let inner = text
-        .strip_prefix('"')
-        .and_then(|t| t.strip_suffix('"'))
-        .ok_or(LowerError::StrLiteral(span))?;
-    let mut out = String::with_capacity(inner.len());
-    let mut chars = inner.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        out.push(match chars.next() {
-            Some('\\') => '\\',
-            Some('n') => '\n',
-            Some('t') => '\t',
-            Some('r') => '\r',
-            Some('0') => '\0',
-            Some('"') => '"',
-            _ => return Err(LowerError::StrLiteral(span)),
-        });
-    }
-    Ok(out)
-}

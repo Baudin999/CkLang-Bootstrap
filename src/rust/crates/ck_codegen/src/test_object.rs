@@ -226,7 +226,18 @@ fn emit_one_test(
     };
     let mocks = test_mock_emits(test.mocks, shared.mock_states, regions);
     let symbol = format!("ck_test_behavior_{index}");
-    let behavior_id = emit_behavior_fn(module, pointer, &behavior, user_ids, &symbol, &mocks)?;
+    // LC10: the test path keeps `CrashSink::None` — tests assert and never
+    // raise (`mock_testing_model`); a raising test body stays an honest
+    // pre-LC10 failure until the FS-test floor lands.
+    let behavior_id = emit_behavior_fn(
+        module,
+        pointer,
+        &behavior,
+        user_ids,
+        &symbol,
+        &mocks,
+        super::raise::CrashSink::None,
+    )?;
 
     let name_id = module
         .declare_data(

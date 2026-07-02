@@ -73,8 +73,8 @@ pub(crate) fn render_ty(ty: &Ty, interner: &Interner) -> String {
 pub(crate) const ASSERT_VIOLATION: &str = "AssertViolation";
 
 /// The interned name of the built-in `Error` trait — the inhabitant of the
-/// closed [`Error` existential](crate::ExistentialKind::Error). The catch typing
-/// reads `catch(e: Error)` as the existential by this name, and the existential's
+/// closed [`Error` existential](crate::ExistentialKind::Error). The trap typing
+/// reads `trap(e: Error)` as the existential by this name, and the existential's
 /// field reads resolve against the trait of this name (`e.hint`). Recognition is
 /// by name for the same reason as [`ASSERT_VIOLATION`]: v0 has no well-known-
 /// `TypeId` registry yet, and the global type-uniqueness rule reserves the name.

@@ -2,12 +2,16 @@
 
 mod PanicRaise
 
+trait Error { hint: String }
+
+record Boom composes Error {}
+
 effect Panic {
   fn raise<T>(payload: T, hint: String) -> Nothing
 }
 
 fn f(n: Int) -> Int {
-  Panic::raise(n, "boom")
+  Panic::raise(Boom {}, "boom")
 }
 
 # expected: diagnostics

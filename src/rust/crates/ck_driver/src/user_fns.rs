@@ -139,6 +139,10 @@ pub(crate) fn collect_user_fns<'src>(
     pending: Vec<PendingStamp>,
 ) -> Result<Vec<LoweredUserFn<'src>>, CompileError> {
     let decls = fn_decls_by_id(cx.tree, cx.src, cx.scope, interner);
+    // LC10: one raise-fact table per module walk (inert when the module never
+    // raises) — each callee body lowers with the same may-raise set.
+    let raise_facts =
+        crate::compile::raise::build_raise_facts(interner, &cx.tables.field_types, cx.resolved);
 
     let mut visited: HashSet<FnId> = HashSet::new();
     let mut worklist: Vec<Work> = pending.into_iter().map(Work::Stamp).collect();
@@ -173,15 +177,14 @@ pub(crate) fn collect_user_fns<'src>(
 
         let stamp_args = stamp.map(|s| s.args.clone());
         let body = lower_callee_body(
-            (fn_decl, body_node),
-            fn_id,
-            body_idx,
+            (fn_decl, body_node, fn_id, body_idx),
             cx,
             interner,
             (mono, &mut worklist),
             stamp_args
                 .as_ref()
                 .map(|args| (subst.as_slice(), args.as_slice())),
+            &raise_facts,
         )?;
         worklist.extend(
             user_callees(&body, cx.intrinsics)
@@ -298,15 +301,14 @@ fn resolve_work<'t>(
 /// guard armed), so a same-instantiation self-call reuses this very stamp.
 /// Newly minted stamps are queued onto `mono_wl`'s worklist.
 fn lower_callee_body(
-    decl: (FnDecl<'_>, &SyntaxNode),
-    fn_id: FnId,
-    body_idx: usize,
+    decl: (FnDecl<'_>, &SyntaxNode, FnId, usize),
     cx: &DiscoveryCx<'_, '_>,
     interner: &mut Interner,
     mono_wl: (&mut MonoTable, &mut Vec<Work>),
     stamp: Option<StampSubst<'_>>,
+    raise_facts: &ck_lower::RaiseFacts,
 ) -> Result<floor_ir::Body, CompileError> {
-    let (fn_decl, body_node) = decl;
+    let (fn_decl, body_node, fn_id, body_idx) = decl;
     let (mono, worklist) = mono_wl;
     let hir = lower_body(body_node, &cx.resolved.bodies[body_idx], cx.src, interner);
     let types = crate::compile::typecheck::fn_body_types(
@@ -345,7 +347,7 @@ fn lower_callee_body(
         interner,
         &cx.tables.payload_types,
     );
-    ck_lower::lower_body_with(
+    ck_lower::lower_body_full(
         &hir,
         &types,
         cx.src,
@@ -353,6 +355,7 @@ fn lower_callee_body(
         &[],
         &variant_facts,
         &stamps,
+        raise_facts,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
 }

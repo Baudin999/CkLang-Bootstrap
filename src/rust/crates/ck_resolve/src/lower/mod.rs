@@ -23,9 +23,8 @@ use ck_hir::{
 };
 use ck_span::Span;
 use ck_syntax::{
-    CallExpr, CatchStmt, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, Pat, PathExpr,
-    RecordExpr, RecordExprField, SyntaxKind, SyntaxNode, TypeAssertPattern, WithExpr, child_nodes,
-    classify_pat,
+    CallExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, PathExpr, RecordExpr,
+    RecordExprField, SyntaxKind, SyntaxNode, WithExpr, child_nodes,
 };
 
 use crate::bodies::ResolvedBody;
@@ -38,6 +37,9 @@ mod match_lower;
 /// Operator lowering (binary / unary / type test) — split out for the same R3
 /// reason; `impl Lowering` blocks over the same struct.
 mod operators;
+
+/// `trap` statement lowering (LC10) — split out for the same R3 reason.
+mod nonlocal;
 
 /// Lower one resolved body's CST (`root` — a function body block or a `const`
 /// initializer) into an owned [`Body`], attaching the resolutions `resolved`
@@ -311,10 +313,23 @@ impl Lowering<'_> {
                         span: item.span,
                     });
                 }
-                // `catch (pat) { body }` — the binder local (if any) and the
+                // `trap (pat) { body }` — the binder local (if any) and the
                 // body block; the binder's declared type is re-read off the CST
                 // at check time (TY8), so lowering carries only its `LocalId`.
-                SyntaxKind::CatchStmt => stmts.push(self.lower_catch(item)),
+                SyntaxKind::TrapStmt => stmts.push(self.lower_trap(item)),
+                // `defer <expr>;` — the expression lowers here; the scope-exit
+                // scheduling (both paths) is the lowering pass's (LC10).
+                SyntaxKind::DeferStmt => {
+                    let expr = match child_nodes(item).next() {
+                        Some(e) => self.lower_expr(e),
+                        None => self.builder.alloc(ExprKind::Unsupported, item.span),
+                    };
+                    let kind = StmtKind::Defer(expr);
+                    stmts.push(Stmt {
+                        kind,
+                        span: item.span,
+                    });
+                }
                 // A bare expression (no trailing `;`) is the block's value.
                 _ => tail = Some(self.lower_expr(item)),
             }
@@ -345,43 +360,6 @@ impl Lowering<'_> {
         Stmt {
             kind: StmtKind::Let { pattern, value },
             span: node.span,
-        }
-    }
-
-    /// Lower a `catch (pat) { body }` statement. The body block lowers like any
-    /// block expression; the binder is the [`LocalId`] of the catch pattern's
-    /// identifier (`e` in `catch(e: T)` / `catch(e: _)`), or `None` for the
-    /// binder-less catch-all `catch(_)`. The binder's declared type is re-read
-    /// at check time (TY8), so lowering carries only the local.
-    fn lower_catch(&mut self, node: &SyntaxNode) -> Stmt {
-        let catch = CatchStmt::from_node(node);
-        let body = match catch.and_then(|c| c.body()) {
-            Some(b) => self.lower_expr(b),
-            None => self.builder.alloc(ExprKind::Unsupported, node.span),
-        };
-        let binder = catch
-            .and_then(|c| c.pattern())
-            .and_then(|pat| self.catch_binder(pat));
-        Stmt {
-            kind: StmtKind::Catch { binder, body },
-            span: node.span,
-        }
-    }
-
-    /// The [`LocalId`] a catch pattern binds. A `catch(e: T)` binder is a
-    /// [`TypeAssertPattern`] wrapping the identifier `e`; a typeless `catch(e)`
-    /// is a bare [`Pat::Ident`] (the anonymous form TY8 rejects, still bound so
-    /// body references resolve); a `catch(_)` wildcard binds nothing.
-    fn catch_binder(&self, pat: &SyntaxNode) -> Option<LocalId> {
-        match classify_pat(pat) {
-            Pat::Ident(ident) => self.binder_for_span(ident.name()?.span),
-            Pat::TypeAssert(t) => {
-                let Pat::Ident(ident) = classify_pat(TypeAssertPattern::inner(&t)?) else {
-                    return None;
-                };
-                self.binder_for_span(ident.name()?.span)
-            }
-            _ => None,
         }
     }
 

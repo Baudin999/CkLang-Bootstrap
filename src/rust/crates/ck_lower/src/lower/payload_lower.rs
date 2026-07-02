@@ -85,6 +85,17 @@ impl Lowering<'_> {
         {
             return self.lower_variant_ctor(hid, vid, args);
         }
+        // LC10: `Panic::raise` desugars whole (`raise_lower`); a call to a
+        // may-raise fn is legal only where the statement/tail hooks placed a
+        // post-call check — anywhere else is an honest error.
+        if let hir::ExprKind::Ref(hir::Resolution::Op(op)) = self.hir.expr(callee).kind
+            && self.raise_facts.is_raise_op(op)
+        {
+            return self.lower_raise(hid, args);
+        }
+        if self.is_may_raise_call(hid) && self.checked_call_ok.take() != Some(hid) {
+            return Err(LowerError::RaiseCallPosition(self.hir.expr(hid).span));
+        }
         for &arg in args {
             self.reject_payload_value(arg)?;
         }

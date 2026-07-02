@@ -21,12 +21,14 @@ pub(super) fn synthetic_base(hir: &hir::Body, local_names: &[Symbol]) -> u32 {
                 for stmt in stmts {
                     match &stmt.kind {
                         hir::StmtKind::Let { pattern, .. } => pattern_locals(pattern, &mut bump),
-                        hir::StmtKind::Catch { binder, .. } => {
+                        hir::StmtKind::Trap { binder, .. } => {
                             if let Some(l) = binder {
                                 bump(*l);
                             }
                         }
-                        hir::StmtKind::Expr(_) | hir::StmtKind::Return(_) => {}
+                        hir::StmtKind::Expr(_)
+                        | hir::StmtKind::Return(_)
+                        | hir::StmtKind::Defer(_) => {}
                     }
                 }
             }

@@ -8,7 +8,7 @@
 //! so the slice-5 CST shape is unchanged for the common case. These
 //! tests exercise every type position the union fold reaches — return
 //! types, params, fields, generic args, `const` annotations, and the
-//! `catch`/`for` type-assert binder — plus recovery and round-trip.
+//! `trap`/`for` type-assert binder — plus recovery and round-trip.
 
 use super::*;
 use ck_lex::SyntaxKind;
@@ -102,15 +102,15 @@ fn union_const_annotation_parses() {
 }
 
 #[test]
-fn union_in_catch_binder_parses() {
-    // `catch(e: HttpErr::NotFound or NetErr)` — the type-assert pattern
+fn union_in_trap_binder_parses() {
+    // `trap(e: HttpErr::NotFound or NetErr)` — the type-assert pattern
     // folds the union after the `:` separator. A namespaced variant is a
     // valid union member (its `::` path is parsed by `parse_type_path`).
-    let src = "mod M\nfn f() { catch (e: HttpErr::NotFound or NetErr) { log(e); } }\n";
+    let src = "mod M\nfn f() { trap (e: HttpErr::NotFound or NetErr) { log(e); } }\n";
     let out = parse_str(src);
     assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
     let pat = find_first(&out.tree, SyntaxKind::TypeAssertPattern).expect("TypeAssertPattern");
-    let union = find_first(pat, SyntaxKind::UnionType).expect("UnionType in catch binder");
+    let union = find_first(pat, SyntaxKind::UnionType).expect("UnionType in trap binder");
     assert_eq!(member_count(union), 2);
 }
 
@@ -156,7 +156,7 @@ fn union_trees_are_byte_complete() {
         "mod M\nrecord Person { middle: String or EmptyString }\n",
         "mod M\nfn f() -> List<Task or TaskErr> { x }\n",
         "mod M\nconst SENTINEL: Error or NoCause = e;\n",
-        "mod M\nfn f() { catch (e: HttpErr::NotFound or NetErr) { log(e); } }\n",
+        "mod M\nfn f() { trap (e: HttpErr::NotFound or NetErr) { log(e); } }\n",
         // recovery shape must round-trip too (lossless-CST contract).
         "mod M\nfn f() -> Task or { x }\n",
     ] {

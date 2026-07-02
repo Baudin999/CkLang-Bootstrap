@@ -1,5 +1,5 @@
 //! Pattern-position CST projections — the resolver's view of `match` arms,
-//! `let` binders, and `catch` binders. Split out of `bodies.rs` (which keeps
+//! `let` binders, and `trap` binders. Split out of `bodies.rs` (which keeps
 //! the expression-position projections) so each file stays under the R3
 //! per-file line-count cap; the two halves share the small node-walking
 //! helpers ([`child_nodes`], [`first_node`], [`node_of_kind`]) and the

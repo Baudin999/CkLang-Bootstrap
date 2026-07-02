@@ -79,7 +79,9 @@ pub enum SyntaxKind {
     // effect identifier and `Assert::*` is path-expression syntax
     // (docs/assert.md). The assert *statement* form was retired with it.
     Actor,
-    Catch,
+    /// `trap` — the raise-handler keyword (`trap (Pattern) Block`); renamed
+    /// from `catch` 2026-07-02 (the language never shipped `catch`).
+    Trap,
     Composes,
     Const,
     Data,
@@ -259,7 +261,7 @@ pub enum SyntaxKind {
     /// resolve here. `and` / `not` / `is` stay constraint/predicate-only
     /// and never enter type position.
     UnionType,
-    /// A bare `_` standalone type — the `Error` existential in `catch(e: _)`, `Unknown` elsewhere (TY8).
+    /// A bare `_` standalone type — the `Error` existential in `trap(e: _)`, `Unknown` elsewhere (TY8).
     WildcardType,
     /// `Ident (:: Ident)*` — the path-into-types operator from
     /// [syntax.md](../../../../docs/syntax.md#the-orthogonal-four-symbol-rule).
@@ -728,17 +730,17 @@ pub enum SyntaxKind {
     /// trailing `else`-style slot: the loop's exit condition is the
     /// condition itself. Slice 22.
     WhileExpr,
-    /// `catch ( Pattern ) Block` — installs a typed error handler for
-    /// the remainder of the enclosing lexical scope per
-    /// [errors.md](../../../../docs/errors.md#catch--type-directed-handling).
+    /// `trap ( Pattern ) Block` — installs a typed raise handler for
+    /// the remainder of the enclosing lexical scope (`catch` renamed
+    /// `trap`, decisions-error-and-type-model.md §0, 2026-07-02).
     /// The binder slot reuses the slice-13 pattern grammar — the
     /// canonical shape is a [`TypeAssertPattern`] (`e: Err<T>`), but the
     /// parser accepts any pattern and lets the resolver/type-checker
     /// enforce the `Err<T>`-shaped contract. Slice 15.
-    CatchStmt,
+    TrapStmt,
     /// `defer Expr ;` — registers an expression to run on every exit
     /// path of the enclosing scope per
-    /// [errors.md](../../../../docs/errors.md#defer-and-catch). The
+    /// docs/errors.md (defer). The
     /// trailing `;` keeps the statement terminator rule uniform with
     /// [`LetStmt`] / [`ExprStmt`]; a multi-statement defer body uses the
     /// slice-11 block-as-primary form (`defer { ... };`). Slice 15.
@@ -763,7 +765,7 @@ pub enum SyntaxKind {
     /// is any expression that the slice-10 Pratt parser stops at the body
     /// brace (`{` is not in the postfix/infix tables); the body reuses
     /// the slice-11 [`Block`]. The closing `}` is the statement terminator
-    /// — no trailing `;` — mirroring [`CatchStmt`]. Slice 16 closes the
+    /// — no trailing `;` — mirroring [`TrapStmt`]. Slice 16 closes the
     /// parser cascade locked 2026-05-21
     /// ([`docs/impl/03-parser.md#expression-parsing`]).
     ForStmt,

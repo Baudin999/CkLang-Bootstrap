@@ -89,7 +89,7 @@ pub fn lift_required_type_ref(
 
 /// The single head identifier of a non-union, non-wildcard [`TypeRef`] — the
 /// `Error` in `e: Error`. `None` for a union, a wildcard, a multi-segment path
-/// (`Net::Tcp`), or a malformed node. Used by the catch typing to recognize the
+/// (`Net::Tcp`), or a malformed node. Used by the trap typing to recognize the
 /// `Error` existential by name (mirroring the `AssertViolation` name probe in
 /// [`crate::check_util`], pending a well-known-`TypeId` registry).
 #[must_use]

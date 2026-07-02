@@ -211,6 +211,9 @@ fn emit_user_fn_body(
             mem_types,
             pointer,
             mock,
+            // A user fn never checks the boundary — its CALLER checks the
+            // cell after the call (LC10's error-return transform).
+            crash: super::raise::CrashSink::None,
         };
         // A value-returning fn (FS4, `roundtrip -> Int`) returns its body's tail
         // value; a `Unit` fn runs its tail for effect and returns void. One

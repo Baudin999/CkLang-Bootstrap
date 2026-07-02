@@ -678,6 +678,22 @@ const RUNTIME_TESTED: &[&str] = &[
     // targeting its own specialized copy — turbofish-pinned only, arguments
     // never pin (plan.md §5); freestanding, exit 42.
     "generic_id",
+    // `defer_runs_run::defers_run_in_reverse_order_at_the_normal_exit` — the LC10
+    // `defer` gate (`lowering.md` §4): two defers run at the normal scope exit in
+    // REVERSE registration order — `(1 + 20) * 2 = 42`; freestanding, exit 42.
+    "defer_runs",
+    // `raise_trap_run::a_raise_runs_the_defer_and_is_trapped_by_type` — the LC10
+    // raise/trap gate (`decisions-error-and-type-model.md` §0): a `Panic::raise`
+    // breaks the stack, runs the raising frame's defer on the propagation path,
+    // and lands in the caller's `trap(e: BoomErr)` (dispatch by error type),
+    // whose handler converts it to a value; freestanding, exit 42.
+    "raise_trap",
+    // `raise_crash_run::an_untrapped_raise_crashes_the_actor_and_the_meta_stream_records_why`
+    // — the LC10 crash gate (§0 lock: a crash is a VALID outcome provided the
+    // supervisor observes it and the meta stream records why): the behavior's
+    // untrapped raise exits 101 with `ActorCrashed { error, hint, site }` +
+    // `ActorDespawned { Crashed }` on the stream, arena still reclaimed.
+    "raise_crash",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

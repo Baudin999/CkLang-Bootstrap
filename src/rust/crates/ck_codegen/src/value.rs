@@ -121,20 +121,8 @@ pub(super) fn emit_scalar_value(
     match &node.kind {
         // A folded constant (LC2): an `Int` / `Bool` immediate is one word.
         ExprKind::Const(c) => emit_scalar_const(fb, c, node.span),
-        // A bare-variant reference (`Color::Red`) is its integer tag (P2.3).
-        ExprKind::Ref(Resolution::Variant(type_id)) => {
-            let tag = inputs
-                .variants
-                .lookup(*type_id)
-                .ok_or(CodegenError::Unsupported(node.span))?;
-            Ok(fb.ins().iconst(types::I64, tag))
-        }
-        ExprKind::Ref(Resolution::Local(local_id)) => {
-            match locals.get(local_id).map(Vec::as_slice) {
-                Some([value]) => Ok(*value),
-                _ => Err(CodegenError::Unsupported(node.span)),
-            }
-        }
+        // A resolved reference: a bare-variant tag (P2.3) or a one-word local.
+        ExprKind::Ref(res) => emit_scalar_ref(fb, inputs, locals, *res, node.span),
         // The primitive scalar tier (LC2): 1:1 Cranelift ops.
         ExprKind::IntOp { op, a, b } => {
             let l = emit_scalar_value(fb, module, inputs, locals, *a)?;
@@ -167,6 +155,8 @@ pub(super) fn emit_scalar_value(
             super::leaf::emit_alloc(fb, module, inputs.pointer, n)
         }
         ExprKind::Offset { .. } => emit_offset_value(fb, module, inputs, locals, id),
+        // The raise cell's base address (LC10, `super::raise`) — one word.
+        ExprKind::RaiseSlot => super::raise::raise_cell_addr(fb, module, inputs.pointer),
         // A pass-computed `Load`, or a residual transitional read (mock
         // regions / region-list elements) — one word required.
         ExprKind::Load { .. } | ExprKind::FieldAccess { .. } | ExprKind::Index { .. } => {
@@ -180,6 +170,33 @@ pub(super) fn emit_scalar_value(
             super::indirect::emit_call_indirect_value(fb, module, inputs, locals, id)
         }
         _ => Err(CodegenError::Unsupported(node.span)),
+    }
+}
+
+/// Emit a scalar `Ref`'s one word: a bare-variant reference (`Color::Red`)
+/// is its integer tag (P2.3); a local reference reads its single bound word
+/// (a multi-word local in scalar position is an honest error). Split from
+/// [`emit_scalar_value`] to keep it under the R4 per-function line cap.
+fn emit_scalar_ref(
+    fb: &mut FunctionBuilder,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    res: Resolution,
+    span: Span,
+) -> Result<Value, CodegenError> {
+    match res {
+        Resolution::Variant(type_id) => {
+            let tag = inputs
+                .variants
+                .lookup(type_id)
+                .ok_or(CodegenError::Unsupported(span))?;
+            Ok(fb.ins().iconst(types::I64, tag))
+        }
+        Resolution::Local(local_id) => match locals.get(&local_id).map(Vec::as_slice) {
+            Some([value]) => Ok(*value),
+            _ => Err(CodegenError::Unsupported(span)),
+        },
+        _ => Err(CodegenError::Unsupported(span)),
     }
 }
 

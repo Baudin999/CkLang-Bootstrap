@@ -76,18 +76,18 @@ fn render(src: &str) -> String {
 #[allow(clippy::match_same_arms)]
 fn class_of(kind: SyntaxKind) -> &'static str {
     use SyntaxKind::{
-        Actor, And, Arrow, BangEq, BlockComment, Catch, CharLit, Colon, Colon2, Comma, Composes,
-        Const, Data, Defer, Despawn, DocComment, Dot, DotDot, DotDotEq, Effect, Else, Eq, EqEq,
-        Error, FalseKw, FatArrow, FloatLit, Fn, For, Http, Ident, If, Impl, In, IntLit, Is, IsNot,
-        LAngle, LAngleEq, LBrace, LBracket, LParen, Let, LineComment, Match, Minus, Mod, Newline,
-        Not, Or, Percent, Plus, ProseBlock, Provides, RAngle, RAngleEq, RBrace, RBracket, RParen,
-        Rec, Receive, Record, Return, Semicolon, Slash, Spawn, Star, State, StringLit, Test, Trait,
-        TrueKw, Underscore, When, Where, While, Whitespace, With,
+        Actor, And, Arrow, BangEq, BlockComment, CharLit, Colon, Colon2, Comma, Composes, Const,
+        Data, Defer, Despawn, DocComment, Dot, DotDot, DotDotEq, Effect, Else, Eq, EqEq, Error,
+        FalseKw, FatArrow, FloatLit, Fn, For, Http, Ident, If, Impl, In, IntLit, Is, IsNot, LAngle,
+        LAngleEq, LBrace, LBracket, LParen, Let, LineComment, Match, Minus, Mod, Newline, Not, Or,
+        Percent, Plus, ProseBlock, Provides, RAngle, RAngleEq, RBrace, RBracket, RParen, Rec,
+        Receive, Record, Return, Semicolon, Slash, Spawn, Star, State, StringLit, Test, Trait,
+        Trap, TrueKw, Underscore, When, Where, While, Whitespace, With,
     };
     match kind {
         // Reserved keywords and the boolean-operator keywords (`and`, `or`,
         // `not`, `is`, `is not`).
-        And | Or | Not | Is | IsNot | Actor | Catch | Composes | Const | Data | Defer | Despawn
+        And | Or | Not | Is | IsNot | Actor | Trap | Composes | Const | Data | Defer | Despawn
         | Effect | Else | Fn | For | Http | If | Impl | In | Let | Match | Mod | Provides
         | Receive | Record | Rec | Return | Spawn | State | Test | Trait | Where | When | While
         | With => "keyword",

@@ -387,21 +387,29 @@ pub enum StmtKind {
     /// (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`); unlike it,
     /// a `return` may appear mid-body and terminates the branch it sits on.
     Return(Option<ExprId>),
-    /// `catch (pat) { body }` — a raised-payload handler installed for the
-    /// raises that occur after it in the enclosing scope (`docs/errors.md` —
-    /// `catch` is the raise transport's interception form, the dual of `match`
-    /// over a returned `or`-union). The binder's declared type — a concrete
-    /// variant, an `or`-union, or the wildcard `_` / `Error` (the closed
-    /// existential) — is re-read off the [`Self`](StmtKind)'s CST span at check
-    /// time, the manifest-read discipline the match-arm patterns use; the type
-    /// stage (`TY8`) binds `binder` to it and types `body`.
-    Catch {
-        /// The bound error local — `e` in `catch(e: T)` / `catch(e: _)`, or
-        /// `None` for the binder-less catch-all `catch(_)`.
+    /// `trap (pat) { body }` — a raised-payload handler installed for the
+    /// raises that occur after it in the enclosing scope
+    /// (`decisions-error-and-type-model.md` §0 — `trap` is the raise
+    /// transport's interception form, the dual of `match` over a returned
+    /// `or`-union; the keyword was renamed from `catch` 2026-07-02). The
+    /// binder's declared type — a concrete variant, an `or`-union, or the
+    /// wildcard `_` / `Error` (the closed existential) — is re-read off the
+    /// [`Self`](StmtKind)'s CST span at check time, the manifest-read
+    /// discipline the match-arm patterns use; the type stage (`TY8`) binds
+    /// `binder` to it and types `body`.
+    Trap {
+        /// The bound error local — `e` in `trap(e: T)` / `trap(e: _)`, or
+        /// `None` for the binder-less catch-all `trap(_)`.
         binder: Option<LocalId>,
         /// The handler body block expression.
         body: ExprId,
     },
+    /// `defer <expr>;` — registers `expr` to run when the enclosing scope
+    /// exits, on **both** exit paths: the normal tail (appended in reverse
+    /// registration order) and the raise-propagation path (LC10,
+    /// `decisions-error-and-type-model.md` §0). The expression is evaluated
+    /// for effect; its value is discarded.
+    Defer(ExprId),
 }
 
 /// One lowered body — a function body or a `const` initializer. Expressions

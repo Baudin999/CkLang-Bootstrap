@@ -352,6 +352,8 @@ pub enum ExprKind {
         /// none for `clear`.
         args: Vec<ExprId>,
     },
+    /// The raise cell's base address (LC10; law: [`crate::raise_cell`]).
+    RaiseSlot,
     /// A HIR form not yet lowered. Still spanned, so the projection holds and
     /// nothing is silently dropped; a later slice adds the real desugaring.
     Unsupported,

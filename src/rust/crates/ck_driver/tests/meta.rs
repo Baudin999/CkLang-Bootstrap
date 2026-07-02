@@ -131,6 +131,12 @@ fn shape_samples_with_payloads() -> Vec<MetaEvent> {
                 site: site(),
             }],
         },
+        MetaEvent::ActorCrashed {
+            actor: ActorId(1),
+            error: "CrashErr::Boom".to_owned(),
+            hint: "the behavior crashed on purpose".to_owned(),
+            site: site(),
+        },
     ]
 }
 

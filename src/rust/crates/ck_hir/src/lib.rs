@@ -605,6 +605,12 @@ impl Interner {
         self.type_params.get(&id).map_or(&[], Vec::as_slice)
     }
 
+    /// Every allocated [`TypeId`], in allocation order — for driver passes
+    /// that build per-type fact tables (the LC10 raise facts).
+    pub fn type_ids(&self) -> impl Iterator<Item = TypeId> + '_ {
+        (0..self.types.len()).map(|i| TypeId(u32::try_from(i).unwrap_or(u32::MAX)))
+    }
+
     // The field arena + per-owner field side-tables (the `TY4c` prerequisite)
     // live in `mod fields` so this file stays under the R3 line-count cap.
 }

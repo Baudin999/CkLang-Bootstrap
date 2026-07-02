@@ -33,7 +33,8 @@ use crate::{ExistentialKind, Ty, assignable};
 
 /// Whether `op` is the `Panic::raise` operation — recognized by its operation
 /// name (`raise`) and its enclosing effect's name (`Panic`).
-pub(crate) fn is_raise_op(interner: &Interner, op: OpId) -> bool {
+#[must_use]
+pub fn is_raise_op(interner: &Interner, op: OpId) -> bool {
     let data = *interner.op_data(op);
     interner.resolve(data.name) == "raise"
         && interner.resolve(interner.effect_data(data.effect).name) == "Panic"
@@ -56,6 +57,25 @@ pub(crate) fn synth_panic_raise(cx: &mut Walker<'_>, callee: ExprId, args: &[Exp
     // stays total, then synth every argument for its own totality + side effects.
     cx.synth(callee);
     let arg_tys: Vec<Ty> = args.iter().map(|&a| cx.synth(a)).collect();
+
+    // The payload (first positional argument) must **compose `Error`** — every
+    // raised value is an error value (`decisions-error-and-type-model.md` §0;
+    // LC10's sliver). The relation is the same one the cause slot verifies
+    // (`cause_is_error` — existential / `composes Error` / union-of-such;
+    // `Unknown` and `Nothing` stay fail-soft).
+    if let (Some(payload), Some(payload_ty)) = (args.first(), arg_tys.first())
+        && !cause_is_error(cx, payload_ty)
+    {
+        let primary = cx.body.expr(*payload).span;
+        let secondary = raise_op_span(cx, callee);
+        cx.diagnostics.push(e0702(
+            payload_ty,
+            &Ty::Existential(ExistentialKind::Error),
+            primary,
+            secondary,
+            cx.interner,
+        ));
+    }
 
     // The hint is the second positional argument in both `raise` overloads. A
     // call that does not reach it (wrong arity) is left to a later op-signature

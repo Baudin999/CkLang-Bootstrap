@@ -227,11 +227,10 @@ fn resolve_fn_main<'a>(
     let body_node = fn_decl
         .body()
         .ok_or_else(|| CompileError::NoMain("ckc: `main` has no body".to_owned()))?;
-    let resolved_body = &resolved.bodies[body_idx];
     let (floor, pending) = lower_main_floor(
         f,
         (fn_decl, body_node, fn_id),
-        (scope, resolved_body),
+        (scope, &resolved, body_idx),
         analysis,
         tables,
         interner,
@@ -248,14 +247,15 @@ fn resolve_fn_main<'a>(
 fn lower_main_floor(
     f: &LoadedFile,
     main: (ck_syntax::FnDecl<'_>, &ck_syntax::SyntaxNode, FnId),
-    scope_body: (&ModuleScope, &ck_resolve::ResolvedBody),
+    scope_module: (&ModuleScope, &ResolvedModule, usize),
     analysis: &ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
     mono: &mut super::mono::MonoTable,
 ) -> Result<(floor_ir::Body, Vec<super::mono::PendingStamp>), CompileError> {
     let (fn_decl, body_node, fn_id) = main;
-    let (scope, resolved_body) = scope_body;
+    let (scope, resolved, body_idx) = scope_module;
+    let resolved_body = &resolved.bodies[body_idx];
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
     // LC1: lower with `main`'s real `TypeckResults`, re-checked against the
     // project-global tables for this exact HIR body (the whole-closure gate
@@ -297,7 +297,9 @@ fn lower_main_floor(
         interner,
         &tables.payload_types,
     );
-    let floor = ck_lower::lower_body_with(
+    // LC10 raise facts — inert when the module never raises.
+    let raise_facts = super::raise::build_raise_facts(interner, &tables.field_types, resolved);
+    let floor = ck_lower::lower_body_full(
         &hir,
         &types,
         &f.src,
@@ -305,6 +307,7 @@ fn lower_main_floor(
         &local_names,
         &variant_facts,
         &stamps,
+        &raise_facts,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok((floor, pending))

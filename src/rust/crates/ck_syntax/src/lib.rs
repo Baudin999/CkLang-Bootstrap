@@ -36,8 +36,8 @@ mod fn_intrinsic;
 mod patterns;
 mod where_clause;
 pub use bodies::{
-    Block, CallExpr, CatchStmt, Expr, ForStmt, LambdaExpr, LambdaParam, LetStmt, ListExpr,
-    LiteralExpr, MatchArm, MatchExpr, Param, ParenExpr, PathExpr, RecordExpr, RecordExprField,
+    Block, CallExpr, Expr, ForStmt, LambdaExpr, LambdaParam, LetStmt, ListExpr, LiteralExpr,
+    MatchArm, MatchExpr, Param, ParenExpr, PathExpr, RecordExpr, RecordExprField, TrapStmt,
     TypeRef, TypeTestExpr, WithExpr, child_nodes, classify_expr,
 };
 pub use patterns::{

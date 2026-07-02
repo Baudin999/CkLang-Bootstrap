@@ -3,7 +3,7 @@
 //! [`crate::Parser::parse_pattern`], folding the previously separate
 //! `: TypeExpr` annotation into a top-level
 //! [`SyntaxKind::TypeAssertPattern`]. Slice 15 adds the
-//! keyword-introduced statement forms — `catch`, `defer`, `return` —
+//! keyword-introduced statement forms — `trap`, `defer`, `return` —
 //! per the dependency cascade locked 2026-05-21
 //! ([`docs/impl/03-parser.md#expression-parsing`]). Slice 16 adds the
 //! `for` loop, closing the cascade.
@@ -19,11 +19,11 @@
 //! ```text
 //! Block       ::= { Stmt* Expr? }
 //! Stmt        ::= LetStmt | ExprStmt
-//!               | CatchStmt | DeferStmt | ReturnStmt   -- slice 15
+//!               | TrapStmt | DeferStmt | ReturnStmt   -- slice 15
 //!               | ForStmt                              -- slice 16
 //! LetStmt     ::= let Pattern = Expr ;          -- slice 13
 //! ExprStmt    ::= Expr ;
-//! CatchStmt   ::= catch ( Pattern ) Block       -- slice 15
+//! TrapStmt   ::= trap ( Pattern ) Block       -- slice 15
 //! DeferStmt   ::= defer Expr ;                  -- slice 15
 //! ReturnStmt  ::= return Expr? ;                -- slice 15
 //! ForStmt     ::= for Pattern in Expr Block     -- slice 16
@@ -31,7 +31,7 @@
 //!
 //! The block loop ([`crate::Parser::parse_block_body`] in `fn_decl.rs`)
 //! dispatches on the cursor: a recognized statement keyword (`let`,
-//! `catch`, `defer`, `return`, `for`) enters its production
+//! `trap`, `defer`, `return`, `for`) enters its production
 //! directly; anything else is parsed as an expression. The
 //! post-expression token decides retroactively whether that expression
 //! was a statement (`;` follows) or the block's trailing-expression
@@ -40,7 +40,7 @@
 //! bare-expression CST shape from slice 11 is unchanged when the block
 //! has a trailing expression.
 //!
-//! Statement-terminator uniformity: every statement except [`CatchStmt`]
+//! Statement-terminator uniformity: every statement except [`TrapStmt`]
 //! and [`ForStmt`] ends with `;`. Both exceptions are block-bodied — the
 //! closing `}` is the terminator, mirroring `fn`/`impl`/`trait`
 //! declarations, and the doc examples in [`docs/errors.md`] /
@@ -76,9 +76,9 @@
 //! Slice 15 adds three new codes (E0064/E0065 were the retired
 //! assert-statement codes — see below):
 //!
-//! - **E0066** — expected `(` after `catch`.
-//! - **E0067** — expected `)` to close catch binder.
-//! - **E0068** — expected `{` to open catch body.
+//! - **E0066** — expected `(` after `trap`.
+//! - **E0067** — expected `)` to close trap binder.
+//! - **E0068** — expected `{` to open trap body.
 //!
 //! **E0064 / E0065 are retired.** They named "expected `(`/`)` for an
 //! `assert` statement"; with `assert` no longer a keyword (the assert
@@ -148,13 +148,13 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    /// Parse a `catch` statement. Caller asserts the cursor is on the
-    /// `catch` keyword.
+    /// Parse a `trap` statement. Caller asserts the cursor is on the
+    /// `trap` keyword.
     ///
     /// Grammar (slice 15):
     ///
     /// ```text
-    /// CatchStmt ::= catch ( Pattern ) Block
+    /// TrapStmt ::= trap ( Pattern ) Block
     /// ```
     ///
     /// The binder slot reuses [`Self::parse_pattern`] from slice 13 —
@@ -169,26 +169,26 @@ impl Parser {
     /// Recovery is per-slot via [`Self::expect`]: a missing `(` /
     /// pattern / `)` / `{` emits a slot-specific diagnostic but the
     /// remaining slots still parse so downstream stages see a
-    /// well-shaped `CatchStmt`. The pattern slot fires E0056 from
+    /// well-shaped `TrapStmt`. The pattern slot fires E0056 from
     /// [`Self::parse_pattern_primary`] if the binder is malformed (no
     /// slot-specific code — the slot's grammatical role is just
     /// "pattern", same as elsewhere); the body slot fires E0068 if `{`
     /// is missing, then [`Self::parse_block`] handles its own internal
     /// recovery.
-    pub(super) fn parse_catch_stmt(&mut self) {
-        self.builder.start_node(SyntaxKind::CatchStmt);
-        self.bump(); // consume `catch`
-        self.expect(SyntaxKind::LParen, "E0066", "expected `(` after `catch`");
+    pub(super) fn parse_trap_stmt(&mut self) {
+        self.builder.start_node(SyntaxKind::TrapStmt);
+        self.bump(); // consume `trap`
+        self.expect(SyntaxKind::LParen, "E0066", "expected `(` after `trap`");
         self.parse_pattern();
         self.expect(
             SyntaxKind::RParen,
             "E0067",
-            "expected `)` to close catch binder",
+            "expected `)` to close trap binder",
         );
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();
         } else {
-            self.emit_error_at_cursor("E0068", "expected `{` to open catch body");
+            self.emit_error_at_cursor("E0068", "expected `{` to open trap body");
         }
         self.builder.finish_node();
     }
@@ -267,12 +267,12 @@ impl Parser {
     /// `parse_match_expr` scrutinee in slice 14); the body slot reuses
     /// [`Self::parse_block`] from slice 11. The trailing `}` of the
     /// block is the statement terminator — no `;`, mirroring how
-    /// [`Self::parse_catch_stmt`] and `fn` / `impl` / `trait`
+    /// [`Self::parse_trap_stmt`] and `fn` / `impl` / `trait`
     /// declarations terminate at their closing brace.
     ///
     /// Slice 16 closes the parser cascade locked 2026-05-21
     /// (`expressions → blocks → statements → patterns → match →
-    /// catch/defer/return/assert → for` — see
+    /// trap/defer/return/assert → for` — see
     /// `docs/impl/03-parser.md#expression-parsing`). Every piece is a
     /// reuse: no new pattern shape, no new expression form, no new
     /// block shape. The production adds three diagnostic codes

@@ -439,7 +439,16 @@ const MAX_FILE_LOC: usize = 809;
 /// (mirroring `floor_ir/builder.rs`) and the crate's worst file is now
 /// `lower.rs`. `ck_codegen` held (the mechanical emit landed in the new
 /// under-cap `indirect.rs`; worst stays `mock_state.rs`).
-const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 585), ("ck_lower", 539)];
+/// LC10 raise + defer + trap (2026-07-02, rebased over LC6/LC7): `ck_lower`
+/// 539 → 540 (worst: `floor_ir.rs`, which grew exactly the one new
+/// `RaiseSlot` node — one line — on the LC7 post-split file; the desugaring
+/// landed in new under-cap files `lower/raise_{facts,lower,prop}.rs` +
+/// `lower/literals.rs`, and `lower.rs` SHRANK to ~446 by splitting its entry
+/// fns to `lower/entry.rs`). `ck_codegen` widened 585 → 586 (worst:
+/// `mock_state.rs`, +1 for `UnitMainBody`'s crash-sink field; the boundary
+/// emit landed in the new under-cap `raise.rs`). Tighten either row when its
+/// worst file shrinks.
+const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 586), ("ck_lower", 540)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

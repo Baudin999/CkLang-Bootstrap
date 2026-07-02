@@ -127,18 +127,39 @@ pub extern "C" fn ck_rt_run_actor(
         // body for its effects; it returns normally (the order-5a happy path).
         unsafe { behavior() };
     }
+    // LC10: a behavior whose raise propagated past every `trap` recorded its
+    // crash through `ck_rt_actor_crash` before returning. Per the §0 lock the
+    // crash is a VALID outcome — the supervisor observes it and the meta
+    // stream records why: `ActorCrashed` (the reason) is emitted before the
+    // despawn, whose reason flips to `Crashed`, and the run exits nonzero.
+    let crash = PENDING_CRASH.with(|slot| slot.borrow_mut().take());
     // Read the peak while the arena is still alive, then despawn, reclaim the arena
     // wholesale, and report both. Reclaim happens strictly after the high-water
     // read and after the behavior that owns the allocations has returned.
     let bytes = arena_high_water_bytes();
-    crate::emit_meta_event(&child_despawned);
+    let exit = if let Some(c) = crash {
+        crate::emit_meta_event(&crate::MetaEvent::ActorCrashed {
+            actor: child,
+            error: c.error,
+            hint: c.hint,
+            site: c.site,
+        });
+        crate::emit_meta_event(&crate::MetaEvent::ActorDespawned {
+            actor: child,
+            reason: crate::DespawnReason::Crashed,
+        });
+        CRASH_EXIT
+    } else {
+        crate::emit_meta_event(&child_despawned);
+        0
+    };
     crate::emit_meta_event(&crate::MetaEvent::ArenaHighWater {
         actor: child,
         bytes,
     });
     crate::arena::reclaim();
     crate::emit_meta_event(&crate::MetaEvent::ArenaReclaimed { actor: child });
-    0
+    exit
 }
 
 /// The floor's stdout native-leaf: write a byte buffer verbatim to fd 1.
@@ -164,6 +185,109 @@ pub extern "C" fn ck_rt_run_actor(
 ///
 /// Like [`ck_rt_exit_code`], the export name is unique, so linking the floor's
 /// rlib into the in-process test harnesses never clashes with their own `main`.
+/// One recorded unhandled-raise crash (LC10): the raised payload's type name,
+/// the mandatory hint, and the raise site — the fields
+/// [`crate::MetaEvent::ActorCrashed`] carries. Recorded by
+/// [`ck_rt_actor_crash`] (the boundary upcall the compiled behavior emits) and
+/// consumed by [`ck_rt_run_actor`], which owns the lifecycle emit order.
+struct PendingCrash {
+    error: String,
+    hint: String,
+    site: ck_span::Span,
+}
+
+std::thread_local! {
+    /// The behavior's recorded crash, if any — set by [`ck_rt_actor_crash`],
+    /// taken by [`ck_rt_run_actor`] after the behavior returns. Thread-local
+    /// like the arena: one actor runs per thread in the order-5a floor.
+    static PENDING_CRASH: std::cell::RefCell<Option<PendingCrash>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The process exit code an unhandled raise terminates with — kept in sync
+/// with `ck_codegen::raise::CRASH_EXIT` (the freestanding boundary uses the
+/// same value, so `fn main` and actor crashes report identically).
+const CRASH_EXIT: i32 = 101;
+
+/// Materialize one `(ptr, len)` C-ABI string pair, defensively (a non-UTF-8 or
+/// empty pair degrades to `""` rather than UB — mirroring [`ck_rt_run_actor`]).
+fn crash_str(ptr: *const u8, len: usize) -> String {
+    if len == 0 || ptr.is_null() {
+        return String::new();
+    }
+    // SAFETY: the compiled boundary check (`ck_codegen::raise`) passes the
+    // `(ptr, len)` words the raise site stored into the raise cell — the
+    // address/length of a read-only data symbol (the type name) or a program
+    // `String` value (the hint), valid for `len` bytes and outliving this
+    // call. Bounded read-only slice materialization at the C-ABI boundary;
+    // the bytes are copied into an owned `String` immediately (the backing
+    // arena is reclaimed later in the lifecycle).
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// Build the raise site span from the cell's three span words.
+fn crash_site(file: u64, start: u64, end: u64) -> ck_span::Span {
+    let clamp = |v: u64| u32::try_from(v).unwrap_or(u32::MAX);
+    ck_span::Span::new(
+        ck_span::FileId(clamp(file)),
+        ck_span::BytePos(clamp(start)),
+        ck_span::BytePos(clamp(end).max(clamp(start))),
+    )
+}
+
+/// The actor-boundary crash upcall (LC10): the compiled behavior calls this
+/// when a raise propagated past every `trap` — it **records** the crash;
+/// [`ck_rt_run_actor`] (which owns the lifecycle emit order) turns the record
+/// into `ActorCrashed` + `ActorDespawned { Crashed }` + a nonzero exit. The
+/// seven arguments are the raise cell's report words
+/// (`ck_lower::raise_cell`).
+///
+/// Like [`ck_rt_exit_code`], the export name is unique.
+#[unsafe(no_mangle)]
+pub extern "C" fn ck_rt_actor_crash(
+    err_ptr: *const u8,
+    err_len: usize,
+    hint_ptr: *const u8,
+    hint_len: usize,
+    span_file: u64,
+    span_start: u64,
+    span_end: u64,
+) {
+    let crash = PendingCrash {
+        error: crash_str(err_ptr, err_len),
+        hint: crash_str(hint_ptr, hint_len),
+        site: crash_site(span_file, span_start, span_end),
+    };
+    PENDING_CRASH.with(|slot| *slot.borrow_mut() = Some(crash));
+}
+
+/// The bare-`fn main` crash boundary (LC10, libc-floor link): emit the
+/// [`crate::MetaEvent::ActorCrashed`] for the root pseudo-actor
+/// ([`crate::ActorId`]`(0)` — a `fn main` program has no spawned child) and
+/// return the crash exit code. The compiled `main` returns this value as the
+/// process status, so an unhandled raise is never a silent exit 0.
+///
+/// Like [`ck_rt_exit_code`], the export name is unique.
+#[unsafe(no_mangle)]
+pub extern "C" fn ck_rt_main_crash(
+    err_ptr: *const u8,
+    err_len: usize,
+    hint_ptr: *const u8,
+    hint_len: usize,
+    span_file: u64,
+    span_start: u64,
+    span_end: u64,
+) -> i32 {
+    crate::emit_meta_event(&crate::MetaEvent::ActorCrashed {
+        actor: crate::ActorId(0),
+        error: crash_str(err_ptr, err_len),
+        hint: crash_str(hint_ptr, hint_len),
+        site: crash_site(span_file, span_start, span_end),
+    });
+    CRASH_EXIT
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ck_rt_write_stdout(ptr: *const u8, len: usize) {
     if len == 0 {

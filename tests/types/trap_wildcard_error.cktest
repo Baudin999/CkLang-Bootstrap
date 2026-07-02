@@ -1,11 +1,11 @@
-# page: /src/CatchWildcard.ck
+# page: /src/TrapWildcard.ck
 
-mod CatchWildcard
+mod TrapWildcard
 
 trait Error { hint: String }
 
 fn f(n: Int) -> Int {
-  catch (e: _) { let h = e.hint; }
+  trap (e: _) { let h = e.hint; }
   n
 }
 
