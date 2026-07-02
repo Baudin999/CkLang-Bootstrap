@@ -637,6 +637,7 @@ capabilities, all owned by `lowering.md` — do not build them here:
 | `Arena.ck`, `Buffer`/`StringBuf` use generics | **LC6** (monomorphization) |
 | `MetaEvent` (FS6) is a payload variant | **LC5** |
 | the CkLang floor uses closures / higher-order list ops | **LC8 / LC9** |
+| `Arena.ck` OOM→`raise`, `Supervisor.ck` teardown, FS9 mmap-`errno`→`Panic::raise` | **LC10** (`raise`/`defer`/teardown) |
 | any typed layout in a lowered floor body | **LC1** (typed Floor IR — the precondition) |
 
 Lego-block work that is genuinely *this* doc's (not lowering):

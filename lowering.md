@@ -202,7 +202,7 @@ Floor performs the conversion above.
 
 ---
 
-## 4. The slice cascade (LC0–LC9)
+## 4. The slice cascade (LC0–LC10)
 
 Dependency-ordered. Each **retires codegen special-cases** into the lowering pass
 and keeps every existing `*_run.rs` green (behavior-identical binaries). This
@@ -221,12 +221,20 @@ and keeps every existing `*_run.rs` green (behavior-identical binaries). This
   sideways-map fakery, moved into the pass. LC1 threads real `TypeckResults` into
   `lower_body` and **retires those driver maps for real** instead of adding a fourth.
 - **`data`-constructor typing (front-end / `ck_types`, not this cascade).** A
-  payload-variant construction `Maybe::Some(42)` does not yet type as a constructor
-  application (**E0704**) — the `data`→(or-union + constructor fns) desugaring is
-  unspecified in *any* doc. LC5 lowers the *construction*, but assumes the
-  front-end hands it a well-typed one. That typing fix is a **type-system slice**
-  (tracked in `docs/impl/type-system/`), a prerequisite of LC5 — flagged here so
-  it is not lost, owned there.
+  called payload-variant construction `Maybe::Some(42)` does **not** type today:
+  the front-end lowers it as `Call { callee: Ref(Variant), args }`, but
+  `value_turbofish::synth_variant_ref` synthesizes a variant *ref* to the
+  variant's **nominal record type, not a constructor `Fn`** (`value_turbofish.rs`
+  returns `Ty::nominal(vid, …)`), so the non-`Fn` callee fires **E0704**
+  ("callee is not a function"). The *design* exists — [TY6](docs/impl/type-system/TY6-construction-and-projection.md)
+  §Out states "construction of `data` variants goes through the variant
+  constructor `FnId`, typed by [TY3] as a generic call" — but it is **unbuilt for
+  the called payload form** (TY3's flow covers only the payload-*free* bare
+  variant), so TY6 §Out currently overclaims. The concrete prerequisite of LC5 is
+  a **type-system slice** that makes a called payload variant synthesize a
+  constructor `Fn(payload…) -> ParentUnion` at the callee — owned in
+  `docs/impl/type-system/` (reconcile the TY6 §Out overclaim there), flagged here
+  so LC5 does not build on a construction the front-end rejects.
 
 | Slice | Lands | Retires from codegen | Gate |
 |---|---|---|---|
@@ -240,8 +248,9 @@ and keeps every existing `*_run.rs` green (behavior-identical binaries). This
 | **LC7 · indirect-call ABI** | `FuncAddr` + `CallIndirect` primitives + the closure two-word value repr. No user feature — synthetic gate only. | — | a hoisted fn called via `CallIndirect` returns the expected value |
 | **LC8 · closure conversion (LAMBDAS)** | HIR `Lambda` node + free-var capture analysis (resolver); HIR → Floor closure conversion (§3): hoist body, `Alloc` env, build `(fn_ptr, env_ptr)`, call via LC7. Wires FS5.1's reserved closure-capture arena factor. | — (new capability) | new `closures` corpus: `let k = 10; let f = (n: Int) => n + k; f(32)` → **exit 42** |
 | **LC9 · bounded iteration (`for`) + higher-order list ops** | a bounded `for`/loop lowers to a CFG loop (LC2 `Branch`/`Jump` back-edge) over `len` with `Index`; `List::map`/`filter`/`len` become **CkLang stdlib** fns using `for` + `CallIndirect` on the passed closure. | — | `list_ops` corpus: `[1,2,3].filter(...).len()` and `.map(closure)` |
+| **LC10 · non-local control — `raise` + `defer` + teardown** | the desugarings `floor_ir.rs` names but never built. **`defer`** normal-exit is trivial (append the deferred exprs to the block tail, reverse order). **`raise`** breaks the stack (the [[project_four_failure_modes]] model: errors *return* as a `data` value = LC5 tagged unions + normal `Return`; **`raise` is the non-local sibling**). The slice's **design decision** (open — decide in-slice, not pre-committed): an **error-return transform** (a raising fn returns a raise-marker its callers check and propagate, `defer`s running on the propagation path) vs a **teardown convention** unwinding to the nearest `catch` or the actor boundary (the effect-discharge boundary, [[project_effect_row_model]]). No unwind tables in the freestanding target — DESIGN-TOUCHY. Design home: `decisions-error-and-type-model.md` + [TY8](docs/impl/type-system/TY8-or-surface-and-panic-payloads.md) (`Panic::raise` / `catch` payload typing). **Depends on LC5** (tagged unions), not on LC6–LC9 — buildable in parallel. | the `catch`-handling `StmtKind::Unsupported` in the pass | a `fn` that `raise`s past a `defer` runs the `defer` then propagates to a `catch`; a `Panic::raise` traps to the actor boundary |
 
-After LC0–LC9, **`Rules.ck` lowers** (it is nothing but `map`/`filter` over
+After LC0–LC10, **`Rules.ck` lowers** (it is nothing but `map`/`filter` over
 closures + `match` + `with`), codegen is a thin Floor-core → Cranelift emitter, and
 the CkLang floor (`Arena.ck`, `Supervisor.ck`, `Meta.ck`, `Mailbox.ck`) can be
 *written and lowered* — dissolving the FS7/FS8 R2 wall.
@@ -266,6 +275,10 @@ the CkLang floor (`Arena.ck`, `Supervisor.ck`, `Meta.ck`, `Mailbox.ck`) can be
   FS4's leaves are LC's lowering target; LC is what lets the CkLang floor FS7/FS8
   must write actually compile. FS8's goal (floor is CkLang, delete `ck_rt`) is
   unchanged — LC removes the wall in front of it, and they meet at `Arena::alloc`.
+  In particular **LC10 (`raise`/`defer`/teardown)** is the predecessor for
+  `Arena.ck`'s OOM→`raise`, `Supervisor.ck`'s teardown, and FS9's
+  mmap-`errno`→`Panic::raise` — which `stdlib.md` §9.4 defers to "FS9" without a
+  lowering mechanism; that mechanism is LC10.
 - **snake ladder (`snake.md`).** LC sits **under Rung 1**. Rung-1 stones
   (`closures`, `list_ops`, `with_update`, `equals_struct`) are the LC8/LC9/LC3
   gates. Rung 2 (mailbox/scheduler in CkLang) is only writable once LC lands.
