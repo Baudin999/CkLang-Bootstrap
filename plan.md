@@ -86,13 +86,12 @@ Each row must be rewritten in CkLang over the seam before the crate can die.
 ## 3. The order (each row = one slice, one commit, 4 gates green)
 
 Landed before this plan: LC0 ✅ (crate split — Cranelift already caged in
-`ck_codegen`), LC1 ✅ (typed Floor IR), data-constructor typing ✅. **LC2 is in
-flight.**
+`ck_codegen`), LC1 ✅ (typed Floor IR), data-constructor typing ✅.
 
 | # | Slice | What it unlocks (why this position) |
 |---|---|---|
-| 1 | **LC2** — Floor-core scalar spine (primitives + CFG; `match` → decision tree in the pass) | the primitive tier everything below desugars into |
-| 2 | **LC3** — `Load`/`Store`/`Offset`; records + destructure + **`with`** through primitives | `Arena.ck` / `Supervisor.ck` are written in `with`-updated records |
+| 1 | **LC2** ✅ *(2026-07-02)* — Floor-core scalar spine (primitives + CFG; `match` → decision tree in the pass) | the primitive tier everything below desugars into |
+| 2 | **LC3** ✅ *(2026-07-02)* — `Load`/`Store`/`Offset`/`FrameAlloc`; records + destructure + **`with`** through primitives (`record.rs` deleted; layout law → `ck_lower::layout`; gate: `corpus/with_update` → 42 freestanding) | `Arena.ck` / `Supervisor.ck` are written in `with`-updated records |
 | 3 | **LC4** — lists + index + String `+` through primitives (`concat.rs` dies) | contiguous bytes: `Buffer`/`StringBuf`, wire framing |
 | 4 | **LC5** — payload variants = tagged records; payload `match` (gate: `corpus/match_payload` → 42) | `MetaEvent`, mailbox messages, typed errors are all payload variants |
 | 5 | **LC6** — monomorphization | `Arena.ck`, `Buffer<T>`, `List<T,N>`, `Mailbox<Msg,N>` are generic |
@@ -125,6 +124,12 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
   disagree about the goal.
 - Anything a slice cannot lower/port yet stays a **real compile error** or a
   declared `trap.md` line — never a stub, never a harness that hides it.
+- **Known ungated gap (found during LC3, pre-existing, NOT a regression):**
+  `ckc run tests/corpus/greeter --stdlib tests/corpus/stdlib` (the LIVE
+  freestanding stdlib instead of the gated `stdlib_old`) fails codegen with an
+  `unsupported Floor IR form`. No gate exercises that combination today. It
+  must be understood and gated before FS8 flips the default link mode — FS8's
+  "existing gates re-run green" is not sufficient cover for it.
 
 ## 5. Type-system guardrails — this is NOT Hindley-Milner (owner, 2026-07-02)
 

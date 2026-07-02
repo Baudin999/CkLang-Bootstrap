@@ -28,12 +28,14 @@ use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
 use ck_lower::floor_ir::{ExprId, ExprKind, ListMethod};
+use ck_lower::layout::ValueRepr;
 
 use super::concat::{emit_alloc, emit_memcpy};
 use super::mock_layout::ElemKind;
 use super::mock_state::{ListHeader, field_list_header, list_region_base};
-use super::record::{
-    FieldRepr, emit_scalar_value, store_value_at, value_repr, value_width, word_offset,
+use super::value::{
+    emit_scalar_value, plan_fields, repr_types, store_value_at, value_repr, value_width,
+    word_offset,
 };
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
@@ -52,14 +54,14 @@ fn element_stride(
 }
 
 /// The element representation of a list literal — the first element's
-/// [`FieldRepr`] (`Int` / `String` / variant), driving the index-read load. A
-/// record element has no scalar `FieldRepr`; it projects through
+/// [`ValueRepr`] (`Int` / `String` / variant), driving the index-read load. A
+/// record element has no scalar [`ValueRepr`]; it projects through
 /// [`emit_index_addr`] instead, so this path is scalar / `String` only.
 fn element_repr(
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     list_id: ExprId,
-) -> Result<FieldRepr, CodegenError> {
+) -> Result<ValueRepr, CodegenError> {
     let node = inputs.body.expr(list_id);
     let ExprKind::List { elements } = &node.kind else {
         return Err(CodegenError::Unsupported(node.span));
@@ -127,14 +129,14 @@ fn list_buffer_base(
     Err(CodegenError::Unsupported(node.span))
 }
 
-/// The element [`FieldRepr`] of an index-read receiver (the load type), mirroring
+/// The element [`ValueRepr`] of an index-read receiver (the load type), mirroring
 /// [`list_buffer_base`]: a list literal reads it off its first element; a region
 /// `List` field reads the stride/repr recorded at layout. Pure lookup, no emit.
 fn index_elem_repr(
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     receiver: ExprId,
-) -> Result<FieldRepr, CodegenError> {
+) -> Result<ValueRepr, CodegenError> {
     let node = inputs.body.expr(receiver);
     if let ExprKind::List { .. } = &node.kind {
         return element_repr(inputs, locals, receiver);
@@ -227,7 +229,56 @@ pub(super) fn try_emit_region_record_field(
         .ok_or(CodegenError::Unsupported(node.span))?;
     let elem_addr = element_address(fb, module, inputs, locals, buffer, elem.stride, *index)?;
     let mut offset = slot.offset;
-    for ty in slot.repr.value_types(inputs.pointer) {
+    for ty in repr_types(slot.repr, inputs.pointer) {
+        out.push(fb.ins().load(ty, MemFlags::trusted(), elem_addr, offset));
+        offset += word_offset(ty.bytes());
+    }
+    Ok(true)
+}
+
+/// Project a field of a **record element read off an inline list literal**
+/// (P2.4): the `xs[0].field` shape whose receiver list is constructed in
+/// place. `access_id` is the outer `FieldAccess`; its receiver must be an
+/// `Index` whose receiver is a list literal of record elements (every element
+/// shares one layout, so the first fixes the offsets — planned via the shared
+/// [`ck_lower::layout`] law, never re-derived). Returns `false` when the shape
+/// does not match (the caller then rejects honestly); the region-list twin
+/// ([`try_emit_region_record_field`]) is tried before this one.
+pub(super) fn try_emit_list_record_field(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    access_id: ExprId,
+    out: &mut Vec<Value>,
+) -> Result<bool, CodegenError> {
+    let node = inputs.body.expr(access_id);
+    let ExprKind::FieldAccess {
+        receiver: index_id,
+        field_name,
+    } = &node.kind
+    else {
+        return Ok(false);
+    };
+    let ExprKind::Index { receiver: list, .. } = &inputs.body.expr(*index_id).kind else {
+        return Ok(false);
+    };
+    let ExprKind::List { elements } = &inputs.body.expr(*list).kind else {
+        return Ok(false);
+    };
+    let Some(first) = elements.first() else {
+        return Ok(false);
+    };
+    let ExprKind::Record { fields } = &inputs.body.expr(*first).kind else {
+        return Ok(false);
+    };
+    let plan = plan_fields(inputs, locals, fields, node.span)?;
+    let slot = *plan
+        .field(*field_name)
+        .ok_or(CodegenError::Unsupported(node.span))?;
+    let (elem_addr, _stride) = emit_index_addr(fb, module, inputs, locals, *index_id)?;
+    let mut offset = word_offset(slot.offset);
+    for ty in repr_types(slot.repr, inputs.pointer) {
         out.push(fb.ins().load(ty, MemFlags::trusted(), elem_addr, offset));
         offset += word_offset(ty.bytes());
     }
@@ -367,7 +418,7 @@ pub(super) fn emit_index_values(
     let repr = index_elem_repr(inputs, locals, *receiver)?;
     let (elem, _stride) = emit_index_addr(fb, module, inputs, locals, index_id)?;
     let mut offset: u32 = 0;
-    for ty in repr.value_types(inputs.pointer) {
+    for ty in repr_types(repr, inputs.pointer) {
         out.push(
             fb.ins()
                 .load(ty, MemFlags::trusted(), elem, word_offset(offset)),

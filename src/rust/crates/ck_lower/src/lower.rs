@@ -37,15 +37,16 @@
 //! reference is the scrutinee's type).
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
 use ck_types::{Primitive, Ty, TypeckResults};
 
 use crate::floor_ir::{
-    self, BlockId, ConstVal, ExprId, ExprKind, FieldBind, IntBinOp, LetBinding, ListMethod, Stmt,
-    StmtKind, Terminator,
+    self, BlockId, ConstVal, ExprId, ExprKind, IntBinOp, ListMethod, Stmt, StmtKind, Terminator,
 };
+use crate::layout::RecordLayout;
 
 /// The interned names of the mock-state list-mutation methods (slice E4), so
 /// the pass can classify a [`hir::ExprKind::MethodCall`] into a [`ListMethod`]
@@ -93,48 +94,6 @@ impl MatchArmTags {
         self.by_arm.get(&span).copied()
     }
 }
-
-/// A construct the pass cannot lower yet — a **real compile error**, surfaced
-/// by the driver like a codegen failure (the honesty rule: never a guessed
-/// lowering, never a half-desugared node).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LowerError {
-    /// A `match` outside the scalar frame: a variant pattern *with*
-    /// subpatterns (payload destructuring — LC5), or a list / type-assert
-    /// pattern. Carries the whole match's source span.
-    UnsupportedMatch(Span),
-    /// A bare-variant match-arm head with no tag in the driver-threaded
-    /// [`MatchArmTags`] map (an emit path that does not support variant arms
-    /// yet — the actor / test / mock bodies thread an empty map).
-    MissingVariantTag(Span),
-    /// An `Int` literal (or literal pattern) whose source text could not be
-    /// read as a base-10 integer.
-    IntLiteral(Span),
-    /// A `String` literal whose source text could not be read — not
-    /// quote-delimited, or an escape outside the conservative floor table.
-    StrLiteral(Span),
-}
-
-impl std::fmt::Display for LowerError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::UnsupportedMatch(span) => write!(
-                f,
-                "unsupported `match` at {span:?}: payload destructuring / list / \
-                 type-assert patterns do not lower yet (LC5)"
-            ),
-            Self::MissingVariantTag(span) => write!(
-                f,
-                "no variant tag resolved for the match-arm pattern at {span:?} \
-                 (bare-variant arms lower on the `fn main` path only)"
-            ),
-            Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
-            Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),
-        }
-    }
-}
-
-impl std::error::Error for LowerError {}
 
 /// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
 /// global state, no cross-function dependency, so bodies lower in parallel.
@@ -190,6 +149,8 @@ pub fn lower_body_with(
         builder: floor_ir::BodyBuilder::new(root_span),
         current: BlockId(0),
         next_synthetic: synthetic_base(hir, local_names),
+        local_words: HashMap::new(),
+        record_locals: HashMap::new(),
     };
     // The resolver's invariant makes a fn body's root a `Block`; a mock
     // `state { }` field initializer's root is its bare value expression. Both
@@ -225,6 +186,14 @@ struct Lowering<'a> {
     builder: floor_ir::BodyBuilder,
     current: BlockId,
     next_synthetic: u32,
+    /// The known word width of each `let`-bound local, tracked as the walk
+    /// proceeds — the shape-law input for planning a record layout whose field
+    /// value is a local reference (LC3, [`crate::layout`]).
+    local_words: HashMap<LocalId, usize>,
+    /// The planned frame layout of each local bound to a record base pointer
+    /// (LC3) — what makes `p.x`, `p with { … }`, and `let R { … } = p` lower
+    /// to offset `Load`s/`Store`s off `p`'s frame.
+    record_locals: HashMap<LocalId, Rc<RecordLayout>>,
 }
 
 impl Lowering<'_> {
@@ -261,23 +230,19 @@ impl Lowering<'_> {
                 }
             }
             hir::ExprKind::Record { fields, .. } => ExprKind::Record {
-                fields: fields
-                    .iter()
-                    .map(|f| {
-                        Ok(floor_ir::FieldInit {
-                            name: f.name,
-                            value: self.lower_expr(f.value)?,
-                        })
-                    })
-                    .collect::<Result<_, LowerError>>()?,
+                fields: self.lower_field_inits(fields)?,
             },
+            // A projection off a frame record desugars to a `Load` at the
+            // field's planned offset (LC3); only the mock-region receivers
+            // stay the transitional node. Lives in `record_lower`.
             hir::ExprKind::FieldAccess {
                 receiver,
                 field_name,
-            } => ExprKind::FieldAccess {
-                receiver: self.lower_expr(*receiver)?,
-                field_name: *field_name,
-            },
+            } => return self.lower_field_access(hid, *receiver, *field_name),
+            // The `with`-update override form desugars to a frame copy plus
+            // per-override `Store`s (LC3); the projection forms stay a spanned
+            // `Unsupported` (codegen rejects them honestly, as before).
+            hir::ExprKind::With { .. } => return self.lower_with_value(hid),
             hir::ExprKind::List { elements } => ExprKind::List {
                 elements: self.lower_all(elements)?,
             },
@@ -309,6 +274,24 @@ impl Lowering<'_> {
     /// Lower every expression in `ids`, in order.
     fn lower_all(&mut self, ids: &[HirExprId]) -> Result<Vec<ExprId>, LowerError> {
         ids.iter().map(|&a| self.lower_expr(a)).collect()
+    }
+
+    /// Lower a **transitional** record literal's field initializers, in source
+    /// order (a list element / mock-append argument — the record-like
+    /// positions desugar in `record_lower` instead).
+    fn lower_field_inits(
+        &mut self,
+        fields: &[hir::FieldInit],
+    ) -> Result<Vec<floor_ir::FieldInit>, LowerError> {
+        fields
+            .iter()
+            .map(|f| {
+                Ok(floor_ir::FieldInit {
+                    name: f.name,
+                    value: self.lower_expr(f.value)?,
+                })
+            })
+            .collect()
     }
 
     /// Fold a literal into its primitive [`ExprKind::Const`] (LC2): an `Int`
@@ -417,61 +400,28 @@ impl Lowering<'_> {
         }
     }
 
-    /// Lower one HIR block statement into the current Floor block. The
-    /// raise-handling `catch` and the explicit `return` are non-local control
-    /// (LC10) and lower to a spanned [`StmtKind::Unsupported`], which codegen
-    /// rejects — the pre-LC2 behavior, preserved.
+    /// Lower one HIR block statement into the current Floor block. A `let`
+    /// dispatches by pattern shape (`record_lower::lower_let_stmt` — the LC3
+    /// record desugarings live there); the raise-handling `catch` and the
+    /// explicit `return` are non-local control (LC10) and lower to a spanned
+    /// [`StmtKind::Unsupported`], which codegen rejects — the pre-LC2
+    /// behavior, preserved.
     fn lower_stmt(&mut self, stmt: &hir::Stmt) -> Result<(), LowerError> {
         let kind = match &stmt.kind {
-            hir::StmtKind::Let { pattern, value } => StmtKind::Let {
-                binding: self.lower_let_binding(&pattern.kind),
-                value: self.lower_expr(*value)?,
-            },
+            hir::StmtKind::Let { pattern, value } => {
+                return self.lower_let_stmt(pattern, *value, stmt.span);
+            }
             hir::StmtKind::Expr(e) => StmtKind::Expr(self.lower_expr(*e)?),
             hir::StmtKind::Return(_) | hir::StmtKind::Catch { .. } => StmtKind::Unsupported,
         };
-        let block = self.current;
-        self.builder.push_stmt(
-            block,
-            Stmt {
-                kind,
-                span: stmt.span,
-            },
-        );
+        self.push_stmt(kind, stmt.span);
         Ok(())
     }
 
-    /// Reduce a `let` pattern to its codegen-facing [`LetBinding`] (R2c) — see
-    /// [`LetBinding`] for the admitted shapes. Anything else is
-    /// `Simple(None)`, which codegen rejects (never a silent mis-bind).
-    fn lower_let_binding(&self, kind: &hir::PatternKind) -> LetBinding {
-        match kind {
-            hir::PatternKind::Binder(local) => LetBinding::Simple(Some(*local)),
-            hir::PatternKind::Variant { subpatterns } => self.record_binding(subpatterns),
-            hir::PatternKind::List { elements } => rest_binding(elements),
-            _ => LetBinding::Simple(None),
-        }
-    }
-
-    /// Reduce a record-shaped `let` pattern's sub-patterns to a
-    /// [`LetBinding::Record`]. Each sub-pattern must be a pun binder whose
-    /// interned name (from `local_names`) is the destructured field's name;
-    /// any other shape drops the whole destructure to `Simple(None)`.
-    fn record_binding(&self, subpatterns: &[hir::Pattern]) -> LetBinding {
-        let mut binds = Vec::with_capacity(subpatterns.len());
-        for sub in subpatterns {
-            let hir::PatternKind::Binder(local) = sub.kind else {
-                return LetBinding::Simple(None);
-            };
-            let Some(&field_name) = self.local_names.get(local.0 as usize) else {
-                return LetBinding::Simple(None);
-            };
-            binds.push(FieldBind { field_name, local });
-        }
-        if binds.is_empty() {
-            return LetBinding::Simple(None);
-        }
-        LetBinding::Record(binds)
+    /// Append a statement to the current block.
+    fn push_stmt(&mut self, kind: StmtKind, span: Span) {
+        let block = self.current;
+        self.builder.push_stmt(block, Stmt { kind, span });
     }
 
     /// Copy the computed type the checker recorded for the HIR node `hid` onto
@@ -491,7 +441,11 @@ impl Lowering<'_> {
     }
 }
 
+mod error;
 mod match_lower;
+mod record_lower;
+
+pub use error::LowerError;
 
 /// The first [`LocalId`] index safely above every local the HIR body binds or
 /// references (binders in `let` / arm patterns, `Ref(Local)` reads — including
@@ -550,20 +504,6 @@ fn pattern_locals(pattern: &hir::Pattern, bump: &mut impl FnMut(LocalId)) {
         }
         hir::PatternKind::Wildcard | hir::PatternKind::Literal | hir::PatternKind::Other => {}
     }
-}
-
-/// Reduce a list-shaped `let` pattern to a [`LetBinding::RestList`] iff it is
-/// the one irrefutable list pattern — a single `[..rest]` capturing element
-/// (E0731); anything else drops to `Simple(None)`.
-fn rest_binding(elements: &[hir::Pattern]) -> LetBinding {
-    if let [only] = elements
-        && let hir::PatternKind::Rest {
-            binder: Some(local),
-        } = only.kind
-    {
-        return LetBinding::RestList(local);
-    }
-    LetBinding::Simple(None)
 }
 
 /// Parse an `Int` literal's value from its source span (LC2: folded here, once

@@ -5,18 +5,19 @@
 
 use std::sync::Arc;
 
-use cranelift_codegen::ir::Type;
-
 use ck_hir::Symbol;
 
-use super::record::{FieldRepr, word_offset};
+use ck_lower::layout::ValueRepr;
+
+use super::value::word_offset;
 
 /// A scalar / `String` / variant element or record-field shape, computed by the
 /// **driver** from a declared type (`docs/impl/runtime/R6-mocked-effects.md`,
 /// E5). The driver holds the type info (`ck_types` / the interner's record +
-/// `data` tables); codegen only turns the kind into a [`FieldRepr`] and the
-/// static-frame widths, so `ck_lower` needs no nominal-lookup dependency. `Int`
-/// is one `i64`, `Str` the `(ptr, len)` pair, `Variant` the one-`i64` tag.
+/// `data` tables); codegen only turns the kind into a [`ValueRepr`] and reads
+/// the static-frame widths from [`ck_lower::layout`], so no width is derived
+/// here. `Int` is one `i64`, `Str` the `(ptr, len)` pair, `Variant` the
+/// one-`i64` tag.
 #[derive(Clone, Copy, Debug)]
 pub enum ScalarKind {
     Int,
@@ -25,11 +26,11 @@ pub enum ScalarKind {
 }
 
 impl ScalarKind {
-    /// This scalar's codegen [`FieldRepr`] — the shared static-frame representation
+    /// This scalar's [`ValueRepr`] — the shared static-frame representation
     /// (its store/load word list + byte width). Reused by the FS4 `Memory`
     /// machine-op leaves: `load<T>`'s Cranelift value type and `size_of<T>`'s byte
     /// width both come from `T`'s repr.
-    pub(super) fn field_repr(self) -> FieldRepr {
+    pub(super) fn field_repr(self) -> ValueRepr {
         scalar_repr(self)
     }
 }
@@ -68,43 +69,39 @@ pub(super) struct ListElem {
 /// or a record laid out as field slots (E5, `s.entries[0].message`).
 #[derive(Clone)]
 pub(super) enum ElemKind {
-    Scalar(FieldRepr),
+    Scalar(ValueRepr),
     Record(Arc<Vec<RecordSlot>>),
 }
 
 /// One record-element field slot within the element buffer (E5): its name, byte
-/// offset from the element base, and its scalar [`FieldRepr`].
+/// offset from the element base, and its scalar [`ValueRepr`].
 #[derive(Clone, Copy)]
 pub(super) struct RecordSlot {
     pub name: Symbol,
     pub offset: i32,
-    pub repr: FieldRepr,
+    pub repr: ValueRepr,
 }
 
-/// Convert a driver-computed [`ScalarKind`] to its codegen [`FieldRepr`].
-pub(super) fn scalar_repr(kind: ScalarKind) -> FieldRepr {
+/// Convert a driver-computed [`ScalarKind`] to its [`ValueRepr`].
+pub(super) fn scalar_repr(kind: ScalarKind) -> ValueRepr {
     match kind {
-        ScalarKind::Int => FieldRepr::Int,
-        ScalarKind::Str => FieldRepr::Str,
-        ScalarKind::Variant => FieldRepr::Variant,
+        ScalarKind::Int => ValueRepr::Int,
+        ScalarKind::Str => ValueRepr::Str,
+        ScalarKind::Variant => ValueRepr::Variant,
     }
 }
 
-/// The byte width of one scalar [`FieldRepr`] in the static-frame layout.
-pub(super) fn repr_width(repr: FieldRepr, pointer: Type) -> u32 {
-    repr.value_types(pointer).iter().map(|t| t.bytes()).sum()
-}
-
 /// Lower a driver [`ElemLayout`] into a runtime [`ListElem`]: a scalar element is
-/// its `FieldRepr` + width; a record element lays its fields out contiguously
-/// (offset = running byte sum, the same static-frame law records use), recording
-/// each slot's `(name, offset, repr)` for read-back and the summed stride.
-pub(super) fn elem_from_layout(layout: &ElemLayout, pointer: Type) -> ListElem {
+/// its `ValueRepr` + width; a record element lays its fields out contiguously
+/// (offset = running byte sum — widths from [`ck_lower::layout`], the one frame
+/// law), recording each slot's `(name, offset, repr)` for read-back and the
+/// summed stride.
+pub(super) fn elem_from_layout(layout: &ElemLayout) -> ListElem {
     match layout {
         ElemLayout::Scalar(kind) => {
             let repr = scalar_repr(*kind);
             ListElem {
-                stride: repr_width(repr, pointer),
+                stride: repr.byte_width(),
                 kind: ElemKind::Scalar(repr),
             }
         }
@@ -118,7 +115,7 @@ pub(super) fn elem_from_layout(layout: &ElemLayout, pointer: Type) -> ListElem {
                     offset: word_offset(cursor),
                     repr,
                 });
-                cursor += repr_width(repr, pointer);
+                cursor += repr.byte_width();
             }
             ListElem {
                 stride: cursor.max(1),

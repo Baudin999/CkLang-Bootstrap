@@ -12,14 +12,13 @@
 //! rides the side-table**.
 
 use ck_hir::{
-    Arm, BinOp, Body, BodyBuilder, ExprKind, Lit, LocalId, Pattern, PatternKind, Resolution, Stmt,
-    StmtKind, Symbol,
+    Arm, BinOp, Body, BodyBuilder, ExprKind, Lit, LocalId, Pattern, PatternKind, Resolution,
 };
 use ck_span::{BytePos, FileId, Span};
 use ck_types::{Primitive, Ty, TypeckResults};
 
 use ck_lower::floor_ir::{self, ConstVal, IntBinOp, Terminator};
-use ck_lower::{ListMethods, MatchArmTags, lower_body, lower_body_with};
+use ck_lower::lower_body;
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(FileId(0), BytePos(start), BytePos(end))
@@ -426,163 +425,4 @@ fn payload_match_is_an_honest_lower_error() {
 
     let err = lower_body(&hir, &TypeckResults::default(), src).expect_err("payload match");
     assert_eq!(err, ck_lower::LowerError::UnsupportedMatch(match_span));
-}
-
-// -- R2c: `let`-pattern → `LetBinding` reduction ------------------------------
-
-/// Build a one-statement body `{ let <pattern> = 0; }` — the `let` initializer is
-/// an `Int` literal (the binding shape is independent of the value), so the tests
-/// below drive `lower_let_binding` directly through the pass. The source is the
-/// two-char ` 0 ` window the literal span indexes (the pass folds it).
-const LET_SRC: &str = " 0 ";
-
-fn let_body(pattern: PatternKind) -> Body {
-    let s = span(1, 2);
-    let mut b = BodyBuilder::new();
-    let value = b.alloc(ExprKind::Lit(Lit::Int), s);
-    let stmt = Stmt {
-        kind: StmtKind::Let {
-            pattern: Pattern {
-                kind: pattern,
-                span: s,
-            },
-            value,
-        },
-        span: s,
-    };
-    let block = b.alloc(
-        ExprKind::Block {
-            stmts: vec![stmt],
-            tail: None,
-        },
-        s,
-    );
-    b.finish(block)
-}
-
-/// The lowered `LetBinding` of the body's single `let` statement.
-fn let_binding(floor: &floor_ir::Body) -> floor_ir::LetBinding {
-    let [entry] = floor.blocks() else {
-        panic!("one block");
-    };
-    let floor_ir::StmtKind::Let { binding, .. } = &entry.stmts[0].kind else {
-        panic!("first statement should be a `let`");
-    };
-    binding.clone()
-}
-
-/// A simple `let x = e` lowers to `Simple(Some)`; `_` to `Simple(None)` — the R2a
-/// binder path, unchanged by R2c.
-#[test]
-fn simple_binder_and_wildcard_lower_to_simple() {
-    let hir = let_body(PatternKind::Binder(LocalId(3)));
-    assert_eq!(
-        let_binding(&lower_body(&hir, &TypeckResults::default(), LET_SRC).expect("lowers")),
-        floor_ir::LetBinding::Simple(Some(LocalId(3))),
-    );
-
-    let hir = let_body(PatternKind::Wildcard);
-    assert_eq!(
-        let_binding(&lower_body(&hir, &TypeckResults::default(), LET_SRC).expect("lowers")),
-        floor_ir::LetBinding::Simple(None),
-    );
-}
-
-/// An irrefutable record destructure `let Point { x, y } = r` (a `Variant` shape
-/// whose sub-patterns are pun binders) lowers to `Record`, one `FieldBind` per
-/// binder keyed by the binder's own interned name (the destructured field name).
-#[test]
-fn record_destructure_lowers_to_field_binds() {
-    let (x, y) = (Symbol(10), Symbol(11));
-    let hir = let_body(PatternKind::Variant {
-        subpatterns: vec![
-            Pattern {
-                kind: PatternKind::Binder(LocalId(0)),
-                span: span(1, 2),
-            },
-            Pattern {
-                kind: PatternKind::Binder(LocalId(1)),
-                span: span(1, 2),
-            },
-        ],
-    });
-    // `local_names[LocalId(n)]` = the binder's field name.
-    let names = [x, y];
-    let floor = lower_body_with(
-        &hir,
-        &TypeckResults::default(),
-        LET_SRC,
-        ListMethods::default(),
-        &names,
-        &MatchArmTags::default(),
-    )
-    .expect("lowers");
-    assert_eq!(
-        let_binding(&floor),
-        floor_ir::LetBinding::Record(vec![
-            floor_ir::FieldBind {
-                field_name: x,
-                local: LocalId(0)
-            },
-            floor_ir::FieldBind {
-                field_name: y,
-                local: LocalId(1)
-            },
-        ]),
-    );
-}
-
-/// A record-shaped pattern lowered with NO binder names available (the empty
-/// slice a call site that does not thread them supplies) drops to `Simple(None)`,
-/// which codegen rejects — never a silent mis-bind against a guessed field.
-#[test]
-fn record_destructure_without_names_drops_to_simple_none() {
-    let hir = let_body(PatternKind::Variant {
-        subpatterns: vec![Pattern {
-            kind: PatternKind::Binder(LocalId(0)),
-            span: span(1, 2),
-        }],
-    });
-    assert_eq!(
-        let_binding(&lower_body(&hir, &TypeckResults::default(), LET_SRC).expect("lowers")),
-        floor_ir::LetBinding::Simple(None),
-    );
-}
-
-/// The one irrefutable list pattern — a pure `[..rest]` (a single capturing
-/// `Rest`) — lowers to `RestList`; any other element shape is `Simple(None)`.
-#[test]
-fn pure_rest_list_lowers_to_restlist() {
-    let hir = let_body(PatternKind::List {
-        elements: vec![Pattern {
-            kind: PatternKind::Rest {
-                binder: Some(LocalId(2)),
-            },
-            span: span(1, 2),
-        }],
-    });
-    assert_eq!(
-        let_binding(&lower_body(&hir, &TypeckResults::default(), LET_SRC).expect("lowers")),
-        floor_ir::LetBinding::RestList(LocalId(2)),
-    );
-
-    // A fixed element beside the rest is refutable under bounded lists → dropped.
-    let hir = let_body(PatternKind::List {
-        elements: vec![
-            Pattern {
-                kind: PatternKind::Binder(LocalId(0)),
-                span: span(1, 2),
-            },
-            Pattern {
-                kind: PatternKind::Rest {
-                    binder: Some(LocalId(1)),
-                },
-                span: span(1, 2),
-            },
-        ],
-    });
-    assert_eq!(
-        let_binding(&lower_body(&hir, &TypeckResults::default(), LET_SRC).expect("lowers")),
-        floor_ir::LetBinding::Simple(None),
-    );
 }

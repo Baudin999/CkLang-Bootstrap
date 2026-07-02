@@ -318,6 +318,20 @@ fn nested_record_field_value_is_not_double_counted() {
     assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 8);
 }
 
+// ---- allocating: FrameAlloc (LC3 — the desugared record placement) ---------
+
+#[test]
+fn frame_alloc_counts_exactly_like_the_record_it_desugared_from() {
+    // The pass stamps the record's checked type onto the `FrameAlloc` node, so
+    // the footprint is byte-identical to the pre-LC3 `Record`-node counting —
+    // the compatibility law the LC3 slice keeps.
+    let layout = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
+    let body = body_with(ExprKind::FrameAlloc { size: 16 }, Some(nom(1, vec![])));
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 16);
+    assert!(f.is_bounded());
+}
+
 // ---- honesty: untyped allocations (empty TypeckResults, the run path) ------
 
 #[test]
@@ -326,6 +340,17 @@ fn untyped_record_alloc_is_reported_unbounded() {
     let body = body_with(record_node(), None);
     let f = frame_alloc_footprint(&body, &layout);
     assert_eq!(f.bounded_bytes, 0);
+    assert_eq!(f.unbounded.len(), 1);
+    assert_eq!(f.unbounded[0].reason, UnboundedReason::UntypedAllocation);
+}
+
+#[test]
+fn untyped_frame_alloc_is_reported_unbounded() {
+    // A `FrameAlloc` desugared inside an untyped body (the mock sliver) is an
+    // honest untyped allocation — the size is never guessed from the node.
+    let layout = FakeLayout::new();
+    let body = body_with(ExprKind::FrameAlloc { size: 16 }, None);
+    let f = frame_alloc_footprint(&body, &layout);
     assert_eq!(f.unbounded.len(), 1);
     assert_eq!(f.unbounded[0].reason, UnboundedReason::UntypedAllocation);
 }

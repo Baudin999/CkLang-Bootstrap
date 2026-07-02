@@ -64,7 +64,7 @@ pub(crate) fn emit_arg(
         ExprKind::Const(c) => emit_const(fb, module, c, inputs.pointer, out),
         // A primitive scalar op (LC2) yields one word.
         ExprKind::IntOp { .. } => {
-            let value = super::record::emit_scalar_value(fb, module, inputs, locals, id)?;
+            let value = super::value::emit_scalar_value(fb, module, inputs, locals, id)?;
             out.push(value);
             Ok(())
         }
@@ -92,13 +92,16 @@ pub(crate) fn emit_arg(
             out.push(len);
             Ok(())
         }
-        // A projected record field (P2.2): its value(s) push straight onto the
-        // argument list — an `Int` field one `i64`, a `String` field the
-        // `(ptr, len)` pair — so a field can flow into an effect op or another
-        // record.
+        // A transitional record projection (a mock-region / list-element
+        // read): its value(s) push straight onto the argument list — an `Int`
+        // field one `i64`, a `String` field the `(ptr, len)` pair — so a field
+        // can flow into an effect op or another record.
         ExprKind::FieldAccess { .. } => {
-            super::record::emit_field_values(fb, module, inputs, locals, id, out)
+            super::value::emit_field_values(fb, module, inputs, locals, id, out)
         }
+        // A desugared frame-field read (LC3): its pass-computed word(s) push
+        // straight onto the argument list, exactly like the projection above.
+        ExprKind::Load { .. } => super::value::emit_load_words(fb, module, inputs, locals, id, out),
         // An index-read (P2.4): its element value(s) push straight onto the
         // argument list — a scalar element one `i64`, a `String` element the
         // `(ptr, len)` pair — so `xs[i]` flows into an effect op or a record.

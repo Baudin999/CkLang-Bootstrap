@@ -657,6 +657,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // the projection offsets are computed correctly past a 16-byte slot;
     // freestanding, exit 42.
     "let_destructure_wide",
+    // `with_update_run::fn_main_with_updates_a_record_and_returns_the_sum_freestanding`
+    // — the LC3 gate (`lowering.md` §4, the snake Rung-1 `with_update` stone): a
+    // `-> Int` `fn main` builds a record, `with`-updates a field PAST its wide
+    // `String` field (copy-override — the base stays untouched), and projects
+    // fields back; the whole chain desugars in the pass to `FrameAlloc` /
+    // `Load` / `Store` primitives; freestanding, exit 42.
+    "with_update",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

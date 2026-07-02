@@ -59,16 +59,19 @@ closes the effect-mock cascade (E2–E5) end-to-end on the real greeter corpus a
   │  ck_types                              type checker (TY1–TY8)  — NOT run by `ckc run` yet
   ▼
 owned typed HIR (ck_hir)                   the semantic reference
-  │  ck_lower::lower_body                  the desugaring PASS (LC2): literal folding,
+  │  ck_lower::lower_body                  the desugaring PASS (LC2+LC3): literal folding,
   │                                        scalar-op selection, block flattening,
-  │                                        match → decision tree
+  │                                        match → decision tree, records/destructure/
+  │                                        `with` → frame primitives (layout law in
+  │                                        ck_lower::layout)
   ▼
 Floor IR (ck_lower::floor_ir)              since LC2 NOT a near-identity rename: a
   │                                        block-based body (params/stmts/terminator)
   │                                        with a primitive scalar tier (Const, IntOp,
-  │                                        Call, Branch/Jump/Return/Trap); the
-  │                                        transitional high-level nodes (Record/List/
-  │                                        String-`+`) retire in LC3–LC5
+  │                                        Call, Branch/Jump/Return/Trap) and — LC3 —
+  │                                        the memory tier (FrameAlloc/Load/Store/
+  │                                        Offset); the transitional high-level nodes
+  │                                        (List/String-`+`/mock reads) retire in LC4–LC5
   │  ck_codegen                     F2 — Floor IR → Cranelift → object (mechanical
   │                                 CFG walk; per-feature modules only for the
   │                                 transitional tier)
@@ -171,29 +174,40 @@ runs:
   the whole match to a real `Unsupported` at lowering (never a guessed layout;
   `record::project_field` will destructure the payload when that layout lands) — plus
   list / type-assert / String-literal / nested patterns.
-- **Destructuring `let` — now RUNS (slice R2c-cg, codegen half):** an irrefutable
-  destructuring `let` executes. A **record destructure** `let Point { x, y } =
-  Point { x: 20, y: 22 };` materializes the RHS record's frame once (the P2.2
-  static layout, no new allocation) and projects each field into its pun binder's
-  local at the field's compile-time offset — the reusable `record::project_field`
-  primitive (which R2d reuses for a matched variant's payload). Offsets are correct
-  **past a wide field**: `let Tagged { label, lo, hi } = …` reads `lo`/`hi` past
-  the leading `String`'s two words. The RHS must be an **inline record literal**
-  (its own fields fix the layout — no driver-threaded record-type layout needed;
-  a `let`-bound / projected record RHS stays `Unsupported`); a field name absent
-  from the layout (a renaming pattern whose binder ≠ a field) is `Unsupported`,
-  never a guessed offset. The pure **`[..rest]`** `let [..rest] = xs;` aliases the
-  whole list value's word (its arena buffer pointer) into `rest` — a trivial bind,
-  no per-element work (reading `rest` back through an index needs
-  index-on-a-local-list plumbing, deferred with the full list-value slice, so
-  `[..rest]` in a freestanding `-> Int` main can't yet link — a list literal pulls
-  in `ck_rt_alloc`). The Floor IR `StmtKind::Let` carries a `LetBinding`
-  (`Simple` / `Record(Vec<FieldBind>)` / `RestList`); the field name → binder-local
-  reduction happens in `ck_lower::lower` from a driver-threaded per-`LocalId`
-  binder-name slice (the resolver's `LocalData.name`, `ck_lower` has no interner).
+- **Destructuring `let` — RUNS, desugared in the pass (R2c-cg, re-homed at
+  LC3):** an irrefutable **record destructure** `let Point { x, y } = Point {
+  x: 20, y: 22 };` is now fully desugared by `ck_lower` (`lower/record_lower.rs`):
+  the RHS materializes once (`FrameAlloc` + `Store`s), then each pun binder
+  becomes a simple `let` of a `Load` at its field's pass-planned offset — the
+  `LetBinding::Record` shape is **gone from the Floor IR** and codegen sees only
+  simple binds. Offsets are correct **past a wide field**: `let Tagged { label,
+  lo, hi } = …` reads `lo`/`hi` past the leading `String`'s two words. The RHS
+  may be an inline record literal, a `with`-update, or a **record-bound local**;
+  anything else — or missing binder names — is an honest pass-level
+  `LowerError::Destructure` (never a guessed offset). The pure **`[..rest]`**
+  `let [..rest] = xs;` aliases the whole list value's word (its arena buffer
+  pointer) into `rest` — a trivial bind, no per-element work (reading `rest`
+  back through an index needs index-on-a-local-list plumbing, deferred with the
+  full list-value slice, so `[..rest]` in a freestanding `-> Int` main can't yet
+  link — a list literal pulls in `ck_rt_alloc`). The field name → binder-local
+  reduction reads the driver-threaded per-`LocalId` binder-name slice (the
+  resolver's `LocalData.name`, `ck_lower` has no interner).
   Gates: `let_destructure` + `let_destructure_wide` corpus apps (freestanding
   `-> Int` main, exit 42) via `ck_driver/tests/let_destructure_run.rs`, plus
-  `ck_lower` lowering unit tests over each `LetBinding` shape.
+  `ck_lower` lowering goldens over the desugared `FrameAlloc`/`Store`/`Load`
+  shape (`tests/lowering_let.rs`).
+- **`with`-update — now RUNS (slice LC3, 2026-07-02):** the record copy-override
+  `r with { f: e, … }` — the language's SOLE mutation surface — executes. The
+  pass desugars it to a fresh `FrameAlloc` of the base's layout, a word-for-word
+  copy of the source frame (`Load` + `Store` per field), then one `Store` per
+  overridden field; the base record is **provably untouched** (the gate reads it
+  back). Overrides past a wide `String` field hit the right offsets. The base
+  may be a record literal, a record-bound local, or a nested `with`; the
+  `with`-**projection** forms (`Q {} with src`, incomplete shells) do not lower
+  yet and stay honest errors. Front-end (`with` parse + TY6 typing) predates
+  this slice — only the lowering was missing. Gate: `tests/corpus/with_update`
+  (freestanding `-> Int` main, exit 42, ~9 KB, `nm -u` empty) via
+  `ck_driver/tests/with_update_run.rs` — the snake Rung-1 `with_update` stone.
 - **Destructuring `let` — front-end (slice R2c-fe):** destructuring is a
   **language primitive** — the same `Pattern` binds in
   `let`, `match` arms, and (eventually) function params. The HIR `StmtKind::Let` now
@@ -254,14 +268,17 @@ runs:
   byte sum in field order, record size = the sum — no header, no GC, no
   per-object free. A projection `r.field` loads the value(s) at the field's known
   offset. Both flow through `emit_scalar_value` / `emit_arg`, so a projected
-  field is a valid `Assert::equal` operand and effect-op argument. The record is
-  reached through a **base pointer** (`stack_addr` today), so the same layout
-  places into the actor arena — swap the origin for `ck_rt_alloc` — when a later
-  slice stores a record in state / a collection. New Floor IR nodes
-  `Record { fields }` + `FieldAccess { receiver, field_name }`
-  (`ck_lower::floor_ir`); layout + emit in `ck_codegen::record`. Out of
-  frame: `let`-bound record receivers (R2), record `with`-update, `String`-field
-  **equality** (P2.5), nested-record fields.
+  field is a valid `Assert::equal` operand and effect-op argument. **Re-homed to
+  the pass at LC3 (2026-07-02):** construction and projection now desugar **in
+  `ck_lower`** (`lower/record_lower.rs`) into the memory primitives — a record
+  is a `FrameAlloc` (codegen maps it 1:1 to a Cranelift stack slot) bound to a
+  base local plus per-field `Store`s; a projection is a `Load` at the field's
+  pass-computed offset. The layout law (offsets/widths/reprs, value-shape first,
+  LC1-type-enriched) lives in **`ck_lower::layout`**; `ck_codegen::record` is
+  **deleted** and codegen never re-derives an offset. Records may now also be
+  **`let`-bound** (`let p = R { … }; p.x` — the pass tracks the local's frame
+  layout) and **`with`-updated** (below). Out of frame: `String`-field
+  **equality** (P2.5), nested-record fields, records as call arguments.
 
 - **Bare-variant `data` types (slice P2.3):** a **bare** (no-payload) `data T { A,
   B, C }` / or-union assigns each variant a distinct integer **tag** in
@@ -533,6 +550,7 @@ sequences of string-printing effect calls.
 | _(prior slice)_ | **M-start** per-actor arena substrate (single-actor beginning of M1, landed early per owner directive; `docs/impl/memory-model/M1-arena-substrate.md`). New crate module `ck_rt::arena`: a per-actor bump arena (growable `Box<[u8]>` block-chain) installed by `ck_rt_run_actor` for the behavior's span and **reclaimed wholesale on despawn** (one drop, no per-object free). `ck_rt_alloc` retires the host `malloc` for the actor path — same C-ABI, only the backing swaps to arena-bump (codegen untouched); host `std::alloc` survives only as the `fn main` fallback. Two new closed `MetaEvent` variants — `ArenaHighWater { actor, bytes: u64 }` (measured peak) + `ArenaReclaimed { actor }` — wired through `ck_rt::wire` (tags 8/9, new `u64` field rule) and decoded host-side. Gating `#[test]` `arena_reclaim_run.rs` (real greeter: `ArenaHighWater` > 0 — observed **9 bytes** — and `ArenaReclaimed` fires; no leak across spawn/death); five lifecycle goldens updated to the 3+2 event stream + arena unit tests + wire round-trip. |
 | _(this slice)_ | **LC1** typed Floor IR on the run path (the LC-cascade precondition; canonical row = repo-root `lowering.md` §4). Every run/test/actor/mem lowering site now hands `ck_lower::lower_body{,_with}` the **real** per-body `TypeckResults` instead of `TypeckResults::default()`: `typecheck_app_closure` returns the project-global `Tables`, and new lowering-site helpers `typecheck::{fn_body_types, slot_body_types}` re-run the body checker against them for the exact HIR body being lowered (diagnostics discarded — the gate already surfaced them). Sites threaded: `compile/mod.rs` (`emit_actor_entry`, both actor paths), `fn_main.rs` (`resolve_fn_main` + dispatched-provider lowering), `test_compile.rs` (test bodies), `user_fns.rs` (transitive callees), `mem.rs` (spawn + sizing). **Spawn-slot entry:** new public `ck_types::check_slot_body` (mechanical no-`FnDecl` walker; return boundary not asserted — no lifted slot signature) — wired into the A1 gate too, closing the TY2-actor-extension sliver. **Minimal `+` synthesis** (`check.rs::add_result`): `String + String → String`, `Int + Int → Int`, all else stays `Unknown` (full operator typing = TY4 traits) — required because the checker recorded `Unknown` for every `+`, which would have made the typed gate unmeetable; paired with an `ck_lower::arena` honesty fix (recorded fail-soft `Unknown` = untyped allocation, never "known non-String"). **Maps NOT retired:** `MemTypes` stays — an effect-op call (`Memory::load::<T>`) still types `Unknown` (effect-op signatures unlifted), so the side-table cannot answer the turbofish width; `VariantTags`/`MatchArmTags` are nominal interner facts (later LC slices). **Remaining untyped sliver:** mock op / seed / state-initializer bodies (A1 doesn't check mock members; documented in `compile/mock.rs`). Gate: greeter `--mem` → `calculated 16 bytes bounded [call_stack 16]` + `stack.call.1 String (bare String content)`, **no `UntypedAllocation`**; helloWorld unchanged (`0 bytes, fully bounded`); all `*_run.rs` + corpus green (binaries behavior-identical — codegen reads no Floor types yet). |
 | _(this slice)_ | **LC2** Floor-core scalar spine (canonical row = repo-root `lowering.md` §4). The Floor IR is **no longer a near-identity rename of the HIR**: a `Body` is now a small CFG — `BlockData`s (params + straight-line stmts + exactly one `Terminator`: `Jump`/`Branch`/`Return`/`Trap`) over the expression arena — with a **primitive scalar tier**: `Const(imm)` (Int parsed / String escape-decoded **in the pass**; the value rides the node, never re-read from spans), `IntBinOp`-typed `IntOp` (1:1 Cranelift ops), direct `Call`. The pass (`ck_lower::lower`) now owns the scalar desugaring codegen used to hand-emit: literal folding, typed-scalar operator selection (`+` folds iff typed Int; `==` iff both operands Int/Bool — String `+`/`==` and every untyped-body operator stay the transitional `BinaryOp`), nested-block flattening, and the **scalar `match` → decision tree** (`lower/match_lower.rs`: scrutinee evaluated once into a synthetic local, `IntOp::Eq` compare + `Branch` per literal/variant arm, `when`-guard fall-through blocks, arm values merged through a **block param** — a synthetic local codegen binds like any local — and `Trap` on the impossible exhaustive fallthrough). The high-level `Match`/`Block` Floor nodes are **gone**; a payload `match` is an honest pass-level `LowerError` (`ckc: lowering failed: unsupported `match` … (LC5)`, same span as the old codegen error). `MatchArmTags` moved **into the pass** (`ck_lower::MatchArmTags`; the driver builds it from the HIR *before* lowering — `compile/maps.rs::build_match_arm_tags` — for `fn main` + its same-module callees; actor/test/mock paths thread an empty map, preserving their pre-LC2 failures) and its threading was deleted from every codegen emit signature. **`ck_codegen/src/match_expr.rs` DELETED**; codegen's walk is the mechanical `emit_cfg_body` (Floor block → Cranelift block, `Branch` → `brif`, `Jump` → `jump`, block params appended from the first jump's arg types, `Return` → the entry wrapper's `ReturnMode`); `mock_state.rs` split its layout tier to `mock_layout.rs`. Lowering is now **fallible** (`lower_body{,_with}` take `src` and return `Result<_, LowerError>`); every driver site threads + propagates. Transitional survivors (retire LC3–LC5): `Record`/`FieldAccess`/`List`/`Index`/`ListMutate`/String-`+` `BinaryOp` and their codegen modules, semantics untouched. Caps: `ck_lower` file cap 424→609 (the pass grew), fn cap 76→73 (tightened); `ck_codegen` file cap 694→677 and fn cap 75→73 (both ratcheted DOWN). Gate: all `*_run.rs` + corpus byte-identical (stdout/exit/meta); greeter `--mem` unchanged (16 B bounded [call_stack 16] + bare-String unbounded); fmt/clippy/architecture clean. |
+| _(this slice)_ | **LC3** memory primitives + records + `with` (canonical row = repo-root `lowering.md` §4). The Floor IR gained the **memory primitive tier**: `FrameAlloc(size)` (the pass's explicit frame-local allocation decision — codegen maps it 1:1 to a Cranelift stack slot; the *arena* form stays an ordinary `Call` to `ck_rt_alloc`, only where codegen already called it), `Load { addr, offset, repr }`, `Store { addr, offset, value }`, `Offset { base, index, stride }` (in the vocabulary; first producer = LC4). The **pass** (`ck_lower/src/lower/record_lower.rs`) now desugars the whole record tier: construction → `FrameAlloc`-bound base local + per-field `Store`s; projection → `Load` at the field's offset; record destructure → per-binder `Load` `let`s (`LetBinding::Record` + `FieldBind` deleted from the IR); **`with`-update** → fresh frame + word-for-word copy + override `Store`s (copy-override; the `with` front-end — parser/HIR/TY6 — already existed). The **layout law moved to `ck_lower::layout`** (`ValueRepr`/`FieldSlot`/`RecordLayout`/`value_repr`/`value_width`/`plan_record_fields`): value-shape first (byte-identical to the old codegen `plan_fields`, so the untyped mock sliver plans exactly as before), LC1 types only enrich an undecidable local ref; the pass tracks per-local word widths + record layouts (`let p = R{…}; p.x` / `p with {…}` now run). **`ck_codegen/src/record.rs` DELETED** (519 LoC) and the record half of `binding.rs` too; the residual mechanical emit (scalar walk + `Load`/`Store`/`FrameAlloc`/`Offset` + the transitional list/mock `store_value_at`) lives in the new thin `value.rs`, and every remaining width user (`mock_state`, `mock_layout`, `list`, `call` `size_of`/`load<T>`) **imports** `ck_lower::layout` — codegen re-derives nothing. New `LowerError::{RecordLayout, UnknownField, Destructure}` (honest pass errors). New corpus stone `tests/corpus/with_update` (snake Rung-1): build → `with`-update past a `String` field → project back + prove the base untouched → **exit 42 freestanding** (8 992 B, `nm -u` empty, no NEEDED) via `with_update_run.rs`. Caps ratcheted: `ck_codegen` file 677→652 / fn 73→72, `ck_lower` file 609→549 / fn 73→71. Gates: all `*_run.rs` + corpus green (1140+ tests), record_fields/variants/let_destructure(_wide)/lists/greeter(run `stdlib_old` + test)/mock_* behavior-identical; greeter `--mem` unchanged (16 B bounded, bare-String unbounded, measured 9); fmt/clippy clean. |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
 reserved word `intrinsic`, meaning "this fn's body is the floor"; the lowering

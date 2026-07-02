@@ -13,8 +13,8 @@
 //! **Layout reuse (record-style, `docs/impl/memory-model/arenas.md`).** The
 //! region is a record-like struct of the state fields — each field at a
 //! compile-time-known byte offset, size = sum of field sizes, no header, no GC —
-//! built through the *same* static-frame writer records use
-//! ([`super::record::store_value_at`]). A scalar / `String` / variant field
+//! built through the *same* static-frame writer the transitional list tier
+//! uses ([`super::value::store_value_at`]). A scalar / `String` / variant field
 //! stores its value words inline; a `List` field stores a single **buffer
 //! pointer** word (the arena buffer itself is `ck_rt_alloc`ed, exactly as a list
 //! literal is — `super::list`), so `s.items[i]` reaches the buffer through that
@@ -46,10 +46,11 @@ use ck_lower::floor_ir::{self, ExprKind};
 
 use super::concat::emit_alloc;
 use super::mock_layout::{ElemKind, ElemLayout, ListElem, elem_from_layout};
-use super::record::{FieldRepr, store_value_at, value_repr, value_width, word_offset};
+use super::value::{repr_types, store_value_at, value_repr, value_width, word_offset};
 use super::{
     AssertOps, CodegenError, IntrinsicTargets, LocalSlots, OpDispatch, UnitMainBody, VariantTags,
 };
+use ck_lower::layout::ValueRepr;
 
 /// Shared empty resolution maps for a **literal-only** [`UnitMainBody`] (a state
 /// field initializer is a literal — `3`, `[10, 20, 30]` — so it calls no
@@ -94,7 +95,7 @@ fn init_value(init: &floor_ir::Body) -> Result<floor_ir::ExprId, CodegenError> {
 pub(super) struct StateSlot {
     pub name: Symbol,
     pub offset: i32,
-    pub repr: FieldRepr,
+    pub repr: ValueRepr,
     pub list: Option<ListElem>,
 }
 
@@ -252,7 +253,7 @@ fn list_len_offset(slot_offset: i32, pointer: Type) -> i32 {
 fn slot_shape(
     field: &MockField<'_>,
     pointer: Type,
-) -> Result<(FieldRepr, Option<ListElem>, u32), CodegenError> {
+) -> Result<(ValueRepr, Option<ListElem>, u32), CodegenError> {
     let inputs = literal_only(field.init, field.src, pointer);
     let locals = LocalSlots::new();
     let root = init_value(field.init)?;
@@ -260,14 +261,13 @@ fn slot_shape(
         let list = list_elem(field, &inputs, &locals, elements)
             .ok_or(CodegenError::Unsupported(field.init.expr(root).span))?;
         return Ok((
-            FieldRepr::ListPtr,
+            ValueRepr::ListPtr,
             Some(list),
-            LIST_HEADER_WORDS * pointer.bytes(),
+            LIST_HEADER_WORDS * ck_lower::layout::WORD_BYTES,
         ));
     }
     let repr = value_repr(&inputs, &locals, root)?;
-    let width = repr.value_types(pointer).iter().map(|t| t.bytes()).sum();
-    Ok((repr, None, width))
+    Ok((repr, None, repr.byte_width()))
 }
 
 /// One list field's element info: the driver-computed [`ElemLayout`]
@@ -281,7 +281,7 @@ fn list_elem(
     elements: &[floor_ir::ExprId],
 ) -> Option<ListElem> {
     if let Some(layout) = &field.elem {
-        return Some(elem_from_layout(layout, inputs.pointer));
+        return Some(elem_from_layout(layout));
     }
     let first = *elements.first()?;
     Some(ListElem {
@@ -437,7 +437,7 @@ fn load_slot(
     out: &mut Vec<Value>,
 ) {
     let mut offset = slot.offset;
-    for ty in slot.repr.value_types(pointer) {
+    for ty in repr_types(slot.repr, pointer) {
         out.push(fb.ins().load(ty, MemFlags::trusted(), base, offset));
         offset += word_offset(ty.bytes());
     }
@@ -566,7 +566,7 @@ pub(super) fn list_region_base(
     region_base(fb, module, pointer, header.global)
 }
 
-/// The scalar [`FieldRepr`] of a region list field's element, if `receiver` /
+/// The scalar [`ValueRepr`] of a region list field's element, if `receiver` /
 /// `field_name` name a **scalar** region list — the load type for a region
 /// `s.items[i]` read. A **record**-element list yields `None` (it reads through
 /// field projection, not a single scalar — E5). Pure lookup (no emit), the
@@ -575,7 +575,7 @@ pub(super) fn region_list_elem_repr(
     inputs: &UnitMainBody<'_>,
     receiver: floor_ir::ExprId,
     field_name: Symbol,
-) -> Option<FieldRepr> {
+) -> Option<ValueRepr> {
     let region = region_of(inputs, receiver)?;
     let slot = region.slots.iter().find(|s| s.name == field_name)?;
     match &slot.list.as_ref()?.kind {

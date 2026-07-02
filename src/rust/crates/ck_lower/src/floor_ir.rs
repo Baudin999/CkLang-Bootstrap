@@ -21,11 +21,32 @@
 //!   and lowers every in-frame `match`; a `match` it cannot desugar is an
 //!   honest [`crate::LowerError`], never a half-lowered node.
 //!
-//! A **transitional high-level tier** remains and retires in LC3–LC5:
-//! [`ExprKind::Record`] / [`ExprKind::FieldAccess`] (LC3), [`ExprKind::List`] /
-//! [`ExprKind::Index`] / the String-`+` [`ExprKind::BinaryOp`] (LC4), and
-//! [`ExprKind::ListMutate`] (with the memory tier). They are ordinary values
-//! reachable inside the block-based body; their codegen modules are unchanged.
+//! Since LC3 the body also carries the **memory primitive tier** — the frame
+//! forms every record construct desugars into **in the pass**:
+//!
+//! - [`ExprKind::FrameAlloc`] — the pass's explicit *frame-local* allocation
+//!   decision: a fixed-size slot codegen maps mechanically to a Cranelift
+//!   stack slot (today's non-escaping record placement, P2.2). The *arena*
+//!   allocation form is an ordinary `Call` to the alloc leaf (`ck_rt_alloc`
+//!   interim) and is not a magic node; the pass emits none yet — the
+//!   transitional list/mock tier still calls the leaf from codegen (LC4).
+//! - [`ExprKind::Load`] / [`ExprKind::Store`] — one value's word(s) read /
+//!   written at `addr + offset`, the repr and offset computed by the pass
+//!   ([`crate::layout`]); codegen never re-derives either.
+//! - [`ExprKind::Offset`] — `base + index * stride`, the strided element
+//!   address (its first producer is the LC4 list desugaring).
+//!
+//! A record construction is a `FrameAlloc` bound to a synthetic local plus
+//! per-field `Store`s; a field projection / destructure is a `Load` at the
+//! field's offset; a `with`-update copies the source frame word-for-word then
+//! `Store`s the overridden fields — no new primitive.
+//!
+//! A **transitional high-level tier** remains and retires in LC4–LC5:
+//! [`ExprKind::List`] / [`ExprKind::Index`] / the String-`+`
+//! [`ExprKind::BinaryOp`] and [`ExprKind::ListMutate`]; [`ExprKind::Record`]
+//! survives only as a list element / mock-append argument and
+//! [`ExprKind::FieldAccess`] only over the mock-state region and region-list
+//! receivers (both retire with LC4/LC5).
 //!
 //! PROJECTION INVARIANT (mirrors the HIR's): every Floor IR node carries the
 //! source [`Span`] of the HIR node it lowered from; a node synthesized by a
@@ -45,6 +66,11 @@ use ck_types::Ty;
 
 pub use ck_hir::{BinOp, Resolution, UnOp};
 use ck_hir::{LocalId, Symbol};
+
+use crate::layout::ValueRepr;
+
+mod builder;
+pub use builder::BodyBuilder;
 
 /// A node in one Floor IR body's expression arena. Scoped to that [`Body`];
 /// never compared across bodies. Distinct from [`ck_hir::ExprId`] — the two
@@ -152,17 +178,69 @@ pub enum ExprKind {
         /// Right operand.
         rhs: ExprId,
     },
+    /// A **frame-local allocation** (LC3): a fixed-size slot in the enclosing
+    /// function frame, the pass's explicit placement decision for a
+    /// non-escaping record (P2.2). Codegen maps it mechanically to a Cranelift
+    /// stack slot and yields the slot's base pointer (one word). The pass
+    /// allocates each `FrameAlloc` exactly once, as a `let`-bound value of a
+    /// synthetic local — every later use is a [`Ref`](ExprKind::Ref) to that
+    /// local, so the slot is created once.
+    FrameAlloc {
+        /// The frame slot's byte size (Σ of the planned field widths).
+        size: u32,
+    },
+    /// Read one value's word(s) at `addr + offset` (LC3): a field projection /
+    /// destructure bind, its offset and word shape computed **by the pass**
+    /// from the receiver's planned layout ([`crate::layout`]).
+    Load {
+        /// The base-address expression (a `Ref` to a frame-base local).
+        addr: ExprId,
+        /// The byte offset from `addr`.
+        offset: u32,
+        /// The word shape to read — one `i64`, a `(ptr, len)` pair, …
+        repr: ValueRepr,
+    },
+    /// Write one value's word(s) at `addr + offset` (LC3): a record field
+    /// initialization or a `with`-override, evaluated in effect position (a
+    /// [`StmtKind::Expr`] statement). The value's own form fixes its word
+    /// list (an `Int` one word, a `String` its pair) — the same words a call
+    /// argument materializes as.
+    Store {
+        /// The base-address expression (a `Ref` to a frame-base local).
+        addr: ExprId,
+        /// The byte offset from `addr`.
+        offset: u32,
+        /// The value whose word(s) are stored consecutively from `offset`.
+        value: ExprId,
+    },
+    /// `base + index * stride` (LC3) — the strided element address. In the IR
+    /// vocabulary from LC3 (the primitive set lands whole); its first producer
+    /// is the LC4 list desugaring — the pass emits none yet.
+    Offset {
+        /// The buffer base address.
+        base: ExprId,
+        /// The element index (a one-word scalar).
+        index: ExprId,
+        /// The element stride in bytes.
+        stride: u32,
+    },
     /// A record-construction literal `R { f: e, … }`, fields in source order
-    /// (P2.2). Transitional (LC3): codegen computes the frame layout from the
-    /// fields' order + representations — the static frame layout law of
-    /// `docs/impl/memory-model/arenas.md`.
+    /// (P2.2). Since LC3 the pass desugars every record-like position (a
+    /// `let`-bound / destructured / projected / `with`-updated record) into
+    /// [`FrameAlloc`](ExprKind::FrameAlloc) + [`Store`](ExprKind::Store)s;
+    /// this node survives **only** in the transitional list/mock tier (a list
+    /// element, a mock `.append` argument — LC4), where codegen stores it
+    /// through the layout imported from [`crate::layout`].
     Record {
         /// The field initializers, in source order.
         fields: Vec<FieldInit>,
     },
-    /// `receiver.field_name` — a record field projection (P2.2). Transitional
-    /// (LC3): reads the value at the field's compile-time offset within the
-    /// receiver record's frame layout.
+    /// `receiver.field_name` — a record field projection (P2.2). Since LC3 a
+    /// projection off a frame record desugars to a [`Load`](ExprKind::Load) in
+    /// the pass; this node survives **only** over the mock-state region and
+    /// region-list receivers (`s.count`, `s.entries[0].message` — E3/E5),
+    /// which read through a codegen-owned global handle and retire with the
+    /// LC4/LC5 tier.
     FieldAccess {
         /// The receiver expression (`r` in `r.f`).
         receiver: ExprId,
@@ -262,29 +340,16 @@ pub enum StmtKind {
 /// reduction of the front-end's irrefutable [`ck_hir::Pattern`] (R2c). Only the
 /// shapes codegen runs are distinguished; a pattern outside this set lowers to
 /// [`Simple`](LetBinding::Simple)`(None)`, which codegen rejects rather than
-/// silently mis-binding.
+/// silently mis-binding. A record destructure no longer appears here: since
+/// LC3 the pass desugars it into per-field [`ExprKind::Load`] binds.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum LetBinding {
     /// A simple identifier `let x = e` binds the local; a `_` wildcard (or any
     /// not-yet-lowered pattern) is `None` — codegen rejects it.
     Simple(Option<LocalId>),
-    /// An irrefutable record destructure `let Point { x, y } = r` — each field's
-    /// pun binder, projected from the record value's frame at the field's P2.2
-    /// offset. Empty is impossible (a zero-field record pattern is a `Simple`).
-    Record(Vec<FieldBind>),
     /// The pure `[..rest]` whole-list bind `let [..rest] = xs` — the one
     /// irrefutable list pattern (E0731). `rest` aliases the entire list value.
     RestList(LocalId),
-}
-
-/// One field slot of a [`LetBinding::Record`] destructure: the record field's
-/// interned name and the [`LocalId`] its pun binder resolved to.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct FieldBind {
-    /// The destructured field's interned name (`x` in `Point { x, y }`).
-    pub field_name: Symbol,
-    /// The local its pun binder resolved to.
-    pub local: LocalId,
 }
 
 /// One basic block: its parameters (synthetic locals codegen binds the
@@ -427,152 +492,5 @@ impl Body {
                 && one.stmts.is_empty()
                 && one.terminator == Terminator::Return(None)
         )
-    }
-}
-
-/// Builds a [`Body`]'s expression arena, CFG, and type side-table during
-/// lowering: allocate child nodes first, then their parent; create blocks, push
-/// statements, and terminate each; then [`finish`](BodyBuilder::finish). The
-/// builder creates the entry block itself, so a fresh builder is immediately
-/// usable with [`BodyBuilder::entry`].
-#[derive(Debug)]
-pub struct BodyBuilder {
-    exprs: Vec<Expr>,
-    blocks: Vec<DraftBlock>,
-    types: HashMap<ExprId, Ty>,
-}
-
-/// A block under construction: its terminator is absent until
-/// [`BodyBuilder::terminate`] sets it (exactly once).
-#[derive(Debug)]
-struct DraftBlock {
-    params: Vec<LocalId>,
-    stmts: Vec<Stmt>,
-    terminator: Option<Terminator>,
-    span: Span,
-}
-
-impl BodyBuilder {
-    /// A fresh builder with its entry block created (spanned `entry_span` — the
-    /// body's root span).
-    #[must_use]
-    pub fn new(entry_span: Span) -> Self {
-        let mut b = Self {
-            exprs: Vec::new(),
-            blocks: Vec::new(),
-            types: HashMap::new(),
-        };
-        let _ = b.create_block(entry_span);
-        b
-    }
-
-    /// The entry block's id (always the first block).
-    #[must_use]
-    pub const fn entry(&self) -> BlockId {
-        BlockId(0)
-    }
-
-    /// Allocate an expression node, returning its [`ExprId`].
-    ///
-    /// # Panics
-    /// Panics if the expression id space is exhausted (more than `u32::MAX`).
-    #[must_use]
-    pub fn alloc(&mut self, kind: ExprKind, span: Span) -> ExprId {
-        let id = ExprId(
-            u32::try_from(self.exprs.len()).expect("ck_lower: ExprId space exhausted (> u32::MAX)"),
-        );
-        self.exprs.push(Expr { kind, span });
-        id
-    }
-
-    /// Record the computed type of an already-allocated node into the body's
-    /// type side-table.
-    pub fn record_type(&mut self, id: ExprId, ty: Ty) {
-        self.types.insert(id, ty);
-    }
-
-    /// Create a new, empty, unterminated block spanned `span`.
-    ///
-    /// # Panics
-    /// Panics if the block id space is exhausted (more than `u32::MAX`).
-    #[must_use]
-    pub fn create_block(&mut self, span: Span) -> BlockId {
-        let id = BlockId(
-            u32::try_from(self.blocks.len())
-                .expect("ck_lower: BlockId space exhausted (> u32::MAX)"),
-        );
-        self.blocks.push(DraftBlock {
-            params: Vec::new(),
-            stmts: Vec::new(),
-            terminator: None,
-            span,
-        });
-        id
-    }
-
-    /// Append a block parameter (a synthetic local) to `block`.
-    ///
-    /// # Panics
-    /// Panics if `block` was not created by this builder.
-    pub fn add_param(&mut self, block: BlockId, local: LocalId) {
-        self.blocks[block.0 as usize].params.push(local);
-    }
-
-    /// Append a statement to `block`.
-    ///
-    /// # Panics
-    /// Panics if `block` was not created by this builder or is already
-    /// terminated (statements never follow a terminator).
-    pub fn push_stmt(&mut self, block: BlockId, stmt: Stmt) {
-        let draft = &mut self.blocks[block.0 as usize];
-        assert!(
-            draft.terminator.is_none(),
-            "ck_lower: statement pushed after a block terminator"
-        );
-        draft.stmts.push(stmt);
-    }
-
-    /// Set `block`'s terminator (exactly once).
-    ///
-    /// # Panics
-    /// Panics if `block` was not created by this builder or is already
-    /// terminated.
-    pub fn terminate(&mut self, block: BlockId, terminator: Terminator) {
-        let draft = &mut self.blocks[block.0 as usize];
-        assert!(
-            draft.terminator.is_none(),
-            "ck_lower: block terminated twice"
-        );
-        draft.terminator = Some(terminator);
-    }
-
-    /// Whether `block` already has a terminator.
-    #[must_use]
-    pub fn is_terminated(&self, block: BlockId) -> bool {
-        self.blocks[block.0 as usize].terminator.is_some()
-    }
-
-    /// Finish the body.
-    ///
-    /// # Panics
-    /// Panics if any block is unterminated — the pass terminates every block it
-    /// creates, so an unterminated block is a lowering bug, not a user error.
-    #[must_use]
-    pub fn finish(self) -> Body {
-        let blocks = self
-            .blocks
-            .into_iter()
-            .map(|d| BlockData {
-                params: d.params,
-                stmts: d.stmts,
-                terminator: d.terminator.expect("ck_lower: unterminated Floor IR block"),
-                span: d.span,
-            })
-            .collect();
-        Body {
-            exprs: self.exprs,
-            blocks,
-            types: self.types,
-        }
     }
 }

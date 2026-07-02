@@ -94,7 +94,14 @@ fn alloc_size_of(
     layout: &impl TypeLayout,
 ) -> Option<TypeSize> {
     match &expr.kind {
-        ExprKind::Record { .. } => Some(typed_alloc(body, id, layout, "record")),
+        // A desugared record construction / `with`-update (LC3): the pass
+        // stamped the record's checked type on the `FrameAlloc` node, so the
+        // walk sizes it exactly as it sized the pre-LC3 `Record` node. The
+        // transitional `Record` (a list element / mock-append argument, LC4)
+        // still counts the same way.
+        ExprKind::FrameAlloc { .. } | ExprKind::Record { .. } => {
+            Some(typed_alloc(body, id, layout, "record"))
+        }
         ExprKind::List { .. } => Some(typed_alloc(body, id, layout, "list")),
         ExprKind::BinaryOp { op: BinOp::Add, .. } => concat_alloc(body, id, layout),
         _ => None,

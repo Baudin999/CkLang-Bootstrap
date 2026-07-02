@@ -1,0 +1,78 @@
+//! The pass's error type — a construct `HIR → Floor IR` cannot desugar yet is
+//! a **real compile error**, surfaced by the driver like a codegen failure
+//! (the honesty rule: never a guessed lowering, never a half-desugared node).
+//! Split out of [`super`] (the pass) to keep it under the per-crate
+//! file-LoC cap (R3).
+
+use ck_span::Span;
+
+/// A construct the pass cannot lower yet — a **real compile error**, surfaced
+/// by the driver like a codegen failure (the honesty rule: never a guessed
+/// lowering, never a half-desugared node).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LowerError {
+    /// A `match` outside the scalar frame: a variant pattern *with*
+    /// subpatterns (payload destructuring — LC5), or a list / type-assert
+    /// pattern. Carries the whole match's source span.
+    UnsupportedMatch(Span),
+    /// A bare-variant match-arm head with no tag in the driver-threaded
+    /// [`super::MatchArmTags`] map (an emit path that does not support variant arms
+    /// yet — the actor / test / mock bodies thread an empty map).
+    MissingVariantTag(Span),
+    /// An `Int` literal (or literal pattern) whose source text could not be
+    /// read as a base-10 integer.
+    IntLiteral(Span),
+    /// A `String` literal whose source text could not be read — not
+    /// quote-delimited, or an escape outside the conservative floor table.
+    StrLiteral(Span),
+    /// A record construction / `with`-update in a lowered position whose frame
+    /// layout the pass could not plan (LC3): a field value's representation is
+    /// outside the [`crate::layout`] shape law. Carries the offending value's
+    /// source span.
+    RecordLayout(Span),
+    /// A field projection / `with`-override / destructure bind naming a field
+    /// with no slot in the receiver's planned frame layout (LC3). Post-TY6
+    /// this is near-unreachable on the checked paths; it also covers the
+    /// incomplete-shell `with`-projection form, which does not lower yet.
+    UnknownField(Span),
+    /// A record destructure whose initializer does not lower to a record
+    /// frame (LC3 lowers record literals, `with`-updates, and record-bound
+    /// locals), or whose binder names were not threaded by the driver.
+    Destructure(Span),
+}
+
+impl std::fmt::Display for LowerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnsupportedMatch(span) => write!(
+                f,
+                "unsupported `match` at {span:?}: payload destructuring / list / \
+                 type-assert patterns do not lower yet (LC5)"
+            ),
+            Self::MissingVariantTag(span) => write!(
+                f,
+                "no variant tag resolved for the match-arm pattern at {span:?} \
+                 (bare-variant arms lower on the `fn main` path only)"
+            ),
+            Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
+            Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),
+            Self::RecordLayout(span) => write!(
+                f,
+                "cannot plan the record frame layout at {span:?}: a field value's \
+                 representation is outside the LC3 frame law"
+            ),
+            Self::UnknownField(span) => write!(
+                f,
+                "no slot in the record's frame layout for the field named at {span:?} \
+                 (`with`-projection shells do not lower yet)"
+            ),
+            Self::Destructure(span) => write!(
+                f,
+                "unsupported record destructure at {span:?}: the initializer must be a \
+                 record literal, a `with`-update, or a record-bound local (LC3)"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for LowerError {}

@@ -9,12 +9,16 @@
 //! This crate's job is the **mechanical** translation ([`emit_cfg_body`],
 //! private): Floor block → Cranelift block, `Branch` → `brif`, `Jump` → `jump`,
 //! block param → Cranelift block param, `Const`/`IntOp` → `iconst`/`iadd`/…,
-//! `Trap` → `trap`, and `Return` → the entry wrapper's return shape.
+//! `Trap` → `trap`, `Return` → the entry wrapper's return shape, and — since
+//! LC3 — the memory primitives: `FrameAlloc` → a stack slot, `Load`/`Store` →
+//! loads/stores at pass-computed offsets, `Offset` → `iadd`/`imul` (`value`,
+//! private). The record module died with LC3 (construction / projection /
+//! destructure / `with` desugar in the pass; layout lives in
+//! [`ck_lower::layout`]).
 //!
-//! The **transitional high-level tier** (records / lists / String `+` /
-//! mock-state — LC3/LC4/LC5) still has per-feature modules here (`record`,
-//! `list`, `concat`, `mock_state`, …); they retire as the pass grows the
-//! memory primitives.
+//! The **transitional high-level tier** (lists / String `+` / mock-state —
+//! LC4/LC5) still has per-feature modules here (`list`, `concat`,
+//! `mock_state`, …); they retire as the pass grows the remaining desugarings.
 //!
 //! **Entry shapes.** [`emit_object`] emits the process `main` for a `-> Int`
 //! literal/arith body (calls the floor's `ck_rt_exit_code`);
@@ -49,11 +53,11 @@ mod freestanding;
 mod list;
 mod mock_layout;
 mod mock_state;
-mod record;
 mod resolution;
 mod strings;
 mod test_object;
 mod user_fn;
+mod value;
 
 pub use actor::{ActorBehavior, emit_actor_object};
 pub use freestanding::{emit_fn_main_object_freestanding, fn_main_is_freestanding};
@@ -230,45 +234,13 @@ fn build_main(
     let value = body
         .value_root()
         .ok_or_else(|| CodegenError::Unsupported(body.block(body.entry()).span))?;
-    let result = emit_value(&mut fb, body, value)?;
+    let result = value::emit_value(&mut fb, body, value)?;
     let exit_ref = module.declare_func_in_func(exit_id, fb.func);
     let call = fb.ins().call(exit_ref, &[result]);
     let code = fb.inst_results(call)[0];
     fb.ins().return_(&[code]);
     fb.finalize();
     Ok(())
-}
-
-/// Recursively emit the Cranelift value of one **context-free** Floor IR
-/// expression (no locals, no maps): a `Const` scalar, a primitive `IntOp`, a
-/// transitional `BinaryOp` (an untyped body's operator), and prefix `-`.
-fn emit_value(
-    fb: &mut FunctionBuilder,
-    body: &floor_ir::Body,
-    id: ExprId,
-) -> Result<Value, CodegenError> {
-    let node = body.expr(id);
-    match &node.kind {
-        ExprKind::Const(c) => strings::emit_scalar_const(fb, c, node.span),
-        ExprKind::IntOp { op, a, b } => {
-            let l = emit_value(fb, body, *a)?;
-            let r = emit_value(fb, body, *b)?;
-            Ok(binding::apply_scalar_op(fb, *op, (l, r)))
-        }
-        ExprKind::BinaryOp { op, lhs, rhs } => {
-            let l = emit_value(fb, body, *lhs)?;
-            let r = emit_value(fb, body, *rhs)?;
-            binding::apply_int_binop(fb, *op, (l, r), node.span)
-        }
-        ExprKind::UnaryOp {
-            op: floor_ir::UnOp::Neg,
-            operand,
-        } => {
-            let v = emit_value(fb, body, *operand)?;
-            Ok(fb.ins().ineg(v))
-        }
-        _ => Err(CodegenError::Unsupported(node.span)),
-    }
 }
 
 /// Emit a host object whose `main` boots the floor, runs a `-> Unit` `fn main`'s
@@ -534,7 +506,7 @@ fn emit_terminator(
             let target = blocks[block.0 as usize];
             let mut vals = Vec::with_capacity(args.len());
             for &arg in args {
-                vals.push(record::emit_scalar_value(fb, module, inputs, locals, arg)?);
+                vals.push(value::emit_scalar_value(fb, module, inputs, locals, arg)?);
             }
             // First jump into a param-carrying block materializes its params,
             // typed by the argument values (the pass's block order guarantees
@@ -552,7 +524,7 @@ fn emit_terminator(
             then_block,
             else_block,
         } => {
-            let c = record::emit_scalar_value(fb, module, inputs, locals, *cond)?;
+            let c = value::emit_scalar_value(fb, module, inputs, locals, *cond)?;
             fb.ins().brif(
                 c,
                 blocks[then_block.0 as usize],
@@ -604,7 +576,7 @@ fn emit_return(
         }
         ReturnMode::ValueWord => {
             let e = operand.ok_or(CodegenError::Unsupported(span))?;
-            let value = record::emit_scalar_value(fb, module, inputs, locals, e)?;
+            let value = value::emit_scalar_value(fb, module, inputs, locals, e)?;
             fb.ins().return_(&[value]);
         }
         ReturnMode::UnitVoid => {
@@ -657,6 +629,9 @@ pub(crate) fn emit_effect(
         // / `xs.clear();` in a mock op or seed body. It yields no value — the
         // Unit-effect frame — so the walk discards its (absent) result.
         ExprKind::ListMutate { .. } => list::emit_list_mutate(fb, module, inputs, locals, id),
+        // A memory-primitive store (LC3): a desugared record field init /
+        // `with`-override, mechanical (offset computed by the pass).
+        ExprKind::Store { .. } => value::emit_store(fb, module, inputs, locals, id),
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }

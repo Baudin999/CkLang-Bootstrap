@@ -45,7 +45,7 @@ one-actor print, no mailbox.
 |---|---|---|
 | `closures` | **lambdas** — `[1,2,3].map((n: Int) => n + 1)` binds + calls a closure. *`Rules.ck` is nothing but this.* | sum of mapped list == expected exit code |
 | `list_ops` | `.filter` / `.len` / list `+` concat / `drop_last` (PROVISIONAL) | filter-then-len over a literal list → exit code |
-| `with_update` | **`with`-update** — `p with { score: p.score + 1 }` | projected field reads back changed |
+| `with_update` ✅ *(LC3, 2026-07-02)* | **`with`-update** — `p with { score: p.score + 1 }` | projected field reads back changed — landed: `tests/corpus/with_update` exits 42 freestanding (override past a `String` field; base provably untouched) |
 | `equals_struct` | **structural `Equals`** — deep `==` over a record/list, not scalar tags | `Point{1,2} == Point{1,2}`, `!=` sibling |
 | `fib_runs` | **recursion EXECUTION** — `fibonacci/` parses+sizes today but can't run (needs match+arith run-path). Make it run. | `fib(10)` exit code |
 | `show` | **`Show::show`** — trait-method dispatch value→String | printed rendering of an `Int`/variant |

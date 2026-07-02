@@ -28,8 +28,8 @@ use ck_hir::ItemRef;
 
 use ck_lower::floor_ir::{ExprId, ExprKind, Resolution};
 
-use super::record::emit_scalar_value;
 use super::resolution::{self, Marshal};
+use super::value::emit_scalar_value;
 use super::{CodegenError, LocalSlots, UnitMainBody, emit_arg, user_fn, user_fn_callee};
 
 /// The hand-asm syscall trampoline (`crt/ck_start.s`), imported and resolved
@@ -231,12 +231,8 @@ fn emit_machine_op(
                 .mem_types
                 .lookup(callee_span)
                 .ok_or(CodegenError::Unsupported(callee_span))?;
-            let width: u32 = kind
-                .field_repr()
-                .value_types(inputs.pointer)
-                .iter()
-                .map(|t| t.bytes())
-                .sum();
+            // The byte width comes from the shared frame law (`ck_lower::layout`).
+            let width = kind.field_repr().byte_width();
             Ok(Some(fb.ins().iconst(types::I64, i64::from(width))))
         }
         _ => Err(CodegenError::Unsupported(callee_span)),
@@ -255,7 +251,7 @@ fn mem_scalar_type(
         .mem_types
         .lookup(callee_span)
         .ok_or(CodegenError::Unsupported(callee_span))?;
-    match kind.field_repr().value_types(inputs.pointer).as_slice() {
+    match super::value::repr_types(kind.field_repr(), inputs.pointer).as_slice() {
         [ty] => Ok(*ty),
         _ => Err(CodegenError::Unsupported(callee_span)),
     }

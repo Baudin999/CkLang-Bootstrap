@@ -416,7 +416,12 @@ const MAX_FILE_LOC: usize = 809;
 /// ratcheted DOWN 694 → 677 (worst: `lib.rs`, the mechanical CFG walker;
 /// `match_expr.rs` deleted, `mock_state.rs` split its layout tier to
 /// `mock_layout.rs`).
-const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 677), ("ck_lower", 609)];
+/// LC3 memory primitives (2026-07-02): both tightened — `ck_codegen` 677 → 652
+/// (`record.rs` DELETED; residual value/memory emit split to `value.rs`;
+/// worst stays `lib.rs`) and `ck_lower` 609 → 549 (the record desugaring went
+/// to `lower/record_lower.rs`, the frame law to `layout.rs`, `LowerError` to
+/// `lower/error.rs`, the builder to `floor_ir/builder.rs`; worst: `lower.rs`).
+const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 652), ("ck_lower", 549)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.
@@ -428,7 +433,10 @@ const MAX_FN_LOC: usize = 80;
 /// `ck_codegen::emit_fn_main_object` at 75.
 /// LC2 (2026-07-02): both tightened to the new measured worsts — 73/73
 /// (`ck_lower::lower::lower_expr`, `ck_codegen::record::emit_scalar_value`).
-const CRATE_FN_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 73), ("ck_lower", 73)];
+/// LC3 (2026-07-02): tightened again to 72/71 (`ck_codegen`'s worst is now
+/// `test_object::emit_tests_object`; `ck_lower`'s is `match_lower::lower_match`
+/// — `lower_expr` shrank as its record arms moved to `record_lower`).
+const CRATE_FN_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 72), ("ck_lower", 71)];
 
 /// The file-LoC cap for `crate_name`: its [`CRATE_FILE_LOC_CAPS`] row, else the
 /// global [`MAX_FILE_LOC`].

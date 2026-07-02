@@ -95,3 +95,9 @@ test fn greet_uses_the_name(l: Log) {
   Assert::equal(l.entries[0].message, "Hi, Vincent", "greets the given name");
   Assert::equal(l.entries[0].level, Log::LogLevel::Info, "greeting is logged at Info level");
 }
+
+//test fn greet_uses_the_name2(l: Log) {
+//  greet("Peter Pan");
+//  Assert::equal(l.entries[0].message, "Peter Pan", "greets the given name");
+//  Assert::equal(l.entries[0].level, Log::LogLevel::Info, "greeting is logged at Info level");
+//}
