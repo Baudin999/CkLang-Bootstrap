@@ -130,7 +130,13 @@ fn read_crash_stream(path: &Path) -> Vec<MetaEvent> {
 }
 
 fn run_ck(name: &str, app: &Path) -> i32 {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    // The `stdlib_old` (default) closure keeps this gate on the LIBC actor
+    // path, whose `ck_rt_run_actor` emits the 6-event crash stream asserted
+    // above. Since FS7a an actor app resolving against the LIVE stdlib runs
+    // freestanding through `Supervisor.ck` — NO meta events until FS7b; that
+    // interim crash behavior (stderr report + exit 101, defers still run) is
+    // gated by `freestanding_actor_run.rs` instead.
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
     let status = Command::new(ck_binary())
         .args([
             "--container",

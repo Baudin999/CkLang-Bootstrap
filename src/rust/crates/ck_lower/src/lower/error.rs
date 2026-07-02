@@ -74,6 +74,10 @@ pub enum LowerError {
     /// body, a non-error type) or whose `or`-union mixes record shapes —
     /// dispatch would need a per-member value shape (a later slice).
     TrapBinder(Span),
+    /// An armed `Supervisor` special-form call (`FS7a`) whose argument list does
+    /// not match the form's declared shape — defensive: the signatures are
+    /// type-checked, so this fires only on an unchecked path.
+    SupervisorShape(Span),
 }
 
 impl std::fmt::Display for LowerError {
@@ -81,13 +85,11 @@ impl std::fmt::Display for LowerError {
         match self {
             Self::UnsupportedMatch(span) => write!(
                 f,
-                "unsupported `match` at {span:?}: list / type-assert / nested \
-                 payload patterns do not lower yet"
+                "unsupported `match` at {span:?}: list / type-assert / nested payload patterns do not lower yet"
             ),
             Self::MissingVariantTag(span) => write!(
                 f,
-                "no variant facts resolved for the match-arm pattern at {span:?} \
-                 (variant arms lower on the `fn main` path only)"
+                "no variant facts resolved for the match-arm pattern at {span:?} (variant arms lower on the `fn main` path only)"
             ),
             Self::PayloadLayout(span) => write!(
                 f,
@@ -143,6 +145,10 @@ impl std::fmt::Display for LowerError {
                  declared type needs raise facts (a concrete error type, a bare-variant \
                  union, or the wildcard `_`) — record-shaped union members are a later \
                  slice (LC10)"
+            ),
+            Self::SupervisorShape(span) => write!(
+                f,
+                "the `Supervisor` special-form call at {span:?} does not match its declared shape (`dispatch(behavior)` / `adopt(region)` / `evict()`, FS7a)"
             ),
         }
     }

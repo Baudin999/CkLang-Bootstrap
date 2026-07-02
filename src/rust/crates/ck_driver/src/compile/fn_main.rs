@@ -23,8 +23,8 @@ use crate::user_fns::LoweredUserFn;
 
 use super::maps::build_variant_facts;
 use super::{
-    ClosureAnalysis, CompileError, Tables, build_variant_tags, find_fn_main, lowering_failed,
-    resolve_dispatch, typecheck, user_fn_refs,
+    ClosureAnalysis, CompileError, SeamFacts, Tables, build_variant_tags, find_fn_main,
+    lowering_failed, resolve_dispatch, typecheck, user_fn_refs,
 };
 
 /// Try to emit `f`'s `fn main` (if it declares one) as the run entry. `Ok(None)`
@@ -44,16 +44,14 @@ pub(super) fn try_emit_fn_main<'a>(
     tables: &Tables,
     interner: &mut Interner,
 ) -> Result<Option<(Vec<u8>, LinkMode)>, CompileError> {
-    // FS5-Arena: a closure that declares the CkLang `Arena::{alloc, install}`
-    // (the live stdlib) arms the pass's alloc retarget — the `stdlib_old`
-    // closures stay inert and lower bit-identically.
+    // FS5-Arena/`FS7a`: a closure that ships the live CkLang `Arena.ck` /
+    // `Supervisor.ck` arms the pass's alloc retarget + supervisor special
+    // forms — the `stdlib_old` closures stay inert and lower bit-identically.
     let wiring = super::arena::arena_wiring(analysis, interner);
-    let arena_facts = wiring.map_or_else(ck_lower::ArenaFacts::new, |w| {
-        ck_lower::ArenaFacts::armed(w.alloc)
-    });
+    let seam = super::supervisor::seam_facts(analysis, wiring, interner);
     let mut mono = super::mono::MonoTable::new();
     let Some((scope, resolved, floor, pending)) =
-        resolve_fn_main(f, analysis, tables, interner, &mut mono, arena_facts)?
+        resolve_fn_main(f, analysis, tables, interner, &mut mono, seam)?
     else {
         return Ok(None);
     };
@@ -72,7 +70,7 @@ pub(super) fn try_emit_fn_main<'a>(
         &floor,
         interner,
         (&mut mono, pending),
-        arena_facts,
+        seam,
     )?;
     let label = f.path.display().to_string();
     let dispatch = resolve_dispatch(
@@ -92,7 +90,7 @@ pub(super) fn try_emit_fn_main<'a>(
         analysis,
         tables,
         interner,
-        arena_facts,
+        seam,
     )?;
 
     let mut all_user_fns = user_fn_refs(&main_user_fns);
@@ -153,7 +151,7 @@ fn lower_support_fns<'a>(
     analysis: &ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
-    arena_facts: ck_lower::ArenaFacts,
+    seam: SeamFacts,
 ) -> Result<SupportFns<'a>, CompileError> {
     let (f, scope, floor, main_user_fns) = entry;
     let mut mem_types = MemTypes::new();
@@ -174,7 +172,7 @@ fn lower_support_fns<'a>(
         analysis,
         tables,
         interner,
-        arena_facts,
+        seam,
         &mut mem_types,
     )?;
     // FS6: `main` (or a same-module user fn) can call a **cross-module** fn by
@@ -194,7 +192,7 @@ fn lower_support_fns<'a>(
         analysis,
         tables,
         interner,
-        arena_facts,
+        seam,
         &mut mem_types,
     )?;
     provider_fns.append(&mut direct_fns);
@@ -205,7 +203,7 @@ fn lower_support_fns<'a>(
         analysis,
         tables,
         interner,
-        (arena_facts, &mut mem_types),
+        (seam, &mut mem_types),
     )?;
     Ok((mem_types, provider_fns, arena_fns, install))
 }
@@ -215,7 +213,7 @@ fn lower_support_fns<'a>(
 /// same-module user fns + the dispatched providers), lower the CkLang arena
 /// unit itself — cross-module, like a provider — returning the entry's
 /// install fn beside the lowered fns. A program that never allocates lowers
-/// nothing extra (byte-identical binaries). `fs5` is the (arena facts,
+/// nothing extra (byte-identical binaries). `fs5` is the (seam facts,
 /// mem-type sink) pair.
 #[allow(clippy::too_many_arguments)] // the try_emit_fn_main split under the R4 cap: the wiring, the three lowered-body groups, and the shared lowering context.
 fn lower_arena_unit<'a>(
@@ -225,10 +223,10 @@ fn lower_arena_unit<'a>(
     analysis: &ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
-    fs5: (ck_lower::ArenaFacts, &mut MemTypes),
+    fs5: (SeamFacts, &mut MemTypes),
 ) -> Result<(Option<FnId>, Vec<LoweredUserFn<'a>>), CompileError> {
     let (floor, main_user_fns, provider_fns) = bodies;
-    let (arena_facts, mem_types) = fs5;
+    let (seam, mem_types) = fs5;
     let wiring = wiring.filter(|w| {
         std::iter::once(floor)
             .chain(main_user_fns.iter().map(|u| &u.body))
@@ -242,7 +240,7 @@ fn lower_arena_unit<'a>(
             analysis,
             tables,
             interner,
-            arena_facts,
+            seam,
             mem_types,
         )?,
         None => Vec::new(),
@@ -287,7 +285,7 @@ fn cross_module_callees(
 
 /// Whether `body` references the fn `target` — the FS5 "does this program
 /// allocate?" probe (an armed allocation is a `Ref` to `Arena::alloc`).
-fn body_references_fn(body: &floor_ir::Body, target: FnId) -> bool {
+pub(super) fn body_references_fn(body: &floor_ir::Body, target: FnId) -> bool {
     body.iter().any(|e| {
         matches!(e.kind, ExprKind::Ref(floor_ir::Resolution::Item(ItemRef::Fn(id))) if id == target)
     })
@@ -317,7 +315,7 @@ fn main_returns_int(scope: &ModuleScope, tables: &Tables, interner: &mut Interne
 /// non-`Memory` call would too (harmless — codegen only reads the map for the
 /// machine-op leaves). `ck_lower` stays free of `ck_types`: the driver resolves
 /// `T` here and hands the widths down.
-fn collect_mem_types(
+pub(super) fn collect_mem_types(
     tree: &ck_syntax::SyntaxNode,
     src: &str,
     scope: &ModuleScope,
@@ -378,7 +376,7 @@ fn resolve_fn_main<'a>(
     tables: &Tables,
     interner: &mut Interner,
     mono: &mut super::mono::MonoTable,
-    arena_facts: ck_lower::ArenaFacts,
+    seam: SeamFacts,
 ) -> Result<Option<ResolvedMain<'a>>, CompileError> {
     let Some(fn_decl) = find_fn_main(&f.tree, &f.src) else {
         return Ok(None);
@@ -418,7 +416,7 @@ fn resolve_fn_main<'a>(
         analysis,
         tables,
         interner,
-        (mono, arena_facts),
+        (mono, seam),
     )?;
     Ok(Some((scope, resolved, floor, pending)))
 }
@@ -427,7 +425,7 @@ fn resolve_fn_main<'a>(
 /// (LC2/LC5) and its LC6 monomorphization stamps: each manifest generic
 /// instantiation in the body mints a stamp the pass retargets the callee to;
 /// the minted stamps are returned as the discovery worklist's seed.
-#[allow(clippy::too_many_arguments)] // the split of `resolve_fn_main` under the R4 cap: the file, the (decl, body, id) triple, the (scope, resolved-body) pair, the closure analysis, the tables, the interner, and the (LC6 registry, FS5 arena facts) pair.
+#[allow(clippy::too_many_arguments)] // the split of `resolve_fn_main` under the R4 cap: the file, the (decl, body, id) triple, the (scope, resolved-body) pair, the closure analysis, the tables, the interner, and the (LC6 registry, seam facts) pair.
 fn lower_main_floor(
     f: &LoadedFile,
     main: (ck_syntax::FnDecl<'_>, &ck_syntax::SyntaxNode, FnId),
@@ -435,11 +433,11 @@ fn lower_main_floor(
     analysis: &ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
-    stamping: (&mut super::mono::MonoTable, ck_lower::ArenaFacts),
+    stamping: (&mut super::mono::MonoTable, SeamFacts),
 ) -> Result<(floor_ir::Body, Vec<super::mono::PendingStamp>), CompileError> {
     let (fn_decl, body_node, fn_id) = main;
     let (scope, resolved, body_idx) = scope_module;
-    let (mono, arena_facts) = stamping;
+    let (mono, seam) = stamping;
     let resolved_body = &resolved.bodies[body_idx];
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
     // LC1: lower with `main`'s real `TypeckResults`, re-checked against the
@@ -493,7 +491,8 @@ fn lower_main_floor(
         &variant_facts,
         &stamps,
         &raise_facts,
-        arena_facts,
+        seam.arena,
+        seam.supervisor,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok((floor, pending))
@@ -557,13 +556,13 @@ fn emit_by_link_mode(
 /// `stdlib_old` libc path) are filtered out — dispatch routes them straight to
 /// their `ck_rt` symbol, so there is nothing to lower. A provider fn outside the
 /// codegen frame surfaces at emit (a backend error), not here.
-fn lower_dispatched_providers<'a>(
+pub(super) fn lower_dispatched_providers<'a>(
     dispatch: &OpDispatch,
     loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
-    arena_facts: ck_lower::ArenaFacts,
+    seam: SeamFacts,
     mem_types: &mut MemTypes,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let targets: std::collections::HashSet<FnId> = dispatch
@@ -571,15 +570,7 @@ fn lower_dispatched_providers<'a>(
         .into_iter()
         .filter(|fn_id| !analysis.intrinsics.contains(*fn_id))
         .collect();
-    lower_cross_module_fns(
-        targets,
-        loaded,
-        analysis,
-        tables,
-        interner,
-        arena_facts,
-        mem_types,
-    )
+    lower_cross_module_fns(targets, loaded, analysis, tables, interner, seam, mem_types)
 }
 
 /// Lower an arbitrary cross-module target set as codegen user fns — the FS3
@@ -589,14 +580,14 @@ fn lower_dispatched_providers<'a>(
 /// the body, and queue its transitive `Item(Fn)` callees (a bounded fixpoint
 /// over `done`). Each module's `Memory` turbofish widths merge into
 /// `mem_types` (the FS4 map is span-keyed, so per-module entries compose).
-#[allow(clippy::too_many_arguments)] // the FS3 fixpoint's inputs grew the FS5 (arena facts, mem-type sink) pair; the accumulators already ride a tuple.
-fn lower_cross_module_fns<'a>(
+#[allow(clippy::too_many_arguments)] // the FS3 fixpoint's inputs grew the (seam facts, mem-type sink) pair; the accumulators already ride a tuple.
+pub(super) fn lower_cross_module_fns<'a>(
     mut targets: std::collections::HashSet<FnId>,
     loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
-    arena_facts: ck_lower::ArenaFacts,
+    seam: SeamFacts,
     mem_types: &mut MemTypes,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let mut done: std::collections::HashSet<FnId> = std::collections::HashSet::new();
@@ -612,7 +603,7 @@ fn lower_cross_module_fns<'a>(
                 tables,
                 interner,
                 (&mut done, &mut next, &mut out),
-                arena_facts,
+                seam,
                 mem_types,
             )?;
         }
@@ -631,7 +622,7 @@ fn lower_cross_module_fns<'a>(
 /// `done`, and queuing its `Item(Fn)` callees in `next`. A module holding none
 /// of the targets is a cheap early return. `acc` is `(done, next, out)` — the
 /// fixpoint's shared accumulators.
-#[allow(clippy::too_many_arguments)] // the FS3 per-module fixpoint step grew the FS5 (arena facts, mem-type sink) pair; the accumulators already ride a tuple.
+#[allow(clippy::too_many_arguments)] // the FS3 per-module fixpoint step grew the (seam facts, mem-type sink) pair; the accumulators already ride a tuple.
 fn lower_module_targets<'a>(
     f: &'a LoadedFile,
     targets: &std::collections::HashSet<FnId>,
@@ -643,7 +634,7 @@ fn lower_module_targets<'a>(
         &mut std::collections::HashSet<FnId>,
         &mut Vec<LoweredUserFn<'a>>,
     ),
-    arena_facts: ck_lower::ArenaFacts,
+    seam: SeamFacts,
     mem_types: &mut MemTypes,
 ) -> Result<(), CompileError> {
     let (done, next, out) = acc;
@@ -695,7 +686,7 @@ fn lower_module_targets<'a>(
             tables,
             scope,
             interner,
-            (&raise_facts, arena_facts),
+            (&raise_facts, seam),
         )?
         else {
             continue;
@@ -752,11 +743,12 @@ fn record_lowered_target<'a>(
 /// `tables` for this exact HIR body; a stdlib body's diagnostics reconcile
 /// against the stdlib's own `trap.md`, so the re-check surfaces nothing new).
 /// `Ok(None)` for a bodiless decl (already diagnosed upstream). `facts` is
-/// the (module raise facts, arena facts) pair — `Arena::alloc`'s OOM
-/// `Panic::raise` desugars through the former (FS5-Arena); the variant-fact
+/// the (module raise facts, seam facts) pair — `Arena::alloc`'s OOM
+/// `Panic::raise` desugars through the former (FS5-Arena), `Supervisor.ck`'s
+/// special forms through the latter (`FS7a`); the variant-fact
 /// table stays empty as before LC2 (a stdlib body's bare-`Bool` `match`
 /// needs none; a variant `match` would fail honestly).
-#[allow(clippy::too_many_arguments)] // the FS3 per-fn lowering grew the FS5 facts pair, already bundled.
+#[allow(clippy::too_many_arguments)] // the FS3 per-fn lowering grew the seam facts pair, already bundled.
 fn lower_provider_fn<'a>(
     f: &'a LoadedFile,
     fn_decl: ck_syntax::FnDecl<'_>,
@@ -765,9 +757,9 @@ fn lower_provider_fn<'a>(
     tables: &Tables,
     scope: &ModuleScope,
     interner: &mut Interner,
-    facts: (&ck_lower::RaiseFacts, ck_lower::ArenaFacts),
+    facts: (&ck_lower::RaiseFacts, SeamFacts),
 ) -> Result<Option<LoweredUserFn<'a>>, CompileError> {
-    let (raise_facts, arena_facts) = facts;
+    let (raise_facts, seam) = facts;
     let Some(body_node) = fn_decl.body() else {
         return Ok(None);
     };
@@ -794,7 +786,8 @@ fn lower_provider_fn<'a>(
         &ck_lower::VariantFacts::default(),
         &ck_lower::GenericStamps::default(),
         raise_facts,
-        arena_facts,
+        seam.arena,
+        seam.supervisor,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok(Some(LoweredUserFn {

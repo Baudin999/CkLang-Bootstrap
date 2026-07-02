@@ -46,6 +46,7 @@ mod mock;
 pub(crate) mod mono;
 pub(crate) mod raise;
 mod recursion;
+mod supervisor;
 mod test_compile;
 pub(crate) mod typecheck;
 
@@ -86,6 +87,20 @@ pub(crate) fn lowering_failed(e: &ck_lower::LowerError) -> CompileError {
 }
 
 pub use crate::link::LinkMode;
+
+/// The driver-settled **pass fact tables the freestanding paths arm together**
+/// — FS5-Arena's alloc retarget ([`ck_lower::ArenaFacts`]) and `FS7a`'s
+/// supervisor special forms ([`ck_lower::SupervisorFacts`]). Each is armed iff
+/// the loaded closure ships its live CkLang unit (`Arena.ck` / `Supervisor.ck`
+/// — absent from `stdlib_old`), so every libc path lowers bit-identically
+/// with the inert default.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SeamFacts {
+    /// The FS5-Arena alloc-retarget table.
+    pub(crate) arena: ck_lower::ArenaFacts,
+    /// The `FS7a` supervisor special-form table.
+    pub(crate) supervisor: ck_lower::SupervisorFacts,
+}
 
 /// The project-global type-check tables `check_fn_body` consults, owned together
 /// so they outlive the per-fn borrow of the interner. `pub(crate)` (LC1): the
@@ -211,11 +226,16 @@ pub fn compile_project_object(
     if let Some(rendered) = recursion::analyze_app_recursion(app_root, stdlib_root)?.rendered {
         return Err(CompileError::FrontEnd(rendered));
     }
-    // An `actor` entry wins when present (the order-5a lifecycle path, running the
-    // `spawn` body as the actor's behavior, always on the libc + `ck_rt` link
-    // until FS8); a `fn main` entry chooses its link mode by what its body lowers
-    // to (FS1: an empty body goes freestanding). Preferring the actor is unchanged.
+    // An `actor` entry wins when present. `FS7a`: a closure that ships the live
+    // CkLang `Supervisor.ck` (+ `Arena.ck`) runs the actor's whole lifecycle in
+    // CkLang and links FREESTANDING — an explicit opt-in via the stdlib the run
+    // resolves against; the default (`stdlib_old`) actor path stays the order-5a
+    // libc + `ck_rt` lifecycle (with its full meta-event stream) until FS7b/FS8.
+    // A `fn main` entry chooses its link mode by what its body lowers to (FS1).
     if first_app_actor(&loaded, app_root).is_some() {
+        if let Some(bytes) = supervisor::try_emit_app_actor_freestanding(&loaded, app_root)? {
+            return Ok((bytes, LinkMode::Freestanding));
+        }
         return Ok((emit_app_actor(&loaded, app_root)?, LinkMode::LibcFloor));
     }
     emit_app_fn_main(&loaded, app_root)
@@ -333,7 +353,7 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
             intrinsics: &analysis.intrinsics,
             tables: &tables,
             // The actor path keeps the `ck_rt_alloc` interim until FS8.
-            arena: ck_lower::ArenaFacts::default(),
+            seam: SeamFacts::default(),
         };
         return emit_actor_entry(
             &name,
@@ -405,6 +425,7 @@ fn emit_actor_entry(
         // arena (and the ArenaHighWater/ArenaReclaimed measurements) is
         // ck_rt's Rust arena; retargeting here would falsify the meta stream.
         ck_lower::ArenaFacts::default(),
+        ck_lower::SupervisorFacts::default(),
     )
     .map_err(|e| lowering_failed(&e))?;
     if floor.is_empty() {

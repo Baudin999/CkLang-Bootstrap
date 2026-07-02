@@ -97,6 +97,10 @@ struct Lowering<'a> {
     /// main` path, where an arena allocation becomes an ordinary `Call` on
     /// the CkLang `Arena::alloc` ([`ArenaFacts`]).
     arena_facts: ArenaFacts,
+    /// The `FS7a` supervisor special-form table: armed on the freestanding
+    /// paths whose closure ships the live `Supervisor.ck`, where its three
+    /// `= intrinsic` fns desugar at the call site ([`SupervisorFacts`]).
+    supervisor_facts: SupervisorFacts,
     builder: floor_ir::BodyBuilder,
     current: BlockId,
     next_synthetic: u32,
@@ -440,6 +444,8 @@ mod raise_prop;
 mod record_lower;
 mod stamps;
 mod str_lower;
+mod supervisor_facts;
+mod supervisor_lower;
 mod synthetic;
 
 pub use arena_facts::ArenaFacts;
@@ -449,3 +455,4 @@ pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::{read_int, read_str};
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use stamps::GenericStamps;
+pub use supervisor_facts::{SupervisorFacts, SupervisorForm};

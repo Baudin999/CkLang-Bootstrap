@@ -77,10 +77,10 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
     pub resolved: &'a ResolvedModule,
     pub intrinsics: &'a IntrinsicTargets,
     pub tables: &'a Tables,
-    /// The FS5-Arena alloc-retarget facts every discovered body lowers with —
-    /// armed on the freestanding `fn main` path, inert on the actor/sizing
-    /// paths (which keep the `ck_rt_alloc` interim until FS8).
-    pub arena: ck_lower::ArenaFacts,
+    /// The FS5-Arena alloc-retarget + `FS7a` supervisor special-form facts every
+    /// discovered body lowers with — armed on the freestanding paths, inert on
+    /// the actor/sizing paths (which keep the `ck_rt_alloc` interim until FS8).
+    pub seam: crate::compile::SeamFacts,
 }
 
 /// Discover + lower the transitive user-fn callees the `fn main` body `floor`
@@ -104,7 +104,7 @@ pub(crate) fn discover_main_user_fns<'a>(
     floor: &floor_ir::Body,
     interner: &mut Interner,
     stamping: (&mut MonoTable, Vec<PendingStamp>),
-    arena: ck_lower::ArenaFacts,
+    seam: crate::compile::SeamFacts,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let (mono, pending) = stamping;
     let cx = DiscoveryCx {
@@ -114,7 +114,7 @@ pub(crate) fn discover_main_user_fns<'a>(
         resolved,
         intrinsics,
         tables,
-        arena,
+        seam,
     };
     collect_user_fns(floor, &cx, interner, mono, pending)
 }
@@ -362,7 +362,8 @@ fn lower_callee_body(
         &variant_facts,
         &stamps,
         raise_facts,
-        cx.arena,
+        cx.seam.arena,
+        cx.seam.supervisor,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
 }

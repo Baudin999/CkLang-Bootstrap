@@ -291,6 +291,8 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
 /// - `freestanding_crash_meta`: calls `Meta::crashed`, whose `Meta.ck`/`Meta.ckh`
 ///   (+ the `Sys::openat`/`Sys::write_bytes` leaves) live in the live `stdlib/`
 ///   only (FS6) — the meta-record emit gate.
+/// - `freestanding_actor`: its actor lifecycle runs through `Supervisor.ck`
+///   (+ `Arena.ck`, `Sys.ck`), all of which live in `stdlib/` only (`FS7a`).
 const LIVE_STDLIB_APPS: &[&str] = &[
     "freestanding_write",
     "freestanding_log",
@@ -299,6 +301,7 @@ const LIVE_STDLIB_APPS: &[&str] = &[
     "freestanding_concat",
     "arena_oom",
     "freestanding_crash_meta",
+    "freestanding_actor",
 ];
 
 /// The stdlib dir name a corpus app reconciles against: the live `stdlib` for a
@@ -724,6 +727,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // `Memory::store` word writes + `Sys::write_bytes`; the host decodes it with
     // the UNCHANGED reader (bit-compatible with `ck_rt::wire`), freestanding.
     "freestanding_crash_meta",
+    // `freestanding_actor_run::actor_spawn_runs_freestanding_via_the_cklang_supervisor`
+    // — the FS7a gate (`stdlib.md` §8, plan.md §3 row 10): a trivial actor's
+    // spawn body is hoisted as the compiled behavior and driven by the CkLang
+    // `Supervisor::run` (install/adopt the arena → `CallIndirect` the behavior
+    // → evict/release via `defer`), freestanding — correct stdout, exit 0,
+    // mmap+munmap compiled in, no `ck_rt` symbols.
+    "freestanding_actor",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

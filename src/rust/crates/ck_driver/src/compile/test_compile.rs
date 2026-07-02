@@ -274,7 +274,7 @@ fn lower_one_test<'a>(
         intrinsics: &analysis.intrinsics,
         tables,
         // `ckc test` keeps the `ck_rt_alloc` interim until FS-test/FS8.
-        arena: ck_lower::ArenaFacts::default(),
+        seam: super::SeamFacts::default(),
     };
     // LC6: the test entry body threads no stamps yet (a generic call in a
     // `test fn` body is an honest discovery error); discovered callees still

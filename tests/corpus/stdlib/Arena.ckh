@@ -1,0 +1,30 @@
+mod Arena
+
+"""
+The bump arena — the public surface. Impl (real lowered CkLang over the
+Memory floor) in Arena.ck. Canonical: stdlib.md §8 (FS5-Arena) + plan.md §2.
+
+Two callers exist, both floor-level: the COMPILER retargets every arena
+allocation to `alloc` over the current-arena cell (the `lowering.md` §4 seam,
+closed at FS5-Arena — that injected call bypasses source resolution), and
+`Supervisor.ck` (FS7a) calls `install` to give the actor it runs an arena of
+its own. `bump` stays module-private (N5, E0302): the cursor advance is an
+implementation detail, not surface.
+
+Bounded-everything bootstrap: ONE fixed 65536-byte region whose header words
+(0: cursor, 1: capacity) live at its base; exhaustion is a REAL
+`Panic::raise(OutOfMemory::Exhausted, …)`. Reclaim is wholesale — the
+supervisor releases the whole region at despawn; there is no per-object free.
+"""
+
+/// <summary>Acquire the actor's fixed 65536-byte region and initialize its
+/// header (word 0: cursor, starting past the two header words; word 1:
+/// capacity). Returns the region base — the caller (the entry wrapper, or
+/// `Supervisor::run`) installs it as the current arena.</summary>
+fn install() -> Region
+
+/// <summary>Bump `bytes` out of the arena at `arena` (the installed region
+/// base). Raises `OutOfMemory::Exhausted` when the allocation does not fit
+/// the fixed region — the catastrophic path, observed at the actor
+/// boundary.</summary>
+fn alloc(arena: Region, bytes: Int) -> Handle<Int>

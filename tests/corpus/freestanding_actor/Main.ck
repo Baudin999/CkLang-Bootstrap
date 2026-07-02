@@ -1,0 +1,33 @@
+// freestanding_actor — the FS7a gate (stdlib.md §8): a trivial actor runs
+// FREESTANDING, its whole single-actor lifecycle driven by the CkLang
+// `stdlib::Supervisor` instead of the Rust `ck_rt_run_actor`.
+//
+// The compiler hoists this `spawn` body as an ordinary emitted behavior fn
+// and the entry calls `Supervisor::run(FuncAddr(behavior))`: run() installs
+// the actor's arena (Arena.ck over `Memory::os_acquire`), adopts it into the
+// current-arena cell, calls the behavior through LC7's indirect pair, then —
+// via `defer`, so the crash path reclaims too — evicts the cell and releases
+// the region wholesale (`Memory::os_release`, one munmap, no per-object
+// free).
+//
+// The body allocates ON PURPOSE: the runtime concat needs a fresh block from
+// the actor's arena, so the printed line proves install + adopt really ran
+// before the behavior. Printing rides `Sys::write` (the raw syscall leaf) —
+// `Log::info` would compose too (StdoutLog is live CkLang since FS3), but the
+// bare leaf keeps this stone about the SUPERVISOR, not about DI.
+//
+// Honest interim (FS7b's half): NO lifecycle meta events are emitted — the
+// freestanding actor path stays silent on the meta substrate until `Meta.ck`
+// (FS6) carries the 5-event lifecycle (FS7b). Gated by
+// `ck_driver/tests/freestanding_actor_run.rs` — prints `actor ran`, exit 0,
+// empty NEEDED, `nm -u` empty, no `ck_rt` symbols, munmap on the run path.
+
+mod Main
+
+actor Main {
+  spawn() -> Unit {
+    let s = "actor " + "ran\n";
+    Sys::write(1, s);
+  }
+  test {}
+}

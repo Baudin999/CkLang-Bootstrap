@@ -468,6 +468,13 @@ pub(crate) fn emit_arg(
             out.push(value);
             Ok(())
         }
+        // A function pointer in argument position (LC7/`FS7a`): one word — the
+        // freestanding actor entry passes the hoisted behavior's address to
+        // `Supervisor::run` as its opaque handle parameter.
+        ExprKind::FuncAddr { .. } => {
+            out.push(super::indirect::emit_func_addr(fb, module, inputs, id)?);
+            Ok(())
+        }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }
