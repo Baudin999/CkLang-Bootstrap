@@ -192,7 +192,7 @@ fn emit_user_fn_body(
         fb.append_block_params_for_function_params(entry);
         fb.switch_to_block(entry);
         fb.seal_block(entry);
-        let locals = bind_params(&fb, entry, uf, pointer)?;
+        let mut locals = bind_params(&fb, entry, uf, pointer)?;
         let inputs = UnitMainBody {
             body: uf.body,
             src: uf.src,
@@ -209,10 +209,11 @@ fn emit_user_fn_body(
         // then returns the tail value; a `Unit` fn runs for effect and returns
         // void (the pre-FS4 frame). One uniform predicate on the return type.
         if matches!(uf.ret, Ty::Unit) {
-            super::emit_effect(&mut fb, module, &inputs, &locals, uf.body.root())?;
+            super::emit_effect(&mut fb, module, &inputs, &mut locals, uf.body.root())?;
             fb.ins().return_(&[]);
         } else {
-            let value = super::emit_block_value(&mut fb, module, &inputs, &locals, uf.body.root())?;
+            let value =
+                super::emit_block_value(&mut fb, module, &inputs, &mut locals, uf.body.root())?;
             fb.ins().return_(&[value]);
         }
         fb.finalize();

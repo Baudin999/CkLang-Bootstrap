@@ -471,7 +471,14 @@ Per-slice readiness:
 **Recommended order for the next session:**
 1. **FS5-mem** (print-only, ready — honest labels, no reconcile gate).
 2. **R2a** — `let` + local slots + int arithmetic in run-path bodies (`StmtKind::Let`
-   is an IR node already, just rejected in codegen).
+   is an IR node already, just rejected in codegen). ✅ **R2a landed 2026-07-02.**
+   Both block walkers (`emit_effect` / `emit_block_value`) thread a **mutable**
+   local-slot map; `let x = <expr>;` binds a scalar `Int` (one `i64`) or a `String`
+   (two-word `(ptr, len)`), dependent lets read earlier locals, and integer
+   arithmetic is locals-aware (`emit_scalar_value` recurses through the shared
+   `apply_int_binop`, both in the new `ck_lower::codegen::binding` module). Compound
+   patterns stay a real `Unsupported`. Gates: `tests/corpus/let_int` (exit 42) +
+   `tests/corpus/let_log` (a bound `String` printed via `Log`), both freestanding.
 3. **R2b** — a branch IR node (`if`/`match`) + Cranelift blocks/`brif` (the single
    biggest gap; gates `Arena.ck`'s tail `match` and the wire framing).
 4. **FS5-Arena** (needs R2a+R2b **and** `with` + generics + `Panic` — each plausibly

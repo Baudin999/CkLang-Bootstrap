@@ -177,8 +177,9 @@ pub fn emit_fn_main_object_freestanding(
         let block = fb.create_block();
         fb.switch_to_block(block);
         fb.seal_block(block);
-        // `fn main` takes no parameters, so its local slot map is empty.
-        let locals = LocalSlots::new();
+        // `fn main` takes no parameters, so its local slot map starts empty; `let`
+        // bindings in the body populate it as the walk proceeds (R2a).
+        let mut locals = LocalSlots::new();
         let inputs = UnitMainBody {
             body,
             src,
@@ -191,7 +192,7 @@ pub fn emit_fn_main_object_freestanding(
             pointer,
             mock: &empty_mock,
         };
-        emit_entry_return(&mut fb, &mut module, &inputs, &locals, main_returns_int)?;
+        emit_entry_return(&mut fb, &mut module, &inputs, &mut locals, main_returns_int)?;
         fb.finalize();
     }
     module
@@ -214,7 +215,7 @@ fn emit_entry_return(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
-    locals: &LocalSlots,
+    locals: &mut LocalSlots,
     main_returns_int: bool,
 ) -> Result<(), CodegenError> {
     let root = inputs.body.root();

@@ -108,7 +108,21 @@ runs:
   operands (records/collections/`String ==`), user-fn/effect calls in a test.
 
 **Bodies** (`spawn`/`fn main`) currently lower **only**:
-- A `Block` whose statements are **expression statements** (no `let`, no `return`).
+- A `Block` of **expression statements** and/or **`let` bindings** (no `return`,
+  no `if`/`match`/`for`).
+- **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
+  emitted and inserted into the body's local-slot map, so later statements and the
+  block tail read the local back **exactly like a parameter** (the `Ref`-to-local
+  read path is unchanged). A scalar (`Int` literal, integer arithmetic, an
+  `Int`/variant local, a scalar call) binds one `i64` via `emit_scalar_value`; a
+  `String` binds the two-word `(ptr, len)` pair via `emit_arg`. **Dependent lets**
+  work — `let b = a + 22;` reads the earlier `a` out of the map (integer arithmetic
+  is now locals-aware: `emit_scalar_value` recurses on operands, sharing the
+  operator application `apply_int_binop` with the context-free `emit_value`). Both
+  block walkers thread a **mutable** local-slot map (`ck_lower::codegen::binding`;
+  the walkers `emit_effect` / `emit_block_value` in `ck_lower::codegen`). A
+  **compound pattern** (binder not yet lowered to a simple `LocalId`) stays a real
+  `CodegenError::Unsupported` — never silently dropped.
 - Each expression statement is a **call to an effect/provider operation that
   bottoms out in an `= intrinsic`** (e.g. `Log::info(...)` → `StdoutLog::info`,
   or the concrete `StdoutLog::info(...)`), resolved via the provider table
@@ -245,7 +259,7 @@ yet: *executing* recursion (needs the `match`/arithmetic run-path, R2) and the
 runtime overflow trap `Panic::raise(StackOverflow)` (FS9).
 
 **Not yet supported in bodies — the wall for larger apps:**
-`let` bindings · `if`/`else` · `match` · `for` · ranges · lambdas · recursion
+`if`/`else` · `match` · `for` · ranges · lambdas · recursion
 *execution* (the `rec<N>` compile-time story above is landed) · cross-module user calls · value-returning user
 fns · **payload-carrying** `data`/variant construction (bare variants land in
 P2.3) · collection **mutation** / methods (`.append`/`map`/`len`; list literals

@@ -33,8 +33,9 @@ use cranelift_object::ObjectModule;
 use ck_hir::Symbol;
 use ck_span::Span;
 
-use crate::floor_ir::{BinOp, ExprId, ExprKind, FieldInit, Lit, Resolution};
+use crate::floor_ir::{BinOp, ExprId, ExprKind, FieldInit, Lit, Resolution, UnOp};
 
+use super::binding::apply_int_binop;
 use super::concat::emit_arg;
 use super::{CodegenError, LocalSlots, UnitMainBody, emit_value};
 
@@ -437,6 +438,23 @@ pub(super) fn emit_scalar_value(
             return Ok(*value);
         }
         return Err(CodegenError::Unsupported(node.span));
+    }
+    // Integer arithmetic / comparison whose operands may themselves be locals
+    // (R2a): recurse through THIS locals-aware emit so `a + 22` reads the bound
+    // `a`, then apply the operator. The context-free `emit_value` fallback below
+    // cannot see locals, so arithmetic over a `let`-bound local is handled here.
+    if let ExprKind::BinaryOp { op, lhs, rhs } = &node.kind {
+        let l = emit_scalar_value(fb, module, inputs, locals, *lhs)?;
+        let r = emit_scalar_value(fb, module, inputs, locals, *rhs)?;
+        return apply_int_binop(fb, *op, (l, r), node.span);
+    }
+    if let ExprKind::UnaryOp {
+        op: UnOp::Neg,
+        operand,
+    } = &node.kind
+    {
+        let v = emit_scalar_value(fb, module, inputs, locals, *operand)?;
+        return Ok(fb.ins().ineg(v));
     }
     // A call in value position (FS4): a `Memory` machine-op leaf (`handle_at` →
     // `iadd`, `load`, `size_of`), a syscall value (`os_acquire` → `mmap`), or a

@@ -24,7 +24,6 @@ use std::fmt;
 use std::sync::LazyLock;
 
 use cranelift_codegen::Context;
-use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, InstBuilder, Type, Value, types};
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
@@ -35,9 +34,10 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 use ck_hir::{FnId, ItemRef, LocalId};
 use ck_span::Span;
 
-use crate::floor_ir::{self, BinOp, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
+use crate::floor_ir::{self, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
 
 mod assert;
+mod binding;
 mod call;
 mod concat;
 mod freestanding;
@@ -360,7 +360,7 @@ fn emit_behavior_fn(
         // The `spawn`/test behavior has no parameters, so its local slot map is
         // empty. Initialize each mock's state region first (E3): allocate + fill
         // from its `state { }` initializers, so every later read sees fresh state.
-        let locals = LocalSlots::new();
+        let mut locals = LocalSlots::new();
         for m in mocks {
             mock_state::init_region(&mut fb, module, pointer, &m.region, m.fields)?;
         }
@@ -374,7 +374,7 @@ fn emit_behavior_fn(
                 fb.ins().call(seed_ref, &[]);
             }
         }
-        emit_effect(&mut fb, module, &inputs, &locals, inputs.body.root())?;
+        emit_effect(&mut fb, module, &inputs, &mut locals, inputs.body.root())?;
         fb.ins().return_(&[]);
         fb.finalize();
     }
@@ -512,16 +512,7 @@ fn emit_value(
         ExprKind::BinaryOp { op, lhs, rhs } => {
             let l = emit_value(fb, body, src, *lhs)?;
             let r = emit_value(fb, body, src, *rhs)?;
-            match op {
-                BinOp::Add => Ok(fb.ins().iadd(l, r)),
-                BinOp::Sub => Ok(fb.ins().isub(l, r)),
-                BinOp::Mul => Ok(fb.ins().imul(l, r)),
-                // `Int` equality → `icmp eq`, yielding an `i8` `Bool` (0/1) — the
-                // condition an `Assert::check` / desugared `Assert::equal` reads.
-                // String / record / variant equality are later slices.
-                BinOp::Eq => Ok(fb.ins().icmp(IntCC::Equal, l, r)),
-                _ => Err(CodegenError::Unsupported(node.span)),
-            }
+            binding::apply_int_binop(fb, *op, (l, r), node.span)
         }
         ExprKind::UnaryOp {
             op: UnOp::Neg,
@@ -686,9 +677,10 @@ fn build_unit_main(
     let boot_ref = module.declare_func_in_func(boot_id, fb.func);
     fb.ins().call(boot_ref, &[]);
 
-    // `fn main` takes no parameters, so its local slot map is empty.
-    let locals = LocalSlots::new();
-    emit_effect(&mut fb, module, inputs, &locals, inputs.body.root())?;
+    // `fn main` takes no parameters, so its local slot map starts empty; `let`
+    // bindings in the body populate it as the walk proceeds (R2a).
+    let mut locals = LocalSlots::new();
+    emit_effect(&mut fb, module, inputs, &mut locals, inputs.body.root())?;
 
     let exit_ref = module.declare_func_in_func(exit_id, fb.func);
     let zero = fb.ins().iconst(types::I64, 0);
@@ -707,7 +699,7 @@ pub(super) fn emit_effect(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
-    locals: &LocalSlots,
+    locals: &mut LocalSlots,
     id: ExprId,
 ) -> Result<(), CodegenError> {
     let node = inputs.body.expr(id);
@@ -715,6 +707,12 @@ pub(super) fn emit_effect(
         ExprKind::Block { stmts, tail } => {
             for stmt in stmts {
                 match &stmt.kind {
+                    // `let x = <expr>;` binds its value into the local slot map
+                    // (R2a); later statements and the tail read `x` like a param.
+                    StmtKind::Let { binder, value } => {
+                        let parts = (*binder, *value, stmt.span);
+                        binding::emit_let(fb, module, inputs, locals, parts)?;
+                    }
                     StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
                     _ => return Err(CodegenError::Unsupported(stmt.span)),
                 }
@@ -768,13 +766,19 @@ pub(super) fn emit_block_value(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
-    locals: &LocalSlots,
+    locals: &mut LocalSlots,
     id: ExprId,
 ) -> Result<Value, CodegenError> {
     let node = inputs.body.expr(id);
     if let ExprKind::Block { stmts, tail } = &node.kind {
         for stmt in stmts {
             match &stmt.kind {
+                // A `let x = <expr>;` binds its value's word(s) into the local
+                // slot map (R2a); a dependent `let` (`let b = a + 22;`) reads the
+                // earlier `a` back through this same map when it emits its value.
+                StmtKind::Let { binder, value } => {
+                    binding::emit_let(fb, module, inputs, locals, (*binder, *value, stmt.span))?;
+                }
                 StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
                 _ => return Err(CodegenError::Unsupported(stmt.span)),
             }

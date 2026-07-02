@@ -281,7 +281,15 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
 /// - `freestanding_mem`: calls `Memory::{os_acquire,os_release,handle_at,load,
 ///   store}`, promoted into the live `stdlib/` (FS4); reconciles against the
 ///   live set the freestanding run resolves.
-const LIVE_STDLIB_APPS: &[&str] = &["freestanding_write", "freestanding_log", "freestanding_mem"];
+/// - `let_log`: `Log::info` dispatches to the CkLang `StdoutLog` provider in
+///   `stdlib/` (its `Sys::write`-bodied form), like `freestanding_log` — the R2a
+///   `String`-`let` effect fixture reconciles against the live set.
+const LIVE_STDLIB_APPS: &[&str] = &[
+    "freestanding_write",
+    "freestanding_log",
+    "freestanding_mem",
+    "let_log",
+];
 
 /// The stdlib dir name a corpus app reconciles against: the live `stdlib` for a
 /// freestanding app ([`LIVE_STDLIB_APPS`]), else the transitional `stdlib_old`.
@@ -605,6 +613,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // the loaded value), and munmaps — links freestanding (empty NEEDED, no
     // undefined/libc/`ck_rt` symbols, low KB), exit 42.
     "freestanding_mem",
+    // `let_int_run::fn_main_binds_and_returns_int_lets_freestanding` — the R2a
+    // gate, value half (`stdlib.md` §9.5): a `-> Int` `fn main` binds integer
+    // locals with `let` (incl. a dependent `let b = a + 22`) and returns the
+    // value; freestanding, exit 42 (via `emit_block_value`, the value walker).
+    "let_int",
+    // `let_log_run::fn_main_binds_a_string_let_and_logs_it_freestanding` — the R2a
+    // gate, effect half: a `-> Unit` `fn main` binds a `String` `let` and reads it
+    // back as a `Log::info` argument through `emit_effect`; prints the bound bytes
+    // freestanding (one `write`(1) syscall via `StdoutLog`), exit 0.
+    "let_log",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
