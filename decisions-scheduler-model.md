@@ -1,0 +1,47 @@
+# Decisions — the scheduler / execution model (owner, 2026-07-02)
+
+**Status:** LOCKED (owner-dictated during the FS-cascade session, ahead of the
+multi-actor phase — `plan.md` §3 row 14). This is the execution model
+`Scheduler.ck` / `Mailbox.ck` implement. The remaining open point for that
+phase is listed at the bottom; everything else here is settled.
+
+## The model (owner's words, lightly structured)
+
+1. **Cooperative yields.** An actor runs until it yields — a `send`, a
+   `receive`-wait, or an explicit yield. No preemption; between yield points
+   the running actor owns the machine.
+2. **Writing into memory is sequential: ONE writer at a time, in a queue.**
+   The scheduler's run queue IS the writer queue — **first come, first
+   serve** (FIFO by arrival). Only the actor at the head executes (and
+   therefore writes); all others are parked in arrival order.
+3. **Two concurrent calls:** both yield at their send; **the first to
+   schedule on the writer queue wins.** Delivery and processing order is
+   arrival order, deterministically.
+
+## What this composes with (existing locks)
+
+- **No shared mutable memory** ([[project_memory_model]],
+  [[project_send_is_serialize]]): each actor writes only its own arena; the
+  one-writer rule makes even substrate-level writes totally ordered.
+- **Determinism / record-replay** ([[project_no_gc]], the meta-diff
+  contract): same source + same arrival order → same schedule → same meta
+  stream. FIFO leaves no scheduler-internal nondeterminism.
+- **`counter` (the phase gate):** N senders' increments arrive in queue
+  order; the counter actor drains its mailbox FIFO; the final count and the
+  event stream are deterministic.
+
+## Implications (facts, not open questions)
+
+- The runtime is **effectively single-threaded-cooperative** initially. A
+  parallel/multi-core scheduler would be a separate, later owner decision —
+  send-is-serialize keeps that door open (actors may be remote; nothing in
+  the model assumes shared memory).
+- A `receive`-wait with an empty mailbox parks the actor off the writer
+  queue; the blocking substrate is the `futex`/`epoll` syscall-table rows
+  `plan.md` already reserves.
+
+## Still open for the multi-actor phase (surface at slice start, do not invent)
+
+- **Mailbox-full behavior** under bounded `Mailbox<Msg, N>`
+  ([[project_bounded_collections]]): park the sender (backpressure) vs a
+  designed error/raise — an owner decision, not an implementation detail.
