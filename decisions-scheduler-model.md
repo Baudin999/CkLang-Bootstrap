@@ -77,9 +77,11 @@ memory exactly as sized. Composes with the four-failure-modes model
 (`decisions-error-and-type-model.md` §0): capacity violation is a real,
 possible problem — account for it with a `trap` or accept the crash.
 
-## Still open for the multi-actor phase (surface at slice start, do not invent)
+## Run-to-completion-per-message — CONFIRMED (owner, 2026-07-02)
 
-- **Run-to-completion-per-message** as the yield model (a `receive` slot = a
-  handler the scheduler dispatches; "yield" = the handler returning; no stack
-  switching anywhere) — implied by the cooperative lock above, awaiting the
-  owner's one-word confirmation at MA0 (`plan.md` row 14a).
+A `receive` slot is a **handler** the scheduler dispatches; handling one
+message runs to completion; **"yield" = the handler returning.** There is no
+stack switching, no continuation capture, no suspension machinery anywhere in
+the runtime — the cooperative model is fully realized by ordinary calls and
+returns (LC7 `CallIndirect` + the FIFO writer queue). Nothing in this section
+is open: **the scheduler model is now fully decided.**
