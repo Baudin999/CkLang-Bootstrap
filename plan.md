@@ -119,9 +119,10 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
 - Until #8 lands, `Alloc` still lowers to a `Call` on the Rust `ck_rt_alloc` —
   the *scheduled* interim `lowering.md` §4 names; it dies at FS5-Arena, and the
   two-link-mode dies at FS8. Neither may outlive its slice silently.
-- `stdlib.md` §8's FS8 row reads "actor path"; the owner has widened it: **all**
-  paths, including `ckc test` (row #12/#13 above). `stdlib.md` should be
-  reconciled to say so when FS-test lands.
+- `stdlib.md` §8 is already reconciled to the widened scope (2026-07-02, same
+  commit as this line): the FS-test row is in its cascade table and FS8 reads
+  "flip ALL entry paths + delete the `ck_rt` crate". The two docs cannot
+  disagree about the goal.
 - Anything a slice cannot lower/port yet stays a **real compile error** or a
   declared `trap.md` line — never a stub, never a harness that hides it.
 
