@@ -70,7 +70,7 @@ Same as [../slices.md](../slices.md): ✅ landed · ⏳ in progress · ⬜ not s
 
 ## The slice cascade
 
-Slices are local to this stage (`T1…T8`). Global slice numbers (the [`slices.md`](../slices.md) index) attach **at landing**; like the runtime's, they cannot be assigned before the front-end and the slices each one co-lands with do.
+Slices are local to this stage (`T1…T9`). Global slice numbers (the [`slices.md`](../slices.md) index) attach **at landing**; like the runtime's, they cannot be assigned before the front-end and the slices each one co-lands with do.
 
 Each T-slice names the slice it **co-lands with** — the runner cannot inspect what the engine cannot yet do. A T-slice and its partner land in one PR: the engine slice produces the artifact, the runner slice asserts on it, and a fixture exercising both is the shared gate.
 
@@ -84,6 +84,7 @@ Each T-slice names the slice it **co-lands with** — the runner cannot inspect 
 | [**T6**](T6-mutation-validator.md) | Mutation validator | perturb the DI'd AST, rerun the suite, require ≥1 trap to break per surviving mutant | front-end (AST stable) | a deliberately weak test survives a mutant; the validator flags the hole | ⬜ |
 | [**T7**](T7-fuzz-validator.md) | Fuzz validator | grammar-driven inputs; acceptance = every rejection carries a stable diagnostic and the compiler never panics | type-checker | a fuzz run yields zero compiler panics and a coded diagnostic per rejection | 🚫 |
 | [**T8**](T8-determinism-replay.md) | Determinism / replay | a recorded concurrent test replays to a **byte-identical meta stream** — the strongest check the harness offers | [R12](../runtime/R12-deterministic-replay.md) + [M7](../memory-model/M7-determinism-observability.md) | a recorded test's replay diffs to zero against its original stream | 🚫 |
+| [**T9**](T9-bounded-arena-stress-reconcile.md) | **Bounded-arena stress & reconcile** | the *ultimate integration test*: build an actor around its bounds, drive a **saturating** workload, and gate that the static arena reservation is a **true and tight upper bound** — soundness (no OOM within bounds), tightness (no wasted headroom under saturation), enforcement (over-bound → designed `Panic::raise`, never memory unsafety); promotes `--mem` from print to reconcile gate | **R2** (typed bounded allocation) + [T5](T5-runtime-and-memory-inspection.md) | a per-factor bounded corpus actor (state / `rec<N>` / mailbox) driven at-max: `measured ArenaHighWater ≤ calculated` and approaches it per region; and over-max: the designed panic fires, no OOM | 🚫 |
 
 The **static-metric validator** (contract validator 4) is cross-cutting rather than a T-slice: it reads the compiler's *own Rust source*, not fixtures, and already has a foothold in [`ck_driver`'s architecture test](../../../src/rust/crates/ck_driver/tests/architecture.rs). [validators.md](validators.md) covers all four together.
 
@@ -96,6 +97,7 @@ The **static-metric validator** (contract validator 4) is cross-cutting rather t
   - **greeter** at **T4** — its `test fn greet_uses_the_name(l: Log)` needs the mocked `Log` effect.
   - **todo** at **T4+** — it *authors* a domain effect (`TaskStore`) and wires providers; same mocked-effect machinery.
   - **route** when the floor (R8) lands — it spans multiple actors, so its tests assert on message flow and lifecycle off the stream (**T5**).
+  - **purpose-built bounded subjects** at **T9** (post-R2) — new per-factor apps (bounded state / `rec<N>` recursion / bounded mailbox) whose whole reason to exist is to be *saturated*: driven at-max to gate that the compiler's arena reservation is a true, tight upper bound, and over-max to gate the designed OOM/`StackOverflow` panic. Unlike the happy-path apps above, these are adversarial by construction.
 
 A corpus app is not a `.cktest` file; it is a project the runner loads through the same [page-VFS](harness.md) the module loader will use for a real build. The runner's job is identical either way: load the unit set, drive the pipeline, evaluate the `test fn`s, reconcile, report.
 

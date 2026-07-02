@@ -27,7 +27,7 @@ A fuzz run over the grammar that produces zero compiler panics and a coded diagn
 ## Scope
 
 - **In:** grammar-driven input generation; the no-panic + coded-diagnostic acceptance check; meta-stream harvesting of the fuzz corpus.
-- **Out:** mutation ([T6](T6-mutation-validator.md)); boundary-value generation (a [vision fifth generator](../../compiler-level-testing.md) per project memory, not yet a slice).
+- **Out:** mutation ([T6](T6-mutation-validator.md)); boundary-value generation (the [vision fifth generator](../../compiler-level-testing.md)) — its memory-facing half is now [T9](T9-bounded-arena-stress-reconcile.md) (saturating workloads against the arena bounds); a general boundary generator over other value domains remains unsliced.
 
 ## Blocked on
 
