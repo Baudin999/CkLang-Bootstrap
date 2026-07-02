@@ -568,3 +568,79 @@ Per-slice readiness:
 The one-line takeaway: **the floor-in-CkLang tail is not "just port and lower" —
 it sits behind an explicit R2 (+`with`/generics/`Panic`/payload-variant/behavior-
 call) predecessor block. Start with FS5-mem, then build R2.**
+
+---
+
+## 9.6 Session 2 close-out (2026-07-02) — **START HERE next session**
+
+§9.5 was the prior-session *plan*; this session executed it. **The R2 wall is
+down.** FS5-mem shipped, and R2a→R2d built the executor's whole control-flow +
+binding layer. What's left is R2e (a small compositional slice) and then the FS
+floor-in-CkLang tail.
+
+### Landed this session (7 commits on `master`, all 4 gates green each)
+
+| Commit | Slice | Observable |
+|---|---|---|
+| `e712a0b` | **FS5-mem** | `ckc run/test --mem` prints calculated vs measured arena, honest, NOT reconcile-gated |
+| `fc9ae6e` | **R2a** | `let` (scalar `Int` + `String` 2-word) + dependent lets + locals-aware int arithmetic; `let_int`→42, `let_log` |
+| `f75111a` | **R2b** | value-position `match` on a scalar (Bool/Int) → Cranelift blocks/`brif`/merge; `<`/`>`/`<=`/`>=`/`!=` added; `match_bool`/`match_int`→42 |
+| `63f7644` | **R2c-fe** | destructuring is a language primitive — HIR `Let` carries `Pattern`; irrefutable-destructure typecheck; **E0731** refutable-`let` |
+| `3ee9d11` | **R2c-fe fix** | list-in-`let` irrefutable **iff** pure `[..rest]` (bounded lists are dynamic length 0..=N) — soundness |
+| `0f15494` | **R2c-cg** | runtime record destructure (`project_field`, the reusable primitive) + `[..rest]`; `let_destructure`(_wide)→42 |
+| `d60fa02` | **R2d** | bare-variant match arms (tag dispatch via `MatchArmTags`) + `when` guards (fall-through); `match_variant`→42, `match_guard`→43 |
+
+Executor now runs, freestanding: `let`/destructure/`match`/guards/comparisons —
+exit-code and stdout gated. (User also committed `64c1c8c` snake corpus app +
+`551c4f5` cleanup-skill edit — not part of the R-series.)
+
+### Design decisions locked this session (canonical — honor these)
+
+1. **Destructuring is a LANGUAGE PRIMITIVE**, not a match-only feature: one
+   `Pattern` binds in `let`, function params, and match arms. In `let`/param
+   position it must be **irrefutable** (refutable → **E0731**, "use a `match`").
+2. **List destructuring in `let` is irrefutable only for a pure `[..rest]`** —
+   `List<T,N>` carries `N` as a *maximum* (length 0..=N), so fixed-arity/`[a,..rest]`
+   miss shorter lengths and are E0731. (Reuses `match_list::list_cover`.)
+3. **`when` stays a match-arm feature — do NOT give it its own slice.** It has
+   exactly one consumer (match); its reusable half ("evaluate a boolean") is
+   already R2b. A one-consumer block is decomposition for its own sake.
+4. **Variants ARE records** (`data` = sugar, [[project_type_model]]): a
+   payload-carrying variant is a **tagged record**, so its construction and
+   destructure are a *composition* of pieces that already exist — NOT a new
+   layout primitive. (This corrected a mis-deferral; see §9.1-style lesson —
+   apply the locked "data is sugar" principle up front.)
+
+### Next session — order to start in
+
+**1. R2e — payload variants (the compositional slice; project_field's first match consumer).**
+   The pieces all exist; wire them:
+   - **Construct** `Maybe::Some(42)` — it lowers as `Call { callee: Ref(Resolution::Variant), args }`
+     (bare `Color::Red` is `Ref(Variant)` → `iconst(tag)`; a payload ctor is that ref
+     *called* with args). Codegen: recognize this Call shape → a **tagged-record store** —
+     tag word at offset 0 (P2.3 `VariantTags`), payload args after it via
+     `record::store_value_at` (P2.2), **max-of-cases** size = tag + max over the union's
+     variant-record layouts. Payload field types come from the existing
+     `ck_types` `PayloadTypeTable` (driver-threaded, the `MemTypes`/`MatchArmTags` pattern).
+   - **Destructure** in a match arm `Maybe::Some(x) -> …` — R2d already dispatches the
+     tag; add: after the tag matches, project the payload at the tag-width offset into
+     `x` via **`record::project_field`** (the R2c-cg primitive). Front-end is ready —
+     `ck_types::match_check::bind_variant_payloads` already binds payload sub-patterns.
+   - Gate: a freestanding `match Maybe::Some(42) { Some(x) -> x  None -> 0 }` → exit 42.
+   - No new primitive; verified the composition holds against codegen 2026-07-02.
+
+**2. The FS floor-in-CkLang tail** (the original §8 goal): FS5-Arena → FS6 → FS7a → FS7b → FS8.
+   R2 no longer blocks it, but these predecessors beyond R2 remain (confront each explicitly):
+   - **`with`** (record field-update) — needed by `Arena.ck`, `Supervisor.ck`.
+   - **generics** in lowered bodies (`Arena.ck`, `Buffer`/`StringBuf`).
+   - **`Panic::raise`** (FS9 also: mmap errno, StackOverflow) — the teardown path.
+   - **`openat`(257)** (FS6, trivial add) + payload variants (FS6 `MetaEvent`) — R2e unblocks the latter.
+   - **call-compiled-behavior mechanism** (FS7a) — invoke a compiled `spawn` behavior from CkLang.
+   - **flip the actor path off `LinkMode::LibcFloor`** (FS8) — today the actor path is still libc.
+   Per [[project_runtime_is_cklang]], this tail ports mailbox/scheduler/supervisor/arena/
+   meta/wire-codec to `.ck` — Rust keeps only codegen + the irreducible syscall floor.
+
+**One-line takeaway:** R2 is done; the executor runs bindings + control flow +
+destructuring freestanding. Start next session at **R2e (payload variants =
+tagged record, pure composition)**, then take on the FS5-Arena→FS8 tail with
+`with`/generics/`Panic`/behavior-call as its now-explicit predecessors.
