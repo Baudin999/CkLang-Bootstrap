@@ -62,8 +62,24 @@ its writer queue.**
   queue; the blocking substrate is the `futex`/`epoll` syscall-table rows
   `plan.md` already reserves.
 
+## Mailbox-full — DECIDED: raise, never backpressure (owner, 2026-07-02)
+
+A `send` into a full `Mailbox<Msg, N>` **raises** (the LC10 model: trappable
+by the sender; untrapped → the sender actor crashes with the reason on the
+meta stream — which is also exactly the observable you want for sizing `N`).
+
+**We are NOT creating backpressure** — parking a sender would interfere with
+deterministic memory: the parked message must live *somewhere* while it
+waits, which is unaccounted state outside every declared bound
+([[project_bounded_collections]]: OOM/overflow is designed-in, never
+emergent). A raise keeps the failure at the send site, immediately, with
+memory exactly as sized. Composes with the four-failure-modes model
+(`decisions-error-and-type-model.md` §0): capacity violation is a real,
+possible problem — account for it with a `trap` or accept the crash.
+
 ## Still open for the multi-actor phase (surface at slice start, do not invent)
 
-- **Mailbox-full behavior** under bounded `Mailbox<Msg, N>`
-  ([[project_bounded_collections]]): park the sender (backpressure) vs a
-  designed error/raise — an owner decision, not an implementation detail.
+- **Run-to-completion-per-message** as the yield model (a `receive` slot = a
+  handler the scheduler dispatches; "yield" = the handler returning; no stack
+  switching anywhere) — implied by the cooperative lock above, awaiting the
+  owner's one-word confirmation at MA0 (`plan.md` row 14a).
