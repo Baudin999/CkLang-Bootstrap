@@ -225,6 +225,8 @@ fn emit_and_link(name: &str) -> PathBuf {
         &VariantTags::default(),
         &MemTypes::default(),
         true,
+        // The synthetic LC7 shape allocates nothing — no arena install.
+        None,
     )
     .expect("the LC7 shape emits (FuncAddr + CallIndirect are mechanical)");
 

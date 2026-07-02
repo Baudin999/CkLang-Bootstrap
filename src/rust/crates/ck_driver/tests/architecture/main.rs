@@ -448,7 +448,13 @@ const MAX_FILE_LOC: usize = 809;
 /// `mock_state.rs`, +1 for `UnitMainBody`'s crash-sink field; the boundary
 /// emit landed in the new under-cap `raise.rs`). Tighten either row when its
 /// worst file shrinks.
-const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 586), ("ck_lower", 540)];
+/// FS5-Arena (2026-07-02): `ck_lower` 540 → 545 (worst: `floor_ir.rs`, which
+/// grew exactly the one new `ArenaSlot` node + the honest re-scoping of
+/// `Alloc`'s interim docs on the LC10 cap-tied file; the desugaring landed in
+/// new under-cap files `lower/alloc_lower.rs` + `lower/arena_facts.rs` +
+/// `arena_cell.rs`). `ck_codegen` held (the cell/install emit landed in the
+/// new under-cap `arena.rs`).
+const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 586), ("ck_lower", 545)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

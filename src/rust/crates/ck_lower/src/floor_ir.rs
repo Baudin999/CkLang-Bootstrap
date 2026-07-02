@@ -27,9 +27,8 @@
 //! - [`ExprKind::FrameAlloc`] — the pass's explicit *frame-local* allocation
 //!   decision: a fixed-size slot codegen maps mechanically to a Cranelift
 //!   stack slot (today's non-escaping record placement, P2.2). The *arena*
-//!   allocation form is [`ExprKind::Alloc`] (LC4) — codegen emits it as the
-//!   one `call ck_rt_alloc(size)` it always emitted, the scheduled interim
-//!   until FS5-Arena replaces the leaf with the CkLang `Arena::alloc`.
+//!   allocation form is [`ExprKind::Alloc`] (LC4) — since FS5-Arena the
+//!   unarmed paths' interim only (see the variant's docs).
 //! - [`ExprKind::Load`] / [`ExprKind::Store`] — one value's word(s) read /
 //!   written at `addr + offset`, the repr and offset computed by the pass
 //!   ([`crate::layout`]); codegen never re-derives either.
@@ -248,15 +247,17 @@ pub enum ExprKind {
         stride: u32,
     },
     /// An **arena allocation** (LC4) — the pass's explicit "this value lives
-    /// in the actor arena" decision. Codegen maps it 1:1 to the one call it
-    /// has always emitted: `call ck_rt_alloc(size)`, the plan.md §4 scheduled
-    /// interim leaf (it becomes a `Call` on the CkLang `Arena::alloc` when
-    /// FS5-Arena lands — the node carries the leaf identity only because the
-    /// HIR [`Resolution`] cannot name a floor fn yet). Yields the block's
-    /// base pointer, one word; always `let`-bound by the pass. The
-    /// arena-footprint walk counts it by its recorded type — the pass stamps
-    /// the allocated value's checked type (`String` for a concat, the list
-    /// type for a literal) exactly as the old high-level nodes were stamped.
+    /// in the actor arena" decision. Since FS5-Arena this node survives only
+    /// on the **unarmed** paths (actor / test / mock — the libc + `ck_rt`
+    /// link), where codegen maps it 1:1 to `call ck_rt_alloc(size)`, the
+    /// plan.md §4 interim that dies wholesale at FS8; an armed `fn main`
+    /// path ([`crate::ArenaFacts`]) never emits it — the allocation desugars
+    /// to a [`Call`](ExprKind::Call) on the CkLang `Arena::alloc` over the
+    /// [`ArenaSlot`](ExprKind::ArenaSlot) cell (the `lowering.md` §4 seam,
+    /// closed). Yields the block's base pointer, one word; always `let`-bound
+    /// by the pass. The arena-footprint walk counts it by its recorded type —
+    /// the pass stamps the allocated value's checked type (`String` for a
+    /// concat, the list type for a literal) exactly as the old nodes were.
     Alloc {
         /// The byte size to allocate (a one-word scalar).
         size: ExprId,
@@ -354,6 +355,10 @@ pub enum ExprKind {
     },
     /// The raise cell's base address (LC10; law: [`crate::raise_cell`]).
     RaiseSlot,
+    /// The current-arena cell's base address (FS5-Arena; law:
+    /// [`crate::arena_cell`]): the installed arena's region base — read by
+    /// the retargeted `Arena::alloc` call, written by the entry wrapper.
+    ArenaSlot,
     /// A HIR form not yet lowered. Still spanned, so the projection holds and
     /// nothing is silently dropped; a later slice adds the real desugaring.
     Unsupported,

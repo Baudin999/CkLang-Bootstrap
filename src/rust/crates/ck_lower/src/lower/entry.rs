@@ -9,7 +9,9 @@ use ck_types::TypeckResults;
 use crate::floor_ir::{self, BlockId, Terminator};
 
 use super::synthetic::synthetic_base;
-use super::{GenericStamps, ListMethods, LowerError, Lowering, RaiseFacts, VariantFacts};
+use super::{
+    ArenaFacts, GenericStamps, ListMethods, LowerError, Lowering, RaiseFacts, VariantFacts,
+};
 
 /// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
 /// global state, no cross-function dependency, so bodies lower in parallel.
@@ -66,20 +68,23 @@ pub fn lower_body_with(
         variant_facts,
         generic_stamps,
         &RaiseFacts::default(),
+        ArenaFacts::default(),
     )
 }
 
 /// Lower one typed HIR body with the driver-settled inputs of
 /// [`lower_body_with`] **plus** the LC10 [`RaiseFacts`] (the `Panic::raise`
-/// ops, the may-raise fn set, and the per-type raise facts — `raise_lower`).
-/// An inert (default) table keeps LC10 out of the way: raise calls lower as
-/// plain calls and `trap` stays unsupported, the pre-LC10 honest failures.
+/// ops, the may-raise fn set, and the per-type raise facts — `raise_lower`)
+/// **plus** the FS5-Arena [`ArenaFacts`] (the alloc-retarget target —
+/// `alloc_lower`). An inert (default) table keeps each slice out of the way:
+/// raise calls lower as plain calls, `trap` stays unsupported, and arena
+/// allocations keep the `Alloc` node — the pre-slice honest behaviors.
 ///
 /// # Errors
 /// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
 #[expect(
     clippy::too_many_arguments,
-    reason = "the LC cascade's one-fact-table-per-slice convention: each driver-settled table is positional (LC6 stamps + LC10 raise facts compose)"
+    reason = "the LC cascade's one-fact-table-per-slice convention: each driver-settled table is positional (LC6 stamps + LC10 raise facts + FS5 arena facts compose)"
 )]
 pub fn lower_body_full(
     hir: &hir::Body,
@@ -90,6 +95,7 @@ pub fn lower_body_full(
     variant_facts: &VariantFacts,
     generic_stamps: &GenericStamps,
     raise_facts: &RaiseFacts,
+    arena_facts: ArenaFacts,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_node = hir.expr(root);
@@ -107,6 +113,7 @@ pub fn lower_body_full(
         variant_facts,
         generic_stamps,
         raise_facts,
+        arena_facts,
         builder: floor_ir::BodyBuilder::new(root_span),
         current: BlockId(0),
         next_synthetic: synthetic_base(hir, local_names),

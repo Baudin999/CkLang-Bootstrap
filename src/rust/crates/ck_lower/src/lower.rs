@@ -93,6 +93,10 @@ struct Lowering<'a> {
     /// monomorphized copy it targets ([`GenericStamps`]).
     generic_stamps: &'a GenericStamps,
     raise_facts: &'a RaiseFacts,
+    /// The FS5-Arena alloc-retarget table: armed on the freestanding `fn
+    /// main` path, where an arena allocation becomes an ordinary `Call` on
+    /// the CkLang `Arena::alloc` ([`ArenaFacts`]).
+    arena_facts: ArenaFacts,
     builder: floor_ir::BodyBuilder,
     current: BlockId,
     next_synthetic: u32,
@@ -421,6 +425,8 @@ impl Lowering<'_> {
     }
 }
 
+mod alloc_lower;
+mod arena_facts;
 mod entry;
 mod error;
 mod facts;
@@ -436,6 +442,7 @@ mod stamps;
 mod str_lower;
 mod synthetic;
 
+pub use arena_facts::ArenaFacts;
 pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};

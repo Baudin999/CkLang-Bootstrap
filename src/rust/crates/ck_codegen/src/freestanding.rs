@@ -131,7 +131,7 @@ fn call_is_libc_leaf(
 /// # Errors
 /// [`CodegenError::Unsupported`] for a body form outside the shared emit frame;
 /// [`CodegenError::Backend`] if Cranelift fails to build the ISA or emit.
-#[allow(clippy::too_many_arguments)] // FS4: the entry emit's inputs are irreducible — the body, its source, the four codegen maps, the turbofish widths, and whether `main` returns an `Int` value.
+#[allow(clippy::too_many_arguments)] // FS4/FS5: the entry emit's inputs are irreducible — the body, its source, the four codegen maps, the turbofish widths, whether `main` returns an `Int` value, and the FS5 arena-install fn.
 pub fn emit_fn_main_object_freestanding(
     body: &floor_ir::Body,
     src: &str,
@@ -142,6 +142,7 @@ pub fn emit_fn_main_object_freestanding(
     variants: &VariantTags,
     mem_types: &MemTypes,
     main_returns_int: bool,
+    arena_install: Option<ck_hir::FnId>,
 ) -> Result<Vec<u8>, CodegenError> {
     // Non-PIC (`is_pic = false`): the object is linked `-no-pie -static` into a
     // non-PIE static ELF, so non-PIC code keeps the entry a plain direct call.
@@ -185,7 +186,17 @@ pub fn emit_fn_main_object_freestanding(
         mock: &empty_mock,
         crash,
     };
-    define_entry_fn(&mut module, entry_id, sig, &inputs, main_returns_int)?;
+    // FS5-Arena: a program that allocates installs its arena before the body
+    // (`Arena::install()` → the current-arena cell).
+    let install = resolve_install_id(arena_install, &user_ids)?;
+    define_entry_fn(
+        &mut module,
+        entry_id,
+        sig,
+        &inputs,
+        main_returns_int,
+        install,
+    )?;
 
     module
         .finish()
@@ -193,9 +204,28 @@ pub fn emit_fn_main_object_freestanding(
         .map_err(|e| CodegenError::Backend(e.to_string()))
 }
 
-/// Define the `ck_entry` function: create its entry block and emit its terminator
-/// ([`emit_entry_return`]) over `inputs` — `fn main` takes no parameters, so its
-/// local slot map starts empty (`let` bindings populate it, R2a). Split out of
+/// Resolve the FS5 arena-install fn's resolved [`ck_hir::FnId`] against the
+/// emitted user fns' Cranelift ids: the driver lowered `Arena::install` as an
+/// ordinary user fn, so its absence here is a backend invariant break.
+fn resolve_install_id(
+    arena_install: Option<ck_hir::FnId>,
+    user_ids: &HashMap<ck_hir::FnId, cranelift_module::FuncId>,
+) -> Result<Option<cranelift_module::FuncId>, CodegenError> {
+    arena_install
+        .map(|fn_id| {
+            user_ids.get(&fn_id).copied().ok_or_else(|| {
+                CodegenError::Backend(
+                    "arena install fn was not among the emitted user fns".to_owned(),
+                )
+            })
+        })
+        .transpose()
+}
+
+/// Define the `ck_entry` function: create its entry block, emit the FS5
+/// arena-install prologue when the program allocates (`install`), and emit its
+/// terminator over `inputs` — `fn main` takes no parameters, so its local slot
+/// map starts empty (`let` bindings populate it, R2a). Split out of
 /// [`emit_fn_main_object_freestanding`] so that function stays under the R4
 /// per-function line cap.
 fn define_entry_fn(
@@ -204,6 +234,7 @@ fn define_entry_fn(
     sig: cranelift_codegen::ir::Signature,
     inputs: &UnitMainBody<'_>,
     main_returns_int: bool,
+    install: Option<cranelift_module::FuncId>,
 ) -> Result<(), CodegenError> {
     let mut ctx = module.make_context();
     ctx.func.signature = sig;
@@ -213,6 +244,11 @@ fn define_entry_fn(
         let block = fb.create_block();
         fb.switch_to_block(block);
         fb.seal_block(block);
+        // FS5-Arena: install the arena BEFORE the body — every retargeted
+        // `Arena::alloc` call reads the cell this prologue writes.
+        if let Some(install_id) = install {
+            super::arena::emit_arena_install(&mut fb, module, inputs.pointer, install_id)?;
+        }
         let mut locals = LocalSlots::new();
         // A `-> Int` main (FS4) returns its body's tail value — the hand-asm
         // `_start` forwards `ck_entry`'s return as the `exit_group` status. A

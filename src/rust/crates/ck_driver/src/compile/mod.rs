@@ -38,6 +38,7 @@ use ck_types::{
     build_trait_methods, check_field_rules, check_fn_body, lift_signatures,
 };
 
+mod arena;
 mod fn_main;
 pub(crate) mod maps;
 mod mem;
@@ -331,6 +332,8 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
             resolved: &resolved,
             intrinsics: &analysis.intrinsics,
             tables: &tables,
+            // The actor path keeps the `ck_rt_alloc` interim until FS8.
+            arena: ck_lower::ArenaFacts::default(),
         };
         return emit_actor_entry(
             &name,
@@ -398,6 +401,10 @@ fn emit_actor_entry(
         &ck_lower::VariantFacts::default(),
         &ck_lower::GenericStamps::default(),
         &raise_facts,
+        // The actor path keeps the `ck_rt_alloc` interim until FS8 — its
+        // arena (and the ArenaHighWater/ArenaReclaimed measurements) is
+        // ck_rt's Rust arena; retargeting here would falsify the meta stream.
+        ck_lower::ArenaFacts::default(),
     )
     .map_err(|e| lowering_failed(&e))?;
     if floor.is_empty() {

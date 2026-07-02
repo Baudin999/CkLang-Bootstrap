@@ -62,12 +62,11 @@ impl Lowering<'_> {
         );
         let total = self.bind_scalar(sum, span);
 
-        // dst = Alloc(total) — typed String: the ONE arena allocation the
-        // footprint walk counts, byte-identical to the pre-LC4 accounting.
+        // dst = the ONE arena allocation of `total` bytes, typed String —
+        // the shared FS5-Arena desugaring (`alloc_lower`): the `Alloc` node
+        // on the unarmed paths, a `Call(Arena::alloc)` + raise check armed.
         let size = self.local_ref(total, span);
-        let alloc = self.builder.alloc(ExprKind::Alloc { size }, span);
-        self.record_type(alloc, hid);
-        let dst = self.bind_scalar(alloc, span);
+        let dst = self.arena_alloc_local(hid, size, span)?;
 
         // Copy the left bytes to dst[0..len_l], the right to dst + len_l.
         self.byte_copy_loop(dst, l_ptr, l_len, span);
@@ -92,7 +91,8 @@ impl Lowering<'_> {
     }
 
     /// Bind a one-word value to a fresh synthetic local and return it.
-    fn bind_scalar(&mut self, value: ExprId, span: Span) -> LocalId {
+    /// `pub(super)` so the FS5-Arena desugaring (`alloc_lower`) shares it.
+    pub(super) fn bind_scalar(&mut self, value: ExprId, span: Span) -> LocalId {
         let local = self.fresh_local();
         self.push_stmt(
             StmtKind::Let {

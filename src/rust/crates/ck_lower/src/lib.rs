@@ -23,12 +23,13 @@
 //! repo-root `lowering.md` for the LC cascade.
 
 pub mod arena;
+pub mod arena_cell;
 pub mod floor_ir;
 pub mod layout;
 pub mod raise_cell;
 
 mod lower;
 pub use lower::{
-    ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LowerError, PayloadSlot, RaiseFacts,
-    VariantFacts, VariantLayout, lower_body, lower_body_full, lower_body_with,
+    ArenaFacts, ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LowerError, PayloadSlot,
+    RaiseFacts, VariantFacts, VariantLayout, lower_body, lower_body_full, lower_body_with,
 };

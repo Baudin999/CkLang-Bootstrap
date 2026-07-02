@@ -161,8 +161,9 @@ and you watch `ck_codegen` shrink toward a thin emitter.
 ### The primitive set
 
 Small, honest, and aligned with the FS4 leaves + Cranelift's own ops. Allocation
-is **a `Call` into the CkLang floor** (`Arena::alloc`; interim `ck_rt_alloc`), not
-a magic node — so `stdlib_is_the_interface` holds at the IR level too.
+is **a `Call` into the CkLang floor** (`Arena::alloc` — REAL since FS5-Arena on
+the freestanding path; the libc paths keep the interim `ck_rt_alloc` until FS8),
+not a magic node — so `stdlib_is_the_interface` holds at the IR level too.
 
 **Data / memory**
 - `Const(imm)` — an immediate scalar (folds today's `Lit` for scalars).
@@ -266,12 +267,23 @@ closures + `match` + `with`), codegen is a thin Floor-core → Cranelift emitter
 the CkLang floor (`Arena.ck`, `Supervisor.ck`, `Meta.ck`, `Mailbox.ck`) can be
 *written and lowered* — dissolving the FS7/FS8 R2 wall.
 
-> **The bottom is CkLang only where LC ∧ FS8 meet.** LC's `Alloc` lowers to
-> `Call(Arena::alloc)`, but `Arena` is the **interim Rust `ck_rt_alloc`** until
-> `stdlib.md`'s FS8 ports it to CkLang. So mid-cascade the allocation leaf is still
-> Rust — a *scheduled, honest* fake (the two-link-mode), not a hidden one. "The
-> program is CkLang down to the syscall" is true only after both this cascade and
-> FS8 land and meet at the `Arena::alloc` seam.
+> **The bottom is CkLang only where LC ∧ FS8 meet — and at FS5-Arena
+> (2026-07-02) they met, on the freestanding path.** LC's `Alloc` now lowers to
+> `Call(Arena::alloc)` — the real, lowered CkLang `stdlib/Arena.ck` (a bump
+> allocator over `Memory::os_acquire`/`handle_at`/`load`/`store`, OOM a REAL
+> LC10 `raise`) — wherever the closure declares it: the pass's
+> `lower/alloc_lower.rs` desugars each allocation to `Load(ArenaSlot)` (the
+> one-word current-arena cell, `ck_lower::arena_cell` — the single-actor
+> interim the FS7a supervisor will own per-actor) + the ordinary user-fn call
+> + the LC10 post-call raise check, and the freestanding entry wrapper calls
+> `Arena::install()` first. **The seam is CLOSED on the freestanding `fn main`
+> path.** The LIBC half (actor / `ckc test` / `stdlib_old`) deliberately keeps
+> the interim Rust `ck_rt_alloc` — its ArenaHighWater/ArenaReclaimed
+> measurements come from ck_rt's Rust arena, and flipping it early would
+> falsify the meta stream — so that half of the *scheduled, honest* fake dies
+> wholesale at FS8. "The program is CkLang down to the syscall" is now true of
+> a freestanding binary that allocates (`freestanding_concat`); FS8 makes it
+> true of every binary.
 
 ---
 

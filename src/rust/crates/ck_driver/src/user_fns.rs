@@ -77,6 +77,10 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
     pub resolved: &'a ResolvedModule,
     pub intrinsics: &'a IntrinsicTargets,
     pub tables: &'a Tables,
+    /// The FS5-Arena alloc-retarget facts every discovered body lowers with —
+    /// armed on the freestanding `fn main` path, inert on the actor/sizing
+    /// paths (which keep the `ck_rt_alloc` interim until FS8).
+    pub arena: ck_lower::ArenaFacts,
 }
 
 /// Discover + lower the transitive user-fn callees the `fn main` body `floor`
@@ -90,7 +94,7 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
 /// # Errors
 /// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
 /// (propagated from [`collect_user_fns`]).
-#[allow(clippy::too_many_arguments)] // the thin DiscoveryCx-building wrapper: the five context inputs it bundles into the cx, the entry floor, the interner, and the LC6 (registry, pending-stamps) pair.
+#[allow(clippy::too_many_arguments)] // the thin DiscoveryCx-building wrapper: the six context inputs it bundles into the cx, the entry floor, the interner, and the LC6 (registry, pending-stamps) pair.
 pub(crate) fn discover_main_user_fns<'a>(
     f: &'a LoadedFile,
     scope: &ModuleScope,
@@ -100,6 +104,7 @@ pub(crate) fn discover_main_user_fns<'a>(
     floor: &floor_ir::Body,
     interner: &mut Interner,
     stamping: (&mut MonoTable, Vec<PendingStamp>),
+    arena: ck_lower::ArenaFacts,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let (mono, pending) = stamping;
     let cx = DiscoveryCx {
@@ -109,6 +114,7 @@ pub(crate) fn discover_main_user_fns<'a>(
         resolved,
         intrinsics,
         tables,
+        arena,
     };
     collect_user_fns(floor, &cx, interner, mono, pending)
 }
@@ -356,6 +362,7 @@ fn lower_callee_body(
         &variant_facts,
         &stamps,
         raise_facts,
+        cx.arena,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
 }

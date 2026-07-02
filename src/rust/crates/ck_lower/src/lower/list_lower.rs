@@ -33,7 +33,7 @@ use std::rc::Rc;
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
 
-use crate::floor_ir::{ConstVal, ExprId, ExprKind, LetBinding, StmtKind};
+use crate::floor_ir::{ConstVal, ExprId, ExprKind};
 use crate::layout::{RecordLayout, ValueRepr};
 
 use super::{LowerError, Lowering};
@@ -119,7 +119,7 @@ impl Lowering<'_> {
         let stride = shape.stride();
         let count = u32::try_from(elements.len()).unwrap_or(u32::MAX);
         let total = stride.saturating_mul(count).max(1);
-        let buffer = self.bind_alloc_const(hid, total, span);
+        let buffer = self.bind_alloc_const(hid, total, span)?;
         for (i, element) in lowered.iter().enumerate() {
             let base = u32::try_from(i).unwrap_or(u32::MAX).saturating_mul(stride);
             match element {
@@ -181,25 +181,22 @@ impl Lowering<'_> {
         }
     }
 
-    /// Bind a fresh synthetic local to an [`ExprKind::Alloc`] of the constant
+    /// Bind a fresh synthetic local to an arena allocation of the constant
     /// `total` bytes, typed with the allocated construct's checked type (the
-    /// arena-footprint walk sizes it exactly as it sized the high-level node).
-    fn bind_alloc_const(&mut self, hid: HirExprId, total: u32, span: Span) -> LocalId {
+    /// arena-footprint walk sizes it exactly as it sized the high-level
+    /// node). The allocation form is the shared FS5-Arena desugaring
+    /// (`alloc_lower`): the [`ExprKind::Alloc`] node on the unarmed paths, a
+    /// `Call(Arena::alloc)` + raise check when armed.
+    fn bind_alloc_const(
+        &mut self,
+        hid: HirExprId,
+        total: u32,
+        span: Span,
+    ) -> Result<LocalId, LowerError> {
         let size = self
             .builder
             .alloc(ExprKind::Const(ConstVal::Int(i64::from(total))), span);
-        let alloc = self.builder.alloc(ExprKind::Alloc { size }, span);
-        self.record_type(alloc, hid);
-        let buffer = self.fresh_local();
-        self.push_stmt(
-            StmtKind::Let {
-                binding: LetBinding::Simple(Some(buffer)),
-                value: alloc,
-            },
-            span,
-        );
-        self.local_words.insert(buffer, 1);
-        buffer
+        self.arena_alloc_local(hid, size, span)
     }
 
     /// Lower an index-read `xs[i]`: off a **list literal** it desugars to

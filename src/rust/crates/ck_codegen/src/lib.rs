@@ -44,6 +44,7 @@ use ck_span::Span;
 use ck_lower::floor_ir::{self, BlockData, ExprId, ExprKind, Resolution, StmtKind, Terminator};
 
 mod actor;
+mod arena;
 mod assert;
 mod binding;
 mod call;

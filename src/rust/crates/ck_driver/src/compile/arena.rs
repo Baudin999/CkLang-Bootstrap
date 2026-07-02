@@ -1,0 +1,54 @@
+//! FS5-Arena's driver half — locate the live stdlib's CkLang `Arena` unit and
+//! settle the alloc-retarget facts the lowering pass consumes.
+//!
+//! The seam condition is the closure itself: a closure whose `Arena` module
+//! declares CkLang-bodied `fn alloc` + `fn install` (the live
+//! `tests/corpus/stdlib`) arms the retarget — the compiler's arena allocation
+//! lowers to an ordinary `Call` on `Arena::alloc` and the freestanding entry
+//! installs the arena first. A closure without them (`stdlib_old`, whose
+//! sketch has no `alloc`) stays inert, so every libc-path binary lowers
+//! bit-identically — the `ck_rt_alloc` interim it keeps dies wholesale at FS8.
+
+use ck_hir::{FnId, Interner, ItemRef};
+
+use super::ClosureAnalysis;
+
+/// The located CkLang arena unit: the two fns the seam wires. `alloc` is the
+/// pass's retarget target ([`ck_lower::ArenaFacts`]); `install` is the
+/// freestanding entry prologue's call.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ArenaWiring {
+    /// `Arena::alloc(arena, bytes)` — the bump allocator.
+    pub alloc: FnId,
+    /// `Arena::install()` — acquire + initialize the one region.
+    pub install: FnId,
+}
+
+/// Locate the closure's `Arena::{alloc, install}` pair, if the loaded closure
+/// declares one with real CkLang bodies (an `= intrinsic` body never
+/// retargets — the fns must genuinely lower through the pipeline).
+pub(super) fn arena_wiring(
+    analysis: &ClosureAnalysis,
+    interner: &mut Interner,
+) -> Option<ArenaWiring> {
+    let module_sym = interner.intern("Arena");
+    let module_id = analysis.linked.modules.module(module_sym)?;
+    let scope = analysis.linked.modules.scope(module_id)?;
+    let alloc = arena_fn(analysis, scope, interner, "alloc")?;
+    let install = arena_fn(analysis, scope, interner, "install")?;
+    Some(ArenaWiring { alloc, install })
+}
+
+/// The `Arena` module's fn `name`, when it resolves to a non-intrinsic `fn`.
+fn arena_fn(
+    analysis: &ClosureAnalysis,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut Interner,
+    name: &str,
+) -> Option<FnId> {
+    let sym = interner.intern(name);
+    let ItemRef::Fn(fn_id) = scope.lookup(sym).map(|e| e.item)? else {
+        return None;
+    };
+    (!analysis.intrinsics.contains(fn_id)).then_some(fn_id)
+}

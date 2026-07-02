@@ -134,6 +134,8 @@ fn size_actor_in_file(
         resolved: &resolved,
         intrinsics: &analysis.intrinsics,
         tables,
+        // Sizing mirrors the actor path: the `ck_rt_alloc` interim, inert.
+        arena: ck_lower::ArenaFacts::default(),
     };
     // LC6: the sizing entry threads no stamps (mirroring the actor path);
     // discovered callees still stamp through a fresh registry.

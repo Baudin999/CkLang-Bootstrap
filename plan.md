@@ -74,7 +74,7 @@ Each row must be rewritten in CkLang over the seam before the crate can die.
 
 | `ck_rt` responsibility (Rust today) | CkLang replacement | Blocking lowering slices |
 |---|---|---|
-| `ck_rt_alloc` — arena bump + wholesale reclaim | `Arena.ck` over `Memory` (FS5-Arena) | LC3 (`with`), LC6 (generics), LC10 (OOM → `raise`) |
+| `ck_rt_alloc` — arena bump + wholesale reclaim | `Arena.ck` over `Memory` (FS5-Arena) — **HALF RETIRED 2026-07-02: the freestanding `fn main` path allocates through the lowered CkLang `Arena.ck` (`Alloc` → `Call(Arena::alloc)`, entry installs via `Arena::install`); the libc paths (actor / `ckc test`) deliberately keep `ck_rt_alloc` — their ArenaHighWater/ArenaReclaimed events measure ck_rt's Rust arena — and that half retires at FS8** | LC3 (`with`) ✅, LC10 (OOM → `raise`) ✅ — LC6 not needed: the bootstrap `Arena.ck` is generic-free (fixed region, byte-count alloc) |
 | `emit_meta_event` + wire framing + `/work/meta.stream` file | `Meta.ck` (FS6; `MetaEvent` is a payload variant) | LC4 (buffers/bytes), LC5 (payload variants) |
 | supervisor: spawn → run behavior → despawn, arena install/reclaim | `Supervisor.ck` (FS7a) + lifecycle events (FS7b) | LC7 (call the compiled behavior indirectly), LC10 (teardown) |
 | `ck_rt_run_test` + `ck_rt_assert_check` — test lifecycle, soft assert | **`Test.ck` + `Assert.ck` (FS-test, new slice)** — same substrate, not a special path | FS6 (assert/test events are meta events), FS7a (a test is a supervised run) |
@@ -97,7 +97,7 @@ Landed before this plan: LC0 ✅ (crate split — Cranelift already caged in
 | 5 | **LC6** ✅ *(2026-07-02)* — monomorphization: deterministic template stamping per §5 (driver enumerates `(fn × type-args)` off the typecheck's turbofish-pinned `generic_insts`, mints stamped `FnId`s, pass retargets callees via span-keyed `GenericStamps`; `ck_codegen` untouched). §5 enacted in the front-end too: **arguments never pin** — TY3's argument source removed, unpinned generic call = hard E0706, E0707 retired (gate: `corpus/generic_id` → **42 freestanding**, one template stamped at Int + a bare-variant union). Honest scope-outs: entry-body generics stamp on the `fn main` path only (actor/test/mock entry bodies error honestly); cross-instantiation self-recursion out | `Arena.ck`, `Buffer<T>`, `List<T,N>`, `Mailbox<Msg,N>` are generic |
 | 6 | **LC7** ✅ *(2026-07-02)* — `FuncAddr` + `CallIndirect` primitives under an `IndirectSig`-declared signature + the two-word closure value repr (`ValueRepr::Closure` = `(fn_ptr, env_ptr)`); mechanical Cranelift `func_addr`/`call_indirect` emit (`ck_codegen/src/indirect.rs`); no user feature — synthetic driver-level gate (`call_indirect_run.rs`: hoisted behavior called through a pointer with an env frame → **42 freestanding in the container**) | the supervisor/scheduler call compiled behaviors through a pointer — the FS7a "call-compiled-behavior mechanism" (the gate's shape IS that call, minus the CkLang surface) |
 | 7 | **LC10** ✅ *(2026-07-02)* — `raise` + `defer` + `trap` (semantics OWNER-LOCKED, decisions §0: the handler keyword is **`trap`** — `catch` never shipped; no trap → the actor CRASHES, a VALID outcome with the supervisor observing and the meta stream recording why — new `ActorCrashed` event, despawn `Crashed`, exit 101; `defer` runs on both exits). Mechanism (the pass's private choice): the **error-return transform over the raise cell** (`ck_lower::raise_cell` + `RaiseSlot`), not a teardown convention — no unwind tables freestanding. Gates: `defer_runs`/`raise_trap` → 42 freestanding, `raise_crash` → observed crash | `Arena.ck` OOM→`raise`, supervisor teardown, mmap `-errno` (FS9's mechanism) |
-| 8 | **FS5-Arena** — `Arena.ck` in CkLang; **retire `ck_rt_alloc`** | first `ck_rt` symbol actually deleted; runtime `String` construction freestanding |
+| 8 | **FS5-Arena** ✅ *(2026-07-02 — HALVED HONESTLY: freestanding flipped, libc scheduled)* — `Arena.ck` is real lowered CkLang in the live stdlib (bump over `Memory::os_acquire`+header words, fixed 65536-byte region, OOM = a REAL LC10 `Panic::raise(OutOfMemory::Exhausted)`); the pass retargets `Alloc` → `Call(Arena::alloc)` over the one-word `ck_arena_cell` (+ post-call raise check), the freestanding entry installs via `Arena::install()`. `ck_rt_alloc` is OFF the freestanding path (gate: `nm` shows no `ck_rt` symbol in an allocating binary) but NOT deleted — the libc paths keep it (their arena meta events measure ck_rt's arena) until FS8 | runtime `String` construction freestanding for the first time (`freestanding_concat` prints a runtime-built String, 9 584 B; `arena_oom` crashes exit 101 with the OOM report on stderr) |
 | 9 | **FS6** — `Meta.ck`: `openat`(257) + `write`, length-prefixed `MetaEvent` framing in CkLang | the observability substrate; assert/test/lifecycle events ride it |
 | 10 | **FS7a** — `Supervisor.ck`: single-actor spawn → behavior → despawn + arena install/reclaim | the program-substrate half of the floor |
 | 11 | **FS7b** — the 5-event lifecycle + arena events emitted via `Meta.ck` | meta-substrate half; the meta-stream diff gate for FS8 |
@@ -115,9 +115,15 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
 
 ## 4. Honesty ledger (so nothing hides)
 
-- Until #8 lands, `Alloc` still lowers to a `Call` on the Rust `ck_rt_alloc` —
-  the *scheduled* interim `lowering.md` §4 names; it dies at FS5-Arena, and the
-  two-link-mode dies at FS8. Neither may outlive its slice silently.
+- **#8 landed HALVED (2026-07-02), precisely:** on the freestanding `fn main`
+  path `Alloc` lowers to `Call(Arena::alloc)` — the lowered CkLang `Arena.ck`,
+  the seam closed. On the LIBC paths (actor / `ckc test` / `stdlib_old`)
+  `Alloc` STILL lowers to the Rust `ck_rt_alloc` — deliberately, because their
+  `ArenaHighWater`/`ArenaReclaimed` meta events measure ck_rt's Rust arena and
+  an early flip would falsify the stream. That remaining half + the
+  two-link-mode die at FS8. Neither may outlive FS8 silently. (The `fn main`
+  host-`std::alloc` fallback row is dead on freestanding; a libc-linked
+  `fn main` that allocates would still reach it until FS8.)
 - `stdlib.md` §8 is already reconciled to the widened scope (2026-07-02, same
   commit as this line): the FS-test row is in its cascade table and FS8 reads
   "flip ALL entry paths + delete the `ck_rt` crate". The two docs cannot

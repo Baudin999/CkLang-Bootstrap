@@ -157,6 +157,8 @@ pub(super) fn emit_scalar_value(
         ExprKind::Offset { .. } => emit_offset_value(fb, module, inputs, locals, id),
         // The raise cell's base address (LC10, `super::raise`) — one word.
         ExprKind::RaiseSlot => super::raise::raise_cell_addr(fb, module, inputs.pointer),
+        // The current-arena cell's base address (FS5-Arena, `super::arena`).
+        ExprKind::ArenaSlot => super::arena::arena_cell_addr(fb, module, inputs.pointer),
         // A pass-computed `Load`, or a residual transitional read (mock
         // regions / region-list elements) — one word required.
         ExprKind::Load { .. } | ExprKind::FieldAccess { .. } | ExprKind::Index { .. } => {

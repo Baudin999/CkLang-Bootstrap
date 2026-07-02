@@ -284,11 +284,17 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
 /// - `let_log`: `Log::info` dispatches to the CkLang `StdoutLog` provider in
 ///   `stdlib/` (its `Sys::write`-bodied form), like `freestanding_log` — the R2a
 ///   `String`-`let` effect fixture reconciles against the live set.
+/// - `freestanding_concat`: calls `Sys::write` (live-only) and its runtime
+///   concat allocates through `Arena.ck`, which lives in `stdlib/` only (FS5).
+/// - `arena_oom`: same live-only pair (`Sys::write` + the `Arena.ck` it
+///   exhausts on purpose) — the FS5 OOM stone.
 const LIVE_STDLIB_APPS: &[&str] = &[
     "freestanding_write",
     "freestanding_log",
     "freestanding_mem",
     "let_log",
+    "freestanding_concat",
+    "arena_oom",
 ];
 
 /// The stdlib dir name a corpus app reconciles against: the live `stdlib` for a
@@ -694,6 +700,19 @@ const RUNTIME_TESTED: &[&str] = &[
     // untrapped raise exits 101 with `ActorCrashed { error, hint, site }` +
     // `ActorDespawned { Crashed }` on the stream, arena still reclaimed.
     "raise_crash",
+    // `freestanding_concat_run::fn_main_concats_at_runtime_freestanding_and_exits_zero`
+    // — the FS5-Arena headline gate (`stdlib.md` §8, plan.md §3 row 8): the FIRST
+    // runtime String construction in a freestanding binary — `"Hi, " + "ck"`
+    // allocates through the CkLang `Arena.ck` (the pass retargets the concat's
+    // allocation to `Call(Arena::alloc)`; the entry installs the arena first);
+    // prints `Hi, ck`, exit 0, empty NEEDED/`nm -u`, no `ck_rt` symbols.
+    "freestanding_concat",
+    // `arena_oom_run::arena_exhaustion_raises_and_crashes_with_the_oom_report` —
+    // the FS5-Arena OOM gate: doubling a runtime String past the fixed
+    // 65536-byte region fires `Arena.ck`'s REAL `Panic::raise(OutOfMemory…)`;
+    // untrapped, it propagates to the freestanding entry boundary — stderr
+    // carries `OutOfMemory::Exhausted: <hint>`, exit 101, no stdout.
+    "arena_oom",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
