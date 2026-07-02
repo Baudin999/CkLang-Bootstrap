@@ -11,7 +11,9 @@ use ck_span::{BytePos, FileId, Span};
 use ck_types::{ConstValue, Primitive, Ty, TypeLayout, UnboundedReason};
 
 use super::frame_alloc_footprint;
-use crate::floor_ir::{BinOp, Body, BodyBuilder, ExprId, ExprKind, FieldInit, Lit};
+use crate::floor_ir::{
+    BinOp, Body, BodyBuilder, ConstVal, ExprId, ExprKind, FieldInit, Terminator,
+};
 
 // ---- fake type-layout (mirrors the ck_types arena_size test style) --------
 
@@ -92,22 +94,23 @@ fn list_ty(elem: Ty, n: u64) -> Ty {
 
 // ---- body builders --------------------------------------------------------
 
-/// A body whose root block holds one node of `kind`, with `ty` recorded for it
-/// (when `Some`). Returns the finished body.
+/// A body whose entry block returns one node of `kind`, with `ty` recorded for
+/// it (when `Some`). Returns the finished body. (The footprint walk iterates
+/// the expression arena — the block structure only has to be well-formed.)
 fn body_with(kind: ExprKind, ty: Option<Ty>) -> Body {
-    let mut b = BodyBuilder::new();
+    let mut b = BodyBuilder::new(span());
     let node = b.alloc(kind, span());
     if let Some(ty) = ty {
         b.record_type(node, ty);
     }
-    let block = b.alloc(
-        ExprKind::Block {
-            stmts: vec![],
-            tail: Some(node),
-        },
-        span(),
-    );
-    b.finish(block)
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(node)));
+    b.finish()
+}
+
+/// A `String`-literal constant node (decoded bytes on the node since LC2).
+fn str_const() -> ExprKind {
+    ExprKind::Const(ConstVal::Str("s".into()))
 }
 
 /// An empty record-construction node (`R {}` shape — no field inits needed to
@@ -202,19 +205,14 @@ fn list_alloc_of_int_n0_is_handle_only() {
 fn string_concat_reports_handle_and_unbounded_content() {
     // A fn with a `String` `+` → the 16-byte handle counted, content unbounded.
     let layout = FakeLayout::new();
-    let mut b = BodyBuilder::new();
-    let l = b.alloc(ExprKind::Lit(Lit::Str), span());
-    let r = b.alloc(ExprKind::Lit(Lit::Str), span());
+    let mut b = BodyBuilder::new(span());
+    let l = b.alloc(str_const(), span());
+    let r = b.alloc(str_const(), span());
     let add = b.alloc(add_node(l, r), span());
     b.record_type(add, Ty::String);
-    let block = b.alloc(
-        ExprKind::Block {
-            stmts: vec![],
-            tail: Some(add),
-        },
-        span(),
-    );
-    let body = b.finish(block);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(add)));
+    let body = b.finish();
     let f = frame_alloc_footprint(&body, &layout);
     assert_eq!(f.bounded_bytes, 16, "the fresh (ptr, len) handle");
     assert_eq!(f.unbounded.len(), 1);
@@ -226,12 +224,14 @@ fn string_concat_reports_handle_and_unbounded_content() {
 fn empty_string_concat_is_fully_bounded() {
     // A `+` typed `EmptyString` (statically empty) allocates a fixed handle only.
     let layout = FakeLayout::new();
-    let mut b = BodyBuilder::new();
-    let l = b.alloc(ExprKind::Lit(Lit::Str), span());
-    let r = b.alloc(ExprKind::Lit(Lit::Str), span());
+    let mut b = BodyBuilder::new(span());
+    let l = b.alloc(str_const(), span());
+    let r = b.alloc(str_const(), span());
     let add = b.alloc(add_node(l, r), span());
     b.record_type(add, Ty::EmptyString);
-    let body = b.finish(add);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(add)));
+    let body = b.finish();
     let f = frame_alloc_footprint(&body, &layout);
     assert_eq!(f.bounded_bytes, 16);
     assert!(f.is_bounded());
@@ -239,14 +239,18 @@ fn empty_string_concat_is_fully_bounded() {
 
 #[test]
 fn int_add_is_not_an_allocation() {
-    // A `+` typed `Int` is an `iadd`, not an arena allocation → 0 bytes.
+    // A `+` typed `Int` is an `iadd`, not an arena allocation → 0 bytes. (The
+    // pass folds a typed-Int `+` to the primitive `IntOp`, but the transitional
+    // `BinaryOp` arm must stay honest for a typed non-String `+` too.)
     let layout = FakeLayout::new();
-    let mut b = BodyBuilder::new();
-    let l = b.alloc(ExprKind::Lit(Lit::Int), span());
-    let r = b.alloc(ExprKind::Lit(Lit::Int), span());
+    let mut b = BodyBuilder::new(span());
+    let l = b.alloc(ExprKind::Const(ConstVal::Int(2)), span());
+    let r = b.alloc(ExprKind::Const(ConstVal::Int(3)), span());
     let add = b.alloc(add_node(l, r), span());
     b.record_type(add, int());
-    let body = b.finish(add);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(add)));
+    let body = b.finish();
     let f = frame_alloc_footprint(&body, &layout);
     assert_eq!(f.bounded_bytes, 0);
     assert!(f.is_bounded());
@@ -256,18 +260,9 @@ fn int_add_is_not_an_allocation() {
 
 #[test]
 fn a_fn_allocating_nothing_is_zero() {
-    // Just a literal and a param-ref: no arena allocation.
+    // Just a literal constant: no arena allocation.
     let layout = FakeLayout::new();
-    let mut b = BodyBuilder::new();
-    let lit = b.alloc(ExprKind::Lit(Lit::Str), span());
-    let block = b.alloc(
-        ExprKind::Block {
-            stmts: vec![],
-            tail: Some(lit),
-        },
-        span(),
-    );
-    let body = b.finish(block);
+    let body = body_with(str_const(), None);
     let f = frame_alloc_footprint(&body, &layout);
     assert_eq!(f.bounded_bytes, 0);
     assert!(f.is_bounded());
@@ -277,7 +272,7 @@ fn a_fn_allocating_nothing_is_zero() {
 fn string_literal_does_not_allocate() {
     // A bare `String` literal lives in .rodata, never the arena → 0 bytes.
     let layout = FakeLayout::new();
-    let body = body_with(ExprKind::Lit(Lit::Str), Some(Ty::String));
+    let body = body_with(str_const(), Some(Ty::String));
     assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 0);
 }
 
@@ -287,22 +282,21 @@ fn string_literal_does_not_allocate() {
 fn multiple_allocations_sum_in_one_frame() {
     // A record (16) + a list<Int,2> (8 + 16) in the same body → 40.
     let layout = FakeLayout::new().record(1, &[("x", int()), ("y", int())]);
-    let mut b = BodyBuilder::new();
+    let mut b = BodyBuilder::new(span());
     let rec = b.alloc(record_node(), span());
     b.record_type(rec, nom(1, vec![]));
     let lst = b.alloc(list_node(), span());
     b.record_type(lst, list_ty(int(), 2));
-    let block = b.alloc(
-        ExprKind::Block {
-            stmts: vec![crate::floor_ir::Stmt {
-                kind: crate::floor_ir::StmtKind::Expr(rec),
-                span: span(),
-            }],
-            tail: Some(lst),
+    let entry = b.entry();
+    b.push_stmt(
+        entry,
+        crate::floor_ir::Stmt {
+            kind: crate::floor_ir::StmtKind::Expr(rec),
+            span: span(),
         },
-        span(),
     );
-    let body = b.finish(block);
+    b.terminate(entry, Terminator::Return(Some(lst)));
+    let body = b.finish();
     assert_eq!(
         frame_alloc_footprint(&body, &layout).bounded_bytes,
         16 + 8 + 2 * 8
@@ -314,11 +308,13 @@ fn nested_record_field_value_is_not_double_counted() {
     // A record whose field init is itself a value expr: only the record node is
     // an allocation; the child value node (a literal) is not.
     let layout = FakeLayout::new().record(1, &[("x", int())]);
-    let mut b = BodyBuilder::new();
-    let lit = b.alloc(ExprKind::Lit(Lit::Int), span());
+    let mut b = BodyBuilder::new(span());
+    let lit = b.alloc(ExprKind::Const(ConstVal::Int(1)), span());
     let rec = b.alloc(record_node_with_field(lit), span());
     b.record_type(rec, nom(1, vec![]));
-    let body = b.finish(rec);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(rec)));
+    let body = b.finish();
     assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 8);
 }
 
@@ -345,14 +341,16 @@ fn untyped_list_alloc_is_reported_unbounded() {
 
 #[test]
 fn untyped_concat_is_reported_unbounded() {
-    // The greeter shape on the run path: a `+` with no recorded type is a
-    // candidate String concat → honestly unbounded, never a fabricated number.
+    // The mock-sliver shape: a `+` with no recorded type is a candidate String
+    // concat → honestly unbounded, never a fabricated number.
     let layout = FakeLayout::new();
-    let mut b = BodyBuilder::new();
-    let l = b.alloc(ExprKind::Lit(Lit::Str), span());
+    let mut b = BodyBuilder::new(span());
+    let l = b.alloc(str_const(), span());
     let r = b.alloc(ExprKind::Ref(dummy_local()), span());
     let add = b.alloc(add_node(l, r), span());
-    let body = b.finish(add);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(add)));
+    let body = b.finish();
     let f = frame_alloc_footprint(&body, &layout);
     assert_eq!(f.bounded_bytes, 0);
     assert_eq!(f.unbounded.len(), 1);

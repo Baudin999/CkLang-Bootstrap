@@ -409,7 +409,14 @@ const MAX_FILE_LOC: usize = 809;
 /// at their worst-case file at the split — `ck_lower/src/floor_ir.rs` at 424,
 /// `ck_codegen/src/mock_state.rs` at 694. Tighten a row when refactoring
 /// shrinks that crate's worst file.
-const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 694), ("ck_lower", 424)];
+/// LC2 Floor-core scalar spine (2026-07-02): the pass GREW the desugaring it
+/// took from codegen — `ck_lower` widened 424 → 609 (worst: `lower.rs`, the
+/// literal-folding / operator-selection / block-flattening walk; the match
+/// decision tree already split to `lower/match_lower.rs`). `ck_codegen`
+/// ratcheted DOWN 694 → 677 (worst: `lib.rs`, the mechanical CFG walker;
+/// `match_expr.rs` deleted, `mock_state.rs` split its layout tier to
+/// `mock_layout.rs`).
+const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 677), ("ck_lower", 609)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.
@@ -419,7 +426,9 @@ const MAX_FN_LOC: usize = 80;
 /// [`CRATE_FILE_LOC_CAPS`]. LC0 crate split (2026-07-02): each side ratchets at
 /// its worst-case function at the split — `ck_lower::lower::lower_expr` at 76,
 /// `ck_codegen::emit_fn_main_object` at 75.
-const CRATE_FN_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 75), ("ck_lower", 76)];
+/// LC2 (2026-07-02): both tightened to the new measured worsts — 73/73
+/// (`ck_lower::lower::lower_expr`, `ck_codegen::record::emit_scalar_value`).
+const CRATE_FN_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 73), ("ck_lower", 73)];
 
 /// The file-LoC cap for `crate_name`: its [`CRATE_FILE_LOC_CAPS`] row, else the
 /// global [`MAX_FILE_LOC`].

@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use ck_hir::{FnId, OpId, TypeId};
 use ck_span::Span;
 
-use super::mock_state::ScalarKind;
+use super::mock_layout::ScalarKind;
 
 /// The driver-built half of the call-lowering seam: which resolved [`FnId`]s are
 /// floor intrinsics, and the fully-qualified `(module, op)` name of each.
@@ -180,47 +180,6 @@ impl MemTypes {
     #[must_use]
     pub(super) fn lookup(&self, span: Span) -> Option<ScalarKind> {
         self.by_call.get(&span).copied()
-    }
-}
-
-/// The driver-settled **match-arm variant tag** map (R2d): each bare-variant
-/// match-arm head pattern (`Color::Red -> …`) keyed by its **pattern span** to
-/// the P2.3 integer tag of the variant it names. A bare variant value IS its tag
-/// (one word, no header), so a variant arm dispatches by `icmp eq scrutinee_tag,
-/// <arm tag>` — the same shape a literal arm uses, only the constant comes from
-/// here instead of the pattern's source text.
-///
-/// The head `TypeId` is **not** in the HIR (a variant pattern carries only its
-/// subpatterns — the head path is read off the CST at check time), and `ck_lower`
-/// must not depend on `ck_resolve` / `ck_types`, so — like [`VariantTags`] /
-/// [`MemTypes`] — the driver reads each arm's head off the CST
-/// ([`ck_types::read_variant_pattern_head`]), folds it through [`VariantTags`] to
-/// the tag, and hands this span→tag map down; codegen only reads it. Keyed by
-/// `Span` (globally unique in the closure) because a Floor IR `ExprId` is scoped
-/// to one body and this map spans `main` + its user fns.
-#[derive(Debug, Default, Clone)]
-pub struct MatchArmTags {
-    by_arm: HashMap<Span, i64>,
-}
-
-impl MatchArmTags {
-    /// An empty map.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Record that the bare-variant arm pattern at `span` names a variant of
-    /// integer tag `tag`.
-    pub fn insert(&mut self, span: Span, tag: i64) {
-        self.by_arm.insert(span, tag);
-    }
-
-    /// The tag of the bare-variant arm pattern at `span`, if the driver resolved
-    /// one.
-    #[must_use]
-    pub(super) fn lookup(&self, span: Span) -> Option<i64> {
-        self.by_arm.get(&span).copied()
     }
 }
 

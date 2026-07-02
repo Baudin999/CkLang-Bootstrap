@@ -10,12 +10,10 @@
 //! to either the freestanding or the libc entry emit. Only the entry wrapper
 //! (`ck_entry` vs `main`) and the link differ.
 
-use std::collections::HashMap;
-
-use ck_codegen::{MatchArmTags, MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
-use ck_hir::{FnId, Interner, ItemRef, ModuleScope, TypeId};
+use ck_codegen::{MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
+use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::floor_ir::{self, ArmPattern, ExprKind};
+use ck_lower::floor_ir::{self, ExprKind};
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
 use ck_types::{Primitive, Ty};
 
@@ -23,9 +21,10 @@ use crate::config::EnvConfig;
 use crate::link::LinkMode;
 use crate::user_fns::LoweredUserFn;
 
+use super::maps::build_match_arm_tags;
 use super::{
-    ClosureAnalysis, CompileError, Tables, build_variant_tags, find_fn_main, resolve_dispatch,
-    typecheck, user_fn_refs,
+    ClosureAnalysis, CompileError, Tables, build_variant_tags, find_fn_main, lowering_failed,
+    resolve_dispatch, typecheck, user_fn_refs,
 };
 
 /// Try to emit `f`'s `fn main` (if it declares one) as the run entry. `Ok(None)`
@@ -75,7 +74,7 @@ pub(super) fn try_emit_fn_main<'a>(
     // body `Sys::write(1, msg)`) as a user fn — cross-module, over the syscall
     // leaf. Empty on the libc/`stdlib_old` path (its providers are still
     // `= intrinsic`, routed straight to their `ck_rt` symbol).
-    let provider_fns = lower_dispatched_providers(&dispatch, loaded, analysis, tables, interner);
+    let provider_fns = lower_dispatched_providers(&dispatch, loaded, analysis, tables, interner)?;
 
     let mut all_user_fns = user_fn_refs(&main_user_fns);
     all_user_fns.extend(user_fn_refs(&provider_fns));
@@ -87,74 +86,22 @@ pub(super) fn try_emit_fn_main<'a>(
     // FS4: settle each `Memory::{load,store,handle_at,size_of}::<T>` call's `T`
     // (the turbofish) into the codegen width map — over `main`'s body and every
     // same-module user fn it reaches (`roundtrip`). The turbofish is read off the
-    // module CST (`f.tree`) at each Memory call's callee span.
+    // module CST (`f.tree`) at each Memory call's callee span. (The R2d match-arm
+    // tag map moved into the lowering pass at LC2 — built pre-lowering per body,
+    // see `resolve_fn_main` / `collect_user_fns`.)
     let mem_bodies: Vec<&floor_ir::Body> = std::iter::once(&floor)
         .chain(main_user_fns.iter().map(|u| &u.body))
         .collect();
     let mem_types = build_mem_types(&f.tree, &f.src, scope, &mem_bodies, interner);
 
-    // R2d: settle each bare-variant match-arm head to its P2.3 tag, over the same
-    // body set (`main` + its same-module user fns). The head path (`Color::Red`)
-    // is read off the module CST at each arm pattern's span, resolved to a variant
-    // `TypeId`, and folded through the variant-tag map — `ck_lower` cannot resolve
-    // the head itself (`ck_lower ↛ ck_resolve`).
-    let match_arm_tags = build_match_arm_tags(&f.tree, &f.src, scope, &mem_bodies, interner);
-
     emit_by_link_mode(
         &floor,
         &f.src,
         analysis,
-        (
-            &dispatch,
-            &all_user_fns,
-            &variants,
-            &mem_types,
-            &match_arm_tags,
-        ),
+        (&dispatch, &all_user_fns, &variants, &mem_types),
         main_returns_int,
     )
     .map(Some)
-}
-
-/// Build the R2d **match-arm variant tag** map ([`MatchArmTags`]) over `bodies`
-/// (the entry `main` plus its same-module user fns): for every bare-variant
-/// match-arm pattern ([`ArmPattern::Variant`]), read + resolve its head path off
-/// the module CST at the pattern's span to the variant's own [`TypeId`]
-/// ([`ck_types::read_variant_pattern_head`]), fold that through the P2.3
-/// variant→tag map, and record the tag keyed by the pattern span. A payload
-/// variant never reaches here (lowering already dropped such a match to
-/// `Unsupported`); a head that does not resolve to a known tag contributes
-/// nothing (codegen then honestly `Unsupported`-rejects that arm). `ck_lower`
-/// stays free of `ck_types`: the driver resolves the head here and hands the tags
-/// down, mirroring [`build_mem_types`] / [`super::build_variant_tags`].
-fn build_match_arm_tags(
-    tree: &ck_syntax::SyntaxNode,
-    src: &str,
-    scope: &ModuleScope,
-    bodies: &[&floor_ir::Body],
-    interner: &mut Interner,
-) -> MatchArmTags {
-    let tag_of: HashMap<TypeId, i64> = interner.variant_tags().collect();
-    let mut arm_tags = MatchArmTags::new();
-    for body in bodies {
-        for expr in body.iter() {
-            let ExprKind::Match { arms, .. } = &expr.kind else {
-                continue;
-            };
-            for arm in arms {
-                let ArmPattern::Variant { span } = &arm.pattern else {
-                    continue;
-                };
-                if let Some(vid) =
-                    ck_types::read_variant_pattern_head(tree, *span, src, scope, interner)
-                    && let Some(&tag) = tag_of.get(&vid)
-                {
-                    arm_tags.insert(*span, tag);
-                }
-            }
-        }
-    }
-    arm_tags
 }
 
 /// Whether `main` is declared `-> Int` (FS4): its body's computed value becomes
@@ -279,8 +226,18 @@ fn resolve_fn_main<'a>(
         interner,
     );
     let local_names = super::local_binder_names(resolved_body);
-    let floor =
-        ck_lower::lower_body_with(&hir, &types, ck_lower::ListMethods::default(), &local_names);
+    // LC2: the pass consumes the bare-variant match-arm tag map (built from the
+    // HIR before lowering) to fold each variant arm into a tag compare.
+    let match_tags = build_match_arm_tags(&f.tree, &f.src, scope, &hir, interner);
+    let floor = ck_lower::lower_body_with(
+        &hir,
+        &types,
+        &f.src,
+        ck_lower::ListMethods::default(),
+        &local_names,
+        &match_tags,
+    )
+    .map_err(|e| lowering_failed(&e))?;
     Ok(Some((scope, resolved, floor)))
 }
 
@@ -293,16 +250,10 @@ fn emit_by_link_mode(
     floor: &floor_ir::Body,
     src: &str,
     analysis: &ClosureAnalysis,
-    parts: (
-        &OpDispatch,
-        &[UserFn<'_>],
-        &VariantTags,
-        &MemTypes,
-        &MatchArmTags,
-    ),
+    parts: (&OpDispatch, &[UserFn<'_>], &VariantTags, &MemTypes),
     main_returns_int: bool,
 ) -> Result<(Vec<u8>, LinkMode), CompileError> {
-    let (dispatch, user_fns, variants, mem_types, match_arm_tags) = parts;
+    let (dispatch, user_fns, variants, mem_types) = parts;
     if ck_codegen::fn_main_is_freestanding(floor, user_fns, dispatch, &analysis.intrinsics) {
         let bytes = ck_codegen::emit_fn_main_object_freestanding(
             floor,
@@ -313,7 +264,6 @@ fn emit_by_link_mode(
             analysis.asserts,
             variants,
             mem_types,
-            match_arm_tags,
             main_returns_int,
         )
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))?;
@@ -328,7 +278,6 @@ fn emit_by_link_mode(
         analysis.asserts,
         variants,
         mem_types,
-        match_arm_tags,
     )
     .map(|bytes| (bytes, LinkMode::LibcFloor))
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
@@ -351,7 +300,7 @@ fn lower_dispatched_providers<'a>(
     analysis: &ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
-) -> Vec<LoweredUserFn<'a>> {
+) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let mut targets: std::collections::HashSet<FnId> = dispatch
         .provider_fns()
         .into_iter()
@@ -370,13 +319,13 @@ fn lower_dispatched_providers<'a>(
                 tables,
                 interner,
                 (&mut done, &mut next, &mut out),
-            );
+            )?;
         }
         // Only carry forward callees not yet lowered; targets never found in any
         // module (a cross-dependency gap) drop out — guaranteeing termination.
         targets = next.into_iter().filter(|t| !done.contains(t)).collect();
     }
-    out
+    Ok(out)
 }
 
 /// Lower the subset of `targets` declared in one closure module `f`: resolve the
@@ -398,16 +347,16 @@ fn lower_module_targets<'a>(
         &mut std::collections::HashSet<FnId>,
         &mut Vec<LoweredUserFn<'a>>,
     ),
-) {
+) -> Result<(), CompileError> {
     let (done, next, out) = acc;
     let Some(module_id) = f
         .module_name()
         .and_then(|m| analysis.linked.modules.module(interner.intern(m)))
     else {
-        return;
+        return Ok(());
     };
     let Some(scope) = analysis.linked.modules.scope(module_id) else {
-        return;
+        return Ok(());
     };
     let decls = crate::user_fns::fn_decls_by_id(&f.tree, &f.src, scope, interner);
     let here: Vec<FnId> = targets
@@ -416,7 +365,7 @@ fn lower_module_targets<'a>(
         .filter(|t| decls.contains_key(t))
         .collect();
     if here.is_empty() {
-        return;
+        return Ok(());
     }
     let resolved = resolve_module_bodies(
         &f.tree,
@@ -444,7 +393,8 @@ fn lower_module_targets<'a>(
             tables,
             scope,
             interner,
-        ) else {
+        )?
+        else {
             continue;
         };
         for c in crate::user_fns::user_callees(&lowered.body, &analysis.intrinsics) {
@@ -454,13 +404,16 @@ fn lower_module_targets<'a>(
         }
         out.push(lowered);
     }
+    Ok(())
 }
 
 /// Lower one dispatched provider fn's body to an owned [`LoweredUserFn`] —
 /// **typed** (LC1: its `TypeckResults` re-checked against the project-global
 /// `tables` for this exact HIR body; a stdlib body's diagnostics reconcile
 /// against the stdlib's own `trap.md`, so the re-check surfaces nothing new).
-/// `None` for a bodiless decl (already diagnosed upstream).
+/// `Ok(None)` for a bodiless decl (already diagnosed upstream). Providers
+/// lower with an empty match-arm tag map, as before LC2 (a stdlib provider
+/// body has no bare-variant `match` yet — one would fail honestly).
 fn lower_provider_fn<'a>(
     f: &'a LoadedFile,
     fn_decl: ck_syntax::FnDecl<'_>,
@@ -469,8 +422,10 @@ fn lower_provider_fn<'a>(
     tables: &Tables,
     scope: &ModuleScope,
     interner: &mut Interner,
-) -> Option<LoweredUserFn<'a>> {
-    let body_node = fn_decl.body()?;
+) -> Result<Option<LoweredUserFn<'a>>, CompileError> {
+    let Some(body_node) = fn_decl.body() else {
+        return Ok(None);
+    };
     let sig = tables.signatures.fn_signature(fn_id);
     let params = sig.map(|s| s.params.clone()).unwrap_or_default();
     let ret = sig.map_or(Ty::Unit, |s| s.ret.clone());
@@ -485,13 +440,13 @@ fn lower_provider_fn<'a>(
         scope,
         interner,
     );
-    let body = ck_lower::lower_body(&hir, &types);
-    Some(LoweredUserFn {
+    let body = ck_lower::lower_body(&hir, &types, &f.src).map_err(|e| lowering_failed(&e))?;
+    Ok(Some(LoweredUserFn {
         fn_id,
         body,
         params,
         ret,
         src: &f.src,
         param_base: 0,
-    })
+    }))
 }

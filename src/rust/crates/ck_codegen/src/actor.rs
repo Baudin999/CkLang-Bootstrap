@@ -25,8 +25,8 @@ use ck_hir::FnId;
 use ck_lower::floor_ir;
 
 use super::{
-    AssertOps, CodegenError, EMPTY_MATCH_ARM_TAGS, EMPTY_MEM_TYPES, IntrinsicTargets, LocalSlots,
-    OpDispatch, UnitMainBody, UserFn, VariantTags, emit_effect, host_isa, mock_state, user_fn,
+    AssertOps, CodegenError, EMPTY_MEM_TYPES, IntrinsicTargets, LocalSlots, OpDispatch, ReturnMode,
+    UnitMainBody, UserFn, VariantTags, host_isa, mock_state, user_fn,
 };
 
 /// The floor symbol an *actor* binary's `main` calls to boot the supervisor and
@@ -172,7 +172,6 @@ fn emit_actor_behavior(
             b.asserts,
             b.variants,
             &EMPTY_MEM_TYPES,
-            &EMPTY_MATCH_ARM_TAGS,
         ),
         &HashMap::new(),
     )?;
@@ -214,7 +213,6 @@ pub(super) fn emit_behavior_fn(
         asserts: behavior.asserts,
         variants: behavior.variants,
         mem_types: &EMPTY_MEM_TYPES,
-        match_arm_tags: &EMPTY_MATCH_ARM_TAGS,
         pointer,
         mock: &cx,
     };
@@ -243,8 +241,7 @@ pub(super) fn emit_behavior_fn(
                 fb.ins().call(seed_ref, &[]);
             }
         }
-        emit_effect(&mut fb, module, &inputs, &mut locals, inputs.body.root())?;
-        fb.ins().return_(&[]);
+        super::emit_cfg_body(&mut fb, module, &inputs, &mut locals, ReturnMode::UnitVoid)?;
         fb.finalize();
     }
     module

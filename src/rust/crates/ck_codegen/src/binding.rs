@@ -22,7 +22,9 @@ use cranelift_object::ObjectModule;
 use ck_hir::LocalId;
 use ck_span::Span;
 
-use ck_lower::floor_ir::{BinOp, ExprId, ExprKind, FieldBind, LetBinding, Lit, Resolution};
+use ck_lower::floor_ir::{
+    BinOp, ConstVal, ExprId, ExprKind, FieldBind, IntBinOp, LetBinding, Resolution,
+};
 
 use super::concat::emit_arg;
 use super::{CodegenError, LocalSlots, UnitMainBody, list, record};
@@ -160,7 +162,7 @@ fn emit_let_rest(
 /// type side-table is empty here (`fn_main` lowers with no `TypeckResults`).
 fn let_binds_string(inputs: &UnitMainBody<'_>, locals: &LocalSlots, id: ExprId) -> bool {
     match &inputs.body.expr(id).kind {
-        ExprKind::Lit(Lit::Str) => true,
+        ExprKind::Const(ConstVal::Str(_)) => true,
         ExprKind::Ref(Resolution::Local(local)) => {
             locals.get(local).map(Vec::len) == Some(STRING_WORDS)
         }
@@ -201,5 +203,28 @@ pub(super) fn apply_int_binop(
         BinOp::Le => Ok(fb.ins().icmp(IntCC::SignedLessThanOrEqual, l, r)),
         BinOp::Ge => Ok(fb.ins().icmp(IntCC::SignedGreaterThanOrEqual, l, r)),
         _ => Err(CodegenError::Unsupported(span)),
+    }
+}
+
+/// Apply one **primitive** integer operator ([`IntBinOp`], LC2) to its
+/// already-emitted operand values — the mechanical 1:1 map onto Cranelift ops.
+/// Total: the pass only folds an operator to `IntOp` when this map covers it,
+/// so there is no error path (unlike the transitional [`apply_int_binop`]).
+pub(super) fn apply_scalar_op(
+    fb: &mut FunctionBuilder,
+    op: IntBinOp,
+    operands: (Value, Value),
+) -> Value {
+    let (l, r) = operands;
+    match op {
+        IntBinOp::Add => fb.ins().iadd(l, r),
+        IntBinOp::Sub => fb.ins().isub(l, r),
+        IntBinOp::Mul => fb.ins().imul(l, r),
+        IntBinOp::Eq => fb.ins().icmp(IntCC::Equal, l, r),
+        IntBinOp::Ne => fb.ins().icmp(IntCC::NotEqual, l, r),
+        IntBinOp::Lt => fb.ins().icmp(IntCC::SignedLessThan, l, r),
+        IntBinOp::Gt => fb.ins().icmp(IntCC::SignedGreaterThan, l, r),
+        IntBinOp::Le => fb.ins().icmp(IntCC::SignedLessThanOrEqual, l, r),
+        IntBinOp::Ge => fb.ins().icmp(IntCC::SignedGreaterThanOrEqual, l, r),
     }
 }

@@ -23,10 +23,10 @@ use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
 
-use ck_lower::floor_ir::{BinOp, ExprId, ExprKind, Lit, Resolution};
+use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, Resolution};
 
-use super::strings::emit_string;
-use super::{CodegenError, UnitMainBody, read_int};
+use super::strings::{emit_bytes, emit_const};
+use super::{CodegenError, UnitMainBody};
 
 /// The floor's interim host-allocator leaf (`ck_rt::entry::ck_rt_alloc`), imported
 /// and resolved against `libck_rt.a` at link time. `*mut u8 ck_rt_alloc(usize)`.
@@ -59,17 +59,13 @@ pub(crate) fn emit_arg(
 ) -> Result<(), CodegenError> {
     let node = inputs.body.expr(id);
     match &node.kind {
-        ExprKind::Lit(Lit::Str) => {
-            let (ptr, len) = emit_string(fb, module, inputs.src, node.span, inputs.pointer)?;
-            out.push(ptr);
-            out.push(len);
-            Ok(())
-        }
-        ExprKind::Lit(Lit::Int) => {
-            out.push(
-                fb.ins()
-                    .iconst(types::I64, read_int(inputs.src, node.span)?),
-            );
+        // A folded constant (LC2): an `Int` one word, a `String` its
+        // `(ptr, len)` pair — the value is on the node, never span-read.
+        ExprKind::Const(c) => emit_const(fb, module, c, inputs.pointer, out),
+        // A primitive scalar op (LC2) yields one word.
+        ExprKind::IntOp { .. } => {
+            let value = super::record::emit_scalar_value(fb, module, inputs, locals, id)?;
+            out.push(value);
             Ok(())
         }
         ExprKind::Ref(Resolution::Local(local_id)) => {
@@ -159,8 +155,8 @@ fn emit_string_expr(
     id: ExprId,
 ) -> Result<(Value, Value), CodegenError> {
     let node = inputs.body.expr(id);
-    if let ExprKind::Lit(Lit::Str) = &node.kind {
-        return emit_string(fb, module, inputs.src, node.span, inputs.pointer);
+    if let ExprKind::Const(ConstVal::Str(s)) = &node.kind {
+        return emit_bytes(fb, module, s.as_bytes(), inputs.pointer);
     }
     if let ExprKind::Ref(Resolution::Local(local_id)) = &node.kind {
         let values = locals

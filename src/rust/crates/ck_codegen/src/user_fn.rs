@@ -31,21 +31,21 @@ use ck_types::{Primitive, Ty};
 use ck_lower::floor_ir::{self, ExprId};
 
 use super::{
-    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MatchArmTags, MemTypes, MockStateCx,
-    OpDispatch, UnitMainBody, VariantTags,
+    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
+    ReturnMode, UnitMainBody, VariantTags,
 };
 
-/// The six compile-time resolution maps every user-fn body lowers through — the
-/// intrinsic targets, interface dispatch, ambient `Assert::*` ops, variant tags,
-/// the FS4 `Memory` turbofish type-width map, and the R2d match-arm variant tag
-/// map — bundled so the emit signatures stay under the argument-count lint.
+/// The five compile-time resolution maps every user-fn body lowers through —
+/// the intrinsic targets, interface dispatch, ambient `Assert::*` ops, variant
+/// tags, and the FS4 `Memory` turbofish type-width map — bundled so the emit
+/// signatures stay under the argument-count lint. (The R2d match-arm tag map
+/// moved into the lowering pass at LC2.)
 type BodyMaps<'a> = (
     &'a IntrinsicTargets,
     &'a OpDispatch,
     AssertOps,
     &'a VariantTags,
     &'a MemTypes,
-    &'a MatchArmTags,
 );
 
 /// One user-defined `fn` the driver discovered as a (transitive) callee of the
@@ -187,7 +187,7 @@ fn emit_user_fn_body(
     maps: BodyMaps<'_>,
     mock: &MockStateCx,
 ) -> Result<(), CodegenError> {
-    let (intrinsics, dispatch, asserts, variants, mem_types, match_arm_tags) = maps;
+    let (intrinsics, dispatch, asserts, variants, mem_types) = maps;
     let sig = user_fn_signature(module, pointer, uf)?;
     let func_id = user_fns[&uf.fn_id];
     let mut ctx = module.make_context();
@@ -209,21 +209,18 @@ fn emit_user_fn_body(
             asserts,
             variants,
             mem_types,
-            match_arm_tags,
             pointer,
             mock,
         };
-        // A value-returning fn (FS4, `roundtrip -> Int`) runs its block for effect
-        // then returns the tail value; a `Unit` fn runs for effect and returns
-        // void (the pre-FS4 frame). One uniform predicate on the return type.
-        if matches!(uf.ret, Ty::Unit) {
-            super::emit_effect(&mut fb, module, &inputs, &mut locals, uf.body.root())?;
-            fb.ins().return_(&[]);
+        // A value-returning fn (FS4, `roundtrip -> Int`) returns its body's tail
+        // value; a `Unit` fn runs its tail for effect and returns void. One
+        // uniform predicate on the return type, applied at each `Return`.
+        let mode = if matches!(uf.ret, Ty::Unit) {
+            ReturnMode::UnitVoid
         } else {
-            let value =
-                super::emit_block_value(&mut fb, module, &inputs, &mut locals, uf.body.root())?;
-            fb.ins().return_(&[value]);
-        }
+            ReturnMode::ValueWord
+        };
+        super::emit_cfg_body(&mut fb, module, &inputs, &mut locals, mode)?;
         fb.finalize();
     }
     module

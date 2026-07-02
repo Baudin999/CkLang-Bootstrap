@@ -20,7 +20,7 @@ use ck_codegen::{ActorBehavior, AssertOps, IntrinsicTargets, OpDispatch, UserFn}
 use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
-use ck_lower::floor_ir::{self, ExprKind};
+use ck_lower::floor_ir;
 use ck_resolve::{
     FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderTable,
     ResolvedBody, ResolvedModule, collect_project_effects, collect_project_providers, link_project,
@@ -39,7 +39,7 @@ use ck_types::{
 };
 
 mod fn_main;
-mod maps;
+pub(crate) mod maps;
 mod mem;
 mod mock;
 mod recursion;
@@ -74,6 +74,13 @@ impl std::fmt::Display for CompileError {
 }
 
 impl std::error::Error for CompileError {}
+
+/// Wrap a pass-level lowering failure ([`ck_lower::LowerError`], LC2 — e.g. a
+/// payload-`match` the pass cannot desugar until LC5) as a compile error, the
+/// same user-visible surface a codegen failure takes.
+pub(crate) fn lowering_failed(e: &ck_lower::LowerError) -> CompileError {
+    CompileError::Codegen(format!("ckc: lowering failed: {e}"))
+}
 
 pub use crate::link::LinkMode;
 
@@ -375,8 +382,8 @@ fn emit_actor_entry(
     let hir = lower_body(body_node, resolved_body, src, interner);
     let types =
         typecheck::slot_body_types(&hir, body_node, resolved_body, tables, src, scope, interner);
-    let floor = ck_lower::lower_body(&hir, &types);
-    if is_empty_block(&floor) {
+    let floor = ck_lower::lower_body(&hir, &types, src).map_err(|e| lowering_failed(&e))?;
+    if floor.is_empty() {
         return emit_trivial_actor(name);
     }
     // S1: discover + lower the transitive user-fn callees the body reaches.
@@ -487,16 +494,6 @@ fn emit_single_file_actor(
 fn emit_trivial_actor(name: &str) -> Result<Vec<u8>, CompileError> {
     ck_codegen::emit_actor_object(name, None)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
-}
-
-/// Whether a lowered Floor IR body is an empty block (no statements, no tail) —
-/// the shape an empty `spawn {}` lowers to. Such a behavior runs nothing, so it
-/// stays the trivial null-pointer behavior rather than emitting an empty function.
-fn is_empty_block(floor: &floor_ir::Body) -> bool {
-    matches!(
-        &floor.expr(floor.root()).kind,
-        ExprKind::Block { stmts, tail } if stmts.is_empty() && tail.is_none()
-    )
 }
 
 /// Re-link the loaded closure, find the app's `fn main`, resolve + lower its
@@ -745,8 +742,8 @@ fn emit_main(
     if !typeck_diags.is_empty() {
         return Err(CompileError::FrontEnd(render_all(&typeck_diags, "main.ck")));
     }
-    let floor = ck_lower::lower_body(&body, &types);
-    ck_codegen::emit_object(&floor, src)
+    let floor = ck_lower::lower_body(&body, &types, src).map_err(|e| lowering_failed(&e))?;
+    ck_codegen::emit_object(&floor)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 

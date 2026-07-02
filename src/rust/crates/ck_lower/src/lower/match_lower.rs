@@ -1,0 +1,364 @@
+//! The scalar `match` → **decision tree** desugaring (LC2) — the pass-side
+//! replacement for the deleted `ck_codegen/src/match_expr.rs`.
+//!
+//! CkLang has no `if`: branching is `match` only, value position. The
+//! desugaring lays exactly the CFG the old codegen module built by hand, but
+//! as Floor IR the backend now walks mechanically:
+//!
+//! - The scrutinee is evaluated **once** into a synthetic local (a
+//!   [`StmtKind::Let`]); every pattern test and binder bind reads it back.
+//! - Each arm is tested in source order. A **literal** arm compares against
+//!   its folded [`ConstVal`] (`true`/`false` → an `i8` `Bool`, else a base-10
+//!   `Int`); a **bare-variant** arm (R2d) compares against its P2.3 tag from
+//!   the driver's [`super::MatchArmTags`]; a **wildcard** / **binder** arm
+//!   matches unconditionally (a binder binds the scrutinee's word first).
+//! - A **`when` guard** (R2d) gets a guard block between the pattern test and
+//!   the arm body: guard-false **falls through to the next arm's test block**,
+//!   never the merge — so a guarded catch-all does not end the chain (TY7
+//!   guarantees a later unguarded cover).
+//! - Every arm's value jumps to a shared **merge block** whose one block param
+//!   (a synthetic local) is the match's value.
+//! - A chain with no unguarded catch-all ends its impossible fallthrough with
+//!   [`Terminator::Trap`] (exhaustiveness is the front-end's guarantee — TY7 /
+//!   E0719; the trap only keeps the CFG well-formed).
+//!
+//! **Block-order invariant:** codegen materializes a block's params from the
+//! first jump into it and emits blocks in id order, so every predecessor of a
+//! block must have a smaller id. The desugaring creates blocks in exactly the
+//! order control reaches them (guard → arm body subtree → next test), and the
+//! merge block **last** — after every arm exit that jumps to it.
+//!
+//! **Out of frame** (an honest [`LowerError`], never a half-lowered node): a
+//! variant pattern *with* subpatterns (payload destructuring — LC5), a list /
+//! type-assert / `Rest` / parser-recovered pattern.
+
+use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
+use ck_span::Span;
+use ck_types::{Primitive, Ty};
+
+use crate::floor_ir::{
+    ConstVal, ExprId, ExprKind, IntBinOp, LetBinding, Stmt, StmtKind, Terminator,
+};
+
+use super::{LowerError, Lowering, read_int};
+
+/// How one in-frame arm selects the scrutinee — the reduction of the HIR
+/// pattern to what the decision tree tests.
+enum ArmTest {
+    /// Compare the scrutinee against an immediate (a literal's folded value or
+    /// a bare variant's tag).
+    Const(ConstVal),
+    /// Match unconditionally, binding nothing.
+    Wildcard,
+    /// Match unconditionally, binding the scrutinee's word into this local
+    /// (in scope for the arm's guard and body).
+    Binder(LocalId),
+}
+
+impl Lowering<'_> {
+    /// Desugar a value-position `match` into the decision tree described in
+    /// the module docs, returning a reference to the merge block's parameter —
+    /// the match's value. Splits `self.current`; on return the current block
+    /// is the merge block.
+    pub(super) fn lower_match(
+        &mut self,
+        hid: HirExprId,
+        scrutinee: HirExprId,
+        arms: &[hir::Arm],
+    ) -> Result<ExprId, LowerError> {
+        let match_span = self.hir.expr(hid).span;
+        // Reduce every pattern FIRST (the whole match is in or out of frame —
+        // nothing half-lowered).
+        let tests: Vec<ArmTest> = arms
+            .iter()
+            .map(|arm| self.arm_test(arm, match_span))
+            .collect::<Result<_, _>>()?;
+
+        // Evaluate the scrutinee once into a synthetic local; every test and
+        // binder reads it back (the first test block dominates the chain).
+        let scrut_span = self.hir.expr(scrutinee).span;
+        let scrut_ty = self.types.types.get(&scrutinee).cloned();
+        let scrut_value = self.lower_expr(scrutinee)?;
+        let scrut_local = self.fresh_local();
+        let block = self.current;
+        self.builder.push_stmt(
+            block,
+            Stmt {
+                kind: StmtKind::Let {
+                    binding: LetBinding::Simple(Some(scrut_local)),
+                    value: scrut_value,
+                },
+                span: scrut_span,
+            },
+        );
+
+        // Lay the chain, collecting each arm's exit `(block, value)`; the
+        // merge is created after every arm so its id is the highest.
+        let mut arm_exits: Vec<(crate::floor_ir::BlockId, ExprId)> = Vec::new();
+        let mut catch_all = false;
+        for (arm, test) in arms.iter().zip(tests) {
+            let scrut = (scrut_local, scrut_ty.as_ref());
+            if self.lower_arm(arm, &test, scrut, &mut arm_exits)? {
+                catch_all = true;
+                break;
+            }
+        }
+        // No unguarded catch-all: the front-end proved the closed set covered,
+        // so the residual test block is unreachable — trap keeps it well-formed.
+        if !catch_all {
+            let end = self.current;
+            self.builder.terminate(end, Terminator::Trap);
+        }
+
+        // The merge: one param (a synthetic local) carrying the match's value.
+        let merge = self.builder.create_block(match_span);
+        let result_local = self.fresh_local();
+        self.builder.add_param(merge, result_local);
+        for (block, value) in arm_exits {
+            self.builder.terminate(
+                block,
+                Terminator::Jump {
+                    block: merge,
+                    args: vec![value],
+                },
+            );
+        }
+        self.current = merge;
+        let result = self.builder.alloc(
+            ExprKind::Ref(hir::Resolution::Local(result_local)),
+            match_span,
+        );
+        self.record_type(result, hid);
+        Ok(result)
+    }
+
+    /// Lay one arm of the chain from the current (test) block. Returns `true`
+    /// when the arm is the terminal unguarded catch-all (the chain ends: no
+    /// reachable arm follows). On a non-terminal arm, leaves the current block
+    /// at the next arm's test block. Each arm's exit block + value is pushed
+    /// onto `arm_exits` for the caller to wire to the merge.
+    ///
+    /// `scrut` is the scrutinee's synthetic local + its checked type (for the
+    /// projection of the synthesized reads).
+    fn lower_arm(
+        &mut self,
+        arm: &hir::Arm,
+        test: &ArmTest,
+        scrut: (LocalId, Option<&Ty>),
+        arm_exits: &mut Vec<(crate::floor_ir::BlockId, ExprId)>,
+    ) -> Result<bool, LowerError> {
+        let (scrut_local, scrut_ty) = scrut;
+        let pattern_span = arm.pattern.span;
+        let body_span = self.hir.expr(arm.body).span;
+        let residual = matches!(test, ArmTest::Wildcard | ArmTest::Binder(_));
+
+        // The terminal unguarded catch-all: jump straight to the body.
+        if residual && arm.guard.is_none() {
+            self.lower_terminal_arm(arm, test, scrut, arm_exits)?;
+            return Ok(true);
+        }
+
+        let test_block = self.current;
+        // The block a successful pattern match hands control to: the guard
+        // filter when guarded, else the arm body directly. Both a pattern miss
+        // and a failed guard continue at the next test block (created LAST so
+        // every predecessor precedes it).
+        let matched = match arm.guard {
+            Some(g) => self.builder.create_block(self.hir.expr(g).span),
+            None => self.builder.create_block(body_span),
+        };
+        let mut guard_exit = None;
+        if let Some(g) = arm.guard {
+            self.current = matched;
+            self.bind_arm_binder(test, scrut_local, scrut_ty, pattern_span);
+            let cond = self.lower_expr(g)?;
+            guard_exit = Some((self.current, cond));
+        }
+        let arm_block = match arm.guard {
+            Some(_) => self.builder.create_block(body_span),
+            None => matched,
+        };
+        self.current = arm_block;
+        if arm.guard.is_none() {
+            self.bind_arm_binder(test, scrut_local, scrut_ty, pattern_span);
+        }
+        let value = self.lower_expr(arm.body)?;
+        arm_exits.push((self.current, value));
+
+        // The next arm's test block — created after the whole arm subtree, so
+        // its predecessors (the test + guard exits) all precede it.
+        let next_test = self.builder.create_block(pattern_span);
+        if residual {
+            // A guarded residual matches unconditionally — straight to the guard.
+            self.builder.terminate(
+                test_block,
+                Terminator::Jump {
+                    block: matched,
+                    args: vec![],
+                },
+            );
+        } else {
+            let cond = self.pattern_compare(test, scrut_local, scrut_ty, pattern_span);
+            self.branch(test_block, cond, matched, next_test);
+        }
+        if let Some((block, cond)) = guard_exit {
+            self.branch(block, cond, arm_block, next_test);
+        }
+        self.current = next_test;
+        Ok(false)
+    }
+
+    /// Terminate `block` with a two-way [`Terminator::Branch`].
+    fn branch(
+        &mut self,
+        block: crate::floor_ir::BlockId,
+        cond: ExprId,
+        then_block: crate::floor_ir::BlockId,
+        else_block: crate::floor_ir::BlockId,
+    ) {
+        self.builder.terminate(
+            block,
+            Terminator::Branch {
+                cond,
+                then_block,
+                else_block,
+            },
+        );
+    }
+
+    /// Lay the **terminal unguarded catch-all** arm: the current test block
+    /// jumps unconditionally to the arm body (binding the binder first, if
+    /// any); the chain ends — no reachable arm follows.
+    fn lower_terminal_arm(
+        &mut self,
+        arm: &hir::Arm,
+        test: &ArmTest,
+        scrut: (LocalId, Option<&Ty>),
+        arm_exits: &mut Vec<(crate::floor_ir::BlockId, ExprId)>,
+    ) -> Result<(), LowerError> {
+        let (scrut_local, scrut_ty) = scrut;
+        let arm_block = self.builder.create_block(self.hir.expr(arm.body).span);
+        let from = self.current;
+        self.builder.terminate(
+            from,
+            Terminator::Jump {
+                block: arm_block,
+                args: vec![],
+            },
+        );
+        self.current = arm_block;
+        self.bind_arm_binder(test, scrut_local, scrut_ty, arm.pattern.span);
+        let value = self.lower_expr(arm.body)?;
+        arm_exits.push((self.current, value));
+        Ok(())
+    }
+
+    /// Push the binder-arm bind (`Let binder = scrut`) into the current block,
+    /// if the arm binds. In scope for the arm's guard and body (the bind block
+    /// dominates both).
+    fn bind_arm_binder(
+        &mut self,
+        test: &ArmTest,
+        scrut_local: LocalId,
+        scrut_ty: Option<&Ty>,
+        span: Span,
+    ) {
+        let ArmTest::Binder(local) = test else {
+            return;
+        };
+        let scrut_ref = self.scrut_ref(scrut_local, scrut_ty, span);
+        let block = self.current;
+        self.builder.push_stmt(
+            block,
+            Stmt {
+                kind: StmtKind::Let {
+                    binding: LetBinding::Simple(Some(*local)),
+                    value: scrut_ref,
+                },
+                span,
+            },
+        );
+    }
+
+    /// The `scrutinee == constant` compare for a literal / variant arm — a
+    /// primitive [`ExprKind::IntOp`] over a scrutinee read and the folded
+    /// constant, spanned at the pattern (the projection).
+    fn pattern_compare(
+        &mut self,
+        test: &ArmTest,
+        scrut_local: LocalId,
+        scrut_ty: Option<&Ty>,
+        span: Span,
+    ) -> ExprId {
+        let ArmTest::Const(value) = test else {
+            unreachable!("pattern_compare called on a residual (wildcard / binder) arm")
+        };
+        let scrut_ref = self.scrut_ref(scrut_local, scrut_ty, span);
+        let konst = self.builder.alloc(ExprKind::Const(value.clone()), span);
+        if let ConstVal::Bool(_) = value {
+            self.builder
+                .record_type(konst, Ty::Primitive(Primitive::Bool));
+        }
+        let cmp = self.builder.alloc(
+            ExprKind::IntOp {
+                op: IntBinOp::Eq,
+                a: scrut_ref,
+                b: konst,
+            },
+            span,
+        );
+        self.builder
+            .record_type(cmp, Ty::Primitive(Primitive::Bool));
+        cmp
+    }
+
+    /// A synthesized read of the scrutinee's synthetic local, spanned `span`
+    /// and carrying the scrutinee's checked type (derived-type discipline).
+    fn scrut_ref(&mut self, scrut_local: LocalId, scrut_ty: Option<&Ty>, span: Span) -> ExprId {
+        let id = self
+            .builder
+            .alloc(ExprKind::Ref(hir::Resolution::Local(scrut_local)), span);
+        if let Some(ty) = scrut_ty {
+            self.builder.record_type(id, ty.clone());
+        }
+        id
+    }
+
+    /// Reduce one arm's **pattern** to its [`ArmTest`], or the honest error
+    /// when the pattern is outside the scalar frame — a variant pattern *with*
+    /// subpatterns (payload destructuring, LC5) or a list / type-assert /
+    /// `Rest` / recovered pattern (the whole match errs at `match_span`,
+    /// mirroring the pre-LC2 whole-match `Unsupported`).
+    fn arm_test(&self, arm: &hir::Arm, match_span: Span) -> Result<ArmTest, LowerError> {
+        let span = arm.pattern.span;
+        match &arm.pattern.kind {
+            hir::PatternKind::Wildcard => Ok(ArmTest::Wildcard),
+            hir::PatternKind::Binder(local) => Ok(ArmTest::Binder(*local)),
+            hir::PatternKind::Literal => Ok(ArmTest::Const(read_pattern_const(self.src, span)?)),
+            // A BARE variant head (`Color::Red`) dispatches by its P2.3 tag
+            // (R2d), from the driver-threaded span→tag map. A variant WITH
+            // subpatterns is payload destructuring — LC5.
+            hir::PatternKind::Variant { subpatterns } if subpatterns.is_empty() => self
+                .match_tags
+                .lookup(span)
+                .map(|tag| ArmTest::Const(ConstVal::Int(tag)))
+                .ok_or(LowerError::MissingVariantTag(span)),
+            _ => Err(LowerError::UnsupportedMatch(match_span)),
+        }
+    }
+}
+
+/// Fold a literal pattern's constant from its source text: `true` / `false`
+/// are the `i8` `Bool` immediates (matching the `i8` a comparison scrutinee
+/// carries); every other literal pattern is a base-10 `Int`.
+fn read_pattern_const(src: &str, span: Span) -> Result<ConstVal, LowerError> {
+    let text = src
+        .get(span.start.0 as usize..span.end.0 as usize)
+        .map(str::trim)
+        .ok_or(LowerError::IntLiteral(span))?;
+    match text {
+        "true" => Ok(ConstVal::Bool(true)),
+        "false" => Ok(ConstVal::Bool(false)),
+        _ => read_int(src, span).map(ConstVal::Int),
+    }
+}

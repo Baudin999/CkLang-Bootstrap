@@ -59,10 +59,19 @@ closes the effect-mock cascade (E2–E5) end-to-end on the real greeter corpus a
   │  ck_types                              type checker (TY1–TY8)  — NOT run by `ckc run` yet
   ▼
 owned typed HIR (ck_hir)                   the semantic reference
-  │  ck_lower::lower_body                  F1
+  │  ck_lower::lower_body                  the desugaring PASS (LC2): literal folding,
+  │                                        scalar-op selection, block flattening,
+  │                                        match → decision tree
   ▼
-Floor IR (ck_lower::floor_ir)
-  │  ck_codegen                     F2 — Floor IR → Cranelift → object
+Floor IR (ck_lower::floor_ir)              since LC2 NOT a near-identity rename: a
+  │                                        block-based body (params/stmts/terminator)
+  │                                        with a primitive scalar tier (Const, IntOp,
+  │                                        Call, Branch/Jump/Return/Trap); the
+  │                                        transitional high-level nodes (Record/List/
+  │                                        String-`+`) retire in LC3–LC5
+  │  ck_codegen                     F2 — Floor IR → Cranelift → object (mechanical
+  │                                 CFG walk; per-feature modules only for the
+  │                                 transitional tier)
   ▼
 object  →  ck_driver::link (cc -static + libck_rt.a)  →  native binary
   │  ck_driver::container / run            F3 — drop in /work, docker exec
@@ -118,25 +127,27 @@ runs:
   `String` binds the two-word `(ptr, len)` pair via `emit_arg`. **Dependent lets**
   work — `let b = a + 22;` reads the earlier `a` out of the map (integer arithmetic
   is now locals-aware: `emit_scalar_value` recurses on operands, sharing the
-  operator application `apply_int_binop` with the context-free `emit_value`). Both
-  block walkers thread a **mutable** local-slot map (`ck_codegen::binding`;
-  the walkers `emit_effect` / `emit_block_value` in `ck_codegen`). Compound
+  operator application `apply_int_binop` with the context-free `emit_value`). The
+  LC2 CFG walker (`ck_codegen::emit_cfg_body`) threads one **mutable** local-slot
+  map through statements, block params, and terminators. Compound
   patterns now RUN too — record destructure + pure `[..rest]` (see R2c-cg below);
   an out-of-frame shape (`_` wildcard, a not-yet-lowered pattern) stays a real
   `CodegenError::Unsupported` — never silently dropped.
-- **Value-position `match` on a scalar (slice R2b — the branch primitive):** CkLang
-  has no `if`; branching is `match`, and only in value / tail position. A `match`
-  over a scalar scrutinee (a `Bool` from a comparison, or an `Int`) with **Literal**
-  (`0`/`1`/`true`/`false`), **Wildcard** (`_`), and **Binder** (`x`, binds the
-  scrutinee's word into the local-slot map) arms lowers to a real `ExprKind::Match`
-  Floor IR node → Cranelift blocks + `brif` + a merge block whose block-param is the
-  match's value (`ck_codegen::match_expr`, dispatched from `emit_block_value`
-  with the mutable local map). Literal arms compare via `icmp eq`; a wildcard/binder
-  is an unconditional catch-all; an exhaustive match with no catch-all traps its
-  impossible fallthrough (exhaustiveness stays the front-end's TY7/E0719 guarantee).
-  The **comparison operators** `<`/`>`/`<=`/`>=`/`!=` were added to `apply_int_binop`
-  (signed integer `icmp`, joining R2a's `+`/`-`/`*`/`==`) so a `Bool` scrutinee `a > b`
-  is producible.
+- **Value-position `match` on a scalar (slice R2b — the branch primitive; mechanism
+  re-homed by LC2):** CkLang has no `if`; branching is `match`, and only in value /
+  tail position. A `match` over a scalar scrutinee (a `Bool` from a comparison, or
+  an `Int`) with **Literal** (`0`/`1`/`true`/`false`), **Wildcard** (`_`), and
+  **Binder** (`x`, binds the scrutinee's word) arms runs. Since **LC2** the
+  desugaring lives **in the pass**: `ck_lower` lays the decision tree as Floor IR
+  blocks — the scrutinee evaluated once into a synthetic local, an `IntOp::Eq`
+  compare + `Branch` per literal arm, arm values merging through a **block param**
+  — and codegen walks it mechanically (block → Cranelift block, `Branch` → `brif`,
+  `Jump` → `jump`). There is **no high-level `Match` node in the Floor IR** any
+  more; an exhaustive match with no catch-all traps its impossible fallthrough
+  (exhaustiveness stays the front-end's TY7/E0719 guarantee). Typed-scalar
+  comparisons (`<`/`>`/`<=`/`>=`/`!=`/`==`) fold to the primitive `IntOp` in the
+  pass; untyped ones (the mock sliver) keep the transitional `BinaryOp` +
+  `apply_int_binop` path.
 - **Bare-variant match arms + `when` guards (slice R2d — R2 branch layer complete):**
   the value-position `match` now also covers **bare-variant head arms** and **`when`
   guards**. A bare variant value IS its P2.3 integer tag (one word), so a
@@ -145,7 +156,9 @@ runs:
   variant tag. The head `TypeId` is not in the HIR (read off the CST at check time),
   and `ck_lower ↛ ck_resolve`, so the **driver** resolves each arm head to its tag
   (`ck_types::read_variant_pattern_head` → `VariantTags`) and threads a span→tag map
-  (`MatchArmTags`, the `MemTypes` precedent) into codegen. A `when` guard inserts a
+  (`ck_lower::MatchArmTags` — since LC2 built from the HIR *before* lowering and
+  consumed by the PASS, which folds the tag into the decision tree's compare
+  constant; codegen never sees it). A `when` guard inserts a
   guard block after the pattern test: on a `false` guard, matching **falls through to
   the next arm** (not the merge), so a guarded catch-all does not end the dispatch
   chain (TY7 guarantees a following unguarded cover; a guarded arm never counts toward
@@ -519,6 +532,7 @@ sequences of string-printing effect calls.
 | _(this slice)_ | **R2c-cg** runtime destructuring — the codegen half. An irrefutable destructuring `let` now RUNS. The Floor IR `StmtKind::Let { binder: Option<LocalId> }` became `Let { binding: LetBinding }` where `LetBinding = Simple(Option<LocalId>) \| Record(Vec<FieldBind>) \| RestList(LocalId)` and `FieldBind { field_name: Symbol, local: LocalId }` (the codegen-facing reduction; the full HIR `Pattern` never crosses into Floor IR). `ck_lower::lower` reduces the HIR pattern: `Binder → Simple(Some)`, pun record `Variant{subpatterns}` → `Record` (each binder's field name = its own interned binder name, looked up in a **driver-threaded per-`LocalId` binder-name slice** — the resolver's `LocalData.name`, since `ck_lower` has no interner), pure `[..rest]` `List` → `RestList`; every other shape → `Simple(None)` (codegen `Unsupported`, never a silent mis-bind). Codegen (`codegen/binding.rs`): `Record` materializes the inline-record RHS's frame once (`record::emit_record_addr`, no new allocation) then projects each field into its binder via the **new reusable `record::project_field`** primitive (extracted from `emit_field_values`; R2d reuses it for a matched variant's payload) — offsets correct **past a wide `String` field**; `RestList` aliases the list value's buffer-pointer word. Layout comes from the RHS literal's own fields (`plan_fields` made `pub(super)`, `FieldPlan` fields exposed) — a `let`-bound / projected-record RHS (needing driver-threaded record-type layout) stays `Unsupported`. Driver threads `local_binder_names` (new `compile/mod.rs` helper) into `ck_lower::lower_body_with` (4th arg; `lower_body` passes `&[]`). Gates: `let_destructure` + `let_destructure_wide` corpus apps (freestanding `-> Int` main, **exit 42**; the wide one destructures two `Int`s past a leading `String`) via `ck_driver/tests/let_destructure_run.rs`, registered in `RUNTIME_TESTED`; 4 `ck_lower` lowering unit tests over each `LetBinding` shape. Out of frame: `match`-arm payload destructure + `when` guards (R2d, reuses `project_field`); nested / renaming / list-element field patterns (`Unsupported`); `[..rest]` read-back through `rest[i]` (needs index-on-a-local-list; a list-literal RHS also pulls in `ck_rt_alloc`, so `[..rest]` can't yet link in a freestanding main — gated by a lowering unit test + noted). |
 | _(prior slice)_ | **M-start** per-actor arena substrate (single-actor beginning of M1, landed early per owner directive; `docs/impl/memory-model/M1-arena-substrate.md`). New crate module `ck_rt::arena`: a per-actor bump arena (growable `Box<[u8]>` block-chain) installed by `ck_rt_run_actor` for the behavior's span and **reclaimed wholesale on despawn** (one drop, no per-object free). `ck_rt_alloc` retires the host `malloc` for the actor path — same C-ABI, only the backing swaps to arena-bump (codegen untouched); host `std::alloc` survives only as the `fn main` fallback. Two new closed `MetaEvent` variants — `ArenaHighWater { actor, bytes: u64 }` (measured peak) + `ArenaReclaimed { actor }` — wired through `ck_rt::wire` (tags 8/9, new `u64` field rule) and decoded host-side. Gating `#[test]` `arena_reclaim_run.rs` (real greeter: `ArenaHighWater` > 0 — observed **9 bytes** — and `ArenaReclaimed` fires; no leak across spawn/death); five lifecycle goldens updated to the 3+2 event stream + arena unit tests + wire round-trip. |
 | _(this slice)_ | **LC1** typed Floor IR on the run path (the LC-cascade precondition; canonical row = repo-root `lowering.md` §4). Every run/test/actor/mem lowering site now hands `ck_lower::lower_body{,_with}` the **real** per-body `TypeckResults` instead of `TypeckResults::default()`: `typecheck_app_closure` returns the project-global `Tables`, and new lowering-site helpers `typecheck::{fn_body_types, slot_body_types}` re-run the body checker against them for the exact HIR body being lowered (diagnostics discarded — the gate already surfaced them). Sites threaded: `compile/mod.rs` (`emit_actor_entry`, both actor paths), `fn_main.rs` (`resolve_fn_main` + dispatched-provider lowering), `test_compile.rs` (test bodies), `user_fns.rs` (transitive callees), `mem.rs` (spawn + sizing). **Spawn-slot entry:** new public `ck_types::check_slot_body` (mechanical no-`FnDecl` walker; return boundary not asserted — no lifted slot signature) — wired into the A1 gate too, closing the TY2-actor-extension sliver. **Minimal `+` synthesis** (`check.rs::add_result`): `String + String → String`, `Int + Int → Int`, all else stays `Unknown` (full operator typing = TY4 traits) — required because the checker recorded `Unknown` for every `+`, which would have made the typed gate unmeetable; paired with an `ck_lower::arena` honesty fix (recorded fail-soft `Unknown` = untyped allocation, never "known non-String"). **Maps NOT retired:** `MemTypes` stays — an effect-op call (`Memory::load::<T>`) still types `Unknown` (effect-op signatures unlifted), so the side-table cannot answer the turbofish width; `VariantTags`/`MatchArmTags` are nominal interner facts (later LC slices). **Remaining untyped sliver:** mock op / seed / state-initializer bodies (A1 doesn't check mock members; documented in `compile/mock.rs`). Gate: greeter `--mem` → `calculated 16 bytes bounded [call_stack 16]` + `stack.call.1 String (bare String content)`, **no `UntypedAllocation`**; helloWorld unchanged (`0 bytes, fully bounded`); all `*_run.rs` + corpus green (binaries behavior-identical — codegen reads no Floor types yet). |
+| _(this slice)_ | **LC2** Floor-core scalar spine (canonical row = repo-root `lowering.md` §4). The Floor IR is **no longer a near-identity rename of the HIR**: a `Body` is now a small CFG — `BlockData`s (params + straight-line stmts + exactly one `Terminator`: `Jump`/`Branch`/`Return`/`Trap`) over the expression arena — with a **primitive scalar tier**: `Const(imm)` (Int parsed / String escape-decoded **in the pass**; the value rides the node, never re-read from spans), `IntBinOp`-typed `IntOp` (1:1 Cranelift ops), direct `Call`. The pass (`ck_lower::lower`) now owns the scalar desugaring codegen used to hand-emit: literal folding, typed-scalar operator selection (`+` folds iff typed Int; `==` iff both operands Int/Bool — String `+`/`==` and every untyped-body operator stay the transitional `BinaryOp`), nested-block flattening, and the **scalar `match` → decision tree** (`lower/match_lower.rs`: scrutinee evaluated once into a synthetic local, `IntOp::Eq` compare + `Branch` per literal/variant arm, `when`-guard fall-through blocks, arm values merged through a **block param** — a synthetic local codegen binds like any local — and `Trap` on the impossible exhaustive fallthrough). The high-level `Match`/`Block` Floor nodes are **gone**; a payload `match` is an honest pass-level `LowerError` (`ckc: lowering failed: unsupported `match` … (LC5)`, same span as the old codegen error). `MatchArmTags` moved **into the pass** (`ck_lower::MatchArmTags`; the driver builds it from the HIR *before* lowering — `compile/maps.rs::build_match_arm_tags` — for `fn main` + its same-module callees; actor/test/mock paths thread an empty map, preserving their pre-LC2 failures) and its threading was deleted from every codegen emit signature. **`ck_codegen/src/match_expr.rs` DELETED**; codegen's walk is the mechanical `emit_cfg_body` (Floor block → Cranelift block, `Branch` → `brif`, `Jump` → `jump`, block params appended from the first jump's arg types, `Return` → the entry wrapper's `ReturnMode`); `mock_state.rs` split its layout tier to `mock_layout.rs`. Lowering is now **fallible** (`lower_body{,_with}` take `src` and return `Result<_, LowerError>`); every driver site threads + propagates. Transitional survivors (retire LC3–LC5): `Record`/`FieldAccess`/`List`/`Index`/`ListMutate`/String-`+` `BinaryOp` and their codegen modules, semantics untouched. Caps: `ck_lower` file cap 424→609 (the pass grew), fn cap 76→73 (tightened); `ck_codegen` file cap 694→677 and fn cap 75→73 (both ratcheted DOWN). Gate: all `*_run.rs` + corpus byte-identical (stdout/exit/meta); greeter `--mem` unchanged (16 B bounded [call_stack 16] + bare-String unbounded); fmt/clippy/architecture clean. |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
 reserved word `intrinsic`, meaning "this fn's body is the floor"; the lowering

@@ -30,7 +30,8 @@ use cranelift_object::ObjectModule;
 use ck_lower::floor_ir::{ExprId, ExprKind, ListMethod};
 
 use super::concat::{emit_alloc, emit_memcpy};
-use super::mock_state::{ElemKind, ListHeader, field_list_header, list_region_base};
+use super::mock_layout::ElemKind;
+use super::mock_state::{ListHeader, field_list_header, list_region_base};
 use super::record::{
     FieldRepr, emit_scalar_value, store_value_at, value_repr, value_width, word_offset,
 };

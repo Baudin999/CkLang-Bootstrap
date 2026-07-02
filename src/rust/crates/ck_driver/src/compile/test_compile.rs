@@ -258,7 +258,8 @@ fn lower_one_test<'a>(
         scope,
         interner,
     );
-    let floor = ck_lower::lower_body(&hir, &types);
+    let floor =
+        ck_lower::lower_body(&hir, &types, &f.src).map_err(|e| super::lowering_failed(&e))?;
     let cx = DiscoveryCx {
         tree: &f.tree,
         src: &f.src,

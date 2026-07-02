@@ -248,7 +248,7 @@ fn lower_effect_mock<'a>(
             (analysis, interner),
             (list_methods, param_base),
             mock,
-        ) {
+        )? {
             op_fns.push(fn_id);
         }
     }
@@ -346,9 +346,18 @@ fn lower_mock_helper<'a>(
     let hir = lower_body(body_node, resolved, &file.src, interner);
     let local_names = super::local_binder_names(resolved);
     // LC1 sliver: a mock body is unchecked by the A1 pass (module docs), so it
-    // honestly lowers untyped — never a guessed side-table.
-    let floor =
-        ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods, &local_names);
+    // honestly lowers untyped — never a guessed side-table. It threads no
+    // match-arm tags either (a bare-variant `match` in a mock body fails
+    // honestly, as before LC2).
+    let floor = ck_lower::lower_body_with(
+        &hir,
+        &TypeckResults::default(),
+        &file.src,
+        list_methods,
+        &local_names,
+        &ck_lower::MatchArmTags::default(),
+    )
+    .map_err(|e| super::lowering_failed(&e))?;
     mock.fns.push(LoweredUserFn {
         fn_id,
         body: floor,
@@ -405,7 +414,8 @@ fn lower_mock_state<'a>(
         let hir = lower_body(value, resolved, &file.src, interner);
         // LC1 sliver: a mock state initializer is unchecked by the A1 pass
         // (module docs), so it honestly lowers untyped.
-        let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
+        let floor = ck_lower::lower_body(&hir, &TypeckResults::default(), &file.src)
+            .map_err(|e| super::lowering_failed(&e))?;
         fields.push(MockFieldData {
             name,
             init: floor,
@@ -577,19 +587,26 @@ fn lower_mock_op<'a>(
     ctx: (&ClosureAnalysis, &mut Interner),
     lowering: (ListMethods, u32),
     mock: &mut SharedMock<'a>,
-) -> Option<FnId> {
+) -> Result<Option<FnId>, CompileError> {
     let (op_fn, resolved) = op;
     let (analysis, interner) = ctx;
     let (list_methods, param_base) = lowering;
-    let name_tok = op_fn.name()?;
+    let Some(name_tok) = op_fn.name() else {
+        return Ok(None);
+    };
     let sym = interner.intern(name_tok.text(&file.src));
-    let op_id = analysis
+    let Some(op_id) = analysis
         .effects
         .operations(effect)
         .iter()
         .copied()
-        .find(|&op| interner.op_data(op).name == sym)?;
-    let body_node = op_fn.body()?;
+        .find(|&op| interner.op_data(op).name == sym)
+    else {
+        return Ok(None);
+    };
+    let Some(body_node) = op_fn.body() else {
+        return Ok(None);
+    };
     let params = lift_fn_params(op_fn, file, analysis, interner);
     let fn_id = interner.alloc_fn(FnData {
         name: sym,
@@ -599,9 +616,17 @@ fn lower_mock_op<'a>(
     let hir = lower_body(body_node, resolved, &file.src, interner);
     let local_names = super::local_binder_names(resolved);
     // LC1 sliver: a mock op body is unchecked by the A1 pass (module docs), so
-    // it honestly lowers untyped.
-    let floor =
-        ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods, &local_names);
+    // it honestly lowers untyped — and threads no match-arm tags (a
+    // bare-variant `match` in a mock body fails honestly, as before LC2).
+    let floor = ck_lower::lower_body_with(
+        &hir,
+        &TypeckResults::default(),
+        &file.src,
+        list_methods,
+        &local_names,
+        &ck_lower::MatchArmTags::default(),
+    )
+    .map_err(|e| super::lowering_failed(&e))?;
     mock.fns.push(LoweredUserFn {
         fn_id,
         body: floor,
@@ -611,7 +636,7 @@ fn lower_mock_op<'a>(
         param_base,
     });
     mock.bindings.insert(op_id, fn_id);
-    Some(fn_id)
+    Ok(Some(fn_id))
 }
 
 /// Lift a mock op fn's parameter types off its signature (E5, manifest typing) —

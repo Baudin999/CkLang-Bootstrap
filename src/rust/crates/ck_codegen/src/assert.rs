@@ -27,11 +27,11 @@ use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
-use ck_lower::floor_ir::{BinOp, ExprId, ExprKind, Resolution};
+use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, Resolution};
 
 use super::concat::{emit_arg, emit_memcmp};
 use super::record::emit_scalar_value;
-use super::strings::{emit_bytes, emit_string};
+use super::strings::emit_bytes;
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
 /// If `callee` names an ambient `Assert::*` soft-op, lower the call and return
@@ -83,13 +83,8 @@ pub(super) fn emit_check(
     let passed = emit_predicate(fb, module, inputs, locals, *pred, site)?;
     let predicate = source_text(inputs, *pred)?;
     let (pred_ptr, pred_len) = emit_bytes(fb, module, predicate.as_bytes(), inputs.pointer)?;
-    let (hint_ptr, hint_len) = emit_string(
-        fb,
-        module,
-        inputs.src,
-        hint_span(inputs, *hint)?,
-        inputs.pointer,
-    )?;
+    let hint_text = hint_text(inputs, *hint)?;
+    let (hint_ptr, hint_len) = emit_bytes(fb, module, hint_text.as_bytes(), inputs.pointer)?;
     emit_call(
         fb,
         module,
@@ -145,13 +140,8 @@ pub(super) fn emit_equal(
         source_text(inputs, *rhs)?
     );
     let (pred_ptr, pred_len) = emit_bytes(fb, module, predicate.as_bytes(), inputs.pointer)?;
-    let (hint_ptr, hint_len) = emit_string(
-        fb,
-        module,
-        inputs.src,
-        hint_span(inputs, *hint)?,
-        inputs.pointer,
-    )?;
+    let hint_text = hint_text(inputs, *hint)?;
+    let (hint_ptr, hint_len) = emit_bytes(fb, module, hint_text.as_bytes(), inputs.pointer)?;
     emit_call(
         fb,
         module,
@@ -289,12 +279,13 @@ fn source_text(inputs: &UnitMainBody<'_>, id: ExprId) -> Result<String, CodegenE
         .ok_or(CodegenError::Unsupported(span))
 }
 
-/// The span of the assert's `hint` argument — required to be a `String` literal
-/// this slice (the message text). Any other form is outside the frame.
-fn hint_span(inputs: &UnitMainBody<'_>, id: ExprId) -> Result<Span, CodegenError> {
+/// The assert's `hint` argument text — required to be a `String` literal (a
+/// folded [`ConstVal::Str`] since LC2) this slice. Any other form is outside
+/// the frame.
+fn hint_text<'a>(inputs: &'a UnitMainBody<'_>, id: ExprId) -> Result<&'a str, CodegenError> {
     let node = inputs.body.expr(id);
-    match node.kind {
-        ck_lower::floor_ir::ExprKind::Lit(ck_lower::floor_ir::Lit::Str) => Ok(node.span),
+    match &node.kind {
+        ExprKind::Const(ConstVal::Str(s)) => Ok(s),
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }

@@ -119,7 +119,7 @@ fn size_actor_in_file(
         &analysis.effects,
         interner,
     );
-    let Some(entry_floor) = lower_spawn_entry(actor, &resolved, tables, scope, &f.src, interner)
+    let Some(entry_floor) = lower_spawn_entry(actor, &resolved, tables, scope, &f.src, interner)?
     else {
         return Ok(assemble_arena(
             &TypeSize::default(),
@@ -149,7 +149,7 @@ fn size_actor_in_file(
 /// Lower the actor's `spawn` body to Floor IR with its **real** `TypeckResults`
 /// (LC1 — through the [`ck_types::check_slot_body`] entry, against the
 /// project-global tables), so an allocation's value type is present and sized
-/// exactly. `None` when the actor has no `spawn` body (nothing to size).
+/// exactly. `Ok(None)` when the actor has no `spawn` body (nothing to size).
 fn lower_spawn_entry(
     actor: ck_syntax::ActorDecl<'_>,
     resolved: &ck_resolve::ResolvedModule,
@@ -157,12 +157,18 @@ fn lower_spawn_entry(
     scope: &ck_hir::ModuleScope,
     src: &str,
     interner: &mut Interner,
-) -> Option<ck_lower::floor_ir::Body> {
-    let node = actor.spawn_slots().next().and_then(|s| s.body())?;
-    let rb = resolved.slot_bodies.get(&node.span)?;
+) -> Result<Option<ck_lower::floor_ir::Body>, CompileError> {
+    let Some(node) = actor.spawn_slots().next().and_then(|s| s.body()) else {
+        return Ok(None);
+    };
+    let Some(rb) = resolved.slot_bodies.get(&node.span) else {
+        return Ok(None);
+    };
     let hir = lower_body(node, rb, src, interner);
     let types = typecheck::slot_body_types(&hir, node, rb, tables, src, scope, interner);
-    Some(ck_lower::lower_body(&hir, &types))
+    ck_lower::lower_body(&hir, &types, src)
+        .map(Some)
+        .map_err(|e| super::lowering_failed(&e))
 }
 
 /// Assemble the [`ArenaSize`] from a lowered entry + its discovered callees:

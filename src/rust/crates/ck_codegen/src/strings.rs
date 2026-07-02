@@ -1,31 +1,57 @@
-//! `String` literal lowering — the `(ptr, len)` materialization split out of the
-//! codegen root so the root stays under the file-LoC cap. A `String` argument (a
-//! literal today) lowers to a read-only data symbol plus its address and byte
-//! length, matching the floor leaf's `*const u8` / `usize` C-ABI parameter pair.
+//! Constant materialization — the `(ptr, len)` / immediate-word emission split
+//! out of the codegen root so the root stays under the file-LoC cap. Since LC2
+//! a literal's **value rides on the Floor IR node** ([`ConstVal`] — the pass
+//! folded it from source), so this module only materializes: a `String`
+//! constant becomes a read-only data symbol plus its address and byte length
+//! (matching the floor leaf's `*const u8` / `usize` C-ABI parameter pair); an
+//! `Int` / `Bool` becomes one `iconst`.
 
-use cranelift_codegen::ir::{InstBuilder, Type, Value};
+use cranelift_codegen::ir::{InstBuilder, Type, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{DataDescription, Module};
 use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
+use ck_lower::floor_ir::ConstVal;
+
 use super::CodegenError;
 
-/// Lower a `String` literal to a runtime `(ptr, len)` pair: define its unescaped
-/// UTF-8 bytes as a private read-only data symbol and materialize the symbol's
-/// address plus byte length (both pointer-width, matching the floor leaf's
-/// `*const u8` / `usize` C-ABI parameters). An anonymous data symbol per literal
-/// avoids name clashes when a body holds several strings.
-pub(super) fn emit_string(
+/// Materialize one constant's Cranelift value list into `out`: an `Int` is one
+/// `i64` `iconst`, a `Bool` one `i8` `iconst` (`0`/`1`), a `String` the
+/// `(ptr, len)` pair over its decoded bytes ([`emit_bytes`]).
+pub(super) fn emit_const(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
-    src: &str,
-    span: Span,
+    value: &ConstVal,
     pointer: Type,
-) -> Result<(Value, Value), CodegenError> {
-    let bytes = read_str_bytes(src, span)?;
-    emit_bytes(fb, module, &bytes, pointer)
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    match value {
+        ConstVal::Int(v) => out.push(fb.ins().iconst(types::I64, *v)),
+        ConstVal::Bool(b) => out.push(fb.ins().iconst(types::I8, i64::from(*b))),
+        ConstVal::Str(s) => {
+            let (ptr, len) = emit_bytes(fb, module, s.as_bytes(), pointer)?;
+            out.push(ptr);
+            out.push(len);
+        }
+    }
+    Ok(())
+}
+
+/// Materialize one **scalar** constant's single Cranelift word — an `Int`
+/// (`i64`) or a `Bool` (`i8`). A `String` constant is two words and not a
+/// scalar: [`CodegenError::Unsupported`] at `span`.
+pub(super) fn emit_scalar_const(
+    fb: &mut FunctionBuilder,
+    value: &ConstVal,
+    span: Span,
+) -> Result<Value, CodegenError> {
+    match value {
+        ConstVal::Int(v) => Ok(fb.ins().iconst(types::I64, *v)),
+        ConstVal::Bool(b) => Ok(fb.ins().iconst(types::I8, i64::from(*b))),
+        ConstVal::Str(_) => Err(CodegenError::Unsupported(span)),
+    }
 }
 
 /// Materialize an arbitrary byte buffer as a runtime `(ptr, len)` pair: define
@@ -52,48 +78,4 @@ pub(super) fn emit_bytes(
     let ptr = fb.ins().symbol_value(pointer, gv);
     let len_val = fb.ins().iconst(pointer, len);
     Ok((ptr, len_val))
-}
-
-/// Recover a `String` literal's unescaped bytes from its source span: trim the
-/// span's whitespace trivia (a literal's value never spans surrounding
-/// whitespace — the same trim the type checker's emptiness split uses), strip the
-/// surrounding `"` delimiters, and decode the conservative floor escape table.
-fn read_str_bytes(src: &str, span: Span) -> Result<Vec<u8>, CodegenError> {
-    let text = src
-        .get(span.start.0 as usize..span.end.0 as usize)
-        .ok_or(CodegenError::StrLiteral(span))?
-        .trim();
-    let inner = text
-        .strip_prefix('"')
-        .and_then(|t| t.strip_suffix('"'))
-        .ok_or(CodegenError::StrLiteral(span))?;
-    decode_escapes(inner, span)
-}
-
-/// Decode the conservative floor string-escape table (`\\`, `\"`, `\n`, `\t`,
-/// `\r`, `\0`) into raw UTF-8 bytes, mirroring the lexer's `consume_string_escape`
-/// table one-for-one. The lexer already validated escapes at lex time, so an
-/// unknown escape here is a defensive [`CodegenError::StrLiteral`], not a path a
-/// clean front-end reaches.
-fn decode_escapes(inner: &str, span: Span) -> Result<Vec<u8>, CodegenError> {
-    let mut out = Vec::with_capacity(inner.len());
-    let mut chars = inner.chars();
-    let mut buf = [0u8; 4];
-    while let Some(c) = chars.next() {
-        let decoded = if c == '\\' {
-            match chars.next() {
-                Some('\\') => '\\',
-                Some('n') => '\n',
-                Some('t') => '\t',
-                Some('r') => '\r',
-                Some('0') => '\0',
-                Some('"') => '"',
-                _ => return Err(CodegenError::StrLiteral(span)),
-            }
-        } else {
-            c
-        };
-        out.extend_from_slice(decoded.encode_utf8(&mut buf).as_bytes());
-    }
-    Ok(out)
 }

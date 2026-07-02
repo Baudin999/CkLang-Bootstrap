@@ -143,7 +143,6 @@ pub fn emit_tests_object(
             shared.asserts,
             shared.variants,
             &super::EMPTY_MEM_TYPES,
-            &super::EMPTY_MATCH_ARM_TAGS,
         ),
         &op_cx,
     )?;

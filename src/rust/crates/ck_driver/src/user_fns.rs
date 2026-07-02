@@ -149,21 +149,7 @@ pub(crate) fn collect_user_fns<'src>(
         let params = signature.params.clone();
         let ret = signature.ret.clone();
 
-        let hir = lower_body(body_node, &cx.resolved.bodies[body_idx], cx.src, interner);
-        // LC1: lower with the body's real `TypeckResults`, re-checked against
-        // the project-global tables for this exact HIR body.
-        let types = crate::compile::typecheck::fn_body_types(
-            *fn_decl,
-            &hir,
-            &cx.resolved.bodies[body_idx],
-            fn_id,
-            cx.tables,
-            cx.src,
-            cx.scope,
-            interner,
-        );
-        let body = ck_lower::lower_body(&hir, &types);
-
+        let body = lower_callee_body((*fn_decl, body_node), fn_id, body_idx, cx, interner)?;
         worklist.extend(user_callees(&body, cx.intrinsics));
         out.push(LoweredUserFn {
             fn_id,
@@ -176,6 +162,44 @@ pub(crate) fn collect_user_fns<'src>(
     }
 
     Ok(out)
+}
+
+/// Lower one discovered callee's body to Floor IR — **typed** (LC1: its
+/// `TypeckResults` re-checked against the project-global tables for this exact
+/// HIR body) and with its bare-variant match-arm tags built from the HIR
+/// *before* lowering (LC2 — the pass folds each variant arm into a tag
+/// compare). Binder names are deliberately NOT threaded (as before LC2): a
+/// record destructure inside a discovered callee stays out of frame.
+fn lower_callee_body(
+    decl: (FnDecl<'_>, &SyntaxNode),
+    fn_id: FnId,
+    body_idx: usize,
+    cx: &DiscoveryCx<'_, '_>,
+    interner: &mut Interner,
+) -> Result<floor_ir::Body, CompileError> {
+    let (fn_decl, body_node) = decl;
+    let hir = lower_body(body_node, &cx.resolved.bodies[body_idx], cx.src, interner);
+    let types = crate::compile::typecheck::fn_body_types(
+        fn_decl,
+        &hir,
+        &cx.resolved.bodies[body_idx],
+        fn_id,
+        cx.tables,
+        cx.src,
+        cx.scope,
+        interner,
+    );
+    let match_tags =
+        crate::compile::maps::build_match_arm_tags(cx.tree, cx.src, cx.scope, &hir, interner);
+    ck_lower::lower_body_with(
+        &hir,
+        &types,
+        cx.src,
+        ck_lower::ListMethods::default(),
+        &[],
+        &match_tags,
+    )
+    .map_err(|e| crate::compile::lowering_failed(&e))
 }
 
 /// Whether a return type lowers to a **single scalar word** codegen can return

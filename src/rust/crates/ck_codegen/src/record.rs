@@ -33,11 +33,12 @@ use cranelift_object::ObjectModule;
 use ck_hir::Symbol;
 use ck_span::Span;
 
-use ck_lower::floor_ir::{BinOp, ExprId, ExprKind, FieldInit, Lit, Resolution, UnOp};
+use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, FieldInit, Resolution, UnOp};
 
-use super::binding::apply_int_binop;
+use super::binding::{apply_int_binop, apply_scalar_op};
 use super::concat::emit_arg;
-use super::{CodegenError, LocalSlots, UnitMainBody, emit_value};
+use super::strings::emit_scalar_const;
+use super::{CodegenError, LocalSlots, UnitMainBody};
 
 /// Log2 of a record field word's alignment: every field word (an `i64` or a
 /// pointer) is 8-byte aligned, and `2^3 == 8`, so a contiguous layout is also an
@@ -107,11 +108,17 @@ pub(super) fn value_repr(
     id: ExprId,
 ) -> Result<FieldRepr, CodegenError> {
     let node = inputs.body.expr(id);
-    if let ExprKind::Lit(Lit::Int) = &node.kind {
+    if let ExprKind::Const(ConstVal::Int(_)) = &node.kind {
         return Ok(FieldRepr::Int);
     }
-    if let ExprKind::Lit(Lit::Str) = &node.kind {
+    if let ExprKind::Const(ConstVal::Str(_)) = &node.kind {
         return Ok(FieldRepr::Str);
+    }
+    // A primitive scalar op (LC2) is one `i64` word; a transitional `+`
+    // (`BinaryOp` survives lowering only as the String-concat / untyped
+    // candidate) is the `(ptr, len)` pair, as before.
+    if let ExprKind::IntOp { .. } = &node.kind {
+        return Ok(FieldRepr::Int);
     }
     if let ExprKind::BinaryOp { op: BinOp::Add, .. } = &node.kind {
         return Ok(FieldRepr::Str);
@@ -464,10 +471,21 @@ pub(super) fn emit_scalar_value(
         }
         return Err(CodegenError::Unsupported(node.span));
     }
-    // Integer arithmetic / comparison whose operands may themselves be locals
-    // (R2a): recurse through THIS locals-aware emit so `a + 22` reads the bound
-    // `a`, then apply the operator. The context-free `emit_value` fallback below
-    // cannot see locals, so arithmetic over a `let`-bound local is handled here.
+    // A folded constant (LC2): an `Int` / `Bool` immediate is one word (a
+    // `String` constant is two — not a scalar).
+    if let ExprKind::Const(c) = &node.kind {
+        return emit_scalar_const(fb, c, node.span);
+    }
+    // The primitive scalar tier (LC2): recurse through THIS locals-aware emit
+    // so `a + 22` reads the bound `a`, then apply the 1:1 Cranelift op.
+    if let ExprKind::IntOp { op, a, b } = &node.kind {
+        let l = emit_scalar_value(fb, module, inputs, locals, *a)?;
+        let r = emit_scalar_value(fb, module, inputs, locals, *b)?;
+        return Ok(apply_scalar_op(fb, *op, (l, r)));
+    }
+    // The transitional `BinaryOp` (an untyped body's operator — the mock
+    // sliver): still shape-dispatched here as integer arithmetic when it lands
+    // in scalar position, exactly as before LC2.
     if let ExprKind::BinaryOp { op, lhs, rhs } = &node.kind {
         let l = emit_scalar_value(fb, module, inputs, locals, *lhs)?;
         let r = emit_scalar_value(fb, module, inputs, locals, *rhs)?;
@@ -487,7 +505,7 @@ pub(super) fn emit_scalar_value(
     if let ExprKind::Call { .. } = &node.kind {
         return super::call::emit_call_value(fb, module, inputs, locals, id);
     }
-    emit_value(fb, inputs.body, inputs.src, id)
+    Err(CodegenError::Unsupported(node.span))
 }
 
 /// The single Cranelift value of a scalar-shaped projection, or an

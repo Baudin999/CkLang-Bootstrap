@@ -1,32 +1,34 @@
 #![forbid(unsafe_code)]
 
-//! The `Floor IR → Cranelift IR → object` pass — F2's backend.
+//! The `Floor IR → Cranelift IR → object` pass — the backend.
 //!
-//! [`emit_object`] walks a [`floor_ir::Body`] and emits a native host object
-//! file (ELF on Linux) via Cranelift. The F2 frame is intentionally tiny: an
-//! `Int` literal lowers to one `iconst`, and `+` / `-` / `*` over `Int` operands
-//! lower to `iadd` / `isub` / `imul`. No overflow trap yet — silent CPU wrap at
-//! F2; the trap-on-overflow discipline lands with the unhappy-path slice (R5).
-//! Calls, control flow, locals, and strings are out of frame and lower to a
-//! [`CodegenError::Unsupported`].
+//! Since LC2 the Floor IR arrives **block-based and scalar-desugared**: literal
+//! values are folded onto `Const` nodes, integer arithmetic / comparisons are
+//! primitive `IntOp`s, and every `match` is already a decision tree of blocks +
+//! `Branch` / `Jump` terminators (the pass owns those decisions — `ck_lower`).
+//! This crate's job is the **mechanical** translation ([`emit_cfg_body`],
+//! private): Floor block → Cranelift block, `Branch` → `brif`, `Jump` → `jump`,
+//! block param → Cranelift block param, `Const`/`IntOp` → `iconst`/`iadd`/…,
+//! `Trap` → `trap`, and `Return` → the entry wrapper's return shape.
 //!
-//! **Entry shape.** The emitted function is the process `main` (C ABI, returns
-//! `i32`): it computes the program's `Int` value and tail-calls the floor's
-//! `ck_rt_exit_code` (an *imported* symbol resolved at link time against the
-//! `ck_rt` static library) to turn that value into the exit status. The driver
-//! ([`ck_driver`]) links the object against `libck_rt.a`. See
-//! `docs/impl/lowering/01-cranelift-emit.md`.
+//! The **transitional high-level tier** (records / lists / String `+` /
+//! mock-state — LC3/LC4/LC5) still has per-feature modules here (`record`,
+//! `list`, `concat`, `mock_state`, …); they retire as the pass grows the
+//! memory primitives.
 //!
-//! A literal's *value* is not carried on the [`floor_ir::ExprKind::Lit`] node
-//! (mirroring the HIR — see [`ck_hir::Lit`]); it is recovered from the node's
-//! source span, so `emit_object` takes the body's source text alongside it.
+//! **Entry shapes.** [`emit_object`] emits the process `main` for a `-> Int`
+//! literal/arith body (calls the floor's `ck_rt_exit_code`);
+//! [`emit_fn_main_object`] the libc-linked `-> Unit` `fn main`;
+//! [`freestanding`] the no-libc `ck_entry`; [`actor`] / [`test_object`] the
+//! actor and test binaries. The driver ([`ck_driver`]) links the object against
+//! the floor. See `docs/impl/lowering/01-cranelift-emit.md`.
 
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::LazyLock;
 
 use cranelift_codegen::Context;
-use cranelift_codegen::ir::{AbiParam, InstBuilder, Type, Value, types};
+use cranelift_codegen::ir::{AbiParam, Block, BlockArg, InstBuilder, TrapCode, Type, Value, types};
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
@@ -36,7 +38,7 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 use ck_hir::{FnId, ItemRef, LocalId};
 use ck_span::Span;
 
-use ck_lower::floor_ir::{self, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
+use ck_lower::floor_ir::{self, BlockData, ExprId, ExprKind, Resolution, StmtKind, Terminator};
 
 mod actor;
 mod assert;
@@ -45,7 +47,7 @@ mod call;
 mod concat;
 mod freestanding;
 mod list;
-mod match_expr;
+mod mock_layout;
 mod mock_state;
 mod record;
 mod resolution;
@@ -55,10 +57,9 @@ mod user_fn;
 
 pub use actor::{ActorBehavior, emit_actor_object};
 pub use freestanding::{emit_fn_main_object_freestanding, fn_main_is_freestanding};
-pub use mock_state::{ElemField, ElemLayout, MockField, MockStateInput, ScalarKind};
-pub use resolution::{
-    AssertOps, IntrinsicTargets, MatchArmTags, MemTypes, OpDispatch, VariantTags,
-};
+pub use mock_layout::{ElemField, ElemLayout, ScalarKind};
+pub use mock_state::{MockField, MockStateInput};
+pub use resolution::{AssertOps, IntrinsicTargets, MemTypes, OpDispatch, VariantTags};
 pub use test_object::{SharedTestArtifacts, TestFn, TestMock, emit_tests_object};
 pub use user_fn::UserFn;
 
@@ -68,8 +69,9 @@ use concat::emit_arg;
 
 /// A per-body map from a resolved body-local ([`LocalId`]) to the Cranelift
 /// value list it currently holds. A `String` local is the `(ptr, len)` pair (two
-/// values); an `Int` local one `i64`. Populated when a user function's parameters
-/// are bound to its entry-block params, and read by the `Ref`-to-local arg path.
+/// values); an `Int` local one `i64`. Populated by parameter binds, `let`
+/// statements, and Floor block-param binds (the pass's synthetic locals — a
+/// match scrutinee temp, a merge param); read by the `Ref`-to-local paths.
 pub(crate) type LocalSlots = HashMap<LocalId, Vec<Value>>;
 
 /// The empty [`MemTypes`] map every body that touches no `Memory` machine-op leaf
@@ -77,13 +79,6 @@ pub(crate) type LocalSlots = HashMap<LocalId, Vec<Value>>;
 /// regardless of lifetime). Only the FS4 `fn main` memory path threads a
 /// populated map (built by the driver).
 static EMPTY_MEM_TYPES: LazyLock<resolution::MemTypes> = LazyLock::new(resolution::MemTypes::new);
-
-/// The empty [`MatchArmTags`] map every body with no bare-variant match arm
-/// threads (`'static`, one shared instance for the actor / test / mock paths).
-/// Only the R2d `fn main` path (`main` + its user fns) threads a populated map,
-/// built by the driver.
-static EMPTY_MATCH_ARM_TAGS: LazyLock<resolution::MatchArmTags> =
-    LazyLock::new(resolution::MatchArmTags::new);
 
 /// The floor symbol the emitted `main` calls with the program's result. Defined
 /// by `ck_rt`'s static library (`ck_rt::entry::ck_rt_exit_code`); imported here.
@@ -95,19 +90,19 @@ const EXIT_SYMBOL: &str = "ck_rt_exit_code";
 /// here and resolved against `libck_rt.a` at link time, like [`EXIT_SYMBOL`].
 const BOOT_SYMBOL: &str = "ck_rt_boot";
 
+/// The user trap code the impossible exhaustive-match fallthrough carries
+/// ([`Terminator::Trap`]). The front-end proved the closed tag set covered
+/// (TY7 / E0719), so the block is unreachable; the trap only keeps the CFG
+/// well-formed.
+const EXHAUSTIVE_FALLTHROUGH: TrapCode = TrapCode::unwrap_user(1);
+
 /// A failure to lower a [`floor_ir::Body`] to a host object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodegenError {
-    /// A Floor IR form outside the F2 frame (only `Int` literals and `+`/`-`/`*`
-    /// over them lower today). Carries the offending node's source span.
+    /// A Floor IR form outside the emitted frame (a transitional node in a
+    /// position its module does not handle yet). Carries the offending node's
+    /// source span.
     Unsupported(Span),
-    /// An `Int` literal whose source text could not be read as a base-10 integer
-    /// — the span did not index into `src`, or the slice was not an integer.
-    IntLiteral(Span),
-    /// A `String` literal whose source text could not be read — the span did not
-    /// index into `src`, the slice was not quote-delimited, or it held an escape
-    /// the conservative floor escape table does not recognize.
-    StrLiteral(Span),
     /// Cranelift could not build the host ISA or assemble the object module.
     Backend(String),
 }
@@ -116,8 +111,6 @@ impl fmt::Display for CodegenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unsupported(span) => write!(f, "unsupported Floor IR form at {span:?}"),
-            Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
-            Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),
             Self::Backend(msg) => write!(f, "cranelift backend error: {msg}"),
         }
     }
@@ -125,15 +118,15 @@ impl fmt::Display for CodegenError {
 
 impl std::error::Error for CodegenError {}
 
-/// Lower one typed [`floor_ir::Body`] to a native host object file, returning the
-/// object bytes. `src` is the body's source text, used to recover literal values
-/// from their spans.
+/// Lower one typed [`floor_ir::Body`] to a native host object file, returning
+/// the object bytes — the `-> Int` literal/arith entry (`main` hands its value
+/// to the floor's `ck_rt_exit_code`).
 ///
 /// # Errors
-/// Returns [`CodegenError::Unsupported`] for a Floor IR form outside the F2 frame,
-/// [`CodegenError::IntLiteral`] for an `Int` literal whose span/text won't parse,
-/// or [`CodegenError::Backend`] if Cranelift fails to build the ISA or object.
-pub fn emit_object(body: &floor_ir::Body, src: &str) -> Result<Vec<u8>, CodegenError> {
+/// Returns [`CodegenError::Unsupported`] for a body outside this entry's frame
+/// (a straight-line value body), or [`CodegenError::Backend`] if Cranelift
+/// fails to build the ISA or object.
+pub fn emit_object(body: &floor_ir::Body) -> Result<Vec<u8>, CodegenError> {
     let isa = host_isa()?;
     let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
@@ -161,14 +154,7 @@ pub fn emit_object(body: &floor_ir::Body, src: &str) -> Result<Vec<u8>, CodegenE
     let mut ctx = module.make_context();
     ctx.func.signature = main_sig;
     let mut fb_ctx = FunctionBuilderContext::new();
-    build_main(
-        &mut module,
-        &mut ctx,
-        &mut fb_ctx,
-        (boot_id, exit_id),
-        body,
-        src,
-    )?;
+    build_main(&mut module, &mut ctx, &mut fb_ctx, (boot_id, exit_id), body)?;
     module
         .define_function(main_id, &mut ctx)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
@@ -180,8 +166,8 @@ pub fn emit_object(body: &floor_ir::Body, src: &str) -> Result<Vec<u8>, CodegenE
         .map_err(|e| CodegenError::Backend(e.to_string()))
 }
 
-/// Build the host ISA for the F2 backend: no optimization (the F1 frame has
-/// nothing to optimize), position-independent so the default `cc` link works.
+/// Build the host ISA for the backend: no optimization (nothing to optimize
+/// yet), position-independent so the default `cc` link works.
 ///
 /// The target ISA feature flags (`has_sse41`, …) are enabled explicitly so
 /// Cranelift **inlines** float rounding (`ceil`/`floor`/`trunc`/`nearest` →
@@ -196,7 +182,7 @@ fn host_isa() -> Result<OwnedTargetIsa, CodegenError> {
     host_isa_with(true)
 }
 
-/// Build the host ISA with the shared F2 settings, `is_pic` chosen by the caller
+/// Build the host ISA with the shared settings, `is_pic` chosen by the caller
 /// (PIC for the libc-linked paths, non-PIC for the freestanding `-no-pie` path —
 /// see [`freestanding`]). `has_sse41` is always enabled — the primary
 /// `stdlib.md` §4.6 mitigation so Cranelift inlines float rounding instead of
@@ -219,17 +205,17 @@ pub(crate) fn host_isa_with(is_pic: bool) -> Result<OwnedTargetIsa, CodegenError
         .map_err(|e| CodegenError::Backend(e.to_string()))
 }
 
-/// Emit the body of `main`: call the floor's `ck_rt_boot` (the F4 stub meta
-/// emit), compute the program's `Int` result, hand it to the floor's
-/// `ck_rt_exit_code`, and return that exit status. `floor_ids` is
+/// Emit the body of the `-> Int` literal/arith `main`: call the floor's
+/// `ck_rt_boot` (the F4 stub meta emit), compute the program's `Int` value (a
+/// straight-line value body — one Floor block returning a value), hand it to
+/// the floor's `ck_rt_exit_code`, and return that exit status. `floor_ids` is
 /// `(boot_id, exit_id)` — the two imported floor symbols.
 fn build_main(
     module: &mut ObjectModule,
     ctx: &mut Context,
     fb_ctx: &mut FunctionBuilderContext,
-    floor_ids: (cranelift_module::FuncId, cranelift_module::FuncId),
+    floor_ids: (FuncId, FuncId),
     body: &floor_ir::Body,
-    src: &str,
 ) -> Result<(), CodegenError> {
     let (boot_id, exit_id) = floor_ids;
     let mut fb = FunctionBuilder::new(&mut ctx.func, fb_ctx);
@@ -241,7 +227,10 @@ fn build_main(
     let boot_ref = module.declare_func_in_func(boot_id, fb.func);
     fb.ins().call(boot_ref, &[]);
 
-    let result = emit_value(&mut fb, body, src, body.root())?;
+    let value = body
+        .value_root()
+        .ok_or_else(|| CodegenError::Unsupported(body.block(body.entry()).span))?;
+    let result = emit_value(&mut fb, body, value)?;
     let exit_ref = module.declare_func_in_func(exit_id, fb.func);
     let call = fb.ins().call(exit_ref, &[result]);
     let code = fb.inst_results(call)[0];
@@ -250,64 +239,53 @@ fn build_main(
     Ok(())
 }
 
-/// Recursively emit the Cranelift value of one Floor IR expression node. The F2
-/// frame: `Int` literals (`iconst`), `+`/`-`/`*` over them, prefix `-`, and the
-/// body's root `Block` (no statements yet — only a trailing value expression).
+/// Recursively emit the Cranelift value of one **context-free** Floor IR
+/// expression (no locals, no maps): a `Const` scalar, a primitive `IntOp`, a
+/// transitional `BinaryOp` (an untyped body's operator), and prefix `-`.
 fn emit_value(
     fb: &mut FunctionBuilder,
     body: &floor_ir::Body,
-    src: &str,
     id: ExprId,
 ) -> Result<Value, CodegenError> {
     let node = body.expr(id);
     match &node.kind {
-        ExprKind::Lit(Lit::Int) => Ok(fb.ins().iconst(types::I64, read_int(src, node.span)?)),
+        ExprKind::Const(c) => strings::emit_scalar_const(fb, c, node.span),
+        ExprKind::IntOp { op, a, b } => {
+            let l = emit_value(fb, body, *a)?;
+            let r = emit_value(fb, body, *b)?;
+            Ok(binding::apply_scalar_op(fb, *op, (l, r)))
+        }
         ExprKind::BinaryOp { op, lhs, rhs } => {
-            let l = emit_value(fb, body, src, *lhs)?;
-            let r = emit_value(fb, body, src, *rhs)?;
+            let l = emit_value(fb, body, *lhs)?;
+            let r = emit_value(fb, body, *rhs)?;
             binding::apply_int_binop(fb, *op, (l, r), node.span)
         }
         ExprKind::UnaryOp {
-            op: UnOp::Neg,
+            op: floor_ir::UnOp::Neg,
             operand,
         } => {
-            let v = emit_value(fb, body, src, *operand)?;
+            let v = emit_value(fb, body, *operand)?;
             Ok(fb.ins().ineg(v))
-        }
-        ExprKind::Block { stmts, tail } if stmts.is_empty() => {
-            let tail = tail.ok_or(CodegenError::Unsupported(node.span))?;
-            emit_value(fb, body, src, tail)
         }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }
 
-/// Recover an `Int` literal's value from its source span (the value is not stored
-/// on the node — see this module's docs).
-fn read_int(src: &str, span: Span) -> Result<i64, CodegenError> {
-    src.get(span.start.0 as usize..span.end.0 as usize)
-        .and_then(|t| t.trim().parse::<i64>().ok())
-        .ok_or(CodegenError::IntLiteral(span))
-}
-
 /// Emit a host object whose `main` boots the floor, runs a `-> Unit` `fn main`'s
-/// body for its effects, then exits `0` — the first source-driven stdout path.
+/// body for its effects, then exits `0` — the source-driven stdout path.
 ///
 /// `body` is the lowered Floor IR of `main`'s block; `src` is its source text
-/// (literal values are recovered from spans); `intrinsics` identifies which
-/// callee `FnId`s are floor intrinsics; `dispatch` resolves an *interface* op
-/// callee (`Log::info` → [`Resolution::Op`]) to the provider `FnId` the driver's
-/// compile-time tree-search bound it to. The synthesized `main` mirrors
-/// [`emit_object`]'s entry shape: it calls `ck_rt_boot` first (the F4 meta
-/// channel), walks the body emitting each effectful call, and reuses
-/// `ck_rt_exit_code` with `0` for the Unit result (a `-> Unit` main carries no
-/// value to return as the status).
+/// (assert predicate text is recovered from spans); `intrinsics` identifies
+/// which callee `FnId`s are floor intrinsics; `dispatch` resolves an *interface*
+/// op callee (`Log::info` → [`Resolution::Op`]) to the provider `FnId` the
+/// driver's compile-time tree-search bound it to. The synthesized `main` calls
+/// `ck_rt_boot` first (the F4 meta channel), walks the body's Floor CFG
+/// mechanically, and exits through `ck_rt_exit_code(0)` at each `Return`.
 ///
 /// # Errors
-/// [`CodegenError::Unsupported`] for a body form outside this slice's frame (only
-/// a block of intrinsic calls), [`CodegenError::StrLiteral`] for an unreadable
-/// `String` argument, or [`CodegenError::Backend`] if Cranelift fails.
-#[allow(clippy::too_many_arguments)] // FS4/R2d: the libc `fn main` emit's inputs are irreducible — the body, its source, the four codegen resolution maps, the turbofish widths, and the match-arm tag map.
+/// [`CodegenError::Unsupported`] for a body form outside the emitted frame, or
+/// [`CodegenError::Backend`] if Cranelift fails.
+#[allow(clippy::too_many_arguments)] // FS4: the libc `fn main` emit's inputs are irreducible — the body, its source, the three codegen resolution maps, the assert ops, the variant tags, and the turbofish widths.
 pub fn emit_fn_main_object(
     body: &floor_ir::Body,
     src: &str,
@@ -317,7 +295,6 @@ pub fn emit_fn_main_object(
     asserts: AssertOps,
     variants: &VariantTags,
     mem_types: &MemTypes,
-    match_arm_tags: &MatchArmTags,
 ) -> Result<Vec<u8>, CodegenError> {
     let isa = host_isa()?;
     let pointer = isa.pointer_type();
@@ -331,14 +308,7 @@ pub fn emit_fn_main_object(
         &mut module,
         pointer,
         user_fns,
-        (
-            intrinsics,
-            dispatch,
-            asserts,
-            variants,
-            mem_types,
-            match_arm_tags,
-        ),
+        (intrinsics, dispatch, asserts, variants, mem_types),
         &HashMap::new(),
     )?;
 
@@ -368,7 +338,6 @@ pub fn emit_fn_main_object(
             asserts,
             variants,
             mem_types,
-            match_arm_tags,
             pointer,
             mock: &empty_mock,
         },
@@ -403,10 +372,10 @@ fn declare_floor_entry(module: &mut ObjectModule) -> Result<(FuncId, FuncId), Co
     Ok((boot_id, exit_id))
 }
 
-/// The body-side inputs `build_unit_main` threads into the effect walk: the
-/// lowered body, its source text, the intrinsic table, and the host pointer type
-/// (also `usize`'s Cranelift type). Grouped so the builder's parameter list stays
-/// readable.
+/// The body-side inputs the emit walk threads: the lowered body, its source
+/// text, the intrinsic table, the resolution maps, and the host pointer type
+/// (also `usize`'s Cranelift type). Grouped so the builder's parameter list
+/// stays readable.
 #[derive(Clone, Copy)]
 pub(crate) struct UnitMainBody<'a> {
     body: &'a floor_ir::Body,
@@ -423,9 +392,6 @@ pub(crate) struct UnitMainBody<'a> {
     /// The turbofish type-width map (FS4): each `Memory` machine-op call-site's
     /// pinned `T`, keyed by callee span. Empty for a body with no `Memory` leaf.
     mem_types: &'a MemTypes,
-    /// The bare-variant match-arm tag map (R2d): each variant-head arm pattern's
-    /// P2.3 tag, keyed by pattern span. Empty for a body with no variant arm.
-    match_arm_tags: &'a MatchArmTags,
     pointer: Type,
     /// The mock-state access for this body (E3): the region a test-fn effect
     /// param names, or the state field an op-body bare sibling ref names. Empty
@@ -433,8 +399,28 @@ pub(crate) struct UnitMainBody<'a> {
     mock: &'a MockStateCx,
 }
 
-/// Build the body of a `fn main` binary's `main`: call `ck_rt_boot`, walk the
-/// body emitting each effectful intrinsic call, then return `ck_rt_exit_code(0)`.
+/// How a Floor [`Terminator::Return`] materializes in the enclosing entry
+/// wrapper. The Floor IR carries the tail expression; the wrapper decides
+/// whether it is a **value** (a `-> Int` entry, a value-returning user fn) or
+/// an **effect-position** tail (a `-> Unit` body's trailing call) — exactly
+/// where that decision lived before LC2.
+#[derive(Clone, Copy)]
+pub(crate) enum ReturnMode {
+    /// The libc `-> Unit` `fn main`: run the tail for effect, then
+    /// `return ck_rt_exit_code(0)`.
+    UnitExit(FuncId),
+    /// The freestanding `-> Unit` `ck_entry`: tail for effect, `return 0:i64`.
+    UnitZeroWord,
+    /// A value return (`-> Int` freestanding entry, a value-returning user
+    /// fn): the tail is required and returns as the single result word.
+    ValueWord,
+    /// A void return (an actor/test behavior fn, a `Unit` user fn): tail for
+    /// effect, `return` with no values.
+    UnitVoid,
+}
+
+/// Build the body of a `fn main` binary's `main`: call `ck_rt_boot`, then walk
+/// the Floor CFG mechanically; each `Return` exits through `ck_rt_exit_code(0)`.
 /// `floor_ids` is `(boot_id, exit_id)` — the two imported floor symbols.
 fn build_unit_main(
     module: &mut ObjectModule,
@@ -453,23 +439,187 @@ fn build_unit_main(
     fb.ins().call(boot_ref, &[]);
 
     // `fn main` takes no parameters, so its local slot map starts empty; `let`
-    // bindings in the body populate it as the walk proceeds (R2a).
+    // statements and block-param binds populate it as the walk proceeds.
     let mut locals = LocalSlots::new();
-    emit_effect(&mut fb, module, inputs, &mut locals, inputs.body.root())?;
-
-    let exit_ref = module.declare_func_in_func(exit_id, fb.func);
-    let zero = fb.ins().iconst(types::I64, 0);
-    let call = fb.ins().call(exit_ref, &[zero]);
-    let code = fb.inst_results(call)[0];
-    fb.ins().return_(&[code]);
+    emit_cfg_body(
+        &mut fb,
+        module,
+        inputs,
+        &mut locals,
+        ReturnMode::UnitExit(exit_id),
+    )?;
     fb.finalize();
     Ok(())
 }
 
+/// The mechanical Floor CFG → Cranelift walk every entry wrapper shares. Called
+/// with the builder positioned in the wrapper's (already sealed) entry block,
+/// after its preamble (boot call / parameter binds / mock-region init): creates
+/// one Cranelift block per Floor block, jumps into the Floor entry, then emits
+/// each block in id order — params bound into `locals`, statements, then the
+/// terminator (`Jump` → `jump`, `Branch` → `brif`, `Trap` → `trap`, `Return` →
+/// the wrapper's [`ReturnMode`]). Block params are appended at the first jump
+/// into a block (the pass guarantees every predecessor precedes its target),
+/// typed by the argument values. Seals every block at the end (the full CFG is
+/// known).
+pub(crate) fn emit_cfg_body(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &mut LocalSlots,
+    mode: ReturnMode,
+) -> Result<(), CodegenError> {
+    let body = inputs.body;
+    let blocks: Vec<Block> = body.blocks().iter().map(|_| fb.create_block()).collect();
+    fb.ins().jump(blocks[0], &[]);
+    for (data, block) in body.blocks().iter().zip(&blocks) {
+        fb.switch_to_block(*block);
+        bind_block_params(fb, *block, data, locals)?;
+        for stmt in &data.stmts {
+            match &stmt.kind {
+                StmtKind::Let { binding, value } => {
+                    binding::emit_let(fb, module, inputs, locals, (binding, *value, stmt.span))?;
+                }
+                StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
+                StmtKind::Unsupported => return Err(CodegenError::Unsupported(stmt.span)),
+            }
+        }
+        emit_terminator(fb, module, inputs, locals, (data, &blocks), mode)?;
+    }
+    fb.seal_all_blocks();
+    Ok(())
+}
+
+/// Bind a Floor block's params (synthetic locals) to the Cranelift block's
+/// param values, so a `Ref` to a merge param reads like any local. The params
+/// were appended by the first jump into the block; a count mismatch means the
+/// pass emitted a param-carrying block with no preceding jump — a lowering
+/// invariant break, not a user error.
+fn bind_block_params(
+    fb: &FunctionBuilder,
+    block: Block,
+    data: &BlockData,
+    locals: &mut LocalSlots,
+) -> Result<(), CodegenError> {
+    if data.params.is_empty() {
+        return Ok(());
+    }
+    let values: Vec<Value> = fb.block_params(block).to_vec();
+    if values.len() != data.params.len() {
+        return Err(CodegenError::Backend(format!(
+            "floor block declares {} params but {} were materialized by its predecessors",
+            data.params.len(),
+            values.len()
+        )));
+    }
+    for (local, value) in data.params.iter().zip(values) {
+        locals.insert(*local, vec![value]);
+    }
+    Ok(())
+}
+
+/// Emit one Floor block's terminator — the mechanical 1:1 map onto Cranelift
+/// terminators. `parts` is `(the block's data, the Floor→Cranelift block map)`.
+fn emit_terminator(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &mut LocalSlots,
+    parts: (&BlockData, &[Block]),
+    mode: ReturnMode,
+) -> Result<(), CodegenError> {
+    let (data, blocks) = parts;
+    match &data.terminator {
+        Terminator::Jump { block, args } => {
+            let target = blocks[block.0 as usize];
+            let mut vals = Vec::with_capacity(args.len());
+            for &arg in args {
+                vals.push(record::emit_scalar_value(fb, module, inputs, locals, arg)?);
+            }
+            // First jump into a param-carrying block materializes its params,
+            // typed by the argument values (the pass's block order guarantees
+            // every jump precedes the switch to its target).
+            if fb.block_params(target).is_empty() {
+                for v in &vals {
+                    fb.append_block_param(target, fb.func.dfg.value_type(*v));
+                }
+            }
+            let block_args: Vec<BlockArg> = vals.into_iter().map(BlockArg::Value).collect();
+            fb.ins().jump(target, &block_args);
+        }
+        Terminator::Branch {
+            cond,
+            then_block,
+            else_block,
+        } => {
+            let c = record::emit_scalar_value(fb, module, inputs, locals, *cond)?;
+            fb.ins().brif(
+                c,
+                blocks[then_block.0 as usize],
+                &[],
+                blocks[else_block.0 as usize],
+                &[],
+            );
+        }
+        Terminator::Trap => {
+            fb.ins().trap(EXHAUSTIVE_FALLTHROUGH);
+        }
+        Terminator::Return(operand) => {
+            emit_return(fb, module, inputs, locals, (*operand, data.span), mode)?;
+        }
+    }
+    Ok(())
+}
+
+/// Emit one Floor `Return` in the enclosing wrapper's [`ReturnMode`] (see the
+/// enum for the shapes). `parts` is `(the tail expression, the block span)`.
+fn emit_return(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &mut LocalSlots,
+    parts: (Option<ExprId>, Span),
+    mode: ReturnMode,
+) -> Result<(), CodegenError> {
+    let (operand, span) = parts;
+    // The Unit-shaped modes run the tail (if any) for effect; the value mode
+    // requires it as the returned word.
+    match mode {
+        ReturnMode::UnitExit(exit_id) => {
+            if let Some(e) = operand {
+                emit_effect(fb, module, inputs, locals, e)?;
+            }
+            let zero = fb.ins().iconst(types::I64, 0);
+            let exit_ref = module.declare_func_in_func(exit_id, fb.func);
+            let call = fb.ins().call(exit_ref, &[zero]);
+            let code = fb.inst_results(call)[0];
+            fb.ins().return_(&[code]);
+        }
+        ReturnMode::UnitZeroWord => {
+            if let Some(e) = operand {
+                emit_effect(fb, module, inputs, locals, e)?;
+            }
+            let zero = fb.ins().iconst(types::I64, 0);
+            fb.ins().return_(&[zero]);
+        }
+        ReturnMode::ValueWord => {
+            let e = operand.ok_or(CodegenError::Unsupported(span))?;
+            let value = record::emit_scalar_value(fb, module, inputs, locals, e)?;
+            fb.ins().return_(&[value]);
+        }
+        ReturnMode::UnitVoid => {
+            if let Some(e) = operand {
+                emit_effect(fb, module, inputs, locals, e)?;
+            }
+            fb.ins().return_(&[]);
+        }
+    }
+    Ok(())
+}
+
 /// Emit one Floor IR expression for its **effect** (its value, if any, is
-/// discarded — the Unit-main frame). The frame: a `Block` of effectful
-/// statements and/or an effectful tail expression, each of which is an intrinsic
-/// `Call`. Any other form is outside this slice's frame.
+/// discarded). The frame: an intrinsic / user-fn / assert `Call`, or a
+/// mock-state list mutation. Any other form is outside the effect frame.
 pub(crate) fn emit_effect(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -479,24 +629,6 @@ pub(crate) fn emit_effect(
 ) -> Result<(), CodegenError> {
     let node = inputs.body.expr(id);
     match &node.kind {
-        ExprKind::Block { stmts, tail } => {
-            for stmt in stmts {
-                match &stmt.kind {
-                    // `let <pat> = <expr>;` binds its value into the local slot map
-                    // (R2a simple / R2c destructure); the tail reads the binder(s).
-                    StmtKind::Let { binding, value } => {
-                        let parts = (binding, *value, stmt.span);
-                        binding::emit_let(fb, module, inputs, locals, parts)?;
-                    }
-                    StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
-                    _ => return Err(CodegenError::Unsupported(stmt.span)),
-                }
-            }
-            match tail {
-                Some(t) => emit_effect(fb, module, inputs, locals, *t),
-                None => Ok(()),
-            }
-        }
         // A call to a discovered **user** function routes to its emitted local
         // Cranelift function; every other call (a concrete provider `fn` or an
         // interface op) bottoms out in a floor intrinsic. One `Call` arm, no
@@ -527,44 +659,6 @@ pub(crate) fn emit_effect(
         ExprKind::ListMutate { .. } => list::emit_list_mutate(fb, module, inputs, locals, id),
         _ => Err(CodegenError::Unsupported(node.span)),
     }
-}
-
-/// Emit a body block for its **value** — the shape a value-returning user fn
-/// (FS4's `roundtrip`) and a `-> Int` freestanding entry share: run every leading
-/// statement (`let` bindings into `locals` per R2a, expression-statements for
-/// effect), then emit the tail as a value. The value-carrying tail forms are a
-/// value-position `match` (R2b, dispatched to [`match_expr`]) and the scalar forms
-/// [`record::emit_scalar_value`] handles (a `Call`, a `Ref`-to-local, literal /
-/// arithmetic). A non-block body emits directly as a value.
-pub(crate) fn emit_block_value(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &mut LocalSlots,
-    id: ExprId,
-) -> Result<Value, CodegenError> {
-    let node = inputs.body.expr(id);
-    if let ExprKind::Block { stmts, tail } = &node.kind {
-        for stmt in stmts {
-            match &stmt.kind {
-                // `let <pat> = <expr>;` binds its value's word(s) into `locals`
-                // (R2a simple / R2c destructure); a dependent read hits the map.
-                StmtKind::Let { binding, value } => {
-                    binding::emit_let(fb, module, inputs, locals, (binding, *value, stmt.span))?;
-                }
-                StmtKind::Expr(e) => emit_effect(fb, module, inputs, locals, *e)?,
-                _ => return Err(CodegenError::Unsupported(stmt.span)),
-            }
-        }
-        let tail = tail.ok_or(CodegenError::Unsupported(node.span))?;
-        // Recurse so a `match` (R2b) / nested-block tail is dispatched here too.
-        return emit_block_value(fb, module, inputs, locals, tail);
-    }
-    // A value-position `match` (R2b) dispatches here: a binder arm needs `&mut`.
-    if let ExprKind::Match { .. } = &node.kind {
-        return match_expr::emit_match_value(fb, module, inputs, locals, id);
-    }
-    record::emit_scalar_value(fb, module, inputs, locals, id)
 }
 
 /// The [`FnId`] a `callee` reference denotes as a *user-defined* function, if

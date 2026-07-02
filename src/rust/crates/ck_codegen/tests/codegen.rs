@@ -106,8 +106,8 @@ fn arith_binary_exits_with_the_sum() {
 
 /// Drive the whole chain and return the linked binary's process exit code.
 fn build_link_run(src: &str, hir: &Body, types: &TypeckResults) -> i32 {
-    let floor = lower_body(hir, types);
-    let object = emit_object(&floor, src).expect("emit object");
+    let floor = lower_body(hir, types, src).expect("lower body");
+    let object = emit_object(&floor).expect("emit object");
     let lib = floor_static_lib();
     let binary = link_executable(&object, &lib).expect("link executable");
     let status = Command::new(&binary).status().expect("run linked binary");

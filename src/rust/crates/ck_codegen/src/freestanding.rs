@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 
-use cranelift_codegen::ir::{AbiParam, InstBuilder, types};
+use cranelift_codegen::ir::{AbiParam, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
@@ -34,8 +34,8 @@ use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution};
 
 use super::resolution;
 use super::{
-    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MatchArmTags, MemTypes, MockStateCx,
-    OpDispatch, UnitMainBody, UserFn, VariantTags, host_isa_with,
+    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
+    ReturnMode, UnitMainBody, UserFn, VariantTags, host_isa_with,
 };
 
 /// The freestanding program entry (FS1): the symbol the hand-asm `_start` calls,
@@ -129,10 +129,9 @@ fn call_is_libc_leaf(
 /// it to the libc + `ck_rt` link, `stdlib.md` §8 staging).
 ///
 /// # Errors
-/// [`CodegenError::Unsupported`] for a body form outside the shared effect frame;
-/// [`CodegenError::StrLiteral`] for an unreadable `String` argument;
+/// [`CodegenError::Unsupported`] for a body form outside the shared emit frame;
 /// [`CodegenError::Backend`] if Cranelift fails to build the ISA or emit.
-#[allow(clippy::too_many_arguments)] // FS4/R2d: the entry emit's inputs are irreducible — the body, its source, the four codegen maps, the turbofish widths, the match-arm tag map, and whether `main` returns an `Int` value.
+#[allow(clippy::too_many_arguments)] // FS4: the entry emit's inputs are irreducible — the body, its source, the four codegen maps, the turbofish widths, and whether `main` returns an `Int` value.
 pub fn emit_fn_main_object_freestanding(
     body: &floor_ir::Body,
     src: &str,
@@ -142,7 +141,6 @@ pub fn emit_fn_main_object_freestanding(
     asserts: AssertOps,
     variants: &VariantTags,
     mem_types: &MemTypes,
-    match_arm_tags: &MatchArmTags,
     main_returns_int: bool,
 ) -> Result<Vec<u8>, CodegenError> {
     // Non-PIC (`is_pic = false`): the object is linked `-no-pie -static` into a
@@ -159,14 +157,7 @@ pub fn emit_fn_main_object_freestanding(
         &mut module,
         pointer,
         user_fns,
-        (
-            intrinsics,
-            dispatch,
-            asserts,
-            variants,
-            mem_types,
-            match_arm_tags,
-        ),
+        (intrinsics, dispatch, asserts, variants, mem_types),
         &HashMap::new(),
     )?;
 
@@ -186,7 +177,6 @@ pub fn emit_fn_main_object_freestanding(
         asserts,
         variants,
         mem_types,
-        match_arm_tags,
         pointer,
         mock: &empty_mock,
     };
@@ -219,36 +209,20 @@ fn define_entry_fn(
         fb.switch_to_block(block);
         fb.seal_block(block);
         let mut locals = LocalSlots::new();
-        emit_entry_return(&mut fb, module, inputs, &mut locals, main_returns_int)?;
+        // A `-> Int` main (FS4) returns its body's tail value — the hand-asm
+        // `_start` forwards `ck_entry`'s return as the `exit_group` status. A
+        // `-> Unit` main runs its tail for effect and returns `0` (FS1).
+        let mode = if main_returns_int {
+            ReturnMode::ValueWord
+        } else {
+            ReturnMode::UnitZeroWord
+        };
+        super::emit_cfg_body(&mut fb, module, inputs, &mut locals, mode)?;
         fb.finalize();
     }
     module
         .define_function(entry_id, &mut ctx)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     module.clear_context(&mut ctx);
-    Ok(())
-}
-
-/// Emit the `ck_entry` body's terminator. A `-> Int` main (FS4) emits its body as
-/// a value and returns it — the hand-asm `_start` forwards `ck_entry`'s return as
-/// the `exit_group` status, so `exit code == the stored value` observes the Memory
-/// round-trip (mirrors the libc `build_main -> Int` path). A `-> Unit` main runs
-/// its body for effect and returns `0` (FS1 unchanged).
-fn emit_entry_return(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &mut LocalSlots,
-    main_returns_int: bool,
-) -> Result<(), CodegenError> {
-    let root = inputs.body.root();
-    if main_returns_int {
-        let value = super::emit_block_value(fb, module, inputs, locals, root)?;
-        fb.ins().return_(&[value]);
-    } else {
-        super::emit_effect(fb, module, inputs, locals, root)?;
-        let zero = fb.ins().iconst(types::I64, 0);
-        fb.ins().return_(&[zero]);
-    }
     Ok(())
 }
