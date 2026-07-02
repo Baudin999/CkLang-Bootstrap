@@ -209,12 +209,15 @@ impl Lowering<'_> {
         }
     }
 
-    /// Lower a `match` to a Floor IR [`ExprKind::Match`] (R2b) — the branch
-    /// primitive — **iff** every arm is in frame: unguarded, with a literal /
-    /// wildcard / binder pattern. A single guarded or out-of-frame arm takes the
-    /// whole match to [`ExprKind::Unsupported`] (the honest total form: nothing is
-    /// silently dropped, and codegen never sees a half-lowered match). The
-    /// scrutinee and every arm body lower recursively.
+    /// Lower a `match` to a Floor IR [`ExprKind::Match`] (R2b / R2d) — the branch
+    /// primitive — **iff** every arm's pattern is in frame: a literal, a wildcard,
+    /// a binder, or a bare-variant head (R2d). A `when` guard is in frame too (its
+    /// bool expression lowers recursively, R2d). A single out-of-frame pattern (a
+    /// variant *with* subpatterns — payload destructuring — or a list / type-assert
+    /// pattern) takes the whole match to [`ExprKind::Unsupported`] (the honest
+    /// total form: nothing is silently dropped, and codegen never sees a
+    /// half-lowered match). The scrutinee, each guard, and each body lower
+    /// recursively.
     fn lower_match(&mut self, scrutinee: HirExprId, arms: &[hir::Arm]) -> ExprKind {
         let Some(patterns) = arms
             .iter()
@@ -229,6 +232,7 @@ impl Lowering<'_> {
             .zip(patterns)
             .map(|(arm, pattern)| floor_ir::MatchArm {
                 pattern,
+                guard: arm.guard.map(|g| self.lower_expr(g)),
                 body: self.lower_expr(arm.body),
             })
             .collect();
@@ -343,23 +347,33 @@ fn rest_binding(elements: &[hir::Pattern]) -> LetBinding {
     LetBinding::Simple(None)
 }
 
-/// Reduce one HIR match arm to a Floor IR [`floor_ir::ArmPattern`], or `None` when
-/// the arm is outside the R2b branch frame — a `when` guard (a runtime filter, R2c)
-/// or a pattern kind the scalar branch primitive cannot dispatch (variant / list /
-/// type-assert / `Rest` / parser-recovered `Other`). A `None` from any arm takes
-/// the whole match to [`ExprKind::Unsupported`] (see [`Lowering::lower_match`]). The
-/// literal's value is not read here — codegen recovers it from `span` (no `src` in
-/// this pass), so the reduction keeps only the span.
+/// Reduce one HIR match arm's **pattern** to a Floor IR [`floor_ir::ArmPattern`],
+/// or `None` when the pattern is outside the branch frame — a variant pattern
+/// *with* subpatterns (payload destructuring — no payload-variant layout yet,
+/// P2.3 is tag-only) or a pattern kind the scalar / tag branch primitive cannot
+/// dispatch (list / type-assert / `Rest` / parser-recovered `Other`). A `None`
+/// from any arm takes the whole match to [`ExprKind::Unsupported`] (see
+/// [`Lowering::lower_match`]). The arm's `when` guard is handled by the caller —
+/// it is in frame (a runtime bool filter, R2d), not a disqualifier. The literal /
+/// variant value is not read here — codegen recovers a literal from `span` and a
+/// bare-variant tag from the driver's span→tag map (no `src` / interner in this
+/// pass), so the reduction keeps only the span.
 fn arm_pattern(arm: &hir::Arm) -> Option<floor_ir::ArmPattern> {
-    if arm.guard.is_some() {
-        return None;
-    }
     match &arm.pattern.kind {
         hir::PatternKind::Wildcard => Some(floor_ir::ArmPattern::Wildcard),
         hir::PatternKind::Binder(local) => Some(floor_ir::ArmPattern::Binder(*local)),
         hir::PatternKind::Literal => Some(floor_ir::ArmPattern::Literal {
             span: arm.pattern.span,
         }),
+        // A BARE variant head (`Color::Red`) — no subpatterns — dispatches by tag
+        // (R2d). A variant WITH subpatterns is payload destructuring, which has no
+        // runtime layout yet (P2.3 = lone tag), so it is out of frame (`None`);
+        // `record::project_field` will destructure the payload when layout lands.
+        hir::PatternKind::Variant { subpatterns } if subpatterns.is_empty() => {
+            Some(floor_ir::ArmPattern::Variant {
+                span: arm.pattern.span,
+            })
+        }
         _ => None,
     }
 }

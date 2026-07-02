@@ -34,8 +34,8 @@ use crate::floor_ir::{self, ExprId, ExprKind, Resolution};
 
 use super::resolution;
 use super::{
-    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
-    UnitMainBody, UserFn, VariantTags, host_isa_with,
+    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MatchArmTags, MemTypes, MockStateCx,
+    OpDispatch, UnitMainBody, UserFn, VariantTags, host_isa_with,
 };
 
 /// The freestanding program entry (FS1): the symbol the hand-asm `_start` calls,
@@ -132,7 +132,7 @@ fn call_is_libc_leaf(
 /// [`CodegenError::Unsupported`] for a body form outside the shared effect frame;
 /// [`CodegenError::StrLiteral`] for an unreadable `String` argument;
 /// [`CodegenError::Backend`] if Cranelift fails to build the ISA or emit.
-#[allow(clippy::too_many_arguments)] // FS4: the entry emit's inputs are irreducible — the body, its source, the four codegen maps, the turbofish widths, and whether `main` returns an `Int` value.
+#[allow(clippy::too_many_arguments)] // FS4/R2d: the entry emit's inputs are irreducible — the body, its source, the four codegen maps, the turbofish widths, the match-arm tag map, and whether `main` returns an `Int` value.
 pub fn emit_fn_main_object_freestanding(
     body: &floor_ir::Body,
     src: &str,
@@ -142,6 +142,7 @@ pub fn emit_fn_main_object_freestanding(
     asserts: AssertOps,
     variants: &VariantTags,
     mem_types: &MemTypes,
+    match_arm_tags: &MatchArmTags,
     main_returns_int: bool,
 ) -> Result<Vec<u8>, CodegenError> {
     // Non-PIC (`is_pic = false`): the object is linked `-no-pie -static` into a
@@ -158,7 +159,14 @@ pub fn emit_fn_main_object_freestanding(
         &mut module,
         pointer,
         user_fns,
-        (intrinsics, dispatch, asserts, variants, mem_types),
+        (
+            intrinsics,
+            dispatch,
+            asserts,
+            variants,
+            mem_types,
+            match_arm_tags,
+        ),
         &HashMap::new(),
     )?;
 
@@ -168,42 +176,57 @@ pub fn emit_fn_main_object_freestanding(
         .declare_function(FREESTANDING_ENTRY_SYMBOL, Linkage::Export, &sig)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
 
+    let empty_mock = MockStateCx::default();
+    let inputs = UnitMainBody {
+        body,
+        src,
+        intrinsics,
+        dispatch,
+        user_fns: &user_ids,
+        asserts,
+        variants,
+        mem_types,
+        match_arm_tags,
+        pointer,
+        mock: &empty_mock,
+    };
+    define_entry_fn(&mut module, entry_id, sig, &inputs, main_returns_int)?;
+
+    module
+        .finish()
+        .emit()
+        .map_err(|e| CodegenError::Backend(e.to_string()))
+}
+
+/// Define the `ck_entry` function: create its entry block and emit its terminator
+/// ([`emit_entry_return`]) over `inputs` — `fn main` takes no parameters, so its
+/// local slot map starts empty (`let` bindings populate it, R2a). Split out of
+/// [`emit_fn_main_object_freestanding`] so that function stays under the R4
+/// per-function line cap.
+fn define_entry_fn(
+    module: &mut ObjectModule,
+    entry_id: cranelift_module::FuncId,
+    sig: cranelift_codegen::ir::Signature,
+    inputs: &UnitMainBody<'_>,
+    main_returns_int: bool,
+) -> Result<(), CodegenError> {
     let mut ctx = module.make_context();
     ctx.func.signature = sig;
     let mut fb_ctx = FunctionBuilderContext::new();
-    let empty_mock = MockStateCx::default();
     {
         let mut fb = FunctionBuilder::new(&mut ctx.func, &mut fb_ctx);
         let block = fb.create_block();
         fb.switch_to_block(block);
         fb.seal_block(block);
-        // `fn main` takes no parameters, so its local slot map starts empty; `let`
-        // bindings in the body populate it as the walk proceeds (R2a).
         let mut locals = LocalSlots::new();
-        let inputs = UnitMainBody {
-            body,
-            src,
-            intrinsics,
-            dispatch,
-            user_fns: &user_ids,
-            asserts,
-            variants,
-            mem_types,
-            pointer,
-            mock: &empty_mock,
-        };
-        emit_entry_return(&mut fb, &mut module, &inputs, &mut locals, main_returns_int)?;
+        emit_entry_return(&mut fb, module, inputs, &mut locals, main_returns_int)?;
         fb.finalize();
     }
     module
         .define_function(entry_id, &mut ctx)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     module.clear_context(&mut ctx);
-
-    module
-        .finish()
-        .emit()
-        .map_err(|e| CodegenError::Backend(e.to_string()))
+    Ok(())
 }
 
 /// Emit the `ck_entry` body's terminator. A `-> Int` main (FS4) emits its body as

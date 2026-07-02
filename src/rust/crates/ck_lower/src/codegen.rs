@@ -28,7 +28,7 @@ use cranelift_codegen::ir::{AbiParam, InstBuilder, Type, Value, types};
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
+use cranelift_module::{FuncId, Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 use ck_hir::{FnId, ItemRef, LocalId};
@@ -36,6 +36,7 @@ use ck_span::Span;
 
 use crate::floor_ir::{self, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
 
+mod actor;
 mod assert;
 mod binding;
 mod call;
@@ -50,9 +51,12 @@ mod strings;
 mod test_object;
 mod user_fn;
 
+pub use actor::{ActorBehavior, emit_actor_object};
 pub use freestanding::{emit_fn_main_object_freestanding, fn_main_is_freestanding};
 pub use mock_state::{ElemField, ElemLayout, MockField, MockStateInput, ScalarKind};
-pub use resolution::{AssertOps, IntrinsicTargets, MemTypes, OpDispatch, VariantTags};
+pub use resolution::{
+    AssertOps, IntrinsicTargets, MatchArmTags, MemTypes, OpDispatch, VariantTags,
+};
 pub use test_object::{SharedTestArtifacts, TestFn, TestMock, emit_tests_object};
 pub use user_fn::UserFn;
 
@@ -72,6 +76,13 @@ pub(crate) type LocalSlots = HashMap<LocalId, Vec<Value>>;
 /// populated map (built by the driver).
 static EMPTY_MEM_TYPES: LazyLock<resolution::MemTypes> = LazyLock::new(resolution::MemTypes::new);
 
+/// The empty [`MatchArmTags`] map every body with no bare-variant match arm
+/// threads (`'static`, one shared instance for the actor / test / mock paths).
+/// Only the R2d `fn main` path (`main` + its user fns) threads a populated map,
+/// built by the driver.
+static EMPTY_MATCH_ARM_TAGS: LazyLock<resolution::MatchArmTags> =
+    LazyLock::new(resolution::MatchArmTags::new);
+
 /// The floor symbol the emitted `main` calls with the program's result. Defined
 /// by `ck_rt`'s static library (`ck_rt::entry::ck_rt_exit_code`); imported here.
 const EXIT_SYMBOL: &str = "ck_rt_exit_code";
@@ -81,18 +92,6 @@ const EXIT_SYMBOL: &str = "ck_rt_exit_code";
 /// Defined by `ck_rt`'s static library (`ck_rt::entry::ck_rt_boot`); imported
 /// here and resolved against `libck_rt.a` at link time, like [`EXIT_SYMBOL`].
 const BOOT_SYMBOL: &str = "ck_rt_boot";
-
-/// The floor symbol an *actor* binary's `main` calls to boot the supervisor and
-/// run the declared actor (order-5a). Defined by `ck_rt`'s static library
-/// (`ck_rt::entry::ck_rt_run_actor`); imported here and resolved against
-/// `libck_rt.a` at link time like [`EXIT_SYMBOL`].
-const RUN_ACTOR_SYMBOL: &str = "ck_rt_run_actor";
-
-/// The local symbol the actor binary's `spawn` behavior lowers to: a no-arg,
-/// no-return `extern "C"` function the synthesized `main` passes by address to
-/// `ck_rt_run_actor`, which calls it between the actor's spawn and despawn.
-/// `Linkage::Local`, so it never clashes across binaries.
-const BEHAVIOR_SYMBOL: &str = "ck_actor_behavior";
 
 /// A failure to lower a [`floor_ir::Body`] to a host object.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -177,255 +176,6 @@ pub fn emit_object(body: &floor_ir::Body, src: &str) -> Result<Vec<u8>, CodegenE
         .finish()
         .emit()
         .map_err(|e| CodegenError::Backend(e.to_string()))
-}
-
-/// The actor `spawn` body to lower into the behavior function, alongside the
-/// maps its intrinsic/interface calls resolve through — the same inputs the
-/// `fn main` emit takes ([`emit_fn_main_object`]). The driver builds them as it
-/// does for `fn main`, then hands them here so `ck_lower` stays free of any
-/// `ck_resolve` dependency.
-pub struct ActorBehavior<'a> {
-    /// The lowered Floor IR of the actor's `spawn` block.
-    pub body: &'a floor_ir::Body,
-    /// The `spawn` body's source text, for recovering literal values from spans.
-    pub src: &'a str,
-    /// Which callee `FnId`s are floor intrinsics and their `(module, op)` names.
-    pub intrinsics: &'a IntrinsicTargets,
-    /// Compile-time DI: each interface op the body calls bound to a provider `fn`.
-    pub dispatch: &'a OpDispatch,
-    /// The transitively-reachable user functions the body calls, each emitted as
-    /// its own local Cranelift function (S1). Empty when the body calls only
-    /// intrinsic leaves (the pre-S1 shape).
-    pub user_fns: &'a [UserFn<'a>],
-    /// The ambient `Assert::*` op ids codegen lowers to the floor soft-assert
-    /// leaf (P2.1). Empty for a body that calls no `Assert::*`.
-    pub asserts: AssertOps,
-    /// The bare-variant discriminant map (P2.3): each `data` variant's own
-    /// `TypeId` to its integer tag. Empty for a body that references no variant.
-    pub variants: &'a VariantTags,
-}
-
-/// Emit a host object whose `main` boots the floor and runs the actor `name` —
-/// the order-5a actor-entry path (`substrate-and-supervisor.md`). The
-/// synthesized `main` embeds `name` as a read-only data symbol and calls the
-/// floor's `ck_rt_run_actor` with `(name_ptr, name_len, behavior_ptr)`, returning
-/// that call's `i32` exit status.
-///
-/// `behavior` is the actor's `spawn` body: `Some` lowers it into a separate
-/// `extern "C"` function ([`BEHAVIOR_SYMBOL`], no args, no return) whose body
-/// runs the spawn's effects (reusing the `fn main` effect walk), and `main`
-/// passes that function's address as the third argument; `None` (an empty/absent
-/// `spawn` — the order-5a trivial behavior) passes a null pointer. The
-/// literal/arith `fn main` path stays in [`emit_object`], untouched.
-///
-/// # Errors
-/// [`CodegenError::Unsupported`] / [`CodegenError::StrLiteral`] for a `spawn` body
-/// outside the effect-walk frame, or [`CodegenError::Backend`] if Cranelift fails.
-pub fn emit_actor_object(
-    name: &str,
-    behavior: Option<ActorBehavior<'_>>,
-) -> Result<Vec<u8>, CodegenError> {
-    let isa = host_isa()?;
-    let pointer = isa.pointer_type();
-    let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let mut module = ObjectModule::new(object_builder);
-
-    // `i32 ck_rt_run_actor(const u8 *name, usize len, void (*behavior)())` —
-    // name pointer + length, then a nullable behavior function pointer.
-    let mut run_sig = module.make_signature();
-    run_sig.params.push(AbiParam::new(pointer));
-    run_sig.params.push(AbiParam::new(pointer));
-    run_sig.params.push(AbiParam::new(pointer));
-    run_sig.returns.push(AbiParam::new(types::I32));
-    let run_id = module
-        .declare_function(RUN_ACTOR_SYMBOL, Linkage::Import, &run_sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-
-    // The actor name as a private read-only data symbol the entry reads via
-    // `(ptr, len)`; `Linkage::Local`, so it never clashes across binaries.
-    let name_id = module
-        .declare_data("ck_actor_name", Linkage::Local, false, false)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let mut name_data = DataDescription::new();
-    name_data.define(name.as_bytes().to_vec().into_boxed_slice());
-    module
-        .define_data(name_id, &name_data)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-
-    // Emit the reachable user functions (S1), then lower the `spawn` body into
-    // its own function referencing them — if a behavior is present at all.
-    let behavior_id = emit_actor_behavior(&mut module, pointer, behavior)?;
-
-    let mut main_sig = module.make_signature();
-    main_sig.returns.push(AbiParam::new(types::I32));
-    let main_id = module
-        .declare_function("main", Linkage::Export, &main_sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-
-    let mut ctx = module.make_context();
-    ctx.func.signature = main_sig;
-    let mut fb_ctx = FunctionBuilderContext::new();
-    build_actor_main(
-        &mut module,
-        &mut ctx,
-        &mut fb_ctx,
-        (run_id, name_id, name.len()),
-        behavior_id,
-        pointer,
-    );
-    module
-        .define_function(main_id, &mut ctx)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    module.clear_context(&mut ctx);
-
-    module
-        .finish()
-        .emit()
-        .map_err(|e| CodegenError::Backend(e.to_string()))
-}
-
-/// Lower an actor's `spawn` body into the separate `extern "C"` behavior function
-/// [`BEHAVIOR_SYMBOL`] (no params, no return), whose body is the same effect walk
-/// a `-> Unit` `fn main` uses ([`emit_effect`]) — each call lowers to a floor
-/// symbol call (e.g. `ck_rt_write_stdout`) — then returns. Returns the func id.
-/// Emit an actor's `spawn` behavior (if any): lower its reachable user functions
-/// (S1), then its body into [`BEHAVIOR_SYMBOL`]. `None` for a trivial (empty /
-/// absent) `spawn` — the order-5a null-pointer behavior.
-fn emit_actor_behavior(
-    module: &mut ObjectModule,
-    pointer: Type,
-    behavior: Option<ActorBehavior<'_>>,
-) -> Result<Option<FuncId>, CodegenError> {
-    let Some(b) = behavior else {
-        return Ok(None);
-    };
-    let user_ids = user_fn::emit_user_fns(
-        module,
-        pointer,
-        b.user_fns,
-        (
-            b.intrinsics,
-            b.dispatch,
-            b.asserts,
-            b.variants,
-            &EMPTY_MEM_TYPES,
-        ),
-        &HashMap::new(),
-    )?;
-    Ok(Some(emit_behavior_fn(
-        module,
-        pointer,
-        &b,
-        &user_ids,
-        BEHAVIOR_SYMBOL,
-        &[],
-    )?))
-}
-
-fn emit_behavior_fn(
-    module: &mut ObjectModule,
-    pointer: Type,
-    behavior: &ActorBehavior<'_>,
-    user_fns: &HashMap<FnId, FuncId>,
-    symbol: &str,
-    mocks: &[mock_state::MockRegionEmit<'_>],
-) -> Result<FuncId, CodegenError> {
-    let sig = module.make_signature();
-    let func_id = module
-        .declare_function(symbol, Linkage::Local, &sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    // E3: the whole-region access for each mocked effect param this test names —
-    // so `s.field` in the body projects the region through its global handle.
-    let cx = mock_state::test_body_cx(mocks);
-    let inputs = UnitMainBody {
-        body: behavior.body,
-        src: behavior.src,
-        intrinsics: behavior.intrinsics,
-        dispatch: behavior.dispatch,
-        user_fns,
-        asserts: behavior.asserts,
-        variants: behavior.variants,
-        mem_types: &EMPTY_MEM_TYPES,
-        pointer,
-        mock: &cx,
-    };
-    let mut ctx = module.make_context();
-    ctx.func.signature = sig;
-    let mut fb_ctx = FunctionBuilderContext::new();
-    {
-        let mut fb = FunctionBuilder::new(&mut ctx.func, &mut fb_ctx);
-        let entry = fb.create_block();
-        fb.switch_to_block(entry);
-        fb.seal_block(entry);
-        // The `spawn`/test behavior has no parameters, so its local slot map is
-        // empty. Initialize each mock's state region first (E3): allocate + fill
-        // from its `state { }` initializers, so every later read sees fresh state.
-        let mut locals = LocalSlots::new();
-        for m in mocks {
-            mock_state::init_region(&mut fb, module, pointer, &m.region, m.fields)?;
-        }
-        // E4: run each mock's `seed fn`s once, after every region is initialized
-        // and before the test body — setup-only, the test never calls them
-        // (`seed_keyword` / `mock_testing_model`). A seed takes no arguments and
-        // returns Unit, so its call passes and discards nothing.
-        for m in mocks {
-            for &seed in m.seed_fns {
-                let seed_ref = module.declare_func_in_func(user_fns[&seed], fb.func);
-                fb.ins().call(seed_ref, &[]);
-            }
-        }
-        emit_effect(&mut fb, module, &inputs, &mut locals, inputs.body.root())?;
-        fb.ins().return_(&[]);
-        fb.finalize();
-    }
-    module
-        .define_function(func_id, &mut ctx)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    module.clear_context(&mut ctx);
-    Ok(func_id)
-}
-
-/// Build the body of an actor binary's `main`: materialize the embedded name
-/// symbol's address and (when present) the behavior function's address, pass
-/// `(name_ptr, name_len, behavior_ptr)` to the imported `ck_rt_run_actor`, and
-/// return its `i32` result. `behavior_id` is the lowered `spawn` function (or
-/// `None` for a trivial behavior → a null pointer).
-fn build_actor_main(
-    module: &mut ObjectModule,
-    ctx: &mut Context,
-    fb_ctx: &mut FunctionBuilderContext,
-    parts: (FuncId, DataId, usize),
-    behavior_id: Option<FuncId>,
-    pointer: Type,
-) {
-    let (run_id, name_id, name_len) = parts;
-    let mut fb = FunctionBuilder::new(&mut ctx.func, fb_ctx);
-    let entry = fb.create_block();
-    fb.switch_to_block(entry);
-    fb.seal_block(entry);
-
-    let name_gv = module.declare_data_in_func(name_id, fb.func);
-    let name_ptr = fb.ins().symbol_value(pointer, name_gv);
-    let len = i64::try_from(name_len).unwrap_or(i64::MAX);
-    let name_len_val = fb.ins().iconst(pointer, len);
-
-    // The lowered `spawn` function's address, or a null pointer (read as `None`).
-    let behavior_ptr = match behavior_id {
-        Some(id) => {
-            let behavior_ref = module.declare_func_in_func(id, fb.func);
-            fb.ins().func_addr(pointer, behavior_ref)
-        }
-        None => fb.ins().iconst(pointer, 0),
-    };
-
-    let run_ref = module.declare_func_in_func(run_id, fb.func);
-    let call = fb
-        .ins()
-        .call(run_ref, &[name_ptr, name_len_val, behavior_ptr]);
-    let code = fb.inst_results(call)[0];
-    fb.ins().return_(&[code]);
-    fb.finalize();
 }
 
 /// Build the host ISA for the F2 backend: no optimization (the F1 frame has
@@ -555,7 +305,7 @@ fn read_int(src: &str, span: Span) -> Result<i64, CodegenError> {
 /// [`CodegenError::Unsupported`] for a body form outside this slice's frame (only
 /// a block of intrinsic calls), [`CodegenError::StrLiteral`] for an unreadable
 /// `String` argument, or [`CodegenError::Backend`] if Cranelift fails.
-#[allow(clippy::too_many_arguments)] // FS4: the libc `fn main` emit's inputs are irreducible — the body, its source, the four codegen resolution maps, and the turbofish width map.
+#[allow(clippy::too_many_arguments)] // FS4/R2d: the libc `fn main` emit's inputs are irreducible — the body, its source, the four codegen resolution maps, the turbofish widths, and the match-arm tag map.
 pub fn emit_fn_main_object(
     body: &floor_ir::Body,
     src: &str,
@@ -565,6 +315,7 @@ pub fn emit_fn_main_object(
     asserts: AssertOps,
     variants: &VariantTags,
     mem_types: &MemTypes,
+    match_arm_tags: &MatchArmTags,
 ) -> Result<Vec<u8>, CodegenError> {
     let isa = host_isa()?;
     let pointer = isa.pointer_type();
@@ -578,20 +329,18 @@ pub fn emit_fn_main_object(
         &mut module,
         pointer,
         user_fns,
-        (intrinsics, dispatch, asserts, variants, mem_types),
+        (
+            intrinsics,
+            dispatch,
+            asserts,
+            variants,
+            mem_types,
+            match_arm_tags,
+        ),
         &HashMap::new(),
     )?;
 
-    let boot_sig = module.make_signature();
-    let boot_id = module
-        .declare_function(BOOT_SYMBOL, Linkage::Import, &boot_sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let mut exit_sig = module.make_signature();
-    exit_sig.params.push(AbiParam::new(types::I64));
-    exit_sig.returns.push(AbiParam::new(types::I32));
-    let exit_id = module
-        .declare_function(EXIT_SYMBOL, Linkage::Import, &exit_sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let (boot_id, exit_id) = declare_floor_entry(&mut module)?;
 
     let mut main_sig = module.make_signature();
     main_sig.returns.push(AbiParam::new(types::I32));
@@ -617,6 +366,7 @@ pub fn emit_fn_main_object(
             asserts,
             variants,
             mem_types,
+            match_arm_tags,
             pointer,
             mock: &empty_mock,
         },
@@ -630,6 +380,25 @@ pub fn emit_fn_main_object(
         .finish()
         .emit()
         .map_err(|e| CodegenError::Backend(e.to_string()))
+}
+
+/// Declare the two imported floor entry symbols a `fn main` binary calls, and
+/// return their `(boot_id, exit_id)`: `void ck_rt_boot(void)` (the F4 meta-channel
+/// boot hook) and `i32 ck_rt_exit_code(i64)` (turns the program value into the
+/// process exit status). Both are `Linkage::Import`, resolved against `libck_rt.a`
+/// at link time.
+fn declare_floor_entry(module: &mut ObjectModule) -> Result<(FuncId, FuncId), CodegenError> {
+    let boot_sig = module.make_signature();
+    let boot_id = module
+        .declare_function(BOOT_SYMBOL, Linkage::Import, &boot_sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let mut exit_sig = module.make_signature();
+    exit_sig.params.push(AbiParam::new(types::I64));
+    exit_sig.returns.push(AbiParam::new(types::I32));
+    let exit_id = module
+        .declare_function(EXIT_SYMBOL, Linkage::Import, &exit_sig)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    Ok((boot_id, exit_id))
 }
 
 /// The body-side inputs `build_unit_main` threads into the effect walk: the
@@ -652,6 +421,9 @@ pub(crate) struct UnitMainBody<'a> {
     /// The turbofish type-width map (FS4): each `Memory` machine-op call-site's
     /// pinned `T`, keyed by callee span. Empty for a body with no `Memory` leaf.
     mem_types: &'a MemTypes,
+    /// The bare-variant match-arm tag map (R2d): each variant-head arm pattern's
+    /// P2.3 tag, keyed by pattern span. Empty for a body with no variant arm.
+    match_arm_tags: &'a MatchArmTags,
     pointer: Type,
     /// The mock-state access for this body (E3): the region a test-fn effect
     /// param names, or the state field an op-body bare sibling ref names. Empty

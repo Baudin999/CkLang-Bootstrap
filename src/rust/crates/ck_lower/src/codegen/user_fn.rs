@@ -31,20 +31,21 @@ use ck_types::{Primitive, Ty};
 use crate::floor_ir::{self, ExprId};
 
 use super::{
-    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
-    UnitMainBody, VariantTags,
+    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MatchArmTags, MemTypes, MockStateCx,
+    OpDispatch, UnitMainBody, VariantTags,
 };
 
-/// The five compile-time resolution maps every user-fn body lowers through — the
+/// The six compile-time resolution maps every user-fn body lowers through — the
 /// intrinsic targets, interface dispatch, ambient `Assert::*` ops, variant tags,
-/// and the FS4 `Memory` turbofish type-width map — bundled so the emit signatures
-/// stay under the argument-count lint.
+/// the FS4 `Memory` turbofish type-width map, and the R2d match-arm variant tag
+/// map — bundled so the emit signatures stay under the argument-count lint.
 type BodyMaps<'a> = (
     &'a IntrinsicTargets,
     &'a OpDispatch,
     AssertOps,
     &'a VariantTags,
     &'a MemTypes,
+    &'a MatchArmTags,
 );
 
 /// One user-defined `fn` the driver discovered as a (transitive) callee of the
@@ -85,7 +86,13 @@ pub struct UserFn<'a> {
 fn abi_types(ty: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
     match ty {
         Ty::String | Ty::EmptyString => Ok(vec![pointer, pointer]),
-        Ty::Primitive(Primitive::Int | Primitive::I64) => Ok(vec![types::I64]),
+        // An `Int` is one `i64`; a **bare-variant `data`** parameter (`c: Color`,
+        // lifted to a `Union` of its cases) is its P2.3 tag — also one `i64` word
+        // (R2d), no matter how many cases it has, since the caller passes a variant
+        // reference as an `iconst` tag. Payload-carrying variants are out of the
+        // whole frame (no payload layout yet), so a union parameter here is always a
+        // bare-variant enum passed as its tag word.
+        Ty::Primitive(Primitive::Int | Primitive::I64) | Ty::Union(_) => Ok(vec![types::I64]),
         // A floor **newtype handle** — `Region` / `Handle<T>` (FS4) — is one
         // pointer-width word (an address). A cross-module type name that the
         // current type-position resolution leaves as `Ty::Unknown` (`usize`,
@@ -180,7 +187,7 @@ fn emit_user_fn_body(
     maps: BodyMaps<'_>,
     mock: &MockStateCx,
 ) -> Result<(), CodegenError> {
-    let (intrinsics, dispatch, asserts, variants, mem_types) = maps;
+    let (intrinsics, dispatch, asserts, variants, mem_types, match_arm_tags) = maps;
     let sig = user_fn_signature(module, pointer, uf)?;
     let func_id = user_fns[&uf.fn_id];
     let mut ctx = module.make_context();
@@ -202,6 +209,7 @@ fn emit_user_fn_body(
             asserts,
             variants,
             mem_types,
+            match_arm_tags,
             pointer,
             mock,
         };

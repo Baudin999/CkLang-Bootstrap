@@ -151,10 +151,11 @@ pub enum ExprKind {
     /// selected arm's value through a merge-block parameter (Cranelift blocks +
     /// `brif` + merge param). Exhaustiveness is the front-end's guarantee (TY7 /
     /// E0719) — codegen does not re-check it, but terminates the impossible
-    /// no-catch-all fallthrough with a trap so the CFG stays well-formed. A match
-    /// with a `when`-guarded arm, or a pattern kind outside the R2b frame
-    /// (variant / list / type-assert), lowers whole to [`Unsupported`](ExprKind::Unsupported)
-    /// (destructuring + guards + variant/list patterns are R2c).
+    /// no-catch-all fallthrough with a trap so the CFG stays well-formed. Arms
+    /// may be bare-variant heads (tag dispatch) and may carry `when` guards
+    /// (fall-through — R2d). A pattern kind outside the frame (list / type-assert,
+    /// or a variant pattern *with* subpatterns — payload destructuring) lowers
+    /// the whole match to [`Unsupported`](ExprKind::Unsupported).
     Match {
         /// The scrutinee expression — a scalar (`Bool` / `Int`), one word.
         scrutinee: ExprId,
@@ -180,24 +181,30 @@ pub enum ListMethod {
     Clear,
 }
 
-/// One arm of an [`ExprKind::Match`] (R2b): its lowered [`ArmPattern`]
-/// discriminant and its body expression. Only what codegen reads is kept — a
-/// pattern reduces to a scalar to compare, a catch-all, or a catch-all-that-binds
-/// — never the HIR's structural pattern tree (destructuring is R2c). An arm is
-/// always unguarded: a `when`-guarded arm takes the whole match out of frame
-/// during lowering (`ExprKind::Unsupported`).
+/// One arm of an [`ExprKind::Match`] (R2b / R2d): its lowered [`ArmPattern`]
+/// discriminant, its optional `when` guard, and its body expression. Only what
+/// codegen reads is kept — a pattern reduces to a scalar / tag to compare or a
+/// catch-all (that may bind) — never the HIR's structural pattern tree
+/// (payload destructuring is deferred, see [`ArmPattern::Variant`]).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct MatchArm {
     /// How this arm selects the scrutinee value.
     pub pattern: ArmPattern,
+    /// The optional `when` guard (R2d): a runtime `Bool` filter evaluated after
+    /// the pattern matches. When it is `false`, matching **falls through to the
+    /// next arm** (not to the merge). A guarded arm never counts toward
+    /// exhaustiveness (TY7), so a following unguarded cover always exists. The
+    /// pattern's binder (if any) is in scope in the guard.
+    pub guard: Option<ExprId>,
     /// The arm's body expression.
     pub body: ExprId,
 }
 
 /// How a [`MatchArm`] selects — the codegen-facing reduction of the front-end's
-/// [`ck_hir::PatternKind`] to the three shapes the R2b branch primitive emits. A
-/// pattern outside this set (variant / list / type-assert / `Rest` / `Other`, or
-/// any arm under a `when` guard) never reaches here: it takes the whole match to
+/// [`ck_hir::PatternKind`] to the shapes the branch primitive emits (R2b scalar
+/// arms + R2d bare-variant arms). A pattern outside this set (list / type-assert /
+/// `Rest` / `Other`, or a variant pattern *with* subpatterns — payload
+/// destructuring) never reaches here: it takes the whole match to
 /// [`ExprKind::Unsupported`] during lowering, so nothing is silently dropped.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ArmPattern {
@@ -210,11 +217,28 @@ pub enum ArmPattern {
         /// The source span of the literal pattern text.
         span: Span,
     },
+    /// A **bare-variant head** pattern (`Color::Red`, no subpatterns — R2d). A
+    /// bare (no-payload) variant value IS its P2.3 integer tag; the arm matches
+    /// by comparing the scrutinee's tag to this variant's tag. The tag is not
+    /// carried on the pattern (the head `TypeId` is not in the HIR — it is read
+    /// off the CST at this `span`): the driver resolves the head to its tag and
+    /// threads a span→tag map into codegen (`MatchArmTags`, the `MemTypes`
+    /// precedent), which codegen reads by this `span`. A variant pattern *with*
+    /// subpatterns (`Some(x)`) is payload destructuring — no payload-variant
+    /// layout exists yet (P2.3 is tag-only), so it takes the whole match to
+    /// [`ExprKind::Unsupported`] during lowering (`record::project_field` will
+    /// destructure the payload when that layout lands).
+    Variant {
+        /// The source span of the bare-variant head pattern (the CST
+        /// `ConsPattern`), the key into the driver's `MatchArmTags` tag map.
+        span: Span,
+    },
     /// `_` — the residual catch-all, binds nothing, matches anything.
     Wildcard,
     /// A bare identifier binder — the residual catch-all *with* a binder: matches
     /// anything and binds the scrutinee's scalar word into this [`LocalId`] (the
-    /// R2a [`crate::codegen`] `LocalSlots`) for the arm body to read.
+    /// R2a [`crate::codegen`] `LocalSlots`) for the arm body (and its `when`
+    /// guard, R2d) to read.
     Binder(LocalId),
 }
 

@@ -73,6 +73,7 @@ fn literal_only<'a>(body: &'a floor_ir::Body, src: &'a str, pointer: Type) -> Un
         asserts: AssertOps::default(),
         variants: &EMPTY_VARIANTS,
         mem_types: &super::EMPTY_MEM_TYPES,
+        match_arm_tags: &super::EMPTY_MATCH_ARM_TAGS,
         pointer,
         mock: &EMPTY_MOCK,
     }

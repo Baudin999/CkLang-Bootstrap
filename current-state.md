@@ -136,10 +136,28 @@ runs:
   impossible fallthrough (exhaustiveness stays the front-end's TY7/E0719 guarantee).
   The **comparison operators** `<`/`>`/`<=`/`>=`/`!=` were added to `apply_int_binop`
   (signed integer `icmp`, joining R2a's `+`/`-`/`*`/`==`) so a `Bool` scrutinee `a > b`
-  is producible. Still **out of frame → R2c:** `when` guards, payload/subpattern
-  **destructuring** (`Maybe::Some(x)`), variant / list / type-assert / String-literal
-  patterns — each stays a real `Unsupported` (a guarded or out-of-frame arm takes the
-  whole match `Unsupported` at lowering, never silently mis-compiled).
+  is producible.
+- **Bare-variant match arms + `when` guards (slice R2d — R2 branch layer complete):**
+  the value-position `match` now also covers **bare-variant head arms** and **`when`
+  guards**. A bare variant value IS its P2.3 integer tag (one word), so a
+  `Color::Red -> …` arm dispatches by comparing the scrutinee's tag to the arm's tag
+  — the same `icmp eq` + `brif` shape a literal arm uses, only the constant is the
+  variant tag. The head `TypeId` is not in the HIR (read off the CST at check time),
+  and `ck_lower ↛ ck_resolve`, so the **driver** resolves each arm head to its tag
+  (`ck_types::read_variant_pattern_head` → `VariantTags`) and threads a span→tag map
+  (`MatchArmTags`, the `MemTypes` precedent) into codegen. A `when` guard inserts a
+  guard block after the pattern test: on a `false` guard, matching **falls through to
+  the next arm** (not the merge), so a guarded catch-all does not end the dispatch
+  chain (TY7 guarantees a following unguarded cover; a guarded arm never counts toward
+  exhaustiveness). A bare-variant `data` parameter (`c: Color`) passes as one `i64`
+  tag word (`abi_types`). Gates: `match_variant` (exit 42) + `match_guard` (exit 43 =
+  `classify(20)=1` guard-TRUE + `classify(5)=42` guard-FALSE fall-through) corpus apps
+  via `ck_driver/tests/match_variant_run.rs` / `match_guard_run.rs`. Still **out of
+  frame:** variant-**payload** destructuring (`Maybe::Some(x)`) — no payload-variant
+  layout exists yet (P2.3 is a lone tag), so a variant arm *with* subpatterns takes
+  the whole match to a real `Unsupported` at lowering (never a guessed layout;
+  `record::project_field` will destructure the payload when that layout lands) — plus
+  list / type-assert / String-literal / nested patterns.
 - **Destructuring `let` — now RUNS (slice R2c-cg, codegen half):** an irrefutable
   destructuring `let` executes. A **record destructure** `let Point { x, y } =
   Point { x: 20, y: 22 };` materializes the RHS record's frame once (the P2.2

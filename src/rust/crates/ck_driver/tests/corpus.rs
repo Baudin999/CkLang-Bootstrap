@@ -633,6 +633,18 @@ const RUNTIME_TESTED: &[&str] = &[
     // int-literal arms plus a wildcard catch-all (`icmp eq` + merge param);
     // freestanding, exit 42.
     "match_int",
+    // `match_variant_run::fn_main_variant_match_dispatches_freestanding` — the R2d
+    // gate, bare-variant arms (`stdlib.md` §9.5): a `-> Int` `fn main` dispatches a
+    // bare-variant scrutinee (`Color`, one P2.3 tag word) through variant-head arms
+    // (`Color::Red`/`Green`/`Blue`, `icmp eq` scrutinee-tag vs the driver-resolved
+    // arm tag + merge param) over the exhaustive closed set; freestanding, exit 42.
+    "match_variant",
+    // `match_guard_run::fn_main_guard_falls_through_freestanding` — the R2d gate,
+    // `when` guards: a `-> Int` `fn main` whose `match` carries a guarded binder arm
+    // (`x when x > 10 -> 1`) plus a wildcard cover; a false guard falls through to
+    // the next arm. `classify(20) + classify(5)` = `1 + 42` proves BOTH the
+    // guard-TRUE body and the guard-FALSE fall-through; freestanding, exit 43.
+    "match_guard",
     // `let_destructure_run::fn_main_destructures_a_record_and_returns_the_sum_freestanding`
     // — the R2c-cg gate (`stdlib.md` §9.5): a `-> Int` `fn main` destructures a
     // record with an irrefutable `let Point { x, y } = Point { .. }` and returns

@@ -10,10 +10,12 @@
 //! to either the freestanding or the libc entry emit. Only the entry wrapper
 //! (`ck_entry` vs `main`) and the link differ.
 
-use ck_hir::{FnId, Interner, ItemRef, ModuleId, ModuleScope};
+use std::collections::HashMap;
+
+use ck_hir::{FnId, Interner, ItemRef, ModuleId, ModuleScope, TypeId};
 use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::codegen::{MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
-use ck_lower::floor_ir::{self, ExprKind};
+use ck_lower::codegen::{MatchArmTags, MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
+use ck_lower::floor_ir::{self, ArmPattern, ExprKind};
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
 use ck_types::{ParsedModule, Primitive, Ty, TypeckResults, lift_signatures};
 
@@ -90,14 +92,68 @@ pub(super) fn try_emit_fn_main<'a>(
         .collect();
     let mem_types = build_mem_types(&f.tree, &f.src, scope, &mem_bodies, interner);
 
+    // R2d: settle each bare-variant match-arm head to its P2.3 tag, over the same
+    // body set (`main` + its same-module user fns). The head path (`Color::Red`)
+    // is read off the module CST at each arm pattern's span, resolved to a variant
+    // `TypeId`, and folded through the variant-tag map — `ck_lower` cannot resolve
+    // the head itself (`ck_lower ↛ ck_resolve`).
+    let match_arm_tags = build_match_arm_tags(&f.tree, &f.src, scope, &mem_bodies, interner);
+
     emit_by_link_mode(
         &floor,
         &f.src,
         analysis,
-        (&dispatch, &all_user_fns, &variants, &mem_types),
+        (
+            &dispatch,
+            &all_user_fns,
+            &variants,
+            &mem_types,
+            &match_arm_tags,
+        ),
         main_returns_int,
     )
     .map(Some)
+}
+
+/// Build the R2d **match-arm variant tag** map ([`MatchArmTags`]) over `bodies`
+/// (the entry `main` plus its same-module user fns): for every bare-variant
+/// match-arm pattern ([`ArmPattern::Variant`]), read + resolve its head path off
+/// the module CST at the pattern's span to the variant's own [`TypeId`]
+/// ([`ck_types::read_variant_pattern_head`]), fold that through the P2.3
+/// variant→tag map, and record the tag keyed by the pattern span. A payload
+/// variant never reaches here (lowering already dropped such a match to
+/// `Unsupported`); a head that does not resolve to a known tag contributes
+/// nothing (codegen then honestly `Unsupported`-rejects that arm). `ck_lower`
+/// stays free of `ck_types`: the driver resolves the head here and hands the tags
+/// down, mirroring [`build_mem_types`] / [`super::build_variant_tags`].
+fn build_match_arm_tags(
+    tree: &ck_syntax::SyntaxNode,
+    src: &str,
+    scope: &ModuleScope,
+    bodies: &[&floor_ir::Body],
+    interner: &mut Interner,
+) -> MatchArmTags {
+    let tag_of: HashMap<TypeId, i64> = interner.variant_tags().collect();
+    let mut arm_tags = MatchArmTags::new();
+    for body in bodies {
+        for expr in body.iter() {
+            let ExprKind::Match { arms, .. } = &expr.kind else {
+                continue;
+            };
+            for arm in arms {
+                let ArmPattern::Variant { span } = &arm.pattern else {
+                    continue;
+                };
+                if let Some(vid) =
+                    ck_types::read_variant_pattern_head(tree, *span, src, scope, interner)
+                    && let Some(&tag) = tag_of.get(&vid)
+                {
+                    arm_tags.insert(*span, tag);
+                }
+            }
+        }
+    }
+    arm_tags
 }
 
 /// Whether `main` is declared `-> Int` (FS4): its body's computed value becomes
@@ -242,10 +298,16 @@ fn emit_by_link_mode(
     floor: &floor_ir::Body,
     src: &str,
     analysis: &ClosureAnalysis,
-    parts: (&OpDispatch, &[UserFn<'_>], &VariantTags, &MemTypes),
+    parts: (
+        &OpDispatch,
+        &[UserFn<'_>],
+        &VariantTags,
+        &MemTypes,
+        &MatchArmTags,
+    ),
     main_returns_int: bool,
 ) -> Result<(Vec<u8>, LinkMode), CompileError> {
-    let (dispatch, user_fns, variants, mem_types) = parts;
+    let (dispatch, user_fns, variants, mem_types, match_arm_tags) = parts;
     if ck_lower::codegen::fn_main_is_freestanding(floor, user_fns, dispatch, &analysis.intrinsics) {
         let bytes = ck_lower::codegen::emit_fn_main_object_freestanding(
             floor,
@@ -256,6 +318,7 @@ fn emit_by_link_mode(
             analysis.asserts,
             variants,
             mem_types,
+            match_arm_tags,
             main_returns_int,
         )
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))?;
@@ -270,6 +333,7 @@ fn emit_by_link_mode(
         analysis.asserts,
         variants,
         mem_types,
+        match_arm_tags,
     )
     .map(|bytes| (bytes, LinkMode::LibcFloor))
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))

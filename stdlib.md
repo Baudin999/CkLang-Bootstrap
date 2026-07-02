@@ -538,6 +538,27 @@ Per-slice readiness:
    `ck_types/src/let_pattern.rs` (+ `check_block.rs`,
    `match_check::single_arm_covers_all`); goldens under
    `tests/types/let_destructure_*` and `let_refutable_*`.
+   ✅ **R2d landed 2026-07-02 (bare-variant match arms + `when` guards; payload
+   destructure deferred to payload-variant layout).** The value-position `match`
+   now completes the R2 branch layer: **bare-variant head arms** (`Color::Red -> …`)
+   dispatch by tag — a bare variant IS its P2.3 tag word, so the arm is an `icmp eq`
+   against the arm's tag (the same shape a literal arm uses). The head `TypeId` is
+   read off the CST at check time and `ck_lower ↛ ck_resolve`, so the **driver**
+   resolves each arm head to its tag (`ck_types::read_variant_pattern_head` →
+   `VariantTags`) and threads a span→tag `MatchArmTags` map into codegen (the
+   `MemTypes` precedent). **`when` guards** insert a guard block after the pattern
+   test: a `false` guard **falls through to the next arm** (not the merge), so a
+   guarded catch-all does not end the dispatch chain (TY7 guarantees a following
+   unguarded cover — a guarded arm never counts toward exhaustiveness). A
+   bare-variant `data` parameter (`c: Color`) passes as one `i64` tag word
+   (`abi_types`). Gates: `tests/corpus/match_variant` (exit 42) + `match_guard`
+   (exit 43 = guard-TRUE `1` + guard-FALSE fall-through `42`), freestanding, via
+   `ck_driver/tests/match_variant_run.rs` / `match_guard_run.rs`. The actor-emit
+   block moved to `ck_lower::codegen::actor` (R3 file-cap headroom for the new
+   threading). Out of frame: variant-**payload** destructure (`Maybe::Some(x)`) —
+   no payload-variant layout exists yet (P2.3 is a lone tag), so a variant arm with
+   subpatterns is a real `Unsupported` at lowering (`record::project_field` will
+   destructure it when the layout lands); plus list/type-assert/nested patterns.
 4. **FS5-Arena** (needs R2a+R2b **and** `with` + generics + `Panic` — each plausibly
    its own sub-slice; confront the budget explicitly).
 5. **FS6** (add `openat`; needs FS5-Arena + payload variants + a Buffer/StringBuf port).

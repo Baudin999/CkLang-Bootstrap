@@ -38,9 +38,9 @@
 
 use std::collections::HashMap;
 
-use ck_hir::{Arm, Pattern, PatternKind, TypeId};
+use ck_hir::{Arm, Interner, ItemRef, ModuleScope, Pattern, PatternKind, TypeId};
 use ck_span::Span;
-use ck_syntax::{PathExpr, SyntaxKind, TypeRef, child_nodes};
+use ck_syntax::{PathExpr, SyntaxKind, SyntaxNode, TypeRef, child_nodes};
 
 use crate::Ty;
 use crate::check::Walker;
@@ -338,6 +338,47 @@ fn lift_type_assert(cx: &mut Walker<'_>, span: Span) -> Option<Ty> {
         cx.interner,
         cx.caller_generics,
     ))
+}
+
+/// Resolve a **bare-variant match-arm pattern head** (`Color::Red`) to the
+/// variant's own [`TypeId`], reading its path off the body CST at the pattern's
+/// span — the manifest-read discipline [`read_call_turbofish_type`](crate::read_call_turbofish_type)
+/// uses for a turbofish. The R2d codegen driver folds this `TypeId` through the
+/// `VariantTags` map to the arm's integer tag: the head `TypeId` is *not* in the
+/// HIR (a variant pattern carries only its subpatterns), and `ck_lower` must not
+/// depend on `ck_resolve`, so the driver reads the head here and hands the tag
+/// down.
+///
+/// Only the **same-module two-segment** form (`Type::Variant`) is resolved — the
+/// R2d bare-variant frame; any other shape (a cross-module path, a payload
+/// variant, a malformed pattern) returns `None`. `body_cst` is the body's CST
+/// root, `pattern_span` the lowered [`Pattern`]'s span (which equals the CST
+/// `ConsPattern` span by the projection invariant).
+#[must_use]
+pub fn read_variant_pattern_head(
+    body_cst: &SyntaxNode,
+    pattern_span: Span,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<TypeId> {
+    let node = find_node_with_span(body_cst, pattern_span, SyntaxKind::ConsPattern)?;
+    let path = child_nodes(node).find(|n| n.kind == SyntaxKind::PathExpr)?;
+    let segments: Vec<_> = PathExpr::from_node(path)?.segments().collect();
+    let [parent, variant] = segments.as_slice() else {
+        return None;
+    };
+    let parent_sym = interner.intern(parent.text(src));
+    let variant_sym = interner.intern(variant.text(src));
+    let ItemRef::Type(parent_id) = scope.lookup(parent_sym)?.item else {
+        return None;
+    };
+    interner
+        .data_info(parent_id)?
+        .variants
+        .iter()
+        .find(|v| v.name == variant_sym)
+        .map(|v| v.type_id)
 }
 
 /// Resolve a variant pattern's head path (`Maybe::None`) to the scrutinee tag

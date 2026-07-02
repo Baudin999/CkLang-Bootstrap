@@ -1,17 +1,28 @@
-//! The **branch primitive** — value-position `match` codegen (slice R2b).
+//! The **branch primitive** — value-position `match` codegen (slices R2b + R2d).
 //!
 //! CkLang has no `if`: branching is `match` only, and only in value / tail
 //! position. This module lowers a [`floor_ir::ExprKind::Match`] over a **scalar**
-//! scrutinee (a `Bool` from a comparison like `a > b`, or an `Int`) to Cranelift
-//! blocks + conditional branches + a merge block whose block-parameter carries the
-//! match's value:
+//! scrutinee (a `Bool` from a comparison like `a > b`, an `Int`, or a bare-variant
+//! tag word) to Cranelift blocks + conditional branches + a merge block whose
+//! block-parameter carries the match's value:
 //!
 //! - The scrutinee is evaluated **once** into a scalar word (an `i8` `Bool`, an
-//!   `i64` `Int`) through the locals-aware [`record::emit_scalar_value`].
+//!   `i64` `Int` / variant tag) through the locals-aware [`record::emit_scalar_value`].
 //! - Each arm is tested in source order. A **literal** arm emits `icmp eq
-//!   scrutinee, <const>` and a `brif` to the arm's block or the next test block;
-//!   a **wildcard** / **binder** arm is an unconditional `jump` to its block (a
-//!   binder first binds the scrutinee's word into the R2a `LocalSlots`).
+//!   scrutinee, <const>` and a `brif`; a **bare-variant** arm (R2d) is the same
+//!   shape, but the constant is the variant's P2.3 tag, looked up in the
+//!   driver-threaded [`MatchArmTags`](super::MatchArmTags) map by pattern span
+//!   (the head `TypeId` is not in the HIR, so codegen cannot resolve it —
+//!   `ck_lower ↛ ck_resolve`); a **wildcard** / **binder** arm matches
+//!   unconditionally (a binder first binds the scrutinee's word into the R2a
+//!   `LocalSlots`).
+//! - A **`when` guard** (R2d) inserts a *guard block* between the pattern test and
+//!   the arm body: after the pattern matches, the guard bool is evaluated
+//!   (locals-aware — a binder is in scope), and `brif guard -> body, else -> next`.
+//!   A `false` guard **falls through to the next arm** (not to the merge), so a
+//!   guarded catch-all does *not* end the chain — unlike an unguarded one. TY7
+//!   guarantees a following unguarded cover exists (a guarded arm never counts
+//!   toward exhaustiveness).
 //! - Each arm block emits its body — through [`super::emit_block_value`], so a
 //!   binder is in scope and a nested block / match lowers too — and `jump`s to a
 //!   shared **merge** block, passing the value as a block argument. The merge
@@ -19,20 +30,20 @@
 //!
 //! **Exhaustiveness is the front-end's guarantee** (TY7 / E0719): this pass does
 //! not re-check it. But Cranelift needs every block terminated, so a match with no
-//! catch-all — one the front-end proved exhaustive over a closed set (`true` /
-//! `false`) — still has its impossible fallthrough terminated with a `trap`; that
-//! path is never taken.
+//! unguarded catch-all — one the front-end proved exhaustive over a closed set
+//! (`true` / `false`, or a `data` union's tags) — still has its impossible
+//! fallthrough terminated with a `trap`; that path is never taken.
 //!
-//! **Deferred to R2c** (never reaches here — the whole match lowers to
-//! `ExprKind::Unsupported`): payload destructuring, `when` guards, variant / list
-//! / type-assert patterns, String-literal patterns.
+//! **Deferred** (never reaches here — the whole match lowers to
+//! `ExprKind::Unsupported`): variant-**payload** destructuring (`Some(x)`), which
+//! needs a payload-variant layout that does not exist yet (P2.3 is a lone tag);
+//! `TypeAssert` / list / String-literal patterns; nested patterns.
 
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{Block, BlockArg, InstBuilder, TrapCode, Type, Value};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
-use ck_hir::LocalId;
 use ck_span::Span;
 
 use crate::floor_ir::{ArmPattern, ExprId, ExprKind, MatchArm};
@@ -44,19 +55,20 @@ use super::{CodegenError, LocalSlots, UnitMainBody, record};
 /// unreachable; the trap only keeps the CFG well-formed.
 const EXHAUSTIVE_FALLTHROUGH: TrapCode = TrapCode::unwrap_user(1);
 
-/// Emit a value-position `match` (R2b): evaluate the scrutinee once, dispatch each
-/// arm in order (`icmp` + `brif` for a literal, an unconditional `jump` for a
-/// wildcard / binder), and merge the selected arm's value through a merge-block
-/// parameter — the match's result value. A no-catch-all match terminates its
-/// impossible fallthrough with a [`trap`](EXHAUSTIVE_FALLTHROUGH).
+/// Emit a value-position `match` (R2b / R2d): evaluate the scrutinee once,
+/// dispatch each arm in order, and merge the selected arm's value through a
+/// merge-block parameter — the match's result value. A chain with no unguarded
+/// catch-all terminates its impossible fallthrough with a
+/// [`trap`](EXHAUSTIVE_FALLTHROUGH).
 ///
 /// `match_id` must name a [`ExprKind::Match`] node; the caller
 /// ([`super::emit_block_value`]) routes here only for that kind.
 ///
 /// # Errors
-/// [`CodegenError::Unsupported`] if `match_id` is not a `Match` node or an arm body
-/// / scrutinee falls outside the scalar frame; [`CodegenError::IntLiteral`] for a
-/// literal pattern whose span text is neither `true` / `false` nor an integer.
+/// [`CodegenError::Unsupported`] if `match_id` is not a `Match` node, an arm body
+/// / scrutinee / guard falls outside the scalar frame, or a bare-variant arm has
+/// no tag in the driver's map; [`CodegenError::IntLiteral`] for a literal pattern
+/// whose span text is neither `true` / `false` nor an integer.
 pub(super) fn emit_match_value(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -69,23 +81,20 @@ pub(super) fn emit_match_value(
         return Err(CodegenError::Unsupported(node.span));
     };
 
-    // Evaluate the scrutinee ONCE into a scalar word (a `Bool` `i8`, an `Int`
-    // `i64`); every literal test and a binder bind read this single value.
+    // Evaluate the scrutinee ONCE into a scalar word (a `Bool` `i8`, an `Int` /
+    // variant-tag `i64`); every pattern test and a binder bind read this value.
     let scrut = record::emit_scalar_value(fb, module, inputs, locals, *scrutinee)?;
     let scrut_ty = fb.func.dfg.value_type(scrut);
 
-    // Lay the sequential dispatch chain first (it moves the builder cursor), then
-    // emit each arm's body in its own block — a binder binds the scrutinee's word
-    // before its body so a `Ref`-to-local read finds it (R2a `LocalSlots`) — and
-    // jump to the merge with the value. The merge param is the match's value.
+    // Lay the sequential dispatch chain (it moves the builder cursor, binds each
+    // binder into `locals`, and emits guards), then emit each arm's body in its
+    // own block and jump to the merge with the value. The merge param is the
+    // match's value.
     let merge = fb.create_block();
-    let targets = dispatch_arms(fb, inputs.src, arms, (scrut, scrut_ty))?;
+    let targets = dispatch_arms(fb, module, inputs, locals, arms, (scrut, scrut_ty))?;
     let mut result_ty: Option<Type> = None;
-    for (block, body, binder) in &targets {
+    for (block, body) in &targets {
         fb.switch_to_block(*block);
-        if let Some(local) = binder {
-            locals.insert(*local, vec![scrut]);
-        }
         let value = super::emit_block_value(fb, module, inputs, locals, *body)?;
         result_ty.get_or_insert(fb.func.dfg.value_type(value));
         fb.ins().jump(merge, &[BlockArg::Value(value)]);
@@ -100,51 +109,107 @@ pub(super) fn emit_match_value(
 }
 
 /// Lay down the sequential arm-dispatch chain from the current block, returning
-/// each arm's `(block, body, binder)` for the caller to fill: a **literal** arm
-/// emits `icmp eq scrutinee, <const>` + a `brif` to the arm block or the next test
-/// block; a **wildcard** / **binder** arm is an unconditional `jump` and ends the
-/// chain (exhaustiveness — no reachable arm follows a catch-all). Each arm / test
-/// block has one predecessor, so both seal immediately. A chain with no catch-all
-/// terminates its impossible fallthrough with a [`trap`](EXHAUSTIVE_FALLTHROUGH)
-/// (the front-end proved the closed set covered). `scalar` is `(scrutinee, type)`.
+/// each arm's `(arm_block, body)` for the caller to fill. Per arm:
+///
+/// - A **literal** / **bare-variant** arm emits `icmp eq scrutinee, <const>` +
+///   `brif` to its match target or the next-test block; a **wildcard** / **binder**
+///   arm matches unconditionally (a binder records the scrutinee-binding local,
+///   in scope for the guard *and* the body).
+/// - An **unguarded** wildcard / binder is the residual catch-all: it ends the
+///   chain (no reachable arm follows a catch-all).
+/// - A **guarded** arm inserts a guard block after its pattern test: the guard
+///   bool is evaluated and `brif`s to the arm body or the next-test block. A
+///   guarded catch-all therefore does *not* end the chain — matching may fall
+///   through — so the walk continues past it (TY7 guarantees a later unguarded
+///   cover).
+///
+/// A chain with no unguarded catch-all terminates its impossible fallthrough with
+/// a [`trap`](EXHAUSTIVE_FALLTHROUGH). `scalar` is `(scrutinee, type)`.
 fn dispatch_arms(
     fb: &mut FunctionBuilder,
-    src: &str,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &mut LocalSlots,
     arms: &[MatchArm],
     scalar: (Value, Type),
-) -> Result<Vec<(Block, ExprId, Option<LocalId>)>, CodegenError> {
+) -> Result<Vec<(Block, ExprId)>, CodegenError> {
     let (scrut, scrut_ty) = scalar;
     let mut targets = Vec::with_capacity(arms.len());
     let mut catch_all = false;
     for arm in arms {
         let arm_block = fb.create_block();
-        if let ArmPattern::Literal { span } = &arm.pattern {
-            let expected = fb.ins().iconst(scrut_ty, read_pattern_const(src, *span)?);
-            let hit = fb.ins().icmp(IntCC::Equal, scrut, expected);
-            let next = fb.create_block();
-            fb.ins().brif(hit, arm_block, &[], next, &[]);
-            fb.seal_block(arm_block);
-            fb.seal_block(next);
-            fb.switch_to_block(next);
-            targets.push((arm_block, arm.body, None));
-            continue;
+        // A binder binds the scrutinee's word — in scope for the guard and body.
+        if let ArmPattern::Binder(local) = &arm.pattern {
+            locals.insert(*local, vec![scrut]);
         }
-        // A wildcard / binder is the residual catch-all: branch unconditionally and
-        // end the chain. A binder also records the scrutinee-binding local.
-        fb.ins().jump(arm_block, &[]);
-        fb.seal_block(arm_block);
-        let binder = match &arm.pattern {
-            ArmPattern::Binder(local) => Some(*local),
-            _ => None,
-        };
-        targets.push((arm_block, arm.body, binder));
-        catch_all = true;
-        break;
+        let residual = matches!(arm.pattern, ArmPattern::Wildcard | ArmPattern::Binder(_));
+
+        // An UNGUARDED residual is the terminal catch-all: branch and end the chain.
+        if residual && arm.guard.is_none() {
+            fb.ins().jump(arm_block, &[]);
+            fb.seal_block(arm_block);
+            targets.push((arm_block, arm.body));
+            catch_all = true;
+            break;
+        }
+
+        // The block a successful pattern-match hands control to: the guard filter
+        // when guarded, else the arm body directly. Everything past this arm
+        // continues at `next_test` (a pattern miss or a failed guard both land there).
+        let guard_block = arm.guard.map(|_| fb.create_block());
+        let matched = guard_block.unwrap_or(arm_block);
+        let next_test = fb.create_block();
+
+        if residual {
+            // A guarded residual matches unconditionally — straight to the guard.
+            fb.ins().jump(matched, &[]);
+        } else {
+            let expected = fb
+                .ins()
+                .iconst(scrut_ty, arm_constant(inputs, &arm.pattern)?);
+            let hit = fb.ins().icmp(IntCC::Equal, scrut, expected);
+            fb.ins().brif(hit, matched, &[], next_test, &[]);
+        }
+        fb.seal_block(matched);
+
+        if let Some(guard) = arm.guard {
+            fb.switch_to_block(matched); // the guard block
+            let guard_ok = super::emit_block_value(fb, module, inputs, locals, guard)?;
+            fb.ins().brif(guard_ok, arm_block, &[], next_test, &[]);
+            fb.seal_block(arm_block);
+        }
+        // `next_test` now has all its predecessors (a pattern miss and/or a failed
+        // guard), so it seals; the next arm's test is laid from it.
+        fb.seal_block(next_test);
+        fb.switch_to_block(next_test);
+        targets.push((arm_block, arm.body));
     }
     if !catch_all {
         fb.ins().trap(EXHAUSTIVE_FALLTHROUGH);
     }
     Ok(targets)
+}
+
+/// The scalar constant a non-residual arm pattern compares the scrutinee against:
+/// a **literal** pattern reads it from source text at its span (the manifest-read
+/// discipline); a **bare-variant** pattern (R2d) reads its P2.3 tag from the
+/// driver-threaded [`MatchArmTags`](super::MatchArmTags) map by pattern span
+/// (`ck_lower` cannot resolve the head `TypeId` itself). A residual pattern
+/// (wildcard / binder) dispatches unconditionally and never reaches here — the
+/// caller only calls this on its non-residual branch.
+fn arm_constant(inputs: &UnitMainBody<'_>, pattern: &ArmPattern) -> Result<i64, CodegenError> {
+    match pattern {
+        ArmPattern::Literal { span } => read_pattern_const(inputs.src, *span),
+        ArmPattern::Variant { span } => inputs
+            .match_arm_tags
+            .lookup(*span)
+            .ok_or(CodegenError::Unsupported(*span)),
+        // Unreachable by construction: the caller only calls this on its
+        // non-residual branch (a residual pattern dispatches unconditionally).
+        ArmPattern::Wildcard | ArmPattern::Binder(_) => {
+            unreachable!("arm_constant called on a residual (wildcard / binder) pattern")
+        }
+    }
 }
 
 /// Recover a literal pattern's scalar constant from its source `span` — the

@@ -21,12 +21,13 @@ use ck_hir::{FnId, LocalId};
 
 use crate::floor_ir;
 
+use super::actor::emit_behavior_fn;
 use super::mock_state::{
     MockRegionEmit, MockStateCx, MockStateInput, StateRegion, build_region, op_body_cx,
 };
 use super::{
     ActorBehavior, AssertOps, CodegenError, IntrinsicTargets, OpDispatch, UserFn, VariantTags,
-    emit_behavior_fn, host_isa, user_fn,
+    host_isa, user_fn,
 };
 
 /// The floor symbol a test binary's `main` calls per `test fn` to run it as a
@@ -123,15 +124,7 @@ pub fn emit_tests_object(
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     let mut module = ObjectModule::new(object_builder);
 
-    // `i32 ck_rt_run_test(const u8 *name, usize len, void (*behavior)())`.
-    let mut run_sig = module.make_signature();
-    run_sig.params.push(AbiParam::new(pointer));
-    run_sig.params.push(AbiParam::new(pointer));
-    run_sig.params.push(AbiParam::new(pointer));
-    run_sig.returns.push(AbiParam::new(types::I32));
-    let run_id = module
-        .declare_function(RUN_TEST_SYMBOL, Linkage::Import, &run_sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let run_id = declare_run_test(&mut module, pointer)?;
 
     // P2.6 — emit the shared code ONCE for the whole object: lay out each stateful
     // mocked effect's region (one global handle per effect), bind the mock op fns
@@ -150,6 +143,7 @@ pub fn emit_tests_object(
             shared.asserts,
             shared.variants,
             &super::EMPTY_MEM_TYPES,
+            &super::EMPTY_MATCH_ARM_TAGS,
         ),
         &op_cx,
     )?;
@@ -191,6 +185,21 @@ pub fn emit_tests_object(
     module
         .finish()
         .emit()
+        .map_err(|e| CodegenError::Backend(e.to_string()))
+}
+
+/// Declare the imported `i32 ck_rt_run_test(const u8 *name, usize len,
+/// void (*behavior)())` floor symbol a test binary's `main` calls per test.
+/// Split out of [`emit_tests_object`] so that function stays under the R4
+/// per-function line cap.
+fn declare_run_test(module: &mut ObjectModule, pointer: Type) -> Result<FuncId, CodegenError> {
+    let mut run_sig = module.make_signature();
+    run_sig.params.push(AbiParam::new(pointer));
+    run_sig.params.push(AbiParam::new(pointer));
+    run_sig.params.push(AbiParam::new(pointer));
+    run_sig.returns.push(AbiParam::new(types::I32));
+    module
+        .declare_function(RUN_TEST_SYMBOL, Linkage::Import, &run_sig)
         .map_err(|e| CodegenError::Backend(e.to_string()))
 }
 
