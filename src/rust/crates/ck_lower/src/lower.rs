@@ -98,14 +98,17 @@ pub fn lower_body(
         ListMethods::default(),
         &[],
         &VariantFacts::default(),
+        &GenericStamps::default(),
     )
 }
 
 /// Lower one typed HIR body with the full driver-settled inputs: the interned
 /// mock-mutation method names (`methods`, E4), the per-[`LocalId`] binder
 /// names (`local_names`, R2c record destructures — `ck_lower` holds no
-/// interner), and the variant fact table (`variant_facts`, R2d/LC5 — arm
-/// tags, the per-union mixed repr rule, and the tagged-record layouts). Every
+/// interner), the variant fact table (`variant_facts`, R2d/LC5 — arm
+/// tags, the per-union mixed repr rule, and the tagged-record layouts), and
+/// the monomorphization stamp table (`generic_stamps`, LC6 — each generic
+/// call's callee retargeted to its driver-minted specialized copy). Every
 /// other behaviour matches [`lower_body`].
 ///
 /// # Errors
@@ -117,6 +120,7 @@ pub fn lower_body_with(
     methods: ListMethods,
     local_names: &[Symbol],
     variant_facts: &VariantFacts,
+    generic_stamps: &GenericStamps,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_node = hir.expr(root);
@@ -132,6 +136,7 @@ pub fn lower_body_with(
         methods,
         local_names,
         variant_facts,
+        generic_stamps,
         builder: floor_ir::BodyBuilder::new(root_span),
         current: BlockId(0),
         next_synthetic: synthetic_base(hir, local_names),
@@ -170,6 +175,9 @@ struct Lowering<'a> {
     methods: ListMethods,
     local_names: &'a [Symbol],
     variant_facts: &'a VariantFacts,
+    /// The LC6 stamp table: each generic call's callee span → the
+    /// monomorphized copy it targets ([`GenericStamps`]).
+    generic_stamps: &'a GenericStamps,
     builder: floor_ir::BodyBuilder,
     current: BlockId,
     next_synthetic: u32,
@@ -479,11 +487,13 @@ mod list_lower;
 mod match_lower;
 mod payload_lower;
 mod record_lower;
+mod stamps;
 mod str_lower;
 mod synthetic;
 
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
+pub use stamps::GenericStamps;
 use synthetic::synthetic_base;
 
 /// Parse an `Int` literal's value from its source span (LC2: folded here, once

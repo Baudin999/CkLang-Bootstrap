@@ -1,15 +1,12 @@
-//! The turbofish reader — TY3's "source 1" pre-bind step.
+//! The turbofish reader — the **sole** instantiation source of a generic call
+//! (plan.md §5: manifest-only; arguments never pin).
 //!
-//! At a generic call site, the user may write `::<T₁, T₂, …>` at the callee
-//! to pin the type arguments explicitly
+//! At a generic call site, the user writes `::<T₁, T₂, …>` at the callee to
+//! pin the type arguments explicitly
 //! (`docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin`).
 //! This module walks the call's CST, locates the `Turbofish` child of the
 //! callee `PathExpr`, lifts each type-argument `TypeRef` into a `Ty`, and
-//! pre-fills the [`Instantiation`] binding map positionally with
-//! [`BindingOrigin::Turbofish`] origins. The argument-source pass that runs
-//! next sees those bindings and produces an `E0707` conflict if it disagrees
-//! with one — the turbofish runs first so its label is the *first* secondary
-//! on a conflict diagnostic.
+//! fills the [`Instantiation`] binding map positionally.
 //!
 //! **E0708** fires when the turbofish arity does not match the callee's
 //! generic-parameter list — primary on the `Turbofish` span, secondary on
@@ -25,7 +22,7 @@ use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
 use crate::Ty;
 use crate::diag::e0708;
-use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
+use crate::instantiate::Instantiation;
 use crate::lift::{GenericParam, lift_required_type_ref};
 use crate::signature::FnSignature;
 
@@ -54,11 +51,11 @@ pub fn read_call_turbofish_type(
     Some(lift_required_type_ref(tref, src, scope, interner, &[]))
 }
 
-/// Pre-fill `inst`'s binding map from a turbofish at the callee. Returns the
-/// per-arg span list (so the E0707 builder can render a conflict secondary at
-/// the specific type argument's CST span) and pushes any binding conflict
-/// against an already-pinned slot into `conflicts`. An absent turbofish
-/// returns an empty vec (no bindings, no diagnostic).
+/// Fill `inst`'s binding map from a turbofish at the callee. Returns the
+/// per-arg span list (unused beyond arity today, but it keeps the reader's
+/// contract span-faithful for future diagnostics). An absent turbofish
+/// returns an empty vec (no bindings, no diagnostic) — the unpinned E0706
+/// then fires per parameter.
 ///
 /// `body_cst` is the body's CST root — `None` for a malformed source the
 /// parser already diagnosed, in which case the reader degrades to "no
@@ -80,7 +77,6 @@ pub(crate) fn read_turbofish_bindings(
     interner: &mut Interner,
     diagnostics: &mut Vec<Diagnostic>,
     inst: &mut Instantiation,
-    conflicts: &mut Vec<Conflict>,
 ) -> Vec<Span> {
     let Some(turbofish_cst) = find_turbofish_for_callee(body, body_cst, callee) else {
         return Vec::new();
@@ -99,19 +95,8 @@ pub(crate) fn read_turbofish_bindings(
     let mut spans: Vec<Span> = Vec::with_capacity(arg_refs.len());
     for (i, tref) in arg_refs.into_iter().enumerate() {
         let ty = lift_required_type_ref(tref, src, scope, interner, caller_generics);
-        let span = tref.node().span;
-        spans.push(span);
-        if let Some((prior_ty, prior_origin)) =
-            inst.try_bind(inst.fresh[i], ty.clone(), BindingOrigin::Turbofish(i))
-        {
-            conflicts.push(Conflict {
-                var: inst.fresh[i],
-                a: prior_ty,
-                a_origin: prior_origin,
-                b: ty,
-                b_origin: BindingOrigin::Turbofish(i),
-            });
-        }
+        spans.push(tref.node().span);
+        inst.bind(inst.fresh[i], ty);
     }
     spans
 }

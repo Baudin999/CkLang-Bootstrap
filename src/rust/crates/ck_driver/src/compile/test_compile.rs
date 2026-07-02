@@ -164,6 +164,10 @@ fn lower_all_tests<'a>(
     interner: &mut Interner,
 ) -> Result<Vec<LoweredTest<'a>>, CompileError> {
     let mut out = Vec::new();
+    // One LC6 stamp registry for the whole test compile: tests share user fns
+    // (P2.6 shared emission), so a generic instantiation two tests reach must
+    // be the same stamp — never a per-test duplicate.
+    let mut mono = super::mono::MonoTable::new();
     for f in loaded.module_files() {
         if !f.path.starts_with(app_root) {
             continue;
@@ -197,6 +201,7 @@ fn lower_all_tests<'a>(
                 (&resolved, tables),
                 mocks,
                 interner,
+                &mut mono,
             )? {
                 out.push(test);
             }
@@ -210,7 +215,7 @@ fn lower_all_tests<'a>(
 /// discovers its ordinary user-fn callees, records the effects it mocks (lowering
 /// each effect's mock into the shared cache on first sight), and defers dispatch
 /// to the one merged pass.
-#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the (loaded closure, analysis) pair (to find effect mocks, E2), the (resolved bodies, project tables) pair, the shared mock cache, and the interner.
+#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the (loaded closure, analysis) pair (to find effect mocks, E2), the (resolved bodies, project tables) pair, the shared mock cache, the interner, and the compile-wide LC6 stamp registry.
 fn lower_one_test<'a>(
     td: TestDecl<'_>,
     f: &'a LoadedFile,
@@ -219,6 +224,7 @@ fn lower_one_test<'a>(
     resolution: (&ResolvedModule, &Tables),
     mocks: &mut MockCache<'a>,
     interner: &mut Interner,
+    mono: &mut super::mono::MonoTable,
 ) -> Result<Option<LoweredTest<'a>>, CompileError> {
     let (loaded, analysis) = closure;
     let (resolved, tables) = resolution;
@@ -268,7 +274,10 @@ fn lower_one_test<'a>(
         intrinsics: &analysis.intrinsics,
         tables,
     };
-    let user_fns = collect_user_fns(&floor, &cx, interner)?;
+    // LC6: the test entry body threads no stamps yet (a generic call in a
+    // `test fn` body is an honest discovery error); discovered callees still
+    // stamp through the compile-wide registry.
+    let user_fns = collect_user_fns(&floor, &cx, interner, mono, Vec::new())?;
     // E2 / P2.6: the effects this test names as parameters. Each effect's bundled
     // `test { }` mock is lowered ONCE into the shared cache (stable FnIds), so
     // several tests mocking it share one emission + one op→fn binding.

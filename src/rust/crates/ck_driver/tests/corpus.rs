@@ -671,6 +671,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // records) and destructures it in a payload `match` (tag `Load` + `Eq`
     // branch, payload-slot `Load` into the binder); freestanding, exit 42.
     "match_payload",
+    // `generic_id_run::fn_main_monomorphizes_a_generic_fn_at_two_types_freestanding`
+    // — the LC6 gate (`lowering.md` §4, monomorphization): ONE generic template
+    // (`fn pick<T>(x: T) -> T`) stamped at TWO manifest instantiations
+    // (`::<Int>` and `::<Suit>`, a bare-variant union), each call site
+    // targeting its own specialized copy — turbofish-pinned only, arguments
+    // never pin (plan.md §5); freestanding, exit 42.
+    "generic_id",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

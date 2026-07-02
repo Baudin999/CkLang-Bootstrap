@@ -42,6 +42,7 @@ mod fn_main;
 pub(crate) mod maps;
 mod mem;
 mod mock;
+pub(crate) mod mono;
 mod recursion;
 mod test_compile;
 pub(crate) mod typecheck;
@@ -387,8 +388,14 @@ fn emit_actor_entry(
         return emit_trivial_actor(name);
     }
     // S1: discover + lower the transitive user-fn callees the body reaches.
+    // The actor entry threads no LC6 stamps yet (a generic call in a `spawn`
+    // body is an honest discovery error) — a fresh registry still lets a
+    // discovered callee's own generic calls stamp.
     let user_fns = match discovery {
-        Some(cx) => collect_user_fns(&floor, cx, interner)?,
+        Some(cx) => {
+            let mut mono = mono::MonoTable::new();
+            collect_user_fns(&floor, cx, interner, &mut mono, Vec::new())?
+        }
         None => Vec::new(),
     };
     let user_fn_refs = user_fn_refs(&user_fns);

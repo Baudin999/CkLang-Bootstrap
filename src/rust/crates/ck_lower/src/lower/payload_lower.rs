@@ -70,7 +70,10 @@ impl Lowering<'_> {
     /// variant** is a payload construction and desugars to its tagged-record
     /// frame ([`Self::lower_variant_ctor`]); every other call rejects
     /// mixed-union arguments (the LC5 ABI scope-out — the callee would receive
-    /// a frame pointer) and lowers 1:1 to the primitive `Call`.
+    /// a frame pointer) and lowers 1:1 to the primitive `Call`. A **generic**
+    /// callee with a driver-minted stamp (LC6) retargets to the stamp
+    /// ([`Self::lower_callee`]) — the call site targets the specialized copy,
+    /// never the template.
     pub(super) fn lower_call_expr(
         &mut self,
         hid: HirExprId,
@@ -86,11 +89,28 @@ impl Lowering<'_> {
             self.reject_payload_value(arg)?;
         }
         let kind = ExprKind::Call {
-            callee: self.lower_expr(callee)?,
+            callee: self.lower_callee(callee)?,
             args: self.lower_all(args)?,
         };
         let id = self.builder.alloc(kind, self.hir.expr(hid).span);
         self.record_type(id, hid);
+        Ok(id)
+    }
+
+    /// Lower a call's callee: a generic callee the driver stamped (LC6 —
+    /// keyed by the callee `Ref`'s span, the [`super::GenericStamps`]
+    /// channel) becomes a `Ref` to the stamped copy's `FnId`; every other
+    /// callee lowers through the ordinary expression walk.
+    fn lower_callee(&mut self, callee: HirExprId) -> Result<ExprId, LowerError> {
+        let span = self.hir.expr(callee).span;
+        let Some(stamped) = self.generic_stamps.lookup(span) else {
+            return self.lower_expr(callee);
+        };
+        let id = self.builder.alloc(
+            ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(stamped))),
+            span,
+        );
+        self.record_type(id, callee);
         Ok(id)
     }
 
@@ -155,7 +175,8 @@ impl Lowering<'_> {
     }
 
     /// A mixed-union variant's tag + layout, or the honest error: a mixed
-    /// union marked inexpressible by the driver (a generic parent pre-LC6, a
+    /// union marked inexpressible by the driver (a generic parent — LC6
+    /// stamped generic fns, not generic union layouts — a
     /// named-payload variant, a payload outside the frame law) never lowers
     /// to a guessed frame.
     fn mixed_variant_parts(

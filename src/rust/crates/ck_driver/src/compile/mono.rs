@@ -1,0 +1,222 @@
+//! LC6 — **monomorphization**: deterministic template stamping of generic
+//! `fn`s (plan.md §5; `lowering.md` §4 LC6).
+//!
+//! A generic declaration is a **closed template** — never a polymorphic
+//! runtime value, never dictionary/vtable passing. The driver enumerates each
+//! `(fn × concrete type-args)` tuple reachable from the entry (the manifest
+//! instantiations the typecheck recorded per call site,
+//! [`ck_types::TypeckResults::generic_insts`] — turbofish-pinned only,
+//! arguments never pin) and mints ONE stamped [`FnId`] per tuple through the
+//! interner. The lowering pass then retargets each call's callee to its
+//! stamp via the span-keyed [`GenericStamps`] channel (mirroring
+//! [`super::maps::build_variant_facts`]'s driver-settles / pass-reads
+//! discipline: `ck_lower` never sees the interner).
+//!
+//! Determinism (plan.md §5 "same source → same binary"): call sites are
+//! walked in HIR arena order — never a hash-map iteration — so stamp minting
+//! order, minted `FnId`s, and the discovery worklist are all reproducible.
+//!
+//! Recursion: a same-instantiation self-call substitutes to the same
+//! `(fn, args)` key and reuses the stamp — no infinite stamping. A
+//! **cross-instantiation** self-call (`f::<Maybe<T>>` inside `f<T>`) would
+//! diverge; it is out of LC6's frame and reported as a real error, with a
+//! defensive per-template stamp cap as the backstop for indirect cycles.
+
+use ck_codegen::IntrinsicTargets;
+use ck_hir::{ExprKind, FnData, FnId, FnKind, Interner};
+use ck_lower::GenericStamps;
+use ck_types::{Ty, TypeckResults};
+
+use super::CompileError;
+
+/// The defensive backstop against indirect cross-instantiation recursion
+/// (`f → g → f` at ever-new type arguments): one generic template may stamp
+/// at most this many distinct instantiations per compile. Real programs sit
+/// far below it; hitting it is reported, never silently truncated.
+const MAX_STAMPS_PER_TEMPLATE: usize = 32;
+
+/// One minted stamp: a generic template's [`FnId`], the concrete type
+/// arguments it was instantiated at, and the fresh [`FnId`] the copy owns.
+struct StampEntry {
+    orig: FnId,
+    args: Vec<Ty>,
+    stamped: FnId,
+}
+
+/// The per-compile stamp registry: `(template, type-args) → stamped FnId`,
+/// shared across every body one compile discovers so the same instantiation
+/// is emitted exactly once. Lookup is a linear scan — `Ty` carries no `Hash`
+/// / `Ord`, instantiation counts are tiny, and a `Vec` keeps iteration
+/// deterministic by construction.
+pub(crate) struct MonoTable {
+    stamps: Vec<StampEntry>,
+}
+
+impl MonoTable {
+    /// An empty registry.
+    pub(crate) fn new() -> Self {
+        Self { stamps: Vec::new() }
+    }
+
+    /// The stamp already minted for `(orig, args)`, if any.
+    fn lookup(&self, orig: FnId, args: &[Ty]) -> Option<FnId> {
+        self.stamps
+            .iter()
+            .find(|e| e.orig == orig && e.args == args)
+            .map(|e| e.stamped)
+    }
+
+    /// How many instantiations `orig` has stamped so far (the cap input).
+    fn count_for(&self, orig: FnId) -> usize {
+        self.stamps.iter().filter(|e| e.orig == orig).count()
+    }
+}
+
+/// One stamp the discovery worklist still has to lower: the template to read
+/// the declaration/body from, the minted identity to emit under, and the
+/// concrete type arguments to substitute throughout.
+pub(crate) struct PendingStamp {
+    /// The generic template declaration.
+    pub(crate) orig: FnId,
+    /// The minted specialized identity the copy is emitted as.
+    pub(crate) stamped: FnId,
+    /// The concrete type arguments, in the template's declaration order.
+    pub(crate) args: Vec<Ty>,
+}
+
+/// The stamping context of the body being walked: `None` for a non-generic
+/// body; `Some((template, args))` while enumerating a stamped copy's own
+/// call sites — the cross-instantiation self-recursion guard reads it.
+pub(crate) type StampCx<'a> = Option<(FnId, &'a [Ty])>;
+
+/// Enumerate one HIR body's generic call sites (LC6): read each recorded
+/// manifest instantiation off `types` (already substituted for the enclosing
+/// stamp — its args are concrete), mint-or-reuse the stamp for each
+/// `(fn, args)` tuple, queue newly minted stamps onto `pending`, and return
+/// the span-keyed [`GenericStamps`] table the lowering pass retargets
+/// callees through. Intrinsic callees (`Memory::load::<T>` — machine-op
+/// leaves, not user fns) contribute nothing.
+///
+/// # Errors
+/// [`CompileError::Codegen`] for a non-concrete instantiation (a `Var` that
+/// survived substitution — a driver bug surfaced honestly, never a guessed
+/// stamp), a cross-instantiation self-recursion, or a template past the
+/// stamp cap.
+pub(crate) fn stamps_for_body(
+    hir: &ck_hir::Body,
+    types: &TypeckResults,
+    intrinsics: &IntrinsicTargets,
+    interner: &mut Interner,
+    table: &mut MonoTable,
+    pending: &mut Vec<PendingStamp>,
+    current: StampCx<'_>,
+) -> Result<GenericStamps, CompileError> {
+    let mut stamps = GenericStamps::new();
+    // HIR arena order — deterministic; never a HashMap iteration.
+    for expr in hir.iter() {
+        let ExprKind::Call { callee, .. } = &expr.kind else {
+            continue;
+        };
+        let Some(inst) = types.generic_insts.get(callee) else {
+            continue;
+        };
+        if intrinsics.contains(inst.fn_id) {
+            continue;
+        }
+        let span = hir.expr(*callee).span;
+        if inst.args.iter().any(contains_var) {
+            return Err(CompileError::Codegen(format!(
+                "ckc: monomorphization failed: the generic call at {span:?} kept an \
+                 unsubstituted type variable — instantiation must be manifest \
+                 (turbofish-pinned; arguments never pin)"
+            )));
+        }
+        if let Some((cur_fn, cur_args)) = current
+            && inst.fn_id == cur_fn
+            && inst.args != cur_args
+        {
+            return Err(CompileError::Codegen(format!(
+                "ckc: monomorphization failed: cross-instantiation self-recursion at \
+                 {span:?} (a generic fn calling itself at different type arguments \
+                 is outside LC6's frame)"
+            )));
+        }
+        let stamped = match table.lookup(inst.fn_id, &inst.args) {
+            Some(existing) => existing,
+            None => mint_stamp(inst.fn_id, &inst.args, span, interner, table, pending)?,
+        };
+        stamps.insert(span, stamped);
+    }
+    Ok(stamps)
+}
+
+/// Mint a fresh stamped [`FnId`] for `(orig, args)`: allocate an interner fn
+/// whose name is the template's name suffixed with the rendered type
+/// arguments (informational — the emitted symbol is keyed by the `FnId`
+/// itself), register it in the table, and queue it for discovery.
+fn mint_stamp(
+    orig: FnId,
+    args: &[Ty],
+    span: ck_span::Span,
+    interner: &mut Interner,
+    table: &mut MonoTable,
+    pending: &mut Vec<PendingStamp>,
+) -> Result<FnId, CompileError> {
+    if table.count_for(orig) >= MAX_STAMPS_PER_TEMPLATE {
+        let name = interner.resolve(interner.fn_data(orig).name).to_owned();
+        return Err(CompileError::Codegen(format!(
+            "ckc: monomorphization failed: `{name}` exceeded {MAX_STAMPS_PER_TEMPLATE} \
+             distinct instantiations (at {span:?}) — likely an indirect \
+             cross-instantiation recursion, which is outside LC6's frame"
+        )));
+    }
+    let orig_data = interner.fn_data(orig);
+    let (orig_name, orig_span) = (orig_data.name, orig_data.span);
+    let rendered: Vec<String> = args
+        .iter()
+        .map(|a| ck_types::display(a, interner).to_string())
+        .collect();
+    let stamped_name = format!(
+        "{base}${args}",
+        base = interner.resolve(orig_name),
+        args = rendered.join(", ")
+    );
+    let name = interner.intern(&stamped_name);
+    let stamped = interner.alloc_fn(FnData {
+        name,
+        // The stamp inherits the template's declaration span (the projection
+        // invariant): a diagnostic against the copy blames the real source.
+        span: orig_span,
+        kind: FnKind::Regular,
+    });
+    table.stamps.push(StampEntry {
+        orig,
+        args: args.to_vec(),
+        stamped,
+    });
+    pending.push(PendingStamp {
+        orig,
+        stamped,
+        args: args.to_vec(),
+    });
+    Ok(stamped)
+}
+
+/// Whether `ty` still contains a type variable anywhere — the "not concrete"
+/// probe the stamping honesty check uses.
+fn contains_var(ty: &Ty) -> bool {
+    match ty {
+        Ty::Var(_) => true,
+        Ty::Nominal { args, .. } => args.iter().any(contains_var),
+        Ty::Union(members) => members.iter().any(contains_var),
+        Ty::Fn { params, ret } => params.iter().any(contains_var) || contains_var(ret),
+        Ty::Value { ty, .. } => contains_var(ty),
+        Ty::Primitive(_)
+        | Ty::String
+        | Ty::EmptyString
+        | Ty::Nothing
+        | Ty::Unit
+        | Ty::Existential(_)
+        | Ty::Unknown => false,
+    }
+}

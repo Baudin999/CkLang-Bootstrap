@@ -4,27 +4,32 @@
 //! stay under the R3 per-file line cap, mirroring [`crate::method_call`] /
 //! [`crate::match_check`] / [`crate::construct`].
 //!
-//! The four steps mirror the spec's
-//! `docs/impl/type-system/TY3-generics-and-instantiation.md` order:
-//! (1) instantiate fresh `Var`s and substitute, (2) source 1 — turbofish,
-//! (3) source 2 — per-argument structural match, (4) close `Var` chains and
-//! diagnose. Each step is its own method on the shared [`Walker`].
+//! Instantiation is **manifest-only** (plan.md §5, LC6): the turbofish is the
+//! ONE binding source, and **arguments never pin** — they are synthesized and
+//! checked against the substituted parameters, never structurally matched
+//! into the binding map (the landed [`crate::variant_ctor`] E0706 precedent,
+//! generalized to every generic call). The steps: (1) instantiate fresh
+//! `Var`s and substitute, (2) read the turbofish, (3) diagnose unpinned
+//! parameters (E0706), (4) synthesize + check the arguments post-substitution,
+//! (5) check the callee's `where`-predicates, and (6) record the closed
+//! instantiation in the side-table ([`crate::GenericInst`]) — the fact the
+//! LC6 monomorphizer stamps from.
 
 use ck_hir::FnId;
 use ck_span::Span;
 
-use crate::check::{CallSite, Walker};
+use crate::check::Walker;
 use crate::check_util::soften_unbound;
-use crate::diag::{BindingSource, e0701, e0702, e0706, e0707};
-use crate::instantiate::{BindingOrigin, Conflict, Instantiation};
+use crate::diag::{e0701, e0702, e0706};
+use crate::instantiate::Instantiation;
 use crate::signature::FnSignature;
 use crate::turbofish::read_turbofish_bindings;
-use crate::{Ty, assignable};
+use crate::{GenericInst, Ty, assignable};
 use ck_hir::ExprId;
 
 impl Walker<'_> {
-    /// Type a generic-callee call. Each of the four steps lives in its own
-    /// helper so the orchestrator stays small.
+    /// Type a generic-callee call. Each step lives in its own helper so the
+    /// orchestrator stays small.
     pub(crate) fn synth_generic_call(
         &mut self,
         callee: ExprId,
@@ -51,9 +56,9 @@ impl Walker<'_> {
             );
         }
 
-        let mut conflicts: Vec<Conflict> = Vec::new();
-        // Turbofish runs first — pre-fills the binding map positionally.
-        let turbofish_arg_spans = read_turbofish_bindings(
+        // The turbofish — THE pin. Arguments never pin (plan.md §5), so the
+        // binding map is final as soon as the reader returns.
+        read_turbofish_bindings(
             self.body,
             self.body_cst,
             callee,
@@ -65,24 +70,14 @@ impl Walker<'_> {
             self.interner,
             self.diagnostics,
             &mut inst,
-            &mut conflicts,
         );
-        let arg_tys = self.collect_arg_bindings(args, &params, &mut inst, &mut conflicts);
-        inst.close_var_chains();
-
-        let site = CallSite {
-            callee,
-            args,
-            call_span,
-            turbofish_arg_spans: &turbofish_arg_spans,
-        };
-        self.report_generic_conflicts(sig, &inst, &conflicts, site);
         self.report_generic_unbound(sig, &inst, fn_id, call_span);
-        self.check_args_post_subst(callee, args, &arg_tys, &params, &inst);
+        self.record_instantiation(callee, fn_id, &inst);
+        self.check_args_post_subst(callee, args, &params, &inst);
         // TY4b: every `where`-predicate of the callee, evaluated against the
-        // now-closed instantiation. Runs after `close_var_chains` so each
-        // constrained `Var` reads its final concrete (or symbolic-caller-`Var`)
-        // binding (`docs/impl/type-system/TY4-constraints-and-coherence.md#pass-ordering-with-ty3`).
+        // final instantiation — a concrete pin looks its bound up, a symbolic
+        // caller-binder pin discharges against the caller's `where`-clause
+        // (`docs/impl/type-system/TY4-constraints-and-coherence.md#pass-ordering-with-ty3`).
         let env = crate::predicate_check::PredicateEnv {
             coherence: self.coherence,
             caller_generics: self.caller_generics,
@@ -143,72 +138,16 @@ impl Walker<'_> {
         inst.apply(ret_template)
     }
 
-    /// Synthesize each argument expression (recording its side-table entry)
-    /// and collect bindings from the structural match against the
-    /// (substituted) parameter type. Returns the synthesized argument types
-    /// so the later post-substitution E0702 check reads the same values.
-    fn collect_arg_bindings(
-        &mut self,
-        args: &[ExprId],
-        params: &[Ty],
-        inst: &mut Instantiation,
-        conflicts: &mut Vec<Conflict>,
-    ) -> Vec<Ty> {
-        let mut arg_tys: Vec<Ty> = Vec::with_capacity(args.len());
-        for (idx, arg) in args.iter().enumerate() {
-            let arg_ty = self.synth(*arg);
-            inst.collect_from_match(
-                &arg_ty,
-                &params[idx],
-                BindingOrigin::Argument(idx),
-                conflicts,
-            );
-            arg_tys.push(arg_ty);
-        }
-        arg_tys
-    }
-
-    /// Emit one **E0707** per binding conflict the collection accumulated.
-    /// Each conflict carries the two sources that disagreed — rendered as
-    /// the two secondaries — and the type variable that could not be
-    /// uniformly pinned.
-    fn report_generic_conflicts(
-        &mut self,
-        sig: &FnSignature,
-        inst: &Instantiation,
-        conflicts: &[Conflict],
-        site: CallSite<'_>,
-    ) {
-        for conflict in conflicts {
-            let (var_name, _) = self.type_param_name_and_span(sig, inst, conflict.var);
-            self.diagnostics.push(e0707(
-                &var_name,
-                &conflict.a,
-                BindingSource {
-                    kind: conflict.a_origin,
-                    span: self.binding_source_span(conflict.a_origin, site),
-                },
-                &conflict.b,
-                BindingSource {
-                    kind: conflict.b_origin,
-                    span: self.binding_source_span(conflict.b_origin, site),
-                },
-                site.call_span,
-                self.interner,
-            ));
-        }
-    }
-
-    /// Emit one **E0706** per fresh type-variable left unbound after every
-    /// source ran and `Var → Var` chains were closed. The secondary span
-    /// points at the binder's declaration in the callee header.
+    /// Emit one **E0706** per type parameter the turbofish left unpinned —
+    /// arguments never pin, so an absent turbofish means every parameter
+    /// fires. The secondary span points at the binder's declaration in the
+    /// callee header.
     ///
-    /// A slot whose closed binding is one of the **enclosing fn's own** type
-    /// parameters is *not* unbound — it is pinned symbolically to the caller's
-    /// `T` (the hypothesis-discharge case, `docs/impl/type-system/TY4-constraints-and-coherence.md#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body`).
-    /// TY3 alone flags it because the chain bottomed out at a `Var`; `TY4b` knows
-    /// that `Var` is determined, so the call types and the predicate check
-    /// discharges its bounds against the caller's `where`-clause.
+    /// A slot pinned **symbolically** to one of the enclosing fn's own type
+    /// parameters (`inner::<T>(x)` inside `fn outer<T>`) is *not* unbound —
+    /// it is determined by the caller's `T` (the hypothesis-discharge case,
+    /// `docs/impl/type-system/TY4-constraints-and-coherence.md#predicate-hypothesis-discharge--the-where-bound-carries-through-the-body`);
+    /// `TY4b` then discharges its bounds against the caller's `where`-clause.
     fn report_generic_unbound(
         &mut self,
         sig: &FnSignature,
@@ -233,26 +172,46 @@ impl Walker<'_> {
         }
     }
 
-    /// Apply the resolved bindings to each parameter, then check each
-    /// argument against the substituted form. A residual `Var` (an unbound
-    /// slot) soften-to-`Unknown` so `assignable`'s short-circuit suppresses
-    /// the cascading E0702 — the canonical diagnostic is the E0706 already
-    /// emitted by [`Self::report_generic_unbound`].
+    /// Record the call's closed instantiation against the callee's [`ExprId`]
+    /// — the manifest fact the LC6 monomorphizer stamps a specialized copy
+    /// from. Recorded only when **every** parameter is pinned: a concrete pin
+    /// stays concrete, a symbolic caller-binder pin stays that caller's
+    /// `Ty::Var` (the driver substitutes it when the *caller's* stamp is
+    /// lowered). An unpinned slot records nothing — its E0706 already fired
+    /// and the compile never reaches lowering.
+    fn record_instantiation(&mut self, callee: ExprId, fn_id: FnId, inst: &Instantiation) {
+        let mut args: Vec<Ty> = Vec::with_capacity(inst.fresh.len());
+        for &fresh in &inst.fresh {
+            match inst.binding_of(fresh) {
+                Some(ty) => args.push(ty),
+                None => return,
+            }
+        }
+        self.results
+            .generic_insts
+            .insert(callee, GenericInst { fn_id, args });
+    }
+
+    /// Apply the resolved bindings to each parameter, then synthesize each
+    /// argument (recording its side-table entry) and check it against the
+    /// substituted form. A residual `Var` (an unbound slot) softens to
+    /// `Unknown` so `assignable`'s short-circuit suppresses the cascading
+    /// E0702 — the canonical diagnostic is the E0706 already emitted by
+    /// [`Self::report_generic_unbound`].
     fn check_args_post_subst(
         &mut self,
         callee: ExprId,
         args: &[ExprId],
-        arg_tys: &[Ty],
         params: &[Ty],
         inst: &Instantiation,
     ) {
         for (idx, arg) in args.iter().enumerate() {
+            let arg_ty = self.synth(*arg);
             let final_param = inst.apply(&params[idx]);
-            let arg_ty = &arg_tys[idx];
             let softened = soften_unbound(&final_param);
-            if !assignable(arg_ty, &softened) {
+            if !assignable(&arg_ty, &softened) {
                 self.diagnostics.push(e0702(
-                    arg_ty,
+                    &arg_ty,
                     &final_param,
                     self.body.expr(*arg).span,
                     self.callee_secondary_span(callee),

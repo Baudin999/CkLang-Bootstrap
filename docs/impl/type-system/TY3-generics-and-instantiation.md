@@ -1,8 +1,25 @@
 # TY3 — Generics & instantiation
 
-**Status:** ✅ landed (arg-driven inference + turbofish reader at call sites + variant refs + value-site variant turbofish + numeric-literal turbofish + E0706 + E0707 + E0708 + union-vs-union binding pairing + `Var → Var` chain closure). The slice is complete: the whole functional cascade ships with goldens under [`tests/types/`](../../../tests/types/) (`infer_from_args`, `unpinnable_variable`, `conflicting_bindings`, `turbofish_pin`, `payload_free_variant`, `variant_turbofish_pin`, `numeric_literal_turbofish`). Three items are deliberately **out of TY3** (decided 2026-05-29): empty-list / empty-map turbofish (blocked on [TY6](TY6-construction-and-projection.md) + a stdlib `List`/`Map` `TypeId`), the `Ty::Fn` effect-row carry-through slot (deferred to `ck_effects`, which has no producer for it yet), and the instantiation interner (an optimization with no current correctness need) — see [What's open](#whats-open). Depends on [TY2](TY2-synthesis-core.md) (the synthesis walk this slice extends). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md · Generic arguments](inference.md#generic-arguments) and [type-representation.md · `data` is tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice).
+**Status:** ✅ landed 2026-05-28 (turbofish reader at call sites + variant refs + value-site variant turbofish + numeric-literal turbofish + E0706 + E0708), then **narrowed 2026-07-02** by the owner's manifest-instantiation lock (below). The turbofish/E0706/E0708 cascade ships with goldens under [`tests/types/`](../../../tests/types/) (`args_never_pin`, `unpinnable_variable`, `turbofish_pin`, `payload_free_variant`, `variant_turbofish_pin`, `numeric_literal_turbofish`). Three items are deliberately **out of TY3** (decided 2026-05-29): empty-list / empty-map turbofish (blocked on [TY6](TY6-construction-and-projection.md) + a stdlib `List`/`Map` `TypeId`), the `Ty::Fn` effect-row carry-through slot (deferred to `ck_effects`, which has no producer for it yet), and the instantiation interner (an optimization with no current correctness need) — see [What's open](#whats-open). Depends on [TY2](TY2-synthesis-core.md) (the synthesis walk this slice extends). Crate: [`ck_types`](../../../src/rust/crates/ck_types/src/lib.rs). Design keystone: [inference.md · Generic arguments](inference.md#generic-arguments) and [type-representation.md · `data` is tagging](type-representation.md#data-is-tagging-not-a-subtype-lattice).
 
-TY3 grows the [TY2 frame](TY2-synthesis-core.md) to type calls of generic functions and references to payload-free variants, by adding type-variable instantiation. It is the slice that makes `map(nums, doubler)` and `Maybe::None::<Int>` type-check. Per the keystone, instantiation is **local, first-order, no Hindley-Milner** and **synthesis-only** — the combination of [no general subtyping](type-representation.md#the-assignability-relation), [no cross-signature inference](inference.md#the-boundary-never-across-a-signature), and [no checking-mode propagation](inference.md#the-one-mode) leaves nothing to a fixpoint engine.
+> **Superseded in part (owner lock 2026-07-02 — `plan.md` §5, enacted with the
+> LC6 monomorphization slice).** TY3 as landed collected bindings from TWO
+> sources: the turbofish, then a per-argument structural match. The lock
+> removes the second source: **arguments never pin** — instantiation is
+> manifest-only (the turbofish, or a declared type already in the syntax such
+> as the caller's own binder named *in* a turbofish). A generic call the
+> turbofish does not fully pin is a hard **E0706** per parameter, exactly the
+> rule `data`-constructor typing (`ck_types::variant_ctor`) landed first. In
+> consequence **E0707 (conflicting bindings) is retired** — one positional
+> source cannot conflict with itself — along with the argument-collection
+> machinery (`collect_from_match`, union-vs-union pairing, `Var → Var` chain
+> closure, whose only producer was argument pinning). The goldens flipped:
+> `infer_from_args`/`conflicting_bindings` became `args_never_pin` (both call
+> shapes now fire E0706); the TY4b predicate fixtures pin with an explicit
+> turbofish (`show_all::<Cat>(c)`, `inner::<T>(x)`). Text below describing the
+> argument source is retained as design history and is **not normative**.
+
+TY3 grows the [TY2 frame](TY2-synthesis-core.md) to type calls of generic functions and references to payload-free variants, by adding type-variable instantiation. It is the slice that makes `map::<Int, String>(nums, doubler)` and `Maybe::None::<Int>` type-check. Per the keystone, instantiation is **local, first-order, no Hindley-Milner** and **synthesis-only** — the combination of [no general subtyping](type-representation.md#the-assignability-relation), [no cross-signature inference](inference.md#the-boundary-never-across-a-signature), and [no checking-mode propagation](inference.md#the-one-mode) leaves nothing to a fixpoint engine.
 
 ## Goal
 

@@ -100,6 +100,7 @@ fn record_destructure_desugars_to_frame_loads() {
         ListMethods::default(),
         &names,
         &VariantFacts::default(),
+        &ck_lower::GenericStamps::default(),
     )
     .expect("lowers");
 

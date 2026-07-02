@@ -135,7 +135,10 @@ fn size_actor_in_file(
         intrinsics: &analysis.intrinsics,
         tables,
     };
-    let user_fns = collect_user_fns(&entry_floor, &cx, interner)?;
+    // LC6: the sizing entry threads no stamps (mirroring the actor path);
+    // discovered callees still stamp through a fresh registry.
+    let mut mono = super::mono::MonoTable::new();
+    let user_fns = collect_user_fns(&entry_floor, &cx, interner, &mut mono, Vec::new())?;
     Ok(size_from_entry(
         &entry_floor,
         &user_fns,

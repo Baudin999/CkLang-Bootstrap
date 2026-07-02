@@ -12,7 +12,7 @@ fn use_any<T>(m: Maybe<T>) -> Maybe<T> {
 }
 
 fn pinned_at_value_site() -> Maybe<Int> {
-  use_any(Maybe::None::<Int>)
+  use_any::<Int>(Maybe::None::<Int>)
 }
 
 # expected: diagnostics

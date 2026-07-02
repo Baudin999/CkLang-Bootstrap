@@ -16,9 +16,9 @@ impl Show<Cat> {
 
 fn show_all<T>(x: T) -> String where T is Show { "ok" }
 
-fn run(d: Dog) -> String { show_all(d) }
+fn run(d: Dog) -> String { show_all::<Dog>(d) }
 
 # expected: diagnostics
 
-error[E0710]: unsatisfied bound `T is Show`: `Dog` does not satisfy `Show` [file=/src/Pred.ck bytes=254..265]
+error[E0710]: unsatisfied bound `T is Show`: `Dog` does not satisfy `Show` [file=/src/Pred.ck bytes=254..272]
   note: bound declared here [file=/src/Pred.ck bytes=212..216]

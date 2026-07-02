@@ -14,7 +14,7 @@ impl Show<Cat> {
 
 fn show_all<T>(x: T) -> String where T is Show { "ok" }
 
-fn run(c: Cat) -> String { show_all(c) }
+fn run(c: Cat) -> String { show_all::<Cat>(c) }
 
 # expected: diagnostics
 

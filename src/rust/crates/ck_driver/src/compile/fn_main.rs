@@ -44,13 +44,18 @@ pub(super) fn try_emit_fn_main<'a>(
     tables: &Tables,
     interner: &mut Interner,
 ) -> Result<Option<(Vec<u8>, LinkMode)>, CompileError> {
-    let Some((scope, resolved, floor)) = resolve_fn_main(f, analysis, tables, interner)? else {
+    let mut mono = super::mono::MonoTable::new();
+    let Some((scope, resolved, floor, pending)) =
+        resolve_fn_main(f, analysis, tables, interner, &mut mono)?
+    else {
         return Ok(None);
     };
 
     // S1: discover + lower the transitive same-module user-fn callees `main`
-    // reaches. Compile-time DI over `main` + those callees binds each interface
-    // op (`Log::info`) to its provider `fn` (`StdoutLog::info`).
+    // reaches — including the LC6 stamps `main`'s own body instantiated
+    // (`pending`, sharing the compile-wide `mono` registry). Compile-time DI
+    // over `main` + those callees binds each interface op (`Log::info`) to its
+    // provider `fn` (`StdoutLog::info`).
     let main_user_fns = crate::user_fns::discover_main_user_fns(
         f,
         scope,
@@ -59,6 +64,7 @@ pub(super) fn try_emit_fn_main<'a>(
         tables,
         &floor,
         interner,
+        (&mut mono, pending),
     )?;
     let label = f.path.display().to_string();
     let dispatch = resolve_dispatch(
@@ -166,17 +172,30 @@ fn scalar_kind_of(ty: &Ty) -> Option<ScalarKind> {
     }
 }
 
+/// What [`resolve_fn_main`] hands back for a file that declares `fn main`:
+/// the module's scope, its resolved bodies, the lowered typed Floor IR of
+/// `main`, and the LC6 stamps `main`'s own generic calls minted (the
+/// discovery worklist's seed).
+type ResolvedMain<'a> = (
+    &'a ModuleScope,
+    ResolvedModule,
+    floor_ir::Body,
+    Vec<super::mono::PendingStamp>,
+);
+
 /// Locate `f`'s `fn main` and resolve its body to Floor IR. `Ok(None)` if `f`
 /// declares no `fn main` (or its module / scope / `main` binding is absent); `Err`
 /// for an un-bodied or un-resolved `main`. Returns the module's scope, its
-/// resolved bodies (owned — the caller reuses them for user-fn discovery), and
-/// the lowered `main` body.
+/// resolved bodies (owned — the caller reuses them for user-fn discovery), the
+/// lowered `main` body, and the LC6 stamps `main`'s own generic calls minted
+/// (the discovery worklist's seed).
 fn resolve_fn_main<'a>(
     f: &'a LoadedFile,
     analysis: &'a ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
-) -> Result<Option<(&'a ModuleScope, ResolvedModule, floor_ir::Body)>, CompileError> {
+    mono: &mut super::mono::MonoTable,
+) -> Result<Option<ResolvedMain<'a>>, CompileError> {
     let Some(fn_decl) = find_fn_main(&f.tree, &f.src) else {
         return Ok(None);
     };
@@ -209,6 +228,34 @@ fn resolve_fn_main<'a>(
         .body()
         .ok_or_else(|| CompileError::NoMain("ckc: `main` has no body".to_owned()))?;
     let resolved_body = &resolved.bodies[body_idx];
+    let (floor, pending) = lower_main_floor(
+        f,
+        (fn_decl, body_node, fn_id),
+        (scope, resolved_body),
+        analysis,
+        tables,
+        interner,
+        mono,
+    )?;
+    Ok(Some((scope, resolved, floor, pending)))
+}
+
+/// Lower `main`'s HIR body to typed Floor IR (LC1) with its variant facts
+/// (LC2/LC5) and its LC6 monomorphization stamps: each manifest generic
+/// instantiation in the body mints a stamp the pass retargets the callee to;
+/// the minted stamps are returned as the discovery worklist's seed.
+#[allow(clippy::too_many_arguments)] // the split of `resolve_fn_main` under the R4 cap: the file, the (decl, body, id) triple, the (scope, resolved-body) pair, the closure analysis, the tables, the interner, and the LC6 registry.
+fn lower_main_floor(
+    f: &LoadedFile,
+    main: (ck_syntax::FnDecl<'_>, &ck_syntax::SyntaxNode, FnId),
+    scope_body: (&ModuleScope, &ck_resolve::ResolvedBody),
+    analysis: &ClosureAnalysis,
+    tables: &Tables,
+    interner: &mut Interner,
+    mono: &mut super::mono::MonoTable,
+) -> Result<(floor_ir::Body, Vec<super::mono::PendingStamp>), CompileError> {
+    let (fn_decl, body_node, fn_id) = main;
+    let (scope, resolved_body) = scope_body;
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
     // LC1: lower with `main`'s real `TypeckResults`, re-checked against the
     // project-global tables for this exact HIR body (the whole-closure gate
@@ -226,6 +273,19 @@ fn resolve_fn_main<'a>(
         interner,
     );
     let local_names = super::local_binder_names(resolved_body);
+    // LC6: enumerate `main`'s own generic call sites — each manifest
+    // instantiation mints a stamp the pass retargets the callee to; the
+    // minted stamps seed the discovery worklist.
+    let mut pending = Vec::new();
+    let stamps = super::mono::stamps_for_body(
+        &hir,
+        &types,
+        &analysis.intrinsics,
+        interner,
+        mono,
+        &mut pending,
+        None,
+    )?;
     // LC2/LC5: the pass consumes the variant fact table (built from the HIR
     // before lowering) — arm tags, the per-union mixed repr rule, and the
     // tagged-record layouts.
@@ -244,9 +304,10 @@ fn resolve_fn_main<'a>(
         ck_lower::ListMethods::default(),
         &local_names,
         &variant_facts,
+        &stamps,
     )
     .map_err(|e| lowering_failed(&e))?;
-    Ok(Some((scope, resolved, floor)))
+    Ok((floor, pending))
 }
 
 /// Choose the link mode and emit the entry object (`stdlib.md` §8): freestanding

@@ -21,7 +21,8 @@
 //!   width = tag + max over variants — and *every* variant of it (including
 //!   the payload-free ones, e.g. `Maybe::None`) carries an entry. A `None`
 //!   layout marks a mixed union whose frame is not expressible yet (a generic
-//!   parent pre-LC6, a named-payload variant, a payload outside the frame
+//!   parent — generic-union layout instantiation is unbuilt; LC6 stamped
+//!   generic *fns* only — a named-payload variant, a payload outside the frame
 //!   law); the pass errors honestly on any use, never guessing a layout.
 
 use std::collections::HashMap;

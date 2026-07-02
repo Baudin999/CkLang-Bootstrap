@@ -14,9 +14,9 @@ impl Show<Cat> {
 
 fn inner<T>(x: T) -> String where T is Show { "ok" }
 
-fn outer<T>(x: T) -> String { inner(x) }
+fn outer<T>(x: T) -> String { inner::<T>(x) }
 
 # expected: diagnostics
 
-error[E0710]: to call `inner`, add `T is Show` to the enclosing `where`-clause [file=/src/Discharge.ck bytes=230..238]
+error[E0710]: to call `inner`, add `T is Show` to the enclosing `where`-clause [file=/src/Discharge.ck bytes=230..243]
   note: bound declared here [file=/src/Discharge.ck bytes=185..189]

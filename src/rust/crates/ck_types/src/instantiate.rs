@@ -1,41 +1,36 @@
-//! Generic-call instantiation — TY3's core machinery.
+//! Generic-call instantiation — TY3's core machinery, narrowed to the
+//! manifest-only rule (plan.md §5, LC6).
 //!
 //! When the body walker reaches a call whose callee is a generic `fn`, it
 //! produces a **fresh instantiation**: each canonical [`TypeVarId`] in the
 //! signature is renamed to a freshly allocated `TypeVarId` (so two call sites
-//! of `map` do not share `Var`s), then bindings are collected from two
-//! sources, in this order
-//! (`docs/impl/type-system/inference.md#generic-arguments`):
+//! of `map` do not share `Var`s), then bindings come from exactly ONE source:
 //!
-//! 1. **Turbofish** — a `parse_all::<Int>(xs)` pins `T = Int` positionally,
-//!    before anything else runs.
-//! 2. **Arguments** — each argument is synthesized, then match-collected
-//!    against the corresponding (post-substitution) parameter type.
+//! 1. **Turbofish** — `parse_all::<Int>(xs)` pins `T = Int` positionally.
+//!    Inside a generic body the turbofish may name the caller's own binder
+//!    (`inner::<T>(x)`), which lifts to that binder's canonical `Var` — the
+//!    symbolic pin the `TY4b` hypothesis-discharge reads.
 //!
-//! There is **no** expected-return source: the synthesis-only inference lock
-//! (2026-05-28, `docs/impl/type-system/inference.md`) closes the door on
-//! pulling a type inward from the surrounding context. The LHS annotation of
-//! a `let`, the declared return of the enclosing fn — neither contributes to
-//! a generic call's instantiation. If the arguments do not pin a type
-//! parameter, the user writes a turbofish at the call site.
+//! **Arguments never pin** (the owner's 2026-07-02 lock, plan.md §5; the
+//! landed precedent is [`crate::variant_ctor`]'s E0706): argument types are
+//! synthesized and *checked* against the substituted parameters, but they are
+//! never a binding source — no structural match, no backwards inference. There
+//! is likewise **no** expected-return source (the 2026-05-28 synthesis-only
+//! lock): the LHS annotation of a `let`, the declared return of the enclosing
+//! fn — neither contributes. If the turbofish does not pin a type parameter,
+//! the call is a hard **E0706** per parameter.
 //!
-//! Conflicts (the same `Var` pinned to two mutually-unassignable concretes by
-//! distinct sources) fire **E0707**; a `Var` left unbound after every source
-//! has run fires **E0706**. The two diagnostics are distinct from TY2's
-//! E0702 because they carry binding-source provenance — the spec's locked
-//! "distinct code" entry.
-//!
-//! The closure pass over `Var → Var` chains (the locked open item) walks the
-//! binding map once; an unclosed chain is the same E0706.
+//! With one positional source, conflicting bindings cannot arise — the E0707
+//! diagnostic and the argument-side collection machinery retired with the
+//! lock (LC6).
 
 use std::collections::HashMap;
 
 use crate::{Ty, TypeVarId};
 
 /// One in-flight call-site instantiation. Holds the renaming from each
-/// canonical signature `Var` to its fresh per-call `Var`, the binding map
-/// (each fresh `Var` → its concrete `Ty`, when pinned), and the source-span
-/// provenance of each binding for the E0707 / E0706 diagnostic surface.
+/// canonical signature `Var` to its fresh per-call `Var` and the binding map
+/// (each fresh `Var` → its pinned `Ty`, when the turbofish pinned it).
 #[derive(Debug)]
 pub struct Instantiation {
     /// Fresh `Var`s, in `FnSignature.type_params` order: `fresh[i]` is the
@@ -44,32 +39,12 @@ pub struct Instantiation {
     pub fresh: Vec<TypeVarId>,
     /// One renaming map entry per signature `Var`. Read once to substitute
     /// the canonical signature into fresh-`Var` form; the substituted
-    /// `params` and `ret` are what binding collection then reads.
+    /// `params` and `ret` are what the argument checks then read.
     rename: HashMap<TypeVarId, TypeVarId>,
-    /// Concrete pin for each fresh `Var`, when one source has bound it. A
-    /// `None` entry means no source has pinned the slot yet; presence + a
-    /// conflicting later source emits **E0707**. Stored alongside the source
-    /// the binding came from, so a conflicting later source can be reported
-    /// with both binding-source labels.
-    bindings: HashMap<TypeVarId, (Ty, BindingOrigin)>,
-}
-
-/// Which source pinned a binding. Read by the E0707 diagnostic builder to
-/// render the per-binding-source label set. Spans are filled in by the
-/// builder from the walker's context: the i-th argument's expression span
-/// for [`Self::Argument`]; the i-th turbofish type-argument's CST span for
-/// [`Self::Turbofish`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BindingOrigin {
-    /// The i-th type argument of the turbofish pinned this slot — index into
-    /// the call's turbofish `<…>` list, positional. Turbofish runs first
-    /// (`docs/impl/type-system/inference.md#generic-arguments`), so a later
-    /// argument-source disagreement is reported with the turbofish as the
-    /// first label.
-    Turbofish(usize),
-    /// The i-th argument's type pinned this slot — index into the call's
-    /// `args` vector.
-    Argument(usize),
+    /// The turbofish pin for each fresh `Var`. An absent entry means the
+    /// slot is unpinned — **E0706** (unless it is the symbolic
+    /// caller-binder case the unbound reporter exempts).
+    bindings: HashMap<TypeVarId, Ty>,
 }
 
 impl Instantiation {
@@ -77,6 +52,8 @@ impl Instantiation {
     /// parameters are `type_params`. The body walker passes `next_var` (a
     /// per-walker counter forked from [`SignatureTable::next_var`]) so the
     /// fresh `Var`s never alias a signature's.
+    ///
+    /// [`SignatureTable::next_var`]: crate::signature::SignatureTable::next_var
     pub fn new(type_params: &[TypeVarId], next_var: &mut u32) -> Self {
         let mut fresh = Vec::with_capacity(type_params.len());
         let mut rename = HashMap::with_capacity(type_params.len());
@@ -97,205 +74,21 @@ impl Instantiation {
 
     /// Substitute canonical signature `Var`s with this instantiation's fresh
     /// ones throughout `ty`. Used to rewrite each parameter and the return
-    /// type before binding collection runs.
+    /// type before the turbofish pins run.
     #[must_use]
     pub fn substitute(&self, ty: &Ty) -> Ty {
         rewrite(ty, &|v| self.rename.get(&v).map(|fresh| Ty::Var(*fresh)))
     }
 
-    /// Try to bind `var` to `ty` from `origin`. Returns the existing
-    /// `(prior_ty, prior_origin)` if a conflicting binding already exists
-    /// (the E0707 fire path); returns `None` if the bind was accepted (a new
-    /// slot, or a redundant identical binding from a later source).
-    pub fn try_bind(
-        &mut self,
-        var: TypeVarId,
-        ty: Ty,
-        origin: BindingOrigin,
-    ) -> Option<(Ty, BindingOrigin)> {
-        if let Some((prior_ty, prior_origin)) = self.bindings.get(&var) {
-            if prior_ty == &ty {
-                // Two sources happen to agree — fine, no conflict.
-                None
-            } else {
-                Some((prior_ty.clone(), *prior_origin))
-            }
-        } else {
-            self.bindings.insert(var, (ty, origin));
-            None
-        }
-    }
-
-    /// Collect bindings by structurally matching `arg` (concrete) against
-    /// `param` (which may still contain fresh `Var`s). Each `Var` slot
-    /// encountered on the `param` side binds to the matching slot on the
-    /// `arg` side via [`Self::try_bind`]; any conflict is appended to
-    /// `out_conflicts` instead of being raised, so the caller renders one
-    /// E0707 per conflicting `Var` rather than aborting on the first.
-    ///
-    /// Non-`Var` mismatches (a `String` argument against an `Int` parameter
-    /// when no `Var` is involved) are **not** TY3's concern — TY2's E0702
-    /// fires after collection. Collection therefore tolerates structural
-    /// mismatches and skips into the slots it understands.
-    pub fn collect_from_match(
-        &mut self,
-        arg: &Ty,
-        param: &Ty,
-        origin: BindingOrigin,
-        out_conflicts: &mut Vec<Conflict>,
-    ) {
-        match (param, arg) {
-            // A `Var` slot on the parameter side pins to whatever the arg is.
-            (Ty::Var(v), concrete) => {
-                self.bind_var_or_conflict(*v, concrete, origin, out_conflicts);
-            }
-            // Recurse into nominals when the head matches: `List<A>` vs.
-            // `List<Int>` binds `A = Int`. A head mismatch falls through to
-            // TY2's E0702 (no Var to bind, no information for TY3).
-            (
-                Ty::Nominal {
-                    id: pid,
-                    args: pargs,
-                },
-                Ty::Nominal {
-                    id: aid,
-                    args: aargs,
-                },
-            ) if pid == aid && pargs.len() == aargs.len() => {
-                for (p, a) in pargs.iter().zip(aargs.iter()) {
-                    self.collect_from_match(a, p, origin, out_conflicts);
-                }
-            }
-            // Function types: same shape, recurse on params and ret.
-            (
-                Ty::Fn {
-                    params: pp,
-                    ret: pr,
-                },
-                Ty::Fn {
-                    params: ap,
-                    ret: ar,
-                },
-            ) if pp.len() == ap.len() => {
-                for (p, a) in pp.iter().zip(ap.iter()) {
-                    self.collect_from_match(a, p, origin, out_conflicts);
-                }
-                self.collect_from_match(ar, pr, origin, out_conflicts);
-            }
-            // Union pairing — load-bearing for variant turbofish. See
-            // [`Self::collect_union_pairs`] for the head-pairing rule.
-            (Ty::Union(pmembers), Ty::Union(amembers)) => {
-                self.collect_union_pairs(pmembers, amembers, origin, out_conflicts);
-            }
-            // A nominal argument against a union parameter: the payload-free
-            // variant flow (`Maybe::None` against `Maybe::Some<?A> or
-            // Maybe::None`). Treated as a 1-member union on the arg side so
-            // the union-pairing code path handles both shapes.
-            (Ty::Union(pmembers), arg @ Ty::Nominal { id: aid, .. }) => {
-                self.collect_nominal_into_union(arg, *aid, pmembers, origin, out_conflicts);
-            }
-            // Everything else yields no binding information; TY2's E0702
-            // catches outright mismatches at the boundary.
-            _ => {}
-        }
-    }
-
-    /// Bind `var` to `concrete` (cloned), or push the disagreement onto
-    /// `out_conflicts` so the caller can render one **E0707** per conflict.
-    fn bind_var_or_conflict(
-        &mut self,
-        var: TypeVarId,
-        concrete: &Ty,
-        origin: BindingOrigin,
-        out_conflicts: &mut Vec<Conflict>,
-    ) {
-        if let Some((prior_ty, prior_origin)) = self.try_bind(var, concrete.clone(), origin) {
-            out_conflicts.push(Conflict {
-                var,
-                a: prior_ty,
-                a_origin: prior_origin,
-                b: concrete.clone(),
-                b_origin: origin,
-            });
-        }
-    }
-
-    /// Pair each parameter union member with each arg union member that
-    /// shares its nominal head, then recurse to bind type arguments.
-    ///
-    /// The pairing is by-`TypeId`-and-arity, not positional: union member
-    /// order is the canonical-sort order, not source order, so a positional
-    /// pair would mis-bind. Members without a head counterpart on the other
-    /// side are ignored — they contribute no binding, and the boundary
-    /// case-2 check catches a genuine membership mismatch.
-    fn collect_union_pairs(
-        &mut self,
-        pmembers: &[Ty],
-        amembers: &[Ty],
-        origin: BindingOrigin,
-        out_conflicts: &mut Vec<Conflict>,
-    ) {
-        for pmember in pmembers {
-            let Ty::Nominal { id: pid, .. } = pmember else {
-                continue;
-            };
-            for amember in amembers {
-                if let Ty::Nominal { id: aid, .. } = amember
-                    && pid == aid
-                {
-                    self.collect_from_match(amember, pmember, origin, out_conflicts);
-                }
-            }
-        }
-    }
-
-    /// Pair a nominal argument against each parameter union member sharing
-    /// its head — the payload-free variant flow case.
-    fn collect_nominal_into_union(
-        &mut self,
-        arg: &Ty,
-        arg_id: ck_hir::TypeId,
-        pmembers: &[Ty],
-        origin: BindingOrigin,
-        out_conflicts: &mut Vec<Conflict>,
-    ) {
-        for pmember in pmembers {
-            if let Ty::Nominal { id: pid, .. } = pmember
-                && *pid == arg_id
-            {
-                self.collect_from_match(arg, pmember, origin, out_conflicts);
-            }
-        }
-    }
-
-    /// Close any `Var → Var` chain in the binding map (the locked TY3 open
-    /// item): if a binding points to another `Var` that itself has a binding,
-    /// follow the chain to its concrete endpoint. Returns the list of `Var`s
-    /// whose chain ended at another open `Var` — those are unpinned and fire
-    /// **E0706**.
-    pub fn close_var_chains(&mut self) {
-        // Single-pass, bounded by the binding-map size — cheap. Read each
-        // current binding, then write back the chain-closed concrete.
-        let keys: Vec<TypeVarId> = self.bindings.keys().copied().collect();
-        for k in keys {
-            let (mut cur, origin) = self.bindings[&k].clone();
-            // Follow Var → ... until we reach a non-Var or a Var with no
-            // binding (the open endpoint).
-            let mut seen: Vec<TypeVarId> = vec![k];
-            while let Ty::Var(next) = cur {
-                if seen.contains(&next) {
-                    // Cycle (degenerate but possible if collection went
-                    // weird). Stop; leave the partial binding as-is.
-                    break;
-                }
-                seen.push(next);
-                match self.bindings.get(&next) {
-                    Some((t, _)) => cur = t.clone(),
-                    None => break, // unpinned endpoint
-                }
-            }
-            self.bindings.insert(k, (cur, origin));
-        }
+    /// Pin `var` to `ty` — the turbofish source. Positional and single-source,
+    /// so each fresh `Var` is bound at most once (the debug assert guards the
+    /// invariant the E0707 machinery used to police).
+    pub fn bind(&mut self, var: TypeVarId, ty: Ty) {
+        let prior = self.bindings.insert(var, ty);
+        debug_assert!(
+            prior.is_none(),
+            "a turbofish slot pinned the same type variable twice"
+        );
     }
 
     /// The position of `fresh` in this instantiation's [`Self::fresh`] list,
@@ -307,54 +100,43 @@ impl Instantiation {
         self.fresh.iter().position(|v| *v == fresh)
     }
 
-    /// The closed binding of a fresh `Var` after [`Self::close_var_chains`],
-    /// cloned. `None` is "no source pinned this slot" (the E0706 case). A
-    /// `Some(Ty::Var(_))` endpoint is a binding that bottomed out at another
-    /// still-open `Var` — typically the **caller's** own type parameter, the
-    /// hypothesis-discharge case `TY4b` reads. A `Some(concrete)` is a fully
-    /// pinned type. Distinct from [`Self::apply`], which *erases* a `Var`
-    /// endpoint back to the original `Var`; the predicate check needs to see the
-    /// endpoint to know whether to discharge or to look up.
+    /// The binding of a fresh `Var`, cloned. `None` is "the turbofish did not
+    /// pin this slot" (the E0706 case). A `Some(Ty::Var(_))` endpoint is a
+    /// **symbolic** pin — the turbofish named the **caller's** own type
+    /// parameter (`inner::<T>(x)`), the hypothesis-discharge case `TY4b`
+    /// reads. A `Some(concrete)` is a fully pinned type. Distinct from
+    /// [`Self::apply`], which *erases* a `Var` endpoint back to the original
+    /// `Var`; the predicate check needs to see the endpoint to know whether
+    /// to discharge or to look up.
     #[must_use]
     pub fn binding_of(&self, var: TypeVarId) -> Option<Ty> {
-        self.bindings.get(&var).map(|(t, _)| t.clone())
+        self.bindings.get(&var).cloned()
     }
 
-    /// The `Var`s that have no binding after every source + the closure pass.
-    /// Each fires one **E0706** at the call site.
+    /// The `Var`s with no **concrete** binding: unpinned slots and symbolic
+    /// caller-binder pins alike. Each fires one **E0706** at the call site
+    /// unless the unbound reporter's caller-binder exemption applies.
     pub fn unbound(&self) -> Vec<TypeVarId> {
         self.fresh
             .iter()
             .copied()
-            .filter(|v| !matches!(self.bindings.get(v), Some((t, _)) if !matches!(t, Ty::Var(_))))
+            .filter(|v| !matches!(self.bindings.get(v), Some(t) if !matches!(t, Ty::Var(_))))
             .collect()
     }
 
     /// Apply the resolved bindings to `ty`. A `Var` with a concrete binding
-    /// rewrites to that binding; a `Var` that is unbound or that points at
-    /// another open `Var` after the closure pass stays a `Var` — the
-    /// diagnostic for that case has already been raised, and keeping the
-    /// `Var` in the side-table matches TY2's fail-soft invariant (downstream
-    /// stages see a real, if incomplete, shape).
+    /// rewrites to that binding; an unpinned `Var` (or a symbolic
+    /// caller-binder pin) stays a `Var` — the diagnostic for the unpinned
+    /// case has already been raised, and keeping the `Var` in the side-table
+    /// matches TY2's fail-soft invariant (downstream stages see a real, if
+    /// incomplete, shape).
     #[must_use]
     pub fn apply(&self, ty: &Ty) -> Ty {
         rewrite(ty, &|v| match self.bindings.get(&v) {
-            None | Some((Ty::Var(_), _)) => None,
-            Some((concrete, _)) => Some(concrete.clone()),
+            None | Some(Ty::Var(_)) => None,
+            Some(concrete) => Some(concrete.clone()),
         })
     }
-}
-
-/// A pair of conflicting bindings — the same `Var` pinned to two
-/// mutually-incompatible concretes by two distinct sources. Rendered as one
-/// **E0707** per conflict.
-#[derive(Debug, Clone)]
-pub struct Conflict {
-    pub var: TypeVarId,
-    pub a: Ty,
-    pub a_origin: BindingOrigin,
-    pub b: Ty,
-    pub b_origin: BindingOrigin,
 }
 
 /// Substitute several `Ty::Var`s at once: each `(var, with)` in `subst` rewrites
@@ -365,13 +147,24 @@ pub struct Conflict {
 /// (`fn into(t: T) -> U` under `impl Convert<Celsius, Fahrenheit>`) types
 /// concretely rather than the fail-soft `Unknown`. The targets are concrete
 /// impl-head types (no `Var`s), so a single pass suffices — there is no risk of
-/// re-substituting an introduced variable.
+/// re-substituting an introduced variable. The LC6 monomorphizer reaches the
+/// same rewrite through [`substitute_ty`].
 pub(crate) fn subst_vars(ty: &Ty, subst: &[(TypeVarId, Ty)]) -> Ty {
     rewrite(ty, &|v| {
         subst
             .iter()
             .find_map(|(var, with)| (*var == v).then(|| with.clone()))
     })
+}
+
+/// Substitute type variables throughout `ty`: each `(var, with)` pair in
+/// `subst` rewrites `Ty::Var(var)` to `with`, leaving every other variable in
+/// place. The public seam of the LC6 monomorphizer: the driver substitutes a
+/// generic signature's canonical `Var`s with a stamp's concrete type
+/// arguments (deterministic template stamping — plan.md §5, never inference).
+#[must_use]
+pub fn substitute_ty(ty: &Ty, subst: &[(TypeVarId, Ty)]) -> Ty {
+    subst_vars(ty, subst)
 }
 
 /// Rewrite `ty` by mapping each `Ty::Var(v)` through `f`. `None` leaves the

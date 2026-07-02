@@ -28,5 +28,6 @@ pub mod layout;
 
 mod lower;
 pub use lower::{
-    ListMethods, LowerError, PayloadSlot, VariantFacts, VariantLayout, lower_body, lower_body_with,
+    GenericStamps, ListMethods, LowerError, PayloadSlot, VariantFacts, VariantLayout, lower_body,
+    lower_body_with,
 };

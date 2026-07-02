@@ -21,7 +21,8 @@ pub enum LowerError {
     /// table).
     MissingVariantTag(Span),
     /// A mixed (payload-carrying) union whose tagged-record frame is not
-    /// expressible yet (LC5): a generic parent (pre-LC6 monomorphization), a
+    /// expressible yet (LC5): a generic parent (generic-union layout
+    /// instantiation is unbuilt — LC6 stamped generic *fns* only), a
     /// named-payload variant, or a payload type outside the frame law. The
     /// driver marked the union's layout inexpressible; the pass never guesses
     /// a frame.
@@ -77,7 +78,7 @@ impl std::fmt::Display for LowerError {
                 f,
                 "the payload union at {span:?} has no expressible tagged-record \
                  frame yet (LC5 lowers monomorphic positional payloads of \
-                 Int / String / bare-variant shape; generics wait for LC6, \
+                 Int / String / bare-variant shape; generic-union layouts are unbuilt, \
                  named payloads for a later slice)"
             ),
             Self::PayloadValue(span) => write!(

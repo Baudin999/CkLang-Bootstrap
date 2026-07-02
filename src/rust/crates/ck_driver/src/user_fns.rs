@@ -7,6 +7,16 @@
 //! **transitive** set of non-intrinsic `fn` callees, lowers each, and reads its
 //! parameter types off the lifted signature (manifest typing — never inferred).
 //!
+//! Since LC6 the walk is **instantiation-aware**: a generic `fn` is a closed
+//! template, so the worklist carries `(fn × concrete type-args)` **stamps**
+//! ([`crate::compile::mono`]) beside the plain monomorphic callees. Each stamp
+//! lowers the template's one HIR body with its type arguments substituted
+//! throughout (signature and `TypeckResults` alike — deterministic template
+//! stamping, plan.md §5) and is emitted under its minted [`FnId`]. A generic
+//! template reaching the walk *as itself* (an uninstantiated path — the actor /
+//! test / mock entry bodies thread no stamps yet) is a real error, never a
+//! polymorphic emission.
+//!
 //! Scope: callees are resolved within the entry's own module (the fixture's
 //! `emit` lives beside `Main`). A cross-module or non-`Unit`-returning callee is
 //! out of this slice's frame — the former is left unlowered (codegen then rejects
@@ -21,8 +31,9 @@ use ck_load::LoadedFile;
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
-use ck_types::{Primitive, Ty};
+use ck_types::{Primitive, Ty, TypeVarId};
 
+use crate::compile::mono::{MonoTable, PendingStamp, stamps_for_body};
 use crate::compile::{CompileError, Tables};
 
 /// One user function discovered as a (transitive) callee of the entry body,
@@ -71,12 +82,15 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
 /// Discover + lower the transitive user-fn callees the `fn main` body `floor`
 /// reaches in `f`'s module (S1, the `ckc run <dir>` fn-main path): build the
 /// discovery context over the project-global type tables and walk the callee set
-/// via [`collect_user_fns`]. A thin wrapper the driver's `try_emit_fn_main`
-/// calls so it stays under the R4 function-LoC cap.
+/// via [`collect_user_fns`]. `mono` / `pending` carry the LC6 stamp registry and
+/// the instantiations already enumerated over the entry body itself. A thin
+/// wrapper the driver's `try_emit_fn_main` calls so it stays under the R4
+/// function-LoC cap.
 ///
 /// # Errors
 /// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
 /// (propagated from [`collect_user_fns`]).
+#[allow(clippy::too_many_arguments)] // the thin DiscoveryCx-building wrapper: the five context inputs it bundles into the cx, the entry floor, the interner, and the LC6 (registry, pending-stamps) pair.
 pub(crate) fn discover_main_user_fns<'a>(
     f: &'a LoadedFile,
     scope: &ModuleScope,
@@ -85,7 +99,9 @@ pub(crate) fn discover_main_user_fns<'a>(
     tables: &Tables,
     floor: &floor_ir::Body,
     interner: &mut Interner,
+    stamping: (&mut MonoTable, Vec<PendingStamp>),
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
+    let (mono, pending) = stamping;
     let cx = DiscoveryCx {
         tree: &f.tree,
         src: &f.src,
@@ -94,65 +110,86 @@ pub(crate) fn discover_main_user_fns<'a>(
         intrinsics,
         tables,
     };
-    collect_user_fns(floor, &cx, interner)
+    collect_user_fns(floor, &cx, interner, mono, pending)
 }
 
-/// Walk the transitive non-intrinsic `fn` callees reachable from `entry_body`,
-/// lowering each to Floor IR paired with its manifest parameter types.
+/// One discovery work item: a plain monomorphic callee, or an LC6 stamp (a
+/// generic template × one concrete instantiation, emitted under its minted
+/// [`FnId`]).
+enum Work {
+    Plain(FnId),
+    Stamp(PendingStamp),
+}
+
+/// Walk the transitive non-intrinsic `fn` callees reachable from `entry_body`
+/// (plus the entry's own `pending` LC6 stamps), lowering each to Floor IR
+/// paired with its manifest parameter types — a stamp with its type arguments
+/// substituted first.
 ///
 /// # Errors
 /// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
-/// (outside this slice's frame — value-returning user fns land later).
+/// (outside this slice's frame — value-returning user fns land later), if a
+/// generic template is reached without an instantiation, or if a stamp cannot
+/// be enumerated ([`stamps_for_body`]'s honesty errors).
 pub(crate) fn collect_user_fns<'src>(
     entry_body: &floor_ir::Body,
     cx: &DiscoveryCx<'src, '_>,
     interner: &mut Interner,
+    mono: &mut MonoTable,
+    pending: Vec<PendingStamp>,
 ) -> Result<Vec<LoweredUserFn<'src>>, CompileError> {
     let decls = fn_decls_by_id(cx.tree, cx.src, cx.scope, interner);
 
     let mut visited: HashSet<FnId> = HashSet::new();
-    let mut worklist: Vec<FnId> = user_callees(entry_body, cx.intrinsics);
+    let mut worklist: Vec<Work> = pending.into_iter().map(Work::Stamp).collect();
+    worklist.extend(
+        user_callees(entry_body, cx.intrinsics)
+            .into_iter()
+            .map(Work::Plain),
+    );
     let mut out = Vec::new();
 
-    while let Some(fn_id) = worklist.pop() {
-        if !visited.insert(fn_id) {
+    while let Some(work) = worklist.pop() {
+        let (fn_id, stamp) = match &work {
+            Work::Plain(id) => (*id, None),
+            Work::Stamp(s) => (s.orig, Some(s)),
+        };
+        let emitted_id = stamp.map_or(fn_id, |s| s.stamped);
+        if visited.contains(&emitted_id) {
             continue;
         }
-        // A callee not declared in this module is cross-module — out of frame.
-        // Leave it unlowered; codegen rejects the call site if it is reached.
-        let Some(fn_decl) = decls.get(&fn_id) else {
-            continue;
-        };
-        let Some(&body_idx) = cx.resolved.bodies_by_fn.get(&fn_id) else {
+        let Some((fn_decl, body_idx, subst, params, ret)) =
+            resolve_work(fn_id, stamp, &decls, cx, interner)?
+        else {
             continue;
         };
         let Some(body_node) = fn_decl.body() else {
             continue;
         };
-        // FS4: a value-returning callee is now in frame for a single scalar
-        // return — `Unit` (void), an `Int`, or a floor newtype handle (`Region` /
-        // `Handle`, which the current type-position resolution leaves as a
-        // nominal or `Unknown`). A multi-word return (`String`) is still out of
-        // frame.
-        let signature = match cx.tables.signatures.fn_signature(fn_id) {
-            Some(sig) if is_scalar_return(&sig.ret) => sig,
-            Some(_) => {
-                return Err(CompileError::Codegen(
-                    "ckc: a called user function returns a value outside this slice's \
-                     frame (Unit / Int / floor handle only; String and other multi-word \
-                     returns land in a later slice)"
-                        .to_owned(),
-                ));
-            }
-            None => continue,
-        };
-        let params = signature.params.clone();
-        let ret = signature.ret.clone();
+        // Mark visited only when actually lowering (a self-recursive callee
+        // must not re-enqueue itself; the skip paths above stay unmarked —
+        // see [`resolve_work`] on the stamped-`Ref` echo).
+        visited.insert(emitted_id);
 
-        let body = lower_callee_body((*fn_decl, body_node), fn_id, body_idx, cx, interner)?;
-        worklist.extend(user_callees(&body, cx.intrinsics));
-        out.push(LoweredUserFn {
+        let stamp_args = stamp.map(|s| s.args.clone());
+        let body = lower_callee_body(
+            (fn_decl, body_node),
             fn_id,
+            body_idx,
+            cx,
+            interner,
+            (mono, &mut worklist),
+            stamp_args
+                .as_ref()
+                .map(|args| (subst.as_slice(), args.as_slice())),
+        )?;
+        worklist.extend(
+            user_callees(&body, cx.intrinsics)
+                .into_iter()
+                .map(Work::Plain),
+        );
+        out.push(LoweredUserFn {
+            fn_id: emitted_id,
             body,
             params,
             ret,
@@ -164,6 +201,89 @@ pub(crate) fn collect_user_fns<'src>(
     Ok(out)
 }
 
+/// The parts one work item lowers with: the declaration, its resolved body
+/// index, the LC6 substitution (empty for a plain monomorphic callee), and the
+/// substituted parameter / return types. `Ok(None)` skips the item WITHOUT
+/// marking it visited: a callee not declared in this module is cross-module —
+/// out of frame for a plain callee, and a stamped copy's `Ref` shows up in
+/// `user_callees` as a plain minted id too (never in `decls`); marking that
+/// echo visited would swallow the real `Work::Stamp` item behind it.
+///
+/// # Errors
+/// [`CompileError::Codegen`] for a stamp whose template lives in another
+/// module (its call site already targets the minted `FnId` — skipping would
+/// dangle the symbol), a generic template reached WITHOUT an instantiation (a
+/// closed template never lowers as itself, plan.md §5 — the entry paths that
+/// thread no stamps yet), or a return type outside the scalar frame.
+/// What [`resolve_work`] hands back for one lowerable work item: the
+/// declaration, its resolved body index, the LC6 substitution (empty for a
+/// plain monomorphic callee), and the substituted parameter / return types.
+type WorkParts<'t> = (FnDecl<'t>, usize, Vec<(TypeVarId, Ty)>, Vec<Ty>, Ty);
+
+/// One stamp's lowering inputs: the canonical-`Var` → concrete substitution
+/// and the concrete type-argument list (the cross-instantiation guard's key).
+type StampSubst<'a> = (&'a [(TypeVarId, Ty)], &'a [Ty]);
+
+fn resolve_work<'t>(
+    fn_id: FnId,
+    stamp: Option<&PendingStamp>,
+    decls: &HashMap<FnId, FnDecl<'t>>,
+    cx: &DiscoveryCx<'_, '_>,
+    interner: &Interner,
+) -> Result<Option<WorkParts<'t>>, CompileError> {
+    let Some(fn_decl) = decls.get(&fn_id) else {
+        if stamp.is_some() {
+            return Err(CompileError::Codegen(
+                "ckc: a generic fn instantiated from another module is outside \
+                 LC6's frame (same-module templates only)"
+                    .to_owned(),
+            ));
+        }
+        return Ok(None);
+    };
+    let Some(&body_idx) = cx.resolved.bodies_by_fn.get(&fn_id) else {
+        return Ok(None);
+    };
+    let Some(signature) = cx.tables.signatures.fn_signature(fn_id) else {
+        return Ok(None);
+    };
+    let subst: Vec<(TypeVarId, Ty)> = match stamp {
+        Some(s) => signature
+            .type_param_vars()
+            .into_iter()
+            .zip(s.args.iter().cloned())
+            .collect(),
+        None if signature.type_params.is_empty() => Vec::new(),
+        None => {
+            let name = interner.resolve(interner.fn_data(fn_id).name).to_owned();
+            return Err(CompileError::Codegen(format!(
+                "ckc: the generic fn `{name}` was called without a monomorphized \
+                 instantiation on this path (LC6 stamps the `fn main` run path; \
+                 generic calls in actor / test / mock entry bodies do not lower yet)"
+            )));
+        }
+    };
+    let params: Vec<Ty> = signature
+        .params
+        .iter()
+        .map(|p| ck_types::substitute_ty(p, &subst))
+        .collect();
+    let ret = ck_types::substitute_ty(&signature.ret, &subst);
+    // FS4: a value-returning callee is in frame for a single scalar return —
+    // `Unit` (void), an `Int`, a floor newtype handle, or (LC6) an all-bare
+    // variant union (one tag word). A multi-word return (`String`, a mixed
+    // union's frame) is still out of frame.
+    if !is_scalar_return(&ret, cx.tables) {
+        return Err(CompileError::Codegen(
+            "ckc: a called user function returns a value outside this slice's \
+             frame (Unit / Int / floor handle / bare-variant union only; String \
+             and other multi-word returns land in a later slice)"
+                .to_owned(),
+        ));
+    }
+    Ok(Some((*fn_decl, body_idx, subst, params, ret)))
+}
+
 /// Lower one discovered callee's body to Floor IR — **typed** (LC1: its
 /// `TypeckResults` re-checked against the project-global tables for this exact
 /// HIR body) and with its variant facts built from the HIR *before* lowering
@@ -171,14 +291,23 @@ pub(crate) fn collect_user_fns<'src>(
 /// arms and payload constructions through). Binder names are deliberately NOT
 /// threaded (as before LC2): a record destructure inside a discovered callee
 /// stays out of frame.
+///
+/// LC6: `stamp` carries a monomorphized copy's substitution + type arguments —
+/// the checked results are substituted before the body's own generic call
+/// sites are enumerated ([`stamps_for_body`], with the cross-instantiation
+/// guard armed), so a same-instantiation self-call reuses this very stamp.
+/// Newly minted stamps are queued onto `mono_wl`'s worklist.
 fn lower_callee_body(
     decl: (FnDecl<'_>, &SyntaxNode),
     fn_id: FnId,
     body_idx: usize,
     cx: &DiscoveryCx<'_, '_>,
     interner: &mut Interner,
+    mono_wl: (&mut MonoTable, &mut Vec<Work>),
+    stamp: Option<StampSubst<'_>>,
 ) -> Result<floor_ir::Body, CompileError> {
     let (fn_decl, body_node) = decl;
+    let (mono, worklist) = mono_wl;
     let hir = lower_body(body_node, &cx.resolved.bodies[body_idx], cx.src, interner);
     let types = crate::compile::typecheck::fn_body_types(
         fn_decl,
@@ -190,6 +319,24 @@ fn lower_callee_body(
         cx.scope,
         interner,
     );
+    // LC6: a stamp lowers the template's one body with its type arguments
+    // substituted throughout the checked results — deterministic template
+    // stamping, never a re-check (plan.md §5).
+    let types = match stamp {
+        Some((subst, _)) => types.substituted(subst),
+        None => types,
+    };
+    let mut new_pending = Vec::new();
+    let stamps = stamps_for_body(
+        &hir,
+        &types,
+        cx.intrinsics,
+        interner,
+        mono,
+        &mut new_pending,
+        stamp.map(|(_, args)| (fn_id, args)),
+    )?;
+    worklist.extend(new_pending.into_iter().map(Work::Stamp));
     let variant_facts = crate::compile::maps::build_variant_facts(
         cx.tree,
         cx.src,
@@ -205,22 +352,28 @@ fn lower_callee_body(
         ck_lower::ListMethods::default(),
         &[],
         &variant_facts,
+        &stamps,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
 }
 
 /// Whether a return type lowers to a **single scalar word** codegen can return
-/// (FS4): `Unit` (void), an `Int`, or a floor newtype handle (`Region` /
+/// (FS4): `Unit` (void), an `Int`, a floor newtype handle (`Region` /
 /// `Handle`, a nominal, or the `Unknown` a cross-module/floor type name currently
-/// lifts to). A `String` (two words) or other multi-word return is out of frame.
-fn is_scalar_return(ret: &Ty) -> bool {
-    matches!(
-        ret,
+/// lifts to), or (LC6) an **all-bare variant union** — its value is the
+/// immediate P2.3 tag word. A `String` (two words), a mixed union (a frame
+/// pointer — the LC5 ABI scope-out), or other multi-word return is out of frame.
+fn is_scalar_return(ret: &Ty, tables: &Tables) -> bool {
+    match ret {
         Ty::Unit
-            | Ty::Primitive(Primitive::Int | Primitive::I64)
-            | Ty::Nominal { .. }
-            | Ty::Unknown
-    )
+        | Ty::Primitive(Primitive::Int | Primitive::I64)
+        | Ty::Nominal { .. }
+        | Ty::Unknown => true,
+        Ty::Union(members) => members.iter().all(
+            |m| matches!(m, Ty::Nominal { id, .. } if !tables.payload_types.carries_payload(*id)),
+        ),
+        _ => false,
+    }
 }
 
 /// The non-intrinsic `fn` callees a body references: every `Ref` to an

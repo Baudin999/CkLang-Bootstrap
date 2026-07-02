@@ -20,9 +20,12 @@
 //! - **E0702** — argument-type mismatch.
 //! - **E0703** — trailing-expression type mismatches the declared return.
 //! - **E0704** — callee synthesizes to something that is not a function type.
-//! - **E0706** — generic type argument could not be pinned (TY3).
-//! - **E0707** — generic type argument has conflicting bindings (TY3).
+//! - **E0706** — generic type argument could not be pinned (TY3; since LC6
+//!   the turbofish is the only pin — arguments never bind, plan.md §5).
 //! - **E0708** — turbofish arity does not match the callee's generic-parameter list (TY3).
+//!
+//! (**E0707** — conflicting bindings — retired with LC6: one positional
+//! binding source cannot conflict with itself.)
 
 use std::collections::HashMap;
 
@@ -36,7 +39,7 @@ use crate::check_util::{fn_decl_name_span, local_for_span};
 use crate::coherence::ProjectCoherenceTable;
 use crate::diag::{e0701, e0704};
 use crate::fields::FieldTypeTable;
-use crate::instantiate::{BindingOrigin, Instantiation};
+use crate::instantiate::Instantiation;
 use crate::lift::GenericParam;
 use crate::method_call::ResolvedMethod;
 use crate::payload::PayloadTypeTable;
@@ -64,6 +67,28 @@ pub struct TypeckResults {
     /// E0728 / E0729 / E0720 diagnostic already fired) — its `types` entry is
     /// the fail-soft `Unknown`.
     pub resolved_method: HashMap<ExprId, ResolvedMethod>,
+    /// LC6: for every generic call whose type parameters were **all pinned**
+    /// (manifest-only — the turbofish; arguments never pin, plan.md §5), the
+    /// closed instantiation, keyed by the **callee** `Ref`'s [`ExprId`]. A
+    /// concrete pin records the concrete `Ty`; a symbolic caller-binder pin
+    /// (`inner::<T>(x)` inside `fn outer<T>`) records that caller's
+    /// `Ty::Var`, substituted by the monomorphizer when the caller's own
+    /// stamp is lowered. A call with any unpinned parameter has no entry
+    /// (its E0706 already fired).
+    pub generic_insts: HashMap<ExprId, GenericInst>,
+}
+
+/// One generic call's closed instantiation (LC6): the generic `fn` it targets
+/// and its type arguments in declaration order — the deterministic
+/// template-stamping key the driver's monomorphizer consumes.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct GenericInst {
+    /// The generic `fn` the call targets.
+    pub fn_id: FnId,
+    /// The pinned type arguments, in the callee's declaration order. May
+    /// contain the **caller's** own `Ty::Var`s (symbolic pins) inside a
+    /// generic body; fully concrete once the caller's stamp substitutes them.
+    pub args: Vec<Ty>,
 }
 
 impl TypeckResults {
@@ -84,6 +109,36 @@ impl TypeckResults {
     #[must_use]
     pub fn type_of_local(&self, id: LocalId) -> Option<&Ty> {
         self.locals.get(&id)
+    }
+
+    /// LC6 — a **substituted view** of these results: every recorded type
+    /// (expressions, locals, and the type arguments of nested
+    /// [`GenericInst`]s) with `subst`'s `Var`s rewritten to their pinned
+    /// types. This is the whole of template stamping's type work: a generic
+    /// body is checked ONCE against its closed template (its params typed as
+    /// its own canonical `Var`s), and each monomorphized copy lowers with
+    /// this deterministic rewrite — no re-inference, no solving (plan.md §5).
+    #[must_use]
+    pub fn substituted(&self, subst: &[(crate::TypeVarId, Ty)]) -> TypeckResults {
+        let sub = |t: &Ty| crate::instantiate::subst_vars(t, subst);
+        TypeckResults {
+            types: self.types.iter().map(|(&k, v)| (k, sub(v))).collect(),
+            locals: self.locals.iter().map(|(&k, v)| (k, sub(v))).collect(),
+            resolved_method: self.resolved_method.clone(),
+            generic_insts: self
+                .generic_insts
+                .iter()
+                .map(|(&k, gi)| {
+                    (
+                        k,
+                        GenericInst {
+                            fn_id: gi.fn_id,
+                            args: gi.args.iter().map(&sub).collect(),
+                        },
+                    )
+                })
+                .collect(),
+        }
     }
 }
 
@@ -208,22 +263,6 @@ pub fn check_slot_body(
     );
     cx.synth(body.root());
     cx.results
-}
-
-/// Call-site context threaded through the TY3 generic-call helpers. Bundles
-/// the spans the diagnostic builders need so the helper signatures stay
-/// under the R4 argument-count cap without losing any of the source links
-/// the [E0706 / E0707 templates](../../../../docs/impl/type-system/TY3-generics-and-instantiation.md#diagnostic-shapes)
-/// expect.
-#[derive(Clone, Copy)]
-pub(crate) struct CallSite<'b> {
-    pub(crate) callee: ExprId,
-    pub(crate) args: &'b [ExprId],
-    pub(crate) call_span: Span,
-    /// One span per turbofish type argument, in turbofish-list order. Empty
-    /// when the call has no turbofish — `BindingOrigin::Turbofish` cannot be
-    /// produced in that case, so the empty slice is never indexed.
-    pub(crate) turbofish_arg_spans: &'b [Span],
 }
 
 /// The walker state: the body + side-tables under construction, plus the
@@ -645,21 +684,6 @@ impl Walker<'_> {
             self.interner.resolve(binder.name).to_owned(),
             Some(binder.decl_span),
         )
-    }
-
-    /// The source span the E0707 builder attaches to a given binding source.
-    pub(crate) fn binding_source_span(&self, kind: BindingOrigin, site: CallSite<'_>) -> Span {
-        match kind {
-            BindingOrigin::Argument(i) => site.args.get(i).map_or_else(
-                || self.body.expr(site.callee).span,
-                |a| self.body.expr(*a).span,
-            ),
-            BindingOrigin::Turbofish(i) => site
-                .turbofish_arg_spans
-                .get(i)
-                .copied()
-                .unwrap_or_else(|| self.body.expr(site.callee).span),
-        }
     }
 
     /// The "where the callee was declared" span the call-site diagnostics use

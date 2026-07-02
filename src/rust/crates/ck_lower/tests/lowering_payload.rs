@@ -151,6 +151,7 @@ fn payload_match_lowers_to_tag_compare_and_slot_binder_load() {
         ListMethods::default(),
         &[],
         &facts,
+        &ck_lower::GenericStamps::default(),
     )
     .expect("payload match lowers (LC5)");
     assert!(
@@ -215,6 +216,7 @@ fn payload_ctor_lowers_to_a_tagged_record_frame() {
         ListMethods::default(),
         &[],
         &facts,
+        &ck_lower::GenericStamps::default(),
     )
     .expect("payload construction lowers (LC5)");
 
@@ -266,6 +268,7 @@ fn inexpressible_mixed_union_ctor_is_an_honest_lower_error() {
         ListMethods::default(),
         &[],
         &facts,
+        &ck_lower::GenericStamps::default(),
     )
     .expect_err("an inexpressible union layout must not lower");
     assert_eq!(err, LowerError::PayloadLayout(span(2, 17)));

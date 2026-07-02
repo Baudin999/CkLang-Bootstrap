@@ -134,7 +134,8 @@ pub(crate) fn build_variant_facts(
 /// variant's positional payloads at contiguous slots after it, union width =
 /// tag + max-of-cases — and **every** variant of it gets an entry (the repr is
 /// per-union). A union whose frame is not expressible yet — a generic parent
-/// (pre-LC6), a named-payload variant (no positional cache), a payload type
+/// (generic-UNION layout instantiation — LC6 stamped generic *fns* only), a
+/// named-payload variant (no positional cache), a payload type
 /// outside [`payload_repr`]'s law — is marked `None` for every variant, so the
 /// pass errors honestly instead of guessing.
 fn insert_mixed_layouts(

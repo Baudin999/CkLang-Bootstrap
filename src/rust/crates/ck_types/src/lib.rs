@@ -60,7 +60,7 @@ mod turbofish;
 pub use turbofish::read_call_turbofish_type;
 mod value_turbofish;
 mod variant_ctor;
-pub use check::{TypeckResults, check_fn_body, check_slot_body};
+pub use check::{GenericInst, TypeckResults, check_fn_body, check_slot_body};
 pub use coherence::{ProjectCoherenceTable, Satisfies, build_coherence_table};
 pub use fields::{FieldTypeTable, build_field_types, check_field_rules};
 pub use method_call::ResolvedMethod;
@@ -80,6 +80,7 @@ pub use arena_size::{
 pub use field_defaults::check_field_defaults;
 
 mod recursion;
+pub use instantiate::substitute_ty;
 pub use recursion::{RecGraph, RecNode, RecursionReport, analyze_recursion};
 
 /// A generic type parameter awaiting instantiation — the `T` in `List<T>`

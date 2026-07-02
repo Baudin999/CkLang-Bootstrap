@@ -15,7 +15,6 @@ use ck_span::Span;
 
 use crate::Ty;
 use crate::check_util::render_ty;
-use crate::instantiate::BindingOrigin;
 
 /// **E0701** — wrong arity at a call site. Primary on the call's full span,
 /// secondary on the callee's binding site, message gives expected vs found.
@@ -101,9 +100,13 @@ pub fn e0704(callee_ty: &Ty, primary: Span, callee_def: Span, interner: &Interne
     .with_label(callee_def, "bound here")
 }
 
-/// **E0706** — a generic type argument could not be pinned from any source
-/// (turbofish or arguments). Primary on the call expression, secondary on the
-/// type-parameter's declaration in the callee header.
+/// **E0706** — a generic type argument was not pinned by the turbofish (the
+/// sole instantiation source — arguments never pin, plan.md §5 / LC6).
+/// Primary on the call expression, secondary on the type-parameter's
+/// declaration in the callee header.
+///
+/// (**E0707** — conflicting bindings — retired with LC6: with one positional
+/// binding source, two sources can no longer disagree.)
 #[must_use]
 pub fn e0706(param_name: &str, callee_name: &str, primary: Span, param_decl: Span) -> Diagnostic {
     Diagnostic::error(
@@ -112,71 +115,6 @@ pub fn e0706(param_name: &str, callee_name: &str, primary: Span, param_decl: Spa
         primary,
     )
     .with_label(param_decl, "type parameter declared here")
-}
-
-/// A label describing one binding source contributing to an E0707 conflict.
-/// Built by the call-site walker from the [`BindingSource`] enum below; the
-/// builder renders the label text from the kind so the spec's
-/// "from {source 1}, from {source 2}" template lands consistently.
-#[derive(Clone, Copy, Debug)]
-pub struct BindingSource {
-    pub kind: BindingOrigin,
-    pub span: Span,
-}
-
-/// **E0707** — two binding sources pinned the same type variable to
-/// mutually-incompatible concrete types. Primary on the call's argument-list
-/// span (or on the turbofish, when one of the sources is the turbofish); one
-/// secondary per binding source.
-#[must_use]
-pub fn e0707(
-    param_name: &str,
-    a_ty: &Ty,
-    a_source: BindingSource,
-    b_ty: &Ty,
-    b_source: BindingSource,
-    primary: Span,
-    interner: &Interner,
-) -> Diagnostic {
-    let a = render_ty(a_ty, interner);
-    let b = render_ty(b_ty, interner);
-    let a_label = source_label(a_source.kind, &a);
-    let b_label = source_label(b_source.kind, &b);
-    Diagnostic::error(
-        "E0707",
-        format!(
-            "conflicting bindings for `{param_name}`: `{a}` from {a_descr}, \
-             `{b}` from {b_descr}",
-            a_descr = source_phrase(a_source.kind),
-            b_descr = source_phrase(b_source.kind),
-        ),
-        primary,
-    )
-    .with_label(a_source.span, a_label)
-    .with_label(b_source.span, b_label)
-}
-
-/// The phrase used in the message body — e.g. "the i-th argument" or
-/// "turbofish type argument j".
-fn source_phrase(kind: BindingOrigin) -> String {
-    match kind {
-        BindingOrigin::Turbofish(i) => {
-            format!("turbofish type argument {idx}", idx = i + 1)
-        }
-        BindingOrigin::Argument(i) => format!("argument {idx}", idx = i + 1),
-    }
-}
-
-/// The label text attached to each binding-source secondary span.
-fn source_label(kind: BindingOrigin, ty: &str) -> String {
-    match kind {
-        BindingOrigin::Turbofish(i) => {
-            format!("turbofish type argument {idx} pins `{ty}`", idx = i + 1)
-        }
-        BindingOrigin::Argument(i) => {
-            format!("argument {idx} pins `{ty}`", idx = i + 1)
-        }
-    }
 }
 
 /// **E0709** — a `(Trait, Type)` pair is implemented more than once in the
