@@ -20,14 +20,13 @@ use cranelift_codegen::ir::{InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
-use ck_hir::LocalId;
 use ck_span::Span;
 
 use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, IntBinOp, LetBinding, Resolution};
 use ck_lower::layout::ValueRepr;
 
-use super::concat::emit_arg;
-use super::{CodegenError, LocalSlots, UnitMainBody, list, value};
+use super::value::emit_arg;
+use super::{CodegenError, LocalSlots, UnitMainBody, value};
 
 /// The word count of a bound `String` local — its `(ptr, len)` pair.
 const STRING_WORDS: usize = 2;
@@ -39,8 +38,12 @@ const STRING_WORDS: usize = 2;
 ///   Cranelift word(s) ([`bind_value_words`]) and insert them under the local. A
 ///   bound local reads back exactly like a parameter (`emit_scalar_value` /
 ///   `emit_arg` handle either width), so the read path needs no new code.
-/// - [`LetBinding::RestList`] — the pure `[..rest]` whole-list bind
-///   ([`emit_let_rest`]): `rest` aliases the list value's word(s).
+/// - [`LetBinding::StrPair`] — the LC4 concat desugaring's component split:
+///   the initializer's two `String` words bind into the `ptr` / `len` locals.
+/// - [`LetBinding::RestList`] — the pure `[..rest]` whole-list bind over a
+///   **non-literal** initializer (the pass Simple-binds the literal case,
+///   LC4): a real [`CodegenError::Unsupported`] — a list-valued local/param is
+///   deferred with the full list-value slice, exactly the pre-LC4 behavior.
 /// - [`LetBinding::Simple`]`(None)` — a `_` wildcard or a not-yet-lowered pattern:
 ///   a real [`CodegenError::Unsupported`], never a silent drop or mis-bind.
 pub(super) fn emit_let(
@@ -58,7 +61,17 @@ pub(super) fn emit_let(
             Ok(())
         }
         LetBinding::Simple(None) => Err(CodegenError::Unsupported(span)),
-        LetBinding::RestList(local) => emit_let_rest(fb, module, inputs, locals, value, *local),
+        LetBinding::StrPair { ptr, len } => {
+            let mut words = Vec::new();
+            emit_arg(fb, module, inputs, locals, value, &mut words)?;
+            let [p, l] = words.as_slice() else {
+                return Err(CodegenError::Unsupported(span));
+            };
+            locals.insert(*ptr, vec![*p]);
+            locals.insert(*len, vec![*l]);
+            Ok(())
+        }
+        LetBinding::RestList(_) => Err(CodegenError::Unsupported(inputs.body.expr(value).span)),
     }
 }
 
@@ -83,51 +96,23 @@ fn bind_value_words(
     )?])
 }
 
-/// Bind the pure `[..rest]` whole-list pattern `let [..rest] = <list>` (R2c): the
-/// rest binder aliases the entire list value — no per-element work, no new
-/// allocation. The RHS is materialized once to its list value's word(s) (an
-/// inline list literal to its arena buffer pointer via [`list::emit_list_buffer`])
-/// and inserted under `rest`. A non-literal-list RHS is
-/// [`CodegenError::Unsupported`] (run-path lists are only ever inline literals
-/// today; a list-valued local/param is deferred with the full list-value slice).
-fn emit_let_rest(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &mut LocalSlots,
-    value: ExprId,
-    local: LocalId,
-) -> Result<(), CodegenError> {
-    let node = inputs.body.expr(value);
-    let ExprKind::List { .. } = &node.kind else {
-        return Err(CodegenError::Unsupported(node.span));
-    };
-    let (buffer, _stride) = list::emit_list_buffer(fb, module, inputs, locals, value)?;
-    locals.insert(local, vec![buffer]);
-    Ok(())
-}
-
 /// Whether a `let` initializer binds a multi-word `String` value (its
 /// `(ptr, len)` pair) rather than a single scalar word. A `String` literal, a
 /// reference to a two-word `String` local, a `Load` whose pass-computed repr is
-/// the `String` pair (a destructured `String` field, LC3), or a `+`
-/// concatenation whose left operand is `String`-shaped is multi-word; every
-/// other form (an `Int` literal, integer arithmetic, an `Int`/variant local, a
-/// frame base pointer, a scalar call) is one word. The `+` recursion is what
-/// tells a `String` concatenation from integer addition — the same operator,
-/// disambiguated by operand shape (the mock sliver still lowers untyped).
+/// the `String` pair (a destructured `String` field, LC3), or a desugared
+/// concat result ([`ExprKind::StrValue`], LC4) is multi-word; every other form
+/// (an `Int` literal, integer arithmetic, an `Int`/variant local, a frame /
+/// arena base pointer, a scalar call) is one word. The transitional untyped
+/// `+` (the mock sliver) is *not* classified String here anymore: with
+/// `concat.rs` gone there is no shape-guessed concat — an untyped
+/// String-shaped `+` is an honest error downstream.
 fn let_binds_string(inputs: &UnitMainBody<'_>, locals: &LocalSlots, id: ExprId) -> bool {
     match &inputs.body.expr(id).kind {
-        ExprKind::Const(ConstVal::Str(_)) => true,
+        ExprKind::Const(ConstVal::Str(_)) | ExprKind::StrValue { .. } => true,
         ExprKind::Ref(Resolution::Local(local)) => {
             locals.get(local).map(Vec::len) == Some(STRING_WORDS)
         }
         ExprKind::Load { repr, .. } => matches!(repr, ValueRepr::Str),
-        ExprKind::BinaryOp {
-            op: BinOp::Add,
-            lhs,
-            ..
-        } => let_binds_string(inputs, locals, *lhs),
         _ => false,
     }
 }

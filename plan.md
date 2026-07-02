@@ -92,7 +92,7 @@ Landed before this plan: LC0 ✅ (crate split — Cranelift already caged in
 |---|---|---|
 | 1 | **LC2** ✅ *(2026-07-02)* — Floor-core scalar spine (primitives + CFG; `match` → decision tree in the pass) | the primitive tier everything below desugars into |
 | 2 | **LC3** ✅ *(2026-07-02)* — `Load`/`Store`/`Offset`/`FrameAlloc`; records + destructure + **`with`** through primitives (`record.rs` deleted; layout law → `ck_lower::layout`; gate: `corpus/with_update` → 42 freestanding) | `Arena.ck` / `Supervisor.ck` are written in `with`-updated records |
-| 3 | **LC4** — lists + index + String `+` through primitives (`concat.rs` dies) | contiguous bytes: `Buffer`/`StringBuf`, wire framing |
+| 3 | **LC4** ✅ *(2026-07-02)* — lists + index + String `+` through primitives (`Alloc`/`Offset`/`Load`/`Store` + CFG byte-copy loops; **`concat.rs` died**, `list.rs` shrank to the mock residue; String `==` stays codegen's assert tier deliberately) | contiguous bytes: `Buffer`/`StringBuf`, wire framing |
 | 4 | **LC5** — payload variants = tagged records; payload `match` (gate: `corpus/match_payload` → 42) | `MetaEvent`, mailbox messages, typed errors are all payload variants |
 | 5 | **LC6** — monomorphization | `Arena.ck`, `Buffer<T>`, `List<T,N>`, `Mailbox<Msg,N>` are generic |
 | 6 | **LC7** — `FuncAddr` + `CallIndirect` (indirect-call ABI) | the supervisor/scheduler call compiled behaviors through a pointer — the FS7a "call-compiled-behavior mechanism" |

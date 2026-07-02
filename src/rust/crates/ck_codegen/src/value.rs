@@ -1,22 +1,26 @@
 //! The **value / memory-primitive emitter** — the mechanical Floor-value →
-//! Cranelift walk every emit site shares, plus the LC3 memory primitives.
+//! Cranelift walk every emit site shares, plus the LC3/LC4 memory primitives.
 //!
-//! This module replaced `record.rs` at LC3: record construction, projection,
-//! destructure, and `with`-update are desugared **in the pass**
-//! (`ck_lower::lower::record_lower`), so what arrives here is primitive —
-//! [`ExprKind::FrameAlloc`] maps 1:1 to a Cranelift stack slot,
-//! [`ExprKind::Load`] / [`ExprKind::Store`] to loads/stores at pass-computed
-//! offsets, [`ExprKind::Offset`] to `base + index * stride`. **No offset or
-//! width is derived here**: the layout law lives in [`ck_lower::layout`] and
-//! the transitional list/mock paths import it ([`value_repr`] /
-//! [`value_width`] are thin span-erroring wrappers over it).
+//! This module replaced `record.rs` at LC3 and absorbed the argument
+//! materializer when `concat.rs` died at LC4: record / list / String-`+`
+//! construction is desugared **in the pass** (`ck_lower::lower`), so what
+//! arrives here is primitive — [`ExprKind::FrameAlloc`] maps 1:1 to a
+//! Cranelift stack slot, [`ExprKind::Alloc`] to the one alloc-leaf call
+//! ([`super::leaf`]), [`ExprKind::Load`] / [`ExprKind::Store`] to
+//! loads/stores at pass-computed offsets, [`ExprKind::Offset`] to
+//! `base + index * stride`, [`ExprKind::StrValue`] to its two component
+//! words. **No offset or width is derived here**: the layout law lives in
+//! [`ck_lower::layout`] and the transitional mock paths import it
+//! ([`value_repr`] / [`value_width`] are thin span-erroring wrappers over it).
 //!
-//! [`emit_scalar_value`] is the one-word value walk (the `Assert` operands,
+//! [`emit_arg`] is the flat value-list materializer every call site shares
+//! (a `String` is its `(ptr, len)` pair, an `Int` one word);
+//! [`emit_scalar_value`] the one-word value walk (the `Assert` operands,
 //! branch conditions, `let` scalars, call leaves); [`store_value_at`] the
-//! static-frame writer the transitional list/mock tier still stores records
-//! through (LC4 retires it); [`emit_field_values`] the residual `FieldAccess`
-//! path — mock-state region reads only, since every frame-record projection
-//! now arrives as a `Load`.
+//! static-frame writer the transitional mock tier still stores records
+//! through; [`emit_field_values`] the residual `FieldAccess` path —
+//! mock-state region reads only, since every frame-record and list-element
+//! projection now arrives as a `Load`.
 
 use cranelift_codegen::ir::{
     InstBuilder, MemFlags, StackSlotData, StackSlotKind, Type, Value, types,
@@ -31,8 +35,7 @@ use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution, UnOp};
 use ck_lower::layout::{self, RecordLayout, ValueRepr};
 
 use super::binding::{apply_int_binop, apply_scalar_op};
-use super::concat::emit_arg;
-use super::strings::emit_scalar_const;
+use super::strings::{emit_const, emit_scalar_const};
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
 /// Log2 of a frame word's alignment: every value word (an `i64` or a pointer)
@@ -49,6 +52,8 @@ pub(super) fn repr_types(repr: ValueRepr, pointer: Type) -> Vec<Type> {
         ValueRepr::Int | ValueRepr::Variant => vec![types::I64],
         ValueRepr::Str => vec![pointer, pointer],
         ValueRepr::ListPtr => vec![pointer],
+        // The pass-emitted byte-copy loop's load granularity (LC4).
+        ValueRepr::Byte => vec![types::I8],
     }
 }
 
@@ -151,27 +156,44 @@ pub(super) fn emit_scalar_value(
         // A call in value position (FS4): a machine-op / syscall leaf or a
         // value-returning user fn — one scalar word.
         ExprKind::Call { .. } => super::call::emit_call_value(fb, module, inputs, locals, id),
-        // The LC3 memory primitives — mechanical.
+        // The LC3/LC4 memory primitives — mechanical.
         ExprKind::FrameAlloc { size } => Ok(emit_frame_addr(fb, inputs.pointer, *size)),
-        ExprKind::Load { .. } => {
-            let mut values = Vec::new();
-            emit_load_words(fb, module, inputs, locals, id, &mut values)?;
-            single_value(&values, node.span)
+        // The pass's arena-allocation decision (LC4): exactly the one
+        // alloc-leaf call codegen has always emitted, nothing composed here.
+        ExprKind::Alloc { size } => {
+            let n = emit_scalar_value(fb, module, inputs, locals, *size)?;
+            super::leaf::emit_alloc(fb, module, inputs.pointer, n)
         }
         ExprKind::Offset { .. } => emit_offset_value(fb, module, inputs, locals, id),
-        // The residual transitional reads (mock regions / list elements).
-        ExprKind::FieldAccess { .. } => {
-            let mut values = Vec::new();
-            emit_field_values(fb, module, inputs, locals, id, &mut values)?;
-            single_value(&values, node.span)
-        }
-        ExprKind::Index { .. } => {
-            let mut values = Vec::new();
-            super::list::emit_index_values(fb, module, inputs, locals, id, &mut values)?;
-            single_value(&values, node.span)
+        // A pass-computed `Load`, or a residual transitional read (mock
+        // regions / region-list elements) — one word required.
+        ExprKind::Load { .. } | ExprKind::FieldAccess { .. } | ExprKind::Index { .. } => {
+            emit_single_read(fb, module, inputs, locals, id)
         }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
+}
+
+/// Emit a one-word read — a memory-primitive `Load` (LC3/LC4) or a residual
+/// mock-region `FieldAccess` / `Index` — requiring exactly one value word (a
+/// two-word `String` read in scalar position is an honest error).
+fn emit_single_read(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    id: ExprId,
+) -> Result<Value, CodegenError> {
+    let node = inputs.body.expr(id);
+    let mut values = Vec::new();
+    match &node.kind {
+        ExprKind::Load { .. } => emit_load_words(fb, module, inputs, locals, id, &mut values)?,
+        ExprKind::FieldAccess { .. } => {
+            emit_field_values(fb, module, inputs, locals, id, &mut values)?;
+        }
+        _ => super::list::emit_index_values(fb, module, inputs, locals, id, &mut values)?,
+    }
+    single_value(&values, node.span)
 }
 
 /// The single Cranelift value of a scalar-shaped emission, or an
@@ -277,12 +299,14 @@ fn emit_offset_value(
 }
 
 /// Store one value's word(s) into a base pointer at `base_offset` — the write
-/// half of the static frame layout, retained for the **transitional** tier
-/// (list element storage, the mock-region init, `.append`; LC4 retires it). A
-/// transitional **record** literal stores its fields at their planned
-/// sub-offsets (layout imported from the pass — [`plan_fields`]); a **list**
-/// stores its single buffer-pointer word; every other value materializes its
-/// word list via [`emit_arg`] and stores consecutively.
+/// half of the static frame layout, retained for the **mock residue** only
+/// since LC4 (the region init and `.append`: run-path stores arrive as
+/// pass-emitted `Store` primitives). A transitional **record** literal (a
+/// mock `.append` argument) stores its fields at their planned sub-offsets
+/// (layout imported from the pass — [`plan_fields`]); a **list** (a mock
+/// `state { }` initializer root) stores its single buffer-pointer word; every
+/// other value materializes its word list via [`emit_arg`] and stores
+/// consecutively.
 pub(super) fn store_value_at(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -318,11 +342,11 @@ pub(super) fn store_value_at(
 }
 
 /// Project a **transitional** `FieldAccess`, appending its value word(s) to
-/// `out`. Since LC3 every frame-record projection desugars to a `Load` in the
-/// pass, so only the codegen-owned receivers remain: a mock-state region
-/// field (`s.count`, E3), a record element of a region list
-/// (`s.entries[0].message`, E5), and a record element of an inline list
-/// literal (`xs[0].field`, P2.4). Anything else is an honest error.
+/// `out`. Since LC3/LC4 every frame-record and list-literal-element
+/// projection desugars to a `Load` in the pass, so only the codegen-owned
+/// mock receivers remain: a mock-state region field (`s.count`, E3) and a
+/// record element of a region list (`s.entries[0].message`, E5). Anything
+/// else is an honest error.
 pub(super) fn emit_field_values(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -345,10 +369,102 @@ pub(super) fn emit_field_values(
     if super::list::try_emit_region_record_field(fb, module, inputs, locals, access_id, out)? {
         return Ok(());
     }
-    if super::list::try_emit_list_record_field(fb, module, inputs, locals, access_id, out)? {
+    Err(CodegenError::Unsupported(node.span))
+}
+
+/// Lower one call argument into the flat Cranelift value list the callee is
+/// invoked with. A `String` constant expands to the pair `(ptr, len)`; an `Int`
+/// to one `i64`; a **reference to a body-local** (a parameter) pushes that
+/// local's already-bound value list verbatim; a desugared concat result
+/// ([`ExprKind::StrValue`], LC4) pushes its two component words. Other
+/// argument forms are outside this frame.
+pub(crate) fn emit_arg(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    id: ExprId,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    let node = inputs.body.expr(id);
+    match &node.kind {
+        // A folded constant (LC2): an `Int` one word, a `String` its
+        // `(ptr, len)` pair — the value is on the node, never span-read.
+        ExprKind::Const(c) => emit_const(fb, module, c, inputs.pointer, out),
+        // A primitive scalar op (LC2) yields one word.
+        ExprKind::IntOp { .. } => {
+            let value = emit_scalar_value(fb, module, inputs, locals, id)?;
+            out.push(value);
+            Ok(())
+        }
+        ExprKind::Ref(Resolution::Local(local_id)) => {
+            emit_local_arg(fb, module, inputs, locals, *local_id, node.span, out)
+        }
+        // A bare-variant reference (`Color::Green`) is its integer tag — one
+        // `i64` word (P2.3) — so it embeds as a record field and flows into an
+        // effect op exactly like an `Int`.
+        ExprKind::Ref(Resolution::Variant(type_id)) => {
+            let tag = inputs
+                .variants
+                .lookup(*type_id)
+                .ok_or(CodegenError::Unsupported(node.span))?;
+            out.push(fb.ins().iconst(types::I64, tag));
+            Ok(())
+        }
+        // A desugared String value (LC4): its two already-computed component
+        // words — the `(ptr, len)` shape, assembled mechanically.
+        ExprKind::StrValue { ptr, len } => {
+            out.push(emit_scalar_value(fb, module, inputs, locals, *ptr)?);
+            out.push(emit_scalar_value(fb, module, inputs, locals, *len)?);
+            Ok(())
+        }
+        // A transitional record projection (a mock-region read): its value(s)
+        // push straight onto the argument list — an `Int` field one `i64`, a
+        // `String` field the `(ptr, len)` pair — so a field can flow into an
+        // effect op or another record.
+        ExprKind::FieldAccess { .. } => emit_field_values(fb, module, inputs, locals, id, out),
+        // A desugared frame-field / list-element read (LC3/LC4): its
+        // pass-computed word(s) push straight onto the argument list.
+        ExprKind::Load { .. } => emit_load_words(fb, module, inputs, locals, id, out),
+        // A transitional index-read off a mock-region list (E3/E4): its
+        // element value(s) push straight onto the argument list.
+        ExprKind::Index { .. } => {
+            super::list::emit_index_values(fb, module, inputs, locals, id, out)
+        }
+        // An intrinsic-leaf / value-returning-user call in argument position
+        // (FS4): `Memory::os_acquire(64)` as the `region` argument, `handle_at` /
+        // `load` nested in another call. Each yields one scalar word. NOT extended
+        // to general call nesting — only the leaves + a value-returning user fn.
+        ExprKind::Call { .. } => {
+            let value = super::call::emit_call_value(fb, module, inputs, locals, id)?;
+            out.push(value);
+            Ok(())
+        }
+        _ => Err(CodegenError::Unsupported(node.span)),
+    }
+}
+
+/// Push a `Ref`-to-local argument's value words onto `out`. A bare sibling
+/// reference to a mock-state field inside a mock op body (`count`, E3) reads
+/// through the region's global base-pointer handle; otherwise the local's bound
+/// value list (a `String`'s `(ptr, len)`, an `Int`'s one word) is pushed verbatim.
+fn emit_local_arg(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    local_id: LocalId,
+    span: Span,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    if super::mock_state::try_emit_field_ref(fb, module, inputs, local_id, out) {
         return Ok(());
     }
-    Err(CodegenError::Unsupported(node.span))
+    let values = locals
+        .get(&local_id)
+        .ok_or(CodegenError::Unsupported(span))?;
+    out.extend_from_slice(values);
+    Ok(())
 }
 
 /// Recursively emit the Cranelift value of one **context-free** Floor IR

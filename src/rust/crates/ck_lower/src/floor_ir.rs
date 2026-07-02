@@ -27,9 +27,9 @@
 //! - [`ExprKind::FrameAlloc`] — the pass's explicit *frame-local* allocation
 //!   decision: a fixed-size slot codegen maps mechanically to a Cranelift
 //!   stack slot (today's non-escaping record placement, P2.2). The *arena*
-//!   allocation form is an ordinary `Call` to the alloc leaf (`ck_rt_alloc`
-//!   interim) and is not a magic node; the pass emits none yet — the
-//!   transitional list/mock tier still calls the leaf from codegen (LC4).
+//!   allocation form is [`ExprKind::Alloc`] (LC4) — codegen emits it as the
+//!   one `call ck_rt_alloc(size)` it always emitted, the scheduled interim
+//!   until FS5-Arena replaces the leaf with the CkLang `Arena::alloc`.
 //! - [`ExprKind::Load`] / [`ExprKind::Store`] — one value's word(s) read /
 //!   written at `addr + offset`, the repr and offset computed by the pass
 //!   ([`crate::layout`]); codegen never re-derives either.
@@ -41,12 +41,20 @@
 //! field's offset; a `with`-update copies the source frame word-for-word then
 //! `Store`s the overridden fields — no new primitive.
 //!
-//! A **transitional high-level tier** remains and retires in LC4–LC5:
-//! [`ExprKind::List`] / [`ExprKind::Index`] / the String-`+`
-//! [`ExprKind::BinaryOp`] and [`ExprKind::ListMutate`]; [`ExprKind::Record`]
-//! survives only as a list element / mock-append argument and
-//! [`ExprKind::FieldAccess`] only over the mock-state region and region-list
-//! receivers (both retire with LC4/LC5).
+//! Since LC4 the **list / String-`+` tier desugars in the pass too**: a list
+//! literal is an [`ExprKind::Alloc`] (the arena leaf call) plus strided
+//! [`ExprKind::Store`]s, an index-read an [`ExprKind::Offset`] +
+//! [`ExprKind::Load`], and a String-typed `+` an `Alloc(len_l + len_r)` plus
+//! two **CFG byte-copy loops** (the first back-edges in the IR — see
+//! [`BlockId`]) yielding an [`ExprKind::StrValue`] two-word result. What
+//! remains transitional is exactly the **mock-region residue** (E3–E5:
+//! untyped bodies addressing codegen-owned global handles; retires with the
+//! mock-typing follow-up / LC5): [`ExprKind::List`] only as a mock
+//! `state { }` field-initializer body's bare root, [`ExprKind::Index`] /
+//! [`ExprKind::FieldAccess`] only over mock-region receivers,
+//! [`ExprKind::Record`] only as a mock `.append` argument, the untyped
+//! [`ExprKind::BinaryOp`] only in the unchecked mock sliver, and
+//! [`ExprKind::ListMutate`] whole.
 //!
 //! PROJECTION INVARIANT (mirrors the HIR's): every Floor IR node carries the
 //! source [`Span`] of the HIR node it lowered from; a node synthesized by a
@@ -79,10 +87,12 @@ pub use builder::BodyBuilder;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct ExprId(pub u32);
 
-/// One basic block in a [`Body`]'s CFG. Blocks are laid out in emission order:
-/// a [`Terminator::Jump`] / [`Terminator::Branch`] only ever targets a block
-/// with a higher id (the pass builds no back-edges yet — loops are LC9), so a
-/// block's params are always populated by an earlier block's jump.
+/// One basic block in a [`Body`]'s CFG, laid out in emission order. Since LC4
+/// the CFG may carry **back-edges** (a desugared String-`+` byte-copy loop);
+/// the invariant codegen relies on is narrower than "forward-only": every
+/// **param-carrying** block has at least one predecessor with a *smaller* id
+/// (the entry jump into a loop head / merge block), so its params are always
+/// materialized by an earlier block's jump before the block itself is emitted.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct BlockId(pub u32);
 
@@ -166,10 +176,12 @@ pub enum ExprKind {
         /// The operand.
         operand: ExprId,
     },
-    /// **Transitional** (retires in LC4): a binary operator the pass could not
-    /// prove integer-scalar — the `String`-`+` concatenation, a `String` `==`
-    /// (byte compare), and any operator in a body lowered without types (the
-    /// mock sliver), which codegen still dispatches by operand shape.
+    /// **Transitional** (mock residue since LC4): a binary operator the pass
+    /// could not prove integer-scalar — a `String` `==` (byte compare, still
+    /// codegen's assert tier) and any operator in a body lowered without
+    /// types (the unchecked mock sliver), which codegen still dispatches by
+    /// operand shape. A **typed** String `+` no longer reaches codegen: the
+    /// pass desugars it (LC4) into `Alloc` + two byte-copy loops.
     BinaryOp {
         /// The operator.
         op: BinOp,
@@ -213,9 +225,8 @@ pub enum ExprKind {
         /// The value whose word(s) are stored consecutively from `offset`.
         value: ExprId,
     },
-    /// `base + index * stride` (LC3) — the strided element address. In the IR
-    /// vocabulary from LC3 (the primitive set lands whole); its first producer
-    /// is the LC4 list desugaring — the pass emits none yet.
+    /// `base + index * stride` (LC3) — the strided element address. Producers
+    /// (LC4): the list index-read and the concat byte-copy loop.
     Offset {
         /// The buffer base address.
         base: ExprId,
@@ -224,23 +235,47 @@ pub enum ExprKind {
         /// The element stride in bytes.
         stride: u32,
     },
+    /// An **arena allocation** (LC4) — the pass's explicit "this value lives
+    /// in the actor arena" decision. Codegen maps it 1:1 to the one call it
+    /// has always emitted: `call ck_rt_alloc(size)`, the plan.md §4 scheduled
+    /// interim leaf (it becomes a `Call` on the CkLang `Arena::alloc` when
+    /// FS5-Arena lands — the node carries the leaf identity only because the
+    /// HIR [`Resolution`] cannot name a floor fn yet). Yields the block's
+    /// base pointer, one word; always `let`-bound by the pass. The
+    /// arena-footprint walk counts it by its recorded type — the pass stamps
+    /// the allocated value's checked type (`String` for a concat, the list
+    /// type for a literal) exactly as the old high-level nodes were stamped.
+    Alloc {
+        /// The byte size to allocate (a one-word scalar).
+        size: ExprId,
+    },
+    /// The two-word `(ptr, len)` **String value** assembled from its component
+    /// words (LC4) — the result of a desugared concatenation. The value shape
+    /// is the unchanged String pair; this node only composes it from two
+    /// already-computed scalar words (codegen pushes both, mechanically).
+    StrValue {
+        /// The content pointer word.
+        ptr: ExprId,
+        /// The byte-length word.
+        len: ExprId,
+    },
     /// A record-construction literal `R { f: e, … }`, fields in source order
-    /// (P2.2). Since LC3 the pass desugars every record-like position (a
-    /// `let`-bound / destructured / projected / `with`-updated record) into
-    /// [`FrameAlloc`](ExprKind::FrameAlloc) + [`Store`](ExprKind::Store)s;
-    /// this node survives **only** in the transitional list/mock tier (a list
-    /// element, a mock `.append` argument — LC4), where codegen stores it
-    /// through the layout imported from [`crate::layout`].
+    /// (P2.2). Since LC3 every record-like position desugars to
+    /// [`FrameAlloc`](ExprKind::FrameAlloc) + [`Store`](ExprKind::Store)s, and
+    /// since LC4 a list element desugars to per-field strided `Store`s too —
+    /// this node survives **only** as a mock `.append` argument (the E4/E5
+    /// residue), where codegen stores it through the layout imported from
+    /// [`crate::layout`].
     Record {
         /// The field initializers, in source order.
         fields: Vec<FieldInit>,
     },
     /// `receiver.field_name` — a record field projection (P2.2). Since LC3 a
     /// projection off a frame record desugars to a [`Load`](ExprKind::Load) in
-    /// the pass; this node survives **only** over the mock-state region and
-    /// region-list receivers (`s.count`, `s.entries[0].message` — E3/E5),
-    /// which read through a codegen-owned global handle and retire with the
-    /// LC4/LC5 tier.
+    /// the pass, and since LC4 a projection off an indexed list-literal
+    /// element does too; this node survives **only** over the mock-state
+    /// region and region-list receivers (`s.count`, `s.entries[0].message` —
+    /// E3/E5), which read through a codegen-owned global handle.
     FieldAccess {
         /// The receiver expression (`r` in `r.f`).
         receiver: ExprId,
@@ -248,15 +283,19 @@ pub enum ExprKind {
         field_name: Symbol,
     },
     /// A `[e, …]` list-literal construction (P2.4), elements in source order.
-    /// Transitional (LC4): the element stride is computed from the elements'
-    /// representations and the buffer is arena-allocated (`ck_rt_alloc`) — the
-    /// growable interim `(ptr, len, cap)` value.
+    /// **Mock residue since LC4**: the pass desugars every list literal in a
+    /// block-rooted body to [`Alloc`](ExprKind::Alloc) + strided `Store`s;
+    /// this node survives only as a mock `state { }` field-initializer body's
+    /// bare root, which codegen's region init consumes whole (element count →
+    /// the header `len`, elements → the region buffer).
     List {
         /// The element initializers, in source order.
         elements: Vec<ExprId>,
     },
-    /// `receiver[index]` — an index-read (P2.4). Transitional (LC4): loads the
-    /// element at `buffer_base + index * stride`.
+    /// `receiver[index]` — an index-read (P2.4). **Mock residue since LC4**:
+    /// an index off a list literal desugars to `Offset` + `Load` in the pass;
+    /// this node survives only over a mock-region `List` field receiver
+    /// (`s.items[i]` — E3/E4), read through the codegen-owned global handle.
     Index {
         /// The indexed receiver expression (`xs` in `xs[i]`).
         receiver: ExprId,
@@ -276,9 +315,8 @@ pub enum ExprKind {
         /// none for `clear`.
         args: Vec<ExprId>,
     },
-    /// A HIR form not yet lowered by the LC2 frame. Still spanned, so the
-    /// projection holds and nothing is silently dropped; a later slice replaces
-    /// it with the real desugaring.
+    /// A HIR form not yet lowered. Still spanned, so the projection holds and
+    /// nothing is silently dropped; a later slice adds the real desugaring.
     Unsupported,
 }
 
@@ -348,8 +386,23 @@ pub enum LetBinding {
     /// not-yet-lowered pattern) is `None` — codegen rejects it.
     Simple(Option<LocalId>),
     /// The pure `[..rest]` whole-list bind `let [..rest] = xs` — the one
-    /// irrefutable list pattern (E0731). `rest` aliases the entire list value.
+    /// irrefutable list pattern (E0731). Since LC4 a list-*literal*
+    /// initializer desugars in the pass (`rest` Simple-binds the buffer
+    /// word), so this shape survives only for a non-literal initializer,
+    /// which codegen rejects honestly (a list-valued local/param is deferred
+    /// with the full list-value slice — unchanged behavior).
     RestList(LocalId),
+    /// Destructure a two-word `String` value into its component words (LC4):
+    /// `ptr` binds word 0, `len` binds word 1 — the pass's spelling of what
+    /// codegen's local-slot map always was (a `String` local *is* two
+    /// Cranelift values). The concat desugaring splits its operands this way
+    /// so the length arithmetic and the copy loops read plain scalars.
+    StrPair {
+        /// Binds the content-pointer word.
+        ptr: LocalId,
+        /// Binds the byte-length word.
+        len: LocalId,
+    },
 }
 
 /// One basic block: its parameters (synthetic locals codegen binds the

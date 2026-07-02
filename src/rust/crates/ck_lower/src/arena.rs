@@ -12,16 +12,18 @@
 //! for it." An expression counts here **only if it places a value in the arena** —
 //! reconciled one-for-one with the codegen that emits the allocation:
 //!
-//! - **Record construction** ([`ExprKind::Record`]) — laid out as a static-frame
-//!   record (`ck_codegen::record`): its size is the record type's
-//!   [`type_size`] (Σ of field widths).
-//! - **List literal** ([`ExprKind::List`]) — an arena buffer via `ck_rt_alloc`
-//!   (`ck_codegen::list`): its size is the list type's [`type_size`]
+//! - **Record construction** ([`ExprKind::FrameAlloc`], desugared LC3; the
+//!   transitional [`ExprKind::Record`] mock-append argument counts the same):
+//!   its size is the record type's [`type_size`] (Σ of field widths).
+//! - **List literal** ([`ExprKind::Alloc`], desugared LC4; the transitional
+//!   [`ExprKind::List`] mock-initializer root counts the same) — an arena
+//!   buffer via the alloc leaf: its size is the list type's [`type_size`]
 //!   (handle + `N × stride`).
-//! - **`String` concatenation** (an [`ExprKind::BinaryOp`] `+` whose result is a
-//!   `String`) — a fresh `(ptr, len)` block via `ck_rt_alloc`
-//!   (`ck_codegen::concat`): its size is `String`'s [`type_size`] (the
-//!   16-byte handle + *unbounded* content).
+//! - **`String` concatenation** — since LC4 the desugared [`ExprKind::Alloc`]
+//!   carries the concat's checked `String` type; the transitional
+//!   [`ExprKind::BinaryOp`] `+` (the unchecked mock sliver) still counts as
+//!   the concat candidate. Either way the size is `String`'s [`type_size`]
+//!   (the 16-byte handle + *unbounded* content).
 //!
 //! What does **not** count: a `String`/`Int` **literal** (a literal lives in
 //! read-only data, not the arena — `emit_string` materializes a `.rodata`
@@ -97,12 +99,20 @@ fn alloc_size_of(
         // A desugared record construction / `with`-update (LC3): the pass
         // stamped the record's checked type on the `FrameAlloc` node, so the
         // walk sizes it exactly as it sized the pre-LC3 `Record` node. The
-        // transitional `Record` (a list element / mock-append argument, LC4)
-        // still counts the same way.
+        // transitional `Record` (a mock-append argument since LC4) still
+        // counts the same way.
         ExprKind::FrameAlloc { .. } | ExprKind::Record { .. } => {
             Some(typed_alloc(body, id, layout, "record"))
         }
-        ExprKind::List { .. } => Some(typed_alloc(body, id, layout, "list")),
+        // A desugared arena allocation (LC4 `Alloc` — a list buffer or a
+        // concat block): the pass stamped the allocated value's checked type
+        // (the list type / `String`), so the walk sizes it exactly as it
+        // sized the pre-LC4 `List` / String-`+` node. An untyped `Alloc`
+        // (a list in an unchecked mock body) is honestly unbounded, exactly
+        // like the untyped `List` node it desugared from.
+        ExprKind::Alloc { .. } | ExprKind::List { .. } => {
+            Some(typed_alloc(body, id, layout, "list"))
+        }
         ExprKind::BinaryOp { op: BinOp::Add, .. } => concat_alloc(body, id, layout),
         _ => None,
     }

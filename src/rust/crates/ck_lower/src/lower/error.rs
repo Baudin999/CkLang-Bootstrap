@@ -39,6 +39,12 @@ pub enum LowerError {
     /// frame (LC3 lowers record literals, `with`-updates, and record-bound
     /// locals), or whose binder names were not threaded by the driver.
     Destructure(Span),
+    /// A list construct the pass cannot plan (LC4): an element whose
+    /// representation is outside the [`crate::layout`] frame law, or an
+    /// index-read with no scalar element to load (an empty list, or a
+    /// record-element list indexed outside a field projection — the shapes
+    /// codegen already rejected pre-LC4).
+    ListLayout(Span),
 }
 
 impl std::fmt::Display for LowerError {
@@ -70,6 +76,11 @@ impl std::fmt::Display for LowerError {
                 f,
                 "unsupported record destructure at {span:?}: the initializer must be a \
                  record literal, a `with`-update, or a record-bound local (LC3)"
+            ),
+            Self::ListLayout(span) => write!(
+                f,
+                "cannot plan the list layout at {span:?}: an element's representation is \
+                 outside the frame law, or the index-read has no scalar element to load (LC4)"
             ),
         }
     }

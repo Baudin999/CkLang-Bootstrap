@@ -10,9 +10,16 @@
 //!   only defines the bytes).
 //! - **scalar operators** — a `BinaryOp` the type side-table proves integer-
 //!   scalar folds to the primitive [`ExprKind::IntOp`] (1:1 with a Cranelift
-//!   op). The `String`-`+`, `String` `==`, and every operator in an untyped
-//!   body (the mock sliver) stay the transitional [`ExprKind::BinaryOp`] until
-//!   LC4 / the mock-typing follow-up.
+//!   op). A **String-typed `+` desugars whole** (LC4, `str_lower`): an
+//!   arena [`ExprKind::Alloc`] of `len_l + len_r` plus two CFG byte-copy
+//!   loops. `String` `==` and every operator in an untyped body (the mock
+//!   sliver) stay the transitional [`ExprKind::BinaryOp`].
+//! - **lists + index-reads** (LC4, `list_lower`) — a list literal in a
+//!   block-rooted body becomes an arena `Alloc` + strided `Store`s; an
+//!   index-read off it an `Offset` + `Load`; a field projection off an
+//!   indexed record element a `Load` at the field's planned offset. The one
+//!   transitional exception is a mock `state { }` field initializer's
+//!   bare-root list, which codegen's region init consumes whole.
 //! - **block flattening** — nested HIR `Block`s dissolve into the current
 //!   Floor block's statement list; the body's tail becomes the
 //!   [`Terminator::Return`] operand.
@@ -138,7 +145,12 @@ pub fn lower_body_with(
     match_tags: &MatchArmTags,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
-    let root_span = hir.expr(root).span;
+    let root_node = hir.expr(root);
+    let root_span = root_node.span;
+    // A body whose root is a bare (non-`Block`) expression is a mock
+    // `state { }` field initializer — the one surface whose list literal stays
+    // the transitional node (codegen's region init consumes it whole, LC4).
+    let bare_root = (!matches!(root_node.kind, hir::ExprKind::Block { .. })).then_some(root);
     let mut cx = Lowering {
         hir,
         types,
@@ -151,6 +163,7 @@ pub fn lower_body_with(
         next_synthetic: synthetic_base(hir, local_names),
         local_words: HashMap::new(),
         record_locals: HashMap::new(),
+        bare_root,
     };
     // The resolver's invariant makes a fn body's root a `Block`; a mock
     // `state { }` field initializer's root is its bare value expression. Both
@@ -194,6 +207,10 @@ struct Lowering<'a> {
     /// (LC3) — what makes `p.x`, `p with { … }`, and `let R { … } = p` lower
     /// to offset `Load`s/`Store`s off `p`'s frame.
     record_locals: HashMap<LocalId, Rc<RecordLayout>>,
+    /// The body's root when it is a bare (non-`Block`) expression — a mock
+    /// `state { }` field initializer, whose root list literal stays the
+    /// transitional [`ExprKind::List`] (LC4's one list-desugar exception).
+    bare_root: Option<HirExprId>,
 }
 
 impl Lowering<'_> {
@@ -211,7 +228,11 @@ impl Lowering<'_> {
                 callee: self.lower_expr(*callee)?,
                 args: self.lower_all(args)?,
             },
-            hir::ExprKind::BinaryOp { op, lhs, rhs } => self.lower_binary(hid, *op, *lhs, *rhs)?,
+            // A String-typed `+` desugars whole (LC4, `str_lower`); other
+            // operators fold or stay transitional.
+            hir::ExprKind::BinaryOp { op, lhs, rhs } => {
+                return self.lower_binary_expr(hid, *op, *lhs, *rhs);
+            }
             hir::ExprKind::UnaryOp { op, operand } => ExprKind::UnaryOp {
                 op: *op,
                 operand: self.lower_expr(*operand)?,
@@ -243,22 +264,20 @@ impl Lowering<'_> {
             // per-override `Store`s (LC3); the projection forms stay a spanned
             // `Unsupported` (codegen rejects them honestly, as before).
             hir::ExprKind::With { .. } => return self.lower_with_value(hid),
-            hir::ExprKind::List { elements } => ExprKind::List {
-                elements: self.lower_all(elements)?,
-            },
-            hir::ExprKind::Index { receiver, index } => ExprKind::Index {
-                receiver: self.lower_expr(*receiver)?,
-                index: self.lower_expr(*index)?,
-            },
+            // Lists + index-reads desugar in `list_lower` (LC4); only the
+            // mock residue keeps the transitional nodes.
+            hir::ExprKind::List { .. } => return self.lower_list_expr(hid),
+            hir::ExprKind::Index { receiver, index } => {
+                return self.lower_index(hid, *receiver, *index);
+            }
             hir::ExprKind::MethodCall {
                 receiver,
                 method,
                 args,
                 ..
             } => self.lower_method_call(*receiver, *method, args)?,
-            // The scalar `match` → decision tree (the LC2 centerpiece). The
-            // desugaring owns its own blocks and returns the merge-param
-            // reference directly.
+            // The scalar `match` → decision tree (LC2): the desugaring owns
+            // its own blocks and returns the merge-param reference directly.
             hir::ExprKind::Match { scrutinee, arms } => {
                 return self.lower_match(hid, *scrutinee, arms);
             }
@@ -272,8 +291,29 @@ impl Lowering<'_> {
     }
 
     /// Lower every expression in `ids`, in order.
-    fn lower_all(&mut self, ids: &[HirExprId]) -> Result<Vec<ExprId>, LowerError> {
+    pub(super) fn lower_all(&mut self, ids: &[HirExprId]) -> Result<Vec<ExprId>, LowerError> {
         ids.iter().map(|&a| self.lower_expr(a)).collect()
+    }
+
+    /// Dispatch a binary operator: a **String-typed `+`** desugars whole
+    /// (LC4, [`Self::lower_string_concat`] — it owns its own blocks and
+    /// returns its `StrValue` result); every other operator folds to the
+    /// primitive `IntOp` or stays transitional ([`Self::lower_binary`]).
+    fn lower_binary_expr(
+        &mut self,
+        hid: HirExprId,
+        op: hir::BinOp,
+        lhs: HirExprId,
+        rhs: HirExprId,
+    ) -> Result<ExprId, LowerError> {
+        if op == hir::BinOp::Add && self.is_string_typed(hid) {
+            return self.lower_string_concat(hid, lhs, rhs);
+        }
+        let span = self.hir.expr(hid).span;
+        let kind = self.lower_binary(hid, op, lhs, rhs)?;
+        let id = self.builder.alloc(kind, span);
+        self.record_type(id, hid);
+        Ok(id)
     }
 
     /// Lower a **transitional** record literal's field initializers, in source
@@ -310,13 +350,14 @@ impl Lowering<'_> {
 
     /// Lower a binary operator: fold to the primitive [`ExprKind::IntOp`] when
     /// the type side-table proves it integer-scalar, else keep the transitional
-    /// [`ExprKind::BinaryOp`] (String `+` / String `==` / any operator in an
-    /// untyped body — codegen still dispatches those by operand shape).
+    /// [`ExprKind::BinaryOp`] (String `==` / any operator in an untyped body —
+    /// codegen still dispatches those by operand shape; a **String-typed** `+`
+    /// never reaches here — `lower_expr` desugars it, LC4).
     ///
     /// - `-` `*` `!=` `<` `>` `<=` `>=` fold unconditionally: no codegen path
     ///   ever shape-dispatched them, so the primitive form is 1:1.
-    /// - `+` folds iff the node's own checked type is `Int` (a `String`-typed
-    ///   or untyped `+` is the concat candidate — LC4 / the arena walk).
+    /// - `+` folds iff the node's own checked type is `Int` (an *untyped* `+`
+    ///   is the mock sliver's concat candidate — the arena walk's honesty).
     /// - `==` folds iff *both operands* check integer-scalar (`Int` / `Bool`):
     ///   a `String` `==` byte-compares, and a variant `==` compares tags via
     ///   the transitional operand-shape path.
@@ -355,6 +396,16 @@ impl Lowering<'_> {
         matches!(
             self.types.types.get(&hid),
             Some(Ty::Primitive(Primitive::Int | Primitive::I64))
+        )
+    }
+
+    /// Whether the checker recorded a `String` type for `hid` — the LC4
+    /// concat-desugar trigger (synthesis-only: the side-table decides, never
+    /// an operand-shape guess; the untyped mock sliver stays transitional).
+    fn is_string_typed(&self, hid: HirExprId) -> bool {
+        matches!(
+            self.types.types.get(&hid),
+            Some(Ty::String | Ty::EmptyString)
         )
     }
 
@@ -442,69 +493,14 @@ impl Lowering<'_> {
 }
 
 mod error;
+mod list_lower;
 mod match_lower;
 mod record_lower;
+mod str_lower;
+mod synthetic;
 
 pub use error::LowerError;
-
-/// The first [`LocalId`] index safely above every local the HIR body binds or
-/// references (binders in `let` / arm patterns, `Ref(Local)` reads — including
-/// parameters, which are read through `Ref`) *and* above the resolver's binder
-/// list when threaded. Synthetic locals (a match scrutinee temp, a merge
-/// param) allocate from here, so they can never shadow a real local a later
-/// read depends on.
-fn synthetic_base(hir: &hir::Body, local_names: &[Symbol]) -> u32 {
-    let mut base = u32::try_from(local_names.len()).unwrap_or(u32::MAX);
-    let mut bump = |l: LocalId| base = base.max(l.0.saturating_add(1));
-    for expr in hir.iter() {
-        match &expr.kind {
-            hir::ExprKind::Ref(hir::Resolution::Local(l)) => bump(*l),
-            hir::ExprKind::Block { stmts, .. } => {
-                for stmt in stmts {
-                    match &stmt.kind {
-                        hir::StmtKind::Let { pattern, .. } => pattern_locals(pattern, &mut bump),
-                        hir::StmtKind::Catch { binder, .. } => {
-                            if let Some(l) = binder {
-                                bump(*l);
-                            }
-                        }
-                        hir::StmtKind::Expr(_) | hir::StmtKind::Return(_) => {}
-                    }
-                }
-            }
-            hir::ExprKind::Match { arms, .. } => {
-                for arm in arms {
-                    pattern_locals(&arm.pattern, &mut bump);
-                }
-            }
-            _ => {}
-        }
-    }
-    base
-}
-
-/// Visit every [`LocalId`] a pattern binds (recursing into sub-patterns).
-fn pattern_locals(pattern: &hir::Pattern, bump: &mut impl FnMut(LocalId)) {
-    match &pattern.kind {
-        hir::PatternKind::Binder(l) => bump(*l),
-        hir::PatternKind::TypeAssert { binder } | hir::PatternKind::Rest { binder } => {
-            if let Some(l) = binder {
-                bump(*l);
-            }
-        }
-        hir::PatternKind::Variant { subpatterns } => {
-            for sub in subpatterns {
-                pattern_locals(sub, bump);
-            }
-        }
-        hir::PatternKind::List { elements } => {
-            for sub in elements {
-                pattern_locals(sub, bump);
-            }
-        }
-        hir::PatternKind::Wildcard | hir::PatternKind::Literal | hir::PatternKind::Other => {}
-    }
-}
+use synthetic::synthetic_base;
 
 /// Parse an `Int` literal's value from its source span (LC2: folded here, once
 /// — the manifest-read discipline's single reader).

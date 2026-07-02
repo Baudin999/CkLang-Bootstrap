@@ -29,9 +29,9 @@ use ck_span::Span;
 
 use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, Resolution};
 
-use super::concat::{emit_arg, emit_memcmp};
+use super::leaf::emit_memcmp;
 use super::strings::emit_bytes;
-use super::value::emit_scalar_value;
+use super::value::{emit_arg, emit_scalar_value};
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
 /// If `callee` names an ambient `Assert::*` soft-op, lower the call and return

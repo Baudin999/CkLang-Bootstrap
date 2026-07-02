@@ -332,6 +332,54 @@ fn frame_alloc_counts_exactly_like_the_record_it_desugared_from() {
     assert!(f.is_bounded());
 }
 
+// ---- allocating: Alloc (LC4 — the desugared list / concat arena leaf) ------
+
+/// An `Alloc` node with a constant size operand, `ty` recorded when `Some`.
+fn alloc_body(ty: Option<Ty>) -> Body {
+    let mut b = BodyBuilder::new(span());
+    let size = b.alloc(ExprKind::Const(ConstVal::Int(9)), span());
+    let node = b.alloc(ExprKind::Alloc { size }, span());
+    if let Some(ty) = ty {
+        b.record_type(node, ty);
+    }
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(node)));
+    b.finish()
+}
+
+#[test]
+fn string_typed_alloc_counts_like_the_concat_it_desugared_from() {
+    // The LC4 concat desugaring stamps `String` on its `Alloc`, so the
+    // footprint is byte-identical to the pre-LC4 `BinaryOp` counting: the
+    // 16-byte handle bounded, the content honestly unbounded.
+    let layout = FakeLayout::new();
+    let f = frame_alloc_footprint(&alloc_body(Some(Ty::String)), &layout);
+    assert_eq!(f.bounded_bytes, 16, "the fresh (ptr, len) handle");
+    assert_eq!(f.unbounded.len(), 1);
+    assert_eq!(f.unbounded[0].reason, UnboundedReason::StringContent);
+}
+
+#[test]
+fn list_typed_alloc_counts_like_the_list_it_desugared_from() {
+    // The LC4 list desugaring stamps the list's checked type on its `Alloc`:
+    // List<Int, 4> → handle (8) + 4 * 8, exactly the pre-LC4 `List` counting.
+    let layout = FakeLayout::new();
+    let f = frame_alloc_footprint(&alloc_body(Some(list_ty(int(), 4))), &layout);
+    assert_eq!(f.bounded_bytes, 8 + 4 * 8);
+    assert!(f.is_bounded());
+}
+
+#[test]
+fn untyped_alloc_is_reported_unbounded() {
+    // An `Alloc` desugared inside an untyped body (a list in the mock sliver)
+    // is an honest untyped allocation — never sized from the node's operand.
+    let layout = FakeLayout::new();
+    let f = frame_alloc_footprint(&alloc_body(None), &layout);
+    assert_eq!(f.bounded_bytes, 0);
+    assert_eq!(f.unbounded.len(), 1);
+    assert_eq!(f.unbounded[0].reason, UnboundedReason::UntypedAllocation);
+}
+
 // ---- honesty: untyped allocations (empty TypeckResults, the run path) ------
 
 #[test]

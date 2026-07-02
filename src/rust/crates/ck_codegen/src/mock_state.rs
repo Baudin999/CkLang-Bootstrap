@@ -44,7 +44,7 @@ use ck_hir::{FnId, LocalId, Symbol};
 
 use ck_lower::floor_ir::{self, ExprKind};
 
-use super::concat::emit_alloc;
+use super::leaf::emit_alloc;
 use super::mock_layout::{ElemKind, ElemLayout, ListElem, elem_from_layout};
 use super::value::{repr_types, store_value_at, value_repr, value_width, word_offset};
 use super::{

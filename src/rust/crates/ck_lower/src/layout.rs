@@ -49,22 +49,31 @@ pub enum ValueRepr {
     /// A `List` value — one buffer-pointer word (the element buffer itself is
     /// arena-allocated, `ck_codegen::list`).
     ListPtr,
+    /// One raw byte (LC4) — the load/store granularity of the pass-emitted
+    /// String-copy loop (`i8`, byte width 1). **Never a frame word**: the pass
+    /// plans no record field or list element from a byte value; it exists
+    /// only on the copy loop's `Load`/`Store` nodes.
+    Byte,
 }
 
 impl ValueRepr {
-    /// How many frame words this representation occupies.
+    /// How many load/store values this representation moves as.
     #[must_use]
     pub const fn word_count(self) -> u32 {
         match self {
-            Self::Int | Self::Variant | Self::ListPtr => 1,
+            Self::Int | Self::Variant | Self::ListPtr | Self::Byte => 1,
             Self::Str => 2,
         }
     }
 
-    /// The representation's byte width — its word count × [`WORD_BYTES`].
+    /// The representation's byte width — its word count × [`WORD_BYTES`],
+    /// except the copy loop's [`Byte`](Self::Byte), which is one byte.
     #[must_use]
     pub const fn byte_width(self) -> u32 {
-        self.word_count() * WORD_BYTES
+        match self {
+            Self::Byte => 1,
+            _ => self.word_count() * WORD_BYTES,
+        }
     }
 }
 
@@ -147,14 +156,17 @@ pub fn value_repr(
     local_words: LocalWords<'_>,
 ) -> Option<ValueRepr> {
     match exprs.kind(id) {
-        // An `Int` immediate / integer op is one word; a `String` literal or a
-        // transitional `+` (the String-concat candidate) is the pair.
+        // An `Int` immediate / integer op is one word; a `String` literal, a
+        // desugared concat result (LC4 `StrValue`), or an untyped transitional
+        // `+` (the mock sliver's String-concat candidate) is the pair.
         ExprKind::Const(ConstVal::Int(_)) | ExprKind::IntOp { .. } => Some(ValueRepr::Int),
-        ExprKind::Const(ConstVal::Str(_)) | ExprKind::BinaryOp { op: BinOp::Add, .. } => {
-            Some(ValueRepr::Str)
-        }
+        ExprKind::Const(ConstVal::Str(_))
+        | ExprKind::StrValue { .. }
+        | ExprKind::BinaryOp { op: BinOp::Add, .. } => Some(ValueRepr::Str),
         ExprKind::Ref(Resolution::Variant(_)) => Some(ValueRepr::Variant),
-        ExprKind::List { .. } => Some(ValueRepr::ListPtr),
+        // A transitional list node (mock init) and a raw arena block's base
+        // pointer (LC4 `Alloc`) are one buffer-pointer word alike.
+        ExprKind::List { .. } | ExprKind::Alloc { .. } => Some(ValueRepr::ListPtr),
         // A desugared field projection carries its repr on the node (LC3).
         ExprKind::Load { repr, .. } => Some(*repr),
         ExprKind::Ref(Resolution::Local(local)) => match local_words(*local) {

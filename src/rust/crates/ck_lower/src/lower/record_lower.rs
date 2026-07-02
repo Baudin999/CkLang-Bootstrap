@@ -163,9 +163,11 @@ impl Lowering<'_> {
     }
 
     /// Lower a `receiver.field` projection: off a record-like receiver it
-    /// desugars to a [`ExprKind::Load`] ([`Self::lower_record_field`]); any
-    /// other receiver (the mock-state region reads) keeps the transitional
-    /// `FieldAccess` node for the codegen-owned tier.
+    /// desugars to a [`ExprKind::Load`] ([`Self::lower_record_field`]); off an
+    /// indexed list-literal element (`xs[0].field`, LC4) to a `Load` at the
+    /// element's strided address; any other receiver (the mock-state region
+    /// reads) keeps the transitional `FieldAccess` node for the codegen-owned
+    /// tier.
     pub(super) fn lower_field_access(
         &mut self,
         hid: HirExprId,
@@ -174,6 +176,14 @@ impl Lowering<'_> {
     ) -> Result<ExprId, LowerError> {
         if self.hir_record_like(receiver) {
             return self.lower_record_field(hid, receiver, field_name);
+        }
+        if let hir::ExprKind::Index {
+            receiver: list,
+            index,
+        } = &self.hir.expr(receiver).kind
+            && matches!(self.hir.expr(*list).kind, hir::ExprKind::List { .. })
+        {
+            return self.lower_list_index_field(hid, (*list, *index), field_name);
         }
         let span = self.hir.expr(hid).span;
         let kind = ExprKind::FieldAccess {
@@ -248,12 +258,7 @@ impl Lowering<'_> {
             hir::PatternKind::Variant { subpatterns } => {
                 self.lower_destructure(subpatterns, value, span)
             }
-            hir::PatternKind::List { elements } => {
-                let binding = rest_binding(elements);
-                let value = self.lower_expr(value)?;
-                self.push_stmt(StmtKind::Let { binding, value }, span);
-                Ok(())
-            }
+            hir::PatternKind::List { elements } => self.lower_let_list(elements, value, span),
             _ => {
                 let value = self.lower_expr(value)?;
                 let binding = LetBinding::Simple(None);
@@ -261,6 +266,39 @@ impl Lowering<'_> {
                 Ok(())
             }
         }
+    }
+
+    /// Lower a list-shaped `let` pattern. The one irrefutable shape is the
+    /// pure `[..rest]` whole-list bind (E0731): over a **list literal** the
+    /// pass desugars the literal (LC4) and Simple-binds `rest` to the buffer
+    /// word; over any other initializer the [`LetBinding::RestList`] residue
+    /// survives for codegen to reject honestly (a list-valued local/param is
+    /// deferred with the full list-value slice — the pre-LC4 behavior). Any
+    /// refutable shape reduces to `Simple(None)`, rejected likewise.
+    fn lower_let_list(
+        &mut self,
+        elements: &[hir::Pattern],
+        value: HirExprId,
+        span: Span,
+    ) -> Result<(), LowerError> {
+        let binding = rest_binding(elements);
+        if let LetBinding::RestList(local) = binding
+            && matches!(self.hir.expr(value).kind, hir::ExprKind::List { .. })
+        {
+            let buffer = self.lower_list_value(value)?;
+            self.push_stmt(
+                StmtKind::Let {
+                    binding: LetBinding::Simple(Some(local)),
+                    value: buffer,
+                },
+                span,
+            );
+            self.local_words.insert(local, 1);
+            return Ok(());
+        }
+        let value = self.lower_expr(value)?;
+        self.push_stmt(StmtKind::Let { binding, value }, span);
+        Ok(())
     }
 
     /// Bind `let local = value;`: a record-like initializer binds the frame
@@ -378,7 +416,7 @@ impl Lowering<'_> {
     /// Plan a frame layout over already-lowered field values, by the shared
     /// [`crate::layout`] shape law (the pass's tracked local widths feed the
     /// `Ref`-to-local case). A field outside the law fails at its own span.
-    fn plan_lowered_fields(
+    pub(super) fn plan_lowered_fields(
         &self,
         lowered: &[(Symbol, ExprId, Span)],
     ) -> Result<RecordLayout, LowerError> {
@@ -404,7 +442,7 @@ impl Lowering<'_> {
     /// Classify one lowered value's frame representation — the shared
     /// [`layout::value_repr`] law over the in-progress body, fed by the
     /// pass's tracked local widths.
-    fn floor_repr(&self, id: ExprId) -> Option<ValueRepr> {
+    pub(super) fn floor_repr(&self, id: ExprId) -> Option<ValueRepr> {
         let words = |local: LocalId| self.local_words.get(&local).copied();
         layout::value_repr(&self.builder, id, &words)
     }
@@ -429,7 +467,7 @@ impl Lowering<'_> {
     }
 
     /// Push `Store(Ref(base), offset, value)` as an effect statement.
-    fn push_store(&mut self, base: LocalId, offset: u32, value: ExprId, span: Span) {
+    pub(super) fn push_store(&mut self, base: LocalId, offset: u32, value: ExprId, span: Span) {
         let addr = self.local_ref(base, span);
         let store = self.builder.alloc(
             ExprKind::Store {
@@ -444,7 +482,7 @@ impl Lowering<'_> {
 
     /// A fresh `Ref` node to `local`, spanned `span` (each use site gets its
     /// own node — codegen emits per node, so an address is never re-created).
-    fn local_ref(&mut self, local: LocalId, span: Span) -> ExprId {
+    pub(super) fn local_ref(&mut self, local: LocalId, span: Span) -> ExprId {
         self.builder
             .alloc(ExprKind::Ref(hir::Resolution::Local(local)), span)
     }

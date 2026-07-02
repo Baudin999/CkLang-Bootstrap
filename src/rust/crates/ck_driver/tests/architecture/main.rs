@@ -421,7 +421,13 @@ const MAX_FILE_LOC: usize = 809;
 /// worst stays `lib.rs`) and `ck_lower` 609 → 549 (the record desugaring went
 /// to `lower/record_lower.rs`, the frame law to `layout.rs`, `LowerError` to
 /// `lower/error.rs`, the builder to `floor_ir/builder.rs`; worst: `lower.rs`).
-const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 652), ("ck_lower", 549)];
+/// LC4 lists + String `+` (2026-07-02): `ck_codegen` ratcheted DOWN 652 → 585
+/// (`concat.rs` DELETED, `list.rs` shrank to the mock residue, the entry
+/// emitters split from `lib.rs` to `entry.rs`; worst: `mock_state.rs`).
+/// `ck_lower` held at 549 (the list/concat desugarings went to
+/// `lower/list_lower.rs` / `lower/str_lower.rs`, the synthetic-local walk to
+/// `lower/synthetic.rs`; worst: `floor_ir.rs`, exactly at the cap).
+const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 585), ("ck_lower", 549)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.
@@ -436,6 +442,10 @@ const MAX_FN_LOC: usize = 80;
 /// LC3 (2026-07-02): tightened again to 72/71 (`ck_codegen`'s worst is now
 /// `test_object::emit_tests_object`; `ck_lower`'s is `match_lower::lower_match`
 /// — `lower_expr` shrank as its record arms moved to `record_lower`).
+/// LC4 (2026-07-02): both held at the measured worst — `ck_codegen` 72
+/// (`emit_tests_object`, unchanged) and `ck_lower` 71 (`lower_expr` and
+/// `lower_match` both sit exactly at it; the new list/concat desugarings all
+/// landed below the cap).
 const CRATE_FN_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 72), ("ck_lower", 71)];
 
 /// The file-LoC cap for `crate_name`: its [`CRATE_FILE_LOC_CAPS`] row, else the
