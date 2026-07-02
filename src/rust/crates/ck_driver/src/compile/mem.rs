@@ -20,25 +20,30 @@
 //!   spawn body + its transitive user-fn callees, each frame sized by
 //!   `ck_lower::arena::frame_alloc_footprint`.
 //! - **Mailbox** — `0` (the front-end has no `send`/`Mailbox<Msg, N>`).
-//! - **Types on the run path** — bodies are lowered with an **empty**
-//!   `TypeckResults` (mirroring the actor-emit path), so an allocation's value
-//!   type is absent and it is reported **unbounded**
-//!   ([`ck_types::UnboundedReason::UntypedAllocation`]) — honest, never a
-//!   fabricated number. A future typed run path yields exact bytes with no change
-//!   here.
+//! - **Types on the run path** — bodies are lowered with their **real**
+//!   `TypeckResults` (LC1 — the spawn slot through
+//!   [`ck_types::check_slot_body`], each user fn through `check_fn_body`,
+//!   both against the project-global tables), so an allocation's value type is
+//!   present and sized exactly: a `String` concat reports its bounded 16-byte
+//!   handle **plus** an honest unbounded
+//!   [`ck_types::UnboundedReason::StringContent`] component.
+//!   [`ck_types::UnboundedReason::UntypedAllocation`] remains only for a body
+//!   whose types genuinely cannot be computed (e.g. a fn with no lifted
+//!   signature) — reported, never guessed.
 
 use std::path::Path;
 
 use ck_hir::{Interner, ItemRef};
 use ck_resolve::{lower_body, resolve_module_bodies};
 use ck_types::{
-    ArenaSize, CallGraph, InternerLayout, Mailbox, ParsedModule, TypeSize, TypeckResults,
-    assemble_arena, build_field_types, build_payload_types, deepest_chain, lift_signatures,
+    ArenaSize, CallGraph, InternerLayout, Mailbox, TypeSize, assemble_arena, deepest_chain,
 };
 
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns, user_callees};
 
-use super::{CompileError, analyze_closure, first_actor_decl, render_closure_diagnostics};
+use super::{
+    CompileError, Tables, analyze_closure, first_actor_decl, render_closure_diagnostics, typecheck,
+};
 
 /// Compute the per-actor [`ArenaSize`] of the app's entry `actor` — the FS5.1
 /// query FS's `--mem` will surface. Loads the closure (app + injected stdlib),
@@ -63,6 +68,9 @@ pub fn actor_arena_size(app_root: &Path, stdlib_root: &Path) -> Result<ArenaSize
 
     let mut interner = Interner::new();
     let analysis = analyze_closure(&loaded, &mut interner);
+    // LC1: the project-global type tables the sizing pass checks each body
+    // against (built un-gated — `ckc run`'s own typecheck gate already ran).
+    let tables = typecheck::closure_tables(&loaded, &analysis.linked, &mut interner);
 
     for f in loaded.module_files() {
         if !f.path.starts_with(app_root) {
@@ -80,7 +88,7 @@ pub fn actor_arena_size(app_root: &Path, stdlib_root: &Path) -> Result<ArenaSize
         let Some(scope) = analysis.linked.modules.scope(module_id) else {
             continue;
         };
-        return size_actor_in_file(actor, f, module_id, scope, &analysis, &mut interner);
+        return size_actor_in_file(actor, f, scope, &analysis, &tables, &mut interner);
     }
 
     Err(CompileError::NoMain(format!(
@@ -89,16 +97,18 @@ pub fn actor_arena_size(app_root: &Path, stdlib_root: &Path) -> Result<ArenaSize
     )))
 }
 
-/// Size the entry `actor` declared in `f`: resolve + lift its module, lower its
-/// spawn body (empty `TypeckResults`, the run-path shape), discover its
-/// transitive user-fn callees, and assemble the arena from the call graph. An
-/// empty / absent `spawn` allocates nothing → a fully-bounded zero arena.
+/// Size the entry `actor` declared in `f`: resolve its module, lower its spawn
+/// body **typed** (LC1 — its `TypeckResults` re-checked against the
+/// project-global `tables`, the same shape the actor-emit path lowers with),
+/// discover its transitive user-fn callees, and assemble the arena from the call
+/// graph. An empty / absent `spawn` allocates nothing → a fully-bounded zero
+/// arena.
 fn size_actor_in_file(
     actor: ck_syntax::ActorDecl<'_>,
     f: &ck_load::LoadedFile,
-    module_id: ck_hir::ModuleId,
     scope: &ck_hir::ModuleScope,
     analysis: &super::ClosureAnalysis,
+    tables: &Tables,
     interner: &mut Interner,
 ) -> Result<ArenaSize, CompileError> {
     let resolved = resolve_module_bodies(
@@ -109,16 +119,8 @@ fn size_actor_in_file(
         &analysis.effects,
         interner,
     );
-    let signatures = lift_signatures(
-        std::iter::once(ParsedModule {
-            tree: &f.tree,
-            src: &f.src,
-            module: module_id,
-        }),
-        &analysis.linked.modules,
-        interner,
-    );
-    let Some(entry_floor) = lower_spawn_entry(actor, &resolved, &f.src, interner) else {
+    let Some(entry_floor) = lower_spawn_entry(actor, &resolved, tables, scope, &f.src, interner)
+    else {
         return Ok(assemble_arena(
             &TypeSize::default(),
             &TypeSize::default(),
@@ -131,66 +133,63 @@ fn size_actor_in_file(
         scope,
         resolved: &resolved,
         intrinsics: &analysis.intrinsics,
-        signatures: &signatures,
+        tables,
     };
     let user_fns = collect_user_fns(&entry_floor, &cx, interner)?;
     Ok(size_from_entry(
         &entry_floor,
         &user_fns,
-        f,
-        module_id,
         scope,
         analysis,
+        tables,
         interner,
     ))
 }
 
-/// Lower the actor's `spawn` body to Floor IR with an **empty** `TypeckResults`
-/// — the same shape the actor-emit path uses, so an allocation with no computed
-/// type is honestly reported unbounded rather than guessed. `None` when the actor
-/// has no `spawn` body (nothing to size).
+/// Lower the actor's `spawn` body to Floor IR with its **real** `TypeckResults`
+/// (LC1 — through the [`ck_types::check_slot_body`] entry, against the
+/// project-global tables), so an allocation's value type is present and sized
+/// exactly. `None` when the actor has no `spawn` body (nothing to size).
 fn lower_spawn_entry(
     actor: ck_syntax::ActorDecl<'_>,
     resolved: &ck_resolve::ResolvedModule,
+    tables: &Tables,
+    scope: &ck_hir::ModuleScope,
     src: &str,
     interner: &mut Interner,
 ) -> Option<ck_lower::floor_ir::Body> {
     let node = actor.spawn_slots().next().and_then(|s| s.body())?;
     let rb = resolved.slot_bodies.get(&node.span)?;
     let hir = lower_body(node, rb, src, interner);
-    Some(ck_lower::lower_body(&hir, &TypeckResults::default()))
+    let types = typecheck::slot_body_types(&hir, node, rb, tables, src, scope, interner);
+    Some(ck_lower::lower_body(&hir, &types))
 }
 
-/// Assemble the [`ArenaSize`] from a lowered entry + its discovered callees: build
-/// the type-layout tables (each needs `&mut interner`) BEFORE the immutable
-/// borrow the layout takes, build the reachable call graph, take its deepest
-/// chain as the call-stack region, and compose `state + stack + mailbox`. Corpus
-/// actors declare no `with`-state, so the state region is empty today.
+/// Assemble the [`ArenaSize`] from a lowered entry + its discovered callees:
+/// adapt the project-global type tables (LC1 — no per-module re-build) as the
+/// type layout, build the reachable call graph, take its deepest chain as the
+/// call-stack region, and compose `state + stack + mailbox`. Corpus actors
+/// declare no `with`-state, so the state region is empty today.
 fn size_from_entry(
     entry: &ck_lower::floor_ir::Body,
     user_fns: &[LoweredUserFn<'_>],
-    f: &ck_load::LoadedFile,
-    module_id: ck_hir::ModuleId,
     scope: &ck_hir::ModuleScope,
     analysis: &super::ClosureAnalysis,
+    tables: &Tables,
     interner: &mut Interner,
 ) -> ArenaSize {
-    let page = || ParsedModule {
-        tree: &f.tree,
-        src: &f.src,
-        module: module_id,
-    };
-    let field_types =
-        build_field_types(std::iter::once(page()), &analysis.linked.modules, interner);
-    let payload_types =
-        build_payload_types(std::iter::once(page()), &analysis.linked.modules, interner);
     let list_id = scope
         .lookup(interner.intern("List"))
         .and_then(|e| match e.item {
             ItemRef::Type(id) => Some(id),
             _ => None,
         });
-    let layout = InternerLayout::new(interner, &field_types, &payload_types, list_id);
+    let layout = InternerLayout::new(
+        interner,
+        &tables.field_types,
+        &tables.payload_types,
+        list_id,
+    );
 
     let graph = build_call_graph(entry, user_fns, &analysis.intrinsics, &layout);
     let stack = deepest_chain(&graph, 0);

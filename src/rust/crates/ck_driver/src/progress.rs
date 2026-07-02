@@ -83,10 +83,10 @@ pub fn finished(app: Option<Duration>, round_trip: Duration, binary_bytes: Optio
 /// arena size (the FS5.0/5.1 static query) beside the **measured** runtime
 /// `ArenaHighWater` the run produced, to stderr, with honest labels.
 ///
-/// This is a **print only** (`stdlib.md` §9.4/§9.5): the calculated figure is an
-/// honest lower bound the moment every region is bounded, but on today's untyped
-/// run path a bare-`String` allocation reports `UntypedAllocation` and the actor
-/// sizes **unbounded** — so the report deliberately does **NOT** assert or gate on
+/// This is a **print only** (`stdlib.md` §9.4/§9.5): the run path lowers typed
+/// (LC1), so an allocation sizes from its real type — but a bare-`String`
+/// allocation is still honestly **unbounded** (`StringContent`) until
+/// `String<N>` lands, so the report deliberately does **NOT** assert or gate on
 /// the `calculated ≥ measured` reconcile invariant. When the calculated size is
 /// unbounded it is printed AS unbounded (every component's region-tagged path +
 /// reason), never collapsed to a fabricated number.
@@ -136,8 +136,8 @@ fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String 
         None => out.push_str("arena (measured high-water): not observed on the meta stream\n"),
     }
     out.push_str(
-        "(print only — NOT gated on calculated >= measured; today's run path is untyped, so a \
-         bare-String actor sizes unbounded — stdlib.md §9.4/§9.5)\n",
+        "(print only — NOT gated on calculated >= measured; a bare-String actor sizes unbounded \
+         until String<N> lands — stdlib.md §9.4/§9.5)\n",
     );
     out
 }
@@ -153,7 +153,11 @@ const fn reason_label(reason: UnboundedReason) -> &'static str {
         UnboundedReason::GenericParam => "un-instantiated generic parameter",
         UnboundedReason::Opaque => "opaque value (Fn / Error existential)",
         UnboundedReason::Recursive => "recursive type without a declared depth",
-        UnboundedReason::UntypedAllocation => "UntypedAllocation (run path has no computed type)",
+        UnboundedReason::UntypedAllocation => {
+            // Post-LC1 this fires only for a body the A1 pass does not check
+            // (a mock op / seed / state initializer) — the run path is typed.
+            "UntypedAllocation (body lowered without a computed type)"
+        }
     }
 }
 
@@ -222,15 +226,17 @@ mod tests {
 
     #[test]
     fn unbounded_actor_prints_the_component_path_and_reason_never_a_number() {
-        // The greeter shape: bounded part 0 PLUS an unbounded run-path allocation,
-        // region-tagged under `stack`. The report must surface it AS unbounded —
-        // its path and its `UntypedAllocation` reason — never collapse it to a
-        // fabricated size (the locked honesty rule).
+        // The post-LC1 greeter shape: the typed run path sizes the `greet`
+        // concat's bounded 16-byte `String` handle exactly, PLUS an honest
+        // unbounded `StringContent` component region-tagged under `stack`. The
+        // report must surface it AS unbounded — its path and its type-derived
+        // reason — never collapse it to a fabricated size (the locked honesty
+        // rule). No `UntypedAllocation` appears: the allocation HAS a type now.
         let report = format_arena_report(
             &arena(vec![UnboundedComponent {
-                path: "stack.0.greet".to_owned(),
+                path: "stack.call.1".to_owned(),
                 ty: "String".to_owned(),
-                reason: UnboundedReason::UntypedAllocation,
+                reason: UnboundedReason::StringContent,
             }]),
             Some(9),
         );
@@ -239,12 +245,16 @@ mod tests {
             "still reports the bounded part honestly: {report}"
         );
         assert!(
-            report.contains("stack.0.greet"),
+            report.contains("stack.call.1"),
             "the unbounded component's region-tagged path is listed: {report}"
         );
         assert!(
-            report.contains("UntypedAllocation"),
-            "the honest unbounded reason is named: {report}"
+            report.contains("bare String content"),
+            "the honest type-derived unbounded reason is named: {report}"
+        );
+        assert!(
+            !report.contains("UntypedAllocation"),
+            "a typed allocation never reports UntypedAllocation: {report}"
         );
         assert!(
             !report.contains("(fully bounded)"),
@@ -253,6 +263,25 @@ mod tests {
         assert!(
             report.contains("arena (measured high-water): 9 bytes"),
             "measured figure surfaced beside the calculated one: {report}"
+        );
+    }
+
+    #[test]
+    fn an_untyped_allocation_still_reports_its_reason_honestly() {
+        // The remaining LC1 sliver: a mock op / seed / state-initializer body
+        // is unchecked by the A1 pass, so its allocation carries no computed
+        // type — the renderer must keep naming that honestly, never a number.
+        let report = format_arena_report(
+            &arena(vec![UnboundedComponent {
+                path: "stack.call.1.concat".to_owned(),
+                ty: "String".to_owned(),
+                reason: UnboundedReason::UntypedAllocation,
+            }]),
+            None,
+        );
+        assert!(
+            report.contains("UntypedAllocation (body lowered without a computed type)"),
+            "the untyped-sliver reason is surfaced verbatim: {report}"
         );
     }
 

@@ -16,14 +16,14 @@
 use std::collections::{HashMap, HashSet};
 
 use ck_codegen::IntrinsicTargets;
-use ck_hir::{FnId, Interner, ItemRef, ModuleId, ModuleScope};
+use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_load::LoadedFile;
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
-use ck_resolve::{LinkedProject, ResolvedModule, lower_body};
+use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
-use ck_types::{ParsedModule, Primitive, SignatureTable, Ty, TypeckResults, lift_signatures};
+use ck_types::{Primitive, Ty};
 
-use crate::compile::CompileError;
+use crate::compile::{CompileError, Tables};
 
 /// One user function discovered as a (transitive) callee of the entry body,
 /// lowered to Floor IR and paired with its manifest parameter types. Owns its
@@ -53,56 +53,46 @@ pub(crate) struct LoweredUserFn<'a> {
 /// The inputs the walk needs beyond the entry body: the entry module's CST,
 /// source, scope, and already-resolved bodies (callee bodies are reused from
 /// here, not re-resolved), the intrinsic table (to tell a floor leaf from a user
-/// callee), and the lifted signatures (for manifest parameter types). Grouped so
+/// callee), and the project-global type tables (manifest parameter types off the
+/// signature table + the LC1 per-body `TypeckResults` re-check). Grouped so
 /// [`collect_user_fns`] keeps a readable parameter list.
 pub(crate) struct DiscoveryCx<'src, 'a> {
     pub tree: &'a SyntaxNode,
     /// The entry file's source. Carries its own lifetime (`'src`) because each
     /// [`LoweredUserFn`] borrows it for the whole compile, outliving the
-    /// short-lived borrows (`signatures`, `resolved`) of the discovery walk.
+    /// short-lived borrows (`tables`, `resolved`) of the discovery walk.
     pub src: &'src str,
     pub scope: &'a ModuleScope,
     pub resolved: &'a ResolvedModule,
     pub intrinsics: &'a IntrinsicTargets,
-    pub signatures: &'a SignatureTable,
+    pub tables: &'a Tables,
 }
 
 /// Discover + lower the transitive user-fn callees the `fn main` body `floor`
-/// reaches in `f`'s module (S1, the `ckc run <dir>` fn-main path): lift the
-/// module's signatures for the manifest parameter types, build the discovery
-/// context, and walk the callee set via [`collect_user_fns`]. A thin wrapper the
-/// driver's `try_emit_fn_main` calls so it stays under the R4 function-LoC cap.
+/// reaches in `f`'s module (S1, the `ckc run <dir>` fn-main path): build the
+/// discovery context over the project-global type tables and walk the callee set
+/// via [`collect_user_fns`]. A thin wrapper the driver's `try_emit_fn_main`
+/// calls so it stays under the R4 function-LoC cap.
 ///
 /// # Errors
 /// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
 /// (propagated from [`collect_user_fns`]).
-#[allow(clippy::too_many_arguments)] // irreducible S1 inputs: the file, its module + scope + resolved bodies, the link table (for signatures), the intrinsic table, the entry body, and the interner.
 pub(crate) fn discover_main_user_fns<'a>(
     f: &'a LoadedFile,
-    module_id: ModuleId,
     scope: &ModuleScope,
     resolved: &ResolvedModule,
-    linked: &LinkedProject,
     intrinsics: &IntrinsicTargets,
+    tables: &Tables,
     floor: &floor_ir::Body,
     interner: &mut Interner,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
-    let signatures = lift_signatures(
-        std::iter::once(ParsedModule {
-            tree: &f.tree,
-            src: &f.src,
-            module: module_id,
-        }),
-        &linked.modules,
-        interner,
-    );
     let cx = DiscoveryCx {
         tree: &f.tree,
         src: &f.src,
         scope,
         resolved,
         intrinsics,
-        signatures: &signatures,
+        tables,
     };
     collect_user_fns(floor, &cx, interner)
 }
@@ -144,7 +134,7 @@ pub(crate) fn collect_user_fns<'src>(
         // `Handle`, which the current type-position resolution leaves as a
         // nominal or `Unknown`). A multi-word return (`String`) is still out of
         // frame.
-        let signature = match cx.signatures.fn_signature(fn_id) {
+        let signature = match cx.tables.signatures.fn_signature(fn_id) {
             Some(sig) if is_scalar_return(&sig.ret) => sig,
             Some(_) => {
                 return Err(CompileError::Codegen(
@@ -160,7 +150,19 @@ pub(crate) fn collect_user_fns<'src>(
         let ret = signature.ret.clone();
 
         let hir = lower_body(body_node, &cx.resolved.bodies[body_idx], cx.src, interner);
-        let body = ck_lower::lower_body(&hir, &TypeckResults::default());
+        // LC1: lower with the body's real `TypeckResults`, re-checked against
+        // the project-global tables for this exact HIR body.
+        let types = crate::compile::typecheck::fn_body_types(
+            *fn_decl,
+            &hir,
+            &cx.resolved.bodies[body_idx],
+            fn_id,
+            cx.tables,
+            cx.src,
+            cx.scope,
+            interner,
+        );
+        let body = ck_lower::lower_body(&hir, &types);
 
         worklist.extend(user_callees(&body, cx.intrinsics));
         out.push(LoweredUserFn {

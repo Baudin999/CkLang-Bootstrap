@@ -19,6 +19,16 @@
 //! above the test-block items' locals) — plus the record-element read-back the
 //! greeter's `List<LogLine>` mock needs (the driver computes each `List<T>`
 //! field's element layout, E5). A `seed fn` still takes no parameters (rejected).
+//!
+//! **The remaining untyped sliver (LC1).** Mock op / `seed fn` / `state { }`
+//! initializer bodies are the one surface still lowered with
+//! `TypeckResults::default()`: the A1 typecheck pass does not check them (a mock
+//! member is not a top-level `fn` — no lifted signature, and its body resolves
+//! with the test-block items bound as an outer frame, a shape `check_fn_body`
+//! has no entry for). Per the honesty rule they are threaded with what exists —
+//! nothing — so a mock-body allocation still reports
+//! `arena_size::UntypedAllocation`, never a guess. Checking mock bodies is a
+//! `ck_types` follow-up slice, not LC1.
 
 use std::collections::HashMap;
 
@@ -335,6 +345,8 @@ fn lower_mock_helper<'a>(
     });
     let hir = lower_body(body_node, resolved, &file.src, interner);
     let local_names = super::local_binder_names(resolved);
+    // LC1 sliver: a mock body is unchecked by the A1 pass (module docs), so it
+    // honestly lowers untyped — never a guessed side-table.
     let floor =
         ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods, &local_names);
     mock.fns.push(LoweredUserFn {
@@ -391,6 +403,8 @@ fn lower_mock_state<'a>(
         // non-list field (`count: Int`) has no `<…>` arg, so this is `None`.
         let elem = list_elem_layout(*field, &file.src, scope, (loaded, analysis), interner);
         let hir = lower_body(value, resolved, &file.src, interner);
+        // LC1 sliver: a mock state initializer is unchecked by the A1 pass
+        // (module docs), so it honestly lowers untyped.
         let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
         fields.push(MockFieldData {
             name,
@@ -584,6 +598,8 @@ fn lower_mock_op<'a>(
     });
     let hir = lower_body(body_node, resolved, &file.src, interner);
     let local_names = super::local_binder_names(resolved);
+    // LC1 sliver: a mock op body is unchecked by the A1 pass (module docs), so
+    // it honestly lowers untyped.
     let floor =
         ck_lower::lower_body_with(&hir, &TypeckResults::default(), list_methods, &local_names);
     mock.fns.push(LoweredUserFn {

@@ -36,11 +36,11 @@ use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::floor_ir;
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
 use ck_syntax::{DeclHead, FnDecl, TestDecl, child_nodes};
-use ck_types::{ParsedModule, SignatureTable, TypeckResults, lift_signatures};
 
 use super::mock::SharedMock;
 use super::{
-    ClosureAnalysis, CompileError, analyze_closure, render_closure_diagnostics, user_fn_refs,
+    ClosureAnalysis, CompileError, Tables, analyze_closure, render_closure_diagnostics,
+    user_fn_refs,
 };
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 
@@ -72,7 +72,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
     }
     let mut interner = Interner::new();
     let analysis = analyze_closure(&loaded, &mut interner);
-    super::typecheck::typecheck_app_closure(
+    let tables = super::typecheck::typecheck_app_closure(
         &loaded,
         app_root,
         &analysis.linked,
@@ -81,7 +81,14 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
         &mut interner,
     )?;
     let mut mocks: MockCache = HashMap::new();
-    let lowered = lower_all_tests(&loaded, app_root, &analysis, &mut mocks, &mut interner)?;
+    let lowered = lower_all_tests(
+        &loaded,
+        app_root,
+        &analysis,
+        &tables,
+        &mut mocks,
+        &mut interner,
+    )?;
     if lowered.is_empty() {
         return Err(CompileError::NoMain(format!(
             "ckc: no `test fn` declared in the app at `{}` to run",
@@ -152,6 +159,7 @@ fn lower_all_tests<'a>(
     loaded: &'a LoadedProject,
     app_root: &Path,
     analysis: &ClosureAnalysis,
+    tables: &Tables,
     mocks: &mut MockCache<'a>,
     interner: &mut Interner,
 ) -> Result<Vec<LoweredTest<'a>>, CompileError> {
@@ -177,15 +185,6 @@ fn lower_all_tests<'a>(
             &analysis.effects,
             interner,
         );
-        let signatures = lift_signatures(
-            std::iter::once(ParsedModule {
-                tree: &f.tree,
-                src: &f.src,
-                module: module_id,
-            }),
-            &analysis.linked.modules,
-            interner,
-        );
         for node in child_nodes(&f.tree) {
             let Some(DeclHead::Test(td)) = DeclHead::from_node(node) else {
                 continue;
@@ -195,7 +194,7 @@ fn lower_all_tests<'a>(
                 f,
                 module_id,
                 (loaded, analysis),
-                (&resolved, &signatures),
+                (&resolved, tables),
                 mocks,
                 interner,
             )? {
@@ -211,18 +210,18 @@ fn lower_all_tests<'a>(
 /// discovers its ordinary user-fn callees, records the effects it mocks (lowering
 /// each effect's mock into the shared cache on first sight), and defers dispatch
 /// to the one merged pass.
-#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the (loaded closure, analysis) pair (to find effect mocks, E2), the (resolved bodies, signatures) pair, the shared mock cache, and the interner.
+#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the (loaded closure, analysis) pair (to find effect mocks, E2), the (resolved bodies, project tables) pair, the shared mock cache, and the interner.
 fn lower_one_test<'a>(
     td: TestDecl<'_>,
     f: &'a LoadedFile,
     module_id: ModuleId,
     closure: (&'a LoadedProject, &ClosureAnalysis),
-    resolution: (&ResolvedModule, &SignatureTable),
+    resolution: (&ResolvedModule, &Tables),
     mocks: &mut MockCache<'a>,
     interner: &mut Interner,
 ) -> Result<Option<LoweredTest<'a>>, CompileError> {
     let (loaded, analysis) = closure;
-    let (resolved, signatures) = resolution;
+    let (resolved, tables) = resolution;
     let Some(inner) = td.inner_fn() else {
         return Ok(None);
     };
@@ -246,14 +245,27 @@ fn lower_one_test<'a>(
         return Ok(None);
     };
     let hir = lower_body(body_node, &resolved.bodies[body_idx], &f.src, interner);
-    let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
+    // LC1: lower the test body with its real `TypeckResults`, re-checked against
+    // the project-global tables (the `Surface::Tests` gate already surfaced any
+    // diagnostic).
+    let types = super::typecheck::fn_body_types(
+        inner,
+        &hir,
+        &resolved.bodies[body_idx],
+        fn_id,
+        tables,
+        &f.src,
+        scope,
+        interner,
+    );
+    let floor = ck_lower::lower_body(&hir, &types);
     let cx = DiscoveryCx {
         tree: &f.tree,
         src: &f.src,
         scope,
         resolved,
         intrinsics: &analysis.intrinsics,
-        signatures,
+        tables,
     };
     let user_fns = collect_user_fns(&floor, &cx, interner)?;
     // E2 / P2.6: the effects this test names as parameters. Each effect's bundled

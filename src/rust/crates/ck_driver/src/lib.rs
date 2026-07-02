@@ -290,8 +290,20 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
 /// reconcile invariant (`stdlib.md` §9.4/§9.5); an unbounded calculated size is
 /// printed AS unbounded. A sizing failure is reported as a note, not a hard error:
 /// the program already ran, so `--mem` never turns a successful run into a failure.
+///
+/// Both roots are canonicalized first, mirroring `run::run_project`: the loader
+/// stores canonical file paths and the sizing query filters app-owned files by
+/// `starts_with(app_root)`, so a relative argv path would honestly-but-uselessly
+/// find no actor to size.
 fn print_mem_report(app_root: &Path, stdlib_root: &Path, measured: Option<u64>) {
-    match compile::actor_arena_size(app_root, stdlib_root) {
+    let (Ok(app_root), Ok(stdlib_root)) = (
+        std::fs::canonicalize(app_root),
+        std::fs::canonicalize(stdlib_root),
+    ) else {
+        eprintln!("ckc: --mem: could not resolve the app or stdlib path to size");
+        return;
+    };
+    match compile::actor_arena_size(&app_root, &stdlib_root) {
         Ok(size) => progress::arena_report(&size, measured),
         Err(error) => eprintln!("ckc: --mem: could not size the entry actor: {error}"),
     }

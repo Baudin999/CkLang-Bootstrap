@@ -31,21 +31,24 @@
 //! counted separately, on the call chain). Register-passed scalars never hit the
 //! arena, so they are not a frame allocation.
 //!
-//! # Honesty when the type is absent
+//! # Honesty when the type is absent (or `Unknown`)
 //!
 //! The size of an allocation is its value's [`Ty`], read from the body's type
-//! side-table ([`Body::type_of`]). The **run path lowers with an empty
-//! `TypeckResults`** (`ck_driver`'s actor-emit path), so on real programs that
-//! side-table is empty and an allocation carries no type. Per the slice's honesty
-//! rule such an allocation is **never** guessed a number: it is reported as an
-//! [`UnboundedReason::UntypedAllocation`] — the conservative direction (an
-//! unprovable allocation is surfaced as unbounded, not silently assumed to fit).
-//! With a populated side-table (the typed pipeline, and every unit test here) the
-//! exact byte size is computed.
+//! side-table ([`Body::type_of`]). The run / test / actor paths lower with the
+//! **real** per-body `TypeckResults` (LC1); the one surface still lowered
+//! untyped is a mock op / seed / state-initializer body (unchecked by the A1
+//! pass — `ck_driver::compile::mock`). Per the slice's honesty rule an
+//! allocation with no usable type is **never** guessed a number: both a
+//! **missing** side-table entry and a recorded fail-soft [`Ty::Unknown`] are
+//! reported as an [`UnboundedReason::UntypedAllocation`] — the conservative
+//! direction (an unprovable allocation is surfaced as unbounded, not silently
+//! assumed to fit). Treating recorded-`Unknown` as "known, not a `String`"
+//! would silently under-count the arena. With a real recorded type the exact
+//! byte size is computed.
 //!
 //! A `+` whose result type is a **known non-`String`** scalar (an `Int` add) is
-//! *not* an allocation and contributes nothing. A `+` with **no** recorded type
-//! is treated as a candidate allocation (untyped) — in an actor/user-fn body
+//! *not* an allocation and contributes nothing. A `+` with no usable type is
+//! treated as a candidate allocation (untyped) — in an actor/user-fn body
 //! feeding an effect op, the only `+` codegen lowers in that position is a
 //! `String` concat, so surfacing an untyped `+` as unbounded is both honest and
 //! safe (over-reporting, never under-reporting, the arena bound).
@@ -99,28 +102,32 @@ fn alloc_size_of(
 }
 
 /// Size a record / list allocation from its recorded value type: exact
-/// [`type_size`] when the type is present, else an honest untyped-allocation
-/// component (the run path's empty type side-table).
+/// [`type_size`] when a real type is present, else an honest untyped-allocation
+/// component — for a missing entry (an untyped-lowered body) **and** for a
+/// recorded fail-soft [`Ty::Unknown`] alike (see module docs).
 fn typed_alloc(body: &Body, id: ExprId, layout: &impl TypeLayout, kind: &str) -> TypeSize {
     match body.type_of(id) {
+        Some(Ty::Unknown) | None => {
+            TypeSize::unbounded_component(kind, kind, UnboundedReason::UntypedAllocation)
+        }
         Some(ty) => type_size(ty, layout),
-        None => TypeSize::unbounded_component(kind, kind, UnboundedReason::UntypedAllocation),
     }
 }
 
 /// Size a `+` node as an allocation *iff* it concatenates `String`s. A
 /// `String`-typed `+` allocates a `String` (16-byte handle + unbounded content);
-/// a known non-`String` `+` (an `Int` add) allocates nothing (`None`); an untyped
-/// `+` is a candidate allocation reported unbounded (honest — see module docs).
+/// a known non-`String` `+` (an `Int` add) allocates nothing (`None`); a `+`
+/// with no usable type — no entry, or a recorded fail-soft [`Ty::Unknown`] — is
+/// a candidate allocation reported unbounded (honest — see module docs).
 fn concat_alloc(body: &Body, id: ExprId, layout: &impl TypeLayout) -> Option<TypeSize> {
     match body.type_of(id) {
         Some(ty @ (Ty::String | Ty::EmptyString)) => Some(type_size(ty, layout)),
-        Some(_) => None,
-        None => Some(TypeSize::unbounded_component(
+        Some(Ty::Unknown) | None => Some(TypeSize::unbounded_component(
             "concat",
             "String",
             UnboundedReason::UntypedAllocation,
         )),
+        Some(_) => None,
     }
 }
 

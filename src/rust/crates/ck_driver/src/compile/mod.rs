@@ -34,7 +34,7 @@ use crate::dispatch::build_op_dispatch;
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
-    TraitMethodTable, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
+    TraitMethodTable, build_coherence_table, build_field_types, build_payload_types,
     build_trait_methods, check_field_rules, check_fn_body, lift_signatures,
 };
 
@@ -44,7 +44,7 @@ mod mem;
 mod mock;
 mod recursion;
 mod test_compile;
-mod typecheck;
+pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_targets, build_variant_tags};
 
@@ -78,13 +78,15 @@ impl std::error::Error for CompileError {}
 pub use crate::link::LinkMode;
 
 /// The project-global type-check tables `check_fn_body` consults, owned together
-/// so they outlive the per-fn borrow of the interner.
-struct Tables {
-    signatures: SignatureTable,
-    coherence: ProjectCoherenceTable,
-    trait_methods: TraitMethodTable,
-    field_types: FieldTypeTable,
-    payload_types: PayloadTypeTable,
+/// so they outlive the per-fn borrow of the interner. `pub(crate)` (LC1): the
+/// lowering sites outside this module (`crate::user_fns`) re-run the body checker
+/// against these tables to obtain the per-body `TypeckResults` they lower with.
+pub(crate) struct Tables {
+    pub(crate) signatures: SignatureTable,
+    pub(crate) coherence: ProjectCoherenceTable,
+    pub(crate) trait_methods: TraitMethodTable,
+    pub(crate) field_types: FieldTypeTable,
+    pub(crate) payload_types: PayloadTypeTable,
 }
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
@@ -148,7 +150,8 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
     // `fn main`, but its `spawn` body now runs as the actor's behavior between
     // spawn and despawn. A `fn main` file keeps the F1/F2 literal path.
     if let Some(actor) = first_actor_decl(&parse_out.tree) {
-        return emit_single_file_actor(actor, &resolved, &src, &mut interner);
+        let scope = module_scope(&linked, module);
+        return emit_single_file_actor(actor, &resolved, &src, &mut interner, (&tables, scope));
     }
     emit_main(
         &parse_out.tree,
@@ -272,7 +275,7 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
-    typecheck::typecheck_app_closure(
+    let tables = typecheck::typecheck_app_closure(
         loaded,
         app_root,
         &analysis.linked,
@@ -312,22 +315,13 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
             &mut interner,
         );
         let spawn_body = actor.spawn_slots().next().and_then(|s| s.body());
-        let signatures = lift_signatures(
-            std::iter::once(ParsedModule {
-                tree: &f.tree,
-                src: &f.src,
-                module: module_id,
-            }),
-            &analysis.linked.modules,
-            &mut interner,
-        );
         let cx = DiscoveryCx {
             tree: &f.tree,
             src: &f.src,
             scope,
             resolved: &resolved,
             intrinsics: &analysis.intrinsics,
-            signatures: &signatures,
+            tables: &tables,
         };
         return emit_actor_entry(
             &name,
@@ -340,6 +334,7 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
             &mut interner,
             Some(&cx),
             analysis.asserts,
+            (&tables, scope),
         );
     }
     Err(CompileError::NoMain(format!(
@@ -352,10 +347,12 @@ fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, Co
 /// (run between spawn and despawn), or a trivial null behavior for an empty /
 /// absent `spawn`. `resolved` carries the span-keyed resolved slot bodies;
 /// `intrinsics` / `providers` resolve the body's calls the same way the `fn main`
-/// path does. An empty `spawn {}` lowers to an empty block and stays the order-5a
-/// trivial (null-pointer) behavior, so the empty-body actor fixtures keep their
-/// exact three-event lifecycle with nothing printed.
-#[allow(clippy::too_many_arguments)] // the actor-entry inputs are irreducible: name, body, resolutions, the two DI maps, the env config, source, interner, and the S1 discovery context.
+/// path does. `typing` is the project-global type tables + the entry module's
+/// scope: the spawn body's `TypeckResults` are re-checked against them so the
+/// Floor IR lowers **typed** (LC1). An empty `spawn {}` lowers to an empty block
+/// and stays the order-5a trivial (null-pointer) behavior, so the empty-body
+/// actor fixtures keep their exact three-event lifecycle with nothing printed.
+#[allow(clippy::too_many_arguments)] // the actor-entry inputs are irreducible: name, body, resolutions, the two DI maps, the env config, source, interner, the S1 discovery context, and the LC1 typing pair.
 fn emit_actor_entry(
     name: &str,
     spawn_body: Option<&SyntaxNode>,
@@ -367,14 +364,18 @@ fn emit_actor_entry(
     interner: &mut Interner,
     discovery: Option<&DiscoveryCx<'_, '_>>,
     asserts: AssertOps,
+    typing: (&Tables, &ck_hir::ModuleScope),
 ) -> Result<Vec<u8>, CompileError> {
+    let (tables, scope) = typing;
     let lowered =
         spawn_body.and_then(|node| resolved.slot_bodies.get(&node.span).map(|rb| (node, rb)));
     let Some((body_node, resolved_body)) = lowered else {
         return emit_trivial_actor(name);
     };
     let hir = lower_body(body_node, resolved_body, src, interner);
-    let floor = ck_lower::lower_body(&hir, &TypeckResults::default());
+    let types =
+        typecheck::slot_body_types(&hir, body_node, resolved_body, tables, src, scope, interner);
+    let floor = ck_lower::lower_body(&hir, &types);
     if is_empty_block(&floor) {
         return emit_trivial_actor(name);
     }
@@ -457,6 +458,7 @@ fn emit_single_file_actor(
     resolved: &ResolvedModule,
     src: &str,
     interner: &mut Interner,
+    typing: (&Tables, &ck_hir::ModuleScope),
 ) -> Result<Vec<u8>, CompileError> {
     let name = actor
         .name()
@@ -476,6 +478,7 @@ fn emit_single_file_actor(
         interner,
         None,
         AssertOps::default(),
+        typing,
     )
 }
 
@@ -510,7 +513,7 @@ fn emit_app_fn_main(
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
-    typecheck::typecheck_app_closure(
+    let tables = typecheck::typecheck_app_closure(
         loaded,
         app_root,
         &analysis.linked,
@@ -527,7 +530,7 @@ fn emit_app_fn_main(
         .find(|f| f.path.starts_with(app_root) && find_fn_main(&f.tree, &f.src).is_some());
     if let Some(f) = entry
         && let Some(emitted) =
-            fn_main::try_emit_fn_main(f, loaded, &analysis, &env_config, &mut interner)?
+            fn_main::try_emit_fn_main(f, loaded, &analysis, &env_config, &tables, &mut interner)?
     {
         return Ok(emitted);
     }
@@ -589,6 +592,16 @@ fn first_app_actor(loaded: &LoadedProject, app_root: &Path) -> Option<String> {
         .module_files()
         .filter(|f| f.path.starts_with(app_root))
         .find_map(|f| first_actor_name(&f.tree, &f.src))
+}
+
+/// The merged scope of a linked module. Every module the linker admitted has
+/// one — a missing scope is a linker-invariant break, not a user error (the
+/// same invariant [`resolve_one`] and [`emit_main`] rely on).
+fn module_scope(linked: &LinkedProject, module: ModuleId) -> &ck_hir::ModuleScope {
+    linked
+        .modules
+        .scope(module)
+        .expect("linked module has a scope")
 }
 
 /// Resolve the single module's bodies against its merged scope.

@@ -136,6 +136,80 @@ pub fn check_fn_body(
     cx.results
 }
 
+/// The synthesized result of a binary operator (LC1's minimal, synthesis-only
+/// slice of operator typing): `+` over two `String`s is a `String` (the concat
+/// allocation the arena analysis sizes — an empty-string operand still
+/// concatenates to a `String` value), `+` over two `Int`-family operands is
+/// that operand type. Every other operator / operand shape is `Ty::Unknown`
+/// (fail-soft): full operator typing is trait-dispatched TY4 work
+/// (operators → declared traits), not synthesized here.
+fn add_result(op: ck_hir::BinOp, lhs: &Ty, rhs: &Ty) -> Ty {
+    if op != ck_hir::BinOp::Add {
+        return Ty::Unknown;
+    }
+    match (lhs, rhs) {
+        (Ty::String | Ty::EmptyString, Ty::String | Ty::EmptyString) => Ty::String,
+        (Ty::Primitive(l @ (crate::Primitive::Int | crate::Primitive::I64)), Ty::Primitive(r))
+            if l == r =>
+        {
+            Ty::Primitive(*l)
+        }
+        _ => Ty::Unknown,
+    }
+}
+
+/// Type-check a **non-`fn` slot body** — an actor's `spawn` slot (the
+/// TY2-actor-extension entry, LC1). A slot is not a `fn`: it has no parameters,
+/// no generic binders, and no lifted [`FnSignature`], so this is the mechanical
+/// no-`FnDecl` form of [`check_fn_body`] — the same [`Walker`] with an empty
+/// caller context, synthesizing the body root so the side-table is total.
+///
+/// Because no signature exists, the walker's return surface is [`Ty::Unknown`]
+/// (`assignable` absorbs it): the slot's declared `-> Ret` boundary is **not**
+/// asserted here — lifting a slot signature is a later `ck_types` slice. Every
+/// in-body diagnostic (call arity/type, field access, match) fires exactly as
+/// in a `fn` body.
+#[allow(clippy::too_many_arguments)]
+// Reason: mirrors `check_fn_body`'s irreducible input set minus the decl /
+// signature a slot does not have — the resolver output, the five project
+// tables, the source, scope, interner, and the diagnostic sink.
+pub fn check_slot_body(
+    body: &Body,
+    body_cst: Option<&SyntaxNode>,
+    resolved: &ResolvedBody,
+    signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
+    field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut ck_hir::Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> TypeckResults {
+    let root_span = body.expr(body.root()).span;
+    let mut cx = Walker::new(
+        body,
+        body_cst,
+        resolved,
+        signatures,
+        coherence,
+        trait_methods,
+        field_types,
+        payload_types,
+        scope,
+        &[],
+        &[],
+        Ty::Unknown,
+        root_span,
+        src,
+        interner,
+        diagnostics,
+    );
+    cx.synth(body.root());
+    cx.results
+}
+
 /// Call-site context threaded through the TY3 generic-call helpers. Bundles
 /// the spans the diagnostic builders need so the helper signatures stay
 /// under the R4 argument-count cap without losing any of the source links
@@ -334,16 +408,7 @@ impl Walker<'_> {
             ExprKind::Lit(lit) => self.synth_lit_at(*lit, expr.span),
             ExprKind::Ref(res) => self.synth_ref_at(*res, id),
             ExprKind::Call { callee, args } => self.synth_call(*callee, args, expr.span),
-            ExprKind::BinaryOp { lhs, rhs, .. } => {
-                // TY2 records totality only; operator typing (numeric vs
-                // comparison vs trait-dispatched) is TY3/TY4 work
-                // (`docs/impl/type-system/TY4-constraints-and-coherence.md`).
-                // Synth the operands so the side-table stays total, then leave
-                // the result `Unknown` for the later slices to fill in.
-                self.synth(*lhs);
-                self.synth(*rhs);
-                Ty::Unknown
-            }
+            &ExprKind::BinaryOp { op, lhs, rhs } => self.synth_binary(op, lhs, rhs),
             ExprKind::UnaryOp { operand, .. } => {
                 self.synth(*operand);
                 Ty::Unknown
@@ -405,6 +470,19 @@ impl Walker<'_> {
             }
             ExprKind::Unsupported => Ty::Unknown,
         }
+    }
+
+    /// Synthesize a binary operator. TY2 records totality; full operator
+    /// typing (numeric vs comparison vs trait-dispatched) is TY3/TY4 work
+    /// (`docs/impl/type-system/TY4-constraints-and-coherence.md`). LC1 adds
+    /// the one **synthesis-only** result the typed run path needs — see
+    /// [`add_result`]. The arm itself emits no diagnostic; a declared boundary
+    /// that previously absorbed the `Unknown` now checks the real result — an
+    /// honest tightening, not a new rule.
+    fn synth_binary(&mut self, op: ck_hir::BinOp, lhs: ExprId, rhs: ExprId) -> Ty {
+        let l = self.synth(lhs);
+        let r = self.synth(rhs);
+        add_result(op, &l, &r)
     }
 
     /// Synthesize a value-position reference. `ref_id` is the `Ref` node's

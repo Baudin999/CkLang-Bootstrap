@@ -20,31 +20,39 @@
 //! 2. **Per-fn bodies.** [`check_app_fn_bodies`] type-checks every **app-owned**
 //!    `fn` body (and, on the test path, every `test fn` body) via
 //!    [`check_fn_body`], keyed by `FnId` through `bodies_by_fn` — never a
-//!    positional cursor, so an actor slot body (which `ck_types` does not yet
-//!    pair, and which has no [`FnDecl`] to hand `check_fn_body`) never desyncs
-//!    the walk. The actor's `spawn` slot body itself is not checked here: it is
-//!    not a `fn`, and a public entry point for a non-`fn` slot is a later
-//!    `ck_types` slice (TY2-actor-extension); its transitive `fn` callees *are*
-//!    checked, which is where a run-path type error lands.
+//!    positional cursor, so an actor slot body never desyncs the walk. The
+//!    actor's `spawn` slot body is checked too (LC1, closing the
+//!    TY2-actor-extension sliver): it is not a `fn` (no [`FnDecl`], no lifted
+//!    signature), so it goes through [`ck_types::check_slot_body`], keyed by
+//!    the body node's span through `slot_bodies`.
 //!
 //! Only diagnostics whose span falls in an **app-owned** file are surfaced: the
 //! injected stdlib reconciles against its own `trap.md` (mirroring
 //! [`crate::load::closure_load`]), so a stdlib-internal table gap is not the
 //! app's error. Any surviving diagnostic returns as [`CompileError::FrontEnd`]
 //! before a single object byte is emitted.
+//!
+//! **LC1 — the lowering sites read the same results.** This pass used to gate
+//! and *discard* the per-body `TypeckResults`; the Floor IR then lowered with
+//! `TypeckResults::default()`. [`typecheck_app_closure`] now returns the
+//! project-global [`Tables`], and the lowering-site helpers below
+//! ([`fn_body_types`] / [`slot_body_types`]) re-run the body checker against
+//! them for the **exact HIR body being lowered** — so the Floor IR's per-node
+//! type side-table is real on the run / test / actor / mem paths.
 
 use std::path::Path;
 
 use ck_diag::{Diagnostic, render as render_diag};
-use ck_hir::{Interner, ItemRef, ModuleId};
+use ck_hir::{FnId, Interner, ItemRef, ModuleId};
 use ck_load::LoadedProject;
 use ck_resolve::{
-    LinkedProject, ProjectEffectTable, ProjectModuleTable, lower_body, resolve_module_bodies,
+    LinkedProject, ProjectEffectTable, ProjectModuleTable, ResolvedBody, lower_body,
+    resolve_module_bodies,
 };
-use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
+use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
-    ParsedModule, build_coherence_table, build_field_types, build_payload_types,
-    build_trait_methods, check_field_rules, check_fn_body, lift_signatures,
+    ParsedModule, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
+    build_trait_methods, check_field_rules, check_fn_body, check_slot_body, lift_signatures,
 };
 
 use super::{CompileError, Tables};
@@ -62,8 +70,10 @@ pub(super) enum Surface {
 
 /// Type-check the app-owned surface of the loaded closure with the same cascade
 /// [`super::compile_main_object`] runs single-file, but project-global. Returns
-/// `Ok(())` on a clean surface; [`CompileError::FrontEnd`] carrying the rendered
-/// diagnostics if any app-owned type / effect / coherence / field error fires.
+/// the project-global [`Tables`] on a clean surface (the lowering sites re-check
+/// each body against them to obtain its `TypeckResults`, LC1);
+/// [`CompileError::FrontEnd`] carrying the rendered diagnostics if any app-owned
+/// type / effect / coherence / field error fires.
 ///
 /// # Errors
 /// [`CompileError::FrontEnd`] if any app-owned module raises a type-stage
@@ -75,7 +85,7 @@ pub(super) fn typecheck_app_closure(
     effects: &ProjectEffectTable,
     surface: Surface,
     interner: &mut Interner,
-) -> Result<(), CompileError> {
+) -> Result<Tables, CompileError> {
     let pages = closure_type_pages(loaded, linked, interner);
     let mut diags: Vec<Diagnostic> = Vec::new();
     let tables = build_closure_tables(&pages, &linked.modules, interner, &mut diags);
@@ -91,9 +101,24 @@ pub(super) fn typecheck_app_closure(
             .is_some_and(|p| p.starts_with(app_root))
     });
     if diags.is_empty() {
-        return Ok(());
+        return Ok(tables);
     }
     Err(CompileError::FrontEnd(render_app_diags(loaded, &diags)))
+}
+
+/// Build the project-global [`Tables`] over the loaded closure **without**
+/// gating (LC1, the `--mem` sizing query): the table-builder diagnostics are
+/// discarded because the query only runs after `ckc run`'s own
+/// [`typecheck_app_closure`] gate has already surfaced them — the sizing pass is
+/// a pure read, never a second reporting surface.
+pub(super) fn closure_tables(
+    loaded: &LoadedProject,
+    linked: &LinkedProject,
+    interner: &mut Interner,
+) -> Tables {
+    let pages = closure_type_pages(loaded, linked, interner);
+    let mut discarded: Vec<Diagnostic> = Vec::new();
+    build_closure_tables(&pages, &linked.modules, interner, &mut discarded)
 }
 
 /// One `(tree, src, module)` page per closure module file, resolved to its
@@ -184,12 +209,131 @@ fn check_app_fn_bodies(
         let resolved =
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
         for node in child_nodes(&f.tree) {
+            if let Some(DeclHead::Actor(actor)) = DeclHead::from_node(node) {
+                check_spawn_slot_bodies(actor, &f.src, scope, &resolved, tables, interner, diags);
+                continue;
+            }
             let Some(fn_decl) = fn_to_check(node, surface) else {
                 continue;
             };
             check_one_body(fn_decl, &f.src, scope, &resolved, tables, interner, diags);
         }
     }
+}
+
+/// Type-check each `spawn` slot body of an app-owned actor (LC1 — the
+/// TY2-actor-extension sliver closed). A slot body is keyed by its block node's
+/// span through `slot_bodies`; a slot the resolver never paired (malformed,
+/// already diagnosed upstream) is skipped. A slot has no `FnDecl` and no lifted
+/// signature, so it goes through [`check_slot_body`]: every in-body diagnostic
+/// fires as in a `fn` body, but the slot's declared `-> Ret` boundary is not
+/// asserted (lifting slot signatures is a later `ck_types` slice).
+fn check_spawn_slot_bodies(
+    actor: ActorDecl<'_>,
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    resolved: &ck_resolve::ResolvedModule,
+    tables: &Tables,
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for slot in actor.spawn_slots() {
+        let Some(body_node) = slot.body() else {
+            continue;
+        };
+        let Some(resolved_body) = resolved.slot_bodies.get(&body_node.span) else {
+            continue;
+        };
+        let hir = lower_body(body_node, resolved_body, src, interner);
+        check_slot_body(
+            &hir,
+            Some(body_node),
+            resolved_body,
+            &tables.signatures,
+            &tables.coherence,
+            &tables.trait_methods,
+            &tables.field_types,
+            &tables.payload_types,
+            src,
+            scope,
+            interner,
+            diags,
+        );
+    }
+}
+
+/// The per-body `TypeckResults` for the **exact HIR `fn` body a lowering site is
+/// about to lower** (LC1), re-checked against the project-global [`Tables`].
+///
+/// The diagnostics of this re-check are discarded deliberately: an app-owned
+/// body was already gated by [`typecheck_app_closure`] (the same walk over the
+/// same body — this can only repeat what was surfaced), and a stdlib body's
+/// diagnostics reconcile against the stdlib's own `trap.md` (mirroring
+/// [`crate::load::closure_load`]) — never the app's error. A fn with no lifted
+/// signature (already diagnosed upstream) yields empty results: the Floor IR
+/// side-table then stays honestly absent for that body — downstream reads report
+/// "untyped", never a guess.
+#[allow(clippy::too_many_arguments)] // mirrors `check_fn_body`'s irreducible input set: the decl, its HIR + resolver output, the fn id, the project tables, source, scope, and the interner.
+pub(crate) fn fn_body_types(
+    fn_decl: FnDecl<'_>,
+    hir: &ck_hir::Body,
+    resolved_body: &ResolvedBody,
+    fn_id: FnId,
+    tables: &Tables,
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut Interner,
+) -> TypeckResults {
+    let Some(signature) = tables.signatures.fn_signature(fn_id).cloned() else {
+        return TypeckResults::default();
+    };
+    let mut discarded: Vec<Diagnostic> = Vec::new();
+    check_fn_body(
+        fn_decl,
+        hir,
+        resolved_body,
+        &signature,
+        &tables.signatures,
+        &tables.coherence,
+        &tables.trait_methods,
+        &tables.field_types,
+        &tables.payload_types,
+        src,
+        scope,
+        interner,
+        &mut discarded,
+    )
+}
+
+/// The per-body `TypeckResults` for the **exact HIR slot body a lowering site is
+/// about to lower** (LC1) — the actor `spawn`-slot twin of [`fn_body_types`],
+/// through [`check_slot_body`]. Diagnostics are discarded for the same reason:
+/// [`typecheck_app_closure`] already ran this exact walk over the app-owned slot
+/// and surfaced them.
+pub(crate) fn slot_body_types(
+    hir: &ck_hir::Body,
+    body_cst: &SyntaxNode,
+    resolved_body: &ResolvedBody,
+    tables: &Tables,
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut Interner,
+) -> TypeckResults {
+    let mut discarded: Vec<Diagnostic> = Vec::new();
+    check_slot_body(
+        hir,
+        Some(body_cst),
+        resolved_body,
+        &tables.signatures,
+        &tables.coherence,
+        &tables.trait_methods,
+        &tables.field_types,
+        &tables.payload_types,
+        src,
+        scope,
+        interner,
+        &mut discarded,
+    )
 }
 
 /// The [`FnDecl`] a top-level declaration contributes to the checked surface: an

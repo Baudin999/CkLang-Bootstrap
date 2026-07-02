@@ -10,10 +10,10 @@
 //!   no user-fn callees, so the actor is **fully bounded, 0 arena bytes**. A
 //!   literal is not an allocation — the honest answer is "nothing to size".
 //! - **greeter** — `spawn { greet("world") }` where `greet` logs `"Hi, " + name`:
-//!   the `String` concatenation is an arena allocation whose value type is absent
-//!   on the run path, so the actor's bounded part is 0 **and** it carries an
-//!   unbounded component (the honest "this uses a bare `String`" result), tagged
-//!   under the `stack` region.
+//!   the `String` concatenation is an arena allocation the **typed** run path
+//!   (LC1) sizes from its real type — the bounded 16-byte `(ptr, len)` handle in
+//!   `greet`'s frame — **plus** an unbounded `StringContent` component (the
+//!   honest "this uses a bare `String`" result), tagged under the `stack` region.
 
 use std::path::PathBuf;
 
@@ -60,8 +60,9 @@ fn hello_world_is_fully_bounded_zero_bytes() {
 #[test]
 fn greeter_reports_its_bare_string_concat_as_unbounded() {
     // greeter's reachable `greet` body concatenates a `String` — an arena
-    // allocation with no computed type on the run path. The honest result: a
-    // bounded part of 0 plus an unbounded component (never a fabricated number).
+    // allocation the typed run path (LC1) sizes from its real `String` type.
+    // The honest result: the bounded 16-byte handle plus an unbounded
+    // `StringContent` component (never a fabricated content size).
     let arena = actor_arena_size(&corpus("greeter"), &stdlib())
         .expect("greeter actor sizes without a front-end error");
     assert!(
@@ -70,8 +71,12 @@ fn greeter_reports_its_bare_string_concat_as_unbounded() {
     );
     assert_eq!(
         arena.bounded_bytes(),
-        0,
-        "no state, no bounded stack allocation, no mailbox — only the unbounded concat"
+        16,
+        "the concat's `(ptr, len)` String handle is the one bounded stack allocation"
+    );
+    assert_eq!(
+        arena.call_stack.frame_bytes, 16,
+        "the handle sits in `greet`'s frame on the call-stack region"
     );
     // The unbounded component lives on the call stack (inside `greet`'s frame),
     // so its region-tagged path starts with `stack`.
@@ -80,14 +85,23 @@ fn greeter_reports_its_bare_string_concat_as_unbounded() {
         "the unbounded concat is on the call stack: {:?}",
         arena.unbounded
     );
-    // On the run path the concat has no computed type, so it is the honest
-    // untyped-allocation reason (not a guessed size).
+    // The concat HAS a computed type now (LC1), so the reason is the
+    // type-derived `StringContent` — and the pre-LC1 `UntypedAllocation`
+    // fallback must NOT appear (the LC1 gate).
     assert!(
         arena
             .unbounded
             .iter()
-            .any(|c| c.reason == UnboundedReason::UntypedAllocation),
-        "the concat is reported as an untyped allocation: {:?}",
+            .any(|c| c.reason == UnboundedReason::StringContent),
+        "the concat's content is reported as bare String content: {:?}",
+        arena.unbounded
+    );
+    assert!(
+        arena
+            .unbounded
+            .iter()
+            .all(|c| c.reason != UnboundedReason::UntypedAllocation),
+        "a typed corpus app reports no UntypedAllocation: {:?}",
         arena.unbounded
     );
 }

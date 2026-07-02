@@ -13,18 +13,19 @@
 use std::collections::HashMap;
 
 use ck_codegen::{MatchArmTags, MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
-use ck_hir::{FnId, Interner, ItemRef, ModuleId, ModuleScope, TypeId};
+use ck_hir::{FnId, Interner, ItemRef, ModuleScope, TypeId};
 use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::floor_ir::{self, ArmPattern, ExprKind};
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
-use ck_types::{ParsedModule, Primitive, Ty, TypeckResults, lift_signatures};
+use ck_types::{Primitive, Ty};
 
 use crate::config::EnvConfig;
 use crate::link::LinkMode;
 use crate::user_fns::LoweredUserFn;
 
 use super::{
-    ClosureAnalysis, CompileError, build_variant_tags, find_fn_main, resolve_dispatch, user_fn_refs,
+    ClosureAnalysis, CompileError, Tables, build_variant_tags, find_fn_main, resolve_dispatch,
+    typecheck, user_fn_refs,
 };
 
 /// Try to emit `f`'s `fn main` (if it declares one) as the run entry. `Ok(None)`
@@ -41,9 +42,10 @@ pub(super) fn try_emit_fn_main<'a>(
     loaded: &'a LoadedProject,
     analysis: &'a ClosureAnalysis,
     config: &EnvConfig,
+    tables: &Tables,
     interner: &mut Interner,
 ) -> Result<Option<(Vec<u8>, LinkMode)>, CompileError> {
-    let Some((module_id, scope, resolved, floor)) = resolve_fn_main(f, analysis, interner)? else {
+    let Some((scope, resolved, floor)) = resolve_fn_main(f, analysis, tables, interner)? else {
         return Ok(None);
     };
 
@@ -52,11 +54,10 @@ pub(super) fn try_emit_fn_main<'a>(
     // op (`Log::info`) to its provider `fn` (`StdoutLog::info`).
     let main_user_fns = crate::user_fns::discover_main_user_fns(
         f,
-        module_id,
         scope,
         &resolved,
-        &analysis.linked,
         &analysis.intrinsics,
+        tables,
         &floor,
         interner,
     )?;
@@ -74,14 +75,14 @@ pub(super) fn try_emit_fn_main<'a>(
     // body `Sys::write(1, msg)`) as a user fn — cross-module, over the syscall
     // leaf. Empty on the libc/`stdlib_old` path (its providers are still
     // `= intrinsic`, routed straight to their `ck_rt` symbol).
-    let provider_fns = lower_dispatched_providers(&dispatch, loaded, analysis, interner);
+    let provider_fns = lower_dispatched_providers(&dispatch, loaded, analysis, tables, interner);
 
     let mut all_user_fns = user_fn_refs(&main_user_fns);
     all_user_fns.extend(user_fn_refs(&provider_fns));
     let variants = build_variant_tags(interner);
 
     // FS4: whether `main` returns an `Int` (its body value becomes the exit code).
-    let main_returns_int = main_returns_int(f, scope, module_id, &analysis.linked, interner);
+    let main_returns_int = main_returns_int(scope, tables, interner);
 
     // FS4: settle each `Memory::{load,store,handle_at,size_of}::<T>` call's `T`
     // (the turbofish) into the codegen width map — over `main`'s body and every
@@ -158,28 +159,15 @@ fn build_match_arm_tags(
 
 /// Whether `main` is declared `-> Int` (FS4): its body's computed value becomes
 /// the process exit code, so a `-> Int` `fn main` emits its body as a value and
-/// returns it rather than exiting `0`.
-fn main_returns_int(
-    f: &LoadedFile,
-    scope: &ModuleScope,
-    module_id: ModuleId,
-    linked: &ck_resolve::LinkedProject,
-    interner: &mut Interner,
-) -> bool {
-    let signatures = lift_signatures(
-        std::iter::once(ParsedModule {
-            tree: &f.tree,
-            src: &f.src,
-            module: module_id,
-        }),
-        &linked.modules,
-        interner,
-    );
+/// returns it rather than exiting `0`. Read off the project-global signature
+/// table (LC1 — no per-module re-lift).
+fn main_returns_int(scope: &ModuleScope, tables: &Tables, interner: &mut Interner) -> bool {
     let main_sym = interner.intern("main");
     let Some(ItemRef::Fn(fn_id)) = scope.lookup(main_sym).map(|e| e.item) else {
         return false;
     };
-    signatures
+    tables
+        .signatures
         .fn_signature(fn_id)
         .is_some_and(|s| matches!(s.ret, Ty::Primitive(Primitive::Int | Primitive::I64)))
 }
@@ -233,14 +221,15 @@ fn scalar_kind_of(ty: &Ty) -> Option<ScalarKind> {
 
 /// Locate `f`'s `fn main` and resolve its body to Floor IR. `Ok(None)` if `f`
 /// declares no `fn main` (or its module / scope / `main` binding is absent); `Err`
-/// for an un-bodied or un-resolved `main`. Returns the module id, its scope, the
-/// module's resolved bodies (owned — the caller reuses them for user-fn discovery),
-/// and the lowered `main` body.
+/// for an un-bodied or un-resolved `main`. Returns the module's scope, its
+/// resolved bodies (owned — the caller reuses them for user-fn discovery), and
+/// the lowered `main` body.
 fn resolve_fn_main<'a>(
     f: &'a LoadedFile,
     analysis: &'a ClosureAnalysis,
+    tables: &Tables,
     interner: &mut Interner,
-) -> Result<Option<(ModuleId, &'a ModuleScope, ResolvedModule, floor_ir::Body)>, CompileError> {
+) -> Result<Option<(&'a ModuleScope, ResolvedModule, floor_ir::Body)>, CompileError> {
     let Some(fn_decl) = find_fn_main(&f.tree, &f.src) else {
         return Ok(None);
     };
@@ -274,19 +263,25 @@ fn resolve_fn_main<'a>(
         .ok_or_else(|| CompileError::NoMain("ckc: `main` has no body".to_owned()))?;
     let resolved_body = &resolved.bodies[body_idx];
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
-    // Codegen reads only spans + resolutions for this slice (literal bytes,
-    // intrinsic identity), so the floor type side-table is empty here; the
-    // whole-closure type-check ran already (`typecheck_app_closure`). The binder
-    // names let a record destructure `let Point { x, y } = r` lower to
-    // field-name → local `FieldBind`s (R2c) — `ck_lower` has no interner.
-    let local_names = super::local_binder_names(resolved_body);
-    let floor = ck_lower::lower_body_with(
+    // LC1: lower with `main`'s real `TypeckResults`, re-checked against the
+    // project-global tables for this exact HIR body (the whole-closure gate
+    // already surfaced any diagnostic). The binder names let a record
+    // destructure `let Point { x, y } = r` lower to field-name → local
+    // `FieldBind`s (R2c) — `ck_lower` has no interner.
+    let types = typecheck::fn_body_types(
+        fn_decl,
         &hir,
-        &TypeckResults::default(),
-        ck_lower::ListMethods::default(),
-        &local_names,
+        resolved_body,
+        fn_id,
+        tables,
+        &f.src,
+        scope,
+        interner,
     );
-    Ok(Some((module_id, scope, resolved, floor)))
+    let local_names = super::local_binder_names(resolved_body);
+    let floor =
+        ck_lower::lower_body_with(&hir, &types, ck_lower::ListMethods::default(), &local_names);
+    Ok(Some((scope, resolved, floor)))
 }
 
 /// Choose the link mode and emit the entry object (`stdlib.md` §8): freestanding
@@ -354,6 +349,7 @@ fn lower_dispatched_providers<'a>(
     dispatch: &OpDispatch,
     loaded: &'a LoadedProject,
     analysis: &ClosureAnalysis,
+    tables: &Tables,
     interner: &mut Interner,
 ) -> Vec<LoweredUserFn<'a>> {
     let mut targets: std::collections::HashSet<FnId> = dispatch
@@ -371,6 +367,7 @@ fn lower_dispatched_providers<'a>(
                 f,
                 &targets,
                 analysis,
+                tables,
                 interner,
                 (&mut done, &mut next, &mut out),
             );
@@ -383,14 +380,18 @@ fn lower_dispatched_providers<'a>(
 }
 
 /// Lower the subset of `targets` declared in one closure module `f`: resolve the
-/// module's bodies + signatures once, then lower each target fn's body (recording
-/// it into `out`, marking it `done`, and queuing its `Item(Fn)` callees in `next`).
-/// A module holding none of the targets is a cheap early return. `acc` is
-/// `(done, next, out)` — the fixpoint's shared accumulators.
+/// module's bodies once, then lower each target fn's body **typed** (LC1 — its
+/// `TypeckResults` re-checked against the project-global `tables`; a stdlib
+/// provider body's diagnostics reconcile against the stdlib's own `trap.md`, so
+/// the re-check surfaces nothing new), recording it into `out`, marking it
+/// `done`, and queuing its `Item(Fn)` callees in `next`. A module holding none
+/// of the targets is a cheap early return. `acc` is `(done, next, out)` — the
+/// fixpoint's shared accumulators.
 fn lower_module_targets<'a>(
     f: &'a LoadedFile,
     targets: &std::collections::HashSet<FnId>,
     analysis: &ClosureAnalysis,
+    tables: &Tables,
     interner: &mut Interner,
     acc: (
         &mut std::collections::HashSet<FnId>,
@@ -425,15 +426,6 @@ fn lower_module_targets<'a>(
         &analysis.effects,
         interner,
     );
-    let signatures = lift_signatures(
-        std::iter::once(ParsedModule {
-            tree: &f.tree,
-            src: &f.src,
-            module: module_id,
-        }),
-        &analysis.linked.modules,
-        interner,
-    );
     for t in here {
         if !done.insert(t) {
             continue;
@@ -441,26 +433,65 @@ fn lower_module_targets<'a>(
         let Some(&idx) = resolved.bodies_by_fn.get(&t) else {
             continue;
         };
-        let Some(body_node) = decls.get(&t).and_then(ck_syntax::FnDecl::body) else {
+        let Some(fn_decl) = decls.get(&t).copied() else {
             continue;
         };
-        let sig = signatures.fn_signature(t);
-        let params = sig.map(|s| s.params.clone()).unwrap_or_default();
-        let ret = sig.map_or(Ty::Unit, |s| s.ret.clone());
-        let hir = lower_body(body_node, &resolved.bodies[idx], &f.src, interner);
-        let body = ck_lower::lower_body(&hir, &TypeckResults::default());
-        for c in crate::user_fns::user_callees(&body, &analysis.intrinsics) {
+        let Some(lowered) = lower_provider_fn(
+            f,
+            fn_decl,
+            t,
+            &resolved.bodies[idx],
+            tables,
+            scope,
+            interner,
+        ) else {
+            continue;
+        };
+        for c in crate::user_fns::user_callees(&lowered.body, &analysis.intrinsics) {
             if !done.contains(&c) {
                 next.insert(c);
             }
         }
-        out.push(LoweredUserFn {
-            fn_id: t,
-            body,
-            params,
-            ret,
-            src: &f.src,
-            param_base: 0,
-        });
+        out.push(lowered);
     }
+}
+
+/// Lower one dispatched provider fn's body to an owned [`LoweredUserFn`] —
+/// **typed** (LC1: its `TypeckResults` re-checked against the project-global
+/// `tables` for this exact HIR body; a stdlib body's diagnostics reconcile
+/// against the stdlib's own `trap.md`, so the re-check surfaces nothing new).
+/// `None` for a bodiless decl (already diagnosed upstream).
+fn lower_provider_fn<'a>(
+    f: &'a LoadedFile,
+    fn_decl: ck_syntax::FnDecl<'_>,
+    fn_id: FnId,
+    resolved_body: &ck_resolve::ResolvedBody,
+    tables: &Tables,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Option<LoweredUserFn<'a>> {
+    let body_node = fn_decl.body()?;
+    let sig = tables.signatures.fn_signature(fn_id);
+    let params = sig.map(|s| s.params.clone()).unwrap_or_default();
+    let ret = sig.map_or(Ty::Unit, |s| s.ret.clone());
+    let hir = lower_body(body_node, resolved_body, &f.src, interner);
+    let types = typecheck::fn_body_types(
+        fn_decl,
+        &hir,
+        resolved_body,
+        fn_id,
+        tables,
+        &f.src,
+        scope,
+        interner,
+    );
+    let body = ck_lower::lower_body(&hir, &types);
+    Some(LoweredUserFn {
+        fn_id,
+        body,
+        params,
+        ret,
+        src: &f.src,
+        param_base: 0,
+    })
 }

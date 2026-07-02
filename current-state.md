@@ -348,16 +348,24 @@ call's **return value** · non-`String`/`Int` values · `return`/`catch`/`defer`
 effect ops other than the stdout leaf.
 
 **Also true today (important):**
-- **`ckc run` / `ckc test` type-check the closure (A1).** The run and test paths
-  now run the *same* `ck_types` cascade the single-file path runs, project-global
-  over the whole closure (app + injected stdlib), **before** lowering: a
+- **`ckc run` / `ckc test` type-check the closure (A1) — and the lowering reads
+  the results (LC1, 2026-07-02).** The run and test paths run the *same*
+  `ck_types` cascade the single-file path runs, project-global over the whole
+  closure (app + injected stdlib), **before** lowering: a
   type/effect/coherence/field error in an app-owned `fn` (run path) or `fn` +
   `test fn` (test path) surfaces as a rendered `FrontEnd` diagnostic and blocks
-  the run — it is no longer a codegen "Unsupported" panic. One caveat remains: an
-  actor's `spawn`-slot body is not a `fn`, and `ck_types` has no public entry to
-  check a non-`fn` slot yet (deferred to a TY2-actor-extension slice), so a type
-  error *only* inside a spawn body (never reaching a `fn`) is still not caught;
-  its transitive `fn` callees **are** checked.
+  the run — it is no longer a codegen "Unsupported" panic. The old caveat is
+  closed: an actor's `spawn`-slot body is now checked too, through the new
+  `ck_types::check_slot_body` public entry (the TY2-actor-extension sliver — a
+  mechanical no-`FnDecl` walker over the slot body; the slot's declared `-> Ret`
+  boundary is still not asserted, since slots have no lifted signature). And the
+  results are no longer discarded: every run/test/actor/mem lowering site
+  re-checks the exact HIR body it lowers against the project-global tables and
+  hands the real `TypeckResults` to `ck_lower::lower_body{,_with}` — the Floor
+  IR type side-table is real on those paths. The one surface still lowered
+  untyped: mock op / `seed fn` / `state { }` initializer bodies (the A1 pass
+  does not check mock members — no lifted signature, outer-frame resolution),
+  documented in `compile/mock.rs`.
 - **Provider resolution:** sole-impl **and** config-based multi-provider DI (E1).
   A sole `provides Log` (`StdoutLog` in the stdlib) resolves with no config. When
   an effect has **two+** providers in the closure, the driver consults the active
@@ -508,6 +516,7 @@ sequences of string-printing effect calls.
 | _(this slice)_ | **R2c-fe** destructuring is a language primitive — front-end half. The HIR `StmtKind::Let { binder: Option<LocalId> }` became `Let { pattern: ck_hir::Pattern }` — the **same** `Pattern` a `match` arm binds (lowered through the shared `ck_resolve::lower::match_lower::lower_pattern`, now `pub(super)`). A destructuring `let` now **type-checks**: record destructure (`let Point { x, y } = p`), fixed-arity list (`let [a, b] = xs`), and rest (`let [head, ..rest] = xs`) flow each binder's type from the value's type (record field → declared field type via TY6 `record_field_id`/`field_type_of_id`; list element/rest via TY7's `bind_list_element_binders`; single-case variant payload via `match_check::process_pattern`). A `let` pattern must be **irrefutable** — the single-arm-exhaustiveness equivalence (`[pattern]` alone total over the value's type): tag-set forms drive through the new `match_check::single_arm_covers_all` (reusing the exhaustiveness core); lists take a structural arity-vs-bound / rest rule. A refutable `let` (multi-variant `data`-union pattern, or fixed-arity list whose arity ≠ the value's size bound) is the **new hard error E0731**, on the pattern's span, naming why it is refutable. `let x: T = e` (the `:T` parses as a `TypeAssert`) stays the annotated-binder form (irrefutable). New module `ck_types/src/let_pattern.rs` (+ `check_block.rs` dispatch, `diag::e0731`); the `ck_lower` HIR→Floor-IR adaptor extracts the simple-binder case (`Binder → Some`, else `None`) so R2a's simple-`let` runtime is preserved exactly and a destructuring `let` lowers to a `None` binder codegen rejects as `Unsupported` at run time — runtime destructure is **R2c-cg** (next). Gates: 8 `let_pattern` unit tests (list irrefutability) + 5 `tests/types/` goldens (`let_destructure_{record_binds,list_binds,exact_arity}`, `let_refutable_{multi_variant,list_arity}`); every runtime `*_run.rs` still green (simple `let` unchanged). |
 | _(this slice)_ | **R2c-cg** runtime destructuring — the codegen half. An irrefutable destructuring `let` now RUNS. The Floor IR `StmtKind::Let { binder: Option<LocalId> }` became `Let { binding: LetBinding }` where `LetBinding = Simple(Option<LocalId>) \| Record(Vec<FieldBind>) \| RestList(LocalId)` and `FieldBind { field_name: Symbol, local: LocalId }` (the codegen-facing reduction; the full HIR `Pattern` never crosses into Floor IR). `ck_lower::lower` reduces the HIR pattern: `Binder → Simple(Some)`, pun record `Variant{subpatterns}` → `Record` (each binder's field name = its own interned binder name, looked up in a **driver-threaded per-`LocalId` binder-name slice** — the resolver's `LocalData.name`, since `ck_lower` has no interner), pure `[..rest]` `List` → `RestList`; every other shape → `Simple(None)` (codegen `Unsupported`, never a silent mis-bind). Codegen (`codegen/binding.rs`): `Record` materializes the inline-record RHS's frame once (`record::emit_record_addr`, no new allocation) then projects each field into its binder via the **new reusable `record::project_field`** primitive (extracted from `emit_field_values`; R2d reuses it for a matched variant's payload) — offsets correct **past a wide `String` field**; `RestList` aliases the list value's buffer-pointer word. Layout comes from the RHS literal's own fields (`plan_fields` made `pub(super)`, `FieldPlan` fields exposed) — a `let`-bound / projected-record RHS (needing driver-threaded record-type layout) stays `Unsupported`. Driver threads `local_binder_names` (new `compile/mod.rs` helper) into `ck_lower::lower_body_with` (4th arg; `lower_body` passes `&[]`). Gates: `let_destructure` + `let_destructure_wide` corpus apps (freestanding `-> Int` main, **exit 42**; the wide one destructures two `Int`s past a leading `String`) via `ck_driver/tests/let_destructure_run.rs`, registered in `RUNTIME_TESTED`; 4 `ck_lower` lowering unit tests over each `LetBinding` shape. Out of frame: `match`-arm payload destructure + `when` guards (R2d, reuses `project_field`); nested / renaming / list-element field patterns (`Unsupported`); `[..rest]` read-back through `rest[i]` (needs index-on-a-local-list; a list-literal RHS also pulls in `ck_rt_alloc`, so `[..rest]` can't yet link in a freestanding main — gated by a lowering unit test + noted). |
 | _(prior slice)_ | **M-start** per-actor arena substrate (single-actor beginning of M1, landed early per owner directive; `docs/impl/memory-model/M1-arena-substrate.md`). New crate module `ck_rt::arena`: a per-actor bump arena (growable `Box<[u8]>` block-chain) installed by `ck_rt_run_actor` for the behavior's span and **reclaimed wholesale on despawn** (one drop, no per-object free). `ck_rt_alloc` retires the host `malloc` for the actor path — same C-ABI, only the backing swaps to arena-bump (codegen untouched); host `std::alloc` survives only as the `fn main` fallback. Two new closed `MetaEvent` variants — `ArenaHighWater { actor, bytes: u64 }` (measured peak) + `ArenaReclaimed { actor }` — wired through `ck_rt::wire` (tags 8/9, new `u64` field rule) and decoded host-side. Gating `#[test]` `arena_reclaim_run.rs` (real greeter: `ArenaHighWater` > 0 — observed **9 bytes** — and `ArenaReclaimed` fires; no leak across spawn/death); five lifecycle goldens updated to the 3+2 event stream + arena unit tests + wire round-trip. |
+| _(this slice)_ | **LC1** typed Floor IR on the run path (the LC-cascade precondition; canonical row = repo-root `lowering.md` §4). Every run/test/actor/mem lowering site now hands `ck_lower::lower_body{,_with}` the **real** per-body `TypeckResults` instead of `TypeckResults::default()`: `typecheck_app_closure` returns the project-global `Tables`, and new lowering-site helpers `typecheck::{fn_body_types, slot_body_types}` re-run the body checker against them for the exact HIR body being lowered (diagnostics discarded — the gate already surfaced them). Sites threaded: `compile/mod.rs` (`emit_actor_entry`, both actor paths), `fn_main.rs` (`resolve_fn_main` + dispatched-provider lowering), `test_compile.rs` (test bodies), `user_fns.rs` (transitive callees), `mem.rs` (spawn + sizing). **Spawn-slot entry:** new public `ck_types::check_slot_body` (mechanical no-`FnDecl` walker; return boundary not asserted — no lifted slot signature) — wired into the A1 gate too, closing the TY2-actor-extension sliver. **Minimal `+` synthesis** (`check.rs::add_result`): `String + String → String`, `Int + Int → Int`, all else stays `Unknown` (full operator typing = TY4 traits) — required because the checker recorded `Unknown` for every `+`, which would have made the typed gate unmeetable; paired with an `ck_lower::arena` honesty fix (recorded fail-soft `Unknown` = untyped allocation, never "known non-String"). **Maps NOT retired:** `MemTypes` stays — an effect-op call (`Memory::load::<T>`) still types `Unknown` (effect-op signatures unlifted), so the side-table cannot answer the turbofish width; `VariantTags`/`MatchArmTags` are nominal interner facts (later LC slices). **Remaining untyped sliver:** mock op / seed / state-initializer bodies (A1 doesn't check mock members; documented in `compile/mock.rs`). Gate: greeter `--mem` → `calculated 16 bytes bounded [call_stack 16]` + `stack.call.1 String (bare String content)`, **no `UntypedAllocation`**; helloWorld unchanged (`0 bytes, fully bounded`); all `*_run.rs` + corpus green (binaries behavior-identical — codegen reads no Floor types yet). |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
 reserved word `intrinsic`, meaning "this fn's body is the floor"; the lowering
@@ -608,11 +617,13 @@ target lives in a closed compiler registry, never in source). Canonical:
   wall-clock). The old single "finished execution in …" line conflated the two,
   reporting the ~27 ms round-trip as the program's runtime. The run path now also
   clears `meta.stream` before each exec so the observed span covers only that run.
-- **Run-path type-checking:** ✅ **unified (A1).** `ckc run` / `ckc test` run the
-  full `ck_types` cascade project-global over the closure before lowering; the
-  resolve-only fork is gone (§3). Residual sliver: an actor `spawn`-slot body is a
-  non-`fn` slot with no `ck_types` public entry yet (TY2-actor-extension), so only
-  its `fn` callees are body-checked — not the slot body itself.
+- **Run-path type-checking:** ✅ **unified (A1) + threaded into lowering (LC1,
+  2026-07-02).** `ckc run` / `ckc test` run the full `ck_types` cascade
+  project-global over the closure before lowering; the resolve-only fork is gone
+  (§3). The A1 residual sliver is closed: the actor `spawn`-slot body is checked
+  through the new `ck_types::check_slot_body` entry (and the same results are
+  what its lowering consumes). Remaining untyped sliver: mock op / seed /
+  state-initializer bodies (unchecked by A1 — `compile/mock.rs` documents it).
 - **Provider-fn privacy:** `ck_resolve::link` promotes **all** of a provider
   module's fns to public (works because `StdoutLog` is op-only; narrow to
   op-fns-only before providers gain private helpers).
@@ -709,12 +720,14 @@ target lives in a closed compiler registry, never in source). Canonical:
   `ck_driver::compile::actor_arena_size(app, stdlib) -> ArenaSize`
   (`assemble_arena(state, stack, mailbox)`; **FS5's `--mem` consumes this** —
   the flag itself is still FS5). **Caveats:** recursion_depth = 1 (recursion is
-  FS5.2), mailbox = 0, captures synthetic; the run path lowers with an **empty
-  `TypeckResults`**, so an allocation with no computed type is reported
-  `UntypedAllocation` (honest, never guessed) — helloWorld sizes to **0 bounded
-  bytes** (its string is a `.rodata` literal, not an allocation), greeter to
-  **bounded 0 + unbounded** (its `greet` concat). **116 combined arena tests**
-  (97 `ck_types::arena_size` + 16 `ck_lower::arena` + 3 driver real-actor).
+  FS5.2), mailbox = 0, captures synthetic. **LC1 (2026-07-02) closed the untyped
+  caveat:** the run/mem paths lower with the **real** per-body `TypeckResults`
+  (the spawn slot through `ck_types::check_slot_body`), so an allocation sizes
+  from its real type — helloWorld sizes to **0 bounded bytes** (its string is a
+  `.rodata` literal, not an allocation), greeter to **bounded 16 (the concat's
+  `String` handle) + unbounded `StringContent`**. `UntypedAllocation` (a missing
+  entry OR a recorded fail-soft `Unknown` — both honest) remains only for the
+  mock-body sliver A1 does not check.
   ✅ **`--mem` print-flag landed (FS5-mem, 2026-07-02)** — `ckc run`/`ckc test`
   `--mem` now prints, to stderr via `ck_driver::progress::arena_report`, the
   entry actor's **calculated** per-actor arena (this `actor_arena_size` query,
@@ -723,13 +736,15 @@ target lives in a closed compiler registry, never in source). Canonical:
   event). Honest by construction: an unbounded calculated size prints AS
   unbounded (component path + reason), never a fabricated number, and the report
   is **print only — NOT gated on the `calculated ≥ measured` reconcile
-  invariant** (unmeetable on today's untyped run path — `stdlib.md` §9.4/§9.5).
-  Observed: helloWorld → `calculated 0 bytes bounded (fully bounded)` / `measured
-  0 bytes`; greeter → `calculated 0 bytes bounded` + `unbounded: stack.call.1.concat
-  String (UntypedAllocation)` / `measured 9 bytes`. Gate
-  `ck_driver/tests/mem_report_run.rs` (end-to-end `ckc run greeter --mem`) + 4
-  `progress` renderer unit tests. *Still open:* FS5.2 (`fn rec<N>` recursion-depth);
-  typed run-path sizing; `send`/`Mailbox<Msg,N>` + closures becoming real; the
+  invariant** (a bare `String` still sizes unbounded until `String<N>` —
+  `stdlib.md` §9.4/§9.5). Observed (post-LC1): helloWorld → `calculated 0 bytes
+  bounded (fully bounded)` / `measured 0 bytes`; greeter → `calculated 16 bytes
+  bounded [call_stack 16]` + `unbounded: stack.call.1 String (bare String
+  content)` / `measured 9 bytes` — the typed run path's real `String` size, no
+  `UntypedAllocation`. Gate `ck_driver/tests/mem_report_run.rs` (end-to-end
+  `ckc run greeter --mem`) + 5 `progress` renderer unit tests. *Still open:*
+  FS5.2 (`fn rec<N>` recursion-depth) — typed run-path sizing landed (LC1);
+  `send`/`Mailbox<Msg,N>` + closures becoming real; the
   **two-actor / `send`** no-leak case + what crosses arena boundaries (R8 / M4);
   OOM upcall on bound-exceed (R11); giving the bare `fn main` path an arena (still
   on the host-alloc fallback); and the **`Arena.ck` half of FS5** (CkLang bump

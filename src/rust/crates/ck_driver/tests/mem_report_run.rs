@@ -9,13 +9,15 @@
 //! `ckc run <greeter> --mem` and asserts BOTH figures surface on stderr, honestly.
 //!
 //! The greeter is the load-bearing case: its `greet(name)` concatenates `"Hi, " +
-//! name`, a `String` allocation whose value type is absent on today's untyped run
-//! path — so the **calculated** size is honestly reported *unbounded*
-//! (`UntypedAllocation`), never a fabricated number, while the **measured**
-//! high-water is a real nonzero byte count. The report is a PRINT ONLY: it must
-//! surface both figures and must NOT gate on the `calculated ≥ measured` reconcile
-//! invariant (unmeetable on real corpus apps today — `stdlib.md` §9.4/§9.5). This
-//! test therefore asserts the *presence and honesty* of the report, never
+//! name`, a `String` allocation the **typed** run path (LC1) sizes from its real
+//! type — the bounded 16-byte `(ptr, len)` handle is calculated exactly, and the
+//! character content is honestly reported *unbounded* (`StringContent`, the
+//! type-derived reason), never a fabricated number and never the pre-LC1
+//! `UntypedAllocation` fallback. The **measured** high-water stays a real nonzero
+//! byte count. The report is a PRINT ONLY: it must surface both figures and must
+//! NOT gate on the `calculated ≥ measured` reconcile invariant (a bare `String`
+//! still sizes unbounded until `String<N>` — `stdlib.md` §9.4/§9.5). This test
+//! therefore asserts the *presence and honesty* of the report, never
 //! `calculated ≥ measured`.
 //!
 //! Docker is a hard requirement (the program runs inside the `ckc` container), so
@@ -31,9 +33,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use ck_driver::run::work_dir_for;
 
 /// `ckc run tests/corpus/greeter --mem` runs the greeter as before AND prints, to
-/// stderr, the calculated arena size (honestly unbounded — the bare-`String`
-/// concat) beside the measured `ArenaHighWater`, with a note that this is a print
-/// only, not a reconcile gate.
+/// stderr, the calculated arena size — the typed run path's exact bounded handle
+/// bytes plus the honest `StringContent` unbounded component — beside the
+/// measured `ArenaHighWater`, with a note that this is a print only, not a
+/// reconcile gate.
 #[test]
 fn mem_flag_prints_calculated_and_measured_arena_honestly() {
     let name = unique_name("ck-mem-report");
@@ -59,12 +62,21 @@ fn mem_flag_prints_calculated_and_measured_arena_honestly() {
         "the measured runtime high-water is printed beside it: {err}"
     );
 
-    // Honesty: the greeter's `"Hi, " + name` concat is an untyped run-path
-    // allocation, so the calculated size is reported AS unbounded (component +
-    // reason), never collapsed to a fabricated number.
+    // Honesty, post-LC1: the greeter's `"Hi, " + name` concat lowers TYPED, so
+    // the calculated size carries its real 16-byte `String` handle in the
+    // call-stack region and the character content is reported AS unbounded with
+    // its type-derived reason — never collapsed to a fabricated number.
     assert!(
-        err.contains("UntypedAllocation"),
-        "the unbounded concat is surfaced with its honest reason, not a fake number: {err}"
+        err.contains("call_stack 16"),
+        "the typed concat's bounded String handle is sized exactly: {err}"
+    );
+    assert!(
+        err.contains("bare String content"),
+        "the unbounded content is surfaced with its type-derived reason: {err}"
+    );
+    assert!(
+        !err.contains("UntypedAllocation"),
+        "a typed corpus app reports NO UntypedAllocation (the LC1 gate): {err}"
     );
 
     // It is a print only — never gated on the reconcile invariant.
