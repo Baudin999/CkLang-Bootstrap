@@ -341,7 +341,9 @@ RUN time (R2d, reusing R2c-cg's `record::project_field`; irrefutable `let`
 destructuring — record + pure `[..rest]` — now RUNS, R2c-cg) · `for` · ranges · lambdas · recursion
 *execution* (the `rec<N>` compile-time story above is landed) · cross-module user calls · value-returning user
 fns · **payload-carrying** `data`/variant construction (bare variants land in
-P2.3) · collection **mutation** / methods (`.append`/`map`/`len`; list literals
+P2.3; construction now **type-checks** — the callee synthesizes a constructor
+`Fn(payload…) -> ParentUnion`, `ck_types::variant_ctor`, 2026-07-02 — so the
+blocker is LC5 lowering, not E0704) · collection **mutation** / methods (`.append`/`map`/`len`; list literals
 + index-read land in P2.4) · using an effect
 call's **return value** · non-`String`/`Int` values · `return`/`catch`/`defer` ·
 `Panic::raise` · `send`/`receive` · multiple actors · supervision/restart ·

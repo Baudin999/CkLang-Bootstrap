@@ -505,7 +505,9 @@ impl Walker<'_> {
             // variant's own nominal record; with a value-site turbofish
             // (`Maybe::None::<Int>`) the parent's generic params are pinned
             // and the synth lifts to the parent's lowered union. The reader
-            // lives in [`crate::value_turbofish`].
+            // lives in [`crate::value_turbofish`]. A payload-bearing variant
+            // in **callee position** never reaches here — `synth_call`
+            // intercepts it with its constructor type ([`crate::variant_ctor`]).
             Resolution::Variant(vid) => crate::value_turbofish::synth_variant_ref(
                 vid,
                 self.body.expr(ref_id).span,
@@ -547,7 +549,24 @@ impl Walker<'_> {
             return self.synth_generic_call(callee, args, call_span, fn_id, &sig);
         }
 
-        let callee_ty = self.synth(callee);
+        // `data`-constructor typing: a **called** payload-bearing variant
+        // (`Maybe::Some(42)`) synthesizes its constructor
+        // `Fn(payload…) -> ParentUnion` from the declaration
+        // (`crate::variant_ctor`), then rides the ordinary arity / argument
+        // checks below. A payload-free variant returns `None` here and keeps
+        // the bare-value path (nominal callee ⇒ E0704 — a bare variant is a
+        // value, not a call). Recorded via `record_type`, not `synth`: callee
+        // position is the one place a variant ref means its constructor.
+        let callee_ty = match self
+            .callee_variant_id(callee)
+            .and_then(|vid| crate::variant_ctor::synth_variant_ctor(self, vid, callee))
+        {
+            Some(ctor) => {
+                self.record_type(callee, ctor.clone());
+                ctor
+            }
+            None => self.synth(callee),
+        };
         // Fail-soft: an Unknown callee already had its real error reported;
         // still type the args (in synth mode) so the side-table is total.
         if matches!(callee_ty, Ty::Unknown) {
@@ -590,6 +609,16 @@ impl Walker<'_> {
     fn callee_fn_id(&self, callee: ExprId) -> Option<FnId> {
         match self.body.expr(callee).kind {
             ExprKind::Ref(Resolution::Item(ItemRef::Fn(id))) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// The variant [`ck_hir::TypeId`] of a call's callee, if the callee is a
+    /// direct `Ref` to a `data` variant. Detects the constructor-typing fork
+    /// ([`crate::variant_ctor`]), the variant sibling of [`Self::callee_fn_id`].
+    fn callee_variant_id(&self, callee: ExprId) -> Option<ck_hir::TypeId> {
+        match self.body.expr(callee).kind {
+            ExprKind::Ref(Resolution::Variant(id)) => Some(id),
             _ => None,
         }
     }
@@ -650,6 +679,9 @@ impl Walker<'_> {
                 .get(id)
                 .copied()
                 .unwrap_or_else(|| self.body.expr(callee).span),
+            // A constructor call's "callee declared here" is the variant's
+            // declaration inside its parent `data` (`crate::variant_ctor`).
+            ExprKind::Ref(Resolution::Variant(id)) => self.interner.type_data(*id).span,
             _ => self.body.expr(callee).span,
         }
     }

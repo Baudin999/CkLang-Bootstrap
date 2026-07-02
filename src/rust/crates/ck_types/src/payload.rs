@@ -58,6 +58,15 @@ impl PayloadTypeTable {
         Some(payloads.iter().map(|p| subst(p, args)).collect())
     }
 
+    /// Whether `variant` carries a positional payload — i.e. a **called**
+    /// construction of it is constructor-typed ([`crate::variant_ctor`]). A
+    /// payload-free or named-payload variant answers `false` and keeps the
+    /// bare-value reference path.
+    #[must_use]
+    pub fn carries_payload(&self, variant: TypeId) -> bool {
+        self.positional.contains_key(&variant)
+    }
+
     /// Number of payload-bearing variants cached.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -219,6 +228,16 @@ mod tests {
     #[test]
     fn subst_leaves_a_concrete_payload_untouched() {
         assert_eq!(subst(&int(), &[Ty::String]), int());
+    }
+
+    #[test]
+    fn carries_payload_answers_true_only_for_a_cached_variant() {
+        // The constructor-typing gate: `Maybe::Some` (cached payload) is a
+        // constructor; `Maybe::None` (no cache entry) stays a bare value.
+        let mut table = PayloadTypeTable::new();
+        table.positional.insert(TypeId(1), vec![int()]);
+        assert!(table.carries_payload(TypeId(1)));
+        assert!(!table.carries_payload(TypeId(2)));
     }
 
     #[test]

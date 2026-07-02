@@ -1,0 +1,28 @@
+# page: /src/VariantCtorArityMismatch.ck
+
+mod VariantCtorArityMismatch
+
+data Maybe {
+  Some(Int),
+  None,
+}
+
+fn too_few() -> Maybe {
+  Maybe::Some()
+}
+
+fn too_many() -> Maybe {
+  Maybe::Some(1, 2)
+}
+
+# trap
+
+E0701: 9, 3
+E0701: 13, 3
+
+# expected: diagnostics
+
+error[E0701]: expected 1 argument, found 0 [file=/src/VariantCtorArityMismatch.ck bytes=93..106]
+  note: callee declared here [file=/src/VariantCtorArityMismatch.ck bytes=45..49]
+error[E0701]: expected 1 argument, found 2 [file=/src/VariantCtorArityMismatch.ck bytes=137..154]
+  note: callee declared here [file=/src/VariantCtorArityMismatch.ck bytes=45..49]

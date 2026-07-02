@@ -1,0 +1,21 @@
+# page: /src/VariantCtorTurbofishArity.ck
+
+mod VariantCtorTurbofishArity
+
+data Maybe {
+  Some(Int),
+  None,
+}
+
+fn wrong() -> Maybe {
+  Maybe::Some::<Int>(1)
+}
+
+# trap
+
+E0708: 9, 14
+
+# expected: diagnostics
+
+error[E0708]: turbofish provides 1 type argument, `Maybe` declares 0 [file=/src/VariantCtorTurbofishArity.ck bytes=103..110]
+  note: type parameters declared here [file=/src/VariantCtorTurbofishArity.ck bytes=36..41]

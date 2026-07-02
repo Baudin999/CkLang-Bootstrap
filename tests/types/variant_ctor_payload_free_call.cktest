@@ -1,0 +1,21 @@
+# page: /src/VariantCtorPayloadFreeCall.ck
+
+mod VariantCtorPayloadFreeCall
+
+data Maybe {
+  Some(Int),
+  None,
+}
+
+fn wrong() -> Maybe {
+  Maybe::None(1)
+}
+
+# trap
+
+E0704: 9, 3
+
+# expected: diagnostics
+
+error[E0704]: expected a function, found `Maybe::None` [file=/src/VariantCtorPayloadFreeCall.ck bytes=93..104]
+  note: bound here [file=/src/VariantCtorPayloadFreeCall.ck bytes=60..64]

@@ -1,0 +1,16 @@
+# page: /src/VariantCtorGenericPin.ck
+
+mod VariantCtorGenericPin
+
+data Maybe<T> {
+  Some(T),
+  None,
+}
+
+fn make() -> Maybe<Int> {
+  Maybe::Some::<Int>(42)
+}
+
+# expected: diagnostics
+
+(none)

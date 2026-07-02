@@ -1,0 +1,21 @@
+# page: /src/VariantCtorGenericUnpinned.ck
+
+mod VariantCtorGenericUnpinned
+
+data Maybe<T> {
+  Some(T),
+  None,
+}
+
+fn make() -> Maybe<Int> {
+  Maybe::Some(42)
+}
+
+# trap
+
+E0706: 9, 3
+
+# expected: diagnostics
+
+error[E0706]: cannot determine type argument `T` for `Maybe::Some` [file=/src/VariantCtorGenericUnpinned.ck bytes=98..109]
+  note: type parameter declared here [file=/src/VariantCtorGenericUnpinned.ck bytes=37..42]

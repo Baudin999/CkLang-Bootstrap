@@ -245,8 +245,12 @@ fn numeric_pin_matches(lit: Lit, pinned: &Ty) -> bool {
 /// Locate the `Turbofish` attached to a value-position variant `Ref` whose
 /// HIR span is `ref_span`. The CST shape for `Maybe::None::<Int>` is a
 /// `PathExpr` whose span equals `ref_span` and which has a final `Turbofish`
-/// child.
-fn find_variant_turbofish(body_cst: Option<&SyntaxNode>, ref_span: Span) -> Option<&SyntaxNode> {
+/// child. Shared with the constructor-typing reader ([`crate::variant_ctor`]),
+/// whose callee `Ref` has the same `PathExpr` shape.
+pub(crate) fn find_variant_turbofish(
+    body_cst: Option<&SyntaxNode>,
+    ref_span: Span,
+) -> Option<&SyntaxNode> {
     let root = body_cst?;
     let path = find_node_with_span(root, ref_span, SyntaxKind::PathExpr)?;
     last_child_node_of_kind(path, SyntaxKind::Turbofish)

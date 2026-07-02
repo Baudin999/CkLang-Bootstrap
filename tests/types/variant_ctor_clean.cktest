@@ -1,0 +1,16 @@
+# page: /src/VariantCtorClean.ck
+
+mod VariantCtorClean
+
+data Maybe {
+  Some(Int),
+  None,
+}
+
+fn make() -> Maybe {
+  Maybe::Some(42)
+}
+
+# expected: diagnostics
+
+(none)

@@ -222,21 +222,17 @@ and keeps every existing `*_run.rs` green (behavior-identical binaries). This
   sideways-map fakery, moved into the pass. LC1 threads real `TypeckResults` into
   `lower_body` so the later slices can **retire those driver maps for real**
   instead of adding a fourth. ✅ Landed 2026-07-02 — see the row.
-- **`data`-constructor typing (front-end / `ck_types`, not this cascade).** A
-  called payload-variant construction `Maybe::Some(42)` does **not** type today:
-  the front-end lowers it as `Call { callee: Ref(Variant), args }`, but
-  `value_turbofish::synth_variant_ref` synthesizes a variant *ref* to the
-  variant's **nominal record type, not a constructor `Fn`** (`value_turbofish.rs`
-  returns `Ty::nominal(vid, …)`), so the non-`Fn` callee fires **E0704**
-  ("callee is not a function"). The *design* exists — [TY6](docs/impl/type-system/TY6-construction-and-projection.md)
-  §Out states "construction of `data` variants goes through the variant
-  constructor `FnId`, typed by [TY3] as a generic call" — but it is **unbuilt for
-  the called payload form** (TY3's flow covers only the payload-*free* bare
-  variant), so TY6 §Out currently overclaims. The concrete prerequisite of LC5 is
-  a **type-system slice** that makes a called payload variant synthesize a
-  constructor `Fn(payload…) -> ParentUnion` at the callee — owned in
-  `docs/impl/type-system/` (reconcile the TY6 §Out overclaim there), flagged here
-  so LC5 does not build on a construction the front-end rejects.
+- **`data`-constructor typing (front-end / `ck_types`, not this cascade).**
+  ✅ **Resolved 2026-07-02** (`ck_types::variant_ctor`): a payload-bearing
+  variant in **callee position** synthesizes its constructor
+  `Fn(payload…) -> ParentUnion` from the declaration (payload types from the
+  TY7 `PayloadTypeTable`; a generic parent's params pinned by the variant
+  turbofish `Maybe::Some::<Int>(42)`, unpinned ⇒ E0706 — synthesis-only,
+  arguments never pin) and rides the ordinary call checks (E0701/E0702; TY6
+  §Out reconciled). Observable: `ckc run tests/corpus/match_payload` now gets
+  **past the typecheck** and fails honestly at codegen
+  (`unsupported Floor IR form` on the payload `match`) — the remaining blocker
+  is LC5 itself, not E0704.
 
 | Slice | Lands | Retires from codegen | Gate |
 |---|---|---|---|
@@ -245,7 +241,7 @@ and keeps every existing `*_run.rs` green (behavior-identical binaries). This
 | **LC2 · Floor-core scalar spine** | the primitive node set (`Const`, `IntOp`/`UnOp`, direct `Call`, the CFG: `Branch`/`Jump`/block-params). Re-lower the **scalar subset** through it: `let`, int arithmetic, scalar `match` (→ decision tree), string-literal `(ptr,len)`, user-fn call. | `match_expr.rs` → decision tree in the pass | `let_int`, `match_bool`, `match_int`, `user_fn_call`, `soft_asserts` stay green |
 | **LC3 · memory primitives + records + `with`** | `Load`/`Store`/`Offset`; `Alloc` = `Call(arena_alloc, size)`. Desugar `Record` → `Alloc` + per-field `Store`; `FieldAccess` → `Load` at offset; record destructure → `Load`s; **`with`-update** → copy the frame + `Store` the overridden fields (no new primitive). Layout (offset/width) from LC1's type side-table. | `record.rs`, the record half of `binding.rs` | `record_fields`, `variants`, `let_destructure`(`_wide`), + a new `with_update` |
 | **LC4 · lists + index + String `+`** | `List` → `Alloc(count*stride)` + strided `Store`; `Index` → `Offset`+`Load`; String `+` → `Alloc(l+r)` + two copies over `Memory` (or a `Call` to a CkLang `String::concat`). | `list.rs`, **`concat.rs` (the flagged anti-pattern dies)** | `lists`, `string_eq`, `greeter` (`Hi, world`) |
-| **LC5 · payload variants + payload `match`** *(= the old §9.6 "R2e", now owned here)* | payload-variant layout (`tag` + payload frame) via LC3 memory ops; construction `Maybe::Some(42)` → tagged-record `Alloc`+`Store`s; `match` payload destructure → `Load`s at the tag-width offset. **Front-end prereq:** `data`-constructor typing (E0704, above). | folds R2d/R2e into the pass, not a codegen arm | `match_variant`, `match_guard`, + payload construct/destructure → exit 42 |
+| **LC5 · payload variants + payload `match`** *(= the old §9.6 "R2e", now owned here)* | payload-variant layout (`tag` + payload frame) via LC3 memory ops; construction `Maybe::Some(42)` → tagged-record `Alloc`+`Store`s; `match` payload destructure → `Load`s at the tag-width offset. **Front-end prereq:** `data`-constructor typing — ✅ landed 2026-07-02 (above). | folds R2d/R2e into the pass, not a codegen arm | `match_variant`, `match_guard`, + payload construct/destructure → exit 42 |
 | **LC6 · monomorphization (generics in lowered bodies)** | specialize each generic `fn` per concrete type argument during HIR → Floor (the desugaring `floor_ir.rs` names but never built). Needed by `Arena.ck`, `Buffer`/`StringBuf`, `List<T,N>`. | — (new capability) | a generic helper (`fn id<T>(x: T) -> T`) instantiated at two types runs |
 | **LC7 · indirect-call ABI** | `FuncAddr` + `CallIndirect` primitives + the closure two-word value repr. No user feature — synthetic gate only. | — | a hoisted fn called via `CallIndirect` returns the expected value |
 | **LC8 · closure conversion (LAMBDAS)** | HIR `Lambda` node + free-var capture analysis (resolver); HIR → Floor closure conversion (§3): hoist body, `Alloc` env, build `(fn_ptr, env_ptr)`, call via LC7. Wires FS5.1's reserved closure-capture arena factor. | — (new capability) | new `closures` corpus: `let k = 10; let f = (n: Int) => n + k; f(32)` → **exit 42** |

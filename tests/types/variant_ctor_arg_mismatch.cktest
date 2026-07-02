@@ -1,0 +1,21 @@
+# page: /src/VariantCtorArgMismatch.ck
+
+mod VariantCtorArgMismatch
+
+data Maybe {
+  Some(Int),
+  None,
+}
+
+fn wrong() -> Maybe {
+  Maybe::Some("hi")
+}
+
+# trap
+
+E0702: 9, 15
+
+# expected: diagnostics
+
+error[E0702]: argument has type `String`, parameter declared with type `Int` [file=/src/VariantCtorArgMismatch.ck bytes=101..105]
+  note: parameter declared here [file=/src/VariantCtorArgMismatch.ck bytes=43..47]
