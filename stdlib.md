@@ -479,8 +479,22 @@ Per-slice readiness:
    `apply_int_binop`, both in the new `ck_lower::codegen::binding` module). Compound
    patterns stay a real `Unsupported`. Gates: `tests/corpus/let_int` (exit 42) +
    `tests/corpus/let_log` (a bound `String` printed via `Log`), both freestanding.
-3. **R2b** — a branch IR node (`if`/`match`) + Cranelift blocks/`brif` (the single
+3. **R2b** — a branch IR node (`match`) + Cranelift blocks/`brif` (the single
    biggest gap; gates `Arena.ck`'s tail `match` and the wire framing).
+   ✅ **R2b landed 2026-07-02 (the branch primitive; destructuring → R2c).**
+   CkLang has no `if`: branching is value-position `match` only. A `match` over a
+   scalar (`Bool`/`Int`) scrutinee with Literal/Wildcard/Binder arms lowers to a real
+   `ExprKind::Match` Floor IR node → Cranelift blocks + `brif` + a merge-block param
+   (the match's value), in the new `ck_lower::codegen::match_expr` (dispatched from
+   `emit_block_value`, which holds the mutable local map a binder arm needs); the
+   comparison operators `<`/`>`/`<=`/`>=`/`!=` joined R2a's set in `apply_int_binop`
+   so a `Bool` scrutinee `a > b` is producible. **The `Arena.ck` `true`/`false` tail
+   is now expressible.** Exhaustiveness stays the front-end's TY7/E0719 guarantee; a
+   no-catch-all exhaustive match traps its impossible fallthrough. Gates:
+   `tests/corpus/match_bool` (`match a > b { true -> 1  false -> 42 }`, exit 42) +
+   `tests/corpus/match_int` (int-literal arms + `_`, exit 42), both freestanding.
+   Out of frame → **R2c:** `when` guards, payload destructuring, variant/list/
+   type-assert/String-literal patterns (each stays a real `Unsupported`).
 4. **FS5-Arena** (needs R2a+R2b **and** `with` + generics + `Panic` — each plausibly
    its own sub-slice; confront the budget explicitly).
 5. **FS6** (add `openat`; needs FS5-Arena + payload variants + a Buffer/StringBuf port).

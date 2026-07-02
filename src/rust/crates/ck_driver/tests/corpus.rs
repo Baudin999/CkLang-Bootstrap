@@ -623,6 +623,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // back as a `Log::info` argument through `emit_effect`; prints the bound bytes
     // freestanding (one `write`(1) syscall via `StdoutLog`), exit 0.
     "let_log",
+    // `match_bool_run::fn_main_bool_match_branches_freestanding` — the R2b gate,
+    // Bool half (`stdlib.md` §9.5, the branch primitive): a `-> Int` `fn main`
+    // whose tail `match` branches on a `Bool` scrutinee (`a > b`) through literal
+    // `true` / `false` arms (Cranelift `brif` + merge param); freestanding, exit 42.
+    "match_bool",
+    // `match_int_run::fn_main_int_match_dispatches_freestanding` — the R2b gate,
+    // Int half: a `-> Int` `fn main` dispatches a `let`-bound `Int` scrutinee on
+    // int-literal arms plus a wildcard catch-all (`icmp eq` + merge param);
+    // freestanding, exit 42.
+    "match_int",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

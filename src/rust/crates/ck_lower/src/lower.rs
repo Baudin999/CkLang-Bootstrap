@@ -145,6 +145,12 @@ impl Lowering<'_> {
                 args,
                 ..
             } => self.lower_method_call(*receiver, *method, args),
+            // `match <scrutinee> { arm* }` — the value-position branch primitive
+            // (R2b). Lowered to a real `ExprKind::Match` when every arm is
+            // unguarded and its pattern is in the scalar frame (literal / wildcard
+            // / binder); any guard or out-of-frame pattern takes the whole match
+            // to `Unsupported` (destructuring + guards + variant/list are R2c).
+            hir::ExprKind::Match { scrutinee, arms } => self.lower_match(*scrutinee, arms),
             // Out of this slice's frame — lowered to a single spanned placeholder
             // (the desugaring lands in a later slice). The whole subtree is
             // dropped: the placeholder is a leaf, mirroring the HIR's own
@@ -191,6 +197,32 @@ impl Lowering<'_> {
         }
     }
 
+    /// Lower a `match` to a Floor IR [`ExprKind::Match`] (R2b) — the branch
+    /// primitive — **iff** every arm is in frame: unguarded, with a literal /
+    /// wildcard / binder pattern. A single guarded or out-of-frame arm takes the
+    /// whole match to [`ExprKind::Unsupported`] (the honest total form: nothing is
+    /// silently dropped, and codegen never sees a half-lowered match). The
+    /// scrutinee and every arm body lower recursively.
+    fn lower_match(&mut self, scrutinee: HirExprId, arms: &[hir::Arm]) -> ExprKind {
+        let Some(patterns) = arms
+            .iter()
+            .map(arm_pattern)
+            .collect::<Option<Vec<floor_ir::ArmPattern>>>()
+        else {
+            return ExprKind::Unsupported;
+        };
+        let scrutinee = self.lower_expr(scrutinee);
+        let arms = arms
+            .iter()
+            .zip(patterns)
+            .map(|(arm, pattern)| floor_ir::MatchArm {
+                pattern,
+                body: self.lower_expr(arm.body),
+            })
+            .collect();
+        ExprKind::Match { scrutinee, arms }
+    }
+
     /// Lower one HIR block statement into a Floor IR statement, recursing into
     /// the expressions it holds. The raise-handling `catch` is out of frame and
     /// lowers to a spanned [`StmtKind::Unsupported`].
@@ -219,5 +251,26 @@ impl Lowering<'_> {
         if let Some(ty) = self.types.types.get(&hid) {
             self.builder.record_type(id, ty.clone());
         }
+    }
+}
+
+/// Reduce one HIR match arm to a Floor IR [`floor_ir::ArmPattern`], or `None` when
+/// the arm is outside the R2b branch frame — a `when` guard (a runtime filter, R2c)
+/// or a pattern kind the scalar branch primitive cannot dispatch (variant / list /
+/// type-assert / `Rest` / parser-recovered `Other`). A `None` from any arm takes
+/// the whole match to [`ExprKind::Unsupported`] (see [`Lowering::lower_match`]). The
+/// literal's value is not read here — codegen recovers it from `span` (no `src` in
+/// this pass), so the reduction keeps only the span.
+fn arm_pattern(arm: &hir::Arm) -> Option<floor_ir::ArmPattern> {
+    if arm.guard.is_some() {
+        return None;
+    }
+    match &arm.pattern.kind {
+        hir::PatternKind::Wildcard => Some(floor_ir::ArmPattern::Wildcard),
+        hir::PatternKind::Binder(local) => Some(floor_ir::ArmPattern::Binder(*local)),
+        hir::PatternKind::Literal => Some(floor_ir::ArmPattern::Literal {
+            span: arm.pattern.span,
+        }),
+        _ => None,
     }
 }

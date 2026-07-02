@@ -42,6 +42,7 @@ mod call;
 mod concat;
 mod freestanding;
 mod list;
+mod match_expr;
 mod mock_state;
 mod record;
 mod resolution;
@@ -756,12 +757,11 @@ pub(super) fn emit_effect(
 
 /// Emit a body block for its **value** — the shape a value-returning user fn
 /// (FS4's `roundtrip`) and a `-> Int` freestanding entry share: run every leading
-/// statement for effect, then emit the trailing tail expression as a value
-/// ([`record::emit_scalar_value`], which handles a `Call` — a machine-op leaf, a
-/// syscall value, or a value-returning user call — a `Ref`-to-local, and the
-/// literal / arithmetic forms). A non-block body emits directly as a value. There
-/// is no `let` here (R2): a statement is an expression-statement evaluated for
-/// effect only.
+/// statement (`let` bindings into `locals` per R2a, expression-statements for
+/// effect), then emit the tail as a value. The value-carrying tail forms are a
+/// value-position `match` (R2b, dispatched to [`match_expr`]) and the scalar forms
+/// [`record::emit_scalar_value`] handles (a `Call`, a `Ref`-to-local, literal /
+/// arithmetic). A non-block body emits directly as a value.
 pub(super) fn emit_block_value(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -773,9 +773,8 @@ pub(super) fn emit_block_value(
     if let ExprKind::Block { stmts, tail } = &node.kind {
         for stmt in stmts {
             match &stmt.kind {
-                // A `let x = <expr>;` binds its value's word(s) into the local
-                // slot map (R2a); a dependent `let` (`let b = a + 22;`) reads the
-                // earlier `a` back through this same map when it emits its value.
+                // `let x = <expr>;` binds its value's word(s) into `locals` (R2a); a
+                // dependent `let b = a + 22;` reads `a` back through the same map.
                 StmtKind::Let { binder, value } => {
                     binding::emit_let(fb, module, inputs, locals, (*binder, *value, stmt.span))?;
                 }
@@ -784,7 +783,12 @@ pub(super) fn emit_block_value(
             }
         }
         let tail = tail.ok_or(CodegenError::Unsupported(node.span))?;
-        return record::emit_scalar_value(fb, module, inputs, locals, tail);
+        // Recurse so a `match` (R2b) / nested-block tail is dispatched here too.
+        return emit_block_value(fb, module, inputs, locals, tail);
+    }
+    // A value-position `match` (R2b) dispatches here: a binder arm needs `&mut`.
+    if let ExprKind::Match { .. } = &node.kind {
+        return match_expr::emit_match_value(fb, module, inputs, locals, id);
     }
     record::emit_scalar_value(fb, module, inputs, locals, id)
 }

@@ -109,7 +109,7 @@ runs:
 
 **Bodies** (`spawn`/`fn main`) currently lower **only**:
 - A `Block` of **expression statements** and/or **`let` bindings** (no `return`,
-  no `if`/`match`/`for`).
+  no `for`; a value-position `match` tail lands this slice — see R2b below).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local
@@ -123,6 +123,22 @@ runs:
   the walkers `emit_effect` / `emit_block_value` in `ck_lower::codegen`). A
   **compound pattern** (binder not yet lowered to a simple `LocalId`) stays a real
   `CodegenError::Unsupported` — never silently dropped.
+- **Value-position `match` on a scalar (slice R2b — the branch primitive):** CkLang
+  has no `if`; branching is `match`, and only in value / tail position. A `match`
+  over a scalar scrutinee (a `Bool` from a comparison, or an `Int`) with **Literal**
+  (`0`/`1`/`true`/`false`), **Wildcard** (`_`), and **Binder** (`x`, binds the
+  scrutinee's word into the local-slot map) arms lowers to a real `ExprKind::Match`
+  Floor IR node → Cranelift blocks + `brif` + a merge block whose block-param is the
+  match's value (`ck_lower::codegen::match_expr`, dispatched from `emit_block_value`
+  with the mutable local map). Literal arms compare via `icmp eq`; a wildcard/binder
+  is an unconditional catch-all; an exhaustive match with no catch-all traps its
+  impossible fallthrough (exhaustiveness stays the front-end's TY7/E0719 guarantee).
+  The **comparison operators** `<`/`>`/`<=`/`>=`/`!=` were added to `apply_int_binop`
+  (signed integer `icmp`, joining R2a's `+`/`-`/`*`/`==`) so a `Bool` scrutinee `a > b`
+  is producible. Still **out of frame → R2c:** `when` guards, payload/subpattern
+  **destructuring** (`Maybe::Some(x)`), variant / list / type-assert / String-literal
+  patterns — each stays a real `Unsupported` (a guarded or out-of-frame arm takes the
+  whole match `Unsupported` at lowering, never silently mis-compiled).
 - Each expression statement is a **call to an effect/provider operation that
   bottoms out in an `= intrinsic`** (e.g. `Log::info(...)` → `StdoutLog::info`,
   or the concrete `StdoutLog::info(...)`), resolved via the provider table
@@ -259,7 +275,7 @@ yet: *executing* recursion (needs the `match`/arithmetic run-path, R2) and the
 runtime overflow trap `Panic::raise(StackOverflow)` (FS9).
 
 **Not yet supported in bodies — the wall for larger apps:**
-`if`/`else` · `match` · `for` · ranges · lambdas · recursion
+`match` destructuring / `when` guards / variant+list patterns (R2c) · `for` · ranges · lambdas · recursion
 *execution* (the `rec<N>` compile-time story above is landed) · cross-module user calls · value-returning user
 fns · **payload-carrying** `data`/variant construction (bare variants land in
 P2.3) · collection **mutation** / methods (`.append`/`map`/`len`; list literals

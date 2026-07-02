@@ -145,6 +145,22 @@ pub enum ExprKind {
         /// The trailing value expression, if any.
         tail: Option<ExprId>,
     },
+    /// `match <scrutinee> { arm* }` — the **branch primitive** (R2b): a
+    /// value-position case analysis over a scalar scrutinee. Codegen evaluates
+    /// the scrutinee once, tests each [`MatchArm`] in order, and merges the
+    /// selected arm's value through a merge-block parameter (Cranelift blocks +
+    /// `brif` + merge param). Exhaustiveness is the front-end's guarantee (TY7 /
+    /// E0719) — codegen does not re-check it, but terminates the impossible
+    /// no-catch-all fallthrough with a trap so the CFG stays well-formed. A match
+    /// with a `when`-guarded arm, or a pattern kind outside the R2b frame
+    /// (variant / list / type-assert), lowers whole to [`Unsupported`](ExprKind::Unsupported)
+    /// (destructuring + guards + variant/list patterns are R2c).
+    Match {
+        /// The scrutinee expression — a scalar (`Bool` / `Int`), one word.
+        scrutinee: ExprId,
+        /// The arms, in source order.
+        arms: Vec<MatchArm>,
+    },
     /// A HIR form not yet lowered by this slice's frame. Still spanned, so the
     /// projection holds and nothing is silently dropped; a later slice replaces
     /// it with the real desugaring.
@@ -162,6 +178,44 @@ pub enum ListMethod {
     Append,
     /// `receiver.clear()` — empty the list, resetting its header `len` to `0`.
     Clear,
+}
+
+/// One arm of an [`ExprKind::Match`] (R2b): its lowered [`ArmPattern`]
+/// discriminant and its body expression. Only what codegen reads is kept — a
+/// pattern reduces to a scalar to compare, a catch-all, or a catch-all-that-binds
+/// — never the HIR's structural pattern tree (destructuring is R2c). An arm is
+/// always unguarded: a `when`-guarded arm takes the whole match out of frame
+/// during lowering (`ExprKind::Unsupported`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MatchArm {
+    /// How this arm selects the scrutinee value.
+    pub pattern: ArmPattern,
+    /// The arm's body expression.
+    pub body: ExprId,
+}
+
+/// How a [`MatchArm`] selects — the codegen-facing reduction of the front-end's
+/// [`ck_hir::PatternKind`] to the three shapes the R2b branch primitive emits. A
+/// pattern outside this set (variant / list / type-assert / `Rest` / `Other`, or
+/// any arm under a `when` guard) never reaches here: it takes the whole match to
+/// [`ExprKind::Unsupported`] during lowering, so nothing is silently dropped.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ArmPattern {
+    /// A literal pattern (`0`, `1`, `true`, `false`) — matched by comparing the
+    /// scrutinee against the constant read from `span` (the manifest-read
+    /// discipline: the value is not stored on the pattern, exactly as a `Lit`
+    /// node's value is recovered from its span). A `Bool` `true`/`false` is
+    /// `1`/`0`; every other literal pattern is a base-10 integer.
+    Literal {
+        /// The source span of the literal pattern text.
+        span: Span,
+    },
+    /// `_` — the residual catch-all, binds nothing, matches anything.
+    Wildcard,
+    /// A bare identifier binder — the residual catch-all *with* a binder: matches
+    /// anything and binds the scrutinee's scalar word into this [`LocalId`] (the
+    /// R2a [`crate::codegen`] `LocalSlots`) for the arm body to read.
+    Binder(LocalId),
 }
 
 /// One `name: value` field initializer inside an [`ExprKind::Record`] literal —
