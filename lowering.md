@@ -7,6 +7,22 @@ depend on it. Discipline is the established one: **one new IR form + one lowerin
 + one gating fixture per slice**, 4 gates green (fmt / clippy / cargo test / e2e),
 ELF re-inspected.
 
+**Scope divider (which doc owns what).** This doc and `stdlib.md` are disjoint by
+design, and neither may specify the other's concern:
+
+- **`lowering.md` (this doc) owns *lowering, the Floor IR, and codegen*** — how
+  high-level CkLang desugars to primitives, the Floor-core node set, the
+  `ck_lower` / `ck_codegen` crate split, closure conversion. Any "recognize this
+  shape in codegen → emit that" decision is *here*, never in `stdlib.md`.
+- **`stdlib.md` owns *the lego blocks*** — the per-OS syscall table and the CkLang
+  stdlib units (`Memory`, `Sys`, `Log`, `Arena`, `Supervisor`, `Mailbox`, `Wire`,
+  …): what gets written in CkLang over syscalls, and when each is promoted. It
+  states *what the blocks are*, never *how a user construct lowers onto them*.
+
+When a lego block (e.g. `Arena.ck`) can't be written because a construct it uses
+(`with`, generics, a payload variant, a closure) doesn't lower yet, that is an
+LC-cascade dependency **here** — `stdlib.md` points at it, does not re-specify it.
+
 ---
 
 ## 1. The exact problem
@@ -186,47 +202,72 @@ Floor performs the conversion above.
 
 ---
 
-## 4. The slice cascade (LC0–LC7)
+## 4. The slice cascade (LC0–LC9)
 
 Dependency-ordered. Each **retires codegen special-cases** into the lowering pass
 and keeps every existing `*_run.rs` green (behavior-identical binaries). This
 **replaces** the accrete-in-codegen trajectory (each new construct as a new
 `codegen/*.rs` arm) with desugar-in-the-pass.
 
+**Two preconditions gate the whole cascade — without them, writing LC would
+*relocate* fakery, not remove it:**
+
+- **LC1 (typed Floor IR).** LC2+ say "layout from the type side-table," but the
+  run path lowers with `TypeckResults::default()` — **every** run/test/actor call
+  site (`compile/mod.rs`, `fn_main.rs`, `test_compile.rs`, `mem.rs`, `user_fns.rs`,
+  `mock.rs`) discards the typecheck's results before lowering (that is why
+  `arena_size::UntypedAllocation` exists). A desugaring with no types to read
+  falls back to CST-span re-reading — i.e. the exact `MatchArmTags`/`VariantTags`
+  sideways-map fakery, moved into the pass. LC1 threads real `TypeckResults` into
+  `lower_body` and **retires those driver maps for real** instead of adding a fourth.
+- **`data`-constructor typing (front-end / `ck_types`, not this cascade).** A
+  payload-variant construction `Maybe::Some(42)` does not yet type as a constructor
+  application (**E0704**) — the `data`→(or-union + constructor fns) desugaring is
+  unspecified in *any* doc. LC5 lowers the *construction*, but assumes the
+  front-end hands it a well-typed one. That typing fix is a **type-system slice**
+  (tracked in `docs/impl/type-system/`), a prerequisite of LC5 — flagged here so
+  it is not lost, owned there.
+
 | Slice | Lands | Retires from codegen | Gate |
 |---|---|---|---|
 | **LC0 · crate split (`ck_codegen`)** | move `codegen/` out of `ck_lower` into a new `ck_codegen` crate; `ck_lower` keeps the pass + `floor_ir` + `arena*` and loses Cranelift. Draw the line **before** any Floor-core change — pure relocation, no behavior change. Update `EXPECTED_GRAPH` (add `ck_codegen`, drop Cranelift from `ck_lower`) + the R3/R4 LoC caps. | — (relocation; the boundary now *forbids* new special-cases) | **every** `*_run.rs` + `corpus`/`conformance` green; `cargo tree` shows no `cranelift-*` under `ck_lower` |
-| **LC1 · Floor-core scalar spine** | the primitive node set (`Const`, `IntOp`/`UnOp`, direct `Call`, the CFG: `Branch`/`Jump`/block-params). Re-lower the **scalar subset** through it: `let`, int arithmetic, scalar `match` (→ decision tree), string-literal `(ptr,len)`, user-fn call. | `match_expr.rs` → decision tree in the pass | `let_int`, `match_bool`, `match_int`, `user_fn_call`, `soft_asserts` stay green |
-| **LC2 · memory primitives + records** | `Load`/`Store`/`Offset`; `Alloc` = `Call(arena_alloc, size)`. Desugar `Record` → `Alloc` + per-field `Store`; `FieldAccess` → `Load` at offset; record destructure (`let P {x,y}=..`) → `Load`s. Layout (offset/width) computed in the pass from the type side-table. | `record.rs`, the record half of `binding.rs` | `record_fields`, `variants`, `let_destructure`, `let_destructure_wide` |
-| **LC3 · lists + index + String `+`** | `List` → `Alloc(count*stride)` + strided `Store`; `Index` → `Offset`+`Load`; String `+` → `Alloc(l+r)` + two copies over `Memory` (or a `Call` to a CkLang `String::concat`). | `list.rs`, **`concat.rs` (the flagged anti-pattern dies)** | `lists`, `string_eq`, `greeter` (`Hi, world`) |
-| **LC4 · payload variants + payload `match`** | payload-variant layout (`tag` + payload frame) via LC2 memory ops; `match` payload destructure → `Load`s of the matched variant's payload (the R2d work, now expressed in primitives). | folds R2d into the pass, not a new codegen arm | `match_variant`, `match_guard` |
-| **LC5 · indirect-call ABI** | `FuncAddr` + `CallIndirect` primitives + the closure two-word value repr. No user feature — synthetic gate only. | — | a hoisted fn called via `CallIndirect` returns the expected value |
-| **LC6 · closure conversion (LAMBDAS)** | HIR `Lambda` node + free-var capture analysis (resolver); HIR → Floor closure conversion (§3): hoist body, `Alloc` env, build `(fn_ptr, env_ptr)`, call via LC5. Wires FS5.1's reserved closure-capture arena factor. | — (new capability) | new `closures` corpus: `let k = 10; let f = (n: Int) => n + k; f(32)` → **exit 42** |
-| **LC7 · bounded iteration (`for`) + higher-order list ops** | a bounded `for`/loop lowers to a CFG loop (LC1 `Branch`/`Jump` back-edge) over `len` with `Index`; `List::map`/`filter`/`len` become **CkLang stdlib** fns using `for` + `CallIndirect` on the passed closure. | — | `list_ops` corpus: `[1,2,3].filter(...).len()` and `.map(closure)` |
+| **LC1 · typed Floor IR on the run path** *(PRECONDITION)* | thread the A1 project-global `TypeckResults` into `ck_lower::lower_body{,_with}` at every run/test/actor site (replace the `TypeckResults::default()` stubs); the Floor IR type side-table becomes total on the run path. **No desugaring yet** — this is the plumbing every later slice reads. | the *reason* the driver sideways-maps exist (`MemTypes`/`MatchArmTags`/`VariantTags` become redundant as slices land) | a typed corpus app reports **no** `arena_size::UntypedAllocation`; all `*_run.rs` green |
+| **LC2 · Floor-core scalar spine** | the primitive node set (`Const`, `IntOp`/`UnOp`, direct `Call`, the CFG: `Branch`/`Jump`/block-params). Re-lower the **scalar subset** through it: `let`, int arithmetic, scalar `match` (→ decision tree), string-literal `(ptr,len)`, user-fn call. | `match_expr.rs` → decision tree in the pass | `let_int`, `match_bool`, `match_int`, `user_fn_call`, `soft_asserts` stay green |
+| **LC3 · memory primitives + records + `with`** | `Load`/`Store`/`Offset`; `Alloc` = `Call(arena_alloc, size)`. Desugar `Record` → `Alloc` + per-field `Store`; `FieldAccess` → `Load` at offset; record destructure → `Load`s; **`with`-update** → copy the frame + `Store` the overridden fields (no new primitive). Layout (offset/width) from LC1's type side-table. | `record.rs`, the record half of `binding.rs` | `record_fields`, `variants`, `let_destructure`(`_wide`), + a new `with_update` |
+| **LC4 · lists + index + String `+`** | `List` → `Alloc(count*stride)` + strided `Store`; `Index` → `Offset`+`Load`; String `+` → `Alloc(l+r)` + two copies over `Memory` (or a `Call` to a CkLang `String::concat`). | `list.rs`, **`concat.rs` (the flagged anti-pattern dies)** | `lists`, `string_eq`, `greeter` (`Hi, world`) |
+| **LC5 · payload variants + payload `match`** *(= the old §9.6 "R2e", now owned here)* | payload-variant layout (`tag` + payload frame) via LC3 memory ops; construction `Maybe::Some(42)` → tagged-record `Alloc`+`Store`s; `match` payload destructure → `Load`s at the tag-width offset. **Front-end prereq:** `data`-constructor typing (E0704, above). | folds R2d/R2e into the pass, not a codegen arm | `match_variant`, `match_guard`, + payload construct/destructure → exit 42 |
+| **LC6 · monomorphization (generics in lowered bodies)** | specialize each generic `fn` per concrete type argument during HIR → Floor (the desugaring `floor_ir.rs` names but never built). Needed by `Arena.ck`, `Buffer`/`StringBuf`, `List<T,N>`. | — (new capability) | a generic helper (`fn id<T>(x: T) -> T`) instantiated at two types runs |
+| **LC7 · indirect-call ABI** | `FuncAddr` + `CallIndirect` primitives + the closure two-word value repr. No user feature — synthetic gate only. | — | a hoisted fn called via `CallIndirect` returns the expected value |
+| **LC8 · closure conversion (LAMBDAS)** | HIR `Lambda` node + free-var capture analysis (resolver); HIR → Floor closure conversion (§3): hoist body, `Alloc` env, build `(fn_ptr, env_ptr)`, call via LC7. Wires FS5.1's reserved closure-capture arena factor. | — (new capability) | new `closures` corpus: `let k = 10; let f = (n: Int) => n + k; f(32)` → **exit 42** |
+| **LC9 · bounded iteration (`for`) + higher-order list ops** | a bounded `for`/loop lowers to a CFG loop (LC2 `Branch`/`Jump` back-edge) over `len` with `Index`; `List::map`/`filter`/`len` become **CkLang stdlib** fns using `for` + `CallIndirect` on the passed closure. | — | `list_ops` corpus: `[1,2,3].filter(...).len()` and `.map(closure)` |
 
-After LC0–LC7, **`Rules.ck` lowers** (it is nothing but `map`/`filter` over
+After LC0–LC9, **`Rules.ck` lowers** (it is nothing but `map`/`filter` over
 closures + `match` + `with`), codegen is a thin Floor-core → Cranelift emitter, and
 the CkLang floor (`Arena.ck`, `Supervisor.ck`, `Meta.ck`, `Mailbox.ck`) can be
 *written and lowered* — dissolving the FS7/FS8 R2 wall.
 
-> `with`-update (`p with { … }`) desugars in LC2's regime (copy the record frame,
-> `Store` the overridden fields) — schedule it as an LC2 rider or a thin LC2.5;
-> it needs no new primitive.
+> **The bottom is CkLang only where LC ∧ FS8 meet.** LC's `Alloc` lowers to
+> `Call(Arena::alloc)`, but `Arena` is the **interim Rust `ck_rt_alloc`** until
+> `stdlib.md`'s FS8 ports it to CkLang. So mid-cascade the allocation leaf is still
+> Rust — a *scheduled, honest* fake (the two-link-mode), not a hidden one. "The
+> program is CkLang down to the syscall" is true only after both this cascade and
+> FS8 land and meet at the `Arena::alloc` seam.
 
 ---
 
 ## 5. Relationship to the other cascades
 
-- **R-cascade (`docs/impl/runtime/README.md`).** LC1–LC7 *are* the honest form of
+- **R-cascade (`docs/impl/runtime/README.md`).** LC2–LC9 *are* the honest form of
   R2/R2d/R3's "control flow + calls + lambdas" — but expressed as
-  desugar-into-primitives instead of codegen arms. R3's "lambdas (explicit
-  captures in Floor IR)" one-liner is fulfilled by LC5+LC6.
+  desugar-into-primitives instead of codegen arms. The old "R2e" (payload
+  variants) is **LC5** here; R3's "lambdas (explicit captures in Floor IR)"
+  one-liner is fulfilled by LC7+LC8.
 - **FS-cascade (`stdlib.md`).** LC is the **unbudgeted predecessor of FS7/FS8**.
   FS4's leaves are LC's lowering target; LC is what lets the CkLang floor FS7/FS8
   must write actually compile. FS8's goal (floor is CkLang, delete `ck_rt`) is
-  unchanged — LC removes the wall in front of it.
+  unchanged — LC removes the wall in front of it, and they meet at `Arena::alloc`.
 - **snake ladder (`snake.md`).** LC sits **under Rung 1**. Rung-1 stones
-  (`closures`, `list_ops`, `with_update`, `equals_struct`) are the LC6/LC7/LC2
+  (`closures`, `list_ops`, `with_update`, `equals_struct`) are the LC8/LC9/LC3
   gates. Rung 2 (mailbox/scheduler in CkLang) is only writable once LC lands.
 
 ## 6. The one-line statement

@@ -575,8 +575,11 @@ call) predecessor block. Start with FS5-mem, then build R2.**
 
 §9.5 was the prior-session *plan*; this session executed it. **The R2 wall is
 down.** FS5-mem shipped, and R2a→R2d built the executor's whole control-flow +
-binding layer. What's left is R2e (a small compositional slice) and then the FS
-floor-in-CkLang tail.
+binding layer. What remains splits cleanly across two docs: the **lowering**
+work (payload variants, `with`, generics, closures — the old "R2e" and beyond) is
+now owned by `lowering.md`'s **LC cascade**; the **lego-block** work (the FS
+floor-in-CkLang tail — `Arena.ck` … `Wire.ck` + the FS8 link flip) is this doc's,
+and is blocked on that LC cascade. See the scope note below.
 
 ### Landed this session (7 commits on `master`, all 4 gates green each)
 
@@ -611,36 +614,45 @@ exit-code and stdout gated. (User also committed `64c1c8c` snake corpus app +
    layout primitive. (This corrected a mis-deferral; see §9.1-style lesson —
    apply the locked "data is sugar" principle up front.)
 
+### Scope: this doc owns the lego blocks, not how they lower
+
+**`stdlib.md` (this doc) owns the *lego blocks*** — the per-OS syscall table and
+the CkLang stdlib units (`Memory`, `Sys`, `Log`, `Arena`, `Supervisor`,
+`Mailbox`, `Wire`, `Socket`, `Net`, …): *what* is written in CkLang over syscalls
+and *when* each is promoted. **How a user construct desugars onto those blocks —
+payload variants, `with`, generics, closures, `match` — lives in `lowering.md`
+(the LC cascade), never here.** The old "R2e" plan that this section used to spell
+out as a *codegen arm* is retired: payload-variant lowering is **`lowering.md`
+LC5**. This doc points at LC; it does not re-specify it.
+
 ### Next session — order to start in
 
-**1. R2e — payload variants (the compositional slice; project_field's first match consumer).**
-   The pieces all exist; wire them:
-   - **Construct** `Maybe::Some(42)` — it lowers as `Call { callee: Ref(Resolution::Variant), args }`
-     (bare `Color::Red` is `Ref(Variant)` → `iconst(tag)`; a payload ctor is that ref
-     *called* with args). Codegen: recognize this Call shape → a **tagged-record store** —
-     tag word at offset 0 (P2.3 `VariantTags`), payload args after it via
-     `record::store_value_at` (P2.2), **max-of-cases** size = tag + max over the union's
-     variant-record layouts. Payload field types come from the existing
-     `ck_types` `PayloadTypeTable` (driver-threaded, the `MemTypes`/`MatchArmTags` pattern).
-   - **Destructure** in a match arm `Maybe::Some(x) -> …` — R2d already dispatches the
-     tag; add: after the tag matches, project the payload at the tag-width offset into
-     `x` via **`record::project_field`** (the R2c-cg primitive). Front-end is ready —
-     `ck_types::match_check::bind_variant_payloads` already binds payload sub-patterns.
-   - Gate: a freestanding `match Maybe::Some(42) { Some(x) -> x  None -> 0 }` → exit 42.
-   - No new primitive; verified the composition holds against codegen 2026-07-02.
+The floor-in-CkLang tail (the original §8 goal) is the lego-block work:
+**FS5-Arena → FS6 → FS7a → FS7b → FS8.** Its predecessors are **lowering**
+capabilities, all owned by `lowering.md` — do not build them here:
 
-**2. The FS floor-in-CkLang tail** (the original §8 goal): FS5-Arena → FS6 → FS7a → FS7b → FS8.
-   R2 no longer blocks it, but these predecessors beyond R2 remain (confront each explicitly):
-   - **`with`** (record field-update) — needed by `Arena.ck`, `Supervisor.ck`.
-   - **generics** in lowered bodies (`Arena.ck`, `Buffer`/`StringBuf`).
-   - **`Panic::raise`** (FS9 also: mmap errno, StackOverflow) — the teardown path.
-   - **`openat`(257)** (FS6, trivial add) + payload variants (FS6 `MetaEvent`) — R2e unblocks the latter.
-   - **call-compiled-behavior mechanism** (FS7a) — invoke a compiled `spawn` behavior from CkLang.
-   - **flip the actor path off `LinkMode::LibcFloor`** (FS8) — today the actor path is still libc.
-   Per [[project_runtime_is_cklang]], this tail ports mailbox/scheduler/supervisor/arena/
-   meta/wire-codec to `.ck` — Rust keeps only codegen + the irreducible syscall floor.
+| A lego block needs… | …which is a `lowering.md` slice |
+|---|---|
+| `Arena.ck`, `Supervisor.ck` use `with` (field-update) | **LC3** |
+| `Arena.ck`, `Buffer`/`StringBuf` use generics | **LC6** (monomorphization) |
+| `MetaEvent` (FS6) is a payload variant | **LC5** |
+| the CkLang floor uses closures / higher-order list ops | **LC8 / LC9** |
+| any typed layout in a lowered floor body | **LC1** (typed Floor IR — the precondition) |
+
+Lego-block work that is genuinely *this* doc's (not lowering):
+
+- **`openat`(257)** — a trivial syscall-table addition (FS6).
+- **socket syscalls** (`socket`/`bind`/`accept`/`recvfrom`/`sendto`) + scheduler
+  `futex`/`epoll` — the table entries the live server (`snake.md` Rung 3) needs.
+- **the CkLang floor units themselves** — `Arena.ck`, `Supervisor.ck`,
+  `Mailbox.ck`, `Meta.ck`, `Wire.ck` written over the syscall leaves
+  ([[project_runtime_is_cklang]]: Rust keeps only codegen + the irreducible
+  syscall floor). Each is *writable only once its lowering deps above land.*
+- **flip the actor path off `LinkMode::LibcFloor`** (FS8) — the link-mode change;
+  today the actor path is still libc.
 
 **One-line takeaway:** R2 is done; the executor runs bindings + control flow +
-destructuring freestanding. Start next session at **R2e (payload variants =
-tagged record, pure composition)**, then take on the FS5-Arena→FS8 tail with
-`with`/generics/`Panic`/behavior-call as its now-explicit predecessors.
+destructuring freestanding. The floor-in-CkLang tail (FS5-Arena→FS8) is blocked on
+**`lowering.md`'s LC cascade** (typed Floor IR, `with`, payload variants,
+generics, closures) — build those there first, then the lego blocks here
+(`Arena.ck` … `Wire.ck`) and the FS8 link flip fall out.
