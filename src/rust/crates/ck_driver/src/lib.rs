@@ -56,10 +56,13 @@ usage:
   ckc check <path> [--traps] run the front-end over `path` and report diagnostics
                              — a `.ck` file, or a project directory (app + stdlib
                              closure). `--traps` emits `trap.md` blocks instead.
-  ckc run <path>             run `path` in the `ckc` container — a `.ck` file, or a
-                             project directory (app + stdlib closure)
-  ckc test <dir>             compile + run the app's `test fn`s in the container and
-                             report pass/fail (reconciled from the meta stream)
+  ckc run <path> [--mem]     run `path` in the `ckc` container — a `.ck` file, or a
+                             project directory (app + stdlib closure). `--mem`
+                             prints the entry actor's calculated arena size vs the
+                             measured high-water (project directory only).
+  ckc test <dir> [--mem]     compile + run the app's `test fn`s in the container and
+                             report pass/fail (reconciled from the meta stream);
+                             `--mem` adds the calculated-vs-measured arena report
   ckc stop                   tear the `ckc` container down
 
 options:
@@ -71,7 +74,11 @@ options:
   --stdlib <path>            stdlib root for a directory run/check (else $CK_STDLIB,
                              else the repo `tests/corpus/stdlib_old` beside `ckc`)
   --traps                    with `check`, print diagnostics as `trap.md` blocks
-                             (`### <File>` + a ```trap fence), ready to paste";
+                             (`### <File>` + a ```trap fence), ready to paste
+  --mem                      with `run`/`test`, print the entry actor's calculated
+                             per-actor arena size beside the measured high-water
+                             (honest: unbounded is printed as unbounded; print
+                             only, not gated on calculated >= measured)";
 
 /// Entry point for the `ckc` binary: parse argv and dispatch.
 #[must_use]
@@ -201,41 +208,66 @@ fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let result = if parsed.path.is_dir() {
-        match resolve_stdlib(parsed.stdlib) {
-            Ok(stdlib) => run::run_project(&parsed.path, &stdlib, container, work_key),
+    if parsed.path.is_dir() {
+        let stdlib = match resolve_stdlib(parsed.stdlib) {
+            Ok(stdlib) => stdlib,
             Err(message) => {
                 eprintln!("{message}");
                 return ExitCode::FAILURE;
             }
+        };
+        match run::run_project(&parsed.path, &stdlib, container, work_key) {
+            Ok(outcome) => {
+                if parsed.mem {
+                    let measured = run::measured_high_water(&outcome.work_dir);
+                    print_mem_report(&parsed.path, &stdlib, measured);
+                }
+                process_exit_code(outcome.exit_code)
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
         }
     } else {
-        run::run_file(&parsed.path, container, work_key)
-    };
-    match result {
-        Ok(outcome) => process_exit_code(outcome.exit_code),
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::FAILURE
+        match run::run_file(&parsed.path, container, work_key) {
+            Ok(outcome) => {
+                if parsed.mem {
+                    eprintln!(
+                        "ckc: --mem: a single `.ck` file has no actor to size (project directory only)"
+                    );
+                }
+                process_exit_code(outcome.exit_code)
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
         }
     }
 }
 
-/// The positional path plus an optional `--stdlib <path>` override, parsed from
-/// the `run` subcommand's arguments (order-independent).
+/// The positional path plus an optional `--stdlib <path>` override and the
+/// `--mem` arena-report flag, parsed from the `run`/`test` arguments
+/// (order-independent).
 struct RunArgs {
     path: PathBuf,
     stdlib: Option<PathBuf>,
+    mem: bool,
 }
 
-/// Parse `run`'s arguments: one positional path and an optional `--stdlib
-/// <path>`. A second positional, an unknown flag, or a missing path is an error.
+/// Parse `run`/`test` arguments: one positional path, an optional `--stdlib
+/// <path>`, and the `--mem` flag (print the entry actor's calculated arena size
+/// vs the measured high-water). A second positional, an unknown flag, or a missing
+/// path is an error.
 fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
     let mut path: Option<PathBuf> = None;
     let mut stdlib: Option<PathBuf> = None;
+    let mut mem = false;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--mem" => mem = true,
             "--stdlib" => {
                 let value = iter.next().ok_or("`--stdlib` needs a path")?;
                 stdlib = Some(PathBuf::from(value));
@@ -248,7 +280,21 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
     Ok(RunArgs {
         path: path.ok_or("`run` needs a path")?,
         stdlib,
+        mem,
     })
+}
+
+/// Print the `--mem` arena report: the entry actor's **calculated** per-actor
+/// arena size (the FS5.0/5.1 static query) beside the run's **measured**
+/// `ArenaHighWater`. A **print only** — never gated on the `calculated ≥ measured`
+/// reconcile invariant (`stdlib.md` §9.4/§9.5); an unbounded calculated size is
+/// printed AS unbounded. A sizing failure is reported as a note, not a hard error:
+/// the program already ran, so `--mem` never turns a successful run into a failure.
+fn print_mem_report(app_root: &Path, stdlib_root: &Path, measured: Option<u64>) {
+    match compile::actor_arena_size(app_root, stdlib_root) {
+        Ok(size) => progress::arena_report(&size, measured),
+        Err(error) => eprintln!("ckc: --mem: could not size the entry actor: {error}"),
+    }
 }
 
 /// Resolve the stdlib root for a directory run: an explicit `--stdlib` override
@@ -309,6 +355,10 @@ fn test_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
         Ok(outcome) => {
             let report = harness::reconcile(&outcome.events);
             print!("{}", report.render());
+            if parsed.mem {
+                let measured = run::measured_high_water_in(&outcome.events);
+                print_mem_report(&parsed.path, &stdlib, measured);
+            }
             if report.all_passed() {
                 ExitCode::SUCCESS
             } else {

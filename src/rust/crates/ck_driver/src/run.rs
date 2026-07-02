@@ -188,6 +188,32 @@ pub fn run_tests(
     })
 }
 
+/// The peak arena `ArenaHighWater` (in bytes) this run recorded in `work_dir`'s
+/// meta stream — the **measured** figure the `--mem` report prints beside the
+/// calculated per-actor size. Reads the stream and takes the max high-water across
+/// every actor's record (the entry actor's, when it is the only one that
+/// allocates). `None` when no `ArenaHighWater` record was observed. A pure READ of
+/// the meta substrate (meta = observation) — the flag emits nothing.
+#[must_use]
+pub fn measured_high_water(work_dir: &Path) -> Option<u64> {
+    let events = read_meta_stream(&work_dir.join(META_STREAM_FILE));
+    measured_high_water_in(&events)
+}
+
+/// The peak `ArenaHighWater` (in bytes) across already-read meta `events` — the
+/// `ckc test` path, which carries its events in [`TestRunOutcome::events`] rather
+/// than a work-dir stream to re-read.
+#[must_use]
+pub fn measured_high_water_in(events: &[MetaEvent]) -> Option<u64> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            MetaEvent::ArenaHighWater { bytes, .. } => Some(*bytes),
+            _ => None,
+        })
+        .max()
+}
+
 /// Read every meta record the floor wrote for a finished run. The container exec
 /// is synchronous and the floor flushes each record, so a short poll settles the
 /// full stream; a generous deadline guards against filesystem latency.

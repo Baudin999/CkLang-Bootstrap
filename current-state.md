@@ -620,11 +620,25 @@ target lives in a closed compiler registry, never in source). Canonical:
   bytes** (its string is a `.rodata` literal, not an allocation), greeter to
   **bounded 0 + unbounded** (its `greet` concat). **116 combined arena tests**
   (97 `ck_types::arena_size` + 16 `ck_lower::arena` + 3 driver real-actor).
-  *Still open:* FS5.2 (`fn rec<N>` recursion-depth); typed run-path sizing;
-  `send`/`Mailbox<Msg,N>` + closures becoming real; the **two-actor / `send`**
-  no-leak case + what crosses arena boundaries (R8 / M4); OOM upcall on
-  bound-exceed (R11); and giving the bare `fn main` path an arena (still on the
-  host-alloc fallback).
+  ✅ **`--mem` print-flag landed (FS5-mem, 2026-07-02)** — `ckc run`/`ckc test`
+  `--mem` now prints, to stderr via `ck_driver::progress::arena_report`, the
+  entry actor's **calculated** per-actor arena (this `actor_arena_size` query,
+  not re-implemented) beside the run's **measured** `ArenaHighWater`
+  (`run::measured_high_water[_in]` off the meta stream — a pure read, no new
+  event). Honest by construction: an unbounded calculated size prints AS
+  unbounded (component path + reason), never a fabricated number, and the report
+  is **print only — NOT gated on the `calculated ≥ measured` reconcile
+  invariant** (unmeetable on today's untyped run path — `stdlib.md` §9.4/§9.5).
+  Observed: helloWorld → `calculated 0 bytes bounded (fully bounded)` / `measured
+  0 bytes`; greeter → `calculated 0 bytes bounded` + `unbounded: stack.call.1.concat
+  String (UntypedAllocation)` / `measured 9 bytes`. Gate
+  `ck_driver/tests/mem_report_run.rs` (end-to-end `ckc run greeter --mem`) + 4
+  `progress` renderer unit tests. *Still open:* FS5.2 (`fn rec<N>` recursion-depth);
+  typed run-path sizing; `send`/`Mailbox<Msg,N>` + closures becoming real; the
+  **two-actor / `send`** no-leak case + what crosses arena boundaries (R8 / M4);
+  OOM upcall on bound-exceed (R11); giving the bare `fn main` path an arena (still
+  on the host-alloc fallback); and the **`Arena.ck` half of FS5** (CkLang bump
+  arena over `Memory`, retire `ck_rt_alloc`) — BLOCKED-ON-R2.
 - **DoD bookkeeping still open:** retire `tests/corpus/helloWorld/trap.md` (its
   retirement condition is now met) and replace its retention rationale with a
   formal runtime `#[test]` asserting the lifecycle + the `hello, world` line.

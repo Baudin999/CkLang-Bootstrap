@@ -16,6 +16,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use ck_types::{ArenaSize, UnboundedReason};
+
 use crate::container::Attach;
 
 /// Announce the compile phase, before the front-end → codegen work starts, so a
@@ -77,6 +79,84 @@ pub fn finished(app: Option<Duration>, round_trip: Duration, binary_bytes: Optio
     }
 }
 
+/// The `--mem` arena report: print the entry actor's **calculated** per-actor
+/// arena size (the FS5.0/5.1 static query) beside the **measured** runtime
+/// `ArenaHighWater` the run produced, to stderr, with honest labels.
+///
+/// This is a **print only** (`stdlib.md` §9.4/§9.5): the calculated figure is an
+/// honest lower bound the moment every region is bounded, but on today's untyped
+/// run path a bare-`String` allocation reports `UntypedAllocation` and the actor
+/// sizes **unbounded** — so the report deliberately does **NOT** assert or gate on
+/// the `calculated ≥ measured` reconcile invariant. When the calculated size is
+/// unbounded it is printed AS unbounded (every component's region-tagged path +
+/// reason), never collapsed to a fabricated number.
+pub fn arena_report(calculated: &ArenaSize, measured: Option<u64>) {
+    eprint!("{}", format_arena_report(calculated, measured));
+}
+
+/// Build the `--mem` report text (pure, so it is unit-testable without a run).
+/// Prints the calculated bounded total + its per-region breakdown, then either
+/// `(fully bounded)` or the verbatim list of unbounded components, then the
+/// measured high-water, then the explicit "print only, not reconcile-gated" note.
+fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String {
+    use std::fmt::Write as _;
+
+    let mut out = String::new();
+    out.push('\n');
+    let _ = write!(
+        out,
+        "arena (calculated): {} bytes bounded  [state {}, call_stack {}, mailbox {}]",
+        calculated.bounded_bytes(),
+        calculated.state_bytes,
+        calculated.call_stack.bytes(),
+        calculated.mailbox.bytes(),
+    );
+    if calculated.is_bounded() {
+        out.push_str("  (fully bounded)\n");
+    } else {
+        out.push('\n');
+        let _ = writeln!(
+            out,
+            "  unbounded ({}): this actor allocates through a type with no static size — reported, never guessed:",
+            calculated.unbounded.len()
+        );
+        for c in &calculated.unbounded {
+            let path = if c.path.is_empty() {
+                "<root>"
+            } else {
+                c.path.as_str()
+            };
+            let _ = writeln!(out, "    {path}  {} ({})", c.ty, reason_label(c.reason));
+        }
+    }
+    match measured {
+        Some(bytes) => {
+            let _ = writeln!(out, "arena (measured high-water): {bytes} bytes");
+        }
+        None => out.push_str("arena (measured high-water): not observed on the meta stream\n"),
+    }
+    out.push_str(
+        "(print only — NOT gated on calculated >= measured; today's run path is untyped, so a \
+         bare-String actor sizes unbounded — stdlib.md §9.4/§9.5)\n",
+    );
+    out
+}
+
+/// A short human label for why a component is unbounded (presentation only; the
+/// classification itself is owned by `ck_types::arena_size`).
+const fn reason_label(reason: UnboundedReason) -> &'static str {
+    match reason {
+        UnboundedReason::StringContent => "bare String content",
+        UnboundedReason::ListWithoutBound => "List<T> without a static bound",
+        UnboundedReason::NamedPayloadVariant => "named-payload variant (field types not collected)",
+        UnboundedReason::UnknownType => "unresolved type",
+        UnboundedReason::GenericParam => "un-instantiated generic parameter",
+        UnboundedReason::Opaque => "opaque value (Fn / Error existential)",
+        UnboundedReason::Recursive => "recursive type without a declared depth",
+        UnboundedReason::UntypedAllocation => "UntypedAllocation (run path has no computed type)",
+    }
+}
+
 /// Render a duration the way a person reads a build time: sub-millisecond and
 /// millisecond spans in `ms` (two figures of precision where it matters, fewer
 /// once the integer part dominates), and anything past a second in `s`.
@@ -101,5 +181,87 @@ mod tests {
         assert_eq!(format_duration(Duration::from_micros(1_500)), "1.50ms");
         assert_eq!(format_duration(Duration::from_millis(234)), "234.0ms");
         assert_eq!(format_duration(Duration::from_millis(1_200)), "1.20s");
+    }
+
+    use ck_types::{CallStack, Mailbox, UnboundedComponent};
+
+    fn arena(unbounded: Vec<UnboundedComponent>) -> ArenaSize {
+        ArenaSize {
+            state_bytes: 0,
+            call_stack: CallStack {
+                frame_bytes: 0,
+                recursion_depth: 1,
+            },
+            mailbox: Mailbox {
+                max_messages: 0,
+                message_size: 0,
+            },
+            unbounded,
+        }
+    }
+
+    #[test]
+    fn bounded_actor_prints_calculated_and_measured_with_fully_bounded_note() {
+        // The helloWorld shape: fully bounded, zero bytes, measured high-water 0.
+        let report = format_arena_report(&arena(vec![]), Some(0));
+        assert!(
+            report.contains("arena (calculated): 0 bytes bounded"),
+            "calculated line present: {report}"
+        );
+        assert!(report.contains("(fully bounded)"), "bounded note: {report}");
+        assert!(
+            report.contains("arena (measured high-water): 0 bytes"),
+            "measured line present: {report}"
+        );
+        // A print, never a reconcile gate.
+        assert!(
+            report.contains("NOT gated on calculated >= measured"),
+            "honesty note present: {report}"
+        );
+    }
+
+    #[test]
+    fn unbounded_actor_prints_the_component_path_and_reason_never_a_number() {
+        // The greeter shape: bounded part 0 PLUS an unbounded run-path allocation,
+        // region-tagged under `stack`. The report must surface it AS unbounded —
+        // its path and its `UntypedAllocation` reason — never collapse it to a
+        // fabricated size (the locked honesty rule).
+        let report = format_arena_report(
+            &arena(vec![UnboundedComponent {
+                path: "stack.0.greet".to_owned(),
+                ty: "String".to_owned(),
+                reason: UnboundedReason::UntypedAllocation,
+            }]),
+            Some(9),
+        );
+        assert!(
+            report.contains("arena (calculated): 0 bytes bounded"),
+            "still reports the bounded part honestly: {report}"
+        );
+        assert!(
+            report.contains("stack.0.greet"),
+            "the unbounded component's region-tagged path is listed: {report}"
+        );
+        assert!(
+            report.contains("UntypedAllocation"),
+            "the honest unbounded reason is named: {report}"
+        );
+        assert!(
+            !report.contains("(fully bounded)"),
+            "an unbounded actor is not labelled fully bounded: {report}"
+        );
+        assert!(
+            report.contains("arena (measured high-water): 9 bytes"),
+            "measured figure surfaced beside the calculated one: {report}"
+        );
+    }
+
+    #[test]
+    fn a_missing_high_water_is_reported_honestly_not_as_zero() {
+        let report = format_arena_report(&arena(vec![]), None);
+        assert!(
+            report.contains("arena (measured high-water): not observed"),
+            "no ArenaHighWater record ⇒ honest 'not observed', not a faked 0: {report}"
+        );
     }
 }
