@@ -51,11 +51,13 @@ its writer queue.**
 
 ## Implications (facts, not open questions)
 
-- The runtime is **effectively single-threaded-cooperative** initially. A
-  parallel/multi-core scheduler is a separate, later owner decision — and
-  when it lands, the per-state writer-queue invariant above means it needs
-  no new memory rules: send-is-serialize keeps that door open (actors may be
-  remote; nothing in the model assumes shared memory).
+- **This is an event loop** (owner framing, 2026-07-02): multiple actors run
+  concurrently on a single core by cooperative interleaving. **Parallelism =
+  multiple cores, one scheduler per core** — LOAD-BEARING for the language's
+  future, but NOT on the roadmap yet. When it lands, the per-state
+  writer-queue invariant above means it needs no new memory rules:
+  send-is-serialize keeps that door open (actors may be remote; nothing in
+  the model assumes shared memory).
 - A `receive`-wait with an empty mailbox parks the actor off the writer
   queue; the blocking substrate is the `futex`/`epoll` syscall-table rows
   `plan.md` already reserves.

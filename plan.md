@@ -177,8 +177,31 @@ Binding for every slice above, LC6 especially:
 A slice that seems to need any of the above forbidden machinery is
 mis-designed: stop, re-read the locks, surface it to the owner.
 
+## 6. Load-bearing horizon goals (owner, 2026-07-02 — STATED, not scheduled)
+
+Not on the roadmap above; recorded so no slice forecloses them
+([[feedback_aspirational_goals]]: surface tension, never soften):
+
+- **Multi-core parallelism = more schedulers, not new memory rules.** The
+  cooperative model is an event loop (many actors, one core); scaling out is
+  one scheduler per core over share-nothing actors
+  (`decisions-scheduler-model.md`). Load-bearing; later.
+- **Servers under 64 KB — run directly in L1.** The freestanding actor is
+  already 9 592 B with supervisor/arena/meta compiled in; post-FS8 the
+  per-app `binary size:` line becomes a trackable ceiling. Threats: stdlib
+  growth, monomorphization bloat — treeshake discipline (`P2_5.md` §0.H) is
+  the counter. Stated target: a SERVER (snake-class) under 65 536 bytes.
+- **CUDA lowering.** Floor-core is the backend-agnostic tier — a PTX/GPU
+  emitter is another thin consumer of the same primitives (this is WHY
+  "Cranelift stays boring/replaceable" is §1 policy). The language is
+  GPU-shaped by its locks: bounded-everything = statically-known memory
+  (kernel-launch friendly), no GC / no shared mutable state = no sync
+  machinery, deterministic scheduling = reproducible on SIMT, actors without
+  joined state = data-parallel by construction. Load-bearing; later.
+
 *(References: `stdlib.md` §2 layered model, §3 per-OS table, §6.1 trampoline
 decision, §8 FS cascade, §9.6 session-2 close-out; `lowering.md` §2 target
 architecture + primitive set, §3 closure conversion, §4 LC cascade, §5
 cross-cascade relationships; `snake.md` rungs + dependency spine;
-`current-state.md` for what runs today.)*
+`current-state.md` for what runs today; `decisions-scheduler-model.md` for
+the execution/parallelism model.)*
