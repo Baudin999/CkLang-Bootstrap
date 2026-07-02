@@ -23,3 +23,20 @@ module keeps its `fn`s module-private (N5 privacy, E0302).
 /// `write(fd, ptr, len)`. The bundled `StdoutLog` provider (FS3) writes via
 /// `Sys::write(1, …)`.</summary>
 fn write(fd: Int, buf: String) -> Unit
+
+/// <summary>Open `path` and return the new file descriptor (or a negative
+/// `-errno`). Linux `openat`(257): `dirfd` is the base directory (`AT_FDCWD` =
+/// `-100` for the process CWD), `flags` the open flags (`O_WRONLY|O_CREAT|
+/// O_APPEND` = `1089`), `mode` the create permission bits (`0644` = `420`). The
+/// `String` `path` marshals to its `(ptr)` only — the kernel reads a
+/// NUL-terminated C string, so the caller passes a `"…\0"` literal (FS6). The
+/// `Meta.ck` floor opens `/work/<run>/meta.stream` via the relative `path`
+/// `"meta.stream\0"` against the run's CWD.</summary>
+fn openat(dirfd: Int, path: String, flags: Int, mode: Int) -> Int
+
+/// <summary>Write `len` bytes starting at the base of `buf` to `fd`, returning
+/// `Unit`. Linux `write`(1) again, but over a **raw region** rather than a
+/// `String`: a `Region` marshals to its one base-pointer word, so the call is
+/// `write(fd, base, len)`. The `Meta.ck` floor (FS6) frames a wire record into
+/// an `mmap`'d region and writes exactly its byte length with this.</summary>
+fn write_bytes(fd: Int, buf: Region, len: Int) -> Unit

@@ -1,0 +1,32 @@
+mod Meta
+
+"""
+The meta-stream floor — the observability substrate written in CkLang (FS6).
+Canonical spec: stdlib.md §8 (FS6 row) + docs/impl/runtime/03-meta-wire.md (the
+wire format the host `ck_driver::meta` reader decodes).
+
+A CkLang program emits `MetaEvent`s as length-prefixed binary records appended
+to `meta.stream` in the run's work dir. The record framing that `ck_rt`'s Rust
+`wire::frame` produces is now produced by CkLang: `Meta.ck` `openat`s the file,
+frames each record into an `mmap`'d region with `Memory::store` word writes, and
+`Sys::write_bytes` appends it. Bit-compatible with the host reader (`wire.rs`):
+a 4-byte LE body length, an 8-byte LE emit timestamp, then a one-byte variant
+tag and the variant's fields.
+
+BOOTSTRAP API SHAPE (LC5 residue). The public surface is a **per-event emit
+fn** — `crashed`, and its siblings as they land — NOT one `emit(event: MetaEvent)`
+taking the union. The `MetaEvent` union IS the wire format (the tag byte + the
+per-variant field encoding), not the CkLang call signature: passing a mixed-union
+value across a call boundary is the documented LC5 scope-out (`plan.md` row 4), so
+the union ABI is a later (multi-actor) slice. Each event gets its own typed fn
+whose arguments are the variant's fields.
+"""
+
+/// <summary>Append an `ActorCrashed` record (wire tag 10) for `actor` to the
+/// meta stream — the crash observation the LC10 sink upgrade rides on. The
+/// bootstrap record carries the actor and a synthetic raise-site span; the
+/// `error` / `hint` strings are emitted empty (their runtime byte copy is the
+/// FS6 residue — it needs a String→region copy the surface cannot yet spell),
+/// and the emit timestamp is `0` (unstamped — the host reader treats `0` as "no
+/// clock", never a fabricated time).</summary>
+fn crashed(actor_id: Int) -> Unit

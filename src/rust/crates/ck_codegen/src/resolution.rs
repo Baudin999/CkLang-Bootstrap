@@ -91,6 +91,13 @@ pub(super) enum Marshal {
     /// flags=MAP_PRIVATE|MAP_ANONYMOUS=0x22, fd=-1, offset=0)`. These constants are
     /// per-OS-table facts (Linux x86-64), not `.ck` source.
     MmapAnon,
+    /// The Linux x86-64 **`openat`** shape (`Sys::openat(dirfd, path, flags,
+    /// mode)`, FS6): the `path` argument is a `String` `(ptr, len)` pair, but the
+    /// kernel reads a NUL-terminated C string, so only its `ptr` marshals —
+    /// `ck_syscall(257, dirfd, path_ptr, flags, mode)`. `dirfd` / `flags` / `mode`
+    /// pass through as scalars. The trailing NUL rides in the source literal
+    /// (`"…\0"`), so no byte is fabricated in codegen.
+    OpenAt,
 }
 
 /// A **syscall leaf**'s per-OS target (`stdlib.md` §2/§3): the Linux x86-64
@@ -118,7 +125,10 @@ pub(super) struct SyscallSpec {
 /// target would add its own table.
 pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
     match (module, op) {
-        ("Sys", "write") => Some(SyscallSpec {
+        // `Sys::write(fd, str)` and FS6's `Sys::write_bytes(fd, region, len)` are
+        // both `write`(1) pass-through — a `String` and a `Region` each marshal to
+        // one base-pointer word, so both become `write(fd, base, len)`.
+        ("Sys", "write" | "write_bytes") => Some(SyscallSpec {
             nr: 1,
             marshal: Marshal::PassThrough,
         }),
@@ -129,6 +139,11 @@ pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
         ("Memory", "os_release") => Some(SyscallSpec {
             nr: 11,
             marshal: Marshal::PassThrough,
+        }),
+        // FS6: `openat`(257) opens the meta stream (path → NUL-terminated `ptr`).
+        ("Sys", "openat") => Some(SyscallSpec {
+            nr: 257,
+            marshal: Marshal::OpenAt,
         }),
         _ => None,
     }

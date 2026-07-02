@@ -297,6 +297,23 @@ fn emit_syscall_leaf(
             marshalled.push(fb.ins().iconst(types::I64, MMAP_FD));
             marshalled.push(fb.ins().iconst(types::I64, MMAP_OFFSET));
         }
+        Marshal::OpenAt => {
+            let [dirfd, path, flags, mode] = args else {
+                return Err(CodegenError::Unsupported(inputs.body.expr(args[0]).span));
+            };
+            // The path `String` marshals to its base pointer only: the kernel
+            // reads a NUL-terminated C string (the trailing NUL is in the source
+            // literal), so its `len` word is dropped.
+            let mut path_words = Vec::new();
+            emit_arg(fb, module, inputs, locals, *path, &mut path_words)?;
+            let [path_ptr, _path_len] = path_words.as_slice() else {
+                return Err(CodegenError::Unsupported(inputs.body.expr(*path).span));
+            };
+            marshalled.push(emit_scalar_value(fb, module, inputs, locals, *dirfd)?);
+            marshalled.push(*path_ptr);
+            marshalled.push(emit_scalar_value(fb, module, inputs, locals, *flags)?);
+            marshalled.push(emit_scalar_value(fb, module, inputs, locals, *mode)?);
+        }
     }
     // Zero-pad the unused argument slots to the trampoline's fixed arity, so every
     // `ck_syscall` call declares the same signature (Cranelift requires it).

@@ -288,6 +288,9 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
 ///   concat allocates through `Arena.ck`, which lives in `stdlib/` only (FS5).
 /// - `arena_oom`: same live-only pair (`Sys::write` + the `Arena.ck` it
 ///   exhausts on purpose) — the FS5 OOM stone.
+/// - `freestanding_crash_meta`: calls `Meta::crashed`, whose `Meta.ck`/`Meta.ckh`
+///   (+ the `Sys::openat`/`Sys::write_bytes` leaves) live in the live `stdlib/`
+///   only (FS6) — the meta-record emit gate.
 const LIVE_STDLIB_APPS: &[&str] = &[
     "freestanding_write",
     "freestanding_log",
@@ -295,6 +298,7 @@ const LIVE_STDLIB_APPS: &[&str] = &[
     "let_log",
     "freestanding_concat",
     "arena_oom",
+    "freestanding_crash_meta",
 ];
 
 /// The stdlib dir name a corpus app reconciles against: the live `stdlib` for a
@@ -713,6 +717,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // untrapped, it propagates to the freestanding entry boundary — stderr
     // carries `OutOfMemory::Exhausted: <hint>`, exit 101, no stdout.
     "arena_oom",
+    // `freestanding_crash_meta_run::fn_main_emits_a_host_readable_meta_record_freestanding`
+    // — the FS6 gate (`stdlib.md` §8, plan.md §3 row 9): `fn main` calls the
+    // CkLang meta floor `Meta::crashed(7)`, which `openat`s the run's
+    // `meta.stream` and frames one `ActorCrashed` wire record (tag 10) with
+    // `Memory::store` word writes + `Sys::write_bytes`; the host decodes it with
+    // the UNCHANGED reader (bit-compatible with `ck_rt::wire`), freestanding.
+    "freestanding_crash_meta",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

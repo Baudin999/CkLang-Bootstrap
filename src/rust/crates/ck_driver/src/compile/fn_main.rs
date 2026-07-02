@@ -168,7 +168,7 @@ fn lower_support_fns<'a>(
         interner,
         &mut mem_types,
     );
-    let provider_fns = lower_dispatched_providers(
+    let mut provider_fns = lower_dispatched_providers(
         dispatch,
         loaded,
         analysis,
@@ -177,6 +177,27 @@ fn lower_support_fns<'a>(
         arena_facts,
         &mut mem_types,
     )?;
+    // FS6: `main` (or a same-module user fn) can call a **cross-module** fn by
+    // qualified path — `Meta::crashed(…)`, the meta floor. Same-module discovery
+    // skips such a callee, so lower it here through the SAME cross-module fixpoint
+    // the dispatched providers ride ([`cross_module_callees`] excludes the already
+    // lowered same-module / provider / arena-wiring fns to avoid double-lowering).
+    let cross = cross_module_callees(
+        floor,
+        main_user_fns,
+        &provider_fns,
+        (&analysis.intrinsics, wiring),
+    );
+    let mut direct_fns = lower_cross_module_fns(
+        cross,
+        loaded,
+        analysis,
+        tables,
+        interner,
+        arena_facts,
+        &mut mem_types,
+    )?;
+    provider_fns.append(&mut direct_fns);
     let (install, arena_fns) = lower_arena_unit(
         wiring,
         (floor, main_user_fns, &provider_fns),
@@ -227,6 +248,41 @@ fn lower_arena_unit<'a>(
         None => Vec::new(),
     };
     Ok((wiring.map(|w| w.install), arena_fns))
+}
+
+/// The **cross-module** direct `fn` callees of the entry (the `fn main` floor +
+/// its same-module user fns + the dispatched providers) — every non-intrinsic
+/// `Item(Fn)` callee that is NOT one of the already-lowered same-module /
+/// provider fns. Same-module callees are already lowered (they appear in
+/// `main_user_fns`); providers are already lowered; the remainder are the
+/// cross-module direct calls (`Meta::crashed`) [`lower_cross_module_fns`] then
+/// locates in whatever closure module holds them (a callee found in no module
+/// simply drops, as in the provider fixpoint).
+fn cross_module_callees(
+    floor: &floor_ir::Body,
+    main_user_fns: &[LoweredUserFn<'_>],
+    provider_fns: &[LoweredUserFn<'_>],
+    excl: (
+        &ck_codegen::IntrinsicTargets,
+        Option<super::arena::ArenaWiring>,
+    ),
+) -> std::collections::HashSet<FnId> {
+    let (intrinsics, wiring) = excl;
+    let mut already: std::collections::HashSet<FnId> = main_user_fns
+        .iter()
+        .map(|u| u.fn_id)
+        .chain(provider_fns.iter().map(|u| u.fn_id))
+        .collect();
+    if let Some(w) = wiring {
+        already.insert(w.alloc);
+        already.insert(w.install);
+    }
+    std::iter::once(floor)
+        .chain(main_user_fns.iter().map(|u| &u.body))
+        .chain(provider_fns.iter().map(|u| &u.body))
+        .flat_map(|b| crate::user_fns::user_callees(b, intrinsics))
+        .filter(|c| !already.contains(c))
+        .collect()
 }
 
 /// Whether `body` references the fn `target` — the FS5 "does this program
@@ -617,11 +673,12 @@ fn lower_module_targets<'a>(
         &analysis.effects,
         interner,
     );
-    // LC10: this module's raise facts — `Arena::alloc`'s OOM raise desugars
-    // with them; inert for a module (`StdoutLog`) that never raises.
+    // LC10: this module's raise facts (inert for a module that never raises).
     let raise_facts = super::raise::build_raise_facts(interner, &tables.field_types, &resolved);
     for t in here {
-        if !done.insert(t) {
+        // `done` is marked only after a successful lowering (below) so a bodiless
+        // `.ckh` header decl skips unmarked and its `.ck` impl body still lowers.
+        if done.contains(&t) {
             continue;
         }
         let Some(&idx) = resolved.bodies_by_fn.get(&t) else {
@@ -643,6 +700,7 @@ fn lower_module_targets<'a>(
         else {
             continue;
         };
+        done.insert(t);
         record_lowered_target(
             lowered,
             (f, scope),
