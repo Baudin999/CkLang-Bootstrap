@@ -427,6 +427,10 @@ const MAX_FILE_LOC: usize = 809;
 /// `ck_lower` held at 549 (the list/concat desugarings went to
 /// `lower/list_lower.rs` / `lower/str_lower.rs`, the synthetic-local walk to
 /// `lower/synthetic.rs`; worst: `floor_ir.rs`, exactly at the cap).
+/// LC5 payload variants (2026-07-02): both held — the desugaring landed in new
+/// under-cap files (`lower/facts.rs`, `lower/payload_lower.rs`, the payload
+/// goldens in `tests/lowering_payload.rs`) and `ck_codegen` did not change at
+/// all (a tagged record is a composition of the existing LC3 primitives).
 const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 585), ("ck_lower", 549)];
 
 /// Cap on per-function line count (signature line through closing `}`,
@@ -446,6 +450,9 @@ const MAX_FN_LOC: usize = 80;
 /// (`emit_tests_object`, unchanged) and `ck_lower` 71 (`lower_expr` and
 /// `lower_match` both sit exactly at it; the new list/concat desugarings all
 /// landed below the cap).
+/// LC5 (2026-07-02): both held — `lower_expr`'s new variant arms were
+/// extracted to `payload_lower::{lower_ref_expr,lower_call_expr}` so it stays
+/// exactly at 71; `ck_codegen` untouched.
 const CRATE_FN_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 72), ("ck_lower", 71)];
 
 /// The file-LoC cap for `crate_name`: its [`CRATE_FILE_LOC_CAPS`] row, else the

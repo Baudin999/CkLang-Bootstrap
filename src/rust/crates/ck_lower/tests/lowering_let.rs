@@ -16,7 +16,7 @@ use ck_span::{BytePos, FileId, Span};
 use ck_types::TypeckResults;
 
 use ck_lower::floor_ir::{self, ConstVal};
-use ck_lower::{ListMethods, MatchArmTags, lower_body, lower_body_with};
+use ck_lower::{ListMethods, VariantFacts, lower_body, lower_body_with};
 
 fn span(start: u32, end: u32) -> Span {
     Span::new(FileId(0), BytePos(start), BytePos(end))
@@ -99,7 +99,7 @@ fn record_destructure_desugars_to_frame_loads() {
         src,
         ListMethods::default(),
         &names,
-        &MatchArmTags::default(),
+        &VariantFacts::default(),
     )
     .expect("lowers");
 

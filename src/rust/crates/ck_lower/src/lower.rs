@@ -29,13 +29,21 @@
 //!   blocks (guard-false → the next arm's test, never the merge), and merges
 //!   every arm's value through a **merge-block parameter**. An exhaustive
 //!   no-catch-all chain terminates its impossible fallthrough with
-//!   [`Terminator::Trap`]. Bare-variant arms compare against the P2.3 tag from
-//!   the driver-threaded [`MatchArmTags`] map (`ck_lower ↛ ck_resolve`: the
-//!   driver resolves the head off the CST and hands the span→tag map down).
+//!   [`Terminator::Trap`]. Variant arms resolve through the driver-threaded
+//!   [`VariantFacts`] table (`ck_lower ↛ ck_resolve`: the driver resolves each
+//!   arm head off the CST and hands the facts down): a bare arm of an all-bare
+//!   union compares the immediate P2.3 tag word; a mixed-union arm loads the
+//!   tag off the scrutinee's tagged-record frame and binds each payload
+//!   subpattern with a `Load` at its slot (LC5, `match_lower`).
+//! - **payload-variant construction** (LC5, `payload_lower`) — a mixed-union
+//!   value is a tagged record: `FrameAlloc(union size)` + `Store` tag +
+//!   per-payload `Store`s; the per-union repr rule and the layouts come from
+//!   the same [`VariantFacts`] table.
 //!
-//! A `match` the pass cannot desugar — a payload subpattern (`Some(x)`, LC5),
-//! a list / type-assert pattern — is an honest [`LowerError`]: with the
-//! high-level `Match` node gone there is nothing half-lowered to hide behind.
+//! A `match` the pass cannot desugar — a list / type-assert / nested-payload
+//! pattern, or a mixed union whose layout the driver marked inexpressible —
+//! is an honest [`LowerError`]: with the high-level `Match` node gone there is
+//! nothing half-lowered to hide behind.
 //!
 //! Two invariants carry through every desugaring: the **projection** (every
 //! synthesized node inherits the source span it desugared from) and the **type
@@ -68,47 +76,13 @@ pub struct ListMethods {
     pub clear: Option<Symbol>,
 }
 
-/// The driver-settled **match-arm variant tag** map (R2d, moved into the pass
-/// at LC2): each bare-variant match-arm head pattern (`Color::Red -> …`) keyed
-/// by its **pattern span** to the P2.3 integer tag of the variant it names.
-/// The head `TypeId` is not in the HIR and `ck_lower` must not depend on
-/// `ck_resolve` / `ck_types`' resolvers, so the driver reads each arm's head
-/// off the CST ([`ck_types::read_variant_pattern_head`]) *before* lowering and
-/// hands this map down; the pass folds the tag into the decision tree's
-/// compare constant. Keyed by `Span` (globally unique in the closure).
-#[derive(Debug, Default, Clone)]
-pub struct MatchArmTags {
-    by_arm: HashMap<Span, i64>,
-}
-
-impl MatchArmTags {
-    /// An empty map.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Record that the bare-variant arm pattern at `span` names a variant of
-    /// integer tag `tag`.
-    pub fn insert(&mut self, span: Span, tag: i64) {
-        self.by_arm.insert(span, tag);
-    }
-
-    /// The tag of the bare-variant arm pattern at `span`, if the driver
-    /// resolved one.
-    #[must_use]
-    fn lookup(&self, span: Span) -> Option<i64> {
-        self.by_arm.get(&span).copied()
-    }
-}
-
 /// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
 /// global state, no cross-function dependency, so bodies lower in parallel.
 ///
 /// `types` supplies the per-`ExprId` computed types the checker recorded for
 /// `hir`; `src` is the body's source text (literal values fold here — LC2).
-/// The [`ListMethods`] / binder-name / match-tag inputs are empty; a body that
-/// needs them uses [`lower_body_with`].
+/// The [`ListMethods`] / binder-name / variant-fact inputs are empty; a body
+/// that needs them uses [`lower_body_with`].
 ///
 /// # Errors
 /// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
@@ -123,16 +97,16 @@ pub fn lower_body(
         src,
         ListMethods::default(),
         &[],
-        &MatchArmTags::default(),
+        &VariantFacts::default(),
     )
 }
 
 /// Lower one typed HIR body with the full driver-settled inputs: the interned
 /// mock-mutation method names (`methods`, E4), the per-[`LocalId`] binder
 /// names (`local_names`, R2c record destructures — `ck_lower` holds no
-/// interner), and the bare-variant match-arm tag map (`match_tags`, R2d — the
-/// decision tree's compare constants). Every other behaviour matches
-/// [`lower_body`].
+/// interner), and the variant fact table (`variant_facts`, R2d/LC5 — arm
+/// tags, the per-union mixed repr rule, and the tagged-record layouts). Every
+/// other behaviour matches [`lower_body`].
 ///
 /// # Errors
 /// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
@@ -142,7 +116,7 @@ pub fn lower_body_with(
     src: &str,
     methods: ListMethods,
     local_names: &[Symbol],
-    match_tags: &MatchArmTags,
+    variant_facts: &VariantFacts,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_node = hir.expr(root);
@@ -157,7 +131,7 @@ pub fn lower_body_with(
         src,
         methods,
         local_names,
-        match_tags,
+        variant_facts,
         builder: floor_ir::BodyBuilder::new(root_span),
         current: BlockId(0),
         next_synthetic: synthetic_base(hir, local_names),
@@ -195,7 +169,7 @@ struct Lowering<'a> {
     src: &'a str,
     methods: ListMethods,
     local_names: &'a [Symbol],
-    match_tags: &'a MatchArmTags,
+    variant_facts: &'a VariantFacts,
     builder: floor_ir::BodyBuilder,
     current: BlockId,
     next_synthetic: u32,
@@ -223,11 +197,11 @@ impl Lowering<'_> {
         let span = node.span;
         let kind = match &node.kind {
             hir::ExprKind::Lit(lit) => self.lower_lit(*lit, span)?,
-            hir::ExprKind::Ref(res) => ExprKind::Ref(*res),
-            hir::ExprKind::Call { callee, args } => ExprKind::Call {
-                callee: self.lower_expr(*callee)?,
-                args: self.lower_all(args)?,
-            },
+            // Mixed-union forms desugar to frames (LC5, `payload_lower`).
+            hir::ExprKind::Ref(res) => return self.lower_ref_expr(hid, *res),
+            hir::ExprKind::Call { callee, args } => {
+                return self.lower_call_expr(hid, *callee, args);
+            }
             // A String-typed `+` desugars whole (LC4, `str_lower`); other
             // operators fold or stay transitional.
             hir::ExprKind::BinaryOp { op, lhs, rhs } => {
@@ -308,6 +282,13 @@ impl Lowering<'_> {
     ) -> Result<ExprId, LowerError> {
         if op == hir::BinOp::Add && self.is_string_typed(hid) {
             return self.lower_string_concat(hid, lhs, rhs);
+        }
+        // A mixed-union `==`/`!=` would word-compare frame POINTERS — an
+        // honest error until the structural-equality stone (`equals_struct`);
+        // an all-bare union's `==` keeps its transitional tag compare.
+        if matches!(op, hir::BinOp::Eq | hir::BinOp::Ne) {
+            self.reject_payload_value(lhs)?;
+            self.reject_payload_value(rhs)?;
         }
         let span = self.hir.expr(hid).span;
         let kind = self.lower_binary(hid, op, lhs, rhs)?;
@@ -493,13 +474,16 @@ impl Lowering<'_> {
 }
 
 mod error;
+mod facts;
 mod list_lower;
 mod match_lower;
+mod payload_lower;
 mod record_lower;
 mod str_lower;
 mod synthetic;
 
 pub use error::LowerError;
+pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use synthetic::synthetic_base;
 
 /// Parse an `Int` literal's value from its source span (LC2: folded here, once

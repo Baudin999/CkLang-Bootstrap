@@ -9,9 +9,15 @@
 //!   [`StmtKind::Let`]); every pattern test and binder bind reads it back.
 //! - Each arm is tested in source order. A **literal** arm compares against
 //!   its folded [`ConstVal`] (`true`/`false` → an `i8` `Bool`, else a base-10
-//!   `Int`); a **bare-variant** arm (R2d) compares against its P2.3 tag from
-//!   the driver's [`super::MatchArmTags`]; a **wildcard** / **binder** arm
-//!   matches unconditionally (a binder binds the scrutinee's word first).
+//!   `Int`); a variant arm resolves through the driver's
+//!   [`super::VariantFacts`]: over an **all-bare union** (R2d) the scrutinee
+//!   IS its P2.3 tag word and the arm compares it immediately, while over a
+//!   **mixed union** (LC5) the scrutinee is a tagged-record frame pointer —
+//!   the test `Load`s the tag at offset 0, and a matched arm binds each
+//!   payload subpattern (`Maybe::Some(x)`) with a `Load` at its slot's
+//!   offset/repr (the per-union layout the driver computed); a **wildcard** /
+//!   **binder** arm matches unconditionally (a binder binds the scrutinee's
+//!   word first).
 //! - A **`when` guard** (R2d) gets a guard block between the pattern test and
 //!   the arm body: guard-false **falls through to the next arm's test block**,
 //!   never the merge — so a guarded catch-all does not end the chain (TY7
@@ -29,8 +35,9 @@
 //! merge block **last** — after every arm exit that jumps to it.
 //!
 //! **Out of frame** (an honest [`LowerError`], never a half-lowered node): a
-//! variant pattern *with* subpatterns (payload destructuring — LC5), a list /
-//! type-assert / `Rest` / parser-recovered pattern.
+//! list / type-assert / `Rest` / parser-recovered pattern, a nested (non-
+//! binder, non-wildcard) payload subpattern, and a mixed union whose layout
+//! the driver marked inexpressible.
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
 use ck_span::Span;
@@ -39,6 +46,7 @@ use ck_types::{Primitive, Ty};
 use crate::floor_ir::{
     ConstVal, ExprId, ExprKind, IntBinOp, LetBinding, Stmt, StmtKind, Terminator,
 };
+use crate::layout::ValueRepr;
 
 use super::{LowerError, Lowering, read_int};
 
@@ -46,13 +54,33 @@ use super::{LowerError, Lowering, read_int};
 /// pattern to what the decision tree tests.
 enum ArmTest {
     /// Compare the scrutinee against an immediate (a literal's folded value or
-    /// a bare variant's tag).
+    /// an all-bare union variant's tag).
     Const(ConstVal),
+    /// A mixed-union variant arm (LC5): the scrutinee is a tagged-record frame
+    /// pointer — `Load` its tag word and compare against `tag`; a match binds
+    /// each payload subpattern via its [`PayloadBind`].
+    Payload {
+        /// The variant's P2.3 tag, compared against the frame's tag word.
+        tag: i64,
+        /// The payload binder loads, in positional order (wildcard
+        /// subpatterns bind nothing and contribute no entry).
+        binds: Vec<PayloadBind>,
+    },
     /// Match unconditionally, binding nothing.
     Wildcard,
     /// Match unconditionally, binding the scrutinee's word into this local
     /// (in scope for the arm's guard and body).
     Binder(LocalId),
+}
+
+/// One payload subpattern binder of a mixed-union arm: the binder's local, the
+/// slot it loads (offset + repr, from the driver's per-union layout), and the
+/// subpattern's span (the projection for the synthesized `Load`).
+struct PayloadBind {
+    local: LocalId,
+    offset: u32,
+    repr: ValueRepr,
+    span: Span,
 }
 
 impl Lowering<'_> {
@@ -253,9 +281,11 @@ impl Lowering<'_> {
         Ok(())
     }
 
-    /// Push the binder-arm bind (`Let binder = scrut`) into the current block,
-    /// if the arm binds. In scope for the arm's guard and body (the bind block
-    /// dominates both).
+    /// Push the arm's binds into the current block, if the arm binds: a binder
+    /// arm binds the scrutinee's word; a mixed-union payload arm (LC5) binds
+    /// each payload subpattern with a `Load` off the scrutinee frame at its
+    /// slot. In scope for the arm's guard and body (the bind block dominates
+    /// both).
     fn bind_arm_binder(
         &mut self,
         test: &ArmTest,
@@ -263,26 +293,71 @@ impl Lowering<'_> {
         scrut_ty: Option<&Ty>,
         span: Span,
     ) {
-        let ArmTest::Binder(local) = test else {
-            return;
-        };
-        let scrut_ref = self.scrut_ref(scrut_local, scrut_ty, span);
+        match test {
+            ArmTest::Binder(local) => {
+                let scrut_ref = self.scrut_ref(scrut_local, scrut_ty, span);
+                let block = self.current;
+                self.builder.push_stmt(
+                    block,
+                    Stmt {
+                        kind: StmtKind::Let {
+                            binding: LetBinding::Simple(Some(*local)),
+                            value: scrut_ref,
+                        },
+                        span,
+                    },
+                );
+            }
+            ArmTest::Payload { binds, .. } => {
+                for bind in binds {
+                    self.bind_payload_load(bind, scrut_local, scrut_ty);
+                }
+            }
+            ArmTest::Const(_) | ArmTest::Wildcard => {}
+        }
+    }
+
+    /// Bind one payload subpattern: `let <binder> = Load(scrut, slot)`, typed
+    /// with the binder's TY7-checked type (the locals table) and spanned at
+    /// the subpattern (the projection).
+    fn bind_payload_load(
+        &mut self,
+        bind: &PayloadBind,
+        scrut_local: LocalId,
+        scrut_ty: Option<&Ty>,
+    ) {
+        let addr = self.scrut_ref(scrut_local, scrut_ty, bind.span);
+        let load = self.builder.alloc(
+            ExprKind::Load {
+                addr,
+                offset: bind.offset,
+                repr: bind.repr,
+            },
+            bind.span,
+        );
+        if let Some(ty) = self.types.locals.get(&bind.local) {
+            self.builder.record_type(load, ty.clone());
+        }
         let block = self.current;
         self.builder.push_stmt(
             block,
             Stmt {
                 kind: StmtKind::Let {
-                    binding: LetBinding::Simple(Some(*local)),
-                    value: scrut_ref,
+                    binding: LetBinding::Simple(Some(bind.local)),
+                    value: load,
                 },
-                span,
+                span: bind.span,
             },
         );
+        self.local_words
+            .insert(bind.local, bind.repr.word_count() as usize);
     }
 
-    /// The `scrutinee == constant` compare for a literal / variant arm — a
-    /// primitive [`ExprKind::IntOp`] over a scrutinee read and the folded
-    /// constant, spanned at the pattern (the projection).
+    /// The pattern test's compare, spanned at the pattern (the projection): a
+    /// literal / all-bare-variant arm compares the scrutinee word against its
+    /// folded constant; a mixed-union arm (LC5) `Load`s the tag word off the
+    /// scrutinee's tagged-record frame first, then compares it against the
+    /// arm's tag — both a primitive [`ExprKind::IntOp`] equality.
     fn pattern_compare(
         &mut self,
         test: &ArmTest,
@@ -290,19 +365,40 @@ impl Lowering<'_> {
         scrut_ty: Option<&Ty>,
         span: Span,
     ) -> ExprId {
-        let ArmTest::Const(value) = test else {
-            unreachable!("pattern_compare called on a residual (wildcard / binder) arm")
-        };
         let scrut_ref = self.scrut_ref(scrut_local, scrut_ty, span);
-        let konst = self.builder.alloc(ExprKind::Const(value.clone()), span);
-        if let ConstVal::Bool(_) = value {
-            self.builder
-                .record_type(konst, Ty::Primitive(Primitive::Bool));
-        }
+        let (scrutinee, konst) = match test {
+            ArmTest::Const(value) => {
+                let konst = self.builder.alloc(ExprKind::Const(value.clone()), span);
+                if let ConstVal::Bool(_) = value {
+                    self.builder
+                        .record_type(konst, Ty::Primitive(Primitive::Bool));
+                }
+                (scrut_ref, konst)
+            }
+            ArmTest::Payload { tag, .. } => {
+                let tag_load = self.builder.alloc(
+                    ExprKind::Load {
+                        addr: scrut_ref,
+                        offset: 0,
+                        repr: ValueRepr::Int,
+                    },
+                    span,
+                );
+                self.builder
+                    .record_type(tag_load, Ty::Primitive(Primitive::Int));
+                let konst = self
+                    .builder
+                    .alloc(ExprKind::Const(ConstVal::Int(*tag)), span);
+                (tag_load, konst)
+            }
+            ArmTest::Wildcard | ArmTest::Binder(_) => {
+                unreachable!("pattern_compare called on a residual (wildcard / binder) arm")
+            }
+        };
         let cmp = self.builder.alloc(
             ExprKind::IntOp {
                 op: IntBinOp::Eq,
-                a: scrut_ref,
+                a: scrutinee,
                 b: konst,
             },
             span,
@@ -325,26 +421,72 @@ impl Lowering<'_> {
     }
 
     /// Reduce one arm's **pattern** to its [`ArmTest`], or the honest error
-    /// when the pattern is outside the scalar frame — a variant pattern *with*
-    /// subpatterns (payload destructuring, LC5) or a list / type-assert /
-    /// `Rest` / recovered pattern (the whole match errs at `match_span`,
-    /// mirroring the pre-LC2 whole-match `Unsupported`).
+    /// when the pattern is outside the frame — a list / type-assert / `Rest` /
+    /// recovered pattern, or a nested payload subpattern (the whole match errs
+    /// at `match_span`, mirroring the pre-LC2 whole-match `Unsupported`).
     fn arm_test(&self, arm: &hir::Arm, match_span: Span) -> Result<ArmTest, LowerError> {
         let span = arm.pattern.span;
         match &arm.pattern.kind {
             hir::PatternKind::Wildcard => Ok(ArmTest::Wildcard),
             hir::PatternKind::Binder(local) => Ok(ArmTest::Binder(*local)),
             hir::PatternKind::Literal => Ok(ArmTest::Const(read_pattern_const(self.src, span)?)),
-            // A BARE variant head (`Color::Red`) dispatches by its P2.3 tag
-            // (R2d), from the driver-threaded span→tag map. A variant WITH
-            // subpatterns is payload destructuring — LC5.
-            hir::PatternKind::Variant { subpatterns } if subpatterns.is_empty() => self
-                .match_tags
-                .lookup(span)
-                .map(|tag| ArmTest::Const(ConstVal::Int(tag)))
-                .ok_or(LowerError::MissingVariantTag(span)),
+            hir::PatternKind::Variant { subpatterns } => {
+                self.variant_arm_test(subpatterns, span, match_span)
+            }
             _ => Err(LowerError::UnsupportedMatch(match_span)),
         }
+    }
+
+    /// Reduce a variant arm through the driver's facts: over an all-bare union
+    /// the arm compares the immediate P2.3 tag word (R2d, unchanged); over a
+    /// mixed union it becomes an [`ArmTest::Payload`] — tag `Load` + compare,
+    /// with each binder/wildcard subpattern zipped against the variant's
+    /// payload slots (LC5). An unresolved head, an inexpressible union layout,
+    /// or a nested subpattern is the honest error.
+    fn variant_arm_test(
+        &self,
+        subpatterns: &[hir::Pattern],
+        span: Span,
+        match_span: Span,
+    ) -> Result<ArmTest, LowerError> {
+        let vid = self
+            .variant_facts
+            .arm_variant(span)
+            .ok_or(LowerError::MissingVariantTag(span))?;
+        let tag = self
+            .variant_facts
+            .tag(vid)
+            .ok_or(LowerError::MissingVariantTag(span))?;
+        if !self.variant_facts.is_mixed(vid) {
+            // An all-bare union's scrutinee IS its tag word (P2.3) — the
+            // immediate compare, bit-for-bit the R2d path. A subpattern over
+            // it cannot type-check; rejecting is defensive.
+            if !subpatterns.is_empty() {
+                return Err(LowerError::UnsupportedMatch(match_span));
+            }
+            return Ok(ArmTest::Const(ConstVal::Int(tag)));
+        }
+        let layout = self
+            .variant_facts
+            .layout(vid)
+            .ok_or(LowerError::PayloadLayout(span))?;
+        if subpatterns.len() != layout.slots.len() {
+            return Err(LowerError::PayloadLayout(span));
+        }
+        let mut binds = Vec::new();
+        for (sub, slot) in subpatterns.iter().zip(&layout.slots) {
+            match sub.kind {
+                hir::PatternKind::Binder(local) => binds.push(PayloadBind {
+                    local,
+                    offset: slot.offset,
+                    repr: slot.repr,
+                    span: sub.span,
+                }),
+                hir::PatternKind::Wildcard => {}
+                _ => return Err(LowerError::UnsupportedMatch(match_span)),
+            }
+        }
+        Ok(ArmTest::Payload { tag, binds })
     }
 }
 

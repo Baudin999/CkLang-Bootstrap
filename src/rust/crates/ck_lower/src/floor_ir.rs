@@ -46,11 +46,11 @@
 //! [`ExprKind::Store`]s, an index-read an [`ExprKind::Offset`] +
 //! [`ExprKind::Load`], and a String-typed `+` an `Alloc(len_l + len_r)` plus
 //! two **CFG byte-copy loops** (the first back-edges in the IR — see
-//! [`BlockId`]) yielding an [`ExprKind::StrValue`] two-word result. What
-//! remains transitional is exactly the **mock-region residue** (E3–E5:
-//! untyped bodies addressing codegen-owned global handles; retires with the
-//! mock-typing follow-up / LC5): [`ExprKind::List`] only as a mock
-//! `state { }` field-initializer body's bare root, [`ExprKind::Index`] /
+//! [`BlockId`]) yielding an [`ExprKind::StrValue`] two-word result. Since LC5
+//! mixed unions desugar as **tagged records** over the LC3 primitives (no new
+//! node). The transitional remainder is the **mock-region residue** (E3–E5;
+//! retires with mock typing): [`ExprKind::List`] only as a mock `state { }`
+//! field-initializer's bare root, [`ExprKind::Index`] /
 //! [`ExprKind::FieldAccess`] only over mock-region receivers,
 //! [`ExprKind::Record`] only as a mock `.append` argument, the untyped
 //! [`ExprKind::BinaryOp`] only in the unchecked mock sliver, and
@@ -108,8 +108,8 @@ pub struct Expr {
 /// source by the pass), never re-read from a span downstream.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ConstVal {
-    /// One `i64` word — a parsed `Int` literal, or a bare-variant tag the pass
-    /// folded from the driver's [`crate::MatchArmTags`] map.
+    /// One `i64` word — a parsed `Int` literal, or a variant tag the pass
+    /// folded from the driver's [`crate::VariantFacts`] table.
     Int(i64),
     /// One `i8` word (`0` / `1`) — a `Bool` pattern constant (`true` / `false`
     /// arms compare against the scrutinee's `i8` comparison result).

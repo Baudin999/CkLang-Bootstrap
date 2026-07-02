@@ -340,20 +340,20 @@ fn lift_type_assert(cx: &mut Walker<'_>, span: Span) -> Option<Ty> {
     ))
 }
 
-/// Resolve a **bare-variant match-arm pattern head** (`Color::Red`) to the
-/// variant's own [`TypeId`], reading its path off the body CST at the pattern's
-/// span — the manifest-read discipline [`read_call_turbofish_type`](crate::read_call_turbofish_type)
-/// uses for a turbofish. The R2d codegen driver folds this `TypeId` through the
-/// `VariantTags` map to the arm's integer tag: the head `TypeId` is *not* in the
-/// HIR (a variant pattern carries only its subpatterns), and `ck_lower` must not
-/// depend on `ck_resolve`, so the driver reads the head here and hands the tag
-/// down.
+/// Resolve a **variant match-arm pattern head** (`Color::Red`,
+/// `Maybe::Some(x)` — the head path, subpatterns ignored) to the variant's own
+/// [`TypeId`], reading its path off the body CST at the pattern's span — the
+/// manifest-read discipline [`read_call_turbofish_type`](crate::read_call_turbofish_type)
+/// uses for a turbofish. The driver folds this `TypeId` into the lowering
+/// pass's `VariantFacts` (R2d tags; LC5 payload layouts): the head `TypeId` is
+/// *not* in the HIR (a variant pattern carries only its subpatterns), and
+/// `ck_lower` must not depend on `ck_resolve`, so the driver reads the head
+/// here and hands the facts down.
 ///
-/// Only the **same-module two-segment** form (`Type::Variant`) is resolved — the
-/// R2d bare-variant frame; any other shape (a cross-module path, a payload
-/// variant, a malformed pattern) returns `None`. `body_cst` is the body's CST
-/// root, `pattern_span` the lowered [`Pattern`]'s span (which equals the CST
-/// `ConsPattern` span by the projection invariant).
+/// Only the **same-module two-segment** form (`Type::Variant`) is resolved;
+/// any other shape (a cross-module path, a malformed pattern) returns `None`.
+/// `body_cst` is the body's CST root, `pattern_span` the lowered [`Pattern`]'s
+/// span (which equals the CST `ConsPattern` span by the projection invariant).
 #[must_use]
 pub fn read_variant_pattern_head(
     body_cst: &SyntaxNode,

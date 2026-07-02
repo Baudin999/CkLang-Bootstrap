@@ -90,6 +90,9 @@ impl Lowering<'_> {
         let span = self.hir.expr(hid).span;
         let mut lowered = Vec::with_capacity(fields.len());
         for field in fields {
+            // A mixed-union field value would alias its frame pointer into
+            // the record — the LC5 ABI scope-out, an honest error.
+            self.reject_payload_value(field.value)?;
             let value_span = self.hir.expr(field.value).span;
             lowered.push((field.name, self.lower_expr(field.value)?, value_span));
         }
@@ -147,6 +150,9 @@ impl Lowering<'_> {
         layout: &RecordLayout,
         field: &hir::FieldInit,
     ) -> Result<(), LowerError> {
+        // A mixed-union override value would alias its frame pointer into the
+        // copied record — the LC5 ABI scope-out, an honest error.
+        self.reject_payload_value(field.value)?;
         let value_span = self.hir.expr(field.value).span;
         let value = self.lower_expr(field.value)?;
         let Some(slot) = layout.field(field.name).copied() else {
@@ -450,8 +456,10 @@ impl Lowering<'_> {
     /// Bind a fresh synthetic base local to a [`ExprKind::FrameAlloc`] of
     /// `size` bytes, spanned at the construct it desugars from and typed with
     /// its checked type (the arena-footprint walk reads the type; an untyped
-    /// body's frame is honestly reported as an untyped allocation).
-    fn bind_frame_base(&mut self, hid: HirExprId, size: u32, span: Span) -> LocalId {
+    /// body's frame is honestly reported as an untyped allocation). Shared
+    /// with the LC5 payload-union construction (`payload_lower` — a mixed
+    /// union is a tagged record, the same frame).
+    pub(super) fn bind_frame_base(&mut self, hid: HirExprId, size: u32, span: Span) -> LocalId {
         let alloc = self.builder.alloc(ExprKind::FrameAlloc { size }, span);
         self.record_type(alloc, hid);
         let base = self.fresh_local();

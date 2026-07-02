@@ -21,7 +21,7 @@ use crate::config::EnvConfig;
 use crate::link::LinkMode;
 use crate::user_fns::LoweredUserFn;
 
-use super::maps::build_match_arm_tags;
+use super::maps::build_variant_facts;
 use super::{
     ClosureAnalysis, CompileError, Tables, build_variant_tags, find_fn_main, lowering_failed,
     resolve_dispatch, typecheck, user_fn_refs,
@@ -226,16 +226,24 @@ fn resolve_fn_main<'a>(
         interner,
     );
     let local_names = super::local_binder_names(resolved_body);
-    // LC2: the pass consumes the bare-variant match-arm tag map (built from the
-    // HIR before lowering) to fold each variant arm into a tag compare.
-    let match_tags = build_match_arm_tags(&f.tree, &f.src, scope, &hir, interner);
+    // LC2/LC5: the pass consumes the variant fact table (built from the HIR
+    // before lowering) — arm tags, the per-union mixed repr rule, and the
+    // tagged-record layouts.
+    let variant_facts = build_variant_facts(
+        &f.tree,
+        &f.src,
+        scope,
+        &hir,
+        interner,
+        &tables.payload_types,
+    );
     let floor = ck_lower::lower_body_with(
         &hir,
         &types,
         &f.src,
         ck_lower::ListMethods::default(),
         &local_names,
-        &match_tags,
+        &variant_facts,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok(Some((scope, resolved, floor)))

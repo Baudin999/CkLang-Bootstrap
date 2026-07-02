@@ -11,14 +11,27 @@ use ck_span::Span;
 /// lowering, never a half-desugared node).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LowerError {
-    /// A `match` outside the scalar frame: a variant pattern *with*
-    /// subpatterns (payload destructuring — LC5), or a list / type-assert
-    /// pattern. Carries the whole match's source span.
+    /// A `match` outside the lowered frame: a list / type-assert pattern, or
+    /// a nested (non-binder, non-wildcard) payload subpattern. Carries the
+    /// whole match's source span.
     UnsupportedMatch(Span),
-    /// A bare-variant match-arm head with no tag in the driver-threaded
-    /// [`super::MatchArmTags`] map (an emit path that does not support variant arms
-    /// yet — the actor / test / mock bodies thread an empty map).
+    /// A variant match-arm head with no entry in the driver-threaded
+    /// [`super::VariantFacts`] table (an emit path that does not support
+    /// variant arms yet — the actor / test / mock bodies thread an empty
+    /// table).
     MissingVariantTag(Span),
+    /// A mixed (payload-carrying) union whose tagged-record frame is not
+    /// expressible yet (LC5): a generic parent (pre-LC6 monomorphization), a
+    /// named-payload variant, or a payload type outside the frame law. The
+    /// driver marked the union's layout inexpressible; the pass never guesses
+    /// a frame.
+    PayloadLayout(Span),
+    /// A mixed-union **value** in a position that does not compose yet (LC5's
+    /// honest ABI scope-out): a call argument (incl. `Assert::equal`), a
+    /// record field, a list element, or an `==`/`!=` operand — each would
+    /// silently alias or word-compare the frame pointer. Crossing fn
+    /// boundaries / structural equality land with FS6 / `equals_struct`.
+    PayloadValue(Span),
     /// An `Int` literal (or literal pattern) whose source text could not be
     /// read as a base-10 integer.
     IntLiteral(Span),
@@ -52,13 +65,27 @@ impl std::fmt::Display for LowerError {
         match self {
             Self::UnsupportedMatch(span) => write!(
                 f,
-                "unsupported `match` at {span:?}: payload destructuring / list / \
-                 type-assert patterns do not lower yet (LC5)"
+                "unsupported `match` at {span:?}: list / type-assert / nested \
+                 payload patterns do not lower yet"
             ),
             Self::MissingVariantTag(span) => write!(
                 f,
-                "no variant tag resolved for the match-arm pattern at {span:?} \
-                 (bare-variant arms lower on the `fn main` path only)"
+                "no variant facts resolved for the match-arm pattern at {span:?} \
+                 (variant arms lower on the `fn main` path only)"
+            ),
+            Self::PayloadLayout(span) => write!(
+                f,
+                "the payload union at {span:?} has no expressible tagged-record \
+                 frame yet (LC5 lowers monomorphic positional payloads of \
+                 Int / String / bare-variant shape; generics wait for LC6, \
+                 named payloads for a later slice)"
+            ),
+            Self::PayloadValue(span) => write!(
+                f,
+                "a payload-union value at {span:?} cannot cross this position yet \
+                 (call argument / record field / list element / `==`) — LC5 \
+                 lowers construction and `match` destructure; fn-boundary ABI \
+                 and structural equality are later slices"
             ),
             Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
             Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),

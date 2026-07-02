@@ -166,10 +166,11 @@ pub(crate) fn collect_user_fns<'src>(
 
 /// Lower one discovered callee's body to Floor IR — **typed** (LC1: its
 /// `TypeckResults` re-checked against the project-global tables for this exact
-/// HIR body) and with its bare-variant match-arm tags built from the HIR
-/// *before* lowering (LC2 — the pass folds each variant arm into a tag
-/// compare). Binder names are deliberately NOT threaded (as before LC2): a
-/// record destructure inside a discovered callee stays out of frame.
+/// HIR body) and with its variant facts built from the HIR *before* lowering
+/// (LC2/LC5 — arm tags + the per-union mixed layouts the pass folds variant
+/// arms and payload constructions through). Binder names are deliberately NOT
+/// threaded (as before LC2): a record destructure inside a discovered callee
+/// stays out of frame.
 fn lower_callee_body(
     decl: (FnDecl<'_>, &SyntaxNode),
     fn_id: FnId,
@@ -189,15 +190,21 @@ fn lower_callee_body(
         cx.scope,
         interner,
     );
-    let match_tags =
-        crate::compile::maps::build_match_arm_tags(cx.tree, cx.src, cx.scope, &hir, interner);
+    let variant_facts = crate::compile::maps::build_variant_facts(
+        cx.tree,
+        cx.src,
+        cx.scope,
+        &hir,
+        interner,
+        &cx.tables.payload_types,
+    );
     ck_lower::lower_body_with(
         &hir,
         &types,
         cx.src,
         ck_lower::ListMethods::default(),
         &[],
-        &match_tags,
+        &variant_facts,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
 }

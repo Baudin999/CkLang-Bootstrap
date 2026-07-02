@@ -31,8 +31,11 @@ ordering: pure-value codegen → *write the runtime in CkLang* → apps run on i
 destructuring `let` (R2c) · single-level user-fn calls (S1) · string `+` ·
 bare-variant `data` (P2.3) · list construct + index-read (P2.4) · structural
 `==` on strings (`string_eq`) · record field read (`record_fields`) ·
-mock dispatch/state/mutate (E2–E4). In flight (untracked): `match_variant`,
-`match_guard` — the R2d payload-`match` stones.
+mock dispatch/state/mutate (E2–E4) · variant/guard `match`
+(`match_variant`, `match_guard` — R2d) · **payload variants**
+(`match_payload` ✅ LC5, 2026-07-02: `Maybe::Some(42)` constructs as a tagged
+record — word 0 tag + max-of-cases payload frame — and destructures in a
+payload `match`; exit 42 freestanding, 4 912 B).
 
 ---
 

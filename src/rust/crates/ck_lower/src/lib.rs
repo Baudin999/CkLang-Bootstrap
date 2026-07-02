@@ -12,10 +12,12 @@
 //! tier (construction / projection / destructure / `with`-update through the
 //! memory primitives, over the [`layout`] frame law) all happen **here**, in
 //! the pass, so the `ck_codegen` backend (the LC0 crate split) is a mechanical
-//! Floor-core → Cranelift translation. A construct the pass cannot desugar is
-//! an honest [`LowerError`], never a guessed lowering. The transitional
-//! high-level nodes (lists / String `+` / the mock-region reads) retire in
-//! LC4–LC5.
+//! Floor-core → Cranelift translation. Since LC4/LC5 the list / String-`+` /
+//! payload-variant tiers desugar here too (a payload variant is a **tagged
+//! record** over the same primitives — no new node). A construct the pass
+//! cannot desugar is an honest [`LowerError`], never a guessed lowering. The
+//! one transitional survivor is the mock-region residue (retires with mock
+//! typing).
 //!
 //! See `docs/impl/lowering/` for the pipeline and the Floor IR design, and
 //! repo-root `lowering.md` for the LC cascade.
@@ -25,4 +27,6 @@ pub mod floor_ir;
 pub mod layout;
 
 mod lower;
-pub use lower::{ListMethods, LowerError, MatchArmTags, lower_body, lower_body_with};
+pub use lower::{
+    ListMethods, LowerError, PayloadSlot, VariantFacts, VariantLayout, lower_body, lower_body_with,
+};

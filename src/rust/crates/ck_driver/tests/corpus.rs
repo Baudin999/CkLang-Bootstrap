@@ -664,6 +664,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // fields back; the whole chain desugars in the pass to `FrameAlloc` /
     // `Load` / `Store` primitives; freestanding, exit 42.
     "with_update",
+    // `match_payload_run::fn_main_destructures_a_payload_variant_freestanding` —
+    // the LC5 gate (`lowering.md` §4, the snake Rung-0 `match_payload` stone): a
+    // `-> Int` `fn main` constructs `Maybe::Some(42)` as a TAGGED RECORD
+    // (`FrameAlloc(union size)` + `Store` tag + `Store` payload — variants ARE
+    // records) and destructures it in a payload `match` (tag `Load` + `Eq`
+    // branch, payload-slot `Load` into the binder); freestanding, exit 42.
+    "match_payload",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

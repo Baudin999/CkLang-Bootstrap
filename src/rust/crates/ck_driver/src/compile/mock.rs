@@ -355,7 +355,7 @@ fn lower_mock_helper<'a>(
         &file.src,
         list_methods,
         &local_names,
-        &ck_lower::MatchArmTags::default(),
+        &ck_lower::VariantFacts::default(),
     )
     .map_err(|e| super::lowering_failed(&e))?;
     mock.fns.push(LoweredUserFn {
@@ -624,7 +624,7 @@ fn lower_mock_op<'a>(
         &file.src,
         list_methods,
         &local_names,
-        &ck_lower::MatchArmTags::default(),
+        &ck_lower::VariantFacts::default(),
     )
     .map_err(|e| super::lowering_failed(&e))?;
     mock.fns.push(LoweredUserFn {

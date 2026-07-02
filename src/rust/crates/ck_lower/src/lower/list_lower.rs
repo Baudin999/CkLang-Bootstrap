@@ -141,8 +141,11 @@ impl Lowering<'_> {
     }
 
     /// Lower one list element: a headed record literal to its per-field
-    /// values, anything else to its single value node.
+    /// values, anything else to its single value node. A mixed-union element
+    /// would alias its frame pointer into the buffer — the LC5 ABI scope-out,
+    /// an honest error.
     fn lower_element(&mut self, element: HirExprId) -> Result<Elem, LowerError> {
+        self.reject_payload_value(element)?;
         let hir = self.hir;
         let node = hir.expr(element);
         match &node.kind {

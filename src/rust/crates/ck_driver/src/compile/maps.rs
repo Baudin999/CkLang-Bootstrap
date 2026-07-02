@@ -8,17 +8,20 @@
 //! neither re-derives a nominal fact. Three maps live here:
 //! [`build_intrinsic_targets`] (which callees are floor intrinsics + their
 //! `(module, op)` names), [`build_variant_tags`] (each bare variant's tag), and
-//! [`build_match_arm_tags`] (each bare-variant match-arm head's tag — since LC2
-//! a **lowering-pass** input, built from the HIR *before* the body lowers).
+//! [`build_variant_facts`] (the **lowering-pass** variant table, built from
+//! the HIR *before* the body lowers: arm-head variants, tags, and — LC5 — the
+//! per-union tagged-record layouts from the interner + `PayloadTypeTable`).
 
-use std::collections::HashMap;
+use std::collections::BTreeSet;
 
 use ck_codegen::{IntrinsicTargets, VariantTags};
 use ck_hir::{Interner, ItemRef, ModuleScope, TypeId};
 use ck_load::LoadedProject;
-use ck_lower::MatchArmTags;
+use ck_lower::layout::{ValueRepr, WORD_BYTES};
+use ck_lower::{PayloadSlot, VariantFacts, VariantLayout};
 use ck_resolve::LinkedProject;
 use ck_syntax::{DeclHead, SyntaxNode, child_nodes};
+use ck_types::{PayloadTypeTable, Primitive, Ty};
 
 /// Build the codegen-side intrinsic table over the whole closure: every
 /// top-level `= intrinsic`-bodied `fn`, keyed by its resolved [`ck_hir::FnId`] to
@@ -77,45 +80,151 @@ pub(super) fn build_variant_tags(interner: &Interner) -> VariantTags {
     tags
 }
 
-/// Build the R2d **match-arm variant tag** map ([`ck_lower::MatchArmTags`])
-/// over one HIR body, **before** it lowers (LC2 — the lowering pass consumes
-/// the map to fold each bare-variant arm into a tag compare): for every
-/// bare-variant match-arm pattern (a [`ck_hir::PatternKind::Variant`] with no
-/// subpatterns), read + resolve its head path off the module CST at the
-/// pattern's span ([`ck_types::read_variant_pattern_head`]) to the variant's
-/// own [`TypeId`], fold that through the P2.3 variant→tag facts, and record
-/// the tag keyed by the pattern span. A payload variant contributes nothing
-/// (the pass errors on it honestly — LC5); a head that does not resolve
-/// contributes nothing (the pass then reports the missing tag). `ck_lower`
-/// stays free of `ck_resolve` / the CST: the driver resolves the head here and
-/// hands the tags down, mirroring [`build_variant_tags`].
-pub(crate) fn build_match_arm_tags(
+/// Build the **variant fact** table ([`ck_lower::VariantFacts`]) over one HIR
+/// body, **before** it lowers (LC2/LC5 — the lowering pass consumes it to
+/// fold each variant arm into a tag compare and to lay each mixed union's
+/// tagged-record frame). Three fact sets, all driver-settled (`ck_lower`
+/// stays free of `ck_resolve` / the CST / the interner, mirroring
+/// [`build_variant_tags`]):
+///
+/// - **tags**: every registered variant's P2.3 discriminant.
+/// - **mixed-union layouts** ([`insert_mixed_layouts`]): the per-union repr
+///   rule + slot offsets, from the interner's `data_info` + the TY7
+///   [`PayloadTypeTable`].
+/// - **arm heads**: for every variant match-arm pattern (bare AND payload),
+///   read + resolve its head path off the module CST at the pattern's span
+///   ([`ck_types::read_variant_pattern_head`]) to the variant's own
+///   [`TypeId`]. A head that does not resolve contributes nothing (the pass
+///   then reports the missing fact honestly).
+pub(crate) fn build_variant_facts(
     tree: &SyntaxNode,
     src: &str,
     scope: &ModuleScope,
     hir: &ck_hir::Body,
     interner: &mut Interner,
-) -> MatchArmTags {
-    let tag_of: HashMap<TypeId, i64> = interner.variant_tags().collect();
-    let mut arm_tags = MatchArmTags::new();
+    payload_types: &PayloadTypeTable,
+) -> VariantFacts {
+    let mut facts = VariantFacts::new();
+    for (vid, tag) in interner.variant_tags() {
+        facts.insert_tag(vid, tag);
+    }
+    insert_mixed_layouts(interner, payload_types, &mut facts);
     for expr in hir.iter() {
         let ck_hir::ExprKind::Match { arms, .. } = &expr.kind else {
             continue;
         };
         for arm in arms {
-            let ck_hir::PatternKind::Variant { subpatterns } = &arm.pattern.kind else {
+            let ck_hir::PatternKind::Variant { .. } = &arm.pattern.kind else {
                 continue;
             };
-            if !subpatterns.is_empty() {
-                continue;
-            }
             let span = arm.pattern.span;
             if let Some(vid) = ck_types::read_variant_pattern_head(tree, span, src, scope, interner)
-                && let Some(&tag) = tag_of.get(&vid)
             {
-                arm_tags.insert(span, tag);
+                facts.insert_arm(span, vid);
             }
         }
     }
-    arm_tags
+    facts
+}
+
+/// Record every **mixed** (payload-carrying) union's tagged-record layout into
+/// `facts` — the LC5 repr law (`arenas.md`): a union where every variant is
+/// payload-free keeps the immediate P2.3 tag word (no entry); a union with ANY
+/// payload-carrying variant is a tagged record — word 0 the tag, each
+/// variant's positional payloads at contiguous slots after it, union width =
+/// tag + max-of-cases — and **every** variant of it gets an entry (the repr is
+/// per-union). A union whose frame is not expressible yet — a generic parent
+/// (pre-LC6), a named-payload variant (no positional cache), a payload type
+/// outside [`payload_repr`]'s law — is marked `None` for every variant, so the
+/// pass errors honestly instead of guessing.
+fn insert_mixed_layouts(
+    interner: &Interner,
+    payload_types: &PayloadTypeTable,
+    facts: &mut VariantFacts,
+) {
+    let parents: BTreeSet<TypeId> = interner
+        .variant_tags()
+        .filter_map(|(vid, _)| interner.variant_parent(vid))
+        .collect();
+    for parent in parents {
+        let Some(info) = interner.data_info(parent) else {
+            continue;
+        };
+        if info.variants.iter().all(|v| v.payload_arity == 0) {
+            continue; // all-bare: the immediate tag-word repr (P2.3), unchanged.
+        }
+        let layouts = (interner.generic_params(parent).is_empty())
+            .then(|| plan_union_slots(info, payload_types, interner))
+            .flatten();
+        match layouts {
+            Some((per_variant, union_size)) => {
+                for (vid, slots) in per_variant {
+                    facts.insert_mixed(vid, Some(VariantLayout { union_size, slots }));
+                }
+            }
+            None => {
+                for v in &info.variants {
+                    facts.insert_mixed(v.type_id, None);
+                }
+            }
+        }
+    }
+}
+
+/// One planned mixed union: each variant's payload slots plus the union frame
+/// size (tag word + max payload bytes).
+type UnionPlan = (Vec<(TypeId, Vec<PayloadSlot>)>, u32);
+
+/// Plan one mixed union's per-variant payload slots + the union frame size
+/// (tag word + max payload bytes). `None` when any variant's frame is outside
+/// the law — the whole union is then inexpressible (its width is max-of-cases,
+/// so one unknown case poisons all).
+fn plan_union_slots(
+    info: &ck_hir::DataInfo,
+    payload_types: &PayloadTypeTable,
+    interner: &Interner,
+) -> Option<UnionPlan> {
+    let mut per_variant = Vec::with_capacity(info.variants.len());
+    let mut max_payload: u32 = 0;
+    for v in &info.variants {
+        if v.payload_arity == 0 {
+            per_variant.push((v.type_id, Vec::new()));
+            continue;
+        }
+        // A named-payload variant has no positional cache — inexpressible.
+        let payloads = payload_types.instantiate(v.type_id, &[])?;
+        let mut slots = Vec::with_capacity(payloads.len());
+        let mut cursor = WORD_BYTES;
+        for ty in &payloads {
+            let repr = payload_repr(ty, interner)?;
+            slots.push(PayloadSlot {
+                offset: cursor,
+                repr,
+            });
+            cursor += repr.byte_width();
+        }
+        max_payload = max_payload.max(cursor - WORD_BYTES);
+        per_variant.push((v.type_id, slots));
+    }
+    Some((per_variant, WORD_BYTES + max_payload))
+}
+
+/// The frame representation of one positional payload type — the LC5 slice of
+/// the [`ck_lower::layout`] value law a declaration can pin: an `Int` one
+/// word, a `String` the `(ptr, len)` pair, an **all-bare** `data` union its
+/// one tag word (P2.3 — a bare-variant value embeds like an `Int`). Anything
+/// else (a record, a nested mixed union, `Bool`, a generic) is `None` —
+/// the union is then honestly inexpressible, never a guessed slot.
+fn payload_repr(ty: &Ty, interner: &Interner) -> Option<ValueRepr> {
+    match ty {
+        Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ValueRepr::Int),
+        Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
+        Ty::Nominal { id, .. } => interner
+            .data_info(*id)
+            .is_some_and(|info| {
+                !info.variants.is_empty() && info.variants.iter().all(|v| v.payload_arity == 0)
+            })
+            .then_some(ValueRepr::Variant),
+        _ => None,
+    }
 }

@@ -162,22 +162,21 @@ runs:
   — the same `icmp eq` + `brif` shape a literal arm uses, only the constant is the
   variant tag. The head `TypeId` is not in the HIR (read off the CST at check time),
   and `ck_lower ↛ ck_resolve`, so the **driver** resolves each arm head to its tag
-  (`ck_types::read_variant_pattern_head` → `VariantTags`) and threads a span→tag map
-  (`ck_lower::MatchArmTags` — since LC2 built from the HIR *before* lowering and
+  (`ck_types::read_variant_pattern_head` → `VariantTags`) and threads the fact table
+  (`ck_lower::VariantFacts` — since LC2 built from the HIR *before* lowering and
   consumed by the PASS, which folds the tag into the decision tree's compare
-  constant; codegen never sees it). A `when` guard inserts a
+  constant; codegen never sees it. It absorbed the old `MatchArmTags` at LC5 and
+  also carries the mixed-union tagged-record layouts). A `when` guard inserts a
   guard block after the pattern test: on a `false` guard, matching **falls through to
   the next arm** (not the merge), so a guarded catch-all does not end the dispatch
   chain (TY7 guarantees a following unguarded cover; a guarded arm never counts toward
   exhaustiveness). A bare-variant `data` parameter (`c: Color`) passes as one `i64`
   tag word (`abi_types`). Gates: `match_variant` (exit 42) + `match_guard` (exit 43 =
   `classify(20)=1` guard-TRUE + `classify(5)=42` guard-FALSE fall-through) corpus apps
-  via `ck_driver/tests/match_variant_run.rs` / `match_guard_run.rs`. Still **out of
-  frame:** variant-**payload** destructuring (`Maybe::Some(x)`) — no payload-variant
-  layout exists yet (P2.3 is a lone tag), so a variant arm *with* subpatterns takes
-  the whole match to a real `Unsupported` at lowering (never a guessed layout;
-  `record::project_field` will destructure the payload when that layout lands) — plus
-  list / type-assert / String-literal / nested patterns.
+  via `ck_driver/tests/match_variant_run.rs` / `match_guard_run.rs`.
+  Variant-**payload** destructuring (`Maybe::Some(x)`) landed at **LC5** (the
+  tagged-record layout — see the P2.3 bullet); still **out of frame:** list /
+  type-assert / String-literal / nested (non-binder payload) patterns.
 - **Destructuring `let` — RUNS, desugared in the pass (R2c-cg, re-homed at
   LC3):** an irrefutable **record destructure** `let Point { x, y } = Point {
   x: 20, y: 22 };` is now fully desugared by `ck_lower` (`lower/record_lower.rs`):
@@ -305,10 +304,30 @@ runs:
   the interner, so the driver settles it into a `VariantTags` map (`TypeId → i64`,
   built off the new `Interner::variant_tags()` iterator in
   `ck_driver::compile::maps`) and threads it through codegen alongside
-  `IntrinsicTargets` / `OpDispatch` (`ck_lower` never re-derives it). Out of
-  frame: **payload-carrying** variants (the real max-of-cases layout, needed for
-  `counter`'s messages — deferred), `match` / variant patterns (R2), the
-  turbofish variant slot, `String`-field equality (P2.5).
+  `IntrinsicTargets` / `OpDispatch` (`ck_lower` never re-derives it).
+  **Extended at LC5 (2026-07-02) — MIXED unions construct and `match`-destructure
+  at RUN time:** the repr rule is **per-UNION, from the declaration** — a union
+  where every variant is payload-free keeps the lone-tag repr above (bit-for-bit);
+  a union with ANY payload-carrying variant is a **tagged record** (word 0 = tag,
+  then the payload slots, width = tag + max-of-cases — `arenas.md`; a payload-free
+  variant of a mixed union, `Maybe::None`, takes the frame too, slots unused).
+  Both desugar **in the pass** as compositions of the LC3 primitives (**zero new
+  codegen**): construction `Maybe::Some(42)` → `FrameAlloc(union size)` + `Store`
+  tag + payload `Store`s (the value = the one-word frame base); a payload arm →
+  tag `Load` at offset 0 + `IntOp::Eq` `Branch`, binders → payload-slot `Load`s.
+  The nominal facts ride the driver-built `ck_lower::VariantFacts`
+  (`compile/maps.rs::build_variant_facts`, from the interner + the TY7
+  `PayloadTypeTable`; it **retired `MatchArmTags`**). Layout law covers
+  monomorphic positional payloads of `Int` / `String` / bare-variant shape;
+  generic parents (LC6), named payloads, and nested payload unions are honestly
+  inexpressible (`LowerError::PayloadLayout`). Gate: `tests/corpus/match_payload`
+  → **exit 42 freestanding** (4 912 B, `nm -u` empty) via `match_payload_run.rs`.
+  Out of frame (real spanned `LowerError::PayloadValue`, never a guess): a
+  mixed-union value across a **call boundary** (argument — incl. `Assert::equal`),
+  in a record field / list element (would alias the frame pointer), or under
+  `==` (`equals_struct` is a later stone); returning one from a user fn stays
+  blocked at discovery. Also still out: the turbofish variant slot at RUN time
+  (generic unions), `String`-field equality (P2.5).
 
 - **List construction + index-read (slice P2.4; re-homed into the pass at
   LC4, 2026-07-02):** a `[a, b, c]` / `[]` list literal builds an
@@ -380,14 +399,17 @@ yet: *executing* recursion (needs the `match`/arithmetic run-path, R2) and the
 runtime overflow trap `Panic::raise(StackOverflow)` (FS9).
 
 **Not yet supported in bodies — the wall for larger apps:**
-`match`-arm payload destructuring / `when` guards / variant+list `match` patterns at
-RUN time (R2d, reusing R2c-cg's `record::project_field`; irrefutable `let`
-destructuring — record + pure `[..rest]` — now RUNS, R2c-cg) · `for` · ranges · lambdas · recursion
-*execution* (the `rec<N>` compile-time story above is landed) · cross-module user calls · value-returning user
-fns · **payload-carrying** `data`/variant construction (bare variants land in
-P2.3; construction now **type-checks** — the callee synthesizes a constructor
-`Fn(payload…) -> ParentUnion`, `ck_types::variant_ctor`, 2026-07-02 — so the
-blocker is LC5 lowering, not E0704) · collection **mutation** / methods (`.append`/`map`/`len`; list literals
+list / type-assert / nested `match` patterns at RUN time (payload destructuring
+`Maybe::Some(x)`, `when` guards, and variant arms all RUN now — R2d + LC5;
+irrefutable `let` destructuring — record + pure `[..rest]` — RUNS, R2c-cg) ·
+`for` · ranges · lambdas · recursion *execution* (the `rec<N>` compile-time
+story above is landed) · cross-module user calls · value-returning user
+fns · **payload-union values across fn boundaries** (construction + `match`
+destructure RUN at LC5 — mixed unions are tagged records; what remains is the
+arg/return ABI, record-field/list-element embedding, and `==` —
+`LowerError::PayloadValue`, needed by FS6's `MetaEvent`) · generic payload
+unions (LC6) + named-payload variants (`LowerError::PayloadLayout`) ·
+collection **mutation** / methods (`.append`/`map`/`len`; list literals
 + index-read land in P2.4) · using an effect
 call's **return value** · non-`String`/`Int` values · `return`/`catch`/`defer` ·
 `Panic::raise` · `send`/`receive` · multiple actors · supervision/restart ·
@@ -567,6 +589,7 @@ sequences of string-printing effect calls.
 | _(this slice)_ | **LC3** memory primitives + records + `with` (canonical row = repo-root `lowering.md` §4). The Floor IR gained the **memory primitive tier**: `FrameAlloc(size)` (the pass's explicit frame-local allocation decision — codegen maps it 1:1 to a Cranelift stack slot; the *arena* form stays an ordinary `Call` to `ck_rt_alloc`, only where codegen already called it), `Load { addr, offset, repr }`, `Store { addr, offset, value }`, `Offset { base, index, stride }` (in the vocabulary; first producer = LC4). The **pass** (`ck_lower/src/lower/record_lower.rs`) now desugars the whole record tier: construction → `FrameAlloc`-bound base local + per-field `Store`s; projection → `Load` at the field's offset; record destructure → per-binder `Load` `let`s (`LetBinding::Record` + `FieldBind` deleted from the IR); **`with`-update** → fresh frame + word-for-word copy + override `Store`s (copy-override; the `with` front-end — parser/HIR/TY6 — already existed). The **layout law moved to `ck_lower::layout`** (`ValueRepr`/`FieldSlot`/`RecordLayout`/`value_repr`/`value_width`/`plan_record_fields`): value-shape first (byte-identical to the old codegen `plan_fields`, so the untyped mock sliver plans exactly as before), LC1 types only enrich an undecidable local ref; the pass tracks per-local word widths + record layouts (`let p = R{…}; p.x` / `p with {…}` now run). **`ck_codegen/src/record.rs` DELETED** (519 LoC) and the record half of `binding.rs` too; the residual mechanical emit (scalar walk + `Load`/`Store`/`FrameAlloc`/`Offset` + the transitional list/mock `store_value_at`) lives in the new thin `value.rs`, and every remaining width user (`mock_state`, `mock_layout`, `list`, `call` `size_of`/`load<T>`) **imports** `ck_lower::layout` — codegen re-derives nothing. New `LowerError::{RecordLayout, UnknownField, Destructure}` (honest pass errors). New corpus stone `tests/corpus/with_update` (snake Rung-1): build → `with`-update past a `String` field → project back + prove the base untouched → **exit 42 freestanding** (8 992 B, `nm -u` empty, no NEEDED) via `with_update_run.rs`. Caps ratcheted: `ck_codegen` file 677→652 / fn 73→72, `ck_lower` file 609→549 / fn 73→71. Gates: all `*_run.rs` + corpus green (1140+ tests), record_fields/variants/let_destructure(_wide)/lists/greeter(run `stdlib_old` + test)/mock_* behavior-identical; greeter `--mem` unchanged (16 B bounded, bare-String unbounded, measured 9); fmt/clippy clean. |
 
 | _(this slice)_ | **LC4** lists + index-read + String `+` through Floor-core primitives — **`ck_codegen/src/concat.rs` (the flagged `stdlib_is_the_interface` anti-pattern) DELETED** (282 LoC; canonical row = repo-root `lowering.md` §4). The Floor IR gained the LC4 tier: `Alloc { size }` (the pass's explicit **arena**-allocation decision — codegen maps it 1:1 to the one `call ck_rt_alloc(size)` it always emitted, the plan.md §4 scheduled interim until FS5-Arena; typed by the pass so the arena-footprint walk counts it exactly as it counted the old high-level nodes), `StrValue { ptr, len }` (the two-word String value assembled from component words), `LetBinding::StrPair` (split a String value into `ptr`/`len` scalar locals), and `ValueRepr::Byte` (the copy loop's `i8` load granularity). The **pass** now desugars: a list literal (`lower/list_lower.rs`) → `Alloc(count·stride)` bound to a buffer local + strided `Store`s (a record element stores per-field in place; stride by the shared `ck_lower::layout` law); `xs[i]` → `Offset` + `Load`; `xs[0].field` → `Load` at the field's planned offset; `let [..rest] = [..]` → a Simple bind of the buffer word; and a **String-typed `+`** (`lower/str_lower.rs`, trigger = the LC1 side-table, synthesis-only) → operand `StrPair` splits, `total = len_l + len_r`, `Alloc(total)` typed `String`, and **two CFG byte-copy loops** (`Offset`/`Load(Byte)`/`Store` with a `Branch`/`Jump` back-edge — the IR's first loops; freestanding-compatible, **no libc `memcpy` on the run path**) yielding `StrValue`. Codegen shrank to mechanics + the **narrowed mock residue** (the documented rule, `floor_ir.rs` docs): `List` survives only as a mock `state { }` initializer's bare root (the deterministic bare-root-body shape), `Index`/`FieldAccess` only over mock-region receivers, `Record` only as a mock `.append` argument, untyped `BinaryOp` only in the unchecked mock sliver, `ListMutate` whole — `list.rs` 429→352 (mock-region machinery only), `emit_arg` moved to `value.rs`, the three leaf imports (`ck_rt_alloc` / `memcpy` for `.append` copy-grow / `memcmp` for the assert `String ==`) to the new `leaf.rs`, the entry emitters split from `lib.rs` to `entry.rs`. **String `==` deliberately left codegen-transitional** (it is synthesized inside the `Assert::equal` desugar — codegen's op-id-keyed tier — so it did not fall out of the pass naturally; documented in the P2.5 bullet). New honest `LowerError::ListLayout`. Caps: `ck_codegen` file 652→585 (ratcheted DOWN), fn 72 held; `ck_lower` 549 / 71 held at the measured worst. Gates: all `*_run.rs` + corpus green (fmt/clippy/architecture clean, workspace exit 0); lists / string_eq (intentional pass+fail pattern) / greeter run (`Hi, world`) + test (`greet_uses_the_name ok`) + `--mem` **byte-identical** (16 B bounded [call_stack 16], bare-String unbounded, measured 9); every freestanding binary size **unchanged to the byte** (freestanding_main 4848, _mem 5072, _write 9000, _log 9040, with_update 8992); match_payload keeps its LC5 pass error. |
+| _(this slice)_ | **LC5** payload variants + payload `match` through Floor-core primitives (canonical row = repo-root `lowering.md` §4; snake Rung-0 `match_payload` stone crossed). **Variants ARE records — the repr rule is per-UNION, decided from the declaration:** an all-bare union keeps the P2.3 immediate lone-tag word (bit-for-bit; `variants`/`match_variant`/`match_guard` unchanged); a union with ANY payload-carrying variant is a **tagged record** — word 0 = tag, then the payload slots, width = tag + max-of-cases (`arenas.md`) — for EVERY variant of it (`Maybe::None` takes the frame too, slots unused). Desugared **in the pass** as a composition of the existing LC3 primitives — **no new Floor IR node and ZERO `ck_codegen` changes** (the LC0 boundary held): construction `Maybe::Some(42)` (`lower/payload_lower.rs`, typed by the landed constructor-Fn synthesis) → `FrameAlloc(union size)` + `Store` tag@0 + per-payload `Store`s, value = the one-word frame base (binds, merges through match block params, re-matches); payload `match` (`lower/match_lower.rs`, new `ArmTest::Payload`) → arm test = tag `Load`@0 + `IntOp::Eq` `Branch` (the LC2 tree shape), matched arm binds each subpattern binder via a payload-slot `Load` (typed from TY7's `locals`); bare arms of mixed unions load the tag off the frame, `when`/wildcard/binder arms compose unchanged. **Threading: `MatchArmTags` RETIRED** into the richer `ck_lower::VariantFacts` (arm span→variant `TypeId` + variant→tag + mixed variant→`Option<VariantLayout>`; `lower/facts.rs`), built per-body by the driver (`compile/maps.rs::build_variant_facts`) from the interner `data_info` + the TY7 `PayloadTypeTable`; actor/test/mock paths thread an empty table (pre-LC5 honest failures preserved). **Honest scope-outs** (new spanned `LowerError`s, never a guessed layout): `PayloadLayout` — layouts cover monomorphic positional payloads of `Int`/`String`/all-bare-variant shape; a generic parent (LC6), named-payload variant, or nested payload union marks the whole union inexpressible; `PayloadValue` — a mixed-union value may not cross a call boundary (argument — also covers `Assert::equal`'s word compare), sit in a record field / list element (would alias the frame pointer), or be `==`/`!=`-compared (`equals_struct` later); user-fn RETURN stays blocked at discovery (non-scalar return). The arg/return ABI is the named residue FS6's `MetaEvent` needs. Caps: **all HELD** (`ck_lower` 549/71, `ck_codegen` 585/72 — the desugaring landed in new under-cap files; `lower_expr`'s variant arms extracted to `payload_lower::{lower_ref_expr,lower_call_expr}`). Gates: `tests/corpus/match_payload` (trap.md **deleted**, its promise fulfilled) → **exit 42 freestanding** (4 912 B, `nm -u` empty, no dynamic section) via new `match_payload_run.rs`, registered in `RUNTIME_TESTED` (`runtime_coverage_is_exhaustive` green); `match_variant` → 42 / `match_guard` → 43; every freestanding binary size **unchanged to the byte** (freestanding_main 4848, _mem 5072, _write 9000, _log 9040, with_update 8992); greeter run (`Hi, world`) + `--mem` **byte-identical** (16 B bounded [call_stack 16], bare-String unbounded, measured 9); 4 new pass goldens (`ck_lower/tests/lowering_payload.rs`); full workspace green (1151 passed, 0 failed; fmt/clippy/architecture clean). |
 
 **Ratified design decision:** the `intrinsic` body form (a fn body may be the
 reserved word `intrinsic`, meaning "this fn's body is the floor"; the lowering
