@@ -14,6 +14,45 @@ The thesis in one line:
 
 ---
 
+## 0. Owner amendment (2026-07-02) — `catch` is renamed **`trap`**; crash is a valid outcome — LOCKED
+
+Decided by the owner during the LC10 slicing session. Everything §3 locked
+about the handler **carries over unchanged** (binds the error value directly by
+type, layered specificity, lexical scoping, no resumption, no anonymous
+handler, resolve/convert/re-raise bodies) — **only the keyword changes: the
+language has no `catch`; the handler is `trap`.** Read every `catch(e: T)` in
+this document as `trap(e: T)`. Rationale: you do not "catch" a raise
+after-the-fact — you *specifically account for* a potential raise at a point
+in the calling stack.
+
+The model, restated whole (owner's words, 2026-07-02):
+
+- **Errors are the data.** (§1 unchanged.)
+- **Return transport:** a returned error is *just returned data* indicating the
+  non-happy path — handled by the exhaustive `match` over the return surface.
+  The runtime does nothing special.
+- **Raise transport:** `raise` explicitly breaks the running stack. It is
+  intercepted only by an explicit **`trap`** in the calling stack.
+- **No trap → the actor crashes, and that is a VALID outcome** — not a defect
+  of the model — **provided the supervisor observes the crash and the meta
+  stream records why** (the crash reason is first-class metadata:
+  actor id, error value, raise site, hint). This composes with
+  [[project_four_failure_modes]] ("raise breaks the stack") and
+  [[project_nothing_stack_termination]] (`Nothing` = terminate the actor's
+  stack); the supervisor + meta obligation is what makes the crash legitimate.
+
+**Lowering consequence (LC10):** the *semantics* above are the contract; the
+freestanding mechanism underneath (error-return transform vs teardown jump —
+there are no unwind tables) is a private implementation choice of the lowering
+pass, no longer a language decision. `defer`s run on the propagation path.
+
+**Terminology note:** `trap` the keyword (this decision) is distinct from the
+`.cktest`/`trap.md` *testing-ledger* vocabulary and from the Floor IR's
+internal `Trap` terminator — those two are tooling/compiler-internal and never
+appear in program source; no user-facing ambiguity.
+
+---
+
 ## 1. Errors are data — LOCKED
 
 - There is **no `Result`, no `Option` wrapper, no `Either`, and no `Err<T>`
