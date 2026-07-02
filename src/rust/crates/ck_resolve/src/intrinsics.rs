@@ -13,7 +13,7 @@
 //!
 //! This table is the front-end half: it answers only *"is this a known floor
 //! op?"* (E0309 if not). The call → target lowering is the **codegen-side** half
-//! of the seam and now lives in `ck_lower::codegen`: the `intrinsic_target(module,
+//! of the seam and now lives in `ck_codegen`: the `intrinsic_target(module,
 //! op) -> floor symbol` map (e.g. `StdoutLog::info` → `ck_rt_write_stdout`) plus
 //! the driver-built `IntrinsicTargets` table that keys a resolved `FnId` to its
 //! `(module, op)` name. `ck_lower` cannot depend on `ck_resolve`, so the two
@@ -29,7 +29,7 @@
 // call-lowering seam (landed): this table owns only the *membership* check
 // (E0309). The companion target map — `intrinsic_target(module, op) -> floor
 // symbol` (e.g. `StdoutLog::info` → `ck_rt_write_stdout`) — lives in
-// `ck_lower::codegen`, NOT here: codegen owns the floor symbol so the target
+// `ck_codegen`, NOT here: codegen owns the floor symbol so the target
 // stays out of `.ck` source and swappable under self-hosting, and `ck_lower`
 // cannot depend on `ck_resolve`. The driver bridges the two halves by passing
 // codegen an `IntrinsicTargets` table (resolved `FnId` → this `(module, op)`
@@ -50,7 +50,7 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
             // Sys.ck — the OS syscall leaves. `Sys::write(fd, data)` lowers to a
             // `write`(1) syscall via the freestanding trampoline (FS2, `stdlib.md`
             // §3/§8); the codegen-side per-OS syscall NUMBER lives in
-            // `ck_lower::codegen::resolution::syscall_spec`, not here.
+            // `ck_codegen::resolution::syscall_spec`, not here.
             | ("Sys", "write")
             // Time — the wall-clock native leaf (no `.ck` source yet; registered
             // ahead of it so the op name is reserved as a floor leaf).

@@ -28,7 +28,7 @@ arena), mirroring `ck_hir`'s expression shapes for the current front-end frame:
     of field sizes, compile-time offsets, `docs/impl/memory-model/arenas.md`)
     from the field order + each value's width. `FieldInit { name, value }` keeps
     only what codegen reads: the name (to match a projection to its slot) and the
-    value. Emit lives in `ck_lower::codegen::record` (build into a stack slot
+    value. Emit lives in `ck_codegen::record` (build into a stack slot
     reached by a base pointer, arena-placeable later; project by loading at the
     field's offset).
   - `List { elements: Vec<ExprId> }` / `Index { receiver, index }` (slice
@@ -43,7 +43,7 @@ arena), mirroring `ck_hir`'s expression shapes for the current front-end frame:
     there is no static `N` to size a `List<T, N>` slot, so this is a deliberate
     interim (mirrors the S2 host-alloc `String +`); the static-N bounded slot
     lands with run-path type-checking + full M1. Emit lives in
-    `ck_lower::codegen::list`: construction allocates `count * stride` and stores
+    `ck_codegen::list`: construction allocates `count * stride` and stores
     each element (records lay out in place via `store_value_at`); an index-read
     loads at `buffer + index * stride`. Only the buffer pointer + the
     statically-known `count` are materialized this slice (a list literal is only

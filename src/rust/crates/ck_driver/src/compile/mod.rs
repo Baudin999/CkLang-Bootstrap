@@ -5,7 +5,7 @@
 //! the single-file front-end (lex / parse / effects / link / resolve), then the
 //! type-check cascade (`ck_types`' signature lift + coherence / trait / field /
 //! payload tables + `check_fn_body`), then F1 lowering (`ck_lower::lower_body`)
-//! and F2 codegen (`ck_lower::codegen::emit_object`). It *calls* the type checker
+//! and F2 codegen (`ck_codegen::emit_object`). It *calls* the type checker
 //! through its public API — it does not modify it. The driver is the integration
 //! point: lowering emits the object, the linker ([`crate::link`]) turns it into a
 //! binary, the container ([`crate::container`]) runs it.
@@ -16,10 +16,10 @@
 
 use std::path::Path;
 
+use ck_codegen::{ActorBehavior, AssertOps, IntrinsicTargets, OpDispatch, UserFn};
 use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
-use ck_lower::codegen::{ActorBehavior, AssertOps, IntrinsicTargets, OpDispatch, UserFn};
 use ck_lower::floor_ir::{self, ExprKind};
 use ck_resolve::{
     FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ProviderTable,
@@ -390,7 +390,7 @@ fn emit_actor_entry(
         &floor, &user_fns, providers, config, interner, name, asserts,
     )?;
     let variants = build_variant_tags(interner);
-    ck_lower::codegen::emit_actor_object(
+    ck_codegen::emit_actor_object(
         name,
         Some(ActorBehavior {
             body: &floor,
@@ -482,7 +482,7 @@ fn emit_single_file_actor(
 /// Emit an actor object with a trivial (null-pointer) behavior — the order-5a
 /// empty-`spawn` path: boot, spawn, despawn, with no body run between.
 fn emit_trivial_actor(name: &str) -> Result<Vec<u8>, CompileError> {
-    ck_lower::codegen::emit_actor_object(name, None)
+    ck_codegen::emit_actor_object(name, None)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
@@ -497,7 +497,7 @@ fn is_empty_block(floor: &floor_ir::Body) -> bool {
 }
 
 /// Re-link the loaded closure, find the app's `fn main`, resolve + lower its
-/// body, and emit it via [`ck_lower::codegen::emit_fn_main_object`]. The closure
+/// body, and emit it via [`ck_codegen::emit_fn_main_object`]. The closure
 /// was already front-end-gated by [`crate::load::closure_load`]; this re-runs the
 /// link + body resolution over the same parsed files to obtain the resolved body
 /// the codegen path consumes (the gate dropped its resolved bodies). The intrinsic
@@ -733,7 +733,7 @@ fn emit_main(
         return Err(CompileError::FrontEnd(render_all(&typeck_diags, "main.ck")));
     }
     let floor = ck_lower::lower_body(&body, &types);
-    ck_lower::codegen::emit_object(&floor, src)
+    ck_codegen::emit_object(&floor, src)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 

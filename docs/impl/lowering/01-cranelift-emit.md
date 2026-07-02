@@ -13,9 +13,10 @@ chain is one coupled vertical — *Floor IR becomes a host binary* — split acr
 three crates by the 2026-05-28 "lowering belongs to lowering, running belongs to
 running" directive.
 
-### The Cranelift dependency (`ck_lower`)
+### The Cranelift dependency (`ck_codegen`)
 
-`ck_lower` gains `cranelift-codegen`, `cranelift-frontend`, `cranelift-module`,
+`ck_codegen` (the backend crate the LC0 split moved this pass into — F2 landed it
+inside `ck_lower`) carries `cranelift-codegen`, `cranelift-frontend`, `cranelift-module`,
 `cranelift-object`, and `cranelift-native`, all pinned to **`=0.132.0`**. The
 Bytecode Alliance ships these together at one version. The pin is to the 0.132
 line *deliberately*: 0.133+ raised its MSRV to Rust 1.94 (through
@@ -23,10 +24,11 @@ line *deliberately*: 0.133+ raised its MSRV to Rust 1.94 (through
 to **1.93** in [`rust-toolchain.toml`](../../../src/rust/rust-toolchain.toml).
 0.132.0 is the latest line that builds on 1.93. These are registry crates, so they
 do **not** appear in the architecture test's `EXPECTED_GRAPH` (which tracks only
-`path = ` workspace deps). `ck_lower` keeps `#![forbid(unsafe_code)]` — Cranelift
-needs no `unsafe` from us.
+`path = ` workspace deps). `ck_codegen` keeps `#![forbid(unsafe_code)]` — Cranelift
+needs no `unsafe` from us — and `ck_lower` (the pass) carries no Cranelift at all
+(`cargo tree -p ck_lower` is the LC0 observable).
 
-### The emit pass (`crates/ck_lower/src/codegen.rs`)
+### The emit pass (`crates/ck_codegen/src/lib.rs`)
 
 `emit_object(body: &floor_ir::Body, src: &str) -> Result<Vec<u8>, CodegenError>`
 walks the Floor IR `Body` and returns native object bytes:
@@ -95,7 +97,7 @@ archive. F3 takes the binary from here and runs it in the `ck` container; F2 run
 it host-side only. `ck_driver` gains a `ck_lower` dependency (registered in
 `EXPECTED_GRAPH`, alphabetized in its dep list).
 
-### Goldens (`crates/ck_lower/tests/codegen.rs`)
+### Goldens (`crates/ck_codegen/tests/codegen.rs`)
 
 Two `#[test]` fixtures execute the whole chain host-side (the only lowering
 fixtures that run a binary; no container — that is F3):
@@ -116,7 +118,7 @@ Cargo permits because it passes through a dev-dependency, and which `EXPECTED_GR
 The first time a CkLang program prints. A `-> Unit` `fn main` whose body calls a
 floor intrinsic (`StdoutLog::info("hello, world")`) lowers end-to-end through the
 real pipeline — no special-cased write, no hardcoded string. Three new pieces in
-`ck_lower::codegen`, reached by `emit_fn_main_object` (the Unit-main sibling of
+`ck_codegen`, reached by `emit_fn_main_object` (the Unit-main sibling of
 `emit_object`: it calls `ck_rt_boot`, walks the body for effect, then returns
 `ck_rt_exit_code(0)` — a `-> Unit` main has no value to use as the status).
 

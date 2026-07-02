@@ -4,7 +4,7 @@
 //! (R3). Where the entry-emit paths lower an actor `spawn` / `fn main`, this
 //! discovers every top-level `test fn` in the app-owned modules, lowers each
 //! body (reusing the S1 user-fn machinery), and hands the lot to
-//! [`ck_lower::codegen::emit_tests_object`], which emits one binary whose `main`
+//! [`ck_codegen::emit_tests_object`], which emits one binary whose `main`
 //! runs each test through the floor's `ck_rt_run_test`.
 //!
 //! It reuses the compile root's private closure machinery via `super::` —
@@ -28,11 +28,11 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use ck_hir::{EffectId, Interner, ItemRef, LocalId, ModuleId};
-use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::codegen::{
+use ck_codegen::{
     MockField, MockStateInput, OpDispatch, SharedTestArtifacts, TestFn, TestMock, UserFn,
 };
+use ck_hir::{EffectId, Interner, ItemRef, LocalId, ModuleId};
+use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::floor_ir;
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
 use ck_syntax::{DeclHead, FnDecl, TestDecl, child_nodes};
@@ -120,7 +120,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
         asserts: analysis.asserts,
         variants: &variants,
     };
-    ck_lower::codegen::emit_tests_object(&tests, &shared)
+    ck_codegen::emit_tests_object(&tests, &shared)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 

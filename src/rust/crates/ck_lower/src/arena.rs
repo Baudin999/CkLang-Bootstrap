@@ -13,14 +13,14 @@
 //! reconciled one-for-one with the codegen that emits the allocation:
 //!
 //! - **Record construction** ([`ExprKind::Record`]) — laid out as a static-frame
-//!   record (`ck_lower::codegen::record`): its size is the record type's
+//!   record (`ck_codegen::record`): its size is the record type's
 //!   [`type_size`] (Σ of field widths).
 //! - **List literal** ([`ExprKind::List`]) — an arena buffer via `ck_rt_alloc`
-//!   (`ck_lower::codegen::list`): its size is the list type's [`type_size`]
+//!   (`ck_codegen::list`): its size is the list type's [`type_size`]
 //!   (handle + `N × stride`).
 //! - **`String` concatenation** (an [`ExprKind::BinaryOp`] `+` whose result is a
 //!   `String`) — a fresh `(ptr, len)` block via `ck_rt_alloc`
-//!   (`ck_lower::codegen::concat`): its size is `String`'s [`type_size`] (the
+//!   (`ck_codegen::concat`): its size is `String`'s [`type_size`] (the
 //!   16-byte handle + *unbounded* content).
 //!
 //! What does **not** count: a `String`/`Int` **literal** (a literal lives in

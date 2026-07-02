@@ -133,7 +133,7 @@ Cranelift-emitted `main` calls *before* the program body:
   runs the env-gated streaming hold (below). Its export name is unique, so
   linking the floor rlib into the in-process test harnesses never clashes with
   their own `main` — same discipline as `ck_rt_exit_code`.
-- `ck_lower::codegen` (`crates/ck_lower/src/codegen.rs`) imports `ck_rt_boot`
+- `ck_codegen` (`crates/ck_codegen/src/lib.rs`) imports `ck_rt_boot`
   (`BOOT_SYMBOL`) and `build_main` emits a `call` to it as the first instruction
   of `main`, before the result is computed. The compiled `main` stays on the
   compiled side; the floor grows its body — the same shape F2 established for

@@ -22,6 +22,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The comment-/string-aware `fn`-body scanner R4 measures with.
+mod scan;
+use scan::find_function_bodies;
+
 /// The intended dependency graph. Each entry is
 /// `(crate_name, &[direct_workspace_deps])`. Keep alphabetised by crate name
 /// — alphabetical order makes drift PR-reviewable at a glance.
@@ -44,6 +48,15 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_types",
         ],
     ),
+    // The Cranelift backend (LC0 crate split): Floor IR → Cranelift IR → native
+    // object. It consumes ck_lower's *public* Floor IR nodes and side-tables only
+    // — the crate boundary is the enforcement that codegen cannot reach into the
+    // lowering pass or re-derive its decisions. The five `cranelift-*` registry
+    // crates live here (and only here — R1 tracks path deps, but `cargo tree -p
+    // ck_lower` staying cranelift-free is the LC0 observable). ck_hir/ck_types:
+    // the emitters read HIR ids (FnId/LocalId/Symbol/ItemRef) and scalar types
+    // (Primitive/Ty) directly today; the LC cascade shrinks that surface.
+    ("ck_codegen", &["ck_hir", "ck_lower", "ck_span", "ck_types"]),
     ("ck_db", &[]),
     ("ck_diag", &["ck_span"]),
     // Standalone docs-tree link gate; std-only, no workspace deps by design.
@@ -52,15 +65,17 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     // (lex/parse/syntax → ck_resolve + ck_hir) over a file and renders the
     // diagnostics. It also exposes the order-1 actor-spawn path (`app::run_actor`,
     // exercised by the corpus tests) — hence the ck_rt edge. The F2 codegen path
-    // links the object `ck_lower` emits against the `ck_rt` static library into a
-    // runnable binary (`link::link_executable`) — hence the ck_lower edge. The F3
-    // `ck run` path compiles a real `.ck` file end-to-end, driving the type-check
+    // lowers via `ck_lower` (HIR → Floor IR), emits via `ck_codegen` (Floor IR →
+    // object), and links against the `ck_rt` static library into a runnable
+    // binary (`link::link_executable`) — hence those two edges. The F3 `ck run`
+    // path compiles a real `.ck` file end-to-end, driving the type-check
     // cascade (signature lift + table builders + check_fn_body) to produce the
     // typed HIR + `TypeckResults` that F1 lowering needs — hence the ck_types edge.
     (
         "ck_driver",
         &[
             "ck_cktest",
+            "ck_codegen",
             "ck_diag",
             "ck_hir",
             "ck_lex",
@@ -89,11 +104,12 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
         "ck_load",
         &["ck_diag", "ck_lex", "ck_parser", "ck_span", "ck_syntax"],
     ),
-    // The lowering crate (slice F1): the Floor IR scaffold + the near-identity
-    // `HIR → Floor IR` pass. It consumes the typed HIR (`ck_hir` tree +
-    // `ck_types::TypeckResults`) and produces a fresh owned Floor IR tree; it
-    // carries source spans (`ck_span`) node-for-node. No Cranelift yet — F2
-    // takes the Floor IR and emits a binary. See docs/impl/lowering/.
+    // The lowering *pass* only (LC0 crate split): the Floor IR + the
+    // `HIR → Floor IR` pass + the body-allocation (arena) analysis. It consumes
+    // the typed HIR (`ck_hir` tree + `ck_types::TypeckResults`) and produces a
+    // fresh owned Floor IR tree; it carries source spans (`ck_span`)
+    // node-for-node. NO Cranelift — the backend is `ck_codegen`, and this row
+    // staying cranelift-free is the boundary. See docs/impl/lowering/.
     ("ck_lower", &["ck_hir", "ck_span", "ck_types"]),
     ("ck_parser", &["ck_diag", "ck_lex", "ck_span", "ck_syntax"]),
     (
@@ -384,9 +400,44 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// Tighten once either file drops below 809.
 const MAX_FILE_LOC: usize = 809;
 
+/// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
+/// here uses the global cap. Entries must be at or below the global cap (the
+/// tests enforce this so an override can never *loosen*).
+///
+/// LC0 crate split (2026-07-02): `ck_lower` (the HIR → Floor IR pass) and
+/// `ck_codegen` (the Cranelift backend, moved out of `ck_lower`) each ratchet
+/// at their worst-case file at the split — `ck_lower/src/floor_ir.rs` at 424,
+/// `ck_codegen/src/mock_state.rs` at 694. Tighten a row when refactoring
+/// shrinks that crate's worst file.
+const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 694), ("ck_lower", 424)];
+
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.
 const MAX_FN_LOC: usize = 80;
+
+/// Per-crate fn-LoC ratchets; same override-only-tightens rule as
+/// [`CRATE_FILE_LOC_CAPS`]. LC0 crate split (2026-07-02): each side ratchets at
+/// its worst-case function at the split — `ck_lower::lower::lower_expr` at 76,
+/// `ck_codegen::emit_fn_main_object` at 75.
+const CRATE_FN_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 75), ("ck_lower", 76)];
+
+/// The file-LoC cap for `crate_name`: its [`CRATE_FILE_LOC_CAPS`] row, else the
+/// global [`MAX_FILE_LOC`].
+fn file_loc_cap(crate_name: &str) -> usize {
+    CRATE_FILE_LOC_CAPS
+        .iter()
+        .find(|(c, _)| *c == crate_name)
+        .map_or(MAX_FILE_LOC, |&(_, cap)| cap)
+}
+
+/// The fn-LoC cap for `crate_name`: its [`CRATE_FN_LOC_CAPS`] row, else the
+/// global [`MAX_FN_LOC`].
+fn fn_loc_cap(crate_name: &str) -> usize {
+    CRATE_FN_LOC_CAPS
+        .iter()
+        .find(|(c, _)| *c == crate_name)
+        .map_or(MAX_FN_LOC, |&(_, cap)| cap)
+}
 
 /// Functions exempt from R4. Each entry is `(crate, relative_path, fn_name)`
 /// with a comment explaining why splitting would harm clarity. New entries
@@ -403,18 +454,27 @@ const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
 
 #[test]
 fn r3_no_file_exceeds_loc_cap() {
+    // Override hygiene: a per-crate cap that exceeds the global cap would be a
+    // loosening disguised as a ratchet.
+    for (krate, cap) in CRATE_FILE_LOC_CAPS {
+        assert!(
+            *cap <= MAX_FILE_LOC,
+            "CRATE_FILE_LOC_CAPS[{krate}] = {cap} exceeds MAX_FILE_LOC ({MAX_FILE_LOC})"
+        );
+    }
     let mut violations = Vec::new();
     for path in collect_crate_source_files(&workspace_root()) {
+        let rel = path
+            .strip_prefix(workspace_root())
+            .unwrap_or(&path)
+            .to_path_buf();
+        let (crate_name, _) = split_crate_relative(&rel);
+        let cap = file_loc_cap(&crate_name);
         let text =
             fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
         let loc = text.lines().count();
-        if loc > MAX_FILE_LOC {
-            violations.push(format!(
-                "{}: {loc} lines (cap {MAX_FILE_LOC})",
-                path.strip_prefix(workspace_root())
-                    .unwrap_or(&path)
-                    .display()
-            ));
+        if loc > cap {
+            violations.push(format!("{}: {loc} lines (cap {cap})", rel.display()));
         }
     }
     assert!(
@@ -428,6 +488,13 @@ fn r3_no_file_exceeds_loc_cap() {
 
 #[test]
 fn r4_no_function_exceeds_loc_cap() {
+    // Override hygiene — see r3_no_file_exceeds_loc_cap.
+    for (krate, cap) in CRATE_FN_LOC_CAPS {
+        assert!(
+            *cap <= MAX_FN_LOC,
+            "CRATE_FN_LOC_CAPS[{krate}] = {cap} exceeds MAX_FN_LOC ({MAX_FN_LOC})"
+        );
+    }
     let allowed: BTreeSet<(String, String, String)> = R4_ALLOWLIST
         .iter()
         .map(|(c, p, n)| ((*c).to_string(), (*p).to_string(), (*n).to_string()))
@@ -441,6 +508,7 @@ fn r4_no_function_exceeds_loc_cap() {
             .unwrap_or(&path)
             .to_path_buf();
         let (crate_name, crate_rel) = split_crate_relative(&rel);
+        let cap = fn_loc_cap(&crate_name);
         let text =
             fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
         for (name, start, end) in find_function_bodies(&text) {
@@ -454,9 +522,9 @@ fn r4_no_function_exceeds_loc_cap() {
                 seen_allowed.insert(key);
                 continue;
             }
-            if loc > MAX_FN_LOC {
+            if loc > cap {
                 violations.push(format!(
-                    "{}:{start} fn `{name}`: {loc} lines (cap {MAX_FN_LOC})",
+                    "{}:{start} fn `{name}`: {loc} lines (cap {cap})",
                     rel.display()
                 ));
             }
@@ -516,293 +584,4 @@ fn split_crate_relative(rel: &Path) -> (String, PathBuf) {
         .unwrap_or_default();
     let remainder: PathBuf = comps.as_path().to_path_buf();
     (crate_seg, remainder)
-}
-
-/// Locate every `fn NAME ... { ... }` body in `src`. Returns
-/// `(name, start_line, end_line)` triples where lines are 1-based and
-/// `end_line` is the line of the closing `}`.
-fn find_function_bodies(src: &str) -> Vec<(String, usize, usize)> {
-    let braces = extract_brace_events(src);
-    let mut out = Vec::new();
-    let lines: Vec<&str> = src.lines().collect();
-
-    for (i, line) in lines.iter().enumerate() {
-        let lineno = i + 1;
-        let Some(name) = strip_fn_signature_prefix(line) else {
-            continue;
-        };
-        // Find the first `{` event at or after this line. That's the
-        // function body's opening brace (signatures with multi-line
-        // where-clauses still hit the next `{`).
-        let Some(open_idx) = braces.iter().position(|(l, c)| *l >= lineno && *c == '{') else {
-            continue;
-        };
-        // Walk forward tracking depth until we close the body brace.
-        let mut depth: usize = 1;
-        let mut end_line = braces[open_idx].0;
-        for &(l, c) in &braces[open_idx + 1..] {
-            match c {
-                '{' => depth += 1,
-                '}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        end_line = l;
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        out.push((name, lineno, end_line));
-    }
-    out
-}
-
-/// Return the function name if `line` (after leading whitespace and any
-/// visibility / `async` / `unsafe` / `const` modifiers) starts with
-/// `fn NAME`. Returns `None` for non-fn lines, including `fn` keyword
-/// uses in trait-bound positions (`where F: Fn(...)`) which never sit
-/// at the start of a line.
-fn strip_fn_signature_prefix(line: &str) -> Option<String> {
-    let mut rest = line.trim_start();
-    // visibility: `pub` or `pub(crate)` / `pub(super)` / `pub(in path)`
-    if let Some(r) = rest.strip_prefix("pub") {
-        let r = if let Some(r2) = r.strip_prefix('(') {
-            let close = r2.find(')')?;
-            r2[close + 1..].trim_start()
-        } else if r.starts_with(char::is_whitespace) {
-            r.trim_start()
-        } else {
-            // `pub` followed by non-space and non-`(`: not a vis keyword.
-            return None;
-        };
-        rest = r;
-    }
-    // optional modifiers — strip any of `async`, `unsafe`, `const`, `extern "..."`.
-    loop {
-        let next = if let Some(r) = rest.strip_prefix("async") {
-            r.starts_with(char::is_whitespace).then(|| r.trim_start())
-        } else if let Some(r) = rest.strip_prefix("unsafe") {
-            r.starts_with(char::is_whitespace).then(|| r.trim_start())
-        } else if let Some(r) = rest.strip_prefix("const") {
-            r.starts_with(char::is_whitespace).then(|| r.trim_start())
-        } else if let Some(r) = rest.strip_prefix("extern") {
-            r.starts_with(char::is_whitespace).then(|| r.trim_start())
-        } else {
-            None
-        };
-        match next {
-            Some(s) => rest = s,
-            None => break,
-        }
-    }
-    let rest = rest.strip_prefix("fn")?;
-    if !rest.starts_with(char::is_whitespace) {
-        return None;
-    }
-    let rest = rest.trim_start();
-    let end = rest
-        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .unwrap_or(rest.len());
-    if end == 0 {
-        return None;
-    }
-    Some(rest[..end].to_string())
-}
-
-/// Stream every `{` / `}` byte that is *real Rust code* — i.e. not
-/// inside a comment, string, raw string, or char/byte-char literal.
-/// Returns `(line_number, brace_char)` pairs, line numbers 1-based.
-fn extract_brace_events(src: &str) -> Vec<(usize, char)> {
-    let bytes = src.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0usize;
-    let mut line = 1usize;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b == b'\n' {
-            line += 1;
-            i += 1;
-        } else if let Some(n) = try_skip_line_comment(bytes, i) {
-            i = n;
-        } else if let Some((n, ln_inc)) = try_skip_block_comment(bytes, i) {
-            i = n;
-            line += ln_inc;
-        } else if let Some((n, ln_inc)) = try_skip_raw_string(bytes, i) {
-            i = n;
-            line += ln_inc;
-        } else if let Some((n, ln_inc)) = try_skip_string_literal(bytes, i) {
-            i = n;
-            line += ln_inc;
-        } else if let Some(n) = try_skip_char_or_lifetime(bytes, i) {
-            i = n;
-        } else {
-            if b == b'{' {
-                out.push((line, '{'));
-            } else if b == b'}' {
-                out.push((line, '}'));
-            }
-            i += 1;
-        }
-    }
-    out
-}
-
-/// `//...\n` line comment. Returns the offset past the comment (still on
-/// the `\n`, so the outer loop increments `line`).
-fn try_skip_line_comment(bytes: &[u8], at: usize) -> Option<usize> {
-    if bytes[at] != b'/' || bytes.get(at + 1) != Some(&b'/') {
-        return None;
-    }
-    let mut i = at + 2;
-    while i < bytes.len() && bytes[i] != b'\n' {
-        i += 1;
-    }
-    Some(i)
-}
-
-/// `/*...*/` block comment, nestable per Rust syntax. Returns the offset
-/// past `*/` plus the number of newlines consumed.
-fn try_skip_block_comment(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
-    if bytes[at] != b'/' || bytes.get(at + 1) != Some(&b'*') {
-        return None;
-    }
-    let mut i = at + 2;
-    let mut depth: usize = 1;
-    let mut newlines = 0usize;
-    while i < bytes.len() && depth > 0 {
-        if bytes[i] == b'\n' {
-            newlines += 1;
-            i += 1;
-        } else if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
-            depth += 1;
-            i += 2;
-        } else if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
-            depth -= 1;
-            i += 2;
-        } else {
-            i += 1;
-        }
-    }
-    Some((i, newlines))
-}
-
-/// Raw string `r"..."`, `r#"..."#`, ..., or byte-raw `br"..."` / `br#"..."#`.
-fn try_skip_raw_string(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
-    let prefix = raw_string_prefix_len(bytes, at);
-    if prefix == 0 {
-        return None;
-    }
-    let hashes = prefix - if bytes[at] == b'b' { 2 } else { 1 };
-    let mut i = at + prefix + 1; // past the opening `"`
-    let mut newlines = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'\n' {
-            newlines += 1;
-            i += 1;
-        } else if bytes[i] == b'"' {
-            let mut k = i + 1;
-            let mut close_h = 0;
-            while k < bytes.len() && bytes[k] == b'#' && close_h < hashes {
-                close_h += 1;
-                k += 1;
-            }
-            if close_h == hashes {
-                return Some((k, newlines));
-            }
-            i += 1;
-        } else {
-            i += 1;
-        }
-    }
-    Some((i, newlines))
-}
-
-/// Regular `"..."` or byte string `b"..."` with `\X` escapes.
-fn try_skip_string_literal(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
-    let mut i = at;
-    if bytes[i] == b'b' && bytes.get(i + 1) == Some(&b'"') {
-        i += 1;
-    } else if bytes[i] != b'"' {
-        return None;
-    }
-    i += 1; // past opening `"`
-    let mut newlines = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'\n' {
-            newlines += 1;
-            i += 1;
-        } else if bytes[i] == b'\\' && i + 1 < bytes.len() {
-            if bytes[i + 1] == b'\n' {
-                newlines += 1;
-            }
-            i += 2;
-        } else if bytes[i] == b'"' {
-            return Some((i + 1, newlines));
-        } else {
-            i += 1;
-        }
-    }
-    Some((i, newlines))
-}
-
-/// Char literal `'X'` (or byte-char `b'X'`) vs lifetime `'ident`. A
-/// char literal closes within a short window (`'\u{1F600}'` = 10 bytes);
-/// anything longer is treated as a lifetime and only the apostrophe is
-/// consumed.
-fn try_skip_char_or_lifetime(bytes: &[u8], at: usize) -> Option<usize> {
-    let start = if bytes[at] == b'\'' {
-        at
-    } else if bytes[at] == b'b' && bytes.get(at + 1) == Some(&b'\'') {
-        at + 1
-    } else {
-        return None;
-    };
-    let limit = (start + 12).min(bytes.len());
-    let mut j = start + 1;
-    while j < limit {
-        if bytes[j] == b'\\' && j + 1 < bytes.len() {
-            j += 2;
-        } else if bytes[j] == b'\n' {
-            break;
-        } else if bytes[j] == b'\'' {
-            return Some(j + 1);
-        } else {
-            j += 1;
-        }
-    }
-    // No closing quote within the window — treat as a lifetime: consume
-    // just the apostrophe so the identifier letters lex normally.
-    Some(start + 1)
-}
-
-/// If `bytes[at..]` begins a raw string literal (`r"`, `r#"`, `r##"`, ...,
-/// or the byte-string variants `br"`, `br#"`), return the number of bytes
-/// to skip to land on the opening `"`. Returns 0 otherwise.
-///
-/// Requires `at` to sit at a token boundary so identifiers like `breeze`
-/// or `react` don't false-trigger detection.
-fn raw_string_prefix_len(bytes: &[u8], at: usize) -> usize {
-    if at > 0 {
-        let prev = bytes[at - 1];
-        if prev.is_ascii_alphanumeric() || prev == b'_' {
-            return 0;
-        }
-    }
-    let mut i = at;
-    if i + 1 < bytes.len() && bytes[i] == b'b' && bytes[i + 1] == b'r' {
-        i += 2;
-    } else if i < bytes.len() && bytes[i] == b'r' {
-        i += 1;
-    } else {
-        return 0;
-    }
-    while i < bytes.len() && bytes[i] == b'#' {
-        i += 1;
-    }
-    if i < bytes.len() && bytes[i] == b'"' {
-        i - at
-    } else {
-        0
-    }
 }

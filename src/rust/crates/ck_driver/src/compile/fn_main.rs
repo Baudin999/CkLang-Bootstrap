@@ -12,9 +12,9 @@
 
 use std::collections::HashMap;
 
+use ck_codegen::{MatchArmTags, MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
 use ck_hir::{FnId, Interner, ItemRef, ModuleId, ModuleScope, TypeId};
 use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::codegen::{MatchArmTags, MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
 use ck_lower::floor_ir::{self, ArmPattern, ExprKind};
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
 use ck_types::{ParsedModule, Primitive, Ty, TypeckResults, lift_signatures};
@@ -308,8 +308,8 @@ fn emit_by_link_mode(
     main_returns_int: bool,
 ) -> Result<(Vec<u8>, LinkMode), CompileError> {
     let (dispatch, user_fns, variants, mem_types, match_arm_tags) = parts;
-    if ck_lower::codegen::fn_main_is_freestanding(floor, user_fns, dispatch, &analysis.intrinsics) {
-        let bytes = ck_lower::codegen::emit_fn_main_object_freestanding(
+    if ck_codegen::fn_main_is_freestanding(floor, user_fns, dispatch, &analysis.intrinsics) {
+        let bytes = ck_codegen::emit_fn_main_object_freestanding(
             floor,
             src,
             &analysis.intrinsics,
@@ -324,7 +324,7 @@ fn emit_by_link_mode(
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))?;
         return Ok((bytes, LinkMode::Freestanding));
     }
-    ck_lower::codegen::emit_fn_main_object(
+    ck_codegen::emit_fn_main_object(
         floor,
         src,
         &analysis.intrinsics,

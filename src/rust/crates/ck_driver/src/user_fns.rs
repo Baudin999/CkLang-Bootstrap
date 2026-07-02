@@ -1,6 +1,6 @@
 //! User-function discovery — the S1 slice's driver half.
 //!
-//! Codegen can emit a user-defined `fn` call ([`ck_lower::codegen::UserFn`]), but
+//! Codegen can emit a user-defined `fn` call ([`ck_codegen::UserFn`]), but
 //! something must first *find* the functions an entry body reaches and lower each
 //! to Floor IR with its manifest parameter types. That is this module's job:
 //! starting from the entry body (an actor's `spawn` or a `fn main`), it walks the
@@ -15,9 +15,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use ck_codegen::IntrinsicTargets;
 use ck_hir::{FnId, Interner, ItemRef, ModuleId, ModuleScope};
 use ck_load::LoadedFile;
-use ck_lower::codegen::IntrinsicTargets;
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{LinkedProject, ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
@@ -27,7 +27,7 @@ use crate::compile::CompileError;
 
 /// One user function discovered as a (transitive) callee of the entry body,
 /// lowered to Floor IR and paired with its manifest parameter types. Owns its
-/// Floor IR body; the codegen [`ck_lower::codegen::UserFn`] borrows from it.
+/// Floor IR body; the codegen [`ck_codegen::UserFn`] borrows from it.
 pub(crate) struct LoweredUserFn<'a> {
     /// The resolved handle of the function declaration.
     pub fn_id: FnId,

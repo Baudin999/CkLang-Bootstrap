@@ -95,7 +95,7 @@ A concrete call (`StdoutLog::info(…)`) already resolved straight to its `fn`
 the effect operation ([`Resolution::Op(OpId)`]), and the binding to a provider is
 a **compile-time DI** decision the driver (`ck_driver`) makes — it owns the
 provider table, and `ck_lower` must not depend on `ck_resolve`, so the resolved
-`OpId → FnId` map is threaded down to codegen (`ck_lower::codegen::OpDispatch`,
+`OpId → FnId` map is threaded down to codegen (`ck_codegen::OpDispatch`,
 alongside the existing `IntrinsicTargets`).
 
 For each interface op a body calls, the driver runs the locked tree-search

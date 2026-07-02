@@ -55,7 +55,7 @@ reason. The in-memory `Runtime` (the host-side model that `ck_cktest` and
 `Runtime`, which stays untouched (single execution path: the binary is the
 engine).
 
-### 2. The synthesized actor `main` — `ck_lower::codegen::emit_actor_object`
+### 2. The synthesized actor `main` — `ck_codegen::emit_actor_object`
 
 A second codegen entry alongside `emit_object` (the literal/arith `fn main`
 path, untouched). It emits a process `main` (C ABI, returns `i32`) that:
@@ -141,7 +141,7 @@ unit test keeps the two sinks in lock-step. Calling the fn pointer is the one ne
 codegen-emitted `extern "C"` function with no args and no return, valid for the
 call.
 
-### The behavior function — `ck_lower::codegen`
+### The behavior function — `ck_codegen`
 
 `emit_actor_object(name, behavior)` now takes the actor's `spawn` body (Floor IR)
 plus the intrinsic/dispatch maps (`Some(ActorBehavior { … })`), or `None` for an

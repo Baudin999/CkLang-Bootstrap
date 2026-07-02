@@ -28,7 +28,7 @@ use cranelift_object::ObjectModule;
 use ck_hir::{FnId, LocalId};
 use ck_types::{Primitive, Ty};
 
-use crate::floor_ir::{self, ExprId};
+use ck_lower::floor_ir::{self, ExprId};
 
 use super::{
     AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MatchArmTags, MemTypes, MockStateCx,

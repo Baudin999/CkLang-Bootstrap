@@ -6,37 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# The lowering *pass* only: HIR → Floor IR (`lower.rs` / `floor_ir.rs`) plus the
+# body-allocation analysis (`arena*`). Cranelift codegen lives in `ck_codegen`
+# (LC0 crate split) — this crate must stay Cranelift-free so the boundary itself
+# forbids codegen special-casing: `cargo tree -p ck_lower` shows no `cranelift-*`.
 [dependencies]
 ck_span = { path = "../ck_span" }
 ck_hir = { path = "../ck_hir" }
 ck_types = { path = "../ck_types" }
-
-# Cranelift backend (F2): Floor IR → Cranelift IR → native host object. Pinned to
-# the 0.132.x line — the latest that builds on the workspace's pinned Rust 1.93
-# (`rust-toolchain.toml`); 0.133+ raised its MSRV to 1.94. The Bytecode Alliance
-# ships these together at one version. External (registry) crates: they are *not*
-# part of the workspace dependency graph, so they do not appear in the
-# architecture test's `EXPECTED_GRAPH` (which tracks only `path = ` deps).
-cranelift-codegen = "=0.132.0"
-cranelift-frontend = "=0.132.0"
-cranelift-module = "=0.132.0"
-cranelift-object = "=0.132.0"
-cranelift-native = "=0.132.0"
-
-# Test-only: the lowering goldens build a typed HIR body by hand (the same
-# by-hand `BodyBuilder` style `ck_hir`'s own unit tests use) and assert the
-# Floor IR projection. Dev-deps don't appear in the architectural R1 graph.
-#
-# `ck_driver` is a dev-dep so the F2 codegen goldens (`tests/codegen.rs`) can use
-# its linker glue (`link::link_executable`) — emit → link → run host-side. This
-# is a dev-dependency *cycle* (`ck_driver` depends on `ck_lower`); Cargo permits
-# cycles that pass through a dev-dependency, and R1 tracks only `[dependencies]`,
-# so the architectural graph stays acyclic.
-[dev-dependencies]
-ck_span = { path = "../ck_span" }
-ck_hir = { path = "../ck_hir" }
-ck_types = { path = "../ck_types" }
-ck_driver = { path = "../ck_driver" }
 
 [lints]
 workspace = true

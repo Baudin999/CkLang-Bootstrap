@@ -42,7 +42,7 @@ use cranelift_object::ObjectModule;
 
 use ck_hir::{FnId, LocalId, Symbol};
 
-use crate::floor_ir::{self, ExprKind};
+use ck_lower::floor_ir::{self, ExprKind};
 
 use super::concat::emit_alloc;
 use super::record::{FieldRepr, store_value_at, value_repr, value_width, word_offset};

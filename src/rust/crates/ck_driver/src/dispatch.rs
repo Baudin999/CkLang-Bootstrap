@@ -5,9 +5,9 @@
 //! driver's, since it holds the C2 provider table (`ck_lower` must not depend on
 //! `ck_resolve`).
 
+use ck_codegen::{AssertOps, OpDispatch};
 use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, Symbol};
-use ck_lower::codegen::{AssertOps, OpDispatch};
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{ProviderEntry, ProviderTable};
 use ck_span::Span;

@@ -237,7 +237,7 @@ pub enum ArmPattern {
     Wildcard,
     /// A bare identifier binder — the residual catch-all *with* a binder: matches
     /// anything and binds the scrutinee's scalar word into this [`LocalId`] (the
-    /// R2a [`crate::codegen`] `LocalSlots`) for the arm body (and its `when`
+    /// R2a `ck_codegen` `LocalSlots`) for the arm body (and its `when`
     /// guard, R2d) to read.
     Binder(LocalId),
 }

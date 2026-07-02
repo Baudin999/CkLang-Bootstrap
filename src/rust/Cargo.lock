@@ -329,6 +329,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ck_codegen"
+version = "0.0.0"
+dependencies = [
+ "ck_driver",
+ "ck_hir",
+ "ck_lower",
+ "ck_span",
+ "ck_types",
+ "cranelift-codegen",
+ "cranelift-frontend",
+ "cranelift-module",
+ "cranelift-native",
+ "cranelift-object",
+]
+
+[[package]]
 name = "ck_db"
 version = "0.0.0"
 
@@ -348,6 +364,7 @@ name = "ck_driver"
 version = "0.0.0"
 dependencies = [
  "ck_cktest",
+ "ck_codegen",
  "ck_diag",
  "ck_hir",
  "ck_lex",
@@ -408,15 +425,9 @@ dependencies = [
 name = "ck_lower"
 version = "0.0.0"
 dependencies = [
- "ck_driver",
  "ck_hir",
  "ck_span",
  "ck_types",
- "cranelift-codegen",
- "cranelift-frontend",
- "cranelift-module",
- "cranelift-native",
- "cranelift-object",
 ]
 
 [[package]]

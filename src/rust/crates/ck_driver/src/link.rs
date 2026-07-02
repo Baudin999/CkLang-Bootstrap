@@ -1,6 +1,6 @@
 //! The linker glue — "running belongs to running."
 //!
-//! The Cranelift backend ([`ck_lower::codegen`]) hands the driver an object
+//! The Cranelift backend ([`ck_codegen`]) hands the driver an object
 //! file's bytes; this module writes them out and invokes the host system linker
 //! (`cc`) to combine them with the `ck_rt` floor static library into a runnable
 //! native binary, returning its path. F3 takes that binary and runs it in the

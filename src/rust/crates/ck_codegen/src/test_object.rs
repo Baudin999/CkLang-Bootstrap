@@ -19,7 +19,7 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 
 use ck_hir::{FnId, LocalId};
 
-use crate::floor_ir;
+use ck_lower::floor_ir;
 
 use super::actor::emit_behavior_fn;
 use super::mock_state::{

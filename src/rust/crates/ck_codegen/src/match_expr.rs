@@ -46,7 +46,7 @@ use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
-use crate::floor_ir::{ArmPattern, ExprId, ExprKind, MatchArm};
+use ck_lower::floor_ir::{ArmPattern, ExprId, ExprKind, MatchArm};
 
 use super::{CodegenError, LocalSlots, UnitMainBody, record};
 

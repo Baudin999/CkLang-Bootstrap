@@ -62,7 +62,7 @@ owned typed HIR (ck_hir)                   the semantic reference
   │  ck_lower::lower_body                  F1
   ▼
 Floor IR (ck_lower::floor_ir)
-  │  ck_lower::codegen                     F2 — Floor IR → Cranelift → object
+  │  ck_codegen                     F2 — Floor IR → Cranelift → object
   ▼
 object  →  ck_driver::link (cc -static + libck_rt.a)  →  native binary
   │  ck_driver::container / run            F3 — drop in /work, docker exec
@@ -119,8 +119,8 @@ runs:
   work — `let b = a + 22;` reads the earlier `a` out of the map (integer arithmetic
   is now locals-aware: `emit_scalar_value` recurses on operands, sharing the
   operator application `apply_int_binop` with the context-free `emit_value`). Both
-  block walkers thread a **mutable** local-slot map (`ck_lower::codegen::binding`;
-  the walkers `emit_effect` / `emit_block_value` in `ck_lower::codegen`). Compound
+  block walkers thread a **mutable** local-slot map (`ck_codegen::binding`;
+  the walkers `emit_effect` / `emit_block_value` in `ck_codegen`). Compound
   patterns now RUN too — record destructure + pure `[..rest]` (see R2c-cg below);
   an out-of-frame shape (`_` wildcard, a not-yet-lowered pattern) stays a real
   `CodegenError::Unsupported` — never silently dropped.
@@ -130,7 +130,7 @@ runs:
   (`0`/`1`/`true`/`false`), **Wildcard** (`_`), and **Binder** (`x`, binds the
   scrutinee's word into the local-slot map) arms lowers to a real `ExprKind::Match`
   Floor IR node → Cranelift blocks + `brif` + a merge block whose block-param is the
-  match's value (`ck_lower::codegen::match_expr`, dispatched from `emit_block_value`
+  match's value (`ck_codegen::match_expr`, dispatched from `emit_block_value`
   with the mutable local map). Literal arms compare via `icmp eq`; a wildcard/binder
   is an unconditional catch-all; an exhaustive match with no catch-all traps its
   impossible fallthrough (exhaustiveness stays the front-end's TY7/E0719 guarantee).
@@ -227,7 +227,7 @@ runs:
   non-intrinsic `fn` callees (same-module), lowers each to its own
   `Linkage::Local` Cranelift function with real parameters read manifestly off
   its signature, and threads an `FnId → FuncId` map into codegen
-  (`ck_lower::codegen::user_fn`); the call site emits an ordinary
+  (`ck_codegen::user_fn`); the call site emits an ordinary
   `fb.ins().call(...)`. One uniform path for n≥0 parameters — a 0-param call is
   just the `n = 0` case. Callees return `Unit` (value returns land later).
 - The only intrinsic with a lowering target wired is `StdoutLog::{trace..fatal}`
@@ -246,7 +246,7 @@ runs:
   places into the actor arena — swap the origin for `ck_rt_alloc` — when a later
   slice stores a record in state / a collection. New Floor IR nodes
   `Record { fields }` + `FieldAccess { receiver, field_name }`
-  (`ck_lower::floor_ir`); layout + emit in `ck_lower::codegen::record`. Out of
+  (`ck_lower::floor_ir`); layout + emit in `ck_codegen::record`. Out of
   frame: `let`-bound record receivers (R2), record `with`-update, `String`-field
   **equality** (P2.5), nested-record fields.
 
@@ -292,7 +292,7 @@ runs:
   nodes `List { elements }` + `Index { receiver, index }` (`ck_lower::floor_ir`;
   the front-end already parsed both — `ck_resolve` now lowers `IndexExpr` to the
   new `ck_hir::ExprKind::Index`, and `ck_types` synthesizes an index-read to the
-  receiver's element type); layout + emit in `ck_lower::codegen::list`, reusing
+  receiver's element type); layout + emit in `ck_codegen::list`, reusing
   `codegen::record`'s width/store helpers (`value_width` / `store_value_at` /
   `word_offset`, extracted this slice so record fields and list elements share
   one static-frame writer). Gate: `tests/corpus/lists` + `ck_driver/tests/lists_run.rs`
@@ -321,7 +321,7 @@ runs:
   a **projected record `String` field** (P2.2), or an **indexed list `String`
   element** (P2.4). Wired through the desugared `Assert::equal(a, b, hint)` →
   `check(a == b, hint)`. **Codegen-only**, no new Floor IR node or floor leaf —
-  the length-check + branch live in `ck_lower::codegen::assert` (`emit_eq` /
+  the length-check + branch live in `ck_codegen::assert` (`emit_eq` /
   `emit_string_eq`), the `memcmp` import in `codegen::concat` beside `memcpy`.
   Out of frame: String ordering (`<`/`>`/`Ord`), other String methods, a general
   value-position `String !=`.
@@ -524,7 +524,7 @@ target lives in a closed compiler registry, never in source). Canonical:
   lowers the literal to a **rodata** `(ptr, len)` and emits `call ck_syscall(1
   /*write nr*/, fd, ptr, len)` to the hand-asm trampoline (`crt/ck_start.s`, the
   sole `syscall` instruction). The per-OS syscall table
-  (`ck_lower::codegen::resolution::syscall_spec`, `Sys::write → 1`) is the second
+  (`ck_codegen::resolution::syscall_spec`, `Sys::write → 1`) is the second
   leaf kind beside the `ck_rt` symbol map; `Sys::write` is registered in the
   `ck_resolve` intrinsics registry, and `Sys.ck`/`Sys.ckh` are promoted into the
   **live** `tests/corpus/stdlib`. Observed binary: `tests/corpus/freestanding_write`
@@ -537,7 +537,7 @@ target lives in a closed compiler registry, never in source). Canonical:
   provider `StdoutLog::info`, whose body is now **real CkLang** (`Sys::write(1,
   msg)`, the raw message) instead of `= intrinsic`, bottoming out in one
   compiler-emitted `write`(1) syscall. **Thin fork held:** the syscall-leaf emit
-  moved into the shared intrinsic-call site (`ck_lower::codegen::call`), and the
+  moved into the shared intrinsic-call site (`ck_codegen::call`), and the
   freestanding entry reuses `user_fn::emit_user_fns` + `emit_effect` — the only
   freestanding-specific code is the `ck_entry` wrapper + the `-nostdlib` link. The
   driver lowers each dispatched CkLang provider fn cross-module as a user fn
@@ -558,7 +558,7 @@ target lives in a closed compiler registry, never in source). Canonical:
   `ck_syscall` trampoline (custom marshalling: anon private rw for mmap); the
   machine-op leaves `handle_at`/`load`/`store`/`size_of` lower to single Cranelift
   ops (`iadd`/`load`/`store`/`iconst`) — a THIRD leaf kind in the shared
-  `ck_lower::codegen::call`. `load<T>`/`size_of<T>` read `T` from a driver-built
+  `ck_codegen::call`. `load<T>`/`size_of<T>` read `T` from a driver-built
   **turbofish→width map** (`MemTypes`, keyed by callee span; `T` read off the CST
   via new `ck_types::read_call_turbofish_type`, threaded like `VariantTags`). The
   round-trip holds the region as an **S1 fn parameter** (`roundtrip(r: Region)` —
@@ -687,7 +687,7 @@ target lives in a closed compiler registry, never in source). Canonical:
   computes a type's / actor's bounded footprint from the interner type tables
   (record = Σ fields, variant/`data` = max cases + tag, `List<T,N>` = handle +
   N×stride, scalars fixed, widths reconciled with
-  `ck_lower::codegen::record::value_width`), with function-frame sizing (Σ locals)
+  `ck_codegen::record::value_width`), with function-frame sizing (Σ locals)
   and the state region; recursion-depth (default 1) and mailbox (default 0) are
   named factors FS5.1 fills. **Honesty rule enforced**: an unbounded type (bare
   `String`, `List<T>` sans `N`, `Unknown`/generic/opaque/named-payload-variant/
@@ -749,8 +749,8 @@ target lives in a closed compiler registry, never in source). Canonical:
   `docs/modules.md` (provider modules), `docs/impl/resolution/C2-provider-table.md`.
 - **The floor:** `docs/impl/runtime/04-the-floor.md`, `03-meta-wire.md`,
   `02-container-orchestration.md`; floor library = `src/rust/crates/ck_rt`.
-- **Codegen seam to extend for larger apps:** `src/rust/crates/ck_lower/src/codegen.rs`
+- **Codegen seam to extend for larger apps:** `src/rust/crates/ck_codegen/src/lib.rs`
   (`emit_effect`, `emit_value`, `emit_intrinsic_call`) +
   `src/rust/crates/ck_driver/src/compile.rs` (entry selection, maps).
-- **Quality gates:** `src/rust/crates/ck_driver/tests/architecture.rs` (R1–R4).
+- **Quality gates:** `src/rust/crates/ck_driver/tests/architecture/main.rs` (R1–R4).
 </content>

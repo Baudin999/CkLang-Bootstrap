@@ -27,7 +27,7 @@ The soft-assert subset of this slice is live end to end:
   every top-level `test fn` in the app-owned modules
   (`ck_driver::compile::compile_tests_object` → `test_compile.rs`), lowers each
   body (reusing the S1 user-fn machinery), and emits **one** binary whose `main`
-  runs each test (`ck_lower::codegen::emit_tests_object`).
+  runs each test (`ck_codegen::emit_tests_object`).
 - **Floor `Assert` primitive.** `Assert::check(pred, hint)` lowers to the floor
   leaf `ck_rt::assert::ck_rt_assert_check`, which emits one `AssertEvaluated`
   carrying the **real evaluated boolean**, the predicate source text, the hint,

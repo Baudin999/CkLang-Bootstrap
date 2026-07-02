@@ -30,7 +30,7 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 
 use ck_hir::ItemRef;
 
-use crate::floor_ir::{self, ExprId, ExprKind, Resolution};
+use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution};
 
 use super::resolution;
 use super::{

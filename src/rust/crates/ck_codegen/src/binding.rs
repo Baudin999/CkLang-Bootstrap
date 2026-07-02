@@ -22,7 +22,7 @@ use cranelift_object::ObjectModule;
 use ck_hir::LocalId;
 use ck_span::Span;
 
-use crate::floor_ir::{BinOp, ExprId, ExprKind, FieldBind, LetBinding, Lit, Resolution};
+use ck_lower::floor_ir::{BinOp, ExprId, ExprKind, FieldBind, LetBinding, Lit, Resolution};
 
 use super::concat::emit_arg;
 use super::{CodegenError, LocalSlots, UnitMainBody, list, record};

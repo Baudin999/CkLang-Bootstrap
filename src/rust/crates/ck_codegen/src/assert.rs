@@ -27,7 +27,7 @@ use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
-use crate::floor_ir::{BinOp, ExprId, ExprKind, Resolution};
+use ck_lower::floor_ir::{BinOp, ExprId, ExprKind, Resolution};
 
 use super::concat::{emit_arg, emit_memcmp};
 use super::record::emit_scalar_value;
@@ -294,7 +294,7 @@ fn source_text(inputs: &UnitMainBody<'_>, id: ExprId) -> Result<String, CodegenE
 fn hint_span(inputs: &UnitMainBody<'_>, id: ExprId) -> Result<Span, CodegenError> {
     let node = inputs.body.expr(id);
     match node.kind {
-        crate::floor_ir::ExprKind::Lit(crate::floor_ir::Lit::Str) => Ok(node.span),
+        ck_lower::floor_ir::ExprKind::Lit(ck_lower::floor_ir::Lit::Str) => Ok(node.span),
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }

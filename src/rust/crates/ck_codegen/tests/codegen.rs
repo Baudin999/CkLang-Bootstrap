@@ -3,7 +3,7 @@
 //! Unlike F1's projection goldens, these execute: each fixture builds the typed
 //! HIR a real front-end run would produce (with spans into a real source string,
 //! since an `Int` literal's value is recovered from its span), lowers it to Floor
-//! IR, emits a host object via Cranelift ([`ck_lower::codegen::emit_object`]),
+//! IR, emits a host object via Cranelift ([`ck_codegen::emit_object`]),
 //! links it against the `ck_rt` floor static library via the driver
 //! ([`ck_driver::link::link_executable`]), runs the resulting binary *host-side*
 //! (no container — that's F3), and asserts the process exit code. The emitted
@@ -17,8 +17,8 @@ use ck_hir::{BinOp, Body, BodyBuilder, ExprKind, Lit};
 use ck_span::{BytePos, FileId, Span};
 use ck_types::{Primitive, Ty, TypeckResults};
 
+use ck_codegen::emit_object;
 use ck_driver::link::link_executable;
-use ck_lower::codegen::emit_object;
 use ck_lower::lower_body;
 
 fn span(start: u32, end: u32) -> Span {

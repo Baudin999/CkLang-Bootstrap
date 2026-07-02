@@ -20,7 +20,7 @@
 //!
 //! # Width reconciliation with codegen
 //!
-//! The scalar widths agree with `ck_lower::codegen::record::value_width` /
+//! The scalar widths agree with `ck_codegen::record::value_width` /
 //! `FieldRepr` (the static-frame writer): `Int` is one `i64` word (8), a `String`
 //! value is the `(ptr, len)` pair (16), a bare variant is its discriminant tag
 //! word (8), and a `List` field is a buffer-pointer word (8). Codegen's
@@ -76,7 +76,7 @@ pub use assembly::{
 };
 
 /// One machine word — an `i64` or a pointer (`Int`, a variant tag, a list buffer
-/// handle). Matches `ck_lower::codegen::record`'s 8-byte field words.
+/// handle). Matches `ck_codegen::record`'s 8-byte field words.
 const WORD: u64 = 8;
 
 /// A `String` **value**'s width: the `(ptr, len)` pair (two pointer-width words).

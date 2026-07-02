@@ -134,7 +134,7 @@ Windows or macOS** — see the constraints in §6.
 ## 4. What changes in the compiler
 
 Today (see `current-state.md`): intrinsics resolve to `ck_rt_*` symbols
-(`ck_lower/src/codegen/resolution.rs`), the driver links `cc -static +
+(`ck_codegen/src/resolution.rs`), the driver links `cc -static +
 libck_rt.a`, and `ck_rt` (Rust) provides alloc / stdout / arena / meta over Rust
 `std`. This vision replaces that stack:
 

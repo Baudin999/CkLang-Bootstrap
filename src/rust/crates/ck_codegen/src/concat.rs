@@ -23,7 +23,7 @@ use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
 
-use crate::floor_ir::{BinOp, ExprId, ExprKind, Lit, Resolution};
+use ck_lower::floor_ir::{BinOp, ExprId, ExprKind, Lit, Resolution};
 
 use super::strings::emit_string;
 use super::{CodegenError, UnitMainBody, read_int};

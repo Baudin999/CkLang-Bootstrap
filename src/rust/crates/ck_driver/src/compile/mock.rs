@@ -22,11 +22,11 @@
 
 use std::collections::HashMap;
 
+use ck_codegen::{ElemField, ElemLayout, ScalarKind};
 use ck_hir::{
     EffectId, FnData, FnId, FnKind, Interner, LocalId, ModuleScope, OpId, Symbol, TypeId,
 };
 use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::codegen::{ElemField, ElemLayout, ScalarKind};
 use ck_lower::{ListMethods, floor_ir};
 use ck_resolve::{
     ResolvedBody, lower_body, resolve_effect_mock_op_bodies, resolve_effect_mock_seed_bodies,

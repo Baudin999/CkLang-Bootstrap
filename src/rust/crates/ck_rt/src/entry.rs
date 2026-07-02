@@ -63,7 +63,7 @@ pub extern "C" fn ck_rt_boot() {
 ///
 /// `name_ptr` / `name_len` point at the actor's `kind` name — a UTF-8 byte slice
 /// the Cranelift backend embedded as a read-only data symbol in the binary
-/// (`ck_lower::codegen::emit_actor_object`). `behavior` is the compiled `spawn`
+/// (`ck_codegen::emit_actor_object`). `behavior` is the compiled `spawn`
 /// body: a `Some` pointer to a codegen-emitted `extern "C"` function (no
 /// arguments, no return — `ck_actor_behavior`) that runs the body for its
 /// effects (e.g. an `StdoutLog::info` write), or `None` for a trivial (empty)
@@ -119,7 +119,7 @@ pub extern "C" fn ck_rt_run_actor(
     crate::arena::install();
     if let Some(behavior) = behavior {
         // SAFETY: `behavior` is a function pointer the Cranelift backend emitted
-        // for this binary's `spawn` body (`ck_lower::codegen` — the local
+        // for this binary's `spawn` body (`ck_codegen` — the local
         // `ck_actor_behavior` symbol), passed by address through the C-ABI third
         // argument. It is an `extern "C" fn()` with no parameters and no return,
         // matching this `Option<unsafe extern "C" fn()>` type exactly, and is

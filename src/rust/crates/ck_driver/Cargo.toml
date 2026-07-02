@@ -21,9 +21,11 @@ ck_diag = { path = "../ck_diag" }
 ck_cktest = { path = "../ck_cktest" }
 # The `ck --interactive` REPL boots the runtime floor and spawns actors.
 ck_rt = { path = "../ck_rt" }
-# The codegen path: the driver links the object `ck_lower` emits (F2) against the
-# `ck_rt` static library into a runnable binary (`link::link_executable`).
+# The codegen path: `ck_lower` runs the HIR → Floor IR pass, `ck_codegen` emits
+# the object (F2), and the driver links it against the `ck_rt` static library
+# into a runnable binary (`link::link_executable`).
 ck_lower = { path = "../ck_lower" }
+ck_codegen = { path = "../ck_codegen" }
 # `ck run` (F3) compiles a real `.ck` file to a binary: the driver drives the
 # type-check cascade (`ck_types`' signature lift + table builders + check_fn_body)
 # to produce the typed HIR + `TypeckResults` that F1 lowering consumes.

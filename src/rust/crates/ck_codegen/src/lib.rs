@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! The `Floor IR → Cranelift IR → object` pass — F2's backend.
 //!
 //! [`emit_object`] walks a [`floor_ir::Body`] and emits a native host object
@@ -34,7 +36,7 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 use ck_hir::{FnId, ItemRef, LocalId};
 use ck_span::Span;
 
-use crate::floor_ir::{self, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
+use ck_lower::floor_ir::{self, ExprId, ExprKind, Lit, Resolution, StmtKind, UnOp};
 
 mod actor;
 mod assert;
@@ -199,7 +201,7 @@ fn host_isa() -> Result<OwnedTargetIsa, CodegenError> {
 /// see [`freestanding`]). `has_sse41` is always enabled — the primary
 /// `stdlib.md` §4.6 mitigation so Cranelift inlines float rounding instead of
 /// emitting an unbacked libcall.
-pub(super) fn host_isa_with(is_pic: bool) -> Result<OwnedTargetIsa, CodegenError> {
+pub(crate) fn host_isa_with(is_pic: bool) -> Result<OwnedTargetIsa, CodegenError> {
     let mut flags = settings::builder();
     flags
         .set("opt_level", "none")
@@ -468,7 +470,7 @@ fn build_unit_main(
 /// discarded — the Unit-main frame). The frame: a `Block` of effectful
 /// statements and/or an effectful tail expression, each of which is an intrinsic
 /// `Call`. Any other form is outside this slice's frame.
-pub(super) fn emit_effect(
+pub(crate) fn emit_effect(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
@@ -534,7 +536,7 @@ pub(super) fn emit_effect(
 /// value-position `match` (R2b, dispatched to [`match_expr`]) and the scalar forms
 /// [`record::emit_scalar_value`] handles (a `Call`, a `Ref`-to-local, literal /
 /// arithmetic). A non-block body emits directly as a value.
-pub(super) fn emit_block_value(
+pub(crate) fn emit_block_value(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,

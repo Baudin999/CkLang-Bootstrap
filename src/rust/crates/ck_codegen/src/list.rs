@@ -27,7 +27,7 @@ use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, types};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
-use crate::floor_ir::{ExprId, ExprKind, ListMethod};
+use ck_lower::floor_ir::{ExprId, ExprKind, ListMethod};
 
 use super::concat::{emit_alloc, emit_memcpy};
 use super::mock_state::{ElemKind, ListHeader, field_list_header, list_region_base};

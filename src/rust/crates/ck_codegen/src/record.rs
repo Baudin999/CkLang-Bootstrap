@@ -33,7 +33,7 @@ use cranelift_object::ObjectModule;
 use ck_hir::Symbol;
 use ck_span::Span;
 
-use crate::floor_ir::{BinOp, ExprId, ExprKind, FieldInit, Lit, Resolution, UnOp};
+use ck_lower::floor_ir::{BinOp, ExprId, ExprKind, FieldInit, Lit, Resolution, UnOp};
 
 use super::binding::apply_int_binop;
 use super::concat::emit_arg;

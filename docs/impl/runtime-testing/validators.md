@@ -25,7 +25,7 @@ This is why a fixture **migrated from a snapshot to a trap** ([T2](T2-diagnostic
 
 Validator 4 reads the compiler's own source and rejects regressions in architectural shape — [LCOM](../../compiler-level-testing.md#4-static-metric-validator) per type, dependency-direction checks, cyclomatic ceilings ratcheted down over time, forbidden-import lists with justified allow-lists. It is the machine-readable form of the project's [quality contract](../README.md) and runs without fixtures.
 
-It is the one validator that **already exists in part**: [`ck_driver`'s architecture test](../../../src/rust/crates/ck_driver/tests/architecture.rs) enforces dependency direction across the workspace crates today. Growing it — adding LCOM, complexity ceilings, and the ratchet discipline — is incremental and tied to the compiler's source maturing, not to any single T-slice. Its outputs are `Diagnostic`-shaped, presented identically to compile errors.
+It is the one validator that **already exists in part**: [`ck_driver`'s architecture test](../../../src/rust/crates/ck_driver/tests/architecture/main.rs) enforces dependency direction across the workspace crates today. Growing it — adding LCOM, complexity ceilings, and the ratchet discipline — is incremental and tied to the compiler's source maturing, not to any single T-slice. Its outputs are `Diagnostic`-shaped, presented identically to compile errors.
 
 ## Co-evolution schedule
 

@@ -9,13 +9,13 @@
 //! the [`lower_body`] pass that produces it. At **F1** (this slice) the Floor IR
 //! is the scaffold only: the types exist and the pass walks a typed body
 //! losslessly (a near-identity projection). Cranelift emit and running are F2,
-//! out of scope here — this stops at "the IR exists."
+//! out of scope here — that backend lives in the `ck_codegen` crate (LC0 crate
+//! split), which consumes this crate's public Floor IR.
 //!
 //! See `docs/impl/lowering/` for the pipeline and the Floor IR design, and
 //! `docs/impl/lowering/00-lowering.md` for what F1 landed.
 
 pub mod arena;
-pub mod codegen;
 pub mod floor_ir;
 
 mod lower;

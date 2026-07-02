@@ -9,9 +9,9 @@
 //! [`build_intrinsic_targets`] (which callees are floor intrinsics + their
 //! `(module, op)` names) and [`build_variant_tags`] (each bare variant's tag).
 
+use ck_codegen::{IntrinsicTargets, VariantTags};
 use ck_hir::{Interner, ItemRef};
 use ck_load::LoadedProject;
-use ck_lower::codegen::{IntrinsicTargets, VariantTags};
 use ck_resolve::LinkedProject;
 use ck_syntax::{DeclHead, child_nodes};
 

@@ -22,7 +22,7 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 
 use ck_hir::FnId;
 
-use crate::floor_ir;
+use ck_lower::floor_ir;
 
 use super::{
     AssertOps, CodegenError, EMPTY_MATCH_ARM_TAGS, EMPTY_MEM_TYPES, IntrinsicTargets, LocalSlots,

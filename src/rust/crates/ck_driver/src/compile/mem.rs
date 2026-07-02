@@ -214,7 +214,7 @@ const fn empty_mailbox() -> Mailbox {
 fn build_call_graph(
     entry: &ck_lower::floor_ir::Body,
     user_fns: &[LoweredUserFn<'_>],
-    intrinsics: &ck_lower::codegen::IntrinsicTargets,
+    intrinsics: &ck_codegen::IntrinsicTargets,
     layout: &InternerLayout<'_>,
 ) -> CallGraph {
     let mut index_of = std::collections::HashMap::new();

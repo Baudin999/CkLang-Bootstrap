@@ -26,7 +26,7 @@ use cranelift_object::ObjectModule;
 
 use ck_hir::ItemRef;
 
-use crate::floor_ir::{ExprId, ExprKind, Resolution};
+use ck_lower::floor_ir::{ExprId, ExprKind, Resolution};
 
 use super::record::emit_scalar_value;
 use super::resolution::{self, Marshal};
