@@ -30,12 +30,32 @@ phase is listed at the bottom; everything else here is settled.
   order; the counter actor drains its mailbox FIFO; the final count and the
   event stream are deterministic.
 
+## The parallelism model (owner, 2026-07-02 — same session)
+
+**The "one writer" invariant is per-STATE, not per-machine.** The global FIFO
+queue above is the *initial single-threaded implementation*; the model's true
+serialization unit is the actor that owns the state — **an actor's mailbox IS
+its writer queue.**
+
+- **Joined state → exactly one actor → sequential by construction.** The
+  counter is the canonical case: serializing increments through one mailbox
+  is not a limitation, it IS what a counter means.
+- **Independent work → scale out the number of actors + round-robin
+  delivery = cheap parallelism.** N file-reader actors share nothing, so N
+  can run truly in parallel (under a later parallel scheduler) with no
+  locks — the language already forbids the only thing locks protect
+  (shared mutable state).
+- **The author's obligation:** write actors WITHOUT shared state — do not
+  design joined state into what you want parallel. The language enforces the
+  memory half (no shared mutable); state ownership is the design half.
+
 ## Implications (facts, not open questions)
 
 - The runtime is **effectively single-threaded-cooperative** initially. A
-  parallel/multi-core scheduler would be a separate, later owner decision —
-  send-is-serialize keeps that door open (actors may be remote; nothing in
-  the model assumes shared memory).
+  parallel/multi-core scheduler is a separate, later owner decision — and
+  when it lands, the per-state writer-queue invariant above means it needs
+  no new memory rules: send-is-serialize keeps that door open (actors may be
+  remote; nothing in the model assumes shared memory).
 - A `receive`-wait with an empty mailbox parks the actor off the writer
   queue; the blocking substrate is the `futex`/`epoll` syscall-table rows
   `plan.md` already reserves.
