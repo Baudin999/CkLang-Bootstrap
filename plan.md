@@ -1,0 +1,132 @@
+# plan.md — remove `ck_rt`: CkLang runs itself, Rust only compiles
+
+**Status:** ordering authority, owner-dictated 2026-07-02. This file fixes the
+*order* of the remaining work across `lowering.md` (the LC cascade — how
+constructs lower) and `stdlib.md` (the FS cascade — the CkLang lego blocks),
+re-prioritized runtime-first. Those two docs keep their scopes ([`lowering.md`
+§"Scope divider"]: lowering/Floor-IR/codegen live there, the lego blocks live in
+`stdlib.md`); **this file owns only the sequence and the goal statement.**
+`snake.md` remains the corpus ladder on top.
+
+---
+
+## 1. The goal (read this twice)
+
+**Rust is involved in exactly one thing: compilation.** Everything that *runs*
+is CkLang. There is no Rust runtime, no libc, no `ck_rt` — not for `ckc run`,
+**and not for `ckc test`** (a test binary is not a special binary; a divergent
+test link path is a divergent path we refuse to carry).
+
+```
+what runs                        what compiles
+─────────────────────────       ─────────────────────────────
+CkLang program                   Rust: ckc (lex → parse → resolve →
+CkLang stdlib                          typecheck → HIR → Floor-core →
+CkLang runtime floor:                  Cranelift → static ELF)
+  Memory, Arena, String/Buffer,
+  Meta (events), Supervisor,     Cranelift: MECHANICAL emission only —
+  Test floor, Mailbox,             ~1:1 Floor-core primitive → machine op,
+  Scheduler, Wire, …               easy to replace, non-intrusive
+        │
+        ▼
+ONE seam: the syscall mapping    crt/ck_start.s: `_start` + `ck_syscall`
+  CkLang fn → syscall number       (~9 instructions, the only asm)
+        │
+        ▼
+the kernel
+```
+
+- **The only seam is a small mapping list, `CkLang function → sys function`.**
+  It already exists and stays this shape: `stdlib.md` §3's per-OS table
+  `intrinsic name → SyscallSpec` (Linux x86-64: `Sys::write → 1`,
+  `Sys::read → 0`, `Memory::os_acquire → mmap 9`, `os_release → munmap 11`,
+  `Time::now → clock_gettime 228`, `Sys::exit → exit_group 231`; FS6 adds
+  `openat 257`; the multi-actor scheduler adds `futex`/`epoll_*`; snake Rung 3
+  adds the socket five). The `syscall` instruction itself lives in exactly one
+  reviewed hand-asm function (`ck_syscall`, decided `stdlib.md` §6.1) because
+  Cranelift cannot emit it. Nothing else is native.
+- **Machine-op leaves are not a runtime.** `Memory::{load,store,handle_at,
+  size_of}` and integer ops are single Cranelift instructions (`stdlib.md` §2)
+  — compiler output, not a linked dependency.
+- **Cranelift must stay boring.** After the LC cascade, `ck_codegen` reads only
+  Floor-core primitives (`lowering.md` §2: "mechanical emit ONLY"); the ISA
+  flags are set so Cranelift never sneaks in its own libcalls (`stdlib.md`
+  §4.6), and the FS link gate (`nm -u` empty) makes any leak a loud build
+  failure. A backend this thin is *replaceable* — which is the point.
+- **The endgame is self-hosting.** When every primitive below exists and
+  something the size of snake runs on them, the compiler itself becomes just
+  another CkLang program (files via `openat`/`read`, strings, collections,
+  arenas — the same primitives). Nothing on this list is snake-specific by
+  accident: it is the runtime a compiler needs too.
+
+**Definition of done for this plan:** the `ck_rt` crate is **deleted** (with
+`libck_rt.a` and `stdlib_old/`), every entry path (`fn main`, actor, `ckc
+test`) links `-nostdlib -static` against `ck_start.o` only, and
+`tests/corpus/counter` — a real multi-actor message-passing app — runs
+freestanding with its full meta stream. One link mode. No escape hatch.
+
+---
+
+## 2. What `ck_rt` still does today (the deletion checklist)
+
+Each row must be rewritten in CkLang over the seam before the crate can die.
+(Sources: `current-state.md` §2/§3; `stdlib.md` §8/§9.6.)
+
+| `ck_rt` responsibility (Rust today) | CkLang replacement | Blocking lowering slices |
+|---|---|---|
+| `ck_rt_alloc` — arena bump + wholesale reclaim | `Arena.ck` over `Memory` (FS5-Arena) | LC3 (`with`), LC6 (generics), LC10 (OOM → `raise`) |
+| `emit_meta_event` + wire framing + `/work/meta.stream` file | `Meta.ck` (FS6; `MetaEvent` is a payload variant) | LC4 (buffers/bytes), LC5 (payload variants) |
+| supervisor: spawn → run behavior → despawn, arena install/reclaim | `Supervisor.ck` (FS7a) + lifecycle events (FS7b) | LC7 (call the compiled behavior indirectly), LC10 (teardown) |
+| `ck_rt_run_test` + `ck_rt_assert_check` — test lifecycle, soft assert | **`Test.ck` + `Assert.ck` (FS-test, new slice)** — same substrate, not a special path | FS6 (assert/test events are meta events), FS7a (a test is a supervised run) |
+| `ck_rt_write_stdout` | already CkLang (`StdoutLog.ck` → `Sys::write`, FS3 ✅) | — |
+| host `std::alloc` fallback for bare `fn main` | dies with FS5-Arena | — |
+
+---
+
+## 3. The order (each row = one slice, one commit, 4 gates green)
+
+Landed before this plan: LC0 ✅ (crate split — Cranelift already caged in
+`ck_codegen`), LC1 ✅ (typed Floor IR), data-constructor typing ✅. **LC2 is in
+flight.**
+
+| # | Slice | What it unlocks (why this position) |
+|---|---|---|
+| 1 | **LC2** — Floor-core scalar spine (primitives + CFG; `match` → decision tree in the pass) | the primitive tier everything below desugars into |
+| 2 | **LC3** — `Load`/`Store`/`Offset`; records + destructure + **`with`** through primitives | `Arena.ck` / `Supervisor.ck` are written in `with`-updated records |
+| 3 | **LC4** — lists + index + String `+` through primitives (`concat.rs` dies) | contiguous bytes: `Buffer`/`StringBuf`, wire framing |
+| 4 | **LC5** — payload variants = tagged records; payload `match` (gate: `corpus/match_payload` → 42) | `MetaEvent`, mailbox messages, typed errors are all payload variants |
+| 5 | **LC6** — monomorphization | `Arena.ck`, `Buffer<T>`, `List<T,N>`, `Mailbox<Msg,N>` are generic |
+| 6 | **LC7** — `FuncAddr` + `CallIndirect` (indirect-call ABI) | the supervisor/scheduler call compiled behaviors through a pointer — the FS7a "call-compiled-behavior mechanism" |
+| 7 | **LC10** — `raise` + `defer` + teardown (design decision made in-slice, surfaced to owner: error-return transform vs teardown convention — no unwind tables freestanding) | `Arena.ck` OOM→`raise`, supervisor teardown, mmap `-errno` (FS9's mechanism) |
+| 8 | **FS5-Arena** — `Arena.ck` in CkLang; **retire `ck_rt_alloc`** | first `ck_rt` symbol actually deleted; runtime `String` construction freestanding |
+| 9 | **FS6** — `Meta.ck`: `openat`(257) + `write`, length-prefixed `MetaEvent` framing in CkLang | the observability substrate; assert/test/lifecycle events ride it |
+| 10 | **FS7a** — `Supervisor.ck`: single-actor spawn → behavior → despawn + arena install/reclaim | the program-substrate half of the floor |
+| 11 | **FS7b** — the 5-event lifecycle + arena events emitted via `Meta.ck` | meta-substrate half; the meta-stream diff gate for FS8 |
+| 12 | **FS-test** *(new, owner-dictated: `ckc test` must not rely on `ck_rt`)* — `Test.ck`/`Assert.ck`: test discovery entry, `TestStarted`/`AssertEvaluated`/`TestPassed|Failed` over `Meta.ck`, soft-assert-returns semantics preserved | kills the last divergent link path; mocks/regions already compile in-binary |
+| 13 | **FS8** — flip **all** entry paths to `-nostdlib + ck_start.o`; **delete the `ck_rt` crate**, `libck_rt.a`, `tests/corpus/stdlib_old/` | **THE GOAL:** `helloWorld` + greeter (`run` *and* `test`) freestanding, identical meta streams, no libc/std/`ck_rt` symbols anywhere |
+| 14 | **MA1..n — multi-actor runtime in pure CkLang**: `send`/`receive` front-end + send-is-serialize codec, `Mailbox.ck`, `Scheduler.ck` (run loop over `futex`/`epoll` table adds), multi-actor spawn | **gate: `tests/corpus/counter` runs** — the prime example of message passing on a floor that is 100% CkLang. Design surface (send/receive semantics, scheduler loop vs bounded-everything) is surfaced to the owner at slice start, per [[feedback_design_before_implementation]] |
+| 15 | LC8 (closures) + LC9 (`for`, `List::map/filter/len` as CkLang stdlib) | deferred behind the runtime on purpose; `Rules.ck` needs them, the floor does not |
+| 16 | snake Rung-1 stones (`equals_struct`, `fib_runs`, `show`) → `Rules.ck` runs pure | `snake.md` Rung 1 |
+| 17 | **snake-against-mocks** (`ckc test tests/corpus/snake`) — session stop line | `snake.md`'s one-shot boundary; Rung 3 (sockets/live) is the follow-on run |
+
+Discipline per slice is unchanged (`lowering.md` header): one IR form / one
+lowering / one gating fixture, `fmt` + `clippy -D warnings` + `cargo test
+--workspace` + the e2e corpus all zero, ELF re-inspected (`nm -u` empty on
+freestanding gates), docs + this plan's checkboxes updated in the same commit.
+
+## 4. Honesty ledger (so nothing hides)
+
+- Until #8 lands, `Alloc` still lowers to a `Call` on the Rust `ck_rt_alloc` —
+  the *scheduled* interim `lowering.md` §4 names; it dies at FS5-Arena, and the
+  two-link-mode dies at FS8. Neither may outlive its slice silently.
+- `stdlib.md` §8's FS8 row reads "actor path"; the owner has widened it: **all**
+  paths, including `ckc test` (row #12/#13 above). `stdlib.md` should be
+  reconciled to say so when FS-test lands.
+- Anything a slice cannot lower/port yet stays a **real compile error** or a
+  declared `trap.md` line — never a stub, never a harness that hides it.
+
+*(References: `stdlib.md` §2 layered model, §3 per-OS table, §6.1 trampoline
+decision, §8 FS cascade, §9.6 session-2 close-out; `lowering.md` §2 target
+architecture + primitive set, §3 closure conversion, §4 LC cascade, §5
+cross-cascade relationships; `snake.md` rungs + dependency spine;
+`current-state.md` for what runs today.)*
