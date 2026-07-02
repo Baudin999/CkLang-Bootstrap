@@ -126,6 +126,32 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
 - Anything a slice cannot lower/port yet stays a **real compile error** or a
   declared `trap.md` line — never a stub, never a harness that hides it.
 
+## 5. Type-system guardrails — this is NOT Hindley-Milner (owner, 2026-07-02)
+
+Binding for every slice above, LC6 especially:
+
+- **No unification, no metavariables, no generalization, no let-polymorphism,
+  no constraint solving.** Type checking is synthesis-only
+  ([[project_synthesis_only_inference]]): types flow bottom-up from manifest
+  sources; nothing is ever "solved for".
+- **No open generics.** A generic declaration is a **closed template**. LC6
+  monomorphization is deterministic template stamping: one specialized copy per
+  concrete instantiation reachable from the entry — never a polymorphic runtime
+  representation, never dictionary/vtable passing, never a generic left open at
+  codegen.
+- **Instantiation sources are manifest only**: the turbofish (`::<T>`, THE
+  universal pin) or a declared type already in the syntax. **Arguments never
+  pin** — the landed precedent is E0706 (unpinned generic construction is a
+  hard error, fail-soft to `Unknown`, no argument-backwards inference).
+- **Invariant generics, no subtyping, closed existentials** (the TY-cascade
+  locks) — unchanged and load-bearing here.
+- **Everything deterministic**: same source → same types → same
+  monomorphizations → same binary. There is no inference state whose iteration
+  order can matter.
+
+A slice that seems to need any of the above forbidden machinery is
+mis-designed: stop, re-read the locks, surface it to the owner.
+
 *(References: `stdlib.md` §2 layered model, §3 per-OS table, §6.1 trampoline
 decision, §8 FS cascade, §9.6 session-2 close-out; `lowering.md` §2 target
 architecture + primitive set, §3 closure conversion, §4 LC cascade, §5
