@@ -359,6 +359,11 @@ pub enum ExprKind {
     /// [`crate::arena_cell`]): the installed arena's region base — read by
     /// the retargeted `Arena::alloc` call, written by the entry wrapper.
     ArenaSlot,
+    /// The test cell's base address (FS-test; law: [`crate::test_cell`]): the
+    /// two words holding the running test's head/entries regions — written by
+    /// `Test.ck`'s `arm`/`disarm` special forms, read by `Assert.ck`'s
+    /// `head`/`entries` forms.
+    TestSlot,
     /// A HIR form not yet lowered. Still spanned, so the projection holds and
     /// nothing is silently dropped; a later slice adds the real desugaring.
     Unsupported,

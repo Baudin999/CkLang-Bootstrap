@@ -174,6 +174,8 @@ fn emit_actor_behavior(
             &EMPTY_MEM_TYPES,
         ),
         &HashMap::new(),
+        // The actor path keeps the `ck_rt` leaves until FS8 — no retarget.
+        None,
     )?;
     // LC10: a behavior that may raise reports an unhandled raise through the
     // `ck_rt_actor_crash` upcall (the supervisor flips the despawn to
@@ -189,6 +191,7 @@ fn emit_actor_behavior(
         BEHAVIOR_SYMBOL,
         &[],
         crash,
+        None,
     )?))
 }
 
@@ -196,6 +199,7 @@ fn emit_actor_behavior(
 /// `symbol` (no params, no return): initialize each mocked effect's state region
 /// (E3), run its `seed fn`s (E4), then walk the body for effect and return. Shared
 /// with [`super::test_object`] (each `test fn` is one behavior function).
+#[allow(clippy::too_many_arguments)] // FS-test grew the codegen-tier alloc retarget beside the LC10 crash sink; both are per-path facts of the one behavior emit.
 pub(super) fn emit_behavior_fn(
     module: &mut ObjectModule,
     pointer: Type,
@@ -204,6 +208,7 @@ pub(super) fn emit_behavior_fn(
     symbol: &str,
     mocks: &[mock_state::MockRegionEmit<'_>],
     crash: super::raise::CrashSink,
+    alloc_target: Option<FuncId>,
 ) -> Result<FuncId, CodegenError> {
     let sig = module.make_signature();
     let func_id = module
@@ -224,6 +229,7 @@ pub(super) fn emit_behavior_fn(
         pointer,
         mock: &cx,
         crash,
+        alloc_target,
     };
     let mut ctx = module.make_context();
     ctx.func.signature = sig;
@@ -238,7 +244,7 @@ pub(super) fn emit_behavior_fn(
         // from its `state { }` initializers, so every later read sees fresh state.
         let mut locals = LocalSlots::new();
         for m in mocks {
-            mock_state::init_region(&mut fb, module, pointer, &m.region, m.fields)?;
+            mock_state::init_region(&mut fb, module, pointer, &m.region, m.fields, alloc_target)?;
         }
         // E4: run each mock's `seed fn`s once, after every region is initialized
         // and before the test body — setup-only, the test never calls them

@@ -89,6 +89,7 @@ fn try_lower_src(
         &RaiseFacts::default(),
         ArenaFacts::default(),
         facts,
+        ck_lower::TestFacts::default(),
     )
 }
 

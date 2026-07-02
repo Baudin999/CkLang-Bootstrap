@@ -101,6 +101,11 @@ struct Lowering<'a> {
     /// paths whose closure ships the live `Supervisor.ck`, where its three
     /// `= intrinsic` fns desugar at the call site ([`SupervisorFacts`]).
     supervisor_facts: SupervisorFacts,
+    /// The FS-test special-form table: armed on the freestanding test path
+    /// whose closure ships the live `Test.ck`/`Assert.ck`/`Meta.ck` string
+    /// helpers, where its six `= intrinsic` fns desugar at the call site
+    /// ([`TestFacts`]).
+    test_facts: TestFacts,
     builder: floor_ir::BodyBuilder,
     current: BlockId,
     next_synthetic: u32,
@@ -447,6 +452,8 @@ mod str_lower;
 mod supervisor_facts;
 mod supervisor_lower;
 mod synthetic;
+mod test_facts;
+mod test_lower;
 
 pub use arena_facts::ArenaFacts;
 pub use entry::{lower_body, lower_body_full, lower_body_with};
@@ -456,3 +463,4 @@ use literals::{read_int, read_str};
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use stamps::GenericStamps;
 pub use supervisor_facts::{SupervisorFacts, SupervisorForm};
+pub use test_facts::{TestFacts, TestForm};

@@ -48,6 +48,7 @@ pub(crate) mod raise;
 mod recursion;
 mod supervisor;
 mod test_compile;
+mod testfloor;
 pub(crate) mod typecheck;
 
 use maps::{build_intrinsic_targets, build_variant_tags};
@@ -89,17 +90,17 @@ pub(crate) fn lowering_failed(e: &ck_lower::LowerError) -> CompileError {
 pub use crate::link::LinkMode;
 
 /// The driver-settled **pass fact tables the freestanding paths arm together**
-/// — FS5-Arena's alloc retarget ([`ck_lower::ArenaFacts`]) and `FS7a`'s
-/// supervisor special forms ([`ck_lower::SupervisorFacts`]). Each is armed iff
-/// the loaded closure ships its live CkLang unit (`Arena.ck` / `Supervisor.ck`
-/// — absent from `stdlib_old`), so every libc path lowers bit-identically
-/// with the inert default.
+/// — FS5-Arena's alloc retarget, `FS7a`'s supervisor special forms, FS-test's
+/// test-floor forms. Armed iff the loaded closure ships the live CkLang unit
+/// (absent from `stdlib_old`), so every libc path lowers bit-identically.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct SeamFacts {
     /// The FS5-Arena alloc-retarget table.
     pub(crate) arena: ck_lower::ArenaFacts,
     /// The `FS7a` supervisor special-form table.
     pub(crate) supervisor: ck_lower::SupervisorFacts,
+    /// The FS-test special-form table (the freestanding `ckc test` path's).
+    pub(crate) test: ck_lower::TestFacts,
 }
 
 /// The project-global type-check tables `check_fn_body` consults, owned together
@@ -171,9 +172,8 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
     if !diags.is_empty() {
         return Err(CompileError::FrontEnd(render_all(&diags, &path_str)));
     }
-    // An actor binary auto-spawns its declared actor at boot (order-5a): no
-    // `fn main`, but its `spawn` body now runs as the actor's behavior between
-    // spawn and despawn. A `fn main` file keeps the F1/F2 literal path.
+    // An actor binary auto-spawns its declared actor at boot (order-5a), its
+    // `spawn` body the behavior; a `fn main` file keeps the F1/F2 literal path.
     if let Some(actor) = first_actor_decl(&parse_out.tree) {
         let scope = module_scope(&linked, module);
         return emit_single_file_actor(actor, &resolved, &src, &mut interner, (&tables, scope));
@@ -268,6 +268,7 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
     let asserts = AssertOps {
         check: Some(effects.builtin_assert.check),
         equal: Some(effects.builtin_assert.equal),
+        target: None, // only the freestanding test path arms the retarget (FS-test)
     };
     let linked = link_project(
         loaded.module_files().map(|f| ModuleFile {
@@ -422,10 +423,11 @@ fn emit_actor_entry(
         &ck_lower::GenericStamps::default(),
         &raise_facts,
         // The actor path keeps the `ck_rt_alloc` interim until FS8 — its
-        // arena (and the ArenaHighWater/ArenaReclaimed measurements) is
-        // ck_rt's Rust arena; retargeting here would falsify the meta stream.
+        // arena events measure ck_rt's Rust arena, so all three fact tables
+        // stay inert (an early retarget would falsify the meta stream).
         ck_lower::ArenaFacts::default(),
         ck_lower::SupervisorFacts::default(),
+        ck_lower::TestFacts::default(),
     )
     .map_err(|e| lowering_failed(&e))?;
     if floor.is_empty() {

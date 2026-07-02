@@ -65,3 +65,27 @@ fn crashed(actor_id: Int) -> Unit
 /// raise-site span — the supervisor teardown passes the raise cell's
 /// file/start/end words. `error`/`hint` empty (residue).</summary>
 fn crashed_at(actor_id: Int, site_file: Int, site_start: Int, site_end: Int) -> Unit
+
+/// <summary>The byte length of `s` — the String value's `(ptr, len)` length
+/// word (`= intrinsic`, pass-desugared: the LC4 `StrPair` split). FS-test's
+/// string form; no codegen target exists.</summary>
+fn str_len(s: String) -> Int
+
+/// <summary>Copy `s`'s bytes into `region` at byte `offset` (`= intrinsic`,
+/// pass-desugared to the LC4 CFG byte-copy loop). The String→region copy that
+/// closes the FS6/FS7b empty-string residue for the records that carry real
+/// text; no codegen target exists.</summary>
+fn append_str(region: Region, offset: Int, s: String) -> Unit
+
+/// <summary>Append a `TestStarted` record (wire tag 5) carrying the REAL test
+/// name — the harness reconciles tests BY NAME.</summary>
+fn test_started(actor_id: Int, name: String) -> Unit
+
+/// <summary>Append a `TestPassed` record (wire tag 6) carrying the REAL test
+/// name.</summary>
+fn test_passed(actor_id: Int, name: String) -> Unit
+
+/// <summary>Append an `AssertEvaluated` record (wire tag 4): kind Soft, the
+/// REAL predicate text and hint, the evaluated `passed` word (0/1), and the
+/// assert call site's span words.</summary>
+fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Unit

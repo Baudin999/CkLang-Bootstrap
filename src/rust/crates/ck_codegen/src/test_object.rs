@@ -126,11 +126,10 @@ pub fn emit_tests_object(
 
     let run_id = declare_run_test(&mut module, pointer)?;
 
-    // P2.6 — emit the shared code ONCE for the whole object: lay out each stateful
-    // mocked effect's region (one global handle per effect), bind the mock op fns
-    // to their region field access, then declare + define the deduped union of
-    // user + mock op fns. Each test's behavior then reuses this one FnId→FuncId
-    // map, so a fn called by several tests is not re-emitted (no duplicate symbol).
+    // P2.6 — emit the shared code ONCE for the whole object: lay out each
+    // stateful mocked effect's region, bind the mock op fns to their region
+    // field access, then declare + define the deduped union of user + mock op
+    // fns; every test's behavior reuses the one FnId→FuncId map (no dup symbol).
     let regions = build_regions(&mut module, pointer, shared.mock_states)?;
     let op_cx = build_op_cx(shared.mock_states, &regions);
     let user_ids = user_fn::emit_user_fns(
@@ -145,6 +144,7 @@ pub fn emit_tests_object(
             &super::EMPTY_MEM_TYPES,
         ),
         &op_cx,
+        None, // the libc test path keeps the `ck_rt` leaves until FS8
     )?;
 
     let mut emitted = Vec::with_capacity(tests.len());
@@ -237,6 +237,7 @@ fn emit_one_test(
         &symbol,
         &mocks,
         super::raise::CrashSink::None,
+        None,
     )?;
 
     let name_id = module
@@ -320,6 +321,202 @@ fn test_mock_emits<'a>(
             })
         })
         .collect()
+}
+
+/// The driver-synthesized **freestanding** test entry (FS-test): the synthetic
+/// `ck_entry` Floor body (`Test::run_one` per test, summed failure count), its
+/// source (for span-recovered literals), the driver-minted per-test behavior
+/// [`FnId`]s the entry's `FuncAddr`s reference (test order), the CkLang
+/// `Arena::alloc` the codegen-tier allocations retarget to, and the merged
+/// FS4 `Memory` turbofish width map the floor units lower with.
+pub struct FreestandingTestEntry<'a> {
+    /// The synthetic entry Floor body.
+    pub entry: &'a floor_ir::Body,
+    /// The entry body's source text.
+    pub src: &'a str,
+    /// The per-test behavior `FnId`s, in `tests` order.
+    pub behaviors: &'a [FnId],
+    /// The CkLang `Arena::alloc` (among [`SharedTestArtifacts::user_fns`]).
+    pub alloc: FnId,
+    /// The FS4 turbofish width map for the floor units' `Memory` leaves.
+    pub mem_types: &'a super::MemTypes,
+}
+
+/// Emit the **freestanding** test object (FS-test) — the no-libc/no-`ck_rt`
+/// twin of [`emit_tests_object`]: the shared mock regions + user fns emit
+/// exactly as the libc path's (with the codegen-tier alloc retarget armed —
+/// mock allocations call the CkLang `Arena::alloc` over the current-arena
+/// cell, byte copies/compares lay CFG loops), each `test fn` lowers to a
+/// behavior fn (mock region init + seeds + body), and the exported `ck_entry`
+/// walks the driver-synthesized entry body — `Test::run_one` per test —
+/// returning the summed failure count the hand-asm `_start` forwards as the
+/// suite exit status.
+///
+/// # Errors
+/// [`CodegenError`] if a body is outside the emitted frame or Cranelift fails.
+pub fn emit_tests_object_freestanding(
+    tests: &[TestFn<'_>],
+    shared: &SharedTestArtifacts<'_>,
+    entry: &FreestandingTestEntry<'_>,
+) -> Result<Vec<u8>, CodegenError> {
+    // Non-PIC: linked `-no-pie -static` (the FS1 decision).
+    let isa = super::host_isa_with(false)?;
+    let pointer = isa.pointer_type();
+    let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let mut module = ObjectModule::new(object_builder);
+
+    let regions = build_regions(&mut module, pointer, shared.mock_states)?;
+    let op_cx = build_op_cx(shared.mock_states, &regions);
+    let user_ids = user_fn::emit_user_fns(
+        &mut module,
+        pointer,
+        shared.user_fns,
+        (
+            shared.intrinsics,
+            shared.dispatch,
+            shared.asserts,
+            shared.variants,
+            entry.mem_types,
+        ),
+        &op_cx,
+        Some(entry.alloc),
+    )?;
+    let alloc_target = *user_ids.get(&entry.alloc).ok_or_else(|| {
+        CodegenError::Backend("arena alloc fn was not among the emitted user fns".to_owned())
+    })?;
+
+    // Each test's behavior fn — mock region init + seeds + the body — under
+    // its driver-minted FnId, so the entry's `FuncAddr`s resolve.
+    let mut entry_ids = user_ids.clone();
+    for (index, (test, behavior_fn)) in tests.iter().zip(entry.behaviors).enumerate() {
+        let func = emit_one_test_freestanding(
+            &mut module,
+            pointer,
+            (index, test),
+            shared,
+            (&user_ids, alloc_target),
+            &regions,
+        )?;
+        entry_ids.insert(*behavior_fn, func);
+    }
+
+    define_freestanding_entry(
+        &mut module,
+        pointer,
+        shared,
+        entry,
+        (&entry_ids, alloc_target),
+    )?;
+    module
+        .finish()
+        .emit()
+        .map_err(|e| CodegenError::Backend(e.to_string()))
+}
+
+/// Lower one `test fn`'s behavior fn on the freestanding path — the
+/// [`emit_one_test`] twin with the codegen-tier alloc retarget armed. Tests
+/// assert and never raise (`mock_testing_model`); a raise that does escape a
+/// body propagates through `Test::run_one`'s post-call check to the entry
+/// boundary — no per-behavior sink.
+fn emit_one_test_freestanding(
+    module: &mut ObjectModule,
+    pointer: Type,
+    test: (usize, &TestFn<'_>),
+    shared: &SharedTestArtifacts<'_>,
+    ids: (&HashMap<FnId, FuncId>, FuncId),
+    regions: &HashMap<u32, StateRegion>,
+) -> Result<FuncId, CodegenError> {
+    let (index, test) = test;
+    let (user_ids, alloc_target) = ids;
+    let behavior = ActorBehavior {
+        body: test.body,
+        src: test.src,
+        intrinsics: shared.intrinsics,
+        dispatch: shared.dispatch,
+        user_fns: shared.user_fns,
+        asserts: shared.asserts,
+        variants: shared.variants,
+    };
+    let mocks = test_mock_emits(test.mocks, shared.mock_states, regions);
+    let symbol = format!("ck_test_behavior_{index}");
+    emit_behavior_fn(
+        module,
+        pointer,
+        &behavior,
+        user_ids,
+        &symbol,
+        &mocks,
+        super::raise::CrashSink::None,
+        Some(alloc_target),
+    )
+}
+
+/// Define the exported `ck_entry` for the freestanding test binary: walk the
+/// driver-synthesized entry body ([`FreestandingTestEntry::entry`]) with the
+/// per-test behavior ids resolvable, returning the summed failure count as the
+/// `i64` word the hand-asm `_start` forwards. The LC10 boundary check reports
+/// an escaped raise on stderr + exit 101 before the normal return.
+fn define_freestanding_entry(
+    module: &mut ObjectModule,
+    pointer: Type,
+    shared: &SharedTestArtifacts<'_>,
+    entry: &FreestandingTestEntry<'_>,
+    ids: (&HashMap<FnId, FuncId>, FuncId),
+) -> Result<(), CodegenError> {
+    let (entry_ids, alloc_target) = ids;
+    let mut sig = module.make_signature();
+    sig.returns.push(AbiParam::new(types::I64));
+    let entry_id = module
+        .declare_function(
+            super::freestanding::FREESTANDING_ENTRY_SYMBOL,
+            Linkage::Export,
+            &sig,
+        )
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    let empty_mock = super::MockStateCx::default();
+    let crash = super::raise::program_sink(
+        super::raise::CrashSink::FreestandingMain,
+        entry.entry,
+        shared.user_fns,
+    );
+    let inputs = super::UnitMainBody {
+        body: entry.entry,
+        src: entry.src,
+        intrinsics: shared.intrinsics,
+        dispatch: shared.dispatch,
+        user_fns: entry_ids,
+        asserts: shared.asserts,
+        variants: shared.variants,
+        mem_types: entry.mem_types,
+        pointer,
+        mock: &empty_mock,
+        crash,
+        alloc_target: Some(alloc_target),
+    };
+    let mut ctx = module.make_context();
+    ctx.func.signature = sig;
+    let mut fb_ctx = FunctionBuilderContext::new();
+    {
+        let mut fb = FunctionBuilder::new(&mut ctx.func, &mut fb_ctx);
+        let block = fb.create_block();
+        fb.switch_to_block(block);
+        fb.seal_block(block);
+        let mut locals = super::LocalSlots::new();
+        super::emit_cfg_body(
+            &mut fb,
+            module,
+            &inputs,
+            &mut locals,
+            super::ReturnMode::ValueWord,
+        )?;
+        fb.finalize();
+    }
+    module
+        .define_function(entry_id, &mut ctx)
+        .map_err(|e| CodegenError::Backend(e.to_string()))?;
+    module.clear_context(&mut ctx);
+    Ok(())
 }
 
 /// Build the test binary's `main`: for each emitted test, call

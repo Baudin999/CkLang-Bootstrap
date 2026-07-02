@@ -1,0 +1,26 @@
+mod Test
+
+"""
+The test floor — the public surface. Impl (the per-test supervised run
+protocol + the `ck_test_cell` special forms) in Test.ck. Canonical:
+stdlib.md §8 (FS-test row) + plan.md §3 row 12.
+
+A test binary is not a special binary: the emitted entry calls `run_one` per
+discovered `test fn` (the compiler passes each hoisted test body's address,
+the `Supervisor::run` precedent — those calls bypass source resolution), and
+the whole `TestStarted` / `AssertEvaluated` / `TestPassed`|`TestFailed`
+observation triad rides `Meta.ck`'s wire framing. Only the two cell reads are
+public: `Assert.ck` reaches the running test's per-test regions through them.
+"""
+
+/// <summary>The running test's head region — the `TestFailed` record head
+/// plus the per-test header words (actor id at 4056, failed flag at 4064,
+/// entries cursor at 4072, failed count at 4088). `= intrinsic`,
+/// pass-desugared to a test-cell word load; `Assert.ck`'s failure path
+/// writes the flag/cursor/count through it.</summary>
+fn head() -> Region
+
+/// <summary>The running test's entries region — the wire-encoded
+/// `FailedAssert` entries accumulated as soft asserts fail. `= intrinsic`,
+/// pass-desugared to a test-cell word load.</summary>
+fn entries() -> Region

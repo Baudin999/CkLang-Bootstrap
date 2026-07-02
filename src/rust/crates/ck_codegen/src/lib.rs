@@ -59,6 +59,7 @@ mod raise;
 mod resolution;
 mod strings;
 mod test_object;
+mod testcell;
 mod user_fn;
 mod value;
 
@@ -68,7 +69,10 @@ pub use freestanding::{emit_fn_main_object_freestanding, fn_main_is_freestanding
 pub use mock_layout::{ElemField, ElemLayout, ScalarKind};
 pub use mock_state::{MockField, MockStateInput};
 pub use resolution::{AssertOps, IntrinsicTargets, MemTypes, OpDispatch, VariantTags};
-pub use test_object::{SharedTestArtifacts, TestFn, TestMock, emit_tests_object};
+pub use test_object::{
+    FreestandingTestEntry, SharedTestArtifacts, TestFn, TestMock, emit_tests_object,
+    emit_tests_object_freestanding,
+};
 pub use user_fn::UserFn;
 
 use mock_state::MockStateCx;
@@ -184,6 +188,14 @@ pub(crate) struct UnitMainBody<'a> {
     /// a crash sink for the entry wrappers of a may-raise program,
     /// [`raise::CrashSink::None`] everywhere else (bit-identical returns).
     crash: raise::CrashSink,
+    /// The FS-test **codegen-tier alloc retarget**: the emitted CkLang
+    /// `Arena::alloc`'s Cranelift id, when the freestanding test path armed
+    /// it. The codegen-owned allocations (the mock-region residue: region
+    /// init, list buffers, `.append` copy-grow — plus a residual `Alloc`
+    /// node) call it over the current-arena cell instead of the `ck_rt_alloc`
+    /// leaf, and the byte-copy/compare leaves (`memcpy`/`memcmp`) swap for
+    /// CFG loops. `None` on every libc path — bit-identical emission.
+    alloc_target: Option<FuncId>,
 }
 
 /// How a Floor [`Terminator::Return`] materializes in the enclosing entry

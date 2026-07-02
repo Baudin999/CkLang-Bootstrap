@@ -154,6 +154,8 @@ pub fn emit_fn_main_object(
         user_fns,
         (intrinsics, dispatch, asserts, variants, mem_types),
         &HashMap::new(),
+        // The libc `fn main` path keeps the `ck_rt` leaves until FS8.
+        None,
     )?;
 
     let (boot_id, exit_id) = declare_floor_entry(&mut module)?;
@@ -186,6 +188,7 @@ pub fn emit_fn_main_object(
             mock: &empty_mock,
             // LC10: report an unhandled raise via `ck_rt_main_crash`.
             crash: super::raise::program_sink(super::raise::CrashSink::LibcMain, body, user_fns),
+            alloc_target: None,
         },
     )?;
     module

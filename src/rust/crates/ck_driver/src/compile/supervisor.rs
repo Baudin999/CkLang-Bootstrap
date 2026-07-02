@@ -52,20 +52,22 @@ use super::{
 };
 
 /// The located CkLang supervisor unit: the entry-called `run` plus the four
-/// pass-desugared special forms ([`ck_lower::SupervisorForm`]).
+/// pass-desugared special forms ([`ck_lower::SupervisorForm`]). `pub(super)`
+/// since FS-test: the freestanding test path ([`super::testfloor`]) arms the
+/// same special forms for `Test.ck`'s per-test supervised run.
 #[derive(Clone, Copy, Debug)]
-struct SupervisorWiring {
+pub(super) struct SupervisorWiring {
     /// `Supervisor::run(behavior)` — the single-actor run protocol (real body).
     run: FnId,
     /// `Supervisor::dispatch(behavior)` — `= intrinsic`, pass-desugared.
-    dispatch: FnId,
+    pub(super) dispatch: FnId,
     /// `Supervisor::adopt(region)` — `= intrinsic`, pass-desugared.
-    adopt: FnId,
+    pub(super) adopt: FnId,
     /// `Supervisor::evict()` — `= intrinsic`, pass-desugared.
-    evict: FnId,
+    pub(super) evict: FnId,
     /// `Supervisor::raise_word(offset)` — `= intrinsic`, pass-desugared
     /// (`FS7b`: the teardown's raise-cell reads).
-    raise_word: FnId,
+    pub(super) raise_word: FnId,
 }
 
 /// The pass's `FS7a` fact table for this closure: armed iff the live
@@ -93,6 +95,9 @@ pub(super) fn seam_facts(
             ck_lower::ArenaFacts::armed(w.alloc)
         }),
         supervisor: supervisor_facts(analysis, interner),
+        // The test-floor forms desugar only on the freestanding `ckc test`
+        // path (`super::testfloor`); the run paths stay inert.
+        test: ck_lower::TestFacts::new(),
     }
 }
 
@@ -100,7 +105,7 @@ pub(super) fn seam_facts(
 /// surface: a CkLang-bodied `run` and the four `= intrinsic` special forms
 /// (each must be intrinsic-marked — a real-bodied `dispatch` would be an
 /// ordinary fn, not a special form, and must not silently desugar).
-fn supervisor_wiring(
+pub(super) fn supervisor_wiring(
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
 ) -> Option<SupervisorWiring> {
@@ -157,6 +162,7 @@ pub(super) fn try_emit_app_actor_freestanding(
             sup.evict,
             sup.raise_word,
         ),
+        test: ck_lower::TestFacts::new(),
     };
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
     let tables = typecheck::typecheck_app_closure(
@@ -459,6 +465,7 @@ fn lower_behavior_floor(
         &raise_facts,
         parts.seam.arena,
         parts.seam.supervisor,
+        parts.seam.test,
     )
     .map_err(|e| super::lowering_failed(&e))
 }

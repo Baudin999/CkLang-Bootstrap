@@ -265,6 +265,13 @@ pub struct AssertOps {
     pub check: Option<OpId>,
     /// The `Assert::equal(a, b, hint)` soft-op, if the effect table registered it.
     pub equal: Option<OpId>,
+    /// The CkLang assert floor's `Assert::soft_check` fn (FS-test), when the
+    /// driver armed the freestanding test path: the assert tier still evaluates
+    /// the predicate and materializes the text/hint/site, but the observation
+    /// call retargets from the `ck_rt_assert_check` leaf to this emitted user fn
+    /// (the `Alloc` → `Call(Arena::alloc)` precedent). `None` on every libc path
+    /// — those keep the `ck_rt` leaf bit-identically until FS8.
+    pub target: Option<FnId>,
 }
 
 /// The driver-built **variant discriminant** map (P2.3): each bare-variant

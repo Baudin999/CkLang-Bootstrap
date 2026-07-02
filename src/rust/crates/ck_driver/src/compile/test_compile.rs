@@ -3,9 +3,12 @@
 //! Split out of [`super`] (the compile root) to keep it under the file-LoC cap
 //! (R3). Where the entry-emit paths lower an actor `spawn` / `fn main`, this
 //! discovers every top-level `test fn` in the app-owned modules, lowers each
-//! body (reusing the S1 user-fn machinery), and hands the lot to
-//! [`ck_codegen::emit_tests_object`], which emits one binary whose `main`
-//! runs each test through the floor's `ck_rt_run_test`.
+//! body (reusing the S1 user-fn machinery), and emits one test binary. Two
+//! paths (FS-test): a closure shipping the live CkLang test floor compiles
+//! **freestanding** through [`super::testfloor`] (`Test.ck` runs each test);
+//! the `stdlib_old` default hands the lot to
+//! [`ck_codegen::emit_tests_object`], whose `main` runs each test through the
+//! floor's `ck_rt_run_test` — the libc path, bit-identical until FS8.
 //!
 //! It reuses the compile root's private closure machinery via `super::` —
 //! `analyze_closure` / `ClosureAnalysis` / `user_fn_refs` / `render_all` /
@@ -39,8 +42,8 @@ use ck_syntax::{DeclHead, FnDecl, TestDecl, child_nodes};
 
 use super::mock::SharedMock;
 use super::{
-    ClosureAnalysis, CompileError, Tables, analyze_closure, render_closure_diagnostics,
-    user_fn_refs,
+    ClosureAnalysis, CompileError, LinkMode, SeamFacts, Tables, analyze_closure,
+    render_closure_diagnostics, user_fn_refs,
 };
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 
@@ -48,7 +51,7 @@ use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 /// names the effect (P2.6): an [`EffectId`] maps to `Some` shared mock, or `None`
 /// once an effect with no bundled `test { }` block has been checked (so it is not
 /// re-inspected). Keyed lazily as tests are lowered.
-type MockCache<'a> = HashMap<EffectId, Option<SharedMock<'a>>>;
+pub(super) type MockCache<'a> = HashMap<EffectId, Option<SharedMock<'a>>>;
 
 /// Compile the app's **`test fn`s** (P2.1) rooted at `app_root` (app + injected
 /// `stdlib_root`) to a single test-binary object. Where
@@ -62,13 +65,22 @@ type MockCache<'a> = HashMap<EffectId, Option<SharedMock<'a>>>;
 /// [`CompileError::FrontEnd`] if any app-owned module raises a front-end
 /// diagnostic; [`CompileError::NoMain`] if the app declares no `test fn`;
 /// [`CompileError::Codegen`] if a test body is outside this slice's frame.
-pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u8>, CompileError> {
+pub fn compile_tests_object(
+    app_root: &Path,
+    stdlib_root: &Path,
+) -> Result<(Vec<u8>, LinkMode), CompileError> {
     let crate::load::ClosureLoad {
         loaded,
         diagnostics,
     } = crate::load::closure_load(app_root, stdlib_root);
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
+    }
+    // FS-test: a closure shipping the live CkLang test floor links
+    // FREESTANDING (the opt-in-is-the-stdlib rule); the `stdlib_old` default
+    // below stays the libc + `ck_rt` floor bit-identically until FS8.
+    if let Some(bytes) = super::testfloor::try_compile_tests_freestanding(&loaded, app_root)? {
+        return Ok((bytes, LinkMode::Freestanding));
     }
     let mut interner = Interner::new();
     let analysis = analyze_closure(&loaded, &mut interner);
@@ -81,6 +93,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
         &mut interner,
     )?;
     let mut mocks: MockCache = HashMap::new();
+    // The INERT seam: `ck_rt_alloc` + the `ck_rt` test leaves, until FS8.
     let lowered = lower_all_tests(
         &loaded,
         app_root,
@@ -88,6 +101,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
         &tables,
         &mut mocks,
         &mut interner,
+        SeamFacts::default(),
     )?;
     if lowered.is_empty() {
         return Err(CompileError::NoMain(format!(
@@ -128,6 +142,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
         variants: &variants,
     };
     ck_codegen::emit_tests_object(&tests, &shared)
+        .map(|bytes| (bytes, LinkMode::LibcFloor))
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
@@ -137,17 +152,17 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
 /// live in the shared [`MockCache`], not here), and the effects it names as
 /// parameters whose bundled mock routes its ops. A [`TestFn`] borrows from this;
 /// the shared dispatch + user-fn union + region inputs are assembled separately.
-struct LoweredTest<'a> {
-    name: String,
-    floor: floor_ir::Body,
-    src: &'a str,
+pub(super) struct LoweredTest<'a> {
+    pub(super) name: String,
+    pub(super) floor: floor_ir::Body,
+    pub(super) src: &'a str,
     /// The ordinary (module-declared) user-fn callees of this test body. Deduped
     /// with every other test's into the shared union at emit time.
-    user_fns: Vec<LoweredUserFn<'a>>,
+    pub(super) user_fns: Vec<LoweredUserFn<'a>>,
     /// The effects this test names as parameters whose bundled mock is in the
     /// cache, each with the test's own parameter [`LocalId`]. Drives the per-test
     /// region init + `s.field` projection (for effects with a `state { }` block).
-    mock_uses: Vec<(EffectId, LocalId)>,
+    pub(super) mock_uses: Vec<(EffectId, LocalId)>,
 }
 
 /// Discover and lower every top-level `test fn` in the app-owned modules of the
@@ -155,13 +170,14 @@ struct LoweredTest<'a> {
 /// file is resolved once; each `test fn` body is lowered and its ordinary user-fn
 /// callees discovered. The injected stdlib's own modules are skipped — the tests
 /// are the app's.
-fn lower_all_tests<'a>(
+pub(super) fn lower_all_tests<'a>(
     loaded: &'a LoadedProject,
     app_root: &Path,
     analysis: &ClosureAnalysis,
     tables: &Tables,
     mocks: &mut MockCache<'a>,
     interner: &mut Interner,
+    seam: SeamFacts,
 ) -> Result<Vec<LoweredTest<'a>>, CompileError> {
     let mut out = Vec::new();
     // One LC6 stamp registry for the whole test compile: tests share user fns
@@ -201,7 +217,7 @@ fn lower_all_tests<'a>(
                 (&resolved, tables),
                 mocks,
                 interner,
-                &mut mono,
+                (&mut mono, seam),
             )? {
                 out.push(test);
             }
@@ -215,7 +231,7 @@ fn lower_all_tests<'a>(
 /// discovers its ordinary user-fn callees, records the effects it mocks (lowering
 /// each effect's mock into the shared cache on first sight), and defers dispatch
 /// to the one merged pass.
-#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the (loaded closure, analysis) pair (to find effect mocks, E2), the (resolved bodies, project tables) pair, the shared mock cache, the interner, and the compile-wide LC6 stamp registry.
+#[allow(clippy::too_many_arguments)] // irreducible: the decl, its file, module, the (loaded closure, analysis) pair (to find effect mocks, E2), the (resolved bodies, project tables) pair, the shared mock cache, the interner, and the (compile-wide LC6 stamp registry, seam facts) pair.
 fn lower_one_test<'a>(
     td: TestDecl<'_>,
     f: &'a LoadedFile,
@@ -224,8 +240,9 @@ fn lower_one_test<'a>(
     resolution: (&ResolvedModule, &Tables),
     mocks: &mut MockCache<'a>,
     interner: &mut Interner,
-    mono: &mut super::mono::MonoTable,
+    stamping: (&mut super::mono::MonoTable, SeamFacts),
 ) -> Result<Option<LoweredTest<'a>>, CompileError> {
+    let (mono, seam) = stamping;
     let (loaded, analysis) = closure;
     let (resolved, tables) = resolution;
     let Some(inner) = td.inner_fn() else {
@@ -264,8 +281,7 @@ fn lower_one_test<'a>(
         scope,
         interner,
     );
-    let floor =
-        ck_lower::lower_body(&hir, &types, &f.src).map_err(|e| super::lowering_failed(&e))?;
+    let floor = lower_test_floor(&hir, &types, &f.src, seam)?;
     let cx = DiscoveryCx {
         tree: &f.tree,
         src: &f.src,
@@ -273,8 +289,7 @@ fn lower_one_test<'a>(
         resolved,
         intrinsics: &analysis.intrinsics,
         tables,
-        // `ckc test` keeps the `ck_rt_alloc` interim until FS-test/FS8.
-        seam: super::SeamFacts::default(),
+        seam,
     };
     // LC6: the test entry body threads no stamps yet (a generic call in a
     // `test fn` body is an honest discovery error); discovered callees still
@@ -291,6 +306,32 @@ fn lower_one_test<'a>(
         user_fns,
         mock_uses,
     }))
+}
+
+/// Lower one `test fn` body to Floor IR with the caller's seam facts: inert
+/// (all defaults — exactly `lower_body`) on the libc path, armed on the
+/// FS-test freestanding path. Other driver-settled tables stay empty, as the
+/// test path always lowered.
+fn lower_test_floor(
+    hir: &ck_hir::Body,
+    types: &ck_types::TypeckResults,
+    src: &str,
+    seam: SeamFacts,
+) -> Result<floor_ir::Body, CompileError> {
+    ck_lower::lower_body_full(
+        hir,
+        types,
+        src,
+        ck_lower::ListMethods::default(),
+        &[],
+        &ck_lower::VariantFacts::default(),
+        &ck_lower::GenericStamps::default(),
+        &ck_lower::RaiseFacts::default(),
+        seam.arena,
+        seam.supervisor,
+        seam.test,
+    )
+    .map_err(|e| super::lowering_failed(&e))
 }
 
 /// Record the effects a `test fn` names as parameters whose bundled mock routes
@@ -331,7 +372,10 @@ fn collect_mock_uses<'a>(
 /// each test's ordinary callees (deduped by `FnId` across tests) followed by
 /// every shared mock op / `seed fn`. A function reachable from several tests is
 /// borrowed once, so the codegen declares + defines it a single time.
-fn union_user_fns<'a>(lowered: &'a [LoweredTest<'a>], mocks: &'a MockCache<'a>) -> Vec<UserFn<'a>> {
+pub(super) fn union_user_fns<'a>(
+    lowered: &'a [LoweredTest<'a>],
+    mocks: &'a MockCache<'a>,
+) -> Vec<UserFn<'a>> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for lt in lowered {
@@ -358,7 +402,7 @@ fn union_user_fns<'a>(lowered: &'a [LoweredTest<'a>], mocks: &'a MockCache<'a>) 
 /// effect, so `Log::info` resolves to the same fn for every test that mocks `Log`.
 /// The test path routes effect-parameter ops through their bundled mock (E2), so
 /// DI runs with an empty config — no production `config.{env}.ck` tie-break.
-fn merged_dispatch(
+pub(super) fn merged_dispatch(
     lowered: &[LoweredTest<'_>],
     user_fns: &[UserFn<'_>],
     mocks: &MockCache<'_>,
@@ -392,7 +436,7 @@ fn merged_dispatch(
 /// effect (E3), borrowing each effect's owned initializer bodies. The region is
 /// laid out once and shared by every test that mocks the effect (P2.6); a test
 /// supplies its own projecting param local via [`test_mocks`].
-fn shared_mock_states<'a>(mocks: &'a MockCache<'a>) -> Vec<MockStateInput<'a>> {
+pub(super) fn shared_mock_states<'a>(mocks: &'a MockCache<'a>) -> Vec<MockStateInput<'a>> {
     mocks
         .values()
         .flatten()
@@ -419,7 +463,7 @@ fn shared_mock_states<'a>(mocks: &'a MockCache<'a>) -> Vec<MockStateInput<'a>> {
 /// param_local)` whose shared mock carries a `state { }` region, paired to the
 /// region key (the effect id). An effect whose mock is stateless contributes only
 /// its dispatch binding (no per-test region), so it is dropped here.
-fn test_mocks(lt: &LoweredTest<'_>, mocks: &MockCache<'_>) -> Vec<TestMock> {
+pub(super) fn test_mocks(lt: &LoweredTest<'_>, mocks: &MockCache<'_>) -> Vec<TestMock> {
     lt.mock_uses
         .iter()
         .filter_map(|&(effect, param_local)| {

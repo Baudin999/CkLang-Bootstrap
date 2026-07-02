@@ -1,0 +1,31 @@
+mod Supervisor
+
+"""
+The single-actor run protocol — the public surface. Impl (the FS7a/FS7b
+`run` protocol + the pass-desugared special forms) in Supervisor.ck.
+Canonical: stdlib.md §8 (FS7a/FS7b rows).
+
+Only the three cell/dispatch special forms are public: `Test.ck` (FS-test)
+composes its per-test supervised run out of them — a fresh `Arena::install`
+adopted into the current-arena cell, the compiled test body dispatched
+through its address handle, the cell evicted before the wholesale release —
+rather than duplicating the protocol. `run` / `teardown` / `raise_word` stay
+module-private (N5): the actor lifecycle (and its meta events) is
+`Supervisor.ck`'s own; the compiler calls `run` directly (the synthesized
+entry bypasses source resolution, like `Arena::alloc`'s retarget).
+"""
+
+/// <summary>Call the compiled behavior through its opaque `Int` address
+/// handle (`= intrinsic`, pass-desugared to LC7's `CallIndirect` under the
+/// no-arg `Unit` signature, plus the LC10 post-call raise check).</summary>
+fn dispatch(behavior: Int) -> Unit
+
+/// <summary>Install `region` as the current arena (`= intrinsic`,
+/// pass-desugared to a store into the one-word current-arena cell); every
+/// later allocation the running body makes lands in it.</summary>
+fn adopt(region: Region) -> Unit
+
+/// <summary>Clear the current arena (`= intrinsic`, pass-desugared to a zero
+/// store into the cell) — nothing may allocate after, the region is about to
+/// be released wholesale.</summary>
+fn evict() -> Unit

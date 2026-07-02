@@ -63,9 +63,15 @@ static EMPTY_USER_FNS: LazyLock<HashMap<FnId, FuncId>> = LazyLock::new(HashMap::
 static EMPTY_MOCK: LazyLock<MockStateCx> = LazyLock::new(MockStateCx::default);
 
 /// A [`UnitMainBody`] over one literal-only field-initializer body — enough
-/// for the layout/store paths, which read only the body + pointer type
-/// (never a raise boundary, LC10).
-fn literal_only<'a>(body: &'a floor_ir::Body, src: &'a str, pointer: Type) -> UnitMainBody<'a> {
+/// for the layout/store paths, which read only the body + pointer type (never
+/// a raise boundary, LC10). `alloc_target` is the FS-test codegen-tier alloc
+/// retarget (`None` on every libc path and in the pure-layout probes).
+fn literal_only<'a>(
+    body: &'a floor_ir::Body,
+    src: &'a str,
+    pointer: Type,
+    alloc_target: Option<FuncId>,
+) -> UnitMainBody<'a> {
     UnitMainBody {
         body,
         src,
@@ -78,6 +84,7 @@ fn literal_only<'a>(body: &'a floor_ir::Body, src: &'a str, pointer: Type) -> Un
         pointer,
         mock: &EMPTY_MOCK,
         crash: super::raise::CrashSink::None,
+        alloc_target,
     }
 }
 
@@ -255,7 +262,7 @@ fn slot_shape(
     field: &MockField<'_>,
     pointer: Type,
 ) -> Result<(ValueRepr, Option<ListElem>, u32), CodegenError> {
-    let inputs = literal_only(field.init, field.src, pointer);
+    let inputs = literal_only(field.init, field.src, pointer, None); // pure layout, no emit
     let locals = LocalSlots::new();
     let root = init_value(field.init)?;
     if let ExprKind::List { elements } = &field.init.expr(root).kind {
@@ -358,24 +365,25 @@ pub(super) fn op_body_cx(region: &StateRegion) -> MockStateCx {
     cx
 }
 
-/// Initialize a mock's state region at test entry: `ck_rt_alloc` the region,
-/// store each field initializer at its slot offset through the shared
+/// Initialize a mock's state region at test entry: allocate the region (the
+/// alloc leaf, or the FS-test `Arena::alloc` retarget when `alloc_target` is
+/// armed), store each field initializer at its slot offset through the shared
 /// static-frame writer (a `List` field builds its arena buffer and stores the
-/// buffer pointer), then store the region's base pointer into the global handle.
-/// Runs before the test body walk, so every later read sees the initialized
-/// region.
+/// buffer pointer), then store the region's base into the global handle. Runs
+/// before the test body walk, so every later read sees initialized state.
 pub(super) fn init_region(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     pointer: Type,
     region: &StateRegion,
     fields: &[MockField<'_>],
+    alloc_target: Option<FuncId>,
 ) -> Result<(), CodegenError> {
     let size = fb.ins().iconst(pointer, i64::from(region.size));
-    let base = emit_alloc(fb, module, pointer, size)?;
+    let base = emit_alloc(fb, module, pointer, alloc_target, size)?;
     let locals = LocalSlots::new();
     for (field, slot) in fields.iter().zip(region.slots.iter()) {
-        let fi = literal_only(field.init, field.src, pointer);
+        let fi = literal_only(field.init, field.src, pointer, alloc_target);
         store_value_at(
             fb,
             module,

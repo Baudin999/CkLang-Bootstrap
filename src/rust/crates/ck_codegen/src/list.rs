@@ -71,7 +71,7 @@ pub(super) fn emit_list_buffer(
     let count = u32::try_from(elements.len()).unwrap_or(u32::MAX);
     let total = stride.saturating_mul(count).max(1);
     let size = fb.ins().iconst(inputs.pointer, i64::from(total));
-    let base = emit_alloc(fb, module, inputs.pointer, size)?;
+    let base = emit_alloc(fb, module, inputs.pointer, inputs.alloc_target, size)?;
     for (i, &element) in elements.iter().enumerate() {
         let index = u32::try_from(i).unwrap_or(u32::MAX);
         let offset = word_offset(index.saturating_mul(stride));
@@ -289,8 +289,14 @@ fn emit_append(
     let new_len = fb.ins().iadd(len, one);
     let new_bytes = fb.ins().imul(new_len, stride_val);
 
-    let new_buf = emit_alloc(fb, module, pointer, new_bytes)?;
-    emit_memcpy(fb, module, pointer, (new_buf, ptr, old_bytes))?;
+    let new_buf = emit_alloc(fb, module, pointer, inputs.alloc_target, new_bytes)?;
+    // The copy leaf: the freestanding path (armed alloc target) lays a CFG
+    // byte loop; the libc path keeps the `memcpy` import bit-identically.
+    if inputs.alloc_target.is_some() {
+        super::leaf::emit_byte_copy(fb, pointer, (new_buf, ptr, old_bytes));
+    } else {
+        emit_memcpy(fb, module, pointer, (new_buf, ptr, old_bytes))?;
+    }
     let elem_addr = fb.ins().iadd(new_buf, old_bytes);
     store_value_at(fb, module, inputs, locals, arg, elem_addr, 0)?;
 

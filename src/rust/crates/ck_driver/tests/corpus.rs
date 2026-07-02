@@ -568,7 +568,7 @@ const RUNTIME_TESTED: &[&str] = &[
     // `assertions_corpus_app_runs_main_through_a_clean_lifecycle`.
     "assertions",
     // `soft_assert_run::soft_asserts_emit_pass_and_fail_observations_non_fatally`
-    // — the P2.1 `ckc test` gate (test-fn execution + soft `Assert` observation).
+    // (P2.1) + `freestanding_test_run::*` (FS-test, against the live stdlib).
     "soft_asserts",
     // `record_fields_run::record_field_projections_pass_under_ckc_test` — the P2.2
     // gate (record construction + field projection asserted via `ckc test`).

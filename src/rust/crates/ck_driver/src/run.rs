@@ -169,12 +169,14 @@ pub fn run_tests(
     let stdlib_root = canonicalize(stdlib_root)?;
     progress::compiling();
     let compile_start = Instant::now();
-    let object = compile::compile_tests_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
-    // The test path keeps the libc + `ck_rt` floor link until FS8 (`stdlib.md`
-    // §8): the soft-assert / test-lifecycle floor leaves are still `ck_rt` Rust.
+    // FS-test: the compile chooses the link mode — freestanding when the
+    // closure ships the live CkLang test floor (`Test.ck`/`Assert.ck`), the
+    // libc + `ck_rt` floor otherwise (the `stdlib_old` default, until FS8).
+    let (object, link_mode) =
+        compile::compile_tests_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
     let outcome = link_and_run(
         &object,
-        compile::LinkMode::LibcFloor,
+        link_mode,
         binary_name_for(&dir),
         container_name,
         work_key,

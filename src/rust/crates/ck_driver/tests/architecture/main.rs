@@ -454,7 +454,15 @@ const MAX_FILE_LOC: usize = 809;
 /// new under-cap files `lower/alloc_lower.rs` + `lower/arena_facts.rs` +
 /// `arena_cell.rs`). `ck_codegen` held (the cell/install emit landed in the
 /// new under-cap `arena.rs`).
-const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 586), ("ck_lower", 545)];
+/// FS-test (2026-07-02): `ck_lower` 545 → 550 (worst: `floor_ir.rs`, which
+/// grew exactly the one new `TestSlot` node + its doc on the cap-tied file;
+/// the desugaring landed in new under-cap files `lower/test_facts.rs` +
+/// `lower/test_lower.rs` + `test_cell.rs`). `ck_codegen` 586 → 594 (worst:
+/// `mock_state.rs`, which grew the FS-test `alloc_target` threading — the
+/// `literal_only`/`init_region` retarget parameter — on the LC10 cap-tied
+/// file; the cell emit and the byte loops landed in under-cap `testcell.rs`
+/// / `leaf.rs`). Tighten either row when its worst file shrinks.
+const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 550)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.

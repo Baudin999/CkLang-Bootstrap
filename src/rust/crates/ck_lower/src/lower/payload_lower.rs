@@ -93,6 +93,14 @@ impl Lowering<'_> {
         {
             return self.lower_supervisor_form(hid, form, args);
         }
+        // FS-test: an armed test-floor special-form call desugars whole
+        // (`test_lower` — byte-copy loop / `StrPair` split / test-cell word).
+        if let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(f))) =
+            self.hir.expr(callee).kind
+            && let Some(form) = self.test_facts.form(f)
+        {
+            return self.lower_test_form(hid, form, args);
+        }
         // LC10: `Panic::raise` desugars whole (`raise_lower`); a call to a
         // may-raise fn is legal only where the statement/tail hooks placed a
         // post-call check — anywhere else is an honest error.

@@ -221,9 +221,15 @@ fn emit_string_eq(
 
     fb.switch_to_block(cmp_block);
     fb.seal_block(cmp_block);
-    let cmp = emit_memcmp(fb, module, inputs.pointer, (lptr, rptr, llen))?;
-    let zero = fb.ins().iconst(types::I32, 0);
-    let bytes_eq = fb.ins().icmp(IntCC::Equal, cmp, zero);
+    // The compare leaf: the freestanding path (armed alloc target, FS-test)
+    // lays a CFG byte loop; the libc path keeps `memcmp` bit-identically.
+    let bytes_eq = if inputs.alloc_target.is_some() {
+        super::leaf::emit_bytes_eq(fb, inputs.pointer, (lptr, rptr, llen))
+    } else {
+        let cmp = emit_memcmp(fb, module, inputs.pointer, (lptr, rptr, llen))?;
+        let zero = fb.ins().iconst(types::I32, 0);
+        fb.ins().icmp(IntCC::Equal, cmp, zero)
+    };
     fb.ins().jump(merge_block, &[BlockArg::Value(bytes_eq)]);
 
     fb.switch_to_block(merge_block);
@@ -231,9 +237,15 @@ fn emit_string_eq(
     Ok(fb.block_params(merge_block)[0])
 }
 
-/// Import and call the floor soft-assert leaf with the evaluated boolean, the
-/// predicate/hint `(ptr, len)` pairs, and the call site's span (three `u32`s).
-/// `parts` is `(passed, pred_ptr, pred_len, hint_ptr, hint_len)`.
+/// Call the soft-assert observation sink with the evaluated boolean, the
+/// predicate/hint `(ptr, len)` pairs, and the call site's span. `parts` is
+/// `(passed, pred_ptr, pred_len, hint_ptr, hint_len)`.
+///
+/// Two sinks, chosen by [`super::AssertOps::target`] (FS-test): the **armed**
+/// freestanding test path calls the emitted CkLang `Assert::soft_check` user
+/// fn (`(passed, text, hint, site_file, site_start, site_end)` — the boolean
+/// widened to a word, the span words as `Int`s); every libc path keeps the
+/// imported `ck_rt_assert_check` floor leaf bit-identically until FS8.
 fn emit_call(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -242,6 +254,32 @@ fn emit_call(
     site: Span,
 ) -> Result<(), CodegenError> {
     let (passed, pred_ptr, pred_len, hint_ptr, hint_len) = parts;
+    if let Some(target) = inputs.asserts.target {
+        let func_id = *inputs.user_fns.get(&target).ok_or_else(|| {
+            CodegenError::Backend(
+                "armed assert floor fn was not among the emitted user fns".to_owned(),
+            )
+        })?;
+        let passed_word = fb.ins().uextend(types::I64, passed);
+        let file = fb.ins().iconst(types::I64, i64::from(site.file.0));
+        let start = fb.ins().iconst(types::I64, i64::from(site.start.0));
+        let end = fb.ins().iconst(types::I64, i64::from(site.end.0));
+        let func_ref = module.declare_func_in_func(func_id, fb.func);
+        fb.ins().call(
+            func_ref,
+            &[
+                passed_word,
+                pred_ptr,
+                pred_len,
+                hint_ptr,
+                hint_len,
+                file,
+                start,
+                end,
+            ],
+        );
+        return Ok(());
+    }
     let file = fb.ins().iconst(types::I32, i64::from(site.file.0));
     let start = fb.ins().iconst(types::I32, i64::from(site.start.0));
     let end = fb.ins().iconst(types::I32, i64::from(site.end.0));

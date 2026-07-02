@@ -1,0 +1,131 @@
+// Test — impl: the test floor in CkLang (FS-test), what `ck_rt_run_test` does
+// in Rust today: one SUPERVISED, sequential run per `test fn` — fresh arena
+// (install + adopt), `TestStarted` with the REAL name, dispatch the compiled
+// test body, `TestPassed`/`TestFailed` off the per-test failed flag, evict +
+// wholesale release. Public surface + prose in Test.ckh. The emitted test
+// entry (`ck_entry`) calls `run_one` once per discovered `test fn`, in
+// declaration order, with sequential actor ids (1, 2, … — the libc recorder's
+// ids) and returns the summed failure count as the suite exit code.
+//
+// A test emits NO actor-lifecycle or arena events — exactly the libc
+// `ck_rt_run_test`'s stream (`TestStarted` · per-assert `AssertEvaluated` ·
+// `TestPassed`|`TestFailed`), so the freestanding stream is shape-identical.
+// The arena protocol itself is COMPOSED from `Supervisor.ck`'s public special
+// forms (`adopt` / `dispatch` / `evict`) rather than duplicated; only the
+// event choreography differs, so `Supervisor::run` is not reused.
+//
+// PER-TEST REGIONS + THE TEST CELL. A failed soft assert must reach the wire
+// as a `FailedAssert` entry of this test's `TestFailed` record, but
+// `Assert::soft_check` runs at arbitrary call sites with a fixed signature —
+// the per-test state cannot be threaded (no mutable globals in the surface,
+// the current-arena-cell situation). `run_one` therefore acquires two
+// per-test regions and arms them into the two-word test cell
+// (`ck_test_cell`) via the `= intrinsic` special forms below; `Assert.ck`
+// reads them back through `head()` / `entries()`.
+//
+//   HEAD region (4096 B) — the `TestFailed` record head + per-test header:
+//     [0..4)   body length   — written at verdict time (word store; its spill
+//                              over the zero timestamp is the framing law)
+//     [12]     tag 7 · [13..17) actor · [17..21) name_len · [21..21+n) name
+//     [21+n..25+n) failed count — written at verdict time; the store's spill
+//                              lands PAST the head's `write_bytes` window, so
+//                              it never ships
+//     4048 name_len · 4056 actor id · 4064 failed flag · 4072 entries cursor
+//     · 4088 failed count   — the header words, at the region's tail (zeroed
+//                             by `os_acquire`, so only nonzero words store)
+//   ENTRIES region (4096 B) — the wire-encoded `FailedAssert` entries,
+//     appended at the cursor as asserts fail; shipped as the record's SECOND
+//     `write_bytes` (the O_APPEND stream makes head + entries one record).
+//
+// Honest bounds, declared: a test name longer than ~4000 bytes or failed
+// entries past the 4096-byte entries region would overrun the fixed regions
+// (the bounded-everything bootstrap shape — growth is a later slice); the
+// corpus is orders of magnitude below both.
+//
+// The `= intrinsic` special forms (pass-desugared over `ck_test_cell`, the
+// Supervisor-form precedent — E0309-registered, no codegen target):
+//
+//   arm(head, entries)  →  store both region bases into the test cell
+//   head()              →  load the head-region word
+//   entries()           →  load the entries-region word
+//   disarm()            →  zero both cell words
+
+mod Test
+
+// Run one `test fn` as a supervised sequential test: arm the per-test
+// regions, emit `TestStarted` (real name), give the body a fresh adopted
+// arena, dispatch it, tear the arena down, emit the verdict off the failed
+// flag, and hand back that flag (0 passed / 1 failed) for the suite sum.
+fn run_one(actor_id: Int, name: String, behavior: Int) -> Int {
+  let head = Memory::os_acquire(4096);
+  let entry_region = Memory::os_acquire(4096);
+  let n = Meta::str_len(name);
+  Memory::store::<Int>(Memory::handle_at::<Int>(head, 12), 7);
+  Memory::store::<Int>(Memory::handle_at::<Int>(head, 13), actor_id);
+  Memory::store::<Int>(Memory::handle_at::<Int>(head, 17), n);
+  Meta::append_str(head, 21, name);
+  Memory::store::<Int>(Memory::handle_at::<Int>(head, 4048), n);
+  Memory::store::<Int>(Memory::handle_at::<Int>(head, 4056), actor_id);
+  arm(head, entry_region);
+  Meta::test_started(actor_id, name);
+  let arena = Arena::install();
+  Supervisor::adopt(arena);
+  Supervisor::dispatch(behavior);
+  Supervisor::evict();
+  let capacity = Memory::load::<Int>(Memory::handle_at::<Int>(arena, 8));
+  Memory::os_release(arena, capacity);
+  let failed = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4064));
+  verdict(head, actor_id, name, failed);
+  disarm();
+  Memory::os_release(head, 4096);
+  Memory::os_release(entry_region, 4096);
+  failed
+}
+
+// The verdict emit: a clear failed flag is `TestPassed`; a set one ships the
+// accumulated `TestFailed` record. Returns a dummy `0` (the bootstrap's
+// value-position `match` shape — the caller discards it).
+fn verdict(head: Region, actor_id: Int, name: String, failed: Int) -> Int {
+  match failed == 0 {
+    true  -> emit_passed(actor_id, name)
+    false -> emit_failed(head)
+  }
+}
+
+// The passing exit's event: `TestPassed` (wire tag 6) with the real name.
+fn emit_passed(actor_id: Int, name: String) -> Int {
+  Meta::test_passed(actor_id, name);
+  0
+}
+
+// The failing exit's event: finish the `TestFailed` record head (body length
+// = 13 + name + entries; the failed count at its wire slot — both stores'
+// spills stay outside the shipped windows) and append head + entries to the
+// stream as two ordered writes on the one O_APPEND fd.
+fn emit_failed(head: Region) -> Int {
+  let n = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4048));
+  let cursor = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4072));
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4088));
+  Memory::store::<Int>(Memory::handle_at::<Int>(head, 0), 13 + n + cursor);
+  Memory::store::<Int>(Memory::handle_at::<Int>(head, 21 + n), count);
+  let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
+  Sys::write_bytes(fd, head, 25 + n);
+  Sys::write_bytes(fd, entries(), cursor);
+  0
+}
+
+// Store the two per-test region bases into the test cell (pass-lowered to
+// two `ck_test_cell` word stores).
+fn arm(head: Region, entry_region: Region) -> Unit = intrinsic
+
+// Read the running test's head region back from the cell (pass-lowered to a
+// cell-word load).
+fn head() -> Region = intrinsic
+
+// Read the running test's entries region back from the cell (pass-lowered to
+// a cell-word load).
+fn entries() -> Region = intrinsic
+
+// Clear both test-cell words (pass-lowered to two zero stores) — the regions
+// are about to be released.
+fn disarm() -> Unit = intrinsic

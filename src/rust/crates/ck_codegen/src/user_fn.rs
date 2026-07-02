@@ -143,12 +143,17 @@ fn user_fn_signature(
 /// Two passes so a user fn may call any other user fn regardless of source
 /// order: pass one declares all functions (`Linkage::Local`), building the map;
 /// pass two defines each body with the whole map already in hand.
+/// `alloc` is the FS-test codegen-tier alloc retarget: the CkLang
+/// `Arena::alloc`'s [`FnId`] (resolved to its declared [`FuncId`] once pass
+/// one has run, so every body — including `Arena::alloc`'s own — emits with
+/// the target in hand), or `None` on every libc path (bit-identical).
 pub(super) fn emit_user_fns(
     module: &mut ObjectModule,
     pointer: Type,
     user_fns: &[UserFn<'_>],
     maps: BodyMaps<'_>,
     op_cx: &HashMap<FnId, MockStateCx>,
+    alloc: Option<FnId>,
 ) -> Result<HashMap<FnId, FuncId>, CodegenError> {
     let mut ids = HashMap::new();
     for uf in user_fns {
@@ -158,13 +163,21 @@ pub(super) fn emit_user_fns(
             .map_err(|e| CodegenError::Backend(e.to_string()))?;
         ids.insert(uf.fn_id, func_id);
     }
+    let alloc_target = match alloc {
+        Some(fn_id) => Some(*ids.get(&fn_id).ok_or_else(|| {
+            CodegenError::Backend(
+                "armed alloc target was not among the emitted user fns".to_owned(),
+            )
+        })?),
+        None => None,
+    };
     let empty = MockStateCx::default();
     for uf in user_fns {
         // A mock op fn (E3) reads its effect's state fields as bare siblings, so
         // its body lowers with that effect's field access cx; any other user fn
         // touches no mock state (the empty default).
         let cx = op_cx.get(&uf.fn_id).unwrap_or(&empty);
-        emit_user_fn_body(module, pointer, uf, &ids, maps, cx)?;
+        emit_user_fn_body(module, pointer, uf, &ids, maps, (cx, alloc_target))?;
     }
     Ok(ids)
 }
@@ -185,8 +198,9 @@ fn emit_user_fn_body(
     uf: &UserFn<'_>,
     user_fns: &HashMap<FnId, FuncId>,
     maps: BodyMaps<'_>,
-    mock: &MockStateCx,
+    cx: (&MockStateCx, Option<FuncId>),
 ) -> Result<(), CodegenError> {
+    let (mock, alloc_target) = cx;
     let (intrinsics, dispatch, asserts, variants, mem_types) = maps;
     let sig = user_fn_signature(module, pointer, uf)?;
     let func_id = user_fns[&uf.fn_id];
@@ -214,6 +228,7 @@ fn emit_user_fn_body(
             // A user fn never checks the boundary — its CALLER checks the
             // cell after the call (LC10's error-return transform).
             crash: super::raise::CrashSink::None,
+            alloc_target,
         };
         // A value-returning fn (FS4, `roundtrip -> Int`) returns its body's tail
         // value; a `Unit` fn runs its tail for effect and returns void. One

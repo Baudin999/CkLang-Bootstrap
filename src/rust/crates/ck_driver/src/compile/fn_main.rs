@@ -493,6 +493,7 @@ fn lower_main_floor(
         &raise_facts,
         seam.arena,
         seam.supervisor,
+        seam.test,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok((floor, pending))
@@ -788,6 +789,7 @@ fn lower_provider_fn<'a>(
         raise_facts,
         seam.arena,
         seam.supervisor,
+        seam.test,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok(Some(LoweredUserFn {

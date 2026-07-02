@@ -106,8 +106,9 @@ impl Lowering<'_> {
     }
 
     /// Split a two-word String value into `(ptr, len)` scalar locals via the
-    /// LC4 [`LetBinding::StrPair`] bind.
-    fn bind_str_pair(&mut self, value: ExprId, span: Span) -> (LocalId, LocalId) {
+    /// LC4 [`LetBinding::StrPair`] bind. `pub(super)` so the FS-test string
+    /// forms (`test_lower`: `append_str` / `str_len`) share it.
+    pub(super) fn bind_str_pair(&mut self, value: ExprId, span: Span) -> (LocalId, LocalId) {
         let ptr = self.fresh_local();
         let len = self.fresh_local();
         self.push_stmt(
@@ -128,8 +129,9 @@ impl Lowering<'_> {
     /// or `exit`. A zero `len` skips the body entirely. The head's param is
     /// materialized by the entry jump (an earlier block), so codegen's
     /// first-jump param rule holds despite the back-edge. On return the
-    /// current block is `exit`.
-    fn byte_copy_loop(&mut self, dst: LocalId, src: LocalId, len: LocalId, span: Span) {
+    /// current block is `exit`. `pub(super)` so the FS-test `append_str`
+    /// form (`test_lower`) reuses the ONE byte-copy machinery.
+    pub(super) fn byte_copy_loop(&mut self, dst: LocalId, src: LocalId, len: LocalId, span: Span) {
         let head = self.builder.create_block(span);
         let body = self.builder.create_block(span);
         let exit = self.builder.create_block(span);

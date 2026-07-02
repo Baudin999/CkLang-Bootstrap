@@ -41,7 +41,7 @@ use super::{
 /// The freestanding program entry (FS1): the symbol the hand-asm `_start` calls,
 /// whose `i64` return is forwarded as the process exit code. `Linkage::Export` so
 /// `_start` (a separate object) resolves it at link time.
-const FREESTANDING_ENTRY_SYMBOL: &str = "ck_entry";
+pub(super) const FREESTANDING_ENTRY_SYMBOL: &str = "ck_entry";
 
 /// Whether a `-> Unit` `fn main` body lowers on the **freestanding** path:
 /// freestanding iff *every reachable intrinsic leaf is a syscall leaf* (a
@@ -160,6 +160,7 @@ pub fn emit_fn_main_object_freestanding(
         user_fns,
         (intrinsics, dispatch, asserts, variants, mem_types),
         &HashMap::new(),
+        None, // the `fn main` path retargets allocations in the PASS (FS5-Arena)
     )?;
 
     let mut sig = module.make_signature();
@@ -185,9 +186,9 @@ pub fn emit_fn_main_object_freestanding(
         pointer,
         mock: &empty_mock,
         crash,
+        alloc_target: None, // the codegen-tier retarget is the test path's (FS-test)
     };
-    // FS5-Arena: a program that allocates installs its arena before the body
-    // (`Arena::install()` → the current-arena cell).
+    // FS5-Arena: an allocating program installs its arena before the body.
     let install = resolve_install_id(arena_install, &user_ids)?;
     define_entry_fn(
         &mut module,

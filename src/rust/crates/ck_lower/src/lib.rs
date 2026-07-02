@@ -27,10 +27,11 @@ pub mod arena_cell;
 pub mod floor_ir;
 pub mod layout;
 pub mod raise_cell;
+pub mod test_cell;
 
 mod lower;
 pub use lower::{
     ArenaFacts, ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LowerError, PayloadSlot,
-    RaiseFacts, SupervisorFacts, SupervisorForm, VariantFacts, VariantLayout, lower_body,
-    lower_body_full, lower_body_with,
+    RaiseFacts, SupervisorFacts, SupervisorForm, TestFacts, TestForm, VariantFacts, VariantLayout,
+    lower_body, lower_body_full, lower_body_with,
 };

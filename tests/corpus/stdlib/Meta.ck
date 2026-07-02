@@ -50,10 +50,13 @@
 // The per-emit fd is NOT closed (no `close` syscall leaf yet) — a bounded,
 // documented leak the process exit reclaims; the region IS released.
 //
-// The `kind` / `error` / `hint` strings ship empty: copying their runtime
-// bytes into the region needs a String→region byte copy the surface cannot
-// yet spell (no byte-width load/store loop; a later slice), so the bootstrap
-// emits a length-0 string rather than fabricate one.
+// The lifecycle records' `kind` / `error` / `hint` strings ship empty. The
+// String→region byte copy itself EXISTS since FS-test (`append_str`, below —
+// the test records carry real names/predicates/hints through it); what is
+// still missing is the VALUES: the actor's kind name is not threaded into
+// `Supervisor::run`, and the crash `error`/`hint` live as raw `(ptr, len)`
+// words in the raise cell with no surface String constructor. A length-0
+// string is emitted rather than fabricated.
 //
 // The literal constants are OS/wire ABI facts, inlined (the freestanding
 // lowering folds literals, not module `const` refs):
@@ -129,6 +132,92 @@ fn arena_reclaimed(actor_id: Int) -> Unit {
 // actual site words instead.
 fn crashed(actor_id: Int) -> Unit {
   crashed_at(actor_id, 0, 1, 2);
+}
+
+// --- FS-test: the test observation triad + the string forms ---------------
+//
+// TEST RECORDS (same wire, ck_rt::wire's tags — offsets from record start):
+//
+//   TestStarted (tag 5) / TestPassed (tag 6) — test_started / test_passed:
+//     [13..17) actor u32 · [17..21) name_len u32 · [21..21+n) name bytes
+//     body 9+n / record 21+n
+//   AssertEvaluated (tag 4) — assert_evaluated:
+//     [13..17) actor u32 · [17] kind u8 (0 Soft) · [18..22) pred_len u32
+//     [22..22+p) predicate bytes · [22+p] passed u8 · [23+p] hint present u8 (1)
+//     [24+p..28+p) hint_len u32 · [28+p..28+p+h) hint bytes
+//     [28+p+h..40+p+h) site file/start/end u32×3
+//     body 28+p+h / record 40+p+h
+//
+// The name/predicate/hint strings are REAL here — the FS6/FS7b "no
+// String→region byte copy" residue is closed by the `append_str` special form
+// below (the LC4 byte-copy loop, desugared by the pass). The word-store
+// framing law from the header holds unchanged: every store's offset strictly
+// increases, `append_str` overwrites the previous store's zero high-bytes,
+// and the final store's spill past the record end never ships.
+//
+// The `= intrinsic` string forms (pass-desugared, the Supervisor special-form
+// precedent — E0309-registered, no codegen target, honest error unarmed):
+//
+//   str_len(s)                 →  the String value's `(ptr, len)` len word
+//   append_str(region, off, s) →  the LC4 CFG byte-copy loop of s's bytes
+//                                 to region + off
+
+// The String value's byte length (pass-lowered to the `(ptr, len)` pair's
+// length word — LC4's `StrPair` split).
+fn str_len(s: String) -> Int = intrinsic
+
+// Copy `s`'s bytes into `region` starting at byte `offset` (pass-lowered to
+// the LC4 CFG byte-copy loop — `Offset`/`Load(Byte)`/`Store`).
+fn append_str(region: Region, offset: Int, s: String) -> Unit = intrinsic
+
+// Emit one test-lifecycle record with the given wire tag (5 TestStarted ·
+// 6 TestPassed — same field layout), carrying the REAL test name.
+fn test_event(tag: Int, actor_id: Int, name: String) -> Unit {
+  let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
+  let region = Memory::os_acquire(4096);
+  let n = str_len(name);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 9 + n);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 12), tag);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 17), n);
+  append_str(region, 21, name);
+  Sys::write_bytes(fd, region, 21 + n);
+  Memory::os_release(region, 4096);
+}
+
+// Emit `TestStarted` (tag 5) with the real test name.
+fn test_started(actor_id: Int, name: String) -> Unit {
+  test_event(5, actor_id, name);
+}
+
+// Emit `TestPassed` (tag 6) with the real test name.
+fn test_passed(actor_id: Int, name: String) -> Unit {
+  test_event(6, actor_id, name);
+}
+
+// Emit one `AssertEvaluated` record (tag 4): kind Soft (0), the REAL
+// predicate text, the evaluated `passed` word (0/1), the REAL hint (wire
+// `Option<String>`, always present — the libc leaf's shape), and the assert
+// call site's span words.
+fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Unit {
+  let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
+  let region = Memory::os_acquire(4096);
+  let p = str_len(text);
+  let h = str_len(hint);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 28 + p + h);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 12), 4);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 18), p);
+  append_str(region, 22, text);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 22 + p), passed);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 23 + p), 1);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 24 + p), h);
+  append_str(region, 28 + p, hint);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 28 + p + h), site_file);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 32 + p + h), site_start);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 36 + p + h), site_end);
+  Sys::write_bytes(fd, region, 40 + p + h);
+  Memory::os_release(region, 4096);
 }
 
 // Emit one `ActorCrashed` record carrying a real raise-site span (the cell's
