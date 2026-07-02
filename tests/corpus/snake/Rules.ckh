@@ -1,0 +1,38 @@
+mod Rules
+
+"""
+The game, as a pure transform. `Rules` is the entire snake ruleset with no
+effects, no mailbox, and no clock: every function takes a `Snake::Board` (and
+maybe an id or a heading) and returns a new one. That purity is the load-bearing
+choice — it is why the tick is DETERMINISTIC and REPLAYS (replay_faulty_message,
+no_gc): feed a captured board back through `step` and you get the same frame, so
+a desync a client reports is debugged by replaying one tick in isolation. The
+actor in World.ck is only a mailbox around these functions.
+
+Public surface only here (the `.ckh`); the bodies and the private helpers
+(`advance`, `head_after`, `in_bounds`, `dead_after`, `spawn_snake`, `is_reverse`)
+live in Rules.ck (N5 privacy — a non-header `fn` stays module-private). Pure: no
+signature here carries an effect row.
+"""
+
+/// <summary>Advance the whole board one tick: move every living snake one cell
+/// along its heading, grow it onto food (else drop its tail), then kill any snake
+/// whose head left the board or hit an occupied cell. Total and pure — the same
+/// board in always yields the same board out.</summary>
+fn step(board: Snake::Board) -> Snake::Board
+
+/// <summary>Admit a new player. Returns the board with one snake added, or
+/// `GameErr::Full` — a RETURNED value, not a raise (errors.md) — when the 100-slot
+/// arena is full.</summary>
+fn join(board: Snake::Board, id: i64) -> Snake::Board or Snake::GameErr
+
+/// <summary>Is this turn legal? A snake may not reverse 180 degrees straight onto
+/// its own neck — the one move the server rejects as a cheat.</summary>
+fn legal_turn(board: Snake::Board, id: i64, dir: Snake::Dir) -> Bool
+
+/// <summary>Set player `id`'s heading to `dir` (assumes `legal_turn` already
+/// passed). Non-matching players are unchanged.</summary>
+fn apply_turn(board: Snake::Board, id: i64, dir: Snake::Dir) -> Snake::Board
+
+/// <summary>Remove player `id` from the board (a disconnect).</summary>
+fn leave(board: Snake::Board, id: i64) -> Snake::Board

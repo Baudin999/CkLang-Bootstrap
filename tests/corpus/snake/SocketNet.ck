@@ -1,0 +1,41 @@
+// SocketNet — the production `Net` provider, implemented OVER the lower `Socket`
+// transport. It keeps the connected-client roster, so it is an `actor` provider
+// (like todo_effect/TodoMem), not a bodiless `mod` provider (effects.md · "Module
+// providers vs actor providers"). Being the only `provides Net` in the build,
+// `Net` resolves to it with no config line (provider_binding_config · one impl ->
+// use it).
+//
+// `Frame` <-> `Bytes` is the wire codec. Serialising a typed value for a
+// NON-CkLang peer is the runtime's job (send_is_serialize), so `Wire::encode` /
+// `Wire::decode` are PROVISIONAL here — the codec module is unbuilt, flagged the
+// same way route/ flags `String.chars`. Roster de-duplication is likewise elided
+// (a real impl learns clients from the transport's connect events); the point of
+// the file is the Net-over-Socket LAYERING, not the bookkeeping.
+
+mod SocketNet
+
+actor SocketNet provides Net {
+  state {
+    clients: List<Socket::ClientId, 100> = [],
+  }
+
+  // `spawn` calls `Socket::listen` directly, so it names `Socket` (effect-rows.md
+  // · a row is exactly the DIRECT effects). The same holds for the two operations.
+  spawn() -> Unit effect Socket {
+    Socket::listen(9000)
+  }
+
+  fn broadcast(frame: Snake::Frame) -> Unit effect Socket {
+    for c in clients {
+      Socket::send(c, Wire::encode(frame))
+    }
+  }
+
+  fn intents() -> List<Snake::Intent, 100> effect Socket {
+    let batch = Socket::poll();
+    clients = clients + batch.map((p: Socket::Packet) => p.from);
+    batch.map((p: Socket::Packet) => Wire::decode(p.bytes))
+  }
+
+  test {}
+}

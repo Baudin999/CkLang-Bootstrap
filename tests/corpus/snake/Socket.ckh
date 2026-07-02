@@ -1,0 +1,34 @@
+mod Socket
+
+"""
+`Socket` — the bidirectional byte transport at the edge of the actor world: the
+one seam where CkLang talks to a process that does NOT speak CkLang (a native
+Raylib snake client, per north_star_mmo_snake). Inside the runtime everything
+moves as typed, serialized `imm` values (send_is_serialize); `Socket` is where
+that stops and raw `Bytes` cross a real OS socket. Bidirectional = one connection,
+two directions: `send` pushes bytes to one client, `poll` drains what clients
+have sent since the last tick.
+
+Rowless capability (effects.md). The bundled `test {}` mock (Socket.ck) is an
+in-memory queue, so a server test drives whole matches with no kernel. Its
+production provider is a syscall-backed TCP transport — the `socket` / `bind` /
+`listen` / `accept` / `recv` / `send` leaves whose per-OS numbers live in the
+codegen table (freestanding_syscall_floor; stdlib.md §3) — deferred floor, not
+written here.
+"""
+
+/// <summary>A connected client, as the transport identifies it. Opaque handle;
+/// the server keys players by it and never inspects `raw`. `composes Equals` so a
+/// roster can compare handles.</summary>
+record ClientId composes Equals {
+  raw: i64,
+}
+
+/// <summary>One inbound datagram: the client it came from and its raw bytes. A
+/// `poll` returns a bounded batch of these; the framing layer (`Net`) decodes the
+/// bytes into a `Snake::Intent`. `Bytes<1024>` bounds a single packet
+/// (bounded_collections).</summary>
+record Packet {
+  from:  ClientId,
+  bytes: Bytes<1024>,
+}
