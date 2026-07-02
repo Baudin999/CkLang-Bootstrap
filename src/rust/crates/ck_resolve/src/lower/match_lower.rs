@@ -70,7 +70,12 @@ impl Lowering<'_> {
     /// pattern's source span is preserved (projection invariant) so the type
     /// stage can recover the CST node for the manifest reads it needs (a
     /// `: Type` assertion, a variant head path).
-    fn lower_pattern(&self, node: &SyntaxNode) -> Pattern {
+    ///
+    /// `pub(super)` because destructuring is a **language primitive**: a `let`
+    /// binder ([`super::Lowering::lower_let`]) is the same [`Pattern`] a match arm
+    /// binds, so the `let` lowering in the parent module reuses this one routine
+    /// rather than re-deriving pattern shapes.
+    pub(super) fn lower_pattern(&self, node: &SyntaxNode) -> Pattern {
         let kind = match classify_pat(node) {
             Pat::Wildcard => PatternKind::Wildcard,
             Pat::Literal => PatternKind::Literal,

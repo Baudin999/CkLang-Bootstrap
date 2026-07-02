@@ -1,0 +1,20 @@
+# page: /src/LetRefutableMultiVariant.ck
+
+mod LetRefutableMultiVariant
+
+data Maybe<T> { Some(T), None }
+
+record Cat { name: String }
+
+fn unwrap(m: Maybe<Cat>) -> Int {
+  let Maybe::Some(c) = m;
+  0
+}
+
+# trap
+
+E0731: 8, 6
+
+# expected: diagnostics
+
+error[E0731]: refutable pattern in `let`: the pattern matches only one of the 2 cases of this `data` union. A `let` binding must be irrefutable — it matches every value of type `Maybe::Some<Cat> or Maybe::None`; use a `match` to handle the cases this pattern can miss [file=/src/LetRefutableMultiVariant.ck bytes=131..146]

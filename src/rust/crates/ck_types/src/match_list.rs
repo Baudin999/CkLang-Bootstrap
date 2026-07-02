@@ -209,7 +209,12 @@ fn describe_list_tail(from: usize) -> String {
 /// and nested element patterns are left to their own typing. No-op for a
 /// non-list pattern (the bare-binder / wildcard arms are handled by
 /// `process_pattern`).
-fn bind_list_element_binders(cx: &mut Walker<'_>, pat: &Pattern, scrutinee_ty: &Ty) {
+///
+/// `pub(crate)` because destructuring is a **language primitive**: an
+/// irrefutable `let [a, ..rest] = xs` binds its element / rest locals through
+/// this same routine ([`crate::let_pattern`]) that a `[a, ..rest]` match arm
+/// does, so the element / rest binder types stay identical across the two forms.
+pub(crate) fn bind_list_element_binders(cx: &mut Walker<'_>, pat: &Pattern, scrutinee_ty: &Ty) {
     let PatternKind::List { elements } = &pat.kind else {
         return;
     };

@@ -1,0 +1,16 @@
+# page: /src/LetDestructureExactArity.ck
+
+mod LetDestructureExactArity
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+fn sum_head(xs: List<Int, 2>) -> Int {
+  let [a, b] = xs;
+  a
+}
+
+# expected: diagnostics
+
+(none)

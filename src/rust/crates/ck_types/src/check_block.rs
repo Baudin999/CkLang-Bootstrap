@@ -10,7 +10,7 @@
 //! `TypeRef → Ty` lift the signature pass runs, so a `let` annotation reads
 //! identically to a parameter or return type.
 
-use ck_hir::{ExprId, ExprKind, LocalId, StmtKind};
+use ck_hir::{ExprId, ExprKind, LocalId, PatternKind, StmtKind};
 use ck_span::Span;
 use ck_syntax::{CatchStmt, LetStmt, SyntaxKind, TypeRef, child_nodes};
 
@@ -52,8 +52,8 @@ impl Walker<'_> {
                     .push(crate::diag::e0720_dead_stmt(stmt.span));
             }
             match &stmt.kind {
-                StmtKind::Let { binder, value } => {
-                    let value_ty = self.synth_let_stmt(*binder, *value, stmt.span);
+                StmtKind::Let { pattern, value } => {
+                    let value_ty = self.synth_let_stmt(pattern, *value, stmt.span);
                     if matches!(value_ty, Ty::Nothing) {
                         terminated = true;
                     }
@@ -211,50 +211,66 @@ impl Walker<'_> {
         }
     }
 
-    /// Type a single `let [binder]: T? = value` statement and return the
+    /// Type a single `let <pattern>: T? = value` statement and return the
     /// **value's** synthesized type (the block walk uses it to detect a
     /// `Nothing`-typed statement for the dead-code sweep). The annotation lift
     /// lands here — TY2's lazy-vs-eager rule (the locked entry in
     /// `docs/impl/type-system/TY2-synthesis-core.md#whats-open`) says fn / const
     /// / op are eager; everything else, lazy.
-    fn synth_let_stmt(
-        &mut self,
-        binder: Option<ck_hir::LocalId>,
-        value: ExprId,
-        let_span: Span,
-    ) -> Ty {
+    ///
+    /// Destructuring is a **language primitive** (R2c-fe): `pattern` is the same
+    /// [`ck_hir::Pattern`] a match arm binds. A simple [`PatternKind::Binder`] /
+    /// `_` takes the declared-or-synthesized type directly; a destructure
+    /// (`Point { x, y }`, `[a, b]`, `[a, ..rest]`) is routed to
+    /// [`crate::let_pattern::check_let_pattern`], which checks irrefutability
+    /// (E0731) and flows each binder's type from the value's type.
+    fn synth_let_stmt(&mut self, pattern: &ck_hir::Pattern, value: ExprId, let_span: Span) -> Ty {
         let annotation = self.let_annotation(let_span);
-        let Some(ann) = annotation else {
-            let synth = self.synth(value);
-            if let Some(id) = binder {
-                self.results.locals.insert(id, synth.clone());
-            }
-            return synth;
-        };
-        // The annotation is the manifest slot a **check-only form** needs: an
-        // empty list literal `[]` types *against* `ann` (TY6 Goal 2) rather than
-        // synthesizing — synthesis would fire E0713 ("nothing to infer the
-        // element/bound from"), but a `let xs: List<…> = []` is exactly the
-        // annotated slot that supplies them. The node still needs its total
-        // side-table entry, recorded directly via `record_type`.
+        // The value's synthesized type, with the one check-only special case: an
+        // empty list literal `[]` types *against* an annotation (TY6 Goal 2)
+        // rather than synthesizing (synthesis would fire E0713 — nothing to infer
+        // the element/bound from). The node still needs its total side-table
+        // entry, recorded directly via `record_type`.
         let is_empty_list = matches!(
             &self.body.expr(value).kind,
             ExprKind::List { elements } if elements.is_empty()
         );
-        let value_ty = if is_empty_list {
+        let value_ty = if is_empty_list && let Some(ann) = &annotation {
             self.record_type(value, ann.clone());
             ann.clone()
         } else {
-            // Synth then tie. The synth side-table records what was *typed*; the
-            // local binder takes the user's *annotated* type so downstream
-            // references read the stated intent. A mismatch here stays silent in
-            // TY2 (no code assigned yet — TY2 "what's open").
             let synth = self.synth(value);
-            let _ = assignable(&synth, &ann);
+            if let Some(ann) = &annotation {
+                // Synth then tie: a mismatch here stays silent in TY2 (no code
+                // assigned yet — TY2 "what's open").
+                let _ = assignable(&synth, ann);
+            }
             synth
         };
-        if let Some(id) = binder {
-            self.results.locals.insert(id, ann);
+        // The type a binder takes: the user's *annotated* intent when present, the
+        // synthesized value type otherwise. This is also the scrutinee a
+        // destructure is checked against.
+        let bind_ty = annotation.unwrap_or_else(|| value_ty.clone());
+        match &pattern.kind {
+            PatternKind::Binder(local) => {
+                self.results.locals.insert(*local, bind_ty);
+            }
+            // `let _ = e;` binds nothing and is trivially irrefutable.
+            PatternKind::Wildcard => {}
+            // `let x: T = e;` — the annotated simple-binder form. The `: T` parses
+            // as a `TypeAssert` wrapping the identifier, so it *is* the annotation
+            // (already lifted into `bind_ty` via `LetStmt::ty`), not a runtime type
+            // test: it is irrefutable, and the inner binder takes the asserted
+            // type. A binder-less `TypeAssert` (a non-identifier inner, not
+            // representable further in this HIR) binds nothing.
+            PatternKind::TypeAssert { binder } => {
+                if let Some(local) = binder {
+                    self.results.locals.insert(*local, bind_ty);
+                }
+            }
+            // A destructure — records irrefutability (E0731) and flows binder
+            // types from the value's type.
+            _ => crate::let_pattern::check_let_pattern(self, pattern, &bind_ty),
         }
         value_ty
     }

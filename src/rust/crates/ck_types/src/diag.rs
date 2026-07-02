@@ -735,3 +735,28 @@ pub fn e0730(param_name: &str, primary: Span) -> Diagnostic {
         primary,
     )
 }
+
+/// **E0731** — a **refutable `let` pattern**. Destructuring is a language
+/// primitive shared with `match`, but a `let <pattern> = <value>` binds
+/// unconditionally, so its pattern must be **irrefutable** — it must match every
+/// value of the initializer's type (the single-arm-exhaustiveness equivalence:
+/// `[pattern]` alone is total over the value's type). A pattern that could fail
+/// to match — a multi-variant `data`-union pattern (`let Maybe::Some(v) = m`
+/// when `Maybe` also has `None`), or a fixed-arity list pattern whose length is
+/// not the value's size bound (`let [a, b] = xs` over `List<T, 3>`) — is this
+/// hard error (no warnings; a refutable bind belongs in a `match`). The message
+/// names *why* the pattern is refutable (`reason`) so the fix — a `match`, or a
+/// correct arity — is manifest. Single span on the offending pattern.
+#[must_use]
+pub fn e0731(value_ty: &Ty, reason: &str, primary: Span, interner: &Interner) -> Diagnostic {
+    Diagnostic::error(
+        "E0731",
+        format!(
+            "refutable pattern in `let`: {reason}. A `let` binding must be \
+             irrefutable — it matches every value of type `{ty}`; use a `match` \
+             to handle the cases this pattern can miss",
+            ty = render_ty(value_ty, interner),
+        ),
+        primary,
+    )
+}

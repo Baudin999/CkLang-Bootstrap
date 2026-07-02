@@ -495,6 +495,23 @@ Per-slice readiness:
    `tests/corpus/match_int` (int-literal arms + `_`, exit 42), both freestanding.
    Out of frame → **R2c:** `when` guards, payload destructuring, variant/list/
    type-assert/String-literal patterns (each stays a real `Unsupported`).
+   ✅ **R2c-fe landed 2026-07-02 (destructuring is a language primitive —
+   front-end half).** The HIR `StmtKind::Let` now carries the full `Pattern` (the
+   same one `match` arms and params bind, lowered through the shared
+   `lower_pattern`), not a single extracted `LocalId`. A destructuring `let`
+   type-checks: record + list destructures bind their sub-locals' types from the
+   value's type (`let Point { x, y } = p` ⇒ `x, y: Int`; `let [a, ..rest] = xs`
+   over `List<Int, 8>` ⇒ `a: Int`, `rest: List<Int, 7>`), reusing the TY7
+   match-binder machinery. A `let` pattern must be **irrefutable** (`[pattern]`
+   alone exhaustive over the value's type); a refutable `let` — a multi-variant
+   `data`-union pattern or a wrong-arity fixed list pattern — is the new hard
+   error **E0731** (no warnings; belongs in a `match`). Codegen half = **R2c-cg**:
+   a destructuring `let` type-checks but does **not run yet** — the `ck_lower`
+   adaptor extracts only the simple-binder case, so a compound pattern lowers to a
+   `None` Floor-IR binder that codegen rejects as `Unsupported` at run time (R2a's
+   simple-`let` runtime is preserved exactly). Crate: `ck_types/src/let_pattern.rs`
+   (+ `check_block.rs`, `match_check::single_arm_covers_all`); goldens under
+   `tests/types/let_destructure_*` and `let_refutable_*`.
 4. **FS5-Arena** (needs R2a+R2b **and** `with` + generics + `Panic` — each plausibly
    its own sub-slice; confront the budget explicitly).
 5. **FS6** (add `openat`; needs FS5-Arena + payload variants + a Buffer/StringBuf port).

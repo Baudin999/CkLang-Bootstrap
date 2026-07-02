@@ -18,8 +18,8 @@
 //! span; lowering looks each up and hangs it on the `Ref` node.
 
 use ck_hir::{
-    Body, BodyBuilder, ExprId, ExprKind, FieldInit, Interner, Lit, LocalId, Resolution, Stmt,
-    StmtKind,
+    Body, BodyBuilder, ExprId, ExprKind, FieldInit, Interner, Lit, LocalId, Pattern, PatternKind,
+    Resolution, Stmt, StmtKind,
 };
 use ck_span::Span;
 use ck_syntax::{
@@ -322,15 +322,28 @@ impl Lowering<'_> {
         self.builder.alloc(ExprKind::Block { stmts, tail }, span)
     }
 
+    /// Lower a `let <pattern> = <value>;`. Destructuring is a **language
+    /// primitive**: the binder is the full [`Pattern`] a match arm binds (lowered
+    /// through the shared [`Self::lower_pattern`]), not a single extracted
+    /// [`LocalId`] — so `let x = e`, `let Point { x, y } = p`, and
+    /// `let [a, ..rest] = xs` all carry their shape into the HIR. A missing
+    /// pattern (parser recovery) falls back to a spanned placeholder so the tree
+    /// stays total; the type stage checks irrefutability (E0731).
     fn lower_let(&mut self, node: &SyntaxNode) -> Stmt {
         let let_stmt = LetStmt::from_node(node);
         let value = match let_stmt.and_then(|l| l.value()) {
             Some(v) => self.lower_expr(v),
             None => self.builder.alloc(ExprKind::Unsupported, node.span),
         };
-        let binder = let_stmt.and_then(|l| self.let_binder(l));
+        let pattern = match let_stmt.and_then(|l| l.pattern()) {
+            Some(p) => self.lower_pattern(p),
+            None => Pattern {
+                kind: PatternKind::Other,
+                span: node.span,
+            },
+        };
         Stmt {
-            kind: StmtKind::Let { binder, value },
+            kind: StmtKind::Let { pattern, value },
             span: node.span,
         }
     }
@@ -370,18 +383,6 @@ impl Lowering<'_> {
             }
             _ => None,
         }
-    }
-
-    /// The [`LocalId`] a `let`'s simple identifier pattern binds, found by
-    /// matching the binder's name span against the body's locals (N3 allocated
-    /// them in source order). A compound pattern is not lowered this slice and
-    /// yields `None`.
-    fn let_binder(&self, let_stmt: LetStmt<'_>) -> Option<LocalId> {
-        let pat = let_stmt.pattern()?;
-        let Pat::Ident(ident) = classify_pat(pat) else {
-            return None;
-        };
-        self.binder_for_span(ident.name()?.span)
     }
 
     /// The [`LocalId`] the resolver allocated for a binder whose name token is
@@ -502,10 +503,15 @@ mod tests {
         let body = lower_first_fn("mod M\nfn f() -> Int { let x = 1; x }\n");
         let (stmts, tail) = root_block(&body);
         assert_eq!(stmts.len(), 1);
-        let StmtKind::Let { binder, value } = stmts[0].kind else {
+        let StmtKind::Let { pattern, value } = &stmts[0].kind else {
             panic!("expected a let, got {:?}", stmts[0].kind);
         };
-        assert_eq!(binder, Some(LocalId(0)), "let binds the first local");
+        let value = *value;
+        assert_eq!(
+            pattern.kind,
+            PatternKind::Binder(LocalId(0)),
+            "let binds the first local through the shared pattern primitive",
+        );
         assert_eq!(body.expr(value).kind, ExprKind::Lit(Lit::Int));
         let tail = tail.expect("a trailing expression");
         assert_eq!(

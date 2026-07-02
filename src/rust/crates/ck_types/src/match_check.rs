@@ -289,6 +289,26 @@ pub(crate) fn process_pattern(
     }
 }
 
+/// Whether `pat` **alone** exhaustively covers `scrutinee` — the single-arm
+/// exhaustiveness equivalence a `let` binding relies on for irrefutability
+/// (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`). A `let`
+/// pattern is irrefutable iff a one-arm `match scrutinee { pat -> … }` would be
+/// exhaustive over the scrutinee's closed tag set: a residual (`_` / bare
+/// binder) covers everything; a record / single-case-variant pattern covers the
+/// sole tag; a multi-variant `data`-union pattern covers only some tags, so it
+/// does **not**. Runs the shared [`process_pattern`], so a variant pattern's
+/// positional payload binders (and a type-assert binder) are seeded as a
+/// side effect — the same binding a match arm gets. The list path is separate
+/// (list irrefutability is structural, decided in [`crate::let_pattern`]).
+pub(crate) fn single_arm_covers_all(cx: &mut Walker<'_>, pat: &Pattern, scrutinee: &Ty) -> bool {
+    let tags = ClosedTags::of(scrutinee, cx);
+    match process_pattern(cx, pat, scrutinee, &tags) {
+        Cover::All => true,
+        Cover::Tags(ts) => tags.fully_covered(&ts),
+        Cover::None => false,
+    }
+}
+
 /// The leaves of `ty` (its union members, or itself) that are scrutinee tags.
 fn tag_leaves(ty: &Ty, tags: &ClosedTags) -> Vec<Ty> {
     let Some(all) = &tags.0 else {

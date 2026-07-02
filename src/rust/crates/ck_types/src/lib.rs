@@ -45,6 +45,7 @@ mod field_defaults;
 mod fields;
 mod generic_call;
 mod instantiate;
+mod let_pattern;
 mod match_check;
 mod match_list;
 mod method_call;

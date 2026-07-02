@@ -1,0 +1,20 @@
+# page: /src/LetDestructureRecordBinds.ck
+
+mod LetDestructureRecordBinds
+
+record Name { text: String }
+
+record Person { first: Name, last: Name }
+
+fn describe(p: Person) -> Int {
+  let Person { first, last } = p;
+  first.bogus
+}
+
+# trap
+
+E0718: 9, 3
+
+# expected: diagnostics
+
+error[E0718]: no field `bogus` on type `Name` [file=/src/LetDestructureRecordBinds.ck bytes=172..183]

@@ -362,12 +362,19 @@ pub struct Stmt {
 /// The shape of a block statement.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum StmtKind {
-    /// `let <binder> = <value>;`. `binder` is the resolved [`LocalId`] of a
-    /// simple identifier pattern, or `None` for a compound pattern not yet
-    /// lowered. The bound local's type derives from `value`.
+    /// `let <pattern> = <value>;`. Destructuring is a **language primitive**, not
+    /// a match-only feature: the `pattern` here is the same [`Pattern`] type match
+    /// arms and (eventually) function parameters bind, so `let x = e`,
+    /// `let Point { x, y } = p`, and `let [a, ..rest] = xs` are one uniform rule.
+    /// A `let` pattern must be **irrefutable** (the type stage's single-arm
+    /// exhaustiveness check, E0731); each binder's type flows from `value`'s type
+    /// (a field pattern from the field's declared type, a list element from the
+    /// element type). Runtime destructure-to-locals is R2c-cg — a simple
+    /// [`PatternKind::Binder`] runs today, a compound pattern type-checks but
+    /// lowers to a `None` Floor-IR binder until then.
     Let {
-        /// The bound local, if the pattern is a simple identifier.
-        binder: Option<LocalId>,
+        /// The bound pattern (a simple identifier, `_`, or a destructure).
+        pattern: Pattern,
         /// The initializer expression.
         value: ExprId,
     },

@@ -228,8 +228,18 @@ impl Lowering<'_> {
     /// lowers to a spanned [`StmtKind::Unsupported`].
     fn lower_stmt(&mut self, stmt: &hir::Stmt) -> Stmt {
         let kind = match &stmt.kind {
-            hir::StmtKind::Let { binder, value } => StmtKind::Let {
-                binder: *binder,
+            // Destructuring is a front-end primitive (R2c-fe): the HIR `Let`
+            // carries the full [`hir::Pattern`], but runtime destructure-to-locals
+            // is R2c-cg. Until then this adaptor extracts only the simple-binder
+            // case — a bare `let x = e` keeps its `LocalId`; a `_` wildcard or any
+            // destructure lowers to a `None` binder, which codegen rejects as
+            // `Unsupported` at run time (honest: the pattern type-checks now but
+            // does not run yet).
+            hir::StmtKind::Let { pattern, value } => StmtKind::Let {
+                binder: match pattern.kind {
+                    hir::PatternKind::Binder(local) => Some(local),
+                    _ => None,
+                },
                 value: self.lower_expr(*value),
             },
             hir::StmtKind::Expr(e) => StmtKind::Expr(self.lower_expr(*e)),
