@@ -431,7 +431,15 @@ const MAX_FILE_LOC: usize = 809;
 /// under-cap files (`lower/facts.rs`, `lower/payload_lower.rs`, the payload
 /// goldens in `tests/lowering_payload.rs`) and `ck_codegen` did not change at
 /// all (a tagged record is a composition of the existing LC3 primitives).
-const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 585), ("ck_lower", 549)];
+/// LC6 monomorphization (2026-07-02): both held (the stamping landed in the
+/// driver, the callee retarget in under-cap pass files).
+/// LC7 indirect-call ABI (2026-07-02): `ck_lower` ratcheted DOWN 549 → 539 —
+/// adding the `FuncAddr`/`CallIndirect`/`IndirectSig` tier pushed
+/// `floor_ir.rs` over, so its statement tier split to `floor_ir/stmt.rs`
+/// (mirroring `floor_ir/builder.rs`) and the crate's worst file is now
+/// `lower.rs`. `ck_codegen` held (the mechanical emit landed in the new
+/// under-cap `indirect.rs`; worst stays `mock_state.rs`).
+const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 585), ("ck_lower", 539)];
 
 /// Cap on per-function line count (signature line through closing `}`,
 /// inclusive). Tighten when refactors lower the worst-case function.
@@ -453,6 +461,9 @@ const MAX_FN_LOC: usize = 80;
 /// LC5 (2026-07-02): both held — `lower_expr`'s new variant arms were
 /// extracted to `payload_lower::{lower_ref_expr,lower_call_expr}` so it stays
 /// exactly at 71; `ck_codegen` untouched.
+/// LC6/LC7 (2026-07-02): both held — the LC6 stamping lives in the driver
+/// (`resolve_fn_main` / `collect_user_fns` split under the global cap there),
+/// and the LC7 emit arms (`indirect.rs`) all land well below the caps.
 const CRATE_FN_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 72), ("ck_lower", 71)];
 
 /// The file-LoC cap for `crate_name`: its [`CRATE_FILE_LOC_CAPS`] row, else the

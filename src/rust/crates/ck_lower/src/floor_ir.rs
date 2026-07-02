@@ -41,6 +41,15 @@
 //! field's offset; a `with`-update copies the source frame word-for-word then
 //! `Store`s the overridden fields — no new primitive.
 //!
+//! Since LC7 the vocabulary also carries the **indirect-call tier** —
+//! [`ExprKind::FuncAddr`] (materialize a function pointer) and
+//! [`ExprKind::CallIndirect`] (call through one, under an [`IndirectSig`]
+//! declared signature), plus the two-word closure value repr
+//! ([`crate::layout::ValueRepr::Closure`], the `(fn_ptr, env_ptr)` pair). No
+//! pass-side producer yet: LC8's closure conversion is the first, and
+//! `Supervisor.ck`'s call-compiled-behavior (`FS7a`) consumes the same
+//! primitive; the LC7 gate constructs the shape synthetically.
+//!
 //! Since LC4 the **list / String-`+` tier desugars in the pass too**: a list
 //! literal is an [`ExprKind::Alloc`] (the arena leaf call) plus strided
 //! [`ExprKind::Store`]s, an index-read an [`ExprKind::Offset`] +
@@ -73,12 +82,15 @@ use ck_span::Span;
 use ck_types::Ty;
 
 pub use ck_hir::{BinOp, Resolution, UnOp};
-use ck_hir::{LocalId, Symbol};
+use ck_hir::{FnId, LocalId, Symbol};
 
 use crate::layout::ValueRepr;
 
 mod builder;
 pub use builder::BodyBuilder;
+
+mod stmt;
+pub use stmt::{LetBinding, Stmt, StmtKind};
 
 /// A node in one Floor IR body's expression arena. Scoped to that [`Body`];
 /// never compared across bodies. Distinct from [`ck_hir::ExprId`] — the two
@@ -259,6 +271,31 @@ pub enum ExprKind {
         /// The byte-length word.
         len: ExprId,
     },
+    /// Materialize a **function pointer** (LC7) — one pointer word naming an
+    /// emitted function. Codegen maps it 1:1 to Cranelift `func_addr` against
+    /// the callee's declared `FuncId`; the referenced fn must be one of the
+    /// emitted user fns (a hoisted closure body under LC8, the compiled
+    /// behavior a `Supervisor.ck` dispatches under `FS7a`).
+    FuncAddr {
+        /// The function whose address is taken.
+        func: FnId,
+    },
+    /// Call through a **function pointer** (LC7) — Cranelift `call_indirect`
+    /// against the [`IndirectSig`]-declared signature. The indirect-call ABI
+    /// under the two-word closure value `(fn_ptr, env_ptr)`
+    /// ([`crate::layout::ValueRepr::Closure`]): a converted lambda call (LC8)
+    /// is `CallIndirect(fn_ptr, [env_ptr, …args])`, and `Supervisor.ck`'s
+    /// call-compiled-behavior (`FS7a`) consumes exactly this primitive. No
+    /// producer in the pass yet — LC8's closure conversion is the first; the
+    /// LC7 gate constructs the shape synthetically at the driver level.
+    CallIndirect {
+        /// The function-pointer word being called through.
+        fn_ptr: ExprId,
+        /// The declared signature the call is made under.
+        sig: IndirectSig,
+        /// The argument expressions, in order.
+        args: Vec<ExprId>,
+    },
     /// A record-construction literal `R { f: e, … }`, fields in source order
     /// (P2.2). Since LC3 every record-like position desugars to
     /// [`FrameAlloc`](ExprKind::FrameAlloc) + [`Store`](ExprKind::Store)s, and
@@ -332,6 +369,21 @@ pub enum ListMethod {
     Clear,
 }
 
+/// The **declared signature** of an [`ExprKind::CallIndirect`] (LC7): the
+/// callee's parameter and return word shapes in the [`ValueRepr`] value law,
+/// fixed at the call site (a pointer carries no signature at runtime — the
+/// declaration IS the contract, exactly Cranelift's `call_indirect` shape).
+/// Codegen maps each repr to its Cranelift type list mechanically; nothing is
+/// re-derived. `ret: None` is a `Unit` callee (no return value).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct IndirectSig {
+    /// The parameter word shapes, in order (a multi-word repr — a `String`
+    /// pair, a closure pair — occupies its word count in the flat ABI list).
+    pub params: Vec<ValueRepr>,
+    /// The return word shape, or `None` for a `Unit` callee.
+    pub ret: Option<ValueRepr>,
+}
+
 /// One `name: value` field initializer inside an [`ExprKind::Record`] literal —
 /// the interned field name and its value expression's [`ExprId`].
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -340,69 +392,6 @@ pub struct FieldInit {
     pub name: Symbol,
     /// The field's value expression.
     pub value: ExprId,
-}
-
-/// One straight-line statement inside a [`BlockData`]. Statements are not
-/// arena-indexed — only expressions carry an [`ExprId`]; a statement refers to
-/// its expressions by id.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Stmt {
-    pub kind: StmtKind,
-    pub span: Span,
-}
-
-/// The shape of a Floor IR block statement. Control flow never appears here —
-/// it lives in the block [`Terminator`]s; a HIR statement outside the frame
-/// (the raise-handling `catch`, an explicit `return` — non-local control, LC10)
-/// lowers to [`StmtKind::Unsupported`].
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum StmtKind {
-    /// `let <pattern> = <value>;` — bind the initializer's value word(s) into
-    /// local slot(s) (R2a simple / R2c destructure). Also the pass's synthetic
-    /// binds: a match scrutinee is evaluated once into a synthetic local here.
-    Let {
-        /// How the initializer's value binds.
-        binding: LetBinding,
-        /// The initializer expression.
-        value: ExprId,
-    },
-    /// `<expr>;` — an expression evaluated for effect; its value is discarded.
-    Expr(ExprId),
-    /// A HIR statement form not yet lowered (the raise-handling `catch`, an
-    /// explicit `return` — LC10 non-local control). Still spanned; codegen
-    /// rejects it honestly.
-    Unsupported,
-}
-
-/// How a [`StmtKind::Let`] binds its initializer's value — the codegen-facing
-/// reduction of the front-end's irrefutable [`ck_hir::Pattern`] (R2c). Only the
-/// shapes codegen runs are distinguished; a pattern outside this set lowers to
-/// [`Simple`](LetBinding::Simple)`(None)`, which codegen rejects rather than
-/// silently mis-binding. A record destructure no longer appears here: since
-/// LC3 the pass desugars it into per-field [`ExprKind::Load`] binds.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum LetBinding {
-    /// A simple identifier `let x = e` binds the local; a `_` wildcard (or any
-    /// not-yet-lowered pattern) is `None` — codegen rejects it.
-    Simple(Option<LocalId>),
-    /// The pure `[..rest]` whole-list bind `let [..rest] = xs` — the one
-    /// irrefutable list pattern (E0731). Since LC4 a list-*literal*
-    /// initializer desugars in the pass (`rest` Simple-binds the buffer
-    /// word), so this shape survives only for a non-literal initializer,
-    /// which codegen rejects honestly (a list-valued local/param is deferred
-    /// with the full list-value slice — unchanged behavior).
-    RestList(LocalId),
-    /// Destructure a two-word `String` value into its component words (LC4):
-    /// `ptr` binds word 0, `len` binds word 1 — the pass's spelling of what
-    /// codegen's local-slot map always was (a `String` local *is* two
-    /// Cranelift values). The concat desugaring splits its operands this way
-    /// so the length arithmetic and the copy loops read plain scalars.
-    StrPair {
-        /// Binds the content-pointer word.
-        ptr: LocalId,
-        /// Binds the byte-length word.
-        len: LocalId,
-    },
 }
 
 /// One basic block: its parameters (synthetic locals codegen binds the

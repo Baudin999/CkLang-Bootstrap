@@ -54,6 +54,12 @@ pub enum ValueRepr {
     /// plans no record field or list element from a byte value; it exists
     /// only on the copy loop's `Load`/`Store` nodes.
     Byte,
+    /// A **closure value** (LC7) — the two-word `(fn_ptr, env_ptr)` pair, two
+    /// pointer words. The value repr LC8's closure conversion stores a
+    /// converted lambda as (and `Supervisor.ck`'s compiled-behavior handle
+    /// rides under `FS7a`); its `fn_ptr` half feeds
+    /// [`ExprKind::CallIndirect`](crate::floor_ir::ExprKind::CallIndirect).
+    Closure,
 }
 
 impl ValueRepr {
@@ -62,7 +68,7 @@ impl ValueRepr {
     pub const fn word_count(self) -> u32 {
         match self {
             Self::Int | Self::Variant | Self::ListPtr | Self::Byte => 1,
-            Self::Str => 2,
+            Self::Str | Self::Closure => 2,
         }
     }
 

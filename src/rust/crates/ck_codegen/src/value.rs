@@ -50,7 +50,9 @@ const FIELD_ALIGN_SHIFT: u8 = 3;
 pub(super) fn repr_types(repr: ValueRepr, pointer: Type) -> Vec<Type> {
     match repr {
         ValueRepr::Int | ValueRepr::Variant => vec![types::I64],
-        ValueRepr::Str => vec![pointer, pointer],
+        // Two pointer words: a `String`'s `(ptr, len)` pair, and (LC7) the
+        // closure value's `(fn_ptr, env_ptr)` pair.
+        ValueRepr::Str | ValueRepr::Closure => vec![pointer, pointer],
         ValueRepr::ListPtr => vec![pointer],
         // The pass-emitted byte-copy loop's load granularity (LC4).
         ValueRepr::Byte => vec![types::I8],
@@ -169,6 +171,13 @@ pub(super) fn emit_scalar_value(
         // regions / region-list elements) — one word required.
         ExprKind::Load { .. } | ExprKind::FieldAccess { .. } | ExprKind::Index { .. } => {
             emit_single_read(fb, module, inputs, locals, id)
+        }
+        // The indirect-call tier (LC7) — mechanical (`super::indirect`): a
+        // function pointer is one word; an indirect call in value position
+        // yields its declared single result word.
+        ExprKind::FuncAddr { .. } => super::indirect::emit_func_addr(fb, module, inputs, id),
+        ExprKind::CallIndirect { .. } => {
+            super::indirect::emit_call_indirect_value(fb, module, inputs, locals, id)
         }
         _ => Err(CodegenError::Unsupported(node.span)),
     }

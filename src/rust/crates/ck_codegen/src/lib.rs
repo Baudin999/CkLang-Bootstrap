@@ -49,6 +49,7 @@ mod binding;
 mod call;
 mod entry;
 mod freestanding;
+mod indirect;
 mod leaf;
 mod list;
 mod mock_layout;
@@ -407,6 +408,11 @@ pub(crate) fn emit_effect(
         // A memory-primitive store (LC3): a desugared record field init /
         // `with`-override, mechanical (offset computed by the pass).
         ExprKind::Store { .. } => value::emit_store(fb, module, inputs, locals, id),
+        // An indirect call evaluated for effect (LC7): the declared result
+        // word(s), if any, are discarded — the FS7a behavior-call shape.
+        ExprKind::CallIndirect { .. } => {
+            indirect::emit_call_indirect_effect(fb, module, inputs, locals, id)
+        }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
 }
