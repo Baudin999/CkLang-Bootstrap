@@ -1,10 +1,12 @@
-//! Gating goldens for the **`FS7a` supervisor special forms**
-//! (`supervisor_lower`): an armed [`SupervisorFacts`] desugars the three
+//! Gating goldens for the **`FS7a`/`FS7b` supervisor special forms**
+//! (`supervisor_lower`): an armed [`SupervisorFacts`] desugars the four
 //! `Supervisor` intrinsic calls at the call site — `dispatch(behavior)` into
 //! LC7's `CallIndirect` (plus the LC10 post-call raise check),
 //! `adopt(region)` / `evict()` into a `Store` on the current-arena cell
-//! ([`ExprKind::ArenaSlot`]) — while the inert default leaves every call an
-//! ordinary `Call` (the pre-slice honest shape codegen then rejects).
+//! ([`ExprKind::ArenaSlot`]), `raise_word(offset)` into a `Load` of one
+//! raise-cell word ([`ExprKind::RaiseSlot`], `FS7b`) — while the inert
+//! default leaves every call an ordinary `Call` (the pre-slice honest shape
+//! codegen then rejects).
 
 use ck_hir::{Body, BodyBuilder, ExprKind as HirExprKind, FnId, ItemRef, LocalId, Resolution};
 use ck_span::{BytePos, FileId, Span};
@@ -24,6 +26,12 @@ fn span(start: u32, end: u32) -> Span {
 const DISPATCH: FnId = FnId(10);
 const ADOPT: FnId = FnId(11);
 const EVICT: FnId = FnId(12);
+const RAISE_WORD: FnId = FnId(13);
+
+/// The armed table under test — the four wired special-form ids.
+fn armed() -> SupervisorFacts {
+    SupervisorFacts::armed(DISPATCH, ADOPT, EVICT, RAISE_WORD)
+}
 
 /// `{ dispatch(behavior); }` — a call to the dispatch form with the behavior
 /// handle in `LocalId(0)` (the `run` parameter).
@@ -58,10 +66,22 @@ fn dispatch_call_hir() -> Body {
 }
 
 fn lower(hir: &Body, facts: SupervisorFacts) -> ck_lower::floor_ir::Body {
+    lower_src(hir, facts, "{ dispatch(behavior); }")
+}
+
+fn lower_src(hir: &Body, facts: SupervisorFacts, src: &str) -> ck_lower::floor_ir::Body {
+    try_lower_src(hir, facts, src).expect("lowers")
+}
+
+fn try_lower_src(
+    hir: &Body,
+    facts: SupervisorFacts,
+    src: &str,
+) -> Result<ck_lower::floor_ir::Body, ck_lower::LowerError> {
     lower_body_full(
         hir,
         &TypeckResults::default(),
-        "{ dispatch(behavior); }",
+        src,
         ListMethods::default(),
         &[],
         &VariantFacts::default(),
@@ -70,7 +90,6 @@ fn lower(hir: &Body, facts: SupervisorFacts) -> ck_lower::floor_ir::Body {
         ArenaFacts::default(),
         facts,
     )
-    .expect("lowers")
 }
 
 /// Armed: `dispatch(behavior)` desugars to a `CallIndirect` on the lowered
@@ -79,9 +98,8 @@ fn lower(hir: &Body, facts: SupervisorFacts) -> ck_lower::floor_ir::Body {
 #[test]
 fn armed_dispatch_desugars_to_call_indirect_with_post_call_check() {
     let hir = dispatch_call_hir();
-    let facts = SupervisorFacts::armed(DISPATCH, ADOPT, EVICT);
 
-    let floor = lower(&hir, facts);
+    let floor = lower(&hir, armed());
 
     let indirect = floor
         .iter()
@@ -186,7 +204,7 @@ fn adopt_evict_hir() -> Body {
 fn armed_adopt_and_evict_store_the_arena_cell() {
     let hir = adopt_evict_hir();
 
-    let floor = lower(&hir, SupervisorFacts::armed(DISPATCH, ADOPT, EVICT));
+    let floor = lower(&hir, armed());
 
     let stores: Vec<_> = floor
         .blocks()
@@ -220,5 +238,81 @@ fn armed_adopt_and_evict_store_the_arena_cell() {
             ExprKind::Const(ck_lower::floor_ir::ConstVal::Int(0))
         ),
         "evict stores a zero (clears the cell)"
+    );
+}
+
+/// `{ raise_word(<offset>) }` — the `FS7b` value form: the offset literal's
+/// span points at the digits in `src`, exactly as the real surface lowers.
+fn raise_word_call_hir(arg: HirExprKind, arg_span: Span) -> Body {
+    let mut b = BodyBuilder::new();
+    let callee = b.alloc(
+        HirExprKind::Ref(Resolution::Item(ItemRef::Fn(RAISE_WORD))),
+        span(2, 12),
+    );
+    let arg = b.alloc(arg, arg_span);
+    let call = b.alloc(
+        HirExprKind::Call {
+            callee,
+            args: vec![arg],
+        },
+        span(2, 16),
+    );
+    let block = b.alloc(
+        HirExprKind::Block {
+            stmts: vec![],
+            tail: Some(call),
+        },
+        span(0, 18),
+    );
+    b.finish(block)
+}
+
+/// Armed: `raise_word(40)` desugars to a `Load` of the raise cell
+/// ([`ExprKind::RaiseSlot`]) at the literal offset — a value, no ordinary
+/// `Call`, no store.
+#[test]
+fn armed_raise_word_loads_the_raise_cell_word() {
+    let hir = raise_word_call_hir(HirExprKind::Lit(ck_hir::Lit::Int), span(13, 15));
+
+    let floor = lower_src(&hir, armed(), "{ raise_word(40) }");
+
+    let offset = floor
+        .iter()
+        .find_map(|e| match &e.kind {
+            ExprKind::Load { addr, offset, .. }
+                if matches!(floor.expr(*addr).kind, ExprKind::RaiseSlot) =>
+            {
+                Some(*offset)
+            }
+            _ => None,
+        })
+        .expect("an armed raise_word lowers to a RaiseSlot load");
+    assert_eq!(offset, 40, "the load reads the literal cell offset");
+    assert!(
+        !floor
+            .iter()
+            .any(|e| matches!(e.kind, ExprKind::Call { .. })),
+        "no ordinary Call survives the desugar"
+    );
+    assert!(
+        floor.iter().all(|e| e.span.start < e.span.end),
+        "projection: every desugared node stays spanned"
+    );
+}
+
+/// A computed (non-literal) offset is an honest shape error — the cell is
+/// never addressed dynamically.
+#[test]
+fn raise_word_rejects_a_non_literal_offset() {
+    let hir = raise_word_call_hir(
+        HirExprKind::Ref(Resolution::Local(LocalId(0))),
+        span(13, 15),
+    );
+
+    let err = try_lower_src(&hir, armed(), "{ raise_word(xx) }")
+        .expect_err("a computed cell offset must not lower");
+    assert!(
+        matches!(err, ck_lower::LowerError::SupervisorShape(_)),
+        "the honest shape error names the supervisor form, got {err:?}"
     );
 }

@@ -292,7 +292,8 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
 ///   (+ the `Sys::openat`/`Sys::write_bytes` leaves) live in the live `stdlib/`
 ///   only (FS6) — the meta-record emit gate.
 /// - `freestanding_actor`: its actor lifecycle runs through `Supervisor.ck`
-///   (+ `Arena.ck`, `Sys.ck`), all of which live in `stdlib/` only (`FS7a`).
+///   (+ `Arena.ck`, `Sys.ck`, and `FS7b`'s `Meta.ck` its lifecycle events
+///   ride), all of which live in `stdlib/` only (`FS7a`/`FS7b`).
 const LIVE_STDLIB_APPS: &[&str] = &[
     "freestanding_write",
     "freestanding_log",
@@ -703,9 +704,9 @@ const RUNTIME_TESTED: &[&str] = &[
     "raise_trap",
     // `raise_crash_run::an_untrapped_raise_crashes_the_actor_and_the_meta_stream_records_why`
     // — the LC10 crash gate (§0 lock: a crash is a VALID outcome provided the
-    // supervisor observes it and the meta stream records why): the behavior's
-    // untrapped raise exits 101 with `ActorCrashed { error, hint, site }` +
-    // `ActorDespawned { Crashed }` on the stream, arena still reclaimed.
+    // supervisor observes it and the meta stream records why): the untrapped
+    // raise exits 101 with `ActorCrashed` + `ActorDespawned { Crashed }`
+    // streamed, arena reclaimed; `FS7b` twin: `freestanding_actor_events_run`.
     "raise_crash",
     // `freestanding_concat_run::fn_main_concats_at_runtime_freestanding_and_exits_zero`
     // — the FS5-Arena headline gate (`stdlib.md` §8, plan.md §3 row 8): the FIRST
@@ -732,7 +733,9 @@ const RUNTIME_TESTED: &[&str] = &[
     // spawn body is hoisted as the compiled behavior and driven by the CkLang
     // `Supervisor::run` (install/adopt the arena → `CallIndirect` the behavior
     // → evict/release via `defer`), freestanding — correct stdout, exit 0,
-    // mmap+munmap compiled in, no `ck_rt` symbols.
+    // mmap+munmap compiled in, no `ck_rt` symbols. `FS7b`'s
+    // `freestanding_actor_events_run.rs` gates the same run's meta substrate —
+    // the `Meta.ck` 5-event stream, shape-diffed against the libc actor's.
     "freestanding_actor",
 ];
 

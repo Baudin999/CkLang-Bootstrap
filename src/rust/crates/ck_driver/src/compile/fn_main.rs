@@ -256,7 +256,7 @@ fn lower_arena_unit<'a>(
 /// cross-module direct calls (`Meta::crashed`) [`lower_cross_module_fns`] then
 /// locates in whatever closure module holds them (a callee found in no module
 /// simply drops, as in the provider fixpoint).
-fn cross_module_callees(
+pub(super) fn cross_module_callees(
     floor: &floor_ir::Body,
     main_user_fns: &[LoweredUserFn<'_>],
     provider_fns: &[LoweredUserFn<'_>],

@@ -15,13 +15,19 @@
 //! (`stdlib_old` — every default path) emits nothing here, so the libc actor
 //! path (and its full meta-event stream) is untouched until FS7b/FS8.
 //!
-//! Honest interim, stated: the freestanding actor emits **NO lifecycle meta
-//! events** (they are `FS7b`'s, over FS6's `Meta.ck`); its crash boundary is the
-//! freestanding `fn main` sink (stderr report + exit 101), not the libc
-//! `ActorCrashed` event pair; and — mirroring the libc actor path — it threads
-//! no LC6 stamps (a generic call in a `spawn` body stays an honest discovery
-//! error) and hoists only a **present** `spawn` body (an actor with no spawn
-//! slot falls back to the libc trivial-behavior path).
+//! `FS7b` closed the meta-substrate half: `Supervisor.ck` itself emits the
+//! 5-event lifecycle + arena events (and the crash pair on the crash path)
+//! through `Meta.ck`, so the freestanding stream is shape-identical to the
+//! libc actor's; the spawn body's / supervisor path's **cross-module direct
+//! callees** (`Supervisor::run` → `Meta::*`) lower through the same
+//! [`super::fn_main::cross_module_callees`] composition `fn main` got in FS6.
+//!
+//! Honest interims, stated: the crash boundary still ALSO reports on stderr +
+//! exit 101 (the freestanding sink — the meta pair now precedes it);
+//! mirroring the libc actor path, this path threads no LC6 stamps (a generic
+//! call in a `spawn` body stays an honest discovery error) and hoists only a
+//! **present** `spawn` body (an actor with no spawn slot falls back to the
+//! libc trivial-behavior path).
 
 use std::collections::HashSet;
 
@@ -37,14 +43,15 @@ use crate::config;
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 
 use super::fn_main::{
-    body_references_fn, collect_mem_types, lower_cross_module_fns, lower_dispatched_providers,
+    body_references_fn, collect_mem_types, cross_module_callees, lower_cross_module_fns,
+    lower_dispatched_providers,
 };
 use super::{
     ClosureAnalysis, CompileError, SeamFacts, analyze_closure, build_variant_tags,
     first_actor_decl, resolve_dispatch, typecheck, user_fn_refs,
 };
 
-/// The located CkLang supervisor unit: the entry-called `run` plus the three
+/// The located CkLang supervisor unit: the entry-called `run` plus the four
 /// pass-desugared special forms ([`ck_lower::SupervisorForm`]).
 #[derive(Clone, Copy, Debug)]
 struct SupervisorWiring {
@@ -56,6 +63,9 @@ struct SupervisorWiring {
     adopt: FnId,
     /// `Supervisor::evict()` — `= intrinsic`, pass-desugared.
     evict: FnId,
+    /// `Supervisor::raise_word(offset)` — `= intrinsic`, pass-desugared
+    /// (`FS7b`: the teardown's raise-cell reads).
+    raise_word: FnId,
 }
 
 /// The pass's `FS7a` fact table for this closure: armed iff the live
@@ -66,7 +76,7 @@ fn supervisor_facts(
     interner: &mut Interner,
 ) -> ck_lower::SupervisorFacts {
     supervisor_wiring(analysis, interner).map_or_else(ck_lower::SupervisorFacts::new, |w| {
-        ck_lower::SupervisorFacts::armed(w.dispatch, w.adopt, w.evict)
+        ck_lower::SupervisorFacts::armed(w.dispatch, w.adopt, w.evict, w.raise_word)
     })
 }
 
@@ -86,10 +96,10 @@ pub(super) fn seam_facts(
     }
 }
 
-/// Locate the closure's `Supervisor` unit, if it declares the `FS7a` surface:
-/// a CkLang-bodied `run` and the three `= intrinsic` special forms (each must
-/// be intrinsic-marked — a real-bodied `dispatch` would be an ordinary fn, not
-/// a special form, and must not silently desugar).
+/// Locate the closure's `Supervisor` unit, if it declares the `FS7a`/`FS7b`
+/// surface: a CkLang-bodied `run` and the four `= intrinsic` special forms
+/// (each must be intrinsic-marked — a real-bodied `dispatch` would be an
+/// ordinary fn, not a special form, and must not silently desugar).
 fn supervisor_wiring(
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
@@ -108,11 +118,13 @@ fn supervisor_wiring(
     let dispatch = lookup(interner, "dispatch").filter(|f| analysis.intrinsics.contains(*f))?;
     let adopt = lookup(interner, "adopt").filter(|f| analysis.intrinsics.contains(*f))?;
     let evict = lookup(interner, "evict").filter(|f| analysis.intrinsics.contains(*f))?;
+    let raise_word = lookup(interner, "raise_word").filter(|f| analysis.intrinsics.contains(*f))?;
     Some(SupervisorWiring {
         run,
         dispatch,
         adopt,
         evict,
+        raise_word,
     })
 }
 
@@ -139,7 +151,12 @@ pub(super) fn try_emit_app_actor_freestanding(
     };
     let seam = SeamFacts {
         arena: ck_lower::ArenaFacts::armed(arena.alloc),
-        supervisor: ck_lower::SupervisorFacts::armed(sup.dispatch, sup.adopt, sup.evict),
+        supervisor: ck_lower::SupervisorFacts::armed(
+            sup.dispatch,
+            sup.adopt,
+            sup.evict,
+            sup.raise_word,
+        ),
     };
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
     let tables = typecheck::typecheck_app_closure(
@@ -343,16 +360,8 @@ fn lower_reachable_fns<'a>(
         parts.seam,
         &mut mem_types,
     )?;
-    let mut targets: HashSet<FnId> = std::iter::once(sup.run).collect();
-    if std::iter::once(floor)
-        .chain(user_fns.iter().map(|u| &u.body))
-        .chain(provider_fns.iter().map(|u| &u.body))
-        .any(|b| body_references_fn(b, arena.alloc))
-    {
-        targets.insert(arena.alloc);
-    }
     let floor_fns = lower_cross_module_fns(
-        targets,
+        floor_targets(floor, (&user_fns, &provider_fns), parts, (sup, arena)),
         parts.loaded,
         parts.analysis,
         parts.tables,
@@ -367,6 +376,37 @@ fn lower_reachable_fns<'a>(
         dispatch,
         mem_types,
     })
+}
+
+/// The cross-module target set the actor entry seeds the FS3 fixpoint with:
+/// `Supervisor::run` always, the `FS7b` cross-module direct callees of the
+/// behavior floor / same-module callees / providers (`Meta::crashed(…)` — the
+/// SAME [`cross_module_callees`] composition the `fn main` path got in FS6;
+/// the fixpoint then pulls `Supervisor::run`'s own `Meta::*` emit callees
+/// transitively), and `Arena::alloc` iff anything allocates.
+fn floor_targets(
+    floor: &Body,
+    lowered: (&[LoweredUserFn<'_>], &[LoweredUserFn<'_>]),
+    parts: &EmitParts<'_>,
+    wiring: (SupervisorWiring, super::arena::ArenaWiring),
+) -> HashSet<FnId> {
+    let (user_fns, provider_fns) = lowered;
+    let (sup, arena) = wiring;
+    let mut targets: HashSet<FnId> = std::iter::once(sup.run).collect();
+    targets.extend(cross_module_callees(
+        floor,
+        user_fns,
+        provider_fns,
+        (&parts.analysis.intrinsics, Some(arena)),
+    ));
+    if std::iter::once(floor)
+        .chain(user_fns.iter().map(|u| &u.body))
+        .chain(provider_fns.iter().map(|u| &u.body))
+        .any(|b| body_references_fn(b, arena.alloc))
+    {
+        targets.insert(arena.alloc);
+    }
+    targets
 }
 
 /// Lower the actor's `spawn` slot body to typed Floor IR with the armed seam

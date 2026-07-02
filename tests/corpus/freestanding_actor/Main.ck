@@ -16,11 +16,14 @@
 // `Log::info` would compose too (StdoutLog is live CkLang since FS3), but the
 // bare leaf keeps this stone about the SUPERVISOR, not about DI.
 //
-// Honest interim (FS7b's half): NO lifecycle meta events are emitted — the
-// freestanding actor path stays silent on the meta substrate until `Meta.ck`
-// (FS6) carries the 5-event lifecycle (FS7b). Gated by
-// `ck_driver/tests/freestanding_actor_run.rs` — prints `actor ran`, exit 0,
-// empty NEEDED, `nm -u` empty, no `ck_rt` symbols, munmap on the run path.
+// Since FS7b the run also emits the full 5-event lifecycle + arena stream
+// (ActorSpawned root/child → ActorDespawned → ArenaHighWater →
+// ArenaReclaimed) through the lowered `Meta.ck` — host-readable,
+// shape-identical to the libc actor's stream. Gated by
+// `ck_driver/tests/freestanding_actor_run.rs` (prints `actor ran`, exit 0,
+// empty NEEDED, `nm -u` empty, no `ck_rt` symbols, munmap on the run path)
+// + `freestanding_actor_events_run.rs` (the stream, field by field, and the
+// libc shape diff).
 
 mod Main
 

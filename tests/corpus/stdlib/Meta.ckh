@@ -1,32 +1,67 @@
 mod Meta
 
 """
-The meta-stream floor — the observability substrate written in CkLang (FS6).
-Canonical spec: stdlib.md §8 (FS6 row) + docs/impl/runtime/03-meta-wire.md (the
-wire format the host `ck_driver::meta` reader decodes).
+The meta-stream floor — the observability substrate written in CkLang
+(FS6 + FS7b). Canonical spec: stdlib.md §8 (FS6/FS7b rows) +
+docs/impl/runtime/03-meta-wire.md (the wire format the host `ck_driver::meta`
+reader decodes).
 
 A CkLang program emits `MetaEvent`s as length-prefixed binary records appended
 to `meta.stream` in the run's work dir. The record framing that `ck_rt`'s Rust
-`wire::frame` produces is now produced by CkLang: `Meta.ck` `openat`s the file,
-frames each record into an `mmap`'d region with `Memory::store` word writes, and
-`Sys::write_bytes` appends it. Bit-compatible with the host reader (`wire.rs`):
-a 4-byte LE body length, an 8-byte LE emit timestamp, then a one-byte variant
-tag and the variant's fields.
+`wire::frame` produces is now produced by CkLang: `Meta.ck` `openat`s the file
+(O_APPEND — per-emit opens compose into one ordered stream, the FS7b fd
+design), frames each record into an `mmap`'d region with `Memory::store` word
+writes, `Sys::write_bytes` appends it, and the region is released.
+Bit-compatible with the host reader (`wire.rs`): a 4-byte LE body length, an
+8-byte LE emit timestamp (0 = unstamped), then a one-byte variant tag and the
+variant's fields.
+
+FS7b adds the 5-event single-actor lifecycle set the libc `ck_rt_run_actor`
+emits — ActorSpawned (root + child), ActorDespawned, ArenaHighWater,
+ArenaReclaimed — plus the crash pair's real-site form (`crashed_at`), so the
+freestanding supervisor's stream is shape-identical to the libc actor's.
 
 BOOTSTRAP API SHAPE (LC5 residue). The public surface is a **per-event emit
-fn** — `crashed`, and its siblings as they land — NOT one `emit(event: MetaEvent)`
-taking the union. The `MetaEvent` union IS the wire format (the tag byte + the
-per-variant field encoding), not the CkLang call signature: passing a mixed-union
-value across a call boundary is the documented LC5 scope-out (`plan.md` row 4), so
-the union ABI is a later (multi-actor) slice. Each event gets its own typed fn
-whose arguments are the variant's fields.
+fn** — NOT one `emit(event: MetaEvent)` taking the union. The `MetaEvent`
+union IS the wire format (the tag byte + the per-variant field encoding), not
+the CkLang call signature: passing a mixed-union value across a call boundary
+is the documented LC5 scope-out (`plan.md` row 4), so the union ABI is a later
+(multi-actor) slice. Each event gets its own typed fn whose arguments are the
+variant's fields. The `kind`/`error`/`hint` strings ship EMPTY (no
+String→region byte copy yet) and every timestamp is `0` (unstamped) — both
+declared residue, never fabricated.
 """
 
-/// <summary>Append an `ActorCrashed` record (wire tag 10) for `actor` to the
-/// meta stream — the crash observation the LC10 sink upgrade rides on. The
-/// bootstrap record carries the actor and a synthetic raise-site span; the
-/// `error` / `hint` strings are emitted empty (their runtime byte copy is the
-/// FS6 residue — it needs a String→region copy the surface cannot yet spell),
-/// and the emit timestamp is `0` (unstamped — the host reader treats `0` as "no
-/// clock", never a fabricated time).</summary>
+/// <summary>Append the root supervisor's `ActorSpawned` record (wire tag 0):
+/// actor 0, kind `""` (residue), no parent — the first event of every actor
+/// run, mirroring the libc floor's `RootSupervisor` spawn.</summary>
+fn spawned_root() -> Unit
+
+/// <summary>Append a child `ActorSpawned` record (wire tag 0): `actor_id`,
+/// kind `""` (residue), parented to `parent_id`.</summary>
+fn spawned(actor_id: Int, parent_id: Int) -> Unit
+
+/// <summary>Append an `ActorDespawned` record (wire tag 1) with the wire
+/// `reason` code — `0` Normal, `2` Crashed (ck_rt::wire's REASON_*
+/// discriminants).</summary>
+fn despawned(actor_id: Int, reason: Int) -> Unit
+
+/// <summary>Append an `ArenaHighWater` record (wire tag 8): the actor's
+/// measured peak arena footprint in `bytes` — read from the real region
+/// header, never a hardcoded value.</summary>
+fn arena_high_water(actor_id: Int, bytes: Int) -> Unit
+
+/// <summary>Append an `ArenaReclaimed` record (wire tag 9): the actor's whole
+/// arena went back to the OS — the no-leak-across-a-spawn/death-cycle
+/// observation.</summary>
+fn arena_reclaimed(actor_id: Int) -> Unit
+
+/// <summary>Append an `ActorCrashed` record (wire tag 10) with the FS6
+/// bootstrap's synthetic site `{file 0, start 1, end 2}`; `error`/`hint`
+/// empty (residue), timestamp `0` (unstamped).</summary>
 fn crashed(actor_id: Int) -> Unit
+
+/// <summary>Append an `ActorCrashed` record (wire tag 10) carrying a REAL
+/// raise-site span — the supervisor teardown passes the raise cell's
+/// file/start/end words. `error`/`hint` empty (residue).</summary>
+fn crashed_at(actor_id: Int, site_file: Int, site_start: Int, site_end: Int) -> Unit

@@ -27,8 +27,10 @@
 //!   libc / `ck_rt` symbols (`ck_rt_run_actor` is OFF this path), the
 //!   current-arena cell present, low KB.
 //!
-//! The freestanding actor emits NO lifecycle meta events yet — that is `FS7b`'s
-//! half (over FS6's `Meta.ck`), stated honestly in `Supervisor.ck`.
+//! Since `FS7b` the run ALSO emits the full 5-event lifecycle + arena stream
+//! through the lowered `Meta.ck` — gated field-by-field (and shape-diffed
+//! against the libc actor) by the sibling `freestanding_actor_events_run.rs`;
+//! this file keeps gating the program-substrate half.
 //!
 //! Docker + host binutils (`readelf`, `nm`, `objdump`) are hard requirements,
 //! so this is not `#[ignore]`d; a process-unique work dir plus a `Drop` guard
@@ -134,13 +136,14 @@ fn actor_spawn_runs_freestanding_via_the_cklang_supervisor() {
 /// The crash exit code (`ck_codegen::raise::CRASH_EXIT`).
 const CRASH_EXIT: i32 = 101;
 
-/// The `FS7a` crash interim, pinned: an actor whose behavior raises with no
-/// `trap`, run freestanding through `Supervisor.ck`, crashes at the entry
-/// boundary — stderr carries `<error>: <hint>`, exit 101, empty stdout — and
-/// emits NO meta events (the `ActorCrashed` stream is the LIBC path's until
-/// `FS7b`, gated by `raise_crash_run.rs` against `stdlib_old`). `run()`'s
-/// `defer`s (evict + release) run on this path too — the propagation walk
-/// executes them before the dummy return reaches the boundary.
+/// The freestanding crash boundary, pinned: an actor whose behavior raises
+/// with no `trap`, run freestanding through `Supervisor.ck`, crashes at the
+/// entry boundary — stderr carries `<error>: <hint>`, exit 101, empty stdout.
+/// `run()`'s `defer`red teardown runs on this path too — the propagation walk
+/// executes it before the dummy return reaches the boundary — and since
+/// `FS7b` that teardown ALSO emits the crash event stream, gated by the
+/// sibling `freestanding_actor_events_run.rs` (the libc twin stays gated by
+/// `raise_crash_run.rs` against `stdlib_old`).
 #[test]
 fn actor_crash_reports_on_stderr_and_exits_101_freestanding() {
     let name = unique_name("ck-freestanding-actor-crash");

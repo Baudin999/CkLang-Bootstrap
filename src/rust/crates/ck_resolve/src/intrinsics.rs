@@ -56,12 +56,15 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
             // Time — the wall-clock native leaf (no `.ck` source yet; registered
             // ahead of it so the op name is reserved as a floor leaf).
             | ("Time", "now")
-            // Supervisor.ck — the `FS7a` special forms the LOWERING PASS desugars
-            // (`ck_lower::lower::supervisor_lower`, the Alloc→`Call(Arena::alloc)`
-            // precedent): `dispatch` → `CallIndirect` on the behavior handle,
-            // `adopt` / `evict` → a store to the current-arena cell. No codegen
-            // target exists — a call surviving to codegen is an honest error.
-            | ("Supervisor", "dispatch" | "adopt" | "evict")
+            // Supervisor.ck — the `FS7a`/`FS7b` special forms the LOWERING PASS
+            // desugars (`ck_lower::lower::supervisor_lower`, the
+            // Alloc→`Call(Arena::alloc)` precedent): `dispatch` → `CallIndirect`
+            // on the behavior handle, `adopt` / `evict` → a store to the
+            // current-arena cell, `raise_word` → a load of one raise-cell word
+            // (the FS7b teardown reads the pending tag + the raise site). No
+            // codegen target exists — a call surviving to codegen is an honest
+            // error.
+            | ("Supervisor", "dispatch" | "adopt" | "evict" | "raise_word")
             // Capability transitions and below-CkLang text/byte primitives.
             | ("Buffer", "freeze")
             | ("StringBuf", "freeze" | "encode_utf8")
