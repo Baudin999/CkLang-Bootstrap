@@ -59,21 +59,6 @@ impl IntrinsicTargets {
     }
 }
 
-/// Map a registered floor intrinsic's `(module, op)` qualified name to the floor
-/// symbol the call lowers to. This is the codegen-side target map the
-/// `ck_resolve::intrinsics` registry's `todo(call-lowering seam)` referred to —
-/// it lives here, not in `.ck` source, so self-hosting can swap the target with
-/// no surface change. `StdoutLog`'s six `Log` operations are all fd-1 writes, so
-/// every one lowers to the floor's `ck_rt_write_stdout` leaf.
-pub(super) fn intrinsic_target(module: &str, op: &str) -> Option<&'static str> {
-    match (module, op) {
-        ("StdoutLog", "trace" | "debug" | "info" | "warn" | "error" | "fatal") => {
-            Some("ck_rt_write_stdout")
-        }
-        _ => None,
-    }
-}
-
 /// How a **syscall leaf**'s CkLang arguments marshal into the `ck_syscall(nr,
 /// a1..a6)` call (`stdlib.md` §3/§6.1). FS2's original shape was pure
 /// pass-through; FS4's `mmap` injects fixed ABI constants around its one `bytes`
@@ -102,7 +87,7 @@ pub(super) enum Marshal {
 
 /// A **syscall leaf**'s per-OS target (`stdlib.md` §2/§3): the Linux x86-64
 /// syscall *number* the intrinsic lowers to, plus how its arguments marshal. This
-/// is the OTHER leaf kind from [`intrinsic_target`]'s `ck_rt` symbols — a syscall
+/// is a **syscall leaf** — a syscall
 /// leaf does not resolve to a linked symbol; codegen marshals its arguments and
 /// emits `call ck_syscall(nr, a1..a6)` to the hand-asm trampoline
 /// (`crt/ck_start.s`), which holds the sole `syscall` instruction.
@@ -150,11 +135,11 @@ pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
 }
 
 /// Whether `(module, op)` names a **machine-op leaf** (`stdlib.md` §2): a floor
-/// intrinsic that lowers to a *single Cranelift IR op*, not a `ck_rt` symbol and
+/// intrinsic that lowers to a *single Cranelift IR op*, not a syscall and
 /// not a syscall. `Memory::handle_at` → `iadd`, `load` → `load`, `store` →
 /// `store`, `size_of<T>` → a compile-time `iconst`. Like [`syscall_spec`] this is
 /// a freestanding leaf (no external symbol), so the link-mode predicate must not
-/// mistake it for a `ck_rt` (libc) leaf.
+/// mistake it for an unlowerable leaf.
 #[must_use]
 pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
     matches!(
@@ -268,9 +253,9 @@ pub struct AssertOps {
     /// The CkLang assert floor's `Assert::soft_check` fn (FS-test), when the
     /// driver armed the freestanding test path: the assert tier still evaluates
     /// the predicate and materializes the text/hint/site, but the observation
-    /// call retargets from the `ck_rt_assert_check` leaf to this emitted user fn
-    /// (the `Alloc` → `Call(Arena::alloc)` precedent). `None` on every libc path
-    /// — those keep the `ck_rt` leaf bit-identically until FS8.
+    /// call targets this emitted user fn
+    /// (the `Alloc` → `Call(Arena::alloc)` precedent). `None` on a run path
+    /// — an unarmed path has no observation sink and fails honestly (FS8).
     pub target: Option<FnId>,
 }
 

@@ -4,8 +4,9 @@
 //! `Assert` is **ambient** (`decisions-assert-model.md`): its ops carry no
 //! effect row and no provider DI, so codegen special-cases the two soft ops by
 //! their built-in [`OpId`]s (threaded down as [`super::AssertOps`]) rather than
-//! routing them through provider dispatch. Both lower to the floor's single soft
-//! primitive `ck_rt_assert_check`, which emits an `AssertEvaluated` observation
+//! routing them through provider dispatch. Both lower to a call of the emitted
+//! CkLang `Assert::soft_check` (the [`super::AssertOps::target`] retarget, the
+//! test floor's observation sink), which emits an `AssertEvaluated` observation
 //! and continues — a failed assert is **non-fatal**.
 //!
 //! - `Assert::check(pred, hint)` — evaluate `pred` to an `i8` `Bool`, pass the
@@ -14,22 +15,21 @@
 //!   the `==` by the operands' **value form** (manifest typing): a **scalar**
 //!   operand (`Int` / bare variant tag — one `i64`) uses `icmp eq`; a **`String`**
 //!   operand (the `(ptr, len)` pair — two words) uses a byte comparison (length
-//!   check + libc `memcmp`, P2.5). The predicate text `"<a> == <b>"` is synthesized
+//!   check + a CFG byte loop, P2.5). The predicate text `"<a> == <b>"` is synthesized
 //!   from source either way. The floor primitive is `check`; `equal` is pure sugar.
 //!
 //! `Assert::guard` (the fatal sibling) is a later slice.
 
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{AbiParam, BlockArg, InstBuilder, Value, types};
+use cranelift_codegen::ir::{BlockArg, InstBuilder, Value, types};
 use cranelift_frontend::FunctionBuilder;
-use cranelift_module::{Linkage, Module};
+use cranelift_module::Module;
 use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
 use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, Resolution};
 
-use super::leaf::emit_memcmp;
 use super::strings::emit_bytes;
 use super::value::{emit_arg, emit_scalar_value};
 use super::{CodegenError, LocalSlots, UnitMainBody};
@@ -58,12 +58,6 @@ pub(super) fn try_emit(
     }
     None
 }
-
-/// The floor's soft-assert leaf (`ck_rt::assert::ck_rt_assert_check`), imported
-/// and resolved against `libck_rt.a` at link time. Its C-ABI is
-/// `void ck_rt_assert_check(u8 passed, const u8 *pred, usize pred_len,
-/// const u8 *hint, usize hint_len, u32 file, u32 start, u32 end)`.
-const ASSERT_CHECK_SYMBOL: &str = "ck_rt_assert_check";
 
 /// Lower `Assert::check(pred, hint)` at call site `site`: evaluate `pred` to an
 /// `i8` `Bool`, materialize the predicate's source text and the hint literal,
@@ -182,7 +176,7 @@ fn emit_eq(
         return Ok(fb.ins().icmp(IntCC::Equal, *l, *r));
     }
     if let ([lptr, llen], [rptr, rlen]) = (lvals.as_slice(), rvals.as_slice()) {
-        return emit_string_eq(fb, module, inputs, (*lptr, *llen), (*rptr, *rlen));
+        return Ok(emit_string_eq(fb, inputs, (*lptr, *llen), (*rptr, *rlen)));
     }
     Err(CodegenError::Unsupported(site))
 }
@@ -190,16 +184,15 @@ fn emit_eq(
 /// Byte-compare two `String` values to an `i8` `Bool` — value `==` is a real byte
 /// comparison (`[[project_type_vs_value_operators]]`). **First compare lengths**:
 /// unequal lengths short-circuit to `false` without touching the bytes; equal
-/// lengths decide on `memcmp(lptr, rptr, len) == 0`. A zero length makes `memcmp`
-/// a no-op that returns equal without reading either pointer (C `memcmp(_, _, 0)`),
-/// so empty strings compare equal for free. `lhs`/`rhs` are `(ptr, len)` pairs.
+/// lengths decide on a CFG byte-compare loop. A zero length yields equal
+/// without reading either pointer, so empty strings compare equal for free.
+/// `lhs`/`rhs` are `(ptr, len)` pairs.
 fn emit_string_eq(
     fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
     lhs: (Value, Value),
     rhs: (Value, Value),
-) -> Result<Value, CodegenError> {
+) -> Value {
     let (lptr, llen) = lhs;
     let (rptr, rlen) = rhs;
     let eq_len = fb.ins().icmp(IntCC::Equal, llen, rlen);
@@ -221,31 +214,26 @@ fn emit_string_eq(
 
     fb.switch_to_block(cmp_block);
     fb.seal_block(cmp_block);
-    // The compare leaf: the freestanding path (armed alloc target, FS-test)
-    // lays a CFG byte loop; the libc path keeps `memcmp` bit-identically.
-    let bytes_eq = if inputs.alloc_target.is_some() {
-        super::leaf::emit_bytes_eq(fb, inputs.pointer, (lptr, rptr, llen))
-    } else {
-        let cmp = emit_memcmp(fb, module, inputs.pointer, (lptr, rptr, llen))?;
-        let zero = fb.ins().iconst(types::I32, 0);
-        fb.ins().icmp(IntCC::Equal, cmp, zero)
-    };
+    // The compare leaf: a CFG byte loop — no libc `memcmp` exists to import
+    // (FS8: one freestanding link mode).
+    let bytes_eq = super::leaf::emit_bytes_eq(fb, inputs.pointer, (lptr, rptr, llen));
     fb.ins().jump(merge_block, &[BlockArg::Value(bytes_eq)]);
 
     fb.switch_to_block(merge_block);
     fb.seal_block(merge_block);
-    Ok(fb.block_params(merge_block)[0])
+    fb.block_params(merge_block)[0]
 }
 
 /// Call the soft-assert observation sink with the evaluated boolean, the
 /// predicate/hint `(ptr, len)` pairs, and the call site's span. `parts` is
 /// `(passed, pred_ptr, pred_len, hint_ptr, hint_len)`.
 ///
-/// Two sinks, chosen by [`super::AssertOps::target`] (FS-test): the **armed**
-/// freestanding test path calls the emitted CkLang `Assert::soft_check` user
-/// fn (`(passed, text, hint, site_file, site_start, site_end)` — the boolean
-/// widened to a word, the span words as `Int`s); every libc path keeps the
-/// imported `ck_rt_assert_check` floor leaf bit-identically until FS8.
+/// The one sink is the emitted CkLang `Assert::soft_check` user fn
+/// ([`super::AssertOps::target`], armed by the driver's test floor —
+/// `(passed, text, hint, site_file, site_start, site_end)`, the boolean
+/// widened to a word, the span words as `Int`s). An `Assert::*` outside the
+/// test floor (an unarmed path — e.g. a run-entry body) has no observation
+/// sink since the `ck_rt_assert_check` leaf died at FS8, and fails honestly.
 fn emit_call(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -280,30 +268,7 @@ fn emit_call(
         );
         return Ok(());
     }
-    let file = fb.ins().iconst(types::I32, i64::from(site.file.0));
-    let start = fb.ins().iconst(types::I32, i64::from(site.start.0));
-    let end = fb.ins().iconst(types::I32, i64::from(site.end.0));
-
-    let mut sig = module.make_signature();
-    sig.params.push(AbiParam::new(types::I8));
-    sig.params.push(AbiParam::new(inputs.pointer));
-    sig.params.push(AbiParam::new(inputs.pointer));
-    sig.params.push(AbiParam::new(inputs.pointer));
-    sig.params.push(AbiParam::new(inputs.pointer));
-    sig.params.push(AbiParam::new(types::I32));
-    sig.params.push(AbiParam::new(types::I32));
-    sig.params.push(AbiParam::new(types::I32));
-    let func_id = module
-        .declare_function(ASSERT_CHECK_SYMBOL, Linkage::Import, &sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let func_ref = module.declare_func_in_func(func_id, fb.func);
-    fb.ins().call(
-        func_ref,
-        &[
-            passed, pred_ptr, pred_len, hint_ptr, hint_len, file, start, end,
-        ],
-    );
-    Ok(())
+    Err(CodegenError::Unsupported(site))
 }
 
 /// The source text of one Floor IR node, recovered from its span — the assert's

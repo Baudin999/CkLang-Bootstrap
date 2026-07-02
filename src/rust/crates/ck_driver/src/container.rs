@@ -151,34 +151,21 @@ fn is_name_in_use(stderr: &str) -> bool {
 /// own `/work/<work_subdir>/`. That is what lets many runs share ONE container
 /// without stepping on each other — distinct binaries, distinct meta streams.
 ///
-/// The exec sets `CK_META_STREAM=/work/<work_subdir>/meta.stream` (slice F4): the
-/// libc floor linked into the binary reads that env var and appends its meta
-/// events to that file, which the host reads back through the same bind-mount
-/// ([`crate::meta`]).
-///
-/// The exec also sets the working directory to `/work/<work_subdir>` (`-w`): a
-/// **freestanding** binary (FS6) has no libc `getenv`, so it cannot read
-/// `CK_META_STREAM`; instead its CkLang `Meta.ck` `openat`s the *relative* path
-/// `meta.stream`, which resolves against this CWD to the same per-run file the
-/// host reads back. The env var still rides for the libc path; the two never
-/// conflict (one binary uses one path).
+/// The exec sets the working directory to `/work/<work_subdir>` (`-w`): a
+/// **freestanding** binary (FS6/FS8 — every binary now) has no libc `getenv`,
+/// so there is no env-var channel; its CkLang `Meta.ck` `openat`s the
+/// *relative* path `meta.stream`, which resolves against this CWD to the same
+/// per-run file the host reads back ([`crate::meta`]). (The pre-FS8 libc floor
+/// read a `CK_META_STREAM` env var instead; that channel died with `ck_rt`.)
 ///
 /// # Errors
 /// [`ContainerError`] if `docker` cannot be spawned. A non-zero *program* exit
 /// is **not** an error — it is the returned code (the program's value).
 pub fn exec(name: &str, work_subdir: &str, bin: &str) -> Result<i32, ContainerError> {
-    let meta_env = format!(
-        "{}=/work/{}/{}",
-        ck_rt::META_STREAM_ENV,
-        work_subdir,
-        crate::meta::META_STREAM_FILE
-    );
     let workdir = format!("/work/{work_subdir}");
     let status = Command::new("docker")
         .args([
             "exec",
-            "-e",
-            &meta_env,
             "-w",
             &workdir,
             name,

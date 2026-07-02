@@ -24,7 +24,7 @@ fn repo_root() -> PathBuf {
 fn project_traps_emit_wellformed_grammar_for_todo() {
     let root = repo_root();
     let dir = root.join("tests").join("corpus").join("todo");
-    let stdlib = root.join("tests").join("corpus").join("stdlib_old");
+    let stdlib = root.join("tests").join("corpus").join("stdlib");
     assert!(
         dir.is_dir(),
         "corpus `todo` app exists at {}",

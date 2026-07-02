@@ -11,7 +11,6 @@
 //! - a **syscall leaf** (`Sys::write`, `Memory::os_acquire`/`os_release`) — the
 //!   per-OS syscall number + marshalling ([`resolution::syscall_spec`]), lowered
 //!   to `call ck_syscall(nr, a1..)` against the hand-asm trampoline;
-//! - a **`ck_rt` symbol** ([`resolution::intrinsic_target`]) — the libc-linked
 //!   floor.
 //!
 //! Effect-position calls go through [`emit_intrinsic_call`] (any value is
@@ -63,9 +62,9 @@ const MMAP_OFFSET: i64 = 0;
 /// Lower a call to a floor-intrinsic fn **for its effect** (any value discarded).
 /// The callee's `FnId` — a concrete `Item(Fn)` or a dispatched interface `Op` —
 /// maps to its `(module, op)` name, which selects the leaf kind: a machine-op
-/// (`Memory::store` etc.), a syscall (`Sys::write`, `os_release`), or a `ck_rt`
-/// symbol. The call's intrinsic-ness comes entirely from the callee's registered
-/// identity — never from the call site.
+/// (`Memory::store` etc.) or a syscall (`Sys::write`, `os_release`). The call's
+/// intrinsic-ness comes entirely from the callee's registered identity — never
+/// from the call site. (The pre-FS8 external-symbol tier — `ck_rt_*` — is gone.)
 pub(super) fn emit_intrinsic_call(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -98,24 +97,11 @@ pub(super) fn emit_intrinsic_call(
         return Ok(());
     }
 
-    let symbol = resolution::intrinsic_target(module_name, op)
-        .ok_or(CodegenError::Unsupported(callee_span))?;
-
-    let mut arg_vals = Vec::new();
-    for &arg in args {
-        emit_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
-    }
-    let mut sig = module.make_signature();
-    for &value in &arg_vals {
-        sig.params
-            .push(AbiParam::new(fb.func.dfg.value_type(value)));
-    }
-    let func_id = module
-        .declare_function(symbol, Linkage::Import, &sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let func_ref = module.declare_func_in_func(func_id, fb.func);
-    fb.ins().call(func_ref, &arg_vals);
-    Ok(())
+    // Every registered intrinsic is a machine-op, a syscall, or a
+    // pass-desugared special form (which never reaches codegen). Since FS8
+    // there is no external-symbol tier left — an `= intrinsic` fn that is
+    // none of the above has no lowering target, honestly.
+    Err(CodegenError::Unsupported(callee_span))
 }
 
 /// Lower a call **for its value** — the value-position twin of
@@ -123,7 +109,7 @@ pub(super) fn emit_intrinsic_call(
 /// folds to its emitted Cranelift function; a **machine-op leaf** that yields a
 /// value (`handle_at` → `iadd`, `load` → `load`, `size_of` → `iconst`) or a
 /// **syscall leaf** value (`os_acquire` → `mmap`'s returned address) emits the op
-/// and returns its result. `store` / `os_release` / a `ck_rt` symbol are Unit and
+/// and returns its result. `store` / `os_release` are Unit and
 /// are not value calls (an `Unsupported`).
 pub(super) fn emit_call_value(
     fb: &mut FunctionBuilder,

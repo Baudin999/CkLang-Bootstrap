@@ -23,11 +23,9 @@ use ck_load::MemFs;
 
 mod diag_trap;
 mod pipeline;
-pub mod traps;
 pub use diag_trap::{TrapLine, TrapReconciliation, parse_trap_lines, reconcile_diagnostic_traps};
 use diag_trap::{line_col, parse_trap_line};
 use pipeline::{lex_parse_pages, resolve_pages};
-pub use traps::{Reconciliation, Trap, reconcile_traps};
 
 /// A virtual-FS page: one entry in the documented `# page:` table.
 #[derive(Debug, Clone, PartialEq, Eq)]

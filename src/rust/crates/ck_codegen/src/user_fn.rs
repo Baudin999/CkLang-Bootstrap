@@ -146,7 +146,8 @@ fn user_fn_signature(
 /// `alloc` is the FS-test codegen-tier alloc retarget: the CkLang
 /// `Arena::alloc`'s [`FnId`] (resolved to its declared [`FuncId`] once pass
 /// one has run, so every body — including `Arena::alloc`'s own — emits with
-/// the target in hand), or `None` on every libc path (bit-identical).
+/// the target in hand), or `None` where no test floor is armed (a
+/// codegen-tier allocation there errors honestly — FS8).
 pub(super) fn emit_user_fns(
     module: &mut ObjectModule,
     pointer: Type,

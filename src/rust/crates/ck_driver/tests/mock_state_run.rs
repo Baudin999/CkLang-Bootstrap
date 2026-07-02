@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ck_rt::MetaEvent;
+use ck_wire::MetaEvent;
 
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
@@ -104,7 +104,7 @@ fn read_stream(path: &Path) -> Vec<MetaEvent> {
 /// `ckc --container <name> test <dir> --stdlib <repo stdlib>`, returning the exit
 /// code.
 fn run_ck(name: &str, dir: &Path) -> i32 {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     Command::new(ck_binary())
         .args([
             "--container",
@@ -171,11 +171,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

@@ -250,7 +250,7 @@ pub enum ExprKind {
     /// in the actor arena" decision. Since FS5-Arena this node survives only
     /// on the **unarmed** paths (actor / test / mock — the libc + `ck_rt`
     /// link), where codegen maps it 1:1 to `call ck_rt_alloc(size)`, the
-    /// plan.md §4 interim that dies wholesale at FS8; an armed `fn main`
+    /// plan.md §4 interim that codegen rejects it honestly since FS8 (no `ck_rt_alloc` exists) — it survives only as unarmed unit-test vocabulary and the honest error's carrier; an armed `fn main`
     /// path ([`crate::ArenaFacts`]) never emits it — the allocation desugars
     /// to a [`Call`](ExprKind::Call) on the CkLang `Arena::alloc` over the
     /// [`ArenaSlot`](ExprKind::ArenaSlot) cell (the `lowering.md` §4 seam,

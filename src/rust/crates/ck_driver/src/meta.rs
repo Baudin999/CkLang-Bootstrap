@@ -11,8 +11,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ck_rt::MetaEvent;
-use ck_rt::wire;
+use ck_wire::MetaEvent;
+use ck_wire::wire;
 
 /// The meta-stream file name inside the bind-mount. The floor appends to
 /// `/work/<META_STREAM_FILE>` in the container; the host reads the same file at

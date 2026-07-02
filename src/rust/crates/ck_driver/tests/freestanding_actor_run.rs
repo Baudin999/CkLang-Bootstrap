@@ -142,8 +142,7 @@ const CRASH_EXIT: i32 = 101;
 /// `run()`'s `defer`red teardown runs on this path too — the propagation walk
 /// executes it before the dummy return reaches the boundary — and since
 /// `FS7b` that teardown ALSO emits the crash event stream, gated by the
-/// sibling `freestanding_actor_events_run.rs` (the libc twin stays gated by
-/// `raise_crash_run.rs` against `stdlib_old`).
+/// sibling `freestanding_actor_events_run.rs` and `raise_crash_run.rs`.
 #[test]
 fn actor_crash_reports_on_stderr_and_exits_101_freestanding() {
     let name = unique_name("ck-freestanding-actor-crash");
@@ -175,8 +174,7 @@ fn actor_crash_reports_on_stderr_and_exits_101_freestanding() {
 /// `ckc --container <name> run <app> --stdlib <repo>/tests/corpus/stdlib`,
 /// capturing stdout and returning `(exit_code, stdout_bytes)`. `FS7a` resolves
 /// against the **live** freestanding stdlib (which ships `Supervisor.ck` +
-/// `Arena.ck`) — the explicit opt-in; the default `stdlib_old` actor path
-/// stays libc + `ck_rt` with its full event stream.
+/// `Arena.ck`) — THE actor path since FS8.
 fn run_ck_capture(name: &str, app: &Path) -> (i32, Vec<u8>) {
     let output = run_ck_output(name, app);
     (
@@ -303,11 +301,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

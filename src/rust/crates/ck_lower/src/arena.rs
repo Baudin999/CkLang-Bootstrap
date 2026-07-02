@@ -55,6 +55,7 @@
 //! `String` concat, so surfacing an untyped `+` as unbounded is both honest and
 //! safe (over-reporting, never under-reporting, the arena bound).
 
+use ck_hir::{FnId, ItemRef, Resolution};
 use ck_types::{Ty, TypeLayout, TypeSize, UnboundedReason, type_size};
 
 use crate::floor_ir::{BinOp, Body, Expr, ExprId, ExprKind};
@@ -75,14 +76,50 @@ use crate::floor_ir::{BinOp, Body, Expr, ExprId, ExprKind};
 /// unreachable for any body that was successfully constructed.
 #[must_use]
 pub fn frame_alloc_footprint(body: &Body, layout: &impl TypeLayout) -> TypeSize {
+    frame_alloc_footprint_with(body, layout, None)
+}
+
+/// [`frame_alloc_footprint`] over a body lowered with the **armed** arena
+/// facts (FS8 — the one production shape): a pass-desugared arena allocation
+/// is a `Call(Arena::alloc)` carrying the allocated value's stamped type, so
+/// the walk counts a typed call to `arena_alloc` exactly as it counts an
+/// [`ExprKind::Alloc`] node — same type, same size law, same honesty on a
+/// missing/`Unknown` type. `None` counts only the unarmed vocabulary (the
+/// pre-armed unit-test bodies).
+///
+/// # Panics
+/// Panics if the body's expression arena exceeds `u32::MAX` nodes — the same
+/// bound `BodyBuilder::alloc` enforces when the arena is built, so this is
+/// unreachable for any body that was successfully constructed.
+#[must_use]
+pub fn frame_alloc_footprint_with(
+    body: &Body,
+    layout: &impl TypeLayout,
+    arena_alloc: Option<FnId>,
+) -> TypeSize {
     let mut out = TypeSize::default();
     for (i, expr) in body.iter().enumerate() {
         let id = ExprId(u32::try_from(i).expect("ck_lower: ExprId space exhausted (> u32::MAX)"));
-        if let Some(size) = alloc_size_of(body, id, expr, layout) {
+        if let Some(size) = alloc_size_of(body, id, expr, layout, arena_alloc) {
             out.combine(size);
         }
     }
     out
+}
+
+/// Whether `expr` is the armed-shape arena allocation: a call whose callee is
+/// a direct `Ref` to the located CkLang `Arena::alloc`.
+fn is_arena_alloc_call(body: &Body, expr: &Expr, arena_alloc: Option<FnId>) -> bool {
+    let Some(alloc_fn) = arena_alloc else {
+        return false;
+    };
+    let ExprKind::Call { callee, .. } = &expr.kind else {
+        return false;
+    };
+    matches!(
+        body.expr(*callee).kind,
+        ExprKind::Ref(Resolution::Item(ItemRef::Fn(id))) if id == alloc_fn
+    )
 }
 
 /// The arena size an expression node allocates, or `None` if it allocates
@@ -94,7 +131,14 @@ fn alloc_size_of(
     id: ExprId,
     expr: &Expr,
     layout: &impl TypeLayout,
+    arena_alloc: Option<FnId>,
 ) -> Option<TypeSize> {
+    // The armed shape (FS8): `Call(Arena::alloc)` — stamped with the
+    // allocated value's type, counted exactly as the `Alloc` node it
+    // desugared from (an untyped one is honestly unbounded).
+    if is_arena_alloc_call(body, expr, arena_alloc) {
+        return Some(typed_alloc(body, id, layout, "alloc"));
+    }
     match &expr.kind {
         // A desugared record construction / `with`-update (LC3): the pass
         // stamped the record's checked type on the `FrameAlloc` node, so the

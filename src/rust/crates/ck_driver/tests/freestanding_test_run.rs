@@ -1,9 +1,15 @@
-//! The **FS-test** gate (`stdlib.md` §8 FS-test row, plan.md §3 row 12): `ckc
-//! test` against the live stdlib compiles a **freestanding** test binary — the
-//! test lifecycle runs in the lowered CkLang `Test.ck`/`Assert.ck` over
-//! `Meta.ck`/`Arena.ck`/`Supervisor.ck`, not in `ck_rt_run_test` /
-//! `ck_rt_assert_check` — with a meta stream **event-identical to the libc
-//! run's** and no libc/`ck_rt` symbol in the binary.
+//! The **FS-test / FS8** gate (`stdlib.md` §8, plan.md §3 rows 12–13): `ckc
+//! test` compiles a **freestanding** test binary — the test lifecycle runs in
+//! the lowered CkLang `Test.ck`/`Assert.ck` over
+//! `Meta.ck`/`Arena.ck`/`Supervisor.ck` — with a meta stream
+//! **event-identical to the recorded libc run's** and no libc/`ck_rt` symbol
+//! in the binary.
+//!
+//! **The libc twin is a checked-in GOLDEN since FS8** (`goldens/*.meta`, raw
+//! wire bytes captured from the last real `ck_rt`/libc run in the same
+//! working tree that deleted it): the plural-lowerings meta-stream diff stays
+//! a real assertion against the retired lowering's recorded stream — never a
+//! tautology of the freestanding path against itself.
 //!
 //! Two assertions carry the slice:
 //!
@@ -12,12 +18,12 @@
 //!   is a genuine freestanding static ELF, and the decoded stream —
 //!   `TestStarted` / `AssertEvaluated` (real predicate + hint text, via the
 //!   `append_str` byte-copy form) / `TestPassed` / `TestFailed` **with the
-//!   wire-encoded failed-assert list** — equals the `stdlib_old` libc run's
+//!   wire-encoded failed-assert list** — equals the recorded libc golden's
 //!   event-for-event. Two declared, asserted differences: timestamps are `0`
 //!   (unstamped, the FS6 law — dropped by the event decode) and the site's
-//!   `FileId` differs (the live stdlib loads fewer files than `stdlib_old`,
-//!   so the app file gets a different id; byte offsets are identical) — the
-//!   comparison normalizes the file id and NOTHING else.
+//!   `FileId` differs (the golden was recorded against the bigger `stdlib_old`
+//!   closure, so the app file had a different id; byte offsets are identical)
+//!   — the comparison normalizes the file id and NOTHING else.
 //! - **the greeter** — the owner's Done-when: `greet_uses_the_name` passes
 //!   freestanding (exit 0) with the full mock machinery working over
 //!   `Arena.ck` (the `Log` mock's state region + `List<LogLine>` append route
@@ -35,8 +41,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ck_rt::MetaEvent;
 use ck_span::FileId;
+use ck_wire::MetaEvent;
 
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
@@ -49,18 +55,15 @@ const FORBIDDEN_SYMBOLS: &[&str] = &["ck_rt_", "printf", "malloc", "memcpy", "me
 /// with the intentional failing direction preserved (suite exit 1).
 #[test]
 fn soft_asserts_run_freestanding_with_a_libc_identical_stream() {
-    let libc_name = unique_name("ck-fstest-soft-libc");
-    let libc_guard = Teardown::new(&libc_name);
     let free_name = unique_name("ck-fstest-soft-free");
     let free_guard = Teardown::new(&free_name);
     let app = corpus_app("soft_asserts");
 
-    let libc_exit = run_ck(&libc_name, &app, "stdlib_old");
-    assert_eq!(libc_exit, 1, "the libc suite fails (one failing test)");
     let free_exit = run_ck(&free_name, &app, "stdlib");
     assert_eq!(
         free_exit, 1,
-        "the freestanding suite preserves the failing direction"
+        "the freestanding suite preserves the failing direction (the golden's \
+         libc run exited 1 — one failing test)"
     );
 
     // The binary is genuinely freestanding: empty NEEDED, no undefined
@@ -70,8 +73,14 @@ fn soft_asserts_run_freestanding_with_a_libc_identical_stream() {
 
     // Event-identical streams (6 records: 2× started, 2× evaluated, passed,
     // failed-with-entries), the site FileId normalized (closure-composition
-    // artifact — see the module docs), nothing else.
-    let libc_events = read_meta_stream(&work_dir_for(&libc_name).join(META_STREAM_FILE), 6);
+    // artifact — see the module docs), nothing else. The libc side is the
+    // checked-in golden recording.
+    let libc_events = golden_events(include_bytes!("goldens/soft_asserts_test_libc.meta"));
+    assert_eq!(
+        libc_events.len(),
+        6,
+        "the golden carries the full 6 records"
+    );
     let free_events = read_meta_stream(&work_dir_for(&free_name).join(META_STREAM_FILE), 6);
     assert_eq!(
         normalize(&free_events),
@@ -94,7 +103,6 @@ fn soft_asserts_run_freestanding_with_a_libc_identical_stream() {
     assert_eq!(failed[0].hint.as_deref(), Some("one should not equal two"));
 
     drop(free_guard);
-    drop(libc_guard);
 }
 
 /// The greeter under `ckc test --stdlib <live>`: the one test passes
@@ -102,21 +110,24 @@ fn soft_asserts_run_freestanding_with_a_libc_identical_stream() {
 /// retargeted CkLang `Arena::alloc` — with the libc run's exact events.
 #[test]
 fn greeter_test_passes_freestanding_with_the_mock_over_arena() {
-    let libc_name = unique_name("ck-fstest-greet-libc");
-    let libc_guard = Teardown::new(&libc_name);
     let free_name = unique_name("ck-fstest-greet-free");
     let free_guard = Teardown::new(&free_name);
     let app = corpus_app("greeter");
 
-    let libc_exit = run_ck(&libc_name, &app, "stdlib_old");
-    assert_eq!(libc_exit, 0, "the libc greeter suite passes");
-    let free_exit = run_ck(&free_name, &app, "stdlib");
+    // The DEFAULT stdlib path — the ledger's "greeter live-stdlib" row: no
+    // `--stdlib` flag, the compiled-in default resolves the live stdlib.
+    let free_exit = run_ck_default_stdlib(&free_name, &app);
     assert_eq!(free_exit, 0, "the freestanding greeter suite passes");
 
     let binary = work_dir_for(&free_name).join("greeter");
     assert_freestanding_elf(&binary);
 
-    let libc_events = read_meta_stream(&work_dir_for(&libc_name).join(META_STREAM_FILE), 4);
+    let libc_events = golden_events(include_bytes!("goldens/greeter_test_libc.meta"));
+    assert_eq!(
+        libc_events.len(),
+        4,
+        "the golden carries the full 4 records"
+    );
     let free_events = read_meta_stream(&work_dir_for(&free_name).join(META_STREAM_FILE), 4);
     assert_eq!(
         normalize(&free_events),
@@ -145,7 +156,6 @@ fn greeter_test_passes_freestanding_with_the_mock_over_arena() {
     }
 
     drop(free_guard);
-    drop(libc_guard);
 }
 
 // -- stream normalization ------------------------------------------------------
@@ -267,9 +277,42 @@ fn read_meta_stream(path: &Path, expected: usize) -> Vec<MetaEvent> {
     }
 }
 
+/// Decode a checked-in golden `.meta` recording (raw wire bytes) into its
+/// event list — the retired libc lowering's stream, still decodable forever
+/// against the one wire spec (`ck_wire`).
+fn golden_events(bytes: &[u8]) -> Vec<MetaEvent> {
+    let mut at = 0;
+    let mut events = Vec::new();
+    while let Some((record, next)) = ck_wire::wire::read_record(bytes, at) {
+        at = next;
+        events.push(record.event);
+    }
+    assert_eq!(at, bytes.len(), "the golden decodes to its last byte");
+    events
+}
+
+/// `ckc --container <shared> --work <name> test <app>` on the DEFAULT stdlib
+/// path — no `--stdlib`, no `CK_STDLIB` (explicitly cleared): the compiled-in
+/// default must resolve the live stdlib (FS8 flipped it).
+fn run_ck_default_stdlib(name: &str, app: &Path) -> i32 {
+    Command::new(ck_binary())
+        .env_remove("CK_STDLIB")
+        .args([
+            "--container",
+            ck_driver::container::TEST_CONTAINER,
+            "--work",
+            name,
+            "test",
+        ])
+        .arg(app)
+        .status()
+        .expect("spawn the `ckc` binary")
+        .code()
+        .expect("`ckc` exited with a status code")
+}
+
 /// `ckc --container <shared> --work <name> test <app> --stdlib
-/// <repo>/tests/corpus/<stdlib>`, returning the exit code — `stdlib` (live,
-/// freestanding) or `stdlib_old` (the default libc + `ck_rt` path).
+/// <repo>/tests/corpus/<stdlib>`, returning the exit code.
 fn run_ck(name: &str, app: &Path, stdlib: &str) -> i32 {
     let stdlib = repo_root().join("tests").join("corpus").join(stdlib);
     Command::new(ck_binary())
@@ -339,11 +382,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

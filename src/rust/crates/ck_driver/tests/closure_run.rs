@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ck_rt::{DespawnReason, MetaEvent};
+use ck_wire::{DespawnReason, MetaEvent};
 
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
@@ -60,7 +60,7 @@ fn closure_actor_lifecycle() {
     drop(guard);
 }
 
-/// `ck run tests/corpus/helloWorld --stdlib tests/corpus/stdlib_old` compiles
+/// `ck run tests/corpus/helloWorld --stdlib tests/corpus/stdlib` compiles
 /// through the closure: `Log` resolves via the injected stdlib (the front-end
 /// is clean), and `Main` runs its lifecycle. No stdout is asserted — the spawn
 /// body (`Log::info("hello, world")`) is not executed this slice; the
@@ -72,7 +72,7 @@ fn hello_world_runs_main_lifecycle_through_the_closure() {
     let name = unique_name("ck-hello");
     let guard = Teardown::new(&name);
     let app = repo_root().join("tests").join("corpus").join("helloWorld");
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
 
     let exit = run_ck_dir_with_stdlib(&name, &app, &stdlib);
     assert_eq!(
@@ -102,7 +102,7 @@ fn closure_run_accepts_a_relative_app_path() {
         &name,
         &cwd,
         Path::new("../../tests/corpus/helloWorld"),
-        Path::new("../../tests/corpus/stdlib_old"),
+        Path::new("../../tests/corpus/stdlib"),
     );
     assert_eq!(
         exit, 0,
@@ -132,7 +132,7 @@ fn assert_main_lifecycle(events: &[MetaEvent]) {
     else {
         panic!("event 0 must be ActorSpawned, got {:?}", events[0]);
     };
-    assert_eq!(kind, "RootSupervisor", "event 0 is the root supervisor");
+    assert_eq!(kind, "", "root kind ships empty (declared FS7b residue)");
     assert_eq!(*parent, None, "the root supervisor has no parent");
     let root = *root;
 
@@ -144,7 +144,7 @@ fn assert_main_lifecycle(events: &[MetaEvent]) {
     else {
         panic!("event 1 must be ActorSpawned, got {:?}", events[1]);
     };
-    assert_eq!(kind, "Main", "event 1 is the declared actor `Main`");
+    assert_eq!(kind, "", "actor kind ships empty (declared FS7b residue)");
     assert_eq!(
         *parent,
         Some(root),
@@ -216,7 +216,7 @@ impl Drop for Teardown {
 /// `ck --container <name> run <dir> --stdlib <repo stdlib>`, returning the exit
 /// code. Uses the repo's bootstrap stdlib so the run is location-independent.
 fn run_ck_dir(name: &str, dir: &Path) -> i32 {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     run_ck_dir_with_stdlib(name, dir, &stdlib)
 }
 
@@ -294,11 +294,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

@@ -20,12 +20,15 @@
 //! codegen-owned global handles — `list`, `mock_state`, `mock_layout`),
 //! which retires with mock typing / LC5.
 //!
-//! **Entry shapes.** [`emit_object`] emits the process `main` for a `-> Int`
-//! literal/arith body (calls the floor's `ck_rt_exit_code`);
-//! [`emit_fn_main_object`] the libc-linked `-> Unit` `fn main`;
-//! [`freestanding`] the no-libc `ck_entry`; [`actor`] / [`test_object`] the
-//! actor and test binaries. The driver ([`ck_driver`]) links the object against
-//! the floor. See `docs/impl/lowering/01-cranelift-emit.md`.
+//! **Entry shapes (one link mode since FS8).** Every binary is freestanding:
+//! [`freestanding`] emits the no-libc `ck_entry` for a `fn main` program (and,
+//! composed by the driver, the CkLang-`Supervisor.ck`-driven actor entry);
+//! [`test_object`] the freestanding test binary whose entry is the CkLang
+//! `Test::run_one` chain. The pre-FS8 libc emitters (`ck_rt_boot` /
+//! `ck_rt_exit_code` / `ck_rt_run_actor` / `ck_rt_run_test`) died with the
+//! `ck_rt` crate. The driver ([`ck_driver`]) links the object
+//! `-nostdlib -static` against `ck_start.o`. See
+//! `docs/impl/lowering/01-cranelift-emit.md`.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -35,7 +38,7 @@ use cranelift_codegen::ir::{Block, BlockArg, InstBuilder, TrapCode, Type, Value,
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::FunctionBuilder;
-use cranelift_module::{FuncId, Module};
+use cranelift_module::FuncId;
 use cranelift_object::ObjectModule;
 
 use ck_hir::{FnId, ItemRef, LocalId};
@@ -48,7 +51,6 @@ mod arena;
 mod assert;
 mod binding;
 mod call;
-mod entry;
 mod freestanding;
 mod indirect;
 mod leaf;
@@ -63,15 +65,13 @@ mod testcell;
 mod user_fn;
 mod value;
 
-pub use actor::{ActorBehavior, emit_actor_object};
-pub use entry::{emit_fn_main_object, emit_object};
-pub use freestanding::{emit_fn_main_object_freestanding, fn_main_is_freestanding};
+pub use actor::ActorBehavior;
+pub use freestanding::emit_fn_main_object_freestanding;
 pub use mock_layout::{ElemField, ElemLayout, ScalarKind};
 pub use mock_state::{MockField, MockStateInput};
 pub use resolution::{AssertOps, IntrinsicTargets, MemTypes, OpDispatch, VariantTags};
 pub use test_object::{
-    FreestandingTestEntry, SharedTestArtifacts, TestFn, TestMock, emit_tests_object,
-    emit_tests_object_freestanding,
+    FreestandingTestEntry, SharedTestArtifacts, TestFn, TestMock, emit_tests_object_freestanding,
 };
 pub use user_fn::UserFn;
 
@@ -121,23 +121,18 @@ impl fmt::Display for CodegenError {
 impl std::error::Error for CodegenError {}
 
 /// Build the host ISA for the backend: no optimization (nothing to optimize
-/// yet), position-independent so the default `cc` link works.
+/// yet); `is_pic` chosen by the caller (non-PIC for the freestanding `-no-pie`
+/// link, the one production mode since FS8).
 ///
 /// The target ISA feature flags (`has_sse41`, …) are enabled explicitly so
 /// Cranelift **inlines** float rounding (`ceil`/`floor`/`trunc`/`nearest` →
 /// `roundsd`, which needs SSE4.1) instead of emitting a `call` to a runtime
 /// libcall for which there is no floor symbol. This is the primary mitigation
-/// from `stdlib.md` §4 item 6 and prep for FS1's "no undefined symbols" gate:
+/// from `stdlib.md` §4 item 6 and part of the "no undefined symbols" gate:
 /// every real x86-64 CPU and the Alpine container has SSE4.1, so enabling it is
 /// safe and keeps the freestanding binary free of Cranelift-synthesized libcall
 /// dependencies. Enabling on the *ISA* builder (an ISA feature flag) is distinct
-/// from the shared `settings::Flags` above (`opt_level`, `is_pic`).
-fn host_isa() -> Result<OwnedTargetIsa, CodegenError> {
-    host_isa_with(true)
-}
-
-/// Build the host ISA with the shared settings, `is_pic` chosen by the caller
-/// (PIC for the libc-linked paths, non-PIC for the freestanding `-no-pie` path —
+/// from the shared `settings::Flags` (`opt_level`, `is_pic`).
 /// see [`freestanding`]). `has_sse41` is always enabled — the primary
 /// `stdlib.md` §4.6 mitigation so Cranelift inlines float rounding instead of
 /// emitting an unbacked libcall.
@@ -192,9 +187,9 @@ pub(crate) struct UnitMainBody<'a> {
     /// `Arena::alloc`'s Cranelift id, when the freestanding test path armed
     /// it. The codegen-owned allocations (the mock-region residue: region
     /// init, list buffers, `.append` copy-grow — plus a residual `Alloc`
-    /// node) call it over the current-arena cell instead of the `ck_rt_alloc`
-    /// leaf, and the byte-copy/compare leaves (`memcpy`/`memcmp`) swap for
-    /// CFG loops. `None` on every libc path — bit-identical emission.
+    /// node) call it over the current-arena cell, and the byte copy/compare
+    /// lay CFG loops. `None` on a path with no test floor — a codegen-tier
+    /// allocation there is an honest error (FS8: no `ck_rt_alloc` fallback).
     alloc_target: Option<FuncId>,
 }
 
@@ -205,9 +200,6 @@ pub(crate) struct UnitMainBody<'a> {
 /// where that decision lived before LC2.
 #[derive(Clone, Copy)]
 pub(crate) enum ReturnMode {
-    /// The libc `-> Unit` `fn main`: run the tail for effect, then
-    /// `return ck_rt_exit_code(0)`.
-    UnitExit(FuncId),
     /// The freestanding `-> Unit` `ck_entry`: tail for effect, `return 0:i64`.
     UnitZeroWord,
     /// A value return (`-> Int` freestanding entry, a value-returning user
@@ -355,16 +347,6 @@ fn emit_return(
     // The Unit-shaped modes run the tail (if any) for effect; the value mode
     // requires it as the returned word.
     match mode {
-        ReturnMode::UnitExit(exit_id) => {
-            if let Some(e) = operand {
-                emit_effect(fb, module, inputs, locals, e)?;
-            }
-            let zero = fb.ins().iconst(types::I64, 0);
-            let exit_ref = module.declare_func_in_func(exit_id, fb.func);
-            let call = fb.ins().call(exit_ref, &[zero]);
-            let code = fb.inst_results(call)[0];
-            fb.ins().return_(&[code]);
-        }
         ReturnMode::UnitZeroWord => {
             if let Some(e) = operand {
                 emit_effect(fb, module, inputs, locals, e)?;

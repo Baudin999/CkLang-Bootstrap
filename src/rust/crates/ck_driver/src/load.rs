@@ -11,11 +11,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use ck_diag::{Diagnostic, render as render_diag};
+use ck_diag::Diagnostic;
 use ck_hir::{Interner, ModuleId};
 use ck_load::{DiskFs, LoadedKind, LoadedProject, load_project};
 use ck_resolve::{
-    FileRole, ModuleFile, ModuleSource, ProjectModuleTable, collect_project_effects, link_project,
+    FileRole, ModuleFile, ModuleSource, collect_project_effects, link_project,
     resolve_module_bodies,
 };
 use ck_span::FileId;
@@ -25,15 +25,11 @@ use ck_syntax::SyntaxNode;
 ///
 /// The interner is the one used to allocate every handle in the table, so
 /// further symbol lookups against `modules` must intern through this same
-/// interner. The caller holds this whole bundle as a single owned unit; the
-/// source text is retained so a diagnostic span can be lowered to `(line, col)`
-/// without re-reading the file.
+/// source text, retained so a diagnostic span can be lowered to `(line, col)`
+/// without re-reading the file. (The symbol-table bundle the pre-FS8 in-process
+/// actor spawn read went with `ck_rt` — a clean load's artifact is its text.)
 #[derive(Debug)]
 pub(crate) struct LoadedProgram {
-    pub(crate) interner: Interner,
-    pub(crate) modules: ProjectModuleTable,
-    pub(crate) module_id: ModuleId,
-    pub(crate) module_name: String,
     /// Original source text, kept so a diagnostic span can be lowered to
     /// `(line, col)` without re-reading the file.
     pub(crate) src: String,
@@ -49,7 +45,6 @@ pub(crate) enum FrontEnd {
     /// `src` is kept beside the diagnostics so spans can be lowered to
     /// `(line, col)` without re-reading the file.
     Diagnostics {
-        path: String,
         src: String,
         diagnostics: Vec<Diagnostic>,
     },
@@ -111,37 +106,14 @@ pub(crate) fn front_end(path: &Path) -> Result<FrontEnd, String> {
     diags.extend(body_diagnostics);
     if !diags.is_empty() {
         return Ok(FrontEnd::Diagnostics {
-            path: path_str,
             src,
             diagnostics: diags,
         });
     }
 
-    let module_id =
+    let _module_id =
         file_module_id.ok_or_else(|| format!("ck: no module declaration in `{path_str}`"))?;
-    let module_name = interner
-        .resolve(interner.module_data(module_id).name)
-        .to_owned();
-    Ok(FrontEnd::Loaded(Box::new(LoadedProgram {
-        interner,
-        modules: linked.modules,
-        module_id,
-        module_name,
-        src,
-    })))
-}
-
-/// Read, lex, parse, link, and body-resolve `path` into a [`LoadedProgram`].
-/// Any lexer / parser / linker / effect / body-resolution diagnostic blocks
-/// loading and is returned rendered. The structured-diagnostic sibling is
-/// [`front_end`].
-pub(crate) fn load_program(path: &Path) -> Result<LoadedProgram, String> {
-    match front_end(path)? {
-        FrontEnd::Loaded(program) => Ok(*program),
-        FrontEnd::Diagnostics {
-            path, diagnostics, ..
-        } => Err(render_all(&diagnostics, &path)),
-    }
+    Ok(FrontEnd::Loaded(Box::new(LoadedProgram { src })))
 }
 
 /// One source file's structured diagnostics, paired with the text its spans
@@ -347,12 +319,4 @@ fn resolve_file_bodies(
         }
     }
     (file_module_id, body_diagnostics)
-}
-
-fn render_all(diags: &[Diagnostic], path: &str) -> String {
-    let mut out = String::new();
-    for diag in diags {
-        out.push_str(&render_diag(diag, path));
-    }
-    out
 }

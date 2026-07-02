@@ -1,20 +1,21 @@
-//! `test fn` binary emission (slice P2.1) — the codegen half of test execution.
+//! `test fn` binary emission (P2.1 / FS-test) — the codegen half of test
+//! execution, freestanding since FS8.
 //!
-//! Where [`super::emit_actor_object`] emits an actor binary and
-//! [`super::emit_fn_main_object`] a `fn main` binary, [`emit_tests_object`] emits
-//! a binary that runs a project's `test fn`s. Each `test fn` lowers to its own
-//! local behavior function (the same effect walk an actor `spawn` body uses,
-//! reused via [`super::ActorBehavior`]); the binary's `main` calls the floor's
-//! `ck_rt_run_test` once per test, which wraps it in the `TestStarted` /
-//! `AssertEvaluated` / `TestPassed`|`TestFailed` observation triad, and returns
-//! the failed-test count as the process exit code.
+//! Each `test fn` lowers to its own local behavior function (the same effect
+//! walk a `fn main` body uses, reused via [`super::ActorBehavior`]); the
+//! binary's exported `ck_entry` walks the driver-synthesized entry body —
+//! the CkLang `Test::run_one(actor_id, name, FuncAddr(behavior))` per test —
+//! which wraps each in the `TestStarted` / `AssertEvaluated` /
+//! `TestPassed`|`TestFailed` observation triad inside the lowered CkLang
+//! floor, and returns the summed failure count as the suite exit code. (The
+//! pre-FS8 libc twin — a `main` looping the floor's `ck_rt_run_test` — died
+//! with the `ck_rt` crate.)
 
 use std::collections::HashMap;
 
-use cranelift_codegen::Context;
-use cranelift_codegen::ir::{AbiParam, InstBuilder, Type, types};
+use cranelift_codegen::ir::{AbiParam, Type, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
+use cranelift_module::{FuncId, Linkage, Module, default_libcall_names};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 use ck_hir::{FnId, LocalId};
@@ -27,14 +28,8 @@ use super::mock_state::{
 };
 use super::{
     ActorBehavior, AssertOps, CodegenError, IntrinsicTargets, OpDispatch, UserFn, VariantTags,
-    host_isa, user_fn,
+    user_fn,
 };
-
-/// The floor symbol a test binary's `main` calls per `test fn` to run it as a
-/// test actor and emit its lifecycle + assert observations (P2.1). Defined by
-/// `ck_rt`'s static library (`ck_rt::assert::ck_rt_run_test`); imported here and
-/// resolved against `libck_rt.a` at link time.
-const RUN_TEST_SYMBOL: &str = "ck_rt_run_test";
 
 /// One discovered top-level `test fn` ready for codegen: its display name, the
 /// lowered Floor IR of its body, that body's source, and the stateful mocked
@@ -94,171 +89,6 @@ pub struct SharedTestArtifacts<'a> {
     /// The bare-variant discriminant map (P2.3): each `data` variant's own
     /// `TypeId` to its integer tag.
     pub variants: &'a VariantTags,
-}
-
-/// One test lowered to codegen artifacts: the embedded name data symbol, its
-/// byte length, and the behavior function the floor runs for it.
-struct EmittedTest {
-    name_id: DataId,
-    name_len: usize,
-    behavior: FuncId,
-}
-
-/// Emit a host object whose `main` runs every discovered `test fn` (P2.1). Each
-/// test lowers to a local behavior function; `main` calls the floor's
-/// `ck_rt_run_test(name_ptr, name_len, behavior)` per test (which emits
-/// `TestStarted` / `AssertEvaluated` / `TestPassed`|`TestFailed`) and returns the
-/// count of failed tests as the process exit code — a non-zero exit for a failed
-/// suite, `0` when every test passed.
-///
-/// # Errors
-/// [`CodegenError`] if any test body is outside this slice's frame (soft
-/// `Assert::*` over `Int` / `String` literals) or Cranelift fails.
-pub fn emit_tests_object(
-    tests: &[TestFn<'_>],
-    shared: &SharedTestArtifacts<'_>,
-) -> Result<Vec<u8>, CodegenError> {
-    let isa = host_isa()?;
-    let pointer = isa.pointer_type();
-    let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let mut module = ObjectModule::new(object_builder);
-
-    let run_id = declare_run_test(&mut module, pointer)?;
-
-    // P2.6 — emit the shared code ONCE for the whole object: lay out each
-    // stateful mocked effect's region, bind the mock op fns to their region
-    // field access, then declare + define the deduped union of user + mock op
-    // fns; every test's behavior reuses the one FnId→FuncId map (no dup symbol).
-    let regions = build_regions(&mut module, pointer, shared.mock_states)?;
-    let op_cx = build_op_cx(shared.mock_states, &regions);
-    let user_ids = user_fn::emit_user_fns(
-        &mut module,
-        pointer,
-        shared.user_fns,
-        (
-            shared.intrinsics,
-            shared.dispatch,
-            shared.asserts,
-            shared.variants,
-            &super::EMPTY_MEM_TYPES,
-        ),
-        &op_cx,
-        None, // the libc test path keeps the `ck_rt` leaves until FS8
-    )?;
-
-    let mut emitted = Vec::with_capacity(tests.len());
-    for (index, test) in tests.iter().enumerate() {
-        emitted.push(emit_one_test(
-            &mut module,
-            pointer,
-            index,
-            test,
-            shared,
-            &user_ids,
-            &regions,
-        )?);
-    }
-
-    let mut main_sig = module.make_signature();
-    main_sig.returns.push(AbiParam::new(types::I32));
-    let main_id = module
-        .declare_function("main", Linkage::Export, &main_sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let mut ctx = module.make_context();
-    ctx.func.signature = main_sig;
-    let mut fb_ctx = FunctionBuilderContext::new();
-    build_tests_main(
-        &mut module,
-        &mut ctx,
-        &mut fb_ctx,
-        run_id,
-        &emitted,
-        pointer,
-    );
-    module
-        .define_function(main_id, &mut ctx)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    module.clear_context(&mut ctx);
-
-    module
-        .finish()
-        .emit()
-        .map_err(|e| CodegenError::Backend(e.to_string()))
-}
-
-/// Declare the imported `i32 ck_rt_run_test(const u8 *name, usize len,
-/// void (*behavior)())` floor symbol a test binary's `main` calls per test.
-/// Split out of [`emit_tests_object`] so that function stays under the R4
-/// per-function line cap.
-fn declare_run_test(module: &mut ObjectModule, pointer: Type) -> Result<FuncId, CodegenError> {
-    let mut run_sig = module.make_signature();
-    run_sig.params.push(AbiParam::new(pointer));
-    run_sig.params.push(AbiParam::new(pointer));
-    run_sig.params.push(AbiParam::new(pointer));
-    run_sig.returns.push(AbiParam::new(types::I32));
-    module
-        .declare_function(RUN_TEST_SYMBOL, Linkage::Import, &run_sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))
-}
-
-/// Lower one `test fn`'s behavior function (a unique local symbol) and its
-/// embedded name data symbol. The user + mock op fns and the mock-state regions
-/// are already emitted once for the whole object (P2.6); this reuses the shared
-/// `user_ids` map and `regions`, pairing each with the test's own param locals.
-fn emit_one_test(
-    module: &mut ObjectModule,
-    pointer: Type,
-    index: usize,
-    test: &TestFn<'_>,
-    shared: &SharedTestArtifacts<'_>,
-    user_ids: &HashMap<FnId, FuncId>,
-    regions: &HashMap<u32, StateRegion>,
-) -> Result<EmittedTest, CodegenError> {
-    let behavior = ActorBehavior {
-        body: test.body,
-        src: test.src,
-        intrinsics: shared.intrinsics,
-        dispatch: shared.dispatch,
-        user_fns: shared.user_fns,
-        asserts: shared.asserts,
-        variants: shared.variants,
-    };
-    let mocks = test_mock_emits(test.mocks, shared.mock_states, regions);
-    let symbol = format!("ck_test_behavior_{index}");
-    // LC10: the test path keeps `CrashSink::None` — tests assert and never
-    // raise (`mock_testing_model`); a raising test body stays an honest
-    // pre-LC10 failure until the FS-test floor lands.
-    let behavior_id = emit_behavior_fn(
-        module,
-        pointer,
-        &behavior,
-        user_ids,
-        &symbol,
-        &mocks,
-        super::raise::CrashSink::None,
-        None,
-    )?;
-
-    let name_id = module
-        .declare_data(
-            &format!("ck_test_name_{index}"),
-            Linkage::Local,
-            false,
-            false,
-        )
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-    let mut name_data = DataDescription::new();
-    name_data.define(test.name.as_bytes().to_vec().into_boxed_slice());
-    module
-        .define_data(name_id, &name_data)
-        .map_err(|e| CodegenError::Backend(e.to_string()))?;
-
-    Ok(EmittedTest {
-        name_id,
-        name_len: test.name.len(),
-        behavior: behavior_id,
-    })
 }
 
 /// Lay out every stateful mocked effect's region **once** for the whole object
@@ -344,7 +174,7 @@ pub struct FreestandingTestEntry<'a> {
 
 /// Emit the **freestanding** test object (FS-test) — the no-libc/no-`ck_rt`
 /// twin of [`emit_tests_object`]: the shared mock regions + user fns emit
-/// exactly as the libc path's (with the codegen-tier alloc retarget armed —
+/// once for the whole object (with the codegen-tier alloc retarget armed —
 /// mock allocations call the CkLang `Arena::alloc` over the current-arena
 /// cell, byte copies/compares lay CFG loops), each `test fn` lowers to a
 /// behavior fn (mock region init + seeds + body), and the exported `ck_entry`
@@ -414,8 +244,8 @@ pub fn emit_tests_object_freestanding(
         .map_err(|e| CodegenError::Backend(e.to_string()))
 }
 
-/// Lower one `test fn`'s behavior fn on the freestanding path — the
-/// [`emit_one_test`] twin with the codegen-tier alloc retarget armed. Tests
+/// Lower one `test fn`'s behavior fn — mock region init + seeds + the body,
+/// with the codegen-tier alloc retarget armed (every allocation is CkLang). Tests
 /// assert and never raise (`mock_testing_model`); a raise that does escape a
 /// body propagates through `Test::run_one`'s post-call check to the entry
 /// boundary — no per-behavior sink.
@@ -517,37 +347,4 @@ fn define_freestanding_entry(
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     module.clear_context(&mut ctx);
     Ok(())
-}
-
-/// Build the test binary's `main`: for each emitted test, call
-/// `ck_rt_run_test(name_ptr, name_len, behavior)` and accumulate its `i32`
-/// result (1 = failed, 0 = passed); return the running sum as the exit code.
-fn build_tests_main(
-    module: &mut ObjectModule,
-    ctx: &mut Context,
-    fb_ctx: &mut FunctionBuilderContext,
-    run_id: FuncId,
-    tests: &[EmittedTest],
-    pointer: Type,
-) {
-    let mut fb = FunctionBuilder::new(&mut ctx.func, fb_ctx);
-    let entry = fb.create_block();
-    fb.switch_to_block(entry);
-    fb.seal_block(entry);
-
-    let run_ref = module.declare_func_in_func(run_id, fb.func);
-    let mut failures = fb.ins().iconst(types::I32, 0);
-    for test in tests {
-        let name_gv = module.declare_data_in_func(test.name_id, fb.func);
-        let name_ptr = fb.ins().symbol_value(pointer, name_gv);
-        let len = i64::try_from(test.name_len).unwrap_or(i64::MAX);
-        let name_len = fb.ins().iconst(pointer, len);
-        let behavior_ref = module.declare_func_in_func(test.behavior, fb.func);
-        let behavior_ptr = fb.ins().func_addr(pointer, behavior_ref);
-        let call = fb.ins().call(run_ref, &[name_ptr, name_len, behavior_ptr]);
-        let result = fb.inst_results(call)[0];
-        failures = fb.ins().iadd(failures, result);
-    }
-    fb.ins().return_(&[failures]);
-    fb.finalize();
 }

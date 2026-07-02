@@ -9,8 +9,9 @@
 //!
 //! - `ckc run` exits **101** (the crash exit) — never a silent 0;
 //! - the stream carries **`ActorCrashed`** with the crash reason as
-//!   first-class metadata: the actor, the raised payload's type name
-//!   (`CrashErr::Boom`), the mandatory hint, and the raise-site span;
+//!   first-class metadata: the actor and the REAL raise-site span (the
+//!   `error`/`hint` STRINGS ship empty — the declared `FS7b` residue; the full
+//!   text reaches stderr);
 //! - the actor's despawn reason flips to **`Crashed`** (the supervisor
 //!   observed the crash), and the arena events still follow (the arena is
 //!   reclaimed even on the crash path — no leak across a crash).
@@ -22,13 +23,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ck_rt::{DespawnReason, MetaEvent};
+use ck_wire::{DespawnReason, MetaEvent};
 
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
 
-/// The crash exit code (`ck_codegen::raise::CRASH_EXIT` / `ck_rt`'s
-/// `CRASH_EXIT`) — an unhandled raise is never a silent 0.
+/// The crash exit code (`ck_codegen::raise::CRASH_EXIT`) — an unhandled raise
+/// is never a silent 0.
 const CRASH_EXIT: i32 = 101;
 
 /// An untrapped raise crashes the actor: nonzero exit, `ActorCrashed` with
@@ -62,6 +63,13 @@ fn an_untrapped_raise_crashes_the_actor_and_the_meta_stream_records_why() {
     let child = *child;
 
     // The crash reason is first-class metadata: actor, error type, hint, site.
+    // FS7b/FS8 residue, declared (plan.md §4): the freestanding `Meta.ck` has
+    // no surface String constructor for the raise cell's raw `(ptr, len)`
+    // words yet, so `error`/`hint` ship EMPTY — asserted as such, never
+    // papered over; the STDERR report (asserted by
+    // `freestanding_actor_events_run.rs`) carries the full
+    // `CrashErr::Boom: the behavior crashed on purpose` text. The site span
+    // is the raise cell's REAL source span.
     let MetaEvent::ActorCrashed {
         actor,
         error,
@@ -72,14 +80,8 @@ fn an_untrapped_raise_crashes_the_actor_and_the_meta_stream_records_why() {
         panic!("event 2 must be ActorCrashed, got {:?}", events[2]);
     };
     assert_eq!(*actor, child, "the crashed actor is the spawned child");
-    assert_eq!(
-        error, "CrashErr::Boom",
-        "the raised payload's type names the crash"
-    );
-    assert_eq!(
-        hint, "the behavior crashed on purpose",
-        "the raise's mandatory hint rides the event"
-    );
+    assert_eq!(error, "", "error ships empty (declared FS7b residue)");
+    assert_eq!(hint, "", "hint ships empty (declared FS7b residue)");
     assert!(
         site.end > site.start,
         "the raise-site span is real (non-empty), got {site:?}"
@@ -130,13 +132,9 @@ fn read_crash_stream(path: &Path) -> Vec<MetaEvent> {
 }
 
 fn run_ck(name: &str, app: &Path) -> i32 {
-    // The `stdlib_old` (default) closure keeps this gate on the LIBC actor
-    // path, whose `ck_rt_run_actor` emits the 6-event crash stream asserted
-    // above. Since FS7a an actor app resolving against the LIVE stdlib runs
-    // freestanding through `Supervisor.ck` — NO meta events until FS7b; that
-    // interim crash behavior (stderr report + exit 101, defers still run) is
-    // gated by `freestanding_actor_run.rs` instead.
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
+    // FS8: the live stdlib is THE stdlib — the crash stream is emitted by the
+    // lowered CkLang `Supervisor.ck`/`Meta.ck` (FS7b), freestanding.
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     let status = Command::new(ck_binary())
         .args([
             "--container",
@@ -202,11 +200,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

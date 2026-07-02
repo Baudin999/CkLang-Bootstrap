@@ -1,16 +1,16 @@
 //! Order-5a gating golden: a compiled `actor Main` runs its lifecycle in the
 //! container and the host streams the lifecycle events back.
 //!
-//! Mirrors `execution.rs` / `meta.rs`: it invokes the real `ckc` binary as
-//! `ck --container <name> run Main.ck`, which compiles the actor source through
-//! the order-5a actor-entry path (compile branch → `emit_actor_object` →
-//! `ck_rt_run_actor`), statically links it, drops it in the per-container
-//! bind-mount, and `docker exec`s it inside Alpine with
-//! `CK_META_STREAM=/work/meta.stream` set. The floor's synthesized entry boots
-//! the root supervisor, spawns `Main` as an `Ephemeral` child with a trivial
-//! behavior, and emits the lifecycle through the F4 file wire; the host then
-//! reads that file through the same mount and asserts the kinds, the parent
-//! linkage, and the order.
+//! Mirrors `execution.rs`: it invokes the real `ckc` binary as
+//! `ckc --container <name> run <project dir>`, which compiles the actor
+//! project (app + injected live stdlib — since FS8 an actor's lifecycle is the
+//! lowered CkLang `Supervisor.ck`, so it needs the closure) into a
+//! freestanding binary, links it `-nostdlib -static`, drops it in the
+//! per-container bind-mount, and `docker exec`s it inside Alpine. The CkLang
+//! supervisor spawns the actor, runs its (empty) behavior, despawns it, and
+//! emits the 5-event lifecycle through `Meta.ck`; the host reads the stream
+//! back through the mount and asserts the identities, the parent linkage, and
+//! the order.
 //!
 //! Docker is a hard runtime requirement, so this is **not** `#[ignore]`d. A
 //! process-unique container name plus a `Drop` guard (`docker rm -f`) keep it
@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ck_rt::{DespawnReason, MetaEvent};
+use ck_wire::{DespawnReason, MetaEvent};
 
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
@@ -39,7 +39,7 @@ const ACTOR_SRC: &str = "mod Main\n\nactor Main {\n  spawn() {}\n  test {}\n}\n"
 fn actor_lifecycle() {
     let name = unique_name("ck-actor");
     let guard = Teardown::new(&name);
-    let src = write_source(ACTOR_SRC);
+    let src = write_project(ACTOR_SRC);
 
     let exit = run_ck(&name, &src);
     assert_eq!(
@@ -65,7 +65,7 @@ fn actor_lifecycle() {
     else {
         panic!("event 0 must be ActorSpawned, got {:?}", events[0]);
     };
-    assert_eq!(kind, "RootSupervisor", "event 0 is the root supervisor");
+    assert_eq!(kind, "", "root kind ships empty (declared FS7b residue)");
     assert_eq!(*parent, None, "the root supervisor has no parent");
     let root = *root;
 
@@ -78,7 +78,7 @@ fn actor_lifecycle() {
     else {
         panic!("event 1 must be ActorSpawned, got {:?}", events[1]);
     };
-    assert_eq!(kind, "Main", "event 1 is the declared actor `Main`");
+    assert_eq!(kind, "", "actor kind ships empty (declared FS7b residue)");
     assert_eq!(
         *parent,
         Some(root),
@@ -151,8 +151,10 @@ impl Drop for Teardown {
     }
 }
 
-/// Invoke `ck --container <name> run <src>` and return its exit code.
+/// Invoke `ckc --container <name> run <project dir>` against the live stdlib
+/// and return its exit code.
 fn run_ck(name: &str, src: &Path) -> i32 {
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     let status = Command::new(ck_binary())
         .args([
             "--container",
@@ -162,9 +164,24 @@ fn run_ck(name: &str, src: &Path) -> i32 {
             "run",
         ])
         .arg(src)
+        .arg("--stdlib")
+        .arg(&stdlib)
         .status()
         .expect("spawn the `ckc` binary");
     status.code().expect("`ck` exited with a status code")
+}
+
+/// The repo root, four parents above this crate's manifest dir.
+fn repo_root() -> PathBuf {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut ancestors = manifest.ancestors();
+    for _ in 0..4 {
+        let _ = ancestors.next();
+    }
+    ancestors
+        .next()
+        .expect("repo root reachable from CARGO_MANIFEST_DIR")
+        .to_path_buf()
 }
 
 /// A process-unique container name so concurrent tests never contend.
@@ -174,21 +191,18 @@ fn unique_name(prefix: &str) -> String {
     format!("{prefix}-{}-{seq}", std::process::id())
 }
 
-/// Write `source` to a fresh per-call temp `Main.ck` (stem `Main` → binary name).
-fn write_source(source: &str) -> PathBuf {
+/// Write `source` to a fresh per-call temp project dir holding one `Main.ck`
+/// (a directory: the actor path needs the stdlib closure since FS8).
+fn write_project(source: &str) -> PathBuf {
     static SEQ: AtomicU32 = AtomicU32::new(0);
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("ck-5a-src-{}-{seq}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create source temp dir");
-    let path = dir.join("Main.ck");
-    std::fs::write(&path, source).expect("write source file");
-    path
+    std::fs::write(dir.join("Main.ck"), source).expect("write source file");
+    dir
 }
 
-/// Build (once) and locate the `ckc` binary plus its `libck_rt.a` floor library,
-/// returning the binary's path. The staticlib is not a dependency of this test
-/// binary, so an explicit build of `ckc` (which produces `ck`) and `ck_rt`
-/// guarantees both sit in the target dir next to the test executable.
+/// Build (once) and locate the `ckc` binary, returning its path.
 fn ck_binary() -> PathBuf {
     static BUILD: Once = Once::new();
     BUILD.call_once(|| {
@@ -198,11 +212,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

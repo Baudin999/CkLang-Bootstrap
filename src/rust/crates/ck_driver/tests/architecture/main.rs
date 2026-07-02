@@ -42,7 +42,6 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_load",
             "ck_parser",
             "ck_resolve",
-            "ck_rt",
             "ck_span",
             "ck_syntax",
             "ck_types",
@@ -61,16 +60,15 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     ("ck_diag", &["ck_span"]),
     // Standalone docs-tree link gate; std-only, no workspace deps by design.
     ("ck_docs_linkchecker", &[]),
-    // The driver hosts the `ck check <path>` CLI: it runs the front-end
+    // The driver hosts the `ckc` CLI: it runs the front-end
     // (lex/parse/syntax → ck_resolve + ck_hir) over a file and renders the
-    // diagnostics. It also exposes the order-1 actor-spawn path (`app::run_actor`,
-    // exercised by the corpus tests) — hence the ck_rt edge. The F2 codegen path
-    // lowers via `ck_lower` (HIR → Floor IR), emits via `ck_codegen` (Floor IR →
-    // object), and links against the `ck_rt` static library into a runnable
-    // binary (`link::link_executable`) — hence those two edges. The F3 `ck run`
-    // path compiles a real `.ck` file end-to-end, driving the type-check
-    // cascade (signature lift + table builders + check_fn_body) to produce the
-    // typed HIR + `TypeckResults` that F1 lowering needs — hence the ck_types edge.
+    // diagnostics. The codegen path lowers via `ck_lower` (HIR → Floor IR),
+    // emits via `ck_codegen` (Floor IR → object), and links freestanding
+    // against `ck_start.o` (`link::link_executable_freestanding_at`). The run
+    // path drives the type-check cascade (signature lift + table builders +
+    // check_fn_body) — hence the ck_types edge. `ck_wire` is the host-side
+    // meta-stream decoder (the compiled CkLang program is the emitter; the
+    // driver only READS observability — plan.md §1).
     (
         "ck_driver",
         &[
@@ -83,10 +81,10 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
             "ck_lower",
             "ck_parser",
             "ck_resolve",
-            "ck_rt",
             "ck_span",
             "ck_syntax",
             "ck_types",
+            "ck_wire",
         ],
     ),
     ("ck_effects", &["ck_diag", "ck_hir", "ck_span"]),
@@ -124,13 +122,6 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
         ],
     ),
     ("ck_resolve", &["ck_diag", "ck_hir", "ck_span", "ck_syntax"]),
-    // The runtime floor: root supervisor, single-carrier event loop, safe arena,
-    // MetaStream, RuntimeState. Order 1 was std-only; the AssertEvaluated /
-    // test-lifecycle event variants carry a source `Span` in their `site` field
-    // — hence the ck_span edge. These variants are the meta-substrate contract
-    // the codegen path (lowering → Cranelift → run) will emit; nothing produces
-    // them today. See docs/impl/runtime/substrate-and-supervisor.md.
-    ("ck_rt", &["ck_span"]),
     ("ck_span", &[]),
     ("ck_syntax", &["ck_lex", "ck_span"]),
     // TY2 (the bidirectional core) lifts CST type positions, walks lowered
@@ -142,6 +133,13 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
         "ck_types",
         &["ck_diag", "ck_hir", "ck_resolve", "ck_span", "ck_syntax"],
     ),
+    // The host-side meta-stream event model + wire codec (FS8): everything
+    // that EMITS is lowered CkLang (`Meta.ck`); Rust only reads the stream
+    // back. The event variants carry a source `Span` in their `site` fields —
+    // hence the ck_span edge. The write half of the codec stays as the
+    // executable wire specification the round-trip tests + checked-in libc
+    // goldens pin. See docs/impl/runtime/03-meta-wire.md.
+    ("ck_wire", &["ck_span"]),
     ("ckc", &["ck_driver"]),
 ];
 

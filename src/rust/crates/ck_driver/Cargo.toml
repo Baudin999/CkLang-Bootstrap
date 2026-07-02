@@ -19,8 +19,11 @@ ck_resolve = { path = "../ck_resolve" }
 ck_load = { path = "../ck_load" }
 ck_diag = { path = "../ck_diag" }
 ck_cktest = { path = "../ck_cktest" }
-# The `ck --interactive` REPL boots the runtime floor and spawns actors.
-ck_rt = { path = "../ck_rt" }
+# Host-side meta-stream decoding: the compiled (CkLang) program frames events
+# onto `/work/meta.stream`; the driver reads them back with `ck_wire`'s codec
+# (`meta::StreamReader`, the `ckc test` reconcile). Reading observability is
+# host tooling — the one runtime-adjacent Rust involvement plan.md §1 keeps.
+ck_wire = { path = "../ck_wire" }
 # The codegen path: `ck_lower` runs the HIR → Floor IR pass, `ck_codegen` emits
 # the object (F2), and the driver links it against the `ck_rt` static library
 # into a runnable binary (`link::link_executable`).

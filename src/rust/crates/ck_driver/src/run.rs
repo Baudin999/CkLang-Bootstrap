@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use ck_rt::MetaEvent;
+use ck_wire::MetaEvent;
 
 use crate::meta::{META_STREAM_FILE, StreamReader};
 use crate::{compile, container, link, progress};
@@ -53,8 +53,9 @@ pub enum RunError {
         path: PathBuf,
         source: std::io::Error,
     },
-    /// `libck_rt.a` was not found next to the `ckc` executable.
-    NoFloorLib,
+    /// The freestanding crt (`ck_start.o`) was not found next to the `ckc`
+    /// executable.
+    NoCrt,
 }
 
 impl std::fmt::Display for RunError {
@@ -67,9 +68,9 @@ impl std::fmt::Display for RunError {
             Self::PathResolve { path, source } => {
                 write!(f, "ckc: could not resolve `{}`: {source}", path.display())
             }
-            Self::NoFloorLib => write!(
+            Self::NoCrt => write!(
                 f,
-                "ckc: the floor library `libck_rt.a` was not found next to `ckc` — build `ck_rt` first"
+                "ckc: the freestanding crt `ck_start.o` was not found next to `ckc` — rebuild `ck_driver`"
             ),
         }
     }
@@ -89,7 +90,6 @@ pub fn run_file(path: &Path, container_name: &str, work_key: &str) -> Result<Run
     let object = compile::compile_main_object(path).map_err(RunError::Compile)?;
     link_and_run(
         &object,
-        compile::LinkMode::LibcFloor,
         binary_name_for(path),
         container_name,
         work_key,
@@ -127,11 +127,9 @@ pub fn run_project(
     let stdlib_root = canonicalize(stdlib_root)?;
     progress::compiling();
     let compile_start = Instant::now();
-    let (object, link_mode) =
-        compile::compile_project_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
+    let object = compile::compile_project_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
     link_and_run(
         &object,
-        link_mode,
         binary_name_for(&dir),
         container_name,
         work_key,
@@ -169,14 +167,11 @@ pub fn run_tests(
     let stdlib_root = canonicalize(stdlib_root)?;
     progress::compiling();
     let compile_start = Instant::now();
-    // FS-test: the compile chooses the link mode — freestanding when the
-    // closure ships the live CkLang test floor (`Test.ck`/`Assert.ck`), the
-    // libc + `ck_rt` floor otherwise (the `stdlib_old` default, until FS8).
-    let (object, link_mode) =
-        compile::compile_tests_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
+    // FS8: one link mode — the test binary is freestanding, its lifecycle
+    // the lowered CkLang test floor (`Test.ck`/`Assert.ck`).
+    let object = compile::compile_tests_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
     let outcome = link_and_run(
         &object,
-        link_mode,
         binary_name_for(&dir),
         container_name,
         work_key,
@@ -257,7 +252,6 @@ fn canonicalize(path: &Path) -> Result<PathBuf, RunError> {
 /// stream ([`crate::meta::observed_app_runtime`]), the honest program runtime.
 fn link_and_run(
     object: &[u8],
-    link_mode: compile::LinkMode,
     binary_name: String,
     container_name: &str,
     work_key: &str,
@@ -265,20 +259,10 @@ fn link_and_run(
 ) -> Result<RunOutcome, RunError> {
     let work_dir = work_dir_for(work_key);
     std::fs::create_dir_all(&work_dir).map_err(RunError::Io)?;
-    let binary_path = match link_mode {
-        // FS1: the freestanding `fn main` links with no libc / no `ck_rt`.
-        compile::LinkMode::Freestanding => {
-            let crt = link::find_crt().ok_or(RunError::NoFloorLib)?;
-            link::link_executable_freestanding_at(object, &crt, &work_dir, &binary_name)
-                .map_err(RunError::Link)?
-        }
-        // The pre-FS8 floor link for actors / effectful `fn main` / the test path.
-        compile::LinkMode::LibcFloor => {
-            let floor = link::find_floor_lib().ok_or(RunError::NoFloorLib)?;
-            link::link_executable_at(object, &floor, &work_dir, &binary_name)
-                .map_err(RunError::Link)?
-        }
-    };
+    // FS8: the one link mode — `-nostdlib -static` against `ck_start.o`.
+    let crt = link::find_crt().ok_or(RunError::NoCrt)?;
+    let binary_path = link::link_executable_freestanding_at(object, &crt, &work_dir, &binary_name)
+        .map_err(RunError::Link)?;
     progress::compiled(compile_start.elapsed(), &binary_path);
 
     let container_start = Instant::now();
@@ -307,8 +291,8 @@ fn link_and_run(
     // `docker exec` wall-clock — which also pays orchestration overhead.
     let app_runtime = crate::meta::observed_app_runtime(&meta_path);
     // The raw byte size of the actual linked binary that just ran — the
-    // human-facing proof of FS1's payoff: a freestanding `fn main` reads as low
-    // KB, the libc-linked actor/test binaries as ~2.1 MB. Measured after link.
+    // human-facing proof of the freestanding floor: low-KB static ELFs
+    // (the pre-FS8 libc binaries were ~2.1 MB). Measured after link.
     let binary_bytes = std::fs::metadata(&binary_path).map(|m| m.len()).ok();
     progress::finished(app_runtime, round_trip, binary_bytes);
     Ok(RunOutcome {

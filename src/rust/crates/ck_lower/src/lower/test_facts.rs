@@ -20,7 +20,7 @@
 //! pass** at its call sites ([`super::test_lower`]) — the documented
 //! special-form precedent (`Alloc` → `Call(Arena::alloc)`, the `FS7a` forms).
 //! The DRIVER locates the `FnId`s in the live stdlib's `Meta`/`Test` modules
-//! (absent from `stdlib_old`, so every libc path lowers bit-identically) and
+//! (the seam condition is the closure shipping the live test floor) and
 //! threads them into [`crate::lower_body_full`]; `ck_lower` only *reads* the
 //! table. The inert default leaves every call an ordinary `Call` — which
 //! codegen then rejects honestly (no floor symbol backs the pair).

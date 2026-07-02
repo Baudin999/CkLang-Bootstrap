@@ -5,7 +5,7 @@
 //! declares CkLang-bodied `fn alloc` + `fn install` (the live
 //! `tests/corpus/stdlib`) arms the retarget — the compiler's arena allocation
 //! lowers to an ordinary `Call` on `Arena::alloc` and the freestanding entry
-//! installs the arena first. A closure without them (`stdlib_old`, whose
+//! installs the arena first. A closure without them (a bare stdlib, whose
 //! sketch has no `alloc`) stays inert, so every libc-path binary lowers
 //! bit-identically — the `ck_rt_alloc` interim it keeps dies wholesale at FS8.
 

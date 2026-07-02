@@ -11,9 +11,8 @@
 //! (under a driver-minted [`FnId`], the LC7 gate's shape) and a synthetic
 //! `ck_entry` Floor body calls `Supervisor::run(FuncAddr(behavior))` —
 //! spawn → run → despawn and the arena install/adopt/evict/release all happen
-//! inside the lowered `Supervisor.ck`. A closure without the unit
-//! (`stdlib_old` — every default path) emits nothing here, so the libc actor
-//! path (and its full meta-event stream) is untouched until FS7b/FS8.
+//! inside the lowered `Supervisor.ck`. Since FS8 this is the ONLY actor path —
+//! a closure without the floor units is an honest compile error.
 //!
 //! `FS7b` closed the meta-substrate half: `Supervisor.ck` itself emits the
 //! 5-event lifecycle + arena events (and the crash pair on the crash path)
@@ -23,11 +22,10 @@
 //! [`super::fn_main::cross_module_callees`] composition `fn main` got in FS6.
 //!
 //! Honest interims, stated: the crash boundary still ALSO reports on stderr +
-//! exit 101 (the freestanding sink — the meta pair now precedes it);
-//! mirroring the libc actor path, this path threads no LC6 stamps (a generic
-//! call in a `spawn` body stays an honest discovery error) and hoists only a
-//! **present** `spawn` body (an actor with no spawn slot falls back to the
-//! libc trivial-behavior path).
+//! exit 101 (the freestanding sink — the meta pair precedes it); this path
+//! threads no LC6 stamps (a generic call in a `spawn` body stays an honest
+//! discovery error). An actor with no `spawn` slot runs an EMPTY behavior —
+//! the trivial lifecycle, supervisor-owned like every other.
 
 use std::collections::HashSet;
 
@@ -133,26 +131,24 @@ pub(super) fn supervisor_wiring(
     })
 }
 
-/// Try to emit the app's entry `actor` **freestanding**, driven by the CkLang
-/// `Supervisor::run`. `Ok(None)` falls back to the libc actor path: the
-/// closure lacks the supervisor/arena units (every `stdlib_old` run), the
-/// actor has no `spawn` body to hoist, or a reachable leaf is not freestanding
-/// (e.g. an `Assert::*` — still a `ck_rt` leaf until FS-test).
+/// Emit the app's entry `actor` **freestanding**, driven by the CkLang
+/// `Supervisor::run` — the one actor path since FS8.
 ///
 /// # Errors
-/// [`CompileError`] for a front-end/type diagnostic, a lowering failure, or a
-/// codegen failure on the freestanding attempt itself.
-pub(super) fn try_emit_app_actor_freestanding(
+/// [`CompileError`] for a front-end/type diagnostic, a lowering failure, a
+/// codegen failure, or a closure whose stdlib lacks the CkLang
+/// `Supervisor.ck`/`Arena.ck` floor units (there is no libc actor path).
+pub(super) fn emit_app_actor_freestanding(
     loaded: &LoadedProject,
     app_root: &std::path::Path,
-) -> Result<Option<Vec<u8>>, CompileError> {
+) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
     let Some(sup) = supervisor_wiring(&analysis, &mut interner) else {
-        return Ok(None);
+        return Err(missing_floor("Supervisor.ck"));
     };
     let Some(arena) = super::arena::arena_wiring(&analysis, &mut interner) else {
-        return Ok(None);
+        return Err(missing_floor("Arena.ck"));
     };
     let seam = SeamFacts {
         arena: ck_lower::ArenaFacts::armed(arena.alloc),
@@ -190,11 +186,10 @@ pub(super) fn try_emit_app_actor_freestanding(
         let Some(scope) = analysis.linked.modules.scope(module_id) else {
             continue;
         };
-        let Some(body_node) = actor.spawn_slots().next().and_then(|s| s.body()) else {
-            // No spawn body to hoist: the libc path's trivial (null-pointer)
-            // behavior stays the honest shape until FS8 widens this seam.
-            return Ok(None);
-        };
+        // An actor with no `spawn` slot at all runs an EMPTY behavior — the
+        // trivial lifecycle (spawn → nothing → despawn), same as an empty
+        // `spawn() {}` body; the supervisor still owns install/evict/events.
+        let body_node = actor.spawn_slots().next().and_then(|s| s.body());
         let resolved = resolve_module_bodies(
             &f.tree,
             &f.src,
@@ -213,7 +208,20 @@ pub(super) fn try_emit_app_actor_freestanding(
         };
         return emit_freestanding_actor((f, scope, &resolved, body_node), &parts, &mut interner);
     }
-    Ok(None)
+    Err(CompileError::NoMain(format!(
+        "ckc: no `actor` declared in the app at `{}` to run",
+        app_root.display()
+    )))
+}
+
+/// The honest FS8 error for a closure whose stdlib lacks a CkLang floor unit:
+/// the stdlib IS the interface — there is no Rust runtime to fall back to.
+fn missing_floor(unit: &str) -> CompileError {
+    CompileError::FrontEnd(format!(
+        "ckc: the stdlib closure does not ship {unit} — the freestanding floor \
+         is required (the libc/`ck_rt` fallback was deleted at FS8); pass \
+         `--stdlib` pointing at the live stdlib"
+    ))
 }
 
 /// The closure-wide inputs [`emit_freestanding_actor`] threads beside the
@@ -227,28 +235,34 @@ struct EmitParts<'a> {
     wiring: (SupervisorWiring, super::arena::ArenaWiring),
 }
 
-/// Lower the spawn body as the hoisted behavior, gather every reachable fn
-/// (same-module callees, dispatched providers, the supervisor + arena floor
-/// units), and emit the freestanding object whose `ck_entry` is the synthetic
-/// `Supervisor::run(FuncAddr(behavior))` call. `Ok(None)` when a reachable
-/// leaf is not freestanding (the caller falls back to the libc actor path).
+/// Lower the spawn body as the hoisted behavior (an absent `spawn` slot is an
+/// empty behavior), gather every reachable fn (same-module callees, dispatched
+/// providers, the supervisor + arena floor units), and emit the freestanding
+/// object whose `ck_entry` is the synthetic `Supervisor::run(FuncAddr(behavior))`
+/// call. A reachable leaf with no freestanding lowering fails inside codegen,
+/// honestly.
 fn emit_freestanding_actor(
     module: (
         &ck_load::LoadedFile,
         &ck_hir::ModuleScope,
         &ck_resolve::ResolvedModule,
-        &ck_syntax::SyntaxNode,
+        Option<&ck_syntax::SyntaxNode>,
     ),
     parts: &EmitParts<'_>,
     interner: &mut Interner,
-) -> Result<Option<Vec<u8>>, CompileError> {
+) -> Result<Vec<u8>, CompileError> {
     let (f, scope, resolved, body_node) = module;
-    let floor = lower_behavior_floor((f, scope, resolved, body_node), parts, interner)?;
+    let floor = match body_node {
+        Some(node) => lower_behavior_floor((f, scope, resolved, node), parts, interner)?,
+        // No `spawn` slot: an empty behavior body (just a return), spanned to
+        // the whole file's root per the projection invariant.
+        None => empty_behavior_body(f.tree.span),
+    };
     let reached = lower_reachable_fns((f, scope, resolved), &floor, parts, interner)?;
 
     // The hoisted behavior: an ordinary emitted user fn under a driver-minted
     // FnId (the LC7 gate's shape — no params, `Unit` return).
-    let span = body_node.span;
+    let span = body_node.map_or(f.tree.span, |n| n.span);
     let behavior_name = interner.intern("ck_actor_behavior");
     let behavior_id = interner.alloc_fn(FnData {
         name: behavior_name,
@@ -268,16 +282,6 @@ fn emit_freestanding_actor(
     all_user_fns.extend(user_fn_refs(&reached.floor_fns));
 
     let entry = entry_body(behavior_id, parts.wiring.0.run, span);
-    // The durable link-mode predicate: every reachable intrinsic leaf must be
-    // freestanding, or the caller keeps the libc actor path (`stdlib.md` §8).
-    if !ck_codegen::fn_main_is_freestanding(
-        &entry,
-        &all_user_fns,
-        &reached.dispatch,
-        &parts.analysis.intrinsics,
-    ) {
-        return Ok(None);
-    }
     let variants = build_variant_tags(interner);
     ck_codegen::emit_fn_main_object_freestanding(
         &entry,
@@ -293,7 +297,6 @@ fn emit_freestanding_actor(
         // install/adopt/evict/release lifecycle in CkLang.
         None,
     )
-    .map(Some)
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
@@ -416,7 +419,7 @@ fn floor_targets(
 }
 
 /// Lower the actor's `spawn` slot body to typed Floor IR with the armed seam
-/// facts — the freestanding twin of the libc path's spawn lowering (LC1 typed,
+/// facts (LC1 typed,
 /// LC10 raise facts, real variant facts; binder names not threaded, matching
 /// the actor path).
 fn lower_behavior_floor(
@@ -468,6 +471,16 @@ fn lower_behavior_floor(
         parts.seam.test,
     )
     .map_err(|e| super::lowering_failed(&e))
+}
+
+/// An empty behavior Floor body (just a `Return`) for an actor with no
+/// `spawn` slot — the trivial lifecycle's behavior. Spanned to `span` (the
+/// projection invariant: synthesized nodes inherit real source spans).
+fn empty_behavior_body(span: Span) -> Body {
+    let mut b = BodyBuilder::new(span);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(None));
+    b.finish()
 }
 
 /// The synthetic `ck_entry` Floor body — the whole freestanding actor entry:

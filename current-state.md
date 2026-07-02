@@ -1,17 +1,23 @@
-# CkLang — current state (2026-06-30)
+# CkLang — current state (2026-07-02, post-FS8)
 
-Handoff after the **helloWorld runtime climb**. As of today, a real CkLang
-program compiles through the full native pipeline and runs in an isolated
-container:
+Handoff after **FS8 — the `ck_rt` deletion**. As of today, *everything that
+runs is CkLang*: the Rust `ck_rt` runtime crate, `libck_rt.a`, and
+`tests/corpus/stdlib_old/` are **deleted**; every binary — `fn main`, actor,
+`ckc test` — links `-nostdlib -static` against the hand-asm `ck_start.o` only
+(ONE link mode), and the runtime floor (arena, supervisor, meta emit, test
+floor) is lowered CkLang from `tests/corpus/stdlib` (now the compiled-in
+default):
 
 ```
 ckc run tests/corpus/helloWorld
-# → hello, world
+# → hello, world          (a 10 000-byte freestanding static ELF:
+#                          empty NEEDED, nm -u empty, no libc/std/ck_rt)
 ```
 
-No tree-walker, no interpreter. Source → typed HIR → Floor IR → Cranelift →
-static native binary → long-lived Alpine container → stdout + a meta-event
-stream. This document is the map for writing **larger** applications next.
+No tree-walker, no interpreter, no Rust runtime. Source → typed HIR → Floor IR
+→ Cranelift → freestanding static ELF → long-lived Alpine container → stdout +
+a meta-event stream written by the lowered CkLang `Meta.ck`. This document is
+the map for writing **larger** applications next.
 
 **Phase 2 Definition of Done — MET (slice E5, 2026-07-01).** The greeter's
 `test fn greet_uses_the_name` now passes under `ckc test tests/corpus/greeter`:
@@ -36,15 +42,15 @@ closes the effect-mock cascade (E2–E5) end-to-end on the real greeter corpus a
 
 | | |
 |---|---|
-| **Install the compiler** | `./scripts/deploy.sh` (release; `debug` arg for fast iteration). Installs `ckc` to `~/.local/bin` (a thin launcher) + the real binary and `libck_rt.a` to `~/.local/libexec`. Distinct from the unrelated `ck` menu — never clobbered. |
-| **Run a program** | `ckc run <file.ck \| project-dir>`. A directory loads the project closure (app + injected stdlib). Stdlib default = repo `tests/corpus/stdlib_old` (the old `ck_rt`/libc link mode during the freestanding migration, `stdlib.md` §8/FS0; `tests/corpus/stdlib` now holds only the near-empty live freestanding set); override with `--stdlib <path>` or `$CK_STDLIB`. |
+| **Install the compiler** | `./scripts/deploy.sh` (release; `debug` arg for fast iteration). Installs `ckc` to `~/.local/bin` (a thin launcher) + the real binary and the freestanding crt `ck_start.o` to `~/.local/libexec` (no staticlib — `libck_rt.a` died at FS8). Distinct from the unrelated `ck` menu — never clobbered. |
+| **Run a program** | `ckc run <file.ck \| project-dir>`. A directory loads the project closure (app + injected stdlib). Stdlib default = repo `tests/corpus/stdlib` — the live CkLang stdlib, THE stdlib since FS8; override with `--stdlib <path>` or `$CK_STDLIB`. |
 | **Front-end only** | `ckc check <path>` — diagnostics for one file (no run). |
 | **Tear down** | `./scripts/clean.sh` (removes `ckc` containers + `/tmp/ck-work/*`; `--build` also `cargo clean`). |
 | **Tests / gates** | from `src/rust`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`, `cargo build --workspace`. All four are green. Container fixtures need Docker. |
 
 ### Where artifacts live
-- **Compiler:** `src/rust/target/{debug,release}/ckc` + `libck_rt.a` (cargo). Deployed: `~/.local/libexec/ckc` + `libck_rt.a`, launcher `~/.local/bin/ckc`.
-- **Compiled programs:** `/tmp/ck-work/<container>/` (host) ↔ `/work/` (container, bind-mounted). Per run: `<App>` (5.9 MB static binary), `<App>.o` (Cranelift object, ~1 KB), `meta.stream`. The binary persists; re-run with `docker exec <container> /work/<App>`.
+- **Compiler:** `src/rust/target/{debug,release}/ckc` + `ck_start.o` (assembled by `ck_driver`'s build.rs). Deployed: `~/.local/libexec/ckc` + `ck_start.o`, launcher `~/.local/bin/ckc`.
+- **Compiled programs:** `/tmp/ck-work/<container>/` (host) ↔ `/work/` (container, bind-mounted). Per run: `<App>` (a ~5–15 **KB** freestanding static ELF), `<App>.o` (Cranelift object), `meta.stream`. The binary persists; re-run with `docker exec <container> /work/<App>`.
 
 ---
 
@@ -80,18 +86,23 @@ Floor IR (ck_lower::floor_ir)              since LC2 NOT a near-identity rename:
   │                                 CFG walk; per-feature modules only for the
   │                                 transitional tier)
   ▼
-object  →  ck_driver::link (cc -static + libck_rt.a)  →  native binary
+object  →  ck_driver::link (cc -nostdlib -static -no-pie + ck_start.o)
   │  ck_driver::container / run            F3 — drop in /work, docker exec
   ▼
-runs in the `ckc` Alpine container
-  │  ck_rt (the floor, staticlib)          F4/order-5 — supervisor, lifecycle,
-  ▼                                        emit_meta_event, ck_rt_write_stdout
-stdout  +  /work/meta.stream (length-prefixed MetaEvents)
+runs in the `ckc` Alpine container — a freestanding static ELF
+  │  the CkLang floor (lowered from tests/corpus/stdlib): Arena.ck,
+  │  Supervisor.ck (lifecycle), Meta.ck (event framing), Test.ck/Assert.ck
+  ▼
+stdout  +  /work/meta.stream (length-prefixed MetaEvents, written by Meta.ck,
+           read back host-side by ck_wire's codec)
 ```
 
-The **floor** (`ck_rt`) is Rust today by design (bootstrap); the layer boundary
-is held so it can become self-hosted CkLang later. The only native crossing a
-program touches is the syscall leaf (`ck_rt_write_stdout` today).
+The **floor is CkLang** (FS8): the Rust `ck_rt` crate is deleted; the only
+native crossings a program touches are the hand-asm `ck_syscall` trampoline
+(`crt/ck_start.s`, ~9 instructions) and the single-Cranelift-op machine leaves
+(`Memory::load/store/...`). Host-side, the tiny `ck_wire` crate holds the
+`MetaEvent` model + wire codec the driver READS the stream back with — Rust
+compiles and observes; CkLang runs.
 
 ---
 

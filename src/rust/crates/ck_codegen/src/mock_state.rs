@@ -16,12 +16,12 @@
 //! built through the *same* static-frame writer the transitional list tier
 //! uses ([`super::value::store_value_at`]). A scalar / `String` / variant field
 //! stores its value words inline; a `List` field stores a single **buffer
-//! pointer** word (the arena buffer itself is `ck_rt_alloc`ed, exactly as a list
+//! pointer** word (the arena buffer itself is `Arena::alloc`ed, exactly as a list
 //! literal is — `super::list`), so `s.items[i]` reaches the buffer through that
 //! pointer.
 //!
 //! **Base pointer (so E4 can mutate).** The region lives in the actor/mock arena
-//! (`ck_rt_alloc`), reclaimed wholesale — no per-object free. Its base pointer is
+//! (`Arena::alloc`), reclaimed wholesale — no per-object free. Its base pointer is
 //! stored into a per-effect **global handle** (`ck_mock_state_<key>`, a writable
 //! pointer-sized data symbol) declared once and shared by every `test fn` that
 //! mocks the effect (P2.6); each test re-inits it with a fresh region at its own
@@ -65,7 +65,7 @@ static EMPTY_MOCK: LazyLock<MockStateCx> = LazyLock::new(MockStateCx::default);
 /// A [`UnitMainBody`] over one literal-only field-initializer body — enough
 /// for the layout/store paths, which read only the body + pointer type (never
 /// a raise boundary, LC10). `alloc_target` is the FS-test codegen-tier alloc
-/// retarget (`None` on every libc path and in the pure-layout probes).
+/// retarget (`None` only in the pure-layout probes — FS8: every real path arms it).
 fn literal_only<'a>(
     body: &'a floor_ir::Body,
     src: &'a str,
@@ -208,7 +208,7 @@ pub struct MockField<'a> {
 /// The region is declared **once per effect** and shared by every `test fn` that
 /// names it (P2.6): the mock's layout + code are identical across tests, so the
 /// handle carries one symbol. Freshness comes from re-init, not per-test symbols
-/// — tests run sequentially (one thread, `main` calls `ck_rt_run_test` in turn,
+/// — tests run sequentially (one thread, the entry runs `Test::run_one` in turn,
 /// each with a fresh arena), and each test's behavior re-inits the region from
 /// these initializers at its own entry, so the shared handle always addresses the
 /// currently-running test's fresh region (`docs/effects.md` "state is fresh per

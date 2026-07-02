@@ -322,7 +322,6 @@ dependencies = [
  "ck_load",
  "ck_parser",
  "ck_resolve",
- "ck_rt",
  "ck_span",
  "ck_syntax",
  "ck_types",
@@ -372,10 +371,10 @@ dependencies = [
  "ck_lower",
  "ck_parser",
  "ck_resolve",
- "ck_rt",
  "ck_span",
  "ck_syntax",
  "ck_types",
+ "ck_wire",
 ]
 
 [[package]]
@@ -467,13 +466,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ck_rt"
-version = "0.0.0"
-dependencies = [
- "ck_span",
-]
-
-[[package]]
 name = "ck_span"
 version = "0.0.0"
 
@@ -496,6 +488,13 @@ dependencies = [
  "ck_resolve",
  "ck_span",
  "ck_syntax",
+]
+
+[[package]]
+name = "ck_wire"
+version = "0.0.0"
+dependencies = [
+ "ck_span",
 ]
 
 [[package]]

@@ -119,7 +119,15 @@ fn size_actor_in_file(
         &analysis.effects,
         interner,
     );
-    let Some(entry_floor) = lower_spawn_entry(actor, &resolved, tables, scope, &f.src, interner)?
+    // FS8: sizing mirrors the REAL (armed) entry path — the pass desugars an
+    // allocation to `Call(Arena::alloc)`, and the footprint walk counts that
+    // armed shape by its stamped type (`frame_alloc_footprint_with`). A
+    // closure without the floor units sizes with inert facts: the `Alloc`
+    // vocabulary is still counted, and the run itself will error honestly.
+    let arena = super::arena::arena_wiring(analysis, interner);
+    let seam = super::supervisor::seam_facts(analysis, arena, interner);
+    let Some(entry_floor) =
+        lower_spawn_entry(actor, &resolved, tables, scope, &f.src, interner, seam)?
     else {
         return Ok(assemble_arena(
             &TypeSize::default(),
@@ -134,8 +142,7 @@ fn size_actor_in_file(
         resolved: &resolved,
         intrinsics: &analysis.intrinsics,
         tables,
-        // Sizing mirrors the actor path: the `ck_rt_alloc` interim, inert.
-        seam: super::SeamFacts::default(),
+        seam,
     };
     // LC6: the sizing entry threads no stamps (mirroring the actor path);
     // discovered callees still stamp through a fresh registry.
@@ -148,6 +155,7 @@ fn size_actor_in_file(
         analysis,
         tables,
         interner,
+        seam.arena.alloc_target(),
     ))
 }
 
@@ -155,6 +163,7 @@ fn size_actor_in_file(
 /// (LC1 — through the [`ck_types::check_slot_body`] entry, against the
 /// project-global tables), so an allocation's value type is present and sized
 /// exactly. `Ok(None)` when the actor has no `spawn` body (nothing to size).
+#[allow(clippy::too_many_arguments)] // the FS8 armed-sizing addition: the seam facts ride beside the irreducible resolution inputs.
 fn lower_spawn_entry(
     actor: ck_syntax::ActorDecl<'_>,
     resolved: &ck_resolve::ResolvedModule,
@@ -162,6 +171,7 @@ fn lower_spawn_entry(
     scope: &ck_hir::ModuleScope,
     src: &str,
     interner: &mut Interner,
+    seam: super::SeamFacts,
 ) -> Result<Option<ck_lower::floor_ir::Body>, CompileError> {
     let Some(node) = actor.spawn_slots().next().and_then(|s| s.body()) else {
         return Ok(None);
@@ -171,9 +181,21 @@ fn lower_spawn_entry(
     };
     let hir = lower_body(node, rb, src, interner);
     let types = typecheck::slot_body_types(&hir, node, rb, tables, src, scope, interner);
-    ck_lower::lower_body(&hir, &types, src)
-        .map(Some)
-        .map_err(|e| super::lowering_failed(&e))
+    ck_lower::lower_body_full(
+        &hir,
+        &types,
+        src,
+        ck_lower::ListMethods::default(),
+        &[],
+        &ck_lower::VariantFacts::default(),
+        &ck_lower::GenericStamps::default(),
+        &ck_lower::RaiseFacts::default(),
+        seam.arena,
+        seam.supervisor,
+        seam.test,
+    )
+    .map(Some)
+    .map_err(|e| super::lowering_failed(&e))
 }
 
 /// Assemble the [`ArenaSize`] from a lowered entry + its discovered callees:
@@ -181,6 +203,7 @@ fn lower_spawn_entry(
 /// type layout, build the reachable call graph, take its deepest chain as the
 /// call-stack region, and compose `state + stack + mailbox`. Corpus actors
 /// declare no `with`-state, so the state region is empty today.
+#[allow(clippy::too_many_arguments)] // the FS8 armed-sizing addition: the arena-alloc FnId rides beside the irreducible sizing inputs.
 fn size_from_entry(
     entry: &ck_lower::floor_ir::Body,
     user_fns: &[LoweredUserFn<'_>],
@@ -188,6 +211,7 @@ fn size_from_entry(
     analysis: &super::ClosureAnalysis,
     tables: &Tables,
     interner: &mut Interner,
+    arena_alloc: Option<ck_hir::FnId>,
 ) -> ArenaSize {
     let list_id = scope
         .lookup(interner.intern("List"))
@@ -202,7 +226,7 @@ fn size_from_entry(
         list_id,
     );
 
-    let graph = build_call_graph(entry, user_fns, &analysis.intrinsics, &layout);
+    let graph = build_call_graph(entry, user_fns, &analysis.intrinsics, &layout, arena_alloc);
     let stack = deepest_chain(&graph, 0);
     let state = TypeSize::default();
     assemble_arena(&state, &stack, empty_mailbox())
@@ -226,6 +250,7 @@ fn build_call_graph(
     user_fns: &[LoweredUserFn<'_>],
     intrinsics: &ck_codegen::IntrinsicTargets,
     layout: &InternerLayout<'_>,
+    arena_alloc: Option<ck_hir::FnId>,
 ) -> CallGraph {
     let mut index_of = std::collections::HashMap::new();
     for (i, u) in user_fns.iter().enumerate() {
@@ -240,12 +265,12 @@ fn build_call_graph(
 
     let mut graph = CallGraph::new();
     graph.add_node(
-        ck_lower::arena::frame_alloc_footprint(entry, layout),
+        ck_lower::arena::frame_alloc_footprint_with(entry, layout, arena_alloc),
         edges(entry),
     );
     for u in user_fns {
         graph.add_node(
-            ck_lower::arena::frame_alloc_footprint(&u.body, layout),
+            ck_lower::arena::frame_alloc_footprint_with(&u.body, layout, arena_alloc),
             edges(&u.body),
         );
     }

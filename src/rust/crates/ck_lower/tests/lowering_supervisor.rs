@@ -131,7 +131,7 @@ fn armed_dispatch_desugars_to_call_indirect_with_post_call_check() {
 }
 
 /// Inert (the default): the call stays an ordinary `Call` — nothing desugars
-/// on the libc / `stdlib_old` paths.
+/// when the closure ships no live `Supervisor.ck` (the pre-armed probes).
 #[test]
 fn inert_facts_leave_the_call_an_ordinary_call() {
     let hir = dispatch_call_hir();

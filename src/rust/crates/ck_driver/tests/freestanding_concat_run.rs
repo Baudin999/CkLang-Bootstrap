@@ -107,7 +107,7 @@ fn fn_main_concats_at_runtime_freestanding_and_exits_zero() {
 /// `ckc --container <name> run <app> --stdlib <repo>/tests/corpus/stdlib`,
 /// capturing stdout and returning `(exit_code, stdout_bytes)`. FS5 resolves
 /// against the **live** freestanding stdlib (which ships `Arena.ck`), NOT the
-/// transitional `stdlib_old` the libc paths use. `docker exec` forwards the
+/// deleted `stdlib_old` (FS8). `docker exec` forwards the
 /// container program's stdout to this process, so the captured bytes are the
 /// program's.
 fn run_ck_capture(name: &str, app: &Path) -> (i32, Vec<u8>) {
@@ -218,11 +218,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

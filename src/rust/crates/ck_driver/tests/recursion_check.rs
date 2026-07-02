@@ -31,7 +31,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn stdlib() -> PathBuf {
-    repo_root().join("tests").join("corpus").join("stdlib_old")
+    repo_root().join("tests").join("corpus").join("stdlib")
 }
 
 fn codes(app: &str) -> Vec<&'static str> {

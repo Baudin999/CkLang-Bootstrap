@@ -1,10 +1,12 @@
 //! The meta-stream wire format — slice F4 (`docs/impl/runtime/03-meta-wire.md`).
 //!
 //! A closed, per-variant binary codec for [`MetaEvent`](crate::MetaEvent). The
-//! floor writes records with [`frame`] (linked into every compiled binary via
-//! the staticlib) and the host reads them with [`read_record`] (linked into the
-//! `ck` driver via the rlib) — **one source of truth for both directions**, so a
-//! schema can never drift between writer and reader.
+//! running program's lowered CkLang `Meta.ck` writes records bit-compatibly
+//! with [`frame`] (the FS6 word-store framing law) and the host reads them
+//! with [`read_record`] — the write half here is the **executable
+//! specification** the round-trip tests pin the layout with, so the CkLang
+//! writer and the Rust reader can never drift silently (the golden-stream
+//! gates in `ck_driver/tests/` make a drift a loud failure).
 //!
 //! Layout (locked stance, 2026-05-28; envelope timestamp added 2026-07-01): each
 //! wire record is a 4-byte little-endian body length ([`LEN_PREFIX`]), then an

@@ -16,23 +16,21 @@
 //! folded `Str` constant — summing the returned failure flags as the suite
 //! exit code. The `TestStarted` / `AssertEvaluated` / `TestPassed`|`TestFailed`
 //! triad, the per-test fresh arena, and the failed-assert accumulation all
-//! happen inside the lowered CkLang floor. A closure without the unit
-//! (`stdlib_old` — the default path) emits nothing here, so the libc test path
-//! (and its `ck_rt` leaves) is untouched until FS8.
+//! happen inside the lowered CkLang floor. Since FS8 this is the ONLY test
+//! path — a closure without the floor units is an honest compile error.
 //!
 //! `Assert::check` / `Assert::equal` stay codegen's assert tier (predicate
 //! evaluation + source-text/site materialization); this path arms
 //! [`AssertOps::target`], retargeting the tier's observation call from the
 //! `ck_rt_assert_check` leaf to the emitted CkLang `Assert::soft_check`.
 //!
-//! Honest interims, stated: a test that names a mocked effect parameter falls
-//! back to the libc path (`Ok(None)`) — the mock-state machinery's
-//! `ck_rt_alloc`/`memcpy`/`memcmp` leaves are not freestanding yet — and,
-//! mirroring the actor path, no LC6 stamps thread through the test entry
+//! Honest interims, stated: no LC6 stamps thread through the test entry
 //! bodies (a generic call in a `test fn` body stays an honest discovery
 //! error). `Memory::*` turbofish widths are collected for the floor modules
 //! (the cross-module fixpoint); a `Memory` machine-op *directly in a test
-//! body* is outside this path's frame and fails codegen honestly.
+//! body* is outside this path's frame and fails codegen honestly. Mocks are
+//! freestanding (FS-test): the codegen tier retargets their allocations to
+//! `Arena::alloc` and lays CFG byte loops.
 
 use std::collections::{HashMap, HashSet};
 
@@ -108,29 +106,38 @@ fn test_wiring(analysis: &ClosureAnalysis, interner: &mut Interner) -> Option<Te
     })
 }
 
-/// Try to compile the app's `test fn`s **freestanding**, driven by the CkLang
-/// `Test::run_one`. `Ok(None)` falls back to the libc test path: the closure
-/// lacks the test/arena/supervisor floor units (every `stdlib_old` run), a
-/// test names a mocked effect (the mock machinery keeps its `ck_rt` leaves
-/// for now), or a reachable leaf is not freestanding.
+/// The honest FS8 error for a closure whose stdlib lacks a CkLang floor unit:
+/// the stdlib IS the interface — there is no Rust runtime to fall back to.
+fn missing_floor(unit: &str) -> CompileError {
+    CompileError::FrontEnd(format!(
+        "ckc: the stdlib closure does not ship {unit} — the freestanding floor \
+         is required (the libc/`ck_rt` fallback was deleted at FS8); pass \
+         `--stdlib` pointing at the live stdlib"
+    ))
+}
+
+/// Compile the app's `test fn`s **freestanding**, driven by the CkLang
+/// `Test::run_one` — the one test path since FS8.
 ///
 /// # Errors
-/// [`CompileError`] for a front-end/type diagnostic, a lowering failure, or a
-/// codegen failure on the freestanding attempt itself.
-pub(super) fn try_compile_tests_freestanding(
+/// [`CompileError`] for a front-end/type diagnostic, a lowering failure, a
+/// codegen failure, a closure whose stdlib lacks the CkLang floor units
+/// (`Test`/`Assert`/`Supervisor`/`Arena` — there is no libc fallback), or an
+/// app that declares no `test fn`.
+pub(super) fn compile_tests_freestanding(
     loaded: &LoadedProject,
     app_root: &std::path::Path,
-) -> Result<Option<Vec<u8>>, CompileError> {
+) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
     let Some(wiring) = test_wiring(&analysis, &mut interner) else {
-        return Ok(None);
+        return Err(missing_floor("Test.ck/Assert.ck (the CkLang test floor)"));
     };
     let Some(sup) = super::supervisor::supervisor_wiring(&analysis, &mut interner) else {
-        return Ok(None);
+        return Err(missing_floor("Supervisor.ck"));
     };
     let Some(arena) = super::arena::arena_wiring(&analysis, &mut interner) else {
-        return Ok(None);
+        return Err(missing_floor("Arena.ck"));
     };
     let seam = SeamFacts {
         arena: ck_lower::ArenaFacts::armed(arena.alloc),
@@ -164,8 +171,10 @@ pub(super) fn try_compile_tests_freestanding(
         seam,
     )?;
     if lowered.is_empty() {
-        // Let the libc path report the no-`test fn` error uniformly.
-        return Ok(None);
+        return Err(CompileError::NoMain(format!(
+            "ckc: no `test fn` declared in the app at `{}` to run",
+            app_root.display()
+        )));
     }
     emit_freestanding_tests(
         loaded,
@@ -178,9 +187,8 @@ pub(super) fn try_compile_tests_freestanding(
 }
 
 /// Lower the floor fns, synthesize the entry, and emit the freestanding test
-/// object through [`ck_codegen::emit_tests_object_freestanding`]. `Ok(None)`
-/// when a reachable leaf is not freestanding (the caller then falls back to
-/// the libc test path).
+/// object through [`ck_codegen::emit_tests_object_freestanding`]. A reachable
+/// leaf with no freestanding lowering fails inside codegen, honestly.
 fn emit_freestanding_tests(
     loaded: &LoadedProject,
     tests: (&[LoweredTest<'_>], &MockCache<'_>),
@@ -188,7 +196,7 @@ fn emit_freestanding_tests(
     wiring: (TestWiring, super::arena::ArenaWiring),
     seam: SeamFacts,
     interner: &mut Interner,
-) -> Result<Option<Vec<u8>>, CompileError> {
+) -> Result<Vec<u8>, CompileError> {
     let (lowered, mocks) = tests;
     let (analysis, tables) = analysis_tables;
     let (wiring, arena) = wiring;
@@ -218,16 +226,6 @@ fn emit_freestanding_tests(
     shared_fns.extend(user_fn_refs(&floor_fns));
 
     let entry = entry_body(&behaviors, wiring.run_one, span);
-    // The durable link-mode predicate: every reachable intrinsic leaf — in
-    // the entry, the shared fns, AND each test body — must be freestanding,
-    // or the caller keeps the libc test path (`stdlib.md` §8).
-    if !ck_codegen::fn_main_is_freestanding(&entry, &shared_fns, &dispatch, &analysis.intrinsics)
-        || lowered.iter().any(|lt| {
-            !ck_codegen::fn_main_is_freestanding(&lt.floor, &[], &dispatch, &analysis.intrinsics)
-        })
-    {
-        return Ok(None);
-    }
     emit_object(
         lowered,
         mocks,
@@ -309,7 +307,7 @@ fn emit_object(
     parts: EmitParts<'_, '_>,
     wiring: (&ClosureAnalysis, TestWiring, super::arena::ArenaWiring),
     interner: &mut Interner,
-) -> Result<Option<Vec<u8>>, CompileError> {
+) -> Result<Vec<u8>, CompileError> {
     let (entry, behaviors, shared_fns, dispatch, mem_types) = parts;
     let (analysis, wiring, arena) = wiring;
     // The assert tier's retarget (FS-test): observations flow to the CkLang
@@ -351,7 +349,6 @@ fn emit_object(
         mem_types,
     };
     ck_codegen::emit_tests_object_freestanding(&test_fns, &shared, &fs_entry)
-        .map(Some)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 

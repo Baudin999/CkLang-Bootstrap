@@ -15,10 +15,11 @@
 //!   String→region byte copy yet) and every timestamp is `0` (unstamped, the
 //!   FS6 law); both are asserted as such, never papered over.
 //! - **the shape diff against the libc actor** — the same 5 event *types* in
-//!   the same order as `helloWorld` on the default libc path
-//!   (`ck_rt_run_actor`'s stream): the contract of
+//!   the same order as the CHECKED-IN GOLDEN of `helloWorld` on the retired
+//!   libc path (`ck_rt_run_actor`'s recorded stream): the contract of
 //!   `[[project_plural_lowerings]]`, one semantics observable as one stream
-//!   shape across both lowerings.
+//!   shape across both lowerings — kept a real assertion after FS8 deleted
+//!   the libc lowering.
 //! - **the crash twin** — `raise_crash` freestanding now emits the libc crash
 //!   ordering (`ActorCrashed` — carrying the raise cell's REAL site span —
 //!   then `ActorDespawned { Crashed }`, then the two arena events) while
@@ -35,7 +36,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ck_rt::{ActorId, DespawnReason, MetaEvent};
+use ck_wire::{ActorId, DespawnReason, MetaEvent};
 
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
@@ -114,21 +115,16 @@ fn freestanding_actor_emits_the_full_lifecycle_and_arena_events() {
 }
 
 /// The plural-lowerings meta-stream diff: the freestanding actor's stream has
-/// the SAME event-type sequence as the libc actor's (`helloWorld` on the
-/// default `stdlib_old` path, whose 5 events `ck_rt_run_actor` emits).
+/// the SAME event-type sequence as the libc actor's — since FS8 the libc side
+/// is the **checked-in golden** (`goldens/helloworld_run_libc.meta`, the raw
+/// wire bytes of the last real `ck_rt_run_actor` helloWorld run, captured in
+/// the same working tree that deleted the crate). A golden, not a tautology:
+/// the retired lowering's recorded stream stays the reference shape.
 #[test]
 fn freestanding_actor_stream_shape_matches_the_libc_actor_stream() {
-    let libc_name = unique_name("ck-fs7b-shape-libc");
-    let libc_guard = Teardown::new(&libc_name);
     let free_name = unique_name("ck-fs7b-shape-free");
     let free_guard = Teardown::new(&free_name);
 
-    let libc = run_ck(&libc_name, &corpus_app("helloWorld"), "stdlib_old");
-    assert_eq!(
-        libc.status.code(),
-        Some(0),
-        "the libc helloWorld runs clean"
-    );
     let free = run_ck(&free_name, &corpus_app("freestanding_actor"), "stdlib");
     assert_eq!(
         free.status.code(),
@@ -136,19 +132,36 @@ fn freestanding_actor_stream_shape_matches_the_libc_actor_stream() {
         "the freestanding actor runs clean"
     );
 
-    let libc_events = read_meta_stream(&work_dir_for(&libc_name).join(META_STREAM_FILE), 5);
+    let libc_events = golden_events(include_bytes!("goldens/helloworld_run_libc.meta"));
+    assert_eq!(
+        libc_events.len(),
+        5,
+        "the golden carries the 5-event stream"
+    );
     let free_events = read_meta_stream(&work_dir_for(&free_name).join(META_STREAM_FILE), 5);
     let libc_shape: Vec<&str> = libc_events.iter().map(event_type).collect();
     let free_shape: Vec<&str> = free_events.iter().map(event_type).collect();
     assert_eq!(
         free_shape, libc_shape,
         "one semantics, one stream shape: the freestanding supervisor must \
-         emit the exact event-type sequence the libc floor emits\n\
-         libc: {libc_events:#?}\nfreestanding: {free_events:#?}"
+         emit the exact event-type sequence the recorded libc floor emitted\n\
+         libc golden: {libc_events:#?}\nfreestanding: {free_events:#?}"
     );
 
     drop(free_guard);
-    drop(libc_guard);
+}
+
+/// Decode a checked-in golden `.meta` recording (raw wire bytes) into its
+/// event list.
+fn golden_events(bytes: &[u8]) -> Vec<MetaEvent> {
+    let mut at = 0;
+    let mut events = Vec::new();
+    while let Some((record, next)) = ck_wire::wire::read_record(bytes, at) {
+        at = next;
+        events.push(record.event);
+    }
+    assert_eq!(at, bytes.len(), "the golden decodes to its last byte");
+    events
 }
 
 /// The crash twin: an untrapped raise in a freestanding actor emits the libc
@@ -270,9 +283,7 @@ fn read_meta_stream(path: &Path, expected: usize) -> Vec<MetaEvent> {
 }
 
 /// `ckc --container <shared> --work <name> run <app> --stdlib
-/// <repo>/tests/corpus/<stdlib>` — `stdlib` (live, freestanding) or
-/// `stdlib_old` (the default libc + `ck_rt` path, whose stream is the shape
-/// reference until FS8).
+/// <repo>/tests/corpus/<stdlib>` (always the live `stdlib` since FS8).
 fn run_ck(name: &str, app: &Path, stdlib: &str) -> std::process::Output {
     let stdlib = repo_root().join("tests").join("corpus").join(stdlib);
     Command::new(ck_binary())
@@ -341,11 +352,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

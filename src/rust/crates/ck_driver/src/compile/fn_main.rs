@@ -1,14 +1,12 @@
-//! The `fn main` run-entry emit — the FS1/FS2/FS3 staged-link path, split out of
-//! [`super`] (the compile root) to keep it under the file-LoC cap (R3).
+//! The `fn main` run-entry emit, split out of [`super`] (the compile root) to
+//! keep it under the file-LoC cap (R3).
 //!
-//! A `fn main` chooses its link mode by what its body — through its whole
-//! reachable call chain — lowers to (`stdlib.md` §8): freestanding iff every
-//! reachable intrinsic leaf is a syscall leaf, else the libc + `ck_rt` link. The
-//! emit path is **shared** across modes (the FS3 thin fork): `main`'s Floor IR,
-//! its compile-time dispatch, and all its user fns (same-module callees + the
-//! dispatched CkLang providers like `StdoutLog::info`) are built once, then handed
-//! to either the freestanding or the libc entry emit. Only the entry wrapper
-//! (`ck_entry` vs `main`) and the link differ.
+//! Since FS8 there is ONE entry shape: `main`'s Floor IR, its compile-time
+//! dispatch, and all its user fns (same-module callees + the dispatched CkLang
+//! providers like `StdoutLog::info`) are built once and handed to the
+//! freestanding `ck_entry` emit. A body reaching a leaf with no freestanding
+//! lowering is an honest codegen error — the pre-FS8 libc + `ck_rt` fallback
+//! link died with the `ck_rt` crate.
 
 use ck_codegen::{MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
 use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
@@ -18,7 +16,6 @@ use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
 use ck_types::{Primitive, Ty};
 
 use crate::config::EnvConfig;
-use crate::link::LinkMode;
 use crate::user_fns::LoweredUserFn;
 
 use super::maps::build_variant_facts;
@@ -43,10 +40,11 @@ pub(super) fn try_emit_fn_main<'a>(
     config: &EnvConfig,
     tables: &Tables,
     interner: &mut Interner,
-) -> Result<Option<(Vec<u8>, LinkMode)>, CompileError> {
+) -> Result<Option<Vec<u8>>, CompileError> {
     // FS5-Arena/`FS7a`: a closure that ships the live CkLang `Arena.ck` /
     // `Supervisor.ck` arms the pass's alloc retarget + supervisor special
-    // forms — the `stdlib_old` closures stay inert and lower bit-identically.
+    // forms — a closure without the units stays inert and errors honestly at
+    // the first construct that needed them (FS8: no libc fallback).
     let wiring = super::arena::arena_wiring(analysis, interner);
     let seam = super::supervisor::seam_facts(analysis, wiring, interner);
     let mut mono = super::mono::MonoTable::new();
@@ -101,7 +99,7 @@ pub(super) fn try_emit_fn_main<'a>(
     // FS4: whether `main` returns an `Int` (its body value becomes the exit code).
     let main_returns_int = main_returns_int(scope, tables, interner);
 
-    emit_by_link_mode(
+    emit_freestanding_entry(
         &floor,
         &f.src,
         analysis,
@@ -110,6 +108,33 @@ pub(super) fn try_emit_fn_main<'a>(
         install,
     )
     .map(Some)
+}
+
+/// The one entry emit (FS8) — freestanding. A body reaching a leaf with no
+/// freestanding lowering fails codegen honestly (no libc fallback exists).
+/// `parts` bundles the three codegen maps so the arg list stays readable.
+fn emit_freestanding_entry(
+    floor: &floor_ir::Body,
+    src: &str,
+    analysis: &ClosureAnalysis,
+    parts: (&OpDispatch, &[UserFn<'_>], &VariantTags, &MemTypes),
+    main_returns_int: bool,
+    install: Option<FnId>,
+) -> Result<Vec<u8>, CompileError> {
+    let (dispatch, user_fns, variants, mem_types) = parts;
+    ck_codegen::emit_fn_main_object_freestanding(
+        floor,
+        src,
+        &analysis.intrinsics,
+        dispatch,
+        user_fns,
+        analysis.asserts,
+        variants,
+        mem_types,
+        main_returns_int,
+        install,
+    )
+    .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
 /// What one `fn main` compile lowers BESIDE `main` + its same-module callees:
@@ -133,7 +158,7 @@ type SupportFns<'a> = (
 ///   entries into the same span-keyed map).
 /// - **FS3** — lower each dispatched **CkLang** provider fn (e.g.
 ///   `StdoutLog::info`, body `Sys::write(1, msg)`) as a user fn —
-///   cross-module, over the syscall leaf. Empty on the libc/`stdlib_old`
+///   cross-module, over the syscall leaf. Empty on a provider-free
 ///   path (its providers are still `= intrinsic`).
 /// - **FS5-Arena** — when the lowered program allocates, lower the CkLang
 ///   arena unit + hand back the entry's install fn ([`lower_arena_unit`]).
@@ -499,53 +524,6 @@ fn lower_main_floor(
     Ok((floor, pending))
 }
 
-/// Choose the link mode and emit the entry object (`stdlib.md` §8): freestanding
-/// iff every reachable intrinsic leaf is a syscall leaf — none a `ck_rt` symbol.
-/// Both branches share `floor`, `dispatch`, and `user_fns`; only the entry wrapper
-/// (`ck_entry` vs `main`) and the returned [`LinkMode`] differ (the FS3 thin
-/// fork). `parts` bundles the three codegen maps so the arg list stays readable;
-/// `arena_install` is the FS5 install fn the freestanding entry calls first
-/// (`Some` iff the program allocates — the libc branch never installs: it keeps
-/// `ck_rt_alloc` until FS8).
-fn emit_by_link_mode(
-    floor: &floor_ir::Body,
-    src: &str,
-    analysis: &ClosureAnalysis,
-    parts: (&OpDispatch, &[UserFn<'_>], &VariantTags, &MemTypes),
-    main_returns_int: bool,
-    arena_install: Option<FnId>,
-) -> Result<(Vec<u8>, LinkMode), CompileError> {
-    let (dispatch, user_fns, variants, mem_types) = parts;
-    if ck_codegen::fn_main_is_freestanding(floor, user_fns, dispatch, &analysis.intrinsics) {
-        let bytes = ck_codegen::emit_fn_main_object_freestanding(
-            floor,
-            src,
-            &analysis.intrinsics,
-            dispatch,
-            user_fns,
-            analysis.asserts,
-            variants,
-            mem_types,
-            main_returns_int,
-            arena_install,
-        )
-        .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))?;
-        return Ok((bytes, LinkMode::Freestanding));
-    }
-    ck_codegen::emit_fn_main_object(
-        floor,
-        src,
-        &analysis.intrinsics,
-        dispatch,
-        user_fns,
-        analysis.asserts,
-        variants,
-        mem_types,
-    )
-    .map(|bytes| (bytes, LinkMode::LibcFloor))
-    .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
-}
-
 /// Lower each **dispatched CkLang provider fn** as a codegen user fn (FS3): an
 /// interface op (`Log::info`) dispatches to a provider `fn` (`StdoutLog::info`)
 /// whose body is now real CkLang over a syscall leaf, so it must be emitted like
@@ -554,7 +532,7 @@ fn emit_by_link_mode(
 /// `FnId`'s declaration in whatever closure module holds it, resolves that
 /// module's bodies, and lowers the body. Transitive `Item(Fn)` callees are lowered
 /// too (a bounded fixpoint over `done`). Providers still bodied `= intrinsic` (the
-/// `stdlib_old` libc path) are filtered out — dispatch routes them straight to
+/// legacy shape) are filtered out — dispatch used to route them straight to
 /// their `ck_rt` symbol, so there is nothing to lower. A provider fn outside the
 /// codegen frame surfaces at emit (a backend error), not here.
 pub(super) fn lower_dispatched_providers<'a>(

@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use ck_rt::{ActorId, MetaEvent};
+use ck_wire::{ActorId, MetaEvent};
 
 /// One test's reconciled outcome: its name, whether it passed, and the rendered
 /// failure lines (predicate + hint) for any soft assert that failed.
@@ -117,7 +117,7 @@ pub fn reconcile(events: &[MetaEvent]) -> TestReport {
 
 /// Render one failed assert as a `"<predicate> — <hint>"` line (the hint dropped
 /// when absent).
-fn render_failure(failed: &ck_rt::FailedAssert) -> String {
+fn render_failure(failed: &ck_wire::FailedAssert) -> String {
     match &failed.hint {
         Some(hint) if !hint.is_empty() => format!("{} — {hint}", failed.predicate),
         _ => failed.predicate.clone(),
@@ -127,8 +127,8 @@ fn render_failure(failed: &ck_rt::FailedAssert) -> String {
 #[cfg(test)]
 mod tests {
     use super::reconcile;
-    use ck_rt::{ActorId, AssertKind, FailedAssert, MetaEvent};
     use ck_span::{BytePos, FileId, Span};
+    use ck_wire::{ActorId, AssertKind, FailedAssert, MetaEvent};
 
     fn site() -> Span {
         Span {

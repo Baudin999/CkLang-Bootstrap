@@ -79,7 +79,7 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
     pub tables: &'a Tables,
     /// The FS5-Arena alloc-retarget + `FS7a` supervisor special-form facts every
     /// discovered body lowers with — armed on the freestanding paths, inert on
-    /// the actor/sizing paths (which keep the `ck_rt_alloc` interim until FS8).
+    /// a pre-armed probe (codegen rejects an unarmed allocation honestly, FS8).
     pub seam: crate::compile::SeamFacts,
 }
 

@@ -3,12 +3,10 @@
 //! Split out of [`super`] (the compile root) to keep it under the file-LoC cap
 //! (R3). Where the entry-emit paths lower an actor `spawn` / `fn main`, this
 //! discovers every top-level `test fn` in the app-owned modules, lowers each
-//! body (reusing the S1 user-fn machinery), and emits one test binary. Two
-//! paths (FS-test): a closure shipping the live CkLang test floor compiles
-//! **freestanding** through [`super::testfloor`] (`Test.ck` runs each test);
-//! the `stdlib_old` default hands the lot to
-//! [`ck_codegen::emit_tests_object`], whose `main` runs each test through the
-//! floor's `ck_rt_run_test` — the libc path, bit-identical until FS8.
+//! body (reusing the S1 user-fn machinery), and emits one test binary — since
+//! FS8 always the freestanding CkLang test floor ([`super::testfloor`],
+//! `Test.ck` runs each test; the libc `ck_rt_run_test` twin died with the
+//! `ck_rt` crate).
 //!
 //! It reuses the compile root's private closure machinery via `super::` —
 //! `analyze_closure` / `ClosureAnalysis` / `user_fn_refs` / `render_all` /
@@ -31,9 +29,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use ck_codegen::{
-    MockField, MockStateInput, OpDispatch, SharedTestArtifacts, TestFn, TestMock, UserFn,
-};
+use ck_codegen::{MockField, MockStateInput, OpDispatch, TestMock, UserFn};
 use ck_hir::{EffectId, Interner, ItemRef, LocalId, ModuleId};
 use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::floor_ir;
@@ -42,8 +38,7 @@ use ck_syntax::{DeclHead, FnDecl, TestDecl, child_nodes};
 
 use super::mock::SharedMock;
 use super::{
-    ClosureAnalysis, CompileError, LinkMode, SeamFacts, Tables, analyze_closure,
-    render_closure_diagnostics, user_fn_refs,
+    ClosureAnalysis, CompileError, SeamFacts, Tables, render_closure_diagnostics, user_fn_refs,
 };
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 
@@ -65,10 +60,7 @@ pub(super) type MockCache<'a> = HashMap<EffectId, Option<SharedMock<'a>>>;
 /// [`CompileError::FrontEnd`] if any app-owned module raises a front-end
 /// diagnostic; [`CompileError::NoMain`] if the app declares no `test fn`;
 /// [`CompileError::Codegen`] if a test body is outside this slice's frame.
-pub fn compile_tests_object(
-    app_root: &Path,
-    stdlib_root: &Path,
-) -> Result<(Vec<u8>, LinkMode), CompileError> {
+pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u8>, CompileError> {
     let crate::load::ClosureLoad {
         loaded,
         diagnostics,
@@ -76,74 +68,9 @@ pub fn compile_tests_object(
     if let Some(rendered) = render_closure_diagnostics(&diagnostics) {
         return Err(CompileError::FrontEnd(rendered));
     }
-    // FS-test: a closure shipping the live CkLang test floor links
-    // FREESTANDING (the opt-in-is-the-stdlib rule); the `stdlib_old` default
-    // below stays the libc + `ck_rt` floor bit-identically until FS8.
-    if let Some(bytes) = super::testfloor::try_compile_tests_freestanding(&loaded, app_root)? {
-        return Ok((bytes, LinkMode::Freestanding));
-    }
-    let mut interner = Interner::new();
-    let analysis = analyze_closure(&loaded, &mut interner);
-    let tables = super::typecheck::typecheck_app_closure(
-        &loaded,
-        app_root,
-        &analysis.linked,
-        &analysis.effects,
-        super::typecheck::Surface::Tests,
-        &mut interner,
-    )?;
-    let mut mocks: MockCache = HashMap::new();
-    // The INERT seam: `ck_rt_alloc` + the `ck_rt` test leaves, until FS8.
-    let lowered = lower_all_tests(
-        &loaded,
-        app_root,
-        &analysis,
-        &tables,
-        &mut mocks,
-        &mut interner,
-        SeamFacts::default(),
-    )?;
-    if lowered.is_empty() {
-        return Err(CompileError::NoMain(format!(
-            "ckc: no `test fn` declared in the app at `{}` to run",
-            app_root.display()
-        )));
-    }
-
-    // P2.6 — assemble the *shared* artifacts once. The owned bodies (in `lowered`
-    // and `mocks`) outlive every borrow below, so materialize the deduped user-fn
-    // union, the per-effect region inputs, and each test's mock-use list before
-    // building the borrowing `TestFn`s.
-    let user_fns = union_user_fns(&lowered, &mocks);
-    let dispatch = merged_dispatch(&lowered, &user_fns, &mocks, &analysis, &interner)?;
-    let mock_states = shared_mock_states(&mocks);
-    let test_mock_lists: Vec<Vec<TestMock>> =
-        lowered.iter().map(|lt| test_mocks(lt, &mocks)).collect();
-    // The bare-variant discriminant map (P2.3), settled once off the interner
-    // (N1 already registered every `data` type) and shared by every test.
-    let variants = super::build_variant_tags(&interner);
-
-    let tests: Vec<TestFn> = lowered
-        .iter()
-        .zip(&test_mock_lists)
-        .map(|(lt, test_mocks)| TestFn {
-            name: &lt.name,
-            body: &lt.floor,
-            src: lt.src,
-            mocks: test_mocks,
-        })
-        .collect();
-    let shared = SharedTestArtifacts {
-        user_fns: &user_fns,
-        mock_states: &mock_states,
-        intrinsics: &analysis.intrinsics,
-        dispatch: &dispatch,
-        asserts: analysis.asserts,
-        variants: &variants,
-    };
-    ck_codegen::emit_tests_object(&tests, &shared)
-        .map(|bytes| (bytes, LinkMode::LibcFloor))
-        .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
+    // FS8: one path — the freestanding CkLang test floor. A closure missing
+    // the floor units is an honest compile error inside.
+    super::testfloor::compile_tests_freestanding(&loaded, app_root)
 }
 
 /// One top-level `test fn` lowered to owned codegen artifacts: its display name,
@@ -309,7 +236,7 @@ fn lower_one_test<'a>(
 }
 
 /// Lower one `test fn` body to Floor IR with the caller's seam facts: inert
-/// (all defaults — exactly `lower_body`) on the libc path, armed on the
+/// (all defaults — exactly `lower_body`) only in pre-armed probes, armed on the
 /// FS-test freestanding path. Other driver-settled tables stay empty, as the
 /// test path always lowered.
 fn lower_test_floor(

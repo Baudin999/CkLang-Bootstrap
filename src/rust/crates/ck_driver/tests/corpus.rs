@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use ck_cktest::{TrapLine, diagnostics_to_traps, parse_trap_lines, reconcile_diagnostic_traps};
-use ck_driver::app::{closure_diagnostics, run_actor};
-use ck_rt::{ActorId, DespawnReason, MetaEvent};
+use ck_driver::app::closure_diagnostics;
+use ck_wire::{ActorId, DespawnReason, MetaEvent};
 
 /// Where the repo's `tests/corpus/` lives, relative to this integration test's
 /// own crate. `CARGO_MANIFEST_DIR` is `<repo>/src/rust/crates/ck_driver`; the
@@ -39,72 +39,99 @@ fn corpus_main(app: &str) -> PathBuf {
         .join("Main.ck")
 }
 
-/// Run `tests/corpus/<app>/Main.ck`'s `actor Main` through the order-1
-/// substrate and return the recorded meta stream. Panics on any load / lookup
-/// failure — the corpus contract is that these apps always pass.
+/// Compile + run one corpus actor app in the shared test container (the REAL
+/// freestanding pipeline — FS8 upgraded these gates from the deleted `ck_rt`
+/// in-memory model to compiled binaries), returning the decoded meta stream.
+/// Panics on any compile/run failure — the corpus contract is that these apps
+/// always pass.
 fn run_corpus_main(app: &str) -> Vec<MetaEvent> {
-    let path = corpus_main(app);
-    run_actor(&path, "Main")
-        .unwrap_or_else(|err| panic!("corpus app `{app}` failed to run:\n{err}"))
+    let dir = repo_root().join("tests").join("corpus").join(app);
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    let work_key = format!("ck-corpus-{app}-{}", std::process::id());
+    let outcome = ck_driver::run::run_project(
+        &dir,
+        &stdlib,
+        ck_driver::container::TEST_CONTAINER,
+        &work_key,
+    )
+    .unwrap_or_else(|err| panic!("corpus app `{app}` failed to run:\n{err}"));
+    assert_eq!(outcome.exit_code, 0, "corpus app `{app}` exits clean");
+    let events = read_meta_stream(&outcome.work_dir.join(ck_driver::meta::META_STREAM_FILE));
+    let _ = std::fs::remove_dir_all(&outcome.work_dir);
+    events
 }
 
-/// The order-1 lifecycle shape every corpus actor emits today: root supervisor
-/// boot → child spawn → child clean despawn. Later orders insert more events
-/// between spawn and despawn (assert observations, message traffic) without
-/// changing the boundary events.
+/// Poll the bind-mounted stream until the 5-event lifecycle decodes (or a
+/// generous deadline elapses, returning what streamed so the shape assert
+/// fails honestly).
+fn read_meta_stream(path: &std::path::Path) -> Vec<MetaEvent> {
+    let mut reader = ck_driver::meta::StreamReader::new(path);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let mut events = Vec::new();
+    loop {
+        events.extend(reader.poll());
+        if events.len() >= 5 || std::time::Instant::now() >= deadline {
+            return events;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// The clean single-actor lifecycle every corpus actor emits (`FS7b`'s 5-event
+/// stream, emitted by the lowered CkLang `Supervisor.ck` through `Meta.ck`):
+/// root spawn → child spawn → clean despawn → `ArenaHighWater` →
+/// `ArenaReclaimed`. The `kind` strings ship EMPTY (the declared `FS7b` residue
+/// — the actor kind is not threaded into `Supervisor::run` yet) and are
+/// asserted as such, never papered over.
 fn assert_clean_lifecycle(events: &[MetaEvent], actor_name: &str) {
-    let [boot, spawn, despawn] = events else {
+    let [boot, spawn, despawn, high_water, reclaimed] = events else {
         panic!(
-            "expected 3 lifecycle events for `{actor_name}`, got {}: {events:#?}",
+            "expected 5 lifecycle events for `{actor_name}`, got {}: {events:#?}",
             events.len()
         );
     };
 
-    match boot {
-        MetaEvent::ActorSpawned {
-            actor,
-            kind,
-            parent,
-        } => {
-            assert_eq!(*actor, ActorId(0), "root supervisor is #0");
-            assert_eq!(kind, "RootSupervisor");
-            assert_eq!(*parent, None, "root supervisor has no parent");
-        }
-        other => panic!("first event should be the root supervisor spawn: {other:?}"),
-    }
-
-    let spawned_id = match spawn {
-        MetaEvent::ActorSpawned {
-            actor,
-            kind,
-            parent,
-        } => {
-            assert_eq!(kind, actor_name, "second event spawns `{actor_name}`");
-            assert_eq!(
-                *parent,
-                Some(ActorId(0)),
-                "`{actor_name}` is parented to the root supervisor",
-            );
-            assert_ne!(*actor, ActorId(0), "`{actor_name}` gets a fresh id");
-            *actor
-        }
-        other => panic!("second event should be `{actor_name}` spawn: {other:?}"),
-    };
-
-    match despawn {
-        MetaEvent::ActorDespawned { actor, reason } => {
-            assert_eq!(
-                *actor, spawned_id,
-                "the same actor that spawned must despawn"
-            );
-            assert_eq!(
-                *reason,
-                DespawnReason::Normal,
-                "order-1 trivial behavior runs to completion",
-            );
-        }
-        other => panic!("third event should be `{actor_name}` despawn: {other:?}"),
-    }
+    assert_eq!(
+        boot,
+        &MetaEvent::ActorSpawned {
+            actor: ActorId(0),
+            kind: String::new(),
+            parent: None,
+        },
+        "first event is the root supervisor's spawn (kind empty: FS7b residue)"
+    );
+    assert_eq!(
+        spawn,
+        &MetaEvent::ActorSpawned {
+            actor: ActorId(1),
+            kind: String::new(),
+            parent: Some(ActorId(0)),
+        },
+        "second event spawns `{actor_name}`'s actor (kind empty: FS7b residue)"
+    );
+    assert_eq!(
+        despawn,
+        &MetaEvent::ActorDespawned {
+            actor: ActorId(1),
+            reason: DespawnReason::Normal,
+        },
+        "the trivial behavior runs to completion"
+    );
+    assert!(
+        matches!(
+            high_water,
+            MetaEvent::ArenaHighWater {
+                actor: ActorId(1),
+                ..
+            }
+        ),
+        "event 4 is the child's ArenaHighWater, got {high_water:?}"
+    );
+    assert_eq!(
+        reclaimed,
+        &MetaEvent::ArenaReclaimed { actor: ActorId(1) },
+        "event 5 is the wholesale reclaim observation"
+    );
 }
 
 #[test]
@@ -243,17 +270,15 @@ fn parse_trap_md(text: &str) -> Result<BTreeMap<String, Vec<TrapLine>>, String> 
 /// and `.ckh`/`.ck` header pairs resolve against the merged closure instead of
 /// failing as undeclared names the single-file front-end never linked. The
 /// injected stdlib's *own* files are excluded (they reconcile under the
-/// `stdlib_old` app); when the app under test **is** `stdlib_old`, its files are
-/// the app-owned ones. Keyed by file name (unique within one app). The single classify → run
-/// → lower core both [`reconcile_app`] (gate) and [`corpus_inspect`] read.
+/// `stdlib` app itself); when the app under test **is** `stdlib`, its files
+/// are the app-owned ones. Keyed by file name (unique within one app). The
+/// single classify → run → lower core both [`reconcile_app`] (gate) and
+/// [`corpus_inspect`] read.
 fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
     let dir = corpus_dir(app);
-    // The old link mode resolves its stdlib from `stdlib_old/` during the
-    // freestanding migration (`stdlib.md` §8); the near-empty `stdlib/` holds
-    // only the live freestanding set. When the app under test *is* `stdlib_old`,
-    // `app_root == stdlib_root` and its files are the app-owned ones. A
-    // freestanding app resolves its floor from the LIVE `stdlib/` instead (it
-    // calls a live-only unit, e.g. `Sys.ck`), so it reconciles against that set.
+    // Every app resolves against the ONE live stdlib (FS8); when the app
+    // under test *is* `stdlib`, `app_root == stdlib_root` and its files are
+    // the app-owned ones.
     let stdlib = corpus_dir(stdlib_for(app));
     let mut map = BTreeMap::new();
     for (path, src, diags) in closure_diagnostics(&dir, &stdlib) {
@@ -264,64 +289,15 @@ fn app_actual_traps(app: &str) -> BTreeMap<String, Vec<TrapLine>> {
     map
 }
 
-/// Corpus apps that resolve against the **live** freestanding stdlib
-/// (`tests/corpus/stdlib`) rather than the transitional `stdlib_old`. The
-/// freestanding `fn main` vehicle resolves its floor from the live set
-/// (`stdlib.md` §8); each app here calls a unit that lives ONLY in `stdlib/` and
-/// so would be an unresolved-name diagnostic under `stdlib_old`.
+/// The stdlib dir a corpus app reconciles against: the live `stdlib` — THE
+/// stdlib since FS8 (`stdlib_old`, the libc link mode's set, was deleted with
+/// the `ck_rt` crate).
 ///
-/// Justified per CLAUDE.md allow-list discipline (one line each):
-/// - `freestanding_write`: calls `Sys::write`, whose `Sys.ck`/`Sys.ckh` are in
-///   the live `stdlib/` only (FS2). `freestanding_main` is intentionally NOT
-///   here — its empty body references no live-only unit, so it reconciles clean
-///   under `stdlib_old` unchanged.
-/// - `freestanding_log`: `Log::info` dispatches to the **CkLang** `StdoutLog`
-///   provider that lives in `stdlib/` (its `Sys::write`-bodied form, FS3), so it
-///   reconciles against the live set the freestanding run resolves.
-/// - `freestanding_mem`: calls `Memory::{os_acquire,os_release,handle_at,load,
-///   store}`, promoted into the live `stdlib/` (FS4); reconciles against the
-///   live set the freestanding run resolves.
-/// - `let_log`: `Log::info` dispatches to the CkLang `StdoutLog` provider in
-///   `stdlib/` (its `Sys::write`-bodied form), like `freestanding_log` — the R2a
-///   `String`-`let` effect fixture reconciles against the live set.
-/// - `freestanding_concat`: calls `Sys::write` (live-only) and its runtime
-///   concat allocates through `Arena.ck`, which lives in `stdlib/` only (FS5).
-/// - `arena_oom`: same live-only pair (`Sys::write` + the `Arena.ck` it
-///   exhausts on purpose) — the FS5 OOM stone.
-/// - `freestanding_crash_meta`: calls `Meta::crashed`, whose `Meta.ck`/`Meta.ckh`
-///   (+ the `Sys::openat`/`Sys::write_bytes` leaves) live in the live `stdlib/`
-///   only (FS6) — the meta-record emit gate.
-/// - `freestanding_actor`: its actor lifecycle runs through `Supervisor.ck`
-///   (+ `Arena.ck`, `Sys.ck`, and `FS7b`'s `Meta.ck` its lifecycle events
-///   ride), all of which live in `stdlib/` only (`FS7a`/`FS7b`).
-const LIVE_STDLIB_APPS: &[&str] = &[
-    "freestanding_write",
-    "freestanding_log",
-    "freestanding_mem",
-    "let_log",
-    "freestanding_concat",
-    "arena_oom",
-    "freestanding_crash_meta",
-    "freestanding_actor",
-];
-
-/// The stdlib dir name a corpus app reconciles against: the live `stdlib` for a
-/// freestanding app ([`LIVE_STDLIB_APPS`]), else the transitional `stdlib_old`.
-///
-/// A **stdlib dir itself** reconciles as its OWN closure (app == `stdlib_root`, no
-/// injection): it IS the stdlib, so injecting another would duplicate every module
-/// (E0602) and effect (E0501). `stdlib_old` already lands here via the default; the
-/// **live `stdlib`** must too, now that FS3 promoted `Log`/`StdoutLog` into it —
-/// those units live (in different forms) in BOTH dirs during the two-link-mode
-/// transition (`stdlib.md` §8: the libc apps need the `= intrinsic` `StdoutLog`
-/// from `stdlib_old`; the freestanding fixture needs the CkLang one here), so
-/// injecting `stdlib_old` into `stdlib` would collide on them.
-fn stdlib_for(app: &str) -> &'static str {
-    if app == "stdlib" || LIVE_STDLIB_APPS.contains(&app) {
-        "stdlib"
-    } else {
-        "stdlib_old"
-    }
+/// The **stdlib dir itself** reconciles as its OWN closure (app ==
+/// `stdlib_root`, no injection): it IS the stdlib, so injecting another copy
+/// would duplicate every module (E0602) and effect (E0501).
+fn stdlib_for(_app: &str) -> &'static str {
+    "stdlib"
 }
 
 /// Reconcile one app's `trap.md` against the diagnostics today's front-end
@@ -567,6 +543,19 @@ const RUNTIME_TESTED: &[&str] = &[
     "noop",
     // `assertions_corpus_app_runs_main_through_a_clean_lifecycle`.
     "assertions",
+    // `fs8_default_run::hello_world_runs_freestanding_on_the_default_stdlib_path`
+    // — the FS8 SESSION STOP gate: `ckc run` on the DEFAULT stdlib path →
+    // freestanding ELF, `hello, world`, the 5-event stream golden-diffed
+    // against the retired libc recording. (trap.md retired at FS8: the run
+    // path routes through the closure and effect execution landed — the
+    // retirement condition its trap.md declared.)
+    "helloWorld",
+    // `fs8_default_run::greeter_runs_freestanding_on_the_default_stdlib_path`
+    // (run: `Hi, world`) + `freestanding_test_run::greeter_test_passes_…`
+    // (test on the DEFAULT path) + `greeter_concat_run` / `greeter_test_run` /
+    // `arena_reclaim_run` / `mem_report_run`. (trap.md retired at FS8 with
+    // helloWorld's, per its own bookkeeping note.)
+    "greeter",
     // `soft_assert_run::soft_asserts_emit_pass_and_fail_observations_non_fatally`
     // (P2.1) + `freestanding_test_run::*` (FS-test, against the live stdlib).
     "soft_asserts",
@@ -751,7 +740,7 @@ const RUNTIME_TESTED: &[&str] = &[
 ///   asserts against a finished front-end, so the app may not still declare a
 ///   `trap.md`), and have a readable `Main.ck`.
 ///
-/// Apps without a `Main.ck` are library units (e.g. `stdlib_old`, `types`); they are
+/// Apps without a `Main.ck` are library units (e.g. `stdlib`, `types`); they are
 /// diagnostics-only by construction and carry no runtime obligation here.
 #[test]
 fn runtime_coverage_is_exhaustive() {

@@ -1,14 +1,14 @@
 //! Assemble the freestanding crt (`crt/ck_start.s`) into `ck_start.o`.
 //!
-//! FS1 (`stdlib.md` §8): the `fn main` vehicle links **freestanding** — `cc
-//! -nostdlib -static -no-pie <program.o> ck_start.o` — with no libc and no
-//! `libck_rt.a`. `ck_start.o` is the hand-written trampoline object (`_start` +
-//! a generic `ck_syscall`, `stdlib.md` §6.1). We assemble it here, at driver
-//! build time, into the profile's target directory *next to* `libck_rt.a` and
-//! the `ckc` binary, so [`ck_driver::link::find_crt`] locates it the same way
-//! [`ck_driver::link::find_floor_lib`] locates the floor library (a search up
-//! the running exe's ancestor directories). `scripts/deploy.sh` copies it into
-//! `~/.local/libexec` beside `libck_rt.a` for the installed compiler.
+//! FS1→FS8 (`stdlib.md` §8): every binary links **freestanding** — `cc
+//! -nostdlib -static -no-pie <program.o> ck_start.o` — no libc, no Rust
+//! runtime. `ck_start.o` is the hand-written trampoline object (`_start` + a
+//! generic `ck_syscall`, `stdlib.md` §6.1), the ONLY assembly in the system.
+//! We assemble it here, at driver build time, into the profile's target
+//! directory *next to* the `ckc` binary, so [`ck_driver::link::find_crt`]
+//! locates it (a search up the running exe's ancestor directories).
+//! `scripts/deploy.sh` copies it into `~/.local/libexec` beside `ckc` for the
+//! installed compiler.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -29,9 +29,9 @@ fn main() {
     );
 
     // The profile target dir (`target/<profile>`) is the ancestor of OUT_DIR
-    // whose child is the `build` directory — the same dir cargo drops `ckc` and
-    // the `libck_rt.a` staticlib into, so a `find_crt` search up the exe's
-    // ancestors reaches `ck_start.o` exactly as it reaches `libck_rt.a`.
+    // whose child is the `build` directory — the same dir cargo drops `ckc`
+    // into, so a `find_crt` search up the exe's ancestors reaches
+    // `ck_start.o`.
     let out_dir = PathBuf::from(env("OUT_DIR"));
     let profile_dir = profile_dir(&out_dir);
     let object = profile_dir.join("ck_start.o");

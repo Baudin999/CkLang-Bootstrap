@@ -74,12 +74,12 @@ Each row must be rewritten in CkLang over the seam before the crate can die.
 
 | `ck_rt` responsibility (Rust today) | CkLang replacement | Blocking lowering slices |
 |---|---|---|
-| `ck_rt_alloc` — arena bump + wholesale reclaim | `Arena.ck` over `Memory` (FS5-Arena) — **HALF RETIRED 2026-07-02: the freestanding `fn main` path allocates through the lowered CkLang `Arena.ck` (`Alloc` → `Call(Arena::alloc)`, entry installs via `Arena::install`); the libc paths (actor / `ckc test`) deliberately keep `ck_rt_alloc` — their ArenaHighWater/ArenaReclaimed events measure ck_rt's Rust arena — and that half retires at FS8** | LC3 (`with`) ✅, LC10 (OOM → `raise`) ✅ — LC6 not needed: the bootstrap `Arena.ck` is generic-free (fixed region, byte-count alloc) |
-| `emit_meta_event` + wire framing + `/work/meta.stream` file | `Meta.ck` (FS6 + FS7b; `MetaEvent` is a payload variant) — **RETIRED FOR THE FREESTANDING PATH 2026-07-02 (FS7b): the lowered CkLang `Meta.ck` now frames the FULL single-actor event set** (`ActorSpawned` root/child, `ActorDespawned`, `ArenaHighWater`, `ArenaReclaimed`, `ActorCrashed` — with a real raise-site span via `crashed_at`), host-readable via the UNCHANGED reader and shape-identical to the libc stream (gated). Residue: `kind`/`error`/`hint` strings ship empty (no surface String→region copy yet — a byte width alone is not enough, no loop construct freestanding), timestamp `0` (unstamped, no `clock_gettime`), per-event fns NOT the `MetaEvent` union (LC5 ABI residue), per-emit fd unclosed (no `close` leaf); `ck_rt`'s Rust `emit_meta_event` still serves the libc paths until FS8 | LC4 (buffers/bytes), LC5 (payload variants) |
-| supervisor: spawn → run behavior → despawn, arena install/reclaim | `Supervisor.ck` (FS7a) + lifecycle events (FS7b) — **FULLY CkLang FOR FREESTANDING 2026-07-02 (FS7a + FS7b): an actor app resolving against the live stdlib runs its whole lifecycle through the lowered `Supervisor.ck` FREESTANDING** (spawn = `Arena::install` + adopt the cell, run = LC7 `CallIndirect` on the hoisted spawn body, despawn = `defer`-driven evict + wholesale `munmap` — teardown runs on the crash path too, per LC10) **and emits the full 5-event lifecycle + arena stream (+ the crash pair) through `Meta.ck`, shape-identical to the libc actor's** (gated by the meta-stream diff, `freestanding_actor_events_run.rs`); the default (`stdlib_old`) actor path deliberately keeps `ck_rt_run_actor` until the FS8 link flip deletes it | LC7 (call the compiled behavior indirectly) ✅, LC10 (teardown) ✅ |
-| `ck_rt_run_test` + `ck_rt_assert_check` — test lifecycle, soft assert | `Test.ck` + `Assert.ck` (FS-test) — **RETIRED FOR THE FREESTANDING PATH 2026-07-02: `ckc test` against the live stdlib compiles a FREESTANDING test binary.** `Test::run_one` is the per-test supervised run (fresh `Arena::install` + adopt, `TestStarted` with the REAL name, `Supervisor::dispatch`, verdict off the per-test failed flag, evict + wholesale release); `Assert::soft_check` the retargeted observation sink (emits `AssertEvaluated` with real predicate/hint text, accumulates the wire-encoded `FailedAssert` entries for `TestFailed`, RETURNS — soft semantics preserved); both ride `Meta.ck`, which grew `append_str`/`str_len` — the String→region byte copy now EXISTS. Mocks work freestanding too (mock allocations retarget to `Arena::alloc` at the codegen tier; `memcpy`/`memcmp` swapped for CFG loops). The libc test path (`stdlib_old`) keeps both `ck_rt` leaves bit-identically until FS8 | FS6 (assert/test events are meta events) ✅, FS7a (a test is a supervised run) ✅ |
+| `ck_rt_alloc` — arena bump + wholesale reclaim | `Arena.ck` over `Memory` (FS5-Arena) — **RETIRED 2026-07-02 (FS8): every path allocates through the lowered CkLang `Arena.ck` (`Alloc` → `Call(Arena::alloc)`); the libc half died with the crate — an unarmed allocation is now an honest codegen error, and the arena meta events measure the CkLang arena everywhere** | LC3 (`with`) ✅, LC10 (OOM → `raise`) ✅ — LC6 not needed: the bootstrap `Arena.ck` is generic-free (fixed region, byte-count alloc) |
+| `emit_meta_event` + wire framing + `/work/meta.stream` file | `Meta.ck` (FS6 + FS7b; `MetaEvent` is a payload variant) — **RETIRED FOR THE FREESTANDING PATH 2026-07-02 (FS7b): the lowered CkLang `Meta.ck` now frames the FULL single-actor event set** (`ActorSpawned` root/child, `ActorDespawned`, `ArenaHighWater`, `ArenaReclaimed`, `ActorCrashed` — with a real raise-site span via `crashed_at`), host-readable via the UNCHANGED reader and shape-identical to the libc stream (gated). Residue: `kind`/`error`/`hint` strings ship empty (the VALUES are missing — see §4), timestamp `0` (unstamped, no `clock_gettime`), per-event fns NOT the `MetaEvent` union (LC5 ABI residue), per-emit fd unclosed (no `close` leaf); **`ck_rt`'s Rust `emit_meta_event` RETIRED 2026-07-02 (FS8) — deleted with the crate; `Meta.ck` is the sole emitter, the host reader relocated to the tiny `ck_wire` crate (read side + the executable wire spec its round-trip tests pin), and the last libc streams live on as checked-in goldens (`ck_driver/tests/goldens/*.meta`)** | LC4 (buffers/bytes), LC5 (payload variants) |
+| supervisor: spawn → run behavior → despawn, arena install/reclaim | `Supervisor.ck` (FS7a) + lifecycle events (FS7b) — **FULLY CkLang FOR FREESTANDING 2026-07-02 (FS7a + FS7b): an actor app resolving against the live stdlib runs its whole lifecycle through the lowered `Supervisor.ck` FREESTANDING** (spawn = `Arena::install` + adopt the cell, run = LC7 `CallIndirect` on the hoisted spawn body, despawn = `defer`-driven evict + wholesale `munmap` — teardown runs on the crash path too, per LC10) **and emits the full 5-event lifecycle + arena stream (+ the crash pair) through `Meta.ck`, shape-identical to the libc actor's** (gated by the meta-stream diff, `freestanding_actor_events_run.rs` — since FS8 against the checked-in libc GOLDEN); **`ck_rt_run_actor` RETIRED 2026-07-02 (FS8) — deleted with the crate; `Supervisor.ck` is the ONE actor path (an actor with no `spawn` slot runs an empty behavior — the trivial lifecycle is supervisor-owned too)** | LC7 (call the compiled behavior indirectly) ✅, LC10 (teardown) ✅ |
+| `ck_rt_run_test` + `ck_rt_assert_check` — test lifecycle, soft assert | `Test.ck` + `Assert.ck` (FS-test) — **RETIRED FOR THE FREESTANDING PATH 2026-07-02: `ckc test` against the live stdlib compiles a FREESTANDING test binary.** `Test::run_one` is the per-test supervised run (fresh `Arena::install` + adopt, `TestStarted` with the REAL name, `Supervisor::dispatch`, verdict off the per-test failed flag, evict + wholesale release); `Assert::soft_check` the retargeted observation sink (emits `AssertEvaluated` with real predicate/hint text, accumulates the wire-encoded `FailedAssert` entries for `TestFailed`, RETURNS — soft semantics preserved); both ride `Meta.ck`, which grew `append_str`/`str_len` — the String→region byte copy now EXISTS. Mocks work freestanding too (mock allocations retarget to `Arena::alloc` at the codegen tier; `memcpy`/`memcmp` swapped for CFG loops). **`ck_rt_run_test` + `ck_rt_assert_check` RETIRED 2026-07-02 (FS8) — deleted with the crate; the CkLang test floor is the ONE test path, its stream golden-diffed against the recorded libc run** | FS6 (assert/test events are meta events) ✅, FS7a (a test is a supervised run) ✅ |
 | `ck_rt_write_stdout` | already CkLang (`StdoutLog.ck` → `Sys::write`, FS3 ✅) | — |
-| host `std::alloc` fallback for bare `fn main` | dies with FS5-Arena | — |
+| host `std::alloc` fallback for bare `fn main` | **RETIRED 2026-07-02 (FS8)** — died with the crate (dead on freestanding since FS5-Arena; the libc-linked `fn main` that could still reach it no longer exists) | — |
 
 ---
 
@@ -102,7 +102,7 @@ Landed before this plan: LC0 ✅ (crate split — Cranelift already caged in
 | 10 | **FS7a** ✅ *(2026-07-02)* — `Supervisor.ck`: single-actor spawn → behavior → despawn + arena install/reclaim, real lowered CkLang in the live `stdlib/`. The behavior rides an opaque `Int` handle (fn-typed values are LC8's): the compiler passes the hoisted spawn body's `FuncAddr`, and three `= intrinsic` special forms desugar in the pass (`SupervisorFacts`, the `Alloc`→`Call(Arena::alloc)` precedent) — `dispatch` → LC7 `CallIndirect` + the post-call raise check, `adopt`/`evict` → `ck_arena_cell` stores; teardown (evict + wholesale `munmap`, capacity read from the region header) rides `defer`, so a crashing behavior still reclaims before the boundary reports (exit 101). An actor app + the live stdlib links `Freestanding` (gate: `corpus/freestanding_actor` → prints via a runtime concat, exit 0, 9 592 B, `nm -u` empty, no `ck_rt`, mmap+munmap in the disassembly); the default `stdlib_old` actor path (libc + full event stream) is bit-identical. NO meta events on the freestanding path yet — FS7b's half | the program-substrate half of the floor |
 | 11 | **FS7b** ✅ *(2026-07-02)* — the 5-event lifecycle + arena events emitted via `Meta.ck`: `Meta.ck` grew per-event emit fns (spawned_root/spawned/despawned/arena_high_water/arena_reclaimed/crashed_at — FS6's word-store framing, per-emit `openat`+`O_APPEND`, scratch region released), `Supervisor.ck`'s `run`/`defer teardown` emits them in the libc floor's exact order on BOTH exits (high water = the region header's cursor − 16, measured; crash-vs-normal + the REAL raise-site span read via the ONE new special form `raise_word(const offset)` → `Load(RaiseSlot, offset)`, zero codegen change), and the actor path composes cross-module callees through FS6's `cross_module_callees`. Gate: `freestanding_actor_events_run.rs` — the 5-event stream field-by-field, **shape-diffed equal to libc `helloWorld`'s** (the plural-lowerings meta-stream diff made real), + the 6-event crash twin (real site span, stderr + 101 kept). Residue: `kind`/`error`/`hint` empty, timestamps 0, per-emit fd unclosed — declared, never faked | meta-substrate half; the meta-stream diff gate for FS8 |
 | 12 | **FS-test** ✅ *(2026-07-02)* — `Test.ck`/`Assert.ck` in the live stdlib: the emitted entry calls `Test::run_one(actor_id, name, FuncAddr(test body))` per `test fn` (sequential ids from 1 — the libc recorder's — and the REAL name as a folded `Str` const), summing failure flags as the suite exit; `Assert::soft_check` is the codegen assert tier's retargeted sink (the tier still evaluates predicates + materializes text/site; only the observation call swaps off `ck_rt_assert_check`); the per-test state rides the two-word `ck_test_cell` + two `os_acquire`d regions (head record + wire-encoded failed entries — `Test.ck`'s documented region law); `Meta.ck` grew `test_started`/`test_passed`/`assert_evaluated` + the `append_str`/`str_len` special forms (the LC4 byte-copy loop reused, closing the "no String→region copy in surface CkLang" residue mechanically). Mocks freestanding: codegen-tier `Arena::alloc` retarget + CFG byte copy/compare loops replace `ck_rt_alloc`/`memcpy`/`memcmp` when armed. Gates (`freestanding_test_run.rs`): `soft_asserts` freestanding — 10 136 B, `nm -u` empty, no `ck_rt`/libc symbols, suite exit 1, stream EVENT-IDENTICAL to the libc run incl. the failed-entry list (normalized only on the site `FileId`, a closure-composition artifact; timestamps 0 per the FS6 law); **the greeter** — `greet_uses_the_name ... ok`, exit 0, 14 944 B freestanding, the `Log` mock's region + `List<LogLine>` append over `Arena.ck`, stream event-identical | kills the last divergent link path; mocks/regions compile in-binary over the CkLang arena |
-| 13 | **FS8** — flip **all** entry paths to `-nostdlib + ck_start.o`; **delete the `ck_rt` crate**, `libck_rt.a`, `tests/corpus/stdlib_old/` | **THE GOAL:** `helloWorld` + greeter (`run` *and* `test`) freestanding, identical meta streams, no libc/std/`ck_rt` symbols anywhere |
+| 13 | **FS8** ✅ *(2026-07-02)* — flipped **all** entry paths to `-nostdlib + ck_start.o` (ONE link mode: `LinkMode`/`find_floor_lib`/the `cc -static + libck_rt.a` link fn deleted; single-file `fn main` and the `-> Int` literal entry emit freestanding too; a single-file `actor` is an honest "run the project directory" error); **deleted the `ck_rt` crate** (workspace member + 6 source files, ~2 300 LoC), `libck_rt.a` from the build/deploy, and `tests/corpus/stdlib_old/` (23 files) wholesale. Host-side wire decoding relocated to the tiny **`ck_wire`** crate (event model + codec; the write half stays as the executable wire spec). The libc-vs-freestanding diff gates converted to **checked-in goldens** (`ck_driver/tests/goldens/*.meta` — raw wire bytes of the last real libc runs, captured in the same working tree that deleted them): the meta-stream contract stays a real assertion, never a tautology | **THE GOAL — MET:** `ckc run tests/corpus/helloWorld` on the DEFAULT stdlib → 10 000-byte freestanding ELF, `hello, world`, the full 5-event stream golden-shape-diffed; greeter `run` (`Hi, world`, 10 312 B) *and* `test` (`greet_uses_the_name ok`, 14 944 B) on the DEFAULT path (gates: `fs8_default_run.rs`, `freestanding_test_run.rs`); no libc/std/`ck_rt` symbols anywhere (`cargo tree` ck_rt-free, `nm -u` empty); `noop`/`assertions` upgraded from the in-memory model to REAL container runs |
 | 14 | **MA1..n — multi-actor runtime in pure CkLang**: `send`/`receive` front-end + send-is-serialize codec, `Mailbox.ck`, `Scheduler.ck` (run loop over `futex`/`epoll` table adds), multi-actor spawn | **gate: `tests/corpus/counter` runs** — the prime example of message passing on a floor that is 100% CkLang. Design surface (send/receive semantics, scheduler loop vs bounded-everything) is surfaced to the owner at slice start, per [[feedback_design_before_implementation]] |
 | 15 | LC8 (closures) + LC9 (`for`, `List::map/filter/len` as CkLang stdlib) | deferred behind the runtime on purpose; `Rules.ck` needs them, the floor does not |
 | 16 | snake Rung-1 stones (`equals_struct`, `fib_runs`, `show`) → `Rules.ck` runs pure | `snake.md` Rung 1 |
@@ -115,49 +115,54 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
 
 ## 4. Honesty ledger (so nothing hides)
 
-- **#8 landed HALVED (2026-07-02), precisely:** on the freestanding `fn main`
-  path `Alloc` lowers to `Call(Arena::alloc)` — the lowered CkLang `Arena.ck`,
-  the seam closed. On the LIBC paths (actor / `ckc test` / `stdlib_old`)
-  `Alloc` STILL lowers to the Rust `ck_rt_alloc` — deliberately, because their
-  `ArenaHighWater`/`ArenaReclaimed` meta events measure ck_rt's Rust arena and
-  an early flip would falsify the stream. That remaining half + the
-  two-link-mode die at FS8. Neither may outlive FS8 silently. (The `fn main`
-  host-`std::alloc` fallback row is dead on freestanding; a libc-linked
-  `fn main` that allocates would still reach it until FS8.)
-- `stdlib.md` §8 is already reconciled to the widened scope (2026-07-02, same
-  commit as this line): the FS-test row is in its cascade table and FS8 reads
-  "flip ALL entry paths + delete the `ck_rt` crate". The two docs cannot
-  disagree about the goal.
-- **FS7b (2026-07-02) upgraded the freestanding ACTOR crash sink:** an
-  untrapped raise in a freestanding actor run now emits `ActorCrashed` (with
-  the raise cell's REAL site span) + `ActorDespawned{Crashed}` + the two arena
-  events through `Supervisor.ck`/`Meta.ck` — the libc crash ordering — while
-  keeping stderr + exit 101. Remaining residue, declared — NARROWED at
-  FS-test (2026-07-02): the String→region byte copy now EXISTS
-  (`Meta::append_str`, the pass-desugared LC4 loop — test records carry real
-  names/predicates/hints), so what keeps the lifecycle `kind`/`error`/`hint`
-  strings EMPTY is only the missing VALUES — the actor kind is not threaded
-  into `Supervisor::run`, and the crash error/hint live as raw `(ptr, len)`
-  raise-cell words with no surface String constructor; the freestanding
-  **bare `fn main`** crash still reports stderr-only (no supervisor teardown
-  on that path — it gains events when FS8 routes every entry through the
-  CkLang floor); timestamps stay `0` (unstamped, no `clock_gettime`); the
-  freestanding `TestFailed` entries region is a fixed 4096-byte bound
-  (overflowing failed asserts would be dropped from the list, count kept
-  consistent — unreachable for the corpus, bounded-everything's honest
-  bootstrap shape).
+- **#8's second half CLOSED at FS8 (2026-07-02):** `Alloc` lowers to
+  `Call(Arena::alloc)` on every path; the libc `ck_rt_alloc` half and the
+  two-link-mode are deleted, not deferred. An UNARMED allocation (a closure
+  without the live `Arena.ck`) is an honest codegen error — the
+  `ExprKind::Alloc` node survives only as pre-armed unit-test vocabulary and
+  the error's carrier. The `--mem` sizing query now lowers ARMED (mirroring
+  the real path) and `ck_lower::arena::frame_alloc_footprint_with` counts
+  `Call(Arena::alloc)` sites by their stamped type exactly as it counted
+  `Alloc` — observed on greeter: `calculated 16 bytes bounded + unbounded
+  (bare String content)` vs `measured 9 bytes` (MORE honest than the pre-FS8
+  `0 bytes + UntypedAllocation`: the handle is now typed and counted).
+- `stdlib.md` §8 is reconciled: the FS8 row is ✅ SESSION STOP (2026-07-02).
+  The two docs cannot disagree about the goal — which is now the state.
+- **Declared residue carried PAST FS8 (2026-07-02), each with its named
+  future slice — none may close silently:**
+  - **empty lifecycle values** (`kind`/`error`/`hint` ship `""`): the byte
+    copy EXISTS (`Meta::append_str`); what is missing is the VALUES — the
+    actor kind is not threaded into `Supervisor::run`, and the crash
+    error/hint live as raw `(ptr, len)` raise-cell words with no surface
+    String constructor. Closes with the **supervisor-kind threading + String
+    constructor slice** (post-MA1 surface work). The gates assert the empty
+    strings explicitly, never papered over.
+  - **timestamps 0** (unstamped): needs the `Time::now → clock_gettime 228`
+    leaf wired into `Meta.ck`'s framing. Closes with the **Time.ck slice**
+    (the §1 per-OS table already reserves nr 228).
+  - **per-emit fd unclosed**: no `close` leaf yet; one `openat`+`O_APPEND`
+    per emit leaks no data but holds fds transiently. Closes with the same
+    **Sys.ck widening** that adds `close` (pre-MA1, the scheduler needs it).
+  - **per-event fns, not the `MetaEvent` union** (LC5 ABI residue): closes
+    when **mixed-union values cross call boundaries** (the LC5 scope-out).
+  - **bare `fn main` crash is stderr-only** (no supervisor teardown on that
+    path — a `fn main` program has no actor to observe): unchanged at FS8 by
+    design; gains events if/when `fn main` is re-homed onto the supervisor
+    (a design question for MA1, not a gap in the actor path).
+  - the freestanding `TestFailed` entries region stays a fixed 4096-byte
+    bound (overflow drops entries, count kept consistent — unreachable for
+    the corpus, bounded-everything's honest bootstrap shape).
 - Anything a slice cannot lower/port yet stays a **real compile error** or a
   declared `trap.md` line — never a stub, never a harness that hides it.
-- **Known ungated gap (found during LC3, pre-existing) — CHANGED SHAPE at
-  FS7a (2026-07-02):** `ckc run tests/corpus/greeter --stdlib
-  tests/corpus/stdlib` used to fail codegen with an `unsupported Floor IR
-  form`; greeter's entry is an `actor`, so it now routes through the FS7a
-  freestanding supervisor path and **runs** (observed: prints `Hi, world`,
-  exit 0, 9 672 B freestanding). `ckc test greeter --stdlib stdlib` is now
-  GATED (FS-test, `freestanding_test_run.rs` — passes freestanding with the
-  libc-identical stream); `ckc run greeter --stdlib stdlib` remains ungated
-  for greeter itself (the FS7a mechanism is gated by `freestanding_actor`)
-  and must be gated before FS8 flips the default link mode.
+- **The greeter live-stdlib row CLOSED at FS8 (2026-07-02):** `ckc run
+  tests/corpus/greeter` on the DEFAULT path is formally gated
+  (`fs8_default_run.rs::greeter_runs_freestanding_on_the_default_stdlib_path`
+  — `Hi, world`, exit 0, freestanding ELF inspected), beside the helloWorld
+  SESSION-STOP gate and the DEFAULT-path `ckc test` greeter gate
+  (`freestanding_test_run.rs`). helloWorld's and greeter's `trap.md`s are
+  RETIRED (their own declared retirement condition — the run path routes
+  through the closure and effect execution landed — is met), and both joined
+  `RUNTIME_TESTED`.
 
 ## 5. Type-system guardrails — this is NOT Hindley-Milner (owner, 2026-07-02)
 

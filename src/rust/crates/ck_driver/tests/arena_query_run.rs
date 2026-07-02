@@ -36,7 +36,7 @@ fn corpus(app: &str) -> PathBuf {
 }
 
 fn stdlib() -> PathBuf {
-    repo_root().join("tests").join("corpus").join("stdlib_old")
+    repo_root().join("tests").join("corpus").join("stdlib")
 }
 
 #[test]

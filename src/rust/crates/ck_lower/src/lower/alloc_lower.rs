@@ -2,13 +2,14 @@
 //! decides how "this value lives in the arena" lowers, shared by the LC4
 //! producers (`str_lower`'s concat buffer, `list_lower`'s element buffer).
 //!
-//! **Inert** ([`super::ArenaFacts`] unarmed — the actor / test / mock paths):
-//! the allocation stays the [`ExprKind::Alloc`] node, which codegen maps to
-//! the interim `ck_rt_alloc` leaf until FS8.
+//! **Inert** ([`super::ArenaFacts`] unarmed — a closure without the live
+//! `Arena.ck`, or a pre-armed unit test): the allocation stays the
+//! [`ExprKind::Alloc`] node, which codegen REJECTS honestly since FS8 (the
+//! `ck_rt_alloc` leaf it used to map to is deleted).
 //!
-//! **Armed** (the freestanding `fn main` path — the driver located the live
-//! stdlib's CkLang `Arena::alloc`): the allocation desugars to an ordinary
-//! user-fn call — the `lowering.md` §4 seam, closed:
+//! **Armed** (every real path — the driver located the live stdlib's CkLang
+//! `Arena::alloc`): the allocation desugars to an ordinary user-fn call —
+//! the `lowering.md` §4 seam, closed:
 //!
 //! 1. `base = Load(ArenaSlot)` — the installed arena's region base, read from
 //!    the current-arena cell ([`crate::arena_cell`]; the entry wrapper stored

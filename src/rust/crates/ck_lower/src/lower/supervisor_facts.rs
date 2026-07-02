@@ -21,7 +21,7 @@
 //!   must be a compile-time `Int` literal within the cell's layout.
 //!
 //! The DRIVER locates the four `FnId`s in the live stdlib's `Supervisor`
-//! module (absent from `stdlib_old`, so every libc path lowers bit-identically)
+//! module (the seam condition is the closure shipping the live unit)
 //! and threads them into [`crate::lower_body_full`]; `ck_lower` only *reads*
 //! the table. The inert default leaves every call an ordinary `Call` — which
 //! codegen then rejects honestly (no floor symbol backs the pair).

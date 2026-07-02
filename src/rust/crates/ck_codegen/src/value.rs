@@ -503,36 +503,3 @@ fn emit_local_arg(
     out.extend_from_slice(values);
     Ok(())
 }
-
-/// Recursively emit the Cranelift value of one **context-free** Floor IR
-/// expression (no locals, no maps): a `Const` scalar, a primitive `IntOp`, a
-/// transitional `BinaryOp` (an untyped body's operator), and prefix `-` — the
-/// `-> Int` literal/arith entry's walk ([`super::emit_object`]).
-pub(super) fn emit_value(
-    fb: &mut FunctionBuilder,
-    body: &floor_ir::Body,
-    id: ExprId,
-) -> Result<Value, CodegenError> {
-    let node = body.expr(id);
-    match &node.kind {
-        ExprKind::Const(c) => emit_scalar_const(fb, c, node.span),
-        ExprKind::IntOp { op, a, b } => {
-            let l = emit_value(fb, body, *a)?;
-            let r = emit_value(fb, body, *b)?;
-            Ok(apply_scalar_op(fb, *op, (l, r)))
-        }
-        ExprKind::BinaryOp { op, lhs, rhs } => {
-            let l = emit_value(fb, body, *lhs)?;
-            let r = emit_value(fb, body, *rhs)?;
-            apply_int_binop(fb, *op, (l, r), node.span)
-        }
-        ExprKind::UnaryOp {
-            op: UnOp::Neg,
-            operand,
-        } => {
-            let v = emit_value(fb, body, *operand)?;
-            Ok(fb.ins().ineg(v))
-        }
-        _ => Err(CodegenError::Unsupported(node.span)),
-    }
-}

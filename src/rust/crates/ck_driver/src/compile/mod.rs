@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use ck_codegen::{ActorBehavior, AssertOps, IntrinsicTargets, OpDispatch, UserFn};
+use ck_codegen::{AssertOps, IntrinsicTargets, OpDispatch, UserFn};
 use ck_diag::{Diagnostic, render as render_diag};
 use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
@@ -31,7 +31,7 @@ use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 
 use crate::config::{self, EnvConfig};
 use crate::dispatch::build_op_dispatch;
-use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
+use crate::user_fns::LoweredUserFn;
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
     TraitMethodTable, build_coherence_table, build_field_types, build_payload_types,
@@ -87,12 +87,12 @@ pub(crate) fn lowering_failed(e: &ck_lower::LowerError) -> CompileError {
     CompileError::Codegen(format!("ckc: lowering failed: {e}"))
 }
 
-pub use crate::link::LinkMode;
-
-/// The driver-settled **pass fact tables the freestanding paths arm together**
+/// The driver-settled **pass fact tables the entry paths arm together**
 /// — FS5-Arena's alloc retarget, `FS7a`'s supervisor special forms, FS-test's
-/// test-floor forms. Armed iff the loaded closure ships the live CkLang unit
-/// (absent from `stdlib_old`), so every libc path lowers bit-identically.
+/// test-floor forms. Armed off the loaded closure's live CkLang units; a
+/// closure missing a unit leaves its half inert, and the lowering/codegen
+/// then fails honestly at the first construct that needed it (FS8: no libc
+/// fallback exists).
 #[derive(Clone, Copy, Default)]
 pub(crate) struct SeamFacts {
     /// The FS5-Arena alloc-retarget table.
@@ -172,11 +172,15 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
     if !diags.is_empty() {
         return Err(CompileError::FrontEnd(render_all(&diags, &path_str)));
     }
-    // An actor binary auto-spawns its declared actor at boot (order-5a), its
-    // `spawn` body the behavior; a `fn main` file keeps the F1/F2 literal path.
-    if let Some(actor) = first_actor_decl(&parse_out.tree) {
-        let scope = module_scope(&linked, module);
-        return emit_single_file_actor(actor, &resolved, &src, &mut interner, (&tables, scope));
+    // An `actor` needs the stdlib closure (the CkLang `Supervisor.ck` floor
+    // runs its lifecycle since FS7a/FS8) — a single `.ck` file has none, so
+    // this is an honest error, not a silently-trivial run.
+    if first_actor_decl(&parse_out.tree).is_some() {
+        return Err(CompileError::Codegen(format!(
+            "ckc: `{path_str}` declares an `actor` — run its project directory \
+             (the actor lifecycle is the stdlib's CkLang `Supervisor.ck`, which a \
+             single-file run has no closure to resolve)"
+        )));
     }
     emit_main(
         &parse_out.tree,
@@ -212,7 +216,7 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
 pub fn compile_project_object(
     app_root: &Path,
     stdlib_root: &Path,
-) -> Result<(Vec<u8>, LinkMode), CompileError> {
+) -> Result<Vec<u8>, CompileError> {
     let crate::load::ClosureLoad {
         loaded,
         diagnostics,
@@ -226,17 +230,12 @@ pub fn compile_project_object(
     if let Some(rendered) = recursion::analyze_app_recursion(app_root, stdlib_root)?.rendered {
         return Err(CompileError::FrontEnd(rendered));
     }
-    // An `actor` entry wins when present. `FS7a`: a closure that ships the live
-    // CkLang `Supervisor.ck` (+ `Arena.ck`) runs the actor's whole lifecycle in
-    // CkLang and links FREESTANDING — an explicit opt-in via the stdlib the run
-    // resolves against; the default (`stdlib_old`) actor path stays the order-5a
-    // libc + `ck_rt` lifecycle (with its full meta-event stream) until FS7b/FS8.
-    // A `fn main` entry chooses its link mode by what its body lowers to (FS1).
+    // An `actor` entry wins when present. FS7a/FS8: the closure's CkLang
+    // `Supervisor.ck` (+ `Arena.ck`) runs the actor's whole lifecycle — the
+    // one entry shape; a closure missing those floor units is an honest
+    // compile error (there is no libc actor path anymore).
     if first_app_actor(&loaded, app_root).is_some() {
-        if let Some(bytes) = supervisor::try_emit_app_actor_freestanding(&loaded, app_root)? {
-            return Ok((bytes, LinkMode::Freestanding));
-        }
-        return Ok((emit_app_actor(&loaded, app_root)?, LinkMode::LibcFloor));
+        return supervisor::emit_app_actor_freestanding(&loaded, app_root);
     }
     emit_app_fn_main(&loaded, app_root)
 }
@@ -297,175 +296,6 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
     }
 }
 
-/// Re-link the loaded closure, find the app's entry `actor`, resolve its `spawn`
-/// body, and emit it via [`emit_actor_entry`] — the order-5a actor path, now
-/// lowering the `spawn` body as the actor's behavior (it runs between the
-/// `Main`-spawned and `Main`-despawned events). This re-runs the link + body
-/// resolution over the already-gated closure to obtain the resolved slot body.
-fn emit_app_actor(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
-    let mut interner = Interner::new();
-    let analysis = analyze_closure(loaded, &mut interner);
-    let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
-    let tables = typecheck::typecheck_app_closure(
-        loaded,
-        app_root,
-        &analysis.linked,
-        &analysis.effects,
-        typecheck::Surface::Run,
-        &mut interner,
-    )?;
-
-    for f in loaded.module_files() {
-        if !f.path.starts_with(app_root) {
-            continue;
-        }
-        let Some(actor) = first_actor_decl(&f.tree) else {
-            continue;
-        };
-        let name = actor
-            .name()
-            .map(|n| n.text(&f.src).to_owned())
-            .ok_or_else(|| {
-                CompileError::Codegen("ckc: actor declaration has no name".to_owned())
-            })?;
-        let Some(module_id) = f
-            .module_name()
-            .and_then(|m| analysis.linked.modules.module(interner.intern(m)))
-        else {
-            continue;
-        };
-        let Some(scope) = analysis.linked.modules.scope(module_id) else {
-            continue;
-        };
-        let resolved = resolve_module_bodies(
-            &f.tree,
-            &f.src,
-            scope,
-            &analysis.linked.modules,
-            &analysis.effects,
-            &mut interner,
-        );
-        let spawn_body = actor.spawn_slots().next().and_then(|s| s.body());
-        let cx = DiscoveryCx {
-            tree: &f.tree,
-            src: &f.src,
-            scope,
-            resolved: &resolved,
-            intrinsics: &analysis.intrinsics,
-            tables: &tables,
-            // The actor path keeps the `ck_rt_alloc` interim until FS8.
-            seam: SeamFacts::default(),
-        };
-        return emit_actor_entry(
-            &name,
-            spawn_body,
-            &resolved,
-            &analysis.intrinsics,
-            &analysis.providers,
-            &env_config,
-            &f.src,
-            &mut interner,
-            Some(&cx),
-            analysis.asserts,
-            (&tables, scope),
-        );
-    }
-    Err(CompileError::NoMain(format!(
-        "ckc: no `actor` declared in the app at `{}` to run",
-        app_root.display()
-    )))
-}
-
-/// Emit the actor `name`'s object: lower its `spawn` body to a behavior function
-/// (run between spawn and despawn), or a trivial null behavior for an empty /
-/// absent `spawn`. `resolved` carries the span-keyed resolved slot bodies;
-/// `intrinsics` / `providers` resolve the body's calls the same way the `fn main`
-/// path does. `typing` is the project-global type tables + the entry module's
-/// scope: the spawn body's `TypeckResults` are re-checked against them so the
-/// Floor IR lowers **typed** (LC1). An empty `spawn {}` lowers to an empty block
-/// and stays the order-5a trivial (null-pointer) behavior, so the empty-body
-/// actor fixtures keep their exact three-event lifecycle with nothing printed.
-#[allow(clippy::too_many_arguments)] // the actor-entry inputs are irreducible: name, body, resolutions, the two DI maps, the env config, source, interner, the S1 discovery context, and the LC1 typing pair.
-fn emit_actor_entry(
-    name: &str,
-    spawn_body: Option<&SyntaxNode>,
-    resolved: &ResolvedModule,
-    intrinsics: &IntrinsicTargets,
-    providers: &ProviderTable,
-    config: &EnvConfig,
-    src: &str,
-    interner: &mut Interner,
-    discovery: Option<&DiscoveryCx<'_, '_>>,
-    asserts: AssertOps,
-    typing: (&Tables, &ck_hir::ModuleScope),
-) -> Result<Vec<u8>, CompileError> {
-    let (tables, scope) = typing;
-    let lowered =
-        spawn_body.and_then(|node| resolved.slot_bodies.get(&node.span).map(|rb| (node, rb)));
-    let Some((body_node, resolved_body)) = lowered else {
-        return emit_trivial_actor(name);
-    };
-    let hir = lower_body(body_node, resolved_body, src, interner);
-    let types =
-        typecheck::slot_body_types(&hir, body_node, resolved_body, tables, src, scope, interner);
-    // LC10: the spawn body lowers with the module's raise facts, so a raise
-    // in the behavior (or a call into a may-raise fn) desugars — the actor
-    // boundary reports the crash (`ActorCrashed` + `Despawned { Crashed }`).
-    // Inert (bit-identical) when the module never raises.
-    let raise_facts = raise::build_raise_facts(interner, &tables.field_types, resolved);
-    let floor = ck_lower::lower_body_full(
-        &hir,
-        &types,
-        src,
-        ck_lower::ListMethods::default(),
-        &[],
-        &ck_lower::VariantFacts::default(),
-        &ck_lower::GenericStamps::default(),
-        &raise_facts,
-        // The actor path keeps the `ck_rt_alloc` interim until FS8 — its
-        // arena events measure ck_rt's Rust arena, so all three fact tables
-        // stay inert (an early retarget would falsify the meta stream).
-        ck_lower::ArenaFacts::default(),
-        ck_lower::SupervisorFacts::default(),
-        ck_lower::TestFacts::default(),
-    )
-    .map_err(|e| lowering_failed(&e))?;
-    if floor.is_empty() {
-        return emit_trivial_actor(name);
-    }
-    // S1: discover + lower the transitive user-fn callees the body reaches.
-    // The actor entry threads no LC6 stamps yet (a generic call in a `spawn`
-    // body is an honest discovery error) — a fresh registry still lets a
-    // discovered callee's own generic calls stamp.
-    let user_fns = match discovery {
-        Some(cx) => {
-            let mut mono = mono::MonoTable::new();
-            collect_user_fns(&floor, cx, interner, &mut mono, Vec::new())?
-        }
-        None => Vec::new(),
-    };
-    let user_fn_refs = user_fn_refs(&user_fns);
-    // Compile-time DI over the spawn body AND every user-fn body (an interface op
-    // like `Log::info` may be called inside a callee, not just the entry body).
-    let dispatch = resolve_dispatch(
-        &floor, &user_fns, providers, config, interner, name, asserts,
-    )?;
-    let variants = build_variant_tags(interner);
-    ck_codegen::emit_actor_object(
-        name,
-        Some(ActorBehavior {
-            body: &floor,
-            src,
-            intrinsics,
-            dispatch: &dispatch,
-            user_fns: &user_fn_refs,
-            asserts,
-            variants: &variants,
-        }),
-    )
-    .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
-}
-
 /// Borrow each discovered [`LoweredUserFn`] as a codegen [`UserFn`]: the owned
 /// Floor IR body and parameter list are borrowed, and all callees share the
 /// entry module's `src` (discovery is same-module for this slice).
@@ -509,46 +339,6 @@ fn resolve_dispatch(
     Ok(dispatch)
 }
 
-/// Emit a single-file actor (the `compile_main_object` path). A single file sees
-/// no stdlib closure, so it has no intrinsic fns and no providers — the maps are
-/// empty, so in practice this lowers a trivial behavior (an effectful `spawn` body
-/// would already have failed the front-end on the unresolved provider).
-fn emit_single_file_actor(
-    actor: ActorDecl<'_>,
-    resolved: &ResolvedModule,
-    src: &str,
-    interner: &mut Interner,
-    typing: (&Tables, &ck_hir::ModuleScope),
-) -> Result<Vec<u8>, CompileError> {
-    let name = actor
-        .name()
-        .map(|n| n.text(src).to_owned())
-        .ok_or_else(|| CompileError::Codegen("ckc: actor declaration has no name".to_owned()))?;
-    let spawn_body = actor.spawn_slots().next().and_then(|s| s.body());
-    emit_actor_entry(
-        &name,
-        spawn_body,
-        resolved,
-        &IntrinsicTargets::new(),
-        &ProviderTable::default(),
-        // A single file sees no app directory (and no closure), so no config: an
-        // interface op with a multi-provider tie could not arise here anyway.
-        &EnvConfig::default(),
-        src,
-        interner,
-        None,
-        AssertOps::default(),
-        typing,
-    )
-}
-
-/// Emit an actor object with a trivial (null-pointer) behavior — the order-5a
-/// empty-`spawn` path: boot, spawn, despawn, with no body run between.
-fn emit_trivial_actor(name: &str) -> Result<Vec<u8>, CompileError> {
-    ck_codegen::emit_actor_object(name, None)
-        .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
-}
-
 /// Re-link the loaded closure, find the app's `fn main`, resolve + lower its
 /// body, and emit it via [`ck_codegen::emit_fn_main_object`]. The closure
 /// was already front-end-gated by [`crate::load::closure_load`]; this re-runs the
@@ -556,10 +346,7 @@ fn emit_trivial_actor(name: &str) -> Result<Vec<u8>, CompileError> {
 /// the codegen path consumes (the gate dropped its resolved bodies). The intrinsic
 /// table is built over the whole closure so a call to a stdlib floor op (e.g.
 /// `StdoutLog::info`) lowers to its registered floor symbol.
-fn emit_app_fn_main(
-    loaded: &LoadedProject,
-    app_root: &Path,
-) -> Result<(Vec<u8>, LinkMode), CompileError> {
+fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner);
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
@@ -642,16 +429,6 @@ fn first_app_actor(loaded: &LoadedProject, app_root: &Path) -> Option<String> {
         .module_files()
         .filter(|f| f.path.starts_with(app_root))
         .find_map(|f| first_actor_name(&f.tree, &f.src))
-}
-
-/// The merged scope of a linked module. Every module the linker admitted has
-/// one — a missing scope is a linker-invariant break, not a user error (the
-/// same invariant [`resolve_one`] and [`emit_main`] rely on).
-fn module_scope(linked: &LinkedProject, module: ModuleId) -> &ck_hir::ModuleScope {
-    linked
-        .modules
-        .scope(module)
-        .expect("linked module has a scope")
 }
 
 /// Resolve the single module's bodies against its merged scope.
@@ -796,8 +573,36 @@ fn emit_main(
         return Err(CompileError::FrontEnd(render_all(&typeck_diags, "main.ck")));
     }
     let floor = ck_lower::lower_body(&body, &types, src).map_err(|e| lowering_failed(&e))?;
-    ck_codegen::emit_object(&floor)
-        .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
+    // FS8: the single-file entry emits freestanding like every other path. A
+    // single file sees no closure, so the maps are empty; whether `main`
+    // returns an `Int` (the exit code) is read off its lifted signature.
+    let returns_int = matches!(
+        signature.ret,
+        ck_types::Ty::Primitive(ck_types::Primitive::Int | ck_types::Primitive::I64)
+    );
+    emit_single_file_entry(&floor, src, returns_int)
+}
+
+/// Emit a single-file `fn main`'s freestanding object: no closure, so every
+/// codegen map is empty (split out of [`emit_main`] for the R4 line cap).
+fn emit_single_file_entry(
+    floor: &floor_ir::Body,
+    src: &str,
+    returns_int: bool,
+) -> Result<Vec<u8>, CompileError> {
+    ck_codegen::emit_fn_main_object_freestanding(
+        floor,
+        src,
+        &IntrinsicTargets::new(),
+        &OpDispatch::default(),
+        &[],
+        AssertOps::default(),
+        &ck_codegen::VariantTags::default(),
+        &ck_codegen::MemTypes::new(),
+        returns_int,
+        None,
+    )
+    .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
 fn render_all(diags: &[Diagnostic], path: &str) -> String {

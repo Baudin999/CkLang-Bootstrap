@@ -85,11 +85,11 @@ fn empty_fn_main_links_freestanding_and_exits_zero() {
 
 // -- harness -----------------------------------------------------------------
 
-/// `ckc --container <name> run <app> --stdlib <repo stdlib_old>`, returning the
+/// `ckc --container <name> run <app> --stdlib <repo stdlib>`, returning the
 /// exit code. The empty `fn main` produces no stdout; only the exit code and the
 /// linked binary (inspected by the caller) matter here.
 fn run_ck(name: &str, app: &Path) -> i32 {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     let output = Command::new(ck_binary())
         .args([
             "--container",
@@ -193,11 +193,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

@@ -13,16 +13,15 @@
 //! 2. [`emit_crash_check`] — the boundary check an entry wrapper's `Return`
 //!    runs when the program may raise: a pending tag means the raise
 //!    propagated past every `trap`, and per the §0 lock that is a **crash to
-//!    be observed**, not swallowed — the freestanding `fn main` writes
-//!    `<error>: <hint>` to stderr and exits [`CRASH_EXIT`]; the libc-floor
-//!    `fn main` and the actor behavior report through the `ck_rt` upcalls
-//!    (`ck_rt_main_crash` / `ck_rt_actor_crash`), which put an
-//!    `ActorCrashed` event on the meta stream (and, for the actor, flip the
-//!    despawn to `Crashed`).
+//!    be observed**, not swallowed — the entry writes `<error>: <hint>` to
+//!    stderr and exits [`CRASH_EXIT`]. On the actor/test paths the lowered
+//!    CkLang `Supervisor.ck` has already recorded the crash on the meta
+//!    stream (`ActorCrashed` + `Despawned { Crashed }`, `FS7b`) before this
+//!    boundary reports; the pre-FS8 `ck_rt` upcalls are gone.
 
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Type, Value, types};
 use cranelift_frontend::FunctionBuilder;
-use cranelift_module::{FuncId, FuncOrDataId, Linkage, Module};
+use cranelift_module::{FuncOrDataId, Linkage, Module};
 use cranelift_object::ObjectModule;
 
 use ck_lower::floor_ir::{self, ExprKind};
@@ -34,10 +33,6 @@ use super::CodegenError;
 /// distinct from every small `-> Int` result the corpus proves (and from 0).
 pub const CRASH_EXIT: i64 = 101;
 
-/// The `ck_rt` upcall the libc-floor `fn main` boundary reports through.
-const MAIN_CRASH_SYMBOL: &str = "ck_rt_main_crash";
-/// The `ck_rt` upcall the actor-behavior boundary reports through.
-const ACTOR_CRASH_SYMBOL: &str = "ck_rt_actor_crash";
 /// The freestanding trampoline (`crt/ck_start.s`) — the stderr-write leaf.
 const SYSCALL_SYMBOL: &str = "ck_syscall";
 /// `ck_syscall`'s fixed arity: the number + six argument slots.
@@ -54,15 +49,12 @@ const STDERR: i64 = 2;
 pub(crate) enum CrashSink {
     /// No boundary check (a user fn, or a program with no raise).
     None,
-    /// The freestanding `fn main`: write `<error>: <hint>\n` to stderr via
-    /// `ck_syscall`, return [`CRASH_EXIT`] as the entry's result word.
+    /// The freestanding `fn main` / `ck_entry`: write `<error>: <hint>\n` to
+    /// stderr via `ck_syscall`, return [`CRASH_EXIT`] as the entry's result
+    /// word. (On the actor/test paths the lowered CkLang `Supervisor.ck` has
+    /// already emitted the `ActorCrashed` meta pair by the time this boundary
+    /// reports — `FS7b`.)
     FreestandingMain,
-    /// The libc-floor `fn main`: `ck_rt_main_crash(err, hint, span)` emits the
-    /// meta event and returns the process exit code.
-    LibcMain,
-    /// The actor behavior: `ck_rt_actor_crash(err, hint, span)` records the
-    /// crash for `ck_rt_run_actor` (despawn flips to `Crashed`, exit nonzero).
-    ActorBehavior,
 }
 
 /// Whether any lowered body touches the raise cell — the trigger for both the
@@ -183,9 +175,9 @@ fn emit_crash_report(
     match sink {
         CrashSink::None => Ok(()),
         CrashSink::FreestandingMain => {
-            // `<error>: <hint>\n` to stderr, then the crash exit word. The
-            // meta stream is a ck_rt (pre-FS6) surface — freestanding output
-            // is the honest stderr interim, reported in lowering.md's LC10 row.
+            // `<error>: <hint>\n` to stderr, then the crash exit word (the
+            // supervisor/test floors have already put the crash on the meta
+            // stream by this point — FS7b).
             let [name_ptr, name_len, hint_ptr, hint_len, _, _, _] = report;
             emit_stderr_write(fb, module, name_ptr, name_len)?;
             let (sep_ptr, sep_len) = super::strings::emit_bytes(fb, module, b": ", pointer)?;
@@ -197,41 +189,7 @@ fn emit_crash_report(
             fb.ins().return_(&[code]);
             Ok(())
         }
-        CrashSink::LibcMain => {
-            let func = declare_crash_upcall(module, MAIN_CRASH_SYMBOL, true)?;
-            let func_ref = module.declare_func_in_func(func, fb.func);
-            let call = fb.ins().call(func_ref, &report);
-            let code = fb.inst_results(call)[0];
-            fb.ins().return_(&[code]);
-            Ok(())
-        }
-        CrashSink::ActorBehavior => {
-            let func = declare_crash_upcall(module, ACTOR_CRASH_SYMBOL, false)?;
-            let func_ref = module.declare_func_in_func(func, fb.func);
-            fb.ins().call(func_ref, &report);
-            fb.ins().return_(&[]);
-            Ok(())
-        }
     }
-}
-
-/// Declare a `ck_rt` crash upcall: seven `i64` report words in, an `i32`
-/// exit code out when `returns_code`.
-fn declare_crash_upcall(
-    module: &mut ObjectModule,
-    symbol: &str,
-    returns_code: bool,
-) -> Result<FuncId, CodegenError> {
-    let mut sig = module.make_signature();
-    for _ in 0..7 {
-        sig.params.push(AbiParam::new(types::I64));
-    }
-    if returns_code {
-        sig.returns.push(AbiParam::new(types::I32));
-    }
-    module
-        .declare_function(symbol, Linkage::Import, &sig)
-        .map_err(|e| CodegenError::Backend(e.to_string()))
 }
 
 /// `ck_syscall(write, stderr, ptr, len, 0, 0, 0)` — the same fixed-arity

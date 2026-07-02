@@ -16,11 +16,6 @@ ck_hir = { path = "../ck_hir" }
 ck_load = { path = "../ck_load" }
 ck_resolve = { path = "../ck_resolve" }
 ck_types = { path = "../ck_types" }
-# Order 2 (R1): the trap-reconciliation surface
-# (`docs/compiler-level-testing.md` · `Testing::trap`) reads the runtime's
-# `MetaStream` to decide which expected failures fired. Pulling in `ck_rt`
-# gives us the `MetaEvent` / `FailedAssert` shapes the reconciler walks.
-ck_rt = { path = "../ck_rt" }
 
 [lints]
 workspace = true

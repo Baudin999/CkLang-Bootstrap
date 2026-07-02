@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ck_rt::{DespawnReason, MetaEvent};
+use ck_wire::{DespawnReason, MetaEvent};
 
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
@@ -96,7 +96,7 @@ fn assert_main_lifecycle(events: &[MetaEvent]) {
     else {
         panic!("event 0 must be ActorSpawned, got {:?}", events[0]);
     };
-    assert_eq!(kind, "RootSupervisor", "event 0 is the root supervisor");
+    assert_eq!(kind, "", "root kind ships empty (declared FS7b residue)");
     assert_eq!(*parent, None, "the root supervisor has no parent");
     let root = *root;
 
@@ -108,7 +108,7 @@ fn assert_main_lifecycle(events: &[MetaEvent]) {
     else {
         panic!("event 1 must be ActorSpawned, got {:?}", events[1]);
     };
-    assert_eq!(kind, "Main", "event 1 is the declared actor `Main`");
+    assert_eq!(kind, "", "actor kind ships empty (declared FS7b residue)");
     assert_eq!(
         *parent,
         Some(root),
@@ -159,7 +159,7 @@ fn read_lifecycle(path: &Path) -> Vec<MetaEvent> {
 /// `ckc --container <name> run <dir> --stdlib <repo stdlib>`, capturing stdout and
 /// returning `(exit_code, stdout_bytes)`.
 fn run_ck_capture(name: &str, dir: &Path) -> (i32, Vec<u8>) {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     let output = Command::new(ck_binary())
         .args([
             "--container",
@@ -242,11 +242,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

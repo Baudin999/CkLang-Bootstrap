@@ -86,7 +86,7 @@ fn apps_do_not_bleed_into_each_other() {
     );
 }
 
-/// L6 on disk: the same `DiskFs` walk, now with `tests/corpus/stdlib_old/`
+/// L6 on disk: the same `DiskFs` walk, now with `tests/corpus/stdlib/`
 /// injected as the implicit always-present unit (the old link mode's stdlib
 /// during the freestanding migration, `stdlib.md` §8). The app's own modules
 /// and the whole stdlib floor (`Memory`, `Panic`, `Assert`, …) share one
@@ -96,7 +96,7 @@ fn apps_do_not_bleed_into_each_other() {
 /// module set.
 #[test]
 fn stdlib_injects_into_a_corpus_apps_closure() {
-    let stdlib = corpus_dir().join("stdlib_old");
+    let stdlib = corpus_dir().join("stdlib");
     let loaded = load_project(&DiskFs::new(), &corpus_dir().join("todo"), Some(&stdlib));
     assert!(
         loaded.diagnostics.is_empty(),
@@ -109,8 +109,8 @@ fn stdlib_injects_into_a_corpus_apps_closure() {
         names.contains("Main") && names.contains("Todo") && names.contains("Tasks"),
         "the app's modules are present: {names:?}",
     );
-    // …alongside the injected floor.
-    for floor in ["Memory", "Panic", "Assert", "Arena", "Error"] {
+    // …alongside the injected floor (the live stdlib's units, FS8).
+    for floor in ["Memory", "Panic", "Assert", "Arena", "Supervisor"] {
         assert!(
             names.contains(floor),
             "stdlib `{floor}` joined the closure: {names:?}",

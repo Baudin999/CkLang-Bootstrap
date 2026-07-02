@@ -32,7 +32,7 @@
 //! are not walked into module paths (`Net::Tcp` awaits the qualified-name
 //! slice), only crossed via the manifest as separate units; **package
 //! acquisition** is deferred (`docs/modules.md`). The stdlib *path* is a caller
-//! input (the corpus harness passes `tests/corpus/stdlib_old/`, the production
+//! input (the corpus harness passes `tests/corpus/stdlib/`, the production
 //! driver the bundled location); where that bundled location resolves to is the
 //! one piece L6 leaves open. A lone `.ck` (no header) is legal — it has no
 //! public surface, every declaration private, exactly the linker's lone-impl

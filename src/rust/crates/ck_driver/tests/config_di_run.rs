@@ -87,7 +87,7 @@ fn ambiguous_without_config_is_a_resolution_error() {
 /// `ckc --container <name> run <dir> --stdlib <repo stdlib>`, capturing stdout
 /// and stderr and returning `(exit_code, stdout_bytes, stderr_bytes)`.
 fn run_ck_capture(name: &str, dir: &Path) -> (i32, Vec<u8>, Vec<u8>) {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     let output = Command::new(ck_binary())
         .args([
             "--container",
@@ -163,11 +163,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }

@@ -28,7 +28,7 @@ use cranelift_object::ObjectModule;
 use ck_lower::floor_ir::{ExprId, ExprKind, ListMethod};
 use ck_lower::layout::ValueRepr;
 
-use super::leaf::{emit_alloc, emit_memcpy};
+use super::leaf::emit_alloc;
 use super::mock_layout::ElemKind;
 use super::mock_state::{ListHeader, field_list_header, list_region_base};
 use super::value::{emit_scalar_value, repr_types, store_value_at, value_width, word_offset};
@@ -290,13 +290,9 @@ fn emit_append(
     let new_bytes = fb.ins().imul(new_len, stride_val);
 
     let new_buf = emit_alloc(fb, module, pointer, inputs.alloc_target, new_bytes)?;
-    // The copy leaf: the freestanding path (armed alloc target) lays a CFG
-    // byte loop; the libc path keeps the `memcpy` import bit-identically.
-    if inputs.alloc_target.is_some() {
-        super::leaf::emit_byte_copy(fb, pointer, (new_buf, ptr, old_bytes));
-    } else {
-        emit_memcpy(fb, module, pointer, (new_buf, ptr, old_bytes))?;
-    }
+    // The copy leaf: a CFG byte loop — no libc `memcpy` exists to import
+    // (FS8: one freestanding link mode).
+    super::leaf::emit_byte_copy(fb, pointer, (new_buf, ptr, old_bytes));
     let elem_addr = fb.ins().iadd(new_buf, old_bytes);
     store_value_at(fb, module, inputs, locals, arg, elem_addr, 0)?;
 

@@ -6,8 +6,8 @@
 //! This is M1's own definition of done made real: run an actor that **allocates
 //! during its lifetime** and assert on the meta stream that
 //!   (a) `ArenaHighWater` is `> 0` — the actor genuinely bump-allocated into its
-//!       arena (not a hardcoded value; greeter's concat is a real `ck_rt_alloc`),
-//!       and
+//!       arena (not a hardcoded value; greeter's concat allocates through the
+//!       lowered CkLang `Arena.ck`, freestanding since FS8), and
 //!   (b) `ArenaReclaimed` fires for that actor on despawn — the arena is freed
 //!       wholesale, so there is **no leak across a spawn/death cycle** (the M1
 //!       invariant).
@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ck_rt::MetaEvent;
+use ck_wire::MetaEvent;
 
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
@@ -76,7 +76,7 @@ fn greeter_arena_reaches_high_water_and_is_reclaimed() {
 }
 
 /// The first non-root `ActorSpawned` — greeter's `Main`, whose arena we assert on.
-fn spawned_child(events: &[MetaEvent]) -> ck_rt::ActorId {
+fn spawned_child(events: &[MetaEvent]) -> ck_wire::ActorId {
     events
         .iter()
         .find_map(|e| {
@@ -114,7 +114,7 @@ fn read_arena_stream(path: &Path) -> Vec<MetaEvent> {
 /// `ckc --container <name> run <dir> --stdlib <repo stdlib>`, returning the exit
 /// code (stdout is asserted by the sibling greeter test, not here).
 fn run_ck(name: &str, dir: &Path) -> i32 {
-    let stdlib = repo_root().join("tests").join("corpus").join("stdlib_old");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     Command::new(ck_binary())
         .args([
             "--container",
@@ -171,7 +171,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Build (once) and locate the `ckc` binary plus its `libck_rt.a` floor library.
+/// Build (once) and locate the `ckc` binary.
 fn ck_binary() -> PathBuf {
     static BUILD: Once = Once::new();
     BUILD.call_once(|| {
@@ -181,11 +181,11 @@ fn ck_binary() -> PathBuf {
             .expect("workspace root from ck_driver manifest dir")
             .to_path_buf();
         let ok = Command::new(env!("CARGO"))
-            .args(["build", "-p", "ckc", "-p", "ck_rt"])
+            .args(["build", "-p", "ckc"])
             .current_dir(&workspace)
             .status()
             .is_ok_and(|s| s.success());
-        assert!(ok, "failed to build the `ckc` binary and floor library");
+        assert!(ok, "failed to build the `ckc` binary");
     });
     find_near_exe("ckc").expect("`ckc` binary next to the test executable")
 }
