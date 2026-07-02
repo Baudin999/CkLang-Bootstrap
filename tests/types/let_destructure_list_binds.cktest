@@ -9,8 +9,8 @@ newtype List<T, size: Size>
 record Cat { name: String }
 
 fn first_bogus(xs: List<Cat, 8>) -> Int {
-  let [first, ..rest] = xs;
-  first.bogus
+  let [..rest] = xs;
+  rest.bogus
 }
 
 # trap
@@ -19,4 +19,4 @@ E0718: 11, 3
 
 # expected: diagnostics
 
-error[E0718]: no field `bogus` on type `Cat` [file=/src/LetDestructureListBinds.ck bytes=176..187]
+error[E0718]: no field `bogus` on type `List<Cat, 8>` [file=/src/LetDestructureListBinds.ck bytes=169..179]

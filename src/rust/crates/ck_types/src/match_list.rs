@@ -94,8 +94,12 @@ pub(crate) fn synth_list_match(
     Ty::union(body_tys)
 }
 
-/// What a single arm's pattern covers in a list match.
-enum ListCover {
+/// What a single arm's pattern covers in a list match. `pub(crate)` because it
+/// is also the **single source of list coverage** for a destructuring `let`:
+/// [`crate::let_pattern`] reads a `let`'s list pattern through [`list_cover`]
+/// and calls it irrefutable exactly when the cover is `Open(0)` (a pure
+/// `[..rest]`), so match-arm coverage and let-irrefutability can never diverge.
+pub(crate) enum ListCover {
     /// A residual — `_` or a bare binder matches every list.
     All,
     /// A fixed-length list pattern with no `..rest`, matching exactly that length.
@@ -112,7 +116,11 @@ enum ListCover {
 /// exhaustiveness is purely structural over the empty / cons constructors
 /// (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`), so a refined
 /// element like `[x: Cat, ..]` still covers its whole length class.
-fn list_cover(pat: &Pattern) -> ListCover {
+///
+/// `pub(crate)` so the destructuring-`let` irrefutability check
+/// ([`crate::let_pattern`]) decides list refutability off this *same*
+/// classifier rather than a forked notion.
+pub(crate) fn list_cover(pat: &Pattern) -> ListCover {
     match &pat.kind {
         PatternKind::Wildcard | PatternKind::Binder(_) => ListCover::All,
         PatternKind::List { elements } => {

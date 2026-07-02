@@ -505,7 +505,19 @@ Per-slice readiness:
    match-binder machinery. A `let` pattern must be **irrefutable** (`[pattern]`
    alone exhaustive over the value's type); a refutable `let` — a multi-variant
    `data`-union pattern or a wrong-arity fixed list pattern — is the new hard
-   error **E0731** (no warnings; belongs in a `match`). Codegen half = **R2c-cg**:
+   error **E0731** (no warnings; belongs in a `match`).
+   ✅ **R2c-fe list-irrefutability soundness fix 2026-07-02 (only `[..rest]`
+   irrefutable; bounded lists are dynamic-length).** The R2c-fe rule "fixed-arity
+   `[a, b]` is irrefutable when arity == the value's size bound" was **unsound**:
+   `List<T, N>` carries `N` as a **maximum**, so a value's length is dynamic
+   (`0..=N`). Corrected rule (reusing `match_list::list_cover`, the single source of
+   list coverage): a list `let` is irrefutable **iff** its cover is `Open(0)` — a
+   pure `[..rest]`. `[a, b]` (`Exact(k)`, any bound) and `[a, ..rest]` (`Open(k>0)`,
+   misses `[]`) are now **E0731**. Goldens reconciled: `let_destructure_list_binds`
+   → clean pure-`[..rest]`; `let_destructure_exact_arity` → E0731; new
+   `let_refutable_list_prefix` (`[a, ..rest]` → E0731); unit tests in
+   `let_pattern.rs` rewritten to the sound cases.
+   Codegen half = **R2c-cg**:
    a destructuring `let` type-checks but does **not run yet** — the `ck_lower`
    adaptor extracts only the simple-binder case, so a compound pattern lowers to a
    `None` Floor-IR binder that codegen rejects as `Unsupported` at run time (R2a's

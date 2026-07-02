@@ -17,4 +17,4 @@ E0731: 8, 6
 
 # expected: diagnostics
 
-error[E0731]: refutable pattern in `let`: a `[…]` list pattern binding 2 elements matches only a list whose size bound is 2, but the value's bound is 3. A `let` binding must be irrefutable — it matches every value of type `List<Int, 3>`; use a `match` to handle the cases this pattern can miss [file=/src/LetRefutableListArity.ck bytes=117..124]
+error[E0731]: refutable pattern in `let`: a fixed-arity `[…]` list pattern binding 2 elements matches only a list of length 2, but a bounded list's length is dynamic (0..=N) — this pattern misses every other length. A `let` binding must be irrefutable — it matches every value of type `List<Int, 3>`; use a `match` to handle the cases this pattern can miss [file=/src/LetRefutableListArity.ck bytes=117..124]

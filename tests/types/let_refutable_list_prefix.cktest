@@ -1,0 +1,20 @@
+# page: /src/LetRefutableListPrefix.ck
+
+mod LetRefutableListPrefix
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+fn take_head(xs: List<Int, 3>) -> Int {
+  let [a, ..rest] = xs;
+  a
+}
+
+# trap
+
+E0731: 8, 6
+
+# expected: diagnostics
+
+error[E0731]: refutable pattern in `let`: a `[…, ..rest]` list pattern with 1 fixed element before the rest misses every list shorter than 1, including the empty list `[]`. A `let` binding must be irrefutable — it matches every value of type `List<Int, 3>`; use a `match` to handle the cases this pattern can miss [file=/src/LetRefutableListPrefix.ck bytes=119..131]

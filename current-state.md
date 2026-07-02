@@ -142,14 +142,21 @@ runs:
 - **Destructuring `let` — TYPE-CHECKS but does NOT RUN yet (slice R2c-fe, front-end
   half):** destructuring is a **language primitive** — the same `Pattern` binds in
   `let`, `match` arms, and (eventually) function params. The HIR `StmtKind::Let` now
-  carries the full `Pattern`, so `let Point { x, y } = p;` (record), `let [a, b] = xs;`
-  (fixed-arity list), and `let [head, ..rest] = xs;` (rest) **type-check** — each
-  binder's type flows from the value's type (`x, y: Int`; `a: Int`; `rest:
-  List<Int, N−k>`), reusing the TY7 match-binder machinery. A `let` pattern must be
-  **irrefutable** (`[pattern]` alone exhaustive over the value's type); a **refutable**
-  `let` — a multi-variant `data`-union pattern (`let Maybe::Some(v) = m` when `Maybe`
-  also has `None`), or a fixed-arity list pattern whose arity ≠ the value's size bound
-  (`let [a, b] = xs` over `List<Int, 3>`) — is the new hard error **E0731**. **It does
+  carries the full `Pattern`, so `let Point { x, y } = p;` (record) and
+  `let [..rest] = xs;` (pure rest) **type-check** clean — each binder's type flows
+  from the value's type (`x, y: Int`; `rest: List<Int, N>`), reusing the TY7
+  match-binder machinery. A `let` pattern must be **irrefutable** (`[pattern]` alone
+  exhaustive over the value's type). For **lists** this is subtle: a `List<T, N>`
+  value has a *dynamic* length `0..=N` (`N` is a **maximum**, not a fixed count), so
+  the **only** irrefutable list pattern is a pure `[..rest]` (`match_list` cover
+  `Open(0)` — matches every length, empty included). A **refutable** `let` is the
+  hard error **E0731**: a multi-variant `data`-union pattern (`let Maybe::Some(v) = m`
+  when `Maybe` also has `None`); a **fixed-arity** list pattern (`let [a, b] = xs`),
+  which matches only length 2 and misses every other length **regardless of the
+  declared bound**; or a **non-empty-prefix** rest pattern (`let [a, ..rest] = xs`),
+  which misses the empty list. List refutability is decided off `match_list::list_cover`
+  — the single source of list coverage — so a `let` and a `match` can never disagree.
+  **It does
   not RUN yet**: the `ck_lower` adaptor extracts only the simple-binder case, so a
   destructuring `let` lowers to a `None` Floor-IR binder that codegen rejects as
   `Unsupported` at run time. Runtime destructure-to-locals is **R2c-cg** (the codegen

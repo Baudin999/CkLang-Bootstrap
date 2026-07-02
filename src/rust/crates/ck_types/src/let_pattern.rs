@@ -11,8 +11,8 @@
 //! value's type, so the tag-set forms (records, variants) drive straight through
 //! the same single-arm coverage the exhaustiveness checker uses
 //! ([`crate::match_check::single_arm_covers_all`]). A refutable `let` — a
-//! multi-variant `data`-union pattern, or a fixed-arity list pattern whose length
-//! is not the value's size bound — is the hard error **E0731** (no warnings; a
+//! multi-variant `data`-union pattern, or any list pattern that is not a pure
+//! `[..rest]` — is the hard error **E0731** (no warnings; a
 //! refutable bind belongs in a `match`).
 //!
 //! **Binder types flow from the value's type.** A record field pattern binds the
@@ -23,20 +23,27 @@
 //! `process_pattern`. So `let Point { x, y } = p; x + 1` sees `x: Int` exactly as
 //! the equivalent `match` would.
 //!
-//! **List irrefutability is decided here, not on the match path.** A `match` over
-//! `List<T, N>` must cover every length `0..=N` (Maranget); a `let` instead asks
-//! whether the *one* pattern matches every value, so a fixed-arity `[a, b]` is
-//! irrefutable exactly against a list whose size bound is that arity, and a
-//! `..rest` pattern (which captures whatever tail remains) is always irrefutable.
+//! **List irrefutability is decided here, but off the match path's coverage
+//! classifier.** A `List<T, N>` value has a *dynamic* length `0..=N` — `N` is a
+//! maximum, not a fixed count (`docs/impl/memory-model/arenas.md`, `docs/types.md`
+//! "collections carry a maximum size"). So a `let`'s list pattern is irrefutable
+//! **iff its [`crate::match_list::ListCover`] is `Open(0)`** — a pure `[..rest]`
+//! with zero fixed elements before the rest, which matches every length ≥ 0
+//! (including the empty list). Every other list pattern is refutable: a
+//! fixed-arity `[a, b]` (`Exact(k)`) matches only length `k` and misses all
+//! others; a non-empty-prefix `[a, ..rest]` (`Open(k)`, `k > 0`) misses every
+//! length below `k`, including the empty list. Refutability reuses
+//! [`crate::match_list::list_cover`] — the one source of list coverage — so a
+//! `let` and a `match` can never disagree about what a list pattern covers.
 //! Design: `docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`.
 
 use ck_hir::{Pattern, PatternKind};
 use ck_syntax::{Pat, SyntaxKind, classify_pat};
 
+use crate::Ty;
 use crate::check::Walker;
 use crate::field_access::{field_type_of_id, record_field_id};
 use crate::value_turbofish::find_node_with_span;
-use crate::{ConstValue, Ty};
 
 /// Check a destructuring `let <pattern> = <value>` (`pattern` is neither a bare
 /// [`PatternKind::Binder`] nor a `_` — those are handled directly by the block
@@ -50,17 +57,17 @@ pub(crate) fn check_let_pattern(cx: &mut Walker<'_>, pat: &Pattern, scrutinee: &
     match &pat.kind {
         // Parser recovery — already reported upstream; adding E0731 would cascade.
         PatternKind::Other => {}
-        // Lists take the structural rule (arity-vs-bound / rest), not tag-set
-        // exhaustiveness — a `let` asks "does this one pattern match every value",
-        // which for lists is a different question than a `match`'s length cover.
-        PatternKind::List { elements } => {
+        // Lists take the structural rule, not tag-set exhaustiveness — a `let`
+        // asks "does this one pattern match every value". A `List<T, N>` value's
+        // length is dynamic (`0..=N`), so only a pure `[..rest]` (which matches
+        // every length, empty included) is irrefutable; every fixed-arity or
+        // non-empty-prefix pattern can miss a length and is E0731.
+        PatternKind::List { .. } => {
             crate::match_list::bind_list_element_binders(cx, pat, scrutinee);
             if matches!(scrutinee, Ty::Unknown) {
                 return;
             }
-            if let Some(reason) =
-                list_refutable_reason(elements.len(), has_rest(elements), scrutinee)
-            {
+            if let Some(reason) = list_refutable_reason(pat) {
                 cx.diagnostics.push(crate::diag::e0731(
                     scrutinee,
                     &reason,
@@ -89,54 +96,45 @@ pub(crate) fn check_let_pattern(cx: &mut Walker<'_>, pat: &Pattern, scrutinee: &
     }
 }
 
-/// Whether a list pattern has a `..rest` element — a pattern that peels a fixed
-/// prefix and captures the remaining tail, so it matches every list of at least
-/// that prefix length. For a `let`, a rest pattern is treated as irrefutable
-/// (any value of the list type fills the prefix or leaves an empty tail).
-fn has_rest(elements: &[Pattern]) -> bool {
-    elements
-        .iter()
-        .any(|e| matches!(e.kind, PatternKind::Rest { .. }))
-}
-
-/// The reason a list pattern is refutable against `scrutinee`, or `None` when it
-/// is irrefutable. A `..rest` pattern is always irrefutable; a fixed-arity
-/// `[e1, …, ek]` is irrefutable iff the value's list size bound is exactly `k`
-/// (a value of a differently-bounded — or unbounded — list can present a length
-/// the pattern does not match). Pure (no [`Walker`]) so it is unit-testable.
-fn list_refutable_reason(fixed: usize, has_rest: bool, scrutinee: &Ty) -> Option<String> {
-    if has_rest {
-        return None;
+/// The reason a list pattern is refutable in a `let`, or `None` when it is
+/// irrefutable. Decided off [`crate::match_list::list_cover`] — the single
+/// source of list coverage — so a `let` and a `match` never disagree:
+///
+/// * `Open(0)` — a pure `[..rest]` matches every length ≥ 0 (empty included), the
+///   one irrefutable list pattern; `None`.
+/// * `Exact(k)` — a fixed-arity `[e1, …, ek]` matches only length `k`, but a
+///   `List<T, N>` value's length is dynamic (`0..=N`), so it misses every other
+///   length regardless of the declared bound. Refutable.
+/// * `Open(k)` with `k > 0` — a non-empty-prefix `[e1, …, ek, ..rest]` misses
+///   every length below `k`, including the empty list. Refutable.
+///
+/// Pure (no [`Walker`]) so it is unit-testable. `All` / `None` covers cannot arise
+/// for a [`PatternKind::List`] (only bare binders / non-list patterns yield them),
+/// so they are treated as irrefutable fail-soft.
+fn list_refutable_reason(pat: &Pattern) -> Option<String> {
+    match crate::match_list::list_cover(pat) {
+        // The one irrefutable list pattern: a pure `[..rest]` (`Open(0)`) matches
+        // every length ≥ 0, empty included. `All` / `None` cannot arise for a
+        // `PatternKind::List` but are treated as irrefutable fail-soft.
+        crate::match_list::ListCover::Open(0)
+        | crate::match_list::ListCover::All
+        | crate::match_list::ListCover::None => None,
+        crate::match_list::ListCover::Exact(k) => {
+            let plural = if k == 1 { "" } else { "s" };
+            Some(format!(
+                "a fixed-arity `[…]` list pattern binding {k} element{plural} matches only a \
+                 list of length {k}, but a bounded list's length is dynamic (0..=N) — this \
+                 pattern misses every other length"
+            ))
+        }
+        crate::match_list::ListCover::Open(k) => {
+            let plural = if k == 1 { "" } else { "s" };
+            Some(format!(
+                "a `[…, ..rest]` list pattern with {k} fixed element{plural} before the rest \
+                 misses every list shorter than {k}, including the empty list `[]`"
+            ))
+        }
     }
-    let plural = if fixed == 1 { "" } else { "s" };
-    match list_size_bound(scrutinee) {
-        Some(bound) if u64::try_from(fixed).is_ok_and(|f| f == bound) => None,
-        Some(bound) => Some(format!(
-            "a `[…]` list pattern binding {fixed} element{plural} matches only a list \
-             whose size bound is {fixed}, but the value's bound is {bound}"
-        )),
-        None => Some(format!(
-            "a `[…]` list pattern binding {fixed} element{plural} matches only a fixed \
-             length, but the value's list carries no fixed size bound"
-        )),
-    }
-}
-
-/// The compile-time size bound `N` of a `List<T, N>`-shaped scrutinee — its
-/// integer value argument. `None` for a scrutinee with no such bound (an
-/// unbounded / unknown list, or a non-list type), which the irrefutability rule
-/// treats as refutable for a fixed-arity pattern. Pure (unit-testable).
-fn list_size_bound(scrutinee: &Ty) -> Option<u64> {
-    let Ty::Nominal { args, .. } = scrutinee else {
-        return None;
-    };
-    args.iter().find_map(|a| match a {
-        Ty::Value {
-            value: ConstValue::Int(n),
-            ..
-        } => Some(*n),
-        _ => None,
-    })
 }
 
 /// The reason a tag-set (record / variant) pattern is refutable. Reached only
@@ -214,70 +212,67 @@ fn bind_sub(cx: &mut Walker<'_>, sub: &Pattern, field_ty: &Ty) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Primitive;
-    use ck_hir::{Symbol, TypeId};
+    use ck_hir::{LocalId, TypeId};
+    use ck_span::{BytePos, FileId, Span};
 
-    /// A `List<Int, size>`-shaped nominal, mirroring the `match_list` test helper:
-    /// element type `Int` plus a `size` value argument.
-    fn list_ty(size: u64) -> Ty {
-        Ty::nominal(
-            TypeId(7),
-            vec![
-                Ty::Primitive(Primitive::Int),
-                Ty::Value {
-                    name: Symbol(0),
-                    ty: Box::new(Ty::Primitive(Primitive::U16)),
-                    value: ConstValue::Int(size),
-                },
-            ],
-        )
+    fn pat(kind: PatternKind) -> Pattern {
+        Pattern {
+            kind,
+            span: Span::new(FileId(0), BytePos::new(0), BytePos::new(0)),
+        }
+    }
+
+    fn binder() -> Pattern {
+        pat(PatternKind::Binder(LocalId(0)))
+    }
+
+    fn rest() -> Pattern {
+        pat(PatternKind::Rest { binder: None })
+    }
+
+    /// A `let [<elements>] = …` list pattern.
+    fn list_pat(elements: Vec<Pattern>) -> Pattern {
+        pat(PatternKind::List { elements })
     }
 
     #[test]
-    fn a_rest_pattern_is_always_irrefutable() {
-        // `let [head, ..rest] = xs` binds a prefix and captures the tail — it
-        // matches every list, so no arity check applies.
-        assert_eq!(list_refutable_reason(1, true, &list_ty(8)), None);
-        assert_eq!(list_refutable_reason(0, true, &list_ty(3)), None);
+    fn a_pure_rest_pattern_is_irrefutable() {
+        // `let [..rest] = xs` matches every list (all lengths ≥ 0, empty
+        // included) — the one irrefutable list pattern. `list_cover` = Open(0).
+        assert_eq!(list_refutable_reason(&list_pat(vec![rest()])), None);
     }
 
     #[test]
-    fn a_fixed_arity_matching_the_bound_is_irrefutable() {
-        // `let [a, b] = xs` over `List<Int, 2>` — arity 2 == bound 2.
-        assert_eq!(list_refutable_reason(2, false, &list_ty(2)), None);
+    fn a_non_empty_prefix_rest_pattern_is_refutable() {
+        // `let [a, ..rest] = xs` — Open(1) — misses the empty list `[]`.
+        let reason = list_refutable_reason(&list_pat(vec![binder(), rest()]))
+            .expect("a `[a, ..rest]` let is refutable — it misses the empty list");
+        assert!(reason.contains("empty list"), "reason: {reason}");
     }
 
     #[test]
-    fn a_fixed_arity_below_the_bound_is_refutable() {
-        // `let [a, b] = xs` over `List<Int, 3>` — the value may hold 3, which a
-        // 2-element pattern cannot match.
-        assert!(list_refutable_reason(2, false, &list_ty(3)).is_some());
+    fn a_fixed_arity_two_pattern_is_refutable() {
+        // `let [a, b] = xs` — Exact(2) — matches only length 2; a bounded
+        // list's length is dynamic (0..=N), so it misses every other length.
+        // Refutable regardless of the value's declared bound (2, 3, unbounded).
+        let reason = list_refutable_reason(&list_pat(vec![binder(), binder()]))
+            .expect("a fixed-arity `[a, b]` let is always refutable");
+        assert!(reason.contains("length 2"), "reason: {reason}");
+        assert!(reason.contains("dynamic"), "reason: {reason}");
     }
 
     #[test]
-    fn a_fixed_arity_above_the_bound_is_refutable() {
-        // `let [a, b, c] = xs` over `List<Int, 2>`.
-        assert!(list_refutable_reason(3, false, &list_ty(2)).is_some());
+    fn a_fixed_arity_one_pattern_is_refutable_and_singular() {
+        // `let [a] = xs` — Exact(1) — uses the singular "1 element".
+        let reason = list_refutable_reason(&list_pat(vec![binder()]))
+            .expect("a fixed-arity `[a]` let is refutable");
+        assert!(reason.contains("binding 1 element "), "reason: {reason}");
     }
 
     #[test]
-    fn a_fixed_arity_over_an_unbounded_list_is_refutable() {
-        // No `Ty::Value` size argument — an unbounded / unknown list.
-        let unbounded = Ty::nominal(TypeId(7), vec![Ty::Primitive(Primitive::Int)]);
-        assert!(list_refutable_reason(2, false, &unbounded).is_some());
-    }
-
-    #[test]
-    fn an_unrecognized_scrutinee_has_no_size_bound() {
-        // Opaque / non-list scrutinees carry no bound (fail-soft — the orchestration
-        // suppresses E0731 for `Unknown`, but the pure query still reports "none").
-        assert_eq!(list_size_bound(&Ty::Unknown), None);
-        assert_eq!(list_size_bound(&Ty::Primitive(Primitive::Int)), None);
-    }
-
-    #[test]
-    fn the_size_bound_is_read_off_the_value_argument() {
-        assert_eq!(list_size_bound(&list_ty(5)), Some(5));
+    fn an_empty_list_pattern_is_refutable() {
+        // `let [] = xs` — Exact(0) — matches only the empty list, misses all else.
+        assert!(list_refutable_reason(&list_pat(vec![])).is_some());
     }
 
     #[test]
