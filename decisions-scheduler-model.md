@@ -83,5 +83,36 @@ A `receive` slot is a **handler** the scheduler dispatches; handling one
 message runs to completion; **"yield" = the handler returning.** There is no
 stack switching, no continuation capture, no suspension machinery anywhere in
 the runtime — the cooperative model is fully realized by ordinary calls and
-returns (LC7 `CallIndirect` + the FIFO writer queue). Nothing in this section
-is open: **the scheduler model is now fully decided.**
+returns (LC7 `CallIndirect` + the FIFO writer queue).
+
+## Loops, `Clock::tick`, and the park — DECIDED (owner, 2026-07-02)
+
+**Recursion-only looping is not enough** — the language gets `for` and
+`while` (LC9's loop half pulled forward into the MA ladder). Composition with
+the bounded-everything lock ([[project_recursion_bounds]] — every cycle
+declares its max):
+
+- **`for`** iterates a bounded range / bounded collection — bounded by
+  construction.
+- **`while<N>`** carries a declared bound, the iterative twin of `rec<N>`.
+  There is NO unbounded loop construct: **anything that wants to run
+  indefinitely is not a loop — it is a scheduled actor.**
+- **Why (owner's words):** a `while (true)` at our speeds would burn the CPU
+  down. Indefinite execution lives in exactly ONE place — the scheduler's
+  park — never in user code, never spinning.
+
+**`Clock::tick`** — periodic message scheduling: "every 100 ms, send `Tick`
+to actor X". The timer queue is scheduler state; a DUE tick enqueues an
+ORDINARY message (FIFO, the normal mailbox path — no special delivery, so
+determinism and the meta stream are untouched). This is `snake.md`'s tick
+stone in its real form, and the MMO server's ~20 ticks/s driver.
+
+**`wait` — the scheduler's park, not a user primitive.** No runnable
+messages + pending timers → `nanosleep` (syscall **35**, joining the per-OS
+table beside `clock_gettime` **228**) until the next due tick; no timers and
+no messages → drain-exit (the `counter` case). The kernel sleeps; nothing
+spins. Sockets later upgrade the park to `epoll_wait` — same seam, one table
+row. Bonus paid by the same wiring: `clock_gettime` retires the meta-stream
+**timestamp-0 residue** — events get real timestamps.
+
+**The scheduler model is fully decided; nothing in this file is open.**
