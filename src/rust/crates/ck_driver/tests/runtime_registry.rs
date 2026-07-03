@@ -261,6 +261,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // `freestanding_actor_events_run.rs` gates the same run's meta substrate —
     // the `Meta.ck` 5-event stream, shape-diffed against the libc actor's.
     "freestanding_actor",
+    // `mailbox_run::fn_main_roundtrips_fifo_messages_through_the_cklang_mailbox_ring`
+    // — the MA3a gate: the pure-CkLang `Mailbox.ck` bounded FIFO ring proves
+    // arrival order + head/tail wraparound over recycled slots (never a
+    // per-message allocation); exit 42, freestanding.
+    "mailbox_ring",
+    // `mailbox_run::a_send_into_a_full_mailbox_raises_and_crashes_with_the_report`
+    // — the MA3a crash twin (`arena_oom` pattern): capacity+1 enqueues fire
+    // `MailboxFull::NoFreeSlot` (full = raise, NEVER backpressure — the
+    // locked decision); stderr report, exit 101, no stdout past the raise.
+    "mailbox_full",
     // `send_pending_run::send_pending_app_reports_the_honest_send_lowering_error`
     // — the `MA2c` gate: the app's send TYPE-CHECKS (message ∈ the target's
     // receive set) and its one observable behavior TODAY is the honest

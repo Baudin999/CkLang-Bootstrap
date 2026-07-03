@@ -40,9 +40,9 @@ use ck_types::Ty;
 use crate::config;
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
 
+use super::cross_module::lower_cross_module_fns;
 use super::fn_main::{
-    body_references_fn, collect_mem_types, cross_module_callees, lower_cross_module_fns,
-    lower_dispatched_providers,
+    body_references_fn, collect_mem_types, cross_module_callees, lower_dispatched_providers,
 };
 use super::{
     ClosureAnalysis, CompileError, SeamFacts, analyze_closure, build_variant_tags,
@@ -339,6 +339,7 @@ fn lower_reachable_fns<'a>(
         intrinsics: &parts.analysis.intrinsics,
         tables: parts.tables,
         seam: parts.seam,
+        may_raise: &parts.analysis.may_raise,
     };
     let mut mono = super::mono::MonoTable::new();
     let user_fns = collect_user_fns(floor, &cx, interner, &mut mono, Vec::new())?;
@@ -452,8 +453,12 @@ fn lower_behavior_floor(
         scope,
         interner,
     );
-    let raise_facts =
-        super::raise::build_raise_facts(interner, &parts.tables.field_types, resolved);
+    let raise_facts = super::raise::build_raise_facts(
+        interner,
+        &parts.tables.field_types,
+        resolved,
+        &parts.analysis.may_raise,
+    );
     let variant_facts = super::maps::build_variant_facts(
         &f.tree,
         &f.src,

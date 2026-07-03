@@ -40,6 +40,7 @@ use ck_types::{
 };
 
 mod arena;
+mod cross_module;
 mod fn_main;
 pub(crate) mod maps;
 mod mem;
@@ -257,6 +258,11 @@ struct ClosureAnalysis {
     providers: ProviderTable,
     /// The ambient `Assert` built-in op handles, for lowering `Assert::*` (P2.1).
     asserts: AssertOps,
+    /// The closure-global may-raise fn set (LC10, closed cross-module at
+    /// `MA3a`): unioned into every per-module [`ck_lower::RaiseFacts`] so a
+    /// cross-module call to a raising fn (`Mailbox::enqueue`) gets its
+    /// post-call cell check.
+    may_raise: std::collections::HashSet<ck_hir::FnId>,
 }
 
 /// Run N2 effects + link + the intrinsic and provider collectors over the whole
@@ -293,12 +299,14 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
         &effects.table,
         interner,
     );
+    let may_raise = raise::closure_may_raise(loaded, &linked, &effects.table, interner);
     ClosureAnalysis {
         effects: effects.table,
         linked,
         intrinsics,
         providers: providers.table,
         asserts,
+        may_raise,
     }
 }
 

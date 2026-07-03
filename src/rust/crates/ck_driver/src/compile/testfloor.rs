@@ -44,7 +44,7 @@ use ck_span::Span;
 
 use crate::user_fns::user_callees;
 
-use super::fn_main::lower_cross_module_fns;
+use super::cross_module::lower_cross_module_fns;
 use super::test_compile::{LoweredTest, MockCache, lower_all_tests, merged_dispatch};
 use super::{ClosureAnalysis, CompileError, SeamFacts, analyze_closure, typecheck, user_fn_refs};
 

@@ -212,6 +212,30 @@ runs:
   parser rejects after `::`; MA4), `stop()`/`self` unbound (E0301 stays in
   counter/todo trap.md), actor state/mock field reads off an actor
   reference fail-soft to `Unknown` (mock typing's slice).
+  **MA3a (2026-07-03): `Mailbox.ck` — the bounded FIFO ring in pure
+  CkLang** (plan row 14c's first checkpoint). `Mailbox::install(capacity,
+  slot_width)` pre-allocates ONE region — five header words
+  (capacity/width/head/tail/count) then the slots — and
+  `enqueue`/`dequeue`/`len` recycle those slots by head/tail advance with
+  wraparound: the mailbox NEVER bump-allocates per message (plan §4's
+  owner-flagged shape). Full = the REAL locked raise
+  (`MailboxFull::NoFreeSlot` — no backpressure, no silent drop); empty
+  dequeue = `MailboxEmpty::NothingQueued` (misuse — the MA3b drain probes
+  `len` first; parking is the scheduler's job). No loop in the unit, NO
+  new `= intrinsic` leaf (the floor ISA stays the pinned 20); generic-free
+  bootstrap like `Arena.ck` (install-time header words, single-`Int`-word
+  payloads until MA4's codec). Landed with it: the LC10 **cross-module
+  may-raise closure** — the driver computes a closure-global may-raise fn
+  set (`ClosureAnalysis::may_raise`, `raise::closure_may_raise`) and
+  unions it into every per-module `RaiseFacts`, so an app's call to
+  `Mailbox::enqueue` gets the post-call cell check and the raise BREAKS
+  the caller's stack (before, a cross-module raise only surfaced at the
+  entry boundary — the crash twin's tail `Sys::write` still ran). Gates:
+  `tests/corpus/mailbox_ring` (FIFO + double wraparound + live count via
+  an exact-value proof chain → exit 42 freestanding, 9 904 B) +
+  `tests/corpus/mailbox_full` (capacity+1 → stderr
+  `MailboxFull::NoFreeSlot: <hint>`, exit 101, EMPTY stdout) via
+  `mailbox_run.rs`. The scheduler drain + `send` lowering are MA3b's half.
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

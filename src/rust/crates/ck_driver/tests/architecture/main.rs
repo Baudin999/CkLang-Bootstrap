@@ -396,7 +396,13 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// taking that cap-tied file to 809 too. The two new `FnDecl` accessors moved to
 /// a sibling `fn_intrinsic.rs` to hold the growth to the one unavoidable line.
 /// Tighten once either file drops below 809.
-const MAX_FILE_LOC: usize = 809;
+/// `MA3a` (2026-07-03): tightened 809 → 807. The closure-global may-raise
+/// threading tipped `ck_driver/src/compile/fn_main.rs` over the cap, so the
+/// FS3 cross-module fixpoint split to a sibling `compile/cross_module.rs`
+/// (~269) — `fn_main.rs` dropped to ~566, and the prior 809-tied files
+/// (`syntax_kind.rs`, `bodies.rs`) have since shrunk to 806/785, leaving
+/// `ck_lex/src/lib.rs` the worst case at 807. Tighten when it drops.
+const MAX_FILE_LOC: usize = 807;
 
 /// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
 /// here uses the global cap. Entries must be at or below the global cap (the

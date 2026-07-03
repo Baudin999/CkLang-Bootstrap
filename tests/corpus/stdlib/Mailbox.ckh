@@ -1,0 +1,38 @@
+mod Mailbox
+
+"""
+The bounded FIFO ring — the actor mailbox's floor (MA3a, plan row 14c). Impl
+(real lowered CkLang over the Memory floor) in Mailbox.ck. Canonical:
+decisions-scheduler-model.md (FIFO delivery; full = raise, NEVER
+backpressure) + plan.md §4's mailbox-memory bullet (a pre-allocated ring of N
+slots, recycled by head/tail advance — the mailbox never bump-allocates per
+message).
+
+Bounded-everything bootstrap, generic-free like Arena.ck: capacity and slot
+width are install-time header words, not yet the type-level `Mailbox<Msg, N>`
+surface; MA3a payloads are single `Int` words (byte payloads ride MA4's
+codec). `put`/`take`/`advance` stay module-private (N5, E0302): slot
+arithmetic is an implementation detail, not surface. The MA3b scheduler
+drains check-then-take: probe `len`, then `dequeue` — an empty dequeue RAISES
+(misuse; parking an empty actor is the scheduler's job, never the ring's).
+"""
+
+/// <summary>Pre-allocate the ring once: a region of `capacity` slots of
+/// `slot_width` bytes behind five header words (capacity, width, head, tail,
+/// count). Returns the region base — the mailbox handle.</summary>
+fn install(capacity: Int, slot_width: Int) -> Region
+
+/// <summary>Append `value` at the tail (FIFO). Raises
+/// `MailboxFull::NoFreeSlot` when `count == capacity` — a send never parks
+/// (the locked no-backpressure decision). Returns a dummy `0` (the bootstrap
+/// value-position `match` shape; discard it).</summary>
+fn enqueue(mb: Region, value: Int) -> Int
+
+/// <summary>Take the value at the head (FIFO). Raises
+/// `MailboxEmpty::NothingQueued` on an empty ring — probe `len` first; an
+/// empty dequeue is drain-loop misuse, never a wait.</summary>
+fn dequeue(mb: Region) -> Int
+
+/// <summary>The live message count — the drain loop's emptiness
+/// probe.</summary>
+fn len(mb: Region) -> Int

@@ -26,22 +26,34 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use ck_hir::{FnId, Interner, ItemRef, OpId, Resolution, TypeId};
+use ck_load::LoadedProject;
 use ck_lower::layout::{FieldSlot, RecordLayout, ValueRepr};
 use ck_lower::{ErrTypeFacts, ErrValueShape, RaiseFacts, raise_cell};
-use ck_resolve::{ResolvedBody, ResolvedModule};
+use ck_resolve::{
+    LinkedProject, ProjectEffectTable, ResolvedBody, ResolvedModule, resolve_module_bodies,
+};
 use ck_types::{FieldTypeTable, Primitive, Ty};
 
 /// Build the module's [`RaiseFacts`]. Returns an **inert** table (raise
 /// lowering stays out of the way, `trap` stays unsupported) when no resolved
 /// reference names `Panic::raise` — a program that never raises lowers
 /// bit-identically to pre-LC10.
+///
+/// `closure_may_raise` is the **closure-global** may-raise fn set
+/// ([`closure_may_raise`], carried on `ClosureAnalysis`): the per-module
+/// closure below cannot see a raise inside a fn from ANOTHER module
+/// (`Mailbox::enqueue` called from an app's `main`, `MA3a`), so the global
+/// set is unioned in — a cross-module call to a raising fn gets the same
+/// post-call cell check a same-module one does, and the raise breaks the
+/// caller's stack instead of surfacing only at the entry boundary.
 pub(crate) fn build_raise_facts(
     interner: &Interner,
     field_types: &FieldTypeTable,
     resolved: &ResolvedModule,
+    closure_may_raise: &HashSet<FnId>,
 ) -> RaiseFacts {
     let raise_ops = collect_raise_ops(interner, resolved);
-    if raise_ops.is_empty() {
+    if raise_ops.is_empty() && closure_may_raise.is_empty() {
         return RaiseFacts::default();
     }
     let mut facts = RaiseFacts::new();
@@ -51,8 +63,66 @@ pub(crate) fn build_raise_facts(
     for f in may_raise_fns(&raise_ops, resolved) {
         facts.insert_may_raise(f);
     }
+    for &f in closure_may_raise {
+        facts.insert_may_raise(f);
+    }
     insert_type_facts(interner, field_types, &mut facts);
     facts
+}
+
+/// The **closure-global** may-raise fn set: over EVERY closure module's
+/// resolved bodies, seed = fns whose bodies reference `Panic::raise`, closed
+/// transitively over the whole closure's "references `ItemRef::Fn`" edge
+/// graph ([`may_raise_fns`]'s relation, project-wide — `FnId`s are
+/// closure-global, so cross-module edges compose). Computed once per compile
+/// (`analyze_closure`) and unioned into every per-module fact table.
+pub(crate) fn closure_may_raise(
+    loaded: &LoadedProject,
+    linked: &LinkedProject,
+    effects: &ProjectEffectTable,
+    interner: &mut Interner,
+) -> HashSet<FnId> {
+    let mut edges: HashMap<FnId, Vec<FnId>> = HashMap::new();
+    let mut may_raise: HashSet<FnId> = HashSet::new();
+    for f in loaded.module_files() {
+        let Some(module) = f
+            .module_name()
+            .and_then(|m| linked.modules.module(interner.intern(m)))
+        else {
+            continue;
+        };
+        let Some(scope) = linked.modules.scope(module) else {
+            continue;
+        };
+        let resolved =
+            resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
+        for (&fn_id, &idx) in &resolved.bodies_by_fn {
+            let body = &resolved.bodies[idx];
+            let callees = edges.entry(fn_id).or_default();
+            for res in body.resolutions.values() {
+                match res {
+                    Resolution::Op(op) if ck_types::is_raise_op(interner, *op) => {
+                        may_raise.insert(fn_id);
+                    }
+                    Resolution::Item(ItemRef::Fn(callee)) => callees.push(*callee),
+                    _ => {}
+                }
+            }
+        }
+    }
+    // Fixed point: a fn may raise if any fn it references may raise.
+    loop {
+        let mut grew = false;
+        for (&fn_id, callees) in &edges {
+            if !may_raise.contains(&fn_id) && callees.iter().any(|c| may_raise.contains(c)) {
+                may_raise.insert(fn_id);
+                grew = true;
+            }
+        }
+        if !grew {
+            return may_raise;
+        }
+    }
 }
 
 /// Every resolved `Op` reference the module makes that is `Panic::raise`

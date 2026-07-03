@@ -143,6 +143,7 @@ fn size_actor_in_file(
         intrinsics: &analysis.intrinsics,
         tables,
         seam,
+        may_raise: &analysis.may_raise,
     };
     // LC6: the sizing entry threads no stamps (mirroring the actor path);
     // discovered callees still stamp through a fresh registry.

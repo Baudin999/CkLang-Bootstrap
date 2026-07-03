@@ -46,11 +46,15 @@ impl RaiseFacts {
         self.may_raise.insert(f);
     }
 
-    /// Whether the table is inert — no `Panic::raise` op was registered, so
-    /// LC10 lowering stays out of the way entirely.
+    /// Whether the table is inert — no `Panic::raise` op AND no may-raise fn
+    /// was registered, so LC10 lowering stays out of the way entirely. A
+    /// module that raises nothing itself but calls a may-raise fn from
+    /// another module (`MA3a`: an app's `Mailbox::enqueue` call) is NOT inert:
+    /// its call sites need the post-call cell check, and a `trap` around
+    /// such a call must register.
     #[must_use]
     pub fn is_inert(&self) -> bool {
-        self.raise_ops.is_empty()
+        self.raise_ops.is_empty() && self.may_raise.is_empty()
     }
 
     pub(super) fn is_raise_op(&self, op: OpId) -> bool {

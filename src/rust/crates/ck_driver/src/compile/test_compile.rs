@@ -217,6 +217,7 @@ fn lower_one_test<'a>(
         intrinsics: &analysis.intrinsics,
         tables,
         seam,
+        may_raise: &analysis.may_raise,
     };
     // LC6: the test entry body threads no stamps yet (a generic call in a
     // `test fn` body is an honest discovery error); discovered callees still

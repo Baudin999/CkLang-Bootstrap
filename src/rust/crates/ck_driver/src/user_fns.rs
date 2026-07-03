@@ -81,6 +81,10 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
     /// discovered body lowers with — armed on the freestanding paths, inert on
     /// a pre-armed probe (codegen rejects an unarmed allocation honestly, FS8).
     pub seam: crate::compile::SeamFacts,
+    /// The closure-global may-raise fn set (LC10, cross-module since `MA3a`) —
+    /// unioned into the per-walk raise facts so a discovered body's call to
+    /// another module's raising fn gets its post-call cell check.
+    pub may_raise: &'a HashSet<FnId>,
 }
 
 /// Discover + lower the transitive user-fn callees the `fn main` body `floor`
@@ -105,6 +109,7 @@ pub(crate) fn discover_main_user_fns<'a>(
     interner: &mut Interner,
     stamping: (&mut MonoTable, Vec<PendingStamp>),
     seam: crate::compile::SeamFacts,
+    may_raise: &'a HashSet<FnId>,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let (mono, pending) = stamping;
     let cx = DiscoveryCx {
@@ -115,6 +120,7 @@ pub(crate) fn discover_main_user_fns<'a>(
         intrinsics,
         tables,
         seam,
+        may_raise,
     };
     collect_user_fns(floor, &cx, interner, mono, pending)
 }
@@ -145,10 +151,15 @@ pub(crate) fn collect_user_fns<'src>(
     pending: Vec<PendingStamp>,
 ) -> Result<Vec<LoweredUserFn<'src>>, CompileError> {
     let decls = fn_decls_by_id(cx.tree, cx.src, cx.scope, interner);
-    // LC10: one raise-fact table per module walk (inert when the module never
-    // raises) — each callee body lowers with the same may-raise set.
-    let raise_facts =
-        crate::compile::raise::build_raise_facts(interner, &cx.tables.field_types, cx.resolved);
+    // LC10: one raise-fact table per module walk (inert when the whole
+    // closure never raises) — each callee body lowers with the same
+    // may-raise set, the closure-global one unioned in.
+    let raise_facts = crate::compile::raise::build_raise_facts(
+        interner,
+        &cx.tables.field_types,
+        cx.resolved,
+        cx.may_raise,
+    );
 
     let mut visited: HashSet<FnId> = HashSet::new();
     let mut worklist: Vec<Work> = pending.into_iter().map(Work::Stamp).collect();
