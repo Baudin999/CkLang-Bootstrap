@@ -15,5 +15,14 @@ E0720: 6, 3
 
 # expected: diagnostics
 
-error[E0720]: unreachable code: a preceding statement terminates the actor's stack, so this never runs [file=/src/AssertGuardDeadContinuation.ck bytes=88..98]
-error[E0720]: unreachable code: a preceding statement terminates the actor's stack, so this never runs [file=/src/AssertGuardDeadContinuation.ck bytes=101..102]
+error[E0720]: unreachable code: a preceding statement terminates the actor's stack, so this never runs
+error[E0720]: unreachable code: a preceding statement terminates the actor's stack, so this never runs
+ --> /src/AssertGuardDeadContinuation.ck:5:3
+  |
+3 | fn f(x: Int) -> Int {
+4 |   Assert::guard(x is not Int);
+5 |   let y = 2;
+  |   ^^^^^^^^^^ E0720
+6 |   y
+  |   ^ E0720
+7 | }

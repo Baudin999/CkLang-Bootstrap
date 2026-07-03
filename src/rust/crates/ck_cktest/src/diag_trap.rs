@@ -119,27 +119,6 @@ pub fn parse_trap_lines(body: &str) -> Result<Vec<TrapLine>, ParseError> {
     Ok(out)
 }
 
-/// 1-based `(line, col)` of byte offset `byte` within `src`; the column counts
-/// Unicode scalar values from the line start. A `byte` at or past the end of
-/// `src` clamps to the final position — the location an EOF diagnostic carries.
-pub(crate) fn line_col(src: &str, byte: u32) -> (u32, u32) {
-    let byte = byte as usize;
-    let mut line = 1u32;
-    let mut col = 1u32;
-    for (i, ch) in src.char_indices() {
-        if i >= byte {
-            break;
-        }
-        if ch == '\n' {
-            line += 1;
-            col = 1;
-        } else {
-            col += 1;
-        }
-    }
-    (line, col)
-}
-
 /// Outcome of reconciling a fixture's `# trap` block against its actual
 /// diagnostics. A clean pass (see [`Self::is_clean`]) is multiset equality.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -187,18 +166,6 @@ pub fn reconcile_diagnostic_traps(
 mod tests {
     use super::*;
     use crate::{parse, render, render_blessed};
-
-    #[test]
-    fn line_col_counts_lines_and_columns_1_based() {
-        assert_eq!(line_col("abc\ndef", 5), (2, 2)); // the 'e'
-        assert_eq!(line_col("abc\ndef", 0), (1, 1)); // the 'a'
-    }
-
-    #[test]
-    fn line_col_clamps_past_end_to_final_position() {
-        assert_eq!(line_col("abc", 100), (1, 4)); // one past the last char
-        assert_eq!(line_col("a\nb\n", 4), (3, 1)); // EOF after a trailing newline
-    }
 
     #[test]
     fn parse_trap_block_into_lines() {

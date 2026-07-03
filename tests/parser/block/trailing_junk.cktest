@@ -39,4 +39,11 @@ SourceFile [0..31]
 
 # expected: diagnostics
 
-error[E0036]: expected `}` to close block [file=/src/Junk.ck bytes=23..23]
+error[E0036]: expected `}` to close block
+ --> /src/Junk.ck:4:5
+  |
+2 |
+3 | fn f() {
+4 |   1 stray
+  |     ^ E0036
+5 | }

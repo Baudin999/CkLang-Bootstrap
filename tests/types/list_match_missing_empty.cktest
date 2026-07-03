@@ -18,4 +18,12 @@ E0719: 8, 3
 
 # expected: diagnostics
 
-error[E0719]: non-exhaustive match: add an arm for an empty list `[]` [file=/src/ListMatchMissingEmpty.ck bytes=110..149]
+error[E0719]: non-exhaustive match: add an arm for an empty list `[]`
+  --> /src/ListMatchMissingEmpty.ck:8:3
+   |
+ 6 |
+ 7 | fn head(xs: List<Int, 8>) -> Int {
+ 8 |   match xs {
+   |   ^^^^^^^^^^ E0719 (spans 3 lines)
+ 9 |     [first, ..rest] -> 1
+10 |   }

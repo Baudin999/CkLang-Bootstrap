@@ -14,4 +14,11 @@ E0728: 6, 5
 
 # expected: diagnostics
 
-error[E0728]: no method `beep` on type `Widget` — no trait implemented for it declares `beep` [file=/src/UnknownMethod.ck bytes=80..84]
+error[E0728]: no method `beep` on type `Widget` — no trait implemented for it declares `beep`
+ --> /src/UnknownMethod.ck:6:5
+  |
+4 |
+5 | fn poke(w: Widget) -> Int {
+6 |   w.beep()
+  |     ^^^^ E0728
+7 | }

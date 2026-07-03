@@ -86,4 +86,11 @@ SourceFile [0..92]
 
 # expected: diagnostics
 
-error[E0301]: cannot find `log` in this scope [file=/src/TypedFor.ck bytes=80..83]
+error[E0301]: cannot find `log` in this scope
+ --> /src/TypedFor.ck:4:26
+  |
+2 |
+3 | fn show_all(users: List<User>) -> Unit {
+4 |   for u: User in users { log(u); }
+  |                          ^^^ E0301
+5 | }

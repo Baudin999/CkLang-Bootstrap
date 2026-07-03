@@ -22,5 +22,22 @@ E0702: 14, 5
 
 # expected: diagnostics
 
-error[E0702]: argument has type `Cat`, parameter declared with type `Int` [file=/src/ReceiverMismatch.ck bytes=229..234]
-  note: parameter declared here [file=/src/ReceiverMismatch.ck bytes=69..70]
+note: parameter declared here
+ --> /src/ReceiverMismatch.ck:4:27
+  |
+2 |
+3 | trait Countable<T> {
+4 |   fn count(label: String, n: Int) -> Int
+  |                           ^ note
+5 | }
+6 |
+
+error[E0702]: argument has type `Cat`, parameter declared with type `Int`
+  note: parameter declared here
+  --> /src/ReceiverMismatch.ck:14:5
+   |
+12 |
+13 | fn build(c: Cat, s: String) -> Int {
+14 |   c.count(s)
+   |     ^^^^^ E0702
+15 | }

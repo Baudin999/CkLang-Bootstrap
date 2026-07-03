@@ -209,4 +209,12 @@ SourceFile [0..287]
 
 # expected: diagnostics
 
-error[E0301]: cannot find `lookup` in this scope [file=/src/UsersApi.ck bytes=227..233]
+error[E0301]: cannot find `lookup` in this scope
+  --> /src/UsersApi.ck:13:50
+   |
+11 |   }
+12 |
+13 |   fn get_user(p: String) -> Response effect Db { lookup(p) }
+   |                                                  ^^^^^^ E0301
+14 |
+15 |   despawn() -> Unit {}

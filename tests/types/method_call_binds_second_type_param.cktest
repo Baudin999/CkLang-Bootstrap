@@ -24,5 +24,14 @@ E0722: 15, 46
 
 # expected: diagnostics
 
-error[E0722]: returning `Fahrenheit` is outside the declared surface `String` [file=/src/SecondParam.ck bytes=297..316]
-  note: declared return here [file=/src/SecondParam.ck bytes=291..297]
+error[E0722]: returning `Fahrenheit` is outside the declared surface `String`
+  note: declared return here
+  --> /src/SecondParam.ck:15:46
+   |
+13 | }
+14 |
+15 | fn check(c: Celsius, f: Fahrenheit) -> String {
+   |                                        ^^^^^^ note
+   |                                              ^^ E0722 (spans 3 lines)
+16 |   c.convert(f)
+17 | }

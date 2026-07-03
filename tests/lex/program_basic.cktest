@@ -107,6 +107,19 @@ fn main() -> Nothing {
 
 # expected: diagnostics
 
-error[E0055]: expected `;` to terminate statement [file=/src/main.ck bytes=73..73]
-error[E0036]: expected `}` to close block [file=/src/main.ck bytes=107..107]
-error[E0301]: cannot find `total` in this scope [file=/src/main.ck bytes=101..106]
+error[E0055]: expected `;` to terminate statement
+error[E0301]: cannot find `total` in this scope
+error[E0036]: expected `}` to close block
+  --> /src/main.ck:6:1
+   |
+ 4 | fn square(x: Int) -> Int {
+ 5 |   return x * x
+ 6 | }
+   | ^ E0055
+ 7 |
+ 8 | fn main() -> Nothing {
+ 9 |   total = 0
+   |   ^^^^^ E0301
+   |         ^ E0036
+10 |   for n in 1..10 {
+11 |     total = total + square(n)

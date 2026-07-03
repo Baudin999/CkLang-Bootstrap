@@ -17,4 +17,12 @@ E0731: 8, 6
 
 # expected: diagnostics
 
-error[E0731]: refutable pattern in `let`: a `[…]` list pattern binding 2 elements matches only a list whose size bound is 2, but the value's bound is 3. A `let` binding must be irrefutable — it matches every value of type `List<Int, 3>`; use a `match` to handle the cases this pattern can miss [file=/src/LetRefutableListArity.ck bytes=117..124]
+error[E0731]: refutable pattern in `let`: a `[…]` list pattern binding 2 elements matches only a list whose size bound is 2, but the value's bound is 3. A `let` binding must be irrefutable — it matches every value of type `List<Int, 3>`; use a `match` to handle the cases this pattern can miss
+  --> /src/LetRefutableListArity.ck:8:6
+   |
+ 6 |
+ 7 | fn take_two(xs: List<Int, 3>) -> Int {
+ 8 |   let [a, b] = xs;
+   |      ^^^^^^^ E0731
+ 9 |   0
+10 | }

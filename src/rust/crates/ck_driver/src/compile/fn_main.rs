@@ -58,7 +58,7 @@ pub(super) fn try_emit_fn_main<'a>(
         &floor,
         interner,
     )?;
-    let label = f.path.display().to_string();
+    let label = crate::load::display_path(&f.path);
     let dispatch = resolve_dispatch(
         &floor,
         &main_user_fns,
@@ -66,6 +66,7 @@ pub(super) fn try_emit_fn_main<'a>(
         config,
         interner,
         &label,
+        &f.src,
         analysis.asserts,
     )?;
     // FS3: lower each dispatched **CkLang** provider fn (e.g. `StdoutLog::info`,

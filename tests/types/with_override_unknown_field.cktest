@@ -14,4 +14,11 @@ E0718: 6, 19
 
 # expected: diagnostics
 
-error[E0718]: no field `weight` on type `Counter` [file=/src/WithOverrideUnknown.ck bytes=114..120]
+error[E0718]: no field `weight` on type `Counter`
+ --> /src/WithOverrideUnknown.ck:6:19
+  |
+4 |
+5 | fn bump(original: Counter) -> Counter {
+6 |   original with { weight: 1 }
+  |                   ^^^^^^ E0718
+7 | }

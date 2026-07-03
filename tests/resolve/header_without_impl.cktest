@@ -14,4 +14,10 @@ fn area() -> Int { 0 }
 
 # expected: diagnostics
 
-error[E0401]: `perimeter` is declared in the header but has no body in the impl — add a `fn perimeter` body to the impl, or remove it from the header [file=/src/Geo.ckh bytes=36..45]
+error[E0401]: `perimeter` is declared in the header but has no body in the impl — add a `fn perimeter` body to the impl, or remove it from the header
+ --> /src/Geo.ckh:5:4
+  |
+3 | fn area() -> Int { 0 }
+4 |
+5 | fn perimeter() -> Int { 0 }
+  |    ^^^^^^^^^ E0401

@@ -37,4 +37,10 @@ SourceFile [0..34]
 
 # expected: diagnostics
 
-error[E0016]: expected `}` to close record body [file=/src/Unclosed.ck bytes=34..34]
+error[E0016]: expected `}` to close record body
+ --> /src/Unclosed.ck:3:20
+  |
+1 | mod Unclosed
+2 |
+3 | record Foo { x: Int
+  |                    ^ E0016

@@ -35,4 +35,10 @@ SourceFile [0..27]
 
 # expected: diagnostics
 
-error[E0019]: expected type [file=/src/Bad.ck bytes=25..25]
+error[E0019]: expected type
+ --> /src/Bad.ck:3:17
+  |
+1 | mod Bad
+2 |
+3 | record Foo { x: }
+  |                 ^ E0019

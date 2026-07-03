@@ -14,5 +14,16 @@ E0702: 6, 19
 
 # expected: diagnostics
 
-error[E0702]: argument has type `String`, parameter declared with type `Int` [file=/src/RecordLiteralFieldMismatch.ck bytes=104..109]
-  note: parameter declared here [file=/src/RecordLiteralFieldMismatch.ck bytes=49..54]
+error[E0702]: argument has type `String`, parameter declared with type `Int`
+  note: parameter declared here
+ --> /src/RecordLiteralFieldMismatch.ck:6:19
+  |
+1 | mod RecordLiteralFieldMismatch
+2 |
+3 | record Counter { count: Int }
+  |                  ^^^^^ note
+4 |
+5 | fn make() -> Counter {
+6 |   Counter { count: "hi" }
+  |                   ^^^^^ E0702
+7 | }

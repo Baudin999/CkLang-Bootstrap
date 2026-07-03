@@ -25,5 +25,23 @@ E0702: 16, 31
 
 # expected: diagnostics
 
-error[E0702]: argument has type `List<Cat, 7>`, parameter declared with type `List<Cat, 8>` [file=/src/MatchListRestSizeBinder.ck bytes=248..252]
-  note: parameter declared here [file=/src/MatchListRestSizeBinder.ck bytes=107..117]
+note: parameter declared here
+  --> /src/MatchListRestSizeBinder.ck:9:4
+   |
+ 7 | record Cat { name: String }
+ 8 |
+ 9 | fn need_eight(xs: List<Cat, 8>) -> Int {
+   |    ^^^^^^^^^^ note
+10 |   0
+11 | }
+
+error[E0702]: argument has type `List<Cat, 7>`, parameter declared with type `List<Cat, 8>`
+  note: parameter declared here
+  --> /src/MatchListRestSizeBinder.ck:16:31
+   |
+14 |   match xs {
+15 |     [] -> 0,
+16 |     [_, ..rest] -> need_eight(rest),
+   |                               ^^^^ E0702
+17 |   }
+18 | }

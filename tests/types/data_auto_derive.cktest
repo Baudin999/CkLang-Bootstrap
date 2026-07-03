@@ -32,5 +32,12 @@ E0711: 7, 38
 
 # expected: diagnostics
 
-error[E0711]: cannot derive `Equals`: field `val` has type `Plain`, which does not satisfy `Equals` [file=/src/DataDeriveBad.ck bytes=98..101]
-  note: derive requested here [file=/src/DataDeriveBad.ck bytes=79..85]
+error[E0711]: cannot derive `Equals`: field `val` has type `Plain`, which does not satisfy `Equals`
+  note: derive requested here
+ --> /src/DataDeriveBad.ck:7:38
+  |
+5 | record Plain { x: Int }
+6 |
+7 | data Box composes Equals { Wrapped { val: Plain }, Empty {} }
+  |                   ^^^^^^ note
+  |                                      ^^^ E0711

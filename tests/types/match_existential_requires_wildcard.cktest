@@ -21,4 +21,12 @@ E0719: 9, 5
 
 # expected: diagnostics
 
-error[E0719]: non-exhaustive match on the `Error` existential: add a `_` arm — its concrete-type set is open (total only at link time), so the match cannot be proven exhaustive without a wildcard [file=/src/MatchExistential.ck bytes=114..152]
+error[E0719]: non-exhaustive match on the `Error` existential: add a `_` arm — its concrete-type set is open (total only at link time), so the match cannot be proven exhaustive without a wildcard
+  --> /src/MatchExistential.ck:9:5
+   |
+ 7 | fn f(n: Int) -> Int {
+ 8 |   catch (e: _) {
+ 9 |     match (e) {
+   |     ^^^^^^^^^^^ E0719 (spans 3 lines)
+10 |       x: SqlErr -> n
+11 |     }

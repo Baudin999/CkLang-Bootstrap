@@ -66,5 +66,13 @@ SourceFile [0..59]
 
 # expected: diagnostics
 
-error[E0070]: expected `in` after for-loop pattern [file=/src/MissingIn.ck bytes=42..42]
-error[E0301]: cannot find `log` in this scope [file=/src/MissingIn.ck bytes=47..50]
+error[E0070]: expected `in` after for-loop pattern
+error[E0301]: cannot find `log` in this scope
+ --> /src/MissingIn.ck:4:9
+  |
+2 |
+3 | fn bad() -> Unit {
+4 |   for x xs { log(x); }
+  |         ^ E0070
+  |              ^^^ E0301
+5 | }

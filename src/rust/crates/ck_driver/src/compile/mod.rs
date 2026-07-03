@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use ck_diag::{Diagnostic, render as render_diag};
+use ck_diag::{Diagnostic, render_file};
 use ck_hir::{Interner, ItemRef, ModuleId};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
 use ck_lower::codegen::{ActorBehavior, AssertOps, IntrinsicTargets, OpDispatch, UserFn};
@@ -142,7 +142,7 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
         &mut diags,
     );
     if !diags.is_empty() {
-        return Err(CompileError::FrontEnd(render_all(&diags, &path_str)));
+        return Err(CompileError::FrontEnd(render_all(&diags, &path_str, &src)));
     }
     // An actor binary auto-spawns its declared actor at boot (order-5a): no
     // `fn main`, but its `spawn` body now runs as the actor's behavior between
@@ -387,7 +387,7 @@ fn emit_actor_entry(
     // Compile-time DI over the spawn body AND every user-fn body (an interface op
     // like `Log::info` may be called inside a callee, not just the entry body).
     let dispatch = resolve_dispatch(
-        &floor, &user_fns, providers, config, interner, name, asserts,
+        &floor, &user_fns, providers, config, interner, name, src, asserts,
     )?;
     let variants = build_variant_tags(interner);
     ck_lower::codegen::emit_actor_object(
@@ -427,6 +427,7 @@ fn user_fn_refs<'a>(fns: &'a [LoweredUserFn<'a>]) -> Vec<UserFn<'a>> {
 /// its sole provider `fn`, and a 0 / 2+ provider count is a resolution error. The
 /// production paths carry no test mocks, so the pre-binding map is empty; the
 /// test path builds its own mock-aware dispatch (E2, [`test_compile`]).
+#[allow(clippy::too_many_arguments)] // Reason: the dispatch inputs are irreducible — bodies, DI tables, config, interner, plus the render label + source the diagnostics blame.
 fn resolve_dispatch(
     entry: &floor_ir::Body,
     user_fns: &[LoweredUserFn<'_>],
@@ -434,6 +435,7 @@ fn resolve_dispatch(
     config: &EnvConfig,
     interner: &Interner,
     label: &str,
+    src: &str,
     asserts: AssertOps,
 ) -> Result<OpDispatch, CompileError> {
     let mut bodies: Vec<&floor_ir::Body> = Vec::with_capacity(user_fns.len() + 1);
@@ -443,7 +445,7 @@ fn resolve_dispatch(
     let (dispatch, diags) =
         build_op_dispatch(&bodies, providers, config, interner, asserts, &no_mocks);
     if !diags.is_empty() {
-        return Err(CompileError::FrontEnd(render_all(&diags, label)));
+        return Err(CompileError::FrontEnd(render_all(&diags, label, src)));
     }
     Ok(dispatch)
 }
@@ -563,10 +565,17 @@ fn file_role(f: &LoadedFile) -> FileRole {
 fn render_closure_diagnostics(files: &[crate::load::FileDiagnostics]) -> Option<String> {
     let mut out = String::new();
     for file in files {
-        let path = file.path.display().to_string();
-        for diag in &file.diagnostics {
-            out.push_str(&render_diag(diag, &path));
+        if file.diagnostics.is_empty() {
+            continue;
         }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&render_all(
+            &file.diagnostics,
+            &crate::load::display_path(&file.path),
+            &file.src,
+        ));
     }
     (!out.is_empty()).then_some(out)
 }
@@ -720,17 +729,19 @@ fn emit_main(
         &mut typeck_diags,
     );
     if !typeck_diags.is_empty() {
-        return Err(CompileError::FrontEnd(render_all(&typeck_diags, "main.ck")));
+        return Err(CompileError::FrontEnd(render_all(
+            &typeck_diags,
+            "main.ck",
+            src,
+        )));
     }
     let floor = ck_lower::lower_body(&body, &types);
     ck_lower::codegen::emit_object(&floor, src)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
-fn render_all(diags: &[Diagnostic], path: &str) -> String {
-    let mut out = String::new();
-    for diag in diags {
-        out.push_str(&render_diag(diag, path));
-    }
-    out
+/// Render one file's diagnostics against `path` and its source text `src`
+/// (every span must index into `src`), in the driver's stderr style.
+fn render_all(diags: &[Diagnostic], path: &str, src: &str) -> String {
+    render_file(diags, path, src, crate::load::stderr_style())
 }

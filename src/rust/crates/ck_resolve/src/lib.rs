@@ -489,7 +489,12 @@ mod tests {
         // (the record), which therefore comes earlier in the source.
         assert!(diag.labels[0].span.start < diag.span.start);
 
-        let rendered = ck_diag::render(diag, "/src/M.ck");
+        let rendered = ck_diag::render_file(
+            std::slice::from_ref(diag),
+            "/src/M.ck",
+            src,
+            ck_diag::Style::Plain,
+        );
         assert!(
             rendered.contains("duplicate top-level declaration `Thing`"),
             "{rendered}"

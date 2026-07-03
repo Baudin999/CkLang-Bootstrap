@@ -12,5 +12,13 @@ E0308: 4, 17
 
 # expected: diagnostics
 
-error[E0308]: a `= default` value is not allowed on this field — defaults belong to `record` fields (and actor `state` fields) only [file=/src/TraitFieldDefaultRejected.ck bytes=61..68]
-  note: field `name` declared here [file=/src/TraitFieldDefaultRejected.ck bytes=47..51]
+error[E0308]: a `= default` value is not allowed on this field — defaults belong to `record` fields (and actor `state` fields) only
+  note: field `name` declared here
+ --> /src/TraitFieldDefaultRejected.ck:4:17
+  |
+2 |
+3 | trait Named {
+4 |   name: String = "anon"
+  |   ^^^^ note
+  |                 ^^^^^^^ E0308
+5 | }

@@ -80,4 +80,11 @@ SourceFile [0..76]
 
 # expected: diagnostics
 
-error[E0301]: cannot find `log` in this scope [file=/src/SimpleFor.ck bytes=64..67]
+error[E0301]: cannot find `log` in this scope
+ --> /src/SimpleFor.ck:4:17
+  |
+2 |
+3 | fn each(xs: List<Int>) -> Unit {
+4 |   for x in xs { log(x); }
+  |                 ^^^ E0301
+5 | }

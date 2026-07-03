@@ -91,4 +91,12 @@ SourceFile [0..89]
 
 # expected: diagnostics
 
-error[E0046]: expected `fn` to start an impl method, or `}` [file=/src/Bad.ck bytes=30..30]
+error[E0046]: expected `fn` to start an impl method, or `}`
+ --> /src/Bad.ck:4:3
+  |
+2 |
+3 | impl Show<Point> {
+4 |   { 42 }
+  |   ^ E0046
+5 |   fn show(p: Point) -> String { x }
+6 | }

@@ -19,4 +19,11 @@ E0718: 11, 3
 
 # expected: diagnostics
 
-error[E0718]: no field `bogus` on type `Cat` [file=/src/LetDestructureListBinds.ck bytes=176..187]
+error[E0718]: no field `bogus` on type `Cat`
+  --> /src/LetDestructureListBinds.ck:11:3
+   |
+ 9 | fn first_bogus(xs: List<Cat, 8>) -> Int {
+10 |   let [first, ..rest] = xs;
+11 |   first.bogus
+   |   ^^^^^^^^^^^ E0718
+12 | }

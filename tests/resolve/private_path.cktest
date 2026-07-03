@@ -12,4 +12,10 @@ fn run() -> Int { Helpers::secret() }
 
 # expected: diagnostics
 
-error[E0302]: `secret` is private to module `Helpers` — to call it, declare it in `Helpers`'s header to make it public [file=/src/App.ck bytes=36..42]
+error[E0302]: `secret` is private to module `Helpers` — to call it, declare it in `Helpers`'s header to make it public
+ --> /src/App.ck:3:28
+  |
+1 | mod App
+2 |
+3 | fn run() -> Int { Helpers::secret() }
+  |                            ^^^^^^ E0302

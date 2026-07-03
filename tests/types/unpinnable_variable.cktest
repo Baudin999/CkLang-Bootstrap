@@ -12,5 +12,18 @@ fn caller() -> Int {
 
 # expected: diagnostics
 
-error[E0706]: cannot determine type argument `T` for `unused` [file=/src/UnpinnableVariable.ck bytes=84..93]
-  note: type parameter declared here [file=/src/UnpinnableVariable.ck bytes=34..35]
+error[E0706]: cannot determine type argument `T` for `unused`
+  note: type parameter declared here
+ --> /src/UnpinnableVariable.ck:8:3
+  |
+1 | mod UnpinnableVariable
+2 |
+3 | fn unused<T>(x: Int) -> Int {
+  |           ^ note
+4 |   x
+5 | }
+6 |
+7 | fn caller() -> Int {
+8 |   unused(0)
+  |   ^^^^^^^^^ E0706
+9 | }

@@ -14,5 +14,14 @@ E0722: 6, 9
 
 # expected: diagnostics
 
-error[E0722]: returning `Box` is outside the declared surface `Int` [file=/src/ReturnOutsideSurface.ck bytes=72..74]
-  note: declared return here [file=/src/ReturnOutsideSurface.ck bytes=58..61]
+error[E0722]: returning `Box` is outside the declared surface `Int`
+  note: declared return here
+ --> /src/ReturnOutsideSurface.ck:6:9
+  |
+3 | record Box { }
+4 |
+5 | fn f(b: Box) -> Int {
+  |                 ^^^ note
+6 |   return b;
+  |         ^^ E0722
+7 | }

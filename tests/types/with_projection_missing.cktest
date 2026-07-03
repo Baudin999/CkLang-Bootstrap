@@ -16,5 +16,18 @@ E0717: 8, 3
 
 # expected: diagnostics
 
-error[E0717]: projection source `Narrow` has no field `label` required by target `Public` [file=/src/WithProjectionMissing.ck bytes=130..146]
-  note: field declared here [file=/src/WithProjectionMissing.ck bytes=52..57]
+error[E0717]: projection source `Narrow` has no field `label` required by target `Public`
+  note: field declared here
+ --> /src/WithProjectionMissing.ck:8:3
+  |
+1 | mod WithProjectionMissing
+2 |
+3 | record Public { id: Int, label: String }
+  |                          ^^^^^ note
+4 |
+5 | record Narrow { id: Int }
+6 |
+7 | fn widen(n: Narrow) -> Public {
+8 |   Public {} with n
+  |   ^^^^^^^^^^^^^^^^ E0717
+9 | }

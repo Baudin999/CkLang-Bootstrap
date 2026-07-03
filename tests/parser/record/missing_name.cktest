@@ -37,4 +37,10 @@ SourceFile [0..27]
 
 # expected: diagnostics
 
-error[E0014]: expected record name (identifier) after `record` [file=/src/Bad.ck bytes=16..16]
+error[E0014]: expected record name (identifier) after `record`
+ --> /src/Bad.ck:3:8
+  |
+1 | mod Bad
+2 |
+3 | record { x: Int }
+  |        ^ E0014

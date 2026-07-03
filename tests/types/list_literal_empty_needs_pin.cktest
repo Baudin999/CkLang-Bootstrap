@@ -12,4 +12,11 @@ E0713: 4, 3
 
 # expected: diagnostics
 
-error[E0713]: empty list literal needs a turbofish pin — write `[]::<T, N>` to fix the element type and the size bound [file=/src/ListLiteralEmptyNeedsPin.ck bytes=48..50]
+error[E0713]: empty list literal needs a turbofish pin — write `[]::<T, N>` to fix the element type and the size bound
+ --> /src/ListLiteralEmptyNeedsPin.ck:4:3
+  |
+2 |
+3 | fn f() -> Int {
+4 |   []
+  |   ^^ E0713
+5 | }

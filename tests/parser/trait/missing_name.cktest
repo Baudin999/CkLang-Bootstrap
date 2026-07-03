@@ -50,4 +50,12 @@ SourceFile [0..41]
 
 # expected: diagnostics
 
-error[E0037]: expected trait name (identifier) after `trait` [file=/src/Bad.ck bytes=15..15]
+error[E0037]: expected trait name (identifier) after `trait`
+ --> /src/Bad.ck:3:7
+  |
+1 | mod Bad
+2 |
+3 | trait {
+  |       ^ E0037
+4 |   fn f(x: Int) -> Int
+5 | }

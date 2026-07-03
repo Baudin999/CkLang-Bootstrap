@@ -13,8 +13,25 @@ fn caller() -> Int {
 
 # expected: diagnostics
 
-error[E0707]: conflicting bindings for `T`: `Int` from argument 1, `String` from argument 2 [file=/src/ConflictingBindings.ck bytes=92..106]
-  note: argument 1 pins `Int` [file=/src/ConflictingBindings.ck bytes=98..99]
-  note: argument 2 pins `String` [file=/src/ConflictingBindings.ck bytes=101..105]
-error[E0702]: argument has type `String`, parameter declared with type `Int` [file=/src/ConflictingBindings.ck bytes=101..105]
-  note: parameter declared here [file=/src/ConflictingBindings.ck bytes=28..32]
+error[E0707]: conflicting bindings for `T`: `Int` from argument 1, `String` from argument 2
+  note: argument 1 pins `Int`
+  note: argument 2 pins `String`
+error[E0702]: argument has type `String`, parameter declared with type `Int`
+  note: parameter declared here
+  --> /src/ConflictingBindings.ck:8:10
+   |
+ 1 | mod ConflictingBindings
+ 2 |
+ 3 | fn pair<T>(a: T, b: T) -> T {
+   |    ^^^^ note
+ 4 |   a
+ 5 | }
+ 6 |
+ 7 | fn caller() -> Int {
+ 8 |   let p = pair(1, "hi");
+   |          ^^^^^^^^^^^^^^ E0707
+   |                ^ note
+   |                   ^^^^ note
+   |                   ^^^^ E0702
+ 9 |   0
+10 | }

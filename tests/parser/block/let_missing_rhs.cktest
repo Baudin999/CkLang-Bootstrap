@@ -44,4 +44,11 @@ SourceFile [0..36]
 
 # expected: diagnostics
 
-error[E0048]: expected expression [file=/src/MissRhs.ck bytes=32..32]
+error[E0048]: expected expression
+ --> /src/MissRhs.ck:4:11
+  |
+2 |
+3 | fn f() {
+4 |   let x = ;
+  |           ^ E0048
+5 | }

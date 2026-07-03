@@ -23,4 +23,10 @@
 
 # expected: diagnostics
 
-error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]
+error[E0009]: file must start with `mod <Name>` header
+ --> /src/main.ck:1:1
+  |
+1 | 0b0
+  | ^ E0009
+2 | 0b1
+3 | 0b1010

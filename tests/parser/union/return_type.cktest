@@ -57,4 +57,11 @@ SourceFile [0..58]
 
 # expected: diagnostics
 
-error[E0301]: cannot find `x` in this scope [file=/src/complete.ck bytes=54..55]
+error[E0301]: cannot find `x` in this scope
+ --> /src/complete.ck:4:3
+  |
+2 |
+3 | fn complete(id: i64) -> Task or TaskErr {
+4 |   x
+  |   ^ E0301
+5 | }

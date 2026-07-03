@@ -17,15 +17,15 @@
 
 use std::fmt;
 
-use ck_diag::{Diagnostic, render as render_diag};
+use ck_diag::{Diagnostic, Style, line_col, render_file};
 use ck_hir::Interner;
 use ck_load::MemFs;
 
 mod diag_trap;
 mod pipeline;
 pub mod traps;
+use diag_trap::parse_trap_line;
 pub use diag_trap::{TrapLine, TrapReconciliation, parse_trap_lines, reconcile_diagnostic_traps};
-use diag_trap::{line_col, parse_trap_line};
 use pipeline::{lex_parse_pages, resolve_pages};
 pub use traps::{Reconciliation, Trap, reconcile_traps};
 
@@ -389,10 +389,29 @@ pub fn render(test: &CkTest) -> RenderedSections {
     let parsed = lex_parse_pages(test, &mut tokens, &mut cst, &mut diags);
     resolve_pages(test, &parsed, &mut interner, &mut diags);
 
+    // Each page's diagnostics render as one bag against that page's source
+    // (grouped windows, source order within the page); pages keep fixture
+    // order, with one blank line between rendered files. Goldens compare the
+    // deterministic `Plain` form.
     let mut diagnostics = String::new();
-    for diag in &diags {
-        let path = &test.pages[diag.span.file.0 as usize].path;
-        diagnostics.push_str(&render_diag(diag, path));
+    for (i, page) in test.pages.iter().enumerate() {
+        let page_diags: Vec<Diagnostic> = diags
+            .iter()
+            .filter(|d| d.span.file.0 as usize == i)
+            .cloned()
+            .collect();
+        if page_diags.is_empty() {
+            continue;
+        }
+        if !diagnostics.is_empty() {
+            diagnostics.push('\n');
+        }
+        diagnostics.push_str(&render_file(
+            &page_diags,
+            &page.path,
+            &page.source,
+            Style::Plain,
+        ));
     }
     if diagnostics.is_empty() {
         diagnostics.push_str("(none)\n");

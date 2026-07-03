@@ -12,5 +12,12 @@ E0727: 5, 26
 
 # expected: diagnostics
 
-error[E0727]: field `format` collides with the field `Show` contributes — rename the record's field or drop `composes Show` [file=/src/RecordTraitFieldCollision.ck bytes=87..91]
-  note: record field declared here [file=/src/RecordTraitFieldCollision.ck bytes=94..100]
+error[E0727]: field `format` collides with the field `Show` contributes — rename the record's field or drop `composes Show`
+  note: record field declared here
+ --> /src/RecordTraitFieldCollision.ck:5:26
+  |
+3 | trait Show { format: String }
+4 |
+5 | record Composer composes Show { format: String }
+  |                          ^^^^ E0727
+  |                                 ^^^^^^ note

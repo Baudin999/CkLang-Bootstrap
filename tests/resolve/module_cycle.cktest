@@ -12,4 +12,10 @@ fn b() -> Int { A::a() }
 
 # expected: diagnostics
 
-error[E0601]: module dependency cycle: A → B → A [file=/src/B.ckh bytes=23..24]
+error[E0601]: module dependency cycle: A → B → A
+ --> /src/B.ckh:3:17
+  |
+1 | mod B
+2 |
+3 | fn b() -> Int { A::a() }
+  |                 ^ E0601

@@ -28,4 +28,10 @@ SourceFile [0..22]
 
 # expected: diagnostics
 
-error[E0023]: expected data name (identifier) after `data` [file=/src/Bad.ck bytes=14..14]
+error[E0023]: expected data name (identifier) after `data`
+ --> /src/Bad.ck:3:6
+  |
+1 | mod Bad
+2 |
+3 | data { Red }
+  |      ^ E0023

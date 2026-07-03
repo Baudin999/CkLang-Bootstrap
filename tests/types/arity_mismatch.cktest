@@ -16,7 +16,26 @@ fn too_many() -> Int {
 
 # expected: diagnostics
 
-error[E0701]: expected 1 argument, found 0 [file=/src/ArityMismatch.ck bytes=77..85]
-  note: callee declared here [file=/src/ArityMismatch.ck bytes=22..28]
-error[E0701]: expected 1 argument, found 2 [file=/src/ArityMismatch.ck bytes=114..126]
-  note: callee declared here [file=/src/ArityMismatch.ck bytes=22..28]
+error[E0701]: expected 1 argument, found 0
+  note: callee declared here
+error[E0701]: expected 1 argument, found 2
+  note: callee declared here
+  --> /src/ArityMismatch.ck:8:3
+   |
+ 1 | mod ArityMismatch
+ 2 |
+ 3 | fn double(x: Int) -> Int {
+   |    ^^^^^^ note
+   |    ^^^^^^ note
+ 4 |   x
+ 5 | }
+ 6 |
+ 7 | fn too_few() -> Int {
+ 8 |   double()
+   |   ^^^^^^^^ E0701
+ 9 | }
+10 |
+11 | fn too_many() -> Int {
+12 |   double(1, 2)
+   |   ^^^^^^^^^^^^ E0701
+13 | }

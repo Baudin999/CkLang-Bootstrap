@@ -13,4 +13,12 @@ E0725: 4, 10
 
 # expected: diagnostics
 
-error[E0725]: anonymous `catch` — name the payload type it intercepts (a concrete error, an `or`-union, or the wildcard `_` for any error); a bare `catch(e)` does not say what it catches [file=/src/CatchAnon.ck bytes=46..47]
+error[E0725]: anonymous `catch` — name the payload type it intercepts (a concrete error, an `or`-union, or the wildcard `_` for any error); a bare `catch(e)` does not say what it catches
+ --> /src/CatchAnon.ck:4:10
+  |
+2 |
+3 | fn f(n: Int) -> Int {
+4 |   catch (e) { }
+  |          ^ E0725
+5 |   n
+6 | }

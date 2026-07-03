@@ -13,4 +13,8 @@ SourceFile [0..4]
 
 # expected: diagnostics
 
-error[E0010]: expected module name (identifier) after `mod` [file=/src/Foo.ck bytes=4..4]
+error[E0010]: expected module name (identifier) after `mod`
+ --> /src/Foo.ck:1:4
+  |
+1 | mod
+  |    ^ E0010

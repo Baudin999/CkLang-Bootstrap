@@ -12,4 +12,10 @@ fn origin() -> Int { let p = Shapes::Point; 0 }
 
 # expected: diagnostics
 
-error[E0303]: expected a value, but `Point` is a type [file=/src/App.ck bytes=46..51]
+error[E0303]: expected a value, but `Point` is a type
+ --> /src/App.ck:3:38
+  |
+1 | mod App
+2 |
+3 | fn origin() -> Int { let p = Shapes::Point; 0 }
+  |                                      ^^^^^ E0303

@@ -22,5 +22,22 @@ E0702: 14, 10
 
 # expected: diagnostics
 
-error[E0702]: argument has type `Int`, parameter declared with type `String` [file=/src/LeadingArgMismatch.ck bytes=209..210]
-  note: parameter declared here [file=/src/LeadingArgMismatch.ck bytes=45..49]
+note: parameter declared here
+ --> /src/LeadingArgMismatch.ck:4:6
+  |
+2 |
+3 | trait Pair<T> {
+4 |   fn join(s: String, t: T) -> T
+  |      ^^^^ note
+5 | }
+6 |
+
+error[E0702]: argument has type `Int`, parameter declared with type `String`
+  note: parameter declared here
+  --> /src/LeadingArgMismatch.ck:14:10
+   |
+12 |
+13 | fn build(c: Cat, n: Int) -> Cat {
+14 |   c.join(n)
+   |          ^ E0702
+15 | }

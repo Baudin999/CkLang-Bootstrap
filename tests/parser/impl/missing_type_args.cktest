@@ -61,4 +61,12 @@ SourceFile [0..59]
 
 # expected: diagnostics
 
-error[E0043]: expected `<...>` type arguments after impl trait name [file=/src/Bad.ck bytes=19..19]
+error[E0043]: expected `<...>` type arguments after impl trait name
+ --> /src/Bad.ck:3:11
+  |
+1 | mod Bad
+2 |
+3 | impl Show {
+  |           ^ E0043
+4 |   fn show(p: Point) -> String { x }
+5 | }

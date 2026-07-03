@@ -19,4 +19,12 @@ E0718: 9, 22
 
 # expected: diagnostics
 
-error[E0718]: no field `bark` on type `Cat` [file=/src/MatchVariantPayloadBinder.ck bytes=162..169]
+error[E0718]: no field `bark` on type `Cat`
+  --> /src/MatchVariantPayloadBinder.ck:9:22
+   |
+ 7 | fn describe(m: Maybe<Cat>) -> Int {
+ 8 |   match m {
+ 9 |     Maybe::Some(c) -> c.bark,
+   |                      ^^^^^^^ E0718
+10 |     Maybe::None -> 0,
+11 |   }

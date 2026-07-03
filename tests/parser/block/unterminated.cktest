@@ -34,4 +34,10 @@ SourceFile [0..24]
 
 # expected: diagnostics
 
-error[E0036]: expected `}` to close block [file=/src/Open.ck bytes=24..24]
+error[E0036]: expected `}` to close block
+ --> /src/Open.ck:4:5
+  |
+2 |
+3 | fn f() {
+4 |   42
+  |     ^ E0036

@@ -47,4 +47,10 @@ SourceFile [0..47]
 
 # expected: diagnostics
 
-error[E0015]: expected `{` after record header [file=/src/Recover.ck bytes=25..25]
+error[E0015]: expected `{` after record header
+ --> /src/Recover.ck:5:1
+  |
+3 | record Foo
+4 |
+5 | record Bar { y: Int }
+  | ^ E0015

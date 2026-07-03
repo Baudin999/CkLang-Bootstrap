@@ -6,4 +6,10 @@ fn total(price: Int) -> Int { price + missing }
 
 # expected: diagnostics
 
-error[E0301]: cannot find `missing` in this scope [file=/src/Orders.ck bytes=50..57]
+error[E0301]: cannot find `missing` in this scope
+ --> /src/Orders.ck:3:39
+  |
+1 | mod Orders
+2 |
+3 | fn total(price: Int) -> Int { price + missing }
+  |                                       ^^^^^^^ E0301

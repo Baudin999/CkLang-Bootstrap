@@ -10,5 +10,10 @@
 
 # expected: diagnostics
 
-error[E0002]: unterminated block comment [file=/src/main.ck bytes=0..16]
-error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]
+error[E0002]: unterminated block comment
+error[E0009]: file must start with `mod <Name>` header
+ --> /src/main.ck:1:1
+  |
+1 | /* never closed
+  | ^^^^^^^^^^^^^^^ E0002 (spans 2 lines)
+  | ^ E0009

@@ -14,4 +14,11 @@ E0718: 6, 23
 
 # expected: diagnostics
 
-error[E0718]: no field `weight` on type `Counter` [file=/src/RecordLiteralUnknown.ck bytes=102..108]
+error[E0718]: no field `weight` on type `Counter`
+ --> /src/RecordLiteralUnknown.ck:6:23
+  |
+4 |
+5 | fn make() -> Counter {
+6 |   Counter { count: 0, weight: 1 }
+  |                       ^^^^^^ E0718
+7 | }

@@ -34,4 +34,10 @@ SourceFile [0..26]
 
 # expected: diagnostics
 
-error[E0022]: expected generic parameter name (identifier) [file=/src/Bad.ck bytes=20..20]
+error[E0022]: expected generic parameter name (identifier)
+ --> /src/Bad.ck:3:12
+  |
+1 | mod Bad
+2 |
+3 | record Foo<,> {}
+  |            ^ E0022

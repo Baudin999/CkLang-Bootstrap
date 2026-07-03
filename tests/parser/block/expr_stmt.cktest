@@ -54,4 +54,12 @@ SourceFile [0..42]
 
 # expected: diagnostics
 
-error[E0301]: cannot find `log` in this scope [file=/src/Exprs.ck bytes=29..32]
+error[E0301]: cannot find `log` in this scope
+ --> /src/Exprs.ck:4:3
+  |
+2 |
+3 | fn f() -> Int {
+4 |   log();
+  |   ^^^ E0301
+5 |   1
+6 | }

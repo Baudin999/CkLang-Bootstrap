@@ -42,4 +42,10 @@ SourceFile [0..40]
 
 # expected: diagnostics
 
-error[E0021]: expected identifier in composes clause [file=/src/Bad.ck bytes=29..29]
+error[E0021]: expected identifier in composes clause
+ --> /src/Bad.ck:3:21
+  |
+1 | mod Bad
+2 |
+3 | record Foo composes { x: Int }
+  |                     ^ E0021

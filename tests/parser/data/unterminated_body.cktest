@@ -32,4 +32,10 @@ SourceFile [0..33]
 
 # expected: diagnostics
 
-error[E0025]: expected `}` to close data body [file=/src/Bad.ck bytes=33..33]
+error[E0025]: expected `}` to close data body
+ --> /src/Bad.ck:3:24
+  |
+1 | mod Bad
+2 |
+3 | data Color { Red, Green
+  |                        ^ E0025

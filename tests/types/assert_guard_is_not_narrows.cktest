@@ -17,4 +17,11 @@ E0718: 9, 3
 
 # expected: diagnostics
 
-error[E0718]: no field `bark` on type `Cat` [file=/src/AssertGuardIsNotNarrows.ck bytes=169..180]
+error[E0718]: no field `bark` on type `Cat`
+  --> /src/AssertGuardIsNotNarrows.ck:9:3
+   |
+ 7 | fn describe(animal: Cat or Dog) -> String {
+ 8 |   Assert::guard(animal is not Dog);
+ 9 |   animal.bark
+   |   ^^^^^^^^^^^ E0718
+10 | }

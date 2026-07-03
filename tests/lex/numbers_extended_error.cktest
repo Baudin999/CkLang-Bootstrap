@@ -20,6 +20,15 @@
 
 # expected: diagnostics
 
-error[E0008]: extended numeric literal not yet supported (type suffixes like `42u32`, exponent notation like `1e10`, and uppercase base prefixes like `0X1F` are not in v0) [file=/src/main.ck bytes=5..10]
-error[E0008]: extended numeric literal not yet supported (type suffixes like `42u32`, exponent notation like `1e10`, and uppercase base prefixes like `0X1F` are not in v0) [file=/src/main.ck bytes=11..15]
-error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]
+error[E0009]: file must start with `mod <Name>` header
+error[E0008]: extended numeric literal not yet supported (type suffixes like `42u32`, exponent notation like `1e10`, and uppercase base prefixes like `0X1F` are not in v0)
+error[E0008]: extended numeric literal not yet supported (type suffixes like `42u32`, exponent notation like `1e10`, and uppercase base prefixes like `0X1F` are not in v0)
+ --> /src/main.ck:1:1
+  |
+1 | 0x1F
+  | ^ E0009
+2 | 42u32
+  | ^^^^^ E0008
+3 | 1e10
+  | ^^^^ E0008
+4 | 1_000

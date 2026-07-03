@@ -16,4 +16,12 @@ E0301: 5, 5
 
 # expected: diagnostics
 
-error[E0301]: cannot find `nonexistent_helper` in this scope [file=/src/Main.ck bytes=47..65]
+error[E0301]: cannot find `nonexistent_helper` in this scope
+ --> /src/Main.ck:5:5
+  |
+3 | actor Main {
+4 |   spawn() -> Unit {
+5 |     nonexistent_helper()
+  |     ^^^^^^^^^^^^^^^^^^ E0301
+6 |   }
+7 |

@@ -20,4 +20,10 @@ falseness
 
 # expected: diagnostics
 
-error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]
+error[E0009]: file must start with `mod <Name>` header
+ --> /src/main.ck:1:1
+  |
+1 | true
+  | ^ E0009
+2 | false
+3 | truely

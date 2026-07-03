@@ -94,7 +94,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
     // union, the per-effect region inputs, and each test's mock-use list before
     // building the borrowing `TestFn`s.
     let user_fns = union_user_fns(&lowered, &mocks);
-    let dispatch = merged_dispatch(&lowered, &user_fns, &mocks, &analysis, &interner)?;
+    let dispatch = merged_dispatch(&lowered, &user_fns, &mocks, &analysis, &loaded, &interner)?;
     let mock_states = shared_mock_states(&mocks);
     let test_mock_lists: Vec<Vec<TestMock>> =
         lowered.iter().map(|lt| test_mocks(lt, &mocks)).collect();
@@ -339,6 +339,7 @@ fn merged_dispatch(
     user_fns: &[UserFn<'_>],
     mocks: &MockCache<'_>,
     analysis: &ClosureAnalysis,
+    loaded: &ck_load::LoadedProject,
     interner: &Interner,
 ) -> Result<OpDispatch, CompileError> {
     let mut bindings = HashMap::new();
@@ -359,7 +360,11 @@ fn merged_dispatch(
         &bindings,
     );
     if !diags.is_empty() {
-        return Err(CompileError::FrontEnd(super::render_all(&diags, "test")));
+        // Test bodies span the closure's files, so each diagnostic renders
+        // against its own file via the span's `FileId`.
+        return Err(CompileError::FrontEnd(crate::load::render_loaded_diags(
+            loaded, &diags,
+        )));
     }
     Ok(dispatch)
 }

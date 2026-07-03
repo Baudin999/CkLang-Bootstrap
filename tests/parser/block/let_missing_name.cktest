@@ -43,4 +43,11 @@ SourceFile [0..36]
 
 # expected: diagnostics
 
-error[E0053]: expected pattern after `let` [file=/src/MissName.ck bytes=29..29]
+error[E0053]: expected pattern after `let`
+ --> /src/MissName.ck:4:7
+  |
+2 |
+3 | fn f() {
+4 |   let = 1;
+  |       ^ E0053
+5 | }

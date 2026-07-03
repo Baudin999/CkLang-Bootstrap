@@ -9,5 +9,14 @@ fn f() -> Int {
 
 # expected: diagnostics
 
-error[E0704]: expected a function, found `Int` [file=/src/UnknownCallee.ck bytes=50..51]
-  note: bound here [file=/src/UnknownCallee.ck bytes=41..42]
+error[E0704]: expected a function, found `Int`
+  note: bound here
+ --> /src/UnknownCallee.ck:5:3
+  |
+2 |
+3 | fn f() -> Int {
+4 |   let x = 1;
+  |       ^ note
+5 |   x()
+  |   ^ E0704
+6 | }
