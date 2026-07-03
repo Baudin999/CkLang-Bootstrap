@@ -507,6 +507,17 @@ impl Walker<'_> {
             ExprKind::Match { scrutinee, arms } => {
                 crate::match_check::synth_match(self, *scrutinee, arms, expr.span)
             }
+            &ExprKind::While {
+                condition, body, ..
+            } => crate::loops::synth_while(self, condition, body),
+            ExprKind::For {
+                pattern,
+                iterable,
+                body,
+            } => crate::loops::synth_for(self, pattern, *iterable, *body),
+            &ExprKind::Range { start, end, .. } => {
+                crate::loops::synth_range_value(self, start, end, expr.span)
+            }
             ExprKind::Unsupported => Ty::Unknown,
         }
     }

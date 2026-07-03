@@ -1,0 +1,21 @@
+# page: /src/ForList.ck
+
+mod ForList
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+fn consume(n: Int) -> Int {
+  n
+}
+
+fn f(xs: List<Int, 4>) -> Unit {
+  for x in xs {
+    consume(x);
+  }
+}
+
+# expected: diagnostics
+
+(none)

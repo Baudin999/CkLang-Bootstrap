@@ -1,0 +1,20 @@
+# page: /src/ForRange.ck
+
+mod ForRange
+
+fn consume(n: Int) -> Int {
+  n
+}
+
+fn f() -> Unit {
+  for i in 0..5 {
+    consume(i);
+  }
+  for j in 1..=3 {
+    consume(j);
+  }
+}
+
+# expected: diagnostics
+
+(none)

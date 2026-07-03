@@ -698,3 +698,73 @@ pub fn e0731(value_ty: &Ty, reason: &str, primary: Span, interner: &Interner) ->
         primary,
     )
 }
+
+/// **E0732** — a `while` condition that is not `Bool`. The loop's exit test is
+/// a value-position boolean (`docs/syntax.md` §Loops; MA1.1): a condition of
+/// any other synthesized type is this hard error. Fail-soft on `Unknown` (the
+/// caller's `assignable` absorbs it — an unresolved condition never cascades).
+/// Single span on the condition expression.
+#[must_use]
+pub fn e0732(cond_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
+    Diagnostic::error(
+        "E0732",
+        format!(
+            "`while` condition has type `{ty}`, expected `Bool`",
+            ty = render_ty(cond_ty, interner),
+        ),
+        primary,
+    )
+}
+
+/// **E0733** — a `for` iterable that is not iterable. Bounded-everything makes
+/// the iterable's bound the loop's bound, so v0 iterates exactly two shapes: a
+/// bounded `List<T, N>` value (the bound is in the type) and an integer range
+/// with manifest endpoints (`a..b` / `a..=b`). Anything else in iterable
+/// position — unbounded by construction — is this hard error. Single span on
+/// the iterable expression.
+#[must_use]
+pub fn e0733(iter_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
+    Diagnostic::error(
+        "E0733",
+        format!(
+            "the `for` iterable has type `{ty}`, which is not iterable — v0 \
+             iterates a bounded `List<T, N>` or an integer range (`a..b` / \
+             `a..=b`); there is no unbounded iteration",
+            ty = render_ty(iter_ty, interner),
+        ),
+        primary,
+    )
+}
+
+/// **E0734** — a range endpoint that is not `Int`. A `for` range needs
+/// manifest integer endpoints (synthesis-only: each endpoint's type flows
+/// bottom-up from manifest sources and must be `Int`). Single span on the
+/// offending endpoint.
+#[must_use]
+pub fn e0734(endpoint_ty: &Ty, primary: Span, interner: &Interner) -> Diagnostic {
+    Diagnostic::error(
+        "E0734",
+        format!(
+            "range endpoint has type `{ty}`, expected `Int` — a `for` range \
+             needs manifest integer endpoints",
+            ty = render_ty(endpoint_ty, interner),
+        ),
+        primary,
+    )
+}
+
+/// **E0735** — a range expression outside its one legal position. There is
+/// deliberately NO first-class Range type in v0 (MA1.1's minimal synthesis
+/// rule): `a..b` / `a..=b` is consumed directly by the `for` iterable slot and
+/// nowhere else — binding it, passing it, or returning it is this hard error.
+/// Single span on the range expression.
+#[must_use]
+pub fn e0735(primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0735",
+        "a range expression is only usable as a `for`-loop iterable in v0 — \
+         there is no first-class Range value"
+            .to_owned(),
+        primary,
+    )
+}

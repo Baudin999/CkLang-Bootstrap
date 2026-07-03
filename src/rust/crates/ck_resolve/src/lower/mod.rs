@@ -41,6 +41,10 @@ mod operators;
 /// `trap` statement lowering (LC10) — split out for the same R3 reason.
 mod nonlocal;
 
+/// Loop lowering (MA1.1: `while<N>` / `for` / range) — split out for the same
+/// R3 reason; `impl Lowering` blocks over the same struct.
+mod loops_lower;
+
 /// Lower one resolved body's CST (`root` — a function body block or a `const`
 /// initializer) into an owned [`Body`], attaching the resolutions `resolved`
 /// computed for it. `interner` is the project handle interner — a member access
@@ -101,6 +105,9 @@ impl Lowering<'_> {
             SyntaxKind::TypeTestExpr => self.lower_type_test(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
             SyntaxKind::MatchExpr => self.lower_match(node, span),
+            SyntaxKind::WhileExpr => self.lower_while(node, span),
+            SyntaxKind::ForStmt => self.lower_for(node, span),
+            SyntaxKind::RangeExpr => self.lower_range(node, span),
             // A grouping node carries no meaning of its own — unwrap one level.
             SyntaxKind::ParenExpr => match ParenExpr::from_node(node).and_then(|p| p.inner()) {
                 Some(inner) => self.lower_expr(inner),
@@ -293,6 +300,19 @@ impl Lowering<'_> {
         for item in child_nodes(node) {
             match item.kind {
                 SyntaxKind::LetStmt => stmts.push(self.lower_let(item)),
+                // `for pat in iter { … }` — statement-shaped (no trailing
+                // `;`, like `trap`): it lowers as an expression STATEMENT
+                // evaluated for effect, never as the block's tail — `for`
+                // evaluates to `Unit` and iteration is a statement
+                // (`docs/syntax.md` §Loops), so a block ending in a bare
+                // `for` stays a tail-less `Unit` block.
+                SyntaxKind::ForStmt => {
+                    let id = self.lower_for(item, item.span);
+                    stmts.push(Stmt {
+                        kind: StmtKind::Expr(id),
+                        span: item.span,
+                    });
+                }
                 SyntaxKind::ExprStmt => {
                     let id = match child_nodes(item).next() {
                         Some(e) => self.lower_expr(e),

@@ -254,6 +254,56 @@ pub enum ExprKind {
         /// residual after removing the type rather than to the type.
         negated: bool,
     },
+    /// `while<N> condition { body }` — the bounded iterative loop (MA1.1,
+    /// `decisions-scheduler-model.md` "Loops"): the iterative twin of
+    /// `rec<N>`, and — with [`Self::For`] — one of exactly two loop forms.
+    /// There is NO unbounded loop in the language: the bound is mandatory
+    /// grammar (a bare `while` is the parser's hard E0123), and indefinite
+    /// execution is a scheduled actor, never a spin. `bound` CARRIES the
+    /// declared maximum iteration count for the lowering pass (MA1.2's CFG
+    /// back-edge + the ×N arena-sizing multiplier, `plan.md` §4) — no
+    /// runtime bound check is implied by this node. `None` only on a
+    /// parser-recovered malformed marker (already diagnosed; fail-soft).
+    /// The loop evaluates to `Unit` — iteration is statement-shaped
+    /// (`docs/syntax.md` §Loops).
+    While {
+        /// The declared iteration bound `N` (`None` = parser-recovered).
+        bound: Option<u64>,
+        /// The loop condition — must synthesize `Bool` (E0732).
+        condition: ExprId,
+        /// The loop body block.
+        body: ExprId,
+    },
+    /// `for pattern in iterable { body }` — bounded iteration over an
+    /// in-hand sequence (`docs/syntax.md` §Loops): bounded by construction,
+    /// because every iterable is (a `List<T, N>` carries its bound; a range
+    /// carries manifest endpoints). The binder reuses the [`Pattern`]
+    /// language primitive — the same rules as a `let` binder, including
+    /// irrefutability (E0731) — with each binder's type flowing from the
+    /// iterable's element type. Evaluates to `Unit`.
+    For {
+        /// The loop binder pattern (irrefutable, like a `let`'s).
+        pattern: Pattern,
+        /// The iterated expression — a `List<T, N>`-typed value or a
+        /// [`Self::Range`] (E0733 otherwise).
+        iterable: ExprId,
+        /// The loop body block.
+        body: ExprId,
+    },
+    /// `start..end` / `start..=end` — a range with manifest integer
+    /// endpoints. Deliberately NOT a first-class value type in v0 (MA1.1's
+    /// minimal synthesis rule): its one legal position is a [`Self::For`]
+    /// iterable, where both endpoints must synthesize `Int` (E0734);
+    /// anywhere else it is the hard error E0735. No general Range type
+    /// exists to design around.
+    Range {
+        /// The start endpoint.
+        start: ExprId,
+        /// The end endpoint.
+        end: ExprId,
+        /// `true` for the inclusive `..=` form.
+        inclusive: bool,
+    },
     /// A surface form not yet lowered. Still spanned, so the projection holds
     /// and nothing is silently dropped; a later slice replaces it.
     Unsupported,

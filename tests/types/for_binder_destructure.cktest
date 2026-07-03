@@ -1,0 +1,24 @@
+# page: /src/ForDestructure.ck
+
+mod ForDestructure
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+record Point { x: Int, y: Int }
+
+fn use_coord(n: Int) -> Int {
+  n
+}
+
+fn f(ps: List<Point, 4>) -> Unit {
+  for Point { x, y } in ps {
+    use_coord(x);
+    use_coord(y);
+  }
+}
+
+# expected: diagnostics
+
+(none)

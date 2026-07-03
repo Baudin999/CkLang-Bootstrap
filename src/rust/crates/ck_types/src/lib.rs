@@ -20,9 +20,8 @@
 //! Design: `docs/impl/type-system/type-representation.md` (the keystone) and the
 //! TY1 spec `docs/impl/type-system/TY1-type-ir-and-assignability.md`.
 //!
-//! TY1 emits **no diagnostic**: assignability is a pure judgment that TY2's
-//! bidirectional checker consults when it walks an expression. The first fired
-//! `E07xx` (an argument-type mismatch) lands with TY2.
+//! TY1 emits **no diagnostic**: assignability is a pure judgment the checker
+//! consults; the first fired `E07xx` (an argument-type mismatch) lands with TY2.
 
 use ck_hir::{Interner, Symbol, TypeId};
 use std::fmt;
@@ -46,6 +45,7 @@ mod fields;
 mod generic_call;
 mod instantiate;
 mod let_pattern;
+mod loops;
 mod match_check;
 pub use match_check::read_variant_pattern_head;
 mod match_list;

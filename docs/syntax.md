@@ -255,29 +255,39 @@ Rules:
 
 `for Pattern in Expr Block` iterates `Expr` and binds each element to `Pattern` inside `Block`. Like `CatchStmt`, the body's closing `}` is the terminator — there is no trailing `;`.
 
+`while<N> Expr Block` (owner decision 2026-07-02, [decisions-scheduler-model.md](../decisions-scheduler-model.md) "Loops") re-runs `Block` while `Expr` (a `Bool`) holds, for **at most `N` iterations** — the declared bound is mandatory grammar, the iterative twin of `rec<N>`. **There is NO unbounded loop construct in the language**: anything that wants to run indefinitely is not a loop — it is a scheduled actor (a spinning `while (true)` at CkLang's speeds would burn the CPU down; indefinite execution lives in exactly one place, the scheduler's park). A bare `while` is the hard parse error E0123.
+
 ```
-fn each(xs: List<Int>) -> Unit {
+fn each(xs: List<Int, 64>) -> Unit {
   for x in xs { log(x); }
 }
 
-fn print_typed(users: List<User>) -> Unit {
+fn count_up() -> Unit {
+  for i in 0..10 { log(i); }         // integer range with manifest endpoints
+}
+
+fn print_typed(users: List<User, 8>) -> Unit {
   for u: User in users { log(u); }   // type-asserting pattern binder
 }
 
-fn discard(xs: List<Int>) -> Unit {
+fn discard(xs: List<Int, 64>) -> Unit {
   for _ in xs { tick(); }            // wildcard binder; iterate for side effects
+}
+
+fn drain(q: Queue) -> Unit {
+  while<128> q.has_more { step(q); } // declared bound: at most 128 iterations
 }
 ```
 
 Rules:
 
-- **One loop primitive.** There is no `while`, no `loop`, no `do-while` in v0. `for-in` covers iteration; the rest reduce to either `match`-based recursion or actor-style `receive`. Adding another loop keyword later means another grammar branch for grep, the formatter, and downstream stages; v0 keeps the count at one.
-- **The binder reuses the pattern grammar.** Any pattern that can appear on the left-hand side of `let` can appear after `for` — bare ident (`for x in ...`), wildcard (`for _ in ...`), type-assert (`for x: T in ...`), constructor (`for Some(v) in ...`), list pattern (`for [head, ..tail] in ...`). Refutability rules belong to the resolver / pattern checker, not the grammar.
-- **The iterable is any expression.** What types are iterable (`List<T>`, ranges, `Iter<It, T>` impls) is a stdlib / typechecker concern, not the parser's. The grammar accepts whatever parses as an expression and stops at the body's opening `{` (the same Pratt-termination property `match` uses for its scrutinee).
+- **Two loop primitives, both bounded.** `for-in` iterates a bounded sequence (bounded by construction — the iterable carries its bound); `while<N>` carries its bound in the syntax. There is no bare `while`, no `loop`, no `do-while`: everything else reduces to `match`-based recursion (itself bounded, `rec<N>`) or a scheduled actor. *(Superseded 2026-07-02: v0's original "one loop primitive, no `while`" rule gave way to the owner's `for` + `while<N>` decision — recursion-only looping is not enough, and the mandatory bound keeps the bounded-everything lock intact.)*
+- **The binder reuses the pattern grammar.** Any pattern that can appear on the left-hand side of `let` can appear after `for` — bare ident (`for x in ...`), wildcard (`for _ in ...`), type-assert (`for x: T in ...`), constructor (`for Some(v) in ...`), list pattern (`for [head, ..tail] in ...`). Refutability rules belong to the resolver / pattern checker, not the grammar — a `for` binder must be irrefutable, exactly like a `let`'s (E0731).
+- **The iterable must be bounded.** The grammar accepts any expression and stops at the body's opening `{` (the same Pratt-termination property `match` uses for its scrutinee); the type checker then admits exactly two shapes (MA1.1's bootstrap scope): a **bounded `List<T, N>`-typed value** (element type flows to the binder) and an **integer range** `a..b` / `a..=b` with manifest `Int` endpoints (E0734; the binder is `Int`). Anything else in iterable position is the hard error E0733 — there is no unbounded iteration. A range is NOT a first-class value: its one legal position is the `for` iterable slot (E0735 anywhere else); no general Range type exists.
 - **The body is a real `Block`.** All slice-12+ statement forms work inside a `for` body, including nested `for` loops and `return` / `defer` / `catch`. Loop-control keywords (`break`, `continue`) are not in v0 — early exit goes through `return` or by raising into a `catch` ([errors.md](errors.md)).
 - **`for` evaluates to `Unit`.** Iteration is a statement, not an expression. A block whose trailing expression is a bare `for` therefore evaluates to `Unit`; if the function needs a non-`Unit` result, accumulate it with `let`-bindings outside the loop and use that name as the trailing expression.
 
-Why one loop primitive at all, in an actor-first language. The actor model handles concurrent control flow; `for` is for synchronous iteration over an in-hand sequence. Most "loop"-shaped tasks in CkLang are either (a) message-driven (actor `receive`), (b) recursive over a `data` shape (`match`-and-recurse), or (c) higher-order operations on collections (`xs.map(...)`, `xs.fold(...)`). `for` exists for the remaining case — emit a side effect for each element of a known sequence — where higher-order forms read worse than a direct sequence-and-statement shape.
+Why so few loop primitives at all, in an actor-first language. The actor model handles concurrent control flow; `for` / `while<N>` are for synchronous iteration over in-hand work. Most "loop"-shaped tasks in CkLang are either (a) message-driven (actor `receive`), (b) recursive over a `data` shape (`match`-and-recurse), or (c) higher-order operations on collections (`xs.map(...)`, `xs.fold(...)`). `for` exists for the remaining case — emit a side effect for each element of a known sequence — and `while<N>` for its condition-driven twin, where higher-order forms read worse than a direct sequence-and-statement shape.
 
 **Bare `return` in `-> Unit` functions.** `return;` is shorthand for `return ();` in a function whose declared return type is `Unit`. It exists only for early exit — when the function would otherwise fall through to its implicit `Unit` return at the bottom of the block. First-return-wins (see [errors.md](errors.md#returns-and-precedence)) applies identically to bare and typed returns. No special "no value present" clause is needed: blocks without a trailing expression already return `Unit` by the rule above, and bare `return` is just the explicit spelling of that same value.
 

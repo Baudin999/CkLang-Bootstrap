@@ -1,0 +1,24 @@
+# page: /src/ForScope.ck
+
+mod ForScope
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+fn consume(n: Int) -> Int {
+  n
+}
+
+fn f(xs: List<Int, 4>) -> Unit {
+  for x in xs { }
+  consume(x);
+}
+
+# trap
+
+E0301: 13, 11
+
+# expected: diagnostics
+
+error[E0301]: cannot find `x` in this scope [file=/src/ForScope.ck bytes=156..157]

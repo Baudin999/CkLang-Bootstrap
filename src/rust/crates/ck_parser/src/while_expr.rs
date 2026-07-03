@@ -60,11 +60,31 @@
 //! cap (R3). The shared cursor / builder / diagnostic helpers on
 //! [`Parser`] are reused unchanged.
 //!
-//! Diagnostic codes introduced by slice 22 (continuing the lexer-shared
-//! `E000X` registry — see the table in the crate root docstring and
-//! `docs/impl/03-parser.md`):
+//! **The iteration bound is mandatory (MA1.1, owner-locked
+//! `decisions-scheduler-model.md` "Loops"):** the surface is `while<N> cond
+//! { … }` — `while<N>` is the iterative twin of `rec<N>`, and there is NO
+//! unbounded loop construct in the language (anything that wants to run
+//! indefinitely is not a loop — it is a scheduled actor; a spinning
+//! `while (true)` would burn the CPU down). The `< IntLit >` marker wraps
+//! in a [`SyntaxKind::WhileBound`] node directly after the keyword,
+//! mirroring [`SyntaxKind::RecBound`]'s shape and diagnostics
+//! (`parse_rec_bound`, E0120–E0122). The bound slot is unambiguous: `<`
+//! IMMEDIATELY after `while` opens the bound, so a bare `while x < 3 { … }`
+//! condition never collides — it is simply the missing-bound error. The
+//! bare-`while` error lives HERE in the parser (not the resolver) because
+//! the bound is part of the `while` grammar itself — exactly as a missing
+//! `rec` depth is E0120–E0122 grammar, not a later-stage check — and the
+//! parser's cursor gives the sharpest span (the keyword's own statement).
+//!
+//! Diagnostic codes introduced by slice 22 + MA1.1 (continuing the
+//! lexer-shared `E000X` registry — see the table in the crate root
+//! docstring and `docs/impl/03-parser.md`):
 //!
 //! - **E0082** — expected `{` to open while-body.
+//! - **E0123** — a bare `while` with no `<N>` bound (no unbounded loop
+//!   exists; the bound is mandatory).
+//! - **E0124** — missing integer iteration bound in `while<…>`.
+//! - **E0125** — missing `>` to close the iteration bound `while<…>`.
 
 use ck_lex::SyntaxKind;
 
@@ -78,6 +98,21 @@ impl Parser {
     pub(super) fn parse_while_expr(&mut self) {
         self.builder.start_node(SyntaxKind::WhileExpr);
         self.bump(); // consume `while`
+        // The mandatory `<N>` iteration bound (MA1.1). A `<` directly after
+        // the keyword opens the bound marker; its absence is the hard
+        // bare-`while` error E0123 — recovery continues into the condition
+        // so the rest of the loop still parses (and later stages stay
+        // fail-soft on the missing bound).
+        if self.at(SyntaxKind::LAngle) {
+            self.parse_while_bound();
+        } else {
+            self.emit_error_at_cursor(
+                "E0123",
+                "a `while` loop must declare its iteration bound: `while<N>` — \
+                 there is no unbounded loop; indefinite work is a scheduled actor \
+                 (decisions-scheduler-model.md)",
+            );
+        }
         // Condition. The `no_record_literal` restriction suppresses the
         // record-literal postfix so the parse stops at the body brace — the
         // same mechanism the match scrutinee (slice 14), for-loop iterable
@@ -88,6 +123,37 @@ impl Parser {
             self.parse_block();
         } else {
             self.emit_error_at_cursor("E0082", "expected `{` to open while-body");
+        }
+        self.builder.finish_node();
+    }
+
+    /// Parse the `< IntLit >` iteration-bound marker of a `while<N>`. Caller
+    /// asserts the cursor is at `<`. Wraps `<`, the bound literal, and `>` in
+    /// a [`SyntaxKind::WhileBound`] node so the resolver's lowering reads `N`
+    /// back off it — the exact shape of [`Self::parse_rec_bound`]
+    /// (`fn_decl.rs`, E0120–E0122), whose iterative twin this is. Each token
+    /// is consumed unconditionally so the CST stays byte-complete and the
+    /// condition still parses on a malformed marker.
+    ///
+    /// Diagnostics (MA1.1): a missing bound literal is **E0124**, a missing
+    /// `>` is **E0125** — distinct slots, distinct codes, per the
+    /// per-code stable-message rule. (A missing `<` never reaches here — that
+    /// is the caller's bare-`while` E0123.)
+    fn parse_while_bound(&mut self) {
+        self.builder.start_node(SyntaxKind::WhileBound);
+        self.bump(); // consume `<`
+        self.expect(
+            SyntaxKind::IntLit,
+            "E0124",
+            "expected an integer iteration bound in `while<…>`",
+        );
+        if self.at(SyntaxKind::RAngle) {
+            self.bump(); // consume `>`
+        } else {
+            self.emit_error_at_cursor(
+                "E0125",
+                "expected `>` to close the iteration bound `while<…>`",
+            );
         }
         self.builder.finish_node();
     }

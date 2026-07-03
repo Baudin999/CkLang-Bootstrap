@@ -10,6 +10,10 @@ fn boom() -> Nothing effect Panic {
   Panic::raise(42, "boom")
 }
 
+# trap
+
+E0702: 8, 16
+
 # expected: tokens
 
 /src/main.ck:
@@ -85,10 +89,6 @@ fn boom() -> Nothing effect Panic {
   [165..166]   RBrace        "}"
   [166..167]   Newline       "\n"
   [167..167]   Eof
-
-# trap
-
-E0702: 8, 16
 
 # expected: diagnostics
 

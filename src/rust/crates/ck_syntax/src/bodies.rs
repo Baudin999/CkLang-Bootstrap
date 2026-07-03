@@ -18,6 +18,7 @@
 //! a pattern position, both of which are projected explicitly.
 
 use crate::ast::{NameToken, first_ident_token};
+use crate::loops::ForStmt;
 use crate::{SyntaxChild, SyntaxNode};
 use ck_lex::SyntaxKind;
 
@@ -45,7 +46,7 @@ pub(crate) fn node_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&Synta
 /// `tok`. Used to read the right-hand side of `let … = rhs`, a lambda body
 /// after `=>`, a `for` iterable after `in`, and so on — positions defined by
 /// the separating token rather than by child kind.
-fn node_after_token(node: &SyntaxNode, tok: SyntaxKind) -> Option<&SyntaxNode> {
+pub(crate) fn node_after_token(node: &SyntaxNode, tok: SyntaxKind) -> Option<&SyntaxNode> {
     let mut seen = false;
     for child in &node.children {
         match child {
@@ -58,7 +59,7 @@ fn node_after_token(node: &SyntaxNode, tok: SyntaxKind) -> Option<&SyntaxNode> {
 }
 
 /// Whether `node` has a direct token child of kind `tok`.
-fn has_token(node: &SyntaxNode, tok: SyntaxKind) -> bool {
+pub(crate) fn has_token(node: &SyntaxNode, tok: SyntaxKind) -> bool {
     node.children
         .iter()
         .any(|c| matches!(c, SyntaxChild::Token(t) if t.kind == tok))
@@ -632,31 +633,6 @@ impl<'a> MatchArm<'a> {
     #[must_use]
     pub fn body(&self) -> Option<&'a SyntaxNode> {
         node_after_token(self.0, SyntaxKind::Arrow)
-    }
-}
-
-/// A `for pat in iterable { body }` loop statement.
-#[derive(Debug, Clone, Copy)]
-pub struct ForStmt<'a>(&'a SyntaxNode);
-
-impl<'a> ForStmt<'a> {
-    /// The loop binder pattern (the first child node).
-    #[must_use]
-    pub fn pattern(&self) -> Option<&'a SyntaxNode> {
-        first_node(self.0)
-    }
-
-    /// The iterable expression (the node after `in`, resolved before the
-    /// binder is introduced).
-    #[must_use]
-    pub fn iterable(&self) -> Option<&'a SyntaxNode> {
-        node_after_token(self.0, SyntaxKind::In)
-    }
-
-    /// The loop body block.
-    #[must_use]
-    pub fn body(&self) -> Option<&'a SyntaxNode> {
-        node_of_kind(self.0, SyntaxKind::Block)
     }
 }
 

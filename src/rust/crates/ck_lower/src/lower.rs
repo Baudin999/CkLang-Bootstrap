@@ -200,9 +200,9 @@ impl Lowering<'_> {
             hir::ExprKind::Match { scrutinee, arms } => {
                 return self.lower_match(hid, *scrutinee, arms);
             }
-            // Out of the LC2 frame — a single spanned placeholder; the
-            // desugaring lands in a later slice.
-            _ => ExprKind::Unsupported,
+            // Out of the LC2 frame — an honest loop error (MA1.1, below), or
+            // a single spanned placeholder a later slice replaces.
+            other => reject_loops(other, span)?,
         };
         let id = self.builder.alloc(kind, span);
         self.record_type(id, hid);
@@ -213,7 +213,24 @@ impl Lowering<'_> {
     pub(super) fn lower_all(&mut self, ids: &[HirExprId]) -> Result<Vec<ExprId>, LowerError> {
         ids.iter().map(|&a| self.lower_expr(a)).collect()
     }
+}
 
+/// The `lower_expr` fallback arm: loops (+ their range iterables) have a full
+/// FRONT-END (MA1.1) but NO lowering until MA1.2's CFG back-edge slice — a
+/// real spanned [`LowerError::LoopUnsupported`], never a silently-dropped
+/// statement (a loop in statement position would otherwise vanish through an
+/// unread `Unsupported` node). Every other out-of-frame form keeps the
+/// transitional spanned placeholder a later slice replaces.
+fn reject_loops(kind: &hir::ExprKind, span: Span) -> Result<ExprKind, LowerError> {
+    match kind {
+        hir::ExprKind::While { .. } | hir::ExprKind::For { .. } | hir::ExprKind::Range { .. } => {
+            Err(LowerError::LoopUnsupported(span))
+        }
+        _ => Ok(ExprKind::Unsupported),
+    }
+}
+
+impl Lowering<'_> {
     /// Dispatch a binary operator: a **String-typed `+`** desugars whole
     /// (LC4, [`Self::lower_string_concat`] — it owns its own blocks and
     /// returns its `StrValue` result); every other operator folds to the

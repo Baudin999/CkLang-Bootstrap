@@ -36,10 +36,12 @@ mod fn_intrinsic;
 mod patterns;
 mod where_clause;
 pub use bodies::{
-    Block, CallExpr, Expr, ForStmt, LambdaExpr, LambdaParam, LetStmt, ListExpr, LiteralExpr,
-    MatchArm, MatchExpr, Param, ParenExpr, PathExpr, RecordExpr, RecordExprField, TrapStmt,
-    TypeRef, TypeTestExpr, WithExpr, child_nodes, classify_expr,
+    Block, CallExpr, Expr, LambdaExpr, LambdaParam, LetStmt, ListExpr, LiteralExpr, MatchArm,
+    MatchExpr, Param, ParenExpr, PathExpr, RecordExpr, RecordExprField, TrapStmt, TypeRef,
+    TypeTestExpr, WithExpr, child_nodes, classify_expr,
 };
+mod loops;
+pub use loops::{ForStmt, RangeExpr, WhileExpr};
 pub use patterns::{
     ConsPattern, FieldPattern, IdentPattern, ListPattern, Pat, RestPattern, TypeAssertPattern,
     classify_pat,

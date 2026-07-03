@@ -1,0 +1,11 @@
+# page: /src/WhileClean.ck
+
+mod WhileClean
+
+fn f(ready: Bool) -> Unit {
+  while<8> ready { }
+}
+
+# expected: diagnostics
+
+(none)

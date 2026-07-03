@@ -1,0 +1,19 @@
+# page: /src/ForRefutable.ck
+
+mod ForRefutable
+
+type Size = U16
+
+newtype List<T, size: Size>
+
+fn f(xss: List<List<Int, 3>, 2>) -> Unit {
+  for [a, b] in xss { }
+}
+
+# trap
+
+E0731: 8, 6
+
+# expected: diagnostics
+
+error[E0731]: refutable pattern in `let`: a fixed-arity `[…]` list pattern binding 2 elements matches only a list of length 2, but a bounded list's length is dynamic (0..=N) — this pattern misses every other length. A `let` binding must be irrefutable — it matches every value of type `List<Int, 3>`; use a `match` to handle the cases this pattern can miss [file=/src/ForRefutable.ck bytes=112..119]

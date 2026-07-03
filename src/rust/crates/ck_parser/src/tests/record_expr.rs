@@ -311,8 +311,9 @@ fn empty_if_body_does_not_become_record() {
 
 #[test]
 fn empty_while_and_for_bodies_do_not_become_record() {
+    // MA1.1: `while` carries its mandatory `<N>` bound.
     for src in [
-        "mod M\nfn f() { while c { } }\n",
+        "mod M\nfn f() { while<4> c { } }\n",
         "mod M\nfn f() { for x in xs { } }\n",
     ] {
         let out = parse_str(src);

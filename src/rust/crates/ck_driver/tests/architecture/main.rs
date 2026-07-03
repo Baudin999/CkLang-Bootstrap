@@ -516,6 +516,11 @@ const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
     // egui pane builder: long nested `ui.X().Y()` chains are idiomatic for
     // egui; splitting just to satisfy a line count would scatter UI state.
     ("ck_playground", "src/panes/module_header.rs", "render"),
+    // `LowerError`'s Display impl: one `write!` arm per error variant — the
+    // match GROWS with the enum by design (MA1.1's `LoopUnsupported` tipped
+    // it over), and splitting the match would scatter the variant messages
+    // away from the enum they explain.
+    ("ck_lower", "src/lower/error.rs", "fmt"),
 ];
 
 #[test]

@@ -1,0 +1,15 @@
+# page: /src/RangeEndpoint.ck
+
+mod RangeEndpoint
+
+fn f() -> Unit {
+  for x in "a"..3 { }
+}
+
+# trap
+
+E0734: 4, 11
+
+# expected: diagnostics
+
+error[E0734]: range endpoint has type `String`, expected `Int` — a `for` range needs manifest integer endpoints [file=/src/RangeEndpoint.ck bytes=46..50]

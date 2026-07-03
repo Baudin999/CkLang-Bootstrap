@@ -1,0 +1,15 @@
+# page: /src/RangeValue.ck
+
+mod RangeValue
+
+fn f() -> Unit {
+  let r = 0..5;
+}
+
+# trap
+
+E0735: 4, 10
+
+# expected: diagnostics
+
+error[E0735]: a range expression is only usable as a `for`-loop iterable in v0 — there is no first-class Range value [file=/src/RangeValue.ck bytes=42..47]

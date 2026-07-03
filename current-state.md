@@ -143,6 +143,12 @@ runs:
 **Bodies** (`spawn`/`fn main`) currently lower **only**:
 - A `Block` of **expression statements** and/or **`let` bindings** (no `return`,
   no `for`; a value-position `match` tail lands this slice — see R2b below).
+  **MA1.1 (2026-07-03): `for` + `while<N>` have a full FRONT-END** — parse
+  (`while<N>` bound mandatory, bare `while` = E0123), resolve (binder scoping),
+  HIR (`While`/`For`/`Range`, the bound CARRIED), and typecheck (E0732–E0735;
+  iterable = `List<T, N>` or a manifest-Int range) — but **no lowering yet**: a
+  loop reaching `ck_lower` is the honest spanned `LowerError::LoopUnsupported`
+  until MA1.2's CFG back-edge slice.
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

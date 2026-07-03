@@ -301,10 +301,11 @@ pub enum SyntaxKind {
     Block,
     IntrinsicBody, // `= intrinsic` body of a `FnDecl` (`=` + `intrinsic`); floor fn, gaps §3
     /// `rec < IntLit >` recursion-depth marker between `fn` and the name of a
-    /// [`FnDecl`] (`fn rec<10> fib(...)`). `rec<N>` reserves `N + 1` stack frames
-    /// (the initial call + `N` re-entries); a plain `fn` is depth 0 (1 frame).
+    /// [`FnDecl`] (`fn rec<10> fib(...)`): reserves `N + 1` stack frames.
     /// FS5.2 — [docs/impl/memory-model/arenas.md](../../../../docs/impl/memory-model/arenas.md).
     RecBound,
+    /// `< IntLit >` mandatory `while` iteration bound — [`SyntaxKind::RecBound`]'s iterative twin (MA1.1); bare `while` = E0123.
+    WhileBound,
     /// `trait Name <Generics>? <Composes>? { (TraitMethod | RecordField)* }`
     /// top-level declaration; a body interleaves method signatures and fields
     /// (`trait Identified { id: u64 }`, [traits.md](../../../../docs/traits.md#trait-fields)).
