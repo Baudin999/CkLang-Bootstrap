@@ -96,6 +96,8 @@ pub(super) fn seam_facts(
         // The test-floor forms desugar only on the freestanding `ckc test`
         // path (`super::testfloor`); the run paths stay inert.
         test: ck_lower::TestFacts::new(),
+        loops: super::arena::bounds_wiring(analysis, interner)
+            .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
     }
 }
 
@@ -159,6 +161,8 @@ pub(super) fn emit_app_actor_freestanding(
             sup.raise_word,
         ),
         test: ck_lower::TestFacts::new(),
+        loops: super::arena::bounds_wiring(&analysis, &mut interner)
+            .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
     };
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
     let tables = typecheck::typecheck_app_closure(
@@ -469,6 +473,7 @@ fn lower_behavior_floor(
         parts.seam.arena,
         parts.seam.supervisor,
         parts.seam.test,
+        parts.seam.loops,
     )
     .map_err(|e| super::lowering_failed(&e))
 }

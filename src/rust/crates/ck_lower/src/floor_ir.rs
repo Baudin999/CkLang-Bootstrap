@@ -459,16 +459,16 @@ pub enum Terminator {
 
 /// One lowered Floor IR body — a function body or a `const` initializer: a CFG
 /// of [`BlockData`]s (entry = [`Body::entry`], always the first block) over a
-/// flat expression arena. Per-node info lives in side-tables, mirroring the
-/// [`ck_types::TypeckResults`] pattern: the **source span** rides on each node
-/// (the projection invariant), the **computed type** in the `types` map keyed
-/// by [`ExprId`]. The arena stays immutable after lowering; downstream passes
-/// (codegen, the arena-footprint walk) read it.
+/// flat expression arena. Per-node info lives in [`ExprId`]-keyed side-tables
+/// (the [`ck_types::TypeckResults`] pattern): the **source span** on each node
+/// (the projection invariant), the **computed type** in `types`, the MA1.2
+/// loop **alloc factor** in `alloc_factors`. Immutable after lowering.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Body {
     exprs: Vec<Expr>,
     blocks: Vec<BlockData>,
     types: HashMap<ExprId, Ty>,
+    alloc_factors: HashMap<ExprId, u64>,
 }
 
 impl Body {
@@ -487,8 +487,8 @@ impl Body {
         BlockId(0)
     }
 
-    /// The body's blocks, in emission order (the entry first; a jump only ever
-    /// targets a later block).
+    /// The body's blocks, in emission order (entry first; only a loop
+    /// back-edge targets an earlier block).
     #[must_use]
     pub fn blocks(&self) -> &[BlockData] {
         &self.blocks

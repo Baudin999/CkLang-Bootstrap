@@ -365,6 +365,7 @@ fn lower_callee_body(
         cx.seam.arena,
         cx.seam.supervisor,
         cx.seam.test,
+        cx.seam.loops,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
 }

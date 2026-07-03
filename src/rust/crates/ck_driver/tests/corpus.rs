@@ -717,6 +717,15 @@ const RUNTIME_TESTED: &[&str] = &[
     // `Memory::store` word writes + `Sys::write_bytes`; the host decodes it with
     // the UNCHANGED reader (bit-compatible with `ck_rt::wire`), freestanding.
     "freestanding_crash_meta",
+    // `while_bound_run::fn_main_runs_a_bounded_while_loop_and_returns_the_accumulated_value`
+    // — the MA1.2 `while<N>` gate: the loop RUNS as a back-edged CFG, memory-
+    // held state steps 0 → 42 inside the bound of 8; exit 42, freestanding.
+    "while_bound",
+    // `while_bound_exceeded_run::passing_the_declared_while_bound_raises_and_crashes_with_the_report`
+    // — the MA1.2 ENFORCEMENT gate (`arena_oom` twin): `while<4>` never
+    // falsifies → 4 iterations → `Bounds::exceeded`'s REAL
+    // `Panic::raise(IterationBound::Exceeded, …)` → exit 101, NO SPIN.
+    "while_bound_exceeded",
     // `freestanding_actor_run::actor_spawn_runs_freestanding_via_the_cklang_supervisor`
     // — the FS7a gate (`stdlib.md` §8, plan.md §3 row 10): a trivial actor's
     // spawn body is hoisted as the compiled behavior and driven by the CkLang

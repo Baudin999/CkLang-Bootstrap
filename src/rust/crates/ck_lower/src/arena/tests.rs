@@ -434,3 +434,79 @@ fn untyped_concat_is_reported_unbounded() {
 fn dummy_local() -> crate::floor_ir::Resolution {
     crate::floor_ir::Resolution::Local(ck_hir::LocalId(0))
 }
+
+// ---- MA1.2: the loop multiplier (plan.md §4's loop-sizing rule) ------------
+
+#[test]
+fn loop_factor_scales_an_alloc_site_by_the_declared_bound() {
+    // A `List<Int, 4>` buffer allocated inside a `while<8>` body prices
+    // × 8: (handle 8 + 4·8) × 8 = 320 — never a per-iteration slot reuse
+    // assumption (escape analysis is post-MA4).
+    let layout = FakeLayout::new();
+    let mut b = BodyBuilder::new(span());
+    let node = b.alloc(list_node(), span());
+    b.record_type(node, list_ty(int(), 4));
+    b.record_alloc_factor(node, 8);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(node)));
+    let body = b.finish();
+    assert_eq!(
+        frame_alloc_footprint(&body, &layout).bounded_bytes,
+        (8 + 4 * 8) * 8
+    );
+}
+
+#[test]
+fn nested_loop_factors_multiply() {
+    // A site under `while<3>` inside `while<4>` carries the recorded product
+    // 12: (8 + 2·8) × 12 = 288. The pass records the product; the walk only
+    // multiplies once.
+    let layout = FakeLayout::new();
+    let mut b = BodyBuilder::new(span());
+    let node = b.alloc(list_node(), span());
+    b.record_type(node, list_ty(int(), 2));
+    b.record_alloc_factor(node, 12);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(node)));
+    let body = b.finish();
+    assert_eq!(
+        frame_alloc_footprint(&body, &layout).bounded_bytes,
+        (8 + 2 * 8) * 12
+    );
+}
+
+#[test]
+fn a_factor_of_one_is_the_unrecorded_default() {
+    // `record_alloc_factor(_, 1)` records nothing — a site outside any loop
+    // prices exactly its type size, byte-identical to the pre-MA1.2 walk.
+    let layout = FakeLayout::new();
+    let mut b = BodyBuilder::new(span());
+    let node = b.alloc(list_node(), span());
+    b.record_type(node, list_ty(int(), 4));
+    b.record_alloc_factor(node, 1);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(node)));
+    let body = b.finish();
+    assert_eq!(
+        frame_alloc_footprint(&body, &layout).bounded_bytes,
+        8 + 4 * 8
+    );
+}
+
+#[test]
+fn an_unbounded_loop_site_stays_unbounded_not_scaled_away() {
+    // An UNTYPED allocation in a loop is still one honest unbounded
+    // component — ×N of unbounded is unbounded; the factor never fabricates
+    // or erases a number.
+    let layout = FakeLayout::new();
+    let mut b = BodyBuilder::new(span());
+    let node = b.alloc(list_node(), span());
+    b.record_alloc_factor(node, 8);
+    let entry = b.entry();
+    b.terminate(entry, Terminator::Return(Some(node)));
+    let body = b.finish();
+    let f = frame_alloc_footprint(&body, &layout);
+    assert_eq!(f.bounded_bytes, 0);
+    assert_eq!(f.unbounded.len(), 1);
+    assert_eq!(f.unbounded[0].reason, UnboundedReason::UntypedAllocation);
+}

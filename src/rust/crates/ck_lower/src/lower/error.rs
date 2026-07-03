@@ -78,12 +78,13 @@ pub enum LowerError {
     /// not match the form's declared shape — defensive: the signatures are
     /// type-checked, so this fires only on an unchecked path.
     SupervisorShape(Span),
-    /// A `for` / `while<N>` loop (or its range iterable) reaching the pass
-    /// (MA1.1): the loop front-end is complete — parse, resolve, typecheck —
-    /// but the CFG back-edge lowering and the ×N arena-sizing multiplier are
-    /// MA1.2's. An explicit error (not the transitional `Unsupported` node)
-    /// because a loop in statement position would otherwise be silently
-    /// dropped through an unread placeholder.
+    /// A loop the pass cannot lower: a `for` (or its range iterable) —
+    /// MA1.2b's slice — or a `while<N>` on a path without the live stdlib's
+    /// `Bounds.ck` (an UNARMED [`super::LoopFacts`]: the declared bound
+    /// cannot be ENFORCED, and an unenforced bound would spin). An explicit
+    /// error (not the transitional `Unsupported` node) because a loop in
+    /// statement position would otherwise be silently dropped through an
+    /// unread placeholder. `while<N>` itself lowers since MA1.2a.
     LoopUnsupported(Span),
 }
 
@@ -159,9 +160,11 @@ impl std::fmt::Display for LowerError {
             ),
             Self::LoopUnsupported(span) => write!(
                 f,
-                "the loop at {span:?} does not lower yet: `for` / `while<N>` \
-                 have a full front-end (MA1.1) but the CFG back-edge lowering \
-                 is MA1.2's slice"
+                "the loop at {span:?} does not lower yet: `for` (and its \
+                 range iterable) is MA1.2b's slice, and a `while<N>` lowers \
+                 only against a closure with the live stdlib's `Bounds.ck` \
+                 (the declared bound is ENFORCED — its exceeded path calls \
+                 `Bounds::exceeded`)"
             ),
         }
     }

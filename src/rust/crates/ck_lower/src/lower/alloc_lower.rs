@@ -45,6 +45,7 @@ impl Lowering<'_> {
         let Some(alloc_fn) = self.arena_facts.alloc_target() else {
             let alloc = self.builder.alloc(ExprKind::Alloc { size }, span);
             self.record_type(alloc, hid);
+            self.builder.record_alloc_factor(alloc, self.loop_factor);
             return Ok(self.bind_scalar(alloc, span));
         };
         // base = Load(ArenaSlot) — the installed arena's region base.
@@ -72,6 +73,10 @@ impl Lowering<'_> {
             span,
         );
         self.record_type(call, hid);
+        // MA1.2: a site inside a loop runs up to `loop_factor` times — the
+        // footprint walk prices it × the factor (plan.md §4's loop-sizing
+        // rule; frame slots stay ×1 by construction).
+        self.builder.record_alloc_factor(call, self.loop_factor);
         let block = self.bind_scalar(call, span);
         // Arena::alloc may raise (OOM) — the sanctioned post-call check.
         self.emit_post_call_check(span)?;

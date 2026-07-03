@@ -148,9 +148,18 @@ runs:
   are block-bodied STATEMENTS — closing `}` terminates, no `;`, `while`'s
   slice-22 expression production retired), resolve (binder scoping),
   HIR (`While`/`For`/`Range`, the bound CARRIED), and typecheck (E0732–E0735;
-  iterable = `List<T, N>` or a manifest-Int range) — but **no lowering yet**: a
-  loop reaching `ck_lower` is the honest spanned `LowerError::LoopUnsupported`
-  until MA1.2's CFG back-edge slice.
+  iterable = `List<T, N>` or a manifest-Int range) — and since
+  **MA1.2a (2026-07-03) `while<N>` RUNS**: the pass desugars it to LC2
+  Floor-core blocks with a back-edge (head(i) counter param, per-iteration
+  condition re-evaluation, the ENFORCED `i < N` guard — exceeding calls the
+  live stdlib's `Bounds::exceeded`, a REAL
+  `Panic::raise(IterationBound::Exceeded, …)`, exit 101 untrapped; ZERO new
+  codegen), and arena sizing prices loop-body allocation sites × the declared
+  bound (plan §4's multiplier — condition ×(N+1), nested loops multiply,
+  `FrameAlloc` ×1). Gates: `tests/corpus/while_bound` (exit 42 freestanding)
+  + `while_bound_exceeded` (the `arena_oom`-twin crash). A `for` reaching
+  `ck_lower` stays the honest spanned `LowerError::LoopUnsupported` until
+  MA1.2b.
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

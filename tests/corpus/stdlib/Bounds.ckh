@@ -1,0 +1,21 @@
+mod Bounds
+
+"""
+The loop-bound floor — `while<N>`'s runtime enforcement (MA1.2). Impl in
+Bounds.ck. Canonical: decisions-scheduler-model.md "Loops" (there is NO
+unbounded loop construct; the declared bound is the feature) + plan.md §4
+(the bounded-everything family: `rec<N>` → StackOverflow, the arena →
+OutOfMemory, `while<N>` → IterationBound).
+
+The compiler's loop lowering counts iterations in a synthetic counter and
+calls `exceeded` when the count passes the declared `N` while the condition
+still holds — an ordinary cross-module CkLang call injected by the pass (the
+`Alloc` → `Arena::alloc` precedent), never a native leaf. `exceeded` raises
+`IterationBound::Exceeded` through the LC10 machinery: trappable like any
+raise, and untrapped it crashes the actor with the boundary report.
+"""
+
+/// <summary>Raise `IterationBound::Exceeded` — the `while<N>` bound was
+/// passed. Called by the compiler-lowered loop guard; never returns
+/// normally.</summary>
+fn exceeded() -> Unit

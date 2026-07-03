@@ -101,6 +101,8 @@ pub(crate) struct SeamFacts {
     pub(crate) supervisor: ck_lower::SupervisorFacts,
     /// The FS-test special-form table (the freestanding `ckc test` path's).
     pub(crate) test: ck_lower::TestFacts,
+    /// The MA1.2 loop-bound table (the `while<N>` exceeded target).
+    pub(crate) loops: ck_lower::LoopFacts,
 }
 
 /// The project-global type-check tables `check_fn_body` consults, owned together

@@ -151,6 +151,8 @@ pub(super) fn compile_tests_freestanding(
             (wiring.append_str, wiring.str_len),
             (wiring.arm, wiring.head, wiring.entries, wiring.disarm),
         ),
+        loops: super::arena::bounds_wiring(&analysis, &mut interner)
+            .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
     };
     let tables = typecheck::typecheck_app_closure(
         loaded,

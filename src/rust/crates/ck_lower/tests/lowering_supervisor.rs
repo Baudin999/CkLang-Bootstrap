@@ -90,6 +90,7 @@ fn try_lower_src(
         ArenaFacts::default(),
         facts,
         ck_lower::TestFacts::default(),
+        ck_lower::LoopFacts::default(),
     )
 }
 

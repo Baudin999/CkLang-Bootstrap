@@ -239,7 +239,18 @@ Open, to settle in M1/M2:
   **after multi-actor lands** (`counter`, plan row 14d). Until it lands,
   arena sizing prices a loop body's arena-allocation sites × the declared
   bound (`while<N>` → N, `for` → the iterable's bound) — conservative, never
-  assumed reuse.
+  assumed reuse. **The ×N pricing LANDED at MA1.2 (2026-07-03):** the pass
+  records the product of the enclosing loops' declared bounds on every
+  arena-allocation node it emits inside a loop (`floor_ir::Body`'s
+  alloc-factor side-table), and `ck_lower::arena::frame_alloc_footprint`
+  scales the site's `type_size` by it — e.g. a `List<Int, 4>` buffer (8-byte
+  handle + 4×8 elements = 40 B) inside a `while<8>` prices 320 B; nested
+  loops multiply (a site under `while<3>` inside `while<4>` prices ×12); a
+  `while` CONDITION's sites price ×(N+1) (it runs once more than the body);
+  an unbounded component (a bare `String`) stays honestly unbounded — ×N of
+  unbounded is unbounded. `FrameAlloc` slots stay ×1 by construction
+  (Cranelift stack slots reuse per iteration). Exact-byte unit tests:
+  `ck_lower/src/arena/tests.rs` (the FS5.1 style).
 - **The floor binding.** [runtime.md · the native floor](../../runtime.md#the-native-floor)
   is explicit that the arena machinery and the `send` transport are one big-bang
   — they land together in [R8](../runtime/R8-the-floor.md). M1/M2 here are the

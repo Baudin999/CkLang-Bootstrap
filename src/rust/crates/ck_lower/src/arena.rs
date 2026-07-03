@@ -137,7 +137,10 @@ fn alloc_size_of(
     // allocated value's type, counted exactly as the `Alloc` node it
     // desugared from (an untyped one is honestly unbounded).
     if is_arena_alloc_call(body, expr, arena_alloc) {
-        return Some(typed_alloc(body, id, layout, "alloc"));
+        return Some(scaled(
+            typed_alloc(body, id, layout, "alloc"),
+            body.alloc_factor(id),
+        ));
     }
     match &expr.kind {
         // A desugared record construction / `with`-update (LC3): the pass
@@ -154,12 +157,25 @@ fn alloc_size_of(
         // sized the pre-LC4 `List` / String-`+` node. An untyped `Alloc`
         // (a list in an unchecked mock body) is honestly unbounded, exactly
         // like the untyped `List` node it desugared from.
-        ExprKind::Alloc { .. } | ExprKind::List { .. } => {
-            Some(typed_alloc(body, id, layout, "list"))
-        }
+        ExprKind::Alloc { .. } | ExprKind::List { .. } => Some(scaled(
+            typed_alloc(body, id, layout, "list"),
+            body.alloc_factor(id),
+        )),
         ExprKind::BinaryOp { op: BinOp::Add, .. } => concat_alloc(body, id, layout),
         _ => None,
     }
+}
+
+/// Price an arena-allocation site × its loop factor (MA1.2, plan.md §4's
+/// loop-sizing rule): a site inside a `while<N>` body runs up to N times (the
+/// condition N + 1), nested loops multiply, and the analysis never assumes
+/// per-iteration slot reuse (that needs the post-MA4 escape analysis). The
+/// bounded bytes scale (saturating); an unbounded component stays unbounded —
+/// ×N of unbounded is still unbounded, honestly. `FrameAlloc` / `Record`
+/// sites never carry a factor — frame slots reuse ×1 by construction.
+fn scaled(mut size: TypeSize, factor: u64) -> TypeSize {
+    size.bounded_bytes = size.bounded_bytes.saturating_mul(factor);
+    size
 }
 
 /// Size a record / list allocation from its recorded value type: exact

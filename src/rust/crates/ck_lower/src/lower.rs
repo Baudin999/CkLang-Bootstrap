@@ -106,6 +106,13 @@ struct Lowering<'a> {
     /// helpers, where its six `= intrinsic` fns desugar at the call site
     /// ([`TestFacts`]).
     test_facts: TestFacts,
+    /// The MA1.2 loop-bound facts (the `Bounds::exceeded` target).
+    loop_facts: LoopFacts,
+    /// The product of the enclosing loops' declared bounds — the worst-case
+    /// run count of an arena-allocation site emitted here (MA1.2, plan.md
+    /// §4's loop-sizing rule). `1` outside any loop; `arena_alloc_local`
+    /// records it on every arena-allocation node.
+    loop_factor: u64,
     builder: floor_ir::BodyBuilder,
     current: BlockId,
     next_synthetic: u32,
@@ -200,9 +207,9 @@ impl Lowering<'_> {
             hir::ExprKind::Match { scrutinee, arms } => {
                 return self.lower_match(hid, *scrutinee, arms);
             }
-            // Out of the LC2 frame — an honest loop error (MA1.1, below), or
-            // a single spanned placeholder a later slice replaces.
-            other => reject_loops(other, span)?,
+            // MA1.2 loops (`loop_lower`), the `for` honest error (MA1.2b),
+            // or the spanned out-of-frame placeholder — all in the fallback.
+            other => return self.lower_fallback(hid, other, span),
         };
         let id = self.builder.alloc(kind, span);
         self.record_type(id, hid);
@@ -215,22 +222,37 @@ impl Lowering<'_> {
     }
 }
 
-/// The `lower_expr` fallback arm: loops (+ their range iterables) have a full
-/// FRONT-END (MA1.1) but NO lowering until MA1.2's CFG back-edge slice — a
-/// real spanned [`LowerError::LoopUnsupported`], never a silently-dropped
-/// statement (a loop in statement position would otherwise vanish through an
-/// unread `Unsupported` node). Every other out-of-frame form keeps the
-/// transitional spanned placeholder a later slice replaces.
-fn reject_loops(kind: &hir::ExprKind, span: Span) -> Result<ExprKind, LowerError> {
-    match kind {
-        hir::ExprKind::While { .. } | hir::ExprKind::For { .. } | hir::ExprKind::Range { .. } => {
-            Err(LowerError::LoopUnsupported(span))
-        }
-        _ => Ok(ExprKind::Unsupported),
-    }
-}
-
 impl Lowering<'_> {
+    /// The `lower_expr` fallback arm: `while<N>` desugars (MA1.2a,
+    /// `loop_lower`); a `for` (+ its range iterable) has a full FRONT-END
+    /// (MA1.1) but NO lowering until MA1.2b — a real spanned
+    /// [`LowerError::LoopUnsupported`], never a silently-dropped statement
+    /// (a loop in statement position would otherwise vanish through an
+    /// unread `Unsupported` node); every other out-of-frame form keeps the
+    /// transitional spanned placeholder a later slice replaces.
+    fn lower_fallback(
+        &mut self,
+        hid: HirExprId,
+        kind: &hir::ExprKind,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        match kind {
+            &hir::ExprKind::While {
+                bound,
+                condition,
+                body,
+            } => self.lower_while_loop(hid, bound, condition, body),
+            hir::ExprKind::For { .. } | hir::ExprKind::Range { .. } => {
+                Err(LowerError::LoopUnsupported(span))
+            }
+            _ => {
+                let id = self.builder.alloc(ExprKind::Unsupported, span);
+                self.record_type(id, hid);
+                Ok(id)
+            }
+        }
+    }
+
     /// Dispatch a binary operator: a **String-typed `+`** desugars whole
     /// (LC4, [`Self::lower_string_concat`] — it owns its own blocks and
     /// returns its `StrValue` result); every other operator folds to the
@@ -458,6 +480,8 @@ mod error;
 mod facts;
 mod list_lower;
 mod literals;
+mod loop_facts;
+mod loop_lower;
 mod match_lower;
 mod payload_lower;
 mod raise_facts;
@@ -477,6 +501,7 @@ pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::{read_int, read_str};
+pub use loop_facts::LoopFacts;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use stamps::GenericStamps;
 pub use supervisor_facts::{SupervisorFacts, SupervisorForm};

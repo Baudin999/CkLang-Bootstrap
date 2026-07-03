@@ -31,7 +31,7 @@ pub mod test_cell;
 
 mod lower;
 pub use lower::{
-    ArenaFacts, ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LowerError, PayloadSlot,
-    RaiseFacts, SupervisorFacts, SupervisorForm, TestFacts, TestForm, VariantFacts, VariantLayout,
-    lower_body, lower_body_full, lower_body_with,
+    ArenaFacts, ErrTypeFacts, ErrValueShape, GenericStamps, ListMethods, LoopFacts, LowerError,
+    PayloadSlot, RaiseFacts, SupervisorFacts, SupervisorForm, TestFacts, TestForm, VariantFacts,
+    VariantLayout, lower_body, lower_body_full, lower_body_with,
 };

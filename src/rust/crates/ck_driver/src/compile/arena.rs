@@ -39,6 +39,24 @@ pub(super) fn arena_wiring(
     Some(ArenaWiring { alloc, install })
 }
 
+/// Locate the closure's `Bounds::exceeded` (MA1.2 — the live stdlib's loop
+/// bound-exceeded raise, a REAL CkLang `Panic::raise(IterationBound::…)`),
+/// if the loaded closure declares it with a real CkLang body. Arms
+/// [`ck_lower::LoopFacts`]: the `while<N>` guard calls it when the declared
+/// bound is passed — the same locate-by-name seam as [`arena_wiring`]. A
+/// closure without it stays inert, and a loop then errors honestly rather
+/// than lowering an unenforced bound.
+pub(super) fn bounds_wiring(analysis: &ClosureAnalysis, interner: &mut Interner) -> Option<FnId> {
+    let module_sym = interner.intern("Bounds");
+    let module_id = analysis.linked.modules.module(module_sym)?;
+    let scope = analysis.linked.modules.scope(module_id)?;
+    let sym = interner.intern("exceeded");
+    let ItemRef::Fn(fn_id) = scope.lookup(sym).map(|e| e.item)? else {
+        return None;
+    };
+    (!analysis.intrinsics.contains(fn_id)).then_some(fn_id)
+}
+
 /// The `Arena` module's fn `name`, when it resolves to a non-intrinsic `fn`.
 fn arena_fn(
     analysis: &ClosureAnalysis,

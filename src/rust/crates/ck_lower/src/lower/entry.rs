@@ -10,8 +10,8 @@ use crate::floor_ir::{self, BlockId, Terminator};
 
 use super::synthetic::synthetic_base;
 use super::{
-    ArenaFacts, GenericStamps, ListMethods, LowerError, Lowering, RaiseFacts, SupervisorFacts,
-    TestFacts, VariantFacts,
+    ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, RaiseFacts,
+    SupervisorFacts, TestFacts, VariantFacts,
 };
 
 /// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
@@ -72,6 +72,7 @@ pub fn lower_body_with(
         ArenaFacts::default(),
         SupervisorFacts::default(),
         TestFacts::default(),
+        LoopFacts::default(),
     )
 }
 
@@ -81,7 +82,10 @@ pub fn lower_body_with(
 /// **plus** the FS5-Arena [`ArenaFacts`] (the alloc-retarget target —
 /// `alloc_lower`) **plus** the `FS7a` [`SupervisorFacts`] (the supervisor
 /// special-form targets — `supervisor_lower`) **plus** the FS-test
-/// [`TestFacts`] (the test-floor special-form targets — `test_lower`). An
+/// [`TestFacts`] (the test-floor special-form targets — `test_lower`) **plus**
+/// the MA1.2 [`LoopFacts`] (the `while<N>` bound-exceeded target —
+/// `loop_lower`; unarmed, a loop errors honestly rather than lowering an
+/// unenforced bound). An
 /// inert (default) table keeps each slice out of the way: raise calls lower
 /// as plain calls, `trap` stays unsupported, arena allocations keep the
 /// `Alloc` node, and `Supervisor`/test-floor calls stay ordinary `Call`s —
@@ -105,6 +109,7 @@ pub fn lower_body_full(
     arena_facts: ArenaFacts,
     supervisor_facts: SupervisorFacts,
     test_facts: TestFacts,
+    loop_facts: LoopFacts,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_node = hir.expr(root);
@@ -125,6 +130,8 @@ pub fn lower_body_full(
         arena_facts,
         supervisor_facts,
         test_facts,
+        loop_facts,
+        loop_factor: 1,
         builder: floor_ir::BodyBuilder::new(root_span),
         current: BlockId(0),
         next_synthetic: synthetic_base(hir, local_names),

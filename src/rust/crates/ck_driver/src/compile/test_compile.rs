@@ -257,6 +257,7 @@ fn lower_test_floor(
         seam.arena,
         seam.supervisor,
         seam.test,
+        seam.loops,
     )
     .map_err(|e| super::lowering_failed(&e))
 }

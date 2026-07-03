@@ -19,6 +19,7 @@ pub struct BodyBuilder {
     exprs: Vec<Expr>,
     blocks: Vec<DraftBlock>,
     types: HashMap<ExprId, Ty>,
+    alloc_factors: HashMap<ExprId, u64>,
 }
 
 /// A block under construction: its terminator is absent until
@@ -40,6 +41,7 @@ impl BodyBuilder {
             exprs: Vec::new(),
             blocks: Vec::new(),
             types: HashMap::new(),
+            alloc_factors: HashMap::new(),
         };
         let _ = b.create_block(entry_span);
         b
@@ -170,6 +172,33 @@ impl BodyBuilder {
             exprs: self.exprs,
             blocks,
             types: self.types,
+            alloc_factors: self.alloc_factors,
         }
+    }
+
+    /// Record the loop **allocation factor** for an arena-allocation node
+    /// (MA1.2): the product of the enclosing loops' declared bounds — the
+    /// worst-case run count the arena-footprint walk prices the site by.
+    /// Only factors > 1 are recorded (1 is the default).
+    pub fn record_alloc_factor(&mut self, id: ExprId, factor: u64) {
+        if factor != 1 {
+            self.alloc_factors.insert(id, factor);
+        }
+    }
+}
+
+/// The MA1.2 loop-sizing read side, beside its builder write side so
+/// `floor_ir.rs` stays under the R3 cap.
+impl super::Body {
+    /// The loop **allocation factor** recorded for `id` — how many times the
+    /// arena-allocation site runs in the worst case (MA1.2, plan.md §4's
+    /// loop-sizing rule): the pass records the product of the enclosing
+    /// loops' declared bounds on every arena-allocation node it emits inside
+    /// a loop, and the arena-footprint walk prices the site × this factor.
+    /// `1` (the default) for a site outside any loop. `FrameAlloc` sites are
+    /// never recorded — frame slots reuse ×1 by construction.
+    #[must_use]
+    pub fn alloc_factor(&self, id: ExprId) -> u64 {
+        self.alloc_factors.get(&id).copied().unwrap_or(1)
     }
 }
