@@ -718,13 +718,15 @@ const RUNTIME_TESTED: &[&str] = &[
     // the UNCHANGED reader (bit-compatible with `ck_rt::wire`), freestanding.
     "freestanding_crash_meta",
     // `while_bound_run::fn_main_runs_a_bounded_while_loop_and_returns_the_accumulated_value`
-    // — the MA1.2 `while<N>` gate: the loop RUNS as a back-edged CFG, memory-
-    // held state steps 0 → 42 inside the bound of 8; exit 42, freestanding.
+    // — the MA1.2 `while<N>` gate: a back-edged CFG steps memory-held state
+    // 0 → 42 inside the bound of 8; exit 42, freestanding.
     "while_bound",
+    // `for_loop_run::fn_main_runs_for_over_a_range_and_a_list_literal_and_returns_the_sum`
+    // — MA1.2b: `0..5` sums 10, `[10, 11, 11]` adds 32; exit 42, freestanding.
+    "for_loop",
     // `while_bound_exceeded_run::passing_the_declared_while_bound_raises_and_crashes_with_the_report`
     // — the MA1.2 ENFORCEMENT gate (`arena_oom` twin): `while<4>` never
-    // falsifies → 4 iterations → `Bounds::exceeded`'s REAL
-    // `Panic::raise(IterationBound::Exceeded, …)` → exit 101, NO SPIN.
+    // falsifies → 4 iterations → the REAL IterationBound raise → 101, NO SPIN.
     "while_bound_exceeded",
     // `freestanding_actor_run::actor_spawn_runs_freestanding_via_the_cklang_supervisor`
     // — the FS7a gate (`stdlib.md` §8, plan.md §3 row 10): a trivial actor's

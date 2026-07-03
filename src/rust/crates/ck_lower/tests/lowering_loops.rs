@@ -177,3 +177,185 @@ fn while_without_the_bounds_unit_is_an_honest_error() {
     let err = lower(LoopFacts::default()).expect_err("must not lower unenforced");
     assert!(matches!(err, LowerError::LoopUnsupported(_)), "got {err:?}");
 }
+
+/// Build the typed HIR for `fn count() -> Int { for x in 0..5 { } 42 }`.
+fn for_range_body() -> (Body, TypeckResults, &'static str) {
+    let src = "fn count() -> Int { for x in 0..5 { } 42 }";
+    let mut b = BodyBuilder::new();
+    let start = b.alloc(ExprKind::Lit(Lit::Int), span(29, 30)); // `0`
+    let end = b.alloc(ExprKind::Lit(Lit::Int), span(32, 33)); // `5`
+    let range = b.alloc(
+        ExprKind::Range {
+            start,
+            end,
+            inclusive: false,
+        },
+        span(29, 33),
+    );
+    let inner = b.alloc(
+        ExprKind::Block {
+            stmts: vec![],
+            tail: None,
+        },
+        span(34, 37),
+    );
+    let for_id = b.alloc(
+        ExprKind::For {
+            pattern: ck_hir::Pattern {
+                kind: ck_hir::PatternKind::Binder(ck_hir::LocalId(0)),
+                span: span(24, 25), // `x`
+            },
+            iterable: range,
+            body: inner,
+        },
+        span(20, 37),
+    );
+    let tail = b.alloc(ExprKind::Lit(Lit::Int), span(38, 40)); // `42`
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![Stmt {
+                kind: StmtKind::Expr(for_id),
+                span: span(20, 37),
+            }],
+            tail: Some(tail),
+        },
+        span(18, 42),
+    );
+    let hir = b.finish(block);
+    let mut types = TypeckResults::default();
+    types.types.insert(start, int());
+    types.types.insert(end, int());
+    types.types.insert(inner, Ty::Unit);
+    types.types.insert(for_id, Ty::Unit);
+    types.types.insert(tail, int());
+    types.types.insert(block, int());
+    (hir, types, src)
+}
+
+fn lower_for(facts: LoopFacts) -> Result<floor_ir::Body, LowerError> {
+    let (hir, types, src) = for_range_body();
+    lower_body_full(
+        &hir,
+        &types,
+        src,
+        ListMethods::default(),
+        &[],
+        &VariantFacts::default(),
+        &GenericStamps::default(),
+        &RaiseFacts::default(),
+        ArenaFacts::default(),
+        SupervisorFacts::default(),
+        TestFacts::default(),
+        facts,
+    )
+}
+
+/// A `for` over a literal-endpoint range lowers to the back-edged CFG with
+/// the binder bound to the counter and the exclusive `i < 5` head — and,
+/// statically bounded by construction, NO exceeded call and NO Trap block
+/// (unlike `while<N>`'s enforced declaration).
+#[test]
+fn for_over_a_literal_range_lowers_to_a_back_edged_cfg_without_a_guard() {
+    // A `for` needs no armed Bounds fn — bounded by construction.
+    let floor = lower_for(LoopFacts::default()).expect("lowers unarmed");
+    assert!(floor.iter().all(|e| e.span.start < e.span.end));
+
+    let mut back_edge = false;
+    let mut trapped = false;
+    for (i, block) in floor.blocks().iter().enumerate() {
+        match &block.terminator {
+            Terminator::Jump { block: target, .. } if (target.0 as usize) < i => back_edge = true,
+            Terminator::Trap => trapped = true,
+            _ => {}
+        }
+    }
+    assert!(back_edge, "the loop back-edge jumps to an earlier block");
+    assert!(
+        !trapped,
+        "a statically-bounded for has no exceeded/Trap path"
+    );
+
+    // The exclusive head compare `i < 5` exists.
+    let head_const_5 = floor.iter().any(|e| {
+        matches!(
+            &e.kind,
+            floor_ir::ExprKind::IntOp { op: IntBinOp::Lt, b, .. }
+                if matches!(floor.expr(*b).kind, floor_ir::ExprKind::Const(ConstVal::Int(5)))
+        )
+    });
+    assert!(
+        head_const_5,
+        "the head compares the counter against the end 5"
+    );
+
+    // The binder binds the counter: a Let of LocalId(0) exists.
+    let binder_bound = floor.blocks().iter().flat_map(|b| &b.stmts).any(|s| {
+        matches!(
+            &s.kind,
+            floor_ir::StmtKind::Let {
+                binding: floor_ir::LetBinding::Simple(Some(l)),
+                ..
+            } if *l == ck_hir::LocalId(0)
+        )
+    });
+    assert!(binder_bound, "the for binder is bound each iteration");
+}
+
+/// A `for` over anything but a literal range / list literal — here a plain
+/// `Ref` iterable standing in for a list-typed param — is the honest
+/// `ForIterable` error: a list value carries no runtime length.
+#[test]
+fn for_over_a_dynamic_iterable_is_an_honest_error() {
+    let src = "fn walk(xs: Int) -> Int { for x in xs { } 42 }";
+    let mut b = BodyBuilder::new();
+    let xs = b.alloc(
+        ExprKind::Ref(ck_hir::Resolution::Local(ck_hir::LocalId(0))),
+        span(35, 37),
+    );
+    let inner = b.alloc(
+        ExprKind::Block {
+            stmts: vec![],
+            tail: None,
+        },
+        span(38, 41),
+    );
+    let for_id = b.alloc(
+        ExprKind::For {
+            pattern: ck_hir::Pattern {
+                kind: ck_hir::PatternKind::Binder(ck_hir::LocalId(1)),
+                span: span(30, 31),
+            },
+            iterable: xs,
+            body: inner,
+        },
+        span(26, 41),
+    );
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![Stmt {
+                kind: StmtKind::Expr(for_id),
+                span: span(26, 41),
+            }],
+            tail: None,
+        },
+        span(24, 46),
+    );
+    let hir = b.finish(block);
+    let types = TypeckResults::default();
+    let err = lower_body_full(
+        &hir,
+        &types,
+        src,
+        ListMethods::default(),
+        &[],
+        &VariantFacts::default(),
+        &GenericStamps::default(),
+        &RaiseFacts::default(),
+        ArenaFacts::default(),
+        SupervisorFacts::default(),
+        TestFacts::default(),
+        LoopFacts::default(),
+    )
+    .expect_err("a dynamic iterable must not lower");
+    assert!(matches!(err, LowerError::ForIterable(_)), "got {err:?}");
+}

@@ -157,9 +157,15 @@ runs:
   codegen), and arena sizing prices loop-body allocation sites × the declared
   bound (plan §4's multiplier — condition ×(N+1), nested loops multiply,
   `FrameAlloc` ×1). Gates: `tests/corpus/while_bound` (exit 42 freestanding)
-  + `while_bound_exceeded` (the `arena_oom`-twin crash). A `for` reaching
-  `ck_lower` stays the honest spanned `LowerError::LoopUnsupported` until
-  MA1.2b.
+  + `while_bound_exceeded` (the `arena_oom`-twin crash). **MA1.2b: `for`
+  RUNS too** — over a literal-endpoint range (static trip count; `..`/`..=`)
+  or a LIST LITERAL of one-word scalar elements (static count, strided
+  loads into the binder), both statically bounded (no runtime guard); gate
+  `tests/corpus/for_loop` (range 10 + list 32 → exit 42 freestanding).
+  Honest scope (plan §4's residue bullet): a list value carries NO runtime
+  length, so `for` over a list-typed local/param — and runtime-endpoint
+  ranges, and wide elements — is the real spanned `LowerError::ForIterable`
+  until the list-length materialization slice.
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

@@ -213,3 +213,241 @@ impl Lowering<'_> {
         Ok(())
     }
 }
+
+impl Lowering<'_> {
+    /// Desugar a `for pattern in iterable { body }` (MA1.2b). Two iterable
+    /// shapes lower — both **statically bounded**, so no runtime bound guard
+    /// is needed (bounded by construction, unlike `while<N>`'s enforced
+    /// declaration):
+    ///
+    /// * a **literal-endpoint integer range** `a..b` / `a..=b` — the trip
+    ///   count folds at compile time (the sizing bound);
+    /// * a **list LITERAL** — the element count is the literal's length.
+    ///
+    /// Anything else — above all a list-typed local/param — is an honest
+    /// [`LowerError::ForIterable`]: a list value carries NO runtime length
+    /// (one buffer-pointer word, LC4), so dynamic-length iteration cannot
+    /// lower without guessing; it awaits the list-length materialization
+    /// slice.
+    pub(super) fn lower_for_loop(
+        &mut self,
+        hid: HirExprId,
+        pattern: &ck_hir::Pattern,
+        iterable: HirExprId,
+        body: HirExprId,
+    ) -> Result<ExprId, LowerError> {
+        let span = self.hir.expr(hid).span;
+        match self.hir.expr(iterable).kind {
+            ck_hir::ExprKind::Range {
+                start,
+                end,
+                inclusive,
+            } => self.lower_for_range(hid, pattern, (start, end, inclusive), body),
+            ck_hir::ExprKind::List { .. } => self.lower_for_list(hid, pattern, iterable, body),
+            _ => Err(LowerError::ForIterable(span)),
+        }
+    }
+
+    /// A `for` over `a..b` / `a..=b` with LITERAL `Int` endpoints: the CFG is
+    /// the `while` shape minus the bound guard — `entry: Jump head(a)`,
+    /// `head(i): Branch (i < b | i <= b) ? body : exit`, the binder bound to
+    /// `i`, the back-edge `Jump head(i + 1)`. The static trip count
+    /// (`max(0, b − a (+1))`) is the body's sizing factor. A non-literal
+    /// endpoint is an honest [`LowerError::ForIterable`] — a runtime-endpoint
+    /// range has no static trip count for bounded-everything to price.
+    fn lower_for_range(
+        &mut self,
+        hid: HirExprId,
+        pattern: &ck_hir::Pattern,
+        range: (HirExprId, HirExprId, bool),
+        body: HirExprId,
+    ) -> Result<ExprId, LowerError> {
+        let (start, end, inclusive) = range;
+        let span = self.hir.expr(hid).span;
+        let a = self.literal_endpoint(start)?;
+        let b = self.literal_endpoint(end)?;
+        let raw = if inclusive { b - a + 1 } else { b - a };
+        let trip = u64::try_from(raw).unwrap_or(0);
+        let (head, body_block, exit, i) = self.loop_frame(span);
+        let op = if inclusive {
+            IntBinOp::Le
+        } else {
+            IntBinOp::Lt
+        };
+        self.emit_loop_head((head, body_block, exit), i, (a, b, op), span);
+
+        // body: binder = i, the body block, the back-edge. Sized × trip.
+        self.current = body_block;
+        let element = self.local_ref(i, span);
+        self.bind_loop_pattern(pattern, element, span)?;
+        let outer = self.loop_factor;
+        self.emit_loop_back_edge((body_block, head), (i, body), (trip, outer), span)?;
+
+        self.current = exit;
+        let dummy = self.builder.alloc(ExprKind::Const(ConstVal::Int(0)), span);
+        self.record_type(dummy, hid);
+        Ok(dummy)
+    }
+
+    /// A `for` over a list LITERAL: build the buffer once (outside the loop —
+    /// its allocation prices ×1), then iterate `0..count` loading the element
+    /// at `buffer + i × stride` into the binder. Scalar (one-word) elements
+    /// only — a `String` (two words) or record element is an honest
+    /// [`LowerError::ForIterable`] until the wide-element slice.
+    fn lower_for_list(
+        &mut self,
+        hid: HirExprId,
+        pattern: &ck_hir::Pattern,
+        iterable: HirExprId,
+        body: HirExprId,
+    ) -> Result<ExprId, LowerError> {
+        let span = self.hir.expr(hid).span;
+        let ck_hir::ExprKind::List { elements } = &self.hir.expr(iterable).kind else {
+            return Err(LowerError::ForIterable(span));
+        };
+        let count = u64::try_from(elements.len()).unwrap_or(u64::MAX);
+        let (buffer, shape) = self.lower_list_literal(iterable)?;
+        let super::list_lower::ListShape::Scalar(repr) = shape else {
+            return Err(LowerError::ForIterable(span));
+        };
+        if repr.word_count() != 1 {
+            return Err(LowerError::ForIterable(span));
+        }
+        let stride = repr.byte_width();
+        let (head, body_block, exit, i) = self.loop_frame(span);
+        let count_i64 = i64::try_from(count).unwrap_or(i64::MAX);
+        self.emit_loop_head(
+            (head, body_block, exit),
+            i,
+            (0, count_i64, IntBinOp::Lt),
+            span,
+        );
+
+        // body: binder = Load(buffer + i × stride), the body, the back-edge.
+        self.current = body_block;
+        let base = self.local_ref(buffer, span);
+        let index = self.local_ref(i, span);
+        let addr = self.builder.alloc(
+            ExprKind::Offset {
+                base,
+                index,
+                stride,
+            },
+            span,
+        );
+        let element = self.builder.alloc(
+            ExprKind::Load {
+                addr,
+                offset: 0,
+                repr,
+            },
+            span,
+        );
+        self.bind_loop_pattern(pattern, element, span)?;
+        let outer = self.loop_factor;
+        self.emit_loop_back_edge((body_block, head), (i, body), (count, outer), span)?;
+
+        self.current = exit;
+        let dummy = self.builder.alloc(ExprKind::Const(ConstVal::Int(0)), span);
+        self.record_type(dummy, hid);
+        Ok(dummy)
+    }
+
+    /// The shared statically-bounded loop head: `entry: Jump head(from)`,
+    /// then `head(i): Branch (i <op> to) ? body : exit` — the `for` shape
+    /// (no runtime guard; the trip count is static by construction).
+    fn emit_loop_head(
+        &mut self,
+        blocks: (BlockId, BlockId, BlockId),
+        i: ck_hir::LocalId,
+        range: (i64, i64, IntBinOp),
+        span: Span,
+    ) {
+        let (head, body_block, exit) = blocks;
+        let (from, to, op) = range;
+        let from_const = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::Int(from)), span);
+        let entry = self.current;
+        self.builder.terminate(
+            entry,
+            Terminator::Jump {
+                block: head,
+                args: vec![from_const],
+            },
+        );
+        self.current = head;
+        let i_read = self.local_ref(i, span);
+        let to_const = self.builder.alloc(ExprKind::Const(ConstVal::Int(to)), span);
+        let cond = self.builder.alloc(
+            ExprKind::IntOp {
+                op,
+                a: i_read,
+                b: to_const,
+            },
+            span,
+        );
+        self.builder
+            .record_type(cond, Ty::Primitive(Primitive::Bool));
+        self.builder.terminate(
+            head,
+            Terminator::Branch {
+                cond,
+                then_block: body_block,
+                else_block: exit,
+            },
+        );
+    }
+
+    /// The shared loop frame: head (with the counter param) / body / exit
+    /// blocks plus the synthetic counter local.
+    fn loop_frame(&mut self, span: Span) -> (BlockId, BlockId, BlockId, ck_hir::LocalId) {
+        let head = self.builder.create_block(span);
+        let body_block = self.builder.create_block(span);
+        let exit = self.builder.create_block(span);
+        let i = self.fresh_local();
+        self.builder.add_param(head, i);
+        self.local_words.insert(i, 1);
+        (head, body_block, exit, i)
+    }
+
+    /// Bind the `for` binder pattern to the element value: a bare binder
+    /// takes a simple `Let`, a wildcard binds nothing; any other pattern
+    /// (destructures over scalar elements are vacuous or not yet lowerable)
+    /// is an honest error.
+    fn bind_loop_pattern(
+        &mut self,
+        pattern: &ck_hir::Pattern,
+        element: ExprId,
+        span: Span,
+    ) -> Result<(), LowerError> {
+        match pattern.kind {
+            ck_hir::PatternKind::Binder(local) => {
+                self.push_stmt(
+                    StmtKind::Let {
+                        binding: crate::floor_ir::LetBinding::Simple(Some(local)),
+                        value: element,
+                    },
+                    span,
+                );
+                self.local_words.insert(local, 1);
+                Ok(())
+            }
+            ck_hir::PatternKind::Wildcard => Ok(()),
+            _ => Err(LowerError::ForIterable(pattern.span)),
+        }
+    }
+
+    /// A range endpoint's folded literal value: the HIR node must be an `Int`
+    /// LITERAL (manifest — the static trip count is the sizing bound); any
+    /// other expression is an honest [`LowerError::ForIterable`].
+    fn literal_endpoint(&mut self, endpoint: HirExprId) -> Result<i64, LowerError> {
+        let node = self.hir.expr(endpoint);
+        match node.kind {
+            ck_hir::ExprKind::Lit(ck_hir::Lit::Int) => {
+                super::literals::read_int(self.src, node.span)
+            }
+            _ => Err(LowerError::ForIterable(node.span)),
+        }
+    }
+}

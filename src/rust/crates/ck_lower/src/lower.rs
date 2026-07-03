@@ -242,9 +242,16 @@ impl Lowering<'_> {
                 condition,
                 body,
             } => self.lower_while_loop(hid, bound, condition, body),
-            hir::ExprKind::For { .. } | hir::ExprKind::Range { .. } => {
-                Err(LowerError::LoopUnsupported(span))
-            }
+            // MA1.2b: `for` over a literal-endpoint range / a list literal.
+            hir::ExprKind::For {
+                pattern,
+                iterable,
+                body,
+            } => self.lower_for_loop(hid, pattern, *iterable, *body),
+            // A range only ever lowers THROUGH its `for` (the front-end's
+            // E0735 rejects any other position); reaching here bare is
+            // defensive.
+            hir::ExprKind::Range { .. } => Err(LowerError::LoopUnsupported(span)),
             _ => {
                 let id = self.builder.alloc(ExprKind::Unsupported, span);
                 self.record_type(id, hid);

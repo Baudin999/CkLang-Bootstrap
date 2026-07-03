@@ -78,14 +78,23 @@ pub enum LowerError {
     /// not match the form's declared shape — defensive: the signatures are
     /// type-checked, so this fires only on an unchecked path.
     SupervisorShape(Span),
-    /// A loop the pass cannot lower: a `for` (or its range iterable) —
-    /// MA1.2b's slice — or a `while<N>` on a path without the live stdlib's
-    /// `Bounds.ck` (an UNARMED [`super::LoopFacts`]: the declared bound
-    /// cannot be ENFORCED, and an unenforced bound would spin). An explicit
-    /// error (not the transitional `Unsupported` node) because a loop in
-    /// statement position would otherwise be silently dropped through an
-    /// unread placeholder. `while<N>` itself lowers since MA1.2a.
+    /// A loop the pass cannot lower: a `while<N>` on a path without the
+    /// live stdlib's `Bounds.ck` (an UNARMED [`super::LoopFacts`]: the
+    /// declared bound cannot be ENFORCED, and an unenforced bound would
+    /// spin), or a parser-recovered malformed bound. An explicit error (not
+    /// the transitional `Unsupported` node) because a loop in statement
+    /// position would otherwise be silently dropped through an unread
+    /// placeholder. Loops themselves lower since MA1.2 (`loop_lower`).
     LoopUnsupported(Span),
+    /// A `for` iterable (or binder) outside the MA1.2b lowered frame. Two
+    /// iterable shapes lower — a literal-endpoint integer range and a list
+    /// LITERAL of one-word scalar elements, both statically bounded. A
+    /// list-typed local/param CANNOT lower honestly: a list value carries no
+    /// runtime length (one buffer-pointer word, LC4), so dynamic-length
+    /// iteration awaits the **list-length materialization slice**; a
+    /// runtime-endpoint range has no static trip count to price; wide
+    /// (String/record) elements await the wide-element slice.
+    ForIterable(Span),
 }
 
 impl std::fmt::Display for LowerError {
@@ -160,11 +169,19 @@ impl std::fmt::Display for LowerError {
             ),
             Self::LoopUnsupported(span) => write!(
                 f,
-                "the loop at {span:?} does not lower yet: `for` (and its \
-                 range iterable) is MA1.2b's slice, and a `while<N>` lowers \
+                "the loop at {span:?} does not lower: a `while<N>` lowers \
                  only against a closure with the live stdlib's `Bounds.ck` \
                  (the declared bound is ENFORCED — its exceeded path calls \
-                 `Bounds::exceeded`)"
+                 `Bounds::exceeded`; an unenforced bound would spin)"
+            ),
+            Self::ForIterable(span) => write!(
+                f,
+                "the `for` at {span:?} does not lower yet: the iterable must \
+                 be a literal-endpoint integer range (`0..5`) or a list \
+                 LITERAL of one-word scalar elements, and the binder a bare \
+                 name / `_` — a list value carries no runtime length (LC4's \
+                 one buffer-pointer word), so dynamic-length list iteration \
+                 awaits the list-length materialization slice"
             ),
         }
     }

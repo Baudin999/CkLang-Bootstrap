@@ -57,7 +57,7 @@ pub(super) enum ListShape {
 
 impl ListShape {
     /// The element stride in bytes.
-    fn stride(&self) -> u32 {
+    pub(super) fn stride(&self) -> u32 {
         match self {
             Self::Empty => 0,
             Self::Scalar(repr) => repr.byte_width(),
@@ -104,7 +104,10 @@ impl Lowering<'_> {
     /// type — manifest typing), `Alloc` the buffer (typed with the list's
     /// checked type, for the arena-footprint walk), and store each element at
     /// its strided offset. Returns the buffer's synthetic local + the shape.
-    fn lower_list_literal(&mut self, hid: HirExprId) -> Result<(LocalId, ListShape), LowerError> {
+    pub(super) fn lower_list_literal(
+        &mut self,
+        hid: HirExprId,
+    ) -> Result<(LocalId, ListShape), LowerError> {
         let hir = self.hir;
         let node = hir.expr(hid);
         let span = node.span;
