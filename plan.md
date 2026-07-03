@@ -166,6 +166,19 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
   - the freestanding `TestFailed` entries region stays a fixed 4096-byte
     bound (overflow drops entries, count kept consistent — unreachable for
     the corpus, bounded-everything's honest bootstrap shape).
+  - **loop arena sizing counts ×N — per-iteration slot reuse deferred
+    (owner, 2026-07-03):** the memory MODEL (`arenas.md`: "bump allocation
+    is the degenerate case, not the model") gives an iteration-local value a
+    static frame slot reused every pass; proving a value iteration-local
+    needs **escape analysis**, which the owner scheduled **after MA4**
+    (`counter` runs). Until then the honest bootstrap rule is: the
+    arena-sizing analysis multiplies a loop body's arena-allocation sites by
+    the declared bound (`while<N>` → N, `for` → the collection/range bound)
+    and never assumes reuse; frame slots (`FrameAlloc`) already reuse ×1 by
+    construction. The landed `Arena.ck` cursor-over-fixed-region stays the
+    declared interim mechanism (deterministic, but not yet the static-layout
+    endgame). Closes with the **escape-analysis slot-reuse slice
+    (post-MA4)**.
 - Anything a slice cannot lower/port yet stays a **real compile error** or a
   declared `trap.md` line — never a stub, never a harness that hides it.
 - **The greeter live-stdlib row CLOSED at FS8 (2026-07-02):** `ckc run

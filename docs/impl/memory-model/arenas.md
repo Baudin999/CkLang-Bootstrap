@@ -230,6 +230,16 @@ Open, to settle in M1/M2:
 - **Out-of-line large values.** Very large single values may be tracked
   individually below the bump layer for early reclaim. Pending; never a managed
   heap.
+- **Iteration-local slot reuse (escape analysis) — deferred (owner,
+  2026-07-03).** Under the static-layout model a `for` / `while<N>` body's
+  values are frame slots reused every pass; extending that reuse to
+  arena-allocated values (runtime `String`s, list buffers) requires proving
+  the value does not **escape** its iteration (no store outward, no append to
+  a longer-lived collection, no send). That escape analysis is scheduled
+  **after multi-actor lands** (`counter`, plan row 14d). Until it lands,
+  arena sizing prices a loop body's arena-allocation sites × the declared
+  bound (`while<N>` → N, `for` → the iterable's bound) — conservative, never
+  assumed reuse.
 - **The floor binding.** [runtime.md · the native floor](../../runtime.md#the-native-floor)
   is explicit that the arena machinery and the `send` transport are one big-bang
   — they land together in [R8](../runtime/R8-the-floor.md). M1/M2 here are the
