@@ -10,7 +10,7 @@
 //! SpawnSlot    ::= spawn   ParamList ReturnType? EffectClause? Block
 //! DespawnSlot  ::= despawn ParamList ReturnType? EffectClause? Block
 //! HttpSlot     ::= http    ParamList ReturnType? EffectClause? Block
-//! ReceiveSlot  ::= receive GenericArgs ( Pattern ) Block
+//! ReceiveSlot  ::= receive GenericArgs ( Pattern ) ReturnType? EffectClause? Block
 //! ```
 //!
 //! There is **no `uses`/`<-` provider-binding slot**. An actor's effects come
@@ -220,6 +220,20 @@ impl Parser {
                 "E0108",
                 "expected `)` to close receive binder",
             );
+        }
+        // MA2b: a receive slot carries the same optional return-type +
+        // effect-clause tail every other fn-shaped slot does (`receive<Cmd>
+        // (msg) -> Unit effect Net { … }` — the actor's effect set is read
+        // off its slots' rows, docs/actors.md; snake's `World.ck` writes
+        // exactly this surface). Reuses the slice-7 helpers verbatim — no
+        // new codes.
+        self.eat_trivia();
+        if self.at(SyntaxKind::Arrow) {
+            self.parse_return_type();
+        }
+        self.eat_trivia();
+        if self.at(SyntaxKind::Effect) {
+            self.parse_effect_clause();
         }
         if self.at(SyntaxKind::LBrace) {
             self.parse_block();

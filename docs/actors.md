@@ -17,7 +17,7 @@ An actor is a typed bag of named slots. The runtime introspects which slots an a
 |---|---|---|
 | `state { ... }` | Per-actor state, same shape as in [effects](effects.md) | optional |
 | `spawn(...) -> Unit` | One-time initializer | required |
-| `receive<T>(msg) { ... }` | Typed mailbox handler — one block per accepted message type | optional |
+| `receive<T>(msg) -> Unit effect …? { ... }` | Typed mailbox handler — one block per accepted message type; carries the same optional return-type + effect-clause tail as every fn-shaped slot (MA2b) | optional |
 | `get` / `post` / `put` / `patch` / `delete` / … `(req, …) -> Response` | Per-verb HTTP endpoint handlers; the actor carries one `const path` (see [http-routing.md](http-routing.md)) | optional |
 | `despawn() -> Unit` | Cleanup before destruction | optional |
 | `test { ... }` | Bundled test implementation | required |

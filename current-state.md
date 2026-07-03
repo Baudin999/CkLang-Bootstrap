@@ -191,7 +191,11 @@ runs:
   zero codegen). Remaining LC5 scope-outs stay real spanned errors:
   effect-op args, record fields, list elements, `==`, nested payloads.
   Gate `tests/corpus/union_copy` (round-trip through a user fn, exit 42
-  freestanding).
+  freestanding). **MA2b (2026-07-03, the parse half): receive slots parse
+  FULLY** — `receive<T>(msg) -> Ret? effect …? { … }` (the fn-shaped-slot
+  tail); snake `World.ck`'s trap block ratcheted 38 → 5 lines. Send
+  resolution/typing + receive-body binder typing are the declared follow-up
+  (send needs the manifest `Ty::Actor` surface + a receive-set table).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

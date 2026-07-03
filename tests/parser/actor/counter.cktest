@@ -138,8 +138,8 @@ SourceFile [0..452]
       IdentPattern [172..175]
         [172..175]   Ident         "msg"
       [175..176]   RParen        ")"
-      Block [176..198]
-        [176..177]   Whitespace    " "
+      [176..177]   Whitespace    " "
+      Block [177..198]
         [177..178]   LBrace        "{"
         [178..179]   Newline       "\n"
         [179..183]   Whitespace    "    "
@@ -169,8 +169,8 @@ SourceFile [0..452]
       WildcardPattern [226..227]
         [226..227]   Underscore    "_"
       [227..228]   RParen        ")"
-      Block [228..245]
-        [228..229]   Whitespace    " "
+      [228..229]   Whitespace    " "
+      Block [229..245]
         [229..230]   LBrace        "{"
         [230..231]   Newline       "\n"
         [231..235]   Whitespace    "    "
