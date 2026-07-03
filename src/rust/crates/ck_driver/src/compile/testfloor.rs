@@ -196,7 +196,7 @@ fn emit_freestanding_tests(
     // The deduped union of every test's ordinary user-fn callees plus every
     // shared mock op / `seed fn` (P2.6's union, unchanged).
     let union = super::test_compile::union_user_fns(lowered, mocks);
-    let dispatch = merged_dispatch(lowered, &union, mocks, analysis, interner)?;
+    let dispatch = merged_dispatch(lowered, &union, mocks, analysis, loaded, interner)?;
 
     let targets = floor_targets(lowered, &union, (wiring, arena), analysis);
     let mut mem_types = MemTypes::new();

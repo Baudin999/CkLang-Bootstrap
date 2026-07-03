@@ -87,4 +87,10 @@ fn greet(u: User) -> String {
 
 # expected: diagnostics
 
-error[E0055]: expected `;` to terminate statement [file=/src/main.ck bytes=145..145]
+error[E0055]: expected `;` to terminate statement
+  --> /src/main.ck:11:1
+   |
+ 9 | fn greet(u: User) -> String {
+10 |   return "hello, " + u.name
+11 | }
+   | ^ E0055

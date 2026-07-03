@@ -57,4 +57,11 @@ SourceFile [0..48]
 
 # expected: diagnostics
 
-error[E0055]: expected `;` to terminate statement [file=/src/MissSemi.ck bytes=44..44]
+error[E0055]: expected `;` to terminate statement
+ --> /src/MissSemi.ck:5:3
+  |
+3 | fn f() -> Int {
+4 |   let x = 1
+5 |   x
+  |   ^ E0055
+6 | }

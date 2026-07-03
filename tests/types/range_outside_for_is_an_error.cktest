@@ -12,4 +12,11 @@ E0735: 4, 10
 
 # expected: diagnostics
 
-error[E0735]: a range expression is only usable as a `for`-loop iterable in v0 — there is no first-class Range value [file=/src/RangeValue.ck bytes=42..47]
+error[E0735]: a range expression is only usable as a `for`-loop iterable in v0 — there is no first-class Range value
+ --> /src/RangeValue.ck:4:10
+  |
+2 |
+3 | fn f() -> Unit {
+4 |   let r = 0..5;
+  |          ^^^^^ E0735
+5 | }

@@ -17,5 +17,18 @@ E0702: 9, 15
 
 # expected: diagnostics
 
-error[E0702]: argument has type `String`, parameter declared with type `Int` [file=/src/VariantCtorArgMismatch.ck bytes=101..105]
-  note: parameter declared here [file=/src/VariantCtorArgMismatch.ck bytes=43..47]
+error[E0702]: argument has type `String`, parameter declared with type `Int`
+  note: parameter declared here
+  --> /src/VariantCtorArgMismatch.ck:9:15
+   |
+ 2 |
+ 3 | data Maybe {
+ 4 |   Some(Int),
+   |   ^^^^ note
+ 5 |   None,
+ 6 | }
+ 7 |
+ 8 | fn wrong() -> Maybe {
+ 9 |   Maybe::Some("hi")
+   |               ^^^^ E0702
+10 | }

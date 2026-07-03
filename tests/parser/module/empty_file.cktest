@@ -9,4 +9,8 @@ SourceFile [0..0]
 
 # expected: diagnostics
 
-error[E0009]: file must start with `mod <Name>` header [file=/src/Foo.ck bytes=0..0]
+error[E0009]: file must start with `mod <Name>` header
+ --> /src/Foo.ck:1:1
+  |
+1 |
+  | ^ E0009

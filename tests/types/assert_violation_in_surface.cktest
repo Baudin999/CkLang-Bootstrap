@@ -20,4 +20,12 @@ E0724: 7, 16
 
 # expected: diagnostics
 
-error[E0724]: `AssertViolation` cannot appear in an `or`-surface — it rides the assert axis (a failed `Assert::guard` raises it) and is never a returned value; remove it from the declared return type [file=/src/AssertSurface.ck bytes=86..109]
+error[E0724]: `AssertViolation` cannot appear in an `or`-surface — it rides the assert axis (a failed `Assert::guard` raises it) and is never a returned value; remove it from the declared return type
+ --> /src/AssertSurface.ck:7:16
+  |
+5 | record OutOfMemory { }
+6 |
+7 | fn k(n: Int) -> Int or AssertViolation {
+  |                ^^^^^^^^^^^^^^^^^^^^^^^ E0724
+8 |   n
+9 | }

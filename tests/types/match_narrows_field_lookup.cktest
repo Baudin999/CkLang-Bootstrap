@@ -19,4 +19,12 @@ E0718: 9, 14
 
 # expected: diagnostics
 
-error[E0718]: no field `bark` on type `Cat` [file=/src/MatchNarrowsFieldLookup.ck bytes=158..165]
+error[E0718]: no field `bark` on type `Cat`
+  --> /src/MatchNarrowsFieldLookup.ck:9:14
+   |
+ 7 | fn speak(animal: Cat or Dog) -> String {
+ 8 |   match animal {
+ 9 |     c: Cat -> c.bark
+   |              ^^^^^^^ E0718
+10 |     d: Dog -> d.name
+11 |   }

@@ -350,6 +350,7 @@ fn lower_reachable_fns<'a>(
         parts.env_config,
         interner,
         &label,
+        &f.src,
         parts.analysis.asserts,
     )?;
     let mut mem_types = MemTypes::new();

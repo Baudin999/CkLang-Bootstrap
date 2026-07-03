@@ -35,13 +35,34 @@
 
 # expected: diagnostics
 
-error[E0011]: hex literal `0x` requires at least one digit after the prefix [file=/src/main.ck bytes=0..2]
-error[E0011]: malformed hex literal: invalid digit [file=/src/main.ck bytes=3..6]
-error[E0011]: malformed hex literal: underscore separator must be preceded by a digit [file=/src/main.ck bytes=7..12]
-error[E0011]: malformed hex literal: cannot end with an underscore separator [file=/src/main.ck bytes=13..18]
-error[E0011]: malformed numeric literal: cannot end with an underscore separator [file=/src/main.ck bytes=19..21]
-error[E0011]: malformed numeric literal: consecutive underscores are not allowed [file=/src/main.ck bytes=22..26]
-error[E0011]: malformed numeric literal: cannot end with an underscore separator [file=/src/main.ck bytes=27..31]
-error[E0011]: malformed binary literal: invalid digit [file=/src/main.ck bytes=32..35]
-error[E0011]: malformed octal literal: invalid digit [file=/src/main.ck bytes=36..39]
-error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]
+error[E0011]: hex literal `0x` requires at least one digit after the prefix
+error[E0009]: file must start with `mod <Name>` header
+error[E0011]: malformed hex literal: invalid digit
+error[E0011]: malformed hex literal: underscore separator must be preceded by a digit
+error[E0011]: malformed hex literal: cannot end with an underscore separator
+error[E0011]: malformed numeric literal: cannot end with an underscore separator
+error[E0011]: malformed numeric literal: consecutive underscores are not allowed
+error[E0011]: malformed numeric literal: cannot end with an underscore separator
+error[E0011]: malformed binary literal: invalid digit
+error[E0011]: malformed octal literal: invalid digit
+ --> /src/main.ck:1:1
+  |
+1 | 0x
+  | ^^ E0011
+  | ^ E0009
+2 | 0xG
+  | ^^^ E0011
+3 | 0x_FF
+  | ^^^^^ E0011
+4 | 0xFF_
+  | ^^^^^ E0011
+5 | 1_
+  | ^^ E0011
+6 | 1__0
+  | ^^^^ E0011
+7 | 1.5_
+  | ^^^^ E0011
+8 | 0b2
+  | ^^^ E0011
+9 | 0o9
+  | ^^^ E0011

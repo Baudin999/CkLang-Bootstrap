@@ -30,4 +30,11 @@ E0729: 22, 5
 
 # expected: diagnostics
 
-error[E0729]: method `format` is ambiguous: declared by Pretty, Show — write `Pretty::format(…)` to choose [file=/src/AmbiguousMethod.ck bytes=303..309]
+error[E0729]: method `format` is ambiguous: declared by Pretty, Show — write `Pretty::format(…)` to choose
+  --> /src/AmbiguousMethod.ck:22:5
+   |
+20 |
+21 | fn label(c: Cat) -> String {
+22 |   c.format()
+   |     ^^^^^^ E0729
+23 | }

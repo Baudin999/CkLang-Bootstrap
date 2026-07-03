@@ -517,7 +517,12 @@ mod tests {
         assert_eq!(linked.diagnostics.len(), 1);
         assert_eq!(linked.diagnostics[0].code, "E0304");
         // The original is a function (the fn came first).
-        let rendered = ck_diag::render(&linked.diagnostics[0], "/src/M.ck");
+        let rendered = ck_diag::render_file(
+            std::slice::from_ref(&linked.diagnostics[0]),
+            "/src/M.ck",
+            src,
+            ck_diag::Style::Plain,
+        );
         assert!(
             rendered.contains("first declared here as a function"),
             "{rendered}"

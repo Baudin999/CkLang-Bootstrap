@@ -92,5 +92,17 @@ E0702: 8, 16
 
 # expected: diagnostics
 
-error[E0702]: argument has type `Int`, parameter declared with type `Error` [file=/src/main.ck bytes=153..155]
-  note: parameter declared here [file=/src/main.ck bytes=53..58]
+error[E0702]: argument has type `Int`, parameter declared with type `Error`
+  note: parameter declared here
+ --> /src/main.ck:8:16
+  |
+2 |
+3 | effect Panic {
+4 |   fn raise<T>(payload: T, hint: String) -> Nothing
+  |      ^^^^^ note
+5 | }
+6 |
+7 | fn boom() -> Nothing effect Panic {
+8 |   Panic::raise(42, "boom")
+  |                ^^ E0702
+9 | }

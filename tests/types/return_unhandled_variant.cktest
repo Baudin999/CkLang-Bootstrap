@@ -18,5 +18,14 @@ E0723: 9, 33
 
 # expected: diagnostics
 
-error[E0723]: unhandled variant `TaskErr::Failed` in `Int or TaskErr::Failed` — consume it with a `match` before using it as `Int` [file=/src/ReturnUnhandled.ck bytes=132..145]
-  note: consumed as this type here [file=/src/ReturnUnhandled.ck bytes=129..132]
+error[E0723]: unhandled variant `TaskErr::Failed` in `Int or TaskErr::Failed` — consume it with a `match` before using it as `Int`
+  note: consumed as this type here
+  --> /src/ReturnUnhandled.ck:9:33
+   |
+ 7 | }
+ 8 |
+ 9 | fn h(src: Int or TaskErr) -> Int {
+   |                              ^^^ note
+   |                                 ^^ E0723 (spans 3 lines)
+10 |   g(src)
+11 | }

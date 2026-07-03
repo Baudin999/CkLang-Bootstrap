@@ -17,7 +17,7 @@
 
 use std::fmt;
 
-use ck_diag::{Diagnostic, render as render_diag};
+use ck_diag::{Diagnostic, Style, render_file};
 use ck_hir::Interner;
 use ck_load::MemFs;
 
@@ -388,9 +388,24 @@ pub fn render(test: &CkTest) -> RenderedSections {
     resolve_pages(test, &parsed, &mut interner, &mut diags);
 
     let mut diagnostics = String::new();
-    for diag in &diags {
-        let path = &test.pages[diag.span.file.0 as usize].path;
-        diagnostics.push_str(&render_diag(diag, path));
+    for (i, page) in test.pages.iter().enumerate() {
+        let page_diags: Vec<Diagnostic> = diags
+            .iter()
+            .filter(|d| d.span.file.0 as usize == i)
+            .cloned()
+            .collect();
+        if page_diags.is_empty() {
+            continue;
+        }
+        if !diagnostics.is_empty() {
+            diagnostics.push('\n');
+        }
+        diagnostics.push_str(&render_file(
+            &page_diags,
+            &page.path,
+            &page.source,
+            Style::Plain,
+        ));
     }
     if diagnostics.is_empty() {
         diagnostics.push_str("(none)\n");

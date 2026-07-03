@@ -18,7 +18,28 @@ fn caller() -> Int {
 
 # expected: diagnostics
 
-error[E0706]: cannot determine type argument `T` for `id` [file=/src/ArgsNeverPin.ck bytes=114..120]
-  note: type parameter declared here [file=/src/ArgsNeverPin.ck bytes=24..25]
-error[E0706]: cannot determine type argument `T` for `pair` [file=/src/ArgsNeverPin.ck bytes=131..145]
-  note: type parameter declared here [file=/src/ArgsNeverPin.ck bytes=55..56]
+error[E0706]: cannot determine type argument `T` for `id`
+  note: type parameter declared here
+error[E0706]: cannot determine type argument `T` for `pair`
+  note: type parameter declared here
+  --> /src/ArgsNeverPin.ck:12:10
+   |
+ 1 | mod ArgsNeverPin
+ 2 |
+ 3 | fn id<T>(x: T) -> T {
+   |       ^ note
+ 4 |   x
+ 5 | }
+ 6 |
+ 7 | fn pair<T>(a: T, b: T) -> T {
+   |         ^ note
+ 8 |   a
+ 9 | }
+10 |
+11 | fn caller() -> Int {
+12 |   let a = id(0);
+   |          ^^^^^^ E0706
+13 |   let p = pair(1, "hi");
+   |          ^^^^^^^^^^^^^^ E0706
+14 |   0
+15 | }

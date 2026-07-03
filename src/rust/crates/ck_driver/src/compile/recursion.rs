@@ -34,7 +34,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ck_diag::{Diagnostic, render as render_diag};
+use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, ItemRef, Resolution};
 use ck_resolve::resolve_module_bodies;
 use ck_types::{
@@ -96,9 +96,15 @@ pub fn analyze_app_recursion(
             continue;
         };
         let file = analyze_file(f, module_id, &analysis, &mut interner);
-        let path = f.path.display().to_string();
-        for d in &file.diagnostics {
-            rendered.push_str(&render_diag(d, &path));
+        if !file.diagnostics.is_empty() {
+            if !rendered.is_empty() {
+                rendered.push('\n');
+            }
+            rendered.push_str(&super::render_all(
+                &file.diagnostics,
+                &crate::load::display_path(&f.path),
+                &f.src,
+            ));
         }
         out.diagnostics.extend(file.diagnostics);
         out.stack_sizes.extend(file.stack_sizes);

@@ -12,5 +12,18 @@ fn caller() -> Int {
 
 # expected: diagnostics
 
-error[E0702]: argument has type `String`, parameter declared with type `Int` [file=/src/ArgMismatch.ck bytes=81..85]
-  note: parameter declared here [file=/src/ArgMismatch.ck bytes=20..26]
+error[E0702]: argument has type `String`, parameter declared with type `Int`
+  note: parameter declared here
+ --> /src/ArgMismatch.ck:8:10
+  |
+1 | mod ArgMismatch
+2 |
+3 | fn double(x: Int) -> Int {
+  |    ^^^^^^ note
+4 |   x
+5 | }
+6 |
+7 | fn caller() -> Int {
+8 |   double("hi")
+  |          ^^^^ E0702
+9 | }

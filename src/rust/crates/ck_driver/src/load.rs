@@ -56,7 +56,7 @@ pub(crate) enum FrontEnd {
 /// `Err` channel carries only the non-diagnostic failures (unreadable file, no
 /// module declaration) that have no span to reconcile.
 pub(crate) fn front_end(path: &Path) -> Result<FrontEnd, String> {
-    let path_str = path.display().to_string();
+    let path_str = display_path(path);
     let src = std::fs::read_to_string(path)
         .map_err(|e| format!("ck: failed to read `{path_str}`: {e}"))?;
 
@@ -114,6 +114,63 @@ pub(crate) fn front_end(path: &Path) -> Result<FrontEnd, String> {
     let _module_id =
         file_module_id.ok_or_else(|| format!("ck: no module declaration in `{path_str}`"))?;
     Ok(FrontEnd::Loaded(Box::new(LoadedProgram { src })))
+}
+
+/// The human-facing form of a diagnostic's file path — **the one path rule**
+/// (documented in `docs/impl/08-diagnostics.md`): relative to the current
+/// working directory when the file lies beneath it, otherwise as resolved.
+/// Applied at every render call site; the structured [`Diagnostic`] keeps the
+/// `FileId`, so no machine consumer reads this string.
+pub(crate) fn display_path(path: &Path) -> String {
+    std::env::current_dir()
+        .ok()
+        .and_then(|cwd| path.strip_prefix(&cwd).ok().map(Path::to_path_buf))
+        .unwrap_or_else(|| path.to_path_buf())
+        .display()
+        .to_string()
+}
+
+/// The render style for diagnostics headed to stderr: ANSI bold marks when
+/// stderr is a terminal and `NO_COLOR` is unset, plain otherwise — so piped /
+/// captured output (every test) stays byte-deterministic.
+pub(crate) fn stderr_style() -> ck_diag::Style {
+    use std::io::IsTerminal as _;
+    if std::env::var_os("NO_COLOR").is_none() && std::io::stderr().is_terminal() {
+        ck_diag::Style::Bold
+    } else {
+        ck_diag::Style::Plain
+    }
+}
+
+/// Render diagnostics spanning a loaded closure, resolving each span's
+/// [`FileId`] to its own path + source text: one bag per file, files in
+/// `FileId` order, one blank line between rendered files. The shared renderer
+/// for callers that hold whole-closure diagnostics (the typecheck cascade,
+/// DI dispatch over test bodies).
+pub(crate) fn render_loaded_diags(loaded: &LoadedProject, diags: &[Diagnostic]) -> String {
+    let mut by_file: BTreeMap<FileId, Vec<Diagnostic>> = BTreeMap::new();
+    for diag in diags {
+        by_file
+            .entry(diag.span.file)
+            .or_default()
+            .push(diag.clone());
+    }
+    let mut out = String::new();
+    for (file, file_diags) in &by_file {
+        let Some(f) = loaded.files.get(file.0 as usize) else {
+            continue;
+        };
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&ck_diag::render_file(
+            file_diags,
+            &display_path(&f.path),
+            &f.src,
+            stderr_style(),
+        ));
+    }
+    out
 }
 
 /// One source file's structured diagnostics, paired with the text its spans

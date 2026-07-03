@@ -6,4 +6,10 @@ fn run() -> Int { Mailbox::poll() }
 
 # expected: diagnostics
 
-error[E0301]: cannot find module or effect `Mailbox` [file=/src/App.ck bytes=27..34]
+error[E0301]: cannot find module or effect `Mailbox`
+ --> /src/App.ck:3:19
+  |
+1 | mod App
+2 |
+3 | fn run() -> Int { Mailbox::poll() }
+  |                   ^^^^^^^ E0301

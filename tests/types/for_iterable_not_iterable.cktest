@@ -12,4 +12,11 @@ E0733: 4, 11
 
 # expected: diagnostics
 
-error[E0733]: the `for` iterable has type `Int`, which is not iterable — v0 iterates a bounded `List<T, N>` or an integer range (`a..b` / `a..=b`); there is no unbounded iteration [file=/src/ForBadIter.ck bytes=43..45]
+error[E0733]: the `for` iterable has type `Int`, which is not iterable — v0 iterates a bounded `List<T, N>` or an integer range (`a..b` / `a..=b`); there is no unbounded iteration
+ --> /src/ForBadIter.ck:4:11
+  |
+2 |
+3 | fn f() -> Unit {
+4 |   for x in 7 { }
+  |           ^^ E0733
+5 | }

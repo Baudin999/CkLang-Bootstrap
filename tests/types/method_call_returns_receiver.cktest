@@ -22,5 +22,14 @@ E0722: 13, 26
 
 # expected: diagnostics
 
-error[E0722]: returning `Cat` is outside the declared surface `String` [file=/src/ReturnsReceiver.ck bytes=178..198]
-  note: declared return here [file=/src/ReturnsReceiver.ck bytes=172..178]
+error[E0722]: returning `Cat` is outside the declared surface `String`
+  note: declared return here
+  --> /src/ReturnsReceiver.ck:13:26
+   |
+11 | }
+12 |
+13 | fn twin(c: Cat) -> String {
+   |                    ^^^^^^ note
+   |                          ^^ E0722 (spans 3 lines)
+14 |   c.duplicate()
+15 | }

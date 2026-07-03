@@ -38,4 +38,10 @@ SourceFile [0..30]
 
 # expected: diagnostics
 
-error[E0018]: expected `:` after field name [file=/src/Bad.ck bytes=24..24]
+error[E0018]: expected `:` after field name
+ --> /src/Bad.ck:3:16
+  |
+1 | mod Bad
+2 |
+3 | record Foo { x Int }
+  |                ^ E0018

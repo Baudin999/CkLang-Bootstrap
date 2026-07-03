@@ -20,8 +20,19 @@
 
 # expected: diagnostics
 
-error[E0006]: empty character literal [file=/src/main.ck bytes=0..2]
-error[E0007]: character literal must contain exactly one character [file=/src/main.ck bytes=3..7]
-error[E0005]: unterminated character literal [file=/src/main.ck bytes=8..10]
-error[E0004]: unrecognized escape sequence `\q` [file=/src/main.ck bytes=12..14]
-error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]
+error[E0006]: empty character literal
+error[E0009]: file must start with `mod <Name>` header
+error[E0007]: character literal must contain exactly one character
+error[E0005]: unterminated character literal
+error[E0004]: unrecognized escape sequence `\q`
+ --> /src/main.ck:1:1
+  |
+1 | ''
+  | ^^ E0006
+  | ^ E0009
+2 | 'ab'
+  | ^^^^ E0007
+3 | 'x
+  | ^^ E0005
+4 | '\q'
+  |  ^^ E0004

@@ -335,6 +335,7 @@ pub(super) fn merged_dispatch(
     user_fns: &[UserFn<'_>],
     mocks: &MockCache<'_>,
     analysis: &ClosureAnalysis,
+    loaded: &ck_load::LoadedProject,
     interner: &Interner,
 ) -> Result<OpDispatch, CompileError> {
     let mut bindings = HashMap::new();
@@ -355,7 +356,11 @@ pub(super) fn merged_dispatch(
         &bindings,
     );
     if !diags.is_empty() {
-        return Err(CompileError::FrontEnd(super::render_all(&diags, "test")));
+        // Test bodies span the closure's files, so each diagnostic renders
+        // against its own file via the span's `FileId`.
+        return Err(CompileError::FrontEnd(crate::load::render_loaded_diags(
+            loaded, &diags,
+        )));
     }
     Ok(dispatch)
 }

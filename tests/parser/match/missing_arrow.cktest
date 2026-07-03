@@ -86,4 +86,12 @@ SourceFile [0..99]
 
 # expected: diagnostics
 
-error[E0063]: expected `->` in match arm [file=/src/MatchMissingArrow.ck bytes=77..77]
+error[E0063]: expected `->` in match arm
+ --> /src/MatchMissingArrow.ck:5:13
+  |
+3 | fn broken(x: Option) -> Int {
+4 |   match x {
+5 |     Some(y) y
+  |             ^ E0063
+6 |     None -> 0
+7 |   }

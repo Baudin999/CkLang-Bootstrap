@@ -53,4 +53,10 @@ SourceFile [0..57]
 
 # expected: diagnostics
 
-error[E0086]: expected `;` to terminate constant declaration [file=/src/Limits.ck bytes=35..35]
+error[E0086]: expected `;` to terminate constant declaration
+ --> /src/Limits.ck:5:1
+  |
+3 | const MAX: Int = 1024
+4 |
+5 | record Bar { y: Int }
+  | ^ E0086

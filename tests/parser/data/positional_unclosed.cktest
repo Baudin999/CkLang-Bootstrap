@@ -39,4 +39,10 @@ SourceFile [0..35]
 
 # expected: diagnostics
 
-error[E0027]: expected `)` to close positional variant payload [file=/src/Bad.ck bytes=33..33]
+error[E0027]: expected `)` to close positional variant payload
+ --> /src/Bad.ck:3:25
+  |
+1 | mod Bad
+2 |
+3 | data Option<T> { Some(T }
+  |                         ^ E0027

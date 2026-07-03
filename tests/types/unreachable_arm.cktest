@@ -18,4 +18,12 @@ E0721: 9, 5
 
 # expected: diagnostics
 
-error[E0721]: unreachable match arm — a preceding arm already covers every value this pattern matches [file=/src/UnreachableArm.ck bytes=146..147]
+error[E0721]: unreachable match arm — a preceding arm already covers every value this pattern matches
+  --> /src/UnreachableArm.ck:9:5
+   |
+ 7 |     Shape::Circle -> 1
+ 8 |     Shape::Square -> 2
+ 9 |     _ -> 0
+   |     ^ E0721
+10 |   }
+11 | }

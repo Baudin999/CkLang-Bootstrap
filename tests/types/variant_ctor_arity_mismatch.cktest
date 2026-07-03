@@ -22,7 +22,26 @@ E0701: 13, 3
 
 # expected: diagnostics
 
-error[E0701]: expected 1 argument, found 0 [file=/src/VariantCtorArityMismatch.ck bytes=93..106]
-  note: callee declared here [file=/src/VariantCtorArityMismatch.ck bytes=45..49]
-error[E0701]: expected 1 argument, found 2 [file=/src/VariantCtorArityMismatch.ck bytes=137..154]
-  note: callee declared here [file=/src/VariantCtorArityMismatch.ck bytes=45..49]
+error[E0701]: expected 1 argument, found 0
+  note: callee declared here
+error[E0701]: expected 1 argument, found 2
+  note: callee declared here
+  --> /src/VariantCtorArityMismatch.ck:9:3
+   |
+ 2 |
+ 3 | data Maybe {
+ 4 |   Some(Int),
+   |   ^^^^ note
+   |   ^^^^ note
+ 5 |   None,
+ 6 | }
+ 7 |
+ 8 | fn too_few() -> Maybe {
+ 9 |   Maybe::Some()
+   |   ^^^^^^^^^^^^^ E0701
+10 | }
+11 |
+12 | fn too_many() -> Maybe {
+13 |   Maybe::Some(1, 2)
+   |   ^^^^^^^^^^^^^^^^^ E0701
+14 | }

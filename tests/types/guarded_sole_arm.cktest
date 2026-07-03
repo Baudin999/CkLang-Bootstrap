@@ -18,4 +18,12 @@ E0719: 8, 3
 
 # expected: diagnostics
 
-error[E0719]: non-exhaustive match: add an arm for `Cat`, `Dog` [file=/src/GuardedSoleArm.ck bytes=110..159]
+error[E0719]: non-exhaustive match: add an arm for `Cat`, `Dog`
+  --> /src/GuardedSoleArm.ck:8:3
+   |
+ 6 |
+ 7 | fn check(animal: Cat or Dog) -> Int {
+ 8 |   match animal {
+   |   ^^^^^^^^^^^^^^ E0719 (spans 3 lines)
+ 9 |     c: Cat when c.age > 0 -> 1
+10 |   }

@@ -42,4 +42,10 @@ SourceFile [0..33]
 
 # expected: diagnostics
 
-error[E0020]: expected `>` to close generic list [file=/src/Bad.ck bytes=22..22]
+error[E0020]: expected `>` to close generic list
+ --> /src/Bad.ck:3:14
+  |
+1 | mod Bad
+2 |
+3 | record Foo<A { x: Int }
+  |              ^ E0020

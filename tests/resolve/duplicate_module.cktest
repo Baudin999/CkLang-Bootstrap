@@ -12,5 +12,12 @@ fn listen() -> Int { 0 }
 
 # expected: diagnostics
 
-error[E0602]: module `Net` declared in two places [file=/lib/Net.ck bytes=4..7]
-  note: `Net` first declared here [file=/lib/Net.ck bytes=4..7]
+error[E0602]: module `Net` declared in two places
+  note: `Net` first declared here
+ --> /lib/Net.ck:1:5
+  |
+1 | mod Net
+  |     ^^^ E0602
+  |     ^^^ note
+2 |
+3 | fn listen() -> Int { 0 }

@@ -20,4 +20,12 @@ E0721: 11, 5
 
 # expected: diagnostics
 
-error[E0721]: unreachable match arm — a preceding arm already covers every value this pattern matches [file=/src/ListMatchUnreachableArm.ck bytes=170..176]
+error[E0721]: unreachable match arm — a preceding arm already covers every value this pattern matches
+  --> /src/ListMatchUnreachableArm.ck:11:5
+   |
+ 9 |     [] -> 0,
+10 |     [first, ..rest] -> 1,
+11 |     [only] -> 2,
+   |     ^^^^^^ E0721
+12 |   }
+13 | }

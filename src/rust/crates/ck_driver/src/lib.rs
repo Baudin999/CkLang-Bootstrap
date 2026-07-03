@@ -424,10 +424,11 @@ fn check_file(path: &Path, traps: bool) -> ExitCode {
             } else if diagnostics.is_empty() {
                 println!("ckc: {} is clean", path.display());
             } else {
-                let path_str = path.display().to_string();
-                for diag in &diagnostics {
-                    eprint!("{}", ck_diag::render(diag, &path_str));
-                }
+                let path_str = load::display_path(path);
+                eprint!(
+                    "{}",
+                    ck_diag::render_file(&diagnostics, &path_str, &src, load::stderr_style())
+                );
             }
             if diagnostics.is_empty() {
                 ExitCode::SUCCESS
@@ -447,6 +448,7 @@ fn check_file(path: &Path, traps: bool) -> ExitCode {
 fn check_project(dir: &Path, stdlib: &Path, traps: bool) -> ExitCode {
     let files = app::closure_diagnostics(dir, stdlib);
     let mut clean = true;
+    let mut rendered = String::new();
     for (path, src, diagnostics) in &files {
         if diagnostics.is_empty() {
             continue;
@@ -458,12 +460,21 @@ fn check_project(dir: &Path, stdlib: &Path, traps: bool) -> ExitCode {
                 &ck_cktest::diagnostics_to_traps(diagnostics, src),
             );
         } else {
-            let path_str = path.display().to_string();
-            for diag in diagnostics {
-                eprint!("{}", ck_diag::render(diag, &path_str));
+            // One blank line between rendered files, matching the blank line
+            // between windows within one file.
+            if !rendered.is_empty() {
+                rendered.push('\n');
             }
+            let path_str = load::display_path(path);
+            rendered.push_str(&ck_diag::render_file(
+                diagnostics,
+                &path_str,
+                src,
+                load::stderr_style(),
+            ));
         }
     }
+    eprint!("{rendered}");
     if clean {
         println!("ckc: {} is clean", dir.display());
         ExitCode::SUCCESS

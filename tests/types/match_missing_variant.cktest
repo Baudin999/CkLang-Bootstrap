@@ -16,4 +16,12 @@ E0719: 6, 3
 
 # expected: diagnostics
 
-error[E0719]: non-exhaustive match: add an arm for `Shape::Square` [file=/src/MatchMissingVariant.ck bytes=91..127]
+error[E0719]: non-exhaustive match: add an arm for `Shape::Square`
+ --> /src/MatchMissingVariant.ck:6:3
+  |
+4 |
+5 | fn area(s: Shape) -> Int {
+6 |   match s {
+  |   ^^^^^^^^^ E0719 (spans 3 lines)
+7 |     Shape::Circle -> 1
+8 |   }

@@ -19,4 +19,11 @@ E0718: 11, 3
 
 # expected: diagnostics
 
-error[E0718]: no field `name` on type `Bird` [file=/src/AssertGuardDeMorganNarrows.ck bytes=229..240]
+error[E0718]: no field `name` on type `Bird`
+  --> /src/AssertGuardDeMorganNarrows.ck:11:3
+   |
+ 9 | fn describe(animal: Cat or Dog or Bird) -> String {
+10 |   Assert::guard(not (animal is Cat or animal is Dog));
+11 |   animal.name
+   |   ^^^^^^^^^^^ E0718
+12 | }

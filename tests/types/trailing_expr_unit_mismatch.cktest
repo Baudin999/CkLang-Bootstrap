@@ -8,5 +8,14 @@ fn f() -> Unit {
 
 # expected: diagnostics
 
-error[E0722]: returning `Int` is outside the declared surface `Unit` [file=/src/TrailingMismatch.ck bytes=36..44]
-  note: declared return here [file=/src/TrailingMismatch.ck bytes=32..36]
+error[E0722]: returning `Int` is outside the declared surface `Unit`
+  note: declared return here
+ --> /src/TrailingMismatch.ck:3:15
+  |
+1 | mod TrailingMismatch
+2 |
+3 | fn f() -> Unit {
+  |           ^^^^ note
+  |               ^^ E0722 (spans 3 lines)
+4 |   0
+5 | }

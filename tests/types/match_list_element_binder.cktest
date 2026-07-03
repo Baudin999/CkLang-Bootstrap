@@ -21,4 +21,12 @@ E0718: 12, 23
 
 # expected: diagnostics
 
-error[E0718]: no field `bark` on type `Cat` [file=/src/MatchListElementBinder.ck bytes=192..203]
+error[E0718]: no field `bark` on type `Cat`
+  --> /src/MatchListElementBinder.ck:12:23
+   |
+10 |   match xs {
+11 |     [] -> 0,
+12 |     [first, ..rest] -> first.bark,
+   |                       ^^^^^^^^^^^ E0718
+13 |   }
+14 | }

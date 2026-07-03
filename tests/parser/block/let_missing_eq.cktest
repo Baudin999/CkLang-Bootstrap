@@ -44,4 +44,11 @@ SourceFile [0..34]
 
 # expected: diagnostics
 
-error[E0054]: expected `=` in let binding [file=/src/MissEq.ck bytes=29..29]
+error[E0054]: expected `=` in let binding
+ --> /src/MissEq.ck:4:9
+  |
+2 |
+3 | fn f() {
+4 |   let x 1;
+  |         ^ E0054
+5 | }

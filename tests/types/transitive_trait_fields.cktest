@@ -36,5 +36,12 @@ E0727: 7, 25
 
 # expected: diagnostics
 
-error[E0727]: field `id` collides with the field `Entity` contributes — rename the record's field or drop `composes Entity` [file=/src/TransitiveCollision.ck bytes=130..136]
-  note: record field declared here [file=/src/TransitiveCollision.ck bytes=139..141]
+error[E0727]: field `id` collides with the field `Entity` contributes — rename the record's field or drop `composes Entity`
+  note: record field declared here
+ --> /src/TransitiveCollision.ck:7:25
+  |
+5 | trait Entity composes Identified { name: String }
+6 |
+7 | record Account composes Entity { id: u64 }
+  |                         ^^^^^^ E0727
+  |                                  ^^ note

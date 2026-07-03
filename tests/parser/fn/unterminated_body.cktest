@@ -43,5 +43,12 @@ SourceFile [0..39]
 
 # expected: diagnostics
 
-error[E0055]: expected `;` to terminate statement [file=/src/Open.ck bytes=39..39]
-error[E0036]: expected `}` to close block [file=/src/Open.ck bytes=39..39]
+error[E0055]: expected `;` to terminate statement
+error[E0036]: expected `}` to close block
+ --> /src/Open.ck:4:12
+  |
+2 |
+3 | fn truncated() {
+4 |   let x = 1
+  |            ^ E0055
+  |            ^ E0036

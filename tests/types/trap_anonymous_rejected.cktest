@@ -13,4 +13,12 @@ E0725: 4, 9
 
 # expected: diagnostics
 
-error[E0725]: anonymous `trap` — name the payload type it intercepts (a concrete error, an `or`-union, or the wildcard `_` for any error); a bare `trap(e)` does not say what it traps [file=/src/TrapAnon.ck bytes=44..45]
+error[E0725]: anonymous `trap` — name the payload type it intercepts (a concrete error, an `or`-union, or the wildcard `_` for any error); a bare `trap(e)` does not say what it traps
+ --> /src/TrapAnon.ck:4:9
+  |
+2 |
+3 | fn f(n: Int) -> Int {
+4 |   trap (e) { }
+  |         ^ E0725
+5 |   n
+6 | }

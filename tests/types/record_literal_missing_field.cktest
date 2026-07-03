@@ -14,5 +14,16 @@ E0716: 6, 3
 
 # expected: diagnostics
 
-error[E0716]: missing field `name` in `Counter` literal [file=/src/RecordLiteralMissing.ck bytes=96..116]
-  note: field declared here [file=/src/RecordLiteralMissing.ck bytes=55..59]
+error[E0716]: missing field `name` in `Counter` literal
+  note: field declared here
+ --> /src/RecordLiteralMissing.ck:6:3
+  |
+1 | mod RecordLiteralMissing
+2 |
+3 | record Counter { count: Int, name: String }
+  |                              ^^^^ note
+4 |
+5 | fn make() -> Counter {
+6 |   Counter { count: 0 }
+  |   ^^^^^^^^^^^^^^^^^^^^ E0716
+7 | }

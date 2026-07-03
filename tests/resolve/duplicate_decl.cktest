@@ -8,5 +8,14 @@ const Stock: Int = 0;
 
 # expected: diagnostics
 
-error[E0304]: duplicate top-level declaration `Stock` [file=/src/Inventory.ck bytes=50..55]
-  note: `Stock` first declared here as a type [file=/src/Inventory.ck bytes=22..27]
+error[E0304]: duplicate top-level declaration `Stock`
+  note: `Stock` first declared here as a type
+ --> /src/Inventory.ck:5:7
+  |
+1 | mod Inventory
+2 |
+3 | record Stock { count: Int }
+  |        ^^^^^ note
+4 |
+5 | const Stock: Int = 0;
+  |       ^^^^^ E0304

@@ -12,4 +12,11 @@ E0714: 4, 7
 
 # expected: diagnostics
 
-error[E0714]: list element has type `String`, but the list's element type is `Int` [file=/src/ListLiteralHeterogeneous.ck bytes=52..55]
+error[E0714]: list element has type `String`, but the list's element type is `Int`
+ --> /src/ListLiteralHeterogeneous.ck:4:7
+  |
+2 |
+3 | fn f() -> Int {
+4 |   [1, "a"]
+  |       ^^^ E0714
+5 | }

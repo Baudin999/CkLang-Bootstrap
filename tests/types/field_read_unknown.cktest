@@ -14,4 +14,11 @@ E0718: 6, 3
 
 # expected: diagnostics
 
-error[E0718]: no field `missing` on type `Counter` [file=/src/FieldReadUnknown.ck bytes=84..93]
+error[E0718]: no field `missing` on type `Counter`
+ --> /src/FieldReadUnknown.ck:6:3
+  |
+4 |
+5 | fn read(c: Counter) -> Int {
+6 |   c.missing
+  |   ^^^^^^^^^ E0718
+7 | }

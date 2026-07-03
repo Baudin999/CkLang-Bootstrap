@@ -42,7 +42,7 @@
 
 use std::path::Path;
 
-use ck_diag::{Diagnostic, render as render_diag};
+use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, ItemRef, ModuleId};
 use ck_load::LoadedProject;
 use ck_resolve::{
@@ -400,17 +400,9 @@ fn check_one_body(
     );
 }
 
-/// Render each app-owned diagnostic against its own file path (spans index each
-/// file's own text, so the path is the per-diagnostic render key). Only reached
-/// with a non-empty, already app-filtered list.
+/// Render each app-owned diagnostic against its own file (path + source text
+/// resolved from the span's `FileId`). Only reached with a non-empty, already
+/// app-filtered list.
 fn render_app_diags(loaded: &LoadedProject, diags: &[Diagnostic]) -> String {
-    let mut out = String::new();
-    for diag in diags {
-        let path = loaded
-            .path_of(diag.span.file)
-            .map(|p| p.display().to_string())
-            .unwrap_or_default();
-        out.push_str(&render_diag(diag, &path));
-    }
-    out
+    crate::load::render_loaded_diags(loaded, diags)
 }

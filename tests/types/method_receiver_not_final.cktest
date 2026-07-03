@@ -12,4 +12,11 @@ E0730: 4, 12
 
 # expected: diagnostics
 
-error[E0730]: receiver parameter `t` must be the final parameter — move it to the end of the parameter list so a `r.method(…)` call binds it [file=/src/MisplacedReceiver.ck bytes=54..55]
+error[E0730]: receiver parameter `t` must be the final parameter — move it to the end of the parameter list so a `r.method(…)` call binds it
+ --> /src/MisplacedReceiver.ck:4:12
+  |
+2 |
+3 | trait Examples<T> {
+4 |   fn wrong(t: T, s: String) -> Int
+  |            ^ E0730
+5 | }

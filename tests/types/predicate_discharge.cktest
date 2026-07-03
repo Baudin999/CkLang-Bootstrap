@@ -18,5 +18,14 @@ fn outer<T>(x: T) -> String { inner::<T>(x) }
 
 # expected: diagnostics
 
-error[E0710]: to call `inner`, add `T is Show` to the enclosing `where`-clause [file=/src/Discharge.ck bytes=230..243]
-  note: bound declared here [file=/src/Discharge.ck bytes=185..189]
+error[E0710]: to call `inner`, add `T is Show` to the enclosing `where`-clause
+  note: bound declared here
+  --> /src/Discharge.ck:15:31
+   |
+11 | }
+12 |
+13 | fn inner<T>(x: T) -> String where T is Show { "ok" }
+   |                                        ^^^^ note
+14 |
+15 | fn outer<T>(x: T) -> String { inner::<T>(x) }
+   |                               ^^^^^^^^^^^^^ E0710

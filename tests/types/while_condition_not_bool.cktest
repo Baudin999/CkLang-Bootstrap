@@ -12,4 +12,11 @@ E0732: 4, 11
 
 # expected: diagnostics
 
-error[E0732]: `while` condition has type `Int`, expected `Bool` [file=/src/WhileCond.ck bytes=42..45]
+error[E0732]: `while` condition has type `Int`, expected `Bool`
+ --> /src/WhileCond.ck:4:11
+  |
+2 |
+3 | fn f() -> Unit {
+4 |   while<2> 42 { }
+  |           ^^^ E0732
+5 | }

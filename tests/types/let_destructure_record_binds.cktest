@@ -17,4 +17,11 @@ E0718: 9, 3
 
 # expected: diagnostics
 
-error[E0718]: no field `bogus` on type `Name` [file=/src/LetDestructureRecordBinds.ck bytes=172..183]
+error[E0718]: no field `bogus` on type `Name`
+  --> /src/LetDestructureRecordBinds.ck:9:3
+   |
+ 7 | fn describe(p: Person) -> Int {
+ 8 |   let Person { first, last } = p;
+ 9 |   first.bogus
+   |   ^^^^^^^^^^^ E0718
+10 | }

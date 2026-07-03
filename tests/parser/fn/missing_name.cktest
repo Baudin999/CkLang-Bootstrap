@@ -29,4 +29,10 @@ SourceFile [0..18]
 
 # expected: diagnostics
 
-error[E0029]: expected function name (identifier) after `fn` [file=/src/Bad.ck bytes=12..12]
+error[E0029]: expected function name (identifier) after `fn`
+ --> /src/Bad.ck:3:4
+  |
+1 | mod Bad
+2 |
+3 | fn () {}
+  |    ^ E0029

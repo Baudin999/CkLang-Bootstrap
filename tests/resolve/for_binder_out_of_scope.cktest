@@ -21,4 +21,11 @@ E0301: 13, 11
 
 # expected: diagnostics
 
-error[E0301]: cannot find `x` in this scope [file=/src/ForScope.ck bytes=156..157]
+error[E0301]: cannot find `x` in this scope
+  --> /src/ForScope.ck:13:11
+   |
+11 | fn f(xs: List<Int, 4>) -> Unit {
+12 |   for x in xs { }
+13 |   consume(x);
+   |           ^ E0301
+14 | }

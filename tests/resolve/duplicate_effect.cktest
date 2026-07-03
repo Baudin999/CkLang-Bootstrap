@@ -12,5 +12,18 @@ effect Log {
 
 # expected: diagnostics
 
-error[E0501]: effect `Log` declared in two places [file=/src/Audit.ck bytes=65..68]
-  note: `Log` first declared here [file=/src/Audit.ck bytes=18..21]
+error[E0501]: effect `Log` declared in two places
+  note: `Log` first declared here
+ --> /src/Audit.ck:7:8
+  |
+1 | mod Audit
+2 |
+3 | effect Log {
+  |        ^^^ note
+4 |   fn info(msg: String) -> Unit
+5 | }
+6 |
+7 | effect Log {
+  |        ^^^ E0501
+8 |   fn warn(msg: String) -> Unit
+9 | }

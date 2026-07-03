@@ -17,5 +17,22 @@ E0708: 9, 14
 
 # expected: diagnostics
 
-error[E0708]: turbofish provides 1 type argument, `Maybe` declares 0 [file=/src/VariantCtorTurbofishArity.ck bytes=103..110]
-  note: type parameters declared here [file=/src/VariantCtorTurbofishArity.ck bytes=36..41]
+note: type parameters declared here
+ --> /src/VariantCtorTurbofishArity.ck:3:6
+  |
+1 | mod VariantCtorTurbofishArity
+2 |
+3 | data Maybe {
+  |      ^^^^^ note
+4 |   Some(Int),
+5 |   None,
+
+error[E0708]: turbofish provides 1 type argument, `Maybe` declares 0
+  note: type parameters declared here
+  --> /src/VariantCtorTurbofishArity.ck:9:14
+   |
+ 7 |
+ 8 | fn wrong() -> Maybe {
+ 9 |   Maybe::Some::<Int>(1)
+   |              ^^^^^^^ E0708
+10 | }

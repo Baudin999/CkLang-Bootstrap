@@ -82,5 +82,13 @@ SourceFile [0..112]
 
 # expected: diagnostics
 
-error[E0301]: cannot find module or effect `File` [file=/src/Logger.ck bytes=64..68]
-error[E0728]: no method `bytes` on type `String` — no trait implemented for it declares `bytes` [file=/src/Logger.ck bytes=101..106]
+error[E0301]: cannot find module or effect `File`
+error[E0728]: no method `bytes` on type `String` — no trait implemented for it declares `bytes`
+ --> /src/Logger.ck:4:3
+  |
+2 |
+3 | fn save(line: String) -> Unit effect File, Time {
+4 |   File::write("/var/log/app.log", line.bytes())
+  |   ^^^^ E0301
+  |                                        ^^^^^ E0728
+5 | }

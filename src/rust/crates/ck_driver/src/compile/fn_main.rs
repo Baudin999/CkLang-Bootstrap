@@ -70,7 +70,7 @@ pub(super) fn try_emit_fn_main<'a>(
         (&mut mono, pending),
         seam,
     )?;
-    let label = f.path.display().to_string();
+    let label = crate::load::display_path(&f.path);
     let dispatch = resolve_dispatch(
         &floor,
         &main_user_fns,
@@ -78,6 +78,7 @@ pub(super) fn try_emit_fn_main<'a>(
         config,
         interner,
         &label,
+        &f.src,
         analysis.asserts,
     )?;
     let (mem_types, provider_fns, arena_fns, install) = lower_support_fns(

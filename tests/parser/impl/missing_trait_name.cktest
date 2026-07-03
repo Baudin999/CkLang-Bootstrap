@@ -65,4 +65,12 @@ SourceFile [0..62]
 
 # expected: diagnostics
 
-error[E0042]: expected trait name (identifier) after `impl` [file=/src/Bad.ck bytes=14..14]
+error[E0042]: expected trait name (identifier) after `impl`
+ --> /src/Bad.ck:3:6
+  |
+1 | mod Bad
+2 |
+3 | impl <Point> {
+  |      ^ E0042
+4 |   fn show(p: Point) -> String { x }
+5 | }

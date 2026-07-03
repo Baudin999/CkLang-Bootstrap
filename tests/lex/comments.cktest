@@ -28,4 +28,10 @@ foo
 
 # expected: diagnostics
 
-error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=128..128]
+error[E0009]: file must start with `mod <Name>` header
+ --> /src/main.ck:8:1
+  |
+6 |    line
+7 |    block */
+8 | foo
+  | ^ E0009

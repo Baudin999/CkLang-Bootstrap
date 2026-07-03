@@ -49,4 +49,10 @@ SourceFile [0..43]
 
 # expected: diagnostics
 
-error[E0039]: expected `}` to close trait body [file=/src/Bad.ck bytes=43..43]
+error[E0039]: expected `}` to close trait body
+ --> /src/Bad.ck:4:22
+  |
+2 |
+3 | trait Foo {
+4 |   fn f(x: Int) -> Int
+  |                      ^ E0039

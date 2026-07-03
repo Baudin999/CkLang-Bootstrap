@@ -33,4 +33,10 @@ SourceFile [0..27]
 
 # expected: diagnostics
 
-error[E0017]: expected field name (identifier) or `}` [file=/src/Bad.ck bytes=22..22]
+error[E0017]: expected field name (identifier) or `}`
+ --> /src/Bad.ck:3:14
+  |
+1 | mod Bad
+2 |
+3 | record Foo { 42 }
+  |              ^ E0017

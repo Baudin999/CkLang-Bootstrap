@@ -20,5 +20,14 @@ fn run(d: Dog) -> String { show_all::<Dog>(d) }
 
 # expected: diagnostics
 
-error[E0710]: unsatisfied bound `T is Show`: `Dog` does not satisfy `Show` [file=/src/Pred.ck bytes=254..272]
-  note: bound declared here [file=/src/Pred.ck bytes=212..216]
+error[E0710]: unsatisfied bound `T is Show`: `Dog` does not satisfy `Show`
+  note: bound declared here
+  --> /src/Pred.ck:17:28
+   |
+13 | }
+14 |
+15 | fn show_all<T>(x: T) -> String where T is Show { "ok" }
+   |                                           ^^^^ note
+16 |
+17 | fn run(d: Dog) -> String { show_all::<Dog>(d) }
+   |                            ^^^^^^^^^^^^^^^^^^ E0710

@@ -18,5 +18,18 @@ impl Show<Cat> {
 
 # expected: diagnostics
 
-error[E0709]: `Show` is already implemented for `Cat` [file=/src/Dup.ck bytes=145..149]
-  note: first implementation here [file=/src/Dup.ck bytes=87..91]
+error[E0709]: `Show` is already implemented for `Cat`
+  note: first implementation here
+  --> /src/Dup.ck:13:6
+   |
+ 7 | record Cat { name: String }
+ 8 |
+ 9 | impl Show<Cat> {
+   |      ^^^^ note
+10 |   fn show(c: Cat) -> String { "cat" }
+11 | }
+12 |
+13 | impl Show<Cat> {
+   |      ^^^^ E0709
+14 |   fn show(c: Cat) -> String { "feline" }
+15 | }

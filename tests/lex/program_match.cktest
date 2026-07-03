@@ -83,13 +83,32 @@ fn classify(xs: List<Int>) -> String {
 
 # expected: diagnostics
 
-error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=78..78]
-error[E0048]: expected expression [file=/src/main.ck bytes=78..78]
-error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=78..78]
-error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=93..93]
-error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=105..105]
-error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=121..121]
-error[E0048]: expected expression [file=/src/main.ck bytes=125..125]
-error[E0062]: expected `}` to close match body [file=/src/main.ck bytes=133..133]
-error[E0063]: expected `->` in match arm [file=/src/main.ck bytes=145..145]
-error[E0048]: expected expression [file=/src/main.ck bytes=145..145]
+error[E0063]: expected `->` in match arm
+error[E0048]: expected expression
+error[E0062]: expected `}` to close match body
+error[E0063]: expected `->` in match arm
+error[E0062]: expected `}` to close match body
+error[E0063]: expected `->` in match arm
+error[E0048]: expected expression
+error[E0062]: expected `}` to close match body
+error[E0063]: expected `->` in match arm
+error[E0048]: expected expression
+ --> /src/main.ck:5:17
+  |
+3 | fn classify(xs: List<Int>) -> String {
+4 |   match xs {
+5 |     []          => "empty"
+  |                 ^ E0063
+  |                 ^ E0048
+  |                 ^ E0062
+6 |     [x]         => "single"
+  |     ^ E0063
+  |                 ^ E0062
+7 |     [x, ..rest] => "many"
+  |     ^ E0063
+  |         ^ E0048
+  |                 ^ E0062
+8 |   }
+  |   ^ E0063
+  |   ^ E0048
+9 | }

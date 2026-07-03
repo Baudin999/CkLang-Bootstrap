@@ -64,4 +64,10 @@ SourceFile [0..64]
 
 # expected: diagnostics
 
-error[E0045]: expected `}` to close impl body [file=/src/Bad.ck bytes=64..64]
+error[E0045]: expected `}` to close impl body
+ --> /src/Bad.ck:4:36
+  |
+2 |
+3 | impl Show<Point> {
+4 |   fn show(p: Point) -> String { x }
+  |                                    ^ E0045

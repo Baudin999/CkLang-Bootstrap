@@ -225,7 +225,8 @@ fn lower_effect_mock<'a>(
     if !diagnostics.is_empty() {
         return Err(CompileError::FrontEnd(super::render_all(
             &diagnostics,
-            "effect mock",
+            &crate::load::display_path(&file.path),
+            &file.src,
         )));
     }
     // E4: the interned `.append` / `.clear` method names, so F1 classifies the
@@ -300,7 +301,8 @@ fn lower_mock_seeds<'a>(
     if !diagnostics.is_empty() {
         return Err(CompileError::FrontEnd(super::render_all(
             &diagnostics,
-            "effect mock seed",
+            &crate::load::display_path(&file.path),
+            &file.src,
         )));
     }
     let mut seed_fns = Vec::new();
@@ -395,7 +397,8 @@ fn lower_mock_state<'a>(
     if !diagnostics.is_empty() {
         return Err(CompileError::FrontEnd(super::render_all(
             &diagnostics,
-            "effect mock state",
+            &crate::load::display_path(&file.path),
+            &file.src,
         )));
     }
     let Some(state) = block.state_block() else {

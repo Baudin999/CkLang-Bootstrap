@@ -17,4 +17,12 @@ E0731: 8, 6
 
 # expected: diagnostics
 
-error[E0731]: refutable pattern in `let`: the pattern matches only one of the 2 cases of this `data` union. A `let` binding must be irrefutable — it matches every value of type `Maybe::Some<Cat> or Maybe::None`; use a `match` to handle the cases this pattern can miss [file=/src/LetRefutableMultiVariant.ck bytes=131..146]
+error[E0731]: refutable pattern in `let`: the pattern matches only one of the 2 cases of this `data` union. A `let` binding must be irrefutable — it matches every value of type `Maybe::Some<Cat> or Maybe::None`; use a `match` to handle the cases this pattern can miss
+  --> /src/LetRefutableMultiVariant.ck:8:6
+   |
+ 6 |
+ 7 | fn unwrap(m: Maybe<Cat>) -> Int {
+ 8 |   let Maybe::Some(c) = m;
+   |      ^^^^^^^^^^^^^^^ E0731
+ 9 |   0
+10 | }

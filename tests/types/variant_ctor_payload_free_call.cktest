@@ -17,5 +17,17 @@ E0704: 9, 3
 
 # expected: diagnostics
 
-error[E0704]: expected a function, found `Maybe::None` [file=/src/VariantCtorPayloadFreeCall.ck bytes=93..104]
-  note: bound here [file=/src/VariantCtorPayloadFreeCall.ck bytes=60..64]
+error[E0704]: expected a function, found `Maybe::None`
+  note: bound here
+  --> /src/VariantCtorPayloadFreeCall.ck:9:3
+   |
+ 3 | data Maybe {
+ 4 |   Some(Int),
+ 5 |   None,
+   |   ^^^^ note
+ 6 | }
+ 7 |
+ 8 | fn wrong() -> Maybe {
+ 9 |   Maybe::None(1)
+   |   ^^^^^^^^^^^ E0704
+10 | }

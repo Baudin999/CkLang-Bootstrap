@@ -1,6 +1,36 @@
 # Diagnostics
 
-The diagnostic registry and its rendering. Every error the compiler emits has a **stable code** (`E####`), a one-line message, and a span; codes are part of the public surface and are golden-tested per [../principles.md#quality-rules-non-negotiable](../principles.md#quality-rules-non-negotiable). This doc owns two things: the **code-block scheme** (below, locked) and — as later slices land — the per-code registry. A minimal **secondary-label** form (a primary span plus zero or more "note" spans, e.g. "first declared here") landed in slice N1 for E0304, which must name both a duplicate declaration and the original. Richer rendering — source-line excerpts, caret underlines, "did you mean" suggestions — remains slice-2+ work, scaffolded here but not yet specified (the `ck_diag` crate keeps the same note).
+The diagnostic registry and its rendering. Every error the compiler emits has a **stable code** (`E####`), a one-line message, and a span; codes are part of the public surface and are golden-tested per [../principles.md#quality-rules-non-negotiable](../principles.md#quality-rules-non-negotiable). This doc owns three things: the **code-block scheme** (below, locked), the **rendered format** (below, DIAG1), and the per-code registry. A minimal **secondary-label** form (a primary span plus zero or more "note" spans, e.g. "first declared here") landed in slice N1 for E0304, which must name both a duplicate declaration and the original; DIAG1 renders those labels as `note` marks. "Did you mean" suggestions remain later work.
+
+## The rendered format (DIAG1)
+
+`ck_diag::render_file` turns one file's diagnostics into the plain-text report a human (or an AI reading terminal output) sees, in three stages:
+
+1. **Error bag** — the structured diagnostics, untouched: code, message, file id, byte span. This layer is what every machine consumer reads (`# trap` / `trap.md` reconciliation, `ckc check --traps`, the playground). Nothing parses the rendered text.
+2. **Aggregator** — each span becomes a *mark* on its source line; marks whose context windows (the offending line ± 2 context lines) overlap group into one shared **window**. A pure function, unit-tested on its own.
+3. **Reporter** — each window renders once: the unchanged `error[EXXXX]: message` head lines, an arrow line (`--> path:line:col`, 1-based, column in Unicode scalar values), the excerpt with a line-number gutter, and one caret line per mark, keyed by its code (or `note` for a label) so the reader matches message to mark.
+
+```
+error[E0048]: expected expression
+error[E0062]: expected `}` to close match body
+  --> tests/corpus/calc/Calc.ck:59:23
+   |
+57 |
+58 |     Expr::Add { left, right } -> match combine(left, right) {
+59 |       err: CalcErr -> return err
+   |                       ^ E0048
+   |                       ^ E0062
+60 |       (l, r) -> l + r
+61 |     }
+```
+
+Rules, all golden-tested in `ck_diag`:
+
+- **Path rule**: the path renders relative to the current working directory when the file lies beneath it, otherwise as resolved (one rule, applied by the driver's `display_path`).
+- A **zero-length span** renders a single caret at its column. A **span at EOF** clamps to the last real line, pointing one past its end — never an empty excerpt. A **multi-line span** underlines to the end of its first line and appends `(spans N lines)`.
+- Marks within a file render in **source order**; one blank line separates windows (and rendered files).
+- **Two errors at one position** stack their caret lines — each mark keeps its own line and key.
+- **Styling**: `Style::Plain` is the deterministic, escape-free form every golden and test compares. `Style::Bold` (chosen by the driver only when stderr is a tty and `NO_COLOR` is unset) additionally wraps marked source ranges and caret lines in ANSI SGR bold — the caret is the non-color indicator, so nothing is communicated by color alone.
 
 ## Collection vs. reporting (locked 2026-05-28)
 
@@ -121,6 +151,6 @@ The authoritative per-code list for the **syntax** block (`E0001`–`E0115`) liv
 
 ## Planned (not yet scaffolded)
 
-- **Rendering** beyond the current form — source-line excerpts and caret underlines. (Secondary "note" label spans landed minimally in N1; a richer multi-label layout is the remaining work.)
+- **Rendering** beyond DIAG1 — cross-file secondary labels (a label currently assumes its primary's file), calibrated per-consumer verbosity (the reporting layer above), color beyond bold.
 - **Suggestion mining** — "did you mean", nearest-name lookup, fix-its.
 - **A generated registry check** — a test that every `E####` string in the code base has a row here and a golden fixture, and vice versa. This is the gate that makes the registry a real contract rather than prose; it lands once the analysis-stage codes start accumulating.

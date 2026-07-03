@@ -11,5 +11,10 @@
 
 # expected: diagnostics
 
-error[E0004]: unrecognized escape sequence `\q` [file=/src/main.ck bytes=2..4]
-error[E0009]: file must start with `mod <Name>` header [file=/src/main.ck bytes=0..0]
+error[E0009]: file must start with `mod <Name>` header
+error[E0004]: unrecognized escape sequence `\q`
+ --> /src/main.ck:1:1
+  |
+1 | "a\q b"
+  | ^ E0009
+  |   ^^ E0004
