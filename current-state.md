@@ -193,9 +193,25 @@ runs:
   Gate `tests/corpus/union_copy` (round-trip through a user fn, exit 42
   freestanding). **MA2b (2026-07-03, the parse half): receive slots parse
   FULLY** — `receive<T>(msg) -> Ret? effect …? { … }` (the fn-shaped-slot
-  tail); snake `World.ck`'s trap block ratcheted 38 → 5 lines. Send
-  resolution/typing + receive-body binder typing are the declared follow-up
-  (send needs the manifest `Ty::Actor` surface + a receive-set table).
+  tail); snake `World.ck`'s trap block ratcheted 38 → 5 lines. **MA2c
+  (2026-07-03): send/receive TYPING — row 14b COMPLETE.** The manifest
+  actor-reference type `Ty::Actor` (an annotation naming a declared actor —
+  `w: World`, the mock-as-parameter surface — lifts to `Actor<World>`;
+  identity-only, no inference); the driver-built receive-set table
+  (`ck_types::build_receive_sets`, actor → lifted `receive<T>` message
+  types); `target.send(msg)` types `Unit` ahead of TY5's trait tables iff
+  the message is assignable to some receive-set entry — a miss is **E0736**
+  (`docs/errors/E0736.md`); receive BODIES type-check with seeded binders
+  (`check_receive_body`: the message binder from the declared `receive<T>`,
+  the ambient `sender` resolver-bound + seeded as the opaque `Actor<_>` —
+  fire-and-forget replies type, opaque sends deliberately unchecked). Sends
+  still do NOT lower: `LowerError::SendUnsupported` is the honest spanned
+  stop (`tests/corpus/send_pending` + `send_pending_run.rs` pin it live on
+  `ckc run`) until MA3's `Mailbox.ck`/`Scheduler.ck`. Declared gaps: actor
+  CREATION (`Type::spawn()` does not parse — `spawn` is a keyword the
+  parser rejects after `::`; MA4), `stop()`/`self` unbound (E0301 stays in
+  counter/todo trap.md), actor state/mock field reads off an actor
+  reference fail-soft to `Unknown` (mock typing's slice).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

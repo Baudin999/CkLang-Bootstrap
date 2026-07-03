@@ -33,9 +33,10 @@ use crate::config::{self, EnvConfig};
 use crate::dispatch::build_op_dispatch;
 use crate::user_fns::LoweredUserFn;
 use ck_types::{
-    FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, SignatureTable,
-    TraitMethodTable, build_coherence_table, build_field_types, build_payload_types,
-    build_trait_methods, check_field_rules, check_fn_body, lift_signatures,
+    FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, ReceiveSetTable,
+    SignatureTable, TraitMethodTable, build_coherence_table, build_field_types,
+    build_payload_types, build_receive_sets, build_trait_methods, check_field_rules, check_fn_body,
+    lift_signatures,
 };
 
 mod arena;
@@ -115,6 +116,9 @@ pub(crate) struct Tables {
     pub(crate) trait_methods: TraitMethodTable,
     pub(crate) field_types: FieldTypeTable,
     pub(crate) payload_types: PayloadTypeTable,
+    /// `MA2c`: each actor's declared `receive<T>` message types — the `.send`
+    /// check's substrate (E0736) and the receive-body binder's type source.
+    pub(crate) receive_sets: ReceiveSetTable,
 }
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
@@ -458,9 +462,10 @@ fn resolve_one(
     resolve_module_bodies(tree, src, scope, &linked.modules, effects, interner)
 }
 
-/// Build the five project-global type-check tables, folding the coherence /
-/// trait / field-rule diagnostics into `diags` (the per-fn payload table raises
-/// none of its own). A single-module project, so each builder sees one page.
+/// Build the six project-global type-check tables, folding the coherence /
+/// trait / field-rule diagnostics into `diags` (the payload and receive-set
+/// tables raise none of their own). A single-module project, so each builder
+/// sees one page.
 fn build_tables(
     tree: &SyntaxNode,
     src: &str,
@@ -486,12 +491,14 @@ fn build_tables(
         interner,
     ));
     let payload_types = build_payload_types(std::iter::once(page()), &linked.modules, interner);
+    let receive_sets = build_receive_sets(std::iter::once(page()), &linked.modules, interner);
     Tables {
         signatures,
         coherence,
         trait_methods,
         field_types,
         payload_types,
+        receive_sets,
     }
 }
 
@@ -575,6 +582,7 @@ fn emit_main(
         &tables.trait_methods,
         &tables.field_types,
         &tables.payload_types,
+        &tables.receive_sets,
         src,
         scope,
         interner,

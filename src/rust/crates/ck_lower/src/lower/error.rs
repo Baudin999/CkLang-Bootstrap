@@ -96,6 +96,13 @@ pub enum LowerError {
     /// runtime-endpoint range has no static trip count to price; wide
     /// (String/record) elements await the wide-element slice.
     ForIterable(Span),
+    /// A `target.send(msg)` reaching the pass (`MA2c`). Sends TYPE since `MA2c`
+    /// (the message is checked against the target actor's receive set —
+    /// E0736 on a miss) but have NO lowering: the transport they enqueue onto
+    /// (`Mailbox.ck` + `Scheduler.ck`, 100% CkLang) is MA3's slice. An
+    /// explicit error (the [`Self::LoopUnsupported`] precedent), never a
+    /// silently-dropped statement through an unread `Unsupported` node.
+    SendUnsupported(Span),
 }
 
 impl std::fmt::Display for LowerError {
@@ -174,6 +181,13 @@ impl std::fmt::Display for LowerError {
                  only against a closure with the live stdlib's `Bounds.ck` \
                  (the declared bound is ENFORCED — its exceeded path calls \
                  `Bounds::exceeded`; an unenforced bound would spin)"
+            ),
+            Self::SendUnsupported(span) => write!(
+                f,
+                "the `send` at {span:?} does not lower yet: message delivery is \
+                 MA3's slice (the CkLang `Mailbox.ck` + `Scheduler.ck` floor) — \
+                 the send TYPE-CHECKED (its message is in the target actor's \
+                 receive set), but there is no transport to enqueue it onto"
             ),
             Self::ForIterable(span) => write!(
                 f,

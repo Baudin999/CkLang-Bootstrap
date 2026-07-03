@@ -1,0 +1,49 @@
+# page: /src/SendMiss.ck
+
+mod SendMiss
+
+data CounterMsg {
+  Inc,
+}
+
+data OtherMsg {
+  Ping,
+}
+
+actor Counter {
+  spawn() -> Unit {}
+
+  receive<CounterMsg>(_) {}
+
+  test {}
+}
+
+fn drive(c: Counter) -> Unit {
+  c.send(OtherMsg::Ping)
+}
+
+# trap
+
+E0736: 20, 10
+
+# expected: diagnostics
+
+note: actor `Counter` declared here — none of its `receive<T>` slots accepts this message
+  --> /src/SendMiss.ck:11:7
+   |
+ 9 | }
+10 |
+11 | actor Counter {
+   |       ^^^^^^^ note
+12 |   spawn() -> Unit {}
+13 |
+
+error[E0736]: actor `Counter` declares no `receive` accepting `OtherMsg::Ping`
+  note: actor `Counter` declared here — none of its `receive<T>` slots accepts this message
+  --> /src/SendMiss.ck:20:10
+   |
+18 |
+19 | fn drive(c: Counter) -> Unit {
+20 |   c.send(OtherMsg::Ping)
+   |          ^^^^^^^^^^^^^^ E0736
+21 | }

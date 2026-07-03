@@ -44,6 +44,7 @@ use crate::lift::GenericParam;
 use crate::method_call::ResolvedMethod;
 use crate::payload::PayloadTypeTable;
 use crate::predicate::Predicate;
+use crate::receive_set::ReceiveSetTable;
 use crate::signature::{FnSignature, SignatureTable};
 use crate::trait_methods::TraitMethodTable;
 use crate::{Ty, assignable};
@@ -159,6 +160,7 @@ pub fn check_fn_body(
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -176,6 +178,7 @@ pub fn check_fn_body(
         trait_methods,
         field_types,
         payload_types,
+        receive_sets,
         scope,
         &signature.type_params,
         &signature.predicates,
@@ -237,6 +240,7 @@ pub fn check_slot_body(
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -252,6 +256,7 @@ pub fn check_slot_body(
         trait_methods,
         field_types,
         payload_types,
+        receive_sets,
         scope,
         &[],
         &[],
@@ -275,7 +280,7 @@ pub(crate) struct Walker<'a> {
     /// diagnosed (no body block at all); the turbofish reader degrades to "no
     /// turbofish" silently in that case.
     pub(crate) body_cst: Option<&'a SyntaxNode>,
-    resolved: &'a ResolvedBody,
+    pub(crate) resolved: &'a ResolvedBody,
     signatures: &'a SignatureTable,
     /// The project-global coherence table (`TY4a`). The `TY4b` `T is Trait`
     /// predicate leaf is one [`ProjectCoherenceTable::implements`] probe of it.
@@ -292,6 +297,10 @@ pub(crate) struct Walker<'a> {
     /// variant pattern reads it via [`crate::match_check`] to type its
     /// payload binders (`Maybe::Some(s)` ⇒ `s: Int`).
     pub(crate) payload_types: &'a PayloadTypeTable,
+    /// The project-global receive-set table (`MA2c`); the `.send` arm of the
+    /// method-call walk reads it via [`crate::actor_send`] to check a
+    /// message's type against the target actor's declared `receive<T>` set.
+    pub(crate) receive_sets: &'a ReceiveSetTable,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
     pub(crate) scope: &'a ck_hir::ModuleScope,
@@ -339,6 +348,7 @@ impl<'a> Walker<'a> {
         trait_methods: &'a TraitMethodTable,
         field_types: &'a FieldTypeTable,
         payload_types: &'a PayloadTypeTable,
+        receive_sets: &'a ReceiveSetTable,
         scope: &'a ck_hir::ModuleScope,
         caller_generics: &'a [GenericParam],
         caller_predicates: &'a [Predicate],
@@ -358,6 +368,7 @@ impl<'a> Walker<'a> {
             trait_methods,
             field_types,
             payload_types,
+            receive_sets,
             scope,
             caller_generics,
             caller_predicates,

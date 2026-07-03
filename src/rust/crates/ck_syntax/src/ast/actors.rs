@@ -211,9 +211,26 @@ impl<'a> ReceiveSlot<'a> {
             .find(|n| n.kind != SyntaxKind::GenericArgs && n.kind != SyntaxKind::Block)
     }
 
+    /// The `<T>` message-type argument list (a [`SyntaxKind::GenericArgs`]
+    /// node). The type checker lifts its one `TypeExpr` into the slot's
+    /// message type — the entry this actor contributes to the send-check
+    /// receive set (slice `MA2c`). `None` for a malformed slot the parser
+    /// already diagnosed.
+    #[must_use]
+    pub fn generic_args(&self) -> Option<&'a SyntaxNode> {
+        child_nodes(self.0).find(|n| n.kind == SyntaxKind::GenericArgs)
+    }
+
     /// The receive body block.
     #[must_use]
     pub fn body(&self) -> Option<&'a SyntaxNode> {
         child_nodes(self.0).find(|n| n.kind == SyntaxKind::Block)
+    }
+
+    /// The underlying CST node — the resolver reaches the `receive` keyword
+    /// span through it (the source anchor for the ambient `sender` binder).
+    #[must_use]
+    pub const fn node(self) -> &'a SyntaxNode {
+        self.0
     }
 }

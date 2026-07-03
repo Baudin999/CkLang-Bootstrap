@@ -16,6 +16,8 @@ collection surface the parser doesn't cover yet — `data` payload variants used
 expressions (`E0052`/`E0055`), statement-position `match` in slot bodies
 (`E0036`), and the cross-module refs those failed parses leave dangling
 (`E0301`), plus a couple that reach a symbol private to its module (`E0302`).
+The ambient `sender` binds inside `receive` bodies since MA2c, so its E0301s
+retired; `stop()` (line 47) is still unbound.
 
 ### Todo.ck
 
@@ -32,12 +34,9 @@ E0036: 73, 19
 E0052: 113, 19
 E0055: 113, 19
 E0048: 113, 19
-E0301: 31, 18
 E0302: 31, 36
-E0301: 42, 18
 E0302: 42, 36
 E0301: 42, 79
-E0301: 46, 9
 E0301: 47, 9
 ```
 

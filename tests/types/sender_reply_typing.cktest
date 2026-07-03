@@ -1,0 +1,51 @@
+# page: /src/SenderReply.ck
+
+mod SenderReply
+
+fn label(s: String) -> String {
+  s
+}
+
+data Ask {
+  Total,
+}
+
+actor Counter {
+  state { count: Int = 0 }
+
+  spawn() -> Unit {}
+
+  receive<Ask>(_) {
+    sender.send(count);
+    label(sender);
+  }
+
+  test {}
+}
+
+# trap
+
+E0702: 18, 11
+
+# expected: diagnostics
+
+note: parameter declared here
+ --> /src/SenderReply.ck:3:4
+  |
+1 | mod SenderReply
+2 |
+3 | fn label(s: String) -> String {
+  |    ^^^^^ note
+4 |   s
+5 | }
+
+error[E0702]: argument has type `Actor<_>`, parameter declared with type `String`
+  note: parameter declared here
+  --> /src/SenderReply.ck:18:11
+   |
+16 |   receive<Ask>(_) {
+17 |     sender.send(count);
+18 |     label(sender);
+   |           ^^^^^^ E0702
+19 |   }
+20 |

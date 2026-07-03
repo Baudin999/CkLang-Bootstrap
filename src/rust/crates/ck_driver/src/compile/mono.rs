@@ -217,6 +217,7 @@ fn contains_var(ty: &Ty) -> bool {
         | Ty::Nothing
         | Ty::Unit
         | Ty::Existential(_)
+        | Ty::Actor(_)
         | Ty::Unknown => false,
     }
 }

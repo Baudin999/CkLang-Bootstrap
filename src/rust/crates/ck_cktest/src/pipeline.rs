@@ -19,7 +19,7 @@ use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
 use ck_types::{
     ParsedModule, build_coherence_table, build_field_types, build_payload_types,
-    build_trait_methods, check_field_rules, lift_signatures, type_check_module,
+    build_receive_sets, build_trait_methods, check_field_rules, lift_signatures, type_check_module,
 };
 
 use crate::CkTest;
@@ -135,18 +135,7 @@ fn typecheck_pages(
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let signatures = lift_signatures(
-        parsed.iter().map(|(idx, tree)| {
-            let module = linked.file_modules[*idx];
-            ParsedModule {
-                tree,
-                src: &test.pages[*idx].source,
-                module,
-            }
-        }),
-        &linked.modules,
-        interner,
-    );
+    let signatures = lift_signature_cache(test, parsed, linked, interner);
     // TY4a builds the project-global coherence table (front-loaded like the
     // signature lift); E0709 fires here on a duplicate impl. TY4b then consults
     // the table at each generic call site to decide `T is Trait` predicates.
@@ -182,6 +171,7 @@ fn typecheck_pages(
     diags.extend_from_slice(&trait_method_diags);
     let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
     let payload_types = build_payload_cache(test, parsed, linked, interner);
+    let receive_sets = build_receive_cache(test, parsed, linked, interner);
     for (idx, resolved, module) in resolved_per_page {
         let Some(scope) = linked.modules.scope(*module) else {
             continue;
@@ -201,6 +191,7 @@ fn typecheck_pages(
             &trait_methods,
             &field_types,
             &payload_types,
+            &receive_sets,
             interner,
         );
         diags.extend_from_slice(&typecheck.diagnostics);
@@ -251,6 +242,41 @@ fn build_payload_cache(
         module: linked.file_modules[*idx],
     });
     build_payload_types(pages, &linked.modules, interner)
+}
+
+/// TY2: the project-wide signature lift (front-loaded so forward references
+/// inside one module resolve to a known `Fn`-shape type). A pure cache build
+/// like [`build_payload_cache`]: no diagnostics of its own.
+fn lift_signature_cache(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    linked: &ck_resolve::LinkedProject,
+    interner: &mut Interner,
+) -> ck_types::SignatureTable {
+    let pages = parsed.iter().map(|(idx, tree)| ParsedModule {
+        tree,
+        src: &test.pages[*idx].source,
+        module: linked.file_modules[*idx],
+    });
+    lift_signatures(pages, &linked.modules, interner)
+}
+
+/// `MA2c`: build the project-global receive-set table — each actor's declared
+/// `receive<T>` message types, the `.send` check's substrate (E0736) and the
+/// receive-body binder's type source. A pure cache build like
+/// [`build_payload_cache`]: no diagnostics of its own.
+fn build_receive_cache(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    linked: &ck_resolve::LinkedProject,
+    interner: &mut Interner,
+) -> ck_types::ReceiveSetTable {
+    let pages = parsed.iter().map(|(idx, tree)| ParsedModule {
+        tree,
+        src: &test.pages[*idx].source,
+        module: linked.file_modules[*idx],
+    });
+    build_receive_sets(pages, &linked.modules, interner)
 }
 
 /// A `.ckh` page is a module's public header; every other page (`.ck`) is its

@@ -52,7 +52,8 @@ use ck_resolve::{
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     ParsedModule, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
-    build_trait_methods, check_field_rules, check_fn_body, check_slot_body, lift_signatures,
+    build_receive_sets, build_trait_methods, check_field_rules, check_fn_body, check_receive_body,
+    check_slot_body, lift_signatures, receive_message_ty,
 };
 
 use super::{CompileError, Tables};
@@ -139,7 +140,7 @@ fn closure_type_pages<'a>(
         .collect()
 }
 
-/// Build the five project-global type-check tables over *every* closure page,
+/// Build the six project-global type-check tables over *every* closure page,
 /// folding the coherence / trait / field-rule diagnostics into `diags`. The
 /// closure form of [`super::build_tables`]: same cascade, an N-page iterator
 /// instead of one. Each builder is re-fed a fresh page iterator (the pages are
@@ -169,12 +170,14 @@ fn build_closure_tables(
         interner,
     ));
     let payload_types = build_payload_types(page_iter(), project, interner);
+    let receive_sets = build_receive_sets(page_iter(), project, interner);
     Tables {
         signatures,
         coherence,
         trait_methods,
         field_types,
         payload_types,
+        receive_sets,
     }
 }
 
@@ -211,6 +214,7 @@ fn check_app_fn_bodies(
         for node in child_nodes(&f.tree) {
             if let Some(DeclHead::Actor(actor)) = DeclHead::from_node(node) {
                 check_spawn_slot_bodies(actor, &f.src, scope, &resolved, tables, interner, diags);
+                check_receive_slot_bodies(actor, &f.src, scope, &resolved, tables, interner, diags);
                 continue;
             }
             let Some(fn_decl) = fn_to_check(node, surface) else {
@@ -254,6 +258,52 @@ fn check_spawn_slot_bodies(
             &tables.trait_methods,
             &tables.field_types,
             &tables.payload_types,
+            &tables.receive_sets,
+            src,
+            scope,
+            interner,
+            diags,
+        );
+    }
+}
+
+/// Type-check each `receive<T>` slot body of an app-owned actor (`MA2c` — the
+/// seeded-binder checker entry). A receive body is keyed by its block node's
+/// span through `slot_bodies`, like a `spawn` slot's; unlike a `spawn` slot it
+/// checks through [`check_receive_body`], which seeds the message binder from
+/// the slot's declared `receive<T>` argument and the ambient `sender` as the
+/// opaque `Actor<_>` before the walk. Sends inside the body check against the
+/// project-global receive-set table exactly as sends anywhere else do.
+fn check_receive_slot_bodies(
+    actor: ActorDecl<'_>,
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    resolved: &ck_resolve::ResolvedModule,
+    tables: &Tables,
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for slot in actor.receive_slots() {
+        let Some(body_node) = slot.body() else {
+            continue;
+        };
+        let Some(resolved_body) = resolved.slot_bodies.get(&body_node.span) else {
+            continue;
+        };
+        let (message_ty, _) = receive_message_ty(slot, src, scope, interner);
+        let hir = lower_body(body_node, resolved_body, src, interner);
+        check_receive_body(
+            &hir,
+            Some(body_node),
+            slot.pattern(),
+            message_ty,
+            resolved_body,
+            &tables.signatures,
+            &tables.coherence,
+            &tables.trait_methods,
+            &tables.field_types,
+            &tables.payload_types,
+            &tables.receive_sets,
             src,
             scope,
             interner,
@@ -298,6 +348,7 @@ pub(crate) fn fn_body_types(
         &tables.trait_methods,
         &tables.field_types,
         &tables.payload_types,
+        &tables.receive_sets,
         src,
         scope,
         interner,
@@ -329,6 +380,7 @@ pub(crate) fn slot_body_types(
         &tables.trait_methods,
         &tables.field_types,
         &tables.payload_types,
+        &tables.receive_sets,
         src,
         scope,
         interner,
@@ -393,6 +445,7 @@ fn check_one_body(
         &tables.trait_methods,
         &tables.field_types,
         &tables.payload_types,
+        &tables.receive_sets,
         src,
         scope,
         interner,

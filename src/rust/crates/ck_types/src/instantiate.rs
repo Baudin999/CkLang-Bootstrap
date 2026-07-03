@@ -191,13 +191,15 @@ where
         }
         // Leaf types are unchanged. `Ty::Value` is a leaf too: its declared
         // type is a concrete scalar (no `Var` to substitute), and its literal
-        // value never participates in type-variable instantiation.
+        // value never participates in type-variable instantiation. An actor
+        // reference is a leaf as well: actors take no type arguments (MA2c).
         Ty::Primitive(_)
         | Ty::String
         | Ty::EmptyString
         | Ty::Nothing
         | Ty::Unit
         | Ty::Existential(_)
+        | Ty::Actor(_)
         | Ty::Unknown
         | Ty::Value { .. } => ty.clone(),
     }

@@ -52,6 +52,16 @@ pub(crate) fn synth_method_call(
     args: &[ExprId],
 ) -> Ty {
     let recv_ty = cx.synth(receiver);
+    // MA2c: `target.send(msg)` on an actor reference is the actor model's one
+    // built-in call site, not trait sugar — divert before the trait tables
+    // are consulted. Any *other* method on an actor reference falls through
+    // to the ordinary resolution (and honestly E0728s: no trait is
+    // implemented for an actor reference).
+    if let Ty::Actor(target) = &recv_ty
+        && cx.interner.resolve(method) == crate::actor_send::SEND_METHOD
+    {
+        return crate::actor_send::synth_actor_send(cx, *target, method_span, args);
+    }
     let resolution = resolve_method_call(
         &recv_ty,
         method,

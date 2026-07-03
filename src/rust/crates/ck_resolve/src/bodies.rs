@@ -540,6 +540,23 @@ impl<'a> BodyResolver<'a> {
         }
     }
 
+    /// Bind a **compiler-introduced** name (no source token) into the current
+    /// frame — the ambient `sender` every `receive` body carries
+    /// (`docs/actors.md` · "Inside any receive"). The binder inherits `span`
+    /// (the enclosing slot's keyword) per the projection invariant: a
+    /// synthesized binding still blames a source location. No E0305 check:
+    /// the ambient binding is pushed first into a fresh frame, so it can
+    /// never collide; a *user* binder of the same name in the same frame
+    /// collides against it through the ordinary [`Self::bind`] path.
+    pub(crate) fn bind_synthetic(&mut self, name: &str, span: Span) {
+        let sym = self.interner.intern(name);
+        let id = LocalId(u32::try_from(self.locals.len()).expect("ck_resolve: LocalId overflow"));
+        self.locals.push(LocalData { name: sym, span });
+        if let Some(frame) = self.frames.last_mut() {
+            frame.insert(sym, id);
+        }
+    }
+
     /// Bind `name` into the current frame, allocating a fresh `LocalId`. A name
     /// already bound *in the same frame* is a redefinition → **E0305**; the
     /// first binding is kept so later references still resolve.

@@ -1,0 +1,26 @@
+# page: /src/SendWellTyped.ck
+
+mod SendWellTyped
+
+data CounterMsg {
+  Inc,
+  Report,
+}
+
+actor Counter {
+  state { count: Int = 0 }
+
+  spawn() -> Unit {}
+
+  receive<CounterMsg>(_) {}
+
+  test {}
+}
+
+fn drive(c: Counter) -> Unit {
+  c.send(CounterMsg::Inc)
+}
+
+# expected: diagnostics
+
+(none)

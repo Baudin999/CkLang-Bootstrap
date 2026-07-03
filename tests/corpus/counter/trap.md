@@ -18,10 +18,12 @@ surface the parser doesn't cover yet:
 - a `CounterMsg::Inc` variant path used as an expression trips `E0052`
   ("expected identifier after `::`") / `E0055` / `E0048` at lines 113 and 167.
 
-Everything those broken parses leave dangling — `count`, `sender`, `Counter`,
+Everything those broken parses leave dangling — `count`, `Counter`,
 `CounterMsg`, `Log`, `Show`, `MetaStream` — then resolves to nothing (`E0301`).
-Closure resolution has landed (so closure-reachable names resolve); the rest
-ratchets away as the actor-messaging parser lands.
+Closure resolution has landed (so closure-reachable names resolve), and the
+ambient `sender` binds inside `receive` bodies since MA2c (its E0301 retired);
+`stop()` is still unbound (its slice has not landed), so line 61/122 stay. The
+rest ratchets away as the actor-messaging parser lands.
 
 ### Main.ck
 
@@ -38,7 +40,6 @@ E0048: 113, 22
 E0052: 167, 20
 E0055: 167, 20
 E0048: 167, 20
-E0301: 60, 9
 E0301: 61, 9
 E0301: 113, 13
 E0301: 121, 28

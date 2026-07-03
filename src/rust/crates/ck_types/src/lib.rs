@@ -23,8 +23,7 @@
 //! TY1 emits **no diagnostic**: assignability is a pure judgment the checker
 //! consults; the first fired `E07xx` (an argument-type mismatch) lands with TY2.
 
-use ck_hir::{Interner, Symbol, TypeId};
-use std::fmt;
+use ck_hir::{ActorId, Symbol, TypeId};
 
 mod lift;
 pub use lift::{GenericParam, GenericParamMap, lift_required_type_ref, lift_type_ref};
@@ -32,6 +31,7 @@ pub use lift::{GenericParam, GenericParamMap, lift_required_type_ref, lift_type_
 mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
+mod actor_send;
 mod check;
 mod check_block;
 mod check_lit;
@@ -55,6 +55,11 @@ mod panic_raise;
 mod payload;
 mod predicate;
 mod predicate_check;
+mod receive_body;
+pub use receive_body::check_receive_body;
+mod receive_set;
+mod render;
+pub use render::{TyDisplay, display};
 mod trait_methods;
 mod turbofish;
 pub use turbofish::read_call_turbofish_type;
@@ -67,6 +72,7 @@ pub use method_call::ResolvedMethod;
 pub use panic_raise::is_raise_op;
 pub use payload::{PayloadTypeTable, build_payload_types};
 pub use predicate::{Predicate, PredicateBound, lift_where_predicates};
+pub use receive_set::{ReceiveEntry, ReceiveSetTable, build_receive_sets, receive_message_ty};
 pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
 
 mod driver;
@@ -143,6 +149,28 @@ pub enum ExistentialKind {
     Error,
 }
 
+/// The target of a [`Ty::Actor`] reference — which actor's receive set a
+/// `send` through this reference is checked against (`MA2c`).
+///
+/// Manifest-only, like everything in this checker: a
+/// [`Declared`](ActorTarget::Declared) target comes from a type annotation
+/// naming an actor (`w: World` — the mock-as-parameter surface counter/snake
+/// write), and the [`Opaque`](ActorTarget::Opaque) target is the ambient
+/// `sender` inside a `receive` body ("the actor that sent the current message,
+/// as an opaque `Actor<_>` suitable for fire-and-forget replies" —
+/// `docs/actors.md` · "Inside any receive"). Nothing is ever inferred; there
+/// is no subtyping between the two (an `Actor<_>` is not an `Actor<T>`).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum ActorTarget {
+    /// `Actor<Counter>` — a reference to the declared actor; `send` checks the
+    /// message against that actor's receive set (E0736 on a miss).
+    Declared(ActorId),
+    /// `Actor<_>` — the ambient `sender`. Which actor it names is a runtime
+    /// fact, so a send through it is fire-and-forget: unchecked by design
+    /// ("for typed reply, embed the reply channel in the message").
+    Opaque,
+}
+
 /// A type, as the checker reasons about it.
 ///
 /// `Ty` derives a total order (`PartialOrd`/`Ord`). That order is a **canonical
@@ -213,6 +241,17 @@ pub enum Ty {
     /// hand to verify the `composes Error` relation — never as a general
     /// `assignable` rule (`docs/impl/type-system/TY8-or-surface-and-panic-payloads.md`).
     Existential(ExistentialKind),
+    /// An **actor reference** — the `Actor<T>` of `docs/actors.md` ("value-like
+    /// reference; the thing `send()` is called on"), `MA2c`'s manifest value
+    /// type. Sourced only from manifest annotation sites (a parameter / `let`
+    /// / return annotation naming a declared actor) and from the ambient
+    /// `sender` binder inside a `receive` body (the opaque `Actor<_>`).
+    /// Identity-only under [`assignable`] (case 1): no subtyping, no width,
+    /// and the opaque reference is not interchangeable with a declared one.
+    /// The actor's field surface (mock `state` reads like `c.count`) is not
+    /// typed yet — a field access on an actor reference fail-softs to
+    /// [`Unknown`](Ty::Unknown), the declared mock-typing residue.
+    Actor(ActorTarget),
     /// The checker-internal **fail-soft sentinel** — a type the upstream
     /// resolver could not pin down (an unresolved reference, an unsupported
     /// type-position shape, an `Unsupported` HIR placeholder, …). It is not a
@@ -350,94 +389,10 @@ pub fn assignable(from: &Ty, to: &Ty) -> bool {
     false
 }
 
-/// Render `ty` as the user-facing string the diagnostic templates name it by
-/// (the "named in display form" phrase in the TY2 spec). The interner resolves
-/// nominal [`TypeId`]s back to their declared text; primitives use their
-/// keyword spelling, unions render as `A or B`, function types as
-/// `Fn(A) -> B`, the bottom / one-value / fail-soft sentinels as `Nothing` /
-/// `Unit` / `_`.
-///
-/// `Display` is on the wrapper rather than directly on [`Ty`] because nominal
-/// rendering needs the interner; carrying it through the wrapper keeps `Ty`'s
-/// own surface free of the dependency. Idiom: `format!("{}", display(&ty, &i))`.
-#[must_use]
-pub fn display<'a>(ty: &'a Ty, interner: &'a Interner) -> TyDisplay<'a> {
-    TyDisplay { ty, interner }
-}
-
-/// The [`Display`](fmt::Display) carrier for a [`Ty`], paired with the interner
-/// that resolves its nominal handles back to source text. Construct one via
-/// [`display`].
-#[derive(Clone, Copy)]
-pub struct TyDisplay<'a> {
-    ty: &'a Ty,
-    interner: &'a Interner,
-}
-
-impl fmt::Display for TyDisplay<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_ty(self.ty, self.interner, f)
-    }
-}
-
-fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    match ty {
-        Ty::Primitive(p) => f.write_str(check_util::primitive_name(*p)),
-        Ty::String => f.write_str("String"),
-        Ty::EmptyString => f.write_str("EmptyString"),
-        Ty::Nominal { id, args } => {
-            f.write_str(interner.resolve(interner.type_data(*id).name))?;
-            if !args.is_empty() {
-                f.write_str("<")?;
-                for (i, arg) in args.iter().enumerate() {
-                    if i > 0 {
-                        f.write_str(", ")?;
-                    }
-                    write_ty(arg, interner, f)?;
-                }
-                f.write_str(">")?;
-            }
-            Ok(())
-        }
-        // Union members are normalized into a canonical order, so the rendered
-        // form is the same for every spelling of one union.
-        Ty::Union(members) => {
-            for (i, m) in members.iter().enumerate() {
-                if i > 0 {
-                    f.write_str(" or ")?;
-                }
-                write_ty(m, interner, f)?;
-            }
-            Ok(())
-        }
-        Ty::Var(v) => write!(f, "?{}", v.0),
-        // A value argument renders as its literal (`List<Int, 12>` shows `12`).
-        Ty::Value {
-            value: ConstValue::Int(n),
-            ..
-        } => write!(f, "{n}"),
-        Ty::Fn { params, ret } => {
-            f.write_str("Fn(")?;
-            for (i, p) in params.iter().enumerate() {
-                if i > 0 {
-                    f.write_str(", ")?;
-                }
-                write_ty(p, interner, f)?;
-            }
-            f.write_str(") -> ")?;
-            write_ty(ret, interner, f)
-        }
-        Ty::Nothing => f.write_str("Nothing"),
-        Ty::Unit => f.write_str("Unit"),
-        // The only existential renders by its source name (`trap(e: _)`).
-        Ty::Existential(ExistentialKind::Error) => f.write_str("Error"),
-        Ty::Unknown => f.write_str("_"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ck_hir::Interner;
 
     // ---- construction helpers ------------------------------------------------
 
@@ -566,6 +521,25 @@ mod tests {
         // member of a union it belongs to (case 2).
         assert!(assignable(&Ty::Nothing, &err));
         assert!(assignable(&err, &Ty::union([err.clone(), cat()])));
+    }
+
+    #[test]
+    fn actor_references_are_identity_only() {
+        // MA2c: an actor reference is manifest and identity-only — no width,
+        // no subtyping. Two declared actors' references are distinct types,
+        // the opaque `sender` (`Actor<_>`) is not interchangeable with a
+        // declared reference in either direction, and `Nothing` still flows
+        // in (case 3 — the send_pending bootstrap channel).
+        let counter = Ty::Actor(ActorTarget::Declared(ActorId(0)));
+        let world = Ty::Actor(ActorTarget::Declared(ActorId(1)));
+        let opaque = Ty::Actor(ActorTarget::Opaque);
+        assert!(assignable(&counter, &counter));
+        assert!(assignable(&opaque, &opaque));
+        assert!(!assignable(&counter, &world));
+        assert!(!assignable(&opaque, &counter));
+        assert!(!assignable(&counter, &opaque));
+        assert!(!assignable(&cat(), &counter));
+        assert!(assignable(&Ty::Nothing, &counter));
     }
 
     #[test]
@@ -778,6 +752,34 @@ mod tests {
                 ),
             ),
             "Fn(Int) -> Bool",
+        );
+    }
+
+    #[test]
+    fn actor_reference_renders_in_the_documented_actor_form() {
+        // MA2c: an actor reference renders as `Actor<T>` (docs/actors.md ·
+        // "Actor IDs and references"); the ambient `sender` is the opaque
+        // `Actor<_>`.
+        let mut i = Interner::new();
+        let counter_name = i.intern("Counter");
+        let counter_id = i.alloc_actor(ck_hir::ActorData {
+            name: counter_name,
+            span: ck_span::Span::new(
+                ck_span::FileId(0),
+                ck_span::BytePos(10),
+                ck_span::BytePos(17),
+            ),
+        });
+        assert_eq!(
+            format!(
+                "{}",
+                display(&Ty::Actor(ActorTarget::Declared(counter_id)), &i)
+            ),
+            "Actor<Counter>"
+        );
+        assert_eq!(
+            format!("{}", display(&Ty::Actor(ActorTarget::Opaque), &i)),
+            "Actor<_>"
         );
     }
 

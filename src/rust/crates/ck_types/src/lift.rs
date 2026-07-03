@@ -151,11 +151,37 @@ fn lift_type_expr(
         };
     }
 
+    lift_scope_head(head, generic_args, src, scope, interner, generics)
+}
+
+/// Lift a type-position head that names a module-scope item: a declared
+/// **actor** lifts to the manifest actor-reference type, a declared type to
+/// its nominal (with a `data` head expanding to its variant union). Split out
+/// of [`lift_type_expr`] so that dispatcher stays under the R4 function cap.
+fn lift_scope_head(
+    head: &str,
+    generic_args: Option<&SyntaxNode>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    generics: GenericParamMap<'_>,
+) -> Ty {
     // Nominal lookup: the head names a top-level type in the current module.
     let sym = interner.intern(head);
     let Some(entry) = scope.lookup(sym) else {
         return Ty::Unknown;
     };
+    // MA2c: an annotation naming a declared **actor** (`w: World` — the
+    // mock-as-parameter surface) lifts to the manifest actor-reference type,
+    // the `Actor<T>` docs/actors.md calls "the thing send() is called on".
+    // An actor takes no type arguments; a malformed `World<T>` fail-softs.
+    if let ItemRef::Actor(actor_id) = entry.item {
+        return if generic_args.is_some() {
+            Ty::Unknown
+        } else {
+            Ty::Actor(crate::ActorTarget::Declared(actor_id))
+        };
+    }
     let ItemRef::Type(type_id) = entry.item else {
         return Ty::Unknown;
     };

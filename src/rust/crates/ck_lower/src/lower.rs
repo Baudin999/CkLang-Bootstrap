@@ -199,9 +199,9 @@ impl Lowering<'_> {
             hir::ExprKind::MethodCall {
                 receiver,
                 method,
+                method_span,
                 args,
-                ..
-            } => self.lower_method_call(*receiver, *method, args)?,
+            } => self.lower_method_call(*receiver, *method, *method_span, args)?,
             // The scalar `match` → decision tree (LC2): the desugaring owns
             // its own blocks and returns the merge-param reference directly.
             hir::ExprKind::Match { scrutinee, arms } => {
@@ -394,13 +394,23 @@ impl Lowering<'_> {
     }
 
     /// Lower method-call sugar (E4): classify the method name into a
-    /// [`ListMethod`]; an unrecognized method is out of frame.
+    /// [`ListMethod`]; a `send` is the `MA2c` honest error (it type-checked,
+    /// but message delivery is MA3's slice — an explicit spanned
+    /// [`LowerError::SendUnsupported`], never a silently-dropped statement);
+    /// any other unrecognized method stays out of frame. `send` is recognized
+    /// by its source spelling at the method-name span — source-faithful, so
+    /// no driver has to thread an interned symbol for a method that never
+    /// lowers.
     fn lower_method_call(
         &mut self,
         receiver: HirExprId,
         method: Symbol,
+        method_span: Span,
         args: &[HirExprId],
     ) -> Result<ExprKind, LowerError> {
+        if self.span_text(method_span) == "send" {
+            return Err(LowerError::SendUnsupported(method_span));
+        }
         match self.classify_method(method) {
             Some(list_method) => Ok(ExprKind::ListMutate {
                 receiver: self.lower_expr(receiver)?,
@@ -409,6 +419,15 @@ impl Lowering<'_> {
             }),
             None => Ok(ExprKind::Unsupported),
         }
+    }
+
+    /// The source text under `span` — the method-name reader for
+    /// [`Self::lower_method_call`]. Out-of-range spans (a synthesized node)
+    /// read as empty.
+    fn span_text(&self, span: Span) -> &str {
+        self.src
+            .get(span.start.to_usize()..span.end.to_usize())
+            .unwrap_or("")
     }
 
     /// Classify a method-call name into a [`ListMethod`], or `None` if it is

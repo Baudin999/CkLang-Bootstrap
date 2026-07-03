@@ -27,6 +27,7 @@ use crate::field_access::{field_type_of_id, record_field_id};
 use crate::fields::FieldTypeTable;
 use crate::lift::lift_type_ref;
 use crate::payload::PayloadTypeTable;
+use crate::receive_set::ReceiveSetTable;
 use crate::signature::SignatureTable;
 use crate::trait_methods::TraitMethodTable;
 use crate::{ModuleTypecheck, Ty, assignable};
@@ -47,6 +48,7 @@ pub fn check_field_defaults(
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -62,6 +64,7 @@ pub fn check_field_defaults(
                 trait_methods,
                 field_types,
                 payload_types,
+                receive_sets,
                 interner,
                 out,
             ),
@@ -75,6 +78,7 @@ pub fn check_field_defaults(
                 trait_methods,
                 field_types,
                 payload_types,
+                receive_sets,
                 interner,
                 out,
             ),
@@ -96,6 +100,7 @@ fn check_record_defaults(
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -137,6 +142,7 @@ fn check_record_defaults(
             trait_methods,
             field_types,
             payload_types,
+            receive_sets,
             interner,
             out,
         );
@@ -159,6 +165,7 @@ fn check_state_defaults(
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -183,6 +190,7 @@ fn check_state_defaults(
             trait_methods,
             field_types,
             payload_types,
+            receive_sets,
             interner,
             out,
         );
@@ -205,6 +213,7 @@ fn type_one_default(
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -230,6 +239,7 @@ fn type_one_default(
         trait_methods,
         field_types,
         payload_types,
+        receive_sets,
         scope,
         &[],
         &[],

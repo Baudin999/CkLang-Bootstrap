@@ -261,6 +261,12 @@ const RUNTIME_TESTED: &[&str] = &[
     // `freestanding_actor_events_run.rs` gates the same run's meta substrate —
     // the `Meta.ck` 5-event stream, shape-diffed against the libc actor's.
     "freestanding_actor",
+    // `send_pending_run::send_pending_app_reports_the_honest_send_lowering_error`
+    // — the `MA2c` gate: the app's send TYPE-CHECKS (message ∈ the target's
+    // receive set) and its one observable behavior TODAY is the honest
+    // compile-time stop (`LowerError::SendUnsupported` — MA3 owns the
+    // transport). When MA3 lands, this flips into the real enqueue gate.
+    "send_pending",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

@@ -349,6 +349,18 @@ Actor::byId::<T>(id)   // lookup; returns Option<Actor<T>>; None if dead or wron
 
 The type parameter is required at the lookup site so the compiler can check what messages the result accepts.
 
+> **Bootstrap status (MA2c, 2026-07-03).** Send/receive *typing* is live: the
+> compiler checks every `target.send(msg)` against the target actor's declared
+> `receive<T>` set (a miss is **E0736**), and inside a `receive` body the
+> message binder carries the declared `T` while `sender` is the opaque
+> `Actor<_>`. In today's bootstrap the actor-reference type is written by
+> naming the actor directly in a type annotation (`w: World` — the same
+> mock-as-parameter surface the tests use); the explicit `Actor<T>` spelling
+> and `ActorId<T>`/`Actor::byId` are not lifted yet, and `Type::spawn(args)`
+> (actor creation) lands with the multi-actor slice (MA4). Sends do not *run*
+> yet — the transport (`Mailbox`) is MA3's slice, and a send reaching code
+> generation is an honest "does not lower yet" compile error until then.
+
 Inside an actor's slots, the following are in scope without qualification:
 
 - **`self`** — current actor.

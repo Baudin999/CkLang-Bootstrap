@@ -4,23 +4,26 @@
 //! the project-global cache. Diagnostics flow back into the harness so the
 //! `# expected: diagnostics` section sees the new E07xx codes.
 //!
-//! N6 already locked the body-iteration order: `ck_resolve::resolve_module_bodies`
-//! walks `child_nodes(root)` and pushes one body per `Fn` / `Test::inner_fn` /
-//! `Const` declaration (in that source order), plus extra bodies for actors and
-//! effect-test-blocks. TY2 walks in the same order and only type-checks the
-//! `Fn`-shaped entries — the four gating fixtures cover that surface entirely,
-//! and the spec's "what's open" list defers consts / actors / op signatures
-//! to a later slice.
+//! Bodies pair by handle, never by position: each `fn` / `test fn` body is
+//! located through the resolver's `FnId`-keyed `bodies_by_fn` map, and each
+//! actor `receive<T>` slot body through the span-keyed `slot_bodies`
+//! side-channel (`MA2c` — the old positional cursor, which desynced when a
+//! fixture mixed actors with fns, is retired). Consts and the remaining actor
+//! slot kinds (`spawn` / `despawn` / `http`) are still unchecked here: consts
+//! await the const-annotation lift, and the fn-shaped slots are the run-path
+//! driver's concern (`ck_driver::compile::typecheck`).
 
 use ck_diag::Diagnostic;
 use ck_hir::{Interner, ModuleScope};
 use ck_resolve::{ResolvedModule, lower_body};
-use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
+use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 
 use crate::check::{TypeckResults, check_fn_body};
 use crate::coherence::ProjectCoherenceTable;
 use crate::fields::FieldTypeTable;
 use crate::payload::PayloadTypeTable;
+use crate::receive_body::check_receive_body;
+use crate::receive_set::{ReceiveSetTable, receive_message_ty};
 use crate::signature::SignatureTable;
 use crate::trait_methods::TraitMethodTable;
 
@@ -32,11 +35,10 @@ pub struct ModuleTypecheck {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Type-check every `fn` body declared in `tree` against `signatures`. The
-/// `resolved` module supplies one [`ck_resolve::ResolvedBody`] per `Fn` /
-/// `Test` / `Const` decl in source order — the walk consumes them in lockstep
-/// (skipping non-fn slots) so the body indexing stays correct without a
-/// separate `FnId → BodyIdx` table.
+/// Type-check every `fn` / `test fn` body declared in `tree` against
+/// `signatures`, and every actor `receive<T>` slot body with its seeded
+/// binders (`MA2c`). Bodies are located by `FnId` (`bodies_by_fn`) and by slot
+/// body span (`slot_bodies`) — see the module doc.
 #[allow(clippy::too_many_arguments)]
 // Reason: the per-module driver threads the project-global caches (signatures,
 // coherence, field types) plus scope / interner / resolver through one entry
@@ -51,6 +53,7 @@ pub fn type_check_module(
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
     interner: &mut Interner,
 ) -> ModuleTypecheck {
     let mut out = ModuleTypecheck::default();
@@ -64,6 +67,7 @@ pub fn type_check_module(
         trait_methods,
         field_types,
         payload_types,
+        receive_sets,
         interner,
         &mut out,
     );
@@ -86,6 +90,7 @@ pub fn type_check_module(
         trait_methods,
         field_types,
         payload_types,
+        receive_sets,
         interner,
         &mut out,
     );
@@ -94,9 +99,14 @@ pub fn type_check_module(
 }
 
 /// Walk the module's top-level declarations in source order, type-checking each
-/// `fn` / `test fn` body against its lifted signature and advancing the
-/// resolver's body cursor in lockstep (skipping non-fn slots). Extracted from
+/// `fn` / `test fn` body against its lifted signature and each actor's
+/// `receive<T>` slot body with its seeded binders (`MA2c`). Extracted from
 /// [`type_check_module`] so that orchestrator stays under the R4 function cap.
+///
+/// Bodies are keyed by `FnId` through the resolver's `bodies_by_fn` map (and
+/// receive slots by body span through `slot_bodies`) — never a positional
+/// cursor, so a fixture may freely mix actors with fns (the old cursor's
+/// documented desync, retired with `MA2c`).
 #[allow(clippy::too_many_arguments)]
 // Reason: the same project-global caches `type_check_module` threads, passed
 // straight through to `check_one_fn` — bundling them would only move the
@@ -111,65 +121,76 @@ fn check_fn_bodies(
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
-    let mut body_idx = 0usize;
     for node in child_nodes(tree) {
         let Some(decl) = DeclHead::from_node(node) else {
             continue;
         };
-        match decl {
-            DeclHead::Fn(f) => {
-                check_one_fn(
-                    f, body_idx, src, scope, resolved, signatures, coherence, trait_methods,
-                    field_types, payload_types, interner, out,
+        // An ordinary `fn` and a `test fn`'s inner fn check identically; an
+        // actor contributes its `receive<T>` slot bodies (`MA2c` — the other
+        // slot kinds, `spawn` / `despawn` / `http`, are the run-path driver's
+        // concern in `ck_driver::compile::typecheck`).
+        let fn_decl = match decl {
+            DeclHead::Fn(f) => Some(f),
+            DeclHead::Test(t) => t.inner_fn(),
+            DeclHead::Actor(actor) => {
+                check_receive_slots(
+                    actor,
+                    src,
+                    scope,
+                    resolved,
+                    signatures,
+                    coherence,
+                    trait_methods,
+                    field_types,
+                    payload_types,
+                    receive_sets,
+                    interner,
+                    out,
                 );
-                body_idx += 1;
+                None
             }
-            DeclHead::Test(t) => {
-                if let Some(inner) = t.inner_fn() {
-                    check_one_fn(
-                        inner, body_idx, src, scope, resolved, signatures, coherence,
-                        trait_methods, field_types, payload_types, interner, out,
-                    );
-                }
-                body_idx += 1;
-            }
-            // Const initializers still consume a body slot in `resolved`;
-            // TY2 does not type-check them today (the const annotation lift
-            // is deferred — see TY2's "what's open" entry).
-            DeclHead::Const(_) => {
-                body_idx += 1;
-            }
-            // Records and `data` declarations have no resolved body slot; an
-            // actor pushes per-slot bodies of its own (state field initializers,
-            // root consts, slot fns), in a count this slim driver does not yet
-            // track. None of the three contribute to TY2's gating fixtures, so
-            // the cursor stays correct as long as a fixture does not mix actors
-            // with fns. A later slice (TY2-actor-extension) lands the per-slot
-            // pairing.
-            DeclHead::Record(_)
+            // Const initializers are not type-checked today (the const
+            // annotation lift is deferred — see TY2's "what's open" entry).
+            // Records / `data` / newtypes / aliases have no body; a `trait`
+            // has no fn body; an `impl`'s method bodies are a later TY4 slice.
+            DeclHead::Const(_)
+            | DeclHead::Record(_)
             | DeclHead::Data(_)
-            | DeclHead::Actor(_)
             | DeclHead::Newtype(_)
             | DeclHead::TypeAlias(_)
-            // A `trait` has no fn body; an `impl`'s method bodies are a later
-            // TY4 slice. Neither consumes a body slot in this driver.
             | DeclHead::Trait(_)
-            | DeclHead::Impl(_) => {}
+            | DeclHead::Impl(_) => None,
+        };
+        if let Some(f) = fn_decl {
+            check_one_fn(
+                f,
+                src,
+                scope,
+                resolved,
+                signatures,
+                coherence,
+                trait_methods,
+                field_types,
+                payload_types,
+                receive_sets,
+                interner,
+                out,
+            );
         }
     }
 }
 
-/// Type-check one fn declaration whose body sits at `resolved.bodies[body_idx]`.
-/// Out-of-range indices (the body cursor outran the resolver's vector) are
-/// skipped silently — the resolver already diagnosed whatever caused the
-/// mismatch.
+/// Type-check one fn declaration's body, located by its `FnId` through the
+/// resolver's `bodies_by_fn` map. A decl the resolver never bound (no scope
+/// entry, no body, no lifted signature) is skipped — it was already diagnosed
+/// upstream.
 #[allow(clippy::too_many_arguments)]
 fn check_one_fn(
     fn_decl: FnDecl<'_>,
-    body_idx: usize,
     src: &str,
     scope: &ModuleScope,
     resolved: &ResolvedModule,
@@ -178,18 +199,15 @@ fn check_one_fn(
     trait_methods: &TraitMethodTable,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
-    let Some(resolved_body) = resolved.bodies.get(body_idx) else {
-        return;
-    };
     let Some(body_node) = fn_decl.body() else {
         // A header-only declaration has no body to check. (Header-impl pairing
         // is the linker's job; here we just skip the no-body case.)
         return;
     };
-    let body = lower_body(body_node, resolved_body, src, interner);
     let Some(name) = fn_decl.name() else { return };
     let sym = interner.intern(name.text(src));
     let Some(entry) = scope.lookup(sym) else {
@@ -198,6 +216,13 @@ fn check_one_fn(
     let ck_hir::ItemRef::Fn(id) = entry.item else {
         return;
     };
+    let Some(&body_idx) = resolved.bodies_by_fn.get(&id) else {
+        return;
+    };
+    let Some(resolved_body) = resolved.bodies.get(body_idx) else {
+        return;
+    };
+    let body = lower_body(body_node, resolved_body, src, interner);
     let Some(signature) = signatures.fn_signature(id) else {
         return;
     };
@@ -216,12 +241,64 @@ fn check_one_fn(
         trait_methods,
         field_types,
         payload_types,
+        receive_sets,
         src,
         scope,
         interner,
         &mut out.diagnostics,
     );
     out.bodies.push(results);
+}
+
+/// Type-check each `receive<T>` slot body of one actor (`MA2c`): pair the slot
+/// with its resolved body through the span-keyed `slot_bodies` side-channel,
+/// lift the slot's declared message type, and run the seeded-binder walk
+/// ([`check_receive_body`]). A slot the resolver never paired (malformed,
+/// already diagnosed upstream) is skipped.
+#[allow(clippy::too_many_arguments)]
+// Reason: the same project-global caches `check_one_fn` threads.
+fn check_receive_slots(
+    actor: ActorDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
+    field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
+    interner: &mut Interner,
+    out: &mut ModuleTypecheck,
+) {
+    for slot in actor.receive_slots() {
+        let Some(body_node) = slot.body() else {
+            continue;
+        };
+        let Some(resolved_body) = resolved.slot_bodies.get(&body_node.span) else {
+            continue;
+        };
+        let (message_ty, _) = receive_message_ty(slot, src, scope, interner);
+        let hir = lower_body(body_node, resolved_body, src, interner);
+        let results = check_receive_body(
+            &hir,
+            Some(body_node),
+            slot.pattern(),
+            message_ty,
+            resolved_body,
+            signatures,
+            coherence,
+            trait_methods,
+            field_types,
+            payload_types,
+            receive_sets,
+            src,
+            scope,
+            interner,
+            &mut out.diagnostics,
+        );
+        out.bodies.push(results);
+    }
 }
 
 /// TY8 E0724: scan every `fn` declaration's declared return type for an

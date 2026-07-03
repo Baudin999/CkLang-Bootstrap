@@ -101,7 +101,7 @@ pub(crate) fn resolve_actor_decl(
         resolve_method_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
     }
     for slot in actor.receive_slots() {
-        resolve_receive_slot(slot, &cx, interner, bodies, diagnostics);
+        resolve_receive_slot(slot, &cx, interner, bodies, diagnostics, slot_bodies);
     }
     for helper in actor.helper_fns() {
         let mut resolver = cx.new_resolver(interner);
@@ -201,24 +201,45 @@ fn resolve_method_slot(
 
 /// Resolve a `receive<T>(pattern) { … }` slot. The pattern binds one or more
 /// names into the slot body's outermost scope frame; the message-type generic
-/// argument `T` is a type-position reference resolved by a later stage.
+/// argument `T` is a type-position reference lifted by the type stage (`MA2c` —
+/// [`ck_types`]' receive-set builder and receive-body checker read it).
+///
+/// The ambient **`sender`** — "the actor that sent the current message, as an
+/// opaque `Actor<_>`" (`docs/actors.md` · "Inside any receive") — is bound
+/// first, as a synthetic local anchored on the `receive` keyword, so a reply
+/// (`sender.send(count)`) resolves. `self` and `stop()` are NOT bound yet:
+/// they stay honest E0301s until their slices land.
+///
+/// The finished body is pushed onto the `bodies` arena (as before) **and**
+/// recorded in the span-keyed `slot_bodies` side-channel (keyed by the body
+/// block's span, the [`resolve_method_slot`] convention) so the type stage can
+/// pair each receive body with its slot CST without a positional cursor.
 fn resolve_receive_slot(
     slot: ReceiveSlot<'_>,
     cx: &ResolveCx<'_>,
     interner: &mut Interner,
     bodies: &mut Vec<ResolvedBody>,
     diagnostics: &mut Vec<Diagnostic>,
+    slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
 ) {
+    let receive_kw_span =
+        leading_token_span(slot.node(), SyntaxKind::Receive).unwrap_or(slot.node().span);
     let mut resolver = cx.new_resolver(interner);
     resolver.push_frame();
+    resolver.bind_synthetic("sender", receive_kw_span);
     if let Some(pattern) = slot.pattern() {
         resolver.bind_pattern_node(pattern);
     }
+    let body_span = slot.body().map(|b| b.span);
     if let Some(body) = slot.body() {
         resolver.resolve_expr(body);
     }
     resolver.pop_frame();
-    bodies.push(resolver.finish(diagnostics));
+    let finished_body = resolver.finish(diagnostics);
+    if let Some(span) = body_span {
+        slot_bodies.insert(span, finished_body.clone());
+    }
+    bodies.push(finished_body);
 }
 
 /// Walk the actor's body once to collect the per-actor item scope. Duplicate
@@ -424,6 +445,34 @@ mod tests {
         assert!(
             matches!(res, Resolution::Local(_)),
             "`count` resolves to a per-actor item-scope local, got {res:?}"
+        );
+    }
+
+    #[test]
+    fn sender_binds_inside_a_receive_body() {
+        // MA2c: the ambient `sender` (docs/actors.md · "Inside any receive")
+        // is a synthetic local the resolver binds before the message pattern,
+        // so a reply resolves as a Local instead of E0301. The receive body
+        // is also recorded in the span-keyed `slot_bodies` side-channel so
+        // the type stage can pair it with its slot CST.
+        let src = "mod M\nactor A { spawn() -> Unit {} receive<Int>(m) { sender } test {} }\n";
+        let (out, _) = resolve(src);
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        // The receive body: two locals (`sender` first, then the binder `m`)
+        // and the one `sender` reference resolving to a Local.
+        let receive_body = out
+            .slot_bodies
+            .values()
+            .find(|b| b.locals.len() == 2)
+            .expect("the receive body is recorded in slot_bodies");
+        let (_, res) = receive_body
+            .resolutions
+            .iter()
+            .next()
+            .expect("the body references `sender`");
+        assert!(
+            matches!(res, Resolution::Local(_)),
+            "`sender` resolves to the ambient local, got {res:?}"
         );
     }
 
