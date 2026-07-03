@@ -63,10 +63,6 @@ struct TestWiring {
     entries: FnId,
     /// `Test::disarm()` — `= intrinsic`, pass-desugared.
     disarm: FnId,
-    /// `Meta::append_str(region, offset, s)` — `= intrinsic`, pass-desugared.
-    append_str: FnId,
-    /// `Meta::str_len(s)` — `= intrinsic`, pass-desugared.
-    str_len: FnId,
     /// `Assert::soft_check(...)` — the codegen assert tier's retarget sink.
     soft_check: FnId,
 }
@@ -100,8 +96,6 @@ fn test_wiring(analysis: &ClosureAnalysis, interner: &mut Interner) -> Option<Te
         head: module_fn(analysis, interner, "Test", "head", true)?,
         entries: module_fn(analysis, interner, "Test", "entries", true)?,
         disarm: module_fn(analysis, interner, "Test", "disarm", true)?,
-        append_str: module_fn(analysis, interner, "Meta", "append_str", true)?,
-        str_len: module_fn(analysis, interner, "Meta", "str_len", true)?,
         soft_check: module_fn(analysis, interner, "Assert", "soft_check", false)?,
     })
 }
@@ -147,10 +141,7 @@ pub(super) fn compile_tests_freestanding(
             sup.evict,
             sup.raise_word,
         ),
-        test: ck_lower::TestFacts::armed(
-            (wiring.append_str, wiring.str_len),
-            (wiring.arm, wiring.head, wiring.entries, wiring.disarm),
-        ),
+        test: ck_lower::TestFacts::armed((wiring.arm, wiring.head, wiring.entries, wiring.disarm)),
         loops: super::arena::bounds_wiring(&analysis, &mut interner)
             .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
     };

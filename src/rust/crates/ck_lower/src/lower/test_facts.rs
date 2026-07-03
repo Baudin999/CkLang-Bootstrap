@@ -2,19 +2,17 @@
 //! special-form channel beside [`super::supervisor_facts`], for the CkLang
 //! test floor (`Test.ck` / `Assert.ck` / `Meta.ck`'s string helpers).
 //!
-//! Six operations of the test floor cannot be spelled in the surface — the
-//! same reasons as the `FS7a` forms (no mutable globals, no `(ptr, len)`
-//! projection of a `String`, no loop construct):
+//! Four operations of the test floor cannot be spelled in the surface — the
+//! same reason as the `FS7a` forms (no mutable globals; the cell IS the
+//! mutable word):
 //!
-//! - `Meta::append_str(region, offset, s)` → the LC4 CFG **byte-copy loop**
-//!   (`Offset`/`Load(Byte)`/`Store`), copying `s`'s runtime bytes to
-//!   `region + offset` — the String→region copy FS6/FS7b declared as residue;
-//! - `Meta::str_len(s)` → the `(ptr, len)` pair's `len` word
-//!   ([`crate::floor_ir::LetBinding::StrPair`]);
 //! - `Test::arm(head, entries)` → two stores into the test cell
 //!   ([`crate::test_cell`], [`crate::floor_ir::ExprKind::TestSlot`]);
 //! - `Test::head()` / `Test::entries()` → a cell-word load each;
 //! - `Test::disarm()` → two zero stores into the cell.
+//!
+//! (FS-test also routed `Meta::append_str` / `str_len` here; **MA1.5b
+//! retired them** — they are real CkLang over `Bytes.ck` now.)
 //!
 //! Each is declared `= intrinsic` in the live stdlib and desugared **by the
 //! pass** at its call sites ([`super::test_lower`]) — the documented
@@ -28,13 +26,9 @@
 use ck_hir::FnId;
 
 /// Which FS-test special form a located test-floor fn call desugars to (see
-/// the module docs for the six shapes).
+/// the module docs for the four shapes).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TestForm {
-    /// `Meta::append_str(region, offset, s)` — byte-copy `s` into the region.
-    AppendStr,
-    /// `Meta::str_len(s)` — the String value's length word.
-    StrLen,
     /// `Test::arm(head, entries)` — store both regions into the test cell.
     Arm,
     /// `Test::head()` — load the head-region word of the test cell.
@@ -49,8 +43,6 @@ pub enum TestForm {
 /// module docs). Inert ([`None`]s) on every path without the live test floor.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct TestFacts {
-    append_str: Option<FnId>,
-    str_len: Option<FnId>,
     arm: Option<FnId>,
     head: Option<FnId>,
     entries: Option<FnId>,
@@ -64,15 +56,12 @@ impl TestFacts {
         Self::default()
     }
 
-    /// An armed table: the six located special-form `FnId`s, as
-    /// `(append_str, str_len)` + `(arm, head, entries, disarm)`.
+    /// An armed table: the four located test-cell `FnId`s, as
+    /// `(arm, head, entries, disarm)`.
     #[must_use]
-    pub fn armed(meta: (FnId, FnId), cell: (FnId, FnId, FnId, FnId)) -> Self {
-        let (append_str, str_len) = meta;
+    pub fn armed(cell: (FnId, FnId, FnId, FnId)) -> Self {
         let (arm, head, entries, disarm) = cell;
         Self {
-            append_str: Some(append_str),
-            str_len: Some(str_len),
             arm: Some(arm),
             head: Some(head),
             entries: Some(entries),
@@ -84,8 +73,6 @@ impl TestFacts {
     #[must_use]
     pub fn form(&self, callee: FnId) -> Option<TestForm> {
         let table = [
-            (self.append_str, TestForm::AppendStr),
-            (self.str_len, TestForm::StrLen),
             (self.arm, TestForm::Arm),
             (self.head, TestForm::Head),
             (self.entries, TestForm::Entries),

@@ -2,13 +2,13 @@
 //! [`super::test_facts`] (see its docs for the design and the `FS7a` precedent
 //! it mirrors).
 //!
-//! Each form is a one-node composition of primitives that already exist —
-//! LC4's byte-copy loop ([`super::str_lower`]'s `byte_copy_loop`, reused, not
-//! re-derived), the `StrPair` split, and FS5-Arena-style cell `Load`/`Store`s
-//! over the new [`ExprKind::TestSlot`] — so **codegen gains exactly one
-//! mechanical arm** (the test cell's address). The effect forms push their
-//! desugared statements and return a folded dummy as the call's `Unit` value;
-//! the value forms (`str_len` / `head` / `entries`) return the loaded word.
+//! Each form is a cell `Load`/`Store` over [`ExprKind::TestSlot`]
+//! (FS5-Arena-style) — codegen's one mechanical arm is the test cell's
+//! address. The effect forms push their desugared statements and return a
+//! folded dummy as the call's `Unit` value; the value forms (`head` /
+//! `entries`) return the loaded word. **MA1.5b retired the two STRING forms**
+//! (`Meta::append_str` / `str_len`): they are real CkLang over `Bytes.ck`
+//! now, ordinary cross-module calls the pass never touches.
 
 use ck_hir::ExprId as HirExprId;
 use ck_span::Span;
@@ -33,35 +33,6 @@ impl Lowering<'_> {
     ) -> Result<crate::floor_ir::ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
         match (form, args) {
-            // `append_str(region, offset, s)` — copy `s`'s bytes to
-            // `region + offset`: split the String into `(ptr, len)` locals,
-            // bind the destination address, and lay the LC4 byte-copy loop.
-            (TestForm::AppendStr, &[region, offset, s]) => {
-                let base = self.lower_expr(region)?;
-                let base_local = self.bind_scalar(base, span);
-                let off = self.lower_expr(offset)?;
-                let value = self.lower_expr(s)?;
-                let (ptr, len) = self.bind_str_pair(value, span);
-                let base_ref = self.local_ref(base_local, span);
-                let dst = self.builder.alloc(
-                    ExprKind::Offset {
-                        base: base_ref,
-                        index: off,
-                        stride: 1,
-                    },
-                    span,
-                );
-                let dst_local = self.bind_scalar(dst, span);
-                self.byte_copy_loop(dst_local, ptr, len, span);
-            }
-            // `str_len(s)` — the String value's length word (the value form).
-            (TestForm::StrLen, &[s]) => {
-                let value = self.lower_expr(s)?;
-                let (_ptr, len) = self.bind_str_pair(value, span);
-                let word = self.local_ref(len, span);
-                self.record_type(word, hid);
-                return Ok(word);
-            }
             // `arm(head, entries)` — store both region bases into the cell.
             (TestForm::Arm, &[head, entries]) => {
                 let head_value = self.lower_expr(head)?;

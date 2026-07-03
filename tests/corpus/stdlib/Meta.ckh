@@ -67,15 +67,16 @@ fn crashed(actor_id: Int) -> Unit
 /// file/start/end words. `error`/`hint` empty (residue).</summary>
 fn crashed_at(actor_id: Int, site_file: Int, site_start: Int, site_end: Int) -> Unit
 
-/// <summary>The byte length of `s` — the String value's `(ptr, len)` length
-/// word (`= intrinsic`, pass-desugared: the LC4 `StrPair` split). FS-test's
-/// string form; no codegen target exists.</summary>
+/// <summary>The byte length of `s` — real CkLang since MA1.5b (delegates to
+/// the `Bytes::str_len` ABI-word floor leaf; the pass special form is
+/// retired).</summary>
 fn str_len(s: String) -> Int
 
-/// <summary>Copy `s`'s bytes into `region` at byte `offset` (`= intrinsic`,
-/// pass-desugared to the LC4 CFG byte-copy loop). The String→region copy that
-/// closes the FS6/FS7b empty-string residue for the records that carry real
-/// text; no codegen target exists.</summary>
+/// <summary>Copy `s`'s bytes into `region` at byte `offset` — real CkLang
+/// since MA1.5b (the pure-CkLang `Bytes::copy` over the String's content
+/// words; the pass's LC4 byte-copy special form is retired). The
+/// String→region copy that closes the FS6/FS7b empty-string residue for the
+/// records that carry real text.</summary>
 fn append_str(region: Region, offset: Int, s: String) -> Unit
 
 /// <summary>Append a `TestStarted` record (wire tag 5) carrying the REAL test

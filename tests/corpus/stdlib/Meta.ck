@@ -157,26 +157,27 @@ fn crashed(actor_id: Int) -> Unit {
 //     body 28+p+h / record 40+p+h
 //
 // The name/predicate/hint strings are REAL here — the FS6/FS7b "no
-// String→region byte copy" residue is closed by the `append_str` special form
-// below (the LC4 byte-copy loop, desugared by the pass). The word-store
-// framing law from the header holds unchanged: every store's offset strictly
-// increases, `append_str` overwrites the previous store's zero high-bytes,
-// and the final store's spill past the record end never ships.
-//
-// The `= intrinsic` string forms (pass-desugared, the Supervisor special-form
-// precedent — E0309-registered, no codegen target, honest error unarmed):
-//
-//   str_len(s)                 →  the String value's `(ptr, len)` len word
-//   append_str(region, off, s) →  the LC4 CFG byte-copy loop of s's bytes
-//                                 to region + off
+// String→region byte copy" residue closed at FS-test, and since MA1.5b the
+// copy is REAL CkLang: `str_len` / `append_str` below are ordinary fns over
+// the `Bytes.ck` unit (its `copy` is a `while<65536>` of `::<U8>`
+// loads/stores; `of_str`/`str_len` are the two String ABI-word floor
+// leaves) — the pass's LC4 byte-copy / `StrPair` special forms are RETIRED.
+// The word-store framing law from the header holds unchanged: every store's
+// offset strictly increases, `append_str` overwrites the previous store's
+// zero high-bytes, and the final store's spill past the record end never
+// ships.
 
-// The String value's byte length (pass-lowered to the `(ptr, len)` pair's
-// length word — LC4's `StrPair` split).
-fn str_len(s: String) -> Int = intrinsic
+// The String value's byte length — the `Bytes.ck` ABI-word leaf, delegated.
+fn str_len(s: String) -> Int {
+  Bytes::str_len(s)
+}
 
-// Copy `s`'s bytes into `region` starting at byte `offset` (pass-lowered to
-// the LC4 CFG byte-copy loop — `Offset`/`Load(Byte)`/`Store`).
-fn append_str(region: Region, offset: Int, s: String) -> Unit = intrinsic
+// Copy `s`'s bytes into `region` starting at byte `offset` — the pure-CkLang
+// `Bytes::copy` over the String's content words. Bounded by `copy`'s 65536
+// ceiling (far above any wire record's text).
+fn append_str(region: Region, offset: Int, s: String) -> Unit {
+  Bytes::copy(Bytes::of_str(s), region, offset, Bytes::str_len(s));
+}
 
 // Emit one test-lifecycle record with the given wire tag (5 TestStarted ·
 // 6 TestPassed — same field layout), carrying the REAL test name.

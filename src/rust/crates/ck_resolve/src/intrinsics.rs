@@ -66,12 +66,6 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
             // codegen target exists — a call surviving to codegen is an honest
             // error.
             | ("Supervisor", "dispatch" | "adopt" | "evict" | "raise_word")
-            // Meta.ck — the FS-test string forms the LOWERING PASS desugars
-            // (`ck_lower::lower::test_lower`): `append_str` → the LC4 CFG
-            // byte-copy loop into a region, `str_len` → the String value's
-            // `(ptr, len)` length word. No codegen target exists — a call
-            // surviving to codegen is an honest error.
-            | ("Meta", "append_str" | "str_len")
             // Test.ck — the FS-test cell forms the LOWERING PASS desugars:
             // `arm` / `disarm` → stores to the two-word test cell
             // (`ck_test_cell`), `head` / `entries` → loads of its words.

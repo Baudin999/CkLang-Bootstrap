@@ -175,7 +175,16 @@ runs:
   `uload8`/`istore8` at codegen (zero-extend in, truncate out — one byte,
   neighbors untouched), `size_of::<U8>` = 1; `U8`-position literals carry
   the universal pin (`42::<U8>`). Gate `tests/corpus/u8_roundtrip` (both
-  widths proven by full-width `==`; exit 42 freestanding).
+  widths proven by full-width `==`; exit 42 freestanding). **MA1.5
+  (2026-07-03, the row-14a closer): `Bytes.ck`** — pure-CkLang byte copy
+  (`while<65536>` of `::<U8>` loads/stores; the enforced ceiling raises)
+  + the `of_str`/`str_len` String ABI-word leaves; **`Meta.ck`'s
+  `append_str`/`str_len` are real CkLang over it** (the pass special forms
+  RETIRED; every meta golden byte-identical). The floor ISA is now
+  ENUMERABLE AND PINNED: 20 `= intrinsic` leaves (`floor_isa.rs` gate +
+  the stdlib.md §2 table) — cells, `dispatch`, `raise_word`, the `Memory`
+  tier, the syscall leaves, the `Bytes` ABI-word pair. Gate
+  `tests/corpus/bytes_roundtrip` (exit 42 freestanding).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

@@ -94,6 +94,43 @@ Everything above those leaves — `memcpy`, `memcmp`, arena bump, `String::conca
 logic currently in `ck_rt` — is **CkLang**, lowered normally. (See the
 `P2_5.md §0` audit for the current debt list above the line.)
 
+### The floor ISA — the PINNED `= intrinsic` set (MA1.5b, 2026-07-03)
+
+Plan row 14a's closing acceptance: after the `Meta.ck` special-form rewrite,
+the ONLY names the compiler desugars below CkLang are the live stdlib's
+registered `= intrinsic` leaves — enumerable by `grep intrinsic` over
+`tests/corpus/stdlib/`, mirrored by the compiler's closed registry
+(`ck_resolve::intrinsics`, E0309), and **pinned as an error-level gate**
+(`ck_driver/tests/floor_isa.rs` — a new leaf fails the build until added
+deliberately). The set, by tier:
+
+| unit | leaf | tier | lowering |
+|---|---|---|---|
+| Memory | `load<T>` / `store<T>` | machine op | one typed load/store per width (`Int`/`I64` word; `U8` = `uload8`/`istore8`, MA1.4) |
+| Memory | `handle_at<T>` | machine op | `iadd` (raw byte offset) |
+| Memory | `size_of<T>` | machine op | compile-time `iconst` of the width |
+| Memory | `os_acquire` / `os_release` | syscall | `mmap`(9) anon-private-rw / `munmap`(11) |
+| Sys | `write` / `write_bytes` | syscall | `write`(1) |
+| Sys | `openat` | syscall | `openat`(257), path `ptr` only |
+| Sys | `close` | syscall | `close`(3) |
+| Supervisor | `dispatch` | pass form | LC7 `CallIndirect` on the behavior handle + post-call raise check |
+| Supervisor | `adopt` / `evict` | pass form (cell) | stores to the current-arena cell `ck_arena_cell` |
+| Supervisor | `raise_word` | pass form | `Load(RaiseSlot, const offset)` — the raise-cell read |
+| Test | `arm` / `head` / `entries` / `disarm` | pass form (cell) | stores/loads of the two-word `ck_test_cell` |
+| Bytes | `of_str` / `str_len` | ABI-word selection | NO instruction — the String argument's `(ptr, len)` words 0 / 1 (the `size_of` tier; MA1.5) |
+
+Registry-reserved names with **no live source yet** (registered ahead so the
+op names stay floor-owned; each needs real wiring before use):
+`StdoutLog::trace..fatal` (legacy registration — the live `StdoutLog.ck` is
+real CkLang over `Sys::write`), `Time::now`, `Buffer::freeze`,
+`StringBuf::{freeze, encode_utf8}`, `Bytes::to_string`, `String::bytes`.
+
+The retired-form ledger: `Meta::append_str` / `Meta::str_len` were FS-test
+pass special forms (the LC4 byte-copy / `StrPair` split); **MA1.5b rewrote
+them as real CkLang over `Bytes.ck`** and removed them from the registry —
+the row-14a goal ("after this row the only pass special forms left are the
+irreducible floor ISA") is the state.
+
 ---
 
 ## 3. The per-OS syscall table (the compiler lookup)
