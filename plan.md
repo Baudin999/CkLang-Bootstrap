@@ -194,11 +194,16 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
   now implementable over LC10 `raise`;
   (3) **error quality:** E0503's "add a `mod … provides Assert`" guidance is
   wrong for the ambient effect (the stdlib deliberately declares no such
-  fns), and a `test fn` calling a value-returning user fn died with a raw
-  `codegen failed: unsupported Floor IR form at Span { … }` — a debug-dump
-  span pointing into a stdlib FileId, no rendered source, no explanation
-  (hostile to the cold-start-AI surface; the underlying test-path lowering
-  gap itself also belongs here).
+  fns); a `test fn` calling **the entry `fn main` specifically** died with a
+  raw `codegen failed: unsupported Floor IR form at Span { … }` — a
+  debug-dump span pointing into a stdlib FileId, no rendered source, no
+  explanation (narrowed 2026-07-03: an ordinary value-returning user fn
+  called from a test WORKS — `notMain()` + `Assert::check` passes end to
+  end; only the entry fn trips it); and E0301 "cannot find `main` in this
+  scope" on an unqualified cross-module name should say the name exists in
+  module `Main`, unexported, and suggest `Main::main()` + the `.ckh` export
+  (E0302 already guides well once qualified). Multi-file projects verified
+  NOT broken (6 shapes, both compilers, 2026-07-03).
   declared `trap.md` line — never a stub, never a harness that hides it.
 - **The greeter live-stdlib row CLOSED at FS8 (2026-07-02):** `ckc run
   tests/corpus/greeter` on the DEFAULT path is formally gated
