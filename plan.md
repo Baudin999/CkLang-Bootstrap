@@ -214,6 +214,20 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
   module `Main`, unexported, and suggest `Main::main()` + the `.ckh` export
   (E0302 already guides well once qualified). Multi-file projects verified
   NOT broken (6 shapes, both compilers, 2026-07-03).
+- **long-lived-actor arena growth + mailbox memory (owner-flagged
+  2026-07-03, feeds MA3's design):** (a) the mailbox itself never bumps —
+  `Mailbox<Msg, N>` is a pre-allocated ring of N slots at the union's
+  max-of-cases width, slots recycled by head/tail advance (arenas.md's
+  sanctioned capacity-reserved-slot case); per-TYPE slot pools are a
+  watch-item for unions with wildly differing case sizes, NOT MA3 scope;
+  (b) handler transients: run-to-completion bumps the actor arena per
+  message and the bootstrap cursor never rewinds before despawn — a
+  long-lived actor grows monotonically. PROPOSED for MA3 (awaiting owner
+  lock): the scheduler resets the arena cursor to the post-state watermark
+  at each dispatch boundary — sound via the no-state-across-suspension
+  invariant (capabilities.md), wholesale like despawn-reclaim, no escape
+  analysis needed; the deferred escape-analysis slice then covers only
+  WITHIN-message reuse.
 - **module-local `trait Error` copies** (orchestrator-recorded 2026-07-03):
   `Arena.ck` (FS5-Arena precedent) and `Bounds.ck` (MA1.2) each declare
   their own `trait Error { hint: String }` + `data … composes Error` — the
