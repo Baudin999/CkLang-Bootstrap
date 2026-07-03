@@ -698,17 +698,12 @@ const RUNTIME_TESTED: &[&str] = &[
     // streamed, arena reclaimed; `FS7b` twin: `freestanding_actor_events_run`.
     "raise_crash",
     // `freestanding_concat_run::fn_main_concats_at_runtime_freestanding_and_exits_zero`
-    // — the FS5-Arena headline gate (`stdlib.md` §8, plan.md §3 row 8): the FIRST
-    // runtime String construction in a freestanding binary — `"Hi, " + "ck"`
-    // allocates through the CkLang `Arena.ck` (the pass retargets the concat's
-    // allocation to `Call(Arena::alloc)`; the entry installs the arena first);
-    // prints `Hi, ck`, exit 0, empty NEEDED/`nm -u`, no `ck_rt` symbols.
+    // — the FS5-Arena headline gate: the first runtime String construction
+    // freestanding (`"Hi, " + "ck"` through the CkLang `Arena.ck`), exit 0.
     "freestanding_concat",
     // `arena_oom_run::arena_exhaustion_raises_and_crashes_with_the_oom_report` —
-    // the FS5-Arena OOM gate: doubling a runtime String past the fixed
-    // 65536-byte region fires `Arena.ck`'s REAL `Panic::raise(OutOfMemory…)`;
-    // untrapped, it propagates to the freestanding entry boundary — stderr
-    // carries `OutOfMemory::Exhausted: <hint>`, exit 101, no stdout.
+    // the FS5-Arena OOM gate: exhausting the region fires `Arena.ck`'s REAL
+    // raise; untrapped → stderr `OutOfMemory::Exhausted`, exit 101, no stdout.
     "arena_oom",
     // `freestanding_crash_meta_run::fn_main_emits_a_host_readable_meta_record_freestanding`
     // — the FS6 gate: `Meta::crashed(7)` frames an `ActorCrashed` wire record
@@ -721,6 +716,10 @@ const RUNTIME_TESTED: &[&str] = &[
     // `fib_runs_run::fn_main_executes_a_recursive_fib_and_returns_55` — the
     // MA1.3 gate: a `rec<10>` double self-call EXECUTES, exit fib(10) = 55.
     "fib_runs",
+    // `u8_roundtrip_run::fn_main_roundtrips_bytes_with_proven_widths` — the
+    // MA1.4 gate: `::<U8>` byte store/load widths PROVEN (uload8/istore8,
+    // full-width `==` checks); exit 42, freestanding.
+    "u8_roundtrip",
     // `for_loop_run::fn_main_runs_for_over_a_range_and_a_list_literal_and_returns_the_sum`
     // — MA1.2b: `0..5` sums 10, `[10, 11, 11]` adds 32; exit 42, freestanding.
     "for_loop",

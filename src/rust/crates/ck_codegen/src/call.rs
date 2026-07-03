@@ -200,6 +200,13 @@ fn emit_machine_op(
                 return Err(CodegenError::Unsupported(callee_span));
             };
             let addr = emit_scalar_value(fb, module, inputs, locals, *at)?;
+            // MA1.4: the `U8` byte width — `uload8` reads 8 bits and
+            // ZERO-EXTENDS into the i64 word, so the loaded byte composes
+            // with scalar arithmetic like any word (never a smeared 8-byte
+            // read). Wider kinds keep the plain typed load.
+            if is_byte_width(inputs, callee_span) {
+                return Ok(Some(fb.ins().uload8(types::I64, MemFlags::new(), addr, 0)));
+            }
             let ty = mem_scalar_type(inputs, callee_span)?;
             Ok(Some(fb.ins().load(ty, MemFlags::new(), addr, 0)))
         }
@@ -209,7 +216,13 @@ fn emit_machine_op(
             };
             let addr = emit_scalar_value(fb, module, inputs, locals, *at)?;
             let val = emit_scalar_value(fb, module, inputs, locals, *value)?;
-            fb.ins().store(MemFlags::new(), val, addr, 0);
+            // MA1.4: `store::<U8>` — `istore8` TRUNCATES the i64 word to its
+            // low byte and writes exactly one byte (neighbors untouched).
+            if is_byte_width(inputs, callee_span) {
+                fb.ins().istore8(MemFlags::new(), val, addr, 0);
+            } else {
+                fb.ins().store(MemFlags::new(), val, addr, 0);
+            }
             Ok(None)
         }
         "size_of" => {
@@ -223,6 +236,16 @@ fn emit_machine_op(
         }
         _ => Err(CodegenError::Unsupported(callee_span)),
     }
+}
+
+/// Whether the `Memory` machine-op call at `callee_span` was turbofished with
+/// the `U8` byte width (MA1.4) — the load/store arms then emit the
+/// narrow-width `uload8`/`istore8` instead of the word-typed load/store.
+fn is_byte_width(inputs: &UnitMainBody<'_>, callee_span: ck_span::Span) -> bool {
+    matches!(
+        inputs.mem_types.lookup(callee_span),
+        Some(super::mock_layout::ScalarKind::Byte)
+    )
 }
 
 /// The Cranelift value type a `Memory::load<T>` reads — `T`'s scalar repr from the

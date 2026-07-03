@@ -105,6 +105,9 @@ pub enum Primitive {
     /// Provisional fixed-width integers (the stdlib pass settles the full set).
     I32,
     I64,
+    /// The byte — the third `Memory` machine-op width (MA1.4): `load::<U8>`
+    /// zero-extends to the word, `store::<U8>` truncates, `size_of::<U8>` = 1.
+    U8,
     U16,
     Bool,
     Char,
@@ -379,7 +382,7 @@ impl fmt::Display for TyDisplay<'_> {
 
 fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match ty {
-        Ty::Primitive(p) => f.write_str(primitive_name(*p)),
+        Ty::Primitive(p) => f.write_str(check_util::primitive_name(*p)),
         Ty::String => f.write_str("String"),
         Ty::EmptyString => f.write_str("EmptyString"),
         Ty::Nominal { id, args } => {
@@ -429,18 +432,6 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
         // The only existential renders by its source name (`trap(e: _)`).
         Ty::Existential(ExistentialKind::Error) => f.write_str("Error"),
         Ty::Unknown => f.write_str("_"),
-    }
-}
-
-const fn primitive_name(p: Primitive) -> &'static str {
-    match p {
-        Primitive::Int => "Int",
-        Primitive::I32 => "I32",
-        Primitive::I64 => "I64",
-        Primitive::U16 => "U16",
-        Primitive::Bool => "Bool",
-        Primitive::Char => "Char",
-        Primitive::F64 => "F64",
     }
 }
 

@@ -9,6 +9,10 @@ use super::LowerError;
 /// — the manifest-read discipline's single reader).
 pub(super) fn read_int(src: &str, span: Span) -> Result<i64, LowerError> {
     src.get(span.start.0 as usize..span.end.0 as usize)
+        // A pinned literal's span covers its value turbofish too
+        // (`42::<U8>`, the universal-pin spelling) — the VALUE is everything
+        // before the `::` (MA1.4; the pin itself was consumed at check time).
+        .map(|t| t.split("::").next().unwrap_or(t))
         .and_then(|t| t.trim().parse::<i64>().ok())
         .ok_or(LowerError::IntLiteral(span))
 }

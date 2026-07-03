@@ -77,7 +77,13 @@ Two kinds of leaf, and nothing else is native (the "thin floor" from the
 - **Machine-instruction leaves** — `Memory::load<T>` / `store<T>` /
   `handle_at` / `size_of<T>`, integer `add`/`cmp`/… . These *are* single
   Cranelift IR ops; the compiler emits the instruction. No syscall, no CkLang
-  body (there is nothing more primitive to build them from).
+  body (there is nothing more primitive to build them from). **Widths** (the
+  FS4 turbofish→width map): `::<Int>`/`::<I64>` = the 8-byte word;
+  **`::<U8>` = the byte (MA1.4)** — `load::<U8>` is a `uload8`
+  (zero-extended into the word), `store::<U8>` an `istore8` (truncates to
+  the low byte, neighbors untouched), `size_of::<U8>` = 1, `handle_at::<U8>`
+  the same raw byte-offset add every width uses; a `U8`-position value
+  literal carries the universal pin (`42::<U8>` — no numeric widening).
 - **Syscall leaves** — the crossings whose result/effect comes from the kernel:
   memory from the OS (`mmap`), byte output (`write`), time (`clock_gettime`),
   process teardown (`exit_group`). These resolve through the per-OS table to a

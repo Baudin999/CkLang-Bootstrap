@@ -244,6 +244,7 @@ fn primitive_from_name(name: &str) -> Option<Ty> {
         "Int" => Ty::Primitive(Primitive::Int),
         "I32" => Ty::Primitive(Primitive::I32),
         "I64" => Ty::Primitive(Primitive::I64),
+        "U8" => Ty::Primitive(Primitive::U8),
         "U16" => Ty::Primitive(Primitive::U16),
         "F64" => Ty::Primitive(Primitive::F64),
         "Bool" => Ty::Primitive(Primitive::Bool),

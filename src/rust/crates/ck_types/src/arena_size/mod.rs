@@ -106,7 +106,7 @@ pub const fn scalar_width(p: Primitive) -> u64 {
         Primitive::Int | Primitive::I64 | Primitive::F64 => 8,
         Primitive::I32 | Primitive::Char => 4,
         Primitive::U16 => 2,
-        Primitive::Bool => 1,
+        Primitive::U8 | Primitive::Bool => 1,
     }
 }
 

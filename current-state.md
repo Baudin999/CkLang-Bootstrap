@@ -170,6 +170,12 @@ runs:
   self-call to exit fib(10) = 55 freestanding (5 000 B; `fib_runs_run.rs`);
   the declared depth stays compile-time machinery (FS5.2's sizing +
   E0901/E0902 — runtime overflow is FS9's deferred StackOverflow raise).
+  **MA1.4 (2026-07-03): the `U8` byte width** — `Memory::{load,store,
+  size_of,handle_at}::<U8>` (spelled `U8`, the `U16` precedent):
+  `uload8`/`istore8` at codegen (zero-extend in, truncate out — one byte,
+  neighbors untouched), `size_of::<U8>` = 1; `U8`-position literals carry
+  the universal pin (`42::<U8>`). Gate `tests/corpus/u8_roundtrip` (both
+  widths proven by full-width `==`; exit 42 freestanding).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

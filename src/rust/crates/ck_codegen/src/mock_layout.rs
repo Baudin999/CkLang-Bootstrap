@@ -23,6 +23,11 @@ pub enum ScalarKind {
     Int,
     Str,
     Variant,
+    /// The `U8` byte width (MA1.4, the third `Memory` machine-op width):
+    /// `load::<U8>` zero-extends into the i64 word, `store::<U8>` truncates
+    /// to the low byte, `size_of::<U8>` = 1, `handle_at::<U8>` is the same
+    /// raw byte-offset add every width uses.
+    Byte,
 }
 
 impl ScalarKind {
@@ -88,6 +93,7 @@ pub(super) fn scalar_repr(kind: ScalarKind) -> ValueRepr {
         ScalarKind::Int => ValueRepr::Int,
         ScalarKind::Str => ValueRepr::Str,
         ScalarKind::Variant => ValueRepr::Variant,
+        ScalarKind::Byte => ValueRepr::Byte,
     }
 }
 
