@@ -27,11 +27,12 @@ pub enum LowerError {
     /// driver marked the union's layout inexpressible; the pass never guesses
     /// a frame.
     PayloadLayout(Span),
-    /// A mixed-union **value** in a position that does not compose yet (LC5's
-    /// honest ABI scope-out): a call argument (incl. `Assert::equal`), a
-    /// record field, a list element, or an `==`/`!=` operand — each would
-    /// silently alias or word-compare the frame pointer. Crossing fn
-    /// boundaries / structural equality land with FS6 / `equals_struct`.
+    /// A mixed-union **value** in a position that does not compose yet (the
+    /// LC5 scope-outs REMAINING after `MA2a` closed the user-fn call boundary):
+    /// an effect-OP argument (`Assert::equal` would word-compare the frame
+    /// pointer), a record field or list element (would alias the frame), an
+    /// `==`/`!=` operand (`equals_struct` is a later stone), or a nested
+    /// variant payload.
     PayloadValue(Span),
     /// An `Int` literal (or literal pattern) whose source text could not be
     /// read as a base-10 integer.
@@ -118,9 +119,9 @@ impl std::fmt::Display for LowerError {
             Self::PayloadValue(span) => write!(
                 f,
                 "a payload-union value at {span:?} cannot cross this position yet \
-                 (call argument / record field / list element / `==`) — LC5 \
-                 lowers construction and `match` destructure; fn-boundary ABI \
-                 and structural equality are later slices"
+                 (effect-op argument / record field / list element / `==` / \
+                 nested payload) — user-fn call boundaries copy since MA2a; \
+                 structural equality is `equals_struct`'s slice"
             ),
             Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
             Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),

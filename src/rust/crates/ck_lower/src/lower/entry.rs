@@ -150,6 +150,17 @@ pub fn lower_body_full(
         hir::ExprKind::Block { stmts, tail } => cx.lower_scope_block(stmts, *tail, root_span)?,
         _ => Some(cx.lower_expr(root)?),
     };
+    // MA2a: a mixed-union RETURN crosses the call boundary by copy — into
+    // the ARENA (the caller-outliving space a String result already rides;
+    // the callee's own frame dies at return, so returning its pointer would
+    // dangle). The one-word pointer ABI is unchanged; the pointee is
+    // arena-owned. The copy's arena allocation is typed with the union, so
+    // the footprint walk prices it; its OOM raise checks at the boundary
+    // exactly as a callee-side concat's does.
+    let tail = match tail {
+        Some(v) => Some(cx.lower_union_return(root, v, root_span)?),
+        None => None,
+    };
     let end = cx.current;
     cx.builder.terminate(end, Terminator::Return(tail));
     Ok(cx.builder.finish())

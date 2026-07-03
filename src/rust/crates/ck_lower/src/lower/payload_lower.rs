@@ -22,7 +22,11 @@
 //! record — so it binds, merges through `match` block params, and matches
 //! (the LC5 arm test loads the tag back at offset 0).
 //!
-//! **Honest ABI scope-outs** ([`Lowering::reject_payload_value`]): a
+//! **`MA2a` — the call-boundary COPY**: a mixed-union value crosses a user-fn
+//! call boundary by copy (arg = a fresh caller-side frame copy the callee
+//! owns; return = a copy into the ARENA — the caller-outliving space String
+//! results already ride). **Honest ABI scope-outs remain**
+//! ([`Lowering::reject_payload_value`]): a
 //! mixed-union value may not yet cross a call boundary (an argument — which
 //! also covers `Assert::equal`, whose word compare would silently compare
 //! frame pointers), sit in a record field / list element (the one-word frame
@@ -112,16 +116,122 @@ impl Lowering<'_> {
         if self.is_may_raise_call(hid) && self.checked_call_ok.take() != Some(hid) {
             return Err(LowerError::RaiseCallPosition(self.hir.expr(hid).span));
         }
+        // MA2a: a mixed-union value crosses a USER-FN call boundary BY COPY
+        // (send-is-serialize's semantic precursor — the callee owns its
+        // copy, never an alias of the caller's frame). An effect-OP call
+        // (`Ref(Op)` — `Assert::equal`, interface ops) keeps the honest
+        // rejection: ops are not user fns and `equal` would word-compare
+        // the frame pointer.
+        let op_callee = matches!(
+            self.hir.expr(callee).kind,
+            hir::ExprKind::Ref(hir::Resolution::Op(_))
+        );
+        let mut lowered_args = Vec::with_capacity(args.len());
         for &arg in args {
-            self.reject_payload_value(arg)?;
+            if op_callee {
+                self.reject_payload_value(arg)?;
+            }
+            let value = self.lower_expr(arg)?;
+            lowered_args.push(match self.union_width_of(arg) {
+                Some(width) if !op_callee => self.copy_union_frame(arg, value, width),
+                _ => value,
+            });
         }
         let kind = ExprKind::Call {
             callee: self.lower_callee(callee)?,
-            args: self.lower_all(args)?,
+            args: lowered_args,
         };
         let id = self.builder.alloc(kind, self.hir.expr(hid).span);
         self.record_type(id, hid);
         Ok(id)
+    }
+
+    /// The union frame width of a mixed-union-typed expression, if it is one
+    /// — every variant of a mixed union carries the same `union_size`, so any
+    /// member's layout answers for the whole union (`MA2a`).
+    pub(super) fn union_width_of(&self, hid: HirExprId) -> Option<u32> {
+        match self.types.types.get(&hid)? {
+            Ty::Union(members) => members.iter().find_map(|m| match m {
+                Ty::Nominal { id, .. } => Some(self.variant_facts.layout(*id)?.union_size),
+                _ => None,
+            }),
+            Ty::Nominal { id, .. } => Some(self.variant_facts.layout(*id)?.union_size),
+            _ => None,
+        }
+    }
+
+    /// Copy a mixed-union value's tagged-record frame word-for-word into a
+    /// fresh frame and return a reference to the copy's base — the `MA2a` call
+    /// crossing: the callee (or the caller, for a return riding the arena)
+    /// owns the copy, never an alias (the `with`-update copy shape, LC3).
+    pub(super) fn copy_union_frame(&mut self, hid: HirExprId, value: ExprId, width: u32) -> ExprId {
+        let span = self.hir.expr(hid).span;
+        let src = self.bind_scalar(value, span);
+        let dst = self.bind_frame_base(hid, width, span);
+        self.copy_union_words(src, dst, width, span);
+        self.local_ref(dst, span)
+    }
+
+    /// The `MA2a` RETURN crossing: when the body's checked return type is a
+    /// mixed union, copy the returned frame into an ARENA allocation and
+    /// return the arena base instead — the callee's own frame dies at
+    /// return, and the arena is the caller-outliving space (the String
+    /// concat-result precedent; same lifetime, same footprint pricing, same
+    /// boundary-checked OOM). Any other return value passes through
+    /// untouched.
+    pub(super) fn lower_union_return(
+        &mut self,
+        root: HirExprId,
+        value: ExprId,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        let is_union_ret = matches!(
+            &self.body_ty,
+            Some(Ty::Union(members))
+                if members.iter().any(
+                    |m| matches!(m, Ty::Nominal { id, .. } if self.variant_facts.is_mixed(*id)))
+        ) || matches!(
+            &self.body_ty,
+            Some(Ty::Nominal { id, .. }) if self.variant_facts.is_mixed(*id)
+        );
+        if !is_union_ret {
+            return Ok(value);
+        }
+        let Some(width) = self.union_width_of(root) else {
+            return Err(LowerError::PayloadLayout(span));
+        };
+        let src = self.bind_scalar(value, span);
+        let size = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::Int(i64::from(width))), span);
+        let dst = self.arena_alloc_local(root, size, span)?;
+        self.copy_union_words(src, dst, width, span);
+        Ok(self.local_ref(dst, span))
+    }
+
+    /// The word-for-word union frame copy: `width / 8` word `Load`/`Store`
+    /// pairs at ascending offsets (union frames are word-granular — a
+    /// two-word `String` payload slot copies as two plain words,
+    /// bit-identically).
+    pub(super) fn copy_union_words(
+        &mut self,
+        src: hir::LocalId,
+        dst: hir::LocalId,
+        width: u32,
+        span: Span,
+    ) {
+        for k in 0..(width / 8) {
+            let addr = self.local_ref(src, span);
+            let load = self.builder.alloc(
+                ExprKind::Load {
+                    addr,
+                    offset: k * 8,
+                    repr: crate::layout::ValueRepr::Int,
+                },
+                span,
+            );
+            self.push_store(dst, k * 8, load, span);
+        }
     }
 
     /// Lower a call's callee: a generic callee the driver stamped (LC6 —

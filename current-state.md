@@ -184,7 +184,14 @@ runs:
   ENUMERABLE AND PINNED: 20 `= intrinsic` leaves (`floor_isa.rs` gate +
   the stdlib.md §2 table) — cells, `dispatch`, `raise_word`, the `Memory`
   tier, the syscall leaves, the `Bytes` ABI-word pair. Gate
-  `tests/corpus/bytes_roundtrip` (exit 42 freestanding).
+  `tests/corpus/bytes_roundtrip` (exit 42 freestanding). **MA2a
+  (2026-07-03): the union-ABI copy** — a mixed-union value crosses a
+  USER-FN call boundary BY COPY (arg → fresh caller-side frame; return →
+  ARENA copy, the String-result lifetime precedent; pointer ABI unchanged,
+  zero codegen). Remaining LC5 scope-outs stay real spanned errors:
+  effect-op args, record fields, list elements, `==`, nested payloads.
+  Gate `tests/corpus/union_copy` (round-trip through a user fn, exit 42
+  freestanding).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

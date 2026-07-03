@@ -273,3 +273,188 @@ fn inexpressible_mixed_union_ctor_is_an_honest_lower_error() {
     .expect_err("an inexpressible union layout must not lower");
     assert_eq!(err, LowerError::PayloadLayout(span(2, 17)));
 }
+
+// ---- MA2a: the union-ABI call-boundary copy --------------------------------
+
+/// The `Maybe` union type (as the checker records it): the normalized union
+/// of the `Some` nominal (`TypeId(1)`).
+fn maybe_union_ty() -> ck_types::Ty {
+    ck_types::Ty::Union(vec![
+        ck_types::Ty::nominal(ck_hir::TypeId(1), Vec::new()),
+        ck_types::Ty::nominal(ck_hir::TypeId(2), Vec::new()),
+    ])
+}
+
+/// The HIR of `{ f(Maybe::Some(1)) }` — a union value in USER-FN argument
+/// position. Returns the body plus the ids of the ctor call (typed as the
+/// union member) and the outer call.
+fn union_arg_hir() -> (Body, ck_hir::ExprId, ck_hir::ExprId) {
+    let mut b = BodyBuilder::new();
+    let vref = b.alloc(
+        ExprKind::Ref(Resolution::Variant(ck_hir::TypeId(1))),
+        span(4, 15),
+    );
+    let lit = b.alloc(ExprKind::Lit(Lit::Int), span(16, 17));
+    let ctor = b.alloc(
+        ExprKind::Call {
+            callee: vref,
+            args: vec![lit],
+        },
+        span(4, 18),
+    );
+    let f = b.alloc(
+        ExprKind::Ref(Resolution::Item(ck_hir::ItemRef::Fn(ck_hir::FnId(7)))),
+        span(2, 3),
+    );
+    let call = b.alloc(
+        ExprKind::Call {
+            callee: f,
+            args: vec![ctor],
+        },
+        span(2, 19),
+    );
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![],
+            tail: Some(call),
+        },
+        span(0, 21),
+    );
+    (b.finish(block), ctor, call)
+}
+
+/// A mixed-union ARG to a user fn crosses BY COPY (`MA2a`): a second
+/// `FrameAlloc(16)` (the copy) joins the ctor's, fed by word `Load`s at
+/// offsets 0 and 8, and the outer call still passes exactly one arg word.
+#[test]
+fn union_arg_crosses_a_user_call_by_frame_copy() {
+    let (hir, ctor, _call) = union_arg_hir();
+    let mut types = TypeckResults::default();
+    types
+        .types
+        .insert(ctor, ck_types::Ty::nominal(ck_hir::TypeId(1), Vec::new()));
+    let floor = lower_body_with(
+        &hir,
+        &types,
+        "{ f(Maybe::Some(1)) }",
+        ListMethods::default(),
+        &[],
+        &maybe_facts(None),
+        &ck_lower::GenericStamps::default(),
+    )
+    .expect("a union arg lowers by copy (MA2a)");
+
+    let frames = floor
+        .iter()
+        .filter(|e| matches!(e.kind, floor_ir::ExprKind::FrameAlloc { size: 16 }))
+        .count();
+    assert_eq!(frames, 2, "the ctor frame + the call-boundary copy frame");
+    let copy_loads = floor
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.kind,
+                floor_ir::ExprKind::Load {
+                    offset: 0 | 8,
+                    repr: ValueRepr::Int,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert!(
+        copy_loads >= 2,
+        "the copy loads both frame words (tag + slot), saw {copy_loads}"
+    );
+    let call_args = floor.iter().find_map(|e| match &e.kind {
+        floor_ir::ExprKind::Call { args, .. } if !args.is_empty() => Some(args.len()),
+        _ => None,
+    });
+    assert_eq!(call_args, Some(1), "the union still passes as ONE arg word");
+}
+
+/// A mixed-union RETURN copies into the ARENA (`MA2a`): with unarmed arena
+/// facts the copy's allocation is the honest `Alloc` node, and the body
+/// returns a value distinct from the ctor's frame base.
+#[test]
+fn union_return_copies_into_the_arena() {
+    let hir = payload_ctor_hir();
+    let mut types = TypeckResults::default();
+    // The body's root (the block) is typed as the union — the return surface.
+    let root = hir.root();
+    types.types.insert(root, maybe_union_ty());
+    let floor = lower_body_with(
+        &hir,
+        &types,
+        "{ Maybe::Some(42) }",
+        ListMethods::default(),
+        &[],
+        &maybe_facts(None),
+        &ck_lower::GenericStamps::default(),
+    )
+    .expect("a union return lowers by arena copy (MA2a)");
+
+    let arena_alloc = floor
+        .iter()
+        .any(|e| matches!(e.kind, floor_ir::ExprKind::Alloc { .. }));
+    assert!(
+        arena_alloc,
+        "the return copy allocates (unarmed = the honest Alloc node)"
+    );
+    let returns_value = floor
+        .blocks()
+        .iter()
+        .any(|b| matches!(b.terminator, Terminator::Return(Some(_))));
+    assert!(returns_value, "the body returns the arena copy's base");
+}
+
+/// A mixed-union value as an effect-OP argument stays the honest error —
+/// `Assert::equal` would word-compare the frame pointer (a REMAINING LC5
+/// scope-out, deliberately not closed by `MA2a`).
+#[test]
+fn union_op_argument_stays_an_honest_error() {
+    let mut b = BodyBuilder::new();
+    let vref = b.alloc(
+        ExprKind::Ref(Resolution::Variant(ck_hir::TypeId(1))),
+        span(4, 15),
+    );
+    let lit = b.alloc(ExprKind::Lit(Lit::Int), span(16, 17));
+    let ctor = b.alloc(
+        ExprKind::Call {
+            callee: vref,
+            args: vec![lit],
+        },
+        span(4, 18),
+    );
+    let op = b.alloc(ExprKind::Ref(Resolution::Op(ck_hir::OpId(3))), span(2, 3));
+    let call = b.alloc(
+        ExprKind::Call {
+            callee: op,
+            args: vec![ctor],
+        },
+        span(2, 19),
+    );
+    let block = b.alloc(
+        ExprKind::Block {
+            stmts: vec![],
+            tail: Some(call),
+        },
+        span(0, 21),
+    );
+    let hir = b.finish(block);
+    let mut types = TypeckResults::default();
+    types
+        .types
+        .insert(ctor, ck_types::Ty::nominal(ck_hir::TypeId(1), Vec::new()));
+    let err = lower_body_with(
+        &hir,
+        &types,
+        "{ o(Maybe::Some(1)) }",
+        ListMethods::default(),
+        &[],
+        &maybe_facts(None),
+        &ck_lower::GenericStamps::default(),
+    )
+    .expect_err("a union op-arg must stay rejected");
+    assert!(matches!(err, LowerError::PayloadValue(_)), "got {err:?}");
+}

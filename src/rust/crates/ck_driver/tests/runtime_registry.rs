@@ -232,6 +232,10 @@ const RUNTIME_TESTED: &[&str] = &[
     // `fib_runs_run::fn_main_executes_a_recursive_fib_and_returns_55` — the
     // MA1.3 gate: a `rec<10>` double self-call EXECUTES, exit fib(10) = 55.
     "fib_runs",
+    // `union_copy_run::fn_main_roundtrips_a_union_value_through_a_call_by_copy`
+    // — the `MA2a` gate: a payload-union value crosses a user-fn call boundary
+    // BY COPY both ways (arg = fresh frame; return = arena); exit 42.
+    "union_copy",
     // `bytes_roundtrip_run::fn_main_roundtrips_bytes_through_the_cklang_bytes_unit`
     // — the MA1.5 gate: the pure-CkLang `Bytes::copy` (while<65536> over the
     // `::<U8>` width) round-trips region-to-region (stop-at-len proven) and

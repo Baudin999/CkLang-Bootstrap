@@ -285,8 +285,8 @@ fn resolve_work<'t>(
     if !is_scalar_return(&ret, cx.tables) {
         return Err(CompileError::Codegen(
             "ckc: a called user function returns a value outside this slice's \
-             frame (Unit / Int / floor handle / bare-variant union only; String \
-             and other multi-word returns land in a later slice)"
+             frame (Unit / Int / floor handle / union only; String and other \
+             multi-word returns land in a later slice)"
                 .to_owned(),
         ));
     }
@@ -377,14 +377,17 @@ fn lower_callee_body(
 /// immediate P2.3 tag word. A `String` (two words), a mixed union (a frame
 /// pointer — the LC5 ABI scope-out), or other multi-word return is out of frame.
 fn is_scalar_return(ret: &Ty, tables: &Tables) -> bool {
+    let _ = tables;
     match ret {
         Ty::Unit
         | Ty::Primitive(Primitive::Int | Primitive::I64)
         | Ty::Nominal { .. }
         | Ty::Unknown => true,
-        Ty::Union(members) => members.iter().all(
-            |m| matches!(m, Ty::Nominal { id, .. } if !tables.payload_types.carries_payload(*id)),
-        ),
+        // A union return is one word either way: an all-bare union is its
+        // tag, and a MIXED union (MA2a) is the arena-copied frame's base
+        // pointer — the pass's `lower_union_return` copies the callee frame
+        // into the arena, so the pointer outlives the callee.
+        Ty::Union(members) => members.iter().all(|m| matches!(m, Ty::Nominal { .. })),
         _ => false,
     }
 }
