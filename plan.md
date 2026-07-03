@@ -184,7 +184,21 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
     declared interim mechanism (deterministic, but not yet the static-layout
     endgame). Closes with the **escape-analysis slot-reuse slice
     (post-MA4)**.
-- Anything a slice cannot lower/port yet stays a **real compile error** or a
+- **Testing phase scheduled AFTER `counter` (owner, 2026-07-03)** — not on
+  the MA ladder, lands as its own phase once row 14d is met. Seed backlog
+  from real user-experiment failures (2026-07-03, `match_int` variants):
+  (1) **run-path assert sink** — `Assert::check` in a `fn main`/`spawn` body
+  under `ckc run` has no provider (E0503); the locked assert model's prod
+  provider (meta-stream observer over `Meta.ck`) is designed, unbuilt;
+  (2) **`Assert::guard`** (fatal path) runs nowhere yet — declared scope-out,
+  now implementable over LC10 `raise`;
+  (3) **error quality:** E0503's "add a `mod … provides Assert`" guidance is
+  wrong for the ambient effect (the stdlib deliberately declares no such
+  fns), and a `test fn` calling a value-returning user fn died with a raw
+  `codegen failed: unsupported Floor IR form at Span { … }` — a debug-dump
+  span pointing into a stdlib FileId, no rendered source, no explanation
+  (hostile to the cold-start-AI surface; the underlying test-path lowering
+  gap itself also belongs here).
   declared `trap.md` line — never a stub, never a harness that hides it.
 - **The greeter live-stdlib row CLOSED at FS8 (2026-07-02):** `ckc run
   tests/corpus/greeter` on the DEFAULT path is formally gated
