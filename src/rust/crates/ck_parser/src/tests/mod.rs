@@ -36,7 +36,7 @@ mod trait_decl;
 mod turbofish;
 mod type_decl;
 mod union_type;
-mod while_expr;
+mod while_stmt;
 mod with_expr;
 
 pub(super) fn parse_str(src: &str) -> ParseOutput {

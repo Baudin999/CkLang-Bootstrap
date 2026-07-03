@@ -21,6 +21,7 @@
 //! Stmt        ::= LetStmt | ExprStmt
 //!               | TrapStmt | DeferStmt | ReturnStmt   -- slice 15
 //!               | ForStmt                              -- slice 16
+//!               | WhileStmt                            -- MA1.1b (while_stmt.rs)
 //! LetStmt     ::= let Pattern = Expr ;          -- slice 13
 //! ExprStmt    ::= Expr ;
 //! TrapStmt   ::= trap ( Pattern ) Block       -- slice 15
@@ -31,7 +32,7 @@
 //!
 //! The block loop ([`crate::Parser::parse_block_body`] in `fn_decl.rs`)
 //! dispatches on the cursor: a recognized statement keyword (`let`,
-//! `trap`, `defer`, `return`, `for`) enters its production
+//! `trap`, `defer`, `return`, `for`, `while`) enters its production
 //! directly; anything else is parsed as an expression. The
 //! post-expression token decides retroactively whether that expression
 //! was a statement (`;` follows) or the block's trailing-expression
@@ -40,8 +41,9 @@
 //! bare-expression CST shape from slice 11 is unchanged when the block
 //! has a trailing expression.
 //!
-//! Statement-terminator uniformity: every statement except [`TrapStmt`]
-//! and [`ForStmt`] ends with `;`. Both exceptions are block-bodied — the
+//! Statement-terminator uniformity: every statement except [`TrapStmt`],
+//! [`ForStmt`], and `WhileStmt` (MA1.1b — see `while_stmt.rs`) ends with
+//! `;`. The exceptions are block-bodied — the
 //! closing `}` is the terminator, mirroring `fn`/`impl`/`trait`
 //! declarations, and the doc examples in [`docs/errors.md`] /
 //! [`docs/syntax.md#loops`] show no trailing `;` after the body.

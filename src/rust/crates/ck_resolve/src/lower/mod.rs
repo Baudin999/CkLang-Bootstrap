@@ -105,7 +105,7 @@ impl Lowering<'_> {
             SyntaxKind::TypeTestExpr => self.lower_type_test(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
             SyntaxKind::MatchExpr => self.lower_match(node, span),
-            SyntaxKind::WhileExpr => self.lower_while(node, span),
+            SyntaxKind::WhileStmt => self.lower_while(node, span),
             SyntaxKind::ForStmt => self.lower_for(node, span),
             SyntaxKind::RangeExpr => self.lower_range(node, span),
             // A grouping node carries no meaning of its own — unwrap one level.
@@ -300,18 +300,13 @@ impl Lowering<'_> {
         for item in child_nodes(node) {
             match item.kind {
                 SyntaxKind::LetStmt => stmts.push(self.lower_let(item)),
-                // `for pat in iter { … }` — statement-shaped (no trailing
-                // `;`, like `trap`): it lowers as an expression STATEMENT
-                // evaluated for effect, never as the block's tail — `for`
-                // evaluates to `Unit` and iteration is a statement
-                // (`docs/syntax.md` §Loops), so a block ending in a bare
-                // `for` stays a tail-less `Unit` block.
-                SyntaxKind::ForStmt => {
-                    let id = self.lower_for(item, item.span);
-                    stmts.push(Stmt {
-                        kind: StmtKind::Expr(id),
-                        span: item.span,
-                    });
+                // Statement-shaped loops (`for` / `while<N>`, MA1.1b):
+                // block-bodied (no `;`), evaluated for effect, NEVER the
+                // block's tail (`docs/syntax.md` §Loops — iteration is a
+                // statement; both loops are `Unit`). Lowered in
+                // `loops_lower`.
+                SyntaxKind::ForStmt | SyntaxKind::WhileStmt => {
+                    stmts.push(self.lower_loop_stmt(item));
                 }
                 SyntaxKind::ExprStmt => {
                     let id = match child_nodes(item).next() {

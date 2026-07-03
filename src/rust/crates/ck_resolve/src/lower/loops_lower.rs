@@ -3,13 +3,29 @@
 //! mirroring `match_lower` / `operators` / `nonlocal`. The methods are
 //! `impl Lowering` blocks over the same struct.
 
-use ck_hir::{ExprId, ExprKind, Pattern, PatternKind};
+use ck_hir::{ExprId, ExprKind, Pattern, PatternKind, Stmt, StmtKind};
 use ck_span::Span;
-use ck_syntax::{ForStmt, RangeExpr, SyntaxNode, WhileExpr};
+use ck_syntax::{ForStmt, RangeExpr, SyntaxKind, SyntaxNode, WhileStmt};
 
 use super::Lowering;
 
 impl Lowering<'_> {
+    /// Lower a statement-position loop (`for` / `while<N>`) into an
+    /// expression STATEMENT — never the block's tail: iteration is a
+    /// statement and both loops are `Unit` (`docs/syntax.md` §Loops;
+    /// `while` statement-shaped since MA1.1b). Caller asserts `item` is a
+    /// `ForStmt` or `WhileStmt` node.
+    pub(super) fn lower_loop_stmt(&mut self, item: &SyntaxNode) -> Stmt {
+        let id = match item.kind {
+            SyntaxKind::WhileStmt => self.lower_while(item, item.span),
+            _ => self.lower_for(item, item.span),
+        };
+        Stmt {
+            kind: StmtKind::Expr(id),
+            span: item.span,
+        }
+    }
+
     /// Lower a `while<N> cond { body }` expression to [`ExprKind::While`],
     /// carrying the declared bound `N` (read off the CST `WhileBound` marker,
     /// the `recursion_depth` reader shape). A parser-recovered loop missing
@@ -17,7 +33,7 @@ impl Lowering<'_> {
     /// so the tree stays total; a missing/malformed bound carries `None`
     /// (E0123/E0124 already diagnosed — fail-soft, no cascade).
     pub(super) fn lower_while(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
-        let w = WhileExpr::from_node(node);
+        let w = WhileStmt::from_node(node);
         let bound = w.and_then(|w| w.bound(self.src));
         let condition = match w.and_then(|w| w.condition()) {
             Some(c) => self.lower_expr(c),
@@ -104,23 +120,27 @@ mod tests {
 
     #[test]
     fn while_lowers_with_bound_condition_and_body() {
-        // `while<8> c { step(); }` — the loop lowers to `ExprKind::While`
-        // carrying the declared bound (read off the CST `WhileBound` marker),
-        // the condition Ref, and the body block. MA1.1.
+        // `while<8> c { g(); } 42` — statement-shaped since MA1.1b (the
+        // closing `}` terminates it, like `for`): the loop lowers to an
+        // expression STATEMENT holding `ExprKind::While` — carrying the
+        // declared bound (read off the CST `WhileBound` marker), the
+        // condition Ref, and the body block — and the block's tail stays
+        // the trailing `42` (the loop is never the tail).
         let body = lower_first_fn(
-            "mod M\nfn f(c: Bool) -> Unit { let _ = while<8> c { g(); }; }\n\nfn g() -> Unit { }\n",
+            "mod M\nfn f(c: Bool) -> Int { while<8> c { g(); } 42 }\n\nfn g() -> Unit { }\n",
         );
-        let (stmts, _) = root_block(&body);
-        let StmtKind::Let { value, .. } = &stmts[0].kind else {
-            panic!("expected the let, got {:?}", stmts[0].kind);
+        let (stmts, tail) = root_block(&body);
+        assert_eq!(stmts.len(), 1, "the while is one statement");
+        let StmtKind::Expr(id) = &stmts[0].kind else {
+            panic!("expected an expr statement, got {:?}", stmts[0].kind);
         };
         let ExprKind::While {
             bound,
             condition,
             body: loop_body,
-        } = &body.expr(*value).kind
+        } = &body.expr(*id).kind
         else {
-            panic!("expected While, got {:?}", body.expr(*value).kind);
+            panic!("expected While, got {:?}", body.expr(*id).kind);
         };
         assert_eq!(*bound, Some(8), "the declared bound is CARRIED");
         assert_eq!(
@@ -131,6 +151,11 @@ mod tests {
         assert!(
             matches!(body.expr(*loop_body).kind, ExprKind::Block { .. }),
             "body lowers as a block",
+        );
+        assert_eq!(
+            body.expr(tail.expect("tail")).kind,
+            ExprKind::Lit(Lit::Int),
+            "the trailing 42 stays the block's tail",
         );
     }
 

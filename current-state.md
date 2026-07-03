@@ -144,7 +144,9 @@ runs:
 - A `Block` of **expression statements** and/or **`let` bindings** (no `return`,
   no `for`; a value-position `match` tail lands this slice — see R2b below).
   **MA1.1 (2026-07-03): `for` + `while<N>` have a full FRONT-END** — parse
-  (`while<N>` bound mandatory, bare `while` = E0123), resolve (binder scoping),
+  (`while<N>` bound mandatory, bare `while` = E0123; since MA1.1b BOTH loops
+  are block-bodied STATEMENTS — closing `}` terminates, no `;`, `while`'s
+  slice-22 expression production retired), resolve (binder scoping),
   HIR (`While`/`For`/`Range`, the bound CARRIED), and typecheck (E0732–E0735;
   iterable = `List<T, N>` or a manifest-Int range) — but **no lowering yet**: a
   loop reaching `ck_lower` is the honest spanned `LowerError::LoopUnsupported`

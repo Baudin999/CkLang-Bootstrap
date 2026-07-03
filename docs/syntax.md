@@ -217,18 +217,19 @@ A function body, a lambda block body, and any other `{ ... }` block is a sequenc
 Block       ::= { Stmt* Expr? }
 Stmt        ::= LetStmt | ExprStmt
               | CatchStmt | DeferStmt | ReturnStmt
-              | ForStmt
+              | ForStmt | WhileStmt
 LetStmt     ::= let Pattern = Expr ;
 ExprStmt    ::= Expr ;
 CatchStmt   ::= catch ( Pattern ) Block
 DeferStmt   ::= defer Expr ;
 ReturnStmt  ::= return Expr? ;
 ForStmt     ::= for Pattern in Expr Block
+WhileStmt   ::= while < IntLit > Expr Block
 ```
 
 There is no `assert` statement. `assert` is not a keyword: the ambient `Assert` effect's operations (`Assert::guard(p)`, `Assert::check(p, hint)`, …) are ordinary path-expression calls and parse as an `ExprStmt` (see [assert.md](assert.md)). The narrowing recognizer for `Assert::guard` is a later-stage concern, not a grammar one.
 
-Six shapes, one terminator: every statement except `CatchStmt` and `ForStmt` ends with `;`. Both exceptions are block-bodied — the closing `}` is the terminator, mirroring how `fn`/`impl`/`trait` declarations close at their own brace. The trailing expression in a `Block` has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
+Seven shapes, one terminator: every statement except `CatchStmt`, `ForStmt`, and `WhileStmt` ends with `;`. The exceptions are block-bodied — the closing `}` is the terminator, mirroring how `fn`/`impl`/`trait` declarations close at their own brace. The trailing expression in a `Block` has no `;` — that is exactly how the grammar distinguishes "this expression is the result" from "this expression is a statement and the result is the next thing".
 
 **Why `let` and `;` when bare bindings would look prettier.** Dropping the keyword and the terminator (`x = expr` on a line of its own) is visually lighter, and several modern languages do it. CkLang doesn't, on purpose: this is an AI-first language, and `let` and `;` are *greppable*. `grep '^\s*let '` finds every binding; `grep ';'` finds every statement boundary. A bare-assignment surface forces tooling and AI agents to do a parse to recognize structure that an explicit marker hands them for free. Verbosity is the point — same reason `::` and `.` are split, same reason every effect must be listed in the signature. The prettier surface is the wrong tradeoff for the class of reader the language is designed around.
 
@@ -255,7 +256,7 @@ Rules:
 
 `for Pattern in Expr Block` iterates `Expr` and binds each element to `Pattern` inside `Block`. Like `CatchStmt`, the body's closing `}` is the terminator — there is no trailing `;`.
 
-`while<N> Expr Block` (owner decision 2026-07-02, [decisions-scheduler-model.md](../decisions-scheduler-model.md) "Loops") re-runs `Block` while `Expr` (a `Bool`) holds, for **at most `N` iterations** — the declared bound is mandatory grammar, the iterative twin of `rec<N>`. **There is NO unbounded loop construct in the language**: anything that wants to run indefinitely is not a loop — it is a scheduled actor (a spinning `while (true)` at CkLang's speeds would burn the CPU down; indefinite execution lives in exactly one place, the scheduler's park). A bare `while` is the hard parse error E0123.
+`while<N> Expr Block` (owner decision 2026-07-02, [decisions-scheduler-model.md](../decisions-scheduler-model.md) "Loops") re-runs `Block` while `Expr` (a `Bool`) holds, for **at most `N` iterations**. It is a block-bodied statement exactly like `for` — the closing `}` is the terminator, no trailing `;`, and iteration is a statement (never an expression) for BOTH loop forms — the declared bound is mandatory grammar, the iterative twin of `rec<N>`. **There is NO unbounded loop construct in the language**: anything that wants to run indefinitely is not a loop — it is a scheduled actor (a spinning `while (true)` at CkLang's speeds would burn the CPU down; indefinite execution lives in exactly one place, the scheduler's park). A bare `while` is the hard parse error E0123.
 
 ```
 fn each(xs: List<Int, 64>) -> Unit {

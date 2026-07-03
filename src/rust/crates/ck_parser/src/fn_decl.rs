@@ -356,6 +356,9 @@ impl Parser {
             SyntaxKind::Defer => self.parse_defer_stmt(),
             SyntaxKind::Return => self.parse_return_stmt(),
             SyntaxKind::For => self.parse_for_stmt(),
+            // MA1.1b: `while<N>` is a block-bodied statement beside `for` —
+            // the closing `}` terminates it, no `;` (docs/syntax.md §Loops).
+            SyntaxKind::While => self.parse_while_stmt(),
             _ => return false,
         }
         true

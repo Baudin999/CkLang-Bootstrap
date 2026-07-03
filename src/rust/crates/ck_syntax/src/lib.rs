@@ -41,7 +41,7 @@ pub use bodies::{
     TypeTestExpr, WithExpr, child_nodes, classify_expr,
 };
 mod loops;
-pub use loops::{ForStmt, RangeExpr, WhileExpr};
+pub use loops::{ForStmt, RangeExpr, WhileStmt};
 pub use patterns::{
     ConsPattern, FieldPattern, IdentPattern, ListPattern, Pat, RestPattern, TypeAssertPattern,
     classify_pat,

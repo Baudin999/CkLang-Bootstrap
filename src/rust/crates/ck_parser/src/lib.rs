@@ -21,7 +21,7 @@
 //! (`actor`), so the parser no longer emits E0012. The cursor / trivia /
 //! sync-set infrastructure is generic over the production set.
 //!
-//! Parser-level diagnostic codes (E0009..E0118) are a stable contract.
+//! Parser-level diagnostic codes (E0009..E0125) are a stable contract.
 //! The canonical table — code, message, and the exact emit site for each
 //! — lives in `docs/impl/03-parser.md#diagnostic-codes`. It is not
 //! duplicated here: one canonical place per fact (the same rule that
@@ -796,7 +796,7 @@ mod test_decl;
 mod trait_decl;
 mod type_decl;
 mod type_expr;
-mod while_expr;
+mod while_stmt;
 
 #[cfg(test)]
 mod tests;

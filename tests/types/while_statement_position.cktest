@@ -1,0 +1,12 @@
+# page: /src/WhileStmtPos.ck
+
+mod WhileStmtPos
+
+fn f() -> Int {
+  while<8> 1 == 2 { let x = 1; }
+  42
+}
+
+# expected: diagnostics
+
+(none)

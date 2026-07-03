@@ -8,17 +8,18 @@ use crate::bodies::{child_nodes, first_node, has_token, node_after_token, node_o
 use crate::{SyntaxChild, SyntaxNode};
 use ck_lex::SyntaxKind;
 
-/// A `while<N> cond { body }` loop expression (MA1.1 — the bound is
-/// mandatory grammar; a bare `while` was already diagnosed E0123 by the
-/// parser, so a missing [`Self::bound`] here reads `None` fail-soft).
+/// A `while<N> cond { body }` loop STATEMENT (MA1.1; statement-shaped like
+/// `for` since MA1.1b — the closing `}` terminates it, no `;`). The bound is
+/// mandatory grammar: a bare `while` was already diagnosed E0123 by the
+/// parser, so a missing [`Self::bound`] here reads `None` fail-soft.
 #[derive(Debug, Clone, Copy)]
-pub struct WhileExpr<'a>(&'a SyntaxNode);
+pub struct WhileStmt<'a>(&'a SyntaxNode);
 
-impl<'a> WhileExpr<'a> {
+impl<'a> WhileStmt<'a> {
     /// View `node` as a `while` expression, or `None` if it is a different kind.
     #[must_use]
     pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
-        (node.kind == SyntaxKind::WhileExpr).then_some(Self(node))
+        (node.kind == SyntaxKind::WhileStmt).then_some(Self(node))
     }
 
     /// The declared iteration bound `N` of the `while<N>` marker, read off

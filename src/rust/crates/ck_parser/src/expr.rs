@@ -6,7 +6,7 @@
 //! postfix alongside `.` and `(...)`; slice 21 adds the `if Expr Block`
 //! / `else (IfExpr | Block)` branch as a primary (production lives in
 //! `if_expr.rs`); slice 22 adds the `while Expr Block` branch as a
-//! primary (production lives in `while_expr.rs`); slice 23 adds the
+//! primary (production lives in `while_stmt.rs`); slice 23 adds the
 //! infix range branch (`..` exclusive, `..=` inclusive) at the
 //! post-arithmetic tier — wrapped under a distinct [`RangeExpr`] node
 //! instead of [`BinaryExpr`] so the AST projection's `lo()` / `hi()` /
@@ -247,7 +247,11 @@ impl Parser {
             SyntaxKind::LBracket => self.parse_list_expr(),
             SyntaxKind::Match => self.parse_match_expr(),
             SyntaxKind::If => self.parse_if_expr(),
-            SyntaxKind::While => self.parse_while_expr(),
+            // NB: `while` is NOT a primary. MA1.1b re-homed it as a
+            // block-bodied STATEMENT (`parse_while_stmt`, dispatched by
+            // `try_parse_stmt_keyword` beside `for`) — iteration is a
+            // statement for BOTH loop forms (`docs/syntax.md` §Loops), so
+            // slice-22's expression production is retired.
             // Prefix `-` (numeric negation, right-bp 60) and prefix `not`
             // (type-algebra logical negation, right-bp 7). Both wrap a
             // `UnaryExpr`; the right-binding-power differs so `not` binds

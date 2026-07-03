@@ -1,21 +1,25 @@
-//! Slice-22 production: `while` as a value-producing primary
-//! expression (returns `Unit`).
+//! The `while<N>` statement production (slice 22, re-homed as a
+//! STATEMENT at MA1.1b).
 //!
-//! Grammar (locked in `docs/impl/03-parser.md#slice-22-while`):
+//! Grammar (`docs/impl/03-parser.md#slice-22-while`, `docs/syntax.md`
+//! §Loops):
 //!
 //! ```text
-//! WhileExpr ::= while Expr Block
+//! WhileStmt  ::= while WhileBound Expr Block
+//! WhileBound ::= < IntLit >
 //! ```
 //!
-//! Wired in as a [`Self::parse_primary`] branch in `expr.rs` so a
-//! `while` composes with every slice-10 Pratt operator and slots into
-//! call arguments / record-field values / let-RHS / return-expression
-//! slots without a separate dispatch layer — `let _ = while c { step()
-//! };` parses through the same primary slot as `if`, `match`, lambdas,
-//! list / record literals, and blocks. The *value* is `Unit`, but the
-//! *syntactic slot* is uniform: a misuse like `let x: Int = while ...`
-//! is a type-checker concern, not a parser concern. One mechanism, one
-//! slot, four call sites (`if` / `while` / `match` / lambda).
+//! Dispatched from [`Self::try_parse_stmt_keyword`] in `fn_decl.rs`,
+//! beside `for` — **iteration is a statement for BOTH loop forms**
+//! (`docs/syntax.md` §Loops): the body's closing `}` is the statement
+//! terminator, no trailing `;`, and a `while` mid-block composes with
+//! following statements and the block's tail expression exactly as a
+//! `for` / `trap` does. Slice-22's original *expression* (primary)
+//! production is RETIRED (MA1.1b): a `while` in expression position
+//! (`let _ = while … { … };`) no longer parses — it was never a value
+//! (always `Unit`), and keeping two terminator rules for the two loop
+//! forms broke the uniform-rules lock (a statement-position `while`
+//! demanded a `;` its `for` twin did not).
 //!
 //! Disambiguation — every slot relies on existing mechanisms:
 //!
@@ -38,7 +42,7 @@
 //! Recovery is per-slot via [`Self::expect`]-shaped emit:
 //!
 //! - **Missing `{` to open the body** — E0082 at the cursor. The
-//!   [`WhileExpr`] closes without a body; the surrounding block's
+//!   [`WhileStmt`] closes without a body; the surrounding block's
 //!   brace-balance scan handles cleanup. Mirrors [`IfExpr`]'s E0080,
 //!   [`MatchExpr`]'s E0061, and [`ForStmt`]'s E0071 at the same slot,
 //!   with a distinct code because the slot's grammatical role is
@@ -50,13 +54,15 @@
 //!   [`ForStmt`] / [`IfExpr`] delegate body diagnostics to the inner
 //!   production.
 //!
-//! Block-loop progress is guaranteed: [`Self::parse_while_expr`]
+//! Block-loop progress is guaranteed: [`Self::parse_while_stmt`]
 //! consumes the leading `while` token unconditionally before any
-//! slot-specific recovery, so the surrounding Pratt loop always sees
-//! forward motion even on a malformed conditional.
+//! slot-specific recovery, so the surrounding block loop always sees
+//! forward motion even on a malformed conditional — and because the
+//! closing `}` terminates the statement, a diagnosed loop (E0123) is
+//! ONE diagnostic, never a cascading E0036.
 //!
-//! Productions live in their own file so `expr.rs` stays focused on the
-//! Pratt core and `lib.rs` stays under the architectural per-file line
+//! Productions live in their own file so `fn_decl.rs` stays focused on
+//! declarations and `lib.rs` stays under the architectural per-file line
 //! cap (R3). The shared cursor / builder / diagnostic helpers on
 //! [`Parser`] are reused unchanged.
 //!
@@ -91,12 +97,12 @@ use ck_lex::SyntaxKind;
 use crate::Parser;
 
 impl Parser {
-    /// Parse a `while` expression. Caller asserts the cursor is on the
-    /// `while` keyword. Called from [`Self::parse_primary`] in `expr.rs`
-    /// so the `while` expression composes with every slice-10 Pratt
-    /// operator for free.
-    pub(super) fn parse_while_expr(&mut self) {
-        self.builder.start_node(SyntaxKind::WhileExpr);
+    /// Parse a `while<N>` statement. Caller asserts the cursor is on the
+    /// `while` keyword. Dispatched from [`Self::try_parse_stmt_keyword`]
+    /// in `fn_decl.rs` beside `for` (MA1.1b) — the closing `}` is the
+    /// statement terminator, no `;`.
+    pub(super) fn parse_while_stmt(&mut self) {
+        self.builder.start_node(SyntaxKind::WhileStmt);
         self.bump(); // consume `while`
         // The mandatory `<N>` iteration bound (MA1.1). A `<` directly after
         // the keyword opens the bound marker; its absence is the hard
