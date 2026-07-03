@@ -15,11 +15,16 @@
 
 mod Main
 
-fn main() -> Int {
-  let n = 1;
+fn validate(n:Int) -> Int {
   match n {
     0 -> 100
     1 -> 42
     _ -> 7
   }
+}
+
+fn main() -> Int {
+  let n = 1;
+  let m = validate(n);
+  m
 }
