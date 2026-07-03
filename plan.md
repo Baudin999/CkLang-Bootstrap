@@ -214,6 +214,14 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
   module `Main`, unexported, and suggest `Main::main()` + the `.ckh` export
   (E0302 already guides well once qualified). Multi-file projects verified
   NOT broken (6 shapes, both compilers, 2026-07-03).
+- **module-local `trait Error` copies** (orchestrator-recorded 2026-07-03):
+  `Arena.ck` (FS5-Arena precedent) and `Bounds.ck` (MA1.2) each declare
+  their own `trait Error { hint: String }` + `data … composes Error` — the
+  bootstrap shape while cross-module trait references don't lower. Closes
+  when a shared stdlib `Error` trait module lands (the design's one-`Error`
+  rule); until then each new raising stdlib unit adds a copy — counted here
+  so it can't hide.
+- Anything a slice cannot lower/port yet stays a **real compile error** or a
   declared `trap.md` line — never a stub, never a harness that hides it.
 - **The greeter live-stdlib row CLOSED at FS8 (2026-07-02):** `ckc run
   tests/corpus/greeter` on the DEFAULT path is formally gated
