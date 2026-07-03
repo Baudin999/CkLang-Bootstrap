@@ -115,4 +115,32 @@ spins. Sockets later upgrade the park to `epoll_wait` — same seam, one table
 row. Bonus paid by the same wiring: `clock_gettime` retires the meta-stream
 **timestamp-0 residue** — events get real timestamps.
 
+## Per-dispatch arena reset — DECIDED (owner, 2026-07-03)
+
+**At the end of each dispatch** (run-to-completion of one message), the
+scheduler **resets the actor's arena cursor to the post-state watermark**:
+everything above the actor's persistent state region is per-message
+transient and is reclaimed wholesale — the message-boundary twin of
+despawn's whole-arena reclaim. Sound by the model, not by analysis: no
+state survives across suspension except the state region
+(capabilities.md), so nothing above the watermark can be live.
+
+**Exception — awaited conversations (owner's words):** when a dispatch
+genuinely **awaits a value from another actor** before moving on, the
+reset is deferred until the awaited continuation completes. The owner's
+model: *a cycle with multiple tagged pointers awaiting cleanup* — the
+signal to clean is the end of the logical function, exactly the `defer`
+rule (`defer` runs when the function ends; it is why the keyword was
+important). The reset rides that same end-of-scope signal, scheduler-owned
+— and is implementable AS the dispatch wrapper's `defer` (the
+`Supervisor.ck` teardown precedent). No surface await construct exists
+yet; when one lands, its conversation frame pins the watermark for its
+duration.
+
+Consequences: a long-lived actor's arena footprint is `state + max
+single-conversation transients`, not the sum over its lifetime;
+`ArenaHighWater` measures per-conversation peaks; the deferred
+escape-analysis slice (post-MA4) covers only reuse WITHIN a
+message/conversation.
+
 **The scheduler model is fully decided; nothing in this file is open.**
