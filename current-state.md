@@ -165,7 +165,11 @@ runs:
   Honest scope (plan §4's residue bullet): a list value carries NO runtime
   length, so `for` over a list-typed local/param — and runtime-endpoint
   ranges, and wide elements — is the real spanned `LowerError::ForIterable`
-  until the list-length materialization slice.
+  until the list-length materialization slice. **MA1.3 (2026-07-03):
+  recursion EXECUTES** — `tests/corpus/fib_runs` runs a `rec<10>` double
+  self-call to exit fib(10) = 55 freestanding (5 000 B; `fib_runs_run.rs`);
+  the declared depth stays compile-time machinery (FS5.2's sizing +
+  E0901/E0902 — runtime overflow is FS9's deferred StackOverflow raise).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

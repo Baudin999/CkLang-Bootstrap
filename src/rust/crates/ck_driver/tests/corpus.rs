@@ -711,16 +711,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // carries `OutOfMemory::Exhausted: <hint>`, exit 101, no stdout.
     "arena_oom",
     // `freestanding_crash_meta_run::fn_main_emits_a_host_readable_meta_record_freestanding`
-    // — the FS6 gate (`stdlib.md` §8, plan.md §3 row 9): `fn main` calls the
-    // CkLang meta floor `Meta::crashed(7)`, which `openat`s the run's
-    // `meta.stream` and frames one `ActorCrashed` wire record (tag 10) with
-    // `Memory::store` word writes + `Sys::write_bytes`; the host decodes it with
-    // the UNCHANGED reader (bit-compatible with `ck_rt::wire`), freestanding.
+    // — the FS6 gate: `Meta::crashed(7)` frames an `ActorCrashed` wire record
+    // (word stores + `write_bytes`), host-decoded by the unchanged reader.
     "freestanding_crash_meta",
     // `while_bound_run::fn_main_runs_a_bounded_while_loop_and_returns_the_accumulated_value`
     // — the MA1.2 `while<N>` gate: a back-edged CFG steps memory-held state
     // 0 → 42 inside the bound of 8; exit 42, freestanding.
     "while_bound",
+    // `fib_runs_run::fn_main_executes_a_recursive_fib_and_returns_55` — the
+    // MA1.3 gate: a `rec<10>` double self-call EXECUTES, exit fib(10) = 55.
+    "fib_runs",
     // `for_loop_run::fn_main_runs_for_over_a_range_and_a_list_literal_and_returns_the_sum`
     // — MA1.2b: `0..5` sums 10, `[10, 11, 11]` adds 32; exit 42, freestanding.
     "for_loop",
