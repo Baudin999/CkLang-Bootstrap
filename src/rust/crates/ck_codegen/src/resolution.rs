@@ -151,6 +151,10 @@ pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
     matches!(
         (module, op),
         ("Memory", "handle_at" | "load" | "store" | "size_of")
+            // MA1.5: the String ABI-word selection leaves — the `size_of`
+            // tier (no instruction at all; a String argument arrives as its
+            // two `(ptr, len)` words and each leaf IS one of them).
+            | ("Bytes", "of_str" | "str_len")
     )
 }
 

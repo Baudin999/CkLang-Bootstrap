@@ -76,10 +76,15 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
             // `arm` / `disarm` → stores to the two-word test cell
             // (`ck_test_cell`), `head` / `entries` → loads of its words.
             | ("Test", "arm" | "head" | "entries" | "disarm")
+            // Bytes.ck — the String ABI-word selection leaves (MA1.5, the
+            // `size_of` tier: pure word selection — a String is the two-word
+            // `(ptr, len)` pair; `of_str` IS word 0, `str_len` word 1; the
+            // codegen arms live in `ck_codegen::call::emit_machine_op`) +
+            // the reserved `to_string` (no source yet).
+            | ("Bytes", "of_str" | "str_len" | "to_string")
             // Capability transitions and below-CkLang text/byte primitives.
             | ("Buffer", "freeze")
             | ("StringBuf", "freeze" | "encode_utf8")
-            | ("Bytes", "to_string")
             | ("String", "bytes")
     )
 }

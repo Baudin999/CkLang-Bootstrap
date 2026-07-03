@@ -225,6 +225,8 @@ fn emit_machine_op(
             }
             Ok(None)
         }
+        // MA1.5: the String ABI-word selection tier (`str_abi_word`).
+        "of_str" | "str_len" => str_abi_word(fb, module, inputs, locals, (op, callee_span), args),
         "size_of" => {
             let kind = inputs
                 .mem_types
@@ -246,6 +248,29 @@ fn is_byte_width(inputs: &UnitMainBody<'_>, callee_span: ck_span::Span) -> bool 
         inputs.mem_types.lookup(callee_span),
         Some(super::mock_layout::ScalarKind::Byte)
     )
+}
+
+/// The String ABI-word selection tier (MA1.5) — no instruction at all: the
+/// String argument arrives as its `(ptr, len)` words and `Bytes::of_str` IS
+/// word 0 (the content base), `Bytes::str_len` word 1 (the byte length).
+fn str_abi_word(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    name: (&str, ck_span::Span),
+    args: &[ExprId],
+) -> Result<Option<Value>, CodegenError> {
+    let (op, callee_span) = name;
+    let [s] = args else {
+        return Err(CodegenError::Unsupported(callee_span));
+    };
+    let mut words = Vec::new();
+    emit_arg(fb, module, inputs, locals, *s, &mut words)?;
+    let [ptr, len] = words.as_slice() else {
+        return Err(CodegenError::Unsupported(callee_span));
+    };
+    Ok(Some(if op == "of_str" { *ptr } else { *len }))
 }
 
 /// The Cranelift value type a `Memory::load<T>` reads — `T`'s scalar repr from the

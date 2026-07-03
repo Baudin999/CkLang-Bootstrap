@@ -1,0 +1,26 @@
+mod Bytes
+
+"""
+Byte operations in PURE CkLang (MA1.5) — the unit the loop + byte-width
+primitives of plan row 14a were built FOR. Impl in Bytes.ck. `copy` is real
+CkLang (a `while<65536>` over `Memory::{load,store}::<U8>`); `of_str` /
+`str_len` are the two String ABI-word selection leaves (the `size_of` tier —
+pure word selection, no instruction), registered `= intrinsic` in the closed
+floor registry so surface CkLang can walk a String's bytes with NO hidden
+pass special form. Canonical: stdlib.md §2 (the floor-ISA table) + plan.md
+row 14a.
+"""
+
+/// <summary>Copy `len` bytes from the start of `src` into `dst` beginning at
+/// byte offset `at`. Bounded: at most 65536 bytes (one region's capacity —
+/// the bounded-everything ceiling); a longer `len` exceeds the declared
+/// `while<65536>` bound and raises `IterationBound::Exceeded`.</summary>
+fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit
+
+/// <summary>The String value's content base (its pointer ABI word), readable
+/// as a region — `copy(of_str(s), dst, at, str_len(s))` appends `s`'s
+/// bytes.</summary>
+fn of_str(s: String) -> Region
+
+/// <summary>The String value's byte length (its length ABI word).</summary>
+fn str_len(s: String) -> Int
