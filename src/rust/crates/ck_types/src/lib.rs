@@ -62,7 +62,7 @@ mod render;
 pub use render::{TyDisplay, display};
 mod trait_methods;
 mod turbofish;
-pub use turbofish::read_call_turbofish_type;
+pub use turbofish::{read_call_turbofish_head, read_call_turbofish_type};
 mod value_turbofish;
 mod variant_ctor;
 pub use check::{GenericInst, TypeckResults, check_fn_body, check_slot_body};

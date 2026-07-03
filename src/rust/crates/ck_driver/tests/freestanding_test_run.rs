@@ -19,11 +19,14 @@
 //!   `TestStarted` / `AssertEvaluated` (real predicate + hint text, via the
 //!   `append_str` byte-copy form) / `TestPassed` / `TestFailed` **with the
 //!   wire-encoded failed-assert list** — equals the recorded libc golden's
-//!   event-for-event. Two declared, asserted differences: timestamps are `0`
-//!   (unstamped, the FS6 law — dropped by the event decode) and the site's
-//!   `FileId` differs (the golden was recorded against the bigger `stdlib_old`
-//!   closure, so the app file had a different id; byte offsets are identical)
-//!   — the comparison normalizes the file id and NOTHING else.
+//!   event-for-event. Two declared, asserted differences: the envelope
+//!   timestamps (the golden's are `0` — recorded pre-`MA3b`; the live stream's
+//!   are REAL `Time::now()` stamps, asserted nonzero + non-decreasing; the
+//!   event-level comparison drops the envelope, which is exactly the honest
+//!   normalization of a now-live field) and the site's `FileId` (the golden
+//!   was recorded against the bigger `stdlib_old` closure, so the app file
+//!   had a different id; byte offsets are identical) — the comparison
+//!   normalizes the file id and NOTHING else at the event level.
 //! - **the greeter** — the owner's Done-when: `greet_uses_the_name` passes
 //!   freestanding (exit 0) with the full mock machinery working over
 //!   `Arena.ck` (the `Log` mock's state region + `List<LogLine>` append route
@@ -102,6 +105,13 @@ fn soft_asserts_run_freestanding_with_a_libc_identical_stream() {
     assert_eq!(failed[0].predicate, "1 == 2");
     assert_eq!(failed[0].hint.as_deref(), Some("one should not equal two"));
 
+    // MA3b: the live stream's envelope timestamps are REAL — including the
+    // `TestFailed` record, whose verdict-time length store spills over the
+    // stamp field and is re-stamped after (Test.ck's strictly-increasing
+    // verdict stores). Asserted off the raw wire; the golden's are 0
+    // (recorded pre-MA3b) and the event-level diff above drops the envelope.
+    assert_live_timestamps(&work_dir_for(&free_name).join(META_STREAM_FILE), 6);
+
     drop(free_guard);
 }
 
@@ -155,7 +165,33 @@ fn greeter_test_passes_freestanding_with_the_mock_over_arena() {
         );
     }
 
+    // MA3b: real envelope timestamps on the greeter stream too.
+    assert_live_timestamps(&work_dir_for(&free_name).join(META_STREAM_FILE), 4);
+
     drop(free_guard);
+}
+
+/// Decode the raw stream at `path` and assert `expected` records whose
+/// envelope timestamps are all nonzero and non-decreasing — the `MA3b` closure
+/// of the FS6 "timestamp 0" residue (`Meta.ck`/`Test.ck` stamp `Time::now()`
+/// at wire offset 4).
+fn assert_live_timestamps(path: &Path, expected: usize) {
+    let bytes = std::fs::read(path).expect("read the meta stream");
+    let mut stamps = Vec::new();
+    let mut at = 0;
+    while let Some((record, next)) = ck_wire::wire::read_record(&bytes, at) {
+        at = next;
+        stamps.push(record.timestamp_nanos);
+    }
+    assert_eq!(stamps.len(), expected, "one stamp per record");
+    assert!(
+        stamps.iter().all(|&t| t > 0),
+        "every record must carry a real (nonzero) emit timestamp, got {stamps:?}"
+    );
+    assert!(
+        stamps.windows(2).all(|w| w[0] <= w[1]),
+        "emit timestamps must be non-decreasing in stream order, got {stamps:?}"
+    );
 }
 
 // -- stream normalization ------------------------------------------------------

@@ -115,6 +115,29 @@ spins. Sockets later upgrade the park to `epoll_wait` — same seam, one table
 row. Bonus paid by the same wiring: `clock_gettime` retires the meta-stream
 **timestamp-0 residue** — events get real timestamps.
 
+### The tick lifecycle — DECIDED (owner, 2026-07-03; recorded at MA3b)
+
+**A tick registration is stopped and cleaned in a `defer`.**
+
+- `let t = Clock::register(clock, interval, mailbox, msg); defer
+  Clock::deregister(clock, t);` — the `Supervisor.ck` teardown precedent
+  (`defer teardown(arena, capacity)`): the `defer` runs on BOTH exits,
+  normal and crash, so the registration is deregistered either way — **no
+  orphaned tick outlives its actor.**
+- **tick→defer is the canonical initialization pattern for long-running
+  processes**: register the recurring work up front, `defer` its teardown,
+  and everything in between is ordinary bounded code.
+- **The recurring tick is what makes the scheduler self-draining**: each
+  wake is a bounded drain (park until due → the due ticks enqueue as
+  ordinary messages → drain the mailbox → park again). Indefiniteness
+  lives ONLY in the park — this section's `while<N>` rule composed with
+  `Clock::tick`, stated as the lifecycle law.
+
+Implemented at MA3b (`Clock.ck`: `register` returns the entry index — the
+handle `deregister` takes; `tests/corpus/clock_tick` demonstrates the
+pattern with `fn main` driving the queue directly, the scheduler being
+MA3c's).
+
 ## Per-dispatch arena reset — DECIDED (owner, 2026-07-03)
 
 **At the end of each dispatch** (run-to-completion of one message), the

@@ -25,7 +25,9 @@
 //
 //   HEAD region (4096 B) — the `TestFailed` record head + per-test header:
 //     [0..4)   body length   — written at verdict time (word store; its spill
-//                              over the zero timestamp is the framing law)
+//                              over bytes 4..8 is immediately overwritten by
+//                              the MA3b timestamp store at 4 — verdict-time
+//                              stores stay strictly increasing: 0, 4, 21+n)
 //     [12]     tag 7 · [13..17) actor · [17..21) name_len · [21..21+n) name
 //     [21+n..25+n) failed count — written at verdict time; the store's spill
 //                              lands PAST the head's `write_bytes` window, so
@@ -99,8 +101,10 @@ fn emit_passed(actor_id: Int, name: String) -> Int {
 }
 
 // The failing exit's event: finish the `TestFailed` record head (body length
-// = 13 + name + entries; the failed count at its wire slot — both stores'
-// spills stay outside the shipped windows) and append head + entries to the
+// = 13 + name + entries, then the MA3b verdict-time timestamp at 4, then the
+// failed count at its wire slot — the length store's spill over bytes 4..8
+// is overwritten by the timestamp; the count store's spill stays outside the
+// shipped window) and append head + entries to the
 // stream as two ordered writes on the one O_APPEND fd, closed after both
 // (MA1.0 — `Sys::close`(3), the same per-emit fd discipline as `Meta.ck`).
 fn emit_failed(head: Region) -> Int {
@@ -108,6 +112,7 @@ fn emit_failed(head: Region) -> Int {
   let cursor = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4072));
   let count = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4088));
   Memory::store::<Int>(Memory::handle_at::<Int>(head, 0), 13 + n + cursor);
+  Memory::store::<Int>(Memory::handle_at::<Int>(head, 4), Time::now());
   Memory::store::<Int>(Memory::handle_at::<Int>(head, 21 + n), count);
   let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
   Sys::write_bytes(fd, head, 25 + n);

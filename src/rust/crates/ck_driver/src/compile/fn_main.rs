@@ -362,7 +362,21 @@ pub(super) fn collect_mem_types(
             else {
                 continue;
             };
-            if let Some(kind) = scalar_kind_of(&ty) {
+            // MA3b: the floor-type width fallback. `Region` is declared in
+            // `Memory.ckh`, so in every OTHER stdlib module the bare name
+            // lifts to `Unknown` (cross-module type-position resolution is a
+            // later module-system slice) and `scalar_kind_of` yields nothing.
+            // Its WIDTH, however, is a codegen ABI fact — one pointer word,
+            // the repr `os_acquire` already returns and every `buf: Region`
+            // parameter already passes — recognized here BY NAME (the
+            // `Error`-existential precedent, pending the well-known-`TypeId`
+            // registry). A module-local type named `Region` resolves through
+            // the lift above and never reaches this arm.
+            let kind = scalar_kind_of(&ty).or_else(|| {
+                (ck_types::read_call_turbofish_head(tree, callee_span, src) == Some("Region"))
+                    .then_some(ScalarKind::Variant)
+            });
+            if let Some(kind) = kind {
                 mem.insert(callee_span, kind);
             }
         }

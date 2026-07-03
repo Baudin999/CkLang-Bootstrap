@@ -1,0 +1,29 @@
+mod Time
+
+"""
+The wall clock + the park — the public surface. Impl (pure CkLang over the
+MA3b `Sys::clock_gettime`/`Sys::nanosleep` leaves) in Time.ck. Canonical:
+stdlib.md §2/§3 + decisions-scheduler-model.md ("the park").
+
+THE UNIT IS NANOSECONDS everywhere (MA3b decision): the meta-stream wire
+envelope is locked as ns-since-epoch, integer division does not lower yet
+(so no unit conversions can compile), and i64 ns holds until 2262. `now`
+reads CLOCK_REALTIME so timestamps and scheduling share one clock.
+
+`guard_domain`/`park` stay module-private (N5, E0302): the domain check and
+the timespec build are implementation details, not surface.
+"""
+
+/// <summary>Nanoseconds since the Unix epoch (CLOCK_REALTIME) — the unit the
+/// meta-stream wire envelope carries. One `clock_gettime` into a CkLang-built
+/// scratch `timespec`, read back as sec * 1e9 + nsec.</summary>
+fn now() -> Int
+
+/// <summary>Park the kernel for `ns` nanoseconds (`nanosleep` — nothing
+/// spins). `ns < 1` returns immediately (the "already due" case). BOOTSTRAP
+/// DOMAIN: sub-second only — a `ns` of one second or more raises
+/// `SleepBound::SubSecondOnly` (the sec/nsec split needs integer division,
+/// which does not lower yet). An early `-EINTR` wake is ignored; deadline
+/// loops re-check and re-sleep. Returns a dummy `0` (the bootstrap
+/// value-position `match` shape; discard it).</summary>
+fn sleep(ns: Int) -> Int

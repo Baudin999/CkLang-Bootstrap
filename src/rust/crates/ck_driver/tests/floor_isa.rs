@@ -37,6 +37,15 @@ const FLOOR_ISA: &[(&str, &str)] = &[
     ("Sys", "openat"),
     ("Sys", "close"),
     ("Sys", "write_bytes"),
+    // MA3b (2026-07-03) — the DELIBERATE 20 → 22 growth, the checkpoint's one
+    // sanctioned ISA addition: the time pair. `clock_gettime`(228) reads into
+    // a CkLang-built `timespec` scratch (Time.ck's `now` is the pure-CkLang
+    // wrapper reading the two words back via `Memory::load`); `nanosleep`(35)
+    // parks the kernel on a CkLang-built `timespec` (the scheduler's park —
+    // nothing spins). Both pass-through marshalling: no new marshal shape,
+    // no pass special form.
+    ("Sys", "clock_gettime"),
+    ("Sys", "nanosleep"),
     // Supervisor.ck — the actor cell + dispatch + the raise-cell read.
     ("Supervisor", "dispatch"),
     ("Supervisor", "adopt"),

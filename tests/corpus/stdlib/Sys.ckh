@@ -49,3 +49,22 @@ fn close(fd: Int) -> Int
 /// `write(fd, base, len)`. The `Meta.ck` floor (FS6) frames a wire record into
 /// an `mmap`'d region and writes exactly its byte length with this.</summary>
 fn write_bytes(fd: Int, buf: Region, len: Int) -> Unit
+
+/// <summary>Read clock `clock_id` (`0` = `CLOCK_REALTIME`, the epoch clock)
+/// into the caller-owned `timespec` at `out` — two words, `tv_sec` at byte 0
+/// and `tv_nsec` at byte 8 — returning the kernel's result (`0` on success,
+/// or a negative `-errno`). Linux `clock_gettime`(228), pass-through
+/// marshalling (MA3b): the out-param is handled in PURE CkLang — the caller
+/// acquires a scratch region, passes it, and reads the two words back with
+/// `Memory::load` (`Time::now` in Time.ck is exactly that wrapper).</summary>
+fn clock_gettime(clock_id: Int, out: Region) -> Int
+
+/// <summary>Sleep for the duration in the caller-built `timespec` at `req`
+/// (`tv_sec` at byte 0, `tv_nsec` at byte 8 — nsec under one second),
+/// returning the kernel's result. Linux `nanosleep`(35), pass-through
+/// marshalling (MA3b); `rem` is the remainder out-param — pass `0` (NULL) to
+/// ignore it. An early `-EINTR` return (an interrupted sleep) is IGNORED by
+/// the floor's callers — the FS2 `write` precedent; re-sleeping the
+/// remainder (EINTR robustness) is a later slice, stated honestly here. The
+/// kernel sleeps; nothing spins (decisions-scheduler-model.md's park).</summary>
+fn nanosleep(req: Region, rem: Int) -> Int

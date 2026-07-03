@@ -51,6 +51,30 @@ pub fn read_call_turbofish_type(
     Some(lift_required_type_ref(tref, src, scope, interner, &[]))
 }
 
+/// The single head identifier of the **first type argument** of the turbofish
+/// attached to the call whose callee `PathExpr` occupies `callee_span` — the
+/// `"Region"` in `Memory::load::<Region>(…)`. `None` when the callee has no
+/// turbofish, or the argument is a union / a multi-segment path.
+///
+/// The FS4 driver uses this as the **floor-type width fallback** beside
+/// [`read_call_turbofish_type`]: a bare cross-module type name lifts to
+/// `Unknown` (qualified/cross-module type-position resolution is a later
+/// module-system slice), but the floor type `Memory::Region`'s WIDTH is a
+/// codegen ABI fact the driver can recognize by name — the `Error`-existential
+/// by-name precedent ([`crate::lift::single_type_head_name`]), pending the
+/// same well-known-`TypeId` registry.
+#[must_use]
+pub fn read_call_turbofish_head<'a>(
+    body_cst: &'a SyntaxNode,
+    callee_span: Span,
+    src: &'a str,
+) -> Option<&'a str> {
+    let path_expr = find_path_expr_with_span(body_cst, callee_span)?;
+    let turbofish = first_child_node_of_kind(path_expr, SyntaxKind::Turbofish)?;
+    let tref = turbofish_type_refs(turbofish).next()?;
+    crate::lift::single_type_head_name(tref, src)
+}
+
 /// Fill `inst`'s binding map from a turbofish at the callee. Returns the
 /// per-arg span list (unused beyond arity today, but it keeps the reader's
 /// contract span-faithful for future diagnostics). An absent turbofish

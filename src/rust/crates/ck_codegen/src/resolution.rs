@@ -136,6 +136,19 @@ pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
             nr: 3,
             marshal: Marshal::PassThrough,
         }),
+        // MA3b: the time pair (the tick/park substrate). `clock_gettime`(228)
+        // reads into a caller-owned CkLang-built `timespec` region (the out
+        // pointer is its one base word); `nanosleep`(35) sleeps the
+        // caller-built `timespec` (`rem` passed as the scalar 0 = NULL by the
+        // CkLang caller). Both marshal pass-through — no new shape.
+        ("Sys", "clock_gettime") => Some(SyscallSpec {
+            nr: 228,
+            marshal: Marshal::PassThrough,
+        }),
+        ("Sys", "nanosleep") => Some(SyscallSpec {
+            nr: 35,
+            marshal: Marshal::PassThrough,
+        }),
         _ => None,
     }
 }

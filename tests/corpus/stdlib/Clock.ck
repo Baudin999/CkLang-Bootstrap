@@ -1,0 +1,250 @@
+// Clock — impl: the timer queue in PURE CkLang (MA3b, plan row 14c's second
+// checkpoint). Public surface + prose in Clock.ckh. Every line here is CkLang
+// over the existing floor — `Memory` word ops over one acquired region,
+// `Time::now`/the `Sys` time pair (MA3b's two leaves), and `Mailbox::enqueue`
+// for delivery. A DUE tick enqueues an ORDINARY message (FIFO, the normal
+// mailbox path — no special delivery, so determinism and the meta stream are
+// untouched; decisions-scheduler-model.md §"Loops, Clock::tick, and the
+// park").
+//
+// ALL TIMES ARE NANOSECONDS (the Time.ck unit decision — the wire envelope
+// is ns, and integer division does not lower, so there is exactly one unit).
+//
+// DETERMINISM / TIE-BREAK: `check_due` walks entries in INDEX order — i.e.
+// REGISTRATION order — so several ticks due at the same instant enqueue in
+// the order they were registered, deterministically. Catch-up policy
+// (honest bootstrap, doc'd not hidden): one `check_due` fires each due entry
+// AT MOST ONCE and advances `next_due` by ONE interval — a stalled caller
+// ticks late, never bursts; multi-period catch-up is a scheduler-tier
+// decision (MA3c), not the queue's.
+//
+// TICK LIFECYCLE (owner, 2026-07-03 — recorded in
+// decisions-scheduler-model.md): a registration is stopped in a `defer` —
+// `let t = Clock::register(…); defer Clock::deregister(clock, t);` — the
+// Supervisor.ck teardown precedent, so BOTH exits (normal + crash)
+// deregister and no orphaned tick outlives its actor. tick→defer is the
+// canonical init-pattern for long-running processes.
+//
+// BOOTSTRAP SHAPE, stated honestly (the Arena.ck fixed-region precedent):
+// a fixed EIGHT-entry table (the `while<8>` walks carry the matching
+// declared bound — capacity and bound move together), generic-free,
+// single-word (`Int`) tick messages until MA4's codec.
+//
+// Region layout (two header words, then the entries):
+//   word 0 (offset 0): capacity — the fixed entry count (8)
+//   word 1 (offset 8): count — registrations so far (deregistered entries
+//                      stay allocated with active = 0; slot reuse is a
+//                      later slice — 8 registrations per clock install)
+//   entry i at byte 16 + i*40, five words:
+//     +0  interval — the tick period, ns
+//     +8  next_due — the next fire instant, ns since the epoch
+//     +16 mailbox  — the target `Mailbox.ck` ring (a Region word)
+//     +24 msg      — the single-word tick message
+//     +32 active   — 1 live · 0 deregistered
+
+mod Clock
+
+trait Error { hint: String }
+
+data ClockFull composes Error {
+  NoFreeEntry
+}
+
+data ClockMisuse composes Error {
+  UnknownEntry,
+  ZeroInterval
+}
+
+// Acquire the fixed-capacity timer table and write its header (capacity 8,
+// count 0 — stored explicitly, the Arena::install precedent).
+fn install() -> Region {
+  let clock = Memory::os_acquire(512);
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, 0), 8);
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, 8), 0);
+  clock
+}
+
+// Register "every `interval` ns, enqueue `msg` into `mailbox`": append an
+// entry with next_due = now + interval and hand back its index — THE handle
+// the caller's `defer Clock::deregister(clock, t)` stops it with (the tick
+// lifecycle law). The guards run in statement position (LC10's sanctioned
+// may-raise slots); a full table or a non-positive interval RAISES —
+// designed-in, never a silent drop or a zero-period spin.
+fn register(clock: Region, interval: Int, mailbox: Region, msg: Int) -> Int {
+  guard_interval(interval);
+  guard_free(clock);
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(clock, 8));
+  let off = count * 40;
+  let base = 16 + off;
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base), interval);
+  let now = Time::now();
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 8), now + interval);
+  Memory::store::<Region>(Memory::handle_at::<Region>(clock, base + 16), mailbox);
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 24), msg);
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 32), 1);
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, 8), count + 1);
+  count
+}
+
+// Stop the tick at `entry` (the index `register` returned): mark it
+// inactive — `check_due`/`next_due` skip it from now on. Called from the
+// owner's `defer`, so a crashing owner deregisters too. An unknown entry
+// RAISES (misuse — a wild index would be a wild write).
+fn deregister(clock: Region, entry: Int) -> Int {
+  guard_known(clock, entry);
+  let off = entry * 40;
+  let base = 16 + off;
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 32), 0);
+  0
+}
+
+// Nanoseconds until the earliest active entry is due, floored at 0 (already
+// due), and 0 when nothing is active — the park's wait:
+// `Time::sleep(Clock::next_due(clock, Time::now()))` sleeps exactly until
+// there is work. Scratch words: [0] the walk cursor, [8] the best delta so
+// far (-1 = none seen).
+fn next_due(clock: Region, now: Int) -> Int {
+  let scratch = Memory::os_acquire(64);
+  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), 0 - 1);
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(clock, 8));
+  while<8> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) < count {
+    let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0));
+    consider(clock, i, now, scratch);
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), i + 1);
+  }
+  let best = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
+  Memory::os_release(scratch, 64);
+  match best < 0 {
+    true  -> 0
+    false -> best
+  }
+}
+
+// Fire every due entry ONCE, in registration order (the deterministic
+// tie-break), each advancing its next_due by one interval; returns the
+// number of ticks enqueued. Scratch words: [0] the walk cursor, [8] the
+// fired total, [16] the per-entry fire gate.
+fn check_due(clock: Region, now: Int) -> Int {
+  let scratch = Memory::os_acquire(64);
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(clock, 8));
+  while<8> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) < count {
+    let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0));
+    let fired = fire_entry(clock, i, now, scratch);
+    let total = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), total + fired);
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), i + 1);
+  }
+  let fired_total = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
+  Memory::os_release(scratch, 64);
+  fired_total
+}
+
+// One entry's conditional fire, via the `while<1>` one-pass conditional (a
+// may-raise call — `Mailbox::enqueue` may raise MailboxFull — cannot sit in
+// a match arm, LC10's operand rule; a loop-body statement is sanctioned):
+// the gate word holds the is_due decision, the single pass enqueues and
+// advances next_due, then clears the gate. Returns 1 fired / 0 not due.
+fn fire_entry(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
+  let off = i * 40;
+  let base = 16 + off;
+  let active = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 32));
+  let due = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 8));
+  let should = is_due(active, due, now);
+  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), should);
+  while<1> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) == 1 {
+    let mailbox = Memory::load::<Region>(Memory::handle_at::<Region>(clock, base + 16));
+    let msg = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 24));
+    Mailbox::enqueue(mailbox, msg);
+    let interval = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base));
+    Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 8), due + interval);
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 0);
+  }
+  should
+}
+
+// Whether a live entry is due: active AND now has reached next_due.
+fn is_due(active: Int, due: Int, now: Int) -> Int {
+  match active == 1 {
+    true -> match due > now {
+      true  -> 0
+      false -> 1
+    }
+    false -> 0
+  }
+}
+
+// next_due's per-entry step: an active entry offers its clamped delta as a
+// minimum candidate; inactive entries offer nothing.
+fn consider(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
+  let off = i * 40;
+  let base = 16 + off;
+  let active = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 32));
+  match active == 1 {
+    true  -> improve(clock, base, now, scratch)
+    false -> 0
+  }
+}
+
+// Offer one active entry's wait (due - now, floored at 0) against the best
+// so far (scratch word 8; -1 = none yet).
+fn improve(clock: Region, base: Int, now: Int, scratch: Region) -> Int {
+  let due = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 8));
+  let delta = due - now;
+  let clamped = floor_zero(delta);
+  let best = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
+  match best < 0 {
+    true  -> take_best(scratch, clamped)
+    false -> match clamped < best {
+      true  -> take_best(scratch, clamped)
+      false -> 0
+    }
+  }
+}
+
+// Write a new best wait into the scratch minimum.
+fn take_best(scratch: Region, value: Int) -> Int {
+  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), value);
+  0
+}
+
+// A negative wait is "already due": floor it to 0 (sleep(0) returns
+// immediately — Time.ck's no-wait case).
+fn floor_zero(v: Int) -> Int {
+  match v < 0 {
+    true  -> 0
+    false -> v
+  }
+}
+
+// The registration-bound check: a full table RAISES (the Mailbox-full
+// shape — capacity violations are designed-in, never silent).
+fn guard_free(clock: Region) -> Int {
+  let capacity = Memory::load::<Int>(Memory::handle_at::<Int>(clock, 0));
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(clock, 8));
+  match count == capacity {
+    true  -> Panic::raise(ClockFull::NoFreeEntry, "the clock's fixed 8-entry timer table is full; deregister a tick, or wait for the entry-reuse slice")
+    false -> 0
+  }
+}
+
+// The interval domain check: a tick period under 1 ns would be a spin —
+// exactly what the park exists to prevent.
+fn guard_interval(interval: Int) -> Int {
+  match interval < 1 {
+    true  -> Panic::raise(ClockMisuse::ZeroInterval, "a tick interval must be at least 1 nanosecond; a zero or negative period would spin — indefinite execution lives in the park, never in a loop")
+    false -> 0
+  }
+}
+
+// The deregister range check: an index outside the registered entries would
+// be a wild write — RAISE, never write wild.
+fn guard_known(clock: Region, entry: Int) -> Int {
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(clock, 8));
+  match entry < 0 {
+    true -> Panic::raise(ClockMisuse::UnknownEntry, "the tick entry handle is not one this clock registered; deregister takes exactly the index register returned")
+    false -> match entry < count {
+      true  -> 0
+      false -> Panic::raise(ClockMisuse::UnknownEntry, "the tick entry handle is not one this clock registered; deregister takes exactly the index register returned")
+    }
+  }
+}

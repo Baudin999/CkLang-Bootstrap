@@ -7,8 +7,10 @@
 //
 // WIRE RECORDS (bit-compatible with ck_rt::wire, which the host reader
 // decodes). Every record: [0..4) body_len u32 LE · [4..12) timestamp u64 LE
-// (0 = unstamped) · [12] tag u8 · then the variant's fields. The per-variant
-// bodies this floor frames (offsets from the record start):
+// (ns since the Unix epoch — REAL since MA3b: every emit stamps `Time::now()`
+// at offset 4, closing the FS6 "timestamp 0" residue) · [12] tag u8 · then
+// the variant's fields. The per-variant bodies this floor frames (offsets
+// from the record start):
 //
 //   ActorSpawned (tag 0) — spawned_root / spawned:
 //     [13..17) actor u32 · [17..21) kind_len u32 (0 — empty string, residue)
@@ -33,10 +35,11 @@
 // store. A u32/u8 field is written by storing its 8-byte word at the field's
 // offset in STRICTLY INCREASING offset order: each store's low bytes ARE the
 // field, its high bytes are zero (every value < 2^32; the ArenaHighWater
-// bytes word is the one genuine u64 and lands as one exact word), and the
+// bytes word and the MA3b timestamp at offset 4 are the two genuine u64s and
+// land as one exact word each), and the
 // NEXT store (4+ bytes higher) overwrites those high bytes. `os_acquire`
 // hands back a zero-filled region (MAP_ANONYMOUS), so a field that is
-// statically zero (the timestamp, an empty-string length, an absent-parent
+// statically zero (an empty-string length, an absent-parent
 // flag, the root's actor id 0) needs no store at all. The final store may
 // write past the record's end into the region's slack; `write_bytes` sends
 // exactly the record's bytes, so the slack never ships.
@@ -69,12 +72,13 @@
 mod Meta
 
 // Emit the root supervisor's `ActorSpawned` (actor 0, kind "", no parent).
-// Every field beyond the body length is statically zero — one store frames
-// the whole record.
+// Every field beyond the body length and the timestamp is statically zero —
+// two stores frame the whole record.
 fn spawned_root() -> Unit {
   let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
   let region = Memory::os_acquire(64);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 10);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 4), Time::now());
   Sys::write_bytes(fd, region, 22);
   Sys::close(fd);
   Memory::os_release(region, 64);
@@ -86,6 +90,7 @@ fn spawned(actor_id: Int, parent_id: Int) -> Unit {
   let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
   let region = Memory::os_acquire(64);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 14);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 4), Time::now());
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 21), 1);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 22), parent_id);
@@ -100,6 +105,7 @@ fn despawned(actor_id: Int, reason: Int) -> Unit {
   let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
   let region = Memory::os_acquire(64);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 6);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 4), Time::now());
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 12), 1);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 17), reason);
@@ -114,6 +120,7 @@ fn arena_high_water(actor_id: Int, bytes: Int) -> Unit {
   let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
   let region = Memory::os_acquire(64);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 13);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 4), Time::now());
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 12), 8);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 17), bytes);
@@ -127,6 +134,7 @@ fn arena_reclaimed(actor_id: Int) -> Unit {
   let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
   let region = Memory::os_acquire(64);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 5);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 4), Time::now());
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 12), 9);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Sys::write_bytes(fd, region, 17);
@@ -186,6 +194,7 @@ fn test_event(tag: Int, actor_id: Int, name: String) -> Unit {
   let region = Memory::os_acquire(4096);
   let n = str_len(name);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 9 + n);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 4), Time::now());
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 12), tag);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 17), n);
@@ -215,6 +224,7 @@ fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site
   let p = str_len(text);
   let h = str_len(hint);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 28 + p + h);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 4), Time::now());
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 12), 4);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 18), p);
@@ -240,6 +250,7 @@ fn crashed_at(actor_id: Int, site_file: Int, site_start: Int, site_end: Int) -> 
   let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
   let region = Memory::os_acquire(64);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 25);
+  Memory::store::<Int>(Memory::handle_at::<Int>(region, 4), Time::now());
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 12), 10);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 25), site_file);

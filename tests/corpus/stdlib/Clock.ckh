@@ -1,0 +1,53 @@
+mod Clock
+
+"""
+The timer queue — periodic "every X ns, enqueue `msg` into this mailbox"
+tick scheduling, in PURE CkLang over Memory/Time/Mailbox. Impl in Clock.ck.
+Canonical: decisions-scheduler-model.md §"Loops, Clock::tick, and the park"
+(+ its MA3b tick-lifecycle subsection).
+
+A due tick enqueues an ORDINARY message — FIFO through `Mailbox.ck`, no
+special delivery — so determinism and the meta stream are untouched. Due
+ties break by REGISTRATION order (the `check_due` walk is index-ordered).
+All times are NANOSECONDS (the Time.ck unit decision).
+
+TICK LIFECYCLE (owner, 2026-07-03): registrations are stopped in a `defer`
+— `let t = Clock::register(…); defer Clock::deregister(clock, t);` — both
+exits deregister, no orphaned tick outlives its owner. tick→defer is the
+canonical init-pattern for long-running processes; the recurring tick is
+what makes the (MA3c) scheduler self-draining — each wake is a bounded
+drain, and indefiniteness lives ONLY in the park.
+
+Bounded-everything bootstrap: a fixed 8-entry table (the walk bounds are
+`while<8>`, moving with the capacity), single-`Int`-word messages until
+MA4's codec; a full table / bad handle / sub-1ns interval RAISES.
+"""
+
+/// <summary>Acquire the fixed 8-entry timer table (header: capacity, count;
+/// entries appended by register). Returns the clock handle.</summary>
+fn install() -> Region
+
+/// <summary>Register "every `interval` ns, enqueue `msg` into `mailbox`",
+/// first due at now + interval. Returns the entry index — the handle the
+/// owner's `defer Clock::deregister(clock, t)` stops it with (the tick
+/// lifecycle law). Raises `ClockFull::NoFreeEntry` on a full table and
+/// `ClockMisuse::ZeroInterval` on a sub-1ns period.</summary>
+fn register(clock: Region, interval: Int, mailbox: Region, msg: Int) -> Int
+
+/// <summary>Stop the tick at `entry` (the index register returned) — marks
+/// it inactive for every later `check_due`/`next_due`. Call it in the
+/// owner's `defer` so BOTH exits clean up. Raises
+/// `ClockMisuse::UnknownEntry` for a handle this clock never issued.</summary>
+fn deregister(clock: Region, entry: Int) -> Int
+
+/// <summary>Nanoseconds until the earliest active tick is due — the park's
+/// wait: `Time::sleep(Clock::next_due(clock, Time::now()))`. 0 when a tick
+/// is already due or nothing is registered (the caller's drain/exit
+/// decision, not the queue's).</summary>
+fn next_due(clock: Region, now: Int) -> Int
+
+/// <summary>Enqueue every DUE tick once, in registration order (the
+/// deterministic tie-break), each advancing its next_due by one interval
+/// (at-most-once catch-up — a stalled caller ticks late, never bursts).
+/// Returns the number of ticks enqueued.</summary>
+fn check_due(clock: Region, now: Int) -> Int

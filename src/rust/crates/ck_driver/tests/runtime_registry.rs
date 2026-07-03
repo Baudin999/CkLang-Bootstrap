@@ -277,6 +277,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // compile-time stop (`LowerError::SendUnsupported` — MA3 owns the
     // transport). When MA3 lands, this flips into the real enqueue gate.
     "send_pending",
+    // `clock_tick_run::fn_main_accumulates_four_parked_ticks_through_the_cklang_clock`
+    // — the `MA3b` gate (the tick stone): a registered 30 ms tick delivers
+    // four ordinary messages through the `Mailbox.ck` ring (`Clock.ck`'s
+    // timer queue, `fn main`-driven — no scheduler yet), the deregister in a
+    // `defer` (the tick-lifecycle law), the CPU parked between ticks —
+    // exit 4, freestanding, wall-clock ≥ 4×30 ms around the container exec.
+    "clock_tick",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

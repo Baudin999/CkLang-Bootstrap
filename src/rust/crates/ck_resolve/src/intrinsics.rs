@@ -51,11 +51,16 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
             // `write`(1) syscall via the freestanding trampoline (FS2, `stdlib.md`
             // §3/§8); `openat`(257) + `write_bytes`(1) are FS6's meta-stream
             // leaves; `close`(3) is MA1.0's — the per-emit meta-stream fd is
-            // closed after its writes. The codegen-side per-OS syscall NUMBER
+            // closed after its writes; `clock_gettime`(228) + `nanosleep`(35)
+            // are MA3b's time pair (the tick/park substrate — the `timespec`
+            // in/out params are built and read back in PURE CkLang, so both
+            // marshal pass-through). The codegen-side per-OS syscall NUMBER
             // lives in `ck_codegen::resolution::syscall_spec`, not here.
-            | ("Sys", "write" | "openat" | "close" | "write_bytes")
-            // Time — the wall-clock native leaf (no `.ck` source yet; registered
-            // ahead of it so the op name is reserved as a floor leaf).
+            | ("Sys", "write" | "openat" | "close" | "write_bytes" | "clock_gettime" | "nanosleep")
+            // Time — the wall-clock op name, floor-owned. Since MA3b the live
+            // Time.ck provides `now` as REAL CkLang over `Sys::clock_gettime`
+            // (the StdoutLog precedent: a registered name whose live source is
+            // ordinary CkLang, never `= intrinsic`).
             | ("Time", "now")
             // Supervisor.ck — the `FS7a`/`FS7b` special forms the LOWERING PASS
             // desugars (`ck_lower::lower::supervisor_lower`, the

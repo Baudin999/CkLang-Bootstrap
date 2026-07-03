@@ -235,7 +235,46 @@ runs:
   an exact-value proof chain → exit 42 freestanding, 9 904 B) +
   `tests/corpus/mailbox_full` (capacity+1 → stderr
   `MailboxFull::NoFreeSlot: <hint>`, exit 101, EMPTY stdout) via
-  `mailbox_run.rs`. The scheduler drain + `send` lowering are MA3b's half.
+  `mailbox_run.rs`. The scheduler drain + `send` lowering are the
+  scheduler checkpoint's half (MA3c — resequenced: the clock landed first).
+  **MA3b (2026-07-03): `Clock.ck` + `Time.ck` + the time syscall pair —
+  the tick stone.** The floor ISA grew 20 → 22 DELIBERATELY (the
+  checkpoint's one sanctioned addition): `Sys::clock_gettime`(228) +
+  `Sys::nanosleep`(35), both pass-through — the kernel `timespec` in/out
+  structs are built and read back in PURE CkLang word ops (16 bytes of a
+  scratch region; no new marshal shape, no pass special form;
+  `floor_isa.rs` re-pinned at 22). `Time::now()` = ns since the epoch
+  (CLOCK_REALTIME): NANOSECONDS are THE time unit everywhere — the meta
+  wire envelope is locked ns-since-epoch (stamping is the unit's primary
+  consumer) and integer `/` does not lower yet, so no second unit could
+  even convert. `Time::sleep(ns)` = the park (`nanosleep`; sub-second
+  bootstrap domain — a bigger `ns` RAISES `SleepBound::SubSecondOnly`
+  because the sec/nsec split needs division; an early `-EINTR` is ignored,
+  the FS2 result-discard precedent — deadline loops re-check).
+  `Clock.ck` = the timer queue as pure CkLang data over
+  `Memory`/`Time`/`Mailbox`: a fixed 8-entry table, `install` /
+  `register(clock, interval, mailbox, msg)` (returns the entry index — the
+  handle for `defer Clock::deregister(clock, t)`, the recorded
+  tick-lifecycle law: both exits deregister, no orphaned tick) /
+  `next_due` / `check_due` (a DUE tick enqueues an ORDINARY message via
+  `Mailbox::enqueue`, at most once per pass, in REGISTRATION order — the
+  deterministic tie-break; next_due advances by one interval — a stalled
+  caller ticks late, never bursts). **Real meta timestamps**: every
+  `Meta.ck` emit + `Test.ck`'s verdict stamps `Time::now()` at wire
+  offset 4 — the FS6 "timestamp 0" residue is CLOSED (plan §4); the
+  golden diffs compare decoded events (envelope dropped by construction),
+  new raw-wire asserts pin nonzero + non-decreasing stamps, and `ckc run`
+  now prints a real `app execution` span. Compiler half (Rust only
+  compiles): `::<Region>` turbofish lifted `Unknown` outside `Memory`'s
+  own module (bare cross-module type names have no type-position
+  resolution yet), blocking `store::<Region>` in `Clock.ck` — fixed as a
+  driver width-map by-name floor-type fallback (`Region` → one pointer
+  word, `ck_types::read_call_turbofish_head`; the `Error`-existential
+  by-name precedent, retired when qualified type paths land). Gate:
+  `tests/corpus/clock_tick` (30 ms tick × 4 → exit 4 freestanding
+  16 448 B, wall-clock ≥ 120 ms around the container exec — parked, not
+  spun) via `clock_tick_run.rs`. The scheduler itself is MA3c's (owner's
+  sequencing: the clock BEFORE the scheduler).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

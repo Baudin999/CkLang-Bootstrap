@@ -11,9 +11,11 @@
 //!   `ActorSpawned` (child 1, parented to 0) → `ActorDespawned { Normal }` →
 //!   `ArenaHighWater { bytes > 0 }` (the behavior's runtime concat really
 //!   allocated; the value is the region header's cursor − 16, measured) →
-//!   `ArenaReclaimed`. The `kind` strings ship EMPTY (declared residue — no
-//!   String→region byte copy yet) and every timestamp is `0` (unstamped, the
-//!   FS6 law); both are asserted as such, never papered over.
+//!   `ArenaReclaimed`. The `kind` strings ship EMPTY (declared residue — the
+//!   VALUES are not threaded yet), asserted as such, never papered over.
+//!   Since `MA3b` every record's envelope timestamp is REAL (`Time::now()` ns
+//!   since the epoch — the FS6 "timestamp 0" residue is closed): asserted
+//!   nonzero and non-decreasing off the raw wire, never re-blessed as zero.
 //! - **the shape diff against the libc actor** — the same 5 event *types* in
 //!   the same order as the CHECKED-IN GOLDEN of `helloWorld` on the retired
 //!   libc path (`ck_rt_run_actor`'s recorded stream): the contract of
@@ -110,8 +112,35 @@ fn freestanding_actor_emits_the_full_lifecycle_and_arena_events() {
         &MetaEvent::ArenaReclaimed { actor: CHILD },
         "event 5 is the wholesale reclaim observation"
     );
+    // MA3b: the envelope timestamps are REAL (`Meta.ck` stamps `Time::now()`
+    // at wire offset 4) — nonzero and non-decreasing, read off the raw wire
+    // (the event decode above drops the envelope).
+    assert_live_timestamps(&work_dir_for(&name).join(META_STREAM_FILE), 5);
 
     drop(guard);
+}
+
+/// Decode the raw stream at `path` and assert `expected` records whose
+/// envelope timestamps are all nonzero (really stamped) and non-decreasing
+/// (one process, one `CLOCK_REALTIME`, per-emit opens in program order) —
+/// the `MA3b` closure of the FS6 "timestamp 0" residue.
+fn assert_live_timestamps(path: &Path, expected: usize) {
+    let bytes = std::fs::read(path).expect("read the meta stream");
+    let mut stamps = Vec::new();
+    let mut at = 0;
+    while let Some((record, next)) = ck_wire::wire::read_record(&bytes, at) {
+        at = next;
+        stamps.push(record.timestamp_nanos);
+    }
+    assert_eq!(stamps.len(), expected, "one stamp per record");
+    assert!(
+        stamps.iter().all(|&t| t > 0),
+        "every record must carry a real (nonzero) emit timestamp, got {stamps:?}"
+    );
+    assert!(
+        stamps.windows(2).all(|w| w[0] <= w[1]),
+        "emit timestamps must be non-decreasing in stream order, got {stamps:?}"
+    );
 }
 
 /// The plural-lowerings meta-stream diff: the freestanding actor's stream has
@@ -243,6 +272,8 @@ fn actor_crash_emits_the_crash_stream_freestanding() {
         &MetaEvent::ArenaReclaimed { actor: CHILD },
         "event 6: the crash path still reclaims wholesale"
     );
+    // MA3b: the crash stream's envelope timestamps are real too.
+    assert_live_timestamps(&work_dir_for(&name).join(META_STREAM_FILE), 6);
 
     drop(guard);
 }

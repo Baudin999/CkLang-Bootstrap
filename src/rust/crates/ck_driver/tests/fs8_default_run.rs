@@ -13,7 +13,8 @@
 //!   shape-equal to the checked-in libc golden**
 //!   (`goldens/helloworld_run_libc.meta` — the retired `ck_rt_run_actor`
 //!   lowering's recorded stream; the declared `FS7b` residue is that the
-//!   freestanding `kind` strings ship empty and timestamps are 0).
+//!   freestanding `kind` strings ship empty. Timestamps are REAL since `MA3b`
+//!   — the shape diff compares event types, envelope-free by construction).
 //! - **greeter** — `ckc run tests/corpus/greeter` prints exactly `Hi, world`
 //!   and exits 0 on the same default path (its `ckc test` twin is gated by
 //!   `freestanding_test_run.rs`, also on the default path).
