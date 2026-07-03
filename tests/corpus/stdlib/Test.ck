@@ -101,7 +101,8 @@ fn emit_passed(actor_id: Int, name: String) -> Int {
 // The failing exit's event: finish the `TestFailed` record head (body length
 // = 13 + name + entries; the failed count at its wire slot — both stores'
 // spills stay outside the shipped windows) and append head + entries to the
-// stream as two ordered writes on the one O_APPEND fd.
+// stream as two ordered writes on the one O_APPEND fd, closed after both
+// (MA1.0 — `Sys::close`(3), the same per-emit fd discipline as `Meta.ck`).
 fn emit_failed(head: Region) -> Int {
   let n = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4048));
   let cursor = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4072));
@@ -111,6 +112,7 @@ fn emit_failed(head: Region) -> Int {
   let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
   Sys::write_bytes(fd, head, 25 + n);
   Sys::write_bytes(fd, entries(), cursor);
+  Sys::close(fd);
   0
 }
 

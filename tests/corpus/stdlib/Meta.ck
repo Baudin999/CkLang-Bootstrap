@@ -43,12 +43,15 @@
 //
 // FD DESIGN (FS7b, chosen + documented): each emit fn is SELF-CONTAINED — it
 // `openat`s the stream (O_APPEND, so per-emit opens compose into one ordered
-// stream), acquires a fresh 64-byte region, frames, writes, and releases the
-// region. The deferred `ck_meta_fd_cell` persistent-fd design stays deferred:
-// it needs a second writable cell + new pass special forms, while per-emit
-// opens are correct as-is for the single-actor bootstrap's ≤7 events per run.
-// The per-emit fd is NOT closed (no `close` syscall leaf yet) — a bounded,
-// documented leak the process exit reclaims; the region IS released.
+// stream), acquires a fresh 64-byte region, frames, writes, closes the fd,
+// and releases the region. The deferred `ck_meta_fd_cell` persistent-fd
+// design stays deferred: it needs a second writable cell + new pass special
+// forms, while per-emit opens are correct as-is for the single-actor
+// bootstrap's ≤7 events per run. Since MA1.0 (2026-07-03) every emit
+// `Sys::close`s its fd after its writes (the `close`(3) leaf — the FS7b
+// "per-emit fd unclosed" residue is CLOSED); a negative fd from a failed open
+// is passed to `close` too, which the kernel rejects harmlessly (`-EBADF`,
+// result discarded) — the meta channel never crashes the program it observes.
 //
 // The lifecycle records' `kind` / `error` / `hint` strings ship empty. The
 // String→region byte copy itself EXISTS since FS-test (`append_str`, below —
@@ -73,6 +76,7 @@ fn spawned_root() -> Unit {
   let region = Memory::os_acquire(64);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 10);
   Sys::write_bytes(fd, region, 22);
+  Sys::close(fd);
   Memory::os_release(region, 64);
 }
 
@@ -86,6 +90,7 @@ fn spawned(actor_id: Int, parent_id: Int) -> Unit {
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 21), 1);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 22), parent_id);
   Sys::write_bytes(fd, region, 26);
+  Sys::close(fd);
   Memory::os_release(region, 64);
 }
 
@@ -99,6 +104,7 @@ fn despawned(actor_id: Int, reason: Int) -> Unit {
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 17), reason);
   Sys::write_bytes(fd, region, 18);
+  Sys::close(fd);
   Memory::os_release(region, 64);
 }
 
@@ -112,6 +118,7 @@ fn arena_high_water(actor_id: Int, bytes: Int) -> Unit {
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 17), bytes);
   Sys::write_bytes(fd, region, 25);
+  Sys::close(fd);
   Memory::os_release(region, 64);
 }
 
@@ -123,6 +130,7 @@ fn arena_reclaimed(actor_id: Int) -> Unit {
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 12), 9);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 13), actor_id);
   Sys::write_bytes(fd, region, 17);
+  Sys::close(fd);
   Memory::os_release(region, 64);
 }
 
@@ -182,6 +190,7 @@ fn test_event(tag: Int, actor_id: Int, name: String) -> Unit {
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 17), n);
   append_str(region, 21, name);
   Sys::write_bytes(fd, region, 21 + n);
+  Sys::close(fd);
   Memory::os_release(region, 4096);
 }
 
@@ -217,6 +226,7 @@ fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 32 + p + h), site_start);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 36 + p + h), site_end);
   Sys::write_bytes(fd, region, 40 + p + h);
+  Sys::close(fd);
   Memory::os_release(region, 4096);
 }
 
@@ -235,5 +245,6 @@ fn crashed_at(actor_id: Int, site_file: Int, site_start: Int, site_end: Int) -> 
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 29), site_start);
   Memory::store::<Int>(Memory::handle_at::<Int>(region, 33), site_end);
   Sys::write_bytes(fd, region, 37);
+  Sys::close(fd);
   Memory::os_release(region, 64);
 }

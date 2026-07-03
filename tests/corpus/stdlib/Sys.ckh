@@ -34,6 +34,15 @@ fn write(fd: Int, buf: String) -> Unit
 /// `"meta.stream\0"` against the run's CWD.</summary>
 fn openat(dirfd: Int, path: String, flags: Int, mode: Int) -> Int
 
+/// <summary>Close file descriptor `fd`, returning the kernel's result (`0` on
+/// success, or a negative `-errno` — `-9` `EBADF` for a fd that was never
+/// open). Linux `close`(3): one scalar argument, pass-through marshalling. The
+/// `Meta.ck` floor closes its per-emit stream fd with this after its writes
+/// (MA1.0 — the FS7b "per-emit fd unclosed" residue's closer); a caller
+/// holding a negative fd from a failed open may still call it — the kernel
+/// rejects it harmlessly and the result is the caller's to discard.</summary>
+fn close(fd: Int) -> Int
+
 /// <summary>Write `len` bytes starting at the base of `buf` to `fd`, returning
 /// `Unit`. Linux `write`(1) again, but over a **raw region** rather than a
 /// `String`: a `Region` marshals to its one base-pointer word, so the call is

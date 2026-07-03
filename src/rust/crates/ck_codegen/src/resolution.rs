@@ -130,6 +130,12 @@ pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
             nr: 257,
             marshal: Marshal::OpenAt,
         }),
+        // MA1.0: `close`(3) closes the per-emit meta-stream fd — one scalar
+        // `fd` argument, pass-through.
+        ("Sys", "close") => Some(SyscallSpec {
+            nr: 3,
+            marshal: Marshal::PassThrough,
+        }),
         _ => None,
     }
 }
