@@ -2,8 +2,8 @@
 
 **Status:** LOCKED (owner-dictated during the FS-cascade session, ahead of the
 multi-actor phase — `plan.md` §3 row 14). This is the execution model
-`Scheduler.ck` / `Mailbox.ck` implement. The remaining open point for that
-phase is listed at the bottom; everything else here is settled.
+`Scheduler.ck` / `Mailbox.ck` implement. Every point is settled — the last
+one (multi-period catch-up) closed 2026-07-05, at the bottom.
 
 ## The model (owner's words, lightly structured)
 
@@ -166,4 +166,24 @@ single-conversation transients`, not the sum over its lifetime;
 escape-analysis slice (post-MA4) covers only reuse WITHIN a
 message/conversation.
 
-**The scheduler model is fully decided; nothing in this file is open.**
+## Multi-period catch-up — DECIDED: coalesce + re-anchor (owner, 2026-07-05)
+
+When a tick's caller stalls past more than one interval, `Clock::check_due`
+fires the entry **ONCE** and **re-anchors**: `next_due = now + interval`.
+Missed periods are **skipped, never delivered as a burst**.
+
+- **The documented tradeoff (owner chose this with eyes open):** the tick
+  count under a stall is LESS than `elapsed / interval` — a consumer that
+  needs elapsed time reads `Time::now()`, never counts ticks. What the
+  coalesce buys: a post-stall burst is exactly the load shape that fills a
+  mailbox at the worst possible moment (mailbox-full = raise, above), and a
+  tick means "periodic wake", not "one message per elapsed period".
+  Re-anchoring is self-healing: one late fire, then the cadence is clean
+  again.
+- **Supersedes the MA3b bootstrap behavior** (`next_due += interval` per
+  fire, missed periods draining one-per-pass as late back-to-back ticks).
+  MA3c changes `Clock.ck` accordingly; the at-most-once-per-pass and
+  registration-order laws are unchanged.
+
+**With this, the scheduler model is fully decided; nothing in this file is
+open.**
