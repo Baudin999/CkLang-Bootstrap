@@ -523,3 +523,16 @@ fn assertions_corpus_app_runs_main_through_a_clean_lifecycle() {
     let events = run_corpus_main("assertions");
     assert_clean_lifecycle(&events, "Main");
 }
+
+// The `primes_actor` stone is `corpus/primes`' sieve HOSTED IN AN ACTOR (so
+// the run emits the meta-observed span a bare `fn main` cannot). Its five
+// exact-value invariants — `count == 78498`, the top prime unmarked, a
+// composite marked, 2 unmarked, 4 marked — are crash-or-clean guards, so a
+// clean lifecycle (exit 0, spawn → despawn Normal) IS the proof every
+// invariant held; a broken sieve raises `SieveBroken` and exits 101, which
+// `run_corpus_main`'s exit-0 assert turns into a gate failure.
+#[test]
+fn primes_actor_corpus_app_sieves_a_million_through_a_clean_lifecycle() {
+    let events = run_corpus_main("primes_actor");
+    assert_clean_lifecycle(&events, "Main");
+}
