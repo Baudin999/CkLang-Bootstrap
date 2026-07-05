@@ -247,5 +247,32 @@ receive LOWERING comes first (MA3c-1) so the tick→receive hookup is real
 from day one; then the kernel + the Scheduler actor (MA3c-2); then `send`
 lowering (MA3c-3).
 
+### Landed at MA3c-2b (2026-07-05) — mechanism notes, semantics verbatim
+
+The kernel + the cycle landed (`Scheduler.ck`, the `cycle` leaf — ISA
+22 → 23 as sanctioned above; `tests/corpus/scheduler_tick` proves the tick
+loop, the park, the per-dispatch reset, and drain-exit end to end). Two
+MECHANISM notes where the implementation differs from a spelling recorded
+here — the laws themselves are untouched:
+
+- **The spawn-frame `defer` is not yet the sketch's spelling.** Today's
+  `defer` is function-scoped, and the kernel runs AFTER the spawn body's
+  frame closes — a `defer Clock::deregister(…)` inside `spawn` would stop
+  the tick before the first park. The bootstrap spelling deregisters where
+  the drain-exit condition wants it (the K-th dispatch's handler); the
+  sketch's `spawn`-scoped `defer` lands with the **actor-frame defer**
+  sugar slice (spawn's defers running at actor teardown). The no-orphan
+  law holds meanwhile: a handler crash tears down the whole actor, and a
+  clean exit is REACHED by the deregister.
+- **The reset rides the kernel's dispatch tail, not a literal `defer`.**
+  "Implementable AS the dispatch wrapper's `defer`" above is realized as
+  `Scheduler.ck::dispatch_one`'s post-dispatch statements (peak fold, then
+  cursor ← watermark), with the crash path breaking out BEFORE the rewind
+  — the reset never masks the pending raise cell, and despawn's wholesale
+  reclaim covers the crashed dispatch. The lifetime peak is folded into
+  the kernel ctx and written back at exit (a real `defer` in
+  `Scheduler::run`, both exits), so `ArenaHighWater` stays the measured
+  per-conversation peak this section promises.
+
 **With this, the scheduler model is fully decided; nothing in this file is
 open.**

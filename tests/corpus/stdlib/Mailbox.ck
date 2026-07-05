@@ -21,6 +21,11 @@
 // loop probes `len` before it takes, so an empty dequeue is scheduler misuse,
 // not a wait — parking an actor is the scheduler's job, never the ring's.
 //
+// TWO-WORD SLOTS (MA3c-2b): the slot width was ALWAYS an install parameter;
+// `enqueue2`/`peek`/`consume` are the two-word spellings the scheduler's
+// (tag, payload) envelope rides — one envelope, ONE slot, one count unit.
+// Single-word users (enqueue/dequeue over width-8 rings) are untouched.
+//
 // Region layout (five header words, then the slots):
 //   word 0 (offset  0): capacity — the slot count N
 //   word 1 (offset  8): slot width — bytes per slot
@@ -39,6 +44,11 @@ data MailboxFull composes Error {
 
 data MailboxEmpty composes Error {
   NothingQueued
+}
+
+data MailboxMisuse composes Error {
+  SlotTooNarrow,
+  SlotOverrun
 }
 
 // Pre-allocate the ring ONCE: acquire the region and write the two install
@@ -125,5 +135,97 @@ fn advance(index: Int, capacity: Int) -> Int {
   match index + 1 == capacity {
     true  -> 0
     false -> index + 1
+  }
+}
+
+// -- two-word slots (MA3c-2b): the scheduler's (tag, payload) envelope ------
+
+// Two-word FIFO enqueue: both words land in ONE slot (install the ring with
+// slot_width 16), so an envelope is one `len` unit and one full/raise
+// decision — never a half-enqueued pair. The ring must be wide enough or the
+// second word would be a wild write — RAISE, never write wild (the Clock.ck
+// guard_known precedent).
+fn enqueue2(mb: Region, w0: Int, w1: Int) -> Int {
+  guard_wide(mb);
+  let capacity = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 0));
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 32));
+  match count == capacity {
+    true  -> Panic::raise(MailboxFull::NoFreeSlot, "the mailbox's pre-allocated ring is full; a send never parks (no backpressure) — trap MailboxFull at the send site, or size the mailbox's capacity for the sender's burst")
+    false -> put2(mb, w0, w1)
+  }
+}
+
+// Read ONE word of the head slot WITHOUT consuming it (`word` = the 0-based
+// slot-local word index): the scheduler takes its envelope pair by value —
+// peek word 0, peek word 1, then `consume` — no out-parameter, no partial
+// dequeue. Empty = the dequeue misuse raise; a word index outside the slot
+// would be a wild read — RAISE.
+fn peek(mb: Region, word: Int) -> Int {
+  guard_nonempty(mb);
+  guard_word(mb, word);
+  let width = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 8));
+  let head = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 16));
+  let at = head * width;
+  Memory::load::<Int>(Memory::handle_at::<Int>(mb, 40 + at + word * 8))
+}
+
+// Consume the head slot (advance the head with wraparound, shrink the count)
+// without reading it — the `peek` twin: peek then consume is the multi-word
+// dequeue. Empty = the same misuse raise `dequeue` gives.
+fn consume(mb: Region) -> Int {
+  guard_nonempty(mb);
+  let capacity = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 0));
+  let head = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 16));
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 32));
+  let next = advance(head, capacity);
+  Memory::store::<Int>(Memory::handle_at::<Int>(mb, 16), next);
+  Memory::store::<Int>(Memory::handle_at::<Int>(mb, 32), count - 1);
+  0
+}
+
+// The two-word enqueue happy path: both words into the tail slot, one tail
+// advance, one count grow — the `put` shape widened.
+fn put2(mb: Region, w0: Int, w1: Int) -> Int {
+  let capacity = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 0));
+  let width = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 8));
+  let tail = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 24));
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 32));
+  let at = tail * width;
+  Memory::store::<Int>(Memory::handle_at::<Int>(mb, 40 + at), w0);
+  Memory::store::<Int>(Memory::handle_at::<Int>(mb, 40 + at + 8), w1);
+  let next = advance(tail, capacity);
+  Memory::store::<Int>(Memory::handle_at::<Int>(mb, 24), next);
+  Memory::store::<Int>(Memory::handle_at::<Int>(mb, 32), count + 1);
+  0
+}
+
+// The emptiness guard, in statement position (LC10's sanctioned may-raise
+// slots) — peek/consume share dequeue's misuse law through one fn.
+fn guard_nonempty(mb: Region) -> Int {
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 32));
+  match count == 0 {
+    true  -> Panic::raise(MailboxEmpty::NothingQueued, "dequeue on an empty mailbox; the drain loop must probe `Mailbox::len` before it takes — an empty mailbox parks the actor, it is never polled by dequeue")
+    false -> 0
+  }
+}
+
+// The two-word width guard: an envelope needs a slot of at least 16 bytes.
+fn guard_wide(mb: Region) -> Int {
+  let width = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 8));
+  match width < 16 {
+    true  -> Panic::raise(MailboxMisuse::SlotTooNarrow, "enqueue2 writes a two-word envelope into ONE slot; install the ring with slot_width 16 (or wider) — a narrower slot would take a wild write")
+    false -> 0
+  }
+}
+
+// The peek-index guard: the word must lie inside the declared slot width.
+fn guard_word(mb: Region, word: Int) -> Int {
+  let width = Memory::load::<Int>(Memory::handle_at::<Int>(mb, 8));
+  match word < 0 {
+    true  -> Panic::raise(MailboxMisuse::SlotOverrun, "peek's word index is slot-local and 0-based; an index outside the declared slot width would be a wild read")
+    false -> match word * 8 < width {
+      true  -> 0
+      false -> Panic::raise(MailboxMisuse::SlotOverrun, "peek's word index is slot-local and 0-based; an index outside the declared slot width would be a wild read")
+    }
   }
 }

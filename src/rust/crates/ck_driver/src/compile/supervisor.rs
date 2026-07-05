@@ -98,6 +98,7 @@ pub(super) fn seam_facts(
         test: ck_lower::TestFacts::new(),
         loops: super::arena::bounds_wiring(analysis, interner)
             .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
+        scheduler: super::kernel::scheduler_facts(analysis, interner),
     }
 }
 
@@ -163,6 +164,7 @@ pub(super) fn emit_app_actor_freestanding(
         test: ck_lower::TestFacts::new(),
         loops: super::arena::bounds_wiring(&analysis, &mut interner)
             .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
+        scheduler: super::kernel::scheduler_facts(&analysis, &mut interner),
     };
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
     let tables = typecheck::typecheck_app_closure(
@@ -302,14 +304,20 @@ fn emit_freestanding_actor(
 ) -> Result<Vec<u8>, CompileError> {
     let (f, scope, resolved, body_node) = module;
     let span = body_node.map_or(f.tree.span, |n| n.span);
+    let dispatch_table = hoisted.dispatch;
     let mut hoisted_fns = hoisted.handlers;
-    let floor = state_behavior(module, actor, &mut hoisted_fns, parts, interner)?;
-    // The hoisted receive handlers (and the MA3c-2a hoisted spawn body) ride
+    let floor = state_behavior(
+        module,
+        (actor, &dispatch_table),
+        &mut hoisted_fns,
+        parts,
+        interner,
+    )?;
+    // The hoisted receive handlers (and the MA3c-2a hoisted spawn body, and
+    // since MA3c-2b the kernel actor's compiler-built dispatch ROUTER) ride
     // the user-fn set: their same-module callees are discovered like the
     // behavior's, effect dispatch and mem types walk them, and codegen emits
-    // them beside every other user fn. The tag → handler table
-    // (`hoisted.dispatch`) is the MA3c-2 kernel's input; this slice compiles
-    // the handlers, nothing dispatches them yet.
+    // them beside every other user fn.
     let reached = lower_reachable_fns((f, scope, resolved), &floor, hoisted_fns, parts, interner)?;
 
     // The hoisted behavior: an ordinary emitted user fn under a driver-minted
@@ -351,11 +359,14 @@ fn emit_freestanding_actor(
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 
-/// The `MA3c-2a` behavior pipeline (split from [`emit_freestanding_actor`]
-/// under the R4 function-LoC cap): read + validate the state layout, lift the
-/// state-field type seeds, lower the spawn body (an absent `spawn` slot is an
-/// empty behavior spanned at the file root, the projection invariant), and
-/// route through [`state_wrapped_behavior`].
+/// The `MA3c-2a`/`MA3c-2b` behavior pipeline (split from
+/// [`emit_freestanding_actor`] under the R4 function-LoC cap): read +
+/// validate the state layout, lift the state-field type seeds, lower the
+/// spawn body (an absent `spawn` slot is an empty behavior spanned at the
+/// file root, the projection invariant), then route: an actor declaring the
+/// kernel wiring convention (BOTH `mailbox`/`clock` `Region` state fields)
+/// gets the kernel behavior ([`kernel_wrapped_behavior`]); everything else
+/// keeps the `MA3c-2a` shape ([`state_wrapped_behavior`]).
 fn state_behavior<'src>(
     module: (
         &'src ck_load::LoadedFile,
@@ -363,12 +374,13 @@ fn state_behavior<'src>(
         &ck_resolve::ResolvedModule,
         Option<&ck_syntax::SyntaxNode>,
     ),
-    actor: ck_syntax::ActorDecl<'_>,
+    actor_in: (ck_syntax::ActorDecl<'_>, &super::receive::ReceiveDispatch),
     hoisted_fns: &mut Vec<LoweredUserFn<'src>>,
     parts: &EmitParts<'_>,
     interner: &mut Interner,
 ) -> Result<Body, CompileError> {
     let (f, scope, resolved, body_node) = module;
+    let (actor, dispatch) = actor_in;
     let layout = super::state::read_state_layout(actor, &f.src, scope, interner)?;
     let seeds = ck_types::actor_state_seeds(actor, &f.src, scope, interner);
     let spawn_floor = match body_node {
@@ -381,6 +393,16 @@ fn state_behavior<'src>(
         None => empty_behavior_body(f.tree.span),
     };
     let span = body_node.map_or(f.tree.span, |n| n.span);
+    if let Some(handles) = super::kernel::kernel_handle_offsets(actor, &f.src)? {
+        return kernel_wrapped_behavior(
+            (&layout, spawn_floor, dispatch),
+            handles,
+            (span, &f.src),
+            hoisted_fns,
+            parts,
+            interner,
+        );
+    }
     Ok(state_wrapped_behavior(
         &layout,
         spawn_floor,
@@ -403,29 +425,91 @@ fn state_wrapped_behavior<'src>(
     hoisted_fns: &mut Vec<LoweredUserFn<'src>>,
     interner: &mut Interner,
 ) -> Body {
-    let (span, src) = at;
+    let (span, _) = at;
     if layout.is_empty() {
         return spawn_floor;
     }
-    let spawn_id = (!spawn_floor.is_empty()).then(|| {
-        let name = interner.intern("ck_spawn_body");
-        interner.alloc_fn(FnData {
-            name,
-            span,
-            kind: FnKind::Regular,
-        })
-    });
-    if let Some(fn_id) = spawn_id {
-        hoisted_fns.push(LoweredUserFn {
-            fn_id,
-            body: spawn_floor,
-            params: vec![],
-            ret: Ty::Unit,
-            src,
-            param_base: 0,
-        });
-    }
+    let spawn_id = hoist_spawn_fn(spawn_floor, at, hoisted_fns, interner);
     super::state::state_init_behavior(layout, spawn_id, span)
+}
+
+/// The `MA3c-2b` kernel behavior: locate the kernel wiring (an honest
+/// missing-floor error without the live `Scheduler.ck`), hoist the spawn
+/// body, synthesize the dispatch ROUTER over the actor's tag → handler
+/// table (an ordinary emitted user fn, `ck_receive_router` — the
+/// driver-settled-data mechanism, no new leaf), and return the kernel
+/// wrapper as the dispatched behavior.
+fn kernel_wrapped_behavior<'src>(
+    inputs: (
+        &super::state::StateLayout,
+        Body,
+        &super::receive::ReceiveDispatch,
+    ),
+    handles: (u32, u32),
+    at: (Span, &'src str),
+    hoisted_fns: &mut Vec<LoweredUserFn<'src>>,
+    parts: &EmitParts<'_>,
+    interner: &mut Interner,
+) -> Result<Body, CompileError> {
+    let (layout, spawn_floor, dispatch) = inputs;
+    let (span, src) = at;
+    let Some(kernel) = super::kernel::kernel_wiring(parts.analysis, interner) else {
+        return Err(missing_floor("Scheduler.ck"));
+    };
+    let spawn_id = hoist_spawn_fn(spawn_floor, at, hoisted_fns, interner);
+    let router =
+        super::kernel::router_body(dispatch, kernel.scheduler.bad_tag, layout.watermark(), span);
+    let router_name = interner.intern("ck_receive_router");
+    let router_id = interner.alloc_fn(FnData {
+        name: router_name,
+        span,
+        kind: FnKind::Regular,
+    });
+    hoisted_fns.push(LoweredUserFn {
+        fn_id: router_id,
+        body: router,
+        params: vec![],
+        ret: Ty::Unit,
+        src,
+        param_base: 0,
+    });
+    Ok(super::kernel::kernel_behavior(
+        layout,
+        spawn_id,
+        (&kernel, router_id),
+        handles,
+        span,
+    ))
+}
+
+/// Hoist a non-empty spawn floor as the ordinary emitted user fn
+/// `ck_spawn_body` (pushed onto `hoisted_fns`, the receive-handler channel),
+/// returning its minted [`FnId`]; `None` for an absent/empty spawn.
+fn hoist_spawn_fn<'src>(
+    spawn_floor: Body,
+    at: (Span, &'src str),
+    hoisted_fns: &mut Vec<LoweredUserFn<'src>>,
+    interner: &mut Interner,
+) -> Option<FnId> {
+    let (span, src) = at;
+    if spawn_floor.is_empty() {
+        return None;
+    }
+    let name = interner.intern("ck_spawn_body");
+    let fn_id = interner.alloc_fn(FnData {
+        name,
+        span,
+        kind: FnKind::Regular,
+    });
+    hoisted_fns.push(LoweredUserFn {
+        fn_id,
+        body: spawn_floor,
+        params: vec![],
+        ret: Ty::Unit,
+        src,
+        param_base: 0,
+    });
+    Some(fn_id)
 }
 
 /// Everything the hoisted behavior reaches, lowered: the same-module callees
@@ -646,6 +730,7 @@ fn lower_behavior_floor(
         parts.seam.test,
         parts.seam.loops,
         &state_facts,
+        parts.seam.scheduler,
     )
     .map_err(|e| super::lowering_failed(&e))
 }

@@ -375,6 +375,65 @@ runs:
   `acc with mut acc + m`, 7+7+14=28 — **the write persisted across
   dispatches**, exit 42 exact-value, 9 512 B freestanding, watermark 32
   asserted; width/default/target scope-outs + bare-`=` pinned live.
+  **MA3c-2b (2026-07-05): the KERNEL CYCLE + the Scheduler actor — the
+  locked model runs end to end.** The floor ISA grew 22 → 23 DELIBERATELY
+  (the slice's one sanctioned form): `Scheduler::cycle(ctx) = intrinsic`,
+  pass-lowered at its call site (`ck_lower::lower::scheduler_lower` over
+  the driver-armed `SchedulerFacts` — the `Supervisor::dispatch`
+  special-form precedent) to a Floor-IR loop head with NO bound guard
+  around one `Call(Scheduler::step)` plus the LC10 post-call raise check
+  (a handler crash breaks OUT of the cycle), branching back while `step`
+  returns 1 and out on 0 — the drain-exit word; ZERO new codegen (the leaf
+  is the missing EDGE, not a node), `floor_isa.rs` re-pinned at 23,
+  `lowering_scheduler.rs` unit goldens. `Scheduler.ck`/`.ckh` live: the
+  kernel POLICY is 100% CkLang — `run` packs a 6-word ctx, applies the
+  spawn-end reset (spawn = the zeroth dispatch), `defer`s the exit fold,
+  and enters the cycle; `step` = bounded drain (`while<8>` = the mailbox
+  capacity) → `Clock::check_due` → park or drain-exit (`Mailbox::len` +
+  the new `Clock::active` probe); `dispatch_one` peeks the (tag, payload)
+  envelope by value, stages it at the watermark words, dispatches the
+  compiler-built ROUTER via `Supervisor::dispatch`, folds the cursor peak,
+  then **the LOCKED per-dispatch arena reset** — cursor ← the post-state
+  watermark (the crash path breaks out BEFORE the rewind, so the reset
+  never masks the pending cell; `finish` writes max(peak, cursor) back so
+  teardown's `ArenaHighWater` stays measured); the park is
+  `Time::sleep(chunk(Clock::next_due(…)))` behind a `while<1>` gate,
+  `chunk` clamping to sleep's sub-second domain (a longer wait sleeps one
+  clamped chunk and the CYCLE re-checks — never a widened sleep, never a
+  spin). The envelope rides TWO-WORD Mailbox slots (`enqueue2`/`peek`/
+  `consume`, `MailboxMisuse` guards — one envelope, one slot, one count
+  unit); `Clock.ck` entries widened to a 6-word stride-48 shape with a
+  kind word — `register` unchanged for its callers, `register2(clock,
+  interval, mailbox, tag, msg)` fires the pair per due tick (the tag
+  hand-stamped until MA3c-3 stamps it statically). The handler-address
+  wiring is `ck_receive_router` — a driver-BUILT no-arg Floor body (the
+  driver-settled-data precedent, NO second leaf): region ← the arena cell,
+  envelope ← the watermark offsets, a tag-chain of `CallIndirect`s into
+  the landed `ReceiveDispatch` table under the MA3c-1 two-word ABI
+  (declared `-> Int` words discarded), unknown tag → `Scheduler::bad_tag`
+  RAISES. Wired by a manifest bootstrap convention: an actor declaring
+  BOTH `mailbox: Region` + `clock: Region` state fields gets the kernel
+  (handles installed + stored BEFORE `spawn`, the kernel tail gated on a
+  clean raise cell, `Scheduler::run` entered INSIDE the one
+  `Supervisor::run` lifecycle — `defer teardown` fires after drain-exit,
+  a handler crash yields the full crash pair); only one field = an honest
+  error; no fields = the EXACT pre-slice shape (every existing gate and
+  meta golden green UNCHANGED, no re-bless). Honest bootstrap notes: the
+  stone deregisters at K=4 in the handler — a spawn-frame `defer` would
+  stop the tick before the first park; the sketch's spawn-`defer` spelling
+  lands with the actor-frame-defer sugar slice. Gate:
+  `tests/corpus/scheduler_tick` via `scheduler_tick_run.rs` (NO `fn main`
+  — the recurrence IS messages arriving): 25 ms tick ×4 through the
+  kernel → exit 0 crash-or-clean (K=4 `verify` + the poison `receive<Int>`
+  slot + the `must_tick` payload guard), wall-clock ≥ 4×25 ms around the
+  timed container re-exec (~100.4 ms measured), **`ArenaHighWater`
+  EXACTLY 64 = state (40) + ONE dispatch's 24 B list transient** (a
+  reset-less kernel reports 136 — the reset's discriminating observable),
+  the full 5-event lifecycle stream with live timestamps, freestanding
+  28 304 B (`nm -u` empty), every container run under a hard deadline (an
+  unbounded cycle must fail loudly, never hang), `RUNTIME_TESTED`.
+  `send_pending` untouched (send still does not lower — MA3c-3 graduates
+  it onto `enqueue2` with statically-stamped tags).
   **primes (2026-07-05, off-ladder): the first COMPUTATIONAL-SCALE stone —
   the Primes drag-race seed.** `tests/corpus/primes`: the sieve of
   Eratosthenes to 1,000,000 in pure CkLang over the Memory floor (~3.1M

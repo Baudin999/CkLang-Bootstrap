@@ -96,21 +96,11 @@ impl Lowering<'_> {
         {
             return self.lower_variant_ctor(hid, vid, args);
         }
-        // FS7a: an armed `Supervisor` special-form call desugars whole
-        // (`supervisor_lower` — CallIndirect / arena-cell store).
-        if let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(f))) =
-            self.hir.expr(callee).kind
-            && let Some(form) = self.supervisor_facts.form(f)
-        {
-            return self.lower_supervisor_form(hid, form, args);
-        }
-        // FS-test: an armed test-floor special-form call desugars whole
-        // (`test_lower` — byte-copy loop / `StrPair` split / test-cell word).
-        if let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(f))) =
-            self.hir.expr(callee).kind
-            && let Some(form) = self.test_facts.form(f)
-        {
-            return self.lower_test_form(hid, form, args);
+        // The armed special forms desugar whole at their call sites
+        // ([`Self::lower_special_form`] — supervisor / test-floor / the
+        // MA3c-2b kernel cycle).
+        if let Some(desugared) = self.lower_special_form(hid, callee, args) {
+            return desugared;
         }
         // LC10: `Panic::raise` desugars whole (`raise_lower`); a call to a
         // may-raise fn is legal only where the statement/tail hooks placed a
@@ -151,6 +141,37 @@ impl Lowering<'_> {
         let id = self.builder.alloc(kind, self.hir.expr(hid).span);
         self.record_type(id, hid);
         Ok(id)
+    }
+
+    /// The armed special-form intercepts, one gate for the three tables:
+    /// `FS7a`'s `Supervisor` forms (`supervisor_lower` — `CallIndirect` /
+    /// arena-cell store), FS-test's test-floor forms (`test_lower` —
+    /// byte-copy loop / `StrPair` split / test-cell word), and the `MA3c-2b`
+    /// kernel cycle (`scheduler_lower` — the ONE sanctioned unbounded
+    /// back-edge). `Some(result)` when `callee` names a registered form;
+    /// `None` for every ordinary call. Split from [`Self::lower_call_expr`]
+    /// under the R4 function-LoC cap.
+    fn lower_special_form(
+        &mut self,
+        hid: HirExprId,
+        callee: HirExprId,
+        args: &[HirExprId],
+    ) -> Option<Result<ExprId, LowerError>> {
+        let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(f))) =
+            self.hir.expr(callee).kind
+        else {
+            return None;
+        };
+        if let Some(form) = self.supervisor_facts.form(f) {
+            return Some(self.lower_supervisor_form(hid, form, args));
+        }
+        if let Some(form) = self.test_facts.form(f) {
+            return Some(self.lower_test_form(hid, form, args));
+        }
+        if let Some(step) = self.scheduler_facts.cycle_step(f) {
+            return Some(self.lower_scheduler_cycle(hid, step, args));
+        }
+        None
     }
 
     /// The union frame width of a mixed-union-typed expression, if it is one

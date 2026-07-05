@@ -30,19 +30,24 @@
 // BOOTSTRAP SHAPE, stated honestly (the Arena.ck fixed-region precedent):
 // a fixed EIGHT-entry table (the `while<8>` walks carry the matching
 // declared bound — capacity and bound move together), generic-free,
-// single-word (`Int`) tick messages until MA4's codec.
+// word-sized tick messages until MA4's codec. Since MA3c-2b an entry
+// carries TWO message words and a KIND: `register` (kind 1) fires a
+// single-word `Mailbox::enqueue` — the MA3b shape, unchanged for its
+// callers — and `register2` (kind 2) fires a two-word `Mailbox::enqueue2`
+// (tag, payload) envelope, the scheduler's delivery.
 //
 // Region layout (two header words, then the entries):
 //   word 0 (offset 0): capacity — the fixed entry count (8)
 //   word 1 (offset 8): count — registrations so far (deregistered entries
-//                      stay allocated with active = 0; slot reuse is a
+//                      stay allocated with kind = 0; slot reuse is a
 //                      later slice — 8 registrations per clock install)
-//   entry i at byte 16 + i*40, five words:
+//   entry i at byte 16 + i*48, six words:
 //     +0  interval — the tick period, ns
 //     +8  next_due — the next fire instant, ns since the epoch
 //     +16 mailbox  — the target `Mailbox.ck` ring (a Region word)
-//     +24 msg      — the single-word tick message
-//     +32 active   — 1 live · 0 deregistered
+//     +24 w0       — the first message word (the single word · the tag)
+//     +32 w1       — the second message word (0 · the pair's payload)
+//     +40 kind     — 0 deregistered · 1 single-word · 2 two-word pair
 
 mod Clock
 
@@ -69,35 +74,79 @@ fn install() -> Region {
 // Register "every `interval` ns, enqueue `msg` into `mailbox`": append an
 // entry with next_due = now + interval and hand back its index — THE handle
 // the caller's `defer Clock::deregister(clock, t)` stops it with (the tick
-// lifecycle law). The guards run in statement position (LC10's sanctioned
-// may-raise slots); a full table or a non-positive interval RAISES —
+// lifecycle law). A full table or a non-positive interval RAISES —
 // designed-in, never a silent drop or a zero-period spin.
 fn register(clock: Region, interval: Int, mailbox: Region, msg: Int) -> Int {
+  enroll(clock, interval, mailbox, msg, 0, 1)
+}
+
+// Register a TWO-WORD tick (MA3c-2b): every `interval` ns, enqueue the
+// (tag, payload) envelope into `mailbox` via `Mailbox::enqueue2` — the
+// scheduler's delivery (`tag` = the target receive slot's 0-based
+// declaration index, hand-stamped in the bootstrap spelling; `msg` = the
+// message word its binder receives). Same handle/guard laws as `register`.
+fn register2(clock: Region, interval: Int, mailbox: Region, tag: Int, msg: Int) -> Int {
+  enroll(clock, interval, mailbox, tag, msg, 2)
+}
+
+// The shared append: the guards run in statement position (LC10's
+// sanctioned may-raise slots), then the six entry words land and the count
+// grows. Returns the entry index — the deregister handle.
+fn enroll(clock: Region, interval: Int, mailbox: Region, w0: Int, w1: Int, kind: Int) -> Int {
   guard_interval(interval);
   guard_free(clock);
   let count = Memory::load::<Int>(Memory::handle_at::<Int>(clock, 8));
-  let off = count * 40;
+  let off = count * 48;
   let base = 16 + off;
   Memory::store::<Int>(Memory::handle_at::<Int>(clock, base), interval);
   let now = Time::now();
   Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 8), now + interval);
   Memory::store::<Region>(Memory::handle_at::<Region>(clock, base + 16), mailbox);
-  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 24), msg);
-  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 32), 1);
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 24), w0);
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 32), w1);
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 40), kind);
   Memory::store::<Int>(Memory::handle_at::<Int>(clock, 8), count + 1);
   count
 }
 
-// Stop the tick at `entry` (the index `register` returned): mark it
-// inactive — `check_due`/`next_due` skip it from now on. Called from the
-// owner's `defer`, so a crashing owner deregisters too. An unknown entry
-// RAISES (misuse — a wild index would be a wild write).
+// Stop the tick at `entry` (the index `register`/`register2` returned):
+// mark it deregistered (kind 0) — `check_due`/`next_due`/`active` skip it
+// from now on. Called from the owner's `defer`, so a crashing owner
+// deregisters too. An unknown entry RAISES (misuse — a wild index would be
+// a wild write).
 fn deregister(clock: Region, entry: Int) -> Int {
   guard_known(clock, entry);
-  let off = entry * 40;
+  let off = entry * 48;
   let base = 16 + off;
-  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 32), 0);
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 40), 0);
   0
+}
+
+// Live registrations of any kind — the scheduler's drain-exit probe: 0
+// means no tick can ever arrive again (with an empty mailbox, the kernel's
+// exit condition). Scratch words: [0] the walk cursor, [8] the live total.
+fn active(clock: Region) -> Int {
+  let scratch = Memory::os_acquire(64);
+  let count = Memory::load::<Int>(Memory::handle_at::<Int>(clock, 8));
+  while<8> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) < count {
+    let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0));
+    let base = 16 + i * 48;
+    let kind = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 40));
+    let total = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), total + one_if_live(kind));
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), i + 1);
+  }
+  let live_total = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
+  Memory::os_release(scratch, 64);
+  live_total
+}
+
+// 1 for a live entry (either kind), 0 for a deregistered one.
+fn one_if_live(kind: Int) -> Int {
+  match kind == 0 {
+    true  -> 0
+    false -> 1
+  }
 }
 
 // Nanoseconds until the earliest active entry is due, floored at 0 (already
@@ -143,50 +192,66 @@ fn check_due(clock: Region, now: Int) -> Int {
 }
 
 // One entry's conditional fire, via the `while<1>` one-pass conditional (a
-// may-raise call — `Mailbox::enqueue` may raise MailboxFull — cannot sit in
-// a match arm, LC10's operand rule; a loop-body statement is sanctioned):
-// the gate word holds the is_due decision, the single pass enqueues and
-// re-anchors next_due to now + interval (the coalesce — never due + interval,
-// which would leave a stalled entry still due), then clears the gate.
-// Returns 1 fired / 0 not due.
+// may-raise call — `Mailbox::enqueue`/`enqueue2` may raise MailboxFull —
+// cannot sit in a match arm, LC10's operand rule; a loop-body statement is
+// sanctioned): the gate word holds is_due × kind, so the kind-1 pass fires
+// the single-word enqueue and the kind-2 pass the two-word envelope; each
+// re-anchors next_due to now + interval (the coalesce — never due +
+// interval, which would leave a stalled entry still due), then clears the
+// gate. Returns 1 fired / 0 not due.
 fn fire_entry(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
-  let off = i * 40;
+  let off = i * 48;
   let base = 16 + off;
-  let active = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 32));
+  let kind = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 40));
   let due = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 8));
-  let should = is_due(active, due, now);
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), should);
+  let should = is_due(kind, due, now);
+  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), should * kind);
   while<1> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) == 1 {
     let mailbox = Memory::load::<Region>(Memory::handle_at::<Region>(clock, base + 16));
-    let msg = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 24));
-    Mailbox::enqueue(mailbox, msg);
-    let interval = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base));
-    Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 8), now + interval);
+    let w0 = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 24));
+    Mailbox::enqueue(mailbox, w0);
+    re_anchor(clock, base, now);
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 0);
+  }
+  while<1> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) == 2 {
+    let mailbox = Memory::load::<Region>(Memory::handle_at::<Region>(clock, base + 16));
+    let w0 = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 24));
+    let w1 = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 32));
+    Mailbox::enqueue2(mailbox, w0, w1);
+    re_anchor(clock, base, now);
     Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 0);
   }
   should
 }
 
-// Whether a live entry is due: active AND now has reached next_due.
-fn is_due(active: Int, due: Int, now: Int) -> Int {
-  match active == 1 {
-    true -> match due > now {
+// The coalescing re-anchor (the locked multi-period catch-up decision):
+// next_due = now + interval, off check_due's `now` parameter.
+fn re_anchor(clock: Region, base: Int, now: Int) -> Int {
+  let interval = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base));
+  Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 8), now + interval);
+  0
+}
+
+// Whether a live entry is due: live (kind != 0) AND now has reached next_due.
+fn is_due(kind: Int, due: Int, now: Int) -> Int {
+  match kind == 0 {
+    true  -> 0
+    false -> match due > now {
       true  -> 0
       false -> 1
     }
-    false -> 0
   }
 }
 
-// next_due's per-entry step: an active entry offers its clamped delta as a
-// minimum candidate; inactive entries offer nothing.
+// next_due's per-entry step: a live entry offers its clamped delta as a
+// minimum candidate; deregistered entries offer nothing.
 fn consider(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
-  let off = i * 40;
+  let off = i * 48;
   let base = 16 + off;
-  let active = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 32));
-  match active == 1 {
-    true  -> improve(clock, base, now, scratch)
-    false -> 0
+  let kind = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 40));
+  match kind == 0 {
+    true  -> 0
+    false -> improve(clock, base, now, scratch)
   }
 }
 

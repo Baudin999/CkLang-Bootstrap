@@ -378,6 +378,7 @@ fn lower_callee_body(
         cx.seam.test,
         cx.seam.loops,
         &ck_lower::StateFacts::default(),
+        cx.seam.scheduler,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
 }

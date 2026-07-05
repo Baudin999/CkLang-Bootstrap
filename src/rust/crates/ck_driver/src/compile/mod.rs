@@ -42,6 +42,7 @@ use ck_types::{
 mod arena;
 mod cross_module;
 mod fn_main;
+mod kernel;
 pub(crate) mod maps;
 mod mem;
 mod mock;
@@ -112,6 +113,9 @@ pub(crate) struct SeamFacts {
     pub(crate) test: ck_lower::TestFacts,
     /// The MA1.2 loop-bound table (the `while<N>` exceeded target).
     pub(crate) loops: ck_lower::LoopFacts,
+    /// The `MA3c-2b` kernel-cycle table (the `Scheduler::cycle` → `step`
+    /// pair — the ONE sanctioned unbounded back-edge).
+    pub(crate) scheduler: ck_lower::SchedulerFacts,
 }
 
 /// The project-global type-check tables `check_fn_body` consults, owned together

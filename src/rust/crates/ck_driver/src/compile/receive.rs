@@ -331,6 +331,7 @@ fn lower_handler_floor(
         cx.seam.test,
         cx.seam.loops,
         state_facts,
+        cx.seam.scheduler,
     )
     .map_err(|e| super::lowering_failed(&e))
 }

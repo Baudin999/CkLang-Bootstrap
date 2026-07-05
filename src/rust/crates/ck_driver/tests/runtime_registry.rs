@@ -310,6 +310,17 @@ const RUNTIME_TESTED: &[&str] = &[
     // dispatch 2 (14 + 28 = exit 42, exact-value); the compile-only
     // companions pin the width/default/target scope-outs + bare-`=` live.
     "actor_state",
+    // `scheduler_tick_run::the_kernel_dispatches_four_parked_ticks_and_drain_exits`
+    // — the `MA3c-2b` gate (the KERNEL CYCLE + the Scheduler actor): the
+    // stone's `spawn` registers a 25 ms tick against the compiler-installed
+    // mailbox/clock state handles; the kernel parks → delivers → dispatches
+    // `receive<Msg>` run-to-completion ×4 → deregister → drain-exit — exit 0
+    // (crash-or-clean count proof), wall-clock ≥ 4×25 ms around the timed
+    // container re-exec (parked, never a burst), ArenaHighWater EXACTLY
+    // state + ONE dispatch's transient (the per-dispatch reset's
+    // observable — a reset-less kernel reports ×4), the 5-event lifecycle
+    // stream with live timestamps, freestanding.
+    "scheduler_tick",
     // `primes_run::fn_main_sieves_a_million_and_lands_the_known_prime_count` —
     // the first computational-scale stone (the Primes drag-race seed): a
     // byte-flag sieve of Eratosthenes to 1,000,000 (~3.1M `while<N>`

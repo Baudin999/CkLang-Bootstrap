@@ -11,7 +11,10 @@
 //! - **`Supervisor::dispatch`** (the LC7 indirect call) and
 //!   **`Supervisor::raise_word`** (the raise-cell read),
 //! - the **String ABI-word selection pair** (`Bytes::of_str`/`str_len` — the
-//!   `size_of` tier, pure word selection).
+//!   `size_of` tier, pure word selection),
+//! - **`Scheduler::cycle`** (`MA3c-2b`) — the KERNEL CYCLE, the one
+//!   sanctioned unbounded back-edge (pass form; everything it repeats is
+//!   the CkLang `Scheduler::step`).
 //!
 //! A NEW `= intrinsic` line in the stdlib fails this test until it is
 //! deliberately added here — the closed-floor discipline as an error-level
@@ -51,6 +54,17 @@ const FLOOR_ISA: &[(&str, &str)] = &[
     ("Supervisor", "adopt"),
     ("Supervisor", "evict"),
     ("Supervisor", "raise_word"),
+    // MA3c-2b (2026-07-05) — the DELIBERATE 22 → 23 growth, the kernel
+    // slice's ONE sanctioned addition: the KERNEL CYCLE. `Scheduler::cycle`
+    // is the unbounded back-edge CkLang deliberately cannot spell (bounded-
+    // everything: every surface loop declares its bound; indefiniteness
+    // lives ONLY in the scheduler's park). Pass-lowered at the call site
+    // (`ck_lower::lower::scheduler_lower`, the Supervisor::dispatch
+    // precedent) to a Floor-IR loop head with NO bound guard around ONE
+    // `Call(Scheduler::step)` + the post-call raise check — everything the
+    // cycle repeats (drain, dispatch, the per-dispatch arena reset, the
+    // park, drain-exit) is the CkLang `step`. No codegen target exists.
+    ("Scheduler", "cycle"),
     // Test.ck — the test cell.
     ("Test", "arm"),
     ("Test", "head"),

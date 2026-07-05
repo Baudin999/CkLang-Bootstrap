@@ -92,6 +92,7 @@ fn try_lower_src(
         ck_lower::TestFacts::default(),
         ck_lower::LoopFacts::default(),
         &ck_lower::StateFacts::default(),
+        ck_lower::SchedulerFacts::default(),
     )
 }
 

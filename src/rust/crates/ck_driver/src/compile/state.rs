@@ -269,7 +269,9 @@ pub(super) fn state_init_behavior(
 
 /// Push `Store(Ref(base), offset, value)` as an effect statement onto
 /// `block` — the [`BodyBuilder`] twin of the pass's `push_store`.
-fn push_store(
+/// `pub(super)` since `MA3c-2b`: the kernel wrapper ([`super::kernel`])
+/// composes the same init stores before its kernel tail.
+pub(super) fn push_store(
     b: &mut BodyBuilder,
     block: ck_lower::floor_ir::BlockId,
     base: LocalId,

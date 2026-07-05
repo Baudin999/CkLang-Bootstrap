@@ -500,7 +500,6 @@ fn lower_main_floor(
         scope,
         interner,
     );
-    let local_names = super::local_binder_names(resolved_body);
     // LC6: enumerate `main`'s own generic call sites — each manifest
     // instantiation mints a stamp the pass retargets the callee to; the
     // minted stamps seed the discovery worklist.
@@ -538,7 +537,7 @@ fn lower_main_floor(
         &types,
         &f.src,
         ck_lower::ListMethods::default(),
-        &local_names,
+        &super::local_binder_names(resolved_body),
         &variant_facts,
         &stamps,
         &raise_facts,
@@ -547,6 +546,7 @@ fn lower_main_floor(
         seam.test,
         seam.loops,
         &ck_lower::StateFacts::default(),
+        seam.scheduler,
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok((floor, pending))

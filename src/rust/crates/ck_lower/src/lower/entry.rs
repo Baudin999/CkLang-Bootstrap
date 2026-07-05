@@ -11,7 +11,7 @@ use crate::floor_ir::{self, BlockId, Terminator};
 use super::synthetic::synthetic_base;
 use super::{
     ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, RaiseFacts,
-    StateFacts, SupervisorFacts, TestFacts, VariantFacts,
+    SchedulerFacts, StateFacts, SupervisorFacts, TestFacts, VariantFacts,
 };
 
 /// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
@@ -74,6 +74,7 @@ pub fn lower_body_with(
         TestFacts::default(),
         LoopFacts::default(),
         &StateFacts::default(),
+        SchedulerFacts::default(),
     )
 }
 
@@ -88,7 +89,9 @@ pub fn lower_body_with(
 /// `loop_lower`; unarmed, a loop errors honestly rather than lowering an
 /// unenforced bound) **plus** the `MA3c-2a` [`StateFacts`] (the actor-state
 /// region + field offsets — `state_lower`; armed only on an actor `spawn` /
-/// hoisted `receive` body). An
+/// hoisted `receive` body) **plus** the `MA3c-2b` [`SchedulerFacts`] (the
+/// kernel-cycle leaf + its CkLang `step` target — `scheduler_lower`; the ONE
+/// sanctioned unbounded back-edge). An
 /// inert (default) table keeps each slice out of the way: raise calls lower
 /// as plain calls, `trap` stays unsupported, arena allocations keep the
 /// `Alloc` node, and `Supervisor`/test-floor calls stay ordinary `Call`s —
@@ -114,14 +117,14 @@ pub fn lower_body_full(
     test_facts: TestFacts,
     loop_facts: LoopFacts,
     state_facts: &StateFacts,
+    scheduler_facts: SchedulerFacts,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
-    let root_node = hir.expr(root);
-    let root_span = root_node.span;
+    let root_span = hir.expr(root).span;
     // A body whose root is a bare (non-`Block`) expression is a mock
     // `state { }` field initializer — the one surface whose list literal stays
     // the transitional node (codegen's region init consumes it whole, LC4).
-    let bare_root = (!matches!(root_node.kind, hir::ExprKind::Block { .. })).then_some(root);
+    let bare_root = (!matches!(hir.expr(root).kind, hir::ExprKind::Block { .. })).then_some(root);
     let mut cx = Lowering {
         hir,
         types,
@@ -136,6 +139,7 @@ pub fn lower_body_full(
         test_facts,
         loop_facts,
         state_facts,
+        scheduler_facts,
         loop_factor: 1,
         builder: floor_ir::BodyBuilder::new(root_span),
         current: BlockId(0),

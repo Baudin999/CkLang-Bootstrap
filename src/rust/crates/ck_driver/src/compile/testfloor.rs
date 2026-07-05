@@ -144,6 +144,7 @@ pub(super) fn compile_tests_freestanding(
         test: ck_lower::TestFacts::armed((wiring.arm, wiring.head, wiring.entries, wiring.disarm)),
         loops: super::arena::bounds_wiring(&analysis, &mut interner)
             .map_or_else(ck_lower::LoopFacts::new, ck_lower::LoopFacts::armed),
+        scheduler: super::kernel::scheduler_facts(&analysis, &mut interner),
     };
     let tables = typecheck::typecheck_app_closure(
         loaded,

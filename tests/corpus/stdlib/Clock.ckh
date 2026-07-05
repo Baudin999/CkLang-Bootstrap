@@ -19,8 +19,10 @@ what makes the (MA3c) scheduler self-draining — each wake is a bounded
 drain, and indefiniteness lives ONLY in the park.
 
 Bounded-everything bootstrap: a fixed 8-entry table (the walk bounds are
-`while<8>`, moving with the capacity), single-`Int`-word messages until
-MA4's codec; a full table / bad handle / sub-1ns interval RAISES.
+`while<8>`, moving with the capacity), word-sized messages until MA4's
+codec — `register` fires one word, `register2` (MA3c-2b) the scheduler's
+two-word (tag, payload) envelope via `Mailbox::enqueue2`; a full table /
+bad handle / sub-1ns interval RAISES.
 """
 
 /// <summary>Acquire the fixed 8-entry timer table (header: capacity, count;
@@ -33,6 +35,14 @@ fn install() -> Region
 /// lifecycle law). Raises `ClockFull::NoFreeEntry` on a full table and
 /// `ClockMisuse::ZeroInterval` on a sub-1ns period.</summary>
 fn register(clock: Region, interval: Int, mailbox: Region, msg: Int) -> Int
+
+/// <summary>Register a TWO-WORD tick (MA3c-2b): every `interval` ns, enqueue
+/// the (tag, payload) envelope into `mailbox` via `Mailbox::enqueue2` — the
+/// scheduler's delivery (`tag` = the target receive slot's 0-based
+/// declaration index, hand-stamped until MA3c-3's send lowering; `msg` = the
+/// word its binder receives). Same handle and guard laws as
+/// `register`.</summary>
+fn register2(clock: Region, interval: Int, mailbox: Region, tag: Int, msg: Int) -> Int
 
 /// <summary>Stop the tick at `entry` (the index register returned) — marks
 /// it inactive for every later `check_due`/`next_due`. Call it in the
@@ -52,3 +62,8 @@ fn next_due(clock: Region, now: Int) -> Int
 /// multi-period catch-up decision, decisions-scheduler-model.md).
 /// Returns the number of ticks enqueued.</summary>
 fn check_due(clock: Region, now: Int) -> Int
+
+/// <summary>Live registrations of any kind — the scheduler's drain-exit
+/// probe: 0 (with an empty mailbox) means no message can ever arrive again,
+/// so the kernel exits instead of parking.</summary>
+fn active(clock: Region) -> Int

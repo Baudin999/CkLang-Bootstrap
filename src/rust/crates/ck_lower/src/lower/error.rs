@@ -79,6 +79,10 @@ pub enum LowerError {
     /// not match the form's declared shape — defensive: the signatures are
     /// type-checked, so this fires only on an unchecked path.
     SupervisorShape(Span),
+    /// An armed `Scheduler::cycle` call (`MA3c-2b`) whose argument list does
+    /// not match the leaf's declared one-word shape (`cycle(ctx)`) —
+    /// defensive, the `SupervisorShape` twin.
+    SchedulerShape(Span),
     /// A loop the pass cannot lower: a `while<N>` on a path without the
     /// live stdlib's `Bounds.ck` (an UNARMED [`super::LoopFacts`]: the
     /// declared bound cannot be ENFORCED, and an unenforced bound would
@@ -218,10 +222,8 @@ impl std::fmt::Display for LowerError {
                  union, or the wildcard `_`) — record-shaped union members are a later \
                  slice (LC10)"
             ),
-            Self::SupervisorShape(span) => write!(
-                f,
-                "the `Supervisor` special-form call at {span:?} does not match its declared shape (`dispatch(behavior)` / `adopt(region)` / `evict()`, FS7a)"
-            ),
+            Self::SupervisorShape(span) => write_supervisor_shape(f, *span),
+            Self::SchedulerShape(span) => write_scheduler_shape(f, *span),
             Self::LoopUnsupported(span) => write!(
                 f,
                 "the loop at {span:?} does not lower: a `while<N>` lowers \
@@ -261,6 +263,28 @@ impl std::fmt::Display for LowerError {
 }
 
 impl std::error::Error for LowerError {}
+
+/// [`LowerError::SupervisorShape`]'s rendering (split from `Display::fmt`
+/// under the pedantic fn-length cap, like the receive family below).
+fn write_supervisor_shape(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the `Supervisor` special-form call at {span:?} does not match its \
+         declared shape (`dispatch(behavior)` / `adopt(region)` / `evict()`, \
+         FS7a)"
+    )
+}
+
+/// [`LowerError::SchedulerShape`]'s rendering (split from `Display::fmt`
+/// under the pedantic fn-length cap, like the receive family below).
+fn write_scheduler_shape(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the `Scheduler::cycle` call at {span:?} does not match the \
+         kernel-cycle leaf's declared shape (`cycle(ctx)` — one ctx word; \
+         MA3c-2b)"
+    )
+}
 
 /// [`LowerError::ReceiveMessage`]'s rendering (split from `Display::fmt`
 /// under the pedantic fn-length cap, like its four siblings below).

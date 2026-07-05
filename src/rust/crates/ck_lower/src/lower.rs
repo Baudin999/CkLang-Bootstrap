@@ -102,12 +102,13 @@ struct Lowering<'a> {
     /// `= intrinsic` fns desugar at the call site ([`SupervisorFacts`]).
     supervisor_facts: SupervisorFacts,
     /// The FS-test special-form table: armed on the freestanding test path
-    /// whose closure ships the live `Test.ck`/`Assert.ck`/`Meta.ck` string
-    /// helpers, where its six `= intrinsic` fns desugar at the call site
-    /// ([`TestFacts`]).
+    /// whose closure ships the live test floor, its six `= intrinsic` fns
+    /// desugaring at the call site ([`TestFacts`]).
     test_facts: TestFacts,
     /// The MA1.2 loop-bound facts (the `Bounds::exceeded` target).
     loop_facts: LoopFacts,
+    /// The `MA3c-2b` kernel-cycle facts — see [`SchedulerFacts`].
+    scheduler_facts: SchedulerFacts,
     /// The `MA3c-2a` actor-state facts: armed on an actor `spawn` / hoisted
     /// `receive` body, where a bare state-field reference lowers to a word
     /// `Load` off the actor's state region and `field with mut value` to the
@@ -523,6 +524,8 @@ mod raise_facts;
 mod raise_lower;
 mod raise_prop;
 mod record_lower;
+mod scheduler_facts;
+mod scheduler_lower;
 mod stamps;
 mod state_facts;
 mod state_lower;
@@ -540,6 +543,7 @@ pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::{read_int, read_str};
 pub use loop_facts::LoopFacts;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
+pub use scheduler_facts::SchedulerFacts;
 pub use stamps::GenericStamps;
 pub use state_facts::{StateFacts, StateRegion};
 pub use supervisor_facts::{SupervisorFacts, SupervisorForm};

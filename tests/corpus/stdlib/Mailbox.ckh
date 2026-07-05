@@ -10,11 +10,14 @@ message).
 
 Bounded-everything bootstrap, generic-free like Arena.ck: capacity and slot
 width are install-time header words, not yet the type-level `Mailbox<Msg, N>`
-surface; MA3a payloads are single `Int` words (byte payloads ride MA4's
-codec). `put`/`take`/`advance` stay module-private (N5, E0302): slot
-arithmetic is an implementation detail, not surface. The MA3b scheduler
-drains check-then-take: probe `len`, then `dequeue` — an empty dequeue RAISES
-(misuse; parking an empty actor is the scheduler's job, never the ring's).
+surface; payloads are word-sized — single `Int` words (MA3a), or since
+MA3c-2b the scheduler's two-word (tag, payload) envelope in ONE slot
+(`enqueue2`/`peek`/`consume`; byte payloads ride MA4's codec).
+`put`/`put2`/`take`/`advance` and the guards stay module-private (N5,
+E0302): slot arithmetic is an implementation detail, not surface. The
+scheduler drains check-then-take: probe `len`, then take — an empty
+dequeue/peek/consume RAISES (misuse; parking an empty actor is the
+scheduler's job, never the ring's).
 """
 
 /// <summary>Pre-allocate the ring once: a region of `capacity` slots of
@@ -36,3 +39,21 @@ fn dequeue(mb: Region) -> Int
 /// <summary>The live message count — the drain loop's emptiness
 /// probe.</summary>
 fn len(mb: Region) -> Int
+
+/// <summary>Two-word FIFO enqueue (MA3c-2b): the scheduler's (tag, payload)
+/// envelope in ONE slot — one `len` unit, one full/raise decision, never a
+/// half-enqueued pair. Requires slot_width >= 16 (else raises
+/// `MailboxMisuse::SlotTooNarrow`); full raises `MailboxFull::NoFreeSlot`
+/// exactly like `enqueue`.</summary>
+fn enqueue2(mb: Region, w0: Int, w1: Int) -> Int
+
+/// <summary>Read one word of the head slot WITHOUT consuming it (`word` =
+/// the 0-based slot-local word index) — the multi-word dequeue is peek each
+/// word by value, then `consume`. Empty raises `MailboxEmpty::NothingQueued`;
+/// an out-of-slot word raises `MailboxMisuse::SlotOverrun`.</summary>
+fn peek(mb: Region, word: Int) -> Int
+
+/// <summary>Consume the head slot (head advance + count shrink) without
+/// reading it — the `peek` twin. Empty raises
+/// `MailboxEmpty::NothingQueued`.</summary>
+fn consume(mb: Region) -> Int

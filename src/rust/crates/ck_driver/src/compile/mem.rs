@@ -206,6 +206,7 @@ fn lower_spawn_entry(
         seam.test,
         seam.loops,
         &state_facts,
+        seam.scheduler,
     )
     .map(Some)
     .map_err(|e| super::lowering_failed(&e))

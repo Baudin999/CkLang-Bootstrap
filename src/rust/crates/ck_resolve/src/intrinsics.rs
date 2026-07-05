@@ -71,6 +71,15 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
             // codegen target exists — a call surviving to codegen is an honest
             // error.
             | ("Supervisor", "dispatch" | "adopt" | "evict" | "raise_word")
+            // Scheduler.ck — the MA3c-2b kernel-cycle special form the
+            // LOWERING PASS desugars (`ck_lower::lower::scheduler_lower`,
+            // the Supervisor::dispatch precedent): `cycle(ctx)` → a Floor-IR
+            // loop head with NO bound guard around `Call(Scheduler::step)` +
+            // the post-call raise check — the ONE sanctioned unbounded
+            // back-edge (decisions-scheduler-model.md · "The scheduler is an
+            // actor"; ISA 22 → 23, deliberate). No codegen target exists — a
+            // call surviving to codegen is an honest error.
+            | ("Scheduler", "cycle")
             // Test.ck — the FS-test cell forms the LOWERING PASS desugars:
             // `arm` / `disarm` → stores to the two-word test cell
             // (`ck_test_cell`), `head` / `entries` → loads of its words.

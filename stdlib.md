@@ -94,7 +94,7 @@ Everything above those leaves — `memcpy`, `memcmp`, arena bump, `String::conca
 logic currently in `ck_rt` — is **CkLang**, lowered normally. (See the
 `P2_5.md §0` audit for the current debt list above the line.)
 
-### The floor ISA — the PINNED `= intrinsic` set (MA1.5b, 2026-07-03; grown 20 → 22 at MA3b, 2026-07-03 — the time pair, the checkpoint's one sanctioned addition)
+### The floor ISA — the PINNED `= intrinsic` set (MA1.5b, 2026-07-03; grown 20 → 22 at MA3b, 2026-07-03 — the time pair; grown 22 → 23 at MA3c-2b, 2026-07-05 — the kernel cycle, each its checkpoint's one sanctioned addition)
 
 Plan row 14a's closing acceptance: after the `Meta.ck` special-form rewrite,
 the ONLY names the compiler desugars below CkLang are the live stdlib's
@@ -119,6 +119,7 @@ deliberately). The set, by tier:
 | Supervisor | `adopt` / `evict` | pass form (cell) | stores to the current-arena cell `ck_arena_cell` |
 | Supervisor | `raise_word` | pass form | `Load(RaiseSlot, const offset)` — the raise-cell read |
 | Test | `arm` / `head` / `entries` / `disarm` | pass form (cell) | stores/loads of the two-word `ck_test_cell` |
+| Scheduler | `cycle` | pass form | the KERNEL CYCLE (MA3c-2b) — a Floor-IR loop head with NO bound guard around one `Call(Scheduler::step)` + the post-call raise check; the ONE sanctioned unbounded back-edge (bounded-everything: indefiniteness lives only in the kernel's park, which `step` — pure CkLang — owns) |
 | Bytes | `of_str` / `str_len` | ABI-word selection | NO instruction — the String argument's `(ptr, len)` words 0 / 1 (the `size_of` tier; MA1.5) |
 
 Registry-reserved names with **no live source yet** (registered ahead so the
