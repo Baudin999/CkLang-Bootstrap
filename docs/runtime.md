@@ -57,6 +57,17 @@ A thing is **floor** if it is what an actor is *made of* or *run by* — never t
 
 The composition phrasing has the cleanest proof: an actor's mailbox **is** a buffer (a queue). If a buffer were an actor, that actor would need a mailbox — which is a buffer — which would need a mailbox, forever. The mailbox alone forces a floor: a layer whose buffers are *just buffers*.
 
+Where the regress bottoms out was decided at the multi-actor phase
+(owner, 2026-07-05 — `decisions-scheduler-model.md` §"The scheduler is an
+actor"): the floor's share of "scheduler" is exactly ONE kernel cycle —
+park → deliver due ticks → dispatch the writer-queue head → park again,
+the single unbounded back-edge CkLang deliberately cannot spell (the
+`ck_syscall` tier). Everything above that — the drain policy, the tick
+registration and its `defer`red teardown, the state — is an **ordinary
+CkLang actor** (`actor Scheduler`), driven by `Clock::tick` messages into
+its own mailbox like any other actor. The scheduler you can observe is an
+actor; the cycle that runs it is floor.
+
 ### The floor's vocabulary
 
 The floor's nouns are exactly the parts an actor is composed of:

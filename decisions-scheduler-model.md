@@ -185,5 +185,67 @@ Missed periods are **skipped, never delivered as a burst**.
   MA3c changes `Clock.ck` accordingly; the at-most-once-per-pass and
   registration-order laws are unchanged.
 
+## The scheduler is an actor — DECIDED (owner, 2026-07-05)
+
+**The scheduler is an ORDINARY CkLang actor, not a special floor unit with
+its own loop.** Its recurrence is `Clock::tick` sending a message into its
+own mailbox — messages arriving are the engine; no `while<N>` is anywhere
+near the scheduler's lifetime. The owner's sketch (pseudo-code, the shape
+to grow into):
+
+```
+data SchedulerMessage {
+   Tick,
+   ...
+}
+
+actor Scheduler {
+  state {
+    clockTickHandle
+  }
+
+  spawn() -> Unit {
+    defer {
+      clockTickHandle.destroy();
+    }
+
+    clockTickHandle = Clock::tick(() => send(SchedulerMessage::Tick), 20);
+  }
+
+  receive<SchedulerMessage::Tick>() {
+     // drain, etc
+  }
+}
+```
+
+The laws this fixes:
+
+- **Everything stays inside CkLang.** State, spawn, teardown, drain — all
+  ordinary actor code. The scheduler holds no privileged logic.
+- **Receive has ONE unique slot per message type; an actor may declare
+  multiple receive slots.** The per-actor dispatch is a tag → handler
+  table.
+- **The tick is the indefiniteness.** `spawn` registers the recurring
+  tick and `defer`s its teardown (the tick-lifecycle law above); each
+  `receive<Tick>` dispatch is one bounded drain, run to completion.
+- **The ONE grain of floor:** the kernel step — park → deliver due ticks →
+  dispatch the head of the writer queue → park again — needs one unbounded
+  back-edge CkLang deliberately cannot spell. That is an irreducible floor
+  form at the `ck_syscall` tier (SANCTIONED, owner 2026-07-05: the ISA
+  grows 22 → 23 at the kernel slice, deliberately, pinned). Everything the
+  cycle repeats is CkLang.
+- **Bootstrap spellings until their sugar slices land** (semantics
+  identical, surface grows into the sketch): `Clock::tick(closure, ms)` =
+  today's `Clock::register(clock, interval, mailbox, msg)` — the closure
+  destructured into data; the lambda sugar is LC8's and desugars to
+  `register`. `handle.destroy()` in a `defer` = `defer
+  Clock::deregister(clock, t)` (landed, MA3b). `state { … }` = the arena's
+  post-state region (the per-dispatch watermark law already assumes it).
+
+Sequencing consequence (plan.md row 14c re-sliced, owner-confirmed):
+receive LOWERING comes first (MA3c-1) so the tick→receive hookup is real
+from day one; then the kernel + the Scheduler actor (MA3c-2); then `send`
+lowering (MA3c-3).
+
 **With this, the scheduler model is fully decided; nothing in this file is
 open.**
