@@ -84,6 +84,20 @@ fn mem_flag_prints_calculated_and_measured_arena_honestly() {
         err.contains("NOT gated on calculated >= measured"),
         "the report states it is print-only, not reconcile-gated: {err}"
     );
+
+    // The actor path's timing report is UNCHANGED by the fn-main exec-timed
+    // estimate (2026-07-05): an actor app has a meta stream, so its runtime is
+    // the unqualified meta-derived `app execution:` span — and the marked
+    // estimate line must never appear beside it (the meta stream stays the only
+    // source of the real figure; the actor path also never pays the baseline exec).
+    assert!(
+        err.contains("app execution: "),
+        "an actor app reports the meta-derived span: {err}"
+    );
+    assert!(
+        !err.contains("exec-timed"),
+        "the exec-timed estimate must not appear on the actor path: {err}"
+    );
     drop(guard);
 }
 

@@ -57,18 +57,71 @@ pub fn running(binary: &str) {
     eprintln!();
 }
 
+/// How the `finished` report established the program's own execution time.
+/// The meta stream is the ONLY source of the unqualified `app execution:` line;
+/// every other variant is derived host-side and prints with the `(exec-timed)`
+/// marker (or nothing at all), so the two figures can never be confused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppTiming {
+    /// The floor's *observed* span off the meta stream (first `ActorSpawned` →
+    /// last `ActorDespawned`) — the real program runtime, printed unqualified.
+    Observed(Duration),
+    /// No meta span (a bare `fn main` boots no actor, so nothing stamps the
+    /// meta timestamps): the figure is the app exec's wall-clock minus a
+    /// measured no-op `docker exec` baseline
+    /// ([`crate::container::exec_baseline`]) — an *estimate*, always printed
+    /// with the `~` / `(exec-timed)` markers.
+    ExecEstimate(Duration),
+    /// The exec-timed estimate came out negative or under the noise floor —
+    /// two back-to-back `docker exec`s jitter by around a millisecond, so such
+    /// a figure would be noise dressed as data. Printed as an honest `< 1ms`.
+    BelowNoise,
+    /// No meta span *and* no usable baseline (the baseline exec failed): no
+    /// app-execution line is printed at all — silence over a fake figure.
+    Unmeasured,
+}
+
+impl AppTiming {
+    /// The exec-timing noise floor: the observed jitter between two
+    /// back-to-back `docker exec`s of the same container is on the order of a
+    /// millisecond, so an estimate below this is indistinguishable from noise.
+    const NOISE_FLOOR: Duration = Duration::from_millis(1);
+
+    /// Derive the timing figure from what the run measured. The meta stream's
+    /// observed span always wins; without one, the estimate is
+    /// `round_trip − baseline`, clamped to [`Self::BelowNoise`] when negative
+    /// or under [`Self::NOISE_FLOOR`].
+    #[must_use]
+    pub fn derive(
+        observed: Option<Duration>,
+        round_trip: Duration,
+        baseline: Option<Duration>,
+    ) -> Self {
+        if let Some(app) = observed {
+            return Self::Observed(app);
+        }
+        let Some(baseline) = baseline else {
+            return Self::Unmeasured;
+        };
+        match round_trip.checked_sub(baseline) {
+            Some(estimate) if estimate >= Self::NOISE_FLOOR => Self::ExecEstimate(estimate),
+            _ => Self::BelowNoise,
+        }
+    }
+}
+
 /// Close the run phase: the program has exited (its output already streamed
-/// above), so report two distinct figures. `app` is the program's *actual*
-/// execution time as the floor observed it on the meta stream (first spawn →
-/// last despawn) — sub-millisecond for a trivial program — shown only when a
-/// span was observed. `round_trip` is the host-side `docker exec` wall-clock:
-/// the same work plus process-spawn, container-I/O, and meta-readback overhead
-/// the program never incurred. Labelling them apart keeps the app figure honest
-/// and still surfaces the orchestration cost.
-pub fn finished(app: Option<Duration>, round_trip: Duration, binary_bytes: Option<u64>) {
+/// above), so report two distinct figures. `app` is the program's execution
+/// time — the floor's meta-stream observation when one exists, an exec-timed
+/// estimate (clearly marked) when it does not ([`AppTiming`]). `round_trip` is
+/// the host-side `docker exec` wall-clock: the same work plus process-spawn,
+/// container-I/O, and meta-readback overhead the program never incurred.
+/// Labelling them apart keeps the app figure honest and still surfaces the
+/// orchestration cost.
+pub fn finished(app: AppTiming, round_trip: Duration, binary_bytes: Option<u64>) {
     eprintln!();
-    if let Some(app) = app {
-        eprintln!("app execution: {}", format_duration(app));
+    if let Some(line) = app_execution_line(app) {
+        eprintln!("{line}");
     }
     eprintln!("container round-trip: {}", format_duration(round_trip));
     // Raw bytes, not MB: the owner wants to *see* the freestanding binary carries
@@ -76,6 +129,28 @@ pub fn finished(app: Option<Duration>, round_trip: Duration, binary_bytes: Optio
     // contrast is the point, so the count is reported for every link mode.
     if let Some(bytes) = binary_bytes {
         eprintln!("binary size: {bytes} bytes");
+    }
+}
+
+/// The `app execution` line of the finished report, or `None` when there is no
+/// honest figure to print ([`AppTiming::Unmeasured`]). The meta-observed span
+/// prints UNQUALIFIED — byte-for-byte the historical line — while the exec-timed
+/// variants always carry the `(exec-timed)` marker (and `~` on a number), so an
+/// estimate can never masquerade as the observed span.
+fn app_execution_line(app: AppTiming) -> Option<String> {
+    match app {
+        AppTiming::Observed(app) => Some(format!("app execution: {}", format_duration(app))),
+        AppTiming::ExecEstimate(app) => Some(format!(
+            "app execution (exec-timed): ~{} — round-trip minus docker-exec baseline; \
+             meta-stream timing needs an actor",
+            format_duration(app)
+        )),
+        AppTiming::BelowNoise => Some(
+            "app execution (exec-timed): < 1ms (below exec-timing noise) — \
+             meta-stream timing needs an actor"
+                .to_owned(),
+        ),
+        AppTiming::Unmeasured => None,
     }
 }
 
@@ -185,6 +260,76 @@ mod tests {
         assert_eq!(format_duration(Duration::from_micros(1_500)), "1.50ms");
         assert_eq!(format_duration(Duration::from_millis(234)), "234.0ms");
         assert_eq!(format_duration(Duration::from_millis(1_200)), "1.20s");
+    }
+
+    #[test]
+    fn observed_span_always_wins_and_prints_the_unqualified_line() {
+        // Even with a baseline in hand, the meta-observed span is THE figure —
+        // and its line is byte-for-byte the historical one (no marker).
+        let timing = AppTiming::derive(
+            Some(Duration::from_micros(420)),
+            Duration::from_millis(33),
+            Some(Duration::from_millis(28)),
+        );
+        assert_eq!(timing, AppTiming::Observed(Duration::from_micros(420)));
+        let line = app_execution_line(timing).expect("observed span prints");
+        assert_eq!(line, "app execution: 0.42ms");
+        assert!(
+            !line.contains("exec-timed") && !line.contains('~'),
+            "the meta-derived line carries no estimate marker: {line}"
+        );
+    }
+
+    #[test]
+    fn no_meta_span_derives_a_marked_estimate_from_round_trip_minus_baseline() {
+        // The bare-`fn main` case: 33ms round-trip, 28ms measured exec baseline
+        // ⇒ a ~5ms estimate, unmistakably marked as exec-timed.
+        let timing = AppTiming::derive(
+            None,
+            Duration::from_millis(33),
+            Some(Duration::from_millis(28)),
+        );
+        assert_eq!(timing, AppTiming::ExecEstimate(Duration::from_millis(5)));
+        let line = app_execution_line(timing).expect("estimate prints");
+        assert!(
+            line.starts_with("app execution (exec-timed): ~5.00ms"),
+            "estimate is marked and derived: {line}"
+        );
+        assert!(
+            !line.contains("app execution: "),
+            "the estimate line can never be read as the unqualified span: {line}"
+        );
+    }
+
+    #[test]
+    fn a_negative_or_sub_noise_estimate_clamps_to_an_honest_floor() {
+        // Negative (baseline jitter exceeded the round-trip) …
+        let negative = AppTiming::derive(
+            None,
+            Duration::from_millis(28),
+            Some(Duration::from_millis(30)),
+        );
+        assert_eq!(negative, AppTiming::BelowNoise);
+        // … and positive-but-under-the-noise-floor both clamp: printing 0.4ms
+        // of docker-exec jitter as the program's runtime would be fake precision.
+        let sub_noise = AppTiming::derive(
+            None,
+            Duration::from_micros(28_400),
+            Some(Duration::from_millis(28)),
+        );
+        assert_eq!(sub_noise, AppTiming::BelowNoise);
+        let line = app_execution_line(sub_noise).expect("the clamp still reports");
+        assert!(
+            line.starts_with("app execution (exec-timed): < 1ms (below exec-timing noise)"),
+            "the clamp names its floor honestly: {line}"
+        );
+    }
+
+    #[test]
+    fn no_span_and_no_baseline_prints_nothing_rather_than_a_fake_figure() {
+        let timing = AppTiming::derive(None, Duration::from_millis(33), None);
+        assert_eq!(timing, AppTiming::Unmeasured);
+        assert_eq!(app_execution_line(timing), None);
     }
 
     use ck_types::{CallStack, Mailbox, UnboundedComponent};

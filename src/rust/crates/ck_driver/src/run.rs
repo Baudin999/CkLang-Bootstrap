@@ -250,6 +250,10 @@ fn canonicalize(path: &Path) -> Result<PathBuf, RunError> {
 /// the `docker exec` wall-clock (which also pays process-spawn and container-I/O
 /// overhead) — it is read back from the floor's own observation on the meta
 /// stream ([`crate::meta::observed_app_runtime`]), the honest program runtime.
+/// When the binary emitted no meta span (a bare `fn main` boots no actor), the
+/// reporter instead derives a clearly-marked *estimate*: this exec's wall-clock
+/// minus a no-op-exec baseline measured adjacent to it
+/// ([`crate::container::exec_baseline`], [`progress::AppTiming`]).
 fn link_and_run(
     object: &[u8],
     binary_name: String,
@@ -290,11 +294,28 @@ fn link_and_run(
     // the meta stream (first spawn → last despawn), not this host-side
     // `docker exec` wall-clock — which also pays orchestration overhead.
     let app_runtime = crate::meta::observed_app_runtime(&meta_path);
+    // A bare `fn main` emits no meta events (no actor boots, so nothing stamps
+    // the meta timestamps), leaving `app_runtime` empty and the user staring at
+    // a round-trip dominated by ~28ms of docker-exec plumbing. For that case
+    // ONLY, time a no-op exec of the same container right next to the app exec
+    // ([`container::exec_baseline`]) so the reporter can derive an honest,
+    // clearly-marked estimate (round-trip minus baseline). The meta-observed
+    // path never pays this extra exec; a failed baseline degrades to no
+    // estimate line, never to an error.
+    let exec_baseline = if app_runtime.is_none() {
+        container::exec_baseline(container_name).ok()
+    } else {
+        None
+    };
     // The raw byte size of the actual linked binary that just ran — the
     // human-facing proof of the freestanding floor: low-KB static ELFs
     // (the pre-FS8 libc binaries were ~2.1 MB). Measured after link.
     let binary_bytes = std::fs::metadata(&binary_path).map(|m| m.len()).ok();
-    progress::finished(app_runtime, round_trip, binary_bytes);
+    progress::finished(
+        progress::AppTiming::derive(app_runtime, round_trip, exec_baseline),
+        round_trip,
+        binary_bytes,
+    );
     Ok(RunOutcome {
         exit_code,
         attach,

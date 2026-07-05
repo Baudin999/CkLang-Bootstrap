@@ -1039,6 +1039,14 @@ target lives in a closed compiler registry, never in source). Canonical:
   wall-clock). The old single "finished execution in …" line conflated the two,
   reporting the ~27 ms round-trip as the program's runtime. The run path now also
   clears `meta.stream` before each exec so the observed span covers only that run.
+  For a **bare `fn main`** app (no actor ⇒ no meta events ⇒ no observed span;
+  in-container sub-10ms timing is unavailable — busybox `date` is seconds-only),
+  `ckc run` since 2026-07-05 prints a clearly-marked host-side **estimate** —
+  `app execution (exec-timed): ~…` = round-trip minus a no-op `docker exec`
+  baseline measured adjacent to the app exec (`container::exec_baseline`),
+  clamped to `< 1ms (below exec-timing noise)` when the result is negative or
+  sub-millisecond — while the unqualified `app execution:` line remains
+  meta-derived only and the actor path never pays the baseline exec.
 - **Run-path type-checking:** ✅ **unified (A1) + threaded into lowering (LC1,
   2026-07-02).** `ckc run` / `ckc test` run the full `ck_types` cascade
   project-global over the closure before lowering; the resolve-only fork is gone

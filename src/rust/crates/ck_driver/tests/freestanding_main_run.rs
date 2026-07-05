@@ -18,6 +18,11 @@
 //!      `__libc_*`);
 //!   5. single-digit → low KB (not the ~2.1 MB libc floor).
 //!
+//! Plus the run-reporter UX contract for meta-less binaries (2026-07-05): a bare
+//! `fn main` emits no meta stream, so `ckc run` prints the clearly-marked
+//! `app execution (exec-timed):` ESTIMATE (round-trip minus the docker-exec
+//! baseline) and never the unqualified meta-derived `app execution:` line (6).
+//!
 //! Docker + host binutils (`readelf`, `nm`) are hard requirements, so this is not
 //! `#[ignore]`d; a process-unique container name plus a `Drop` guard keep it
 //! parallel-safe and leak-free.
@@ -36,10 +41,24 @@ fn empty_fn_main_links_freestanding_and_exits_zero() {
     let guard = Teardown::new(&name);
     let app = corpus_app("freestanding_main");
 
-    let exit = run_ck(&name, &app);
+    let (exit, stderr) = run_ck(&name, &app);
     assert_eq!(
         exit, 0,
         "the freestanding `fn main` binary should compile, link, run, and exit 0"
+    );
+
+    // (6) the run narration reports an execution time even though a bare
+    // `fn main` emits no meta stream: the exec-timed ESTIMATE (round-trip minus
+    // the measured docker-exec baseline), always carrying the `(exec-timed)`
+    // marker — and never the unqualified meta-derived `app execution:` line,
+    // which the meta stream alone may produce.
+    assert!(
+        stderr.contains("app execution (exec-timed): "),
+        "a fn-main app reports the marked exec-timed estimate; stderr was:\n{stderr}"
+    );
+    assert!(
+        !stderr.contains("app execution: "),
+        "no meta stream ⇒ the unqualified meta-derived line must not appear; stderr was:\n{stderr}"
     );
 
     // The linked binary lands in the container bind-mount, named after the app dir.
@@ -86,9 +105,10 @@ fn empty_fn_main_links_freestanding_and_exits_zero() {
 // -- harness -----------------------------------------------------------------
 
 /// `ckc --container <name> run <app> --stdlib <repo stdlib>`, returning the
-/// exit code. The empty `fn main` produces no stdout; only the exit code and the
-/// linked binary (inspected by the caller) matter here.
-fn run_ck(name: &str, app: &Path) -> i32 {
+/// exit code and the captured stderr narration. The empty `fn main` produces no
+/// stdout; the exit code, the linked binary (inspected by the caller), and the
+/// stderr run report matter here.
+fn run_ck(name: &str, app: &Path) -> (i32, String) {
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     let output = Command::new(ck_binary())
         .args([
@@ -103,10 +123,13 @@ fn run_ck(name: &str, app: &Path) -> i32 {
         .arg(&stdlib)
         .output()
         .expect("spawn the `ckc` binary");
-    output
-        .status
-        .code()
-        .expect("`ck` exited with a status code")
+    (
+        output
+            .status
+            .code()
+            .expect("`ck` exited with a status code"),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
 }
 
 /// `readelf -d <binary>` output (the dynamic section; empty NEEDED is the FS1

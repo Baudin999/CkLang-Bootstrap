@@ -15,6 +15,7 @@
 
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 /// The pinned base image. Alpine is the locked F3 image (musl libc); the binary
 /// is statically linked so it runs here despite the missing glibc loader (see
@@ -175,6 +176,25 @@ pub fn exec(name: &str, work_subdir: &str, bin: &str) -> Result<i32, ContainerEr
         .status()
         .map_err(ContainerError::DockerNotFound)?;
     Ok(status.code().unwrap_or(128))
+}
+
+/// Time a no-op `docker exec <name> /bin/true` — the host-side cost of the exec
+/// plumbing alone (docker-CLI spawn, client→daemon round-trip, container
+/// attach), with zero program work inside (`/bin/true` is busybox in the stock
+/// Alpine image). This is the **baseline** the run reporter subtracts from an
+/// app exec's wall-clock to *estimate* the program's own runtime when the
+/// binary emitted no meta stream to observe — a bare `fn main` boots no actor,
+/// so nothing stamps the meta timestamps, and in-container sub-10ms timing is
+/// not available (busybox `date` is seconds-only, `/proc/uptime` centisecond;
+/// verified 2026-07-05). Host-side exec-minus-baseline is the honest substitute,
+/// and it is always *reported as an estimate*, never as the observed span.
+///
+/// # Errors
+/// [`ContainerError`] if `docker` cannot be spawned or the exec fails.
+pub fn exec_baseline(name: &str) -> Result<Duration, ContainerError> {
+    let start = Instant::now();
+    capture(&["exec", name, "/bin/true"])?;
+    Ok(start.elapsed())
 }
 
 /// Tear the container down (`docker rm -f`). Idempotent: removing an
