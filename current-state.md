@@ -375,6 +375,18 @@ runs:
   `acc with mut acc + m`, 7+7+14=28 — **the write persisted across
   dispatches**, exit 42 exact-value, 9 512 B freestanding, watermark 32
   asserted; width/default/target scope-outs + bare-`=` pinned live.
+  **primes (2026-07-05, off-ladder): the first COMPUTATIONAL-SCALE stone —
+  the Primes drag-race seed.** `tests/corpus/primes`: the sieve of
+  Eratosthenes to 1,000,000 in pure CkLang over the Memory floor (~3.1M
+  `while<N>` iterations, every bound the loop's exact arithmetic, over a
+  1,000,001-byte `::<U8>` flag region; no `/`/`%`/bit ops, no in-loop
+  allocation) proves `count == 78498` + four marked/unmarked spot checks →
+  exit 42 freestanding (9 560 B, ~35 ms container round-trip) via
+  `primes_run.rs`, `RUNTIME_TESTED`; zero compiler surface (`floor_isa.rs`
+  stays pinned at 22). The stone's `README.md` carries the measured baseline
+  (~4.9 ms per full pass in-container) + the ratchet-ordered performance
+  roadmap toward a drag-race entry (measure-first harness, bit-ops leaves,
+  guard elision BY PROOF, wider strides, per-core actors).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

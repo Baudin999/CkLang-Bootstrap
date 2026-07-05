@@ -310,6 +310,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // dispatch 2 (14 + 28 = exit 42, exact-value); the compile-only
     // companions pin the width/default/target scope-outs + bare-`=` live.
     "actor_state",
+    // `primes_run::fn_main_sieves_a_million_and_lands_the_known_prime_count` —
+    // the first computational-scale stone (the Primes drag-race seed): a
+    // byte-flag sieve of Eratosthenes to 1,000,000 (~3.1M `while<N>`
+    // iterations over a 1,000,001-byte `Memory` region; no `/`, no `%`, no
+    // bit ops, no in-loop allocation) proves `count == 78498` + four
+    // marked/unmarked spot checks; exit 42 freestanding, round-trip reported.
+    "primes",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
