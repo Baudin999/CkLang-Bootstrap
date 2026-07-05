@@ -183,6 +183,26 @@ freestanding gates), docs + this plan's checkboxes updated in the same commit.
     path — a `fn main` program has no actor to observe): unchanged at FS8 by
     design; gains events if/when `fn main` is re-homed onto the supervisor
     (a design question for MA1, not a gap in the actor path).
+  - **bare `fn main` execution span — COMPILER-INJECTED `ProgramExecuted`
+    (owner-DECIDED 2026-07-05, slice PENDING):** a `fn main` emits its real
+    in-process runtime WITHOUT linking `Meta.ck`/`Time.ck` and WITHOUT any
+    author code — the compiler injects, into the `fn main` entry wrapper it
+    already synthesizes (`compile/fn_main.rs::emit_freestanding_entry`,
+    beside `Arena::install`), a Floor-IR bracket: `Sys::clock_gettime` → `t0`
+    before the body, `clock_gettime` → `t1` after, then ONE minimal
+    `ProgramExecuted { start, end }` meta record written via raw
+    `openat`/`write`/`close` (all existing leaves — NO new ISA). `ckc run`
+    reads it through the existing meta reader and prints the REAL
+    `app execution:` span (the host-side exec-timed estimate demotes to the
+    fallback when the record is absent). **Meta.ck stays the SOLE emitter for
+    actor lifecycle events**; this is the compiler's floor bracket for the one
+    path that has no actor/`Supervisor` to emit from in CkLang — compiler
+    OUTPUT (Floor IR → Cranelift), never a resurrected Rust runtime emitter
+    (the FS8 `emit_meta_event` deletion stands). The barest-possible reading
+    of "keep `fn main` bare": the injected syscalls cost a few hundred bytes,
+    no CkLang meta/time linkage. Stays deliberately SHORT of the full
+    supervisor re-homing above (no lifecycle/crash events) — that remains the
+    open design question.
   - the freestanding `TestFailed` entries region stays a fixed 4096-byte
     bound (overflow drops entries, count kept consistent — unreachable for
     the corpus, bounded-everything's honest bootstrap shape).
