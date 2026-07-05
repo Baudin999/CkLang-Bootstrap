@@ -334,6 +334,47 @@ runs:
   (`ck_driver/tests/fixtures/receive/`), `RUNTIME_TESTED`. Nothing
   dispatches at runtime yet — the kernel + the Scheduler actor are
   MA3c-2's, `send` lowering MA3c-3's (`send_pending` untouched).
+  **MA3c-2a (2026-07-05): the actor-STATE bootstrap — `state { … }` is
+  REAL.** One word per field at the BASE of the actor's arena bump space
+  (bytes 16, 24, …, declaration order — right after Arena.ck's two header
+  words); the spawn-side init reserves the block by writing the cursor to
+  `16 + 8·n` (install just set it to 16, so state is the first carve by
+  construction and the reservation cannot fail) — the cursor after init IS
+  the **post-state watermark** MA3c-2b's per-dispatch arena reset rewinds
+  to. An actor WITH state dispatches a driver-synthesized wrapper behavior
+  (reserve → `Int`-literal defaults in declaration order → the user `spawn`
+  body, hoisted as an ordinary emitted user fn `ck_spawn_body`); an actor
+  WITHOUT state keeps the exact pre-slice shape (meta goldens untouched —
+  no golden covers a stateful actor). State I/O rides `Memory`-tier word
+  ops over the region the ABI already carries (floor ISA UNTOUCHED at 22):
+  a bare-name field read in `spawn` goes through the current-arena cell
+  (`Load(ArenaSlot)` — Supervisor::run adopted the region first), in a
+  hoisted `receive` handler through the MA3c-1 ABI's first word (the
+  `state_region` param is now READ; `ReceiveState` retired for state
+  fields, re-scoped to actor `const`s/helper `fn`s); reads type at the
+  field's DECLARED type (`ck_types::actor_state_seeds` seeds the slot /
+  receive body checks — the fail-soft `Unknown` retired for the
+  internal-read case only). **`with mut` landed for this shape**: `mut` is
+  a hard keyword now (the lexer holds no text — the receive/despawn
+  precedent; route's `let mut` trap lines re-cascaded via the reconciler),
+  `target with mut value` parses (`WithMutExpr`, the `with` operator's
+  binding power), resolves (`hir::WithMut`), types (target's declared type
+  checks the value, E0702 reused, result `Unit`), and lowers to the
+  matching `Store` on a state-field target — any other target is the
+  honest `LowerError::WithMutTarget` (`let mut`/`Buffer` are the
+  M4-ownership/buffer slices), and **bare `=` stays exactly today's
+  E0036-family parse error** (fixture-pinned). Honest frame: field types
+  `Int`/`i64`/by-name `Region` (`StateWidth` → MA4's codec), defaults
+  `Int` literals (`StateDefault` → MA4). Gates (`actor_state_run.rs`,
+  `tests/corpus/actor_state`, `RUNTIME_TESTED`): the stone through the
+  ORDINARY path — spawn reads a nonzero default, `with mut`-stores,
+  re-reads both fields into a `verify` that raises unless exact
+  (crash-or-clean: exit 0, 10 232 B, `nm -u` empty) — and the state probe
+  (`compile_state_probe`: real `Arena::install` → adopt → wrapper → the
+  handler dispatched TWICE with the SAME region word): 3+7+4=14 then
+  `acc with mut acc + m`, 7+7+14=28 — **the write persisted across
+  dispatches**, exit 42 exact-value, 9 512 B freestanding, watermark 32
+  asserted; width/default/target scope-outs + bare-`=` pinned live.
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

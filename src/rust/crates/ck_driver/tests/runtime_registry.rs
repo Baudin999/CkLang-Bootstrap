@@ -298,8 +298,18 @@ const RUNTIME_TESTED: &[&str] = &[
     // routes each message word to the RIGHT binder through the real lowered
     // path (`FuncAddr` + `CallIndirect`, the LC7 mechanism) — exit 42
     // freestanding; the compile-only companions in the same file pin the
-    // honest sender/codec/state lowering errors live.
+    // honest sender/codec/actor-item lowering errors live.
     "receive_dispatch",
+    // `actor_state_run::the_stone_runs_freestanding_through_the_ordinary_actor_path`
+    // (spawn-side, crash-or-clean: defaults + `with mut` + two-field re-read
+    // feed a `verify` that RAISES unless the sum is exact — exit 0) +
+    // `actor_state_run::state_persists_across_dispatches_through_the_region_word_freestanding`
+    // — the `MA3c-2a` gate (the actor-STATE bootstrap): the probe dispatches
+    // the stone's `receive<Int>` handler TWICE with the actor's REAL region
+    // as the ABI's first word; a `with mut` store from dispatch 1 is read by
+    // dispatch 2 (14 + 28 = exit 42, exact-value); the compile-only
+    // companions pin the width/default/target scope-outs + bare-`=` live.
+    "actor_state",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

@@ -166,15 +166,7 @@ impl Parser {
                 if WITH_BP.0 < min_bp {
                     break;
                 }
-                self.builder.start_node_at(cp, SyntaxKind::WithExpr);
-                self.bump(); // consume `with`
-                if self.at(SyntaxKind::LBrace) && self.at_record_expr_start() {
-                    let rhs = self.builder.checkpoint();
-                    self.parse_record_expr(rhs);
-                } else {
-                    self.parse_expr(WITH_BP.1);
-                }
-                self.builder.finish_node();
+                self.parse_with_tail(cp);
                 self.parse_postfix_loop(cp);
                 continue;
             }
@@ -195,6 +187,35 @@ impl Parser {
             self.builder.finish_node();
             self.parse_postfix_loop(cp);
         }
+    }
+
+    /// Parse the tail of a `with` / `with mut` expression, wrapping the
+    /// already-parsed target at checkpoint `cp`. One-token lookahead for the
+    /// `mut` keyword chooses the node kind (`MA3c-2a`;
+    /// docs/syntax.md#mutation-with-and-with-mut) — the copy/mutate split is
+    /// a node-kind discriminator, never a second precedence tier, and both
+    /// forms share the RHS grammar: a `{ field: value }` record brace
+    /// (override / patch form) or any expression at `with`'s right binding
+    /// power (projection source / whole-value replacement).
+    fn parse_with_tail(&mut self, cp: Checkpoint) {
+        let mutate = self.nth(1) == SyntaxKind::Mut;
+        let kind = if mutate {
+            SyntaxKind::WithMutExpr
+        } else {
+            SyntaxKind::WithExpr
+        };
+        self.builder.start_node_at(cp, kind);
+        self.bump(); // consume `with`
+        if mutate {
+            self.bump(); // consume `mut`
+        }
+        if self.at(SyntaxKind::LBrace) && self.at_record_expr_start() {
+            let rhs = self.builder.checkpoint();
+            self.parse_record_expr(rhs);
+        } else {
+            self.parse_expr(WITH_BP.1);
+        }
+        self.builder.finish_node();
     }
 
     /// Parse a primary expression and emit exactly one child into the

@@ -26,8 +26,9 @@
 //! REAL `compile_project_object` run path (the `send_pending_run.rs`
 //! precedent, minus the container — these stop at compile time): `sender` in
 //! a receive body (MA3c-3's send slice), a message type that cannot ride one
-//! mailbox word (MA4's codec), and an actor-state read (MA3c-2's state
-//! bootstrap) — each a real spanned `LowerError`, never a guess. The stone
+//! mailbox word (MA4's codec), and an actor-CONST read (the actor items
+//! REMAINING after MA3c-2a made `state` fields real — see
+//! `actor_state_run.rs`) — each a real spanned `LowerError`, never a guess. The stone
 //! itself also compiles through the ordinary run path, proving the hoisted
 //! handlers ride `ckc run`'s emitted user-fn set.
 
@@ -148,21 +149,22 @@ fn a_wide_receive_message_reports_the_honest_codec_error() {
     );
 }
 
-/// An actor-state read in a receive body = the honest
-/// `LowerError::ReceiveState`, naming MA3c-2's state bootstrap — live on the
-/// run path.
+/// An actor-CONST read in a receive body = the honest
+/// `LowerError::ReceiveState` (narrowed at MA3c-2a: `state` fields lower
+/// now — `actor_state_run.rs` proves them — but the remaining actor items,
+/// consts and helper fns, still do not) — live on the run path.
 #[test]
-fn a_receive_body_reading_state_reports_the_honest_state_error() {
-    let err = compile_project_object(&fixture("state_read"), &corpus_stdlib())
-        .expect_err("actor state cannot lower in a receive body before MA3c-2");
+fn a_receive_body_reading_an_actor_const_reports_the_honest_item_error() {
+    let err = compile_project_object(&fixture("const_read"), &corpus_stdlib())
+        .expect_err("an actor const cannot lower in a receive body yet");
     let msg = err.to_string();
     assert!(
         msg.contains("actor-item reference") && msg.contains("does not lower"),
         "the error names the actor-item scope-out; was:\n{msg}"
     );
     assert!(
-        msg.contains("MA3c-2"),
-        "the error names MA3c-2 (the state-region bootstrap) as the closing slice; was:\n{msg}"
+        msg.contains("`state` fields lower since MA3c-2a"),
+        "the error records that state itself lowers now; was:\n{msg}"
     );
 }
 

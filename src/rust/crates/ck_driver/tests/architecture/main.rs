@@ -527,6 +527,11 @@ const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
     // it over), and splitting the match would scatter the variant messages
     // away from the enum they explain.
     ("ck_lower", "src/lower/error.rs", "fmt"),
+    // The synthesis dispatcher: one delegating arm per HIR `ExprKind` — the
+    // match GROWS with the HIR by design (MA3c-2a's `WithMut` tipped it
+    // over) and every arm already delegates to a routed helper; splitting
+    // the dispatch would hide which kinds are typed.
+    ("ck_types", "src/check.rs", "synth_uncached"),
 ];
 
 #[test]

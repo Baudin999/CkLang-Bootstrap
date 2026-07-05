@@ -244,7 +244,13 @@ fn emit_entry_actor_module(
     };
     let hoisted =
         super::receive::hoist_receive_handlers((f, scope, &resolved), actor, &hoist_cx, interner)?;
-    emit_freestanding_actor((f, scope, &resolved, body_node), hoisted, parts, interner)
+    emit_freestanding_actor(
+        (f, scope, &resolved, body_node),
+        actor,
+        hoisted,
+        parts,
+        interner,
+    )
 }
 
 /// The honest FS8 error for a closure whose stdlib lacks a CkLang floor unit:
@@ -274,6 +280,14 @@ struct EmitParts<'a> {
 /// handlers), and emit the freestanding object whose `ck_entry` is the
 /// synthetic `Supervisor::run(FuncAddr(behavior))` call. A reachable leaf with
 /// no freestanding lowering fails inside codegen, honestly.
+///
+/// `MA3c-2a`: an actor WITH a `state` block dispatches the driver-synthesized
+/// **state-init wrapper** as its behavior — reserve the state block (the
+/// cursor write to the post-state watermark), store each field's default,
+/// then call the user's `spawn` body, itself hoisted as an ordinary emitted
+/// user fn (`ck_spawn_body` — the receive-handler precedent, so its callees,
+/// effect dispatch, and mem types ride the same compositions). An actor
+/// WITHOUT state keeps the exact pre-slice shape.
 fn emit_freestanding_actor(
     module: (
         &ck_load::LoadedFile,
@@ -281,33 +295,25 @@ fn emit_freestanding_actor(
         &ck_resolve::ResolvedModule,
         Option<&ck_syntax::SyntaxNode>,
     ),
+    actor: ck_syntax::ActorDecl<'_>,
     hoisted: super::receive::HoistedReceives<'_>,
     parts: &EmitParts<'_>,
     interner: &mut Interner,
 ) -> Result<Vec<u8>, CompileError> {
     let (f, scope, resolved, body_node) = module;
-    let floor = match body_node {
-        Some(node) => lower_behavior_floor((f, scope, resolved, node), parts, interner)?,
-        // No `spawn` slot: an empty behavior body (just a return), spanned to
-        // the whole file's root per the projection invariant.
-        None => empty_behavior_body(f.tree.span),
-    };
-    // The hoisted receive handlers ride the user-fn set: their same-module
-    // callees are discovered like the behavior's, effect dispatch and mem
-    // types walk them, and codegen emits them beside every other user fn.
-    // Their tag → handler table (`hoisted.dispatch`) is the MA3c-2 kernel's
-    // input; this slice compiles the handlers, nothing dispatches them yet.
-    let reached = lower_reachable_fns(
-        (f, scope, resolved),
-        &floor,
-        hoisted.handlers,
-        parts,
-        interner,
-    )?;
+    let span = body_node.map_or(f.tree.span, |n| n.span);
+    let mut hoisted_fns = hoisted.handlers;
+    let floor = state_behavior(module, actor, &mut hoisted_fns, parts, interner)?;
+    // The hoisted receive handlers (and the MA3c-2a hoisted spawn body) ride
+    // the user-fn set: their same-module callees are discovered like the
+    // behavior's, effect dispatch and mem types walk them, and codegen emits
+    // them beside every other user fn. The tag → handler table
+    // (`hoisted.dispatch`) is the MA3c-2 kernel's input; this slice compiles
+    // the handlers, nothing dispatches them yet.
+    let reached = lower_reachable_fns((f, scope, resolved), &floor, hoisted_fns, parts, interner)?;
 
     // The hoisted behavior: an ordinary emitted user fn under a driver-minted
     // FnId (the LC7 gate's shape — no params, `Unit` return).
-    let span = body_node.map_or(f.tree.span, |n| n.span);
     let behavior_name = interner.intern("ck_actor_behavior");
     let behavior_id = interner.alloc_fn(FnData {
         name: behavior_name,
@@ -343,6 +349,83 @@ fn emit_freestanding_actor(
         None,
     )
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
+}
+
+/// The `MA3c-2a` behavior pipeline (split from [`emit_freestanding_actor`]
+/// under the R4 function-LoC cap): read + validate the state layout, lift the
+/// state-field type seeds, lower the spawn body (an absent `spawn` slot is an
+/// empty behavior spanned at the file root, the projection invariant), and
+/// route through [`state_wrapped_behavior`].
+fn state_behavior<'src>(
+    module: (
+        &'src ck_load::LoadedFile,
+        &ck_hir::ModuleScope,
+        &ck_resolve::ResolvedModule,
+        Option<&ck_syntax::SyntaxNode>,
+    ),
+    actor: ck_syntax::ActorDecl<'_>,
+    hoisted_fns: &mut Vec<LoweredUserFn<'src>>,
+    parts: &EmitParts<'_>,
+    interner: &mut Interner,
+) -> Result<Body, CompileError> {
+    let (f, scope, resolved, body_node) = module;
+    let layout = super::state::read_state_layout(actor, &f.src, scope, interner)?;
+    let seeds = ck_types::actor_state_seeds(actor, &f.src, scope, interner);
+    let spawn_floor = match body_node {
+        Some(node) => lower_behavior_floor(
+            (f, scope, resolved, node),
+            (&layout, &seeds),
+            parts,
+            interner,
+        )?,
+        None => empty_behavior_body(f.tree.span),
+    };
+    let span = body_node.map_or(f.tree.span, |n| n.span);
+    Ok(state_wrapped_behavior(
+        &layout,
+        spawn_floor,
+        (span, &f.src),
+        hoisted_fns,
+        interner,
+    ))
+}
+
+/// The `MA3c-2a` behavior selection (split from [`emit_freestanding_actor`]
+/// under the R4 function-LoC cap): an actor WITHOUT state keeps the spawn
+/// floor as its behavior (the exact pre-slice shape); an actor WITH state
+/// hoists a non-empty spawn floor as the ordinary user fn `ck_spawn_body`
+/// (pushed onto `hoisted_fns`, the receive-handler channel) and returns the
+/// driver-synthesized state-init wrapper as the dispatched behavior.
+fn state_wrapped_behavior<'src>(
+    layout: &super::state::StateLayout,
+    spawn_floor: Body,
+    at: (Span, &'src str),
+    hoisted_fns: &mut Vec<LoweredUserFn<'src>>,
+    interner: &mut Interner,
+) -> Body {
+    let (span, src) = at;
+    if layout.is_empty() {
+        return spawn_floor;
+    }
+    let spawn_id = (!spawn_floor.is_empty()).then(|| {
+        let name = interner.intern("ck_spawn_body");
+        interner.alloc_fn(FnData {
+            name,
+            span,
+            kind: FnKind::Regular,
+        })
+    });
+    if let Some(fn_id) = spawn_id {
+        hoisted_fns.push(LoweredUserFn {
+            fn_id,
+            body: spawn_floor,
+            params: vec![],
+            ret: Ty::Unit,
+            src,
+            param_base: 0,
+        });
+    }
+    super::state::state_init_behavior(layout, spawn_id, span)
 }
 
 /// Everything the hoisted behavior reaches, lowered: the same-module callees
@@ -500,7 +583,11 @@ fn floor_targets(
 /// Lower the actor's `spawn` slot body to typed Floor IR with the armed seam
 /// facts (LC1 typed,
 /// LC10 raise facts, real variant facts; binder names not threaded, matching
-/// the actor path).
+/// the actor path). `MA3c-2a`: the body types with the actor's state-field
+/// seeds and lowers with the armed state facts — a bare state-field read is
+/// a word `Load` off the current-arena cell's region (the same region
+/// `Supervisor::run` adopts before dispatching), a `with mut` the matching
+/// `Store`.
 fn lower_behavior_floor(
     module: (
         &ck_load::LoadedFile,
@@ -508,10 +595,12 @@ fn lower_behavior_floor(
         &ck_resolve::ResolvedModule,
         &ck_syntax::SyntaxNode,
     ),
+    state: (&super::state::StateLayout, &[(ck_span::Span, Ty)]),
     parts: &EmitParts<'_>,
     interner: &mut Interner,
 ) -> Result<Body, CompileError> {
     let (f, scope, resolved, body_node) = module;
+    let (layout, seeds) = state;
     let resolved_body = resolved
         .slot_bodies
         .get(&body_node.span)
@@ -521,11 +610,14 @@ fn lower_behavior_floor(
         &hir,
         body_node,
         resolved_body,
+        seeds,
         parts.tables,
         &f.src,
         scope,
         interner,
     );
+    let state_facts =
+        super::state::state_facts_for(layout, resolved_body, ck_lower::StateRegion::Cell);
     let raise_facts = super::raise::build_raise_facts(
         interner,
         &parts.tables.field_types,
@@ -553,6 +645,7 @@ fn lower_behavior_floor(
         parts.seam.supervisor,
         parts.seam.test,
         parts.seam.loops,
+        &state_facts,
     )
     .map_err(|e| super::lowering_failed(&e))
 }

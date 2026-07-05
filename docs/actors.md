@@ -163,7 +163,7 @@ actor Counter {
 
   receive<CounterMsg>(msg) {
     match msg {
-      CounterMsg::Inc  -> count = count + 1
+      CounterMsg::Inc  -> count with mut count + 1
       CounterMsg::Get  -> sender.send(count)
       CounterMsg::Stop -> stop()
     }
@@ -368,9 +368,22 @@ The type parameter is required at the lookup site so the compiler can check what
 > machine-checked — a duplicate is **E0737** ("the per-actor dispatch is a
 > tag → handler table", decisions-scheduler-model.md). In the bootstrap a
 > message rides ONE mailbox word (an `Int` or a bare-variant tag); richer
-> message shapes are MA4's codec, and a `receive` body using `sender` (or
-> actor state) is an honest "does not lower yet" error until MA3c-3 (MA3c-2
-> for state).
+> message shapes are MA4's codec, and a `receive` body using `sender` is an
+> honest "does not lower yet" error until MA3c-3.
+>
+> **Bootstrap status (MA3c-2a, 2026-07-05).** Actor **state is real**:
+> `state { field: T = default, … }` lives one word per field at the base of
+> the actor's arena bump space (bytes 16, 24, …), reserved by the spawn-side
+> init — the cursor after init is the post-state watermark the per-dispatch
+> arena reset (MA3c-2b) rewinds to. Inside `spawn` and `receive` bodies a
+> field reads by bare name at its DECLARED type and mutates with `with mut`
+> (the single operator — the carve-out above; bare `=` remains a parse
+> error), lowering to word loads/stores off the region the receive ABI's
+> first word carries. Bootstrap frame, each edge an honest error: fields are
+> `Int`/`i64` (or an opaque `Region` handle) with `Int`-literal defaults —
+> wider fields and richer defaults are MA4's codec; actor `const`s / helper
+> `fn`s in slot bodies, and `with mut` on `let` locals / `Buffer`s, are
+> later slices.
 
 Inside an actor's slots, the following are in scope without qualification:
 

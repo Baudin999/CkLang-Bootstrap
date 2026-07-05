@@ -181,7 +181,17 @@ fn lower_spawn_entry(
         return Ok(None);
     };
     let hir = lower_body(node, rb, src, interner);
-    let types = typecheck::slot_body_types(&hir, node, rb, tables, src, scope, interner);
+    // MA3c-2a: the sizing walk lowers the spawn body exactly as the run path
+    // does — state-field seeds + armed cell facts — so a stateful actor
+    // sizes instead of erroring. The state block itself is a fixed
+    // `16 + 8·n` cursor reservation, not an `Arena::alloc` site, so the
+    // alloc-counting walk does not price it (a declared residue: the `--mem`
+    // report undercounts a stateful actor by its state-block bytes until the
+    // sizing walk learns the watermark).
+    let layout = super::state::read_state_layout(actor, src, scope, interner)?;
+    let seeds = ck_types::actor_state_seeds(actor, src, scope, interner);
+    let types = typecheck::slot_body_types(&hir, node, rb, &seeds, tables, src, scope, interner);
+    let state_facts = super::state::state_facts_for(&layout, rb, ck_lower::StateRegion::Cell);
     ck_lower::lower_body_full(
         &hir,
         &types,
@@ -195,6 +205,7 @@ fn lower_spawn_entry(
         seam.supervisor,
         seam.test,
         seam.loops,
+        &state_facts,
     )
     .map(Some)
     .map_err(|e| super::lowering_failed(&e))

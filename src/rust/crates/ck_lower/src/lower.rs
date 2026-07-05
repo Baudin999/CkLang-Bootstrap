@@ -108,6 +108,11 @@ struct Lowering<'a> {
     test_facts: TestFacts,
     /// The MA1.2 loop-bound facts (the `Bounds::exceeded` target).
     loop_facts: LoopFacts,
+    /// The `MA3c-2a` actor-state facts: armed on an actor `spawn` / hoisted
+    /// `receive` body, where a bare state-field reference lowers to a word
+    /// `Load` off the actor's state region and `field with mut value` to the
+    /// matching `Store` ([`StateFacts`]).
+    state_facts: &'a StateFacts,
     /// The product of the enclosing loops' declared bounds — the worst-case
     /// run count of an arena-allocation site emitted here (MA1.2, plan.md
     /// §4's loop-sizing rule). `1` outside any loop; `arena_alloc_local`
@@ -252,6 +257,10 @@ impl Lowering<'_> {
             // E0735 rejects any other position); reaching here bare is
             // defensive.
             hir::ExprKind::Range { .. } => Err(LowerError::LoopUnsupported(span)),
+            // `with mut` (MA3c-2a, `state_lower`): an armed state-field
+            // target stores at the field's offset; anything else is the
+            // honest [`LowerError::WithMutTarget`].
+            hir::ExprKind::WithMut { target, value } => self.lower_with_mut(hid, *target, *value),
             _ => {
                 let id = self.builder.alloc(ExprKind::Unsupported, span);
                 self.record_type(id, hid);
@@ -515,6 +524,8 @@ mod raise_lower;
 mod raise_prop;
 mod record_lower;
 mod stamps;
+mod state_facts;
+mod state_lower;
 mod str_lower;
 mod supervisor_facts;
 mod supervisor_lower;
@@ -530,5 +541,6 @@ use literals::{read_int, read_str};
 pub use loop_facts::LoopFacts;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use stamps::GenericStamps;
+pub use state_facts::{StateFacts, StateRegion};
 pub use supervisor_facts::{SupervisorFacts, SupervisorForm};
 pub use test_facts::{TestFacts, TestForm};

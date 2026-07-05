@@ -132,6 +132,24 @@ pub enum LowerError {
     /// MA3c-2 kernel dispatch runs handlers for effect and discards the
     /// word). Carries the return-type annotation's span.
     ReceiveReturn(Span),
+    /// A `with mut` whose target is not an armed actor state field
+    /// (`MA3c-2a`): the single mutation operator lowers onto the actor's
+    /// state region this slice — `let mut` locals and `Buffer` builders are
+    /// later slices (the M4 ownership checker + the buffer slice). Carries
+    /// the target's source span.
+    WithMutTarget(Span),
+    /// An actor `state` field whose declared type does not ride ONE word of
+    /// the state region (`MA3c-2a`): the bootstrap fields are `Int` words
+    /// and one-word opaque handles (`Region`); wider fields (records,
+    /// `String`s, payload unions) land with MA4's codec. Carries the field's
+    /// declared-type span.
+    StateWidth(Span),
+    /// An actor `state` field default outside the `MA3c-2a` bootstrap: the
+    /// spawn-side init evaluates an `Int`-literal default into the field's
+    /// word; richer default expressions land with MA4's state codec. Carries
+    /// the default expression's span (or the field's, when the default is
+    /// missing entirely).
+    StateDefault(Span),
 }
 
 impl std::fmt::Display for LowerError {
@@ -235,6 +253,9 @@ impl std::fmt::Display for LowerError {
             Self::ReceiveSender(span) => write_receive_sender(f, *span),
             Self::ReceiveState(span) => write_receive_state(f, *span),
             Self::ReceiveReturn(span) => write_receive_return(f, *span),
+            Self::WithMutTarget(span) => write_with_mut_target(f, *span),
+            Self::StateWidth(span) => write_state_width(f, *span),
+            Self::StateDefault(span) => write_state_default(f, *span),
         }
     }
 }
@@ -275,15 +296,52 @@ fn write_receive_sender(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt
     )
 }
 
-/// [`LowerError::ReceiveState`]'s rendering.
+/// [`LowerError::ReceiveState`]'s rendering. Since `MA3c-2a` the state
+/// fields themselves lower (a word `Load`/`Store` off the state region), so
+/// this error covers only the REMAINING actor items.
 fn write_receive_state(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
     write!(
         f,
-        "the actor-item reference at {span:?} (a `state` field, an \
-         actor `const`, or a helper `fn`) does not lower inside a \
-         `receive` body yet: the per-actor state region a handler \
-         reads through its first ABI word is MA3c-2's kernel-slice \
-         bootstrap"
+        "the actor-item reference at {span:?} (an actor `const` or a \
+         helper `fn`) does not lower inside a `receive` body yet: \
+         `state` fields lower since MA3c-2a, but actor `const`s and \
+         helper `fn`s in slot bodies land with a later slice (MA4's \
+         multi-actor pass at the earliest)"
+    )
+}
+
+/// [`LowerError::WithMutTarget`]'s rendering.
+fn write_with_mut_target(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the `with mut` target at {span:?} does not lower yet: MA3c-2a \
+         lowers the single mutation operator onto an actor `state` \
+         field (a word store into the actor's state region) — `let \
+         mut` locals and `Buffer` builders land with their own slices \
+         (the M4 ownership checker + the buffer slice)"
+    )
+}
+
+/// [`LowerError::StateWidth`]'s rendering.
+fn write_state_width(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the actor `state` field type at {span:?} does not ride one \
+         word of the state region yet: the MA3c-2a bootstrap fields \
+         are `Int` words and one-word opaque handles (`Region`) — \
+         records, `String`s, and payload unions in state land with \
+         MA4's codec"
+    )
+}
+
+/// [`LowerError::StateDefault`]'s rendering.
+fn write_state_default(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the actor `state` field default at {span:?} does not lower \
+         yet: the MA3c-2a spawn-side init stores an `Int`-literal \
+         default into the field's word — richer default expressions \
+         land with MA4's state codec"
     )
 }
 

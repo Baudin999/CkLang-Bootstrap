@@ -256,6 +256,7 @@ fn lower_provider_fn<'a>(
         seam.supervisor,
         seam.test,
         seam.loops,
+        &ck_lower::StateFacts::default(),
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok(Some(LoweredUserFn {

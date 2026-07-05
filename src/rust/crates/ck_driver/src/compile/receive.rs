@@ -10,9 +10,12 @@
 //!
 //! **The handler ABI — two words, `(state_region, msg_word)`:**
 //!
-//! - word 0 is the actor's **state region** (unread this slice — state
-//!   lowering is MA3c-2's bootstrap — but IN the signature so the ABI never
-//!   changes when state lands; the kernel will pass the actor's region);
+//! - word 0 is the actor's **state region** — the actor's arena region
+//!   base, READ since `MA3c-2a`: a state-field reference in the body
+//!   lowers to a word `Load`/`Store` at the field's fixed offset off this
+//!   word ([`super::state`]'s layout law — bytes 16, 24, … past the
+//!   `Arena.ck` header words; the MA3c-2b kernel passes the actor's
+//!   region, the state probe already does);
 //! - word 1 is the **message word** — an `Int` value or a bare-variant tag
 //!   (the `MA3a` single-word Mailbox slot bootstrap) — bound to the slot's
 //!   declared binder.
@@ -21,11 +24,13 @@
 //! `param_base`): the resolver binds a receive body's locals as
 //! `[actor items…, sender, binder, lets…]`, so `param_base` = the `sender`
 //! local's index puts the state-region word on `sender`'s slot (harmless —
-//! a `sender` REFERENCE is a validated [`LowerError::ReceiveSender`], so the
-//! slot is never read) and the message word exactly on the binder's slot.
-//! The handler returns `Unit`, or — when the slot declares `-> Int` — one
-//! word (the MA3c-2 kernel dispatch runs handlers for effect and discards
-//! it; the declared-return channel is what the synthetic gate observes).
+//! a `sender` REFERENCE is a validated [`LowerError::ReceiveSender`], so
+//! user code never reads the slot; the PASS reads it as the armed
+//! [`ck_lower::StateFacts`] region local) and the message word exactly on
+//! the binder's slot. The handler returns `Unit`, or — when the slot
+//! declares `-> Int` — one word (the MA3c-2 kernel dispatch runs handlers
+//! for effect and discards it; the declared-return channel is what the
+//! synthetic gate observes).
 //!
 //! **The dispatch tag** is the slot's 0-based declaration index within its
 //! actor — dense, deterministic, and per-actor-unique by the ONE-slot-per-
@@ -40,8 +45,9 @@
 //! ([`LowerError::ReceivePattern`] — MA4), `sender` in a lowered body
 //! ([`LowerError::ReceiveSender`] — MA3c-3's send slice; `stop()`/`self`
 //! never reach lowering, they are honest front-end E0301s until their
-//! slices), actor-item reads ([`LowerError::ReceiveState`] — MA3c-2's
-//! state-region bootstrap), a declared return outside `Unit`/`Int`
+//! slices), actor `const` / helper-`fn` reads ([`LowerError::ReceiveState`]
+//! — narrowed at MA3c-2a: `state` FIELDS lower now, the remaining actor
+//! items await a later slice), a declared return outside `Unit`/`Int`
 //! ([`LowerError::ReceiveReturn`]).
 //!
 //! **The gate's window** ([`compile_receive_probe`]): no kernel exists to
@@ -139,17 +145,27 @@ pub(super) fn hoist_receive_handlers<'src>(
     cx: &HoistCx<'_>,
     interner: &mut Interner,
 ) -> Result<HoistedReceives<'src>, CompileError> {
-    let (f, _, _) = module;
+    let (f, scope, _) = module;
     let actor_name = actor
         .name()
         .map_or_else(|| "actor".to_owned(), |n| n.text(&f.src).to_owned());
     let item_count = actor_item_count(actor);
+    // MA3c-2a: the actor's validated state layout (offsets off the region
+    // the ABI's first word carries) + the declared-type seeds the body
+    // checker reads — state fields READ/WRITE inside a handler now.
+    let layout = super::state::read_state_layout(actor, &f.src, scope, interner)?;
+    let seeds = ck_types::actor_state_seeds(actor, &f.src, scope, interner);
     let mut handlers = Vec::new();
     let mut dispatch = ReceiveDispatch::default();
     for slot in actor.receive_slots() {
         let tag = u32::try_from(dispatch.entries.len()).unwrap_or(u32::MAX);
-        let Some(hoisted) =
-            hoist_one_slot((module, slot), (&actor_name, tag, item_count), cx, interner)?
+        let Some(hoisted) = hoist_one_slot(
+            (module, slot),
+            (&actor_name, tag, item_count),
+            (&layout, &seeds),
+            cx,
+            interner,
+        )?
         else {
             continue;
         };
@@ -172,11 +188,13 @@ fn hoist_one_slot<'src>(
         ReceiveSlot<'_>,
     ),
     identity: (&str, u32, usize),
+    state: (&super::state::StateLayout, &[(Span, Ty)]),
     cx: &HoistCx<'_>,
     interner: &mut Interner,
 ) -> Result<Option<(LoweredUserFn<'src>, ReceiveDispatchEntry)>, CompileError> {
     let ((f, scope, resolved), slot) = slot_in;
     let (actor_name, tag, item_count) = identity;
+    let (layout, state_seeds) = state;
     let Some(body_node) = slot.body() else {
         return Ok(None);
     };
@@ -192,10 +210,17 @@ fn hoist_one_slot<'src>(
     validate_binder_pattern(slot)?;
     let ret = handler_ret(slot, (&f.src, scope), interner)?;
     let hir = ck_resolve::lower_body(body_node, resolved_body, &f.src, interner);
-    validate_body_locals(&hir, resolved_body, item_count, interner)?;
+    validate_body_locals(
+        &hir,
+        resolved_body,
+        (layout.fields.len(), item_count),
+        interner,
+    )?;
+    let state_facts = handler_state_facts(layout, resolved_body, item_count);
     let body = lower_handler_floor(
         (f, scope, resolved),
         (&hir, slot, body_node, message_ty.clone()),
+        (&state_facts, state_seeds),
         cx,
         interner,
     )?;
@@ -215,8 +240,9 @@ fn hoist_one_slot<'src>(
         ret: ret.clone(),
         src: &f.src,
         // Parameters bind from the `sender` local up (see the module docs):
-        // param 0 (state region) on `sender`'s never-read slot, param 1 (the
-        // message word) exactly on the binder's slot.
+        // param 0 (state region) on `sender`'s never-user-read slot — the
+        // armed state facts read it as the region local (MA3c-2a) — param 1
+        // (the message word) exactly on the binder's slot.
         param_base: u32::try_from(item_count).unwrap_or(u32::MAX),
     };
     let entry = ReceiveDispatchEntry {
@@ -229,6 +255,25 @@ fn hoist_one_slot<'src>(
     Ok(Some((handler, entry)))
 }
 
+/// The `MA3c-2a` state facts for one hoisted handler: the handler reaches
+/// the state region through its FIRST ABI word — bound on the `sender` slot
+/// (`param_base` = the item count), so the region source is that local, and
+/// state-field reads/writes lower to word Loads/Stores at the layout's
+/// offsets. Split from [`hoist_one_slot`] under the R4 function-LoC cap.
+fn handler_state_facts(
+    layout: &super::state::StateLayout,
+    resolved_body: &ResolvedBody,
+    item_count: usize,
+) -> ck_lower::StateFacts {
+    super::state::state_facts_for(
+        layout,
+        resolved_body,
+        ck_lower::StateRegion::Local(ck_hir::LocalId(
+            u32::try_from(item_count).unwrap_or(u32::MAX),
+        )),
+    )
+}
+
 /// Type + lower one validated receive body to Floor IR: the seeded-binder
 /// [`typecheck::receive_body_types`] re-check (LC1 — the exact HIR body
 /// being lowered), the per-module raise facts, the per-body variant facts,
@@ -238,11 +283,13 @@ fn hoist_one_slot<'src>(
 fn lower_handler_floor(
     module: (&LoadedFile, &ModuleScope, &ResolvedModule),
     slot_body: (&ck_hir::Body, ReceiveSlot<'_>, &ck_syntax::SyntaxNode, Ty),
+    state: (&ck_lower::StateFacts, &[(Span, Ty)]),
     cx: &HoistCx<'_>,
     interner: &mut Interner,
 ) -> Result<Body, CompileError> {
     let (f, scope, resolved) = module;
     let (hir, slot, body_node, message_ty) = slot_body;
+    let (state_facts, state_seeds) = state;
     let Some(resolved_body) = resolved.slot_bodies.get(&body_node.span) else {
         return Err(CompileError::Codegen(
             "ckc: receive slot lost its resolved body between validation and lowering".into(),
@@ -254,6 +301,7 @@ fn lower_handler_floor(
         slot.pattern(),
         message_ty,
         resolved_body,
+        state_seeds,
         cx.tables,
         &f.src,
         scope,
@@ -282,6 +330,7 @@ fn lower_handler_floor(
         cx.seam.supervisor,
         cx.seam.test,
         cx.seam.loops,
+        state_facts,
     )
     .map_err(|e| super::lowering_failed(&e))
 }
@@ -361,19 +410,23 @@ fn handler_ret(
     }
 }
 
-/// Reject a body that reaches locals below the binder: an actor-item local
-/// (`state` field / actor `const` / helper `fn` — index < the item count) is
-/// [`LowerError::ReceiveState`] (MA3c-2's state-region bootstrap), the
-/// ambient `sender` (index == the item count) is
+/// Reject a body that reaches locals below the binder — EXCEPT the actor's
+/// `state` fields, which lower since `MA3c-2a` (the resolver binds them
+/// FIRST, so indices `< state_count` are exactly the state-field locals and
+/// their references become word Loads/Stores off the state region). The
+/// remaining actor items (an actor-root `const` / helper `fn` — index in
+/// `state_count..item_count`) stay [`LowerError::ReceiveState`], and the
+/// ambient `sender` (index == the item count) stays
 /// [`LowerError::ReceiveSender`] (MA3c-3's send slice). Also asserts the
 /// resolver's documented binding order (the `sender` local sits exactly at
 /// the item count) so the ABI's `param_base` law can never silently drift.
 fn validate_body_locals(
     hir: &ck_hir::Body,
     resolved_body: &ResolvedBody,
-    item_count: usize,
+    counts: (usize, usize),
     interner: &mut Interner,
 ) -> Result<(), CompileError> {
+    let (state_count, item_count) = counts;
     let sender_sym = interner.intern("sender");
     let sender_ok = resolved_body
         .locals
@@ -387,11 +440,15 @@ fn validate_body_locals(
                 .into(),
         ));
     }
+    let state_bound = u32::try_from(state_count).unwrap_or(u32::MAX);
     let sender_id = u32::try_from(item_count).unwrap_or(u32::MAX);
     for expr in hir.iter() {
         let ck_hir::ExprKind::Ref(ck_hir::Resolution::Local(LocalId(id))) = expr.kind else {
             continue;
         };
+        if id < state_bound {
+            continue; // a state field — lowers as a region word (MA3c-2a)
+        }
         if id < sender_id {
             return Err(super::lowering_failed(&LowerError::ReceiveState(expr.span)));
         }
@@ -437,8 +494,10 @@ pub struct ReceiveProbe {
 /// front-end + hoisting path and emit the **dispatch probe**: a synthetic
 /// entry (the LC7 synthetic-gate precedent — no kernel exists to dispatch
 /// until MA3c-2) that, for each table row in tag order, `CallIndirect`s the
-/// row's handler under the two-word ABI with `(0, words[tag])` — the state
-/// region does not exist yet, so word 0 is 0 and unread — and returns the
+/// row's handler under the two-word ABI with `(0, words[tag])` — a
+/// state-LESS stone, so word 0 is 0 and unread (a stateful actor's
+/// dispatches ride [`super::state::compile_state_probe`]'s REAL region
+/// instead) — and returns the
 /// sum of the handlers' returned words as the exit code. Exact-value
 /// routing: each fixture handler transforms its word differently, so a
 /// wrong tag → handler pairing cannot reproduce the expected exit.
@@ -634,8 +693,9 @@ fn emit_probe_object(
 /// exactly as the run path discovers the behavior's (deduped by [`FnId`]),
 /// then the handlers themselves — so effect dispatch, mem types, and
 /// emission walk one flat set. Split from [`emit_probe`] under the R4
-/// function-LoC cap.
-fn probe_user_fns<'src>(
+/// function-LoC cap; `pub(super)` since `MA3c-2a` (the state probe feeds its
+/// hoisted spawn body through the same composition).
+pub(super) fn probe_user_fns<'src>(
     module: (&'src LoadedFile, &ModuleScope, &ResolvedModule),
     handlers: Vec<LoweredUserFn<'src>>,
     project: (&super::ClosureAnalysis, &Tables),

@@ -63,6 +63,13 @@ impl Lowering<'_> {
         {
             return self.lower_bare_mixed_variant(hid, vid);
         }
+        // MA3c-2a: a bare state-field read in an armed actor body desugars to
+        // a word `Load` off the actor's state region (`state_lower`).
+        if let hir::Resolution::Local(local) = res
+            && let Some(offset) = self.state_facts.offset_of(local)
+        {
+            return self.lower_state_field_read(hid, offset);
+        }
         let id = self
             .builder
             .alloc(ExprKind::Ref(res), self.hir.expr(hid).span);

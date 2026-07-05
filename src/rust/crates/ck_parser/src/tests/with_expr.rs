@@ -43,6 +43,41 @@ fn with_chains_left_associative() {
     );
 }
 
+// -- `with mut` (MA3c-2a) ----------------------------------------------
+
+#[test]
+fn with_mut_bare_expression_rhs_parses() {
+    // `count with mut count + 1;` — the in-place mutation form
+    // (docs/syntax.md · Mutation): the `mut` keyword after `with` selects
+    // `WithMutExpr`, and the RHS folds the whole arithmetic expression
+    // (`with` binds looser than `+`).
+    let out = parse_str("mod M\nfn f() {\n  count with mut count + 1;\n}\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let w = find_first(&out.tree, SyntaxKind::WithMutExpr).expect("WithMutExpr");
+    assert!(
+        find_first(w, SyntaxKind::BinaryExpr).is_some(),
+        "the RHS is the whole `count + 1`"
+    );
+    assert_eq!(count_kind(&out.tree, SyntaxKind::WithExpr), 0);
+}
+
+#[test]
+fn with_without_mut_stays_a_with_expr() {
+    // The lookahead must not misfire: plain `with` keeps its node kind.
+    let out = parse_str("mod M\nfn f() {\n  p with q\n}\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    assert_eq!(count_kind(&out.tree, SyntaxKind::WithExpr), 1);
+    assert_eq!(count_kind(&out.tree, SyntaxKind::WithMutExpr), 0);
+}
+
+#[test]
+fn with_mut_tree_is_byte_complete() {
+    let src = "mod M\nfn f() {\n  count with mut count + 1;\n}\n";
+    let out = parse_str(src);
+    assert_eq!(covered_bytes(&out.tree), src.len(), "byte-incomplete");
+    assert_eq!(ck_syntax::cst_to_source(&out.tree, src), src);
+}
+
 // -- Empty-literal turbofish ------------------------------------------
 
 #[test]

@@ -245,6 +245,9 @@ fn check_spawn_slot_bodies(
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
 ) {
+    // MA3c-2a: the actor's state-field declared types, seeded so bare state
+    // reads inside the spawn body synthesize their manifest types.
+    let state_seeds = ck_types::actor_state_seeds(actor, src, scope, interner);
     for slot in actor.spawn_slots() {
         let Some(body_node) = slot.body() else {
             continue;
@@ -257,6 +260,7 @@ fn check_spawn_slot_bodies(
             &hir,
             Some(body_node),
             resolved_body,
+            &state_seeds,
             &tables.signatures,
             &tables.coherence,
             &tables.trait_methods,
@@ -287,6 +291,8 @@ fn check_receive_slot_bodies(
     interner: &mut Interner,
     diags: &mut Vec<Diagnostic>,
 ) {
+    // MA3c-2a: the state-field seeds, exactly as the spawn-slot check's.
+    let state_seeds = ck_types::actor_state_seeds(actor, src, scope, interner);
     for slot in actor.receive_slots() {
         let Some(body_node) = slot.body() else {
             continue;
@@ -302,6 +308,7 @@ fn check_receive_slot_bodies(
             slot.pattern(),
             message_ty,
             resolved_body,
+            &state_seeds,
             &tables.signatures,
             &tables.coherence,
             &tables.trait_methods,
@@ -365,10 +372,12 @@ pub(crate) fn fn_body_types(
 /// through [`check_slot_body`]. Diagnostics are discarded for the same reason:
 /// [`typecheck_app_closure`] already ran this exact walk over the app-owned slot
 /// and surfaced them.
+#[allow(clippy::too_many_arguments)] // mirrors `check_slot_body`'s input set plus the MA3c-2a state seeds.
 pub(crate) fn slot_body_types(
     hir: &ck_hir::Body,
     body_cst: &SyntaxNode,
     resolved_body: &ResolvedBody,
+    state_seeds: &[(ck_span::Span, ck_types::Ty)],
     tables: &Tables,
     src: &str,
     scope: &ck_hir::ModuleScope,
@@ -379,6 +388,7 @@ pub(crate) fn slot_body_types(
         hir,
         Some(body_cst),
         resolved_body,
+        state_seeds,
         &tables.signatures,
         &tables.coherence,
         &tables.trait_methods,
@@ -406,6 +416,7 @@ pub(crate) fn receive_body_types(
     pattern_cst: Option<&SyntaxNode>,
     message_ty: ck_types::Ty,
     resolved_body: &ResolvedBody,
+    state_seeds: &[(ck_span::Span, ck_types::Ty)],
     tables: &Tables,
     src: &str,
     scope: &ck_hir::ModuleScope,
@@ -418,6 +429,7 @@ pub(crate) fn receive_body_types(
         pattern_cst,
         message_ty,
         resolved_body,
+        state_seeds,
         &tables.signatures,
         &tables.coherence,
         &tables.trait_methods,

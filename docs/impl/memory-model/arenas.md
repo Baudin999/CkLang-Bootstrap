@@ -141,6 +141,21 @@ Two tiers remain, but they fall out of ordinary stack/heap-of-state structure:
 - **Call stack** — backs the transient layout of in-flight calls. Each frame is
   freed on return.
 
+> **Bootstrap state layout (MA3c-2a, implemented 2026-07-05).** The state
+> region's first realization: an actor's `state { field: T = default, … }`
+> block lays **one word per field at the base of the actor's arena bump
+> space** — bytes `16, 24, …` (right after the bootstrap `Arena.ck`'s two
+> header words: word 0 cursor, word 1 capacity), in declaration order. The
+> spawn-side init *reserves* the block by writing the cursor to `16 + 8·n`
+> before the `spawn` body runs; that cursor value is the **post-state
+> watermark** the per-dispatch arena reset
+> (`decisions-scheduler-model.md` · "Per-dispatch arena reset", MA3c-2b)
+> rewinds to — state below the watermark, per-message transients above.
+> Reads/writes are word loads/stores off the region base (`spawn` reaches
+> it through the current-arena cell; a `receive` handler through its first
+> ABI word); `with mut` is the write. Bootstrap field widths are one word
+> (`Int` / opaque handles); wider state rides MA4's codec.
+
 A `Buffer` used to build a reply lives on the stack; if its `freeze`d value
 escapes into `state` or a reply it is moved into the state region or the outgoing
 message ([capabilities.md](capabilities.md) decides *what* escapes), otherwise it

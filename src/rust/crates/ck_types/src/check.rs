@@ -37,6 +37,7 @@ use ck_syntax::{FnDecl, SyntaxNode};
 
 use crate::check_util::{fn_decl_name_span, local_for_span};
 use crate::coherence::ProjectCoherenceTable;
+use crate::construct;
 use crate::diag::{e0701, e0704};
 use crate::fields::FieldTypeTable;
 use crate::instantiate::Instantiation;
@@ -227,14 +228,22 @@ fn add_result(op: ck_hir::BinOp, lhs: &Ty, rhs: &Ty) -> Ty {
 /// asserted here — lifting a slot signature is a later `ck_types` slice. Every
 /// in-body diagnostic (call arity/type, field access, match) fires exactly as
 /// in a `fn` body.
+///
+/// `state_seeds` (`MA3c-2a`) carries the enclosing actor's state-field
+/// declared types keyed by name-token span ([`crate::actor_state_seeds`]);
+/// they are seeded onto the item-scope locals before the walk, so a bare
+/// state-field read synthesizes its declared type instead of the fail-soft
+/// `Unknown`.
 #[allow(clippy::too_many_arguments)]
 // Reason: mirrors `check_fn_body`'s irreducible input set minus the decl /
 // signature a slot does not have — the resolver output, the five project
-// tables, the source, scope, interner, and the diagnostic sink.
+// tables, the source, scope, interner, and the diagnostic sink — plus the
+// MA3c-2a state seeds.
 pub fn check_slot_body(
     body: &Body,
     body_cst: Option<&SyntaxNode>,
     resolved: &ResolvedBody,
+    state_seeds: &[(Span, Ty)],
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
@@ -266,6 +275,7 @@ pub fn check_slot_body(
         interner,
         diagnostics,
     );
+    crate::actor_state::seed_state_fields(&cx.resolved.locals, &mut cx.results, state_seeds);
     cx.synth(body.root());
     cx.results
 }
@@ -510,6 +520,8 @@ impl Walker<'_> {
             ExprKind::With { base, value } => {
                 crate::construct::synth_with(self, *base, *value, expr.span)
             }
+            // MA3c-2a `with mut`: mutation, not a value — typed in `construct`.
+            &ExprKind::WithMut { target, value } => construct::synth_with_mut(self, target, value),
             ExprKind::Block { stmts, tail } => self.synth_block(stmts, *tail),
             // TY7: `match` typing, exhaustiveness, and per-arm narrowing live
             // in `match_check`, keeping this file under the R3 cap. `*scrutinee`

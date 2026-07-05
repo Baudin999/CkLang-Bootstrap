@@ -49,6 +49,8 @@ pub(crate) mod mono;
 pub(crate) mod raise;
 mod receive;
 mod recursion;
+mod state;
+mod state_probe;
 mod supervisor;
 mod test_compile;
 mod testfloor;
@@ -61,6 +63,7 @@ pub use receive::{
     ReceiveDispatch, ReceiveDispatchEntry, ReceiveProbe, ReceiveProbeEntry, compile_receive_probe,
 };
 pub use recursion::{AppRecursion, analyze_app_recursion};
+pub use state_probe::{StateProbe, compile_state_probe};
 pub use test_compile::compile_tests_object;
 
 /// A failure to compile a `.ck` file to object bytes.

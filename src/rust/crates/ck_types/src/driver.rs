@@ -275,6 +275,9 @@ fn check_receive_slots(
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
+    // MA3c-2a: the actor's state-field declared types, seeded so bare
+    // state reads inside the body synthesize their manifest types.
+    let state_seeds = crate::actor_state_seeds(actor, src, scope, interner);
     for slot in actor.receive_slots() {
         let Some(body_node) = slot.body() else {
             continue;
@@ -290,6 +293,7 @@ fn check_receive_slots(
             slot.pattern(),
             message_ty,
             resolved_body,
+            &state_seeds,
             signatures,
             coherence,
             trait_methods,

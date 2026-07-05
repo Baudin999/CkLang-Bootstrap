@@ -195,6 +195,19 @@ pub enum ExprKind {
         /// headless [`Self::Record`]) or the projection source value.
         value: ExprId,
     },
+    /// `target with mut value` — the **in-place** form of the single mutation
+    /// operator (`docs/syntax.md` · "Mutation: `with` and `with mut`"):
+    /// mutates the `uniq` target in place and evaluates to `Unit`. Lowering
+    /// records only the two operands; which targets are mutable is a
+    /// downstream concern (MA3c-2a lowers the actor-state-field target — a
+    /// word store into the actor's state region; `let mut` / `Buffer`
+    /// targets stay honest errors until their slices).
+    WithMut {
+        /// The mutated target (a bare state-field reference this slice).
+        target: ExprId,
+        /// The replacement value (or patch brace, a headless [`Self::Record`]).
+        value: ExprId,
+    },
     /// A `[ … ]` list literal (`[1, 2, 3]`, `[]::<Int, 12>`). Carries only the
     /// element expressions; the element-type / size-bound pin
     /// (`::<Int, 12>`) is read off the CST at synth time, exactly as the

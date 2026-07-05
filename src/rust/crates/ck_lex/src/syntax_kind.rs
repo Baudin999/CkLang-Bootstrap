@@ -2,8 +2,7 @@
 //! Lives in its own module so the lexer's `lib.rs` stays under the per-file
 //! line-count cap (architectural rule R3); the enum is the contract shared
 //! between lexer and parser and changes with every new production, so it
-//! benefits from a focused home. The [`Token`](crate::Token) struct that pairs
-//! a kind with its span lives in the sibling `token.rs`.
+//! benefits from a focused home. [`Token`](crate::Token) lives in `token.rs`.
 
 /// Every distinguishable token *and* CST node kind in the language. One
 /// enum, one kind per distinguishable thing — terminal tokens emitted by
@@ -100,6 +99,7 @@ pub enum SyntaxKind {
     Rec, // `fn rec<N> name(...)` recursion-depth marker (hard keyword); FS5.2
     Match,
     Mod,
+    Mut, // `with mut`'s in-place marker — rationale in `keywords.rs`; MA3c-2a
     Newtype,
     Provides,
     Receive,
@@ -193,6 +193,7 @@ pub enum SyntaxKind {
     /// `Expr with Expr` — record copy-override (`p with { x: 3.0 }`) or
     /// projection (`{}::<Admin> with u`); [records.md](../../../../docs/records.md).
     WithExpr,
+    WithMutExpr, // `Expr with mut Expr` — `with`'s in-place form (docs/syntax.md · Mutation); MA3c-2a
     /// `data Name <Generics>? <Composes>? { Variant (, Variant)* ,? }`
     /// declaration ([types.md](../../../../docs/types.md)). Slice 6; the
     /// optional [`ComposesClause`] reuses the record-side production

@@ -113,6 +113,50 @@ pub(crate) fn synth_with(cx: &mut Walker<'_>, base: ExprId, value: ExprId, span:
     base_ty
 }
 
+/// Type a `target with mut value` node (MA3c-2a — the in-place form of the
+/// single mutation operator, `docs/syntax.md` · "Mutation"). Synthesis-only:
+/// the target's synthesized type (an actor state field reads as its DECLARED
+/// type) is the manifest surface the value checks against —
+///
+/// - the bare-expression form (`count with mut count + 1`) asserts
+///   `assignable(value, target)` and reuses **E0702** on a mismatch (the same
+///   boundary-assertion code record-field values reuse);
+/// - the brace-patch form (`buf with mut { len: … }`) checks the named fields
+///   against the target's record type, exactly the `with`-override walk (no
+///   completeness — unpatched fields keep their value).
+///
+/// The result is always `Unit`: `with mut` mutates, it does not produce a
+/// value. Whether the target is actually a mutable (`uniq`) binding is the
+/// lowering's job this slice (actor state fields lower; other targets are an
+/// honest `LowerError`), pending the M4 ownership checker.
+pub(crate) fn synth_with_mut(cx: &mut Walker<'_>, target: ExprId, value: ExprId) -> Ty {
+    let target_ty = cx.synth(target);
+    if let Some(brace) = headless_record(cx, value) {
+        if let Ty::Nominal { id, .. } = &target_ty {
+            let id = *id;
+            cx.record_type(value, target_ty);
+            check_supplied_fields(cx, id, brace);
+        } else {
+            cx.record_type(value, Ty::Unknown);
+            synth_field_values(cx, brace);
+        }
+        return Ty::Unit;
+    }
+    let value_ty = cx.synth(value);
+    if !assignable(&value_ty, &target_ty) {
+        let value_span = cx.body.expr(value).span;
+        let target_span = cx.body.expr(target).span;
+        cx.diagnostics.push(e0702(
+            &value_ty,
+            &target_ty,
+            value_span,
+            target_span,
+            cx.interner,
+        ));
+    }
+    Ty::Unit
+}
+
 /// The [`TypeId`] a record-literal head resolves to: a nominal record
 /// (`ItemRef::Type`) or a `data` variant's own record (`Resolution::Variant`).
 /// Other resolutions name no constructible record.

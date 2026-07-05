@@ -11,7 +11,7 @@ use crate::floor_ir::{self, BlockId, Terminator};
 use super::synthetic::synthetic_base;
 use super::{
     ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, RaiseFacts,
-    SupervisorFacts, TestFacts, VariantFacts,
+    StateFacts, SupervisorFacts, TestFacts, VariantFacts,
 };
 
 /// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
@@ -73,6 +73,7 @@ pub fn lower_body_with(
         SupervisorFacts::default(),
         TestFacts::default(),
         LoopFacts::default(),
+        &StateFacts::default(),
     )
 }
 
@@ -85,7 +86,9 @@ pub fn lower_body_with(
 /// [`TestFacts`] (the test-floor special-form targets — `test_lower`) **plus**
 /// the MA1.2 [`LoopFacts`] (the `while<N>` bound-exceeded target —
 /// `loop_lower`; unarmed, a loop errors honestly rather than lowering an
-/// unenforced bound). An
+/// unenforced bound) **plus** the `MA3c-2a` [`StateFacts`] (the actor-state
+/// region + field offsets — `state_lower`; armed only on an actor `spawn` /
+/// hoisted `receive` body). An
 /// inert (default) table keeps each slice out of the way: raise calls lower
 /// as plain calls, `trap` stays unsupported, arena allocations keep the
 /// `Alloc` node, and `Supervisor`/test-floor calls stay ordinary `Call`s —
@@ -110,6 +113,7 @@ pub fn lower_body_full(
     supervisor_facts: SupervisorFacts,
     test_facts: TestFacts,
     loop_facts: LoopFacts,
+    state_facts: &StateFacts,
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_node = hir.expr(root);
@@ -131,6 +135,7 @@ pub fn lower_body_full(
         supervisor_facts,
         test_facts,
         loop_facts,
+        state_facts,
         loop_factor: 1,
         builder: floor_ir::BodyBuilder::new(root_span),
         current: BlockId(0),

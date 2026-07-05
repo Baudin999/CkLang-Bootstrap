@@ -499,35 +499,6 @@ impl<'a> RecordExprField<'a> {
     }
 }
 
-/// A `base with value` expression (`WithExpr`): the left operand (override
-/// target value, or projection-target [`RecordExpr`] shell) and the right
-/// operand (override / anonymous-projection brace [`RecordExpr`], or projection
-/// source value). The override-vs-projection typing is the type stage's job
-/// (`TY6`); the node carries only the two operand nodes.
-#[derive(Debug, Clone, Copy)]
-pub struct WithExpr<'a>(&'a SyntaxNode);
-
-impl<'a> WithExpr<'a> {
-    /// View `node` as a `with` expression, or `None` for a different kind.
-    #[must_use]
-    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
-        (node.kind == SyntaxKind::WithExpr).then_some(Self(node))
-    }
-
-    /// The left operand (the value/target before `with`) — the first child node.
-    #[must_use]
-    pub fn base(&self) -> Option<&'a SyntaxNode> {
-        child_nodes(self.0).next()
-    }
-
-    /// The right operand (the override / projection source after `with`) — the
-    /// second child node.
-    #[must_use]
-    pub fn value(&self) -> Option<&'a SyntaxNode> {
-        child_nodes(self.0).nth(1)
-    }
-}
-
 /// A value-position type test (`TypeTestExpr`): `value is Type` /
 /// `value is not Type`. `TY7` reads the type + negation for narrowing.
 #[derive(Debug, Clone, Copy)]

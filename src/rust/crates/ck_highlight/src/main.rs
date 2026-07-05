@@ -79,8 +79,8 @@ fn class_of(kind: SyntaxKind) -> &'static str {
         Actor, And, Arrow, BangEq, BlockComment, CharLit, Colon, Colon2, Comma, Composes, Const,
         Data, Defer, Despawn, DocComment, Dot, DotDot, DotDotEq, Effect, Else, Eq, EqEq, Error,
         FalseKw, FatArrow, FloatLit, Fn, For, Http, Ident, If, Impl, In, IntLit, Is, IsNot, LAngle,
-        LAngleEq, LBrace, LBracket, LParen, Let, LineComment, Match, Minus, Mod, Newline, Not, Or,
-        Percent, Plus, ProseBlock, Provides, RAngle, RAngleEq, RBrace, RBracket, RParen, Rec,
+        LAngleEq, LBrace, LBracket, LParen, Let, LineComment, Match, Minus, Mod, Mut, Newline, Not,
+        Or, Percent, Plus, ProseBlock, Provides, RAngle, RAngleEq, RBrace, RBracket, RParen, Rec,
         Receive, Record, Return, Semicolon, Slash, Spawn, Star, State, StringLit, Test, Trait,
         Trap, TrueKw, Underscore, When, Where, While, Whitespace, With,
     };
@@ -88,7 +88,7 @@ fn class_of(kind: SyntaxKind) -> &'static str {
         // Reserved keywords and the boolean-operator keywords (`and`, `or`,
         // `not`, `is`, `is not`).
         And | Or | Not | Is | IsNot | Actor | Trap | Composes | Const | Data | Defer | Despawn
-        | Effect | Else | Fn | For | Http | If | Impl | In | Let | Match | Mod | Provides
+        | Effect | Else | Fn | For | Http | If | Impl | In | Let | Match | Mod | Mut | Provides
         | Receive | Record | Rec | Return | Spawn | State | Test | Trait | Where | When | While
         | With => "keyword",
         // Boolean literals get their own class so a theme can tint them

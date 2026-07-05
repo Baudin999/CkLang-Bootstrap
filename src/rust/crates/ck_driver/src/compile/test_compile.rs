@@ -259,6 +259,7 @@ fn lower_test_floor(
         seam.supervisor,
         seam.test,
         seam.loops,
+        &ck_lower::StateFacts::default(),
     )
     .map_err(|e| super::lowering_failed(&e))
 }

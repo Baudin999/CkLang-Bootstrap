@@ -32,6 +32,8 @@ mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
 mod actor_send;
+mod actor_state;
+pub use actor_state::actor_state_seeds;
 mod check;
 mod check_block;
 mod check_lit;

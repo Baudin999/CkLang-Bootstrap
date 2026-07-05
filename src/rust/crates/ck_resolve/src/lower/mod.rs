@@ -24,7 +24,7 @@ use ck_hir::{
 use ck_span::Span;
 use ck_syntax::{
     CallExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, PathExpr, RecordExpr,
-    RecordExprField, SyntaxKind, SyntaxNode, WithExpr, child_nodes,
+    RecordExprField, SyntaxKind, SyntaxNode, child_nodes,
 };
 
 use crate::bodies::ResolvedBody;
@@ -44,6 +44,10 @@ mod nonlocal;
 /// Loop lowering (MA1.1: `while<N>` / `for` / range) — split out for the same
 /// R3 reason; `impl Lowering` blocks over the same struct.
 mod loops_lower;
+
+/// `with` / `with mut` lowering (LC3 / MA3c-2a) — split out for the same R3
+/// reason; `impl Lowering` blocks over the same struct.
+mod with_lower;
 
 /// Lower one resolved body's CST (`root` — a function body block or a `const`
 /// initializer) into an owned [`Body`], attaching the resolutions `resolved`
@@ -102,6 +106,7 @@ impl Lowering<'_> {
             SyntaxKind::IndexExpr => self.lower_index(node, span),
             SyntaxKind::RecordExpr => self.lower_record(node, span),
             SyntaxKind::WithExpr => self.lower_with(node, span),
+            SyntaxKind::WithMutExpr => self.lower_with_mut(node, span),
             SyntaxKind::TypeTestExpr => self.lower_type_test(node, span),
             SyntaxKind::Block => self.lower_block(node, span),
             SyntaxKind::MatchExpr => self.lower_match(node, span),
@@ -274,24 +279,6 @@ impl Lowering<'_> {
             name_span: name_tok.span,
             value,
         })
-    }
-
-    /// Lower a `WithExpr` to [`ExprKind::With`], lowering the two operands in
-    /// source order (left then right) before allocating the parent — the
-    /// override / projection routing is the type stage's job (`TY6`). A missing
-    /// operand (parser-recovered) keeps a spanned `Unsupported` so the tree
-    /// stays total.
-    fn lower_with(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
-        let with = WithExpr::from_node(node);
-        let base = match with.and_then(|w| w.base()) {
-            Some(b) => self.lower_expr(b),
-            None => self.builder.alloc(ExprKind::Unsupported, span),
-        };
-        let value = match with.and_then(|w| w.value()) {
-            Some(v) => self.lower_expr(v),
-            None => self.builder.alloc(ExprKind::Unsupported, span),
-        };
-        self.builder.alloc(ExprKind::With { base, value }, span)
     }
 
     fn lower_block(&mut self, node: &SyntaxNode, span: Span) -> ExprId {

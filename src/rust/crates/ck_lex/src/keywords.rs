@@ -63,6 +63,11 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         b"let" => SyntaxKind::Let,
         b"match" => SyntaxKind::Match,
         b"mod" => SyntaxKind::Mod,
+        // `mut` marks the in-place form of the SINGLE mutation operator
+        // (`with mut`, docs/syntax.md#mutation-with-and-with-mut; `let mut`
+        // is its binding side, a later slice). A hard keyword — the parser
+        // holds no source text — reserved whole at MA3c-2a.
+        b"mut" => SyntaxKind::Mut,
         // `newtype` and `type` are the opaque-primitive and alias
         // type-declaration keywords (Q4 lock 2026-05-29, docs/types.md).
         b"newtype" => SyntaxKind::Newtype,

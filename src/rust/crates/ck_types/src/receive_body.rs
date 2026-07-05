@@ -51,13 +51,15 @@ use crate::{ActorTarget, Ty};
 ///   receive") so a fire-and-forget reply (`sender.send(count)`) types.
 #[allow(clippy::too_many_arguments)]
 // Reason: mirrors `check_slot_body`'s irreducible input set plus the two
-// receive-specific seeds (the message type and the pattern CST to seed from).
+// receive-specific seeds (the message type and the pattern CST to seed from)
+// and the MA3c-2a state seeds.
 pub fn check_receive_body(
     body: &Body,
     body_cst: Option<&SyntaxNode>,
     pattern_cst: Option<&SyntaxNode>,
     message_ty: Ty,
     resolved: &ResolvedBody,
+    state_seeds: &[(ck_span::Span, Ty)],
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
@@ -89,6 +91,10 @@ pub fn check_receive_body(
         interner,
         diagnostics,
     );
+    // MA3c-2a: the actor's state fields read at their DECLARED types inside
+    // the receive body — seeded before the ambient binders (distinct locals,
+    // so order is cosmetic).
+    crate::actor_state::seed_state_fields(&cx.resolved.locals, &mut cx.results, state_seeds);
     seed_receive_binders(&mut cx, pattern_cst, message_ty);
     cx.synth(body.root());
     cx.results
