@@ -1,9 +1,16 @@
 # Decisions — the scheduler / execution model (owner, 2026-07-02)
 
-**Status:** LOCKED (owner-dictated during the FS-cascade session, ahead of the
-multi-actor phase — `plan.md` §3 row 14). This is the execution model
-`Scheduler.ck` / `Mailbox.ck` implement. Every point is settled — the last
-one (multi-period catch-up) closed 2026-07-05, at the bottom.
+**Status:** LOCKED + IMPLEMENTED (owner-dictated during the FS-cascade session,
+ahead of the multi-actor phase — `plan.md` §3 row 14). This is the execution
+model `Scheduler.ck` / `Mailbox.ck` implement. Every point is settled — the
+last one (multi-period catch-up) closed 2026-07-05, at the bottom. **As of
+2026-07-05 (MA3c-2b) the model RUNS**: the kernel cycle (`Scheduler::cycle`,
+the one sanctioned floor form — ISA grown to 23), `Scheduler.ck` as pure-CkLang
+policy, the tick lifecycle, and the per-dispatch arena reset are live and gated
+(`tests/corpus/scheduler_tick`); the two places the implementation differs from
+a spelling recorded here are the MECHANISM notes at the bottom (§"Landed at
+MA3c-2b"). Remaining unbuilt piece: `send` lowering (MA3c-3) + the multi-actor
+writer queue (MA4). Work is on branch `wip`; `master` frozen at root `5a2806c`.
 
 ## The model (owner's words, lightly structured)
 

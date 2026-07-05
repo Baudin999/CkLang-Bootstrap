@@ -8,6 +8,13 @@ re-prioritized runtime-first. Those two docs keep their scopes ([`lowering.md`
 `stdlib.md`); **this file owns only the sequence and the goal statement.**
 `snake.md` remains the corpus ladder on top.
 
+> **LIVE POSITION (2026-07-05).** Rows 1–14b ✅. Row **14c (MA3)** is at
+> checkpoint **MA3c-2b** — the scheduler kernel runs (`Scheduler::cycle`, floor
+> ISA **23**); MA3c-0/1/2a/2b landed, **MA3c-3 (`send` lowering) is the one
+> remaining checkpoint** before row 14c closes, then row **14d (MA4 → `counter`)**.
+> Floor ISA leaf count is **23** (`floor_isa.rs`). All 14c work is on branch
+> **`wip`**; **`master` is frozen at root `5a2806c`** (owner-requested, 2026-07-05).
+
 ---
 
 ## 1. The goal (read this twice)

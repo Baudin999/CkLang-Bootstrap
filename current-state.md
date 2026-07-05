@@ -1,4 +1,26 @@
-# CkLang — current state (2026-07-02, post-FS8)
+# CkLang — current state (updated 2026-07-05, MA3c-2b)
+
+> **WHERE WE ARE (2026-07-05).** The scheduler RUNS: a CkLang actor driven
+> by `Clock::tick` messages, dispatched by the kernel cycle
+> (`Scheduler::cycle` — the sanctioned floor form, ISA now **23**), parked in
+> `nanosleep` between ticks, per-dispatch arena reset live. Landed this
+> session (plan.md row 14c / MA3): **MA3c-0** (Clock catch-up = coalesce +
+> re-anchor) · **MA3c-1** (receive-slot lowering — hoisted handlers +
+> tag→handler table, E0737) · **MA3c-2a** (actor `state` at the arena base,
+> `with mut` the sole state mutation) · **MA3c-2b** (the KERNEL + Scheduler
+> actor — `corpus/scheduler_tick` runs end to end). Off-ladder: `corpus/primes`
+> (sieve to 1M, ~4.8 ms/pass) + the `ckc run` exec-timed line for `fn main`.
+> **NEXT: MA3c-3** — `send` lowering (`target.send(msg)` → `Mailbox::enqueue2`
+> with statically-stamped tags; `send_pending` graduates), which CLOSES row
+> 14c; then the **MA4 phase boundary** (spawn surface + serialize codec; gate
+> = `corpus/counter`).
+>
+> **BRANCH:** all MA3c work + the two off-ladder slices are on branch **`wip`**;
+> **`master` is frozen at the root `5a2806c`** (owner-requested safe base,
+> 2026-07-05). Detail records for every slice above are in the §"since FS8"
+> narrative below; the ordering authority is `plan.md` row 14c.
+
+---
 
 Handoff after **FS8 — the `ck_rt` deletion**. As of today, *everything that
 runs is CkLang*: the Rust `ck_rt` runtime crate, `libck_rt.a`, and
