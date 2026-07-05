@@ -1,0 +1,38 @@
+# page: /src/DupReceive.ck
+
+mod DupReceive
+
+data CounterMsg {
+  Inc,
+  Report,
+}
+
+actor Counter {
+  spawn() -> Unit {}
+
+  receive<CounterMsg>(_) {}
+
+  receive<CounterMsg>(msg) {}
+
+  test {}
+}
+
+# trap
+
+E0737: 13, 11
+
+# expected: diagnostics
+
+error[E0737]: actor `Counter` declares more than one `receive` for `CounterMsg::Inc or CounterMsg::Report` — one receive slot per message type (the dispatch is a tag → handler table)
+  note: the first `receive` accepting `CounterMsg::Inc or CounterMsg::Report` is declared here
+  --> /src/DupReceive.ck:13:11
+   |
+ 9 |   spawn() -> Unit {}
+10 |
+11 |   receive<CounterMsg>(_) {}
+   |           ^^^^^^^^^^ note
+12 |
+13 |   receive<CounterMsg>(msg) {}
+   |           ^^^^^^^^^^ E0737
+14 |
+15 |   test {}

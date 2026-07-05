@@ -103,6 +103,35 @@ pub enum LowerError {
     /// explicit error (the [`Self::LoopUnsupported`] precedent), never a
     /// silently-dropped statement through an unread `Unsupported` node.
     SendUnsupported(Span),
+    /// A `receive<T>` whose declared message type cannot ride ONE mailbox
+    /// word yet (`MA3c-1`): this slice dispatches an `Int` word or a
+    /// bare-variant `data` tag (the `MA3a` single-word Mailbox slot
+    /// bootstrap). Payload-carrying unions, records, `String`s, `or`-unions
+    /// of records, and unliftable cross-module type paths land with MA4's
+    /// message codec — a real error, never a guessed layout. Carries the
+    /// `<T>` argument's source span.
+    ReceiveMessage(Span),
+    /// A `receive` binder pattern that is not a bare name or `_` (`MA3c-1`):
+    /// the one-word message has no structure to destructure — taking a
+    /// message apart in the binder is MA4's codec slice. Carries the
+    /// pattern's source span.
+    ReceivePattern(Span),
+    /// The ambient `sender` referenced inside a lowered `receive` body
+    /// (`MA3c-1`): a reply needs the send transport, which is MA3c-3's
+    /// send-lowering slice (the kernel that records the sending actor —
+    /// and binds `stop()` — is MA3c-2's). Carries the reference's span.
+    ReceiveSender(Span),
+    /// An actor-item reference (a `state` field, an actor-root `const`, or
+    /// an actor helper `fn`) inside a lowered `receive` body (`MA3c-1`):
+    /// the per-actor state region a handler reads through its first ABI
+    /// word is MA3c-2's kernel-slice bootstrap. Carries the reference's
+    /// span.
+    ReceiveState(Span),
+    /// A `receive` slot's declared `-> Ret` outside the lowered frame
+    /// (`MA3c-1`): a hoisted handler returns `Unit` or one `Int` word (the
+    /// MA3c-2 kernel dispatch runs handlers for effect and discards the
+    /// word). Carries the return-type annotation's span.
+    ReceiveReturn(Span),
 }
 
 impl std::fmt::Display for LowerError {
@@ -198,8 +227,73 @@ impl std::fmt::Display for LowerError {
                  one buffer-pointer word), so dynamic-length list iteration \
                  awaits the list-length materialization slice"
             ),
+            // The MA3c-1 receive-family messages render through free helper
+            // fns below — one line per arm keeps this `fmt` under the
+            // pedantic fn-length cap.
+            Self::ReceiveMessage(span) => write_receive_message(f, *span),
+            Self::ReceivePattern(span) => write_receive_pattern(f, *span),
+            Self::ReceiveSender(span) => write_receive_sender(f, *span),
+            Self::ReceiveState(span) => write_receive_state(f, *span),
+            Self::ReceiveReturn(span) => write_receive_return(f, *span),
         }
     }
 }
 
 impl std::error::Error for LowerError {}
+
+/// [`LowerError::ReceiveMessage`]'s rendering (split from `Display::fmt`
+/// under the pedantic fn-length cap, like its four siblings below).
+fn write_receive_message(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the `receive<T>` message type at {span:?} does not ride one \
+         mailbox word yet: this slice dispatches an `Int` word or a \
+         bare-variant `data` tag (the MA3a single-word slot bootstrap) \
+         — payload-carrying unions, records, and `String` messages \
+         land with MA4's message codec"
+    )
+}
+
+/// [`LowerError::ReceivePattern`]'s rendering.
+fn write_receive_pattern(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the `receive` binder pattern at {span:?} does not lower yet: \
+         the one-word message binds a bare name or `_` — destructuring \
+         a message is MA4's codec slice"
+    )
+}
+
+/// [`LowerError::ReceiveSender`]'s rendering.
+fn write_receive_sender(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "`sender` at {span:?} does not lower yet: a reply needs the \
+         send transport — MA3c-3's send-lowering slice (the kernel \
+         that records the sending actor, and binds `stop()`, is \
+         MA3c-2's)"
+    )
+}
+
+/// [`LowerError::ReceiveState`]'s rendering.
+fn write_receive_state(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the actor-item reference at {span:?} (a `state` field, an \
+         actor `const`, or a helper `fn`) does not lower inside a \
+         `receive` body yet: the per-actor state region a handler \
+         reads through its first ABI word is MA3c-2's kernel-slice \
+         bootstrap"
+    )
+}
+
+/// [`LowerError::ReceiveReturn`]'s rendering.
+fn write_receive_return(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the `receive` slot's declared return type at {span:?} does \
+         not lower yet: a hoisted handler returns `Unit` or one `Int` \
+         word this slice (the MA3c-2 kernel dispatch runs handlers \
+         for effect and discards the word)"
+    )
+}

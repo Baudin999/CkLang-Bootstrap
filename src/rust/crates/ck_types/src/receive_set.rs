@@ -19,12 +19,14 @@
 
 use std::collections::HashMap;
 
+use ck_diag::Diagnostic;
 use ck_hir::{ActorId, Interner, ItemRef, ModuleScope};
 use ck_resolve::ProjectModuleTable;
 use ck_span::Span;
 use ck_syntax::{ActorDecl, DeclHead, ReceiveSlot, SyntaxChild, TypeRef, child_nodes};
 
 use crate::Ty;
+use crate::diag::e0737;
 use crate::lift::lift_required_type_ref;
 
 /// One `receive<T>` slot's contribution to its actor's receive set: the lifted
@@ -153,6 +155,41 @@ pub fn receive_message_ty(
             )
         }
         None => (Ty::Unknown, args.span),
+    }
+}
+
+/// Enforce the ONE-slot-per-message-type law over one actor's `receive`
+/// slots (`MA3c-1`, **E0737**): "Receive has ONE unique slot per message
+/// type; an actor may declare multiple receive slots. The per-actor dispatch
+/// is a tag → handler table" (`decisions-scheduler-model.md` · "The
+/// scheduler is an actor") — a second slot for one type would leave that
+/// table with two handlers for one tag. Lifted message types compare
+/// structurally ([`Ty`]'s equality — the same identity the send check uses);
+/// a slot the lift cannot pin ([`Ty::Unknown`]) is skipped: a duplicate
+/// cannot be proven against an unknown entry (the fail-soft no-cascade
+/// discipline [`build_receive_sets`] already applies).
+pub fn check_receive_slot_uniqueness(
+    actor: ActorDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(name_tok) = actor.name() else {
+        return;
+    };
+    let actor_name = name_tok.text(src).to_owned();
+    let mut seen: Vec<(Ty, Span)> = Vec::new();
+    for slot in actor.receive_slots() {
+        let (ty, span) = receive_message_ty(slot, src, scope, interner);
+        if matches!(ty, Ty::Unknown) {
+            continue;
+        }
+        if let Some((_, first)) = seen.iter().find(|(seen_ty, _)| *seen_ty == ty) {
+            diagnostics.push(e0737(&actor_name, &ty, span, *first, interner));
+        } else {
+            seen.push((ty, span));
+        }
     }
 }
 

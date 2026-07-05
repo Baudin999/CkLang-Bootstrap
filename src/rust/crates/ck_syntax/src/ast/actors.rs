@@ -227,6 +227,19 @@ impl<'a> ReceiveSlot<'a> {
         child_nodes(self.0).find(|n| n.kind == SyntaxKind::Block)
     }
 
+    /// The slot's declared return type — the [`crate::TypeRef`] after `->`,
+    /// or `None` when the `-> Ret` clause is omitted (read as `Unit`, the
+    /// `FnDecl::return_type` convention). `MA3c-1` reads it to shape the
+    /// hoisted handler's emitted signature.
+    #[must_use]
+    pub fn return_type(&self) -> Option<crate::TypeRef<'a>> {
+        let ret = child_nodes(self.0).find(|n| n.kind == SyntaxKind::ReturnType)?;
+        ret.children.iter().find_map(|child| match child {
+            SyntaxChild::Node(n) => crate::TypeRef::from_node(n.as_ref()),
+            SyntaxChild::Token(_) => None,
+        })
+    }
+
     /// The underlying CST node — the resolver reaches the `receive` keyword
     /// span through it (the source anchor for the ambient `sender` binder).
     #[must_use]

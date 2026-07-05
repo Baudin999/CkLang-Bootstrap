@@ -47,6 +47,7 @@ mod mem;
 mod mock;
 pub(crate) mod mono;
 pub(crate) mod raise;
+mod receive;
 mod recursion;
 mod supervisor;
 mod test_compile;
@@ -56,6 +57,9 @@ pub(crate) mod typecheck;
 use maps::{build_intrinsic_targets, build_variant_tags};
 
 pub use mem::actor_arena_size;
+pub use receive::{
+    ReceiveDispatch, ReceiveDispatchEntry, ReceiveProbe, ReceiveProbeEntry, compile_receive_probe,
+};
 pub use recursion::{AppRecursion, analyze_app_recursion};
 pub use test_compile::compile_tests_object;
 

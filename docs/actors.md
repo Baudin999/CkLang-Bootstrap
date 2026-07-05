@@ -360,6 +360,17 @@ The type parameter is required at the lookup site so the compiler can check what
 > (actor creation) lands with the multi-actor slice (MA4). Sends do not *run*
 > yet — the transport (`Mailbox`) is MA3's slice, and a send reaching code
 > generation is an honest "does not lower yet" compile error until then.
+>
+> **Bootstrap status (MA3c-1, 2026-07-05).** Receive slots *compile*: each
+> `receive<T>` body is hoisted into a handler fn and the actor gets a
+> compiler-settled tag → handler dispatch table (the table the MA3c-2
+> scheduler kernel dispatches off). One `receive` slot per message type is
+> machine-checked — a duplicate is **E0737** ("the per-actor dispatch is a
+> tag → handler table", decisions-scheduler-model.md). In the bootstrap a
+> message rides ONE mailbox word (an `Int` or a bare-variant tag); richer
+> message shapes are MA4's codec, and a `receive` body using `sender` (or
+> actor state) is an honest "does not lower yet" error until MA3c-3 (MA3c-2
+> for state).
 
 Inside an actor's slots, the following are in scope without qualification:
 

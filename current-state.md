@@ -294,6 +294,46 @@ runs:
   entry would still be due), `next_due` strictly in the future → exit 42
   freestanding (16 368 B), wall-clock ≥ the stall around the timed
   container re-exec, via `clock_coalesce_run.rs`, `RUNTIME_TESTED`.
+  **MA3c-1 (2026-07-05): receive-slot LOWERING — a declared `receive<T>`
+  slot COMPILES** (the first slice of the scheduler-is-an-actor
+  re-slicing, decisions-scheduler-model.md §"The scheduler is an actor").
+  Each receive body hoists into a handler fn (the FS7a spawn-body
+  precedent — an ordinary emitted user fn that joins the run path's
+  user-fn set: callee discovery, effect dispatch, mem types, emission)
+  under the forward-looking two-word ABI `(state_region, msg_word)`:
+  word 0 is the actor's state region (in the signature, unread until
+  MA3c-2's state bootstrap), word 1 the message word bound to the
+  declared binder (the E5 `param_base` convention over the resolver's
+  `[actor items…, sender, binder]` order — the region word lands on
+  `sender`'s never-read slot, the message word EXACTLY on the binder);
+  the handler returns `Unit`, or one `Int` word when the slot declares
+  `-> Int` (the gate's observation channel — the kernel dispatch discards
+  it). The entry actor gets a per-actor **tag → handler dispatch table**
+  (`ck_driver::compile::receive::ReceiveDispatch`, the driver-settled
+  fact-table precedent; tag = the slot's 0-based declaration index —
+  sends are compile-time typed, so MA3c-3 stamps the target's tag
+  statically), and the ONE-slot-per-message-type law is machine-checked:
+  a duplicate `receive<T>` is **E0737** (`docs/errors/E0737.md` + the
+  `receive_slot_duplicate.cktest` golden; the same lift the E0736 send
+  check reads). Honest scope-outs, each a real spanned `LowerError`
+  naming its closing slice: non-one-word messages (`ReceiveMessage` —
+  MA4's codec; the MA3a bootstrap is an `Int` word or an all-bare-union
+  tag), destructuring binders (`ReceivePattern` — MA4), `sender` in a
+  lowered body (`ReceiveSender` — MA3c-3; `stop()`/`self` stay honest
+  front-end E0301s), actor-item reads (`ReceiveState` — MA3c-2), declared
+  returns outside `Unit`/`Int` (`ReceiveReturn`). Floor ISA untouched
+  (pinned 22): dispatch rides LC7's `FuncAddr` + `CallIndirect`. Gate:
+  `tests/corpus/receive_dispatch` via `receive_dispatch_run.rs` — the
+  LC7 synthetic-gate precedent through the REAL path
+  (`compile_receive_probe`): each table row's handler called with a
+  distinct word, `receive<Int>` 19 → 21 + `receive<Cmd>` tag word 1 → 21
+  (exact-value discrimination — swapped handlers cannot reproduce it) →
+  exit 42 freestanding (5 032 B, `nm -u` empty), the table's shape
+  asserted, the stone also compiled through the ordinary run path, and
+  the three scope-out errors pinned live on `compile_project_object`
+  (`ck_driver/tests/fixtures/receive/`), `RUNTIME_TESTED`. Nothing
+  dispatches at runtime yet — the kernel + the Scheduler actor are
+  MA3c-2's, `send` lowering MA3c-3's (`send_pending` untouched).
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local

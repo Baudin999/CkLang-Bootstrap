@@ -190,18 +190,6 @@ pub(super) fn emit_app_actor_freestanding(
         let Some(scope) = analysis.linked.modules.scope(module_id) else {
             continue;
         };
-        // An actor with no `spawn` slot at all runs an EMPTY behavior — the
-        // trivial lifecycle (spawn → nothing → despawn), same as an empty
-        // `spawn() {}` body; the supervisor still owns install/evict/events.
-        let body_node = actor.spawn_slots().next().and_then(|s| s.body());
-        let resolved = resolve_module_bodies(
-            &f.tree,
-            &f.src,
-            scope,
-            &analysis.linked.modules,
-            &analysis.effects,
-            &mut interner,
-        );
         let parts = EmitParts {
             loaded,
             analysis: &analysis,
@@ -210,12 +198,53 @@ pub(super) fn emit_app_actor_freestanding(
             env_config: &env_config,
             wiring: (sup, arena),
         };
-        return emit_freestanding_actor((f, scope, &resolved, body_node), &parts, &mut interner);
+        return emit_entry_actor_module((f, scope, actor), &parts, &mut interner);
     }
     Err(CompileError::NoMain(format!(
         "ckc: no `actor` declared in the app at `{}` to run",
         app_root.display()
     )))
+}
+
+/// Emit ONE located entry-actor module: resolve its bodies, hoist its
+/// `MA3c-1` receive handlers, and hand both to [`emit_freestanding_actor`].
+/// Split from [`emit_app_actor_freestanding`]'s file loop under the R4
+/// function-LoC cap.
+fn emit_entry_actor_module(
+    module: (
+        &ck_load::LoadedFile,
+        &ck_hir::ModuleScope,
+        ck_syntax::ActorDecl<'_>,
+    ),
+    parts: &EmitParts<'_>,
+    interner: &mut Interner,
+) -> Result<Vec<u8>, CompileError> {
+    let (f, scope, actor) = module;
+    // An actor with no `spawn` slot at all runs an EMPTY behavior — the
+    // trivial lifecycle (spawn → nothing → despawn), same as an empty
+    // `spawn() {}` body; the supervisor still owns install/evict/events.
+    let body_node = actor.spawn_slots().next().and_then(|s| s.body());
+    let resolved = resolve_module_bodies(
+        &f.tree,
+        &f.src,
+        scope,
+        &parts.analysis.linked.modules,
+        &parts.analysis.effects,
+        interner,
+    );
+    // MA3c-1: a declared `receive<T>` slot COMPILES — hoist each body into a
+    // handler fn under the two-word `(state_region, msg_word)` ABI and
+    // settle the entry actor's tag → handler dispatch table. The handlers
+    // join the emitted user-fn set below; nothing calls them at runtime
+    // until MA3c-2's kernel dispatches off the table.
+    let hoist_cx = super::receive::HoistCx {
+        tables: parts.tables,
+        seam: parts.seam,
+        may_raise: &parts.analysis.may_raise,
+    };
+    let hoisted =
+        super::receive::hoist_receive_handlers((f, scope, &resolved), actor, &hoist_cx, interner)?;
+    emit_freestanding_actor((f, scope, &resolved, body_node), hoisted, parts, interner)
 }
 
 /// The honest FS8 error for a closure whose stdlib lacks a CkLang floor unit:
@@ -241,10 +270,10 @@ struct EmitParts<'a> {
 
 /// Lower the spawn body as the hoisted behavior (an absent `spawn` slot is an
 /// empty behavior), gather every reachable fn (same-module callees, dispatched
-/// providers, the supervisor + arena floor units), and emit the freestanding
-/// object whose `ck_entry` is the synthetic `Supervisor::run(FuncAddr(behavior))`
-/// call. A reachable leaf with no freestanding lowering fails inside codegen,
-/// honestly.
+/// providers, the supervisor + arena floor units, the `MA3c-1` hoisted receive
+/// handlers), and emit the freestanding object whose `ck_entry` is the
+/// synthetic `Supervisor::run(FuncAddr(behavior))` call. A reachable leaf with
+/// no freestanding lowering fails inside codegen, honestly.
 fn emit_freestanding_actor(
     module: (
         &ck_load::LoadedFile,
@@ -252,6 +281,7 @@ fn emit_freestanding_actor(
         &ck_resolve::ResolvedModule,
         Option<&ck_syntax::SyntaxNode>,
     ),
+    hoisted: super::receive::HoistedReceives<'_>,
     parts: &EmitParts<'_>,
     interner: &mut Interner,
 ) -> Result<Vec<u8>, CompileError> {
@@ -262,7 +292,18 @@ fn emit_freestanding_actor(
         // the whole file's root per the projection invariant.
         None => empty_behavior_body(f.tree.span),
     };
-    let reached = lower_reachable_fns((f, scope, resolved), &floor, parts, interner)?;
+    // The hoisted receive handlers ride the user-fn set: their same-module
+    // callees are discovered like the behavior's, effect dispatch and mem
+    // types walk them, and codegen emits them beside every other user fn.
+    // Their tag → handler table (`hoisted.dispatch`) is the MA3c-2 kernel's
+    // input; this slice compiles the handlers, nothing dispatches them yet.
+    let reached = lower_reachable_fns(
+        (f, scope, resolved),
+        &floor,
+        hoisted.handlers,
+        parts,
+        interner,
+    )?;
 
     // The hoisted behavior: an ordinary emitted user fn under a driver-minted
     // FnId (the LC7 gate's shape — no params, `Unit` return).
@@ -318,7 +359,13 @@ struct ReachableFns<'a> {
 }
 
 /// Discover + lower every fn the behavior floor reaches (see [`ReachableFns`])
-/// — the `fn main` support tiers, re-composed for the actor entry.
+/// — the `fn main` support tiers, re-composed for the actor entry. The
+/// `MA3c-1` hoisted receive handlers are folded INTO the user-fn set here:
+/// their same-module callees are discovered exactly like the behavior's
+/// (deduped by [`FnId`] against the behavior's own), and the handlers then
+/// join `user_fns` so every downstream composition — effect dispatch, mem
+/// types, the `FS7b` cross-module seed, the alloc check, emission — walks
+/// them without a parallel channel.
 fn lower_reachable_fns<'a>(
     module: (
         &'a ck_load::LoadedFile,
@@ -326,6 +373,7 @@ fn lower_reachable_fns<'a>(
         &ck_resolve::ResolvedModule,
     ),
     floor: &Body,
+    handlers: Vec<LoweredUserFn<'a>>,
     parts: &EmitParts<'a>,
     interner: &mut Interner,
 ) -> Result<ReachableFns<'a>, CompileError> {
@@ -342,7 +390,8 @@ fn lower_reachable_fns<'a>(
         may_raise: &parts.analysis.may_raise,
     };
     let mut mono = super::mono::MonoTable::new();
-    let user_fns = collect_user_fns(floor, &cx, interner, &mut mono, Vec::new())?;
+    let mut user_fns = collect_user_fns(floor, &cx, interner, &mut mono, Vec::new())?;
+    fold_in_handlers(&mut user_fns, handlers, (&cx, &mut mono), interner)?;
     let label = f.path.display().to_string();
     let dispatch = resolve_dispatch(
         floor,
@@ -391,6 +440,30 @@ fn lower_reachable_fns<'a>(
         dispatch,
         mem_types,
     })
+}
+
+/// Fold the `MA3c-1` hoisted receive handlers into the discovered user-fn
+/// set: each handler's same-module callees are discovered exactly like the
+/// behavior's (deduped by [`FnId`] against what the behavior already
+/// pulled), then the handlers themselves join the set. Split from
+/// [`lower_reachable_fns`] under the R4 function-LoC cap.
+fn fold_in_handlers<'a>(
+    user_fns: &mut Vec<LoweredUserFn<'a>>,
+    handlers: Vec<LoweredUserFn<'a>>,
+    discovery: (&DiscoveryCx<'a, '_>, &mut super::mono::MonoTable),
+    interner: &mut Interner,
+) -> Result<(), CompileError> {
+    let (cx, mono) = discovery;
+    for handler in &handlers {
+        let discovered = collect_user_fns(&handler.body, cx, interner, mono, Vec::new())?;
+        for d in discovered {
+            if !user_fns.iter().any(|u| u.fn_id == d.fn_id) {
+                user_fns.push(d);
+            }
+        }
+    }
+    user_fns.extend(handlers);
+    Ok(())
 }
 
 /// The cross-module target set the actor entry seeds the FS3 fixpoint with:

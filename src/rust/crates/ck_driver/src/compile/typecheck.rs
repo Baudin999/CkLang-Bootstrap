@@ -53,7 +53,7 @@ use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     ParsedModule, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
     build_receive_sets, build_trait_methods, check_field_rules, check_fn_body, check_receive_body,
-    check_slot_body, lift_signatures, receive_message_ty,
+    check_receive_slot_uniqueness, check_slot_body, lift_signatures, receive_message_ty,
 };
 
 use super::{CompileError, Tables};
@@ -213,6 +213,10 @@ fn check_app_fn_bodies(
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
         for node in child_nodes(&f.tree) {
             if let Some(DeclHead::Actor(actor)) = DeclHead::from_node(node) {
+                // MA3c-1: one `receive` slot per message type (E0737) — the
+                // per-actor dispatch is a tag → handler table, so a second
+                // slot for one type has nowhere to live.
+                check_receive_slot_uniqueness(actor, &f.src, scope, interner, diags);
                 check_spawn_slot_bodies(actor, &f.src, scope, &resolved, tables, interner, diags);
                 check_receive_slot_bodies(actor, &f.src, scope, &resolved, tables, interner, diags);
                 continue;
@@ -374,6 +378,45 @@ pub(crate) fn slot_body_types(
     check_slot_body(
         hir,
         Some(body_cst),
+        resolved_body,
+        &tables.signatures,
+        &tables.coherence,
+        &tables.trait_methods,
+        &tables.field_types,
+        &tables.payload_types,
+        &tables.receive_sets,
+        src,
+        scope,
+        interner,
+        &mut discarded,
+    )
+}
+
+/// The seeded-binder [`TypeckResults`] for the **exact receive-slot HIR body
+/// a lowering site is about to hoist** (`MA3c-1` — the [`slot_body_types`]
+/// twin over [`check_receive_body`], so the handler lowers with the message
+/// binder at its declared `receive<T>` type and the ambient `sender` seeded).
+/// Diagnostics are discarded for the same reason as [`fn_body_types`]': the
+/// app closure was already gated by [`typecheck_app_closure`], which ran the
+/// identical seeded walk.
+#[allow(clippy::too_many_arguments)] // mirrors `slot_body_types`' irreducible input set plus the two receive seeds (the pattern CST and the lifted message type).
+pub(crate) fn receive_body_types(
+    hir: &ck_hir::Body,
+    body_cst: &SyntaxNode,
+    pattern_cst: Option<&SyntaxNode>,
+    message_ty: ck_types::Ty,
+    resolved_body: &ResolvedBody,
+    tables: &Tables,
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut Interner,
+) -> TypeckResults {
+    let mut discarded: Vec<Diagnostic> = Vec::new();
+    check_receive_body(
+        hir,
+        Some(body_cst),
+        pattern_cst,
+        message_ty,
         resolved_body,
         &tables.signatures,
         &tables.coherence,

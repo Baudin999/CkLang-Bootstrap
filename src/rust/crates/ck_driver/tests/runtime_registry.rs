@@ -292,6 +292,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // (re-anchored to now + interval — coalesce, never a burst); exit 42,
     // freestanding, wall-clock ≥ the 70 ms stall around the container exec.
     "clock_coalesce",
+    // `receive_dispatch_run::dispatch_routes_each_message_word_to_its_declared_handler_freestanding`
+    // — the `MA3c-1` gate (receive-slot LOWERING): the stone's two
+    // `receive<T>` slots hoist to handler fns and its tag → handler table
+    // routes each message word to the RIGHT binder through the real lowered
+    // path (`FuncAddr` + `CallIndirect`, the LC7 mechanism) — exit 42
+    // freestanding; the compile-only companions in the same file pin the
+    // honest sender/codec/state lowering errors live.
+    "receive_dispatch",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

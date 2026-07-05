@@ -769,30 +769,5 @@ pub fn e0735(primary: Span) -> Diagnostic {
     )
 }
 
-/// **E0736** — a `send` whose message type is in no `receive` set of the
-/// target actor (`MA2c`). "The runtime routes incoming messages by type … If an
-/// actor tries to send a message of a type the target does not handle, that is
-/// a compile error" (`docs/actors.md` · "Multi-typed receive"). Primary span
-/// on the message argument; the secondary label anchors the actor's
-/// declaration, where the missing `receive<T>` slot would be added.
-#[must_use]
-pub fn e0736(
-    actor_name: &str,
-    msg_ty: &Ty,
-    primary: Span,
-    actor_decl: Span,
-    interner: &Interner,
-) -> Diagnostic {
-    Diagnostic::error(
-        "E0736",
-        format!(
-            "actor `{actor_name}` declares no `receive` accepting `{ty}`",
-            ty = render_ty(msg_ty, interner),
-        ),
-        primary,
-    )
-    .with_label(
-        actor_decl,
-        format!("actor `{actor_name}` declared here — none of its `receive<T>` slots accepts this message"),
-    )
-}
+mod actors;
+pub use actors::{e0736, e0737};

@@ -72,7 +72,10 @@ pub use method_call::ResolvedMethod;
 pub use panic_raise::is_raise_op;
 pub use payload::{PayloadTypeTable, build_payload_types};
 pub use predicate::{Predicate, PredicateBound, lift_where_predicates};
-pub use receive_set::{ReceiveEntry, ReceiveSetTable, build_receive_sets, receive_message_ty};
+pub use receive_set::{
+    ReceiveEntry, ReceiveSetTable, build_receive_sets, check_receive_slot_uniqueness,
+    receive_message_ty,
+};
 pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
 
 mod driver;

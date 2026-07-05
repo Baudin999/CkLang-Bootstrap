@@ -23,7 +23,7 @@ use crate::coherence::ProjectCoherenceTable;
 use crate::fields::FieldTypeTable;
 use crate::payload::PayloadTypeTable;
 use crate::receive_body::check_receive_body;
-use crate::receive_set::{ReceiveSetTable, receive_message_ty};
+use crate::receive_set::{ReceiveSetTable, check_receive_slot_uniqueness, receive_message_ty};
 use crate::signature::SignatureTable;
 use crate::trait_methods::TraitMethodTable;
 
@@ -137,6 +137,10 @@ fn check_fn_bodies(
             DeclHead::Fn(f) => Some(f),
             DeclHead::Test(t) => t.inner_fn(),
             DeclHead::Actor(actor) => {
+                // MA3c-1: one `receive` slot per message type (E0737) — the
+                // per-actor dispatch is a tag → handler table, so a second
+                // slot for one type has nowhere to live.
+                check_receive_slot_uniqueness(actor, src, scope, interner, &mut out.diagnostics);
                 check_receive_slots(
                     actor,
                     src,
