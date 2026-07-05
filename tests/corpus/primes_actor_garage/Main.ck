@@ -11,11 +11,11 @@
 //   - passes     — how many full sieves completed in the window (the SCORE);
 //   - seconds     — the actual elapsed wall-clock (~5.0s), from `Time::now`;
 //   - 1           — one actor, one thread;
-//   - algorithm=base — the plain "next prime, clear its multiples from f*f"
-//                      sieve; honestly, this checks EVERY candidate rather
-//                      than odds-only (even factors land on already-marked
-//                      cells and no-op), so it is a base variant leaving the
-//                      odds-only ~2x on the table;
+//   - algorithm=base — the plain "next prime, clear its multiples" sieve,
+//                      ODDS-ONLY: 2 is pre-counted, the factor walk steps by
+//                      2 from 3, and strikes step by 2f, so no even cell is
+//                      ever touched — half the iterations of the all-candidate
+//                      form, still squarely a base algorithm;
 //   - faithful=yes  — no external deps, the sieve owns its storage, and each
 //                     pass ALLOCATES its flag region fresh at runtime
 //                     (`os_acquire` per pass — the drag-race faithful rule);
@@ -45,20 +45,23 @@ data SieveBroken composes Error {
 
 // --- The sieve (byte-for-byte `corpus/primes`, wrapped as one pass) --------
 
-// Strike the multiples of `f` (from f*f, stepping by f) in the flag region,
-// IF `f` is still unmarked (a marked `f` is composite — its start is pushed
-// past the limit so the walk body never runs). Cursor = scratch word [8].
+// Strike the ODD multiples of odd `f` (from f*f, stepping by 2f) in the flag
+// region, IF `f` is still unmarked (a marked `f` is composite — its start is
+// pushed past the limit so the walk body never runs). Odd × odd is odd, and
+// +2f keeps it odd, so no even cell is ever written. Cursor = scratch word
+// [8]. The 166,666 bound is f=3's exact walk — (1000000-9)/6 + 1, the longest.
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
   let marked = Memory::load::<U8>(Memory::handle_at::<U8>(flags, f));
   let start = match marked == 0 {
     true  -> f * f
     false -> 1000001
   };
+  let step = f + f;
   Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), start);
-  while<499999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8)) < 1000001 {
+  while<166666> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8)) < 1000001 {
     let j = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
     Memory::store::<U8>(Memory::handle_at::<U8>(flags, j), 1::<U8>);
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), j + f);
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), j + step);
   }
 }
 
@@ -69,14 +72,22 @@ fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
 fn run_pass() -> Int {
   let flags = Memory::os_acquire(1000001);
   let scratch = Memory::os_acquire(64);
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), 2);
-  while<999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) * Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) < 1000001 {
+  // Factor walk over ODD f only: start at 3, step by 2 (f + 2). Even factors
+  // are skipped entirely — 2 is the only even prime, pre-counted below. Odd
+  // f from 3..999 = 499 passes (marked composite f no-op inside `strike`).
+  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), 3);
+  while<499> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) * Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) < 1000001 {
     let f = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0));
     strike(flags, scratch, f);
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), f + 1);
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), f + 2);
   }
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 2);
-  while<999999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
+  // Count walk over ODD candidates only: pre-count the prime 2 (scratch[24] =
+  // 1), then walk i = 3, 5, .. counting unmarked odds. Evens are never struck,
+  // so they are excluded by the stride, not by their flag. i = 3..999999 =
+  // 499,999 passes.
+  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 24), 1);
+  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 3);
+  while<499999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
     let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16));
     let flag = Memory::load::<U8>(Memory::handle_at::<U8>(flags, i));
     let inc = match flag == 0 {
@@ -85,7 +96,7 @@ fn run_pass() -> Int {
     };
     let c = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 24));
     Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 24), c + inc);
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), i + 1);
+    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), i + 2);
   }
   let count = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 24));
   Memory::os_release(scratch, 64);
