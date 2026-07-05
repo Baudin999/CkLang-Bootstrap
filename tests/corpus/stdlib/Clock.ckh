@@ -47,7 +47,8 @@ fn deregister(clock: Region, entry: Int) -> Int
 fn next_due(clock: Region, now: Int) -> Int
 
 /// <summary>Enqueue every DUE tick once, in registration order (the
-/// deterministic tie-break), each advancing its next_due by one interval
-/// (at-most-once catch-up — a stalled caller ticks late, never bursts).
+/// deterministic tie-break), each RE-ANCHORED to `now + interval` — missed
+/// periods coalesce into the one fire, never a burst (the locked
+/// multi-period catch-up decision, decisions-scheduler-model.md).
 /// Returns the number of ticks enqueued.</summary>
 fn check_due(clock: Region, now: Int) -> Int

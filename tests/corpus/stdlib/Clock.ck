@@ -13,10 +13,12 @@
 // DETERMINISM / TIE-BREAK: `check_due` walks entries in INDEX order — i.e.
 // REGISTRATION order — so several ticks due at the same instant enqueue in
 // the order they were registered, deterministically. Catch-up policy
-// (honest bootstrap, doc'd not hidden): one `check_due` fires each due entry
-// AT MOST ONCE and advances `next_due` by ONE interval — a stalled caller
-// ticks late, never bursts; multi-period catch-up is a scheduler-tier
-// decision (MA3c), not the queue's.
+// (LOCKED, owner 2026-07-05 — decisions-scheduler-model.md §"Multi-period
+// catch-up"): one `check_due` fires each due entry AT MOST ONCE and
+// RE-ANCHORS it — `next_due = now + interval`, using check_due's `now`
+// PARAMETER (never a fresh clock read: determinism within the pass) — so a
+// caller stalled past several intervals gets ONE late fire and a clean
+// cadence after; missed periods are skipped, never delivered as a burst.
 //
 // TICK LIFECYCLE (owner, 2026-07-03 — recorded in
 // decisions-scheduler-model.md): a registration is stopped in a `defer` —
@@ -121,8 +123,9 @@ fn next_due(clock: Region, now: Int) -> Int {
 }
 
 // Fire every due entry ONCE, in registration order (the deterministic
-// tie-break), each advancing its next_due by one interval; returns the
-// number of ticks enqueued. Scratch words: [0] the walk cursor, [8] the
+// tie-break), each RE-ANCHORED to now + interval (missed periods coalesce
+// into the one fire — the locked multi-period catch-up decision); returns
+// the number of ticks enqueued. Scratch words: [0] the walk cursor, [8] the
 // fired total, [16] the per-entry fire gate.
 fn check_due(clock: Region, now: Int) -> Int {
   let scratch = Memory::os_acquire(64);
@@ -143,7 +146,9 @@ fn check_due(clock: Region, now: Int) -> Int {
 // may-raise call — `Mailbox::enqueue` may raise MailboxFull — cannot sit in
 // a match arm, LC10's operand rule; a loop-body statement is sanctioned):
 // the gate word holds the is_due decision, the single pass enqueues and
-// advances next_due, then clears the gate. Returns 1 fired / 0 not due.
+// re-anchors next_due to now + interval (the coalesce — never due + interval,
+// which would leave a stalled entry still due), then clears the gate.
+// Returns 1 fired / 0 not due.
 fn fire_entry(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
   let off = i * 40;
   let base = 16 + off;
@@ -156,7 +161,7 @@ fn fire_entry(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
     let msg = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base + 24));
     Mailbox::enqueue(mailbox, msg);
     let interval = Memory::load::<Int>(Memory::handle_at::<Int>(clock, base));
-    Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 8), due + interval);
+    Memory::store::<Int>(Memory::handle_at::<Int>(clock, base + 8), now + interval);
     Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 0);
   }
   should

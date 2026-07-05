@@ -284,6 +284,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // `defer` (the tick-lifecycle law), the CPU parked between ticks —
     // exit 4, freestanding, wall-clock ≥ 4×30 ms around the container exec.
     "clock_tick",
+    // `clock_coalesce_run::a_stalled_tick_fires_once_and_re_anchors_through_the_cklang_clock`
+    // — the `MA3c-0` gate (the locked multi-period catch-up decision): a
+    // 70 ms stall past a 20 ms tick yields exactly ONE fire; a SECOND
+    // immediate `check_due` pass fires NOTHING (the superseded `+= interval`
+    // semantics would fire again) and `next_due` is strictly in the future
+    // (re-anchored to now + interval — coalesce, never a burst); exit 42,
+    // freestanding, wall-clock ≥ the 70 ms stall around the container exec.
+    "clock_coalesce",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

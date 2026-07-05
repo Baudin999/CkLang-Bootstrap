@@ -275,6 +275,25 @@ runs:
   16 448 B, wall-clock ≥ 120 ms around the container exec — parked, not
   spun) via `clock_tick_run.rs`. The scheduler itself is MA3c's (owner's
   sequencing: the clock BEFORE the scheduler).
+  **MA3c-0 (2026-07-05): multi-period catch-up — coalesce + re-anchor**
+  (owner, LOCKED — decisions-scheduler-model.md §"Multi-period catch-up").
+  A caller stalled past more than one interval gets ONE fire and
+  `Clock::check_due` RE-ANCHORS the entry: `next_due = now + interval`,
+  using check_due's `now` PARAMETER, never a fresh clock read (determinism
+  within the pass) — superseding MA3b's bootstrap `next_due += interval`
+  (which drained missed periods one-per-pass as late back-to-back ticks).
+  Missed periods are SKIPPED, never a burst: a post-stall burst is exactly
+  the load shape that fills a mailbox at the worst moment (full = raise),
+  and a consumer that needs elapsed time reads `Time::now()`, never counts
+  ticks. At-most-once-per-pass and REGISTRATION-order tie-breaks unchanged;
+  one store operand in `Clock.ck::fire_entry`, no new leaf (`floor_isa.rs`
+  stays pinned at 22). Gate: `tests/corpus/clock_coalesce` — a 20 ms tick
+  stalled 70 ms (three intervals missed), then the exact-value proof chain:
+  ONE pass → exactly ONE enqueue + the payload dequeued, a SECOND immediate
+  pass → NOTHING (the discriminator the superseded semantics fails — its
+  entry would still be due), `next_due` strictly in the future → exit 42
+  freestanding (16 368 B), wall-clock ≥ the stall around the timed
+  container re-exec, via `clock_coalesce_run.rs`, `RUNTIME_TESTED`.
 - **`let <ident> = <expr>;` bindings (slice R2a):** the initializer's word(s) are
   emitted and inserted into the body's local-slot map, so later statements and the
   block tail read the local back **exactly like a parameter** (the `Ref`-to-local
