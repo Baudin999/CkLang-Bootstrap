@@ -317,6 +317,14 @@ These were open; the boot model above and existing precedents close them.
 - **Design.** `Bootstrap.ck` is not yet written; the driver still hand-synthesizes
   the actor entry as Floor IR, and `Supervisor.ck` is still in its protocol
   (non-actor) form. Both are the drift this doc corrects.
+- **`<Actor>::spawn()` front end landed (2026-07-07).** The parser recognizes
+  `<TypePath>::spawn(args)` by the reserved `Spawn` token after `::` (a new
+  `SpawnExpr` node), and it resolves + typechecks to `Actor<T>` for a declared
+  `actor` — WITHOUT making `spawn` contextual (`spawn` stays a hard keyword; the
+  earlier "make it contextual" question is CLOSED, it did not need to be).
+  **Lowering is deferred** — a `spawn` reaching the pass is the honest
+  `SpawnUnsupported` error. The uniform actor-instantiation lowering (`<Actor>::spawn()`
+  runs, with the root `Supervisor` as one instance) is the next design/build phase.
 - **Supersedes plan.md §4.** The earlier "bare `fn main` gets a COMPILER-INJECTED
   `ProgramExecuted` span" entry (commit `22e9fad`) was a **plan-level decision,
   never implemented in Rust** — there is no reverted code, only a stale decision.

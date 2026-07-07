@@ -277,6 +277,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // compile-time stop (`LowerError::SendUnsupported` — MA3 owns the
     // transport). When MA3 lands, this flips into the real enqueue gate.
     "send_pending",
+    // `spawn_pending_run::spawn_pending_app_reports_the_honest_spawn_lowering_error`
+    // — the `<Actor>::spawn()` front-end gate: the app's `Widget::spawn()`
+    // PARSES + RESOLVES + TYPE-CHECKS to `Actor<Widget>`, and its one
+    // observable behavior TODAY is the honest compile-time stop
+    // (`LowerError::SpawnUnsupported` — the spawn kernel is the next slice).
+    // When that lands, this flips into the real actor-birth gate.
+    "spawn_pending",
     // `clock_tick_run::fn_main_accumulates_four_parked_ticks_through_the_cklang_clock`
     // — the `MA3b` gate (the tick stone): a registered 30 ms tick delivers
     // four ordinary messages through the `Mailbox.ck` ring (`Clock.ck`'s

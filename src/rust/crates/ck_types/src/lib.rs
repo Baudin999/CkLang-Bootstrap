@@ -32,6 +32,7 @@ mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};
 
 mod actor_send;
+mod actor_spawn;
 mod actor_state;
 pub use actor_state::actor_state_seeds;
 mod check;
@@ -61,6 +62,7 @@ mod receive_body;
 pub use receive_body::check_receive_body;
 mod receive_set;
 mod render;
+mod spawn_sig;
 pub use render::{TyDisplay, display};
 mod trait_methods;
 mod turbofish;
@@ -78,6 +80,7 @@ pub use receive_set::{
     ReceiveEntry, ReceiveSetTable, build_receive_sets, check_receive_slot_uniqueness,
     receive_message_ty,
 };
+pub use spawn_sig::{SpawnSig, SpawnSigTable, build_spawn_sigs};
 pub use trait_methods::{TraitMethodSig, TraitMethodTable, build_trait_methods};
 
 mod driver;

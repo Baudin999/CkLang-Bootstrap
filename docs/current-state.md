@@ -229,11 +229,29 @@ runs:
   fire-and-forget replies type, opaque sends deliberately unchecked). Sends
   still do NOT lower: `LowerError::SendUnsupported` is the honest spanned
   stop (`tests/corpus/send_pending` + `send_pending_run.rs` pin it live on
-  `ckc run`) until MA3's `Mailbox.ck`/`Scheduler.ck`. Declared gaps: actor
-  CREATION (`Type::spawn()` does not parse — `spawn` is a keyword the
-  parser rejects after `::`; MA4), `stop()`/`self` unbound (E0301 stays in
+  `ckc run`) until MA3's `Mailbox.ck`/`Scheduler.ck`. Declared gaps:
+  `stop()`/`self` unbound (E0301 stays in
   counter/todo trap.md), actor state/mock field reads off an actor
   reference fail-soft to `Unknown` (mock typing's slice).
+  **`<Actor>::spawn()` FRONT END (2026-07-07): the actor spawn expression
+  PARSES + RESOLVES + TYPECHECKS → `Actor<T>`** (the producer of a
+  `Ty::Actor`, the `.send` consumer's exact mirror). `spawn` stays a
+  RESERVED hard keyword: the parser recognizes `<TypePath>::spawn(args)` by
+  the `Spawn` token after `::` and wraps the target `PathExpr` + `ArgList`
+  in a new `SpawnExpr` CST → HIR `ExprKind::Spawn { args }` (token-kind
+  driven — `fn spawn`/`let spawn`/`x.spawn`/bare `spawn(...)` stay parse
+  errors). The type stage manifest-reads the target path off the CST, lifts
+  a declared-actor head to `Ty::Actor(Declared)` (the exact `lift.rs` lift
+  a `w: World` annotation takes) and checks the args against the target's
+  `spawn` slot from the driver-built `ck_types::build_spawn_sigs` table —
+  arity **E0701**, per-arg type **E0702** (the shared call-arg machinery),
+  a non-actor / unknown target **E0738** (`docs/errors/E0738.md` +
+  `spawn_target_not_actor.cktest`). Spawn does NOT lower yet:
+  `LowerError::SpawnUnsupported` is the honest spanned stop
+  (`tests/corpus/spawn_pending` + `spawn_pending_run.rs` pin it live) until
+  the spawn-kernel slice. Goldens: `spawn_well_typed` (→ `Actor<Widget>`
+  proven via the return boundary), the E0738 / E0701 / E0702 fixtures, and
+  four `spawn_reserved_*` protection fixtures. No new floor ISA leaf.
   **MA3a (2026-07-03): `Mailbox.ck` — the bounded FIFO ring in pure
   CkLang** (plan row 14c's first checkpoint). `Mailbox::install(capacity,
   slot_width)` pre-allocates ONE region — five header words

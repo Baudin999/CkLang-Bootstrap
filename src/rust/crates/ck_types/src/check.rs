@@ -162,6 +162,7 @@ pub fn check_fn_body(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &crate::SpawnSigTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -180,6 +181,7 @@ pub fn check_fn_body(
         field_types,
         payload_types,
         receive_sets,
+        spawn_sigs,
         scope,
         &signature.type_params,
         &signature.predicates,
@@ -250,6 +252,7 @@ pub fn check_slot_body(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &crate::SpawnSigTable,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut ck_hir::Interner,
@@ -266,6 +269,7 @@ pub fn check_slot_body(
         field_types,
         payload_types,
         receive_sets,
+        spawn_sigs,
         scope,
         &[],
         &[],
@@ -311,6 +315,9 @@ pub(crate) struct Walker<'a> {
     /// method-call walk reads it via [`crate::actor_send`] to check a
     /// message's type against the target actor's declared `receive<T>` set.
     pub(crate) receive_sets: &'a ReceiveSetTable,
+    /// The project-global `spawn`-slot parameter table — the arg-check
+    /// substrate for `<Actor>::spawn(args)`. Read by [`crate::actor_spawn`].
+    pub(crate) spawn_sigs: &'a crate::SpawnSigTable,
     /// The enclosing module's scope — used to lift turbofish type arguments
     /// (which name types declared at the module level).
     pub(crate) scope: &'a ck_hir::ModuleScope,
@@ -359,6 +366,7 @@ impl<'a> Walker<'a> {
         field_types: &'a FieldTypeTable,
         payload_types: &'a PayloadTypeTable,
         receive_sets: &'a ReceiveSetTable,
+        spawn_sigs: &'a crate::SpawnSigTable,
         scope: &'a ck_hir::ModuleScope,
         caller_generics: &'a [GenericParam],
         caller_predicates: &'a [Predicate],
@@ -379,6 +387,7 @@ impl<'a> Walker<'a> {
             field_types,
             payload_types,
             receive_sets,
+            spawn_sigs,
             scope,
             caller_generics,
             caller_predicates,
@@ -540,6 +549,16 @@ impl Walker<'_> {
             } => crate::loops::synth_for(self, pattern, *iterable, *body),
             &ExprKind::Range { start, end, .. } => {
                 crate::loops::synth_range_value(self, start, end, expr.span)
+            }
+            // `<Actor>::spawn(args)` — the producer of a `Ty::Actor`. The
+            // target actor path is manifest-read off the CST, lifted to
+            // `Actor<T>`, and the args checked against its `spawn` slot; the
+            // arm lives in `actor_spawn` (the `.send` consumer's mirror),
+            // keeping this file under the R3 cap. `args` is cloned so the
+            // `self.body` borrow releases before the walk takes `&mut self`.
+            ExprKind::Spawn { args } => {
+                let args = args.clone();
+                crate::actor_spawn::synth_actor_spawn(self, expr.span, &args)
             }
             ExprKind::Unsupported => Ty::Unknown,
         }

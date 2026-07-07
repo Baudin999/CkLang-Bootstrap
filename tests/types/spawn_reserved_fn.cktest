@@ -1,0 +1,25 @@
+# page: /src/SpawnReservedFn.ck
+
+mod SpawnReservedFn
+
+fn spawn() -> Unit {}
+
+# trap
+
+E0029: 3, 4
+E0030: 3, 4
+E0013: 3, 4
+
+# expected: diagnostics
+
+error[E0029]: expected function name (identifier) after `fn`
+error[E0030]: expected `(` to open parameter list
+error[E0013]: unexpected token at top level (expected a declaration keyword)
+ --> /src/SpawnReservedFn.ck:3:4
+  |
+1 | mod SpawnReservedFn
+2 |
+3 | fn spawn() -> Unit {}
+  |    ^ E0029
+  |    ^ E0030
+  |    ^ E0013

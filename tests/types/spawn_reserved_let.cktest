@@ -1,0 +1,36 @@
+# page: /src/SpawnReservedLet.ck
+
+mod SpawnReservedLet
+
+fn f() -> Int {
+  let spawn = 1;
+  spawn
+}
+
+# trap
+
+E0053: 4, 7
+E0054: 4, 7
+E0048: 4, 7
+E0055: 4, 7
+E0048: 4, 7
+
+# expected: diagnostics
+
+error[E0053]: expected pattern after `let`
+error[E0054]: expected `=` in let binding
+error[E0048]: expected expression
+error[E0055]: expected `;` to terminate statement
+error[E0048]: expected expression
+ --> /src/SpawnReservedLet.ck:4:7
+  |
+2 |
+3 | fn f() -> Int {
+4 |   let spawn = 1;
+  |       ^ E0053
+  |       ^ E0054
+  |       ^ E0048
+  |       ^ E0055
+  |       ^ E0048
+5 |   spawn
+6 | }

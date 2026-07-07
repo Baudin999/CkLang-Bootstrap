@@ -72,3 +72,29 @@ pub fn e0737(
         ),
     )
 }
+
+/// **E0738** — a `<Actor>::spawn(args)` whose target is not a declared `actor`
+/// (the `<Actor>::spawn()` front end). Only a declared `actor` can be brought
+/// to life by `spawn` — "the source-level call site is `<Actor>::spawn(args)`"
+/// ([actors.md · spawn](../../../../docs/actors.md#spawn)); a `record` / `data`
+/// / primitive / unknown target has no `spawn` slot to run. Primary span on the
+/// target path; the optional secondary anchors the target's declaration (when
+/// it names a declared-but-non-actor type — absent for an unknown name).
+#[must_use]
+pub fn e0738(target_name: &str, primary: Span, decl: Option<Span>) -> Diagnostic {
+    let diag = Diagnostic::error(
+        "E0738",
+        format!(
+            "`{target_name}` is not an actor — `<Actor>::spawn()` requires a \
+             declared `actor` target"
+        ),
+        primary,
+    );
+    match decl {
+        Some(span) => diag.with_label(
+            span,
+            format!("`{target_name}` is declared here, but it is not an `actor`"),
+        ),
+        None => diag,
+    }
+}

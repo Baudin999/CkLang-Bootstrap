@@ -262,6 +262,8 @@ impl Lowering<'_> {
             // target stores at the field's offset; anything else is the
             // honest [`LowerError::WithMutTarget`].
             hir::ExprKind::WithMut { target, value } => self.lower_with_mut(hid, *target, *value),
+            // `<Actor>::spawn(args)` type-checks but has NO lowering yet.
+            hir::ExprKind::Spawn { .. } => Err(LowerError::SpawnUnsupported(span)),
             _ => {
                 let id = self.builder.alloc(ExprKind::Unsupported, span);
                 self.record_type(id, hid);

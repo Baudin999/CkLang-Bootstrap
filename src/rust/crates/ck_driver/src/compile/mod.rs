@@ -34,9 +34,9 @@ use crate::dispatch::build_op_dispatch;
 use crate::user_fns::LoweredUserFn;
 use ck_types::{
     FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable, ReceiveSetTable,
-    SignatureTable, TraitMethodTable, build_coherence_table, build_field_types,
-    build_payload_types, build_receive_sets, build_trait_methods, check_field_rules, check_fn_body,
-    lift_signatures,
+    SignatureTable, SpawnSigTable, TraitMethodTable, build_coherence_table, build_field_types,
+    build_payload_types, build_receive_sets, build_spawn_sigs, build_trait_methods,
+    check_field_rules, check_fn_body, lift_signatures,
 };
 
 mod arena;
@@ -131,6 +131,9 @@ pub(crate) struct Tables {
     /// `MA2c`: each actor's declared `receive<T>` message types — the `.send`
     /// check's substrate (E0736) and the receive-body binder's type source.
     pub(crate) receive_sets: ReceiveSetTable,
+    /// Each actor's `spawn`-slot parameter types — the `<Actor>::spawn(args)`
+    /// arg-check substrate (E0701 / E0702 / E0738).
+    pub(crate) spawn_sigs: SpawnSigTable,
 }
 
 /// Compile the `main` function of `path` to a Cranelift object's bytes.
@@ -511,6 +514,7 @@ fn build_tables(
     ));
     let payload_types = build_payload_types(std::iter::once(page()), &linked.modules, interner);
     let receive_sets = build_receive_sets(std::iter::once(page()), &linked.modules, interner);
+    let spawn_sigs = build_spawn_sigs(std::iter::once(page()), &linked.modules, interner);
     Tables {
         signatures,
         coherence,
@@ -518,6 +522,7 @@ fn build_tables(
         field_types,
         payload_types,
         receive_sets,
+        spawn_sigs,
     }
 }
 
@@ -602,6 +607,7 @@ fn emit_main(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
+        &tables.spawn_sigs,
         src,
         scope,
         interner,

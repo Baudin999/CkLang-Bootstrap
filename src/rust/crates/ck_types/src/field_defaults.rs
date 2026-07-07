@@ -29,6 +29,7 @@ use crate::lift::lift_type_ref;
 use crate::payload::PayloadTypeTable;
 use crate::receive_set::ReceiveSetTable;
 use crate::signature::SignatureTable;
+use crate::spawn_sig::SpawnSigTable;
 use crate::trait_methods::TraitMethodTable;
 use crate::{ModuleTypecheck, Ty, assignable};
 
@@ -49,6 +50,7 @@ pub fn check_field_defaults(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -65,6 +67,7 @@ pub fn check_field_defaults(
                 field_types,
                 payload_types,
                 receive_sets,
+                spawn_sigs,
                 interner,
                 out,
             ),
@@ -79,6 +82,7 @@ pub fn check_field_defaults(
                 field_types,
                 payload_types,
                 receive_sets,
+                spawn_sigs,
                 interner,
                 out,
             ),
@@ -101,6 +105,7 @@ fn check_record_defaults(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -143,6 +148,7 @@ fn check_record_defaults(
             field_types,
             payload_types,
             receive_sets,
+            spawn_sigs,
             interner,
             out,
         );
@@ -166,6 +172,7 @@ fn check_state_defaults(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -191,6 +198,7 @@ fn check_state_defaults(
             field_types,
             payload_types,
             receive_sets,
+            spawn_sigs,
             interner,
             out,
         );
@@ -214,6 +222,7 @@ fn type_one_default(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
     interner: &mut ck_hir::Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -240,6 +249,7 @@ fn type_one_default(
         field_types,
         payload_types,
         receive_sets,
+        spawn_sigs,
         scope,
         &[],
         &[],

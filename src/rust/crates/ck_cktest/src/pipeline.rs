@@ -19,7 +19,8 @@ use ck_span::FileId;
 use ck_syntax::{SyntaxNode, render_cst};
 use ck_types::{
     ParsedModule, build_coherence_table, build_field_types, build_payload_types,
-    build_receive_sets, build_trait_methods, check_field_rules, lift_signatures, type_check_module,
+    build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules, lift_signatures,
+    type_check_module,
 };
 
 use crate::CkTest;
@@ -172,6 +173,7 @@ fn typecheck_pages(
     let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
     let payload_types = build_payload_cache(test, parsed, linked, interner);
     let receive_sets = build_receive_cache(test, parsed, linked, interner);
+    let spawn_sigs = build_spawn_cache(test, parsed, linked, interner);
     for (idx, resolved, module) in resolved_per_page {
         let Some(scope) = linked.modules.scope(*module) else {
             continue;
@@ -192,6 +194,7 @@ fn typecheck_pages(
             &field_types,
             &payload_types,
             &receive_sets,
+            &spawn_sigs,
             interner,
         );
         diags.extend_from_slice(&typecheck.diagnostics);
@@ -277,6 +280,24 @@ fn build_receive_cache(
         module: linked.file_modules[*idx],
     });
     build_receive_sets(pages, &linked.modules, interner)
+}
+
+/// Build the project-global spawn-signature table — each actor's `spawn`-slot
+/// parameter types, the `<Actor>::spawn(args)` arg-check substrate (E0701 /
+/// E0702 / E0738). A pure cache build like [`build_receive_cache`]: no
+/// diagnostics of its own.
+fn build_spawn_cache(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    linked: &ck_resolve::LinkedProject,
+    interner: &mut Interner,
+) -> ck_types::SpawnSigTable {
+    let pages = parsed.iter().map(|(idx, tree)| ParsedModule {
+        tree,
+        src: &test.pages[*idx].source,
+        module: linked.file_modules[*idx],
+    });
+    build_spawn_sigs(pages, &linked.modules, interner)
 }
 
 /// A `.ckh` page is a module's public header; every other page (`.ck`) is its

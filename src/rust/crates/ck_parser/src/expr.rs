@@ -250,7 +250,7 @@ impl Parser {
                 }
                 self.builder.finish_node();
             }
-            SyntaxKind::Ident => self.parse_path_expr(),
+            SyntaxKind::Ident => self.parse_path_or_spawn(),
             SyntaxKind::LParen => {
                 // Disambiguate lambda (`( params? ) =>`) from a
                 // parenthesized expression with a non-consuming paren-
@@ -328,6 +328,14 @@ impl Parser {
             if self.nth(1) == SyntaxKind::LAngle {
                 break;
             }
+            // `:: spawn` is the actor spawn expression, not a path segment
+            // (`spawn` is a reserved keyword, never an `Ident`). Stop here and
+            // leave the `:: spawn` for `parse_spawn_tail` (dispatched by the
+            // `parse_primary` caller) to wrap the parsed target in a
+            // `SpawnExpr`.
+            if self.nth(1) == SyntaxKind::Spawn {
+                break;
+            }
             self.bump(); // consume `::`
             if !self.expect(SyntaxKind::Ident, "E0052", "expected identifier after `::`") {
                 break;
@@ -335,6 +343,41 @@ impl Parser {
             if self.at_turbofish_start() {
                 self.parse_turbofish();
             }
+        }
+        self.builder.finish_node();
+    }
+
+    /// Parse an `Ident`-headed primary: a value-position path, or — when a
+    /// `:: spawn` follows the path — the actor spawn expression
+    /// `<TypePath>::spawn(args)`. The path parser stops before a `:: spawn` (it
+    /// cannot consume the reserved `spawn` keyword as a path segment); this
+    /// wrapper then folds the parsed target path + arg list into a `SpawnExpr`.
+    /// Any other path stays a bare `PathExpr`. `spawn` stays reserved: this is
+    /// the only value-position site it is legal (beside the actor `spawn` SLOT).
+    fn parse_path_or_spawn(&mut self) {
+        let cp = self.builder.checkpoint();
+        self.parse_path_expr();
+        if self.at(SyntaxKind::Colon2) && self.nth(1) == SyntaxKind::Spawn {
+            self.parse_spawn_tail(cp);
+        }
+    }
+
+    /// Wrap an already-parsed target path (at checkpoint `cp`) and the
+    /// trailing `:: spawn (args)` in a [`SyntaxKind::SpawnExpr`] — the actor
+    /// spawn expression `<TypePath>::spawn(args)`. The caller
+    /// ([`Self::parse_primary`]) has verified the cursor sits on `:: spawn`
+    /// after the target path. The `Spawn` token kind is the signal — `spawn`
+    /// stays a reserved keyword with no contextual re-interpretation. A
+    /// missing `(` after `spawn` is **E0126** (the arg list is mandatory: a
+    /// spawn is always a call).
+    fn parse_spawn_tail(&mut self, cp: Checkpoint) {
+        self.builder.start_node_at(cp, SyntaxKind::SpawnExpr);
+        self.bump(); // consume `::`
+        self.bump(); // consume the `spawn` keyword
+        if self.at(SyntaxKind::LParen) {
+            self.parse_arg_list();
+        } else {
+            self.emit_error_at_cursor("E0126", "expected `(` after `spawn`");
         }
         self.builder.finish_node();
     }

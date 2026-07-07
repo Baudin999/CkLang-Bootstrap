@@ -14,10 +14,10 @@
 // types today: `make()` below declares `-> Sink` (the manifest annotation the
 // MA2c lift reads as the actor reference) and its body raises — `Nothing`
 // flows into any declared surface. Actor CREATION (`Sink::spawn()` returning
-// `Actor<Sink>`) does not parse yet (`spawn` is a keyword the parser rejects
-// after `::`); it lands with MA4's multi-actor slice. When it does, `make` is
-// replaced by the real spawn and this app graduates into an actual two-actor
-// exchange.
+// `Actor<Sink>`) now PARSES and TYPE-CHECKS (the `<Actor>::spawn()` front-end
+// slice), but does not LOWER yet — see the sibling `spawn_pending` app that
+// pins that. When the spawn lowering lands, `make` is replaced by the real
+// `Sink::spawn()` and this app graduates into an actual two-actor exchange.
 
 mod Main
 

@@ -1,0 +1,17 @@
+# page: /src/SpawnWellTyped.ck
+
+mod SpawnWellTyped
+
+actor Widget {
+  spawn() -> Unit {}
+
+  test {}
+}
+
+fn make() -> Widget {
+  Widget::spawn()
+}
+
+# expected: diagnostics
+
+(none)

@@ -493,6 +493,10 @@ pub enum SyntaxKind {
     /// span to point at, mirroring [`ParamList`] on the declaration
     /// side. Slice 10.
     ArgList,
+    /// `TypePath :: spawn ArgList` — the `<Actor>::spawn(args)` actor spawn
+    /// expression; `spawn` stays reserved, recognized by the `Spawn` token after
+    /// `::`. Front-end only ([actors.md#spawn](../../../../docs/actors.md#spawn)).
+    SpawnExpr,
     /// `Receiver . Ident` — field / method access in value position
     /// per the four-symbol rule (`.` is value access; `::` is path).
     /// The right-hand side is restricted to a single Ident; chained

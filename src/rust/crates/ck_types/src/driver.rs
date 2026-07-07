@@ -25,6 +25,7 @@ use crate::payload::PayloadTypeTable;
 use crate::receive_body::check_receive_body;
 use crate::receive_set::{ReceiveSetTable, check_receive_slot_uniqueness, receive_message_ty};
 use crate::signature::SignatureTable;
+use crate::spawn_sig::SpawnSigTable;
 use crate::trait_methods::TraitMethodTable;
 
 /// One module's TY2 output: the per-`FnId` `TypeckResults` (in source order)
@@ -54,6 +55,7 @@ pub fn type_check_module(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
 ) -> ModuleTypecheck {
     let mut out = ModuleTypecheck::default();
@@ -68,6 +70,7 @@ pub fn type_check_module(
         field_types,
         payload_types,
         receive_sets,
+        spawn_sigs,
         interner,
         &mut out,
     );
@@ -91,6 +94,7 @@ pub fn type_check_module(
         field_types,
         payload_types,
         receive_sets,
+        spawn_sigs,
         interner,
         &mut out,
     );
@@ -122,6 +126,7 @@ fn check_fn_bodies(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -152,6 +157,7 @@ fn check_fn_bodies(
                     field_types,
                     payload_types,
                     receive_sets,
+                    spawn_sigs,
                     interner,
                     out,
                 );
@@ -181,6 +187,7 @@ fn check_fn_bodies(
                 field_types,
                 payload_types,
                 receive_sets,
+                spawn_sigs,
                 interner,
                 out,
             );
@@ -204,6 +211,7 @@ fn check_one_fn(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -246,6 +254,7 @@ fn check_one_fn(
         field_types,
         payload_types,
         receive_sets,
+        spawn_sigs,
         src,
         scope,
         interner,
@@ -272,6 +281,7 @@ fn check_receive_slots(
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
@@ -300,6 +310,7 @@ fn check_receive_slots(
             field_types,
             payload_types,
             receive_sets,
+            spawn_sigs,
             src,
             scope,
             interner,

@@ -52,8 +52,9 @@ use ck_resolve::{
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     ParsedModule, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
-    build_receive_sets, build_trait_methods, check_field_rules, check_fn_body, check_receive_body,
-    check_receive_slot_uniqueness, check_slot_body, lift_signatures, receive_message_ty,
+    build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules, check_fn_body,
+    check_receive_body, check_receive_slot_uniqueness, check_slot_body, lift_signatures,
+    receive_message_ty,
 };
 
 use super::{CompileError, Tables};
@@ -171,6 +172,7 @@ fn build_closure_tables(
     ));
     let payload_types = build_payload_types(page_iter(), project, interner);
     let receive_sets = build_receive_sets(page_iter(), project, interner);
+    let spawn_sigs = build_spawn_sigs(page_iter(), project, interner);
     Tables {
         signatures,
         coherence,
@@ -178,6 +180,7 @@ fn build_closure_tables(
         field_types,
         payload_types,
         receive_sets,
+        spawn_sigs,
     }
 }
 
@@ -267,6 +270,7 @@ fn check_spawn_slot_bodies(
             &tables.field_types,
             &tables.payload_types,
             &tables.receive_sets,
+            &tables.spawn_sigs,
             src,
             scope,
             interner,
@@ -315,6 +319,7 @@ fn check_receive_slot_bodies(
             &tables.field_types,
             &tables.payload_types,
             &tables.receive_sets,
+            &tables.spawn_sigs,
             src,
             scope,
             interner,
@@ -360,6 +365,7 @@ pub(crate) fn fn_body_types(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
+        &tables.spawn_sigs,
         src,
         scope,
         interner,
@@ -395,6 +401,7 @@ pub(crate) fn slot_body_types(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
+        &tables.spawn_sigs,
         src,
         scope,
         interner,
@@ -436,6 +443,7 @@ pub(crate) fn receive_body_types(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
+        &tables.spawn_sigs,
         src,
         scope,
         interner,
@@ -501,6 +509,7 @@ fn check_one_body(
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
+        &tables.spawn_sigs,
         src,
         scope,
         interner,

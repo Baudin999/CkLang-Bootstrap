@@ -28,8 +28,8 @@ use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, LocalId, ModuleScope, Symbol};
 use ck_span::Span;
 use ck_syntax::{
-    DeclHead, EffectDecl, Expr, ModuleHeader, NameToken, Pat, PathExpr, RecordExpr, SyntaxNode,
-    classify_expr, classify_pat,
+    DeclHead, EffectDecl, Expr, ModuleHeader, NameToken, Pat, PathExpr, RecordExpr, SpawnExpr,
+    SyntaxNode, classify_expr, classify_pat,
 };
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -435,6 +435,15 @@ impl<'a> BodyResolver<'a> {
             Expr::Other(other) => {
                 if let Some(rec) = RecordExpr::from_node(other) {
                     self.resolve_record(rec);
+                } else if let Some(spawn) = SpawnExpr::from_node(other) {
+                    // A spawn expression's target is an actor-TYPE path, not a
+                    // value — resolving it as a reference would misclassify the
+                    // actor name and cascade with the type stage's E0738. Only
+                    // the argument expressions are value-position; the target is
+                    // manifest-read by the type stage (lifted to `Actor<T>`).
+                    for arg in spawn.args() {
+                        self.resolve_expr(arg);
+                    }
                 } else {
                     for child in child_nodes(other) {
                         self.resolve_expr(child);

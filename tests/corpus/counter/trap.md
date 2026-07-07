@@ -15,15 +15,20 @@ surface the parser doesn't cover yet:
   arms cascade into `E0062` ("expected `}` to close match body"), `E0063`
   ("expected `->` in match arm") and `E0048` ("expected expression") at lines 58
   and 80;
-- a `CounterMsg::Inc` variant path used as an expression trips `E0052`
-  ("expected identifier after `::`") / `E0055` / `E0048` at lines 113 and 167.
+- `Counter::spawn()` now PARSES + TYPE-CHECKS to `Actor<Counter>` (the
+  `<Actor>::spawn()` front end, 2026-07-07), so the old `E0052`/`E0055`/`E0048`
+  spawn-parse cascade at lines 113/167 is RETIRED. Parsing now runs on into the
+  `test fn`'s `Assert::any((e: MetaEvent) => e is MessageSent { … }, …)` calls,
+  which the parser does not yet cover — the record-pattern-in-type-test and the
+  multi-line lambda arg trip `E0078` / `E0050` / `E0036` at lines 173/178/183,
+  leaving their `meta` / `Assert` heads dangling (`E0301` at 171/176/181).
 
-Everything those broken parses leave dangling — `count`, `Counter`,
-`CounterMsg`, `Log`, `Show`, `MetaStream` — then resolves to nothing (`E0301`).
-Closure resolution has landed (so closure-reachable names resolve), and the
-ambient `sender` binds inside `receive` bodies since MA2c (its E0301 retired);
-`stop()` is still unbound (its slice has not landed), so line 61/122 stay. The
-rest ratchets away as the actor-messaging parser lands.
+Everything those broken parses leave dangling — `count`, `CounterMsg`, `Log`,
+`Show`, `MetaStream` — then resolves to nothing (`E0301`). Closure resolution
+has landed (so closure-reachable names resolve), and the ambient `sender` binds
+inside `receive` bodies since MA2c (its E0301 retired); `stop()` is still
+unbound (its slice has not landed), so line 61/122 stay. The rest ratchets away
+as the actor-messaging parser lands.
 
 ### Main.ck
 
@@ -34,15 +39,14 @@ E0048: 58, 43
 E0062: 80, 37
 E0063: 80, 45
 E0048: 80, 45
-E0052: 113, 22
-E0055: 113, 22
-E0048: 113, 22
-E0052: 167, 20
-E0055: 167, 20
-E0048: 167, 20
+E0078: 173, 67
+E0078: 178, 71
+E0050: 183, 43
+E0036: 183, 43
 E0301: 61, 9
-E0301: 113, 13
 E0301: 121, 28
 E0301: 122, 5
-E0301: 167, 11
+E0301: 171, 11
+E0301: 176, 11
+E0301: 181, 11
 ```

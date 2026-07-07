@@ -1,0 +1,22 @@
+# page: /src/SpawnReservedBare.ck
+
+mod SpawnReservedBare
+
+fn f() -> Unit {
+  spawn()
+}
+
+# trap
+
+E0048: 4, 3
+
+# expected: diagnostics
+
+error[E0048]: expected expression
+ --> /src/SpawnReservedBare.ck:4:3
+  |
+2 |
+3 | fn f() -> Unit {
+4 |   spawn()
+  |   ^ E0048
+5 | }

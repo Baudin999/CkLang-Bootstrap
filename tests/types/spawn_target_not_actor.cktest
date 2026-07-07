@@ -1,0 +1,31 @@
+# page: /src/SpawnNotActor.ck
+
+mod SpawnNotActor
+
+record Widget { size: Int }
+
+fn make() -> Int {
+  Widget::spawn();
+  0
+}
+
+# trap
+
+E0738: 6, 3
+
+# expected: diagnostics
+
+error[E0738]: `Widget` is not an actor — `<Actor>::spawn()` requires a declared `actor` target
+  note: `Widget` is declared here, but it is not an `actor`
+ --> /src/SpawnNotActor.ck:6:3
+  |
+1 | mod SpawnNotActor
+2 |
+3 | record Widget { size: Int }
+  |        ^^^^^^ note
+4 |
+5 | fn make() -> Int {
+6 |   Widget::spawn();
+  |   ^^^^^^ E0738
+7 |   0
+8 | }
