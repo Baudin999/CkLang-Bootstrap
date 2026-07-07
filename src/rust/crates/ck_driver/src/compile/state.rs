@@ -3,7 +3,7 @@
 //! block becomes REAL persistent storage at the BASE of the actor's arena
 //! bump space, so `MA3c-2b`'s kernel + Scheduler actor can compose (the
 //! Scheduler's `spawn` stores a tick handle into state; its `receive<Tick>`
-//! reads it — `decisions-scheduler-model.md` · "The scheduler is an actor").
+//! reads it — `docs/decisions/decisions-scheduler-model.md` · "The scheduler is an actor").
 //!
 //! **The layout law** (the per-dispatch watermark law's substrate): one word
 //! per field at bytes `16, 24, …` of the actor's arena region — right after

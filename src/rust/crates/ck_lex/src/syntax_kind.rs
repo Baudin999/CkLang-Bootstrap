@@ -731,7 +731,7 @@ pub enum SyntaxKind {
     WhileStmt,
     /// `trap ( Pattern ) Block` — installs a typed raise handler for
     /// the remainder of the enclosing lexical scope (`catch` renamed
-    /// `trap`, decisions-error-and-type-model.md §0, 2026-07-02).
+    /// `trap`, docs/decisions/decisions-error-and-type-model.md §0, 2026-07-02).
     /// The binder slot reuses the slice-13 pattern grammar — the
     /// canonical shape is a [`TypeAssertPattern`] (`e: Err<T>`), but the
     /// parser accepts any pattern and lets the resolver/type-checker

@@ -1,4 +1,4 @@
-//! The **R2d** gate, bare-variant arms (`stdlib.md` §9.5): the **branch
+//! The **R2d** gate, bare-variant arms (`docs/stdlib.md` §9.5): the **branch
 //! primitive**, variant-tag dispatch. A `-> Int` `fn main` calls a user fn whose
 //! tail `match` dispatches an `Int`-shaped variant scrutinee (a bare `Color` is
 //! its P2.3 tag word) on bare-variant head arms — freestanding (no libc, no Rust

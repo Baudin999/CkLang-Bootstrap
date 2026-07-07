@@ -1,3 +1,12 @@
+// ⚠ NOT CORRECT (architecture): this is the single-actor RUN PROTOCOL form.
+// The vision is that the Supervisor is an ACTOR — the root actor, with its own
+// arena + mailbox + a receive loop over child lifecycle events — spawned as
+// `Supervisor::spawn()` and driven by `supervisor.run(Main)` from `Bootstrap.ck`
+// SOURCE, not a flat `fn run(behavior: Int)` reached from a driver-synthesized
+// entry. See docs/bootstrap.md §§2–3. STILL NEEDS TO BE BUILT.
+// (Also stale below: the `ck_rt_run_actor` / "in Rust today" phrasing — `ck_rt`
+// was deleted at FS8; there is zero Rust at runtime, everything here is CkLang.)
+//
 // Supervisor — impl: the single-actor run protocol (FS7a + FS7b), what
 // `ck_rt_run_actor` does in Rust today: spawn (install + adopt the actor's
 // arena) → run the compiled behavior → despawn (evict the cell, release the

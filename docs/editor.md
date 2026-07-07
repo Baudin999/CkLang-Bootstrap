@@ -244,7 +244,7 @@ These are stated in passing in [meta-substrate.md](meta-substrate.md) and [effec
 
 ## Re-opened decisions
 
-The editor's commitment changes the weight of two previously open items in [todo.md](../todo.md):
+The editor's commitment changes the weight of two previously open items in [open questions](open-questions.md):
 
 - **Item 1 (long-lived vs short-lived actors).** The editor visualizes the actor tree; the three kinds need to be distinguishable. The slot-driven implicit version still works for the compiler, but explicit `actor` vs `task` keywords improve editor visualization and AI-comprehension of declarations at a glance. Worth re-deciding under the editor lens.
 - **Item 8 (HTTP route templating).** The editor lists endpoints and lets you call them; knowing routes at compile time (= language-level templating) lets the editor render forms without runtime introspection. The same argument applies to the parallel HTML renderer: language-level routes mean the HTML side gets path-binding for free. Language-level wins under the editor lens.

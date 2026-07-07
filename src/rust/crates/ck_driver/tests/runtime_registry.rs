@@ -110,30 +110,30 @@ const RUNTIME_TESTED: &[&str] = &[
     // compile into one object and each reads back its OWN captured line at index 0.
     "greeter_two_tests",
     // `freestanding_main_run::empty_fn_main_links_freestanding_and_exits_zero` —
-    // the FS1 gate (`stdlib.md` §7/§8): the pinned bare `fn main() -> Unit {}`
+    // the FS1 gate (`docs/stdlib.md` §7/§8): the pinned bare `fn main() -> Unit {}`
     // links to a freestanding static ELF (empty NEEDED, no undefined symbols, no
     // libc/`ck_rt` symbols, low KB) that exits 0 in the Alpine container.
     "freestanding_main",
     // `freestanding_write_run::fn_main_writes_a_literal_freestanding_and_exits_zero`
-    // — the FS2 gate (`stdlib.md` §8): a `fn main` calling `Sys::write(1, <literal>)`
+    // — the FS2 gate (`docs/stdlib.md` §8): a `fn main` calling `Sys::write(1, <literal>)`
     // prints those exact bytes via a compiler-emitted `write`(1) syscall, links
     // freestanding (empty NEEDED, no undefined/libc/`ck_rt` symbols, low KB), exit 0.
     "freestanding_write",
     // `freestanding_log_run::fn_main_logs_via_cklang_provider_freestanding_and_exits_zero`
-    // — the FS3 gate (`stdlib.md` §8, the payoff): `fn main` calling
+    // — the FS3 gate (`docs/stdlib.md` §8, the payoff): `fn main` calling
     // `Log::info("Hello, world")` dispatches to the real CkLang `StdoutLog`
     // provider (`Sys::write(1, msg)`), prints those exact bytes via one
     // compiler-emitted `write`(1) syscall, links freestanding (empty NEEDED, no
     // undefined/libc/`ck_rt` symbols, low KB), exit 0.
     "freestanding_log",
     // `freestanding_mem_run::fn_main_round_trips_memory_freestanding` — the FS4
-    // gate (`stdlib.md` §8, the Memory floor): a `-> Int` `fn main` mmaps a
+    // gate (`docs/stdlib.md` §8, the Memory floor): a `-> Int` `fn main` mmaps a
     // region, stores then loads `42` through the machine-op leaves (exit code ==
     // the loaded value), and munmaps — links freestanding (empty NEEDED, no
     // undefined/libc/`ck_rt` symbols, low KB), exit 42.
     "freestanding_mem",
     // `let_int_run::fn_main_binds_and_returns_int_lets_freestanding` — the R2a
-    // gate, value half (`stdlib.md` §9.5): a `-> Int` `fn main` binds integer
+    // gate, value half (`docs/stdlib.md` §9.5): a `-> Int` `fn main` binds integer
     // locals with `let` (incl. a dependent `let b = a + 22`) and returns the
     // value; freestanding, exit 42 (via `emit_block_value`, the value walker).
     "let_int",
@@ -143,7 +143,7 @@ const RUNTIME_TESTED: &[&str] = &[
     // freestanding (one `write`(1) syscall via `StdoutLog`), exit 0.
     "let_log",
     // `match_bool_run::fn_main_bool_match_branches_freestanding` — the R2b gate,
-    // Bool half (`stdlib.md` §9.5, the branch primitive): a `-> Int` `fn main`
+    // Bool half (`docs/stdlib.md` §9.5, the branch primitive): a `-> Int` `fn main`
     // whose tail `match` branches on a `Bool` scrutinee (`a > b`) through literal
     // `true` / `false` arms (Cranelift `brif` + merge param); freestanding, exit 42.
     "match_bool",
@@ -153,7 +153,7 @@ const RUNTIME_TESTED: &[&str] = &[
     // freestanding, exit 42.
     "match_int",
     // `match_variant_run::fn_main_variant_match_dispatches_freestanding` — the R2d
-    // gate, bare-variant arms (`stdlib.md` §9.5): a `-> Int` `fn main` dispatches a
+    // gate, bare-variant arms (`docs/stdlib.md` §9.5): a `-> Int` `fn main` dispatches a
     // bare-variant scrutinee (`Color`, one P2.3 tag word) through variant-head arms
     // (`Color::Red`/`Green`/`Blue`, `icmp eq` scrutinee-tag vs the driver-resolved
     // arm tag + merge param) over the exhaustive closed set; freestanding, exit 42.
@@ -165,7 +165,7 @@ const RUNTIME_TESTED: &[&str] = &[
     // guard-TRUE body and the guard-FALSE fall-through; freestanding, exit 43.
     "match_guard",
     // `let_destructure_run::fn_main_destructures_a_record_and_returns_the_sum_freestanding`
-    // — the R2c-cg gate (`stdlib.md` §9.5): a `-> Int` `fn main` destructures a
+    // — the R2c-cg gate (`docs/stdlib.md` §9.5): a `-> Int` `fn main` destructures a
     // record with an irrefutable `let Point { x, y } = Point { .. }` and returns
     // `x + y`; each field projected into its pun binder via the P2.2 layout;
     // freestanding, exit 42.
@@ -177,32 +177,32 @@ const RUNTIME_TESTED: &[&str] = &[
     // freestanding, exit 42.
     "let_destructure_wide",
     // `with_update_run::fn_main_with_updates_a_record_and_returns_the_sum_freestanding`
-    // — the LC3 gate (`lowering.md` §4, the snake Rung-1 `with_update` stone): a
+    // — the LC3 gate (`docs/lowering.md` §4, the snake Rung-1 `with_update` stone): a
     // `-> Int` `fn main` builds a record, `with`-updates a field PAST its wide
     // `String` field (copy-override — the base stays untouched), and projects
     // fields back; the whole chain desugars in the pass to `FrameAlloc` /
     // `Load` / `Store` primitives; freestanding, exit 42.
     "with_update",
     // `match_payload_run::fn_main_destructures_a_payload_variant_freestanding` —
-    // the LC5 gate (`lowering.md` §4, the snake Rung-0 `match_payload` stone): a
+    // the LC5 gate (`docs/lowering.md` §4, the snake Rung-0 `match_payload` stone): a
     // `-> Int` `fn main` constructs `Maybe::Some(42)` as a TAGGED RECORD
     // (`FrameAlloc(union size)` + `Store` tag + `Store` payload — variants ARE
     // records) and destructures it in a payload `match` (tag `Load` + `Eq`
     // branch, payload-slot `Load` into the binder); freestanding, exit 42.
     "match_payload",
     // `generic_id_run::fn_main_monomorphizes_a_generic_fn_at_two_types_freestanding`
-    // — the LC6 gate (`lowering.md` §4, monomorphization): ONE generic template
+    // — the LC6 gate (`docs/lowering.md` §4, monomorphization): ONE generic template
     // (`fn pick<T>(x: T) -> T`) stamped at TWO manifest instantiations
     // (`::<Int>` and `::<Suit>`, a bare-variant union), each call site
     // targeting its own specialized copy — turbofish-pinned only, arguments
     // never pin (plan.md §5); freestanding, exit 42.
     "generic_id",
     // `defer_runs_run::defers_run_in_reverse_order_at_the_normal_exit` — the LC10
-    // `defer` gate (`lowering.md` §4): two defers run at the normal scope exit in
+    // `defer` gate (`docs/lowering.md` §4): two defers run at the normal scope exit in
     // REVERSE registration order — `(1 + 20) * 2 = 42`; freestanding, exit 42.
     "defer_runs",
     // `raise_trap_run::a_raise_runs_the_defer_and_is_trapped_by_type` — the LC10
-    // raise/trap gate (`decisions-error-and-type-model.md` §0): a `Panic::raise`
+    // raise/trap gate (`docs/decisions/decisions-error-and-type-model.md` §0): a `Panic::raise`
     // breaks the stack, runs the raising frame's defer on the propagation path,
     // and lands in the caller's `trap(e: BoomErr)` (dispatch by error type),
     // whose handler converts it to a value; freestanding, exit 42.
@@ -253,7 +253,7 @@ const RUNTIME_TESTED: &[&str] = &[
     // falsifies → 4 iterations → the REAL IterationBound raise → 101, NO SPIN.
     "while_bound_exceeded",
     // `freestanding_actor_run::actor_spawn_runs_freestanding_via_the_cklang_supervisor`
-    // — the FS7a gate (`stdlib.md` §8, plan.md §3 row 10): a trivial actor's
+    // — the FS7a gate (`docs/stdlib.md` §8, plan.md §3 row 10): a trivial actor's
     // spawn body is hoisted as the compiled behavior and driven by the CkLang
     // `Supervisor::run` (install/adopt the arena → `CallIndirect` the behavior
     // → evict/release via `defer`), freestanding — correct stdout, exit 0,

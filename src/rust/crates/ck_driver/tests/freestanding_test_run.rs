@@ -1,4 +1,4 @@
-//! The **FS-test / FS8** gate (`stdlib.md` §8, plan.md §3 rows 12–13): `ckc
+//! The **FS-test / FS8** gate (`docs/stdlib.md` §8, plan.md §3 rows 12–13): `ckc
 //! test` compiles a **freestanding** test binary — the test lifecycle runs in
 //! the lowered CkLang `Test.ck`/`Assert.ck` over
 //! `Meta.ck`/`Arena.ck`/`Supervisor.ck` — with a meta stream

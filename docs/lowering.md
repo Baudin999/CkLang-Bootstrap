@@ -2,7 +2,7 @@
 
 **Status:** design note, unbuilt. Canonical for *how high-level CkLang lowers to
 primitives*. Sits under the R-cascade (`docs/impl/runtime/README.md`), the FS
-cascade (`stdlib.md`), and the corpus ladder (`snake.md`) — all three silently
+cascade (`stdlib.md`), and the corpus ladder (`plan_snake.md`) — all three silently
 depend on it. Discipline is the established one: **one new IR form + one lowering
 + one gating fixture per slice**, 4 gates green (fmt / clippy / cargo test / e2e),
 ELF re-inspected.
@@ -301,7 +301,7 @@ the CkLang floor (`Arena.ck`, `Supervisor.ck`, `Meta.ck`, `Mailbox.ck`) can be
   `Arena.ck`'s OOM→`raise`, `Supervisor.ck`'s teardown, and FS9's
   mmap-`errno`→`Panic::raise` — which `stdlib.md` §9.4 defers to "FS9" without a
   lowering mechanism; that mechanism is LC10.
-- **snake ladder (`snake.md`).** LC sits **under Rung 1**. Rung-1 stones
+- **snake ladder (`plan_snake.md`).** LC sits **under Rung 1**. Rung-1 stones
   (`closures`, `list_ops`, `with_update`, `equals_struct`) are the LC8/LC9/LC3
   gates. Rung 2 (mailbox/scheduler in CkLang) is only writable once LC lands.
 

@@ -1,4 +1,4 @@
-//! The **R2d** gate, `when` guards (`stdlib.md` §9.5): the **branch primitive**,
+//! The **R2d** gate, `when` guards (`docs/stdlib.md` §9.5): the **branch primitive**,
 //! guard fall-through. A `-> Int` `fn main` calls a user fn whose tail `match`
 //! carries a `when`-guarded binder arm plus a wildcard cover — freestanding (no
 //! libc, no Rust std, no `ck_rt`) — and both guard branches are proven by the

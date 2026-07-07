@@ -29,6 +29,16 @@ A small set of 1960s/70s disciplines — Algol block structure, Pascal manifest 
 
 The language **refuses** to add a feature that requires runtime complexity the floor can't absorb cheaply. That refusal is the design constraint. The synthesis falls out of it.
 
+## How it compiles and runs — Rust is only the compiler
+
+**Rust is only the compiler. There is zero Rust in a compiled CkLang program.** The Rust v0 at `src/rust/` lexes, parses, resolves, builds the owned HIR, lowers to Floor IR, and drives Cranelift — then it is done. Nothing Rust survives into the binary.
+
+**Everything that *runs* is CkLang** — the boot sequence, the supervisor, the scheduler, the mailbox, every actor — lowered HIR → Floor IR → Cranelift IR → x86-64 → a freestanding **Alpine** ELF. Alpine is the only target. The floor stdlib units (`Supervisor.ck`, `Scheduler.ck`, `Mailbox.ck`, `Clock.ck`, `Meta.ck`, `Arena.ck`) are ordinary CkLang source, compiled like everything else.
+
+**The only floor is the raw OS syscall** — `clock_gettime`, `openat`, `write`, `nanosleep`, the hand-mapped intrinsic leaves — plus the single `Scheduler::cycle` kernel back-edge. Nothing else is native. (`ck_rt`, the old Rust runtime library, was deleted at FS8.)
+
+There is one axis not to confuse with this. It is **not** "Rust vs CkLang in the binary" — there is no Rust in the binary, ever. The only live distinction is whether a piece of runtime logic is written as **CkLang source** (through the normal lexer → parser → resolve → HIR → Floor front-end) or is temporarily **hand-built as Floor IR by the compiler's driver** (`BodyBuilder`, at compile time). Both lower to identical assembly; the compiler-synthesized form is a migration state to retire, not the design. **"Rust lowers the runtime" is never a correct reading.**
+
 ## What this is for
 
 CkLang is built for **AI authors** as first-class users. A human-readable surface is welcome but not the primary constraint. The AI wants:
@@ -60,7 +70,7 @@ These are locked. They guide every implementation choice and every API design.
 
 ## Status
 
-CkLang is currently in **bootstrap** — a Rust v0 compiler at `src/rust/`. The front end is partly landed: lexer, parser, module loader / linker (L1–L5), and name resolution (N1–N5). The type checker (TY1–TY8) and effect-row checker are designed and pending; the runtime (F1–F4 + R1–R12) is the next cascade to land — see [docs/impl/runtime/README.md](docs/impl/runtime/README.md). The destination is **self-hosting**: a CkLang compiler written in CkLang that emits direct lowerings via the irreducible intrinsics (the crossing intrinsic + page map + raw typed storage). The Rust v0 is a stand-in on a tracked path to that destination, not a permanent choice.
+CkLang is currently in **bootstrap** — a Rust v0 compiler at `src/rust/`. The front end is partly landed: lexer, parser, module loader / linker (L1–L5), and name resolution (N1–N5). The type checker (TY1–TY8) and effect-row checker are designed and pending; the runtime cascade is well underway — the Cranelift backend, the actor lifecycle, the cooperative scheduler kernel, and the mailbox have landed (through MA3c) — see [docs/impl/runtime/README.md](docs/impl/runtime/README.md). Note the split (see [How it compiles and runs](#how-it-compiles-and-runs--rust-is-only-the-compiler)): the **runtime is already CkLang** — `ck_rt`, the old Rust runtime library, was deleted at FS8, and the produced binary contains no Rust. The remaining **self-hosting** horizon is a *separate* axis: rewriting the *compiler itself* in CkLang. The Rust v0 is a stand-in for that compiler, on a tracked path to the destination, not a permanent choice.
 
 For impl status by slice: [docs/impl/slices.md](docs/impl/slices.md). For the runtime cascade: [docs/impl/runtime/README.md](docs/impl/runtime/README.md). For the type-system cascade: [docs/impl/type-system/README.md](docs/impl/type-system/README.md).
 

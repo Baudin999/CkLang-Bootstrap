@@ -11,7 +11,7 @@ transports — *returned error* and *raised panic* (see
 observation plane that the AI (and, in production, OTEL) consumes.
 
 The assert model was reworked on 2026-05-26; the authoritative record is
-[`decisions-assert-model.md`](../decisions-assert-model.md).
+[`decisions-assert-model.md`](decisions/decisions-assert-model.md).
 
 ## The load-bearing distinction: type systems verify code, asserts verify data
 
@@ -191,7 +191,7 @@ neither the return union nor the effect row at all.
 **OPEN — transaction boundary granularity.** Message-handler-as-transaction is the
 locked default; whether finer (a nested scope) or coarser units are also
 transactional is unspecified, pending the executor's commit/rollback design (see
-[decisions-assert-model.md §5](../decisions-assert-model.md)).
+[decisions-assert-model.md §5](decisions/decisions-assert-model.md)).
 
 ## The provider seam: test vs. production
 

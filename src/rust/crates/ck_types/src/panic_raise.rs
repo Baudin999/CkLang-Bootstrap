@@ -59,7 +59,7 @@ pub(crate) fn synth_panic_raise(cx: &mut Walker<'_>, callee: ExprId, args: &[Exp
     let arg_tys: Vec<Ty> = args.iter().map(|&a| cx.synth(a)).collect();
 
     // The payload (first positional argument) must **compose `Error`** — every
-    // raised value is an error value (`decisions-error-and-type-model.md` §0;
+    // raised value is an error value (`docs/decisions/decisions-error-and-type-model.md` §0;
     // LC10's sliver). The relation is the same one the cause slot verifies
     // (`cause_is_error` — existential / `composes Error` / union-of-such;
     // `Unknown` and `Nothing` stay fail-soft).

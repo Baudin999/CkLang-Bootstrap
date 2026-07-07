@@ -128,7 +128,7 @@ impl Convert<String, u64> {
 
 The shape is always `impl Trait<TypeArgs> { FnDecl* }`. No `on` keyword, no privileged `self` — every parameter in every method is explicit. The impl body's method signatures mirror the trait's signatures with type parameters substituted for concrete types.
 
-Single-parameter and multi-parameter impls use the same grammar rule. Picking one form over two is the uniformity choice: every impl in the codebase greps the same way, the parser has one production for it, and there's no "is this an `on` form or a `<T>` form?" branch in any downstream stage (locked 2026-05-21 per `todo.md` #4).
+Single-parameter and multi-parameter impls use the same grammar rule. Picking one form over two is the uniformity choice: every impl in the codebase greps the same way, the parser has one production for it, and there's no "is this an `on` form or a `<T>` form?" branch in any downstream stage (locked 2026-05-21 per [open questions](open-questions.md)).
 
 ## Strict orphan rule
 

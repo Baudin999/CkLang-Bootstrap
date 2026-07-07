@@ -8,7 +8,7 @@
 //! (`while<N>`, `rec<N>` — the bounded-everything lock); indefinite execution
 //! lives in exactly one place, the scheduler's park, and the cycle that
 //! returns to that park is the one sanctioned indefinite form
-//! (`decisions-scheduler-model.md` · "The scheduler is an actor": the ISA
+//! (`docs/decisions/decisions-scheduler-model.md` · "The scheduler is an actor": the ISA
 //! grows 22 → 23 DELIBERATELY at the kernel slice). `Scheduler::cycle(ctx)`
 //! is declared `= intrinsic` and desugared **by the pass** at its call site
 //! ([`super::scheduler_lower`]) — the `Supervisor::dispatch` special-form

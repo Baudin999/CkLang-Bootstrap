@@ -88,7 +88,7 @@ fn apps_do_not_bleed_into_each_other() {
 
 /// L6 on disk: the same `DiskFs` walk, now with `tests/corpus/stdlib/`
 /// injected as the implicit always-present unit (the old link mode's stdlib
-/// during the freestanding migration, `stdlib.md` §8). The app's own modules
+/// during the freestanding migration, `docs/stdlib.md` §8). The app's own modules
 /// and the whole stdlib floor (`Memory`, `Panic`, `Assert`, …) share one
 /// closure — the structural precondition for the floor refs (`Memory::*`,
 /// `Panic`) to cross-module-resolve. Resolution itself is asserted by the

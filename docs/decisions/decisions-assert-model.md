@@ -31,7 +31,7 @@ return type, handled by `match`) and *raised panic* (`effect Panic` in the effec
 row, handled by `catch`). Both change what the program *computes or returns*.
 
 `assert` is a **third thing on a different axis — the meta substrate**
-([two-substrate runtime](docs/principles.md)). It is *observation about
+([two-substrate runtime](../principles.md)). It is *observation about
 execution*, not a value the program returns and not a failure it raises into the
 result. The taxonomy becomes:
 
@@ -43,8 +43,8 @@ result. The taxonomy becomes:
 | **Meta substrate** | **invariant observation** | **`assert` (emits a `MetaEvent`)** |
 
 This **supersedes** the placement of "invalid state" as a fourth *program-substrate
-failure primitive* in [`principles.md`](docs/principles.md) (four-failure-modes)
-and [`assert.md`](docs/assert.md). Invalid-state checking does not produce a
+failure primitive* in [`principles.md`](../principles.md) (four-failure-modes)
+and [`assert.md`](../assert.md). Invalid-state checking does not produce a
 program value; it produces an observation.
 
 ## 2. Two shapes: soft observation + fatal guard — LOCKED
@@ -113,19 +113,19 @@ effect Assert {
   op means the compiler recognizes the single operation `Assert::guard(<type
   predicate>)` for flow narrowing. Accepted cost; named here so it is not a
   surprise. The recognized predicate set (`x is T`, `x is not T`, …) carries over
-  from [`assert.md`](docs/assert.md) unchanged — only the spelling moves to
+  from [`assert.md`](../assert.md) unchanged — only the spelling moves to
   `guard`.
 
 ## 4. Ambient and signature-invisible — LOCKED
 
 - **Ambient.** `Assert` is always callable with no binding or import, the way
   `Meta` is implicitly bound in every actor
-  ([`effect_panic.md`](docs/stdlib/effect_panic.md)). You never write `effect
+  ([`effect_panic.md`](../stdlib/effect_panic.md)). You never write `effect
   Assert` and never wire a provider per call site (provider is environment-bound,
   §7).
 - **Signature-invisible.** Calling any `Assert::*` — *including `guard`'s raise* —
   adds **nothing** to a function's effect row. This is the existing carve-out
-  ([`effect_panic.md`](docs/stdlib/effect_panic.md): "`assert` … raises … but
+  ([`effect_panic.md`](../stdlib/effect_panic.md): "`assert` … raises … but
   does **not** contribute `effect Panic`") and it is **load-bearing**: if `guard`
   contributed `effect Panic`, every honest data-validating boundary would carry
   `effect Panic`, the "drive raises to zero" gate
@@ -177,7 +177,7 @@ effect Assert {
 - On a recognized type predicate, a *successful* `guard(x is T)` narrows `x` to
   `T` in the continuation; `guard(x is not T)` narrows to the residual. Same
   recognized set and narrowing rules as the old `assert`
-  ([`assert.md`](docs/assert.md)) — only the spelling changed.
+  ([`assert.md`](../assert.md)) — only the spelling changed.
 - On failure, `guard` **raises** a value through the one Panic transport. It is
   **catchable by type** — `catch(e: AssertViolation)` — which is exactly how the
   **test runner traps it** and how an **actor supervisor** sees it. It is *not* a
@@ -193,7 +193,7 @@ effect Assert {
   ```
 
 - **OPEN — the payload's name.** This replaces the old
-  `AssertFailed { predicate: String }` ([`stdlib/type_err.md`](docs/stdlib/type_err.md)),
+  `AssertFailed { predicate: String }` ([`stdlib/type_err.md`](../stdlib/type_err.md)),
   which was a plain record, payload-carrying, and "always raised by `assert`."
   Under this model only `guard` raises, the payload is bare + `traits Error`, and
   soft asserts raise nothing. Proposed name `AssertViolation` (distinct from the
@@ -218,8 +218,8 @@ model.
   default production provider is OTEL (asserts stay **live**, because `guard`
   validating untrusted data is load-bearing for correctness and must not vanish).
   This **supersedes** the "asserts are stripped entirely in release / three
-  lifetimes" rule in [`assert.md`](docs/assert.md) and
-  [`meta-substrate.md`](docs/meta-substrate.md) (the `AssertEvaluated`
+  lifetimes" rule in [`assert.md`](../assert.md) and
+  [`meta-substrate.md`](../meta-substrate.md) (the `AssertEvaluated`
   release-mode `—` rows).
 
 ## 8. Quality: non-fatal is not non-blocking — LOCKED (orchestration OPEN)
@@ -227,13 +227,13 @@ model.
 - **Suite verdict stays binary and blocking.** Non-fatal means "collect all
   observations within a run," not "tolerate failures." Any soft assert that fails
   and was **not** expected (not `trap`ped — see
-  [`compiler-level-testing.md`](docs/compiler-level-testing.md)) **fails the
+  [`compiler-level-testing.md`](../compiler-level-testing.md)) **fails the
   suite**. CkLang has [no warnings, only errors] by default; a pile of recorded
   failures nobody must fix would be a warnings-forever debt pile, which is
   forbidden.
 - **The stress-test metric.** Under mutation, fuzz, and **boundary** testing
   (the framework's generators —
-  [`compiler-level-testing.md`](docs/compiler-level-testing.md)), a healthy
+  [`compiler-level-testing.md`](../compiler-level-testing.md)), a healthy
   system **fires many soft asserts** (informative observations at the edges —
   collectable precisely *because* they are non-fatal) and **raises zero panics /
   `guard` violations** (defects). Panic-count-under-stress is a quality score.

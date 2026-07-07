@@ -427,12 +427,12 @@ The language commits to these effect *names* as part of the standard set. Their 
 | `Log` | Logging (**locked**) | `trace`, `debug`, `info`, `warn`, `error`, `fatal`. See [stdlib/effect_log.md](stdlib/effect_log.md) |
 | `Proc` | Subprocess, environment, signals | `env`, `args`, `exit`, `spawn_proc`, signal hooks (full set pending) |
 | `Panic` | The raise transport (stack-breaking; rare in app code) | See ["Panic — the raise transport"](#panic--the-raise-transport) above |
-| `Async` | Yield / delay / tick / async iteration | Operations sketched as `delay`, `yield`, `tick`, plus async iterators; **full design open — see [todo.md](../todo.md) item 3** |
+| `Async` | Yield / delay / tick / async iteration | Operations sketched as `delay`, `yield`, `tick`, plus async iterators; **full design open — see [async-as-effect design](stdlib/effect_async.md)** |
 | `Sql` | Relational database access (the first composed effect) | `query`, `execute`; `permits File, Net, Async, Rand, Log`. See [stdlib/effect_sql.md](stdlib/effect_sql.md) |
 | `Alloc<Ctx>` | Marker — allocates in context Ctx | No operations (marker) |
 | `Meta` | Observability substrate; implicit binding in every actor | See [meta-substrate.md](meta-substrate.md) |
 
-Full operation contracts for `Net`, `Rand`, `Proc` are part of the standard-library design pass — see [todo.md](../todo.md). The contracts here may evolve before v1 ships. (`File`, `Log`, and `Time` are locked — see [stdlib/effect_file.md](stdlib/effect_file.md), [stdlib/effect_log.md](stdlib/effect_log.md), [stdlib/effect_time.md](stdlib/effect_time.md); `Sql`'s surface is settled per [stdlib/effect_sql.md](stdlib/effect_sql.md).)
+Full operation contracts for `Net`, `Rand`, `Proc` are part of the standard-library design pass — see [open questions](open-questions.md). The contracts here may evolve before v1 ships. (`File`, `Log`, and `Time` are locked — see [stdlib/effect_file.md](stdlib/effect_file.md), [stdlib/effect_log.md](stdlib/effect_log.md), [stdlib/effect_time.md](stdlib/effect_time.md); `Sql`'s surface is settled per [stdlib/effect_sql.md](stdlib/effect_sql.md).)
 
 Libraries can define their own effects. An HTTP library can declare `effect Http { ... }` with its own contract and test block, subject to the name-uniqueness rule.
 

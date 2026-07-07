@@ -1,7 +1,7 @@
 //! The driver-settled **actor-state facts** the pass consumes (`MA3c-2a`) —
 //! the state-field channel beside [`super::arena_facts`]' alloc channel.
 //!
-//! `docs/actors.md` · "State" / `decisions-scheduler-model.md` · "The
+//! `docs/actors.md` · "State" / `docs/decisions/decisions-scheduler-model.md` · "The
 //! scheduler is an actor": an actor's `state { field: T = default, … }` block
 //! is the actor's persistent storage — the **post-state region** at the BASE
 //! of the actor's arena bump space (one word per field at bytes

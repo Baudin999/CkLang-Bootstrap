@@ -1,5 +1,5 @@
 //! `data`-constructor typing — the front-end prerequisite of the LC5 lowering
-//! slice (`lowering.md` §4).
+//! slice (`docs/lowering.md` §4).
 //!
 //! A **called** payload-variant construction (`Maybe::Some(42)`) lowers to
 //! `Call { callee: Ref(Resolution::Variant), args }`. Outside callee position a

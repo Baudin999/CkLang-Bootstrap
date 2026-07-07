@@ -1,6 +1,6 @@
 # `effect Async` — yield, delay, tick, async iteration
 
-**Status: Pending.** The decision that `Async` exists as a standard effect is locked (2026-05-21). The operation surface and several integration questions are open — see [../../todo.md](../../todo.md) item 3.
+**Status: Pending.** The decision that `Async` exists as a standard effect is locked (2026-05-21). The operation surface and several integration questions are open — see [What is pending design](#what-is-pending-design).
 
 ## Role
 
@@ -30,13 +30,13 @@ These names and signatures are placeholders. The locked decision is **that `Asyn
 
 ## What is locked
 
-- **`Async` exists as a standard effect.** Decision recorded in [../../todo.md](../../todo.md) item 3.
+- **`Async` exists as a standard effect.** Decision recorded in [open questions](../open-questions.md).
 - **Role.** Yield, delay, tick, async iteration — operations the actor model doesn't subsume.
 - **`Async::delay` is distinct from `Time::sleep`.** See [effect_time.md#time-vs-async](effect_time.md#time-vs-async).
 
 ## What is pending design
 
-Five sub-questions, all open per [../../todo.md](../../todo.md) item 3:
+Five sub-questions, all open per [open questions](../open-questions.md):
 
 1. **Operation set.** At minimum `delay(d: Duration)`, `yield()`, a periodic-tick shape, and an async-iterator shape. The full signatures need locking.
 2. **Implicit on every actor, or explicit?** Every actor's runtime is async; does that mean `effect Async` is implicit on every actor (no declaration needed when calling `Async::*`), or must it be declared like any other effect? Implicit is ergonomic; explicit matches the rest of the effects discipline.
@@ -50,7 +50,7 @@ Each of the open sub-questions has knock-on effects on actor semantics, message-
 
 ## See also
 
-- [../../todo.md#3-async-as-effect-design](../../todo.md) — the canonical open-question record.
+- [open questions](../open-questions.md) — the canonical open-question record.
 - [effect_time.md](effect_time.md) — `Time::sleep` vs `Async::delay`.
 - [../actors.md](../actors.md) — `receive` is the existing await point; `Async` will integrate with it.
 - [../meta-substrate.md](../meta-substrate.md) — emission table that `Async` operations will populate.

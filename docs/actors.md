@@ -49,11 +49,11 @@ The defaults:
 
 Lifetime and slots are orthogonal: the slot configuration (`receive`, HTTP verb slots) determines an actor's *behavior*; the lifetime declares *persistence and cardinality*. An `Ephemeral` actor with a `receive` slot processes its mailbox until it chooses to `stop()`, then terminates. A `Singleton` with no `receive` runs its `spawn` once at program start and lives until exit (useful for actors that exist solely to be reached via an HTTP slot).
 
-Lifetime interacts with supervision (see [Supervision](#supervision)): a `Singleton + Permanent` is always-on with restart; an `Ephemeral + Temporary` is the fire-and-forget shape. Not every combination is meaningful — `Ephemeral + Permanent` ("restart this thing that's designed to die immediately") is a compile error. The full combination matrix is part of the open sub-questions in [todo.md](../todo.md).
+Lifetime interacts with supervision (see [Supervision](#supervision)): a `Singleton + Permanent` is always-on with restart; an `Ephemeral + Temporary` is the fire-and-forget shape. Not every combination is meaningful — `Ephemeral + Permanent` ("restart this thing that's designed to die immediately") is a compile error. The full combination matrix is part of the open sub-questions in [actor lifetime](#actor-lifetime).
 
 ### Open sub-questions
 
-The following sub-questions are tracked in [todo.md](../todo.md) and are not yet locked:
+The following sub-questions are tracked under [actor lifetime](#actor-lifetime) and are not yet locked:
 
 - The exact return-type shape of `Type::spawn(args)` per lifetime — in particular how an `Ephemeral` actor returning a non-`Unit` value exposes its result (likely `Future<T>`, the Task shape).
 - How `Singleton` cardinality is enforced — compiler-checked (preferred, matches the [closed-modules](principles.md#closed-modules) discipline) or runtime-panic on second spawn.
@@ -212,7 +212,7 @@ Inter-actor transport is distinct from an actor's HTTP verb slots. Those slots a
 
 ### Open sub-questions
 
-Tracked in [todo.md](../todo.md) item 2; all post-v1 concerns (v1 is unblocked):
+Tracked under [inter-actor transport](#inter-actor-transport); all post-v1 concerns (v1 is unblocked):
 
 - **Project-config file syntax.** Env var is locked as primary; a config-file alternative is secondary. The file format depends on the not-yet-designed project-packaging concern.
 - **Build-time vs startup-time choice for post-v1.** If a transport requires compile artifacts (gRPC's `.proto`), the choice may be locked at build time rather than startup.

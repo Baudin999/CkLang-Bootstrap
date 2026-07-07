@@ -14,7 +14,7 @@ Lands the formal **as-if contract** as an *optimizer* over the naive `spawn ⇒ 
 
 ## Goal
 
-The formal as-if contract ([todo #9.1](../../../todo.md)): reclassify naively-concurrent actors to native-leaf / synchronous-local where provable, plus multi-carrier / work-stealing.
+The formal as-if contract ([runtime architecture](../../runtime.md)): reclassify naively-concurrent actors to native-leaf / synchronous-local where provable, plus multi-carrier / work-stealing.
 
 ## Gating fixture
 
@@ -22,7 +22,7 @@ The strongest acceptance test the harness offers: the whole prior corpus re-runs
 
 ## Blocked on
 
-The formal as-if contract, [todo #9.1](../../../todo.md).
+The formal as-if contract, [runtime architecture](../../runtime.md).
 
 ## Scope
 
@@ -31,5 +31,5 @@ The formal as-if contract, [todo #9.1](../../../todo.md).
 
 ## Open questions / to refine
 
-- Land the as-if contract ([todo #9.1](../../../todo.md)) before this can move 🚫 → ⬜.
+- Land the as-if contract ([runtime architecture](../../runtime.md)) before this can move 🚫 → ⬜.
 - _(refine here)_

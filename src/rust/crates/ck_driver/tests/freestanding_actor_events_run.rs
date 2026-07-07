@@ -1,4 +1,4 @@
-//! The **`FS7b`** gate (`stdlib.md` §8, plan.md §3 row 11): the freestanding
+//! The **`FS7b`** gate (`docs/stdlib.md` §8, plan.md §3 row 11): the freestanding
 //! actor's lifecycle + arena meta events, emitted by the lowered CkLang
 //! `Supervisor.ck` through `Meta.ck` — host-readable with the UNCHANGED
 //! reader, and **shape-identical to the libc actor's stream** (the

@@ -1,5 +1,7 @@
 # 03 — Meta-stream wire format (landed mechanics)
 
+> **⚠ SUPERSEDED IN PART (post-FS8).** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The **Supervisor is the root actor** (not a `run` protocol/mechanism), the **Mailbox is the floor ring**, and the boot entry belongs in `Bootstrap.ck` **source** (a driver-hand-synthesized Floor-IR entry is drift). The wire **format** below is still current; read any "the floor library is `ck_rt`", "links against `ck_rt`", or `ck_rt_*`-as-live-floor as the CkLang floor over raw syscalls, and the codec/emit named `ck_rt::wire` / `ck_rt_boot` as the host-side decoder that now lives in `ck_wire`. Current model: [runtime.md](../../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../../bootstrap.md).
+
 The as-built record for slice [F4](F4-meta-stream-wire.md). After F4 the meta
 substrate is alive end to end: a compiled binary emits observable `MetaEvent`s
 to a file in the F3 bind-mount, and the host `ckc` driver streams them back in

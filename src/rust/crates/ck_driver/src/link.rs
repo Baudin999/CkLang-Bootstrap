@@ -11,7 +11,7 @@
 //! **Static linking.** The binary carries no dynamic-loader dependency: the
 //! `ckc` container is **Alpine** (musl libc, no glibc loader), and a
 //! `-nostdlib -static` ELF has nothing to resolve at load time — empty
-//! `NEEDED`, `nm -u` empty (`stdlib.md` §7). The same binary runs host-side,
+//! `NEEDED`, `nm -u` empty (`docs/stdlib.md` §7). The same binary runs host-side,
 //! so the host fixtures keep one code path. See
 //! `docs/impl/runtime/02-container-orchestration.md`.
 
@@ -21,7 +21,7 @@ use std::process::Command;
 /// Locate the freestanding crt object (`ck_start.o`) next to the running
 /// executable — the hand-asm trampoline (`_start` + `ck_syscall`) the driver's
 /// `build.rs` assembles into the profile target dir beside `ckc` (FS1,
-/// `stdlib.md` §6.1). Found by a search up the current exe's ancestor
+/// `docs/stdlib.md` §6.1). Found by a search up the current exe's ancestor
 /// directories (deployed: `~/.local/libexec` beside `ckc`). Returns `None` if
 /// absent — the caller surfaces a "rebuild `ck_driver`" error.
 #[must_use]
@@ -57,7 +57,7 @@ impl std::error::Error for LinkError {}
 
 /// Link `object` (the emitted **`ck_entry`** program object) against the
 /// freestanding crt at `crt` into `out_dir/name` — the one link mode
-/// (`stdlib.md` §8, FS8). Returns the binary's path. `out_dir` must already
+/// (`docs/stdlib.md` §8, FS8). Returns the binary's path. `out_dir` must already
 /// exist; `ckc run` points it at the per-session bind-mount host directory so
 /// the linked binary appears at `/work/<key>/<name>` inside the container with
 /// no copy step (the mount is the only channel).
@@ -68,7 +68,7 @@ impl std::error::Error for LinkError {}
 /// `-no-pie` fixes a non-PIE static ELF whose entry ABI matches the hand-asm
 /// `_start` (a default-PIE static `-nostdlib` binary has a different entry
 /// ABI and will not start). The result has an empty `NEEDED`, no undefined
-/// symbols, and no libc/runtime symbols — the `stdlib.md` §7 acceptance
+/// symbols, and no libc/runtime symbols — the `docs/stdlib.md` §7 acceptance
 /// properties, re-asserted by the freestanding gates. The crt supplies
 /// `_start`, which calls the object's `ck_entry` then exits via
 /// `ck_syscall(231, code)`.

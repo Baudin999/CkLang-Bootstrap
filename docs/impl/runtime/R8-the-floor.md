@@ -26,7 +26,7 @@ The floor *machinery* is design-locked: the floor in [runtime.md](../../runtime.
 
 ## Blocked on
 
-The **user-facing `spawn` surface** — what `Type::spawn()` returns to the caller, and the `ActorId<T>` handle a sender holds — is open ([todo #1](../../../todo.md), [todo #2](../../../todo.md)). The substrate sidestepped this by spawning runtime-internally; *user-actor* messaging cannot — a sender needs a handle. The slice is blocked **there**, not on the engine.
+The **user-facing `spawn` surface** — what `Type::spawn()` returns to the caller, and the `ActorId<T>` handle a sender holds — is open ([actor lifetime](../../actors.md#actor-lifetime), [inter-actor transport](../../actors.md#inter-actor-transport)). The substrate sidestepped this by spawning runtime-internally; *user-actor* messaging cannot — a sender needs a handle. The slice is blocked **there**, not on the engine.
 
 ## Scope
 
@@ -35,5 +35,5 @@ The **user-facing `spawn` surface** — what `Type::spawn()` returns to the call
 
 ## Open questions / to refine
 
-- Resolve the user-facing `spawn` return surface + `ActorId<T>` ([todo #1](../../../todo.md), [todo #2](../../../todo.md)) before this can move 🚫 → ⬜.
+- Resolve the user-facing `spawn` return surface + `ActorId<T>` ([actor lifetime](../../actors.md#actor-lifetime), [inter-actor transport](../../actors.md#inter-actor-transport)) before this can move 🚫 → ⬜.
 - _(refine here)_

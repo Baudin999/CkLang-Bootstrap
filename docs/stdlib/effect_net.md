@@ -1,6 +1,6 @@
 # `effect Net` — network access
 
-**Status: Sketched.** Operation contracts are pending the standard-library design pass (see [../effects.md](../effects.md#standard-effect-set) and [../../todo.md](../../todo.md)). What's locked is the role and the rough TCP-shaped operation surface.
+**Status: Sketched.** Operation contracts are pending the standard-library design pass (see [../effects.md](../effects.md#standard-effect-set) and [open questions](../open-questions.md)). What's locked is the role and the rough TCP-shaped operation surface.
 
 ## Role
 

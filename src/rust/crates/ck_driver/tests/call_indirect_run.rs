@@ -1,4 +1,4 @@
-//! The **LC7** gate (`lowering.md` §4, the indirect-call ABI): a hoisted fn is
+//! The **LC7** gate (`docs/lowering.md` §4, the indirect-call ABI): a hoisted fn is
 //! called **through a function pointer** — `FuncAddr` + `CallIndirect` under a
 //! declared signature — and returns the expected value end-to-end in the
 //! container, freestanding.
@@ -237,7 +237,7 @@ fn emit_and_link(name: &str) -> PathBuf {
         .expect("freestanding link")
 }
 
-/// The freestanding acceptance properties (`stdlib.md` §7), asserted over the
+/// The freestanding acceptance properties (`docs/stdlib.md` §7), asserted over the
 /// linked binary: empty NEEDED, no undefined symbols, no libc/`ck_rt`
 /// symbols, low KB — an indirect call is one instruction, not a runtime.
 fn assert_freestanding_elf(binary: &Path) {

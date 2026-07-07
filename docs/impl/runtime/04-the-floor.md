@@ -1,5 +1,7 @@
 # 04 — The floor: compiled actor lifecycle (landed mechanics)
 
+> **⚠ SUPERSEDED IN PART (post-FS8) — CANDIDATE FOR REMOVAL.** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The **Supervisor is the root actor** (not a `run` protocol/mechanism), the **Mailbox is the floor ring**, and the boot entry belongs in `Bootstrap.ck` **source** (a driver-hand-synthesized Floor-IR entry is drift). Read any "the floor library is `ck_rt`", "links against `ck_rt`", or `ck_rt_*`-as-live-floor below as the CkLang floor over raw syscalls (host-side wire decoding now lives in `ck_wire`). **This doc records exactly the driver-hand-synthesized Floor-IR entry (`ck_rt_run_actor`, `libck_rt.a`, the synthesized actor `main`) that [bootstrap.md](../../bootstrap.md) §§3,6 flags as drift to migrate into `Bootstrap.ck` source — it is retained only as a cross-reference target, not as the current mechanism.** Current model: [runtime.md](../../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../../bootstrap.md).
+
 The as-built record for order **5a** of [substrate-and-supervisor.md](substrate-and-supervisor.md).
 After 5a, a compiled `actor` binary boots a root supervisor, spawns its declared
 actor as an `Ephemeral` child with a trivial behavior, and emits the actor

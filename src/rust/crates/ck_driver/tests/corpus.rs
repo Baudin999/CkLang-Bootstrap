@@ -135,7 +135,7 @@ fn noop_corpus_app_loads_and_runs_main_through_a_clean_lifecycle() {
 // ===========================================================================
 // Corpus diagnostics: one role-aware, ratcheting surface.
 //
-// (Design: repo-root `corpus_diagnostics.md`.) A corpus app is a *folder* of
+// (Design: repo-root `docs/impl/runtime-testing/corpus_diagnostics.md`.) A corpus app is a *folder* of
 // real CkLang written in the full intended language; today's front-end is
 // unfinished, so compiling it provokes diagnostics. The gap is declared per app
 // in a co-located `trap.md` and reconciled **both ways** (strict-exhaustive)

@@ -3,7 +3,7 @@
 //! `FS7a` spawn-body hoisting precedent) and the actor gets a per-actor
 //! **tag → handler dispatch table**, the compiler-settled fact table the
 //! MA3c-2 kernel reads to route a dequeued message ("the per-actor dispatch
-//! is a tag → handler table" — `decisions-scheduler-model.md` · "The
+//! is a tag → handler table" — `docs/decisions/decisions-scheduler-model.md` · "The
 //! scheduler is an actor"). Everything rides EXISTING mechanisms — hoisted
 //! user fns, `FuncAddr` + `CallIndirect` under an `IndirectSig` (LC7), fact
 //! tables — the floor ISA stays pinned at 22.

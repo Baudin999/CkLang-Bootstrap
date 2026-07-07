@@ -110,14 +110,14 @@ This refines the "no privileged runtime carve-out" line from [principles.md](pri
 
 ## Bootstrap reality vs. destination
 
-"Below the floor" means "not an actor / not in the effect system" — it does **not** mean "written in a foreign language." That is a separate axis:
+"Below the floor" means "not an actor / not in the effect system" — it does **not** mean "written in a foreign language." That is a separate axis, and as of **FS8 the swap on it has landed**:
 
-- **Today (bootstrap):** there is no CkLang backend, so the floor *and* the I/O leaves are Rust, reached by FFI. This is forced, not chosen.
-- **Destination:** after `parser → name-res → typecheck → a backend → a low-level CkLang dialect`, the floor's *implementation* swaps from Rust to self-hosted CkLang plus a tiny intrinsic set. The I/O actors look identical before and after — only the one instruction at the bottom of each behavior changes language.
+- **Was (pre-FS8):** there was no CkLang backend, so the floor was a Rust runtime library (`ck_rt`) reached by FFI. Forced, not chosen.
+- **Now (FS8, landed):** the floor is **CkLang**. The floor stdlib units (`Supervisor.ck`, `Scheduler.ck`, `Mailbox.ck`, `Clock.ck`, `Meta.ck`, `Arena.ck`, …) are ordinary CkLang source, lowered HIR → Floor IR → Cranelift → a freestanding **Alpine** ELF like everything else. `ck_rt` is deleted; there is **zero Rust in the binary**. The only native part is the raw syscall (`clock_gettime`, `openat`, `write`, `nanosleep`) plus the one `Scheduler::cycle` back-edge. **Rust is now only the compiler.**
 
-The alternative to "native FFI bindings" is therefore **a freestanding, self-hosted floor** (Go's model: a backend that emits machine code and makes raw syscalls, with the scheduler and allocator written in the language itself) — *not* assembly transpilation, which is strictly dominated by having a real backend.
+This is the **freestanding, self-hosted floor** (Go's model: a backend that emits machine code and makes raw syscalls, with the scheduler and allocator written in the language itself) — *not* assembly transpilation, which is strictly dominated by having a real backend.
 
-The thing to get right *now*, while the floor is unavoidably Rust: **design the floor's interface (downcalls + upcalls) as if the floor were already CkLang**, so the eventual swap changes only Layer 0's implementation language, never the layer boundary.
+The axis principle still governs the one migration left *inside* the floor: some boot/entry sequences are still **hand-built as Floor IR by the driver** (Rust calling `BodyBuilder` at compile time) rather than written as CkLang **source** — the same layer expressed in the wrong place, lowering to identical assembly. Design and move them **as CkLang source** (`Bootstrap.ck`), so the layer boundary never depends on where the IR was authored. (The remaining horizon swap — the *compiler itself* in CkLang — is a separate goal, not this axis.)
 
 ### The irreducible intrinsics
 
@@ -131,7 +131,7 @@ Everything else the floor does — schedule, transport, park/wake — is built o
 
 ## Open sub-questions
 
-Tracked in [../todo.md](../todo.md); not yet locked.
+Tracked in [open questions](open-questions.md); not yet locked.
 
 - **The as-if contract.** The four observable properties a lowering must preserve (state isolation, message ordering, supervision boundary, meta-events) are stated above; the precise proof obligations a lowering must discharge before stripping a mailbox or a scheduler slot need formalizing. This is the load-bearing artifact — the three tiers are its consequences.
 - **Inferred vs. declared lowering.** The tier is compiler-inferred with `spawn` as the explicit concurrency signal. Open: whether the user ever needs to *force* a tier (e.g., force concurrency off, or force a single-op provider to remain a real actor for observability), and how that interacts with cost-from-source predictability.

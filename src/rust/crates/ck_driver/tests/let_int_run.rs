@@ -1,4 +1,4 @@
-//! The **R2a** gate, value half (`stdlib.md` §9.5): a `-> Int` `fn main` binds
+//! The **R2a** gate, value half (`docs/stdlib.md` §9.5): a `-> Int` `fn main` binds
 //! integer locals with `let` and returns arithmetic through them, freestanding —
 //! no libc, no Rust std, no `ck_rt` — and the returned value is the exit code.
 //!

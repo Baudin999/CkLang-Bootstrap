@@ -2,7 +2,7 @@
 //! error-return transform stores a pending raise into.
 //!
 //! LC10's chosen propagation mechanism is an **error-return transform over a
-//! well-known cell** (`decisions-error-and-type-model.md` §0 locked the
+//! well-known cell** (`docs/decisions/decisions-error-and-type-model.md` §0 locked the
 //! *semantics*; the mechanism is the pass's private choice — there are no
 //! unwind tables in the freestanding target). `Panic::raise` stores the
 //! pending raise here and returns a dummy word; every sanctioned call to a

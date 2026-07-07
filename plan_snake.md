@@ -1,4 +1,8 @@
-# snake.md — the corpus stepping-stones from "runs today" to the snake server
+# plan_snake.md — the corpus stepping-stones from "runs today" to the snake server
+
+Work item **#4** (see [plan.md](plan.md), work order) — the North Star. Everything
+here runs as CkLang lowered to a freestanding Alpine ELF; the only native seam is
+the raw syscall floor (sockets included).
 
 The North-Star app (`tests/corpus/snake/`) is the MMO-snake server. Its declared
 front-end gaps live in `tests/corpus/snake/trap.md`; this file is the ordered

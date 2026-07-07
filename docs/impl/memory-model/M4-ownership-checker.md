@@ -36,7 +36,7 @@ same family. Programs that respect the lattice type-check clean.
 
 The **ownership-model design pass**. [capabilities.md](capabilities.md) is the
 proposed shape, not a locked decision; it overlaps
-[todo #6 (actor-bounded resources / linear types)](../../../todo.md). The lattice
+[actor-bounded resources](../../types.md#actor-bounded-resources). The lattice
 must lock — its size (three states or a fourth read-only `box`), its annotation
 surface (explicit vs. inferred), and its relationship to effect rows — and
 graduate into a `../` design doc before this slice moves 🚫 → ⬜.
@@ -55,5 +55,5 @@ graduate into a `../` design doc before this slice moves 🚫 → ⬜.
 - Lattice size and whether a borrowing `box` capability is needed for passing a
   value to a pure helper without moving it (also gates [M5 spans](M5-spans.md)).
 - Annotation surface: explicit capability annotations vs. inference.
-- Interaction with the [effect-row model](../../../todo.md) — capabilities and
+- Interaction with the [effect-row model](../../effect-rows.md) — capabilities and
   effects are both "what a function may do."

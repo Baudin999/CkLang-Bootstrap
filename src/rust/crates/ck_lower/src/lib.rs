@@ -20,7 +20,7 @@
 //! typing).
 //!
 //! See `docs/impl/lowering/` for the pipeline and the Floor IR design, and
-//! repo-root `lowering.md` for the LC cascade.
+//! repo-root `docs/lowering.md` for the LC cascade.
 
 pub mod arena;
 pub mod arena_cell;

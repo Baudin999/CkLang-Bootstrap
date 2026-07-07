@@ -19,7 +19,7 @@ execution.
   that can't be a normal Cranelift-emitted function are the `syscall` instruction
   and `_start`'s entry ABI — both tiny and fixed. Rationale in §6.1.
 
-Related: [[project_stdlib_is_the_interface]] (the principle), `P2_5.md §0.H`
+Related: [[project_stdlib_is_the_interface]] (the principle), `current-state.md`
 (treeshake → KB — this is its endgame), `docs/impl/stdlib-floor-gaps.md` (the
 `= intrinsic` body form), `current-state.md` (what the floor is today).
 
@@ -50,7 +50,7 @@ Concretely, three requirements:
 
 The payoff: Cranelift lowers *everything* (stdlib logic as CkLang, the leaf
 crossings as inline syscalls), nothing external is linked, and the binary is
-**tiny** — KB, not MB. This is `P2_5.md §0.H` ("treeshake to KB") reached not by
+**tiny** — KB, not MB. This is `current-state.md`'s "treeshake to KB" goal, reached not by
 pruning a linked stdlib but by never linking one.
 
 ---
@@ -92,7 +92,7 @@ Two kinds of leaf, and nothing else is native (the "thin floor" from the
 Everything above those leaves — `memcpy`, `memcmp`, arena bump, `String::concat`,
 `==`, `List::append`, the `StdoutLog` level formatting, the supervisor/test/meta
 logic currently in `ck_rt` — is **CkLang**, lowered normally. (See the
-`P2_5.md §0` audit for the current debt list above the line.)
+`current-state.md` audit for the current debt list above the line.)
 
 ### The floor ISA — the PINNED `= intrinsic` set (MA1.5b, 2026-07-03; grown 20 → 22 at MA3b, 2026-07-03 — the time pair; grown 22 → 23 at MA3c-2b, 2026-07-05 — the kernel cycle, each its checkpoint's one sanctioned addition)
 
@@ -121,6 +121,22 @@ deliberately). The set, by tier:
 | Test | `arm` / `head` / `entries` / `disarm` | pass form (cell) | stores/loads of the two-word `ck_test_cell` |
 | Scheduler | `cycle` | pass form | the KERNEL CYCLE (MA3c-2b) — a Floor-IR loop head with NO bound guard around one `Call(Scheduler::step)` + the post-call raise check; the ONE sanctioned unbounded back-edge (bounded-everything: indefiniteness lives only in the kernel's park, which `step` — pure CkLang — owns) |
 | Bytes | `of_str` / `str_len` | ABI-word selection | NO instruction — the String argument's `(ptr, len)` words 0 / 1 (the `size_of` tier; MA1.5) |
+
+**Two tiers, one table — only the syscalls (and `Scheduler::cycle`) are true
+floor.** This table is the closed set of names the compiler desugars below the
+CkLang surface, but only two kinds of row are *irreducible floor* — things
+CkLang genuinely cannot express: the **`syscall` tier** and **`Scheduler::cycle`**
+(the one unbounded kernel back-edge). The **`pass form` rows** for
+`Supervisor::{dispatch, adopt, evict, raise_word}` and
+`Test::{arm, head, entries, disarm}` are **interim desugarings, NOT native
+floor**: each lowers to an ordinary CkLang-expressible op (`CallIndirect` /
+arena- or raise-cell load-store) and migrates off the intrinsic list once the
+surface can spell it (LC7/LC8) and the Supervisor is reshaped as an actor
+([bootstrap.md](bootstrap.md) §§2, 7 — **STILL NEEDS TO BE BUILT**).
+The `machine op` (Memory) and `ABI-word selection` (Bytes) rows are compile-time
+width / word selection, not syscalls. The rule holds: **the only irreducible
+floor is the raw syscall, plus `Scheduler::cycle`; Rust is only the compiler,
+and there is zero Rust in the binary.**
 
 Registry-reserved names with **no live source yet** (registered ahead so the
 op names stay floor-owned; each needs real wiring before use):
@@ -183,6 +199,14 @@ Windows or macOS** — see the constraints in §6.
 ---
 
 ## 4. What changes in the compiler
+
+> **STATUS (post-FS8): this cascade has landed.** `ck_rt` is deleted, there is
+> one link mode (freestanding static ELF), and the floor is CkLang over raw
+> syscalls with **zero Rust in the binary — Rust is only the compiler.** The
+> present-tense "Today: `ck_rt` …" framing in §§4–8 describes the **pre-FS8
+> starting point** and is kept as the cascade's design record, not current
+> state. For the current model see [runtime.md](runtime.md) §"Bootstrap
+> reality vs. destination" and [bootstrap.md](bootstrap.md).
 
 Today (see `current-state.md`): intrinsics resolve to `ck_rt_*` symbols
 (`ck_codegen/src/resolution.rs`), the driver links `cc -static +
@@ -706,13 +730,16 @@ Lego-block work that is genuinely *this* doc's (not lowering):
 
 - **`openat`(257)** — a trivial syscall-table addition (FS6).
 - **socket syscalls** (`socket`/`bind`/`accept`/`recvfrom`/`sendto`) + scheduler
-  `futex`/`epoll` — the table entries the live server (`snake.md` Rung 3) needs.
+  `futex`/`epoll` — the table entries the live server (`plan_snake.md` Rung 3) needs.
 - **the CkLang floor units themselves** — `Arena.ck`, `Supervisor.ck`,
-  `Mailbox.ck`, `Meta.ck`, `Wire.ck` written over the syscall leaves
-  ([[project_runtime_is_cklang]]: Rust keeps only codegen + the irreducible
-  syscall floor). Each is *writable only once its lowering deps above land.*
-- **flip the actor path off `LinkMode::LibcFloor`** (FS8) — the link-mode change;
-  today the actor path is still libc.
+  `Mailbox.ck`, `Scheduler.ck`, `Clock.ck`, `Time.ck`, `Meta.ck`, `Wire.ck`
+  written over the syscall leaves (Rust keeps only codegen + the irreducible
+  syscall floor). Most are live in `stdlib/`; **`Bootstrap.ck` (the app entry as
+  CkLang source) STILL NEEDS TO BE BUILT** ([bootstrap.md](bootstrap.md)),
+  and `Supervisor` is to be reshaped from its current `fn run` protocol form into
+  a real **actor** (root actor; see bootstrap.md §§2–3).
+- **flip the actor path off `LinkMode::LibcFloor`** (FS8) — ✅ **landed**; there is
+  one link mode now and `ck_rt` is deleted.
 
 **One-line takeaway:** R2 is done; the executor runs bindings + control flow +
 destructuring freestanding. The floor-in-CkLang tail (FS5-Arena→FS8) is blocked on

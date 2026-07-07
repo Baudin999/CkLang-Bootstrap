@@ -1,3 +1,11 @@
+//! ⚠ NOT CORRECT (architecture): this driver hand-synthesizes the actor
+//! `ck_entry` as Floor IR (`entry_body` → `Supervisor::run(FuncAddr(behavior))`
+//! via `BodyBuilder`). The vision is that the entry is `Bootstrap.ck` SOURCE
+//! (`let s = Supervisor::spawn(); s.run(Main)`), flowing through the normal
+//! front-end — and `Supervisor` is an ACTOR, not a flat `run` protocol. The
+//! hand-built-IR entry is a temporary drift, not the design. See
+//! docs/bootstrap.md §§3, 6. STILL NEEDS TO BE BUILT.
+//!
 //! `FS7a`'s driver half — locate the live stdlib's CkLang `Supervisor` unit and
 //! emit the **freestanding actor entry**: the single-actor lifecycle runs in
 //! CkLang, not in `ck_rt_run_actor`.

@@ -1,5 +1,5 @@
-//! The **LC10 raise → trap** gate (`lowering.md` §4;
-//! `decisions-error-and-type-model.md` §0): a `Panic::raise` breaks the
+//! The **LC10 raise → trap** gate (`docs/lowering.md` §4;
+//! `docs/decisions/decisions-error-and-type-model.md` §0): a `Panic::raise` breaks the
 //! running stack, runs the raising frame's registered `defer` **on the
 //! propagation path**, and is intercepted by the explicit `trap` installed in
 //! the calling stack, whose handler converts the raise to a value.

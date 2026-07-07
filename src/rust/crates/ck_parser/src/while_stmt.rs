@@ -67,7 +67,7 @@
 //! [`Parser`] are reused unchanged.
 //!
 //! **The iteration bound is mandatory (MA1.1, owner-locked
-//! `decisions-scheduler-model.md` "Loops"):** the surface is `while<N> cond
+//! `docs/decisions/decisions-scheduler-model.md` "Loops"):** the surface is `while<N> cond
 //! { … }` — `while<N>` is the iterative twin of `rec<N>`, and there is NO
 //! unbounded loop construct in the language (anything that wants to run
 //! indefinitely is not a loop — it is a scheduled actor; a spinning
@@ -116,7 +116,7 @@ impl Parser {
                 "E0123",
                 "a `while` loop must declare its iteration bound: `while<N>` — \
                  there is no unbounded loop; indefinite work is a scheduled actor \
-                 (decisions-scheduler-model.md)",
+                 (docs/decisions/decisions-scheduler-model.md)",
             );
         }
         // Condition. The `no_record_literal` restriction suppresses the

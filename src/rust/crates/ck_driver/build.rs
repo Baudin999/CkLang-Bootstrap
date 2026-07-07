@@ -1,9 +1,9 @@
 //! Assemble the freestanding crt (`crt/ck_start.s`) into `ck_start.o`.
 //!
-//! FS1→FS8 (`stdlib.md` §8): every binary links **freestanding** — `cc
+//! FS1→FS8 (`docs/stdlib.md` §8): every binary links **freestanding** — `cc
 //! -nostdlib -static -no-pie <program.o> ck_start.o` — no libc, no Rust
 //! runtime. `ck_start.o` is the hand-written trampoline object (`_start` + a
-//! generic `ck_syscall`, `stdlib.md` §6.1), the ONLY assembly in the system.
+//! generic `ck_syscall`, `docs/stdlib.md` §6.1), the ONLY assembly in the system.
 //! We assemble it here, at driver build time, into the profile's target
 //! directory *next to* the `ckc` binary, so [`ck_driver::link::find_crt`]
 //! locates it (a search up the running exe's ancestor directories).

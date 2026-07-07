@@ -3,7 +3,7 @@
 //!
 //! [`emit_intrinsic_call`] is the ONE site every non-user call bottoms out in. It
 //! maps the callee's registered `(module, op)` name to one of THREE leaf kinds
-//! (`stdlib.md` §2), never string-matching the call site:
+//! (`docs/stdlib.md` §2), never string-matching the call site:
 //!
 //! - a **machine-op leaf** (`Memory::handle_at` / `load` / `store` /
 //!   `size_of<T>`, FS4) — a single Cranelift IR op (`iadd` / `load` / `store` /
@@ -34,7 +34,7 @@ use super::{CodegenError, LocalSlots, UnitMainBody, emit_arg, user_fn, user_fn_c
 /// The hand-asm syscall trampoline (`crt/ck_start.s`), imported and resolved
 /// against `ck_start.o` at link time. `i64 ck_syscall(i64 nr, i64 a1..a6)` — the
 /// `SysV` `call` codegen emits; the trampoline shifts the args into the kernel's
-/// syscall registers and executes the sole `syscall` instruction (`stdlib.md`
+/// syscall registers and executes the sole `syscall` instruction (`docs/stdlib.md`
 /// §6.1). Every **syscall leaf** (`Sys::write`, `mmap`, `munmap`) lowers to a
 /// `call` on this, whether reached from `ck_entry`, a user fn, or an actor.
 const SYSCALL_SYMBOL: &str = "ck_syscall";
@@ -49,7 +49,7 @@ const SYSCALL_SYMBOL: &str = "ck_syscall";
 const SYSCALL_PARAMS: usize = 7;
 
 /// The Linux x86-64 `mmap` argument constants injected around `os_acquire(bytes)`
-/// (the anonymous private read-write shape, `stdlib.md` §3). These are per-OS-table
+/// (the anonymous private read-write shape, `docs/stdlib.md` §3). These are per-OS-table
 /// ABI facts, not `.ck` source: `addr = 0` (let the kernel choose), `prot =
 /// PROT_READ | PROT_WRITE`, `flags = MAP_PRIVATE | MAP_ANONYMOUS`, `fd = -1`,
 /// `offset = 0`.
@@ -300,7 +300,7 @@ fn mem_scalar_type(
 /// argument (a 6-arg syscall — its 7th `ck_syscall` param `offset` rides the
 /// stack, handled by the trampoline).
 ///
-/// **Errno (`stdlib.md` §6.3):** the raw `i64` is returned as-is. An `mmap`
+/// **Errno (`docs/stdlib.md` §6.3):** the raw `i64` is returned as-is. An `mmap`
 /// failure yields `-errno` (in `-4095..-1`), an invalid address; the rich OOM
 /// upcall (`Panic::raise` / R11) is not built freestanding yet — it is an
 /// explicitly-deferred FS9 gap, not faked here.

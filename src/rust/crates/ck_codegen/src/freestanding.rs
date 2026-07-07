@@ -2,7 +2,7 @@
 //! the codegen root so it stays under the file-LoC cap.
 //!
 //! Emits the single exported `ck_entry` — the whole program in a
-//! no-libc/no-std binary (`stdlib.md` §7); since FS8 this is the ONLY `fn
+//! no-libc/no-std binary (`docs/stdlib.md` §7); since FS8 this is the ONLY `fn
 //! main` entry emit (the libc twin died with the `ck_rt` crate). The hand-asm `_start` in
 //! the linked crt (`crt/ck_start.s`) calls `ck_entry` and forwards its `i64`
 //! return as the `exit_group` status; the object is linked

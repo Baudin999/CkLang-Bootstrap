@@ -1,4 +1,4 @@
-//! The **FS6** headline gate (`stdlib.md` §8, plan.md §3 row 9): a freestanding
+//! The **FS6** headline gate (`docs/stdlib.md` §8, plan.md §3 row 9): a freestanding
 //! program emits a **host-readable meta record** whose wire framing is genuinely
 //! CkLang.
 //!

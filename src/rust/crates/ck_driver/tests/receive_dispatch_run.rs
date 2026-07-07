@@ -213,7 +213,7 @@ fn link_probe(name: &str, object: &[u8]) -> PathBuf {
         .expect("freestanding link")
 }
 
-/// The freestanding acceptance properties (`stdlib.md` §7), asserted over
+/// The freestanding acceptance properties (`docs/stdlib.md` §7), asserted over
 /// the linked binary: empty NEEDED, no undefined symbols, no libc/`ck_rt`
 /// symbols, low KB — two handlers and an indirect-call entry are
 /// instructions, not a runtime. The measured size is printed for the record.

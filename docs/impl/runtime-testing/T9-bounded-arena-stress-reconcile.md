@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Phase** | The ultimate integration test — the whole system tests itself |
-| **Status** | 🚫 blocked (on R2: typed bounded runtime allocation, the "R2 wall" — [stdlib.md §9.4/§9.5](../../../stdlib.md); and on [T5](T5-runtime-and-memory-inspection.md) memory inspection) |
+| **Status** | 🚫 blocked (on R2: typed bounded runtime allocation, the "R2 wall" — [stdlib.md §9.4/§9.5](../../stdlib.md); and on [T5](T5-runtime-and-memory-inspection.md) memory inspection) |
 | **Depends on** | [T5](T5-runtime-and-memory-inspection.md) (memory events off the stream) + [T7](T7-fuzz-validator.md) (the boundary/input-generation machinery — this slice is the [fifth generator](../../compiler-level-testing.md) aimed at *memory*) |
 | **Co-lands with** | **R2** (typed bounded allocation / `Arena.ck` retiring `ck_rt_alloc`) — the slice that finally makes a runnable actor size to a **finite, non-zero** arena |
 | **Consumes (already landed)** | the static arena-size query [`ck_types::arena_size`](../../../src/rust/crates/ck_types/src/arena_size/) (FS5.0/5.1, 77 unit tests) + `ck_driver::compile::actor_arena_size` + the runtime `ArenaHighWater`/`ArenaReclaimed` meta events (emitted by the lowered CkLang [`Supervisor.ck`/`Meta.ck`](../../../tests/corpus/stdlib/) since FS7b/FS8 — the Rust `ck_rt` emitter is deleted) + the `--mem` report ([`mem_report_run.rs`](../../../src/rust/crates/ck_driver/tests/mem_report_run.rs)) |
@@ -19,7 +19,7 @@ The arena size is **computed** (static, [`arena_size`](../../../src/rust/crates/
 
 - the 77 static unit tests prove **the formula agrees with the formula** (composition, nesting, bounds, unbounded flagging);
 - [`arena_reclaim_run.rs`](../../../src/rust/crates/ck_driver/tests/arena_reclaim_run.rs) proves a real actor allocates (`ArenaHighWater > 0`) and is reclaimed (`ArenaReclaimed`);
-- [`mem_report_run.rs`](../../../src/rust/crates/ck_driver/tests/mem_report_run.rs) prints calculated **beside** measured — and **explicitly does not gate** `calculated ≥ measured` ([§9.4](../../../stdlib.md)).
+- [`mem_report_run.rs`](../../../src/rust/crates/ck_driver/tests/mem_report_run.rs) prints calculated **beside** measured — and **explicitly does not gate** `calculated ≥ measured` ([§9.4](../../stdlib.md)).
 
 **Nothing gates the invariant that makes sizing sound rather than self-consistent: that a running actor never exceeds the arena the compiler reserved for it, and does not waste what it reserved.** That gate is currently unbuildable — the only runnable allocating corpus actor (greeter) sizes to *unbounded* (bare `String` concat → `UntypedAllocation`), and the only bounded one (helloWorld) sizes to *zero*. There is no finitely-bounded, non-zero, runnable subject. Producing one is exactly what R2 unblocks, and why this slice co-lands with it.
 
@@ -63,7 +63,7 @@ The shared gate promotes `--mem` from **print-only** to a **reconcile gate** for
 
 Three gates, all honored — [no shortcuts](README.md#built-test-runner-first--and-the-runner-already-half-exists):
 
-1. **R2 — typed bounded runtime allocation (the "R2 wall").** Until runtime `String`/`List` construction produces a *typed, bounded* allocation, the static query returns `UntypedAllocation` (= unbounded) for anything that actually allocates, so there is no finite `N` to reconcile against. This is the primary gate; the slice co-lands with the R2 slice that produces the first finitely-bounded runnable actor. ([stdlib.md §9.5](../../../stdlib.md).)
+1. **R2 — typed bounded runtime allocation (the "R2 wall").** Until runtime `String`/`List` construction produces a *typed, bounded* allocation, the static query returns `UntypedAllocation` (= unbounded) for anything that actually allocates, so there is no finite `N` to reconcile against. This is the primary gate; the slice co-lands with the R2 slice that produces the first finitely-bounded runnable actor. ([stdlib.md §9.5](../../stdlib.md).)
 2. **T5 — memory inspection.** The three properties are all asserted off `ArenaHighWater` / `ArenaReclaimed` / the recursion-depth and mailbox-depth observations. T5 lands those as an asserted-on surface; this slice consumes it.
 3. **A saturation-observable stream.** Tightness (2) needs the stream to report *that the bound was reached* — collection length, `recursion_depth`, mailbox depth at high-water. Whichever of these are not already emitted are proposed [memory-event schema](../memory-model/determinism-and-observability.md) additions co-landing with T5/M7, not unilateral additions.
 

@@ -1,6 +1,8 @@
 # Runtime implementation
 
-The `docs/impl/runtime/*` docs describe the **running** half of the CkLang implementation — the container that hosts compiled binaries, the floor library statically linked into each binary, and the actor semantics the floor realizes. The complementary half — what *produces* the binary — lives in [`../lowering/`](../lowering/README.md). The split mirrors the user's 2026-05-28 directive: *lowering belongs to lowering, running belongs to running*.
+> **⚠ SUPERSEDED IN PART (post-FS8).** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The **Supervisor is the root actor** (not a `run` protocol/mechanism), the **Mailbox is the floor ring**, and the boot entry belongs in `Bootstrap.ck` **source** (a driver-hand-synthesized Floor-IR entry is drift). Read any "the floor library is `ck_rt`", "links against `ck_rt`", or `ck_rt_*`-as-live-floor below as the CkLang floor over raw syscalls (host-side wire decoding now lives in `ck_wire`). Current model: [runtime.md](../../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../../bootstrap.md).
+
+The `docs/impl/runtime/*` docs describe the **running** half of the CkLang implementation — the container that hosts compiled binaries, the CkLang floor lowered into each freestanding binary, and the actor semantics the floor realizes. The complementary half — what *produces* the binary — lives in [`../lowering/`](../lowering/README.md). The split mirrors the user's 2026-05-28 directive: *lowering belongs to lowering, running belongs to running*.
 
 CkLang has no tree-walker. The compiled binary is the only engine; the HIR's semantics are the formal reference; the lowering ([../lowering/](../lowering/README.md)) realizes them; this directory describes what holds those binaries up at run time.
 
@@ -8,7 +10,7 @@ CkLang has no tree-walker. The compiled binary is the only engine; the HIR's sem
 
 1. **The `ck` container scaffold** ([F3](F3-container-scaffold.md)) — long-lived Alpine container named `ckc`, bind-mount carries the binary in and the meta stream out.
 2. **The meta-stream wire format and the floor's `emit_meta_event` primitive** ([F4](F4-meta-stream-wire.md)) — per-type generated serialization, length-prefixed records to a file in the bind-mount, host streams it.
-3. **The floor library** (`ck_rt`) — supervisor, scheduler, single-carrier event loop, per-actor arenas, mailbox transport, the `emit_meta_event` primitive. Statically linked into every compiled binary.
+3. **The floor** — CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered HIR→Floor IR→Cranelift into the one freestanding Alpine ELF: the Supervisor is the root actor, the Scheduler is an actor + cycle, the Mailbox is the floor ring (a Region), per-actor arenas, the `emit_meta_event` primitive. Only raw syscalls are native — there is no Rust in the binary.
 4. **Actor semantics** — `spawn` / `send` / `receive`, lifetime kinds (`Ephemeral` / `Singleton` / `Bound`), supervision and restart, `defer` and `Panic::raise`, mocked vs. real effect providers, the as-if optimizer.
 
 Anything that produces an object file, transforms an IR, or makes a codegen decision lives in [../lowering/](../lowering/README.md), not here. Anything that spawns a process, registers an actor, allocates an arena, or emits a `MetaEvent` lives here.

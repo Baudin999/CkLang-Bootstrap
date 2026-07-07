@@ -112,11 +112,11 @@ The framework injects a closed set of compiler artifacts. The set grows as the c
 | `Cst` | post-parse, lossless | yes |
 | `Ast` | post-parse, projected | yes |
 | `Diagnostics` | accumulated across stages | yes |
-| `Resolved` | post-name-resolution | pending [todo item 4](../todo.md) gates full shape |
-| `TypedAst` | post-type-check | pending [todo item 6](../todo.md) (actor-bounded resources sub-questions) |
-| `EffectGraph` | post-effect-resolution | pending [todo item 7](../todo.md) |
+| `Resolved` | post-name-resolution | pending [open questions](open-questions.md) gate full shape |
+| `TypedAst` | post-type-check | pending [actor-bounded resources](types.md#actor-bounded-resources) sub-questions |
+| `EffectGraph` | post-effect-resolution | pending [standard effect contracts](effects.md) |
 | `MetaStream` | post-interpret | yes, schema in [meta-substrate.md](meta-substrate.md) |
-| `RuntimeState` | post-interpret | pending [todo item 1](../todo.md) for actor kinds |
+| `RuntimeState` | post-interpret | pending [actor lifetime](actors.md#actor-lifetime) for actor kinds |
 
 A test that asks for a later stage implies the earlier stages must have succeeded. A test that asks for `Ast` but the fixture fails to parse fails the test with the parse diagnostics — the test runner does not silently inject a partial AST.
 
@@ -286,7 +286,7 @@ The fixture format and the high-level rules (DI surface, trap semantics, four-va
 Deferred to later passes:
 
 - **The exact schema of the failure report** — see [Failure reports as the load-bearing surface](#failure-reports-as-the-load-bearing-surface). Co-designed with [impl/diagnostics.md](impl/README.md).
-- **The full DI-injectable type set.** Several entries in the [DI surface table](#the-di-surface) are gated on open design decisions in [todo.md](../todo.md) (linear types, async, actor kinds, standard effect contracts). The framework can add them incrementally as the language decisions lock.
+- **The full DI-injectable type set.** Several entries in the [DI surface table](#the-di-surface) are gated on open design decisions in [open questions](open-questions.md) (linear types, async, actor kinds, standard effect contracts). The framework can add them incrementally as the language decisions lock.
 - **Mutation class catalog.** The five classes named in [Mutation validator](#2-mutation-validator) are a starting set; the full catalog grows with the compiler's expressiveness.
 - **Fuzzer grammar extraction.** The parser is supposed to expose its grammar, but the precise shape of that exposure (CST node schema? a separately-maintained grammar artifact?) is deferred to [impl/parser.md](impl/README.md).
 - **Static-metric thresholds and ratchets.** Concrete LCOM bounds, complexity ceilings, and dependency rules are written as the compiler's own source matures. The principle (ratchets ratchet, allow-lists require justification) is fixed.

@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 /// The pinned floor ISA: every `(module, fn)` the live stdlib declares
-/// `= intrinsic`. Canonical prose: `stdlib.md` §2's floor-ISA table.
+/// `= intrinsic`. Canonical prose: `docs/stdlib.md` §2's floor-ISA table.
 const FLOOR_ISA: &[(&str, &str)] = &[
     // Memory.ck — the machine-op width tier + the OS memory pair.
     ("Memory", "os_acquire"),
@@ -50,6 +50,14 @@ const FLOOR_ISA: &[(&str, &str)] = &[
     ("Sys", "clock_gettime"),
     ("Sys", "nanosleep"),
     // Supervisor.ck — the actor cell + dispatch + the raise-cell read.
+    // NOT CORRECT (classification): these are pass-form desugarings
+    // (`CallIndirect` / arena-cell + raise-cell load-store), NOT irreducible
+    // floor. Each is expressible in CkLang once the surface can spell it
+    // (LC7/LC8), and they are single-actor INTERIM placeholders. Only the `Sys`
+    // syscalls and `Scheduler::cycle` are true floor (the only things CkLang
+    // genuinely cannot express). Pinned here as `= intrinsic` for now;
+    // reclassification is tracked in docs/bootstrap.md §7 (floor-ISA
+    // classification) and docs/stdlib.md §2's floor-ISA table.
     ("Supervisor", "dispatch"),
     ("Supervisor", "adopt"),
     ("Supervisor", "evict"),
@@ -66,6 +74,8 @@ const FLOOR_ISA: &[(&str, &str)] = &[
     // park, drain-exit) is the CkLang `step`. No codegen target exists.
     ("Scheduler", "cycle"),
     // Test.ck — the test cell.
+    // NOT CORRECT (classification): pass-form cell load-store, not irreducible
+    // floor — see the Supervisor note above and docs/bootstrap.md §7.
     ("Test", "arm"),
     ("Test", "head"),
     ("Test", "entries"),
@@ -142,10 +152,10 @@ fn the_floor_isa_is_exactly_the_pinned_set() {
     assert!(
         unexpected.is_empty() && missing.is_empty(),
         "the live stdlib's `= intrinsic` set diverged from the pinned floor \
-         ISA (stdlib.md §2).\n  undeclared in the pin: {unexpected:?}\n  \
+         ISA (docs/stdlib.md §2).\n  undeclared in the pin: {unexpected:?}\n  \
          pinned but absent from source: {missing:?}\n\
          A new floor leaf must be added DELIBERATELY: register it in \
          `ck_resolve::intrinsics`, give it a codegen/pass lowering, pin it \
-         here, and row it in stdlib.md §2's floor-ISA table.",
+         here, and row it in docs/stdlib.md §2's floor-ISA table.",
     );
 }

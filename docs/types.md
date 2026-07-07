@@ -354,7 +354,7 @@ The following types are part of the standard library and are referenced througho
 | `TaggedValue` | Runtime-tagged value over the language's primitives and user types; used in `MetaEvent` payloads that need to carry arbitrary values. Exact shape pending. |
 | `AssertViolation` | The bare `Error` raised by `Assert::guard` on failure: `record AssertViolation composes Error { }`. Predicate → `hint`. Never appears in any function's `or` surface. |
 | Catastrophic-condition errors | `OutOfMemory`, `Unreachable`, `HardwareFault`, … — each an ordinary `data X composes Error` (no `Exception::*` family; removed 2026-05-28). Produced by `Panic::raise` today by runtime convention; the static `or`-surface check imposes no carve-out. |
-| `Future<T>` | The handle returned by spawning a non-`Unit`-returning `Ephemeral` actor (the Task shape). Exact return-type-per-lifetime mapping pending in [todo.md](../todo.md) item 1. |
+| `Future<T>` | The handle returned by spawning a non-`Unit`-returning `Ephemeral` actor (the Task shape). Exact return-type-per-lifetime mapping pending in [actor lifetime](actors.md#actor-lifetime). |
 | Actor-bounded resources (`File`, `Socket`) | Held inside an actor; the actor's death is the cleanup mechanism. No separate linear-type system — see [Actor-bounded resources](#actor-bounded-resources) below. |
 
 For the standard *effects* (`Log`, `Net`, `Time`, etc.) and their operation contracts, see [effects.md](effects.md#standard-effect-set).
@@ -374,7 +374,7 @@ This is a deliberate simplification of an earlier "linear types" sketch. The act
 - **Resource handles never cross actor boundaries.** An `fd` (or any kernel-object handle) is meaningful only on the OS that holds it. Since actors are mobile across cluster nodes, a handle in one actor is not a valid handle in any other. What crosses are portable values: paths, bytes, structured data. A "FileReader hands the open file to Parser" pipeline is expressed by FileReader reading bytes and sending the bytes to Parser; the file handle stays in FileReader.
 - **No language-level channel ends.** `Tx<T>` / `Rx<T>` are not language-level types. The `ActorId` + mailbox model (see [Inter-actor transport](actors.md#inter-actor-transport)) subsumes the channel pattern, as do any post-v1 `Transport` providers.
 
-**One sub-question remains** (tracked in [todo.md](../todo.md) item 6):
+**One sub-question remains** (tracked under [actor-bounded resources](#actor-bounded-resources)):
 
 - Whether within-actor cleanup is compiler-enforced (`defer`-or-explicit-close required at the value's declaration site) or supervised-at-runtime only (rely on actor death).
 

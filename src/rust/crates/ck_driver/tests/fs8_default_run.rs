@@ -1,4 +1,4 @@
-//! The **FS8** gate (`plan.md` §3 row 13, `stdlib.md` §8 FS8 row — the goal of
+//! The **FS8** gate (`plan.md` §3 row 13, `docs/stdlib.md` §8 FS8 row — the goal of
 //! the whole plan): every entry path links freestanding on the **DEFAULT**
 //! stdlib path — no `--stdlib`, no `CK_STDLIB`; the compiled-in default is the
 //! live CkLang stdlib, and the `ck_rt` crate / `libck_rt.a` / `stdlib_old/` no

@@ -128,13 +128,13 @@ impl std::error::Error for CodegenError {}
 /// Cranelift **inlines** float rounding (`ceil`/`floor`/`trunc`/`nearest` →
 /// `roundsd`, which needs SSE4.1) instead of emitting a `call` to a runtime
 /// libcall for which there is no floor symbol. This is the primary mitigation
-/// from `stdlib.md` §4 item 6 and part of the "no undefined symbols" gate:
+/// from `docs/stdlib.md` §4 item 6 and part of the "no undefined symbols" gate:
 /// every real x86-64 CPU and the Alpine container has SSE4.1, so enabling it is
 /// safe and keeps the freestanding binary free of Cranelift-synthesized libcall
 /// dependencies. Enabling on the *ISA* builder (an ISA feature flag) is distinct
 /// from the shared `settings::Flags` (`opt_level`, `is_pic`).
 /// see [`freestanding`]). `has_sse41` is always enabled — the primary
-/// `stdlib.md` §4.6 mitigation so Cranelift inlines float rounding instead of
+/// `docs/stdlib.md` §4.6 mitigation so Cranelift inlines float rounding instead of
 /// emitting an unbacked libcall.
 pub(crate) fn host_isa_with(is_pic: bool) -> Result<OwnedTargetIsa, CodegenError> {
     let mut flags = settings::builder();

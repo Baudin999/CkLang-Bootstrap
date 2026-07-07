@@ -1,5 +1,5 @@
 //! Loop synthesis — `while<N>` and `for` (MA1.1, the front-end half of
-//! plan.md row 14a item (1); `decisions-scheduler-model.md` "Loops").
+//! plan.md row 14a item (1); `docs/decisions/decisions-scheduler-model.md` "Loops").
 //!
 //! Both loop forms evaluate to `Unit` — iteration is statement-shaped
 //! (`docs/syntax.md` §Loops) — and both are **bounded by construction**:

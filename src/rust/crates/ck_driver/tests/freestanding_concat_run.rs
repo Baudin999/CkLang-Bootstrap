@@ -1,4 +1,4 @@
-//! The **FS5-Arena** headline gate (`stdlib.md` §8, plan.md §3 row 8): the
+//! The **FS5-Arena** headline gate (`docs/stdlib.md` §8, plan.md §3 row 8): the
 //! FIRST **runtime String construction in a freestanding binary**.
 //!
 //! `fn main` builds a String at runtime — `let s = "Hi, " + "ck";` — and
@@ -10,7 +10,7 @@
 //! `Arena.ck` — a bump allocator over `Memory::os_acquire`/`handle_at`/
 //! `load`/`store`, lowered through the whole pipeline like any user fn), and
 //! the `ck_entry` wrapper installs the arena (`Arena::install()` — one `mmap`
-//! plus two header stores) before the body runs — the `lowering.md` §4
+//! plus two header stores) before the body runs — the `docs/lowering.md` §4
 //! `Arena::alloc` seam, closed on the freestanding path.
 //!
 //! Asserts the FS "Done when" properties, matching `freestanding_write_run.rs`:

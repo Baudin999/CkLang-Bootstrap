@@ -1,4 +1,4 @@
-//! The **`MA3c-0` catch-up gate** (`decisions-scheduler-model.md`
+//! The **`MA3c-0` catch-up gate** (`docs/decisions/decisions-scheduler-model.md`
 //! §"Multi-period catch-up", LOCKED 2026-07-05): a caller stalled past
 //! SEVERAL tick intervals gets exactly ONE late fire, and `Clock::check_due`
 //! RE-ANCHORS the entry to `now + interval` — missed periods are skipped,

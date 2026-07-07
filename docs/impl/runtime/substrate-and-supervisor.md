@@ -1,5 +1,7 @@
 # Substrate & supervisor
 
+> **⚠ SUPERSEDED IN PART (post-FS8).** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The **Supervisor is the root actor** (not a `run` protocol/mechanism), the **Mailbox is the floor ring**, and the boot entry belongs in `Bootstrap.ck` **source** (a driver-hand-synthesized Floor-IR entry is drift). Read any "the floor library is `ck_rt`", "links against `ck_rt`", or `ck_rt_*`-as-live-floor below as the CkLang floor over raw syscalls (host-side wire decoding now lives in `ck_wire`). Current model: [runtime.md](../../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../../bootstrap.md).
+
 | | |
 |---|---|
 | **Phase** | A — the smallest semantic vertical (orders 5–6) |
@@ -21,7 +23,7 @@ What spawns the child is determined by the compiled binary's content:
 - For a *test* binary (`ck test`, lands at order 6): the supervisor spawns the test-runner actor, which loads the `test fn` body the lowering compiled in.
 - At order 5 itself, the gating fixture is a tiny purpose-built binary that spawns one do-nothing actor and exits.
 
-This slice builds the **spawn mechanism**, not the user-facing `Type::spawn()` return surface ([todo #1](../../../todo.md)) — that stays deferred to order 13.
+This slice builds the **spawn mechanism**, not the user-facing `Type::spawn()` return surface ([actor lifetime](../../actors.md#actor-lifetime)) — that stays deferred to order 13.
 
 ## Gating fixture
 
@@ -34,7 +36,7 @@ A purpose-built fixture binary spawns one do-nothing actor at boot, the substrat
 ## Scope
 
 - **In:** the floor library (`ck_rt`) gains: the root supervisor actor; single carrier + shared event loop (one thread, run-to-completion, no preemption); `Ephemeral` child spawn primitive; a **safe** per-actor arena (bootstrap stand-in); arena reclaim on stop; the minimal `MetaEvent` emissions (`ActorSpawned` / `ActorDespawned` / `MessageSent` / `MessageReceived`) via F4's `emit_meta_event`; and a minimal `RuntimeState` (live-actor set + arena high-water, enough to observe reclaim) flushed at binary exit. The compiled binary's entry point is updated to boot the supervisor.
-- **Out:** evaluating expressions in a behavior ([order 6](R1-executor-core.md)); multi-actor `send` / `receive` between user actors (order 14); supervisor **restart** and the full lifetime model (`Singleton` / `Bound`, order 13); the user-facing `spawn` return shape ([todo #1](../../../todo.md)); the real page-map arena and any `unsafe` (deferred); multi-carrier / work-stealing (order 15); the `ArenaReclaimed` meta event (proposed, co-lands with M7 — reclaim is observed here via `RuntimeState`, not a meta event).
+- **Out:** evaluating expressions in a behavior ([order 6](R1-executor-core.md)); multi-actor `send` / `receive` between user actors (order 14); supervisor **restart** and the full lifetime model (`Singleton` / `Bound`, order 13); the user-facing `spawn` return shape ([actor lifetime](../../actors.md#actor-lifetime)); the real page-map arena and any `unsafe` (deferred); multi-carrier / work-stealing (order 15); the `ArenaReclaimed` meta event (proposed, co-lands with M7 — reclaim is observed here via `RuntimeState`, not a meta event).
 
 ## 5a / 5b split
 
@@ -77,5 +79,5 @@ This order ships in two slices:
 
 ## Locked stance
 
-- **The floor library is `ck_rt`** (already an existing crate). The substrate slice grows its content; the staticlib build profile from [F2](../lowering/F2-cranelift-backend.md) is what gets linked into compiled binaries.
+- **The floor is CkLang stdlib units, not a Rust library.** Post-FS8 the floor is `Supervisor.ck` / `Meta.ck` / `Arena.ck` / … lowered HIR→Floor IR→Cranelift into the one freestanding Alpine ELF — the **Supervisor is the root actor**, the **Mailbox is the floor ring** (a Region, not an actor), and only raw syscalls are native. (As written below this slice grew `ck_rt`'s content; read that as the CkLang floor — `ck_rt` was deleted at FS8.)
 - **`Main` auto-spawns at binary boot.** No interactive shell, no `spawn <Name>` command — the binary IS the application. `ckc run main.ck` produces a binary whose entry point boots the supervisor, which immediately spawns the user's declared `Main` actor. For the order 5 gating fixture, the binary's "Main" is a synthetic do-nothing actor compiled in by the fixture's lowering.

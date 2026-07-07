@@ -36,8 +36,8 @@ The proposed items are written here because the design conversation that produce
 them happened against concrete implementation needs (the `route/` corpus parser
 exposed the string/list build gap; see [stdlib/type_buffer.md](../../stdlib/type_buffer.md)).
 They are the **input to the ownership-model design pass** — the still-open work
-that overlaps [todo #6 (actor-bounded resources / linear types)](../../../todo.md)
-and [todo #9 (runtime architecture)](../../../todo.md). When a proposal locks, it
+that overlaps [actor-bounded resources](../../types.md#actor-bounded-resources)
+and [runtime architecture](../../runtime.md). When a proposal locks, it
 graduates into a `../`-level design doc (e.g. a future `docs/memory.md` or a
 section of [principles.md](../../principles.md)), and the slice that implements it
 flips 🚫 → ⬜ here. **No slice below lands ahead of the design it needs.**

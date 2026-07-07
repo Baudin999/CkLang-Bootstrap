@@ -206,7 +206,7 @@ What gets emitted per route:
 - `summary` / `description` — from the slot's mandatory docstring (see [principles.md](principles.md))
 - `tags` — derived from the actor's module path (`UsersApi` in module `api/users` tags as `api`)
 
-Response body schemas come from the `Response` type's structural fields — `Response::ok_json(user)` carries `user: User` in the schema. The exact emission rules for response bodies, content negotiation, and security schemes are deferred to the standard-library design pass and tracked in [todo.md](../todo.md) (item 7's `Http` effect contract).
+Response body schemas come from the `Response` type's structural fields — `Response::ok_json(user)` carries `user: User` in the schema. The exact emission rules for response bodies, content negotiation, and security schemes are deferred to the standard-library design pass and tracked in [standard effect contracts](effects.md) (the `Http` effect contract).
 
 ## Runtime dispatch
 
@@ -248,16 +248,16 @@ The shared concept across all three is "external protocol dispatches to actor"; 
 
 Deferred to later passes:
 
-- **Full `Http` effect / `Request` / `Response` contracts.** Operation surface, body parsing, content-type negotiation, header conventions, status-code helpers. Part of standard-library design — [todo.md](../todo.md) item 7.
+- **Full `Http` effect / `Request` / `Response` contracts.** Operation surface, body parsing, content-type negotiation, header conventions, status-code helpers. Part of standard-library design — [standard effect contracts](effects.md).
 - **Middleware / interceptors.** Cross-cutting concerns (auth, logging, rate-limiting). The actor + effect model can express them, but the conventional shape needs a design pass.
-- **Streaming responses.** Chunked transfer, Server-Sent Events, long-polling. Requires the async-iterator design ([todo.md](../todo.md) item 3) to land first.
+- **Streaming responses.** Chunked transfer, Server-Sent Events, long-polling. Requires the async-iterator design ([async-as-effect design](stdlib/effect_async.md)) to land first.
 - **CORS, security schemes, OpenAPI security blocks.** Part of the `Http` effect design.
 - **The exact OpenAPI emission rules for response bodies.** Mentioned above; tracked with item 7.
 - **Multi-route per actor (a `routes { ... }` block).** Currently one `const path` per actor; multi-route per actor is one of the open sub-questions.
 
 ## Open sub-questions
 
-These are real design calls that need resolving before the framework is fully locked. Tracked in [todo.md](../todo.md) item 8 once this doc supersedes it.
+These are real design calls that need resolving before the framework is fully locked. Tracked in [open questions](open-questions.md) once this doc supersedes it.
 
 - **Multi-route per actor.** Today: one `const path` per actor; multiple related routes (e.g., `/api/users` and `/api/users/{id}`) split into multiple actors. Alternative: a `routes { ... }` block declaring multiple paths, each with its own method slots. The first keeps the slot model simple; the second avoids actor proliferation for single logical resources.
 - **Multi-method per slot.** Whether `get_or_head(req, id)` style is permitted, and if so its exact form (method-list annotation vs always one-slot-per-verb).
@@ -269,4 +269,4 @@ These are real design calls that need resolving before the framework is fully lo
 - `actors.md`'s "HTTP actors and auto-routing" section collapses to a stub pointing here.
 - `editor.md`'s endpoint-inspector and HTML-renderer sections reference the `Route` AST defined here.
 - `meta-substrate.md`'s HTTP-related event variants reference the dispatch steps documented here.
-- `todo.md` item 8 collapses entirely.
+- [open questions](open-questions.md) item 8 collapses entirely.

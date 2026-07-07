@@ -2,7 +2,7 @@
 //! [`ExprKind::FuncAddr`] and [`ExprKind::CallIndirect`], split out of the
 //! value walk to keep [`super::value`] under the file-LoC cap (R3).
 //!
-//! Both arms are ~1:1 Floor-core → Cranelift maps, per the `lowering.md` §2
+//! Both arms are ~1:1 Floor-core → Cranelift maps, per the `docs/lowering.md` §2
 //! discipline: `FuncAddr` is one `func_addr` against the referenced fn's
 //! declared `FuncId`; `CallIndirect` imports the [`IndirectSig`]-declared
 //! signature (each [`ValueRepr`] expanded through the shared

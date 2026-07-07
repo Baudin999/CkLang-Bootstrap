@@ -60,7 +60,7 @@ impl IntrinsicTargets {
 }
 
 /// How a **syscall leaf**'s CkLang arguments marshal into the `ck_syscall(nr,
-/// a1..a6)` call (`stdlib.md` §3/§6.1). FS2's original shape was pure
+/// a1..a6)` call (`docs/stdlib.md` §3/§6.1). FS2's original shape was pure
 /// pass-through; FS4's `mmap` injects fixed ABI constants around its one `bytes`
 /// argument, so the shape is now per-op.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +85,7 @@ pub(super) enum Marshal {
     OpenAt,
 }
 
-/// A **syscall leaf**'s per-OS target (`stdlib.md` §2/§3): the Linux x86-64
+/// A **syscall leaf**'s per-OS target (`docs/stdlib.md` §2/§3): the Linux x86-64
 /// syscall *number* the intrinsic lowers to, plus how its arguments marshal. This
 /// is a **syscall leaf** — a syscall
 /// leaf does not resolve to a linked symbol; codegen marshals its arguments and
@@ -106,7 +106,7 @@ pub(super) struct SyscallSpec {
 /// callee fn's registered name (the `ck_resolve` intrinsics registry), never from
 /// string-matching the call site. `Sys::write` → `write`(1); `Memory::os_acquire`
 /// → `mmap`(9) with the anon-private-rw marshalling; `Memory::os_release` →
-/// `munmap`(11) pass-through. Linux-only by design (`stdlib.md` §6.5); a non-Linux
+/// `munmap`(11) pass-through. Linux-only by design (`docs/stdlib.md` §6.5); a non-Linux
 /// target would add its own table.
 pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
     match (module, op) {
@@ -153,7 +153,7 @@ pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
     }
 }
 
-/// Whether `(module, op)` names a **machine-op leaf** (`stdlib.md` §2): a floor
+/// Whether `(module, op)` names a **machine-op leaf** (`docs/stdlib.md` §2): a floor
 /// intrinsic that lowers to a *single Cranelift IR op*, not a syscall and
 /// not a syscall. `Memory::handle_at` → `iadd`, `load` → `load`, `store` →
 /// `store`, `size_of<T>` → a compile-time `iconst`. Like [`syscall_spec`] this is
@@ -261,7 +261,7 @@ impl OpDispatch {
 
 /// The built-in ambient `Assert` soft-op [`OpId`]s codegen special-cases. Unlike
 /// interface ops, `Assert::*` is ambient — no effect row, no provider DI
-/// (`decisions-assert-model.md`) — so codegen recognizes these ops directly and
+/// (`docs/decisions/decisions-assert-model.md`) — so codegen recognizes these ops directly and
 /// lowers them to the floor's soft-assert leaf instead of routing them through
 /// [`OpDispatch`]. The driver reads them off the project effect table (the
 /// built-in `Assert` effect's `check` / `equal` operations) and threads them

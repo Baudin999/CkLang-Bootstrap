@@ -1,5 +1,7 @@
 # 01 — Cranelift emit: landed mechanics
 
+> **⚠ SUPERSEDED IN PART (post-FS8).** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The pipeline ends at Cranelift → object → linked ELF; the `ck_eval` tree-walker is retired. Read any "the floor library is `ck_rt`", "links against `ck_rt`", `ck_rt_*`-as-live-floor, or "tree-walking interpreter" below as the CkLang floor over raw syscalls / the Cranelift backend. Current model: [runtime.md](../../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../../bootstrap.md).
+
 What the **Floor IR → Cranelift IR → object → binary** backend actually is in the
 Rust bootstrap, updated as each codegen slice lands. The design rationale lives in
 [README.md](README.md) and [F2-cranelift-backend.md](F2-cranelift-backend.md);

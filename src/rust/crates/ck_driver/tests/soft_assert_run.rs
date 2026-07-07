@@ -4,7 +4,7 @@
 //! `Assert::equal` — one holding, one failing.
 //!
 //! This makes the assert model's load-bearing lock real, **both directions**
-//! (`decisions-assert-model.md` · [[assert-as-meta-observation]]): a soft assert
+//! (`docs/decisions/decisions-assert-model.md` · [[assert-as-meta-observation]]): a soft assert
 //! is a NON-FATAL observation on the meta substrate — not an error, not a raised
 //! panic. So we assert on the meta stream that
 //!   (a) the passing test emits `AssertEvaluated { passed: true }` then

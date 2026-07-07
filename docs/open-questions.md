@@ -57,7 +57,7 @@ Clarifying lines added to [syntax.md](syntax.md#statements) (with the worked exa
 
 ### 4. ~~Assert details~~ — CLOSED (2026-05-22), then REOPENED and re-decided (2026-05-26)
 
-**Re-decided.** The 2026-05-22 closure (assert = a keyword that *raises* on failure and is *stripped in release*) was **superseded** on 2026-05-26. The authoritative record is [`decisions-assert-model.md`](../decisions-assert-model.md); the model now lives in [assert.md](assert.md) and [stdlib/effect_assert.md](stdlib/effect_assert.md). What changed:
+**Re-decided.** The 2026-05-22 closure (assert = a keyword that *raises* on failure and is *stripped in release*) was **superseded** on 2026-05-26. The authoritative record is [`decisions-assert-model.md`](decisions/decisions-assert-model.md); the model now lives in [assert.md](assert.md) and [stdlib/effect_assert.md](stdlib/effect_assert.md). What changed:
 
 - **`assert` is a meta-substrate *observation*, not a failure primitive.** It is neither a returned error nor a raised panic — it records what was true when execution passed through, on the [observation axis](principles.md#failure-modes-and-the-observation-axis).
 - **Two shapes, by op name.** Soft asserts (`Assert::check`, `Assert::equal`, …) are non-fatal: emit + continue (collect-all). `Assert::guard` is the fatal sibling: narrow on success, raise `AssertViolation` on failure. The earlier "no soft assert" conclusion is **reversed** — soft is now the default.

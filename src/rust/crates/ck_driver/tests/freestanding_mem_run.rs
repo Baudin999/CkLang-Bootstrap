@@ -1,4 +1,4 @@
-//! The **FS4** gate (`stdlib.md` §8, Phase FS-3, the Memory floor): a `-> Int`
+//! The **FS4** gate (`docs/stdlib.md` §8, Phase FS-3, the Memory floor): a `-> Int`
 //! `fn main` mmaps a region, **stores then loads** a value through the machine-op
 //! leaves, munmaps, and the loaded value is observable as the process exit code —
 //! freestanding, no libc, no Rust std, no `ck_rt`.

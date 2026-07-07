@@ -1,5 +1,7 @@
 # Lowering
 
+> **⚠ SUPERSEDED IN PART (post-FS8).** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The pipeline ends at Cranelift → object → linked ELF; the `ck_eval` tree-walker is retired. Read any "the floor library is `ck_rt`", "links against `ck_rt`", `ck_rt_*`-as-live-floor, or "tree-walking interpreter" below as the CkLang floor over raw syscalls / the Cranelift backend. Current model: [runtime.md](../../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../../bootstrap.md).
+
 The `docs/impl/lowering/*` docs describe the **compile pipeline** — the stages that turn a typed HIR into an object file, ready to be linked against the [floor library](../runtime/README.md) and run in the [`ck` container](../runtime/F3-container-scaffold.md). This directory is the **lowering belongs to lowering** half of the user's 2026-05-28 architectural directive. The complementary half — what the floor exposes and how the binary runs — lives in [`../runtime/`](../runtime/README.md).
 
 CkLang has no tree-walker. The compiled binary is the only engine. The HIR's semantics are the formal reference; the lowering is the engine that realizes them.
@@ -18,7 +20,7 @@ Each arrow is a separate pass with its own contract:
 
 1. **HIR → Floor IR** — desugar everything the floor doesn't have a primitive for. `defer` is wrapped into explicit cleanup blocks at every exit path. Closures get explicit capture lists. `match` expands to a decision tree of tag-and-branch operations. Trait-bounded calls monomorphize to direct calls per concrete type. Range expressions stay as `Range` values (no special-cased loop lowering — uniform with [[project_synthesis_framing]]). The output is "almost floor level": every construct corresponds to one or two Cranelift IR nodes.
 2. **Floor IR → Cranelift IR** — straightforward per-node lowering. Floor IR was designed so this pass has nothing clever to do: literals become `iconst`, arithmetic becomes one CPU op + an overflow check (per [trap-on-overflow](../../impl/type-system/type-representation.md#numeric-types-and-literals)), field access becomes an offset load, branches become labels-and-jumps, calls become `call`. The complexity that Cranelift exists to handle (register allocation, ABI, target-specific instruction selection) is handled by Cranelift itself.
-3. **Cranelift IR → object file** — Cranelift's native emit. Multi-target falls out of Cranelift (x86_64, aarch64, riscv, s390x, wasm). The host system linker then statically links the object against `ck_rt` (the floor library) to produce the binary the container runs.
+3. **Cranelift IR → object file** — Cranelift's native emit. Multi-target falls out of Cranelift (x86_64, aarch64, riscv, s390x, wasm). The host system linker then statically links the object against the CkLang floor — stdlib units (`Supervisor.ck`, `Arena.ck`, …) lowered through this same pipeline, with only raw syscalls native — to produce the freestanding ELF the container runs. (Post-FS8: no `ck_rt` Rust library; Rust is only the compiler.)
 
 ## Why no tree-walker (2026-05-28 design correction)
 

@@ -1,4 +1,4 @@
-//! The **`FS7a`** gate (`stdlib.md` §8, plan.md §3 row 10): a trivial actor runs
+//! The **`FS7a`** gate (`docs/stdlib.md` §8, plan.md §3 row 10): a trivial actor runs
 //! **freestanding**, its whole single-actor lifecycle driven by the CkLang
 //! `stdlib::Supervisor` — spawn → run → despawn with the arena installed then
 //! reclaimed, and **no** `ck_rt_run_actor` anywhere.

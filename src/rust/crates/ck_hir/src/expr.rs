@@ -268,7 +268,7 @@ pub enum ExprKind {
         negated: bool,
     },
     /// `while<N> condition { body }` — the bounded iterative loop (MA1.1,
-    /// `decisions-scheduler-model.md` "Loops"): the iterative twin of
+    /// `docs/decisions/decisions-scheduler-model.md` "Loops"): the iterative twin of
     /// `rec<N>`, and — with [`Self::For`] — one of exactly two loop forms.
     /// There is NO unbounded loop in the language: the bound is mandatory
     /// grammar (a bare `while` is the parser's hard E0123), and indefinite
@@ -452,7 +452,7 @@ pub enum StmtKind {
     Return(Option<ExprId>),
     /// `trap (pat) { body }` — a raised-payload handler installed for the
     /// raises that occur after it in the enclosing scope
-    /// (`decisions-error-and-type-model.md` §0 — `trap` is the raise
+    /// (`docs/decisions/decisions-error-and-type-model.md` §0 — `trap` is the raise
     /// transport's interception form, the dual of `match` over a returned
     /// `or`-union; the keyword was renamed from `catch` 2026-07-02). The
     /// binder's declared type — a concrete variant, an `or`-union, or the
@@ -470,7 +470,7 @@ pub enum StmtKind {
     /// `defer <expr>;` — registers `expr` to run when the enclosing scope
     /// exits, on **both** exit paths: the normal tail (appended in reverse
     /// registration order) and the raise-propagation path (LC10,
-    /// `decisions-error-and-type-model.md` §0). The expression is evaluated
+    /// `docs/decisions/decisions-error-and-type-model.md` §0). The expression is evaluated
     /// for effect; its value is discarded.
     Defer(ExprId),
 }

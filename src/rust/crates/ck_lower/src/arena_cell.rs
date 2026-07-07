@@ -4,7 +4,7 @@
 //!
 //! On the freestanding `fn main` path the compiler's arena allocation
 //! ([`crate::floor_ir::ExprKind::Alloc`]) retargets in the pass to an ordinary
-//! `Call` on the CkLang `Arena::alloc(arena, bytes)` — the `lowering.md` §4
+//! `Call` on the CkLang `Arena::alloc(arena, bytes)` — the `docs/lowering.md` §4
 //! seam, closed at FS5-Arena. `Arena::alloc`'s first argument is the current
 //! arena, which CkLang cannot spell (there are no mutable globals in the
 //! surface): the pass reads it from this cell

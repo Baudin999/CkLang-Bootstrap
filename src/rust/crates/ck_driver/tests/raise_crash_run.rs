@@ -1,4 +1,4 @@
-//! The **LC10 crash** gate (`decisions-error-and-type-model.md` §0): an actor
+//! The **LC10 crash** gate (`docs/decisions/decisions-error-and-type-model.md` §0): an actor
 //! whose behavior raises with NO `trap` **crashes — and that is a VALID
 //! outcome** — *provided* the supervisor observes it and the meta stream
 //! records **why**. This test asserts exactly that contract; the crash is the

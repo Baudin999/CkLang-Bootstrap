@@ -42,7 +42,7 @@ pub fn e0736(
 /// **E0737** — an actor declares more than one `receive` slot for the same
 /// message type (`MA3c-1`). "Receive has ONE unique slot per message type; an
 /// actor may declare multiple receive slots. The per-actor dispatch is a
-/// tag → handler table" (`decisions-scheduler-model.md` · "The scheduler is
+/// tag → handler table" (`docs/decisions/decisions-scheduler-model.md` · "The scheduler is
 /// an actor") — a second slot for one type would leave the table with two
 /// handlers for one tag. Primary span on the duplicate slot's `<T>` argument;
 /// the secondary label anchors the first slot's `<T>`, where the one handler

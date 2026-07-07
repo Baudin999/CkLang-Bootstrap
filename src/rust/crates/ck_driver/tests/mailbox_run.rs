@@ -2,7 +2,7 @@
 //! bounded FIFO ring in PURE CkLang — a pre-allocated region of N slots
 //! recycled by head/tail advance (NEVER a per-message allocation) — proves
 //! FIFO order and wraparound, and the locked mailbox-full decision
-//! (`decisions-scheduler-model.md`: full = raise, never backpressure) fires
+//! (`docs/decisions/decisions-scheduler-model.md`: full = raise, never backpressure) fires
 //! as a REAL LC10 crash.
 //!
 //! Two fixtures:

@@ -47,7 +47,7 @@ The standard effect set is committed by name (see [../effects.md](../effects.md#
 | `Rand` | Sketched | [effect_rand.md](effect_rand.md) | Randomness. |
 | `Log` | Locked | [effect_log.md](effect_log.md) | Logging. Six levels; `LOG_LEVEL` filtering via the [`.env`](../configuration.md) layer. |
 | `Proc` | Sketched | [effect_proc.md](effect_proc.md) | Subprocess, environment, signals. |
-| `Async` | Pending | [effect_async.md](effect_async.md) | Yield / delay / tick / async iteration. Design open per [../../todo.md](../../todo.md) item 3. |
+| `Async` | Pending | [effect_async.md](effect_async.md) | Yield / delay / tick / async iteration. Design open per [async-as-effect design](effect_async.md). |
 | `Sql` | Sketched | [effect_sql.md](effect_sql.md) | Relational database access. The first **composed** effect; declares a `permits` capability budget. Closes the `Db` sub-question of [open question #9](../open-questions.md#9-standard-library-scope). |
 
 For mechanics of declaring, providing, and binding effects, see [../effects.md](../effects.md). For why the stdlib's effect names cannot be shadowed, see [project-global uniqueness](../effects.md#name-uniqueness).
@@ -70,7 +70,7 @@ The standard type set is committed by name and rough role (see [../types.md](../
 | `TraceId` | Locked (role) | [type_traceid.md](type_traceid.md) | Correlation identifier in meta envelopes. |
 | `TaggedValue` | Pending | [type_tagged_value.md](type_tagged_value.md) | Runtime-tagged value over primitives and user types. Shape open per [../open-questions.md](../open-questions.md#5-taggedvalue-shape). |
 | `NoCause`, `Frame`, `SourceLoc`, `AssertViolation`, catastrophic-condition errors | Locked | [type_err.md](type_err.md) | Error values are just data (no `Err<T>` wrapper); these are the supporting types, the catastrophic-condition errors (`OutOfMemory`, `Unreachable`, `HardwareFault`, …) — each an ordinary `data X composes Error`; no `Exception::*` family (locked 2026-05-28) — and `AssertViolation` (raised by `Assert::guard`). |
-| `Future<T>` | Pending | [type_future.md](type_future.md) | Handle for non-`Unit`-returning `Ephemeral` actors. Return-type-per-lifetime mapping open per [../../todo.md](../../todo.md) item 1. |
+| `Future<T>` | Pending | [type_future.md](type_future.md) | Handle for non-`Unit`-returning `Ephemeral` actors. Return-type-per-lifetime mapping open per [actor lifetime](../actors.md#actor-lifetime). |
 
 ## What is *not* in the stdlib
 
@@ -82,7 +82,7 @@ The standard type set is committed by name and rough role (see [../types.md](../
 
 ## How the stdlib design pass will work
 
-Per [../../todo.md](../../todo.md), several items here will be locked in the standard-library design pass:
+Per [open questions](../open-questions.md), several items here will be locked in the standard-library design pass:
 
 - Operation contracts for `Net`, `Rand`, `Proc` (effects.md:276). (`File`, `Log`, `Time` — done, 2026-05-26: [effect_file.md](effect_file.md), [effect_log.md](effect_log.md), [effect_time.md](effect_time.md).)
 - `TaggedValue` shape.
@@ -92,6 +92,6 @@ Per [../../todo.md](../../todo.md), several items here will be locked in the sta
 - Tuple literal syntax (types.md:247). (`StringBuf` shape — done, 2026-05-27: locked as a buffer in [type_buffer.md](type_buffer.md).)
 - Stdlib scope decision (open question #9).
 
-Each item lands by writing the locked surface into this directory's per-item doc and removing the **Pending** / **Sketched** banner from that file's header. The status table above is updated in the same change. The corresponding entry in `open-questions.md` or `todo.md` is closed out.
+Each item lands by writing the locked surface into this directory's per-item doc and removing the **Pending** / **Sketched** banner from that file's header. The status table above is updated in the same change. The corresponding entry in `open-questions.md` is closed out.
 
 Until then, treat **Sketched** operation signatures as illustrative — the surface is committed, the exact operations are not.

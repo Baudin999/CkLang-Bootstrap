@@ -7,7 +7,7 @@ capability rule says so.
 
 > **Status: proposed.** This is the strongest candidate shape for the
 > **ownership-model design pass** — the open work overlapping
-> [todo #6 (actor-bounded resources / linear types)](../../../todo.md). It does
+> [actor-bounded resources](../../types.md#actor-bounded-resources). It does
 > **not** yet bind the language; when it locks it graduates into a `../` design
 > doc, and [M4](M4-ownership-checker.md) flips 🚫 → ⬜.
 

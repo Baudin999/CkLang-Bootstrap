@@ -1,7 +1,7 @@
 //! FS5-mem — the `--mem` arena-report flag, end to end through the real `ckc`
 //! path on the corpus greeter.
 //!
-//! `stdlib.md` §8 (the FS5 row) adds a `--mem` print flag to `ckc run` / `ckc
+//! `docs/stdlib.md` §8 (the FS5 row) adds a `--mem` print flag to `ckc run` / `ckc
 //! test`: after the program runs, print the entry actor's **calculated**
 //! per-actor arena size (the FS5.0/5.1 static query, `compile::actor_arena_size`)
 //! beside the **measured** runtime `ArenaHighWater` read off the meta stream the
@@ -16,7 +16,7 @@
 //! `UntypedAllocation` fallback. The **measured** high-water stays a real nonzero
 //! byte count. The report is a PRINT ONLY: it must surface both figures and must
 //! NOT gate on the `calculated ≥ measured` reconcile invariant (a bare `String`
-//! still sizes unbounded until `String<N>` — `stdlib.md` §9.4/§9.5). This test
+//! still sizes unbounded until `String<N>` — `docs/stdlib.md` §9.4/§9.5). This test
 //! therefore asserts the *presence and honesty* of the report, never
 //! `calculated ≥ measured`.
 //!

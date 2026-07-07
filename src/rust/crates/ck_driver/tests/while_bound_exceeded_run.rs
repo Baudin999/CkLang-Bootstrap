@@ -3,7 +3,7 @@
 //! guard's exceeded path calls the live stdlib's `Bounds::exceeded` — a
 //! **real raise through the LC10 machinery**
 //! (`Panic::raise(IterationBound::Exceeded, …)`), observed at the entry
-//! boundary — never a spin (the exact CPU burn decisions-scheduler-model.md
+//! boundary — never a spin (the exact CPU burn docs/decisions/decisions-scheduler-model.md
 //! bans: an unenforced declared bound would let the loop run forever) and
 //! never a silent exit 0.
 //!

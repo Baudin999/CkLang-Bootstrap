@@ -1,4 +1,4 @@
-//! The **FS3** gate (`stdlib.md` §8, Phase FS-2, the payoff): a `fn main` that
+//! The **FS3** gate (`docs/stdlib.md` §8, Phase FS-2, the payoff): a `fn main` that
 //! calls `Log::info("Hello, world")` prints those exact bytes to stdout through a
 //! **real CkLang `Log` provider** — freestanding, no libc — and exits 0.
 //!

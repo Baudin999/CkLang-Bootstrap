@@ -170,7 +170,7 @@ pub enum MetaEvent {
         actor: ActorId,
     },
     /// An actor **crashed on an unhandled raise** (LC10;
-    /// `decisions-error-and-type-model.md` §0): a `Panic::raise` propagated
+    /// `docs/decisions/decisions-error-and-type-model.md` §0): a `Panic::raise` propagated
     /// past every `trap` to the actor boundary. A crash is a VALID outcome —
     /// *provided* the supervisor observes it and this event records **why**:
     /// the raised payload's type, the mandatory hint, and the raise site. It

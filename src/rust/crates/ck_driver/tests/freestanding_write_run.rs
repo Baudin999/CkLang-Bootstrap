@@ -1,4 +1,4 @@
-//! The **FS2** gate (`stdlib.md` §8, Phase FS-2): a `fn main` that calls
+//! The **FS2** gate (`docs/stdlib.md` §8, Phase FS-2): a `fn main` that calls
 //! `Sys::write(1, <string literal>)` prints those exact bytes to stdout via a
 //! **compiler-emitted syscall** — freestanding, no libc — and exits 0.
 //!

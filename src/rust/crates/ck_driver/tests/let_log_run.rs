@@ -1,4 +1,4 @@
-//! The **R2a** gate, effect half (`stdlib.md` §9.5): a `-> Unit` `fn main` binds
+//! The **R2a** gate, effect half (`docs/stdlib.md` §9.5): a `-> Unit` `fn main` binds
 //! a `String` local with `let`, then reads it back as an effect-call argument —
 //! proving a multi-word `(ptr, len)` `let` survives the block walk and flows into
 //! `Log::info` through `emit_effect`'s statement loop (the twin of `let_int`'s

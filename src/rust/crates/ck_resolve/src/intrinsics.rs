@@ -48,7 +48,7 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
             // StdoutLog.ck — the six `Log` operations as native fd-1 leaves.
             | ("StdoutLog", "trace" | "debug" | "info" | "warn" | "error" | "fatal")
             // Sys.ck — the OS syscall leaves. `Sys::write(fd, data)` lowers to a
-            // `write`(1) syscall via the freestanding trampoline (FS2, `stdlib.md`
+            // `write`(1) syscall via the freestanding trampoline (FS2, `docs/stdlib.md`
             // §3/§8); `openat`(257) + `write_bytes`(1) are FS6's meta-stream
             // leaves; `close`(3) is MA1.0's — the per-emit meta-stream fd is
             // closed after its writes; `clock_gettime`(228) + `nanosleep`(35)
@@ -76,7 +76,7 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
             // the Supervisor::dispatch precedent): `cycle(ctx)` → a Floor-IR
             // loop head with NO bound guard around `Call(Scheduler::step)` +
             // the post-call raise check — the ONE sanctioned unbounded
-            // back-edge (decisions-scheduler-model.md · "The scheduler is an
+            // back-edge (docs/decisions/decisions-scheduler-model.md · "The scheduler is an
             // actor"; ISA 22 → 23, deliberate). No codegen target exists — a
             // call surviving to codegen is an honest error.
             | ("Scheduler", "cycle")

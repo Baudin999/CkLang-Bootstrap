@@ -9,7 +9,7 @@
 //!
 //! **Armed** (every real path — the driver located the live stdlib's CkLang
 //! `Arena::alloc`): the allocation desugars to an ordinary user-fn call —
-//! the `lowering.md` §4 seam, closed:
+//! the `docs/lowering.md` §4 seam, closed:
 //!
 //! 1. `base = Load(ArenaSlot)` — the installed arena's region base, read from
 //!    the current-arena cell ([`crate::arena_cell`]; the entry wrapper stored

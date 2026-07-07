@@ -253,7 +253,7 @@ pub enum ExprKind {
     /// plan.md §4 interim that codegen rejects it honestly since FS8 (no `ck_rt_alloc` exists) — it survives only as unarmed unit-test vocabulary and the honest error's carrier; an armed `fn main`
     /// path ([`crate::ArenaFacts`]) never emits it — the allocation desugars
     /// to a [`Call`](ExprKind::Call) on the CkLang `Arena::alloc` over the
-    /// [`ArenaSlot`](ExprKind::ArenaSlot) cell (the `lowering.md` §4 seam,
+    /// [`ArenaSlot`](ExprKind::ArenaSlot) cell (the `docs/lowering.md` §4 seam,
     /// closed). Yields the block's base pointer, one word; always `let`-bound
     /// by the pass. The arena-footprint walk counts it by its recorded type —
     /// the pass stamps the allocated value's checked type (`String` for a

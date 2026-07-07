@@ -4,7 +4,7 @@
 //! tree.
 //!
 //! Markdown in `docs/` is dense with intra-repo links: `[text](../effects.md)`,
-//! `[text](type_path.md#bytes)`, `[text](../../todo.md)`. As the docs evolve,
+//! `[text](type_path.md#bytes)`, `[text](../../plan.md)`. As the docs evolve,
 //! these rot — a heading gets renamed, a file moves, a stub link like
 //! `[project memory]` never gets a real target. A rotted link is invisible
 //! until a reader (human or AI) follows it.

@@ -158,7 +158,7 @@ fn app_execution_line(app: AppTiming) -> Option<String> {
 /// arena size (the FS5.0/5.1 static query) beside the **measured** runtime
 /// `ArenaHighWater` the run produced, to stderr, with honest labels.
 ///
-/// This is a **print only** (`stdlib.md` §9.4/§9.5): the run path lowers typed
+/// This is a **print only** (`docs/stdlib.md` §9.4/§9.5): the run path lowers typed
 /// (LC1), so an allocation sizes from its real type — but a bare-`String`
 /// allocation is still honestly **unbounded** (`StringContent`) until
 /// `String<N>` lands, so the report deliberately does **NOT** assert or gate on
@@ -212,7 +212,7 @@ fn format_arena_report(calculated: &ArenaSize, measured: Option<u64>) -> String 
     }
     out.push_str(
         "(print only — NOT gated on calculated >= measured; a bare-String actor sizes unbounded \
-         until String<N> lands — stdlib.md §9.4/§9.5)\n",
+         until String<N> lands — docs/stdlib.md §9.4/§9.5)\n",
     );
     out
 }

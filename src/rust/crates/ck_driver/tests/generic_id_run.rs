@@ -1,4 +1,4 @@
-//! The **LC6** gate (`lowering.md` §4, monomorphization): a freestanding
+//! The **LC6** gate (`docs/lowering.md` §4, monomorphization): a freestanding
 //! `-> Int` `fn main` calls ONE generic template (`fn pick<T>(x: T) -> T`) at
 //! TWO manifest instantiations — `pick::<Int>(40)` and
 //! `pick::<Suit>(Suit::Spades)` (a bare-variant union, whose value is the

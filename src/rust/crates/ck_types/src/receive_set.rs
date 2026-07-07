@@ -161,7 +161,7 @@ pub fn receive_message_ty(
 /// Enforce the ONE-slot-per-message-type law over one actor's `receive`
 /// slots (`MA3c-1`, **E0737**): "Receive has ONE unique slot per message
 /// type; an actor may declare multiple receive slots. The per-actor dispatch
-/// is a tag → handler table" (`decisions-scheduler-model.md` · "The
+/// is a tag → handler table" (`docs/decisions/decisions-scheduler-model.md` · "The
 /// scheduler is an actor") — a second slot for one type would leave that
 /// table with two handlers for one tag. Lifted message types compare
 /// structurally ([`Ty`]'s equality — the same identity the send check uses);

@@ -9,7 +9,7 @@
 //! A failed **soft** assert is non-fatal: the test still runs to completion, so
 //! a failing test's stream is a full `TestStarted … TestFailed` — its failure is
 //! *reported*, never a crash. The suite verdict is binary and blocking
-//! (`decisions-assert-model.md` §8): any failing test fails the suite.
+//! (`docs/decisions/decisions-assert-model.md` §8): any failing test fails the suite.
 
 use std::collections::HashMap;
 

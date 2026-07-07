@@ -1,5 +1,7 @@
 # R6 — Mocked effects
 
+> **⚠ SUPERSEDED IN PART (post-FS8).** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The **Supervisor is the root actor** (not a `run` protocol/mechanism), the **Mailbox is the floor ring**, and the boot entry belongs in `Bootstrap.ck` **source** (a driver-hand-synthesized Floor-IR entry is drift). Read any "the floor library is `ck_rt`", "links against `ck_rt`", or `ck_rt_*`-as-live-floor below (e.g. `ck_rt_alloc` / `ck_rt_run_test`) as the CkLang floor over raw syscalls (host-side wire decoding now lives in `ck_wire`). Current model: [runtime.md](../../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../../bootstrap.md).
+
 | | |
 |---|---|
 | **Phase** | C — effects (orders 11–12) |
@@ -101,7 +103,7 @@ exact user scenario — the greeter with two `Log` tests both calling `greet` �
 **Still open (follow-ups, not blockers):** bounded `List<T, N>` static-N sizing
 (shortcut C — still the growable copy-grow interim); nested-record / payload-carrying-variant record elements (the read
 layout supports only scalar record fields today); fixtures for the other standard
-effects (`Net`, `Time`, …) still wait on their contracts ([todo #7](../../../todo.md)).
+effects (`Net`, `Time`, …) still wait on their contracts ([standard effect contracts](../../effects.md)).
 
 Design-locked throughout: DI per [effects.md](../../effects.md); mock blocks parsed in [slice 27](../slices.md).
 
@@ -112,7 +114,7 @@ Design-locked throughout: DI per [effects.md](../../effects.md); mock blocks par
 
 ## Blocked on
 
-Nothing on the engine — the dispatch machinery is design-locked. Standard-effect *fixtures* wait on [todo #7](../../../todo.md), but the slice itself does not.
+Nothing on the engine — the dispatch machinery is design-locked. Standard-effect *fixtures* wait on [standard effect contracts](../../effects.md), but the slice itself does not.
 
 ## Open questions / to refine
 

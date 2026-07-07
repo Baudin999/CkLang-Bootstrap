@@ -219,7 +219,7 @@ fn link_probe(name: &str, object: &[u8], bin: &str) -> PathBuf {
     link_executable_freestanding_at(object, &crt, &out_dir, bin).expect("freestanding link")
 }
 
-/// The freestanding acceptance properties (`stdlib.md` §7): empty NEEDED,
+/// The freestanding acceptance properties (`docs/stdlib.md` §7): empty NEEDED,
 /// no undefined symbols, no libc/`ck_rt` symbols, low KB. The measured size
 /// is printed for the record.
 fn assert_freestanding_elf(binary: &Path, label: &str) {

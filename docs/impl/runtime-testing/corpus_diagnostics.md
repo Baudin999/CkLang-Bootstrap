@@ -3,7 +3,7 @@
 **Purpose.** Authoritative design for how the **corpus** (`tests/corpus/`) is
 checked against the **unfinished bootstrap compiler**. It replaces a haphazard
 pair of overlapping, disagreeing test surfaces with one coherent model. Sibling
-in spirit to [`tests/corpus/README.md`](tests/corpus/README.md), which describes
+in spirit to [`tests/corpus/README.md`](../../../tests/corpus/README.md), which describes
 *what the corpus is*; this doc owns *how its diagnostics are declared and
 gated*. Where something is **LOCKED**, make the code and `tests/corpus/README.md`
 match it. Where it is **OPEN**, do not invent an answer.
@@ -20,7 +20,7 @@ The thesis in one line:
 ## 1. Why this doc exists — the problem today
 
 The corpus is real programs written in future CkLang ([corpus
-README](tests/corpus/README.md) · "real and meaningful"). Run through today's
+README](../../../tests/corpus/README.md) · "real and meaningful"). Run through today's
 front-end they emit diagnostics — a *different set per app*. We need to (a) see
 those diagnostics, and (b) pin them so that when the compiler grows and a
 diagnostic disappears, a gate goes red and forces the expectation to be updated
@@ -101,7 +101,7 @@ they fall straight out of existing principles:
 ## 3. File roles (LOCKED)
 
 Within `tests/corpus/<app>/`, every file has exactly one role, decided by name
-(mirrors [corpus README](tests/corpus/README.md) · "Module files are PascalCase
+(mirrors [corpus README](../../../tests/corpus/README.md) · "Module files are PascalCase
 … `config.*.ck` and `.env.*` are not modules"):
 
 | Role | Match | Parser | In the ratchet? |
@@ -311,7 +311,7 @@ All six steps **landed 2026-06-02** in `ck_driver/tests/corpus.rs`.
    `E0036` half of `counter`'s triage; `counter` — and every other app
    (`calc`, `route`, `todo`, `types`) — is now reconciled with its own `trap.md`
    declaring today's parse / `"""`-lexing / closure-resolution gaps. — *implements §6*
-6. ✅ **[`tests/corpus/README.md`](tests/corpus/README.md)** updated to describe
+6. ✅ **[`tests/corpus/README.md`](../../../tests/corpus/README.md)** updated to describe
    the one unified surface. — *keeps the canonical corpus doc honest*
 
 Nothing here weakened a gate — it made one honest gate out of two

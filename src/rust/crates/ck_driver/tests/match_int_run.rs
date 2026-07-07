@@ -1,4 +1,4 @@
-//! The **R2b** gate, Int half (`stdlib.md` §9.5): the **branch primitive**,
+//! The **R2b** gate, Int half (`docs/stdlib.md` §9.5): the **branch primitive**,
 //! integer dispatch. A `-> Int` `fn main` binds an integer local with `let`
 //! (R2a), then a value-position `match` on that scalar scrutinee dispatches on
 //! int-literal arms plus a wildcard catch-all — freestanding (no libc, no Rust

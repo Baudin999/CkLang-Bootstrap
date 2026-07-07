@@ -1,7 +1,7 @@
 //! `Assert::*` lowering (slice P2.1) — the codegen half of the assert
 //! observation.
 //!
-//! `Assert` is **ambient** (`decisions-assert-model.md`): its ops carry no
+//! `Assert` is **ambient** (`docs/decisions/decisions-assert-model.md`): its ops carry no
 //! effect row and no provider DI, so codegen special-cases the two soft ops by
 //! their built-in [`OpId`]s (threaded down as [`super::AssertOps`]) rather than
 //! routing them through provider dispatch. Both lower to a call of the emitted

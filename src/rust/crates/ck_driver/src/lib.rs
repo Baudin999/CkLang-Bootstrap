@@ -287,7 +287,7 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
 /// Print the `--mem` arena report: the entry actor's **calculated** per-actor
 /// arena size (the FS5.0/5.1 static query) beside the run's **measured**
 /// `ArenaHighWater`. A **print only** — never gated on the `calculated ≥ measured`
-/// reconcile invariant (`stdlib.md` §9.4/§9.5); an unbounded calculated size is
+/// reconcile invariant (`docs/stdlib.md` §9.4/§9.5); an unbounded calculated size is
 /// printed AS unbounded. A sizing failure is reported as a note, not a hard error:
 /// the program already ran, so `--mem` never turns a successful run into a failure.
 ///

@@ -1,5 +1,7 @@
 # Front-End Overview
 
+> **⚠ SUPERSEDED IN PART (post-FS8).** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The pipeline ends at Cranelift → object → linked ELF; the `ck_eval` tree-walker is retired. Read any "the floor library is `ck_rt`", "links against `ck_rt`", `ck_rt_*`-as-live-floor, or "tree-walking interpreter" below as the CkLang floor over raw syscalls / the Cranelift backend. Current model: [runtime.md](../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../bootstrap.md).
+
 This is the umbrella doc for everything from source text to a name-resolved, type-checked HIR. Per-stage detail lives in numbered sibling docs (02-lexer, 03-parser, 04-name-resolution, type-system/, 06-effect-graph, 07-interpreter, 08-diagnostics).
 
 ## Scope
@@ -42,10 +44,13 @@ Rust, until self-hosting. The decision and the lineage live in [../editor.md](..
  Effect / DI Graph      (06-effect-graph.md)
        │
        ▼
-  Tree-walking eval     (07-interpreter.md)  ← v0 stops here
+  Floor IR             (ck_lower)
        │
        ▼
-  IR / Codegen          (later, post-bootstrap)
+  Cranelift → object   (ck_codegen)
+       │
+       ▼
+  Linked freestanding Alpine ELF   ← the compiled binary is the only engine
 ```
 
 Single-pass parser (no backtracking). Multi-pass analysis: each of name resolution, type checking, effect-graph wiring gets its own walk over the tree. The effect-uniqueness pass runs *before* per-module resolution because it is project-global (see [resolution/README.md](resolution/README.md#the-effect-uniqueness-pass)). The loader/linker runs before both, assembling the module table and dependency graph the analysis passes resolve against (see [module-system/README.md](module-system/README.md)).
@@ -80,7 +85,10 @@ CkLang/
 │   │       ├── ck_hir/                  HIR (post-resolve, post-desugar)
 │   │       ├── ck_diag/                 diagnostic types, rendering, error code registry
 │   │       ├── ck_db/                   query database (salsa); orchestrates incremental computation
-│   │       ├── ck_eval/                 tree-walking interpreter
+│   │       ├── ck_lower/                HIR → Floor IR lowering pass
+│   │       ├── ck_codegen/              Floor IR → Cranelift IR → object emit
+│   │       ├── ck_wire/                 meta-stream wire format
+│   │       ├── ck_load/                 container/binary load + run
 │   │       ├── ck_driver/               CLI orchestration; subcommand wiring
 │   │       └── ckc/                     the `ck` binary
 │   └── ck/                              (later) self-hosted compiler in CkLang
@@ -131,7 +139,7 @@ Never: lower a `-D warnings` to a warning; mute a corpus test; report green whil
 
 ## What's blocked
 
-Detailed designs for stages 03 onward depend on locking the following items in [../../todo.md](../../todo.md):
+Detailed designs for stages 03 onward depend on locking the following items in [open questions](../open-questions.md):
 
 | Stage | Doc | Blocked by |
 |---|---|---|

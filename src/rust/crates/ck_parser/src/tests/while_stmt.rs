@@ -2,7 +2,7 @@
 //! mandatory MA1.1).
 //!
 //! MA1.1 made the iteration bound MANDATORY (`while<N> c { b }` — the
-//! iterative twin of `rec<N>`; `decisions-scheduler-model.md` "Loops"), and
+//! iterative twin of `rec<N>`; `docs/decisions/decisions-scheduler-model.md` "Loops"), and
 //! MA1.1b made `while` a block-bodied STATEMENT beside `for` (iteration is
 //! a statement for BOTH loop forms — `docs/syntax.md` §Loops): the closing
 //! `}` is the terminator, no `;`, and the slice-22 expression (primary)

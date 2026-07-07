@@ -1,5 +1,5 @@
 //! LC6 — **monomorphization**: deterministic template stamping of generic
-//! `fn`s (plan.md §5; `lowering.md` §4 LC6).
+//! `fn`s (plan.md §5; `docs/lowering.md` §4 LC6).
 //!
 //! A generic declaration is a **closed template** — never a polymorphic
 //! runtime value, never dictionary/vtable passing. The driver enumerates each

@@ -1,4 +1,4 @@
-//! The **R2c-cg** gate (`stdlib.md` §9.5): a `-> Int` `fn main` binds a record's
+//! The **R2c-cg** gate (`docs/stdlib.md` §9.5): a `-> Int` `fn main` binds a record's
 //! fields with an irrefutable destructuring `let` and returns arithmetic through
 //! the binders, freestanding — no libc, no Rust std, no `ck_rt` — and the returned
 //! value is the exit code.

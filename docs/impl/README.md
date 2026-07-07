@@ -1,12 +1,14 @@
 # Implementation
 
+> **⚠ SUPERSEDED IN PART (post-FS8).** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The pipeline ends at Cranelift → object → linked ELF; the `ck_eval` tree-walker is retired. Read any "the floor library is `ck_rt`", "links against `ck_rt`", `ck_rt_*`-as-live-floor, or "tree-walking interpreter" below as the CkLang floor over raw syscalls / the Cranelift backend. Current model: [runtime.md](../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../bootstrap.md).
+
 These docs describe how the CkLang compiler, runtime, and editor are built. Companion to the language design in [../](../) — design comes first, implementation downstream.
 
 Locked architectural decisions so far (from prior design conversations, not yet expanded into their own docs here):
 
 - **Host language**: Rust for v0, until self-hosting.
 - **Tree representation**: lossless CST + derived AST. rust-analyzer / Roslyn shape.
-- **Pipeline**: source → lexer → parser → CST → AST → HIR (name-resolved, desugared) → type-checked HIR + effect graph → tree-walking interpreter (v0) → IR / codegen (later).
+- **Pipeline**: source → lexer → parser → CST → AST → HIR (name-resolved, desugared) → type-checked HIR + effect graph → Floor IR (ck_lower) → Cranelift (ck_codegen) → object → linked freestanding Alpine ELF.
 - **Single-pass parser, multi-pass validation.** The parser produces a CST in one forward pass over the token stream — no speculative parses, no re-walks, no backpatching beyond local lookahead. Validation (name resolution, the front-loaded effect-uniqueness pass, trait coherence, type-check, effect-row checking) is necessarily multi-pass: each requires the full module graph. The split is the compile-speed-respecting architecture commitment that the [Go-speed-as-north-star](../principles.md#the-hard-tradeoff) aspiration cashes out as at the front-end level: we accept the multi-pass cost where the language forces it, refuse it where not. Grammar additions that would require the parser to backtrack are rejected at the design level, not papered over in the implementation.
 - **Compiler is a library first, CLI second.** Editor, LSP, and CLI are clients of the same library. Query-based, incremental (salsa-style). See [../editor.md#the-compiler-as-a-library-and-as-an-effect](../editor.md#the-compiler-as-a-library--and-as-an-effect).
 - **Editor + runtime lineage**: Delphi + Erlang Observer + Erlang/BEAM + rr/Pernosco. Not Smalltalk. See [../editor.md](../editor.md).

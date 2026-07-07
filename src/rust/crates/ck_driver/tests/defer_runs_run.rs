@@ -1,4 +1,4 @@
-//! The **LC10 `defer`** gate (`lowering.md` §4): defers run at the NORMAL
+//! The **LC10 `defer`** gate (`docs/lowering.md` §4): defers run at the NORMAL
 //! scope exit, after the body, in **reverse registration order** — proven by
 //! an exit code only reverse-order execution can produce.
 //!

@@ -4,7 +4,7 @@
 value types, and the capability-budget mechanism are settled here. Exact
 operation contracts (full parameter binding, streaming result sets,
 transactions) evolve in the standard-library design pass — see
-[../../todo.md](../../todo.md) and the "What is pending design" section below.
+[open questions](../open-questions.md) and the "What is pending design" section below.
 
 This effect closes the long-open sub-question of [open-questions.md #9](../open-questions.md#9-standard-library-scope): **databases are a stdlib
 capability, and the capability is named `Sql`, not `Db`.** `Db` implied an

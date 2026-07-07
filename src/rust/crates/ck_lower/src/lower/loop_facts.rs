@@ -2,7 +2,7 @@
 //! desugaring calls when the declared bound is passed at runtime.
 //!
 //! The bounded-everything family's uniform rule (`plan.md` §4,
-//! `decisions-scheduler-model.md` "Loops"): a declared bound is ENFORCED —
+//! `docs/decisions/decisions-scheduler-model.md` "Loops"): a declared bound is ENFORCED —
 //! `rec<N>` → `StackOverflow`, the arena → `OutOfMemory::Exhausted`, `while<N>`
 //! → `IterationBound::Exceeded`. The raise itself is REAL CkLang — the live
 //! stdlib's `Bounds::exceeded` (`Panic::raise(IterationBound::Exceeded, …)`)

@@ -1,5 +1,7 @@
 # M1 — Arena substrate
 
+> **⚠ SUPERSEDED IN PART (post-FS8).** Written in the `ck_rt` era. `ck_rt` (the Rust runtime library) was **deleted at FS8**: there is **zero Rust in the binary** — the floor is CkLang stdlib units (`Supervisor.ck`, `Meta.ck`, `Arena.ck`, …) lowered to a freestanding Alpine ELF, and **Rust is only the compiler**. The **Supervisor is the root actor** (not a `run` protocol/mechanism), the **Mailbox is the floor ring**, and the boot entry belongs in `Bootstrap.ck` **source** (a driver-hand-synthesized Floor-IR entry is drift). The per-actor bump-arena mechanism (`ArenaHighWater` / `ArenaReclaimed`, whole-arena free on stop) is still current; read any "the floor library is `ck_rt`", "links against `ck_rt`", or `ck_rt_*`-as-live-floor below (e.g. `ck_rt::arena` / `ck_rt_run_actor` / `ck_rt::entry::ck_rt_alloc`) as the CkLang floor over raw syscalls (host-side wire decoding now lives in `ck_wire`). Current model: [runtime.md](../../runtime.md) §"Bootstrap reality vs. destination" and [bootstrap.md](../../bootstrap.md).
+
 | | |
 |---|---|
 | **Pillar** | [arenas.md](arenas.md) |
@@ -52,7 +54,7 @@ compiled floor already owns one actor's arena for its lifetime
 shipped *ahead* of R8, at the project owner's directive, because the compiled
 floor already boots / runs / reclaims one actor (`ck_rt_run_actor`) even though
 the general multi-actor floor (R8) is still 🚫 (blocked on the `spawn` return
-surface, [todo #1](../../../todo.md)). So there **is** already an actor to own an
+surface, [actor lifetime](../../actors.md#actor-lifetime)). So there **is** already an actor to own an
 arena for its lifetime. **R8 extends** this substrate to multi-actor + the `send`
 transport (what crosses an arena boundary — [M4](M4-ownership-checker.md)); it no
 longer *introduces* the arena.

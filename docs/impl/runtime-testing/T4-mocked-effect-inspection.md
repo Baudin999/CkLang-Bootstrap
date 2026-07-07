@@ -48,7 +48,7 @@ A corpus app is loaded through the [same page-VFS](harness.md#corpus-apps-are-lo
 
 ## Blocked on
 
-R6. R6's *mechanism* is design-locked (DI per [effects.md](../../effects.md), mock blocks parsed in slice 27); fixtures for the **standard** effects wait on their contracts ([todo #7](../../../todo.md)), but user-defined effects (todo's `TaskStore`) need nothing further. So greeter (stdlib `Log`, contract locked in [effect_log.md](../../stdlib/effect_log.md)) and todo (user effect) are both reachable here.
+R6. R6's *mechanism* is design-locked (DI per [effects.md](../../effects.md), mock blocks parsed in slice 27); fixtures for the **standard** effects wait on their contracts ([standard effect contracts](../../effects.md)), but user-defined effects (todo's `TaskStore`) need nothing further. So greeter (stdlib `Log`, contract locked in [effect_log.md](../../stdlib/effect_log.md)) and todo (user effect) are both reachable here.
 
 ## Open questions / to refine
 

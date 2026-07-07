@@ -1,4 +1,4 @@
-//! The **R2b** gate, Bool half (`stdlib.md` §9.5): the **branch primitive**. A
+//! The **R2b** gate, Bool half (`docs/stdlib.md` §9.5): the **branch primitive**. A
 //! `-> Int` `fn main` whose body is a value-position `match` on a **Bool**
 //! scrutinee (a comparison `a > b`) with literal `true` / `false` arms, lowered
 //! to Cranelift blocks + `brif` + a merge-block param — freestanding (no libc, no
