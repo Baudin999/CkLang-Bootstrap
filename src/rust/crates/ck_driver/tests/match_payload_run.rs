@@ -1,4 +1,4 @@
-//! The **LC5** gate (`docs/lowering.md` §4, plan_snake.md's Rung-0 `match_payload`
+//! The **LC5** gate (`docs/lowering.md` §4, `plan_snake.md`'s Rung-0 `match_payload`
 //! stone): a freestanding `-> Int` `fn main` **constructs a payload variant**
 //! (`Maybe::Some(42)`) and **destructures it in a payload `match`**
 //! (`Maybe::Some(x) -> x`), the whole chain desugared **in the pass** as a

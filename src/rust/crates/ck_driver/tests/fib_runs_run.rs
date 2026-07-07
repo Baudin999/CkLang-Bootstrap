@@ -1,5 +1,5 @@
 //! The **MA1.3 recursion-EXECUTION** gate (`plan.md` row 14a item (2),
-//! plan_snake.md Rung 1's `fib_runs` stone): FS5.2 built `rec<N>`'s parse /
+//! `plan_snake.md` Rung 1's `fib_runs` stone): FS5.2 built `rec<N>`'s parse /
 //! check / stack-frame sizing; this proves a recursive fn EXECUTES — the
 //! S1 user-fn discovery is cycle-safe on the self-call, and the compiled
 //! double self-call is an ordinary Cranelift `call` to the fn's own

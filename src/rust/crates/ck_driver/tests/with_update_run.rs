@@ -1,4 +1,4 @@
-//! The **LC3** gate (`docs/lowering.md` §4, plan_snake.md Rung-1 `with_update` stone): a
+//! The **LC3** gate (`docs/lowering.md` §4, `plan_snake.md` Rung-1 `with_update` stone): a
 //! freestanding `-> Int` `fn main` builds a record, **`with`-updates** a field,
 //! and projects fields back — the whole chain desugared **in the pass** to the
 //! LC3 memory primitives (`FrameAlloc` + `Store`s for the record, a

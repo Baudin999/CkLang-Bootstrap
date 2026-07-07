@@ -328,6 +328,20 @@ const RUNTIME_TESTED: &[&str] = &[
     // bit ops, no in-loop allocation) proves `count == 78498` + four
     // marked/unmarked spot checks; exit 42 freestanding, round-trip reported.
     "primes",
+    // `primes_actor_run::actor_sieves_a_million_and_lands_the_known_prime_count_crash_or_clean`
+    // — the actor-hosted sieve (the `primes` computation, now inside an actor
+    // over the supervised lifecycle): the five proof properties become
+    // crash-or-clean raises, so exit 0 IS the proof (count == 78498 + four
+    // marked/unmarked spot checks all held; any falsified one raises its own
+    // `SieveBroken` variant, exit 101); freestanding, round-trip reported.
+    "primes_actor",
+    // `primes_actor_garage_run::actor_races_five_seconds_and_reports_a_wellformed_drag_race_line`
+    // — CkLang's Dave's-Garage drag-race entry: an actor races verified sieve
+    // passes (each `want_count` raises on a wrong count) to a `start + 5 s`
+    // deadline, then prints one `cklang;<passes>;<seconds>;1;algorithm=base,
+    // faithful=yes,bits=8` line; exit 0 with a positive score and ≥ 5.0 s
+    // elapsed, freestanding.
+    "primes_actor_garage",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
