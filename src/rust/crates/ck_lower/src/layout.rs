@@ -38,6 +38,14 @@ pub const WORD_BYTES: u32 = 8;
 /// static frame layout and the load/store word list it moves as. The LC3
 /// [`ExprKind::Load`](crate::floor_ir::ExprKind::Load) primitive carries one,
 /// so codegen materializes the load mechanically (no re-derivation).
+///
+// A3: the `f*` scalar-word repr kind (`plan_values.md` §3a/§10 A1→A3) is NOT
+// added here yet — nothing produces a float word until float literals lower
+// (A3), so a float `ValueRepr` variant would be unreachable dead code today.
+// A1 lands only the `Primitive` type family; A3 owns wiring the float repr and
+// generalizing this catalog toward a width-driven scalar vocabulary. Until
+// then a float `Ty` routes to the same honest `None` path `F64` already takes
+// in [`ty_repr`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ValueRepr {
     /// An `Int` — one `i64` word.

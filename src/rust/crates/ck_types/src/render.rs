@@ -4,7 +4,7 @@
 use ck_hir::Interner;
 use std::fmt;
 
-use crate::{ActorTarget, ConstValue, ExistentialKind, Ty, check_util};
+use crate::{ActorTarget, ConstValue, ExistentialKind, Ty};
 
 /// Render `ty` as the user-facing string the diagnostic templates name it by
 /// (the "named in display form" phrase in the TY2 spec). The interner resolves
@@ -38,7 +38,7 @@ impl fmt::Display for TyDisplay<'_> {
 
 fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match ty {
-        Ty::Primitive(p) => f.write_str(check_util::primitive_name(*p)),
+        Ty::Primitive(p) => f.write_str(p.name()),
         Ty::String => f.write_str("String"),
         Ty::EmptyString => f.write_str("EmptyString"),
         Ty::Nominal { id, args } => {

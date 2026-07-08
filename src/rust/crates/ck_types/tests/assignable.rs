@@ -1,0 +1,408 @@
+//! Union normalization + the four-case [`assignable`] relation + `Ty` display,
+//! exercised over `ck_types`' public API. Lifted out of `lib.rs` (which is now a
+//! thin orchestrator) into an integration test — idiomatic, since `assignable`
+//! / `display` / the type IR are all public.
+
+use ck_hir::{ActorData, ActorId, Interner, Symbol, TypeData, TypeId};
+use ck_span::{BytePos, FileId, Span};
+use ck_types::{ActorTarget, ConstValue, ExistentialKind, Primitive, Ty, assignable, display};
+
+// ---- construction helpers ------------------------------------------------
+
+fn nominal(id: u32, args: Vec<Ty>) -> Ty {
+    Ty::nominal(TypeId(id), args)
+}
+
+/// Three distinct nominal records and a unit-less `data`-style tag set,
+/// reused across the assignability tests.
+fn cat() -> Ty {
+    nominal(1, vec![])
+}
+fn dog() -> Ty {
+    nominal(2, vec![])
+}
+fn fish() -> Ty {
+    nominal(3, vec![])
+}
+/// `Maybe::Some<arg>` — a generic, payload-carrying variant.
+fn some(arg: Ty) -> Ty {
+    nominal(10, vec![arg])
+}
+/// `Maybe::None` — payload-free, so non-generic and shared by every `Maybe<_>`.
+fn none() -> Ty {
+    nominal(11, vec![])
+}
+/// `Maybe<arg>` lowers to `Some<arg> or None`.
+fn maybe(arg: Ty) -> Ty {
+    Ty::union([some(arg), none()])
+}
+fn list(arg: Ty) -> Ty {
+    nominal(20, vec![arg])
+}
+fn int() -> Ty {
+    Ty::Primitive(Primitive::Int)
+}
+/// A `size: Size` value argument pinned to `n` — `Size` is nominal id 30,
+/// the value-parameter name is symbol id 0 (a fixed test sentinel).
+fn size_val(n: u64) -> Ty {
+    Ty::Value {
+        name: Symbol(0),
+        ty: Box::new(nominal(30, vec![])),
+        value: ConstValue::Int(n),
+    }
+}
+/// `List<Int, n>` — a bounded list carrying its size as a value argument.
+fn bounded_list(n: u64) -> Ty {
+    nominal(20, vec![int(), size_val(n)])
+}
+
+// ---- union normalization -------------------------------------------------
+
+#[test]
+fn union_flattens_nested() {
+    // (Cat or Dog) or Fish  ≡  Cat or Dog or Fish
+    let nested = Ty::union([Ty::union([cat(), dog()]), fish()]);
+    let flat = Ty::union([cat(), dog(), fish()]);
+    assert_eq!(nested, flat);
+    let Ty::Union(members) = &nested else {
+        panic!("expected a union of three members");
+    };
+    assert_eq!(members.len(), 3, "no nested Union should survive");
+}
+
+#[test]
+fn union_dedupes() {
+    assert_eq!(Ty::union([cat(), cat()]), cat());
+    assert_eq!(Ty::union([cat(), dog(), cat()]), Ty::union([cat(), dog()]));
+}
+
+#[test]
+fn union_is_order_insensitive() {
+    assert_eq!(Ty::union([cat(), dog()]), Ty::union([dog(), cat()]));
+    assert_eq!(
+        Ty::union([Ty::String, Ty::EmptyString]),
+        Ty::union([Ty::EmptyString, Ty::String]),
+    );
+}
+
+#[test]
+fn union_collapses_singleton() {
+    assert_eq!(Ty::union([cat()]), cat());
+}
+
+#[test]
+fn union_absorbs_nothing() {
+    assert_eq!(Ty::union([cat(), Ty::Nothing]), cat());
+    assert_eq!(
+        Ty::union([cat(), Ty::Nothing, dog()]),
+        Ty::union([cat(), dog()]),
+    );
+}
+
+#[test]
+fn empty_or_all_nothing_union_is_nothing() {
+    assert_eq!(Ty::union([]), Ty::Nothing);
+    assert_eq!(Ty::union([Ty::Nothing, Ty::Nothing]), Ty::Nothing);
+}
+
+// ---- case 1: identity ----------------------------------------------------
+
+#[test]
+fn identity_is_assignable() {
+    assert!(assignable(&int(), &int()));
+    assert!(assignable(&cat(), &cat()));
+    assert!(assignable(&Ty::Unit, &Ty::Unit));
+    assert!(assignable(&list(cat()), &list(cat())));
+}
+
+#[test]
+fn distinct_nominals_are_not_assignable() {
+    // A Dog is never silently a Cat — no width/structural subtyping.
+    assert!(!assignable(&dog(), &cat()));
+}
+
+#[test]
+fn error_existential_is_identity_only() {
+    // The closed `Error` existential is opaque under `assignable`: identity
+    // with itself, but no width into or out of a concrete error (recovery is
+    // by `match`, and packing happens only at the `Panic::raise` cause site).
+    let err = Ty::Existential(ExistentialKind::Error);
+    assert!(assignable(&err, &err));
+    assert!(!assignable(&cat(), &err));
+    assert!(!assignable(&err, &cat()));
+    // `Nothing` still flows in (case 3), and the existential is an ordinary
+    // member of a union it belongs to (case 2).
+    assert!(assignable(&Ty::Nothing, &err));
+    assert!(assignable(&err, &Ty::union([err.clone(), cat()])));
+}
+
+#[test]
+fn actor_references_are_identity_only() {
+    // MA2c: an actor reference is manifest and identity-only — no width,
+    // no subtyping. Two declared actors' references are distinct types,
+    // the opaque `sender` (`Actor<_>`) is not interchangeable with a
+    // declared reference in either direction, and `Nothing` still flows
+    // in (case 3 — the send_pending bootstrap channel).
+    let counter = Ty::Actor(ActorTarget::Declared(ActorId(0)));
+    let world = Ty::Actor(ActorTarget::Declared(ActorId(1)));
+    let opaque = Ty::Actor(ActorTarget::Opaque);
+    assert!(assignable(&counter, &counter));
+    assert!(assignable(&opaque, &opaque));
+    assert!(!assignable(&counter, &world));
+    assert!(!assignable(&opaque, &counter));
+    assert!(!assignable(&counter, &opaque));
+    assert!(!assignable(&cat(), &counter));
+    assert!(assignable(&Ty::Nothing, &counter));
+}
+
+#[test]
+fn generics_are_invariant() {
+    // List<Cat> is unrelated to List<Animal> even though Cat ∈ Animal.
+    let animal = Ty::union([cat(), dog()]);
+    assert!(!assignable(&list(cat()), &list(animal.clone())));
+    assert!(!assignable(&list(animal), &list(cat())));
+}
+
+#[test]
+fn value_args_are_invariant_in_identity() {
+    // `List<Int, 12>` and `List<Int, 13>` are distinct types — value
+    // arguments are part of identity, the same as type arguments
+    // (docs/types.md · "Collections carry a maximum size").
+    assert!(assignable(&bounded_list(12), &bounded_list(12)));
+    assert_ne!(bounded_list(12), bounded_list(13));
+    assert!(!assignable(&bounded_list(12), &bounded_list(13)));
+    assert!(!assignable(&bounded_list(13), &bounded_list(12)));
+}
+
+#[test]
+fn value_arg_renders_as_its_literal() {
+    // A value argument renders as its literal (`List<Int, 12>` → `12`).
+    let interner = Interner::new();
+    assert_eq!(format!("{}", display(&size_val(12), &interner)), "12");
+}
+
+// ---- case 2: tag membership into a union ---------------------------------
+
+#[test]
+fn tag_is_assignable_to_its_union() {
+    let animal = Ty::union([cat(), dog()]);
+    assert!(assignable(&cat(), &animal));
+    assert!(assignable(&dog(), &animal));
+    // A non-member is not assignable.
+    assert!(!assignable(&fish(), &animal));
+}
+
+#[test]
+fn sub_union_is_assignable_when_all_members_belong() {
+    let cat_dog = Ty::union([cat(), dog()]);
+    let cat_dog_fish = Ty::union([cat(), dog(), fish()]);
+    assert!(assignable(&cat_dog, &cat_dog_fish));
+    // A sub-union with a stranger member is not assignable.
+    let cat_fish = Ty::union([cat(), fish()]);
+    let cat_dog_only = Ty::union([cat(), dog()]);
+    assert!(!assignable(&cat_fish, &cat_dog_only));
+}
+
+#[test]
+fn cannot_assign_union_to_a_single_tag() {
+    let animal = Ty::union([cat(), dog()]);
+    assert!(!assignable(&animal, &cat()));
+}
+
+#[test]
+fn payload_free_variant_flows_into_every_instantiation() {
+    // Maybe::None is a member of Maybe<Int> and Maybe<String> alike.
+    assert!(assignable(&none(), &maybe(int())));
+    assert!(assignable(&none(), &maybe(Ty::String)));
+    // Some<Int> is NOT a member of Maybe<String> — distinct tag sets.
+    assert!(!assignable(&some(int()), &maybe(Ty::String)));
+    // None is not a member of an unrelated union.
+    let animal = Ty::union([cat(), dog()]);
+    assert!(!assignable(&none(), &animal));
+}
+
+// ---- case 3: Nothing -----------------------------------------------------
+
+#[test]
+fn nothing_is_assignable_to_anything() {
+    assert!(assignable(&Ty::Nothing, &int()));
+    assert!(assignable(&Ty::Nothing, &cat()));
+    assert!(assignable(&Ty::Nothing, &Ty::union([cat(), dog()])));
+    assert!(assignable(&Ty::Nothing, &Ty::Nothing));
+    // ...but only Nothing flows into Nothing.
+    assert!(!assignable(&int(), &Ty::Nothing));
+}
+
+// ---- case 4: the String / EmptyString split ------------------------------
+
+#[test]
+fn string_split_membership() {
+    let text = Ty::union([Ty::String, Ty::EmptyString]);
+    assert!(assignable(&Ty::String, &text));
+    assert!(assignable(&Ty::EmptyString, &text));
+    // The split is non-empty-vs-empty: neither side flows into the other.
+    assert!(!assignable(&Ty::EmptyString, &Ty::String));
+    assert!(!assignable(&Ty::String, &Ty::EmptyString));
+}
+
+// ---- no numeric coercion -------------------------------------------------
+
+#[test]
+fn distinct_integer_widths_do_not_coerce() {
+    let i32 = Ty::Primitive(Primitive::I32);
+    let i64 = Ty::Primitive(Primitive::I64);
+    assert!(!assignable(&i32, &i64));
+    assert!(!assignable(&i64, &i32));
+    assert!(assignable(&i32, &i32));
+}
+
+// The `f*`-family symmetry/non-coercion proof lives in `tests/float_family.rs`.
+
+// ---- function types ------------------------------------------------------
+
+#[test]
+fn fn_types_assign_by_identity_only() {
+    let f = Ty::Fn {
+        params: vec![int()],
+        ret: Box::new(Ty::Primitive(Primitive::Bool)),
+    };
+    let g = Ty::Fn {
+        params: vec![int()],
+        ret: Box::new(Ty::Primitive(Primitive::Bool)),
+    };
+    let h = Ty::Fn {
+        params: vec![Ty::String],
+        ret: Box::new(Ty::Primitive(Primitive::Bool)),
+    };
+    assert!(assignable(&f, &g));
+    assert!(!assignable(&f, &h));
+}
+
+// ---- TY2: `Unknown` is the absorbing fail-soft sentinel ------------------
+
+#[test]
+fn unknown_short_circuits_assignable_on_either_side() {
+    // Either side `Unknown` → vacuously assignable (no cascade).
+    assert!(assignable(&Ty::Unknown, &int()));
+    assert!(assignable(&int(), &Ty::Unknown));
+    assert!(assignable(&Ty::Unknown, &Ty::Unknown));
+}
+
+#[test]
+fn union_poisoned_by_unknown_collapses_to_unknown() {
+    // `Unknown` poisons a union — distinct from `Nothing`, which a union
+    // *drops*.
+    assert_eq!(Ty::union([cat(), Ty::Unknown]), Ty::Unknown);
+    assert_eq!(Ty::union([Ty::Unknown, cat(), dog()]), Ty::Unknown);
+    // Sanity check: `Nothing` is still dropped, not absorbed.
+    assert_eq!(Ty::union([cat(), Ty::Nothing]), cat());
+}
+
+#[test]
+fn nominal_constructor_absorbs_unknown_argument() {
+    // `List<_>` (an unknown argument) collapses the whole nominal to
+    // `Unknown` rather than nesting an `Unknown` inside.
+    let lifted = Ty::nominal(TypeId(20), vec![Ty::Unknown]);
+    assert_eq!(lifted, Ty::Unknown);
+    // A clean argument list is preserved unchanged.
+    let clean = Ty::nominal(TypeId(20), vec![cat()]);
+    assert_eq!(clean, list(cat()));
+}
+
+#[test]
+fn display_renders_each_variant_in_its_keyword_form() {
+    let mut i = Interner::new();
+    let cat_name = i.intern("Cat");
+    let cat_id = i.alloc_type(TypeData {
+        name: cat_name,
+        span: Span::new(FileId(0), BytePos(0), BytePos(3)),
+    });
+    let dog_name = i.intern("Dog");
+    let dog_id = i.alloc_type(TypeData {
+        name: dog_name,
+        span: Span::new(FileId(0), BytePos(3), BytePos(6)),
+    });
+    let list_name = i.intern("List");
+    let list_id = i.alloc_type(TypeData {
+        name: list_name,
+        span: Span::new(FileId(0), BytePos(6), BytePos(10)),
+    });
+
+    let cat_nominal = Ty::nominal(cat_id, vec![]);
+    let dog_nominal = Ty::nominal(dog_id, vec![]);
+    assert_eq!(
+        format!("{}", display(&Ty::Primitive(Primitive::Int), &i)),
+        "Int"
+    );
+    assert_eq!(format!("{}", display(&Ty::String, &i)), "String");
+    assert_eq!(format!("{}", display(&Ty::EmptyString, &i)), "EmptyString");
+    assert_eq!(format!("{}", display(&Ty::Unit, &i)), "Unit");
+    assert_eq!(format!("{}", display(&Ty::Nothing, &i)), "Nothing");
+    assert_eq!(format!("{}", display(&Ty::Unknown, &i)), "_");
+    assert_eq!(
+        format!("{}", display(&Ty::Existential(ExistentialKind::Error), &i)),
+        "Error"
+    );
+    assert_eq!(format!("{}", display(&cat_nominal, &i)), "Cat");
+    let list_int = Ty::nominal(list_id, vec![Ty::Primitive(Primitive::Int)]);
+    assert_eq!(format!("{}", display(&list_int, &i)), "List<Int>");
+    let animal = Ty::union([cat_nominal.clone(), dog_nominal.clone()]);
+    // Canonical-order render: members are sorted by `Ty`'s `Ord` key, so a
+    // stable string is fine to assert even though source order can differ.
+    let rendered = format!("{}", display(&animal, &i));
+    assert!(rendered == "Cat or Dog" || rendered == "Dog or Cat");
+    assert_eq!(
+        format!(
+            "{}",
+            display(
+                &Ty::func(
+                    vec![Ty::Primitive(Primitive::Int)],
+                    Ty::Primitive(Primitive::Bool)
+                ),
+                &i,
+            ),
+        ),
+        "Fn(Int) -> Bool",
+    );
+}
+
+#[test]
+fn actor_reference_renders_in_the_documented_actor_form() {
+    // MA2c: an actor reference renders as `Actor<T>` (docs/actors.md ·
+    // "Actor IDs and references"); the ambient `sender` is the opaque
+    // `Actor<_>`.
+    let mut i = Interner::new();
+    let counter_name = i.intern("Counter");
+    let counter_id = i.alloc_actor(ActorData {
+        name: counter_name,
+        span: Span::new(FileId(0), BytePos(10), BytePos(17)),
+    });
+    assert_eq!(
+        format!(
+            "{}",
+            display(&Ty::Actor(ActorTarget::Declared(counter_id)), &i)
+        ),
+        "Actor<Counter>"
+    );
+    assert_eq!(
+        format!("{}", display(&Ty::Actor(ActorTarget::Opaque), &i)),
+        "Actor<_>"
+    );
+}
+
+#[test]
+fn fn_constructor_absorbs_unknown_in_params_or_ret() {
+    // Either an `Unknown` parameter or an `Unknown` return collapses the
+    // function type to `Unknown`.
+    assert_eq!(Ty::func(vec![Ty::Unknown], int()), Ty::Unknown);
+    assert_eq!(Ty::func(vec![int()], Ty::Unknown), Ty::Unknown);
+    // A clean signature builds the expected `Fn` shape.
+    let f = Ty::func(vec![int()], Ty::String);
+    assert_eq!(
+        f,
+        Ty::Fn {
+            params: vec![int()],
+            ret: Box::new(Ty::String),
+        }
+    );
+}

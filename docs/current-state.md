@@ -1236,6 +1236,21 @@ target lives in a closed compiler registry, never in source). Canonical:
 - **DoD bookkeeping still open:** retire `tests/corpus/helloWorld/trap.md` (its
   retirement condition is now met) and replace its retention rationale with a
   formal runtime `#[test]` asserting the lifecycle + the `hello, world` line.
+- **The `f*` scalar family in `Primitive` + `ck_types` type-IR decomposition
+  (plan_values A1, 2026-07-08):** ✅ `ck_types::Primitive` now carries the full
+  float family `F8`/`F16`/`F32`/`F64` (was `F64` only), symmetric with the
+  integer widths — distinct types with **no width coercion** between them.
+  **Landed by decomposing the `ck_types` type IR**: `lib.rs` is now a thin
+  **orchestrator** (mod decls + `pub use` only, 113 lines); `Primitive` / `Ty` /
+  `assignable` / the supporting enums each own a file, and `Primitive`'s behavior
+  lives **on the type** (`name` / `scalar_width` / `from_name` / `is_float` /
+  `accepts_int_literal`) — the scattered free functions are **deleted**, so
+  adding a scalar width is a **one-file edit**. The ~400 assignability tests
+  moved to `tests/assignable.rs`; the family proof is `tests/float_family.rs`.
+  **Front-end only: no float lowers yet** — a float literal is still
+  `Unsupported` and `ValueRepr` has no float kind (deferred to plan_values **A3**
+  to avoid dead code; an `// A3:` note marks the `ValueRepr` site). No new leaf —
+  **floor ISA still 23**; R3/R4 file/fn caps unchanged (**no cap raise**).
 
 ---
 

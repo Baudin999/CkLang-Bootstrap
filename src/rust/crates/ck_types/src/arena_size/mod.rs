@@ -16,7 +16,7 @@
 //! - a **variant / `data`**'s size is the **max** of its cases' sizes **+ one tag
 //!   word** (max, never sum — the cases share one region);
 //! - a **bounded `List<T, N>`** is a buffer handle **+ `N × stride(T)`**;
-//! - **scalars** are fixed widths (see [`scalar_width`]).
+//! - **scalars** are fixed widths (see [`Primitive::scalar_width`](crate::Primitive::scalar_width)).
 //!
 //! # Width reconciliation with codegen
 //!
@@ -31,7 +31,8 @@
 //! Sub-word primitives (`Bool` = 1, `U16` = 2, `I32` / `Char` = 4) are their
 //! natural byte widths; codegen does not yet lay these out, and when it does the
 //! inter-field alignment must be reconciled (a ratchet point — see
-//! [`scalar_width`]). No inter-field padding is modelled today because every
+//! [`Primitive::scalar_width`](crate::Primitive::scalar_width)). No inter-field
+//! padding is modelled today because every
 //! codegen-supported field width is an 8-byte multiple, so contiguous == aligned.
 //!
 //! # Honesty over a number
@@ -64,7 +65,7 @@
 
 use ck_hir::{Interner, TypeId};
 
-use crate::{ConstValue, Primitive, Ty};
+use crate::{ConstValue, Ty};
 use crate::{FieldTypeTable, PayloadTypeTable};
 
 #[cfg(test)]
@@ -91,24 +92,6 @@ const TAG_BYTES: u64 = WORD;
 /// A `List` field's inline buffer-pointer handle (`FieldRepr::ListPtr`). The
 /// element buffer (`N × stride`) is added on top for the arena footprint.
 const LIST_HANDLE_BYTES: u64 = WORD;
-
-/// The fixed byte width of a scalar [`Primitive`].
-///
-/// `Int` / `I64` / `F64` are one 8-byte word (reconciled with codegen, which lays
-/// `Int` out as an `i64`); `I32` / `Char` are 4; `U16` is 2; `Bool` is 1. The
-/// sub-word widths are the natural machine widths — codegen does not yet emit
-/// these field kinds, so when it does the inter-field **alignment** must be
-/// reconciled here (today every codegen-emitted field is an 8-byte multiple, so
-/// no padding is modelled).
-#[must_use]
-pub const fn scalar_width(p: Primitive) -> u64 {
-    match p {
-        Primitive::Int | Primitive::I64 | Primitive::F64 => 8,
-        Primitive::I32 | Primitive::Char => 4,
-        Primitive::U16 => 2,
-        Primitive::U8 | Primitive::Bool => 1,
-    }
-}
 
 /// Why a component of a type has no calculable size (the honesty record).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -414,7 +397,7 @@ impl<L: TypeLayout> Calc<'_, L> {
     /// Size `ty`, tagging any unbounded component with `path`.
     fn walk(&mut self, path: &str, ty: &Ty) -> TypeSize {
         match ty {
-            Ty::Primitive(p) => TypeSize::bounded(scalar_width(*p)),
+            Ty::Primitive(p) => TypeSize::bounded(p.scalar_width()),
             // A non-empty `String` value: fixed handle, unbounded content.
             Ty::String => {
                 let mut s = TypeSize::bounded(STRING_BYTES);

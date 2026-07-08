@@ -115,18 +115,3 @@ pub(crate) fn union_unhandled(from: &Ty, to: &Ty) -> Vec<Ty> {
         .cloned()
         .collect()
 }
-
-/// A primitive's display spelling — the manifest source-name (moved from
-/// `lib.rs` beside the other render helpers to keep it under the R3 cap).
-pub(crate) const fn primitive_name(p: crate::Primitive) -> &'static str {
-    match p {
-        crate::Primitive::Int => "Int",
-        crate::Primitive::I32 => "I32",
-        crate::Primitive::I64 => "I64",
-        crate::Primitive::U8 => "U8",
-        crate::Primitive::U16 => "U16",
-        crate::Primitive::Bool => "Bool",
-        crate::Primitive::Char => "Char",
-        crate::Primitive::F64 => "F64",
-    }
-}

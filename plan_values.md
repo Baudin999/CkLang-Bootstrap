@@ -401,10 +401,27 @@ is the memory of this plan — never invent a per-type slice shape.
 
 ### Phase A — the `f*` family + the ABI core (the worked example)
 
-- **A1 — Repr.** Generalize `ValueRepr` (closed catalog → scalar-word vocabulary
-  the layout law drives); add the `f*` widths to `Primitive` (`f8`/`f16`/`f32`/
-  `f64`). *Done when:* gates green, family symmetric with the integer widths, no
-  behavior change to existing types.
+- **A1 — Repr. ✅ LANDED (2026-07-08).** Added `F8`/`F16`/`F32` to
+  `ck_types::Primitive` (`F64` already present), completing the `f*` family
+  symmetric with the integer widths — distinct types, **no width coercion**
+  between them. **Landed with an architectural decomposition of the `ck_types`
+  type IR** (owner-directed): `lib.rs` is now a thin **orchestrator** (mod
+  decls + `pub use` only); each type owns its own file (`primitive.rs`, `ty.rs`,
+  `assignable.rs`, `const_value.rs`, `existential_kind.rs`, `actor_target.rs`,
+  `type_var_id.rs`) and the ~400 assignability tests moved to
+  `tests/assignable.rs`. **`Primitive`'s behavior now lives ON the type** —
+  `Primitive::{name, scalar_width, from_name, is_float, accepts_int_literal}` —
+  and the scattered free functions (`check_util::primitive_name`,
+  `arena_size::scalar_width`, `lift::primitive_from_name`) are **deleted**, so
+  adding a scalar width is a **one-file edit** (`primitive.rs`), not a four-file
+  shotgun. **Zero behavior change, zero new leaf, floor ISA still 23, R3/R4 caps
+  unchanged (811 — no cap raise).** The `ValueRepr` **float-repr wiring is
+  deferred to A3** (a float `ValueRepr` kind would be unreachable dead code until
+  a float word is produced — an `// A3:` note marks the `ValueRepr` site); a
+  float `Ty` routes to the same honest `None`/`Unsupported` path `F64` already
+  takes. Proof: `ck_types/tests/float_family.rs`. Gates green
+  (fmt/clippy/test/build). Generalizing `ValueRepr` toward a width-driven scalar
+  vocabulary is A3's job (when a float word first exists).
 - **A2 — Precision (the type-level parameter).** `f64<precision: N>` carries
   precision via the named-lowercase-parameter law: type identity
   (`f64<precision: 2>` ≠ `f64<precision: 4>`), readable `.precision`, **pinned at

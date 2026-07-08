@@ -263,18 +263,15 @@ fn lookup_generic_param(
 }
 
 /// The built-in spellings TY2 lifts directly, without any nominal lookup. The
-/// set mirrors `docs/types.md`: primitive scalars, the `String` / `EmptyString`
-/// split, the unit type, and the `Nothing` stack-termination marker.
+/// set mirrors `docs/types.md`: primitive scalars (owned by
+/// [`Primitive::from_name`], so a new scalar width is a one-file edit there),
+/// the `String` / `EmptyString` split, the unit type, and the `Nothing`
+/// stack-termination marker.
 fn primitive_from_name(name: &str) -> Option<Ty> {
+    if let Some(p) = Primitive::from_name(name) {
+        return Some(Ty::Primitive(p));
+    }
     Some(match name {
-        "Int" => Ty::Primitive(Primitive::Int),
-        "I32" => Ty::Primitive(Primitive::I32),
-        "I64" => Ty::Primitive(Primitive::I64),
-        "U8" => Ty::Primitive(Primitive::U8),
-        "U16" => Ty::Primitive(Primitive::U16),
-        "F64" => Ty::Primitive(Primitive::F64),
-        "Bool" => Ty::Primitive(Primitive::Bool),
-        "Char" => Ty::Primitive(Primitive::Char),
         "String" => Ty::String,
         "EmptyString" => Ty::EmptyString,
         "Unit" => Ty::Unit,

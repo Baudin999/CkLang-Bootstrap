@@ -226,18 +226,16 @@ fn numeric_default(lit: Lit) -> Ty {
 }
 
 /// Whether `pinned` is an acceptable target primitive for a literal of
-/// kind `lit`. Integer literals pin to any integer-width primitive; float
-/// literals to any float-width primitive.
+/// kind `lit`. The pin policy lives **on the type**
+/// ([`Primitive::accepts_int_literal`] / [`Primitive::is_float`]), so a new
+/// scalar width is a one-file edit in `primitive.rs`, never here.
 fn numeric_pin_matches(lit: Lit, pinned: &Ty) -> bool {
     let Ty::Primitive(p) = pinned else {
         return false;
     };
     match lit {
-        Lit::Int => matches!(
-            p,
-            Primitive::Int | Primitive::I32 | Primitive::I64 | Primitive::U16,
-        ),
-        Lit::Float => matches!(p, Primitive::F64),
+        Lit::Int => p.accepts_int_literal(),
+        Lit::Float => p.is_float(),
         _ => false,
     }
 }

@@ -10,8 +10,7 @@ use std::collections::HashMap;
 use ck_hir::{Symbol, TypeId};
 
 use super::{
-    ArenaSize, CallStack, Mailbox, TypeLayout, UnboundedReason, arena_size, frame_size,
-    scalar_width, type_size,
+    ArenaSize, CallStack, Mailbox, TypeLayout, UnboundedReason, arena_size, frame_size, type_size,
 };
 use crate::{ConstValue, Primitive, Ty};
 
@@ -135,13 +134,13 @@ fn bounded(ty: &Ty, l: &FakeLayout) -> u64 {
 
 #[test]
 fn scalar_widths_are_exact() {
-    assert_eq!(scalar_width(Primitive::Int), 8);
-    assert_eq!(scalar_width(Primitive::I64), 8);
-    assert_eq!(scalar_width(Primitive::F64), 8);
-    assert_eq!(scalar_width(Primitive::I32), 4);
-    assert_eq!(scalar_width(Primitive::Char), 4);
-    assert_eq!(scalar_width(Primitive::U16), 2);
-    assert_eq!(scalar_width(Primitive::Bool), 1);
+    assert_eq!(Primitive::Int.scalar_width(), 8);
+    assert_eq!(Primitive::I64.scalar_width(), 8);
+    assert_eq!(Primitive::F64.scalar_width(), 8);
+    assert_eq!(Primitive::I32.scalar_width(), 4);
+    assert_eq!(Primitive::Char.scalar_width(), 4);
+    assert_eq!(Primitive::U16.scalar_width(), 2);
+    assert_eq!(Primitive::Bool.scalar_width(), 1);
 }
 
 #[test]
