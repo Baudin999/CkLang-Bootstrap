@@ -225,27 +225,39 @@ fn int_condcode(op: ScalarBinOp, signed: bool) -> IntCC {
 
 /// Apply a **primitive** scalar repr conversion
 /// ([`ExprKind::ScalarConvert`](ck_lower::floor_ir::ExprKind::ScalarConvert),
-/// A4/A4b) to an already-emitted source word: the single mechanical Cranelift op
-/// from the `(from, to)` tags' **repr** footprints — for the float class (the
-/// only producer today) `fpromote` (narrower → wider) / `fdemote` (wider →
-/// narrower) / **identity** (same repr; the pass folds those away in
-/// `convert_lower`, and the `Equal` arm keeps the seam total). B1 adds the
-/// integer widen/narrow (`sextend`/`uextend`/`ireduce`) arm additively;
-/// float↔int is out of scope (no producer). Never a floor leaf.
+/// A4/A4b/B1) to an already-emitted source word: the single mechanical Cranelift
+/// op from the `(from, to)` tags' **repr** footprints, dispatched write-once on
+/// the tag class —
+///
+/// - **float → float** (A4/A4b): `fpromote` (narrower → wider) / `fdemote`
+///   (wider → narrower) / **identity** (same repr).
+/// - **int → int** (B1): a *widen* uses the **source**'s signedness —
+///   `sextend` for a signed source, `uextend` for an unsigned one — a *narrow*
+///   is `ireduce`, and a same-repr (signedness-only reinterpret) is identity.
+///
+/// The identity arms are dead in practice — `convert_lower` folds a same-repr
+/// pin to the bare `Ref` — but keep the seam total. A **float↔int** pin has no
+/// producer (`convert_lower` never emits a cross-class `ScalarConvert`), so it
+/// is [`unreachable!`], not a new path. Never a floor leaf.
 pub(super) fn apply_scalar_convert(
     fb: &mut FunctionBuilder,
     from: ScalarTy,
     to: ScalarTy,
     value: Value,
 ) -> Value {
-    debug_assert!(
-        from.is_float() && to.is_float(),
-        "only float→float scalar conversion has a producer today (B0)"
-    );
     let target = value::clif_type(to.clif());
-    match to.byte_width().cmp(&from.byte_width()) {
-        Ordering::Greater => fb.ins().fpromote(target, value),
-        Ordering::Less => fb.ins().fdemote(target, value),
-        Ordering::Equal => value,
+    match (from.is_float(), to.is_float()) {
+        (true, true) => match to.byte_width().cmp(&from.byte_width()) {
+            Ordering::Greater => fb.ins().fpromote(target, value),
+            Ordering::Less => fb.ins().fdemote(target, value),
+            Ordering::Equal => value,
+        },
+        (false, false) => match to.byte_width().cmp(&from.byte_width()) {
+            Ordering::Greater if from.is_signed() => fb.ins().sextend(target, value),
+            Ordering::Greater => fb.ins().uextend(target, value),
+            Ordering::Less => fb.ins().ireduce(target, value),
+            Ordering::Equal => value,
+        },
+        _ => unreachable!("float↔int scalar conversion has no producer (B1)"),
     }
 }

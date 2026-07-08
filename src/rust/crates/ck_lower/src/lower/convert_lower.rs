@@ -12,9 +12,12 @@
 //!
 //! The conversion is **type-directed** — the source tag is the local's checked
 //! type, the target the reference's checked type; membership lives on the type
-//! ([`ck_types::Primitive::is_float`]), never a `match type_name`. Only the
-//! float→float conversion has a producer today; the B1 integer tier rides the
-//! same `ScalarConvert` node (`sextend`/`uextend`/`ireduce`) for free.
+//! ([`ck_types::Primitive::is_float`] / [`ck_types::Primitive::is_integer`]),
+//! never a `match type_name`. B1 rides the **same** `ScalarConvert` node for the
+//! integer tier: an int local pinned to a different int width (`a::<u8>`,
+//! `b::<Int>`) lowers to a `ScalarConvert` whose codegen is a single
+//! `sextend`/`uextend`/`ireduce` — zero new nodes. A cross float↔int pin has no
+//! producer and stays out of the node (kept unchanged by the checker).
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
 use ck_types::Ty;
@@ -38,10 +41,18 @@ impl Lowering<'_> {
         hid: HirExprId,
         local: LocalId,
     ) -> Option<(ScalarTy, ScalarTy)> {
-        let from = float_scalar_ty(self.types.locals.get(&local)?)?;
-        let to = float_scalar_ty(self.types.types.get(&hid)?)?;
-        // Repr footprint differs ⟺ a real `fdemote`/`fpromote` is needed; same
-        // repr (incl. same width) is identity — folded away.
+        let from = scalar_ty(self.types.locals.get(&local)?)?;
+        let to = scalar_ty(self.types.types.get(&hid)?)?;
+        // A conversion stays within a class — float→float (A4) or int→int (B1);
+        // a cross float↔int pin has no producer, so it is not a `ScalarConvert`
+        // (the checker keeps such a pin's local type unchanged upstream).
+        if from.is_float() != to.is_float() {
+            return None;
+        }
+        // Repr footprint differs ⟺ a real machine op is needed
+        // (`fdemote`/`fpromote` for a float, `sextend`/`uextend`/`ireduce` for
+        // an int); a same-repr pin (incl. a same-width signedness-only change)
+        // is identity — folded away here so the bare `Ref` lowers 1:1.
         (from.byte_width() != to.byte_width()).then_some((from, to))
     }
 
@@ -77,11 +88,13 @@ impl Lowering<'_> {
     }
 }
 
-/// The float [`ScalarTy`] a checked type names, or `None` for a non-float type —
-/// the one map from the float type family to its scalar tag.
-fn float_scalar_ty(ty: &Ty) -> Option<ScalarTy> {
+/// The [`ScalarTy`] a checked type names, or `None` for a non-scalar type — the
+/// one map from a scalar primitive (any `f*` float or integer width) to its
+/// tag. Membership lives on the type ([`ScalarTy::from_primitive`], which also
+/// declines `Bool`/`Char`), never a `match type_name`.
+fn scalar_ty(ty: &Ty) -> Option<ScalarTy> {
     match ty {
-        Ty::Primitive(p) if p.is_float() => ScalarTy::from_primitive(*p),
+        Ty::Primitive(p) => ScalarTy::from_primitive(*p),
         _ => None,
     }
 }

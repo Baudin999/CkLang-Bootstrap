@@ -168,18 +168,21 @@ pub(crate) fn synth_variant_ref(
 }
 
 /// Synthesize a value-position **local** reference, honoring a value turbofish
-/// that pins a **float width conversion** (`i::<f32>` — `plan_values.md`
-/// §3a/§10 A4). A bare local reference (no turbofish) synthesizes its declared
-/// type unchanged. A turbofish on a **float** local pins the conversion's
-/// target width: the reference synthesizes as the pinned float primitive (the
-/// converted value's type), so a `let j: f32 = i::<f32>` ties. Only float→float
-/// is A4 — a turbofish that names a **resolvable** non-float type (a generic
-/// `::<T>`, a nominal `::<Region>`, a non-float scalar) leaves the local's type
-/// unchanged (integer / `Char` conversion is a later slice, §3b/§3c). A pin
-/// that resolves to **no type** is an honest **E0739** (A4c), never a silent
-/// fall-back to the local's own width. The target width is the universal pin,
-/// never a `match type_name`: membership lives on the type
-/// ([`Primitive::is_float`]). E0708 fires on a turbofish arity other than one.
+/// that pins a **scalar width conversion** — a **float** conversion (`i::<f32>`
+/// — A4, `plan_values.md` §3a) or an **integer** one (`a::<u8>`, `b::<Int>` —
+/// B1, §3b). A bare local reference (no turbofish) synthesizes its declared type
+/// unchanged. A turbofish on a **float** local pins a float target width; on an
+/// **integer** local it pins an integer target width: the reference synthesizes
+/// as the pinned primitive (the converted value's type), so a
+/// `let j: f32 = i::<f32>` or a `let c: Int = b::<Int>` ties. A conversion stays
+/// **within a class** — a turbofish that names a **resolvable** type in the
+/// *other* class (a float pin on an int local, or vice-versa), a generic
+/// `::<T>`, a nominal `::<Region>`, or `Char` leaves the local's type unchanged
+/// (a cross int↔float conversion is out of scope; `_` arm). A pin that resolves
+/// to **no type** is an honest **E0739** (A4c), never a silent fall-back to the
+/// local's own width. The target width is the universal pin, never a
+/// `match type_name`: membership lives on the type ([`Primitive::is_float`] /
+/// [`Primitive::is_integer`]). E0708 fires on a turbofish arity other than one.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn synth_local_ref(
     local_ty: Ty,
@@ -194,12 +197,13 @@ pub(crate) fn synth_local_ref(
     let Some(turbofish) = find_variant_turbofish(body_cst, ref_span) else {
         return local_ty;
     };
-    // Only a float value carries an A4 width conversion; any other local with a
-    // turbofish keeps its declared type (outside A4's scope).
+    // Only a scalar (float or integer) value carries a width conversion; any
+    // other local with a turbofish keeps its declared type.
     let Ty::Primitive(from) = &local_ty else {
         return local_ty;
     };
-    if !from.is_float() {
+    let (from_float, from_int) = (from.is_float(), from.is_integer());
+    if !from_float && !from_int {
         return local_ty;
     }
     let arg_refs: Vec<TypeRef<'_>> = turbofish_type_refs(turbofish).collect();
@@ -215,14 +219,17 @@ pub(crate) fn synth_local_ref(
     }
     let pinned = lift_required_type_ref(arg_refs[0], src, scope, interner, caller_generics);
     match &pinned {
-        Ty::Primitive(p) if p.is_float() => pinned,
+        // A4: float→float width conversion. B1: int→int width conversion. The
+        // reference types as the pinned target primitive (the converted value).
+        Ty::Primitive(p) if from_float && p.is_float() => pinned,
+        Ty::Primitive(p) if from_int && p.is_integer() => pinned,
         // A4c defect #2: a pin that resolves to **no type** (`Ty::Unknown` — a
         // stale uppercase `::<f32>`, a typo, an out-of-scope name) is an honest
         // error, never a silent fall-back to the local's own width. A resolvable
-        // pin never lands here: a generic `::<T>` lifts to `Ty::Var`, a nominal
-        // `::<Region>` to `Ty::Nominal`, a non-float scalar to `Ty::Primitive` —
-        // each of those is outside A4's float→float scope and keeps the local's
-        // declared type unchanged (the `_` arm below).
+        // pin in the *other* class (an int pin on a float local, a float pin on
+        // an int local), a generic `::<T>` (`Ty::Var`), a nominal `::<Region>`
+        // (`Ty::Nominal`), or `Char` is outside a same-class conversion and
+        // keeps the local's declared type unchanged (the `_` arm below).
         Ty::Unknown => {
             let name = crate::lift::single_type_head_name(arg_refs[0], src).unwrap_or("<type>");
             diagnostics.push(e0739(name, turbofish.span));

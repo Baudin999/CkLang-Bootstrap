@@ -262,6 +262,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // f64->f32->f64 round-trip is bit-exact; each result PROVEN against a pinned
     // exactly-representable literal; exit 42, freestanding.
     "float_convert",
+    // `int_convert_run::fn_main_converts_int_widths_to_a_pinned_value` — the B1
+    // gate: the value turbofish `expr::<T>` narrows (`ireduce`) / widens
+    // (`sextend`/`uextend`) an INTEGER value at the primitive-op tier (no floor
+    // leaf, riding the same generic `ScalarConvert` node as A4); `511::<u8>`
+    // truncates to 255, the same `0xFF` byte widens distinctly as `u8` (255) and
+    // `i8` (-1), a same-width `::<Int>` folds to identity; exit 42, freestanding.
+    "int_convert",
     // `float_narrow_run::fn_main_computes_narrow_float_ops_to_a_pinned_value` —
     // the A4b gate: `f8`/`f16` are distinct manifest types over a LOWERED `f32`
     // repr (`ValueRepr::Float(F8/F16)` → Cranelift `F32`); their literals,

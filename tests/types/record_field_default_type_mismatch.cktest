@@ -2,7 +2,7 @@
 
 mod RecordFieldDefaultMismatch
 
-record Q { id: u64, label: String = 0 }
+record Q { id: Int, label: String = 0 }
 
 fn make() -> Q {
   Q { id: 1, label: "x" }
@@ -20,7 +20,7 @@ error[E0702]: argument has type `Int`, parameter declared with type `String`
   |
 1 | mod RecordFieldDefaultMismatch
 2 |
-3 | record Q { id: u64, label: String = 0 }
+3 | record Q { id: Int, label: String = 0 }
   |                     ^^^^^ note
   |                                    ^^ E0702
 4 |

@@ -74,8 +74,9 @@ impl ClifRepr {
 }
 
 /// The **one scalar-type vocabulary** of the Floor IR — every CkLang scalar
-/// repr as a single tag: the integer widths (`Int`/`I32`/`I64`/`U8`/`U16`) and
-/// the `f*` family (`f8`/`f16`/`f32`/`f64`). This subsumes the old per-family
+/// repr as a single tag: the integer widths (`Int` + signed `i8`/`i16`/`i32`/
+/// `i64` + unsigned `u8`/`u16`/`u32`/`u64`, B1) and the `f*` family
+/// (`f8`/`f16`/`f32`/`f64`). This subsumes the old per-family
 /// float-width enum; it is the ONE place the CkLang-scalar → machine mapping lives,
 /// so the generic [`ScalarOp`](crate::floor_ir::ExprKind::ScalarOp) /
 /// [`ScalarConvert`](crate::floor_ir::ExprKind::ScalarConvert) nodes are a pure
@@ -91,6 +92,10 @@ impl ClifRepr {
 pub enum ScalarTy {
     /// The default integer — one signed `i64` word.
     Int,
+    /// A one-byte signed integer.
+    I8,
+    /// A two-byte signed integer.
+    I16,
     /// A four-byte signed integer.
     I32,
     /// An eight-byte signed integer.
@@ -99,6 +104,10 @@ pub enum ScalarTy {
     U8,
     /// A two-byte unsigned integer (`u16`).
     U16,
+    /// A four-byte unsigned integer (`u32`).
+    U32,
+    /// An eight-byte unsigned integer (`u64`).
+    U64,
     /// `f8` — a distinct type, lowered to the `f32` repr (A4b).
     F8,
     /// `f16` — a distinct type, lowered to the `f32` repr (A4b).
@@ -117,10 +126,14 @@ impl ScalarTy {
     pub const fn from_primitive(p: Primitive) -> Option<Self> {
         Some(match p {
             Primitive::Int => Self::Int,
+            Primitive::I8 => Self::I8,
+            Primitive::I16 => Self::I16,
             Primitive::I32 => Self::I32,
             Primitive::I64 => Self::I64,
             Primitive::U8 => Self::U8,
             Primitive::U16 => Self::U16,
+            Primitive::U32 => Self::U32,
+            Primitive::U64 => Self::U64,
             Primitive::F8 => Self::F8,
             Primitive::F16 => Self::F16,
             Primitive::F32 => Self::F32,
@@ -136,10 +149,10 @@ impl ScalarTy {
     #[must_use]
     pub const fn clif(self) -> ClifRepr {
         match self {
-            Self::Int | Self::I64 => ClifRepr::I64,
-            Self::I32 => ClifRepr::I32,
-            Self::U16 => ClifRepr::I16,
-            Self::U8 => ClifRepr::I8,
+            Self::Int | Self::I64 | Self::U64 => ClifRepr::I64,
+            Self::I32 | Self::U32 => ClifRepr::I32,
+            Self::I16 | Self::U16 => ClifRepr::I16,
+            Self::I8 | Self::U8 => ClifRepr::I8,
             Self::F8 | Self::F16 | Self::F32 => ClifRepr::F32,
             Self::F64 => ClifRepr::F64,
         }
@@ -166,7 +179,10 @@ impl ScalarTy {
     /// tags report `false` (their comparison is `fcmp`, never `icmp`).
     #[must_use]
     pub const fn is_signed(self) -> bool {
-        matches!(self, Self::Int | Self::I32 | Self::I64)
+        matches!(
+            self,
+            Self::Int | Self::I8 | Self::I16 | Self::I32 | Self::I64
+        )
     }
 }
 
@@ -316,7 +332,13 @@ pub fn value_repr(
         }
         ExprKind::Const(ConstVal::Float { ty, .. }) => Some(ValueRepr::Float(*ty)),
         // A float→float width conversion (A4) yields its TARGET tag's float word.
-        ExprKind::ScalarConvert { to, .. } => Some(ValueRepr::Float(*to)),
+        // An **integer** width conversion (B1) is a scalar SSA value, not yet a
+        // frame word — it falls through: a widen-to-`Int` result resolves as a
+        // one-word `Int` via the type side-table below (its recorded type is
+        // `Int`), while a narrow-int result (`u8`/`i16`/…) honestly declines the
+        // frame law (the sub-word FRAME repr is B2), so putting one in a record
+        // field / list element errors rather than silently taking a wrong width.
+        ExprKind::ScalarConvert { to, .. } if to.is_float() => Some(ValueRepr::Float(*to)),
         // One `Int`-shaped word: an `Int` immediate, an integer `ScalarOp`, or a
         // float-comparison `ScalarOp` (an `i8` Bool word, exactly like an
         // integer comparison). A `String` literal, a desugared concat result

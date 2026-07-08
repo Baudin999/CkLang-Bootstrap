@@ -22,12 +22,20 @@ pub enum Primitive {
     /// The default integer; its concrete width pins later.
     Int,
     /// Provisional fixed-width integers (the stdlib pass settles the full set).
+    /// The signed widths `i8`/`i16`/`i32`/`i64` and unsigned `u8`/`u16`/`u32`/
+    /// `u64` are distinct types with **no coercion** between them (B1 realizes
+    /// in-program width conversion via the value turbofish, `plan_values.md`
+    /// §3b/§10).
+    I8,
+    I16,
     I32,
     I64,
     /// The byte — the third `Memory` machine-op width (MA1.4): `load::<u8>`
     /// zero-extends to the word, `store::<u8>` truncates, `size_of::<u8>` = 1.
     U8,
     U16,
+    U32,
+    U64,
     Bool,
     Char,
     /// The `f*` scalar family — one IEEE float word each, symmetric with the
@@ -53,10 +61,14 @@ impl Primitive {
     pub const fn name(self) -> &'static str {
         match self {
             Primitive::Int => "Int",
+            Primitive::I8 => "i8",
+            Primitive::I16 => "i16",
             Primitive::I32 => "i32",
             Primitive::I64 => "i64",
             Primitive::U8 => "u8",
             Primitive::U16 => "u16",
+            Primitive::U32 => "u32",
+            Primitive::U64 => "u64",
             Primitive::Bool => "Bool",
             Primitive::Char => "Char",
             Primitive::F8 => "f8",
@@ -78,10 +90,10 @@ impl Primitive {
     #[must_use]
     pub const fn scalar_width(self) -> u64 {
         match self {
-            Primitive::Int | Primitive::I64 | Primitive::F64 => 8,
-            Primitive::I32 | Primitive::F32 | Primitive::Char => 4,
-            Primitive::U16 | Primitive::F16 => 2,
-            Primitive::U8 | Primitive::F8 | Primitive::Bool => 1,
+            Primitive::Int | Primitive::I64 | Primitive::U64 | Primitive::F64 => 8,
+            Primitive::I32 | Primitive::U32 | Primitive::F32 | Primitive::Char => 4,
+            Primitive::I16 | Primitive::U16 | Primitive::F16 => 2,
+            Primitive::I8 | Primitive::U8 | Primitive::F8 | Primitive::Bool => 1,
         }
     }
 
@@ -97,10 +109,14 @@ impl Primitive {
     pub fn from_name(name: &str) -> Option<Primitive> {
         Some(match name {
             "Int" => Primitive::Int,
+            "i8" => Primitive::I8,
+            "i16" => Primitive::I16,
             "i32" => Primitive::I32,
             "i64" => Primitive::I64,
             "u8" => Primitive::U8,
             "u16" => Primitive::U16,
+            "u32" => Primitive::U32,
+            "u64" => Primitive::U64,
             "f8" => Primitive::F8,
             "f16" => Primitive::F16,
             "f32" => Primitive::F32,
@@ -120,6 +136,29 @@ impl Primitive {
         matches!(
             self,
             Primitive::F8 | Primitive::F16 | Primitive::F32 | Primitive::F64
+        )
+    }
+
+    /// Whether this is a member of the **integer** width family (`Int` and the
+    /// signed `i8`/`i16`/`i32`/`i64` + unsigned `u8`/`u16`/`u32`/`u64`) — the
+    /// class an in-program value-turbofish width conversion stays within (B1,
+    /// `plan_values.md` §3b). `Bool` / `Char` are scalar words but not integer
+    /// widths (no `::<T>` width conversion), and the `f*` family is disjoint
+    /// (a cross int↔float pin is out of scope, kept unchanged). A
+    /// family-membership predicate, never a coercion.
+    #[must_use]
+    pub const fn is_integer(self) -> bool {
+        matches!(
+            self,
+            Primitive::Int
+                | Primitive::I8
+                | Primitive::I16
+                | Primitive::I32
+                | Primitive::I64
+                | Primitive::U8
+                | Primitive::U16
+                | Primitive::U32
+                | Primitive::U64
         )
     }
 
@@ -145,10 +184,14 @@ mod tests {
     fn name_and_from_name_round_trip() {
         let all = [
             Primitive::Int,
+            Primitive::I8,
+            Primitive::I16,
             Primitive::I32,
             Primitive::I64,
             Primitive::U8,
             Primitive::U16,
+            Primitive::U32,
+            Primitive::U64,
             Primitive::Bool,
             Primitive::Char,
             Primitive::F8,
@@ -209,6 +252,40 @@ mod tests {
             Primitive::U8,
         ] {
             assert!(!p.is_float());
+        }
+    }
+
+    /// B1: the complete integer family (`Int` + signed/unsigned fixed widths)
+    /// round-trips its lowercase spelling and reports its natural byte width;
+    /// `is_integer` names exactly the integer widths (never `Bool` / `Char` /
+    /// the `f*` family), disjoint from `is_float`.
+    #[test]
+    fn integer_family_widths_and_membership() {
+        for (p, name, width) in [
+            (Primitive::I8, "i8", 1u64),
+            (Primitive::I16, "i16", 2),
+            (Primitive::I32, "i32", 4),
+            (Primitive::I64, "i64", 8),
+            (Primitive::U8, "u8", 1),
+            (Primitive::U16, "u16", 2),
+            (Primitive::U32, "u32", 4),
+            (Primitive::U64, "u64", 8),
+        ] {
+            assert_eq!(Primitive::from_name(name), Some(p));
+            assert_eq!(p.name(), name);
+            assert_eq!(p.scalar_width(), width);
+            assert!(p.is_integer());
+            assert!(!p.is_float());
+        }
+        assert!(Primitive::Int.is_integer());
+        for p in [
+            Primitive::Bool,
+            Primitive::Char,
+            Primitive::F8,
+            Primitive::F32,
+            Primitive::F64,
+        ] {
+            assert!(!p.is_integer());
         }
     }
 }
