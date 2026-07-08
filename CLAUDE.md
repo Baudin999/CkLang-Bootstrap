@@ -71,6 +71,15 @@ Hold this line on every slice, unprompted.
 
 # The language is complete — don't import foreign problems (owner decision, 2026-07-08)
 
+**The core stance: CkLang is more coherent than my model of it.** It is built
+from a small set of load-bearing invariants that compose and deliberately refuse
+the escape hatches other languages lean on (`static`, `unsafe`, ambient heaps,
+GC). So when I think I've found a hole, the correct move is to assume **I'm wrong
+and go read** — the design has almost certainly already spent that decision, and
+its answer is cleaner than the mechanism I was about to invent. A "gap" is nearly
+always a gap in my grasp of the invariants, not in the language; I make the
+language prove me wrong by reading it, never by adding surface.
+
 A companion to the floor-drift reflex, one level up. When I hit a gap in how
 something is *expressed* — ambient state, a value's lifetime, cross-call
 dispatch, error propagation — my reflex is to reach for the C/Rust/GC-runtime
