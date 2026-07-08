@@ -2,23 +2,23 @@
 //! `= intrinsic` body form (`docs/impl/stdlib-floor-gaps.md` §3).
 //!
 //! A function whose body is `= intrinsic` declares "my body is the floor, not
-//! CkLang." Two crossing flavors share the one keyword: a Cranelift-op
+//! CkLang." A few crossing flavors share the one keyword: a Cranelift-op
 //! intrinsic (`Memory::load` / `store` / `size_of` / `os_acquire` /
-//! `handle_at`) and a native-leaf foreign call (`StdoutLog::info`,
-//! `Time::now`). The **lowering target** the call resolves to (the Cranelift
-//! op, or a Rust floor symbol such as `ck_rt_write_stdout`) is *not* named in
+//! `handle_at`), a syscall leaf (`Sys::write` → the `ck_syscall` trampoline),
+//! and a lowering-pass special form (`Supervisor::dispatch`,
+//! `Scheduler::cycle`). The **lowering target** the call resolves to (the
+//! Cranelift op, the syscall number, or the desugaring) is *not* named in
 //! source: it is a swappable bootstrap detail self-hosting will replace, so it
 //! lives here, keyed by the op's fully-qualified `Module::op` name. No `.ck`
 //! source changes when the target does.
 //!
 //! This table is the front-end half: it answers only *"is this a known floor
 //! op?"* (E0309 if not). The call → target lowering is the **codegen-side** half
-//! of the seam and now lives in `ck_codegen`: the `intrinsic_target(module,
-//! op) -> floor symbol` map (e.g. `StdoutLog::info` → `ck_rt_write_stdout`) plus
-//! the driver-built `IntrinsicTargets` table that keys a resolved `FnId` to its
-//! `(module, op)` name. `ck_lower` cannot depend on `ck_resolve`, so the two
-//! halves are split across the crate boundary but share this one `Module::op`
-//! key.
+//! of the seam and now lives in `ck_codegen`: the per-OS target maps (e.g.
+//! `syscall_spec`, `Sys::write` → the `write`(1) syscall) plus the driver-built
+//! `IntrinsicTargets` table that keys a resolved `FnId` to its `(module, op)`
+//! name. `ck_lower` cannot depend on `ck_resolve`, so the two halves are split
+//! across the crate boundary but share this one `Module::op` key.
 //!
 //! The registry is **closed** and compiler-internal: it is not user-extensible
 //! (a third party cannot add a floor op), matching the closed-surfaces stance.
@@ -27,9 +27,9 @@
 //! over the stdlib source.
 
 // call-lowering seam (landed): this table owns only the *membership* check
-// (E0309). The companion target map — `intrinsic_target(module, op) -> floor
-// symbol` (e.g. `StdoutLog::info` → `ck_rt_write_stdout`) — lives in
-// `ck_codegen`, NOT here: codegen owns the floor symbol so the target
+// (E0309). The companion target maps — the per-OS `syscall_spec` and the
+// machine-op arms (e.g. `Sys::write` → the `write`(1) syscall) — live in
+// `ck_codegen`, NOT here: codegen owns the floor target so it
 // stays out of `.ck` source and swappable under self-hosting, and `ck_lower`
 // cannot depend on `ck_resolve`. The driver bridges the two halves by passing
 // codegen an `IntrinsicTargets` table (resolved `FnId` → this `(module, op)`
@@ -45,8 +45,6 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
         (module, op),
         // Memory.ck — the irreducible Cranelift-op / OS-call floor.
         ("Memory", "os_acquire" | "os_release" | "size_of" | "handle_at" | "load" | "store")
-            // StdoutLog.ck — the six `Log` operations as native fd-1 leaves.
-            | ("StdoutLog", "trace" | "debug" | "info" | "warn" | "error" | "fatal")
             // Sys.ck — the OS syscall leaves. `Sys::write(fd, data)` lowers to a
             // `write`(1) syscall via the freestanding trampoline (FS2, `docs/stdlib.md`
             // §3/§8); `openat`(257) + `write_bytes`(1) are FS6's meta-stream
@@ -57,11 +55,6 @@ pub(crate) fn is_registered_intrinsic(module: &str, op: &str) -> bool {
             // marshal pass-through). The codegen-side per-OS syscall NUMBER
             // lives in `ck_codegen::resolution::syscall_spec`, not here.
             | ("Sys", "write" | "openat" | "close" | "write_bytes" | "clock_gettime" | "nanosleep")
-            // Time — the wall-clock op name, floor-owned. Since MA3b the live
-            // Time.ck provides `now` as REAL CkLang over `Sys::clock_gettime`
-            // (the StdoutLog precedent: a registered name whose live source is
-            // ordinary CkLang, never `= intrinsic`).
-            | ("Time", "now")
             // Supervisor.ck — the `FS7a`/`FS7b` special forms the LOWERING PASS
             // desugars (`ck_lower::lower::supervisor_lower`, the
             // Alloc→`Call(Arena::alloc)` precedent): `dispatch` → `CallIndirect`

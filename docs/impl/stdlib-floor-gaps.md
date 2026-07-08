@@ -54,7 +54,11 @@ which is the point of reserving a keyword rather than reusing the old
 - **Registered ops (v0):** `Memory::{os_acquire, size_of, handle_at, load,
   store}`, `StdoutLog::{trace, debug, info, warn, error, fatal}`, `Time::now`,
   `Buffer::freeze`, `StringBuf::{freeze, encode_utf8}`, `Bytes::to_string`,
-  `String::bytes`.
+  `String::bytes`. **(Superseded 2026-07-08, A1/D1 of the floor-drift cascade:
+  the `StdoutLog::{trace..fatal}` and `Time::now` rows were DELETED from
+  `ck_resolve::intrinsics` — their live `.ck` sources are ordinary CkLang, never
+  `= intrinsic`, so the rows were dead registry cruft. See `docs/stdlib.md` §2's
+  retired-form ledger and `plan_floor_drift.md` A1.)**
 - **Call lowering is *not* in this slice.** This slice is surface + resolution +
   the registry seam only. Mapping an `intrinsic` call to its floor symbol /
   Cranelift op (string-value lowering, the Rust floor write primitive) is left

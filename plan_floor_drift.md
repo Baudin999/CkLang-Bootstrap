@@ -75,7 +75,7 @@ repo root.
 
 | # | Offending lowering / leaf | Anchor(s) | Fallout to fix |
 |---|---|---|---|
-| D1 | Dead `StdoutLog::{trace..fatal}` + `Time::now` registry rows (sources already `{ Sys::write(1,msg) }` / CkLang over `clock_gettime`) | `ck_resolve/src/intrinsics.rs:48-49,64` | none — pure deletion |
+| D1 ✅ | Dead `StdoutLog::{trace..fatal}` + `Time::now` registry rows (sources already `{ Sys::write(1,msg) }` / CkLang over `clock_gettime`) | `ck_resolve/src/intrinsics.rs:48-49,64` | none — pure deletion **(✅ A1 DONE 2026-07-08: rows deleted, all goldens byte-identical, floor ISA pin unchanged)** |
 | D2 | `ck_wire::single_actor_lifecycle` fabricates `"RootSupervisor"` on the public surface | `ck_wire/src/lib.rs:221-227`; `ck_driver/tests/meta.rs:61` | parameterize / `cfg(test)` |
 | D3 | Three bespoke cell nodes `ArenaSlot`/`RaiseSlot`/`TestSlot` | `ck_lower/src/floor_ir.rs:357-366`, `arena_cell.rs`/`raise_cell.rs`/`test_cell.rs` | one generic `Memory`-tier global load/store; mechanical codegen arm |
 | D4 | `Test::{arm,head,entries,disarm}` cell fake leaves + pass forms | `intrinsics.rs:86`; `ck_lower/lower/test_lower.rs:37-55`, `test_facts.rs`; `Test.ck:126-138` | rewrite `Test.ck` cell ops as `Memory::load`/`store` (precedent: `Test.ck:115` already does) |
@@ -110,10 +110,16 @@ group, proceed slice by slice without asking.
 ```
 ═══ Group A — free / mechanical (no surface work) ═══
 ```
-- **A1 = D1** — delete the dead `StdoutLog`/`Time::now` registry rows.
+- **A1 = D1** — ✅ **DONE (2026-07-08)** — delete the dead `StdoutLog`/`Time::now`
+  registry rows.
   *Done when:* `is_registered_intrinsic` no longer names them; every golden
   byte-identical (they were never `= intrinsic` in source — proving they were
   registry cruft).
+  *Landed:* the two `matches!` rows deleted from `ck_resolve/src/intrinsics.rs`;
+  the now-stale header/seam example comments (`StdoutLog::info → ck_rt_write_stdout`)
+  re-pointed at the live `Sys::write` syscall leaf. `floor_isa.rs` unaffected (it
+  scrapes `.ck` `= intrinsic` lines, which these names never had). No golden,
+  no `.ck` source, no test assertion changed.
 - **A2 = D2** — delete the `"RootSupervisor"` hardcode from `ck_wire`'s public
   surface. *Done when:* no non-test code names an actor kind; goldens identical.
 - **A3 = D3** — collapse the three cell nodes into one generic `Memory`-tier

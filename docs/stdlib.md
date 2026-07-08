@@ -62,7 +62,7 @@ CkLang program + corpus
         │  (ordinary calls, lowered by Cranelift)
 CkLang stdlib            String, List, Buffer, Clock, Log, StdoutLog, …
         │                — real CkLang, lowered normally
-intrinsic leaves         Memory::{load,store,handle_at,size_of}, Sys::{write,mmap,…}, Time::now
+intrinsic leaves         Memory::{load,store,handle_at,size_of}, Sys::{write,mmap,clock_gettime,…}
         │  compiler lookup: per-OS intrinsic → syscall / machine-op
         ▼
 Cranelift emits          • single machine instructions  (load / store / iadd / …)
@@ -140,10 +140,6 @@ and there is zero Rust in the binary.**
 
 Registry-reserved names with **no live source yet** (registered ahead so the
 op names stay floor-owned; each needs real wiring before use):
-`StdoutLog::trace..fatal` (legacy registration — the live `StdoutLog.ck` is
-real CkLang over `Sys::write`), `Time::now` (since MA3b the live `Time.ck`
-bodies it as REAL CkLang over `Sys::clock_gettime` — the StdoutLog shape: a
-registered name whose live source is ordinary CkLang, never `= intrinsic`),
 `Buffer::freeze`, `StringBuf::{freeze, encode_utf8}`, `Bytes::to_string`,
 `String::bytes`.
 
@@ -151,7 +147,13 @@ The retired-form ledger: `Meta::append_str` / `Meta::str_len` were FS-test
 pass special forms (the LC4 byte-copy / `StrPair` split); **MA1.5b rewrote
 them as real CkLang over `Bytes.ck`** and removed them from the registry —
 the row-14a goal ("after this row the only pass special forms left are the
-irreducible floor ISA") is the state.
+irreducible floor ISA") is the state. **A1 (D1, floor-drift cascade,
+2026-07-08):** the dead `StdoutLog::{trace..fatal}` and `Time::now` membership
+rows were deleted from `ck_resolve::intrinsics` — their live `.ck` sources are
+ordinary CkLang (`StdoutLog.ck`'s `fn info(msg) { Sys::write(1, msg) }`,
+`Time.ck`'s `now` over `Sys::clock_gettime`), never `= intrinsic`, so the rows
+were pure registry cruft. No `.ck` source, no `floor_isa.rs` pin (it never
+listed them), and no golden changed.
 
 ---
 
