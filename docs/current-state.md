@@ -928,6 +928,31 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   is a separate pre-existing codegen gap — fails for `Int` too — so the gate uses
   manifest inference; the width comes from the literal default + turbofish.) Out
   of frame: a float crossing a `fn`/actor boundary byte-exact (A5).
+- **f8 / f16 RUN as a lowered `f32` repr (plan_values A4b, 2026-07-08):** `f8`
+  and `f16` are now REAL, **distinct** manifest types (`f8 is not f16 is not
+  f32`, A1's `Primitive` distinctness) whose **machine repr is a lowered `f32`**
+  (§3a lock — no IEEE-8 type, no `__truncsfhf2`/`__extendhfsf2` soft-float
+  libcall a freestanding binary can't link; **memory efficiency is not a goal**,
+  so an f8/f16 occupies a full 4-byte f32 slot). `ValueRepr::Float(F8)`/
+  `Float(F16)` map to Cranelift **F32** (retiring A4's F8→I8 / F16→F16 and the
+  deferred backend error): `FloatWidth::byte_width` is now the repr footprint
+  (F8/F16/F32 = 4, F64 = 8), `value::float_repr_type` the one repr→Cranelift-type
+  map (F8/F16/F32→F32, F64→F64), and `emit_float_const` emits an `f32const` for
+  all three narrow widths. Literals + arithmetic ride the SAME native
+  `fadd`/…/`fcmp` as f32; conversions are **type-directed on the repr footprint**
+  — f8↔f16↔f32 fold to repr-identity **at lowering** (`convert_lower`: same
+  `byte_width` ⇒ no `FloatConvert`, no emitted op), f8/f16↔f64 emit one
+  `fdemote`/`fpromote` over the f32 repr. **No new op kind, no floor leaf — ISA
+  stays 23.** Gate: `tests/corpus/float_narrow` proves f8 `fadd`, f16 `fadd`,
+  f8→f64 + f16→f64 `fpromote`, f64→f8 + f64→f16 `fdemote` (each against a pinned
+  exactly-representable literal, distinct failure codes, discriminates) →
+  **exit 42, freestanding** (5 392 B) with **no soft-float / undefined symbol**,
+  via `ck_driver/tests/float_narrow_run.rs`. Caps NOT raised (the removal of
+  `binding::float_ir_type` net-shrank `ck_codegen`). Width pins are spelled
+  uppercase (`::<F8>`…`::<F64>`, matching `Primitive::from_name` /
+  `u8_roundtrip`'s `::<U8>`); the lowercase float spellings in `float_convert`
+  silently fall to the F64 default (a pre-existing latent weak-gate wrinkle, out
+  of A4b scope). Out of frame: a float crossing a `fn`/actor boundary (A5).
 
 ---
 

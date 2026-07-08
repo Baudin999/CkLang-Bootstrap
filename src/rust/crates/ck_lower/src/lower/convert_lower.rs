@@ -4,8 +4,10 @@
 //! (`i::<f32>` pinning an `f64` local to `f32`), the reference lowers to a
 //! primitive-op-tier [`ExprKind::FloatConvert`] — codegen emits a single native
 //! Cranelift `fdemote` / `fpromote`, **not** a floor leaf, so the ISA row-set
-//! is unchanged. A same-width pin is an identity: the pass folds it away (the
-//! bare `Ref` lowers 1:1), so a `FloatConvert` never carries `from == to`.
+//! is unchanged. A same-**repr** pin is an identity: the pass folds it away (the
+//! bare `Ref` lowers 1:1), so a `FloatConvert` only ever carries widths whose
+//! machine reprs differ (f8/f16/f32 share the lowered `f32` repr, A4b — an
+//! f8↔f16↔f32 pin is a pure type change; only f8/f16/f32↔f64 emit an op).
 //!
 //! The conversion is **type-directed** — the source width is the local's
 //! checked type, the target the reference's checked type; membership lives on
@@ -21,11 +23,13 @@ use super::Lowering;
 
 impl Lowering<'_> {
     /// The `(source, target)` float widths of a local reference that carries a
-    /// width conversion — the local's checked width and the reference node's
-    /// checked width, when both are floats and differ. `None` when the
-    /// reference is not a float conversion (a non-float local, an unpinned
-    /// reference whose node width equals the local's, or an untyped node), so
-    /// the caller lowers the reference 1:1.
+    /// **real machine** width conversion — the local's checked width and the
+    /// reference node's checked width, when both are floats and their **reprs**
+    /// differ. A same-**repr** pin (f8↔f16↔f32, all the lowered `f32` repr, or a
+    /// literal same-width pin) is a pure type change with no machine op, so it
+    /// folds to identity here (`None`) and the caller lowers the bare `Ref` 1:1
+    /// (A4b, `plan_values.md` §3a). `None` also covers a non-float local, an
+    /// unpinned reference, or an untyped node.
     pub(super) fn float_conversion_widths(
         &self,
         hid: HirExprId,
@@ -33,7 +37,9 @@ impl Lowering<'_> {
     ) -> Option<(FloatWidth, FloatWidth)> {
         let from = float_width_of(self.types.locals.get(&local)?)?;
         let to = float_width_of(self.types.types.get(&hid)?)?;
-        (from != to).then_some((from, to))
+        // Repr footprint differs ⟺ a real `fdemote`/`fpromote` is needed; same
+        // repr (incl. same width) is identity — folded away.
+        (from.byte_width() != to.byte_width()).then_some((from, to))
     }
 
     /// Lower a float-converting local reference (`i::<f32>`): wrap the plain

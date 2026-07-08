@@ -54,14 +54,25 @@ pub(super) fn repr_types(repr: ValueRepr, pointer: Type) -> Vec<Type> {
         // closure value's `(fn_ptr, env_ptr)` pair.
         ValueRepr::Str | ValueRepr::Closure => vec![pointer, pointer],
         ValueRepr::ListPtr => vec![pointer],
-        // The pass-emitted byte-copy loop's load granularity (LC4) — and `f8`,
-        // which has no scalar float type, stores as one raw byte (a narrow
-        // float word is A4/A5 and does not flow in A3 anyway).
-        ValueRepr::Byte | ValueRepr::Float(FloatWidth::F8) => vec![types::I8],
-        // A float word (A3) — the native Cranelift float type of its width.
-        ValueRepr::Float(FloatWidth::F64) => vec![types::F64],
-        ValueRepr::Float(FloatWidth::F32) => vec![types::F32],
-        ValueRepr::Float(FloatWidth::F16) => vec![types::F16],
+        // The pass-emitted byte-copy loop's load granularity (LC4).
+        ValueRepr::Byte => vec![types::I8],
+        // A float word (A3/A4b) — the native Cranelift float type of its repr
+        // (f8/f16 lower to f32, no soft-float; [`float_repr_type`]).
+        ValueRepr::Float(w) => vec![float_repr_type(w)],
+    }
+}
+
+/// The native Cranelift float type one [`FloatWidth`] lowers to: the narrow
+/// widths f8/f16 collapse to the machine `f32` repr (native SSE — no soft-float
+/// libcall, no IEEE-8 machine type, `plan_values.md` §3a), f32 is itself, and
+/// f64 the 8-byte word. Two widths mapping to the same type share a machine
+/// repr and so convert by identity ([`apply_float_convert`]). This is the
+/// codegen half of the repr law; its byte footprint lives on the type
+/// ([`FloatWidth::byte_width`]), never re-derived here.
+pub(super) fn float_repr_type(width: FloatWidth) -> Type {
+    match width {
+        FloatWidth::F8 | FloatWidth::F16 | FloatWidth::F32 => types::F32,
+        FloatWidth::F64 => types::F64,
     }
 }
 
@@ -208,7 +219,7 @@ fn emit_float_scalar(
         }
         ExprKind::FloatConvert { from, to, value } => {
             let v = emit_scalar_value(fb, module, inputs, locals, *value)?;
-            apply_float_convert(fb, *from, *to, v)
+            Ok(apply_float_convert(fb, *from, *to, v))
         }
         _ => Err(CodegenError::Unsupported(node.span)),
     }

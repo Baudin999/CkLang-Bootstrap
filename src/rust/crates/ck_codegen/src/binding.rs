@@ -18,7 +18,7 @@
 use std::cmp::Ordering;
 
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
-use cranelift_codegen::ir::{InstBuilder, Type, Value, types};
+use cranelift_codegen::ir::{InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
@@ -204,45 +204,26 @@ pub(super) fn apply_float_op(
     }
 }
 
-/// Apply a **primitive** float width conversion ([`ExprKind::FloatConvert`], A4)
-/// to an already-emitted source word: a single native Cranelift `fpromote`
-/// (narrower → wider) or `fdemote` (wider → narrower), selected type-directed
-/// on the widths — the **primitive-op tier**, never a floor leaf, so the ISA
-/// row-set is unchanged. The native IEEE widths (`f16`/`f32`/`f64`) have a
-/// Cranelift float type; `f8` has none (it stores as a raw `i8`, `value.rs`),
-/// so an `f8` conversion is an honest [`CodegenError::Backend`] — deferred, not
-/// faked (`plan_values.md` §3a/A4). Same-width never reaches here (the pass
-/// folds an identity pin away).
+/// Apply a **primitive** float width conversion ([`ExprKind::FloatConvert`],
+/// A4/A4b) to an already-emitted source word: a single native Cranelift
+/// `fpromote` (narrower repr → wider) or `fdemote` (wider → narrower), selected
+/// type-directed on the widths' **repr** footprint — the **primitive-op tier**,
+/// never a floor leaf, so the ISA row-set is unchanged. Every width lowers to a
+/// native SSE float type ([`value::float_repr_type`] — f8/f16 to f32, no
+/// soft-float), so the conversion is total. A same-**repr** pair (f8↔f16↔f32,
+/// all f32) is an **identity** — a pure type change, no machine op; the pass
+/// folds it away before it reaches here (`convert_lower`), and the `Equal` arm
+/// keeps the seam total regardless (`plan_values.md` §3a).
 pub(super) fn apply_float_convert(
     fb: &mut FunctionBuilder,
     from: FloatWidth,
     to: FloatWidth,
     value: Value,
-) -> Result<Value, CodegenError> {
-    // Both endpoints must be a native Cranelift float type.
-    let _ = float_ir_type(from)?;
-    let target = float_ir_type(to)?;
-    Ok(match to.byte_width().cmp(&from.byte_width()) {
+) -> Value {
+    let target = value::float_repr_type(to);
+    match to.byte_width().cmp(&from.byte_width()) {
         Ordering::Greater => fb.ins().fpromote(target, value),
         Ordering::Less => fb.ins().fdemote(target, value),
         Ordering::Equal => value,
-    })
-}
-
-/// The **freestanding-native** Cranelift float type of a [`FloatWidth`] — the
-/// widths whose `fdemote`/`fpromote` lower to a single SSE instruction with no
-/// libcall (`f32`/`f64`), or an honest [`CodegenError::Backend`]. `f8` has no
-/// IEEE-8 machine type at all (it is a raw byte); `f16` HAS an IR type but its
-/// x86 conversion lowers to soft-float libcalls (`__truncsfhf2` / `__extendhfsf2`),
-/// which a freestanding binary cannot link — so both are deferred, not faked
-/// (`plan_values.md` §3a/A4; the honest f8/f16 wrinkle).
-fn float_ir_type(width: FloatWidth) -> Result<Type, CodegenError> {
-    match width {
-        FloatWidth::F64 => Ok(types::F64),
-        FloatWidth::F32 => Ok(types::F32),
-        FloatWidth::F8 | FloatWidth::F16 => Err(CodegenError::Backend(
-            "only f32/f64 width conversions have a freestanding-native op; f8/f16 are deferred"
-                .to_owned(),
-        )),
     }
 }

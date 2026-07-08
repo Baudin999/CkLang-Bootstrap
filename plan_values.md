@@ -478,14 +478,28 @@ is the memory of this plan — never invent a per-type slice shape.
   as a lowered `f32` repr (§3a). (An annotated run-path `let a: f64 = …` is a
   separate pre-existing codegen gap — it fails for `Int` too — so the gate uses
   manifest inference; the width comes from the literal default + turbofish pin.)
-- **A4b — f8 / f16 realized as a lowered `f32` repr.** Complete the two narrow
-  widths per the §3a lock: `ValueRepr::Float(F8)`/`Float(F16)` map to Cranelift
-  **F32** (A3 had F8→I8); their literals, arithmetic (native `fadd`/…), and
-  conversions all ride f32 ops — f8↔f16↔f32 are repr-identity (type change only),
-  f8/f16↔f64 use `fdemote`/`fpromote`. They stay **distinct types** (`f8 is not
-  f16 is not f32`). *Done when:* an f8 and an f16 arithmetic + conversion result
-  match a **pinned** value, freestanding (no soft-float symbol in the binary),
-  the widths are distinct types, ISA row-set unchanged.
+- **A4b — f8 / f16 realized as a lowered `f32` repr. LANDED (2026-07-08).** The
+  two narrow widths are real per the §3a lock: `ValueRepr::Float(F8)`/`Float(F16)`
+  map to Cranelift **F32** (`FloatWidth::byte_width` is now the 4-byte repr
+  footprint, retiring A3's F8→I8/F16→F16); their literals emit `f32const`,
+  arithmetic rides the native `fadd`/…/`fcmp` the f32 path already emits, and
+  conversions are type-directed on the repr footprint — f8↔f16↔f32 fold to
+  repr-identity at lowering (`convert_lower`: same repr ⇒ no `FloatConvert`, no
+  machine op), f8/f16↔f64 emit a single `fdemote`/`fpromote` over the f32 repr
+  (native SSE `cvtss2sd`/`cvtsd2ss`, **no soft-float libcall**). The widths stay
+  **distinct types** (`f8 is not f16 is not f32`, A1's `Primitive` distinctness).
+  `ckc run tests/corpus/float_narrow` **exits 42** freestanding (f8 `fadd`, f16
+  `fadd`, f8→f64 + f16→f64 `fpromote`, f64→f8 + f64→f16 `fdemote`, each proven
+  against a pinned exactly-representable literal, distinct failure codes,
+  discriminates), the binary has **no `__truncsfhf2`/`__extendhfsf2`** (or any
+  undefined) symbol, and the **ISA row-set is unchanged (still 23)** with zero
+  new leaf. R3/R4 caps NOT raised (the repr law decomposed onto the type +
+  `ck_codegen::value::float_repr_type`). Gated by
+  `ck_driver/tests/float_narrow_run.rs`. *(Turbofish width pins are spelled
+  uppercase — `::<F8>`/`::<F16>`/`::<F32>`/`::<F64>`, matching
+  `Primitive::from_name` and `u8_roundtrip`'s `::<U8>`; the lowercase float
+  spellings in `float_convert` silently fall back to the F64 default — a
+  pre-existing latent weak-gate wrinkle, out of A4b scope.)*
 - **A5 — Crosses `fn` + actor.** A float crosses a `fn` boundary (one scalar
   word) and an actor boundary (word-copy serialize) byte-exact. *Done when:*
   `f8`…`f64` survive frame + actor round-trip **byte-exact** (f8/f16 as their

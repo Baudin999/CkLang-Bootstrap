@@ -256,6 +256,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // f64->f32->f64 round-trip is bit-exact; each result PROVEN against a pinned
     // exactly-representable literal; exit 42, freestanding.
     "float_convert",
+    // `float_narrow_run::fn_main_computes_narrow_float_ops_to_a_pinned_value` —
+    // the A4b gate: `f8`/`f16` are distinct manifest types over a LOWERED `f32`
+    // repr (`ValueRepr::Float(F8/F16)` → Cranelift `F32`); their literals,
+    // `fadd`, and conversions ride native SSE (f8↔f16↔f32 repr-identity,
+    // f8/f16↔f64 `fdemote`/`fpromote`) at the primitive-op tier — NO soft-float
+    // symbol in the binary; each result PROVEN against a pinned literal; exit 42.
+    "float_narrow",
     // `for_loop_run::fn_main_runs_for_over_a_range_and_a_list_literal_and_returns_the_sum`
     // — MA1.2b: `0..5` sums 10, `[10, 11, 11]` adds 32; exit 42, freestanding.
     "for_loop",

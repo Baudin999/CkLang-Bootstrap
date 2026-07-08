@@ -34,19 +34,22 @@ use crate::floor_ir::{
 /// layout is also an aligned one).
 pub const WORD_BYTES: u32 = 8;
 
-/// One member of the `f*` scalar family — the width a float word occupies
-/// (`plan_values.md` §3a/§10 A3). `F64` is A3's primary, fully-proven width
-/// (one 8-byte frame word); `F8`/`F16`/`F32` are the width vocabulary — a
-/// float of any width IS a frame word (unlike [`ValueRepr::Byte`]), but their
-/// byte-exact frame/actor crossing is A4/A5, and codegen only emits the widths
-/// with a native Cranelift float type (`F64`/`F32`).
+/// One member of the `f*` scalar family — a **distinct manifest type**
+/// (`f8 is not f16 is not f32 is not f64`, `plan_values.md` §3a), paired with
+/// the machine repr it lowers to. The four widths exist at the type level, but
+/// the narrow two collapse to a lowered `f32` repr (A4b): `F8`/`F16`/`F32` all
+/// map to the Cranelift `F32` type (native SSE, no soft-float libcall, no
+/// IEEE-8 machine type), `F64` to `F64`. A float of any width IS a frame word
+/// (unlike [`ValueRepr::Byte`]); its footprint is its **repr** width
+/// ([`FloatWidth::byte_width`]) — memory efficiency is explicitly not a goal,
+/// so f8/f16 occupy a full f32 (4-byte) slot.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FloatWidth {
-    /// `f8` — one byte.
+    /// `f8` — a distinct type, lowered to the `f32` repr (A4b).
     F8,
-    /// `f16` — two bytes.
+    /// `f16` — a distinct type, lowered to the `f32` repr (A4b).
     F16,
-    /// `f32` — four bytes.
+    /// `f32` — the native 4-byte SSE single (the narrow widths' repr).
     F32,
     /// `f64` — one 8-byte word (A3's primary width).
     F64,
@@ -66,14 +69,17 @@ impl FloatWidth {
         })
     }
 
-    /// The width's byte size (`f8`=1 … `f64`=8), mirroring the integer family's
-    /// natural machine widths.
+    /// The width's **machine-repr** byte size — the footprint it occupies in a
+    /// frame and the `fdemote`/`fpromote` direction key. The narrow widths
+    /// f8/f16 lower to the `f32` repr, so all of `F8`/`F16`/`F32` are 4 bytes
+    /// and `F64` is 8 (A4b, `plan_values.md` §3a — memory efficiency is not a
+    /// goal). Two widths with the same repr size share a machine repr and so
+    /// convert by identity (no `fdemote`/`fpromote`); they differ only at the
+    /// type level.
     #[must_use]
     pub const fn byte_width(self) -> u32 {
         match self {
-            Self::F8 => 1,
-            Self::F16 => 2,
-            Self::F32 => 4,
+            Self::F8 | Self::F16 | Self::F32 => 4,
             Self::F64 => 8,
         }
     }
@@ -105,10 +111,11 @@ pub enum ValueRepr {
     /// rides under `FS7a`); its `fn_ptr` half feeds
     /// [`ExprKind::CallIndirect`](crate::floor_ir::ExprKind::CallIndirect).
     Closure,
-    /// A **float scalar word** (the `f*` family, A3) — one IEEE word of the
-    /// named [`FloatWidth`]. Unlike [`Byte`](Self::Byte) a float CAN be a frame
-    /// word (a `let` local, a record field, a list element); `f64` is one
-    /// 8-byte slot, the narrower widths their sub-word size.
+    /// A **float scalar word** (the `f*` family, A3/A4b) — one machine word of
+    /// the named [`FloatWidth`]'s repr. Unlike [`Byte`](Self::Byte) a float CAN
+    /// be a frame word (a `let` local, a record field, a list element); `f64` is
+    /// one 8-byte slot, and f8/f16/f32 each an f32 (4-byte) slot (the narrow
+    /// widths are distinct types over a lowered f32 repr, A4b).
     Float(FloatWidth),
 }
 

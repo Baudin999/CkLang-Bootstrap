@@ -31,7 +31,7 @@ pub(super) fn emit_const(
     match value {
         ConstVal::Int(v) => out.push(fb.ins().iconst(types::I64, *v)),
         ConstVal::Bool(b) => out.push(fb.ins().iconst(types::I8, i64::from(*b))),
-        ConstVal::Float { bits, width } => out.push(emit_float_const(fb, *bits, *width)?),
+        ConstVal::Float { bits, width } => out.push(emit_float_const(fb, *bits, *width)),
         ConstVal::Str(s) => {
             let (ptr, len) = emit_bytes(fb, module, s.as_bytes(), pointer)?;
             out.push(ptr);
@@ -52,31 +52,25 @@ pub(super) fn emit_scalar_const(
     match value {
         ConstVal::Int(v) => Ok(fb.ins().iconst(types::I64, *v)),
         ConstVal::Bool(b) => Ok(fb.ins().iconst(types::I8, i64::from(*b))),
-        ConstVal::Float { bits, width } => emit_float_const(fb, *bits, *width),
+        ConstVal::Float { bits, width } => Ok(emit_float_const(fb, *bits, *width)),
         ConstVal::Str(_) => Err(CodegenError::Unsupported(span)),
     }
 }
 
 /// Materialize one float constant's single Cranelift word: an `F64` literal
-/// becomes an `f64const`, an `F32` literal an `f32const` (A4 — the pinned
-/// same-width literal an `f32` conversion result is compared against) over the
-/// parsed value — the primitive-op tier, no floor leaf. `bits` is the literal's
-/// value as its `f64` bit pattern (`ck_lower`'s one float reader), narrowed to
-/// `f32` for the `F32` case. `F16`/`F8` have no clean freestanding native
-/// materialization (`F16` needs soft-float libcalls; `F8` has no machine float
-/// type), so each is an honest backend error — deferred, not faked.
-pub(super) fn emit_float_const(
-    fb: &mut FunctionBuilder,
-    bits: u64,
-    width: FloatWidth,
-) -> Result<Value, CodegenError> {
+/// becomes an `f64const`; an `f8`/`f16`/`f32` literal an `f32const` over the
+/// value at f32 precision — the narrow widths share the lowered `f32` repr
+/// (A4b, `plan_values.md` §3a), so a literal of any of the three is the same
+/// native SSE constant with no soft-float libcall. The primitive-op tier, no
+/// floor leaf. `bits` is the literal's value as its `f64` bit pattern
+/// (`ck_lower`'s one float reader), narrowed to `f32` for the collapsed repr.
+pub(super) fn emit_float_const(fb: &mut FunctionBuilder, bits: u64, width: FloatWidth) -> Value {
     match width {
-        FloatWidth::F64 => Ok(fb.ins().f64const(f64::from_bits(bits))),
+        FloatWidth::F64 => fb.ins().f64const(f64::from_bits(bits)),
         #[allow(clippy::cast_possible_truncation)]
-        FloatWidth::F32 => Ok(fb.ins().f32const(f64::from_bits(bits) as f32)),
-        FloatWidth::F8 | FloatWidth::F16 => Err(CodegenError::Backend(
-            "f8/f16 float literals have no clean freestanding codegen yet (deferred)".to_owned(),
-        )),
+        FloatWidth::F8 | FloatWidth::F16 | FloatWidth::F32 => {
+            fb.ins().f32const(f64::from_bits(bits) as f32)
+        }
     }
 }
 
