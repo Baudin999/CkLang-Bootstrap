@@ -34,7 +34,7 @@ Claude synthesis pending owner ratification):
 | Value type | Manifest form | Notes |
 |---|---|---|
 | `Bool` | primitive, one word | **already crosses** (an i64-shaped word, `value.rs:122`); the trivial done case — it just needs to be *named* a value type |
-| `f32` / `f64` | scalar primitive, one word each | the **`f*` family** — lexes (`FloatLit`) + types (`F64`) but **does NOT cross yet**: lowering is `Unsupported`, `ValueRepr` has no float kind, `F32` isn't in `Primitive`. **§3a owns making them real** |
+| `f8` / `f16` / `f32` / `f64` | scalar primitive, one word each | the **`f*` family** — lexes (`FloatLit`) + types only as `F64` but **does NOT cross yet**: lowering is `Unsupported`, `ValueRepr` has no float kind, and `f8`/`f16`/`f32` aren't in `Primitive`. **§3a owns making them real** |
 | `i8`/`i16`/`i32`/`i64`, `u8`/`u16`/`u32`/`u64` | scalar primitive, one word each | the **integer family** — the sibling scalar family to `f*`. `Int`/`I32`/`I64`/`U8`/`U16` exist in `Primitive` and `Int` crosses as one word, but **`u8` does NOT cross a `fn` boundary yet**: `ValueRepr::Byte` is *"never a frame word"* (`layout.rs:52-56`), the exact reason `primes_actor` folds each `U8` up to an `Int`. **§3b owns making the whole family cross — the identical ladder as `f*`** |
 | `Char` | scalar primitive, one word (Unicode scalar ≤ U+10FFFF) | lexes (`CharLit`) + types (`Primitive::Char`) but **does NOT lower** (`ExprKind::Unsupported`, `lower.rs:331`). The third scalar family beside `f*`/integers (§3c). Open: primitive vs sugar-for-`u32` |
 | `String` | `record { ptr, len }` — bounded, immutable, UTF-8, 2-word POD | **already crosses** as `(ptr,len)` but via a *blessed* `ValueRepr::Str` repr; the **archetype 2-word POD** (§3d, A6). F2 retires `Bytes::of_str/str_len` to field access — no String-special repr, no constructor intrinsic (CLAUDE.md lock). Structurally non-empty; `EmptyString` = `""`. Serialize is the String-backed **codec** (§5), not free memcpy |
@@ -93,22 +93,22 @@ The `ValueRepr` enum stops being a closed catalog of *blessed* shapes and become
 (`FloatLit`, `ck_lex`) and type-checks as `F64` (`ck_types` — `Primitive::F64`),
 but it **hits `ExprKind::Unsupported` at lowering** (`ck_lower/src/lower.rs:331`),
 there is **no float kind in `ValueRepr`** (`ck_lower/src/layout.rs` — so no float
-crosses a frame), and **`f32` does not exist** in `Primitive`
+crosses a frame), and **`f8`/`f16`/`f32` do not exist** in `Primitive`
 (`ck_types/src/lib.rs:128` stops at `F64`). No float runs. The declared family is
-`f32` / `f64` ([docs/types.md](docs/types.md) §"Built-in primitives") — **this
-section owns making the whole family real.**
+`f8` / `f16` / `f32` / `f64` ([docs/types.md](docs/types.md) §"Built-in
+primitives") — **this section owns making the whole family real.**
 
 A float is the **scalar base case of §3**, not a special type: `f64` is one
-8-byte word, `f32` one 4-byte scalar. The work is exactly the §3 generalization
-applied to floats, and it stays lean:
+8-byte word, `f32` one 4-byte scalar, `f16` two bytes, `f8` one byte. The work is
+exactly the §3 generalization applied to floats, and it stays lean:
 
-1. **Repr = a scalar word kind, not a per-type arm.** Add `f32`/`f64` to the
+1. **Repr = a scalar word kind, not a per-type arm.** Add `f8`/`f16`/`f32`/`f64` to the
    generalized `ValueRepr` scalar vocabulary (§3) alongside `i64`/`i8`. A float
    then crosses the frame, sits in a field / element, and — being `imm` +
    pointer-free — **serializes by copying its word** (§5), the ideal message
    payload. One vocabulary entry per width; no per-type naming.
 2. **Literal = the generic literal→scalar path (§4).** `FloatLit` already exists;
-   it lowers by the one generic path, pinned to `f32`/`f64` — **no `Float →`
+   it lowers by the one generic path, pinned to the `f8`/`f16`/`f32`/`f64` width — **no `Float →`
    compiler arm beyond the scalar producer.** This retires the `lower.rs:331`
    `Unsupported`.
 3. **Arithmetic = the primitive-op tier, NOT a floor leaf.** Float `+ - * /`
@@ -116,8 +116,9 @@ applied to floats, and it stays lean:
    integer `IntOp → iadd`**, which is *not* a `= intrinsic`. **The floor ISA does
    not grow.** Operators resolve through declared traits (`Add`/`Sub`/`Mul`/`Div`
    / `Eq` / `Ord`) — the compiler invents no method (§7).
-4. **Complete the type family.** Add `F32` to `Primitive` so the family is
-   `f32`/`f64`, symmetric with the integer family the compiler already carries.
+4. **Complete the type family.** Add `F8`/`F16`/`F32` to `Primitive` so the family
+   is `f8`/`f16`/`f32`/`f64`, symmetric with the integer family the compiler
+   already carries.
 
 **Precision is a type-level parameter (owner, 2026-07-08).** A float carries a
 **display precision** as a **lowercase type-level parameter** — the locked
@@ -140,7 +141,7 @@ Two sub-decisions stay **open for the owner** (surfaced, not pre-baked):
   size), or does bare `f64` carry a language-default precision overridden when it
   matters (lighter for arithmetic-heavy code, but a default is a hidden choice)?
 
-`f32`/`f64` then behave like every other value type here: constructed from a
+`f8`/`f16`/`f32`/`f64` then behave like every other value type here: constructed from a
 literal, crossing `fn` and actor boundaries by the one generic law, **zero floor
 growth.**
 
@@ -266,8 +267,9 @@ to a POD type that consumes them — the compiler makes bytes/words, never a nam
 value:
 
 - `Bool` — `true` / `false` (done; a one-word primitive).
-- `f32` / `f64` — `3.14` (already lexes as `FloatLit`): a generic **scalar-word
-  literal** → one float word, pinned to `f32`/`f64` (§3a). The compiler emits a
+- `f8` / `f16` / `f32` / `f64` — `3.14` (already lexes as `FloatLit`): a generic
+  **scalar-word literal** → one float word, pinned to an `f8`/`f16`/`f32`/`f64`
+  width (§3a). The compiler emits a
   scalar; no `Float →` arm.
 - `Color` — `#RRGGBBAA`: a generic **hex-bytes literal** (a `#…` lexer token,
   distinct from `0x…`'s hex *integer*, `02-lexer.md:103`) → N bytes, pinned to
@@ -323,7 +325,7 @@ value-algebra structural equality over the POD words
 **Displaying these values (`Show`) is owned by [plan_show.md](plan_show.md).**
 `Show::show(x) -> String` is the value→string direction — a declared trait with
 per-type CkLang `impl`s — and it *depends on* this plan (String as a value type;
-the `f*` family for `f32`/`f64` `show`). It is deliberately a separate plan: it is
+the `f*` family for `f8`/`f16`/`f32`/`f64` `show`). It is deliberately a separate plan: it is
 a whole-language formatting concern (every type, not just these), already
 design-locked in [docs/traits.md](docs/traits.md), and it drags in integer `/`,`%`
 lowering that is not this plan's scope.
@@ -335,9 +337,10 @@ lowering that is not this plan's scope.
   earns its keep twice.
 - **Bit-ops slice** ([plan_primes.md](plan_primes.md) ratchet #2) — wanted for
   `Color` hex packing and `DateTime` field extraction.
-- **The `f*` scalar family (`f32`/`f64`) — §3a**, the native repr for `GeoCoord`,
-  `Money`, and the higher-level measures. Today a front-end stub (`Unsupported` at
-  lowering, no float `ValueRepr` kind, no `F32`); §3a makes the family cross the
+- **The `f*` scalar family (`f8`/`f16`/`f32`/`f64`) — §3a**, the native repr for
+  `GeoCoord`, `Money`, and the higher-level measures. Today a front-end stub
+  (`Unsupported` at lowering, no float `ValueRepr` kind, no `F8`/`F16`/`F32`); §3a
+  makes the family cross the
   frame as scalar word kinds. Part of the §3 core, not a separate epic — floats
   are the scalar base case, so this ships *with* the ABI generalization.
 - **Serialize for String-backed types** rides [plan_counter.md](plan_counter.md)
@@ -351,7 +354,8 @@ lowering that is not this plan's scope.
 ## 9. Gate / done-when
 
 A corpus app that, **for each value type** (including the `f*` family — an
-`f32` and an `f64` that survive frame + actor round-trip **byte-exact**, and a
+`f8`, `f16`, `f32` and `f64` that each survive frame + actor round-trip
+**byte-exact**, and a
 float-arithmetic result that matches a pinned expected value): constructs it from
 a literal, passes it **across a `fn` boundary**, **sends it to another actor** and
 reads it back **byte-exact** (the `mailbox_ring` proof-chain pattern — a broken
@@ -463,6 +467,6 @@ shape** — that is the whole discipline this section records.
 tentative, *"Tuple literal syntax is open"*) · `ck_lower/src/layout.rs`
 (`ValueRepr`, the frame ABI — no float kind) · `ck_lower/src/lower.rs:331`
 (`Float → Unsupported`) · `ck_types/src/lib.rs:128` (`Primitive` — `F64` present,
-no `F32`) · [plan_primes.md](plan_primes.md) (bit-ops + u8-can't-cross) ·
+no `F8`/`F16`/`F32`) · [plan_primes.md](plan_primes.md) (bit-ops + u8-can't-cross) ·
 [plan_counter.md](plan_counter.md) (serialize codec) · send-is-serialize +
 actor-bounded-resources locks.
