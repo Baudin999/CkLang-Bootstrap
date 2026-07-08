@@ -76,7 +76,7 @@ repo root.
 | # | Offending lowering / leaf | Anchor(s) | Fallout to fix |
 |---|---|---|---|
 | D1 ✅ | Dead `StdoutLog::{trace..fatal}` + `Time::now` registry rows (sources already `{ Sys::write(1,msg) }` / CkLang over `clock_gettime`) | `ck_resolve/src/intrinsics.rs:48-49,64` | none — pure deletion **(✅ A1 DONE 2026-07-08: rows deleted, all goldens byte-identical, floor ISA pin unchanged)** |
-| D2 | `ck_wire::single_actor_lifecycle` fabricates `"RootSupervisor"` on the public surface | `ck_wire/src/lib.rs:221-227`; `ck_driver/tests/meta.rs:61` | parameterize / `cfg(test)` |
+| D2 ✅ | `ck_wire::single_actor_lifecycle` fabricated `"RootSupervisor"` on the public surface | `ck_wire/src/lib.rs` (was 208-240); `ck_driver/tests/meta.rs:61` | none — dead pure deletion **(✅ A2 DONE 2026-07-08: fn had zero call-sites, deleted whole; the two `#[cfg(test)]`/integration-test `"RootSupervisor"` samples stay; all goldens byte-identical)** |
 | D3 | Three bespoke cell nodes `ArenaSlot`/`RaiseSlot`/`TestSlot` | `ck_lower/src/floor_ir.rs:357-366`, `arena_cell.rs`/`raise_cell.rs`/`test_cell.rs` | one generic `Memory`-tier global load/store; mechanical codegen arm |
 | D4 | `Test::{arm,head,entries,disarm}` cell fake leaves + pass forms | `intrinsics.rs:86`; `ck_lower/lower/test_lower.rs:37-55`, `test_facts.rs`; `Test.ck:126-138` | rewrite `Test.ck` cell ops as `Memory::load`/`store` (precedent: `Test.ck:115` already does) |
 | D5 | `Supervisor::{adopt,evict,raise_word}` cell fake leaves + pass forms | `intrinsics.rs:73`; `supervisor_lower.rs:59-79`, `supervisor_facts.rs`; `Supervisor.ck:123-131` | rewrite as `Memory::load`/`store` CkLang |
@@ -120,8 +120,19 @@ group, proceed slice by slice without asking.
   re-pointed at the live `Sys::write` syscall leaf. `floor_isa.rs` unaffected (it
   scrapes `.ck` `= intrinsic` lines, which these names never had). No golden,
   no `.ck` source, no test assertion changed.
-- **A2 = D2** — delete the `"RootSupervisor"` hardcode from `ck_wire`'s public
-  surface. *Done when:* no non-test code names an actor kind; goldens identical.
+- **A2 = D2** — ✅ **DONE (2026-07-08)** — delete the `"RootSupervisor"` hardcode
+  from `ck_wire`'s public surface.
+  *Done when:* no non-test code names an actor kind; goldens identical.
+  *Landed:* `single_actor_lifecycle` had **zero call-sites** (verified: only its
+  own def + one stale `///` in `freestanding_actor_events_run.rs`), so the whole
+  `pub fn` + its doc-comment block was **deleted** (strict shrink, not
+  `cfg(test)`-gated). The stale doc reference was reworded to name the ids
+  directly (root `ActorId(0)`, child `ActorId(1)`) without citing a deleted
+  symbol or a fabricated kind. The two remaining `"RootSupervisor"` uses are
+  legitimate test sample-data (`ck_wire/src/wire.rs` `#[cfg(test)]`;
+  `ck_driver/tests/meta.rs` `shape_samples()`) and were left untouched. No
+  golden, no `.ck` source, no runtime path changed — every meta golden
+  byte-identical.
 - **A3 = D3** — collapse the three cell nodes into one generic `Memory`-tier
   global load/store. *Done when:* `ArenaSlot`/`RaiseSlot`/`TestSlot` are gone
   from the Floor IR; all cell-backed gates green + byte-identical.

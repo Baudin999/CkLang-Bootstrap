@@ -43,8 +43,8 @@ use ck_wire::{ActorId, DespawnReason, MetaEvent};
 use ck_driver::meta::{META_STREAM_FILE, StreamReader};
 use ck_driver::run::work_dir_for;
 
-/// The single-actor ids `Supervisor.ck` inlines — the same the libc floor
-/// assigns (`ck_rt::single_actor_lifecycle`): root 0, the one child 1.
+/// The single-actor ids `Supervisor.ck` inlines: the root supervisor is
+/// [`ActorId`]`(0)` and the one child is [`ActorId`]`(1)`.
 const ROOT: ActorId = ActorId(0);
 const CHILD: ActorId = ActorId(1);
 

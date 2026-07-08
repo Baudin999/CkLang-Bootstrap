@@ -204,37 +204,3 @@ pub struct FailedAssert {
     /// Source location of the assert call site.
     pub site: Span,
 }
-
-/// The canonical lifecycle event sequence for a program that boots the root
-/// supervisor and runs exactly one child to completion — the single-actor
-/// shape the supervisor floor compiles (`substrate-and-supervisor.md`). The
-/// root is the universal [`ActorId`]`(0)` (`kind = "RootSupervisor"`, no
-/// parent); the child is the first allocated id ([`ActorId`]`(1)`, `kind =
-/// name`, parented to the root); the child then leaves with
-/// [`DespawnReason::Normal`].
-///
-/// This is the **single source of truth** for the lifecycle's order,
-/// identities, and kinds; the gate fixtures assert compiled streams against
-/// it. (The freestanding `Supervisor.ck` ships the `kind` strings empty — a
-/// declared residue the gates normalize before comparing.)
-#[must_use]
-pub fn single_actor_lifecycle(name: &str) -> [MetaEvent; 3] {
-    let root = ActorId(0);
-    let child = ActorId(1);
-    [
-        MetaEvent::ActorSpawned {
-            actor: root,
-            kind: "RootSupervisor".to_owned(),
-            parent: None,
-        },
-        MetaEvent::ActorSpawned {
-            actor: child,
-            kind: name.to_owned(),
-            parent: Some(root),
-        },
-        MetaEvent::ActorDespawned {
-            actor: child,
-            reason: DespawnReason::Normal,
-        },
-    ]
-}
