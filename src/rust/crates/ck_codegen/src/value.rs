@@ -155,12 +155,11 @@ pub(super) fn emit_scalar_value(
             super::leaf::emit_alloc(fb, module, inputs.pointer, inputs.alloc_target, n)
         }
         ExprKind::Offset { .. } => emit_offset_value(fb, module, inputs, locals, id),
-        // The raise cell's base address (LC10, `super::raise`) — one word.
-        ExprKind::RaiseSlot => super::raise::raise_cell_addr(fb, module, inputs.pointer),
-        // The current-arena cell's base address (FS5-Arena, `super::arena`).
-        ExprKind::ArenaSlot => super::arena::arena_cell_addr(fb, module, inputs.pointer),
-        // The test cell's base address (FS-test, `super::testcell`).
-        ExprKind::TestSlot => super::testcell::test_cell_addr(fb, module, inputs.pointer),
+        // A program-global cell's base address (LC10 raise / FS5-Arena /
+        // FS-test) — one generic word; the node carries `(symbol, size)`.
+        ExprKind::CellBase { symbol, size } => {
+            super::cell::cell_addr(fb, module, inputs.pointer, symbol, *size)
+        }
         // A pass-computed `Load`, or a residual transitional read (mock
         // regions / region-list elements) — one word required.
         ExprKind::Load { .. } | ExprKind::FieldAccess { .. } | ExprKind::Index { .. } => {

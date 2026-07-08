@@ -19,7 +19,7 @@
 //!
 //! **How each body reaches the region** (no new intrinsic, the floor ISA
 //! stays pinned): a `spawn` body reads the **current-arena cell**
-//! (`Load(ArenaSlot)` — `Supervisor::run` adopted the region before
+//! (`Load(arena cell)` — `Supervisor::run` adopted the region before
 //! dispatching the behavior; the FS5-Arena alloc retarget does the same
 //! read), and a hoisted `receive` handler reads its **first ABI word** (the
 //! `MA3c-1` two-word `(state_region, msg_word)` ABI — the kernel passes the
@@ -46,7 +46,7 @@ use ck_lower::floor_ir::{
     Body, BodyBuilder, ConstVal, ExprKind, LetBinding, Stmt, StmtKind, Terminator,
 };
 use ck_lower::layout::ValueRepr;
-use ck_lower::{LowerError, StateFacts, StateRegion};
+use ck_lower::{LowerError, StateFacts, StateRegion, arena_cell};
 use ck_resolve::ResolvedBody;
 use ck_span::Span;
 use ck_syntax::ActorDecl;
@@ -207,8 +207,8 @@ pub(super) fn state_init_behavior(
 ) -> Body {
     let mut b = BodyBuilder::new(span);
     let entry = b.entry();
-    // base = Load(ArenaSlot) — Supervisor::run adopted the region already.
-    let slot = b.alloc(ExprKind::ArenaSlot, span);
+    // base = Load(arena cell) — Supervisor::run adopted the region already.
+    let slot = b.cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
     let base_load = b.alloc(
         ExprKind::Load {
             addr: slot,

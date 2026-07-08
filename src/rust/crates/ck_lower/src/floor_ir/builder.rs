@@ -66,6 +66,14 @@ impl BodyBuilder {
         id
     }
 
+    /// Allocate a program-global cell's base-address node
+    /// ([`ExprKind::CellBase`]) for the cell law `(symbol, size)` — the one
+    /// generic constructor the raise/arena/test cell passes share.
+    #[must_use]
+    pub fn cell_base(&mut self, symbol: &'static str, size: u32, span: Span) -> ExprId {
+        self.alloc(ExprKind::CellBase { symbol, size }, span)
+    }
+
     /// The already-allocated expression node behind `id` — the pass reads
     /// lowered field values back to plan a record layout mid-lowering (LC3,
     /// [`crate::layout`]).

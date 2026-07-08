@@ -13,7 +13,7 @@
 //! tag once more and reports the crash (`ck_codegen`, `CrashSink`).
 //!
 //! Both `ck_lower` (the pass emits `Load`/`Store` at these offsets through
-//! [`crate::floor_ir::ExprKind::RaiseSlot`]) and `ck_codegen` (the boundary
+//! the raise cell's [`crate::floor_ir::ExprKind::CellBase`]) and `ck_codegen` (the boundary
 //! check + the cell's data-object definition) read this module — the layout
 //! is stated once, never re-derived.
 //!

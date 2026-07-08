@@ -3,8 +3,9 @@
 //! `Supervisor` intrinsic calls at the call site — `dispatch(behavior)` into
 //! LC7's `CallIndirect` (plus the LC10 post-call raise check),
 //! `adopt(region)` / `evict()` into a `Store` on the current-arena cell
-//! ([`ExprKind::ArenaSlot`]), `raise_word(offset)` into a `Load` of one
-//! raise-cell word ([`ExprKind::RaiseSlot`], `FS7b`) — while the inert
+//! (the arena cell's [`ExprKind::CellBase`]), `raise_word(offset)` into a
+//! `Load` of one raise-cell word (the raise cell's [`ExprKind::CellBase`],
+//! `FS7b`) — while the inert
 //! default leaves every call an ordinary `Call` (the pre-slice honest shape
 //! codegen then rejects).
 
@@ -124,7 +125,7 @@ fn armed_dispatch_desugars_to_call_indirect_with_post_call_check() {
     );
     // The post-call raise check touched the raise cell (LC10's shape).
     assert!(
-        floor.iter().any(|e| matches!(e.kind, ExprKind::RaiseSlot)),
+        floor.iter().any(|e| matches!(&e.kind, ExprKind::CellBase { symbol, .. } if *symbol == ck_lower::raise_cell::SYMBOL)),
         "dispatch carries the sanctioned post-call raise check"
     );
     assert!(
@@ -202,7 +203,7 @@ fn adopt_evict_hir() -> Body {
 }
 
 /// Armed: `adopt(region)` / `evict()` each desugar to one `Store` at offset 0
-/// on the current-arena cell (`ArenaSlot`) — adopt stores the lowered region
+/// on the current-arena cell (`CellBase`) — adopt stores the lowered region
 /// handle, evict a zero.
 #[test]
 fn armed_adopt_and_evict_store_the_arena_cell() {
@@ -220,14 +221,14 @@ fn armed_adopt_and_evict_store_the_arena_cell() {
                     addr,
                     offset: 0,
                     value,
-                } if matches!(floor.expr(*addr).kind, ExprKind::ArenaSlot) => Some(*value),
+                } if matches!(&floor.expr(*addr).kind, ExprKind::CellBase { symbol, .. } if *symbol == ck_lower::arena_cell::SYMBOL) => Some(*value),
                 _ => None,
             },
             _ => None,
         })
         .collect();
     let [adopt_value, evict_value] = stores.as_slice() else {
-        panic!("adopt + evict each lower to one ArenaSlot store, got {stores:?}");
+        panic!("adopt + evict each lower to one arena-cell store, got {stores:?}");
     };
     assert!(
         matches!(
@@ -272,7 +273,7 @@ fn raise_word_call_hir(arg: HirExprKind, arg_span: Span) -> Body {
 }
 
 /// Armed: `raise_word(40)` desugars to a `Load` of the raise cell
-/// ([`ExprKind::RaiseSlot`]) at the literal offset — a value, no ordinary
+/// (the raise cell's [`ExprKind::CellBase`]) at the literal offset — a value, no ordinary
 /// `Call`, no store.
 #[test]
 fn armed_raise_word_loads_the_raise_cell_word() {
@@ -284,13 +285,13 @@ fn armed_raise_word_loads_the_raise_cell_word() {
         .iter()
         .find_map(|e| match &e.kind {
             ExprKind::Load { addr, offset, .. }
-                if matches!(floor.expr(*addr).kind, ExprKind::RaiseSlot) =>
+                if matches!(&floor.expr(*addr).kind, ExprKind::CellBase { symbol, .. } if *symbol == ck_lower::raise_cell::SYMBOL) =>
             {
                 Some(*offset)
             }
             _ => None,
         })
-        .expect("an armed raise_word lowers to a RaiseSlot load");
+        .expect("an armed raise_word lowers to a raise-cell load");
     assert_eq!(offset, 40, "the load reads the literal cell offset");
     assert!(
         !floor

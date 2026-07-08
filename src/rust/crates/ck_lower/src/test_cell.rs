@@ -7,7 +7,7 @@
 //! state cannot be threaded as a parameter — CkLang has no mutable globals,
 //! exactly the [`crate::arena_cell`] situation. The pass desugars `Test.ck`'s
 //! `= intrinsic` special forms over this cell instead
-//! ([`crate::floor_ir::ExprKind::TestSlot`], `lower::test_lower`):
+//! (the test cell's [`crate::floor_ir::ExprKind::CellBase`], `lower::test_lower`):
 //!
 //! - word 0 ([`HEAD`]): the test's **head region** base — the `TestFailed`
 //!   record head under construction plus the per-test header words (actor id,

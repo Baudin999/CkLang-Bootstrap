@@ -77,7 +77,7 @@ repo root.
 |---|---|---|---|
 | D1 ✅ | Dead `StdoutLog::{trace..fatal}` + `Time::now` registry rows (sources already `{ Sys::write(1,msg) }` / CkLang over `clock_gettime`) | `ck_resolve/src/intrinsics.rs:48-49,64` | none — pure deletion **(✅ A1 DONE 2026-07-08: rows deleted, all goldens byte-identical, floor ISA pin unchanged)** |
 | D2 ✅ | `ck_wire::single_actor_lifecycle` fabricated `"RootSupervisor"` on the public surface | `ck_wire/src/lib.rs` (was 208-240); `ck_driver/tests/meta.rs:61` | none — dead pure deletion **(✅ A2 DONE 2026-07-08: fn had zero call-sites, deleted whole; the two `#[cfg(test)]`/integration-test `"RootSupervisor"` samples stay; all goldens byte-identical)** |
-| D3 | Three bespoke cell nodes `ArenaSlot`/`RaiseSlot`/`TestSlot` | `ck_lower/src/floor_ir.rs:357-366`, `arena_cell.rs`/`raise_cell.rs`/`test_cell.rs` | one generic `Memory`-tier global load/store; mechanical codegen arm |
+| D3 ✅ | Three bespoke cell nodes `ArenaSlot`/`RaiseSlot`/`TestSlot` | `ck_lower/src/floor_ir.rs:357-366`, `arena_cell.rs`/`raise_cell.rs`/`test_cell.rs` | one generic `Memory`-tier global load/store; mechanical codegen arm **(✅ A3 DONE 2026-07-08: collapsed to one `ExprKind::CellBase { symbol, size }` + one `cell::cell_addr` fn + one `value.rs` arm; the layout-law modules keep their `SYMBOL`/`SIZE`/offset constants; all goldens byte-identical, floor ISA pin unchanged)** |
 | D4 | `Test::{arm,head,entries,disarm}` cell fake leaves + pass forms | `intrinsics.rs:86`; `ck_lower/lower/test_lower.rs:37-55`, `test_facts.rs`; `Test.ck:126-138` | rewrite `Test.ck` cell ops as `Memory::load`/`store` (precedent: `Test.ck:115` already does) |
 | D5 | `Supervisor::{adopt,evict,raise_word}` cell fake leaves + pass forms | `intrinsics.rs:73`; `supervisor_lower.rs:59-79`, `supervisor_facts.rs`; `Supervisor.ck:123-131` | rewrite as `Memory::load`/`store` CkLang |
 | D6 | Rust crash reporter (`": "`/`"\n"`, `SYS_WRITE`/`STDERR`/exit 101 in Rust) | `ck_codegen/src/raise.rs:34-224` | CkLang crash-report fn over `Sys::write(2,…)`; `kind`/`error`/`hint` are ordinary `String` **values** — a value type over the **generic value-type law** ([plan_values.md](plan_values.md); **no String constructor intrinsic, no Rust**) |
@@ -133,9 +133,19 @@ group, proceed slice by slice without asking.
   `ck_driver/tests/meta.rs` `shape_samples()`) and were left untouched. No
   golden, no `.ck` source, no runtime path changed — every meta golden
   byte-identical.
-- **A3 = D3** — collapse the three cell nodes into one generic `Memory`-tier
-  global load/store. *Done when:* `ArenaSlot`/`RaiseSlot`/`TestSlot` are gone
-  from the Floor IR; all cell-backed gates green + byte-identical.
+- **A3 = D3** — ✅ **DONE (2026-07-08)** — collapse the three cell nodes into
+  ONE generic Floor-IR node. `ArenaSlot`/`RaiseSlot`/`TestSlot` are replaced by
+  one `ExprKind::CellBase { symbol: &'static str, size: u32 }` (carries the
+  cell's identity as DATA, from the law modules' `SYMBOL`/`SIZE`), one codegen
+  fn `ck_codegen::cell::cell_addr`, and one `value.rs` arm — no `match`-back on
+  which cell it is. A `BodyBuilder::cell_base(symbol, size, span)` constructor
+  makes every construction site one line. The CrashSink predicate now isolates
+  THE raise cell by its own `raise_cell::SYMBOL` identity (the compiler's
+  internal LC10 cell, not a stdlib name). **Mechanism-only slice — the floor
+  ISA row count is UNCHANGED** (this collapses Floor-IR nodes, not `= intrinsic`
+  ISA rows). Net −72 lines (`testcell.rs` deleted; raise/arena cell fns folded
+  into `cell.rs`). All cell-backed gates green + every meta golden
+  byte-identical; four gates clean.
 
 ```
 ═══ Group B — kill the cell fake leaves (needs A3) ═══

@@ -12,7 +12,7 @@
 //! **where this body reaches the region**:
 //!
 //! - a `spawn` body reaches it through the **current-arena cell**
-//!   ([`StateRegion::Cell`] — `Load(ArenaSlot)`, the same read the FS5-Arena
+//!   ([`StateRegion::Cell`] — `Load(arena cell)`, the same read the FS5-Arena
 //!   alloc retarget does; `Supervisor::run` adopted the region before the
 //!   behavior ran);
 //! - a hoisted `receive` handler reaches it through its **first ABI word**
@@ -30,7 +30,7 @@ use ck_hir::LocalId;
 /// Where a body reaches the actor's state region (see the module docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StateRegion {
-    /// Through the current-arena cell (`Load(ArenaSlot)`) — the `spawn` path.
+    /// Through the current-arena cell (`Load(arena cell)`) — the `spawn` path.
     Cell,
     /// Through a body local — the hoisted `receive` handler's `state_region`
     /// ABI word (param 0, on the `sender` slot's [`LocalId`]).

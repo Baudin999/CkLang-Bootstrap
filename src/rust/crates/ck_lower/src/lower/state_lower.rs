@@ -3,7 +3,7 @@
 //! kind reaches the region base).
 //!
 //! Both forms are compositions of primitives that already exist — the
-//! FS5-Arena [`ExprKind::ArenaSlot`] read and the LC3 [`ExprKind::Load`] /
+//! FS5-Arena arena-cell [`ExprKind::CellBase`] read and the LC3 [`ExprKind::Load`] /
 //! [`ExprKind::Store`] word ops — so **codegen is untouched** and the floor
 //! ISA stays pinned:
 //!
@@ -22,6 +22,7 @@
 use ck_hir::{self as hir, ExprId as HirExprId};
 use ck_span::Span;
 
+use crate::arena_cell;
 use crate::floor_ir::{ExprId, ExprKind, StmtKind};
 use crate::layout::ValueRepr;
 
@@ -47,7 +48,9 @@ impl Lowering<'_> {
     fn state_region_addr(&mut self, span: Span) -> Result<ExprId, LowerError> {
         match self.state_facts.region() {
             Some(StateRegion::Cell) => {
-                let slot = self.builder.alloc(ExprKind::ArenaSlot, span);
+                let slot = self
+                    .builder
+                    .cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
                 Ok(self.builder.alloc(
                     ExprKind::Load {
                         addr: slot,

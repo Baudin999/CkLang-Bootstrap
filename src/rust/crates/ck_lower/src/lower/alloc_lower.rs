@@ -11,7 +11,7 @@
 //! `Arena::alloc`): the allocation desugars to an ordinary user-fn call —
 //! the `docs/lowering.md` §4 seam, closed:
 //!
-//! 1. `base = Load(ArenaSlot)` — the installed arena's region base, read from
+//! 1. `base = Load(arena cell)` — the installed arena's region base, read from
 //!    the current-arena cell ([`crate::arena_cell`]; the entry wrapper stored
 //!    `Arena::install()`'s result there before the body ran);
 //! 2. `Call(Arena::alloc, [base, size])`, bound to a synthetic local — typed
@@ -25,6 +25,7 @@
 use ck_hir::{ExprId as HirExprId, ItemRef, LocalId, Resolution};
 use ck_span::Span;
 
+use crate::arena_cell;
 use crate::floor_ir::ExprKind;
 use crate::layout::ValueRepr;
 
@@ -48,8 +49,10 @@ impl Lowering<'_> {
             self.builder.record_alloc_factor(alloc, self.loop_factor);
             return Ok(self.bind_scalar(alloc, span));
         };
-        // base = Load(ArenaSlot) — the installed arena's region base.
-        let slot = self.builder.alloc(ExprKind::ArenaSlot, span);
+        // base = Load(arena cell) — the installed arena's region base.
+        let slot = self
+            .builder
+            .cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
         let base_load = self.builder.alloc(
             ExprKind::Load {
                 addr: slot,

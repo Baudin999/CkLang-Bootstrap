@@ -267,10 +267,11 @@ impl Lowering<'_> {
 
     /// A fresh reference to the raise cell's base address.
     pub(super) fn raise_slot(&mut self, span: Span) -> ExprId {
-        self.builder.alloc(ExprKind::RaiseSlot, span)
+        self.builder
+            .cell_base(raise_cell::SYMBOL, raise_cell::SIZE, span)
     }
 
-    /// Push `Store(RaiseSlot, offset, value)` as an effect statement (a
+    /// Push `Store(raise cell, offset, value)` as an effect statement (a
     /// `String`-shaped value stores its two words consecutively, the LC3
     /// `Store` law).
     pub(super) fn cell_store(&mut self, offset: u32, value: ExprId, span: Span) {
@@ -286,14 +287,14 @@ impl Lowering<'_> {
         self.push_stmt(StmtKind::Expr(store), span);
     }
 
-    /// `Load(RaiseSlot, offset)` of one `Int` word.
+    /// `Load(raise cell, offset)` of one `Int` word.
     pub(super) fn cell_load(&mut self, offset: u32, span: Span) -> ExprId {
         let id = self.cell_load_repr(offset, ValueRepr::Int, span);
         self.builder.record_type(id, Ty::Primitive(Primitive::Int));
         id
     }
 
-    /// `Load(RaiseSlot, offset, repr)` — a payload slot's word(s).
+    /// `Load(raise cell, offset, repr)` — a payload slot's word(s).
     pub(super) fn cell_load_repr(&mut self, offset: u32, repr: ValueRepr, span: Span) -> ExprId {
         let addr = self.raise_slot(span);
         self.builder

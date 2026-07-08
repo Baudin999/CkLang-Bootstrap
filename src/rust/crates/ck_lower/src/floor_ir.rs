@@ -253,7 +253,7 @@ pub enum ExprKind {
     /// plan.md §4 interim that codegen rejects it honestly since FS8 (no `ck_rt_alloc` exists) — it survives only as unarmed unit-test vocabulary and the honest error's carrier; an armed `fn main`
     /// path ([`crate::ArenaFacts`]) never emits it — the allocation desugars
     /// to a [`Call`](ExprKind::Call) on the CkLang `Arena::alloc` over the
-    /// [`ArenaSlot`](ExprKind::ArenaSlot) cell (the `docs/lowering.md` §4 seam,
+    /// [`CellBase`](ExprKind::CellBase) current-arena cell (the `docs/lowering.md` §4 seam,
     /// closed). Yields the block's base pointer, one word; always `let`-bound
     /// by the pass. The arena-footprint walk counts it by its recorded type —
     /// the pass stamps the allocated value's checked type (`String` for a
@@ -353,17 +353,18 @@ pub enum ExprKind {
         /// none for `clear`.
         args: Vec<ExprId>,
     },
-    /// The raise cell's base address (LC10; law: [`crate::raise_cell`]).
-    RaiseSlot,
-    /// The current-arena cell's base address (FS5-Arena; law:
-    /// [`crate::arena_cell`]): the installed arena's region base — read by
-    /// the retargeted `Arena::alloc` call, written by the entry wrapper.
-    ArenaSlot,
-    /// The test cell's base address (FS-test; law: [`crate::test_cell`]): the
-    /// two words holding the running test's head/entries regions — written by
-    /// `Test.ck`'s `arm`/`disarm` special forms, read by `Assert.ck`'s
-    /// `head`/`entries` forms.
-    TestSlot,
+    /// The base address of a named, writable, zero-initialized program-global
+    /// cell — one per `symbol`, `Linkage::Local`, defined by codegen on first
+    /// touch. Carries the cell's identity as DATA, so codegen stays generic
+    /// (never switching on which cell). The three cell laws lower to this —
+    /// raise ([`crate::raise_cell`]), arena ([`crate::arena_cell`]), test
+    /// ([`crate::test_cell`]); `symbol`/`size` are each law's `SYMBOL`/`SIZE`.
+    CellBase {
+        /// The cell's `Linkage::Local` object symbol (a law's `SYMBOL`).
+        symbol: &'static str,
+        /// The cell's total byte size (a law's `SIZE`).
+        size: u32,
+    },
     /// A HIR form not yet lowered. Still spanned, so the projection holds and
     /// nothing is silently dropped; a later slice adds the real desugaring.
     Unsupported,

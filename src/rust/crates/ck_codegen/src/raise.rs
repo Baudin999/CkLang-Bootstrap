@@ -6,10 +6,11 @@
 //! [`ck_lower::raise_cell`]); codegen contributes exactly two mechanical
 //! pieces:
 //!
-//! 1. [`raise_cell_addr`] — materialize the cell's address
-//!    ([`floor_ir::ExprKind::RaiseSlot`]); the writable zero-initialized data
-//!    object is defined on first touch, so a program that never raises never
-//!    carries one (bit-for-bit unchanged binaries).
+//! 1. the raise cell's data object — materialized generically by
+//!    [`super::cell::cell_addr`] from a [`floor_ir::ExprKind::CellBase`] node
+//!    carrying [`raise_cell::SYMBOL`]/[`raise_cell::SIZE`]; the writable
+//!    zero-initialized object is defined on first touch, so a program that
+//!    never raises never carries one (bit-for-bit unchanged binaries).
 //! 2. [`emit_crash_check`] — the boundary check an entry wrapper's `Return`
 //!    runs when the program may raise: a pending tag means the raise
 //!    propagated past every `trap`, and per the §0 lock that is a **crash to
@@ -21,7 +22,7 @@
 
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Type, Value, types};
 use cranelift_frontend::FunctionBuilder;
-use cranelift_module::{FuncOrDataId, Linkage, Module};
+use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
 
 use ck_lower::floor_ir::{self, ExprKind};
@@ -58,9 +59,14 @@ pub(crate) enum CrashSink {
 }
 
 /// Whether any lowered body touches the raise cell — the trigger for both the
-/// cell's definition and the entry wrapper's boundary check.
+/// cell's definition and the entry wrapper's boundary check. Isolates THE
+/// raise cell among the generic [`ExprKind::CellBase`] nodes by its own
+/// [`raise_cell::SYMBOL`] identity (the compiler's internal LC10 error-model
+/// cell — never a CkLang stdlib name), not the arena/test cells.
 pub(crate) fn body_uses_raise(body: &floor_ir::Body) -> bool {
-    body.iter().any(|e| matches!(e.kind, ExprKind::RaiseSlot))
+    body.iter().any(
+        |e| matches!(&e.kind, ExprKind::CellBase { symbol, .. } if *symbol == raise_cell::SYMBOL),
+    )
 }
 
 /// The entry wrapper's crash sink: `sink` when the program (the entry body or
@@ -78,40 +84,6 @@ pub(crate) fn program_sink(
     }
 }
 
-/// The raise cell's address (one pointer word). Declares the writable,
-/// zero-initialized `Linkage::Local` data object on first touch and reuses it
-/// after — one cell per program, [`ck_lower::raise_cell::SIZE`] bytes.
-pub(crate) fn raise_cell_addr(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    pointer: Type,
-) -> Result<Value, CodegenError> {
-    let existing = match module.declarations().get_name(raise_cell::SYMBOL) {
-        Some(FuncOrDataId::Data(id)) => Some(id),
-        Some(FuncOrDataId::Func(_)) => {
-            return Err(CodegenError::Backend(
-                "raise-cell symbol collides with a function".to_owned(),
-            ));
-        }
-        None => None,
-    };
-    let data_id = if let Some(id) = existing {
-        id
-    } else {
-        let id = module
-            .declare_data(raise_cell::SYMBOL, Linkage::Local, true, false)
-            .map_err(|e| CodegenError::Backend(e.to_string()))?;
-        let mut data = cranelift_module::DataDescription::new();
-        data.define_zeroinit(raise_cell::SIZE as usize);
-        module
-            .define_data(id, &data)
-            .map_err(|e| CodegenError::Backend(e.to_string()))?;
-        id
-    };
-    let gv = module.declare_data_in_func(data_id, fb.func);
-    Ok(fb.ins().symbol_value(pointer, gv))
-}
-
 /// Emit the boundary check ahead of an entry wrapper's normal return: load
 /// the cell's tag; pending → the sink's crash block (report + nonzero /
 /// recorded exit), clear → fall through into the normal return emission (the
@@ -125,7 +97,7 @@ pub(crate) fn emit_crash_check(
     if sink == CrashSink::None {
         return Ok(());
     }
-    let addr = raise_cell_addr(fb, module, pointer)?;
+    let addr = super::cell::cell_addr(fb, module, pointer, raise_cell::SYMBOL, raise_cell::SIZE)?;
     let tag = fb.ins().load(
         types::I64,
         MemFlags::trusted(),

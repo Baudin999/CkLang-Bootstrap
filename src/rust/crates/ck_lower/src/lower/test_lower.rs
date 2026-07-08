@@ -2,7 +2,8 @@
 //! [`super::test_facts`] (see its docs for the design and the `FS7a` precedent
 //! it mirrors).
 //!
-//! Each form is a cell `Load`/`Store` over [`ExprKind::TestSlot`]
+//! Each form is a cell `Load`/`Store` over the test cell's
+//! [`ExprKind::CellBase`]
 //! (FS5-Arena-style) — codegen's one mechanical arm is the test cell's
 //! address. The effect forms push their desugared statements and return a
 //! folded dummy as the call's `Unit` value; the value forms (`head` /
@@ -60,10 +61,12 @@ impl Lowering<'_> {
         Ok(dummy)
     }
 
-    /// Push `Store(TestSlot, offset, value)` as an effect statement — one of
+    /// Push `Store(test cell, offset, value)` as an effect statement — one of
     /// the two writable words of [`crate::test_cell`].
     fn test_cell_store(&mut self, offset: u32, value: crate::floor_ir::ExprId, span: Span) {
-        let slot = self.builder.alloc(ExprKind::TestSlot, span);
+        let slot = self
+            .builder
+            .cell_base(test_cell::SYMBOL, test_cell::SIZE, span);
         let store = self.builder.alloc(
             ExprKind::Store {
                 addr: slot,
@@ -75,7 +78,7 @@ impl Lowering<'_> {
         self.push_stmt(StmtKind::Expr(store), span);
     }
 
-    /// `Load(TestSlot, offset)` — one cell word, typed with the call node's
+    /// `Load(test cell, offset)` — one cell word, typed with the call node's
     /// checked type (the special form is declared `-> Region`).
     fn test_cell_load(
         &mut self,
@@ -83,7 +86,9 @@ impl Lowering<'_> {
         offset: u32,
         span: Span,
     ) -> crate::floor_ir::ExprId {
-        let slot = self.builder.alloc(ExprKind::TestSlot, span);
+        let slot = self
+            .builder
+            .cell_base(test_cell::SYMBOL, test_cell::SIZE, span);
         let word = self.builder.alloc(
             ExprKind::Load {
                 addr: slot,

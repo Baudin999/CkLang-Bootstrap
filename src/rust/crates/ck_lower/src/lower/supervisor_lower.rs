@@ -3,8 +3,9 @@
 //! `Alloc` → `Call(Arena::alloc)` precedent it mirrors).
 //!
 //! Each form is a one-node composition of primitives that already exist —
-//! LC7's [`ExprKind::CallIndirect`], FS5-Arena's [`ExprKind::ArenaSlot`] +
-//! `Store`, and LC10's [`crate::floor_ir::ExprKind::RaiseSlot`] `Load` — so
+//! LC7's [`ExprKind::CallIndirect`], FS5-Arena's arena-cell
+//! [`ExprKind::CellBase`] + `Store`, and LC10's raise-cell
+//! [`crate::floor_ir::ExprKind::CellBase`] `Load` — so
 //! **codegen is untouched**: the emitted Floor IR is exactly what the LC7
 //! gate, the arena-cell, and the raise-cell paths already emit mechanically.
 //! The effect forms push their desugared statements here (the raise-lowering
@@ -14,6 +15,7 @@
 
 use ck_hir::{self as hir, ExprId as HirExprId};
 
+use crate::arena_cell;
 use crate::floor_ir::{ExprKind, IndirectSig, StmtKind};
 use crate::raise_cell;
 
@@ -101,10 +103,12 @@ impl Lowering<'_> {
         Ok(off)
     }
 
-    /// Push `Store(ArenaSlot, 0, value)` as an effect statement — the one
+    /// Push `Store(arena cell, 0, value)` as an effect statement — the one
     /// writable pointer word of [`crate::arena_cell`].
     fn arena_cell_store(&mut self, value: crate::floor_ir::ExprId, span: ck_span::Span) {
-        let slot = self.builder.alloc(ExprKind::ArenaSlot, span);
+        let slot = self
+            .builder
+            .cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
         let store = self.builder.alloc(
             ExprKind::Store {
                 addr: slot,

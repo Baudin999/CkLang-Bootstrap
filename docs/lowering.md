@@ -272,7 +272,8 @@ the CkLang floor (`Arena.ck`, `Supervisor.ck`, `Meta.ck`, `Mailbox.ck`) can be
 > `Call(Arena::alloc)` — the real, lowered CkLang `stdlib/Arena.ck` (a bump
 > allocator over `Memory::os_acquire`/`handle_at`/`load`/`store`, OOM a REAL
 > LC10 `raise`) — wherever the closure declares it: the pass's
-> `lower/alloc_lower.rs` desugars each allocation to `Load(ArenaSlot)` (the
+> `lower/alloc_lower.rs` desugars each allocation to a `Load` of the arena
+> cell's generic `ExprKind::CellBase { symbol, size }` node (the
 > one-word current-arena cell, `ck_lower::arena_cell` — the single-actor
 > interim the FS7a supervisor will own per-actor) + the ordinary user-fn call
 > + the LC10 post-call raise check, and the freestanding entry wrapper calls

@@ -15,9 +15,9 @@
 //!
 //! - `Supervisor::dispatch(behavior)` → `CallIndirect(behavior, () -> Unit)`
 //!   plus the LC10 post-call raise check (a behavior may raise);
-//! - `Supervisor::adopt(region)` → `Store(ArenaSlot, region)`;
-//! - `Supervisor::evict()` → `Store(ArenaSlot, 0)`;
-//! - `Supervisor::raise_word(offset)` → `Load(RaiseSlot, offset)` — `offset`
+//! - `Supervisor::adopt(region)` → `Store(arena cell, region)`;
+//! - `Supervisor::evict()` → `Store(arena cell, 0)`;
+//! - `Supervisor::raise_word(offset)` → `Load(raise cell, offset)` — `offset`
 //!   must be a compile-time `Int` literal within the cell's layout.
 //!
 //! The DRIVER locates the four `FnId`s in the live stdlib's `Supervisor`

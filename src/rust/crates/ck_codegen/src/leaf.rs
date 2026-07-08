@@ -15,6 +15,8 @@ use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
 
+use ck_lower::arena_cell;
+
 use super::CodegenError;
 
 /// Emit one arena allocation of `n` bytes, returning the block's pointer:
@@ -39,7 +41,7 @@ pub(super) fn emit_alloc(
                 .to_owned(),
         ));
     };
-    let cell = super::arena::arena_cell_addr(fb, module, pointer)?;
+    let cell = super::cell::cell_addr(fb, module, pointer, arena_cell::SYMBOL, arena_cell::SIZE)?;
     let base = fb.ins().load(pointer, MemFlags::trusted(), cell, 0);
     let alloc_ref = module.declare_func_in_func(alloc, fb.func);
     let alloc_call = fb.ins().call(alloc_ref, &[base, n]);

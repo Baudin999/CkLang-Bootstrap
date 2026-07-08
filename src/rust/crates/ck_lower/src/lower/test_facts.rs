@@ -7,7 +7,7 @@
 //! mutable word):
 //!
 //! - `Test::arm(head, entries)` → two stores into the test cell
-//!   ([`crate::test_cell`], [`crate::floor_ir::ExprKind::TestSlot`]);
+//!   ([`crate::test_cell`], the test cell's [`crate::floor_ir::ExprKind::CellBase`]);
 //! - `Test::head()` / `Test::entries()` → a cell-word load each;
 //! - `Test::disarm()` → two zero stores into the cell.
 //!

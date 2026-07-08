@@ -9,6 +9,7 @@ use ck_codegen::MemTypes;
 use ck_hir::{FnData, FnId, FnKind, Interner, ItemRef, LocalId, ModuleScope, Resolution};
 use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::StateRegion;
+use ck_lower::arena_cell;
 use ck_lower::floor_ir::{
     Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, IntBinOp, LetBinding, Stmt, StmtKind,
     Terminator,
@@ -470,9 +471,9 @@ fn state_probe_entry(fns: (FnId, FnId, FnId), words: &[i64], span: Span) -> Body
             span,
         },
     );
-    // Adopt: Store(ArenaSlot, 0, region) — the pass's `Supervisor::adopt`
+    // Adopt: Store(arena cell, 0, region) — the pass's `Supervisor::adopt`
     // shape, so the wrapper's cell read (and any allocation) sees the region.
-    let slot = b.alloc(ExprKind::ArenaSlot, span);
+    let slot = b.cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
     let region_ref = b.alloc(ExprKind::Ref(Resolution::Local(region)), span);
     let adopt = b.alloc(
         ExprKind::Store {

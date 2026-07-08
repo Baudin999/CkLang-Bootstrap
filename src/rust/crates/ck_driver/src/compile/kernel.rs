@@ -36,6 +36,7 @@ use ck_lower::floor_ir::{
     Terminator,
 };
 use ck_lower::layout::ValueRepr;
+use ck_lower::{arena_cell, raise_cell};
 use ck_span::Span;
 use ck_syntax::ActorDecl;
 use ck_types::{Primitive, Ty};
@@ -212,7 +213,7 @@ pub(super) fn router_body(
 ) -> Body {
     let mut b = BodyBuilder::new(span);
     let entry = b.entry();
-    let slot = b.alloc(ExprKind::ArenaSlot, span);
+    let slot = b.cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
     let region_load = b.alloc(
         ExprKind::Load {
             addr: slot,
@@ -362,7 +363,7 @@ pub(super) fn kernel_behavior(
     let (kernel, router) = wiring;
     let mut b = BodyBuilder::new(span);
     let entry = b.entry();
-    let slot = b.alloc(ExprKind::ArenaSlot, span);
+    let slot = b.cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
     let base_load = b.alloc(
         ExprKind::Load {
             addr: slot,
@@ -458,7 +459,7 @@ fn install_kernel_handles(
     (mb, ck)
 }
 
-/// The post-spawn raise gate: `Load(RaiseSlot, 0) != 0` → return (the
+/// The post-spawn raise gate: `Load(raise cell, 0) != 0` → return (the
 /// pending raise propagates to `Supervisor::dispatch`'s check), clear →
 /// fall through into the returned kernel block.
 fn spawn_pending_gate(
@@ -466,7 +467,7 @@ fn spawn_pending_gate(
     at: ck_lower::floor_ir::BlockId,
     span: Span,
 ) -> ck_lower::floor_ir::BlockId {
-    let raise_slot = b.alloc(ExprKind::RaiseSlot, span);
+    let raise_slot = b.cell_base(raise_cell::SYMBOL, raise_cell::SIZE, span);
     let pending = b.alloc(
         ExprKind::Load {
             addr: raise_slot,

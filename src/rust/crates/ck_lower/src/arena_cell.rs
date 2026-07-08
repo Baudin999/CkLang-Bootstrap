@@ -8,7 +8,7 @@
 //! seam, closed at FS5-Arena. `Arena::alloc`'s first argument is the current
 //! arena, which CkLang cannot spell (there are no mutable globals in the
 //! surface): the pass reads it from this cell
-//! ([`crate::floor_ir::ExprKind::ArenaSlot`] + a `Load`), and the freestanding
+//! (the arena cell's [`crate::floor_ir::ExprKind::CellBase`] + a `Load`), and the freestanding
 //! entry wrapper stores `Arena::install()`'s result here before the body runs
 //! (`ck_codegen`).
 //!

@@ -51,6 +51,7 @@ mod arena;
 mod assert;
 mod binding;
 mod call;
+mod cell;
 mod freestanding;
 mod indirect;
 mod leaf;
@@ -61,7 +62,6 @@ mod raise;
 mod resolution;
 mod strings;
 mod test_object;
-mod testcell;
 mod user_fn;
 mod value;
 

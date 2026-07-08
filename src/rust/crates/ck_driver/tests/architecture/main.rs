@@ -478,6 +478,15 @@ const MAX_FILE_LOC: usize = 811;
 /// `lower.rs`, which grew exactly the one `hir::ExprKind::Spawn` → honest
 /// `SpawnUnsupported` match arm + its doc; the error variant itself landed in
 /// the under-cap `lower/error.rs`). Tighten when `lower.rs` shrinks.
+/// A3 = D3 cell-node collapse (2026-07-08, mechanism-only): the three
+/// structurally-identical Floor-IR cell nodes (`RaiseSlot`/`ArenaSlot`/
+/// `TestSlot`) collapsed into one generic `CellBase { symbol, size }` + one
+/// codegen `cell::cell_addr` fn + one `value.rs` arm. `ck_lower` held (worst
+/// stays `lower.rs` 552; `floor_ir.rs` 550 → 551, the one net line of the
+/// `CellBase` doc replacing three variant docs). `ck_codegen` held (worst
+/// stays `mock_state.rs` 594; the collapse SHRANK the crate — `testcell.rs`
+/// deleted, the raise/arena cell fns folded into the new under-cap
+/// `cell.rs` — but the worst file is untouched, so the cap cannot ratchet yet).
 const CRATE_FILE_LOC_CAPS: &[(&str, usize)] = &[("ck_codegen", 594), ("ck_lower", 552)];
 
 /// Cap on per-function line count (signature line through closing `}`,
