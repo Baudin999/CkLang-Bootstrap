@@ -17,6 +17,20 @@ pub(super) fn read_int(src: &str, span: Span) -> Result<i64, LowerError> {
         .ok_or(LowerError::IntLiteral(span))
 }
 
+/// Parse a `Float` literal's value from its source span, returned as the
+/// `f64` **bit pattern** (A3: folded here, once — the float sibling of
+/// [`read_int`]). Like the integer reader, a pinned literal's span may cover
+/// its value turbofish (`3.14::<F32>`), so the VALUE is everything before the
+/// `::`. The lexer already validated the float notation, so a parse failure
+/// here is defensive.
+pub(super) fn read_float(src: &str, span: Span) -> Result<u64, LowerError> {
+    src.get(span.start.0 as usize..span.end.0 as usize)
+        .map(|t| t.split("::").next().unwrap_or(t))
+        .and_then(|t| t.trim().parse::<f64>().ok())
+        .map(f64::to_bits)
+        .ok_or(LowerError::FloatLiteral(span))
+}
+
 /// Decode a `String` literal's unescaped text from its source span: trim the
 /// span's whitespace trivia, strip the `"` delimiters, and decode the
 /// conservative floor escape table (`\\` `\"` `\n` `\t` `\r` `\0`), mirroring

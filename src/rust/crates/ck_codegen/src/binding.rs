@@ -15,14 +15,16 @@
 //! [`value::emit_scalar_value`] — factored here so arithmetic reads identically
 //! whether or not an operand is a `let`-bound local.
 
-use cranelift_codegen::ir::condcodes::IntCC;
+use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::{InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
-use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, IntBinOp, LetBinding, Resolution};
+use ck_lower::floor_ir::{
+    BinOp, ConstVal, ExprId, ExprKind, FloatBinOp, IntBinOp, LetBinding, Resolution,
+};
 use ck_lower::layout::ValueRepr;
 
 use super::value::emit_arg;
@@ -168,5 +170,34 @@ pub(super) fn apply_scalar_op(
         IntBinOp::Gt => fb.ins().icmp(IntCC::SignedGreaterThan, l, r),
         IntBinOp::Le => fb.ins().icmp(IntCC::SignedLessThanOrEqual, l, r),
         IntBinOp::Ge => fb.ins().icmp(IntCC::SignedGreaterThanOrEqual, l, r),
+    }
+}
+
+/// Apply one **primitive** float operator ([`FloatBinOp`], A3) to its
+/// already-emitted operand words — the mechanical 1:1 map onto a native
+/// Cranelift op: `+ - * /` → `fadd`/`fsub`/`fmul`/`fdiv`, the comparisons →
+/// an **ordered** `fcmp` yielding an `i8` `Bool` (the branch/`match` condition
+/// the integer `icmp` also produces). This is the **primitive-op tier** — a
+/// single instruction each, never a floor leaf, so the ISA row-set is
+/// unchanged. Total (the pass only folds to `FloatOp` when this map covers the
+/// operator), so no error path — the float twin of [`apply_scalar_op`].
+/// `operands` is `(lhs, rhs)`.
+pub(super) fn apply_float_op(
+    fb: &mut FunctionBuilder,
+    op: FloatBinOp,
+    operands: (Value, Value),
+) -> Value {
+    let (l, r) = operands;
+    match op {
+        FloatBinOp::Add => fb.ins().fadd(l, r),
+        FloatBinOp::Sub => fb.ins().fsub(l, r),
+        FloatBinOp::Mul => fb.ins().fmul(l, r),
+        FloatBinOp::Div => fb.ins().fdiv(l, r),
+        FloatBinOp::Eq => fb.ins().fcmp(FloatCC::Equal, l, r),
+        FloatBinOp::Ne => fb.ins().fcmp(FloatCC::NotEqual, l, r),
+        FloatBinOp::Lt => fb.ins().fcmp(FloatCC::LessThan, l, r),
+        FloatBinOp::Gt => fb.ins().fcmp(FloatCC::GreaterThan, l, r),
+        FloatBinOp::Le => fb.ins().fcmp(FloatCC::LessThanOrEqual, l, r),
+        FloatBinOp::Ge => fb.ins().fcmp(FloatCC::GreaterThanOrEqual, l, r),
     }
 }

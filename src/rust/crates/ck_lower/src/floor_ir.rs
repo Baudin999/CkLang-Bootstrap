@@ -88,6 +88,9 @@ use crate::layout::ValueRepr;
 mod builder;
 pub use builder::BodyBuilder;
 
+mod scalar;
+pub use scalar::{ConstVal, FloatBinOp, IntBinOp};
+
 mod stmt;
 pub use stmt::{LetBinding, Stmt, StmtKind};
 
@@ -113,39 +116,6 @@ pub struct BlockId(pub u32);
 pub struct Expr {
     pub kind: ExprKind,
     pub span: Span,
-}
-
-/// An immediate scalar constant — the value is **on the node** (folded from
-/// source by the pass), never re-read from a span downstream.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum ConstVal {
-    /// One `i64` word — a parsed `Int` literal, or a variant tag the pass
-    /// folded from the driver's [`crate::VariantFacts`] table.
-    Int(i64),
-    /// One `i8` word (`0` / `1`) — a `Bool` pattern constant (`true` / `false`
-    /// arms compare against the scrutinee's `i8` comparison result).
-    Bool(bool),
-    /// A `String` literal's decoded (escape-processed) text. Codegen defines it
-    /// as read-only data and materializes the `(ptr, len)` pair.
-    Str(Box<str>),
-}
-
-/// The closed integer-operator set of the primitive scalar tier — exactly the
-/// ops that map 1:1 onto a Cranelift instruction (`iadd` / `isub` / `imul` /
-/// `icmp`). The pass folds a typed-scalar HIR `BinaryOp` into this; an operator
-/// outside the set (or over non-scalar / untyped operands) stays the
-/// transitional [`ExprKind::BinaryOp`].
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum IntBinOp {
-    Add,
-    Sub,
-    Mul,
-    Eq,
-    Ne,
-    Lt,
-    Gt,
-    Le,
-    Ge,
 }
 
 /// The shape of a lowered Floor IR expression: the LC2 primitive scalar tier
@@ -175,6 +145,19 @@ pub enum ExprKind {
     IntOp {
         /// The operator.
         op: IntBinOp,
+        /// Left operand.
+        a: ExprId,
+        /// Right operand.
+        b: ExprId,
+    },
+    /// `a op b` over float scalars (A3) — arithmetic (`fadd`/`fsub`/`fmul`/
+    /// `fdiv`) or ordered comparison (`fcmp`), each emitted as a single native
+    /// Cranelift float op (see [`FloatBinOp`]). The **primitive-op tier**, the
+    /// float sibling of [`IntOp`](ExprKind::IntOp) — **not** a floor leaf, so
+    /// the ISA row-set is unchanged (`plan_values.md` §3a/A3).
+    FloatOp {
+        /// The operator.
+        op: FloatBinOp,
         /// Left operand.
         a: ExprId,
         /// Right operand.

@@ -886,6 +886,25 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   frame: bounded `List<T,N>` static-N (shortcut C); nested-record / payload-variant
   record elements; multi-test mock-instance freshness.
 - **`Log::info` writes the exact bytes, no trailing newline.**
+- **Float literals + arithmetic RUN (plan_values A3, 2026-07-08):** a `FloatLit`
+  (`3.14`, default `f64`; `::<F32>` pins the width) lowers via the one generic
+  scalar-word path to a float `ConstVal::Float { bits, width }` — the
+  `lower.rs:331` `Float → Unsupported` is **retired**. Float `+ - * / == <` (and
+  the other comparisons) fold to Cranelift `fadd`/`fsub`/`fmul`/`fdiv`/`fcmp` at
+  the **primitive-op tier** — the SAME type-directed fold the integers use
+  (a `FloatBinOp`/`ExprKind::FloatOp` mirroring `IntBinOp`/`IntOp`), selected on
+  the operand's float **width** (no `match type_name`), **never a floor leaf**
+  (the ISA stays pinned at 23; `fdiv` folds — unlike integer `/`). A width-driven
+  `ValueRepr::Float(FloatWidth)` joins the scalar-word vocabulary; codegen emits
+  `f64` today (`f8`/`f16`/`f32` are representable but their byte-exact crossing is
+  A4/A5). The op-fold moved to `ck_lower/src/lower/binop_lower.rs` and the
+  scalar-tier vocabulary to `ck_lower/src/floor_ir/scalar.rs` (an architectural
+  split under the R3 cap, no cap raise). Gate: `tests/corpus/float_arith` proves
+  `2.0+2.0==4.0`, `4.0-1.5==2.5`, `3.0*0.5==1.5`, `1.0/4.0==0.25`, `0.25<1.0`
+  (all exactly-representable dyadic) → **exit 42, freestanding** (5 296 B) via
+  `ck_driver/tests/float_arith_run.rs`. Out of frame: precision (`f64<precision:
+  N>` — A2), width conversion (`fdemote`/`fpromote` — A4), a float crossing a
+  `fn`/actor boundary byte-exact (A5), and `Char`/`Bool` literal lowering.
 
 ---
 

@@ -34,18 +34,55 @@ use crate::floor_ir::{
 /// layout is also an aligned one).
 pub const WORD_BYTES: u32 = 8;
 
+/// One member of the `f*` scalar family — the width a float word occupies
+/// (`plan_values.md` §3a/§10 A3). `F64` is A3's primary, fully-proven width
+/// (one 8-byte frame word); `F8`/`F16`/`F32` are the width vocabulary — a
+/// float of any width IS a frame word (unlike [`ValueRepr::Byte`]), but their
+/// byte-exact frame/actor crossing is A4/A5, and codegen only emits the widths
+/// with a native Cranelift float type (`F64`/`F32`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FloatWidth {
+    /// `f8` — one byte.
+    F8,
+    /// `f16` — two bytes.
+    F16,
+    /// `f32` — four bytes.
+    F32,
+    /// `f64` — one 8-byte word (A3's primary width).
+    F64,
+}
+
+impl FloatWidth {
+    /// The float width a [`Primitive`] names, or `None` for a non-float
+    /// primitive — the one map from the type family to the frame repr.
+    #[must_use]
+    pub const fn from_primitive(p: Primitive) -> Option<Self> {
+        Some(match p {
+            Primitive::F8 => Self::F8,
+            Primitive::F16 => Self::F16,
+            Primitive::F32 => Self::F32,
+            Primitive::F64 => Self::F64,
+            _ => return None,
+        })
+    }
+
+    /// The width's byte size (`f8`=1 … `f64`=8), mirroring the integer family's
+    /// natural machine widths.
+    #[must_use]
+    pub const fn byte_width(self) -> u32 {
+        match self {
+            Self::F8 => 1,
+            Self::F16 => 2,
+            Self::F32 => 4,
+            Self::F64 => 8,
+        }
+    }
+}
+
 /// A frame value's runtime representation — the word shape it occupies in the
 /// static frame layout and the load/store word list it moves as. The LC3
 /// [`ExprKind::Load`](crate::floor_ir::ExprKind::Load) primitive carries one,
 /// so codegen materializes the load mechanically (no re-derivation).
-///
-// A3: the `f*` scalar-word repr kind (`plan_values.md` §3a/§10 A1→A3) is NOT
-// added here yet — nothing produces a float word until float literals lower
-// (A3), so a float `ValueRepr` variant would be unreachable dead code today.
-// A1 lands only the `Primitive` type family; A3 owns wiring the float repr and
-// generalizing this catalog toward a width-driven scalar vocabulary. Until
-// then a float `Ty` routes to the same honest `None` path `F64` already takes
-// in [`ty_repr`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ValueRepr {
     /// An `Int` — one `i64` word.
@@ -68,6 +105,11 @@ pub enum ValueRepr {
     /// rides under `FS7a`); its `fn_ptr` half feeds
     /// [`ExprKind::CallIndirect`](crate::floor_ir::ExprKind::CallIndirect).
     Closure,
+    /// A **float scalar word** (the `f*` family, A3) — one IEEE word of the
+    /// named [`FloatWidth`]. Unlike [`Byte`](Self::Byte) a float CAN be a frame
+    /// word (a `let` local, a record field, a list element); `f64` is one
+    /// 8-byte slot, the narrower widths their sub-word size.
+    Float(FloatWidth),
 }
 
 impl ValueRepr {
@@ -75,17 +117,19 @@ impl ValueRepr {
     #[must_use]
     pub const fn word_count(self) -> u32 {
         match self {
-            Self::Int | Self::Variant | Self::ListPtr | Self::Byte => 1,
+            Self::Int | Self::Variant | Self::ListPtr | Self::Byte | Self::Float(_) => 1,
             Self::Str | Self::Closure => 2,
         }
     }
 
     /// The representation's byte width — its word count × [`WORD_BYTES`],
-    /// except the copy loop's [`Byte`](Self::Byte), which is one byte.
+    /// except the copy loop's [`Byte`](Self::Byte) (one byte) and a sub-word
+    /// [`Float`](Self::Float) (its [`FloatWidth::byte_width`]).
     #[must_use]
     pub const fn byte_width(self) -> u32 {
         match self {
             Self::Byte => 1,
+            Self::Float(w) => w.byte_width(),
             _ => self.word_count() * WORD_BYTES,
         }
     }
@@ -170,10 +214,20 @@ pub fn value_repr(
     local_words: LocalWords<'_>,
 ) -> Option<ValueRepr> {
     match exprs.kind(id) {
-        // An `Int` immediate / integer op is one word; a `String` literal, a
-        // desugared concat result (LC4 `StrValue`), or an untyped transitional
-        // `+` (the mock sliver's String-concat candidate) is the pair.
-        ExprKind::Const(ConstVal::Int(_)) | ExprKind::IntOp { .. } => Some(ValueRepr::Int),
+        // A float arithmetic op (A3) yields its operand's float width; a folded
+        // float immediate carries its pinned width.
+        ExprKind::FloatOp { op, a, .. } if !op.is_comparison() => {
+            value_repr(exprs, *a, local_words)
+        }
+        ExprKind::Const(ConstVal::Float { width, .. }) => Some(ValueRepr::Float(*width)),
+        // One `Int`-shaped word: an `Int` immediate, an integer op, or a float
+        // COMPARISON (an `i8` Bool word, exactly like an integer comparison). A
+        // `String` literal, a desugared concat result (LC4 `StrValue`), or an
+        // untyped transitional `+` (the mock sliver's concat candidate) is the
+        // `(ptr, len)` pair.
+        ExprKind::Const(ConstVal::Int(_)) | ExprKind::IntOp { .. } | ExprKind::FloatOp { .. } => {
+            Some(ValueRepr::Int)
+        }
         ExprKind::Const(ConstVal::Str(_))
         | ExprKind::StrValue { .. }
         | ExprKind::BinaryOp { op: BinOp::Add, .. } => Some(ValueRepr::Str),
@@ -199,6 +253,7 @@ pub fn value_repr(
 fn ty_repr(ty: Option<&Ty>) -> Option<ValueRepr> {
     match ty? {
         Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ValueRepr::Int),
+        Ty::Primitive(p) if p.is_float() => FloatWidth::from_primitive(*p).map(ValueRepr::Float),
         Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
         Ty::Union(_) => Some(ValueRepr::Variant),
         _ => None,

@@ -37,6 +37,9 @@ pub enum LowerError {
     /// An `Int` literal (or literal pattern) whose source text could not be
     /// read as a base-10 integer.
     IntLiteral(Span),
+    /// A `Float` literal (A3) whose source text could not be parsed as an IEEE
+    /// float — defensive: the lexer already validated the float notation.
+    FloatLiteral(Span),
     /// A `String` literal whose source text could not be read — not
     /// quote-delimited, or an escape outside the conservative floor table.
     StrLiteral(Span),
@@ -191,6 +194,7 @@ impl std::fmt::Display for LowerError {
                  structural equality is `equals_struct`'s slice"
             ),
             Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
+            Self::FloatLiteral(span) => write!(f, "unreadable Float literal at {span:?}"),
             Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),
             Self::RecordLayout(span) => write!(
                 f,

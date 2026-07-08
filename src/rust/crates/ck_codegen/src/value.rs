@@ -32,9 +32,9 @@ use ck_hir::LocalId;
 use ck_span::Span;
 
 use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution, UnOp};
-use ck_lower::layout::{self, RecordLayout, ValueRepr};
+use ck_lower::layout::{self, FloatWidth, RecordLayout, ValueRepr};
 
-use super::binding::{apply_int_binop, apply_scalar_op};
+use super::binding::{apply_float_op, apply_int_binop, apply_scalar_op};
 use super::strings::{emit_const, emit_scalar_const};
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
@@ -54,8 +54,14 @@ pub(super) fn repr_types(repr: ValueRepr, pointer: Type) -> Vec<Type> {
         // closure value's `(fn_ptr, env_ptr)` pair.
         ValueRepr::Str | ValueRepr::Closure => vec![pointer, pointer],
         ValueRepr::ListPtr => vec![pointer],
-        // The pass-emitted byte-copy loop's load granularity (LC4).
-        ValueRepr::Byte => vec![types::I8],
+        // The pass-emitted byte-copy loop's load granularity (LC4) — and `f8`,
+        // which has no scalar float type, stores as one raw byte (a narrow
+        // float word is A4/A5 and does not flow in A3 anyway).
+        ValueRepr::Byte | ValueRepr::Float(FloatWidth::F8) => vec![types::I8],
+        // A float word (A3) — the native Cranelift float type of its width.
+        ValueRepr::Float(FloatWidth::F64) => vec![types::F64],
+        ValueRepr::Float(FloatWidth::F32) => vec![types::F32],
+        ValueRepr::Float(FloatWidth::F16) => vec![types::F16],
     }
 }
 
@@ -128,6 +134,13 @@ pub(super) fn emit_scalar_value(
             let l = emit_scalar_value(fb, module, inputs, locals, *a)?;
             let r = emit_scalar_value(fb, module, inputs, locals, *b)?;
             Ok(apply_scalar_op(fb, *op, (l, r)))
+        }
+        // The float primitive scalar tier (A3): `fadd`/…/`fcmp`, 1:1 Cranelift
+        // ops over the operand words — the float twin of the `IntOp` arm.
+        ExprKind::FloatOp { op, a, b } => {
+            let l = emit_scalar_value(fb, module, inputs, locals, *a)?;
+            let r = emit_scalar_value(fb, module, inputs, locals, *b)?;
+            Ok(apply_float_op(fb, *op, (l, r)))
         }
         // The transitional `BinaryOp` (an untyped body's operator — the mock
         // sliver): shape-dispatched as integer arithmetic in scalar position.
@@ -420,8 +433,8 @@ pub(crate) fn emit_arg(
         // A folded constant (LC2): an `Int` one word, a `String` its
         // `(ptr, len)` pair — the value is on the node, never span-read.
         ExprKind::Const(c) => emit_const(fb, module, c, inputs.pointer, out),
-        // A primitive scalar op (LC2) yields one word.
-        ExprKind::IntOp { .. } => {
+        // A primitive scalar op (LC2/A3): an integer or float op yields one word.
+        ExprKind::IntOp { .. } | ExprKind::FloatOp { .. } => {
             let value = emit_scalar_value(fb, module, inputs, locals, id)?;
             out.push(value);
             Ok(())

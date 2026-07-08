@@ -428,11 +428,25 @@ is the memory of this plan — never invent a per-type slice shape.
   the type level, zero runtime bytes** (repr stays one IEEE word). *Done when:*
   the two are distinct types, `.precision` reads the constant, repr byte-count
   unchanged.
-- **A3 — Literal + arithmetic.** `FloatLit` lowers via the one generic
-  scalar-word path (retire `lower.rs:331`); `+ - * / == <` → Cranelift
-  `fadd/fsub/fmul/fdiv/fcmp` at the **primitive-op tier** (not a leaf), through
-  declared traits. *Done when:* a float-arithmetic result matches a **pinned**
-  value; ISA row-set unchanged.
+- **A3 — Literal + arithmetic. ✅ LANDED (2026-07-08).** `FloatLit` lowers via
+  the one generic scalar-word path (retired `lower.rs`'s `Float → Unsupported`)
+  to a float `ConstVal::Float { bits, width }`; `+ - * / == <` (and the other
+  comparisons) fold to Cranelift `fadd`/`fsub`/`fmul`/`fdiv`/`fcmp` at the
+  **primitive-op tier** — the SAME type-directed fold the integers use (a
+  `FloatBinOp` / `ExprKind::FloatOp` mirroring `IntBinOp`/`IntOp`), **not** a
+  floor leaf. Float op selection is type-directed on the operand width (no
+  `match type_name`). A width-driven `ValueRepr::Float(FloatWidth)` joins the
+  scalar-word vocabulary (retiring the `// A3:` deferral note; `f64`=8B is
+  proven, `f8`/`f16`/`f32` are representable — codegen emits `f64` today,
+  narrower widths are A4/A5). Landed with an **architectural decomposition**:
+  the binary-operator fold moved to `ck_lower/src/lower/binop_lower.rs` and the
+  scalar-tier vocabulary (`ConstVal`/`IntBinOp`/`FloatBinOp`) to
+  `ck_lower/src/floor_ir/scalar.rs`, keeping `lower.rs`/`floor_ir.rs` under the
+  R3 cap (no cap raise). Gate: `tests/corpus/float_arith` proves `2.0+2.0==4.0`,
+  `4.0-1.5==2.5`, `3.0*0.5==1.5`, `1.0/4.0==0.25`, `0.25<1.0` (all
+  exactly-representable dyadic) → **exit 42, freestanding**
+  (`ck_driver/tests/float_arith_run.rs`). ISA row-set unchanged (still 23). **A2
+  (precision) and A4 (width conversion) remain.**
 - **A4 — Width conversion.** `f64 → f8`, `f8 → f64`, … across the family via
   `fdemote`/`fpromote` at the **primitive-op tier** (no leaf), through a
   **declared conversion trait**. *Done when:* a converted value matches a

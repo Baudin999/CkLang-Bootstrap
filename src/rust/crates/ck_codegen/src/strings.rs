@@ -14,6 +14,7 @@ use cranelift_object::ObjectModule;
 use ck_span::Span;
 
 use ck_lower::floor_ir::ConstVal;
+use ck_lower::layout::FloatWidth;
 
 use super::CodegenError;
 
@@ -30,6 +31,7 @@ pub(super) fn emit_const(
     match value {
         ConstVal::Int(v) => out.push(fb.ins().iconst(types::I64, *v)),
         ConstVal::Bool(b) => out.push(fb.ins().iconst(types::I8, i64::from(*b))),
+        ConstVal::Float { bits, width } => out.push(emit_float_const(fb, *bits, *width)?),
         ConstVal::Str(s) => {
             let (ptr, len) = emit_bytes(fb, module, s.as_bytes(), pointer)?;
             out.push(ptr);
@@ -50,7 +52,26 @@ pub(super) fn emit_scalar_const(
     match value {
         ConstVal::Int(v) => Ok(fb.ins().iconst(types::I64, *v)),
         ConstVal::Bool(b) => Ok(fb.ins().iconst(types::I8, i64::from(*b))),
+        ConstVal::Float { bits, width } => emit_float_const(fb, *bits, *width),
         ConstVal::Str(_) => Err(CodegenError::Unsupported(span)),
+    }
+}
+
+/// Materialize one float constant's single Cranelift word (A3): an `F64`
+/// literal becomes an `f64const` over its parsed bit pattern — the primitive-op
+/// tier, no floor leaf. The narrower widths (`F8`/`F16`/`F32`) are in the repr
+/// vocabulary but their byte-exact codegen is A4/A5, so a narrow float word is
+/// an honest backend error here (unreachable from the A3 `f64` corpus).
+pub(super) fn emit_float_const(
+    fb: &mut FunctionBuilder,
+    bits: u64,
+    width: FloatWidth,
+) -> Result<Value, CodegenError> {
+    match width {
+        FloatWidth::F64 => Ok(fb.ins().f64const(f64::from_bits(bits))),
+        FloatWidth::F8 | FloatWidth::F16 | FloatWidth::F32 => Err(CodegenError::Backend(
+            "only f64 float words are codegen'd yet (f8/f16/f32 are A4/A5)".to_owned(),
+        )),
     }
 }
 

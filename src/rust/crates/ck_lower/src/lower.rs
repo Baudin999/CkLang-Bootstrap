@@ -56,11 +56,9 @@ use std::rc::Rc;
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
-use ck_types::{Primitive, Ty, TypeckResults};
+use ck_types::{Ty, TypeckResults};
 
-use crate::floor_ir::{
-    self, BlockId, ConstVal, ExprId, ExprKind, IntBinOp, ListMethod, Stmt, StmtKind,
-};
+use crate::floor_ir::{self, BlockId, ConstVal, ExprId, ExprKind, ListMethod, Stmt, StmtKind};
 use crate::layout::RecordLayout;
 
 /// The interned names of the mock-state list-mutation methods (slice E4), so
@@ -155,7 +153,7 @@ impl Lowering<'_> {
         let node = self.hir.expr(hid);
         let span = node.span;
         let kind = match &node.kind {
-            hir::ExprKind::Lit(lit) => self.lower_lit(*lit, span)?,
+            hir::ExprKind::Lit(lit) => self.lower_lit(hid, *lit, span)?,
             // Mixed-union forms desugar to frames (LC5, `payload_lower`).
             hir::ExprKind::Ref(res) => return self.lower_ref_expr(hid, *res),
             hir::ExprKind::Call { callee, args } => {
@@ -272,34 +270,6 @@ impl Lowering<'_> {
         }
     }
 
-    /// Dispatch a binary operator: a **String-typed `+`** desugars whole
-    /// (LC4, [`Self::lower_string_concat`] — it owns its own blocks and
-    /// returns its `StrValue` result); every other operator folds to the
-    /// primitive `IntOp` or stays transitional ([`Self::lower_binary`]).
-    fn lower_binary_expr(
-        &mut self,
-        hid: HirExprId,
-        op: hir::BinOp,
-        lhs: HirExprId,
-        rhs: HirExprId,
-    ) -> Result<ExprId, LowerError> {
-        if op == hir::BinOp::Add && self.is_string_typed(hid) {
-            return self.lower_string_concat(hid, lhs, rhs);
-        }
-        // A mixed-union `==`/`!=` would word-compare frame POINTERS — an
-        // honest error until the structural-equality stone (`equals_struct`);
-        // an all-bare union's `==` keeps its transitional tag compare.
-        if matches!(op, hir::BinOp::Eq | hir::BinOp::Ne) {
-            self.reject_payload_value(lhs)?;
-            self.reject_payload_value(rhs)?;
-        }
-        let span = self.hir.expr(hid).span;
-        let kind = self.lower_binary(hid, op, lhs, rhs)?;
-        let id = self.builder.alloc(kind, span);
-        self.record_type(id, hid);
-        Ok(id)
-    }
-
     /// Lower a **transitional** record literal's field initializers, in source
     /// order (a list element / mock-append argument — the record-like
     /// positions desugar in `record_lower` instead).
@@ -319,90 +289,22 @@ impl Lowering<'_> {
     }
 
     /// Fold a literal into its primitive [`ExprKind::Const`] (LC2): an `Int`
-    /// parses from source, a `String` decodes its escapes — the value is on
-    /// the node, never re-read downstream. A `Float` / `Char` / `Bool`
-    /// expression literal is outside the lowered frame (as before LC2).
-    fn lower_lit(&self, lit: hir::Lit, span: Span) -> Result<ExprKind, LowerError> {
+    /// parses from source, a `String` decodes its escapes, a `Float` parses to
+    /// its IEEE word pinned to the checked width (A3) — the value is on the
+    /// node, never re-read downstream. A `Char` / `Bool` expression literal is
+    /// still outside the lowered frame (Phase C / not A3).
+    fn lower_lit(&self, hid: HirExprId, lit: hir::Lit, span: Span) -> Result<ExprKind, LowerError> {
         match lit {
             hir::Lit::Int => Ok(ExprKind::Const(ConstVal::Int(read_int(self.src, span)?))),
             hir::Lit::Str => Ok(ExprKind::Const(ConstVal::Str(
                 read_str(self.src, span)?.into_boxed_str(),
             ))),
-            hir::Lit::Float | hir::Lit::Char | hir::Lit::Bool => Ok(ExprKind::Unsupported),
+            hir::Lit::Float => Ok(ExprKind::Const(ConstVal::Float {
+                bits: read_float(self.src, span)?,
+                width: self.float_width(hid),
+            })),
+            hir::Lit::Char | hir::Lit::Bool => Ok(ExprKind::Unsupported),
         }
-    }
-
-    /// Lower a binary operator: fold to the primitive [`ExprKind::IntOp`] when
-    /// the type side-table proves it integer-scalar, else keep the transitional
-    /// [`ExprKind::BinaryOp`] (String `==` / any operator in an untyped body —
-    /// codegen still dispatches those by operand shape; a **String-typed** `+`
-    /// never reaches here — `lower_expr` desugars it, LC4).
-    ///
-    /// - `-` `*` `!=` `<` `>` `<=` `>=` fold unconditionally: no codegen path
-    ///   ever shape-dispatched them, so the primitive form is 1:1.
-    /// - `+` folds iff the node's own checked type is `Int` (an *untyped* `+`
-    ///   is the mock sliver's concat candidate — the arena walk's honesty).
-    /// - `==` folds iff *both operands* check integer-scalar (`Int` / `Bool`):
-    ///   a `String` `==` byte-compares, and a variant `==` compares tags via
-    ///   the transitional operand-shape path.
-    /// - `/` `%` `and` `or` never fold (no primitive yet) — the transitional
-    ///   node is rejected by codegen exactly as before.
-    fn lower_binary(
-        &mut self,
-        hid: HirExprId,
-        op: hir::BinOp,
-        lhs: HirExprId,
-        rhs: HirExprId,
-    ) -> Result<ExprKind, LowerError> {
-        let folded = match op {
-            hir::BinOp::Sub => Some(IntBinOp::Sub),
-            hir::BinOp::Mul => Some(IntBinOp::Mul),
-            hir::BinOp::Ne => Some(IntBinOp::Ne),
-            hir::BinOp::Lt => Some(IntBinOp::Lt),
-            hir::BinOp::Gt => Some(IntBinOp::Gt),
-            hir::BinOp::Le => Some(IntBinOp::Le),
-            hir::BinOp::Ge => Some(IntBinOp::Ge),
-            hir::BinOp::Add if self.is_int_typed(hid) => Some(IntBinOp::Add),
-            hir::BinOp::Eq if self.is_scalar_typed(lhs) && self.is_scalar_typed(rhs) => {
-                Some(IntBinOp::Eq)
-            }
-            _ => None,
-        };
-        let (a, b) = (self.lower_expr(lhs)?, self.lower_expr(rhs)?);
-        Ok(match folded {
-            Some(op) => ExprKind::IntOp { op, a, b },
-            None => ExprKind::BinaryOp { op, lhs: a, rhs: b },
-        })
-    }
-
-    /// Whether the checker recorded an `Int` type for `hid`.
-    fn is_int_typed(&self, hid: HirExprId) -> bool {
-        matches!(
-            self.types.types.get(&hid),
-            Some(Ty::Primitive(Primitive::Int | Primitive::I64))
-        )
-    }
-
-    /// Whether the checker recorded a `String` type for `hid` — the LC4
-    /// concat-desugar trigger (synthesis-only: the side-table decides, never
-    /// an operand-shape guess; the untyped mock sliver stays transitional).
-    fn is_string_typed(&self, hid: HirExprId) -> bool {
-        matches!(
-            self.types.types.get(&hid),
-            Some(Ty::String | Ty::EmptyString)
-        )
-    }
-
-    /// Whether the checker recorded a one-word integer-scalar type (`Int` /
-    /// `Bool`) for `hid` — the operand shapes an `==` folds to a plain `icmp`
-    /// over.
-    fn is_scalar_typed(&self, hid: HirExprId) -> bool {
-        matches!(
-            self.types.types.get(&hid),
-            Some(Ty::Primitive(
-                Primitive::Int | Primitive::I64 | Primitive::Bool
-            ))
-        )
     }
 
     /// Lower method-call sugar (E4): classify the method name into a
@@ -513,6 +415,7 @@ impl Lowering<'_> {
 
 mod alloc_lower;
 mod arena_facts;
+mod binop_lower;
 mod entry;
 mod error;
 mod facts;
@@ -542,7 +445,7 @@ pub use arena_facts::ArenaFacts;
 pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
-use literals::{read_int, read_str};
+use literals::{read_float, read_int, read_str};
 pub use loop_facts::LoopFacts;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use scheduler_facts::SchedulerFacts;
