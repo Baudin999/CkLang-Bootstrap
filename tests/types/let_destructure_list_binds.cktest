@@ -2,7 +2,7 @@
 
 mod LetDestructureListBinds
 
-type Size = U16
+type Size = u16
 
 newtype List<T, size: Size>
 

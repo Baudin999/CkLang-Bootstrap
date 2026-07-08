@@ -2,8 +2,8 @@
 
 mod NumericLiteralTurbofish
 
-fn width_pinned() -> I32 {
-  8::<I32>
+fn width_pinned() -> i32 {
+  8::<i32>
 }
 
 # expected: diagnostics

@@ -24,8 +24,8 @@ pub enum Primitive {
     /// Provisional fixed-width integers (the stdlib pass settles the full set).
     I32,
     I64,
-    /// The byte — the third `Memory` machine-op width (MA1.4): `load::<U8>`
-    /// zero-extends to the word, `store::<U8>` truncates, `size_of::<U8>` = 1.
+    /// The byte — the third `Memory` machine-op width (MA1.4): `load::<u8>`
+    /// zero-extends to the word, `store::<u8>` truncates, `size_of::<u8>` = 1.
     U8,
     U16,
     Bool,
@@ -43,22 +43,26 @@ pub enum Primitive {
 }
 
 impl Primitive {
-    /// This primitive's manifest display spelling — the source-name a
-    /// diagnostic renders it by (`Int`, `F32`, …).
+    /// This primitive's **canonical** manifest display spelling — the source
+    /// name a diagnostic renders it by. The fixed-width scalars are
+    /// **lowercase-only** (`f32`, `u8`, `i64`; the canonical CkLang surface of
+    /// `docs/types.md` §"Built-in primitives", locked by A4c); `Int` / `Bool` /
+    /// `Char` stay capitalized. Kept a round-trip with
+    /// [`from_name`](Primitive::from_name): `from_name(p.name()) == Some(p)`.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Primitive::Int => "Int",
-            Primitive::I32 => "I32",
-            Primitive::I64 => "I64",
-            Primitive::U8 => "U8",
-            Primitive::U16 => "U16",
+            Primitive::I32 => "i32",
+            Primitive::I64 => "i64",
+            Primitive::U8 => "u8",
+            Primitive::U16 => "u16",
             Primitive::Bool => "Bool",
             Primitive::Char => "Char",
-            Primitive::F8 => "F8",
-            Primitive::F16 => "F16",
-            Primitive::F32 => "F32",
-            Primitive::F64 => "F64",
+            Primitive::F8 => "f8",
+            Primitive::F16 => "f16",
+            Primitive::F32 => "f32",
+            Primitive::F64 => "f64",
         }
     }
 
@@ -81,22 +85,26 @@ impl Primitive {
         }
     }
 
-    /// The primitive a built-in type **spelling** names, if any (`"F32"` →
-    /// `F32`). `String` / `EmptyString` / `Unit` / `Nothing` are `Ty`-level
-    /// built-ins, not primitives, so they are **not** handled here — the lift
-    /// layer ([`crate::lift`]) maps those spellings itself.
+    /// The primitive a built-in type **spelling** names, if any (`"f32"` →
+    /// `F32`). The fixed-width scalars are **lowercase-only** (A4c: no dual
+    /// spellings — an uppercase `"F32"` no longer resolves, so a stale pin
+    /// fails loud instead of silently defaulting); `Int` / `Bool` / `Char` keep
+    /// their capitalized spelling. `String` / `EmptyString` / `Unit` /
+    /// `Nothing` are `Ty`-level built-ins, not primitives, so they are **not**
+    /// handled here — the lift layer ([`crate::lift`]) maps those spellings
+    /// itself.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Primitive> {
         Some(match name {
             "Int" => Primitive::Int,
-            "I32" => Primitive::I32,
-            "I64" => Primitive::I64,
-            "U8" => Primitive::U8,
-            "U16" => Primitive::U16,
-            "F8" => Primitive::F8,
-            "F16" => Primitive::F16,
-            "F32" => Primitive::F32,
-            "F64" => Primitive::F64,
+            "i32" => Primitive::I32,
+            "i64" => Primitive::I64,
+            "u8" => Primitive::U8,
+            "u16" => Primitive::U16,
+            "f8" => Primitive::F8,
+            "f16" => Primitive::F16,
+            "f32" => Primitive::F32,
+            "f64" => Primitive::F64,
             "Bool" => Primitive::Bool,
             "Char" => Primitive::Char,
             _ => return None,
@@ -153,6 +161,28 @@ mod tests {
         }
         assert_eq!(Primitive::from_name("String"), None);
         assert_eq!(Primitive::from_name("Nope"), None);
+    }
+
+    /// A4c: the fixed-width scalars are **lowercase-only**. The lowercase
+    /// spelling resolves; the old uppercase spelling does **not** (no dual
+    /// spellings — a stale `::<f32>` pin now fails loud). `Int` / `Bool` /
+    /// `Char` keep their capitalized spelling.
+    #[test]
+    fn scalar_widths_are_lowercase_only() {
+        assert_eq!(Primitive::from_name("f32"), Some(Primitive::F32));
+        assert_eq!(Primitive::from_name("u8"), Some(Primitive::U8));
+        assert_eq!(Primitive::from_name("i64"), Some(Primitive::I64));
+        // The uppercase spellings no longer resolve.
+        assert_eq!(Primitive::from_name("F32"), None);
+        assert_eq!(Primitive::from_name("U8"), None);
+        assert_eq!(Primitive::from_name("I64"), None);
+        // The canonical display is the lowercase spelling.
+        assert_eq!(Primitive::F32.name(), "f32");
+        assert_eq!(Primitive::U8.name(), "u8");
+        // `Int` / `Bool` / `Char` stay capitalized.
+        assert_eq!(Primitive::from_name("Int"), Some(Primitive::Int));
+        assert_eq!(Primitive::from_name("Bool"), Some(Primitive::Bool));
+        assert_eq!(Primitive::from_name("Char"), Some(Primitive::Char));
     }
 
     /// The `f*` family's widths mirror the integer family's; `is_float` names

@@ -21,7 +21,7 @@ Each of these is a landed or locked design fact, not an accident — observed
 directly while building the stone:
 
 - **Byte-per-flag over an `os_acquire` region.** No bit ops lower yet, so
-  each flag is one `::<U8>` byte (`os_acquire` zero-fills; the number IS its
+  each flag is one `::<u8>` byte (`os_acquire` zero-fills; the number IS its
   index across a 1,000,001-byte region) — 8x the memory traffic of a
   bit-packed sieve.
 - **`while<N>`'s bound guard is ENFORCED at runtime** (bounded-everything is

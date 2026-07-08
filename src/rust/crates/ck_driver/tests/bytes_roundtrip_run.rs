@@ -1,6 +1,6 @@
 //! The **MA1.5 `Bytes.ck`** gate (`plan.md` row 14a item (4)): the
 //! PURE-CkLang byte-copy unit — a `while<65536>` over a memory-held cursor
-//! and the `::<U8>` width — round-trips region-to-region AND
+//! and the `::<u8>` width — round-trips region-to-region AND
 //! String-to-region, each property proven by full-width `==`.
 //!
 //! One fixture, exiting **42**:

@@ -5,7 +5,7 @@
 // a scale no other stone reaches. The design constraints ARE the landed
 // language: no integer `/` or `%` (a sieve needs neither — the factor walk
 // stops at `f * f < 1000001` and strikes advance by `j + f`), no bit ops
-// (one BYTE per flag through the `::<U8>` width — `os_acquire` zero-fills,
+// (one BYTE per flag through the `::<u8>` width — `os_acquire` zero-fills,
 // so 0 = prime candidate, 1 = struck composite, and acquiring limit+1 bytes
 // makes the number BE its index), and no allocation inside any loop (one
 // 64-byte scratch region acquired up front holds every memory-held cursor —
@@ -39,7 +39,7 @@ mod Main
 // caller's scratch word at offset 8 (no acquisition here — this fn runs
 // inside the factor walk).
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
-  let marked = Memory::load::<U8>(Memory::handle_at::<U8>(flags, f));
+  let marked = Memory::load::<u8>(Memory::handle_at::<u8>(flags, f));
   let start = match marked == 0 {
     true  -> f * f
     false -> 1000001
@@ -47,7 +47,7 @@ fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
   Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), start);
   while<499999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8)) < 1000001 {
     let j = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
-    Memory::store::<U8>(Memory::handle_at::<U8>(flags, j), 1::<U8>);
+    Memory::store::<u8>(Memory::handle_at::<u8>(flags, j), 1::<u8>);
     Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), j + f);
   }
 }
@@ -66,7 +66,7 @@ fn main() -> Int {
   Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 2);
   while<999999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
     let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16));
-    let flag = Memory::load::<U8>(Memory::handle_at::<U8>(flags, i));
+    let flag = Memory::load::<u8>(Memory::handle_at::<u8>(flags, i));
     let inc = match flag == 0 {
       true  -> 1
       false -> 0
@@ -76,10 +76,10 @@ fn main() -> Int {
     Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), i + 1);
   }
   let count = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 24));
-  let top = Memory::load::<U8>(Memory::handle_at::<U8>(flags, 999983));
-  let comp = Memory::load::<U8>(Memory::handle_at::<U8>(flags, 999981));
-  let two = Memory::load::<U8>(Memory::handle_at::<U8>(flags, 2));
-  let four = Memory::load::<U8>(Memory::handle_at::<U8>(flags, 4));
+  let top = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999983));
+  let comp = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999981));
+  let two = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 2));
+  let four = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 4));
   Memory::os_release(scratch, 64);
   Memory::os_release(flags, 1000001);
   match count == 78498 {

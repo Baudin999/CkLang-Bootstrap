@@ -10,7 +10,7 @@
 //!   union (`Maybe::Some<Int> or Maybe::None`). Load-bearing when the
 //!   receiving slot is itself generic-open; the bare reference would
 //!   otherwise trigger E0706 downstream.
-//! - **Numeric literal** — `8::<I32>` pins a literal's primitive width.
+//! - **Numeric literal** — `8::<i32>` pins a literal's primitive width.
 //!   A bare numeric literal still synthesizes its unlimited default
 //!   (`Int` for an integer, `F64` for a float).
 //!
@@ -26,7 +26,7 @@ use ck_hir::{Interner, ModuleScope, TypeId};
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
-use crate::diag::{e0708, e0713, e0714, e0715};
+use crate::diag::{e0708, e0713, e0714, e0715, e0739};
 use crate::lift::{
     GenericParam, expand_data_type, lift_required_type_ref, list_literal_nominal, parse_int_literal,
 };
@@ -173,11 +173,13 @@ pub(crate) fn synth_variant_ref(
 /// type unchanged. A turbofish on a **float** local pins the conversion's
 /// target width: the reference synthesizes as the pinned float primitive (the
 /// converted value's type), so a `let j: f32 = i::<f32>` ties. Only float→float
-/// is A4 — a turbofish that does not name a float width leaves the local's type
-/// unchanged (integer / `Char` conversion is a later slice, §3b/§3c). The
-/// target width is the universal pin, never a `match type_name`: membership
-/// lives on the type ([`Primitive::is_float`]). E0708 fires on a turbofish
-/// arity other than one.
+/// is A4 — a turbofish that names a **resolvable** non-float type (a generic
+/// `::<T>`, a nominal `::<Region>`, a non-float scalar) leaves the local's type
+/// unchanged (integer / `Char` conversion is a later slice, §3b/§3c). A pin
+/// that resolves to **no type** is an honest **E0739** (A4c), never a silent
+/// fall-back to the local's own width. The target width is the universal pin,
+/// never a `match type_name`: membership lives on the type
+/// ([`Primitive::is_float`]). E0708 fires on a turbofish arity other than one.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn synth_local_ref(
     local_ty: Ty,
@@ -214,6 +216,18 @@ pub(crate) fn synth_local_ref(
     let pinned = lift_required_type_ref(arg_refs[0], src, scope, interner, caller_generics);
     match &pinned {
         Ty::Primitive(p) if p.is_float() => pinned,
+        // A4c defect #2: a pin that resolves to **no type** (`Ty::Unknown` — a
+        // stale uppercase `::<f32>`, a typo, an out-of-scope name) is an honest
+        // error, never a silent fall-back to the local's own width. A resolvable
+        // pin never lands here: a generic `::<T>` lifts to `Ty::Var`, a nominal
+        // `::<Region>` to `Ty::Nominal`, a non-float scalar to `Ty::Primitive` —
+        // each of those is outside A4's float→float scope and keeps the local's
+        // declared type unchanged (the `_` arm below).
+        Ty::Unknown => {
+            let name = crate::lift::single_type_head_name(arg_refs[0], src).unwrap_or("<type>");
+            diagnostics.push(e0739(name, turbofish.span));
+            Ty::Unknown
+        }
         _ => local_ty,
     }
 }

@@ -14,7 +14,7 @@
 //
 // `Bytes::copy` itself is 100% CkLang: a `while<65536>` (MA1.2's enforced
 // bound — the 65536 ceiling is one region's capacity; a longer copy RAISES,
-// never spins) over a memory-held cursor, one `::<U8>` load/store per pass
+// never spins) over a memory-held cursor, one `::<u8>` load/store per pass
 // (MA1.4's byte width). Gated by `ck_driver/tests/bytes_roundtrip_run.rs`.
 
 mod Main
@@ -22,17 +22,17 @@ mod Main
 fn main() -> Int {
   let src = Memory::os_acquire(64);
   let dst = Memory::os_acquire(64);
-  Memory::store::<U8>(Memory::handle_at::<U8>(src, 0), 40::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(src, 1), 2::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(src, 2), 9::<U8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(src, 0), 40::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(src, 1), 2::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(src, 2), 9::<u8>);
   Bytes::copy(src, dst, 3, 2);
   let s = "ck";
   Bytes::copy(Bytes::of_str(s), dst, 6, Bytes::str_len(s));
-  let a = Memory::load::<U8>(Memory::handle_at::<U8>(dst, 3));
-  let b = Memory::load::<U8>(Memory::handle_at::<U8>(dst, 4));
-  let over = Memory::load::<U8>(Memory::handle_at::<U8>(dst, 5));
-  let c0 = Memory::load::<U8>(Memory::handle_at::<U8>(dst, 6));
-  let k1 = Memory::load::<U8>(Memory::handle_at::<U8>(dst, 7));
+  let a = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 3));
+  let b = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 4));
+  let over = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 5));
+  let c0 = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 6));
+  let k1 = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 7));
   match a == 40 {
     true -> match b == 2 {
       true -> match over == 0 {

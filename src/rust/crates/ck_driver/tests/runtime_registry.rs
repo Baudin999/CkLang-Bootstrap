@@ -238,11 +238,11 @@ const RUNTIME_TESTED: &[&str] = &[
     "union_copy",
     // `bytes_roundtrip_run::fn_main_roundtrips_bytes_through_the_cklang_bytes_unit`
     // — the MA1.5 gate: the pure-CkLang `Bytes::copy` (while<65536> over the
-    // `::<U8>` width) round-trips region-to-region (stop-at-len proven) and
+    // `::<u8>` width) round-trips region-to-region (stop-at-len proven) and
     // String-to-region via the `of_str`/`str_len` ABI-word leaves; exit 42.
     "bytes_roundtrip",
     // `u8_roundtrip_run::fn_main_roundtrips_bytes_with_proven_widths` — the
-    // MA1.4 gate: `::<U8>` byte store/load widths PROVEN (uload8/istore8,
+    // MA1.4 gate: `::<u8>` byte store/load widths PROVEN (uload8/istore8,
     // full-width `==` checks); exit 42, freestanding.
     "u8_roundtrip",
     // `float_arith_run::fn_main_computes_float_arithmetic_to_a_pinned_value` —

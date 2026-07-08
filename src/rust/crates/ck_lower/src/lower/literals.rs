@@ -10,7 +10,7 @@ use super::LowerError;
 pub(super) fn read_int(src: &str, span: Span) -> Result<i64, LowerError> {
     src.get(span.start.0 as usize..span.end.0 as usize)
         // A pinned literal's span covers its value turbofish too
-        // (`42::<U8>`, the universal-pin spelling) — the VALUE is everything
+        // (`42::<u8>`, the universal-pin spelling) — the VALUE is everything
         // before the `::` (MA1.4; the pin itself was consumed at check time).
         .map(|t| t.split("::").next().unwrap_or(t))
         .and_then(|t| t.trim().parse::<i64>().ok())
@@ -20,7 +20,7 @@ pub(super) fn read_int(src: &str, span: Span) -> Result<i64, LowerError> {
 /// Parse a `Float` literal's value from its source span, returned as the
 /// `f64` **bit pattern** (A3: folded here, once — the float sibling of
 /// [`read_int`]). Like the integer reader, a pinned literal's span may cover
-/// its value turbofish (`3.14::<F32>`), so the VALUE is everything before the
+/// its value turbofish (`3.14::<f32>`), so the VALUE is everything before the
 /// `::`. The lexer already validated the float notation, so a parse failure
 /// here is defensive.
 pub(super) fn read_float(src: &str, span: Span) -> Result<u64, LowerError> {

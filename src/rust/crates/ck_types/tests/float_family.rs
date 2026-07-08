@@ -36,24 +36,25 @@ fn float_family_is_symmetric_and_distinct() {
     }
 }
 
-/// The family renders with its manifest source-name spelling.
+/// The family renders with its **canonical lowercase** source-name spelling
+/// (A4c: the fixed-width scalars are lowercase-only).
 #[test]
 fn float_family_renders_its_source_names() {
     let i = Interner::new();
     assert_eq!(
         format!("{}", display(&Ty::Primitive(Primitive::F8), &i)),
-        "F8"
+        "f8"
     );
     assert_eq!(
         format!("{}", display(&Ty::Primitive(Primitive::F16), &i)),
-        "F16"
+        "f16"
     );
     assert_eq!(
         format!("{}", display(&Ty::Primitive(Primitive::F32), &i)),
-        "F32"
+        "f32"
     );
     assert_eq!(
         format!("{}", display(&Ty::Primitive(Primitive::F64), &i)),
-        "F64"
+        "f64"
     );
 }

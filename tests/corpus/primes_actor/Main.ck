@@ -25,7 +25,7 @@
 //
 // The sieve itself is byte-for-byte the `corpus/primes` algorithm: no `/` or
 // `%` (the factor walk stops at `f * f < 1000001`, strikes advance by `j + f`),
-// one BYTE per flag through `::<U8>` (`os_acquire` zero-fills, so 0 = prime
+// one BYTE per flag through `::<u8>` (`os_acquire` zero-fills, so 0 = prime
 // candidate, 1 = struck composite), no allocation inside any loop (one 64-byte
 // scratch holds every cursor; the flag region is NOT the arena).
 
@@ -50,7 +50,7 @@ data SieveBroken composes Error {
 // VALUE, keeping the loop guard a plain compare). The cursor is the caller's
 // scratch word at offset 8.
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
-  let marked = Memory::load::<U8>(Memory::handle_at::<U8>(flags, f));
+  let marked = Memory::load::<u8>(Memory::handle_at::<u8>(flags, f));
   let start = match marked == 0 {
     true  -> f * f
     false -> 1000001
@@ -58,7 +58,7 @@ fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
   Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), start);
   while<499999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8)) < 1000001 {
     let j = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
-    Memory::store::<U8>(Memory::handle_at::<U8>(flags, j), 1::<U8>);
+    Memory::store::<u8>(Memory::handle_at::<u8>(flags, j), 1::<u8>);
     Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), j + f);
   }
 }
@@ -116,7 +116,7 @@ actor Main {
     Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 2);
     while<999999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
       let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16));
-      let flag = Memory::load::<U8>(Memory::handle_at::<U8>(flags, i));
+      let flag = Memory::load::<u8>(Memory::handle_at::<u8>(flags, i));
       let inc = match flag == 0 {
         true  -> 1
         false -> 0
@@ -131,19 +131,19 @@ actor Main {
     // flag byte to an Int marked-value (0 = unmarked, 1 = marked) right here —
     // flags only ever hold 0 or 1, so the fold is exact — then hand the Int to
     // the crash-or-clean guards.
-    let top = match Memory::load::<U8>(Memory::handle_at::<U8>(flags, 999983)) == 0 {
+    let top = match Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999983)) == 0 {
       true  -> 0
       false -> 1
     };
-    let comp = match Memory::load::<U8>(Memory::handle_at::<U8>(flags, 999981)) == 0 {
+    let comp = match Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999981)) == 0 {
       true  -> 0
       false -> 1
     };
-    let two = match Memory::load::<U8>(Memory::handle_at::<U8>(flags, 2)) == 0 {
+    let two = match Memory::load::<u8>(Memory::handle_at::<u8>(flags, 2)) == 0 {
       true  -> 0
       false -> 1
     };
-    let four = match Memory::load::<U8>(Memory::handle_at::<U8>(flags, 4)) == 0 {
+    let four = match Memory::load::<u8>(Memory::handle_at::<u8>(flags, 4)) == 0 {
       true  -> 0
       false -> 1
     };

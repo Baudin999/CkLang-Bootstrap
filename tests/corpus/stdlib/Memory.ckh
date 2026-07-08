@@ -40,7 +40,7 @@ fn os_release(region: Region, bytes: usize) -> Unit
 
 /// <summary>The compile-time byte size of `T` — codegen knows every type's
 /// layout, so this folds to a constant. Turbofished at the call site
-/// (`Memory::size_of::<U8>()`), there being no value argument to infer from.</summary>
+/// (`Memory::size_of::<u8>()`), there being no value argument to infer from.</summary>
 fn size_of<T>() -> usize
 
 /// <summary>Form a typed handle to offset `byte_offset` within `base`. The one

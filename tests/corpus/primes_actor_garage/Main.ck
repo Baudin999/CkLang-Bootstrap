@@ -51,7 +51,7 @@ data SieveBroken composes Error {
 // +2f keeps it odd, so no even cell is ever written. Cursor = scratch word
 // [8]. The 166,666 bound is f=3's exact walk — (1000000-9)/6 + 1, the longest.
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
-  let marked = Memory::load::<U8>(Memory::handle_at::<U8>(flags, f));
+  let marked = Memory::load::<u8>(Memory::handle_at::<u8>(flags, f));
   let start = match marked == 0 {
     true  -> f * f
     false -> 1000001
@@ -60,7 +60,7 @@ fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
   Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), start);
   while<166666> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8)) < 1000001 {
     let j = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
-    Memory::store::<U8>(Memory::handle_at::<U8>(flags, j), 1::<U8>);
+    Memory::store::<u8>(Memory::handle_at::<u8>(flags, j), 1::<u8>);
     Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), j + step);
   }
 }
@@ -89,7 +89,7 @@ fn run_pass() -> Int {
   Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 3);
   while<499999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
     let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16));
-    let flag = Memory::load::<U8>(Memory::handle_at::<U8>(flags, i));
+    let flag = Memory::load::<u8>(Memory::handle_at::<u8>(flags, i));
     let inc = match flag == 0 {
       true  -> 1
       false -> 0
@@ -136,20 +136,20 @@ fn fill_powers(pw: Region) -> Unit {
 }
 
 // Fill the glyph table `gl` (U8 bytes): gl[0..9] = '0'..'9' (ASCII 48..57),
-// gl[10] = '.' (46). A glyph is copied byte-to-byte (load::<U8> -> store::<U8>,
+// gl[10] = '.' (46). A glyph is copied byte-to-byte (load::<u8> -> store::<u8>,
 // both inline) so no U8 value ever crosses a function boundary.
 fn fill_glyphs(gl: Region) -> Unit {
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 0), 48::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 1), 49::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 2), 50::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 3), 51::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 4), 52::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 5), 53::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 6), 54::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 7), 55::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 8), 56::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 9), 57::<U8>);
-  Memory::store::<U8>(Memory::handle_at::<U8>(gl, 10), 46::<U8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 0), 48::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 1), 49::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 2), 50::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 3), 51::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 4), 52::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 5), 53::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 6), 54::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 7), 55::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 8), 56::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 9), 57::<u8>);
+  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 10), 46::<u8>);
 }
 
 // Extract the digit at place `pw[idx]` from the remaining value held in
@@ -173,8 +173,8 @@ fn digit_at(pw: Region, work: Region, idx: Int) -> Int {
 // overwrite it — how leading zeros are suppressed without a branch).
 fn put_glyph(buf: Region, gl: Region, work: Region, slot: Int, keep: Int) -> Unit {
   let len = Memory::load::<Int>(Memory::handle_at::<Int>(work, 8));
-  let ch = Memory::load::<U8>(Memory::handle_at::<U8>(gl, slot));
-  Memory::store::<U8>(Memory::handle_at::<U8>(buf, len), ch);
+  let ch = Memory::load::<u8>(Memory::handle_at::<u8>(gl, slot));
+  Memory::store::<u8>(Memory::handle_at::<u8>(buf, len), ch);
   Memory::store::<Int>(Memory::handle_at::<Int>(work, 8), len + keep);
 }
 

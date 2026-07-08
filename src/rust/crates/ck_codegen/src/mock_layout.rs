@@ -24,8 +24,8 @@ pub enum ScalarKind {
     Str,
     Variant,
     /// The `U8` byte width (MA1.4, the third `Memory` machine-op width):
-    /// `load::<U8>` zero-extends into the i64 word, `store::<U8>` truncates
-    /// to the low byte, `size_of::<U8>` = 1, `handle_at::<U8>` is the same
+    /// `load::<u8>` zero-extends into the i64 word, `store::<u8>` truncates
+    /// to the low byte, `size_of::<u8>` = 1, `handle_at::<u8>` is the same
     /// raw byte-offset add every width uses.
     Byte,
 }

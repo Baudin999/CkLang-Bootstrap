@@ -1,18 +1,23 @@
-//! The **A4 float width-conversion** gate (`plan_values.md` §3a/§10 Phase A):
-//! the value turbofish `expr::<T>` — the universal pin on a value — narrows a
-//! float (`f64 -> f32` via Cranelift `fdemote`) and widens one (`f32 -> f64` via
-//! `fpromote`) at the **primitive-op tier** — NOT a floor leaf, so the ISA
-//! row-set is unchanged.
+//! The **A4/A4c float width-conversion** gate (`plan_values.md` §3a/§10 Phase
+//! A): the value turbofish `expr::<T>` — the universal pin on a value — narrows
+//! a float (`f64 -> f32` via Cranelift `fdemote`) and widens one (`f32 -> f64`
+//! via `fpromote`) at the **primitive-op tier** — NOT a floor leaf, so the ISA
+//! row-set is unchanged. The pin uses the canonical **lowercase** scalar
+//! spelling (`::<f32>` / `::<f64>`; A4c).
 //!
 //! One fixture, exiting **42**:
 //!
-//! - `float_convert` — narrows `12.0::<f32>`, widens it back, and narrows
-//!   `0.5::<f32>`, proving each converted value against a **pinned**
-//!   exactly-representable literal via a same-width `==` in a `match` (12.0 /
-//!   0.5 are exact in both f32 and f64, so the compares are bit-deterministic
-//!   and the `f64 -> f32 -> f64` round-trip is bit-exact), all three true
-//!   completing the exit-42 chain. A wrong direction (`fdemote` <-> `fpromote`)
-//!   or a smeared word breaks a different check, so the exit code discriminates.
+//! - `float_convert` — a **precision-loss** gate that cannot pass trivially
+//!   (A4c). It narrows `0.1` (INEXACT in f32) to f32 and widens it back: the
+//!   f64 -> f32 -> f64 round-trip must **break equality** (`b == 0.1` is
+//!   FALSE) — proof the `::<f32>` pin genuinely converts and does not silently
+//!   fold to identity (the pre-A4c defect, which kept everything f64 so
+//!   `12.0 == 12.0` passed with no `fdemote`/`fpromote` emitted). A same-width
+//!   `n == 0.1::<f32>` is TRUE (the narrow lands the right f32) and an EXACT
+//!   `0.5` round-trip is TRUE (exactly-representable values survive), so the
+//!   gate discriminates in BOTH directions — neither "always identity" nor
+//!   "always corrupt" can satisfy it. All three complete the exit-42 chain; a
+//!   wrong direction or a smeared word breaks a distinct check.
 //!
 //! Freestanding "Done when" properties mirror `float_arith_run.rs`: empty
 //! NEEDED, empty `nm -u`, no libc/`ck_rt` symbols (the conversions are pure SSE
@@ -25,11 +30,13 @@ use std::process::Command;
 use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// Exit 42 after three proven float conversions (`fdemote`/`fpromote`).
+/// Exit 42 after a proven precision-losing round-trip plus a preserved exact
+/// one (`fdemote`/`fpromote`).
 const EXPECTED_EXIT: i32 = 42;
 
-/// Convert float widths and prove every result against a pinned literal —
-/// freestanding, exit 42.
+/// Convert float widths and prove the conversion is GENUINE — an inexact-in-f32
+/// value (`0.1`) round-trips with precision loss while an exact one (`0.5`)
+/// survives — freestanding, exit 42.
 #[test]
 fn fn_main_converts_float_widths_to_a_pinned_value() {
     let app_name = "float_convert";

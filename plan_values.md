@@ -466,11 +466,12 @@ is the memory of this plan — never invent a per-type slice shape.
   codegen emits as a single Cranelift `fdemote` (wider → narrower) / `fpromote`
   (narrower → wider) at the **primitive-op tier — no floor leaf**. A same-width
   `::<same>` pin is an identity (the pass folds it away, no node). Gate:
-  `tests/corpus/float_convert` narrows `12.0`→f32, widens it back (a bit-exact
-  `f64 → f32 → f64` round-trip), and narrows `0.5`→f32, each PROVEN against a
-  pinned exactly-representable literal → **exit 42, freestanding**
+  `tests/corpus/float_convert` → **exit 42, freestanding**
   (`ck_driver/tests/float_convert_run.rs`; discriminates — a wrong direction /
-  smeared word breaks a distinct check). **ISA row-set unchanged (still 23);
+  smeared word breaks a distinct check). *(A4's original gate narrowed the
+  exactly-representable `12.0`/`0.5`, which — combined with the lowercase-pin
+  fallback bug — passed WITHOUT any conversion running; **A4c rewrote it** to a
+  real precision-loss gate over the inexact `0.1`.)* **ISA row-set unchanged (still 23);
   R3/R4 caps NOT raised** (the float scalar concern decomposed into
   `ck_codegen::value::emit_float_scalar`). At A4's landing `f8`/`f16` were an
   honest deferred backend error (no IEEE-8 type; f16 needs soft-float libcalls a
@@ -495,11 +496,39 @@ is the memory of this plan — never invent a per-type slice shape.
   undefined) symbol, and the **ISA row-set is unchanged (still 23)** with zero
   new leaf. R3/R4 caps NOT raised (the repr law decomposed onto the type +
   `ck_codegen::value::float_repr_type`). Gated by
-  `ck_driver/tests/float_narrow_run.rs`. *(Turbofish width pins are spelled
-  uppercase — `::<F8>`/`::<F16>`/`::<F32>`/`::<F64>`, matching
-  `Primitive::from_name` and `u8_roundtrip`'s `::<U8>`; the lowercase float
-  spellings in `float_convert` silently fall back to the F64 default — a
-  pre-existing latent weak-gate wrinkle, out of A4b scope.)*
+  `ck_driver/tests/float_narrow_run.rs`. *(At A4b the turbofish width pins were
+  spelled uppercase — `::<F8>`/`::<F16>`/`::<F32>`/`::<F64>` — and the lowercase
+  float spellings in `float_convert` **silently fell back to the F64 default**,
+  so its `12.0 == 12.0` compares passed with NO conversion ever running — a
+  latent **weak gate**. **Fixed by A4c:** the fixed-width scalars are now
+  lowercase-only (`::<f8>`…`::<f64>`, `::<u8>`, `::<i64>`), the silent F64
+  fallback is a loud **E0739**, and `float_convert` is rewritten to a real
+  precision-loss gate.)*
+- **A4c — Lowercase scalar resolution + no silent F64 fallback. ✅ LANDED
+  (2026-07-08).** The fixed-width scalars are **lowercase-only canonical** —
+  `f8`/`f16`/`f32`/`f64`, `i32`/`i64`, `u8`/`u16` (the CkLang surface of
+  `docs/types.md`); `Int`/`Bool`/`Char` stay capitalized. `Primitive::from_name`
+  resolves the lowercase spellings and **drops the uppercase ones** (no dual
+  spellings), and `Primitive::name` returns the canonical lowercase (`name` /
+  `from_name` stay a round-trip). Two defects the pre-A4c `float_convert` weak
+  gate masked are closed: (1) a lowercase `::<f32>` pin now genuinely resolves
+  (it used to lift to `Unknown` and, in `synth_local_ref`, silently fold to the
+  local's own width — so `12.0 == 12.0` passed with no `fdemote`/`fpromote`
+  ever emitted); (2) a value-turbofish pin that resolves to **no type** is now a
+  loud **E0739** instead of a silent default to F64 — a generic `::<T>`
+  (`Ty::Var`) and a nominal `::<Region>` (`Ty::Nominal`) still resolve and are
+  unaffected. `float_convert` is **rewritten to a real gate** that cannot pass
+  trivially: it round-trips `0.1` (INEXACT in f32) f64→f32→f64 and requires the
+  equality to **break** (`b == 0.1` FALSE — proof the conversion is genuine)
+  while an exact `0.5` round-trip stays TRUE, so it discriminates in both
+  directions. Existing uppercase **scalar** pins migrated to lowercase across
+  the corpus/tests (`u8_roundtrip`, `float_narrow`, `primes*`, `bytes_roundtrip`,
+  `Bytes.ck`, the `type Size = u16` fixtures, `8::<i32>`); nominal pins
+  (`::<Region>`), `::<Int>`, and generic `::<T>` untouched. **Pure resolution +
+  a gate rewrite — no codegen leaf touched; ISA row-set unchanged (still 23);
+  R3/R4 caps NOT raised.** `ckc run tests/corpus/float_convert` /
+  `float_narrow` / `u8_roundtrip` each **exit 42**; an unresolvable scalar pin
+  (`a::<f99>` or a stale `a::<F32>`) is **E0739**.
 - **A5 — Crosses `fn` + actor.** A float crosses a `fn` boundary (one scalar
   word) and an actor boundary (word-copy serialize) byte-exact. *Done when:*
   `f8`…`f64` survive frame + actor round-trip **byte-exact** (f8/f16 as their

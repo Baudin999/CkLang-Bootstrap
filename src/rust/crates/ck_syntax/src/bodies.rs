@@ -339,7 +339,7 @@ impl<'a> LiteralExpr<'a> {
     }
 
     /// The optional `Turbofish` child carried by numeric literals
-    /// (`8::<I32>`, `3.14::<F64>`) — the universal-pin syntax at the literal
+    /// (`8::<i32>`, `3.14::<f64>`) — the universal-pin syntax at the literal
     /// site (`docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin`).
     /// `None` for a non-numeric literal or a numeric literal with no
     /// explicit type ascription.

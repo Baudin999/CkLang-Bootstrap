@@ -167,7 +167,7 @@ fn crashed(actor_id: Int) -> Unit {
 // The name/predicate/hint strings are REAL here — the FS6/FS7b "no
 // String→region byte copy" residue closed at FS-test, and since MA1.5b the
 // copy is REAL CkLang: `str_len` / `append_str` below are ordinary fns over
-// the `Bytes.ck` unit (its `copy` is a `while<65536>` of `::<U8>`
+// the `Bytes.ck` unit (its `copy` is a `while<65536>` of `::<u8>`
 // loads/stores; `of_str`/`str_len` are the two String ABI-word floor
 // leaves) — the pass's LC4 byte-copy / `StrPair` special forms are RETIRED.
 // The word-store framing law from the header holds unchanged: every store's

@@ -390,7 +390,7 @@ fn scalar_kind_of(ty: &Ty) -> Option<ScalarKind> {
     match ty {
         Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ScalarKind::Int),
         // MA1.4: the byte width — `load`/`store`/`size_of`/`handle_at`
-        // turbofished `::<U8>`.
+        // turbofished `::<u8>`.
         Ty::Primitive(Primitive::U8) => Some(ScalarKind::Byte),
         Ty::String | Ty::EmptyString => Some(ScalarKind::Str),
         Ty::Nominal { .. } => Some(ScalarKind::Variant),

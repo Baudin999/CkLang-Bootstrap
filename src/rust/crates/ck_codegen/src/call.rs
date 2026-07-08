@@ -216,7 +216,7 @@ fn emit_machine_op(
             };
             let addr = emit_scalar_value(fb, module, inputs, locals, *at)?;
             let val = emit_scalar_value(fb, module, inputs, locals, *value)?;
-            // MA1.4: `store::<U8>` — `istore8` TRUNCATES the i64 word to its
+            // MA1.4: `store::<u8>` — `istore8` TRUNCATES the i64 word to its
             // low byte and writes exactly one byte (neighbors untouched).
             if is_byte_width(inputs, callee_span) {
                 fb.ins().istore8(MemFlags::new(), val, addr, 0);

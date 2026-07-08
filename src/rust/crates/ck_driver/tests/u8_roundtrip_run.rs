@@ -1,6 +1,6 @@
 //! The **MA1.4 `U8` byte-width** gate (`plan.md` row 14a item (3), the FS4
 //! pattern's third machine-op width): `Memory::{load,store,size_of,
-//! handle_at}::<U8>` round-trip individual BYTES through a region, each
+//! handle_at}::<u8>` round-trip individual BYTES through a region, each
 //! width PROVEN by full-width `==` (exit codes truncate to 8 bits, so
 //! exit arithmetic alone cannot see a word-smear).
 //!
@@ -10,7 +10,7 @@
 //!   byte 0 only (`word == 298` proves the one-byte store), `uload8` it
 //!   back (`low == 42` proves the byte load — a smeared word load reads
 //!   298), the neighbor byte survives (`high == 1`), and
-//!   `size_of::<U8>()` = 1 twice completes 40 + 1 + 1.
+//!   `size_of::<u8>()` = 1 twice completes 40 + 1 + 1.
 //!
 //! Freestanding "Done when" properties mirror `while_bound_run.rs`: empty
 //! NEEDED, empty `nm -u`, no libc/`ck_rt` symbols, low KB. Docker + host
@@ -23,10 +23,10 @@ use std::process::Command;
 use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// 40 + `size_of::<U8>()` twice, after three proven width checks.
+/// 40 + `size_of::<u8>()` twice, after three proven width checks.
 const EXPECTED_EXIT: i32 = 42;
 
-/// Round-trip bytes through a region with every `::<U8>` width proven —
+/// Round-trip bytes through a region with every `::<u8>` width proven —
 /// freestanding, exit 42.
 #[test]
 fn fn_main_roundtrips_bytes_with_proven_widths() {

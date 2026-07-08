@@ -917,10 +917,11 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   scalar-tier `ExprKind::FloatConvert`, which codegen emits as a single Cranelift
   `fdemote` (narrow) / `fpromote` (widen) at the **primitive-op tier — no floor
   leaf** (ISA stays 23). A same-width `::<same>` pin is an identity (folded away).
-  Gate: `tests/corpus/float_convert` narrows `12.0`→f32, widens it back (a
-  bit-exact `f64 → f32 → f64` round-trip), narrows `0.5`→f32, each PROVEN against
-  a pinned literal → **exit 42, freestanding** (5 056 B) via
-  `ck_driver/tests/float_convert_run.rs` (discriminates). Decomposed into
+  Gate: `tests/corpus/float_convert` → **exit 42, freestanding** via
+  `ck_driver/tests/float_convert_run.rs` (discriminates). *(A4's original gate
+  narrowed the exactly-representable `12.0`/`0.5` and — with the lowercase-pin
+  fallback bug — passed WITHOUT any conversion running; **A4c rewrote it** to a
+  real precision-loss gate over the inexact `0.1`.)* Decomposed into
   `ck_codegen::value::emit_float_scalar` (no cap raise). **f8/f16 are an honest
   backend error** (deferred): `f32`/`f64` are the freestanding-native SSE widths;
   `f8` has no IEEE-8 machine type and `f16`'s x86 conversion needs soft-float
@@ -948,11 +949,32 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   exactly-representable literal, distinct failure codes, discriminates) →
   **exit 42, freestanding** (5 392 B) with **no soft-float / undefined symbol**,
   via `ck_driver/tests/float_narrow_run.rs`. Caps NOT raised (the removal of
-  `binding::float_ir_type` net-shrank `ck_codegen`). Width pins are spelled
-  uppercase (`::<F8>`…`::<F64>`, matching `Primitive::from_name` /
-  `u8_roundtrip`'s `::<U8>`); the lowercase float spellings in `float_convert`
-  silently fall to the F64 default (a pre-existing latent weak-gate wrinkle, out
-  of A4b scope). Out of frame: a float crossing a `fn`/actor boundary (A5).
+  `binding::float_ir_type` net-shrank `ck_codegen`). *(At A4b width pins were
+  spelled uppercase and the lowercase float spellings in `float_convert`
+  silently fell to the F64 default — a latent weak gate; **fixed by A4c below**.)*
+  Out of frame: a float crossing a `fn`/actor boundary (A5).
+- **Lowercase scalar resolution + no silent F64 fallback (plan_values A4c,
+  2026-07-08):** the fixed-width scalars are **lowercase-only canonical** —
+  `f8`/`f16`/`f32`/`f64`, `i32`/`i64`, `u8`/`u16` (`docs/types.md`);
+  `Int`/`Bool`/`Char` stay capitalized. `Primitive::from_name` resolves the
+  lowercase spellings and **drops the uppercase** ones (no dual spellings),
+  `Primitive::name` returns the canonical lowercase (round-trip preserved). This
+  closes the two defects the A4/A4b `float_convert` weak gate hid: (1) a
+  lowercase `::<f32>` pin now really resolves — it used to lift to `Unknown` and,
+  in `value_turbofish::synth_local_ref`, silently fold to the local's own width,
+  so `12.0 == 12.0` passed with NO `fdemote`/`fpromote` emitted; (2) a
+  value-turbofish pin resolving to **no type** is now a loud **E0739**, never a
+  silent F64 default (a generic `::<T>` → `Ty::Var` and a nominal `::<Region>` →
+  `Ty::Nominal` still resolve, unaffected). `float_convert` is **rewritten** to a
+  real precision-loss gate: it round-trips `0.1` (INEXACT in f32) f64→f32→f64 and
+  requires the equality to **break** (`b == 0.1` FALSE — the conversion is
+  genuine) while an exact `0.5` round-trip stays TRUE — discriminating in both
+  directions → **exit 42, freestanding**. Uppercase **scalar** pins migrated to
+  lowercase across the corpus (`u8_roundtrip`, `float_narrow`, `primes*`,
+  `bytes_roundtrip`, `Bytes.ck`, the `type Size = u16` fixtures, `8::<i32>`);
+  nominal `::<Region>`, `::<Int>`, and generic `::<T>` untouched. **Pure
+  resolution + gate rewrite — no codegen leaf; ISA stays 23; R3/R4 caps NOT
+  raised.**
 
 ---
 

@@ -3,7 +3,7 @@
 //! over the Memory floor — ~3.1M `while<N>` iterations (2,122,048 strikes +
 //! the 999,999-step count walk) over a 1,000,001-byte flag region, a scale
 //! no other stone reaches, designed entirely inside the landed language (no
-//! integer `/` or `%`, no bit ops — one `::<U8>` byte per flag, strikes
+//! integer `/` or `%`, no bit ops — one `::<u8>` byte per flag, strikes
 //! advance by `j + f`; no allocation inside any loop — one up-front scratch
 //! region holds every memory-held cursor).
 //!

@@ -580,6 +580,27 @@ pub fn e0708(
     .with_label(generic_decl, "type parameters declared here")
 }
 
+/// **E0739** — a **value turbofish** (`expr::<T>`) on a float local pins a name
+/// `T` that resolves to no type (A4c). The float width-conversion pin must name
+/// a real target type; an unresolvable scalar spelling (e.g. a stale
+/// uppercase `::<f32>`, or a typo) is an **honest error** here — never a silent
+/// default to the local's own width, which is how the pre-A4c fallback masked a
+/// non-converting `::<f32>`. Single span on the turbofish. A **generic
+/// type-parameter** pin (`::<T>`) and a **nominal** pin (`::<Region>`) both
+/// resolve to a type and never reach this arm.
+#[must_use]
+pub fn e0739(pin_name: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0739",
+        format!(
+            "turbofish pin `{pin_name}` names no type — a value conversion pin must \
+             name a valid target type (the fixed-width scalars are lowercase: \
+             `f32`, `u8`, `i64`, …)"
+        ),
+        primary,
+    )
+}
+
 /// **E0728** — a method call `r.f(…)` whose receiver type implements no trait
 /// declaring a method `f` at that arity ([TY5 · method-call
 /// sugar](../../../../docs/impl/type-system/TY5-method-call-sugar.md)). Single

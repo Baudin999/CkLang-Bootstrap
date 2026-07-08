@@ -14,7 +14,7 @@ impl Walker<'_> {
     /// Per-literal-kind synthesis. The `String` / `EmptyString` split reads
     /// the literal's source text (`""` is empty); everything else is uniform.
     /// For numeric literals (`Int` / `Float`) the CST is consulted for a
-    /// **turbofish** child (`8::<I32>`) which, when present, pins the
+    /// **turbofish** child (`8::<i32>`) which, when present, pins the
     /// literal's type to the ascribed primitive instead of the default
     /// `Int` / `F64`. The universal-pin syntax is
     /// `docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin`.
