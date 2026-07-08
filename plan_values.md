@@ -9,6 +9,64 @@ fixed frame layout, and able to (a) **cross a `fn` boundary** as a param / retur
 message payload. Zero new keywords, zero new floor intrinsics — the ISA leaf
 count does **not** grow.
 
+## 0. Current state & limitations (2026-07-08) — READ FIRST
+
+**The `f*` float family is real end-to-end within a program, except the actor
+boundary.** Phase A landed as (newest last):
+
+| Slice | What it did | Commit |
+|---|---|---|
+| A1 | `f8`/`f16`/`f32`/`f64` in `Primitive` + decomposed the `ck_types` type-IR (`lib.rs` is now an orchestrator; behavior lives on the type) | `2bba533` |
+| A3 | float **literals + arithmetic** (`fadd`/`fsub`/`fmul`/`fdiv`/`fcmp`) at the primitive-op tier | `877ef52` |
+| A4 | float **width conversion** via the value turbofish `expr::<T>` (`fdemote`/`fpromote`) | `9be179a` |
+| A4b | `f8`/`f16` realized as a **lowered `f32` repr** (distinct types, native SSE, no soft-float) | `5247b72` |
+| A4c | **lowercase scalar pin resolution** (`::<f32>` — uppercase now errors E0739); a silent-F64-fallback bug fixed; retired A4's hollow gate | `00b1bcc` |
+| A5a | a float **crosses a `fn` boundary** (param + return, one scalar word) byte-exact | `e4cb3b9` |
+
+A2 (precision) was **removed** — precision is an argument to the `Show`
+*operation*, not a type parameter (`plan_show.md`), so floats skip ladder rung 2.
+
+### The one limitation (NOT a dealbreaker)
+
+**Actor-boundary crossing is blocked, for every value type, not just floats.**
+`target.send(msg)` does not lower yet — `LowerError::SendUnsupported` is the
+honest stop (`ck_lower/src/lower.rs`; `tests/corpus/send_pending` pins it).
+Sending a message between actors is the **runtime plan's `MA3c-3`**, not a
+plan_values slice. **We cannot spin up / message actors at all today**, so this
+blocks the ladder's **rung 6 (crosses an actor boundary)** and slices **A5b**
+(float → actor) and **A7** (POD → actor) uniformly. They are **deferred until
+send lowering lands**; the §9 gate's actor round-trip is likewise deferred. This
+is recorded, not worked around — no faked actor path.
+
+### Handoff — a new agent continues with the OTHER value types
+
+Every remaining value type follows the **identical six-rung ladder (§10)**,
+deferring **rung 6** until send lowering exists. Order suggested by the plan:
+
+- **A6** — the multi-word POD ABI core (§3): records / `Tuple` cross a `fn`
+  boundary as their fixed word sequence; `u8` crosses unfolded (retires the
+  primes fold); `String` collapses to the generic `(ptr,len)` POD (F2 unlock).
+  **Unblocked — the highest-value next slice.**
+- **§3b integers** (conversion `u8↔i64`; the `u8` fn-crossing rides A6),
+  **§3c `Char`**, **§3d `String`**, then the **§2 composites** (`Color`,
+  `Date`/`Time`/`DateTime`, `Money`, `GeoCoord`, `Tuple`).
+
+**Cross-cutting rules a new agent must hold** (learned this run):
+- **Turbofish scalar pins are LOWERCASE** (`::<f32>`, `::<u8>`); uppercase is
+  **E0739**. An unresolvable pin **errors**, never silently defaults.
+- **One generic law**: type-directed selection on the value's width/shape, never
+  a `match type_name`; scalar arithmetic/conversion is the **primitive-op tier**
+  (single Cranelift ops), never a floor leaf. **The floor ISA is frozen at 23** —
+  every slice must keep `floor_isa.rs` at 23.
+- **Gates are real or they are nothing.** A gate must **discriminate** — mutate an
+  operand and the exit code must change (the `0.1`-round-trip precision-loss test
+  is the template that caught A4's hollow gate). Prove the container run yourself.
+- **Caps are signals, not targets.** If a file exceeds its LoC cap, **decompose by
+  concern / put behavior on the type** — never raise a cap; caps only ratchet down.
+- **Known pre-existing gap** (not values-scope): annotated `let x: T = e` does not
+  lower (fails for `Int` too) — corpora use manifest inference (`let x = …` +
+  turbofish pin).
+
 ## 1. The principle — a value type is a bounded, immutable POD
 
 A "value type" is nothing exotic: it is a **bounded, immutable, pointer-free
