@@ -120,26 +120,17 @@ exactly the §3 generalization applied to floats, and it stays lean:
    is `f8`/`f16`/`f32`/`f64`, symmetric with the integer family the compiler
    already carries.
 
-**Precision is a type-level parameter (owner, 2026-07-08).** A float carries a
-**display precision** as a **lowercase type-level parameter** — the locked
-named-lowercase-parameter pattern ([docs/types.md](docs/types.md) §"named
-lowercase trait parameter", the same law that makes `List<Int, 12>` carry
-`.size`). So `f64<precision: N>` is a manifest type: `precision` participates in
-type identity (`f64<precision: 2>` ≠ `f64<precision: 4>`), is readable as
-`x.precision`, and — being a **parameter** field — is **pinned at the type level,
-not a runtime word** (the machine repr stays one IEEE scalar; precision costs
-zero bytes). `Show<f64>` reads this pinned constant to render exactly `precision`
-fractional digits ([plan_show.md](plan_show.md) S4) — a `while<precision>` whose
-bound is statically known. Manifest precision is why CkLang needs **no
-shortest-round-trip dtoa**: the digit count is *declared*, never guessed.
-
-Two sub-decisions stay **open for the owner** (surfaced, not pre-baked):
-- **Literal → precision.** Does `3.14` imply `precision: 2` (the written
-  fractional digits — fully manifest, but then `3.14` and `3.140` are distinct
-  types), or must precision be pinned (`::<f64<precision: N>>` / annotation)?
-- **Mandatory vs default.** Is `precision` required on every float (like `List`'s
-  size), or does bare `f64` carry a language-default precision overridden when it
-  matters (lighter for arithmetic-heavy code, but a default is a hidden choice)?
+**Precision is a property of the OPERATION, not the type (owner, 2026-07-08 —
+supersedes the earlier "type-level parameter" framing).** A float is a **pure
+IEEE scalar**: `f64` is the whole type — no precision, no default, no
+`f64<precision: N>`. Precision is a **display concern of the format operation**,
+exactly as in C (`printf("%.2f", x)` — precision lives at the call site, not on
+`double`). It therefore belongs to [plan_show.md](plan_show.md): `Show::show`
+takes the fractional-digit count as an **operation argument**, never a type
+parameter. This means floats carry **no type-level parameter** and **skip rung 2**
+of the ladder (§10) — exactly like the integer family. (Contrast `String<24>`,
+whose `Size` *is* a genuine type-level bound — but that is String's slice, §3d,
+not a float concern.)
 
 `f8`/`f16`/`f32`/`f64` then behave like every other value type here: constructed from a
 literal, crossing `fn` and actor boundaries by the one generic law, **zero floor
@@ -381,9 +372,11 @@ is the memory of this plan — never invent a per-type slice shape.
    the record-layout law computes. No new leaf, no per-type arm.
 2. **Parameters** — the type's manifest type-level parameters via the locked
    named-lowercase-parameter law (`List<T, N>.size`): they participate in type
-   identity, cost **zero runtime bytes**, and read as `.param`. Float `precision`
-   is this rung. **A float without `precision` is useless, so it does NOT skip
-   this rung; a bare integer has no such parameter and does.**
+   identity, cost **zero runtime bytes**, and read as `.param`. This rung is for
+   genuine **type-level bounds** — `String<24>`'s `Size`, `List<T, N>`'s size.
+   **Floats and integers both SKIP this rung: they have no type-level parameter.**
+   Float precision is *not* here — it is a property of the format **operation**
+   ([plan_show.md](plan_show.md)), not the type (§3a).
 3. **Literal + operators** — the literal lowers via the **one generic
    literal→POD path** (§4; no `match type_name`); operators resolve through
    **declared traits** (`Add`/`Sub`/`Mul`/`Div`/`Eq`/`Ord`); `==` is structural
@@ -422,12 +415,13 @@ is the memory of this plan — never invent a per-type slice shape.
   takes. Proof: `ck_types/tests/float_family.rs`. Gates green
   (fmt/clippy/test/build). Generalizing `ValueRepr` toward a width-driven scalar
   vocabulary is A3's job (when a float word first exists).
-- **A2 — Precision (the type-level parameter).** `f64<precision: N>` carries
-  precision via the named-lowercase-parameter law: type identity
-  (`f64<precision: 2>` ≠ `f64<precision: 4>`), readable `.precision`, **pinned at
-  the type level, zero runtime bytes** (repr stays one IEEE word). *Done when:*
-  the two are distinct types, `.precision` reads the constant, repr byte-count
-  unchanged.
+- **A2 — Precision. ✂ REMOVED from this plan (owner, 2026-07-08).** Precision is
+  a property of the format **operation**, not the float type (C's
+  `printf("%.2f", x)`; §3a) — there is **no `f64<precision: N>` type**, no
+  type-level precision parameter, no language default. It moves to
+  [plan_show.md](plan_show.md) as an **argument to `Show::show`**. Floats
+  therefore skip rung 2 (no type-level parameter), exactly like the integer
+  family. Nothing to implement here; the float ladder runs A1 → A3 → A4 → A5.
 - **A3 — Literal + arithmetic. ✅ LANDED (2026-07-08).** `FloatLit` lowers via
   the one generic scalar-word path (retired `lower.rs`'s `Float → Unsupported`)
   to a float `ConstVal::Float { bits, width }`; `+ - * / == <` (and the other
@@ -445,16 +439,16 @@ is the memory of this plan — never invent a per-type slice shape.
   R3 cap (no cap raise). Gate: `tests/corpus/float_arith` proves `2.0+2.0==4.0`,
   `4.0-1.5==2.5`, `3.0*0.5==1.5`, `1.0/4.0==0.25`, `0.25<1.0` (all
   exactly-representable dyadic) → **exit 42, freestanding**
-  (`ck_driver/tests/float_arith_run.rs`). ISA row-set unchanged (still 23). **A2
-  (precision) and A4 (width conversion) remain.**
+  (`ck_driver/tests/float_arith_run.rs`). ISA row-set unchanged (still 23). **A4
+  (width conversion) is next; A2 (precision) is removed — precision is a Show
+  operation arg, not a type param.**
 - **A4 — Width conversion.** `f64 → f8`, `f8 → f64`, … across the family via
   `fdemote`/`fpromote` at the **primitive-op tier** (no leaf), through a
   **declared conversion trait**. *Done when:* a converted value matches a
   **pinned** value at each target width; ISA row-set unchanged.
 - **A5 — Crosses `fn` + actor.** A float crosses a `fn` boundary (one scalar
-  word) and an actor boundary (word-copy serialize) byte-exact; precision rides
-  as a type-level constant (zero bytes on the wire). *Done when:* `f8`…`f64`
-  survive frame + actor round-trip **byte-exact**.
+  word) and an actor boundary (word-copy serialize) byte-exact. *Done when:*
+  `f8`…`f64` survive frame + actor round-trip **byte-exact**.
 - **A6 — General multi-word POD crosses `fn`.** A bounded POD record crosses as
   its fixed word sequence (Cranelift multi-value); **String is the degenerate
   2-word `(ptr,len)` POD**, so this *is* the one ABI `plan_floor_drift.md`'s
