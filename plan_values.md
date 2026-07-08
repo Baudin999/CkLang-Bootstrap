@@ -35,6 +35,7 @@ Claude synthesis pending owner ratification):
 |---|---|---|
 | `Bool` | primitive, one word | **already crosses** (an i64-shaped word, `value.rs:122`); the trivial done case — it just needs to be *named* a value type |
 | `f32` / `f64` | scalar primitive, one word each | the **`f*` family** — lexes (`FloatLit`) + types (`F64`) but **does NOT cross yet**: lowering is `Unsupported`, `ValueRepr` has no float kind, `F32` isn't in `Primitive`. **§3a owns making them real** |
+| `i8`/`i16`/`i32`/`i64`, `u8`/`u16`/`u32`/`u64` | scalar primitive, one word each | the **integer family** — the sibling scalar family to `f*`. `Int`/`I32`/`I64`/`U8`/`U16` exist in `Primitive` and `Int` crosses as one word, but **`u8` does NOT cross a `fn` boundary yet**: `ValueRepr::Byte` is *"never a frame word"* (`layout.rs:52-56`), the exact reason `primes_actor` folds each `U8` up to an `Int`. **§3b owns making the whole family cross — the identical ladder as `f*`** |
 | `Color` | `record { r, g, b, a }` (4 channels) | literal `#RRGGBBAA` (§4); one-word *packed* storage is a layout optimization needing the bit-ops slice ([plan_primes.md](plan_primes.md) ratchet #2) |
 | `Date` | **view over** an `Instant` word | calendar day fields projected from the machine word — see below |
 | `Time` | **view over** an `Instant` word | wall-clock-of-day fields, projected — not a separate clock |
@@ -140,6 +141,29 @@ Two sub-decisions stay **open for the owner** (surfaced, not pre-baked):
 `f32`/`f64` then behave like every other value type here: constructed from a
 literal, crossing `fn` and actor boundaries by the one generic law, **zero floor
 growth.**
+
+## 3b. The integer scalar family — a value type today, but `u8` can't cross
+
+The integer widths — `i8`/`i16`/`i32`/`i64`, `u8`/`u16`/`u32`/`u64`
+([types.md](docs/types.md) §"Built-in primitives") — are the **sibling scalar
+family** to §3a's floats, and they get the **identical ladder** (§10). Most
+already exist in `Primitive` (`Int`/`I32`/`I64`/`U8`/`U16`) and `Int` crosses a
+frame as one word — but **`u8` does not cross a `fn` boundary today.**
+`ValueRepr::Byte` is marked *"never a frame word"*
+(`ck_lower/src/layout.rs:52-56`): the pass plans no record field or list element
+from a byte value, so a `U8` param / return / field / element has nowhere to
+live. This is the exact bottleneck the primes review flagged — `primes_actor`
+must **fold each `U8` flag up to an `Int`** to pass it across a boundary.
+
+The fix is the §3 generalization, **not** a `u8` special case: `u8` is the
+**degenerate 1-byte POD**, so once a bounded POD crosses as its fixed word
+sequence (§3), `u8` — and every narrow integer — crosses as its own scalar and
+the fold is retired. **Integer width conversion** (`u8 → i64` widen, `i64 → u8`
+truncate) is the **primitive-op tier** — Cranelift `uextend`/`sextend`/`ireduce`,
+the same tier as float `fdemote`/`fpromote` and the existing `U8` load/store's
+zero-extend-in / truncate-out — resolved through a **declared conversion trait**,
+never a floor leaf. The integer family behaves like every value type here: no new
+intrinsic, no per-type arm, the one ladder.
 
 ## 4. Literals — one generic literal→POD path, no per-type compiler arm
 
@@ -259,6 +283,89 @@ layout and a lucky value break different checks). The **floor ISA leaf count is
 UNCHANGED** (the `floor_isa.rs` gate stays green — no new intrinsic; float
 arithmetic is the primitive-op tier, not a leaf). Each value type lands with its
 round-trip proof recorded.
+
+## 10. The implementation slicing — one ladder, every value type
+
+**Owner-directed (2026-07-08): every value type is sliced in EXACTLY the same
+way.** The `f*` family (§3a) is the worked example; the integer family (§3b) and
+every composite type (§2) land via the **identical six-rung ladder**. The ladder
+is the memory of this plan — never invent a per-type slice shape.
+
+### The canonical ladder (per value type / family)
+
+1. **Repr** — add the type's word-shape to the generalized `ValueRepr`
+   scalar-word vocabulary (§3): a scalar width, or a fixed ordered POD sequence
+   the record-layout law computes. No new leaf, no per-type arm.
+2. **Parameters** — the type's manifest type-level parameters via the locked
+   named-lowercase-parameter law (`List<T, N>.size`): they participate in type
+   identity, cost **zero runtime bytes**, and read as `.param`. Float `precision`
+   is this rung. **A float without `precision` is useless, so it does NOT skip
+   this rung; a bare integer has no such parameter and does.**
+3. **Literal + operators** — the literal lowers via the **one generic
+   literal→POD path** (§4; no `match type_name`); operators resolve through
+   **declared traits** (`Add`/`Sub`/`Mul`/`Div`/`Eq`/`Ord`); `==` is structural
+   over the POD words. Native scalar arithmetic is the **primitive-op tier**
+   (`fadd`/`iadd`), never a floor leaf.
+4. **Conversion** — cross-width / cross-type conversions at the **primitive-op
+   tier** (float `fdemote`/`fpromote`; integer `uextend`/`sextend`/`ireduce`),
+   resolved through a **declared conversion trait**; the compiler invents no
+   method and adds no leaf.
+5. **Crosses a `fn` boundary** — the value passes as param / return / local /
+   field / element by the **one multi-word POD ABI** (Cranelift multi-value, §3).
+6. **Crosses an actor boundary** — pointer-free POD serializes by **memcpy of its
+   fixed words** (§5); byte-exact round-trip proven by the `mailbox_ring`
+   proof-chain (§9).
+
+### Phase A — the `f*` family + the ABI core (the worked example)
+
+- **A1 — Repr.** Generalize `ValueRepr` (closed catalog → scalar-word vocabulary
+  the layout law drives); add the `f*` widths to `Primitive` (`f8`/`f16`/`f32`/
+  `f64`). *Done when:* gates green, family symmetric with the integer widths, no
+  behavior change to existing types.
+- **A2 — Precision (the type-level parameter).** `f64<precision: N>` carries
+  precision via the named-lowercase-parameter law: type identity
+  (`f64<precision: 2>` ≠ `f64<precision: 4>`), readable `.precision`, **pinned at
+  the type level, zero runtime bytes** (repr stays one IEEE word). *Done when:*
+  the two are distinct types, `.precision` reads the constant, repr byte-count
+  unchanged.
+- **A3 — Literal + arithmetic.** `FloatLit` lowers via the one generic
+  scalar-word path (retire `lower.rs:331`); `+ - * / == <` → Cranelift
+  `fadd/fsub/fmul/fdiv/fcmp` at the **primitive-op tier** (not a leaf), through
+  declared traits. *Done when:* a float-arithmetic result matches a **pinned**
+  value; ISA row-set unchanged.
+- **A4 — Width conversion.** `f64 → f8`, `f8 → f64`, … across the family via
+  `fdemote`/`fpromote` at the **primitive-op tier** (no leaf), through a
+  **declared conversion trait**. *Done when:* a converted value matches a
+  **pinned** value at each target width; ISA row-set unchanged.
+- **A5 — Crosses `fn` + actor.** A float crosses a `fn` boundary (one scalar
+  word) and an actor boundary (word-copy serialize) byte-exact; precision rides
+  as a type-level constant (zero bytes on the wire). *Done when:* `f8`…`f64`
+  survive frame + actor round-trip **byte-exact**.
+- **A6 — General multi-word POD crosses `fn`.** A bounded POD record crosses as
+  its fixed word sequence (Cranelift multi-value); **String is the degenerate
+  2-word `(ptr,len)` POD**, so this *is* the one ABI `plan_floor_drift.md`'s
+  D9/F2 collapse into — no String-special repr. Retires the primes `u8→Int` fold.
+  *Done when:* a multi-field record round-trips through a user fn, `u8` crosses
+  unfolded, String rides the same law.
+- **A7 — Multi-word POD crosses an actor boundary.** *Done when:* a record sent
+  to another actor is read back byte-exact.
+
+### The integer family (§3b) — the same ladder
+
+Repr: mostly present (`Int`/`I32`/`I64`/`U8`/`U16`) · Parameters: none (bare
+integers skip rung 2) · Literal + operators: present · **Conversion**: `u8↔i64`
+widen / truncate at the primitive-op tier · **Crosses `fn`**: the live gap —
+`u8` can't cross today (`ValueRepr::Byte` *"never a frame word"*); rung 5 retires
+the primes fold · Crosses actor: rung 6. Same six rungs, no `u8`-special case.
+
+### Composite types (§2) — the same ladder
+
+`Color`, `Date`/`Time`/`DateTime`, `Money`, `GeoCoord`, `Tuple` each instantiate
+the identical six rungs: Repr = a fixed POD word-sequence (the record-layout
+law); Parameters = the type's manifest params (e.g. `Money`'s currency tag);
+Literal = the type's generic notation → words (§4); Conversion where meaningful;
+then `fn`- and actor-boundary crossing. **No composite gets a bespoke slice
+shape** — that is the whole discipline this section records.
 
 ## Sources
 
