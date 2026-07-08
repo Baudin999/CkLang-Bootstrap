@@ -99,8 +99,19 @@ crosses a frame), and **`f8`/`f16`/`f32` do not exist** in `Primitive`
 primitives") — **this section owns making the whole family real.**
 
 A float is the **scalar base case of §3**, not a special type: `f64` is one
-8-byte word, `f32` one 4-byte scalar, `f16` two bytes, `f8` one byte. The work is
-exactly the §3 generalization applied to floats, and it stays lean:
+8-byte word, `f32` one 4-byte scalar. The work is exactly the §3 generalization
+applied to floats, and it stays lean:
+
+**f8 / f16 are distinct types with a lowered `f32` repr (LOCKED, owner
+2026-07-08).** `f8` and `f16` **exist** as manifest types — `f8 is not f16 is
+not f32 is not f64` at the type level — but their **machine representation is a
+lowered `f32`** (native SSE), so every op rides native float instructions with
+**no soft-float libcall** (a freestanding binary cannot link `__truncsfhf2` &c.,
+and there is no IEEE-8 machine type). `ValueRepr::Float(F8)` / `Float(F16)` map
+to the Cranelift **F32** type; f8↔f16↔f32 conversions are repr-identity (a
+type change only), f8/f16↔f64 use `fdemote`/`fpromote`. **Memory efficiency is
+explicitly not a goal here** — the point is that the four widths exist as
+first-class types; the narrow two are f32 under the hood. (Realized by A4b, §10.)
 
 1. **Repr = a scalar word kind, not a per-type arm.** Add `f8`/`f16`/`f32`/`f64` to the
    generalized `ValueRepr` scalar vocabulary (§3) alongside `i64`/`i8`. A float
@@ -461,17 +472,24 @@ is the memory of this plan — never invent a per-type slice shape.
   (`ck_driver/tests/float_convert_run.rs`; discriminates — a wrong direction /
   smeared word breaks a distinct check). **ISA row-set unchanged (still 23);
   R3/R4 caps NOT raised** (the float scalar concern decomposed into
-  `ck_codegen::value::emit_float_scalar`). **f8/f16 honest wrinkle:** `f32`/`f64`
-  are the freestanding-native widths (SSE `cvtsd2ss`/`cvtss2sd`, no libcall);
-  `f8` has **no** IEEE-8 machine type (it is a raw byte) and `f16`'s x86
-  conversion needs soft-float libcalls (`__truncsfhf2`/`__extendhfsf2`) a
-  freestanding binary cannot link — so both are an **honest backend error**,
-  deferred, never faked. (An annotated run-path `let a: f64 = …` is a separate
-  pre-existing codegen gap — it fails for `Int` too — so the gate uses manifest
-  inference; the width comes from the literal default + turbofish pin.)
+  `ck_codegen::value::emit_float_scalar`). At A4's landing `f8`/`f16` were an
+  honest deferred backend error (no IEEE-8 type; f16 needs soft-float libcalls a
+  freestanding binary can't link); **A4b supersedes that** — f8/f16 are realized
+  as a lowered `f32` repr (§3a). (An annotated run-path `let a: f64 = …` is a
+  separate pre-existing codegen gap — it fails for `Int` too — so the gate uses
+  manifest inference; the width comes from the literal default + turbofish pin.)
+- **A4b — f8 / f16 realized as a lowered `f32` repr.** Complete the two narrow
+  widths per the §3a lock: `ValueRepr::Float(F8)`/`Float(F16)` map to Cranelift
+  **F32** (A3 had F8→I8); their literals, arithmetic (native `fadd`/…), and
+  conversions all ride f32 ops — f8↔f16↔f32 are repr-identity (type change only),
+  f8/f16↔f64 use `fdemote`/`fpromote`. They stay **distinct types** (`f8 is not
+  f16 is not f32`). *Done when:* an f8 and an f16 arithmetic + conversion result
+  match a **pinned** value, freestanding (no soft-float symbol in the binary),
+  the widths are distinct types, ISA row-set unchanged.
 - **A5 — Crosses `fn` + actor.** A float crosses a `fn` boundary (one scalar
   word) and an actor boundary (word-copy serialize) byte-exact. *Done when:*
-  `f8`…`f64` survive frame + actor round-trip **byte-exact**.
+  `f8`…`f64` survive frame + actor round-trip **byte-exact** (f8/f16 as their
+  lowered f32 repr).
 - **A6 — General multi-word POD crosses `fn`.** A bounded POD record crosses as
   its fixed word sequence (Cranelift multi-value); **String is the degenerate
   2-word `(ptr,len)` POD**, so this *is* the one ABI `plan_floor_drift.md`'s
