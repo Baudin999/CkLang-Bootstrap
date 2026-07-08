@@ -36,6 +36,8 @@ Claude synthesis pending owner ratification):
 | `Bool` | primitive, one word | **already crosses** (an i64-shaped word, `value.rs:122`); the trivial done case — it just needs to be *named* a value type |
 | `f32` / `f64` | scalar primitive, one word each | the **`f*` family** — lexes (`FloatLit`) + types (`F64`) but **does NOT cross yet**: lowering is `Unsupported`, `ValueRepr` has no float kind, `F32` isn't in `Primitive`. **§3a owns making them real** |
 | `i8`/`i16`/`i32`/`i64`, `u8`/`u16`/`u32`/`u64` | scalar primitive, one word each | the **integer family** — the sibling scalar family to `f*`. `Int`/`I32`/`I64`/`U8`/`U16` exist in `Primitive` and `Int` crosses as one word, but **`u8` does NOT cross a `fn` boundary yet**: `ValueRepr::Byte` is *"never a frame word"* (`layout.rs:52-56`), the exact reason `primes_actor` folds each `U8` up to an `Int`. **§3b owns making the whole family cross — the identical ladder as `f*`** |
+| `Char` | scalar primitive, one word (Unicode scalar ≤ U+10FFFF) | lexes (`CharLit`) + types (`Primitive::Char`) but **does NOT lower** (`ExprKind::Unsupported`, `lower.rs:331`). The third scalar family beside `f*`/integers (§3c). Open: primitive vs sugar-for-`u32` |
+| `String` | `record { ptr, len }` — bounded, immutable, UTF-8, 2-word POD | **already crosses** as `(ptr,len)` but via a *blessed* `ValueRepr::Str` repr; the **archetype 2-word POD** (§3d, A6). F2 retires `Bytes::of_str/str_len` to field access — no String-special repr, no constructor intrinsic (CLAUDE.md lock). Structurally non-empty; `EmptyString` = `""`. Serialize is the String-backed **codec** (§5), not free memcpy |
 | `Color` | `record { r, g, b, a }` (4 channels) | literal `#RRGGBBAA` (§4); one-word *packed* storage is a layout optimization needing the bit-ops slice ([plan_primes.md](plan_primes.md) ratchet #2) |
 | `Date` | **view over** an `Instant` word | calendar day fields projected from the machine word — see below |
 | `Time` | **view over** an `Instant` word | wall-clock-of-day fields, projected — not a separate clock |
@@ -164,6 +166,80 @@ the same tier as float `fdemote`/`fpromote` and the existing `U8` load/store's
 zero-extend-in / truncate-out — resolved through a **declared conversion trait**,
 never a floor leaf. The integer family behaves like every value type here: no new
 intrinsic, no per-type arm, the one ladder.
+
+## 3c. `Char` — a Unicode scalar value, one scalar word
+
+**Status (verified 2026-07-08):** `Char` lexes but does not lower. `'x'` / `'\n'`
+lex as `CharLit` (`ck_lex`; Unicode scalar values ≤ U+10FFFF, `02-lexer.md:129`)
+and `Primitive::Char` exists (`ck_types/src/lib.rs:127`), but a char literal
+**hits `ExprKind::Unsupported` at lowering** (`ck_lower/src/lower.rs:331` — the
+shared `Float | Char | Bool` arm). No char runs.
+
+A `Char` is the **third scalar family** beside `f*` (§3a) and the integers (§3b):
+**one word holding a Unicode scalar value** (a code point in the `u32` range). It
+rides the identical ladder (§10) — Repr = one scalar word in the generalized
+vocabulary; Literal = `'x'` lowers by the one generic scalar-word path (retiring
+the `lower.rs:331` char arm), the code point as its word; Operators = `==` / `Ord`
+over the code-point word via declared traits (a char is **not** an integer — no
+char arithmetic is invented); Conversion = **explicit** `Char ↔ u32`/`Int`
+code-point conversion at the **primitive-op tier** via a declared conversion trait
+(§3b's widen/truncate machinery), never a floor leaf; then crosses `fn` + actor as
+its one `imm`, pointer-free word (free memcpy serialize).
+
+**A `String` is emphatically NOT a `List<Char>`** (types.md:222 — text is not
+`char[]`): `Char ↔ String` is UTF-8 encoding, a stdlib CkLang operation, not a
+repr conversion.
+
+**Open for the owner (surfaced — `02-lexer.md:129`, types.md pending):** is `Char`
+a **primitive** or **sugar for `u32`**? The repr is one word either way; the open
+question is *type identity* (is `'a' : Char` distinct from `97 : u32`, or the same
+type?). A genuine pin decision — never pre-baked into a slice.
+
+## 3d. `String` — the archetype 2-word POD, and the F2 linchpin
+
+**The owner's standing lock (CLAUDE.md):** `String` is **not** a bespoke thing —
+it is a **value type**: a bounded, immutable, `(ptr, len)` POD `record` that lowers
+by the **same generic value-type law** as `Color` / `Money` / `Tuple` / `U8`.
+There is **no String-specific arm, no String constructor intrinsic.** This section
+records that lock inside the plan; `String` is the most load-bearing value type
+here, because [plan_floor_drift.md](plan_floor_drift.md) F2/D17 depends on it.
+
+**Status:** `String` already crosses as its `(ptr, len)` pair — but via a
+**blessed `ValueRepr::Str` repr**, not the generic law, and its word-selectors are
+the `Bytes::{of_str, str_len}` **intrinsics** (`ck_codegen/src/resolution.rs:170`,
+`floor_isa.rs`). It is UTF-8, immutable, sliceable, and **structurally non-empty**
+— a `String` has ≥ 1 char; the empty case is the distinct `EmptyString` type,
+single inhabitant `""` (types.md:222-224, 389). Mutable building is `StringBuf` →
+`freeze` (lock B13); text is first-class, **not** a wrapper over `Bytes` and
+**not** `List<Char>`.
+
+The ladder, with String's two genuine distinctions:
+
+1. **Repr — the generic law, not a blessing.** The 2-field `record { ptr, len }`
+   under the record-layout law (§3): `String` is the **degenerate 2-word POD**,
+   not a `ValueRepr::Str` special case — exactly the ABI `plan_floor_drift.md`
+   D9/F2 collapse into (§10 A6).
+2. **F2 consequence — the deletion this unlocks.** Once `String` is an ordinary
+   2-field record, `Bytes::{of_str, str_len}` word-selection is **ordinary field
+   access** (`.ptr` / `.len`): the two intrinsics are **deleted**, no String
+   codegen arm, no constructor (plan_floor_drift.md F2/D17 — the ISA shrinks).
+3. **Literal.** `"…"` lowers via the one generic literal→POD path (§4) — the
+   compiler emits the `(ptr, len)` words, `String` the pinned consumer; `""` is
+   the `EmptyString` zero-content case.
+4. **Operators.** `==` is structural over the words but semantically a **byte
+   compare of the content** (a String's identity is its bytes, not its pointer) —
+   `String::eq` is CkLang over `Bytes.ck`, via the declared `Eq` trait; `+` is
+   one-shot concat (B13, no as-if optimizer).
+5. **Serialize — the String-backed exception (§5), NOT free memcpy.** `String`
+   carries a **pointer**, so it is *not* pointer-free: a raw word-copy would
+   transmit a dangling arena pointer. It uses the **codec path**
+   ([plan_counter.md](plan_counter.md) MA4, `Bytes.ck`) — serialize `len` + the
+   content bytes, never the `ptr` word. Every pointer-free POD above crosses free;
+   `String` is the deliberate exception the plan already carries (§5/§6).
+6. **Bounded / no-GC.** The 2-word handle is fixed-size; the **content** is the
+   single heap-indirection exception (§6). A content bound (`String<N>`) is a
+   separate concern (bare `String` is unbounded today) — surfaced, not resolved
+   here.
 
 ## 4. Literals — one generic literal→POD path, no per-type compiler arm
 
@@ -360,6 +436,17 @@ integers skip rung 2) · Literal + operators: present · **Conversion**: `u8↔i
 widen / truncate at the primitive-op tier · **Crosses `fn`**: the live gap —
 `u8` can't cross today (`ValueRepr::Byte` *"never a frame word"*); rung 5 retires
 the primes fold · Crosses actor: rung 6. Same six rungs, no `u8`-special case.
+
+### `Char` and `String` (§3c/§3d) — the same ladder
+
+`Char`: a **scalar** (like the integers) — Repr one code-point word · no
+parameters · `'x'` literal + `==`/`Ord` · **explicit** `Char↔u32` conversion ·
+crosses `fn` + actor free. `String`: the **composite archetype** — Repr the 2-word
+`(ptr,len)` record (generic law, retiring `Bytes::of_str/str_len` to field access,
+A6/F2) · no parameters (a content bound `String<N>` is deferred) · `"…"` literal +
+byte-compare `Eq` · **serialize is the String-backed codec (§5), not free
+memcpy** · crosses `fn` + actor. Same six rungs; `String`'s only two deviations —
+the codec serialize and the F2 field-access unlock — are both already in the plan.
 
 ### Composite types (§2) — the same ladder
 
