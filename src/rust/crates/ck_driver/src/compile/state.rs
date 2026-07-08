@@ -232,14 +232,14 @@ pub(super) fn state_init_behavior(
     // the cursor to 16, so the state block is the first carve by
     // construction — a direct header write, no may-raise edge.
     let mark = b.alloc(
-        ExprKind::Const(ConstVal::Int(i64::from(layout.watermark()))),
+        ExprKind::Const(ConstVal::int_word(i64::from(layout.watermark()))),
         span,
     );
     push_store(&mut b, entry, base, 0, mark, span);
     // Defaults, in declaration order.
     for field in &layout.fields {
         let v = b.alloc(
-            ExprKind::Const(ConstVal::Int(field.default)),
+            ExprKind::Const(ConstVal::int_word(field.default)),
             field.name_span,
         );
         push_store(&mut b, entry, base, field.offset, v, field.name_span);

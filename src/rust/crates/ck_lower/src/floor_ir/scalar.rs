@@ -17,9 +17,20 @@ use crate::layout::ScalarTy;
 /// source by the pass), never re-read from a span downstream.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ConstVal {
-    /// One `i64` word — a parsed `Int` literal, or a variant tag the pass
-    /// folded from the driver's [`crate::VariantFacts`] table.
-    Int(i64),
+    /// One integer word carrying its **manifest width** (B2) — a parsed integer
+    /// literal pinned to its checked [`ScalarTy`] (`21::<u8>` → `U8`; a bare
+    /// `21` → `Int`), or a pass/driver-synthesized `Int` word (a variant tag, a
+    /// frame offset, a watermark) via [`Self::int_word`]. The width **is** the
+    /// value's Cranelift type: codegen emits `iconst` at the tag's machine repr
+    /// ([`ScalarTy::clif`]), so a narrow int is a genuine `I8`/`I16`/`I32` — no
+    /// i64 flatten. Mirrors [`Self::Float`], whose `ty` already carries its width.
+    Int {
+        /// The literal's value, as an `i64` (the low bits are the value for a
+        /// narrow tag; codegen's `iconst` masks to the tag's repr).
+        bits: i64,
+        /// The pinned integer tag (`Int` default; a narrow width via turbofish).
+        ty: ScalarTy,
+    },
     /// One `i8` word (`0` / `1`) — a `Bool` pattern constant (`true` / `false`
     /// arms compare against the scrutinee's `i8` comparison result).
     Bool(bool),
@@ -36,6 +47,22 @@ pub enum ConstVal {
         /// The pinned float tag (`F64` default; `F32` via turbofish).
         ty: ScalarTy,
     },
+}
+
+impl ConstVal {
+    /// One default-width [`Self::Int`] word (`ScalarTy::Int` → `I64`) — the
+    /// width-less constructor for the many pass/driver-synthesized `i64`
+    /// immediates (variant tags, frame offsets, watermarks, loop bounds) that
+    /// are genuinely `Int`. A **width-pinned literal** (`21::<u8>`) instead
+    /// builds `Int { bits, ty }` directly with its checked width, so the
+    /// `ScalarTy::Int` default lives in exactly one place.
+    #[must_use]
+    pub const fn int_word(bits: i64) -> Self {
+        Self::Int {
+            bits,
+            ty: ScalarTy::Int,
+        }
+    }
 }
 
 /// The closed operator set of the primitive scalar tier — exactly the ops that

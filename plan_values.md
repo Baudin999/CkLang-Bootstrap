@@ -23,7 +23,8 @@ boundary.** Phase A landed as (newest last):
 | A4c | **lowercase scalar pin resolution** (`::<f32>` — uppercase now errors E0739); a silent-F64-fallback bug fixed; retired A4's hollow gate | `00b1bcc` |
 | A5a | a float **crosses a `fn` boundary** (param + return, one scalar word) byte-exact | `e4cb3b9` |
 | B0 | **genericized the scalar tier** — A3/A4's per-family `FloatOp`/`FloatConvert` split collapsed into one `ScalarOp` + one `ScalarConvert` over a single `ScalarTy` tag; codegen is a mechanical translator (backend shrank) | `aa84543` |
-| B1 | **completed the integer family + in-program width conversion** — `i8`/`i16`/`u32`/`u64` added, and the value turbofish now narrows/widens an integer local (`a::<u8>`, `b::<Int>`) via `ireduce`/`sextend`/`uextend`; the B0 payoff realized — **only new `ScalarTy` tags + the int arm of `apply_scalar_convert`, zero new node kinds and zero new codegen fns** | *(this slice)* |
+| B1 | **completed the integer family + in-program width conversion** — `i8`/`i16`/`u32`/`u64` added, and the value turbofish now narrows/widens an integer local (`a::<u8>`, `b::<Int>`) via `ireduce`/`sextend`/`uextend`; the B0 payoff realized — **only new `ScalarTy` tags + the int arm of `apply_scalar_convert`, zero new node kinds and zero new codegen fns** | `de49fb6` |
+| B2 | a **narrow int crosses a `fn` boundary as its REAL Cranelift width** (`u8`/`i8` → `I8`, `u16` → `I16`), param + return, byte-exact — via a **width-carrying integer const** (`ConstVal::Int { bits, ty }`, mirroring the float const; codegen `iconst`s at `ScalarTy::clif`) + the **one generic scalar ABI** (`abi_types` maps every scalar primitive int AND float through `ScalarTy::clif`, no Int-vs-float split). **The i64-flatten cheat is rejected.** Zero new node kinds, zero new codegen fns, ISA still 23 | *(this slice)* |
 
 A3/A4 grew a **per-family split** (a separate `FloatOp` node + `FloatConvert`
 node + bespoke `emit_float_*` / `apply_float_*` codegen fns, mirroring
@@ -108,7 +109,7 @@ Claude synthesis pending owner ratification):
 |---|---|---|
 | `Bool` | primitive, one word | **already crosses** (an i64-shaped word, `value.rs:122`); the trivial done case — it just needs to be *named* a value type |
 | `f8` / `f16` / `f32` / `f64` | scalar primitive, one word each | the **`f*` family** — lexes (`FloatLit`) + types only as `F64` but **does NOT cross yet**: lowering is `Unsupported`, `ValueRepr` has no float kind, and `f8`/`f16`/`f32` aren't in `Primitive`. **§3a owns making them real** |
-| `i8`/`i16`/`i32`/`i64`, `u8`/`u16`/`u32`/`u64` | scalar primitive, one word each | the **integer family** — the sibling scalar family to `f*`. **B1 LANDED:** the whole family is in `Primitive`/`ScalarTy`, and an in-program local narrows/widens via the value turbofish (`ireduce`/`sextend`/`uextend`, riding the generic `ScalarConvert`). Still open: **a narrow `u8` does NOT cross a `fn` boundary yet** — `ValueRepr::Byte` is *"never a frame word"* and a narrow `ScalarConvert` declines the frame law, the exact reason `primes_actor` folds each `U8` up to an `Int`. **§3b rung 5 (B2) owns the sub-word frame repr** |
+| `i8`/`i16`/`i32`/`i64`, `u8`/`u16`/`u32`/`u64` | scalar primitive, one word each | the **integer family** — the sibling scalar family to `f*`. **B1 LANDED:** the whole family is in `Primitive`/`ScalarTy`, and an in-program local narrows/widens via the value turbofish (`ireduce`/`sextend`/`uextend`, riding the generic `ScalarConvert`). **B2 LANDED:** a narrow int now **crosses a `fn` boundary as its REAL Cranelift width** (`u8`/`i8` → `I8`, `u16` → `I16`), param + return — a width-carrying int const (`ConstVal::Int { bits, ty }`) + the one generic scalar ABI (`abi_types` routes int AND float through `ScalarTy::clif`, no i64 flatten). Still open (**B2b**): the sub-word **FRAME** repr (`ValueRepr::Byte` is *"never a frame word"*), **type-accurate `Memory::load/store` widths**, and retiring the `primes_actor` `U8`→`Int` fold |
 | `Char` | scalar primitive, one word (Unicode scalar ≤ U+10FFFF) | lexes (`CharLit`) + types (`Primitive::Char`) but **does NOT lower** (`ExprKind::Unsupported`, `lower.rs:331`). The third scalar family beside `f*`/integers (§3c). Open: primitive vs sugar-for-`u32` |
 | `String` | `record { ptr, len }` — bounded, immutable, UTF-8, 2-word POD | **already crosses** as `(ptr,len)` but via a *blessed* `ValueRepr::Str` repr; the **archetype 2-word POD** (§3d, A6). F2 retires `Bytes::of_str/str_len` to field access — no String-special repr, no constructor intrinsic (CLAUDE.md lock). Structurally non-empty; `EmptyString` = `""`. Serialize is the String-backed **codec** (§5), not free memcpy |
 | `Color` | `record { r, g, b, a }` (4 channels) | literal `#RRGGBBAA` (§4); one-word *packed* storage is a layout optimization needing the bit-ops slice ([plan_primes.md](plan_primes.md) ratchet #2) |
@@ -220,18 +221,41 @@ not a float concern.)
 literal, crossing `fn` and actor boundaries by the one generic law, **zero floor
 growth.**
 
-## 3b. The integer scalar family — a value type today, but `u8` can't cross
+## 3b. The integer scalar family — crosses a `fn` boundary (B2); frame repr is B2b
 
 The integer widths — `i8`/`i16`/`i32`/`i64`, `u8`/`u16`/`u32`/`u64`
 ([types.md](docs/types.md) §"Built-in primitives") — are the **sibling scalar
-family** to §3a's floats, and they get the **identical ladder** (§10). Most
-already exist in `Primitive` (`Int`/`I32`/`I64`/`U8`/`U16`) and `Int` crosses a
-frame as one word — but **`u8` does not cross a `fn` boundary today.**
-`ValueRepr::Byte` is marked *"never a frame word"*
-(`ck_lower/src/layout.rs:52-56`): the pass plans no record field or list element
-from a byte value, so a `U8` param / return / field / element has nowhere to
-live. This is the exact bottleneck the primes review flagged — `primes_actor`
-must **fold each `U8` flag up to an `Int`** to pass it across a boundary.
+family** to §3a's floats, and they get the **identical ladder** (§10). The whole
+family is in `Primitive`/`ScalarTy` (B1), `Int` crosses a frame as one word, and
+— **B2 LANDED** — a **narrow int now crosses a `fn` boundary as its REAL Cranelift
+width** (`u8`/`i8` → `I8`, `u16` → `I16`), as a param AND a return, byte-exact.
+Two generic pieces carry it, mirroring the float family's A5a crossing, with the
+**i64-flatten cheat rejected** (a narrow width must be a genuine `I8`/`I16`, never
+a label on an i64):
+
+- a **width-carrying integer const** — `ConstVal::Int { bits, ty: ScalarTy }`
+  (the int twin of `ConstVal::Float { bits, ty }`); the literal's checked width
+  rides on the node and codegen `iconst`s at `ScalarTy::clif` (a `u16` literal →
+  a genuine `I16` const). A bare `Int` literal stays `I64` — unchanged.
+- the **one generic scalar ABI** — `abi_types` maps *every* scalar primitive,
+  int AND float alike, through `ScalarTy::clif` → `value::clif_type`; the old
+  Int-vs-float split is deleted. `is_scalar_return` accepts every scalar width
+  (`p.is_integer() || p.is_float()`).
+
+Zero new node kinds, zero new codegen fns, the floor ISA still **23**. Gated by
+`tests/corpus/u8_fn_cross` (exit 42; the emitted CLIF signatures are genuine
+`I8`/`I16`, confirmed) + the `abi_types` width unit test.
+
+**Still open — B2b (the sub-word FRAME repr + memory type-accuracy):**
+`ValueRepr::Byte` is marked *"never a frame word"* (`ck_lower/src/layout.rs`), so
+a `u8` record field / list element still has nowhere to live; `Memory::load/store`
+still moves the byte as an `i64` word (`uload8`/`istore8`), not a type-accurate
+`I8`; and `primes_actor` still **folds each `U8` flag up to an `Int`** to store
+it. Retiring that fold is B2b, not B2 (B2's gate uses `fn`-boundary crossings,
+not memory). Note: a `u8`/`i8` **literal** does not value-turbofish-pin (the
+frozen v0 `accepts_int_literal` policy = `{Int, I32, I64, U16}`), so a byte value
+is sourced the in-design B1 way — narrowing a local, `a::<u8>` — while a `u16`
+literal (`100::<u16>`) pins directly.
 
 The fix is the §3 generalization, **not** a `u8` special case: `u8` is the
 **degenerate 1-byte POD**, so once a bounded POD crosses as its fixed word
@@ -665,10 +689,26 @@ is the memory of this plan — never invent a per-type slice shape.
   round-trips — composed to **exit 42**; mutations discriminate (`511`→`200` →
   exit 1, `i8`→`u8` → exit 3, `u8`→`i8` → exit 2). `fmt`/`clippy` clean, ISA still
   **23**, no libcall (native x86 widen/narrow).
-- **B2 — Narrow int crosses a `fn` boundary (the sub-word FRAME repr).** A narrow
-  int (`u8`/`i16`/…) becomes a real frame word — retires `ValueRepr::Byte`
-  *"never a frame word"* + the `primes_actor` `U8→Int` fold, so a narrow
-  `ScalarConvert` result can sit in a record field / list element / fn param.
+- **B2 — Narrow int crosses a `fn` boundary. ✅ LANDED (2026-07-08).** A narrow
+  int (`u8`/`i8` → `I8`, `u16` → `I16`) crosses a user-`fn` boundary as its REAL
+  Cranelift width, param + return, byte-exact — a **width-carrying integer const**
+  (`ConstVal::Int { bits, ty }`, mirroring the float const; codegen `iconst`s at
+  `ScalarTy::clif`) + the **one generic scalar ABI** (`abi_types` routes every
+  scalar primitive, int AND float, through `ScalarTy::clif`; the Int-vs-float
+  split is deleted; `is_scalar_return` accepts every scalar width). **The
+  i64-flatten cheat is rejected** — the emitted CLIF signatures are genuine
+  `I8`/`I16`. Zero new node kinds, zero new codegen fns, ISA still **23**. *Gate:*
+  `tests/corpus/u8_fn_cross` (`ck_driver/tests/u8_fn_cross_run.rs`) — `id`/`dbl`
+  round-trip a `u8`, `id16` a `u16` literal-pin (`I16` const), `id8s` a signed
+  `i8`, each proven by a full-width `==` in a `match`, composed to **exit 42**;
+  mutations discriminate — plus the `abi_types` width unit test. `fmt`/`clippy`
+  clean. (A byte value is sourced by narrowing a local, `a::<u8>`, since a `u8`/`i8`
+  literal doesn't value-turbofish-pin under the frozen `accepts_int_literal`.)
+- **B2b — Narrow int's sub-word FRAME repr + memory type-accuracy.** A narrow int
+  becomes a real FRAME word (retires `ValueRepr::Byte` *"never a frame word"*), so
+  a narrow `ScalarConvert` result can sit in a record field / list element;
+  `Memory::load/store::<uN>` move a type-accurate `I8`/`I16` (not an `i64` word via
+  `uload8`/`istore8`); and the `primes_actor` `U8→Int` fold is retired.
 - **A5b — Crosses an actor boundary.** A float crosses an actor boundary
   (word-copy serialize) byte-exact. *Done when:* `f8`…`f64` survive an actor
   round-trip **byte-exact** (f8/f16 as their lowered f32 repr).
@@ -689,10 +729,13 @@ Literal + operators: present · **Conversion ✅ LANDED (B1)**: an in-program
 integer local narrows / widens at the primitive-op tier via the value turbofish —
 `ireduce` (narrow), `sextend` (signed widen), `uextend` (unsigned widen),
 identity (same repr) — riding the SAME generic `ScalarConvert` node as `f*` (no
-new node/fn) · **Crosses `fn`**: the live gap — a narrow int can't cross today
-(`ValueRepr::Byte` *"never a frame word"*, and a narrow `ScalarConvert` declines
-the frame law); **rung 5 (B2)** retires that + the primes fold · Crosses actor:
-rung 6. Same six rungs, no `u8`-special case.
+new node/fn) · **Crosses `fn` ✅ LANDED (B2)**: a narrow int crosses a user-`fn`
+boundary as its genuine `I8`/`I16` (width-carrying int const + the one generic
+scalar ABI, no i64 flatten) · **FRAME repr + memory type-accuracy**: the remaining
+gap — a narrow int still can't be a FRAME word (`ValueRepr::Byte` *"never a frame
+word"*) and `Memory::load/store` still move it as an `i64` word; **rung 5b (B2b)**
+retires that + the primes fold · Crosses actor: rung 6. Same six rungs, no
+`u8`-special case.
 
 ### `Char` and `String` (§3c/§3d) — the same ladder
 

@@ -140,7 +140,9 @@ impl Lowering<'_> {
         self.builder.add_param(head, i);
         self.local_words.insert(i, 1);
 
-        let zero = self.builder.alloc(ExprKind::Const(ConstVal::Int(0)), span);
+        let zero = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(0)), span);
         let entry = self.current;
         self.builder.terminate(
             entry,
@@ -210,7 +212,9 @@ impl Lowering<'_> {
         );
         self.push_stmt(StmtKind::Expr(store), span);
         let i_read = self.local_ref(i, span);
-        let one = self.builder.alloc(ExprKind::Const(ConstVal::Int(1)), span);
+        let one = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(1)), span);
         let next = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Add,

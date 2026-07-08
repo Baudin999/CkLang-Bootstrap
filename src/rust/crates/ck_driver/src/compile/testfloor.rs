@@ -366,7 +366,7 @@ fn entry_body(behaviors: &[(String, FnId)], run_one: FnId, span: Span) -> Body {
     let mut sum: Option<ExprId> = None;
     for (i, (name, behavior)) in behaviors.iter().enumerate() {
         let actor_id = b.alloc(
-            ExprKind::Const(ConstVal::Int(i64::try_from(i).unwrap_or(0) + 1)),
+            ExprKind::Const(ConstVal::int_word(i64::try_from(i).unwrap_or(0) + 1)),
             span,
         );
         let test_name = b.alloc(

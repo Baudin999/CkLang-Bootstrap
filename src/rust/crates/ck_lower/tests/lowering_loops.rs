@@ -140,7 +140,7 @@ fn while_lowers_to_a_back_edged_cfg_with_the_enforced_guard() {
                 ..
             } if matches!(
                 floor.expr(*b).kind,
-                floor_ir::ExprKind::Const(ConstVal::Int(3))
+                floor_ir::ExprKind::Const(ConstVal::Int { bits: 3, .. })
             ) =>
             {
                 guard_const_3 = true;
@@ -166,7 +166,7 @@ fn while_lowers_to_a_back_edged_cfg_with_the_enforced_guard() {
         matches!(
             b.terminator,
             Terminator::Return(Some(v))
-                if matches!(floor.expr(v).kind, floor_ir::ExprKind::Const(ConstVal::Int(42)))
+                if matches!(floor.expr(v).kind, floor_ir::ExprKind::Const(ConstVal::Int { bits: 42, .. }))
         )
     });
     assert!(returns_42, "the block after the loop returns the tail 42");
@@ -284,7 +284,7 @@ fn for_over_a_literal_range_lowers_to_a_back_edged_cfg_without_a_guard() {
         matches!(
             &e.kind,
             floor_ir::ExprKind::ScalarOp { op: ScalarBinOp::Lt, b, .. }
-                if matches!(floor.expr(*b).kind, floor_ir::ExprKind::Const(ConstVal::Int(5)))
+                if matches!(floor.expr(*b).kind, floor_ir::ExprKind::Const(ConstVal::Int { bits: 5, .. }))
         )
     });
     assert!(

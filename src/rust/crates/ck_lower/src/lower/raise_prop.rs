@@ -262,7 +262,9 @@ impl Lowering<'_> {
 
     /// A fresh `Const(Int(v))` node.
     pub(super) fn int_const(&mut self, v: i64, span: Span) -> ExprId {
-        let id = self.builder.alloc(ExprKind::Const(ConstVal::Int(v)), span);
+        let id = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(v)), span);
         self.builder.record_type(id, Ty::Primitive(Primitive::Int));
         id
     }

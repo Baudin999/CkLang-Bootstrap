@@ -240,7 +240,7 @@ fn armed_adopt_and_evict_store_the_arena_cell() {
     assert!(
         matches!(
             &floor.expr(*evict_value).kind,
-            ExprKind::Const(ck_lower::floor_ir::ConstVal::Int(0))
+            ExprKind::Const(ck_lower::floor_ir::ConstVal::Int { bits: 0, .. })
         ),
         "evict stores a zero (clears the cell)"
     );

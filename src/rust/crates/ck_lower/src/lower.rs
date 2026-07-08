@@ -295,7 +295,10 @@ impl Lowering<'_> {
     /// still outside the lowered frame (Phase C / not A3).
     fn lower_lit(&self, hid: HirExprId, lit: hir::Lit, span: Span) -> Result<ExprKind, LowerError> {
         match lit {
-            hir::Lit::Int => Ok(ExprKind::Const(ConstVal::Int(read_int(self.src, span)?))),
+            hir::Lit::Int => Ok(ExprKind::Const(ConstVal::Int {
+                bits: read_int(self.src, span)?,
+                ty: self.lit_int_ty(hid),
+            })),
             hir::Lit::Str => Ok(ExprKind::Const(ConstVal::Str(
                 read_str(self.src, span)?.into_boxed_str(),
             ))),

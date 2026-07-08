@@ -236,7 +236,7 @@ pub(super) fn router_body(
         let hit = b.create_block(e.span);
         let next = b.create_block(e.span);
         let t = b.alloc(ExprKind::Ref(Resolution::Local(tag)), e.span);
-        let k = b.alloc(ExprKind::Const(ConstVal::Int(i64::from(e.tag))), e.span);
+        let k = const_int(&mut b, i64::from(e.tag), e.span);
         let cond = b.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Eq,
@@ -286,6 +286,13 @@ pub(super) fn router_body(
 }
 
 /// One envelope-word load off the region base at a compile-time offset.
+/// Allocate a default-width `Int` constant node — the kernel's `i64`-word
+/// immediates (variant tags, watermarks, scheduler constants) share this one
+/// spelling, keeping each caller a single line.
+fn const_int(b: &mut BodyBuilder, value: i64, span: Span) -> ck_lower::floor_ir::ExprId {
+    b.alloc(ExprKind::Const(ConstVal::int_word(value)), span)
+}
+
 fn envelope_load(
     b: &mut BodyBuilder,
     region: LocalId,
@@ -376,16 +383,10 @@ pub(super) fn kernel_behavior(
     let base = LocalId(0);
     push_let(&mut b, entry, base, base_load, span);
     // The reservation + the declared defaults (the MA3c-2a init, verbatim).
-    let mark = b.alloc(
-        ExprKind::Const(ConstVal::Int(i64::from(layout.watermark()))),
-        span,
-    );
+    let mark = const_int(&mut b, i64::from(layout.watermark()), span);
     super::state::push_store(&mut b, entry, base, 0, mark, span);
     for field in &layout.fields {
-        let v = b.alloc(
-            ExprKind::Const(ConstVal::Int(field.default)),
-            field.name_span,
-        );
+        let v = const_int(&mut b, field.default, field.name_span);
         super::state::push_store(&mut b, entry, base, field.offset, v, field.name_span);
     }
     let (mb, ck) = install_kernel_handles(&mut b, (entry, base), kernel, handles, span);
@@ -411,7 +412,7 @@ pub(super) fn kernel_behavior(
         ExprKind::Ref(Resolution::Local(mb)),
         ExprKind::Ref(Resolution::Local(ck)),
         ExprKind::FuncAddr { func: router },
-        ExprKind::Const(ConstVal::Int(i64::from(layout.watermark()))),
+        ExprKind::Const(ConstVal::int_word(i64::from(layout.watermark()))),
     ];
     let run_call = call_fn(&mut b, kernel.scheduler.run, args, span);
     b.push_stmt(
@@ -444,8 +445,8 @@ fn install_kernel_handles(
         b,
         kernel.mailbox_install,
         vec![
-            ExprKind::Const(ConstVal::Int(SCHED_MAILBOX_CAPACITY)),
-            ExprKind::Const(ConstVal::Int(SCHED_SLOT_WIDTH)),
+            ExprKind::Const(ConstVal::int_word(SCHED_MAILBOX_CAPACITY)),
+            ExprKind::Const(ConstVal::int_word(SCHED_SLOT_WIDTH)),
         ],
         span,
     );
@@ -477,7 +478,7 @@ fn spawn_pending_gate(
         },
         span,
     );
-    let zero = b.alloc(ExprKind::Const(ConstVal::Int(0)), span);
+    let zero = const_int(b, 0, span);
     let cond = b.alloc(
         ExprKind::ScalarOp {
             op: ScalarBinOp::Ne,

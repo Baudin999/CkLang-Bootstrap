@@ -178,7 +178,7 @@ fn payload_match_lowers_to_tag_compare_and_slot_binder_load() {
     };
     assert_eq!(
         floor.expr(b).kind,
-        floor_ir::ExprKind::Const(ConstVal::Int(0)),
+        floor_ir::ExprKind::Const(ConstVal::int_word(0)),
         "…against the variant's folded tag"
     );
 
@@ -236,7 +236,7 @@ fn payload_ctor_lowers_to_a_tagged_record_frame() {
         .filter_map(|s| match &s.kind {
             floor_ir::StmtKind::Expr(e) => match floor.expr(*e).kind {
                 floor_ir::ExprKind::Store { offset, value, .. } => match floor.expr(value).kind {
-                    floor_ir::ExprKind::Const(ConstVal::Int(v)) => Some((offset, v)),
+                    floor_ir::ExprKind::Const(ConstVal::Int { bits: v, .. }) => Some((offset, v)),
                     _ => None,
                 },
                 _ => None,

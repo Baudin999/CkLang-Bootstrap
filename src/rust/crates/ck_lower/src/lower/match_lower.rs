@@ -388,7 +388,7 @@ impl Lowering<'_> {
                     .record_type(tag_load, Ty::Primitive(Primitive::Int));
                 let konst = self
                     .builder
-                    .alloc(ExprKind::Const(ConstVal::Int(*tag)), span);
+                    .alloc(ExprKind::Const(ConstVal::int_word(*tag)), span);
                 (tag_load, konst)
             }
             ArmTest::Wildcard | ArmTest::Binder(_) => {
@@ -465,7 +465,7 @@ impl Lowering<'_> {
             if !subpatterns.is_empty() {
                 return Err(LowerError::UnsupportedMatch(match_span));
             }
-            return Ok(ArmTest::Const(ConstVal::Int(tag)));
+            return Ok(ArmTest::Const(ConstVal::int_word(tag)));
         }
         let layout = self
             .variant_facts
@@ -502,6 +502,6 @@ fn read_pattern_const(src: &str, span: Span) -> Result<ConstVal, LowerError> {
     match text {
         "true" => Ok(ConstVal::Bool(true)),
         "false" => Ok(ConstVal::Bool(false)),
-        _ => read_int(src, span).map(ConstVal::Int),
+        _ => read_int(src, span).map(ConstVal::int_word),
     }
 }

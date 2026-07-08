@@ -177,6 +177,23 @@ impl Lowering<'_> {
     pub(super) fn lit_float_ty(&self, hid: HirExprId) -> ScalarTy {
         self.float_ty_of(hid).unwrap_or(ScalarTy::F64)
     }
+
+    /// The integer [`ScalarTy`] a literal node was pinned to by the checker
+    /// (`Int` default; a narrow width — `u8`/`i16`/… — via a value turbofish,
+    /// `21::<u8>`) — the width the `Int` [`crate::floor_ir::ConstVal`] carries so
+    /// codegen emits `iconst` at the genuine machine width (B2), never an i64
+    /// flatten. The int twin of [`Self::lit_float_ty`]. A non-integer / untyped
+    /// node (or a variant-tag literal the checker left as `Int`) defaults to
+    /// `ScalarTy::Int` — `lower_lit` only calls this on an `Int` literal, which
+    /// the checker pins to an integer primitive.
+    pub(super) fn lit_int_ty(&self, hid: HirExprId) -> ScalarTy {
+        match self.types.types.get(&hid) {
+            Some(Ty::Primitive(p)) if p.is_integer() => {
+                ScalarTy::from_primitive(*p).unwrap_or(ScalarTy::Int)
+            }
+            _ => ScalarTy::Int,
+        }
+    }
 }
 
 /// Map a HIR binary operator to its scalar primitive op, or `None` for an

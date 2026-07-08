@@ -744,8 +744,8 @@ fn probe_entry_body(dispatch: &ReceiveDispatch, words: &[i64], root_span: Span) 
     for (e, &word) in dispatch.entries.iter().zip(words) {
         let span = e.span;
         let fn_ptr = b.alloc(ExprKind::FuncAddr { func: e.handler }, span);
-        let region = b.alloc(ExprKind::Const(ConstVal::Int(0)), span);
-        let msg = b.alloc(ExprKind::Const(ConstVal::Int(word)), span);
+        let region = b.alloc(ExprKind::Const(ConstVal::int_word(0)), span);
+        let msg = b.alloc(ExprKind::Const(ConstVal::int_word(word)), span);
         let returns_word = !matches!(e.ret, Ty::Unit);
         let call = b.alloc(
             ExprKind::CallIndirect {

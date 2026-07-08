@@ -244,8 +244,8 @@ fn int_add_is_not_an_allocation() {
     // `BinaryOp` arm must stay honest for a typed non-String `+` too.)
     let layout = FakeLayout::new();
     let mut b = BodyBuilder::new(span());
-    let l = b.alloc(ExprKind::Const(ConstVal::Int(2)), span());
-    let r = b.alloc(ExprKind::Const(ConstVal::Int(3)), span());
+    let l = b.alloc(ExprKind::Const(ConstVal::int_word(2)), span());
+    let r = b.alloc(ExprKind::Const(ConstVal::int_word(3)), span());
     let add = b.alloc(add_node(l, r), span());
     b.record_type(add, int());
     let entry = b.entry();
@@ -309,7 +309,7 @@ fn nested_record_field_value_is_not_double_counted() {
     // an allocation; the child value node (a literal) is not.
     let layout = FakeLayout::new().record(1, &[("x", int())]);
     let mut b = BodyBuilder::new(span());
-    let lit = b.alloc(ExprKind::Const(ConstVal::Int(1)), span());
+    let lit = b.alloc(ExprKind::Const(ConstVal::int_word(1)), span());
     let rec = b.alloc(record_node_with_field(lit), span());
     b.record_type(rec, nom(1, vec![]));
     let entry = b.entry();
@@ -337,7 +337,7 @@ fn frame_alloc_counts_exactly_like_the_record_it_desugared_from() {
 /// An `Alloc` node with a constant size operand, `ty` recorded when `Some`.
 fn alloc_body(ty: Option<Ty>) -> Body {
     let mut b = BodyBuilder::new(span());
-    let size = b.alloc(ExprKind::Const(ConstVal::Int(9)), span());
+    let size = b.alloc(ExprKind::Const(ConstVal::int_word(9)), span());
     let node = b.alloc(ExprKind::Alloc { size }, span());
     if let Some(ty) = ty {
         b.record_type(node, ty);

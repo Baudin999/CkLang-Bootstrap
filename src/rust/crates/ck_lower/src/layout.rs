@@ -344,7 +344,7 @@ pub fn value_repr(
         // integer comparison). A `String` literal, a desugared concat result
         // (LC4 `StrValue`), or an untyped transitional `+` (the mock sliver's
         // concat candidate) is the `(ptr, len)` pair.
-        ExprKind::Const(ConstVal::Int(_)) | ExprKind::ScalarOp { .. } => Some(ValueRepr::Int),
+        ExprKind::Const(ConstVal::Int { .. }) | ExprKind::ScalarOp { .. } => Some(ValueRepr::Int),
         ExprKind::Const(ConstVal::Str(_))
         | ExprKind::StrValue { .. }
         | ExprKind::BinaryOp { op: BinOp::Add, .. } => Some(ValueRepr::Str),

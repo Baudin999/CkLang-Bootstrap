@@ -79,7 +79,9 @@ impl Lowering<'_> {
 
         // entry: Jump head(0) — materializes the counter param (the
         // first-jump param rule, the byte-copy-loop precedent).
-        let zero = self.builder.alloc(ExprKind::Const(ConstVal::Int(0)), span);
+        let zero = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(0)), span);
         let entry = self.current;
         self.builder.terminate(
             entry,
@@ -112,7 +114,9 @@ impl Lowering<'_> {
 
         // exit: the loop is a statement — its value is a never-read dummy.
         self.current = exit;
-        let dummy = self.builder.alloc(ExprKind::Const(ConstVal::Int(0)), span);
+        let dummy = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(0)), span);
         self.record_type(dummy, hid);
         Ok(dummy)
     }
@@ -134,7 +138,7 @@ impl Lowering<'_> {
         self.current = guard;
         let i_read = self.local_ref(i, span);
         let n = self.builder.alloc(
-            ExprKind::Const(ConstVal::Int(i64::try_from(bound).unwrap_or(i64::MAX))),
+            ExprKind::Const(ConstVal::int_word(i64::try_from(bound).unwrap_or(i64::MAX))),
             span,
         );
         let ok = self.builder.alloc(
@@ -196,7 +200,9 @@ impl Lowering<'_> {
         let _ = self.lower_expr(body)?;
         self.loop_factor = outer_factor;
         let i_again = self.local_ref(i, span);
-        let one = self.builder.alloc(ExprKind::Const(ConstVal::Int(1)), span);
+        let one = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(1)), span);
         let next = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Add,
@@ -287,7 +293,9 @@ impl Lowering<'_> {
         self.emit_loop_back_edge((body_block, head), (i, body), (trip, outer), span)?;
 
         self.current = exit;
-        let dummy = self.builder.alloc(ExprKind::Const(ConstVal::Int(0)), span);
+        let dummy = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(0)), span);
         self.record_type(dummy, hid);
         Ok(dummy)
     }
@@ -351,7 +359,9 @@ impl Lowering<'_> {
         self.emit_loop_back_edge((body_block, head), (i, body), (count, outer), span)?;
 
         self.current = exit;
-        let dummy = self.builder.alloc(ExprKind::Const(ConstVal::Int(0)), span);
+        let dummy = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(0)), span);
         self.record_type(dummy, hid);
         Ok(dummy)
     }
@@ -370,7 +380,7 @@ impl Lowering<'_> {
         let (from, to, op) = range;
         let from_const = self
             .builder
-            .alloc(ExprKind::Const(ConstVal::Int(from)), span);
+            .alloc(ExprKind::Const(ConstVal::int_word(from)), span);
         let entry = self.current;
         self.builder.terminate(
             entry,
@@ -381,7 +391,9 @@ impl Lowering<'_> {
         );
         self.current = head;
         let i_read = self.local_ref(i, span);
-        let to_const = self.builder.alloc(ExprKind::Const(ConstVal::Int(to)), span);
+        let to_const = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(to)), span);
         let cond = self.builder.alloc(
             ExprKind::ScalarOp {
                 op,

@@ -31,7 +31,7 @@ use ck_load::LoadedFile;
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
 use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
-use ck_types::{Primitive, Ty, TypeVarId};
+use ck_types::{Ty, TypeVarId};
 
 use crate::compile::mono::{MonoTable, PendingStamp, stamps_for_body};
 use crate::compile::{CompileError, Tables};
@@ -394,14 +394,13 @@ fn lower_callee_body(
 fn is_scalar_return(ret: &Ty, tables: &Tables) -> bool {
     let _ = tables;
     match ret {
-        Ty::Unit
-        | Ty::Primitive(Primitive::Int | Primitive::I64)
-        | Ty::Nominal { .. }
-        | Ty::Unknown => true,
-        // A5a: a float scalar crosses a fn boundary as one word — type-directed
-        // on the width (never a `match type_name`); the width's repr is the ABI
-        // concern, not a new floor leaf.
-        Ty::Primitive(p) if p.is_float() => true,
+        Ty::Unit | Ty::Nominal { .. } | Ty::Unknown => true,
+        // B2/A5a: EVERY scalar primitive crosses a fn boundary as a single word
+        // at its genuine machine width — the narrow integer widths (`u8`/`i16`/…,
+        // B2) and the whole `f*` float family (A5a) alike. Type-directed on the
+        // width (never a `match type_name`); the width's repr is the ABI concern,
+        // not a new floor leaf.
+        Ty::Primitive(p) if p.is_integer() || p.is_float() => true,
         // A union return is one word either way: an all-bare union is its
         // tag, and a MIXED union (MA2a) is the arena-copied frame's base
         // pointer — the pass's `lower_union_return` copies the callee frame

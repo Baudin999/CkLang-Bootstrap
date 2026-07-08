@@ -256,6 +256,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // proves the narrow f32 repr crosses; the return-repr allow-set gains the
     // float word, no floor leaf (ISA stays 23); exit 42, freestanding.
     "float_fn_cross",
+    // `u8_fn_cross_run::fn_main_crosses_narrow_ints_through_user_fn_boundaries` —
+    // the B2 gate: a narrow integer crosses a user-`fn` boundary as its REAL
+    // Cranelift width (param AND return), byte-exact — `id`/`dbl` round-trip a u8
+    // as a genuine `I8` (no i64 flatten), `id16`/`id8s` prove the u16/i8 family;
+    // rides a width-carrying int const + the one generic scalar ABI, no floor
+    // leaf (ISA stays 23); exit 42, freestanding.
+    "u8_fn_cross",
     // `float_convert_run::fn_main_converts_float_widths_to_a_pinned_value` — the
     // A4 gate: the value turbofish `expr::<T>` narrows (`fdemote`) / widens
     // (`fpromote`) a float value at the primitive-op tier (no floor leaf); a

@@ -238,7 +238,7 @@ impl Lowering<'_> {
         let src = self.bind_scalar(value, span);
         let size = self
             .builder
-            .alloc(ExprKind::Const(ConstVal::Int(i64::from(width))), span);
+            .alloc(ExprKind::Const(ConstVal::int_word(i64::from(width))), span);
         let dst = self.arena_alloc_local(root, size, span)?;
         self.copy_union_words(src, dst, width, span);
         Ok(self.local_ref(dst, span))
@@ -371,7 +371,7 @@ impl Lowering<'_> {
     fn store_tag(&mut self, base: hir::LocalId, tag: i64, span: Span) {
         let konst = self
             .builder
-            .alloc(ExprKind::Const(ConstVal::Int(tag)), span);
+            .alloc(ExprKind::Const(ConstVal::int_word(tag)), span);
         self.push_store(base, 0, konst, span);
     }
 

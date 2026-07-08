@@ -29,7 +29,7 @@ pub(super) fn emit_const(
     out: &mut Vec<Value>,
 ) -> Result<(), CodegenError> {
     match value {
-        ConstVal::Int(v) => out.push(fb.ins().iconst(types::I64, *v)),
+        ConstVal::Int { bits, ty } => out.push(emit_int_const(fb, *bits, *ty)),
         ConstVal::Bool(b) => out.push(fb.ins().iconst(types::I8, i64::from(*b))),
         ConstVal::Float { bits, ty } => out.push(emit_float_const(fb, *bits, *ty)),
         ConstVal::Str(s) => {
@@ -50,11 +50,23 @@ pub(super) fn emit_scalar_const(
     span: Span,
 ) -> Result<Value, CodegenError> {
     match value {
-        ConstVal::Int(v) => Ok(fb.ins().iconst(types::I64, *v)),
+        ConstVal::Int { bits, ty } => Ok(emit_int_const(fb, *bits, *ty)),
         ConstVal::Bool(b) => Ok(fb.ins().iconst(types::I8, i64::from(*b))),
         ConstVal::Float { bits, ty } => Ok(emit_float_const(fb, *bits, *ty)),
         ConstVal::Str(_) => Err(CodegenError::Unsupported(span)),
     }
+}
+
+/// Materialize one **integer** constant's single Cranelift word at its
+/// manifest width (B2): the tag's machine repr ([`ScalarTy::clif`]) selects the
+/// `iconst` type, so a bare `Int` is one `i64` but `21::<u8>` is a genuine `I8`,
+/// `100::<u16>` an `I16`, `i32` an `I32` — the value flows as its real Cranelift
+/// width, never an i64 flatten. Dispatched mechanically on the tag's repr
+/// (`clif_type`), the primitive-op tier, no floor leaf. The int twin of
+/// [`emit_float_const`]. `bits` is the value as an `i64`; `iconst` masks it to
+/// the target width (the low byte for `I8`, etc.).
+pub(super) fn emit_int_const(fb: &mut FunctionBuilder, bits: i64, ty: ScalarTy) -> Value {
+    fb.ins().iconst(super::value::clif_type(ty.clif()), bits)
 }
 
 /// Materialize one float constant's single Cranelift word: an `f64`-tagged

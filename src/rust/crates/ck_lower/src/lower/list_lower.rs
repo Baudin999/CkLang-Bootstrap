@@ -198,7 +198,7 @@ impl Lowering<'_> {
     ) -> Result<LocalId, LowerError> {
         let size = self
             .builder
-            .alloc(ExprKind::Const(ConstVal::Int(i64::from(total))), span);
+            .alloc(ExprKind::Const(ConstVal::int_word(i64::from(total))), span);
         self.arena_alloc_local(hid, size, span)
     }
 

@@ -153,7 +153,7 @@ fn assert_store(floor: &floor_ir::Body, stmt: &floor_ir::Stmt, parts: (LocalId, 
     assert_eq!(*off, offset);
     assert_eq!(
         floor.expr(*v).kind,
-        floor_ir::ExprKind::Const(ConstVal::Int(value))
+        floor_ir::ExprKind::Const(ConstVal::int_word(value))
     );
 }
 

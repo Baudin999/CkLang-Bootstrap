@@ -72,7 +72,7 @@ fn literal_returns_lowers_to_a_typed_spanned_const() {
     let tail_node = floor.expr(tail_id);
     assert_eq!(
         tail_node.kind,
-        floor_ir::ExprKind::Const(ConstVal::Int(42)),
+        floor_ir::ExprKind::Const(ConstVal::int_word(42)),
         "the literal's value folds onto the node (LC2)"
     );
     assert_eq!(tail_node.span, lit_span);
@@ -130,11 +130,11 @@ fn typed_int_arith_lowers_to_a_primitive_intop() {
     assert_eq!(floor.expr(sum_id).span, sum_span);
     assert_eq!(
         floor.expr(*a).kind,
-        floor_ir::ExprKind::Const(ConstVal::Int(2))
+        floor_ir::ExprKind::Const(ConstVal::int_word(2))
     );
     assert_eq!(
         floor.expr(*b).kind,
-        floor_ir::ExprKind::Const(ConstVal::Int(3))
+        floor_ir::ExprKind::Const(ConstVal::int_word(3))
     );
     assert_eq!(floor.type_of(sum_id), Some(&int()));
 }
@@ -341,7 +341,7 @@ fn scalar_match_merges_arm_values_through_a_block_param() {
     };
     assert_eq!(
         floor.expr(args[0]).kind,
-        floor_ir::ExprKind::Const(ConstVal::Int(1))
+        floor_ir::ExprKind::Const(ConstVal::int_word(1))
     );
     let Terminator::Branch {
         then_block: arm1, ..
@@ -355,7 +355,7 @@ fn scalar_match_merges_arm_values_through_a_block_param() {
     assert_eq!(block, merge_id);
     assert_eq!(
         floor.expr(args[0]).kind,
-        floor_ir::ExprKind::Const(ConstVal::Int(42))
+        floor_ir::ExprKind::Const(ConstVal::int_word(42))
     );
 
     let merge = floor.block(*merge_id);

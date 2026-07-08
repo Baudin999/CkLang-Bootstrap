@@ -113,7 +113,7 @@ fn main_body(beh: ck_hir::FnId) -> Body {
 
     // Store(env, 0, 10);
     let env_ref = b.alloc(ExprKind::Ref(Resolution::Local(env_local)), span());
-    let ten = b.alloc(ExprKind::Const(ConstVal::Int(10)), span());
+    let ten = b.alloc(ExprKind::Const(ConstVal::int_word(10)), span());
     let store = b.alloc(
         ExprKind::Store {
             addr: env_ref,
@@ -146,7 +146,7 @@ fn main_body(beh: ck_hir::FnId) -> Body {
     // return CallIndirect(f, sig (word, word) -> word, [env, 32]);
     let fn_ptr = b.alloc(ExprKind::Ref(Resolution::Local(fn_ptr_local)), span());
     let env_arg = b.alloc(ExprKind::Ref(Resolution::Local(env_local)), span());
-    let thirty_two = b.alloc(ExprKind::Const(ConstVal::Int(32)), span());
+    let thirty_two = b.alloc(ExprKind::Const(ConstVal::int_word(32)), span());
     let call = b.alloc(
         ExprKind::CallIndirect {
             fn_ptr,

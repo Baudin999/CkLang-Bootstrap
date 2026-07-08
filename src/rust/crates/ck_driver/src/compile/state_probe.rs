@@ -526,7 +526,7 @@ fn push_probe_dispatches(
     for (i, &word) in words.iter().enumerate() {
         let fn_ptr = b.alloc(ExprKind::FuncAddr { func: handler }, span);
         let r = b.alloc(ExprKind::Ref(Resolution::Local(region)), span);
-        let msg = b.alloc(ExprKind::Const(ConstVal::Int(word)), span);
+        let msg = b.alloc(ExprKind::Const(ConstVal::int_word(word)), span);
         let call = b.alloc(
             ExprKind::CallIndirect {
                 fn_ptr,
