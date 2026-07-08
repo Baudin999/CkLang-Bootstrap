@@ -83,7 +83,7 @@ use ck_types::Ty;
 pub use ck_hir::{BinOp, Resolution, UnOp};
 use ck_hir::{FnId, LocalId, Symbol};
 
-use crate::layout::ValueRepr;
+use crate::layout::{FloatWidth, ValueRepr};
 
 mod builder;
 pub use builder::BodyBuilder;
@@ -162,6 +162,21 @@ pub enum ExprKind {
         a: ExprId,
         /// Right operand.
         b: ExprId,
+    },
+    /// A **float width conversion** (A4) — the value-turbofish `expr::<T>`
+    /// surface where a float value's target width differs from its source
+    /// width. Codegen emits a single native Cranelift `fdemote` (wider →
+    /// narrower) / `fpromote` (narrower → wider) — the **primitive-op tier**,
+    /// the sibling of [`FloatOp`](ExprKind::FloatOp), **not** a floor leaf, so
+    /// the ISA row-set is unchanged (`plan_values.md` §3a/A4). A same-width pin
+    /// never reaches here (the pass folds it to the bare value).
+    FloatConvert {
+        /// The source (operand) float width.
+        from: FloatWidth,
+        /// The target float width the value is converted to.
+        to: FloatWidth,
+        /// The value being converted (one scalar float word).
+        value: ExprId,
     },
     /// `op operand` — a prefix unary operator.
     UnaryOp {

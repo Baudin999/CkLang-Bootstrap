@@ -416,6 +416,7 @@ impl Lowering<'_> {
 mod alloc_lower;
 mod arena_facts;
 mod binop_lower;
+mod convert_lower;
 mod entry;
 mod error;
 mod facts;

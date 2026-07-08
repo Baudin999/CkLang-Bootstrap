@@ -57,11 +57,14 @@ pub(super) fn emit_scalar_const(
     }
 }
 
-/// Materialize one float constant's single Cranelift word (A3): an `F64`
-/// literal becomes an `f64const` over its parsed bit pattern — the primitive-op
-/// tier, no floor leaf. The narrower widths (`F8`/`F16`/`F32`) are in the repr
-/// vocabulary but their byte-exact codegen is A4/A5, so a narrow float word is
-/// an honest backend error here (unreachable from the A3 `f64` corpus).
+/// Materialize one float constant's single Cranelift word: an `F64` literal
+/// becomes an `f64const`, an `F32` literal an `f32const` (A4 — the pinned
+/// same-width literal an `f32` conversion result is compared against) over the
+/// parsed value — the primitive-op tier, no floor leaf. `bits` is the literal's
+/// value as its `f64` bit pattern (`ck_lower`'s one float reader), narrowed to
+/// `f32` for the `F32` case. `F16`/`F8` have no clean freestanding native
+/// materialization (`F16` needs soft-float libcalls; `F8` has no machine float
+/// type), so each is an honest backend error — deferred, not faked.
 pub(super) fn emit_float_const(
     fb: &mut FunctionBuilder,
     bits: u64,
@@ -69,8 +72,10 @@ pub(super) fn emit_float_const(
 ) -> Result<Value, CodegenError> {
     match width {
         FloatWidth::F64 => Ok(fb.ins().f64const(f64::from_bits(bits))),
-        FloatWidth::F8 | FloatWidth::F16 | FloatWidth::F32 => Err(CodegenError::Backend(
-            "only f64 float words are codegen'd yet (f8/f16/f32 are A4/A5)".to_owned(),
+        #[allow(clippy::cast_possible_truncation)]
+        FloatWidth::F32 => Ok(fb.ins().f32const(f64::from_bits(bits) as f32)),
+        FloatWidth::F8 | FloatWidth::F16 => Err(CodegenError::Backend(
+            "f8/f16 float literals have no clean freestanding codegen yet (deferred)".to_owned(),
         )),
     }
 }

@@ -250,6 +250,12 @@ const RUNTIME_TESTED: &[&str] = &[
     // at the primitive-op tier (no floor leaf); each result PROVEN against a
     // pinned exactly-representable literal; exit 42, freestanding.
     "float_arith",
+    // `float_convert_run::fn_main_converts_float_widths_to_a_pinned_value` — the
+    // A4 gate: the value turbofish `expr::<T>` narrows (`fdemote`) / widens
+    // (`fpromote`) a float value at the primitive-op tier (no floor leaf); a
+    // f64->f32->f64 round-trip is bit-exact; each result PROVEN against a pinned
+    // exactly-representable literal; exit 42, freestanding.
+    "float_convert",
     // `for_loop_run::fn_main_runs_for_over_a_range_and_a_list_literal_and_returns_the_sum`
     // — MA1.2b: `0..5` sums 10, `[10, 11, 11]` adds 32; exit 42, freestanding.
     "for_loop",

@@ -903,8 +903,31 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   `2.0+2.0==4.0`, `4.0-1.5==2.5`, `3.0*0.5==1.5`, `1.0/4.0==0.25`, `0.25<1.0`
   (all exactly-representable dyadic) → **exit 42, freestanding** (5 296 B) via
   `ck_driver/tests/float_arith_run.rs`. Out of frame: precision (`f64<precision:
-  N>` — A2), width conversion (`fdemote`/`fpromote` — A4), a float crossing a
-  `fn`/actor boundary byte-exact (A5), and `Char`/`Bool` literal lowering.
+  N>` — A2), a float crossing a `fn`/actor boundary byte-exact (A5), and
+  `Char`/`Bool` literal lowering.
+- **Float WIDTH CONVERSION runs (plan_values A4, 2026-07-08):** the **value
+  turbofish** `expr::<T>` — the universal pin on a value — converts a float from
+  its source width to a different target width (`let n = a::<f32>` narrows the
+  `f64` `a` to `f32`). Typing rides the existing value-turbofish path
+  (`ck_types::value_turbofish::synth_local_ref`): a float local with a
+  float-width pin synthesizes as the **target** width, so `n == 12.0::<f32>` ties
+  same-width — no invented `Convert` trait, no `as` cast. It lowers
+  **type-directed** (source = the local's checked width, target = the reference's
+  checked width; on `Primitive::is_float`, never a `match type_name`) to a new
+  scalar-tier `ExprKind::FloatConvert`, which codegen emits as a single Cranelift
+  `fdemote` (narrow) / `fpromote` (widen) at the **primitive-op tier — no floor
+  leaf** (ISA stays 23). A same-width `::<same>` pin is an identity (folded away).
+  Gate: `tests/corpus/float_convert` narrows `12.0`→f32, widens it back (a
+  bit-exact `f64 → f32 → f64` round-trip), narrows `0.5`→f32, each PROVEN against
+  a pinned literal → **exit 42, freestanding** (5 056 B) via
+  `ck_driver/tests/float_convert_run.rs` (discriminates). Decomposed into
+  `ck_codegen::value::emit_float_scalar` (no cap raise). **f8/f16 are an honest
+  backend error** (deferred): `f32`/`f64` are the freestanding-native SSE widths;
+  `f8` has no IEEE-8 machine type and `f16`'s x86 conversion needs soft-float
+  libcalls a freestanding binary can't link. (An annotated run-path `let x: T =`
+  is a separate pre-existing codegen gap — fails for `Int` too — so the gate uses
+  manifest inference; the width comes from the literal default + turbofish.) Out
+  of frame: a float crossing a `fn`/actor boundary byte-exact (A5).
 
 ---
 

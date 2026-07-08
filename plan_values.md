@@ -442,10 +442,33 @@ is the memory of this plan — never invent a per-type slice shape.
   (`ck_driver/tests/float_arith_run.rs`). ISA row-set unchanged (still 23). **A4
   (width conversion) is next; A2 (precision) is removed — precision is a Show
   operation arg, not a type param.**
-- **A4 — Width conversion.** `f64 → f8`, `f8 → f64`, … across the family via
-  `fdemote`/`fpromote` at the **primitive-op tier** (no leaf), through a
-  **declared conversion trait**. *Done when:* a converted value matches a
-  **pinned** value at each target width; ISA row-set unchanged.
+- **A4 — Width conversion. ✅ LANDED (2026-07-08).** The conversion surface is
+  the **value turbofish** — the universal pin applied to a value: `expr::<T>`
+  on a float value whose width differs from `T` is a width conversion
+  (`let n = a::<f32>` narrows the `f64` `a` to `f32`). Typing rides the existing
+  value-turbofish path (`ck_types::value_turbofish::synth_local_ref`): a float
+  local with a float-width pin synthesizes as the **target** width, so
+  `n == 12.0::<f32>` ties same-width — **no invented `Convert` trait, no `as`
+  cast**. It lowers **type-directed** (source = the local's checked width,
+  target = the reference's checked width; membership on `Primitive::is_float`,
+  never a `match type_name`) to a new scalar-tier `ExprKind::FloatConvert`, which
+  codegen emits as a single Cranelift `fdemote` (wider → narrower) / `fpromote`
+  (narrower → wider) at the **primitive-op tier — no floor leaf**. A same-width
+  `::<same>` pin is an identity (the pass folds it away, no node). Gate:
+  `tests/corpus/float_convert` narrows `12.0`→f32, widens it back (a bit-exact
+  `f64 → f32 → f64` round-trip), and narrows `0.5`→f32, each PROVEN against a
+  pinned exactly-representable literal → **exit 42, freestanding**
+  (`ck_driver/tests/float_convert_run.rs`; discriminates — a wrong direction /
+  smeared word breaks a distinct check). **ISA row-set unchanged (still 23);
+  R3/R4 caps NOT raised** (the float scalar concern decomposed into
+  `ck_codegen::value::emit_float_scalar`). **f8/f16 honest wrinkle:** `f32`/`f64`
+  are the freestanding-native widths (SSE `cvtsd2ss`/`cvtss2sd`, no libcall);
+  `f8` has **no** IEEE-8 machine type (it is a raw byte) and `f16`'s x86
+  conversion needs soft-float libcalls (`__truncsfhf2`/`__extendhfsf2`) a
+  freestanding binary cannot link — so both are an **honest backend error**,
+  deferred, never faked. (An annotated run-path `let a: f64 = …` is a separate
+  pre-existing codegen gap — it fails for `Int` too — so the gate uses manifest
+  inference; the width comes from the literal default + turbofish pin.)
 - **A5 — Crosses `fn` + actor.** A float crosses a `fn` boundary (one scalar
   word) and an actor boundary (word-copy serialize) byte-exact. *Done when:*
   `f8`…`f64` survive frame + actor round-trip **byte-exact**.

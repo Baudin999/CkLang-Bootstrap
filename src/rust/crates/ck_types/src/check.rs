@@ -582,7 +582,23 @@ impl Walker<'_> {
     /// `PathExpr` CST so it can read a value-site turbofish (`Maybe::None::<Int>`).
     fn synth_ref_at(&mut self, res: Resolution, ref_id: ExprId) -> Ty {
         match res {
-            Resolution::Local(id) => self.results.locals.get(&id).cloned().unwrap_or(Ty::Unknown),
+            // A bare local reference synthesizes its declared type; a value
+            // turbofish (`i::<f32>`) on a float local pins a width conversion
+            // (A4), so the reference types as the target width. The reader
+            // lives in [`crate::value_turbofish`].
+            Resolution::Local(id) => {
+                let local_ty = self.results.locals.get(&id).cloned().unwrap_or(Ty::Unknown);
+                crate::value_turbofish::synth_local_ref(
+                    local_ty,
+                    self.body.expr(ref_id).span,
+                    self.body_cst,
+                    self.src,
+                    self.scope,
+                    self.caller_generics,
+                    self.interner,
+                    self.diagnostics,
+                )
+            }
             Resolution::Item(ItemRef::Fn(id)) => {
                 let sig = self.signatures.fn_signature(id);
                 if let Some(sig) = sig {

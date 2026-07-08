@@ -167,6 +167,57 @@ pub(crate) fn synth_variant_ref(
     expand_data_type(parent, &pinned, interner).unwrap_or_else(|| Ty::nominal(vid, Vec::new()))
 }
 
+/// Synthesize a value-position **local** reference, honoring a value turbofish
+/// that pins a **float width conversion** (`i::<f32>` — `plan_values.md`
+/// §3a/§10 A4). A bare local reference (no turbofish) synthesizes its declared
+/// type unchanged. A turbofish on a **float** local pins the conversion's
+/// target width: the reference synthesizes as the pinned float primitive (the
+/// converted value's type), so a `let j: f32 = i::<f32>` ties. Only float→float
+/// is A4 — a turbofish that does not name a float width leaves the local's type
+/// unchanged (integer / `Char` conversion is a later slice, §3b/§3c). The
+/// target width is the universal pin, never a `match type_name`: membership
+/// lives on the type ([`Primitive::is_float`]). E0708 fires on a turbofish
+/// arity other than one.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn synth_local_ref(
+    local_ty: Ty,
+    ref_span: Span,
+    body_cst: Option<&SyntaxNode>,
+    src: &str,
+    scope: &ModuleScope,
+    caller_generics: &[GenericParam],
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Ty {
+    let Some(turbofish) = find_variant_turbofish(body_cst, ref_span) else {
+        return local_ty;
+    };
+    // Only a float value carries an A4 width conversion; any other local with a
+    // turbofish keeps its declared type (outside A4's scope).
+    let Ty::Primitive(from) = &local_ty else {
+        return local_ty;
+    };
+    if !from.is_float() {
+        return local_ty;
+    }
+    let arg_refs: Vec<TypeRef<'_>> = turbofish_type_refs(turbofish).collect();
+    if arg_refs.len() != 1 {
+        diagnostics.push(e0708(
+            "<value>",
+            1,
+            arg_refs.len(),
+            turbofish.span,
+            ref_span,
+        ));
+        return local_ty;
+    }
+    let pinned = lift_required_type_ref(arg_refs[0], src, scope, interner, caller_generics);
+    match &pinned {
+        Ty::Primitive(p) if p.is_float() => pinned,
+        _ => local_ty,
+    }
+}
+
 /// Synthesize a numeric literal honoring any turbofish.
 ///
 /// With no turbofish, the default is `Lit::Int → Int` (the unlimited

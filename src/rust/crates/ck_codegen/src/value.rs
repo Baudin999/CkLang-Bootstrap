@@ -34,7 +34,7 @@ use ck_span::Span;
 use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution, UnOp};
 use ck_lower::layout::{self, FloatWidth, RecordLayout, ValueRepr};
 
-use super::binding::{apply_float_op, apply_int_binop, apply_scalar_op};
+use super::binding::{apply_float_convert, apply_float_op, apply_int_binop, apply_scalar_op};
 use super::strings::{emit_const, emit_scalar_const};
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
@@ -135,12 +135,10 @@ pub(super) fn emit_scalar_value(
             let r = emit_scalar_value(fb, module, inputs, locals, *b)?;
             Ok(apply_scalar_op(fb, *op, (l, r)))
         }
-        // The float primitive scalar tier (A3): `fadd`/…/`fcmp`, 1:1 Cranelift
-        // ops over the operand words — the float twin of the `IntOp` arm.
-        ExprKind::FloatOp { op, a, b } => {
-            let l = emit_scalar_value(fb, module, inputs, locals, *a)?;
-            let r = emit_scalar_value(fb, module, inputs, locals, *b)?;
-            Ok(apply_float_op(fb, *op, (l, r)))
+        // The float primitive scalar tier (A3/A4): arithmetic (`fadd`/…/`fcmp`)
+        // and width conversion (`fdemote`/`fpromote`) — 1:1 Cranelift, no leaf.
+        ExprKind::FloatOp { .. } | ExprKind::FloatConvert { .. } => {
+            emit_float_scalar(fb, module, inputs, locals, id)
         }
         // The transitional `BinaryOp` (an untyped body's operator — the mock
         // sliver): shape-dispatched as integer arithmetic in scalar position.
@@ -184,6 +182,33 @@ pub(super) fn emit_scalar_value(
         ExprKind::FuncAddr { .. } => super::indirect::emit_func_addr(fb, module, inputs, id),
         ExprKind::CallIndirect { .. } => {
             super::indirect::emit_call_indirect_value(fb, module, inputs, locals, id)
+        }
+        _ => Err(CodegenError::Unsupported(node.span)),
+    }
+}
+
+/// Emit the **float primitive scalar tier** (A3/A4) — split from
+/// [`emit_scalar_value`] under the R4 function-LoC cap. A [`ExprKind::FloatOp`]
+/// applies a native arithmetic / compare op to its two operand words; a
+/// [`ExprKind::FloatConvert`] a single `fdemote` / `fpromote` to its one operand
+/// word. Each is a 1:1 Cranelift op — never a floor leaf.
+fn emit_float_scalar(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    id: ExprId,
+) -> Result<Value, CodegenError> {
+    let node = inputs.body.expr(id);
+    match &node.kind {
+        ExprKind::FloatOp { op, a, b } => {
+            let l = emit_scalar_value(fb, module, inputs, locals, *a)?;
+            let r = emit_scalar_value(fb, module, inputs, locals, *b)?;
+            Ok(apply_float_op(fb, *op, (l, r)))
+        }
+        ExprKind::FloatConvert { from, to, value } => {
+            let v = emit_scalar_value(fb, module, inputs, locals, *value)?;
+            apply_float_convert(fb, *from, *to, v)
         }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
@@ -433,8 +458,8 @@ pub(crate) fn emit_arg(
         // A folded constant (LC2): an `Int` one word, a `String` its
         // `(ptr, len)` pair — the value is on the node, never span-read.
         ExprKind::Const(c) => emit_const(fb, module, c, inputs.pointer, out),
-        // A primitive scalar op (LC2/A3): an integer or float op yields one word.
-        ExprKind::IntOp { .. } | ExprKind::FloatOp { .. } => {
+        // A primitive scalar op / float width conversion (LC2/A3/A4): one word.
+        ExprKind::IntOp { .. } | ExprKind::FloatOp { .. } | ExprKind::FloatConvert { .. } => {
             let value = emit_scalar_value(fb, module, inputs, locals, id)?;
             out.push(value);
             Ok(())

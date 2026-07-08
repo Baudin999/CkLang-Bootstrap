@@ -220,6 +220,8 @@ pub fn value_repr(
             value_repr(exprs, *a, local_words)
         }
         ExprKind::Const(ConstVal::Float { width, .. }) => Some(ValueRepr::Float(*width)),
+        // A float width conversion (A4) yields its TARGET width's float word.
+        ExprKind::FloatConvert { to, .. } => Some(ValueRepr::Float(*to)),
         // One `Int`-shaped word: an `Int` immediate, an integer op, or a float
         // COMPARISON (an `i8` Bool word, exactly like an integer comparison). A
         // `String` literal, a desugared concat result (LC4 `StrValue`), or an
