@@ -279,9 +279,12 @@ A corpus app that, **for each value type** (including the `f*` family — an
 float-arithmetic result that matches a pinned expected value): constructs it from
 a literal, passes it **across a `fn` boundary**, **sends it to another actor** and
 reads it back **byte-exact** (the `mailbox_ring` proof-chain pattern — a broken
-layout and a lucky value break different checks). The **floor ISA leaf count is
-UNCHANGED** (the `floor_isa.rs` gate stays green — no new intrinsic; float
-arithmetic is the primitive-op tier, not a leaf). Each value type lands with its
+layout and a lucky value break different checks). **plan_values adds ZERO
+leaves**: the `floor_isa.rs` **row-set is unchanged from its state at each
+slice's start** (the gate stays green — no new intrinsic; float arithmetic is the
+primitive-op tier, not a leaf). This is an *absolute* discipline, not a fixed
+count — `plan_floor_drift.md` is concurrently *reducing* the ISA, so the gate is
+row-set equality against slice-start, never "= N". Each value type lands with its
 round-trip proof recorded.
 
 ## 10. The implementation slicing — one ladder, every value type
