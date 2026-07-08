@@ -69,6 +69,40 @@ The rules, non-negotiable:
 **No Rust runs in the binary, ever. The compiler compiles; CkLang runs itself.**
 Hold this line on every slice, unprompted.
 
+# The language is complete — don't import foreign problems (owner decision, 2026-07-08)
+
+A companion to the floor-drift reflex, one level up. When I hit a gap in how
+something is *expressed* — ambient state, a value's lifetime, cross-call
+dispatch, error propagation — my reflex is to reach for the C/Rust/GC-runtime
+playbook (a `static`, a stack pointer, a thread-local, a threaded context) and
+(a) import that language's **problem**, then (b) propose **new CkLang surface**
+to solve it. Both are wrong. CkLang is a designed, internally consistent
+language; the gap is almost always in my head, not the language.
+
+**The rule:** before proposing any new language mechanism, keyword, or surface —
+or declaring a "design gap" / "blocker" to the owner — I first read the relevant
+`docs/*.md`, confirm the language does not already answer it, and cite that doc.
+The answer is an existing construct (actor, `state`, effect, arena, trait,
+`with mut`), not an invention.
+
+**The tells I'm importing a foreign problem (any one → STOP, go read the docs):**
+
+1. I describe a CkLang property as *missing* relative to another language
+   ("CkLang has no X", where X is a C/Rust feature).
+2. I propose a new keyword or surface form to close a gap.
+3. I'm escalating a "blocker" to the owner without having read the design doc
+   for that area.
+4. My model of "what the runtime needs" comes from how C/Rust/GC runtimes work.
+
+**Worked example (the mistake this rule exists to prevent, 2026-07-08):** asked
+how ambient per-test/per-actor state is reached, I asserted "CkLang has no way to
+name a mutable global," proposed `static`/module-globals, and escalated it as a
+blocker. The answer was already locked: **the actor is the only mutable
+persistent state** (`state { }`; [docs/actors.md](docs/actors.md);
+[docs/decisions/decisions-backend-locks.md](docs/decisions/decisions-backend-locks.md)
+B16). One `grep state` dissolved it. Unchecked, CkLang would have grown a
+`static` it neither needs nor wants.
+
 # Language, in one breath
 
 CkLang is an **AI-first**, actor-based language: manifest typing (every type is
