@@ -1,7 +1,7 @@
 # plan_values.md — first-class value types that cross every boundary
 
-New work item (owner-requested 2026-07-07; slot into [plan.md](plan.md)'s work
-order — see §"Ordering" below). **Goal:** make rich domain values — `Date`,
+New work item (owner-requested 2026-07-07; ordering in §8). **Goal:** make rich
+domain values — `Date`,
 `Time`, `DateTime`, `Bool`, `Color`, `GeoCoord`, `Money`, `Tuple`, `Duration`, …
 — *real root values*: constructible from a **manifest literal**, lowered to a
 fixed frame layout, and able to (a) **cross a `fn` boundary** as a param / return
@@ -12,12 +12,14 @@ count does **not** grow.
 ## 1. The principle — a value type is a bounded, immutable POD
 
 A "value type" is nothing exotic: it is a **bounded, immutable, pointer-free
-record/`data`** ([[project_type_model]]). It is expressed with the five locked
-declaration keywords ([[project_five_keyword_carve_up]]) — `record` / `data` —
-**never a new keyword** and **never `newtype`** (`newtype` is reserved for the
-irreducible floor, [[project_mutation_model]]). Its operations are CkLang in a
-closed stdlib unit, **never compiler-invented** ([[project_stdlib_is_the_interface]]).
-The floor stays pinned: no `Date`/`Money`/`Color` grain is ever a `= intrinsic`.
+record/`data`** ([docs/types.md](docs/types.md)). It is expressed with the five
+locked declaration keywords ([docs/syntax.md](docs/syntax.md),
+[docs/records.md](docs/records.md)) — `record` / `data` — **never a new keyword**
+and **never `newtype`** (`newtype` is reserved for the irreducible floor —
+[docs/decisions/decisions-backend-locks.md](docs/decisions/decisions-backend-locks.md)).
+Its operations are CkLang in a closed stdlib unit, **never compiler-invented**
+([docs/stdlib.md](docs/stdlib.md)). The floor stays pinned: no `Date`/`Money`/`Color`
+grain is ever a `= intrinsic`.
 
 The reason these values do not cross boundaries **today** is a single ABI gap,
 not a per-type problem — see §3. Fix that once and every value type below rides
@@ -32,6 +34,7 @@ Claude synthesis pending owner ratification):
 | Value type | Manifest form | Notes |
 |---|---|---|
 | `Bool` | primitive, one word | **already crosses** (an i64-shaped word, `value.rs:122`); the trivial done case — it just needs to be *named* a value type |
+| `f32` / `f64` | scalar primitive, one word each | the **`f*` family** — lexes (`FloatLit`) + types (`F64`) but **does NOT cross yet**: lowering is `Unsupported`, `ValueRepr` has no float kind, `F32` isn't in `Primitive`. **§3a owns making them real** |
 | `Color` | `record { r, g, b, a }` (4 channels) | literal `#RRGGBBAA` (§4); one-word *packed* storage is a layout optimization needing the bit-ops slice ([plan_primes.md](plan_primes.md) ratchet #2) |
 | `Date` | **view over** an `Instant` word | calendar day fields projected from the machine word — see below |
 | `Time` | **view over** an `Instant` word | wall-clock-of-day fields, projected — not a separate clock |
@@ -66,7 +69,7 @@ it. Today the frame ABI is a **closed six-variant hand-enum**
 
 **Generalize:** a *bounded POD type* lowers to a **fixed, ordered sequence of
 scalar words** (`i64` / `i8` / pointer) — its layout is already computed by the
-record-layout law (`plan_record_fields`) — and the ABI passes and returns it as
+record-layout law ([docs/records.md](docs/records.md)) — and the ABI passes and returns it as
 that sequence (Cranelift multi-value, exactly how `String` already crosses as its
 `(ptr, len)` pair, generalized to *N* words). This closes three gaps at once:
 
@@ -81,36 +84,116 @@ that sequence (Cranelift multi-value, exactly how `String` already crosses as it
 The `ValueRepr` enum stops being a closed catalog of *blessed* shapes and becomes
 *"a bounded sequence of scalar words, described by the layout law."*
 
-## 4. Literals — the Literals slice, folded in
+## 3a. The `f*` scalar family — first-class value types, today a front-end stub
 
-Each value type gets a **manifest literal** ([[project_literals_slice]]): a lexer
-token, a parser production, and a lowering to the type's canonical constructor.
-Manifest-typed throughout — the literal *names or implies* its type; there is no
-new checking-mode inference ([[project_synthesis_only_inference]] holds:
-synthesis-only, turbofish `::<T>` the universal pin). A literal whose type is
-genuinely ambiguous is a **pin site** (`::<T>` / annotation), never a guess.
+**Status (verified 2026-07-08): CkLang has no working float.** `3.14` lexes
+(`FloatLit`, `ck_lex`) and type-checks as `F64` (`ck_types` — `Primitive::F64`),
+but it **hits `ExprKind::Unsupported` at lowering** (`ck_lower/src/lower.rs:331`),
+there is **no float kind in `ValueRepr`** (`ck_lower/src/layout.rs` — so no float
+crosses a frame), and **`f32` does not exist** in `Primitive`
+(`ck_types/src/lib.rs:128` stops at `F64`). No float runs. The declared family is
+`f32` / `f64` ([docs/types.md](docs/types.md) §"Built-in primitives") — **this
+section owns making the whole family real.**
 
-- `Bool` — `true` / `false` (done).
-- `Color` — `#RRGGBBAA` (8 hex digits, RGBA). A **new** token: `0x…` already
-  lexes as a hex *integer* (`02-lexer.md:103`); `#…` is distinct and lowers to the
-  `Color` constructor.
-- `Date` / `Time` / `DateTime` — literal syntax **open** (owner). Sketch:
-  `2026-07-07` / `13:45:00` / `2026-07-07T13:45:00`; each lowers to the machine
-  `Instant` word the calendar type views. Range/validity checked at lower time (an
-  invalid literal is a compile error, not a runtime raise).
-- `Money` — amount + currency; syntax **open** (e.g. `12.50 USD`).
-- `GeoCoord` — a coordinate literal; syntax **open**.
+A float is the **scalar base case of §3**, not a special type: `f64` is one
+8-byte word, `f32` one 4-byte scalar. The work is exactly the §3 generalization
+applied to floats, and it stays lean:
+
+1. **Repr = a scalar word kind, not a per-type arm.** Add `f32`/`f64` to the
+   generalized `ValueRepr` scalar vocabulary (§3) alongside `i64`/`i8`. A float
+   then crosses the frame, sits in a field / element, and — being `imm` +
+   pointer-free — **serializes by copying its word** (§5), the ideal message
+   payload. One vocabulary entry per width; no per-type naming.
+2. **Literal = the generic literal→scalar path (§4).** `FloatLit` already exists;
+   it lowers by the one generic path, pinned to `f32`/`f64` — **no `Float →`
+   compiler arm beyond the scalar producer.** This retires the `lower.rs:331`
+   `Unsupported`.
+3. **Arithmetic = the primitive-op tier, NOT a floor leaf.** Float `+ - * /`
+   lower to Cranelift's native float ops (`fadd`/`fsub`/…) — the **same tier as
+   integer `IntOp → iadd`**, which is *not* a `= intrinsic`. **The floor ISA does
+   not grow.** Operators resolve through declared traits (`Add`/`Sub`/`Mul`/`Div`
+   / `Eq` / `Ord`) — the compiler invents no method (§7).
+4. **Complete the type family.** Add `F32` to `Primitive` so the family is
+   `f32`/`f64`, symmetric with the integer family the compiler already carries.
+
+**Precision is a type-level parameter (owner, 2026-07-08).** A float carries a
+**display precision** as a **lowercase type-level parameter** — the locked
+named-lowercase-parameter pattern ([docs/types.md](docs/types.md) §"named
+lowercase trait parameter", the same law that makes `List<Int, 12>` carry
+`.size`). So `f64<precision: N>` is a manifest type: `precision` participates in
+type identity (`f64<precision: 2>` ≠ `f64<precision: 4>`), is readable as
+`x.precision`, and — being a **parameter** field — is **pinned at the type level,
+not a runtime word** (the machine repr stays one IEEE scalar; precision costs
+zero bytes). `Show<f64>` reads this pinned constant to render exactly `precision`
+fractional digits ([plan_show.md](plan_show.md) S4) — a `while<precision>` whose
+bound is statically known. Manifest precision is why CkLang needs **no
+shortest-round-trip dtoa**: the digit count is *declared*, never guessed.
+
+Two sub-decisions stay **open for the owner** (surfaced, not pre-baked):
+- **Literal → precision.** Does `3.14` imply `precision: 2` (the written
+  fractional digits — fully manifest, but then `3.14` and `3.140` are distinct
+  types), or must precision be pinned (`::<f64<precision: N>>` / annotation)?
+- **Mandatory vs default.** Is `precision` required on every float (like `List`'s
+  size), or does bare `f64` carry a language-default precision overridden when it
+  matters (lighter for arithmetic-heavy code, but a default is a hidden choice)?
+
+`f32`/`f64` then behave like every other value type here: constructed from a
+literal, crossing `fn` and actor boundaries by the one generic law, **zero floor
+growth.**
+
+## 4. Literals — one generic literal→POD path, no per-type compiler arm
+
+**The lean law (owner, 2026-07-08): the compiler must never enumerate a value
+type by name to lower its literal.** A literal supplies scalar **words**; the
+**manifest type** (annotation / turbofish / surrounding context) supplies the
+**layout** via the record-layout law; construction is the type's ordinary
+**CkLang** constructor, resolved *by the pinned type*. There is **one** generic
+literal-lowering path — "parse the notation into words → construct the manifest
+POD" — and **no `match type_name { Color => …, Date => … }` arm anywhere in the
+compiler**. A new value type adds a stdlib `record` + its constructor; it adds
+**zero** compiler code. If a notation genuinely cannot attach to its type without
+the compiler naming that type, that tension is **surfaced to the owner**, never
+papered with a per-type arm.
+
+Manifest-typed throughout — the literal *implies* its type from context or is
+**pinned** (`::<T>` / annotation); there is no new checking-mode inference
+(synthesis-only holds — [docs/syntax.md](docs/syntax.md),
+[docs/types.md](docs/types.md); turbofish `::<T>` the universal pin). A literal
+whose type is genuinely ambiguous is a **pin site**, never a guess.
+
+Each notation is therefore a **generic, type-neutral producer of words**, pinned
+to a POD type that consumes them — the compiler makes bytes/words, never a named
+value:
+
+- `Bool` — `true` / `false` (done; a one-word primitive).
+- `f32` / `f64` — `3.14` (already lexes as `FloatLit`): a generic **scalar-word
+  literal** → one float word, pinned to `f32`/`f64` (§3a). The compiler emits a
+  scalar; no `Float →` arm.
+- `Color` — `#RRGGBBAA`: a generic **hex-bytes literal** (a `#…` lexer token,
+  distinct from `0x…`'s hex *integer*, `02-lexer.md:103`) → N bytes, pinned to
+  `Color`. The compiler emits bytes; `Color` is just the pinned consumer.
+- `Date` / `Time` / `DateTime` — notation **open** (owner; sketch `2026-07-07` /
+  `13:45:00` / `2026-07-07T13:45:00`): a generic **calendar-scalars literal** →
+  its integer words, pinned to the calendar type, which is a **view** over an
+  `Instant` word (§2). The type's CkLang constructor does the projection and the
+  range/validity check at lower time (an invalid literal is a compile error, not a
+  runtime raise) — the compiler does neither.
+- `Money` — amount + currency; notation **open** (e.g. `12.50 USD`): a generic
+  scalar + tag pair pinned to the `Money` record.
+- `GeoCoord` — a coordinate literal; notation **open**: two `f64` words pinned to
+  the record.
 - `Tuple` — `(| a, b |)` positional, delimiters **locked** (owner 2026-07-07). A
-  **new** token pair `(|` / `|)` — chosen because no cleaner symbol is ready, and
-  deliberately a *general structural-grouping* delimiter (positional aggregate)
-  that will scale to further use cases later, not a Tuple-only form. A `Tuple` is
-  the degenerate anonymous POD sequence (§3), projected positionally (`.0` / `.1`).
+  **new** token pair `(|` / `|)` — deliberately a *general structural-grouping*
+  delimiter (positional aggregate), not a Tuple-only form. A `Tuple` is the
+  **archetype** of the generic path: the anonymous POD word-sequence (§3),
+  projected positionally (`.0` / `.1`) — every named value type above is this
+  same mechanism with a name and a constructor.
 
 ## 5. Send / serialize — free for POD, codec path for String-backed
 
 A **pointer-free** value type serializes by **copying its fixed words**
-([[project_send_is_serialize]]: serialize → transmit → deserialize; only `imm` +
-tags/ActorIds cross — and these values *are* `imm`). This makes a POD value type
+([docs/actors.md](docs/actors.md): serialize → transmit → deserialize; only `imm`
++ tags/ActorIds cross — and these values *are* `imm`). This makes a POD value type
 the **ideal message payload**: fixed size, no arena pointers, memcpy-serializable.
 A **String-backed** value type (one that carries `String` content) uses the codec
 serialize path ([plan_counter.md](plan_counter.md) MA4, `Bytes.ck`). Resource
@@ -121,19 +204,29 @@ says *do* cross.
 ## 6. Bounded / no-GC fit (nothing new to enforce)
 
 Every value type is **fixed-size by construction**, so bounded-everything
-([[project_bounded_collections]]) holds automatically — a scalar value type needs
-no max-size type-arg; one that embeds a collection simply carries that
-collection's bound. It lives in the frame / actor arena with no heap indirection
-except `String` content, so it adds **zero** GC pressure ([[project_no_gc]]).
+([README.md](README.md), [docs/principles.md](docs/principles.md)) holds
+automatically — a scalar value type needs no max-size type-arg; one that embeds a
+collection simply carries that collection's bound. It lives in the frame / actor
+arena with no heap indirection except `String` content, so it adds **zero** GC
+pressure (no-GC arenas — README.md, docs/principles.md).
 
 ## 7. stdlib home + operators
 
-Each type is a **closed stdlib unit** ([[project_closed_modules]]); its operations
-(`Money::add`, `Date::plus_days`, `Color::channel`, `GeoCoord::distance`) are
-**CkLang**, not floor. Operators resolve to **declared traits** (`Add` / `Eq` /
-`Ord`) per [[project_stdlib_is_the_interface]]; the compiler invents no method.
-`==` is value-algebra structural equality over the POD words
-([[project_type_vs_value_operators]]).
+Each type is a **closed stdlib unit** ([docs/modules.md](docs/modules.md)); its
+operations (`Money::add`, `Date::plus_days`, `Color::channel`,
+`GeoCoord::distance`) are **CkLang**, not floor. Operators resolve to **declared
+traits** (`Add` / `Eq` / `Ord`) — [docs/stdlib.md](docs/stdlib.md),
+[docs/traits.md](docs/traits.md); the compiler invents no method. `==` is
+value-algebra structural equality over the POD words
+([docs/types.md](docs/types.md)).
+
+**Displaying these values (`Show`) is owned by [plan_show.md](plan_show.md).**
+`Show::show(x) -> String` is the value→string direction — a declared trait with
+per-type CkLang `impl`s — and it *depends on* this plan (String as a value type;
+the `f*` family for `f32`/`f64` `show`). It is deliberately a separate plan: it is
+a whole-language formatting concern (every type, not just these), already
+design-locked in [docs/traits.md](docs/traits.md), and it drags in integer `/`,`%`
+lowering that is not this plan's scope.
 
 ## 8. Dependencies & ordering
 
@@ -142,31 +235,37 @@ Each type is a **closed stdlib unit** ([[project_closed_modules]]); its operatio
   earns its keep twice.
 - **Bit-ops slice** ([plan_primes.md](plan_primes.md) ratchet #2) — wanted for
   `Color` hex packing and `DateTime` field extraction.
-- **`f64` scalar values** (owner: the native repr for `GeoCoord`, `Money`, and
-  the higher-level measures for now) — add `f64` to the scalar word kinds §3's ABI
-  passes, so a float crosses the frame and serializes like any 8-byte word. This
-  is part of the §3 core, not a separate epic.
+- **The `f*` scalar family (`f32`/`f64`) — §3a**, the native repr for `GeoCoord`,
+  `Money`, and the higher-level measures. Today a front-end stub (`Unsupported` at
+  lowering, no float `ValueRepr` kind, no `F32`); §3a makes the family cross the
+  frame as scalar word kinds. Part of the §3 core, not a separate epic — floats
+  are the scalar base case, so this ships *with* the ABI generalization.
 - **Serialize for String-backed types** rides [plan_counter.md](plan_counter.md)
   MA4's `Bytes.ck` codec.
-- **Position vs [plan.md](plan.md):** this is a **language-surface** item, not
-  runtime-blocking, but it is squarely on the real-app path — the North Star MMO
-  snake ([[project_north_star_mmo_snake]]) needs coordinates (`GeoCoord` /
-  `Tuple` / a `Point`), tick `Time`, and per-snake `Color`. It slots **after** the
-  runtime work order (#1–#4) or in parallel once §3's ABI core is in.
+- **Position:** this is a **language-surface** item, not runtime-blocking, but it
+  is squarely on the real-app path — the North Star MMO snake
+  ([plan_snake.md](plan_snake.md)) needs coordinates (`GeoCoord` / `Tuple` / a
+  `Point`), tick `Time`, and per-snake `Color`. It slots **after** the runtime
+  work or in parallel once §3's ABI core is in.
 
 ## 9. Gate / done-when
 
-A corpus app that, **for each value type**: constructs it from a literal, passes
-it **across a `fn` boundary**, **sends it to another actor** and reads it back
-**byte-exact** (the `mailbox_ring` proof-chain pattern — a broken layout and a
-lucky value break different checks). The **floor ISA leaf count is UNCHANGED**
-(the `floor_isa.rs` gate stays green — no new intrinsic). Each value type lands
-with its round-trip proof recorded.
+A corpus app that, **for each value type** (including the `f*` family — an
+`f32` and an `f64` that survive frame + actor round-trip **byte-exact**, and a
+float-arithmetic result that matches a pinned expected value): constructs it from
+a literal, passes it **across a `fn` boundary**, **sends it to another actor** and
+reads it back **byte-exact** (the `mailbox_ring` proof-chain pattern — a broken
+layout and a lucky value break different checks). The **floor ISA leaf count is
+UNCHANGED** (the `floor_isa.rs` gate stays green — no new intrinsic; float
+arithmetic is the primitive-op tier, not a leaf). Each value type lands with its
+round-trip proof recorded.
 
 ## Sources
 
 [docs/types.md](docs/types.md#standard-stdlib-types) (stdlib types, primitives —
 tentative, *"Tuple literal syntax is open"*) · `ck_lower/src/layout.rs`
-(`ValueRepr`, the frame ABI) · [plan_primes.md](plan_primes.md) (bit-ops +
-u8-can't-cross) · [plan_counter.md](plan_counter.md) (serialize codec) ·
-send-is-serialize + actor-bounded-resources locks.
+(`ValueRepr`, the frame ABI — no float kind) · `ck_lower/src/lower.rs:331`
+(`Float → Unsupported`) · `ck_types/src/lib.rs:128` (`Primitive` — `F64` present,
+no `F32`) · [plan_primes.md](plan_primes.md) (bit-ops + u8-can't-cross) ·
+[plan_counter.md](plan_counter.md) (serialize codec) · send-is-serialize +
+actor-bounded-resources locks.

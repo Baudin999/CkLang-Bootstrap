@@ -24,6 +24,51 @@ in `ck_driver/tests/architecture/main.rs`. If something is worth remembering, it
 goes in a doc — versioned, reviewed, visible — not in memory. Never recreate the
 memory files; never add entries to `MEMORY.md`.
 
+# The floor is tiny — write CkLang, never bolt on Rust (owner decision, 2026-07-08)
+
+**This is the mistake I keep making and must stop.** When I hit a gap — a value
+that ships empty, a construct that "can't cross a boundary yet," a missing
+operation — my reflex is to **build compiler machinery**: a new `= intrinsic`, a
+special-cased codegen arm, a driver-settled fact table, a bespoke constructor, a
+by-name probe. **That is designing Rust. The owner is asking for CkLang.** Every
+time I do this I *grow* the compiler and the floor ISA; the owner has asked,
+repeatedly, for the exact opposite.
+
+The rules, non-negotiable:
+
+1. **The floor is exactly the raw OS syscalls (`Sys::*`, `Memory::os_*`) and the
+   `Memory` machine-ops.** Nothing else is ever an intrinsic. If I am about to
+   add or keep a `= intrinsic`, I am wrong — stop.
+
+2. **When something is missing, the answer is "write CkLang," not "build a
+   mechanism in the compiler."** The compiler stays dumb and generic; the
+   language expresses itself. A gap is closed with `.ck` source over the floor
+   the compiler *already* has — or, at most, by building **one generic law**
+   (e.g. the value-type/record lowering), never a per-name special case.
+
+3. **Nothing is "special."** `String` is **not** a bespoke thing — it is a
+   **value type**: a bounded, immutable POD `record` (`(ptr, len)`) that lowers
+   by the same generic value-type law as `Color`, `Money`, `Tuple`, `U8`
+   (`plan_values.md`). There is no String-specific arm, no String constructor
+   intrinsic. The same holds for every "primitive": if I find myself writing a
+   per-type arm, I have invented a special case — delete it, use the one law.
+
+4. **Shrink is the only legal direction. Never re-home.** Deleting a fake leaf
+   and re-registering a different one, or moving a name-match from Rust crate A
+   to crate B, is *not* progress — it is the exact failure `plan_floor_drift.md`
+   exists to kill. The leaf is **deleted and re-expressed as CkLang.**
+
+5. **The tell that I'm designing Rust again:** my proposed fix adds an intrinsic,
+   a codegen `match` arm on a stdlib name, a driver-synthesized body, a
+   `resolve(...) == "Name"` probe, or a "constructor" that exists only in Rust.
+   The moment I write any of these to close a gap, **STOP** — the lean answer is
+   CkLang source over the tiny floor, or the one generic law. Only if that
+   provably requires changing a *locked* decision do I surface the tension to the
+   owner — never quietly bolt the Rust on.
+
+**No Rust runs in the binary, ever. The compiler compiles; CkLang runs itself.**
+Hold this line on every slice, unprompted.
+
 # Language, in one breath
 
 CkLang is an **AI-first**, actor-based language: manifest typing (every type is
