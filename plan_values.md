@@ -11,8 +11,12 @@ count does **not** grow.
 
 ## 0. Current state & limitations (2026-07-08) — READ FIRST
 
-**The `f*` float family is real end-to-end within a program, except the actor
-boundary.** Phase A landed as (newest last):
+**The scalar value families — the `f*` floats and the whole integer family —
+are real end-to-end within a program, and each crosses a `fn` boundary as its
+genuine machine width. The actor boundary remains blocked for every type, and
+the integer family is not yet fully type-accurate (see "What is problematic"
+below).** Phase A (floats) and Phase B so far (the generic scalar tier +
+integers) landed as (newest last):
 
 | Slice | What it did | Commit |
 |---|---|---|
@@ -42,9 +46,52 @@ the float corpora stay green and the floor ISA is unchanged (23).
 A2 (precision) was **removed** — precision is an argument to the `Show`
 *operation*, not a type parameter (`plan_show.md`), so floats skip ladder rung 2.
 
-### The one limitation (NOT a dealbreaker)
+### What went wrong (honest record, 2026-07-08)
 
-**Actor-boundary crossing is blocked, for every value type, not just floats.**
+The Phase-B path was **not** clean; it took wrong turns before it landed right.
+Recorded so the next agent (and the owner) can see the failure modes, not a
+sanitized success story:
+
+1. **The scalar tier had drifted (A3/A4) into a per-type bridge.** Arithmetic and
+   conversion were split into per-family nodes (`FloatOp`, `FloatConvert`) with
+   bespoke `emit_float_*` / `apply_float_*` codegen fns — the exact "every IR node
+   needs a hand-written Rust translation" pattern the design forbids. This was
+   accepted at the time and only caught when the owner pushed on it. **B0** undid
+   it (one generic `ScalarOp`/`ScalarConvert` + a `ScalarTy` tag; codegen a
+   mechanical translator). The lesson: a landed slice can still be carrying drift.
+
+2. **B2's first attempt shipped an i64-flatten *cheat* — and the orchestrator
+   recommended it.** The first B2 crossed every integer width as an `i64` word
+   (`is_integer() → i64` in `abi_types`). That flattens `u8` into an i64 register
+   and makes the manifest width a mere *label* on an i64 — not "pure IR →
+   Cranelift." Worse, the orchestrator independently proposed a "uniform i64
+   value-repr" model as the *clean* resolution — the same cheat dressed as
+   tidiness. The owner rejected both ("no cheats, pure lowering IR → Cranelift").
+   The i64-flatten worktree was **discarded before it landed**; the type-accurate
+   B2 (a narrow int crosses as its real `I8`/`I16` width) replaced it. A permanent
+   guard test (`scalar_params_cross_as_their_genuine_cranelift_width`) now fails
+   the build on any i64-flatten regression.
+
+3. **A latent B1↔B2 inconsistency existed briefly.** B1 gave narrow ints a
+   *sub-word* machine repr (`ScalarTy::clif()`: `u8 → I8`) with truncation as
+   `ireduce`, while B2's first attempt crossed them as `i64` — so a *converted*
+   narrow value crossing a boundary would have mismatched (`I8` value vs `i64`
+   ABI). The type-accurate B2 resolved it by making the ABI honor B1's sub-word
+   widths; B1's model is the consistent truth, and the gap is closed.
+
+4. **Process notes:** two B2 worktrees were discarded (one launched in the
+   background — background agents cannot write — then the i64-flatten one). The
+   durable defenses that came out of this: gates must be *discriminating* (mutate
+   an operand, the exit must change — verified by the orchestrator, not the
+   sub-agent's word), and a repr decision gets a permanent `#[test]` guard so the
+   cheat cannot silently return.
+
+### What is problematic / open debt (honest, 2026-07-08)
+
+More than "one limitation." The integer family **crosses** but is **not yet
+fully type-accurate**, and the actor boundary is still blocked:
+
+1. **Actor-boundary crossing is blocked, for every value type.**
 `target.send(msg)` does not lower yet — `LowerError::SendUnsupported` is the
 honest stop (`ck_lower/src/lower.rs`; `tests/corpus/send_pending` pins it).
 Sending a message between actors is the **runtime plan's `MA3c-3`**, not a
@@ -54,18 +101,51 @@ blocks the ladder's **rung 6 (crosses an actor boundary)** and slices **A5b**
 send lowering lands**; the §9 gate's actor round-trip is likewise deferred. This
 is recorded, not worked around — no faked actor path.
 
-### Handoff — a new agent continues with the OTHER value types
+2. **`u8`/`i8` literals are NOT first-class yet.** `accepts_int_literal` is still
+   `{Int, I32, I64, U16}` (`ck_types/primitive.rs:170`), so a bare `21::<u8>` /
+   `20::<i8>` checks as `Ty::Unknown` and lowers to an `I64` word. A narrow int
+   is a genuine `I8`/`I16` value **only** when produced by *narrowing a local*
+   (`a::<u8>` → `ireduce`, B1) or a `u16` literal pin. Widening the policy to the
+   whole family is **§3b in-scope** (the doc at `primitive.rs:167` says so) but is
+   **coupled to memory** (a genuine `u8` literal would feed `Memory::store::<u8>`,
+   whose `istore8` wants an `i16`/`i32`/`i64` operand) → deferred to **B2b**.
 
-Every remaining value type follows the **identical six-rung ladder (§10)**,
-deferring **rung 6** until send lowering exists. Order suggested by the plan:
+3. **`Memory::load/store::<uN>` is still i64-staged**, not type-accurate:
+   `uload8` zero-extends into `i64` and `istore8` truncates an `i64` operand.
+   The raw byte access works, but a `u8` VALUE is not carried at its real `I8`
+   width through memory the way it now is across a `fn` boundary (B2). This is
+   the i64-staging tail of the same "no cheats" thread — **B2b** owns it.
 
+4. **The `primes_actor` `U8`→`Int` fold is NOT retired.** The primes review's
+   bottleneck — each `u8` flag folded up to an `Int` before crossing to a guard
+   `fn` — still stands, because retiring it cleanly needs #3 (type-accurate
+   memory) so the flag byte flows as `I8`. **B2b** (not B2, which stopped at the
+   literal/ABI crossing to stay verifiable).
+
+5. **A negative *arithmetic*-bound local does not narrow.** `let s = 0 - 1;
+   s::<i8>` silently skips the conversion (the pin appears dropped); the float A4
+   path shows the identical quirk on `0.0 - 0.1`. A pre-existing conversion/typing
+   defect, orthogonal to the additive scalar work; gates source their bytes from
+   positive literals so they are unaffected, but it is a real latent bug.
+
+### Handoff — a new agent continues (ordering reordered by the owner)
+
+**The A6/A7 ordering below is SUPERSEDED.** The owner reordered the work
+(2026-07-08): the single-word **scalar families land before** the multi-word
+record ABI (Phase B), which moves to Phase C. The canonical ordering + slice
+"done-when"s are in **§10** (Phase B: B0✅ · B1✅ · B2✅ · **B2b** = the debt
+above (memory type-accuracy + first-class narrow literals + primes fold) · B3
+`Char` · B4 `Bool` · B5 bits · B6 bitwise; Phase C: the multi-word POD ABI,
+`String` F2, composites/unions). **The immediate next slice is B2b.** Every value
+type still follows the **identical six-rung ladder (§10)**, deferring **rung 6**
+(actor) until send lowering exists.
+
+The original (now-superseded) plan ordering, kept for provenance:
 - **A6** — the multi-word POD ABI core (§3): records / `Tuple` cross a `fn`
   boundary as their fixed word sequence; `u8` crosses unfolded (retires the
   primes fold); `String` collapses to the generic `(ptr,len)` POD (F2 unlock).
-  **Unblocked — the highest-value next slice.**
-- **§3b integers** (conversion `u8↔i64`; the `u8` fn-crossing rides A6),
-  **§3c `Char`**, **§3d `String`**, then the **§2 composites** (`Color`,
-  `Date`/`Time`/`DateTime`, `Money`, `GeoCoord`, `Tuple`).
+- **§3b integers**, **§3c `Char`**, **§3d `String`**, then the **§2 composites**
+  (`Color`, `Date`/`Time`/`DateTime`, `Money`, `GeoCoord`, `Tuple`).
 
 **Cross-cutting rules a new agent must hold** (learned this run):
 - **Turbofish scalar pins are LOWERCASE** (`::<f32>`, `::<u8>`); uppercase is
@@ -704,11 +784,19 @@ is the memory of this plan — never invent a per-type slice shape.
   mutations discriminate — plus the `abi_types` width unit test. `fmt`/`clippy`
   clean. (A byte value is sourced by narrowing a local, `a::<u8>`, since a `u8`/`i8`
   literal doesn't value-turbofish-pin under the frozen `accepts_int_literal`.)
-- **B2b — Narrow int's sub-word FRAME repr + memory type-accuracy.** A narrow int
-  becomes a real FRAME word (retires `ValueRepr::Byte` *"never a frame word"*), so
-  a narrow `ScalarConvert` result can sit in a record field / list element;
+- **B2b — Finish narrow-int type-accuracy: first-class literals + FRAME repr +
+  memory + primes fold.** Four coupled pieces that complete the "no cheats"
+  thread: (a) **first-class narrow literals** — widen `accepts_int_literal` to
+  the whole family (`primitive.rs:167` says §3b owns it) so `21::<u8>` checks as
+  `u8` → a genuine `I8` const (not `Ty::Unknown`→`I64`); (b) a narrow int becomes
+  a real FRAME word (retires `ValueRepr::Byte` *"never a frame word"*), so a
+  narrow `ScalarConvert` result can sit in a record field / list element; (c)
   `Memory::load/store::<uN>` move a type-accurate `I8`/`I16` (not an `i64` word via
-  `uload8`/`istore8`); and the `primes_actor` `U8→Int` fold is retired.
+  `uload8`/`istore8`); (d) the `primes_actor` `U8→Int` fold is retired (rides
+  (a)+(c)). They are one slice because (a) feeds `Memory::store::<u8>`, whose
+  `istore8` wants an ≥`i16` operand — so widening the literal policy without (c)
+  breaks `u8_roundtrip`. *Done when:* `u8_roundtrip`/`bytes_roundtrip`/`primes_actor`
+  stay green with the fold gone and a narrow value carried at its real width.
 - **A5b — Crosses an actor boundary.** A float crosses an actor boundary
   (word-copy serialize) byte-exact. *Done when:* `f8`…`f64` survive an actor
   round-trip **byte-exact** (f8/f16 as their lowered f32 repr).
