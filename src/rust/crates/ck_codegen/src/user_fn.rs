@@ -30,7 +30,7 @@ use ck_hir::{FnId, LocalId};
 use ck_types::{Primitive, Ty};
 
 use ck_lower::floor_ir::{self, ExprId};
-use ck_lower::layout::{FloatWidth, ValueRepr};
+use ck_lower::layout::{ScalarTy, ValueRepr};
 
 use super::{
     AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
@@ -103,10 +103,10 @@ fn abi_types(ty: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
         // type_name`. A float crossing the boundary is a Cranelift value-passing
         // (ABI) concern, not a new floor leaf.
         Ty::Primitive(p) if p.is_float() => {
-            let width = FloatWidth::from_primitive(*p).ok_or_else(|| {
-                CodegenError::Backend(format!("float primitive without a lowered width: {p:?}"))
+            let ty = ScalarTy::from_primitive(*p).ok_or_else(|| {
+                CodegenError::Backend(format!("float primitive without a scalar tag: {p:?}"))
             })?;
-            Ok(super::value::repr_types(ValueRepr::Float(width), pointer))
+            Ok(super::value::repr_types(ValueRepr::Float(ty), pointer))
         }
         // A floor **newtype handle** — `Region` / `Handle<T>` (FS4) — is one
         // pointer-width word (an address). A cross-module type name that the

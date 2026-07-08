@@ -9,8 +9,8 @@ use ck_hir::{self as hir, ExprId as HirExprId};
 use ck_span::Span;
 use ck_types::{Primitive, Ty};
 
-use crate::floor_ir::{ConstVal, ExprId, ExprKind, IntBinOp, StmtKind, Terminator};
-use crate::layout::{RecordLayout, ValueRepr};
+use crate::floor_ir::{ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
+use crate::layout::{RecordLayout, ScalarTy, ValueRepr};
 use crate::raise_cell;
 
 use super::raise_facts::{ErrValueShape, PropStep, ScopeEvent};
@@ -128,8 +128,9 @@ impl Lowering<'_> {
         let tag = self.cell_load(raise_cell::TAG, span);
         let zero = self.int_const(0, span);
         let cond = self.builder.alloc(
-            ExprKind::IntOp {
-                op: IntBinOp::Ne,
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Ne,
+                ty: ScalarTy::Int,
                 a: tag,
                 b: zero,
             },
@@ -195,8 +196,9 @@ impl Lowering<'_> {
                         let t = self.cell_load(raise_cell::TAG, span);
                         let k = self.int_const(tag, span);
                         let cond = self.builder.alloc(
-                            ExprKind::IntOp {
-                                op: IntBinOp::Eq,
+                            ExprKind::ScalarOp {
+                                op: ScalarBinOp::Eq,
+                                ty: ScalarTy::Int,
                                 a: t,
                                 b: k,
                             },

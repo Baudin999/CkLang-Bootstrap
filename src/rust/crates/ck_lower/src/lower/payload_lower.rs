@@ -70,12 +70,12 @@ impl Lowering<'_> {
         {
             return self.lower_state_field_read(hid, offset);
         }
-        // A4: a value turbofish that pins a float local to a different width
-        // (`i::<f32>`) lowers to a primitive-op `FloatConvert` (`convert_lower`).
+        // A4: a value turbofish that pins a float local to a different repr
+        // (`i::<f32>`) lowers to a primitive-op `ScalarConvert` (`convert_lower`).
         if let hir::Resolution::Local(local) = res
-            && let Some(widths) = self.float_conversion_widths(hid, local)
+            && let Some(tags) = self.scalar_conversion_tags(hid, local)
         {
-            return Ok(self.lower_float_convert(hid, res, widths));
+            return Ok(self.lower_scalar_convert(hid, res, tags));
         }
         let id = self
             .builder

@@ -32,9 +32,9 @@ use ck_hir::LocalId;
 use ck_span::Span;
 
 use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution, UnOp};
-use ck_lower::layout::{self, FloatWidth, RecordLayout, ValueRepr};
+use ck_lower::layout::{self, ClifRepr, RecordLayout, ValueRepr};
 
-use super::binding::{apply_float_convert, apply_float_op, apply_int_binop, apply_scalar_op};
+use super::binding::{apply_int_binop, apply_scalar_convert, apply_scalar_op};
 use super::strings::{emit_const, emit_scalar_const};
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
@@ -56,23 +56,24 @@ pub(super) fn repr_types(repr: ValueRepr, pointer: Type) -> Vec<Type> {
         ValueRepr::ListPtr => vec![pointer],
         // The pass-emitted byte-copy loop's load granularity (LC4).
         ValueRepr::Byte => vec![types::I8],
-        // A float word (A3/A4b) — the native Cranelift float type of its repr
-        // (f8/f16 lower to f32, no soft-float; [`float_repr_type`]).
-        ValueRepr::Float(w) => vec![float_repr_type(w)],
+        // A float word (A3/A4b) — the native Cranelift type of the tag's machine
+        // repr (f8/f16 lower to f32, no soft-float; [`clif_type`]).
+        ValueRepr::Float(ty) => vec![clif_type(ty.clif())],
     }
 }
 
-/// The native Cranelift float type one [`FloatWidth`] lowers to: the narrow
-/// widths f8/f16 collapse to the machine `f32` repr (native SSE — no soft-float
-/// libcall, no IEEE-8 machine type, `plan_values.md` §3a), f32 is itself, and
-/// f64 the 8-byte word. Two widths mapping to the same type share a machine
-/// repr and so convert by identity ([`apply_float_convert`]). This is the
-/// codegen half of the repr law; its byte footprint lives on the type
-/// ([`FloatWidth::byte_width`]), never re-derived here.
-pub(super) fn float_repr_type(width: FloatWidth) -> Type {
-    match width {
-        FloatWidth::F8 | FloatWidth::F16 | FloatWidth::F32 => types::F32,
-        FloatWidth::F64 => types::F64,
+/// The one Cranelift value type a [`ClifRepr`] names — the mechanical final leg
+/// of the CkLang-scalar → machine mapping (whose decisions all live on
+/// [`ck_lower::layout::ScalarTy`], never re-derived here). Codegen adds nothing:
+/// each abstract repr is exactly one `types::*`.
+pub(super) fn clif_type(repr: ClifRepr) -> Type {
+    match repr {
+        ClifRepr::I8 => types::I8,
+        ClifRepr::I16 => types::I16,
+        ClifRepr::I32 => types::I32,
+        ClifRepr::I64 => types::I64,
+        ClifRepr::F32 => types::F32,
+        ClifRepr::F64 => types::F64,
     }
 }
 
@@ -140,16 +141,17 @@ pub(super) fn emit_scalar_value(
         ExprKind::Const(c) => emit_scalar_const(fb, c, node.span),
         // A resolved reference: a bare-variant tag (P2.3) or a one-word local.
         ExprKind::Ref(res) => emit_scalar_ref(fb, inputs, locals, *res, node.span),
-        // The primitive scalar tier (LC2): 1:1 Cranelift ops.
-        ExprKind::IntOp { op, a, b } => {
+        // The generic primitive scalar tier (LC2/A3): ONE node, ONE mechanical
+        // translator — the `ScalarTy` tag drives int vs float ([`apply_scalar_op`]).
+        ExprKind::ScalarOp { op, ty, a, b } => {
             let l = emit_scalar_value(fb, module, inputs, locals, *a)?;
             let r = emit_scalar_value(fb, module, inputs, locals, *b)?;
-            Ok(apply_scalar_op(fb, *op, (l, r)))
+            Ok(apply_scalar_op(fb, *op, *ty, (l, r)))
         }
-        // The float primitive scalar tier (A3/A4): arithmetic (`fadd`/…/`fcmp`)
-        // and width conversion (`fdemote`/`fpromote`) — 1:1 Cranelift, no leaf.
-        ExprKind::FloatOp { .. } | ExprKind::FloatConvert { .. } => {
-            emit_float_scalar(fb, module, inputs, locals, id)
+        // A scalar repr conversion (A4): the single mechanical `(from, to)` op.
+        ExprKind::ScalarConvert { from, to, value } => {
+            let v = emit_scalar_value(fb, module, inputs, locals, *value)?;
+            Ok(apply_scalar_convert(fb, *from, *to, v))
         }
         // The transitional `BinaryOp` (an untyped body's operator — the mock
         // sliver): shape-dispatched as integer arithmetic in scalar position.
@@ -193,33 +195,6 @@ pub(super) fn emit_scalar_value(
         ExprKind::FuncAddr { .. } => super::indirect::emit_func_addr(fb, module, inputs, id),
         ExprKind::CallIndirect { .. } => {
             super::indirect::emit_call_indirect_value(fb, module, inputs, locals, id)
-        }
-        _ => Err(CodegenError::Unsupported(node.span)),
-    }
-}
-
-/// Emit the **float primitive scalar tier** (A3/A4) — split from
-/// [`emit_scalar_value`] under the R4 function-LoC cap. A [`ExprKind::FloatOp`]
-/// applies a native arithmetic / compare op to its two operand words; a
-/// [`ExprKind::FloatConvert`] a single `fdemote` / `fpromote` to its one operand
-/// word. Each is a 1:1 Cranelift op — never a floor leaf.
-fn emit_float_scalar(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &LocalSlots,
-    id: ExprId,
-) -> Result<Value, CodegenError> {
-    let node = inputs.body.expr(id);
-    match &node.kind {
-        ExprKind::FloatOp { op, a, b } => {
-            let l = emit_scalar_value(fb, module, inputs, locals, *a)?;
-            let r = emit_scalar_value(fb, module, inputs, locals, *b)?;
-            Ok(apply_float_op(fb, *op, (l, r)))
-        }
-        ExprKind::FloatConvert { from, to, value } => {
-            let v = emit_scalar_value(fb, module, inputs, locals, *value)?;
-            Ok(apply_float_convert(fb, *from, *to, v))
         }
         _ => Err(CodegenError::Unsupported(node.span)),
     }
@@ -469,8 +444,8 @@ pub(crate) fn emit_arg(
         // A folded constant (LC2): an `Int` one word, a `String` its
         // `(ptr, len)` pair — the value is on the node, never span-read.
         ExprKind::Const(c) => emit_const(fb, module, c, inputs.pointer, out),
-        // A primitive scalar op / float width conversion (LC2/A3/A4): one word.
-        ExprKind::IntOp { .. } | ExprKind::FloatOp { .. } | ExprKind::FloatConvert { .. } => {
+        // A primitive scalar op / repr conversion (LC2/A3/A4): one word.
+        ExprKind::ScalarOp { .. } | ExprKind::ScalarConvert { .. } => {
             let value = emit_scalar_value(fb, module, inputs, locals, id)?;
             out.push(value);
             Ok(())

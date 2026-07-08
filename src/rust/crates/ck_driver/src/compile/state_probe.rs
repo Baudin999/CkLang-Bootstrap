@@ -11,10 +11,10 @@ use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::StateRegion;
 use ck_lower::arena_cell;
 use ck_lower::floor_ir::{
-    Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, IntBinOp, LetBinding, Stmt, StmtKind,
+    Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, LetBinding, ScalarBinOp, Stmt, StmtKind,
     Terminator,
 };
-use ck_lower::layout::ValueRepr;
+use ck_lower::layout::{ScalarTy, ValueRepr};
 use ck_resolve::{ResolvedModule, resolve_module_bodies};
 use ck_span::Span;
 use ck_syntax::ActorDecl;
@@ -557,8 +557,9 @@ fn push_probe_dispatches(
         sum = Some(match sum {
             None => read,
             Some(acc) => b.alloc(
-                ExprKind::IntOp {
-                    op: IntBinOp::Add,
+                ExprKind::ScalarOp {
+                    op: ScalarBinOp::Add,
+                    ty: ScalarTy::Int,
                     a: acc,
                     b: read,
                 },

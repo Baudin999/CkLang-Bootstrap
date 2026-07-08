@@ -24,10 +24,8 @@ use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
-use ck_lower::floor_ir::{
-    BinOp, ConstVal, ExprId, ExprKind, FloatBinOp, IntBinOp, LetBinding, Resolution,
-};
-use ck_lower::layout::{FloatWidth, ValueRepr};
+use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, LetBinding, Resolution, ScalarBinOp};
+use ck_lower::layout::{ScalarTy, ValueRepr};
 
 use super::value::emit_arg;
 use super::{CodegenError, LocalSlots, UnitMainBody, value};
@@ -152,75 +150,99 @@ pub(super) fn apply_int_binop(
     }
 }
 
-/// Apply one **primitive** integer operator ([`IntBinOp`], LC2) to its
-/// already-emitted operand values — the mechanical 1:1 map onto Cranelift ops.
-/// Total: the pass only folds an operator to `IntOp` when this map covers it,
-/// so there is no error path (unlike the transitional [`apply_int_binop`]).
+/// Apply one **primitive** scalar operator ([`ScalarBinOp`] + its [`ScalarTy`],
+/// LC2/A3) to its already-emitted operand words — the ONE mechanical translator
+/// for the generic [`ExprKind::ScalarOp`](ck_lower::floor_ir::ExprKind::ScalarOp).
+/// The only branching is the write-once dispatch on the tag's class: float →
+/// `fadd`/…/`fcmp`; int → `iadd`/…/`icmp` (signedness from the tag). A comparison
+/// yields an `i8` `Bool`, so int and float compares read alike. Total (integer
+/// `Div` has no fold today — its `sdiv`/`udiv` arm is dead but keeps the B1 tier
+/// total); never a floor leaf. `operands` is `(lhs, rhs)`.
 pub(super) fn apply_scalar_op(
     fb: &mut FunctionBuilder,
-    op: IntBinOp,
+    op: ScalarBinOp,
+    ty: ScalarTy,
     operands: (Value, Value),
 ) -> Value {
     let (l, r) = operands;
+    if ty.is_float() {
+        return match op {
+            ScalarBinOp::Add => fb.ins().fadd(l, r),
+            ScalarBinOp::Sub => fb.ins().fsub(l, r),
+            ScalarBinOp::Mul => fb.ins().fmul(l, r),
+            ScalarBinOp::Div => fb.ins().fdiv(l, r),
+            cmp => fb.ins().fcmp(float_condcode(cmp), l, r),
+        };
+    }
     match op {
-        IntBinOp::Add => fb.ins().iadd(l, r),
-        IntBinOp::Sub => fb.ins().isub(l, r),
-        IntBinOp::Mul => fb.ins().imul(l, r),
-        IntBinOp::Eq => fb.ins().icmp(IntCC::Equal, l, r),
-        IntBinOp::Ne => fb.ins().icmp(IntCC::NotEqual, l, r),
-        IntBinOp::Lt => fb.ins().icmp(IntCC::SignedLessThan, l, r),
-        IntBinOp::Gt => fb.ins().icmp(IntCC::SignedGreaterThan, l, r),
-        IntBinOp::Le => fb.ins().icmp(IntCC::SignedLessThanOrEqual, l, r),
-        IntBinOp::Ge => fb.ins().icmp(IntCC::SignedGreaterThanOrEqual, l, r),
+        ScalarBinOp::Add => fb.ins().iadd(l, r),
+        ScalarBinOp::Sub => fb.ins().isub(l, r),
+        ScalarBinOp::Mul => fb.ins().imul(l, r),
+        ScalarBinOp::Div if ty.is_signed() => fb.ins().sdiv(l, r),
+        ScalarBinOp::Div => fb.ins().udiv(l, r),
+        cmp => fb.ins().icmp(int_condcode(cmp, ty.is_signed()), l, r),
     }
 }
 
-/// Apply one **primitive** float operator ([`FloatBinOp`], A3) to its
-/// already-emitted operand words — the mechanical 1:1 map onto a native
-/// Cranelift op: `+ - * /` → `fadd`/`fsub`/`fmul`/`fdiv`, the comparisons →
-/// an **ordered** `fcmp` yielding an `i8` `Bool` (the branch/`match` condition
-/// the integer `icmp` also produces). This is the **primitive-op tier** — a
-/// single instruction each, never a floor leaf, so the ISA row-set is
-/// unchanged. Total (the pass only folds to `FloatOp` when this map covers the
-/// operator), so no error path — the float twin of [`apply_scalar_op`].
-/// `operands` is `(lhs, rhs)`.
-pub(super) fn apply_float_op(
-    fb: &mut FunctionBuilder,
-    op: FloatBinOp,
-    operands: (Value, Value),
-) -> Value {
-    let (l, r) = operands;
+/// The ordered `fcmp` condition one comparison [`ScalarBinOp`] selects. Only a
+/// comparison variant reaches here (the arithmetic ops are matched before the
+/// `cmp` catch-all in [`apply_scalar_op`]).
+fn float_condcode(op: ScalarBinOp) -> FloatCC {
     match op {
-        FloatBinOp::Add => fb.ins().fadd(l, r),
-        FloatBinOp::Sub => fb.ins().fsub(l, r),
-        FloatBinOp::Mul => fb.ins().fmul(l, r),
-        FloatBinOp::Div => fb.ins().fdiv(l, r),
-        FloatBinOp::Eq => fb.ins().fcmp(FloatCC::Equal, l, r),
-        FloatBinOp::Ne => fb.ins().fcmp(FloatCC::NotEqual, l, r),
-        FloatBinOp::Lt => fb.ins().fcmp(FloatCC::LessThan, l, r),
-        FloatBinOp::Gt => fb.ins().fcmp(FloatCC::GreaterThan, l, r),
-        FloatBinOp::Le => fb.ins().fcmp(FloatCC::LessThanOrEqual, l, r),
-        FloatBinOp::Ge => fb.ins().fcmp(FloatCC::GreaterThanOrEqual, l, r),
+        ScalarBinOp::Eq => FloatCC::Equal,
+        ScalarBinOp::Ne => FloatCC::NotEqual,
+        ScalarBinOp::Lt => FloatCC::LessThan,
+        ScalarBinOp::Gt => FloatCC::GreaterThan,
+        ScalarBinOp::Le => FloatCC::LessThanOrEqual,
+        ScalarBinOp::Ge => FloatCC::GreaterThanOrEqual,
+        ScalarBinOp::Add | ScalarBinOp::Sub | ScalarBinOp::Mul | ScalarBinOp::Div => {
+            unreachable!("arithmetic op is not a comparison")
+        }
     }
 }
 
-/// Apply a **primitive** float width conversion ([`ExprKind::FloatConvert`],
-/// A4/A4b) to an already-emitted source word: a single native Cranelift
-/// `fpromote` (narrower repr → wider) or `fdemote` (wider → narrower), selected
-/// type-directed on the widths' **repr** footprint — the **primitive-op tier**,
-/// never a floor leaf, so the ISA row-set is unchanged. Every width lowers to a
-/// native SSE float type ([`value::float_repr_type`] — f8/f16 to f32, no
-/// soft-float), so the conversion is total. A same-**repr** pair (f8↔f16↔f32,
-/// all f32) is an **identity** — a pure type change, no machine op; the pass
-/// folds it away before it reaches here (`convert_lower`), and the `Equal` arm
-/// keeps the seam total regardless (`plan_values.md` §3a).
-pub(super) fn apply_float_convert(
+/// The `icmp` condition one comparison [`ScalarBinOp`] selects, signed or
+/// unsigned per the tag. Signed matches the pre-B0 behavior (every folded
+/// integer op was `Int`-tagged = signed); the unsigned arm is dead until the
+/// B1 unsigned-width tier. Only a comparison variant reaches here.
+fn int_condcode(op: ScalarBinOp, signed: bool) -> IntCC {
+    match op {
+        ScalarBinOp::Eq => IntCC::Equal,
+        ScalarBinOp::Ne => IntCC::NotEqual,
+        ScalarBinOp::Lt if signed => IntCC::SignedLessThan,
+        ScalarBinOp::Lt => IntCC::UnsignedLessThan,
+        ScalarBinOp::Gt if signed => IntCC::SignedGreaterThan,
+        ScalarBinOp::Gt => IntCC::UnsignedGreaterThan,
+        ScalarBinOp::Le if signed => IntCC::SignedLessThanOrEqual,
+        ScalarBinOp::Le => IntCC::UnsignedLessThanOrEqual,
+        ScalarBinOp::Ge if signed => IntCC::SignedGreaterThanOrEqual,
+        ScalarBinOp::Ge => IntCC::UnsignedGreaterThanOrEqual,
+        ScalarBinOp::Add | ScalarBinOp::Sub | ScalarBinOp::Mul | ScalarBinOp::Div => {
+            unreachable!("arithmetic op is not a comparison")
+        }
+    }
+}
+
+/// Apply a **primitive** scalar repr conversion
+/// ([`ExprKind::ScalarConvert`](ck_lower::floor_ir::ExprKind::ScalarConvert),
+/// A4/A4b) to an already-emitted source word: the single mechanical Cranelift op
+/// from the `(from, to)` tags' **repr** footprints — for the float class (the
+/// only producer today) `fpromote` (narrower → wider) / `fdemote` (wider →
+/// narrower) / **identity** (same repr; the pass folds those away in
+/// `convert_lower`, and the `Equal` arm keeps the seam total). B1 adds the
+/// integer widen/narrow (`sextend`/`uextend`/`ireduce`) arm additively;
+/// float↔int is out of scope (no producer). Never a floor leaf.
+pub(super) fn apply_scalar_convert(
     fb: &mut FunctionBuilder,
-    from: FloatWidth,
-    to: FloatWidth,
+    from: ScalarTy,
+    to: ScalarTy,
     value: Value,
 ) -> Value {
-    let target = value::float_repr_type(to);
+    debug_assert!(
+        from.is_float() && to.is_float(),
+        "only float→float scalar conversion has a producer today (B0)"
+    );
+    let target = value::clif_type(to.clif());
     match to.byte_width().cmp(&from.byte_width()) {
         Ordering::Greater => fb.ins().fpromote(target, value),
         Ordering::Less => fb.ins().fdemote(target, value),

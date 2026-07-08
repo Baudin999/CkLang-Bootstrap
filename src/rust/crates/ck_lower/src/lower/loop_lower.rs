@@ -1,7 +1,7 @@
 //! The loop desugaring (MA1.2) — `while<N>` through LC2 Floor-core blocks
 //! with a back-edge, the `byte_copy_loop` (LC4) shape generalized to a user
 //! body. ZERO new codegen: the emitted CFG is ordinary
-//! `Branch`/`Jump`/`IntOp` blocks the mechanical walker already handles.
+//! `Branch`/`Jump`/`ScalarOp` blocks the mechanical walker already handles.
 //!
 //! ```text
 //! entry:        Jump head(0)
@@ -40,7 +40,8 @@ use ck_types::{Primitive, Ty};
 
 use ck_span::Span;
 
-use crate::floor_ir::{BlockId, ConstVal, ExprId, ExprKind, IntBinOp, StmtKind, Terminator};
+use crate::floor_ir::{BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
+use crate::layout::ScalarTy;
 
 use super::{LowerError, Lowering};
 
@@ -137,8 +138,9 @@ impl Lowering<'_> {
             span,
         );
         let ok = self.builder.alloc(
-            ExprKind::IntOp {
-                op: IntBinOp::Lt,
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Lt,
+                ty: ScalarTy::Int,
                 a: i_read,
                 b: n,
             },
@@ -196,8 +198,9 @@ impl Lowering<'_> {
         let i_again = self.local_ref(i, span);
         let one = self.builder.alloc(ExprKind::Const(ConstVal::Int(1)), span);
         let next = self.builder.alloc(
-            ExprKind::IntOp {
-                op: IntBinOp::Add,
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Add,
+                ty: ScalarTy::Int,
                 a: i_again,
                 b: one,
             },
@@ -270,9 +273,9 @@ impl Lowering<'_> {
         let trip = u64::try_from(raw).unwrap_or(0);
         let (head, body_block, exit, i) = self.loop_frame(span);
         let op = if inclusive {
-            IntBinOp::Le
+            ScalarBinOp::Le
         } else {
-            IntBinOp::Lt
+            ScalarBinOp::Lt
         };
         self.emit_loop_head((head, body_block, exit), i, (a, b, op), span);
 
@@ -319,7 +322,7 @@ impl Lowering<'_> {
         self.emit_loop_head(
             (head, body_block, exit),
             i,
-            (0, count_i64, IntBinOp::Lt),
+            (0, count_i64, ScalarBinOp::Lt),
             span,
         );
 
@@ -360,7 +363,7 @@ impl Lowering<'_> {
         &mut self,
         blocks: (BlockId, BlockId, BlockId),
         i: ck_hir::LocalId,
-        range: (i64, i64, IntBinOp),
+        range: (i64, i64, ScalarBinOp),
         span: Span,
     ) {
         let (head, body_block, exit) = blocks;
@@ -380,8 +383,9 @@ impl Lowering<'_> {
         let i_read = self.local_ref(i, span);
         let to_const = self.builder.alloc(ExprKind::Const(ConstVal::Int(to)), span);
         let cond = self.builder.alloc(
-            ExprKind::IntOp {
+            ExprKind::ScalarOp {
                 op,
+                ty: ScalarTy::Int,
                 a: i_read,
                 b: to_const,
             },

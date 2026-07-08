@@ -14,7 +14,7 @@ use cranelift_object::ObjectModule;
 use ck_span::Span;
 
 use ck_lower::floor_ir::ConstVal;
-use ck_lower::layout::FloatWidth;
+use ck_lower::layout::{ClifRepr, ScalarTy};
 
 use super::CodegenError;
 
@@ -31,7 +31,7 @@ pub(super) fn emit_const(
     match value {
         ConstVal::Int(v) => out.push(fb.ins().iconst(types::I64, *v)),
         ConstVal::Bool(b) => out.push(fb.ins().iconst(types::I8, i64::from(*b))),
-        ConstVal::Float { bits, width } => out.push(emit_float_const(fb, *bits, *width)),
+        ConstVal::Float { bits, ty } => out.push(emit_float_const(fb, *bits, *ty)),
         ConstVal::Str(s) => {
             let (ptr, len) = emit_bytes(fb, module, s.as_bytes(), pointer)?;
             out.push(ptr);
@@ -52,25 +52,24 @@ pub(super) fn emit_scalar_const(
     match value {
         ConstVal::Int(v) => Ok(fb.ins().iconst(types::I64, *v)),
         ConstVal::Bool(b) => Ok(fb.ins().iconst(types::I8, i64::from(*b))),
-        ConstVal::Float { bits, width } => Ok(emit_float_const(fb, *bits, *width)),
+        ConstVal::Float { bits, ty } => Ok(emit_float_const(fb, *bits, *ty)),
         ConstVal::Str(_) => Err(CodegenError::Unsupported(span)),
     }
 }
 
-/// Materialize one float constant's single Cranelift word: an `F64` literal
-/// becomes an `f64const`; an `f8`/`f16`/`f32` literal an `f32const` over the
-/// value at f32 precision — the narrow widths share the lowered `f32` repr
-/// (A4b, `plan_values.md` §3a), so a literal of any of the three is the same
-/// native SSE constant with no soft-float libcall. The primitive-op tier, no
-/// floor leaf. `bits` is the literal's value as its `f64` bit pattern
+/// Materialize one float constant's single Cranelift word: an `f64`-tagged
+/// literal becomes an `f64const`; an `f8`/`f16`/`f32`-tagged literal an
+/// `f32const` over the value at f32 precision — the narrow tags share the
+/// lowered `f32` repr (A4b, `plan_values.md` §3a), so a literal of any of the
+/// three is the same native SSE constant with no soft-float libcall. Dispatched
+/// mechanically on the tag's machine repr ([`ScalarTy::clif`]). The primitive-op
+/// tier, no floor leaf. `bits` is the literal's value as its `f64` bit pattern
 /// (`ck_lower`'s one float reader), narrowed to `f32` for the collapsed repr.
-pub(super) fn emit_float_const(fb: &mut FunctionBuilder, bits: u64, width: FloatWidth) -> Value {
-    match width {
-        FloatWidth::F64 => fb.ins().f64const(f64::from_bits(bits)),
+pub(super) fn emit_float_const(fb: &mut FunctionBuilder, bits: u64, ty: ScalarTy) -> Value {
+    match ty.clif() {
+        ClifRepr::F64 => fb.ins().f64const(f64::from_bits(bits)),
         #[allow(clippy::cast_possible_truncation)]
-        FloatWidth::F8 | FloatWidth::F16 | FloatWidth::F32 => {
-            fb.ins().f32const(f64::from_bits(bits) as f32)
-        }
+        _ => fb.ins().f32const(f64::from_bits(bits) as f32),
     }
 }
 

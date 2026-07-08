@@ -97,7 +97,7 @@ owned typed HIR (ck_hir)                   the semantic reference
   ▼
 Floor IR (ck_lower::floor_ir)              since LC2 NOT a near-identity rename: a
   │                                        block-based body (params/stmts/terminator)
-  │                                        with a primitive scalar tier (Const, IntOp,
+  │                                        with a primitive scalar tier (Const, ScalarOp,
   │                                        Call, Branch/Jump/Return/Trap), the LC3
   │                                        memory tier (FrameAlloc/Load/Store/Offset),
   │                                        and the LC4 arena/String tier (Alloc,
@@ -506,13 +506,13 @@ runs:
   an `Int`) with **Literal** (`0`/`1`/`true`/`false`), **Wildcard** (`_`), and
   **Binder** (`x`, binds the scrutinee's word) arms runs. Since **LC2** the
   desugaring lives **in the pass**: `ck_lower` lays the decision tree as Floor IR
-  blocks — the scrutinee evaluated once into a synthetic local, an `IntOp::Eq`
+  blocks — the scrutinee evaluated once into a synthetic local, a `ScalarOp::Eq`
   compare + `Branch` per literal arm, arm values merging through a **block param**
   — and codegen walks it mechanically (block → Cranelift block, `Branch` → `brif`,
   `Jump` → `jump`). There is **no high-level `Match` node in the Floor IR** any
   more; an exhaustive match with no catch-all traps its impossible fallthrough
   (exhaustiveness stays the front-end's TY7/E0719 guarantee). Typed-scalar
-  comparisons (`<`/`>`/`<=`/`>=`/`!=`/`==`) fold to the primitive `IntOp` in the
+  comparisons (`<`/`>`/`<=`/`>=`/`!=`/`==`) fold to the primitive `ScalarOp` in the
   pass; untyped ones (the mock sliver) keep the transitional `BinaryOp` +
   `apply_int_binop` path.
 - **Bare-variant match arms + `when` guards (slice R2d — R2 branch layer complete):**
@@ -678,7 +678,7 @@ runs:
   Both desugar **in the pass** as compositions of the LC3 primitives (**zero new
   codegen**): construction `Maybe::Some(42)` → `FrameAlloc(union size)` + `Store`
   tag + payload `Store`s (the value = the one-word frame base); a payload arm →
-  tag `Load` at offset 0 + `IntOp::Eq` `Branch`, binders → payload-slot `Load`s.
+  tag `Load` at offset 0 + `ScalarOp::Eq` `Branch`, binders → payload-slot `Load`s.
   The nominal facts ride the driver-built `ck_lower::VariantFacts`
   (`compile/maps.rs::build_variant_facts`, from the interner + the TY7
   `PayloadTypeTable`; it **retired `MatchArmTags`**). Layout law covers
@@ -888,14 +888,15 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
 - **`Log::info` writes the exact bytes, no trailing newline.**
 - **Float literals + arithmetic RUN (plan_values A3, 2026-07-08):** a `FloatLit`
   (`3.14`, default `f64`; `::<F32>` pins the width) lowers via the one generic
-  scalar-word path to a float `ConstVal::Float { bits, width }` — the
+  scalar-word path to a float `ConstVal::Float { bits, ty }` — the
   `lower.rs:331` `Float → Unsupported` is **retired**. Float `+ - * / == <` (and
   the other comparisons) fold to Cranelift `fadd`/`fsub`/`fmul`/`fdiv`/`fcmp` at
-  the **primitive-op tier** — the SAME type-directed fold the integers use
-  (a `FloatBinOp`/`ExprKind::FloatOp` mirroring `IntBinOp`/`IntOp`), selected on
-  the operand's float **width** (no `match type_name`), **never a floor leaf**
-  (the ISA stays pinned at 23; `fdiv` folds — unlike integer `/`). A width-driven
-  `ValueRepr::Float(FloatWidth)` joins the scalar-word vocabulary; codegen emits
+  the **primitive-op tier** — the SAME type-directed fold the integers use, into
+  the ONE generic `ExprKind::ScalarOp { op, ty, a, b }` (B0: `ScalarBinOp` +
+  `layout::ScalarTy`, one node for int and float alike), selected on the operand's
+  float tag (no `match type_name`), **never a floor leaf** (the ISA stays pinned
+  at 23; `fdiv` folds — unlike integer `/`). A tag-driven
+  `ValueRepr::Float(ScalarTy)` joins the scalar-word vocabulary; codegen emits
   `f64` today (`f8`/`f16`/`f32` are representable but their byte-exact crossing is
   A4/A5). The op-fold moved to `ck_lower/src/lower/binop_lower.rs` and the
   scalar-tier vocabulary to `ck_lower/src/floor_ir/scalar.rs` (an architectural
@@ -913,8 +914,8 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   float-width pin synthesizes as the **target** width, so `n == 12.0::<f32>` ties
   same-width — no invented `Convert` trait, no `as` cast. It lowers
   **type-directed** (source = the local's checked width, target = the reference's
-  checked width; on `Primitive::is_float`, never a `match type_name`) to a new
-  scalar-tier `ExprKind::FloatConvert`, which codegen emits as a single Cranelift
+  checked width; on `Primitive::is_float`, never a `match type_name`) to the
+  generic scalar-tier `ExprKind::ScalarConvert` (B0), which codegen emits as a single Cranelift
   `fdemote` (narrow) / `fpromote` (widen) at the **primitive-op tier — no floor
   leaf** (ISA stays 23). A same-width `::<same>` pin is an identity (folded away).
   Gate: `tests/corpus/float_convert` → **exit 42, freestanding** via
@@ -934,15 +935,15 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   f32`, A1's `Primitive` distinctness) whose **machine repr is a lowered `f32`**
   (§3a lock — no IEEE-8 type, no `__truncsfhf2`/`__extendhfsf2` soft-float
   libcall a freestanding binary can't link; **memory efficiency is not a goal**,
-  so an f8/f16 occupies a full 4-byte f32 slot). `ValueRepr::Float(F8)`/
-  `Float(F16)` map to Cranelift **F32** (retiring A4's F8→I8 / F16→F16 and the
-  deferred backend error): `FloatWidth::byte_width` is now the repr footprint
-  (F8/F16/F32 = 4, F64 = 8), `value::float_repr_type` the one repr→Cranelift-type
+  so an f8/f16 occupies a full 4-byte f32 slot). `ValueRepr::Float(ScalarTy::F8)`/
+  `Float(ScalarTy::F16)` map to Cranelift **F32** (retiring A4's F8→I8 / F16→F16 and the
+  deferred backend error): `ScalarTy::byte_width` is now the repr footprint
+  (F8/F16/F32 = 4, F64 = 8), `value::clif_type` the one repr→Cranelift-type
   map (F8/F16/F32→F32, F64→F64), and `emit_float_const` emits an `f32const` for
   all three narrow widths. Literals + arithmetic ride the SAME native
   `fadd`/…/`fcmp` as f32; conversions are **type-directed on the repr footprint**
   — f8↔f16↔f32 fold to repr-identity **at lowering** (`convert_lower`: same
-  `byte_width` ⇒ no `FloatConvert`, no emitted op), f8/f16↔f64 emit one
+  `byte_width` ⇒ no `ScalarConvert`, no emitted op), f8/f16↔f64 emit one
   `fdemote`/`fpromote` over the f32 repr. **No new op kind, no floor leaf — ISA
   stays 23.** Gate: `tests/corpus/float_narrow` proves f8 `fadd`, f16 `fadd`,
   f8→f64 + f16→f64 `fpromote`, f64→f8 + f64→f16 `fdemote` (each against a pinned

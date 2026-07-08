@@ -67,10 +67,10 @@ use ck_hir::{FnData, FnId, FnKind, Interner, LocalId, ModuleScope};
 use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::LowerError;
 use ck_lower::floor_ir::{
-    Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, IntBinOp, LetBinding, Stmt, StmtKind,
+    Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, LetBinding, ScalarBinOp, Stmt, StmtKind,
     Terminator,
 };
-use ck_lower::layout::ValueRepr;
+use ck_lower::layout::{ScalarTy, ValueRepr};
 use ck_resolve::{Resolution, ResolvedBody, ResolvedModule, resolve_module_bodies};
 use ck_span::Span;
 use ck_syntax::{ActorDecl, Pat, ReceiveSlot, classify_pat};
@@ -787,8 +787,9 @@ fn probe_entry_body(dispatch: &ReceiveDispatch, words: &[i64], root_span: Span) 
         sum = Some(match sum {
             None => read,
             Some(acc) => b.alloc(
-                ExprKind::IntOp {
-                    op: IntBinOp::Add,
+                ExprKind::ScalarOp {
+                    op: ScalarBinOp::Add,
+                    ty: ScalarTy::Int,
                     a: acc,
                     b: read,
                 },

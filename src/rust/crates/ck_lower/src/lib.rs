@@ -5,7 +5,7 @@
 //!
 //! "Lowering belongs to lowering, running belongs to running." This crate owns
 //! the [`Floor IR`](floor_ir) — since LC2 a **block-based body with a primitive
-//! scalar tier** (`Const` / `IntOp` / direct `Call` / a `Branch`-`Jump` CFG),
+//! scalar tier** (`Const` / `ScalarOp` / direct `Call` / a `Branch`-`Jump` CFG),
 //! no longer a near-identity rename of the HIR — and the [`lower_body`] pass
 //! that desugars into it: literal folding, scalar-operator selection, block
 //! flattening, the scalar-`match` decision tree, and — since LC3 — the record

@@ -172,7 +172,8 @@ so `stdlib_is_the_interface` holds at the IR level too.
 - `Offset { base, index, stride }` — `base + index*stride` (list element address).
 
 **Compute**
-- `IntOp { op, a, b }` / `UnOp { op, x }` — arithmetic + comparison (already primitive).
+- `ScalarOp { op, ty, a, b }` / `UnOp { op, x }` — arithmetic + comparison (already
+  primitive; the `ScalarTy` tag drives int vs float, one node for both, B0).
 
 **Control (a small CFG)**
 - `Branch { cond, then_blk, else_blk }`, `Jump { blk, args }`, block params — the

@@ -3,7 +3,7 @@
 //! sugar), so construction and payload-`match` destructure desugar as a
 //! COMPOSITION of the existing LC3 primitives — `FrameAlloc(union size)` +
 //! `Store` tag + `Store` payload for the construction; a tag `Load` at offset
-//! 0 + `IntOp::Eq` `Branch` for the arm test; a payload-slot `Load` into the
+//! 0 + `ScalarOp::Eq` `Branch` for the arm test; a payload-slot `Load` into the
 //! binder for the destructure. No new Floor node.
 //!
 //! Fixtures build the typed HIR by hand (the sibling `lowering.rs` style) and
@@ -17,7 +17,7 @@ use ck_hir::{Arm, Body, BodyBuilder, ExprKind, Lit, LocalId, Pattern, PatternKin
 use ck_span::{BytePos, FileId, Span};
 use ck_types::TypeckResults;
 
-use ck_lower::floor_ir::{self, ConstVal, IntBinOp, Terminator};
+use ck_lower::floor_ir::{self, ConstVal, ScalarBinOp, Terminator};
 use ck_lower::layout::ValueRepr;
 use ck_lower::{
     ListMethods, LowerError, PayloadSlot, VariantFacts, VariantLayout, lower_body, lower_body_with,
@@ -135,7 +135,7 @@ fn payload_match_without_facts_is_an_honest_lower_error() {
 }
 
 /// LC5: with the driver's facts, a payload arm desugars to a **tag `Load` at
-/// offset 0 + `IntOp::Eq` compare** in the test block and a **payload-slot
+/// offset 0 + `ScalarOp::Eq` compare** in the test block and a **payload-slot
 /// `Load` bound to the binder** in the arm block — the tagged-record repr
 /// through the existing LC3 primitives, no new node.
 #[test]
@@ -164,10 +164,11 @@ fn payload_match_lowers_to_tag_compare_and_slot_binder_load() {
     let Terminator::Branch { cond, .. } = test0.terminator else {
         panic!("the payload arm's test block branches");
     };
-    let floor_ir::ExprKind::IntOp {
-        op: IntBinOp::Eq,
+    let floor_ir::ExprKind::ScalarOp {
+        op: ScalarBinOp::Eq,
         a,
         b,
+        ..
     } = floor.expr(cond).kind
     else {
         panic!("the pattern test is a primitive equality");

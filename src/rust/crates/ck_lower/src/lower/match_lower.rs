@@ -44,9 +44,9 @@ use ck_span::Span;
 use ck_types::{Primitive, Ty};
 
 use crate::floor_ir::{
-    ConstVal, ExprId, ExprKind, IntBinOp, LetBinding, Stmt, StmtKind, Terminator,
+    ConstVal, ExprId, ExprKind, LetBinding, ScalarBinOp, Stmt, StmtKind, Terminator,
 };
-use crate::layout::ValueRepr;
+use crate::layout::{ScalarTy, ValueRepr};
 
 use super::{LowerError, Lowering, read_int};
 
@@ -357,7 +357,7 @@ impl Lowering<'_> {
     /// literal / all-bare-variant arm compares the scrutinee word against its
     /// folded constant; a mixed-union arm (LC5) `Load`s the tag word off the
     /// scrutinee's tagged-record frame first, then compares it against the
-    /// arm's tag — both a primitive [`ExprKind::IntOp`] equality.
+    /// arm's tag — both a primitive [`ExprKind::ScalarOp`] equality.
     fn pattern_compare(
         &mut self,
         test: &ArmTest,
@@ -396,8 +396,9 @@ impl Lowering<'_> {
             }
         };
         let cmp = self.builder.alloc(
-            ExprKind::IntOp {
-                op: IntBinOp::Eq,
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Eq,
+                ty: ScalarTy::Int,
                 a: scrutinee,
                 b: konst,
             },

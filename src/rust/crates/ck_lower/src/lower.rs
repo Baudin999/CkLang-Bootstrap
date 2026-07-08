@@ -9,7 +9,7 @@
 //!   [`ConstVal::Str`] (the `(ptr, len)` materialization *decision*; codegen
 //!   only defines the bytes).
 //! - **scalar operators** — a `BinaryOp` the type side-table proves integer-
-//!   scalar folds to the primitive [`ExprKind::IntOp`] (1:1 with a Cranelift
+//!   scalar folds to the primitive [`ExprKind::ScalarOp`] (1:1 with a Cranelift
 //!   op). A **String-typed `+` desugars whole** (LC4, `str_lower`): an
 //!   arena [`ExprKind::Alloc`] of `len_l + len_r` plus two CFG byte-copy
 //!   loops. `String` `==` and every operator in an untyped body (the mock
@@ -24,7 +24,7 @@
 //!   Floor block's statement list; the body's tail becomes the
 //!   [`Terminator::Return`] operand.
 //! - **scalar `match` → a decision tree** — the pass evaluates the scrutinee
-//!   once into a synthetic local, lays a chain of test blocks (`IntOp::Eq`
+//!   once into a synthetic local, lays a chain of test blocks (`ScalarOp::Eq`
 //!   compare + [`Terminator::Branch`]), gives `when` guards their fall-through
 //!   blocks (guard-false → the next arm's test, never the merge), and merges
 //!   every arm's value through a **merge-block parameter**. An exhaustive
@@ -301,7 +301,7 @@ impl Lowering<'_> {
             ))),
             hir::Lit::Float => Ok(ExprKind::Const(ConstVal::Float {
                 bits: read_float(self.src, span)?,
-                width: self.float_width(hid),
+                ty: self.lit_float_ty(hid),
             })),
             hir::Lit::Char | hir::Lit::Bool => Ok(ExprKind::Unsupported),
         }

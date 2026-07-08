@@ -7,7 +7,7 @@
 //!
 //! 1. split each operand's two-word `(ptr, len)` value into scalar locals
 //!    ([`LetBinding::StrPair`]);
-//! 2. `total = len_l + len_r` (a primitive `IntOp`);
+//! 2. `total = len_l + len_r` (a primitive `ScalarOp`);
 //! 3. `dst = Alloc(total)` — the one arena allocation, typed `String` so the
 //!    arena-footprint walk sizes it exactly as it sized the old `BinaryOp`
 //!    node (the 16-byte handle + honestly-unbounded content);
@@ -27,8 +27,8 @@ use ck_hir::{ExprId as HirExprId, LocalId};
 use ck_span::Span;
 use ck_types::{Primitive, Ty};
 
-use crate::floor_ir::{ConstVal, ExprId, ExprKind, IntBinOp, LetBinding, StmtKind, Terminator};
-use crate::layout::ValueRepr;
+use crate::floor_ir::{ConstVal, ExprId, ExprKind, LetBinding, ScalarBinOp, StmtKind, Terminator};
+use crate::layout::{ScalarTy, ValueRepr};
 
 use super::{LowerError, Lowering};
 
@@ -53,8 +53,9 @@ impl Lowering<'_> {
         let a = self.local_ref(l_len, span);
         let b = self.local_ref(r_len, span);
         let sum = self.builder.alloc(
-            ExprKind::IntOp {
-                op: IntBinOp::Add,
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Add,
+                ty: ScalarTy::Int,
                 a,
                 b,
             },
@@ -153,8 +154,9 @@ impl Lowering<'_> {
         let a = self.local_ref(i, span);
         let b = self.local_ref(len, span);
         let cond = self.builder.alloc(
-            ExprKind::IntOp {
-                op: IntBinOp::Lt,
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Lt,
+                ty: ScalarTy::Int,
                 a,
                 b,
             },
@@ -210,8 +212,9 @@ impl Lowering<'_> {
         let i_read = self.local_ref(i, span);
         let one = self.builder.alloc(ExprKind::Const(ConstVal::Int(1)), span);
         let next = self.builder.alloc(
-            ExprKind::IntOp {
-                op: IntBinOp::Add,
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Add,
+                ty: ScalarTy::Int,
                 a: i_read,
                 b: one,
             },

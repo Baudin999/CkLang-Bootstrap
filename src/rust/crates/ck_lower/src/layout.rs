@@ -34,33 +34,93 @@ use crate::floor_ir::{
 /// layout is also an aligned one).
 pub const WORD_BYTES: u32 = 8;
 
-/// One member of the `f*` scalar family — a **distinct manifest type**
-/// (`f8 is not f16 is not f32 is not f64`, `plan_values.md` §3a), paired with
-/// the machine repr it lowers to. The four widths exist at the type level, but
-/// the narrow two collapse to a lowered `f32` repr (A4b): `F8`/`F16`/`F32` all
-/// map to the Cranelift `F32` type (native SSE, no soft-float libcall, no
-/// IEEE-8 machine type), `F64` to `F64`. A float of any width IS a frame word
-/// (unlike [`ValueRepr::Byte`]); its footprint is its **repr** width
-/// ([`FloatWidth::byte_width`]) — memory efficiency is explicitly not a goal,
-/// so f8/f16 occupy a full f32 (4-byte) slot.
+/// The **abstract machine (Cranelift) value type** a scalar lowers to — the
+/// `I8`/`I16`/`I32`/`I64`/`F32`/`F64` set, named here (in the backend-free
+/// lowering crate) so the CkLang-scalar → machine mapping has ONE home; codegen
+/// maps each variant 1:1 to a `cranelift ... types::*` and derives nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum FloatWidth {
+pub enum ClifRepr {
+    /// A one-byte integer (`u8`, a `Bool` word).
+    I8,
+    /// A two-byte integer (`u16`).
+    I16,
+    /// A four-byte integer (`i32`).
+    I32,
+    /// An eight-byte integer (`Int` / `i64`).
+    I64,
+    /// A four-byte IEEE single (the `f8`/`f16`/`f32` lowered repr, A4b).
+    F32,
+    /// An eight-byte IEEE double (`f64`).
+    F64,
+}
+
+impl ClifRepr {
+    /// The repr's byte footprint in the static frame layout.
+    #[must_use]
+    pub const fn byte_width(self) -> u32 {
+        match self {
+            Self::I8 => 1,
+            Self::I16 => 2,
+            Self::I32 | Self::F32 => 4,
+            Self::I64 | Self::F64 => 8,
+        }
+    }
+
+    /// Whether this repr is one of the IEEE float machine types.
+    #[must_use]
+    pub const fn is_float(self) -> bool {
+        matches!(self, Self::F32 | Self::F64)
+    }
+}
+
+/// The **one scalar-type vocabulary** of the Floor IR — every CkLang scalar
+/// repr as a single tag: the integer widths (`Int`/`I32`/`I64`/`U8`/`U16`) and
+/// the `f*` family (`f8`/`f16`/`f32`/`f64`). This subsumes the old per-family
+/// float-width enum; it is the ONE place the CkLang-scalar → machine mapping lives,
+/// so the generic [`ScalarOp`](crate::floor_ir::ExprKind::ScalarOp) /
+/// [`ScalarConvert`](crate::floor_ir::ExprKind::ScalarConvert) nodes are a pure
+/// function of the tag and codegen is a mechanical translator (no per-family
+/// node, no per-family emit fn). Each tag knows its machine repr ([`Self::clif`]
+/// — the narrow floats collapse to `F32`, A4b), its signedness ([`Self::is_signed`],
+/// consulted only for integer comparison), and its float-ness ([`Self::is_float`]).
+/// A **distinct manifest type** (`f8 is not f16 is not f32`, `i32 is not i64`,
+/// `plan_values.md` §3a) — two tags sharing a machine repr differ only at the
+/// type level and convert by identity. Adding a scalar width (the B1 integer
+/// tier) is a new tag the one dispatch already handles — zero new nodes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ScalarTy {
+    /// The default integer — one signed `i64` word.
+    Int,
+    /// A four-byte signed integer.
+    I32,
+    /// An eight-byte signed integer.
+    I64,
+    /// The unsigned byte (`u8`).
+    U8,
+    /// A two-byte unsigned integer (`u16`).
+    U16,
     /// `f8` — a distinct type, lowered to the `f32` repr (A4b).
     F8,
     /// `f16` — a distinct type, lowered to the `f32` repr (A4b).
     F16,
     /// `f32` — the native 4-byte SSE single (the narrow widths' repr).
     F32,
-    /// `f64` — one 8-byte word (A3's primary width).
+    /// `f64` — one 8-byte double (A3's primary float width).
     F64,
 }
 
-impl FloatWidth {
-    /// The float width a [`Primitive`] names, or `None` for a non-float
-    /// primitive — the one map from the type family to the frame repr.
+impl ScalarTy {
+    /// The scalar type a [`Primitive`] names, or `None` for a primitive outside
+    /// the current tag set (`Bool` / `Char` — not yet a `ScalarOp` operand
+    /// tag). The one map from the manifest type family to the scalar tag.
     #[must_use]
     pub const fn from_primitive(p: Primitive) -> Option<Self> {
         Some(match p {
+            Primitive::Int => Self::Int,
+            Primitive::I32 => Self::I32,
+            Primitive::I64 => Self::I64,
+            Primitive::U8 => Self::U8,
+            Primitive::U16 => Self::U16,
             Primitive::F8 => Self::F8,
             Primitive::F16 => Self::F16,
             Primitive::F32 => Self::F32,
@@ -69,19 +129,44 @@ impl FloatWidth {
         })
     }
 
-    /// The width's **machine-repr** byte size — the footprint it occupies in a
-    /// frame and the `fdemote`/`fpromote` direction key. The narrow widths
-    /// f8/f16 lower to the `f32` repr, so all of `F8`/`F16`/`F32` are 4 bytes
-    /// and `F64` is 8 (A4b, `plan_values.md` §3a — memory efficiency is not a
-    /// goal). Two widths with the same repr size share a machine repr and so
-    /// convert by identity (no `fdemote`/`fpromote`); they differ only at the
-    /// type level.
+    /// The tag's **machine repr** — the ONE CkLang-scalar → Cranelift mapping.
+    /// The narrow floats f8/f16 collapse to `F32` (native SSE, no soft-float,
+    /// A4b); two tags with the same repr share a machine type and so convert by
+    /// identity (no `fdemote`/`fpromote`, no widen/narrow).
+    #[must_use]
+    pub const fn clif(self) -> ClifRepr {
+        match self {
+            Self::Int | Self::I64 => ClifRepr::I64,
+            Self::I32 => ClifRepr::I32,
+            Self::U16 => ClifRepr::I16,
+            Self::U8 => ClifRepr::I8,
+            Self::F8 | Self::F16 | Self::F32 => ClifRepr::F32,
+            Self::F64 => ClifRepr::F64,
+        }
+    }
+
+    /// The tag's machine-repr byte size — its footprint in a frame and the
+    /// `fdemote`/`fpromote` / `sextend`/`ireduce` direction key.
     #[must_use]
     pub const fn byte_width(self) -> u32 {
-        match self {
-            Self::F8 | Self::F16 | Self::F32 => 4,
-            Self::F64 => 8,
-        }
+        self.clif().byte_width()
+    }
+
+    /// Whether this is a member of the `f*` float family (its machine repr is a
+    /// float type) — the class the generic arithmetic / convert dispatch splits
+    /// on (float → `fadd`/…/`fcmp` / `fdemote`; int → `iadd`/…/`icmp`).
+    #[must_use]
+    pub const fn is_float(self) -> bool {
+        self.clif().is_float()
+    }
+
+    /// Whether an **integer** tag is signed — selects the signed vs unsigned
+    /// Cranelift compare (`slt` vs `ult`) and widen (`sextend` vs `uextend`).
+    /// Only meaningful (and only consulted) for the integer class; the float
+    /// tags report `false` (their comparison is `fcmp`, never `icmp`).
+    #[must_use]
+    pub const fn is_signed(self) -> bool {
+        matches!(self, Self::Int | Self::I32 | Self::I64)
     }
 }
 
@@ -112,11 +197,12 @@ pub enum ValueRepr {
     /// [`ExprKind::CallIndirect`](crate::floor_ir::ExprKind::CallIndirect).
     Closure,
     /// A **float scalar word** (the `f*` family, A3/A4b) — one machine word of
-    /// the named [`FloatWidth`]'s repr. Unlike [`Byte`](Self::Byte) a float CAN
-    /// be a frame word (a `let` local, a record field, a list element); `f64` is
-    /// one 8-byte slot, and f8/f16/f32 each an f32 (4-byte) slot (the narrow
-    /// widths are distinct types over a lowered f32 repr, A4b).
-    Float(FloatWidth),
+    /// the named [`ScalarTy`]'s repr (always a float tag here). Unlike
+    /// [`Byte`](Self::Byte) a float CAN be a frame word (a `let` local, a record
+    /// field, a list element); `f64` is one 8-byte slot, and f8/f16/f32 each an
+    /// f32 (4-byte) slot (the narrow widths are distinct types over a lowered
+    /// f32 repr, A4b).
+    Float(ScalarTy),
 }
 
 impl ValueRepr {
@@ -131,7 +217,7 @@ impl ValueRepr {
 
     /// The representation's byte width — its word count × [`WORD_BYTES`],
     /// except the copy loop's [`Byte`](Self::Byte) (one byte) and a sub-word
-    /// [`Float`](Self::Float) (its [`FloatWidth::byte_width`]).
+    /// [`Float`](Self::Float) (its [`ScalarTy::byte_width`]).
     #[must_use]
     pub const fn byte_width(self) -> u32 {
         match self {
@@ -221,22 +307,22 @@ pub fn value_repr(
     local_words: LocalWords<'_>,
 ) -> Option<ValueRepr> {
     match exprs.kind(id) {
-        // A float arithmetic op (A3) yields its operand's float width; a folded
-        // float immediate carries its pinned width.
-        ExprKind::FloatOp { op, a, .. } if !op.is_comparison() => {
-            value_repr(exprs, *a, local_words)
+        // A **float arithmetic** `ScalarOp` yields its tag's float word; a
+        // folded float immediate carries its pinned tag. A float COMPARISON
+        // falls through to the `Int` arm below (an `i8` Bool word, exactly like
+        // an integer comparison).
+        ExprKind::ScalarOp { op, ty, .. } if ty.is_float() && !op.is_comparison() => {
+            Some(ValueRepr::Float(*ty))
         }
-        ExprKind::Const(ConstVal::Float { width, .. }) => Some(ValueRepr::Float(*width)),
-        // A float width conversion (A4) yields its TARGET width's float word.
-        ExprKind::FloatConvert { to, .. } => Some(ValueRepr::Float(*to)),
-        // One `Int`-shaped word: an `Int` immediate, an integer op, or a float
-        // COMPARISON (an `i8` Bool word, exactly like an integer comparison). A
-        // `String` literal, a desugared concat result (LC4 `StrValue`), or an
-        // untyped transitional `+` (the mock sliver's concat candidate) is the
-        // `(ptr, len)` pair.
-        ExprKind::Const(ConstVal::Int(_)) | ExprKind::IntOp { .. } | ExprKind::FloatOp { .. } => {
-            Some(ValueRepr::Int)
-        }
+        ExprKind::Const(ConstVal::Float { ty, .. }) => Some(ValueRepr::Float(*ty)),
+        // A float→float width conversion (A4) yields its TARGET tag's float word.
+        ExprKind::ScalarConvert { to, .. } => Some(ValueRepr::Float(*to)),
+        // One `Int`-shaped word: an `Int` immediate, an integer `ScalarOp`, or a
+        // float-comparison `ScalarOp` (an `i8` Bool word, exactly like an
+        // integer comparison). A `String` literal, a desugared concat result
+        // (LC4 `StrValue`), or an untyped transitional `+` (the mock sliver's
+        // concat candidate) is the `(ptr, len)` pair.
+        ExprKind::Const(ConstVal::Int(_)) | ExprKind::ScalarOp { .. } => Some(ValueRepr::Int),
         ExprKind::Const(ConstVal::Str(_))
         | ExprKind::StrValue { .. }
         | ExprKind::BinaryOp { op: BinOp::Add, .. } => Some(ValueRepr::Str),
@@ -262,7 +348,7 @@ pub fn value_repr(
 fn ty_repr(ty: Option<&Ty>) -> Option<ValueRepr> {
     match ty? {
         Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ValueRepr::Int),
-        Ty::Primitive(p) if p.is_float() => FloatWidth::from_primitive(*p).map(ValueRepr::Float),
+        Ty::Primitive(p) if p.is_float() => ScalarTy::from_primitive(*p).map(ValueRepr::Float),
         Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
         Ty::Union(_) => Some(ValueRepr::Variant),
         _ => None,

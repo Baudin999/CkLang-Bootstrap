@@ -240,7 +240,7 @@ fn empty_string_concat_is_fully_bounded() {
 #[test]
 fn int_add_is_not_an_allocation() {
     // A `+` typed `Int` is an `iadd`, not an arena allocation → 0 bytes. (The
-    // pass folds a typed-Int `+` to the primitive `IntOp`, but the transitional
+    // pass folds a typed-Int `+` to the primitive `ScalarOp`, but the transitional
     // `BinaryOp` arm must stay honest for a typed non-String `+` too.)
     let layout = FakeLayout::new();
     let mut b = BodyBuilder::new(span());

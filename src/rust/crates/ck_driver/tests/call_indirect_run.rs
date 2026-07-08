@@ -77,8 +77,9 @@ fn behavior_body() -> Body {
     );
     let x = b.alloc(ExprKind::Ref(Resolution::Local(LocalId(1))), span());
     let sum = b.alloc(
-        ExprKind::IntOp {
-            op: ck_lower::floor_ir::IntBinOp::Add,
+        ExprKind::ScalarOp {
+            op: ck_lower::floor_ir::ScalarBinOp::Add,
+            ty: ck_lower::layout::ScalarTy::Int,
             a: captured,
             b: x,
         },

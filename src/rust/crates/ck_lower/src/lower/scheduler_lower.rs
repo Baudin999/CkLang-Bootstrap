@@ -26,7 +26,8 @@
 use ck_hir::{ExprId as HirExprId, FnId, ItemRef, Resolution};
 use ck_types::{Primitive, Ty};
 
-use crate::floor_ir::{ExprKind, IntBinOp, LetBinding, StmtKind, Terminator};
+use crate::floor_ir::{ExprKind, LetBinding, ScalarBinOp, StmtKind, Terminator};
+use crate::layout::ScalarTy;
 
 use super::{LowerError, Lowering};
 
@@ -113,8 +114,9 @@ impl Lowering<'_> {
         let r_read = self.local_ref(r, span);
         let zero = self.int_const(0, span);
         let cond = self.builder.alloc(
-            ExprKind::IntOp {
-                op: IntBinOp::Ne,
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Ne,
+                ty: ScalarTy::Int,
                 a: r_read,
                 b: zero,
             },

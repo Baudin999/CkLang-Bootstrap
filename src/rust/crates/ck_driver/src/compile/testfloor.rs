@@ -38,8 +38,10 @@ use ck_codegen::{AssertOps, MemTypes, UserFn};
 use ck_hir::{FnData, FnId, FnKind, Interner, ItemRef, LocalId, Resolution};
 use ck_load::LoadedProject;
 use ck_lower::floor_ir::{
-    Body, BodyBuilder, ConstVal, ExprId, ExprKind, IntBinOp, LetBinding, Stmt, StmtKind, Terminator,
+    Body, BodyBuilder, ConstVal, ExprId, ExprKind, LetBinding, ScalarBinOp, Stmt, StmtKind,
+    Terminator,
 };
+use ck_lower::layout::ScalarTy;
 use ck_span::Span;
 
 use crate::user_fns::user_callees;
@@ -395,8 +397,9 @@ fn entry_body(behaviors: &[(String, FnId)], run_one: FnId, span: Span) -> Body {
         sum = Some(match sum {
             None => read,
             Some(acc) => b.alloc(
-                ExprKind::IntOp {
-                    op: IntBinOp::Add,
+                ExprKind::ScalarOp {
+                    op: ScalarBinOp::Add,
+                    ty: ScalarTy::Int,
                     a: acc,
                     b: read,
                 },

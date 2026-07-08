@@ -32,10 +32,10 @@
 
 use ck_hir::{FnId, Interner, ItemRef, LocalId, Resolution};
 use ck_lower::floor_ir::{
-    Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, IntBinOp, LetBinding, Stmt, StmtKind,
+    Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, LetBinding, ScalarBinOp, Stmt, StmtKind,
     Terminator,
 };
-use ck_lower::layout::ValueRepr;
+use ck_lower::layout::{ScalarTy, ValueRepr};
 use ck_lower::{arena_cell, raise_cell};
 use ck_span::Span;
 use ck_syntax::ActorDecl;
@@ -238,8 +238,9 @@ pub(super) fn router_body(
         let t = b.alloc(ExprKind::Ref(Resolution::Local(tag)), e.span);
         let k = b.alloc(ExprKind::Const(ConstVal::Int(i64::from(e.tag))), e.span);
         let cond = b.alloc(
-            ExprKind::IntOp {
-                op: IntBinOp::Eq,
+            ExprKind::ScalarOp {
+                op: ScalarBinOp::Eq,
+                ty: ScalarTy::Int,
                 a: t,
                 b: k,
             },
@@ -478,8 +479,9 @@ fn spawn_pending_gate(
     );
     let zero = b.alloc(ExprKind::Const(ConstVal::Int(0)), span);
     let cond = b.alloc(
-        ExprKind::IntOp {
-            op: IntBinOp::Ne,
+        ExprKind::ScalarOp {
+            op: ScalarBinOp::Ne,
+            ty: ScalarTy::Int,
             a: pending,
             b: zero,
         },

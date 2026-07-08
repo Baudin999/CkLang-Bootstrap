@@ -4,11 +4,11 @@
 //!
 //! Since LC2 the Floor IR arrives **block-based and scalar-desugared**: literal
 //! values are folded onto `Const` nodes, integer arithmetic / comparisons are
-//! primitive `IntOp`s, and every `match` is already a decision tree of blocks +
+//! primitive `ScalarOp`s, and every `match` is already a decision tree of blocks +
 //! `Branch` / `Jump` terminators (the pass owns those decisions — `ck_lower`).
 //! This crate's job is the **mechanical** translation ([`emit_cfg_body`],
 //! private): Floor block → Cranelift block, `Branch` → `brif`, `Jump` →
-//! `jump`, `Const`/`IntOp` → `iconst`/`iadd`/…, `Trap` → `trap`, `Return` →
+//! `jump`, `Const`/`ScalarOp` → `iconst`/`iadd`/…, `Trap` → `trap`, `Return` →
 //! the entry wrapper's shape, and the LC3/LC4 memory primitives —
 //! `FrameAlloc` → a stack slot, `Alloc` → the one alloc-leaf call ([`leaf`]),
 //! `Load`/`Store` at pass-computed offsets, `Offset` → `iadd`/`imul`,

@@ -14,7 +14,7 @@ use ck_hir::{BinOp, Body, BodyBuilder, ExprKind, FnId, ItemRef, Lit, Stmt, StmtK
 use ck_span::{BytePos, FileId, Span};
 use ck_types::{Primitive, Ty, TypeckResults};
 
-use ck_lower::floor_ir::{self, ConstVal, IntBinOp, Terminator};
+use ck_lower::floor_ir::{self, ConstVal, ScalarBinOp, Terminator};
 use ck_lower::{
     ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, RaiseFacts, SupervisorFacts,
     TestFacts, VariantFacts, lower_body_full,
@@ -119,7 +119,7 @@ fn while_lowers_to_a_back_edged_cfg_with_the_enforced_guard() {
 
     // A back-edge exists: some Jump targets an EARLIER block (the loop head).
     let mut back_edge = false;
-    // The guard compare `i < 3` exists (an IntOp Lt against Const 3)…
+    // The guard compare `i < 3` exists (an ScalarOp Lt against Const 3)…
     let mut guard_const_3 = false;
     // …the injected exceeded call exists…
     let mut exceeded_ref = false;
@@ -134,8 +134,8 @@ fn while_lowers_to_a_back_edged_cfg_with_the_enforced_guard() {
     }
     for e in floor.iter() {
         match &e.kind {
-            floor_ir::ExprKind::IntOp {
-                op: IntBinOp::Lt,
+            floor_ir::ExprKind::ScalarOp {
+                op: ScalarBinOp::Lt,
                 b,
                 ..
             } if matches!(
@@ -283,7 +283,7 @@ fn for_over_a_literal_range_lowers_to_a_back_edged_cfg_without_a_guard() {
     let head_const_5 = floor.iter().any(|e| {
         matches!(
             &e.kind,
-            floor_ir::ExprKind::IntOp { op: IntBinOp::Lt, b, .. }
+            floor_ir::ExprKind::ScalarOp { op: ScalarBinOp::Lt, b, .. }
                 if matches!(floor.expr(*b).kind, floor_ir::ExprKind::Const(ConstVal::Int(5)))
         )
     });

@@ -22,6 +22,20 @@ boundary.** Phase A landed as (newest last):
 | A4b | `f8`/`f16` realized as a **lowered `f32` repr** (distinct types, native SSE, no soft-float) | `5247b72` |
 | A4c | **lowercase scalar pin resolution** (`::<f32>` — uppercase now errors E0739); a silent-F64-fallback bug fixed; retired A4's hollow gate | `00b1bcc` |
 | A5a | a float **crosses a `fn` boundary** (param + return, one scalar word) byte-exact | `e4cb3b9` |
+| B0 | **genericized the scalar tier** — A3/A4's per-family `FloatOp`/`FloatConvert` split collapsed into one `ScalarOp` + one `ScalarConvert` over a single `ScalarTy` tag; codegen is a mechanical translator (backend shrank) | *(this slice)* |
+
+A3/A4 grew a **per-family split** (a separate `FloatOp` node + `FloatConvert`
+node + bespoke `emit_float_*` / `apply_float_*` codegen fns, mirroring
+`IntOp`/`IntBinOp`). **B0 refactored that drift away**: the arithmetic/compare
+tier is now the ONE generic `ExprKind::ScalarOp { op, ty, a, b }` and conversion
+the ONE `ExprKind::ScalarConvert { from, to, value }`, both driven by a single
+`layout::ScalarTy` tag (int + float widths in one vocabulary, its `clif()` the
+sole CkLang-scalar → machine map). Adding a scalar width is now a new *tag*, not
+a new node/codegen fn. **B1 (the §3b integer family + conversion) rides these
+generic nodes for free** — a pure additive (new tags + the int-convert emit arm),
+no re-refactor. `FloatOp`/`FloatConvert`/`FloatBinOp`/`FloatWidth` and the
+`emit_float_scalar`/`apply_float_op`/`apply_float_convert` fns are **deleted**;
+the float corpora stay green and the floor ISA is unchanged (23).
 
 A2 (precision) was **removed** — precision is an argument to the `Show`
 *operation*, not a type parameter (`plan_show.md`), so floats skip ladder rung 2.
@@ -604,6 +618,29 @@ is the memory of this plan — never invent a per-type slice shape.
   round-trips a f64, `dbl { x + x }` returns `2·x`, `dblf32` proves the narrow f32
   repr crosses; each result proven against a pinned exactly-representable literal,
   exit **42**, freestanding (a `dbl → x` mutation discriminates to exit 2).
+- **B0 — Genericize the scalar tier (the mechanical-translator refactor). ✅
+  LANDED (2026-07-08).** A3/A4 landed the float tier as a **per-family split** —
+  a `FloatOp` node beside `IntOp`, a `FloatConvert` node, and bespoke
+  `emit_float_scalar` / `apply_float_op` / `apply_float_convert` codegen fns —
+  drifting from the Floor-IR contract (*"a 1:1 map to Cranelift; codegen
+  materializes it mechanically; no per-feature decision"*). **B0 collapsed the
+  drift into one generic law:** one `ScalarOp { op, ty, a, b }` (arithmetic +
+  compare) and one `ScalarConvert { from, to, value }`, both a pure function of a
+  single `layout::ScalarTy` tag — the ONE scalar vocabulary (int widths + the
+  `f*` family), whose `clif()` (via `ClifRepr`) is the sole CkLang-scalar →
+  machine map. `ScalarBinOp` replaces `IntBinOp`+`FloatBinOp`. **Codegen is now a
+  mechanical translator:** `apply_scalar_op` is the ONE write-once class dispatch
+  (float → `fadd`/…/`fcmp`; int → `iadd`/…/`icmp` with signedness from the tag),
+  `apply_scalar_convert` the ONE convert. `FloatOp`/`FloatConvert`/`FloatBinOp`/
+  `FloatWidth` + the three `*_float_*` fns are **deleted**; the backend SHRANK
+  (net `ck_codegen` LoC negative — one fewer emit fn, two fewer apply fns). Adding
+  a scalar width is now a **new tag**, zero new nodes/fns. **B1 rides these nodes
+  for free** — a pure additive (new int tags + the int widen/narrow arm in
+  `apply_scalar_convert`), no re-refactor. *Gate (behavior-preserving):* `fmt`/
+  `clippy` clean, all `*_run.rs` + corpus green UNCHANGED, ISA still **23**,
+  R3/R4 caps NOT raised; `ckc run` on `float_arith`/`float_convert`/`float_narrow`/
+  `float_fn_cross`/`u8_roundtrip`/`primes` each **exit 42**; the removed-symbol
+  grep is empty.
 - **A5b — Crosses an actor boundary.** A float crosses an actor boundary
   (word-copy serialize) byte-exact. *Done when:* `f8`…`f64` survive an actor
   round-trip **byte-exact** (f8/f16 as their lowered f32 repr).

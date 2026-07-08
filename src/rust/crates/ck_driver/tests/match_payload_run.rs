@@ -4,7 +4,7 @@
 //! (`Maybe::Some(x) -> x`), the whole chain desugared **in the pass** as a
 //! TAGGED RECORD through the existing LC3 primitives — `FrameAlloc(union
 //! size)` + `Store` tag + `Store` payload for the construction; a tag `Load`
-//! at offset 0 + `IntOp::Eq` `Branch` for the arm test; a payload-slot `Load`
+//! at offset 0 + `ScalarOp::Eq` `Branch` for the arm test; a payload-slot `Load`
 //! into the binder for the destructure. No new layout primitive: variants ARE
 //! records, `data` is sugar.
 //!

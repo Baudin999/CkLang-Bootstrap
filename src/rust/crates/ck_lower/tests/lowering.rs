@@ -6,7 +6,7 @@
 //! tests use — this drives the pass directly without re-exercising
 //! lex/parse/resolve/typeck), lowers it, and asserts the desugaring: literals
 //! fold to `Const` (the pass reads the source **once**), typed-scalar operators
-//! fold to the primitive `IntOp`, a scalar `match` becomes a `Branch`/`Jump`
+//! fold to the primitive `ScalarOp`, a scalar `match` becomes a `Branch`/`Jump`
 //! decision tree merging through a block param, the **source spans are
 //! preserved / inherited** (the projection invariant), and the **computed type
 //! rides the side-table**.
@@ -17,7 +17,7 @@ use ck_hir::{
 use ck_span::{BytePos, FileId, Span};
 use ck_types::{Primitive, Ty, TypeckResults};
 
-use ck_lower::floor_ir::{self, ConstVal, IntBinOp, Terminator};
+use ck_lower::floor_ir::{self, ConstVal, ScalarBinOp, Terminator};
 use ck_lower::lower_body;
 
 fn span(start: u32, end: u32) -> Span {
@@ -80,7 +80,7 @@ fn literal_returns_lowers_to_a_typed_spanned_const() {
 }
 
 /// `fn five() -> Int { 2 + 3 }` — typed-scalar arithmetic folds to the
-/// primitive `IntOp` over folded `Const` operands.
+/// primitive `ScalarOp` over folded `Const` operands.
 #[test]
 fn typed_int_arith_lowers_to_a_primitive_intop() {
     let src = "fn five() -> Int { 2 + 3 }";
@@ -123,10 +123,10 @@ fn typed_int_arith_lowers_to_a_primitive_intop() {
     let Terminator::Return(Some(sum_id)) = entry.terminator else {
         panic!("entry should return the sum");
     };
-    let floor_ir::ExprKind::IntOp { op, a, b } = &floor.expr(sum_id).kind else {
-        panic!("a typed-Int `+` folds to the primitive IntOp");
+    let floor_ir::ExprKind::ScalarOp { op, a, b, .. } = &floor.expr(sum_id).kind else {
+        panic!("a typed-Int `+` folds to the primitive ScalarOp");
     };
-    assert_eq!(*op, IntBinOp::Add);
+    assert_eq!(*op, ScalarBinOp::Add);
     assert_eq!(floor.expr(sum_id).span, sum_span);
     assert_eq!(
         floor.expr(*a).kind,
@@ -245,7 +245,7 @@ fn lowered_bool_match() -> (floor_ir::Body, Span) {
 }
 
 /// The decision tree's **test chain**: the scrutinee is evaluated once into a
-/// synthetic local; each literal arm branches on an `IntOp::Eq` against a
+/// synthetic local; each literal arm branches on an `ScalarOp::Eq` against a
 /// folded `Bool` constant, spanned at the pattern; the exhaustive no-catch-all
 /// fallthrough traps.
 #[test]
@@ -269,12 +269,12 @@ fn scalar_match_desugars_to_a_branch_decision_tree() {
     assert!(
         matches!(
             floor.expr(*value).kind,
-            floor_ir::ExprKind::IntOp {
-                op: IntBinOp::Gt,
+            floor_ir::ExprKind::ScalarOp {
+                op: ScalarBinOp::Gt,
                 ..
             }
         ),
-        "the typed comparison folds to the primitive IntOp"
+        "the typed comparison folds to the primitive ScalarOp"
     );
     let Terminator::Branch {
         cond,
@@ -284,13 +284,14 @@ fn scalar_match_desugars_to_a_branch_decision_tree() {
     else {
         panic!("test0 branches");
     };
-    let floor_ir::ExprKind::IntOp {
-        op: IntBinOp::Eq,
+    let floor_ir::ExprKind::ScalarOp {
+        op: ScalarBinOp::Eq,
         a: scrut_read,
         b: konst,
+        ..
     } = &floor.expr(cond).kind
     else {
-        panic!("a literal arm tests IntOp::Eq");
+        panic!("a literal arm tests ScalarOp::Eq");
     };
     assert_eq!(
         floor.expr(*scrut_read).kind,

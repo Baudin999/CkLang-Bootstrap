@@ -10,8 +10,9 @@
 //!   (an `Int` literal's parsed value, a `String` literal's decoded bytes, a
 //!   `Bool` pattern constant). Codegen materializes it mechanically; no span
 //!   re-reading.
-//! - [`ExprKind::IntOp`] / [`ExprKind::UnaryOp`] — integer arithmetic and
-//!   comparisons over one-word scalars, a 1:1 map to Cranelift ops.
+//! - [`ExprKind::ScalarOp`] / [`ExprKind::UnaryOp`] — arithmetic and
+//!   comparisons over one-word scalars (int or float, driven by the node's
+//!   [`ScalarTy`] tag), a 1:1 map to Cranelift ops.
 //! - [`ExprKind::Call`] — a direct call (the callee is a resolved [`Resolution`]
 //!   reference; provider dispatch stays a driver-settled map).
 //! - The CFG — [`Terminator::Branch`] / [`Terminator::Jump`] + block params —
@@ -83,13 +84,13 @@ use ck_types::Ty;
 pub use ck_hir::{BinOp, Resolution, UnOp};
 use ck_hir::{FnId, LocalId, Symbol};
 
-use crate::layout::{FloatWidth, ValueRepr};
+use crate::layout::{ScalarTy, ValueRepr};
 
 mod builder;
 pub use builder::BodyBuilder;
 
 mod scalar;
-pub use scalar::{ConstVal, FloatBinOp, IntBinOp};
+pub use scalar::{ConstVal, ScalarBinOp};
 
 mod stmt;
 pub use stmt::{LetBinding, Stmt, StmtKind};
@@ -119,7 +120,7 @@ pub struct Expr {
 }
 
 /// The shape of a lowered Floor IR expression: the LC2 primitive scalar tier
-/// (`Const` / `IntOp` / `UnaryOp` / `Call` / `Ref`), plus the transitional
+/// (`Const` / `ScalarOp` / `UnaryOp` / `Call` / `Ref`), plus the transitional
 /// high-level tier that retires in LC3–LC5 (see the module docs). A HIR form
 /// neither tier lowers yet becomes a spanned [`ExprKind::Unsupported`], which
 /// keeps the arena total while codegen rejects it honestly.
@@ -140,42 +141,39 @@ pub enum ExprKind {
         /// The argument expressions, in order.
         args: Vec<ExprId>,
     },
-    /// `a op b` over one-word integer scalars — arithmetic or comparison,
-    /// emitted as a single Cranelift op (see [`IntBinOp`]).
-    IntOp {
-        /// The operator.
-        op: IntBinOp,
+    /// `a op b` over one-word scalars — arithmetic or comparison, emitted as a
+    /// single Cranelift op. The [`ScalarTy`] `ty` tag drives codegen's ONE
+    /// mechanical dispatch: a float tag → `fadd`/`fsub`/`fmul`/`fdiv`/`fcmp`, an
+    /// integer tag → `iadd`/`isub`/`imul`/`icmp` (signed vs unsigned compare
+    /// from the tag). The **primitive-op tier** (A3) — **not** a floor leaf, so
+    /// the ISA row-set is unchanged (`plan_values.md` §3a/A3/B0). One node for
+    /// every scalar class; a new width is a new tag, never a new node.
+    ScalarOp {
+        /// The operator (see [`ScalarBinOp`]).
+        op: ScalarBinOp,
+        /// The scalar type the op runs at — selects int vs float and, for an
+        /// integer compare, signedness.
+        ty: ScalarTy,
         /// Left operand.
         a: ExprId,
         /// Right operand.
         b: ExprId,
     },
-    /// `a op b` over float scalars (A3) — arithmetic (`fadd`/`fsub`/`fmul`/
-    /// `fdiv`) or ordered comparison (`fcmp`), each emitted as a single native
-    /// Cranelift float op (see [`FloatBinOp`]). The **primitive-op tier**, the
-    /// float sibling of [`IntOp`](ExprKind::IntOp) — **not** a floor leaf, so
-    /// the ISA row-set is unchanged (`plan_values.md` §3a/A3).
-    FloatOp {
-        /// The operator.
-        op: FloatBinOp,
-        /// Left operand.
-        a: ExprId,
-        /// Right operand.
-        b: ExprId,
-    },
-    /// A **float width conversion** (A4) — the value-turbofish `expr::<T>`
-    /// surface where a float value's target width differs from its source
-    /// width. Codegen emits a single native Cranelift `fdemote` (wider →
-    /// narrower) / `fpromote` (narrower → wider) — the **primitive-op tier**,
-    /// the sibling of [`FloatOp`](ExprKind::FloatOp), **not** a floor leaf, so
-    /// the ISA row-set is unchanged (`plan_values.md` §3a/A4). A same-width pin
-    /// never reaches here (the pass folds it to the bare value).
-    FloatConvert {
-        /// The source (operand) float width.
-        from: FloatWidth,
-        /// The target float width the value is converted to.
-        to: FloatWidth,
-        /// The value being converted (one scalar float word).
+    /// A **scalar repr conversion** (A4) — the value-turbofish `expr::<T>`
+    /// surface where a value's target repr differs from its source repr.
+    /// Codegen emits the single mechanical Cranelift op from the `(from, to)`
+    /// tags: both float → `fdemote` (wider → narrower) / `fpromote` (narrower →
+    /// wider) / identity (same repr). The **primitive-op tier** — **not** a
+    /// floor leaf, so the ISA row-set is unchanged (`plan_values.md` §3a/A4/B0).
+    /// A same-repr pin never reaches here (the pass folds it to the bare value).
+    /// Only float→float conversions have a producer today; the B1 integer tier
+    /// rides this same node (`sextend`/`uextend`/`ireduce`) for free.
+    ScalarConvert {
+        /// The source (operand) scalar tag.
+        from: ScalarTy,
+        /// The target scalar tag the value is converted to.
+        to: ScalarTy,
+        /// The value being converted (one scalar word).
         value: ExprId,
     },
     /// `op operand` — a prefix unary operator.
