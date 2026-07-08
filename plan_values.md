@@ -529,10 +529,26 @@ is the memory of this plan — never invent a per-type slice shape.
   R3/R4 caps NOT raised.** `ckc run tests/corpus/float_convert` /
   `float_narrow` / `u8_roundtrip` each **exit 42**; an unresolvable scalar pin
   (`a::<f99>` or a stale `a::<F32>`) is **E0739**.
-- **A5 — Crosses `fn` + actor.** A float crosses a `fn` boundary (one scalar
-  word) and an actor boundary (word-copy serialize) byte-exact. *Done when:*
-  `f8`…`f64` survive frame + actor round-trip **byte-exact** (f8/f16 as their
-  lowered f32 repr).
+- **A5a — Crosses a `fn` boundary. ✅ LANDED (2026-07-08).** A float crosses a
+  user-`fn` boundary as a single **scalar word** — both as a param and as a
+  return — byte-exact. A float is ONE machine word (f64 = 8 bytes; f8/f16/f32
+  the lowered 4-byte f32 repr, A4b), so a float param/return is a single-word
+  crossing (NOT the multi-word POD case — that is A6). The mechanism mirrors
+  `Int`'s single-word crossing: the driver's **return-repr allow-set**
+  (`is_scalar_return`, `ck_driver/src/user_fns.rs` — was `Unit`/`Int`/floor
+  handle/union) **retired for floats** (a float return is now in frame), and the
+  codegen ABI (`abi_types`, `ck_codegen/src/user_fn.rs`) maps a float param/return
+  to its native float word through the one repr law (`repr_types`), **type-directed
+  on the width — never a `match type_name`, never a floor leaf** (the ISA row-set
+  stays **23**). Arithmetic on a param (`x + x` where `x: f64`) folds to the native
+  `fadd` (A3's tier) off the param's DECLARED width — no extra wiring needed. Gate:
+  `tests/corpus/float_fn_cross/` + `ck_driver/tests/float_fn_cross_run.rs` — `id`
+  round-trips a f64, `dbl { x + x }` returns `2·x`, `dblf32` proves the narrow f32
+  repr crosses; each result proven against a pinned exactly-representable literal,
+  exit **42**, freestanding (a `dbl → x` mutation discriminates to exit 2).
+- **A5b — Crosses an actor boundary.** A float crosses an actor boundary
+  (word-copy serialize) byte-exact. *Done when:* `f8`…`f64` survive an actor
+  round-trip **byte-exact** (f8/f16 as their lowered f32 repr).
 - **A6 — General multi-word POD crosses `fn`.** A bounded POD record crosses as
   its fixed word sequence (Cranelift multi-value); **String is the degenerate
   2-word `(ptr,len)` POD**, so this *is* the one ABI `plan_floor_drift.md`'s

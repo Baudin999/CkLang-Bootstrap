@@ -11,8 +11,9 @@
 //!
 //! **One uniform mechanism for n≥0 parameters** (the project owner's hard
 //! constraint): a `String` parameter is the `(ptr, len)` pair — two Cranelift
-//! values — an `Int` is one `i64`, and a 0-parameter function is simply the
-//! `n = 0` case. There is no separate parameterless path.
+//! values — an `Int` is one `i64`, a **float** (A5a) is one native float word,
+//! and a 0-parameter function is simply the `n = 0` case. There is no separate
+//! parameterless path.
 //!
 //! Return values are out of this slice's frame: a user callee returns `Unit`
 //! (the driver rejects any other return type before codegen), so the emitted
@@ -29,6 +30,7 @@ use ck_hir::{FnId, LocalId};
 use ck_types::{Primitive, Ty};
 
 use ck_lower::floor_ir::{self, ExprId};
+use ck_lower::layout::{FloatWidth, ValueRepr};
 
 use super::{
     AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
@@ -80,9 +82,10 @@ pub struct UserFn<'a> {
 
 /// The Cranelift value list one CkLang parameter type lowers to: a `String` is
 /// the `(ptr, len)` pair (two pointer-width values, matching a `String` literal
-/// argument's materialization); an `Int` is one `i64`. Any other type is outside
-/// this slice's frame — the driver rejects records / collections / etc. before
-/// codegen, so reaching here with one is a defensive backend error.
+/// argument's materialization); an `Int` is one `i64`; a **float** (A5a) is one
+/// native float word. Any other type is outside this slice's frame — the driver
+/// rejects records / collections / etc. before codegen, so reaching here with one
+/// is a defensive backend error.
 fn abi_types(ty: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
     match ty {
         Ty::String | Ty::EmptyString => Ok(vec![pointer, pointer]),
@@ -93,6 +96,18 @@ fn abi_types(ty: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
         // whole frame (no payload layout yet), so a union parameter here is always a
         // bare-variant enum passed as its tag word.
         Ty::Primitive(Primitive::Int | Primitive::I64) | Ty::Union(_) => Ok(vec![types::I64]),
+        // A5a: a **float scalar** parameter/return is ONE native float word —
+        // f64 the 8-byte double, f8/f16/f32 the lowered 4-byte f32 (A4b). The
+        // width selects its Cranelift type through the one repr law
+        // ([`super::value::repr_types`]), type-directed — never a `match
+        // type_name`. A float crossing the boundary is a Cranelift value-passing
+        // (ABI) concern, not a new floor leaf.
+        Ty::Primitive(p) if p.is_float() => {
+            let width = FloatWidth::from_primitive(*p).ok_or_else(|| {
+                CodegenError::Backend(format!("float primitive without a lowered width: {p:?}"))
+            })?;
+            Ok(super::value::repr_types(ValueRepr::Float(width), pointer))
+        }
         // A floor **newtype handle** — `Region` / `Handle<T>` (FS4) — is one
         // pointer-width word (an address). A cross-module type name that the
         // current type-position resolution leaves as `Ty::Unknown` (`usize`,
@@ -107,9 +122,9 @@ fn abi_types(ty: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
 
 /// The Cranelift return value list a user fn's return type lowers to: `Unit` is
 /// void (an empty list), and every other type reuses [`abi_types`] (an `Int` →
-/// one `i64`, a floor newtype handle → one pointer word). FS4's value-returning
-/// user fns (`roundtrip -> Int`) return one word; the pre-FS4 `Unit` callees
-/// return nothing, unchanged.
+/// one `i64`, a **float** → one native float word (A5a), a floor newtype handle →
+/// one pointer word). FS4's value-returning user fns (`roundtrip -> Int`) return
+/// one word; the pre-FS4 `Unit` callees return nothing, unchanged.
 fn ret_types(ret: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
     if matches!(ret, Ty::Unit) {
         return Ok(Vec::new());

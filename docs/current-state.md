@@ -952,7 +952,8 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   `binding::float_ir_type` net-shrank `ck_codegen`). *(At A4b width pins were
   spelled uppercase and the lowercase float spellings in `float_convert`
   silently fell to the F64 default — a latent weak gate; **fixed by A4c below**.)*
-  Out of frame: a float crossing a `fn`/actor boundary (A5).
+  Out of frame: a float crossing a `fn`/actor boundary (A5 — the `fn` half
+  since closed by A5a below; the actor half is A5b).
 - **Lowercase scalar resolution + no silent F64 fallback (plan_values A4c,
   2026-07-08):** the fixed-width scalars are **lowercase-only canonical** —
   `f8`/`f16`/`f32`/`f64`, `i32`/`i64`, `u8`/`u16` (`docs/types.md`);
@@ -975,6 +976,26 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   nominal `::<Region>`, `::<Int>`, and generic `::<T>` untouched. **Pure
   resolution + gate rewrite — no codegen leaf; ISA stays 23; R3/R4 caps NOT
   raised.**
+- **A float crosses a `fn` boundary as one scalar word (plan_values A5a,
+  2026-07-08):** a float now crosses a user-`fn` boundary — **both as a param and
+  as a return** — byte-exact. A float is ONE machine word (f64 = 8 bytes;
+  f8/f16/f32 the lowered 4-byte f32 repr, A4b), so a float param/return is a
+  **single-word crossing** (NOT the multi-word POD case — that is A6). The
+  mechanism mirrors `Int`'s single-word crossing: the driver's **return-repr
+  allow-set** (`is_scalar_return`, `ck_driver/src/user_fns.rs`) is **retired for
+  floats** (a float return joins `Unit`/`Int`/floor-handle/union in frame), and the
+  codegen ABI (`abi_types`, `ck_codegen/src/user_fn.rs`) maps a float param/return
+  to its native float word through the **one repr law** (`value::repr_types`),
+  **type-directed on the width — never a `match type_name`, never a floor leaf**.
+  Arithmetic on a param (`x + x` where `x: f64`) folds to the native `fadd` (A3's
+  tier) off the param's **declared** width — no extra wiring. Gate:
+  `tests/corpus/float_fn_cross` — `id(x: f64) -> f64 { x }` round-trips a f64,
+  `dbl { x + x }` returns `2·x`, `dblf32` proves the narrow f32 repr crosses too;
+  each proven against a pinned exactly-representable literal → **exit 42,
+  freestanding** (5 288 B, empty NEEDED, `nm -u` empty, no libc/`ck_rt`), via
+  `ck_driver/tests/float_fn_cross_run.rs` (a `dbl → x` mutation discriminates to
+  exit 2). **ISA stays 23; R3/R4 caps NOT raised.** Out of frame: a float crossing
+  an **actor** boundary (A5b), and a multi-word POD crossing a `fn` (A6).
 
 ---
 

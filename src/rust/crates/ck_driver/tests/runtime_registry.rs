@@ -250,6 +250,12 @@ const RUNTIME_TESTED: &[&str] = &[
     // at the primitive-op tier (no floor leaf); each result PROVEN against a
     // pinned exactly-representable literal; exit 42, freestanding.
     "float_arith",
+    // `float_fn_cross_run::fn_main_crosses_floats_through_user_fn_boundaries` —
+    // the A5a gate: a float crosses a user-`fn` boundary as a single scalar word
+    // (param AND return), byte-exact — `id`/`dbl` round-trip a f64, `dblf32`
+    // proves the narrow f32 repr crosses; the return-repr allow-set gains the
+    // float word, no floor leaf (ISA stays 23); exit 42, freestanding.
+    "float_fn_cross",
     // `float_convert_run::fn_main_converts_float_widths_to_a_pinned_value` — the
     // A4 gate: the value turbofish `expr::<T>` narrows (`fdemote`) / widens
     // (`fpromote`) a float value at the primitive-op tier (no floor leaf); a

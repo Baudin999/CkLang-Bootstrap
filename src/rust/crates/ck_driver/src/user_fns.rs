@@ -384,11 +384,13 @@ fn lower_callee_body(
 }
 
 /// Whether a return type lowers to a **single scalar word** codegen can return
-/// (FS4): `Unit` (void), an `Int`, a floor newtype handle (`Region` /
-/// `Handle`, a nominal, or the `Unknown` a cross-module/floor type name currently
-/// lifts to), or (LC6) an **all-bare variant union** — its value is the
-/// immediate P2.3 tag word. A `String` (two words), a mixed union (a frame
-/// pointer — the LC5 ABI scope-out), or other multi-word return is out of frame.
+/// (FS4): `Unit` (void), an `Int`, a **float** (A5a — f64 is one 8-byte word;
+/// f8/f16/f32 share the lowered 4-byte f32 word, so every width is a single
+/// scalar crossing), a floor newtype handle (`Region` / `Handle`, a nominal, or
+/// the `Unknown` a cross-module/floor type name currently lifts to), or (LC6) an
+/// **all-bare variant union** — its value is the immediate P2.3 tag word. A
+/// `String` (two words), a mixed union (a frame pointer — the LC5 ABI
+/// scope-out), or other multi-word return is out of frame.
 fn is_scalar_return(ret: &Ty, tables: &Tables) -> bool {
     let _ = tables;
     match ret {
@@ -396,6 +398,10 @@ fn is_scalar_return(ret: &Ty, tables: &Tables) -> bool {
         | Ty::Primitive(Primitive::Int | Primitive::I64)
         | Ty::Nominal { .. }
         | Ty::Unknown => true,
+        // A5a: a float scalar crosses a fn boundary as one word — type-directed
+        // on the width (never a `match type_name`); the width's repr is the ABI
+        // concern, not a new floor leaf.
+        Ty::Primitive(p) if p.is_float() => true,
         // A union return is one word either way: an all-bare union is its
         // tag, and a MIXED union (MA2a) is the arena-copied frame's base
         // pointer — the pass's `lower_union_return` copies the callee frame
