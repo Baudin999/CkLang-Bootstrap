@@ -54,11 +54,12 @@ pub(super) fn repr_types(repr: ValueRepr, pointer: Type) -> Vec<Type> {
         // closure value's `(fn_ptr, env_ptr)` pair.
         ValueRepr::Str | ValueRepr::Closure => vec![pointer, pointer],
         ValueRepr::ListPtr => vec![pointer],
-        // The pass-emitted byte-copy loop's load granularity (LC4).
+        // The pass-emitted byte-copy loop's transfer granularity (LC4).
         ValueRepr::Byte => vec![types::I8],
-        // A float word (A3/A4b) — the native Cranelift type of the tag's machine
-        // repr (f8/f16 lower to f32, no soft-float; [`clif_type`]).
-        ValueRepr::Float(ty) => vec![clif_type(ty.clif())],
+        // A sub-word scalar word (A3/A4b float + B2b narrow int) — the native
+        // Cranelift type of the tag's machine repr (f8/f16 lower to f32, no
+        // soft-float; a narrow int its genuine `I8`/`I16`/`I32`; [`clif_type`]).
+        ValueRepr::Scalar(ty) => vec![clif_type(ty.clif())],
     }
 }
 

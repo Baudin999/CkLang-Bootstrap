@@ -52,7 +52,7 @@ data SieveBroken composes Error {
 // [8]. The 166,666 bound is f=3's exact walk — (1000000-9)/6 + 1, the longest.
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
   let marked = Memory::load::<u8>(Memory::handle_at::<u8>(flags, f));
-  let start = match marked == 0 {
+  let start = match marked == 0::<u8> {
     true  -> f * f
     false -> 1000001
   };
@@ -90,7 +90,7 @@ fn run_pass() -> Int {
   while<499999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
     let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16));
     let flag = Memory::load::<u8>(Memory::handle_at::<u8>(flags, i));
-    let inc = match flag == 0 {
+    let inc = match flag == 0::<u8> {
       true  -> 1
       false -> 0
     };

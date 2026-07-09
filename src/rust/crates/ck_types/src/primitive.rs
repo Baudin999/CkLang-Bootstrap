@@ -162,16 +162,18 @@ impl Primitive {
         )
     }
 
-    /// Whether a bare **integer** literal may pin to this primitive. The set is
-    /// the frozen v0 policy (`Int` / `I32` / `I64` / `U16` — `U8` deliberately
-    /// excluded); the integer family (`plan_values.md` §3b) owns widening it.
-    /// Distinct from "is an integer width."
+    /// Whether a bare **integer** literal may pin to this primitive — the whole
+    /// integer width family (B2b, `plan_values.md` §3b): `21::<u8>` / `20::<i8>`
+    /// check as their genuine narrow primitive (→ a genuine `I8`/`I16`/… const),
+    /// not `Ty::Unknown` → `I64`. Exactly [`Self::is_integer`]: an integer
+    /// literal pins to any integer width, and to nothing else (`Bool` / `Char` /
+    /// the `f*` family reject). Widened from the frozen v0 `{Int, I32, I64, U16}`
+    /// once type-accurate narrow memory (B2b (c)) lets a genuine narrow const
+    /// feed `Memory::store::<uN>`. Distinct from "is an integer width" only as a
+    /// naming clarity — the policy IS family membership.
     #[must_use]
     pub const fn accepts_int_literal(self) -> bool {
-        matches!(
-            self,
-            Primitive::Int | Primitive::I32 | Primitive::I64 | Primitive::U16
-        )
+        self.is_integer()
     }
 }
 
@@ -276,8 +278,13 @@ mod tests {
             assert_eq!(p.scalar_width(), width);
             assert!(p.is_integer());
             assert!(!p.is_float());
+            // B2b: an integer literal pins to EVERY integer width (the frozen
+            // `{Int, I32, I64, U16}` set is widened to the whole family), so
+            // `21::<u8>` / `20::<i8>` check as their genuine narrow primitive.
+            assert!(p.accepts_int_literal());
         }
         assert!(Primitive::Int.is_integer());
+        assert!(Primitive::Int.accepts_int_literal());
         for p in [
             Primitive::Bool,
             Primitive::Char,

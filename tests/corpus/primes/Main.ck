@@ -40,7 +40,7 @@ mod Main
 // inside the factor walk).
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
   let marked = Memory::load::<u8>(Memory::handle_at::<u8>(flags, f));
-  let start = match marked == 0 {
+  let start = match marked == 0::<u8> {
     true  -> f * f
     false -> 1000001
   };
@@ -67,7 +67,7 @@ fn main() -> Int {
   while<999999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
     let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16));
     let flag = Memory::load::<u8>(Memory::handle_at::<u8>(flags, i));
-    let inc = match flag == 0 {
+    let inc = match flag == 0::<u8> {
       true  -> 1
       false -> 0
     };
@@ -83,10 +83,10 @@ fn main() -> Int {
   Memory::os_release(scratch, 64);
   Memory::os_release(flags, 1000001);
   match count == 78498 {
-    true -> match top == 0 {
-      true -> match comp == 1 {
-        true -> match two == 0 {
-          true -> match four == 1 {
+    true -> match top == 0::<u8> {
+      true -> match comp == 1::<u8> {
+        true -> match two == 0::<u8> {
+          true -> match four == 1::<u8> {
             true  -> 42
             false -> 5
           }

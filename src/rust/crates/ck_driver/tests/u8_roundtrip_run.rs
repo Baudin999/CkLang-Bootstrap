@@ -6,11 +6,12 @@
 //!
 //! One fixture, exiting **42**:
 //!
-//! - `u8_roundtrip` — pre-fill a word (511 = FF 01 …), `istore8` 42 over
-//!   byte 0 only (`word == 298` proves the one-byte store), `uload8` it
-//!   back (`low == 42` proves the byte load — a smeared word load reads
-//!   298), the neighbor byte survives (`high == 1`), and
-//!   `size_of::<u8>()` = 1 twice completes 40 + 1 + 1.
+//! - `u8_roundtrip` — pre-fill a word (511 = FF 01 …), a **type-accurate**
+//!   one-byte store of a genuine `I8` `42::<u8>` over byte 0 only (B2b: no
+//!   `istore8` truncating an i64 word; `word == 298` proves the one-byte
+//!   store), a genuine `I8` load of it back (`low == 42::<u8>` proves the byte
+//!   load — a smeared word load reads 298), the neighbor byte survives
+//!   (`high == 1::<u8>`), and `size_of::<u8>()` = 1 twice completes 40 + 1 + 1.
 //!
 //! Freestanding "Done when" properties mirror `while_bound_run.rs`: empty
 //! NEEDED, empty `nm -u`, no libc/`ck_rt` symbols, low KB. Docker + host

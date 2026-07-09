@@ -51,7 +51,7 @@ data SieveBroken composes Error {
 // scratch word at offset 8.
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
   let marked = Memory::load::<u8>(Memory::handle_at::<u8>(flags, f));
-  let start = match marked == 0 {
+  let start = match marked == 0::<u8> {
     true  -> f * f
     false -> 1000001
   };
@@ -73,29 +73,29 @@ fn want_count(count: Int) -> Int {
   }
 }
 
-fn want_top_prime(top: Int) -> Int {
-  match top == 0 {
+fn want_top_prime(top: u8) -> Int {
+  match top == 0::<u8> {
     true  -> 0
     false -> Panic::raise(SieveBroken::TopStruck, "999,983 (the largest prime under 1,000,000) was struck as composite — striking must start at f*f, so no prime is ever marked; a strike walk started too low")
   }
 }
 
-fn want_comp_struck(comp: Int) -> Int {
-  match comp == 1 {
+fn want_comp_struck(comp: u8) -> Int {
+  match comp == 1::<u8> {
     true  -> 0
     false -> Panic::raise(SieveBroken::CompMissed, "999,981 = 3 * 333,327 (a composite two below the top prime) was left unmarked — f = 3's strike walk must reach the top of the region; the strike loop stopped short")
   }
 }
 
-fn want_two_prime(two: Int) -> Int {
-  match two == 0 {
+fn want_two_prime(two: u8) -> Int {
+  match two == 0::<u8> {
     true  -> 0
     false -> Panic::raise(SieveBroken::TwoStruck, "2 was struck as composite — the first strike is 4 = 2*2, never 2; a strike walk started at f instead of f*f")
   }
 }
 
-fn want_four_struck(four: Int) -> Int {
-  match four == 1 {
+fn want_four_struck(four: u8) -> Int {
+  match four == 1::<u8> {
     true  -> 0
     false -> Panic::raise(SieveBroken::FourMissed, "4 was left unmarked — 4 = 2*2 is the very first strike; the factor walk never ran or never struck")
   }
@@ -117,7 +117,7 @@ actor Main {
     while<999999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
       let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16));
       let flag = Memory::load::<u8>(Memory::handle_at::<u8>(flags, i));
-      let inc = match flag == 0 {
+      let inc = match flag == 0::<u8> {
         true  -> 1
         false -> 0
       };
@@ -126,27 +126,15 @@ actor Main {
       Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), i + 1);
     }
     let count = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 24));
-    // Flags are U8, which cannot cross a function boundary in the current
-    // codegen frame (S1/FS4: String / Int / floor handles only), so fold each
-    // flag byte to an Int marked-value (0 = unmarked, 1 = marked) right here —
-    // flags only ever hold 0 or 1, so the fold is exact — then hand the Int to
-    // the crash-or-clean guards.
-    let top = match Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999983)) == 0 {
-      true  -> 0
-      false -> 1
-    };
-    let comp = match Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999981)) == 0 {
-      true  -> 0
-      false -> 1
-    };
-    let two = match Memory::load::<u8>(Memory::handle_at::<u8>(flags, 2)) == 0 {
-      true  -> 0
-      false -> 1
-    };
-    let four = match Memory::load::<u8>(Memory::handle_at::<u8>(flags, 4)) == 0 {
-      true  -> 0
-      false -> 1
-    };
+    // Each flag is a genuine `u8` byte (0 = prime candidate, 1 = struck
+    // composite). B2b's type-accurate load carries it at its real `I8` width,
+    // and B2's narrow-int fn-boundary crossing lets each crash-or-clean guard
+    // take the raw `u8` directly — no fold up to `Int`. Read the four spot
+    // bytes into locals BEFORE releasing the flag region.
+    let top = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999983));
+    let comp = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999981));
+    let two = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 2));
+    let four = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 4));
     Memory::os_release(scratch, 64);
     Memory::os_release(flags, 1000001);
     let g1 = want_count(count);

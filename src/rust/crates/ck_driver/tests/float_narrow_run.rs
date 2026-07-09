@@ -3,7 +3,7 @@
 //! f64`) whose machine representation is a LOWERED `f32` — there is no IEEE-8
 //! machine type and an f16 arithmetic/conversion would otherwise need
 //! soft-float libcalls (`__truncsfhf2` / `__extendhfsf2`) a freestanding binary
-//! cannot link. `ValueRepr::Float(F8)`/`Float(F16)` map to Cranelift `F32`, so
+//! cannot link. `ValueRepr::Scalar(F8)`/`Scalar(F16)` map to Cranelift `F32`, so
 //! every f8/f16 literal, arithmetic op, and conversion rides native SSE at the
 //! **primitive-op tier** — NOT a floor leaf, so the ISA row-set is unchanged.
 //!

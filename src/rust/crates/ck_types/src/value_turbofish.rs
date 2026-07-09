@@ -244,7 +244,8 @@ pub(crate) fn synth_local_ref(
 /// With no turbofish, the default is `Lit::Int → Int` (the unlimited
 /// integer) or `Lit::Float → F64`. With a turbofish, lift the single
 /// type-arg and check it against the literal kind: an integer turbofish
-/// must name an integer primitive (`Int` / `I32` / `I64` / `U16`); a
+/// must name an integer primitive (the whole width family — `Int` and the
+/// signed/unsigned fixed widths, B2b [`Primitive::accepts_int_literal`]); a
 /// float turbofish a float primitive (`F64`). A kind mismatch lifts to
 /// `Unknown` so the absorbing-`Unknown` rule suppresses cascades — a
 /// dedicated literal-pin diagnostic lands with a later code.

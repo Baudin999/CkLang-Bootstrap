@@ -200,13 +200,12 @@ fn emit_machine_op(
                 return Err(CodegenError::Unsupported(callee_span));
             };
             let addr = emit_scalar_value(fb, module, inputs, locals, *at)?;
-            // MA1.4: the `U8` byte width — `uload8` reads 8 bits and
-            // ZERO-EXTENDS into the i64 word, so the loaded byte composes
-            // with scalar arithmetic like any word (never a smeared 8-byte
-            // read). Wider kinds keep the plain typed load.
-            if is_byte_width(inputs, callee_span) {
-                return Ok(Some(fb.ins().uload8(types::I64, MemFlags::new(), addr, 0)));
-            }
+            // B2b: a **type-accurate** typed load at `T`'s genuine machine width
+            // — `load::<u8>` reads exactly one byte into a genuine `I8`,
+            // `load::<u16>` two into an `I16`, `load::<Int>` an `i64` word. The
+            // width is `T`'s scalar repr from the shared frame law
+            // ([`mem_scalar_type`] → `ValueRepr` → `clif_type`); no per-width
+            // special case, no i64-staging (`uload8`) that widened the byte.
             let ty = mem_scalar_type(inputs, callee_span)?;
             Ok(Some(fb.ins().load(ty, MemFlags::new(), addr, 0)))
         }
@@ -216,13 +215,11 @@ fn emit_machine_op(
             };
             let addr = emit_scalar_value(fb, module, inputs, locals, *at)?;
             let val = emit_scalar_value(fb, module, inputs, locals, *value)?;
-            // MA1.4: `store::<u8>` — `istore8` TRUNCATES the i64 word to its
-            // low byte and writes exactly one byte (neighbors untouched).
-            if is_byte_width(inputs, callee_span) {
-                fb.ins().istore8(MemFlags::new(), val, addr, 0);
-            } else {
-                fb.ins().store(MemFlags::new(), val, addr, 0);
-            }
+            // B2b: a **type-accurate** typed store — the operand arrives at `T`'s
+            // genuine machine width (a `42::<u8>` is a real `I8`, B2b (a)), so a
+            // plain `store` writes exactly `T`'s bytes (one for `u8`, two for
+            // `u16`, eight for `Int`). No `istore8` truncating an i64 stand-in.
+            fb.ins().store(MemFlags::new(), val, addr, 0);
             Ok(None)
         }
         // MA1.5: the String ABI-word selection tier (`str_abi_word`).
@@ -238,16 +235,6 @@ fn emit_machine_op(
         }
         _ => Err(CodegenError::Unsupported(callee_span)),
     }
-}
-
-/// Whether the `Memory` machine-op call at `callee_span` was turbofished with
-/// the `U8` byte width (MA1.4) — the load/store arms then emit the
-/// narrow-width `uload8`/`istore8` instead of the word-typed load/store.
-fn is_byte_width(inputs: &UnitMainBody<'_>, callee_span: ck_span::Span) -> bool {
-    matches!(
-        inputs.mem_types.lookup(callee_span),
-        Some(super::mock_layout::ScalarKind::Byte)
-    )
 }
 
 /// The String ABI-word selection tier (MA1.5) — no instruction at all: the

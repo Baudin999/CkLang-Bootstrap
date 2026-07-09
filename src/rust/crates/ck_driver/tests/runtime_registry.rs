@@ -242,8 +242,9 @@ const RUNTIME_TESTED: &[&str] = &[
     // String-to-region via the `of_str`/`str_len` ABI-word leaves; exit 42.
     "bytes_roundtrip",
     // `u8_roundtrip_run::fn_main_roundtrips_bytes_with_proven_widths` — the
-    // MA1.4 gate: `::<u8>` byte store/load widths PROVEN (uload8/istore8,
-    // full-width `==` checks); exit 42, freestanding.
+    // MA1.4/B2b gate: `::<u8>` byte store/load widths PROVEN (type-accurate
+    // genuine-`I8` load/store, no i64-staging; full-width `==` checks); exit
+    // 42, freestanding.
     "u8_roundtrip",
     // `float_arith_run::fn_main_computes_float_arithmetic_to_a_pinned_value` —
     // the A3 gate: `FloatLit` lowers + `+ - * / == <` fold to `fadd`/…/`fcmp`
@@ -278,7 +279,7 @@ const RUNTIME_TESTED: &[&str] = &[
     "int_convert",
     // `float_narrow_run::fn_main_computes_narrow_float_ops_to_a_pinned_value` —
     // the A4b gate: `f8`/`f16` are distinct manifest types over a LOWERED `f32`
-    // repr (`ValueRepr::Float(F8/F16)` → Cranelift `F32`); their literals,
+    // repr (`ValueRepr::Scalar(F8/F16)` → Cranelift `F32`); their literals,
     // `fadd`, and conversions ride native SSE (f8↔f16↔f32 repr-identity,
     // f8/f16↔f64 `fdemote`/`fpromote`) at the primitive-op tier — NO soft-float
     // symbol in the binary; each result PROVEN against a pinned literal; exit 42.

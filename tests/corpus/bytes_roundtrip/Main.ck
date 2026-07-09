@@ -33,11 +33,11 @@ fn main() -> Int {
   let over = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 5));
   let c0 = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 6));
   let k1 = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 7));
-  match a == 40 {
-    true -> match b == 2 {
-      true -> match over == 0 {
-        true -> match c0 == 99 {
-          true -> match k1 == 107 {
+  match a == 40::<u8> {
+    true -> match b == 2::<u8> {
+      true -> match over == 0::<u8> {
+        true -> match c0 == 99::<u8> {
+          true -> match k1 == 107::<u8> {
             true -> 42
             false -> 5
           }

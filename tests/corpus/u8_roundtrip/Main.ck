@@ -6,12 +6,14 @@
 // `==` in a `match`:
 //
 //   1. `store::<Int>(0, 511)` pre-fills bytes 0..8 = FF 01 00 …, then
-//      `store::<u8>(0, 42::<u8>)` overwrites ONLY byte 0 (`istore8`, the
-//      truncating one-byte store). `word == 298` (0x012A) PROVES the byte
-//      store: a word-smeared store would have zeroed byte 1 and read 42.
-//   2. `load::<u8>(0) == 42` PROVES the byte load (`uload8`, zero-extended
-//      into the word): a word-smeared load would read 298.
-//   3. `load::<u8>(1) == 1` — the neighbor byte survived and reads back.
+//      `store::<u8>(0, 42::<u8>)` overwrites ONLY byte 0 — a type-accurate
+//      one-byte store of a genuine `I8` operand (B2b: no `istore8` truncating
+//      an i64 stand-in). `word == 298` (0x012A) PROVES it: a word-smeared
+//      store would have zeroed byte 1 and read 42.
+//   2. `load::<u8>(0) == 42::<u8>` PROVES the byte load — a genuine `I8` read
+//      of exactly one byte (B2b: no `uload8` widening into an i64 word), so a
+//      word-smeared load (which would read 298) is caught.
+//   3. `load::<u8>(1) == 1::<u8>` — the neighbor byte survived and reads back.
 //   4. `size_of::<u8>()` = 1, twice, completing 40 + 1 + 1 = 42.
 //
 // The value literals in `U8` position carry the universal pin (`42::<u8>` —
@@ -29,8 +31,8 @@ fn main() -> Int {
   let high = Memory::load::<u8>(Memory::handle_at::<u8>(region, 1));
   let word = Memory::load::<Int>(Memory::handle_at::<Int>(region, 0));
   match word == 298 {
-    true -> match low == 42 {
-      true -> match high == 1 {
+    true -> match low == 42::<u8> {
+      true -> match high == 1::<u8> {
         true -> 40 + Memory::size_of::<u8>() + Memory::size_of::<u8>()
         false -> 3
       }

@@ -18,8 +18,9 @@
 mod Bytes
 
 // Copy `len` bytes from the start of `src` to `dst` starting at byte `at` —
-// one byte per iteration through the `::<u8>` width (load zero-extends,
-// store truncates; neighbors untouched). Bytes past `len` never move.
+// one byte per iteration through the `::<u8>` width (a type-accurate genuine
+// `I8` load/store — one byte moves, neighbors untouched). Bytes past `len`
+// never move.
 fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit {
   let cursor = Memory::os_acquire(64);
   while<65536> Memory::load::<Int>(Memory::handle_at::<Int>(cursor, 0)) < len {

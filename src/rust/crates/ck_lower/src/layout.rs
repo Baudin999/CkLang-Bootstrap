@@ -201,10 +201,11 @@ pub enum ValueRepr {
     /// A `List` value — one buffer-pointer word (the element buffer itself is
     /// arena-allocated, `ck_codegen::list`).
     ListPtr,
-    /// One raw byte (LC4) — the load/store granularity of the pass-emitted
-    /// String-copy loop (`i8`, byte width 1). **Never a frame word**: the pass
-    /// plans no record field or list element from a byte value; it exists
-    /// only on the copy loop's `Load`/`Store` nodes.
+    /// One raw byte (LC4) — the **memory-copy granularity** of the pass-emitted
+    /// String-copy loop (`i8`, byte width 1). This is the copy loop's `Load`/
+    /// `Store` transfer unit, NOT a typed scalar value: a narrow *integer value*
+    /// (a `u8`/`i8`/… at its genuine width) is a [`Scalar`](Self::Scalar) frame
+    /// word, exactly like a narrow float — the ONE generic sub-word-scalar law.
     Byte,
     /// A **closure value** (LC7) — the two-word `(fn_ptr, env_ptr)` pair, two
     /// pointer words. The value repr LC8's closure conversion stores a
@@ -212,13 +213,15 @@ pub enum ValueRepr {
     /// rides under `FS7a`); its `fn_ptr` half feeds
     /// [`ExprKind::CallIndirect`](crate::floor_ir::ExprKind::CallIndirect).
     Closure,
-    /// A **float scalar word** (the `f*` family, A3/A4b) — one machine word of
-    /// the named [`ScalarTy`]'s repr (always a float tag here). Unlike
-    /// [`Byte`](Self::Byte) a float CAN be a frame word (a `let` local, a record
-    /// field, a list element); `f64` is one 8-byte slot, and f8/f16/f32 each an
-    /// f32 (4-byte) slot (the narrow widths are distinct types over a lowered
-    /// f32 repr, A4b).
-    Float(ScalarTy),
+    /// A **sub-word scalar frame word** (A3/A4b float family + B2b narrow ints)
+    /// — one machine word of the named [`ScalarTy`]'s repr, int OR float alike.
+    /// Unlike [`Byte`](Self::Byte) (a copy granularity) a scalar CAN be a frame
+    /// word (a `let` local, a record field, a list element): a `u8`/`i8` is a
+    /// 1-byte slot, a `u16`/`i16` a 2-byte slot, an `i32`/`u32`/`f32` a 4-byte
+    /// slot, an `f64` an 8-byte slot (f8/f16/f32 are distinct types over a
+    /// lowered f32 repr, A4b; the narrow ints their genuine `I8`/`I16` repr,
+    /// B2). ONE generic law: a narrow int and a narrow float ride the same tag.
+    Scalar(ScalarTy),
 }
 
 impl ValueRepr {
@@ -226,19 +229,20 @@ impl ValueRepr {
     #[must_use]
     pub const fn word_count(self) -> u32 {
         match self {
-            Self::Int | Self::Variant | Self::ListPtr | Self::Byte | Self::Float(_) => 1,
+            Self::Int | Self::Variant | Self::ListPtr | Self::Byte | Self::Scalar(_) => 1,
             Self::Str | Self::Closure => 2,
         }
     }
 
     /// The representation's byte width — its word count × [`WORD_BYTES`],
     /// except the copy loop's [`Byte`](Self::Byte) (one byte) and a sub-word
-    /// [`Float`](Self::Float) (its [`ScalarTy::byte_width`]).
+    /// [`Scalar`](Self::Scalar) (its [`ScalarTy::byte_width`] — a narrow int or
+    /// float at its genuine machine width).
     #[must_use]
     pub const fn byte_width(self) -> u32 {
         match self {
             Self::Byte => 1,
-            Self::Float(w) => w.byte_width(),
+            Self::Scalar(w) => w.byte_width(),
             _ => self.word_count() * WORD_BYTES,
         }
     }
@@ -324,27 +328,27 @@ pub fn value_repr(
 ) -> Option<ValueRepr> {
     match exprs.kind(id) {
         // A **float arithmetic** `ScalarOp` yields its tag's float word; a
-        // folded float immediate carries its pinned tag. A float COMPARISON
-        // falls through to the `Int` arm below (an `i8` Bool word, exactly like
-        // an integer comparison).
+        // folded scalar immediate (float OR a narrow-int `21::<u8>`, B2b)
+        // carries its pinned tag as a sub-word [`ValueRepr::Scalar`] at genuine
+        // machine width (a bare `Int` immediate collapses to one `Int` word via
+        // [`scalar_repr`]). A float COMPARISON falls through to the `Int` arm
+        // below (an `i8` Bool word, exactly like an integer comparison).
         ExprKind::ScalarOp { op, ty, .. } if ty.is_float() && !op.is_comparison() => {
-            Some(ValueRepr::Float(*ty))
+            Some(scalar_repr(*ty))
         }
-        ExprKind::Const(ConstVal::Float { ty, .. }) => Some(ValueRepr::Float(*ty)),
-        // A float→float width conversion (A4) yields its TARGET tag's float word.
-        // An **integer** width conversion (B1) is a scalar SSA value, not yet a
-        // frame word — it falls through: a widen-to-`Int` result resolves as a
-        // one-word `Int` via the type side-table below (its recorded type is
-        // `Int`), while a narrow-int result (`u8`/`i16`/…) honestly declines the
-        // frame law (the sub-word FRAME repr is B2), so putting one in a record
-        // field / list element errors rather than silently taking a wrong width.
-        ExprKind::ScalarConvert { to, .. } if to.is_float() => Some(ValueRepr::Float(*to)),
-        // One `Int`-shaped word: an `Int` immediate, an integer `ScalarOp`, or a
-        // float-comparison `ScalarOp` (an `i8` Bool word, exactly like an
-        // integer comparison). A `String` literal, a desugared concat result
-        // (LC4 `StrValue`), or an untyped transitional `+` (the mock sliver's
-        // concat candidate) is the `(ptr, len)` pair.
-        ExprKind::Const(ConstVal::Int { .. }) | ExprKind::ScalarOp { .. } => Some(ValueRepr::Int),
+        ExprKind::Const(ConstVal::Float { ty, .. } | ConstVal::Int { ty, .. }) => {
+            Some(scalar_repr(*ty))
+        }
+        // A **width conversion** (A4 float / B1 int) yields its TARGET tag's
+        // scalar word — one generic law: a narrow int (`u8`/`i16`/…) and a
+        // narrow float ride the same [`ValueRepr::Scalar`] frame slot at their
+        // genuine machine width (B2b), a widen-to-`Int` its one `Int` word.
+        ExprKind::ScalarConvert { to, .. } => Some(scalar_repr(*to)),
+        // An integer `ScalarOp` (arithmetic keeps `Int` today; a comparison is
+        // the `i8` Bool word) is one `Int` word. A `String` literal, a desugared
+        // concat result (LC4 `StrValue`), or an untyped transitional `+` (the
+        // mock sliver's concat candidate) is the `(ptr, len)` pair.
+        ExprKind::ScalarOp { .. } => Some(ValueRepr::Int),
         ExprKind::Const(ConstVal::Str(_))
         | ExprKind::StrValue { .. }
         | ExprKind::BinaryOp { op: BinOp::Add, .. } => Some(ValueRepr::Str),
@@ -363,14 +367,31 @@ pub fn value_repr(
     }
 }
 
+/// The [`ValueRepr`] one [`ScalarTy`] frame value takes — the ONE generic
+/// sub-word-scalar law (B2b). A **word-width integer** tag (`Int`/`I64`/`U64`,
+/// an `I64` repr) is the plain one-word [`ValueRepr::Int`], kept a distinct tag
+/// so the many `matches!(_, ValueRepr::Int)` shape checks still fire; every
+/// **sub-word** scalar — a narrow int (`u8`/`i8`/`i16`/`i32`/…) OR any float —
+/// is a genuine-machine-width [`ValueRepr::Scalar`] frame word. A narrow int and
+/// a narrow float ride the identical tag; there is no per-type arm.
+const fn scalar_repr(ty: ScalarTy) -> ValueRepr {
+    if !ty.is_float() && ty.byte_width() == WORD_BYTES {
+        ValueRepr::Int
+    } else {
+        ValueRepr::Scalar(ty)
+    }
+}
+
 /// The representation a **checked type** pins, where the value shape alone
-/// could not decide: `Int` one word, `String` the pair, a lowered bare-variant
-/// union its tag word. Any other type (a record nominal, `Unknown`, …) decides
-/// nothing.
+/// could not decide: an integer (`Int` one word, a narrow width its genuine
+/// sub-word scalar) or a float via [`scalar_repr`], `String` the pair, a lowered
+/// bare-variant union its tag word. Any other type (a record nominal, `Bool` /
+/// `Char`, `Unknown`, …) decides nothing.
 fn ty_repr(ty: Option<&Ty>) -> Option<ValueRepr> {
     match ty? {
-        Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ValueRepr::Int),
-        Ty::Primitive(p) if p.is_float() => ScalarTy::from_primitive(*p).map(ValueRepr::Float),
+        Ty::Primitive(p) if p.is_integer() || p.is_float() => {
+            ScalarTy::from_primitive(*p).map(scalar_repr)
+        }
         Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
         Ty::Union(_) => Some(ValueRepr::Variant),
         _ => None,
