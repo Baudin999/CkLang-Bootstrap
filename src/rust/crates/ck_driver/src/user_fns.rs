@@ -396,12 +396,13 @@ fn is_scalar_return(ret: &Ty, tables: &Tables) -> bool {
     let _ = tables;
     match ret {
         Ty::Unit | Ty::Nominal { .. } | Ty::Unknown => true,
-        // B2/A5a/B3: EVERY scalar primitive crosses a fn boundary as a single
+        // B2/A5a/B3/B4: EVERY scalar primitive crosses a fn boundary as a single
         // word at its genuine machine width — the narrow integer widths
-        // (`u8`/`i16`/…, B2), the whole `f*` float family (A5a), and `Char` (its
-        // 4-byte `I32` code-point word, B3) alike. Type-directed on the scalar
-        // tag (`ScalarTy::from_primitive`, never a `match type_name`); the
-        // width's repr is the ABI concern, not a new floor leaf.
+        // (`u8`/`i16`/…, B2), the whole `f*` float family (A5a), `Char` (its
+        // 4-byte `I32` code-point word, B3), and `Bool` (its 1-byte `I8` truth
+        // word, B4) alike. Type-directed on the scalar tag
+        // (`ScalarTy::from_primitive`, never a `match type_name`); the width's
+        // repr is the ABI concern, not a new floor leaf.
         Ty::Primitive(p) if ScalarTy::from_primitive(*p).is_some() => true,
         // A union return is one word either way: an all-bare union is its
         // tag, and a MIXED union (MA2a) is the arena-copied frame's base

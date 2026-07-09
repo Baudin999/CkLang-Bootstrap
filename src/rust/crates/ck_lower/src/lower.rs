@@ -291,9 +291,10 @@ impl Lowering<'_> {
     /// Fold a literal into its primitive [`ExprKind::Const`] (LC2): an `Int`
     /// parses from source, a `String` decodes its escapes, a `Float` parses to
     /// its IEEE word pinned to the checked width (A3), a `Char` decodes to its
-    /// code point carried as a `ScalarTy::Char`-tagged `Int` word (B3, §3c) —
-    /// the value is on the node, never re-read downstream. A `Bool` expression
-    /// literal is still outside the lowered frame (Phase C).
+    /// code point carried as a `ScalarTy::Char`-tagged `Int` word (B3, §3c), a
+    /// `Bool` decodes to its `0`/`1` truth word carried as a `ScalarTy::Bool`-
+    /// tagged `Int` word (B4, §2) — the value is on the node, never re-read
+    /// downstream. Every scalar literal now lowers.
     fn lower_lit(&self, hid: HirExprId, lit: hir::Lit, span: Span) -> Result<ExprKind, LowerError> {
         match lit {
             hir::Lit::Int => Ok(ExprKind::Const(ConstVal::Int {
@@ -313,7 +314,13 @@ impl Lowering<'_> {
                 bits: read_char(self.src, span)?,
                 ty: ScalarTy::Char,
             })),
-            hir::Lit::Bool => Ok(ExprKind::Unsupported),
+            // A `Bool` is one truth word (`0`/`1`) tagged `ScalarTy::Bool` — the
+            // same generic scalar-word path as an `Int`/`Char`, no bool-special
+            // node (B4).
+            hir::Lit::Bool => Ok(ExprKind::Const(ConstVal::Int {
+                bits: read_bool(self.src, span)?,
+                ty: ScalarTy::Bool,
+            })),
         }
     }
 
@@ -456,7 +463,7 @@ pub use arena_facts::ArenaFacts;
 pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
-use literals::{read_char, read_float, read_int, read_str};
+use literals::{read_bool, read_char, read_float, read_int, read_str};
 pub use loop_facts::LoopFacts;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use scheduler_facts::SchedulerFacts;

@@ -123,13 +123,22 @@ pub enum ScalarTy {
     /// over the code point) and no arithmetic, and converts to/from `u32`/`Int`
     /// only by the explicit value turbofish.
     Char,
+    /// `Bool` — a truth value (`true` / `false`), one 1-byte word over the `I8`
+    /// machine repr, its value ∈ {0, 1} (B4, `plan_values.md` §2/§10). A scalar
+    /// value type exactly like the others: a Bool literal is one word, it
+    /// crosses a `fn` boundary byte-exact, and `==`/`!=` fold to a `Bool`-tagged
+    /// unsigned `icmp`. The `bit` type (B5) will share this one-word repr,
+    /// distinguished statically. `Bool` has no arithmetic; logical `&&`/`||`/`!`
+    /// are the bitwise slice's (B6) short-circuit control-flow concern.
+    Bool,
 }
 
 impl ScalarTy {
-    /// The scalar type a [`Primitive`] names, or `None` for a primitive outside
-    /// the tag set (`Bool` — not yet a `ScalarOp` operand tag). The one map from
-    /// the manifest type family to the scalar tag; `Char` (B3) rides it as its
-    /// own tag over the `I32` repr.
+    /// The scalar type a [`Primitive`] names — the whole scalar primitive family
+    /// is now in the tag set (`Char` B3, `Bool` B4 ride it as their own tags).
+    /// The one map from the manifest type family to the scalar tag; a primitive
+    /// with no scalar tag returns `None` (there are none today, but the total
+    /// map keeps the door open for a future non-scalar primitive).
     #[must_use]
     pub const fn from_primitive(p: Primitive) -> Option<Self> {
         Some(match p {
@@ -147,8 +156,8 @@ impl ScalarTy {
             Primitive::F32 => Self::F32,
             Primitive::F64 => Self::F64,
             Primitive::Char => Self::Char,
-            // `Bool` is a scalar word but not a `ScalarOp` operand tag yet.
-            Primitive::Bool => return None,
+            // A `Bool` rides the one-byte `I8` word as its own tag (B4).
+            Primitive::Bool => Self::Bool,
         })
     }
 
@@ -164,7 +173,10 @@ impl ScalarTy {
             // shares with `i32`/`u32` (a distinct type, converting by identity).
             Self::I32 | Self::U32 | Self::Char => ClifRepr::I32,
             Self::I16 | Self::U16 => ClifRepr::I16,
-            Self::I8 | Self::U8 => ClifRepr::I8,
+            // A `Bool` is a single unsigned byte (value ∈ {0, 1}) — the `I8`
+            // repr it shares with `u8`/`i8` (a distinct type; the `bit` type
+            // B5 will share it too, distinguished statically).
+            Self::I8 | Self::U8 | Self::Bool => ClifRepr::I8,
             Self::F8 | Self::F16 | Self::F32 => ClifRepr::F32,
             Self::F64 => ClifRepr::F64,
         }
@@ -189,7 +201,8 @@ impl ScalarTy {
     /// Cranelift compare (`slt` vs `ult`) and widen (`sextend` vs `uextend`).
     /// Only meaningful (and only consulted) for the integer class; the float
     /// tags report `false` (their comparison is `fcmp`, never `icmp`), and
-    /// `Char` reports `false` (a code point is unsigned — its `Ord` is `ult`).
+    /// `Char` / `Bool` report `false` (a code point and a truth value are
+    /// unsigned — their compare is `ueq`/`ult`).
     #[must_use]
     pub const fn is_signed(self) -> bool {
         matches!(
@@ -397,10 +410,11 @@ const fn scalar_repr(ty: ScalarTy) -> ValueRepr {
 
 /// The representation a **checked type** pins, where the value shape alone
 /// could not decide: any scalar primitive — an integer (`Int` one word, a narrow
-/// width its genuine sub-word scalar), a float, or a `Char` (its 4-byte `I32`
-/// code-point word, B3) — via [`scalar_repr`], `String` the pair, a lowered
-/// bare-variant union its tag word. Any other type (a record nominal, `Bool`,
-/// `Unknown`, …) decides nothing (`ScalarTy::from_primitive` returns `None`).
+/// width its genuine sub-word scalar), a float, a `Char` (its 4-byte `I32`
+/// code-point word, B3), or a `Bool` (its 1-byte `I8` truth word, B4) — via
+/// [`scalar_repr`], `String` the pair, a lowered bare-variant union its tag
+/// word. Any other type (a record nominal, `Unknown`, …) decides nothing
+/// (`ScalarTy::from_primitive` returns `None`).
 fn ty_repr(ty: Option<&Ty>) -> Option<ValueRepr> {
     match ty? {
         Ty::Primitive(p) => ScalarTy::from_primitive(*p).map(scalar_repr),

@@ -66,6 +66,23 @@ pub(super) fn read_char(src: &str, span: Span) -> Result<i64, LowerError> {
     Ok(i64::from(u32::from(decoded)))
 }
 
+/// Decode a `Bool` literal (B4) to its truth word (`1` for `true`, `0` for
+/// `false`) as an `i64` — the value the pass tags `ScalarTy::Bool` folds to,
+/// carried in the width-carrying [`crate::floor_ir::ConstVal::Int`] carrier
+/// (codegen masks it to the `I8` repr). The lexer already validated the keyword,
+/// so any other span text is a defensive [`LowerError::BoolLiteral`].
+pub(super) fn read_bool(src: &str, span: Span) -> Result<i64, LowerError> {
+    let text = src
+        .get(span.start.0 as usize..span.end.0 as usize)
+        .ok_or(LowerError::BoolLiteral(span))?
+        .trim();
+    match text {
+        "true" => Ok(1),
+        "false" => Ok(0),
+        _ => Err(LowerError::BoolLiteral(span)),
+    }
+}
+
 /// Decode a `String` literal's unescaped text from its source span: trim the
 /// span's whitespace trivia, strip the `"` delimiters, and decode the
 /// conservative floor escape table (`\\` `\"` `\n` `\t` `\r` `\0`), mirroring

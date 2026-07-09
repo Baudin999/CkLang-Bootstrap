@@ -48,6 +48,10 @@ pub enum LowerError {
     /// conservative floor table. Defensive: the lexer already validated the
     /// char literal (E0005/E0006/E0007), so a failure here is a backstop.
     CharLiteral(Span),
+    /// A `Bool` literal (B4) whose source text was neither `true` nor `false`.
+    /// Defensive: the lexer already tokenized the keyword, so a failure here is
+    /// a backstop.
+    BoolLiteral(Span),
     /// A record construction / `with`-update in a lowered position whose frame
     /// layout the pass could not plan (LC3): a field value's representation is
     /// outside the [`crate::layout`] shape law. Carries the offending value's
@@ -202,6 +206,7 @@ impl std::fmt::Display for LowerError {
             Self::FloatLiteral(span) => write!(f, "unreadable Float literal at {span:?}"),
             Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),
             Self::CharLiteral(span) => write!(f, "unreadable Char literal at {span:?}"),
+            Self::BoolLiteral(span) => write!(f, "unreadable Bool literal at {span:?}"),
             Self::RecordLayout(span) => write!(
                 f,
                 "cannot plan the record frame layout at {span:?}: a field value's \

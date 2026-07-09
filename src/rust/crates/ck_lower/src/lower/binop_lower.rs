@@ -73,9 +73,10 @@ impl Lowering<'_> {
     ///   refines the tag additively.)
     /// - `+` folds iff the node's own checked type is `Int` (an *untyped* `+`
     ///   is the mock sliver's concat candidate — the arena walk's honesty).
-    /// - `==` folds iff *both operands* check integer-scalar (`Int` / `Bool`):
-    ///   a `String` `==` byte-compares, a variant `==` compares tags via the
-    ///   transitional operand-shape path.
+    /// - `==` folds iff *both operands* check word-width integer (`Int` / `I64`):
+    ///   a `Bool` (B4) / `Char` (B3) `==` folds through its own scalar tier above
+    ///   (its genuine sub-word tag), a `String` `==` byte-compares, and a variant
+    ///   `==` compares tags via the transitional operand-shape path.
     /// - `/` `%` `and` `or` (integer) never fold (no primitive) — the
     ///   transitional node is rejected by codegen exactly as before.
     fn lower_binary(
@@ -93,23 +94,19 @@ impl Lowering<'_> {
             let (a, b) = (self.lower_expr(lhs)?, self.lower_expr(rhs)?);
             return Ok(ExprKind::ScalarOp { op: sop, ty, a, b });
         }
-        // The `Char` scalar tier (B3, §3c): a `Char` is a distinct primitive with
-        // ordering but NO arithmetic — only a **comparison** folds, to a
-        // `Char`-tagged `ScalarOp` (an unsigned `icmp` over the code-point word).
-        // A char `+`/`-`/… never folds (no char arithmetic is invented). Same
-        // generic node as the int/float folds, one tag apart.
+        // The **distinct sub-word scalar** comparison tier (`Char` B3, `Bool`
+        // B4): these primitives carry equality/ordering but NO arithmetic, so
+        // ONLY a comparison folds — to a `ScalarOp` tagged with the operand's own
+        // scalar tag (an unsigned `icmp` at its genuine sub-word repr, never an
+        // `Int` word). A char/bool `+`/`-`/… never folds; logical `&&`/`||`/`!`
+        // are the bitwise slice's (B6) concern. Same generic node as the
+        // int/float folds, one tag apart.
         if let Some(sop) = scalar_binop(op)
             && sop.is_comparison()
-            && self.is_char_typed(lhs)
-            && self.is_char_typed(rhs)
+            && let Some(ty) = self.distinct_scalar_cmp_ty(lhs, rhs)
         {
             let (a, b) = (self.lower_expr(lhs)?, self.lower_expr(rhs)?);
-            return Ok(ExprKind::ScalarOp {
-                op: sop,
-                ty: ScalarTy::Char,
-                a,
-                b,
-            });
+            return Ok(ExprKind::ScalarOp { op: sop, ty, a, b });
         }
         let folded = match op {
             hir::BinOp::Sub => Some(ScalarBinOp::Sub),
@@ -155,25 +152,39 @@ impl Lowering<'_> {
         )
     }
 
-    /// Whether the checker recorded a `Char` type for `hid` (B3, §3c) — the
-    /// operand shape a char comparison (`==` / `Ord`) folds to a `Char`-tagged
-    /// `ScalarOp` over. A distinct primitive: never folded as an integer.
-    fn is_char_typed(&self, hid: HirExprId) -> bool {
-        matches!(
-            self.types.types.get(&hid),
-            Some(Ty::Primitive(Primitive::Char))
-        )
+    /// The scalar tag a **distinct sub-word scalar's** comparison folds to when
+    /// BOTH operands share it — `Char` (B3, §3c, over its 4-byte `I32` code
+    /// point) or `Bool` (B4, §2, over its 1-byte `I8` truth word). These are
+    /// distinct primitives with equality/ordering but no arithmetic, so their
+    /// comparison must fold to their OWN tag (an unsigned `icmp` at the genuine
+    /// sub-word repr), never as an `Int` word. `None` when the operands are not
+    /// both the same such scalar (the caller falls to the int/transitional path).
+    /// One place for the whole distinct-scalar comparison family.
+    fn distinct_scalar_cmp_ty(&self, lhs: HirExprId, rhs: HirExprId) -> Option<ScalarTy> {
+        match (self.prim_ty(lhs), self.prim_ty(rhs)) {
+            (Some(Primitive::Char), Some(Primitive::Char)) => Some(ScalarTy::Char),
+            (Some(Primitive::Bool), Some(Primitive::Bool)) => Some(ScalarTy::Bool),
+            _ => None,
+        }
     }
 
-    /// Whether the checker recorded a one-word integer-scalar type (`Int` /
-    /// `Bool`) for `hid` — the operand shapes an `==` / `+` folds to a plain
-    /// integer op over.
+    /// The [`Primitive`] the checker recorded for `hid`, or `None` for a
+    /// non-primitive / untyped node.
+    fn prim_ty(&self, hid: HirExprId) -> Option<Primitive> {
+        match self.types.types.get(&hid) {
+            Some(Ty::Primitive(p)) => Some(*p),
+            _ => None,
+        }
+    }
+
+    /// Whether the checker recorded a word-width integer-scalar type (`Int` /
+    /// `I64`) for `hid` — the operand shapes an `==` folds to a plain `Int`-
+    /// tagged op over. A `Bool` (B4) / `Char` (B3) is a distinct scalar with its
+    /// own tag; its comparison folds through its own tier above, not here.
     fn is_scalar_typed(&self, hid: HirExprId) -> bool {
         matches!(
             self.types.types.get(&hid),
-            Some(Ty::Primitive(
-                Primitive::Int | Primitive::I64 | Primitive::Bool
-            ))
+            Some(Ty::Primitive(Primitive::Int | Primitive::I64))
         )
     }
 

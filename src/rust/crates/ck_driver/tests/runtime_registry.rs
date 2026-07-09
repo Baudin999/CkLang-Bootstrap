@@ -285,6 +285,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // `u32→Char` round-trip via the value turbofish, and a Char crossing a `fn`
     // boundary (param + return, one 4-byte word); each proven, exit 42.
     "char_scalar",
+    // `bool_scalar_run::fn_main_runs_bool_as_a_real_scalar_end_to_end` — the B4
+    // gate: `Bool` is a first-class scalar VALUE TYPE. A `true`/`false` LITERAL
+    // lowers (was `ExprKind::Unsupported`) as a new `ScalarTy::Bool` tag over the
+    // 1-byte `I8` truth word (no per-type arm, no floor leaf), `==`/`!=` fold to
+    // a `Bool`-tagged unsigned `icmp`, and a Bool crosses a `fn` boundary (param
+    // + return, one `I8` word). Logical `&&`/`||`/`!` deferred to B6. Each
+    // proven, exit 42.
+    "bool_scalar",
     // `float_narrow_run::fn_main_computes_narrow_float_ops_to_a_pinned_value` —
     // the A4b gate: `f8`/`f16` are distinct manifest types over a LOWERED `f32`
     // repr (`ValueRepr::Scalar(F8/F16)` → Cranelift `F32`); their literals,
