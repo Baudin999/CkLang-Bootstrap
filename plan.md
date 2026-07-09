@@ -56,7 +56,7 @@ upcoming one described inline. Later slices depend on earlier ones.
 1. **values_02** → [plan_values_02.md](plan_values_02.md)
    The value-type law: a literal self-types; one coercion with two surfaces
    (`let x: T = e` and `e::<T>`); the strict `fn` boundary (strict in, strict
-   out — no implicit reshape); bounded PODs and the `16^k` (`2^k`?) bucket; and
+   out — no implicit reshape); bounded PODs and the `2^k` bucket; and
    the boundary crossing — **no pointers**, every value is a `(position, length)`
    offset into the actor's fenced region, so a send is **one copy-and-rebase
    rule** with no codec-vs-copy split.

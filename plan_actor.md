@@ -60,7 +60,7 @@ actor_region = header
              + Σ sizeof(state field)                 // bounded: String<N>, List<T,N>, PODs
              + mailbox.capacity × slot_width          // install-time constants
              + timer_table.capacity × stride          // constant
-             + max over handlers H of transient(H)    // the per-dispatch reset makes it MAX, not sum
+             + Σ over receivers R of concurrency(R) × transient(R)   // the frames that can coexist
 ```
 
 Every term is bounded **because the value types and loops are bounded** —
@@ -77,6 +77,17 @@ end-of-dispatch contribute `sum × N`. The arena/layout pass must distinguish th
 two. Bounded loops guarantee the bound is *finite*; the work is making it *tight*.
 This is the open analysis to design — the rest of the calculation is arithmetic
 over already-bounded terms.
+
+**Concurrency is declared, so both the region and the stack are computable**
+(owner, 2026-07-09). The only concurrency is actor-to-actor via receivers; each
+receiver declares a **max number of concurrent calls**, `concurrency(R)`. That one
+number bounds two things at once: the **ring-fence** — at most `concurrency(R)`
+transient frames of `R` coexist, so `R` contributes `concurrency(R) × transient(R)`,
+reclaimed as each call returns — and the **stack depth**, `concurrency(R) ×` the
+call depth of `R`, itself finite because intra-actor calls are direct/inlinable
+(no function pointers) and every loop and recursion is bounded. A receiver with no
+declared concurrency is serial (`concurrency = 1`) and its term collapses to
+`transient(R)`.
 
 **The payoff is on-brand.** An actor's total memory becomes **knowable from
 source**: the compiler emits "this actor reserves *X* bytes" to the meta stream
@@ -148,15 +159,19 @@ non-syscall floor leaf, and it stays.
 ## 5. The `= intrinsic`s in `Supervisor.ck` are feature-gaps, not design — they retire, they don't earn a channel.
 
 Four `Supervisor.ck` operations are `= intrinsic` today
-(`supervisor_facts.rs:4-11`): `dispatch` (call a behavior through a function
-pointer), `adopt`/`evict` (write the current-arena cell), `raise_word` (read the
+(`supervisor_facts.rs:4-11`): `dispatch` (route a message to a handler),
+`adopt`/`evict` (write the current-arena cell), `raise_word` (read the
 raise cell). None is a permanent floor primitive; each is a placeholder for a
 language feature not yet lifted:
 
-- **`dispatch` → LC8 fn-typed values.** The doc says it plainly: "LC8's fn-typed
-  values do not exist yet — the handle rides an opaque `Int` param." When LC8
-  lands, `dispatch(behavior)` is an ordinary `CallIndirect` through a real fn
-  value, and the special form is deleted — not re-homed.
+- **`dispatch` → a static tag → handler match, no function pointer.** CkLang has
+  **no function pointers and no fn-typed values** (owner, 2026-07-09): the only
+  concurrency is actor-to-actor via receivers, and intra-actor calls are ordinary
+  (aggressively inlinable) direct calls. An actor's receive set is *statically
+  known*, so `dispatch` lowers to a **tag → direct-call match** (a switch to the
+  handler for the message tag), never a `CallIndirect` through a pointer. This
+  **removes the LC8 dependency entirely** — the special form is deleted once the
+  match is lowered, not gated on fn-typed values.
 - **`adopt`/`evict`/`raise_word` → the mutable cell is `state`.** A written
   arena/raise cell is a mutable persistent word — which the language already names
   exactly one way: an actor's `state`. The end state folds these into ordinary
@@ -165,8 +180,9 @@ language feature not yet lifted:
 
 Until those features land the intrinsics stay — but as **ordinary intrinsic
 leaves in the one registry** (`ck_resolve/intrinsics.rs`), *not* as a bespoke
-driver fact-table (§6). Their removal is the LC8-gated tail of this plan, tracked,
-never worked around by growing surface.
+driver fact-table (§6). Their removal (§6/Step 6) is the tail of this plan —
+`dispatch` by the static tag → direct-call match, the cells by `state` — tracked,
+never worked around by growing surface. **No LC8 gate.**
 
 ## 6. Where the code must change to obey this file
 
@@ -291,14 +307,14 @@ Delete all three `*_facts` modules. This is where "the compiler stopped knowing
 about actors" becomes literally true — after it, the only actor-specific Rust is
 the resolver's name recognition (Step 4) and the one sanctioned intrinsic.
 
-## Step 6 — retire the `Supervisor` intrinsics (LC8-gated, deferred)
+## Step 6 — retire the `Supervisor` intrinsics
 
-Tracked, not worked around. When **LC8 fn-typed values** land, `dispatch` becomes
-an ordinary `CallIndirect` through a fn value — delete the intrinsic. When the
-`state` law covers the supervisor's arena/raise cell, `adopt`/`evict`/`raise_word`
-become ordinary `state` reads/writes — delete those. End state: zero `= intrinsic`
-in `Supervisor.ck`; the floor is `Sys::*` + `Memory::*` + the one `cycle` grain,
-and nothing else.
+Tracked, not worked around. **No LC8 gate:** `dispatch` retires by lowering the
+static tag → handler match to **direct calls** (§5) — there are no fn pointers to
+wait on. When the `state` law covers the supervisor's arena/raise cell,
+`adopt`/`evict`/`raise_word` become ordinary `state` reads/writes — delete those.
+End state: zero `= intrinsic` in `Supervisor.ck`; the floor is `Sys::*` +
+`Memory::*` + the one `cycle` grain, and nothing else.
 
 ## Ordering & test policy
 
@@ -306,8 +322,8 @@ Step **0** lands first, alone. Step **1** (owner fork) gates Step **2**; Step
 **3** depends on Step **2**; Step **4** depends on Step **2**'s node shape. Steps
 **2-4** are the de-keywording spine and can land in sequence over three commits.
 Step **5** depends on nothing in 2-4 (it is a lowering-side re-home) but is
-sequenced after so the surface is settled first. Step **6** is strictly last and
-gated on LC8.
+sequenced after so the surface is settled first. Step **6** is strictly last (the
+tag → direct-call lowering + the `state` fold; **no LC8 gate**).
 
 As tests break: a test asserting the **old model** — a `SpawnSlot`/`ReceiveSlot`
 node kind, `spawn` as a keyword token, a `SpawnExpr`, a `*_facts` name-probe — is

@@ -108,17 +108,18 @@ narrowed argument carries a turbofish (`foo(x::<u8>)`) — the deliberate price 
 a call coerce its arguments is exactly the pin channel this plan deletes (the struck
 third coercion row). Do not reintroduce it.
 
-## 2. An unannotated bound defaults to the `16^k` bucket.
+## 2. An unannotated bound defaults to the `2^k` bucket.
 
 An unannotated collection literal takes the bound
-`bucket(measure) = smallest of {16, 256, 4096, …} ≥ measure` — the powers of 16
-with `k ≥ 1`, so the floor is **16** (`bucket(0..=16) = 16`, never `1`; a
-1-element literal must not become the pathological `List<Int, 1>`). The **measure**
-is the exact extent: list element count, or `String` UTF-8 byte length.
+`bucket(measure) = smallest power of two ≥ measure`, with a floor of **2**
+(`bucket(0..=2) = 2`, never `1`; a 1-element literal does not become the degenerate
+`List<Int, 1>`). The **measure** is the exact extent: list element count, or
+`String` UTF-8 byte length.
 
-This is an **alignment / execution optimization** — power-of-16 sizes are what
-the compiler and layout are tuned for; a `List<Int, 3>` is a pathological size to
-codegen. It is **not** semantic headroom.
+This is an **alignment / execution optimization** — power-of-two sizes are the
+natural layout/alignment target and cap wasted capacity at **under 2×** (the `2^k`
+ladder, not `16^k`, which wasted up to 16×). A `List<Int, 3>` is a pathological
+size to codegen; `bucket(3) = 4`. It is **not** semantic headroom.
 
 An **annotated** bound is taken verbatim, gated by the exact measure:
 `let xs: List<Int, 12> = [1,2,3]` coerces because `3 ≤ 12`, and `xs` is
@@ -130,7 +131,7 @@ Same self-typing rule (§1.1), two shapes:
 
 - A **tuple** `(| a, b, c |)` self-types **positionally**: each component
   self-types on its own, and the components may differ.
-  `(| 1, "hello", true |)` is `Tuple<Int, String<16>, Bool>`.
+  `(| 1, "hello", true |)` is `Tuple<Int, String<8>, Bool>`.
 - A **list** is **homogeneous**: every element must have the *same* type, or the
   literal is a type error. `[1, "hello", true]` is rejected.
 - A tuple type is an ordinary element type, so a list of like-shaped tuples is
@@ -147,16 +148,16 @@ Same self-typing rule (§1.1), two shapes:
 1                               // Int
 'a'                             // Char
 #121212                         // Color
-[1, 2, 3]                       // List<Int, 16>   (measure 3 → bucket 16)
-"hello"                         // String<16>      (5 bytes → bucket 16)
-(| 1, "hello", true |)          // Tuple<Int, String<16>, Bool>   (positional, heterogeneous)
+[1, 2, 3]                       // List<Int, 4>    (measure 3 → bucket 4)
+"hello"                         // String<8>       (5 bytes → bucket 8)
+(| 1, "hello", true |)          // Tuple<Int, String<8>, Bool>    (positional, heterogeneous)
 
 let t = (| 1, "hello", true |)
-t is Tuple<Int, String<16>, Bool>          // true
+t is Tuple<Int, String<8>, Bool>           // true
 
 [1, "hello", true]              // TYPE ERROR: list elements must be uniform
 let xs2 = [ (| 1, "hello", true |), (| 1, "hello", true |) ]
-xs2 is List<Tuple<Int, String<16>, Bool>, 16>   // true (uniform element; bound bucket(2)=16)
+xs2 is List<Tuple<Int, String<8>, Bool>, 2>     // true (uniform element; bound bucket(2)=2)
 
 let x: u8   = 1                 // x : u8,   holds 0x01   (Int 1 coerced into a u8 slot)
 let x: u8   = 258               // x : u8,   holds 2      (258 & 0xFF; no error)
@@ -165,7 +166,7 @@ let y       = n::<u8>           // identical coercion, inline surface
 let i: bit  = 5                 // i : bit,  holds 1      (5 & 1; no E0740)
 let w: Int  = someU8            // widen: uextend into the Int slot
 
-let xs       = [1, 2, 3]        // List<Int, 16>          (unannotated → bucket)
+let xs       = [1, 2, 3]        // List<Int, 4>           (unannotated → bucket)
 let xs: List<Int, 12> = [1,2,3] // List<Int, 12>          (3 ≤ 12, verbatim bound)
 let s: String<24> = "hello"     // String<24>             (5 ≤ 24)
 let bad: String<16> = [1,2,3]   // TYPE ERROR: List is not String — no coercion exists
@@ -366,7 +367,7 @@ case — every item below is closed by making the code match §1–§2, generica
   coerces the value into the slot (§1.3).
 - **`ck_types::check_bit_literal_domain` + `E0740`** reject out-of-domain `bit`.
   Delete both. `bit` truncates (§1.6).
-- **`[1,2,3]` synthesizes `List<Int, 3>`** (exact count). It must be the `16^k`
+- **`[1,2,3]` synthesizes `List<Int, 3>`** (exact count). It must be the `2^k`
   bucket (§2).
 - **`String` has no size parameter.** Add `String<N>` so the bucket law and the
   fit-coercion apply to text exactly as to lists (§2).
@@ -531,16 +532,16 @@ Pure deletion, no replacement (§1.6):
   `ck_driver/tests/runtime_registry.rs:313`, `primitive.rs:47`/`:184`). No golden
   test asserts E0740 (none exists), so nothing else to remove.
 
-## Step 4 — unannotated bound = the `16^k` bucket (§2)
+## Step 4 — unannotated bound = the `2^k` bucket (§2)
 
 - `ck_types/src/value_turbofish.rs:106`: the `None => elem_tys.len() as u64` arm
   becomes `None => bucket(elem_tys.len() as u64)`. A turbofish/annotated bound is
   still taken verbatim and gated by the *exact* measure (the `Some(bound)` arm at
   `:100` is unchanged — fit uses the real count, never the bucket).
-- Add `bucket(measure) = smallest of {16, 256, 4096, …} ≥ measure` (powers of 16
-  with `k ≥ 1`, so `bucket(0..=16) = 16` — never `1`; a 1-element literal must not
-  become the pathological `List<Int, 1>`) as one small function (no such logic
-  exists anywhere today). `Ty::Value`/`ConstValue::Int` already carry an arbitrary
+- Add `bucket(measure) = smallest power of two ≥ measure` (floor `2`, so
+  `bucket(0..=2) = 2` — never `1`; a 1-element literal does not become the
+  degenerate `List<Int, 1>`) as one small function (no such logic exists anywhere
+  today). `Ty::Value`/`ConstValue::Int` already carry an arbitrary
   `u64`, so nothing downstream changes.
 
 ## Step 5 — `String<N>` (the larger change, sequenced last)

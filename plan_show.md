@@ -59,8 +59,12 @@ to the owner.
 - **[plan_values_02.md](plan_values_02.md) — String as a value type.** `Show::show`
   returns a `String`; itoa must build one from a written buffer. Reuses the
   existing runtime String-assembly (concat path); formalized as String-value
-  construction there. The **`f*` family** (declared type-level precision) is the prerequisite
-  for `f32`/`f64` `show`.
+  construction there.
+- **Float precision is an operation argument, not a value-type parameter**
+  (owner, 2026-07-09). There is **no `f64<precision: N>` type** — a float carries no
+  precision. Precision is supplied to the *show/format operation* as a
+  compile-time constant, so `f32`/`f64` `show` is bounded by that const, never by a
+  type-level slot.
 - **Trait-impl dispatch.**
   `Show::show(x)` is trait resolution; the same declared-trait dispatch replacing
   the operator hardcodes carries `Show`.
@@ -101,19 +105,19 @@ byte-exact stdout, freestanding, `nm -u` empty. **No `= intrinsic`.**
 green.
 
 ```
-═══ S4 — f32/f64::show at the type's declared precision (needs the declared f-precision) ═══
+═══ S4 — f32/f64::show to a caller-specified precision (an operation argument) ═══
 ```
-`impl Show<f64>` / `impl Show<f32>` — dtoa to the float's **declared type-level
-precision** (`f64<precision: N>`, a
-compile-time constant): the integer part via S2's itoa, then exactly `N`
-fractional digits, correctly rounded at the `N`th place, in a `while<N>` whose
-bound *is* the pinned precision. **No shortest-round-trip search** — manifest
-precision dissolves it: the digit count is *declared*, never guessed, so this is a
-**bounded, well-specified** problem, not the open-ended dtoa epic. The one honest
-subtlety, named: correct (half-even) rounding at the last place. *Done when:* a
-`f64<precision: 2>` shows `3.14159` as `"3.14"` and a `f64<precision: 4>` as
-`"3.1416"` (rounding proven, an exact-value chain), byte-exact, freestanding;
-**`floor_isa.rs` unchanged.**
+`impl Show<f64>` / `impl Show<f32>` — dtoa to a **precision supplied to the show
+operation** (a compile-time constant argument, *not* a type-level slot — a float
+carries no precision): the integer part via S2's itoa, then exactly `N` fractional
+digits, correctly rounded at the `N`th place, in a `while<N>` whose bound *is* that
+precision const. **No shortest-round-trip search** — the caller-supplied precision
+dissolves it: the digit count is *given*, never guessed, so this is a **bounded,
+well-specified** problem, not the open-ended dtoa epic. The one honest subtlety,
+named: correct (half-even) rounding at the last place. *Done when:* showing
+`3.14159` to precision `2` gives `"3.14"` and to precision `4` gives `"3.1416"`
+(rounding proven, an exact-value chain), byte-exact, freestanding; **`floor_isa.rs`
+unchanged.**
 
 ```
 ═══ S5 — wire into Log + the meta stream ═══
@@ -138,7 +142,7 @@ now-real value string legitimately adds bytes (called out, not a re-bless).
 ## 5. Gate / done-when
 
 `Show::show` exists for `Int`, `f32`, `f64`, `Bool`, `String`, `Char`, each with a
-byte-exact proof (floats to their **declared type-level precision**, rounding
+byte-exact proof (floats to a **caller-specified precision**, rounding
 proven); `/` and `%` lower (with the divide-by-zero raise twin); an app **logs a
 computed number** through `Log`/`StdoutLog` to byte-exact stdout, freestanding,
 `nm -u` empty, **`floor_isa.rs` unchanged (no new intrinsic)**. Each slice lands
@@ -152,5 +156,5 @@ usage) · `ck_resolve/src/lower/operators.rs:84-85` (`Div`/`Mod` in HIR) ·
 `ck_lower/src/lower.rs:358-368` (`/`,`%` not folded) + `:286` (String `+`) ·
 `ck_codegen/src/binding.rs:138-140` (only add/sub/mul) ·
 `tests/corpus/stdlib/StdoutLog.ck` + `Bytes.ck` (String assembly blocks) ·
-[plan_values_02.md](plan_values_02.md) (String value + `f*` family) ·
+[plan_values_02.md](plan_values_02.md) (String value) ·
 declared-trait dispatch.
