@@ -116,12 +116,20 @@ pub enum ScalarTy {
     F32,
     /// `f64` — one 8-byte double (A3's primary float width).
     F64,
+    /// `Char` — a Unicode scalar value (a code point in the `u32` range), one
+    /// 4-byte word over the `I32` machine repr (B3, `plan_values.md` §3c). A
+    /// **distinct primitive** (owner 2026-07-09): `'a' : Char` is not `97 : u32`
+    /// — Char shares u32's repr but is its own type, offers `==`/`Ord` (unsigned
+    /// over the code point) and no arithmetic, and converts to/from `u32`/`Int`
+    /// only by the explicit value turbofish.
+    Char,
 }
 
 impl ScalarTy {
     /// The scalar type a [`Primitive`] names, or `None` for a primitive outside
-    /// the current tag set (`Bool` / `Char` — not yet a `ScalarOp` operand
-    /// tag). The one map from the manifest type family to the scalar tag.
+    /// the tag set (`Bool` — not yet a `ScalarOp` operand tag). The one map from
+    /// the manifest type family to the scalar tag; `Char` (B3) rides it as its
+    /// own tag over the `I32` repr.
     #[must_use]
     pub const fn from_primitive(p: Primitive) -> Option<Self> {
         Some(match p {
@@ -138,7 +146,9 @@ impl ScalarTy {
             Primitive::F16 => Self::F16,
             Primitive::F32 => Self::F32,
             Primitive::F64 => Self::F64,
-            _ => return None,
+            Primitive::Char => Self::Char,
+            // `Bool` is a scalar word but not a `ScalarOp` operand tag yet.
+            Primitive::Bool => return None,
         })
     }
 
@@ -150,7 +160,9 @@ impl ScalarTy {
     pub const fn clif(self) -> ClifRepr {
         match self {
             Self::Int | Self::I64 | Self::U64 => ClifRepr::I64,
-            Self::I32 | Self::U32 => ClifRepr::I32,
+            // A `Char` code point is an unsigned 32-bit value — the `I32` repr it
+            // shares with `i32`/`u32` (a distinct type, converting by identity).
+            Self::I32 | Self::U32 | Self::Char => ClifRepr::I32,
             Self::I16 | Self::U16 => ClifRepr::I16,
             Self::I8 | Self::U8 => ClifRepr::I8,
             Self::F8 | Self::F16 | Self::F32 => ClifRepr::F32,
@@ -176,7 +188,8 @@ impl ScalarTy {
     /// Whether an **integer** tag is signed — selects the signed vs unsigned
     /// Cranelift compare (`slt` vs `ult`) and widen (`sextend` vs `uextend`).
     /// Only meaningful (and only consulted) for the integer class; the float
-    /// tags report `false` (their comparison is `fcmp`, never `icmp`).
+    /// tags report `false` (their comparison is `fcmp`, never `icmp`), and
+    /// `Char` reports `false` (a code point is unsigned — its `Ord` is `ult`).
     #[must_use]
     pub const fn is_signed(self) -> bool {
         matches!(
@@ -383,15 +396,14 @@ const fn scalar_repr(ty: ScalarTy) -> ValueRepr {
 }
 
 /// The representation a **checked type** pins, where the value shape alone
-/// could not decide: an integer (`Int` one word, a narrow width its genuine
-/// sub-word scalar) or a float via [`scalar_repr`], `String` the pair, a lowered
-/// bare-variant union its tag word. Any other type (a record nominal, `Bool` /
-/// `Char`, `Unknown`, …) decides nothing.
+/// could not decide: any scalar primitive — an integer (`Int` one word, a narrow
+/// width its genuine sub-word scalar), a float, or a `Char` (its 4-byte `I32`
+/// code-point word, B3) — via [`scalar_repr`], `String` the pair, a lowered
+/// bare-variant union its tag word. Any other type (a record nominal, `Bool`,
+/// `Unknown`, …) decides nothing (`ScalarTy::from_primitive` returns `None`).
 fn ty_repr(ty: Option<&Ty>) -> Option<ValueRepr> {
     match ty? {
-        Ty::Primitive(p) if p.is_integer() || p.is_float() => {
-            ScalarTy::from_primitive(*p).map(scalar_repr)
-        }
+        Ty::Primitive(p) => ScalarTy::from_primitive(*p).map(scalar_repr),
         Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
         Ty::Union(_) => Some(ValueRepr::Variant),
         _ => None,

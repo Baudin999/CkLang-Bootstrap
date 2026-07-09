@@ -31,6 +31,41 @@ pub(super) fn read_float(src: &str, span: Span) -> Result<u64, LowerError> {
         .ok_or(LowerError::FloatLiteral(span))
 }
 
+/// Decode a `Char` literal (B3) to its Unicode scalar value (code point) as an
+/// `i64` — the width-carrying [`crate::floor_ir::ConstVal::Int`] the pass tags
+/// `ScalarTy::Char` folds to. Strips the `'` delimiters and decodes the same
+/// conservative floor escape table as [`read_str`] (plus `\'`), mirroring the
+/// lexer's `consume_one_logical_char` one-for-one. The lexer already validated
+/// the literal is exactly one logical char, so anything else here is defensive.
+pub(super) fn read_char(src: &str, span: Span) -> Result<i64, LowerError> {
+    let text = src
+        .get(span.start.0 as usize..span.end.0 as usize)
+        .ok_or(LowerError::CharLiteral(span))?
+        .trim();
+    let inner = text
+        .strip_prefix('\'')
+        .and_then(|t| t.strip_suffix('\''))
+        .ok_or(LowerError::CharLiteral(span))?;
+    let mut chars = inner.chars();
+    let decoded = match chars.next().ok_or(LowerError::CharLiteral(span))? {
+        '\\' => match chars.next() {
+            Some('\\') => '\\',
+            Some('n') => '\n',
+            Some('t') => '\t',
+            Some('r') => '\r',
+            Some('0') => '\0',
+            Some('\'') => '\'',
+            _ => return Err(LowerError::CharLiteral(span)),
+        },
+        c => c,
+    };
+    // Exactly one logical char — a trailing byte means a malformed span.
+    if chars.next().is_some() {
+        return Err(LowerError::CharLiteral(span));
+    }
+    Ok(i64::from(u32::from(decoded)))
+}
+
 /// Decode a `String` literal's unescaped text from its source span: trim the
 /// span's whitespace trivia, strip the `"` delimiters, and decode the
 /// conservative floor escape table (`\\` `\"` `\n` `\t` `\r` `\0`), mirroring

@@ -277,6 +277,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // truncates to 255, the same `0xFF` byte widens distinctly as `u8` (255) and
     // `i8` (-1), a same-width `::<Int>` folds to identity; exit 42, freestanding.
     "int_convert",
+    // `char_scalar_run::fn_main_runs_char_as_a_real_scalar_end_to_end` — the B3
+    // gate: `Char` is the THIRD scalar family (a new `ScalarTy::Char` tag over the
+    // `I32` repr, no per-type arm, no floor leaf), a DISTINCT primitive (owner
+    // 2026-07-09), not sugar for `u32`. Char literals, `==` and `Ord` (`<`,
+    // unsigned over the code point), an explicit `Char→u32` (repr identity) + a
+    // `u32→Char` round-trip via the value turbofish, and a Char crossing a `fn`
+    // boundary (param + return, one 4-byte word); each proven, exit 42.
+    "char_scalar",
     // `float_narrow_run::fn_main_computes_narrow_float_ops_to_a_pinned_value` —
     // the A4b gate: `f8`/`f16` are distinct manifest types over a LOWERED `f32`
     // repr (`ValueRepr::Scalar(F8/F16)` → Cranelift `F32`); their literals,

@@ -9,15 +9,18 @@ fixed frame layout, and able to (a) **cross a `fn` boundary** as a param / retur
 message payload. Zero new keywords, zero new floor intrinsics — the ISA leaf
 count does **not** grow.
 
-## 0. Current state & limitations (2026-07-08) — READ FIRST
+## 0. Current state & limitations (2026-07-09) — READ FIRST
 
-**The scalar value families — the `f*` floats and the whole integer family —
-are real end-to-end within a program, and each crosses a `fn` boundary as its
-genuine machine width. B2b closed the narrow-int type-accuracy tail: literals,
-memory, and frame repr now all carry a narrow int at its real `I8`/`I16` width,
-and the `primes_actor` `U8→Int` fold is gone. The actor boundary remains blocked
-for every type (send lowering, MA3c-3).** Phase A (floats) and Phase B so far
-(the generic scalar tier + integers) landed as (newest last):
+**The scalar value families — the `f*` floats, the whole integer family, and
+`Char` — are real end-to-end within a program, and each crosses a `fn` boundary
+as its genuine machine width. B2b closed the narrow-int type-accuracy tail:
+literals, memory, and frame repr now all carry a narrow int at its real
+`I8`/`I16` width, and the `primes_actor` `U8→Int` fold is gone. B3 added `Char`
+as the third scalar family — a DISTINCT primitive (not sugar for `u32`), with
+`==`/`Ord` and explicit `Char↔u32`/`Int` conversion, crossing a `fn` boundary as
+one 4-byte word. The actor boundary remains blocked for every type (send
+lowering, MA3c-3).** Phase A (floats) and Phase B so far (the generic scalar tier
++ integers + Char) landed as (newest last):
 
 | Slice | What it did | Commit |
 |---|---|---|
@@ -30,7 +33,8 @@ for every type (send lowering, MA3c-3).** Phase A (floats) and Phase B so far
 | B0 | **genericized the scalar tier** — A3/A4's per-family `FloatOp`/`FloatConvert` split collapsed into one `ScalarOp` + one `ScalarConvert` over a single `ScalarTy` tag; codegen is a mechanical translator (backend shrank) | `aa84543` |
 | B1 | **completed the integer family + in-program width conversion** — `i8`/`i16`/`u32`/`u64` added, and the value turbofish now narrows/widens an integer local (`a::<u8>`, `b::<Int>`) via `ireduce`/`sextend`/`uextend`; the B0 payoff realized — **only new `ScalarTy` tags + the int arm of `apply_scalar_convert`, zero new node kinds and zero new codegen fns** | `de49fb6` |
 | B2 | a **narrow int crosses a `fn` boundary as its REAL Cranelift width** (`u8`/`i8` → `I8`, `u16` → `I16`), param + return, byte-exact — via a **width-carrying integer const** (`ConstVal::Int { bits, ty }`, mirroring the float const; codegen `iconst`s at `ScalarTy::clif`) + the **one generic scalar ABI** (`abi_types` maps every scalar primitive int AND float through `ScalarTy::clif`, no Int-vs-float split). **The i64-flatten cheat is rejected.** Zero new node kinds, zero new codegen fns, ISA still 23 | `467db9f` |
-| B2b | **finished narrow-int type-accuracy** — (a) `accepts_int_literal` widened to the whole integer family (`= is_integer()`), so `21::<u8>`/`20::<i8>` check as their genuine narrow primitive → a genuine `I8` const; (b) `ValueRepr::Float(ScalarTy)` → **`ValueRepr::Scalar(ScalarTy)`**, one generic sub-word-scalar frame word carrying int OR float (a `scalar_repr` law routes narrow-int const/convert/type through it; `ValueRepr::Byte` stays the copy/mem granularity); (c) `Memory::load/store::<uN>` **shed `uload8`/`istore8`** for a type-accurate `load(mem_scalar_type)` / plain `store` — a `u8` moves as a genuine `I8`, not an i64 stand-in; (d) the **`primes_actor` `U8→Int` fold is retired** — each flag byte crosses to its guard `fn` as a raw `u8` (B2's narrow-fn-crossing). Zero new node kinds, zero new codegen fns (net −1: `is_byte_width` deleted), ISA still 23, no cap raised | *(this slice)* |
+| B2b | **finished narrow-int type-accuracy** — (a) `accepts_int_literal` widened to the whole integer family (`= is_integer()`), so `21::<u8>`/`20::<i8>` check as their genuine narrow primitive → a genuine `I8` const; (b) `ValueRepr::Float(ScalarTy)` → **`ValueRepr::Scalar(ScalarTy)`**, one generic sub-word-scalar frame word carrying int OR float (a `scalar_repr` law routes narrow-int const/convert/type through it; `ValueRepr::Byte` stays the copy/mem granularity); (c) `Memory::load/store::<uN>` **shed `uload8`/`istore8`** for a type-accurate `load(mem_scalar_type)` / plain `store` — a `u8` moves as a genuine `I8`, not an i64 stand-in; (d) the **`primes_actor` `U8→Int` fold is retired** — each flag byte crosses to its guard `fn` as a raw `u8` (B2's narrow-fn-crossing). Zero new node kinds, zero new codegen fns (net −1: `is_byte_width` deleted), ISA still 23, no cap raised | `de49fb6` |
+| B3 | **`Char` — the THIRD scalar family, real end-to-end.** A DISTINCT primitive (owner 2026-07-09), NOT sugar for `u32`: one new `ScalarTy::Char` tag over the `I32` repr (unsigned, a 4-byte code-point word) + the `from_primitive`/`clif`/`ty_repr` maps extended to it. `'x'` lowers via the ONE generic scalar-word path (the `lower.rs` `Unsupported` char arm retired) — a code point carried as `ConstVal::Int { bits, ty: Char }` (no new ConstVal variant); `==`/`Ord` (`<`) fold to a `Char`-tagged `ScalarOp` (unsigned `icmp`, NO char arithmetic invented); EXPLICIT `Char↔u32` (repr-identity) / `Char↔Int` (`uextend`/`ireduce`) via the value turbofish riding the existing generic `ScalarConvert` (the turbofish's convertible class widened to "integral" = integer widths + `Char`); crosses a `fn` boundary (param + return) as one 4-byte word via the one generic scalar ABI. **Zero new node kinds, zero new codegen fns** (a new `ScalarTy` tag + a `LowerError::CharLiteral` reader-error variant + a `read_char` reader); ISA still 23, no cap raised (`Display::fmt` decomposed to hold R4). `accepts_int_literal` left `= is_integer()` (a char literal is `'x'`, never an int literal). *Gate:* `tests/corpus/char_scalar` (`ck_driver/tests/char_scalar_run.rs`) — literals, `==`, `Ord`, `Char→u32` identity, `u32→Char` round-trip, and a `fn`-boundary crossing (both `id(c: Char) -> Char` and `pick() -> Char`), exit 42; mutations discriminate (`za 'A'→'Z'` → exit 1, `e 65→66` → exit 3) | *(this slice)* |
 
 A3/A4 grew a **per-family split** (a separate `FloatOp` node + `FloatConvert`
 node + bespoke `emit_float_*` / `apply_float_*` codegen fns, mirroring
@@ -136,9 +140,10 @@ is recorded, not worked around — no faked actor path.
 (2026-07-08): the single-word **scalar families land before** the multi-word
 record ABI (Phase B), which moves to Phase C. The canonical ordering + slice
 "done-when"s are in **§10** (Phase B: B0✅ · B1✅ · B2✅ · B2b✅ (memory
-type-accuracy + first-class narrow literals + primes fold, all landed) · B3
-`Char` · B4 `Bool` · B5 bits · B6 bitwise; Phase C: the multi-word POD ABI,
-`String` F2, composites/unions). **The immediate next slice is B3 (`Char`).** Every value
+type-accuracy + first-class narrow literals + primes fold, all landed) · B3✅
+(`Char` — the third scalar family, distinct primitive, landed) · B4 `Bool` · B5
+bits · B6 bitwise; Phase C: the multi-word POD ABI, `String` F2,
+composites/unions). **The immediate next slice is B4 (`Bool`).** Every value
 type still follows the **identical six-rung ladder (§10)**, deferring **rung 6**
 (actor) until send lowering exists.
 
@@ -192,7 +197,7 @@ Claude synthesis pending owner ratification):
 | `Bool` | primitive, one word | **already crosses** (an i64-shaped word, `value.rs:122`); the trivial done case — it just needs to be *named* a value type |
 | `f8` / `f16` / `f32` / `f64` | scalar primitive, one word each | the **`f*` family** — lexes (`FloatLit`) + types only as `F64` but **does NOT cross yet**: lowering is `Unsupported`, `ValueRepr` has no float kind, and `f8`/`f16`/`f32` aren't in `Primitive`. **§3a owns making them real** |
 | `i8`/`i16`/`i32`/`i64`, `u8`/`u16`/`u32`/`u64` | scalar primitive, one word each | the **integer family** — the sibling scalar family to `f*`. **B1 LANDED:** the whole family is in `Primitive`/`ScalarTy`, and an in-program local narrows/widens via the value turbofish (`ireduce`/`sextend`/`uextend`, riding the generic `ScalarConvert`). **B2 LANDED:** a narrow int now **crosses a `fn` boundary as its REAL Cranelift width** (`u8`/`i8` → `I8`, `u16` → `I16`), param + return — a width-carrying int const (`ConstVal::Int { bits, ty }`) + the one generic scalar ABI (`abi_types` routes int AND float through `ScalarTy::clif`, no i64 flatten). **B2b LANDED:** first-class narrow literals (`accepts_int_literal = is_integer()`), the sub-word **FRAME** repr (`ValueRepr::Float` → generic `ValueRepr::Scalar`, int + float alike), **type-accurate `Memory::load/store` widths** (`uload8`/`istore8` retired), and the `primes_actor` `U8`→`Int` fold retired |
-| `Char` | scalar primitive, one word (Unicode scalar ≤ U+10FFFF) | lexes (`CharLit`) + types (`Primitive::Char`) but **does NOT lower** (`ExprKind::Unsupported`, `lower.rs:331`). The third scalar family beside `f*`/integers (§3c). Open: primitive vs sugar-for-`u32` |
+| `Char` | scalar primitive, one word (Unicode scalar ≤ U+10FFFF) | **B3 LANDED:** the third scalar family beside `f*`/integers (§3c) — a **distinct primitive** (owner 2026-07-09, NOT sugar for `u32`). `'x'` lowers via the one generic scalar-word path (`ScalarTy::Char` over `I32`, unsigned); `==`/`Ord` fold to a `Char`-tagged `ScalarOp` (no arithmetic); explicit `Char↔u32`/`Int` via the value turbofish; crosses a `fn` boundary as one 4-byte word |
 | `String` | `record { ptr, len }` — bounded, immutable, UTF-8, 2-word POD | **already crosses** as `(ptr,len)` but via a *blessed* `ValueRepr::Str` repr; the **archetype 2-word POD** (§3d, A6). F2 retires `Bytes::of_str/str_len` to field access — no String-special repr, no constructor intrinsic (CLAUDE.md lock). Structurally non-empty; `EmptyString` = `""`. Serialize is the String-backed **codec** (§5), not free memcpy |
 | `Color` | `record { r, g, b, a }` (4 channels) | literal `#RRGGBBAA` (§4); one-word *packed* storage is a layout optimization needing the bit-ops slice ([plan_primes.md](plan_primes.md) ratchet #2) |
 | `Date` | **view over** an `Instant` word | calendar day fields projected from the machine word — see below |
@@ -371,31 +376,49 @@ intrinsic, no per-type arm, the one ladder.
 
 ## 3c. `Char` — a Unicode scalar value, one scalar word
 
-**Status (verified 2026-07-08):** `Char` lexes but does not lower. `'x'` / `'\n'`
-lex as `CharLit` (`ck_lex`; Unicode scalar values ≤ U+10FFFF, `02-lexer.md:129`)
-and `Primitive::Char` exists (`ck_types/src/lib.rs:127`), but a char literal
-**hits `ExprKind::Unsupported` at lowering** (`ck_lower/src/lower.rs:331` — the
-shared `Float | Char | Bool` arm). No char runs.
+**Status (B3 ✅ LANDED, 2026-07-09):** `Char` is **real end-to-end** across a `fn`
+boundary. `'x'` / `'\n'` lex as `CharLit` (`ck_lex`; Unicode scalar values ≤
+U+10FFFF, `02-lexer.md:129`), type as `Primitive::Char`, and now **lower** via the
+ONE generic scalar-word path — the former `Float | Char | Bool` `Unsupported` arm
+in `lower.rs` split so `Char` folds and only `Bool` stays out (Phase C).
 
 A `Char` is the **third scalar family** beside `f*` (§3a) and the integers (§3b):
-**one word holding a Unicode scalar value** (a code point in the `u32` range). It
-rides the identical ladder (§10) — Repr = one scalar word in the generalized
-vocabulary; Literal = `'x'` lowers by the one generic scalar-word path (retiring
-the `lower.rs:331` char arm), the code point as its word; Operators = `==` / `Ord`
-over the code-point word via declared traits (a char is **not** an integer — no
-char arithmetic is invented); Conversion = **explicit** `Char ↔ u32`/`Int`
-code-point conversion at the **primitive-op tier** via a declared conversion trait
-(§3b's widen/truncate machinery), never a floor leaf; then crosses `fn` + actor as
-its one `imm`, pointer-free word (free memcpy serialize).
+**one word holding a Unicode scalar value** (a code point in the `u32` range,
+`ScalarTy::Char` over the `I32` repr, unsigned). It rides the identical ladder
+(§10):
+
+- **Repr** — one `ScalarTy::Char` scalar word (4-byte `I32`), added to the generic
+  vocabulary (`from_primitive`/`clif`/`is_signed=false`/`ty_repr` all extended);
+  it flows through `scalar_repr` → `ValueRepr::Scalar(Char)` as a genuine frame
+  word for free.
+- **Literal** — `'x'` folds to `ConstVal::Int { bits: codepoint, ty: Char }` (the
+  existing width-carrying int carrier, tagged `Char` — **no new ConstVal
+  variant**), decoded by a `read_char` reader (a `LowerError::CharLiteral` backstop
+  variant); codegen `iconst`s it at `I32`.
+- **Operators** — `==` / `Ord` (`<`) fold to a **`Char`-tagged `ScalarOp`** (an
+  unsigned `icmp` over the code-point word), via a Char comparison arm in
+  `binop_lower`. A char is **not** an integer: **no char arithmetic is invented**
+  (only comparisons fold; `+`/`-`/… never do).
+- **Conversion** — **explicit** `Char ↔ u32` / `Char ↔ Int` via the value
+  turbofish (`c::<u32>`, `n::<Char>`), riding the existing generic `ScalarConvert`
+  (the turbofish's convertible class widened to "integral" = the integer widths +
+  `Char`). `Char ↔ u32` is **repr-identity** (both `I32`, same-width → the identity
+  fold, a pure type change); `Char ↔ Int` widens/narrows via the existing
+  `uextend`/`ireduce` arm (`Char` unsigned). **No new codegen fn.**
+- **Crosses a `fn`** — a `Char` crosses as its one 4-byte `I32` word (param +
+  return) via the one generic scalar ABI (`abi_types`/`is_scalar_return` route
+  every scalar tag through `ScalarTy::clif`).
+- **Rung 6 (actor)** — deferred with every type until `send` lowers.
 
 **A `String` is emphatically NOT a `List<Char>`** (types.md:222 — text is not
 `char[]`): `Char ↔ String` is UTF-8 encoding, a stdlib CkLang operation, not a
-repr conversion.
+repr conversion (out of scope here).
 
-**Open for the owner (surfaced — `02-lexer.md:129`, types.md pending):** is `Char`
-a **primitive** or **sugar for `u32`**? The repr is one word either way; the open
-question is *type identity* (is `'a' : Char` distinct from `97 : u32`, or the same
-type?). A genuine pin decision — never pre-baked into a slice.
+**Owner pin RESOLVED (2026-07-09):** `Char` is a **DISTINCT PRIMITIVE**, not sugar
+for `u32`. `'a' : Char` is NOT `97 : u32` — it shares u32's `I32` repr but is its
+own type: `==`/`Ord` only (no arithmetic), and `Char↔u32`/`Int` conversion is
+**explicit** (the value turbofish), never implicit. (The earlier "primitive or
+sugar for `u32`?" question is closed.)
 
 ## 3d. `String` — the archetype 2-word POD, and the F2 linchpin
 
@@ -824,6 +847,27 @@ is the memory of this plan — never invent a per-type slice shape.
   chain discriminates — a mutated guard operand flips 0 → 101, verified), sibling
   `primes` exit 42 + `primes_actor_garage` clean, all with the fold gone and every
   narrow value carried at its real machine width. `fmt`/`clippy` clean.
+- **B3 ✅ LANDED — `Char`, the third scalar family (a distinct primitive).** `'x'`
+  lowers via the ONE generic scalar-word path — the `lower.rs` `Float | Char |
+  Bool` `Unsupported` arm split so `Char` folds to `ConstVal::Int { bits:
+  codepoint, ty: ScalarTy::Char }` (the existing width-carrying carrier, a new
+  `ScalarTy::Char` tag over the `I32` repr; **no new ConstVal variant**). `==`/`Ord`
+  fold to a `Char`-tagged `ScalarOp` (unsigned `icmp`; **no char arithmetic**);
+  explicit `Char↔u32` (repr-identity) / `Char↔Int` (`uextend`/`ireduce`) via the
+  value turbofish riding the generic `ScalarConvert` (the turbofish's convertible
+  class widened to "integral" = integer widths + `Char`); crosses a `fn` boundary
+  (param + return) as one 4-byte word via the one generic scalar ABI
+  (`abi_types`/`is_scalar_return`). **Owner pin (2026-07-09): `Char` is a distinct
+  primitive, not sugar for `u32`** — shares the repr, its own type, `==`/`Ord`
+  only, explicit conversion. *Mechanism:* zero new node kinds, zero new codegen fns
+  (a new `ScalarTy` tag + a `LowerError::CharLiteral` reader-error variant + a
+  `read_char` reader; `error.rs::Display::fmt` decomposed to hold R4). Floor ISA
+  still **23**, no cap raised, `accepts_int_literal` left `= is_integer()` (a char
+  literal is never an int literal). *Gate:* `tests/corpus/char_scalar`
+  (`ck_driver/tests/char_scalar_run.rs`) — literals, `==`, `Ord`, `Char→u32`
+  identity, `u32→Char` round-trip, and a `fn`-boundary crossing (`id(c: Char) ->
+  Char` param+return AND `pick() -> Char` return), exit **42**; mutations
+  discriminate (`za 'A'→'Z'` → exit 1, `e 65→66` → exit 3). `fmt`/`clippy` clean.
 - **A5b — Crosses an actor boundary.** A float crosses an actor boundary
   (word-copy serialize) byte-exact. *Done when:* `f8`…`f64` survive an actor
   round-trip **byte-exact** (f8/f16 as their lowered f32 repr).
@@ -856,9 +900,13 @@ no `u8`-special case.
 
 ### `Char` and `String` (§3c/§3d) — the same ladder
 
-`Char`: a **scalar** (like the integers) — Repr one code-point word · no
-parameters · `'x'` literal + `==`/`Ord` · **explicit** `Char↔u32` conversion ·
-crosses `fn` + actor free. `String`: the **composite archetype** — Repr the 2-word
+`Char` **✅ LANDED (B3)**: a **scalar** (like the integers, a distinct primitive)
+— Repr one code-point word (`ScalarTy::Char` / `I32`, unsigned) · no parameters ·
+`'x'` literal + `==`/`Ord` (no arithmetic) · **explicit** `Char↔u32` (repr
+identity) / `Char↔Int` conversion via the value turbofish · **crosses `fn`** as
+one 4-byte word (rung 6 actor deferred with every type). Zero new node kinds /
+codegen fns — a new `ScalarTy` tag on the one generic scalar tier. `String`: the
+**composite archetype** — Repr the 2-word
 `(ptr,len)` record (generic law, retiring `Bytes::of_str/str_len` to field access,
 A6/F2) · no parameters (a content bound `String<N>` is deferred) · `"…"` literal +
 byte-compare `Eq` · **serialize is the String-backed codec (§5), not free

@@ -59,7 +59,7 @@ use ck_span::Span;
 use ck_types::{Ty, TypeckResults};
 
 use crate::floor_ir::{self, BlockId, ConstVal, ExprId, ExprKind, ListMethod, Stmt, StmtKind};
-use crate::layout::RecordLayout;
+use crate::layout::{RecordLayout, ScalarTy};
 
 /// The interned names of the mock-state list-mutation methods (slice E4), so
 /// the pass can classify a [`hir::ExprKind::MethodCall`] into a [`ListMethod`]
@@ -290,9 +290,10 @@ impl Lowering<'_> {
 
     /// Fold a literal into its primitive [`ExprKind::Const`] (LC2): an `Int`
     /// parses from source, a `String` decodes its escapes, a `Float` parses to
-    /// its IEEE word pinned to the checked width (A3) — the value is on the
-    /// node, never re-read downstream. A `Char` / `Bool` expression literal is
-    /// still outside the lowered frame (Phase C / not A3).
+    /// its IEEE word pinned to the checked width (A3), a `Char` decodes to its
+    /// code point carried as a `ScalarTy::Char`-tagged `Int` word (B3, §3c) —
+    /// the value is on the node, never re-read downstream. A `Bool` expression
+    /// literal is still outside the lowered frame (Phase C).
     fn lower_lit(&self, hid: HirExprId, lit: hir::Lit, span: Span) -> Result<ExprKind, LowerError> {
         match lit {
             hir::Lit::Int => Ok(ExprKind::Const(ConstVal::Int {
@@ -306,7 +307,13 @@ impl Lowering<'_> {
                 bits: read_float(self.src, span)?,
                 ty: self.lit_float_ty(hid),
             })),
-            hir::Lit::Char | hir::Lit::Bool => Ok(ExprKind::Unsupported),
+            // A `Char` is one code-point word tagged `ScalarTy::Char` — the same
+            // generic scalar-word path as an `Int`, no char-special node (B3).
+            hir::Lit::Char => Ok(ExprKind::Const(ConstVal::Int {
+                bits: read_char(self.src, span)?,
+                ty: ScalarTy::Char,
+            })),
+            hir::Lit::Bool => Ok(ExprKind::Unsupported),
         }
     }
 
@@ -449,7 +456,7 @@ pub use arena_facts::ArenaFacts;
 pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
-use literals::{read_float, read_int, read_str};
+use literals::{read_char, read_float, read_int, read_str};
 pub use loop_facts::LoopFacts;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use scheduler_facts::SchedulerFacts;

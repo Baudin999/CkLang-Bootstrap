@@ -93,6 +93,24 @@ impl Lowering<'_> {
             let (a, b) = (self.lower_expr(lhs)?, self.lower_expr(rhs)?);
             return Ok(ExprKind::ScalarOp { op: sop, ty, a, b });
         }
+        // The `Char` scalar tier (B3, §3c): a `Char` is a distinct primitive with
+        // ordering but NO arithmetic — only a **comparison** folds, to a
+        // `Char`-tagged `ScalarOp` (an unsigned `icmp` over the code-point word).
+        // A char `+`/`-`/… never folds (no char arithmetic is invented). Same
+        // generic node as the int/float folds, one tag apart.
+        if let Some(sop) = scalar_binop(op)
+            && sop.is_comparison()
+            && self.is_char_typed(lhs)
+            && self.is_char_typed(rhs)
+        {
+            let (a, b) = (self.lower_expr(lhs)?, self.lower_expr(rhs)?);
+            return Ok(ExprKind::ScalarOp {
+                op: sop,
+                ty: ScalarTy::Char,
+                a,
+                b,
+            });
+        }
         let folded = match op {
             hir::BinOp::Sub => Some(ScalarBinOp::Sub),
             hir::BinOp::Mul => Some(ScalarBinOp::Mul),
@@ -134,6 +152,16 @@ impl Lowering<'_> {
         matches!(
             self.types.types.get(&hid),
             Some(Ty::String | Ty::EmptyString)
+        )
+    }
+
+    /// Whether the checker recorded a `Char` type for `hid` (B3, §3c) — the
+    /// operand shape a char comparison (`==` / `Ord`) folds to a `Char`-tagged
+    /// `ScalarOp` over. A distinct primitive: never folded as an integer.
+    fn is_char_typed(&self, hid: HirExprId) -> bool {
+        matches!(
+            self.types.types.get(&hid),
+            Some(Ty::Primitive(Primitive::Char))
         )
     }
 

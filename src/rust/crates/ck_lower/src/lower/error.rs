@@ -43,6 +43,11 @@ pub enum LowerError {
     /// A `String` literal whose source text could not be read — not
     /// quote-delimited, or an escape outside the conservative floor table.
     StrLiteral(Span),
+    /// A `Char` literal (B3) whose source text could not be decoded to a single
+    /// Unicode scalar value — not `'`-delimited, empty, or an escape outside the
+    /// conservative floor table. Defensive: the lexer already validated the
+    /// char literal (E0005/E0006/E0007), so a failure here is a backstop.
+    CharLiteral(Span),
     /// A record construction / `with`-update in a lowered position whose frame
     /// layout the pass could not plan (LC3): a field value's representation is
     /// outside the [`crate::layout`] shape law. Carries the offending value's
@@ -196,6 +201,7 @@ impl std::fmt::Display for LowerError {
             Self::IntLiteral(span) => write!(f, "unreadable Int literal at {span:?}"),
             Self::FloatLiteral(span) => write!(f, "unreadable Float literal at {span:?}"),
             Self::StrLiteral(span) => write!(f, "unreadable String literal at {span:?}"),
+            Self::CharLiteral(span) => write!(f, "unreadable Char literal at {span:?}"),
             Self::RecordLayout(span) => write!(
                 f,
                 "cannot plan the record frame layout at {span:?}: a field value's \
@@ -252,15 +258,7 @@ impl std::fmt::Display for LowerError {
                  receive set), but there is no transport to enqueue it onto"
             ),
             Self::SpawnUnsupported(span) => write_spawn_unsupported(f, *span),
-            Self::ForIterable(span) => write!(
-                f,
-                "the `for` at {span:?} does not lower yet: the iterable must \
-                 be a literal-endpoint integer range (`0..5`) or a list \
-                 LITERAL of one-word scalar elements, and the binder a bare \
-                 name / `_` — a list value carries no runtime length (LC4's \
-                 one buffer-pointer word), so dynamic-length list iteration \
-                 awaits the list-length materialization slice"
-            ),
+            Self::ForIterable(span) => write_for_iterable(f, *span),
             // The MA3c-1 receive-family messages render through free helper
             // fns below — one line per arm keeps this `fmt` under the
             // pedantic fn-length cap.
@@ -277,6 +275,20 @@ impl std::fmt::Display for LowerError {
 }
 
 impl std::error::Error for LowerError {}
+
+/// [`LowerError::ForIterable`]'s rendering (split from `Display::fmt` under the
+/// pedantic fn-length cap, like the receive family below).
+fn write_for_iterable(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the `for` at {span:?} does not lower yet: the iterable must \
+         be a literal-endpoint integer range (`0..5`) or a list \
+         LITERAL of one-word scalar elements, and the binder a bare \
+         name / `_` — a list value carries no runtime length (LC4's \
+         one buffer-pointer word), so dynamic-length list iteration \
+         awaits the list-length materialization slice"
+    )
+}
 
 /// [`LowerError::SupervisorShape`]'s rendering (split from `Display::fmt`
 /// under the pedantic fn-length cap, like the receive family below).
