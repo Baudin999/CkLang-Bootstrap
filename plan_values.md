@@ -18,9 +18,14 @@ literals, memory, and frame repr now all carry a narrow int at its real
 `I8`/`I16` width, and the `primes_actor` `U8→Int` fold is gone. B3 added `Char`
 as the third scalar family — a DISTINCT primitive (not sugar for `u32`), with
 `==`/`Ord` and explicit `Char↔u32`/`Int` conversion, crossing a `fn` boundary as
-one 4-byte word. The actor boundary remains blocked for every type (send
-lowering, MA3c-3).** Phase A (floats) and Phase B so far (the generic scalar tier
-+ integers + Char) landed as (newest last):
+one 4-byte word. B4 added `Bool` as a first-class scalar value type (`true`/`false`
+literal lowers, `==`/`!=`, crosses a `fn` boundary as one `I8` word). B4b made the
+idiomatic `let x: T = literal` DEFINITION form pin + lower for every scalar family
+(owner: annotation is a definition, the turbofish a conversion) — a pure
+checker-side manifest pin, no compiler machinery. The actor boundary remains
+blocked for every type (send lowering, MA3c-3).** Phase A (floats) and Phase B so
+far (the generic scalar tier + integers + Char + Bool + annotated-let) landed as
+(newest last):
 
 | Slice | What it did | Commit |
 |---|---|---|
@@ -35,7 +40,8 @@ lowering, MA3c-3).** Phase A (floats) and Phase B so far (the generic scalar tie
 | B2 | a **narrow int crosses a `fn` boundary as its REAL Cranelift width** (`u8`/`i8` → `I8`, `u16` → `I16`), param + return, byte-exact — via a **width-carrying integer const** (`ConstVal::Int { bits, ty }`, mirroring the float const; codegen `iconst`s at `ScalarTy::clif`) + the **one generic scalar ABI** (`abi_types` maps every scalar primitive int AND float through `ScalarTy::clif`, no Int-vs-float split). **The i64-flatten cheat is rejected.** Zero new node kinds, zero new codegen fns, ISA still 23 | `467db9f` |
 | B2b | **finished narrow-int type-accuracy** — (a) `accepts_int_literal` widened to the whole integer family (`= is_integer()`), so `21::<u8>`/`20::<i8>` check as their genuine narrow primitive → a genuine `I8` const; (b) `ValueRepr::Float(ScalarTy)` → **`ValueRepr::Scalar(ScalarTy)`**, one generic sub-word-scalar frame word carrying int OR float (a `scalar_repr` law routes narrow-int const/convert/type through it; `ValueRepr::Byte` stays the copy/mem granularity); (c) `Memory::load/store::<uN>` **shed `uload8`/`istore8`** for a type-accurate `load(mem_scalar_type)` / plain `store` — a `u8` moves as a genuine `I8`, not an i64 stand-in; (d) the **`primes_actor` `U8→Int` fold is retired** — each flag byte crosses to its guard `fn` as a raw `u8` (B2's narrow-fn-crossing). Zero new node kinds, zero new codegen fns (net −1: `is_byte_width` deleted), ISA still 23, no cap raised | `de49fb6` |
 | B3 | **`Char` — the THIRD scalar family, real end-to-end.** A DISTINCT primitive (owner 2026-07-09), NOT sugar for `u32`: one new `ScalarTy::Char` tag over the `I32` repr (unsigned, a 4-byte code-point word) + the `from_primitive`/`clif`/`ty_repr` maps extended to it. `'x'` lowers via the ONE generic scalar-word path (the `lower.rs` `Unsupported` char arm retired) — a code point carried as `ConstVal::Int { bits, ty: Char }` (no new ConstVal variant); `==`/`Ord` (`<`) fold to a `Char`-tagged `ScalarOp` (unsigned `icmp`, NO char arithmetic invented); EXPLICIT `Char↔u32` (repr-identity) / `Char↔Int` (`uextend`/`ireduce`) via the value turbofish riding the existing generic `ScalarConvert` (the turbofish's convertible class widened to "integral" = integer widths + `Char`); crosses a `fn` boundary (param + return) as one 4-byte word via the one generic scalar ABI. **Zero new node kinds, zero new codegen fns** (a new `ScalarTy` tag + a `LowerError::CharLiteral` reader-error variant + a `read_char` reader); ISA still 23, no cap raised (`Display::fmt` decomposed to hold R4). `accepts_int_literal` left `= is_integer()` (a char literal is `'x'`, never an int literal). *Gate:* `tests/corpus/char_scalar` (`ck_driver/tests/char_scalar_run.rs`) — literals, `==`, `Ord`, `Char→u32` identity, `u32→Char` round-trip, and a `fn`-boundary crossing (both `id(c: Char) -> Char` and `pick() -> Char`), exit 42; mutations discriminate (`za 'A'→'Z'` → exit 1, `e 65→66` → exit 3) | `54ea537` |
-| B4 | **`Bool` — a first-class scalar VALUE TYPE.** A `true`/`false` LITERAL lowers (it used to hit `ExprKind::Unsupported`, beside the Char arm B3 retired) and a Bool crosses a `fn` boundary byte-exact — riding the ONE generic scalar tier: one new `ScalarTy::Bool` tag over the `I8` repr (unsigned, a 1-byte truth word ∈ {0,1}) + the `from_primitive`/`clif`/`ty_repr` maps extended to it (`from_primitive` is now TOTAL — every scalar primitive has a tag). `true`/`false` carried as `ConstVal::Int { bits: 0\|1, ty: Bool }` (no new ConstVal variant, no new node — a `read_bool` reader + a `LowerError::BoolLiteral` backstop); `==`/`!=` fold to a `Bool`-tagged `ScalarOp` (unsigned `icmp` at the genuine `I8` word, NO arithmetic) — the Char + Bool comparison folds unified into one generic `distinct_scalar_cmp_ty` helper (Bool removed from the plain-`Int` `is_scalar_typed` group); `fn -> Bool` recognized by the existing generic scalar ABI (`is_scalar_return` already `ScalarTy::from_primitive(p).is_some()`). Logical `&&`/`||`/`!` **DEFERRED to B6** (short-circuit control flow, consolidated with the bitwise set). **Zero new node kinds, zero new ConstVal variants, zero new codegen fns** (a new `ScalarTy` tag; ck_codegen has ZERO Bool-specific arms — Bool rides the generic scalar path entirely); **ISA still 23, no cap raised** (`lower_binary` held under R4 by the helper extraction). *Gate:* `tests/corpus/bool_scalar` (`ck_driver/tests/bool_scalar_run.rs`) — `true`/`false` literals, `==` (two independent `true`s, two `false`s), `!=` (`true != false`), and a `fn`-boundary crossing (`id(b: Bool) -> Bool` param+return, `yes()`/`no() -> Bool` a fn returning a Bool literal), exit 42; mutation discriminates (`id(true)→id(false)` → exit 4) | *(this slice)* |
+| B4 | **`Bool` — a first-class scalar VALUE TYPE.** A `true`/`false` LITERAL lowers (it used to hit `ExprKind::Unsupported`, beside the Char arm B3 retired) and a Bool crosses a `fn` boundary byte-exact — riding the ONE generic scalar tier: one new `ScalarTy::Bool` tag over the `I8` repr (unsigned, a 1-byte truth word ∈ {0,1}) + the `from_primitive`/`clif`/`ty_repr` maps extended to it (`from_primitive` is now TOTAL — every scalar primitive has a tag). `true`/`false` carried as `ConstVal::Int { bits: 0\|1, ty: Bool }` (no new ConstVal variant, no new node — a `read_bool` reader + a `LowerError::BoolLiteral` backstop); `==`/`!=` fold to a `Bool`-tagged `ScalarOp` (unsigned `icmp` at the genuine `I8` word, NO arithmetic) — the Char + Bool comparison folds unified into one generic `distinct_scalar_cmp_ty` helper (Bool removed from the plain-`Int` `is_scalar_typed` group); `fn -> Bool` recognized by the existing generic scalar ABI (`is_scalar_return` already `ScalarTy::from_primitive(p).is_some()`). Logical `&&`/`||`/`!` **DEFERRED to B6** (short-circuit control flow, consolidated with the bitwise set). **Zero new node kinds, zero new ConstVal variants, zero new codegen fns** (a new `ScalarTy` tag; ck_codegen has ZERO Bool-specific arms — Bool rides the generic scalar path entirely); **ISA still 23, no cap raised** (`lower_binary` held under R4 by the helper extraction). *Gate:* `tests/corpus/bool_scalar` (`ck_driver/tests/bool_scalar_run.rs`) — `true`/`false` literals, `==` (two independent `true`s, two `false`s), `!=` (`true != false`), and a `fn`-boundary crossing (`id(b: Bool) -> Bool` param+return, `yes()`/`no() -> Bool` a fn returning a Bool literal), exit 42; mutation discriminates (`id(true)→id(false)` → exit 4) | `af665c0` |
+| B4b | **annotation-as-DEFINITION for scalars — `let x: T = literal` now pins + lowers.** OWNER DECISION (2026-07-09): a type **annotation is a DEFINITION**, the turbofish `::<T>` a **CONVERSION** — two distinct surfaces yielding the same value, kept separate (the annotation path is NOT desugared into a turbofish node). The idiomatic `let x: u8 = 1` / `let c: Char = 'a'` / `let b: Bool = true` / `let n: i16 = 300` / `let w: u32 = 70000` now DEFINE a binding of type `T` and run end-to-end. **Mechanism — the ONE general manifest-pin channel** (`plan_values` §4), extending the empty-list precedent rather than forking it: `check_block.rs::synth_let_stmt` reads the let annotation (`let_annotation`, a CST read of the binding's `: T`) and, via the single predicate `initializer_pins_to`, pins the initializer's recorded type to the annotation when the initializer is a literal that consults an expected type — the empty list `[]` (unchanged) **and** a scalar literal whose kind admits the annotation's family (`accepts_int_literal`/`is_float`/`Char`/`Bool`, membership on `Primitive`, never a `match "u8"`). Lowering reads that recorded literal type (`lit_int_ty`/`lit_float_ty`) → a genuine narrow/char/bool const at real width; a pure **checker-side pin, NO annotation threaded into HIR/lowering, NO checking-mode/HM inference** (only the direct initializer node is consulted). One generic lowering fix rode along: the annotated simple binder `TypeAssert { binder }` now routes to the SAME `lower_let_binder` as a bare `Binder` (they merged to one arm) — previously it fell to the rejected `Simple(None)` residue, which is why annotated let "did not lower for any type". A plain `let x: u8 = someIntLocal` is an honest type error, NOT a silent conversion (conversion stays the turbofish's job). **Zero new node kinds, zero new codegen fns, ISA still 23, no cap raised.** *Gate:* `tests/corpus/annotated_let` (`ck_driver/tests/annotated_let_run.rs`) — every scalar family defined by annotation (NO turbofish in the corpus, so it proves the ANNOTATION pins), each proven by a full-width `==` in a `match`, with the annotated `u32` crossing a `fn` boundary, exit 42; mutation discriminates (`w2 70000→70001` → exit 3, `n2 300→301` → exit 2). **Composites deferred:** the non-empty-list-under-annotation form `let xs: List<Int, 12> = [1,2,3]` (pinning the BOUND from the annotation) is blocked NOT on the pin but on the pre-existing **list-valued-local** gap — indexing/iterating a `let`-bound list local (`xs[0]`, `for _ in xs`) fails to lower IDENTICALLY with or without the annotation (`lower_index` keeps a transitional `Index` node codegen rejects; `for` requires a list literal), so a list local has NO runtime observation today. That is its own slice (the full list-value slice), not B4b. | *(this slice)* |
 
 A3/A4 grew a **per-family split** (a separate `FloatOp` node + `FloatConvert`
 node + bespoke `emit_float_*` / `apply_float_*` codegen fns, mirroring
@@ -144,12 +150,16 @@ record ABI (Phase B), which moves to Phase C. The canonical ordering + slice
 type-accuracy + first-class narrow literals + primes fold, all landed) · B3✅
 (`Char` — the third scalar family, distinct primitive, landed) · B4✅ (`Bool` —
 a first-class scalar value type, literal lowers + crosses a `fn` boundary,
-landed) · B5 `bit` · B6 bitwise (incl. logical `&&`/`||`/`!`); Phase C: the
-multi-word POD ABI, `String` F2, composites/unions). **The immediate next slice
-is B5 (`bit`)** — it shares `Bool`'s one-word `I8` repr, distinguished
-statically (the tag B4 set up so a sibling `ScalarTy` can share it). Every value
-type still follows the **identical six-rung ladder (§10)**, deferring **rung 6**
-(actor) until send lowering exists.
+landed) · B4b✅ (annotation-as-definition — `let x: T = literal` pins + lowers for
+every scalar family, a checker-side manifest pin, landed) · B5 `bit` · B6 bitwise
+(incl. logical `&&`/`||`/`!`); Phase C: the multi-word POD ABI, `String` F2,
+composites/unions). **The immediate next slice is B5 (`bit`)** — it shares
+`Bool`'s one-word `I8` repr, distinguished statically (the tag B4 set up so a
+sibling `ScalarTy` can share it), and it inherits the annotated-definition form
+**for free** (`let i: bit = 1` pins + lowers the moment `bit` is a `Primitive`
+with `accepts_int_literal`, no B4b work to redo). Every value type still follows
+the **identical six-rung ladder (§10)**, deferring **rung 6** (actor) until send
+lowering exists.
 
 The original (now-superseded) plan ordering, kept for provenance:
 - **A6** — the multi-word POD ABI core (§3): records / `Tuple` cross a `fn`
@@ -170,9 +180,15 @@ The original (now-superseded) plan ordering, kept for provenance:
   is the template that caught A4's hollow gate). Prove the container run yourself.
 - **Caps are signals, not targets.** If a file exceeds its LoC cap, **decompose by
   concern / put behavior on the type** — never raise a cap; caps only ratchet down.
-- **Known pre-existing gap** (not values-scope): annotated `let x: T = e` does not
-  lower (fails for `Int` too) — corpora use manifest inference (`let x = …` +
-  turbofish pin).
+- **Annotated `let x: T = literal` — LANDED for scalars (B4b).** The annotated
+  DEFINITION form now pins + lowers for every scalar family (`Int`, the integer
+  widths, `Char`, `Bool`, the `f*` floats): the annotation is a manifest pin on the
+  initializer literal (owner: annotation is a definition, `::<T>` a conversion).
+  Corpora may now write `let x: u8 = 1` directly (still no implicit Int→uN
+  conversion — that stays the turbofish). **Composites still deferred:** a record /
+  union / **non-empty list** initializer under an annotation is blocked on the
+  pre-existing list-valued-local / composite-construction gaps, not on the pin (see
+  §10 B4b).
 
 ## 1. The principle — a value type is a bounded, immutable POD
 
@@ -490,6 +506,20 @@ Manifest-typed throughout — the literal *implies* its type from context or is
 (synthesis-only holds — [docs/syntax.md](docs/syntax.md),
 [docs/types.md](docs/types.md); turbofish `::<T>` the universal pin). A literal
 whose type is genuinely ambiguous is a **pin site**, never a guess.
+
+**A `let` annotation is a genuine pin site (B4b, LANDED for scalars).** A scalar
+`let x: T = <literal>` now pins the initializer literal to `T` and lowers as a
+genuine const at `T`'s real width — the annotation surface of the same manifest
+pin the turbofish carries (owner 2026-07-09: the **annotation is a DEFINITION**,
+the **turbofish `::<T>` a CONVERSION** — two distinct surfaces, the annotation NOT
+desugared into a turbofish node). It rides the **one general manifest-pin channel**
+in `check_block.rs` (`initializer_pins_to`), the same channel the empty-list `[]`
+already used, extended so a scalar literal (numeric/char/bool) also consults the
+annotation — a **checker-side pin only**, no annotation threaded into HIR/lowering,
+no new checking-mode inference. Composites (record / union / **non-empty list**
+construction under an annotation, e.g. `let xs: List<Int, 12> = [1,2,3]` pinning
+the bound from the annotation) remain **future work** — blocked on the
+list-valued-local / composite-construction gaps, not on the pin (§10 B4b).
 
 Each notation is therefore a **generic, type-neutral producer of words**, pinned
 to a POD type that consumes them — the compiler makes bytes/words, never a named

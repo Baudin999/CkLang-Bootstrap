@@ -293,6 +293,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // + return, one `I8` word). Logical `&&`/`||`/`!` deferred to B6. Each
     // proven, exit 42.
     "bool_scalar",
+    // `annotated_let_run::fn_main_defines_scalar_lets_by_annotation_end_to_end` —
+    // the B4b gate: a `let` type ANNOTATION is a DEFINITION (owner 2026-07-09 —
+    // annotation is a definition, `::<T>` a conversion). `let x: u8 = 1` pins the
+    // initializer literal to its scalar family exactly as the value turbofish
+    // would (`let x = 1::<u8>`), so it lowers as a genuine narrow const and
+    // crosses/compares at its real width. A pure checker-side pin (no new node,
+    // no per-type arm, no floor leaf; ISA stays 23), synthesis-only preserved.
+    // Every scalar family (`u8`/`i16`/`u32`/`Char`/`Bool`) defined by annotation,
+    // with an annotated `u32` crossing a `fn` boundary; exit 42, freestanding.
+    "annotated_let",
     // `float_narrow_run::fn_main_computes_narrow_float_ops_to_a_pinned_value` —
     // the A4b gate: `f8`/`f16` are distinct manifest types over a LOWERED `f32`
     // repr (`ValueRepr::Scalar(F8/F16)` → Cranelift `F32`); their literals,

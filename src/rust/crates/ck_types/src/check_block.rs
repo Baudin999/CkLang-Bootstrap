@@ -10,7 +10,7 @@
 //! `TypeRef → Ty` lift the signature pass runs, so a `let` annotation reads
 //! identically to a parameter or return type.
 
-use ck_hir::{ExprId, ExprKind, LocalId, PatternKind, StmtKind};
+use ck_hir::{ExprId, ExprKind, Lit, LocalId, PatternKind, StmtKind};
 use ck_span::Span;
 use ck_syntax::{LetStmt, SyntaxKind, TrapStmt, TypeRef, child_nodes};
 
@@ -18,7 +18,7 @@ use crate::check::Walker;
 use crate::check_util::ERROR_NAME;
 use crate::lift::{lift_required_type_ref, single_type_head_name};
 use crate::value_turbofish::find_node_with_span;
-use crate::{ExistentialKind, Ty, assignable};
+use crate::{ExistentialKind, Primitive, Ty, assignable};
 
 impl Walker<'_> {
     /// Type a `{ … }` block: walk each statement for its side effects on the
@@ -225,16 +225,23 @@ impl Walker<'_> {
     /// (E0731) and flows each binder's type from the value's type.
     fn synth_let_stmt(&mut self, pattern: &ck_hir::Pattern, value: ExprId, let_span: Span) -> Ty {
         let annotation = self.let_annotation(let_span);
-        // The value's synthesized type, with the one check-only special case: an
-        // empty list literal `[]` types *against* an annotation (TY6 Goal 2)
-        // rather than synthesizing (synthesis would fire E0713 — nothing to infer
-        // the element/bound from). The node still needs its total side-table
-        // entry, recorded directly via `record_type`.
-        let is_empty_list = matches!(
-            &self.body.expr(value).kind,
-            ExprKind::List { elements } if elements.is_empty()
-        );
-        let value_ty = if is_empty_list && let Some(ann) = &annotation {
+        // An annotation is a MANIFEST PIN for the initializer (plan_values §4;
+        // owner 2026-07-09 — the annotation is a DEFINITION, the turbofish `::<T>`
+        // a conversion): where a literal consults an expected type, the written
+        // type IS the initializer's type. This is the ONE pin channel, not
+        // checking-mode inference — it fires only at the direct initializer
+        // literal (never into a sub-expression) and only for a literal that admits
+        // the annotation ([`Self::initializer_pins_to`]): the empty list `[]`
+        // (synthesis alone fires E0713 — nothing to infer the element type / bound
+        // from, TY6 Goal 2) and a scalar literal (numeric / char / bool, which
+        // otherwise takes its default, e.g. `1 : Int`). Every other initializer —
+        // a composite construction under an annotation included — rides the
+        // ordinary synth-then-tie path unchanged. The pinned node takes its total
+        // side-table entry via `record_type` (recorded directly, so the empty list
+        // never fires E0713 and a scalar literal never records its default first).
+        let value_ty = if let Some(ann) = &annotation
+            && self.initializer_pins_to(value, ann)
+        {
             self.record_type(value, ann.clone());
             ann.clone()
         } else {
@@ -298,5 +305,48 @@ impl Walker<'_> {
             self.interner,
             self.caller_generics,
         ))
+    }
+
+    /// Whether the `let` initializer at `value` is a **literal that consults the
+    /// annotation as its manifest pin** — the one channel a written type feeds an
+    /// initializer's type (`plan_values` §4), covering the empty list and the scalar
+    /// literals through a single predicate (no per-shape Let-level fork). It is
+    /// `true` for:
+    ///
+    /// - an **empty list** `[]` (any annotation) — synthesis alone fires E0713
+    ///   (nothing to infer the element type / size bound from), so the annotation
+    ///   is mandatory (the TY6 Goal-2 form); the annotation supplies the whole
+    ///   `List<…>` type.
+    /// - a **scalar literal** (numeric / char / bool) whose kind admits the
+    ///   annotation's scalar family — `let x: u8 = 1` ≡ `let x = 1::<u8>` (B4b), so
+    ///   the literal lowers as a genuine narrow / char / bool const at its real
+    ///   width. Membership lives on [`Primitive`] ([`Primitive::accepts_int_literal`]
+    ///   / [`Primitive::is_float`] / `Char` / `Bool`), never a `match "u8"`
+    ///   per-name arm; a `String` literal is a composite (Phase C), never a scalar
+    ///   pin.
+    ///
+    /// Everything else — a non-empty list, a record / union construction, a local
+    /// reference (`let x: u8 = someIntLocal` is an honest error, NOT a silent
+    /// conversion) — returns `false` and falls through to synth-then-tie. This is a
+    /// manifest pin, NOT checking-mode inference: only the direct initializer node
+    /// is consulted, never an inner sub-expression.
+    fn initializer_pins_to(&self, value: ExprId, ann: &Ty) -> bool {
+        match &self.body.expr(value).kind {
+            ExprKind::List { elements } => elements.is_empty(),
+            ExprKind::Lit(lit) => {
+                let Ty::Primitive(p) = ann else {
+                    return false;
+                };
+                match lit {
+                    Lit::Int => p.accepts_int_literal(),
+                    Lit::Float => p.is_float(),
+                    Lit::Char => matches!(p, Primitive::Char),
+                    Lit::Bool => matches!(p, Primitive::Bool),
+                    // `String` is a composite value type, not a scalar pin (Phase C).
+                    Lit::Str => false,
+                }
+            }
+            _ => false,
+        }
     }
 }

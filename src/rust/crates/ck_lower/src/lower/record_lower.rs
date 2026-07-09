@@ -260,7 +260,19 @@ impl Lowering<'_> {
         span: Span,
     ) -> Result<(), LowerError> {
         match &pattern.kind {
-            hir::PatternKind::Binder(local) => self.lower_let_binder(*local, value, span),
+            // A bare `let x = e` and the annotated `let x: T = e` bind identically:
+            // the `: T` parses as a `TypeAssert` wrapping the identifier, is
+            // irrefutable, and the inner binder takes the initializer's value(s)
+            // EXACTLY as a bare binder does (B4b — the annotation is a checker-only
+            // pin; the pinned width already rides the recorded literal type, never
+            // threaded here). Mirrors the checker's `TypeAssert { binder }`
+            // handling; a binder-less `TypeAssert` (no identifier inner) binds
+            // nothing, so it falls to the rejected `Simple(None)` residue below
+            // like a wildcard.
+            hir::PatternKind::Binder(local)
+            | hir::PatternKind::TypeAssert {
+                binder: Some(local),
+            } => self.lower_let_binder(*local, value, span),
             hir::PatternKind::Variant { subpatterns } => {
                 self.lower_destructure(subpatterns, value, span)
             }
