@@ -154,16 +154,21 @@ impl Lowering<'_> {
 
     /// The scalar tag a **distinct sub-word scalar's** comparison folds to when
     /// BOTH operands share it — `Char` (B3, §3c, over its 4-byte `I32` code
-    /// point) or `Bool` (B4, §2, over its 1-byte `I8` truth word). These are
-    /// distinct primitives with equality/ordering but no arithmetic, so their
-    /// comparison must fold to their OWN tag (an unsigned `icmp` at the genuine
-    /// sub-word repr), never as an `Int` word. `None` when the operands are not
-    /// both the same such scalar (the caller falls to the int/transitional path).
-    /// One place for the whole distinct-scalar comparison family.
+    /// point), `Bool` (B4, §2, over its 1-byte `I8` truth word), or `Bit` (B5,
+    /// over its 1-byte `I8` word). These are distinct primitives with
+    /// equality/ordering but no arithmetic, so their comparison must fold to
+    /// their OWN tag (an unsigned `icmp` at the genuine sub-word repr), never as
+    /// an `Int` word, and a `bit`/`Bool` mismatch never folds (each compares only
+    /// against its own type). `None` when the operands are not both the same such
+    /// scalar (the caller falls to the int/transitional path). One place for the
+    /// whole distinct-scalar comparison family.
     fn distinct_scalar_cmp_ty(&self, lhs: HirExprId, rhs: HirExprId) -> Option<ScalarTy> {
         match (self.prim_ty(lhs), self.prim_ty(rhs)) {
             (Some(Primitive::Char), Some(Primitive::Char)) => Some(ScalarTy::Char),
             (Some(Primitive::Bool), Some(Primitive::Bool)) => Some(ScalarTy::Bool),
+            // B5: a `bit` compares only against a `bit` (never a `Bool`), folding
+            // to a `Bit`-tagged unsigned `icmp` over its genuine 1-byte word.
+            (Some(Primitive::Bit), Some(Primitive::Bit)) => Some(ScalarTy::Bit),
             _ => None,
         }
     }
@@ -217,17 +222,20 @@ impl Lowering<'_> {
         self.float_ty_of(hid).unwrap_or(ScalarTy::F64)
     }
 
-    /// The integer [`ScalarTy`] a literal node was pinned to by the checker
-    /// (`Int` default; a narrow width — `u8`/`i16`/… — via a value turbofish,
-    /// `21::<u8>`) — the width the `Int` [`crate::floor_ir::ConstVal`] carries so
-    /// codegen emits `iconst` at the genuine machine width (B2), never an i64
-    /// flatten. The int twin of [`Self::lit_float_ty`]. A non-integer / untyped
-    /// node (or a variant-tag literal the checker left as `Int`) defaults to
-    /// `ScalarTy::Int` — `lower_lit` only calls this on an `Int` literal, which
-    /// the checker pins to an integer primitive.
+    /// The scalar [`ScalarTy`] an **int literal** node was pinned to by the
+    /// checker (`Int` default; a narrow width — `u8`/`i16`/… — via a value
+    /// turbofish, `21::<u8>`; or `bit`, B5, via `1::<bit>` / `let i: bit = 1`) —
+    /// the width the `Int` [`crate::floor_ir::ConstVal`] carries so codegen emits
+    /// `iconst` at the genuine machine width (B2), never an i64 flatten. The int
+    /// twin of [`Self::lit_float_ty`]. The guard is
+    /// [`Primitive::accepts_int_literal`] (the whole int family PLUS `bit`) —
+    /// exactly the primitives an int literal pins to — so a `bit` literal folds
+    /// to `ScalarTy::Bit`, not the `Int` default. A non-pinning / untyped node
+    /// (or a variant-tag literal the checker left as `Int`) defaults to
+    /// `ScalarTy::Int`.
     pub(super) fn lit_int_ty(&self, hid: HirExprId) -> ScalarTy {
         match self.types.types.get(&hid) {
-            Some(Ty::Primitive(p)) if p.is_integer() => {
+            Some(Ty::Primitive(p)) if p.accepts_int_literal() => {
                 ScalarTy::from_primitive(*p).unwrap_or(ScalarTy::Int)
             }
             _ => ScalarTy::Int,

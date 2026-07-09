@@ -1,0 +1,29 @@
+# page: /src/BitLiteralOutOfRange.ck
+
+mod BitLiteralOutOfRange
+
+fn out_of_range() -> Int {
+  let i: bit = 2;
+  let j = 5::<bit>;
+  0
+}
+
+# trap
+
+E0740: 4, 15
+E0740: 5, 10
+
+# expected: diagnostics
+
+error[E0740]: a `bit` literal must be `0` or `1` — `2` is outside the `bit` type's domain (a `bit` is a value ∈ {0, 1})
+error[E0740]: a `bit` literal must be `0` or `1` — `5` is outside the `bit` type's domain (a `bit` is a value ∈ {0, 1})
+ --> /src/BitLiteralOutOfRange.ck:4:15
+  |
+2 |
+3 | fn out_of_range() -> Int {
+4 |   let i: bit = 2;
+  |               ^^ E0740
+5 |   let j = 5::<bit>;
+  |          ^^^^^^^^^ E0740
+6 |   0
+7 | }

@@ -303,6 +303,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // Every scalar family (`u8`/`i16`/`u32`/`Char`/`Bool`) defined by annotation,
     // with an annotated `u32` crossing a `fn` boundary; exit 42, freestanding.
     "annotated_let",
+    // `bit_scalar_run::fn_main_runs_bit_as_a_real_scalar_end_to_end` — the B5
+    // gate: `bit` is a first-class scalar VALUE TYPE, a value ∈ {0, 1} — a
+    // DISTINCT primitive sharing `Bool`'s one-word `I8` repr but a different type,
+    // distinguished statically (a new `ScalarTy::Bit` tag, no per-type arm, no
+    // floor leaf). A `bit` literal lowers via BOTH the annotated definition
+    // (`let i: bit = 1`) and the value turbofish (`1::<bit>`), `==`/`!=` fold to a
+    // `Bit`-tagged unsigned `icmp`, and a bit crosses a `fn` boundary (param +
+    // return, one `I8` word). Its {0, 1} domain is a check-time gate (E0740);
+    // bitwise `& | ^ ~ << >>` deferred to B6. Each proven, exit 42.
+    "bit_scalar",
     // `float_narrow_run::fn_main_computes_narrow_float_ops_to_a_pinned_value` —
     // the A4b gate: `f8`/`f16` are distinct manifest types over a LOWERED `f32`
     // repr (`ValueRepr::Scalar(F8/F16)` → Cranelift `F32`); their literals,

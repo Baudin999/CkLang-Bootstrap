@@ -48,7 +48,7 @@ impl Walker<'_> {
     /// machinery sits in one module rather than threaded through the body
     /// walker.
     fn synth_numeric_literal(&mut self, lit: Lit, span: Span) -> Ty {
-        crate::value_turbofish::synth_numeric_literal(
+        let ty = crate::value_turbofish::synth_numeric_literal(
             lit,
             span,
             self.body_cst,
@@ -57,7 +57,13 @@ impl Walker<'_> {
             self.caller_generics,
             self.interner,
             self.diagnostics,
-        )
+        );
+        // A `1::<bit>` value-turbofish pin is a `bit` literal; enforce its
+        // `{0, 1}` domain here (B5) — the sibling surface to the annotated
+        // definition (`let i: bit = 1`, checked in `check_block`). A no-op for
+        // every non-`bit` type.
+        self.check_bit_literal_domain(&ty, span);
+        ty
     }
 
     /// Synthesize a `[ … ]` list literal. Walks every element first (totality:

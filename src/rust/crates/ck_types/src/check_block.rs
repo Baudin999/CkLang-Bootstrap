@@ -243,6 +243,11 @@ impl Walker<'_> {
             && self.initializer_pins_to(value, ann)
         {
             self.record_type(value, ann.clone());
+            // The pinned literal is not synth-walked (its type comes straight from
+            // the annotation), so its one domain check — the `bit` {0, 1} gate
+            // (B5) — must fire here, on the annotated-definition surface.
+            let value_span = self.body.expr(value).span;
+            self.check_bit_literal_domain(ann, value_span);
             ann.clone()
         } else {
             let synth = self.synth(value);
@@ -347,6 +352,32 @@ impl Walker<'_> {
                 }
             }
             _ => false,
+        }
+    }
+
+    /// The `bit` type's `{0, 1}` domain check (B5) — the one genuinely
+    /// bit-specific piece of the slice. A `bit` is a distinct scalar value type
+    /// inhabited only by `0` and `1`; an int literal pinned to `bit` — by
+    /// annotation (`let i: bit = 5`) or turbofish (`2::<bit>`, checked at the
+    /// numeric-literal site) — whose value is outside `{0, 1}` is a compile-time
+    /// error (E0740), enforcing the type's domain at check time (`plan_values` §4:
+    /// an invalid literal is a compile error, not a runtime raise). A no-op for
+    /// every other type: the pin machinery stays generic, and only this domain
+    /// gate names `bit`. Shared by both pin surfaces
+    /// ([`crate::check_lit`]'s numeric-literal reader calls it for the turbofish).
+    pub(crate) fn check_bit_literal_domain(&mut self, ty: &Ty, lit_span: Span) {
+        if !matches!(ty, Ty::Primitive(Primitive::Bit)) {
+            return;
+        }
+        let text = self
+            .src
+            .get(lit_span.start.to_usize()..lit_span.end.to_usize())
+            .unwrap_or("");
+        // A pinned literal's span may cover its `::<bit>` turbofish — the value is
+        // everything before the `::` (mirrors the lowering literal reader).
+        let value = text.split("::").next().unwrap_or(text).trim();
+        if !matches!(value.parse::<i64>(), Ok(0 | 1)) {
+            self.diagnostics.push(crate::diag::e0740(value, lit_span));
         }
     }
 }

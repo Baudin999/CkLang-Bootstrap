@@ -792,3 +792,6 @@ pub fn e0735(primary: Span) -> Diagnostic {
 
 mod actors;
 pub use actors::{e0736, e0737, e0738};
+
+mod values;
+pub use values::e0740;

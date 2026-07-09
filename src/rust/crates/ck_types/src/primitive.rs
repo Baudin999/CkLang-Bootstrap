@@ -38,6 +38,15 @@ pub enum Primitive {
     U64,
     Bool,
     Char,
+    /// `bit` — a value ∈ {0, 1}, one 1-byte word over the `I8` machine repr it
+    /// shares with `Bool`/`u8` (a **distinct primitive**, distinguished
+    /// statically — owner 2026-07-09: "a bool is a bit with different
+    /// arithmetic", same repr, a different operation set). It is NOT an integer
+    /// (`is_integer()` is `false`) and NOT a float, but a `0`/`1` **int literal**
+    /// pins to it ([`Self::accepts_int_literal`]); its {0, 1} domain is enforced
+    /// at check time (E0740). Bitwise `& | ^ ~ << >>` are the B6 slice; B5 lands
+    /// `bit` as a scalar value type with `==`/`!=` only (`plan_values.md` §2/§10).
+    Bit,
     /// The `f*` scalar family — one IEEE float word each, symmetric with the
     /// integer widths above (`f8`/`f16`/`f32`/`f64`; `docs/types.md` §"Built-in
     /// primitives", `plan_values.md` §3a). Distinct types with **no width
@@ -71,6 +80,7 @@ impl Primitive {
             Primitive::U64 => "u64",
             Primitive::Bool => "Bool",
             Primitive::Char => "Char",
+            Primitive::Bit => "bit",
             Primitive::F8 => "f8",
             Primitive::F16 => "f16",
             Primitive::F32 => "f32",
@@ -93,7 +103,7 @@ impl Primitive {
             Primitive::Int | Primitive::I64 | Primitive::U64 | Primitive::F64 => 8,
             Primitive::I32 | Primitive::U32 | Primitive::F32 | Primitive::Char => 4,
             Primitive::I16 | Primitive::U16 | Primitive::F16 => 2,
-            Primitive::I8 | Primitive::U8 | Primitive::F8 | Primitive::Bool => 1,
+            Primitive::I8 | Primitive::U8 | Primitive::F8 | Primitive::Bool | Primitive::Bit => 1,
         }
     }
 
@@ -123,6 +133,7 @@ impl Primitive {
             "f64" => Primitive::F64,
             "Bool" => Primitive::Bool,
             "Char" => Primitive::Char,
+            "bit" => Primitive::Bit,
             _ => return None,
         })
     }
@@ -163,17 +174,18 @@ impl Primitive {
     }
 
     /// Whether a bare **integer** literal may pin to this primitive — the whole
-    /// integer width family (B2b, `plan_values.md` §3b): `21::<u8>` / `20::<i8>`
-    /// check as their genuine narrow primitive (→ a genuine `I8`/`I16`/… const),
-    /// not `Ty::Unknown` → `I64`. Exactly [`Self::is_integer`]: an integer
-    /// literal pins to any integer width, and to nothing else (`Bool` / `Char` /
-    /// the `f*` family reject). Widened from the frozen v0 `{Int, I32, I64, U16}`
-    /// once type-accurate narrow memory (B2b (c)) lets a genuine narrow const
-    /// feed `Memory::store::<uN>`. Distinct from "is an integer width" only as a
-    /// naming clarity — the policy IS family membership.
+    /// integer width family (B2b, `plan_values.md` §3b) PLUS `bit` (B5): a `0`/`1`
+    /// int literal pins to `bit` though `bit` is not an arithmetic integer. So
+    /// `21::<u8>` / `20::<i8>` / `1::<bit>` check as their genuine primitive (→ a
+    /// genuine `I8`/… / a `bit`-tagged const), not `Ty::Unknown` → `I64`.
+    /// Deliberately **decoupled** from [`Self::is_integer`]: `bit` accepts an int
+    /// literal but is a distinct scalar value type, not an integer width (no
+    /// arithmetic, no `::<T>` int↔int width conversion). Its {0, 1} domain is a
+    /// separate check-time gate (E0740), not part of literal admission. `Bool` /
+    /// `Char` / the `f*` family reject.
     #[must_use]
     pub const fn accepts_int_literal(self) -> bool {
-        self.is_integer()
+        self.is_integer() || matches!(self, Primitive::Bit)
     }
 }
 
@@ -196,6 +208,7 @@ mod tests {
             Primitive::U64,
             Primitive::Bool,
             Primitive::Char,
+            Primitive::Bit,
             Primitive::F8,
             Primitive::F16,
             Primitive::F32,
@@ -288,11 +301,30 @@ mod tests {
         for p in [
             Primitive::Bool,
             Primitive::Char,
+            Primitive::Bit,
             Primitive::F8,
             Primitive::F32,
             Primitive::F64,
         ] {
             assert!(!p.is_integer());
         }
+    }
+
+    /// B5: `bit` is a lowercase distinct primitive (like `u8`) — it round-trips
+    /// its spelling, is a 1-byte word, is NEITHER an integer NOR a float, yet a
+    /// `0`/`1` int literal **pins** to it (`accepts_int_literal` is decoupled from
+    /// `is_integer`). Uppercase `"Bit"` does not resolve.
+    #[test]
+    fn bit_is_a_distinct_int_literal_pinning_scalar() {
+        assert_eq!(Primitive::from_name("bit"), Some(Primitive::Bit));
+        assert_eq!(Primitive::Bit.name(), "bit");
+        assert_eq!(Primitive::from_name("Bit"), None);
+        assert_eq!(Primitive::Bit.scalar_width(), 1);
+        assert!(!Primitive::Bit.is_integer());
+        assert!(!Primitive::Bit.is_float());
+        // A `bit` accepts a `0`/`1` int literal though it is not an integer —
+        // the one primitive where `accepts_int_literal` and `is_integer` diverge.
+        assert!(Primitive::Bit.accepts_int_literal());
+        assert!(Primitive::Bit.accepts_int_literal() && !Primitive::Bit.is_integer());
     }
 }

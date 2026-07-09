@@ -131,6 +131,14 @@ pub enum ScalarTy {
     /// distinguished statically. `Bool` has no arithmetic; logical `&&`/`||`/`!`
     /// are the bitwise slice's (B6) short-circuit control-flow concern.
     Bool,
+    /// `bit` — a value ∈ {0, 1}, one 1-byte word over the SAME `I8` machine repr
+    /// as `Bool`/`u8`, a **distinct** type distinguished statically (B5,
+    /// `plan_values.md` §2/§10; owner 2026-07-09 — "a bool is a bit with different
+    /// arithmetic"). A `bit` literal is one word carried as a `Bit`-tagged `Int`
+    /// const, it crosses a `fn` boundary byte-exact, and `==`/`!=` fold to a
+    /// `Bit`-tagged unsigned `icmp`. Bitwise `& | ^ ~ << >>` are the B6 slice; B5
+    /// has `==`/`!=` only. Its {0, 1} domain is enforced at check time (E0740).
+    Bit,
 }
 
 impl ScalarTy {
@@ -158,6 +166,9 @@ impl ScalarTy {
             Primitive::Char => Self::Char,
             // A `Bool` rides the one-byte `I8` word as its own tag (B4).
             Primitive::Bool => Self::Bool,
+            // A `bit` rides the SAME one-byte `I8` word as its own tag (B5),
+            // distinct from `Bool` at the type level.
+            Primitive::Bit => Self::Bit,
         })
     }
 
@@ -173,10 +184,10 @@ impl ScalarTy {
             // shares with `i32`/`u32` (a distinct type, converting by identity).
             Self::I32 | Self::U32 | Self::Char => ClifRepr::I32,
             Self::I16 | Self::U16 => ClifRepr::I16,
-            // A `Bool` is a single unsigned byte (value ∈ {0, 1}) — the `I8`
-            // repr it shares with `u8`/`i8` (a distinct type; the `bit` type
-            // B5 will share it too, distinguished statically).
-            Self::I8 | Self::U8 | Self::Bool => ClifRepr::I8,
+            // A `Bool`/`bit` is a single unsigned byte (value ∈ {0, 1}) — the
+            // `I8` repr they share with `u8`/`i8` (each a distinct type,
+            // distinguished statically; B5 lands `bit`).
+            Self::I8 | Self::U8 | Self::Bool | Self::Bit => ClifRepr::I8,
             Self::F8 | Self::F16 | Self::F32 => ClifRepr::F32,
             Self::F64 => ClifRepr::F64,
         }
@@ -201,8 +212,8 @@ impl ScalarTy {
     /// Cranelift compare (`slt` vs `ult`) and widen (`sextend` vs `uextend`).
     /// Only meaningful (and only consulted) for the integer class; the float
     /// tags report `false` (their comparison is `fcmp`, never `icmp`), and
-    /// `Char` / `Bool` report `false` (a code point and a truth value are
-    /// unsigned — their compare is `ueq`/`ult`).
+    /// `Char` / `Bool` / `Bit` report `false` (a code point, a truth value, and
+    /// a bit are unsigned — their compare is `ueq`/`ult`).
     #[must_use]
     pub const fn is_signed(self) -> bool {
         matches!(
