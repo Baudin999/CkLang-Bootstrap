@@ -204,6 +204,16 @@ pub fn check_fn_body(
 /// that operand type. Every other operator / operand shape is `Ty::Unknown`
 /// (fail-soft): full operator typing is trait-dispatched TY4 work
 /// (operators → declared traits), not synthesized here.
+/// The operator symbol for a **value-logical** binary connective (`&&` / `||`,
+/// B6a) — drives the `Bool` typing in [`Walker::synth_binary`] — else `None`.
+const fn value_logical_symbol(op: ck_hir::BinOp) -> Option<&'static str> {
+    match op {
+        ck_hir::BinOp::AndAnd => Some("&&"),
+        ck_hir::BinOp::OrOr => Some("||"),
+        _ => None,
+    }
+}
+
 fn add_result(op: ck_hir::BinOp, lhs: &Ty, rhs: &Ty) -> Ty {
     if op != ck_hir::BinOp::Add {
         return Ty::Unknown;
@@ -478,9 +488,16 @@ impl Walker<'_> {
             ExprKind::Ref(res) => self.synth_ref_at(*res, id),
             ExprKind::Call { callee, args } => self.synth_call(*callee, args, expr.span),
             &ExprKind::BinaryOp { op, lhs, rhs } => self.synth_binary(op, lhs, rhs),
-            ExprKind::UnaryOp { operand, .. } => {
-                self.synth(*operand);
-                Ty::Unknown
+            // Value-logical `!` (B6a) requires a `Bool` operand and is `Bool`;
+            // every other unary (`-`, type-algebra `not`) is fail-soft TY3/TY4.
+            &ExprKind::UnaryOp { op, operand } => {
+                let operand_ty = self.synth(operand);
+                if op == ck_hir::UnOp::LogicalNot {
+                    self.require_bool_operand("!", &operand_ty, operand);
+                    Ty::Primitive(crate::Primitive::Bool)
+                } else {
+                    Ty::Unknown
+                }
             }
             // TY7: a value-position type test (`x is T` / `x is not T`)
             // synthesizes `Bool`. Its narrowing effect on the continuation is
@@ -564,17 +581,30 @@ impl Walker<'_> {
         }
     }
 
-    /// Synthesize a binary operator. TY2 records totality; full operator
-    /// typing (numeric vs comparison vs trait-dispatched) is TY3/TY4 work
-    /// (`docs/impl/type-system/TY4-constraints-and-coherence.md`). LC1 adds
-    /// the one **synthesis-only** result the typed run path needs — see
-    /// [`add_result`]. The arm itself emits no diagnostic; a declared boundary
-    /// that previously absorbed the `Unknown` now checks the real result — an
-    /// honest tightening, not a new rule.
+    /// Synthesize a binary operator. TY2 records totality; full trait-dispatched
+    /// operator typing is TY3/TY4 work. LC1 adds the synthesis-only `add_result`
+    /// (a declared boundary now checks the real result); B6a adds the
+    /// value-logical `&&` / `||` (`Bool` operands + result, E0741 otherwise).
     fn synth_binary(&mut self, op: ck_hir::BinOp, lhs: ExprId, rhs: ExprId) -> Ty {
         let l = self.synth(lhs);
         let r = self.synth(rhs);
+        // Value-logical `&&` / `||` (B6a): both operands `Bool`, result `Bool`.
+        if let Some(sym) = value_logical_symbol(op) {
+            self.require_bool_operand(sym, &l, lhs);
+            self.require_bool_operand(sym, &r, rhs);
+            return Ty::Primitive(crate::Primitive::Bool);
+        }
         add_result(op, &l, &r)
+    }
+
+    /// Enforce a value-logical operand's `Bool` type (B6a, E0741) — fail-soft on
+    /// `Unknown` (`assignable` absorbs it), as the `while` Bool check (E0732).
+    fn require_bool_operand(&mut self, operator: &str, operand_ty: &Ty, operand: ExprId) {
+        if !crate::assignable(operand_ty, &Ty::Primitive(crate::Primitive::Bool)) {
+            let span = self.body.expr(operand).span;
+            let d = crate::diag::e0741(operator, operand_ty, span, self.interner);
+            self.diagnostics.push(d);
+        }
     }
 
     /// Synthesize a value-position reference. `ref_id` is the `Ref` node's

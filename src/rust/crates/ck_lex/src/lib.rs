@@ -682,6 +682,10 @@ impl<'src> Lexer<'src> {
             (b'=', Some(b'>')) => (SyntaxKind::FatArrow, 2),
             (b'=', _) => (SyntaxKind::Eq, 1),
             (b'!', Some(b'=')) => (SyntaxKind::BangEq, 2),
+            (b'!', _) => (SyntaxKind::Bang, 1), // maximal munch: `!=` above wins
+            // B6a value-logical: only the doubled form lexes (bitwise `&`/`|` = B6b).
+            (b'&', Some(b'&')) => (SyntaxKind::AmpAmp, 2),
+            (b'|', Some(b'|')) => (SyntaxKind::PipePipe, 2),
             (b'<', Some(b'=')) => (SyntaxKind::LAngleEq, 2),
             (b'<', _) => (SyntaxKind::LAngle, 1),
             (b'>', Some(b'=')) => (SyntaxKind::RAngleEq, 2),

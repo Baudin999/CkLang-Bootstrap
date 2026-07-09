@@ -164,6 +164,29 @@ fn comparators() {
 }
 
 #[test]
+fn value_logical_operators() {
+    // B6a: value-logical `&&` / `||` / `!` (SYMBOLS). Maximal munch keeps `!=`
+    // a `BangEq` while a lone `!` is the new `Bang`.
+    assert_eq!(kinds("&&"), vec![SyntaxKind::AmpAmp, SyntaxKind::Eof]);
+    assert_eq!(kinds("||"), vec![SyntaxKind::PipePipe, SyntaxKind::Eof]);
+    assert_eq!(kinds("!"), vec![SyntaxKind::Bang, SyntaxKind::Eof]);
+    assert_eq!(
+        kinds("!a"),
+        vec![SyntaxKind::Bang, SyntaxKind::Ident, SyntaxKind::Eof]
+    );
+    // `!=` stays one token (maximal munch), not `Bang` `Eq`.
+    assert_eq!(kinds("!="), vec![SyntaxKind::BangEq, SyntaxKind::Eof]);
+}
+
+#[test]
+fn lone_ampersand_or_pipe_is_not_a_token() {
+    // Only the doubled forms lex — bitwise `&` / `|` are the B6b slice, so a
+    // lone `&` / `|` stays a lex error for now.
+    assert_eq!(kinds("&"), vec![SyntaxKind::Error, SyntaxKind::Eof]);
+    assert_eq!(kinds("|"), vec![SyntaxKind::Error, SyntaxKind::Eof]);
+}
+
+#[test]
 fn arithmetic_operators() {
     assert_eq!(
         kinds("+-*/%"),

@@ -58,7 +58,9 @@ use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
 use ck_types::{Ty, TypeckResults};
 
-use crate::floor_ir::{self, BlockId, ConstVal, ExprId, ExprKind, ListMethod, Stmt, StmtKind};
+use crate::floor_ir::{
+    self, BlockId, ConstVal, ExprId, ExprKind, ListMethod, ScalarBinOp, Stmt, StmtKind,
+};
 use crate::layout::{RecordLayout, ScalarTy};
 
 /// The interned names of the mock-state list-mutation methods (slice E4), so
@@ -164,10 +166,7 @@ impl Lowering<'_> {
             hir::ExprKind::BinaryOp { op, lhs, rhs } => {
                 return self.lower_binary_expr(hid, *op, *lhs, *rhs);
             }
-            hir::ExprKind::UnaryOp { op, operand } => ExprKind::UnaryOp {
-                op: *op,
-                operand: self.lower_expr(*operand)?,
-            },
+            &hir::ExprKind::UnaryOp { op, operand } => self.lower_unary_op(op, operand, span)?,
             // A nested block in value position flattens into the current
             // block (inside its own LC10 scope: `defer`s run at its exits,
             // `trap`s merge at its end): its statements append here, its
@@ -405,6 +404,32 @@ impl Lowering<'_> {
         };
         self.push_stmt(kind, stmt.span);
         Ok(())
+    }
+
+    /// Lower a prefix unary. Value-logical `!` (B6a) rides the SCALAR TIER
+    /// (`!a` ≡ `a == false`, an unsigned `icmp` of the 1-byte `Bool` truth word,
+    /// the SAME comparison the `==`/`!=` fold emits — no floor leaf, no new
+    /// codegen); every other unary (`-`) is the generic passthrough.
+    fn lower_unary_op(
+        &mut self,
+        op: hir::UnOp,
+        operand: HirExprId,
+        span: Span,
+    ) -> Result<ExprKind, LowerError> {
+        if op == hir::UnOp::LogicalNot {
+            let a = self.lower_expr(operand)?;
+            let b = self.const_bool(false, span);
+            return Ok(ExprKind::ScalarOp {
+                op: ScalarBinOp::Eq,
+                ty: ScalarTy::Bool,
+                a,
+                b,
+            });
+        }
+        Ok(ExprKind::UnaryOp {
+            op,
+            operand: self.lower_expr(operand)?,
+        })
     }
 
     /// Append a statement to the current block.

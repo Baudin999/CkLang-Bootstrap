@@ -50,6 +50,12 @@ pub enum SyntaxKind {
     Eq,
     EqEq,
     BangEq,
+    /// `!` — value-logical negation (B6a); maximal munch keeps `!=` a `BangEq`.
+    Bang,
+    /// `&&` — value-logical conjunction, short-circuit (B6a); doubled form only.
+    AmpAmp,
+    /// `||` — value-logical disjunction, short-circuit (B6a); doubled form only.
+    PipePipe,
     LAngleEq,
     RAngleEq,
     Plus,
@@ -403,17 +409,9 @@ pub enum SyntaxKind {
     /// `seed fn Name ...` — a test-only setup / inspection helper inside a
     /// [`TestBlock`], not part of the production contract
     /// ([effects.md#the-test-block](../../../../docs/effects.md#the-test-block)).
-    /// `seed` is a **hard keyword** ([`Seed`]) as of slice 30: the two
-    /// documented uses of `seed` as an ordinary identifier — a record field
-    /// (`TestStarted { ..., seed: u64 }`) and a member-access path
-    /// (`l.seed.clear()`) — were design drift and have been removed
-    /// (`TestStarted.seed` was renamed to `rnd_seed`; tests never reach into
-    /// `seed fn`s via member access because they are precedence-marked
-    /// auto-run setup). With both legitimate identifier positions gone the
-    /// contextual-recognition trick from slice 27 has no remaining
-    /// justification, and the parser now dispatches on [`Seed`] directly
-    /// inside `parse_test_block_body` rather than the `Ident fn` lookahead.
-    /// The CST shape is unchanged: `SeedFn` still wraps a `FnDecl`. Slice 30.
+    /// `seed` is a **hard keyword** ([`Seed`]) as of slice 30 (its two former
+    /// identifier uses were drift and removed); the parser dispatches on
+    /// [`Seed`] directly. `SeedFn` wraps a [`FnDecl`]. Slice 30.
     SeedFn,
     /// `actor Name { ActorMember* }` top-level declaration
     /// ([actors.md](../../../../docs/actors.md)). An actor is a typed bag of

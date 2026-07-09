@@ -47,7 +47,10 @@
 //! operand is a single type, not a value expression); `and` / `or` are
 //! ordinary infix [`SyntaxKind::BinaryExpr`]s at `(6, 7)` / `(4, 5)`; `not`
 //! is a prefix [`SyntaxKind::UnaryExpr`] at right-binding-power 7. The
-//! value-algebra `&&` / `||` are not yet in the grammar.
+//! value-logical `&&` / `||` (B6a, SYMBOLS — distinct from the type-algebra
+//! `and` / `or` WORDS) are infix [`SyntaxKind::BinaryExpr`]s at `(16, 17)` /
+//! `(14, 15)` (looser than comparison, `&&` tighter than `||`), and `!` is a
+//! prefix [`SyntaxKind::UnaryExpr`] at right-binding-power [`BANG_BP`].
 //!
 //! Productions live in their own file so `lib.rs` stays under the
 //! architectural per-file line cap (R3). The shared cursor / builder /
@@ -280,6 +283,10 @@ impl Parser {
             // value-position precedence (docs/syntax.md).
             SyntaxKind::Minus => self.parse_unary_expr(NEG_BP),
             SyntaxKind::Not => self.parse_unary_expr(NOT_BP),
+            // Prefix `!` (value-logical negation, B6a) — a SYMBOL distinct from
+            // the type-algebra `not` keyword. Right-bp [`BANG_BP`] binds tighter
+            // than comparisons so `!a == b` reads as `(!a) == b`.
+            SyntaxKind::Bang => self.parse_unary_expr(BANG_BP),
             _ => {
                 let span = self.cursor_span();
                 self.diagnostics
@@ -646,6 +653,13 @@ const fn infix_binding_power(kind: SyntaxKind) -> Option<(u8, u8)> {
             (30, 31)
         }
         SyntaxKind::EqEq | SyntaxKind::BangEq => (20, 21),
+        // Value-logical short-circuit connectives (B6a, SYMBOLS): looser than
+        // every comparison so `a == b && c == d` reads as `(a == b) && (c == d)`,
+        // and `&&` tighter than `||`. Both left-associative. DISTINCT from the
+        // type-algebra `and` / `or` (WORDS, below) — the three-layer taxonomy
+        // (owner 2026-07-09).
+        SyntaxKind::AmpAmp => (16, 17),
+        SyntaxKind::PipePipe => (14, 15),
         // Type-algebra logical connectives (value position), looser than
         // `with` (10, 11): `and` tighter than `or`, both left-associative.
         // Locked 2026-06-03 (docs/impl/03-parser.md).
@@ -657,6 +671,10 @@ const fn infix_binding_power(kind: SyntaxKind) -> Option<(u8, u8)> {
 
 /// Right-binding-power of prefix `-` (numeric negation).
 const NEG_BP: u8 = 60;
+/// Right-binding-power of prefix `!` (value-logical negation, B6a). Binds as
+/// tightly as `-` so `!a == b` reads as `(!a) == b` and `!a && b` as
+/// `(!a) && b` — `!` tighter than every comparison / logical infix.
+const BANG_BP: u8 = 60;
 /// Right-binding-power of prefix `not` (type-algebra logical negation) —
 /// below the `is` type-test tier ([`TYPE_TEST_BP`] = 8) so `not x is Int`
 /// reads as `not (x is Int)`, and above `and` / `or` so `not x and y`

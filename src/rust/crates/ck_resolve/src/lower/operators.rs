@@ -34,9 +34,9 @@ impl Lowering<'_> {
         }
     }
 
-    /// Lower a `UnaryExpr` (`op operand`) — prefix `-` (numeric negation) or
-    /// prefix `not` (type-algebra logical negation), mapped by
-    /// [`un_op_of_token`].
+    /// Lower a `UnaryExpr` (`op operand`) — prefix `-` (numeric negation),
+    /// prefix `not` (type-algebra logical negation), or prefix `!`
+    /// (value-logical negation, B6a), mapped by [`un_op_of_token`].
     pub(super) fn lower_unary(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
         let op_tok = node.children.iter().find_map(|c| match c {
             SyntaxChild::Token(t) => un_op_of_token(t.kind),
@@ -91,6 +91,10 @@ fn bin_op_of_token(kind: SyntaxKind) -> Option<BinOp> {
         SyntaxKind::RAngleEq => BinOp::Ge,
         SyntaxKind::And => BinOp::And,
         SyntaxKind::Or => BinOp::Or,
+        // Value-logical short-circuit connectives (B6a, SYMBOLS) — DISTINCT HIR
+        // variants from the type-algebra `and` / `or`.
+        SyntaxKind::AmpAmp => BinOp::AndAnd,
+        SyntaxKind::PipePipe => BinOp::OrOr,
         _ => return None,
     })
 }
@@ -102,6 +106,9 @@ fn un_op_of_token(kind: SyntaxKind) -> Option<UnOp> {
     Some(match kind {
         SyntaxKind::Minus => UnOp::Neg,
         SyntaxKind::Not => UnOp::Not,
+        // Value-logical negation (B6a, SYMBOL) — a DISTINCT HIR variant from the
+        // type-algebra `not`.
+        SyntaxKind::Bang => UnOp::LogicalNot,
         _ => return None,
     })
 }

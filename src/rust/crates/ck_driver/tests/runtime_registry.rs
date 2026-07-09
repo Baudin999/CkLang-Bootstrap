@@ -313,6 +313,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // return, one `I8` word). Its {0, 1} domain is a check-time gate (E0740);
     // bitwise `& | ^ ~ << >>` deferred to B6. Each proven, exit 42.
     "bit_scalar",
+    // `bool_logic_run::fn_main_runs_value_logical_operators_with_short_circuit_end_to_end`
+    // — the B6a gate: VALUE-logical `&&` / `||` / `!` on `Bool` (SYMBOLS, the
+    // owner's three-layer taxonomy: TYPE logical = WORDS, VALUE logical =
+    // SYMBOLS, bitwise = B6b). `&&` / `||` SHORT-CIRCUIT via the existing branch
+    // tier (`a && b` ≡ `if a then b else false`), NOT a floor leaf (ISA stays
+    // 23); `!` rides the scalar tier (`!a` ≡ `a == false`). The truth table
+    // (checks 1..8) proves value correctness; the Memory-observed witnesses
+    // (checks 9..12 — `poke(s, at)` writes only when its `&&`/`||` reaches it)
+    // prove short-circuit is real. Each proven, exit 42.
+    "bool_logic",
     // `float_narrow_run::fn_main_computes_narrow_float_ops_to_a_pinned_value` —
     // the A4b gate: `f8`/`f16` are distinct manifest types over a LOWERED `f32`
     // repr (`ValueRepr::Scalar(F8/F16)` → Cranelift `F32`); their literals,

@@ -14,9 +14,8 @@ MMO-snake server: a domain (`Snake.ck`), the pure ruleset (`Rules.ckh`/`.ck`),
 the game-networking effect `Net` (`Net.ckh`/`.ck`) and the raw bidirectional
 transport effect `Socket` (`Socket.ckh`/`.ck`), the production `SocketNet`
 provider that layers `Net` over `Socket` (`SocketNet.ck`), the server `actor
-World` (`World.ck`), and the entry + tests (`Main.ck`). Its gaps are the value
-operators the lexer does not tokenise yet (`&&`/`||` → `E0001`), `receive` slots
-that carry a return type / effect row the parser does not yet accept (the
+World` (`World.ck`), and the entry + tests (`Main.ck`). Its gaps are `receive`
+slots that carry a return type / effect row the parser does not yet accept (the
 `E0110`/`E0105` cascade in `World.ck`), statement-position `match` in slot bodies
 (`E0036`), effect/provider header parsing (`E0103`/`E0092` with `E0013`
 recovery), a stray-token record recovery (`E0078`), and the cross-module refs
@@ -37,18 +36,6 @@ module-private symbol (`E0302`).
 ### Rules.ck
 
 ```trap
-E0001: 48, 13
-E0001: 48, 14
-E0001: 48, 31
-E0001: 48, 32
-E0001: 48, 44
-E0001: 48, 45
-E0001: 64, 12
-E0001: 64, 13
-E0001: 64, 24
-E0001: 64, 25
-E0036: 48, 13
-E0036: 64, 12
 E0302: 40, 33
 E0302: 41, 33
 E0302: 42, 33

@@ -228,6 +228,48 @@ fn unary_binds_tighter_than_mul() {
 }
 
 #[test]
+fn value_logical_and_looser_than_comparison() {
+    // B6a: `a == b && c == d` → BinaryExpr(&&, BinaryExpr(==,..), BinaryExpr(==,..)).
+    let out = parse_expr_str("a == b && c == d");
+    assert!(out.diagnostics.is_empty());
+    let outer = first_expr_child(&out);
+    assert_eq!(outer.kind, SyntaxKind::BinaryExpr);
+    assert!(token_kinds(outer).contains(&SyntaxKind::AmpAmp));
+    let inners: usize = outer
+        .children
+        .iter()
+        .filter(
+            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::BinaryExpr),
+        )
+        .count();
+    assert_eq!(inners, 2, "both operands of `&&` are the `==` comparisons");
+}
+
+#[test]
+fn value_logical_and_binds_tighter_than_or() {
+    // B6a: `a || b && c` → BinaryExpr(||, a, BinaryExpr(&&, b, c)).
+    let out = parse_expr_str("a || b && c");
+    assert!(out.diagnostics.is_empty());
+    let outer = first_expr_child(&out);
+    assert_eq!(outer.kind, SyntaxKind::BinaryExpr);
+    assert!(token_kinds(outer).contains(&SyntaxKind::PipePipe));
+    let inner = direct_child(outer, SyntaxKind::BinaryExpr).expect("inner `&&`");
+    assert!(token_kinds(inner).contains(&SyntaxKind::AmpAmp));
+}
+
+#[test]
+fn value_logical_not_is_prefix_unary_tighter_than_comparison() {
+    // B6a: `!a == b` → BinaryExpr(==, UnaryExpr(!, a), b).
+    let out = parse_expr_str("!a == b");
+    assert!(out.diagnostics.is_empty());
+    let outer = first_expr_child(&out);
+    assert_eq!(outer.kind, SyntaxKind::BinaryExpr);
+    assert!(token_kinds(outer).contains(&SyntaxKind::EqEq));
+    let unary = direct_child(outer, SyntaxKind::UnaryExpr).expect("prefix `!`");
+    assert!(token_kinds(unary).contains(&SyntaxKind::Bang));
+}
+
+#[test]
 fn comparison_lower_than_add() {
     // a + b < c + d → BinaryExpr(<, BinaryExpr(+, a, b), BinaryExpr(+, c, d)).
     let out = parse_expr_str("a + b < c + d");

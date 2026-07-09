@@ -74,7 +74,7 @@ paths.map(File::open)       // pass it as a callback
 CkLang's boolean operators split STRICTLY across two algebras, and the two never mix in one expression (locked 2026-05-28):
 
 - **Type-algebra (over types and type predicates):** `and`, `or`, `not`, `is`, `is not` — keywords. See [traits.md](traits.md) for the full constraint algebra. In type position, only `or` currently produces a type (a union); `and` is constraint-only.
-- **Value-algebra (over runtime boolean values):** `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=` — symbolic operators.
+- **Value-algebra (over runtime boolean values):** `&&`, `||`, `!`, `==`, `!=`, `<`, `<=`, `>`, `>=` — symbolic operators. The value-logical `&&` / `||` / `!` (B6a) operate on `Bool` values, produce `Bool`, and are the SYMBOL layer of the owner's three-layer taxonomy (type logical = the WORDS above; value logical = these SYMBOLS; bitwise = `&`/`|`/`<<`, a separate symbol set). `&&` / `||` **short-circuit** (the language has effects, so short-circuit is observable): `a && b` evaluates `b` only when `a` is true; `a || b` evaluates `b` only when `a` is false. `!a` is boolean negation. A non-`Bool` operand is a compile error (E0741).
 
 **No mixed-semantics expression.** `x is Int && x > 0` is not a single guard, because `is` lives in the type-algebra and `&&` in the value-algebra. To express both checks the user writes **two sequential guards**, each pure in its own algebra — they compose by layering narrowings, and the [TY7 narrowing recognizer](impl/type-system/TY7-exhaustive-match-and-narrowing.md) handles each algebra independently:
 
@@ -100,6 +100,8 @@ Two consequences fall out of "the `is` right side is a single type, and value-po
 
 - `x is Cat or x is Dog` parses as `(x is Cat) or (x is Dog)` — the `or` joins two `Bool` tests, it does **not** build a `Cat or Dog` union on the right of one `is`. The [TY7 narrowing recognizer](impl/type-system/TY7-exhaustive-match-and-narrowing.md) collapses that same-value disjunction back to a `Cat or Dog` narrowing. To test against a union in one `is`, parenthesize the type: `x is (Cat or Dog)`.
 - Because the tier is looser than `with`, `q with p is Admin` reads as `(q with p) is Admin`, and `not x is Int` reads as `not (x is Int)` (`is` binds tighter than `not`).
+
+The **value-logical symbols** (B6a) take conventional precedence: `!` binds tighter than every comparison (`!a == b` is `(!a) == b`), and `&&` / `||` bind **looser** than the comparisons but tighter than the type-algebra tier — `&&` tighter than `||` — so `a == b && c == d` parses as `(a == b) && (c == d)`. These are DISTINCT from the type-algebra `and` / `or` / `not` above (the two algebras never mix in one expression).
 
 `is not` is two tokens (`is` then `not`); the lexer never fuses them, so the parser consumes the trailing `not` as the negation of the type-test rather than as a prefix `not` on the right-hand type.
 

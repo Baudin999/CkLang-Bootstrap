@@ -60,10 +60,13 @@ pub enum Lit {
     Bool,
 }
 
-/// A binary operator: the arithmetic / comparison set plus the type-algebra
+/// A binary operator: the arithmetic / comparison set, the type-algebra
 /// logical connectives `and` / `or` (value position, locked 2026-06-03 —
-/// `docs/impl/03-parser.md`). The value-algebra `&&` / `||` are a separate,
-/// not-yet-grammared spelling and are **not** these variants.
+/// `docs/impl/03-parser.md`), and the **value-logical** short-circuit
+/// connectives `&&` / `||` (B6a — SYMBOLS, value-level boolean logic on
+/// `Bool`). The three layers are DISTINCT (owner 2026-07-09): TYPE logical =
+/// WORDS (`and`/`or`/`is`), VALUE logical = SYMBOLS (`&&`/`||`), bitwise =
+/// symbols (B6b). `AndAnd` / `OrOr` are NOT the type-algebra `And` / `Or`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BinOp {
     Add,
@@ -81,15 +84,31 @@ pub enum BinOp {
     And,
     /// Type-algebra logical disjunction (`P or Q`).
     Or,
+    /// Value-logical conjunction (`a && b`, B6a) — short-circuit boolean logic
+    /// on `Bool`, distinct from the type-algebra [`Self::And`]. Lowers via the
+    /// existing branch tier (`a && b` ≡ `if a then b else false`); `b` is
+    /// evaluated only when `a` is true.
+    AndAnd,
+    /// Value-logical disjunction (`a || b`, B6a) — short-circuit boolean logic
+    /// on `Bool`, distinct from the type-algebra [`Self::Or`]. Lowers via the
+    /// existing branch tier (`a || b` ≡ `if a then true else b`); `b` is
+    /// evaluated only when `a` is false.
+    OrOr,
 }
 
-/// A prefix unary operator: numeric negation (`-`) and type-algebra logical
-/// negation (`not`, value position — locked 2026-06-03).
+/// A prefix unary operator: numeric negation (`-`), type-algebra logical
+/// negation (`not`, value position — locked 2026-06-03), and **value-logical**
+/// negation (`!`, B6a — a SYMBOL, boolean not on `Bool`, distinct from the
+/// type-algebra `not`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UnOp {
     Neg,
     /// Type-algebra logical negation (`not P`).
     Not,
+    /// Value-logical negation (`!a`, B6a) — boolean not on a `Bool` value,
+    /// distinct from the type-algebra [`Self::Not`]. Lowers via the scalar tier
+    /// (an unsigned `icmp` of the 1-byte truth word against `false`).
+    LogicalNot,
 }
 
 /// One lowered expression node: its [`ExprKind`] and its source [`Span`] (the
@@ -117,8 +136,8 @@ pub enum ExprKind {
         /// The argument expressions, in order.
         args: Vec<ExprId>,
     },
-    /// `lhs op rhs` — an arithmetic or comparison binary operator. Logical
-    /// `&&` / `||` are deferred (see [`BinOp`]).
+    /// `lhs op rhs` — an arithmetic, comparison, type-algebra logical, or
+    /// value-logical short-circuit binary operator (see [`BinOp`]).
     BinaryOp {
         /// The operator.
         op: BinOp,

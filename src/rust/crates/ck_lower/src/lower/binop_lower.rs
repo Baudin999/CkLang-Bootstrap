@@ -22,10 +22,10 @@
 //! arithmetic tier maps 1:1 onto a single Cranelift op, exactly like the
 //! integer tier, so the floor ISA row-set does not grow.
 
-use ck_hir::{self as hir, ExprId as HirExprId};
+use ck_hir::{self as hir, ExprId as HirExprId, Resolution};
 use ck_types::{Primitive, Ty};
 
-use crate::floor_ir::{ExprId, ExprKind, ScalarBinOp};
+use crate::floor_ir::{ConstVal, ExprId, ExprKind, ScalarBinOp, Terminator};
 use crate::layout::ScalarTy;
 
 use super::{LowerError, Lowering};
@@ -42,6 +42,13 @@ impl Lowering<'_> {
         lhs: HirExprId,
         rhs: HirExprId,
     ) -> Result<ExprId, LowerError> {
+        // Value-logical `&&` / `||` (B6a) short-circuit via the EXISTING branch
+        // tier (`a && b` ≡ `if a then b else false`; `a || b` ≡ `if a then true
+        // else b`) — the RHS is evaluated only on the non-deciding side. NOT a
+        // floor leaf; reuses the same `Branch`/merge-block CFG `match` lowers to.
+        if matches!(op, hir::BinOp::AndAnd | hir::BinOp::OrOr) {
+            return self.lower_short_circuit(hid, op, lhs, rhs);
+        }
         if op == hir::BinOp::Add && self.is_string_typed(hid) {
             return self.lower_string_concat(hid, lhs, rhs);
         }
@@ -57,6 +64,94 @@ impl Lowering<'_> {
         let id = self.builder.alloc(kind, span);
         self.record_type(id, hid);
         Ok(id)
+    }
+
+    /// Short-circuit a value-logical `&&` / `||` (B6a) into the branch CFG the
+    /// module doc describes — the SAME `Branch` + merge-block-param mechanism
+    /// [`Self::lower_match`] builds, never a new control-flow form and never a
+    /// floor leaf. `a && b` ≡ `if a then b else false`; `a || b` ≡ `if a then
+    /// true else b`, so exactly one side evaluates the RHS and the other is a
+    /// `Bool` constant — the RHS's effects fire ONLY on the deciding branch
+    /// (observable short-circuit). Splits the current block; on return the
+    /// current block is the merge, whose one param carries the result.
+    fn lower_short_circuit(
+        &mut self,
+        hid: HirExprId,
+        op: hir::BinOp,
+        lhs: HirExprId,
+        rhs: HirExprId,
+    ) -> Result<ExprId, LowerError> {
+        let span = self.hir.expr(hid).span;
+        let and = op == hir::BinOp::AndAnd;
+
+        // Evaluate the guard (LHS) in the current block, then two-way branch.
+        let cond = self.lower_expr(lhs)?;
+        let entry = self.current;
+        let then_block = self.builder.create_block(span);
+        let else_block = self.builder.create_block(span);
+        self.builder.terminate(
+            entry,
+            Terminator::Branch {
+                cond,
+                then_block,
+                else_block,
+            },
+        );
+
+        // `&&`: RHS on the `then` side, `false` on `else`.
+        // `||`: `true` on the `then` side, RHS on `else`.
+        self.current = then_block;
+        let then_val = if and {
+            self.lower_expr(rhs)?
+        } else {
+            self.const_bool(true, span)
+        };
+        let then_exit = self.current;
+
+        self.current = else_block;
+        let else_val = if and {
+            self.const_bool(false, span)
+        } else {
+            self.lower_expr(rhs)?
+        };
+        let else_exit = self.current;
+
+        // The merge, created LAST so its id exceeds every RHS-subtree block that
+        // jumps into it (the block-order invariant `match` lowering also holds).
+        let merge = self.builder.create_block(span);
+        let result_local = self.fresh_local();
+        self.builder.add_param(merge, result_local);
+        self.builder.terminate(
+            then_exit,
+            Terminator::Jump {
+                block: merge,
+                args: vec![then_val],
+            },
+        );
+        self.builder.terminate(
+            else_exit,
+            Terminator::Jump {
+                block: merge,
+                args: vec![else_val],
+            },
+        );
+        self.current = merge;
+        let result = self
+            .builder
+            .alloc(ExprKind::Ref(Resolution::Local(result_local)), span);
+        self.record_type(result, hid);
+        Ok(result)
+    }
+
+    /// A `Bool` constant (the eager side of a short-circuit, or the `false`
+    /// operand of a value-logical `!`), typed `Bool` so codegen materializes it
+    /// as the 1-byte `I8` truth word.
+    pub(super) fn const_bool(&mut self, value: bool, span: ck_span::Span) -> ExprId {
+        let id = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::Bool(value)), span);
+        self.builder.record_type(id, Ty::Primitive(Primitive::Bool));
+        id
     }
 
     /// Lower a binary operator to the generic primitive [`ExprKind::ScalarOp`]
