@@ -111,7 +111,7 @@ declares its max):
 **`Clock::tick`** — periodic message scheduling: "every 100 ms, send `Tick`
 to actor X". The timer queue is scheduler state; a DUE tick enqueues an
 ORDINARY message (FIFO, the normal mailbox path — no special delivery, so
-determinism and the meta stream are untouched). This is `plan_snake.md`'s tick
+determinism and the meta stream are untouched). This is the tick
 stone in its real form, and the MMO server's ~20 ticks/s driver.
 
 **`wait` — the scheduler's park, not a user primitive.** No runnable

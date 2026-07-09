@@ -732,7 +732,7 @@ Lego-block work that is genuinely *this* doc's (not lowering):
 
 - **`openat`(257)** — a trivial syscall-table addition (FS6).
 - **socket syscalls** (`socket`/`bind`/`accept`/`recvfrom`/`sendto`) + scheduler
-  `futex`/`epoll` — the table entries the live server (`plan_snake.md` Rung 3) needs.
+  `futex`/`epoll` — the table entries the live server (Rung 3) needs.
 - **the CkLang floor units themselves** — `Arena.ck`, `Supervisor.ck`,
   `Mailbox.ck`, `Scheduler.ck`, `Clock.ck`, `Time.ck`, `Meta.ck`, `Wire.ck`
   written over the syscall leaves (Rust keeps only codegen + the irreducible

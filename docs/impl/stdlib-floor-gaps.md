@@ -58,7 +58,7 @@ which is the point of reserving a keyword rather than reusing the old
   the `StdoutLog::{trace..fatal}` and `Time::now` rows were DELETED from
   `ck_resolve::intrinsics` — their live `.ck` sources are ordinary CkLang, never
   `= intrinsic`, so the rows were dead registry cruft. See `docs/stdlib.md` §2's
-  retired-form ledger and `plan_floor_drift.md` A1.)**
+  retired-form ledger.)**
 - **Call lowering is *not* in this slice.** This slice is surface + resolution +
   the registry seam only. Mapping an `intrinsic` call to its floor symbol /
   Cranelift op (string-value lowering, the Rust floor write primitive) is left

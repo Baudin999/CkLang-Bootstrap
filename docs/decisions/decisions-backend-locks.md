@@ -76,8 +76,7 @@ needs persistent mutable state, it is an **actor** — that is what actors are f
   "cells" (the arena / test / raise cells) are **not** a language feature — they
   are the compiler's lowering of **actor `state`** for the single-actor
   bootstrap interim, and each is deleted and re-expressed as ordinary
-  `state { }` fields on its owning actor (`plan_floor_drift.md` D4/D5,
-  `plan_lowering_supervisor.md`).
+  `state { }` fields on its owning actor.
 
 **The one irreducible seam (mechanism, not a language global):** an actor's
 `state` lives in its state-region, reached from a single anchor — *the current

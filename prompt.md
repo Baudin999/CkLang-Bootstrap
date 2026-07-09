@@ -1,132 +1,106 @@
-# prompt.md — handoff: uniform `<Actor>::spawn()` + Supervisor as a real actor
+# prompt.md — session handoff & open decisions
 
-**Role:** ORCHESTRATOR for `plan_lowering_supervisor.md`. You validate + integrate;
-sub-agents implement one slice each; you run gates + acceptance before landing; one
-slice per commit to `wip`.
+Written 2026-07-09 for tomorrow's continuation. This replaces the prior contents.
+It is the list of decisions still owed, not a log. Where we landed is summarized
+first; the **questions are §2** — that is the part to act on.
 
-## 1. THE GOAL
+## 1. What changed this session (context, not action)
 
-Build **`<Actor>::spawn()` as a UNIFORM actor-instantiation mechanism**.
-`Foo::spawn(args)` instantiates *any* declared actor — allocates its arena, its actor
-id, installs its **one mailbox**, runs its `spawn` body under its supervisor lifecycle.
+- **Doc architecture settled.** `plan.md` is now the **root dispatcher** (goal +
+  the ordered slice sequence, the only doc that may cite a `plan_*` leaf). The
+  `plan_*.md` files are **leaves**, never cited by other docs. **ist vs soll:**
+  the plans are the future (soll); `docs/*` describe what is implemented (ist);
+  the plan wins on conflict and `docs/*` updates as a slice lands.
+- **Root now holds** only the active slice leaves: `plan_values_02.md`,
+  `plan_literals.md`, `plan_show.md`, `plan_actor.md` (+ `plan.md`). The
+  functional/superseded plans were moved to `docs/old/` (counter, primes, snake,
+  crate_seams, floor_drift, lowering_supervisor, values).
+- **The build sequence (soll):** values_02 → function calls → traits →
+  prelude (world value-types) → show → actors.
+- **The memory model is pointer-free.** No heap, no GC, no addresses. Every
+  value (`String` included) is a `(position, length)` **offset** into the actor's
+  fenced region; positions are relative, so a `send` is **one copy-and-rebase
+  rule** — no codec-vs-copy split, no "pointer" exception. The C++ vocabulary was
+  struck from `plan_values_02 §4/§4a`, `plan_counter`, `CLAUDE.md`, `plan_show`.
+- **Ring-fence added** (`plan_actor.md §1a`): an actor's region is a **compile-time
+  bound**, not a measured high-water — `header + Σstate + mailbox + timers +
+  max transient(H)`, every term bounded because the value types and loops are.
 
-**`Supervisor` is itself a real `actor`.** `Supervisor::spawn()` is that same mechanism
-applied to the **root** — the root's self-spawn (`spawned_root`, no parent, no scheduler
-above it) is a *lifecycle detail of one instance*, NOT a special form.
+## 2. Open decisions — the questions to answer
 
-**Mailboxes:** one mailbox per actor (a bounded FIFO ring). An actor's many `receive<T>`
-functions are **dispatch arms over that single ring**, selected by the envelope
-`(tag, payload)` — NOT one mailbox per message type. "Plural" is *across* actors (each
-owns its ring), never per-`receive`; multiple rings inside one actor would break the
-deterministic-FIFO scheduler lock.
+Ranked by how much they block the build sequence.
 
-**`Bootstrap.ck`** is the compiler-synthesized entry shim for an app whose entry is an
-`actor Main` and has **no `fn main`** of its own. It supplies the `fn main`:
+### A. Slice 1 (values_02) — settle before implementing
 
-```
-fn main() -> Unit {
-    let supervisor = Supervisor::spawn()   // the FIRST bootstrapped actor
-    supervisor.run(Main)                    // method call on the actor INSTANCE
-}
-```
+1. **Bucket ladder: `2^k` or `16^k`?** `16^k` wastes up to 15/16 of capacity and
+   fragments list/string types across the strict `fn` boundary; `2^k` caps waste
+   at ≤2×. My recommendation: **`2^k`**. Flagged open in `plan_values_02 §2` and
+   `plan.md` slice 1. — **Your call.**
 
-**Topology:** `Bootstrap.ck` → `Supervisor` (root actor, spawned first) → every other
-actor (e.g. `tests/corpus/helloWorld`), all through the one uniform `<Actor>::spawn()`.
-Doorway to MA4 (`send`/`receive`).
+2. **`[]::<T,N>` — coerce or originate?** `plan_values_02 §2a` blesses the empty-list
+   turbofish, but §1.4's coercion rule requires *same element type* (an empty list
+   has none). So `[]::<Int,4>` is not a coercion — it **originates** the type. Needs
+   one sentence marking it the single origination case, or the "turbofish is always
+   coercion" claim is false. — **Confirm the framing; I'll edit.**
 
-**Target gate:** `Bootstrap.ck` runs → `Supervisor::spawn()` brings up the root first →
-the Supervisor spawns `helloWorld` and it runs. A bare `Foo::spawn()` detached from the
-Supervisor is NOT the gate.
+3. **`docs/impl/type-system/TY1-...:35` rewrite.** You confirmed "no coercion between
+   distinct integer widths" is wrong. It is IST, so it updates *as the values slice
+   lands*. — **Want me to draft the replacement wording now, or defer to the slice?**
 
-**Discipline (last session diverged here — reverted):** follow the owner's explicit
-direction; design + get sign-off before building anything non-trivial; take pushback the
-first time; mark Claude-synthesis vs owner-decision. The corrected direction is
-Supervisor-as-actor + uniform spawn — NOT the special-cased `spawn_root` singleton the
-previous session built.
+### B. Slice 3 (traits) — needs a leaf written
 
-## 2. WHAT EXISTS — slice 1.0 front end (keep it)
+4. **Operator-trait tier.** You confirmed these are needed: `Add` / `Ord` /
+   **`Equals`** (the real behavior trait — not `Eq`), plus `Convert`, `++`, `pow`.
+   None is declared today. Needs a **traits leaf** (`plan_traits.md`?) that also
+   draws the direct-to-instruction (closed `Primitive` set) vs via-trait (user PODs)
+   line. — **Write the traits leaf next session?**
 
-`<Actor>::spawn()` parses + resolves + typechecks; lowering is deferred
-(`LowerError::SpawnUnsupported`). This is the real front end, not the divergence.
-- **Parse:** `<TypePath>::spawn(args)` → `SpawnExpr` CST → `ExprKind::Spawn { args }` HIR;
-  reserved `Spawn` token after `::` (`ck_parser/src/expr.rs`). `spawn` = hard keyword,
-  text-less parser KEPT.
-- **Resolve:** `ck_resolve/src/lower/mod.rs` `lower_spawn`.
-- **Typecheck:** `ck_types/src/actor_spawn.rs` `synth_actor_spawn` → `Ty::Actor(Declared(id))`;
-  args vs spawn slot via `ck_types/src/spawn_sig.rs` `SpawnSigTable`. Non-actor target = E0738.
-- **Lowering deferred:** `ck_lower/src/lower.rs`. Gate: `tests/corpus/spawn_pending` +
-  `spawn_pending_run.rs`.
+5. **`f64<precision: N>` home.** `plan_show.md` depends on declared float precision;
+   it lived in the archived `plan_values.md` and is not in `plan_values_02.md`. Where
+   does it belong — the traits leaf, or `plan_values_02`? — **Your call.**
 
-## 3. SALVAGE FROM `backup-diverged-1.1` (lift verbatim, don't rebuild)
+### C. Slice 4 (prelude / literals) — settle before writing lex/parse
 
-Correct + direction-agnostic; reverted only for riding in the same commit as `spawn_root`:
-- **`tests/corpus/stdlib/Bootstrap.ck`** — the source entry unit.
-- **`Main` behavior special form** — `const Main: Int = 0` rewritten by the pass to
-  `FuncAddr(<hoisted behavior>)`; `SupervisorFacts::with_bootstrap` / `bootstrap_func_addr`
-  (`ck_lower/src/lower/supervisor_facts.rs`), rewrite in `payload_lower.rs` `lower_ref_expr`.
-  NO ISA leaf.
-- **`ck_driver/src/compile/bootstrap.rs`** `lower_bootstrap_entry` — locate + resolve +
-  typecheck + lower `main`, arm `Main`.
-- **`entry_body` deletion + routing** — `emit_freestanding_actor` compiles `Bootstrap.ck::main`.
+6. **CTFE scope for `from_literal`.** Folding `$12.15 → Money(1215)` at compile time
+   needs to run CkLang in the compiler — **no such engine exists**. Options: (a) bound
+   `from_literal` to a foldable sublanguage (~50-line evaluator), or (b) lower to a
+   runtime call for now. **Do not build a general const-interpreter.** — **Pick (a)
+   or (b).**
 
-**Rebuild ONLY the spawn mechanism:** replace the backup's `spawn_root` singleton +
-`Supervisor::spawn_root()` with the uniform `<Actor>::spawn()` where `Supervisor` is a real
-`actor` and Bootstrap calls `supervisor.run(Main)`.
+7. **Generic literal engine timing.** The bounded-regex DSL+engine only beats
+   hand-written scanners at scale. **Hand-claim the first few world-types**
+   (Color/Money/Geo) and verify the engine earns itself before building it. —
+   **Agree to hand-claim-first?**
 
-## 4. MECHANISM TO SETTLE (vision decided; only wiring open — get sign-off before building)
+### D. Slice 6 (actors) — two anchor corrections owed in `plan_actor.md`
 
-1. **How spawn lowers to a running instance.** Generalize the single driver-hoisted app
-   behavior (`compile/supervisor.rs` `emit_freestanding_actor` / `ck_actor_behavior` hoist /
-   `Supervisor::run`): hoist the *target* actor's `spawn` body, take its `FuncAddr`, alloc
-   arena + id + mailbox, run. NO new ISA leaf — fact-armed pass rewrites.
-2. **How the Supervisor's intrinsics** (`dispatch`/`adopt`/`evict`/`raise_word` + `run`/
-   `teardown`) live once `mod Supervisor` (`Supervisor.ck:58`) becomes an `actor`.
-3. **How `supervisor.run(Main)` resolves** — method-call on an actor INSTANCE, a NEW path
-   vs. today's `mod` free-function `run`.
-4. **The root's distinguished bring-up** (`spawned_root`, no parent/scheduler) on the general
-   spawn path.
+8. **`receive` binder fork** (Step 1, already surfaced in the leaf): message type on
+   the parameter `fn receive(msg: CounterMsg)` (the ordinary-`fn` end state) vs the
+   current generic `receive<T>(msg)`. Gates Step 2's parser change. — **Your call.**
 
-## 5. LOCKS
+9. **Step 5 points at the wrong crate.** `plan_actor §6`/Step 5 say the
+   `resolve()==Name` probes live in `ck_lower/lower/*_facts.rs` — they don't. The
+   real probes are in **`ck_driver/src/compile/{supervisor,kernel}.rs`**, and
+   **`ck_resolve/intrinsics.rs` already name-matches** these. So the fix is *deleting
+   the ck_driver duplicate probe*, not "folding into the registry" (already there),
+   and the arch-test must scan `ck_driver`. Also **Step 0 deletes a `uses` keyword
+   that does not exist** (no `b"uses"` arm) — rewrite it to "confirm absence." —
+   **Approve these two edits to `plan_actor.md`?**
 
-- **`spawn`** = reserved hard keyword; token-kind parse; text-less parser KEPT.
-- **`Supervisor` is a real `actor`**, spawned first via uniform spawn, no special-case
-  (§4 Q2 = the intrinsics' internal wiring).
-- **`Bootstrap.ck`** = synthesized entry shim for `actor Main` / no `fn main`; body
-  `let supervisor = Supervisor::spawn(); supervisor.run(Main)` — instance method call.
-  RETIRES the old qualified `Supervisor::run(Main, s)` (that was conditioned on `mod`).
-- **One mailbox per actor; many `receive<T>`** = arms over the one ring.
-- **NO new floor ISA leaf; prefer reducing.** Pinned **23** (`ck_driver/tests/floor_isa.rs`).
-  `Main`/spawn add NO leaf (fact-armed rewrites: `ArenaFacts`/`SupervisorFacts`/`SchedulerFacts`).
-- **`Meta.ck` = sole emitter** of lifecycle events; 5-event stream stays byte-shape-identical
-  to `ck_driver/tests/goldens/*.meta` — NEVER re-bless.
-- Synthesis-only typing; per-dispatch arena reset; cooperative FIFO scheduler; no-GC
-  actor-local arenas; bounded-everything (`docs/decisions/decisions-scheduler-model.md`).
-- Commit to `wip`; one slice per commit; footer
-  `Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>`. Decisions land in
-  canonical docs the same session. Do NOT touch `docs/ui/`.
+### E. Cross-cutting
 
-## 6. GATES (run ALL every slice)
+10. **Mechanize the anti-divergence arch-tests.** Both `plan_values_02` and
+    `plan_actor` write the forbidden-branch check as *optional* ("if you want it
+    enforced"). Per the quality stance it must be a **mandatory** error-level test in
+    `ck_driver/tests/architecture/main.rs`, in the same slice. — **Confirm mandatory.**
 
-```
-cd src/rust
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings   # 0
-cargo test --workspace                                   # exit 0 is AUTHORITATIVE
-```
-- `test result: FAILED …` from `one_equals_two`/`strings_differ` are intentional soft-assert
-  echoes, not cargo failures. Exit 0 = genuinely green.
-- Key gates: `floor_isa` (23), `freestanding_actor_run`, `freestanding_actor_events_run`,
-  `scheduler_tick_run`, `fs8_default_run`, `greeter_test_run`, `architecture`, `conformance`,
-  `spawn_pending_run`. No pre-commit hook — YOU are the gate.
+11. **`transient(H)` analysis** (ring-fence, `plan_actor §1a`) — the sum-vs-`sum×N`
+    per-`while<N>` distinction is the one open analysis to design before the bound is
+    tight. Not blocking, but it's the hard part.
 
-## 7. DON'T (without sign-off)
+## 3. Suggested order for tomorrow
 
-- Arena-backed timing bracket / `ProgramExecuted` — adds a record to the actor stream,
-  breaks the shape-identical golden lock.
-- Free-fn receiver-last method sugar (separate slice).
-
-## 8. SOURCE OF TRUTH
-
-`docs/bootstrap.md`, `plan_lowering_supervisor.md` (this goal), `plan.md` (order),
-`docs/decisions/decisions-scheduler-model.md`, `docs/current-state.md`, `docs/stdlib.md`,
-`MEMORY.md`. The doc wins on ordering.
+Settle **A** (values_02 is slice 1 and everything hangs on the coercion model),
+then decide **B4** (write the traits leaf) since slices 3/5/6 all lean on it. **C**
+and **D** can wait until their slices come up, but **D9**'s two `plan_actor.md`
+corrections are cheap and worth landing early so the leaf is accurate.

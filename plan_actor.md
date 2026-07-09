@@ -1,95 +1,334 @@
-# plan_actor.md
+# plan_actor.md — an actor is a memory boundary with a mailbox
 
-> # ⚠️ NOT FINISHED ⚠️
->
-> This document is an early draft. It captures **one** investigation so far — the
-> actor-keyword discipline (`spawn` and friends) — and is otherwise a stub. Do not
-> treat anything here as locked. Sections marked *(open)* are unresolved; most of
-> the actor model is not covered yet.
+This replaces the earlier stub. It is not a log. It is the set of rules the code
+must obey, stated once, plainly, in the register of `plan_values_02.md`. When the
+code disagrees with this file, the **code is wrong** (§6 lists where).
 
-## Scope
+The goal, in one breath: **an actor is not a compiler concept.** It is a `uniq`
+state region plus a set of ordinary `fn`s the runtime dispatches messages into —
+nothing the lexer, parser, or a Rust fact-table needs to know by special shape.
+The whole runtime (`Mailbox.ck`, `Clock.ck`, `Scheduler.ck`, `Supervisor.ck`) is
+already CkLang over the floor; the drift is entirely in the *machinery that still
+treats "actor" as a first-class thing in the compiler*. This plan deletes that
+machinery down to **exactly one** sanctioned floor grain. Zero new keywords, zero
+new intrinsics, zero new name-probes — every step subtracts.
 
-Where the actor model meets the rest of CkLang's discipline: minimal reserved
-surface, "the language expresses itself," resolver-by-name over lexer keywords,
-and the send/serialize boundary. The behavioural design of actors lives in
-[docs/actors.md](docs/actors.md); this plan is about **shrinking the machinery**
-that implements it, in the same spirit as `plan_values_02.md` and
-`plan_floor_drift.md`.
+This is the `bit` lesson (`plan_values_02.md` §4d, `CLAUDE.md` — "a new primitive
+is a one-file `from_name` edit, never a keyword-lock revision") applied to
+actors: **specially-named slots are recognized by name, never by hard token or by
+a driver matching a stdlib symbol string.**
 
-## 1. Actor lifecycle slots should not be lexer keywords
+---
 
-**Finding (2026-07-09): `spawn` and `despawn` are hard keywords for a
-mechanism reason, not a language reason. They are methods.**
+## 1. An actor is a `uniq` state region + named `fn` slots. That is the whole model.
 
-### Current state
+An `actor` declaration desugars to three things the compiler *already* has:
 
-Seven actor-related words are **hard keywords** in the lexer
-(`ck_lex/src/keywords.rs`): `actor`, `state`, `receive`, `spawn`, `despawn`,
-`http`, `uses`. The keyword table's own comment records why the last three were
-added:
+1. a **`uniq` record** — the `state { … }` block, living at the base of the
+   actor's arena (the post-state region; `ck_lower/lower/state_facts.rs` already
+   lays it out one word per field). This IS the "memory boundary." It is `uniq`,
+   mutated in place with `with mut`, race-free because one dispatch touches it at
+   a time (`docs/actors.md` "Actor state is mutable").
+2. a set of **ordinary `fn`s** — the slots (`spawn`, `despawn`, `receive`,
+   `http`, the HTTP verbs). Each is a `fn` signature + body; strip the leading
+   slot word and it is character-for-character a `FnDecl`
+   (`ck_parser/actor_decl.rs:10-13` proves it — the three fn-shaped slots already
+   *share `parse_actor_method_slot`*, a `FnDecl` signature parameterised only by
+   node kind).
+3. a **dispatch table** — the tag → handler map the runtime routes messages
+   through (`docs/decisions/decisions-scheduler-model.md` "The per-actor dispatch
+   is a tag → handler table"). Built by the resolver from the `receive` fns; not
+   surface.
 
-> *"`receive` in source text and `despawn()` / `http(...)` are structurally
-> identical at the token level (`Ident (`); only a distinct keyword tells the
-> parser which slot it is."* — `keywords.rs:14-16`
+There is no fourth thing. Lifetime, supervision, and effect-set are **not**
+machinery — `const lifetime` / `const supervise` are ordinary actor-root consts
+(`docs/actors.md:30`), and the effect-set is *computed* off the slots' rows, never
+declared (`docs/actors.md:112-129`). Nothing here needs a keyword or a Rust arm.
 
-That is a **parser-convenience** justification. It concedes the words *look like*
-ordinary calls and were reserved only so the parser can branch cheaply.
+## 1a. The actor is ring-fenced — its memory bound is computed, not measured.
 
-### `spawn` is a method, twice over
+This is the natural completion of "an actor is a memory boundary." Once every
+value is a `(position, length)` **offset** into the actor's fenced region — no
+heap, no GC, no pointers, no addresses (`plan_values_02.md` §4) — the region only
+*is* a fence if its **size is a compile-time bound**, not a runtime-measured
+high-water. The interim model *measured* `ArenaHighWater = state + max
+single-dispatch transient` and reset per dispatch; that is **observational**.
+Ring-fencing means **predicting** it. The bound is:
 
-1. **As an actor slot**, the grammar is
-   `SpawnSlot ::= spawn ParamList ReturnType? EffectClause? Block`
-   (`ck_parser/src/actor_decl.rs:10`). Remove the word `spawn` and that is
-   character-for-character a `fn` signature + body. `despawn` is identical
-   (`:11`).
-2. **As a call**, `Counter::spawn(42)` (`docs/actors.md:146`) parses to a special
-   `SpawnExpr` node (`ck_parser/src/expr.rs:367`), but the shape is just
-   `Path :: ident ( args )` — the universal static-call form. `docs/actors.md:58,
-   149` already *calls* it "the static `Type::spawn(...)` call."
+```
+actor_region = header
+             + Σ sizeof(state field)                 // bounded: String<N>, List<T,N>, PODs
+             + mailbox.capacity × slot_width          // install-time constants
+             + timer_table.capacity × stride          // constant
+             + max over handlers H of transient(H)    // the per-dispatch reset makes it MAX, not sum
+```
 
-Neither role needs a keyword. The keyword exists only because the actor-member
-grammar **omits `fn`** before a slot name, which makes `spawn(` token-identical to
-a call.
+Every term is bounded **because the value types and loops are bounded** —
+`bounded-everything` paying out at the region level. The region is reserved once
+from the OS, sized at compile time, and **never grown**. Overflow stops being
+undefined behavior and stops even being an expected raise: against a proven bound
+it is a **defensive backstop** that only fires on a bound-computation bug.
 
-### The principle — this is the `bit` lesson applied to actors
+**The one hard piece — `transient(H)`**, the max bytes a single handler allocates
+between resets — is stated honestly, not hidden. Straight-line code is a **sum**
+of allocation sizes. A `while<N>` loop is the subtle case: per-iteration scratch
+freed each iteration contributes `max`, but allocations that persist to
+end-of-dispatch contribute `sum × N`. The arena/layout pass must distinguish the
+two. Bounded loops guarantee the bound is *finite*; the work is making it *tight*.
+This is the open analysis to design — the rest of the calculation is arithmetic
+over already-bounded terms.
 
-`bit` is not a lexer keyword; it is a name the resolver recognizes via
-`Primitive::from_name` (`plan_values_02.md`; `CLAUDE.md` — "a new primitive type
-is a one-file `from_name` edit, never a keyword-lock revision"). Actor lifecycle
-slots should follow the same discipline: **specially-named methods recognized by
-name, not hard tokens.** Reserving `spawn`/`despawn` grows the reserved-word set
-and steals two ordinary identifiers from every program for a parser shortcut.
+**The payoff is on-brand.** An actor's total memory becomes **knowable from
+source**: the compiler emits "this actor reserves *X* bytes" to the meta stream
+and *proves* the actor can never touch a byte outside its block. The ring-fence is
+the proof, not the hope.
 
-### Direction *(open — not locked)*
+## 2. Slots are `fn`s recognized by name — not by lexer keyword.
 
-Two ways up the ladder, cleanest last:
+The fn-shaped slots — `spawn`, `despawn`, `http`, the verbs, **and `receive`** —
+are ordinary methods. Their names are recognized by the **resolver** against a
+closed set (the `Primitive::from_name` discipline), exactly as `bit` is a name and
+not a token. They are **not** hard keywords.
 
-- **Contextual keyword** — `spawn` is an ordinary identifier everywhere, special
-  *only* in actor-body slot position. Frees the word globally; keeps the parser
-  branch. Low effort.
-- **Uniform slot grammar + resolver recognition** — declare slots with the normal
-  method form (`fn spawn(…)`), and the resolver maps the closed set
-  `{ spawn, despawn }` to lifecycle slots by name. Purest — the `from_name`
-  discipline — and it deletes the `SpawnExpr` special node too, since
-  `Counter::spawn(42)` becomes an ordinary static call.
+- **`spawn`, `despawn`, `http`** are already, by grammar, a `fn` sig + body
+  (`actor_decl.rs:10-12`, `parse_actor_method_slot:174`). The keyword exists only
+  because the actor-member grammar **omits `fn`**, which makes `spawn(`
+  token-identical to a call — a parser-convenience justification the lexer table's
+  own comment concedes (`ck_lex/keywords.rs:12-16`). Write `fn spawn(…)`; the
+  omission and the keyword both go.
+- **`receive`'s untyped binder is itself the drift.** `receive<T>(msg)` puts the
+  message type in `<T>` and leaves `msg` untyped *only* to dodge the fn-less
+  grammar (`actor_decl.rs:26-33` says so outright). Written as an ordinary method
+  the type rides the parameter — `fn receive(msg: CounterMsg)` — and the binder
+  awkwardness disappears. An actor may declare several `fn receive`, one per
+  message type; that **multiplicity keyed by message type** is a *resolver rule*
+  (E0737), not a reason for a token.
+- **`state` and `actor` keep keyword status.** They have genuine block/declaration
+  grammar with no `fn` shape — `actor` is a top-level declaration form like
+  `record`/`trait`/`effect`; `state { field: T = default }` is a record-shaped
+  block like `record`. Keeping exactly these two is the minimal reserved surface.
+- **`uses` is a dead reserved word.** There is no `uses`/`<-` provider slot
+  (`actor_decl.rs:16-20`) and zero remaining usages in the tree. Pure deletion.
 
-### The cut — what is drift vs. what is real grammar
+**Owner-fork (surfaced, not decided):** whether `receive`'s message type is
+written on the parameter (`fn receive(msg: CounterMsg)`) or kept as a
+generic-arg (`receive<CounterMsg>(msg)`). The parameter form is the ordinary-`fn`
+end state this plan argues for; the generic form is the current surface. This is
+the one genuine surface choice — it goes to the owner before Step 2's parser
+change lands.
 
-- **`spawn`, `despawn` — drift.** Their grammar *is* a method (signature + body).
-  Strongest case for de-keywording.
-- **`receive`, `state` — real block grammar.** `receive` is message-handler arms;
-  `state` is a state block. Like `match` / `record`, these have their own shape
-  and a genuine claim to keyword-hood. Separate question.
-- **`http`, the verb slots, `uses` — middle.** Named slots closer to `spawn` than
-  to `receive`; each deserves the same lens applied one at a time. *(open)*
+## 3. A slot *call* is the universal static call — there is no `SpawnExpr`.
 
-## 2. Not yet covered *(open)*
+`Counter::spawn(42)` is `Path :: ident ( args )` — the universal static-call form
+the language already parses everywhere. Today it detours through a bespoke
+`SpawnExpr` node (`ck_parser/expr.rs:338-361`, `ck_syntax/bodies.rs:388-411`) whose
+shape is *identical* to a static call, reserved only because `spawn` is a keyword
+the path parser cannot consume as a segment (`expr.rs:359-361`). De-keyword `spawn`
+(§2) and the reason evaporates: the call parses as an ordinary static call whose
+callee resolves to the actor's `spawn` fn. `docs/actors.md:58,149` already *calls*
+it "the static `Type::spawn(...)` call." Delete the node.
 
-- The send / serialize boundary (`send` lowering, `MA3c-3`) — cross-references
-  `plan_values_02.md` §4 (POD payloads cross free; String-backed via codec).
-- `state` as the only mutable persistent surface — how it lowers.
-- Lifetime × slot orthogonality (`Ephemeral` / `Bound` / `Singleton`), and the
-  open `Type::spawn(args)` return shape (`docs/actors.md:58-59`).
-- `ActorId<T>` representation and portability.
-- Everything else in `docs/actors.md` — this plan only touches the machinery, not
-  the behaviour.
+## 4. The runtime is CkLang. The floor is one grain wider than the syscalls — deliberately.
+
+Every runtime unit is real CkLang over `Memory::*` / `Sys::*`: `Mailbox.ck` (the
+bounded FIFO ring, straight-line word ops), `Clock.ck`, `Scheduler.ck` (the kernel
+*policy* — drain order, per-dispatch arena reset, park, drain-exit), `Supervisor.ck`.
+The compiler holds **no** actor runtime logic.
+
+The floor is `Sys::*`, `Memory::os_*`, the `Memory` machine-ops — **plus exactly
+one sanctioned exception**: the **kernel cycle's unbounded back-edge**
+(`Scheduler::cycle`, ISA row 23). Every CkLang loop carries a declared bound
+(`while<N>`, `rec<N>` — the bounded-everything lock); indefinite execution lives
+in exactly one place, the scheduler's park, and the cycle returning to it is the
+one form the surface *deliberately cannot spell*. This is **owner-locked**
+(`docs/decisions/decisions-scheduler-model.md` "The scheduler is an actor": "the
+ISA grows 22 → 23 DELIBERATELY at the kernel slice"). Keep it. It is the only
+non-syscall floor leaf, and it stays.
+
+## 5. The `= intrinsic`s in `Supervisor.ck` are feature-gaps, not design — they retire, they don't earn a channel.
+
+Four `Supervisor.ck` operations are `= intrinsic` today
+(`supervisor_facts.rs:4-11`): `dispatch` (call a behavior through a function
+pointer), `adopt`/`evict` (write the current-arena cell), `raise_word` (read the
+raise cell). None is a permanent floor primitive; each is a placeholder for a
+language feature not yet lifted:
+
+- **`dispatch` → LC8 fn-typed values.** The doc says it plainly: "LC8's fn-typed
+  values do not exist yet — the handle rides an opaque `Int` param." When LC8
+  lands, `dispatch(behavior)` is an ordinary `CallIndirect` through a real fn
+  value, and the special form is deleted — not re-homed.
+- **`adopt`/`evict`/`raise_word` → the mutable cell is `state`.** A written
+  arena/raise cell is a mutable persistent word — which the language already names
+  exactly one way: an actor's `state`. The end state folds these into ordinary
+  `state`-field reads/writes on the supervisor actor (the same generic law
+  `state_lower.rs` already lowers), deleting the intrinsics.
+
+Until those features land the intrinsics stay — but as **ordinary intrinsic
+leaves in the one registry** (`ck_resolve/intrinsics.rs`), *not* as a bespoke
+driver fact-table (§6). Their removal is the LC8-gated tail of this plan, tracked,
+never worked around by growing surface.
+
+## 6. Where the code must change to obey this file
+
+The code currently treats "actor" as a first-class compiler concept in four
+descending layers. Every item is closed by **deletion + reuse of an existing
+generic law** — never by adding a case. Paths are relative to `src/rust/crates/`.
+
+- **Lexer — five dead/parser-convenience keywords.** `ck_lex/keywords.rs`:
+  delete `spawn` (`:88`), `despawn` (`:49`), `receive` (`:80`), `http` (`:54`),
+  `uses` (dead, `:12`). Keep `actor` (`:37`), `state` (`:89`). The `SyntaxKind`
+  variants for the deleted five are removed with them.
+- **Parser — bespoke slot productions that are already `fn`s.**
+  `ck_parser/actor_decl.rs`: delete `parse_spawn_slot`/`parse_despawn_slot`/
+  `parse_http_slot`/`parse_actor_method_slot` (`:154-194`) and `parse_receive_slot`
+  (`:201-244`); the actor body loop (`try_parse_actor_member:116`) parses slots as
+  `FnDecl`. Delete the `SpawnSlot`/`DespawnSlot`/`HttpSlot`/`ReceiveSlot`
+  `SyntaxKind`s (`ck_syntax`).
+- **Parser — the `SpawnExpr` detour.** `ck_parser/expr.rs:338-361`
+  (`parse_path_or_spawn` spawn-branch, `parse_spawn_tail`) and
+  `ck_syntax/bodies.rs:388-411` (`SpawnExpr` projection): delete. `Counter::spawn`
+  is an ordinary static call (§3).
+- **Resolver — recognize slots by name (the `from_name` move).**
+  `ck_resolve/actors.rs` (643 lines) maps the closed name set
+  `{ spawn, despawn, receive, http, verbs }` to lifecycle/dispatch roles **by
+  name**, replacing dispatch on `SyntaxKind`. E0306 (duplicate `spawn`/`despawn`,
+  `:293-316`) and E0737 (duplicate `receive` per message type) stay — now keyed on
+  the recognized name, not the node kind.
+- **Lowering — three driver fact-tables that name-probe stdlib symbols.**
+  `ck_lower/lower/scheduler_facts.rs`, `supervisor_facts.rs`, `state_facts.rs`
+  locate `FnId`s by their stdlib symbol name (`Scheduler::cycle/step`,
+  `Supervisor::dispatch/adopt/evict/raise_word`) and desugar the call sites — the
+  exact `resolve(...) == "Name"` probe `CLAUDE.md` forbids. Fold each into the one
+  intrinsic registry (`ck_resolve/intrinsics.rs`): the sanctioned `cycle` grain
+  (§4) is an ordinary intrinsic leaf; the four `Supervisor` forms are ordinary
+  intrinsics until §5 retires them. **No bespoke fact channel survives.**
+
+There is **one** slot-declaration form (`fn`), **one** slot-call form (static
+call), **one** intrinsic-recognition path (the registry), and **one** floor grain
+beyond the syscalls (the cycle). If a fix introduces a second path for "actor,"
+it is wrong.
+
+---
+
+# Implementation plan — the simplest route
+
+*All paths relative to `src/rust/crates/`. Working policy is `plan_values_02.md`'s:
+delete wrong code unceremoniously, no backwards compatibility, reducing code beats
+keeping tests green — a test encoding the old (actor-is-special) model is itself
+wrong and is deleted, not preserved.*
+
+## Reduction budget — this refactor only subtracts
+
+1. **Lines go down.** Every step is a net deletion: five keywords, four+ parser
+   productions, one expression node, three fact-tables. The only additions are the
+   resolver's closed-name recognition (which *generalizes* the existing per-kind
+   dispatch, not new surface) and the registry entries the folded intrinsics move
+   into (a re-home into the existing path, not a new one). A step whose diff is
+   net-positive skipped a deletion — find it before merging.
+2. **No new keyword, no new intrinsic, no new name-probe.** The floor stays pinned
+   at the sanctioned ISA (the `cycle` grain, already counted). No step may add a
+   `match`/`if` arm keyed on a **stdlib symbol name** — that is the precise drift
+   this plan deletes. Mechanize it: extend `ck_driver/tests/architecture/main.rs`
+   with a forbidden-`resolve()==Name`-probe check so the fact-table pattern cannot
+   grow back.
+
+## Step 0 — delete `uses` (trivial, uncoupled)
+
+`ck_lex/keywords.rs`: delete the `uses` keyword and its `SyntaxKind`. Zero grammar
+consumes it, zero usages remain. Pure deletion, lands alone, proves the budget.
+
+## Step 1 — resolve `receive`'s binder fork (owner)
+
+Before any parser change: settle §2's fork — `fn receive(msg: CounterMsg)`
+(parameter-typed, the ordinary-`fn` end state) vs. keeping `receive<T>(msg)`. The
+parameter form is what unlocks the uniform-slot grammar in Step 2; the generic
+form keeps `receive` distinguishable only by a residual rule. Owner decides;
+nothing downstream is written until this is pinned.
+
+## Step 2 — uniform slot grammar: slots are `fn`s (parser + lexer + syntax)
+
+Land as one commit (de-keywording without the grammar leaves `spawn(` ambiguous):
+
+- Delete `spawn`/`despawn`/`receive`/`http` from `ck_lex/keywords.rs` and their
+  `SyntaxKind`s.
+- `ck_parser/actor_decl.rs`: the actor body loop parses each fn-shaped slot as a
+  `FnDecl`; delete `parse_*_slot`/`parse_actor_method_slot` and the four slot
+  `SyntaxKind`s. `state` and `test` blocks and `const` are unchanged.
+- Update `ck_syntax` projections (`ActorMethodSlot`, `ReceiveSlot`) to read the
+  slots as `FnDecl`s carrying a recognized name.
+
+## Step 3 — delete `SpawnExpr` (parser + syntax)
+
+`ck_parser/expr.rs`: delete `parse_spawn_tail` and the spawn-branch in
+`parse_path_or_spawn` (`:338-361`); `Foo::spawn(args)` falls through to the
+universal static-call parse. Delete the `SpawnExpr` `SyntaxKind` and its
+`ck_syntax/bodies.rs` projection. Depends on Step 2 (spawn must no longer be a
+keyword the path parser chokes on).
+
+## Step 4 — recognize slots by name (resolver)
+
+`ck_resolve/actors.rs`: dispatch the closed name set
+`{ spawn, despawn, receive, http, verbs }` to lifecycle/dispatch roles by name
+instead of by `SyntaxKind`. Re-key E0306 and E0737 onto the recognized name. This
+is the `from_name` move — the actor resolver shrinks to "which recognized name is
+this `fn`," and everything else is ordinary body resolution it already runs.
+
+## Step 5 — fold the fact-tables into the intrinsic registry (lowering)
+
+The deepest cut. `scheduler_facts.rs` / `supervisor_facts.rs` / `state_facts.rs`
+locate stdlib `FnId`s by symbol name and special-desugar the call sites. Move each
+recognition into the one registry (`ck_resolve/intrinsics.rs`):
+
+- `Scheduler::cycle` becomes an ordinary intrinsic leaf — the sanctioned ISA-23
+  grain (§4) — recognized like `Sys::*`, its loop-head emission owned by codegen
+  keyed on the intrinsic, not a driver name-probe. `step` is an ordinary `Call`,
+  no fact needed.
+- The four `Supervisor` forms become ordinary intrinsic leaves in the same
+  registry (their §5 retirement is Step 6). `state_facts`' layout is data the
+  resolver already computes off the `state` block; the driver channel goes.
+
+Delete all three `*_facts` modules. This is where "the compiler stopped knowing
+about actors" becomes literally true — after it, the only actor-specific Rust is
+the resolver's name recognition (Step 4) and the one sanctioned intrinsic.
+
+## Step 6 — retire the `Supervisor` intrinsics (LC8-gated, deferred)
+
+Tracked, not worked around. When **LC8 fn-typed values** land, `dispatch` becomes
+an ordinary `CallIndirect` through a fn value — delete the intrinsic. When the
+`state` law covers the supervisor's arena/raise cell, `adopt`/`evict`/`raise_word`
+become ordinary `state` reads/writes — delete those. End state: zero `= intrinsic`
+in `Supervisor.ck`; the floor is `Sys::*` + `Memory::*` + the one `cycle` grain,
+and nothing else.
+
+## Ordering & test policy
+
+Step **0** lands first, alone. Step **1** (owner fork) gates Step **2**; Step
+**3** depends on Step **2**; Step **4** depends on Step **2**'s node shape. Steps
+**2-4** are the de-keywording spine and can land in sequence over three commits.
+Step **5** depends on nothing in 2-4 (it is a lowering-side re-home) but is
+sequenced after so the surface is settled first. Step **6** is strictly last and
+gated on LC8.
+
+As tests break: a test asserting the **old model** — a `SpawnSlot`/`ReceiveSlot`
+node kind, `spawn` as a keyword token, a `SpawnExpr`, a `*_facts` name-probe — is
+**deleted or rewritten to the settled model**, never kept alive. Corpus `*_run.rs`
+gates that prove real runtime behavior (an actor spawns, a message dispatches, the
+scheduler ticks and drains) are **updated** to the new surface and must still pass
+end-to-end — the runtime semantics do not change; only the compiler's knowledge of
+"actor" shrinks.
+
+## Not yet covered *(open)*
+
+- The `send` / serialize boundary (`send` lowering, MA3c-3) — the message-payload
+  half; cross-references `plan_values_02.md` §4 (every value crosses by **one
+  copy-and-rebase rule** — positions are relative to the region base, so a
+  `String`'s bytes travel inline and there is no codec-vs-copy split). Orthogonal
+  to this plan's machinery teardown.
+- **The ring-fence memory calculation (§1a)** depends on `plan_values_02.md` §2's
+  bounded value types (`String<N>` / `List<T,N>` give each `sizeof` its bound); it
+  is **spec-only until that value-bound law lands**, and its open sub-problem is
+  the tight `transient(H)` analysis over `while<N>` bodies.
+- `ActorId<T>` / `Actor<T>` representation and the `Type::spawn` return shape per
+  lifetime (`docs/actors.md:58-59`) — behaviour, not machinery.
+- HTTP verb slots (`get`/`post`/…) as recognized names — the same §2 law applied
+  to the verb set, once the verb-slot grammar lands (`http` is today's stand-in).

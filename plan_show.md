@@ -23,9 +23,9 @@ Two concrete blockers, both verified:
    fold** (`ck_lower/src/lower.rs:358-368` covers `Sub`/`Mul`/`Add`/compares/`Eq`
    only), and codegen has only `iadd`/`isub`/`imul` (`ck_codegen/src/binding.rs:138-140`).
    itoa is digit extraction — it *needs* `/10` and `%10`.
-2. **A `String` cannot yet be constructed from a runtime `(ptr, len)`** as a
+2. **A `String` cannot yet be constructed from a runtime `(position, len)`** as a
    first-class value — that is the String-as-value-type work in
-   [plan_values.md](plan_values.md) (§F2/String repr). The runtime **assembly**
+   [plan_values_02.md](plan_values_02.md) (String as a value type). The runtime **assembly**
    already exists (the `freestanding_actor` "runtime concat" path + `Bytes::copy`
    + `Memory` `U8` stores); what is missing is *naming the result a `String`
    value* the caller can return.
@@ -45,8 +45,8 @@ dispatch.** The compiler invents **nothing**:
   *"formatting choices matter; explicit `impl` required"*). Structural traits the
   compiler may auto-derive; `Show` requires an explicit `impl` per type. This plan
   writes the base impls; user types write their own.
-- **Operators/dispatch through declared traits**, the same machinery
-  [plan_floor_drift.md](plan_floor_drift.md) D11 builds. `Show::show(x)` resolves
+- **Operators/dispatch through declared traits**, the same declared-trait
+  dispatch machinery. `Show::show(x)` resolves
   like any trait call; `"x=" + n.show()` is ordinary String `+` concat
   (`ck_lower/src/lower.rs:286`, already lowers).
 
@@ -56,12 +56,12 @@ to the owner.
 
 ## 2. Dependencies
 
-- **[plan_values.md](plan_values.md) — String as a value type.** `Show::show`
+- **[plan_values_02.md](plan_values_02.md) — String as a value type.** `Show::show`
   returns a `String`; itoa must build one from a written buffer. Reuses the
   existing runtime String-assembly (concat path); formalized as String-value
-  construction there. The **`f*` family** (plan_values §3a) is the prerequisite
+  construction there. The **`f*` family** (declared type-level precision) is the prerequisite
   for `f32`/`f64` `show`.
-- **[plan_floor_drift.md](plan_floor_drift.md) D11 — trait-impl dispatch.**
+- **Trait-impl dispatch.**
   `Show::show(x)` is trait resolution; the same declared-trait dispatch replacing
   the operator hardcodes carries `Show`.
 - **Integer `/`,`%` lowering** — owned here (§3 slice S1); enabling and broadly
@@ -87,7 +87,7 @@ tier, like `+`.
 `impl Show<Int>` in a new stdlib unit, **100% CkLang**: extract digits via
 `n % 10` / `n / 10` into a fixed scratch buffer (a `while<20>` — `i64` is ≤ 20
 digits, the bound is the type width), handle sign and `0`, reverse into an arena
-region, return it as a `String` value (plan_values String construction). *Done
+region, return it as a `String` value (String-value construction). *Done
 when:* `Show::show(42)` == `"42"`, `Show::show(-7)` == `"-7"`, `Show::show(0)` ==
 `"0"`; a corpus app logs a computed number through `StdoutLog::info` →
 byte-exact stdout, freestanding, `nm -u` empty. **No `= intrinsic`.**
@@ -101,10 +101,10 @@ byte-exact stdout, freestanding, `nm -u` empty. **No `= intrinsic`.**
 green.
 
 ```
-═══ S4 — f32/f64::show at the type's declared precision (needs plan_values §3a) ═══
+═══ S4 — f32/f64::show at the type's declared precision (needs the declared f-precision) ═══
 ```
 `impl Show<f64>` / `impl Show<f32>` — dtoa to the float's **declared type-level
-precision** ([plan_values.md](plan_values.md) §3a: `f64<precision: N>`, a
+precision** (`f64<precision: N>`, a
 compile-time constant): the integer part via S2's itoa, then exactly `N`
 fractional digits, correctly rounded at the `N`th place, in a `while<N>` whose
 bound *is* the pinned precision. **No shortest-round-trip search** — manifest
@@ -152,5 +152,5 @@ usage) · `ck_resolve/src/lower/operators.rs:84-85` (`Div`/`Mod` in HIR) ·
 `ck_lower/src/lower.rs:358-368` (`/`,`%` not folded) + `:286` (String `+`) ·
 `ck_codegen/src/binding.rs:138-140` (only add/sub/mul) ·
 `tests/corpus/stdlib/StdoutLog.ck` + `Bytes.ck` (String assembly blocks) ·
-[plan_values.md](plan_values.md) (String value + `f*` family) ·
-[plan_floor_drift.md](plan_floor_drift.md) D11 (trait dispatch).
+[plan_values_02.md](plan_values_02.md) (String value + `f*` family) ·
+declared-trait dispatch.

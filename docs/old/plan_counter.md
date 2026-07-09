@@ -34,6 +34,14 @@ mailbox — deterministic count, a 2-actor lifecycle on the meta stream.
   reclaim (no GC). See [docs/actors.md](docs/actors.md#actor-lifetime).
 - Transport v1 is **Mailbox only**
   ([docs/actors.md](docs/actors.md#inter-actor-transport)).
+- **A `send` is a buffer copy, not a pointer transfer.** CkLang has no heap, no
+  GC, and **no pointers**: an actor owns one fenced region and every value —
+  `String` included — is a `(position, length)` where the position is an
+  **offset** relative to the region base. `serialize` copies the payload bytes (a
+  `String`'s content travels inline); the receiver adopts the buffer at its own
+  base and every relative position rebases for free. There is **one copy rule** —
+  no codec-vs-copy split, no address word to omit — the shape (from the target's
+  `receive` tag) gives the extent. See [plan_values_02.md](plan_values_02.md) §4.
 
 ## Gate / done-when
 

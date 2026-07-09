@@ -22,7 +22,10 @@ one 4-byte word. B4 added `Bool` as a first-class scalar value type (`true`/`fal
 literal lowers, `==`/`!=`, crosses a `fn` boundary as one `I8` word). B4b made the
 idiomatic `let x: T = literal` DEFINITION form pin + lower for every scalar family
 (owner: annotation is a definition, the turbofish a conversion) — a pure
-checker-side manifest pin, no compiler machinery. B5 added `bit` — a DISTINCT
+checker-side manifest pin, no compiler machinery. **(⚠ Its framing is SUPERSEDED
+the same day by §4a — an annotation is a fit-target, never a definition; the
+scalar-let outcome survives as the degenerate row of the general `intrinsic`/`fits`
+law.)** B5 added `bit` — a DISTINCT
 1-word scalar value type (a value ∈ {0,1} sharing `Bool`'s `I8` repr, a `from_name`
 primitive NOT a lexer keyword), end-to-end by mirroring B4: literal (both the
 annotated definition and the turbofish surface), `==`/`!=`, crosses a `fn`
@@ -45,8 +48,9 @@ far (the generic scalar tier + integers + Char + Bool + annotated-let) landed as
 | B2b | **finished narrow-int type-accuracy** — (a) `accepts_int_literal` widened to the whole integer family (`= is_integer()`), so `21::<u8>`/`20::<i8>` check as their genuine narrow primitive → a genuine `I8` const; (b) `ValueRepr::Float(ScalarTy)` → **`ValueRepr::Scalar(ScalarTy)`**, one generic sub-word-scalar frame word carrying int OR float (a `scalar_repr` law routes narrow-int const/convert/type through it; `ValueRepr::Byte` stays the copy/mem granularity); (c) `Memory::load/store::<uN>` **shed `uload8`/`istore8`** for a type-accurate `load(mem_scalar_type)` / plain `store` — a `u8` moves as a genuine `I8`, not an i64 stand-in; (d) the **`primes_actor` `U8→Int` fold is retired** — each flag byte crosses to its guard `fn` as a raw `u8` (B2's narrow-fn-crossing). Zero new node kinds, zero new codegen fns (net −1: `is_byte_width` deleted), ISA still 23, no cap raised | `de49fb6` |
 | B3 | **`Char` — the THIRD scalar family, real end-to-end.** A DISTINCT primitive (owner 2026-07-09), NOT sugar for `u32`: one new `ScalarTy::Char` tag over the `I32` repr (unsigned, a 4-byte code-point word) + the `from_primitive`/`clif`/`ty_repr` maps extended to it. `'x'` lowers via the ONE generic scalar-word path (the `lower.rs` `Unsupported` char arm retired) — a code point carried as `ConstVal::Int { bits, ty: Char }` (no new ConstVal variant); `==`/`Ord` (`<`) fold to a `Char`-tagged `ScalarOp` (unsigned `icmp`, NO char arithmetic invented); EXPLICIT `Char↔u32` (repr-identity) / `Char↔Int` (`uextend`/`ireduce`) via the value turbofish riding the existing generic `ScalarConvert` (the turbofish's convertible class widened to "integral" = integer widths + `Char`); crosses a `fn` boundary (param + return) as one 4-byte word via the one generic scalar ABI. **Zero new node kinds, zero new codegen fns** (a new `ScalarTy` tag + a `LowerError::CharLiteral` reader-error variant + a `read_char` reader); ISA still 23, no cap raised (`Display::fmt` decomposed to hold R4). `accepts_int_literal` left `= is_integer()` (a char literal is `'x'`, never an int literal). *Gate:* `tests/corpus/char_scalar` (`ck_driver/tests/char_scalar_run.rs`) — literals, `==`, `Ord`, `Char→u32` identity, `u32→Char` round-trip, and a `fn`-boundary crossing (both `id(c: Char) -> Char` and `pick() -> Char`), exit 42; mutations discriminate (`za 'A'→'Z'` → exit 1, `e 65→66` → exit 3) | `54ea537` |
 | B4 | **`Bool` — a first-class scalar VALUE TYPE.** A `true`/`false` LITERAL lowers (it used to hit `ExprKind::Unsupported`, beside the Char arm B3 retired) and a Bool crosses a `fn` boundary byte-exact — riding the ONE generic scalar tier: one new `ScalarTy::Bool` tag over the `I8` repr (unsigned, a 1-byte truth word ∈ {0,1}) + the `from_primitive`/`clif`/`ty_repr` maps extended to it (`from_primitive` is now TOTAL — every scalar primitive has a tag). `true`/`false` carried as `ConstVal::Int { bits: 0\|1, ty: Bool }` (no new ConstVal variant, no new node — a `read_bool` reader + a `LowerError::BoolLiteral` backstop); `==`/`!=` fold to a `Bool`-tagged `ScalarOp` (unsigned `icmp` at the genuine `I8` word, NO arithmetic) — the Char + Bool comparison folds unified into one generic `distinct_scalar_cmp_ty` helper (Bool removed from the plain-`Int` `is_scalar_typed` group); `fn -> Bool` recognized by the existing generic scalar ABI (`is_scalar_return` already `ScalarTy::from_primitive(p).is_some()`). Logical `&&`/`||`/`!` **DEFERRED to B6** (short-circuit control flow, consolidated with the bitwise set). **Zero new node kinds, zero new ConstVal variants, zero new codegen fns** (a new `ScalarTy` tag; ck_codegen has ZERO Bool-specific arms — Bool rides the generic scalar path entirely); **ISA still 23, no cap raised** (`lower_binary` held under R4 by the helper extraction). *Gate:* `tests/corpus/bool_scalar` (`ck_driver/tests/bool_scalar_run.rs`) — `true`/`false` literals, `==` (two independent `true`s, two `false`s), `!=` (`true != false`), and a `fn`-boundary crossing (`id(b: Bool) -> Bool` param+return, `yes()`/`no() -> Bool` a fn returning a Bool literal), exit 42; mutation discriminates (`id(true)→id(false)` → exit 4) | `af665c0` |
-| B4b | **annotation-as-DEFINITION for scalars — `let x: T = literal` now pins + lowers.** OWNER DECISION (2026-07-09): a type **annotation is a DEFINITION**, the turbofish `::<T>` a **CONVERSION** — two distinct surfaces yielding the same value, kept separate (the annotation path is NOT desugared into a turbofish node). The idiomatic `let x: u8 = 1` / `let c: Char = 'a'` / `let b: Bool = true` / `let n: i16 = 300` / `let w: u32 = 70000` now DEFINE a binding of type `T` and run end-to-end. **Mechanism — the ONE general manifest-pin channel** (`plan_values` §4), extending the empty-list precedent rather than forking it: `check_block.rs::synth_let_stmt` reads the let annotation (`let_annotation`, a CST read of the binding's `: T`) and, via the single predicate `initializer_pins_to`, pins the initializer's recorded type to the annotation when the initializer is a literal that consults an expected type — the empty list `[]` (unchanged) **and** a scalar literal whose kind admits the annotation's family (`accepts_int_literal`/`is_float`/`Char`/`Bool`, membership on `Primitive`, never a `match "u8"`). Lowering reads that recorded literal type (`lit_int_ty`/`lit_float_ty`) → a genuine narrow/char/bool const at real width; a pure **checker-side pin, NO annotation threaded into HIR/lowering, NO checking-mode/HM inference** (only the direct initializer node is consulted). One generic lowering fix rode along: the annotated simple binder `TypeAssert { binder }` now routes to the SAME `lower_let_binder` as a bare `Binder` (they merged to one arm) — previously it fell to the rejected `Simple(None)` residue, which is why annotated let "did not lower for any type". A plain `let x: u8 = someIntLocal` is an honest type error, NOT a silent conversion (conversion stays the turbofish's job). **Zero new node kinds, zero new codegen fns, ISA still 23, no cap raised.** *Gate:* `tests/corpus/annotated_let` (`ck_driver/tests/annotated_let_run.rs`) — every scalar family defined by annotation (NO turbofish in the corpus, so it proves the ANNOTATION pins), each proven by a full-width `==` in a `match`, with the annotated `u32` crossing a `fn` boundary, exit 42; mutation discriminates (`w2 70000→70001` → exit 3, `n2 300→301` → exit 2). **Composites deferred:** the non-empty-list-under-annotation form `let xs: List<Int, 12> = [1,2,3]` (pinning the BOUND from the annotation) is blocked NOT on the pin but on the pre-existing **list-valued-local** gap — indexing/iterating a `let`-bound list local (`xs[0]`, `for _ in xs`) fails to lower IDENTICALLY with or without the annotation (`lower_index` keeps a transitional `Index` node codegen rejects; `for` requires a list literal), so a list local has NO runtime observation today. That is its own slice (the full list-value slice), not B4b. | `d5000d9` |
+| B4b | **annotation-as-DEFINITION for scalars — `let x: T = literal` now pins + lowers.** **⚠ FRAMING SUPERSEDED the same day (2026-07-09) by §4a — an annotation is a *fit-target*, never a definition; the scalar-let outcome survives as the degenerate row of the general `intrinsic`/`fits` law, and `initializer_pins_to` is retired.** OWNER DECISION (2026-07-09): a type **annotation is a DEFINITION**, the turbofish `::<T>` a **CONVERSION** — two distinct surfaces yielding the same value, kept separate (the annotation path is NOT desugared into a turbofish node). The idiomatic `let x: u8 = 1` / `let c: Char = 'a'` / `let b: Bool = true` / `let n: i16 = 300` / `let w: u32 = 70000` now DEFINE a binding of type `T` and run end-to-end. **Mechanism — the ONE general manifest-pin channel** (`plan_values` §4), extending the empty-list precedent rather than forking it: `check_block.rs::synth_let_stmt` reads the let annotation (`let_annotation`, a CST read of the binding's `: T`) and, via the single predicate `initializer_pins_to`, pins the initializer's recorded type to the annotation when the initializer is a literal that consults an expected type — the empty list `[]` (unchanged) **and** a scalar literal whose kind admits the annotation's family (`accepts_int_literal`/`is_float`/`Char`/`Bool`, membership on `Primitive`, never a `match "u8"`). Lowering reads that recorded literal type (`lit_int_ty`/`lit_float_ty`) → a genuine narrow/char/bool const at real width; a pure **checker-side pin, NO annotation threaded into HIR/lowering, NO checking-mode/HM inference** (only the direct initializer node is consulted). One generic lowering fix rode along: the annotated simple binder `TypeAssert { binder }` now routes to the SAME `lower_let_binder` as a bare `Binder` (they merged to one arm) — previously it fell to the rejected `Simple(None)` residue, which is why annotated let "did not lower for any type". A plain `let x: u8 = someIntLocal` is an honest type error, NOT a silent conversion (conversion stays the turbofish's job). **Zero new node kinds, zero new codegen fns, ISA still 23, no cap raised.** *Gate:* `tests/corpus/annotated_let` (`ck_driver/tests/annotated_let_run.rs`) — every scalar family defined by annotation (NO turbofish in the corpus, so it proves the ANNOTATION pins), each proven by a full-width `==` in a `match`, with the annotated `u32` crossing a `fn` boundary, exit 42; mutation discriminates (`w2 70000→70001` → exit 3, `n2 300→301` → exit 2). **Composites deferred:** the non-empty-list-under-annotation form `let xs: List<Int, 12> = [1,2,3]` (pinning the BOUND from the annotation) is blocked NOT on the pin but on the pre-existing **list-valued-local** gap — indexing/iterating a `let`-bound list local (`xs[0]`, `for _ in xs`) fails to lower IDENTICALLY with or without the annotation (`lower_index` keeps a transitional `Index` node codegen rejects; `for` requires a list literal), so a list local has NO runtime observation today. That is its own slice (the full list-value slice), not B4b. | `d5000d9` |
 | B5 | **`bit` — a DISTINCT 1-word scalar value type.** A value ∈ {0, 1} sharing `Bool`'s one-word `I8` repr but a different type, distinguished statically (owner 2026-07-09: "a bool is a bit with different arithmetic"). Mechanism MIRRORS B4: one new `Primitive::Bit` (`from_name("bit")` — a lowercase primitive like `u8`, NOT a lexer keyword) + one new `ScalarTy::Bit` tag over the `I8` repr. Two literal surfaces both proven — `let i: bit = 1` (B4b annotation pin) and `1::<bit>` (turbofish); `accepts_int_literal` **decoupled** from `is_integer` (`is_integer() \|\| Bit`) since a `bit` accepts a `0`/`1` int literal though it is not an integer. Literal → `ConstVal::Int { bits: 0\|1, ty: Bit }` (existing carrier; `lit_int_ty`'s guard widened to `accepts_int_literal()`, no new node/reader). `==`/`!=` fold to a `Bit`-tagged `ScalarOp` via the SAME `distinct_scalar_cmp_ty` helper (`(Bit,Bit)=>Bit`; a `bit` never meets a `bool`); crosses a `fn` boundary as one `I8` word via the existing generic scalar ABI. **The {0, 1} domain is a check-time gate — a `bit` literal ∉ {0,1} is compile error E0740** (one `check_bit_literal_domain` shared by both pin surfaces; the one genuinely bit-specific piece). Bitwise `& \| ^ ~ << >>` DEFERRED to B6. **Zero new node kinds, zero new ConstVal variants, zero new codegen fns; ck_codegen has ZERO bit-specific arms.** ISA still 23, no cap raised (E0740 in a new `diag/values.rs` submodule to hold R3). *Gate:* `tests/corpus/bit_scalar` (`ck_driver/tests/bit_scalar_run.rs`) — both literal surfaces, `==`/`!=`, `fn`-crossing (`id(b: bit) -> bit`, `hi()`/`lo() -> bit`), exit 42; mutation discriminates (`id(1::<bit>)→id(0::<bit>)` → exit 4); PLUS the `bit_literal_out_of_range.cktest` E0740 golden | *(this slice)* |
+| B6a | **VALUE-logical `&&` / `||` / `!` — SYMBOLS, boolean logic on `Bool`.** The owner's THREE-LAYER operator taxonomy (2026-07-09): TYPE logical = WORDS (`x is Int`, `and`/`or`/`not` — the type algebra, already locked 2026-06-03, untouched); VALUE logical = SYMBOLS (`a && b`, `a || b`, `!a` — this slice); bitwise = symbols (B6b). Built end-to-end: lexer (`Bang`/`AmpAmp`/`PipePipe`, maximal munch keeps `!=` a `BangEq`, a lone `&`/`|` stays a lex error — bitwise is B6b); parser (`&&`/`||` infix `(16,17)`/`(14,15)` looser than comparison + `&&` tighter than `||`; `!` prefix right-bp 60, tighter than comparison); HIR (NEW variants `BinOp::AndAnd`/`OrOr` + `UnOp::LogicalNot`, DISTINCT from the type-algebra `And`/`Or`/`Not`); typing (`&&`/`||`/`!` require `Bool` operands, produce `Bool` — E0741 otherwise, mirroring the `while`-condition E0732); lowering. **`&&`/`||` SHORT-CIRCUIT via the EXISTING branch tier** (`a && b` ≡ `if a then b else false`; `a || b` ≡ `if a then true else b`) — the SAME `Terminator::Branch` + merge-block-param CFG `match` lowering builds (`lower_short_circuit`), NOT a floor leaf; the RHS is lowered into the deciding branch only, so its effects fire only when reached (observable short-circuit). **`!` rides the SCALAR TIER** (`!a` ≡ `a == false`, an unsigned `icmp` of the 1-byte `Bool` truth word — the SAME Bool comparison the `==`/`!=` fold emits, zero new codegen). **ISA still 23** (short-circuit is the branch tier, not a leaf), **no cap raised** (syntax_kind.rs/check.rs held under R3 by trimming prose incl. the bloated `SeedFn` doc; `lower_expr` held under R4 by merging both unary arms into `lower_unary_op`). The type-algebra `and`/`or`/`not` + `narrow.rs` flow-narrowing are UNTOUCHED. *Gate:* `tests/corpus/bool_logic` (`ck_driver/tests/bool_logic_run.rs`) — the truth table of `&&`/`||`/`!` (checks 1..8) PLUS short-circuit OBSERVED through the Memory floor (checks 9..12: `poke(s,at)` writes `s[at]` only when its `&&`/`||` reaches it; `false && poke` leaves `s[0]==0`, `true && poke` sets `s[1]==1`), exit 42; mutations discriminate (break `&&` short-circuit → exit 9, `&&` truth-table wrong → exit 1, break `||` short-circuit → exit 11) | *(this slice)* |
 
 A3/A4 grew a **per-family split** (a separate `FloatOp` node + `FloatConvert`
 node + bespoke `emit_float_*` / `apply_float_*` codegen fns, mirroring
@@ -158,17 +162,30 @@ a first-class scalar value type, literal lowers + crosses a `fn` boundary,
 landed) · B4b✅ (annotation-as-definition — `let x: T = literal` pins + lowers for
 every scalar family, a checker-side manifest pin, landed) · B5✅ (`bit` — a
 DISTINCT 1-word scalar value type sharing `Bool`'s `I8` repr, both literal
-surfaces + `==`/`!=` + `fn`-crossing + the {0,1} E0740 domain gate, landed) · B6
-bitwise (incl. logical `&&`/`||`/`!`); Phase C: the multi-word POD ABI, `String`
-F2, composites/unions). **The immediate next slice is B6 (bitwise + logical
-operators)** — the bitwise set `& | ^ ~ << >>` on `bit` (and the integer widths)
-plus the DEFERRED logical `&&`/`||`/`!` (short-circuit control flow), consolidated
-into one slice. `bit` (B5) landed exactly as predicted: it shared `Bool`'s
-one-word `I8` repr via a sibling `ScalarTy::Bit` tag, and the annotated-definition
-form came **for free** (`let i: bit = 1` pinned + lowered the moment `bit` was a
-`Primitive` with `accepts_int_literal`) — the only bit-specific work was the {0,1}
-domain check (E0740). Every value type still follows the **identical six-rung
-ladder (§10)**, deferring **rung 6** (actor) until send lowering exists.
+surfaces + `==`/`!=` + `fn`-crossing + the {0,1} E0740 domain gate, landed) · B6a✅
+(VALUE-logical `&&`/`||`/`!` — SYMBOLS, short-circuit via the existing branch
+tier, landed) · B6b bitwise; Phase C: the multi-word POD ABI, `String` F2,
+composites/unions). **The immediate next slice is B6b (bitwise operators)** — the
+bitwise set `& | ^ ~ << >>` on `bit` (and the integer widths), the primitive-op
+tier over the scalar word (never a floor leaf), on the tokens B6a deliberately
+LEFT as lex errors (a lone `&`/`|`).
+
+**Owner's THREE-LAYER operator taxonomy (2026-07-09) — do not conflate:**
+- **TYPE** logical = **WORDS** (`x is Int`, `and`/`or`/`not`) — the type algebra,
+  already locked 2026-06-03 (HIR `BinOp::And`/`Or`, `UnOp::Not`; drives
+  `narrow.rs` flow-narrowing). UNTOUCHED by B6a.
+- **VALUE** logical = **SYMBOLS** (`a && b`, `a || b`, `!a`) — boolean logic on
+  `Bool` (B6a✅). NEW HIR `BinOp::AndAnd`/`OrOr` + `UnOp::LogicalNot`, distinct
+  from the type-algebra ones.
+- **Bitwise** = **SYMBOLS** (`a & b`, `a << 4`) — the B6b slice.
+
+B6a landed as predicted from B4/B5: `&&`/`||` reused the SAME `Terminator::Branch`
++ merge-block CFG `match` lowering already builds (no new control-flow, no floor
+leaf, ISA still 23), and `!` reused the existing Bool `==` scalar comparison (zero
+new codegen). The only new surface was the three lexer tokens + two HIR variants +
+one `UnOp`, the E0741 operand-type diagnostic, and the short-circuit CFG builder.
+Every value type still follows the **identical six-rung ladder (§10)**, deferring
+**rung 6** (actor) until send lowering exists.
 
 The original (now-superseded) plan ordering, kept for provenance:
 - **A6** — the multi-word POD ABI core (§3): records / `Tuple` cross a `fn`
@@ -232,8 +249,8 @@ Claude synthesis pending owner ratification):
 
 | Value type | Manifest form | Notes |
 |---|---|---|
-| `Bool` | scalar primitive, one word | **B4 LANDED:** a first-class scalar value type (§2/§10) — a `true`/`false` LITERAL lowers (was `ExprKind::Unsupported`) via the one generic scalar-word path as a `ScalarTy::Bool` tag over `I8` (unsigned, a 1-byte truth word ∈ {0,1}); `==`/`!=` fold to a `Bool`-tagged `ScalarOp` (unsigned `icmp`, NO arithmetic); crosses a `fn` boundary as one `I8` word. Logical `&&`/`||`/`!` DEFERRED to B6. The `bit` type (B5) shares this one-word repr, distinguished statically |
-| `bit` | scalar primitive, one word (value ∈ {0,1}) | **B5 LANDED:** a first-class scalar value type — a **DISTINCT primitive** (owner 2026-07-09: "a bool is a bit with different arithmetic") sharing `Bool`'s `I8` repr but its own type (`ScalarTy::Bit`, unsigned), distinguished statically. A `from_name("bit")` primitive (lowercase like `u8`, **NOT a lexer keyword**). Two literal surfaces: the annotated definition `let i: bit = 1` (B4b pin) and the turbofish `1::<bit>`; `accepts_int_literal` decoupled from `is_integer` (a `bit` accepts a `0`/`1` int literal though it is not an integer). `==`/`!=` fold to a `Bit`-tagged `ScalarOp` (unsigned `icmp`, NO arithmetic; never compares against a `bool`); crosses a `fn` boundary as one `I8` word. Its {0,1} domain is a **check-time** gate — a literal ∉ {0,1} is compile error **E0740**. Bitwise `& \| ^ ~ << >>` DEFERRED to B6 |
+| `Bool` | scalar primitive, one word | **B4 LANDED:** a first-class scalar value type (§2/§10) — a `true`/`false` LITERAL lowers (was `ExprKind::Unsupported`) via the one generic scalar-word path as a `ScalarTy::Bool` tag over `I8` (unsigned, a 1-byte truth word ∈ {0,1}); `==`/`!=` fold to a `Bool`-tagged `ScalarOp` (unsigned `icmp`, NO arithmetic); crosses a `fn` boundary as one `I8` word. **B6a LANDED:** VALUE-logical `&&`/`||`/`!` (SYMBOLS) — `&&`/`||` short-circuit via the existing branch tier, `!` via the Bool `==` scalar comparison; NEW HIR `BinOp::AndAnd`/`OrOr` + `UnOp::LogicalNot` (distinct from the type-algebra `and`/`or`/`not`), `Bool` operands + result (E0741 otherwise). The `bit` type (B5) shares this one-word repr, distinguished statically |
+| `bit` | scalar primitive, one word (value ∈ {0,1}) | **B5 LANDED:** a first-class scalar value type — a **DISTINCT primitive** (owner 2026-07-09: "a bool is a bit with different arithmetic") sharing `Bool`'s `I8` repr but its own type (`ScalarTy::Bit`, unsigned), distinguished statically. A `from_name("bit")` primitive (lowercase like `u8`, **NOT a lexer keyword**). Two literal surfaces: the annotated definition `let i: bit = 1` (B4b pin) and the turbofish `1::<bit>`; `accepts_int_literal` decoupled from `is_integer` (a `bit` accepts a `0`/`1` int literal though it is not an integer). `==`/`!=` fold to a `Bit`-tagged `ScalarOp` (unsigned `icmp`, NO arithmetic; never compares against a `bool`); crosses a `fn` boundary as one `I8` word. Its {0,1} domain is a **check-time** gate — a literal ∉ {0,1} is compile error **E0740**. Bitwise `& \| ^ ~ << >>` DEFERRED to B6b (value-logical `&&`/`||`/`!` landed in B6a) |
 | `f8` / `f16` / `f32` / `f64` | scalar primitive, one word each | the **`f*` family** — lexes (`FloatLit`) + types only as `F64` but **does NOT cross yet**: lowering is `Unsupported`, `ValueRepr` has no float kind, and `f8`/`f16`/`f32` aren't in `Primitive`. **§3a owns making them real** |
 | `i8`/`i16`/`i32`/`i64`, `u8`/`u16`/`u32`/`u64` | scalar primitive, one word each | the **integer family** — the sibling scalar family to `f*`. **B1 LANDED:** the whole family is in `Primitive`/`ScalarTy`, and an in-program local narrows/widens via the value turbofish (`ireduce`/`sextend`/`uextend`, riding the generic `ScalarConvert`). **B2 LANDED:** a narrow int now **crosses a `fn` boundary as its REAL Cranelift width** (`u8`/`i8` → `I8`, `u16` → `I16`), param + return — a width-carrying int const (`ConstVal::Int { bits, ty }`) + the one generic scalar ABI (`abi_types` routes int AND float through `ScalarTy::clif`, no i64 flatten). **B2b LANDED:** first-class narrow literals (`accepts_int_literal = is_integer()`), the sub-word **FRAME** repr (`ValueRepr::Float` → generic `ValueRepr::Scalar`, int + float alike), **type-accurate `Memory::load/store` widths** (`uload8`/`istore8` retired), and the `primes_actor` `U8`→`Int` fold retired |
 | `Char` | scalar primitive, one word (Unicode scalar ≤ U+10FFFF) | **B3 LANDED:** the third scalar family beside `f*`/integers (§3c) — a **distinct primitive** (owner 2026-07-09, NOT sugar for `u32`). `'x'` lowers via the one generic scalar-word path (`ScalarTy::Char` over `I32`, unsigned); `==`/`Ord` fold to a `Char`-tagged `ScalarOp` (no arithmetic); explicit `Char↔u32`/`Int` via the value turbofish; crosses a `fn` boundary as one 4-byte word |
@@ -526,19 +543,16 @@ Manifest-typed throughout — the literal *implies* its type from context or is
 [docs/types.md](docs/types.md); turbofish `::<T>` the universal pin). A literal
 whose type is genuinely ambiguous is a **pin site**, never a guess.
 
-**A `let` annotation is a genuine pin site (B4b, LANDED for scalars).** A scalar
-`let x: T = <literal>` now pins the initializer literal to `T` and lowers as a
-genuine const at `T`'s real width — the annotation surface of the same manifest
-pin the turbofish carries (owner 2026-07-09: the **annotation is a DEFINITION**,
-the **turbofish `::<T>` a CONVERSION** — two distinct surfaces, the annotation NOT
-desugared into a turbofish node). It rides the **one general manifest-pin channel**
-in `check_block.rs` (`initializer_pins_to`), the same channel the empty-list `[]`
-already used, extended so a scalar literal (numeric/char/bool) also consults the
-annotation — a **checker-side pin only**, no annotation threaded into HIR/lowering,
-no new checking-mode inference. Composites (record / union / **non-empty list**
-construction under an annotation, e.g. `let xs: List<Int, 12> = [1,2,3]` pinning
-the bound from the annotation) remain **future work** — blocked on the
-list-valued-local / composite-construction gaps, not on the pin (§10 B4b).
+**A `let` annotation is a fit-target, not a pin — see §4a (owner 2026-07-09).**
+The earlier B4b framing (an annotation *pins* the initializer, "annotation is a
+definition") is **superseded**: a literal always self-types (`intrinsic`), and an
+annotation is only the **fit-target** it must satisfy; the turbofish is the one
+coercion. `let x: u8 = 1` still works — but because `1`'s intrinsic type *fits*
+`u8`, not because the annotation defined it — and the same one law now also
+governs composites (`let xs: List<Int, 12> = [1,2,3]`, which **fits**: `3 ≤ 12`)
+and `String<N>`, and makes `let i: String<16> = [1,2,3]` a genuine type error
+(`List` ⊄ `String`). The full law — `intrinsic` / `default` / `fits` / the
+`16^k` bucket / `is` as invariant identity — is **§4a**.
 
 Each notation is therefore a **generic, type-neutral producer of words**, pinned
 to a POD type that consumes them — the compiler makes bytes/words, never a named
@@ -568,6 +582,112 @@ value:
   **archetype** of the generic path: the anonymous POD word-sequence (§3),
   projected positionally (`.0` / `.1`) — every named value type above is this
   same mechanism with a name and a constructor.
+
+## 4a. Literal type resolution — intrinsic default, fit, fold (owner 2026-07-09)
+
+**Supersedes B4b's "annotation is a definition" framing (§0, B4b row).** The
+whole-conversation conclusion, 2026-07-09: an annotation is **never a source** of
+a literal's type — it is only a **fit-target**. Every literal self-types; the
+turbofish is the **only** coercion. B4b's *outcome* (an annotated scalar `let`
+works) survives — but as the **degenerate row** of one general law, not a
+scalar-only pin channel (`initializer_pins_to` is retired).
+
+**The invariant: a value cannot live without a type.** Every literal — at every
+nesting depth — synthesizes its own complete **intrinsic** type from its own text
+alone. No annotation, ever, contributes to it. This is exactly synthesis-only
+([docs/syntax.md](docs/syntax.md): the bound "come[s] from the literal itself,
+**never from a surrounding annotation**"); B4b was the divergence from it, now
+reversed.
+
+### The three rules
+
+1. **Self-type.** `intrinsic : Literal → Ty` maps each literal to its complete
+   type by structural recursion (the resolver below).
+2. **Fit.** The intrinsic type must **fit** the binding's declared type:
+   `fits(intrinsic, declared)` — pass, or hard error. On success the binding
+   takes the **declared type verbatim**.
+3. **Coerce = turbofish only.** `::<T>` is the one operator that re-synthesizes a
+   literal at a different type; an annotation cannot.
+
+### `intrinsic` — the one resolver (no `match type_name`)
+
+Two roles the resolver must **not** conflate — the **default** (the type an
+*unannotated* literal materializes at) and the **fit-set** (the types an
+annotation may narrow it to):
+
+- **The default scalar / element type is the general one** — an integer literal
+  defaults to `Int`, not to its narrowest width. `u8` / `i16` / … live in the
+  literal's **fit-set** (an annotation may narrow to them iff the value is in
+  range), never in its default.
+- **The default container bound is bucketed** — `bucket(measure) = smallest
+  16^k ≥ measure` (the `16, 256, 4096, …` ladder — `<<4` per tier). The
+  **measure** is the literal's exact extent: list element count, `String` UTF-8
+  byte length.
+- **Structural recursion** — a `Tuple`'s components each self-type; a `List`'s
+  elements must be **homogeneous** (one `Elem`) or the literal is ill-typed
+  (E0714). A bare `[]` has no element to default from → E0713 (pin mandatory).
+
+Worked (owner examples, 2026-07-09):
+
+| literal | intrinsic (default) type | rule |
+|---|---|---|
+| `"This is a string"` (16 B) | `String<16>` | byte-measure 16 → bucket 16 |
+| `[1,2,3]` | `List<Int, 16>` | element default `Int`; length 3 → bucket 16 |
+| `[1, "string", true]` | *ill-typed* — **E0714** | list homogeneity: `Int ≠ String ≠ Bool` |
+| `(\| 1, "string", true \|)` | `Tuple<Int, String<16>, Bool>` | positional; each component self-types |
+| `#121212` | `Color` | hex-bytes notation |
+| `0` | `Int` | scalar is the degenerate row: default `Int`, fit-set the int ladder |
+
+### `fits` — exact measure, not the bucket
+
+`fits(L, T)` for a declared `T`:
+
+- **head constructor matches** (`List`==`List`, `String`==`String`, same scalar
+  family) — else reject. *This is what rejects `let i: String<16> = [1,2,3]`:
+  `List` ⊄ `String`, caught before the bound is even consulted. It is
+  **unrejectable** under annotation-as-definition — the reductio that killed
+  B4b: if the literal carried no type of its own, nothing would contradict the
+  annotation stamping it `String<16>`.*
+- each **component** of `L` fits the corresponding component of `T` (recursive;
+  an int literal: value ∈ range(`T`ₑₗₑₘ)),
+- **exact** `measure(L) ≤ bound(T)` — the exact extent (3), **never** the bucket
+  (16); over-capacity is **E0715** ([docs/syntax.md](docs/syntax.md):148).
+
+On success `type(binding) = T`, verbatim.
+
+### The two modes, and `is`
+
+```
+let xs = [1,2,3];               // unannotated → DEFAULT
+xs is List<Int, 16>;            // ✓ true
+
+let xs: List<u8, 12> = [1,2,3];  // annotated → DECLARED verbatim, gated by fit
+xs is List<Int, 16>;            // ✗ false (that was only the default)
+xs is List<Int, 12>;            // ✗ false (element is u8, not Int)
+xs is List<u8, 12>;             // ✓ true  (3 ≤ 12 ✓, and 1,2,3 ∈ u8 ✓)
+```
+
+`is` is **exact type identity** (generics invariant — [docs/syntax.md](docs/syntax.md)),
+not fit-set membership: `xs` has *one* type, and `is` tests that type, not what
+it could have fit. The same law across every family:
+
+```
+let s = "hello";               // String<16>  (bucket(5)=16, default)
+let s: String<24> = "hello";   // 5 ≤ 24 → s is String<24>
+let i = 0;                     // Int         (default)
+let i: u8 = 0;                 // 0 ∈ u8 → i is u8   ← subsumes B4b, no pin channel
+```
+
+**Deletions this law forces** (owner 2026-07-09): B4b's `initializer_pins_to`
+scalar pin channel; the `syntax.md:156` invariance clause that *rejects*
+`let xs: List<Int, 12> = [1,2,3]` (it now **fits**: `3 ≤ 12`); the "annotation is
+a definition / turbofish is a conversion" dichotomy (both subsumed — the
+annotation is a fit-target, the turbofish the one coercion).
+
+**Consequence on the record:** an unannotated `[1,2,3]` defaults to
+`List<Int, 16>` — sixteen `Int` (i64) slots, 128 B reserved. Deliberate headroom
+(bounded-everything with slack), tightened by annotation. Owner-signed, not a
+surprise.
 
 ## 5. Send / serialize — free for POD, codec path for String-backed
 
@@ -607,6 +727,29 @@ the `f*` family for `f8`/`f16`/`f32`/`f64` `show`). It is deliberately a separat
 a whole-language formatting concern (every type, not just these), already
 design-locked in [docs/traits.md](docs/traits.md), and it drags in integer `/`,`%`
 lowering that is not this plan's scope.
+
+## 7a. The operator split — three vocabularies, no overlap (owner 2026-07-09)
+
+The surface keeps three operator families **lexically distinct**, so which
+algebra you are in is legible at a glance — the same greppability discipline as
+`let` / `with mut`:
+
+- **Type-algebra is WORDS.** Relations over *types* read as words: `x is Int`,
+  `where foo is not String`. This is the type-level algebra (membership,
+  negation, the constraint language) — never symbols.
+- **Value logic is SYMBOLS.** Boolean/value logic reads as the usual symbols:
+  `a || b`, `a && b`, `!a`. This is the `Bool` algebra over *values*.
+- **Bit-ops are the BITWISE operators.** Bit manipulation reads as `a << 4`,
+  `a & b`, `a | b`, `a ^ b`, `~a`, `a >> n` — over the integer / `bit` families.
+
+The split is **total and unambiguous**: a *word* means you are reasoning about
+**types**; a *logical symbol* means **value truth**; a *bit symbol* means
+**bits**. `is` / `is not` never appear as value operators, `||` / `&&` / `!`
+never as type operators, and `<<` / `&` / `~` are bits only — so `foo is not
+String`, `a || b`, and `a << 4` can never be read for one another, and the
+sibling pairs stay honest (`!a` logical-not vs `~a` bitwise-not; `a && b` logical
+vs `a & b` bitwise). (`&&` / `||` / `!` and the bitwise set are the **B6** slice,
+§0; this fixes their surface.)
 
 ## 8. Dependencies & ordering
 
@@ -986,6 +1129,54 @@ is the memory of this plan — never invent a per-type slice shape.
   discriminates (`id(1::<bit>)→id(0::<bit>)` → exit 4). PLUS a compile-error golden
   `tests/types/bit_literal_out_of_range.cktest` proving `let i: bit = 2` and
   `5::<bit>` are rejected with E0740. `fmt`/`clippy` clean.
+- **B6a ✅ LANDED — VALUE-logical `&&` / `||` / `!` (SYMBOLS).** The owner's
+  **THREE-LAYER operator taxonomy (2026-07-09)**, do not conflate: **TYPE**
+  logical = **WORDS** (`x is Int`, `and`/`or`/`not` — the type algebra, locked
+  2026-06-03, HIR `BinOp::And`/`Or` + `UnOp::Not`, drives `narrow.rs`;
+  **untouched**); **VALUE** logical = **SYMBOLS** (`a && b`, `a || b`, `!a` — this
+  slice, boolean logic on `Bool`); **bitwise** = symbols (`&`/`<<` — B6b). Built
+  end-to-end as a full grammar slice: (1) **lexer** — three tokens `Bang` / `AmpAmp`
+  / `PipePipe` (`ck_lex`), maximal munch keeps `!=` a `BangEq`; a lone `&`/`|` stays
+  a **lex error** (bitwise is B6b, deliberately un-tokenised here). (2) **parser** —
+  `&&`/`||` infix at `(16, 17)` / `(14, 15)` (looser than every comparison so
+  `a == b && c == d` is `(a==b) && (c==d)`; `&&` tighter than `||`), `!` prefix at
+  right-bp 60 (tighter than comparison, `BANG_BP`); both wrap the existing
+  `BinaryExpr` / `UnaryExpr` nodes. (3) **HIR** — NEW variants `BinOp::AndAnd` /
+  `BinOp::OrOr` + `UnOp::LogicalNot`, DISTINCT from the type-algebra `And`/`Or`/`Not`
+  (a `resolve` token→variant map, `operators.rs`). (4) **typing** — `&&`/`||`/`!`
+  require `Bool` operands and produce `Bool`; a non-`Bool` operand is **E0741** (a
+  new `diag/values.rs` builder, mirroring the `while`-condition E0732 —
+  `assignable`-absorbs-`Unknown` fail-soft). (5) **lowering** — **`&&`/`||`
+  SHORT-CIRCUIT via the EXISTING branch tier**: `lower_short_circuit` builds `a &&
+  b` ≡ `if a then b else false` and `a || b` ≡ `if a then true else b` using the
+  SAME `Terminator::Branch` + merge-block-param CFG `match` lowering already emits
+  — the RHS is lowered into the deciding branch ONLY (its effects fire only when
+  reached, observable short-circuit), **NOT a floor leaf and no new control-flow
+  form**. **`!` rides the SCALAR TIER** (`lower_unary_op`): `!a` ≡ `a == false`, an
+  unsigned `icmp` of the 1-byte `Bool` truth word — the SAME Bool comparison the
+  `==`/`!=` fold emits, **zero new codegen**. *Mechanism:* 3 lexer tokens + 2 HIR
+  `BinOp` variants + 1 `UnOp` variant + the E0741 diagnostic + the short-circuit
+  CFG builder; **zero new floor nodes, zero new codegen fns** (short-circuit is the
+  branch tier; `!` is the Bool `==` fold). **Floor ISA still 23, no cap raised** —
+  syntax_kind.rs / check.rs held under R3 by trimming prose (incl. the bloated
+  historical `SeedFn` doc), `lower_expr` held under R4 by merging both unary arms
+  into `lower_unary_op`. The type-algebra `and`/`or`/`not` and `narrow.rs`
+  flow-narrowing are **verified untouched** (they match distinct variants with a
+  `_ => Vec::new()` fallthrough). *Gate:* `tests/corpus/bool_logic`
+  (`ck_driver/tests/bool_logic_run.rs`) — the **truth table** of `&&`/`||`/`!`
+  (checks 1..8, each an independently-computed `Bool` in a `match`) PLUS
+  **short-circuit OBSERVED through the Memory floor** (checks 9..12): `poke(s, at)`
+  writes a `1` byte to `s[at]` (an `os_acquire`-zeroed region) and returns `true`,
+  so whether a `&&`/`||` RHS ran is READ BACK from memory — `false && poke(s, 0)`
+  leaves `s[0] == 0` (RHS skipped), `true && poke(s, 1)` sets `s[1] == 1` (RHS ran,
+  proving the witness is short-circuit not a dead poke); symmetric for `||`. Exit
+  **42**; mutations discriminate — break `&&` short-circuit (`false`→`true`) → exit
+  9, `&&` truth-table wrong → exit 1, break `||` short-circuit → exit 11; freestanding
+  (empty NEEDED, no `ck_rt`, low KB). `fmt`/`clippy`/`cargo test --workspace` clean.
+- **B6b — bitwise `& | ^ ~ << >>` (the NEXT slice).** The bitwise set on `bit`
+  (and the integer widths) at the primitive-op tier (Cranelift `band`/`bor`/`bxor`/
+  `bnot`/`ishl`/`ushr`/`sshr`), never a floor leaf, on the lone `&`/`|` tokens B6a
+  left as lex errors.
 - **A5b — Crosses an actor boundary.** A float crosses an actor boundary
   (word-copy serialize) byte-exact. *Done when:* `f8`…`f64` survive an actor
   round-trip **byte-exact** (f8/f16 as their lowered f32 repr).

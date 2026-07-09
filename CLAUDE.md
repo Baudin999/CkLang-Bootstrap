@@ -47,15 +47,15 @@ The rules, non-negotiable:
    (e.g. the value-type/record lowering), never a per-name special case.
 
 3. **Nothing is "special."** `String` is **not** a bespoke thing — it is a
-   **value type**: a bounded, immutable POD `record` (`(ptr, len)`) that lowers
-   by the same generic value-type law as `Color`, `Money`, `Tuple`, `U8`
-   (`plan_values.md`). There is no String-specific arm, no String constructor
+   **value type**: a bounded, immutable POD `record` (`(position, len)`) that lowers
+   by the same generic value-type law as `Color`, `Money`, `Tuple`, `U8`.
+   There is no String-specific arm, no String constructor
    intrinsic. The same holds for every "primitive": if I find myself writing a
    per-type arm, I have invented a special case — delete it, use the one law.
 
 4. **Shrink is the only legal direction. Never re-home.** Deleting a fake leaf
    and re-registering a different one, or moving a name-match from Rust crate A
-   to crate B, is *not* progress — it is the exact failure `plan_floor_drift.md`
+   to crate B, is *not* progress — it is the exact failure the floor-drift lock
    exists to kill. The leaf is **deleted and re-expressed as CkLang.**
 
 5. **The tell that I'm designing Rust again:** my proposed fix adds an intrinsic,
