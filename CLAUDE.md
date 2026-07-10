@@ -28,17 +28,26 @@ memory files; never add entries to `MEMORY.md`.
 
 **This is the mistake I keep making and must stop.** When I hit a gap — a value
 that ships empty, a construct that "can't cross a boundary yet," a missing
-operation — my reflex is to **build compiler machinery**: a new `= intrinsic`, a
-special-cased codegen arm, a driver-settled fact table, a bespoke constructor, a
-by-name probe. **That is designing Rust. The owner is asking for CkLang.** Every
+operation — my reflex is to **build compiler machinery**: a new *compound*
+`= intrinsic` (one that translates, not a pure 1:1 opcode leaf), a special-cased
+codegen arm, a driver-settled fact table, a bespoke constructor, a by-name probe.
+**That is designing Rust. The owner is asking for CkLang.** Every
 time I do this I *grow* the compiler and the floor ISA; the owner has asked,
 repeatedly, for the exact opposite.
 
 The rules, non-negotiable:
 
-1. **The floor is exactly the raw OS syscalls (`Sys::*`, `Memory::os_*`) and the
-   `Memory` machine-ops.** Nothing else is ever an intrinsic. If I am about to
-   add or keep a `= intrinsic`, I am wrong — stop.
+1. **The floor is the closed set of pure 1:1 machine emissions** (owner decision,
+   2026-07-10): the raw OS syscalls, the `Memory` machine-ops, **and the scalar
+   ISA** (`iadd`/`fadd`/`icmp`/`ireduce`/…), each named explicitly as
+   `intrinsic.<opcode>` in `Floor.ck` and **emitted verbatim**, plus the one
+   sanctioned non-1:1 grain (the scheduler cycle back-edge). The test is
+   mechanical: **is it exactly one instruction, sent with zero translation?** Yes
+   → it may be an intrinsic. No → it is CkLang over the leaves. A *compound*
+   intrinsic — one the lowering pass desugars to a `CallIndirect`, a cell store,
+   a loop head, or anything more than one op — is the forbidden thing, not
+   `intrinsic` itself. If I am about to add a `= intrinsic` that **translates**
+   rather than emits, I am wrong — stop. (`plan_intrinsics.md`)
 
 2. **When something is missing, the answer is "write CkLang," not "build a
    mechanism in the compiler."** The compiler stays dumb and generic; the
@@ -58,9 +67,10 @@ The rules, non-negotiable:
    to crate B, is *not* progress — it is the exact failure the floor-drift lock
    exists to kill. The leaf is **deleted and re-expressed as CkLang.**
 
-5. **The tell that I'm designing Rust again:** my proposed fix adds an intrinsic,
-   a codegen `match` arm on a stdlib name, a driver-synthesized body, a
-   `resolve(...) == "Name"` probe, or a "constructor" that exists only in Rust.
+5. **The tell that I'm designing Rust again:** my proposed fix adds a *compound*
+   (translating) intrinsic — not a pure 1:1 opcode leaf — a codegen `match` arm on
+   a stdlib name, a driver-synthesized body, a `resolve(...) == "Name"` probe, or a
+   "constructor" that exists only in Rust.
    The moment I write any of these to close a gap, **STOP** — the lean answer is
    CkLang source over the tiny floor, or the one generic law. Only if that
    provably requires changing a *locked* decision do I surface the tension to the

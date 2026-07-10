@@ -38,15 +38,19 @@ CkLang runtime floor:                  Cranelift → static ELF)
   Meta, Supervisor, Test,        Cranelift: MECHANICAL emission only —
   Mailbox, Scheduler, Clock        ~1:1 Floor-core primitive → machine op
 ─────────────────────────       ─────────────────────────────
-over exactly the raw OS          The compiler stays dumb and generic;
-syscalls + `Memory` machine-ops   the language expresses itself.
+over the closed set of pure 1:1  The compiler stays dumb and generic;
+`intrinsic.<op>` leaves: syscalls, the language expresses itself.
+`Memory` ops, the scalar ISA
 (+ the one sanctioned cycle grain)
 ```
 
-The floor is the raw syscalls and the `Memory` machine-ops, plus exactly one
-sanctioned non-syscall grain (the scheduler cycle's back-edge, owner-locked).
-Nothing else is ever an intrinsic. When something is missing, the answer is
-**write CkLang**, never grow the compiler.
+The floor is the **closed set of pure 1:1 machine emissions** — the raw
+syscalls, the `Memory` machine-ops, and the scalar ISA — each named explicitly as
+`intrinsic.<op>` and emitted verbatim, plus exactly one sanctioned non-1:1 grain
+(the scheduler cycle's back-edge, owner-locked). An intrinsic **emits, it never
+translates**: anything needing two instructions, a branch, or a compiler decision
+is not an intrinsic — it is CkLang over the leaves (`plan_intrinsics.md`). When
+something is missing, the answer is **write CkLang**, never grow the compiler.
 
 ## The slices — the build sequence (soll)
 
@@ -55,7 +59,8 @@ upcoming one described inline. Later slices depend on earlier ones.
 
 1. **values_02** → [plan_values_02.md](plan_values_02.md)
    The value-type law: a literal self-types; one coercion with two surfaces
-   (`let x: T = e` and `e::<T>`); the strict `fn` boundary (strict in, strict
+   (`let x: T = e` and the coercion turbofish `e::T`, distinct from the
+   `e::<…>` specialization surface); the strict `fn` boundary (strict in, strict
    out — no implicit reshape); bounded PODs and the `2^k` bucket; and
    the boundary crossing — **no pointers**, every value is a `(position, length)`
    offset into the actor's fenced region, so a send is **one copy-and-rebase
@@ -67,15 +72,32 @@ upcoming one described inline. Later slices depend on earlier ones.
    sequence, strict-in / strict-out. Selection is on shape/width, never on a
    type name.
 
-3. **traits** — *upcoming slice, no leaf yet.*
-   The operator-trait tier the value law leans on: `Add` / `Ord` / `Equals`
-   (the real behavior trait is **`Equals`**, not `Eq`), plus `Convert`, `++`,
-   and `pow`. This draws the crisp line between the **direct-to-instruction**
-   tier (the closed `Primitive` set, `plan_values_02` §4b) and the
-   **via-declared-trait** tier (user / POD `newtype`s). The compiler invents no
-   method and adds no leaf.
+3. **intrinsics** → [plan_intrinsics.md](plan_intrinsics.md)
+   The floor lock moved (owner decision, 2026-07-10): an intrinsic is a **pure
+   1:1 machine emission**, named explicitly as `intrinsic.<op>` and confined to
+   `Floor.ck`. Adds the **scalar ISA** (arithmetic, comparison, width coercion)
+   as floor leaves; deletes the name-keyed registry; audits the current registry
+   and condemns every compound "lowering-pass special form" (`Supervisor::
+   dispatch`, `Test::*`, the `String`/`Bytes` word-selectors) to re-expression as
+   CkLang in its owning slice.
 
-4. **prelude — the world value-types** → [plan_literals.md](plan_literals.md)
+4. **traits** → [plan_traits.md](plan_traits.md)
+   The operator-trait tier: `Add` / `Sub` / `Mul` / `Div` / `Ord` / **`Equals`**
+   (not `Eq`) / `Concat` (on `String` *and* `List`) / `Convert` / `Pow`. **One
+   law:** `+` is `Add` for everything; Primitives are **pre-claimed** impls whose
+   bodies call a `Floor.*` intrinsic (`plan_intrinsics.md`), not a second
+   dispatch path. The direct-to-instruction vs via-trait line is a **body-origin**
+   split, not a dispatch split. The compiler invents no method and adds no leaf.
+
+5. **operators** → [plan_operators.md](plan_operators.md)
+   Operators are **declared in CkLang** — `operator infix + { associativity,
+   precedence, trait } (…) = trait.add(…)`, the labeled form — and the parser
+   becomes a generic precedence-climbing engine fed by the declared set. This is
+   the slice where the `binop_lower` `BinOp`-match arms die and `+` / `==` / `++`
+   reach machine code only through a resolved trait impl. `&&` / `||` stay
+   control-flow desugars — the one carve-out.
+
+6. **prelude — the world value-types** → [plan_literals.md](plan_literals.md)
    The `Literal`-claim mechanism (a `newtype` claims its literal by composing a
    trait — all content in `Preamble`, a generic engine in Rust) plus the world
    types themselves — `Money`, `Color`, `Geo`, `Length`, `Date`… **Open
@@ -84,11 +106,11 @@ upcoming one described inline. Later slices depend on earlier ones.
    (CTFE)**; and **hand-claim the first few world-types before building the
    generic bounded-regex engine** (verify the engine earns itself at that count).
 
-5. **show** → [plan_show.md](plan_show.md)
+7. **show** → [plan_show.md](plan_show.md)
    `Show::show(x) -> String` as a declared trait, never a compiler formatter.
-   Lands once the trait tier (slice 3) is in.
+   Lands once the trait tier (slices 3–5) is in.
 
-6. **actors** → [plan_actor.md](plan_actor.md)
+8. **actors** → [plan_actor.md](plan_actor.md)
    An actor is a `uniq` state region + named `fn` slots — the compiler stops
    knowing "actor" as a special shape (delete the keywords, the `SpawnExpr`, the
    fact-tables). Includes the **ring-fenced computed memory bound**: the actor's
