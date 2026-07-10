@@ -27,8 +27,8 @@ special cases.
    about `1`.
 
 3. **`let x: T = e` coerces `e`'s value into the `T` slot.** This is the *same*
-   operation as the turbofish `e::<T>` — one coercion, two surfaces. The slot
-   form coerces into the variable's type; the turbofish coerces inline.
+   operation as the coercion turbofish `e::T` — one coercion, two surfaces (§1b).
+   The slot form coerces into the variable's type; the turbofish coerces inline.
 
 4. **Coercion is a *total* machine operation, or it is a type error — this one
    test governs rules 5–6.**
@@ -62,7 +62,7 @@ special cases.
 ## 1a. Coercion happens only where the target is written — the `fn` boundary never does.
 
 A coercion is performed at exactly the two sites where the programmer *writes* the
-target type: a `let` annotation (§1.2–§1.3) and a turbofish `e::<T>`. Nowhere else.
+target type: a `let` annotation (§1.2–§1.3) and the coercion turbofish `e::T` (§1b). Nowhere else.
 In particular the **`fn` boundary is not a coercion site — in neither direction.**
 An argument's type must already equal the parameter's type, *and* a returned
 value's type must already equal the return type, or the programmer coerces it
@@ -77,10 +77,10 @@ fn foo(i: u8) -> u8 { i }
 let x = 12         // x : Int  — unannotated, self-typed from `12`
 
 foo(x)             // ✗ x is Int, foo wants u8 — the call coerces nothing
-foo(x::<u8>)       // ✓ the turbofish coerces x to u8 at the call site
+foo(x::u8)         // ✓ the coercion turbofish coerces x to u8 at the call site
 
 foo(12)            // ✗ 12 is Int, and no target type is written at the call
-foo(12::<u8>)      // ✓ the turbofish coerces the literal to u8 at the call site
+foo(12::u8)        // ✓ the coercion turbofish coerces the literal to u8 at the call site
 ```
 
 **The return does not coerce either.** The implicit-return expression must already
@@ -94,7 +94,7 @@ fn wrong() -> u8 {
 
 fn right() -> u8 {
     let i = 16     // i : Int
-    i::<u8>        // ✓ the turbofish coerces i to u8 as it leaves
+    i::u8          // ✓ the coercion turbofish coerces i to u8 as it leaves
 }
 ```
 
@@ -103,10 +103,32 @@ negative: a value is never *implicitly* reshaped to fit a slot it is handed to o
 out of; the reshape is only ever the two written surfaces above.
 
 **The call-site verbosity is accepted, not a defect to fix.** Strict-in means every
-narrowed argument carries a turbofish (`foo(x::<u8>)`) — the deliberate price of
+narrowed argument carries a coercion turbofish (`foo(x::u8)`) — the deliberate price of
 "strict in, strict out," and *load-bearing*: the obvious "ergonomic fix" of letting
 a call coerce its arguments is exactly the pin channel this plan deletes (the struck
 third coercion row). Do not reintroduce it.
+
+## 1b. Two turbofishes, told apart by the first character.
+
+`::` after a value carries **two distinct operators**, and the character right
+after it says which:
+
+- **`x::<…>` — specialization.** Fills the still-unresolved generic parameters of
+  a head `x` *already has*. It starts with `<`, never names a type, and **does not
+  change the value** — it only tells the compiler what the unknowns are. Legal only
+  when `x` has a generic to resolve.
+- **`x::Name<…>` — coercion.** Converts `x`'s value into the fully-named target
+  `Name<…>` (bare `Name` for a scalar). It starts with a letter and names the
+  *whole* type. This is the §1.4 coercion surface — the `e::T` of §1.3.
+
+So `n::u8` coerces `n` into `u8` (letter → coercion). `n::<u8>` is **not** "coerce
+to u8": it is specialization, and a plain `Int` has no generic to fill, so it is
+simply ill-formed. The two are not interchangeable spellings of one turbofish; they
+are different operations that share only the `::` lead-in.
+
+The empty formers (§2a) are the one place both surfaces meet on a single value:
+`[]` is `List.Empty<T>`, so `[]::<Int>` **specializes** `T` while `[]::List<Int, N>`
+**coerces** the empty into a bound-`N` list — two operators, two results.
 
 ## 2. An unannotated bound defaults to the `2^k` bucket.
 
@@ -136,11 +158,23 @@ Same self-typing rule (§1.1), two shapes:
   literal is a type error. `[1, "hello", true]` is rejected.
 - A tuple type is an ordinary element type, so a list of like-shaped tuples is
   uniform and legal — its bound follows §2.
-- The **empty list `[]`** is the one literal with no element to self-type from
-  (§1.1), and the annotation types only the slot (§1.2), never the literal — so `[]`
-  **requires a turbofish**, `[]::<Int, 4>` (bare `[]` is **`E0713`**). This is the
-  sole list with an explicit element type; a written turbofish is a §1a surface, not
-  a reopening of the deleted pin channel.
+- The **empty former `[]`** is not a value — it is shorthand for `List.Empty<T>`,
+  the empty list with its element type `T` left open. With no element to infer `T`
+  from (§1.1) and no slot to supply it, bare `[]` is **`E0713` — unresolved `T`**,
+  not "a literal that won't self-type." A **slot** resolves `T`, by either surface
+  of §1b: `[]::<Int>` **specializes** `T` (yielding `List.Empty<Int>`, a bound-`0`
+  value); `[]::List<Int, N>` **coerces** the empty into a bound-`N` list; and a
+  `let xs: List<Int, N> = []` annotation resolves `T` (and the bound) from the slot.
+  None of these reopen the deleted pin channel — each is §1b resolving a genuine
+  open generic.
+- The **empty string `""`** is the parallel former, but shorthand for
+  `String.EmptyString`, which has **no** generic parameter. So `""` is already a
+  complete value: `let s = ""` is legal (`s : EmptyString`), with no slot and no
+  `E0713`. It admits only the coercion surface (`""::String<N>`), never a `::<…>`
+  specialization — there is nothing open to specialize. The asymmetry with `[]` is
+  *derived* (`List.Empty<T>` has an open `T`, `String.EmptyString` has none), not a
+  per-type carve-out — and it keeps the `String` / `EmptyString` split of
+  `docs/types.md` exactly as written.
 
 ## 3. Worked examples (these are the law, not illustrations)
 
@@ -162,7 +196,7 @@ xs2 is List<Tuple<Int, String<8>, Bool>, 2>     // true (uniform element; bound 
 let x: u8   = 1                 // x : u8,   holds 0x01   (Int 1 coerced into a u8 slot)
 let x: u8   = 258               // x : u8,   holds 2      (258 & 0xFF; no error)
 let x: u8   = n                 // n:Int → runtime ireduce into the u8 slot
-let y       = n::<u8>           // identical coercion, inline surface
+let y       = n::u8             // identical coercion, inline surface
 let i: bit  = 5                 // i : bit,  holds 1      (5 & 1; no E0740)
 let w: Int  = someU8            // widen: uextend into the Int slot
 
@@ -170,6 +204,11 @@ let xs       = [1, 2, 3]        // List<Int, 4>           (unannotated → bucke
 let xs: List<Int, 12> = [1,2,3] // List<Int, 12>          (3 ≤ 12, verbatim bound)
 let s: String<24> = "hello"     // String<24>             (5 ≤ 24)
 let bad: String<16> = [1,2,3]   // TYPE ERROR: List is not String — no coercion exists
+
+let e0       = []               // E0713: [] = List.Empty<T>, T unresolved, no slot
+let e1       = []::<Int>        // List.Empty<Int>        (T specialized; bound 0)
+let e2       = []::List<Int, 4> // List<Int, 4>           (empty coerced to bound-4)
+let s0       = ""               // EmptyString            (String.EmptyString; legal, no slot)
 ```
 
 ## 4. Crossing boundaries — the one generic law (unchanged goal)
@@ -335,7 +374,7 @@ types by compiling their source, exactly as it learns `List` and `String`.
   stream both see.
 - **Conversion is first-class but explicit**, never implicit. `Money<USD>` →
   `Money<EUR>` or `Length<Mm>` → `Length<Inch>` is *not* a coercion (no machine op;
-  it is arithmetic on a rate/factor), so it does not ride the `::<T>` path. It
+  it is arithmetic on a rate/factor), so it does not ride the `::T` coercion path. It
   resolves through a declared trait to `Preamble.ck` — the §4b "not root operations"
   tier, beside `++` and `pow`. The explicitness *is* the safety: an implicit unit
   conversion at a boundary would reintroduce the "strict in, strict out" law (§1a)
@@ -446,7 +485,7 @@ lowering re-derives the machine width **solely** from that recorded `Ty`
 `:316`). The width of a value is wherever its `Ty` says.
 
 The **wrong mechanism** is the *pin channel*: for `let x: T = e` and for a
-turbofish `e::<T>`, the checker **retypes the literal itself to `T`** — so the
+coercion turbofish `e::T`, the checker **retypes the literal itself to `T`** — so the
 node for `1` is recorded as `u8`. That is exactly what §1.1 forbids (a literal
 self-types; nothing retypes it). Everything below replaces the pin channel with a
 **coercion node**: the literal keeps its intrinsic `Ty`, and a single coercion
@@ -456,9 +495,9 @@ carries its value into the target slot.
 
 Today, three mechanisms do what §1 says is one operation:
 
-1. **literal turbofish** `21::<u8>` — width folded into `ConstVal::Int{ty}` via
+1. **literal turbofish** `21::u8` — width folded into `ConstVal::Int{ty}` via
    `lit_int_ty`; no coercion node (`ck_lower/src/lower.rs:297`).
-2. **local turbofish** `a::<u8>` — a real `ScalarConvert` node
+2. **local turbofish** `a::u8` — a real `ScalarConvert` node
    (`convert_lower.rs:39`/`:64`), hard-wired to a `Resolution::Local` operand.
 3. **`let x: T = e`** — *neither*; `lower_let_binder` emits no coercion
    (`record_lower.rs:326`) and leans entirely on the checker's pin.
@@ -472,7 +511,7 @@ supplying the target from where its type lives:
 
 | surface | source `from` | target `to` |
 |---|---|---|
-| turbofish `e::<T>` | operand's recorded/intrinsic `Ty` | the turbofish node's `Ty` |
+| coercion turbofish `e::T` | operand's recorded/intrinsic `Ty` | the turbofish node's `Ty` |
 | `let x: T = e` | initializer's recorded `Ty` | the binder local's `Ty` (`types.locals`) |
 
 There is **no third row.** The `fn` boundary is *not* a coercion surface (§1a) —
@@ -481,7 +520,7 @@ explicit turbofish, which is already the first row. A future "coerce the arg int
 the param" path would reintroduce the pin channel this move exists to delete.
 
 A literal lowers at its **intrinsic** width (`Int`/`F64`); if the target differs
-it is wrapped in the same coercion — Cranelift constant-folds it, so `21::<u8>` is
+it is wrapped in the same coercion — Cranelift constant-folds it, so `21::u8` is
 still a single `iconst.i8 21`, no path and no perf cost. Because a narrow width is
 never baked into a const, **`lit_int_ty`, `lit_float_ty`, and
 `Primitive::accepts_int_literal` (the `is_integer() || Bit` hack) are deleted.**
