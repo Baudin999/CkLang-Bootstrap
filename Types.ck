@@ -45,14 +45,36 @@ mod Types
 type Int   = i64
 type Float = f64
 type Size  = u16                    // the type-level bound on every collection
+type usize = u64                    // pointer/offset width (bootstrap target = 64-bit)
 
-// ── Compiler-known primitives (NOT declared here) ──
-// The closed scalar set lowering selects by name (plan_values_02 §4a) is the floor
-// of the type system and is known to the compiler directly: `Bool`, `bit`, `Char`,
-// `i8`…`i64`, `u8`…`u64`, `f8`…`f64`, plus `Unit` (the one-value type) and
-// `Nothing` (the stack-termination bottom). They need no CkLang declaration — they
-// ARE the leaves everything else is built from. Everything below is a `newtype` /
-// `record` / `data` over them.
+// ── The scalar leaves — DECLARED at the floor (`Floor.ck`), not known by name ──
+// The closed scalar set — `i8`…`i64`, `u8`…`u64`, `f8`…`f64`, `Bool`, `bit`,
+// `byte`, `Char` — is DECLARED in `Floor.ck` as opaque leaf `newtype`s, each
+// carrying its machine facts in a `{ size, signed, float }` attribute block
+// (plan_values_02 §4a, slice_primitives.md). So every leaf has a real `TypeId` and
+// is an ordinary `Ty::Nominal` — there is NO `Ty::Primitive`/`String` special case
+// and NO by-name lowering. `Unit` (the one-value type) and `Nothing` (the stack-
+// termination bottom) are the two remaining compiler-known atoms. The aliases below
+// give the leaves familiar names; everything else is a `newtype`/`record`/`data`
+// over them.
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Floor-facing types — the low-level types `Floor.ck` / `Memory` / `Clock` speak
+//  in, declared here so the floor is a fully type-checkable unit.
+// ═══════════════════════════════════════════════════════════════════════════
+
+record  Region { offset: usize, size: usize }   // a fenced span: base offset + byte size (2 words,
+                                                //   plan_values_02 §4). Carries its own bound — the
+                                                //   (position, length) shape, one tier up, region-level.
+newtype Handle     = usize          // a position: where a value lives = Region base + byte offset
+                                    //   (Floor.handle_at). NOT generic — the element type rides
+                                    //   `Floor.load<T>` / `store<T>`, not the handle.
+newtype TickHandle = usize          // opaque one-word receipt from `Floor.tick` (an id, like a file
+                                    //   descriptor); held in `state`, handed to `defer` to deregister.
+
+// `Function<Ret>` — NOT declared: CkLang has no syntax yet for a compile-time-only type
+// with no runtime representation (a tick handler would be `Function<Unit>`). Pending that
+// declaration-form decision — see the note below / the chat. Not faked.
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  The bound spine — every collection carries its maximum size at the type level
@@ -270,10 +292,104 @@ impl Equals<Geo> {
 // `f64` `Ord`. impl Show<Geo> — `lat°N lon°W` format (plan_show). Both declared
 // complete, bodies pending their dependency.
 
-// ── Length, Date / Time / DateTime — ROSTER STUBS, deliberately not expanded.
-//    Length's unit set and conversion factors, and the temporal representation +
-//    literal syntax, are NOT owner-locked. Writing per-unit / per-tag impls now
-//    would be inventing unlocked design — as forbidden here as a blanket impl. Each
-//    lands complete, with its OWN concrete impls per tag (the `Money` pattern above),
-//    once the owner locks the unit set + factors (`Length`) and the temporal model
-//    (`Date`/`Time`/`DateTime`) — plan_values_02 §4d, "as the owner designs them".
+// ── Length — ROSTER STUB, deliberately not expanded. Length's unit set and
+//    conversion factors are NOT owner-locked; writing per-unit impls now would be
+//    inventing unlocked design. Lands complete with its OWN per-unit impls once the
+//    owner locks the units + factors (plan_values_02 §4d).
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Temporal types (owner-locked 2026-07-10) — instants, dates, times, and the two
+//  SPANS between them. Each is a `newtype` over one `i64`, so the machine sees a
+//  single word (the value-type law). LOCKED REPRESENTATIONS (veto to change):
+//
+//    Date      = i64  days since 1970-01-01 (UTC civil date)
+//    Time      = i64  nanoseconds since midnight (0 ≤ t < 86_400·10⁹)
+//    DateTime  = i64  nanoseconds since the Unix epoch, UTC (timezone is a Show concern)
+//    TimeSpan  = i64  nanoseconds, signed (Go's `time.Duration`; ±292-year range)
+//    DateSpan  = i64  whole days, signed
+//
+//  The differences the owner named — the POINT of having two span types — produce a
+//  DIFFERENT type than their operands:
+//    Time     - Time     -> TimeSpan        DateTime - DateTime -> TimeSpan
+//    Date     - Date     -> DateSpan
+//  So `-` here binds to `Sub<A, B, R>` — the fully general binary-op trait (two
+//  operand types, one output; owner-locked 2026-07-10, plan_traits §1a). The impls
+//  below are in TARGET FORM; they register once slice 4 lands the `Op<A,B,R>` trait
+//  defs — declared complete, never faked. The mixed instant±span impls
+//  (`DateTime + TimeSpan -> DateTime`) fall out of the same generality.
+// ═══════════════════════════════════════════════════════════════════════════
+
+newtype TimeSpan = i64 composes Literal, Add, Sub, Ord, Equals, Show
+newtype DateSpan = i64 composes Add, Sub, Ord, Equals, Show
+newtype Date     = i64 composes Literal, Ord, Equals, Show
+newtype Time     = i64 composes Literal, Ord, Equals, Show
+newtype DateTime = i64 composes Literal, Ord, Equals, Show
+
+// Duration literals — `24s`, `2m13s`, `1h30m`, `500ms` — parse to a TimeSpan, the
+// exact Money/Geo mechanism (a `Literal` claim over the §3 backtick DSL). Unit
+// letters are the trigger; each group is optional; the payload folds to nanoseconds.
+impl Literal<TimeSpan> {
+   const markers = [ Suffix("s"), Suffix("m"), Suffix("h"), Suffix("ms") ]
+   const pattern = `<h: digit+ 'h'>? <m: digit+ 'm'>? <s: digit+ 's'>? <ms: digit+ 'ms'>?`
+   fn from_literal(d) = TimeSpan(
+      ((d.h ?? 0) * 3600 + (d.m ?? 0) * 60 + (d.s ?? 0)) * 1_000_000_000 + (d.ms ?? 0) * 1_000_000)
+}
+
+// ISO-8601 literals for the civil types (backtick DSL, plan_literals §3). The
+// civil→epoch folds (`days_from_civil`) are a bounded, branch-free day-count; they
+// land with the `from_literal` fold-vs-runtime decision (slice_prelude decision 2).
+impl Literal<Date> {
+   const markers = [ Embedded("-") ]
+   const pattern = `<y: digit{4}> '-' <mo: digit{2}> '-' <d: digit{2}>`      // 2026-07-10
+   fn from_literal(x) = Date(days_from_civil(x.y, x.mo, x.d))                // fold pending §3
+}
+impl Literal<Time> {
+   const markers = [ Embedded(":") ]
+   const pattern = `<h: digit{2}> ':' <mi: digit{2}> ':' <s: digit{2}>`     // 13:59:00
+   fn from_literal(x) = Time(((x.h * 60 + x.mi) * 60 + x.s) * 1_000_000_000)
+}
+impl Literal<DateTime> {
+   const markers = [ Embedded("T") ]
+   const pattern = `<d: Date> 'T' <t: Time> 'Z'`                             // 2026-07-10T13:59:00Z
+   fn from_literal(x) = DateTime(x.d.value * 86_400 * 1_000_000_000 + x.t.value)   // fold pending §3
+}
+
+// Ordering & equality — every temporal type orders by its i64 rep, delegating to the
+// `i64` impls (the Color/Money pattern). Spelled per type (manifest, no blanket).
+impl Ord<TimeSpan> { fn lt(a: TimeSpan, b: TimeSpan) -> Bool = a.value < b.value   fn le(a: TimeSpan, b: TimeSpan) -> Bool = a.value <= b.value   fn gt(a: TimeSpan, b: TimeSpan) -> Bool = a.value > b.value   fn ge(a: TimeSpan, b: TimeSpan) -> Bool = a.value >= b.value }
+impl Ord<DateSpan> { fn lt(a: DateSpan, b: DateSpan) -> Bool = a.value < b.value   fn le(a: DateSpan, b: DateSpan) -> Bool = a.value <= b.value   fn gt(a: DateSpan, b: DateSpan) -> Bool = a.value > b.value   fn ge(a: DateSpan, b: DateSpan) -> Bool = a.value >= b.value }
+impl Ord<Date>     { fn lt(a: Date, b: Date) -> Bool = a.value < b.value   fn le(a: Date, b: Date) -> Bool = a.value <= b.value   fn gt(a: Date, b: Date) -> Bool = a.value > b.value   fn ge(a: Date, b: Date) -> Bool = a.value >= b.value }
+impl Ord<Time>     { fn lt(a: Time, b: Time) -> Bool = a.value < b.value   fn le(a: Time, b: Time) -> Bool = a.value <= b.value   fn gt(a: Time, b: Time) -> Bool = a.value > b.value   fn ge(a: Time, b: Time) -> Bool = a.value >= b.value }
+impl Ord<DateTime> { fn lt(a: DateTime, b: DateTime) -> Bool = a.value < b.value   fn le(a: DateTime, b: DateTime) -> Bool = a.value <= b.value   fn gt(a: DateTime, b: DateTime) -> Bool = a.value > b.value   fn ge(a: DateTime, b: DateTime) -> Bool = a.value >= b.value }
+impl Equals<TimeSpan> { fn equals(a: TimeSpan, b: TimeSpan) -> Bool = a.value == b.value   fn not_equals(a: TimeSpan, b: TimeSpan) -> Bool = a.value != b.value }
+impl Equals<DateSpan> { fn equals(a: DateSpan, b: DateSpan) -> Bool = a.value == b.value   fn not_equals(a: DateSpan, b: DateSpan) -> Bool = a.value != b.value }
+impl Equals<Date>     { fn equals(a: Date, b: Date) -> Bool = a.value == b.value   fn not_equals(a: Date, b: Date) -> Bool = a.value != b.value }
+impl Equals<Time>     { fn equals(a: Time, b: Time) -> Bool = a.value == b.value   fn not_equals(a: Time, b: Time) -> Bool = a.value != b.value }
+impl Equals<DateTime> { fn equals(a: DateTime, b: DateTime) -> Bool = a.value == b.value   fn not_equals(a: DateTime, b: DateTime) -> Bool = a.value != b.value }
+
+// Span arithmetic — a span ± a span is a span. `Add<A,B,R>`/`Sub<A,B,R>` form.
+impl Add<TimeSpan, TimeSpan, TimeSpan> { fn add(a: TimeSpan, b: TimeSpan) -> TimeSpan = TimeSpan(a.value + b.value) }
+impl Sub<TimeSpan, TimeSpan, TimeSpan> { fn sub(a: TimeSpan, b: TimeSpan) -> TimeSpan = TimeSpan(a.value - b.value) }
+impl Add<DateSpan, DateSpan, DateSpan> { fn add(a: DateSpan, b: DateSpan) -> DateSpan = DateSpan(a.value + b.value) }
+impl Sub<DateSpan, DateSpan, DateSpan> { fn sub(a: DateSpan, b: DateSpan) -> DateSpan = DateSpan(a.value - b.value) }
+
+// The DIFFERENCE impls — output type ≠ operand type, the reason the span types exist.
+impl Sub<Time, Time, TimeSpan>         { fn sub(a: Time, b: Time)         -> TimeSpan = TimeSpan(a.value - b.value) }
+impl Sub<DateTime, DateTime, TimeSpan> { fn sub(a: DateTime, b: DateTime) -> TimeSpan = TimeSpan(a.value - b.value) }
+impl Sub<Date, Date, DateSpan>         { fn sub(a: Date, b: Date)         -> DateSpan = DateSpan(a.value - b.value) }
+
+// The mixed instant ± span impls — fall out of `Op<A,B,R>` (a shifted instant/date).
+impl Add<DateTime, TimeSpan, DateTime> { fn add(a: DateTime, b: TimeSpan) -> DateTime = DateTime(a.value + b.value) }
+impl Sub<DateTime, TimeSpan, DateTime> { fn sub(a: DateTime, b: TimeSpan) -> DateTime = DateTime(a.value - b.value) }
+impl Add<Date, DateSpan, Date>         { fn add(a: Date, b: DateSpan)     -> Date     = Date(a.value + b.value) }
+impl Sub<Date, DateSpan, Date>         { fn sub(a: Date, b: DateSpan)     -> Date     = Date(a.value - b.value) }
+
+// Standard TimeSpan methods (roster — signatures locked, surface pending). These are
+// the ordinary constructors/accessors a duration needs; they land once the method /
+// associated-function surface for a `newtype` is confirmed (they are pure `i64`
+// arithmetic over `.value`, no new machinery):
+//   TimeSpan.seconds(n) / .minutes(n) / .hours(n) / .millis(n)   — constructors
+//   span.as_seconds() / .as_millis() / .as_nanos()               — extractors (truncating)
+//   span.abs() -> TimeSpan   span.negate() -> TimeSpan            — sign ops
+// impl Show<TimeSpan|Date|Time|DateTime|DateSpan> — canonical text (duration `2m13s`,
+// ISO for the civil types); bodies are CkLang over the arena, land with plan_show.
