@@ -52,6 +52,17 @@ translates**: anything needing two instructions, a branch, or a compiler decisio
 is not an intrinsic — it is CkLang over the leaves (`plan_intrinsics.md`). When
 something is missing, the answer is **write CkLang**, never grow the compiler.
 
+## How the slices are executed → [plan_execution.md](plan_execution.md)
+
+The slices below are executed **in place, on the `wip_v2` branch, as strict
+subtraction — gated so nothing survives that a plan killed.** Each slice's
+additions are the easy half; its **kill-list** is binding, and a dead-code gate
+plus a mandatory error-level forbidden-branch arch-test refuse to build if any
+killed construct reappears. No transitional half-migrated state, no "remove it
+later." The full discipline — the modify-not-rewrite decision, the dead-code
+forcing gate, the three-layer enforcement, and the per-slice definition of done —
+is `plan_execution.md`.
+
 ## The slices — the build sequence (soll)
 
 The remaining language work, in order. Each slice is either a settled leaf or an
