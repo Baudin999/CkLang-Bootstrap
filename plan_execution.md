@@ -69,12 +69,16 @@ Subtraction is only *transitively complete* if removing a construct's last calle
 forces removing the construct. Rust's own dead-code lint, promoted to an **error**
 (not a warning), is exactly that forcing function:
 
-- **Workspace-wide `dead_code = "deny"` and `unused = "deny"`**, added beside the
-  existing `[workspace.lints.rust] unsafe_code = "forbid"`. The compiler becomes
-  the gate: delete the `BinOp::Add` arm, and `lower_string_concat` /
-  `is_string_typed` become dead → the build fails until they too are deleted →
-  the deletion propagates to the leaves of the dead subtree automatically. You
-  cannot remove the caller and *forget* the callee; the build won't let you.
+- **Workspace-wide `dead_code = "deny"`** (live), added beside the existing
+  `[workspace.lints.rust] unsafe_code = "forbid"`. The compiler becomes the gate:
+  delete the `BinOp::Add` arm, and `lower_string_concat` / `is_string_typed`
+  become dead → the build fails until they too are deleted → the deletion
+  propagates to the leaves of the dead subtree automatically. You cannot remove
+  the caller and *forget* the callee; the build won't let you.
+- **`unused = "deny"`** (the broader group — unused imports, variables, `mut`) is
+  an available *further* tightening, added when the tree is clean enough to hold
+  it. `dead_code` alone is the subtraction forcing gate; `unused` is hygiene on
+  top.
 - **The `pub` blind spot is closed by discipline, not tolerated.** Rust's
   `dead_code` assumes a `pub` item is external API and does not flag it. This
   compiler is not a published library, so the rule is **`pub(crate)` by default,
@@ -83,8 +87,8 @@ forces removing the construct. Rust's own dead-code lint, promoted to an **error
   itself a violation to catch (a stronger cross-crate reachability check may be
   added if visibility discipline proves insufficient).
 
-*(This section is the gate's design. It is wired as code in a later step — this
-doc does not itself change the build.)*
+*(`dead_code = "deny"` is wired now, in `src/rust/Cargo.toml`. `unused = "deny"`
+and any stronger cross-crate reachability check are later steps.)*
 
 ## 4. Three layers — the same contract, thrice enforced
 

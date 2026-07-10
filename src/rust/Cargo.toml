@@ -30,6 +30,11 @@ publish = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+# Dead-code detection is the forcing gate for strict subtraction
+# (plan_execution.md §3): removing a killed construct's last caller makes the
+# callee dead → the build fails until it too is deleted, so a subtraction is
+# transitively complete. Error-level, never a warning.
+dead_code = "deny"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }

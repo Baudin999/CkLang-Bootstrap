@@ -147,14 +147,12 @@ bounded FIFO ring, straight-line word ops), `Clock.ck`, `Scheduler.ck` (the kern
 The compiler holds **no** actor runtime logic.
 
 The floor is `Sys::*`, `Memory::os_*`, the `Memory` machine-ops — **plus exactly
-one sanctioned exception**: the **kernel cycle's unbounded back-edge**
-(`Scheduler::cycle`, ISA row 23). Every CkLang loop carries a declared bound
-(`while<N>`, `rec<N>` — the bounded-everything lock); indefinite execution lives
-in exactly one place, the scheduler's park, and the cycle returning to it is the
-one form the surface *deliberately cannot spell*. This is **owner-locked**
-(`docs/decisions/decisions-scheduler-model.md` "The scheduler is an actor": "the
-ISA grows 22 → 23 DELIBERATELY at the kernel slice"). Keep it. It is the only
-non-syscall floor leaf, and it stays.
+one sanctioned exception**: the **recurring tick** (`Floor.tick`, the
+`setInterval` grain). Every CkLang loop carries a declared bound (`while<N>`,
+`rec<N>` — the bounded-everything lock); anything that must run indefinitely is
+not a loop but a handler registered on a tick, and that recurrence is the one
+form the surface *deliberately cannot spell*. This is **owner-locked**. It is the
+only non-syscall floor leaf, and it stays.
 
 ## 5. The `= intrinsic`s in `Supervisor.ck` are feature-gaps, not design — they retire, they don't earn a channel.
 
@@ -212,16 +210,16 @@ generic law** — never by adding a case. Paths are relative to `src/rust/crates
   the recognized name, not the node kind.
 - **Lowering — three driver fact-tables that name-probe stdlib symbols.**
   `ck_lower/lower/scheduler_facts.rs`, `supervisor_facts.rs`, `state_facts.rs`
-  locate `FnId`s by their stdlib symbol name (`Scheduler::cycle/step`,
+  locate `FnId`s by their stdlib symbol name (the scheduler's recurrence,
   `Supervisor::dispatch/adopt/evict/raise_word`) and desugar the call sites — the
   exact `resolve(...) == "Name"` probe `CLAUDE.md` forbids. Fold each into the one
-  intrinsic registry (`ck_resolve/intrinsics.rs`): the sanctioned `cycle` grain
+  intrinsic registry (`ck_resolve/intrinsics.rs`): the sanctioned `tick` grain
   (§4) is an ordinary intrinsic leaf; the four `Supervisor` forms are ordinary
   intrinsics until §5 retires them. **No bespoke fact channel survives.**
 
 There is **one** slot-declaration form (`fn`), **one** slot-call form (static
 call), **one** intrinsic-recognition path (the registry), and **one** floor grain
-beyond the syscalls (the cycle). If a fix introduces a second path for "actor,"
+beyond the syscalls (the tick). If a fix introduces a second path for "actor,"
 it is wrong.
 
 ---
@@ -242,7 +240,7 @@ wrong and is deleted, not preserved.*
    into (a re-home into the existing path, not a new one). A step whose diff is
    net-positive skipped a deletion — find it before merging.
 2. **No new keyword, no new intrinsic, no new name-probe.** The floor stays pinned
-   at the sanctioned ISA (the `cycle` grain, already counted). No step may add a
+   at the sanctioned ISA (the `tick` grain, already counted). No step may add a
    `match`/`if` arm keyed on a **stdlib symbol name** — that is the precise drift
    this plan deletes. Mechanize it: extend `ck_driver/tests/architecture/main.rs`
    with a forbidden-`resolve()==Name`-probe check so the fact-table pattern cannot
@@ -295,10 +293,10 @@ The deepest cut. `scheduler_facts.rs` / `supervisor_facts.rs` / `state_facts.rs`
 locate stdlib `FnId`s by symbol name and special-desugar the call sites. Move each
 recognition into the one registry (`ck_resolve/intrinsics.rs`):
 
-- `Scheduler::cycle` becomes an ordinary intrinsic leaf — the sanctioned ISA-23
-  grain (§4) — recognized like `Sys::*`, its loop-head emission owned by codegen
-  keyed on the intrinsic, not a driver name-probe. `step` is an ordinary `Call`,
-  no fact needed.
+- The scheduler's recurrence becomes the `tick` intrinsic leaf — the sanctioned
+  grain (§4) — recognized like `Sys::*`, its registration emission owned by
+  codegen keyed on the intrinsic, not a driver name-probe. There is no `step` and
+  no loop-head: the scheduler is an ordinary actor whose ticks arrive as messages.
 - The four `Supervisor` forms become ordinary intrinsic leaves in the same
   registry (their §5 retirement is Step 6). `state_facts`' layout is data the
   resolver already computes off the `state` block; the driver channel goes.
@@ -314,7 +312,7 @@ static tag → handler match to **direct calls** (§5) — there are no fn point
 wait on. When the `state` law covers the supervisor's arena/raise cell,
 `adopt`/`evict`/`raise_word` become ordinary `state` reads/writes — delete those.
 End state: zero `= intrinsic` in `Supervisor.ck`; the floor is `Sys::*` +
-`Memory::*` + the one `cycle` grain, and nothing else.
+`Memory::*` + the one `tick` grain, and nothing else.
 
 ## Ordering & test policy
 

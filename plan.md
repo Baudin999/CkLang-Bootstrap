@@ -41,13 +41,13 @@ CkLang runtime floor:                  Cranelift → static ELF)
 over the closed set of pure 1:1  The compiler stays dumb and generic;
 `intrinsic.<op>` leaves: syscalls, the language expresses itself.
 `Memory` ops, the scalar ISA
-(+ the one sanctioned cycle grain)
+(+ the one sanctioned tick grain)
 ```
 
 The floor is the **closed set of pure 1:1 machine emissions** — the raw
 syscalls, the `Memory` machine-ops, and the scalar ISA — each named explicitly as
 `intrinsic.<op>` and emitted verbatim, plus exactly one sanctioned non-1:1 grain
-(the scheduler cycle's back-edge, owner-locked). An intrinsic **emits, it never
+(the recurring tick — `setInterval`-style, owner-locked). An intrinsic **emits, it never
 translates**: anything needing two instructions, a branch, or a compiler decision
 is not an intrinsic — it is CkLang over the leaves (`plan_intrinsics.md`). When
 something is missing, the answer is **write CkLang**, never grow the compiler.
@@ -110,7 +110,7 @@ upcoming one described inline. Later slices depend on earlier ones.
 
 6. **prelude — the world value-types** → [plan_literals.md](plan_literals.md)
    The `Literal`-claim mechanism (a `newtype` claims its literal by composing a
-   trait — all content in `Preamble`, a generic engine in Rust) plus the world
+   trait — all content in `Types.ck`, a generic engine in Rust) plus the world
    types themselves — `Money`, `Color`, `Geo`, `Length`, `Date`… **Open
    decisions to settle first:** bound `from_literal` to a foldable sublanguage —
    or lower it to a runtime call — but **do not build a general const-interpreter

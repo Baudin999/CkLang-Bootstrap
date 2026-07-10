@@ -2,7 +2,7 @@
 
 This settles **§4d·2 of `plan_values_02.md`**: how a world-type (`Color`, `Money`,
 `Geo`, `Date`, …) claims its literal syntax (`#12121200`, `$12.15`, `40.7128°N …`)
-**in `Preamble.ck`, as CkLang** — never as a Rust `sigil → type` table. It also
+**in `Types.ck`, as CkLang** — never as a Rust `sigil → type` table. It also
 draws the line between what the **lexer** does (this doc) and what the **parser**
 will do (a later, separate design).
 
@@ -11,12 +11,12 @@ It is not a log. It is the set of rules the code must obey, stated once.
 ## 0. The one principle — content in CkLang, a generic engine in Rust
 
 Every piece of *what a literal is* — its markers, its grammar, its meaning — is
-**CkLang data in `Preamble.ck`**. The Rust lexer is a **generic, content-free
+**CkLang data in `Types.ck`**. The Rust lexer is a **generic, content-free
 engine**: it matches patterns it is *handed*, and knows nothing about `Color` or
 `Money`. This is the floor-drift lock (`CLAUDE.md`) generalized to the front end:
 **Rust holds mechanism, CkLang holds content.** The forbidden thing — a Rust
 `# → Color` map — never exists; what exists is a generic matcher plus a
-**`Preamble`-derived** binding table, settled exactly as `VariantTags` /
+**`Types`-derived** binding table, settled exactly as `VariantTags` /
 `IntrinsicTargets` are settled from the interner and threaded to codegen today.
 
 ## 1. The bounded line — lexing is the *regular* fragment, with captures
@@ -77,7 +77,7 @@ become a segmented payload, the same category as "how to scan an integer"):
 | `<name: p>` | a named capture — appears as `caps.name` |
 | `digit+ sep ','` | a **grouping separator**: digits with `,` separators scanned and *stripped* |
 
-Named sub-patterns are themselves `Preamble` constants, so the grammar composes and
+Named sub-patterns are themselves `Types` constants, so the grammar composes and
 stays entirely in CkLang:
 
 ```ck
@@ -94,7 +94,7 @@ recursion, and **no** unbounded `*` — those are the parser's, not the lexer's.
 **Color** — one prefix marker, an optional trailing group:
 
 ```ck
-newtype Color = u32  composes Literal, Ord, Eq, Show {
+newtype Color = u32  composes Literal, Ord, Equals, Show {
   const markers = [ prefix "#" ]
   const pattern = `<rgb: hex{6}> <a: hex{2}>?`          // #RRGGBB or #RRGGBBAA
   fn from_literal(c) = Color(pack(c.rgb, c.a ?? 0xFF))
@@ -124,7 +124,7 @@ impl Literal for Money<EUR> {
 marker:
 
 ```ck
-newtype Geo = (| lat: f64, lon: f64 |)  composes Literal, Ord, Eq, Show {
+newtype Geo = (| lat: f64, lon: f64 |)  composes Literal, Ord, Equals, Show {
   const markers = [ embedded "°" ]
   const pattern = `<lat: deg> '°' <latd: NS> ' ' <lon: deg> '°' <lond: EW>`  // 40.7128°N 74.0060°W
   fn from_literal(g) = Geo(signed(g.lat, g.latd), signed(g.lon, g.lond))
@@ -133,7 +133,7 @@ newtype Geo = (| lat: f64, lon: f64 |)  composes Literal, Ord, Eq, Show {
 
 ## 5. The pipeline — lex → parse → check → lower
 
-The compiler compiles `Preamble.ck` first (it is cached — the always-present
+The compiler compiles `Types.ck` first (it is cached — the always-present
 built-in unit, `docs/modules.md` "Stdlib"), and **settles a `LiteralClaims`
 table** — `(markers, pattern, from_literal FnId, TypeId)` per `composes Literal`
 type — the same way it settles `VariantTags`. That table is threaded three ways:
@@ -142,9 +142,9 @@ type — the same way it settles `VariantTags`. That table is threaded three way
   match it emits **one** `TypedLiteral { claim, captures, span }` token. It names no
   type.
 - **parse** — a literal expression node carrying the `TypedLiteral`.
-- **type-check** — `claim → TypeId`: the literal **self-types** to its `Preamble`
+- **type-check** — `claim → TypeId`: the literal **self-types** to its `Types`
   newtype (`plan_values_02.md` §1.1, from the literal text alone). Fail-soft to
-  `Unknown` until `Preamble` registers the type — exactly as `List` does today
+  `Unknown` until `Types` registers the type — exactly as `List` does today
   (`docs/syntax.md`).
 - **lower** — `from_literal` is **const-evaluated** over the captures, producing the
   newtype's representation words by the value-type law (`plan_values_02.md` §4a): a
@@ -180,7 +180,7 @@ type — the same way it settles `VariantTags`. That table is threaded three way
   lower" bullets *are* §5 here. Step 6 stays gated on §3's DSL being fixed.
 - **Same path `String` / `List` retrofit onto.** Their literals type today by
   *hardcoded* checker bindings (`StringLit → String`, `[…] → List`). Moving them to a
-  `Literal` claim in `Preamble` shrinks the last hardcoded literal→type bindings —
+  `Literal` claim in `Types` shrinks the last hardcoded literal→type bindings —
   this mechanism *removes* special cases, it does not add one.
 - **The parser is the deferred sibling.** Context-free, recursion-bounded — the same
   pattern-in-CkLang shape, one rung up. Owner has specific ideas; separate plan.
@@ -192,16 +192,16 @@ type — the same way it settles `VariantTags`. That table is threaded three way
 Depends on `plan_values_02.md` **Step 5** (`String<N>` proves the newtype-with-bound
 + trait/coherence path this reuses); is the substance of its **Step 6**. Adds real
 surface (a pattern engine) but **zero type-name branches** — the engine is generic,
-all content is `Preamble` — so `plan_values`'s reduction-budget expectation 2 (the
+all content is `Types` — so `plan_values`'s reduction-budget expectation 2 (the
 R5 line) holds.
 
-1. **`Preamble` types** — declare `Marker` (with prefix/suffix/embedded position),
+1. **`Types` types** — declare `Marker` (with prefix/suffix/embedded position),
    `Pattern`, `Captures`, and the `Literal` trait. Pure CkLang.
 2. **The bounded-regular engine** (`ck_lex`) — a generic, content-free matcher over
    the §3 DSL. It scans by a handed pattern and yields captures; it names no type.
    This is the one new Rust mechanism, and it is *closed and bounded* by §1/§3.
 3. **`LiteralClaims` settle pass** (driver) — extract `(markers, pattern,
-   from_literal, TypeId)` from `Preamble`'s compiled form; enforce marker-uniqueness
+   from_literal, TypeId)` from `Types`'s compiled form; enforce marker-uniqueness
    (§6·3, new diag); thread to lex / check / lower (the `VariantTags` precedent).
 4. **Check** (`ck_types`) — `claim → TypeId`; literal self-types (§5), fail-soft to
    `Unknown` until registered.

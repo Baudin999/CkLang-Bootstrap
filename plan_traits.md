@@ -18,10 +18,13 @@ It is not a log. It is the set of rules the code must obey, stated once.
 `a + b` is `Add::add(a, b)` for **everything**. There is no "arithmetic is
 built-in, traits are for user types" split. Instead:
 
-- **Primitives** (`Int`, `F64`, the width scalars) have **pre-claimed** impls —
-  `impl Add<Int>` exists in the prelude, and its body is a single `Floor.iadd`
-  call. "Direct-to-instruction" is just this impl being one instruction deep and
-  aggressively inlined; it is not a different dispatch path.
+- **Primitives** (the width scalars `i8`…`i64` / `u8`…`u64` / `f32` / `f64`) have
+  **pre-claimed** impls — `impl Add<i64>` exists in the prelude, and its body is a
+  single `Floor.iadd` call. "Direct-to-instruction" is just this impl being one
+  instruction deep and aggressively inlined; it is not a different dispatch path.
+  (`Int` is `type Int = i64` sugar and `Float` is `f64` sugar — learner-facing
+  aliases declared in `Types.ck`, **not** distinct types, so `1 + 1` resolves
+  straight to `impl Add<i64>`; there is no separate `impl Add<Int>` to write.)
 - **User PODs** (`Money`, `Length`, a `newtype`) write their own `impl Add<...>`
   in CkLang, over the floor or over other traits.
 
@@ -36,15 +39,15 @@ the compiler by name.
 
 | trait | method(s) | Primitive impls | notes |
 |---|---|---|---|
-| `Add<T>` | `add(a,b) -> T` | `Int`, `F64` → `Floor.iadd` / `Floor.fadd` | `+` |
-| `Sub<T>` | `sub(a,b) -> T` | `Int`, `F64` | `-` (infix) |
-| `Mul<T>` | `mul(a,b) -> T` | `Int`, `F64` | `*` |
-| `Div<T>` | `div(a,b) -> T` | `Int`, `F64` → `Floor.sdiv` / `Floor.fdiv` | `/` |
-| `Ord<T>` | `lt` / `le` / `gt` / `ge` `-> Bool` | `Int`, `F64` → `Floor.ilt` … | `<` `<=` `>` `>=` |
-| `Equals<T>` | `equals(a,b) -> Bool` | `Int`, `F64`, `Char`, `Bool` → `Floor.ieq` | `==` `!=`; the trait is **`Equals`**, never `Eq` |
+| `Add<T>` | `add(a,b) -> T` | int widths → `Floor.iadd`, float widths → `Floor.fadd` | `+` |
+| `Sub<T>` | `sub(a,b) -> T` | int / float widths | `-` (infix) |
+| `Mul<T>` | `mul(a,b) -> T` | int / float widths | `*` |
+| `Div<T>` | `div(a,b) -> T` | signed → `Floor.sdiv`, unsigned → `Floor.udiv`, float → `Floor.fdiv` | `/` |
+| `Ord<T>` | `lt` / `le` / `gt` / `ge` `-> Bool` | signed → `Floor.slt`…, unsigned → `Floor.ult`…, float → `Floor.flt`… | `<` `<=` `>` `>=` |
+| `Equals<T>` | `equals(a,b) -> Bool` | int-repr widths incl. `Char` / `Bool` / `bit` → `Floor.ieq`, float → `Floor.feq` | `==` `!=`; the trait is **`Equals`**, never `Eq` |
 | `Concat<T>` | `concat(a,b) -> T` | `String`, `List<E,N>` → CkLang over `Memory.*` | `++`; **not** `Add` |
 | `Convert<T,U>` | `into(x) -> U` | none | unit/currency; explicit, never implicit (`plan_values_02` §4b) |
-| `Pow<T>` | `pow(a,b) -> T` | `Int`, `F64` | `pow`; a "not-root operation" (`plan_values_02` §4b) |
+| `Pow<T>` | `pow(a,b) -> T` | int / float widths | `pow`; a "not-root operation" (`plan_values_02` §4b) |
 
 Two roster facts are load-bearing:
 
@@ -73,8 +76,8 @@ trait Add<T> {
 }
 
 // pre-claimed, in the prelude — body is one floor intrinsic, no compiler arm:
-impl Add<Int> { fn add(a: Int, b: Int) -> Int = Floor.iadd(a, b) }
-impl Add<F64> { fn add(a: F64, b: F64) -> F64 = Floor.fadd(a, b) }
+impl Add<i64> { fn add(a: i64, b: i64) -> i64 = Floor.iadd(a, b) }
+impl Add<f64> { fn add(a: f64, b: f64) -> f64 = Floor.fadd(a, b) }
 
 // a user POD — ordinary CkLang, over the same trait:
 impl Add<Money> { fn add(a: Money, b: Money) -> Money = Money(Floor.iadd(a.cents, b.cents)) }
@@ -84,8 +87,9 @@ impl Add<Money> { fn add(a: Money, b: Money) -> Money = Money(Floor.iadd(a.cents
 
 - **`Concat`** replaces `lower_string_concat`. `String ++ String` and
   `List ++ List` are `Concat::concat` impls in CkLang over `Memory.load` /
-  `store` / `size_of` — a copy into a freshly-bounded region, sized by the
-  `(position, length)` law of `plan_values_02` §4. The compiler stops knowing
+  `store` — a copy into a freshly-bounded region, sized at compile time by the
+  `(position, length)` law of `plan_values_02` §4 (widths fold to `iconst`, not a
+  `size_of` leaf). The compiler stops knowing
   that `+` on a String means concat, because `+` on a String is a **type error**
   (String is not `Add`); the programmer writes `++`.
 - **`Equals`** replaces the `BinOp::Eq | Ne` payload-rejection arm

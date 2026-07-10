@@ -238,7 +238,7 @@ obey the **same** rule; there is **no codec-vs-copy split** and no address word 
 omit. The shape (recovered from the `receive` tag) gives the extent to copy. The
 message payload is the ideal — and only — form.
 
-Operators resolve through **declared traits** (`Add`/`Eq`/`Ord`/…) in CkLang
+Operators resolve through **declared traits** (`Add`/`Equals`/`Ord`/…) in CkLang
 stdlib; the compiler invents no method and adds no leaf. `==` is structural over
 the POD words.
 
@@ -340,7 +340,7 @@ reasoning about *types*, a logical symbol means *value truth*, a bit symbol mean
 *bits* — `x is not Int`, `a && b`, and `a & b` can never be misread for one
 another, and every operator lands in exactly one class.
 
-## 4d. World-types are `newtype`s in `Preamble.ck` — not keywords, not Rust.
+## 4d. World-types are `newtype`s in `Types.ck` — not keywords, not Rust.
 
 The rich real-world value types — `Color`, `Money`, `Length`, `Geo`, `Date`, … —
 are the **point** of the value-type law, not decoration on it. An AI-first language
@@ -351,16 +351,17 @@ declaration keywords — **`newtype`, `type`, `trait`** — are the first-class 
 that express them. The compiler holds **no** `Color`/`Money` table: it learns these
 types by compiling their source, exactly as it learns `List` and `String`.
 
-- **They live in `Preamble.ck`.** `Preamble.ck` is the always-present built-in unit
-  (`docs/modules.md` "Stdlib") — the prelude, compiled, cached, and linked into every
-  build without being imported, its declarations in scope unqualified. It is real
-  CkLang lowered through the ordinary pipeline (like `Memory.ck`, `Test.ck`), **not**
-  a Rust module. Registering the value-world-types there is what closes the "until the
-  prelude registers the built-in `List`" gap (`docs/syntax.md`) for them: a `#…`/`$…`
-  literal types to `Unknown` until `Preamble.ck` declares `Color`/`Money`, then to the
+- **They live in `Types.ck`.** `Types.ck` is one of the always-present built-in
+  stdlib units (`docs/modules.md` "Stdlib") — compiled, cached, and linked into every
+  build without being imported, its declarations in scope unqualified, alongside
+  `Floor.ck` / `Prelude.ck` / `Operators.ck` / `Memory.ck` / `Test.ck`. It is real
+  CkLang lowered through the ordinary pipeline, **not** a Rust module. Registering the
+  value-world-types there is what closes the "until the stdlib registers the built-in
+  `List`" gap (`docs/syntax.md`) for them: a `#…`/`$…`
+  literal types to `Unknown` until `Types.ck` declares `Color`/`Money`, then to the
   concrete newtype.
 - **They are not keywords** (owner decision, this plan). `Color`/`Money`/`Geo` are
-  ordinary identifiers resolved through the name path against `Preamble.ck`, not
+  ordinary identifiers resolved through the name path against `Types.ck`, not
   reserved words in `ck_lex/keywords.rs`. Reserving them would break any program that
   names a binding `color` and would contradict the "nothing is special" lock — a
   world-type is a `newtype` like the one a user writes.
@@ -375,14 +376,14 @@ types by compiling their source, exactly as it learns `List` and `String`.
 - **Conversion is first-class but explicit**, never implicit. `Money<USD>` →
   `Money<EUR>` or `Length<Mm>` → `Length<Inch>` is *not* a coercion (no machine op;
   it is arithmetic on a rate/factor), so it does not ride the `::T` coercion path. It
-  resolves through a declared trait to `Preamble.ck` — the §4b "not root operations"
+  resolves through a declared trait to `Types.ck` — the §4b "not root operations"
   tier, beside `++` and `pow`. The explicitness *is* the safety: an implicit unit
   conversion at a boundary would reintroduce the "strict in, strict out" law (§1a)
   this plan just locked.
 - **The literal pipeline is end-to-end.** A world-type literal is a first-class value
   that traverses every stage: **lex** — the sigil-bearing literal (`#12121200`,
   `$12.15`, `EUR45,12`, a geo literal) is one token; **parse** — a literal expression
-  node; **type-check** — it self-types (§1.1) to its `Preamble.ck` newtype (`#…` →
+  node; **type-check** — it self-types (§1.1) to its `Types.ck` newtype (`#…` →
   `Color`, `$…` → `Money<USD>`) from the literal text alone; **lower** — to the
   newtype's representation by the value-type law (§4a): `Color` → a packed `I32`/`I64`,
   `Money<c>` → `I64` minor units, `Geo` → the two-word `(f64, f64)` sequence. No
@@ -391,7 +392,7 @@ types by compiling their source, exactly as it learns `List` and `String`.
 **The literal mechanism is settled in [`plan_literals.md`](plan_literals.md).** A
 `newtype` claims its literal by composing a **`Literal` trait** (`markers` +
 a bounded-regular `pattern` with named captures + a const-evaluable `from_literal`),
-declared in `Preamble.ck` — the binding is CkLang data, never a Rust `sigil → type`
+declared in `Types.ck` — the binding is CkLang data, never a Rust `sigil → type`
 table; the lexer is a generic, content-free bounded-regular engine. The one
 remaining open fork is the exact pattern DSL (that doc's §3) — a small grammar to
 ratify, no longer undesigned surface.
@@ -443,7 +444,7 @@ plan is such a fork.
 ## Reduction budget — this refactor only subtracts
 
 The **core refactor (Steps 1–4) is a net deletion by construction**; Steps 5–6 add
-deliberate surface (`String<N>`'s representation, the `Preamble.ck` world-types and
+deliberate surface (`String<N>`'s representation, the `Types.ck` world-types and
 their literal front-end) — but they add **no branches**. The two expectations below
 apply at different scopes; the orchestrator holds each step to the one that governs
 it.
@@ -455,7 +456,7 @@ it.
    **generalizes an existing** function — not new surface) and `bucket(…)`. If a
    Step 1–4 diff is net-positive in lines, it skipped a deletion — find it before
    merging. Steps 5–6 are exempt from this line: they are net-additive on purpose
-   (String's nominal migration, a whole `Preamble.ck` unit, sigil-literal lex/parse),
+   (String's nominal migration, a whole `Types.ck` unit, sigil-literal lex/parse),
    and expectation 2 is what gates them instead.
 
 2. **Branches go down, never up — and never diverge (all six steps).** The number of
@@ -607,20 +608,27 @@ onto the nominal shape.
 lowering are work items under that representation — folded into the same nominal
 law, not a String-special carve-out.
 
-## Step 6 — `Preamble.ck` + the world-type literal pipeline (§4d, sequenced last)
+## Step 6 — `Types.ck` + the world-type literal pipeline (§4d, sequenced last)
 
 The largest surface, and it depends on Step 5: `String<N>` proves the
 newtype-with-a-bound path (`Ty::Nominal` + the `size` type-level param) that every
-`Preamble.ck` type reuses. This step is §4d made real, and it adds **zero**
+`Types.ck` type reuses. This step is §4d made real, and it adds **zero**
 intrinsics and **zero** codegen name-matches (the R5 line) — the compiler learns
-every world-type by *compiling* `Preamble.ck`, and lowers each by shape.
+every world-type by *compiling* `Types.ck`, and lowers each by shape.
 
-- **Write `Preamble.ck`** — the prelude unit declaring the value-world-types as
-  `newtype`s (`Color`, `Money<currency>`, `Length<unit>`, `Geo`, and `Date`/`Time`/
-  `DateTime` as the owner designs them) + their `composes` traits (`Ord`/`Eq`/`Show`)
-  + the `Convert` trait tier. Real CkLang, lowered through the ordinary pipeline;
-  **no Rust world-type table anywhere.**
-- **Always-link + cache** — `Preamble.ck` compiles once and links into every build
+- **Write `Types.ck`** — the stdlib types unit. It holds the scalar aliases
+  (`type Int = i64`, `type Float = f64`, `type Size = u16`), the base value types
+  (`String<N>`/`EmptyString`, `List`, `Map`, `Set`, `Tuple`), the base `data`
+  (`Option<T>`) and the `Error` trait + its supporting types — and the
+  value-world-types as `newtype`s (`Color`, `Money<currency>`, `Length<unit>`,
+  `Geo`, and `Date`/`Time`/`DateTime` as the owner designs them) + their `composes`
+  traits (`Ord`/`Equals`/`Show`) + the `Convert` trait tier. **Each world-type ships
+  complete** — its `newtype`, its `Literal` claim, AND its trait impls
+  (`Add`/`Ord`/`Equals`/`Show`/`Convert`); operator support needs **no** per-type
+  edit to `Operators.ck` (an operator is blind to concrete types — add the impl and
+  `+`/`<`/… work, `plan_operators.md` §3a). Real CkLang, lowered through the ordinary
+  pipeline; **no Rust world-type table anywhere.**
+- **Always-link + cache** — `Types.ck` compiles once and links into every build
   unqualified, composing with the existing stdlib-unit link path (`Memory.ck`/
   `Test.ck`), not a new mechanism. "Cached" = compile-once / reuse.
 - **The literal pipeline** — lex → parse → check → lower — is specified in full by
@@ -637,10 +645,10 @@ Steps **3 and 4 are independent** and land first (pure deletion / one-line
 bucket). Steps **1 and 2 are the same change and land together** — deleting the
 pin channel (Step 1) without the coercion node (Step 2) leaves annotated `let`s
 storing an `I64` into a narrow slot, so they are one commit. Step 5 (`String<N>`)
-depends on nothing in Steps 1–4. **Step 6 (`Preamble.ck` + world-type literals) is
+depends on nothing in Steps 1–4. **Step 6 (`Types.ck` + world-type literals) is
 strictly last — it depends on Step 5** (it reuses the `String<N>` newtype-with-bound
 path) and on [`plan_literals.md`](plan_literals.md) §3 (the pattern DSL) being
-ratified before its lex/parse surface is written; the `Preamble.ck` unit and the
+ratified before its lex/parse surface is written; the `Types.ck` unit and the
 `Convert` trait can be drafted ahead of that.
 
 As tests break: a test that asserts the **old model** (a literal typed as its

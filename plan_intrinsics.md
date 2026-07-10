@@ -40,10 +40,10 @@ what that becomes. The new form makes the instruction **visible in the source**:
 ```ck
 mod Floor
 
-fn iadd(a: Int, b: Int) -> Int = intrinsic.iadd(a, b)
-fn fadd(a: F64, b: F64) -> F64 = intrinsic.fadd(a, b)
-fn clock_gettime(t: TimeSpec) -> Int = intrinsic.clock_gettime(t)
-fn load(h: Handle, off: Int)  -> Word = intrinsic.load(h, off)
+fn iadd(a: i64, b: i64) -> i64 = intrinsic.iadd(a, b)
+fn fadd(a: f64, b: f64) -> f64 = intrinsic.fadd(a, b)
+fn handle_at(base: Region, off: usize) -> Handle<T> = intrinsic.iadd(base, off)
+fn load(at: Handle<T>) -> T = intrinsic.load(at)
 ```
 
 Two hard rules make this un-cheatable:
@@ -65,34 +65,51 @@ source wrote.
 
 ## 2. The floor's contents — the closed 1:1 set
 
-Every entry below is one instruction, zero translation. This is the whole floor.
+Every entry is one instruction, zero translation. **The canonical enumeration is
+`Floor.ck` itself** — each `fn` there whose body is `intrinsic.<opcode>`. This
+section summarizes the families; when it and `Floor.ck` disagree, `Floor.ck` wins.
 
-- **Memory machine-ops** (Cranelift-level): `load`, `store`, `size_of`,
-  `os_acquire`, `os_release`, `handle_at`. (`Memory.ck` today,
-  `intrinsics.rs:47`.)
-- **The scalar ISA — NEW, moved off the compiler's codegen arms.** Integer
-  arithmetic `iadd` / `isub` / `imul` / `sdiv` / `udiv`; the integer comparisons
-  `ieq` / `ine` / `ilt` / `igt` / `ile` / `ige` (signed and unsigned as
-  distinct opcodes); the float family `fadd` / `fsub` / `fmul` / `fdiv` and
-  ordered `fcmp`; and the width coercions `ireduce` / `sextend` / `uextend`
-  (the `plan_values_02` §1.4 machinery, now a named leaf, not a `ScalarConvert`
-  the compiler synthesizes). This is the set the `ScalarBinOp` enum
-  (`ck_lower/src/floor_ir/scalar.rs:77`) enumerates today —
-  `{Add, Sub, Mul, Div, Eq, Ne, Lt, Gt, Le, Ge}` — relocated from a Floor-IR
-  node the compiler *chooses* to an `intrinsic.<opcode>` the source *names*.
-- **Syscall leaves**: `write`, `openat`, `close`, `write_bytes`,
-  `clock_gettime`, `nanosleep`. (`Sys.ck` today, `intrinsics.rs:57`; the per-OS
-  syscall number stays in `ck_codegen::resolution::syscall_spec`, the one place
-  a `write` becomes a `1`.)
+- **Memory machine-ops** (Cranelift-level): `load`, `store`, `os_acquire`,
+  `os_release`, `handle_at`. (`Memory.ck` today, `intrinsics.rs:47`.) `size_of` is
+  **not** a leaf — a type width is a compile-time `iconst`, not a runtime emission
+  (`Floor.ck` header); the compiler folds it, it is never named as an opcode.
+- **The scalar ISA — NEW, moved off the compiler's codegen arms.** The *full* set,
+  as enumerated in `Floor.ck`: integer arithmetic `iadd` / `isub` / `imul` /
+  `ineg`, divide & remainder `sdiv` / `udiv` / `srem` / `urem`; comparisons
+  `ieq` / `ine` and the signed/unsigned ordering split
+  `slt` / `sle` / `sgt` / `sge` / `ult` / `ule` / `ugt` / `uge`; bitwise
+  `band` / `bor` / `bxor` / `bnot` and shifts `ishl` / `sshr` / `ushr`; the float
+  family `fadd` / `fsub` / `fmul` / `fdiv` / `fneg` and ordered comparisons
+  `feq` / `fne` / `flt` / `fle` / `fgt` / `fge`; and the width coercions
+  `ireduce` / `sextend` / `uextend` (the `plan_values_02` §1.4 machinery, now a
+  named leaf, not a `ScalarConvert` the compiler synthesizes). This relocates the
+  set the `ScalarBinOp` enum (`ck_lower/src/floor_ir/scalar.rs:77`) enumerates
+  today — `{Add, Sub, Mul, Div, Eq, Ne, Lt, Gt, Le, Ge}` — from a Floor-IR node the
+  compiler *chooses* to an `intrinsic.<opcode>` the source *names*, and **completes
+  it**: the enum omits the negate / remainder / bitwise / shift / float families the
+  leaves must carry.
+- **Syscall leaves**: `write_bytes`, `openat`, `close`, `clock_gettime`,
+  `nanosleep`. (`Sys.ck` today, `intrinsics.rs:57`; the per-OS syscall number stays
+  in `ck_codegen::resolution::syscall_spec`, the one place a `write` becomes a `1`.)
+  A syscall's pointer arg is a `Region` offset, rebased base+offset by one generic
+  ABI law; the `String`-typed `write` / `openat` conveniences are **CkLang over these
+  byte-level leaves**, not leaves themselves (`Floor.ck`).
 
 ## 2a. The one sanctioned non-1:1 grain
 
-`Scheduler::cycle` desugars to a Floor-IR loop head with **no bound guard** — the
-single unbounded back-edge CkLang allows (owner-locked;
-`docs/decisions/decisions-scheduler-model.md`). It is *not* a 1:1 emission and
-never will be; it is the **one** blessed exception, and it is named as such in
-both the floor doc and the arch-test allow-list, with that decision cited. No
-second grain is ever added.
+`Floor.tick` is the **recurring tick** — `setInterval(handler, ms)` /
+`Timer.Start`, owner-locked. It does **not** run a loop: it registers `handler` to
+fire every `interval`, indefinitely, and returns a `TickHandle` for `defer`
+teardown. That "indefinitely" is the single unboundedness the surface
+deliberately cannot spell — every CkLang loop carries a declared bound
+(`while<N>`, `rec<N>`); anything that must run forever is a handler on a tick, not
+a loop.
+
+`handler` is inlined at the registration site, not a stored function pointer, so
+the no-fn-pointer lock holds; `Clock::tick(...)` is the surface over it. It is
+*not* a 1:1 emission and never will be; it is the **one** blessed exception,
+named as such in both `Floor.ck` and the arch-test allow-list. No second grain is
+ever added.
 
 ## 3. The audit — the compound entries the criterion condemns
 
