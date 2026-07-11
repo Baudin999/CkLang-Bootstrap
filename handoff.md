@@ -1,117 +1,193 @@
 # Handoff — CkLang root re-architecture (`wip_v2`)
 
-Owner-requested transition document (2026-07-11). Every claim below was
-**machine-verified in the writing session** — gates run by the orchestrator,
-kills grep-proven, goldens diff-inspected. Where something is a judgment call,
-it is marked as one. `plan.md` is the sole order authority; this file is a
-witness, never a blueprint.
+Owner-requested transition document (2026-07-11, second session). Every claim
+below was **machine-verified in the writing session** — gates run by the
+orchestrator (never inherited from a sub-agent's self-report), kills
+grep-proven, key diffs personally inspected. Judgment calls are marked as such.
+`plan.md` is the sole order authority; this file is a witness, never a
+blueprint. It is the ONLY sanctioned memory file (owner decision; no MEMORY.md,
+no other state files — ever).
 
 ## State at stop
 
-- Branch `wip_v2`, HEAD `c049804`. Working tree **clean**.
-- Gates at HEAD (run, not inherited): `cargo fmt --check` 0 · `cargo clippy
-  --all-targets -- -D warnings` 0 · `cargo test --workspace` exit 0 (146 test
-  binaries, 0 failures; conformance 493 fixtures + corpus + architecture 9/9).
-- `dead_code = "deny"` is still OFF (`src/rust/Cargo.toml:38`, owner-sanctioned;
-  the closeout slice re-enables + sweeps).
+- Branch `wip_v2`, last code commit `a778b00`. Working tree **clean**.
+- Gates at `a778b00` (run, not inherited): `cargo fmt --check` 0 ·
+  `cargo clippy --all-targets -- -D warnings` 0 · `cargo test --workspace`
+  exit 0 (146 test binaries; conformance 493 fixtures byte-identical + corpus +
+  architecture 11/11). Note: `cargo test` output contains a few
+  `test result: FAILED` **lines** — these are the in-container CkLang test
+  runner's own stdout from intentionally-failing soft-assert corpora, NOT Rust
+  failures; trust the workspace exit code, which was verified 0 twice this
+  session.
+- `dead_code = "deny"` still OFF (`src/rust/Cargo.toml`, owner-sanctioned;
+  closeout slice re-enables + sweeps).
 
 ## Commits this session (oldest first)
 
 | commit | what |
 |---|---|
-| `f87e94c` | docs: tuple discipline into the soll (`plan_values_02.md` §2a + `CLAUDE.md` tripwire); deleted the old inverted-order handoff.md |
-| `3b11f9d` | **slice 1 residual**: corpus `Floor.ck` synced to the root spec (all opcodes; `tick` commented, actors-phase); `Sys.ck/.ckh` deleted; `Memory.ck/.ckh` shrunk to the `os_acquire`/`os_release` rump (41 lines, allow-listed, owning slice: alloc); `is_registered_intrinsic` deleted; all `("Sys",…)`/`"handle_at"`/`"size_of"` name arms deleted; callers rewired `Memory::`/`Sys::` → `Floor::` across 11 stdlib units + 18 corpus apps; arch-tests **F1** (intrinsic.* confined to Floor.ck) + **F2** (closed 1:1 registry, self-policing allow-list) error-level, red-proven. Rust production **−87**. |
-| `de5f449`+`8e1f4eb` | `/orchestrate` model ladder (owner mandate): Fable decides / Opus executes settled runbooks / Sonnet mechanical / Haiku sweeps; tie-break upward; KILL-list slices never downgrade. |
-| `c049804` | **slice 2**: `Ty::Primitive` variant + `Primitive` enum + `primitive_from_name` + `ScalarTy` **deleted** (~115 arms folded to Nominal); `settle_leaf_reprs` pass + `ClifRepr::of_leaf` = the one `(float,size)→clif` law; alias transparency as one generic resolve law (`Int`/`Float`/`Size`/`usize` → their leaf TypeIds; Floor `usize` spellings restored); minimal corpus `Types.ck` (scalar aliases only — base of the values slice's unit); `impl Add<i8,…>` registers an ordinary coherence row (unit-proven); arch-tests **P1/P2/P3** error-level, red-proven. Rust production **+360** — see deviation note. |
+| `1ec4b6d` | docs: alloc's **measured dependencies** recorded in `plan.md` + `slice_alloc.md` — see "the alloc reorder" below |
+| `56a0604` | **values V1** (leaf Steps 3+4): `check_bit_literal_domain` + `e0740` diag + re-export + stale comments + old-model golden `bit_literal_out_of_range.cktest` **deleted**; `bucket(measure)` (next-power-of-two, floor 2) applied ONLY to the unannotated list-bound arm — annotated bound stays verbatim, E0715 unchanged; `[1,2,3]` is now `List<Int, 4>`. Arch-test **V1** (`v1_no_bit_domain_gate`), error-level, red-proven. Net production Rust **−43**. |
+| `a778b00` | **values V2** (leaf Steps 1+2): pin channel **deleted** — `initializer_pins_to` + the `synth_let_stmt` scalar-pin branch, `lit_int_ty`/`lit_float_ty`, the Local-only `scalar_conversion_tags`/`lower_scalar_convert` pair (generalized INTO the one entry, not kept beside it), dead fallout `scalar::is_char_ty`. ADD: the one value-level `coerce(value, from, to)` in `ck_lower/src/lower/convert_lower.rs`; two surfaces (coercion turbofish; `let` slot via `types.locals`), NO fn-boundary row (§1a). `let x: u8 = 258` truly holds 2, corpus-proven end-to-end. 493 goldens byte-identical, zero re-blessed. Arch-test **V2** (`v2_no_pin_channel`), error-level, red-proven. Net production Rust **−31**; coercion paths 3 → 1. |
 
-## The one flagged deviation (judgment call, made by the orchestrator)
+Slices 1 (floor) and 2 (primitives) landed last session (`3b11f9d`, `c049804`);
+their details live in those commit messages. Slice 2's flagged +360 LOC
+deviation stands as landed (owner did not object).
 
-Slice 2 grew production Rust by +360 LOC despite a complete KILL. Rationale for
-landing anyway: the scalar roster moved from a hardcoded Rust enum to **data
-read off `Floor.ck` declarations**; the growth is generic settle/snapshot
-plumbing, P2/P3 machine-forbid re-specialization, and downstream slices consume
-it to delete more (see debt register). If the owner disagrees, revert `c049804`
-cleanly — it is one commit.
+## V2 decisions of note (all within the leaf's own text; none touches a lock)
 
-## Next slice (per `plan.md` order — do NOT re-derive from anything else)
+- The one surviving `check_block.rs` arm is the **empty former `[]`** under a
+  `let` annotation — §2a *open-generic slot resolution*, explicitly "not a pin"
+  (no self-type exists to override). Golden `empty_list_inferred.cktest` green
+  unchanged. If the owner ever wants Step 1's "delete the whole branch" to the
+  letter, that golden must first be re-specified to E0713 — owner call.
+- `Bool` is **excluded** from int-literal coercion targets (the leaf enumerates
+  "integer-repr scalars incl. `Char`/`bit`"; a digit is not a truth value).
+- Two coercion *surfaces*, three lowering *producer sites* (`lower_ref_expr`,
+  `lower_lit`, `lower_let_binder`) — HIR folds `e::T` onto the operand node, so
+  the turbofish surface has two node kinds. Not a third surface.
+- `Primitive::accepts_int_literal` was a ghost (died with slice 2); its lawful
+  successor `scalar::accepts_int_literal` was reshaped, not deleted.
 
-**Slice 3 — alloc** (`slice_alloc.md` + the session task list, tasks #3–#9):
-`Alloc.ck` → corpus stdlib; rewire the remaining `Memory::os_acquire/os_release`
-callers; delete the Memory rump + its two condemned registry entries + F2
-allow-list rows (ratchet). Then values (#4), function calls (#5), traits (#6),
-operators (#7), literals (#8), closeout (#9).
+## The alloc reorder (owner-approved this session; recorded in `1ec4b6d`)
 
-**Measured gaps for the coming slices** (ground truth from `ckc check` this
-session, at `f87e94c` — re-verify before dispatching, slice 2 may have moved
-some):
-- `Alloc.ck` single-file: E0301 on `Region`/`Floor` — cross-module; test under
-  the **closure** check, not single-file. Watch: `Region(a, b)` positional
-  record construction; dot-form `Floor.mmap` (authored soll) vs `Floor::mmap`
-  (what resolves today) — resolve from the docs, surface if genuinely ambiguous.
-- Root `Types.ck`: E0013 (`= (| … |) composes`), E0304 (same-name-by-arity
-  `String`), E0046 (impl-member surface) — values slice.
-- `Prelude.ck`: E0035 — `= expr` method bodies inside `impl` blocks don't parse
-  (top-level `= expr` does) — traits slice.
-- `Operators.ck`: `operator` decl is entirely new surface — operators slice.
-- `LiteralDSL.ck`: E0040 (trait `const` members), E0086 (top-level `const`
-  without `;`) — literals slice.
+`slice_alloc.md` claimed alloc depends only on slice 1. **Machine-measured
+ground truth contradicts it** — `Alloc.ck` as authored cannot compile today:
+
+1. **No positional record construction**: `Region(a, b)` / `Arena(r, 0)` parse
+   as calls; records are brace-only (`ExprKind::Record`), record-in-call-position
+   is E0704 (`ck_types/src/check.rs`), and no corpus test uses the call form.
+2. **No cross-module type-position resolution**: `Region` (declared
+   `Floor.ckh:39`) lifts to `Ty::Unknown` in any other module → E0301.
+3. **No two-word record value ABI**: a `Region` today is ONE machine word (the
+   raw mmap address — `ck_codegen/src/user_fn.rs` `abi_types`,
+   `resolution.rs:121`); `Floor::handle_at` ignores its `.ck` body and emits
+   `iadd` over the raw call-site words; `.size` has no runtime word. A real
+   `{offset, size}` record is currently a one-word FRAME POINTER to a 2-word
+   frame — incompatible with the address-word ABI the floor, the syscall
+   marshalling, and the three `== "Region"` probes assume. This is the
+   function-calls slice's named gap (`ValueRepr::Record` word list).
+
+Also measured: dot-form `Floor.mmap` does NOT resolve (only `Floor::mmap`; the
+corpus copy may carry `::` as an owned honest divergence, Floor.ck-header
+precedent); a new file in `tests/corpus/stdlib/` is auto-discovered (directory
+walk, no registration); `record Arena` (Alloc.ck) vs `mod Arena` (Arena.ck) do
+not collide today but become ambiguous when cross-module type resolution lands.
+
+**Execution order is therefore: values → function calls → alloc.** `plan.md`'s
+slice list is unchanged in subject/numbering; the order amendment is written
+into the slice-3 entry and `slice_alloc.md` "Depends on".
+
+## Next work (per `plan.md` — do NOT re-derive from anything else)
+
+The **values slice** continues, split per the owner's smaller-sub-agents
+mandate. Done: **V1, V2** (above). Remaining, in dispatch order, one fresh
+sub-agent each with an orchestrator verification gate between:
+
+- **V3a — const-params declaration grammar** (law: `plan_parameters.md`,
+  entire file; locks §8.1–8.3 bind, §8.4–8.5 are GATED — literal-only args, no
+  const-eval arithmetic, no coherence wildcards). Goal: `newtype String<size:
+  Size>`, mixed `List<T, size: Size>`, `record Car<p: u8>`, `trait Sized<T,
+  size: Size>` parse/resolve/typecheck; `String<5>` ≠ `String<8>` (invariant);
+  ONE generic path, never a per-name arm. Value-field role (`s.size`) only if
+  it falls out generically, else pending → traits slice (§6). MEASURE FIRST
+  with probe fixtures (a prior measurement at `f87e94c` saw E0013/E0304/E0046
+  on the root `Types.ck`; re-measure — V1/V2 may have moved things). Scope
+  fences: do NOT touch the live corpus `Types.ck`; no `= (| … |)` reps, no
+  `composes` on newtype, no same-name-by-arity — siblings own those.
+  Expectedly net-ADDITIVE (sanctioned, like slice 1's parser work).
+  **This slice was dispatched this session and cleanly ABORTED mid-measurement
+  by owner stop-order** — no tracked file was touched; its 7 untracked probe
+  fixtures were deleted. Re-dispatch fresh from this brief.
+- **V3b — same-name-by-arity**: `type String = String<64>` legal BESIDE
+  `newtype String<size: Size>`; bare `String` resolves to the alias,
+  `String<N>` to the newtype — a LOCKED RULE (owner 2026-07-11, spelled in the
+  root `Types.ck:106` comment): the resolver MUST carry the pair; that IS the
+  rule, not a fixup. Needs V3a.
+- **V3c — newtype rep + composes surface**: `newtype N<…> = (| name: T, … |)
+  composes A, B` parses/resolves (the E0013 gap). The named-tuple rep is the
+  §2a named tuple — sealed, never usable in a trait. `composes` naming traits
+  that don't exist yet is handled at V4 by trimming (honest divergence), not by
+  faking trait machinery here. Needs V3a.
+- **V4 — `String<N>` (leaf Step 5) + the base roster**: KILL `Ty::String` /
+  `Ty::EmptyString` (debt #3) — String becomes ordinary
+  `Ty::Nominal{String,[Value N]}` reusing the List bound machinery
+  (`list_literal_nominal` / `ConstValue::Int`); `"hello"` → `String<8>` by the
+  bucket; `""` → `EmptyString` (no open generic, coercion-only surface — §2a);
+  grow the live corpus `tests/corpus/stdlib/Types.ck` to the base roster
+  (String newtype + alias + `record EmptyString {}` + List/Map/Set decls),
+  `composes` clauses TRIMMED as owned honest divergence until the traits slice
+  (Floor.ck-header precedent); blast radius: `check_lit.rs:34`, `assignable.rs`,
+  `render.rs`, ck_lower layout/arena string sizing. Lands `plan_parameters`
+  §8.6's name-keyed-arm arch-test. The hardcoded String/List literal→type
+  BINDINGS stay until the literals slice (plan.md slice 8) — only the Ty
+  variants collapse here. Needs V3a+V3b+V3c. Fable, owns a KILL.
+
+Then: **function calls** (slice 5 — `ValueRepr::Record` word-list ABI;
+`slice_function_calls.md`), then **alloc** (slice 3 — `slice_alloc.md`, whose
+KILL-list is ready: the `Memory.ck` rump, `ck_resolve/src/intrinsics.rs:27`,
+the two `SyscallSpec` arms `ck_codegen/src/resolution.rs:119–128`, the two F2
+`CONDEMNED_COMPOUNDS` Memory rows in
+`ck_driver/tests/architecture/floor.rs:91–101`, and ~30 corpus
+`Memory::os_acquire/os_release` call sites across Arena/Mailbox/Time/Meta/
+Clock/Supervisor to rewire to `Alloc::*`), then traits (6), operators (7),
+literals (8), closeout (9). Actors stay DEFERRED (owner).
 
 ## Tracked-debt register (each entry has an owner; none may rot)
 
-1. Three `== "Region"` string probes: `ck_driver/src/compile/fn_main.rs`,
-   `state.rs`, `kernel.rs` — blocked on cross-module type-position resolution /
-   record ABI; owners: module-system work + function-calls slice. Documented at
-   each site.
-2. `Memory.ck` rump (2 compound intrinsics) + their F2 allow-list rows — owner:
-   alloc slice (#3).
-3. `Ty::String`/`Ty::EmptyString` variants — owner: values slice (#4); noted at
-   the declaration site.
+1. Three `== "Region"` string probes (`ck_driver/src/compile/fn_main.rs`,
+   `state.rs`, `kernel.rs`) — one-word-ABI fallbacks; die with cross-module
+   type-position resolution + the record ABI. Owners: module-system work +
+   function-calls slice.
+2. `Memory.ck` rump (2 condemned compounds) + their F2 allow-list rows —
+   owner: alloc slice (now sequenced AFTER function calls).
+3. `Ty::String`/`Ty::EmptyString` variants — owner: values V4 (noted at the
+   declaration site).
 4. `PRIMITIVE_TRAITS` row-less fallback in `coherence.rs::decide` — owner:
-   traits slice (#6).
+   traits slice.
 5. The four literal-tie spellings (`"i64"`, `"f64"`, `"Bool"`, `"Char"`)
-   confined to `ck_hir/src/leaf.rs` — owner: literals slice (#8); P2 pins them
-   out of every other crate.
+   confined to `ck_hir/src/leaf.rs` — owner: literals slice; P2 pins them out
+   of every other crate.
 6. `Marshal::OpenAt` String-path convenience — owner: prelude/String work.
-7. `dead_code = "deny"` off — owner: closeout slice (#9).
+7. `dead_code = "deny"` off — owner: closeout slice.
 8. Alias transparency renders diagnostics with the leaf name (`i64` where the
-   user wrote `Int`) — 24 goldens re-blessed render-only (every `# trap` line
-   byte-identical, diff-verified). Also: a scalar alias declared in any module
-   is globally resolvable (registry is project-global) — semantically inert;
-   the module-system work may want to own the visibility question.
-9. `fn tick` stays commented in the live floor — actors phase (deferred by
-   owner; do not attempt).
+   user wrote `Int`); scalar aliases are globally resolvable — owner:
+   module-system work (visibility question).
+9. `fn tick` commented in the live floor — actors phase (deferred; do not
+   attempt).
+10. Root `Types.ck` measured gaps E0013 / E0304 / E0046 (impl-member surface)
+    — owners: V3c, V3b, and the traits slice respectively (E0046 is impl
+    blocks, first needed by Prelude/world-type impls).
 
-## Operating mandates for the next session (owner-set, this session)
+## Operating mandates (owner-set; unchanged unless noted)
 
 - **Strict subtraction** per `plan_execution.md`; the orchestrator personally
-  re-runs gates and grep-proves every KILL before landing. Never trust the
-  sub-agent's self-report.
-- **Smaller sub-agents**: split slices along their runbook seams instead of
-  bundling. Concretely: the values slice (#4) is four features wearing one name
-  (const-params grammar; same-name-by-arity; alias-to-named-tuple + `composes`;
-  coercion surfaces) — dispatch them as separate agents with an orchestrator
-  gate between each. Failure blast radius, not verification effort, is the
-  reason.
-- **Model ladder** (now codified in `.claude/commands/orchestrate.md`): Fable
-  for judgment/KILL-decisions, Opus for settled-runbook implementation, Sonnet
-  for fully-specified mechanical work, Haiku for sweeps; tie-break upward.
-- **Budget**: stop when context or token spend degrades efficiency; land the
+  re-runs gates and grep-proves every KILL before landing. Never trust a
+  sub-agent self-report. One slice per commit on `wip_v2`, never `master`.
+- **Smaller sub-agents**: split along runbook seams (V1/V2/V3a/V3b/V3c/V4 is
+  the mandated values split). Failure blast radius is the reason.
+- **Model ladder** (`.claude/commands/orchestrate.md`): Fable for
+  judgment/KILL-decisions, Opus for settled-runbook implementation, Sonnet
+  mechanical, Haiku sweeps; tie-break upward.
+- **Budget**: stop when context/token spend degrades efficiency; land the
   in-flight slice, update this handoff, never abandon a red middle.
-- **Tuple discipline** (owner, 2026-07-11; now in `CLAUDE.md` + `plan_values_02`
-  §2a): `Tuple<u8, usize>` unnamed · `(| position: u8, size: usize |)` named
-  tuple, sealed, never usable in a trait · `(| 2, 3, 4 |)` the literal. Sub-agent
-  briefs must carry this verbatim — it is a known repeat-failure.
-- This handoff exists by explicit owner request and is the ONLY sanctioned
-  memory file. Keep it factual and verified; the previous handoff was deleted
-  for asserting an inverted slice order without evidence.
+- **Tuple discipline** (`CLAUDE.md` + `plan_values_02` §2a — carry VERBATIM in
+  every sub-agent brief; known repeat-failure): `Tuple<u8, usize>` unnamed ·
+  `(| position: u8, size: usize |)` named tuple, sealed, never usable in a
+  trait · `(| 2, 3, 4 |)` the literal.
+- **Arch-test harness**: `ck_driver/tests/architecture/` — F1/F2 (floor),
+  P1/P2/P3 (primitives), V1/V2 (values, in `values.rs`, shared
+  `banned_token_violations` walker). Every KILL slice adds its error-level,
+  red-proven rule and ratchets any allow-list it touched, same commit.
 
 ## Pickup checklist
 
 ```
-git -C ~/Projects/CkLang log --oneline -5        # expect c049804 at HEAD
+git -C ~/Projects/CkLang log --oneline -4      # expect a778b00 (V2) at code HEAD
 cd ~/Projects/CkLang/src/rust
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --workspace
 # all exit 0 before dispatching anything
 ```
-Then read `plan.md` → `plan_execution.md` → `slice_alloc.md`, run the slice-3
-pre-check (dependency/locks/no-Rust-growth), and dispatch.
+Then read `plan.md` → `plan_execution.md` → `plan_parameters.md`, run the V3a
+pre-check (dependency/locks/no-Rust-growth-beyond-generic-surface), and
+dispatch V3a from the brief above.
