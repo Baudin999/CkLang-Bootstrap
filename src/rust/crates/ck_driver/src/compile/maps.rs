@@ -55,10 +55,18 @@ pub(super) fn build_intrinsic_targets(
             if !fdecl.is_intrinsic() {
                 continue;
             }
-            let Some(op) = fdecl.name().map(|n| n.text(&f.src)) else {
+            let Some(name) = fdecl.name().map(|n| n.text(&f.src)) else {
                 continue;
             };
-            if let Some(ItemRef::Fn(fn_id)) = scope.lookup(interner.intern(op)).map(|e| e.item) {
+            // The lowering target codegen keys off is the BODY OPCODE
+            // (`= intrinsic.<opcode>`), read verbatim off the source — the
+            // format-driven emitter selects its Cranelift strategy from it. A
+            // bare `= intrinsic` compound (Memory/Sys/Supervisor/… — coexisting
+            // at Stage A) carries no opcode; its fn NAME is the registry key.
+            let op = fdecl
+                .intrinsic_opcode_span()
+                .map_or(name, |s| &f.src[s.start.to_usize()..s.end.to_usize()]);
+            if let Some(ItemRef::Fn(fn_id)) = scope.lookup(interner.intern(name)).map(|e| e.item) {
                 targets.insert(fn_id, module_name.to_owned(), op.to_owned());
             }
         }

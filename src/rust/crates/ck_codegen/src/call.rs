@@ -186,6 +186,16 @@ fn emit_machine_op(
     args: &[ExprId],
 ) -> Result<Option<Value>, CodegenError> {
     let (_module_name, op, callee_span) = name;
+    // Stage A: the format-driven scalar-ISA strategy, selected from the source
+    // opcode (`Floor.iadd`'s body is `intrinsic.iadd`, `Floor.ieq`'s is
+    // `intrinsic.icmp_eq`). The memory `load`/`store`/`handle_at`/`size_of` and
+    // String ABI-word tiers stay below (they key off the fn NAME for the
+    // coexisting Memory/Bytes bare-body compounds, and `load`/`store` share the
+    // opcode name).
+    if let Some(fmt) = super::format::classify(op) {
+        return super::format::emit(fb, module, inputs, locals, &fmt, (op, callee_span), args)
+            .map(Some);
+    }
     match op {
         "handle_at" => {
             let [base, offset] = args else {

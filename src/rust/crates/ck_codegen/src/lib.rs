@@ -52,6 +52,7 @@ mod assert;
 mod binding;
 mod call;
 mod cell;
+mod format;
 mod freestanding;
 mod indirect;
 mod leaf;

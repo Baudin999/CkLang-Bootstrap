@@ -1,0 +1,206 @@
+//! The **format-driven floor emitter** (Stage A) — one strategy per Cranelift
+//! instruction *format*, selected from the source opcode of a `Floor.*` leaf's
+//! `= intrinsic.<opcode>(args)` body.
+//!
+//! The floor is the closed set of pure 1:1 machine emissions: each `Floor.<fn>`
+//! names exactly one opcode, emitted verbatim. Rather than a per-op match pile,
+//! the scalar ISA is grouped by the Cranelift *format* it lowers through — the
+//! shape that decides operand arity and how the opcode maps to an
+//! [`InstBuilder`] call:
+//!
+//! - **[`Format::Binary`]** — `op(l, r)`: `iadd`/`isub`/…/`fadd`/`fdiv`.
+//! - **[`Format::Unary`]** — `op(a)`: `ineg` / `bnot` / `fneg`.
+//! - **[`Format::IntCompare`]** — `icmp(cc, l, r)`, the `icmp_<cc>` opcode split
+//!   into the `icmp` instruction + its [`IntCC`] condition.
+//! - **[`Format::FloatCompare`]** — `fcmp(cc, l, r)`, the `fcmp_<cc>` split.
+//! - **[`Format::Convert`]** — the width coercions (`ireduce`/`sextend`/
+//!   `uextend`); their target width rides a second turbofish (`<From, To>`),
+//!   plumbed in the values slice, so lowering is an honest `Unsupported` here.
+//!
+//! The memory tier (`load` / `store`) and the syscall tier live in
+//! [`super::call`] / [`super::resolution`]; this module owns only the scalar
+//! ISA. `is_machine_opcode` is the membership half — whether an opcode routes to
+//! the machine-op emitter at all — and includes `load`/`store` (emitted in
+//! [`super::call`]) so the resolution predicate stays in one place.
+
+use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
+use cranelift_codegen::ir::{InstBuilder, Value};
+use cranelift_frontend::FunctionBuilder;
+use cranelift_object::ObjectModule;
+
+use ck_lower::floor_ir::ExprId;
+
+use super::value::emit_scalar_value;
+use super::{CodegenError, LocalSlots, UnitMainBody};
+
+/// The Cranelift instruction FORMAT a floor scalar-ISA opcode lowers through.
+/// Selected once from the opcode by [`classify`]; each variant fixes the operand
+/// arity and the emit strategy, and the exact leaf instruction is picked from
+/// the opcode within that format.
+pub(super) enum Format {
+    /// Two operands → one result: `iadd`/`isub`/`imul`/the divides+remainders/
+    /// the bitwise ops/the shifts/`fadd`/`fsub`/`fmul`/`fdiv`.
+    Binary,
+    /// One operand → one result: `ineg` / `bnot` / `fneg`.
+    Unary,
+    /// `icmp(cc, l, r)` — the `icmp_<cc>` opcode's condition.
+    IntCompare(IntCC),
+    /// `fcmp(cc, l, r)` — the `fcmp_<cc>` opcode's condition.
+    FloatCompare(FloatCC),
+    /// A width coercion (`ireduce` / `sextend` / `uextend`): the target width is
+    /// a second turbofish param, plumbed in the values slice — `Unsupported`.
+    Convert,
+}
+
+/// Whether `op` routes to the machine-op emitter at all — the scalar ISA
+/// ([`classify`]) plus the memory `load`/`store` leaves (emitted in
+/// [`super::call`]). Syscalls are NOT here; they fall through to
+/// [`super::resolution::syscall_spec`].
+#[must_use]
+pub(super) fn is_machine_opcode(op: &str) -> bool {
+    matches!(op, "load" | "store") || classify(op).is_some()
+}
+
+/// Select the Cranelift [`Format`] a scalar-ISA opcode lowers through, or `None`
+/// for a non-scalar-ISA opcode (`load`/`store`/a syscall/an unknown).
+pub(super) fn classify(op: &str) -> Option<Format> {
+    if let Some(cc) = int_condcode(op) {
+        return Some(Format::IntCompare(cc));
+    }
+    if let Some(cc) = float_condcode(op) {
+        return Some(Format::FloatCompare(cc));
+    }
+    Some(match op {
+        "iadd" | "isub" | "imul" | "sdiv" | "udiv" | "srem" | "urem" | "band" | "bor" | "bxor"
+        | "ishl" | "sshr" | "ushr" | "fadd" | "fsub" | "fmul" | "fdiv" => Format::Binary,
+        "ineg" | "bnot" | "fneg" => Format::Unary,
+        "ireduce" | "sextend" | "uextend" => Format::Convert,
+        _ => return None,
+    })
+}
+
+/// Emit a scalar-ISA leaf through its [`Format`] strategy: marshal the call
+/// arguments through the shared scalar value frame ([`emit_scalar_value`]) and
+/// emit the one verbatim Cranelift op. Returns the produced value (every scalar
+/// leaf yields one). A wrong arity for the format is an honest `Unsupported`.
+pub(super) fn emit(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    fmt: &Format,
+    leaf: (&str, ck_span::Span),
+    args: &[ExprId],
+) -> Result<Value, CodegenError> {
+    let (op, callee_span) = leaf;
+    match fmt {
+        Format::Binary => {
+            let (l, r) = binary_operands(fb, module, inputs, locals, args, callee_span)?;
+            emit_binary(fb, op, l, r).ok_or(CodegenError::Unsupported(callee_span))
+        }
+        Format::Unary => {
+            let [a] = args else {
+                return Err(CodegenError::Unsupported(callee_span));
+            };
+            let a = emit_scalar_value(fb, module, inputs, locals, *a)?;
+            emit_unary(fb, op, a).ok_or(CodegenError::Unsupported(callee_span))
+        }
+        Format::IntCompare(cc) => {
+            let (l, r) = binary_operands(fb, module, inputs, locals, args, callee_span)?;
+            Ok(fb.ins().icmp(*cc, l, r))
+        }
+        Format::FloatCompare(cc) => {
+            let (l, r) = binary_operands(fb, module, inputs, locals, args, callee_span)?;
+            Ok(fb.ins().fcmp(*cc, l, r))
+        }
+        // The width coercions carry their target width in a second turbofish
+        // (`<From, To>`) whose per-call plumbing is the values slice, not this
+        // stage — an honest `Unsupported` rather than a guessed width.
+        Format::Convert => Err(CodegenError::Unsupported(callee_span)),
+    }
+}
+
+/// Emit both operands of a two-operand format through the shared scalar frame.
+fn binary_operands(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    args: &[ExprId],
+    callee_span: ck_span::Span,
+) -> Result<(Value, Value), CodegenError> {
+    let [l, r] = args else {
+        return Err(CodegenError::Unsupported(callee_span));
+    };
+    let l = emit_scalar_value(fb, module, inputs, locals, *l)?;
+    let r = emit_scalar_value(fb, module, inputs, locals, *r)?;
+    Ok((l, r))
+}
+
+/// Emit one two-operand arithmetic/bitwise/shift leaf verbatim. `None` for a
+/// non-binary opcode (never reached: the caller classified [`Format::Binary`]).
+fn emit_binary(fb: &mut FunctionBuilder, op: &str, l: Value, r: Value) -> Option<Value> {
+    Some(match op {
+        "iadd" => fb.ins().iadd(l, r),
+        "isub" => fb.ins().isub(l, r),
+        "imul" => fb.ins().imul(l, r),
+        "sdiv" => fb.ins().sdiv(l, r),
+        "udiv" => fb.ins().udiv(l, r),
+        "srem" => fb.ins().srem(l, r),
+        "urem" => fb.ins().urem(l, r),
+        "band" => fb.ins().band(l, r),
+        "bor" => fb.ins().bor(l, r),
+        "bxor" => fb.ins().bxor(l, r),
+        "ishl" => fb.ins().ishl(l, r),
+        "sshr" => fb.ins().sshr(l, r),
+        "ushr" => fb.ins().ushr(l, r),
+        "fadd" => fb.ins().fadd(l, r),
+        "fsub" => fb.ins().fsub(l, r),
+        "fmul" => fb.ins().fmul(l, r),
+        "fdiv" => fb.ins().fdiv(l, r),
+        _ => return None,
+    })
+}
+
+/// Emit one single-operand negate/complement leaf verbatim. `None` for a
+/// non-unary opcode (never reached: the caller classified [`Format::Unary`]).
+fn emit_unary(fb: &mut FunctionBuilder, op: &str, a: Value) -> Option<Value> {
+    Some(match op {
+        "ineg" => fb.ins().ineg(a),
+        "bnot" => fb.ins().bnot(a),
+        "fneg" => fb.ins().fneg(a),
+        _ => return None,
+    })
+}
+
+/// The [`IntCC`] an `icmp_<cc>` opcode names, or `None` for a non-`icmp_` opcode.
+fn int_condcode(op: &str) -> Option<IntCC> {
+    Some(match op.strip_prefix("icmp_")? {
+        "eq" => IntCC::Equal,
+        "ne" => IntCC::NotEqual,
+        "slt" => IntCC::SignedLessThan,
+        "sle" => IntCC::SignedLessThanOrEqual,
+        "sgt" => IntCC::SignedGreaterThan,
+        "sge" => IntCC::SignedGreaterThanOrEqual,
+        "ult" => IntCC::UnsignedLessThan,
+        "ule" => IntCC::UnsignedLessThanOrEqual,
+        "ugt" => IntCC::UnsignedGreaterThan,
+        "uge" => IntCC::UnsignedGreaterThanOrEqual,
+        _ => return None,
+    })
+}
+
+/// The [`FloatCC`] an `fcmp_<cc>` opcode names, or `None` for a non-`fcmp_`
+/// opcode. The ordered conditions (`Ordered*`) match the floor's total-order
+/// float comparisons.
+fn float_condcode(op: &str) -> Option<FloatCC> {
+    Some(match op.strip_prefix("fcmp_")? {
+        "eq" => FloatCC::Equal,
+        "ne" => FloatCC::NotEqual,
+        "lt" => FloatCC::LessThan,
+        "le" => FloatCC::LessThanOrEqual,
+        "gt" => FloatCC::GreaterThan,
+        "ge" => FloatCC::GreaterThanOrEqual,
+        _ => return None,
+    })
+}

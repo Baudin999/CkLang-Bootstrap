@@ -692,6 +692,15 @@ fn collect_unknown_intrinsics(root: &SyntaxNode, src: &str, diagnostics: &mut Ve
         let Some(op) = f.name().map(|n| n.text(src)) else {
             continue;
         };
+        // Stage A: the live floor unit. A `mod Floor` fn whose body is the
+        // opcode form (`= intrinsic.<opcode>(args)`, detected by the presence
+        // of an opcode identifier) IS a registered floor emission — the closed
+        // set is the source-named opcode, checked mechanically here rather than
+        // by a per-name table. The bare `= intrinsic` compounds (Memory/Sys/
+        // Supervisor/…) keep the name-keyed registry below (coexist at A1).
+        if module == "Floor" && f.intrinsic_opcode_span().is_some() {
+            continue;
+        }
         if crate::intrinsics::is_registered_intrinsic(module, op) {
             continue;
         }

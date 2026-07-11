@@ -1,0 +1,105 @@
+// Floor.ckh — the closed floor's PUBLIC surface (Stage A live copy).
+//
+// Every pure 1:1 machine emission, named. Each `fn` here is bodyless (its body
+// — `= intrinsic.<opcode>(args)`, one machine instruction emitted verbatim —
+// lives in Floor.ck). The floor's own machine types (the scalar leaves +
+// `usize`/`Region`/`Handle`/`TickHandle`) are declared here so they are PUBLIC:
+// the tiers above (Alloc, Prelude, …) reach the machine only by naming
+// `Floor.<fn>` over these types. THE FLOOR DEPENDS ON NOTHING.
+//
+// Authored spec: repo-root `Floor.ck`. This is the loader-live copy;
+// `fn tick` is omitted until the `Function<Ret>` (actors) slice lands.
+
+mod Floor
+
+// ── The scalar leaves — the irreducible machine types (opaque leaf newtypes) ──
+newtype i8   { size:  8, signed: true,  float: false }
+newtype i16  { size: 16, signed: true,  float: false }
+newtype i32  { size: 32, signed: true,  float: false }
+newtype i64  { size: 64, signed: true,  float: false }
+
+newtype u8   { size:  8, signed: false, float: false }
+newtype u16  { size: 16, signed: false, float: false }
+newtype u32  { size: 32, signed: false, float: false }
+newtype u64  { size: 64, signed: false, float: false }
+
+newtype f8   { size:  8, signed: false, float: true  }
+newtype f16  { size: 16, signed: false, float: true  }
+newtype f32  { size: 32, signed: false, float: true  }
+newtype f64  { size: 64, signed: false, float: true  }
+
+newtype Bool { size:  8, signed: false, float: false }
+newtype bit  { size:  1, signed: false, float: false }
+newtype byte { size:  8, signed: false, float: false }
+newtype Char { size: 32, signed: false, float: false }
+
+// ── Floor-facing types — the low-level types the floor speaks in ──
+type    usize      = u64
+record  Region     { offset: usize, size: usize }
+newtype Handle     = usize
+newtype TickHandle = usize
+
+// ── Integer arithmetic — signedness-agnostic, full int set (negate too) ──
+fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
+fn isub<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
+fn imul<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
+fn ineg<T>(a: T) -> T       where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
+
+// ── Integer divide & remainder — signed/unsigned split ──
+fn sdiv<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64
+fn udiv<T>(a: T, b: T) -> T where T is u8 or u16 or u32 or u64
+fn srem<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64
+fn urem<T>(a: T, b: T) -> T where T is u8 or u16 or u32 or u64
+
+// ── Integer comparison — eq/ne sign-blind; ordering split ──
+fn ieq<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or Char or Bool or bit
+fn ine<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or Char or Bool or bit
+fn slt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
+fn sle<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
+fn sgt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
+fn sge<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
+fn ult<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char
+fn ule<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char
+fn ugt<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char
+fn uge<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char
+
+// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split ──
+fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
+fn bor<T>(a: T, b: T)  -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
+fn bxor<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
+fn bnot<T>(a: T)       -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
+fn ishl<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
+fn sshr<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64
+fn ushr<T>(a: T, n: T) -> T where T is u8 or u16 or u32 or u64 or bit
+
+// ── Width coercion ──
+fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
+fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
+fn uextend<From, To>(x: From) -> To where From is u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
+
+// ── Float arithmetic & comparison ──
+fn fadd<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64
+fn fsub<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64
+fn fmul<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64
+fn fdiv<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64
+fn fneg<F>(a: F) -> F         where F is f8 or f16 or f32 or f64
+fn feq<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn fne<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn flt<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn fle<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn fgt<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+fn fge<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
+
+// ── Memory machine-ops — polymorphic over any value type (no `where`) ──
+fn handle_at(base: Region, offset: usize) -> Handle
+fn load<T>(at: Handle) -> T
+fn store<T>(at: Handle, value: T) -> Unit
+
+// ── Syscalls — the per-OS number stays in ck_codegen::resolution::syscall_spec ──
+fn mmap(bytes: usize) -> usize
+fn munmap(base: usize, bytes: usize) -> Unit
+fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit
+fn openat(dirfd: i64, path: Region, flags: i64, mode: i64) -> i64
+fn close(fd: i64) -> i64
+fn clock_gettime(clock_id: i64, out: Region) -> i64
+fn nanosleep(req: Region, rem: i64) -> i64

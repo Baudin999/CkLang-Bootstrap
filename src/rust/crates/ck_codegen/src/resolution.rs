@@ -109,6 +109,15 @@ pub(super) struct SyscallSpec {
 /// `munmap`(11) pass-through. Linux-only by design (`docs/stdlib.md` §6.5); a non-Linux
 /// target would add its own table.
 pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
+    // Stage A: the live floor keys off the BODY OPCODE (`= intrinsic.<op>`), so
+    // the syscall table matches the raw opcode (`mmap` / `munmap` / `write` /
+    // …) module-agnostically — `Floor.mmap`'s body is `intrinsic.mmap`,
+    // `Floor.write_bytes`'s is `intrinsic.write`. The trailing `(module, op)`
+    // arms are the coexisting bare-`= intrinsic` compounds (Memory/Sys), whose
+    // registry key is the fn NAME (`os_acquire` → `mmap`) — deleted at A2.
+    if let Some(spec) = syscall_by_opcode(op) {
+        return Some(spec);
+    }
     match (module, op) {
         // `Sys::write(fd, str)` and FS6's `Sys::write_bytes(fd, region, len)` are
         // both `write`(1) pass-through — a `String` and a `Region` each marshal to
@@ -153,6 +162,26 @@ pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
     }
 }
 
+/// The syscall leaf a raw floor OPCODE names — the Linux x86-64 number + its
+/// argument marshalling, keyed off the `= intrinsic.<opcode>` body verbatim
+/// (`Floor.ck`). `mmap` injects the anon-private-rw ABI constants; `openat`
+/// drops the path `String`'s length word; every other syscall marshals
+/// pass-through. A non-syscall opcode (`iadd`, `load`, …) returns `None` — it is
+/// a machine-op ([`is_machine_op`]) or not a floor leaf at all.
+fn syscall_by_opcode(op: &str) -> Option<SyscallSpec> {
+    let (nr, marshal) = match op {
+        "mmap" => (9, Marshal::MmapAnon),
+        "munmap" => (11, Marshal::PassThrough),
+        "write" => (1, Marshal::PassThrough),
+        "openat" => (257, Marshal::OpenAt),
+        "close" => (3, Marshal::PassThrough),
+        "clock_gettime" => (228, Marshal::PassThrough),
+        "nanosleep" => (35, Marshal::PassThrough),
+        _ => return None,
+    };
+    Some(SyscallSpec { nr, marshal })
+}
+
 /// Whether `(module, op)` names a **machine-op leaf** (`docs/stdlib.md` §2): a floor
 /// intrinsic that lowers to a *single Cranelift IR op*, not a syscall and
 /// not a syscall. `Memory::handle_at` → `iadd`, `load` → `load`, `store` →
@@ -161,13 +190,22 @@ pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
 /// mistake it for an unlowerable leaf.
 #[must_use]
 pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
+    // Stage A: the live floor keys off the BODY OPCODE. Every scalar-ISA opcode
+    // and the memory `load`/`store` emit a single Cranelift op through the
+    // format-driven strategy ([`super::format`]); recognized module-agnostically
+    // off the raw opcode (`Floor.iadd`'s body is `intrinsic.iadd`,
+    // `Floor.handle_at`'s is `intrinsic.iadd`, `Floor.ieq`'s is
+    // `intrinsic.icmp_eq`). Syscalls are NOT here — they fall through to
+    // [`syscall_spec`].
+    if super::format::is_machine_opcode(op) {
+        return true;
+    }
     matches!(
         (module, op),
-        ("Memory", "handle_at" | "load" | "store" | "size_of")
-            // MA1.5: the String ABI-word selection leaves — the `size_of`
-            // tier (no instruction at all; a String argument arrives as its
-            // two `(ptr, len)` words and each leaf IS one of them).
-            | ("Bytes", "of_str" | "str_len")
+        // Coexisting bare-`= intrinsic` compounds (Memory/Bytes — A1), keyed by
+        // fn NAME. `handle_at`/`size_of` have no opcode form above; `of_str`/
+        // `str_len` are the String ABI-word selection tier.
+        ("Memory", "handle_at" | "load" | "store" | "size_of") | ("Bytes", "of_str" | "str_len")
     )
 }
 

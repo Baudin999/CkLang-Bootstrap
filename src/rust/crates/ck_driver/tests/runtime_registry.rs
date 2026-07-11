@@ -277,6 +277,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // truncates to 255, the same `0xFF` byte widens distinctly as `u8` (255) and
     // `i8` (-1), a same-width `::<Int>` folds to identity; exit 42, freestanding.
     "int_convert",
+    // `floor_arith_run::fn_main_calls_floor_scalar_leaves_freestanding` — the
+    // Stage A floor-emitter gate: a `-> Int` main CALLS the live `Floor.*`
+    // scalar leaves directly (`Floor::iadd`/`imul`/`isub`/`ineg` on `i64`
+    // operands), proving the format-driven emitter lowers a `Floor.<op>` call
+    // to its verbatim Cranelift instruction — keyed off the SOURCE-NAMED opcode
+    // read from the fn's `= intrinsic.<opcode>` body; exit 42, freestanding.
+    "floor_arith",
     // `char_scalar_run::fn_main_runs_char_as_a_real_scalar_end_to_end` — the B3
     // gate: `Char` is the THIRD scalar family (a new `ScalarTy::Char` tag over the
     // `I32` repr, no per-type arm, no floor leaf), a DISTINCT primitive (owner
