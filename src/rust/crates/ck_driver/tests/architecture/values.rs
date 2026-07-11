@@ -1,5 +1,5 @@
-//! V1 — the value-type domain-gate rules (`plan_values_02.md` §1.6), error-level
-//! like every rule in this harness:
+//! V1/V2 — the value-type rules (`plan_values_02.md` §1), error-level like
+//! every rule in this harness:
 //!
 //!   V1: no per-type domain gate. `bit` (like every scalar) TRUNCATES —
 //!       `let i: bit = 5` is `5 & 1`, no check (§1.6) — so the deleted
@@ -7,6 +7,15 @@
 //!       reappear in any crate's production source. A gap is closed with the
 //!       generic coercion law, never a type-named range check; this test makes
 //!       the regrowth of the gate a red build, not a review note.
+//!
+//!   V2: no pin channel. A literal SELF-TYPES (§1.1) and a value reaches a
+//!       written target only through the ONE `coerce` entry (§1.3, "the one
+//!       architectural move") — so the deleted checker pin
+//!       (`initializer_pins_to`, which retyped a literal to its annotation)
+//!       and the deleted width-folding const readers (`lit_int_ty` /
+//!       `lit_float_ty`, which baked a target width into the literal's const
+//!       instead of wrapping it in the coercion) must never reappear in any
+//!       crate's production source. Their return is the pin channel returning.
 
 use std::fs;
 use std::path::PathBuf;
@@ -17,6 +26,14 @@ use super::workspace_root;
 /// was the checker method; `E0740` / `e0740` was its diagnostic. None has any
 /// legitimate use in production code — their presence *is* the gate returning.
 const BANNED_DOMAIN_GATE: &[&str] = &["check_bit_literal_domain", "E0740", "e0740"];
+
+/// The tokens that spell the deleted pin channel (V2). `initializer_pins_to`
+/// was the checker method that retyped a `let` initializer literal to its
+/// annotation; `lit_int_ty` / `lit_float_ty` were the lowering readers that
+/// folded a pinned width into the literal's const instead of wrapping it in
+/// the one `coerce`. None has any legitimate use in production code — their
+/// presence *is* the pin channel returning.
+const BANNED_PIN_CHANNEL: &[&str] = &["initializer_pins_to", "lit_int_ty", "lit_float_ty"];
 
 /// Every production `.rs` file under `crates/*/src` (test trees excluded — a
 /// test fixture may still describe the gate's absence), returned as
@@ -49,23 +66,21 @@ fn all_production_sources() -> Vec<(PathBuf, String)> {
     out
 }
 
-#[test]
-fn v1_no_bit_domain_gate() {
+/// Every `path:line` in production source containing one of `banned`,
+/// annotated with `why`. The rule bans CODE, not prose: a comment may cite a
+/// deleted construct to explain its absence (this file does), so comment
+/// lines are skipped.
+fn banned_token_violations(banned: &[&str], why: &str) -> Vec<String> {
     let mut violations = Vec::new();
     for (path, src) in all_production_sources() {
         for (i, line) in src.lines().enumerate() {
-            // The rule bans CODE, not prose: a comment may cite the deleted
-            // gate to explain its absence (this file does). Skip comment lines.
             if line.trim_start().starts_with("//") {
                 continue;
             }
-            for needle in BANNED_DOMAIN_GATE {
+            for needle in banned {
                 if line.contains(needle) {
                     violations.push(format!(
-                        "{}:{}: `{needle}` in production code — the per-type `bit` \
-                         domain gate is deleted; `bit` truncates like every scalar \
-                         (plan_values_02.md §1.6), it gets no gate `ireduce` does not \
-                         already impose",
+                        "{}:{}: `{needle}` in production code — {why}",
                         path.display(),
                         i + 1
                     ));
@@ -73,10 +88,37 @@ fn v1_no_bit_domain_gate() {
             }
         }
     }
+    violations
+}
+
+#[test]
+fn v1_no_bit_domain_gate() {
+    let violations = banned_token_violations(
+        BANNED_DOMAIN_GATE,
+        "the per-type `bit` domain gate is deleted; `bit` truncates like every \
+         scalar (plan_values_02.md §1.6), it gets no gate `ireduce` does not \
+         already impose",
+    );
     assert!(
         violations.is_empty(),
         "architectural-rule V1 violated (the `bit` per-type domain gate \
          reappeared — plan_values_02.md §1.6):\n  - {}",
+        violations.join("\n  - ")
+    );
+}
+
+#[test]
+fn v2_no_pin_channel() {
+    let violations = banned_token_violations(
+        BANNED_PIN_CHANNEL,
+        "the pin channel is deleted; a literal self-types (plan_values_02.md \
+         §1.1) and a value reaches a written target only through the ONE \
+         `coerce` entry (§1.3), never a checker retype or a width-folded const",
+    );
+    assert!(
+        violations.is_empty(),
+        "architectural-rule V2 violated (the pin channel reappeared — \
+         plan_values_02.md §1.1/§1.3):\n  - {}",
         violations.join("\n  - ")
     );
 }

@@ -260,15 +260,15 @@ impl Lowering<'_> {
         span: Span,
     ) -> Result<(), LowerError> {
         match &pattern.kind {
-            // A bare `let x = e` and the annotated `let x: T = e` bind identically:
-            // the `: T` parses as a `TypeAssert` wrapping the identifier, is
-            // irrefutable, and the inner binder takes the initializer's value(s)
-            // EXACTLY as a bare binder does (B4b — the annotation is a checker-only
-            // pin; the pinned width already rides the recorded literal type, never
-            // threaded here). Mirrors the checker's `TypeAssert { binder }`
-            // handling; a binder-less `TypeAssert` (no identifier inner) binds
-            // nothing, so it falls to the rejected `Simple(None)` residue below
-            // like a wildcard.
+            // A bare `let x = e` and the annotated `let x: T = e` bind through
+            // the same binder path: the `: T` parses as a `TypeAssert` wrapping
+            // the identifier and is irrefutable; the annotation is the BINDER's
+            // type (`types.locals`), and `lower_let_binder` coerces the
+            // initializer's value into that slot (§1.3 — the one coercion; a
+            // bare `let` identity-folds). Mirrors the checker's
+            // `TypeAssert { binder }` handling; a binder-less `TypeAssert` (no
+            // identifier inner) binds nothing, so it falls to the rejected
+            // `Simple(None)` residue below like a wildcard.
             hir::PatternKind::Binder(local)
             | hir::PatternKind::TypeAssert {
                 binder: Some(local),
@@ -345,6 +345,17 @@ impl Lowering<'_> {
             return Ok(());
         }
         let value = self.lower_expr(value)?;
+        // The `let` slot is the second coercion surface (§1.3/§1.5): the ONE
+        // `coerce` entry carries the initializer's value into the binder's
+        // written type (`types.locals`), so `let x: u8 = 258` truly holds
+        // `258 & 0xFF` — no guard, no range error. Identity-folds when the
+        // types already agree (every unannotated `let`).
+        let from = self
+            .builder
+            .type_of(value)
+            .and_then(|t| self.leaf_repr_of_ty(t));
+        let to = self.types.locals.get(&local).cloned();
+        let value = self.coerce(value, from, to, span);
         if let Some(repr) = self.floor_repr(value) {
             self.local_words.insert(local, repr.word_count() as usize);
         }

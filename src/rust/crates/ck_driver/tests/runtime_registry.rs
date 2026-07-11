@@ -301,14 +301,15 @@ const RUNTIME_TESTED: &[&str] = &[
     // proven, exit 42.
     "bool_scalar",
     // `annotated_let_run::fn_main_defines_scalar_lets_by_annotation_end_to_end` —
-    // the B4b gate: a `let` type ANNOTATION is a DEFINITION (owner 2026-07-09 —
-    // annotation is a definition, `::<T>` a conversion). `let x: u8 = 1` pins the
-    // initializer literal to its scalar family exactly as the value turbofish
-    // would (`let x = 1::<u8>`), so it lowers as a genuine narrow const and
-    // crosses/compares at its real width. A pure checker-side pin (no new node,
-    // no per-type arm, no floor leaf; ISA stays 23), synthesis-only preserved.
-    // Every scalar family (`u8`/`i16`/`u32`/`Char`/`Bool`) defined by annotation,
-    // with an annotated `u32` crossing a `fn` boundary; exit 42, freestanding.
+    // the `let`-slot coercion gate (`plan_values_02.md` §1.2–§1.5): an
+    // annotation is the type of the SLOT, never of the initializer — the
+    // literal keeps its self-type and the binding coerces the value into the
+    // slot through the ONE value-level coercion (the same `ScalarConvert` the
+    // coercion turbofish rides; no pin, no per-type arm, no floor leaf).
+    // Every scalar family (`u8`/`i16`/`u32`/`Char`/`Bool`) defined by its slot,
+    // a slotted `u32` crossing a `fn` boundary, the §1.5 truncation
+    // (`let t: u8 = 258` holds 2), and a runtime `Int → u8` `ireduce`;
+    // exit 42, freestanding.
     "annotated_let",
     // `bit_scalar_run::fn_main_runs_bit_as_a_real_scalar_end_to_end` — the B5
     // gate: `bit` is a first-class scalar VALUE TYPE, a value ∈ {0, 1} — a

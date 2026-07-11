@@ -70,16 +70,29 @@ impl Lowering<'_> {
         {
             return self.lower_state_field_read(hid, offset);
         }
-        // A4: a value turbofish that pins a float local to a different repr
-        // (`i::<f32>`) lowers to a primitive-op `ScalarConvert` (`convert_lower`).
-        if let hir::Resolution::Local(local) = res
-            && let Some(tags) = self.scalar_conversion_tags(hid, local)
-        {
-            return Ok(self.lower_scalar_convert(hid, res, tags));
+        // The coercion turbofish on a local (`a::<u8>`): the reference node was
+        // checked at the target type while the local keeps its own — the `Ref`
+        // (the source-repr word) rides the ONE `coerce` entry (`convert_lower`),
+        // which folds a bare / same-repr reference to the 1:1 `Ref`.
+        let span = self.hir.expr(hid).span;
+        if let hir::Resolution::Local(local) = res {
+            let from = self.types.locals.get(&local).cloned();
+            let from_repr = from.as_ref().and_then(|t| self.leaf_repr_of_ty(t));
+            let to = self.types.types.get(&hid).cloned();
+            let inner = self.builder.alloc(ExprKind::Ref(res), span);
+            let out = self.coerce(inner, from_repr, to, span);
+            if out == inner {
+                // 1:1 reference (bare / pure type change): the node carries
+                // its checked type, like every other 1:1 lowering.
+                self.record_type(inner, hid);
+            } else if let Some(from) = from {
+                // Wrapped: the inner `Ref` is the source-repr word; the outer
+                // convert already carries the target type.
+                self.builder.record_type(inner, from);
+            }
+            return Ok(out);
         }
-        let id = self
-            .builder
-            .alloc(ExprKind::Ref(res), self.hir.expr(hid).span);
+        let id = self.builder.alloc(ExprKind::Ref(res), span);
         self.record_type(id, hid);
         Ok(id)
     }

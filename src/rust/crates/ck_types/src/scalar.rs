@@ -55,24 +55,19 @@ pub(crate) fn is_bool_ty(ty: &Ty, interner: &Interner) -> bool {
         (Some((id, _)), Some(bool_id)) if id == bool_id)
 }
 
-/// Whether `ty` is the declared `Char` leaf (the `'c'` literal-form tie).
-#[must_use]
-pub(crate) fn is_char_ty(ty: &Ty, interner: &Interner) -> bool {
-    matches!((leaf_of(ty, interner), interner.char_leaf()),
-        (Some((id, _)), Some(char_id)) if id == char_id)
-}
-
-/// Whether a bare **integer** literal may pin to `ty` — any non-float scalar
-/// leaf except the two literal-keyword leaves (`Bool` has `true`/`false`,
-/// `Char` has `'c'`; neither admits a digit). `bit` admits (`1::<bit>`) and
-/// truncates like every scalar (`5::<bit>` is `5 & 1`) — no domain gate
-/// (`plan_values_02.md` §1.6).
+/// Whether an **integer** literal may coerce to `ty` (the `21::<u8>` turbofish
+/// surface, `plan_values_02.md` §1b/§1.4) — any integer-repr scalar leaf,
+/// `Char` and `bit` included (`ireduce`/extend is total over the whole class;
+/// `5::<bit>` truncates, no domain gate — §1.6). Only `Bool` is out: a digit is
+/// not a truth value (`true`/`false` are its literals), the same
+/// truth-converts-to-nothing line [`is_intlike`] draws. Cross-class int↔float
+/// stays rejected — no `ireduce` exists between the families.
 #[must_use]
 pub(crate) fn accepts_int_literal(ty: &Ty, interner: &Interner) -> bool {
     let Some((_, repr)) = leaf_of(ty, interner) else {
         return false;
     };
-    !repr.float && !is_bool_ty(ty, interner) && !is_char_ty(ty, interner)
+    !repr.float && !is_bool_ty(ty, interner)
 }
 
 /// Whether `ty` is in the **integral value-conversion class** the value
@@ -190,12 +185,14 @@ pub(crate) mod tests {
         assert_eq!(int, ty("Int", &mut i));
         assert!(is_word_int_ty(&int, &i));
         assert!(!is_word_int_ty(&ty("u64", &mut i), &i));
-        // Int-literal admission: the int widths + bit + byte; never Bool/Char.
-        for name in ["i8", "u8", "u64", "bit", "byte", "Int", "Size"] {
+        // Int-literal coercion targets: the whole integer-repr class — the int
+        // widths + bit + byte + Char (§1b/§1.4); never Bool (a digit is not a
+        // truth value) and never the float family (cross-class has no ireduce).
+        for name in ["i8", "u8", "u64", "bit", "byte", "Char", "Int", "Size"] {
             let t = ty(name, &mut i);
             assert!(accepts_int_literal(&t, &i), "{name} admits an int lit");
         }
-        for name in ["Bool", "Char", "f32", "Float"] {
+        for name in ["Bool", "f32", "Float"] {
             let t = ty(name, &mut i);
             assert!(!accepts_int_literal(&t, &i), "{name} rejects");
         }

@@ -155,7 +155,7 @@ impl Lowering<'_> {
         let node = self.hir.expr(hid);
         let span = node.span;
         let kind = match &node.kind {
-            hir::ExprKind::Lit(lit) => self.lower_lit(hid, *lit, span)?,
+            hir::ExprKind::Lit(lit) => return self.lower_lit(hid, *lit, span),
             // Mixed-union forms desugar to frames (LC5, `payload_lower`).
             hir::ExprKind::Ref(res) => return self.lower_ref_expr(hid, *res),
             hir::ExprKind::Call { callee, args } => {
@@ -291,45 +291,69 @@ impl Lowering<'_> {
             .collect()
     }
 
-    /// Fold a literal into its primitive [`ExprKind::Const`] (LC2): an `Int`
-    /// parses from source, a `String` decodes its escapes, a `Float` parses to
-    /// its IEEE word pinned to the checked width (A3), a `Char` decodes to its
-    /// code point carried at its leaf's 32-bit unsigned repr (B3, §3c), a
-    /// `Bool` decodes to its `0`/`1` truth word at its leaf's 8-bit unsigned
-    /// repr (B4, §2) — the value is on the node, never re-read downstream.
-    /// Every scalar literal now lowers.
-    fn lower_lit(&self, hid: HirExprId, lit: hir::Lit, span: Span) -> Result<ExprKind, LowerError> {
-        match lit {
-            hir::Lit::Int => Ok(ExprKind::Const(ConstVal::Int {
-                bits: read_int(self.src, span)?,
-                ty: self.lit_int_ty(hid),
-            })),
-            hir::Lit::Str => Ok(ExprKind::Const(ConstVal::Str(
-                read_str(self.src, span)?.into_boxed_str(),
-            ))),
-            hir::Lit::Float => Ok(ExprKind::Const(ConstVal::Float {
-                bits: read_float(self.src, span)?,
-                ty: self.lit_float_ty(hid),
-            })),
-            // A `Char` is one code-point word at its checked leaf's repr (a
-            // 32-bit unsigned word) — the same generic scalar-word path as an
-            // `Int`, no char-special node (B3).
-            hir::Lit::Char => Ok(ExprKind::Const(ConstVal::Int {
-                bits: read_char(self.src, span)?,
-                ty: self
-                    .leaf_ty_of(hid)
-                    .unwrap_or(ck_hir::LeafRepr::unsigned_word(32)),
-            })),
-            // A `Bool` is one truth word (`0`/`1`) at its checked leaf's repr
-            // (an 8-bit unsigned word) — the same generic scalar-word path as
-            // an `Int`/`Char`, no bool-special node (B4).
-            hir::Lit::Bool => Ok(ExprKind::Const(ConstVal::Int {
-                bits: read_bool(self.src, span)?,
-                ty: self
-                    .leaf_ty_of(hid)
-                    .unwrap_or(ck_hir::LeafRepr::unsigned_word(8)),
-            })),
-        }
+    /// Fold a literal into its primitive [`ExprKind::Const`] (LC2) at its
+    /// **intrinsic** width — the literal self-types (`plan_values_02.md`
+    /// §1.1), so an `Int` is always the default int word and a `Float` the
+    /// default float word; a `Char` decodes to its code point at its leaf's
+    /// 32-bit unsigned repr, a `Bool` to its `0`/`1` truth word at its leaf's
+    /// 8-bit unsigned repr, a `String` decodes its escapes. When the checker
+    /// typed the node at a *different* leaf — the coercion turbofish
+    /// `21::<u8>` — the const rides the ONE [`Lowering::coerce`] entry
+    /// (`convert_lower`); Cranelift constant-folds the wrap, so the emitted
+    /// code is still a single `iconst` at the target width.
+    fn lower_lit(
+        &mut self,
+        hid: HirExprId,
+        lit: hir::Lit,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        let (kind, intrinsic) = match lit {
+            hir::Lit::Int => (
+                ExprKind::Const(ConstVal::Int {
+                    bits: read_int(self.src, span)?,
+                    ty: ck_hir::LeafRepr::word_int(),
+                }),
+                Some(ck_hir::LeafRepr::word_int()),
+            ),
+            hir::Lit::Float => (
+                ExprKind::Const(ConstVal::Float {
+                    bits: read_float(self.src, span)?,
+                    ty: ck_hir::LeafRepr::word_float(),
+                }),
+                Some(ck_hir::LeafRepr::word_float()),
+            ),
+            hir::Lit::Str => (
+                ExprKind::Const(ConstVal::Str(read_str(self.src, span)?.into_boxed_str())),
+                None,
+            ),
+            hir::Lit::Char => (
+                ExprKind::Const(ConstVal::Int {
+                    bits: read_char(self.src, span)?,
+                    ty: self
+                        .leaf_ty_of(hid)
+                        .unwrap_or(ck_hir::LeafRepr::unsigned_word(32)),
+                }),
+                None,
+            ),
+            hir::Lit::Bool => (
+                ExprKind::Const(ConstVal::Int {
+                    bits: read_bool(self.src, span)?,
+                    ty: self
+                        .leaf_ty_of(hid)
+                        .unwrap_or(ck_hir::LeafRepr::unsigned_word(8)),
+                }),
+                None,
+            ),
+        };
+        let id = self.builder.alloc(kind, span);
+        self.record_type(id, hid);
+        Ok(match intrinsic {
+            Some(from) => {
+                let to = self.types.types.get(&hid).cloned();
+                self.coerce(id, Some(from), to, span)
+            }
+            None => id,
+        })
     }
 
     /// Lower method-call sugar (E4): classify the method name into a

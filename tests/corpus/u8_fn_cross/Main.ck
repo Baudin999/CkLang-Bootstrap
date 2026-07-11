@@ -2,20 +2,18 @@
 // crosses a user-`fn` boundary as its REAL Cranelift width — both as a param and
 // as a return — byte-exact. A `u8`/`i8` is one genuine `I8` machine word, a `u16`
 // one `I16`; there is NO i64 flatten (a width that is a mere label on an i64 —
-// the cheat this slice rejects). The crossing rides TWO generic pieces: a
-// WIDTH-CARRYING integer const (a `u16` literal folds to an `I16` `iconst`,
-// mirroring the float const's pinned width) and the ONE generic scalar ABI
-// (`ScalarTy::clif` selects the param/return Cranelift type for int AND float
-// alike) — no floor leaf (the ISA row-set stays 23), no `match type_name`.
+// the cheat this slice rejects). The crossing rides TWO generic pieces: the ONE
+// value-level coercion (`plan_values_02.md` §1.3 — a literal keeps its intrinsic
+// `Int` const and the coercion turbofish wraps it in the single `ScalarConvert`,
+// which Cranelift constant-folds to a genuine `I16` `iconst`) and the ONE
+// generic scalar ABI (the leaf repr selects the param/return Cranelift type for
+// int AND float alike) — no floor leaf, no `match type_name`.
 //
-// How a narrow VALUE is sourced (the in-design B1 way, §3b): a `u16` value comes
-// from a LITERAL value-turbofish pin (`100::<u16>` checks as `u16` — the frozen
-// v0 literal-pin policy accepts `U16`), so it folds straight to a genuine `I16`
-// const. The frozen policy does NOT accept a `u8`/`i8` literal pin (that spelling
-// checks as `Unknown`), so a byte value is sourced the way the language actually
-// makes one: the value turbofish narrows an integer LOCAL — `a::<u8>` — via the
-// B1 `ireduce`, yielding a genuine `I8`. Both then cross the boundary as their
-// real width via the B2 ABI.
+// How a narrow VALUE is sourced (§1b — the coercion turbofish, either operand):
+// a `u16` from a LITERAL (`100::<u16>` — the node types `u16`, the const folds
+// to a genuine `I16`), and a byte from an integer LOCAL (`a::<u8>` — a genuine
+// `ireduce` to `I8`). Both then cross the boundary as their real width via the
+// one generic scalar ABI.
 //
 // The proof chain (a full-width `==` in a `match`, since exit-code arithmetic
 // truncates to 8 bits). Each check compares a crossed result against an

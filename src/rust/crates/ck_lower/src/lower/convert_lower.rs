@@ -1,25 +1,33 @@
-//! Scalar **repr-conversion** lowering (A4) — the value-turbofish `expr::<T>`
-//! surface (`plan_values.md` §3a/§10 A4). When the checker types a local
-//! reference as a float tag that differs from the local's declared tag
-//! (`i::<f32>` pinning an `f64` local to `f32`), the reference lowers to a
-//! primitive-op-tier [`ExprKind::ScalarConvert`] — codegen emits the single
-//! mechanical Cranelift op (`fdemote` / `fpromote` for the float class), **not**
-//! a floor leaf, so the ISA row-set is unchanged. A same-**repr** pin is an
-//! identity: the pass folds it away (the bare `Ref` lowers 1:1), so a
-//! `ScalarConvert` only ever carries tags whose machine reprs differ (f8/f16/f32
-//! share the lowered `f32` repr, A4b — an f8↔f16↔f32 pin is a pure type change;
-//! only f8/f16/f32↔f64 emit an op).
+//! The **one value-level coercion entry** (`plan_values_02.md` §1.3–§1.5, "the
+//! one architectural move"): [`Lowering::coerce`] carries an already-lowered
+//! value into a *written* target type by wrapping it in a primitive-op-tier
+//! [`ExprKind::ScalarConvert`] — codegen emits the single mechanical Cranelift
+//! op (`ireduce` / `sextend` / `uextend` for the integer class, `fdemote` /
+//! `fpromote` for the float class), **not** a floor leaf, so the ISA row-set is
+//! unchanged. A same-**repr** pair is an identity: the entry folds it away and
+//! returns the value untouched (f8/f16/f32 share the lowered `f32` repr — a
+//! pure type change; only real footprint changes emit an op).
 //!
-//! The conversion is **type-directed** — the source tag is the local's checked
-//! type, the target the reference's checked type; membership lives on the leaf
-//! repr (the settled `LeafReprs` snapshot), never a `match type_name`. B1
-//! rides the **same** `ScalarConvert` node for the
-//! integer tier: an int local pinned to a different int width (`a::<u8>`,
-//! `b::<Int>`) lowers to a `ScalarConvert` whose codegen is a single
-//! `sextend`/`uextend`/`ireduce` — zero new nodes. A cross float↔int pin has no
-//! producer and stays out of the node (kept unchanged by the checker).
+//! Exactly **two surfaces** call it — the two places a target type is written
+//! (§1a; the `fn` boundary is *not* a coercion site, in either direction):
+//!
+//! - the **coercion turbofish** `e::T` — a local reference (`a::<u8>`,
+//!   `lower_ref_expr`) or a numeric literal (`21::<u8>`, `lower_lit`), whose
+//!   node the checker typed at the target while the operand keeps its own
+//!   type/width;
+//! - the **`let` slot** `let x: T = e` (`lower_let_binder`) — the binder's
+//!   type from `types.locals`, so `let x: u8 = 258` truly holds `258 & 0xFF`
+//!   (§1.5 — a total op never guards, never range-errors).
+//!
+//! The coercion is **type-directed** — source and target are checked types;
+//! membership lives on the leaf repr (the settled `LeafReprs` snapshot), never
+//! a `match type_name`. A cross float↔int pair has no machine op and no
+//! checker producer, so it folds to identity here (the checker's class gate is
+//! upstream); the op-selection half is [`ck_codegen`]'s `apply_scalar_convert`,
+//! unchanged and already generic.
 
-use ck_hir::{self as hir, ExprId as HirExprId, LeafRepr, LocalId};
+use ck_hir::LeafRepr;
+use ck_span::Span;
 use ck_types::Ty;
 
 use crate::floor_ir::{ExprId, ExprKind};
@@ -27,70 +35,39 @@ use crate::floor_ir::{ExprId, ExprKind};
 use super::Lowering;
 
 impl Lowering<'_> {
-    /// The `(source, target)` scalar tags of a local reference that carries a
-    /// **real machine** repr conversion — the local's checked tag and the
-    /// reference node's checked tag, when both are floats and their **reprs**
-    /// differ. A same-**repr** pin (f8↔f16↔f32, all the lowered `f32` repr, or a
-    /// literal same-width pin) is a pure type change with no machine op, so it
-    /// folds to identity here (`None`) and the caller lowers the bare `Ref` 1:1
-    /// (A4b, `plan_values.md` §3a). `None` also covers a non-float local, an
-    /// unpinned reference, or an untyped node.
-    pub(super) fn scalar_conversion_tags(
-        &self,
-        hid: HirExprId,
-        local: LocalId,
-    ) -> Option<(LeafRepr, LeafRepr)> {
-        let from = self.leaf_repr_of_ty(self.types.locals.get(&local)?)?;
-        let to = self.leaf_repr_of_ty(self.types.types.get(&hid)?)?;
-        // A conversion stays within a class — float→float (A4) or int→int (B1);
-        // a cross float↔int pin has no producer, so it is not a `ScalarConvert`
-        // (the checker keeps such a pin's local type unchanged upstream).
-        if from.float != to.float {
-            return None;
-        }
-        // Repr footprint differs ⟺ a real machine op is needed
-        // (`fdemote`/`fpromote` for a float, `sextend`/`uextend`/`ireduce` for
-        // an int); a same-repr pin (incl. a same-width signedness-only change)
-        // is identity — folded away here so the bare `Ref` lowers 1:1.
-        (from.byte_width() != to.byte_width()).then_some((from, to))
-    }
-
-    /// Lower a repr-converting local reference (`i::<f32>`): wrap the plain
-    /// `Ref` — the source-repr word — in a [`ExprKind::ScalarConvert`] carrying
-    /// the source and target tags. The inner `Ref` is recorded with the
-    /// local's (source) type; the outer node inherits the reference's checked
-    /// (target) type.
-    pub(super) fn lower_scalar_convert(
+    /// Coerce an already-lowered `value` from the `from` repr into the written
+    /// target type `to` — the ONE entry every coercion surface rides. Returns
+    /// `value` unchanged (identity fold) when either side is not a scalar
+    /// leaf, the classes differ (no machine op exists — the checker gates
+    /// upstream), or the machine footprints agree (a pure type change);
+    /// otherwise wraps in a [`ExprKind::ScalarConvert`] recorded at the target
+    /// type.
+    pub(super) fn coerce(
         &mut self,
-        hid: HirExprId,
-        res: hir::Resolution,
-        tags: (LeafRepr, LeafRepr),
+        value: ExprId,
+        from: Option<LeafRepr>,
+        to: Option<Ty>,
+        span: Span,
     ) -> ExprId {
-        let (from, to) = tags;
-        let span = self.hir.expr(hid).span;
-        let inner = self.builder.alloc(ExprKind::Ref(res), span);
-        if let hir::Resolution::Local(local) = res
-            && let Some(ty) = self.types.locals.get(&local)
-        {
-            self.builder.record_type(inner, ty.clone());
+        let (Some(from), Some(to_ty)) = (from, to) else {
+            return value;
+        };
+        let Some(to) = self.leaf_repr_of_ty(&to_ty) else {
+            return value;
+        };
+        if from.float != to.float || from.byte_width() == to.byte_width() {
+            return value;
         }
-        let id = self.builder.alloc(
-            ExprKind::ScalarConvert {
-                from,
-                to,
-                value: inner,
-            },
-            span,
-        );
-        self.record_type(id, hid);
+        let id = self
+            .builder
+            .alloc(ExprKind::ScalarConvert { from, to, value }, span);
+        self.builder.record_type(id, to_ty);
         id
     }
-}
 
-impl Lowering<'_> {
     /// The [`LeafRepr`] a checked type names, or `None` for a non-leaf type —
     /// read off the settled snapshot by `TypeId`, never a `match type_name`.
-    fn leaf_repr_of_ty(&self, ty: &Ty) -> Option<LeafRepr> {
+    pub(super) fn leaf_repr_of_ty(&self, ty: &Ty) -> Option<LeafRepr> {
         match ty {
             Ty::Nominal { id, args } if args.is_empty() => self.builder.leaf_reprs().get(*id),
             _ => None,

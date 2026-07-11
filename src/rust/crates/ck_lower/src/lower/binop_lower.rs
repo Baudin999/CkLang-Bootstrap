@@ -295,30 +295,6 @@ impl Lowering<'_> {
     fn float_ty_of(&self, hid: HirExprId) -> Option<LeafRepr> {
         self.leaf_ty_of(hid).filter(|r| r.float)
     }
-
-    /// The float repr a literal / value node was pinned to by the checker
-    /// (`f64` default; `f32` via a value turbofish) — the repr the `Float`
-    /// [`crate::floor_ir::ConstVal`] carries. A non-float / untyped node
-    /// defaults to the `f64` word (defensive: `lower_lit` only calls this on a
-    /// `Float` literal, which the checker always pins to a float leaf).
-    pub(super) fn lit_float_ty(&self, hid: HirExprId) -> LeafRepr {
-        self.float_ty_of(hid).unwrap_or(LeafRepr::word_float())
-    }
-
-    /// The repr an **int literal** node was pinned to by the checker (the
-    /// default int word; a narrow width — `u8`/`i16`/… — via a value
-    /// turbofish, `21::<u8>`; or `bit`'s size-1 repr via `1::<bit>`) — the
-    /// width the `Int` [`crate::floor_ir::ConstVal`] carries so codegen emits
-    /// `iconst` at the genuine machine width (B2), never an i64 flatten. The
-    /// int twin of [`Self::lit_float_ty`]. The guard is "a non-float leaf" —
-    /// exactly the leaves an int literal pins to (the checker already gated
-    /// admission). A non-pinning / untyped node (or a variant-tag literal the
-    /// checker left as `Int`) defaults to the word-int repr.
-    pub(super) fn lit_int_ty(&self, hid: HirExprId) -> LeafRepr {
-        self.leaf_ty_of(hid)
-            .filter(|r| !r.float)
-            .unwrap_or(LeafRepr::word_int())
-    }
 }
 
 /// Map a HIR binary operator to its scalar primitive op, or `None` for an

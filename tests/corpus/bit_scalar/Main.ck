@@ -3,14 +3,15 @@
 // primitive that shares `Bool`'s one-word `I8` repr but is a different type,
 // distinguished statically (owner 2026-07-09: "a bool is a bit with different
 // arithmetic" — same repr, a different operation set). It rides the ONE generic
-// scalar tier as a `ScalarTy::Bit` tag over the 1-byte `I8` word, and crosses a
-// `fn` boundary byte-exact — no per-type arm, no new floor leaf, the ISA row-set
-// stays 23. B5 gives `bit` `==`/`!=` (an unsigned `icmp` over the word) and NO
-// arithmetic; bitwise `& | ^ ~ << >>` are the bitwise slice's (B6) concern.
+// scalar tier as the `bit` leaf's size-1 repr over the 1-byte `I8` word, and
+// crosses a `fn` boundary byte-exact — no per-type arm, no new floor leaf, the
+// ISA row-set unchanged. `bit` has `==`/`!=` (an unsigned `icmp` over the word)
+// and NO arithmetic; bitwise `& | ^ ~ << >>` are the bitwise slice's concern.
 //
-// The literal has TWO surfaces, both proven here:
-//   - DEFINITION (annotation): `let one: bit = 1` — the B4b annotation pin.
-//   - COERCION (turbofish):    `let one2 = 1::<bit>` — the value turbofish.
+// A `bit` value is reached through BOTH coercion surfaces (plan_values_02.md
+// §1a — the two places a target type is written), both proven here:
+//   - the `let` SLOT:            `let one: bit = 1` — the binding coerces.
+//   - the coercion turbofish:    `let one2 = 1::<bit>` — coerces inline.
 //
 // The proof chain (a full-width `==`/`!=` in a `match`, each check against an
 // independently-sourced value, so mutating one operand flips a DISTINCT non-42

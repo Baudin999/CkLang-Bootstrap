@@ -10,9 +10,10 @@
 //!   union (`Maybe::Some<Int> or Maybe::None`). Load-bearing when the
 //!   receiving slot is itself generic-open; the bare reference would
 //!   otherwise trigger E0706 downstream.
-//! - **Numeric literal** — `8::<i32>` pins a literal's primitive width.
-//!   A bare numeric literal still synthesizes its unlimited default
-//!   (`Int` for an integer, `F64` for a float).
+//! - **Numeric literal** — `8::<i32>` is the coercion surface on a literal:
+//!   the node's result type is the target (the coerced value), the const
+//!   still lowers at its intrinsic width. A bare numeric literal
+//!   synthesizes its self-type (`Int` for an integer, `F64` for a float).
 //!
 //! Each site reads its `::<T,…>` off the body CST (`find_*_turbofish`),
 //! lifts every type argument through [`crate::lift::lift_required_type_ref`]
@@ -261,14 +262,16 @@ pub(crate) fn synth_local_ref(
 
 /// Synthesize a numeric literal honoring any turbofish.
 ///
-/// With no turbofish, the default is `Lit::Int → Int` (the unlimited
-/// integer) or `Lit::Float → F64`. With a turbofish, lift the single
-/// type-arg and check it against the literal kind: an integer turbofish
-/// must name an integer primitive (the whole width family — `Int` and the
-/// signed/unsigned fixed widths, B2b [`crate::scalar::accepts_int_literal`]); a
-/// float turbofish a float primitive (`F64`). A kind mismatch lifts to
-/// `Unknown` so the absorbing-`Unknown` rule suppresses cascades — a
-/// dedicated literal-pin diagnostic lands with a later code.
+/// With no turbofish, the literal self-types (`plan_values_02.md` §1.1):
+/// `Lit::Int → Int`, `Lit::Float → F64`. With a turbofish, the node is the
+/// **coercion surface** `e::T` (§1b): its result type is the named target —
+/// that is the coerced value's type, not a retype of the literal, whose const
+/// still lowers at its intrinsic width and rides lowering's one `coerce`
+/// (Cranelift constant-folds the wrap, so `21::<u8>` is one `iconst.i8`).
+/// The target must be same-class ([`numeric_pin_matches`]): an int literal
+/// coerces to the integer-repr scalars (`Char`/`bit` included), a float
+/// literal to the float family; cross-class int↔float has no machine op and
+/// lifts to `Unknown` so the absorbing-`Unknown` rule suppresses cascades.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn synth_numeric_literal(
     lit: Lit,
@@ -320,8 +323,9 @@ fn numeric_default(lit: Lit, interner: &Interner) -> Ty {
     }
 }
 
-/// Whether `pinned` is an acceptable target leaf for a literal of kind
-/// `lit`. The pin policy lives **on the leaf repr**
+/// Whether `pinned` is a coercible target leaf for a literal of kind `lit` —
+/// a **same-class** coercion (§1.4: total machine op or type error; int↔float
+/// has no `ireduce`). Membership lives **on the leaf repr**
 /// ([`crate::scalar::accepts_int_literal`] / the float family), so a new
 /// scalar width is a `Floor.ck` declaration, never a Rust edit.
 fn numeric_pin_matches(lit: Lit, pinned: &Ty, interner: &Interner) -> bool {
