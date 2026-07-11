@@ -166,16 +166,24 @@ sub-agent starts cold and cannot see this conversation.** Give it:
 - **the right model for the job (owner mandate, 2026-07-11).** The orchestrator
   itself — the validation, the right-path checks, the land/reject verdicts —
   always runs on the smartest available model (**Fable**). Sub-agents are tiered
-  by the slice's judgment density: **compiler surgery, design-sensitive work, or
-  anything that decides "are we doing the right thing"** (a `Ty` variant collapse,
-  a coherence-key widening, a parser-engine rework, any slice whose runbook says
-  "stop and surface") gets **Fable** (the default — sub-agents inherit the
-  orchestrator's model when no override is given). **Mechanical, well-specified
-  work** (bulk caller rewiring, corpus syncs, golden re-blessing, doc scrubs)
-  may be dispatched on a cheaper model (`model: "sonnet"`), but only when the
-  brief is complete enough that no design judgment remains. When unsure, use
-  Fable — a wasted cheap run costs more than the savings. Never downgrade the
-  model of a slice that owns a KILL-list decision;
+  by the slice's judgment density, top to bottom:
+  - **Fable** (the default — sub-agents inherit the orchestrator's model when no
+    override is given): compiler surgery, design-sensitive work, anything that
+    decides "are we doing the right thing" — a `Ty` variant collapse, a
+    coherence-key widening, a parser-engine rework, any slice whose runbook says
+    "stop and surface," and any slice that owns a KILL-list decision.
+  - **Opus** (`model: "opus"`): substantial, demanding implementation whose
+    design is already settled and whose brief closes every open question — a
+    specified generic law, an arch-test harness with a fixed contract, a large
+    refactor that follows a written runbook step-by-step. Opus executes hard
+    work well; it just shouldn't be the one *deciding* what the right work is.
+  - **Sonnet** (`model: "sonnet"`): mechanical, fully-specified work — bulk
+    caller rewiring, corpus syncs, golden re-blessing, multi-file renames.
+  - **Haiku** (`model: "haiku"`): trivial sweeps — comment/doc scrubs, grep
+    inventories, format-only passes.
+  When unsure between tiers, take the higher one — a wasted cheap run costs
+  more than the savings. Never downgrade the model of a slice that owns a
+  KILL-list decision;
 - **write access, run foreground** (or in a **worktree**, `isolation: "worktree"`,
   for an isolated copy); **never background** for a writing slice (background agents
   auto-deny Write/Edit);
