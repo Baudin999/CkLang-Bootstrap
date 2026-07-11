@@ -63,12 +63,80 @@ impl Parser {
         if self.at(SyntaxKind::LAngle) {
             self.parse_generic_params();
         }
-        // A `newtype` has no body — the representation is opaque. It may
-        // mix in traits (`composes Collection<T, size>, Eq`), never other
-        // newtypes (Q4 composition rule). The header ends after the
-        // optional composes clause.
+        // A `newtype` may mix in traits (`composes Collection<T, size>, Eq`),
+        // never other newtypes (Q4 composition rule).
         if self.at(SyntaxKind::Composes) {
             self.parse_composes_clause();
+        }
+        // Three opaque-leaf tails (slice 1/2, `Floor.ck`):
+        //   • `{ size: 8, signed: true, float: false }` — a scalar leaf's
+        //     machine-attribute block (metadata, NOT a field record);
+        //   • `= usize` — an alias leaf (`newtype Handle = usize`): a distinct
+        //     identity over the same machine word;
+        //   • (bare) — the classic opaque `newtype` with no attributes.
+        if self.at(SyntaxKind::LBrace) {
+            self.parse_leaf_attrs();
+        } else if self.at(SyntaxKind::Eq) {
+            self.bump(); // consume `=`
+            self.parse_type_expr();
+        }
+        self.builder.finish_node();
+    }
+
+    /// Parse a scalar leaf's `{ size: 8, signed: true, float: false }`
+    /// machine-attribute block. Caller asserts the cursor is at `{`. Each entry
+    /// is `Ident : (IntLit | TrueKw | FalseKw)` — a name paired with a literal
+    /// token the leaf-repr accessors read directly. This is NOT a field record
+    /// (no `.value` projection is minted); a leaf is opaque.
+    fn parse_leaf_attrs(&mut self) {
+        self.builder.start_node(SyntaxKind::LeafAttrs);
+        self.bump(); // consume `{`
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::RBrace) {
+                self.bump();
+                break;
+            }
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0126", "expected `}` to close leaf-attribute block");
+                break;
+            }
+            if self.at(SyntaxKind::Ident) {
+                self.parse_leaf_attr();
+                continue;
+            }
+            // Stray token — mirror the record-body recovery: one diagnostic,
+            // wrap the offending token in an Error node, keep scanning.
+            self.emit_error_at_cursor("E0127", "expected attribute name (identifier) or `}`");
+            self.builder.start_node(SyntaxKind::Error);
+            self.bump();
+            self.builder.finish_node();
+        }
+        self.builder.finish_node();
+    }
+
+    fn parse_leaf_attr(&mut self) {
+        self.builder.start_node(SyntaxKind::LeafAttr);
+        self.bump(); // consume the attribute-name Ident (validated by caller)
+        self.expect(
+            SyntaxKind::Colon,
+            "E0128",
+            "expected `:` after attribute name",
+        );
+        self.eat_trivia();
+        if matches!(
+            self.current(),
+            SyntaxKind::IntLit | SyntaxKind::TrueKw | SyntaxKind::FalseKw
+        ) {
+            self.bump(); // consume the literal value token
+        } else {
+            self.emit_error_at_cursor(
+                "E0129",
+                "expected an integer or boolean literal as an attribute value",
+            );
+        }
+        if self.at(SyntaxKind::Comma) {
+            self.bump();
         }
         self.builder.finish_node();
     }

@@ -410,7 +410,15 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// parse / resolve / typecheck logic itself landed in new under-cap files
 /// (`ck_types/src/{actor_spawn,spawn_sig}.rs`, `ck_parser`'s `parse_spawn_tail`
 /// / `parse_path_or_spawn`). Tighten when either cap-tied file drops.
-const MAX_FILE_LOC: usize = 811;
+/// Floor.ck scalar-leaf grammar (slice 1/2, 2026-07-11): widened 811 → 815.
+/// The cap-tied `ck_lex/src/syntax_kind.rs` gained the two `LeafAttrs` /
+/// `LeafAttr` CST node kinds for the scalar-leaf machine-attribute block
+/// (`newtype i8 { size: 8, signed: true, float: false }`) — the same
+/// unavoidable central-enum growth the `SpawnExpr` widening above took, the
+/// variants cannot live elsewhere. The parse / accessor logic itself landed in
+/// existing under-cap files (`ck_parser`'s `parse_leaf_attrs`, `ck_syntax`'s
+/// `type_decls.rs` / `fn_intrinsic.rs`). Tighten when the file drops.
+const MAX_FILE_LOC: usize = 815;
 
 /// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
 /// here uses the global cap. Entries must be at or below the global cap (the

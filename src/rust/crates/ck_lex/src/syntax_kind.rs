@@ -192,7 +192,13 @@ pub enum SyntaxKind {
     /// `newtype Name <Generics>? <Composes>?` — an opaque-bodied primitive
     /// with type-level params: no body (unlike [`RecordDecl`]); an optional
     /// [`ComposesClause`] mixes in traits only. Q4 lock, [types.md](../../../../docs/types.md).
+    /// Scalar-leaf forms (slice 2) add a [`LeafAttrs`] block or `= TypeExpr` alias.
     NewtypeDecl,
+    /// `{ size: 8, signed: true, float: false }` machine-attribute block on a
+    /// scalar leaf `newtype` (slice 2): opaque metadata, NOT a field record.
+    LeafAttrs,
+    /// One `Ident : (IntLit | TrueKw | FalseKw)` entry in a [`LeafAttrs`] block.
+    LeafAttr,
     /// `where TypeExpr is TypeExpr (, …)*` — a generic constraint clause on a
     /// [`FnDecl`]; predicates kept flat. Q6 lock, [traits.md](../../../../docs/traits.md).
     WhereClause,

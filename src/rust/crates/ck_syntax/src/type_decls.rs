@@ -170,6 +170,128 @@ impl<'a> NewtypeDecl<'a> {
     pub fn generic_params(self) -> Vec<TypeParam<'a>> {
         generic_params(self.node())
     }
+
+    /// Whether this newtype is a **scalar leaf** — one carrying a
+    /// `{ size, signed, float }` machine-attribute block (`Floor.ck`). A leaf is
+    /// the irreducible machine type every other type is built from; its repr is
+    /// read from the block, not from a lower type.
+    #[must_use]
+    pub fn is_leaf(self) -> bool {
+        self.leaf_attrs_node().is_some()
+    }
+
+    /// The `LeafAttrs` block node, if this newtype is a scalar leaf.
+    fn leaf_attrs_node(self) -> Option<&'a SyntaxNode> {
+        self.0.children.iter().find_map(|child| match child {
+            SyntaxChild::Node(n) if n.kind == SyntaxKind::LeafAttrs => Some(n.as_ref()),
+            _ => None,
+        })
+    }
+
+    /// The integer value of the `size:` leaf attribute (the logical bit width),
+    /// if present. Read as a decimal literal off the source `src`.
+    #[must_use]
+    pub fn leaf_size(self, src: &str) -> Option<u64> {
+        self.leaf_int_attr("size", src)
+    }
+
+    /// The boolean value of the `signed:` leaf attribute, if present.
+    #[must_use]
+    pub fn leaf_signed(self, src: &str) -> Option<bool> {
+        self.leaf_bool_attr("signed", src)
+    }
+
+    /// The boolean value of the `float:` leaf attribute, if present.
+    #[must_use]
+    pub fn leaf_float(self, src: &str) -> Option<bool> {
+        self.leaf_bool_attr("float", src)
+    }
+
+    /// The set of attribute names present in the leaf block, in source order —
+    /// used by the closed-leaf-set arch-test to assert every leaf carries the
+    /// complete `{ size, signed, float }` record.
+    #[must_use]
+    pub fn leaf_attr_names(self, src: &str) -> Vec<String> {
+        let Some(block) = self.leaf_attrs_node() else {
+            return Vec::new();
+        };
+        block
+            .children
+            .iter()
+            .filter_map(|child| match child {
+                SyntaxChild::Node(n) if n.kind == SyntaxKind::LeafAttr => {
+                    leaf_attr_name(n.as_ref(), src)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn leaf_int_attr(self, key: &str, src: &str) -> Option<u64> {
+        let value = self.leaf_attr_value(key, src)?;
+        value.parse().ok()
+    }
+
+    fn leaf_bool_attr(self, key: &str, src: &str) -> Option<bool> {
+        match self.leaf_attr_value(key, src)? {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => None,
+        }
+    }
+
+    /// The raw source text of the value token of the `key` leaf attribute.
+    fn leaf_attr_value(self, key: &str, src: &'a str) -> Option<&'a str> {
+        let block = self.leaf_attrs_node()?;
+        block.children.iter().find_map(|child| match child {
+            SyntaxChild::Node(n) if n.kind == SyntaxKind::LeafAttr => {
+                (leaf_attr_name(n.as_ref(), src).as_deref() == Some(key))
+                    .then(|| leaf_attr_value_token(n.as_ref(), src))
+                    .flatten()
+            }
+            _ => None,
+        })
+    }
+
+    /// The alias target of a `newtype Name = TypeExpr` leaf (`usize` in
+    /// `newtype Handle = usize`), if this newtype has one. `None` for a scalar
+    /// leaf (attr block), a `composes`-only newtype, or a bare opaque newtype.
+    #[must_use]
+    pub fn alias_target(self) -> Option<TypeRef<'a>> {
+        self.0.children.iter().find_map(|child| match child {
+            SyntaxChild::Node(n)
+                if matches!(n.kind, SyntaxKind::TypeExpr | SyntaxKind::UnionType) =>
+            {
+                TypeRef::from_node(n.as_ref())
+            }
+            _ => None,
+        })
+    }
+}
+
+/// The name (first `Ident`) of a `LeafAttr` entry, as owned source text.
+fn leaf_attr_name(attr: &SyntaxNode, src: &str) -> Option<String> {
+    attr.children.iter().find_map(|child| match child {
+        SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+            Some(src[t.span.start.to_usize()..t.span.end.to_usize()].to_string())
+        }
+        _ => None,
+    })
+}
+
+/// The value token text (`IntLit` / `TrueKw` / `FalseKw`) of a `LeafAttr`.
+fn leaf_attr_value_token<'a>(attr: &SyntaxNode, src: &'a str) -> Option<&'a str> {
+    attr.children.iter().find_map(|child| match child {
+        SyntaxChild::Token(t)
+            if matches!(
+                t.kind,
+                SyntaxKind::IntLit | SyntaxKind::TrueKw | SyntaxKind::FalseKw
+            ) =>
+        {
+            Some(&src[t.span.start.to_usize()..t.span.end.to_usize()])
+        }
+        _ => None,
+    })
 }
 
 impl<'a> RecordDecl<'a> {

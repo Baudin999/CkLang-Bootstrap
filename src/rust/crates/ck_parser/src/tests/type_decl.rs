@@ -9,6 +9,59 @@
 use super::*;
 use ck_lex::SyntaxKind;
 
+// -- scalar-leaf `newtype` (slice 1/2, `Floor.ck`) --------------------
+
+#[test]
+fn newtype_leaf_attr_block_parses() {
+    let out = parse_str("mod M\nnewtype i8 { size: 8, signed: true, float: false }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let nt = find_first(&out.tree, SyntaxKind::NewtypeDecl).expect("NewtypeDecl");
+    let attrs = find_first(nt, SyntaxKind::LeafAttrs).expect("LeafAttrs");
+    let n_attr = attrs
+        .children
+        .iter()
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::LeafAttr))
+        .count();
+    assert_eq!(n_attr, 3);
+}
+
+#[test]
+fn newtype_alias_form_parses() {
+    // `newtype Handle = usize` — an alias leaf (distinct identity, same word).
+    let out = parse_str("mod M\nnewtype Handle = usize\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let nt = find_first(&out.tree, SyntaxKind::NewtypeDecl).expect("NewtypeDecl");
+    assert!(find_first(nt, SyntaxKind::TypeExpr).is_some());
+}
+
+#[test]
+fn where_clause_enumerated_or_list_parses() {
+    // `where T is i8 or i16 or u8` — the enumerated bound folds into a union.
+    let out = parse_str(
+        "mod M\nfn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or u8 = intrinsic.iadd(a, b)\n",
+    );
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let wc = find_first(&out.tree, SyntaxKind::WhereClause).expect("WhereClause");
+    assert!(find_first(wc, SyntaxKind::UnionType).is_some());
+}
+
+#[test]
+fn where_clause_and_separated_predicates_parse() {
+    // `where From is … and To is …` — `and` separates predicates.
+    let out = parse_str(
+        "mod M\nfn conv<From, To>(x: From) -> To where From is i8 or i16 and To is u8 or u16 = intrinsic.ireduce(x)\n",
+    );
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+}
+
+#[test]
+fn intrinsic_opcode_body_parses() {
+    let out = parse_str("mod M\nfn iadd(a: i64, b: i64) -> i64 = intrinsic.iadd(a, b)\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let body = find_first(&out.tree, SyntaxKind::IntrinsicBody).expect("IntrinsicBody");
+    assert!(find_first(body, SyntaxKind::ArgList).is_some());
+}
+
 // -- `type` aliases ---------------------------------------------------
 
 #[test]

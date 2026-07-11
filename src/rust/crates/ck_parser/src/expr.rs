@@ -541,7 +541,7 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    fn parse_arg_list(&mut self) {
+    pub(super) fn parse_arg_list(&mut self) {
         self.builder.start_node(SyntaxKind::ArgList);
         self.bump(); // consume `(`
         loop {

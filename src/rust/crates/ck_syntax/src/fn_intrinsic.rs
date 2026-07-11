@@ -8,7 +8,7 @@
 //! under the architectural per-file line cap (R3); the projection is the same
 //! `node_of_kind` mechanism the rest of the body accessors use.
 
-use crate::{SyntaxChild, SyntaxKind};
+use crate::{SyntaxChild, SyntaxKind, SyntaxNode};
 use ck_span::Span;
 
 impl crate::ast::FnDecl<'_> {
@@ -31,6 +31,35 @@ impl crate::ast::FnDecl<'_> {
         let body = crate::bodies::node_of_kind(self.node(), SyntaxKind::IntrinsicBody)?;
         body.children.iter().find_map(|child| match child {
             SyntaxChild::Token(t) if t.kind == SyntaxKind::Intrinsic => Some(t.span),
+            _ => None,
+        })
+    }
+
+    /// The span of the **opcode identifier** in a `= intrinsic.<opcode>(args)`
+    /// body — the machine instruction the floor fn emits verbatim (slice 1). The
+    /// opcode is the `Ident` token following the `intrinsic` keyword (and its
+    /// `.`); the driver reads its text off the source to key the format-driven
+    /// emitter and the syscall table. `None` for a bare `= intrinsic` body or any
+    /// other shape.
+    #[must_use]
+    pub fn intrinsic_opcode_span(&self) -> Option<Span> {
+        let body = crate::bodies::node_of_kind(self.node(), SyntaxKind::IntrinsicBody)?;
+        body.children.iter().find_map(|child| match child {
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => Some(t.span),
+            _ => None,
+        })
+    }
+
+    /// The `ArgList` node of a `= intrinsic.<opcode>(args)` body — the opcode's
+    /// argument expressions (`intrinsic.iadd(base.offset, off)`). `None` for a
+    /// bare `= intrinsic` body. The 1:1 leaves pass their params straight through,
+    /// so codegen normally emits over the *call* arguments; this accessor exposes
+    /// the body arguments for the few leaves that reshape them (`handle_at`).
+    #[must_use]
+    pub fn intrinsic_arg_list(&self) -> Option<&SyntaxNode> {
+        let body = crate::bodies::node_of_kind(self.node(), SyntaxKind::IntrinsicBody)?;
+        body.children.iter().find_map(|child| match child {
+            SyntaxChild::Node(n) if n.kind == SyntaxKind::ArgList => Some(n.as_ref()),
             _ => None,
         })
     }

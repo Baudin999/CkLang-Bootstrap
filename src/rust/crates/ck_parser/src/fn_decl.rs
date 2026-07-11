@@ -119,6 +119,28 @@ impl Parser {
             "E0119",
             "expected `intrinsic` after `=` to mark a floor-intrinsic body",
         );
+        // Slice 1 (intrinsics): the opcode is named in source —
+        // `= intrinsic.<opcode>(args)`. A `.`-member on the `intrinsic` keyword
+        // captures the machine opcode identifier (emitted verbatim by codegen,
+        // never a name→opcode table), then a parenthesized argument list. The
+        // `= intrinsic` bare form (no `.opcode`) is still accepted for recovery,
+        // but every live floor body in `Floor.ck` carries the opcode.
+        if self.at(SyntaxKind::Dot) {
+            self.bump(); // consume `.`
+            self.expect(
+                SyntaxKind::Ident,
+                "E0124",
+                "expected an opcode identifier after `intrinsic.`",
+            );
+            if self.at(SyntaxKind::LParen) {
+                self.parse_arg_list();
+            } else {
+                self.emit_error_at_cursor(
+                    "E0125",
+                    "expected `(` to open the intrinsic opcode argument list",
+                );
+            }
+        }
         self.builder.finish_node();
     }
 
@@ -182,9 +204,18 @@ impl Parser {
             } else {
                 self.emit_error_at_cursor("E0118", "expected `is` in where clause");
             }
-            self.parse_type_expr_single(); // the bound (`Sized<_, _>`)
+            // The bound is an ENUMERATED list of legal types (slice 1 /
+            // `Floor.ck`): `T is i8 or i16 or … or u64`. `parse_type_expr` folds
+            // the `or`-list into a `UnionType`, exactly the shape a type-position
+            // union takes, so the bound reads back as one `TypeRef`. A single
+            // bound (`T is Show`) stays a bare `TypeExpr`.
+            self.parse_type_expr(); // the bound (`i8 or … or u64`, `Sized<_, _>`)
             self.eat_trivia();
-            if self.at(SyntaxKind::Comma) {
+            // Predicates are separated by `,` OR `and` — `where From is … and To
+            // is …` (multi-param leaf coercions, `Floor.ck:139`). `and` is
+            // constraint-only (never a type-position operator), so it can only
+            // introduce the next predicate here.
+            if self.at(SyntaxKind::Comma) || self.at(SyntaxKind::And) {
                 self.bump();
                 continue;
             }
