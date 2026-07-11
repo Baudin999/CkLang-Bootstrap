@@ -1,0 +1,31 @@
+# page: /src/ParamRecord.ck
+
+mod ParamRecord
+
+record Car<passengers: u8> { }
+
+fn f(c: Car<4>) -> Car<4> {
+  c
+}
+
+fn g(c: Car<4>) -> Car<5> {
+  c
+}
+
+# trap
+
+E0722: 9, 26
+
+# expected: diagnostics
+
+error[E0722]: returning `Car<4>` is outside the declared surface `Car<5>`
+  note: declared return here
+  --> /src/ParamRecord.ck:9:26
+   |
+ 7 | }
+ 8 |
+ 9 | fn g(c: Car<4>) -> Car<5> {
+   |                    ^^^^^^ note
+   |                          ^^ E0722 (spans 3 lines)
+10 |   c
+11 | }

@@ -1,0 +1,30 @@
+# page: /src/ParamNonLit.ck
+
+mod ParamNonLit
+
+type Size = u16
+
+newtype Name<size: Size>
+
+fn f(n: Size, s: Name<n>) -> Name<n> {
+  s
+}
+
+# trap
+
+E0742: 7, 23
+E0742: 7, 35
+
+# expected: diagnostics
+
+error[E0742]: the value parameter `size` of `Name` takes a literal argument; `n` is not a literal
+error[E0742]: the value parameter `size` of `Name` takes a literal argument; `n` is not a literal
+ --> /src/ParamNonLit.ck:7:23
+  |
+5 | newtype Name<size: Size>
+6 |
+7 | fn f(n: Size, s: Name<n>) -> Name<n> {
+  |                       ^ E0742
+  |                                   ^ E0742
+8 |   s
+9 | }

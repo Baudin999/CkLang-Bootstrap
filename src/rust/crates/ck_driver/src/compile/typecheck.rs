@@ -53,8 +53,8 @@ use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
     ParsedModule, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
     build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules, check_fn_body,
-    check_receive_body, check_receive_slot_uniqueness, check_slot_body, lift_signatures,
-    receive_message_ty,
+    check_receive_body, check_receive_slot_uniqueness, check_slot_body, check_value_param_args,
+    lift_signatures, receive_message_ty,
 };
 
 use super::{CompileError, Tables};
@@ -214,6 +214,11 @@ fn check_app_fn_bodies(
         };
         let resolved =
             resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
+        // The value-parameter argument-form check (E0742,
+        // `plan_parameters.md` §4): value slots take literal arguments only
+        // until the const-eval fork lands. Same whole-tree walk the fixture
+        // harness runs via `type_check_module`.
+        check_value_param_args(&f.tree, &f.src, scope, interner, diags);
         for node in child_nodes(&f.tree) {
             if let Some(DeclHead::Actor(actor)) = DeclHead::from_node(node) {
                 // MA3c-1: one `receive` slot per message type (E0737) — the

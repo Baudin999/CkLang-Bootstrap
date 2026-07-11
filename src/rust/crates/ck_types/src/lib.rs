@@ -72,6 +72,8 @@ mod match_list;
 mod method_call;
 mod narrow;
 mod panic_raise;
+mod param_args;
+pub use param_args::check_value_param_args;
 mod payload;
 mod predicate;
 mod predicate_check;

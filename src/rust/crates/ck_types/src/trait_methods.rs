@@ -570,6 +570,41 @@ mod tests {
     }
 
     #[test]
+    fn trait_value_parameter_is_not_a_type_binder() {
+        // `trait Sized<T, size: Size>` (plan_parameters.md §6): the named
+        // lowercase VALUE parameter is data on the declaration, never a type
+        // binder — `trait_type_params` yields `[T]` only, with `T` primary.
+        // (The value parameter's trait SEMANTICS — `Sized::size_of` as the
+        // value-field role — are the traits slice's.)
+        use ck_lex::lex;
+        use ck_parser::parse;
+        use ck_syntax::{DeclHead, child_nodes};
+
+        let src = "mod M\ntrait Sized<T, size: Size> {\n  fn size_of(c: T) -> Size\n}\n";
+        let out = parse(FileId(0), lex(FileId(0), src));
+        assert!(
+            out.diagnostics.is_empty(),
+            "parse diags: {:?}",
+            out.diagnostics
+        );
+        let mut interner = Interner::new();
+        let decl = child_nodes(&out.tree)
+            .find_map(|n| match DeclHead::from_node(n) {
+                Some(DeclHead::Trait(t)) => Some(t),
+                _ => None,
+            })
+            .expect("a trait decl in the fixture");
+        let mut next_var = 0u32;
+        let binders = trait_type_params(decl, src, &mut interner, &mut next_var);
+        assert_eq!(
+            binders.len(),
+            1,
+            "only `T` binds; `size: Size` is a value parameter"
+        );
+        assert_eq!(interner.resolve(binders[0].name), "T");
+    }
+
+    #[test]
     fn misplaced_primary_receiver_parameter_is_e0730() {
         // `fn wrong(t: T, s: String)`: a bare-`T` parameter exists but is not in
         // final position (the final is `String`), so the receiver `T` is

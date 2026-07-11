@@ -157,9 +157,9 @@ fn lift_type_expr(
     // transparent by the resolve-side law), so a scalar is always in scope
     // without a module import. Consulted before the scope lookup, exactly
     // where the old compiler-atom primitives were.
-    if let Some(ty) = well_known_or_builtin(head, interner) {
-        // A scalar leaf / built-in does not accept generic arguments (all are
-        // kind `*`). Treat any args as unsupported.
+    if let Some(ty) = well_known_scalar_ty(head, interner) {
+        // A scalar leaf does not accept generic arguments (all are kind `*`).
+        // Treat any args as unsupported.
         return if generic_args.is_some() {
             Ty::Unknown
         } else {
@@ -167,13 +167,33 @@ fn lift_type_expr(
         };
     }
 
-    lift_scope_head(head, generic_args, src, scope, interner, generics)
+    // A DECLARED type or actor in module scope wins over the residual
+    // `Ty`-level built-ins below: a module that declares
+    // `newtype String<size: Size>` names *that* type, by the one generic
+    // declaration-beats-fallback law — never a per-name carve-out. (The
+    // values slice deletes the built-in fallback entirely once the root
+    // stdlib declares `String<size>`; see `plan_values_02.md` §4a.)
+    if let Some(ty) = lift_scope_head(head, generic_args, src, scope, interner, generics) {
+        return ty;
+    }
+
+    // The four remaining `Ty`-level built-ins, as fallbacks only. None
+    // accepts generic arguments.
+    match builtin_ty(head) {
+        Some(_) if generic_args.is_some() => Ty::Unknown,
+        Some(ty) => ty,
+        None => Ty::Unknown,
+    }
 }
 
 /// Lift a type-position head that names a module-scope item: a declared
 /// **actor** lifts to the manifest actor-reference type, a declared type to
 /// its nominal (with a `data` head expanding to its variant union). Split out
 /// of [`lift_type_expr`] so that dispatcher stays under the R4 function cap.
+///
+/// Returns `None` when the head names no type-like item in scope — nothing
+/// declared, or a non-type entry (a `fn` / `const` sharing the flat
+/// namespace) — so the caller can fall through to the residual built-ins.
 fn lift_scope_head(
     head: &str,
     generic_args: Option<&SyntaxNode>,
@@ -181,25 +201,23 @@ fn lift_scope_head(
     scope: &ModuleScope,
     interner: &mut Interner,
     generics: GenericParamMap<'_>,
-) -> Ty {
+) -> Option<Ty> {
     // Nominal lookup: the head names a top-level type in the current module.
     let sym = interner.intern(head);
-    let Some(entry) = scope.lookup(sym) else {
-        return Ty::Unknown;
-    };
+    let entry = scope.lookup(sym)?;
     // MA2c: an annotation naming a declared **actor** (`w: World` — the
     // mock-as-parameter surface) lifts to the manifest actor-reference type,
     // the `Actor<T>` docs/actors.md calls "the thing send() is called on".
     // An actor takes no type arguments; a malformed `World<T>` fail-softs.
     if let ItemRef::Actor(actor_id) = entry.item {
-        return if generic_args.is_some() {
+        return Some(if generic_args.is_some() {
             Ty::Unknown
         } else {
             Ty::Actor(crate::ActorTarget::Declared(actor_id))
-        };
+        });
     }
     let ItemRef::Type(type_id) = entry.item else {
-        return Ty::Unknown;
+        return None;
     };
 
     let args: Vec<Ty> = match generic_args {
@@ -216,9 +234,9 @@ fn lift_scope_head(
     // the slot. A non-`data` (a `record`) has no entry in `data_info` and
     // stays a plain nominal.
     if let Some(union) = expand_data_type(type_id, &args, interner) {
-        return union;
+        return Some(union);
     }
-    Ty::nominal(type_id, args)
+    Some(Ty::nominal(type_id, args))
 }
 
 /// Expand a `data` type's nominal handle into its lowered union of variant
@@ -278,18 +296,25 @@ fn lookup_generic_param(
     generics.iter().find(|p| p.name == sym).map(|p| p.var)
 }
 
-/// The spellings TY2 lifts without a module-scope lookup: a **declared scalar
-/// leaf** (or a transparent scalar alias) via the interner's well-known-scalar
-/// registry — the one name→`TypeId` resolution surface, populated from
-/// `Floor.ck` / `Types.ck` declarations, never a Rust table — plus the four
-/// remaining `Ty`-level built-ins: the `String` / `EmptyString` split (owning
-/// slice: values — the `String<size>` declaration collapses them), the unit
-/// type, and the `Nothing` stack-termination marker.
-fn well_known_or_builtin(name: &str, interner: &mut Interner) -> Option<Ty> {
+/// The spellings TY2 lifts ahead of the module-scope lookup: a **declared
+/// scalar leaf** (or a transparent scalar alias) via the interner's
+/// well-known-scalar registry — the one name→`TypeId` resolution surface,
+/// populated from `Floor.ck` / `Types.ck` declarations, never a Rust table.
+/// Consulted before scope so the alias-transparency law holds (`Size` IS the
+/// `u16` leaf even though the alias also owns a scope entry).
+fn well_known_scalar_ty(name: &str, interner: &mut Interner) -> Option<Ty> {
     let sym = interner.intern(name);
-    if let Some(id) = interner.well_known_scalar(sym) {
-        return Some(Ty::nominal(id, Vec::new()));
-    }
+    interner
+        .well_known_scalar(sym)
+        .map(|id| Ty::nominal(id, Vec::new()))
+}
+
+/// The four remaining `Ty`-level built-ins, consulted only as a **fallback
+/// after** the module-scope lookup (a declared type always wins): the
+/// `String` / `EmptyString` split (owning slice: values — the `String<size>`
+/// declaration collapses them, `plan_values_02.md` §4a), the unit type, and
+/// the `Nothing` stack-termination marker.
+fn builtin_ty(name: &str) -> Option<Ty> {
     Some(match name {
         "String" => Ty::String,
         "EmptyString" => Ty::EmptyString,
@@ -439,22 +464,22 @@ pub(crate) fn list_literal_nominal(
 }
 
 /// Resolve an interned type **name** (a value parameter's declared-type head,
-/// e.g. `Size`) into a [`Ty`]: a well-known scalar (or built-in) by spelling,
-/// else a nominal looked up in module scope, else [`Ty::Unknown`]. A scalar
-/// alias (`type Size = u64`) resolves to its target leaf's nominal — the same
-/// transparency the type-position lift applies.
+/// e.g. `Size`) into a [`Ty`], by the same precedence the type-position lift
+/// applies: a well-known scalar by spelling (the alias-transparency law —
+/// `type Size = u64` resolves to its target leaf's nominal), else a declared
+/// type looked up in module scope, else a residual `Ty`-level built-in, else
+/// [`Ty::Unknown`].
 fn resolve_named_type(name: Symbol, scope: &ModuleScope, interner: &mut Interner) -> Ty {
     let text = interner.resolve(name).to_owned();
-    if let Some(ty) = well_known_or_builtin(&text, interner) {
+    if let Some(ty) = well_known_scalar_ty(&text, interner) {
         return ty;
     }
-    match scope.lookup(name) {
-        Some(entry) => match entry.item {
-            ItemRef::Type(id) => Ty::nominal(id, Vec::new()),
-            _ => Ty::Unknown,
-        },
-        None => Ty::Unknown,
+    if let Some(entry) = scope.lookup(name)
+        && let ItemRef::Type(id) = entry.item
+    {
+        return Ty::nominal(id, Vec::new());
     }
+    builtin_ty(&text).unwrap_or(Ty::Unknown)
 }
 
 /// Parse an `IntLit`'s source text into a `u64`, ignoring `_` digit
@@ -613,6 +638,56 @@ mod tests {
         );
         assert_ne!(a, b, "List<Int, 12> and List<Int, 13> are distinct types");
         assert!(!crate::assignable(&a, &b));
+    }
+
+    #[test]
+    fn declared_type_wins_over_builtin_fallback() {
+        // A module that declares `newtype String<size: Size>` names THAT type
+        // at type position — the declaration-beats-fallback law. The lift
+        // produces a parameterized nominal (not `Ty::String`, not `Unknown`),
+        // and distinct size arguments are distinct types (invariant identity,
+        // plan_parameters.md §3).
+        let mut interner = Interner::new();
+        let mut scope = list_scope(&mut interner);
+        let string_sym = interner.intern("String");
+        let string_id = interner.alloc_type(ck_hir::TypeData {
+            name: string_sym,
+            span: span(),
+        });
+        let size_param_sym = interner.intern("size");
+        let size_sym = interner.intern("Size");
+        interner.register_type_params(
+            string_id,
+            vec![GenericParamDecl {
+                name: size_param_sym,
+                kind: ParamKind::Value { ty: size_sym },
+            }],
+        );
+        scope.insert(type_entry(string_sym, string_id)).unwrap();
+        let five = lift_return_type("mod M\nfn f() -> String<5> { x }\n", &scope, &mut interner);
+        let Ty::Nominal { id, args } = &five else {
+            panic!("declared `String<5>` should lift to its nominal, got {five:?}");
+        };
+        assert_eq!(*id, string_id);
+        assert!(matches!(
+            args.as_slice(),
+            [Ty::Value {
+                value: ConstValue::Int(5),
+                ..
+            }]
+        ));
+        let eight = lift_return_type("mod M\nfn f() -> String<8> { x }\n", &scope, &mut interner);
+        assert_ne!(five, eight, "String<5> and String<8> are distinct types");
+        assert!(!crate::assignable(&five, &eight));
+        // A module that does NOT declare `String` keeps the built-in fallback.
+        let mut fresh = Interner::new();
+        let fallback_scope = list_scope(&mut fresh);
+        let plain = lift_return_type(
+            "mod M\nfn f() -> String { x }\n",
+            &fallback_scope,
+            &mut fresh,
+        );
+        assert_eq!(plain, Ty::String);
     }
 
     #[test]

@@ -1,0 +1,46 @@
+# page: /src/ParamMixed.ck
+
+mod ParamMixed
+
+type Size = u16
+
+newtype List<T, size: Size>
+
+fn keep(xs: List<Int, 4>) -> List<Int, 4> {
+  xs
+}
+
+fn widen(xs: List<Int, 4>) -> List<Int, 8> {
+  xs
+}
+
+fn retag(xs: List<Int, 4>) -> List<Bool, 4> {
+  xs
+}
+
+# trap
+
+E0722: 11, 43
+E0722: 15, 44
+
+# expected: diagnostics
+
+error[E0722]: returning `List<i64, 4>` is outside the declared surface `List<i64, 8>`
+  note: declared return here
+error[E0722]: returning `List<i64, 4>` is outside the declared surface `List<Bool, 4>`
+  note: declared return here
+  --> /src/ParamMixed.ck:11:43
+   |
+ 9 | }
+10 |
+11 | fn widen(xs: List<Int, 4>) -> List<Int, 8> {
+   |                               ^^^^^^^^^^^^ note
+   |                                           ^^ E0722 (spans 3 lines)
+12 |   xs
+13 | }
+14 |
+15 | fn retag(xs: List<Int, 4>) -> List<Bool, 4> {
+   |                               ^^^^^^^^^^^^^ note
+   |                                            ^^ E0722 (spans 3 lines)
+16 |   xs
+17 | }

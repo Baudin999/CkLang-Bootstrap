@@ -81,6 +81,13 @@ pub fn type_check_module(
     // does not ride the body-checking path above.
     check_assert_violation_surfaces(tree, src, scope, signatures, interner, &mut out);
 
+    // The value-parameter argument-form check (E0742,
+    // `plan_parameters.md` §4): every type position naming a parameterized
+    // declaration must fill its value slots with literals — the
+    // const-parameterised surface is gated on the const-eval fork (OQ#25).
+    // A whole-tree walk, independent of the body cursor.
+    crate::param_args::check_value_param_args(tree, src, scope, interner, &mut out.diagnostics);
+
     // Field `= default` values are typed off the span-keyed side-channel,
     // independent of the fn-body cursor above ([`crate::field_defaults`]).
     crate::check_field_defaults(

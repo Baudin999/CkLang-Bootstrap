@@ -1,0 +1,29 @@
+# page: /src/ParamString.ck
+
+mod ParamString
+
+type Size = u16
+
+newtype String<size: Size>
+
+fn f(s: String<5>) -> String<8> {
+  s
+}
+
+# trap
+
+E0722: 7, 32
+
+# expected: diagnostics
+
+error[E0722]: returning `String<5>` is outside the declared surface `String<8>`
+  note: declared return here
+ --> /src/ParamString.ck:7:32
+  |
+5 | newtype String<size: Size>
+6 |
+7 | fn f(s: String<5>) -> String<8> {
+  |                       ^^^^^^^^^ note
+  |                                ^^ E0722 (spans 3 lines)
+8 |   s
+9 | }

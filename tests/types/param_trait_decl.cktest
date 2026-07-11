@@ -1,0 +1,13 @@
+# page: /src/ParamTrait.ck
+
+mod ParamTrait
+
+type Size = u16
+
+trait Sized<T, size: Size> {
+  fn size_of(c: T) -> Size
+}
+
+# expected: diagnostics
+
+(none)

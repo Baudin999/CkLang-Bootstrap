@@ -28,3 +28,22 @@ pub fn e0741(operator: &str, operand_ty: &Ty, primary: Span, interner: &Interner
         primary,
     )
 }
+
+/// **E0742** — a non-literal argument in a **named lowercase value-parameter**
+/// slot (`plan_parameters.md` §4: the compiler accepts only literal parameter
+/// arguments today; const-parameterised arguments and parameter arithmetic are
+/// gated on the const-eval fork, OQ#25). Fires on `Name<n>` where the head's
+/// declaration reads `newtype Name<size: Size>` — the slot is a value slot,
+/// and `n` is a type expression, not a literal. One diagnostic per offending
+/// slot, span on the argument.
+#[must_use]
+pub fn e0742(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0742",
+        format!(
+            "the value parameter `{param}` of `{head}` takes a literal argument; \
+             `{arg}` is not a literal"
+        ),
+        primary,
+    )
+}

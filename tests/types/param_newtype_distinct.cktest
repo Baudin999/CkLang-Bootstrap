@@ -1,0 +1,33 @@
+# page: /src/ParamNewtype.ck
+
+mod ParamNewtype
+
+type Size = u16
+
+newtype Name<size: Size>
+
+fn keep(s: Name<5>) -> Name<5> {
+  s
+}
+
+fn widen(s: Name<5>) -> Name<8> {
+  s
+}
+
+# trap
+
+E0722: 11, 32
+
+# expected: diagnostics
+
+error[E0722]: returning `Name<5>` is outside the declared surface `Name<8>`
+  note: declared return here
+  --> /src/ParamNewtype.ck:11:32
+   |
+ 9 | }
+10 |
+11 | fn widen(s: Name<5>) -> Name<8> {
+   |                         ^^^^^^^ note
+   |                                ^^ E0722 (spans 3 lines)
+12 |   s
+13 | }
