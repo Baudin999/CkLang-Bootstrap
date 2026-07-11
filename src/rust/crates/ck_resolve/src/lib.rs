@@ -237,22 +237,7 @@ fn alloc_item(
             ItemRef::Type(id)
         }
         DeclHead::Data(d) => ItemRef::Type(alloc_data_type(*d, name, span, src, interner)),
-        DeclHead::Newtype(d) => {
-            let id = interner.alloc_type(TypeData { name, span });
-            register_generic_params(id, d.generic_params(), src, interner);
-            // A scalar leaf (`Floor.ck`'s `newtype i8 { size, signed, float }`)
-            // records its machine repr + bare spelling in the interner's leaf
-            // registry, so a scalar reference resolves to this declared leaf
-            // (well-known-scalar law) and codegen derives its Cranelift type by
-            // the generic `(float, size)` function — never by name.
-            if d.is_leaf()
-                && let (Some(size), Some(signed), Some(float)) =
-                    (d.leaf_size(src), d.leaf_signed(src), d.leaf_float(src))
-            {
-                interner.register_leaf(id, name, ck_hir::LeafRepr { size, signed, float });
-            }
-            ItemRef::Type(id)
-        }
+        DeclHead::Newtype(d) => ItemRef::Type(alloc_newtype(*d, name, span, src, interner)),
         DeclHead::TypeAlias(d) => {
             // `type` lowers to a `TypeId` + namespace entry so the name
             // resolves and dedups (E0304). Its generic parameters are
@@ -299,6 +284,41 @@ fn alloc_item(
             unreachable!("impl declarations have no name and are skipped before allocation")
         }
     }
+}
+
+/// Allocate a `newtype`'s [`TypeId`] and register its generic parameters. A
+/// **scalar leaf** (`Floor.ck`'s `newtype i8 { size, signed, float }`)
+/// additionally records its machine repr + bare spelling in the interner's leaf
+/// registry, so a scalar reference resolves to this declared leaf
+/// (well-known-scalar law) and codegen derives its Cranelift type by the generic
+/// `(float, size)` function — never by name.
+fn alloc_newtype(
+    decl: ck_syntax::NewtypeDecl<'_>,
+    name: Symbol,
+    span: Span,
+    src: &str,
+    interner: &mut Interner,
+) -> ck_hir::TypeId {
+    let id = interner.alloc_type(TypeData { name, span });
+    register_generic_params(id, decl.generic_params(), src, interner);
+    if decl.is_leaf()
+        && let (Some(size), Some(signed), Some(float)) = (
+            decl.leaf_size(src),
+            decl.leaf_signed(src),
+            decl.leaf_float(src),
+        )
+    {
+        interner.register_leaf(
+            id,
+            name,
+            ck_hir::LeafRepr {
+                size,
+                signed,
+                float,
+            },
+        );
+    }
+    id
 }
 
 /// Allocate the parent [`TypeId`] for a `data` declaration, then walk its
