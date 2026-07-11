@@ -31,7 +31,7 @@ use crate::signature::FnSignature;
 /// callee has no turbofish (or the span names no `PathExpr`).
 ///
 /// The FS4 driver uses this to settle each `Memory::{load,store,handle_at,
-/// size_of}::<T>` call's `T` into the codegen turbofish-width map without
+/// …}::<T>` call's `T` into the codegen turbofish-width map without
 /// re-running the checker: `ck_lower` cannot depend on `ck_types`, so the driver
 /// reads `T` here and hands the width/Cranelift-type down. The callee span comes
 /// from the Floor IR node (the projection invariant makes it equal the CST
@@ -53,7 +53,7 @@ pub fn read_call_turbofish_type(
 
 /// The single head identifier of the **first type argument** of the turbofish
 /// attached to the call whose callee `PathExpr` occupies `callee_span` — the
-/// `"Region"` in `Memory::load::<Region>(…)`. `None` when the callee has no
+/// `"Region"` in `Floor::load::<Region>(…)`. `None` when the callee has no
 /// turbofish, or the argument is a union / a multi-segment path.
 ///
 /// The FS4 driver uses this as the **floor-type width fallback** beside

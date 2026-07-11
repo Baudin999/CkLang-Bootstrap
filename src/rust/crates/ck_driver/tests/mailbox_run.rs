@@ -15,7 +15,7 @@
 //!   distinct non-42 exit).
 //! - `mailbox_full` → **exit 101** (the `arena_oom` crash-twin pattern):
 //!   enqueuing capacity+1 raises `MailboxFull::NoFreeSlot` at the send site;
-//!   untrapped, the raise BREAKS the stack (the tail `Sys::write` never runs
+//!   untrapped, the raise BREAKS the stack (the tail `Floor::write_bytes` never runs
 //!   — empty stdout) and the entry boundary reports `<error>: <hint>` on
 //!   stderr. This gate also pins the `MA3a` cross-module may-raise closure:
 //!   the app's `main` gets a post-call cell check on a raising fn from
@@ -99,7 +99,7 @@ fn fn_main_roundtrips_fifo_messages_through_the_cklang_mailbox_ring() {
 /// Enqueuing capacity+1 raises `MailboxFull::NoFreeSlot` (the locked
 /// no-backpressure decision); untrapped, the raise crashes the run: stderr
 /// names the error type + hint, exit is 101, and the raise BROKE the stack —
-/// the post-raise `Sys::write` never runs (stdout stays empty).
+/// the post-raise `Floor::write_bytes` never runs (stdout stays empty).
 #[test]
 fn a_send_into_a_full_mailbox_raises_and_crashes_with_the_report() {
     let name = unique_name("ck-mailbox-full");
@@ -124,7 +124,7 @@ fn a_send_into_a_full_mailbox_raises_and_crashes_with_the_report() {
         "stderr should carry the raise's hint; was:\n{stderr}"
     );
     // (3) the raise BROKE the stack across the module boundary: the tail
-    // `Sys::write(1, "unreachable…")` never ran.
+    // `Floor::write_bytes(1, "unreachable…" words)` never ran.
     assert!(
         stdout.is_empty(),
         "no stdout may be written past the mailbox-full raise; got {:?}",

@@ -19,9 +19,9 @@ mod Main
 
 fn main() -> Int {
   let cell = Memory::os_acquire(64);
-  while<8> Memory::load::<Int>(Memory::handle_at::<Int>(cell, 0)) < 42 {
-    let v = Memory::load::<Int>(Memory::handle_at::<Int>(cell, 0));
-    Memory::store::<Int>(Memory::handle_at::<Int>(cell, 0), v + 7);
+  while<8> Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>)) < 42 {
+    let v = Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>));
+    Floor::store::<Int>(Floor::handle_at(cell, 0::<u64>), v + 7);
   }
-  Memory::load::<Int>(Memory::handle_at::<Int>(cell, 0))
+  Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>))
 }

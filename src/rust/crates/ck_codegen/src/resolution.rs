@@ -65,7 +65,7 @@ impl IntrinsicTargets {
 /// argument, so the shape is now per-op.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Marshal {
-    /// The op's arguments map 1:1 to `a1..` in order — `Sys::write(fd, ptr, len)`
+    /// The op's arguments map 1:1 to `a1..` in order — `Floor::write_bytes(fd, buf, len)`
     /// → `ck_syscall(nr, fd, ptr, len)`, `Memory::os_release(region, bytes)` →
     /// `ck_syscall(11, region, bytes)` (the `munmap(addr, len)` ABI).
     PassThrough,
@@ -76,7 +76,7 @@ pub(super) enum Marshal {
     /// flags=MAP_PRIVATE|MAP_ANONYMOUS=0x22, fd=-1, offset=0)`. These constants are
     /// per-OS-table facts (Linux x86-64), not `.ck` source.
     MmapAnon,
-    /// The Linux x86-64 **`openat`** shape (`Sys::openat(dirfd, path, flags,
+    /// The Linux x86-64 **`openat`** shape (`Floor::openat(dirfd, path, flags,
     /// mode)`, FS6): the `path` argument is a `String` `(ptr, len)` pair, but the
     /// kernel reads a NUL-terminated C string, so only its `ptr` marshals —
     /// `ck_syscall(257, dirfd, path_ptr, flags, mode)`. `dirfd` / `flags` / `mode`
@@ -94,68 +94,38 @@ pub(super) enum Marshal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct SyscallSpec {
     /// The Linux x86-64 syscall entry number (loaded into `rax` by the
-    /// trampoline). `Sys::write` → `1`, `mmap` → `9`, `munmap` → `11`.
+    /// trampoline). `Floor::write_bytes` → `1`, `mmap` → `9`, `munmap` → `11`.
     pub nr: i64,
     /// How the op's arguments marshal into the `ck_syscall` call.
     pub marshal: Marshal,
 }
 
-/// The per-OS syscall table (Linux x86-64): a registered floor intrinsic's
-/// `(module, op)` name → its [`SyscallSpec`]. Keyed by the same `(module, op)`
-/// pair [`intrinsic_target`] uses, so a syscall leaf's identity comes from the
-/// callee fn's registered name (the `ck_resolve` intrinsics registry), never from
-/// string-matching the call site. `Sys::write` → `write`(1); `Memory::os_acquire`
-/// → `mmap`(9) with the anon-private-rw marshalling; `Memory::os_release` →
-/// `munmap`(11) pass-through. Linux-only by design (`docs/stdlib.md` §6.5); a non-Linux
-/// target would add its own table.
+/// The per-OS syscall table (Linux x86-64): a floor leaf's **body opcode** →
+/// its [`SyscallSpec`]. The live floor keys off the opcode named in source
+/// (`Floor.mmap`'s body is `intrinsic.mmap`, `Floor.write_bytes`'s is
+/// `intrinsic.write`), so the table matches the raw opcode module-agnostically
+/// ([`syscall_by_opcode`]) — the fn name never decides. The two trailing
+/// `(module, op)` arms are the **condemned Memory rump** (bare `= intrinsic`
+/// compounds, keyed by fn name because a bare body carries no opcode) —
+/// allow-listed with the arch-test's `CONDEMNED_COMPOUNDS`; owning slice:
+/// alloc, which re-expresses both as Alloc.ck wrappers over `Floor::mmap` /
+/// `Floor::munmap` and deletes these arms. Linux-only by design
+/// (`docs/stdlib.md` §6.5); a non-Linux target would add its own table.
 pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
-    // Stage A: the live floor keys off the BODY OPCODE (`= intrinsic.<op>`), so
-    // the syscall table matches the raw opcode (`mmap` / `munmap` / `write` /
-    // …) module-agnostically — `Floor.mmap`'s body is `intrinsic.mmap`,
-    // `Floor.write_bytes`'s is `intrinsic.write`. The trailing `(module, op)`
-    // arms are the coexisting bare-`= intrinsic` compounds (Memory/Sys), whose
-    // registry key is the fn NAME (`os_acquire` → `mmap`) — deleted at A2.
     if let Some(spec) = syscall_by_opcode(op) {
         return Some(spec);
     }
     match (module, op) {
-        // `Sys::write(fd, str)` and FS6's `Sys::write_bytes(fd, region, len)` are
-        // both `write`(1) pass-through — a `String` and a `Region` each marshal to
-        // one base-pointer word, so both become `write(fd, base, len)`.
-        ("Sys", "write" | "write_bytes") => Some(SyscallSpec {
-            nr: 1,
-            marshal: Marshal::PassThrough,
-        }),
+        // Condemned compound (owning slice: alloc): `os_acquire(bytes)` is the
+        // anon-private-rw `mmap`(9) with the injected ABI constants.
         ("Memory", "os_acquire") => Some(SyscallSpec {
             nr: 9,
             marshal: Marshal::MmapAnon,
         }),
+        // Condemned compound (owning slice: alloc): `os_release` is
+        // `munmap`(11) pass-through.
         ("Memory", "os_release") => Some(SyscallSpec {
             nr: 11,
-            marshal: Marshal::PassThrough,
-        }),
-        // FS6: `openat`(257) opens the meta stream (path → NUL-terminated `ptr`).
-        ("Sys", "openat") => Some(SyscallSpec {
-            nr: 257,
-            marshal: Marshal::OpenAt,
-        }),
-        // MA1.0: `close`(3) closes the per-emit meta-stream fd — one scalar
-        // `fd` argument, pass-through.
-        ("Sys", "close") => Some(SyscallSpec {
-            nr: 3,
-            marshal: Marshal::PassThrough,
-        }),
-        // MA3b: the time pair (the tick/park substrate). `clock_gettime`(228)
-        // reads into a caller-owned CkLang-built `timespec` region (the out
-        // pointer is its one base word); `nanosleep`(35) sleeps the
-        // caller-built `timespec` (`rem` passed as the scalar 0 = NULL by the
-        // CkLang caller). Both marshal pass-through — no new shape.
-        ("Sys", "clock_gettime") => Some(SyscallSpec {
-            nr: 228,
-            marshal: Marshal::PassThrough,
-        }),
-        ("Sys", "nanosleep") => Some(SyscallSpec {
-            nr: 35,
             marshal: Marshal::PassThrough,
         }),
         _ => None,
@@ -182,31 +152,24 @@ fn syscall_by_opcode(op: &str) -> Option<SyscallSpec> {
     Some(SyscallSpec { nr, marshal })
 }
 
-/// Whether `(module, op)` names a **machine-op leaf** (`docs/stdlib.md` §2): a floor
-/// intrinsic that lowers to a *single Cranelift IR op*, not a syscall and
-/// not a syscall. `Memory::handle_at` → `iadd`, `load` → `load`, `store` →
-/// `store`, `size_of<T>` → a compile-time `iconst`. Like [`syscall_spec`] this is
-/// a freestanding leaf (no external symbol), so the link-mode predicate must not
-/// mistake it for an unlowerable leaf.
+/// Whether an intrinsic call lowers as a **machine-op** (`docs/stdlib.md` §2):
+/// a floor leaf that emits a *single Cranelift IR op*, not a syscall. The live
+/// floor keys off the **body opcode** — every scalar-ISA opcode and the memory
+/// `load`/`store` route through the format-driven strategy ([`super::format`]),
+/// recognized module-agnostically off the raw opcode (`Floor.iadd`'s body is
+/// `intrinsic.iadd`, `Floor.handle_at`'s is `intrinsic.iadd`, `Floor.ieq`'s is
+/// `intrinsic.icmp_eq`); the fn name never decides. Syscalls are NOT here —
+/// they fall through to [`syscall_spec`]. The one trailing name-keyed arm is
+/// the **condemned `Bytes` compound pair** (bare `= intrinsic`, no opcode to
+/// key off): String ABI-word selection, allow-listed with the arch-test's
+/// `CONDEMNED_COMPOUNDS`; owning slice: prelude/String, which re-expresses and
+/// deletes it.
 #[must_use]
 pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
-    // Stage A: the live floor keys off the BODY OPCODE. Every scalar-ISA opcode
-    // and the memory `load`/`store` emit a single Cranelift op through the
-    // format-driven strategy ([`super::format`]); recognized module-agnostically
-    // off the raw opcode (`Floor.iadd`'s body is `intrinsic.iadd`,
-    // `Floor.handle_at`'s is `intrinsic.iadd`, `Floor.ieq`'s is
-    // `intrinsic.icmp_eq`). Syscalls are NOT here — they fall through to
-    // [`syscall_spec`].
     if super::format::is_machine_opcode(op) {
         return true;
     }
-    matches!(
-        (module, op),
-        // Coexisting bare-`= intrinsic` compounds (Memory/Bytes — A1), keyed by
-        // fn NAME. `handle_at`/`size_of` have no opcode form above; `of_str`/
-        // `str_len` are the String ABI-word selection tier.
-        ("Memory", "handle_at" | "load" | "store" | "size_of") | ("Bytes", "of_str" | "str_len")
-    )
+    matches!((module, op), ("Bytes", "of_str" | "str_len"))
 }
 
 /// The driver-settled **turbofish type-width map** (FS4): each turbofished
@@ -215,8 +178,7 @@ pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
 /// `T`. `ck_lower` must not depend on `ck_resolve`/`ck_types`, so the driver reads
 /// each call's turbofish off the CST, lifts it, and hands the decision down — like
 /// [`IntrinsicTargets`] / [`VariantTags`] — and codegen only reads it: `load<T>`
-/// needs `T`'s Cranelift type (the value it loads), `size_of<T>` needs `T`'s byte
-/// width. Keyed by `Span` (globally unique in the closure) because a Floor IR
+/// needs `T`'s Cranelift type (the value it loads). Keyed by `Span` (globally unique in the closure) because a Floor IR
 /// `ExprId` is scoped to one body and this map spans `main` + its user fns.
 #[derive(Debug, Default, Clone)]
 pub struct MemTypes {

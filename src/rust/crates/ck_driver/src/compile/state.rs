@@ -142,9 +142,12 @@ pub(super) fn read_state_layout(
 }
 
 /// Whether a state field's declared type rides ONE word of the state region
-/// this slice: an `Int`/`i64` value, or the opaque floor handle spelled
-/// `Region` (which lifts `Unknown` outside `Memory`'s module — the `MA3b`
-/// by-name width-fallback precedent, retired when qualified type paths land).
+/// this slice: an `Int`/`i64` value, or the floor region spelled `Region`
+/// (declared in `Floor.ckh`, so it lifts `Unknown` in every other module —
+/// the `MA3b` by-name width-fallback precedent). A floor-drift tell
+/// (CLAUDE.md §5) kept deliberately: deleting it needs cross-module
+/// type-position resolution (module-system slice) or the slice-5 record ABI;
+/// `state { mailbox: Region }` actors break without it.
 fn rides_one_state_word(ty: &Ty, ty_span: Span, src: &str) -> bool {
     match ty {
         Ty::Primitive(Primitive::Int | Primitive::I64) => true,

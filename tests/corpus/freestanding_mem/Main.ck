@@ -9,7 +9,7 @@
 // The round-trip holds the region as an S1 fn PARAMETER (`r: Region`) — no `let`
 // (R2): both `handle_at(r, 0)` recomputations resolve to the SAME address, so the
 // store and the load hit the same word. The machine-op leaves lower to single
-// Cranelift ops (`Memory::handle_at` → `iadd`, `store`/`load` → `store`/`load`);
+// Cranelift ops (`Floor::handle_at` → `iadd`, `store`/`load` → `store`/`load`);
 // `Memory::os_acquire` → `mmap`(9) and `Memory::os_release` → `munmap`(11) via the
 // hand-asm `ck_syscall` trampoline (custom marshalling: anon private rw).
 //
@@ -25,8 +25,8 @@
 mod Main
 
 fn roundtrip(r: Region) -> Int {
-  Memory::store::<Int>(Memory::handle_at::<Int>(r, 0), 42);
-  Memory::load::<Int>(Memory::handle_at::<Int>(r, 0))
+  Floor::store::<Int>(Floor::handle_at(r, 0::<u64>), 42);
+  Floor::load::<Int>(Floor::handle_at(r, 0::<u64>))
 }
 
 fn main() -> Int {

@@ -5,7 +5,7 @@
 // `fn main` calls the CkLang meta floor `Meta::crashed(7)` — the bootstrap
 // per-event emit fn. It `openat`s the run's `meta.stream` (relative to the
 // container CWD) and frames one `ActorCrashed` record (wire tag 10) into an
-// `mmap`'d region with `Memory::store` word writes, then `Sys::write_bytes`
+// `mmap`'d region with `Floor::store` word writes, then `Floor::write_bytes`
 // appends its 37 bytes. No libc, no Rust std, no `ck_rt`: the binary's only asm
 // is the `ck_syscall` trampoline; the wire codec that was `ck_rt::wire::frame`
 // in Rust is now lowered CkLang (`Meta.ck`).

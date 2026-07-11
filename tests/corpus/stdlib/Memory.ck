@@ -1,19 +1,15 @@
-// Memory — impl: the irreducible intrinsics. Public surface + prose in
-// Memory.ckh. Each body is `= intrinsic` — codegen lowers the call 1:1 to a
-// Cranelift instruction or one OS call (the trusted floor; `grep intrinsic`
-// enumerates it). The lowering target is not named in source — it lives in the
-// compiler's closed floor registry (ck_resolve), swappable under self-hosting.
+// Memory — impl: the CONDEMNED-COMPOUND RUMP (slice 1, plan_intrinsics §3).
+// Only the two `Region`-building wrappers remain, each a bare `= intrinsic`
+// compound the lowering criterion condemns: pairing an mmap'd address with its
+// size (or the reverse) is MORE than one instruction, so neither is a floor
+// leaf. Owning slice: alloc — both are re-expressed as Alloc.ck CkLang wrappers
+// over the pure `Floor::mmap`/`Floor::munmap` leaves, and this module is
+// deleted with them. Every pure 1:1 leaf that used to live here
+// (`load`/`store`/`handle_at`) is now `Floor.ck`; `size_of` is gone (a
+// compile-time type width is never a runtime emission — Floor.ck header).
 
 mod Memory
 
 fn os_acquire(bytes: usize) -> Region = intrinsic
 
 fn os_release(region: Region, bytes: usize) -> Unit = intrinsic
-
-fn size_of<T>() -> usize = intrinsic
-
-fn handle_at<T>(base: Region, byte_offset: usize) -> Handle<T> = intrinsic
-
-fn load<T>(at: Handle<T>) -> T = intrinsic
-
-fn store<T>(at: Handle<T>, value: T) -> Unit = intrinsic

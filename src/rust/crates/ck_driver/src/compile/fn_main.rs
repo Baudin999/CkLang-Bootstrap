@@ -154,13 +154,13 @@ type SupportFns<'a> = (
 /// `try_emit_fn_main` split under the R4 cap; `entry` is the file/scope/
 /// floor/user-fn context that stage produced):
 ///
-/// - **FS4** — settle each `Memory::{load,store,handle_at,size_of}::<T>`
+/// - **FS4** — settle each `Floor::{load,store}::<T>`
 ///   call's `T` (the turbofish) into the codegen width map, over `main`'s
 ///   body and every same-module user fn; read off each fn's OWN module CST
 ///   at the callee span (the cross-module lowerings merge their modules'
 ///   entries into the same span-keyed map).
 /// - **FS3** — lower each dispatched **CkLang** provider fn (e.g.
-///   `StdoutLog::info`, body `Sys::write(1, msg)`) as a user fn —
+///   `StdoutLog::info`, body `Floor::write_bytes(1, msg words)`) as a user fn —
 ///   cross-module, over the syscall leaf. Empty on a provider-free
 ///   path (its providers are still `= intrinsic`).
 /// - **FS5-Arena** — when the lowered program allocates, lower the CkLang
@@ -363,15 +363,20 @@ pub(super) fn collect_mem_types(
                 continue;
             };
             // MA3b: the floor-type width fallback. `Region` is declared in
-            // `Memory.ckh`, so in every OTHER stdlib module the bare name
-            // lifts to `Unknown` (cross-module type-position resolution is a
-            // later module-system slice) and `scalar_kind_of` yields nothing.
-            // Its WIDTH, however, is a codegen ABI fact — one pointer word,
-            // the repr `os_acquire` already returns and every `buf: Region`
-            // parameter already passes — recognized here BY NAME (the
-            // `Error`-existential precedent, pending the well-known-`TypeId`
-            // registry). A module-local type named `Region` resolves through
-            // the lift above and never reaches this arm.
+            // `Floor.ckh` (the floor's own machine types), so in every OTHER
+            // stdlib module the bare name lifts to `Unknown` (cross-module
+            // type-position resolution is a later module-system slice) and
+            // `scalar_kind_of` yields nothing. Its WIDTH, however, is a
+            // codegen ABI fact — one pointer word, the repr `os_acquire`
+            // already returns and every `buf: Region` parameter already
+            // passes — recognized here BY NAME. This probe is a floor-drift
+            // tell (CLAUDE.md §5) kept deliberately: deleting it needs either
+            // cross-module type-position resolution (module-system slice) so
+            // `Floor::store::<Region>` lifts to the Floor record's nominal,
+            // or the record value ABI (slice 5) for the true two-word Region;
+            // Scheduler.ck's `::<Region>` cell words break without it. A
+            // module-local type named `Region` resolves through the lift
+            // above and never reaches this arm.
             let kind = scalar_kind_of(&ty).or_else(|| {
                 (ck_types::read_call_turbofish_head(tree, callee_span, src) == Some("Region"))
                     .then_some(ScalarKind::Variant)
@@ -389,7 +394,7 @@ pub(super) fn collect_mem_types(
 fn scalar_kind_of(ty: &Ty) -> Option<ScalarKind> {
     match ty {
         Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ScalarKind::Int),
-        // MA1.4: the byte width — `load`/`store`/`size_of`/`handle_at`
+        // MA1.4: the byte width — `load`/`store`
         // turbofished `::<u8>`.
         Ty::Primitive(Primitive::U8) => Some(ScalarKind::Byte),
         Ty::String | Ty::EmptyString => Some(ScalarKind::Str),

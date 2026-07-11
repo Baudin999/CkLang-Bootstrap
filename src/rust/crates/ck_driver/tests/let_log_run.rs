@@ -5,7 +5,7 @@
 //! value walker). It prints those exact bytes freestanding and exits 0.
 //!
 //! `fn main() -> Unit effect Log { let msg = "…"; Log::info(msg); }` dispatches
-//! `Log::info` to the CkLang provider `StdoutLog::info` (`Sys::write(1, msg)`),
+//! `Log::info` to the CkLang provider `StdoutLog::info` (`Floor::write_bytes(1, msg words)`),
 //! which lowers to ONE `write`(1) syscall via the hand-asm `ck_syscall`
 //! trampoline — no libc, no Rust std, no `ck_rt`.
 //!

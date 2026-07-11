@@ -62,21 +62,21 @@ fn run_one(actor_id: Int, name: String, behavior: Int) -> Int {
   let head = Memory::os_acquire(4096);
   let entry_region = Memory::os_acquire(4096);
   let n = Meta::str_len(name);
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 12), 7);
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 13), actor_id);
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 17), n);
+  Floor::store::<Int>(Floor::handle_at(head, 12), 7);
+  Floor::store::<Int>(Floor::handle_at(head, 13), actor_id);
+  Floor::store::<Int>(Floor::handle_at(head, 17), n);
   Meta::append_str(head, 21, name);
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 4048), n);
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 4056), actor_id);
+  Floor::store::<Int>(Floor::handle_at(head, 4048), n);
+  Floor::store::<Int>(Floor::handle_at(head, 4056), actor_id);
   arm(head, entry_region);
   Meta::test_started(actor_id, name);
   let arena = Arena::install();
   Supervisor::adopt(arena);
   Supervisor::dispatch(behavior);
   Supervisor::evict();
-  let capacity = Memory::load::<Int>(Memory::handle_at::<Int>(arena, 8));
+  let capacity = Floor::load::<Int>(Floor::handle_at(arena, 8));
   Memory::os_release(arena, capacity);
-  let failed = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4064));
+  let failed = Floor::load::<Int>(Floor::handle_at(head, 4064));
   verdict(head, actor_id, name, failed);
   disarm();
   Memory::os_release(head, 4096);
@@ -106,18 +106,18 @@ fn emit_passed(actor_id: Int, name: String) -> Int {
 // is overwritten by the timestamp; the count store's spill stays outside the
 // shipped window) and append head + entries to the
 // stream as two ordered writes on the one O_APPEND fd, closed after both
-// (MA1.0 — `Sys::close`(3), the same per-emit fd discipline as `Meta.ck`).
+// (MA1.0 — `Floor::close`(3), the same per-emit fd discipline as `Meta.ck`).
 fn emit_failed(head: Region) -> Int {
-  let n = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4048));
-  let cursor = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4072));
-  let count = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4088));
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 0), 13 + n + cursor);
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 4), Time::now());
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 21 + n), count);
-  let fd = Sys::openat(-100, "meta.stream\0", 1089, 420);
-  Sys::write_bytes(fd, head, 25 + n);
-  Sys::write_bytes(fd, entries(), cursor);
-  Sys::close(fd);
+  let n = Floor::load::<Int>(Floor::handle_at(head, 4048));
+  let cursor = Floor::load::<Int>(Floor::handle_at(head, 4072));
+  let count = Floor::load::<Int>(Floor::handle_at(head, 4088));
+  Floor::store::<Int>(Floor::handle_at(head, 0), 13 + n + cursor);
+  Floor::store::<Int>(Floor::handle_at(head, 4), Time::now());
+  Floor::store::<Int>(Floor::handle_at(head, 21 + n), count);
+  let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
+  Floor::write_bytes(fd, head, 25 + n);
+  Floor::write_bytes(fd, entries(), cursor);
+  Floor::close(fd);
   0
 }
 

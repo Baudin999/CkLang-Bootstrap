@@ -50,7 +50,7 @@ fn hello_world_runs_freestanding_on_the_default_stdlib_path() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert_eq!(
         stdout, "hello, world",
-        "helloWorld prints exactly its line (raw `Sys::write` bytes — no \
+        "helloWorld prints exactly its line (raw `Floor::write_bytes` bytes — no \
          trailing newline in the source literal)"
     );
 

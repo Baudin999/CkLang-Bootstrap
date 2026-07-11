@@ -17,6 +17,13 @@
 //!   R4: no function body in those files exceeds `MAX_FN_LOC` lines.
 //!       `R4_ALLOWLIST` carries the small set of exemptions, each with a
 //!       one-line justification per the project's allow-list policy.
+//!   F1: `intrinsic.*` is confined to `Floor.ck` — no other corpus `.ck`
+//!       source may name a machine opcode (`plan_intrinsics.md` §5.1).
+//!   F2: the floor registry is closed and 1:1 — every `intrinsic.<opcode>`
+//!       in `Floor.ck` is a sanctioned §2 leaf (or the §2a `tick` grain),
+//!       and every bare `= intrinsic` compound anywhere in the corpus is in
+//!       the ratcheting `CONDEMNED_COMPOUNDS` allow-list, each entry carrying
+//!       its owning-slice justification (`plan_intrinsics.md` §5.2, §3).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
@@ -25,6 +32,10 @@ use std::path::{Path, PathBuf};
 /// The comment-/string-aware `fn`-body scanner R4 measures with.
 mod scan;
 use scan::find_function_bodies;
+
+/// The F1/F2 floor-confinement + closed-registry rules (slice 1) — split to a
+/// sibling module to hold this file under its own R3 cap.
+mod floor;
 
 /// The intended dependency graph. Each entry is
 /// `(crate_name, &[direct_workspace_deps])`. Keep alphabetised by crate name

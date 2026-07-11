@@ -8,7 +8,7 @@
 // loop (the `-> Unit` effect walker, the twin of `let_int`'s value walker).
 //
 // `Log::info` dispatches to its sole provider `StdoutLog::info`, whose body is
-// real CkLang `Sys::write(1, msg)` — ONE `write`(1) syscall via the hand-asm
+// real CkLang `Floor::write_bytes(1, …)` — ONE `write`(1) syscall via the hand-asm
 // `ck_syscall` trampoline, no libc, no Rust std, no `ck_rt`. The captured stdout
 // is exactly the bound literal's bytes.
 //

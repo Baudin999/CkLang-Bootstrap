@@ -26,7 +26,7 @@ const CRASH_EXIT: i32 = 101;
 
 /// Exhausting the fixed bump region raises `OutOfMemory`, the untrapped raise
 /// crashes the run: stderr names the error type + hint, exit is 101, and the
-/// post-OOM `Sys::write` never runs (stdout stays empty).
+/// post-OOM `Floor::write_bytes` never runs (stdout stays empty).
 #[test]
 fn arena_exhaustion_raises_and_crashes_with_the_oom_report() {
     let name = unique_name("ck-arena-oom");
@@ -50,7 +50,7 @@ fn arena_exhaustion_raises_and_crashes_with_the_oom_report() {
         stderr.contains("region is exhausted"),
         "stderr should carry the raise's hint; was:\n{stderr}"
     );
-    // (3) the raise BROKE the stack: the tail `Sys::write(1, s12)` never ran.
+    // (3) the raise BROKE the stack: the tail `Floor::write_bytes(1, s12 words)` never ran.
     assert!(
         stdout.is_empty(),
         "no stdout may be written past the OOM raise; got {:?}",

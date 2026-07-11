@@ -61,8 +61,10 @@ pub(super) fn build_intrinsic_targets(
             // The lowering target codegen keys off is the BODY OPCODE
             // (`= intrinsic.<opcode>`), read verbatim off the source — the
             // format-driven emitter selects its Cranelift strategy from it. A
-            // bare `= intrinsic` compound (Memory/Sys/Supervisor/… — coexisting
-            // at Stage A) carries no opcode; its fn NAME is the registry key.
+            // bare `= intrinsic` body carries no opcode; its fn NAME is the key
+            // — legal only for the condemned-compound allow-list (the Memory
+            // rump, Supervisor/Scheduler/Test special forms, the Bytes pair),
+            // each entry owned by the slice that re-expresses it as CkLang.
             let op = fdecl
                 .intrinsic_opcode_span()
                 .map_or(name, |s| &f.src[s.start.to_usize()..s.end.to_usize()]);

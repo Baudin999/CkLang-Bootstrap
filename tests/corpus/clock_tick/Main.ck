@@ -29,12 +29,12 @@ fn main() -> Int {
   let t = Clock::register(clock, 30000000, mb, 7);
   defer Clock::deregister(clock, t);
   let ticks = Memory::os_acquire(64);
-  while<64> Memory::load::<Int>(Memory::handle_at::<Int>(ticks, 0)) < 4 {
+  while<64> Floor::load::<Int>(Floor::handle_at(ticks, 0::<u64>)) < 4 {
     Time::sleep(Clock::next_due(clock, Time::now()));
     Clock::check_due(clock, Time::now());
     drain(mb, ticks);
   }
-  Memory::load::<Int>(Memory::handle_at::<Int>(ticks, 0))
+  Floor::load::<Int>(Floor::handle_at(ticks, 0::<u64>))
 }
 
 // Drain the mailbox FIFO (probe-then-take — the Mailbox.ck law), counting
@@ -44,8 +44,8 @@ fn drain(mb: Region, ticks: Region) -> Int {
   while<8> Mailbox::len(mb) > 0 {
     let m = Mailbox::dequeue(mb);
     let hit = is_tick(m);
-    let n = Memory::load::<Int>(Memory::handle_at::<Int>(ticks, 0));
-    Memory::store::<Int>(Memory::handle_at::<Int>(ticks, 0), n + hit);
+    let n = Floor::load::<Int>(Floor::handle_at(ticks, 0::<u64>));
+    Floor::store::<Int>(Floor::handle_at(ticks, 0::<u64>), n + hit);
   }
   0
 }

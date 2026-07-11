@@ -18,12 +18,12 @@ mod Main
 fn main() -> Int {
   let cell = Memory::os_acquire(64);
   for i in 0..5 {
-    let v = Memory::load::<Int>(Memory::handle_at::<Int>(cell, 0));
-    Memory::store::<Int>(Memory::handle_at::<Int>(cell, 0), v + i);
+    let v = Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>));
+    Floor::store::<Int>(Floor::handle_at(cell, 0::<u64>), v + i);
   }
   for x in [10, 11, 11] {
-    let v = Memory::load::<Int>(Memory::handle_at::<Int>(cell, 0));
-    Memory::store::<Int>(Memory::handle_at::<Int>(cell, 0), v + x);
+    let v = Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>));
+    Floor::store::<Int>(Floor::handle_at(cell, 0::<u64>), v + x);
   }
-  Memory::load::<Int>(Memory::handle_at::<Int>(cell, 0))
+  Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>))
 }

@@ -72,14 +72,14 @@ fn cycle(ctx: Region) -> Unit = intrinsic
 // address (an opaque Int handle, the Supervisor::run behavior precedent).
 fn run(region: Region, mb: Region, clock: Region, router: Int, watermark: Int) -> Unit {
   let ctx = Memory::os_acquire(64);
-  Memory::store::<Region>(Memory::handle_at::<Region>(ctx, 0), region);
-  Memory::store::<Region>(Memory::handle_at::<Region>(ctx, 8), mb);
-  Memory::store::<Region>(Memory::handle_at::<Region>(ctx, 16), clock);
-  Memory::store::<Int>(Memory::handle_at::<Int>(ctx, 24), router);
-  Memory::store::<Int>(Memory::handle_at::<Int>(ctx, 32), watermark);
-  let entry_cursor = Memory::load::<Int>(Memory::handle_at::<Int>(region, 0));
-  Memory::store::<Int>(Memory::handle_at::<Int>(ctx, 40), entry_cursor);
-  Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), watermark);
+  Floor::store::<Region>(Floor::handle_at(ctx, 0), region);
+  Floor::store::<Region>(Floor::handle_at(ctx, 8), mb);
+  Floor::store::<Region>(Floor::handle_at(ctx, 16), clock);
+  Floor::store::<Int>(Floor::handle_at(ctx, 24), router);
+  Floor::store::<Int>(Floor::handle_at(ctx, 32), watermark);
+  let entry_cursor = Floor::load::<Int>(Floor::handle_at(region, 0));
+  Floor::store::<Int>(Floor::handle_at(ctx, 40), entry_cursor);
+  Floor::store::<Int>(Floor::handle_at(region, 0), watermark);
   defer finish(region, ctx);
   cycle(ctx);
 }
@@ -90,9 +90,9 @@ fn run(region: Region, mb: Region, clock: Region, router: Int, watermark: Int) -
 // drain-exit. Returns 1 = go around, 0 = drain-exit.
 fn step(ctx: Region) -> Int {
   drain(ctx);
-  let clock = Memory::load::<Region>(Memory::handle_at::<Region>(ctx, 16));
+  let clock = Floor::load::<Region>(Floor::handle_at(ctx, 16));
   Clock::check_due(clock, Time::now());
-  let mb = Memory::load::<Region>(Memory::handle_at::<Region>(ctx, 8));
+  let mb = Floor::load::<Region>(Floor::handle_at(ctx, 8));
   let queued = Mailbox::len(mb);
   let live = Clock::active(clock);
   park_if_idle(clock, queued, live);
@@ -103,7 +103,7 @@ fn step(ctx: Region) -> Int {
 // the ring's capacity — the most one drain can find; new work arrives only
 // through the cycle (`check_due` runs between drains), never mid-loop.
 fn drain(ctx: Region) -> Int {
-  let mb = Memory::load::<Region>(Memory::handle_at::<Region>(ctx, 8));
+  let mb = Floor::load::<Region>(Floor::handle_at(ctx, 8));
   while<8> Mailbox::len(mb) > 0 {
     dispatch_one(ctx);
   }
@@ -118,26 +118,26 @@ fn drain(ctx: Region) -> Int {
 // breaks out here BEFORE the fold + rewind (the reset never masks the cell);
 // the whole-arena reclaim then rides the actor teardown.
 fn dispatch_one(ctx: Region) -> Int {
-  let region = Memory::load::<Region>(Memory::handle_at::<Region>(ctx, 0));
-  let mb = Memory::load::<Region>(Memory::handle_at::<Region>(ctx, 8));
-  let wm = Memory::load::<Int>(Memory::handle_at::<Int>(ctx, 32));
+  let region = Floor::load::<Region>(Floor::handle_at(ctx, 0));
+  let mb = Floor::load::<Region>(Floor::handle_at(ctx, 8));
+  let wm = Floor::load::<Int>(Floor::handle_at(ctx, 32));
   let tag = Mailbox::peek(mb, 0);
   let payload = Mailbox::peek(mb, 1);
   Mailbox::consume(mb);
-  Memory::store::<Int>(Memory::handle_at::<Int>(region, wm), tag);
-  Memory::store::<Int>(Memory::handle_at::<Int>(region, wm + 8), payload);
-  let router = Memory::load::<Int>(Memory::handle_at::<Int>(ctx, 24));
+  Floor::store::<Int>(Floor::handle_at(region, wm), tag);
+  Floor::store::<Int>(Floor::handle_at(region, wm + 8), payload);
+  let router = Floor::load::<Int>(Floor::handle_at(ctx, 24));
   Supervisor::dispatch(router);
   note_peak(region, ctx);
-  Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), wm);
+  Floor::store::<Int>(Floor::handle_at(region, 0), wm);
   0
 }
 
 // Fold the current cursor into the lifetime peak (ctx word 40) — the
 // high-water truth the reset would otherwise erase.
 fn note_peak(region: Region, ctx: Region) -> Int {
-  let cur = Memory::load::<Int>(Memory::handle_at::<Int>(region, 0));
-  let peak = Memory::load::<Int>(Memory::handle_at::<Int>(ctx, 40));
+  let cur = Floor::load::<Int>(Floor::handle_at(region, 0));
+  let peak = Floor::load::<Int>(Floor::handle_at(ctx, 40));
   match cur > peak {
     true  -> record_peak(ctx, cur)
     false -> 0
@@ -147,7 +147,7 @@ fn note_peak(region: Region, ctx: Region) -> Int {
 // Write a new lifetime peak (split out so the store sits in an arm as an op,
 // never a may-raise call — the Clock.ck take_best shape).
 fn record_peak(ctx: Region, cur: Int) -> Int {
-  Memory::store::<Int>(Memory::handle_at::<Int>(ctx, 40), cur);
+  Floor::store::<Int>(Floor::handle_at(ctx, 40), cur);
   0
 }
 
@@ -159,10 +159,10 @@ fn record_peak(ctx: Region, cur: Int) -> Int {
 // re-checks the deadline — chunking rides the cycle itself, bounded here.
 fn park_if_idle(clock: Region, queued: Int, live: Int) -> Int {
   let gate = Memory::os_acquire(64);
-  Memory::store::<Int>(Memory::handle_at::<Int>(gate, 0), should_park(queued, live));
-  while<1> Memory::load::<Int>(Memory::handle_at::<Int>(gate, 0)) == 1 {
+  Floor::store::<Int>(Floor::handle_at(gate, 0), should_park(queued, live));
+  while<1> Floor::load::<Int>(Floor::handle_at(gate, 0)) == 1 {
     Time::sleep(chunk(Clock::next_due(clock, Time::now())));
-    Memory::store::<Int>(Memory::handle_at::<Int>(gate, 0), 0);
+    Floor::store::<Int>(Floor::handle_at(gate, 0), 0);
   }
   Memory::os_release(gate, 64);
   0
@@ -209,9 +209,9 @@ fn chunk(ns: Int) -> Int {
 // `Supervisor.ck`'s teardown reads the high water off the cursor, and the
 // per-dispatch rewinds would otherwise under-report it — and release the ctx.
 fn finish(region: Region, ctx: Region) -> Int {
-  let cur = Memory::load::<Int>(Memory::handle_at::<Int>(region, 0));
-  let peak = Memory::load::<Int>(Memory::handle_at::<Int>(ctx, 40));
-  Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), larger(cur, peak));
+  let cur = Floor::load::<Int>(Floor::handle_at(region, 0));
+  let peak = Floor::load::<Int>(Floor::handle_at(ctx, 40));
+  Floor::store::<Int>(Floor::handle_at(region, 0), larger(cur, peak));
   Memory::os_release(ctx, 64);
   0
 }

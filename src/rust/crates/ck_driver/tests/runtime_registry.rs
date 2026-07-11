@@ -115,14 +115,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // libc/`ck_rt` symbols, low KB) that exits 0 in the Alpine container.
     "freestanding_main",
     // `freestanding_write_run::fn_main_writes_a_literal_freestanding_and_exits_zero`
-    // — the FS2 gate (`docs/stdlib.md` §8): a `fn main` calling `Sys::write(1, <literal>)`
+    // — the FS2 gate (`docs/stdlib.md` §8): a `fn main` calling `Floor::write_bytes(1, <literal words>)`
     // prints those exact bytes via a compiler-emitted `write`(1) syscall, links
     // freestanding (empty NEEDED, no undefined/libc/`ck_rt` symbols, low KB), exit 0.
     "freestanding_write",
     // `freestanding_log_run::fn_main_logs_via_cklang_provider_freestanding_and_exits_zero`
     // — the FS3 gate (`docs/stdlib.md` §8, the payoff): `fn main` calling
     // `Log::info("Hello, world")` dispatches to the real CkLang `StdoutLog`
-    // provider (`Sys::write(1, msg)`), prints those exact bytes via one
+    // provider (`Floor::write_bytes(1, msg words)`), prints those exact bytes via one
     // compiler-emitted `write`(1) syscall, links freestanding (empty NEEDED, no
     // undefined/libc/`ck_rt` symbols, low KB), exit 0.
     "freestanding_log",

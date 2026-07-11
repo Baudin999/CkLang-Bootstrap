@@ -1,17 +1,20 @@
 //! Intrinsic call-site lowering — the shared floor leaf emit, split out of the
 //! codegen root to keep it under the file-LoC cap (R3).
 //!
-//! [`emit_intrinsic_call`] is the ONE site every non-user call bottoms out in. It
-//! maps the callee's registered `(module, op)` name to one of THREE leaf kinds
-//! (`docs/stdlib.md` §2), never string-matching the call site:
+//! [`emit_intrinsic_call`] is the ONE site every non-user call bottoms out in.
+//! It maps the callee's **body opcode** (`= intrinsic.<opcode>`, read off
+//! `Floor.ck` by the driver — the fn name never decides) to one of two leaf
+//! kinds (`docs/stdlib.md` §2), never string-matching the call site:
 //!
-//! - a **machine-op leaf** (`Memory::handle_at` / `load` / `store` /
-//!   `size_of<T>`, FS4) — a single Cranelift IR op (`iadd` / `load` / `store` /
-//!   `iconst`), no external symbol at all;
-//! - a **syscall leaf** (`Sys::write`, `Memory::os_acquire`/`os_release`) — the
-//!   per-OS syscall number + marshalling ([`resolution::syscall_spec`]), lowered
-//!   to `call ck_syscall(nr, a1..)` against the hand-asm trampoline;
-//!   floor.
+//! - a **machine-op leaf** (the scalar ISA + `load`/`store`) — a single
+//!   Cranelift IR op, emitted verbatim through the format strategy, no
+//!   external symbol at all;
+//! - a **syscall leaf** (`write`/`openat`/`mmap`/…) — the per-OS syscall
+//!   number + marshalling ([`resolution::syscall_spec`]), lowered to
+//!   `call ck_syscall(nr, a1..)` against the hand-asm trampoline.
+//!
+//! The condemned compounds (the `Memory` rump, the `Bytes` ABI-word pair) are
+//! the fn-name-keyed residue, allow-listed until their owning slices land.
 //!
 //! Effect-position calls go through [`emit_intrinsic_call`] (any value is
 //! discarded); value-position calls (`load<T>`, `os_acquire`, a value-returning
@@ -35,7 +38,7 @@ use super::{CodegenError, LocalSlots, UnitMainBody, emit_arg, user_fn, user_fn_c
 /// against `ck_start.o` at link time. `i64 ck_syscall(i64 nr, i64 a1..a6)` — the
 /// `SysV` `call` codegen emits; the trampoline shifts the args into the kernel's
 /// syscall registers and executes the sole `syscall` instruction (`docs/stdlib.md`
-/// §6.1). Every **syscall leaf** (`Sys::write`, `mmap`, `munmap`) lowers to a
+/// §6.1). Every **syscall leaf** (`Floor::write_bytes`, `mmap`, `munmap`) lowers to a
 /// `call` on this, whether reached from `ck_entry`, a user fn, or an actor.
 const SYSCALL_SYMBOL: &str = "ck_syscall";
 
@@ -61,9 +64,10 @@ const MMAP_OFFSET: i64 = 0;
 
 /// Lower a call to a floor-intrinsic fn **for its effect** (any value discarded).
 /// The callee's `FnId` — a concrete `Item(Fn)` or a dispatched interface `Op` —
-/// maps to its `(module, op)` name, which selects the leaf kind: a machine-op
-/// (`Memory::store` etc.) or a syscall (`Sys::write`, `os_release`). The call's
-/// intrinsic-ness comes entirely from the callee's registered identity — never
+/// maps to its `(module, op)` pair (op = the body opcode, or the fn name for a
+/// condemned bare-body compound), which selects the leaf kind: a machine-op
+/// (`Floor::store` etc.) or a syscall (`Floor::write_bytes`, `os_release`). The
+/// call's intrinsic-ness comes entirely from the callee's identity — never
 /// from the call site. (The pre-FS8 external-symbol tier — `ck_rt_*` — is gone.)
 pub(super) fn emit_intrinsic_call(
     fb: &mut FunctionBuilder,
@@ -76,7 +80,7 @@ pub(super) fn emit_intrinsic_call(
     let (module_name, op, callee_span) = intrinsic_name(inputs, callee)?;
 
     // A machine-op leaf (FS4): `Memory::store` emits a `store` (Unit, no value);
-    // `handle_at`/`load`/`size_of` would produce a value that is discarded here.
+    // `handle_at`/`load` would produce a value that is discarded here.
     if resolution::is_machine_op(module_name, op) {
         emit_machine_op(
             fb,
@@ -89,7 +93,7 @@ pub(super) fn emit_intrinsic_call(
         return Ok(());
     }
 
-    // A syscall leaf (`Sys::write`, `Memory::os_release`, `os_acquire`): marshal
+    // A syscall leaf (`Floor::write_bytes`, `Memory::os_release`, `os_acquire`): marshal
     // its args and call the hand-asm `ck_syscall` trampoline; its `i64` result (a
     // byte count / address / `-errno`) is discarded in effect position.
     if let Some(spec) = resolution::syscall_spec(module_name, op) {
@@ -107,7 +111,7 @@ pub(super) fn emit_intrinsic_call(
 /// Lower a call **for its value** — the value-position twin of
 /// [`emit_intrinsic_call`]. A value-returning **user fn** (FS4's `roundtrip`)
 /// folds to its emitted Cranelift function; a **machine-op leaf** that yields a
-/// value (`handle_at` → `iadd`, `load` → `load`, `size_of` → `iconst`) or a
+/// value (`handle_at` → `iadd`, `load` → `load`) or a
 /// **syscall leaf** value (`os_acquire` → `mmap`'s returned address) emits the op
 /// and returns its result. `store` / `os_release` are Unit and
 /// are not value calls (an `Unsupported`).
@@ -170,13 +174,17 @@ fn intrinsic_name<'a>(
     Ok((module_name, op, callee_node.span))
 }
 
-/// Emit a **machine-op leaf** (FS4) as a single Cranelift IR op. `handle_at(base,
-/// off)` → `iadd` (the one place pointer arithmetic exists); `load(at)` → a
-/// `load` of `T`'s Cranelift type (from the driver's turbofish map, keyed by the
-/// callee span); `store(at, v)` → a `store` of `v`'s word (Unit — returns `None`);
-/// `size_of<T>()` → a compile-time `iconst` of `T`'s byte width. Operands are
-/// emitted through the shared scalar value frame ([`emit_scalar_value`]), so a
-/// nested `handle_at` inside a `load`/`store` recomputes the SAME address.
+/// Emit a **machine-op leaf** as a single Cranelift IR op, keyed off the
+/// **body opcode** (`Floor.ck`): a scalar-ISA opcode routes through the
+/// format-driven strategy ([`super::format`] — `Floor::handle_at`'s body
+/// `intrinsic.iadd` emits an `iadd` like any other Binary leaf); `load(at)` →
+/// a `load` of `T`'s Cranelift type (from the driver's turbofish map, keyed by
+/// the callee span); `store(at, v)` → a `store` of `v`'s word (Unit — returns
+/// `None`). The one fn-name-keyed arm left is the condemned `Bytes` ABI-word
+/// pair (bare `= intrinsic` — no opcode; owning slice: prelude/String).
+/// Operands are emitted through the shared scalar value frame
+/// ([`emit_scalar_value`]), so a nested `handle_at` inside a `load`/`store`
+/// recomputes the SAME address.
 fn emit_machine_op(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -186,25 +194,11 @@ fn emit_machine_op(
     args: &[ExprId],
 ) -> Result<Option<Value>, CodegenError> {
     let (_module_name, op, callee_span) = name;
-    // Stage A: the format-driven scalar-ISA strategy, selected from the source
-    // opcode (`Floor.iadd`'s body is `intrinsic.iadd`, `Floor.ieq`'s is
-    // `intrinsic.icmp_eq`). The memory `load`/`store`/`handle_at`/`size_of` and
-    // String ABI-word tiers stay below (they key off the fn NAME for the
-    // coexisting Memory/Bytes bare-body compounds, and `load`/`store` share the
-    // opcode name).
     if let Some(fmt) = super::format::classify(op) {
         return super::format::emit(fb, module, inputs, locals, &fmt, (op, callee_span), args)
             .map(Some);
     }
     match op {
-        "handle_at" => {
-            let [base, offset] = args else {
-                return Err(CodegenError::Unsupported(callee_span));
-            };
-            let base = emit_scalar_value(fb, module, inputs, locals, *base)?;
-            let off = emit_scalar_value(fb, module, inputs, locals, *offset)?;
-            Ok(Some(fb.ins().iadd(base, off)))
-        }
         "load" => {
             let [at] = args else {
                 return Err(CodegenError::Unsupported(callee_span));
@@ -232,17 +226,9 @@ fn emit_machine_op(
             fb.ins().store(MemFlags::new(), val, addr, 0);
             Ok(None)
         }
-        // MA1.5: the String ABI-word selection tier (`str_abi_word`).
+        // MA1.5: the String ABI-word selection tier (`str_abi_word`) — the
+        // condemned `Bytes` compound pair (owning slice: prelude/String).
         "of_str" | "str_len" => str_abi_word(fb, module, inputs, locals, (op, callee_span), args),
-        "size_of" => {
-            let kind = inputs
-                .mem_types
-                .lookup(callee_span)
-                .ok_or(CodegenError::Unsupported(callee_span))?;
-            // The byte width comes from the shared frame law (`ck_lower::layout`).
-            let width = kind.field_repr().byte_width();
-            Ok(Some(fb.ins().iconst(types::I64, i64::from(width))))
-        }
         _ => Err(CodegenError::Unsupported(callee_span)),
     }
 }
@@ -291,7 +277,7 @@ fn mem_scalar_type(
 /// Emit a **syscall leaf** as `call ck_syscall(nr, a1..)` to the hand-asm
 /// trampoline, returning its `i64` result (a byte count, an mmap address, or
 /// `-errno`). Marshalling is per-op ([`Marshal`]): `PassThrough` maps the args
-/// 1:1 through the shared [`emit_arg`] frame (so `Sys::write`'s `String` buf
+/// 1:1 through the shared [`emit_arg`] frame (so `Floor::write_bytes`'s `String` buf
 /// expands to `(ptr, len)`, and `os_release`'s `region`/`bytes` pass verbatim);
 /// `MmapAnon` injects the fixed Linux `mmap` constants around the single `bytes`
 /// argument (a 6-arg syscall — its 7th `ck_syscall` param `offset` rides the

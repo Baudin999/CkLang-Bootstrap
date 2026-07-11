@@ -1,6 +1,6 @@
 // u8_roundtrip — the MA1.4 byte-width stone (plan row 14a item (3), the FS4
-// pattern's third machine-op width): `Memory::{load,store,size_of,
-// handle_at}::<u8>` round-trip individual BYTES through a region, with each
+// pattern's third machine-op width): `Floor::{load,store}::<u8>` +
+// `Floor::handle_at` round-trip individual BYTES through a region, with each
 // width PROVEN, not assumed — exit-code arithmetic alone cannot see a
 // word-smear (exit codes truncate to 8 bits), so every check is a full-width
 // `==` in a `match`:
@@ -14,7 +14,9 @@
 //      of exactly one byte (B2b: no `uload8` widening into an i64 word), so a
 //      word-smeared load (which would read 298) is caught.
 //   3. `load::<u8>(1) == 1::<u8>` — the neighbor byte survived and reads back.
-//   4. `size_of::<u8>()` = 1, twice, completing 40 + 1 + 1 = 42.
+//   4. the literal `40 + 1 + 1 = 42` completes the exit code (the old
+//      `size_of::<u8>()` leg died with the leaf — a compile-time type width is
+//      not a runtime emission; slice 1, Floor.ck header).
 //
 // The value literals in `U8` position carry the universal pin (`42::<u8>` —
 // synthesis-only typing: a bare `42` is `Int`, and there is NO numeric
@@ -25,15 +27,15 @@ mod Main
 
 fn main() -> Int {
   let region = Memory::os_acquire(64);
-  Memory::store::<Int>(Memory::handle_at::<Int>(region, 0), 511);
-  Memory::store::<u8>(Memory::handle_at::<u8>(region, 0), 42::<u8>);
-  let low = Memory::load::<u8>(Memory::handle_at::<u8>(region, 0));
-  let high = Memory::load::<u8>(Memory::handle_at::<u8>(region, 1));
-  let word = Memory::load::<Int>(Memory::handle_at::<Int>(region, 0));
+  Floor::store::<Int>(Floor::handle_at(region, 0::<u64>), 511);
+  Floor::store::<u8>(Floor::handle_at(region, 0::<u64>), 42::<u8>);
+  let low = Floor::load::<u8>(Floor::handle_at(region, 0::<u64>));
+  let high = Floor::load::<u8>(Floor::handle_at(region, 1::<u64>));
+  let word = Floor::load::<Int>(Floor::handle_at(region, 0::<u64>));
   match word == 298 {
     true -> match low == 42::<u8> {
       true -> match high == 1::<u8> {
-        true -> 40 + Memory::size_of::<u8>() + Memory::size_of::<u8>()
+        true -> 40 + 1 + 1
         false -> 3
       }
       false -> 2

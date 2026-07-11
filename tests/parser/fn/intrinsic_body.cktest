@@ -2,7 +2,7 @@
 
 mod Memory
 
-fn load() -> Int = intrinsic
+fn os_acquire() -> Int = intrinsic
 
 fn bar() -> Int {
   1
@@ -11,58 +11,58 @@ fn bar() -> Int {
 # expected: cst
 
 /src/Memory.ck:
-SourceFile [0..66]
+SourceFile [0..72]
   ModuleHeader [0..10]
     [0..3]   Mod           "mod"
     [3..4]   Whitespace    " "
     [4..10]   Ident         "Memory"
   [10..11]   Newline       "\n"
   [11..12]   Newline       "\n"
-  FnDecl [12..40]
+  FnDecl [12..46]
     [12..14]   Fn            "fn"
     [14..15]   Whitespace    " "
-    [15..19]   Ident         "load"
-    ParamList [19..21]
-      [19..20]   LParen        "("
-      [20..21]   RParen        ")"
-    ReturnType [21..28]
-      [21..22]   Whitespace    " "
-      [22..24]   Arrow         "->"
-      [24..25]   Whitespace    " "
-      TypeExpr [25..28]
-        TypePath [25..28]
-          [25..28]   Ident         "Int"
-    IntrinsicBody [28..40]
-      [28..29]   Whitespace    " "
-      [29..30]   Eq            "="
+    [15..25]   Ident         "os_acquire"
+    ParamList [25..27]
+      [25..26]   LParen        "("
+      [26..27]   RParen        ")"
+    ReturnType [27..34]
+      [27..28]   Whitespace    " "
+      [28..30]   Arrow         "->"
       [30..31]   Whitespace    " "
-      [31..40]   Intrinsic     "intrinsic"
-  [40..41]   Newline       "\n"
-  [41..42]   Newline       "\n"
-  FnDecl [42..65]
-    [42..44]   Fn            "fn"
-    [44..45]   Whitespace    " "
-    [45..48]   Ident         "bar"
-    ParamList [48..50]
-      [48..49]   LParen        "("
-      [49..50]   RParen        ")"
-    ReturnType [50..57]
-      [50..51]   Whitespace    " "
-      [51..53]   Arrow         "->"
-      [53..54]   Whitespace    " "
-      TypeExpr [54..57]
-        TypePath [54..57]
-          [54..57]   Ident         "Int"
-    Block [57..65]
-      [57..58]   Whitespace    " "
-      [58..59]   LBrace        "{"
-      [59..60]   Newline       "\n"
-      [60..62]   Whitespace    "  "
-      Literal [62..63]
-        [62..63]   IntLit        "1"
-      [63..64]   Newline       "\n"
-      [64..65]   RBrace        "}"
-  [65..66]   Newline       "\n"
+      TypeExpr [31..34]
+        TypePath [31..34]
+          [31..34]   Ident         "Int"
+    IntrinsicBody [34..46]
+      [34..35]   Whitespace    " "
+      [35..36]   Eq            "="
+      [36..37]   Whitespace    " "
+      [37..46]   Intrinsic     "intrinsic"
+  [46..47]   Newline       "\n"
+  [47..48]   Newline       "\n"
+  FnDecl [48..71]
+    [48..50]   Fn            "fn"
+    [50..51]   Whitespace    " "
+    [51..54]   Ident         "bar"
+    ParamList [54..56]
+      [54..55]   LParen        "("
+      [55..56]   RParen        ")"
+    ReturnType [56..63]
+      [56..57]   Whitespace    " "
+      [57..59]   Arrow         "->"
+      [59..60]   Whitespace    " "
+      TypeExpr [60..63]
+        TypePath [60..63]
+          [60..63]   Ident         "Int"
+    Block [63..71]
+      [63..64]   Whitespace    " "
+      [64..65]   LBrace        "{"
+      [65..66]   Newline       "\n"
+      [66..68]   Whitespace    "  "
+      Literal [68..69]
+        [68..69]   IntLit        "1"
+      [69..70]   Newline       "\n"
+      [70..71]   RBrace        "}"
+  [71..72]   Newline       "\n"
 
 # expected: diagnostics
 

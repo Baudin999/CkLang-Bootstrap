@@ -1,5 +1,5 @@
 // Time — impl: the wall clock + the park, PURE CkLang over the MA3b syscall
-// pair (`Sys::clock_gettime`(228) / `Sys::nanosleep`(35)). Public surface +
+// pair (`Floor::clock_gettime`(228) / `Floor::nanosleep`(35)). Public surface +
 // prose in Time.ckh. Nothing here is native: the kernel's `timespec` in/out
 // structs are built and read back with ordinary `Memory` word ops over a
 // per-call scratch region (the Bytes.ck cursor precedent — two extra
@@ -30,9 +30,9 @@ data SleepBound composes Error {
 // fail with a valid pointer — the FS2 result-discard precedent).
 fn now() -> Int {
   let ts = Memory::os_acquire(64);
-  Sys::clock_gettime(0, ts);
-  let sec = Memory::load::<Int>(Memory::handle_at::<Int>(ts, 0));
-  let nsec = Memory::load::<Int>(Memory::handle_at::<Int>(ts, 8));
+  Floor::clock_gettime(0, ts);
+  let sec = Floor::load::<Int>(Floor::handle_at(ts, 0));
+  let nsec = Floor::load::<Int>(Floor::handle_at(ts, 8));
   Memory::os_release(ts, 64);
   let scaled = sec * 1000000000;
   scaled + nsec
@@ -72,9 +72,9 @@ fn guard_domain(ns: Int) -> Int {
 // never correctness.
 fn park(ns: Int) -> Int {
   let req = Memory::os_acquire(64);
-  Memory::store::<Int>(Memory::handle_at::<Int>(req, 0), 0);
-  Memory::store::<Int>(Memory::handle_at::<Int>(req, 8), ns);
-  Sys::nanosleep(req, 0);
+  Floor::store::<Int>(Floor::handle_at(req, 0), 0);
+  Floor::store::<Int>(Floor::handle_at(req, 8), ns);
+  Floor::nanosleep(req, 0);
   Memory::os_release(req, 64);
   0
 }

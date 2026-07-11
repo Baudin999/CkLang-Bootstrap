@@ -8,7 +8,9 @@
 // `Floor.<fn>` over these types. THE FLOOR DEPENDS ON NOTHING.
 //
 // Authored spec: repo-root `Floor.ck`. This is the loader-live copy;
-// `fn tick` is omitted until the `Function<Ret>` (actors) slice lands.
+// `fn tick` is omitted until the `Function<Ret>` (actors) slice lands, and the
+// fn signatures spell `u64` where the root spells `usize` (the alias is not yet
+// transparent in the type lift — see Floor.ck's header note).
 
 mod Floor
 
@@ -91,13 +93,13 @@ fn fgt<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
 fn fge<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
 
 // ── Memory machine-ops — polymorphic over any value type (no `where`) ──
-fn handle_at(base: Region, offset: usize) -> Handle
+fn handle_at(base: Region, offset: u64) -> Handle
 fn load<T>(at: Handle) -> T
 fn store<T>(at: Handle, value: T) -> Unit
 
 // ── Syscalls — the per-OS number stays in ck_codegen::resolution::syscall_spec ──
-fn mmap(bytes: usize) -> usize
-fn munmap(base: usize, bytes: usize) -> Unit
+fn mmap(bytes: u64) -> u64
+fn munmap(base: u64, bytes: u64) -> Unit
 fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit
 fn openat(dirfd: i64, path: Region, flags: i64, mode: i64) -> i64
 fn close(fd: i64) -> i64

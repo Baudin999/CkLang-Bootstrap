@@ -10,8 +10,8 @@ A CkLang program emits `MetaEvent`s as length-prefixed binary records appended
 to `meta.stream` in the run's work dir. The record framing that `ck_rt`'s Rust
 `wire::frame` produces is now produced by CkLang: `Meta.ck` `openat`s the file
 (O_APPEND — per-emit opens compose into one ordered stream, the FS7b fd
-design), frames each record into an `mmap`'d region with `Memory::store` word
-writes, `Sys::write_bytes` appends it, the fd is `Sys::close`d (MA1.0 — the
+design), frames each record into an `mmap`'d region with `Floor::store` word
+writes, `Floor::write_bytes` appends it, the fd is `Floor::close`d (MA1.0 — the
 `close`(3) leaf), and the region is released.
 Bit-compatible with the host reader (`wire.rs`): a 4-byte LE body length, an
 8-byte LE emit timestamp — REAL since MA3b, `Time::now()` nanoseconds since

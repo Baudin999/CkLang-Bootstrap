@@ -32,7 +32,7 @@
 // `S1/FS4` frame is String / Int / floor-handle only). So the decimal report
 // is rendered by a DIVISION-FREE formatter: a powers-of-ten table plus at
 // most nine subtractions per digit (`emit_int` / `emit_seconds`), writing
-// ASCII bytes straight into a Region that `Sys::write_bytes` emits — no
+// ASCII bytes straight into a Region that `Floor::write_bytes` emits — no
 // integer division, no `U8` ever passed to a function.
 
 mod Main
@@ -51,17 +51,17 @@ data SieveBroken composes Error {
 // +2f keeps it odd, so no even cell is ever written. Cursor = scratch word
 // [8]. The 166,666 bound is f=3's exact walk — (1000000-9)/6 + 1, the longest.
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
-  let marked = Memory::load::<u8>(Memory::handle_at::<u8>(flags, f));
+  let marked = Floor::load::<u8>(Floor::handle_at(flags, f::<u64>));
   let start = match marked == 0::<u8> {
     true  -> f * f
     false -> 1000001
   };
   let step = f + f;
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), start);
-  while<166666> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8)) < 1000001 {
-    let j = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
-    Memory::store::<u8>(Memory::handle_at::<u8>(flags, j), 1::<u8>);
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), j + step);
+  Floor::store::<Int>(Floor::handle_at(scratch, 8::<u64>), start);
+  while<166666> Floor::load::<Int>(Floor::handle_at(scratch, 8::<u64>)) < 1000001 {
+    let j = Floor::load::<Int>(Floor::handle_at(scratch, 8::<u64>));
+    Floor::store::<u8>(Floor::handle_at(flags, j::<u64>), 1::<u8>);
+    Floor::store::<Int>(Floor::handle_at(scratch, 8::<u64>), j + step);
   }
 }
 
@@ -75,30 +75,30 @@ fn run_pass() -> Int {
   // Factor walk over ODD f only: start at 3, step by 2 (f + 2). Even factors
   // are skipped entirely — 2 is the only even prime, pre-counted below. Odd
   // f from 3..999 = 499 passes (marked composite f no-op inside `strike`).
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), 3);
-  while<499> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) * Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) < 1000001 {
-    let f = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0));
+  Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), 3);
+  while<499> Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>)) * Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>)) < 1000001 {
+    let f = Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>));
     strike(flags, scratch, f);
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), f + 2);
+    Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), f + 2);
   }
   // Count walk over ODD candidates only: pre-count the prime 2 (scratch[24] =
   // 1), then walk i = 3, 5, .. counting unmarked odds. Evens are never struck,
   // so they are excluded by the stride, not by their flag. i = 3..999999 =
   // 499,999 passes.
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 24), 1);
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 3);
-  while<499999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
-    let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16));
-    let flag = Memory::load::<u8>(Memory::handle_at::<u8>(flags, i));
+  Floor::store::<Int>(Floor::handle_at(scratch, 24::<u64>), 1);
+  Floor::store::<Int>(Floor::handle_at(scratch, 16::<u64>), 3);
+  while<499999> Floor::load::<Int>(Floor::handle_at(scratch, 16::<u64>)) < 1000001 {
+    let i = Floor::load::<Int>(Floor::handle_at(scratch, 16::<u64>));
+    let flag = Floor::load::<u8>(Floor::handle_at(flags, i::<u64>));
     let inc = match flag == 0::<u8> {
       true  -> 1
       false -> 0
     };
-    let c = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 24));
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 24), c + inc);
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), i + 2);
+    let c = Floor::load::<Int>(Floor::handle_at(scratch, 24::<u64>));
+    Floor::store::<Int>(Floor::handle_at(scratch, 24::<u64>), c + inc);
+    Floor::store::<Int>(Floor::handle_at(scratch, 16::<u64>), i + 2);
   }
-  let count = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 24));
+  let count = Floor::load::<Int>(Floor::handle_at(scratch, 24::<u64>));
   Memory::os_release(scratch, 64);
   Memory::os_release(flags, 1000001);
   count
@@ -120,36 +120,36 @@ fn want_count(count: Int) -> Int {
 // thousands, elapsed is ~5e9 ns). Explicit stores, not a computed loop: the
 // literals ARE the table, greppable at a glance.
 fn fill_powers(pw: Region) -> Unit {
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 0), 1);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 8), 10);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 16), 100);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 24), 1000);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 32), 10000);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 40), 100000);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 48), 1000000);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 56), 10000000);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 64), 100000000);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 72), 1000000000);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 80), 10000000000);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 88), 100000000000);
-  Memory::store::<Int>(Memory::handle_at::<Int>(pw, 96), 1000000000000);
+  Floor::store::<Int>(Floor::handle_at(pw, 0::<u64>), 1);
+  Floor::store::<Int>(Floor::handle_at(pw, 8::<u64>), 10);
+  Floor::store::<Int>(Floor::handle_at(pw, 16::<u64>), 100);
+  Floor::store::<Int>(Floor::handle_at(pw, 24::<u64>), 1000);
+  Floor::store::<Int>(Floor::handle_at(pw, 32::<u64>), 10000);
+  Floor::store::<Int>(Floor::handle_at(pw, 40::<u64>), 100000);
+  Floor::store::<Int>(Floor::handle_at(pw, 48::<u64>), 1000000);
+  Floor::store::<Int>(Floor::handle_at(pw, 56::<u64>), 10000000);
+  Floor::store::<Int>(Floor::handle_at(pw, 64::<u64>), 100000000);
+  Floor::store::<Int>(Floor::handle_at(pw, 72::<u64>), 1000000000);
+  Floor::store::<Int>(Floor::handle_at(pw, 80::<u64>), 10000000000);
+  Floor::store::<Int>(Floor::handle_at(pw, 88::<u64>), 100000000000);
+  Floor::store::<Int>(Floor::handle_at(pw, 96::<u64>), 1000000000000);
 }
 
 // Fill the glyph table `gl` (U8 bytes): gl[0..9] = '0'..'9' (ASCII 48..57),
 // gl[10] = '.' (46). A glyph is copied byte-to-byte (load::<u8> -> store::<u8>,
 // both inline) so no U8 value ever crosses a function boundary.
 fn fill_glyphs(gl: Region) -> Unit {
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 0), 48::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 1), 49::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 2), 50::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 3), 51::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 4), 52::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 5), 53::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 6), 54::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 7), 55::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 8), 56::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 9), 57::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(gl, 10), 46::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 0::<u64>), 48::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 1::<u64>), 49::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 2::<u64>), 50::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 3::<u64>), 51::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 4::<u64>), 52::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 5::<u64>), 53::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 6::<u64>), 54::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 7::<u64>), 55::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 8::<u64>), 56::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 9::<u64>), 57::<u8>);
+  Floor::store::<u8>(Floor::handle_at(gl, 10::<u64>), 46::<u8>);
 }
 
 // Extract the digit at place `pw[idx]` from the remaining value held in
@@ -157,25 +157,26 @@ fn fill_glyphs(gl: Region) -> Unit {
 // remainder IN PLACE and returning the count (0..9). Division-free — this
 // three-line loop is what stands in for `/` and `%`.
 fn digit_at(pw: Region, work: Region, idx: Int) -> Int {
-  let place = Memory::load::<Int>(Memory::handle_at::<Int>(pw, idx * 8));
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 32), 0);
-  while<9> Memory::load::<Int>(Memory::handle_at::<Int>(work, 0)) >= place {
-    let rem = Memory::load::<Int>(Memory::handle_at::<Int>(work, 0));
-    Memory::store::<Int>(Memory::handle_at::<Int>(work, 0), rem - place);
-    let d = Memory::load::<Int>(Memory::handle_at::<Int>(work, 32));
-    Memory::store::<Int>(Memory::handle_at::<Int>(work, 32), d + 1);
+  let place_off = idx * 8;
+  let place = Floor::load::<Int>(Floor::handle_at(pw, place_off::<u64>));
+  Floor::store::<Int>(Floor::handle_at(work, 32::<u64>), 0);
+  while<9> Floor::load::<Int>(Floor::handle_at(work, 0::<u64>)) >= place {
+    let rem = Floor::load::<Int>(Floor::handle_at(work, 0::<u64>));
+    Floor::store::<Int>(Floor::handle_at(work, 0::<u64>), rem - place);
+    let d = Floor::load::<Int>(Floor::handle_at(work, 32::<u64>));
+    Floor::store::<Int>(Floor::handle_at(work, 32::<u64>), d + 1);
   }
-  Memory::load::<Int>(Memory::handle_at::<Int>(work, 32))
+  Floor::load::<Int>(Floor::handle_at(work, 32::<u64>))
 }
 
 // Write glyph `gl[slot]` into `buf` at the current length `work[8]`, then
 // advance the length by `keep` (1 to keep the glyph, 0 to let the next write
 // overwrite it — how leading zeros are suppressed without a branch).
 fn put_glyph(buf: Region, gl: Region, work: Region, slot: Int, keep: Int) -> Unit {
-  let len = Memory::load::<Int>(Memory::handle_at::<Int>(work, 8));
-  let ch = Memory::load::<u8>(Memory::handle_at::<u8>(gl, slot));
-  Memory::store::<u8>(Memory::handle_at::<u8>(buf, len), ch);
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 8), len + keep);
+  let len = Floor::load::<Int>(Floor::handle_at(work, 8::<u64>));
+  let ch = Floor::load::<u8>(Floor::handle_at(gl, slot::<u64>));
+  Floor::store::<u8>(Floor::handle_at(buf, len::<u64>), ch);
+  Floor::store::<Int>(Floor::handle_at(work, 8::<u64>), len + keep);
 }
 
 // Render `n` as decimal into `buf`, returning the byte length. Walk places
@@ -183,19 +184,19 @@ fn put_glyph(buf: Region, gl: Region, work: Region, slot: Int, keep: Int) -> Uni
 // the units place (`idx == 0`) so zero renders as "0". work: [0] rem, [8]
 // len, [16] started, [24] idx, [32] digit.
 fn emit_int(buf: Region, pw: Region, gl: Region, work: Region, n: Int) -> Int {
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 0), n);
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 8), 0);
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 16), 0);
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 24), 12);
-  while<13> Memory::load::<Int>(Memory::handle_at::<Int>(work, 24)) >= 0 {
-    let idx = Memory::load::<Int>(Memory::handle_at::<Int>(work, 24));
+  Floor::store::<Int>(Floor::handle_at(work, 0::<u64>), n);
+  Floor::store::<Int>(Floor::handle_at(work, 8::<u64>), 0);
+  Floor::store::<Int>(Floor::handle_at(work, 16::<u64>), 0);
+  Floor::store::<Int>(Floor::handle_at(work, 24::<u64>), 12);
+  while<13> Floor::load::<Int>(Floor::handle_at(work, 24::<u64>)) >= 0 {
+    let idx = Floor::load::<Int>(Floor::handle_at(work, 24::<u64>));
     let digit = digit_at(pw, work, idx);
-    let prev = Memory::load::<Int>(Memory::handle_at::<Int>(work, 16));
+    let prev = Floor::load::<Int>(Floor::handle_at(work, 16::<u64>));
     let started = match digit > 0 {
       true  -> 1
       false -> prev
     };
-    Memory::store::<Int>(Memory::handle_at::<Int>(work, 16), started);
+    Floor::store::<Int>(Floor::handle_at(work, 16::<u64>), started);
     let last = match idx == 0 {
       true  -> 1
       false -> 0
@@ -205,9 +206,9 @@ fn emit_int(buf: Region, pw: Region, gl: Region, work: Region, n: Int) -> Int {
       false -> last
     };
     put_glyph(buf, gl, work, digit, keep);
-    Memory::store::<Int>(Memory::handle_at::<Int>(work, 24), idx - 1);
+    Floor::store::<Int>(Floor::handle_at(work, 24::<u64>), idx - 1);
   }
-  Memory::load::<Int>(Memory::handle_at::<Int>(work, 8))
+  Floor::load::<Int>(Floor::handle_at(work, 8::<u64>))
 }
 
 // Render `ns` nanoseconds as decimal SECONDS ("S.fffffffff", nine fraction
@@ -217,24 +218,24 @@ fn emit_int(buf: Region, pw: Region, gl: Region, work: Region, n: Int) -> Int {
 // is the nine-digit fraction (every digit kept), and a '.' (glyph slot 10) is
 // written just before the first fraction digit (idx == 8).
 fn emit_seconds(buf: Region, pw: Region, gl: Region, work: Region, ns: Int) -> Int {
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 0), ns);
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 8), 0);
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 16), 0);
-  Memory::store::<Int>(Memory::handle_at::<Int>(work, 24), 10);
-  while<11> Memory::load::<Int>(Memory::handle_at::<Int>(work, 24)) >= 0 {
-    let idx = Memory::load::<Int>(Memory::handle_at::<Int>(work, 24));
+  Floor::store::<Int>(Floor::handle_at(work, 0::<u64>), ns);
+  Floor::store::<Int>(Floor::handle_at(work, 8::<u64>), 0);
+  Floor::store::<Int>(Floor::handle_at(work, 16::<u64>), 0);
+  Floor::store::<Int>(Floor::handle_at(work, 24::<u64>), 10);
+  while<11> Floor::load::<Int>(Floor::handle_at(work, 24::<u64>)) >= 0 {
+    let idx = Floor::load::<Int>(Floor::handle_at(work, 24::<u64>));
     let dot = match idx == 8 {
       true  -> 1
       false -> 0
     };
     put_glyph(buf, gl, work, 10, dot);
     let digit = digit_at(pw, work, idx);
-    let prev = Memory::load::<Int>(Memory::handle_at::<Int>(work, 16));
+    let prev = Floor::load::<Int>(Floor::handle_at(work, 16::<u64>));
     let started = match digit > 0 {
       true  -> 1
       false -> prev
     };
-    Memory::store::<Int>(Memory::handle_at::<Int>(work, 16), started);
+    Floor::store::<Int>(Floor::handle_at(work, 16::<u64>), started);
     let force = match idx == 9 {
       true  -> 1
       false -> 0
@@ -252,9 +253,9 @@ fn emit_seconds(buf: Region, pw: Region, gl: Region, work: Region, ns: Int) -> I
       false -> frac
     };
     put_glyph(buf, gl, work, digit, keep);
-    Memory::store::<Int>(Memory::handle_at::<Int>(work, 24), idx - 1);
+    Floor::store::<Int>(Floor::handle_at(work, 24::<u64>), idx - 1);
   }
-  Memory::load::<Int>(Memory::handle_at::<Int>(work, 8))
+  Floor::load::<Int>(Floor::handle_at(work, 8::<u64>))
 }
 
 // --- The actor: race for five seconds, then report -------------------------
@@ -269,30 +270,33 @@ actor Main {
     fill_powers(pw);
     fill_glyphs(gl);
     // ctl: [0] passes, [8] deadline (start + 5,000,000,000 ns).
-    Memory::store::<Int>(Memory::handle_at::<Int>(ctl, 0), 0);
+    Floor::store::<Int>(Floor::handle_at(ctl, 0::<u64>), 0);
     let start = Time::now();
-    Memory::store::<Int>(Memory::handle_at::<Int>(ctl, 8), start + 5000000000);
+    Floor::store::<Int>(Floor::handle_at(ctl, 8::<u64>), start + 5000000000);
     // Race: one verified sieve per iteration until the deadline passes. The
     // 100,000 bound is a safety ceiling (a 1M-flag byte sieve cannot run
     // under ~50 us, so 5 s cannot reach it) — the loop exits on the clock,
     // never the bound.
-    while<100000> Time::now() < Memory::load::<Int>(Memory::handle_at::<Int>(ctl, 8)) {
+    while<100000> Time::now() < Floor::load::<Int>(Floor::handle_at(ctl, 8::<u64>)) {
       let count = run_pass();
       let g = want_count(count);
-      let p = Memory::load::<Int>(Memory::handle_at::<Int>(ctl, 0));
-      Memory::store::<Int>(Memory::handle_at::<Int>(ctl, 0), p + 1);
+      let p = Floor::load::<Int>(Floor::handle_at(ctl, 0::<u64>));
+      Floor::store::<Int>(Floor::handle_at(ctl, 0::<u64>), p + 1);
     }
     let elapsed = Time::now() - start;
-    let passes = Memory::load::<Int>(Memory::handle_at::<Int>(ctl, 0));
-    // Emit the drag-race line: literals via Sys::write (String), the two
-    // rendered numbers via Sys::write_bytes (the digit Region).
-    Sys::write(1, "cklang;");
+    let passes = Floor::load::<Int>(Floor::handle_at(ctl, 0::<u64>));
+    // Emit the drag-race line: literals via Floor::write_bytes over the
+    // String ABI words, the two rendered numbers via the digit Region.
+    let out_len = Bytes::str_len("cklang;");
+    Floor::write_bytes(1::<i64>, Bytes::of_str("cklang;"), out_len::<i64>);
     let n1 = emit_int(out, pw, gl, work, passes);
-    Sys::write_bytes(1, out, n1);
-    Sys::write(1, ";");
+    Floor::write_bytes(1::<i64>, out, n1::<i64>);
+    let out_len1 = Bytes::str_len(";");
+    Floor::write_bytes(1::<i64>, Bytes::of_str(";"), out_len1::<i64>);
     let n2 = emit_seconds(out, pw, gl, work, elapsed);
-    Sys::write_bytes(1, out, n2);
-    Sys::write(1, ";1;algorithm=base,faithful=yes,bits=8\n");
+    Floor::write_bytes(1::<i64>, out, n2::<i64>);
+    let out_len2 = Bytes::str_len(";1;algorithm=base,faithful=yes,bits=8\n");
+    Floor::write_bytes(1::<i64>, Bytes::of_str(";1;algorithm=base,faithful=yes,bits=8\n"), out_len2::<i64>);
     Memory::os_release(ctl, 64);
     Memory::os_release(out, 64);
     Memory::os_release(work, 128);

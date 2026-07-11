@@ -39,16 +39,16 @@ mod Main
 // caller's scratch word at offset 8 (no acquisition here — this fn runs
 // inside the factor walk).
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
-  let marked = Memory::load::<u8>(Memory::handle_at::<u8>(flags, f));
+  let marked = Floor::load::<u8>(Floor::handle_at(flags, f::<u64>));
   let start = match marked == 0::<u8> {
     true  -> f * f
     false -> 1000001
   };
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), start);
-  while<499999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8)) < 1000001 {
-    let j = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 8));
-    Memory::store::<u8>(Memory::handle_at::<u8>(flags, j), 1::<u8>);
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 8), j + f);
+  Floor::store::<Int>(Floor::handle_at(scratch, 8::<u64>), start);
+  while<499999> Floor::load::<Int>(Floor::handle_at(scratch, 8::<u64>)) < 1000001 {
+    let j = Floor::load::<Int>(Floor::handle_at(scratch, 8::<u64>));
+    Floor::store::<u8>(Floor::handle_at(flags, j::<u64>), 1::<u8>);
+    Floor::store::<Int>(Floor::handle_at(scratch, 8::<u64>), j + f);
   }
 }
 
@@ -57,29 +57,29 @@ fn main() -> Int {
   let scratch = Memory::os_acquire(64);
   // Scratch words: [0] the factor f, [8] strike's j, [16] the count walk's
   // i, [24] the running prime count.
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), 2);
-  while<999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) * Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0)) < 1000001 {
-    let f = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 0));
+  Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), 2);
+  while<999> Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>)) * Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>)) < 1000001 {
+    let f = Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>));
     strike(flags, scratch, f);
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 0), f + 1);
+    Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), f + 1);
   }
-  Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), 2);
-  while<999999> Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16)) < 1000001 {
-    let i = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 16));
-    let flag = Memory::load::<u8>(Memory::handle_at::<u8>(flags, i));
+  Floor::store::<Int>(Floor::handle_at(scratch, 16::<u64>), 2);
+  while<999999> Floor::load::<Int>(Floor::handle_at(scratch, 16::<u64>)) < 1000001 {
+    let i = Floor::load::<Int>(Floor::handle_at(scratch, 16::<u64>));
+    let flag = Floor::load::<u8>(Floor::handle_at(flags, i::<u64>));
     let inc = match flag == 0::<u8> {
       true  -> 1
       false -> 0
     };
-    let c = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 24));
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 24), c + inc);
-    Memory::store::<Int>(Memory::handle_at::<Int>(scratch, 16), i + 1);
+    let c = Floor::load::<Int>(Floor::handle_at(scratch, 24::<u64>));
+    Floor::store::<Int>(Floor::handle_at(scratch, 24::<u64>), c + inc);
+    Floor::store::<Int>(Floor::handle_at(scratch, 16::<u64>), i + 1);
   }
-  let count = Memory::load::<Int>(Memory::handle_at::<Int>(scratch, 24));
-  let top = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999983));
-  let comp = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 999981));
-  let two = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 2));
-  let four = Memory::load::<u8>(Memory::handle_at::<u8>(flags, 4));
+  let count = Floor::load::<Int>(Floor::handle_at(scratch, 24::<u64>));
+  let top = Floor::load::<u8>(Floor::handle_at(flags, 999983::<u64>));
+  let comp = Floor::load::<u8>(Floor::handle_at(flags, 999981::<u64>));
+  let two = Floor::load::<u8>(Floor::handle_at(flags, 2::<u64>));
+  let four = Floor::load::<u8>(Floor::handle_at(flags, 4::<u64>));
   Memory::os_release(scratch, 64);
   Memory::os_release(flags, 1000001);
   match count == 78498 {

@@ -1,6 +1,6 @@
 // Bytes — impl: byte operations in PURE CkLang (MA1.5, plan row 14a item
 // (4)). Public surface + prose in Bytes.ckh. Every line here is CkLang over
-// the registered floor ISA — `Memory::{load,store,handle_at}::<u8>` (MA1.4's
+// the registered floor ISA — `Floor::{load,store}::<u8>` + `Floor::handle_at` (MA1.4's
 // byte width) driven by a `while<N>` loop (MA1.2) — plus the two String
 // ABI-word leaves below. This unit is WHY the row's primitives exist: the
 // `Meta.ck` wire framing copies its record text through `copy`, retiring the
@@ -23,11 +23,11 @@ mod Bytes
 // never move.
 fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit {
   let cursor = Memory::os_acquire(64);
-  while<65536> Memory::load::<Int>(Memory::handle_at::<Int>(cursor, 0)) < len {
-    let i = Memory::load::<Int>(Memory::handle_at::<Int>(cursor, 0));
-    let b = Memory::load::<u8>(Memory::handle_at::<u8>(src, i));
-    Memory::store::<u8>(Memory::handle_at::<u8>(dst, at + i), b);
-    Memory::store::<Int>(Memory::handle_at::<Int>(cursor, 0), i + 1);
+  while<65536> Floor::load::<Int>(Floor::handle_at(cursor, 0)) < len {
+    let i = Floor::load::<Int>(Floor::handle_at(cursor, 0));
+    let b = Floor::load::<u8>(Floor::handle_at(src, i));
+    Floor::store::<u8>(Floor::handle_at(dst, at + i), b);
+    Floor::store::<Int>(Floor::handle_at(cursor, 0), i + 1);
   }
   Memory::os_release(cursor, 64);
 }

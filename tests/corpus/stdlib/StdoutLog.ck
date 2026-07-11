@@ -7,8 +7,9 @@
 // environment in config.{env}.ck when several exist.
 //
 // FREESTANDING (FS3, stdlib.md §8): each operation is now REAL CkLang over the
-// syscall leaf `Sys::write(1, …)` — no `= intrinsic`, no `ck_rt` symbol. A
-// `String` is a `(ptr, len)` pair, so `Sys::write(1, msg)` marshals to the Linux
+// `Floor::write_bytes(1, …)` syscall leaf over the String's ABI words
+// (`Bytes::of_str`/`str_len`) — no `= intrinsic`, no `ck_rt` symbol. A
+// `String` is a `(ptr, len)` pair, so `Floor::write_bytes(1, Bytes::of_str(msg), Bytes::str_len(msg))` marshals to the Linux
 // `write`(1) syscall (fd 1 = stdout) through the hand-asm `ck_syscall`
 // trampoline. `Log::info(...)` therefore does CkLang work — dispatch → this fn →
 // one syscall — down to a single `write` the compiler emitted, with no libc.
@@ -24,21 +25,21 @@
 mod StdoutLog provides Log
 
 /// <summary>Write a `trace`-level line to stdout (raw message, one `write`(1) syscall).</summary>
-fn trace(msg: String) -> Unit { Sys::write(1, msg) }
+fn trace(msg: String) -> Unit { Floor::write_bytes(1, Bytes::of_str(msg), Bytes::str_len(msg)) }
 
 /// <summary>Write a `debug`-level line to stdout (raw message, one `write`(1) syscall).</summary>
-fn debug(msg: String) -> Unit { Sys::write(1, msg) }
+fn debug(msg: String) -> Unit { Floor::write_bytes(1, Bytes::of_str(msg), Bytes::str_len(msg)) }
 
 /// <summary>Write an `info`-level line to stdout (raw message, one `write`(1) syscall).</summary>
-fn info(msg: String) -> Unit { Sys::write(1, msg) }
+fn info(msg: String) -> Unit { Floor::write_bytes(1, Bytes::of_str(msg), Bytes::str_len(msg)) }
 
 /// <summary>Write a `warn`-level line to stdout (raw message, one `write`(1) syscall).</summary>
-fn warn(msg: String) -> Unit { Sys::write(1, msg) }
+fn warn(msg: String) -> Unit { Floor::write_bytes(1, Bytes::of_str(msg), Bytes::str_len(msg)) }
 
 /// <summary>Write an `error`-level line to stdout (raw message, one `write`(1) syscall).</summary>
-fn error(msg: String) -> Unit { Sys::write(1, msg) }
+fn error(msg: String) -> Unit { Floor::write_bytes(1, Bytes::of_str(msg), Bytes::str_len(msg)) }
 
 /// <summary>Write a `fatal`-level line to stdout. `fatal` is a LOG LEVEL, not a
 /// failure — it writes the highest-severity line and returns `Unit` normally
 /// (raw message, one `write`(1) syscall).</summary>
-fn fatal(msg: String) -> Unit { Sys::write(1, msg) }
+fn fatal(msg: String) -> Unit { Floor::write_bytes(1, Bytes::of_str(msg), Bytes::str_len(msg)) }

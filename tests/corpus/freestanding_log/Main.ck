@@ -4,7 +4,7 @@
 // provider — not a compiler intrinsic. `Log::info("Hello, world")` dispatches to
 // its sole provider `StdoutLog::info` (resolution is callee-driven,
 // docs/effects.md · "Resolving an effect to a provider"), whose body is now real
-// CkLang: `Sys::write(1, msg)`. That bottoms out in ONE `write`(1) syscall the
+// CkLang: `Floor::write_bytes(1, …)`. That bottoms out in ONE `write`(1) syscall the
 // compiler emits via the hand-asm `ck_syscall` trampoline — no libc, no Rust
 // std, no `ck_rt`. Dispatch + user-fn emission + the syscall leaf are the SAME
 // code path the libc `fn main` uses; only the entry wrapper (`ck_entry`) and the

@@ -1,11 +1,48 @@
-// Floor.ck — impl: the closed floor's machine emissions. Public surface + the
-// floor's own machine types live in Floor.ckh. Each body is
-// `= intrinsic.<opcode>(args)` — ONE machine instruction (or one syscall),
-// emitted verbatim, zero translation (`grep intrinsic` enumerates the floor).
-// The compiler knows exactly one rule: `intrinsic.<op>` → emit <op>.
+// Floor.ck — the closed floor: every pure 1:1 machine emission, named.
 //
-// Authored spec: repo-root `Floor.ck`. This is the loader-live copy;
-// `fn tick` is omitted from the live floor until the actors slice lands.
+// This is the whole floor. Each `fn` body is `intrinsic.<opcode>(args)` — one
+// machine instruction (or one syscall), emitted verbatim, zero translation. The
+// compiler knows exactly one rule: `intrinsic.<op>` → emit <op>. No per-op arm,
+// no per-type arm, no signedness pick, no name→opcode table.
+//
+// THE FLOOR DEPENDS ON NOTHING. It is the root: it declares its own machine types
+// (the scalar leaves + `usize`/`Region`/`Handle`/`TickHandle`, in Floor.ckh) and
+// names no unit above it. Everything else — Alloc, Types, Prelude, Operators, and
+// the stdlib (Buffer, File, …) — depends on the floor; the floor depends on no
+// one. The only non-floor names it may use are the two compiler-known atoms,
+// `Unit`/`Nothing`.
+//
+// `intrinsic.*` may appear ONLY in this file (arch-test, plan_intrinsics §5.1).
+// Everything else reaches the machine by calling `Floor.<fn>`. The prelude's
+// trait impls choose WHICH leaf (a signed `Ord` impl calls `Floor.slt`, an
+// unsigned one `Floor.ult`) — the compiler chooses nothing.
+//
+// The scalar leaves are bound to their concrete types with an ENUMERATED `where`
+// — no `Integer`/`Float` marker trait, nothing added to the prelude; the list of
+// legal types is spelled out. `Floor.iadd::<String>` is a compile error because
+// String is not in the `where`. Verbose on purpose: every acceptable type is
+// visible, and the floor itself is type-safe, not just confined. The `where`
+// lists must cover every type Prelude.ck routes to a leaf (Char/Bool/bit reach
+// the integer comparison/bitwise leaves) — the type-checker enforces the match.
+//
+// Signedness is a SPLIT OF LEAVES, not a tag the compiler reads. Ops that don't
+// care (`iadd`, `ineg`, `ieq`) take the full int set; ops that do (divide,
+// remainder, ordering, right-shift, extend) split signed vs unsigned, and the
+// impl picks.
+//
+// NOT here: `size_of` (a compile-time type width, hard-resolved to an `iconst` —
+// not a runtime emission), and `!` (no single instruction does logical-NOT; it
+// is a `Not` trait impl in the prelude over `Floor.ieq`).
+//
+// Authored spec: repo-root `Floor.ck`. This is the loader-live copy; its
+// divergences from the root (each honest, each owned by a named slice):
+//   - header/impl pair: the machine types + bodyless public surface live in
+//     Floor.ckh so `Floor::*` is callable cross-module (N5 privacy law).
+//   - fn signatures spell `u64` where the root spells `usize`: the `type
+//     usize = u64` alias is not yet transparent in the type lift (documented
+//     follow-up in ck_resolve::alloc_item) — the types/primitives slice
+//     restores the alias spelling.
+//   - `fn tick` is commented out until the `Function<Ret>` (actors) slice lands.
 
 mod Floor
 
@@ -21,7 +58,7 @@ fn udiv<T>(a: T, b: T) -> T where T is u8 or u16 or u32 or u64 = intrinsic.udiv(
 fn srem<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 = intrinsic.srem(a, b)
 fn urem<T>(a: T, b: T) -> T where T is u8 or u16 or u32 or u64 = intrinsic.urem(a, b)
 
-// ── Integer comparison — eq/ne sign-blind; ordering split ──
+// ── Integer comparison — eq/ne sign-blind over every int-repr type; ordering split ──
 fn ieq<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_eq(a, b)
 fn ine<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_ne(a, b)
 fn slt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 = intrinsic.icmp_slt(a, b)
@@ -33,7 +70,7 @@ fn ule<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char = intri
 fn ugt<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char = intrinsic.icmp_ugt(a, b)
 fn uge<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char = intrinsic.icmp_uge(a, b)
 
-// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split ──
+// ── Bitwise & shifts — sign-blind incl. bit; right-shift is the signedness split ──
 fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit = intrinsic.band(a, b)
 fn bor<T>(a: T, b: T)  -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit = intrinsic.bor(a, b)
 fn bxor<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit = intrinsic.bxor(a, b)
@@ -42,12 +79,12 @@ fn ishl<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u
 fn sshr<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 = intrinsic.sshr(a, n)
 fn ushr<T>(a: T, n: T) -> T where T is u8 or u16 or u32 or u64 or bit = intrinsic.ushr(a, n)
 
-// ── Width coercion ──
-fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.ireduce(x)
-fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.sextend(x)
-fn uextend<From, To>(x: From) -> To where From is u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.uextend(x)
+// ── Width coercion — the `e::T` turbofish surface (values_02 §1b) lowers here ──
+fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.ireduce(x)   // narrow: low bits
+fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.sextend(x)   // widen, signed source
+fn uextend<From, To>(x: From) -> To where From is u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.uextend(x)   // widen, unsigned source
 
-// ── Float arithmetic & comparison ──
+// ── Float arithmetic & comparison — no signedness; f8/f16 share the f32 repr ──
 fn fadd<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64 = intrinsic.fadd(a, b)
 fn fsub<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64 = intrinsic.fsub(a, b)
 fn fmul<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64 = intrinsic.fmul(a, b)
@@ -60,19 +97,36 @@ fn fle<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64 = intrinsic.fcm
 fn fgt<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64 = intrinsic.fcmp_gt(a, b)
 fn fge<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64 = intrinsic.fcmp_ge(a, b)
 
-// ── Memory machine-ops — the region is offsets, never addresses ──
-fn handle_at(base: Region, offset: usize) -> Handle = intrinsic.iadd(base.offset, offset)
+// ── Memory machine-ops — genuinely polymorphic over any value type (no `where`) ──
+// The region is offsets, never addresses (values_02 §4).
+fn handle_at(base: Region, offset: u64) -> Handle = intrinsic.iadd(base.offset, offset)
 fn load<T>(at: Handle) -> T                          = intrinsic.load(at)
 fn store<T>(at: Handle, value: T) -> Unit            = intrinsic.store(at, value)
 
-// ── Syscalls — the per-OS number stays in ck_codegen::resolution::syscall_spec ──
-fn mmap(bytes: usize) -> usize                            = intrinsic.mmap(bytes)
-fn munmap(base: usize, bytes: usize) -> Unit             = intrinsic.munmap(base, bytes)
-fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit   = intrinsic.write(fd, buf, len)
+// ── Syscalls — the per-OS NUMBER stays in ck_codegen::resolution::syscall_spec ──
+// A syscall's pointer arg is a `Region` (an offset); codegen rebases it base+offset
+// by the SAME uniform ABI-marshalling law for every syscall, never a per-name arm —
+// so the leaf stays 1:1 in what it *emits* (the syscall) and the rebase is generic.
+// The `String`-typed conveniences (`write`/`openat` over a `String`) are NOT floor
+// leaves: splatting a `String`'s (position, len) is >1 op — it is CkLang over these
+// byte-level leaves, written in the String slice (plan_values_02 §5), like Concat.
+// `mmap`/`munmap` are the RAW 1:1 leaves — `mmap` returns one word, the base
+// ADDRESS; each emits exactly one syscall, verbatim. The `Region`-building wrapper
+// (`os_acquire(bytes) -> Region = Region(Floor.mmap(bytes), bytes)`) is NOT a floor
+// leaf — pairing the address with the known size is allocator logic, one tier up in
+// the CkLang region library (Alloc.ck), like `write`/`openat` over a `String`.
+fn mmap(bytes: u64) -> u64                                = intrinsic.mmap(bytes)
+fn munmap(base: u64, bytes: u64) -> Unit                  = intrinsic.munmap(base, bytes)
+fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit    = intrinsic.write(fd, buf, len)
 fn openat(dirfd: i64, path: Region, flags: i64, mode: i64) -> i64 = intrinsic.openat(dirfd, path, flags, mode)
 fn close(fd: i64) -> i64                                  = intrinsic.close(fd)
-fn clock_gettime(clock_id: i64, out: Region) -> i64      = intrinsic.clock_gettime(clock_id, out)
-fn nanosleep(req: Region, rem: i64) -> i64               = intrinsic.nanosleep(req, rem)
+fn clock_gettime(clock_id: i64, out: Region) -> i64       = intrinsic.clock_gettime(clock_id, out)
+fn nanosleep(req: Region, rem: i64) -> i64                = intrinsic.nanosleep(req, rem)
 
-// tick: pending Function<Ret> (actors slice, deferred) — omitted from the live floor until then
+// ── The one sanctioned non-1:1 grain — the recurring tick (setInterval / Timer.Start) ──
+// NOT a machine emission, and NOT a loop the program runs. It REGISTERS `handler`
+// to fire every `interval`, indefinitely. Returns a `TickHandle` for `defer`
+// teardown. `Clock::tick(...)` is the surface over this leaf. The lone exception;
+// no second grain is ever added. `handler` is untyped pending the `Function<Ret>`
+// decision (Types.ck) — DEFERRED to the actors slice; commented out until then.
 // fn tick(handler, interval: i64) -> TickHandle = intrinsic.tick(handler, interval)

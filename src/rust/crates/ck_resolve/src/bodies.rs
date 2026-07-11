@@ -668,12 +668,15 @@ fn unresolved_name(name: &str, span: Span) -> Diagnostic {
     Diagnostic::error("E0301", format!("cannot find `{name}` in this scope"), span)
 }
 
-/// Emit **E0309** for every `= intrinsic`-bodied top-level `fn` whose
-/// `Module::op` qualified name is not in the closed floor registry
-/// (`crate::intrinsics`). The module name (`mod Name`) is the registry-key
-/// prefix; a malformed file with no header is skipped. The floor *target* is
-/// deliberately not in source — only the op name is checked. A self-contained
-/// pass, so body resolution stays untouched.
+/// Emit **E0309** for every `= intrinsic`-bodied top-level `fn` that is
+/// neither a floor leaf nor an allow-listed condemned compound. Floor
+/// membership is the syntactic fact (slice 1): the body names its opcode
+/// (`= intrinsic.<opcode>`) and the module is `Floor` — no name→opcode table.
+/// A bare `= intrinsic` body (no opcode) is legal only for the ratcheting
+/// condemned-compound allow-list (`crate::intrinsics`), each entry owned by
+/// the slice that re-expresses it as CkLang. The module name (`mod Name`) is
+/// the allow-list key prefix; a malformed file with no header is skipped. A
+/// self-contained pass, so body resolution stays untouched.
 fn collect_unknown_intrinsics(root: &SyntaxNode, src: &str, diagnostics: &mut Vec<Diagnostic>) {
     let Some(module) = child_nodes(root)
         .find_map(ModuleHeader::from_node)
@@ -692,16 +695,15 @@ fn collect_unknown_intrinsics(root: &SyntaxNode, src: &str, diagnostics: &mut Ve
         let Some(op) = f.name().map(|n| n.text(src)) else {
             continue;
         };
-        // Stage A: the live floor unit. A `mod Floor` fn whose body is the
-        // opcode form (`= intrinsic.<opcode>(args)`, detected by the presence
-        // of an opcode identifier) IS a registered floor emission — the closed
-        // set is the source-named opcode, checked mechanically here rather than
-        // by a per-name table. The bare `= intrinsic` compounds (Memory/Sys/
-        // Supervisor/…) keep the name-keyed registry below (coexist at A1).
+        // The live floor unit: a `mod Floor` fn whose body is the opcode form
+        // (`= intrinsic.<opcode>(args)`, detected by the presence of an opcode
+        // identifier) IS a floor emission — the closed set is the source-named
+        // opcode, checked mechanically here rather than by a per-name table
+        // (and pinned closed by the architecture test).
         if module == "Floor" && f.intrinsic_opcode_span().is_some() {
             continue;
         }
-        if crate::intrinsics::is_registered_intrinsic(module, op) {
+        if crate::intrinsics::is_condemned_compound(module, op) {
             continue;
         }
         diagnostics.push(Diagnostic::error(

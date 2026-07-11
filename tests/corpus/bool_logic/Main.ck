@@ -44,7 +44,7 @@ mod Main
 // and returns `true`. When a `&&`/`||` short-circuits past it, the store never
 // runs and `s[at]` stays the `os_acquire`-zeroed `0`.
 fn poke(s: Region, at: Int) -> Bool {
-  Memory::store::<u8>(Memory::handle_at::<u8>(s, at), 1::<u8>);
+  Floor::store::<u8>(Floor::handle_at(s, at::<u64>), 1::<u8>);
   true
 }
 
@@ -66,10 +66,10 @@ fn main() -> Int {
   let sc1 = true  && poke(s, 1);   // RHS must RUN         -> s[1] becomes 1
   let sc2 = true  || poke(s, 2);   // RHS must be SKIPPED  -> s[2] stays 0
   let sc3 = false || poke(s, 3);   // RHS must RUN         -> s[3] becomes 1
-  let w0 = Memory::load::<u8>(Memory::handle_at::<u8>(s, 0));
-  let w1 = Memory::load::<u8>(Memory::handle_at::<u8>(s, 1));
-  let w2 = Memory::load::<u8>(Memory::handle_at::<u8>(s, 2));
-  let w3 = Memory::load::<u8>(Memory::handle_at::<u8>(s, 3));
+  let w0 = Floor::load::<u8>(Floor::handle_at(s, 0::<u64>));
+  let w1 = Floor::load::<u8>(Floor::handle_at(s, 1::<u64>));
+  let w2 = Floor::load::<u8>(Floor::handle_at(s, 2::<u64>));
+  let w3 = Floor::load::<u8>(Floor::handle_at(s, 3::<u64>));
 
   match t_and == true {
     true -> match f_and1 == false {

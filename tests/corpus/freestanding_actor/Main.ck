@@ -12,7 +12,7 @@
 //
 // The body allocates ON PURPOSE: the runtime concat needs a fresh block from
 // the actor's arena, so the printed line proves install + adopt really ran
-// before the behavior. Printing rides `Sys::write` (the raw syscall leaf) —
+// before the behavior. Printing rides `Floor::write_bytes` (the raw syscall leaf) —
 // `Log::info` would compose too (StdoutLog is live CkLang since FS3), but the
 // bare leaf keeps this stone about the SUPERVISOR, not about DI.
 //
@@ -30,7 +30,8 @@ mod Main
 actor Main {
   spawn() -> Unit {
     let s = "actor " + "ran\n";
-    Sys::write(1, s);
+    let out_len = Bytes::str_len(s);
+    Floor::write_bytes(1::<i64>, Bytes::of_str(s), out_len::<i64>);
   }
   test {}
 }

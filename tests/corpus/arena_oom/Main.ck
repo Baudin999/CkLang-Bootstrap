@@ -16,7 +16,7 @@
 // fixture traps it — the untrapped crash is THE asserted shape.)
 //
 // Gated by `ck_driver/tests/arena_oom_run.rs` — exit 101, stderr names
-// `OutOfMemory`, the tail `Sys::write` never runs (no stdout).
+// `OutOfMemory`, the tail `Floor::write_bytes` never runs (no stdout).
 
 mod Main
 
@@ -34,5 +34,6 @@ fn main() -> Unit {
   let s10 = s9 + s9;
   let s11 = s10 + s10;
   let s12 = s11 + s11;
-  Sys::write(1, s12);
+  let out_len = Bytes::str_len(s12);
+  Floor::write_bytes(1::<i64>, Bytes::of_str(s12), out_len::<i64>);
 }

@@ -2,7 +2,7 @@ mod Time
 
 """
 The wall clock + the park — the public surface. Impl (pure CkLang over the
-MA3b `Sys::clock_gettime`/`Sys::nanosleep` leaves) in Time.ck. Canonical:
+MA3b `Floor::clock_gettime`/`Floor::nanosleep` leaves) in Time.ck. Canonical:
 stdlib.md §2/§3 + decisions-scheduler-model.md ("the park").
 
 THE UNIT IS NANOSECONDS everywhere (MA3b decision): the meta-stream wire

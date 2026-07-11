@@ -1,32 +1,19 @@
 mod Memory
 
 """
-The irreducible floor. Canonical spec: docs/impl/memory-model/.
+The condemned-compound rump (slice 1, plan_intrinsics §3): the two
+`Region`-building wrappers over the raw `mmap`/`munmap` syscall leaves. Neither
+is a pure 1:1 emission — `os_acquire` pairs the returned address with the
+requested size, `os_release` unpairs it — so both are compounds, allow-listed
+in the architecture test with their owning slice: **alloc**, which re-expresses
+them as Alloc.ck CkLang wrappers over `Floor::mmap`/`Floor::munmap` and deletes
+this module.
 
-This is the true bottom of the tower, below Arena, Buffer, Span, String.
-Everything in the stdlib is CkLang lowered through HIR -> Floor IR -> Cranelift;
-this module is where that recursion STOPS. The handful of `fn`s here have an
-`intrinsic` body (Memory.ck): not a CkLang expression, but a marker that codegen
-lowers the call 1:1 to a single Cranelift instruction (a `load`, a `store`) or
-one OS call (the `mmap`-style region acquire). They are the ONLY fns in the
-whole stdlib with no CkLang body — every other operation, Arena.alloc included,
-is ordinary CkLang built on top of these.
-
-A function whose body is the bare word `intrinsic` is codegen-provided —
-greppable (`grep intrinsic` enumerates the entire trusted floor), and the
-signature here IS the contract codegen must honour. There is no raw machine
-pointer at the surface (it would break record/replay determinism); the pointer
-is the typed `Handle<T>` below, an arena-relative offset the runtime can replay.
+`Region` itself is declared in Floor.ckh (the floor's own machine types); the
+machine-op leaves that used to live here (`load`/`store`/`handle_at`) are
+`Floor.ck` leaves now, and `size_of` is gone entirely (a compile-time type
+width folds to an `iconst`; it is never a runtime emission).
 """
-
-/// <summary>A raw, untyped block of bytes the OS handed us — the one syscall
-/// floor. Opaque (`newtype`): its representation (an address the runtime owns)
-/// is below anything CkLang can spell.</summary>
-newtype Region
-
-/// <summary>The "pointer": a typed, arena-relative reference to a `T` living
-/// inside a `Region`. Opaque; an offset the runtime can replay deterministically.</summary>
-newtype Handle<T>
 
 /// <summary>Ask the OS for `bytes` of fresh memory (the mmap floor). On failure
 /// it is the catastrophic OOM path (R11 upcall), so there is no error arm —
@@ -37,18 +24,3 @@ fn os_acquire(bytes: usize) -> Region
 /// The dual of `os_acquire`; after release the region must not be read — the
 /// arena reclaims wholesale, so this is called once at teardown.</summary>
 fn os_release(region: Region, bytes: usize) -> Unit
-
-/// <summary>The compile-time byte size of `T` — codegen knows every type's
-/// layout, so this folds to a constant. Turbofished at the call site
-/// (`Memory::size_of::<u8>()`), there being no value argument to infer from.</summary>
-fn size_of<T>() -> usize
-
-/// <summary>Form a typed handle to offset `byte_offset` within `base`. The one
-/// place pointer arithmetic exists — confined to the floor, never above Arena.</summary>
-fn handle_at<T>(base: Region, byte_offset: usize) -> Handle<T>
-
-/// <summary>Read the `T` the handle points at — the Cranelift `load`.</summary>
-fn load<T>(at: Handle<T>) -> T
-
-/// <summary>Write `value` at the handle — the Cranelift `store`.</summary>
-fn store<T>(at: Handle<T>, value: T) -> Unit

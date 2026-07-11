@@ -43,7 +43,7 @@ mod Assert
 // poison the running test + record the entry.
 fn soft_check(passed: Int, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Unit {
   let head = Test::head();
-  let actor_id = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4056));
+  let actor_id = Floor::load::<Int>(Floor::handle_at(head, 4056));
   Meta::assert_evaluated(actor_id, passed, text, hint, site_file, site_start, site_end);
   outcome(head, passed, text, hint, site_file, site_start, site_end);
 }
@@ -62,21 +62,21 @@ fn outcome(head: Region, passed: Int, text: String, hint: String, site_file: Int
 // `FailedAssert` entry at the entries cursor, and advance cursor + count.
 // Soft semantics — this RETURNS; the test body continues.
 fn note_failure(head: Region, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Int {
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 4064), 1);
+  Floor::store::<Int>(Floor::handle_at(head, 4064), 1);
   let entry_region = Test::entries();
-  let cursor = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4072));
+  let cursor = Floor::load::<Int>(Floor::handle_at(head, 4072));
   let p = Meta::str_len(text);
   let h = Meta::str_len(hint);
-  Memory::store::<Int>(Memory::handle_at::<Int>(entry_region, cursor + 1), p);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 1), p);
   Meta::append_str(entry_region, cursor + 5, text);
-  Memory::store::<Int>(Memory::handle_at::<Int>(entry_region, cursor + 5 + p), 1);
-  Memory::store::<Int>(Memory::handle_at::<Int>(entry_region, cursor + 6 + p), h);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 5 + p), 1);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 6 + p), h);
   Meta::append_str(entry_region, cursor + 10 + p, hint);
-  Memory::store::<Int>(Memory::handle_at::<Int>(entry_region, cursor + 10 + p + h), site_file);
-  Memory::store::<Int>(Memory::handle_at::<Int>(entry_region, cursor + 14 + p + h), site_start);
-  Memory::store::<Int>(Memory::handle_at::<Int>(entry_region, cursor + 18 + p + h), site_end);
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 4072), cursor + 22 + p + h);
-  let count = Memory::load::<Int>(Memory::handle_at::<Int>(head, 4088));
-  Memory::store::<Int>(Memory::handle_at::<Int>(head, 4088), count + 1);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 10 + p + h), site_file);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 14 + p + h), site_start);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 18 + p + h), site_end);
+  Floor::store::<Int>(Floor::handle_at(head, 4072), cursor + 22 + p + h);
+  let count = Floor::load::<Int>(Floor::handle_at(head, 4088));
+  Floor::store::<Int>(Floor::handle_at(head, 4088), count + 1);
   0
 }

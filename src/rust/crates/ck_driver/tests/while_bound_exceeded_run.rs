@@ -27,7 +27,7 @@ const CRASH_EXIT: i32 = 101;
 
 /// Passing the declared `while<4>` bound raises `IterationBound`, the
 /// untrapped raise crashes the run: stderr names the error type + hint, exit
-/// is 101, and the post-loop `Sys::write` never runs (stdout stays empty).
+/// is 101, and the post-loop `Floor::write_bytes` never runs (stdout stays empty).
 #[test]
 fn passing_the_declared_while_bound_raises_and_crashes_with_the_report() {
     let name = unique_name("ck-while-exceeded");
@@ -52,7 +52,7 @@ fn passing_the_declared_while_bound_raises_and_crashes_with_the_report() {
         stderr.contains("iteration bound `while<N>` was exceeded"),
         "stderr should carry the raise's hint; was:\n{stderr}"
     );
-    // (3) the raise BROKE the stack: the tail `Sys::write` never ran.
+    // (3) the raise BROKE the stack: the tail `Floor::write_bytes` never ran.
     assert!(
         stdout.is_empty(),
         "no stdout may be written past the bound raise; got {:?}",

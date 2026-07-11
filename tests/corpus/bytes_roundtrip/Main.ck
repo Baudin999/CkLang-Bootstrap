@@ -22,17 +22,17 @@ mod Main
 fn main() -> Int {
   let src = Memory::os_acquire(64);
   let dst = Memory::os_acquire(64);
-  Memory::store::<u8>(Memory::handle_at::<u8>(src, 0), 40::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(src, 1), 2::<u8>);
-  Memory::store::<u8>(Memory::handle_at::<u8>(src, 2), 9::<u8>);
+  Floor::store::<u8>(Floor::handle_at(src, 0::<u64>), 40::<u8>);
+  Floor::store::<u8>(Floor::handle_at(src, 1::<u64>), 2::<u8>);
+  Floor::store::<u8>(Floor::handle_at(src, 2::<u64>), 9::<u8>);
   Bytes::copy(src, dst, 3, 2);
   let s = "ck";
   Bytes::copy(Bytes::of_str(s), dst, 6, Bytes::str_len(s));
-  let a = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 3));
-  let b = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 4));
-  let over = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 5));
-  let c0 = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 6));
-  let k1 = Memory::load::<u8>(Memory::handle_at::<u8>(dst, 7));
+  let a = Floor::load::<u8>(Floor::handle_at(dst, 3::<u64>));
+  let b = Floor::load::<u8>(Floor::handle_at(dst, 4::<u64>));
+  let over = Floor::load::<u8>(Floor::handle_at(dst, 5::<u64>));
+  let c0 = Floor::load::<u8>(Floor::handle_at(dst, 6::<u64>));
+  let k1 = Floor::load::<u8>(Floor::handle_at(dst, 7::<u64>));
   match a == 40::<u8> {
     true -> match b == 2::<u8> {
       true -> match over == 0::<u8> {

@@ -11,7 +11,7 @@
 // bound), NO silent drop. `main` installs no `trap`, so the pending raise
 // propagates past every frame to the freestanding entry boundary, which
 // reports `<error>: <hint>` on STDERR and exits 101 — and the tail
-// `Sys::write` never runs (no stdout): the raise BROKE the stack.
+// `Floor::write_bytes` never runs (no stdout): the raise BROKE the stack.
 //
 // Gated by `ck_driver/tests/mailbox_run.rs` — exit 101, stderr names
 // `MailboxFull::NoFreeSlot`, stdout empty.
@@ -23,5 +23,6 @@ fn main() -> Unit {
   Mailbox::enqueue(mb, 1);
   Mailbox::enqueue(mb, 2);
   Mailbox::enqueue(mb, 3);
-  Sys::write(1, "unreachable: the third enqueue must raise");
+  let out_len = Bytes::str_len("unreachable: the third enqueue must raise");
+  Floor::write_bytes(1::<i64>, Bytes::of_str("unreachable: the third enqueue must raise"), out_len::<i64>);
 }

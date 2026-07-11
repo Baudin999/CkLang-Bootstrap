@@ -33,7 +33,7 @@ pub enum ScalarKind {
 impl ScalarKind {
     /// This scalar's [`ValueRepr`] — the shared static-frame representation
     /// (its store/load word list + byte width). Reused by the FS4 `Memory`
-    /// machine-op leaves: `load<T>`'s Cranelift value type and `size_of<T>`'s byte
+    /// machine-op leaves: `load<T>`'s Cranelift value type and a store operand's byte
     /// width both come from `T`'s repr.
     pub(super) fn field_repr(self) -> ValueRepr {
         scalar_repr(self)

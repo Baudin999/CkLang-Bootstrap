@@ -5,7 +5,7 @@
 //! `tests/corpus/freestanding_crash_meta`'s `fn main` calls the CkLang meta
 //! floor `Meta::crashed(7)` — the bootstrap per-event emit fn. It `openat`s the
 //! run's `meta.stream` and frames one `ActorCrashed` record (wire tag 10) into
-//! an `mmap`'d region with `Memory::store` word writes, then `Sys::write_bytes`
+//! an `mmap`'d region with `Memory::store` word writes, then `Floor::write_bytes`
 //! appends its 37 bytes. Before FS6 the wire codec was `ck_rt::wire::frame` in
 //! Rust; now it is lowered CkLang (`Meta.ck`), linked into a freestanding binary
 //! whose only asm is the `ck_syscall` trampoline.

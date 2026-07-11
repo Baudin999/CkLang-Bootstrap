@@ -2,10 +2,10 @@
 //! calls `Log::info("Hello, world")` prints those exact bytes to stdout through a
 //! **real CkLang `Log` provider** — freestanding, no libc — and exits 0.
 //!
-//! Where `freestanding_write_run.rs` proves a *direct* `Sys::write` syscall (FS2),
+//! Where `freestanding_write_run.rs` proves a *direct* `Floor::write_bytes` syscall (FS2),
 //! this proves the whole dispatch chain runs freestanding: `Log::info` dispatches
 //! to its sole provider `StdoutLog::info`, whose body is real CkLang
-//! (`Sys::write(1, msg)`) bottoming out in one `write`(1) syscall the compiler
+//! (`Floor::write_bytes(1, msg words)`) bottoming out in one `write`(1) syscall the compiler
 //! emits via the hand-asm trampoline. Dispatch, user-fn emission (of the
 //! provider), and the syscall leaf are the SAME code path the libc `fn main`
 //! uses; only the `ck_entry` wrapper + the `-nostdlib` link differ (the FS3 thin
@@ -32,7 +32,7 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The exact bytes `freestanding_log`'s `fn main` writes: `Log::info("Hello,
-/// world")` → `StdoutLog::info` → `Sys::write(1, "Hello, world")` — the raw
+/// world")` → `StdoutLog::info` → `Floor::write_bytes(1, …)` — the raw
 /// message, no level prefix (FS3 writes the raw message; the formatted `[INFO] `
 /// prefix needs `String::concat`, out of this cascade).
 const EXPECTED_STDOUT: &[u8] = b"Hello, world";

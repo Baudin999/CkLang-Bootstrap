@@ -1,10 +1,10 @@
 //! The **FS2** gate (`docs/stdlib.md` §8, Phase FS-2): a `fn main` that calls
-//! `Sys::write(1, <string literal>)` prints those exact bytes to stdout via a
+//! `Floor::write_bytes(1, <literal words>)` prints those exact bytes to stdout via a
 //! **compiler-emitted syscall** — freestanding, no libc — and exits 0.
 //!
 //! Where `freestanding_main_run.rs` proves the *empty* `fn main` links no-libc
 //! (FS1) and `stdout_run.rs` proves the *libc* `fn main` path prints, this proves
-//! the freestanding `fn main` path DOES observable I/O: `Sys::write(1, "…")`
+//! the freestanding `fn main` path DOES observable I/O: `Floor::write_bytes(1, …)`
 //! lowers to `call ck_syscall(1, 1, ptr, len)` (the hand-asm trampoline holds the
 //! sole `syscall` instruction), the literal's bytes live in rodata, and the
 //! binary keeps FS1's freestanding properties. It resolves against the **live**
@@ -28,11 +28,11 @@ use std::process::Command;
 use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// The exact bytes `freestanding_write`'s `fn main` writes: `Sys::write(1,
+/// The exact bytes `freestanding_write`'s `fn main` writes: `Floor::write_bytes(1,
 /// "ck writes\n")` — the literal including its trailing newline (a `\n` escape).
 const EXPECTED_STDOUT: &[u8] = b"ck writes\n";
 
-/// `Sys::write(1, <literal>)` prints exactly the literal's bytes to stdout via a
+/// `Floor::write_bytes(1, <literal words>)` prints exactly the literal's bytes to stdout via a
 /// compiler-emitted `write`(1) syscall, exits 0, and the linked binary is
 /// freestanding (empty NEEDED, no undefined symbols, no libc/`ck_rt` symbols, low
 /// KB).

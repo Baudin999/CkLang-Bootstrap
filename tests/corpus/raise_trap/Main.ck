@@ -20,14 +20,14 @@ data BoomErr composes Error {
 }
 
 fn risky(r: Region) -> Int {
-  defer Memory::store::<Int>(Memory::handle_at::<Int>(r, 0), 42);
-  Memory::store::<Int>(Memory::handle_at::<Int>(r, 0), 7);
+  defer Floor::store::<Int>(Floor::handle_at(r, 0::<u64>), 42);
+  Floor::store::<Int>(Floor::handle_at(r, 0::<u64>), 7);
   Panic::raise(BoomErr::Oops, "risky failed past its defer")
 }
 
 fn run(r: Region) -> Int {
   trap(e: BoomErr) {
-    Memory::load::<Int>(Memory::handle_at::<Int>(r, 0))
+    Floor::load::<Int>(Floor::handle_at(r, 0::<u64>))
   }
   let x = risky(r);
   x
