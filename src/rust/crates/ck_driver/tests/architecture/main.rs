@@ -37,6 +37,7 @@ use scan::find_function_bodies;
 /// sibling module to hold this file under its own R3 cap.
 mod floor;
 mod primitives;
+mod values;
 
 /// The intended dependency graph. Each entry is
 /// `(crate_name, &[direct_workspace_deps])`. Keep alphabetised by crate name

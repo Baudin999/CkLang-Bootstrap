@@ -9,25 +9,6 @@ use ck_span::Span;
 use crate::Ty;
 use crate::check_util::render_ty;
 
-/// **E0740** — a `bit` literal whose value is outside its `{0, 1}` domain (B5,
-/// `plan_values.md` §2/§4/§10). A `bit` is a distinct scalar value type inhabited
-/// only by `0` and `1`; an int literal pinned to `bit` — by annotation
-/// (`let i: bit = 5`) or turbofish (`2::<bit>`) — whose value is neither is a
-/// **compile-time** error, enforcing the type's domain at check time (an invalid
-/// literal is a compile error, never a runtime raise). Single span on the
-/// literal. Names the offending value.
-#[must_use]
-pub fn e0740(value: &str, primary: Span) -> Diagnostic {
-    Diagnostic::error(
-        "E0740",
-        format!(
-            "a `bit` literal must be `0` or `1` — `{value}` is outside the `bit` \
-             type's domain (a `bit` is a value ∈ {{0, 1}})"
-        ),
-        primary,
-    )
-}
-
 /// **E0741** — a value-logical operator (`&&` / `||` / `!`, B6a,
 /// `plan_values.md` §10) applied to a non-`Bool` operand. The value-logical
 /// connectives are boolean logic on `Bool` (SYMBOLS, distinct from the

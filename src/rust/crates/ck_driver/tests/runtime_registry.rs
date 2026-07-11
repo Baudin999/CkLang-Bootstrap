@@ -317,8 +317,9 @@ const RUNTIME_TESTED: &[&str] = &[
     // floor leaf). A `bit` literal lowers via BOTH the annotated definition
     // (`let i: bit = 1`) and the value turbofish (`1::<bit>`), `==`/`!=` fold to a
     // `Bit`-tagged unsigned `icmp`, and a bit crosses a `fn` boundary (param +
-    // return, one `I8` word). Its {0, 1} domain is a check-time gate (E0740);
-    // bitwise `& | ^ ~ << >>` deferred to B6. Each proven, exit 42.
+    // return, one `I8` word). A `bit` truncates like every scalar (`5 & 1`), with
+    // no domain gate (`plan_values_02.md` §1.6); bitwise `& | ^ ~ << >>` deferred
+    // to B6. Each proven, exit 42.
     "bit_scalar",
     // `bool_logic_run::fn_main_runs_value_logical_operators_with_short_circuit_end_to_end`
     // — the B6a gate: VALUE-logical `&&` / `||` / `!` on `Bool` (SYMBOLS, the

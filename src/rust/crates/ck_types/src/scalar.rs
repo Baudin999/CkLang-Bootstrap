@@ -64,8 +64,9 @@ pub(crate) fn is_char_ty(ty: &Ty, interner: &Interner) -> bool {
 
 /// Whether a bare **integer** literal may pin to `ty` — any non-float scalar
 /// leaf except the two literal-keyword leaves (`Bool` has `true`/`false`,
-/// `Char` has `'c'`; neither admits a digit). `bit` admits (`1::<bit>`), its
-/// `{0, 1}` domain gated separately by the size-1 range check (E0740).
+/// `Char` has `'c'`; neither admits a digit). `bit` admits (`1::<bit>`) and
+/// truncates like every scalar (`5::<bit>` is `5 & 1`) — no domain gate
+/// (`plan_values_02.md` §1.6).
 #[must_use]
 pub(crate) fn accepts_int_literal(ty: &Ty, interner: &Interner) -> bool {
     let Some((_, repr)) = leaf_of(ty, interner) else {

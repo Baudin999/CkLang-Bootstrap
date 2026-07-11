@@ -103,10 +103,21 @@ pub(crate) fn synth_list_literal(
             }
             bound
         }
-        None => elem_tys.len() as u64,
+        None => bucket(elem_tys.len() as u64),
     };
 
     list_literal_nominal(elem_ty, bound, scope, interner)
+}
+
+/// The unannotated collection bound — the smallest power of two `≥ measure`,
+/// with a floor of `2` (`bucket(0..=2) = 2`, never the degenerate `List<_, 1>`).
+/// A power-of-two size is the natural layout/alignment target and caps wasted
+/// capacity under 2× (`plan_values_02.md` §2). An **annotated** bound is taken
+/// verbatim and gated by the exact measure (the `Some(bound)` arm above), so the
+/// bucket applies only to the unannotated default. One generic function of the
+/// measure — no type-name/surface branch.
+fn bucket(measure: u64) -> u64 {
+    measure.next_power_of_two().max(2)
 }
 
 /// The size bound pinned by a list-literal turbofish's value argument — the
