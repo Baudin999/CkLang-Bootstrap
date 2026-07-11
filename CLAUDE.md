@@ -124,6 +124,18 @@ persistent state** (`state { }`; [docs/actors.md](docs/actors.md);
 B16). One `grep state` dissolved it. Unchecked, CkLang would have grown a
 `static` it neither needs nor wants.
 
+# The tuple discipline — three forms, never confused (owner, 2026-07-11)
+
+Agents repeatedly conflate these; the law is `plan_values_02.md` §2a. Read it
+before touching tuple code. The three forms:
+
+- `Tuple<u8, usize>` — the **unnamed tuple type** (positional, heterogeneous).
+- `(| position: u8, size: usize |)` in type position — the **named tuple type**:
+  record-like (components addressed by name) but **sealed** — it can never be
+  used in a trait, unlike a `record`. It is not `Tuple<u8, usize>`.
+- `(| 2, 3, 4 |)` in expression position — the **tuple literal**:
+  `let f: Tuple<u8, u8, u8> = (| 2, 3, 4 |)`.
+
 # Language, in one breath
 
 CkLang is an **AI-first**, actor-based language: manifest typing (every type is

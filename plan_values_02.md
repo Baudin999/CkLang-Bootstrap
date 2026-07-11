@@ -158,6 +158,17 @@ Same self-typing rule (§1.1), two shapes:
   literal is a type error. `[1, "hello", true]` is rejected.
 - A tuple type is an ordinary element type, so a list of like-shaped tuples is
   uniform and legal — its bound follows §2.
+- **Two type-position spellings — never confused (owner, 2026-07-11).**
+  `Tuple<T1, …, Tn>` is the **unnamed tuple** — the positional product above.
+  `(| name1: T1, …, namen: Tn |)` is the **named tuple**: its components are
+  addressed by name, making it record-*like*, but it is **sealed** — a named
+  tuple can never be used in a trait (not a trait subject, not an impl target);
+  a shape that needs traits is a `record`. The two are distinct types even over
+  equal component lists: `(| position: u8, size: usize |)` is **not**
+  `Tuple<u8, usize>`.
+- In **expression position** `(| e1, …, en |)` is always the **tuple literal**,
+  and it types against either spelling of the slot:
+  `let f: Tuple<u8, u8, u8> = (| 2, 3, 4 |)`.
 - The **empty former `[]`** is not a value — it is shorthand for `List.Empty<T>`,
   the empty list with its element type `T` left open. With no element to infer `T`
   from (§1.1) and no slot to supply it, bare `[]` is **`E0713` — unresolved `T`**,
