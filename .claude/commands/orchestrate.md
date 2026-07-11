@@ -5,12 +5,15 @@ implement it, personally verify what comes back against the gates and the locked
 design, and land it — one slice per commit on `wip_v2` — then continue. Your role
 is **validation and integration, not implementation.**
 
-`$ARGUMENTS` is the **goal**: which slice(s) of the `plan.md` sequence this run
-drives to (e.g. `slice 3 (intrinsics): source names the opcode, kill the name
-registry`, or `slices 3 → 3b as a piloted pair, then stop for review`). If empty,
-ask the user which slice(s) to run before doing anything else — this command does
-not invent its own objective, and it does not silently expand its scope past what
-was asked.
+`$ARGUMENTS` is the **entry document to read first** — normally `plan.md`, the root
+that owns the goal and the ordered slice sequence. **Start by reading it**; it tells
+you the slices, in dependency order, and which are the current phase vs. deferred.
+Do not identify slices by number — `plan.md`'s order is the authority, and its
+numbering may change; refer to slices by **subject** (the intrinsics slice, the
+traits slice) and by **dependency position** (the next slice whose gates are all
+landed). If `$ARGUMENTS` is empty, default to reading `plan.md`. Drive the sequence
+it defines, **pausing at each phase boundary** for the user; this command does not
+invent its own objective and does not silently expand scope past the current phase.
 
 ## The prime directive — every slice REDUCES the Rust footprint
 
@@ -74,10 +77,12 @@ entire point of this command. Reject it.
 The doc architecture is **soll leads, ist follows** (`plan.md` "doc architecture").
 Read them in this order and let the earlier win on any conflict:
 
-- **`plan.md` — the ROOT.** It owns the goal and the ordered **slice sequence**
-  (slices 1–7). It is the *only* doc that dispatches into the leaves and slice
-  files. **`plan.md` wins on ordering** — never derive a slice list from anywhere
-  else.
+- **`plan.md` — the ROOT (read this FIRST).** It owns the goal and the ordered
+  **slice sequence** (root-first: the floor, then the value/trait/operator/world-type
+  tiers, with later phases deferred). It is the *only* doc that dispatches into the
+  leaves and slice files. **`plan.md` wins on ordering** — never derive a slice list,
+  or a slice's number, from anywhere else; the order and the current-vs-deferred split
+  are whatever `plan.md` currently says.
 - **`plan_execution.md` — HOW the slices are executed.** Strict subtraction on
   `wip_v2`, the dead-code forcing gate, the transitionality ban, the per-slice
   Definition of Done (§6). This is your operating manual; obey it literally.
@@ -119,8 +124,9 @@ Before dispatching anything, read the source-of-truth docs and present:
    (`plan_execution.md` §6) and the concrete observable (the 692-test suite green,
    the dead-code gate green, the forbidden-branch arch-test passing).
 2. The **ordered slice list** to reach it, pulled from `plan.md`'s sequence, with
-   each slice's **leaf + slice file** and its **dependency gates** (e.g. "slice 4
-   requires slice 3 landed — `Floor.*` must be live"). Note any re-slicing (an
+   each slice's **leaf + slice file** and its **dependency gates** (e.g. "the traits
+   slice requires the intrinsics slice landed — `Floor.*` must be live"). Note any
+   re-slicing (an
    additive-surface half split from a deletion half) and why.
 3. For each slice, its **KILL-list** (the Rust that must be gone) and its **ADD**
    (the `.ck` + generic engine code), so the subtraction is visible up front.
