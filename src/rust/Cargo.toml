@@ -34,7 +34,8 @@ unsafe_code = "forbid"
 # (plan_execution.md §3): removing a killed construct's last caller makes the
 # callee dead → the build fails until it too is deleted, so a subtraction is
 # transitively complete. Error-level, never a warning.
-dead_code = "deny"
+# TEMPORARILY off for the slices 1–8 root pass (owner decision 2026-07-11); re-enabled + swept after slice 8.
+# dead_code = "deny"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
