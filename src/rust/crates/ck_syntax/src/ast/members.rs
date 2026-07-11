@@ -138,8 +138,24 @@ impl<'a> MemberExpr<'a> {
 
     /// The accessed field-name token — the `Ident` after the `.`. The receiver
     /// is a child *node*, so the first direct `Ident` token is the field name.
+    /// `None` for a positional tuple access (`t.0`), whose selector is an
+    /// `IntLit` read by [`Self::component_index`].
     #[must_use]
     pub fn field_name(&self) -> Option<NameToken> {
         first_ident_token(self.0)
+    }
+
+    /// The positional tuple-component index token — the `IntLit` after the `.`
+    /// (`0` in `t.0`, `(| a, b |).1`). `None` for a named access (`r.field`),
+    /// whose selector is an `Ident` read by [`Self::field_name`]. The receiver
+    /// is a child *node*, so the first direct `IntLit` token is the index.
+    #[must_use]
+    pub fn component_index(&self) -> Option<NameToken> {
+        self.0.children.iter().find_map(|child| match child {
+            crate::SyntaxChild::Token(t) if t.kind == SyntaxKind::IntLit => {
+                Some(NameToken { span: t.span })
+            }
+            _ => None,
+        })
     }
 }

@@ -239,6 +239,16 @@ pub enum ExprKind {
         /// The element expressions, in source order.
         elements: Vec<ExprId>,
     },
+    /// A `(| … |)` structural `Tuple` literal (`(| 1, "hi", true |)`,
+    /// `(| a: e1, b: e2 |)`). Carries only the ordered component value
+    /// expressions; component labels are cosmetic (identity is by the ordered
+    /// component types, not by label — `docs/types.md`), so they are not
+    /// recorded. Lowers by the generic value-type law — a positional
+    /// word-sequence over its ordered components, the same law records lower by.
+    Tuple {
+        /// The component value expressions, in source order.
+        components: Vec<ExprId>,
+    },
     /// `receiver[index]` — a postfix index-read (slice P2.4). Carries the
     /// receiver (the indexed collection) and the index expression; *which*
     /// collection type it reads and whether the index is in bounds are the

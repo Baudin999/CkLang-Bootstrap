@@ -45,6 +45,10 @@ pub(crate) fn soften_unbound(ty: &Ty) -> Ty {
             let new_members: Vec<Ty> = members.iter().map(soften_unbound).collect();
             Ty::union(new_members)
         }
+        Ty::Tuple(components) => {
+            let new_components: Vec<Ty> = components.iter().map(soften_unbound).collect();
+            Ty::tuple(new_components)
+        }
         other => other.clone(),
     }
 }

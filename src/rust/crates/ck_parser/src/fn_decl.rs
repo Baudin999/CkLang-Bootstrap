@@ -86,22 +86,56 @@ impl Parser {
         if self.at(SyntaxKind::Where) {
             self.parse_where_clause();
         }
-        if self.at(SyntaxKind::LBrace) {
-            self.parse_block();
-        } else if self.at(SyntaxKind::Eq) {
-            // `= intrinsic` body form. A `=` after a fn signature has no other
-            // meaning, so it always opens an intrinsic body. The form is legal
-            // only where a bodyless `fn` is (module level); inside `impl` /
-            // `actor` / `test` (`!allow_bodyless`) it reuses the same E0035
-            // path that rejects a missing body. The tokens are consumed either
-            // way so the CST stays byte-complete and recovery is clean.
-            if !allow_bodyless {
-                self.emit_error_at_cursor("E0035", "expected `{` to open function body");
+        // Body-form strategy: one of `{ … }` block, a `= …` equals body, or no
+        // body (an abstract/header declaration). Classified from the head token
+        // so each arm is a single production call ([`FnBodyForm`]).
+        match FnBodyForm::at(self) {
+            FnBodyForm::Block => self.parse_block(),
+            FnBodyForm::Eq => {
+                // The `= …` forms are legal only where a bodyless `fn` is (module
+                // level); inside `impl` / `actor` / `test` (`!allow_bodyless`)
+                // they reuse the same E0035 path that rejects a missing body. The
+                // tokens are consumed either way so the CST stays byte-complete.
+                if !allow_bodyless {
+                    self.emit_error_at_cursor("E0035", "expected `{` to open function body");
+                }
+                self.parse_eq_body();
             }
-            self.parse_intrinsic_body();
-        } else if !allow_bodyless {
-            self.emit_error_at_cursor("E0035", "expected `{` to open function body");
+            FnBodyForm::Missing => {
+                if !allow_bodyless {
+                    self.emit_error_at_cursor("E0035", "expected `{` to open function body");
+                }
+            }
         }
+        self.builder.finish_node();
+    }
+
+    /// Parse a `= …` equals body. Caller asserts the cursor is at `=`. After
+    /// the `=`, the reserved `intrinsic` keyword opens a floor-intrinsic body
+    /// ([`Self::parse_intrinsic_body`]); anything else is the general
+    /// expression body `= expr` ([`Self::parse_expr_body`], owner 2026-07-11)
+    /// whose expr is the function body and is type-checked against `R`.
+    fn parse_eq_body(&mut self) {
+        // Peek past the `=` to pick the strategy; the chosen production consumes
+        // the `=` itself so its node spans the whole `= …`.
+        if self.nth(1) == SyntaxKind::Intrinsic {
+            self.parse_intrinsic_body();
+        } else {
+            self.parse_expr_body();
+        }
+    }
+
+    /// Parse a general expression body `= expr` (`fn f(...) -> R = expr`, owner
+    /// 2026-07-11). Wraps the `=` token plus the body expression in an
+    /// [`SyntaxKind::ExprBody`] node; the expr is the function's body. Caller
+    /// asserts the cursor is at `=`. Matches the `= intrinsic` termination — no
+    /// trailing `;`.
+    fn parse_expr_body(&mut self) {
+        self.builder.start_node(SyntaxKind::ExprBody);
+        self.bump(); // consume `=`
+        // A record literal after `=` is unambiguous — there is no control-flow
+        // head here — so the record-literal restriction lifts.
+        self.with_record_literal(|p| p.parse_expr(0));
         self.builder.finish_node();
     }
 
@@ -110,7 +144,8 @@ impl Parser {
     /// node; the floor *target* the call lowers to is never named in source —
     /// it lives in the compiler-internal registry (`ck_resolve`), so a
     /// bootstrap target swap needs no `.ck` edit. A `=` followed by anything
-    /// other than `intrinsic` is **E0119**: there is no `fn f() = expr` form.
+    /// other than `intrinsic` is **E0119** (recovery only — [`Self::parse_eq_body`]
+    /// dispatches the general `= expr` form before this is reached).
     fn parse_intrinsic_body(&mut self) {
         self.builder.start_node(SyntaxKind::IntrinsicBody);
         self.bump(); // consume `=`
@@ -484,6 +519,32 @@ impl Parser {
                 }
                 _ => self.bump(),
             }
+        }
+    }
+}
+
+/// The three fn-body strategies, classified from the head token after a
+/// signature ([`Parser::parse_fn_decl`]): a `{ … }` [`SyntaxKind::Block`], a
+/// `= …` equals body (dispatched further into `= intrinsic` vs `= expr` by
+/// [`Parser::parse_eq_body`]), or no body at all (an abstract/header
+/// declaration). Modeling the dispatch as an enum keeps each `parse_fn_decl`
+/// arm a single production call, so new body forms extend the enum rather than
+/// growing the dispatch chain.
+enum FnBodyForm {
+    Block,
+    Eq,
+    Missing,
+}
+
+impl FnBodyForm {
+    /// Classify the body form from the parser's current (non-trivia) token.
+    fn at(parser: &Parser) -> Self {
+        if parser.at(SyntaxKind::LBrace) {
+            Self::Block
+        } else if parser.at(SyntaxKind::Eq) {
+            Self::Eq
+        } else {
+            Self::Missing
         }
     }
 }

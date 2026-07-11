@@ -89,6 +89,13 @@ impl Parser {
             self.builder.finish_node();
             return true;
         }
+        // The structural `Tuple` type `(| T, U |)` / `(| a: T, b: U |)`. A
+        // distinct head token (`(|`), so it dispatches like `_` above and folds
+        // into an `or`-union for free (it returns `true`).
+        if self.at(SyntaxKind::LParenPipe) {
+            self.parse_tuple_type();
+            return true;
+        }
         if !self.at(SyntaxKind::Ident) {
             self.emit_error_at_cursor("E0019", "expected type");
             return false;
@@ -100,6 +107,49 @@ impl Parser {
         }
         self.builder.finish_node();
         true
+    }
+
+    /// Parse a `Tuple` type `(| T, U |)` / `(| a: T, b: U |)`. Caller asserts
+    /// the cursor is at `(|`. Each component is an optional `Ident :` label
+    /// (see [`Self::parse_tuple_component_label`]) followed by a type
+    /// expression; a trailing comma is allowed. Identity is structural, by the
+    /// ordered component types; a missing `|)` is **E0130**.
+    pub(super) fn parse_tuple_type(&mut self) {
+        self.builder.start_node(SyntaxKind::TupleType);
+        self.bump(); // consume `(|`
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::PipeRParen) {
+                self.bump();
+                break;
+            }
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0130", "expected `|)` to close tuple type");
+                break;
+            }
+            self.parse_tuple_component_label();
+            self.parse_type_expr();
+            self.eat_trivia();
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+            } else if !self.at(SyntaxKind::PipeRParen) {
+                self.emit_error_at_cursor("E0130", "expected `|)` to close tuple type");
+                break;
+            }
+        }
+        self.builder.finish_node();
+    }
+
+    /// Consume an optional tuple-component label `Ident :` — a single `Ident`
+    /// followed by a single `Colon` (never `::`, which is `Colon2`). Both
+    /// tokens are bumped into the active node; a positional component (no
+    /// `Ident :`) leaves the cursor untouched. Shared by [`Self::parse_tuple_type`]
+    /// and the tuple-literal production (`expr.rs`).
+    pub(super) fn parse_tuple_component_label(&mut self) {
+        if self.at(SyntaxKind::Ident) && self.nth(1) == SyntaxKind::Colon {
+            self.bump(); // label identifier
+            self.bump(); // `:`
+        }
     }
 
     pub(super) fn parse_type_path(&mut self) {

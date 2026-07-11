@@ -33,6 +33,7 @@ mod stmt;
 mod stmt_keywords;
 mod test_decl;
 mod trait_decl;
+mod tuple;
 mod turbofish;
 mod type_decl;
 mod union_type;
@@ -293,6 +294,11 @@ fn parsed_cst_round_trips_to_input() {
         "mod Foo\nimpl Show<Point> {\n  fn show(p: Point) -> String { x }\n}\n",
         "mod Foo\nimpl Iter<MyIter, u32> {\n  fn next(it: MyIter) -> Option<u32> { None }\n  fn empty() -> MyIter { x }\n}\n",
         "mod Foo\nactor W {\n  const lifetime = Bound\n  spawn() -> Unit { go() }\n  receive<Msg>(m) { go() }\n  despawn() -> Unit {}\n  test { spawn() {} }\n}\n",
+        // Stage G: the general `= expr` body, and the `(| … |)` tuple type +
+        // labeled literal — every token (labels, `(|` / `|)`) must round-trip.
+        "mod Foo\nfn arena_over(r: Region) -> Arena = Arena(r, 0)\n",
+        "mod Foo\nnewtype Geo = (| lat: f64, lon: f64 |)\n",
+        "mod Foo\nfn alloc(a: Arena) -> (| handle: Handle, arena: Arena |) = (| handle: h, arena: a |)\n",
         // missing-mod-header recovery wraps the whole file in Error,
         // but the tokens themselves must still cover every byte.
         "fn x = 3.14\n",

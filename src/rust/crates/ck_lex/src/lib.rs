@@ -686,6 +686,8 @@ impl<'src> Lexer<'src> {
             // B6a value-logical: only the doubled form lexes (bitwise `&`/`|` = B6b).
             (b'&', Some(b'&')) => (SyntaxKind::AmpAmp, 2),
             (b'|', Some(b'|')) => (SyntaxKind::PipePipe, 2),
+            // `|)` closes a tuple `(| … |)` (a lone `|` is otherwise an error).
+            (b'|', Some(b')')) => (SyntaxKind::PipeRParen, 2),
             (b'<', Some(b'=')) => (SyntaxKind::LAngleEq, 2),
             (b'<', _) => (SyntaxKind::LAngle, 1),
             (b'>', Some(b'=')) => (SyntaxKind::RAngleEq, 2),
@@ -697,6 +699,8 @@ impl<'src> Lexer<'src> {
             // `/` is handled in `scan_slash_or_comment` to disambiguate
             // operator vs the three comment forms.
             (b'%', _) => (SyntaxKind::Percent, 1),
+            // `(|` opens a tuple `(| … |)` (maximal munch — never `(` then `|`).
+            (b'(', Some(b'|')) => (SyntaxKind::LParenPipe, 2),
             (b'(', _) => (SyntaxKind::LParen, 1),
             (b')', _) => (SyntaxKind::RParen, 1),
             (b'{', _) => (SyntaxKind::LBrace, 1),

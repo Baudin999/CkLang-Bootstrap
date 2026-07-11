@@ -24,7 +24,7 @@ use ck_hir::{
 use ck_span::Span;
 use ck_syntax::{
     CallExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, PathExpr, RecordExpr,
-    RecordExprField, SpawnExpr, SyntaxKind, SyntaxNode, child_nodes,
+    RecordExprField, SpawnExpr, SyntaxKind, SyntaxNode, TupleExpr, child_nodes,
 };
 
 use crate::bodies::ResolvedBody;
@@ -104,6 +104,7 @@ impl Lowering<'_> {
             SyntaxKind::BinaryExpr => self.lower_binary(node, span),
             SyntaxKind::UnaryExpr => self.lower_unary(node, span),
             SyntaxKind::ListExpr => self.lower_list(node, span),
+            SyntaxKind::TupleExpr => self.lower_tuple(node, span),
             SyntaxKind::IndexExpr => self.lower_index(node, span),
             SyntaxKind::RecordExpr => self.lower_record(node, span),
             SyntaxKind::WithExpr => self.lower_with(node, span),
@@ -236,6 +237,19 @@ impl Lowering<'_> {
             None => Vec::new(),
         };
         self.builder.alloc(ExprKind::List { elements }, span)
+    }
+
+    /// Lower a `(| … |)` structural tuple literal to [`ExprKind::Tuple`],
+    /// lowering each component value expression in source order. Component
+    /// labels are cosmetic (identity is by ordered component types, not by
+    /// label — `docs/types.md`) and are `Ident` tokens skipped by the CST
+    /// component walker, so nothing about them reaches the HIR.
+    fn lower_tuple(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let components: Vec<ExprId> = match TupleExpr::from_node(node) {
+            Some(tuple) => tuple.components().map(|c| self.lower_expr(c)).collect(),
+            None => Vec::new(),
+        };
+        self.builder.alloc(ExprKind::Tuple { components }, span)
     }
 
     /// Lower a postfix `receiver[index]` (`IndexExpr`) to [`ExprKind::Index`].

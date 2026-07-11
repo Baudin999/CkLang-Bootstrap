@@ -299,6 +299,49 @@ fn union_poisoned_by_unknown_collapses_to_unknown() {
 }
 
 #[test]
+fn tuple_constructor_absorbs_unknown_component() {
+    // A tuple whose component is `Unknown` collapses to `Unknown`, mirroring the
+    // nominal / fn constructors — the "no nested `Unknown`" invariant.
+    assert_eq!(Ty::tuple(vec![int(), Ty::Unknown]), Ty::Unknown);
+    // A clean component list builds the expected structural tuple.
+    assert_eq!(
+        Ty::tuple(vec![int(), Ty::String]),
+        Ty::Tuple(vec![int(), Ty::String])
+    );
+}
+
+#[test]
+fn tuple_assignability_is_component_wise() {
+    // Identity: same ordered component types are assignable (case 1).
+    let a = Ty::tuple(vec![int(), Ty::String]);
+    assert!(assignable(&a, &a));
+    // Component-wise: each component assignable, same arity (case 5). `Nothing`
+    // flows into any component; a member flows into a per-component union.
+    let with_nothing = Ty::tuple(vec![Ty::Nothing, Ty::String]);
+    assert!(assignable(&with_nothing, &a));
+    let text_union = Ty::tuple(vec![int(), Ty::union([Ty::String, Ty::EmptyString])]);
+    let text_member = Ty::tuple(vec![int(), Ty::String]);
+    assert!(assignable(&text_member, &text_union));
+    // Arity mismatch is NOT assignable (no width subtyping).
+    let shorter = Ty::tuple(vec![int()]);
+    assert!(!assignable(&shorter, &a));
+    // A component mismatch is not assignable.
+    let mismatch = Ty::tuple(vec![Ty::String, Ty::String]);
+    assert!(!assignable(&mismatch, &a));
+}
+
+#[test]
+fn tuple_renders_in_source_form() {
+    let i = Interner::new();
+    let t = Ty::tuple(vec![
+        Ty::Primitive(Primitive::Int),
+        Ty::String,
+        Ty::Primitive(Primitive::Bool),
+    ]);
+    assert_eq!(format!("{}", display(&t, &i)), "(| Int, String, Bool |)");
+}
+
+#[test]
 fn nominal_constructor_absorbs_unknown_argument() {
     // `List<_>` (an unknown argument) collapses the whole nominal to
     // `Unknown` rather than nesting an `Unknown` inside.

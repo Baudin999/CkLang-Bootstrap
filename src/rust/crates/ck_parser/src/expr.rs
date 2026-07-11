@@ -264,6 +264,10 @@ impl Parser {
                     self.parse_paren_expr();
                 }
             }
+            // The structural `Tuple` literal `(| e1, e2 |)` / `(| a: e1, b: e2 |)`.
+            // A distinct head token (`(|`), so it never collides with the
+            // `LParen` lambda/paren disambiguation above.
+            SyntaxKind::LParenPipe => self.parse_tuple_expr(),
             SyntaxKind::LBrace if self.at_empty_literal_turbofish() => {
                 self.parse_empty_literal_turbofish();
             }
@@ -500,7 +504,18 @@ impl Parser {
                 SyntaxKind::Dot => {
                     self.builder.start_node_at(cp, SyntaxKind::MemberExpr);
                     self.bump(); // consume `.`
-                    self.expect(SyntaxKind::Ident, "E0051", "expected identifier after `.`");
+                    // The selector is a field/label `Ident` (`r.field`, `t.name`)
+                    // or an `IntLit` positional tuple index (`t.0`). Both are one
+                    // token; the CST accessor and resolver read which by kind.
+                    if self.at(SyntaxKind::IntLit) {
+                        self.bump();
+                    } else {
+                        self.expect(
+                            SyntaxKind::Ident,
+                            "E0051",
+                            "expected a field name or tuple index after `.`",
+                        );
+                    }
                     self.builder.finish_node();
                 }
                 SyntaxKind::LParen => {
@@ -537,6 +552,38 @@ impl Parser {
             self.bump();
         } else {
             self.emit_error_at_cursor("E0079", "expected `]` to close index expression");
+        }
+        self.builder.finish_node();
+    }
+
+    /// The structural `Tuple` literal `(| e1, e2 |)` / `(| a: e1, b: e2 |)`.
+    /// Caller asserts the cursor is at `(|`. Each component is an optional
+    /// `Ident :` label ([`Self::parse_tuple_component_label`]) followed by a
+    /// full expression; a trailing comma is allowed. Inside the delimiter the
+    /// record-literal restriction lifts (as in `parse_arg_list`). A missing
+    /// `|)` is **E0131**.
+    fn parse_tuple_expr(&mut self) {
+        self.builder.start_node(SyntaxKind::TupleExpr);
+        self.bump(); // consume `(|`
+        loop {
+            self.eat_trivia();
+            if self.at(SyntaxKind::PipeRParen) {
+                self.bump();
+                break;
+            }
+            if self.at_eof() {
+                self.emit_error_at_cursor("E0131", "expected `|)` to close tuple literal");
+                break;
+            }
+            self.parse_tuple_component_label();
+            self.with_record_literal(|p| p.parse_expr(0));
+            self.eat_trivia();
+            if self.at(SyntaxKind::Comma) {
+                self.bump();
+            } else if !self.at(SyntaxKind::PipeRParen) {
+                self.emit_error_at_cursor("E0131", "expected `|)` to close tuple literal");
+                break;
+            }
         }
         self.builder.finish_node();
     }

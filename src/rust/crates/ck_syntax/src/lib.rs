@@ -40,6 +40,8 @@ pub use bodies::{
     MatchExpr, Param, ParenExpr, PathExpr, RecordExpr, RecordExprField, SpawnExpr, TrapStmt,
     TypeRef, TypeTestExpr, child_nodes, classify_expr,
 };
+mod tuple;
+pub use tuple::TupleExpr;
 mod with_expr;
 pub use with_expr::{WithExpr, WithMutExpr};
 mod loops;

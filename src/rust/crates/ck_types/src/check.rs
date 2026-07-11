@@ -534,6 +534,10 @@ impl Walker<'_> {
                 )
             }
             ExprKind::List { elements } => self.synth_list_at(elements, expr.span),
+            // The structural `Tuple` literal synthesizes `(| T1, T2 |)` over its
+            // components' types, in order (labels are cosmetic — identity is
+            // positional). Typed in `check_lit`, keeping this file under the cap.
+            ExprKind::Tuple { components } => self.synth_tuple_at(components),
             &ExprKind::Index { receiver, index } => self.synth_index_at(receiver, index),
             // TY6: record construction and `with` (override / projection). The
             // operand-shape routing and the construction diagnostics live in

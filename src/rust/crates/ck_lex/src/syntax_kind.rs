@@ -39,6 +39,13 @@ pub enum SyntaxKind {
     RParen,
     LBrace,
     RBrace,
+    /// `(|` — opens a [`TupleType`] / [`TupleExpr`]. Locked token pair
+    /// (owner 2026-07-07); lexed by maximal munch so `(|` never splits into
+    /// `(` `|`.
+    LParenPipe,
+    /// `|)` — closes a [`TupleType`] / [`TupleExpr`]. A lone `|` is otherwise
+    /// not a token (only `||` is), so `|)` is unambiguous.
+    PipeRParen,
 
     // -- Separators --
     Comma,
@@ -158,23 +165,13 @@ pub enum SyntaxKind {
     /// the effect it implements.
     ModuleHeader,
     /// `provides TypePath GenericArgs?` — the optional clause on a
-    /// [`ModuleHeader`] that marks the file as a provider module
-    /// implementing an effect's operation contract
-    /// ([modules.md](../../../../docs/modules.md) ·
-    /// [effects.md#production-providers](../../../../docs/effects.md#production-providers)).
-    /// There is no nested `mod X provides Effect { ... }` block — v1 ships
-    /// no `mod { ... }` blocks inside files ([modules.md](../../../../docs/modules.md)),
-    /// so the clause hangs off the file header and the provider's operation
-    /// implementations are the file's ordinary top-level [`FnDecl`]s. The
-    /// effect reference reuses the [`ImplDecl`] shape — a [`TypePath`] head
-    /// plus an optional [`GenericArgs`] — so a standard effect (`File`,
-    /// `Net`, `Log`) carries no args and the marker effect `Alloc<Ctx>`
-    /// carries them. That the provided effect name resolves project-globally
-    /// to exactly one `effect` declaration ([effects.md#name-uniqueness](../../../../docs/effects.md#name-uniqueness)),
-    /// and that the file's operations mirror that effect's signatures, are
-    /// semantic checks for a later pass — the parser captures the shape. The
-    /// `actor X provides Effect` form is a slice-29 concern (actor
-    /// declarations); slice 28 is the `mod` header clause only. Slice 28.
+    /// [`ModuleHeader`] marking the file a provider module for an effect's
+    /// operation contract ([effects.md#production-providers](../../../../docs/effects.md#production-providers)).
+    /// The clause hangs off the file header (v1 ships no nested `mod { … }`
+    /// blocks) and reuses the [`ImplDecl`] shape — a [`TypePath`] head plus an
+    /// optional [`GenericArgs`] (`Alloc<Ctx>`). Name-uniqueness and
+    /// operation-mirroring are later semantic passes; the parser captures the
+    /// shape. Slice 28.
     ProvidesClause,
     /// `record Name <Generics>? <Composes>? { Field* }` declaration
     /// ([records.md](../../../../docs/records.md)). Slice 5.
@@ -276,6 +273,14 @@ pub enum SyntaxKind {
     UnionType,
     /// A bare `_` standalone type — the `Error` existential in `trap(e: _)`, `Unknown` elsewhere (TY8).
     WildcardType,
+    /// `(| T, U |)` / `(| a: T, b: U |)` — the structural `Tuple` **type**
+    /// (owner 2026-07-07): the compiler-known positional, heterogeneous,
+    /// variadic-arity product with optional component labels. Direct `Ident`
+    /// token children are labels (each followed by `:`); each component's type
+    /// is a child [`TypeExpr`] / [`UnionType`]. Identity is structural (by
+    /// ordered component types), and it lowers by the generic value-type law —
+    /// an unnamed `record` over its ordered fields (`Types.ck`).
+    TupleType,
     /// `Ident (:: Ident)*` — the path-into-types operator from
     /// [syntax.md](../../../../docs/syntax.md#the-orthogonal-four-symbol-rule).
     /// Always present inside a `TypeExpr`, even for a single segment, so
@@ -313,6 +318,12 @@ pub enum SyntaxKind {
     /// [docs/impl/03-parser.md](../../../../docs/impl/03-parser.md).
     Block,
     IntrinsicBody, // `= intrinsic` body of a `FnDecl` (`=` + `intrinsic`); floor fn, gaps §3
+    /// `= Expr` — the general expression-bodied `FnDecl`: `fn f(...) -> R = expr`
+    /// (owner 2026-07-11). Wraps the `=` token plus the body expression; the
+    /// expr is type-checked against the declared return type `R` and is the
+    /// function's body. Sibling of [`IntrinsicBody`] and [`Block`] — one of the
+    /// three fn-body forms.
+    ExprBody,
     /// `rec < IntLit >` recursion-depth marker between `fn` and the name of a
     /// [`FnDecl`] (`fn rec<10> fib(...)`): reserves `N + 1` stack frames.
     /// FS5.2 — [docs/impl/memory-model/arenas.md](../../../../docs/impl/memory-model/arenas.md).
@@ -507,14 +518,10 @@ pub enum SyntaxKind {
     /// access (`a.b.c`) is built by the postfix loop, not by a
     /// multi-segment `MemberExpr`. Slice 10.
     MemberExpr,
-    /// `Receiver [ Expr ]` — indexing expression. Wired as a postfix
-    /// slot in `expr.rs`'s Pratt loop on `[`, alongside `.` (member) and
-    /// `(` (call). Chained access (`xs[0][1]`) is built by the postfix
-    /// loop folding successive `[` postfixes over the receiver — there
-    /// is no multi-arg index form (`xs[i, j]` is a separate concern at
-    /// the type / overload layer and is not in v0). The index slot is a
-    /// full [`crate::SyntaxKind::Expr`] via `parse_expr(0)`, so
-    /// `xs[a + b]` and `xs[f(k)]` parse for free. Slice 20.
+    /// `Receiver [ Expr ]` — indexing expression. A postfix slot in the Pratt
+    /// loop on `[`, alongside `.` (member) and `(` (call); chained `xs[0][1]`
+    /// folds successive postfixes (no multi-arg `xs[i, j]` in v0). The index is
+    /// a full `parse_expr(0)`, so `xs[a + b]` parses for free. Slice 20.
     IndexExpr,
     /// Prefix unary expression. Slice 10 ships `-` only (numeric
     /// negation); `not` is a boolean keyword and lives in the deferred
@@ -523,22 +530,19 @@ pub enum SyntaxKind {
     /// `-a * b` parses as `(-a) * b`.
     UnaryExpr,
     /// `[ Expr (, Expr)* ,? ]` — list-literal expression per
-    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns)
-    /// ("`[]` is also the literal for constructing an empty list; its
-    /// element type is inferred from context."). Mirrors the slice-13
-    /// [`ListPattern`] grammar shape — same brackets, same trailing-
-    /// comma rule, same eat-comma-then-peek loop — but element children
-    /// are expressions instead of patterns, and there is no rest sigil
-    /// (`[..xs]` only makes sense on the matching side). Wired as a
-    /// [`crate::SyntaxKind::Expr`]-style primary via `parse_primary`'s
-    /// `LBracket` branch in `expr.rs` so it composes with the slice-10
-    /// Pratt operators (`[1, 2] + xs` is a `BinaryExpr` over a
-    /// `ListExpr` and a `PathExpr`; `xs.append([3])` is a `CallExpr`
-    /// whose argument is a `ListExpr`). Slice 18, opening the
-    /// expression sub-cascade's literals row (records / indexing /
-    /// `if` / `while` / range / turbofish follow per
-    /// [`docs/impl/slices.md`]).
+    /// [syntax.md#list-patterns](../../../../docs/syntax.md#list-patterns). `[]`
+    /// is the empty-list literal (element type inferred from context). Mirrors
+    /// the [`ListPattern`] grammar shape but with expression children and no
+    /// rest sigil; a `parse_primary` `LBracket` primary that composes with the
+    /// Pratt operators. Slice 18.
     ListExpr,
+    /// `(| e1, e2 |)` / `(| a: e1, b: e2 |)` — the structural `Tuple`
+    /// **literal** (owner 2026-07-07): positional, heterogeneous, with optional
+    /// component labels. Direct `Ident` token children are labels (each
+    /// followed by `:`); each component value is a child expression node. The
+    /// type-position twin is [`TupleType`]; the literal lowers by the generic
+    /// value-type law (a positional word-sequence over its ordered components).
+    TupleExpr,
     /// `PathExpr { RecordExprField (, RecordExprField)* ,? }` — record-literal
     /// expression per [records.md#construction](../../../../docs/records.md#construction).
     /// Wired as a postfix slot in `expr.rs`'s Pratt loop on `{`, behind a
@@ -576,20 +580,11 @@ pub enum SyntaxKind {
     /// `TypeExpr` right child. Locked 2026-06-03 (`docs/impl/03-parser.md`).
     TypeTestExpr,
     /// `Expr .. Expr` (exclusive) or `Expr ..= Expr` (inclusive) — infix
-    /// range expression per [syntax.md](../../../../docs/syntax.md).
-    /// Wired into `expr.rs`'s Pratt loop at the post-arithmetic tier
-    /// (binding power `(35, 36)`, between add/sub at `(40, 41)` and
-    /// comparison at `(30, 31)`); a separate node kind from [`BinaryExpr`]
-    /// because the AST projection wants `lo()` / `hi()` / `inclusive()`
-    /// accessors that don't fit the generic-binary-op shape. Infix only
-    /// — prefix `..b`, postfix `a..`, and bare `..` are intentionally
-    /// out of scope in slice 23 (the slot's grammatical role is
-    /// "range-between-two-values", not "open-ended slice"); the `..`
-    /// rest sigil on the *pattern* side (slice 13 list / record
-    /// patterns) is handled by [`RestPattern`] and never reaches the
-    /// expression Pratt loop. Missing RHS reuses the slice-10 E0048
-    /// from `parse_primary`; there is no close token, so no
-    /// slot-specific "expected end of range" code is needed. Slice 23.
+    /// range expression per [syntax.md](../../../../docs/syntax.md). Pratt loop,
+    /// post-arithmetic tier (bp `(35, 36)`); a separate node kind from
+    /// [`BinaryExpr`] for its `lo()` / `hi()` / `inclusive()` accessors. Infix
+    /// only — prefix / postfix / bare `..` are out of scope; the pattern-side
+    /// `..` rest sigil is [`RestPattern`]. Missing RHS reuses E0048. Slice 23.
     RangeExpr,
     /// `let Pattern = Expr ;` binding statement
     /// ([syntax.md#statements](../../../../docs/syntax.md#statements)).

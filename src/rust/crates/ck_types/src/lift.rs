@@ -65,8 +65,10 @@ pub fn lift_type_ref(
     })
 }
 
-/// Lift a present [`TypeRef`] into a [`Ty`]. A union member set lifts via
-/// [`Ty::union`] (member-set normalized and `Unknown`-absorbing); a single
+/// Lift a present [`TypeRef`] into a [`Ty`]. A structural tuple `(| T, U |)`
+/// lifts via [`Ty::tuple`] over its lifted components (recursively — a
+/// component may itself be a union or a nested tuple); a union member set lifts
+/// via [`Ty::union`] (member-set normalized and `Unknown`-absorbing); a single
 /// `TypeExpr` lifts via [`lift_type_expr`] below.
 #[must_use]
 pub fn lift_required_type_ref(
@@ -76,6 +78,15 @@ pub fn lift_required_type_ref(
     interner: &mut Interner,
     generics: GenericParamMap<'_>,
 ) -> Ty {
+    if type_ref.is_tuple() {
+        // Component labels are cosmetic — identity is by the ordered component
+        // types, so the lift walks only the component type references.
+        let components: Vec<Ty> = type_ref
+            .tuple_components()
+            .map(|c| lift_required_type_ref(c, src, scope, interner, generics))
+            .collect();
+        return Ty::tuple(components);
+    }
     if type_ref.is_union() {
         let members: Vec<Ty> = type_ref
             .members()
@@ -640,5 +651,68 @@ mod tests {
         let scope = ModuleScope::new(module);
         let ty = list_literal_nominal(Ty::Primitive(Primitive::Int), 3, &scope, &mut interner);
         assert_eq!(ty, Ty::Unknown);
+    }
+
+    /// The first node of `kind` in pre-order — used to reach the `TupleType`
+    /// return node the tuple fixtures below carry.
+    fn first_of_kind(node: &SyntaxNode, kind: SyntaxKind) -> Option<&SyntaxNode> {
+        if node.kind == kind {
+            return Some(node);
+        }
+        node.children.iter().find_map(|c| match c {
+            SyntaxChild::Node(n) => first_of_kind(n.as_ref(), kind),
+            SyntaxChild::Token(_) => None,
+        })
+    }
+
+    fn lift_tuple_return_type(src: &str, scope: &ModuleScope, interner: &mut Interner) -> Ty {
+        let out = parse(FileId(0), lex(FileId(0), src));
+        assert!(
+            out.diagnostics.is_empty(),
+            "parse diags: {:?}",
+            out.diagnostics
+        );
+        let tt =
+            first_of_kind(&out.tree, SyntaxKind::TupleType).expect("a TupleType in the fixture");
+        let tref = TypeRef::from_node(tt).expect("TupleType is a TypeRef");
+        lift_required_type_ref(tref, src, scope, interner, &[])
+    }
+
+    #[test]
+    fn positional_tuple_type_lifts_to_structural_tuple() {
+        let mut interner = Interner::new();
+        let scope = list_scope(&mut interner);
+        let ty = lift_tuple_return_type(
+            "mod M\nfn f() -> (| Int, Bool |) { x }\n",
+            &scope,
+            &mut interner,
+        );
+        assert_eq!(
+            ty,
+            Ty::tuple(vec![
+                Ty::Primitive(Primitive::Int),
+                Ty::Primitive(Primitive::Bool),
+            ])
+        );
+    }
+
+    #[test]
+    fn labeled_tuple_type_lift_ignores_labels() {
+        // Identity is by ordered component types, not by label — a labeled tuple
+        // and its positional twin lift to the SAME `Ty::Tuple`.
+        let mut interner = Interner::new();
+        let scope = list_scope(&mut interner);
+        let labeled = lift_tuple_return_type(
+            "mod M\nfn f() -> (| a: Int, b: Bool |) { x }\n",
+            &scope,
+            &mut interner,
+        );
+        assert_eq!(
+            labeled,
+            Ty::tuple(vec![
+                Ty::Primitive(Primitive::Int),
+                Ty::Primitive(Primitive::Bool),
+            ])
+        );
     }
 }

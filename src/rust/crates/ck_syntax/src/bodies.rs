@@ -94,11 +94,24 @@ impl<'a> crate::ast::FnDecl<'a> {
             })
     }
 
-    /// The function's body block, or `None` if the declaration is malformed,
-    /// bodyless (abstract), or carries an `= intrinsic` body.
+    /// The function's evaluatable body expression: a `{ … }` [`SyntaxKind::Block`]
+    /// or, for the general expression body `fn f(...) -> R = expr`, that body
+    /// expression ([`Self::expr_body`]). `None` if the declaration is malformed,
+    /// bodyless (abstract), or carries an `= intrinsic` body. Both forms are
+    /// expression nodes, so the resolver / lowerer / type-checker (which lower
+    /// and check the body root against `R`) consume them through one accessor.
     #[must_use]
     pub fn body(&self) -> Option<&'a SyntaxNode> {
-        node_of_kind(self.node(), SyntaxKind::Block)
+        node_of_kind(self.node(), SyntaxKind::Block).or_else(|| self.expr_body())
+    }
+
+    /// The inner expression of a general `= expr` body ([`SyntaxKind::ExprBody`]),
+    /// or `None` for a block / intrinsic / bodyless `fn`. The `ExprBody` node
+    /// wraps the `=` token plus the body expression, so its first child *node*
+    /// is that expression.
+    #[must_use]
+    pub fn expr_body(&self) -> Option<&'a SyntaxNode> {
+        first_node(node_of_kind(self.node(), SyntaxKind::ExprBody)?)
     }
 
     /// The declared return type — the [`TypeRef`] after `->`. `None` if the
@@ -125,10 +138,11 @@ impl<'a> crate::ast::FnDecl<'a> {
     pub fn signature_shape(&self, src: &str) -> String {
         let mut tokens: Vec<&str> = Vec::new();
         for child in &self.node().children {
-            // Exclude both body shapes so a header's bodyless `fn` matches its impl.
+            // Exclude every body shape so a header's bodyless `fn` matches its impl.
             if let SyntaxChild::Node(n) = child
                 && n.kind != SyntaxKind::Block
                 && n.kind != SyntaxKind::IntrinsicBody
+                && n.kind != SyntaxKind::ExprBody
             {
                 collect_significant_tokens(n, src, &mut tokens);
             }
@@ -716,11 +730,16 @@ impl<'a> LetStmt<'a> {
 pub struct TypeRef<'a>(&'a SyntaxNode);
 
 impl<'a> TypeRef<'a> {
-    /// View `node` as a type-position reference. Returns `Some` for either a
-    /// single-type [`SyntaxKind::TypeExpr`] or a [`SyntaxKind::UnionType`].
+    /// View `node` as a type-position reference. Returns `Some` for a
+    /// single-type [`SyntaxKind::TypeExpr`], a [`SyntaxKind::UnionType`], or a
+    /// structural [`SyntaxKind::TupleType`] (`(| T, U |)`).
     #[must_use]
     pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
-        matches!(node.kind, SyntaxKind::TypeExpr | SyntaxKind::UnionType).then_some(Self(node))
+        matches!(
+            node.kind,
+            SyntaxKind::TypeExpr | SyntaxKind::UnionType | SyntaxKind::TupleType
+        )
+        .then_some(Self(node))
     }
 
     /// The underlying CST node — the type lift consults `node.kind` to choose

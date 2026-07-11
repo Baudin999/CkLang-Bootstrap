@@ -142,7 +142,10 @@ pub fn generic_params(decl_node: &SyntaxNode) -> Vec<TypeParam<'_>> {
             // A `TypeExpr` / `UnionType` node is the `: TypeExpr` annotation of
             // the most recent binder — it makes that binder a value parameter.
             SyntaxChild::Node(n)
-                if matches!(n.kind, SyntaxKind::TypeExpr | SyntaxKind::UnionType) =>
+                if matches!(
+                    n.kind,
+                    SyntaxKind::TypeExpr | SyntaxKind::UnionType | SyntaxKind::TupleType
+                ) =>
             {
                 if let Some(last) = params.last_mut() {
                     last.annotation = Some(n.as_ref());
@@ -260,7 +263,10 @@ impl<'a> NewtypeDecl<'a> {
     pub fn alias_target(self) -> Option<TypeRef<'a>> {
         self.0.children.iter().find_map(|child| match child {
             SyntaxChild::Node(n)
-                if matches!(n.kind, SyntaxKind::TypeExpr | SyntaxKind::UnionType) =>
+                if matches!(
+                    n.kind,
+                    SyntaxKind::TypeExpr | SyntaxKind::UnionType | SyntaxKind::TupleType
+                ) =>
             {
                 TypeRef::from_node(n.as_ref())
             }
@@ -322,7 +328,10 @@ impl<'a> TypeAliasDecl<'a> {
     pub fn target(self) -> Option<TypeRef<'a>> {
         self.node().children.iter().find_map(|child| match child {
             SyntaxChild::Node(n)
-                if matches!(n.kind, SyntaxKind::TypeExpr | SyntaxKind::UnionType) =>
+                if matches!(
+                    n.kind,
+                    SyntaxKind::TypeExpr | SyntaxKind::UnionType | SyntaxKind::TupleType
+                ) =>
             {
                 TypeRef::from_node(n.as_ref())
             }

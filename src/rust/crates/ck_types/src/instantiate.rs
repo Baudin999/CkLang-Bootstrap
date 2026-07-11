@@ -189,6 +189,10 @@ where
             let new_members: Vec<Ty> = members.iter().map(|m| rewrite(m, f)).collect();
             Ty::union(new_members)
         }
+        Ty::Tuple(components) => {
+            let new_components: Vec<Ty> = components.iter().map(|c| rewrite(c, f)).collect();
+            Ty::tuple(new_components)
+        }
         // Leaf types are unchanged. `Ty::Value` is a leaf too: its declared
         // type is a concrete scalar (no `Var` to substitute), and its literal
         // value never participates in type-variable instantiation. An actor

@@ -13,7 +13,7 @@ E0036: 4, 5
 
 # expected: diagnostics
 
-error[E0051]: expected identifier after `.`
+error[E0051]: expected a field name or tuple index after `.`
 error[E0036]: expected `}` to close block
  --> /src/SpawnReservedField.ck:4:5
   |

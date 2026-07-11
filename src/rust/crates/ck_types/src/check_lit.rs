@@ -87,6 +87,18 @@ impl Walker<'_> {
         )
     }
 
+    /// Synthesize a `(| … |)` structural tuple literal: its type is the
+    /// `(| T1, T2 |)` over its components' synthesized types, in source order.
+    /// Every component is walked first (totality: the side-table records a type
+    /// for each). Component labels are cosmetic (identity is positional, by the
+    /// ordered component types), so they are not carried. Built through
+    /// [`Ty::tuple`], so an `Unknown` component poisons the whole tuple (the
+    /// absorbing rule), suppressing cascades exactly as lists / records do.
+    pub(crate) fn synth_tuple_at(&mut self, components: &[ExprId]) -> Ty {
+        let component_tys: Vec<Ty> = components.iter().map(|c| self.synth(*c)).collect();
+        Ty::tuple(component_tys)
+    }
+
     /// Synthesize a `receiver[index]` index-read (slice P2.4). Both operands are
     /// walked first (totality: the side-table records a type for each), then the
     /// read's type is the receiver's **element type** — the first non-value

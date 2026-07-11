@@ -419,8 +419,22 @@ impl<L: TypeLayout> Calc<'_, L> {
             // MA4's (nothing constructs one yet) — honestly opaque, not a guess.
             Ty::Actor(_) => unsizable(path, "Actor", UnboundedReason::Opaque),
             Ty::Union(members) => self.walk_union(path, members),
+            Ty::Tuple(components) => self.walk_tuple(path, components),
             Ty::Nominal { id, args } => self.walk_nominal(path, *id, args),
         }
+    }
+
+    /// A structural tuple is a **product**: its size is the Σ of its components'
+    /// sizes (contrast [`Self::walk_union`], which takes the max — a union's
+    /// cases share one region, a tuple's components are contiguous, like a
+    /// record's fields). Any unbounded component surfaces.
+    fn walk_tuple(&mut self, path: &str, components: &[Ty]) -> TypeSize {
+        let mut out = TypeSize::default();
+        for (i, c) in components.iter().enumerate() {
+            let child = join_path(path, &format!("{i}"));
+            out.combine(self.walk(&child, c));
+        }
+        out
     }
 
     /// A tagged union: one tag word + the **max** of the members' payload sizes

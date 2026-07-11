@@ -83,6 +83,18 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
             f.write_str(") -> ")?;
             write_ty(ret, interner, f)
         }
+        // A structural tuple renders in its source `(| T, U |)` form. Labels are
+        // not carried in the type, so the rendered form is positional.
+        Ty::Tuple(components) => {
+            f.write_str("(| ")?;
+            for (i, c) in components.iter().enumerate() {
+                if i > 0 {
+                    f.write_str(", ")?;
+                }
+                write_ty(c, interner, f)?;
+            }
+            f.write_str(" |)")
+        }
         Ty::Nothing => f.write_str("Nothing"),
         Ty::Unit => f.write_str("Unit"),
         // The only existential renders by its source name (`trap(e: _)`).

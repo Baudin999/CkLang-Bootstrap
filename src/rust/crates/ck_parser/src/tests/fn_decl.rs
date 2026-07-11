@@ -210,12 +210,82 @@ fn impl_method_intrinsic_body_emits_e0035() {
 }
 
 #[test]
-fn eq_without_intrinsic_emits_e0119() {
-    // A `=` after a fn signature opens an intrinsic body; anything other than
-    // the `intrinsic` keyword following it is E0119 (there is no `fn f() = expr`).
+fn eq_general_expr_body_parses() {
+    // `= expr` is the general expression body form (owner 2026-07-11): a `=`
+    // after a fn signature followed by anything other than `intrinsic` opens an
+    // `ExprBody` wrapping the body expression — no `Block`, no `IntrinsicBody`,
+    // and no E0119 (the old "there is no `fn f() = expr`" rule is retired).
     let out = parse_str("mod M\nfn read() -> Int = 5\n");
-    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"E0119"), "codes={codes:?}");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    assert!(find_first(f, SyntaxKind::ExprBody).is_some());
+    assert!(find_first(f, SyntaxKind::IntrinsicBody).is_none());
+    assert!(find_first(f, SyntaxKind::Block).is_none());
+}
+
+#[test]
+fn eq_expr_body_with_where_clause_parses() {
+    // The full shape `fn f(params) -> R where … = expr`: the enumerated `where`
+    // clause (landed prior) precedes the `= expr` body, and both coexist.
+    let out = parse_str("mod M\nfn cap<T>(t: T) -> Int where T is A or B = 0\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    assert!(find_first(f, SyntaxKind::WhereClause).is_some());
+    assert!(find_first(f, SyntaxKind::ExprBody).is_some());
+}
+
+#[test]
+fn eq_expr_body_is_a_full_expression() {
+    // The `= expr` body is a full expression, not just a literal — a call with
+    // a tuple argument parses as the body, exercising the Pratt parser inside.
+    let out = parse_str("mod M\nfn f() -> Int = g(1, 2)\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    let body = find_first(f, SyntaxKind::ExprBody).expect("ExprBody");
+    assert!(find_first(body, SyntaxKind::CallExpr).is_some());
+}
+
+#[test]
+fn expr_body_is_returned_by_the_body_accessor() {
+    // The linchpin that makes the `= expr` form type-check against `R` and lower
+    // as the body for free: `FnDecl::body()` returns the `= expr` inner
+    // expression (not the `ExprBody` wrapper), so the resolver / type-checker /
+    // lowerer — which all consume `body()` and check the body root against `R` —
+    // treat `= expr` exactly like a block body's trailing expression. A block
+    // body still returns its `Block`, and an `= intrinsic` body returns `None`.
+    let out = parse_str("mod M\nfn f() -> Int = 5\n");
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    let view = fn_view(f);
+    let body = view.body().expect("= expr body is returned by body()");
+    assert_eq!(
+        body.kind,
+        SyntaxKind::Literal,
+        "body() returns the inner expr"
+    );
+    assert!(!view.is_intrinsic());
+
+    // A block body: body() is the Block.
+    let out = parse_str("mod M\nfn g() -> Int { 5 }\n");
+    let g = fn_view(find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl"));
+    assert_eq!(g.body().expect("block body").kind, SyntaxKind::Block);
+
+    // An `= intrinsic` body: body() is None, is_intrinsic() true.
+    let out = parse_str("mod M\nfn h() -> Int = intrinsic\n");
+    let h = fn_view(find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl"));
+    assert!(h.body().is_none());
+    assert!(h.is_intrinsic());
 }
 
 // -- FS5.2 `rec<N>` recursion-depth marker ------------------------------------

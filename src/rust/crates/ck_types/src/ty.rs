@@ -61,6 +61,14 @@ pub enum Ty {
         /// The return type.
         ret: Box<Ty>,
     },
+    /// A **structural** `Tuple` — the compiler-known positional, heterogeneous,
+    /// variadic-arity product (`(| Int, String, Bool |)`). Identity is by the
+    /// ordered component types, **not** by name — component labels (`(| a: T |)`)
+    /// are cosmetic and never reach the type. Assignability is component-wise
+    /// (same arity, each component assignable), consistent with the invariant
+    /// identity the tuple already has. Built through [`Ty::tuple`] so the
+    /// absorbing-`Unknown` rule holds.
+    Tuple(Vec<Ty>),
     /// The uninhabited bottom type: a value that can never exist, usable where
     /// any type is expected (`docs/types.md` — the `Nothing` type).
     Nothing,
@@ -130,6 +138,18 @@ impl Ty {
             params,
             ret: Box::new(ret),
         }
+    }
+
+    /// Build a [`Ty::Tuple`] with the absorbing-`Unknown` rule applied: a tuple
+    /// whose components include [`Ty::Unknown`] collapses to `Ty::Unknown`.
+    /// Mirrors [`Ty::nominal`] / [`Ty::func`] so the "no nested `Unknown`"
+    /// invariant holds at every construction site.
+    #[must_use]
+    pub fn tuple(components: Vec<Ty>) -> Ty {
+        if components.iter().any(|c| matches!(c, Ty::Unknown)) {
+            return Ty::Unknown;
+        }
+        Ty::Tuple(components)
     }
 
     /// Build a **normalized** union from `members`.

@@ -261,6 +261,10 @@ impl Lowering<'_> {
             hir::ExprKind::WithMut { target, value } => self.lower_with_mut(hid, *target, *value),
             // `<Actor>::spawn(args)` type-checks but has NO lowering yet.
             hir::ExprKind::Spawn { .. } => Err(LowerError::SpawnUnsupported(span)),
+            // A `(| … |)` tuple type-checks to a structural `Ty::Tuple` but has
+            // NO lowering yet — the positional frame law + multi-value ABI is
+            // the values slice (the [`LowerError::SpawnUnsupported`] precedent).
+            hir::ExprKind::Tuple { .. } => Err(LowerError::TupleUnsupported(span)),
             _ => {
                 let id = self.builder.alloc(ExprKind::Unsupported, span);
                 self.record_type(id, hid);

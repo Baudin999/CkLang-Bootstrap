@@ -1,6 +1,9 @@
-//! CkLang's [`assignable`] relation — the whole of the language's "subtyping,"
-//! a disjunction of exactly four cases over [`Ty`](crate::Ty). There is no
-//! lattice, no variance, no width or depth subtyping.
+//! CkLang's [`assignable`] relation — the whole of the language's "subtyping":
+//! four cases over the nominal/union/`Nothing` core, plus one **structural**
+//! rule for the compiler-known `Tuple` product (component-wise). There is no
+//! lattice, no variance, and no *width* subtyping — a tuple's arity is fixed
+//! and its components are matched positionally; the only depth is into a
+//! tuple's own components.
 
 use crate::Ty;
 
@@ -19,6 +22,12 @@ use crate::Ty;
 /// 4. **The `String` / `EmptyString` split** — case 2 specialized to the
 ///    built-in text union `String or EmptyString`; it needs no extra code,
 ///    since `String` and `EmptyString` are ordinary members of that union.
+///
+/// 5. **Structural tuples** — two [`Ty::Tuple`]s are assignable when they have
+///    the **same arity** and each component is assignable (component-wise,
+///    positional). This is the one structural rule; identity (case 1) already
+///    covers the invariant-equal case, so this adds only the per-component
+///    `Nothing` / union-membership flow that cases 2–4 grant at the top level.
 ///
 /// Everything outside these is **not** assignable (a future `E07xx`): no width
 /// subtyping, no variance, no numeric coercion.
@@ -39,6 +48,13 @@ pub fn assignable(from: &Ty, to: &Ty) -> bool {
     // Case 3: `Nothing` flows into anything.
     if matches!(from, Ty::Nothing) {
         return true;
+    }
+    // Case 5: structural tuple assignability — same arity, each component
+    // assignable (component-wise, positional). The one structural rule; case 1
+    // already handled the invariant-equal case.
+    if let (Ty::Tuple(from_c), Ty::Tuple(to_c)) = (from, to) {
+        return from_c.len() == to_c.len()
+            && from_c.iter().zip(to_c).all(|(f, t)| assignable(f, t));
     }
     // Cases 2 & 4: tag (or sub-union) membership into a union. Members are
     // normalized leaves, so set membership is plain equality.

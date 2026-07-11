@@ -828,7 +828,7 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0048 | expected expression                                                | `parse_primary` cannot find a literal, identifier, `(`, or unary `-` at the cursor     |
 | E0049 | expected `)` to close parenthesized expression                     | `parse_paren_expr` cannot find the closing `)` after the inner expression              |
 | E0050 | expected `)` to close argument list                                | `parse_arg_list` hits Eof or non-`,`/`)` after an argument                              |
-| E0051 | expected identifier after `.`                                      | `parse_postfix` consumes `.` and finds no Ident on the right                            |
+| E0051 | expected a field name or tuple index after `.`                     | `parse_postfix` consumes `.` and finds neither an `Ident` nor an `IntLit` (tuple index) on the right |
 | E0052 | expected identifier after `::`                                     | `parse_path_expr` consumes `::` and finds no Ident on the right                         |
 | E0053 | expected pattern after `let`                                       | `parse_let_stmt` after consuming `Let` if the cursor is not at a pattern-start token (slice 13 broadened the message; slot unchanged) |
 | E0054 | expected `=` in let binding                                        | `parse_let_stmt` after the pattern if `=` is missing                                   |
@@ -903,6 +903,8 @@ Parser-emitted diagnostics continue the lexer's stable `E000X` registry from [02
 | E0123 | a `while` loop must declare its iteration bound: `while<N>` — there is no unbounded loop; indefinite work is a scheduled actor (decisions-scheduler-model.md) | `parse_while_stmt` (MA1.1) when `while` is not directly followed by `<` — the bound is mandatory grammar, the iterative twin of `rec<N>`; recovery still parses the condition + body |
 | E0124 | expected an integer iteration bound in `while<…>`                   | `parse_while_bound` when the `<` is not followed by an `IntLit` |
 | E0125 | expected `>` to close the iteration bound `while<…>`                | `parse_while_bound` when the bound literal is not followed by `>` |
+| E0130 | expected `\|)` to close tuple type                                   | `parse_tuple_type` (Stage G) when a `(\| T, U` type list is not closed by `\|)` |
+| E0131 | expected `\|)` to close tuple literal                               | `parse_tuple_expr` (Stage G) when a `(\| e1, e2` literal is not closed by `\|)` |
 
 ## Open questions
 
