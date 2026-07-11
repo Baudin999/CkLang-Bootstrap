@@ -282,6 +282,23 @@ pub struct VariantInfo {
 /// (module / type / fn / const / effect + op); the remaining id newtypes are
 /// the shared vocabulary and gain arenas with their resolution slices (traits,
 /// fields).
+/// The three machine facts a **scalar leaf** `newtype` (`Floor.ck`) carries in
+/// its `{ size, signed, float }` attribute block — the whole of what the
+/// compiler needs to lower it. `size` is the logical bit width; `signed` the
+/// signed/unsigned opcode split + literal range; `float` the int-vs-float
+/// Cranelift family. Codegen derives the Cranelift type by ONE generic function
+/// of these fields, never by name (`slice_primitives.md` Step 3). Populated by
+/// resolve when a leaf declaration is collected ([`Interner::register_leaf`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct LeafRepr {
+    /// The logical bit width (`8` for `i8`, `1` for `bit`).
+    pub size: u64,
+    /// The signed/unsigned split — `true` for `i8`…`i64`, `false` otherwise.
+    pub signed: bool,
+    /// The int-vs-float family — `true` for `f8`…`f64`, `false` otherwise.
+    pub float: bool,
+}
+
 #[derive(Debug, Default)]
 pub struct Interner {
     names: Vec<String>,
@@ -340,6 +357,20 @@ pub struct Interner {
     /// reason; `TY4c` resolves each name against module scope and walks it to
     /// gather a trait's *transitively*-contributed field set.
     trait_composed_traits: HashMap<TraitId, Vec<Symbol>>,
+    /// Per-leaf machine repr, keyed by the leaf `newtype`'s [`TypeId`]
+    /// (`Floor.ck`'s scalar leaves). Populated by resolve when a
+    /// `{ size, signed, float }` leaf declaration is collected. The type-level
+    /// sibling of [`Self::data_info`]: a scalar is an opaque `Ty::Nominal` whose
+    /// machine facts live here, read by the checker (width / int-vs-float) and
+    /// copied down to codegen as the `LeafReprMap` (the generic `(float, size)`
+    /// → Cranelift-type law, `slice_primitives.md` Step 3).
+    leaf_reprs: HashMap<TypeId, LeafRepr>,
+    /// The **well-known scalar registry**: a scalar leaf's bare spelling
+    /// (`"i8"`, `"Bool"`, `"Char"`) → its [`TypeId`], so a scalar reference at
+    /// type position resolves to the declared leaf without a module-scope import
+    /// (scalars are always in scope, like the old compiler-atom primitives).
+    /// Populated alongside [`Self::leaf_reprs`]; read by the type lift.
+    well_known_scalars: HashMap<Symbol, TypeId>,
 }
 
 impl Interner {
@@ -586,6 +617,45 @@ impl Interner {
                 .enumerate()
                 .map(|(index, v)| (v.type_id, i64::try_from(index).unwrap_or(i64::MAX)))
         })
+    }
+
+    /// Register a **scalar leaf** `newtype` (`Floor.ck`): its machine repr, keyed
+    /// by the leaf's [`TypeId`], and its bare spelling in the well-known-scalar
+    /// registry. Called by resolve when a `{ size, signed, float }` leaf
+    /// declaration is collected. The name lets a scalar reference resolve without
+    /// a module import; the repr is read by the checker and copied to codegen.
+    pub fn register_leaf(&mut self, id: TypeId, name: Symbol, repr: LeafRepr) {
+        self.leaf_reprs.insert(id, repr);
+        self.well_known_scalars.insert(name, id);
+    }
+
+    /// The machine repr of the scalar leaf `id`, if `id` names a registered leaf.
+    /// A `None` means `id` is not a scalar leaf (a record, a `data` type, an
+    /// ordinary `newtype`).
+    #[must_use]
+    pub fn leaf_repr(&self, id: TypeId) -> Option<LeafRepr> {
+        self.leaf_reprs.get(&id).copied()
+    }
+
+    /// Whether `id` is a registered scalar leaf.
+    #[must_use]
+    pub fn is_leaf(&self, id: TypeId) -> bool {
+        self.leaf_reprs.contains_key(&id)
+    }
+
+    /// The [`TypeId`] a scalar leaf's bare spelling (`name`) resolves to, if it
+    /// is a registered well-known scalar. The type lift consults this before a
+    /// module-scope lookup so a scalar is always in scope.
+    #[must_use]
+    pub fn well_known_scalar(&self, name: Symbol) -> Option<TypeId> {
+        self.well_known_scalars.get(&name).copied()
+    }
+
+    /// Every registered scalar leaf's [`TypeId`] paired with its [`LeafRepr`] —
+    /// the driver folds this into codegen's `LeafReprMap` (the generic
+    /// `(float, size)` → Cranelift-type law), mirroring [`Self::variant_tags`].
+    pub fn leaf_reprs(&self) -> impl Iterator<Item = (TypeId, LeafRepr)> + '_ {
+        self.leaf_reprs.iter().map(|(&id, &repr)| (id, repr))
     }
 
     /// Register the generic parameters (with kinds) of a type declaration,
