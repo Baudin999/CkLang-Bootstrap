@@ -24,10 +24,8 @@
 //! reports runnable work (see the honesty laws in `Scheduler.ck`).
 
 use ck_hir::{ExprId as HirExprId, FnId, ItemRef, Resolution};
-use ck_types::{Primitive, Ty};
 
 use crate::floor_ir::{ExprKind, LetBinding, ScalarBinOp, StmtKind, Terminator};
-use crate::layout::ScalarTy;
 
 use super::{LowerError, Lowering};
 
@@ -116,14 +114,14 @@ impl Lowering<'_> {
         let cond = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Ne,
-                ty: ScalarTy::Int,
+                ty: ck_hir::LeafRepr::word_int(),
                 a: r_read,
                 b: zero,
             },
             span,
         );
-        self.builder
-            .record_type(cond, Ty::Primitive(Primitive::Bool));
+        let bool_ty = self.builder.bool_ty();
+        self.builder.record_type(cond, bool_ty);
         self.builder.terminate(
             self.current,
             Terminator::Branch {

@@ -7,10 +7,10 @@ use std::rc::Rc;
 
 use ck_hir::{self as hir, ExprId as HirExprId};
 use ck_span::Span;
-use ck_types::{Primitive, Ty};
+use ck_types::Ty;
 
 use crate::floor_ir::{ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
-use crate::layout::{RecordLayout, ScalarTy, ValueRepr};
+use crate::layout::{RecordLayout, ValueRepr};
 use crate::raise_cell;
 
 use super::raise_facts::{ErrValueShape, PropStep, ScopeEvent};
@@ -130,14 +130,14 @@ impl Lowering<'_> {
         let cond = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Ne,
-                ty: ScalarTy::Int,
+                ty: ck_hir::LeafRepr::word_int(),
                 a: tag,
                 b: zero,
             },
             span,
         );
-        self.builder
-            .record_type(cond, Ty::Primitive(Primitive::Bool));
+        let bool_ty = self.builder.bool_ty();
+        self.builder.record_type(cond, bool_ty);
         let walk = self.builder.create_block(span);
         let fall_through = self.builder.create_block(span);
         let cur = self.current;
@@ -198,14 +198,14 @@ impl Lowering<'_> {
                         let cond = self.builder.alloc(
                             ExprKind::ScalarOp {
                                 op: ScalarBinOp::Eq,
-                                ty: ScalarTy::Int,
+                                ty: ck_hir::LeafRepr::word_int(),
                                 a: t,
                                 b: k,
                             },
                             span,
                         );
-                        self.builder
-                            .record_type(cond, Ty::Primitive(Primitive::Bool));
+                        let bool_ty = self.builder.bool_ty();
+                        self.builder.record_type(cond, bool_ty);
                         let next = self.builder.create_block(span);
                         let cur = self.current;
                         self.builder.terminate(
@@ -265,7 +265,8 @@ impl Lowering<'_> {
         let id = self
             .builder
             .alloc(ExprKind::Const(ConstVal::int_word(v)), span);
-        self.builder.record_type(id, Ty::Primitive(Primitive::Int));
+        let int_ty = self.builder.int_ty();
+        self.builder.record_type(id, int_ty);
         id
     }
 
@@ -294,7 +295,8 @@ impl Lowering<'_> {
     /// `Load(raise cell, offset)` of one `Int` word.
     pub(super) fn cell_load(&mut self, offset: u32, span: Span) -> ExprId {
         let id = self.cell_load_repr(offset, ValueRepr::Int, span);
-        self.builder.record_type(id, Ty::Primitive(Primitive::Int));
+        let int_ty = self.builder.int_ty();
+        self.builder.record_type(id, int_ty);
         id
     }
 

@@ -8,7 +8,7 @@ fn f() -> Unit {
 
 # expected: diagnostics
 
-error[E0722]: returning `Int` is outside the declared surface `Unit`
+error[E0722]: returning `i64` is outside the declared surface `Unit`
   note: declared return here
  --> /src/TrailingMismatch.ck:3:15
   |

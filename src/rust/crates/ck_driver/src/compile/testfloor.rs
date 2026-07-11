@@ -41,7 +41,6 @@ use ck_lower::floor_ir::{
     Body, BodyBuilder, ConstVal, ExprId, ExprKind, LetBinding, ScalarBinOp, Stmt, StmtKind,
     Terminator,
 };
-use ck_lower::layout::ScalarTy;
 use ck_span::Span;
 
 use crate::user_fns::user_callees;
@@ -399,7 +398,7 @@ fn entry_body(behaviors: &[(String, FnId)], run_one: FnId, span: Span) -> Body {
             Some(acc) => b.alloc(
                 ExprKind::ScalarOp {
                     op: ScalarBinOp::Add,
-                    ty: ScalarTy::Int,
+                    ty: ck_hir::LeafRepr::word_int(),
                     a: acc,
                     b: read,
                 },

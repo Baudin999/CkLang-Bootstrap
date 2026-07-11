@@ -465,8 +465,13 @@ fn kernel_wrapped_behavior<'src>(
         return Err(missing_floor("Scheduler.ck"));
     };
     let spawn_id = hoist_spawn_fn(spawn_floor, at, hoisted_fns, interner);
-    let router =
-        super::kernel::router_body(dispatch, kernel.scheduler.bad_tag, layout.watermark(), span);
+    let router = super::kernel::router_body(
+        dispatch,
+        kernel.scheduler.bad_tag,
+        layout.watermark(),
+        span,
+        &interner.settle_leaf_reprs(),
+    );
     let router_name = interner.intern("ck_receive_router");
     let router_id = interner.alloc_fn(FnData {
         name: router_name,
@@ -487,6 +492,7 @@ fn kernel_wrapped_behavior<'src>(
         (&kernel, router_id),
         handles,
         span,
+        &interner.settle_leaf_reprs(),
     ))
 }
 

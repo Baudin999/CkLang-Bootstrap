@@ -32,7 +32,7 @@ use ck_lower::{ErrTypeFacts, ErrValueShape, RaiseFacts, raise_cell};
 use ck_resolve::{
     LinkedProject, ProjectEffectTable, ResolvedBody, ResolvedModule, resolve_module_bodies,
 };
-use ck_types::{FieldTypeTable, Primitive, Ty};
+use ck_types::{FieldTypeTable, Ty};
 
 /// Build the module's [`RaiseFacts`]. Returns an **inert** table (raise
 /// lowering stays out of the way, `trap` stays unsupported) when no resolved
@@ -282,10 +282,14 @@ fn record_plan(
     let mut fields = Vec::new();
     let mut cursor: u32 = 0;
     for &fid in interner.record_fields(id) {
-        let repr = match field_types.type_of(fid)? {
-            Ty::Primitive(Primitive::Int | Primitive::I64) => ValueRepr::Int,
-            Ty::String | Ty::EmptyString => ValueRepr::Str,
-            _ => return None,
+        let field_ty = field_types.type_of(fid)?;
+        let repr = if ck_types::is_word_int_ty(field_ty, interner) {
+            ValueRepr::Int
+        } else {
+            match field_ty {
+                Ty::String | Ty::EmptyString => ValueRepr::Str,
+                _ => return None,
+            }
         };
         fields.push(FieldSlot {
             name: interner.field_data(fid).name,

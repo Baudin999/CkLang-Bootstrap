@@ -18,7 +18,7 @@ use crate::check::Walker;
 use crate::check_util::ERROR_NAME;
 use crate::lift::{lift_required_type_ref, single_type_head_name};
 use crate::value_turbofish::find_node_with_span;
-use crate::{ExistentialKind, Primitive, Ty, assignable};
+use crate::{ExistentialKind, Ty, assignable, scalar};
 
 impl Walker<'_> {
     /// Type a `{ … }` block: walk each statement for its side effects on the
@@ -325,10 +325,10 @@ impl Walker<'_> {
     /// - a **scalar literal** (numeric / char / bool) whose kind admits the
     ///   annotation's scalar family — `let x: u8 = 1` ≡ `let x = 1::<u8>` (B4b), so
     ///   the literal lowers as a genuine narrow / char / bool const at its real
-    ///   width. Membership lives on [`Primitive`] ([`Primitive::accepts_int_literal`]
-    ///   / [`Primitive::is_float`] / `Char` / `Bool`), never a `match "u8"`
-    ///   per-name arm; a `String` literal is a composite (Phase C), never a scalar
-    ///   pin.
+    ///   width. Membership lives on the annotation's **leaf repr**
+    ///   ([`crate::scalar::accepts_int_literal`] / the float family / the two
+    ///   literal-keyword identities), never a `match "u8"` per-name arm; a
+    ///   `String` literal is a composite (Phase C), never a scalar pin.
     ///
     /// Everything else — a non-empty list, a record / union construction, a local
     /// reference (`let x: u8 = someIntLocal` is an honest error, NOT a silent
@@ -338,35 +338,29 @@ impl Walker<'_> {
     fn initializer_pins_to(&self, value: ExprId, ann: &Ty) -> bool {
         match &self.body.expr(value).kind {
             ExprKind::List { elements } => elements.is_empty(),
-            ExprKind::Lit(lit) => {
-                let Ty::Primitive(p) = ann else {
-                    return false;
-                };
-                match lit {
-                    Lit::Int => p.accepts_int_literal(),
-                    Lit::Float => p.is_float(),
-                    Lit::Char => matches!(p, Primitive::Char),
-                    Lit::Bool => matches!(p, Primitive::Bool),
-                    // `String` is a composite value type, not a scalar pin (Phase C).
-                    Lit::Str => false,
-                }
-            }
+            ExprKind::Lit(lit) => match lit {
+                Lit::Int => scalar::accepts_int_literal(ann, self.interner),
+                Lit::Float => scalar::is_float_scalar(ann, self.interner),
+                Lit::Char => scalar::is_char_ty(ann, self.interner),
+                Lit::Bool => scalar::is_bool_ty(ann, self.interner),
+                // `String` is a composite value type, not a scalar pin (Phase C).
+                Lit::Str => false,
+            },
             _ => false,
         }
     }
 
-    /// The `bit` type's `{0, 1}` domain check (B5) — the one genuinely
-    /// bit-specific piece of the slice. A `bit` is a distinct scalar value type
-    /// inhabited only by `0` and `1`; an int literal pinned to `bit` — by
-    /// annotation (`let i: bit = 5`) or turbofish (`2::<bit>`, checked at the
-    /// numeric-literal site) — whose value is outside `{0, 1}` is a compile-time
-    /// error (E0740), enforcing the type's domain at check time (`plan_values` §4:
-    /// an invalid literal is a compile error, not a runtime raise). A no-op for
-    /// every other type: the pin machinery stays generic, and only this domain
-    /// gate names `bit`. Shared by both pin surfaces
+    /// The **one-bit domain check** (B5, E0740) — a size-1 leaf (`bit` is the
+    /// only one) is inhabited only by `0` and `1`; an int literal pinned to it
+    /// — by annotation (`let i: bit = 5`) or turbofish (`2::<bit>`, checked at
+    /// the numeric-literal site) — whose value is outside `{0, 1}` is a
+    /// compile-time error, enforcing the type's domain at check time
+    /// (`plan_values` §4: an invalid literal is a compile error, not a runtime
+    /// raise). A no-op for every wider type: the gate is the **size-1 range**,
+    /// read off the leaf repr — no type is named. Shared by both pin surfaces
     /// ([`crate::check_lit`]'s numeric-literal reader calls it for the turbofish).
     pub(crate) fn check_bit_literal_domain(&mut self, ty: &Ty, lit_span: Span) {
-        if !matches!(ty, Ty::Primitive(Primitive::Bit)) {
+        if !scalar::leaf_repr_of(ty, self.interner).is_some_and(|r| !r.float && r.size == 1) {
             return;
         }
         let text = self

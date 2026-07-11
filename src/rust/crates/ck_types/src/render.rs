@@ -38,7 +38,8 @@ impl fmt::Display for TyDisplay<'_> {
 
 fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match ty {
-        Ty::Primitive(p) => f.write_str(p.name()),
+        // A scalar leaf is an ordinary nominal — it renders by its declared
+        // name (`i64`, `Bool`), the `Nominal` arm below.
         Ty::String => f.write_str("String"),
         Ty::EmptyString => f.write_str("EmptyString"),
         Ty::Nominal { id, args } => {

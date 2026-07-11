@@ -8,15 +8,27 @@
 //! float }` attribute block — the whole of what the compiler needs to lower it
 //! (`slice_primitives.md` Step 3). The repr is the type-level sibling of the
 //! variant tables: a scalar is an opaque `Ty::Nominal` whose machine facts live
-//! here, read by the checker (width / int-vs-float) and copied down to codegen
-//! as the `LeafReprMap` (the generic `(float, size)` → Cranelift-type law).
+//! here, read by the checker (width / int-vs-float) and settled down to the
+//! pass/codegen as a [`LeafReprs`] snapshot (the generic `(float, size)` →
+//! Cranelift-type law).
+//!
+//! **The well-known spellings live in this file and nowhere else.** The
+//! language ties a handful of literal forms to *named* declared leaves —
+//! `true`/`false` to `Bool`, `'c'` to `Char`, a bare integer literal to the
+//! default int (`i64`, what `Types.ck`'s `Int` aliases), a bare float literal
+//! to `f64` — and those ties are resolution through the registry, expressed
+//! once here. No other Rust crate spells a scalar name (the arch-test
+//! `slice_primitives` gate); the CkLang-side re-expression of the literal ties
+//! is the literals slice's (`LiteralDSL.ck`).
+
+use std::collections::HashMap;
 
 use crate::{Interner, Symbol, TypeId};
 
 /// The three machine facts a **scalar leaf** `newtype` (`Floor.ck`) carries in
 /// its `{ size, signed, float }` attribute block — the whole of what the
 /// compiler needs to lower it. `size` is the logical bit width; `signed` the
-/// signed/unsigned opcode split + literal range; `float` the int-vs-float
+/// signed/unsigned opcode split + the literal range; `float` the int-vs-float
 /// Cranelift family. Codegen derives the Cranelift type by ONE generic function
 /// of these fields, never by name (`slice_primitives.md` Step 3). Populated by
 /// resolve when a leaf declaration is collected ([`Interner::register_leaf`]).
@@ -30,6 +42,119 @@ pub struct LeafRepr {
     pub float: bool,
 }
 
+impl LeafRepr {
+    /// The repr of the **default integer word** — `{ size: 64, signed: true,
+    /// float: false }`, the shape of `i64` (what `Types.ck`'s `Int` aliases).
+    /// The width-less tag for pass/driver-synthesized `i64` immediates
+    /// (variant tags, frame offsets, watermarks) — a shape constant, no name.
+    #[must_use]
+    pub const fn word_int() -> Self {
+        Self {
+            size: 64,
+            signed: true,
+            float: false,
+        }
+    }
+
+    /// The repr of the **default float word** — `{ size: 64, signed: false,
+    /// float: true }`, the shape of `f64`. The float twin of
+    /// [`Self::word_int`].
+    #[must_use]
+    pub const fn word_float() -> Self {
+        Self {
+            size: 64,
+            signed: false,
+            float: true,
+        }
+    }
+
+    /// An unsigned integer word of `size` bits — the shape constructor for
+    /// pass-synthesized sub-word immediates (a decoded `Char` code point is a
+    /// 32-bit unsigned word, a truth word an 8-bit one). A shape, no name.
+    #[must_use]
+    pub const fn unsigned_word(size: u64) -> Self {
+        Self {
+            size,
+            signed: false,
+            float: false,
+        }
+    }
+
+    /// Whether this repr is the default integer word shape (`i64`'s
+    /// `{64, signed, int}`) — the shape every "rides one `Int` word" driver
+    /// decision keys on. A shape test, never a name.
+    #[must_use]
+    pub const fn is_word_int(self) -> bool {
+        !self.float && self.signed && self.size == 64
+    }
+
+    /// The repr's byte footprint in the static frame layout — the width half
+    /// of the ONE generic `(float, size)` law: an int of ≤8 bits (incl. `bit`)
+    /// is one byte, ≤16 two, ≤32 four, else eight; a float of ≤32 bits rides
+    /// the 4-byte `f32` repr (`f8`/`f16` collapse to it, A4b), else eight.
+    #[must_use]
+    pub const fn byte_width(self) -> u32 {
+        if self.float {
+            if self.size <= 32 { 4 } else { 8 }
+        } else {
+            match self.size {
+                0..=8 => 1,
+                9..=16 => 2,
+                17..=32 => 4,
+                _ => 8,
+            }
+        }
+    }
+}
+
+/// The settled **leaf-repr snapshot** — every declared scalar leaf's
+/// [`TypeId`] → [`LeafRepr`], plus the well-known ids the pass itself
+/// synthesizes types with (a lowered condition records `Bool`; a synthesized
+/// tag records the default int). Built once per compile from the interner
+/// ([`Interner::settle_leaf_reprs`], the `slice_primitives.md` Step 3 settle
+/// pass, modeled on the driver's `build_variant_tags`) and handed down —
+/// `ck_lower` / `ck_codegen` read it and never consult a name.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct LeafReprs {
+    reprs: HashMap<TypeId, LeafRepr>,
+    bool_leaf: Option<TypeId>,
+    default_int_leaf: Option<TypeId>,
+}
+
+impl LeafReprs {
+    /// The machine repr of `id`, if it is a declared scalar leaf.
+    #[must_use]
+    pub fn get(&self, id: TypeId) -> Option<LeafRepr> {
+        self.reprs.get(&id).copied()
+    }
+
+    /// The declared `Bool` leaf's id, if the floor is loaded — the type the
+    /// pass records on a synthesized condition / comparison result.
+    #[must_use]
+    pub const fn bool_leaf(&self) -> Option<TypeId> {
+        self.bool_leaf
+    }
+
+    /// The declared default-int (`i64`) leaf's id, if the floor is loaded —
+    /// the type the pass records on a synthesized tag / offset word.
+    #[must_use]
+    pub const fn default_int_leaf(&self) -> Option<TypeId> {
+        self.default_int_leaf
+    }
+
+    /// Register one leaf (test fixtures; production snapshots come whole from
+    /// [`Interner::settle_leaf_reprs`]).
+    pub fn insert(&mut self, id: TypeId, repr: LeafRepr) {
+        self.reprs.insert(id, repr);
+    }
+
+    /// Pin the well-known `Bool` / default-int ids (test fixtures).
+    pub fn set_well_known(&mut self, bool_leaf: Option<TypeId>, default_int_leaf: Option<TypeId>) {
+        self.bool_leaf = bool_leaf;
+        self.default_int_leaf = default_int_leaf;
+    }
+}
+
 impl Interner {
     /// Register a **scalar leaf** `newtype` (`Floor.ck`): its machine repr, keyed
     /// by the leaf's [`TypeId`], and its bare spelling in the well-known-scalar
@@ -39,6 +164,15 @@ impl Interner {
     pub fn register_leaf(&mut self, id: TypeId, name: Symbol, repr: LeafRepr) {
         self.leaf_reprs.insert(id, repr);
         self.well_known_scalars.insert(name, id);
+    }
+
+    /// Register a **transparent scalar alias** (`type Int = i64`, `type usize
+    /// = u64`): the alias spelling resolves to the *target leaf's* [`TypeId`],
+    /// so `Int` and `i64` are the same type everywhere — the one generic
+    /// alias-transparency law (`ck_resolve::alloc_item`). The alias adds no
+    /// repr (the leaf already has one).
+    pub fn register_well_known_alias(&mut self, name: Symbol, target: TypeId) {
+        self.well_known_scalars.insert(name, target);
     }
 
     /// The machine repr of the scalar leaf `id`, if `id` names a registered leaf.
@@ -63,10 +197,48 @@ impl Interner {
         self.well_known_scalars.get(&name).copied()
     }
 
-    /// Every registered scalar leaf's [`TypeId`] paired with its [`LeafRepr`] —
-    /// the driver folds this into codegen's `LeafReprMap` (the generic
-    /// `(float, size)` → Cranelift-type law), mirroring [`Self::variant_tags`].
-    pub fn leaf_reprs(&self) -> impl Iterator<Item = (TypeId, LeafRepr)> + '_ {
-        self.leaf_reprs.iter().map(|(&id, &repr)| (id, repr))
+    /// The declared `Bool` leaf — the type of a `true`/`false` literal and of
+    /// a condition. A literal-form tie (module docs), resolved through the
+    /// registry; `None` until the floor unit is loaded.
+    #[must_use]
+    pub fn bool_leaf(&self) -> Option<TypeId> {
+        self.symbol("Bool").and_then(|s| self.well_known_scalar(s))
+    }
+
+    /// The declared `Char` leaf — the type of a `'c'` literal (literal-form
+    /// tie, module docs). `None` until the floor unit is loaded.
+    #[must_use]
+    pub fn char_leaf(&self) -> Option<TypeId> {
+        self.symbol("Char").and_then(|s| self.well_known_scalar(s))
+    }
+
+    /// The **default integer** leaf — what a bare integer literal synthesizes
+    /// to, and what `Types.ck`'s `type Int = i64` aliases (literal-form tie,
+    /// module docs). `None` until the floor unit is loaded.
+    #[must_use]
+    pub fn default_int_leaf(&self) -> Option<TypeId> {
+        self.symbol("i64").and_then(|s| self.well_known_scalar(s))
+    }
+
+    /// The **default float** leaf — what a bare float literal synthesizes to
+    /// (`f64`; literal-form tie, module docs). `None` until the floor unit is
+    /// loaded.
+    #[must_use]
+    pub fn default_float_leaf(&self) -> Option<TypeId> {
+        self.symbol("f64").and_then(|s| self.well_known_scalar(s))
+    }
+
+    /// The `slice_primitives.md` **Step 3 settle pass**: snapshot every
+    /// declared leaf's repr (plus the well-known `Bool` / default-int ids the
+    /// pass synthesizes types with) into a [`LeafReprs`] handed down to
+    /// `ck_lower` / `ck_codegen`. Mirrors the driver's `build_variant_tags`:
+    /// settle once, read everywhere, re-derive nothing.
+    #[must_use]
+    pub fn settle_leaf_reprs(&self) -> LeafReprs {
+        LeafReprs {
+            reprs: self.leaf_reprs.clone(),
+            bool_leaf: self.bool_leaf(),
+            default_int_leaf: self.default_int_leaf(),
+        }
     }
 }

@@ -13,7 +13,7 @@ use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::floor_ir::{self, ExprKind};
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
-use ck_types::{Primitive, Ty};
+use ck_types::Ty;
 
 use crate::config::EnvConfig;
 use crate::user_fns::LoweredUserFn;
@@ -331,7 +331,7 @@ fn main_returns_int(scope: &ModuleScope, tables: &Tables, interner: &mut Interne
     tables
         .signatures
         .fn_signature(fn_id)
-        .is_some_and(|s| matches!(s.ret, Ty::Primitive(Primitive::Int | Primitive::I64)))
+        .is_some_and(|s| ck_types::is_word_int_ty(&s.ret, interner))
 }
 
 /// Merge the FS4 turbofish type-width entries of `bodies` (fns of ONE module,
@@ -377,7 +377,7 @@ pub(super) fn collect_mem_types(
             // Scheduler.ck's `::<Region>` cell words break without it. A
             // module-local type named `Region` resolves through the lift
             // above and never reaches this arm.
-            let kind = scalar_kind_of(&ty).or_else(|| {
+            let kind = scalar_kind_of(&ty, interner).or_else(|| {
                 (ck_types::read_call_turbofish_head(tree, callee_span, src) == Some("Region"))
                     .then_some(ScalarKind::Variant)
             });
@@ -389,14 +389,21 @@ pub(super) fn collect_mem_types(
 }
 
 /// Map a turbofish `T` to its codegen [`ScalarKind`] (the FS4 width/Cranelift-type
-/// carrier). `Int`/`I64` → `Int`, `String` → `Str`, a nominal (a lowered variant)
-/// → `Variant`; any other shape contributes no entry.
-fn scalar_kind_of(ty: &Ty) -> Option<ScalarKind> {
+/// carrier) — by SHAPE: a word-int-repr leaf (`Int`/`i64`) → `Int`, a one-byte
+/// int leaf (`u8`/`byte`/`Bool`) → `Byte` (MA1.4's byte width), `String` →
+/// `Str`, a non-leaf nominal (a lowered variant) → `Variant`; any other shape
+/// contributes no entry. No name appears in the decision.
+fn scalar_kind_of(ty: &Ty, interner: &ck_hir::Interner) -> Option<ScalarKind> {
+    if let Some(repr) = ck_types::leaf_repr_of(ty, interner) {
+        if repr.is_word_int() {
+            return Some(ScalarKind::Int);
+        }
+        if !repr.float && repr.byte_width() == 1 {
+            return Some(ScalarKind::Byte);
+        }
+        return None;
+    }
     match ty {
-        Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ScalarKind::Int),
-        // MA1.4: the byte width — `load`/`store`
-        // turbofished `::<u8>`.
-        Ty::Primitive(Primitive::U8) => Some(ScalarKind::Byte),
         Ty::String | Ty::EmptyString => Some(ScalarKind::Str),
         Ty::Nominal { .. } => Some(ScalarKind::Variant),
         _ => None,

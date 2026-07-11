@@ -29,7 +29,6 @@ use ck_codegen::IntrinsicTargets;
 use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_load::LoadedFile;
 use ck_lower::floor_ir::{self, ExprKind, Resolution};
-use ck_lower::layout::ScalarTy;
 use ck_resolve::{ResolvedModule, lower_body};
 use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{Ty, TypeVarId};
@@ -396,14 +395,11 @@ fn is_scalar_return(ret: &Ty, tables: &Tables) -> bool {
     let _ = tables;
     match ret {
         Ty::Unit | Ty::Nominal { .. } | Ty::Unknown => true,
-        // B2/A5a/B3/B4: EVERY scalar primitive crosses a fn boundary as a single
-        // word at its genuine machine width — the narrow integer widths
-        // (`u8`/`i16`/…, B2), the whole `f*` float family (A5a), `Char` (its
-        // 4-byte `I32` code-point word, B3), and `Bool` (its 1-byte `I8` truth
-        // word, B4) alike. Type-directed on the scalar tag
-        // (`ScalarTy::from_primitive`, never a `match type_name`); the width's
-        // repr is the ABI concern, not a new floor leaf.
-        Ty::Primitive(p) if ScalarTy::from_primitive(*p).is_some() => true,
+        // B2/A5a/B3/B4: EVERY scalar leaf crosses a fn boundary as a single
+        // word at its genuine machine width — the narrow integer widths, the
+        // `f*` float family, `Char`, `Bool`, `bit`, `byte` alike; a scalar is
+        // a `Ty::Nominal` now, so the arm above already admits it (the width's
+        // repr is codegen's ABI concern, read from the settled snapshot).
         // A union return is one word either way: an all-bare union is its
         // tag, and a MIXED union (MA2a) is the arena-copied frame's base
         // pointer — the pass's `lower_union_return` copies the callee frame

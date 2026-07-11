@@ -32,7 +32,7 @@ note: parameter declared here
 5 | }
 6 |
 
-error[E0702]: argument has type `Cat`, parameter declared with type `Int`
+error[E0702]: argument has type `Cat`, parameter declared with type `i64`
   note: parameter declared here
   --> /src/ReceiverMismatch.ck:14:5
    |

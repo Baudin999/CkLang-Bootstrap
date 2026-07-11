@@ -16,7 +16,7 @@ use std::process::Command;
 
 use ck_hir::{BinOp, Body, BodyBuilder, ExprKind, Lit};
 use ck_span::{BytePos, FileId, Span};
-use ck_types::{Primitive, Ty, TypeckResults};
+use ck_types::{Ty, TypeckResults};
 
 use ck_codegen::emit_fn_main_object_freestanding;
 use ck_driver::link::{find_crt, link_executable_freestanding_at};
@@ -29,8 +29,19 @@ fn span(start: u32, end: u32) -> Span {
     Span::new(FileId(0), BytePos(start), BytePos(end))
 }
 
+/// A fabricated default-int leaf, registered on the `TypeckResults` snapshot
+/// below so the pass and codegen read its repr by `TypeId`.
+const INT_LEAF: ck_hir::TypeId = ck_hir::TypeId(9001);
+
 fn int() -> Ty {
-    Ty::Primitive(Primitive::Int)
+    Ty::nominal(INT_LEAF, vec![])
+}
+
+fn test_leafs() -> ck_hir::LeafReprs {
+    let mut l = ck_hir::LeafReprs::default();
+    l.insert(INT_LEAF, ck_hir::LeafRepr::word_int());
+    l.set_well_known(None, Some(INT_LEAF));
+    l
 }
 
 /// `fn main() -> Int { 42 }` → emit → link → run → exit code `42`.
@@ -52,7 +63,10 @@ fn literal_binary_exits_with_the_literal() {
     );
     let hir: Body = b.finish(block);
 
-    let mut types = TypeckResults::default();
+    let mut types = TypeckResults {
+        leaf_reprs: test_leafs(),
+        ..TypeckResults::default()
+    };
     types.types.insert(lit, int());
     types.types.insert(block, int());
 
@@ -100,7 +114,10 @@ fn arith_binary_exits_with_the_sum() {
     );
     let hir: Body = b.finish(block);
 
-    let mut types = TypeckResults::default();
+    let mut types = TypeckResults {
+        leaf_reprs: test_leafs(),
+        ..TypeckResults::default()
+    };
     for id in [l2, l3, inner, l4, sum, block] {
         types.types.insert(id, int());
     }

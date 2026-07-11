@@ -28,7 +28,7 @@ use ck_hir::{GenericParamDecl, Interner, ItemRef, ModuleScope, ParamKind, Symbol
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
-use crate::{ConstValue, Primitive, Ty, TypeVarId};
+use crate::{ConstValue, Ty, TypeVarId};
 
 /// One generic-parameter binder lifted from a `fn`'s [`SyntaxKind::GenericParams`]
 /// node: the interned binder name, the [`TypeVarId`] the signature pass
@@ -152,9 +152,14 @@ fn lift_type_expr(
         return Ty::Var(var);
     }
 
-    if let Some(ty) = primitive_from_name(head) {
-        // A primitive does not accept generic arguments (today's `Int` /
-        // `String` / etc. are all kind `*`). Treat any args as unsupported.
+    // A scalar spelling resolves through the well-known-scalar registry — the
+    // DECLARED `Floor.ck` leaves (and the `Types.ck` scalar aliases, made
+    // transparent by the resolve-side law), so a scalar is always in scope
+    // without a module import. Consulted before the scope lookup, exactly
+    // where the old compiler-atom primitives were.
+    if let Some(ty) = well_known_or_builtin(head, interner) {
+        // A scalar leaf / built-in does not accept generic arguments (all are
+        // kind `*`). Treat any args as unsupported.
         return if generic_args.is_some() {
             Ty::Unknown
         } else {
@@ -273,14 +278,17 @@ fn lookup_generic_param(
     generics.iter().find(|p| p.name == sym).map(|p| p.var)
 }
 
-/// The built-in spellings TY2 lifts directly, without any nominal lookup. The
-/// set mirrors `docs/types.md`: primitive scalars (owned by
-/// [`Primitive::from_name`], so a new scalar width is a one-file edit there),
-/// the `String` / `EmptyString` split, the unit type, and the `Nothing`
-/// stack-termination marker.
-fn primitive_from_name(name: &str) -> Option<Ty> {
-    if let Some(p) = Primitive::from_name(name) {
-        return Some(Ty::Primitive(p));
+/// The spellings TY2 lifts without a module-scope lookup: a **declared scalar
+/// leaf** (or a transparent scalar alias) via the interner's well-known-scalar
+/// registry — the one name→`TypeId` resolution surface, populated from
+/// `Floor.ck` / `Types.ck` declarations, never a Rust table — plus the four
+/// remaining `Ty`-level built-ins: the `String` / `EmptyString` split (owning
+/// slice: values — the `String<size>` declaration collapses them), the unit
+/// type, and the `Nothing` stack-termination marker.
+fn well_known_or_builtin(name: &str, interner: &mut Interner) -> Option<Ty> {
+    let sym = interner.intern(name);
+    if let Some(id) = interner.well_known_scalar(sym) {
+        return Some(Ty::nominal(id, Vec::new()));
     }
     Some(match name {
         "String" => Ty::String,
@@ -431,12 +439,13 @@ pub(crate) fn list_literal_nominal(
 }
 
 /// Resolve an interned type **name** (a value parameter's declared-type head,
-/// e.g. `Size`) into a [`Ty`]: a primitive by spelling, else a nominal looked
-/// up in module scope, else [`Ty::Unknown`]. Transparent alias expansion (`type
-/// Size = u8`) is a documented follow-up — an alias resolves to its own nominal
-/// here, which is sufficient for value-argument identity.
-fn resolve_named_type(name: Symbol, scope: &ModuleScope, interner: &Interner) -> Ty {
-    if let Some(ty) = primitive_from_name(interner.resolve(name)) {
+/// e.g. `Size`) into a [`Ty`]: a well-known scalar (or built-in) by spelling,
+/// else a nominal looked up in module scope, else [`Ty::Unknown`]. A scalar
+/// alias (`type Size = u64`) resolves to its target leaf's nominal — the same
+/// transparency the type-position lift applies.
+fn resolve_named_type(name: Symbol, scope: &ModuleScope, interner: &mut Interner) -> Ty {
+    let text = interner.resolve(name).to_owned();
+    if let Some(ty) = well_known_or_builtin(&text, interner) {
         return ty;
     }
     match scope.lookup(name) {
@@ -479,6 +488,16 @@ mod tests {
         Span::new(FileId(0), BytePos(0), BytePos(0))
     }
 
+    /// The declared leaf `name` resolves to, as a [`Ty`] (the fixtures'
+    /// shorthand for "the i64 nominal", "the Bool nominal", …).
+    fn scalar(interner: &mut Interner, name: &str) -> Ty {
+        let sym = interner.intern(name);
+        Ty::nominal(
+            interner.well_known_scalar(sym).expect("leaf registered"),
+            Vec::new(),
+        )
+    }
+
     fn type_entry(name: Symbol, id: ck_hir::TypeId) -> SymbolEntry {
         SymbolEntry {
             name,
@@ -506,6 +525,7 @@ mod tests {
     /// (id 20, params `[Type T, Value size: Size]`) registered — the minimal
     /// shape the bounded-collection value-argument lift reads.
     fn list_scope(interner: &mut Interner) -> ModuleScope {
+        crate::scalar::tests::register_test_leaves(interner);
         let m_sym = interner.intern("M");
         let module = interner.alloc_module(ModuleData {
             name: m_sym,
@@ -567,7 +587,7 @@ mod tests {
             panic!("expected a nominal `List<...>`, got {ty:?}");
         };
         assert_eq!(args.len(), 2, "List<Int, 12> has two arguments");
-        assert_eq!(args[0], Ty::Primitive(Primitive::Int));
+        assert_eq!(args[0], scalar(&mut interner, "Int"));
         let Ty::Value { value, .. } = &args[1] else {
             panic!(
                 "second argument should be a value argument, got {:?}",
@@ -599,12 +619,13 @@ mod tests {
     fn list_literal_nominal_builds_bounded_list() {
         let mut interner = Interner::new();
         let scope = list_scope(&mut interner);
-        let ty = list_literal_nominal(Ty::Primitive(Primitive::Int), 3, &scope, &mut interner);
+        let elem = scalar(&mut interner, "Int");
+        let ty = list_literal_nominal(elem, 3, &scope, &mut interner);
         let Ty::Nominal { args, .. } = &ty else {
             panic!("expected a nominal `List<...>`, got {ty:?}");
         };
         assert_eq!(args.len(), 2, "a list literal types as `List<Elem, Bound>`");
-        assert_eq!(args[0], Ty::Primitive(Primitive::Int));
+        assert_eq!(args[0], scalar(&mut interner, "Int"));
         let Ty::Value { value, .. } = &args[1] else {
             panic!("the bound should be a value argument, got {:?}", args[1]);
         };
@@ -623,8 +644,8 @@ mod tests {
         // assignable into the annotated slot under invariant equality.
         let mut interner = Interner::new();
         let scope = list_scope(&mut interner);
-        let from_literal =
-            list_literal_nominal(Ty::Primitive(Primitive::Int), 3, &scope, &mut interner);
+        let elem = scalar(&mut interner, "Int");
+        let from_literal = list_literal_nominal(elem, 3, &scope, &mut interner);
         let from_annotation = lift_return_type(
             "mod M\nfn f() -> List<Int, 3> { x }\n",
             &scope,
@@ -643,13 +664,15 @@ mod tests {
         // `Unknown` — exactly the degradation a `List<Int, N>` annotation
         // suffers — rather than fabricating a nominal.
         let mut interner = Interner::new();
+        crate::scalar::tests::register_test_leaves(&mut interner);
         let m_sym = interner.intern("M");
         let module = interner.alloc_module(ModuleData {
             name: m_sym,
             span: span(),
         });
         let scope = ModuleScope::new(module);
-        let ty = list_literal_nominal(Ty::Primitive(Primitive::Int), 3, &scope, &mut interner);
+        let elem = scalar(&mut interner, "Int");
+        let ty = list_literal_nominal(elem, 3, &scope, &mut interner);
         assert_eq!(ty, Ty::Unknown);
     }
 
@@ -687,13 +710,11 @@ mod tests {
             &scope,
             &mut interner,
         );
-        assert_eq!(
-            ty,
-            Ty::tuple(vec![
-                Ty::Primitive(Primitive::Int),
-                Ty::Primitive(Primitive::Bool),
-            ])
-        );
+        let expected = Ty::tuple(vec![
+            scalar(&mut interner, "Int"),
+            scalar(&mut interner, "Bool"),
+        ]);
+        assert_eq!(ty, expected);
     }
 
     #[test]
@@ -707,12 +728,10 @@ mod tests {
             &scope,
             &mut interner,
         );
-        assert_eq!(
-            labeled,
-            Ty::tuple(vec![
-                Ty::Primitive(Primitive::Int),
-                Ty::Primitive(Primitive::Bool),
-            ])
-        );
+        let expected = Ty::tuple(vec![
+            scalar(&mut interner, "Int"),
+            scalar(&mut interner, "Bool"),
+        ]);
+        assert_eq!(labeled, expected);
     }
 }

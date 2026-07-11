@@ -16,7 +16,7 @@ E0702: 4, 23
 
 # expected: diagnostics
 
-error[E0702]: argument has type `String`, parameter declared with type `Int`
+error[E0702]: argument has type `String`, parameter declared with type `i64`
   note: parameter declared here
  --> /src/ActorStateDefaultMismatch.ck:4:23
   |

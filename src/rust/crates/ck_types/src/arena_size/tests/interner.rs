@@ -3,12 +3,34 @@
 use ck_hir::{DataInfo, FieldData, Interner, TypeData, TypeId, VariantInfo};
 use ck_span::{BytePos, FileId, Span};
 
-use super::{int, nom, size_arg};
+use ck_hir::LeafRepr;
+
+use super::{nom, size_arg};
 use crate::arena_size::{InternerLayout, TypeLayout, UnboundedReason, arena_size, type_size};
 use crate::{FieldTypeTable, PayloadTypeTable, Ty};
 
 fn span() -> Span {
     Span::new(FileId(0), BytePos(0), BytePos(0))
+}
+
+/// Register an `i64`-shaped leaf named `Int` in the interner and return its
+/// nominal — the interner twin of the parent module's `int()` fixture.
+fn int_in(interner: &mut Interner) -> Ty {
+    let sym = interner.intern("i64");
+    if let Some(id) = interner.well_known_scalar(sym) {
+        return Ty::nominal(id, vec![]);
+    }
+    let id = alloc_type(interner, "i64");
+    interner.register_leaf(
+        id,
+        sym,
+        LeafRepr {
+            size: 64,
+            signed: true,
+            float: false,
+        },
+    );
+    Ty::nominal(id, vec![])
 }
 
 fn alloc_type(interner: &mut Interner, name: &str) -> TypeId {
@@ -41,8 +63,9 @@ fn interner_layout_sizes_a_record() {
     let mut fields = FieldTypeTable::new();
     let payloads = PayloadTypeTable::new();
     let rid = alloc_type(&mut interner, "Point");
-    let f1 = add_field(&mut interner, &mut fields, "x", int());
-    let f2 = add_field(&mut interner, &mut fields, "y", int());
+    let int = int_in(&mut interner);
+    let f1 = add_field(&mut interner, &mut fields, "x", int.clone());
+    let f2 = add_field(&mut interner, &mut fields, "y", int);
     interner.register_record_fields(rid, vec![f1, f2]);
 
     let layout = InternerLayout::new(&interner, &fields, &payloads, None);
@@ -54,7 +77,8 @@ fn interner_layout_string_field_is_unbounded() {
     let mut fields = FieldTypeTable::new();
     let payloads = PayloadTypeTable::new();
     let rid = alloc_type(&mut interner, "User");
-    let f1 = add_field(&mut interner, &mut fields, "id", int());
+    let int = int_in(&mut interner);
+    let f1 = add_field(&mut interner, &mut fields, "id", int);
     let f2 = add_field(&mut interner, &mut fields, "name", Ty::String);
     interner.register_record_fields(rid, vec![f1, f2]);
 
@@ -88,10 +112,11 @@ fn interner_layout_detects_the_list_type() {
     let fields = FieldTypeTable::new();
     let payloads = PayloadTypeTable::new();
     let list_id = alloc_type(&mut interner, "List");
+    let int = int_in(&mut interner);
 
     let layout = InternerLayout::new(&interner, &fields, &payloads, Some(list_id));
     assert!(layout.is_list(list_id));
-    let ty = nom(list_id.0, vec![int(), size_arg(3)]);
+    let ty = nom(list_id.0, vec![int, size_arg(3)]);
     assert_eq!(type_size(&ty, &layout).bounded_bytes, 8 + 3 * 8);
 }
 #[test]
@@ -121,7 +146,7 @@ fn interner_layout_sizes_a_payload_variant() {
             ],
         },
     );
-    payloads.insert_for_test(some_id, vec![int()]);
+    payloads.insert_for_test(some_id, vec![int_in(&mut interner)]);
 
     let layout = InternerLayout::new(&interner, &fields, &payloads, None);
     // The lowered union `Some(Int) or None`: tag + max(8, 0) = 16.
@@ -241,12 +266,13 @@ fn interner_layout_arena_size_end_to_end() {
     let mut fields = FieldTypeTable::new();
     let payloads = PayloadTypeTable::new();
     let rid = alloc_type(&mut interner, "State");
-    let f1 = add_field(&mut interner, &mut fields, "a", int());
-    let f2 = add_field(&mut interner, &mut fields, "b", int());
+    let int = int_in(&mut interner);
+    let f1 = add_field(&mut interner, &mut fields, "a", int.clone());
+    let f2 = add_field(&mut interner, &mut fields, "b", int.clone());
     interner.register_record_fields(rid, vec![f1, f2]);
 
     let layout = InternerLayout::new(&interner, &fields, &payloads, None);
-    let a = arena_size(&[nom(rid.0, vec![])], &[vec![int()]], &layout);
+    let a = arena_size(&[nom(rid.0, vec![])], &[vec![int]], &layout);
     assert_eq!(a.state_bytes, 16);
     assert_eq!(a.call_stack.frame_bytes, 8);
     assert_eq!(a.bounded_bytes(), 24);

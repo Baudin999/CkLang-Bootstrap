@@ -35,11 +35,11 @@ use ck_lower::floor_ir::{
     Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, LetBinding, ScalarBinOp, Stmt, StmtKind,
     Terminator,
 };
-use ck_lower::layout::{ScalarTy, ValueRepr};
+use ck_lower::layout::ValueRepr;
 use ck_lower::{arena_cell, raise_cell};
 use ck_span::Span;
 use ck_syntax::ActorDecl;
-use ck_types::{Primitive, Ty};
+use ck_types::Ty;
 
 use super::receive::ReceiveDispatch;
 use super::state::StateLayout;
@@ -210,8 +210,10 @@ pub(super) fn router_body(
     bad_tag: FnId,
     watermark: u32,
     span: Span,
+    leafs: &ck_hir::LeafReprs,
 ) -> Body {
     let mut b = BodyBuilder::new(span);
+    b.set_leaf_reprs(leafs.clone());
     let entry = b.entry();
     let slot = b.cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
     let region_load = b.alloc(
@@ -235,18 +237,7 @@ pub(super) fn router_body(
     for (i, e) in dispatch.entries.iter().enumerate() {
         let hit = b.create_block(e.span);
         let next = b.create_block(e.span);
-        let t = b.alloc(ExprKind::Ref(Resolution::Local(tag)), e.span);
-        let k = const_int(&mut b, i64::from(e.tag), e.span);
-        let cond = b.alloc(
-            ExprKind::ScalarOp {
-                op: ScalarBinOp::Eq,
-                ty: ScalarTy::Int,
-                a: t,
-                b: k,
-            },
-            e.span,
-        );
-        b.record_type(cond, Ty::Primitive(Primitive::Bool));
+        let cond = tag_eq_cond(&mut b, tag, e.tag, e.span);
         b.terminate(
             current,
             Terminator::Branch {
@@ -286,6 +277,31 @@ pub(super) fn router_body(
 }
 
 /// One envelope-word load off the region base at a compile-time offset.
+/// A `tag == k` condition over the dispatch tag local: a word-int `icmp eq`
+/// node, `Bool`-typed from the builder's settled snapshot. One helper so the
+/// router loop stays under the R4 cap.
+fn tag_eq_cond(
+    b: &mut BodyBuilder,
+    tag: LocalId,
+    k: u32,
+    span: Span,
+) -> ck_lower::floor_ir::ExprId {
+    let t = b.alloc(ExprKind::Ref(Resolution::Local(tag)), span);
+    let k = const_int(b, i64::from(k), span);
+    let cond = b.alloc(
+        ExprKind::ScalarOp {
+            op: ScalarBinOp::Eq,
+            ty: ck_hir::LeafRepr::word_int(),
+            a: t,
+            b: k,
+        },
+        span,
+    );
+    let bool_ty = b.bool_ty();
+    b.record_type(cond, bool_ty);
+    cond
+}
+
 /// Allocate a default-width `Int` constant node — the kernel's `i64`-word
 /// immediates (variant tags, watermarks, scheduler constants) share this one
 /// spelling, keeping each caller a single line.
@@ -367,9 +383,11 @@ pub(super) fn kernel_behavior(
     wiring: (&KernelWiring, FnId),
     handles: (u32, u32),
     span: Span,
+    leafs: &ck_hir::LeafReprs,
 ) -> Body {
     let (kernel, router) = wiring;
     let mut b = BodyBuilder::new(span);
+    b.set_leaf_reprs(leafs.clone());
     let entry = b.entry();
     let slot = b.cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
     let base_load = b.alloc(
@@ -482,13 +500,14 @@ fn spawn_pending_gate(
     let cond = b.alloc(
         ExprKind::ScalarOp {
             op: ScalarBinOp::Ne,
-            ty: ScalarTy::Int,
+            ty: ck_hir::LeafRepr::word_int(),
             a: pending,
             b: zero,
         },
         span,
     );
-    b.record_type(cond, Ty::Primitive(Primitive::Bool));
+    let bool_ty = b.bool_ty();
+    b.record_type(cond, bool_ty);
     let bail = b.create_block(span);
     let resume = b.create_block(span);
     b.terminate(

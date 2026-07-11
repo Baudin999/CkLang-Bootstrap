@@ -16,7 +16,7 @@
 //! - a **variant / `data`**'s size is the **max** of its cases' sizes **+ one tag
 //!   word** (max, never sum — the cases share one region);
 //! - a **bounded `List<T, N>`** is a buffer handle **+ `N × stride(T)`**;
-//! - **scalars** are fixed widths (see [`Primitive::scalar_width`](crate::Primitive::scalar_width)).
+//! - **scalars** are fixed widths (the leaf repr's `(float, size)` byte width).
 //!
 //! # Width reconciliation with codegen
 //!
@@ -31,7 +31,7 @@
 //! Sub-word primitives (`Bool` = 1, `U16` = 2, `I32` / `Char` = 4) are their
 //! natural byte widths; codegen does not yet lay these out, and when it does the
 //! inter-field alignment must be reconciled (a ratchet point — see
-//! [`Primitive::scalar_width`](crate::Primitive::scalar_width)). No inter-field
+//! the leaf repr's byte width). No inter-field
 //! padding is modelled today because every
 //! codegen-supported field width is an 8-byte multiple, so contiguous == aligned.
 //!
@@ -299,6 +299,11 @@ pub trait TypeLayout {
 
     /// A human-readable name for `id` (for unbounded-component labels).
     fn type_name(&self, id: TypeId) -> String;
+
+    /// The byte width of `id` if it is a declared **scalar leaf** (`Floor.ck`
+    /// `{ size, signed, float }`), read off its registered repr — the generic
+    /// `(float, size)` width law, never a name. `None` for a non-leaf.
+    fn leaf_width(&self, id: TypeId) -> Option<u64>;
 }
 
 /// Compute the [`TypeSize`] of one type under `layout` (the composition core).
@@ -397,7 +402,6 @@ impl<L: TypeLayout> Calc<'_, L> {
     /// Size `ty`, tagging any unbounded component with `path`.
     fn walk(&mut self, path: &str, ty: &Ty) -> TypeSize {
         match ty {
-            Ty::Primitive(p) => TypeSize::bounded(p.scalar_width()),
             // A non-empty `String` value: fixed handle, unbounded content.
             Ty::String => {
                 let mut s = TypeSize::bounded(STRING_BYTES);
@@ -420,7 +424,12 @@ impl<L: TypeLayout> Calc<'_, L> {
             Ty::Actor(_) => unsizable(path, "Actor", UnboundedReason::Opaque),
             Ty::Union(members) => self.walk_union(path, members),
             Ty::Tuple(components) => self.walk_tuple(path, components),
-            Ty::Nominal { id, args } => self.walk_nominal(path, *id, args),
+            // A **scalar leaf** nominal is its repr's fixed machine width; every
+            // other nominal dispatches on the layout facts.
+            Ty::Nominal { id, args } => match self.layout.leaf_width(*id) {
+                Some(width) => TypeSize::bounded(width),
+                None => self.walk_nominal(path, *id, args),
+            },
         }
     }
 
@@ -677,6 +686,12 @@ impl TypeLayout for InternerLayout<'_> {
                 (name, ty)
             })
             .collect()
+    }
+
+    fn leaf_width(&self, id: TypeId) -> Option<u64> {
+        self.interner
+            .leaf_repr(id)
+            .map(|r| u64::from(r.byte_width()))
     }
 
     fn is_record(&self, id: TypeId) -> bool {

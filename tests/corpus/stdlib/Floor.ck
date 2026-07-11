@@ -38,10 +38,9 @@
 // divergences from the root (each honest, each owned by a named slice):
 //   - header/impl pair: the machine types + bodyless public surface live in
 //     Floor.ckh so `Floor::*` is callable cross-module (N5 privacy law).
-//   - fn signatures spell `u64` where the root spells `usize`: the `type
-//     usize = u64` alias is not yet transparent in the type lift (documented
-//     follow-up in ck_resolve::alloc_item) — the types/primitives slice
-//     restores the alias spelling.
+//   - the `usize` spellings match the root: the `type usize = u64` alias is
+//     transparent (the one generic alias law, ck_resolve::alloc_item —
+//     slice_primitives), so `usize` IS the `u64` leaf everywhere.
 //   - `fn tick` is commented out until the `Function<Ret>` (actors) slice lands.
 
 mod Floor
@@ -99,7 +98,7 @@ fn fge<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64 = intrinsic.fcm
 
 // ── Memory machine-ops — genuinely polymorphic over any value type (no `where`) ──
 // The region is offsets, never addresses (values_02 §4).
-fn handle_at(base: Region, offset: u64) -> Handle = intrinsic.iadd(base.offset, offset)
+fn handle_at(base: Region, offset: usize) -> Handle = intrinsic.iadd(base.offset, offset)
 fn load<T>(at: Handle) -> T                          = intrinsic.load(at)
 fn store<T>(at: Handle, value: T) -> Unit            = intrinsic.store(at, value)
 
@@ -115,8 +114,8 @@ fn store<T>(at: Handle, value: T) -> Unit            = intrinsic.store(at, value
 // (`os_acquire(bytes) -> Region = Region(Floor.mmap(bytes), bytes)`) is NOT a floor
 // leaf — pairing the address with the known size is allocator logic, one tier up in
 // the CkLang region library (Alloc.ck), like `write`/`openat` over a `String`.
-fn mmap(bytes: u64) -> u64                                = intrinsic.mmap(bytes)
-fn munmap(base: u64, bytes: u64) -> Unit                  = intrinsic.munmap(base, bytes)
+fn mmap(bytes: usize) -> usize                            = intrinsic.mmap(bytes)
+fn munmap(base: usize, bytes: usize) -> Unit              = intrinsic.munmap(base, bytes)
 fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit    = intrinsic.write(fd, buf, len)
 fn openat(dirfd: i64, path: Region, flags: i64, mode: i64) -> i64 = intrinsic.openat(dirfd, path, flags, mode)
 fn close(fd: i64) -> i64                                  = intrinsic.close(fd)

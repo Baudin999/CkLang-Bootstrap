@@ -18,7 +18,7 @@ E0723: 9, 33
 
 # expected: diagnostics
 
-error[E0723]: unhandled variant `TaskErr::Failed` in `Int or TaskErr::Failed` — consume it with a `match` before using it as `Int`
+error[E0723]: unhandled variant `TaskErr::Failed` in `TaskErr::Failed or i64` — consume it with a `match` before using it as `i64`
   note: consumed as this type here
   --> /src/ReturnUnhandled.ck:9:33
    |

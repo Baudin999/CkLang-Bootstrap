@@ -170,7 +170,7 @@ fn repo_root() -> PathBuf {
 /// Every `.ck` / `.ckh` file under `tests/corpus/`, recursively — the corpus
 /// walker F1/F2 grep over. Panics if the corpus root is missing (the tests
 /// must never silently pass by walking nothing).
-fn collect_corpus_ck_files() -> Vec<PathBuf> {
+pub(crate) fn collect_corpus_ck_files() -> Vec<PathBuf> {
     let root = repo_root().join("tests").join("corpus");
     assert!(root.is_dir(), "corpus root missing: {}", root.display());
     let mut out = Vec::new();

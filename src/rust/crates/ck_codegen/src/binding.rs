@@ -24,8 +24,9 @@ use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
+use ck_hir::LeafRepr;
 use ck_lower::floor_ir::{BinOp, ConstVal, ExprId, ExprKind, LetBinding, Resolution, ScalarBinOp};
-use ck_lower::layout::{ScalarTy, ValueRepr};
+use ck_lower::layout::{ClifRepr, ValueRepr};
 
 use super::value::emit_arg;
 use super::{CodegenError, LocalSlots, UnitMainBody, value};
@@ -150,22 +151,22 @@ pub(super) fn apply_int_binop(
     }
 }
 
-/// Apply one **primitive** scalar operator ([`ScalarBinOp`] + its [`ScalarTy`],
+/// Apply one **primitive** scalar operator ([`ScalarBinOp`] + its [`LeafRepr`],
 /// LC2/A3) to its already-emitted operand words — the ONE mechanical translator
 /// for the generic [`ExprKind::ScalarOp`](ck_lower::floor_ir::ExprKind::ScalarOp).
-/// The only branching is the write-once dispatch on the tag's class: float →
-/// `fadd`/…/`fcmp`; int → `iadd`/…/`icmp` (signedness from the tag). A comparison
-/// yields an `i8` `Bool`, so int and float compares read alike. Total (integer
-/// `Div` has no fold today — its `sdiv`/`udiv` arm is dead but keeps the B1 tier
-/// total); never a floor leaf. `operands` is `(lhs, rhs)`.
+/// The only branching is the write-once dispatch on the repr's class: float →
+/// `fadd`/…/`fcmp`; int → `iadd`/…/`icmp` (signedness from the repr's `signed`
+/// flag — an instruction pick, never a representation). A comparison yields an
+/// `i8` `Bool`, so int and float compares read alike. Total; never a floor
+/// leaf. `operands` is `(lhs, rhs)`.
 pub(super) fn apply_scalar_op(
     fb: &mut FunctionBuilder,
     op: ScalarBinOp,
-    ty: ScalarTy,
+    ty: LeafRepr,
     operands: (Value, Value),
 ) -> Value {
     let (l, r) = operands;
-    if ty.is_float() {
+    if ty.float {
         return match op {
             ScalarBinOp::Add => fb.ins().fadd(l, r),
             ScalarBinOp::Sub => fb.ins().fsub(l, r),
@@ -178,9 +179,9 @@ pub(super) fn apply_scalar_op(
         ScalarBinOp::Add => fb.ins().iadd(l, r),
         ScalarBinOp::Sub => fb.ins().isub(l, r),
         ScalarBinOp::Mul => fb.ins().imul(l, r),
-        ScalarBinOp::Div if ty.is_signed() => fb.ins().sdiv(l, r),
+        ScalarBinOp::Div if ty.signed => fb.ins().sdiv(l, r),
         ScalarBinOp::Div => fb.ins().udiv(l, r),
-        cmp => fb.ins().icmp(int_condcode(cmp, ty.is_signed()), l, r),
+        cmp => fb.ins().icmp(int_condcode(cmp, ty.signed), l, r),
     }
 }
 
@@ -241,19 +242,19 @@ fn int_condcode(op: ScalarBinOp, signed: bool) -> IntCC {
 /// is [`unreachable!`], not a new path. Never a floor leaf.
 pub(super) fn apply_scalar_convert(
     fb: &mut FunctionBuilder,
-    from: ScalarTy,
-    to: ScalarTy,
+    from: LeafRepr,
+    to: LeafRepr,
     value: Value,
 ) -> Value {
-    let target = value::clif_type(to.clif());
-    match (from.is_float(), to.is_float()) {
+    let target = value::clif_type(ClifRepr::of_leaf(to));
+    match (from.float, to.float) {
         (true, true) => match to.byte_width().cmp(&from.byte_width()) {
             Ordering::Greater => fb.ins().fpromote(target, value),
             Ordering::Less => fb.ins().fdemote(target, value),
             Ordering::Equal => value,
         },
         (false, false) => match to.byte_width().cmp(&from.byte_width()) {
-            Ordering::Greater if from.is_signed() => fb.ins().sextend(target, value),
+            Ordering::Greater if from.signed => fb.ins().sextend(target, value),
             Ordering::Greater => fb.ins().uextend(target, value),
             Ordering::Less => fb.ins().ireduce(target, value),
             Ordering::Equal => value,

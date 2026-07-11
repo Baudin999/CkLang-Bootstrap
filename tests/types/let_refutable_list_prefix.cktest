@@ -17,7 +17,7 @@ E0731: 8, 6
 
 # expected: diagnostics
 
-error[E0731]: refutable pattern in `let`: a `[…, ..rest]` list pattern with 1 fixed element before the rest misses every list shorter than 1, including the empty list `[]`. A `let` binding must be irrefutable — it matches every value of type `List<Int, 3>`; use a `match` to handle the cases this pattern can miss
+error[E0731]: refutable pattern in `let`: a `[…, ..rest]` list pattern with 1 fixed element before the rest misses every list shorter than 1, including the empty list `[]`. A `let` binding must be irrefutable — it matches every value of type `List<i64, 3>`; use a `match` to handle the cases this pattern can miss
   --> /src/LetRefutableListPrefix.ck:8:6
    |
  6 |

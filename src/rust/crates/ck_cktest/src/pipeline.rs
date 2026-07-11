@@ -25,6 +25,47 @@ use ck_types::{
 
 use crate::CkTest;
 
+/// The live stdlib floor the fixtures type against, embedded from the same
+/// files the corpus loader injects (`tests/corpus/stdlib/`) so the two
+/// harnesses cannot drift: the leaf declarations + machine types (Floor.ckh),
+/// their bodies (Floor.ck), and the scalar aliases (Types.ck).
+const AMBIENT_FLOOR: &[(&str, &str)] = &[
+    (
+        "/std/Floor.ckh",
+        include_str!("../../../../../tests/corpus/stdlib/Floor.ckh"),
+    ),
+    (
+        "/std/Floor.ck",
+        include_str!("../../../../../tests/corpus/stdlib/Floor.ck"),
+    ),
+    (
+        "/std/Types.ck",
+        include_str!("../../../../../tests/corpus/stdlib/Types.ck"),
+    ),
+];
+
+/// Parse the ambient floor units (see [`AMBIENT_FLOOR`]), assigning `FileId`s
+/// after the fixture pages (`offset`..). A parse diagnostic here is a broken
+/// stdlib — it fails loudly, never leaks into a fixture's golden output.
+fn parse_ambient_floor(offset: usize) -> Vec<(SyntaxNode, &'static str, FileRole)> {
+    AMBIENT_FLOOR
+        .iter()
+        .enumerate()
+        .map(|(k, (path, src))| {
+            #[allow(clippy::cast_possible_truncation)]
+            // Reason: three ambient files after a fixture's small page count.
+            let file = FileId((offset + k) as u32);
+            let out = parse_source(file, lex(file, src));
+            assert!(
+                out.diagnostics.is_empty(),
+                "the ambient stdlib floor must parse clean ({path}): {:?}",
+                out.diagnostics
+            );
+            (out.tree, *src, role_of(path))
+        })
+        .collect()
+}
+
 /// Pass 1: lex and parse every page, appending the `tokens` and `cst` sections
 /// and the parse diagnostics (in page order), and returning each page's parse
 /// tree paired with its page index — the resolution passes need the whole
@@ -89,16 +130,43 @@ pub(crate) fn resolve_pages(
     );
     diags.extend_from_slice(&effects.diagnostics);
 
+    // The ambient floor (slice_primitives): every scalar is a DECLARED
+    // `Floor.ck` leaf and `Int`/`Float`/`Size` are `Types.ck` aliases, so the
+    // fixtures type against the live stdlib declarations exactly as a real
+    // compile does. The units are parsed and their DECLARATIONS collected
+    // (appended after the fixture pages, so fixture indices are stable);
+    // their bodies are not resolved or checked here — the corpus/driver
+    // suites own that. A diagnostic from the ambient floor is a broken
+    // stdlib, never fixture behavior — it fails loudly below.
+    let ambient = parse_ambient_floor(parsed.len());
+
     // L3 + L4: pair `.ckh`/`.ck` pages by module name and table every module.
     let linked = link_project(
-        parsed.iter().map(|(idx, tree)| ModuleFile {
-            tree,
-            src: &test.pages[*idx].source,
-            role: role_of(&test.pages[*idx].path),
-        }),
+        parsed
+            .iter()
+            .map(|(idx, tree)| ModuleFile {
+                tree,
+                src: &test.pages[*idx].source,
+                role: role_of(&test.pages[*idx].path),
+            })
+            .chain(ambient.iter().map(|(tree, src, role)| ModuleFile {
+                tree,
+                src,
+                role: *role,
+            })),
         interner,
     );
-    diags.extend_from_slice(&linked.diagnostics);
+    let fixture_files = u32::try_from(parsed.len()).unwrap_or(u32::MAX);
+    let (fixture_diags, ambient_diags): (Vec<_>, Vec<_>) = linked
+        .diagnostics
+        .iter()
+        .cloned()
+        .partition(|d| d.span.file.0 < fixture_files);
+    assert!(
+        ambient_diags.is_empty(),
+        "the ambient stdlib floor must collect clean: {ambient_diags:?}"
+    );
+    diags.extend_from_slice(&fixture_diags);
 
     // N3 + N4: resolve each page's bodies against its module's merged scope.
     // Stash the resolved modules so the TY2 type-check pass below can walk

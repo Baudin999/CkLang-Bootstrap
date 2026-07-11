@@ -77,7 +77,8 @@ use ck_hir::{
 };
 use ck_span::Span;
 use ck_syntax::{
-    DataDecl, DeclHead, ModuleHeader, RecordField, SyntaxChild, SyntaxNode, TypeParam,
+    DataDecl, DeclHead, ModuleHeader, RecordField, SyntaxChild, SyntaxKind, SyntaxNode, TypeParam,
+    TypeRef,
 };
 
 /// The result of collecting one module: its symbol table plus any diagnostics
@@ -241,11 +242,10 @@ fn alloc_item(
         DeclHead::TypeAlias(d) => {
             // `type` lowers to a `TypeId` + namespace entry so the name
             // resolves and dedups (E0304). Its generic parameters are
-            // recorded uniformly. Transparent substitution of the alias
-            // target is a documented follow-up (see the TY value-parameter
-            // doc) — it needs the lift to reach the target's `TypeRef`.
+            // recorded uniformly.
             let id = interner.alloc_type(TypeData { name, span });
             register_generic_params(id, d.generic_params(), src, interner);
+            register_scalar_alias(*d, name, src, interner);
             ItemRef::Type(id)
         }
         DeclHead::Fn(_) => ItemRef::Fn(interner.alloc_fn(FnData {
@@ -284,6 +284,63 @@ fn alloc_item(
             unreachable!("impl declarations have no name and are skipped before allocation")
         }
     }
+}
+
+/// The ONE generic alias-transparency law (`slice_primitives`): an alias whose
+/// target spelling is a registered well-known scalar (`type Int = i64`, `type
+/// usize = u64`, `type Size = usize`) is itself a well-known spelling OF THAT
+/// LEAF — the alias name resolves to the target leaf's `TypeId` everywhere, so
+/// the alias is fully transparent (`Int` IS `i64`). No per-name arm: any
+/// alias-to-a-leaf registers, chains included (the target was registered by
+/// the time this declaration collects — the floor loads first). Transparent
+/// substitution of *non-scalar* alias targets is still the documented
+/// follow-up (it needs the lift to reach the target's `TypeRef` in the
+/// alias's own module scope).
+fn register_scalar_alias(
+    d: ck_syntax::TypeAliasDecl<'_>,
+    name: Symbol,
+    src: &str,
+    interner: &mut Interner,
+) {
+    if let Some(head) = d.target().and_then(|t| single_type_head(t, src)) {
+        let head_sym = interner.intern(head);
+        if let Some(leaf) = interner.well_known_scalar(head_sym) {
+            interner.register_well_known_alias(name, leaf);
+        }
+    }
+}
+
+/// The single bare head identifier of a non-union, non-tuple [`TypeRef`] —
+/// the `i64` in `type Int = i64`. `None` for a union, a tuple, a qualified
+/// path (`Mod::Type`), a generic head, or a malformed node. Feeds the
+/// alias-transparency law above: only a bare single-name target can name a
+/// well-known scalar.
+fn single_type_head<'a>(target: TypeRef<'a>, src: &'a str) -> Option<&'a str> {
+    if target.is_union() || target.is_tuple() {
+        return None;
+    }
+    let node = target.node();
+    // A generic-argument list means the head is not a bare leaf spelling.
+    if node
+        .children
+        .iter()
+        .any(|c| matches!(c, SyntaxChild::Node(n) if n.kind == SyntaxKind::GenericArgs))
+    {
+        return None;
+    }
+    let path = node.children.iter().find_map(|c| match c {
+        SyntaxChild::Node(n) if n.kind == SyntaxKind::TypePath => Some(n.as_ref()),
+        _ => None,
+    })?;
+    let mut idents = path.children.iter().filter_map(|c| match c {
+        SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+            Some(&src[t.span.start.to_usize()..t.span.end.to_usize()])
+        }
+        _ => None,
+    });
+    let head = idents.next()?;
+    // A multi-segment path (`Net::Tcp`) is not a bare spelling.
+    idents.next().is_none().then_some(head)
 }
 
 /// Allocate a `newtype`'s [`TypeId`] and register its generic parameters. A

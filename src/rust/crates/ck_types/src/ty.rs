@@ -5,7 +5,7 @@
 
 use ck_hir::{Symbol, TypeId};
 
-use crate::{ActorTarget, ConstValue, ExistentialKind, Primitive, TypeVarId};
+use crate::{ActorTarget, ConstValue, ExistentialKind, TypeVarId};
 
 /// A type, as the checker reasons about it.
 ///
@@ -19,16 +19,23 @@ use crate::{ActorTarget, ConstValue, ExistentialKind, Primitive, TypeVarId};
 /// normalization invariants hold at every use site.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Ty {
-    /// A built-in scalar.
-    Primitive(Primitive),
+    // There is deliberately NO `Primitive` variant (and no scalar tag of any
+    // kind): every scalar is a declared `Floor.ck` leaf `newtype` and types as
+    // an ordinary [`Nominal`](Ty::Nominal); its machine facts live in the
+    // interner's leaf registry (`ck_hir::LeafRepr`), read by shape, never by
+    // name (`slice_primitives.md` Step 4 — the collapse is load-bearing; do
+    // not reintroduce a scalar variant).
     /// A non-empty string. Structurally guaranteed to hold at least one
     /// character (`docs/types.md` — the `String` / `EmptyString` split).
+    /// Owning slice: values — the `String<size>` declaration collapses these
+    /// into [`Nominal`](Ty::Nominal) (`values_02` §5).
     String,
     /// The empty string — a type with the single inhabitant `""`.
+    /// Owning slice: values — collapses with [`String`](Ty::String).
     EmptyString,
-    /// A nominal record or a lowered `data` variant: a [`TypeId`] plus its type
-    /// arguments. Type arguments are **invariant**: `List<Cat>` and
-    /// `List<Animal>` are unrelated types.
+    /// A nominal record, a lowered `data` variant, or a **scalar leaf**: a
+    /// [`TypeId`] plus its type arguments. Type arguments are **invariant**:
+    /// `List<Cat>` and `List<Animal>` are unrelated types.
     Nominal {
         /// The declaration this type names.
         id: TypeId,

@@ -50,7 +50,7 @@ use ck_lower::{LowerError, StateFacts, StateRegion, arena_cell};
 use ck_resolve::ResolvedBody;
 use ck_span::Span;
 use ck_syntax::ActorDecl;
-use ck_types::{Primitive, Ty, lift_required_type_ref};
+use ck_types::{Ty, lift_required_type_ref};
 
 use super::CompileError;
 
@@ -122,7 +122,7 @@ pub(super) fn read_state_layout(
             ));
         };
         let ty = lift_required_type_ref(tref, src, scope, interner, &[]);
-        if !rides_one_state_word(&ty, tref.node().span, src) {
+        if !rides_one_state_word(&ty, tref.node().span, src, interner) {
             return Err(super::lowering_failed(&LowerError::StateWidth(
                 tref.node().span,
             )));
@@ -148,11 +148,8 @@ pub(super) fn read_state_layout(
 /// (CLAUDE.md §5) kept deliberately: deleting it needs cross-module
 /// type-position resolution (module-system slice) or the slice-5 record ABI;
 /// `state { mailbox: Region }` actors break without it.
-fn rides_one_state_word(ty: &Ty, ty_span: Span, src: &str) -> bool {
-    match ty {
-        Ty::Primitive(Primitive::Int | Primitive::I64) => true,
-        _ => span_text(src, ty_span).trim() == "Region",
-    }
+fn rides_one_state_word(ty: &Ty, ty_span: Span, src: &str, interner: &ck_hir::Interner) -> bool {
+    ck_types::is_word_int_ty(ty, interner) || span_text(src, ty_span).trim() == "Region"
 }
 
 /// Fold a state default that is a plain `Int` literal, else `None` (the

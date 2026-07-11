@@ -351,7 +351,12 @@ pub(crate) fn fn_body_types(
     interner: &mut Interner,
 ) -> TypeckResults {
     let Some(signature) = tables.signatures.fn_signature(fn_id).cloned() else {
-        return TypeckResults::default();
+        // Fail-soft (no lifted signature): still carry the settled leaf
+        // snapshot so the lowering pass classifies scalars honestly.
+        return TypeckResults {
+            leaf_reprs: interner.settle_leaf_reprs(),
+            ..TypeckResults::default()
+        };
     };
     let mut discarded: Vec<Diagnostic> = Vec::new();
     check_fn_body(

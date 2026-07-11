@@ -45,7 +45,7 @@ use ck_resolve::{
 use ck_syntax::{
     DeclHead, EffectDecl, FnDecl, SyntaxChild, SyntaxKind, SyntaxNode, TestBlock, child_nodes,
 };
-use ck_types::{Primitive, Ty, TypeckResults, lift_required_type_ref};
+use ck_types::{Ty, TypeckResults, lift_required_type_ref};
 
 use super::ClosureAnalysis;
 use super::CompileError;
@@ -479,8 +479,10 @@ fn ty_elem_layout(
 /// [`ScalarKind::Str`], and a **bare `data` type** (`LogLevel`) is stored as its
 /// one-`i64` discriminant tag ([`ScalarKind::Variant`], P2.3).
 fn scalar_kind(ty: &Ty, interner: &Interner) -> Option<ScalarKind> {
+    if ck_types::is_word_int_ty(ty, interner) {
+        return Some(ScalarKind::Int);
+    }
     match ty {
-        Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ScalarKind::Int),
         Ty::String | Ty::EmptyString => Some(ScalarKind::Str),
         _ if is_bare_variant_type(ty, interner) => Some(ScalarKind::Variant),
         _ => None,

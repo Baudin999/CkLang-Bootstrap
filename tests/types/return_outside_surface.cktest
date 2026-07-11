@@ -14,7 +14,7 @@ E0722: 6, 9
 
 # expected: diagnostics
 
-error[E0722]: returning `Box` is outside the declared surface `Int`
+error[E0722]: returning `Box` is outside the declared surface `i64`
   note: declared return here
  --> /src/ReturnOutsideSurface.ck:6:9
   |

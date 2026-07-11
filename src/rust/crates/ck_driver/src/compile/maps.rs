@@ -21,7 +21,7 @@ use ck_lower::layout::{ValueRepr, WORD_BYTES};
 use ck_lower::{PayloadSlot, VariantFacts, VariantLayout};
 use ck_resolve::LinkedProject;
 use ck_syntax::{DeclHead, SyntaxNode, child_nodes};
-use ck_types::{PayloadTypeTable, Primitive, Ty};
+use ck_types::{PayloadTypeTable, Ty};
 
 /// Build the codegen-side intrinsic table over the whole closure: every
 /// top-level `= intrinsic`-bodied `fn`, keyed by its resolved [`ck_hir::FnId`] to
@@ -227,8 +227,10 @@ fn plan_union_slots(
 /// else (a record, a nested mixed union, `Bool`, a generic) is `None` —
 /// the union is then honestly inexpressible, never a guessed slot.
 fn payload_repr(ty: &Ty, interner: &Interner) -> Option<ValueRepr> {
+    if ck_types::is_word_int_ty(ty, interner) {
+        return Some(ValueRepr::Int);
+    }
     match ty {
-        Ty::Primitive(Primitive::Int | Primitive::I64) => Some(ValueRepr::Int),
         Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
         Ty::Nominal { id, .. } => interner
             .data_info(*id)

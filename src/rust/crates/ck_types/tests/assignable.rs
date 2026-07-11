@@ -5,7 +5,7 @@
 
 use ck_hir::{ActorData, ActorId, Interner, Symbol, TypeData, TypeId};
 use ck_span::{BytePos, FileId, Span};
-use ck_types::{ActorTarget, ConstValue, ExistentialKind, Primitive, Ty, assignable, display};
+use ck_types::{ActorTarget, ConstValue, ExistentialKind, Ty, assignable, display};
 
 // ---- construction helpers ------------------------------------------------
 
@@ -39,8 +39,11 @@ fn maybe(arg: Ty) -> Ty {
 fn list(arg: Ty) -> Ty {
     nominal(20, vec![arg])
 }
+/// The default-int leaf as a fabricated nominal id — post-`slice_primitives`
+/// a scalar is an ordinary declared nominal, and assignability is identity,
+/// so no repr registration is needed for these relation proofs.
 fn int() -> Ty {
-    Ty::Primitive(Primitive::Int)
+    nominal(100, vec![])
 }
 /// A `size: Size` value argument pinned to `n` — `Size` is nominal id 30,
 /// the value-parameter name is symbol id 0 (a fixed test sentinel).
@@ -249,8 +252,10 @@ fn string_split_membership() {
 
 #[test]
 fn distinct_integer_widths_do_not_coerce() {
-    let i32 = Ty::Primitive(Primitive::I32);
-    let i64 = Ty::Primitive(Primitive::I64);
+    // Two distinct leaf nominals (`i32` / `i64` as fabricated ids): distinct
+    // declared types never coerce — the same case-1 identity every nominal has.
+    let i32 = nominal(101, vec![]);
+    let i64 = nominal(102, vec![]);
     assert!(!assignable(&i32, &i64));
     assert!(!assignable(&i64, &i32));
     assert!(assignable(&i32, &i32));
@@ -262,17 +267,18 @@ fn distinct_integer_widths_do_not_coerce() {
 
 #[test]
 fn fn_types_assign_by_identity_only() {
+    let bool_ty = nominal(103, vec![]);
     let f = Ty::Fn {
         params: vec![int()],
-        ret: Box::new(Ty::Primitive(Primitive::Bool)),
+        ret: Box::new(bool_ty.clone()),
     };
     let g = Ty::Fn {
         params: vec![int()],
-        ret: Box::new(Ty::Primitive(Primitive::Bool)),
+        ret: Box::new(bool_ty.clone()),
     };
     let h = Ty::Fn {
         params: vec![Ty::String],
-        ret: Box::new(Ty::Primitive(Primitive::Bool)),
+        ret: Box::new(bool_ty),
     };
     assert!(assignable(&f, &g));
     assert!(!assignable(&f, &h));
@@ -332,13 +338,24 @@ fn tuple_assignability_is_component_wise() {
 
 #[test]
 fn tuple_renders_in_source_form() {
-    let i = Interner::new();
+    let mut i = Interner::new();
+    let span = Span::new(FileId(0), BytePos(0), BytePos(0));
+    let int_name = i.intern("i64");
+    let int_id = i.alloc_type(TypeData {
+        name: int_name,
+        span,
+    });
+    let bool_name = i.intern("Bool");
+    let bool_id = i.alloc_type(TypeData {
+        name: bool_name,
+        span,
+    });
     let t = Ty::tuple(vec![
-        Ty::Primitive(Primitive::Int),
+        Ty::nominal(int_id, vec![]),
         Ty::String,
-        Ty::Primitive(Primitive::Bool),
+        Ty::nominal(bool_id, vec![]),
     ]);
-    assert_eq!(format!("{}", display(&t, &i)), "(| Int, String, Bool |)");
+    assert_eq!(format!("{}", display(&t, &i)), "(| i64, String, Bool |)");
 }
 
 #[test]
@@ -371,12 +388,22 @@ fn display_renders_each_variant_in_its_keyword_form() {
         span: Span::new(FileId(0), BytePos(6), BytePos(10)),
     });
 
+    let int_name = i.intern("i64");
+    let int_id = i.alloc_type(TypeData {
+        name: int_name,
+        span: Span::new(FileId(0), BytePos(10), BytePos(13)),
+    });
+    let bool_name = i.intern("Bool");
+    let bool_id = i.alloc_type(TypeData {
+        name: bool_name,
+        span: Span::new(FileId(0), BytePos(13), BytePos(17)),
+    });
+    let int_nominal = Ty::nominal(int_id, vec![]);
+    let bool_nominal = Ty::nominal(bool_id, vec![]);
     let cat_nominal = Ty::nominal(cat_id, vec![]);
     let dog_nominal = Ty::nominal(dog_id, vec![]);
-    assert_eq!(
-        format!("{}", display(&Ty::Primitive(Primitive::Int), &i)),
-        "Int"
-    );
+    // A scalar leaf is an ordinary nominal: it renders by its declared name.
+    assert_eq!(format!("{}", display(&int_nominal, &i)), "i64");
     assert_eq!(format!("{}", display(&Ty::String, &i)), "String");
     assert_eq!(format!("{}", display(&Ty::EmptyString, &i)), "EmptyString");
     assert_eq!(format!("{}", display(&Ty::Unit, &i)), "Unit");
@@ -387,8 +414,8 @@ fn display_renders_each_variant_in_its_keyword_form() {
         "Error"
     );
     assert_eq!(format!("{}", display(&cat_nominal, &i)), "Cat");
-    let list_int = Ty::nominal(list_id, vec![Ty::Primitive(Primitive::Int)]);
-    assert_eq!(format!("{}", display(&list_int, &i)), "List<Int>");
+    let list_int = Ty::nominal(list_id, vec![int_nominal.clone()]);
+    assert_eq!(format!("{}", display(&list_int, &i)), "List<i64>");
     let animal = Ty::union([cat_nominal.clone(), dog_nominal.clone()]);
     // Canonical-order render: members are sorted by `Ty`'s `Ord` key, so a
     // stable string is fine to assert even though source order can differ.
@@ -397,15 +424,9 @@ fn display_renders_each_variant_in_its_keyword_form() {
     assert_eq!(
         format!(
             "{}",
-            display(
-                &Ty::func(
-                    vec![Ty::Primitive(Primitive::Int)],
-                    Ty::Primitive(Primitive::Bool)
-                ),
-                &i,
-            ),
+            display(&Ty::func(vec![int_nominal], bool_nominal), &i),
         ),
-        "Fn(Int) -> Bool",
+        "Fn(i64) -> Bool",
     );
 }
 

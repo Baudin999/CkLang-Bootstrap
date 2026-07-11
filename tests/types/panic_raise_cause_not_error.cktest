@@ -20,7 +20,7 @@ E0702: 12, 33
 
 # expected: diagnostics
 
-error[E0702]: argument has type `Int`, parameter declared with type `Error`
+error[E0702]: argument has type `i64`, parameter declared with type `Error`
   note: parameter declared here
   --> /src/PanicRaiseCauseBad.ck:12:33
    |

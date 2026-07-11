@@ -14,7 +14,7 @@ use ck_lower::floor_ir::{
     Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, LetBinding, ScalarBinOp, Stmt, StmtKind,
     Terminator,
 };
-use ck_lower::layout::{ScalarTy, ValueRepr};
+use ck_lower::layout::ValueRepr;
 use ck_resolve::{ResolvedModule, resolve_module_bodies};
 use ck_span::Span;
 use ck_syntax::ActorDecl;
@@ -559,7 +559,7 @@ fn push_probe_dispatches(
             Some(acc) => b.alloc(
                 ExprKind::ScalarOp {
                     op: ScalarBinOp::Add,
-                    ty: ScalarTy::Int,
+                    ty: ck_hir::LeafRepr::word_int(),
                     a: acc,
                     b: read,
                 },

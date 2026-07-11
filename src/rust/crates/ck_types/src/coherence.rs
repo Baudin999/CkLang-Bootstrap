@@ -143,11 +143,11 @@ impl ProjectCoherenceTable {
     /// - a [`Ty::Nominal`] is one row probe — present → [`Satisfies::Yes`],
     ///   absent → [`Satisfies::No`] (the strict-orphan rule makes this exact:
     ///   one impl or none);
-    /// - a **primitive** (the scalars + the `String` / `EmptyString` split) is a
-    ///   [`PRIMITIVE_TRAITS`] membership test — a language-defined row, no user
-    ///   `impl` consulted. A primitive against a non-language-defined trait is
-    ///   [`Satisfies::Unknown`] (a user `impl Trait for Primitive` is not
-    ///   representable in v0, so we cannot say `No`);
+    /// - a **scalar leaf** without a user impl row (and `String` /
+    ///   `EmptyString`, until the values slice) falls back to the
+    ///   [`PRIMITIVE_TRAITS`] membership test — a language-defined row. A leaf
+    ///   against a non-language-defined trait is [`Satisfies::Unknown`] (the
+    ///   prelude's scalar impls have not landed, so we cannot say `No`);
     /// - anything else (a union, a function, a fail-soft `Unknown`, a `Var`) is
     ///   [`Satisfies::Unknown`] — undecidable here, fail-soft.
     #[must_use]
@@ -156,11 +156,25 @@ impl ProjectCoherenceTable {
             Ty::Nominal { id, .. } => {
                 if self.implements(trait_id, *id) {
                     Satisfies::Yes
+                } else if interner.is_leaf(*id) {
+                    // A scalar leaf without a user impl row: the language-
+                    // defined primitive rows (`Equals`/`Hash`) still hold; any
+                    // other trait is undecidable until the prelude's impls
+                    // land (a user `impl Trait for i8` now registers an
+                    // ordinary row and is caught by the arm above).
+                    let name = interner.resolve(interner.trait_data(trait_id).name);
+                    if PRIMITIVE_TRAITS.contains(&name) {
+                        Satisfies::Yes
+                    } else {
+                        Satisfies::Unknown
+                    }
                 } else {
                     Satisfies::No
                 }
             }
-            Ty::Primitive(_) | Ty::String | Ty::EmptyString => {
+            // `String` / `EmptyString` keep the language-defined row until the
+            // values slice collapses them into declared nominals.
+            Ty::String | Ty::EmptyString => {
                 let name = interner.resolve(interner.trait_data(trait_id).name);
                 if PRIMITIVE_TRAITS.contains(&name) {
                     Satisfies::Yes
@@ -396,6 +410,12 @@ fn lookup_type(
     interner: &mut Interner,
 ) -> Option<TypeId> {
     let sym = interner.intern(tok.text(src));
+    // A scalar leaf is a declared type with a real `TypeId`, always in scope
+    // via the well-known registry — so `impl Add<i8, i8, i8>` registers an
+    // ordinary coherence row, the same key as any nominal (slice_primitives).
+    if let Some(leaf) = interner.well_known_scalar(sym) {
+        return Some(leaf);
+    }
     match scope.lookup(sym)?.item {
         ItemRef::Type(id) => Some(id),
         _ => None,
@@ -405,12 +425,58 @@ fn lookup_type(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Primitive;
     use ck_hir::{TraitData, TypeData};
     use ck_span::{BytePos, FileId, Span};
 
     fn span() -> Span {
         Span::new(FileId(0), BytePos(0), BytePos(0))
+    }
+
+    /// The `slice_primitives` acceptance row: an `impl Add<i8, i8, i8>` on a
+    /// declared scalar leaf registers an ORDINARY `(TraitId, TypeId)`
+    /// coherence row — the leaf's real `TypeId`, no key widening, no
+    /// primitive-subject skip (this dissolves `slice_traits` decision 1).
+    #[test]
+    fn impl_on_a_scalar_leaf_registers_an_ordinary_row() {
+        let src = "mod M
+trait Add { }
+impl Add<i8, i8, i8> { }
+";
+        let out = ck_parser::parse(FileId(0), ck_lex::lex(FileId(0), src));
+        assert!(out.diagnostics.is_empty(), "parse: {:?}", out.diagnostics);
+        let mut interner = Interner::new();
+        crate::scalar::tests::register_test_leaves(&mut interner);
+        let linked = ck_resolve::link_project(
+            [ck_resolve::ModuleFile {
+                tree: &out.tree,
+                src,
+                role: ck_resolve::FileRole::Impl,
+            }],
+            &mut interner,
+        );
+        let (table, diags) = build_coherence_table(
+            [crate::ParsedModule {
+                tree: &out.tree,
+                src,
+                module: linked.file_modules[0],
+            }],
+            &linked.modules,
+            &mut interner,
+        );
+        assert!(diags.is_empty(), "coherence diags: {diags:?}");
+        let i8_leaf = {
+            let sym = interner.intern("i8");
+            interner.well_known_scalar(sym).expect("i8 leaf registered")
+        };
+        let add = interner.intern("Add");
+        let scope = linked.modules.scope(linked.file_modules[0]).unwrap();
+        let ItemRef::Trait(add_id) = scope.lookup(add).unwrap().item else {
+            panic!("Add resolves to a trait");
+        };
+        assert!(
+            table.implements(add_id, i8_leaf),
+            "the scalar-leaf impl registers an ordinary coherence row"
+        );
     }
 
     /// An interner carrying a `trait Equals`, a `trait Show`, and a
@@ -536,11 +602,12 @@ mod tests {
 
     #[test]
     fn decide_primitive_satisfies_only_language_defined_traits() {
-        let (interner, table, equals_id, show_id, _) = fixture();
-        let int = Ty::Primitive(Primitive::Int);
-        // Every primitive satisfies `Equals` by language definition; a primitive
-        // against a non-language-defined trait (`Show`) is undecidable, not `No`
-        // (a user `impl Show for Int` is not representable in v0).
+        let (mut interner, table, equals_id, show_id, _) = fixture();
+        crate::scalar::tests::register_test_leaves(&mut interner);
+        let int = crate::scalar::default_int_ty(&interner);
+        // Every scalar leaf satisfies `Equals` by language definition; a leaf
+        // against a non-language-defined trait (`Show`) with no user impl row
+        // is undecidable, not `No` (the prelude's impls have not landed).
         assert_eq!(table.decide(equals_id, &int, &interner), Satisfies::Yes);
         assert_eq!(table.decide(show_id, &int, &interner), Satisfies::Unknown);
         assert_eq!(

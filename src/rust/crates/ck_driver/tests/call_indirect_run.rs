@@ -46,7 +46,7 @@ use ck_lower::floor_ir::{
 };
 use ck_lower::layout::{ValueRepr, WORD_BYTES};
 use ck_span::{BytePos, FileId, Span};
-use ck_types::{Primitive, Ty};
+use ck_types::Ty;
 
 use ck_driver::container;
 use ck_driver::link::{find_crt, link_executable_freestanding_at};
@@ -64,8 +64,24 @@ fn span() -> Span {
 
 /// The hoisted "compiled behavior": `beh(env, x) -> Int { Load(env, 0) + x }`.
 /// Parameters bind `LocalId(0)` / `LocalId(1)` (the emitted user-fn ABI).
+/// A fabricated default-int leaf id, registered on each synthetic body's
+/// snapshot so the ABI reads its width by `TypeId`.
+const INT_LEAF: ck_hir::TypeId = ck_hir::TypeId(9001);
+
+fn int_ty() -> Ty {
+    Ty::nominal(INT_LEAF, vec![])
+}
+
+fn test_leafs() -> ck_hir::LeafReprs {
+    let mut l = ck_hir::LeafReprs::default();
+    l.insert(INT_LEAF, ck_hir::LeafRepr::word_int());
+    l.set_well_known(None, Some(INT_LEAF));
+    l
+}
+
 fn behavior_body() -> Body {
     let mut b = BodyBuilder::new(span());
+    b.set_leaf_reprs(test_leafs());
     let env = b.alloc(ExprKind::Ref(Resolution::Local(LocalId(0))), span());
     let captured = b.alloc(
         ExprKind::Load {
@@ -79,7 +95,7 @@ fn behavior_body() -> Body {
     let sum = b.alloc(
         ExprKind::ScalarOp {
             op: ck_lower::floor_ir::ScalarBinOp::Add,
-            ty: ck_lower::layout::ScalarTy::Int,
+            ty: ck_hir::LeafRepr::word_int(),
             a: captured,
             b: x,
         },
@@ -205,13 +221,13 @@ fn emit_and_link(name: &str) -> PathBuf {
     let beh_body = behavior_body();
     // The env parameter is one machine word (an address; x86-64's pointer
     // type is I64), the payload an Int — both single `i64` slots.
-    let beh_params = [Ty::Primitive(Primitive::Int), Ty::Primitive(Primitive::Int)];
+    let beh_params = [int_ty(), int_ty()];
     let user_fns = [UserFn {
         fn_id: beh,
         body: &beh_body,
         src: "",
         params: &beh_params,
-        ret: Ty::Primitive(Primitive::Int),
+        ret: int_ty(),
         param_base: 0,
     }];
 

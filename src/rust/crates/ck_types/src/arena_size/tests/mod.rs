@@ -12,7 +12,9 @@ use ck_hir::{Symbol, TypeId};
 use super::{
     ArenaSize, CallStack, Mailbox, TypeLayout, UnboundedReason, arena_size, frame_size, type_size,
 };
-use crate::{ConstValue, Primitive, Ty};
+use ck_hir::LeafRepr;
+
+use crate::{ConstValue, Ty};
 
 mod assembly;
 mod interner;
@@ -31,14 +33,24 @@ struct FakeLayout {
     /// id → (declared arity, positional payload types).
     variants: HashMap<u32, (usize, Vec<Ty>)>,
     names: HashMap<u32, String>,
+    /// id → leaf repr, mirroring the interner's leaf registry.
+    leaves: HashMap<u32, LeafRepr>,
 }
 
 impl FakeLayout {
     fn new() -> Self {
+        // Every fake layout knows the scalar-leaf fixtures (the fake twin of
+        // the interner's always-populated leaf registry).
         Self {
             list_id: Some(LIST),
             ..Self::default()
         }
+        .leaf(INT, 64, true, false)
+        .leaf(F64, 64, false, true)
+        .leaf(I32, 32, true, false)
+        .leaf(CHAR, 32, false, false)
+        .leaf(U16, 16, false, false)
+        .leaf(BOOL, 8, false, false)
     }
 
     fn record(mut self, id: u32, fields: &[(&str, Ty)]) -> Self {
@@ -59,6 +71,19 @@ impl FakeLayout {
 
     fn named(mut self, id: u32, name: &str) -> Self {
         self.names.insert(id, name.to_owned());
+        self
+    }
+
+    /// Register `id` as a scalar leaf with the given `{size, signed, float}`.
+    fn leaf(mut self, id: u32, size: u64, signed: bool, float: bool) -> Self {
+        self.leaves.insert(
+            id,
+            LeafRepr {
+                size,
+                signed,
+                float,
+            },
+        );
         self
     }
 }
@@ -91,12 +116,23 @@ impl TypeLayout for FakeLayout {
             .cloned()
             .unwrap_or_else(|| format!("T{}", id.0))
     }
+    fn leaf_width(&self, id: TypeId) -> Option<u64> {
+        self.leaves.get(&id.0).map(|r| u64::from(r.byte_width()))
+    }
 }
 
 // ---- Ty construction helpers --------------------------------------------
 
+/// Fixed fabricated leaf ids the scalar tests register on their layouts.
+const INT: u32 = 200; // {64, signed, int} — the default int word
+const F64: u32 = 201;
+const I32: u32 = 202;
+const CHAR: u32 = 203;
+const U16: u32 = 204;
+const BOOL: u32 = 205;
+
 fn int() -> Ty {
-    Ty::Primitive(Primitive::Int)
+    nom(INT, vec![])
 }
 fn nom(id: u32, args: Vec<Ty>) -> Ty {
     Ty::Nominal {
@@ -134,13 +170,23 @@ fn bounded(ty: &Ty, l: &FakeLayout) -> u64 {
 
 #[test]
 fn scalar_widths_are_exact() {
-    assert_eq!(Primitive::Int.scalar_width(), 8);
-    assert_eq!(Primitive::I64.scalar_width(), 8);
-    assert_eq!(Primitive::F64.scalar_width(), 8);
-    assert_eq!(Primitive::I32.scalar_width(), 4);
-    assert_eq!(Primitive::Char.scalar_width(), 4);
-    assert_eq!(Primitive::U16.scalar_width(), 2);
-    assert_eq!(Primitive::Bool.scalar_width(), 1);
+    // The generic (float, size) width law, exercised repr-by-repr.
+    let w = |size, signed, float| {
+        LeafRepr {
+            size,
+            signed,
+            float,
+        }
+        .byte_width()
+    };
+    assert_eq!(w(64, true, false), 8); // i64 / Int
+    assert_eq!(w(64, false, true), 8); // f64
+    assert_eq!(w(32, true, false), 4); // i32
+    assert_eq!(w(32, false, false), 4); // Char
+    assert_eq!(w(16, false, false), 2); // u16
+    assert_eq!(w(8, false, false), 1); // Bool / u8 / byte
+    assert_eq!(w(1, false, false), 1); // bit
+    assert_eq!(w(8, false, true), 4); // f8 rides the f32 repr
 }
 
 #[test]
@@ -148,46 +194,24 @@ fn int_is_one_word() {
     assert_eq!(bounded(&int(), &FakeLayout::new()), 8);
 }
 #[test]
-fn i64_is_one_word() {
-    assert_eq!(
-        bounded(&Ty::Primitive(Primitive::I64), &FakeLayout::new()),
-        8
-    );
-}
-#[test]
 fn f64_is_one_word() {
-    assert_eq!(
-        bounded(&Ty::Primitive(Primitive::F64), &FakeLayout::new()),
-        8
-    );
+    assert_eq!(bounded(&nom(F64, vec![]), &FakeLayout::new()), 8);
 }
 #[test]
 fn i32_is_four_bytes() {
-    assert_eq!(
-        bounded(&Ty::Primitive(Primitive::I32), &FakeLayout::new()),
-        4
-    );
+    assert_eq!(bounded(&nom(I32, vec![]), &FakeLayout::new()), 4);
 }
 #[test]
 fn char_is_four_bytes() {
-    assert_eq!(
-        bounded(&Ty::Primitive(Primitive::Char), &FakeLayout::new()),
-        4
-    );
+    assert_eq!(bounded(&nom(CHAR, vec![]), &FakeLayout::new()), 4);
 }
 #[test]
 fn u16_is_two_bytes() {
-    assert_eq!(
-        bounded(&Ty::Primitive(Primitive::U16), &FakeLayout::new()),
-        2
-    );
+    assert_eq!(bounded(&nom(U16, vec![]), &FakeLayout::new()), 2);
 }
 #[test]
 fn bool_is_one_byte() {
-    assert_eq!(
-        bounded(&Ty::Primitive(Primitive::Bool), &FakeLayout::new()),
-        1
-    );
+    assert_eq!(bounded(&nom(BOOL, vec![]), &FakeLayout::new()), 1);
 }
 
 #[test]
@@ -295,7 +319,7 @@ fn two_int_fields_sum() {
 }
 #[test]
 fn mixed_width_fields_sum() {
-    let l = FakeLayout::new().record(1, &[("n", int()), ("b", Ty::Primitive(Primitive::Bool))]);
+    let l = FakeLayout::new().record(1, &[("n", int()), ("b", nom(BOOL, vec![]))]);
     assert_eq!(bounded(&rec(1), &l), 9);
 }
 #[test]
@@ -303,9 +327,9 @@ fn three_sub_word_fields_sum() {
     let l = FakeLayout::new().record(
         1,
         &[
-            ("a", Ty::Primitive(Primitive::I32)),
-            ("b", Ty::Primitive(Primitive::U16)),
-            ("c", Ty::Primitive(Primitive::Bool)),
+            ("a", nom(I32, vec![])),
+            ("b", nom(U16, vec![])),
+            ("c", nom(BOOL, vec![])),
         ],
     );
     assert_eq!(bounded(&rec(1), &l), 7);
@@ -335,9 +359,9 @@ fn record_of_all_scalars() {
         1,
         &[
             ("i", int()),
-            ("f", Ty::Primitive(Primitive::F64)),
-            ("c", Ty::Primitive(Primitive::Char)),
-            ("b", Ty::Primitive(Primitive::Bool)),
+            ("f", nom(F64, vec![])),
+            ("c", nom(CHAR, vec![])),
+            ("b", nom(BOOL, vec![])),
         ],
     );
     assert_eq!(bounded(&rec(1), &l), 8 + 8 + 4 + 1);
@@ -557,13 +581,7 @@ fn deep_record_list_record_mix() {
     // { rows: List<{k:Int, v:Int}, 4>, flag: Bool } = (8 + 4*16) + 1.
     let l = FakeLayout::new()
         .record(9, &[("k", int()), ("v", int())])
-        .record(
-            1,
-            &[
-                ("rows", list(rec(9), 4)),
-                ("flag", Ty::Primitive(Primitive::Bool)),
-            ],
-        );
+        .record(1, &[("rows", list(rec(9), 4)), ("flag", nom(BOOL, vec![]))]);
     assert_eq!(bounded(&rec(1), &l), 8 + 4 * 16 + 1);
 }
 

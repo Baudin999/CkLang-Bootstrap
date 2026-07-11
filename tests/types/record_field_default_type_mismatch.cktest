@@ -14,7 +14,7 @@ E0702: 3, 36
 
 # expected: diagnostics
 
-error[E0702]: argument has type `Int`, parameter declared with type `String`
+error[E0702]: argument has type `i64`, parameter declared with type `String`
   note: parameter declared here
  --> /src/RecordFieldDefaultMismatch.ck:3:36
   |

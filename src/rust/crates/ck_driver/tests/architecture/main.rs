@@ -36,6 +36,7 @@ use scan::find_function_bodies;
 /// The F1/F2 floor-confinement + closed-registry rules (slice 1) — split to a
 /// sibling module to hold this file under its own R3 cap.
 mod floor;
+mod primitives;
 
 /// The intended dependency graph. Each entry is
 /// `(crate_name, &[direct_workspace_deps])`. Keep alphabetised by crate name

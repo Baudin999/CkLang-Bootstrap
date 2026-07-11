@@ -345,8 +345,8 @@ pub struct Interner {
     /// `{ size, signed, float }` leaf declaration is collected. The type-level
     /// sibling of [`Self::data_info`]: a scalar is an opaque `Ty::Nominal` whose
     /// machine facts live here, read by the checker (width / int-vs-float) and
-    /// copied down to codegen as the `LeafReprMap` (the generic `(float, size)`
-    /// → Cranelift-type law, `slice_primitives.md` Step 3).
+    /// settled down to codegen as the [`LeafReprs`] snapshot (the generic
+    /// `(float, size)` → Cranelift-type law, `slice_primitives.md` Step 3).
     leaf_reprs: HashMap<TypeId, LeafRepr>,
     /// The **well-known scalar registry**: a scalar leaf's bare spelling
     /// (`"i8"`, `"Bool"`, `"Char"`) → its [`TypeId`], so a scalar reference at
@@ -382,6 +382,14 @@ impl Interner {
     #[must_use]
     pub fn resolve(&self, sym: Symbol) -> &str {
         &self.names[sym.0 as usize]
+    }
+
+    /// The [`Symbol`] already interned for `text`, if any — the non-mutating
+    /// read [`Self::intern`] fronts (a well-known-registry consult must not
+    /// need `&mut`).
+    #[must_use]
+    pub fn symbol(&self, text: &str) -> Option<Symbol> {
+        self.name_lookup.get(text).copied()
     }
 
     /// Allocate a module handle.
@@ -793,7 +801,7 @@ mod fields;
 // methods of [`Interner`]; housed next to their tables to keep this file under
 // the R3 line-count cap.
 mod leaf;
-pub use leaf::LeafRepr;
+pub use leaf::{LeafRepr, LeafReprs};
 
 #[cfg(test)]
 mod tests;

@@ -33,7 +33,7 @@ note: consumed as this type here
 10 |   n
 11 | }
 
-error[E0723]: unhandled variant `TaskErr::Failed` in `Int or TaskErr::Failed` — consume it with a `match` before using it as `Int`
+error[E0723]: unhandled variant `TaskErr::Failed` in `TaskErr::Failed or i64` — consume it with a `match` before using it as `i64`
   note: consumed as this type here
   --> /src/UnhandledError.ck:15:11
    |

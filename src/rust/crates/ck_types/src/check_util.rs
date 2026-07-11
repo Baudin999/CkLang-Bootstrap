@@ -119,3 +119,34 @@ pub(crate) fn union_unhandled(from: &Ty, to: &Ty) -> Vec<Ty> {
         .cloned()
         .collect()
 }
+
+/// The synthesized result of a binary operator (LC1's minimal, synthesis-only
+/// slice of operator typing): `+` over two `String`s is a `String` (the concat
+/// allocation the arena analysis sizes — an empty-string operand still
+/// concatenates to a `String` value), `+` over two `Int`-family operands is
+/// that operand type. Every other operator / operand shape is `Ty::Unknown`
+/// (fail-soft): full operator typing is trait-dispatched TY4 work
+/// (operators → declared traits), not synthesized here.
+/// The operator symbol for a **value-logical** binary connective (`&&` / `||`,
+/// B6a) — drives the `Bool` typing in [`Walker::synth_binary`] — else `None`.
+pub(crate) const fn value_logical_symbol(op: ck_hir::BinOp) -> Option<&'static str> {
+    match op {
+        ck_hir::BinOp::AndAnd => Some("&&"),
+        ck_hir::BinOp::OrOr => Some("||"),
+        _ => None,
+    }
+}
+
+pub(crate) fn add_result(op: ck_hir::BinOp, lhs: &Ty, rhs: &Ty, interner: &ck_hir::Interner) -> Ty {
+    if op != ck_hir::BinOp::Add {
+        return Ty::Unknown;
+    }
+    match (lhs, rhs) {
+        (Ty::String | Ty::EmptyString, Ty::String | Ty::EmptyString) => Ty::String,
+        // `+` over two default-int-word leaves (the `{64, signed, int}` shape
+        // — `Int`/`i64`, one type since the alias is transparent) is that
+        // type. A shape test, never a name.
+        (l, r) if l == r && crate::scalar::is_word_int_ty(l, interner) => l.clone(),
+        _ => Ty::Unknown,
+    }
+}

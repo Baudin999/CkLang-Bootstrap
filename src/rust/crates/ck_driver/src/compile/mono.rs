@@ -212,8 +212,7 @@ fn contains_var(ty: &Ty) -> bool {
         Ty::Tuple(components) => components.iter().any(contains_var),
         Ty::Fn { params, ret } => params.iter().any(contains_var) || contains_var(ret),
         Ty::Value { ty, .. } => contains_var(ty),
-        Ty::Primitive(_)
-        | Ty::String
+        Ty::String
         | Ty::EmptyString
         | Ty::Nothing
         | Ty::Unit

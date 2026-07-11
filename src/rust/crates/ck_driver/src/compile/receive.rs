@@ -70,11 +70,11 @@ use ck_lower::floor_ir::{
     Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, LetBinding, ScalarBinOp, Stmt, StmtKind,
     Terminator,
 };
-use ck_lower::layout::{ScalarTy, ValueRepr};
+use ck_lower::layout::ValueRepr;
 use ck_resolve::{Resolution, ResolvedBody, ResolvedModule, resolve_module_bodies};
 use ck_span::Span;
 use ck_syntax::{ActorDecl, Pat, ReceiveSlot, classify_pat};
-use ck_types::{Primitive, Ty, display, lift_required_type_ref, receive_message_ty};
+use ck_types::{Ty, display, lift_required_type_ref, receive_message_ty};
 
 use crate::config;
 use crate::user_fns::{DiscoveryCx, LoweredUserFn, collect_user_fns};
@@ -236,7 +236,7 @@ fn hoist_one_slot<'src>(
         // The two-word ABI: the state-region word (an address rides an
         // `Int`-repr slot, the LC7 precedent), then the message word at the
         // declared message type (`Int` → i64 value; bare union → tag word).
-        params: vec![Ty::Primitive(Primitive::Int), message_ty.clone()],
+        params: vec![ck_types::default_int_ty(interner), message_ty.clone()],
         ret: ret.clone(),
         src: &f.src,
         // Parameters bind from the `sender` local up (see the module docs):
@@ -352,8 +352,10 @@ fn actor_item_count(actor: ActorDecl<'_>) -> usize {
 /// values are tagged-record frames — a frame pointer must not cross a
 /// dispatch, send-is-serialize). Everything else is MA4-codec territory.
 fn message_rides_one_word(ty: &Ty, interner: &Interner) -> bool {
+    if ck_types::is_word_int_ty(ty, interner) {
+        return true;
+    }
     match ty {
-        Ty::Primitive(Primitive::Int | Primitive::I64) => true,
         Ty::Nominal { id, args } if args.is_empty() => variant_of_all_bare_union(*id, interner),
         Ty::Union(members) => members.iter().all(|m| match m {
             Ty::Nominal { id, args } if args.is_empty() => variant_of_all_bare_union(*id, interner),
@@ -405,10 +407,10 @@ fn handler_ret(
     };
     let span = tref.node().span;
     let ty = lift_required_type_ref(tref, src, scope, interner, &[]);
-    match ty {
-        Ty::Unit | Ty::Primitive(Primitive::Int | Primitive::I64) => Ok(ty),
-        _ => Err(super::lowering_failed(&LowerError::ReceiveReturn(span))),
+    if matches!(ty, Ty::Unit) || ck_types::is_word_int_ty(&ty, interner) {
+        return Ok(ty);
     }
+    Err(super::lowering_failed(&LowerError::ReceiveReturn(span)))
 }
 
 /// Reject a body that reaches locals below the binder — EXCEPT the actor's
@@ -789,7 +791,7 @@ fn probe_entry_body(dispatch: &ReceiveDispatch, words: &[i64], root_span: Span) 
             Some(acc) => b.alloc(
                 ExprKind::ScalarOp {
                     op: ScalarBinOp::Add,
-                    ty: ScalarTy::Int,
+                    ty: ck_hir::LeafRepr::word_int(),
                     a: acc,
                     b: read,
                 },

@@ -8,7 +8,7 @@ use ck_hir::{ExprId, Lit};
 use ck_span::Span;
 
 use crate::check::Walker;
-use crate::{Primitive, Ty};
+use crate::{Ty, scalar};
 
 impl Walker<'_> {
     /// Per-literal-kind synthesis. The `String` / `EmptyString` split reads
@@ -21,8 +21,11 @@ impl Walker<'_> {
     pub(crate) fn synth_lit_at(&mut self, lit: Lit, span: Span) -> Ty {
         match lit {
             Lit::Int | Lit::Float => self.synth_numeric_literal(lit, span),
-            Lit::Bool => Ty::Primitive(Primitive::Bool),
-            Lit::Char => Ty::Primitive(Primitive::Char),
+            // The literal-form ties: `true`/`false` is a value of the declared
+            // `Bool` leaf, `'c'` of the declared `Char` leaf (resolution
+            // through the well-known registry, `crate::scalar`).
+            Lit::Bool => scalar::bool_ty(self.interner),
+            Lit::Char => scalar::char_ty(self.interner),
             Lit::Str => {
                 // The `Literal` node span can carry leading/trailing whitespace
                 // trivia (e.g. the RHS of an infix `s != ""` spans ` ""`), so

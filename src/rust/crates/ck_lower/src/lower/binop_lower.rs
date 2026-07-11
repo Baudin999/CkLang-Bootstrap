@@ -7,7 +7,7 @@
 //!
 //! 1. a **String-typed `+`** desugars whole (LC4, [`Lowering::lower_string_concat`]);
 //! 2. a **float-typed** op (A3) folds to the generic primitive
-//!    [`ExprKind::ScalarOp`] tagged with the float [`crate::layout::ScalarTy`]
+//!    [`ExprKind::ScalarOp`] tagged with the float [`ck_hir::LeafRepr`]
 //!    (`fadd`/`fsub`/`fmul`/`fdiv` / ordered `fcmp`) — the SAME node and
 //!    mechanism as the integer fold, one tag apart, and **not** a floor leaf
 //!    (`plan_values.md` §3a/A3/B0);
@@ -22,11 +22,10 @@
 //! arithmetic tier maps 1:1 onto a single Cranelift op, exactly like the
 //! integer tier, so the floor ISA row-set does not grow.
 
-use ck_hir::{self as hir, ExprId as HirExprId, Resolution};
-use ck_types::{Primitive, Ty};
+use ck_hir::{self as hir, ExprId as HirExprId, LeafRepr, Resolution};
+use ck_types::Ty;
 
 use crate::floor_ir::{ConstVal, ExprId, ExprKind, ScalarBinOp, Terminator};
-use crate::layout::ScalarTy;
 
 use super::{LowerError, Lowering};
 
@@ -150,12 +149,13 @@ impl Lowering<'_> {
         let id = self
             .builder
             .alloc(ExprKind::Const(ConstVal::Bool(value)), span);
-        self.builder.record_type(id, Ty::Primitive(Primitive::Bool));
+        let bool_ty = self.builder.bool_ty();
+        self.builder.record_type(id, bool_ty);
         id
     }
 
     /// Lower a binary operator to the generic primitive [`ExprKind::ScalarOp`]
-    /// (tagged with the operation's [`ScalarTy`]), or keep the transitional
+    /// (tagged with the operation's [`LeafRepr`]), or keep the transitional
     /// [`ExprKind::BinaryOp`].
     ///
     /// - **Float tier (A3):** when an operand is a float, `+ - * / == < …` fold
@@ -189,16 +189,15 @@ impl Lowering<'_> {
             let (a, b) = (self.lower_expr(lhs)?, self.lower_expr(rhs)?);
             return Ok(ExprKind::ScalarOp { op: sop, ty, a, b });
         }
-        // The **distinct sub-word scalar** comparison tier (`Char` B3, `Bool`
-        // B4): these primitives carry equality/ordering but NO arithmetic, so
-        // ONLY a comparison folds — to a `ScalarOp` tagged with the operand's own
-        // scalar tag (an unsigned `icmp` at its genuine sub-word repr, never an
-        // `Int` word). A char/bool `+`/`-`/… never folds; logical `&&`/`||`/`!`
-        // are the bitwise slice's (B6) concern. Same generic node as the
-        // int/float folds, one tag apart.
+        // The **same-leaf scalar** comparison tier: when BOTH operands check
+        // as one declared leaf (`Char`, `Bool`, `bit`, a narrow int — any
+        // non-float leaf), the comparison folds to a `ScalarOp` tagged with
+        // that leaf's repr — an `icmp` at the genuine machine width, signed
+        // per the repr, never a name. One generic law: `Char`/`Bool`/`bit`
+        // stopped being special the moment their facts became reprs.
         if let Some(sop) = scalar_binop(op)
             && sop.is_comparison()
-            && let Some(ty) = self.distinct_scalar_cmp_ty(lhs, rhs)
+            && let Some(ty) = self.same_leaf_cmp_ty(lhs, rhs)
         {
             let (a, b) = (self.lower_expr(lhs)?, self.lower_expr(rhs)?);
             return Ok(ExprKind::ScalarOp { op: sop, ty, a, b });
@@ -221,7 +220,7 @@ impl Lowering<'_> {
         Ok(match folded {
             Some(op) => ExprKind::ScalarOp {
                 op,
-                ty: ScalarTy::Int,
+                ty: LeafRepr::word_int(),
                 a,
                 b,
             },
@@ -229,12 +228,10 @@ impl Lowering<'_> {
         })
     }
 
-    /// Whether the checker recorded an `Int` type for `hid`.
+    /// Whether the checker recorded the default-int-word leaf (`Int`/`i64` —
+    /// the `{64, signed, int}` shape) for `hid`.
     fn is_int_typed(&self, hid: HirExprId) -> bool {
-        matches!(
-            self.types.types.get(&hid),
-            Some(Ty::Primitive(Primitive::Int | Primitive::I64))
-        )
+        self.leaf_ty_of(hid).is_some_and(LeafRepr::is_word_int)
     }
 
     /// Whether the checker recorded a `String` type for `hid` — the LC4
@@ -247,94 +244,80 @@ impl Lowering<'_> {
         )
     }
 
-    /// The scalar tag a **distinct sub-word scalar's** comparison folds to when
-    /// BOTH operands share it — `Char` (B3, §3c, over its 4-byte `I32` code
-    /// point), `Bool` (B4, §2, over its 1-byte `I8` truth word), or `Bit` (B5,
-    /// over its 1-byte `I8` word). These are distinct primitives with
-    /// equality/ordering but no arithmetic, so their comparison must fold to
-    /// their OWN tag (an unsigned `icmp` at the genuine sub-word repr), never as
-    /// an `Int` word, and a `bit`/`Bool` mismatch never folds (each compares only
-    /// against its own type). `None` when the operands are not both the same such
-    /// scalar (the caller falls to the int/transitional path). One place for the
-    /// whole distinct-scalar comparison family.
-    fn distinct_scalar_cmp_ty(&self, lhs: HirExprId, rhs: HirExprId) -> Option<ScalarTy> {
-        match (self.prim_ty(lhs), self.prim_ty(rhs)) {
-            (Some(Primitive::Char), Some(Primitive::Char)) => Some(ScalarTy::Char),
-            (Some(Primitive::Bool), Some(Primitive::Bool)) => Some(ScalarTy::Bool),
-            // B5: a `bit` compares only against a `bit` (never a `Bool`), folding
-            // to a `Bit`-tagged unsigned `icmp` over its genuine 1-byte word.
-            (Some(Primitive::Bit), Some(Primitive::Bit)) => Some(ScalarTy::Bit),
-            _ => None,
-        }
+    /// The repr a **same-leaf** comparison folds to: both operands check as
+    /// the SAME declared non-float leaf (`Char`, `Bool`, `bit`, a narrow int,
+    /// the word ints alike) — the fold is that leaf's repr, so codegen emits
+    /// the `icmp` at the genuine machine width with signedness from the repr.
+    /// Identity is the leaf's `TypeId` (a `bit` never compares against a
+    /// `Bool`, though they share a word). `None` when the operands are not
+    /// both the same leaf (the caller falls to the int/transitional path).
+    fn same_leaf_cmp_ty(&self, lhs: HirExprId, rhs: HirExprId) -> Option<LeafRepr> {
+        let (l_id, l_repr) = self.leaf_id_of(lhs)?;
+        let (r_id, _) = self.leaf_id_of(rhs)?;
+        (l_id == r_id && !l_repr.float).then_some(l_repr)
     }
 
-    /// The [`Primitive`] the checker recorded for `hid`, or `None` for a
-    /// non-primitive / untyped node.
-    fn prim_ty(&self, hid: HirExprId) -> Option<Primitive> {
+    /// The `(TypeId, LeafRepr)` of the declared leaf the checker recorded for
+    /// `hid`, or `None` for a non-leaf / untyped node.
+    fn leaf_id_of(&self, hid: HirExprId) -> Option<(ck_hir::TypeId, LeafRepr)> {
         match self.types.types.get(&hid) {
-            Some(Ty::Primitive(p)) => Some(*p),
+            Some(Ty::Nominal { id, args }) if args.is_empty() => {
+                self.builder.leaf_reprs().get(*id).map(|repr| (*id, repr))
+            }
             _ => None,
         }
     }
 
-    /// Whether the checker recorded a word-width integer-scalar type (`Int` /
-    /// `I64`) for `hid` — the operand shapes an `==` folds to a plain `Int`-
-    /// tagged op over. A `Bool` (B4) / `Char` (B3) is a distinct scalar with its
-    /// own tag; its comparison folds through its own tier above, not here.
-    fn is_scalar_typed(&self, hid: HirExprId) -> bool {
-        matches!(
-            self.types.types.get(&hid),
-            Some(Ty::Primitive(Primitive::Int | Primitive::I64))
-        )
+    /// The repr of the declared leaf the checker recorded for `hid`.
+    pub(super) fn leaf_ty_of(&self, hid: HirExprId) -> Option<LeafRepr> {
+        self.leaf_id_of(hid).map(|(_, repr)| repr)
     }
 
-    /// The **float scalar tag** the operation runs at when at least one operand
-    /// is float-typed (`f8`/`f16`/`f32`/`f64`), else `None` (a pure-integer /
-    /// untyped op). The A3 float-fold trigger — membership lives on the type
-    /// ([`Primitive::is_float`]), so a new float width is a one-file edit. Reads
-    /// whichever operand is float-typed (they agree post-check; a defensive
-    /// `F64` covers a checker-less sliver).
-    fn float_operand_ty(&self, lhs: HirExprId, rhs: HirExprId) -> Option<ScalarTy> {
+    /// Whether the checker recorded a word-width integer leaf (`Int` / `i64`)
+    /// for `hid` — the operand shapes an `==` folds to a plain word-int-tagged
+    /// op over when the same-leaf tier above did not already claim it.
+    fn is_scalar_typed(&self, hid: HirExprId) -> bool {
+        self.leaf_ty_of(hid).is_some_and(LeafRepr::is_word_int)
+    }
+
+    /// The **float repr** the operation runs at when at least one operand is
+    /// float-typed (`f8`/`f16`/`f32`/`f64`), else `None` (a pure-integer /
+    /// untyped op). The A3 float-fold trigger — membership is the leaf repr's
+    /// `float` flag, so a new float width is a `Floor.ck` declaration. Reads
+    /// whichever operand is float-typed (they agree post-check).
+    fn float_operand_ty(&self, lhs: HirExprId, rhs: HirExprId) -> Option<LeafRepr> {
         let ty = self.float_ty_of(lhs).or_else(|| self.float_ty_of(rhs))?;
         Some(ty)
     }
 
-    /// The float [`ScalarTy`] the checker recorded for `hid`, or `None` when the
+    /// The float leaf repr the checker recorded for `hid`, or `None` when the
     /// node is not float-typed.
-    fn float_ty_of(&self, hid: HirExprId) -> Option<ScalarTy> {
-        match self.types.types.get(&hid) {
-            Some(Ty::Primitive(p)) if p.is_float() => ScalarTy::from_primitive(*p),
-            _ => None,
-        }
+    fn float_ty_of(&self, hid: HirExprId) -> Option<LeafRepr> {
+        self.leaf_ty_of(hid).filter(|r| r.float)
     }
 
-    /// The float scalar tag a literal / value node was pinned to by the checker
-    /// (`F64` default; `F32` via a value turbofish) — the tag the `Float`
+    /// The float repr a literal / value node was pinned to by the checker
+    /// (`f64` default; `f32` via a value turbofish) — the repr the `Float`
     /// [`crate::floor_ir::ConstVal`] carries. A non-float / untyped node
-    /// defaults to `F64` (defensive: `lower_lit` only calls this on a `Float`
-    /// literal, which the checker always pins to a float primitive).
-    pub(super) fn lit_float_ty(&self, hid: HirExprId) -> ScalarTy {
-        self.float_ty_of(hid).unwrap_or(ScalarTy::F64)
+    /// defaults to the `f64` word (defensive: `lower_lit` only calls this on a
+    /// `Float` literal, which the checker always pins to a float leaf).
+    pub(super) fn lit_float_ty(&self, hid: HirExprId) -> LeafRepr {
+        self.float_ty_of(hid).unwrap_or(LeafRepr::word_float())
     }
 
-    /// The scalar [`ScalarTy`] an **int literal** node was pinned to by the
-    /// checker (`Int` default; a narrow width — `u8`/`i16`/… — via a value
-    /// turbofish, `21::<u8>`; or `bit`, B5, via `1::<bit>` / `let i: bit = 1`) —
-    /// the width the `Int` [`crate::floor_ir::ConstVal`] carries so codegen emits
-    /// `iconst` at the genuine machine width (B2), never an i64 flatten. The int
-    /// twin of [`Self::lit_float_ty`]. The guard is
-    /// [`Primitive::accepts_int_literal`] (the whole int family PLUS `bit`) —
-    /// exactly the primitives an int literal pins to — so a `bit` literal folds
-    /// to `ScalarTy::Bit`, not the `Int` default. A non-pinning / untyped node
-    /// (or a variant-tag literal the checker left as `Int`) defaults to
-    /// `ScalarTy::Int`.
-    pub(super) fn lit_int_ty(&self, hid: HirExprId) -> ScalarTy {
-        match self.types.types.get(&hid) {
-            Some(Ty::Primitive(p)) if p.accepts_int_literal() => {
-                ScalarTy::from_primitive(*p).unwrap_or(ScalarTy::Int)
-            }
-            _ => ScalarTy::Int,
-        }
+    /// The repr an **int literal** node was pinned to by the checker (the
+    /// default int word; a narrow width — `u8`/`i16`/… — via a value
+    /// turbofish, `21::<u8>`; or `bit`'s size-1 repr via `1::<bit>`) — the
+    /// width the `Int` [`crate::floor_ir::ConstVal`] carries so codegen emits
+    /// `iconst` at the genuine machine width (B2), never an i64 flatten. The
+    /// int twin of [`Self::lit_float_ty`]. The guard is "a non-float leaf" —
+    /// exactly the leaves an int literal pins to (the checker already gated
+    /// admission). A non-pinning / untyped node (or a variant-tag literal the
+    /// checker left as `Int`) defaults to the word-int repr.
+    pub(super) fn lit_int_ty(&self, hid: HirExprId) -> LeafRepr {
+        self.leaf_ty_of(hid)
+            .filter(|r| !r.float)
+            .unwrap_or(LeafRepr::word_int())
     }
 }
 

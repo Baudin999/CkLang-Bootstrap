@@ -11,19 +11,18 @@
 //! only f8/f16/f32↔f64 emit an op).
 //!
 //! The conversion is **type-directed** — the source tag is the local's checked
-//! type, the target the reference's checked type; membership lives on the type
-//! ([`ck_types::Primitive::is_float`] / [`ck_types::Primitive::is_integer`]),
-//! never a `match type_name`. B1 rides the **same** `ScalarConvert` node for the
+//! type, the target the reference's checked type; membership lives on the leaf
+//! repr (the settled `LeafReprs` snapshot), never a `match type_name`. B1
+//! rides the **same** `ScalarConvert` node for the
 //! integer tier: an int local pinned to a different int width (`a::<u8>`,
 //! `b::<Int>`) lowers to a `ScalarConvert` whose codegen is a single
 //! `sextend`/`uextend`/`ireduce` — zero new nodes. A cross float↔int pin has no
 //! producer and stays out of the node (kept unchanged by the checker).
 
-use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
+use ck_hir::{self as hir, ExprId as HirExprId, LeafRepr, LocalId};
 use ck_types::Ty;
 
 use crate::floor_ir::{ExprId, ExprKind};
-use crate::layout::ScalarTy;
 
 use super::Lowering;
 
@@ -40,13 +39,13 @@ impl Lowering<'_> {
         &self,
         hid: HirExprId,
         local: LocalId,
-    ) -> Option<(ScalarTy, ScalarTy)> {
-        let from = scalar_ty(self.types.locals.get(&local)?)?;
-        let to = scalar_ty(self.types.types.get(&hid)?)?;
+    ) -> Option<(LeafRepr, LeafRepr)> {
+        let from = self.leaf_repr_of_ty(self.types.locals.get(&local)?)?;
+        let to = self.leaf_repr_of_ty(self.types.types.get(&hid)?)?;
         // A conversion stays within a class — float→float (A4) or int→int (B1);
         // a cross float↔int pin has no producer, so it is not a `ScalarConvert`
         // (the checker keeps such a pin's local type unchanged upstream).
-        if from.is_float() != to.is_float() {
+        if from.float != to.float {
             return None;
         }
         // Repr footprint differs ⟺ a real machine op is needed
@@ -65,7 +64,7 @@ impl Lowering<'_> {
         &mut self,
         hid: HirExprId,
         res: hir::Resolution,
-        tags: (ScalarTy, ScalarTy),
+        tags: (LeafRepr, LeafRepr),
     ) -> ExprId {
         let (from, to) = tags;
         let span = self.hir.expr(hid).span;
@@ -88,13 +87,13 @@ impl Lowering<'_> {
     }
 }
 
-/// The [`ScalarTy`] a checked type names, or `None` for a non-scalar type — the
-/// one map from a scalar primitive (any `f*` float or integer width) to its
-/// tag. Membership lives on the type ([`ScalarTy::from_primitive`], which also
-/// declines `Bool`/`Char`), never a `match type_name`.
-fn scalar_ty(ty: &Ty) -> Option<ScalarTy> {
-    match ty {
-        Ty::Primitive(p) => ScalarTy::from_primitive(*p),
-        _ => None,
+impl Lowering<'_> {
+    /// The [`LeafRepr`] a checked type names, or `None` for a non-leaf type —
+    /// read off the settled snapshot by `TypeId`, never a `match type_name`.
+    fn leaf_repr_of_ty(&self, ty: &Ty) -> Option<LeafRepr> {
+        match ty {
+            Ty::Nominal { id, args } if args.is_empty() => self.builder.leaf_reprs().get(*id),
+            _ => None,
+        }
     }
 }

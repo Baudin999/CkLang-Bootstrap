@@ -36,12 +36,10 @@
 //! reuse per iteration.
 
 use ck_hir::{ExprId as HirExprId, ItemRef, Resolution};
-use ck_types::{Primitive, Ty};
 
 use ck_span::Span;
 
 use crate::floor_ir::{BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
-use crate::layout::ScalarTy;
 
 use super::{LowerError, Lowering};
 
@@ -144,13 +142,14 @@ impl Lowering<'_> {
         let ok = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Lt,
-                ty: ScalarTy::Int,
+                ty: ck_hir::LeafRepr::word_int(),
                 a: i_read,
                 b: n,
             },
             span,
         );
-        self.builder.record_type(ok, Ty::Primitive(Primitive::Bool));
+        let bool_ty = self.builder.bool_ty();
+        self.builder.record_type(ok, bool_ty);
         self.builder.terminate(
             guard,
             Terminator::Branch {
@@ -206,7 +205,7 @@ impl Lowering<'_> {
         let next = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Add,
-                ty: ScalarTy::Int,
+                ty: ck_hir::LeafRepr::word_int(),
                 a: i_again,
                 b: one,
             },
@@ -397,14 +396,14 @@ impl Lowering<'_> {
         let cond = self.builder.alloc(
             ExprKind::ScalarOp {
                 op,
-                ty: ScalarTy::Int,
+                ty: ck_hir::LeafRepr::word_int(),
                 a: i_read,
                 b: to_const,
             },
             span,
         );
-        self.builder
-            .record_type(cond, Ty::Primitive(Primitive::Bool));
+        let bool_ty = self.builder.bool_ty();
+        self.builder.record_type(cond, bool_ty);
         self.builder.terminate(
             head,
             Terminator::Branch {

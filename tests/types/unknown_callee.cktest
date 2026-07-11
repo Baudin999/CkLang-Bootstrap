@@ -9,7 +9,7 @@ fn f() -> Int {
 
 # expected: diagnostics
 
-error[E0704]: expected a function, found `Int`
+error[E0704]: expected a function, found `i64`
   note: bound here
  --> /src/UnknownCallee.ck:5:3
   |

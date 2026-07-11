@@ -25,10 +25,9 @@
 
 use ck_hir::{ExprId as HirExprId, LocalId};
 use ck_span::Span;
-use ck_types::{Primitive, Ty};
 
 use crate::floor_ir::{ConstVal, ExprId, ExprKind, LetBinding, ScalarBinOp, StmtKind, Terminator};
-use crate::layout::{ScalarTy, ValueRepr};
+use crate::layout::ValueRepr;
 
 use super::{LowerError, Lowering};
 
@@ -55,7 +54,7 @@ impl Lowering<'_> {
         let sum = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Add,
-                ty: ScalarTy::Int,
+                ty: ck_hir::LeafRepr::word_int(),
                 a,
                 b,
             },
@@ -158,14 +157,14 @@ impl Lowering<'_> {
         let cond = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Lt,
-                ty: ScalarTy::Int,
+                ty: ck_hir::LeafRepr::word_int(),
                 a,
                 b,
             },
             span,
         );
-        self.builder
-            .record_type(cond, Ty::Primitive(Primitive::Bool));
+        let bool_ty = self.builder.bool_ty();
+        self.builder.record_type(cond, bool_ty);
         self.builder.terminate(
             head,
             Terminator::Branch {
@@ -218,7 +217,7 @@ impl Lowering<'_> {
         let next = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Add,
-                ty: ScalarTy::Int,
+                ty: ck_hir::LeafRepr::word_int(),
                 a: i_read,
                 b: one,
             },

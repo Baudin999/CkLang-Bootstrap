@@ -12,7 +12,7 @@ E0732: 4, 11
 
 # expected: diagnostics
 
-error[E0732]: `while` condition has type `Int`, expected `Bool`
+error[E0732]: `while` condition has type `i64`, expected `Bool`
  --> /src/WhileCond.ck:4:11
   |
 2 |

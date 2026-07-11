@@ -1,0 +1,211 @@
+//! Scalar-leaf classification — the checker's view of the declared scalars.
+//!
+//! There is **no scalar tag in the type IR**: a scalar is an ordinary
+//! [`Ty::Nominal`] whose `TypeId` names a `Floor.ck` leaf `newtype`, and its
+//! machine facts are the interner-registered [`LeafRepr`] (`{ size, signed,
+//! float }`) — never a spelling, never a per-name arm (`slice_primitives.md`
+//! Step 4; `plan_values_02.md` §4a). Every predicate here is a function of the
+//! repr plus, where the language ties a literal *form* to a *named* leaf
+//! (`true` → `Bool`, `'c'` → `Char`), an identity test against the well-known
+//! id the interner resolves — the spellings themselves live in exactly one
+//! place, `ck_hir::leaf` (the registry's home).
+
+use ck_hir::{Interner, LeafRepr, TypeId};
+
+use crate::Ty;
+
+/// The machine repr of `ty`, if it is a declared scalar leaf (a
+/// [`Ty::Nominal`] whose id is leaf-registered). `None` for every other type.
+#[must_use]
+pub fn leaf_repr_of(ty: &Ty, interner: &Interner) -> Option<LeafRepr> {
+    leaf_of(ty, interner).map(|(_, repr)| repr)
+}
+
+/// The `(TypeId, LeafRepr)` of a scalar-leaf type, if `ty` is one.
+#[must_use]
+pub(crate) fn leaf_of(ty: &Ty, interner: &Interner) -> Option<(TypeId, LeafRepr)> {
+    let Ty::Nominal { id, args } = ty else {
+        return None;
+    };
+    if !args.is_empty() {
+        return None;
+    }
+    interner.leaf_repr(*id).map(|repr| (*id, repr))
+}
+
+/// Whether `ty` is the **default integer word** — the `{64, signed, int}`
+/// leaf (`i64`, what `Types.ck`'s `Int` aliases). The shape test behind every
+/// old `Int | I64` arm; a shape, never a name.
+#[must_use]
+pub fn is_word_int_ty(ty: &Ty, interner: &Interner) -> bool {
+    leaf_repr_of(ty, interner).is_some_and(LeafRepr::is_word_int)
+}
+
+/// Whether `ty` is a float-family scalar leaf (`f8`…`f64`).
+#[must_use]
+pub(crate) fn is_float_scalar(ty: &Ty, interner: &Interner) -> bool {
+    leaf_repr_of(ty, interner).is_some_and(|r| r.float)
+}
+
+/// Whether `ty` is the declared `Bool` leaf (identity against the well-known
+/// id — the `true`/`false` literal-form tie).
+#[must_use]
+pub(crate) fn is_bool_ty(ty: &Ty, interner: &Interner) -> bool {
+    matches!((leaf_of(ty, interner), interner.bool_leaf()),
+        (Some((id, _)), Some(bool_id)) if id == bool_id)
+}
+
+/// Whether `ty` is the declared `Char` leaf (the `'c'` literal-form tie).
+#[must_use]
+pub(crate) fn is_char_ty(ty: &Ty, interner: &Interner) -> bool {
+    matches!((leaf_of(ty, interner), interner.char_leaf()),
+        (Some((id, _)), Some(char_id)) if id == char_id)
+}
+
+/// Whether a bare **integer** literal may pin to `ty` — any non-float scalar
+/// leaf except the two literal-keyword leaves (`Bool` has `true`/`false`,
+/// `Char` has `'c'`; neither admits a digit). `bit` admits (`1::<bit>`), its
+/// `{0, 1}` domain gated separately by the size-1 range check (E0740).
+#[must_use]
+pub(crate) fn accepts_int_literal(ty: &Ty, interner: &Interner) -> bool {
+    let Some((_, repr)) = leaf_of(ty, interner) else {
+        return false;
+    };
+    !repr.float && !is_bool_ty(ty, interner) && !is_char_ty(ty, interner)
+}
+
+/// Whether `ty` is in the **integral value-conversion class** the value
+/// turbofish converts within (B1/B3): a non-float leaf wider than one bit
+/// (`bit` carries no arithmetic width conversion) that is not `Bool` (a truth
+/// value converts to nothing). `Char` is in the class — an explicit
+/// `Char↔u32`/`Int` pin is a same-class repr change.
+#[must_use]
+pub(crate) fn is_intlike(ty: &Ty, interner: &Interner) -> bool {
+    let Some((_, repr)) = leaf_of(ty, interner) else {
+        return false;
+    };
+    !repr.float && repr.size > 1 && !is_bool_ty(ty, interner)
+}
+
+/// The declared `Bool` leaf as a [`Ty`] — what a `true`/`false` literal, a
+/// condition, and a comparison result type as. [`Ty::Unknown`] (fail-soft,
+/// absorbing) until the floor unit is loaded.
+#[must_use]
+pub fn bool_ty(interner: &Interner) -> Ty {
+    nominal_or_unknown(interner.bool_leaf())
+}
+
+/// The declared `Char` leaf as a [`Ty`] (the `'c'` literal's type).
+#[must_use]
+pub fn char_ty(interner: &Interner) -> Ty {
+    nominal_or_unknown(interner.char_leaf())
+}
+
+/// The **default integer** leaf as a [`Ty`] — what a bare integer literal
+/// synthesizes to (`i64`; `Types.ck`'s `Int` aliases it, so an `Int`
+/// annotation lifts to the identical type).
+#[must_use]
+pub fn default_int_ty(interner: &Interner) -> Ty {
+    nominal_or_unknown(interner.default_int_leaf())
+}
+
+/// The **default float** leaf as a [`Ty`] — what a bare float literal
+/// synthesizes to (`f64`).
+#[must_use]
+pub fn default_float_ty(interner: &Interner) -> Ty {
+    nominal_or_unknown(interner.default_float_leaf())
+}
+
+fn nominal_or_unknown(id: Option<TypeId>) -> Ty {
+    id.map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use ck_hir::{Interner, LeafRepr, TypeData};
+    use ck_span::{BytePos, FileId, Span};
+
+    /// Register the sixteen sanctioned scalar leaves into a test interner —
+    /// the fixture twin of loading `Floor.ck` (`tests/corpus/stdlib`), used by
+    /// every checker unit test that types a literal or a condition. The
+    /// spellings mirror the live floor's declarations one-for-one.
+    pub(crate) fn register_test_leaves(interner: &mut Interner) {
+        let leaves: &[(&str, u64, bool, bool)] = &[
+            ("i8", 8, true, false),
+            ("i16", 16, true, false),
+            ("i32", 32, true, false),
+            ("i64", 64, true, false),
+            ("u8", 8, false, false),
+            ("u16", 16, false, false),
+            ("u32", 32, false, false),
+            ("u64", 64, false, false),
+            ("f8", 8, false, true),
+            ("f16", 16, false, true),
+            ("f32", 32, false, true),
+            ("f64", 64, false, true),
+            ("Bool", 8, false, false),
+            ("bit", 1, false, false),
+            ("byte", 8, false, false),
+            ("Char", 32, false, false),
+        ];
+        let span = Span::new(FileId(u32::MAX), BytePos(0), BytePos(0));
+        for &(name, size, signed, float) in leaves {
+            let sym = interner.intern(name);
+            let id = interner.alloc_type(TypeData { name: sym, span });
+            interner.register_leaf(
+                id,
+                sym,
+                LeafRepr {
+                    size,
+                    signed,
+                    float,
+                },
+            );
+        }
+        // The scalar aliases `Types.ck` declares, registered by the same
+        // transparency law resolve applies (`type Int = i64`, …).
+        for (alias, target) in [("Int", "i64"), ("Float", "f64"), ("Size", "u16")] {
+            let target_sym = interner.intern(target);
+            let leaf = interner
+                .well_known_scalar(target_sym)
+                .expect("target leaf registered above");
+            let alias_sym = interner.intern(alias);
+            interner.register_well_known_alias(alias_sym, leaf);
+        }
+    }
+
+    #[test]
+    fn classes_follow_the_repr_and_the_two_keyword_ties() {
+        let mut i = Interner::new();
+        register_test_leaves(&mut i);
+        let ty = |name: &str, i: &mut Interner| {
+            let sym = i.intern(name);
+            Ty::nominal(i.well_known_scalar(sym).unwrap(), Vec::new())
+        };
+        // The default int is the i64 leaf and Int aliases it transparently.
+        let int = default_int_ty(&i);
+        assert_eq!(int, ty("i64", &mut i));
+        assert_eq!(int, ty("Int", &mut i));
+        assert!(is_word_int_ty(&int, &i));
+        assert!(!is_word_int_ty(&ty("u64", &mut i), &i));
+        // Int-literal admission: the int widths + bit + byte; never Bool/Char.
+        for name in ["i8", "u8", "u64", "bit", "byte", "Int", "Size"] {
+            let t = ty(name, &mut i);
+            assert!(accepts_int_literal(&t, &i), "{name} admits an int lit");
+        }
+        for name in ["Bool", "Char", "f32", "Float"] {
+            let t = ty(name, &mut i);
+            assert!(!accepts_int_literal(&t, &i), "{name} rejects");
+        }
+        // The turbofish integral class: int widths + Char; never Bool / bit.
+        assert!(is_intlike(&ty("Char", &mut i), &i));
+        assert!(is_intlike(&ty("u8", &mut i), &i));
+        assert!(!is_intlike(&ty("Bool", &mut i), &i));
+        assert!(!is_intlike(&ty("bit", &mut i), &i));
+        // Float family by repr.
+        assert!(is_float_scalar(&ty("f8", &mut i), &i));
+        assert!(is_float_scalar(&default_float_ty(&i), &i));
+        assert!(!is_float_scalar(&int, &i));
+    }
+}

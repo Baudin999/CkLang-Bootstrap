@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use ck_hir::LocalId;
+use ck_hir::{LeafReprs, LocalId};
 use ck_span::Span;
 use ck_types::Ty;
 
@@ -20,6 +20,10 @@ pub struct BodyBuilder {
     blocks: Vec<DraftBlock>,
     types: HashMap<ExprId, Ty>,
     alloc_factors: HashMap<ExprId, u64>,
+    /// The settled scalar-leaf snapshot the finished [`Body`] carries (see
+    /// [`BodyBuilder::set_leaf_reprs`]). Empty until set — an empty snapshot
+    /// classifies no leaf, the honest degradation of an unsettled build.
+    leafs: LeafReprs,
 }
 
 /// A block under construction: its terminator is absent until
@@ -42,6 +46,7 @@ impl BodyBuilder {
             blocks: Vec::new(),
             types: HashMap::new(),
             alloc_factors: HashMap::new(),
+            leafs: LeafReprs::default(),
         };
         let _ = b.create_block(entry_span);
         b
@@ -89,6 +94,41 @@ impl BodyBuilder {
     /// type side-table.
     pub fn record_type(&mut self, id: ExprId, ty: Ty) {
         self.types.insert(id, ty);
+    }
+
+    /// Install the settled scalar-leaf snapshot (`slice_primitives` Step 3 —
+    /// the driver settles it off the interner; the pass copies it from the
+    /// checker's `TypeckResults`). The finished [`Body`] carries it, so every
+    /// downstream scalar→Cranelift decision reads the repr by `TypeId`.
+    pub fn set_leaf_reprs(&mut self, leafs: LeafReprs) {
+        self.leafs = leafs;
+    }
+
+    /// The settled scalar-leaf snapshot (empty until
+    /// [`Self::set_leaf_reprs`]).
+    #[must_use]
+    pub const fn leaf_reprs(&self) -> &LeafReprs {
+        &self.leafs
+    }
+
+    /// The declared `Bool` leaf as a [`Ty`] — what the pass records on a
+    /// synthesized condition / comparison result. [`Ty::Unknown`] (fail-soft)
+    /// when the snapshot is unsettled.
+    #[must_use]
+    pub fn bool_ty(&self) -> Ty {
+        self.leafs
+            .bool_leaf()
+            .map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
+    }
+
+    /// The declared default-int (`i64`) leaf as a [`Ty`] — what the pass
+    /// records on a synthesized tag / offset word. [`Ty::Unknown`] (fail-soft)
+    /// when the snapshot is unsettled.
+    #[must_use]
+    pub fn int_ty(&self) -> Ty {
+        self.leafs
+            .default_int_leaf()
+            .map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
     }
 
     /// The type recorded for `id` so far, if any — the LC1 enrichment the
@@ -181,6 +221,7 @@ impl BodyBuilder {
             blocks,
             types: self.types,
             alloc_factors: self.alloc_factors,
+            leafs: self.leafs,
         }
     }
 
@@ -198,6 +239,14 @@ impl BodyBuilder {
 /// The MA1.2 loop-sizing read side, beside its builder write side so
 /// `floor_ir.rs` stays under the R3 cap.
 impl super::Body {
+    /// The settled scalar-leaf snapshot the body was lowered under — codegen
+    /// reads every scalar→Cranelift decision off it, keyed by `TypeId`
+    /// (`slice_primitives` Step 3).
+    #[must_use]
+    pub const fn leaf_reprs(&self) -> &ck_hir::LeafReprs {
+        &self.leafs
+    }
+
     /// The loop **allocation factor** recorded for `id` — how many times the
     /// arena-allocation site runs in the worst case (MA1.2, plan.md §4's
     /// loop-sizing rule): the pass records the product of the enclosing

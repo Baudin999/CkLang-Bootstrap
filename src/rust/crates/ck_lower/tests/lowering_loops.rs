@@ -12,7 +12,7 @@
 
 use ck_hir::{BinOp, Body, BodyBuilder, ExprKind, FnId, ItemRef, Lit, Stmt, StmtKind};
 use ck_span::{BytePos, FileId, Span};
-use ck_types::{Primitive, Ty, TypeckResults};
+use ck_types::{Ty, TypeckResults};
 
 use ck_lower::floor_ir::{self, ConstVal, ScalarBinOp, Terminator};
 use ck_lower::{
@@ -24,12 +24,27 @@ fn span(start: u32, end: u32) -> Span {
     Span::new(FileId(0), BytePos(start), BytePos(end))
 }
 
+/// A fabricated leaf world for the fixtures: `Int` (the {64, signed, int}
+/// word) and `Bool` (the 8-bit unsigned truth word) as registered leaf ids,
+/// installed on every `TypeckResults` the tests hand the pass — the fixture
+/// twin of the driver-settled snapshot.
+const INT_LEAF: ck_hir::TypeId = ck_hir::TypeId(9001);
+const BOOL_LEAF: ck_hir::TypeId = ck_hir::TypeId(9002);
+
+fn test_leafs() -> ck_hir::LeafReprs {
+    let mut l = ck_hir::LeafReprs::default();
+    l.insert(INT_LEAF, ck_hir::LeafRepr::word_int());
+    l.insert(BOOL_LEAF, ck_hir::LeafRepr::unsigned_word(8));
+    l.set_well_known(Some(BOOL_LEAF), Some(INT_LEAF));
+    l
+}
+
 fn int() -> Ty {
-    Ty::Primitive(Primitive::Int)
+    Ty::nominal(INT_LEAF, vec![])
 }
 
 fn bool_ty() -> Ty {
-    Ty::Primitive(Primitive::Bool)
+    Ty::nominal(BOOL_LEAF, vec![])
 }
 
 /// The `Bounds::exceeded` stand-in the armed table targets.
@@ -76,7 +91,10 @@ fn while_body() -> (Body, TypeckResults, &'static str) {
         span(17, 42),
     );
     let hir = b.finish(block);
-    let mut types = TypeckResults::default();
+    let mut types = TypeckResults {
+        leaf_reprs: test_leafs(),
+        ..TypeckResults::default()
+    };
     types.types.insert(lhs, int());
     types.types.insert(rhs, int());
     types.types.insert(cmp, bool_ty());
@@ -224,7 +242,10 @@ fn for_range_body() -> (Body, TypeckResults, &'static str) {
         span(18, 42),
     );
     let hir = b.finish(block);
-    let mut types = TypeckResults::default();
+    let mut types = TypeckResults {
+        leaf_reprs: test_leafs(),
+        ..TypeckResults::default()
+    };
     types.types.insert(start, int());
     types.types.insert(end, int());
     types.types.insert(inner, Ty::Unit);
@@ -345,7 +366,10 @@ fn for_over_a_dynamic_iterable_is_an_honest_error() {
         span(24, 46),
     );
     let hir = b.finish(block);
-    let types = TypeckResults::default();
+    let types = TypeckResults {
+        leaf_reprs: test_leafs(),
+        ..TypeckResults::default()
+    };
     let err = lower_body_full(
         &hir,
         &types,

@@ -41,12 +41,12 @@
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
 use ck_span::Span;
-use ck_types::{Primitive, Ty};
+use ck_types::Ty;
 
 use crate::floor_ir::{
     ConstVal, ExprId, ExprKind, LetBinding, ScalarBinOp, Stmt, StmtKind, Terminator,
 };
-use crate::layout::{ScalarTy, ValueRepr};
+use crate::layout::ValueRepr;
 
 use super::{LowerError, Lowering, read_int};
 
@@ -370,8 +370,8 @@ impl Lowering<'_> {
             ArmTest::Const(value) => {
                 let konst = self.builder.alloc(ExprKind::Const(value.clone()), span);
                 if let ConstVal::Bool(_) = value {
-                    self.builder
-                        .record_type(konst, Ty::Primitive(Primitive::Bool));
+                    let bool_ty = self.builder.bool_ty();
+                    self.builder.record_type(konst, bool_ty);
                 }
                 (scrut_ref, konst)
             }
@@ -384,8 +384,8 @@ impl Lowering<'_> {
                     },
                     span,
                 );
-                self.builder
-                    .record_type(tag_load, Ty::Primitive(Primitive::Int));
+                let int_ty = self.builder.int_ty();
+                self.builder.record_type(tag_load, int_ty);
                 let konst = self
                     .builder
                     .alloc(ExprKind::Const(ConstVal::int_word(*tag)), span);
@@ -398,14 +398,14 @@ impl Lowering<'_> {
         let cmp = self.builder.alloc(
             ExprKind::ScalarOp {
                 op: ScalarBinOp::Eq,
-                ty: ScalarTy::Int,
+                ty: ck_hir::LeafRepr::word_int(),
                 a: scrutinee,
                 b: konst,
             },
             span,
         );
-        self.builder
-            .record_type(cmp, Ty::Primitive(Primitive::Bool));
+        let bool_ty = self.builder.bool_ty();
+        self.builder.record_type(cmp, bool_ty);
         cmp
     }
 

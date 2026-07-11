@@ -71,8 +71,9 @@ fn dispatch_routes_each_message_word_to_its_declared_handler_freestanding() {
     assert_eq!(probe.table[0].tag, 0, "tags are declaration-dense from 0");
     assert_eq!(probe.table[1].tag, 1, "tags are declaration-dense from 0");
     assert_eq!(
-        probe.table[0].message, "Int",
-        "tag 0 is the declared `receive<Int>`"
+        probe.table[0].message, "i64",
+        "tag 0 is the declared `receive<Int>` — `Int` is the transparent \
+         `i64` alias (slice_primitives), so the table renders the leaf"
     );
     assert!(
         probe.table[1].message.contains("Cmd"),

@@ -12,7 +12,7 @@
 //!   re-reading.
 //! - [`ExprKind::ScalarOp`] / [`ExprKind::UnaryOp`] — arithmetic and
 //!   comparisons over one-word scalars (int or float, driven by the node's
-//!   [`ScalarTy`] tag), a 1:1 map to Cranelift ops.
+//!   [`LeafRepr`] tag), a 1:1 map to Cranelift ops.
 //! - [`ExprKind::Call`] — a direct call (the callee is a resolved [`Resolution`]
 //!   reference; provider dispatch stays a driver-settled map).
 //! - The CFG — [`Terminator::Branch`] / [`Terminator::Jump`] + block params —
@@ -84,7 +84,9 @@ use ck_types::Ty;
 pub use ck_hir::{BinOp, Resolution, UnOp};
 use ck_hir::{FnId, LocalId, Symbol};
 
-use crate::layout::{ScalarTy, ValueRepr};
+use ck_hir::LeafRepr;
+
+use crate::layout::ValueRepr;
 
 mod builder;
 pub use builder::BodyBuilder;
@@ -142,18 +144,19 @@ pub enum ExprKind {
         args: Vec<ExprId>,
     },
     /// `a op b` over one-word scalars — arithmetic or comparison, emitted as a
-    /// single Cranelift op. The [`ScalarTy`] `ty` tag drives codegen's ONE
-    /// mechanical dispatch: a float tag → `fadd`/`fsub`/`fmul`/`fdiv`/`fcmp`, an
-    /// integer tag → `iadd`/`isub`/`imul`/`icmp` (signed vs unsigned compare
-    /// from the tag). The **primitive-op tier** (A3) — **not** a floor leaf, so
-    /// the ISA row-set is unchanged (`plan_values.md` §3a/A3/B0). One node for
-    /// every scalar class; a new width is a new tag, never a new node.
+    /// single Cranelift op. The [`LeafRepr`] `ty` tag drives codegen's ONE
+    /// mechanical dispatch: a float repr → `fadd`/`fsub`/`fmul`/`fdiv`/`fcmp`,
+    /// an integer repr → `iadd`/`isub`/`imul`/`icmp` (signed vs unsigned
+    /// compare from the repr's `signed`). The **primitive-op tier** (A3) —
+    /// **not** a floor leaf, so the ISA row-set is unchanged (`plan_values.md`
+    /// §3a/A3/B0). One node for every scalar class; a new width is a new
+    /// declared leaf, never a new node.
     ScalarOp {
         /// The operator (see [`ScalarBinOp`]).
         op: ScalarBinOp,
-        /// The scalar type the op runs at — selects int vs float and, for an
+        /// The scalar repr the op runs at — selects int vs float and, for an
         /// integer compare, signedness.
-        ty: ScalarTy,
+        ty: LeafRepr,
         /// Left operand.
         a: ExprId,
         /// Right operand.
@@ -169,10 +172,10 @@ pub enum ExprKind {
     /// Only float→float conversions have a producer today; the B1 integer tier
     /// rides this same node (`sextend`/`uextend`/`ireduce`) for free.
     ScalarConvert {
-        /// The source (operand) scalar tag.
-        from: ScalarTy,
-        /// The target scalar tag the value is converted to.
-        to: ScalarTy,
+        /// The source (operand) scalar repr.
+        from: LeafRepr,
+        /// The target scalar repr the value is converted to.
+        to: LeafRepr,
         /// The value being converted (one scalar word).
         value: ExprId,
     },
@@ -466,6 +469,8 @@ pub struct Body {
     blocks: Vec<BlockData>,
     types: HashMap<ExprId, Ty>,
     alloc_factors: HashMap<ExprId, u64>,
+    /// The settled scalar-leaf snapshot (`slice_primitives` Step 3).
+    leafs: ck_hir::LeafReprs,
 }
 
 impl Body {

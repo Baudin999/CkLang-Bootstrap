@@ -59,13 +59,13 @@ pub(super) fn repr_types(repr: ValueRepr, pointer: Type) -> Vec<Type> {
         // A sub-word scalar word (A3/A4b float + B2b narrow int) — the native
         // Cranelift type of the tag's machine repr (f8/f16 lower to f32, no
         // soft-float; a narrow int its genuine `I8`/`I16`/`I32`; [`clif_type`]).
-        ValueRepr::Scalar(ty) => vec![clif_type(ty.clif())],
+        ValueRepr::Scalar(ty) => vec![clif_type(ClifRepr::of_leaf(ty))],
     }
 }
 
 /// The one Cranelift value type a [`ClifRepr`] names — the mechanical final leg
 /// of the CkLang-scalar → machine mapping (whose decisions all live on
-/// [`ck_lower::layout::ScalarTy`], never re-derived here). Codegen adds nothing:
+/// the leaf repr via [`ClifRepr::of_leaf`], never re-derived here). Codegen adds nothing:
 /// each abstract repr is exactly one `types::*`.
 pub(super) fn clif_type(repr: ClifRepr) -> Type {
     match repr {
@@ -143,7 +143,7 @@ pub(super) fn emit_scalar_value(
         // A resolved reference: a bare-variant tag (P2.3) or a one-word local.
         ExprKind::Ref(res) => emit_scalar_ref(fb, inputs, locals, *res, node.span),
         // The generic primitive scalar tier (LC2/A3): ONE node, ONE mechanical
-        // translator — the `ScalarTy` tag drives int vs float ([`apply_scalar_op`]).
+        // translator — the `LeafRepr` tag drives int vs float ([`apply_scalar_op`]).
         ExprKind::ScalarOp { op, ty, a, b } => {
             let l = emit_scalar_value(fb, module, inputs, locals, *a)?;
             let r = emit_scalar_value(fb, module, inputs, locals, *b)?;

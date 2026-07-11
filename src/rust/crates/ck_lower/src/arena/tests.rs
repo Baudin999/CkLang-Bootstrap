@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use ck_hir::{Symbol, TypeId};
 use ck_span::{BytePos, FileId, Span};
-use ck_types::{ConstValue, Primitive, Ty, TypeLayout, UnboundedReason};
+use ck_types::{ConstValue, Ty, TypeLayout, UnboundedReason};
 
 use super::frame_alloc_footprint;
 use crate::floor_ir::{
@@ -56,6 +56,9 @@ impl TypeLayout for FakeLayout {
     fn is_record(&self, id: TypeId) -> bool {
         self.records.contains_key(&id.0)
     }
+    fn leaf_width(&self, id: TypeId) -> Option<u64> {
+        (id.0 == INT_LEAF).then_some(8)
+    }
     fn type_name(&self, id: TypeId) -> String {
         self.names
             .get(&id.0)
@@ -69,8 +72,11 @@ impl TypeLayout for FakeLayout {
 fn span() -> Span {
     Span::new(FileId(0), BytePos(0), BytePos(0))
 }
+/// A fabricated int-leaf nominal (arena sizing reads the layout's leaf hook,
+/// so the fake layout registers the width below).
+const INT_LEAF: u32 = 9001;
 fn int() -> Ty {
-    Ty::Primitive(Primitive::Int)
+    nom(INT_LEAF, vec![])
 }
 fn nom(id: u32, args: Vec<Ty>) -> Ty {
     Ty::Nominal {

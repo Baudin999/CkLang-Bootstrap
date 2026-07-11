@@ -624,10 +624,7 @@ fn emit_main(
     // FS8: the single-file entry emits freestanding like every other path. A
     // single file sees no closure, so the maps are empty; whether `main`
     // returns an `Int` (the exit code) is read off its lifted signature.
-    let returns_int = matches!(
-        signature.ret,
-        ck_types::Ty::Primitive(ck_types::Primitive::Int | ck_types::Primitive::I64)
-    );
+    let returns_int = ck_types::is_word_int_ty(&signature.ret, interner);
     emit_single_file_entry(&floor, src, returns_int)
 }
 

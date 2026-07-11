@@ -25,7 +25,7 @@
 use ck_hir::{ExprId, ExprKind, Pattern, PatternKind};
 
 use crate::check::Walker;
-use crate::{Primitive, Ty, assignable};
+use crate::{Ty, assignable, scalar};
 
 /// Synthesize a `while<N> condition { body }`: the condition must be `Bool`
 /// (E0732), the body is walked for totality, and the loop is `Unit`. The
@@ -33,7 +33,8 @@ use crate::{Primitive, Ty, assignable};
 /// mandatory (E0123) and the lowering pass consumes it (MA1.2).
 pub(crate) fn synth_while(cx: &mut Walker<'_>, condition: ExprId, body: ExprId) -> Ty {
     let cond_ty = cx.synth(condition);
-    if !assignable(&cond_ty, &Ty::Primitive(Primitive::Bool)) {
+    let bool_ty = scalar::bool_ty(cx.interner);
+    if !assignable(&cond_ty, &bool_ty) {
         let span = cx.body.expr(condition).span;
         cx.diagnostics
             .push(crate::diag::e0732(&cond_ty, span, cx.interner));
@@ -102,7 +103,7 @@ pub(crate) fn synth_range_value(
 /// * anything else — **E0733**, the not-iterable hard error.
 fn iterable_element_type(cx: &mut Walker<'_>, iterable: ExprId) -> Ty {
     if let &ExprKind::Range { start, end, .. } = &cx.body.expr(iterable).kind {
-        let int = Ty::Primitive(Primitive::Int);
+        let int = scalar::default_int_ty(cx.interner);
         for endpoint in [start, end] {
             let endpoint_ty = cx.synth(endpoint);
             if !assignable(&endpoint_ty, &int) {

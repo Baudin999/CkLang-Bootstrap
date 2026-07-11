@@ -11,8 +11,9 @@
 //! - the [`Ty`] representation + its constructors / union normalization — `ty`;
 //! - the [`assignable`] relation (CkLang's whole "subtyping," four cases) —
 //!   `assignable`;
-//! - the scalar [`Primitive`] family + its behavior (name / width / spelling /
-//!   float-family membership all live **on the type**) — `primitive`;
+//! - the scalar-leaf classification (every scalar is a **declared** `Floor.ck`
+//!   leaf `Ty::Nominal`; its machine facts are its interner-registered
+//!   [`ck_hir::LeafRepr`], never a name) — `scalar`;
 //! - the supporting leaves [`ConstValue`] / [`ExistentialKind`] /
 //!   [`ActorTarget`] / [`TypeVarId`] — one file each.
 //!
@@ -31,8 +32,10 @@ mod const_value;
 pub use const_value::ConstValue;
 mod existential_kind;
 pub use existential_kind::ExistentialKind;
-mod primitive;
-pub use primitive::Primitive;
+mod scalar;
+pub use scalar::{
+    bool_ty, char_ty, default_float_ty, default_int_ty, is_word_int_ty, leaf_repr_of,
+};
 mod ty;
 pub use ty::Ty;
 mod type_var_id;

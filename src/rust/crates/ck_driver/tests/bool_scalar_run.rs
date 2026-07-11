@@ -1,7 +1,7 @@
 //! The **B4 Bool-scalar** gate (`plan_values.md` §2/§10 Phase B): `Bool` is a
 //! first-class scalar VALUE TYPE — a `true`/`false` LITERAL lowers (it used to
 //! hit `ExprKind::Unsupported`) and a Bool crosses a `fn` boundary byte-exact,
-//! riding the ONE generic scalar tier (a new `ScalarTy::Bool` tag over the 1-byte
+//! riding the ONE generic scalar tier (the `Bool` leaf's 8-bit unsigned repr over the 1-byte
 //! `I8` truth word, no per-type arm, no new floor leaf; the ISA row-set stays
 //! 23). `Bool` offers `==`/`!=` (an unsigned `icmp` over the truth word) and NO
 //! arithmetic; logical `&&`/`||`/`!` are the bitwise slice's (B6) short-circuit

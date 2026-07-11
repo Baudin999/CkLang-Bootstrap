@@ -61,7 +61,7 @@ use ck_types::{Ty, TypeckResults};
 use crate::floor_ir::{
     self, BlockId, ConstVal, ExprId, ExprKind, ListMethod, ScalarBinOp, Stmt, StmtKind,
 };
-use crate::layout::{RecordLayout, ScalarTy};
+use crate::layout::RecordLayout;
 
 /// The interned names of the mock-state list-mutation methods (slice E4), so
 /// the pass can classify a [`hir::ExprKind::MethodCall`] into a [`ListMethod`]
@@ -294,10 +294,10 @@ impl Lowering<'_> {
     /// Fold a literal into its primitive [`ExprKind::Const`] (LC2): an `Int`
     /// parses from source, a `String` decodes its escapes, a `Float` parses to
     /// its IEEE word pinned to the checked width (A3), a `Char` decodes to its
-    /// code point carried as a `ScalarTy::Char`-tagged `Int` word (B3, §3c), a
-    /// `Bool` decodes to its `0`/`1` truth word carried as a `ScalarTy::Bool`-
-    /// tagged `Int` word (B4, §2) — the value is on the node, never re-read
-    /// downstream. Every scalar literal now lowers.
+    /// code point carried at its leaf's 32-bit unsigned repr (B3, §3c), a
+    /// `Bool` decodes to its `0`/`1` truth word at its leaf's 8-bit unsigned
+    /// repr (B4, §2) — the value is on the node, never re-read downstream.
+    /// Every scalar literal now lowers.
     fn lower_lit(&self, hid: HirExprId, lit: hir::Lit, span: Span) -> Result<ExprKind, LowerError> {
         match lit {
             hir::Lit::Int => Ok(ExprKind::Const(ConstVal::Int {
@@ -311,18 +311,23 @@ impl Lowering<'_> {
                 bits: read_float(self.src, span)?,
                 ty: self.lit_float_ty(hid),
             })),
-            // A `Char` is one code-point word tagged `ScalarTy::Char` — the same
-            // generic scalar-word path as an `Int`, no char-special node (B3).
+            // A `Char` is one code-point word at its checked leaf's repr (a
+            // 32-bit unsigned word) — the same generic scalar-word path as an
+            // `Int`, no char-special node (B3).
             hir::Lit::Char => Ok(ExprKind::Const(ConstVal::Int {
                 bits: read_char(self.src, span)?,
-                ty: ScalarTy::Char,
+                ty: self
+                    .leaf_ty_of(hid)
+                    .unwrap_or(ck_hir::LeafRepr::unsigned_word(32)),
             })),
-            // A `Bool` is one truth word (`0`/`1`) tagged `ScalarTy::Bool` — the
-            // same generic scalar-word path as an `Int`/`Char`, no bool-special
-            // node (B4).
+            // A `Bool` is one truth word (`0`/`1`) at its checked leaf's repr
+            // (an 8-bit unsigned word) — the same generic scalar-word path as
+            // an `Int`/`Char`, no bool-special node (B4).
             hir::Lit::Bool => Ok(ExprKind::Const(ConstVal::Int {
                 bits: read_bool(self.src, span)?,
-                ty: ScalarTy::Bool,
+                ty: self
+                    .leaf_ty_of(hid)
+                    .unwrap_or(ck_hir::LeafRepr::unsigned_word(8)),
             })),
         }
     }
@@ -425,7 +430,8 @@ impl Lowering<'_> {
             let b = self.const_bool(false, span);
             return Ok(ExprKind::ScalarOp {
                 op: ScalarBinOp::Eq,
-                ty: ScalarTy::Bool,
+                // The truth word's shape: an 8-bit unsigned compare.
+                ty: ck_hir::LeafRepr::unsigned_word(8),
                 a,
                 b,
             });

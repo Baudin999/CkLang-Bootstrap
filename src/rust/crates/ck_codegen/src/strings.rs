@@ -13,8 +13,9 @@ use cranelift_object::ObjectModule;
 
 use ck_span::Span;
 
+use ck_hir::LeafRepr;
 use ck_lower::floor_ir::ConstVal;
-use ck_lower::layout::{ClifRepr, ScalarTy};
+use ck_lower::layout::ClifRepr;
 
 use super::CodegenError;
 
@@ -58,15 +59,17 @@ pub(super) fn emit_scalar_const(
 }
 
 /// Materialize one **integer** constant's single Cranelift word at its
-/// manifest width (B2): the tag's machine repr ([`ScalarTy::clif`]) selects the
+/// manifest width (B2): the repr's machine width ([`ClifRepr::of_leaf`], the
+/// generic `(float, size)` law) selects the
 /// `iconst` type, so a bare `Int` is one `i64` but `21::<u8>` is a genuine `I8`,
 /// `100::<u16>` an `I16`, `i32` an `I32` — the value flows as its real Cranelift
 /// width, never an i64 flatten. Dispatched mechanically on the tag's repr
 /// (`clif_type`), the primitive-op tier, no floor leaf. The int twin of
 /// [`emit_float_const`]. `bits` is the value as an `i64`; `iconst` masks it to
 /// the target width (the low byte for `I8`, etc.).
-pub(super) fn emit_int_const(fb: &mut FunctionBuilder, bits: i64, ty: ScalarTy) -> Value {
-    fb.ins().iconst(super::value::clif_type(ty.clif()), bits)
+pub(super) fn emit_int_const(fb: &mut FunctionBuilder, bits: i64, ty: LeafRepr) -> Value {
+    fb.ins()
+        .iconst(super::value::clif_type(ClifRepr::of_leaf(ty)), bits)
 }
 
 /// Materialize one float constant's single Cranelift word: an `f64`-tagged
@@ -74,11 +77,11 @@ pub(super) fn emit_int_const(fb: &mut FunctionBuilder, bits: i64, ty: ScalarTy) 
 /// `f32const` over the value at f32 precision — the narrow tags share the
 /// lowered `f32` repr (A4b, `plan_values.md` §3a), so a literal of any of the
 /// three is the same native SSE constant with no soft-float libcall. Dispatched
-/// mechanically on the tag's machine repr ([`ScalarTy::clif`]). The primitive-op
+/// mechanically on the repr's machine width ([`ClifRepr::of_leaf`]). The primitive-op
 /// tier, no floor leaf. `bits` is the literal's value as its `f64` bit pattern
 /// (`ck_lower`'s one float reader), narrowed to `f32` for the collapsed repr.
-pub(super) fn emit_float_const(fb: &mut FunctionBuilder, bits: u64, ty: ScalarTy) -> Value {
-    match ty.clif() {
+pub(super) fn emit_float_const(fb: &mut FunctionBuilder, bits: u64, ty: LeafRepr) -> Value {
+    match ClifRepr::of_leaf(ty) {
         ClifRepr::F64 => fb.ins().f64const(f64::from_bits(bits)),
         #[allow(clippy::cast_possible_truncation)]
         _ => fb.ins().f32const(f64::from_bits(bits) as f32),

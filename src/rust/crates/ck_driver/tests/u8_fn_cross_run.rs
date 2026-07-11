@@ -3,7 +3,7 @@
 //! width — as a param AND as a return — byte-exact. A `u8`/`i8` is one genuine
 //! `I8` word, a `u16` one `I16`; there is NO i64 flatten (the rejected cheat). The
 //! crossing rides a width-carrying integer const (`21::<u8>` → an `I8` `iconst`)
-//! plus the ONE generic scalar ABI (`ScalarTy::clif` selects the Cranelift type
+//! plus the ONE generic scalar ABI (`ClifRepr::of_leaf` selects the Cranelift type
 //! for int AND float alike), type-directed on the width — no floor leaf (the ISA
 //! row-set stays 23), no `match type_name`.
 //!

@@ -15,7 +15,7 @@ use ck_hir::{
     Arm, BinOp, Body, BodyBuilder, ExprKind, Lit, LocalId, Pattern, PatternKind, Resolution,
 };
 use ck_span::{BytePos, FileId, Span};
-use ck_types::{Primitive, Ty, TypeckResults};
+use ck_types::{Ty, TypeckResults};
 
 use ck_lower::floor_ir::{self, ConstVal, ScalarBinOp, Terminator};
 use ck_lower::lower_body;
@@ -24,12 +24,27 @@ fn span(start: u32, end: u32) -> Span {
     Span::new(FileId(0), BytePos(start), BytePos(end))
 }
 
+/// A fabricated leaf world for the fixtures: `Int` (the {64, signed, int}
+/// word) and `Bool` (the 8-bit unsigned truth word) as registered leaf ids,
+/// installed on every `TypeckResults` the tests hand the pass — the fixture
+/// twin of the driver-settled snapshot.
+const INT_LEAF: ck_hir::TypeId = ck_hir::TypeId(9001);
+const BOOL_LEAF: ck_hir::TypeId = ck_hir::TypeId(9002);
+
+fn test_leafs() -> ck_hir::LeafReprs {
+    let mut l = ck_hir::LeafReprs::default();
+    l.insert(INT_LEAF, ck_hir::LeafRepr::word_int());
+    l.insert(BOOL_LEAF, ck_hir::LeafRepr::unsigned_word(8));
+    l.set_well_known(Some(BOOL_LEAF), Some(INT_LEAF));
+    l
+}
+
 fn int() -> Ty {
-    Ty::Primitive(Primitive::Int)
+    Ty::nominal(INT_LEAF, vec![])
 }
 
 fn bool_ty() -> Ty {
-    Ty::Primitive(Primitive::Bool)
+    Ty::nominal(BOOL_LEAF, vec![])
 }
 
 /// `fn answer() -> Int { 42 }` — the literal-returning body: the entry block
@@ -51,7 +66,10 @@ fn literal_returns_lowers_to_a_typed_spanned_const() {
     );
     let hir: Body = b.finish(block);
 
-    let mut types = TypeckResults::default();
+    let mut types = TypeckResults {
+        leaf_reprs: test_leafs(),
+        ..TypeckResults::default()
+    };
     types.types.insert(lit, int());
     types.types.insert(block, int());
 
@@ -109,7 +127,10 @@ fn typed_int_arith_lowers_to_a_primitive_intop() {
     );
     let hir: Body = b.finish(block);
 
-    let mut types = TypeckResults::default();
+    let mut types = TypeckResults {
+        leaf_reprs: test_leafs(),
+        ..TypeckResults::default()
+    };
     for id in [lhs, rhs, sum, block] {
         types.types.insert(id, int());
     }
@@ -157,7 +178,15 @@ fn untyped_add_stays_the_transitional_binaryop() {
     );
     let hir: Body = b.finish(sum);
 
-    let floor = lower_body(&hir, &TypeckResults::default(), src).expect("lowers");
+    let floor = lower_body(
+        &hir,
+        &TypeckResults {
+            leaf_reprs: test_leafs(),
+            ..TypeckResults::default()
+        },
+        src,
+    )
+    .expect("lowers");
     let [entry] = floor.blocks() else {
         panic!("one block");
     };
@@ -230,7 +259,10 @@ fn lowered_bool_match() -> (floor_ir::Body, Span) {
     );
     let hir: Body = b.finish(block);
 
-    let mut types = TypeckResults::default();
+    let mut types = TypeckResults {
+        leaf_reprs: test_leafs(),
+        ..TypeckResults::default()
+    };
     types.types.insert(cmp, bool_ty());
     types.types.insert(mtch, int());
     for id in [a_ref, b_ref] {

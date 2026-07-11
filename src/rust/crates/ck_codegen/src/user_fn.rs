@@ -30,7 +30,7 @@ use ck_hir::{FnId, LocalId};
 use ck_types::Ty;
 
 use ck_lower::floor_ir::{self, ExprId};
-use ck_lower::layout::ScalarTy;
+use ck_lower::layout::ClifRepr;
 
 use super::{
     AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
@@ -82,27 +82,27 @@ pub struct UserFn<'a> {
 
 /// The Cranelift value list one CkLang parameter type lowers to: a `String` is
 /// the `(ptr, len)` pair (two pointer-width values, matching a `String` literal
-/// argument's materialization); **every scalar primitive** — int OR float —
-/// crosses as its genuine Cranelift width (B2); a bare-variant `data` union is
-/// its one tag word. Any other type is outside this slice's frame — the driver
-/// rejects records / collections / etc. before codegen, so reaching here with one
-/// is a defensive backend error.
-fn abi_types(ty: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
+/// argument's materialization); **every scalar leaf** — int OR float — crosses
+/// as its genuine Cranelift width (B2); a bare-variant `data` union is its one
+/// tag word. Any other type is outside this slice's frame — the driver rejects
+/// records / collections / etc. before codegen, so reaching here with one is a
+/// defensive backend error. `leafs` is the body's settled snapshot: a leaf
+/// nominal is recognized by its `TypeId`, never a name.
+fn abi_types(ty: &Ty, pointer: Type, leafs: &ck_hir::LeafReprs) -> Result<Vec<Type>, CodegenError> {
     match ty {
         Ty::String | Ty::EmptyString => Ok(vec![pointer, pointer]),
-        // B2: ONE generic scalar rule — a scalar primitive (`Int`, the narrow
-        // integer widths `u8`/`i16`/…, and the whole `f*` float family) crosses
-        // the boundary as its genuine machine width via the single CkLang-scalar →
-        // Cranelift mapping ([`ScalarTy::clif`] → [`super::value::clif_type`]),
-        // type-directed on the width — never an i64 flatten, never a `match
-        // type_name`. `Int`/`i64`/`u64` → `I64`, `u8`/`i8` → `I8`, `u16` → `I16`,
-        // `f64` → `F64`, `f8`/`f16`/`f32` → `F32`. A scalar crossing is a Cranelift
-        // value-passing (ABI) concern, not a new floor leaf.
-        Ty::Primitive(p) if ScalarTy::from_primitive(*p).is_some() => {
-            let st = ScalarTy::from_primitive(*p).ok_or_else(|| {
-                CodegenError::Backend(format!("scalar primitive without a scalar tag: {p:?}"))
+        // B2: ONE generic scalar rule — a declared scalar leaf (the int widths,
+        // the whole `f*` float family, `Bool`/`bit`/`byte`/`Char`) crosses the
+        // boundary as its genuine machine width via the single generic
+        // `(float, size)` law ([`ClifRepr::of_leaf`] →
+        // [`super::value::clif_type`]) — never an i64 flatten, never a `match
+        // type_name`. A scalar crossing is a Cranelift value-passing (ABI)
+        // concern, not a new floor leaf.
+        Ty::Nominal { id, args } if args.is_empty() && leafs.get(*id).is_some() => {
+            let repr = leafs.get(*id).ok_or_else(|| {
+                CodegenError::Backend("leaf id vanished from the settled snapshot".to_owned())
             })?;
-            Ok(vec![super::value::clif_type(st.clif())])
+            Ok(vec![super::value::clif_type(ClifRepr::of_leaf(repr))])
         }
         // A **bare-variant `data`** parameter (`c: Color`, lifted to a `Union` of
         // its cases) is its P2.3 tag — one `i64` word (R2d), no matter how many
@@ -128,11 +128,15 @@ fn abi_types(ty: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
 /// one `i64`, a **float** → one native float word (A5a), a floor newtype handle →
 /// one pointer word). FS4's value-returning user fns (`roundtrip -> Int`) return
 /// one word; the pre-FS4 `Unit` callees return nothing, unchanged.
-fn ret_types(ret: &Ty, pointer: Type) -> Result<Vec<Type>, CodegenError> {
+fn ret_types(
+    ret: &Ty,
+    pointer: Type,
+    leafs: &ck_hir::LeafReprs,
+) -> Result<Vec<Type>, CodegenError> {
     if matches!(ret, Ty::Unit) {
         return Ok(Vec::new());
     }
-    abi_types(ret, pointer)
+    abi_types(ret, pointer, leafs)
 }
 
 /// Build a user function's Cranelift signature from its parameter types: each
@@ -144,12 +148,13 @@ fn user_fn_signature(
     uf: &UserFn<'_>,
 ) -> Result<Signature, CodegenError> {
     let mut sig = module.make_signature();
+    let leafs = uf.body.leaf_reprs();
     for ty in uf.params {
-        for ct in abi_types(ty, pointer)? {
+        for ct in abi_types(ty, pointer, leafs)? {
             sig.params.push(AbiParam::new(ct));
         }
     }
-    for ct in ret_types(&uf.ret, pointer)? {
+    for ct in ret_types(&uf.ret, pointer, leafs)? {
         sig.returns.push(AbiParam::new(ct));
     }
     Ok(sig)
@@ -280,7 +285,7 @@ fn bind_params(
     let mut locals = LocalSlots::new();
     let mut cursor = 0usize;
     for (i, ty) in uf.params.iter().enumerate() {
-        let width = abi_types(ty, pointer)?.len();
+        let width = abi_types(ty, pointer, uf.body.leaf_reprs())?.len();
         let values = block_params[cursor..cursor + width].to_vec();
         let local = uf.param_base + u32::try_from(i).unwrap_or(u32::MAX);
         locals.insert(LocalId(local), values);
@@ -343,34 +348,60 @@ pub(super) fn emit_user_call_value(
 #[cfg(test)]
 mod tests {
     use super::abi_types;
-    use ck_types::{Primitive, Ty};
+    use ck_hir::{LeafRepr, LeafReprs, TypeId};
+    use ck_types::Ty;
     use cranelift_codegen::ir::{Type, types};
 
     /// The scalar fn-boundary ABI is **width-genuine** (B2): every scalar
-    /// primitive crosses as its REAL Cranelift width — a narrow int is a true
+    /// leaf crosses as its REAL Cranelift width — a narrow int is a true
     /// `I8`/`I16`/`I32`, NOT an `i64` flatten. This is the machine-checkable half
     /// of the B2 mandate (the corpus gate proves it end-to-end at runtime); if a
     /// future edit reintroduces the rejected i64-flatten ABI, this fails.
     #[test]
     fn scalar_params_cross_as_their_genuine_cranelift_width() {
         let p = types::I64; // pointer width (unused for scalar rows)
-        let row = |prim: Primitive| -> Vec<Type> {
-            abi_types(&Ty::Primitive(prim), p).expect("scalar primitive is in the ABI frame")
+        // A snapshot with one leaf per repr under test, ids 0..n.
+        let reprs: &[(u64, bool, bool)] = &[
+            (8, false, false),  // u8
+            (8, true, false),   // i8
+            (16, false, false), // u16
+            (16, true, false),  // i16
+            (32, false, false), // u32
+            (32, true, false),  // i32
+            (64, true, false),  // i64 / Int
+            (64, false, false), // u64
+            (64, false, true),  // f64
+            (32, false, true),  // f32
+            (16, false, true),  // f16
+        ];
+        let mut leafs = LeafReprs::default();
+        for (i, &(size, signed, float)) in reprs.iter().enumerate() {
+            leafs.insert(
+                TypeId(u32::try_from(i).unwrap()),
+                LeafRepr {
+                    size,
+                    signed,
+                    float,
+                },
+            );
+        }
+        let row = |i: u32| -> Vec<Type> {
+            abi_types(&Ty::nominal(TypeId(i), vec![]), p, &leafs)
+                .expect("scalar leaf is in the ABI frame")
         };
         // Narrow ints keep their real width — the whole point of B2.
-        assert_eq!(row(Primitive::U8), vec![types::I8]);
-        assert_eq!(row(Primitive::I8), vec![types::I8]);
-        assert_eq!(row(Primitive::U16), vec![types::I16]);
-        assert_eq!(row(Primitive::I16), vec![types::I16]);
-        assert_eq!(row(Primitive::U32), vec![types::I32]);
-        assert_eq!(row(Primitive::I32), vec![types::I32]);
+        assert_eq!(row(0), vec![types::I8]);
+        assert_eq!(row(1), vec![types::I8]);
+        assert_eq!(row(2), vec![types::I16]);
+        assert_eq!(row(3), vec![types::I16]);
+        assert_eq!(row(4), vec![types::I32]);
+        assert_eq!(row(5), vec![types::I32]);
         // The word-width ints stay one i64 (a bare `Int` is untouched).
-        assert_eq!(row(Primitive::Int), vec![types::I64]);
-        assert_eq!(row(Primitive::I64), vec![types::I64]);
-        assert_eq!(row(Primitive::U64), vec![types::I64]);
+        assert_eq!(row(6), vec![types::I64]);
+        assert_eq!(row(7), vec![types::I64]);
         // Floats keep the A5a repr (f8/f16/f32 → F32; f64 → F64).
-        assert_eq!(row(Primitive::F64), vec![types::F64]);
-        assert_eq!(row(Primitive::F32), vec![types::F32]);
-        assert_eq!(row(Primitive::F16), vec![types::F32]);
+        assert_eq!(row(8), vec![types::F64]);
+        assert_eq!(row(9), vec![types::F32]);
+        assert_eq!(row(10), vec![types::F32]);
     }
 }

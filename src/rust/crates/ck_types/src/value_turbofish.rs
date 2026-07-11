@@ -31,7 +31,7 @@ use crate::lift::{
     GenericParam, expand_data_type, lift_required_type_ref, list_literal_nominal, parse_int_literal,
 };
 use crate::turbofish::turbofish_type_refs;
-use crate::{Primitive, Ty};
+use crate::{Ty, scalar};
 use ck_hir::Lit;
 
 /// Synthesize a `[ … ]` list literal to a `List<Elem, Bound>` nominal.
@@ -184,8 +184,9 @@ pub(crate) fn synth_variant_ref(
 /// scope; `_` arm). A pin that resolves
 /// to **no type** is an honest **E0739** (A4c), never a silent fall-back to the
 /// local's own width. The target width is the universal pin, never a
-/// `match type_name`: membership lives on the type ([`Primitive::is_float`] /
-/// [`Primitive::is_integer`]). E0708 fires on a turbofish arity other than one.
+/// `match type_name`: membership lives on the leaf repr
+/// ([`crate::scalar::is_float_scalar`] / [`crate::scalar::is_intlike`]).
+/// E0708 fires on a turbofish arity other than one.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn synth_local_ref(
     local_ty: Ty,
@@ -202,10 +203,10 @@ pub(crate) fn synth_local_ref(
     };
     // Only a scalar (float, integer, or Char) value carries a width/repr
     // conversion; any other local with a turbofish keeps its declared type.
-    let Ty::Primitive(from) = &local_ty else {
-        return local_ty;
-    };
-    let (from_float, from_intlike) = (from.is_float(), is_intlike(*from));
+    let (from_float, from_intlike) = (
+        scalar::is_float_scalar(&local_ty, interner),
+        scalar::is_intlike(&local_ty, interner),
+    );
     if !from_float && !from_intlike {
         return local_ty;
     }
@@ -224,11 +225,12 @@ pub(crate) fn synth_local_ref(
     match &pinned {
         // A4: float→float width conversion. B1: int→int width conversion. B3
         // (§3c): the **integral** class — the integer widths AND `Char` —
-        // converts within itself (explicit `Char↔u32`/`Int`, a distinct-primitive
+        // converts within itself (explicit `Char↔u32`/`Int`, a distinct-leaf
         // repr change / identity). The reference types as the pinned target
-        // primitive (the converted value).
-        Ty::Primitive(p) if from_float && p.is_float() => pinned,
-        Ty::Primitive(p) if from_intlike && is_intlike(*p) => pinned,
+        // leaf (the converted value). Class membership is the pinned type's
+        // repr ([`crate::scalar`]), never a name.
+        p if from_float && scalar::is_float_scalar(p, interner) => pinned.clone(),
+        p if from_intlike && scalar::is_intlike(p, interner) => pinned.clone(),
         // A4c defect #2: a pin that resolves to **no type** (`Ty::Unknown` — a
         // stale uppercase `::<f32>`, a typo, an out-of-scope name) is an honest
         // error, never a silent fall-back to the local's own width. A resolvable
@@ -252,7 +254,7 @@ pub(crate) fn synth_local_ref(
 /// integer) or `Lit::Float → F64`. With a turbofish, lift the single
 /// type-arg and check it against the literal kind: an integer turbofish
 /// must name an integer primitive (the whole width family — `Int` and the
-/// signed/unsigned fixed widths, B2b [`Primitive::accepts_int_literal`]); a
+/// signed/unsigned fixed widths, B2b [`crate::scalar::accepts_int_literal`]); a
 /// float turbofish a float primitive (`F64`). A kind mismatch lifts to
 /// `Unknown` so the absorbing-`Unknown` rule suppresses cascades — a
 /// dedicated literal-pin diagnostic lands with a later code.
@@ -267,7 +269,7 @@ pub(crate) fn synth_numeric_literal(
     interner: &mut Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Ty {
-    let default = numeric_default(lit);
+    let default = numeric_default(lit, interner);
     let Some(body_cst) = body_cst else {
         return default;
     };
@@ -289,42 +291,32 @@ pub(crate) fn synth_numeric_literal(
         return default;
     }
     let pinned = lift_required_type_ref(arg_refs[0], src, scope, interner, caller_generics);
-    if numeric_pin_matches(lit, &pinned) {
+    if numeric_pin_matches(lit, &pinned, interner) {
         pinned
     } else {
         Ty::Unknown
     }
 }
 
-/// Whether a primitive belongs to the **integral scalar** value-conversion class
-/// — the integer widths ([`Primitive::is_integer`]) plus `Char` (B3, §3c). A
-/// `Char` code point converts to/from `u32`/`Int` by the explicit value
-/// turbofish, sharing the integer widths' repr while staying a **distinct
-/// primitive** (owner 2026-07-09). `Bool` and the `f*` floats are outside it.
-fn is_intlike(p: Primitive) -> bool {
-    p.is_integer() || matches!(p, Primitive::Char)
-}
-
-/// The synth-default for a bare numeric literal.
-fn numeric_default(lit: Lit) -> Ty {
+/// The synth-default for a bare numeric literal: the declared default-int
+/// leaf (`i64` — what `Int` aliases) or default-float leaf (`f64`), resolved
+/// through the well-known registry ([`crate::scalar`]).
+fn numeric_default(lit: Lit, interner: &Interner) -> Ty {
     match lit {
-        Lit::Int => Ty::Primitive(Primitive::Int),
-        Lit::Float => Ty::Primitive(Primitive::F64),
+        Lit::Int => scalar::default_int_ty(interner),
+        Lit::Float => scalar::default_float_ty(interner),
         _ => unreachable!("synth_numeric_literal entered with non-numeric Lit"),
     }
 }
 
-/// Whether `pinned` is an acceptable target primitive for a literal of
-/// kind `lit`. The pin policy lives **on the type**
-/// ([`Primitive::accepts_int_literal`] / [`Primitive::is_float`]), so a new
-/// scalar width is a one-file edit in `primitive.rs`, never here.
-fn numeric_pin_matches(lit: Lit, pinned: &Ty) -> bool {
-    let Ty::Primitive(p) = pinned else {
-        return false;
-    };
+/// Whether `pinned` is an acceptable target leaf for a literal of kind
+/// `lit`. The pin policy lives **on the leaf repr**
+/// ([`crate::scalar::accepts_int_literal`] / the float family), so a new
+/// scalar width is a `Floor.ck` declaration, never a Rust edit.
+fn numeric_pin_matches(lit: Lit, pinned: &Ty, interner: &Interner) -> bool {
     match lit {
-        Lit::Int => p.accepts_int_literal(),
-        Lit::Float => p.is_float(),
+        Lit::Int => scalar::accepts_int_literal(pinned, interner),
+        Lit::Float => scalar::is_float_scalar(pinned, interner),
         _ => false,
     }
 }

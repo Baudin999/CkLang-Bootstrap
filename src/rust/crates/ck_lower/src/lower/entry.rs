@@ -14,6 +14,15 @@ use super::{
     SchedulerFacts, StateFacts, SupervisorFacts, TestFacts, VariantFacts,
 };
 
+/// A fresh [`floor_ir::BodyBuilder`] carrying the checker's settled
+/// scalar-leaf snapshot, so the finished `Body` hands it down to codegen
+/// (`slice_primitives` Step 3).
+fn settled_builder(root_span: ck_span::Span, types: &TypeckResults) -> floor_ir::BodyBuilder {
+    let mut b = floor_ir::BodyBuilder::new(root_span);
+    b.set_leaf_reprs(types.leaf_reprs.clone());
+    b
+}
+
 /// Lower one typed HIR body into a [`floor_ir::Body`]. A per-function pass: no
 /// global state, no cross-function dependency, so bodies lower in parallel.
 ///
@@ -141,7 +150,7 @@ pub fn lower_body_full(
         state_facts,
         scheduler_facts,
         loop_factor: 1,
-        builder: floor_ir::BodyBuilder::new(root_span),
+        builder: settled_builder(root_span, types),
         current: BlockId(0),
         next_synthetic: synthetic_base(hir, local_names),
         local_words: HashMap::new(),

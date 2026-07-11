@@ -195,12 +195,19 @@ impl ClosedTags {
     }
 
     fn of(scrutinee: &Ty, cx: &Walker<'_>) -> Self {
+        // A scalar leaf (`Int`, `u8`, …) is an ordinary nominal but NOT a
+        // closed tag set — its inhabitants are its values, not its identity,
+        // so a scalar match stays open (exactly the pre-collapse behavior of
+        // the scalar primitives).
+        let is_tag = |t: &Ty| match t {
+            Ty::Nominal { id, .. } => !cx.interner.is_leaf(*id),
+            _ => false,
+        };
         let tags = match scrutinee {
-            Ty::Union(members) if members.iter().all(is_nominal) => Some(members.clone()),
-            Ty::Nominal { .. } => Some(vec![scrutinee.clone()]),
+            Ty::Union(members) if members.iter().all(is_tag) => Some(members.clone()),
+            Ty::Nominal { .. } if is_tag(scrutinee) => Some(vec![scrutinee.clone()]),
             _ => None,
         };
-        let _ = cx;
         ClosedTags(tags)
     }
 
@@ -225,10 +232,6 @@ impl ClosedTags {
         }
         map
     }
-}
-
-fn is_nominal(t: &Ty) -> bool {
-    matches!(t, Ty::Nominal { .. })
 }
 
 /// The source name of a tag: a `data` variant's local name (`None` in

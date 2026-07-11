@@ -285,7 +285,7 @@ const RUNTIME_TESTED: &[&str] = &[
     // read from the fn's `= intrinsic.<opcode>` body; exit 42, freestanding.
     "floor_arith",
     // `char_scalar_run::fn_main_runs_char_as_a_real_scalar_end_to_end` — the B3
-    // gate: `Char` is the THIRD scalar family (a new `ScalarTy::Char` tag over the
+    // gate: `Char` is the THIRD scalar family (the `Char` leaf's 32-bit unsigned repr over the
     // `I32` repr, no per-type arm, no floor leaf), a DISTINCT primitive (owner
     // 2026-07-09), not sugar for `u32`. Char literals, `==` and `Ord` (`<`,
     // unsigned over the code point), an explicit `Char→u32` (repr identity) + a
@@ -294,7 +294,7 @@ const RUNTIME_TESTED: &[&str] = &[
     "char_scalar",
     // `bool_scalar_run::fn_main_runs_bool_as_a_real_scalar_end_to_end` — the B4
     // gate: `Bool` is a first-class scalar VALUE TYPE. A `true`/`false` LITERAL
-    // lowers (was `ExprKind::Unsupported`) as a new `ScalarTy::Bool` tag over the
+    // lowers (was `ExprKind::Unsupported`) as the `Bool` leaf's 8-bit unsigned repr over the
     // 1-byte `I8` truth word (no per-type arm, no floor leaf), `==`/`!=` fold to
     // a `Bool`-tagged unsigned `icmp`, and a Bool crosses a `fn` boundary (param
     // + return, one `I8` word). Logical `&&`/`||`/`!` deferred to B6. Each
@@ -313,7 +313,7 @@ const RUNTIME_TESTED: &[&str] = &[
     // `bit_scalar_run::fn_main_runs_bit_as_a_real_scalar_end_to_end` — the B5
     // gate: `bit` is a first-class scalar VALUE TYPE, a value ∈ {0, 1} — a
     // DISTINCT primitive sharing `Bool`'s one-word `I8` repr but a different type,
-    // distinguished statically (a new `ScalarTy::Bit` tag, no per-type arm, no
+    // distinguished statically (the `bit` leaf's size-1 repr, no per-type arm, no
     // floor leaf). A `bit` literal lowers via BOTH the annotated definition
     // (`let i: bit = 1`) and the value turbofish (`1::<bit>`), `==`/`!=` fold to a
     // `Bit`-tagged unsigned `icmp`, and a bit crosses a `fn` boundary (param +

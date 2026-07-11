@@ -12,7 +12,7 @@ fn caller() -> Int {
 
 # expected: diagnostics
 
-error[E0702]: argument has type `String`, parameter declared with type `Int`
+error[E0702]: argument has type `String`, parameter declared with type `i64`
   note: parameter declared here
  --> /src/ArgMismatch.ck:8:10
   |

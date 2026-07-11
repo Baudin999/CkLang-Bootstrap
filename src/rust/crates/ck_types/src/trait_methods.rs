@@ -469,14 +469,15 @@ mod tests {
         // data-last the receiver binds the *final* parameter (`n: Int`), a
         // concrete `Int` — not the primary type var.
         let primary = TypeVarId(3);
+        let int_ty = Ty::nominal(ck_hir::TypeId(90), vec![]);
         let mut table = TraitMethodTable::new();
         table.methods.insert(
             countable,
             vec![TraitMethodSig {
                 name: count,
                 name_span: span(),
-                params: vec![Ty::String, Ty::Primitive(crate::Primitive::Int)],
-                ret: Ty::Primitive(crate::Primitive::Int),
+                params: vec![Ty::String, int_ty.clone()],
+                ret: int_ty.clone(),
                 primary_var: Some(primary),
                 type_param_vars: vec![primary],
                 recv_param_span: span(),
@@ -507,7 +508,7 @@ mod tests {
         let MethodResolution::ReceiverMismatch { expected, .. } = resolution else {
             panic!("expected a receiver mismatch, got a different resolution");
         };
-        assert_eq!(expected, Ty::Primitive(crate::Primitive::Int));
+        assert_eq!(expected, int_ty);
     }
 
     #[test]

@@ -33,7 +33,7 @@ pub(super) fn read_float(src: &str, span: Span) -> Result<u64, LowerError> {
 
 /// Decode a `Char` literal (B3) to its Unicode scalar value (code point) as an
 /// `i64` — the width-carrying [`crate::floor_ir::ConstVal::Int`] the pass tags
-/// `ScalarTy::Char` folds to. Strips the `'` delimiters and decodes the same
+/// the `Char` leaf's repr folds to. Strips the `'` delimiters and decodes the same
 /// conservative floor escape table as [`read_str`] (plus `\'`), mirroring the
 /// lexer's `consume_one_logical_char` one-for-one. The lexer already validated
 /// the literal is exactly one logical char, so anything else here is defensive.
@@ -67,7 +67,7 @@ pub(super) fn read_char(src: &str, span: Span) -> Result<i64, LowerError> {
 }
 
 /// Decode a `Bool` literal (B4) to its truth word (`1` for `true`, `0` for
-/// `false`) as an `i64` — the value the pass tags `ScalarTy::Bool` folds to,
+/// `false`) as an `i64` — the value the pass tags with the `Bool` leaf's repr,
 /// carried in the width-carrying [`crate::floor_ir::ConstVal::Int`] carrier
 /// (codegen masks it to the `I8` repr). The lexer already validated the keyword,
 /// so any other span text is a defensive [`LowerError::BoolLiteral`].

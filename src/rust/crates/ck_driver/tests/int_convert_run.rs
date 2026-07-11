@@ -4,7 +4,7 @@
 //! via `uextend`, `i8 -> Int` via `sextend`) at the **primitive-op tier** — NOT
 //! a floor leaf, so the ISA row-set is unchanged. It rides the SAME generic
 //! `ScalarConvert` node the float family uses (A4) — B1 added only the new
-//! `ScalarTy` integer tags plus the integer arm of `apply_scalar_convert`, no
+//! `LeafRepr` integer tags plus the integer arm of `apply_scalar_convert`, no
 //! new node kinds and no new codegen functions. The pin uses the canonical
 //! **lowercase** scalar spelling (`::<u8>` / `::<i8>`; A4c).
 //!

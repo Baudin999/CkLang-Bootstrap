@@ -1,6 +1,6 @@
 //! The **B3 Char-scalar** gate (`plan_values.md` §3c/§10 Phase B): `Char` is the
 //! third scalar family — real end-to-end across a `fn` boundary, riding the ONE
-//! generic scalar tier (a new `ScalarTy::Char` tag, no per-type arm, no new floor
+//! generic scalar tier (the `Char` leaf's 32-bit unsigned repr, no per-type arm, no new floor
 //! leaf; the ISA row-set stays 23). `Char` is a **distinct primitive** (owner
 //! 2026-07-09), not sugar for `u32`: it offers `==`/`Ord` (unsigned over the
 //! code point) and NO arithmetic, and `Char↔u32`/`Int` conversion is EXPLICIT via

@@ -17,7 +17,7 @@ E0731: 8, 6
 
 # expected: diagnostics
 
-error[E0731]: refutable pattern in `let`: a fixed-arity `[…]` list pattern binding 2 elements matches only a list of length 2, but a bounded list's length is dynamic (0..=N) — this pattern misses every other length. A `let` binding must be irrefutable — it matches every value of type `List<Int, 2>`; use a `match` to handle the cases this pattern can miss
+error[E0731]: refutable pattern in `let`: a fixed-arity `[…]` list pattern binding 2 elements matches only a list of length 2, but a bounded list's length is dynamic (0..=N) — this pattern misses every other length. A `let` binding must be irrefutable — it matches every value of type `List<i64, 2>`; use a `match` to handle the cases this pattern can miss
   --> /src/LetDestructureExactArity.ck:8:6
    |
  6 |

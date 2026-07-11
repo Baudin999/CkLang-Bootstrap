@@ -60,6 +60,12 @@ use crate::{Ty, assignable};
 pub struct TypeckResults {
     pub types: HashMap<ExprId, Ty>,
     pub locals: HashMap<LocalId, Ty>,
+    /// The settled scalar-leaf snapshot (`slice_primitives` Step 3): every
+    /// declared leaf's `TypeId → LeafRepr` plus the well-known `Bool` /
+    /// default-int ids, captured from the interner when the walk starts. The
+    /// lowering pass reads it (through the `Body` it builds) so every
+    /// scalar→Cranelift decision is a function of the repr, never a name.
+    pub leaf_reprs: ck_hir::LeafReprs,
     /// `TY5`: for every `r.f(…)` [`ExprKind::MethodCall`] the walker resolved to
     /// exactly one trait, the chosen `(trait, method)` — the canonical
     /// `Tr::f(r, …)` form downstream readers (effects, runtime) treat the node
@@ -126,6 +132,7 @@ impl TypeckResults {
         TypeckResults {
             types: self.types.iter().map(|(&k, v)| (k, sub(v))).collect(),
             locals: self.locals.iter().map(|(&k, v)| (k, sub(v))).collect(),
+            leaf_reprs: self.leaf_reprs.clone(),
             resolved_method: self.resolved_method.clone(),
             generic_insts: self
                 .generic_insts
@@ -195,38 +202,6 @@ pub fn check_fn_body(
     let root = body.root();
     cx.check(root, &signature.ret, return_type_span);
     cx.results
-}
-
-/// The synthesized result of a binary operator (LC1's minimal, synthesis-only
-/// slice of operator typing): `+` over two `String`s is a `String` (the concat
-/// allocation the arena analysis sizes — an empty-string operand still
-/// concatenates to a `String` value), `+` over two `Int`-family operands is
-/// that operand type. Every other operator / operand shape is `Ty::Unknown`
-/// (fail-soft): full operator typing is trait-dispatched TY4 work
-/// (operators → declared traits), not synthesized here.
-/// The operator symbol for a **value-logical** binary connective (`&&` / `||`,
-/// B6a) — drives the `Bool` typing in [`Walker::synth_binary`] — else `None`.
-const fn value_logical_symbol(op: ck_hir::BinOp) -> Option<&'static str> {
-    match op {
-        ck_hir::BinOp::AndAnd => Some("&&"),
-        ck_hir::BinOp::OrOr => Some("||"),
-        _ => None,
-    }
-}
-
-fn add_result(op: ck_hir::BinOp, lhs: &Ty, rhs: &Ty) -> Ty {
-    if op != ck_hir::BinOp::Add {
-        return Ty::Unknown;
-    }
-    match (lhs, rhs) {
-        (Ty::String | Ty::EmptyString, Ty::String | Ty::EmptyString) => Ty::String,
-        (Ty::Primitive(l @ (crate::Primitive::Int | crate::Primitive::I64)), Ty::Primitive(r))
-            if l == r =>
-        {
-            Ty::Primitive(*l)
-        }
-        _ => Ty::Unknown,
-    }
 }
 
 /// Type-check a **non-`fn` slot body** — an actor's `spawn` slot (the
@@ -404,9 +379,12 @@ impl<'a> Walker<'a> {
             return_ty,
             return_ty_span,
             src,
-            interner,
             diagnostics,
-            results: TypeckResults::default(),
+            results: TypeckResults {
+                leaf_reprs: interner.settle_leaf_reprs(),
+                ..TypeckResults::default()
+            },
+            interner,
             callee_def_spans: HashMap::new(),
             next_var,
         }
@@ -494,7 +472,7 @@ impl Walker<'_> {
                 let operand_ty = self.synth(operand);
                 if op == ck_hir::UnOp::LogicalNot {
                     self.require_bool_operand("!", &operand_ty, operand);
-                    Ty::Primitive(crate::Primitive::Bool)
+                    crate::scalar::bool_ty(self.interner)
                 } else {
                     Ty::Unknown
                 }
@@ -506,7 +484,7 @@ impl Walker<'_> {
             // (totality) and the test itself.
             &ExprKind::TypeTest { value, .. } => {
                 self.synth(value);
-                Ty::Primitive(crate::Primitive::Bool)
+                crate::scalar::bool_ty(self.interner)
             }
             ExprKind::FieldAccess {
                 receiver,
@@ -593,18 +571,19 @@ impl Walker<'_> {
         let l = self.synth(lhs);
         let r = self.synth(rhs);
         // Value-logical `&&` / `||` (B6a): both operands `Bool`, result `Bool`.
-        if let Some(sym) = value_logical_symbol(op) {
+        if let Some(sym) = crate::check_util::value_logical_symbol(op) {
             self.require_bool_operand(sym, &l, lhs);
             self.require_bool_operand(sym, &r, rhs);
-            return Ty::Primitive(crate::Primitive::Bool);
+            return crate::scalar::bool_ty(self.interner);
         }
-        add_result(op, &l, &r)
+        crate::check_util::add_result(op, &l, &r, self.interner)
     }
 
     /// Enforce a value-logical operand's `Bool` type (B6a, E0741) — fail-soft on
     /// `Unknown` (`assignable` absorbs it), as the `while` Bool check (E0732).
     fn require_bool_operand(&mut self, operator: &str, operand_ty: &Ty, operand: ExprId) {
-        if !crate::assignable(operand_ty, &Ty::Primitive(crate::Primitive::Bool)) {
+        let bool_ty = crate::scalar::bool_ty(self.interner);
+        if !crate::assignable(operand_ty, &bool_ty) {
             let span = self.body.expr(operand).span;
             let d = crate::diag::e0741(operator, operand_ty, span, self.interner);
             self.diagnostics.push(d);

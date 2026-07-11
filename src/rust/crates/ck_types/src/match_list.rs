@@ -501,7 +501,7 @@ mod tests {
                 elem,
                 Ty::Value {
                     name: Symbol(0),
-                    ty: Box::new(Ty::Primitive(crate::Primitive::U16)),
+                    ty: Box::new(Ty::nominal(TypeId(90), vec![])),
                     value: ConstValue::Int(size),
                 },
             ],

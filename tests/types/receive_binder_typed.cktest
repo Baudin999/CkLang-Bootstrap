@@ -32,7 +32,7 @@ note: parameter declared here
 4 |   s
 5 | }
 
-error[E0702]: argument has type `Int`, parameter declared with type `String`
+error[E0702]: argument has type `i64`, parameter declared with type `String`
   note: parameter declared here
   --> /src/ReceiveBinder.ck:11:11
    |

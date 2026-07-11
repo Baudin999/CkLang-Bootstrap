@@ -4,7 +4,7 @@
 //! statically. A `bit` literal lowers via BOTH surfaces (the annotated
 //! definition `let i: bit = 1` and the value turbofish `1::<bit>`), and a `bit`
 //! crosses a `fn` boundary byte-exact, riding the ONE generic scalar tier (a new
-//! `ScalarTy::Bit` tag over the 1-byte `I8` word, no per-type arm, no new floor
+//! `bit` leaf's size-1 repr over the 1-byte `I8` word, no per-type arm, no new floor
 //! leaf; the ISA row-set stays 23). `bit` offers `==`/`!=` (an unsigned `icmp`
 //! over the word) and NO arithmetic; bitwise `& | ^ ~ << >>` are the bitwise
 //! slice's (B6) concern.

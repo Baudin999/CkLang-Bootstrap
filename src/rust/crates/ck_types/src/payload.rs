@@ -200,7 +200,8 @@ mod tests {
     use ck_hir::TypeId;
 
     fn int() -> Ty {
-        Ty::Primitive(crate::Primitive::Int)
+        // A fabricated leaf nominal — substitution treats every nominal alike.
+        Ty::nominal(TypeId(90), vec![])
     }
 
     #[test]
