@@ -44,6 +44,15 @@ translate; here they become their honest CkLang form.
 - **Not** dependent on primitives (slice 2): `Alloc.ck` names concrete widths
   (`usize`) that resolve whether the scalars are still compiler atoms or already
   declared leaves.
+- **Measured additions (2026-07-11, machine-verified; owner-approved reorder):**
+  `Alloc.ck`'s bodies also need **(a)** positional record construction
+  (`Region(a, b)` — today records are brace-only, E0704) and **(b)** cross-module
+  type-position resolution (`Region` declared in `Floor.ckh` lifts to `Ty::Unknown`
+  in `Alloc.ck`, E0301) — both values-slice machinery — and **(c)** the
+  record-by-value word-list ABI (`Region` as a genuine two-word `{offset, size}`
+  value; today it is one raw address word, `ck_codegen/src/user_fn.rs` /
+  `resolution.rs`) — the function-calls slice's named gap. **This slice therefore
+  runs after values and function calls.**
 
 ## Feeds
 

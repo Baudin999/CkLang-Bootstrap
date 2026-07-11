@@ -184,9 +184,14 @@ depend on earlier ones.
    with a size is >1 op), `slice` (pure offset carving), the typed `read`/`write`
    doorway, and the per-dispatch bump `Arena`. This **is** the whole memory model —
    no heap, no GC, no free-list, no borrow checker — and it **supersedes the old
-   `Memory.ck`**. Depends on slice 1 (Floor loadable). Feeds the value law
-   (`String`/`Concat` copy into a region), the ring-fence (slice 9 §1a), and the
-   actor arena.
+   `Memory.ck`**. Depends on slice 1 (Floor loadable) **and — measured, 2026-07-11 —
+   on the values slice (record construction, cross-module type-position resolution)
+   and the function-calls slice (the record-by-value word-list ABI: a `Region` is a
+   real two-word `{offset, size}` value, not one raw address word)**, so it **runs
+   after them** (owner-approved reorder, 2026-07-11; the sequence below stays
+   root-first by subject, execution order is values → function calls → alloc).
+   Feeds the value law (`String`/`Concat` copy into a region), the ring-fence
+   (slice 9 §1a), and the actor arena.
 
 4. **values** → [plan_values_02.md](plan_values_02.md) *(leaf is the runbook —
    no slice file; Steps 1–5 are verified and file-anchored).*
