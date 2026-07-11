@@ -5,6 +5,12 @@
 // compiler knows exactly one rule: `intrinsic.<op>` → emit <op>. No per-op arm,
 // no per-type arm, no signedness pick, no name→opcode table.
 //
+// THE FLOOR DEPENDS ON NOTHING. It is the root: it declares its own machine types
+// (the scalar leaves + `usize`/`Region`/`Handle`/`TickHandle`) and names no unit
+// above it. Everything else — Alloc, Types, Prelude, Operators, and the stdlib
+// (Buffer, File, …) — depends on the floor; the floor depends on no one. The only
+// non-floor names it may use are the two compiler-known atoms, `Unit`/`Nothing`.
+//
 // `intrinsic.*` may appear ONLY in this file (arch-test, plan_intrinsics §5.1).
 // Everything else reaches the machine by calling `Floor.<fn>`. The prelude's
 // trait impls choose WHICH leaf (a signed `Ord` impl calls `Floor.slt`, an
@@ -31,6 +37,70 @@
 // intrinsics slice (plan.md slice 1). Until then this is the canonical spec.
 
 mod Floor
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  The scalar leaves — the irreducible machine types every other type is built
+//  from. Each is an OPAQUE leaf `newtype`: no `= R` (there is nothing lower to
+//  wrap — a leaf IS a machine word) and no `.value` accessor (nothing inside).
+//  The `{ … }` is a MACHINE-ATTRIBUTE block, exactly like an `operator`'s config
+//  block — metadata the compiler reads, NOT a field record. Three facts, and only
+//  three, describe a leaf:
+//
+//    • size   — the logical bit width
+//    • signed — the signed/unsigned opcode split (sdiv/udiv, sextend/uextend) and
+//               the representable literal range
+//    • float  — the int vs float Cranelift family (`iadd` vs `fadd`)
+//
+//  Codegen derives the Cranelift type by ONE generic function of these fields,
+//  NEVER the name: (float, size) → { (false,1|8)→I8, (false,16)→I16, (false,32)→
+//  I32, (false,64)→I64, (true,≤32)→F32, (true,64)→F64 }. A new leaf is a new line
+//  here; no Rust change. Two leaves may share a machine word and differ only in
+//  IDENTITY (`byte` and `u8`; `Char` and `u32`; `f8` and `f32`) — that is the
+//  whole point of a leaf `newtype`: same word, distinct type. An arch-test pins
+//  this set closed and every record complete — the type-level sibling of the
+//  closed `intrinsic.<op>` registry (slice_primitives.md, plan_values_02 §4a).
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Signed integers
+newtype i8   { size:  8, signed: true,  float: false }
+newtype i16  { size: 16, signed: true,  float: false }
+newtype i32  { size: 32, signed: true,  float: false }
+newtype i64  { size: 64, signed: true,  float: false }
+
+// Unsigned integers
+newtype u8   { size:  8, signed: false, float: false }
+newtype u16  { size: 16, signed: false, float: false }
+newtype u32  { size: 32, signed: false, float: false }
+newtype u64  { size: 64, signed: false, float: false }
+
+// Floats — f8/f16 carry their logical width but share the f32 machine repr (§4a).
+newtype f8   { size:  8, signed: false, float: true  }
+newtype f16  { size: 16, signed: false, float: true  }
+newtype f32  { size: 32, signed: false, float: true  }
+newtype f64  { size: 64, signed: false, float: true  }
+
+// The small leaves — a boolean, a single bit, a byte, a Unicode scalar. Each has
+// its OWN identity though `byte` shares the `u8` word and `Char` the `u32` word.
+newtype Bool { size:  8, signed: false, float: false }
+newtype bit  { size:  1, signed: false, float: false }
+newtype byte { size:  8, signed: false, float: false }
+newtype Char { size: 32, signed: false, float: false }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Floor-facing types — the low-level types the floor speaks in, declared HERE so
+//  the floor depends on nothing (fix: the root owns its own widths). `usize` is the
+//  machine pointer/offset width; a `Region` is a `(base, size)` fence; a `Handle` is
+//  the one absolute address (Region base + offset); a `TickHandle` an opaque receipt
+//  from `Floor.tick`. Types.ck's `Int`/`Float`/`Size` language aliases live one tier
+//  up and are NOT used here — the floor never depends on a unit above it.
+// ═══════════════════════════════════════════════════════════════════════════
+
+type    usize      = u64             // pointer/offset width (bootstrap target = 64-bit)
+record  Region     { offset: usize, size: usize }   // a fenced span: base offset + byte size
+newtype Handle     = usize           // one absolute address = Region base + byte offset. NOT
+                                     //   generic — the element type rides `Floor.load<T>`/`store<T>`.
+newtype TickHandle = usize           // opaque one-word receipt from `Floor.tick`; held in `state`,
+                                     //   handed to `defer` to deregister.
 
 // ── Integer arithmetic — signedness-agnostic, full int set (negate too) ──
 fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.iadd(a, b)
@@ -85,9 +155,9 @@ fn fge<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64 = intrinsic.fcm
 
 // ── Memory machine-ops — genuinely polymorphic over any value type (no `where`) ──
 // The region is offsets, never addresses (values_02 §4).
-fn handle_at<T>(base: Region, offset: usize) -> Handle<T> = intrinsic.iadd(base, offset)
-fn load<T>(at: Handle<T>) -> T                            = intrinsic.load(at)
-fn store<T>(at: Handle<T>, value: T) -> Unit              = intrinsic.store(at, value)
+fn handle_at(base: Region, offset: usize) -> Handle = intrinsic.iadd(base.offset, offset)
+fn load<T>(at: Handle) -> T                          = intrinsic.load(at)
+fn store<T>(at: Handle, value: T) -> Unit            = intrinsic.store(at, value)
 
 // ── Syscalls — the per-OS NUMBER stays in ck_codegen::resolution::syscall_spec ──
 // A syscall's pointer arg is a `Region` (an offset); codegen rebases it base+offset
@@ -96,13 +166,18 @@ fn store<T>(at: Handle<T>, value: T) -> Unit              = intrinsic.store(at, 
 // The `String`-typed conveniences (`write`/`openat` over a `String`) are NOT floor
 // leaves: splatting a `String`'s (position, len) is >1 op — it is CkLang over these
 // byte-level leaves, written in the String slice (plan_values_02 §5), like Concat.
-fn os_acquire(bytes: usize) -> Region                     = intrinsic.mmap(bytes)
-fn os_release(region: Region, bytes: usize) -> Unit       = intrinsic.munmap(region, bytes)
-fn write_bytes(fd: Int, buf: Region, len: Int) -> Unit    = intrinsic.write(fd, buf, len)
-fn openat(dirfd: Int, path: Region, flags: Int, mode: Int) -> Int = intrinsic.openat(dirfd, path, flags, mode)
-fn close(fd: Int) -> Int                                  = intrinsic.close(fd)
-fn clock_gettime(clock_id: Int, out: Region) -> Int       = intrinsic.clock_gettime(clock_id, out)
-fn nanosleep(req: Region, rem: Int) -> Int                = intrinsic.nanosleep(req, rem)
+// `mmap`/`munmap` are the RAW 1:1 leaves — `mmap` returns one word, the base
+// ADDRESS; each emits exactly one syscall, verbatim. The `Region`-building wrapper
+// (`os_acquire(bytes) -> Region = Region(Floor.mmap(bytes), bytes)`) is NOT a floor
+// leaf — pairing the address with the known size is allocator logic, one tier up in
+// the CkLang region library (Alloc.ck), like `write`/`openat` over a `String`.
+fn mmap(bytes: usize) -> usize                            = intrinsic.mmap(bytes)
+fn munmap(base: usize, bytes: usize) -> Unit              = intrinsic.munmap(base, bytes)
+fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit    = intrinsic.write(fd, buf, len)
+fn openat(dirfd: i64, path: Region, flags: i64, mode: i64) -> i64 = intrinsic.openat(dirfd, path, flags, mode)
+fn close(fd: i64) -> i64                                  = intrinsic.close(fd)
+fn clock_gettime(clock_id: i64, out: Region) -> i64       = intrinsic.clock_gettime(clock_id, out)
+fn nanosleep(req: Region, rem: i64) -> i64                = intrinsic.nanosleep(req, rem)
 
 // ── The one sanctioned non-1:1 grain — the recurring tick (setInterval / Timer.Start) ──
 // NOT a machine emission, and NOT a loop the program runs. It REGISTERS `handler`
@@ -116,4 +191,10 @@ fn nanosleep(req: Region, rem: Int) -> Int                = intrinsic.nanosleep(
 // pointer — so the no-fn-pointer lock holds. Returns a `TickHandle` for `defer`
 // teardown (deregister on both normal and crash exit). `Clock::tick(...)` is the
 // surface over this leaf. The lone exception; no second grain is ever added.
-fn tick(handler, interval) -> TickHandle = intrinsic.tick(handler, interval)
+//
+// `interval` is raw NANOSECONDS (an `i64`) — the floor names its own widths, never a
+// `TimeSpan` (that is Types.ck, one tier up). The `Clock::tick(handler, 20ms)` surface
+// converts the `TimeSpan` to nanoseconds before calling this leaf, so the floor stays
+// dependency-free. `handler` is untyped pending the `Function<Ret>` decision (Types.ck)
+// — the one open hole in the floor's type-safety.
+fn tick(handler, interval: i64) -> TickHandle = intrinsic.tick(handler, interval)

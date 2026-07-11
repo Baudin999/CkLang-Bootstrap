@@ -45,6 +45,51 @@ machinery — `const lifetime` / `const supervise` are ordinary actor-root const
 (`docs/actors.md:30`), and the effect-set is *computed* off the slots' rows, never
 declared (`docs/actors.md:112-129`). Nothing here needs a keyword or a Rust arm.
 
+## 1b. The whole model in one actor (owner's worked example)
+
+Every construct below is something the compiler *already* has — no special actor
+shape, no `SpawnExpr`, no scheduler loop. This is the target the whole slice
+subtracts toward.
+
+```ck
+actor Something {          // the Supervisor is nothing special — just another actor like this
+
+  state {
+    tickHandle: Handle
+  }
+
+  fn spawn() -> Unit {     // spawn is nothing special — an ordinary fn slot WE use to start the actor
+    tickHandle = Clock::tick(doSomething, 20ms)   // doSomething is INLINED here — NOT a function pointer;
+                                                  // units are first-class, so `20ms` is used directly
+  }
+
+  fn doSomething() -> Unit {
+    // do something
+  }
+
+  fn despawn() -> Unit {
+    // cleanup the tickHandle
+  }
+}
+```
+
+Reading it against the model:
+
+- **`state { tickHandle: Handle }`** is the `uniq` record — the memory boundary
+  (§1·1). It is the *only* mutable persistent thing; a `fn` has a stack, an actor
+  has `state`.
+- **`spawn` / `doSomething` / `despawn`** are ordinary `fn`s recognized **by
+  name** (§2), not by keyword. Strip nothing — they are already `FnDecl`s.
+- **`Clock::tick(doSomething, 20ms)`** is the surface over the one sanctioned
+  grain, `Floor.tick` (§4). It registers `doSomething` — **inlined at the
+  registration site, never a stored function pointer** (the no-fn-pointer lock) —
+  to fire every `20ms`, and returns a `TickHandle` stored in `state` and torn down
+  in `despawn`. Units (`20ms`) are first-class values, used directly.
+- **There is no loop, no `cycle`, no `step`.** The recurrence *is* the tick; the
+  single-threaded event loop dispatches ticks as messages. `Supervisor.ck` is
+  exactly this shape, plus `receive` slots to spawn and observe other actors and
+  emit the meta stream.
+
 ## 1a. The actor is ring-fenced — its memory bound is computed, not measured.
 
 This is the natural completion of "an actor is a memory boundary." Once every
@@ -141,18 +186,24 @@ it "the static `Type::spawn(...)` call." Delete the node.
 
 ## 4. The runtime is CkLang. The floor is one grain wider than the syscalls — deliberately.
 
-Every runtime unit is real CkLang over `Memory::*` / `Sys::*`: `Mailbox.ck` (the
+Every runtime unit is real CkLang over `Floor.*` / `Alloc.*`: `Mailbox.ck` (the
 bounded FIFO ring, straight-line word ops), `Clock.ck`, `Scheduler.ck` (the kernel
 *policy* — drain order, per-dispatch arena reset, park, drain-exit), `Supervisor.ck`.
 The compiler holds **no** actor runtime logic.
 
-The floor is `Sys::*`, `Memory::os_*`, the `Memory` machine-ops — **plus exactly
-one sanctioned exception**: the **recurring tick** (`Floor.tick`, the
-`setInterval` grain). Every CkLang loop carries a declared bound (`while<N>`,
-`rec<N>` — the bounded-everything lock); anything that must run indefinitely is
-not a loop but a handler registered on a tick, and that recurrence is the one
-form the surface *deliberately cannot spell*. This is **owner-locked**. It is the
-only non-syscall floor leaf, and it stays.
+The floor is `Floor.ck` — the OS syscalls, the raw `mmap`/`munmap`, and the memory
+machine-ops (`load`/`store`/`handle_at`) — **plus exactly one sanctioned exception**:
+the **recurring tick** (`Floor.tick`, the
+`setInterval` grain). Its *emission* grounds in an OS clock/nanosleep-family
+syscall (`clock_*` / `nano*`) — an OS-floor way to deliver a message on a tick;
+what makes it the one sanctioned **grain** rather than an ordinary syscall leaf is
+the **fire-indefinitely** recurrence. Every CkLang loop carries a declared bound
+(`while<N>`, `rec<N>` — the bounded-everything lock); anything that must run
+indefinitely is not a loop but a handler registered on a tick (`Clock::tick(handler,
+ms)`, §1b — `handler` inlined, never a function pointer), and that recurrence is
+the one form the surface *deliberately cannot spell*. This is **owner-locked**.
+There is **no scheduler `cycle` / loop-head**; the tick is the only non-syscall
+grain, and it stays.
 
 ## 5. The `= intrinsic`s in `Supervisor.ck` are feature-gaps, not design — they retire, they don't earn a channel.
 
@@ -294,7 +345,7 @@ locate stdlib `FnId`s by symbol name and special-desugar the call sites. Move ea
 recognition into the one registry (`ck_resolve/intrinsics.rs`):
 
 - The scheduler's recurrence becomes the `tick` intrinsic leaf — the sanctioned
-  grain (§4) — recognized like `Sys::*`, its registration emission owned by
+  grain (§4) — recognized like `Floor.*`, its registration emission owned by
   codegen keyed on the intrinsic, not a driver name-probe. There is no `step` and
   no loop-head: the scheduler is an ordinary actor whose ticks arrive as messages.
 - The four `Supervisor` forms become ordinary intrinsic leaves in the same
@@ -311,8 +362,8 @@ Tracked, not worked around. **No LC8 gate:** `dispatch` retires by lowering the
 static tag → handler match to **direct calls** (§5) — there are no fn pointers to
 wait on. When the `state` law covers the supervisor's arena/raise cell,
 `adopt`/`evict`/`raise_word` become ordinary `state` reads/writes — delete those.
-End state: zero `= intrinsic` in `Supervisor.ck`; the floor is `Sys::*` +
-`Memory::*` + the one `tick` grain, and nothing else.
+End state: zero `= intrinsic` in `Supervisor.ck`; the floor is `Floor.ck`'s syscall
++ memory-op leaves + the one `tick` grain, and nothing else.
 
 ## Ordering & test policy
 

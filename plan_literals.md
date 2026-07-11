@@ -41,12 +41,17 @@ The claim is an ordinary trait a `newtype` composes — no new keyword; `newtype
 `trait` / `composes` already exist.
 
 ```ck
-trait Literal {
-  const markers: List<Marker>          // ≥1, each positioned: prefix / suffix / embedded
+trait Literal<T> {
+  const markers: List<Marker, 4>       // ≥1, each positioned: Prefix / Suffix / Embedded
   const pattern: Pattern               // a bounded regular grammar with named captures
-  fn   from_literal(caps: Captures) -> Self   // captures → representation; const-evaluable
+  fn   from_literal(caps: Captures) -> T   // captures → representation; const-evaluable
 }
 ```
+
+The claimed type is the trait's **parameter** (`Literal<Color>`), exactly like `Add<T>`
+/ `Ord<T>` — there is **one impl syntax, `impl Literal<T>`; there is no `impl … for …`
+form anywhere in CkLang**. A `newtype` `composes Literal` to declare it claims a literal,
+and a separate `impl Literal<T>` block supplies the claim (the `Types.ck` form).
 
 - **`markers`** are the lexically-unambiguous triggers. Multiple are allowed and
   they carry a position, so `$` (prefix) and `USD` (suffix) both claim the same
@@ -61,41 +66,48 @@ trait Literal {
 `pattern` **subsumes** any "shape" tag: the grammar *is* the shape, declared in
 CkLang, so there is no closed `Shape` enum in Rust.
 
-## 3. The pattern DSL — bounded regular, with captures
+## 3. The pattern DSL — SETTLED in `LiteralDSL.ck` (owner, 2026-07-11)
 
-The complete, closed operator set (the one honest lexer primitive — how bytes
-become a segmented payload, the same category as "how to scan an integer"):
+The pattern DSL is no longer an open fork: it is a canonical root unit,
+**`LiteralDSL.ck`**, read by a generic bounded-regular engine in Rust (content in
+CkLang, mechanism in Rust — §0). `LiteralDSL.ck` declares three closed things, each
+pinned by an arch-test like the closed `intrinsic.<op>` registry:
 
-| form | meaning |
-|---|---|
-| `digit` `hex` `sign` | built-in character classes (`[0-9]`, `[0-9a-fA-F]`, `[+-]`) |
-| `'.'` `','` `'°'` `' '` | a literal character, matched verbatim |
-| `A \| B` | alternation **within a class only** — a finite set, e.g. `N \| S` |
-| `p{k}` `p{k,m}` | bounded repetition (exact / range) |
-| `p?` | optional |
-| `p+` | one-or-more, **bounded** by the representation's capacity (must resolve finite) |
-| `<name: p>` | a named capture — appears as `caps.name` |
-| `digit+ sep ','` | a **grouping separator**: digits with `,` separators scanned and *stripped* |
+1. **The character classes** (the CONTENT the engine matches) — the closed set
+   `digit hex alpha alnum sign ws`, each a bounded list of `CharRange`s.
+2. **The closed grammar-form set** (`data Form`) — every pattern node is exactly one:
+   `Class` · `Char` (`'x'`) · `Seq` (juxtaposition) · `Alt` (finite single-char, `'N'|'S'`)
+   · `Repeat` (`p{k}`/`p{k,m}`) · `Optional` (`p?`) · `OneOrMore` (`p+`, bounded by the
+   capture width) · `Capture` (`<name: p>`) · `Sep` (`digit+ sep ','`). **No**
+   whole-lexeme alternation, **no** recursion, **no** unbounded `*` — those are the
+   parser's, one rung up.
+3. **The capture-typing rule** — the closed table mapping a capture's pattern shape to
+   `caps.name`'s type, so a `from_literal` body type-checks: `digit`/`hex` runs → `Int`;
+   a decimal shape (`digit+ '.' digit+`) → `Float`; a single char / `Alt` → `Char`;
+   `alpha+`/`alnum+` → `String<N>`; `p?` → `Option<T>`; a `const` sub-pattern → its
+   shape's type. (Integer captures are `Int` — owner default.)
 
-Named sub-patterns are themselves `Types` constants, so the grammar composes and
-stays entirely in CkLang:
+Sub-patterns compose as ordinary `const Pattern`s in `LiteralDSL.ck` (or `Types.ck`),
+referenced by bareword in a capture:
 
 ```ck
-const NS  = `N | S`
-const EW  = `E | W`
-const deg = `digit+ '.' digit+`
+const NS:  Pattern = `'N' | 'S'`               // Char
+const EW:  Pattern = `'E' | 'W'`               // Char
+const deg: Pattern = `digit+ '.' digit+`       // Float
 ```
 
-There is deliberately **no** cross-form alternation (whole-lexeme `A|B`), **no**
-recursion, and **no** unbounded `*` — those are the parser's, not the lexer's.
+The full grammar, with the surface-spelling table and the capture-typing table, is
+**`LiteralDSL.ck`** — that file is canonical; this section summarizes it.
 
 ## 4. Worked examples (these are the law, not illustrations)
 
 **Color** — one prefix marker, an optional trailing group:
 
 ```ck
-newtype Color = u32  composes Literal, Ord, Equals, Show {
-  const markers = [ prefix "#" ]
+newtype Color = u32  composes Literal, Ord, Equals, Show
+
+impl Literal<Color> {
+  const markers = [ Prefix("#") ]
   const pattern = `<rgb: hex{6}> <a: hex{2}>?`          // #RRGGBB or #RRGGBBAA
   fn from_literal(c) = Color(pack(c.rgb, c.a ?? 0xFF))
 }
@@ -106,15 +118,15 @@ locale (thousands vs decimal) is explicit; US and EU are the same claim with the
 separator roles swapped:
 
 ```ck
-newtype Money<currency: Currency> = i64      // i64 minor units
+newtype Money<currency: Currency> = i64  composes Literal, …   // i64 minor units
 
-impl Literal for Money<USD> {
-  const markers = [ prefix "$", suffix "USD" ]
+impl Literal<Money<USD>> {
+  const markers = [ Prefix("$"), Suffix("USD") ]
   const pattern = `<whole: digit+ sep ','> '.' <cents: digit{2}>`   // $1,000.50
   fn from_literal(m) = Money(m.whole * 100 + m.cents)
 }
-impl Literal for Money<EUR> {
-  const markers = [ prefix "€", suffix "EUR" ]
+impl Literal<Money<EUR>> {
+  const markers = [ Prefix("€"), Suffix("EUR") ]
   const pattern = `<whole: digit+ sep '.'> ',' <cents: digit{2}>`   // €1.000,50
   fn from_literal(m) = Money(m.whole * 100 + m.cents)
 }
@@ -124,8 +136,10 @@ impl Literal for Money<EUR> {
 marker:
 
 ```ck
-newtype Geo = (| lat: f64, lon: f64 |)  composes Literal, Ord, Equals, Show {
-  const markers = [ embedded "°" ]
+newtype Geo = (| lat: f64, lon: f64 |)  composes Literal, Ord, Equals, Show
+
+impl Literal<Geo> {
+  const markers = [ Embedded("°") ]
   const pattern = `<lat: deg> '°' <latd: NS> ' ' <lon: deg> '°' <lond: EW>`  // 40.7128°N 74.0060°W
   fn from_literal(g) = Geo(signed(g.lat, g.latd), signed(g.lon, g.lond))
 }
@@ -195,11 +209,13 @@ surface (a pattern engine) but **zero type-name branches** — the engine is gen
 all content is `Types` — so `plan_values`'s reduction-budget expectation 2 (the
 R5 line) holds.
 
-1. **`Types` types** — declare `Marker` (with prefix/suffix/embedded position),
-   `Pattern`, `Captures`, and the `Literal` trait. Pure CkLang.
+1. **`LiteralDSL.ck`** — the claim vocabulary (`Marker`, `Pattern`, `Captures`, the
+   `Literal<T>` trait), the character classes, the closed `data Form` grammar set, and
+   the capture-typing rule. Pure CkLang; a root unit. (Already authored.)
 2. **The bounded-regular engine** (`ck_lex`) — a generic, content-free matcher over
-   the §3 DSL. It scans by a handed pattern and yields captures; it names no type.
-   This is the one new Rust mechanism, and it is *closed and bounded* by §1/§3.
+   the `LiteralDSL.ck` DSL (§3). It scans by a handed pattern and yields captures; it
+   names no type. This is the one new Rust mechanism, *closed and bounded* by §1/§3
+   and pinned to `LiteralDSL.ck`'s `Form` set by an arch-test.
 3. **`LiteralClaims` settle pass** (driver) — extract `(markers, pattern,
    from_literal, TypeId)` from `Types`'s compiled form; enforce marker-uniqueness
    (§6·3, new diag); thread to lex / check / lower (the `VariantTags` precedent).
@@ -209,13 +225,20 @@ R5 line) holds.
    captures to the newtype's repr (§5), reusing the generic value-type lowering; no
    per-literal arm.
 
-## Open forks (owner decisions)
+## Settled (owner decisions, 2026-07-11)
 
-- **§3 — the exact DSL operator set + spelling.** §3 is the proposal; ratify or
-  adjust it. This is the load-bearing grammar decision (was `plan_values` §4d·1).
-- **`Marker` spelling + suffix/embedded dispatch** — how a position is written, and
-  the scanner strategy for non-prefix markers (§6·2).
-- **`from_literal` defaults** — the no-op default (a lone digit-run *is* the repr
-  integer) and the exact const-eval contract for folding.
-- **`String` / `List` retrofit** — move them onto the `Literal` path now, or after
-  the world-types land (§7).
+- **The DSL — SETTLED in `LiteralDSL.ck`** (§3): the closed character-class set
+  (`digit hex alpha alnum sign ws`), the closed `data Form` grammar set, and the
+  capture-typing table. No longer an open fork.
+- **`Marker` spelling — SETTLED**: `data Marker { Prefix, Suffix, Embedded }`
+  (`Prefix("#")`, `Suffix("USD")`, `Embedded("°")`), in `LiteralDSL.ck`.
+- **`from_literal` — SETTLED as a foldable sublanguage** (§5): capture fields +
+  Prelude arithmetic + `??` + const-folding `if`/`match` + the constructor; no loops,
+  no I/O, no allocation. A constant literal folds to `iconst`(s); it is neither a
+  general CTFE nor a runtime call. (The suffix/embedded scanner strategy of §6·2 is a
+  mechanical lexer detail, not a language fork.)
+
+## Remaining fork (owner decision)
+
+- **`String` / `List` retrofit timing** — move their literals onto the `Literal`
+  path now, or after the world-types land (§7). The only open sequencing call.

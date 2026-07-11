@@ -41,7 +41,9 @@ The rules, non-negotiable:
    2026-07-10): the raw OS syscalls, the `Memory` machine-ops, **and the scalar
    ISA** (`iadd`/`fadd`/`icmp`/`ireduce`/…), each named explicitly as
    `intrinsic.<opcode>` in `Floor.ck` and **emitted verbatim**, plus the one
-   sanctioned non-1:1 grain (the scheduler cycle back-edge). The test is
+   sanctioned non-1:1 grain (the recurring tick — `Floor.tick`, the `setInterval`
+   grain; there is no scheduler cycle / loop-head — owner decision, 2026-07-10).
+   The test is
    mechanical: **is it exactly one instruction, sent with zero translation?** Yes
    → it may be an intrinsic. No → it is CkLang over the leaves. A *compound*
    intrinsic — one the lowering pass desugars to a `CallIndirect`, a cell store,

@@ -2,12 +2,30 @@
 // every Primitive impl is written out, ONE PER CONCRETE TYPE, calling exactly one
 // Floor leaf.
 //
+// Binary-op traits are `Op<A, B, R>` — the fully general shape (owner decision,
+// 2026-07-10): the two operands and the result each carry their own type, so
+// `Time - Time -> TimeSpan`, `Money<USD> + Money<USD> -> Money<USD>`, and the
+// numeric tower `i8 + f32 -> f32` are ordinary coherence rows, not special cases.
+// Coherence keys on the INPUT pair `[A, B]` (plan_coherence §1 — "the ordered
+// input-position TypeIds"); `R` is the output that pair DETERMINES, so a given
+// `(A, B)` maps to exactly one impl and one `R`. Homogeneous ops are just the
+// diagonal: `Add<i8, i8, i8>`. Comparisons are `<A, B>` (the result is nailed to
+// `Bool`); unary ops are `<T>`.
+//
 // There is no generic `impl Add<T: Integer>`, no macro, no compiler arm. The impl
-// a program selects — by operand type, coherence guarantees exactly one — is the
-// impl that names the leaf. `Add<i32>` and `Add<u32>` both call `Floor.iadd` (add
-// is sign-blind), but `Div<i32>` calls `Floor.sdiv` and `Div<u32>` calls
-// `Floor.udiv`: the signedness SPLIT is which impl was written, never a tag the
-// compiler reads. "The impl picks, the compiler emits."
+// a program selects — by operand pair, coherence guarantees exactly one — is the
+// impl that names the leaf. `Add<i32,i32,i32>` and `Add<u32,u32,u32>` both call
+// `Floor.iadd` (add is sign-blind), but `Div<i32,i32,i32>` calls `Floor.sdiv` and
+// `Div<u32,u32,u32>` calls `Floor.udiv`: the signedness SPLIT is which impl was
+// written, never a tag the compiler reads. "The impl picks, the compiler emits."
+//
+// Heterogeneous numeric ops NEVER widen implicitly (plan_values_02 §1a is
+// load-bearing: no value is silently reshaped). A cross-type impl coerces its
+// narrow operand with an EXPLICIT turbofish and delegates to the homogeneous impl:
+//   impl Add<i8, f32, f32> { fn add(a: i8, b: f32) -> f32 = Add<f32,f32,f32>::add(a::f32, b) }
+// The `a::f32` is the §1b coercion turbofish, written out — the widening is visible,
+// not magic. This is the ONE demonstrated pattern; the full promotion lattice (which
+// cross-pairs are blessed, and each `R`) is spelled per-pair the same way.
 //
 // This is the destination the `binop_lower` arms lower onto (plan_operators §3):
 //   a + b  →  Add::add(a, b)  →  the selected impl  →  Floor.iadd  →  intrinsic.iadd
@@ -28,87 +46,98 @@ mod Prelude
 //  Arithmetic — Add / Sub / Mul share the sign-blind integer leaf
 // ═══════════════════════════════════════════════════════════════════════════
 
-trait Add<T> {
-   fn add(a: T, b: T) -> T
+trait Add<A, B, R> {
+   fn add(a: A, b: B) -> R
 }
 
-impl Add<i8>  { fn add(a: i8,  b: i8)  -> i8  = Floor.iadd(a, b) }
-impl Add<i16> { fn add(a: i16, b: i16) -> i16 = Floor.iadd(a, b) }
-impl Add<i32> { fn add(a: i32, b: i32) -> i32 = Floor.iadd(a, b) }
-impl Add<i64> { fn add(a: i64, b: i64) -> i64 = Floor.iadd(a, b) }
-impl Add<u8>  { fn add(a: u8,  b: u8)  -> u8  = Floor.iadd(a, b) }
-impl Add<u16> { fn add(a: u16, b: u16) -> u16 = Floor.iadd(a, b) }
-impl Add<u32> { fn add(a: u32, b: u32) -> u32 = Floor.iadd(a, b) }
-impl Add<u64> { fn add(a: u64, b: u64) -> u64 = Floor.iadd(a, b) }
-impl Add<f32> { fn add(a: f32, b: f32) -> f32 = Floor.fadd(a, b) }
-impl Add<f64> { fn add(a: f64, b: f64) -> f64 = Floor.fadd(a, b) }
+impl Add<i8,  i8,  i8>  { fn add(a: i8,  b: i8)  -> i8  = Floor.iadd(a, b) }
+impl Add<i16, i16, i16> { fn add(a: i16, b: i16) -> i16 = Floor.iadd(a, b) }
+impl Add<i32, i32, i32> { fn add(a: i32, b: i32) -> i32 = Floor.iadd(a, b) }
+impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = Floor.iadd(a, b) }
+impl Add<u8,  u8,  u8>  { fn add(a: u8,  b: u8)  -> u8  = Floor.iadd(a, b) }
+impl Add<u16, u16, u16> { fn add(a: u16, b: u16) -> u16 = Floor.iadd(a, b) }
+impl Add<u32, u32, u32> { fn add(a: u32, b: u32) -> u32 = Floor.iadd(a, b) }
+impl Add<u64, u64, u64> { fn add(a: u64, b: u64) -> u64 = Floor.iadd(a, b) }
+impl Add<f32, f32, f32> { fn add(a: f32, b: f32) -> f32 = Floor.fadd(a, b) }
+impl Add<f64, f64, f64> { fn add(a: f64, b: f64) -> f64 = Floor.fadd(a, b) }
 
-trait Sub<T> {
-   fn sub(a: T, b: T) -> T
+trait Sub<A, B, R> {
+   fn sub(a: A, b: B) -> R
 }
 
-impl Sub<i8>  { fn sub(a: i8,  b: i8)  -> i8  = Floor.isub(a, b) }
-impl Sub<i16> { fn sub(a: i16, b: i16) -> i16 = Floor.isub(a, b) }
-impl Sub<i32> { fn sub(a: i32, b: i32) -> i32 = Floor.isub(a, b) }
-impl Sub<i64> { fn sub(a: i64, b: i64) -> i64 = Floor.isub(a, b) }
-impl Sub<u8>  { fn sub(a: u8,  b: u8)  -> u8  = Floor.isub(a, b) }
-impl Sub<u16> { fn sub(a: u16, b: u16) -> u16 = Floor.isub(a, b) }
-impl Sub<u32> { fn sub(a: u32, b: u32) -> u32 = Floor.isub(a, b) }
-impl Sub<u64> { fn sub(a: u64, b: u64) -> u64 = Floor.isub(a, b) }
-impl Sub<f32> { fn sub(a: f32, b: f32) -> f32 = Floor.fsub(a, b) }
-impl Sub<f64> { fn sub(a: f64, b: f64) -> f64 = Floor.fsub(a, b) }
+impl Sub<i8,  i8,  i8>  { fn sub(a: i8,  b: i8)  -> i8  = Floor.isub(a, b) }
+impl Sub<i16, i16, i16> { fn sub(a: i16, b: i16) -> i16 = Floor.isub(a, b) }
+impl Sub<i32, i32, i32> { fn sub(a: i32, b: i32) -> i32 = Floor.isub(a, b) }
+impl Sub<i64, i64, i64> { fn sub(a: i64, b: i64) -> i64 = Floor.isub(a, b) }
+impl Sub<u8,  u8,  u8>  { fn sub(a: u8,  b: u8)  -> u8  = Floor.isub(a, b) }
+impl Sub<u16, u16, u16> { fn sub(a: u16, b: u16) -> u16 = Floor.isub(a, b) }
+impl Sub<u32, u32, u32> { fn sub(a: u32, b: u32) -> u32 = Floor.isub(a, b) }
+impl Sub<u64, u64, u64> { fn sub(a: u64, b: u64) -> u64 = Floor.isub(a, b) }
+impl Sub<f32, f32, f32> { fn sub(a: f32, b: f32) -> f32 = Floor.fsub(a, b) }
+impl Sub<f64, f64, f64> { fn sub(a: f64, b: f64) -> f64 = Floor.fsub(a, b) }
 
-trait Mul<T> {
-   fn mul(a: T, b: T) -> T
+trait Mul<A, B, R> {
+   fn mul(a: A, b: B) -> R
 }
 
-impl Mul<i8>  { fn mul(a: i8,  b: i8)  -> i8  = Floor.imul(a, b) }
-impl Mul<i16> { fn mul(a: i16, b: i16) -> i16 = Floor.imul(a, b) }
-impl Mul<i32> { fn mul(a: i32, b: i32) -> i32 = Floor.imul(a, b) }
-impl Mul<i64> { fn mul(a: i64, b: i64) -> i64 = Floor.imul(a, b) }
-impl Mul<u8>  { fn mul(a: u8,  b: u8)  -> u8  = Floor.imul(a, b) }
-impl Mul<u16> { fn mul(a: u16, b: u16) -> u16 = Floor.imul(a, b) }
-impl Mul<u32> { fn mul(a: u32, b: u32) -> u32 = Floor.imul(a, b) }
-impl Mul<u64> { fn mul(a: u64, b: u64) -> u64 = Floor.imul(a, b) }
-impl Mul<f32> { fn mul(a: f32, b: f32) -> f32 = Floor.fmul(a, b) }
-impl Mul<f64> { fn mul(a: f64, b: f64) -> f64 = Floor.fmul(a, b) }
+impl Mul<i8,  i8,  i8>  { fn mul(a: i8,  b: i8)  -> i8  = Floor.imul(a, b) }
+impl Mul<i16, i16, i16> { fn mul(a: i16, b: i16) -> i16 = Floor.imul(a, b) }
+impl Mul<i32, i32, i32> { fn mul(a: i32, b: i32) -> i32 = Floor.imul(a, b) }
+impl Mul<i64, i64, i64> { fn mul(a: i64, b: i64) -> i64 = Floor.imul(a, b) }
+impl Mul<u8,  u8,  u8>  { fn mul(a: u8,  b: u8)  -> u8  = Floor.imul(a, b) }
+impl Mul<u16, u16, u16> { fn mul(a: u16, b: u16) -> u16 = Floor.imul(a, b) }
+impl Mul<u32, u32, u32> { fn mul(a: u32, b: u32) -> u32 = Floor.imul(a, b) }
+impl Mul<u64, u64, u64> { fn mul(a: u64, b: u64) -> u64 = Floor.imul(a, b) }
+impl Mul<f32, f32, f32> { fn mul(a: f32, b: f32) -> f32 = Floor.fmul(a, b) }
+impl Mul<f64, f64, f64> { fn mul(a: f64, b: f64) -> f64 = Floor.fmul(a, b) }
+
+// ─── The heterogeneous numeric tower — the ONE demonstrated widening pattern ───
+// A cross-type op coerces the narrow operand with an EXPLICIT `::` turbofish
+// (plan_values_02 §1b) and delegates to the homogeneous diagonal above. The
+// widening is written, never implicit — §1a holds. These two are the exemplar
+// (`i8 + f32`, both orders); the full promotion lattice (same-sign integer
+// widenings + int→float; mixed-sign stays explicit) is authored per-pair the
+// SAME way, pending the owner's promotion-rule ratification. No compiler arm.
+impl Add<i8, f32, f32> { fn add(a: i8,  b: f32) -> f32 = Add<f32, f32, f32>::add(a::f32, b) }
+impl Add<f32, i8, f32> { fn add(a: f32, b: i8)  -> f32 = Add<f32, f32, f32>::add(a, b::f32) }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Divide & remainder — HERE the type picks a different leaf (signed vs unsigned)
 // ═══════════════════════════════════════════════════════════════════════════
 
-trait Div<T> {
-   fn div(a: T, b: T) -> T
+trait Div<A, B, R> {
+   fn div(a: A, b: B) -> R
 }
 
-impl Div<i8>  { fn div(a: i8,  b: i8)  -> i8  = Floor.sdiv(a, b) }   // signed → sdiv
-impl Div<i16> { fn div(a: i16, b: i16) -> i16 = Floor.sdiv(a, b) }
-impl Div<i32> { fn div(a: i32, b: i32) -> i32 = Floor.sdiv(a, b) }
-impl Div<i64> { fn div(a: i64, b: i64) -> i64 = Floor.sdiv(a, b) }
-impl Div<u8>  { fn div(a: u8,  b: u8)  -> u8  = Floor.udiv(a, b) }   // unsigned → udiv
-impl Div<u16> { fn div(a: u16, b: u16) -> u16 = Floor.udiv(a, b) }
-impl Div<u32> { fn div(a: u32, b: u32) -> u32 = Floor.udiv(a, b) }
-impl Div<u64> { fn div(a: u64, b: u64) -> u64 = Floor.udiv(a, b) }
-impl Div<f32> { fn div(a: f32, b: f32) -> f32 = Floor.fdiv(a, b) }   // float → fdiv
-impl Div<f64> { fn div(a: f64, b: f64) -> f64 = Floor.fdiv(a, b) }
+impl Div<i8,  i8,  i8>  { fn div(a: i8,  b: i8)  -> i8  = Floor.sdiv(a, b) }   // signed → sdiv
+impl Div<i16, i16, i16> { fn div(a: i16, b: i16) -> i16 = Floor.sdiv(a, b) }
+impl Div<i32, i32, i32> { fn div(a: i32, b: i32) -> i32 = Floor.sdiv(a, b) }
+impl Div<i64, i64, i64> { fn div(a: i64, b: i64) -> i64 = Floor.sdiv(a, b) }
+impl Div<u8,  u8,  u8>  { fn div(a: u8,  b: u8)  -> u8  = Floor.udiv(a, b) }   // unsigned → udiv
+impl Div<u16, u16, u16> { fn div(a: u16, b: u16) -> u16 = Floor.udiv(a, b) }
+impl Div<u32, u32, u32> { fn div(a: u32, b: u32) -> u32 = Floor.udiv(a, b) }
+impl Div<u64, u64, u64> { fn div(a: u64, b: u64) -> u64 = Floor.udiv(a, b) }
+impl Div<f32, f32, f32> { fn div(a: f32, b: f32) -> f32 = Floor.fdiv(a, b) }   // float → fdiv
+impl Div<f64, f64, f64> { fn div(a: f64, b: f64) -> f64 = Floor.fdiv(a, b) }
 
 // `%` is integer-only — there is no float remainder leaf (plan_values_02 §4b).
-trait Rem<T> {
-   fn rem(a: T, b: T) -> T
+trait Rem<A, B, R> {
+   fn rem(a: A, b: B) -> R
 }
 
-impl Rem<i8>  { fn rem(a: i8,  b: i8)  -> i8  = Floor.srem(a, b) }   // signed → srem
-impl Rem<i16> { fn rem(a: i16, b: i16) -> i16 = Floor.srem(a, b) }
-impl Rem<i32> { fn rem(a: i32, b: i32) -> i32 = Floor.srem(a, b) }
-impl Rem<i64> { fn rem(a: i64, b: i64) -> i64 = Floor.srem(a, b) }
-impl Rem<u8>  { fn rem(a: u8,  b: u8)  -> u8  = Floor.urem(a, b) }   // unsigned → urem
-impl Rem<u16> { fn rem(a: u16, b: u16) -> u16 = Floor.urem(a, b) }
-impl Rem<u32> { fn rem(a: u32, b: u32) -> u32 = Floor.urem(a, b) }
-impl Rem<u64> { fn rem(a: u64, b: u64) -> u64 = Floor.urem(a, b) }
+impl Rem<i8,  i8,  i8>  { fn rem(a: i8,  b: i8)  -> i8  = Floor.srem(a, b) }   // signed → srem
+impl Rem<i16, i16, i16> { fn rem(a: i16, b: i16) -> i16 = Floor.srem(a, b) }
+impl Rem<i32, i32, i32> { fn rem(a: i32, b: i32) -> i32 = Floor.srem(a, b) }
+impl Rem<i64, i64, i64> { fn rem(a: i64, b: i64) -> i64 = Floor.srem(a, b) }
+impl Rem<u8,  u8,  u8>  { fn rem(a: u8,  b: u8)  -> u8  = Floor.urem(a, b) }   // unsigned → urem
+impl Rem<u16, u16, u16> { fn rem(a: u16, b: u16) -> u16 = Floor.urem(a, b) }
+impl Rem<u32, u32, u32> { fn rem(a: u32, b: u32) -> u32 = Floor.urem(a, b) }
+impl Rem<u64, u64, u64> { fn rem(a: u64, b: u64) -> u64 = Floor.urem(a, b) }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Unary negate — `-a`. Integer `ineg` is sign-blind (unsigned wraps, two's
 //  complement — total, no guard, plan_values_02 §1.5); floats use `fneg`.
+//  Unary ops are `<T>` — one operand, one result, the same type.
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Neg<T> {
@@ -127,7 +156,9 @@ impl Neg<f32> { fn neg(a: f32) -> f32 = Floor.fneg(a) }
 impl Neg<f64> { fn neg(a: f64) -> f64 = Floor.fneg(a) }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Equality — `==` / `!=`. eq/ne are sign-blind (`ieq`/`ine`); every int-repr
+//  Equality — `==` / `!=`. `Equals<T>` is HOMOGENEOUS — you do not equate across
+//  types (the strict-in boundary; owner-locked, plan_traits §1a), so the key fills
+//  ONE slot, not an operand pair. eq/ne are sign-blind (`ieq`/`ine`); every int-repr
 //  type (incl. Char, Bool, bit) uses them; floats use `feq`/`fne`.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -151,8 +182,10 @@ impl Equals<f32>  { fn equals(a: f32,  b: f32)  -> Bool = Floor.feq(a, b)   fn n
 impl Equals<f64>  { fn equals(a: f64,  b: f64)  -> Bool = Floor.feq(a, b)   fn not_equals(a: f64,  b: f64)  -> Bool = Floor.fne(a, b) }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Ordering — `<` `<=` `>` `>=`. THE signedness split: signed → s-leaves,
-//  unsigned → u-leaves, float → f-leaves. Char orders by codepoint (unsigned).
+//  Ordering — `<` `<=` `>` `>=`. `Ord<T>` is HOMOGENEOUS — you do not order across
+//  types (the strict-in boundary; owner-locked, plan_traits §1a), so the key fills
+//  ONE slot. THE signedness split: signed → s-leaves, unsigned → u-leaves, float →
+//  f-leaves. Char orders by codepoint (unsigned).
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Ord<T> {
@@ -230,53 +263,51 @@ impl Ord<f64> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Bitwise — `&` `|` `^` `~`. Sign-blind over the integer / bit families.
-//  (Operator SYMBOL for `bxor` is not yet assigned — plan_values_02 §4b lists
-//  `& | ~ << >>` but not xor, and reserves `^`; until an `operator` decl binds
-//  it, `BitXor` is reachable only as `BitXor::bxor(a, b)`. Owner decision pending.)
+//  Bitwise — `&` `|` `^` `~`. `Op<A, B, R>` like the other binary ops; sign-blind
+//  over the integer / bit families. Impls are the homogeneous diagonal.
 // ═══════════════════════════════════════════════════════════════════════════
 
-trait BitAnd<T> {
-   fn band(a: T, b: T) -> T
+trait BitAnd<A, B, R> {
+   fn band(a: A, b: B) -> R
 }
 
-impl BitAnd<i8>  { fn band(a: i8,  b: i8)  -> i8  = Floor.band(a, b) }
-impl BitAnd<i16> { fn band(a: i16, b: i16) -> i16 = Floor.band(a, b) }
-impl BitAnd<i32> { fn band(a: i32, b: i32) -> i32 = Floor.band(a, b) }
-impl BitAnd<i64> { fn band(a: i64, b: i64) -> i64 = Floor.band(a, b) }
-impl BitAnd<u8>  { fn band(a: u8,  b: u8)  -> u8  = Floor.band(a, b) }
-impl BitAnd<u16> { fn band(a: u16, b: u16) -> u16 = Floor.band(a, b) }
-impl BitAnd<u32> { fn band(a: u32, b: u32) -> u32 = Floor.band(a, b) }
-impl BitAnd<u64> { fn band(a: u64, b: u64) -> u64 = Floor.band(a, b) }
-impl BitAnd<bit> { fn band(a: bit, b: bit) -> bit = Floor.band(a, b) }
+impl BitAnd<i8,  i8,  i8>  { fn band(a: i8,  b: i8)  -> i8  = Floor.band(a, b) }
+impl BitAnd<i16, i16, i16> { fn band(a: i16, b: i16) -> i16 = Floor.band(a, b) }
+impl BitAnd<i32, i32, i32> { fn band(a: i32, b: i32) -> i32 = Floor.band(a, b) }
+impl BitAnd<i64, i64, i64> { fn band(a: i64, b: i64) -> i64 = Floor.band(a, b) }
+impl BitAnd<u8,  u8,  u8>  { fn band(a: u8,  b: u8)  -> u8  = Floor.band(a, b) }
+impl BitAnd<u16, u16, u16> { fn band(a: u16, b: u16) -> u16 = Floor.band(a, b) }
+impl BitAnd<u32, u32, u32> { fn band(a: u32, b: u32) -> u32 = Floor.band(a, b) }
+impl BitAnd<u64, u64, u64> { fn band(a: u64, b: u64) -> u64 = Floor.band(a, b) }
+impl BitAnd<bit, bit, bit> { fn band(a: bit, b: bit) -> bit = Floor.band(a, b) }
 
-trait BitOr<T> {
-   fn bor(a: T, b: T) -> T
+trait BitOr<A, B, R> {
+   fn bor(a: A, b: B) -> R
 }
 
-impl BitOr<i8>  { fn bor(a: i8,  b: i8)  -> i8  = Floor.bor(a, b) }
-impl BitOr<i16> { fn bor(a: i16, b: i16) -> i16 = Floor.bor(a, b) }
-impl BitOr<i32> { fn bor(a: i32, b: i32) -> i32 = Floor.bor(a, b) }
-impl BitOr<i64> { fn bor(a: i64, b: i64) -> i64 = Floor.bor(a, b) }
-impl BitOr<u8>  { fn bor(a: u8,  b: u8)  -> u8  = Floor.bor(a, b) }
-impl BitOr<u16> { fn bor(a: u16, b: u16) -> u16 = Floor.bor(a, b) }
-impl BitOr<u32> { fn bor(a: u32, b: u32) -> u32 = Floor.bor(a, b) }
-impl BitOr<u64> { fn bor(a: u64, b: u64) -> u64 = Floor.bor(a, b) }
-impl BitOr<bit> { fn bor(a: bit, b: bit) -> bit = Floor.bor(a, b) }
+impl BitOr<i8,  i8,  i8>  { fn bor(a: i8,  b: i8)  -> i8  = Floor.bor(a, b) }
+impl BitOr<i16, i16, i16> { fn bor(a: i16, b: i16) -> i16 = Floor.bor(a, b) }
+impl BitOr<i32, i32, i32> { fn bor(a: i32, b: i32) -> i32 = Floor.bor(a, b) }
+impl BitOr<i64, i64, i64> { fn bor(a: i64, b: i64) -> i64 = Floor.bor(a, b) }
+impl BitOr<u8,  u8,  u8>  { fn bor(a: u8,  b: u8)  -> u8  = Floor.bor(a, b) }
+impl BitOr<u16, u16, u16> { fn bor(a: u16, b: u16) -> u16 = Floor.bor(a, b) }
+impl BitOr<u32, u32, u32> { fn bor(a: u32, b: u32) -> u32 = Floor.bor(a, b) }
+impl BitOr<u64, u64, u64> { fn bor(a: u64, b: u64) -> u64 = Floor.bor(a, b) }
+impl BitOr<bit, bit, bit> { fn bor(a: bit, b: bit) -> bit = Floor.bor(a, b) }
 
-trait BitXor<T> {
-   fn bxor(a: T, b: T) -> T
+trait BitXor<A, B, R> {
+   fn bxor(a: A, b: B) -> R
 }
 
-impl BitXor<i8>  { fn bxor(a: i8,  b: i8)  -> i8  = Floor.bxor(a, b) }
-impl BitXor<i16> { fn bxor(a: i16, b: i16) -> i16 = Floor.bxor(a, b) }
-impl BitXor<i32> { fn bxor(a: i32, b: i32) -> i32 = Floor.bxor(a, b) }
-impl BitXor<i64> { fn bxor(a: i64, b: i64) -> i64 = Floor.bxor(a, b) }
-impl BitXor<u8>  { fn bxor(a: u8,  b: u8)  -> u8  = Floor.bxor(a, b) }
-impl BitXor<u16> { fn bxor(a: u16, b: u16) -> u16 = Floor.bxor(a, b) }
-impl BitXor<u32> { fn bxor(a: u32, b: u32) -> u32 = Floor.bxor(a, b) }
-impl BitXor<u64> { fn bxor(a: u64, b: u64) -> u64 = Floor.bxor(a, b) }
-impl BitXor<bit> { fn bxor(a: bit, b: bit) -> bit = Floor.bxor(a, b) }
+impl BitXor<i8,  i8,  i8>  { fn bxor(a: i8,  b: i8)  -> i8  = Floor.bxor(a, b) }
+impl BitXor<i16, i16, i16> { fn bxor(a: i16, b: i16) -> i16 = Floor.bxor(a, b) }
+impl BitXor<i32, i32, i32> { fn bxor(a: i32, b: i32) -> i32 = Floor.bxor(a, b) }
+impl BitXor<i64, i64, i64> { fn bxor(a: i64, b: i64) -> i64 = Floor.bxor(a, b) }
+impl BitXor<u8,  u8,  u8>  { fn bxor(a: u8,  b: u8)  -> u8  = Floor.bxor(a, b) }
+impl BitXor<u16, u16, u16> { fn bxor(a: u16, b: u16) -> u16 = Floor.bxor(a, b) }
+impl BitXor<u32, u32, u32> { fn bxor(a: u32, b: u32) -> u32 = Floor.bxor(a, b) }
+impl BitXor<u64, u64, u64> { fn bxor(a: u64, b: u64) -> u64 = Floor.bxor(a, b) }
+impl BitXor<bit, bit, bit> { fn bxor(a: bit, b: bit) -> bit = Floor.bxor(a, b) }
 
 trait BitNot<T> {
    fn bnot(a: T) -> T
@@ -293,42 +324,44 @@ impl BitNot<u64> { fn bnot(a: u64) -> u64 = Floor.bnot(a) }
 impl BitNot<bit> { fn bnot(a: bit) -> bit = Floor.bnot(a) }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Shifts — `<<` `>>`. Left shift is sign-blind (`ishl`); RIGHT shift is the
-//  signedness split (arithmetic `sshr` vs logical `ushr`). The count is the same
-//  type as the value (Floor.ishl<T>(a: T, n: T)); a program coerces a wider count.
+//  Shifts — `<<` `>>`. `Op<A, B, R>`: the value `A`, the count `B`, result `R`.
+//  Left shift is sign-blind (`ishl`); RIGHT shift is the signedness split
+//  (arithmetic `sshr` vs logical `ushr`). Impls keep value = count = result;
+//  a program coerces a wider count with an explicit turbofish.
 // ═══════════════════════════════════════════════════════════════════════════
 
-trait Shl<T> {
-   fn shl(a: T, n: T) -> T
+trait Shl<A, B, R> {
+   fn shl(a: A, n: B) -> R
 }
 
-impl Shl<i8>  { fn shl(a: i8,  n: i8)  -> i8  = Floor.ishl(a, n) }
-impl Shl<i16> { fn shl(a: i16, n: i16) -> i16 = Floor.ishl(a, n) }
-impl Shl<i32> { fn shl(a: i32, n: i32) -> i32 = Floor.ishl(a, n) }
-impl Shl<i64> { fn shl(a: i64, n: i64) -> i64 = Floor.ishl(a, n) }
-impl Shl<u8>  { fn shl(a: u8,  n: u8)  -> u8  = Floor.ishl(a, n) }
-impl Shl<u16> { fn shl(a: u16, n: u16) -> u16 = Floor.ishl(a, n) }
-impl Shl<u32> { fn shl(a: u32, n: u32) -> u32 = Floor.ishl(a, n) }
-impl Shl<u64> { fn shl(a: u64, n: u64) -> u64 = Floor.ishl(a, n) }
-impl Shl<bit> { fn shl(a: bit, n: bit) -> bit = Floor.ishl(a, n) }
+impl Shl<i8,  i8,  i8>  { fn shl(a: i8,  n: i8)  -> i8  = Floor.ishl(a, n) }
+impl Shl<i16, i16, i16> { fn shl(a: i16, n: i16) -> i16 = Floor.ishl(a, n) }
+impl Shl<i32, i32, i32> { fn shl(a: i32, n: i32) -> i32 = Floor.ishl(a, n) }
+impl Shl<i64, i64, i64> { fn shl(a: i64, n: i64) -> i64 = Floor.ishl(a, n) }
+impl Shl<u8,  u8,  u8>  { fn shl(a: u8,  n: u8)  -> u8  = Floor.ishl(a, n) }
+impl Shl<u16, u16, u16> { fn shl(a: u16, n: u16) -> u16 = Floor.ishl(a, n) }
+impl Shl<u32, u32, u32> { fn shl(a: u32, n: u32) -> u32 = Floor.ishl(a, n) }
+impl Shl<u64, u64, u64> { fn shl(a: u64, n: u64) -> u64 = Floor.ishl(a, n) }
+impl Shl<bit, bit, bit> { fn shl(a: bit, n: bit) -> bit = Floor.ishl(a, n) }
 
-trait Shr<T> {
-   fn shr(a: T, n: T) -> T
+trait Shr<A, B, R> {
+   fn shr(a: A, n: B) -> R
 }
 
-impl Shr<i8>  { fn shr(a: i8,  n: i8)  -> i8  = Floor.sshr(a, n) }   // signed → arithmetic
-impl Shr<i16> { fn shr(a: i16, n: i16) -> i16 = Floor.sshr(a, n) }
-impl Shr<i32> { fn shr(a: i32, n: i32) -> i32 = Floor.sshr(a, n) }
-impl Shr<i64> { fn shr(a: i64, n: i64) -> i64 = Floor.sshr(a, n) }
-impl Shr<u8>  { fn shr(a: u8,  n: u8)  -> u8  = Floor.ushr(a, n) }   // unsigned → logical
-impl Shr<u16> { fn shr(a: u16, n: u16) -> u16 = Floor.ushr(a, n) }
-impl Shr<u32> { fn shr(a: u32, n: u32) -> u32 = Floor.ushr(a, n) }
-impl Shr<u64> { fn shr(a: u64, n: u64) -> u64 = Floor.ushr(a, n) }
-impl Shr<bit> { fn shr(a: bit, n: bit) -> bit = Floor.ushr(a, n) }
+impl Shr<i8,  i8,  i8>  { fn shr(a: i8,  n: i8)  -> i8  = Floor.sshr(a, n) }   // signed → arithmetic
+impl Shr<i16, i16, i16> { fn shr(a: i16, n: i16) -> i16 = Floor.sshr(a, n) }
+impl Shr<i32, i32, i32> { fn shr(a: i32, n: i32) -> i32 = Floor.sshr(a, n) }
+impl Shr<i64, i64, i64> { fn shr(a: i64, n: i64) -> i64 = Floor.sshr(a, n) }
+impl Shr<u8,  u8,  u8>  { fn shr(a: u8,  n: u8)  -> u8  = Floor.ushr(a, n) }   // unsigned → logical
+impl Shr<u16, u16, u16> { fn shr(a: u16, n: u16) -> u16 = Floor.ushr(a, n) }
+impl Shr<u32, u32, u32> { fn shr(a: u32, n: u32) -> u32 = Floor.ushr(a, n) }
+impl Shr<u64, u64, u64> { fn shr(a: u64, n: u64) -> u64 = Floor.ushr(a, n) }
+impl Shr<bit, bit, bit> { fn shr(a: bit, n: bit) -> bit = Floor.ushr(a, n) }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Logical NOT — `!` over Bool. Total and eager (one instruction), so it is an
-//  ordinary trait, not the branch-tier carve-out `&&`/`||` are. `!a` is `a == false`.
+//  ordinary unary trait, not the branch-tier carve-out `&&`/`||` are. `!a` is
+//  `a == false`.
 // ═══════════════════════════════════════════════════════════════════════════
 
 trait Not<T> {
@@ -344,16 +377,27 @@ impl Not<Bool> { fn not(a: Bool) -> Bool = Floor.ieq(a, false) }
 //  here so the roster is complete; impls land with the prelude/value slice.
 // ═══════════════════════════════════════════════════════════════════════════
 
-// `++` — concatenation, on String AND List (same method, two impls). NOT `Add`;
-// `+` is purely numeric. Body: copy into a freshly-bounded region over Memory.*.
-trait Concat<T> {
-   fn concat(a: T, b: T) -> T
+// `++` — concatenation, on String AND List (same method). NOT `Add`; `+` is purely
+// numeric. The size is a NAMED LOWERCASE PARAMETER (plan_parameters.md — a type-level
+// slot that is also a value field), so the impl is written ONCE per family, generic
+// over the size parameter, with the result size COMPUTED as their sum:
+//   impl Concat<String<sa>, String<sb>, String<sa + sb>>    { fn concat(a, b) = …copy sa then sb bytes… }
+//   impl Concat<List<T, sa>, List<T, sb>, List<T, sa + sb>> { fn concat(a, b) = …copy sa then sb… }
+// `sa + sb` is the ordinary `Add<u16,u16,u16>` impl const-evaluated (NOT a new type-
+// arithmetic system); bounded — a sum past `Size`'s max is a compile error; exact in
+// the type (`2^k` rounding is Alloc.ck's physical carve only, plan_values_02 §2). This
+// is PARAMETRIC over the size (one body, all sizes — legal flattening), NOT the ad-hoc
+// element-TYPE blanket the header forbids: the family (`String`/`List<T>`) is spelled,
+// only the size ranges. GATED on the `from_literal` const-eval fork (OQ#25). Body:
+// copy into a freshly-bounded region over Alloc.ck (impl lands with the String slice).
+trait Concat<A, B, R> {
+   fn concat(a: A, b: B) -> R
 }
 
 // `pow(base, exp)` — compile-time-constant exponent, unrolled to straight-line
-// multiplication (no `iexp`/`fexp` leaf exists). `^` is reserved/unused, never pow.
-trait Pow<T> {
-   fn pow(base: T, exp: T) -> T
+// multiplication (no `iexp`/`fexp` leaf exists). `^` is bitwise xor, never pow.
+trait Pow<A, B, R> {
+   fn pow(base: A, exp: B) -> R
 }
 
 // Explicit unit/currency conversion — `Money<USD>` → `Money<EUR>`, `Length<Mm>` →

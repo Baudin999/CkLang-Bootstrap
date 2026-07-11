@@ -91,6 +91,12 @@ pub fn check_tree(docs_root: &Path) -> Vec<BrokenLink> {
     let repo_root = docs_root.parent().unwrap_or(docs_root);
     let mut md_files = Vec::new();
     collect_markdown(docs_root, &mut md_files);
+    // `docs/old/` is the archive: frozen snapshots of superseded plans, kept for
+    // history but never leading (see `plan.md` "Deferred / archived"). Their
+    // links point at the pre-restructure layout on purpose, so the archive is
+    // out of scope for the link gate — only live docs must stay linked.
+    let archived = docs_root.join("old");
+    md_files.retain(|f| !f.starts_with(&archived));
     md_files.sort();
 
     let mut out = Vec::new();

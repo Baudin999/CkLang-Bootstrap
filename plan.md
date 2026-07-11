@@ -1,25 +1,49 @@
 # plan.md — the root plan: CkLang runs itself, Rust only compiles
 
+THESE plan*.md docs are the TOBE, the /docs/* are CURRENT. The TOBE docs are 
+leading. Always. When in doubt, ask.
+
 This is the **root planning document**. It owns the goal and the **slice
-sequence**, and it dispatches into the per-subject leaf plans (`plan_*.md`).
-It is the *only* doc allowed to cite a `plan_*` leaf.
+sequence**, and it dispatches into the per-subject leaf plans (`plan_*.md`) and,
+where a slice needs orchestrate-ready implementation detail the leaf does not
+carry, into a **slice file** (`slice_*.md`). It is the *only* doc allowed to cite
+a `plan_*` leaf or a `slice_*` file.
 
 It is not a log. Current implementation state is not recorded here.
 
 ## The doc architecture (read once, hold always)
 
 - **`plan.md` is the root.** It names the goal and the ordered slices, and links
-  each slice to its leaf. Nothing else links to a leaf.
-- **`plan_*.md` are leaves.** Each is the settled ruleset for one subject
-  (`plan_values_02`, `plan_literals`, `plan_show`, `plan_actor`). A leaf is
-  **never cited by any other doc** — not by `docs/*`, not by another leaf's
-  prose except as a declared slice dependency. When the code disagrees with a
-  leaf, the **code is wrong**.
-- **ist vs soll.** The `plan_*` docs (this file + the leaves) are the
-  **future — the target (soll)**. `docs/*` describe **what is currently
-  implemented (ist)**. When a plan and a `docs/*` page conflict, the **plan
-  wins**: it defines where the code is going. `docs/*` is updated to match only
-  as the slice lands.
+  each slice to its leaf and (when one exists) its slice file. Nothing else links
+  to a leaf or a slice file.
+- **`plan_*.md` are leaves — the law (soll).** Each is the settled ruleset for one
+  subject (`plan_values_02`, `plan_literals`, `plan_intrinsics`, `plan_traits`,
+  `plan_operators`, `plan_actor`). A leaf is the *what/why*: the rules the code
+  must obey, stated once. A leaf is **never cited by any other doc** — not by
+  `docs/*`, not by another leaf's prose except as a declared slice dependency.
+  When the code disagrees with a leaf, the **code is wrong**.
+- **`plan_*.md` (and the `.ck` design files) lead; `docs/*` follow.** The leaves —
+  and the canonical `.ck` design files they govern (`Operators.ck`, `Floor.ck`,
+  `Types.ck`, `Prelude.ck`, `Alloc.ck`, …) — are the **future and the law (soll)**: they lead.
+  `docs/*` describe **current implementation (ist)** and are **never leading**. When
+  a `docs/*` page disagrees with a leaf or a `.ck` design file, the leaf/`.ck` wins
+  **by definition** and the `docs/*` page is stale-pending-slice — it is updated to
+  match when that slice lands, never the reverse. Never edit a `docs/*` page to
+  describe unbuilt behavior.
+- **`slice_*.md` are slice files — the how (orchestrate-ready).** A slice file is
+  the **file-anchored implementation runbook** for one slice: ordered steps naming
+  the exact Rust to delete (the shrink) and the `.ck` to add, the arch-test to
+  land, and the owner decisions the slice is gated on. A slice file exists **only
+  where the leaf lacks enough anchored detail to orchestrate** — it is *additive*.
+  Where a leaf already carries verified, file-anchored steps (e.g.
+  `plan_values_02` Steps 1–5), **no slice file is written**; the leaf *is* the
+  runbook. A slice file never restates the law — it cites its leaf and adds the
+  mechanics.
+- **ist vs soll.** The `plan_*` / `slice_*` docs (this file + the leaves + the
+  slice files) are the **future — the target (soll)**. `docs/*` describe **what is
+  currently implemented (ist)**. When a plan and a `docs/*` page conflict, the
+  **plan wins**: it defines where the code is going. `docs/*` is updated to match
+  only as the slice lands.
 
 ## The goal (read this twice)
 
@@ -31,23 +55,29 @@ test link path is a divergent path we refuse to carry).
 ```
 what runs                        what compiles
 ─────────────────────────       ─────────────────────────────
-CkLang program                   Rust: ckc (lex → parse → resolve →
-CkLang stdlib                          typecheck → HIR → Floor-core →
-CkLang runtime floor:                  Cranelift → static ELF)
-  Memory, Arena, String,
-  Meta, Supervisor, Test,        Cranelift: MECHANICAL emission only —
-  Mailbox, Scheduler, Clock        ~1:1 Floor-core primitive → machine op
-─────────────────────────       ─────────────────────────────
-over the closed set of pure 1:1  The compiler stays dumb and generic;
-`intrinsic.<op>` leaves: syscalls, the language expresses itself.
-`Memory` ops, the scalar ISA
-(+ the one sanctioned tick grain)
+CkLang program                   Rust: ckc (lex → parse-operators →
+CkLang stdlib:                          parse → resolve → typecheck →
+  Buffer, File, Log, Clock,             HIR → Floor-core → Cranelift →
+  Mailbox, Scheduler,                   static ELF)
+  Supervisor, Test, Meta
+CkLang root:                     Cranelift: MECHANICAL emission only —
+  Floor, Alloc, Types,             the opcode named in Floor.ck's
+  LiteralDSL, Prelude,             `intrinsic.<op>` body, emitted verbatim
+  Operators
+─────────────────────────
+over the closed set of pure 1:1    The compiler stays dumb and generic;
+`intrinsic.<op>` leaves: syscalls,  the language expresses itself.
+`Memory`/`mmap` ops, the scalar
+ISA (+ the one sanctioned tick grain)
 ```
 
 The floor is the **closed set of pure 1:1 machine emissions** — the raw
 syscalls, the `Memory` machine-ops, and the scalar ISA — each named explicitly as
-`intrinsic.<op>` and emitted verbatim, plus exactly one sanctioned non-1:1 grain
-(the recurring tick — `setInterval`-style, owner-locked). An intrinsic **emits, it never
+`intrinsic.<op>` **in `Floor.ck`** and emitted verbatim, plus exactly one
+sanctioned non-1:1 grain: the recurring tick (`Floor.tick`, `setInterval`-style —
+owner-locked; **there is no scheduler cycle / loop-head**). The identifier after
+`intrinsic.` *is* the opcode: codegen emits it with zero translation — no
+`name → opcode` table, no per-op decision in Rust. An intrinsic **emits, it never
 translates**: anything needing two instructions, a branch, or a compiler decision
 is not an intrinsic — it is CkLang over the leaves (`plan_intrinsics.md`). When
 something is missing, the answer is **write CkLang**, never grow the compiler.
@@ -63,69 +93,177 @@ later." The full discipline — the modify-not-rewrite decision, the dead-code
 forcing gate, the three-layer enforcement, and the per-slice definition of done —
 is `plan_execution.md`.
 
+## The resolution model — one definition per key → [plan_coherence.md](plan_coherence.md)
+
+CkLang has **no overloading**: every call resolves to exactly one body. That single
+invariant is enforced by **three distinct mechanisms with three keys** — **N4** name
+resolution (`Mod::f` / `Actor::f`, keyed by path), **flattening** (closed-generic
+monomorphization: one body specialized per type-argument tuple), and **TY4
+coherence** (trait methods + operator desugars, keyed `(TraitId, TypeArity[≤6])`).
+Coherence is the **sole** place a name maps to many bodies; it is resolved **at
+compile time on static types** (no vtable, no `dyn`, no runtime dispatch); and it
+must **never** be conflated with flattening (which is *emission*, not *dispatch*).
+The full law — the `provide`-vs-`select` test, how a bounded generic composes both,
+and the static-dispatch locks — is `plan_coherence.md`. `plan_traits` rests on it.
+
+## The parameter model — types carry value components → [plan_parameters.md](plan_parameters.md)
+
+A **lowercase parameter** on a `newtype`, `record`, or `trait` is, by one locked
+declaration (2026-05-29), **both** a **type-level slot** (part of identity —
+`String<5>` ≠ `String<8>`) **and** a **value-level field** (readable on every value).
+That single mechanism is the whole answer to "where is the line between types and
+values?" — the line is drawn by **which form you pick** (`<param>` vs a body field),
+not by the value's nature, and it is the same over any value type (`String<size: Size>`,
+`Car<passengers: u8>`, `Role<tag: String<12>>`, `while<depth: u16>`). It underpins
+bounded-everything (the bound is a compile-time parameter the ring-fence sizes from),
+and its follow-up — **const-parameterised** parameters and **arithmetic in a result
+type** (`Concat<String<sa>, String<sb>, String<sa + sb>>`) — is `docs/types.md`'s named
+OQ#25, gated on the `from_literal` const-eval fork. The full law, with every worked
+example, is `plan_parameters.md`. `plan_traits` and `plan_coherence` rest on it.
+
+## The layering — root, then stdlib (read once, hold always)
+
+Everything is built in two tiers. The **root** is the self-contained bottom: the
+`.ck` units that depend only on the one(s) below them, and that **supersede the old
+low-level `tests/corpus/stdlib` units** (`Memory.ck`, `Sys.ck`) — those are deleted,
+not kept. The **stdlib** (`Buffer`, `File`, `Log`, `Clock`, `Mailbox`, `Scheduler`,
+`Supervisor`, `Test`, `Meta`, …) lives *on top* of the root and is ordinary CkLang
+over it — the language slices below build the root; the stdlib is downstream of them.
+
+```
+root  (bottom-up, each depends only on the unit(s) below it)
+──────────────────────────────────────────────────────────────
+  Floor.ck      the closed 1:1 machine floor — depends on NOTHING
+  Alloc.ck      region / arena library over Floor (supersedes Memory.ck)
+  Types.ck      the type roster (scalar aliases, String/List, world-types, Error)
+  LiteralDSL.ck the exotic-literal pattern DSL (char classes, grammar forms, claims)
+  Prelude.ck    the operator-trait tier + Primitive impls
+  Operators.ck  the operator symbols
+──────────────────────────────────────────────────────────────
+stdlib  Buffer, File, Log, Clock, Mailbox, Scheduler, Supervisor, Test, Meta, …
+```
+
 ## The slices — the build sequence (soll)
 
-The remaining language work, in order. Each slice is either a settled leaf or an
-upcoming one described inline. Later slices depend on earlier ones.
+The remaining language work, **in dependency order, root-first**. Each slice names
+its **leaf** (the law) and its **slice file** (the runbook), writing the latter only
+where the leaf is not already an orchestrate-ready, file-anchored plan. Later slices
+depend on earlier ones.
 
-1. **values_02** → [plan_values_02.md](plan_values_02.md)
+1. **intrinsics — the root floor** → [plan_intrinsics.md](plan_intrinsics.md) ·
+   [slice_intrinsics.md](slice_intrinsics.md)
+   The floor lands first because everything stands on it. An intrinsic is a **pure
+   1:1 machine emission**, named explicitly as `intrinsic.<opcode>` in `Floor.ck` and
+   emitted verbatim — the identifier after `intrinsic.` *is* the opcode. Adds the
+   **scalar ISA** and `Floor.tick` as floor leaves; deletes the name-keyed registry
+   (`is_registered_intrinsic`); makes the source name the opcode (new parser +
+   resolve + codegen plumbing — **not** pure deletion); **consolidates the old corpus
+   `Memory.ck` + `Sys.ck` into `Floor.ck`**. `Floor.ck` **depends on nothing** — it
+   declares its own machine types (`usize`/`Region`/`Handle`/`TickHandle`). Condemns
+   every compound "lowering-pass special form" (`Supervisor::*`, `Test::*`, the
+   `String`/`Bytes` word-selectors) to re-expression as CkLang in its owning slice.
+
+2. **primitives — the scalar leaves become declared types** → *no leaf* ·
+   [slice_primitives.md](slice_primitives.md)
+   The scalar set (`i8`…`i64`, `u8`…`u64`, `f8`…`f64`, `Bool`, `bit`, `byte`,
+   `Char`) stops being compiler-known-by-name and becomes **opaque leaf `newtype`s
+   declared in `Floor.ck`**, each carrying a `{ size, signed, float }` machine-
+   attribute block that a generic `(float, size) → Cranelift-type` function reads —
+   no per-name arm. With every leaf now a real `TypeId`, the dedicated `Ty::Primitive`
+   variant **collapses into `Ty::Nominal`** (the ~45-file shrink), so `impl Add<i8>`
+   registers an ordinary coherence row and the traits slice's coherence-key problem
+   **dissolves**. (The `Ty::String`/`Ty::EmptyString` collapse rides with the value
+   slice, which owns `String<N>`.) Depends on slice 1 (Floor.ck loadable); feeds
+   slice 6 (traits). Amends `plan_values_02 §4a` (leaves are declared, not by-name).
+
+3. **alloc — the region / arena library** → *no leaf* ·
+   [slice_alloc.md](slice_alloc.md)
+   `Alloc.ck` lands as an always-linked root unit directly over the OS floor
+   (`Floor.mmap`/`munmap`/`handle_at`/`load`/`store`): `os_acquire` / `os_release`
+   (the `Region`-building wrappers — **NOT** floor leaves, since pairing an address
+   with a size is >1 op), `slice` (pure offset carving), the typed `read`/`write`
+   doorway, and the per-dispatch bump `Arena`. This **is** the whole memory model —
+   no heap, no GC, no free-list, no borrow checker — and it **supersedes the old
+   `Memory.ck`**. Depends on slice 1 (Floor loadable). Feeds the value law
+   (`String`/`Concat` copy into a region), the ring-fence (slice 9 §1a), and the
+   actor arena.
+
+4. **values** → [plan_values_02.md](plan_values_02.md) *(leaf is the runbook —
+   no slice file; Steps 1–5 are verified and file-anchored).*
    The value-type law: a literal self-types; one coercion with two surfaces
    (`let x: T = e` and the coercion turbofish `e::T`, distinct from the
    `e::<…>` specialization surface); the strict `fn` boundary (strict in, strict
-   out — no implicit reshape); bounded PODs and the `2^k` bucket; and
-   the boundary crossing — **no pointers**, every value is a `(position, length)`
-   offset into the actor's fenced region, so a send is **one copy-and-rebase
-   rule** with no codec-vs-copy split.
+   out — no implicit reshape); bounded PODs and the `2^k` bucket; `String<N>` (and
+   `type String = String<64>` as the bare default); and the boundary crossing —
+   **no pointers**, every value is a `(position, length)` offset into the actor's
+   fenced region, so a send is **one copy-and-rebase rule** with no codec-vs-copy
+   split. **Scope is Steps 1–5** and wiring the base `Types.ck` roster (String/List
+   declared) always-linked; the `Types.ck` world-types + literal pipeline that its
+   old Step 6 described are **relocated to slice 8** (they depend on traits,
+   operators, and the pattern DSL, all later).
 
-2. **function calls** — *upcoming slice, no leaf yet.*
-   The `fn`-boundary / calling-convention half of values_02 made concrete: the
+5. **function calls** → *no leaf* · [slice_function_calls.md](slice_function_calls.md)
+   The `fn`-boundary / calling-convention half of values made concrete: the
    Cranelift **multi-value ABI** that passes and returns a POD's ordered word
-   sequence, strict-in / strict-out. Selection is on shape/width, never on a
-   type name.
+   sequence, strict-in / strict-out. Selection is on shape/width, never on a type
+   name. The multi-value machinery already exists generically (no name-keyed arm
+   to kill); the gap is a `ValueRepr::Record` word-list case so a multi-field POD
+   can cross by value. Depends on slice 4 (the record→word layout law); independent
+   of traits/operators.
 
-3. **intrinsics** → [plan_intrinsics.md](plan_intrinsics.md)
-   The floor lock moved (owner decision, 2026-07-10): an intrinsic is a **pure
-   1:1 machine emission**, named explicitly as `intrinsic.<op>` and confined to
-   `Floor.ck`. Adds the **scalar ISA** (arithmetic, comparison, width coercion)
-   as floor leaves; deletes the name-keyed registry; audits the current registry
-   and condemns every compound "lowering-pass special form" (`Supervisor::
-   dispatch`, `Test::*`, the `String`/`Bytes` word-selectors) to re-expression as
-   CkLang in its owning slice.
-
-4. **traits** → [plan_traits.md](plan_traits.md)
+6. **traits** (incl. **`Show`**) → [plan_traits.md](plan_traits.md) ·
+   [slice_traits.md](slice_traits.md)
    The operator-trait tier: `Add` / `Sub` / `Mul` / `Div` / `Ord` / **`Equals`**
-   (not `Eq`) / `Concat` (on `String` *and* `List`) / `Convert` / `Pow`. **One
-   law:** `+` is `Add` for everything; Primitives are **pre-claimed** impls whose
-   bodies call a `Floor.*` intrinsic (`plan_intrinsics.md`), not a second
-   dispatch path. The direct-to-instruction vs via-trait line is a **body-origin**
-   split, not a dispatch split. The compiler invents no method and adds no leaf.
+   (not `Eq`) / `Concat` (on `String` *and* `List`) / `Convert` / `Pow` / **`Show`**
+   (absorbed from the retired `plan_show.md`). **One law:** `+` is `Add` for
+   everything; Primitives are **pre-claimed** impls whose bodies call a `Floor.*`
+   intrinsic, not a second dispatch path. The real work the leaf understates: the
+   coherence key must widen to the operand **arity** (`Op<A,B,R>`); impls-on-scalars
+   already resolve because slice 2 made every scalar a `TypeId`. The compiler invents
+   no method and adds no leaf.
 
-5. **operators** → [plan_operators.md](plan_operators.md)
-   Operators are **declared in CkLang** — `operator infix + { associativity,
-   precedence, trait } (…) = trait.add(…)`, the labeled form — and the parser
-   becomes a generic precedence-climbing engine fed by the declared set. This is
-   the slice where the `binop_lower` `BinOp`-match arms die and `+` / `==` / `++`
-   reach machine code only through a resolved trait impl. `&&` / `||` stay
-   control-flow desugars — the one carve-out.
+7. **operators** → [plan_operators.md](plan_operators.md) ·
+   [slice_operators.md](slice_operators.md)
+   Operators are **declared in CkLang** — `operator infix + { precedence, trait }
+   (…) = trait.add(…)`, the labeled form (**no associativity** — same-precedence
+   chains require explicit parens, owner 2026-07-11) — and **nothing about an
+   operator lives in Rust**: symbol set, precedence, and trait binding all come from
+   `Operators.ck`. The parser is *already* a Pratt
+   precedence-climbing engine; this slice extracts its hard-coded tables into
+   `Operators.ck` and drives it content-first: **lex → parse operators → parse the
+   rest → run**. An undeclared glyph (`^`) is a lex/parse error. The `binop_lower`
+   `BinOp`-match arms die; `&&` / `||` are declared operators with an `if` body, so
+   they lower like any `if` and `hir::BinOp` is eliminated entirely.
 
-6. **prelude — the world value-types** → [plan_literals.md](plan_literals.md)
-   The `Literal`-claim mechanism (a `newtype` claims its literal by composing a
-   trait — all content in `Types.ck`, a generic engine in Rust) plus the world
-   types themselves — `Money`, `Color`, `Geo`, `Length`, `Date`… **Open
-   decisions to settle first:** bound `from_literal` to a foldable sublanguage —
-   or lower it to a runtime call — but **do not build a general const-interpreter
-   (CTFE)**; and **hand-claim the first few world-types before building the
-   generic bounded-regex engine** (verify the engine earns itself at that count).
+8. **prelude — the world value-types** → [plan_literals.md](plan_literals.md) ·
+   [slice_prelude.md](slice_prelude.md)
+   The `Literal`-claim mechanism (a `newtype` claims its literal by composing the
+   `Literal<T>` trait) **plus the `Types.ck` world-types + literal pipeline relocated
+   from values's old Step 6**: `Money`, `Color`, `Geo`, `Length`, `Date`… The pattern
+   DSL is now **settled in `LiteralDSL.ck`** (the closed character-class set + the
+   closed grammar-form set + the capture-typing rule) and read by a generic bounded-
+   regular engine in Rust. This slice lands `LiteralDSL.ck` + the engine, fills the
+   world-type `impl Literal<…>` claims (now that traits + operators exist), lands the
+   `LiteralClaims` settle pass, kills the hardcoded `String`/`List` literal→type
+   bindings, and collapses the bespoke `Ty::String`/`Ty::EmptyString` variants into
+   `Nominal`. **Remaining gate:** the String/List literal retrofit timing (the DSL
+   and the `from_literal` foldable-sublanguage rule are now decided — owner,
+   2026-07-11).
 
-7. **show** → [plan_show.md](plan_show.md)
-   `Show::show(x) -> String` as a declared trait, never a compiler formatter.
-   Lands once the trait tier (slices 3–5) is in.
-
-8. **actors** → [plan_actor.md](plan_actor.md)
+9. **actors** — **DEFERRED to the next phase (owner, 2026-07-11); not in the current
+   implementation pass** → [plan_actor.md](plan_actor.md) · [slice_actor.md](slice_actor.md)
+   The current pass is slices 1–8 (the root + value/trait/operator/world-type tiers).
+   Actors, and with them the tick-handler `Function<Ret>` type, the `receive` binder
+   form, and the `transient(H)` ring-fence analysis, are the **next phase** — left
+   blocked on purpose, not unblocked here.
    An actor is a `uniq` state region + named `fn` slots — the compiler stops
    knowing "actor" as a special shape (delete the keywords, the `SpawnExpr`, the
-   fact-tables). Includes the **ring-fenced computed memory bound**: the actor's
-   region sized by a compile-time bound, consuming values_02 §2's bounded types.
+   `*_facts` name-probes). The scheduler is a tick-driven actor: `Floor.tick`
+   (`Clock::tick(handler, ms)`, handler **inlined**, not a function pointer) is the
+   one grain — **no cycle, no loop-head**. Includes the **ring-fenced computed
+   memory bound** (values §1a, over slice 3's `Alloc.ck` arena) and receives the
+   condemned `Supervisor::*` / `Test::*` intrinsics for re-expression as CkLang
+   `state`/direct-call.
 
 ## Deferred / archived (in `docs/old/`)
 
@@ -144,3 +282,6 @@ Functional and superseded work, moved out of the active root but kept:
   floor-drift cascade (its locks live canonically in `docs/decisions/`).
 - [docs/old/plan_values.md](docs/old/plan_values.md) — superseded by
   `plan_values_02.md`.
+- `plan_show.md` — **retired**; the `Show` ladder is absorbed into
+  `plan_traits.md` (slice 4). Show is an ordinary declared trait, not a slice of
+  its own.

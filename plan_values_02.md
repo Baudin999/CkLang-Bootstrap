@@ -249,13 +249,19 @@ helper, no per-type Rust function, no floor leaf. A value's machine form is a
 Cranelift type (a scalar) or a fixed sequence of them (a POD). Lowering emits that
 form and nothing else.
 
-Every value type is exactly one of two things, and lowering treats them by one
-rule: a **scalar atom** — the closed `Primitive` set (the word rows below), the
-only types lowering selects **by name** — or a **`newtype`/`record`/`data`** over a
-representation, which lowering emits **by shape alone**. `String`, `List`, `Map`
-are `newtype`s (`docs/types.md:12`,`:155`), not compiler built-ins, so the table is
-*illustration of the law, not a closed list*: a user's `newtype Celsius = f64`
-lowers to `F64` by the same rule — no new arm, no new name.
+Every value type lowers by ONE rule — **by shape alone, never by name.** A
+**scalar leaf** is an opaque `newtype` declared in `Floor.ck` carrying a
+`{ size, signed, float }` machine-attribute block (slice_primitives.md); codegen
+derives its Cranelift form by a generic function of those fields — `(float, size) →`
+the rows below — so `i8`, `byte`, and a user's `newtype Celsius = f64` all reach the
+machine the same way, with no per-name arm. A **`newtype`/`record`/`data`** over a
+representation emits the ordered sequence of its fields' forms. `String`, `List`,
+`Map` are `newtype`s (`docs/types.md:12`,`:155`), so the table is *illustration of
+the law, not a closed list*. There is **no `Primitive` scalar tag** the checker
+special-cases: a leaf is an ordinary `Ty::Nominal` with a `TypeId`, and its machine
+facts live in its declaration, not in Rust (slice 2 collapses the old `Ty::Primitive`
+variant into `Nominal`; the `Ty::String`/`Ty::EmptyString` collapse rides with this
+value slice, which owns `String<N>`).
 
 | value type | Cranelift form |
 |---|---|
@@ -270,16 +276,23 @@ lowers to `F64` by the same rule — no new arm, no new name.
 | `String` | two words — `(position: I64, len: I64)` (offset into the actor's region, not an address) |
 | POD `record` / `Tuple` | the ordered sequence of its fields' forms — no box, no header, no tag |
 
-**Signedness is on the type tag, not the word.** One `I8` word carries both `i8`
-and `u8`; the sign selects the *instruction* (`sextend`/`uextend`, `sdiv`/`udiv`),
-never a different representation.
+**Signedness is the leaf's `signed` field, not the word.** One `I8` word carries
+both `i8` and `u8` (and `byte`); the leaf's declared `signed` selects the
+*instruction* (`sextend`/`uextend`, `sdiv`/`udiv`), never a different representation.
 
-## 4b. Operations lower directly — one operator, one machine instruction.
+## 4b. Operations lower through the trait to one machine instruction.
 
-Every **root operation** on a value type is a **single Cranelift instruction** — no
-bridge, no intrinsic, no floor leaf, no stdlib call. Signedness is read from the
-type tag (§4a); it selects the instruction, never a representation. (This table is
-the lowering map; the algebra each operator belongs to is §4c.)
+Every **root operation** resolves through its **declared operator-trait** to a
+single `Floor.*` leaf that emits **one Cranelift instruction** — the trait/coherence
+path (§4; `plan_operators.md`), never a compiler `BinOp`-match arm. The operation is
+still *one* instruction and there is still no bridge and no runtime helper; what is
+deleted is the **direct-codegen shortcut**, not the leaf. The leaf `intrinsic.iadd`
+in the impl body *is* how "one operator → one instruction" is now expressed (owner
+decision, 2026-07-10: the scalar ISA is a named `Floor.ck` leaf, `plan_intrinsics`;
+arithmetic is `Add::add → Floor.iadd → intrinsic.iadd`, not direct emission).
+Signedness is **which impl was written** (§4a) — it selects the leaf, never a
+representation. (This table maps each operator to the leaf its impl calls; the
+algebra each belongs to is §4c.)
 
 | operator | lowers to | notes |
 |---|---|---|
@@ -294,6 +307,7 @@ the lowering map; the algebra each operator belongs to is §4c.)
 | `!` | `icmp eq 0` | value NOT |
 | `&` | `band` | |
 | `\|` | `bor` | |
+| `^` | `bxor` | bitwise xor (now declared, precedence 3) |
 | `~` | `bnot` | bitwise NOT |
 | `<<` | `ishl` | |
 | `>>` | `sshr` / `ushr` | signedness from the tag |
@@ -313,8 +327,9 @@ lowers to the branch tier, never a compiler bridge:
   instruction). It obeys "no branching" by requiring a **compile-time-constant
   exponent** and unrolling to straight-line multiplication (`pow(x, 4)` →
   `x*x*x*x`, which constant-folds when the base is const too). A runtime exponent
-  is a separate, explicit stdlib function that owns its loop. **`^` is reserved /
-  unused** — power is never spelled `^`.
+  is a separate, explicit stdlib function that owns its loop. **`^` is bitwise xor**
+  (a declared operator, precedence 3 — a root op on the §4b table); power has **no
+  operator symbol at all** and is never spelled `^`.
 - **String concat — `++`** (`a ++ b`). Concatenation allocates a new `String` and
   copies, so it is not one instruction; `++` resolves through a declared trait to a
   one-shot stdlib concat over the arena. `+` stays **purely numeric** — it never
@@ -354,7 +369,7 @@ types by compiling their source, exactly as it learns `List` and `String`.
 - **They live in `Types.ck`.** `Types.ck` is one of the always-present built-in
   stdlib units (`docs/modules.md` "Stdlib") — compiled, cached, and linked into every
   build without being imported, its declarations in scope unqualified, alongside
-  `Floor.ck` / `Prelude.ck` / `Operators.ck` / `Memory.ck` / `Test.ck`. It is real
+  `Floor.ck` / `Alloc.ck` / `Types.ck` / `Prelude.ck` / `Operators.ck`. It is real
   CkLang lowered through the ordinary pipeline, **not** a Rust module. Registering the
   value-world-types there is what closes the "until the stdlib registers the built-in
   `List`" gap (`docs/syntax.md`) for them: a `#…`/`$…`
@@ -443,11 +458,11 @@ plan is such a fork.
 
 ## Reduction budget — this refactor only subtracts
 
-The **core refactor (Steps 1–4) is a net deletion by construction**; Steps 5–6 add
-deliberate surface (`String<N>`'s representation, the `Types.ck` world-types and
-their literal front-end) — but they add **no branches**. The two expectations below
-apply at different scopes; the orchestrator holds each step to the one that governs
-it.
+The **core refactor (Steps 1–4) is a net deletion by construction**; Step 5 adds
+deliberate surface (`String<N>`'s representation) — but it adds **no branches**.
+The two expectations below apply at different scopes; the orchestrator holds each
+step to the one that governs it. (The old Step 6 — the `Types.ck` world-types and
+their literal front-end — is relocated to plan.md slice 8.)
 
 1. **Lines go down, not up — Steps 1–4 only.** That collapse *deletes* named code —
    `initializer_pins_to`, the `synth_let_stmt` pin branch, `check_bit_literal_domain`
@@ -455,9 +470,8 @@ it.
    *adds* only **two** small things: the single `coerce(…)` entry (which
    **generalizes an existing** function — not new surface) and `bucket(…)`. If a
    Step 1–4 diff is net-positive in lines, it skipped a deletion — find it before
-   merging. Steps 5–6 are exempt from this line: they are net-additive on purpose
-   (String's nominal migration, a whole `Types.ck` unit, sigil-literal lex/parse),
-   and expectation 2 is what gates them instead.
+   merging. Step 5 is exempt from this line: it is net-additive on purpose
+   (`String<N>`'s nominal migration), and expectation 2 is what gates it instead.
 
 2. **Branches go down, never up — and never diverge (all six steps).** The number of
    distinct code paths that carry "a value into a written target" must go **3 → 1**,
@@ -592,8 +606,8 @@ nominal. The bucket law (§2) and the fit-coercion (§1) require a size.
 
 `String` is not a compiler entity to be *built*: it is declared
 `newtype String<size: Size>` (`docs/types.md:12`; the locked named-lowercase-
-parameter mechanism, `:137`) — the *same* type-level `size` slot that gives
-`List<T, size>` its bound and its `xs.size` field. The end state is that stdlib
+parameter mechanism, `:137` — the full law is `plan_parameters.md`) — the *same*
+type-level `size` slot that gives `List<T, size>` its bound and its `xs.size` field. The end state is that stdlib
 `newtype` resolved like any other, and in `Ty` terms `String` becomes
 `Ty::Nominal { "String", [Ty::Value size] }` — exactly the shape the generic
 nominal path already uses for `List`, so one bound machinery serves both and
@@ -608,36 +622,15 @@ onto the nominal shape.
 lowering are work items under that representation — folded into the same nominal
 law, not a String-special carve-out.
 
-## Step 6 — `Types.ck` + the world-type literal pipeline (§4d, sequenced last)
+## Step 6 — relocated to the prelude slice (plan.md slice 8)
 
-The largest surface, and it depends on Step 5: `String<N>` proves the
-newtype-with-a-bound path (`Ty::Nominal` + the `size` type-level param) that every
-`Types.ck` type reuses. This step is §4d made real, and it adds **zero**
-intrinsics and **zero** codegen name-matches (the R5 line) — the compiler learns
-every world-type by *compiling* `Types.ck`, and lowers each by shape.
-
-- **Write `Types.ck`** — the stdlib types unit. It holds the scalar aliases
-  (`type Int = i64`, `type Float = f64`, `type Size = u16`), the base value types
-  (`String<N>`/`EmptyString`, `List`, `Map`, `Set`, `Tuple`), the base `data`
-  (`Option<T>`) and the `Error` trait + its supporting types — and the
-  value-world-types as `newtype`s (`Color`, `Money<currency>`, `Length<unit>`,
-  `Geo`, and `Date`/`Time`/`DateTime` as the owner designs them) + their `composes`
-  traits (`Ord`/`Equals`/`Show`) + the `Convert` trait tier. **Each world-type ships
-  complete** — its `newtype`, its `Literal` claim, AND its trait impls
-  (`Add`/`Ord`/`Equals`/`Show`/`Convert`); operator support needs **no** per-type
-  edit to `Operators.ck` (an operator is blind to concrete types — add the impl and
-  `+`/`<`/… work, `plan_operators.md` §3a). Real CkLang, lowered through the ordinary
-  pipeline; **no Rust world-type table anywhere.**
-- **Always-link + cache** — `Types.ck` compiles once and links into every build
-  unqualified, composing with the existing stdlib-unit link path (`Memory.ck`/
-  `Test.ck`), not a new mechanism. "Cached" = compile-once / reuse.
-- **The literal pipeline** — lex → parse → check → lower — is specified in full by
-  [`plan_literals.md`](plan_literals.md) §5 (`Literal` trait, driver-settled
-  `LiteralClaims`, const-evaluated `from_literal`, no per-literal arm). Gated only on
-  that doc's §3 pattern DSL being ratified.
-- **Fix `data Color`** — rename the `data Color { Red, Green, Blue }` example
-  (`docs/types.md`) so the world-type `Color` (the `#…` newtype) owns the name
-  unambiguously.
+**The `Types.ck` world-types + the literal pipeline are no longer part of this
+slice.** They depend on the trait tier, the operator tier, and the pattern DSL —
+all of which land at or after the prelude slice — so this slice cannot complete
+them, and its definition-of-done stops at **Step 5**. The value-type *law* they
+obey stays here (§4d); the *implementation* moves to **plan.md slice 8 (prelude —
+the world value-types)**, which reuses this slice's `String<N>`
+newtype-with-a-bound path (`Ty::Nominal` + the `size` type-level param).
 
 ## Ordering & test policy
 
@@ -645,11 +638,9 @@ Steps **3 and 4 are independent** and land first (pure deletion / one-line
 bucket). Steps **1 and 2 are the same change and land together** — deleting the
 pin channel (Step 1) without the coercion node (Step 2) leaves annotated `let`s
 storing an `I64` into a narrow slot, so they are one commit. Step 5 (`String<N>`)
-depends on nothing in Steps 1–4. **Step 6 (`Types.ck` + world-type literals) is
-strictly last — it depends on Step 5** (it reuses the `String<N>` newtype-with-bound
-path) and on [`plan_literals.md`](plan_literals.md) §3 (the pattern DSL) being
-ratified before its lex/parse surface is written; the `Types.ck` unit and the
-`Convert` trait can be drafted ahead of that.
+depends on nothing in Steps 1–4 and is the **last step of this slice**. (The old
+Step 6 — `Types.ck` + world-type literals — is relocated to plan.md slice 8, which
+reuses this slice's `String<N>` newtype-with-bound path.)
 
 As tests break: a test that asserts the **old model** (a literal typed as its
 annotation; `E0740`; `List<Int, 3>` from `[1,2,3]`) is **deleted or rewritten to

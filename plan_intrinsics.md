@@ -42,8 +42,8 @@ mod Floor
 
 fn iadd(a: i64, b: i64) -> i64 = intrinsic.iadd(a, b)
 fn fadd(a: f64, b: f64) -> f64 = intrinsic.fadd(a, b)
-fn handle_at(base: Region, off: usize) -> Handle<T> = intrinsic.iadd(base, off)
-fn load(at: Handle<T>) -> T = intrinsic.load(at)
+fn handle_at(base: Region, off: usize) -> Handle = intrinsic.iadd(base.offset, off)
+fn load<T>(at: Handle) -> T = intrinsic.load(at)
 ```
 
 Two hard rules make this un-cheatable:
@@ -69,10 +69,13 @@ Every entry is one instruction, zero translation. **The canonical enumeration is
 `Floor.ck` itself** — each `fn` there whose body is `intrinsic.<opcode>`. This
 section summarizes the families; when it and `Floor.ck` disagree, `Floor.ck` wins.
 
-- **Memory machine-ops** (Cranelift-level): `load`, `store`, `os_acquire`,
-  `os_release`, `handle_at`. (`Memory.ck` today, `intrinsics.rs:47`.) `size_of` is
-  **not** a leaf — a type width is a compile-time `iconst`, not a runtime emission
-  (`Floor.ck` header); the compiler folds it, it is never named as an opcode.
+- **Memory machine-ops** (Cranelift-level): `load`, `store`, `handle_at`. (Folded
+  into `Floor.ck` from the old `Memory.ck`, `intrinsics.rs:47`.) The `Region`-building
+  wrappers `os_acquire` / `os_release` are **NOT leaves** — pairing an address with a
+  size is >1 op, so they are CkLang in `Alloc.ck` (the region library over the floor),
+  not floor primitives. `size_of` is **not** a leaf either — a type width is a compile-
+  time `iconst`, not a runtime emission (`Floor.ck` header); the compiler folds it, it
+  is never named as an opcode.
 - **The scalar ISA — NEW, moved off the compiler's codegen arms.** The *full* set,
   as enumerated in `Floor.ck`: integer arithmetic `iadd` / `isub` / `imul` /
   `ineg`, divide & remainder `sdiv` / `udiv` / `srem` / `urem`; comparisons
@@ -88,9 +91,12 @@ section summarizes the families; when it and `Floor.ck` disagree, `Floor.ck` win
   compiler *chooses* to an `intrinsic.<opcode>` the source *names*, and **completes
   it**: the enum omits the negate / remainder / bitwise / shift / float families the
   leaves must carry.
-- **Syscall leaves**: `write_bytes`, `openat`, `close`, `clock_gettime`,
-  `nanosleep`. (`Sys.ck` today, `intrinsics.rs:57`; the per-OS syscall number stays
-  in `ck_codegen::resolution::syscall_spec`, the one place a `write` becomes a `1`.)
+- **Syscall leaves**: `mmap`, `munmap`, `write_bytes`, `openat`, `close`,
+  `clock_gettime`, `nanosleep`. (Folded into `Floor.ck` from the old `Sys.ck`,
+  `intrinsics.rs:57`; the per-OS syscall number stays in
+  `ck_codegen::resolution::syscall_spec`, the one place a `write` becomes a `1`.)
+  `mmap`/`munmap` are the raw 1:1 leaves; the `Region`-building `os_acquire` /
+  `os_release` over them live in `Alloc.ck`, not here.
   A syscall's pointer arg is a `Region` offset, rebased base+offset by one generic
   ABI law; the `String`-typed `write` / `openat` conveniences are **CkLang over these
   byte-level leaves**, not leaves themselves (`Floor.ck`).

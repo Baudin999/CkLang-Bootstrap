@@ -8,9 +8,9 @@
 // scalar aliases, the base value types, the base `data`, the `Error` tier, and the
 // real-world value-types. `Prelude.ck` declares the BEHAVIOUR (the operator traits
 // and their Primitive impls). `Operators.ck` declares the operator SYMBOLS. These
-// four core units — `Floor.ck`, `Types.ck`, `Prelude.ck`, `Operators.ck` — plus
-// `Memory.ck` / `Test.ck` are always-linked stdlib units, in scope unqualified,
-// never imported.
+// the core ROOT units — `Floor.ck`, `Alloc.ck`, `Types.ck`, `LiteralDSL.ck`,
+// `Prelude.ck`, `Operators.ck` — are always-linked and in scope unqualified, never
+// imported. The stdlib (`Buffer`, `File`, `Test.ck`, …) lives one tier up, on this root.
 //
 // TWO CONVENTIONS, stated once and used everywhere below:
 //
@@ -39,13 +39,13 @@ mod Types
 // ═══════════════════════════════════════════════════════════════════════════
 //  Scalar aliases — familiar names, zero new identity (`type` is alias-only).
 //  `Int`/`Float` exist so a learner has something familiar; each IS its target,
-//  freely interchangeable, so `1 + 1` resolves straight to `impl Add<i64>`.
+//  freely interchangeable, so `1 + 1` resolves straight to `impl Add<i64, i64, i64>`.
 // ═══════════════════════════════════════════════════════════════════════════
 
 type Int   = i64
 type Float = f64
 type Size  = u16                    // the type-level bound on every collection
-type usize = u64                    // pointer/offset width (bootstrap target = 64-bit)
+                                    // (`usize` now lives in Floor.ck — the root owns its widths)
 
 // ── The scalar leaves — DECLARED at the floor (`Floor.ck`), not known by name ──
 // The closed scalar set — `i8`…`i64`, `u8`…`u64`, `f8`…`f64`, `Bool`, `bit`,
@@ -59,22 +59,15 @@ type usize = u64                    // pointer/offset width (bootstrap target = 
 // over them.
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Floor-facing types — the low-level types `Floor.ck` / `Memory` / `Clock` speak
-//  in, declared here so the floor is a fully type-checkable unit.
+//  Floor-facing types — `usize`, `Region`, `Handle`, `TickHandle` are declared in
+//  `Floor.ck` (the root; it depends on nothing, so it owns its own machine types).
+//  They are in scope here unqualified, like every other stdlib name. `Types.ck` does
+//  NOT redeclare them — it USES them (e.g. `String`'s `(position, len)` rep below).
 // ═══════════════════════════════════════════════════════════════════════════
-
-record  Region { offset: usize, size: usize }   // a fenced span: base offset + byte size (2 words,
-                                                //   plan_values_02 §4). Carries its own bound — the
-                                                //   (position, length) shape, one tier up, region-level.
-newtype Handle     = usize          // a position: where a value lives = Region base + byte offset
-                                    //   (Floor.handle_at). NOT generic — the element type rides
-                                    //   `Floor.load<T>` / `store<T>`, not the handle.
-newtype TickHandle = usize          // opaque one-word receipt from `Floor.tick` (an id, like a file
-                                    //   descriptor); held in `state`, handed to `defer` to deregister.
 
 // `Function<Ret>` — NOT declared: CkLang has no syntax yet for a compile-time-only type
 // with no runtime representation (a tick handler would be `Function<Unit>`). Pending that
-// declaration-form decision — see the note below / the chat. Not faked.
+// declaration-form decision. Not faked; `Floor.tick`'s `handler` param is the one hole.
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  The bound spine — every collection carries its maximum size at the type level
@@ -101,7 +94,22 @@ trait Collection<T, size: Size> composes Sized<T, size> {
 // NON-EMPTY (≥1 char); the empty case is its own type `EmptyString` (docs/types.md
 // "The String and EmptyString types"). `""` self-types to `EmptyString`, `"x"` to
 // `String`. `String` composes `Concat` (`++`), never `Add` (`+` is purely numeric).
-newtype String<size: Size> composes Equals, Ord, Show, Concat
+//
+// The rep is SPELLED, not compiler-known-by-name (nothing is special): a `String`
+// value is the two-word descriptor `(| position, len |)` — `position` is a byte
+// offset into the actor region, `len` the live byte count. It lowers by the SAME
+// generic value-type law as `Money`/`Color`/`Region`; there is no `resolve ==
+// "String"` arm. `size` is the type-level CAPACITY bound (`len ≤ size`, the §2
+// measure) — a phantom in the 2-word descriptor that governs the region extent
+// `position` points into, exactly as `u16`'s width rides its name (slice_primitives).
+newtype String<size: Size> = (| position: usize, len: usize |) composes Sized<String, size>, Equals, Ord, Show, Concat
+type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKED RULE (owner, 2026-07-11):
+                                     // this same-name alias is MANDATORY. The name `String` resolves BY
+                                     // ARITY — bare `String` → this default `String<64>`; `String<N>` →
+                                     // the parameterized newtype. So `hint: String`, `Show -> String`,
+                                     // `Frame.fn_name` are all `String<64>`. The resolver MUST carry a
+                                     // same-name alias + parameterized newtype together; that IS the rule,
+                                     // not a fixup to work around. Bounded-everything holds: 64 is a bound.
 record  EmptyString {}                                      // the single inhabitant, `""`
 
 // The homogeneous, bounded sequence. `List` composes `Concat` (`++`, list append),
@@ -166,22 +174,15 @@ record Unreachable   composes Error {}
 record HardwareFault composes Error {}
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  The Literal claim — a `newtype` claims its literal syntax by implementing
-//  `Literal<T>`. FORM A: the CLAIMED type is the trait's parameter, exactly like
-//  `Add<T>` / `Ord<T>` — there is NO `impl Literal for T` form. The marker spelling
-//  and the pattern DSL are the OPEN forks of plan_literals §3; `Marker` / `Pattern`
-//  / `Captures` are the roster slots here, refined when that grammar is ratified.
+//  The Literal claim — a `newtype` claims its literal syntax by composing `Literal<T>`
+//  and writing an `impl Literal<T>` block (FORM A: the claimed type is the trait
+//  PARAMETER, like `Add<T>`/`Ord<T>`; ONE impl syntax, no `impl … for …`). The claim
+//  vocabulary — `Marker`, `Pattern`, `Captures`, the `Literal<T>` trait — and the whole
+//  bounded-regular pattern DSL (character classes, the closed grammar-form set, and the
+//  capture-typing rule that gives `caps.name` its type) now live in **`LiteralDSL.ck`**,
+//  their own root unit. `Types.ck` just WRITES the claims (`impl Literal<Color>`, …
+//  below), in scope unqualified. The grammar is settled (LiteralDSL.ck, plan_literals §3).
 // ═══════════════════════════════════════════════════════════════════════════
-
-data    Marker   { Prefix(String), Suffix(String), Embedded(String) }   // a positioned trigger
-newtype Pattern  = String     // bounded-regular grammar source (the backtick DSL, plan_literals §3)
-newtype Captures = String     // named captures from one match — exact shape pending §3
-
-trait Literal<T> {
-   const markers: List<Marker, 4>          // ≥1 lexically-unambiguous triggers
-   const pattern: Pattern                  // the payload grammar (bounded regular)
-   fn    from_literal(caps: Captures) -> T // captures → representation; const-evaluable
-}
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  World-types — money, colour, coordinates, units, time: the POINT of the value
@@ -190,7 +191,7 @@ trait Literal<T> {
 //
 //  NO BLANKET IMPLS. CkLang is specific: a tag-parameterised type like `Money<c>`
 //  gets ONE concrete impl PER tag (`Money<USD>`, `Money<EUR>`, …), never a single
-//  `impl Add<Money<c>>` covering all currencies. The language never guesses that a
+//  `impl Add<Money<c>, Money<c>, Money<c>>` covering all currencies. The language never guesses that a
 //  family is uniform — you write each member. (This is why the forms below are
 //  expanded per tag, and why unlocked rosters — Length's units, the temporal reps —
 //  are stubs, not invented tag-sweeps.)
@@ -244,12 +245,14 @@ impl Literal<Money<EUR>> {
 }
 
 // Arithmetic — ONE concrete impl per currency (no blanket). USD and EUR carry
-// identical bodies but are DISTINCT impls; `usd + eur` never type-checks — they are
-// different types, so there is no single `T` (plan_operators §3a, strict-in).
-impl Add<Money<USD>> { fn add(a: Money<USD>, b: Money<USD>) -> Money<USD> = Money(a.value + b.value) }
-impl Add<Money<EUR>> { fn add(a: Money<EUR>, b: Money<EUR>) -> Money<EUR> = Money(a.value + b.value) }
-impl Sub<Money<USD>> { fn sub(a: Money<USD>, b: Money<USD>) -> Money<USD> = Money(a.value - b.value) }
-impl Sub<Money<EUR>> { fn sub(a: Money<EUR>, b: Money<EUR>) -> Money<EUR> = Money(a.value - b.value) }
+// identical bodies but are DISTINCT impls; `usd + eur` never type-checks — coherence
+// has no row for the pair `[Money<USD>, Money<EUR>]`, and the widening is not written
+// (unlike the numeric tower, cross-currency is `Convert`, never an implicit coerce —
+// plan_coherence §1, keyed on the operand pair; plan_values_02 §4d).
+impl Add<Money<USD>, Money<USD>, Money<USD>> { fn add(a: Money<USD>, b: Money<USD>) -> Money<USD> = Money(a.value + b.value) }
+impl Add<Money<EUR>, Money<EUR>, Money<EUR>> { fn add(a: Money<EUR>, b: Money<EUR>) -> Money<EUR> = Money(a.value + b.value) }
+impl Sub<Money<USD>, Money<USD>, Money<USD>> { fn sub(a: Money<USD>, b: Money<USD>) -> Money<USD> = Money(a.value - b.value) }
+impl Sub<Money<EUR>, Money<EUR>, Money<EUR>> { fn sub(a: Money<EUR>, b: Money<EUR>) -> Money<EUR> = Money(a.value - b.value) }
 impl Ord<Money<USD>> {
    fn lt(a: Money<USD>, b: Money<USD>) -> Bool = a.value <  b.value
    fn le(a: Money<USD>, b: Money<USD>) -> Bool = a.value <= b.value
@@ -358,13 +361,13 @@ impl Literal<DateTime> {
 // `i64` impls (the Color/Money pattern). Spelled per type (manifest, no blanket).
 impl Ord<TimeSpan> { fn lt(a: TimeSpan, b: TimeSpan) -> Bool = a.value < b.value   fn le(a: TimeSpan, b: TimeSpan) -> Bool = a.value <= b.value   fn gt(a: TimeSpan, b: TimeSpan) -> Bool = a.value > b.value   fn ge(a: TimeSpan, b: TimeSpan) -> Bool = a.value >= b.value }
 impl Ord<DateSpan> { fn lt(a: DateSpan, b: DateSpan) -> Bool = a.value < b.value   fn le(a: DateSpan, b: DateSpan) -> Bool = a.value <= b.value   fn gt(a: DateSpan, b: DateSpan) -> Bool = a.value > b.value   fn ge(a: DateSpan, b: DateSpan) -> Bool = a.value >= b.value }
-impl Ord<Date>     { fn lt(a: Date, b: Date) -> Bool = a.value < b.value   fn le(a: Date, b: Date) -> Bool = a.value <= b.value   fn gt(a: Date, b: Date) -> Bool = a.value > b.value   fn ge(a: Date, b: Date) -> Bool = a.value >= b.value }
-impl Ord<Time>     { fn lt(a: Time, b: Time) -> Bool = a.value < b.value   fn le(a: Time, b: Time) -> Bool = a.value <= b.value   fn gt(a: Time, b: Time) -> Bool = a.value > b.value   fn ge(a: Time, b: Time) -> Bool = a.value >= b.value }
+impl Ord<Date>         { fn lt(a: Date, b: Date) -> Bool = a.value < b.value   fn le(a: Date, b: Date) -> Bool = a.value <= b.value   fn gt(a: Date, b: Date) -> Bool = a.value > b.value   fn ge(a: Date, b: Date) -> Bool = a.value >= b.value }
+impl Ord<Time>         { fn lt(a: Time, b: Time) -> Bool = a.value < b.value   fn le(a: Time, b: Time) -> Bool = a.value <= b.value   fn gt(a: Time, b: Time) -> Bool = a.value > b.value   fn ge(a: Time, b: Time) -> Bool = a.value >= b.value }
 impl Ord<DateTime> { fn lt(a: DateTime, b: DateTime) -> Bool = a.value < b.value   fn le(a: DateTime, b: DateTime) -> Bool = a.value <= b.value   fn gt(a: DateTime, b: DateTime) -> Bool = a.value > b.value   fn ge(a: DateTime, b: DateTime) -> Bool = a.value >= b.value }
 impl Equals<TimeSpan> { fn equals(a: TimeSpan, b: TimeSpan) -> Bool = a.value == b.value   fn not_equals(a: TimeSpan, b: TimeSpan) -> Bool = a.value != b.value }
 impl Equals<DateSpan> { fn equals(a: DateSpan, b: DateSpan) -> Bool = a.value == b.value   fn not_equals(a: DateSpan, b: DateSpan) -> Bool = a.value != b.value }
-impl Equals<Date>     { fn equals(a: Date, b: Date) -> Bool = a.value == b.value   fn not_equals(a: Date, b: Date) -> Bool = a.value != b.value }
-impl Equals<Time>     { fn equals(a: Time, b: Time) -> Bool = a.value == b.value   fn not_equals(a: Time, b: Time) -> Bool = a.value != b.value }
+impl Equals<Date>         { fn equals(a: Date, b: Date) -> Bool = a.value == b.value   fn not_equals(a: Date, b: Date) -> Bool = a.value != b.value }
+impl Equals<Time>         { fn equals(a: Time, b: Time) -> Bool = a.value == b.value   fn not_equals(a: Time, b: Time) -> Bool = a.value != b.value }
 impl Equals<DateTime> { fn equals(a: DateTime, b: DateTime) -> Bool = a.value == b.value   fn not_equals(a: DateTime, b: DateTime) -> Bool = a.value != b.value }
 
 // Span arithmetic — a span ± a span is a span. `Add<A,B,R>`/`Sub<A,B,R>` form.
