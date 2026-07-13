@@ -163,27 +163,47 @@ sub-agent starts cold and cannot see this conversation.** Give it:
 - a **fresh agent** (use the `Agent` tool with a non-`fork` subagent type —
   `general-purpose`, or a more specific type if one fits — so it starts clean; do
   **not** fork, which drags your context and defeats the point);
-- **the right model for the job (owner mandate, 2026-07-11).** The orchestrator
-  itself — the validation, the right-path checks, the land/reject verdicts —
-  always runs on the smartest available model (**Fable**). Sub-agents are tiered
-  by the slice's judgment density, top to bottom:
-  - **Fable** (the default — sub-agents inherit the orchestrator's model when no
-    override is given): compiler surgery, design-sensitive work, anything that
-    decides "are we doing the right thing" — a `Ty` variant collapse, a
-    coherence-key widening, a parser-engine rework, any slice whose runbook says
-    "stop and surface," and any slice that owns a KILL-list decision.
-  - **Opus** (`model: "opus"`): substantial, demanding implementation whose
-    design is already settled and whose brief closes every open question — a
-    specified generic law, an arch-test harness with a fixed contract, a large
-    refactor that follows a written runbook step-by-step. Opus executes hard
-    work well; it just shouldn't be the one *deciding* what the right work is.
+- **the right model for the job (owner mandate, 2026-07-11; revised 2026-07-13).**
+  The orchestrator itself — the validation, the right-path checks, the
+  land/reject verdicts — always runs on the smartest available model (**Fable**).
+  That is where the judgment budget lives, and it is paid exactly once: every
+  KILL is grep-proven by the orchestrator, every gate re-run by it, every
+  divergence escalated to it. **Sub-agents are therefore tiered by the judgment
+  density OF THE BRIEF, never by what the slice touches or whether it owns a
+  KILL.** The key insight (2026-07-13): a brief with stop-and-report triggers is
+  a CLOSED brief — the trigger routes the judgment tail back to the Fable
+  orchestrator, so paying for a Fable sub-agent under such a brief is paying for
+  judgment twice. Tiers, top to bottom:
+  - **Opus** (`model: "opus"`) — **the DEFAULT implementation tier.** Any slice
+    whose runbook/brief closes every open question: a specified generic law, a
+    `Ty` variant collapse with a named KILL-list and blast radius, a
+    parser-engine rework following a written contract, an arch-test with a fixed
+    spec. KILL slices included — the deletion is independently verified upstream,
+    so the sub-agent needs execution strength, not verdict authority.
   - **Sonnet** (`model: "sonnet"`): mechanical, fully-specified work — bulk
-    caller rewiring, corpus syncs, golden re-blessing, multi-file renames.
+    caller rewiring, corpus syncs, fixture authoring against an existing harness,
+    multi-file renames, registry/doc rows written from measured sources.
   - **Haiku** (`model: "haiku"`): trivial sweeps — comment/doc scrubs, grep
     inventories, format-only passes.
-  When unsure between tiers, take the higher one — a wasted cheap run costs
-  more than the savings. Never downgrade the model of a slice that owns a
-  KILL-list decision;
+  - **Fable** (omit the model override): **exceptional, expected rare-to-never.**
+    Requires BOTH a brief that genuinely cannot be closed (the right action
+    depends on judgment that cannot be enumerated in advance) AND a reason the
+    decision cannot simply stop-and-report back to the orchestrator. Before
+    reaching for it, try to close the brief instead (see the measure-then-
+    dispatch rule below).
+  When unsure between tiers, do NOT default upward — close the brief further
+  until a lower tier fits; the stop-and-report trigger covers the residual risk.
+  **Measure, then dispatch:** when a slice is measurement-first (its design
+  depends on what probing reveals), split it — run the cheap probes yourself or
+  via a Sonnet/Haiku scout, fold the measured facts into the brief, and dispatch
+  the now-closed implementation on Opus. One contingency-laden Fable run costs
+  more than a probe plus a closed Opus run and yields no better code.
+  **Token efficiency is part of correctness of the process:** briefs are
+  self-contained but lean — point the agent at files to read, never paste file
+  bodies it can open itself; keep exactly one full gate run per verification
+  (backgrounded), not repeated partial runs; keep verdicts, not file dumps, in
+  the orchestrator context; run non-overlapping agents (e.g. a docs task beside
+  a source slice) concurrently instead of serially;
 - **write access, run foreground** (or in a **worktree**, `isolation: "worktree"`,
   for an isolated copy); **never background** for a writing slice (background agents
   auto-deny Write/Edit);

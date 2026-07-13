@@ -54,10 +54,12 @@ commit messages and the git history of this file.
   grep-proves every KILL and re-runs every gate anyway. A slice whose runbook
   closes every open question is an **Opus** dispatch even when it deletes
   Rust; Fable sub-agents only where the brief genuinely cannot be closed
-  (measurement-first slices whose right action depends on what is found).
-  **V4 is therefore an Opus dispatch.** (Session-local instruction; the
-  `.claude/commands/orchestrate.md` ladder paragraph still carries the old
-  rule — owner has not yet asked for the file to be amended.)
+  (measurement-first slices whose right action depends on what is found — and
+  even those are first split measure-then-dispatch so the implementation runs
+  on Opus under a closed brief). **V4 is therefore an Opus dispatch.** The
+  revised ladder — Opus default, Fable-sub-agent exceptional, measure-then-
+  dispatch, token-efficiency rules — is now written into
+  `.claude/commands/orchestrate.md` (owner-requested amendment, 2026-07-13).
 
 **V3b (within the law's own text; no lock touched):**
 - Only **all-literal-args** aliases form the pair (the locked rule's own
