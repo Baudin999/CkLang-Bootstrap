@@ -1,0 +1,25 @@
+# page: /src/ValueTurbofishUnknownType.ck
+
+mod ValueTurbofishUnknownType
+
+fn main() -> Int {
+  let x = 4.0;
+  let y = x::<F32>;
+  0
+}
+
+# trap
+
+E0739: 5, 12
+
+# expected: diagnostics
+
+error[E0739]: turbofish pin `F32` names no type — a value conversion pin must name a valid target type (the fixed-width scalars are lowercase: `f32`, `u8`, `i64`, …)
+ --> /src/ValueTurbofishUnknownType.ck:5:12
+  |
+3 | fn main() -> Int {
+4 |   let x = 4.0;
+5 |   let y = x::<F32>;
+  |            ^^^^^^^ E0739
+6 |   0
+7 | }

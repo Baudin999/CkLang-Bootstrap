@@ -1,0 +1,25 @@
+# page: /src/LogicalOpNonBool.ck
+
+mod LogicalOpNonBool
+
+fn main() -> Int {
+  let n = 4;
+  let r = n && true;
+  0
+}
+
+# trap
+
+E0741: 5, 10
+
+# expected: diagnostics
+
+error[E0741]: the value-logical operator `&&` requires a `Bool` operand, but this operand has type `i64`
+ --> /src/LogicalOpNonBool.ck:5:10
+  |
+3 | fn main() -> Int {
+4 |   let n = 4;
+5 |   let r = n && true;
+  |          ^^ E0741
+6 |   0
+7 | }
