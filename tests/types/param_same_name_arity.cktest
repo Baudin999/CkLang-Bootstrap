@@ -1,0 +1,34 @@
+# page: /src/SameName.ck
+
+mod SameName
+
+type Size = u16
+
+newtype Name<size: Size>
+type Name = Name<64>
+
+fn keep(s: Name<64>) -> Name {
+  s
+}
+
+fn widen(s: Name<8>) -> Name {
+  s
+}
+
+# trap
+
+E0722: 12, 29
+
+# expected: diagnostics
+
+error[E0722]: returning `Name<8>` is outside the declared surface `Name<64>`
+  note: declared return here
+  --> /src/SameName.ck:12:29
+   |
+10 | }
+11 |
+12 | fn widen(s: Name<8>) -> Name {
+   |                         ^^^^ note
+   |                             ^^ E0722 (spans 3 lines)
+13 |   s
+14 | }

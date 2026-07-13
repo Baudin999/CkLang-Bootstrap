@@ -308,6 +308,10 @@ pub struct Interner {
     /// by N1 for every type-declaration kind; the uniform home the type lift
     /// reads to instantiate both type and value arguments.
     type_params: HashMap<TypeId, Vec<GenericParamDecl>>,
+    /// The **same-name-by-arity default** of a parameterized declaration: the
+    /// literal args of its paired `type N = N<literal-args>` alias, keyed by
+    /// `TypeId`, never by name. Methods + the law's story: [`arity`].
+    arity_defaults: HashMap<TypeId, Vec<u64>>,
     /// A `record`'s body fields in source order, keyed by its [`TypeId`].
     /// Populated by N1 (the `TY4c` prerequisite); absent for a non-record type
     /// or a record with no fields. The type stage reads it for field-access
@@ -792,6 +796,10 @@ pub use expr::{
     Arm, BinOp, Body, BodyBuilder, Expr, ExprId, ExprKind, FieldInit, Lit, Pattern, PatternKind,
     Resolution, Stmt, StmtKind, UnOp,
 };
+
+// The same-name-by-arity default-instantiation methods of [`Interner`]; housed
+// beside the other side-table modules to keep this file under the R3 cap.
+mod arity;
 
 // The field arena + per-owner field side-table methods of [`Interner`]; housed
 // next to their tables to keep this file under the R3 line-count cap.

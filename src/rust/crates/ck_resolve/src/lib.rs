@@ -64,6 +64,9 @@ mod paths;
 mod provider;
 pub use provider::{ProjectProviders, ProviderEntry, ProviderTable, collect_project_providers};
 
+mod same_name_alias;
+use same_name_alias::{SelfAliasCandidate, reconcile_self_aliases};
+
 mod test_blocks;
 pub use test_blocks::{
     resolve_effect_mock_op_bodies, resolve_effect_mock_seed_bodies, resolve_effect_mock_state,
@@ -136,6 +139,13 @@ pub fn collect_module(root: &SyntaxNode, src: &str, interner: &mut Interner) -> 
 /// A name declared twice from the *same* file is a duplicate → **E0304** naming
 /// both. (`has_impl` doubles as the "already bodied" marker, so a second impl
 /// declaration of one name conflicts rather than re-merging.)
+///
+/// One same-name pair is NOT a duplicate: the **same-name-by-arity law**
+/// (root `Types.ck` locked rule, owner 2026-07-11) — a `type N =
+/// N<literal-args>` alias declared beside a parameterized declaration of `N`.
+/// Such an alias is set aside during the walk and reconciled after it
+/// ([`reconcile_self_aliases`]), so the pair works in either declaration
+/// order (intra-module forward references are unrestricted).
 pub(crate) fn collect_file_decls(
     scope: &mut ModuleScope,
     root: &SyntaxNode,
@@ -144,6 +154,7 @@ pub(crate) fn collect_file_decls(
     interner: &mut Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    let mut self_aliases: Vec<SelfAliasCandidate> = Vec::new();
     for node in child_nodes(root) {
         let Some(head) = DeclHead::from_node(node) else {
             continue;
@@ -154,10 +165,20 @@ pub(crate) fn collect_file_decls(
             continue;
         };
         let sym = interner.intern(name_tok.text(src));
+        // The arity-law candidate: `type N = N<literal-args>`. It never merges
+        // with a header entry and never inserts directly — it pairs after the
+        // walk, against whatever declaration of `N` the scope then carries.
+        let self_alias = match &head {
+            DeclHead::TypeAlias(d) => {
+                SelfAliasCandidate::target_literal_args(*d, name_tok.text(src), src)
+            }
+            _ => None,
+        };
         // An impl declaration whose header counterpart is present (in scope but
         // not yet bodied) provides that declaration's body: merge, don't insert.
-        let is_merge =
-            role == FileRole::Impl && matches!(scope.lookup(sym), Some(e) if !e.has_impl);
+        let is_merge = self_alias.is_none()
+            && role == FileRole::Impl
+            && matches!(scope.lookup(sym), Some(e) if !e.has_impl);
         if is_merge {
             if let Some(entry) = scope.lookup_mut(sym) {
                 entry.has_impl = true;
@@ -177,10 +198,19 @@ pub(crate) fn collect_file_decls(
             has_header,
             has_impl,
         };
+        if let Some((args, target_span)) = self_alias {
+            self_aliases.push(SelfAliasCandidate {
+                entry,
+                args,
+                target_span,
+            });
+            continue;
+        }
         if let Err(conflict) = scope.insert(entry) {
             diagnostics.push(duplicate_decl(&conflict, name_tok.span, interner));
         }
     }
+    reconcile_self_aliases(scope, self_aliases, interner, diagnostics);
 }
 
 /// Find the module's name from its `mod Name` header. A file whose header is
@@ -484,7 +514,11 @@ fn collect_fields<'a>(
 
 /// Build the E0304 diagnostic: a primary error on the duplicate declaration
 /// plus a "first declared here" label on the original.
-fn duplicate_decl(conflict: &Conflict, duplicate_span: Span, interner: &Interner) -> Diagnostic {
+pub(crate) fn duplicate_decl(
+    conflict: &Conflict,
+    duplicate_span: Span,
+    interner: &Interner,
+) -> Diagnostic {
     let name = interner.resolve(conflict.name);
     Diagnostic::error(
         "E0304",

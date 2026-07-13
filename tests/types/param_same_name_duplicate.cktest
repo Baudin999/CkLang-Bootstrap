@@ -1,0 +1,25 @@
+# page: /src/SameNameDuplicate.ck
+
+mod SameNameDuplicate
+
+type Size = u16
+
+newtype Name<size: Size>
+type Name = u8
+
+# trap
+
+E0304: 6, 6
+
+# expected: diagnostics
+
+error[E0304]: duplicate top-level declaration `Name`
+  note: `Name` first declared here as a type
+ --> /src/SameNameDuplicate.ck:6:6
+  |
+3 | type Size = u16
+4 |
+5 | newtype Name<size: Size>
+  |         ^^^^ note
+6 | type Name = u8
+  |      ^^^^ E0304

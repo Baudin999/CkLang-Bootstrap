@@ -1,0 +1,25 @@
+# page: /src/SameNameBadArity.ck
+
+mod SameNameBadArity
+
+type Size = u16
+
+newtype Name<size: Size>
+type Name = Name<1, 2>
+
+# trap
+
+E0310: 6, 13
+
+# expected: diagnostics
+
+error[E0310]: the same-name alias for `Name` supplies 2 arguments, but `Name` declares 1 parameter
+  note: `Name` declared here
+ --> /src/SameNameBadArity.ck:6:13
+  |
+3 | type Size = u16
+4 |
+5 | newtype Name<size: Size>
+  |         ^^^^ note
+6 | type Name = Name<1, 2>
+  |             ^^^^^^^^^^ E0310
