@@ -9,8 +9,9 @@
 //! [`child_nodes`] walker skips them automatically — the accessors here yield
 //! only the component payloads.
 
+use crate::ast::NameToken;
 use crate::bodies::{TypeRef, child_nodes};
-use crate::{SyntaxKind, SyntaxNode};
+use crate::{SyntaxChild, SyntaxKind, SyntaxNode};
 
 impl<'a> TypeRef<'a> {
     /// `true` if this reference wraps a structural `Tuple` type `(| T, U |)`.
@@ -33,6 +34,44 @@ impl<'a> TypeRef<'a> {
         node.into_iter()
             .flat_map(child_nodes)
             .filter_map(TypeRef::from_node)
+    }
+
+    /// The ordered components of a [`SyntaxKind::TupleType`], each paired with
+    /// its label (`a` in `(| a: T |)`), in source order. A positional
+    /// component pairs with `None`. Empty for a non-tuple `TypeRef`.
+    ///
+    /// This is the projection the **named tuple** reads (`plan_values_02` §2a:
+    /// `(| position: u8, size: usize |)` is the named, sealed spelling —
+    /// distinct from `Tuple<u8, usize>`): where the label matters — a
+    /// `newtype`'s representation — the caller pairs each component's name
+    /// with its type reference instead of dropping the label tokens.
+    #[must_use]
+    pub fn tuple_labeled_components(self) -> Vec<(Option<NameToken>, TypeRef<'a>)> {
+        if !self.is_tuple() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        // A label is a direct `Ident` token of the `TupleType` node (the
+        // component's type is a following node); a `,` closes the component,
+        // so a pending label never leaks across components.
+        let mut pending: Option<NameToken> = None;
+        for child in &self.node().children {
+            match child {
+                SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident => {
+                    pending = Some(NameToken { span: t.span });
+                }
+                SyntaxChild::Token(t) if t.kind == SyntaxKind::Comma => {
+                    pending = None;
+                }
+                SyntaxChild::Node(n) => {
+                    if let Some(tref) = TypeRef::from_node(n.as_ref()) {
+                        out.push((pending.take(), tref));
+                    }
+                }
+                SyntaxChild::Token(_) => {}
+            }
+        }
+        out
     }
 }
 

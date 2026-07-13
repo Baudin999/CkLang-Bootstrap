@@ -10,6 +10,7 @@
 //! ```text
 //! TypeAliasDecl ::= type Name GenericParams? = TypeExpr
 //! NewtypeDecl   ::= newtype Name GenericParams? ComposesClause?
+//!                   ( LeafAttrs | `=` TypeExpr ComposesClause? )?
 //! ```
 //!
 //! A `type` alias names an existing type — `type Id = u64` makes `Id` and
@@ -79,6 +80,15 @@ impl Parser {
         } else if self.at(SyntaxKind::Eq) {
             self.bump(); // consume `=`
             self.parse_type_expr();
+            // The authored order of root `Types.ck`: the representation
+            // precedes the `composes` clause — `newtype String<size: Size> =
+            // (| position: usize, len: usize |) composes Sized<String, size>,
+            // …`. Accept the trailing clause here so a rep'd newtype can mix
+            // in traits; the leading position above stays for a rep-less
+            // `newtype List<T, size: Size> composes Collection<T, size>`.
+            if self.at(SyntaxKind::Composes) {
+                self.parse_composes_clause();
+            }
         }
         self.builder.finish_node();
     }

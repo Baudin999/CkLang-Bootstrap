@@ -80,11 +80,13 @@ impl FieldTypeTable {
     }
 }
 
-/// Lift every `record` / `trait` body field's type into a [`FieldTypeTable`].
+/// Lift every `record` / `trait` body field's type — and every `newtype`
+/// named-tuple rep component's type — into a [`FieldTypeTable`].
 /// Mirrors [`crate::lift_signatures`]: one pass over all pages, each field's
 /// type resolved against its own module scope. The field-id list N1 recorded
-/// (`record_fields` / `trait_fields`) is zipped, in source order, with the
-/// declaration's CST fields — the same named-field order N1 collected.
+/// (`record_fields` / `trait_fields` / `newtype_reps`) is zipped, in source
+/// order, with the declaration's CST fields — the same named-field order N1
+/// collected.
 #[must_use]
 pub fn build_field_types<'a>(
     pages: impl IntoIterator<Item = ParsedModule<'a>>,
@@ -120,6 +122,18 @@ pub fn build_field_types<'a>(
                         &mut table,
                     );
                 }
+                // A `newtype`'s named-tuple rep components lift exactly like
+                // record fields: zip the [`FieldId`]s N1 registered with the
+                // rep's labeled component type references, in source order,
+                // and lift each through the one normal type-lift path.
+                Some(DeclHead::Newtype(newtype)) => {
+                    let ids = newtype_rep_ids(newtype.name(), page.src, scope, interner);
+                    let Some(rep) = newtype.rep() else { continue };
+                    for (id, (_, tref)) in ids.iter().zip(rep.tuple_labeled_components()) {
+                        let ty = lift_type_ref(Some(tref), page.src, scope, interner, &[]);
+                        table.types.insert(*id, ty);
+                    }
+                }
                 _ => {}
             }
         }
@@ -145,6 +159,28 @@ fn owner_field_ids(
     match (is_trait, entry.item) {
         (false, ItemRef::Type(id)) => interner.record_fields(id).to_vec(),
         (true, ItemRef::Trait(id)) => interner.trait_fields(id).to_vec(),
+        _ => Vec::new(),
+    }
+}
+
+/// The named-tuple rep component ids of a `newtype` whose name token is
+/// `name`, resolved through module scope — the sibling of [`owner_field_ids`]
+/// reading the `newtype_reps` side-table instead of a body-field one. A
+/// missing name, a name that resolves to a non-type, or a rep-less newtype
+/// yields an empty list.
+fn newtype_rep_ids(
+    name: Option<NameToken>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Vec<FieldId> {
+    let Some(name) = name else { return Vec::new() };
+    let sym = interner.intern(name.text(src));
+    let Some(entry) = scope.lookup(sym) else {
+        return Vec::new();
+    };
+    match entry.item {
+        ItemRef::Type(id) => interner.newtype_rep(id).to_vec(),
         _ => Vec::new(),
     }
 }
@@ -416,5 +452,93 @@ fn lookup_trait(
     match scope.lookup(sym)?.item {
         ItemRef::Trait(id) => Some(id),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ck_span::FileId;
+
+    /// The values-V3c resolution law: a `newtype`'s named-tuple rep components
+    /// lift through the SAME normal type-lift path record fields take, and the
+    /// stored rep is a **named** shape — per-component [`FieldId`]s carrying
+    /// the component names — never a positional [`Ty::Tuple`] (§2a: the named
+    /// tuple is not `Tuple<…>`). A bogus component type takes the same
+    /// fail-soft [`Ty::Unknown`] every other type position takes today.
+    #[test]
+    fn newtype_rep_components_lift_named_not_as_tuple() {
+        let src = "mod M
+trait Sized2 { }
+newtype Str<size: u16> = (| position: u64, len: u16 |) composes Sized2
+newtype Bad = (| oops: Bogus |)
+";
+        let out = ck_parser::parse(FileId(0), ck_lex::lex(FileId(0), src));
+        assert!(out.diagnostics.is_empty(), "parse: {:?}", out.diagnostics);
+        let mut interner = Interner::new();
+        crate::scalar::tests::register_test_leaves(&mut interner);
+        let linked = ck_resolve::link_project(
+            [ck_resolve::ModuleFile {
+                tree: &out.tree,
+                src,
+                role: ck_resolve::FileRole::Impl,
+            }],
+            &mut interner,
+        );
+        let table = build_field_types(
+            [crate::ParsedModule {
+                tree: &out.tree,
+                src,
+                module: linked.file_modules[0],
+            }],
+            &linked.modules,
+            &mut interner,
+        );
+
+        let scope = linked.modules.scope(linked.file_modules[0]).unwrap();
+        let str_sym = interner.intern("Str");
+        let ItemRef::Type(str_id) = scope.lookup(str_sym).unwrap().item else {
+            panic!("Str resolves to a type");
+        };
+
+        // The stored rep is the NAMED shape: FieldIds carrying the component
+        // names, in source order — not a `Ty::Tuple` and not a `Tuple` nominal.
+        let rep = interner.newtype_rep(str_id).to_vec();
+        let names: Vec<&str> = rep
+            .iter()
+            .map(|f| interner.resolve(interner.field_data(*f).name))
+            .collect();
+        assert_eq!(names, ["position", "len"]);
+
+        // Each component's type lifted through the normal path to the
+        // declared scalar leaf's nominal.
+        let u64_sym = interner.intern("u64");
+        let u16_sym = interner.intern("u16");
+        let u64_leaf = interner.well_known_scalar(u64_sym).unwrap();
+        let u16_leaf = interner.well_known_scalar(u16_sym).unwrap();
+        assert_eq!(
+            table.type_of(rep[0]),
+            Some(&Ty::nominal(u64_leaf, Vec::new()))
+        );
+        assert_eq!(
+            table.type_of(rep[1]),
+            Some(&Ty::nominal(u16_leaf, Vec::new()))
+        );
+        assert!(
+            rep.iter()
+                .all(|f| !matches!(table.type_of(*f), Some(Ty::Tuple(_)))),
+            "a rep component is a component type, never a positional Tuple"
+        );
+
+        // A bogus component type takes the SAME fail-soft `Unknown` every
+        // record field / fn param takes today (measured V3c baseline — the
+        // unresolved-type-position diagnostic is a later slice, uniformly).
+        let bad_sym = interner.intern("Bad");
+        let ItemRef::Type(bad_id) = scope.lookup(bad_sym).unwrap().item else {
+            panic!("Bad resolves to a type");
+        };
+        let bad_rep = interner.newtype_rep(bad_id).to_vec();
+        assert_eq!(bad_rep.len(), 1);
+        assert_eq!(table.type_of(bad_rep[0]), Some(&Ty::Unknown));
     }
 }

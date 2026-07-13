@@ -273,6 +273,31 @@ impl<'a> NewtypeDecl<'a> {
             _ => None,
         })
     }
+
+    /// The **named-tuple representation** of this newtype — the
+    /// `(| position: usize, len: usize |)` in `newtype String<size: Size> =
+    /// (| position: usize, len: usize |) composes …` (`plan_values_02` §2a /
+    /// §4a: the rep is spelled, never compiler-known-by-name). `Some` only
+    /// when the `=` target is a tuple type whose components are **all
+    /// labeled** — the named tuple, whose components are addressed by name. A
+    /// positional tuple target (`= (| u8, u8 |)`) and every non-tuple target
+    /// stay a plain [`Self::alias_target`].
+    #[must_use]
+    pub fn rep(self) -> Option<TypeRef<'a>> {
+        let target = self.alias_target()?;
+        let components = target.tuple_labeled_components();
+        (!components.is_empty() && components.iter().all(|(label, _)| label.is_some()))
+            .then_some(target)
+    }
+
+    /// The **head names** of the traits this newtype `composes`, in source
+    /// order (`Sized` in `newtype String<size: Size> = (| … |) composes
+    /// Sized<String, size>, Equals`). Empty when there is no `composes`
+    /// clause. Same shared `composes` projection a `record` / `data` / `trait`
+    /// head reads.
+    pub fn composed_traits(self) -> impl Iterator<Item = NameToken> + 'a {
+        crate::ast::composes_clause_names(self.0)
+    }
 }
 
 /// The name (first `Ident`) of a `LeafAttr` entry, as owned source text.

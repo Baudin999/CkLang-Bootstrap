@@ -1,0 +1,17 @@
+# page: /src/RepBogusComponent.ck
+
+mod RepBogusComponent
+
+// A rep component's type lifts through the SAME normal type-lift path a
+// record field takes — and that path is fail-soft today: an unresolved head
+// lifts to `Unknown` with no diagnostic, for the rep component exactly as
+// for the record field beside it (the unresolved-type-position diagnostic
+// is a later slice's, uniformly). This fixture pins the measured V3c
+// baseline for both positions.
+newtype Str<size: Size> = (| position: Bogus, len: usize |)
+
+record R { f: AlsoBogus }
+
+# expected: diagnostics
+
+(none)

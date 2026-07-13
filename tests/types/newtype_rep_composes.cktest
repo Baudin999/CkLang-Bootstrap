@@ -1,0 +1,42 @@
+# page: /src/RepComposes.ck
+
+mod RepComposes
+
+trait Sized2<T, size: Size> { }
+trait Equals2 { }
+
+// composes, no rep — the pre-existing surface, unchanged
+newtype Roster<T, size: Size> composes Equals2
+
+// named-tuple rep, no composes
+newtype Descriptor<size: Size> = (| position: usize, len: usize |)
+
+// rep THEN composes — the authored root-Types.ck form (values V3c)
+newtype Str<size: Size> = (| position: usize, len: usize |) composes Sized2<Str, size>, Equals2
+type Str = Str<64>
+
+fn keep(s: Str<8>) -> Str<8> {
+  s
+}
+
+fn widen(s: Str<8>) -> Str {
+  s
+}
+
+# trap
+
+E0722: 20, 27
+
+# expected: diagnostics
+
+error[E0722]: returning `Str<8>` is outside the declared surface `Str<64>`
+  note: declared return here
+  --> /src/RepComposes.ck:20:27
+   |
+18 | }
+19 |
+20 | fn widen(s: Str<8>) -> Str {
+   |                        ^^^ note
+   |                           ^^ E0722 (spans 3 lines)
+21 |   s
+22 | }

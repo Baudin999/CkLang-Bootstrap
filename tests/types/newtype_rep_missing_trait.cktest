@@ -1,0 +1,17 @@
+# page: /src/RepMissingTrait.ck
+
+mod RepMissingTrait
+
+// A `composes` clause naming a trait that does not exist resolves FAIL-SOFT
+// today — the same lazy name resolution a `record`'s / `data`'s composes
+// clause takes (the unknown-composed-trait diagnostic is a later slice's,
+// uniformly; see ck_types::fields::lookup_trait). This fixture pins the
+// measured V3c baseline: no diagnostic, for the newtype exactly as for the
+// record beside it.
+newtype Str<size: Size> = (| position: usize, len: usize |) composes Missing
+
+record R composes AlsoMissing { }
+
+# expected: diagnostics
+
+(none)

@@ -373,12 +373,18 @@ fn single_type_head<'a>(target: TypeRef<'a>, src: &'a str) -> Option<&'a str> {
     idents.next().is_none().then_some(head)
 }
 
-/// Allocate a `newtype`'s [`TypeId`] and register its generic parameters. A
-/// **scalar leaf** (`Floor.ck`'s `newtype i8 { size, signed, float }`)
-/// additionally records its machine repr + bare spelling in the interner's leaf
-/// registry, so a scalar reference resolves to this declared leaf
-/// (well-known-scalar law) and codegen derives its Cranelift type by the generic
-/// `(float, size)` function — never by name.
+/// Allocate a `newtype`'s [`TypeId`] and register its generic parameters, the
+/// head names of the traits it `composes` (into the same [`TypeId`]-keyed
+/// table a `record` / `data` uses, resolved lazily at the type stage), and its
+/// **named-tuple representation** components, if it declares one (`newtype
+/// String<size: Size> = (| position: usize, len: usize |)` — one [`FieldId`]
+/// per labeled component, the named shape of `plan_values_02` §2a, component
+/// types lifted lazily exactly like record fields). A **scalar leaf**
+/// (`Floor.ck`'s `newtype i8 { size, signed, float }`) additionally records
+/// its machine repr + bare spelling in the interner's leaf registry, so a
+/// scalar reference resolves to this declared leaf (well-known-scalar law) and
+/// codegen derives its Cranelift type by the generic `(float, size)` function
+/// — never by name.
 fn alloc_newtype(
     decl: ck_syntax::NewtypeDecl<'_>,
     name: Symbol,
@@ -388,6 +394,27 @@ fn alloc_newtype(
 ) -> ck_hir::TypeId {
     let id = interner.alloc_type(TypeData { name, span });
     register_generic_params(id, decl.generic_params(), src, interner);
+    let composed: Vec<Symbol> = decl
+        .composed_traits()
+        .map(|t| interner.intern(t.text(src)))
+        .collect();
+    interner.register_composed_traits(id, composed);
+    if let Some(rep) = decl.rep() {
+        let components: Vec<FieldId> = rep
+            .tuple_labeled_components()
+            .into_iter()
+            .filter_map(|(label, _)| label)
+            .map(|name_tok| {
+                let name = interner.intern(name_tok.text(src));
+                interner.alloc_field(FieldData {
+                    name,
+                    span: name_tok.span,
+                    has_default: false,
+                })
+            })
+            .collect();
+        interner.register_newtype_rep(id, components);
+    }
     if decl.is_leaf()
         && let (Some(size), Some(signed), Some(float)) = (
             decl.leaf_size(src),
@@ -682,5 +709,49 @@ mod tests {
         // The record's generic param `T` is registered (the arm previously
         // skipped this), uniformly with `data` / `newtype`.
         assert_eq!(interner.generic_params(event).len(), 1);
+    }
+
+    #[test]
+    fn collects_newtype_rep_components_and_composed_traits() {
+        // The V3c declaration surface (root `Types.ck`): a named-tuple rep
+        // and a trailing `composes` clause on a `newtype`. The rep registers
+        // as a NAMED shape — one FieldId per labeled component, in source
+        // order — never as a positional `Tuple`; the composes head names go
+        // into the same TypeId-keyed table a `record` / `data` uses.
+        let src = "mod M\n\ntrait Sized2 { }\n\n\
+                   newtype Str<size: u16> = (| position: u64, len: u64 |) composes Sized2\n";
+        let (collected, mut interner) = collect(src);
+        assert!(
+            collected.diagnostics.is_empty(),
+            "clean module: {:?}",
+            collected.diagnostics
+        );
+        let (str_sym, sized_sym, position_sym, len_sym) = (
+            interner.intern("Str"),
+            interner.intern("Sized2"),
+            interner.intern("position"),
+            interner.intern("len"),
+        );
+        let ItemRef::Type(str_id) = collected.scope.lookup(str_sym).expect("newtype").item else {
+            panic!("Str should collect as a type");
+        };
+        let rep = interner.newtype_rep(str_id).to_vec();
+        assert_eq!(rep.len(), 2);
+        assert_eq!(interner.field_data(rep[0]).name, position_sym);
+        assert_eq!(interner.field_data(rep[1]).name, len_sym);
+        assert_eq!(interner.composed_traits(str_id), [sized_sym]);
+    }
+
+    #[test]
+    fn positional_tuple_target_registers_no_rep() {
+        // `newtype P = (| u8, u8 |)` — a positional tuple is an alias target,
+        // not the §2a named tuple; no rep components register.
+        let (collected, mut interner) = collect("mod M\n\nnewtype P = (| u8, u8 |)\n");
+        assert!(collected.diagnostics.is_empty());
+        let p_sym = interner.intern("P");
+        let ItemRef::Type(p_id) = collected.scope.lookup(p_sym).expect("newtype").item else {
+            panic!("P should collect as a type");
+        };
+        assert!(interner.newtype_rep(p_id).is_empty());
     }
 }

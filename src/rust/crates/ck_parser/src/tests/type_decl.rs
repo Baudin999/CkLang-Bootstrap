@@ -140,6 +140,49 @@ fn newtype_missing_name_emits_e0117() {
     assert!(codes.contains(&"E0117"), "codes={codes:?}");
 }
 
+#[test]
+fn newtype_rep_then_composes_parses() {
+    // The authored root-`Types.ck` form (values V3c): a named-tuple rep
+    // followed by a `composes` clause. Previously the trailing `composes`
+    // fell out of the declaration and died as top-level E0013.
+    let src = "mod M\nnewtype Str<size: Size> = (| position: usize, len: usize |) composes Sized<Str, size>, Equals\n";
+    let out = parse_str(src);
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let nt = find_first(&out.tree, SyntaxKind::NewtypeDecl).expect("NewtypeDecl");
+    assert!(find_first(nt, SyntaxKind::TupleType).is_some());
+    assert!(find_first(nt, SyntaxKind::ComposesClause).is_some());
+
+    // The typed accessors read the same shape: a fully-labeled tuple target
+    // is the NAMED-TUPLE rep (§2a — named, sealed; never `Tuple<…>`), and the
+    // composes clause yields its trait head names in source order.
+    let Some(ck_syntax::DeclHead::Newtype(decl)) = ck_syntax::DeclHead::from_node(nt) else {
+        panic!("NewtypeDecl head");
+    };
+    let rep = decl.rep().expect("named-tuple rep");
+    let components = rep.tuple_labeled_components();
+    let labels: Vec<_> = components
+        .iter()
+        .map(|(label, _)| label.expect("labeled").text(src))
+        .collect();
+    assert_eq!(labels, ["position", "len"]);
+    let composed: Vec<_> = decl.composed_traits().map(|t| t.text(src)).collect();
+    assert_eq!(composed, ["Sized", "Equals"]);
+}
+
+#[test]
+fn newtype_positional_tuple_target_is_not_a_rep() {
+    // A positional tuple target stays a plain alias target — only the
+    // fully-labeled spelling is the named-tuple rep.
+    let out = parse_str("mod M\nnewtype P = (| u8, u8 |)\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let nt = find_first(&out.tree, SyntaxKind::NewtypeDecl).expect("NewtypeDecl");
+    let Some(ck_syntax::DeclHead::Newtype(decl)) = ck_syntax::DeclHead::from_node(nt) else {
+        panic!("NewtypeDecl head");
+    };
+    assert!(decl.rep().is_none());
+    assert!(decl.alias_target().is_some());
+}
+
 // -- Named lowercase parameter annotation -----------------------------
 
 #[test]

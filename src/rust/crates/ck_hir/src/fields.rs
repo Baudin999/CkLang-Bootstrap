@@ -4,10 +4,11 @@
 //! architectural rule R3's file line-count cap; these are [`Interner`] methods
 //! like any other, just housed next to the field tables they serve.
 //!
-//! N1 allocates one [`FieldId`] per `record` / `trait` body field into the
-//! shared field arena and records, per owner, the field-id list in source
-//! order (`record_fields` / `trait_fields`) plus the head names of the traits
-//! a type `composes` (`composed_traits`). Only names + source links are stored
+//! N1 allocates one [`FieldId`] per `record` / `trait` body field — and per
+//! `newtype` named-tuple rep component — into the shared field arena and
+//! records, per owner, the field-id list in source order (`record_fields` /
+//! `trait_fields` / `newtype_reps`) plus the head names of the traits a type
+//! `composes` (`composed_traits`). Only names + source links are stored
 //! here; the field's *type* and the composed-trait *handle* are resolved
 //! lazily at the type stage (see [`FieldData`]).
 
@@ -67,6 +68,32 @@ impl Interner {
     #[must_use]
     pub fn is_record(&self, id: TypeId) -> bool {
         self.record_types.contains(&id)
+    }
+
+    /// Register a `newtype`'s **named-tuple representation** components (in
+    /// source order) under its [`TypeId`], once during N1 collection — the
+    /// `(| position: usize, len: usize |)` of `newtype String<size: Size> =
+    /// (| position: usize, len: usize |)`. Registers nothing for an empty list
+    /// so the table stays sparse. The stored shape is **named** (one
+    /// [`FieldId`] per labeled component — the §2a named tuple), never a
+    /// positional `Tuple`; component *types* are lifted lazily at the type
+    /// stage, exactly like record fields.
+    ///
+    /// # Panics
+    /// Panics if `id` already has a rep registered (a double walk).
+    pub fn register_newtype_rep(&mut self, id: TypeId, components: Vec<FieldId>) {
+        if components.is_empty() {
+            return;
+        }
+        let prev = self.newtype_reps.insert(id, components);
+        assert!(prev.is_none(), "ck_hir: newtype rep already for {id:?}");
+    }
+
+    /// The named-tuple representation components of `id` (a `newtype`), in
+    /// declaration order. Empty for a rep-less newtype or an uncollected type.
+    #[must_use]
+    pub fn newtype_rep(&self, id: TypeId) -> &[FieldId] {
+        self.newtype_reps.get(&id).map_or(&[], Vec::as_slice)
     }
 
     /// Register a `trait`'s body fields (in source order) under its [`TraitId`],
