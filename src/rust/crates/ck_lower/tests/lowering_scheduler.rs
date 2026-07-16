@@ -66,6 +66,7 @@ fn try_lower(
         ListMethods::default(),
         &[],
         &VariantFacts::default(),
+        &ck_lower::layout::RecordLayouts::default(),
         &GenericStamps::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),

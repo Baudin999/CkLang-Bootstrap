@@ -199,6 +199,7 @@ fn lower_spawn_entry(
         ck_lower::ListMethods::default(),
         &[],
         &ck_lower::VariantFacts::default(),
+        &ck_lower::layout::RecordLayouts::default(),
         &ck_lower::GenericStamps::default(),
         &ck_lower::RaiseFacts::default(),
         seam.arena,

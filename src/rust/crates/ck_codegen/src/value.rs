@@ -28,11 +28,14 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 use cranelift_object::ObjectModule;
 
+use std::sync::Arc;
+
 use ck_hir::LocalId;
 use ck_span::Span;
+use ck_types::Ty;
 
 use ck_lower::floor_ir::{self, ExprId, ExprKind, Resolution, UnOp};
-use ck_lower::layout::{self, ClifRepr, RecordLayout, ValueRepr};
+use ck_lower::layout::{self, ClifRepr, RecordLayout, RecordLayouts, ValueRepr};
 
 use super::binding::{apply_int_binop, apply_scalar_convert, apply_scalar_op};
 use super::strings::{emit_const, emit_scalar_const};
@@ -47,7 +50,7 @@ const FIELD_ALIGN_SHIFT: u8 = 3;
 /// [`ck_lower::layout`], never re-derived here). An `Int` / bare variant is
 /// one `i64`; a `String` the `(ptr, len)` pair; a `List` value one
 /// buffer-pointer word.
-pub(super) fn repr_types(repr: ValueRepr, pointer: Type) -> Vec<Type> {
+pub(super) fn repr_types(repr: &ValueRepr, pointer: Type) -> Vec<Type> {
     match repr {
         ValueRepr::Int | ValueRepr::Variant => vec![types::I64],
         // Two pointer words: a `String`'s `(ptr, len)` pair, and (LC7) the
@@ -59,7 +62,63 @@ pub(super) fn repr_types(repr: ValueRepr, pointer: Type) -> Vec<Type> {
         // A sub-word scalar word (A3/A4b float + B2b narrow int) — the native
         // Cranelift type of the tag's machine repr (f8/f16 lower to f32, no
         // soft-float; a narrow int its genuine `I8`/`I16`/`I32`; [`clif_type`]).
-        ValueRepr::Scalar(ty) => vec![clif_type(ClifRepr::of_leaf(ty))],
+        ValueRepr::Scalar(ty) => vec![clif_type(ClifRepr::of_leaf(*ty))],
+        // FC-a: a record value type crosses as its fields' words in order, fully
+        // flattened — each slot recursively contributes its own Cranelift types
+        // (a scalar one, a `String` two, a nested record its flattened list).
+        // Selection is on the layout's shape, never a type name.
+        ValueRepr::Record(layout) => layout
+            .fields
+            .iter()
+            .flat_map(|slot| repr_types(&slot.repr, pointer))
+            .collect(),
+    }
+}
+
+/// The shared record value-type ABI layout of a type, or `None` for a
+/// non-record — a nominal whose `TypeId` has a [`RecordLayouts`] row (FC-a).
+/// Selection is by `TypeId`, never by name.
+pub(super) fn record_layout_of<'a>(
+    ty: &Ty,
+    record_layouts: &'a RecordLayouts,
+) -> Option<&'a Arc<RecordLayout>> {
+    match ty {
+        Ty::Nominal { id, args } if args.is_empty() => record_layouts.get(id),
+        _ => None,
+    }
+}
+
+/// The flattened `(byte offset, Cranelift type)` list of a record's crossing
+/// words — in the exact order [`repr_types`] produces the types, so a record's
+/// caller-side flatten, callee-side repack, and record return all store/load
+/// the same word at the same frame offset. A nested record slot recurses (its
+/// words sit at the parent offset + the nested offset); every other slot lays
+/// its `repr_types` words consecutively from the slot's offset.
+pub(super) fn record_flat_words(layout: &RecordLayout, pointer: Type) -> Vec<(i32, Type)> {
+    let mut out = Vec::new();
+    flatten_record_words(layout, 0, pointer, &mut out);
+    out
+}
+
+fn flatten_record_words(
+    layout: &RecordLayout,
+    base: u32,
+    pointer: Type,
+    out: &mut Vec<(i32, Type)>,
+) {
+    for slot in &layout.fields {
+        match &slot.repr {
+            ValueRepr::Record(inner) => {
+                flatten_record_words(inner, base + slot.offset, pointer, out);
+            }
+            other => {
+                let mut off = base + slot.offset;
+                for ty in repr_types(other, pointer) {
+                    out.push((word_offset(off), ty));
+                    off += ty.bytes();
+                }
+            }
+        }
     }
 }
 
@@ -265,7 +324,7 @@ fn single_value(values: &[Value], span: Span) -> Result<Value, CodegenError> {
 /// pointer. A zero-size frame still gets a valid, addressable slot (min 1 byte).
 /// The pass allocates each `FrameAlloc` node exactly once (as a `let`-bound
 /// value), so the slot is created once per construction.
-fn emit_frame_addr(fb: &mut FunctionBuilder, pointer: Type, size: u32) -> Value {
+pub(super) fn emit_frame_addr(fb: &mut FunctionBuilder, pointer: Type, size: u32) -> Value {
     let data = StackSlotData::new(StackSlotKind::ExplicitSlot, size.max(1), FIELD_ALIGN_SHIFT);
     let slot = fb.create_sized_stack_slot(data);
     fb.ins().stack_addr(pointer, slot, 0)
@@ -288,7 +347,7 @@ pub(super) fn emit_load_words(
     };
     let base = emit_scalar_value(fb, module, inputs, locals, *addr)?;
     let mut off = word_offset(*offset);
-    for ty in repr_types(*repr, inputs.pointer) {
+    for ty in repr_types(repr, inputs.pointer) {
         out.push(fb.ins().load(ty, MemFlags::trusted(), base, off));
         off += word_offset(ty.bytes());
     }

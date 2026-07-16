@@ -331,7 +331,7 @@ impl Lowering<'_> {
             ExprKind::Load {
                 addr,
                 offset: bind.offset,
-                repr: bind.repr,
+                repr: bind.repr.clone(),
             },
             bind.span,
         );
@@ -480,7 +480,7 @@ impl Lowering<'_> {
                 hir::PatternKind::Binder(local) => binds.push(PayloadBind {
                     local,
                     offset: slot.offset,
-                    repr: slot.repr,
+                    repr: slot.repr.clone(),
                     span: sub.span,
                 }),
                 hir::PatternKind::Wildcard => {}

@@ -7,6 +7,8 @@ use ck_hir::{LeafReprs, LocalId};
 use ck_span::Span;
 use ck_types::Ty;
 
+use crate::layout::RecordLayouts;
+
 use super::{BlockData, BlockId, Body, Expr, ExprId, ExprKind, Stmt, Terminator};
 
 /// Builds a [`Body`]'s expression arena, CFG, and type side-table during
@@ -24,6 +26,10 @@ pub struct BodyBuilder {
     /// [`BodyBuilder::set_leaf_reprs`]). Empty until set — an empty snapshot
     /// classifies no leaf, the honest degradation of an unsettled build.
     leafs: LeafReprs,
+    /// The record value-type ABI snapshot the finished [`Body`] carries (FC-a,
+    /// [`BodyBuilder::set_record_layouts`]). Empty until set — an empty table
+    /// resolves no record layout, the honest degradation of an unsettled build.
+    record_layouts: RecordLayouts,
 }
 
 /// A block under construction: its terminator is absent until
@@ -47,6 +53,7 @@ impl BodyBuilder {
             types: HashMap::new(),
             alloc_factors: HashMap::new(),
             leafs: LeafReprs::default(),
+            record_layouts: RecordLayouts::default(),
         };
         let _ = b.create_block(entry_span);
         b
@@ -109,6 +116,20 @@ impl BodyBuilder {
     #[must_use]
     pub const fn leaf_reprs(&self) -> &LeafReprs {
         &self.leafs
+    }
+
+    /// Install the record value-type ABI snapshot (FC-a — the driver settles it
+    /// off the interner + field types). The finished [`Body`] carries it, so
+    /// codegen reads each record's flattened crossing shape by `TypeId`.
+    pub fn set_record_layouts(&mut self, record_layouts: RecordLayouts) {
+        self.record_layouts = record_layouts;
+    }
+
+    /// The record value-type ABI snapshot (empty until
+    /// [`Self::set_record_layouts`]).
+    #[must_use]
+    pub const fn record_layouts(&self) -> &RecordLayouts {
+        &self.record_layouts
     }
 
     /// The declared `Bool` leaf as a [`Ty`] — what the pass records on a
@@ -222,6 +243,7 @@ impl BodyBuilder {
             types: self.types,
             alloc_factors: self.alloc_factors,
             leafs: self.leafs,
+            record_layouts: self.record_layouts,
         }
     }
 
@@ -245,6 +267,14 @@ impl super::Body {
     #[must_use]
     pub const fn leaf_reprs(&self) -> &ck_hir::LeafReprs {
         &self.leafs
+    }
+
+    /// The record value-type ABI snapshot the body was lowered under (FC-a) —
+    /// codegen reads each record's flattened `fn`-boundary word sequence off
+    /// it, keyed by `TypeId` (never by name).
+    #[must_use]
+    pub const fn record_layouts(&self) -> &crate::layout::RecordLayouts {
+        &self.record_layouts
     }
 
     /// The loop **allocation factor** recorded for `id` — how many times the

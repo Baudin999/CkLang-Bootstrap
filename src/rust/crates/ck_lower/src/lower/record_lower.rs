@@ -30,7 +30,7 @@
 //! reads) stays transitional likewise. What is record-like but cannot be
 //! planned is an honest [`LowerError`], never a guess.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
@@ -64,13 +64,13 @@ impl Lowering<'_> {
     pub(super) fn lower_record_like(
         &mut self,
         hid: HirExprId,
-    ) -> Result<(LocalId, Rc<RecordLayout>), LowerError> {
+    ) -> Result<(LocalId, Arc<RecordLayout>), LowerError> {
         let hir = self.hir;
         match &hir.expr(hid).kind {
             hir::ExprKind::Record { fields, .. } => self.lower_record_ctor(hid, fields),
             hir::ExprKind::With { base, value } => self.lower_with_update(hid, *base, *value),
             hir::ExprKind::Ref(hir::Resolution::Local(local)) => {
-                let layout = Rc::clone(&self.record_locals[local]);
+                let layout = Arc::clone(&self.record_locals[local]);
                 Ok((*local, layout))
             }
             // Guarded by `hir_record_like`; defensive, never a guessed frame.
@@ -86,7 +86,7 @@ impl Lowering<'_> {
         &mut self,
         hid: HirExprId,
         fields: &[hir::FieldInit],
-    ) -> Result<(LocalId, Rc<RecordLayout>), LowerError> {
+    ) -> Result<(LocalId, Arc<RecordLayout>), LowerError> {
         let span = self.hir.expr(hid).span;
         let mut lowered = Vec::with_capacity(fields.len());
         for field in fields {
@@ -101,8 +101,8 @@ impl Lowering<'_> {
         for (slot, (_, value, value_span)) in layout.fields.iter().zip(&lowered) {
             self.push_store(base, slot.offset, *value, *value_span);
         }
-        let layout = Rc::new(layout);
-        self.record_locals.insert(base, Rc::clone(&layout));
+        let layout = Arc::new(layout);
+        self.record_locals.insert(base, Arc::clone(&layout));
         Ok((base, layout))
     }
 
@@ -116,7 +116,7 @@ impl Lowering<'_> {
         hid: HirExprId,
         base: HirExprId,
         value: HirExprId,
-    ) -> Result<(LocalId, Rc<RecordLayout>), LowerError> {
+    ) -> Result<(LocalId, Arc<RecordLayout>), LowerError> {
         let span = self.hir.expr(hid).span;
         let (src, layout) = self.lower_record_like(base)?;
         let dst = self.bind_frame_base(hid, layout.size, span);
@@ -126,7 +126,7 @@ impl Lowering<'_> {
                 ExprKind::Load {
                     addr,
                     offset: slot.offset,
-                    repr: slot.repr,
+                    repr: slot.repr.clone(),
                 },
                 span,
             );
@@ -136,7 +136,7 @@ impl Lowering<'_> {
         for field in overrides {
             self.lower_override(dst, &layout, field)?;
         }
-        self.record_locals.insert(dst, Rc::clone(&layout));
+        self.record_locals.insert(dst, Arc::clone(&layout));
         Ok((dst, layout))
     }
 
@@ -155,7 +155,7 @@ impl Lowering<'_> {
         self.reject_payload_value(field.value)?;
         let value_span = self.hir.expr(field.value).span;
         let value = self.lower_expr(field.value)?;
-        let Some(slot) = layout.field(field.name).copied() else {
+        let Some(slot) = layout.field(field.name).cloned() else {
             return Err(LowerError::UnknownField(field.name_span));
         };
         let repr = self
@@ -232,8 +232,9 @@ impl Lowering<'_> {
     ) -> Result<ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
         let (base, layout) = self.lower_record_like(receiver)?;
-        let slot = *layout
+        let slot = layout
             .field(field_name)
+            .cloned()
             .ok_or(LowerError::UnknownField(span))?;
         let addr = self.local_ref(base, span);
         let id = self.builder.alloc(
@@ -387,8 +388,9 @@ impl Lowering<'_> {
         }
         let (base, layout) = self.lower_record_like(value)?;
         for (field_name, local, bind_span) in binds {
-            let slot = *layout
+            let slot = layout
                 .field(field_name)
+                .cloned()
                 .ok_or(LowerError::UnknownField(bind_span))?;
             self.bind_field_load(base, local, slot, bind_span);
         }
@@ -398,6 +400,7 @@ impl Lowering<'_> {
     /// Bind one destructured field: `let <local> = Load(base, slot)`.
     fn bind_field_load(&mut self, base: LocalId, local: LocalId, slot: FieldSlot, span: Span) {
         let addr = self.local_ref(base, span);
+        let word_count = slot.repr.word_count() as usize;
         let load = self.builder.alloc(
             ExprKind::Load {
                 addr,
@@ -416,8 +419,7 @@ impl Lowering<'_> {
             },
             span,
         );
-        self.local_words
-            .insert(local, slot.repr.word_count() as usize);
+        self.local_words.insert(local, word_count);
     }
 
     /// The destructure's `(field_name, binder_local, span)` triples: every
@@ -455,12 +457,13 @@ impl Lowering<'_> {
             let repr = self
                 .floor_repr(value)
                 .ok_or(LowerError::RecordLayout(value_span))?;
+            let width = repr.byte_width();
             fields.push(FieldSlot {
                 name,
                 offset: cursor,
                 repr,
             });
-            cursor += repr.byte_width();
+            cursor += width;
         }
         Ok(RecordLayout {
             fields,

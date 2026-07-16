@@ -34,7 +34,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::LazyLock;
 
-use cranelift_codegen::ir::{Block, BlockArg, InstBuilder, TrapCode, Type, Value, types};
+use cranelift_codegen::ir::{Block, BlockArg, InstBuilder, MemFlags, TrapCode, Type, Value, types};
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::FunctionBuilder;
@@ -206,6 +206,10 @@ pub(crate) enum ReturnMode {
     /// A value return (`-> Int` freestanding entry, a value-returning user
     /// fn): the tail is required and returns as the single result word.
     ValueWord,
+    /// A **record** value return (FC-a): the tail is a record value (a frame
+    /// base pointer); the wrapper loads its fully flattened word sequence off
+    /// the base and returns that list, the by-value crossing the caller repacks.
+    ValueWords,
     /// A void return (an actor/test behavior fn, a `Unit` user fn): tail for
     /// effect, `return` with no values.
     UnitVoid,
@@ -359,6 +363,21 @@ fn emit_return(
             let e = operand.ok_or(CodegenError::Unsupported(span))?;
             let value = value::emit_scalar_value(fb, module, inputs, locals, e)?;
             fb.ins().return_(&[value]);
+        }
+        ReturnMode::ValueWords => {
+            let e = operand.ok_or(CodegenError::Unsupported(span))?;
+            let base = value::emit_scalar_value(fb, module, inputs, locals, e)?;
+            let ty = inputs
+                .body
+                .type_of(e)
+                .ok_or(CodegenError::Unsupported(span))?;
+            let layout = value::record_layout_of(ty, inputs.body.record_layouts())
+                .ok_or(CodegenError::Unsupported(span))?;
+            let mut rets = Vec::new();
+            for (off, wty) in value::record_flat_words(layout, inputs.pointer) {
+                rets.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
+            }
+            fb.ins().return_(&rets);
         }
         ReturnMode::UnitVoid => {
             if let Some(e) = operand {

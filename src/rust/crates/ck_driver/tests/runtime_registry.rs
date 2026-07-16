@@ -236,6 +236,12 @@ const RUNTIME_TESTED: &[&str] = &[
     // — the `MA2a` gate: a payload-union value crosses a user-fn call boundary
     // BY COPY both ways (arg = fresh frame; return = arena); exit 42.
     "union_copy",
+    // `record_fn_cross_run::fn_main_roundtrips_a_record_through_a_call_by_value`
+    // — the FC-a gate: a POD `record` crosses a user-fn boundary BY VALUE both
+    // ways (arg flattened + repacked; return = the flattened word sequence the
+    // caller repacks) — no frame pointer crosses; `swap` proves the field words
+    // travel; exit 42, freestanding.
+    "record_fn_cross",
     // `bytes_roundtrip_run::fn_main_roundtrips_bytes_through_the_cklang_bytes_unit`
     // — the MA1.5 gate: the pure-CkLang `Bytes::copy` (while<65536> over the
     // `::<u8>` width) round-trips region-to-region (stop-at-len proven) and

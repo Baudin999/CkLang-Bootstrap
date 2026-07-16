@@ -28,7 +28,7 @@
 //! empty or record-element list in scalar position) is an honest
 //! [`LowerError`], never a guess.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
@@ -52,7 +52,7 @@ pub(super) enum ListShape {
     /// Scalar / `String` elements: the load repr (stride = its byte width).
     Scalar(ValueRepr),
     /// Record elements: the shared frame layout (stride = its size).
-    Record(Rc<RecordLayout>),
+    Record(Arc<RecordLayout>),
 }
 
 impl ListShape {
@@ -178,7 +178,7 @@ impl Lowering<'_> {
                     .ok_or(LowerError::ListLayout(*value_span))?;
                 Ok(ListShape::Scalar(repr))
             }
-            Some(Elem::Record(fields)) => Ok(ListShape::Record(Rc::new(
+            Some(Elem::Record(fields)) => Ok(ListShape::Record(Arc::new(
                 self.plan_lowered_fields(fields)?,
             ))),
         }
@@ -226,10 +226,11 @@ impl Lowering<'_> {
         // A record element is read via field projection
         // (`lower_list_index_field`); a bare record / empty-list index has no
         // scalar value — honest, exactly what codegen rejected pre-LC4.
+        let stride = shape.stride();
         let ListShape::Scalar(repr) = shape else {
             return Err(LowerError::ListLayout(span));
         };
-        let address = self.element_address(buffer, index, shape.stride(), span)?;
+        let address = self.element_address(buffer, index, stride, span)?;
         let id = self.builder.alloc(
             ExprKind::Load {
                 addr: address,
@@ -257,8 +258,9 @@ impl Lowering<'_> {
         let ListShape::Record(layout) = &shape else {
             return Err(LowerError::ListLayout(span));
         };
-        let slot = *layout
+        let slot = layout
             .field(field_name)
+            .cloned()
             .ok_or(LowerError::UnknownField(span))?;
         let address = self.element_address(buffer, index, shape.stride(), span)?;
         let id = self.builder.alloc(

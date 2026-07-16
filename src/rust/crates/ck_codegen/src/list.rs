@@ -190,13 +190,14 @@ pub(super) fn try_emit_region_record_field(
     let ElemKind::Record(slots) = &elem.kind else {
         return Ok(false);
     };
-    let slot = *slots
+    let slot = slots
         .iter()
         .find(|s| s.name == *field_name)
+        .cloned()
         .ok_or(CodegenError::Unsupported(node.span))?;
     let elem_addr = element_address(fb, module, inputs, locals, buffer, elem.stride, *index)?;
     let mut offset = slot.offset;
-    for ty in repr_types(slot.repr, inputs.pointer) {
+    for ty in repr_types(&slot.repr, inputs.pointer) {
         out.push(fb.ins().load(ty, MemFlags::trusted(), elem_addr, offset));
         offset += word_offset(ty.bytes());
     }
@@ -338,7 +339,7 @@ pub(super) fn emit_index_values(
     let repr = index_elem_repr(inputs, *receiver)?;
     let (elem, _stride) = emit_index_addr(fb, module, inputs, locals, index_id)?;
     let mut offset: u32 = 0;
-    for ty in repr_types(repr, inputs.pointer) {
+    for ty in repr_types(&repr, inputs.pointer) {
         out.push(
             fb.ins()
                 .load(ty, MemFlags::trusted(), elem, word_offset(offset)),

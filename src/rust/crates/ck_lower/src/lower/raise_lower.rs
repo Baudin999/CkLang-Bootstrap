@@ -37,7 +37,7 @@
 //! payload area; a may-raise call in an operand position; a `trap` binder
 //! whose type has no facts (or a union mixing record shapes).
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ck_hir::{self as hir, ExprId as HirExprId, ItemRef, LocalId};
 use ck_span::Span;
@@ -113,7 +113,7 @@ impl Lowering<'_> {
                     .type_facts(*id)
                     .ok_or(LowerError::TrapBinder(span))?;
                 let shape = match &facts.shape {
-                    ErrValueShape::Record(layout) => BinderShape::Record(Rc::clone(layout)),
+                    ErrValueShape::Record(layout) => BinderShape::Record(Arc::clone(layout)),
                     ErrValueShape::Word => BinderShape::Word,
                     ErrValueShape::Inexpressible => {
                         return Err(LowerError::TrapBinder(span));
@@ -175,6 +175,19 @@ impl Lowering<'_> {
     /// effect statement (tail `None`); a value call binds a temp so the check
     /// runs after the call and before the value is consumed.
     fn lower_tail(&mut self, t: HirExprId) -> Result<Option<ExprId>, LowerError> {
+        // FC-a: a record-like tail (a headed literal, a `with`-update, a record
+        // local) is materialized to a frame here, so the value returned is a
+        // frame base the entry wrapper flattens to the record's crossing words —
+        // exactly as a `let`-bound record materializes. A record-returning CALL
+        // tail is not record-like; it falls through and its repacked result base
+        // is returned the same way.
+        if self.hir_record_like(t) {
+            let span = self.hir.expr(t).span;
+            let (base, _layout) = self.lower_record_like(t)?;
+            let r = self.local_ref(base, span);
+            self.record_type(r, t);
+            return Ok(Some(r));
+        }
         if !self.is_may_raise_call(t) {
             return Ok(Some(self.lower_expr(t)?));
         }
@@ -365,11 +378,14 @@ impl Lowering<'_> {
                 );
                 self.local_words.insert(binder, 1);
                 for slot in &layout.fields {
-                    let load =
-                        self.cell_load_repr(raise_cell::PAYLOAD + slot.offset, slot.repr, span);
+                    let load = self.cell_load_repr(
+                        raise_cell::PAYLOAD + slot.offset,
+                        slot.repr.clone(),
+                        span,
+                    );
                     self.push_store(binder, slot.offset, load, span);
                 }
-                self.record_locals.insert(binder, Rc::clone(layout));
+                self.record_locals.insert(binder, Arc::clone(layout));
             }
         }
     }

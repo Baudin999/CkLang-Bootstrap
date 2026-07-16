@@ -3,7 +3,7 @@
 //! the R3 per-file line-count cap. See `raise_lower` for the design
 //! notes and `crate::raise_cell` for the cell layout law.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ck_hir::{self as hir, ExprId as HirExprId};
 use ck_span::Span;
@@ -87,7 +87,7 @@ impl Lowering<'_> {
     fn raise_record_payload(
         &mut self,
         pval: ExprId,
-        layout: &Rc<RecordLayout>,
+        layout: &Arc<RecordLayout>,
         span: Span,
     ) -> Result<(), LowerError> {
         if layout.size > raise_cell::PAYLOAD_WORDS * 8 {
@@ -102,8 +102,9 @@ impl Lowering<'_> {
             .cloned()
             .ok_or(LowerError::RaiseShape(span))?;
         for slot in &layout.fields {
-            let src = *src_layout
+            let src = src_layout
                 .field(slot.name)
+                .cloned()
                 .ok_or(LowerError::RaiseShape(span))?;
             if src.repr.word_count() != slot.repr.word_count() {
                 return Err(LowerError::RaiseShape(span));

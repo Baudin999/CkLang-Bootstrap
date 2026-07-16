@@ -23,16 +23,18 @@
 //!    at the raise/trap site, never a dangling pointer in the cell.
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ck_hir::{FnId, Interner, ItemRef, OpId, Resolution, TypeId};
 use ck_load::LoadedProject;
-use ck_lower::layout::{FieldSlot, RecordLayout, ValueRepr};
+use ck_lower::layout::RecordLayout;
 use ck_lower::{ErrTypeFacts, ErrValueShape, RaiseFacts, raise_cell};
 use ck_resolve::{
     LinkedProject, ProjectEffectTable, ResolvedBody, ResolvedModule, resolve_module_bodies,
 };
-use ck_types::{FieldTypeTable, Ty};
+use ck_types::FieldTypeTable;
+
+use super::record_abi;
 
 /// Build the module's [`RaiseFacts`]. Returns an **inert** table (raise
 /// lowering stays out of the way, `trap` stays unsupported) when no resolved
@@ -271,38 +273,17 @@ fn group_tags(interner: &Interner, id: TypeId) -> Vec<i64> {
     }
 }
 
-/// Plan a monomorphic record's declaration-order frame for the raise cell:
-/// `Int` / `String` fields only, total width within the cell's payload area.
-/// `None` (→ inexpressible) for anything outside that law.
+/// Plan a monomorphic record's declaration-order frame for the raise cell: the
+/// one generic record-ABI resolver ([`record_abi::resolve_record`], FC-a), then
+/// the cell's own constraint — the flattened width must fit the payload area.
+/// `None` (→ inexpressible) for a record outside the value law or too wide for
+/// the cell. One resolver, not two: the cell adds only its width cap.
 fn record_plan(
     interner: &Interner,
     field_types: &FieldTypeTable,
     id: TypeId,
-) -> Option<Rc<RecordLayout>> {
-    let mut fields = Vec::new();
-    let mut cursor: u32 = 0;
-    for &fid in interner.record_fields(id) {
-        let field_ty = field_types.type_of(fid)?;
-        let repr = if ck_types::is_word_int_ty(field_ty, interner) {
-            ValueRepr::Int
-        } else {
-            match field_ty {
-                Ty::String | Ty::EmptyString => ValueRepr::Str,
-                _ => return None,
-            }
-        };
-        fields.push(FieldSlot {
-            name: interner.field_data(fid).name,
-            offset: cursor,
-            repr,
-        });
-        cursor += repr.byte_width();
-    }
-    if cursor > raise_cell::PAYLOAD_WORDS * 8 {
-        return None;
-    }
-    Some(Rc::new(RecordLayout {
-        fields,
-        size: cursor,
-    }))
+) -> Option<Arc<RecordLayout>> {
+    let mut visiting = HashSet::new();
+    let layout = record_abi::resolve_record(interner, field_types, id, &mut visiting)?;
+    (layout.size <= raise_cell::PAYLOAD_WORDS * 8).then_some(layout)
 }

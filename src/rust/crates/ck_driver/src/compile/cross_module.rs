@@ -250,6 +250,7 @@ fn lower_provider_fn<'a>(
         ck_lower::ListMethods::default(),
         &[],
         &ck_lower::VariantFacts::default(),
+        &ck_lower::layout::RecordLayouts::default(),
         &ck_lower::GenericStamps::default(),
         raise_facts,
         seam.arena,

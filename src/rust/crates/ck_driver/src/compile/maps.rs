@@ -208,11 +208,12 @@ fn plan_union_slots(
         let mut cursor = WORD_BYTES;
         for ty in &payloads {
             let repr = payload_repr(ty, interner)?;
+            let width = repr.byte_width();
             slots.push(PayloadSlot {
                 offset: cursor,
                 repr,
             });
-            cursor += repr.byte_width();
+            cursor += width;
         }
         max_payload = max_payload.max(cursor - WORD_BYTES);
         per_variant.push((v.type_id, slots));

@@ -460,9 +460,7 @@ pub enum Terminator {
 /// One lowered Floor IR body — a function body or a `const` initializer: a CFG
 /// of [`BlockData`]s (entry = [`Body::entry`], always the first block) over a
 /// flat expression arena. Per-node info lives in [`ExprId`]-keyed side-tables
-/// (the [`ck_types::TypeckResults`] pattern): the **source span** on each node
-/// (the projection invariant), the **computed type** in `types`, the MA1.2
-/// loop **alloc factor** in `alloc_factors`. Immutable after lowering.
+/// (the [`ck_types::TypeckResults`] pattern — span, `types`, `alloc_factors`).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Body {
     exprs: Vec<Expr>,
@@ -471,6 +469,8 @@ pub struct Body {
     alloc_factors: HashMap<ExprId, u64>,
     /// The settled scalar-leaf snapshot (`slice_primitives` Step 3).
     leafs: ck_hir::LeafReprs,
+    /// The record value-type ABI snapshot (FC-a), keyed by `TypeId`.
+    record_layouts: crate::layout::RecordLayouts,
 }
 
 impl Body {

@@ -110,11 +110,11 @@ fn declared_signature(
 ) -> Signature {
     let mut out = module.make_signature();
     for repr in &sig.params {
-        for ty in repr_types(*repr, inputs.pointer) {
+        for ty in repr_types(repr, inputs.pointer) {
             out.params.push(AbiParam::new(ty));
         }
     }
-    if let Some(ret) = sig.ret {
+    if let Some(ret) = &sig.ret {
         for ty in repr_types(ret, inputs.pointer) {
             out.returns.push(AbiParam::new(ty));
         }

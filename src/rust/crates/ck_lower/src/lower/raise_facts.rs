@@ -2,7 +2,7 @@
 //! (the pass half) to stay under the R3 per-file line-count cap.
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ck_hir::{ExprId as HirExprId, FnId, LocalId, OpId, TypeId};
 use ck_span::Span;
@@ -96,7 +96,7 @@ pub enum ErrValueShape {
     Word,
     /// A record copied field-by-field under this declaration-order frame plan
     /// (`Int`/`String` fields fitting the cell's payload area).
-    Record(Rc<RecordLayout>),
+    Record(Arc<RecordLayout>),
     /// No lowerable value shape yet (a mixed-union value, a generic parent, a
     /// record outside the frame law) — an honest error at the raise/trap.
     Inexpressible,
@@ -134,7 +134,7 @@ pub(super) enum BinderShape {
     /// One word (a bare-variant tag; also the opaque wildcard binder).
     Word,
     /// A record copied out into a fresh frame under this layout.
-    Record(Rc<RecordLayout>),
+    Record(Arc<RecordLayout>),
 }
 
 /// A snapshot of one propagation step (the scope stack cannot be borrowed

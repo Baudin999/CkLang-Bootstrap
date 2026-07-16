@@ -80,7 +80,7 @@ pub(super) enum ElemKind {
 
 /// One record-element field slot within the element buffer (E5): its name, byte
 /// offset from the element base, and its scalar [`ValueRepr`].
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct RecordSlot {
     pub name: Symbol,
     pub offset: i32,
@@ -116,12 +116,13 @@ pub(super) fn elem_from_layout(layout: &ElemLayout) -> ListElem {
             let mut cursor: u32 = 0;
             for field in fields {
                 let repr = scalar_repr(field.kind);
+                let width = repr.byte_width();
                 slots.push(RecordSlot {
                     name: field.name,
                     offset: word_offset(cursor),
                     repr,
                 });
-                cursor += repr.byte_width();
+                cursor += width;
             }
             ListElem {
                 stride: cursor.max(1),

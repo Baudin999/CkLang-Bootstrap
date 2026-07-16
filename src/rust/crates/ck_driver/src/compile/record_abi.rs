@@ -1,0 +1,105 @@
+//! FC-a — the record value-type ABI resolver (`plan_values_02.md` §4/§4a).
+//!
+//! One generic, **recursive** `Ty::Nominal → Arc<RecordLayout>` law, built where
+//! the names live (the driver holds the `interner` + `field_types`; `ck_lower`
+//! holds neither — the `VariantFacts` / `RaiseFacts` pattern). A record's
+//! crossing shape is its fields' ordered word sequence: a scalar leaf field
+//! takes its `LeafReprs` repr (the same [`scalar_repr`] law the pass uses for a
+//! constructed literal, so the two layouts are byte-identical), a `String`
+//! field its `(position, len)` pair, and a **nested record** field its own
+//! flattened slots — recursively (owner decision 3). Selection is on the
+//! `TypeId`'s shape, never a type name.
+//!
+//! The result is a [`RecordLayouts`] table keyed by `TypeId`, threaded to the
+//! pass + codegen exactly as the [`LeafReprs`](ck_hir::LeafReprs) snapshot is —
+//! so a record's caller-side flatten and callee-side repack read one shared
+//! layout and agree by construction.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use ck_hir::{Interner, TypeId};
+use ck_lower::layout::{FieldSlot, RecordLayout, RecordLayouts, ValueRepr, scalar_repr};
+use ck_types::{FieldTypeTable, Ty};
+
+/// Build the program's record value-type ABI table: every monomorphic record
+/// [`TypeId`] whose fields are all in the value-type law resolves to its
+/// flattened crossing [`RecordLayout`]. A record with a field outside the law
+/// (a `List`, a union, an unresolved type) gets **no row** — codegen then
+/// crosses it as a single row-less word, never a guessed layout.
+pub(crate) fn build_record_layouts(
+    interner: &Interner,
+    field_types: &FieldTypeTable,
+) -> RecordLayouts {
+    let mut out = RecordLayouts::new();
+    for id in interner.type_ids() {
+        if interner.is_record(id) && interner.generic_params(id).is_empty() {
+            let mut visiting = HashSet::new();
+            if let Some(layout) = resolve_record(interner, field_types, id, &mut visiting) {
+                out.insert(id, layout);
+            }
+        }
+    }
+    out
+}
+
+/// Resolve one record `TypeId` to its flattened layout, in declaration/field
+/// order: each field takes the next contiguous slot (offset = the running byte
+/// sum of the widths before it). `None` when any field is outside the value
+/// law, or on a self-referential cycle (impossible in a bounded language, but
+/// the `visiting` set keeps the recursion total). `pub(crate)` so the raise
+/// cell's `record_plan` consumes this one resolver rather than a second,
+/// narrower copy.
+pub(crate) fn resolve_record(
+    interner: &Interner,
+    field_types: &FieldTypeTable,
+    id: TypeId,
+    visiting: &mut HashSet<TypeId>,
+) -> Option<Arc<RecordLayout>> {
+    if !visiting.insert(id) {
+        return None;
+    }
+    let mut fields = Vec::new();
+    let mut cursor: u32 = 0;
+    for &fid in interner.record_fields(id) {
+        let field_ty = field_types.type_of(fid)?;
+        let repr = field_repr(interner, field_types, field_ty, visiting)?;
+        let width = repr.byte_width();
+        fields.push(FieldSlot {
+            name: interner.field_data(fid).name,
+            offset: cursor,
+            repr,
+        });
+        cursor += width;
+    }
+    visiting.remove(&id);
+    Some(Arc::new(RecordLayout {
+        fields,
+        size: cursor,
+    }))
+}
+
+/// One field's word shape: a scalar leaf takes its `(float, size)` repr (the
+/// shared [`scalar_repr`] law), a `String` its `(position, len)` pair, a nested
+/// record its own flattened slots (recurse). Anything else is outside the law.
+fn field_repr(
+    interner: &Interner,
+    field_types: &FieldTypeTable,
+    field_ty: &Ty,
+    visiting: &mut HashSet<TypeId>,
+) -> Option<ValueRepr> {
+    if let Ty::Nominal { id, args } = field_ty
+        && args.is_empty()
+    {
+        if let Some(leaf) = interner.leaf_repr(*id) {
+            return Some(scalar_repr(leaf));
+        }
+        if interner.is_record(*id) && interner.generic_params(*id).is_empty() {
+            return resolve_record(interner, field_types, *id, visiting).map(ValueRepr::Record);
+        }
+    }
+    match field_ty {
+        Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
+        _ => None,
+    }
+}

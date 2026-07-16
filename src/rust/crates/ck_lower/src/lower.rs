@@ -52,7 +52,7 @@
 //! reference is the scrutinee's type).
 
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
@@ -89,6 +89,12 @@ struct Lowering<'a> {
     methods: ListMethods,
     local_names: &'a [Symbol],
     variant_facts: &'a VariantFacts,
+    /// The FC-a record value-type ABI table: every record `TypeId`'s flattened
+    /// crossing layout, so a record-typed **parameter** (and a record-returning
+    /// call's `let` binding) is registered in [`Self::record_locals`] and its
+    /// projections lower to offset `Load`s — the callee reads a param's fields
+    /// exactly as a `let`-bound record's. Keyed by `TypeId`, never by name.
+    record_layouts: &'a crate::layout::RecordLayouts,
     /// The LC6 stamp table: each generic call's callee span → the
     /// monomorphized copy it targets ([`GenericStamps`]).
     generic_stamps: &'a GenericStamps,
@@ -129,7 +135,7 @@ struct Lowering<'a> {
     /// The planned frame layout of each local bound to a record base pointer
     /// (LC3) — what makes `p.x`, `p with { … }`, and `let R { … } = p` lower
     /// to offset `Load`s/`Store`s off `p`'s frame.
-    record_locals: HashMap<LocalId, Rc<RecordLayout>>,
+    record_locals: HashMap<LocalId, Arc<RecordLayout>>,
     /// The body's root when it is a bare (non-`Block`) expression — a mock
     /// `state { }` field initializer, whose root list literal stays the
     /// transitional [`ExprKind::List`] (LC4's one list-desugar exception).
@@ -506,6 +512,7 @@ mod raise_facts;
 mod raise_lower;
 mod raise_prop;
 mod record_lower;
+mod record_seed;
 mod scheduler_facts;
 mod scheduler_lower;
 mod stamps;

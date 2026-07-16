@@ -672,6 +672,42 @@ fn r4_no_function_exceeds_loc_cap() {
     );
 }
 
+/// The value-type ABI path (`ck_codegen`'s `user_fn.rs` + `value.rs`) whose
+/// selection R5 forbids from ever branching on a type NAME. FC-a's law: a
+/// value's crossing shape is chosen from the `TypeId`-keyed settled snapshots
+/// (`LeafReprs` / `RecordLayouts`) and the value's width — never a
+/// `match type_name` / `== "String"`. (The condemned `str_abi_word` selectors
+/// live in `call.rs`, slice 1's scope-out — deliberately outside this set, so
+/// R5 does not catch them; they retire with slice 1.)
+const R5_ABI_PATH: &[&str] = &["ck_codegen/src/user_fn.rs", "ck_codegen/src/value.rs"];
+
+/// R5: the value-type ABI path selects on **shape/width, never a type name**
+/// (`plan_values_02.md` §4/§4a; FC-a). A string literal that is a bare
+/// identifier — `"String"`, `"Int"`, a record name — is the tell of a
+/// `match type_name` selection, which the `TypeId`-keyed law deletes. This scans
+/// the ABI-path files' **code** (comments and non-string tokens ignored) and
+/// fails on any identifier-shaped string literal. Red-proof: injecting
+/// `ty == "String"` into `abi_types` makes this fail; removing it restores green.
+#[test]
+fn r5_abi_path_selects_on_shape_never_a_type_name() {
+    let root = workspace_root();
+    let mut violations = Vec::new();
+    for rel in R5_ABI_PATH {
+        let path = root.join("crates").join(rel);
+        let src = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        for lit in scan::code_string_literals(&src) {
+            if scan::is_bare_identifier(&lit) {
+                violations.push(format!("  - {rel}: type-name string literal {lit:?}"));
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "architectural-rule R5 violated (ABI path branches on a type name):\n{}",
+        violations.join("\n")
+    );
+}
+
 fn collect_crate_source_files(workspace_root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for (crate_name, _) in EXPECTED_GRAPH {

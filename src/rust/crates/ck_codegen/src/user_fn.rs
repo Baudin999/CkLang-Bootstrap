@@ -9,19 +9,18 @@
 //! ([`emit_user_fn_body`]); a call site then folds through the resulting
 //! `FnId → FuncId` map to an ordinary `fb.ins().call(...)` ([`emit_user_call`]).
 //!
-//! **One uniform mechanism for n≥0 parameters** (the project owner's hard
-//! constraint): a `String` parameter is the `(ptr, len)` pair — two Cranelift
-//! values — an `Int` is one `i64`, a **float** (A5a) is one native float word,
-//! and a 0-parameter function is simply the `n = 0` case. There is no separate
-//! parameterless path.
-//!
-//! Return values are out of this slice's frame: a user callee returns `Unit`
-//! (the driver rejects any other return type before codegen), so the emitted
-//! function returns void and a call discards nothing.
+//! **One uniform ABI for n≥0 parameters and the return** (the project owner's
+//! hard constraint), selected on the value's shape/width from the settled
+//! snapshots — never a type name ([`abi_types`]): a `String` is its
+//! `(position, len)` pair, a scalar its genuine machine width, a **record** its
+//! fully flattened word sequence (FC-a — flattened at the caller, repacked at
+//! the callee), a floor handle one word. `Unit` is void; a 0-parameter fn is
+//! the `n = 0` case. There is no separate parameterless / by-pointer path.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use cranelift_codegen::ir::{AbiParam, InstBuilder, Signature, Type, types};
+use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Signature, Type, Value, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -30,7 +29,7 @@ use ck_hir::{FnId, LocalId};
 use ck_types::Ty;
 
 use ck_lower::floor_ir::{self, ExprId};
-use ck_lower::layout::ClifRepr;
+use ck_lower::layout::{ClifRepr, RecordLayouts, ValueRepr};
 
 use super::{
     AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
@@ -54,8 +53,8 @@ type BodyMaps<'a> = (
 /// entry body, ready for codegen: its resolved [`FnId`], its lowered Floor IR
 /// body, that body's source text (for recovering literal values from spans), and
 /// its parameter types in declaration order — read manifestly off the signature,
-/// never inferred. The return type is not carried: the driver has already
-/// verified it is `Unit` (this slice's frame).
+/// never inferred — and its return type (`ret`), whose crossing shape codegen
+/// reads the same way (FC-a: a record returns its flattened word sequence).
 pub struct UserFn<'a> {
     /// The resolved handle of the function declaration.
     pub fn_id: FnId,
@@ -80,84 +79,81 @@ pub struct UserFn<'a> {
     pub param_base: u32,
 }
 
-/// The Cranelift value list one CkLang parameter type lowers to: a `String` is
-/// the `(ptr, len)` pair (two pointer-width values, matching a `String` literal
-/// argument's materialization); **every scalar leaf** — int OR float — crosses
-/// as its genuine Cranelift width (B2); a bare-variant `data` union is its one
-/// tag word. Any other type is outside this slice's frame — the driver rejects
-/// records / collections / etc. before codegen, so reaching here with one is a
-/// defensive backend error. `leafs` is the body's settled snapshot: a leaf
-/// nominal is recognized by its `TypeId`, never a name.
-fn abi_types(ty: &Ty, pointer: Type, leafs: &ck_hir::LeafReprs) -> Result<Vec<Type>, CodegenError> {
+/// The Cranelift value list one CkLang type crosses a `fn` boundary as — the
+/// value-type ABI (`plan_values_02.md` §4/§4a), selected on the value's
+/// **shape/width from the settled snapshots, never a type name**:
+///
+/// - a `String` is the `(position, len)` pair (two pointer-width words);
+/// - a declared **scalar leaf** (every int width, the `f*` float family,
+///   `Bool`/`bit`/`byte`/`Char`) is its genuine machine width via the one
+///   generic `(float, size)` law — never an i64 flatten;
+/// - a **record** is its fully flattened ordered word sequence (FC-a) — the
+///   shared [`RecordLayouts`] row's `RecordLayout`, expanded through
+///   [`super::value::repr_types`] (a scalar field one word, a `String` field
+///   two, a nested record its own flattened slots — recursively);
+/// - a bare-variant `data` union is its one P2.3 tag word;
+/// - a floor **newtype handle** (`Region` / `Handle<T>`) and a cross-module /
+///   unresolved type name (`Unknown`) are one pointer-width word.
+///
+/// Total by construction: selection is on the two `TypeId`-keyed snapshots
+/// (`leafs`, `record_layouts`) and the value shape, so there is no "outside the
+/// frame" refusal — the last-resort one word is the honest crossing of a
+/// row-less handle.
+fn abi_types(
+    ty: &Ty,
+    pointer: Type,
+    leafs: &ck_hir::LeafReprs,
+    record_layouts: &RecordLayouts,
+) -> Vec<Type> {
     match ty {
-        Ty::String | Ty::EmptyString => Ok(vec![pointer, pointer]),
-        // B2: ONE generic scalar rule — a declared scalar leaf (the int widths,
-        // the whole `f*` float family, `Bool`/`bit`/`byte`/`Char`) crosses the
-        // boundary as its genuine machine width via the single generic
-        // `(float, size)` law ([`ClifRepr::of_leaf`] →
-        // [`super::value::clif_type`]) — never an i64 flatten, never a `match
-        // type_name`. A scalar crossing is a Cranelift value-passing (ABI)
-        // concern, not a new floor leaf.
-        Ty::Nominal { id, args } if args.is_empty() && leafs.get(*id).is_some() => {
-            let repr = leafs.get(*id).ok_or_else(|| {
-                CodegenError::Backend("leaf id vanished from the settled snapshot".to_owned())
-            })?;
-            Ok(vec![super::value::clif_type(ClifRepr::of_leaf(repr))])
+        Ty::String | Ty::EmptyString => vec![pointer, pointer],
+        Ty::Nominal { id, args } if args.is_empty() => {
+            if let Some(repr) = leafs.get(*id) {
+                vec![super::value::clif_type(ClifRepr::of_leaf(repr))]
+            } else if let Some(layout) = record_layouts.get(id) {
+                super::value::repr_types(&ValueRepr::Record(Arc::clone(layout)), pointer)
+            } else {
+                vec![pointer]
+            }
         }
-        // A **bare-variant `data`** parameter (`c: Color`, lifted to a `Union` of
-        // its cases) is its P2.3 tag — one `i64` word (R2d), no matter how many
-        // cases it has, since the caller passes a variant reference as an `iconst`
-        // tag. Payload-carrying variants are out of the whole frame (no payload
-        // layout yet), so a union parameter here is always a bare-variant enum
-        // passed as its tag word.
-        Ty::Union(_) => Ok(vec![types::I64]),
-        // A floor **newtype handle** — `Region` / `Handle<T>` (FS4) — is one
-        // pointer-width word (an address). A cross-module type name that the
-        // current type-position resolution leaves as `Ty::Unknown` (`usize`,
-        // `Memory::Region`) is likewise a single word here. Record params are NOT
-        // in the S1/FS4 frame, so a multi-word nominal never reaches codegen.
-        Ty::Nominal { .. } | Ty::Unknown => Ok(vec![pointer]),
-        other => Err(CodegenError::Backend(format!(
-            "user-fn parameter type outside the S1/FS4 frame (String / Int / floor handle): {other:?}"
-        ))),
+        Ty::Union(_) => vec![types::I64],
+        _ => vec![pointer],
     }
 }
 
 /// The Cranelift return value list a user fn's return type lowers to: `Unit` is
-/// void (an empty list), and every other type reuses [`abi_types`] (an `Int` →
-/// one `i64`, a **float** → one native float word (A5a), a floor newtype handle →
-/// one pointer word). FS4's value-returning user fns (`roundtrip -> Int`) return
-/// one word; the pre-FS4 `Unit` callees return nothing, unchanged.
+/// void (an empty list), and every other type reuses [`abi_types`] — a scalar
+/// one word, a **record** its fully flattened word sequence (FC-a), a floor
+/// newtype handle one pointer word. A record-returning fn (`swap -> Point`)
+/// returns its flattened slots; the `Unit` callees return nothing, unchanged.
 fn ret_types(
     ret: &Ty,
     pointer: Type,
     leafs: &ck_hir::LeafReprs,
-) -> Result<Vec<Type>, CodegenError> {
+    record_layouts: &RecordLayouts,
+) -> Vec<Type> {
     if matches!(ret, Ty::Unit) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
-    abi_types(ret, pointer, leafs)
+    abi_types(ret, pointer, leafs, record_layouts)
 }
 
-/// Build a user function's Cranelift signature from its parameter types: each
-/// parameter expands to its [`abi_types`] value list. The function returns `Unit`
-/// (this slice's frame), so it carries no return values.
-fn user_fn_signature(
-    module: &ObjectModule,
-    pointer: Type,
-    uf: &UserFn<'_>,
-) -> Result<Signature, CodegenError> {
+/// Build a user function's Cranelift signature from its parameter + return
+/// types: each expands to its [`abi_types`] value list (a record to its
+/// flattened word sequence, FC-a), read against the body's settled snapshots.
+fn user_fn_signature(module: &ObjectModule, pointer: Type, uf: &UserFn<'_>) -> Signature {
     let mut sig = module.make_signature();
     let leafs = uf.body.leaf_reprs();
+    let record_layouts = uf.body.record_layouts();
     for ty in uf.params {
-        for ct in abi_types(ty, pointer, leafs)? {
+        for ct in abi_types(ty, pointer, leafs, record_layouts) {
             sig.params.push(AbiParam::new(ct));
         }
     }
-    for ct in ret_types(&uf.ret, pointer, leafs)? {
+    for ct in ret_types(&uf.ret, pointer, leafs, record_layouts) {
         sig.returns.push(AbiParam::new(ct));
     }
-    Ok(sig)
+    sig
 }
 
 /// Declare then define every discovered user function into `module`, returning
@@ -181,7 +177,7 @@ pub(super) fn emit_user_fns(
 ) -> Result<HashMap<FnId, FuncId>, CodegenError> {
     let mut ids = HashMap::new();
     for uf in user_fns {
-        let sig = user_fn_signature(module, pointer, uf)?;
+        let sig = user_fn_signature(module, pointer, uf);
         let func_id = module
             .declare_function(&user_fn_symbol(uf.fn_id), Linkage::Local, &sig)
             .map_err(|e| CodegenError::Backend(e.to_string()))?;
@@ -226,7 +222,7 @@ fn emit_user_fn_body(
 ) -> Result<(), CodegenError> {
     let (mock, alloc_target) = cx;
     let (intrinsics, dispatch, asserts, variants, mem_types) = maps;
-    let sig = user_fn_signature(module, pointer, uf)?;
+    let sig = user_fn_signature(module, pointer, uf);
     let func_id = user_fns[&uf.fn_id];
     let mut ctx = module.make_context();
     ctx.func.signature = sig;
@@ -237,7 +233,7 @@ fn emit_user_fn_body(
         fb.append_block_params_for_function_params(entry);
         fb.switch_to_block(entry);
         fb.seal_block(entry);
-        let mut locals = bind_params(&fb, entry, uf, pointer)?;
+        let mut locals = bind_params(&mut fb, entry, uf, pointer);
         let inputs = UnitMainBody {
             body: uf.body,
             src: uf.src,
@@ -254,11 +250,14 @@ fn emit_user_fn_body(
             crash: super::raise::CrashSink::None,
             alloc_target,
         };
-        // A value-returning fn (FS4, `roundtrip -> Int`) returns its body's tail
-        // value; a `Unit` fn runs its tail for effect and returns void. One
-        // uniform predicate on the return type, applied at each `Return`.
+        // The return convention, selected on the return type's crossing shape
+        // (never a name): `Unit` runs the tail for effect and returns void; a
+        // **record** (FC-a — a `RecordLayouts` row) returns its flattened word
+        // sequence; every other value type is the one-word `ValueWord`.
         let mode = if matches!(uf.ret, Ty::Unit) {
             ReturnMode::UnitVoid
+        } else if super::value::record_layout_of(&uf.ret, uf.body.record_layouts()).is_some() {
+            ReturnMode::ValueWords
         } else {
             ReturnMode::ValueWord
         };
@@ -274,31 +273,74 @@ fn emit_user_fn_body(
 
 /// Bind each parameter to the block-param values it occupies: parameter `i` is
 /// `LocalId(i)`, and its value list is the next `abi_types(param).len()` block
-/// params. A `String` claims two (ptr, len); an `Int` one.
+/// params. A `String` claims two (ptr, len); an `Int` one. A **record** (FC-a)
+/// arrives as its flattened words — those are repacked into a fresh frame (the
+/// same stack slot a record literal allocates), and the param binds the frame's
+/// **base pointer** (one word), so the callee projects its fields off the frame
+/// exactly as a `let`-bound record does. That is the sole boundary unpack; the
+/// record-local representation inside the body is unchanged.
 fn bind_params(
-    fb: &FunctionBuilder,
+    fb: &mut FunctionBuilder,
     entry: cranelift_codegen::ir::Block,
     uf: &UserFn<'_>,
     pointer: Type,
-) -> Result<LocalSlots, CodegenError> {
-    let block_params: Vec<_> = fb.block_params(entry).to_vec();
+) -> LocalSlots {
+    let block_params: Vec<Value> = fb.block_params(entry).to_vec();
+    let leafs = uf.body.leaf_reprs();
+    let record_layouts = uf.body.record_layouts();
     let mut locals = LocalSlots::new();
     let mut cursor = 0usize;
     for (i, ty) in uf.params.iter().enumerate() {
-        let width = abi_types(ty, pointer, uf.body.leaf_reprs())?.len();
-        let values = block_params[cursor..cursor + width].to_vec();
-        let local = uf.param_base + u32::try_from(i).unwrap_or(u32::MAX);
-        locals.insert(LocalId(local), values);
+        let width = abi_types(ty, pointer, leafs, record_layouts).len();
+        let words = &block_params[cursor..cursor + width];
+        let local = LocalId(uf.param_base + u32::try_from(i).unwrap_or(u32::MAX));
+        if let Some(layout) = super::value::record_layout_of(ty, record_layouts) {
+            let base = super::value::emit_frame_addr(fb, pointer, layout.size);
+            for ((off, _ty), &value) in super::value::record_flat_words(layout, pointer)
+                .iter()
+                .zip(words)
+            {
+                fb.ins().store(MemFlags::trusted(), value, base, *off);
+            }
+            locals.insert(local, vec![base]);
+        } else {
+            locals.insert(local, words.to_vec());
+        }
         cursor += width;
     }
-    Ok(locals)
+    locals
+}
+
+/// Emit one call argument onto the flat Cranelift value list — the boundary
+/// **flatten** half (FC-a): a **record** argument crosses as its fields' words
+/// in order (one `Load` per flattened slot off the record's frame base), read
+/// from the shared [`RecordLayouts`]; every other argument goes through the
+/// shared [`super::emit_arg`] (a `String` its `(ptr, len)` pair, an `Int` one
+/// word, a `Ref` to a local its bound words). Selection is on the arg's
+/// recorded type shape, never a name.
+fn emit_call_arg(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    arg: ExprId,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    if let Some(ty) = inputs.body.type_of(arg)
+        && let Some(layout) = super::value::record_layout_of(ty, inputs.body.record_layouts())
+    {
+        let base = super::value::emit_scalar_value(fb, module, inputs, locals, arg)?;
+        for (off, wty) in super::value::record_flat_words(layout, inputs.pointer) {
+            out.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
+        }
+        return Ok(());
+    }
+    super::emit_arg(fb, module, inputs, locals, arg, out)
 }
 
 /// Lower a call to a user function: emit its arguments to a flat value list
-/// (reusing the shared arg-emit path, so a `String` argument expands to its
-/// `(ptr, len)` pair and a `Ref` to a local pushes that local's bound values),
-/// then call the pre-declared `FuncId`. The callee returns `Unit`, so the call's
-/// (absent) result is discarded.
+/// (records flatten to their fields' words, [`emit_call_arg`]), then call the
+/// pre-declared `FuncId`. A `Unit` callee's (absent) result is discarded.
 pub(super) fn emit_user_call(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -310,45 +352,64 @@ pub(super) fn emit_user_call(
     let func_id = inputs.user_fns[&fn_id];
     let mut arg_vals = Vec::new();
     for &arg in args {
-        super::emit_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
+        emit_call_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
     }
     let func_ref = module.declare_func_in_func(func_id, fb.func);
     fb.ins().call(func_ref, &arg_vals);
     Ok(())
 }
 
-/// Lower a call to a **value-returning** user fn (FS4), returning its single
-/// result word — the value-position twin of [`emit_user_call`]. Arguments emit
-/// through the same shared frame; the callee's signature (declared in
-/// [`emit_user_fns`]) carries the return, so the call instruction has one result.
+/// Lower a call to a **value-returning** user fn, returning the call's value —
+/// the value-position twin of [`emit_user_call`]. Arguments flatten through the
+/// same [`emit_call_arg`]. A one-word return is that word; a **record** return
+/// (FC-a) arrives as its flattened words — the caller **repacks** them into a
+/// fresh frame (the boundary's return-side unpack) and yields the frame's base
+/// pointer, so the caller projects the returned record's fields off its own
+/// frame. `call_id` supplies the call's recorded result type (the record row).
 pub(super) fn emit_user_call_value(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     fn_id: FnId,
-    args: &[ExprId],
-) -> Result<cranelift_codegen::ir::Value, CodegenError> {
+    (call_id, args): (ExprId, &[ExprId]),
+) -> Result<Value, CodegenError> {
     let func_id = inputs.user_fns[&fn_id];
     let mut arg_vals = Vec::new();
     for &arg in args {
-        super::emit_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
+        emit_call_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
     }
     let func_ref = module.declare_func_in_func(func_id, fb.func);
     let call = fb.ins().call(func_ref, &arg_vals);
-    match fb.inst_results(call) {
-        [value] => Ok(*value),
-        other => Err(CodegenError::Backend(format!(
-            "value-returning user call yielded {} results, expected one",
-            other.len()
-        ))),
+    let results = fb.inst_results(call).to_vec();
+    if let [value] = results.as_slice() {
+        return Ok(*value);
     }
+    // A record-returning callee yields its flattened words; repack them into a
+    // fresh caller frame and yield the base pointer.
+    let ty = inputs
+        .body
+        .type_of(call_id)
+        .ok_or(CodegenError::Unsupported(inputs.body.expr(call_id).span))?;
+    let layout = super::value::record_layout_of(ty, inputs.body.record_layouts())
+        .ok_or(CodegenError::Unsupported(inputs.body.expr(call_id).span))?;
+    let base = super::value::emit_frame_addr(fb, inputs.pointer, layout.size);
+    for ((off, _wty), &value) in super::value::record_flat_words(layout, inputs.pointer)
+        .iter()
+        .zip(&results)
+    {
+        fb.ins().store(MemFlags::trusted(), value, base, *off);
+    }
+    Ok(base)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::abi_types;
-    use ck_hir::{LeafRepr, LeafReprs, TypeId};
+    use ck_hir::{LeafRepr, LeafReprs, Symbol, TypeId};
+    use ck_lower::layout::{FieldSlot, RecordLayout, RecordLayouts, ValueRepr};
     use ck_types::Ty;
     use cranelift_codegen::ir::{Type, types};
 
@@ -385,10 +446,9 @@ mod tests {
                 },
             );
         }
-        let row = |i: u32| -> Vec<Type> {
-            abi_types(&Ty::nominal(TypeId(i), vec![]), p, &leafs)
-                .expect("scalar leaf is in the ABI frame")
-        };
+        let empty = RecordLayouts::new();
+        let row =
+            |i: u32| -> Vec<Type> { abi_types(&Ty::nominal(TypeId(i), vec![]), p, &leafs, &empty) };
         // Narrow ints keep their real width — the whole point of B2.
         assert_eq!(row(0), vec![types::I8]);
         assert_eq!(row(1), vec![types::I8]);
@@ -403,5 +463,55 @@ mod tests {
         assert_eq!(row(8), vec![types::F64]);
         assert_eq!(row(9), vec![types::F32]);
         assert_eq!(row(10), vec![types::F32]);
+    }
+
+    /// FC-a gate 1: a record's `abi_types` is exactly its `RecordLayout`'s slot
+    /// reprs, in order and fully flattened — a scalar field one word at its
+    /// genuine width, a `String` field its `(position, len)` pair, and a
+    /// **nested record** field its own flattened slots (recursively, owner
+    /// decision 3). Proven with a two-field POD whose second field is itself a
+    /// record; selection is on the layout shape, never a type name.
+    #[test]
+    fn record_crosses_as_its_flattened_ordered_word_sequence() {
+        let p = types::I64; // pointer width
+        let u8_leaf = LeafRepr {
+            size: 8,
+            signed: false,
+            float: false,
+        };
+        let slot = |name, offset, repr| FieldSlot {
+            name: Symbol(name),
+            offset,
+            repr,
+        };
+        // Inner record `Pair { a: Int, b: String }` — [I64, ptr, ptr].
+        let inner = Arc::new(RecordLayout {
+            fields: vec![slot(0, 0, ValueRepr::Int), slot(1, 8, ValueRepr::Str)],
+            size: 24,
+        });
+        // Outer `Outer { tag: u8, pair: Pair }` — the nested record field
+        // flattens into the inner's slots: [I8, I64, ptr, ptr].
+        let outer = Arc::new(RecordLayout {
+            fields: vec![
+                slot(2, 0, ValueRepr::Scalar(u8_leaf)),
+                slot(3, 1, ValueRepr::Record(Arc::clone(&inner))),
+            ],
+            size: 25,
+        });
+        let mut layouts = RecordLayouts::new();
+        layouts.insert(TypeId(10), Arc::clone(&inner));
+        layouts.insert(TypeId(11), Arc::clone(&outer));
+        let leafs = LeafReprs::default();
+        let flat = |id| abi_types(&Ty::nominal(TypeId(id), vec![]), p, &leafs, &layouts);
+
+        // A flat record is exactly its slot reprs, in order.
+        assert_eq!(flat(10), vec![types::I64, p, p]);
+        // A nested record is fully flattened, its nested slots inlined in order.
+        assert_eq!(flat(11), vec![types::I8, types::I64, p, p]);
+        // `ret_types` of a record is the same flattened list (a `Unit` is void).
+        assert_eq!(
+            super::ret_types(&Ty::nominal(TypeId(11), vec![]), p, &leafs, &layouts),
+            vec![types::I8, types::I64, p, p],
+        );
     }
 }

@@ -20,6 +20,9 @@
 //! side-table enriches the answer — never overrides a shape the old codegen
 //! decided differently.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use ck_hir::{LeafRepr, LocalId, Symbol, TypeId};
 use ck_types::Ty;
 
@@ -102,7 +105,11 @@ impl ClifRepr {
 /// static frame layout and the load/store word list it moves as. The LC3
 /// [`ExprKind::Load`](crate::floor_ir::ExprKind::Load) primitive carries one,
 /// so codegen materializes the load mechanically (no re-derivation).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+///
+/// Not `Copy`: the [`Record`](Self::Record) variant owns an `Arc<RecordLayout>`
+/// (the value-type ABI's ordered word sequence, FC-a). Every other variant is a
+/// small `Copy`-able tag; clone at the (few) sites that move one by value.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ValueRepr {
     /// An `Int` — one `i64` word.
     Int,
@@ -134,27 +141,38 @@ pub enum ValueRepr {
     /// lowered f32 repr, A4b; the narrow ints their genuine `I8`/`I16` repr,
     /// B2). ONE generic law: a narrow int and a narrow float ride the same tag.
     Scalar(LeafRepr),
+    /// A **record value type** (FC-a) — the value-type ABI's ordered, fully
+    /// flattened word sequence (`plan_values_02.md` §4/§4a). It crosses a `fn`
+    /// boundary as its fields' words in order (a scalar field one word, a
+    /// `String` field its `(position, len)` pair, a nested record field its own
+    /// flattened slots — recursively). Selection is on this shape, never a name.
+    Record(Arc<RecordLayout>),
 }
 
 impl ValueRepr {
-    /// How many load/store values this representation moves as.
+    /// How many load/store values this representation moves as — for a
+    /// [`Record`](Self::Record) the flattened total (each field slot's word
+    /// count summed; a nested record recurses through its own slots).
     #[must_use]
-    pub const fn word_count(self) -> u32 {
+    pub fn word_count(&self) -> u32 {
         match self {
             Self::Int | Self::Variant | Self::ListPtr | Self::Byte | Self::Scalar(_) => 1,
             Self::Str | Self::Closure => 2,
+            Self::Record(layout) => layout.fields.iter().map(|f| f.repr.word_count()).sum(),
         }
     }
 
     /// The representation's byte width — its word count × [`WORD_BYTES`],
-    /// except the copy loop's [`Byte`](Self::Byte) (one byte) and a sub-word
+    /// except the copy loop's [`Byte`](Self::Byte) (one byte), a sub-word
     /// [`Scalar`](Self::Scalar) (its [`LeafRepr::byte_width`] — a narrow int or
-    /// float at its genuine machine width).
+    /// float at its genuine machine width), and a [`Record`](Self::Record) (its
+    /// layout's total flattened byte size).
     #[must_use]
-    pub const fn byte_width(self) -> u32 {
+    pub fn byte_width(&self) -> u32 {
         match self {
             Self::Byte => 1,
             Self::Scalar(w) => w.byte_width(),
+            Self::Record(layout) => layout.size,
             _ => self.word_count() * WORD_BYTES,
         }
     }
@@ -163,7 +181,10 @@ impl ValueRepr {
 /// One planned field slot of a record frame: its name (projections and
 /// destructures find it by name **at lowering time**, never at emit time), its
 /// byte offset, and its representation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+///
+/// Not `Copy` since [`ValueRepr`] no longer is (FC-a's record variant); a slot
+/// is cloned at the (few) sites that move one out of a borrowed layout.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FieldSlot {
     /// The field's interned name.
     pub name: Symbol,
@@ -190,6 +211,14 @@ impl RecordLayout {
         self.fields.iter().find(|f| f.name == name)
     }
 }
+
+/// The program's record value-type ABI table (FC-a): every record [`TypeId`]'s
+/// fully flattened [`RecordLayout`] (the ordered word sequence a record crosses
+/// a `fn` boundary as). Built once by the driver from the interner + field
+/// types (where the names live), then threaded to the pass and codegen exactly
+/// as the [`LeafReprs`](ck_hir::LeafReprs) snapshot is — keyed by `TypeId`,
+/// never by name, so both caller and callee agree on one shared layout.
+pub type RecordLayouts = HashMap<TypeId, Arc<RecordLayout>>;
 
 /// Read access to a Floor IR expression arena — implemented by the finished
 /// [`Body`] (codegen's transitional width lookups) and by the in-progress
@@ -281,7 +310,7 @@ pub fn value_repr(
         // pointer (LC4 `Alloc`) are one buffer-pointer word alike.
         ExprKind::List { .. } | ExprKind::Alloc { .. } => Some(ValueRepr::ListPtr),
         // A desugared field projection carries its repr on the node (LC3).
-        ExprKind::Load { repr, .. } => Some(*repr),
+        ExprKind::Load { repr, .. } => Some(repr.clone()),
         ExprKind::Ref(Resolution::Local(local)) => match local_words(*local) {
             Some(1) => Some(ValueRepr::Int),
             Some(2) => Some(ValueRepr::Str),
@@ -298,8 +327,12 @@ pub fn value_repr(
 /// fire; every **sub-word** scalar — a narrow int (`u8`/`i8`/`i16`/`i32`/…) OR
 /// any float — is a genuine-machine-width [`ValueRepr::Scalar`] frame word. A
 /// narrow int and a narrow float ride the identical tag; there is no per-type
-/// arm.
-const fn scalar_repr(ty: LeafRepr) -> ValueRepr {
+/// arm. `pub` so the driver's record-ABI resolver (FC-a) reprs a record's
+/// scalar leaf fields by the exact same law the pass uses for a constructed
+/// literal — one home for the scalar → repr mapping, so the two layouts are
+/// byte-identical and a record crosses a `fn` boundary self-consistently.
+#[must_use]
+pub const fn scalar_repr(ty: LeafRepr) -> ValueRepr {
     if !ty.float && ty.byte_width() == WORD_BYTES {
         ValueRepr::Int
     } else {
@@ -336,7 +369,7 @@ pub fn value_width(
     if let ExprKind::Record { fields } = exprs.kind(id) {
         return plan_record_fields(exprs, fields, local_words).map(|l| l.size);
     }
-    value_repr(exprs, id, local_words).map(ValueRepr::byte_width)
+    value_repr(exprs, id, local_words).map(|r| r.byte_width())
 }
 
 /// Plan a record frame from its field initializers, in field order: each field
@@ -353,12 +386,13 @@ pub fn plan_record_fields(
     let mut cursor: u32 = 0;
     for field in fields {
         let repr = value_repr(exprs, field.value, local_words)?;
+        let width = repr.byte_width();
         slots.push(FieldSlot {
             name: field.name,
             offset: cursor,
             repr,
         });
-        cursor += repr.byte_width();
+        cursor += width;
     }
     Some(RecordLayout {
         fields: slots,

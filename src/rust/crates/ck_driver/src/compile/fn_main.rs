@@ -498,10 +498,8 @@ fn lower_main_floor(
     let resolved_body = &resolved.bodies[body_idx];
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
     // LC1: lower with `main`'s real `TypeckResults`, re-checked against the
-    // project-global tables for this exact HIR body (the whole-closure gate
-    // already surfaced any diagnostic). The binder names let a record
-    // destructure `let Point { x, y } = r` lower to field-name → local
-    // `FieldBind`s (R2c) — `ck_lower` has no interner.
+    // project-global tables (R2c binder names let a record destructure lower to
+    // field-name → local `FieldBind`s — `ck_lower` has no interner).
     let types = typecheck::fn_body_types(
         fn_decl,
         &hir,
@@ -513,8 +511,7 @@ fn lower_main_floor(
         interner,
     );
     // LC6: enumerate `main`'s own generic call sites — each manifest
-    // instantiation mints a stamp the pass retargets the callee to; the
-    // minted stamps seed the discovery worklist.
+    // instantiation mints a stamp seeding the discovery worklist.
     let mut pending = Vec::new();
     let stamps = super::mono::stamps_for_body(
         &hir,
@@ -536,14 +533,16 @@ fn lower_main_floor(
         interner,
         &tables.payload_types,
     );
-    // LC10 raise facts — inert when the whole closure never raises; the
-    // closure-global may-raise set covers cross-module raising callees.
+    // LC10 raise facts — inert when the whole closure never raises.
     let raise_facts = super::raise::build_raise_facts(
         interner,
         &tables.field_types,
         resolved,
         &analysis.may_raise,
     );
+    // FC-a: `main` constructs / binds / passes records by value under the same
+    // shared record-ABI table its callees do.
+    let record_layouts = super::record_abi::build_record_layouts(interner, &tables.field_types);
     let floor = ck_lower::lower_body_full(
         &hir,
         &types,
@@ -551,6 +550,7 @@ fn lower_main_floor(
         ck_lower::ListMethods::default(),
         &super::local_binder_names(resolved_body),
         &variant_facts,
+        &record_layouts,
         &stamps,
         &raise_facts,
         seam.arena,

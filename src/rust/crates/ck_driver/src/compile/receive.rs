@@ -324,6 +324,7 @@ fn lower_handler_floor(
         ck_lower::ListMethods::default(),
         &[],
         &variant_facts,
+        &ck_lower::layout::RecordLayouts::default(),
         &ck_lower::GenericStamps::default(),
         &raise_facts,
         cx.seam.arena,

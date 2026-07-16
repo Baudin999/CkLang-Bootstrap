@@ -35,7 +35,9 @@ use crate::layout::ValueRepr;
 
 /// One positional payload slot of a mixed-union variant: its byte offset
 /// within the union frame (past the tag word) and its word shape.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+///
+/// Not `Copy` since [`ValueRepr`] no longer is (FC-a); cloned where moved.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct PayloadSlot {
     /// The slot's byte offset from the union frame's base.
     pub offset: u32,

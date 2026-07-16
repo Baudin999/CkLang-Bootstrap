@@ -130,7 +130,7 @@ pub(super) fn emit_call_value(
     if let Some(fn_id) = user_fn_callee(inputs, *callee)
         && inputs.user_fns.contains_key(&fn_id)
     {
-        return user_fn::emit_user_call_value(fb, module, inputs, locals, fn_id, args);
+        return user_fn::emit_user_call_value(fb, module, inputs, locals, fn_id, (call_id, args));
     }
     let (module_name, op, callee_span) = intrinsic_name(inputs, *callee)?;
     if resolution::is_machine_op(module_name, op) {
@@ -268,7 +268,7 @@ fn mem_scalar_type(
         .mem_types
         .lookup(callee_span)
         .ok_or(CodegenError::Unsupported(callee_span))?;
-    match super::value::repr_types(kind.field_repr(), inputs.pointer).as_slice() {
+    match super::value::repr_types(&kind.field_repr(), inputs.pointer).as_slice() {
         [ty] => Ok(*ty),
         _ => Err(CodegenError::Unsupported(callee_span)),
     }

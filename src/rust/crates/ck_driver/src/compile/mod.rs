@@ -49,6 +49,7 @@ mod mock;
 pub(crate) mod mono;
 pub(crate) mod raise;
 mod receive;
+pub(crate) mod record_abi;
 mod recursion;
 mod state;
 mod state_probe;

@@ -96,8 +96,9 @@ pub(crate) struct DiscoveryCx<'src, 'a> {
 /// function-LoC cap.
 ///
 /// # Errors
-/// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
-/// (propagated from [`collect_user_fns`]).
+/// [`CompileError::Codegen`] on the LC6 stamping failures propagated from
+/// [`collect_user_fns`] (a generic template reached without an instantiation,
+/// an un-enumerable stamp).
 #[allow(clippy::too_many_arguments)] // the thin DiscoveryCx-building wrapper: the six context inputs it bundles into the cx, the entry floor, the interner, and the LC6 (registry, pending-stamps) pair.
 pub(crate) fn discover_main_user_fns<'a>(
     f: &'a LoadedFile,
@@ -139,10 +140,11 @@ enum Work {
 /// substituted first.
 ///
 /// # Errors
-/// [`CompileError::Codegen`] if a reachable callee returns a non-`Unit` type
-/// (outside this slice's frame — value-returning user fns land later), if a
-/// generic template is reached without an instantiation, or if a stamp cannot
-/// be enumerated ([`stamps_for_body`]'s honesty errors).
+/// [`CompileError::Codegen`] if a generic template is reached without an
+/// instantiation, or if a stamp cannot be enumerated ([`stamps_for_body`]'s
+/// honesty errors). A callee's return type is no longer gated here — its
+/// crossing shape (a record's flattened words included) is codegen's ABI
+/// concern (FC-a).
 pub(crate) fn collect_user_fns<'src>(
     entry_body: &floor_ir::Body,
     cx: &DiscoveryCx<'src, '_>,
@@ -160,6 +162,9 @@ pub(crate) fn collect_user_fns<'src>(
         cx.resolved,
         cx.may_raise,
     );
+    // FC-a: the shared record ABI table every discovered callee lowers + emits under.
+    let record_layouts =
+        crate::compile::record_abi::build_record_layouts(interner, &cx.tables.field_types);
 
     let mut visited: HashSet<FnId> = HashSet::new();
     let mut worklist: Vec<Work> = pending.into_iter().map(Work::Stamp).collect();
@@ -201,7 +206,7 @@ pub(crate) fn collect_user_fns<'src>(
             stamp_args
                 .as_ref()
                 .map(|args| (subst.as_slice(), args.as_slice())),
-            &raise_facts,
+            (&raise_facts, &record_layouts),
         )?;
         worklist.extend(
             user_callees(&body, cx.intrinsics)
@@ -234,7 +239,8 @@ pub(crate) fn collect_user_fns<'src>(
 /// module (its call site already targets the minted `FnId` — skipping would
 /// dangle the symbol), a generic template reached WITHOUT an instantiation (a
 /// closed template never lowers as itself, plan.md §5 — the entry paths that
-/// thread no stamps yet), or a return type outside the scalar frame.
+/// thread no stamps yet). A return type is not gated (FC-a — its crossing shape
+/// is codegen's ABI concern).
 /// What [`resolve_work`] hands back for one lowerable work item: the
 /// declaration, its resolved body index, the LC6 substitution (empty for a
 /// plain monomorphic callee), and the substituted parameter / return types.
@@ -289,18 +295,10 @@ fn resolve_work<'t>(
         .map(|p| ck_types::substitute_ty(p, &subst))
         .collect();
     let ret = ck_types::substitute_ty(&signature.ret, &subst);
-    // FS4: a value-returning callee is in frame for a single scalar return —
-    // `Unit` (void), an `Int`, a floor newtype handle, or (LC6) an all-bare
-    // variant union (one tag word). A multi-word return (`String`, a mixed
-    // union's frame) is still out of frame.
-    if !is_scalar_return(&ret, cx.tables) {
-        return Err(CompileError::Codegen(
-            "ckc: a called user function returns a value outside this slice's \
-             frame (Unit / Int / floor handle / union only; String and other \
-             multi-word returns land in a later slice)"
-                .to_owned(),
-        ));
-    }
+    // FC-a: a return type's crossing shape (`Unit` void, a scalar word, a
+    // record's flattened word sequence, a union's tag/frame) is codegen's ABI
+    // concern, read from the settled snapshots — no driver-side gate refuses a
+    // multi-word return.
     Ok(Some((*fn_decl, body_idx, subst, params, ret)))
 }
 
@@ -323,8 +321,9 @@ fn lower_callee_body(
     interner: &mut Interner,
     mono_wl: (&mut MonoTable, &mut Vec<Work>),
     stamp: Option<StampSubst<'_>>,
-    raise_facts: &ck_lower::RaiseFacts,
+    abi: (&ck_lower::RaiseFacts, &ck_lower::layout::RecordLayouts),
 ) -> Result<floor_ir::Body, CompileError> {
+    let (raise_facts, record_layouts) = abi;
     let (fn_decl, body_node, fn_id, body_idx) = decl;
     let (mono, worklist) = mono_wl;
     let hir = lower_body(body_node, &cx.resolved.bodies[body_idx], cx.src, interner);
@@ -371,6 +370,7 @@ fn lower_callee_body(
         ck_lower::ListMethods::default(),
         &[],
         &variant_facts,
+        record_layouts,
         &stamps,
         raise_facts,
         cx.seam.arena,
@@ -381,32 +381,6 @@ fn lower_callee_body(
         cx.seam.scheduler,
     )
     .map_err(|e| crate::compile::lowering_failed(&e))
-}
-
-/// Whether a return type lowers to a **single scalar word** codegen can return
-/// (FS4): `Unit` (void), an `Int`, a **float** (A5a — f64 is one 8-byte word;
-/// f8/f16/f32 share the lowered 4-byte f32 word, so every width is a single
-/// scalar crossing), a floor newtype handle (`Region` / `Handle`, a nominal, or
-/// the `Unknown` a cross-module/floor type name currently lifts to), or (LC6) an
-/// **all-bare variant union** — its value is the immediate P2.3 tag word. A
-/// `String` (two words), a mixed union (a frame pointer — the LC5 ABI
-/// scope-out), or other multi-word return is out of frame.
-fn is_scalar_return(ret: &Ty, tables: &Tables) -> bool {
-    let _ = tables;
-    match ret {
-        Ty::Unit | Ty::Nominal { .. } | Ty::Unknown => true,
-        // B2/A5a/B3/B4: EVERY scalar leaf crosses a fn boundary as a single
-        // word at its genuine machine width — the narrow integer widths, the
-        // `f*` float family, `Char`, `Bool`, `bit`, `byte` alike; a scalar is
-        // a `Ty::Nominal` now, so the arm above already admits it (the width's
-        // repr is codegen's ABI concern, read from the settled snapshot).
-        // A union return is one word either way: an all-bare union is its
-        // tag, and a MIXED union (MA2a) is the arena-copied frame's base
-        // pointer — the pass's `lower_union_return` copies the callee frame
-        // into the arena, so the pointer outlives the callee.
-        Ty::Union(members) => members.iter().all(|m| matches!(m, Ty::Nominal { .. })),
-        _ => false,
-    }
 }
 
 /// The non-intrinsic `fn` callees a body references: every `Ref` to an

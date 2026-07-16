@@ -76,6 +76,7 @@ pub fn lower_body_with(
         methods,
         local_names,
         variant_facts,
+        &crate::layout::RecordLayouts::default(),
         generic_stamps,
         &RaiseFacts::default(),
         ArenaFacts::default(),
@@ -119,6 +120,7 @@ pub fn lower_body_full(
     methods: ListMethods,
     local_names: &[Symbol],
     variant_facts: &VariantFacts,
+    record_layouts: &crate::layout::RecordLayouts,
     generic_stamps: &GenericStamps,
     raise_facts: &RaiseFacts,
     arena_facts: ArenaFacts,
@@ -141,6 +143,7 @@ pub fn lower_body_full(
         methods,
         local_names,
         variant_facts,
+        record_layouts,
         generic_stamps,
         raise_facts,
         arena_facts,
@@ -160,6 +163,8 @@ pub fn lower_body_full(
         checked_call_ok: None,
         body_ty: types.types.get(&root).cloned(),
     };
+    // FC-a: carry the record ABI snapshot for codegen + pre-seed record locals.
+    cx.seed_records();
     // The resolver's invariant makes a fn body's root a `Block`; a mock
     // `state { }` field initializer's root is its bare value expression. Both
     // flatten to `Return`-terminated straight-line code unless a `match` (or
@@ -168,13 +173,9 @@ pub fn lower_body_full(
         hir::ExprKind::Block { stmts, tail } => cx.lower_scope_block(stmts, *tail, root_span)?,
         _ => Some(cx.lower_expr(root)?),
     };
-    // MA2a: a mixed-union RETURN crosses the call boundary by copy — into
-    // the ARENA (the caller-outliving space a String result already rides;
-    // the callee's own frame dies at return, so returning its pointer would
-    // dangle). The one-word pointer ABI is unchanged; the pointee is
-    // arena-owned. The copy's arena allocation is typed with the union, so
-    // the footprint walk prices it; its OOM raise checks at the boundary
-    // exactly as a callee-side concat's does.
+    // MA2a: a mixed-union RETURN crosses by copy into the ARENA (the callee's
+    // frame dies at return; the one-word pointer ABI is unchanged, the pointee
+    // arena-owned). FC-b deletes this; FC-a leaves it (records return by value).
     let tail = match tail {
         Some(v) => Some(cx.lower_union_return(root, v, root_span)?),
         None => None,

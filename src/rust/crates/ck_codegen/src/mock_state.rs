@@ -275,7 +275,7 @@ fn slot_shape(
         ));
     }
     let repr = value_repr(&inputs, &locals, root)?;
-    Ok((repr, None, repr.byte_width()))
+    Ok((repr.clone(), None, repr.byte_width()))
 }
 
 /// One list field's element info: the driver-computed [`ElemLayout`]
@@ -446,7 +446,7 @@ fn load_slot(
     out: &mut Vec<Value>,
 ) {
     let mut offset = slot.offset;
-    for ty in repr_types(slot.repr, pointer) {
+    for ty in repr_types(&slot.repr, pointer) {
         out.push(fb.ins().load(ty, MemFlags::trusted(), base, offset));
         offset += word_offset(ty.bytes());
     }
@@ -588,7 +588,7 @@ pub(super) fn region_list_elem_repr(
     let region = region_of(inputs, receiver)?;
     let slot = region.slots.iter().find(|s| s.name == field_name)?;
     match &slot.list.as_ref()?.kind {
-        ElemKind::Scalar(repr) => Some(*repr),
+        ElemKind::Scalar(repr) => Some(repr.clone()),
         ElemKind::Record(_) => None,
     }
 }

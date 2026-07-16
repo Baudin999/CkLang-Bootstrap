@@ -292,3 +292,113 @@ fn raw_string_prefix_len(bytes: &[u8], at: usize) -> usize {
         0
     }
 }
+
+/// Whether `s` is a single bare Rust identifier (a type name would be one) —
+/// the shape a legitimate ABI-path string literal (an error message, a symbol
+/// template) never takes. Behind rule R5 (FC-a — the ABI path selects on
+/// shape/width, never a `match type_name` / `== "String"`).
+pub fn is_bare_identifier(s: &str) -> bool {
+    let mut chars = s.chars();
+    matches!(chars.next(), Some(c) if c == '_' || c.is_ascii_alphabetic())
+        && chars.all(|c| c == '_' || c.is_ascii_alphanumeric())
+        && !s.is_empty()
+}
+
+/// Extract every normal string-literal's content from Rust `src`, skipping
+/// line/block comments, char literals (and lifetimes), and raw strings (whose
+/// contents R5 never inspects). A best-effort lexer — enough for the controlled
+/// ABI-path files R5 scans.
+pub fn code_string_literals(src: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut chars = src.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '/' if chars.peek() == Some(&'/') => {
+                for n in chars.by_ref() {
+                    if n == '\n' {
+                        break;
+                    }
+                }
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut prev = ' ';
+                for n in chars.by_ref() {
+                    if prev == '*' && n == '/' {
+                        break;
+                    }
+                    prev = n;
+                }
+            }
+            'r' if chars.peek() == Some(&'"') || chars.peek() == Some(&'#') => {
+                skip_raw_string(&mut chars);
+            }
+            '\'' => skip_char_or_lifetime(&mut chars),
+            '"' => {
+                let mut lit = String::new();
+                while let Some(n) = chars.next() {
+                    match n {
+                        '\\' => {
+                            let _ = chars.next();
+                            lit.push('?'); // an escape is never a bare identifier
+                        }
+                        '"' => break,
+                        other => lit.push(other),
+                    }
+                }
+                out.push(lit);
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Skip a raw string `r"..."` / `r#"..."#` (whose `#` fence count balances), or
+/// a raw identifier `r#name` (no opening quote — nothing to skip). Positioned
+/// just past the leading `r`.
+fn skip_raw_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    let mut hashes = 0;
+    while chars.peek() == Some(&'#') {
+        hashes += 1;
+        chars.next();
+    }
+    // `r#name` (a raw identifier) has no opening quote — not a raw string.
+    if chars.peek() != Some(&'"') {
+        return;
+    }
+    chars.next(); // opening quote
+    while let Some(n) = chars.next() {
+        if n == '"' {
+            let mut matched = 0;
+            while matched < hashes && chars.peek() == Some(&'#') {
+                chars.next();
+                matched += 1;
+            }
+            if matched == hashes {
+                return;
+            }
+        }
+    }
+}
+
+/// Skip a char literal `'x'` / `'\n'` or a lifetime `'a` (no closing quote).
+fn skip_char_or_lifetime(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    match chars.peek().copied() {
+        Some('\\') => {
+            chars.next();
+            let _ = chars.next(); // escaped char
+            if chars.peek() == Some(&'\'') {
+                chars.next();
+            }
+        }
+        Some(_) => {
+            let c = chars.next();
+            // `'x'` closes; `'a` (lifetime) does not — leave the next token be.
+            if chars.peek() == Some(&'\'') && c.is_some() {
+                chars.next();
+            }
+        }
+        None => {}
+    }
+}

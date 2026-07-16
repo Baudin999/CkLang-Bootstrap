@@ -737,6 +737,7 @@ fn lower_behavior_floor(
         ck_lower::ListMethods::default(),
         &[],
         &variant_facts,
+        &ck_lower::layout::RecordLayouts::default(),
         &ck_lower::GenericStamps::default(),
         &raise_facts,
         parts.seam.arena,
