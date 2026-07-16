@@ -540,9 +540,9 @@ fn lower_main_floor(
         resolved,
         &analysis.may_raise,
     );
-    // FC-a: `main` constructs / binds / passes records by value under the same
-    // shared record-ABI table its callees do.
-    let record_layouts = super::record_abi::build_record_layouts(interner, &tables.field_types);
+    // FC-a/FC-b: `main` passes records and mixed unions by value under the same
+    // shared value-type ABI table its callees do — caller + callee agree.
+    let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
     let floor = ck_lower::lower_body_full(
         &hir,
         &types,

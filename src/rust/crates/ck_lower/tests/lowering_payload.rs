@@ -324,11 +324,13 @@ fn union_arg_hir() -> (Body, ck_hir::ExprId, ck_hir::ExprId) {
     (b.finish(block), ctor, call)
 }
 
-/// A mixed-union ARG to a user fn crosses BY COPY (`MA2a`): a second
-/// `FrameAlloc(16)` (the copy) joins the ctor's, fed by word `Load`s at
-/// offsets 0 and 8, and the outer call still passes exactly one arg word.
+/// FC-b (rewritten from the deleted `MA2a` frame-copy test): a mixed-union ARG
+/// to a user fn crosses BY VALUE — the pass no longer copies the frame. It
+/// emits exactly ONE `FrameAlloc(16)` (the ctor's, no boundary copy) and passes
+/// the union's one-word frame base as the single call arg; the flatten into the
+/// frame's words is codegen's boundary concern (`emit_call_arg`), not the pass's.
 #[test]
-fn union_arg_crosses_a_user_call_by_frame_copy() {
+fn union_arg_crosses_a_user_call_by_value() {
     let (hir, ctor, _call) = union_arg_hir();
     let mut types = TypeckResults::default();
     types
@@ -343,42 +345,42 @@ fn union_arg_crosses_a_user_call_by_frame_copy() {
         &maybe_facts(None),
         &ck_lower::GenericStamps::default(),
     )
-    .expect("a union arg lowers by copy (MA2a)");
+    .expect("a union arg lowers by value (FC-b)");
 
     let frames = floor
         .iter()
         .filter(|e| matches!(e.kind, floor_ir::ExprKind::FrameAlloc { size: 16 }))
         .count();
-    assert_eq!(frames, 2, "the ctor frame + the call-boundary copy frame");
-    let copy_loads = floor
+    assert_eq!(
+        frames, 1,
+        "only the ctor frame — the pass emits no boundary copy"
+    );
+    let allocs = floor
         .iter()
-        .filter(|e| {
-            matches!(
-                e.kind,
-                floor_ir::ExprKind::Load {
-                    offset: 0 | 8,
-                    repr: ValueRepr::Int,
-                    ..
-                }
-            )
-        })
+        .filter(|e| matches!(e.kind, floor_ir::ExprKind::Alloc { .. }))
         .count();
-    assert!(
-        copy_loads >= 2,
-        "the copy loads both frame words (tag + slot), saw {copy_loads}"
+    assert_eq!(
+        allocs, 0,
+        "no arena copy — the boundary crossing is codegen's"
     );
     let call_args = floor.iter().find_map(|e| match &e.kind {
         floor_ir::ExprKind::Call { args, .. } if !args.is_empty() => Some(args.len()),
         _ => None,
     });
-    assert_eq!(call_args, Some(1), "the union still passes as ONE arg word");
+    assert_eq!(
+        call_args,
+        Some(1),
+        "the union passes as ONE arg word (its frame base); codegen flattens it"
+    );
 }
 
-/// A mixed-union RETURN copies into the ARENA (`MA2a`): with unarmed arena
-/// facts the copy's allocation is the honest `Alloc` node, and the body
-/// returns a value distinct from the ctor's frame base.
+/// FC-b (rewritten from the deleted `MA2a` arena-copy-return test): a
+/// mixed-union RETURN crosses BY VALUE — the pass no longer copies the frame
+/// into the arena. It emits NO `Alloc` node, and the body returns the ctor's
+/// own frame base; the flatten into the return word list is codegen's boundary
+/// concern (`ReturnMode::ValueWords`), which the caller repacks.
 #[test]
-fn union_return_copies_into_the_arena() {
+fn union_return_crosses_by_value_no_arena_copy() {
     let hir = payload_ctor_hir();
     let mut types = TypeckResults::default();
     // The body's root (the block) is typed as the union — the return surface.
@@ -393,20 +395,23 @@ fn union_return_copies_into_the_arena() {
         &maybe_facts(None),
         &ck_lower::GenericStamps::default(),
     )
-    .expect("a union return lowers by arena copy (MA2a)");
+    .expect("a union return lowers by value (FC-b)");
 
     let arena_alloc = floor
         .iter()
         .any(|e| matches!(e.kind, floor_ir::ExprKind::Alloc { .. }));
     assert!(
-        arena_alloc,
-        "the return copy allocates (unarmed = the honest Alloc node)"
+        !arena_alloc,
+        "no arena copy — the union return crosses by value (codegen flattens)"
     );
     let returns_value = floor
         .blocks()
         .iter()
         .any(|b| matches!(b.terminator, Terminator::Return(Some(_))));
-    assert!(returns_value, "the body returns the arena copy's base");
+    assert!(
+        returns_value,
+        "the body returns the ctor's frame base by value"
+    );
 }
 
 /// A mixed-union value as an effect-OP argument stays the honest error —

@@ -22,6 +22,22 @@ use ck_hir::{Interner, TypeId};
 use ck_lower::layout::{FieldSlot, RecordLayout, RecordLayouts, ValueRepr, scalar_repr};
 use ck_types::{FieldTypeTable, Ty};
 
+/// Build the whole **value-type ABI table** every entry path (the `fn main`
+/// body and its discovered callees alike) lowers + emits under: FC-a's record
+/// frames ([`build_record_layouts`]) merged with FC-b's mixed-union
+/// tagged-record frames ([`super::maps::build_union_layouts`]), both keyed by
+/// `TypeId` in one table. One builder, called from every entry path, so a
+/// caller's flatten and a callee's repack read the same layout — the corpus's
+/// `bump` callee and its `main` caller must agree, and this is where.
+pub(crate) fn build_abi_layouts(interner: &Interner, tables: &super::Tables) -> RecordLayouts {
+    let mut layouts = build_record_layouts(interner, &tables.field_types);
+    layouts.extend(super::maps::build_union_layouts(
+        interner,
+        &tables.payload_types,
+    ));
+    layouts
+}
+
 /// Build the program's record value-type ABI table: every monomorphic record
 /// [`TypeId`] whose fields are all in the value-type law resolves to its
 /// flattened crossing [`RecordLayout`]. A record with a field outside the law

@@ -91,7 +91,9 @@ pub struct UserFn<'a> {
 ///   shared [`RecordLayouts`] row's `RecordLayout`, expanded through
 ///   [`super::value::repr_types`] (a scalar field one word, a `String` field
 ///   two, a nested record its own flattened slots — recursively);
-/// - a bare-variant `data` union is its one P2.3 tag word;
+/// - a **mixed** (payload-carrying) union is its tagged-record frame's word
+///   sequence (FC-b — the same `RecordLayouts` row, since `data` is sugar); an
+///   **all-bare** `data` union is its one P2.3 tag word;
 /// - a floor **newtype handle** (`Region` / `Handle<T>`) and a cross-module /
 ///   unresolved type name (`Unknown`) are one pointer-width word.
 ///
@@ -116,7 +118,14 @@ fn abi_types(
                 vec![pointer]
             }
         }
-        Ty::Union(_) => vec![types::I64],
+        // A **mixed** (payload-carrying) union crosses by value as its
+        // tagged-record frame's word sequence (FC-b — the shared `RecordLayouts`
+        // row `data`-is-sugar makes a union frame a record); an **all-bare**
+        // union has no row and keeps its one P2.3 tag word.
+        Ty::Union(_) => super::value::abi_layout_of(ty, record_layouts).map_or_else(
+            || vec![types::I64],
+            |layout| super::value::repr_types(&ValueRepr::Record(Arc::clone(layout)), pointer),
+        ),
         _ => vec![pointer],
     }
 }
@@ -256,7 +265,7 @@ fn emit_user_fn_body(
         // sequence; every other value type is the one-word `ValueWord`.
         let mode = if matches!(uf.ret, Ty::Unit) {
             ReturnMode::UnitVoid
-        } else if super::value::record_layout_of(&uf.ret, uf.body.record_layouts()).is_some() {
+        } else if super::value::abi_layout_of(&uf.ret, uf.body.record_layouts()).is_some() {
             ReturnMode::ValueWords
         } else {
             ReturnMode::ValueWord
@@ -294,7 +303,7 @@ fn bind_params(
         let width = abi_types(ty, pointer, leafs, record_layouts).len();
         let words = &block_params[cursor..cursor + width];
         let local = LocalId(uf.param_base + u32::try_from(i).unwrap_or(u32::MAX));
-        if let Some(layout) = super::value::record_layout_of(ty, record_layouts) {
+        if let Some(layout) = super::value::abi_layout_of(ty, record_layouts) {
             let base = super::value::emit_frame_addr(fb, pointer, layout.size);
             for ((off, _ty), &value) in super::value::record_flat_words(layout, pointer)
                 .iter()
@@ -327,7 +336,7 @@ fn emit_call_arg(
     out: &mut Vec<Value>,
 ) -> Result<(), CodegenError> {
     if let Some(ty) = inputs.body.type_of(arg)
-        && let Some(layout) = super::value::record_layout_of(ty, inputs.body.record_layouts())
+        && let Some(layout) = super::value::abi_layout_of(ty, inputs.body.record_layouts())
     {
         let base = super::value::emit_scalar_value(fb, module, inputs, locals, arg)?;
         for (off, wty) in super::value::record_flat_words(layout, inputs.pointer) {
@@ -391,7 +400,7 @@ pub(super) fn emit_user_call_value(
         .body
         .type_of(call_id)
         .ok_or(CodegenError::Unsupported(inputs.body.expr(call_id).span))?;
-    let layout = super::value::record_layout_of(ty, inputs.body.record_layouts())
+    let layout = super::value::abi_layout_of(ty, inputs.body.record_layouts())
         .ok_or(CodegenError::Unsupported(inputs.body.expr(call_id).span))?;
     let base = super::value::emit_frame_addr(fb, inputs.pointer, layout.size);
     for ((off, _wty), &value) in super::value::record_flat_words(layout, inputs.pointer)

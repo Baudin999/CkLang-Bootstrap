@@ -206,9 +206,10 @@ pub(crate) enum ReturnMode {
     /// A value return (`-> Int` freestanding entry, a value-returning user
     /// fn): the tail is required and returns as the single result word.
     ValueWord,
-    /// A **record** value return (FC-a): the tail is a record value (a frame
-    /// base pointer); the wrapper loads its fully flattened word sequence off
-    /// the base and returns that list, the by-value crossing the caller repacks.
+    /// A **multi-word POD** value return (FC-a records, FC-b mixed unions): the
+    /// tail is a frame base pointer; the wrapper loads its fully flattened word
+    /// sequence off the base and returns that list, the by-value crossing the
+    /// caller repacks.
     ValueWords,
     /// A void return (an actor/test behavior fn, a `Unit` user fn): tail for
     /// effect, `return` with no values.
@@ -371,7 +372,7 @@ fn emit_return(
                 .body
                 .type_of(e)
                 .ok_or(CodegenError::Unsupported(span))?;
-            let layout = value::record_layout_of(ty, inputs.body.record_layouts())
+            let layout = value::abi_layout_of(ty, inputs.body.record_layouts())
                 .ok_or(CodegenError::Unsupported(span))?;
             let mut rets = Vec::new();
             for (off, wty) in value::record_flat_words(layout, inputs.pointer) {

@@ -75,15 +75,19 @@ pub(super) fn repr_types(repr: &ValueRepr, pointer: Type) -> Vec<Type> {
     }
 }
 
-/// The shared record value-type ABI layout of a type, or `None` for a
-/// non-record — a nominal whose `TypeId` has a [`RecordLayouts`] row (FC-a).
-/// Selection is by `TypeId`, never by name.
-pub(super) fn record_layout_of<'a>(
+/// The shared value-type ABI layout of a type, or `None`: the flattened word
+/// frame a POD crosses a `fn` boundary as — a record (FC-a) or a mixed-union
+/// tagged-record frame (FC-b; `data` is sugar, so a union frame is a record).
+/// A nominal reads its `TypeId`'s row (a record, or a narrowed single variant);
+/// a `Ty::Union` any member variant's — every variant of a mixed union shares
+/// one frame. Selection is by `TypeId`, never by name.
+pub(super) fn abi_layout_of<'a>(
     ty: &Ty,
-    record_layouts: &'a RecordLayouts,
+    layouts: &'a RecordLayouts,
 ) -> Option<&'a Arc<RecordLayout>> {
     match ty {
-        Ty::Nominal { id, args } if args.is_empty() => record_layouts.get(id),
+        Ty::Nominal { id, args } if args.is_empty() => layouts.get(id),
+        Ty::Union(members) => members.iter().find_map(|m| abi_layout_of(m, layouts)),
         _ => None,
     }
 }

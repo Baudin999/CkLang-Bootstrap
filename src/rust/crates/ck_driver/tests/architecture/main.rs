@@ -708,6 +708,57 @@ fn r5_abi_path_selects_on_shape_never_a_type_name() {
     );
 }
 
+/// The mixed-union **arena-copy** path FC-b deleted — banned from ever
+/// reappearing in any crate's `src/`. `lower_union_return` copied a returned
+/// union frame into the arena and returned its base pointer (the C-pointer
+/// antipattern the value-type ABI refutes); `copy_union_frame` / `copy_union_words`
+/// copied an argument frame; `union_width_of` fed them. FC-b crosses a mixed
+/// union BY VALUE at the codegen boundary — the record word-list law
+/// (`emit_call_arg` flatten / `bind_params` repack / `ReturnMode::ValueWords`) —
+/// so these helpers are gone for good, never re-homed. (This test file names
+/// them in the const above; R6 scans only `src/`, so its own text is exempt.)
+const R6_DELETED_UNION_COPY_SYMBOLS: &[&str] = &[
+    "lower_union_return",
+    "copy_union_frame",
+    "copy_union_words",
+    "union_width_of",
+];
+
+/// R6: the deleted union arena-copy path stays dead (FC-b). Scans every crate's
+/// `src/` for the banned symbol names; any reappearance — a re-declaration, a
+/// re-homed call — fails. Red-proof: reintroducing `fn copy_union_frame` (or a
+/// call to it) in a `src/` file makes this fail; removing it restores green.
+#[test]
+fn r6_deleted_union_arena_copy_path_stays_dead() {
+    let root = workspace_root();
+    let mut src_files = Vec::new();
+    for (crate_name, _) in EXPECTED_GRAPH {
+        collect_rs_files(
+            &root.join("crates").join(crate_name).join("src"),
+            &mut src_files,
+        );
+    }
+    let mut violations = Vec::new();
+    for path in &src_files {
+        let text =
+            fs::read_to_string(path).unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
+        for banned in R6_DELETED_UNION_COPY_SYMBOLS {
+            if text.contains(banned) {
+                let rel = path.strip_prefix(&root).unwrap_or(path);
+                violations.push(format!(
+                    "  - {}: banned union arena-copy symbol `{banned}`",
+                    rel.display()
+                ));
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "architectural-rule R6 violated (deleted union arena-copy path reappeared):\n{}",
+        violations.join("\n")
+    );
+}
+
 fn collect_crate_source_files(workspace_root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for (crate_name, _) in EXPECTED_GRAPH {

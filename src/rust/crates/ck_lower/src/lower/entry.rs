@@ -173,13 +173,11 @@ pub fn lower_body_full(
         hir::ExprKind::Block { stmts, tail } => cx.lower_scope_block(stmts, *tail, root_span)?,
         _ => Some(cx.lower_expr(root)?),
     };
-    // MA2a: a mixed-union RETURN crosses by copy into the ARENA (the callee's
-    // frame dies at return; the one-word pointer ABI is unchanged, the pointee
-    // arena-owned). FC-b deletes this; FC-a leaves it (records return by value).
-    let tail = match tail {
-        Some(v) => Some(cx.lower_union_return(root, v, root_span)?),
-        None => None,
-    };
+    // FC-b: a mixed-union RETURN crosses BY VALUE — the tail is the union
+    // value's one-word frame base, and the codegen ABI flattens the frame's
+    // words at the callee (`ReturnMode::ValueWords`) / repacks them into a fresh
+    // caller frame (`emit_user_call_value`), the same record word-list law. The
+    // pass's old arena-copy return path is gone (FC-b).
     let end = cx.current;
     cx.builder.terminate(end, Terminator::Return(tail));
     Ok(cx.builder.finish())

@@ -162,9 +162,9 @@ pub(crate) fn collect_user_fns<'src>(
         cx.resolved,
         cx.may_raise,
     );
-    // FC-a: the shared record ABI table every discovered callee lowers + emits under.
-    let record_layouts =
-        crate::compile::record_abi::build_record_layouts(interner, &cx.tables.field_types);
+    // The shared value-type ABI table (FC-a records + FC-b mixed-union frames)
+    // — the same builder `fn main` uses, so caller + callee agree on every frame.
+    let record_layouts = crate::compile::record_abi::build_abi_layouts(interner, cx.tables);
 
     let mut visited: HashSet<FnId> = HashSet::new();
     let mut worklist: Vec<Work> = pending.into_iter().map(Work::Stamp).collect();

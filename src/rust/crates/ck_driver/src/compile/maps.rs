@@ -13,11 +13,12 @@
 //! per-union tagged-record layouts from the interner + `PayloadTypeTable`).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use ck_codegen::{IntrinsicTargets, VariantTags};
-use ck_hir::{Interner, ItemRef, ModuleScope, TypeId};
+use ck_hir::{Interner, ItemRef, ModuleScope, Symbol, TypeId};
 use ck_load::LoadedProject;
-use ck_lower::layout::{ValueRepr, WORD_BYTES};
+use ck_lower::layout::{FieldSlot, RecordLayout, RecordLayouts, ValueRepr, WORD_BYTES};
 use ck_lower::{PayloadSlot, VariantFacts, VariantLayout};
 use ck_resolve::LinkedProject;
 use ck_syntax::{DeclHead, SyntaxNode, child_nodes};
@@ -219,6 +220,69 @@ fn plan_union_slots(
         per_variant.push((v.type_id, slots));
     }
     Some((per_variant, WORD_BYTES + max_payload))
+}
+
+/// Build the **mixed-union** half of the value-type ABI table (FC-b) — the
+/// companion to [`super::record_abi::build_record_layouts`], merged into the
+/// same [`RecordLayouts`] the driver threads to the pass + codegen. Every
+/// **mixed** (payload-carrying) union crosses a `fn` boundary by value as its
+/// tagged-record frame: a word-granular POD of `union_size / 8` words (the tag
+/// word, then payload words padded to the widest variant — `arenas.md`
+/// max-of-cases; `data` is sugar, so a union frame is itself a record). Each frame is
+/// keyed under the union PARENT and every VARIANT [`TypeId`] (a mixed-union
+/// value is typed either way), so a caller-side flatten and callee-side repack
+/// read one shared layout and agree by construction. An **all-bare** union (no
+/// payload) keeps its one P2.3 tag word — no row. A union whose frame is not
+/// expressible yet (generic parent, named payload, out-of-law payload) gets no
+/// row either; the pass already errors honestly on its use. By `TypeId`, never
+/// by name.
+pub(crate) fn build_union_layouts(
+    interner: &Interner,
+    payload_types: &PayloadTypeTable,
+) -> RecordLayouts {
+    let mut out = RecordLayouts::new();
+    let parents: BTreeSet<TypeId> = interner
+        .variant_tags()
+        .filter_map(|(vid, _)| interner.variant_parent(vid))
+        .collect();
+    for parent in parents {
+        let Some(info) = interner.data_info(parent) else {
+            continue;
+        };
+        if info.variants.iter().all(|v| v.payload_arity == 0)
+            || !interner.generic_params(parent).is_empty()
+        {
+            continue;
+        }
+        let Some((_, union_size)) = plan_union_slots(info, payload_types, interner) else {
+            continue;
+        };
+        let layout = Arc::new(union_frame(union_size));
+        out.insert(parent, Arc::clone(&layout));
+        for v in &info.variants {
+            out.insert(v.type_id, Arc::clone(&layout));
+        }
+    }
+    out
+}
+
+/// A mixed-union frame's crossing layout: `size / 8` word-granular `Int` slots
+/// at ascending word offsets. The frame is word-granular by construction
+/// ([`plan_union_slots`] admits only word-multiple payload reprs — `Int` 8,
+/// `String` 16, a bare variant 8 — so `size` is always a multiple of
+/// [`WORD_BYTES`]), so every crossing word is one plain `i64`: a `String`
+/// payload's `(ptr, len)` pair rides as two words, bit-identically. The slot
+/// names are never read — a union frame is matched, never projected by field
+/// name — so a placeholder [`Symbol`] suffices.
+fn union_frame(size: u32) -> RecordLayout {
+    let fields = (0..size / WORD_BYTES)
+        .map(|k| FieldSlot {
+            name: Symbol(0),
+            offset: k * WORD_BYTES,
+            repr: ValueRepr::Int,
+        })
+        .collect();
+    RecordLayout { fields, size }
 }
 
 /// The frame representation of one positional payload type — the LC5 slice of
