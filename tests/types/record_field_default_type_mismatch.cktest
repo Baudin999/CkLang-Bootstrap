@@ -5,7 +5,7 @@ mod RecordFieldDefaultMismatch
 record Q { id: Int, label: String = 0 }
 
 fn make() -> Q {
-  Q { id: 1, label: "x" }
+  Q { id: 1, label: "x"::<String> }
 }
 
 # trap
@@ -14,7 +14,7 @@ E0702: 3, 36
 
 # expected: diagnostics
 
-error[E0702]: argument has type `i64`, parameter declared with type `String`
+error[E0702]: argument has type `i64`, parameter declared with type `String<64>`
   note: parameter declared here
  --> /src/RecordFieldDefaultMismatch.ck:3:36
   |

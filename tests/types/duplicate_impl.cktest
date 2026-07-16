@@ -9,11 +9,11 @@ trait Show {
 record Cat { name: String }
 
 impl Show<Cat> {
-  fn show(c: Cat) -> String { "cat" }
+  fn show(c: Cat) -> String { "cat"::<String> }
 }
 
 impl Show<Cat> {
-  fn show(c: Cat) -> String { "feline" }
+  fn show(c: Cat) -> String { "feline"::<String> }
 }
 
 # expected: diagnostics
@@ -26,10 +26,10 @@ error[E0709]: `Show` is already implemented for `Cat`
  8 |
  9 | impl Show<Cat> {
    |      ^^^^ note
-10 |   fn show(c: Cat) -> String { "cat" }
+10 |   fn show(c: Cat) -> String { "cat"::<String> }
 11 | }
 12 |
 13 | impl Show<Cat> {
    |      ^^^^ E0709
-14 |   fn show(c: Cat) -> String { "feline" }
+14 |   fn show(c: Cat) -> String { "feline"::<String> }
 15 | }

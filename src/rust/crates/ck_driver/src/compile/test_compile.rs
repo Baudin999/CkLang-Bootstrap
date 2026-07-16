@@ -208,7 +208,8 @@ fn lower_one_test<'a>(
         scope,
         interner,
     );
-    let floor = lower_test_floor(&hir, &types, &f.src, seam)?;
+    let sids = (interner.string_id(), interner.empty_string_id());
+    let floor = lower_test_floor(&hir, &types, &f.src, seam, sids)?;
     let cx = DiscoveryCx {
         tree: &f.tree,
         src: &f.src,
@@ -245,6 +246,7 @@ fn lower_test_floor(
     types: &ck_types::TypeckResults,
     src: &str,
     seam: SeamFacts,
+    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
 ) -> Result<floor_ir::Body, CompileError> {
     ck_lower::lower_body_full(
         hir,
@@ -254,6 +256,8 @@ fn lower_test_floor(
         &[],
         &ck_lower::VariantFacts::default(),
         &ck_lower::layout::RecordLayouts::default(),
+        // Values V4: the test body may `String`-concat, so thread the ids.
+        string_ids,
         &ck_lower::GenericStamps::default(),
         &ck_lower::RaiseFacts::default(),
         seam.arena,

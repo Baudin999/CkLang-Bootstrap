@@ -35,11 +35,13 @@ impl Walker<'_> {
                 // surrounding trivia is gone (a quoted-whitespace value like
                 // `" "` keeps its inner space and stays `String`).
                 let text = self.src[span.start.to_usize()..span.end.to_usize()].trim();
-                if text == "\"\"" {
-                    Ty::EmptyString
-                } else {
-                    Ty::String
-                }
+                let is_empty = text == "\"\"";
+                // The measure is the UTF-8 byte length of the content between the
+                // quotes (`plan_values_02.md` §2). A `::<String<N>>` turbofish, if
+                // present, coerces the literal to the bounded target (fit-gated);
+                // otherwise `""` → `EmptyString`, `"hello"` → `String<bucket>`.
+                let content_bytes = text.len().saturating_sub(2) as u64;
+                self.synth_string_literal(content_bytes, is_empty, span)
             }
         }
     }
@@ -53,6 +55,24 @@ impl Walker<'_> {
     fn synth_numeric_literal(&mut self, lit: Lit, span: Span) -> Ty {
         crate::value_turbofish::synth_numeric_literal(
             lit,
+            span,
+            self.body_cst,
+            self.src,
+            self.scope,
+            self.caller_generics,
+            self.interner,
+            self.diagnostics,
+        )
+    }
+
+    /// Synthesize a string literal honoring any `::<String<N>>` coercion
+    /// turbofish (values V4). Delegates to
+    /// [`crate::value_turbofish::synth_string_literal`] — the reader lives there
+    /// beside the numeric-literal turbofish, one home for the machinery.
+    fn synth_string_literal(&mut self, content_bytes: u64, is_empty: bool, span: Span) -> Ty {
+        crate::value_turbofish::synth_string_literal(
+            content_bytes,
+            is_empty,
             span,
             self.body_cst,
             self.src,

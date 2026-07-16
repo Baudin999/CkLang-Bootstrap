@@ -39,7 +39,7 @@ note: parameter declared here
 4 |   s
 5 | }
 
-error[E0702]: argument has type `Actor<_>`, parameter declared with type `String`
+error[E0702]: argument has type `Actor<_>`, parameter declared with type `String<64>`
   note: parameter declared here
   --> /src/SenderReply.ck:18:11
    |

@@ -28,7 +28,7 @@ note: parameter declared here
 5 |
 6 |   test {}
 
-error[E0702]: argument has type `String`, parameter declared with type `i64`
+error[E0702]: argument has type `String<4>`, parameter declared with type `i64`
   note: parameter declared here
   --> /src/SpawnArgType.ck:10:17
    |

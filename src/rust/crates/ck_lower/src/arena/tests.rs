@@ -18,6 +18,10 @@ use crate::floor_ir::{
 // ---- fake type-layout (mirrors the ck_types arena_size test style) --------
 
 const LIST: u32 = 100;
+/// The well-known `String` / `EmptyString` ids the fake layout + body-builders
+/// recognize (values V4 — the two-word handle, keyed by id never by name).
+const STRING: u32 = 110;
+const EMPTY_STRING: u32 = 111;
 
 #[derive(Default)]
 struct FakeLayout {
@@ -65,6 +69,12 @@ impl TypeLayout for FakeLayout {
             .cloned()
             .unwrap_or_else(|| format!("T{}", id.0))
     }
+    fn is_string(&self, id: TypeId) -> bool {
+        id.0 == STRING
+    }
+    fn is_empty_string(&self, id: TypeId) -> bool {
+        id.0 == EMPTY_STRING
+    }
 }
 
 // ---- Ty / span helpers ----------------------------------------------------
@@ -83,6 +93,22 @@ fn nom(id: u32, args: Vec<Ty>) -> Ty {
         id: TypeId(id),
         args,
     }
+}
+/// The well-known `String<N>` / `EmptyString` nominals (values V4 — the id is
+/// what the layout + body recognize; the `size` arg is incidental to sizing).
+fn str_nom() -> Ty {
+    nom(STRING, vec![])
+}
+fn empty_nom() -> Ty {
+    nom(EMPTY_STRING, vec![])
+}
+/// A `BodyBuilder` with the well-known `String`/`EmptyString` ids set, so the
+/// concat-allocation analysis (which reads `body.string_ids()`) recognizes a
+/// `String`-typed `+`.
+fn str_builder() -> BodyBuilder {
+    let mut b = BodyBuilder::new(span());
+    b.set_string_ids((Some(TypeId(STRING)), Some(TypeId(EMPTY_STRING))));
+    b
 }
 fn list_ty(elem: Ty, n: u64) -> Ty {
     nom(
@@ -166,7 +192,7 @@ fn empty_record_alloc_is_zero() {
 
 #[test]
 fn record_alloc_with_string_field_is_bounded_part_plus_unbounded() {
-    let layout = FakeLayout::new().record(1, &[("id", int()), ("name", Ty::String)]);
+    let layout = FakeLayout::new().record(1, &[("id", int()), ("name", str_nom())]);
     let body = body_with(record_node(), Some(nom(1, vec![])));
     let f = frame_alloc_footprint(&body, &layout);
     assert_eq!(f.bounded_bytes, 24, "8 (Int) + 16 (String handle)");
@@ -211,11 +237,11 @@ fn list_alloc_of_int_n0_is_handle_only() {
 fn string_concat_reports_handle_and_unbounded_content() {
     // A fn with a `String` `+` → the 16-byte handle counted, content unbounded.
     let layout = FakeLayout::new();
-    let mut b = BodyBuilder::new(span());
+    let mut b = str_builder();
     let l = b.alloc(str_const(), span());
     let r = b.alloc(str_const(), span());
     let add = b.alloc(add_node(l, r), span());
-    b.record_type(add, Ty::String);
+    b.record_type(add, str_nom());
     let entry = b.entry();
     b.terminate(entry, Terminator::Return(Some(add)));
     let body = b.finish();
@@ -230,11 +256,11 @@ fn string_concat_reports_handle_and_unbounded_content() {
 fn empty_string_concat_is_fully_bounded() {
     // A `+` typed `EmptyString` (statically empty) allocates a fixed handle only.
     let layout = FakeLayout::new();
-    let mut b = BodyBuilder::new(span());
+    let mut b = str_builder();
     let l = b.alloc(str_const(), span());
     let r = b.alloc(str_const(), span());
     let add = b.alloc(add_node(l, r), span());
-    b.record_type(add, Ty::EmptyString);
+    b.record_type(add, empty_nom());
     let entry = b.entry();
     b.terminate(entry, Terminator::Return(Some(add)));
     let body = b.finish();
@@ -278,7 +304,7 @@ fn a_fn_allocating_nothing_is_zero() {
 fn string_literal_does_not_allocate() {
     // A bare `String` literal lives in .rodata, never the arena → 0 bytes.
     let layout = FakeLayout::new();
-    let body = body_with(str_const(), Some(Ty::String));
+    let body = body_with(str_const(), Some(str_nom()));
     assert_eq!(frame_alloc_footprint(&body, &layout).bounded_bytes, 0);
 }
 
@@ -359,7 +385,7 @@ fn string_typed_alloc_counts_like_the_concat_it_desugared_from() {
     // footprint is byte-identical to the pre-LC4 `BinaryOp` counting: the
     // 16-byte handle bounded, the content honestly unbounded.
     let layout = FakeLayout::new();
-    let f = frame_alloc_footprint(&alloc_body(Some(Ty::String)), &layout);
+    let f = frame_alloc_footprint(&alloc_body(Some(str_nom())), &layout);
     assert_eq!(f.bounded_bytes, 16, "the fresh (ptr, len) handle");
     assert_eq!(f.unbounded.len(), 1);
     assert_eq!(f.unbounded[0].reason, UnboundedReason::StringContent);

@@ -23,6 +23,6 @@ fn main() -> Unit {
   Mailbox::enqueue(mb, 1);
   Mailbox::enqueue(mb, 2);
   Mailbox::enqueue(mb, 3);
-  let out_len = Bytes::str_len("unreachable: the third enqueue must raise");
-  Floor::write_bytes(1::<i64>, Bytes::of_str("unreachable: the third enqueue must raise"), out_len::<i64>);
+  let out_len = Bytes::str_len("unreachable: the third enqueue must raise"::<String>);
+  Floor::write_bytes(1::<i64>, Bytes::of_str("unreachable: the third enqueue must raise"::<String>), out_len::<i64>);
 }

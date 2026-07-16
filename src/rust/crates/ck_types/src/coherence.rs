@@ -156,12 +156,15 @@ impl ProjectCoherenceTable {
             Ty::Nominal { id, .. } => {
                 if self.implements(trait_id, *id) {
                     Satisfies::Yes
-                } else if interner.is_leaf(*id) {
-                    // A scalar leaf without a user impl row: the language-
-                    // defined primitive rows (`Equals`/`Hash`) still hold; any
-                    // other trait is undecidable until the prelude's impls
-                    // land (a user `impl Trait for i8` now registers an
-                    // ordinary row and is caught by the arm above).
+                } else if interner.is_leaf(*id) || interner.is_string_or_empty(*id) {
+                    // A scalar leaf — OR `String`/`EmptyString`, whose `composes`
+                    // clauses are trimmed until the traits slice (owned debt #3,
+                    // recognized by the well-known id, never a name) — without a
+                    // user impl row: the language-defined primitive rows
+                    // (`Equals`/`Hash`) still hold; any other trait is
+                    // undecidable until the prelude's impls land (a user
+                    // `impl Trait for i8` now registers an ordinary row and is
+                    // caught by the arm above).
                     let name = interner.resolve(interner.trait_data(trait_id).name);
                     if PRIMITIVE_TRAITS.contains(&name) {
                         Satisfies::Yes
@@ -170,16 +173,6 @@ impl ProjectCoherenceTable {
                     }
                 } else {
                     Satisfies::No
-                }
-            }
-            // `String` / `EmptyString` keep the language-defined row until the
-            // values slice collapses them into declared nominals.
-            Ty::String | Ty::EmptyString => {
-                let name = interner.resolve(interner.trait_data(trait_id).name);
-                if PRIMITIVE_TRAITS.contains(&name) {
-                    Satisfies::Yes
-                } else {
-                    Satisfies::Unknown
                 }
             }
             _ => Satisfies::Unknown,
@@ -610,8 +603,17 @@ impl Add<i8, i8, i8> { }
         // is undecidable, not `No` (the prelude's impls have not landed).
         assert_eq!(table.decide(equals_id, &int, &interner), Satisfies::Yes);
         assert_eq!(table.decide(show_id, &int, &interner), Satisfies::Unknown);
+        // `String` (values V4 — an ordinary nominal, recognized by the
+        // well-known id) keeps the language-defined primitive-trait fallback
+        // until the traits slice lands its `composes` clauses (owned debt #3).
+        let string_name = interner.intern("String");
+        let string_id = interner.alloc_type(ck_hir::TypeData {
+            name: string_name,
+            span: ck_span::Span::new(ck_span::FileId(0), ck_span::BytePos(0), ck_span::BytePos(0)),
+        });
+        interner.register_string_id(string_id);
         assert_eq!(
-            table.decide(equals_id, &Ty::String, &interner),
+            table.decide(equals_id, &Ty::nominal(string_id, vec![]), &interner),
             Satisfies::Yes
         );
     }

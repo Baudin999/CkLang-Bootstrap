@@ -358,6 +358,7 @@ fn lower_mock_helper<'a>(
         list_methods,
         &local_names,
         &ck_lower::VariantFacts::default(),
+        (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
     )
     .map_err(|e| super::lowering_failed(&e))?;
@@ -483,7 +484,9 @@ fn scalar_kind(ty: &Ty, interner: &Interner) -> Option<ScalarKind> {
         return Some(ScalarKind::Int);
     }
     match ty {
-        Ty::String | Ty::EmptyString => Some(ScalarKind::Str),
+        // `String`/`EmptyString` by the well-known id (owned debt #3), never a
+        // name — before the bare-variant test (they are nominals now).
+        Ty::Nominal { id, .. } if interner.is_string_or_empty(*id) => Some(ScalarKind::Str),
         _ if is_bare_variant_type(ty, interner) => Some(ScalarKind::Variant),
         _ => None,
     }
@@ -631,6 +634,7 @@ fn lower_mock_op<'a>(
         list_methods,
         &local_names,
         &ck_lower::VariantFacts::default(),
+        (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
     )
     .map_err(|e| super::lowering_failed(&e))?;

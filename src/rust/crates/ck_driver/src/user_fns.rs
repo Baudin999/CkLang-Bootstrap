@@ -371,6 +371,7 @@ fn lower_callee_body(
         &[],
         &variant_facts,
         record_layouts,
+        (interner.string_id(), interner.empty_string_id()),
         &stamps,
         raise_facts,
         cx.seam.arena,

@@ -181,7 +181,13 @@ fn string_split_delta(
     let Some(local) = local else {
         return Vec::new();
     };
-    vec![(local, narrow_to(cx, local, Ty::EmptyString, negated))]
+    // The `EmptyString` nominal to narrow to — built from the well-known id
+    // (`plan_values_02.md` §5). No id in scope → no narrowing (fail-soft).
+    let Some(empty_id) = cx.interner.empty_string_id() else {
+        return Vec::new();
+    };
+    let empty = Ty::nominal(empty_id, Vec::new());
+    vec![(local, narrow_to(cx, local, empty, negated))]
 }
 
 /// Narrow `local` to `asserted` (positive) or to the residual of its current
@@ -205,8 +211,13 @@ fn narrow_to(cx: &Walker<'_>, local: LocalId, asserted: Ty, negated: bool) -> Ty
 /// The body walk types every operand before the block-level recognizer runs
 /// (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`), so the
 /// side-table entry is present; a missing entry (totality bug) reads as `false`.
+/// Recognized by the well-known `EmptyString` id (`plan_values_02.md` §5), never
+/// a name.
 fn synthed_empty_string(cx: &Walker<'_>, id: ExprId) -> bool {
-    matches!(cx.results.types.get(&id), Some(Ty::EmptyString))
+    cx.results
+        .types
+        .get(&id)
+        .is_some_and(|ty| crate::lift::is_empty_string_ty(ty, cx.interner))
 }
 
 /// Merge two recognized deltas under **conjunction** (`p and q`, or De Morgan's

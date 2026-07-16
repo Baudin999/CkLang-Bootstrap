@@ -19,17 +19,28 @@
 //! the stdlib pass interns effect-op types.
 //!
 //! The **hint** (the second positional argument in both overloads) must be a
-//! non-empty [`Ty::String`]: a literal `""` synthesizes [`Ty::EmptyString`],
-//! which is not assignable to `String`, so the empty-hint case falls out as the
-//! ordinary argument-mismatch [E0702](crate::diag::e0702) — the locked
-//! "hint must be non-empty" rule with no code of its own.
+//! non-empty `String<N>`: a literal `""` synthesizes the `EmptyString` nominal,
+//! which the hint check rejects (recognized by the well-known id, never a name),
+//! so the empty-hint case falls out as the ordinary argument-mismatch
+//! [E0702](crate::diag::e0702) — the locked "hint must be non-empty" rule with
+//! no code of its own.
 
 use ck_hir::{ExprId, ExprKind, Interner, OpId, Resolution, TypeId};
 
 use crate::check::Walker;
 use crate::check_util::ERROR_NAME;
 use crate::diag::e0702;
-use crate::{ExistentialKind, Ty, assignable};
+use crate::{ExistentialKind, Ty};
+
+/// The `String` target the hint diagnostic names (renders `String`). Built bare
+/// from the well-known id (no bound — it is a display-only target, never an
+/// assignability operand); `Ty::Unknown` when the roster is unloaded (fail-soft,
+/// paired with the `Unknown` guard at the call site so no spurious error fires).
+fn string_target(interner: &Interner) -> Ty {
+    interner
+        .string_id()
+        .map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
+}
 
 /// Whether `op` is the `Panic::raise` operation — recognized by its operation
 /// name (`raise`) and its enclosing effect's name (`Panic`).
@@ -81,12 +92,18 @@ pub(crate) fn synth_panic_raise(cx: &mut Walker<'_>, callee: ExprId, args: &[Exp
     // call that does not reach it (wrong arity) is left to a later op-signature
     // slice; here the hint check applies only when the slot is present.
     if let (Some(hint), Some(hint_ty)) = (args.get(1), arg_tys.get(1))
-        && !assignable(hint_ty, &Ty::String)
+        && !matches!(hint_ty, Ty::Unknown)
+        && !crate::lift::is_string_ty(hint_ty, cx.interner)
     {
+        // The hint must be a NON-EMPTY `String<N>`: an `EmptyString` (`""`) is
+        // rejected here — the "hint must be non-empty" rule (`docs/types.md`,
+        // the `String`/`EmptyString` split) — as is any non-string. `Unknown`
+        // stays fail-soft. Recognized by the well-known id, never by name.
+        let expected = string_target(cx.interner);
         let primary = cx.body.expr(*hint).span;
         let secondary = raise_op_span(cx, callee);
         cx.diagnostics
-            .push(e0702(hint_ty, &Ty::String, primary, secondary, cx.interner));
+            .push(e0702(hint_ty, &expected, primary, secondary, cx.interner));
     }
 
     // The cause — the third positional argument of the `raise<T, C>` overload —

@@ -2,7 +2,7 @@
 
 mod RecordFieldDefaultOmitted
 
-record Q { id: Int, label: String = "none" }
+record Q { id: Int, label: String = "none"::<String> }
 
 fn make() -> Q {
   Q { id: 1 }

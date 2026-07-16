@@ -104,18 +104,22 @@ fn field_repr(
     field_ty: &Ty,
     visiting: &mut HashSet<TypeId>,
 ) -> Option<ValueRepr> {
-    if let Ty::Nominal { id, args } = field_ty
-        && args.is_empty()
-    {
-        if let Some(leaf) = interner.leaf_repr(*id) {
-            return Some(scalar_repr(leaf));
+    if let Ty::Nominal { id, args } = field_ty {
+        // `String<N>`/`EmptyString` field → the `(position, len)` pair, by the
+        // well-known id (owned debt #3), never a name. Checked first: `String`
+        // is a generic nominal, so it would otherwise fall through the
+        // args-empty guard below.
+        if interner.is_string_or_empty(*id) {
+            return Some(ValueRepr::Str);
         }
-        if interner.is_record(*id) && interner.generic_params(*id).is_empty() {
-            return resolve_record(interner, field_types, *id, visiting).map(ValueRepr::Record);
+        if args.is_empty() {
+            if let Some(leaf) = interner.leaf_repr(*id) {
+                return Some(scalar_repr(leaf));
+            }
+            if interner.is_record(*id) && interner.generic_params(*id).is_empty() {
+                return resolve_record(interner, field_types, *id, visiting).map(ValueRepr::Record);
+            }
         }
     }
-    match field_ty {
-        Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
-        _ => None,
-    }
+    None
 }

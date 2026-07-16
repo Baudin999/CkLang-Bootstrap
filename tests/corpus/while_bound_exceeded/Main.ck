@@ -20,6 +20,6 @@ fn main() -> Unit {
   while<4> Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>)) < 100 {
     Floor::store::<Int>(Floor::handle_at(cell, 0::<u64>), 1);
   }
-  let out_len = Bytes::str_len("the bound was not enforced");
-  Floor::write_bytes(1::<i64>, Bytes::of_str("the bound was not enforced"), out_len::<i64>);
+  let out_len = Bytes::str_len("the bound was not enforced"::<String>);
+  Floor::write_bytes(1::<i64>, Bytes::of_str("the bound was not enforced"::<String>), out_len::<i64>);
 }

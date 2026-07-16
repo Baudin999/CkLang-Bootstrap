@@ -25,14 +25,14 @@ pub enum Ty {
     // interner's leaf registry (`ck_hir::LeafRepr`), read by shape, never by
     // name (`slice_primitives.md` Step 4 — the collapse is load-bearing; do
     // not reintroduce a scalar variant).
-    /// A non-empty string. Structurally guaranteed to hold at least one
-    /// character (`docs/types.md` — the `String` / `EmptyString` split).
-    /// Owning slice: values — the `String<size>` declaration collapses these
-    /// into [`Nominal`](Ty::Nominal) (`values_02` §5).
-    String,
-    /// The empty string — a type with the single inhabitant `""`.
-    /// Owning slice: values — collapses with [`String`](Ty::String).
-    EmptyString,
+    //
+    // There is likewise NO `String` / `EmptyString` variant: `String` is the
+    // ordinary `newtype String<size: Size> = (| position, len |)` declared in
+    // `Types.ck`, typing as `Nominal { String, [Value size] }`; the empty
+    // string is the `record EmptyString {}`, typing as `Nominal { EmptyString,
+    // [] }`. A `String` / `EmptyString` value is recognized downstream by its
+    // well-known [`TypeId`] (`Interner::is_string_or_empty`), by shape never by
+    // name (`values_02` §4a/§5 — the KILL of debt #3).
     /// A nominal record, a lowered `data` variant, or a **scalar leaf**: a
     /// [`TypeId`] plus its type arguments. Type arguments are **invariant**:
     /// `List<Cat>` and `List<Animal>` are unrelated types.

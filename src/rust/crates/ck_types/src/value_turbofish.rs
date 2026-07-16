@@ -27,9 +27,11 @@ use ck_hir::{Interner, ModuleScope, TypeId};
 use ck_span::Span;
 use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
+use crate::ConstValue;
 use crate::diag::{e0708, e0713, e0714, e0715, e0739};
 use crate::lift::{
-    GenericParam, expand_data_type, lift_required_type_ref, list_literal_nominal, parse_int_literal,
+    GenericParam, bucket, empty_string_nominal, expand_data_type, lift_required_type_ref,
+    list_literal_nominal, parse_int_literal, single_type_head_name, string_literal_nominal,
 };
 use crate::turbofish::turbofish_type_refs;
 use crate::{Ty, scalar};
@@ -104,21 +106,10 @@ pub(crate) fn synth_list_literal(
             }
             bound
         }
-        None => bucket(elem_tys.len() as u64),
+        None => crate::lift::bucket(elem_tys.len() as u64),
     };
 
     list_literal_nominal(elem_ty, bound, scope, interner)
-}
-
-/// The unannotated collection bound — the smallest power of two `≥ measure`,
-/// with a floor of `2` (`bucket(0..=2) = 2`, never the degenerate `List<_, 1>`).
-/// A power-of-two size is the natural layout/alignment target and caps wasted
-/// capacity under 2× (`plan_values_02.md` §2). An **annotated** bound is taken
-/// verbatim and gated by the exact measure (the `Some(bound)` arm above), so the
-/// bucket applies only to the unannotated default. One generic function of the
-/// measure — no type-name/surface branch.
-fn bucket(measure: u64) -> u64 {
-    measure.next_power_of_two().max(2)
 }
 
 /// The size bound pinned by a list-literal turbofish's value argument — the
@@ -309,6 +300,104 @@ pub(crate) fn synth_numeric_literal(
         pinned
     } else {
         Ty::Unknown
+    }
+}
+
+/// Synthesize a string literal honoring any coercion turbofish (values V4).
+///
+/// With no turbofish the literal self-types (`plan_values_02.md` §1.1/§2): `""`
+/// → `EmptyString`, `"hello"` → `String<bucket(byte_len)>`. With a
+/// `::<String<N>>` turbofish it is the **coercion surface** `e::<T>` (§1b/§1.4):
+/// the string coerces into the bounded target when its byte measure **fits**
+/// (`content_bytes ≤ N`, the exact-measure gate — the same §1.4 law the list
+/// literal's `E0715` enforces), so a literal crosses a strict `fn` boundary
+/// declaring `String<N>` by identity. Over-measure is `E0715` (absence of a
+/// total operation, not a range check); a non-`String` target is `E0739`. The
+/// empty former coerces too (`""::<String<N>>`, §2a — `0 ≤ N`).
+///
+/// OWNED DEBT (values V4): the surface spelled here is the `::<T>` turbofish
+/// (the form numerics use, `8::<i32>`), NOT the letter-led `x::Name<…>` of
+/// `plan_values_02.md` §1b. The §1b letter-form coercion surface is unimplemented
+/// language-wide (it parses for no type — `[]::List<Int,4>` fails too); the corpus
+/// is spelled `::<T>` meanwhile. Owner: §1b-surface reconciliation (escalated
+/// 2026-07-16; likely entangled with the `x::Name` vs `Mod::f` path ambiguity).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn synth_string_literal(
+    content_bytes: u64,
+    is_empty: bool,
+    lit_span: Span,
+    body_cst: Option<&SyntaxNode>,
+    src: &str,
+    scope: &ModuleScope,
+    caller_generics: &[GenericParam],
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Ty {
+    let turbofish = body_cst
+        .and_then(|b| find_node_with_span(b, lit_span, SyntaxKind::Literal))
+        .and_then(|lit| last_child_node_of_kind(lit, SyntaxKind::Turbofish));
+    let Some(turbofish_cst) = turbofish else {
+        return string_default(content_bytes, is_empty, scope, interner);
+    };
+    let arg_refs: Vec<TypeRef<'_>> = turbofish_type_refs(turbofish_cst).collect();
+    if arg_refs.len() != 1 {
+        diagnostics.push(e0708(
+            "<string literal>",
+            1,
+            arg_refs.len(),
+            turbofish_cst.span,
+            lit_span,
+        ));
+        return string_default(content_bytes, is_empty, scope, interner);
+    }
+    let target = lift_required_type_ref(arg_refs[0], src, scope, interner, caller_generics);
+    // A `String<N>` target (by the well-known id): coerce when the measure fits.
+    if let Ty::Nominal { id, args } = &target
+        && interner.string_id() == Some(*id)
+        && let Some(bound) = string_bound(args)
+    {
+        return if content_bytes <= bound {
+            target
+        } else {
+            diagnostics.push(e0715(
+                usize::try_from(content_bytes).unwrap_or(usize::MAX),
+                bound,
+                lit_span,
+            ));
+            Ty::Unknown
+        };
+    }
+    // Not a `String<N>` target — a stale / wrong-class coercion (`Unknown`
+    // absorbs the cascade, exactly as the numeric pin does).
+    let name = single_type_head_name(arg_refs[0], src).unwrap_or("<type>");
+    diagnostics.push(e0739(name, turbofish_cst.span));
+    Ty::Unknown
+}
+
+/// The bare `String` bound `N` from a `String<N>` nominal's args (its sole
+/// `Ty::Value` slot), if present.
+fn string_bound(args: &[Ty]) -> Option<u64> {
+    args.iter().find_map(|a| match a {
+        Ty::Value {
+            value: ConstValue::Int(n),
+            ..
+        } => Some(*n),
+        _ => None,
+    })
+}
+
+/// The self-type of a bare (turbofish-free) string literal: `EmptyString` for
+/// `""`, else `String<bucket(byte_len)>` (`plan_values_02.md` §2).
+fn string_default(
+    content_bytes: u64,
+    is_empty: bool,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Ty {
+    if is_empty {
+        empty_string_nominal(scope, interner)
+    } else {
+        string_literal_nominal(bucket(content_bytes), scope, interner)
     }
 }
 

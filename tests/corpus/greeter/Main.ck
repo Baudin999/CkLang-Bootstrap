@@ -61,7 +61,7 @@ fn greet(name: String) -> Unit effect Log {
 // implicitly (below), and the mock ignores `LOG_LEVEL`.
 actor Main {
   spawn() -> Unit effect Log {
-    greet("world")
+    greet("world"::<String>)
   }
 
   // Every actor carries a `test {}` block — no exceptions, leaf entry actor or
@@ -91,7 +91,7 @@ actor Main {
 // members, keep the rest. (`ExtraTestLog` is a new, unique effect name, so it
 // does not collide with `Log` the way a second `effect Log` would.)
 test fn greet_uses_the_name(l: Log) {
-  greet("Vincent");
+  greet("Vincent"::<String>);
   Assert::equal(l.entries[0].message, "Hi, Vincent", "greets the given name");
   Assert::equal(l.entries[0].level, Log::LogLevel::Info, "greeting is logged at Info level");
 }

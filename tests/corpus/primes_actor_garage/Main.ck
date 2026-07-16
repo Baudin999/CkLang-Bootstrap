@@ -287,16 +287,16 @@ actor Main {
     let passes = Floor::load::<Int>(Floor::handle_at(ctl, 0::<u64>));
     // Emit the drag-race line: literals via Floor::write_bytes over the
     // String ABI words, the two rendered numbers via the digit Region.
-    let out_len = Bytes::str_len("cklang;");
-    Floor::write_bytes(1::<i64>, Bytes::of_str("cklang;"), out_len::<i64>);
+    let out_len = Bytes::str_len("cklang;"::<String>);
+    Floor::write_bytes(1::<i64>, Bytes::of_str("cklang;"::<String>), out_len::<i64>);
     let n1 = emit_int(out, pw, gl, work, passes);
     Floor::write_bytes(1::<i64>, out, n1::<i64>);
-    let out_len1 = Bytes::str_len(";");
-    Floor::write_bytes(1::<i64>, Bytes::of_str(";"), out_len1::<i64>);
+    let out_len1 = Bytes::str_len(";"::<String>);
+    Floor::write_bytes(1::<i64>, Bytes::of_str(";"::<String>), out_len1::<i64>);
     let n2 = emit_seconds(out, pw, gl, work, elapsed);
     Floor::write_bytes(1::<i64>, out, n2::<i64>);
-    let out_len2 = Bytes::str_len(";1;algorithm=base,faithful=yes,bits=8\n");
-    Floor::write_bytes(1::<i64>, Bytes::of_str(";1;algorithm=base,faithful=yes,bits=8\n"), out_len2::<i64>);
+    let out_len2 = Bytes::str_len(";1;algorithm=base,faithful=yes,bits=8\n"::<String>);
+    Floor::write_bytes(1::<i64>, Bytes::of_str(";1;algorithm=base,faithful=yes,bits=8\n"::<String>), out_len2::<i64>);
     Memory::os_release(ctl, 64);
     Memory::os_release(out, 64);
     Memory::os_release(work, 128);

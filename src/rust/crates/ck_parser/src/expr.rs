@@ -236,18 +236,17 @@ impl Parser {
                 let tok_kind = self.current();
                 self.builder.start_node(SyntaxKind::Literal);
                 self.bump();
-                // **Numeric-literal turbofish** (TY3) — `8::<i32>`, `3.14::<f64>`.
-                // The universal explicit-pin syntax from
-                // [inference.md · turbofish](../../../../docs/impl/type-system/inference.md#turbofish-the-universal-explicit-pin)
-                // attaches at the five sites: generic call, variant
-                // reference, empty list / map, **numeric literal**. Only
-                // numeric literal kinds accept it — `true::<i32>` or
-                // `"x"::<i32>` would be a typing nonsense, and rejecting
-                // them at the parser keeps later stages from re-checking
-                // the same rule. A stray `::<` after a non-numeric literal
-                // falls through to the outer postfix / path-loop recovery.
-                if matches!(tok_kind, SyntaxKind::IntLit | SyntaxKind::FloatLit)
-                    && self.at_turbofish_start()
+                // **Literal turbofish** (TY3) — the coercion surface `e::<T>`
+                // (universal explicit-pin, inference.md): a **numeric** literal
+                // (`8::<i32>`) coerces to a scalar target, and a **string**
+                // literal (`"hi"::<String<64>>` / `"hi"::<String>`) to a bounded
+                // `String<N>` (values V4 — the §1.4 fit-coercion crossing a
+                // strict `fn` boundary). `true::<…>` / `'c'::<…>` stay nonsense,
+                // rejected here; a stray `::<` falls through to postfix recovery.
+                if matches!(
+                    tok_kind,
+                    SyntaxKind::IntLit | SyntaxKind::FloatLit | SyntaxKind::StringLit
+                ) && self.at_turbofish_start()
                 {
                     self.parse_turbofish();
                 }

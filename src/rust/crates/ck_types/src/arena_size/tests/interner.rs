@@ -33,6 +33,16 @@ fn int_in(interner: &mut Interner) -> Ty {
     Ty::nominal(id, vec![])
 }
 
+/// Register a `String` type in the interner (binding `string_id`) and return
+/// its nominal — the interner twin of the parent module's `string_ty()`
+/// fixture (values V4: `String` sizes as the two-word handle + unbounded
+/// content, recognized by `string_id`, never by name).
+fn string_in(interner: &mut Interner) -> Ty {
+    let id = alloc_type(interner, "String");
+    interner.register_string_id(id);
+    Ty::nominal(id, vec![size_arg(8)])
+}
+
 fn alloc_type(interner: &mut Interner, name: &str) -> TypeId {
     let sym = interner.intern(name);
     interner.alloc_type(TypeData {
@@ -79,7 +89,8 @@ fn interner_layout_string_field_is_unbounded() {
     let rid = alloc_type(&mut interner, "User");
     let int = int_in(&mut interner);
     let f1 = add_field(&mut interner, &mut fields, "id", int);
-    let f2 = add_field(&mut interner, &mut fields, "name", Ty::String);
+    let string = string_in(&mut interner);
+    let f2 = add_field(&mut interner, &mut fields, "name", string);
     interner.register_record_fields(rid, vec![f1, f2]);
 
     let layout = InternerLayout::new(&interner, &fields, &payloads, None);

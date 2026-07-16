@@ -38,10 +38,9 @@ impl fmt::Display for TyDisplay<'_> {
 
 fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match ty {
-        // A scalar leaf is an ordinary nominal — it renders by its declared
-        // name (`i64`, `Bool`), the `Nominal` arm below.
-        Ty::String => f.write_str("String"),
-        Ty::EmptyString => f.write_str("EmptyString"),
+        // A scalar leaf, `String<N>`, `EmptyString`, and every user nominal all
+        // render by their declared name (`i64`, `Bool`, `String<8>`) — the one
+        // `Nominal` arm below; there is no per-type render carve-out.
         Ty::Nominal { id, args } => {
             f.write_str(interner.resolve(interner.type_data(*id).name))?;
             if !args.is_empty() {

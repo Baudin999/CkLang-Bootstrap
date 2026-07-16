@@ -197,8 +197,14 @@ fn typed_alloc(body: &Body, id: ExprId, layout: &impl TypeLayout, kind: &str) ->
 /// with no usable type — no entry, or a recorded fail-soft [`Ty::Unknown`] — is
 /// a candidate allocation reported unbounded (honest — see module docs).
 fn concat_alloc(body: &Body, id: ExprId, layout: &impl TypeLayout) -> Option<TypeSize> {
+    let (string_id, empty_id) = body.string_ids();
     match body.type_of(id) {
-        Some(ty @ (Ty::String | Ty::EmptyString)) => Some(type_size(ty, layout)),
+        // A `String`/`EmptyString`-typed `+`, recognized by the well-known id
+        // (values V4, owned debt #3), never by name — its `type_size` is the
+        // 16-byte handle + (for a non-empty `String`) unbounded content.
+        Some(ty @ Ty::Nominal { id, .. }) if Some(*id) == string_id || Some(*id) == empty_id => {
+            Some(type_size(ty, layout))
+        }
         Some(Ty::Unknown) | None => Some(TypeSize::unbounded_component(
             "concat",
             "String",

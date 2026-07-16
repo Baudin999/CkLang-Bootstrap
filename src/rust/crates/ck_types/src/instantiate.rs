@@ -197,9 +197,9 @@ where
         // type is a concrete scalar (no `Var` to substitute), and its literal
         // value never participates in type-variable instantiation. An actor
         // reference is a leaf as well: actors take no type arguments (MA2c).
-        Ty::String
-        | Ty::EmptyString
-        | Ty::Nothing
+        // (`String<N>` / `EmptyString` are now `Ty::Nominal` — the arm above
+        // rewrites their args, a no-op over the `Value` bound.)
+        Ty::Nothing
         | Ty::Unit
         | Ty::Existential(_)
         | Ty::Actor(_)

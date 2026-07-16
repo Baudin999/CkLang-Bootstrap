@@ -30,6 +30,10 @@ pub struct BodyBuilder {
     /// [`BodyBuilder::set_record_layouts`]). Empty until set — an empty table
     /// resolves no record layout, the honest degradation of an unsettled build.
     record_layouts: RecordLayouts,
+    /// The well-known `String` / `EmptyString` ids (values V4,
+    /// [`BodyBuilder::set_string_ids`]). `(None, None)` until set — no id then
+    /// matches, the honest degradation of an unsettled build.
+    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
 }
 
 /// A block under construction: its terminator is absent until
@@ -54,6 +58,7 @@ impl BodyBuilder {
             alloc_factors: HashMap::new(),
             leafs: LeafReprs::default(),
             record_layouts: RecordLayouts::default(),
+            string_ids: (None, None),
         };
         let _ = b.create_block(entry_span);
         b
@@ -130,6 +135,41 @@ impl BodyBuilder {
     #[must_use]
     pub const fn record_layouts(&self) -> &RecordLayouts {
         &self.record_layouts
+    }
+
+    /// Install the well-known `String` / `EmptyString` ids (values V4 — the
+    /// driver reads them off the interner). The finished [`Body`] carries them,
+    /// so `ck_lower`/codegen recognize the two-word handle by id, never by name.
+    pub fn set_string_ids(&mut self, ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>)) {
+        self.string_ids = ids;
+    }
+
+    /// The well-known `String` / `EmptyString` ids (`(None, None)` until
+    /// [`Self::set_string_ids`]).
+    #[must_use]
+    pub const fn string_ids(&self) -> (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>) {
+        self.string_ids
+    }
+
+    /// Whether `ty` is a `String<N>` or `EmptyString` value — the id-keyed
+    /// recognition (values V4) the pass uses in place of the deleted
+    /// `Ty::String` / `Ty::EmptyString` variants. Shape by id, never by name.
+    #[must_use]
+    pub fn is_string_ty(&self, ty: &Ty) -> bool {
+        matches!(ty, Ty::Nominal { id, .. }
+            if Some(*id) == self.string_ids.0 || Some(*id) == self.string_ids.1)
+    }
+
+    /// The default `String<64>`-shaped nominal to record on a synthesized
+    /// two-word value (the raise error-name / string dummy return). Built bare
+    /// from the well-known id — a value-side marker whose repr is node-decided
+    /// (a `StrValue` / `Const(Str)` classifies as `Str` by shape); `Ty::Unknown`
+    /// when the roster is unloaded (fail-soft).
+    #[must_use]
+    pub fn string_ty(&self) -> Ty {
+        self.string_ids
+            .0
+            .map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
     }
 
     /// The declared `Bool` leaf as a [`Ty`] — what the pass records on a
@@ -244,6 +284,7 @@ impl BodyBuilder {
             alloc_factors: self.alloc_factors,
             leafs: self.leafs,
             record_layouts: self.record_layouts,
+            string_ids: self.string_ids,
         }
     }
 
@@ -275,6 +316,14 @@ impl super::Body {
     #[must_use]
     pub const fn record_layouts(&self) -> &crate::layout::RecordLayouts {
         &self.record_layouts
+    }
+
+    /// The well-known `String` / `EmptyString` ids the body was lowered under
+    /// (values V4) — codegen recognizes the two-word handle by id, never by
+    /// name.
+    #[must_use]
+    pub const fn string_ids(&self) -> (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>) {
+        self.string_ids
     }
 
     /// The loop **allocation factor** recorded for `id` — how many times the

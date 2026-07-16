@@ -26,7 +26,7 @@ fn main() -> Int {
   Floor::store::<u8>(Floor::handle_at(src, 1::<u64>), 2::<u8>);
   Floor::store::<u8>(Floor::handle_at(src, 2::<u64>), 9::<u8>);
   Bytes::copy(src, dst, 3, 2);
-  let s = "ck";
+  let s: String = "ck";
   Bytes::copy(Bytes::of_str(s), dst, 6, Bytes::str_len(s));
   let a = Floor::load::<u8>(Floor::handle_at(dst, 3::<u64>));
   let b = Floor::load::<u8>(Floor::handle_at(dst, 4::<u64>));

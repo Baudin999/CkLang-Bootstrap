@@ -178,7 +178,9 @@ fn declared_type_wins_over_builtin_fallback() {
     let eight = lift_return_type("mod M\nfn f() -> String<8> { x }\n", &scope, &mut interner);
     assert_ne!(five, eight, "String<5> and String<8> are distinct types");
     assert!(!crate::assignable(&five, &eight));
-    // A module that does NOT declare `String` keeps the built-in fallback.
+    // A module that does NOT declare `String` no longer has a `Ty`-level
+    // fallback (values V4 deleted the `builtin_ty` `String` row): an undeclared
+    // `String` lifts to `Ty::Unknown`, exactly like any other undeclared name.
     let mut fresh = Interner::new();
     let fallback_scope = list_scope(&mut fresh);
     let plain = lift_return_type(
@@ -186,7 +188,7 @@ fn declared_type_wins_over_builtin_fallback() {
         &fallback_scope,
         &mut fresh,
     );
-    assert_eq!(plain, Ty::String);
+    assert_eq!(plain, Ty::Unknown);
 }
 
 #[test]

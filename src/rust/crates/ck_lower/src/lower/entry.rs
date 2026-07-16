@@ -45,6 +45,7 @@ pub fn lower_body(
         ListMethods::default(),
         &[],
         &VariantFacts::default(),
+        (None, None),
         &GenericStamps::default(),
     )
 }
@@ -60,6 +61,10 @@ pub fn lower_body(
 ///
 /// # Errors
 /// A [`LowerError`] for a construct the pass cannot desugar (see the enum).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the driver-settled inputs are each positional (methods + binder names + variant facts + the values-V4 String/EmptyString ids + generic stamps); bundling them would only hide the one-fact-per-input convention `lower_body_full` already follows"
+)]
 pub fn lower_body_with(
     hir: &hir::Body,
     types: &TypeckResults,
@@ -67,6 +72,7 @@ pub fn lower_body_with(
     methods: ListMethods,
     local_names: &[Symbol],
     variant_facts: &VariantFacts,
+    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
     generic_stamps: &GenericStamps,
 ) -> Result<floor_ir::Body, LowerError> {
     lower_body_full(
@@ -77,6 +83,7 @@ pub fn lower_body_with(
         local_names,
         variant_facts,
         &crate::layout::RecordLayouts::default(),
+        string_ids,
         generic_stamps,
         &RaiseFacts::default(),
         ArenaFacts::default(),
@@ -121,6 +128,7 @@ pub fn lower_body_full(
     local_names: &[Symbol],
     variant_facts: &VariantFacts,
     record_layouts: &crate::layout::RecordLayouts,
+    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
     generic_stamps: &GenericStamps,
     raise_facts: &RaiseFacts,
     arena_facts: ArenaFacts,
@@ -163,6 +171,7 @@ pub fn lower_body_full(
         checked_call_ok: None,
         body_ty: types.types.get(&root).cloned(),
     };
+    cx.builder.set_string_ids(string_ids); // values V4: the two-word handle by id
     // FC-a: carry the record ABI snapshot for codegen + pre-seed record locals.
     cx.seed_records();
     // The resolver's invariant makes a fn body's root a `Block`; a mock

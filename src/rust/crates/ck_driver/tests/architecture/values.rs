@@ -122,3 +122,50 @@ fn v2_no_pin_channel() {
         violations.join("\n  - ")
     );
 }
+
+/// V3 (`plan_parameters.md` §8.6) — the value-type ABI/lowering **decision
+/// path**: the files where a value's machine crossing (its `ValueRepr`, its
+/// word list, its two-word `String` handle) is chosen. A parameterized value
+/// type (`String<N>`, `List<T, N>`, …) reaches machine code by the well-known
+/// `TypeId` / shape, NEVER a `match type_name` / `== "String"` — the parameter
+/// is data in the declaration, never compiler-known-by-name (values V4:
+/// `String` is `Interner::string_id()`, threaded like `RecordLayouts`). The
+/// sanctioned name→id binding lives ONE tier up, in the checker/resolver
+/// (`check_lit`, `lift`, `ck_resolve`) — deliberately outside this set. This is
+/// the parameterized-type companion to R5 (which scans the FC-a record ABI
+/// path); it extends the guard to the `String`/collection recognition sites.
+const V3_PARAM_ABI_PATH: &[&str] = &[
+    "ck_lower/src/layout.rs",
+    "ck_lower/src/lower/binop_lower.rs",
+    "ck_lower/src/lower/raise_prop.rs",
+    "ck_codegen/src/user_fn.rs",
+    "ck_codegen/src/value.rs",
+];
+
+/// The parameterized stdlib value-type names a name-keyed arm would branch on
+/// (plus the `EmptyString` empty former). A code string literal spelling any of
+/// these in the ABI decision path is the tell of a `== "String"` selection.
+const V3_PARAM_TYPE_NAMES: &[&str] = &["String", "EmptyString", "List", "Map", "Set"];
+
+#[test]
+fn v3_parameterized_type_reaches_machine_by_id_never_a_type_name() {
+    let root = workspace_root();
+    let mut violations = Vec::new();
+    for rel in V3_PARAM_ABI_PATH {
+        let path = root.join("crates").join(rel);
+        let src = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        for lit in super::scan::code_string_literals(&src) {
+            if V3_PARAM_TYPE_NAMES.contains(&lit.as_str()) {
+                violations.push(format!("  - {rel}: type-name string literal {lit:?}"));
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "architectural-rule V3 violated (a parameterized value type reaches \
+         machine code through a name-keyed arm — plan_parameters.md §8.6; the \
+         crossing must select on the well-known `TypeId`/shape, never a type \
+         name):\n{}",
+        violations.join("\n")
+    );
+}

@@ -24,7 +24,7 @@ E0722: 15, 46
 
 # expected: diagnostics
 
-error[E0722]: returning `Fahrenheit` is outside the declared surface `String`
+error[E0722]: returning `Fahrenheit` is outside the declared surface `String<64>`
   note: declared return here
   --> /src/SecondParam.ck:15:46
    |

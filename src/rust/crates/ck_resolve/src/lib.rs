@@ -257,6 +257,11 @@ fn alloc_item(
         // stage; N1 records only names + source links (single-pass-safe).
         DeclHead::Record(d) => {
             let id = interner.alloc_type(TypeData { name, span });
+            // Bind the well-known `EmptyString` id from its declared name (the
+            // sanctioned name→id binding; `plan_values_02.md` §2a/§5).
+            if interner.resolve(name) == "EmptyString" {
+                interner.register_empty_string_id(id);
+            }
             register_generic_params(id, d.generic_params(), src, interner);
             let fields = collect_fields(d.fields(), src, interner);
             interner.register_record_fields(id, fields);
@@ -393,6 +398,13 @@ fn alloc_newtype(
     interner: &mut Interner,
 ) -> ck_hir::TypeId {
     let id = interner.alloc_type(TypeData { name, span });
+    // Bind the well-known `String` id from its declared name — the one
+    // sanctioned name→id binding (`plan_values_02.md` §5; owned debt #3). The
+    // parameterized `newtype String<size>` owns the id; the same-name
+    // `type String = String<64>` alias resolves through it.
+    if interner.resolve(name) == "String" {
+        interner.register_string_id(id);
+    }
     register_generic_params(id, decl.generic_params(), src, interner);
     let composed: Vec<Symbol> = decl
         .composed_traits()

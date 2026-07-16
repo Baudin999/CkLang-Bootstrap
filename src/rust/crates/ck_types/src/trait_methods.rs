@@ -375,7 +375,7 @@ mod tests {
                 name: show_method,
                 name_span: span(),
                 params: vec![Ty::Unknown],
-                ret: Ty::String,
+                ret: Ty::nominal(ck_hir::TypeId(90), vec![]),
                 primary_var: None,
                 type_param_vars: vec![],
                 recv_param_span: span(),
@@ -384,7 +384,7 @@ mod tests {
 
         // Right name, right arity → found, with the recorded return type.
         let hit = table.lookup(show, show_method, 1).expect("method present");
-        assert_eq!(hit.ret, Ty::String);
+        assert_eq!(hit.ret, Ty::nominal(ck_hir::TypeId(90), vec![]));
         // Right name, wrong arity (the receiver-only `show` takes 1 parameter,
         // so a call with one explicit arg would need arity 2) → no match.
         assert!(table.lookup(show, show_method, 2).is_none());
@@ -476,7 +476,7 @@ mod tests {
             vec![TraitMethodSig {
                 name: count,
                 name_span: span(),
-                params: vec![Ty::String, int_ty.clone()],
+                params: vec![Ty::nominal(ck_hir::TypeId(90), vec![]), int_ty.clone()],
                 ret: int_ty.clone(),
                 primary_var: Some(primary),
                 type_param_vars: vec![primary],
@@ -534,7 +534,7 @@ mod tests {
             vec![TraitMethodSig {
                 name: join,
                 name_span: span(),
-                params: vec![Ty::String, Ty::Var(primary)],
+                params: vec![Ty::nominal(ck_hir::TypeId(90), vec![]), Ty::Var(primary)],
                 ret: Ty::Var(primary),
                 primary_var: Some(primary),
                 type_param_vars: vec![primary],
@@ -565,7 +565,10 @@ mod tests {
         let MethodResolution::Resolved { params, ret, .. } = resolution else {
             panic!("expected a resolved method");
         };
-        assert_eq!(params, vec![Ty::String, Ty::Var(receiver)]);
+        assert_eq!(
+            params,
+            vec![Ty::nominal(ck_hir::TypeId(90), vec![]), Ty::Var(receiver)]
+        );
         assert_eq!(ret, Ty::Var(receiver));
     }
 
@@ -610,7 +613,7 @@ mod tests {
         // final position (the final is `String`), so the receiver `T` is
         // misplaced → E0730.
         let primary = TypeVarId(1);
-        let params = vec![Ty::Var(primary), Ty::String];
+        let params = vec![Ty::Var(primary), Ty::nominal(ck_hir::TypeId(90), vec![])];
         let idents = vec![
             ParamIdent {
                 text: "t".to_owned(),
@@ -642,12 +645,23 @@ mod tests {
         assert!(check_receiver_position(&[Ty::Var(primary)], &idents(1), Some(primary)).is_none());
         // `fn four(t: T, s: String, v: T)` — final param is bare `T`, so the
         // leading `t: T` is a free argument, not a misplaced receiver: legal.
-        let four = vec![Ty::Var(primary), Ty::String, Ty::Var(primary)];
+        let four = vec![
+            Ty::Var(primary),
+            Ty::nominal(ck_hir::TypeId(90), vec![]),
+            Ty::Var(primary),
+        ];
         assert!(check_receiver_position(&four, &idents(3), Some(primary)).is_none());
         // `fn two()` / `fn plain(s: String)` — no bare `T` at all: a legal
         // non-method, never E0730.
         assert!(check_receiver_position(&[], &idents(0), Some(primary)).is_none());
-        assert!(check_receiver_position(&[Ty::String], &idents(1), Some(primary)).is_none());
+        assert!(
+            check_receiver_position(
+                &[Ty::nominal(ck_hir::TypeId(90), vec![])],
+                &idents(1),
+                Some(primary)
+            )
+            .is_none()
+        );
         // A trailing `Unknown` (how a non-primary type-param lifts) is *not* the
         // bare primary `T`, so a leading bare `T` with a non-`T` tail still fires.
         let tail_unknown = vec![Ty::Var(primary), Ty::Unknown];

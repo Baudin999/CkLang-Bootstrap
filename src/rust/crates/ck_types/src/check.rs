@@ -576,7 +576,7 @@ impl Walker<'_> {
             self.require_bool_operand(sym, &r, rhs);
             return crate::scalar::bool_ty(self.interner);
         }
-        crate::check_util::add_result(op, &l, &r, self.interner)
+        crate::check_util::add_result(op, &l, &r, self.scope, self.interner)
     }
 
     /// Enforce a value-logical operand's `Bool` type (B6a, E0741) — fail-soft on

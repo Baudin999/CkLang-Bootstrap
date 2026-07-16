@@ -177,13 +177,52 @@ fn lift_type_expr(
         return ty;
     }
 
-    // The four remaining `Ty`-level built-ins, as fallbacks only. None
+    // `String` / `EmptyString` are root stdlib types — **in scope unqualified in
+    // every module** (`docs/modules.md` "Stdlib"), exactly like the scalar
+    // leaves. When a module's own scope has no `String` entry (a provider unit
+    // that never imports `Types`), they still resolve here, via the well-known
+    // id the resolver bound from the declared name (`plan_values_02.md` §5 —
+    // the sanctioned name→id binding, retired with the literals slice). This is
+    // the `String<size>` analogue of `well_known_scalar`, not a `Ty`-variant
+    // fallback: the value slice deleted that; this resolves to the DECLARED
+    // nominal so the whole program agrees on one `String` `TypeId`.
+    if let Some(ty) = well_known_value_type(head, generic_args, src, scope, interner, generics) {
+        return ty;
+    }
+
+    // The two remaining `Ty`-level built-ins, as fallbacks only. Neither
     // accepts generic arguments.
     match builtin_ty(head) {
         Some(_) if generic_args.is_some() => Ty::Unknown,
         Some(ty) => ty,
         None => Ty::Unknown,
     }
+}
+
+/// Resolve `String` / `EmptyString` against the interner's well-known
+/// value-type ids (the root-stdlib globals, `plan_values_02.md` §5). Bare
+/// `String` takes its registered arity default (`String<64>`); `String<N>`
+/// lifts its explicit value argument through the same [`lift_generic_args`]
+/// path a scope-resolved head takes, so the two spellings produce the identical
+/// type. `None` for any other head, or when the roster is unloaded.
+fn well_known_value_type(
+    head: &str,
+    generic_args: Option<&SyntaxNode>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    generics: GenericParamMap<'_>,
+) -> Option<Ty> {
+    let id = match head {
+        "String" => interner.string_id()?,
+        "EmptyString" => interner.empty_string_id()?,
+        _ => return None,
+    };
+    let args = match generic_args {
+        Some(args_node) => lift_generic_args(args_node, id, src, scope, interner, generics),
+        None => arity_default_args(id, scope, interner),
+    };
+    Some(Ty::nominal(id, args))
 }
 
 /// Lift a type-position head that names a module-scope item: a declared
@@ -314,15 +353,14 @@ fn well_known_scalar_ty(name: &str, interner: &mut Interner) -> Option<Ty> {
         .map(|id| Ty::nominal(id, Vec::new()))
 }
 
-/// The four remaining `Ty`-level built-ins, consulted only as a **fallback
-/// after** the module-scope lookup (a declared type always wins): the
-/// `String` / `EmptyString` split (owning slice: values — the `String<size>`
-/// declaration collapses them, `plan_values_02.md` §4a), the unit type, and
-/// the `Nothing` stack-termination marker.
+/// The two remaining `Ty`-level built-ins, consulted only as a **fallback
+/// after** the module-scope lookup (a declared type always wins): the unit type
+/// and the `Nothing` stack-termination marker. `String` / `EmptyString` are no
+/// longer here — they are ordinary `Types.ck` declarations (`newtype
+/// String<size>` / `record EmptyString {}`) resolved through module scope like
+/// any other nominal (`plan_values_02.md` §4a/§5 — the debt-#3 collapse).
 fn builtin_ty(name: &str) -> Option<Ty> {
     Some(match name {
-        "String" => Ty::String,
-        "EmptyString" => Ty::EmptyString,
         "Unit" => Ty::Unit,
         "Nothing" => Ty::Nothing,
         _ => return None,
@@ -498,6 +536,95 @@ pub(crate) fn list_literal_nominal(
             },
         ],
     )
+}
+
+/// Build the `String<N>` nominal a string literal synthesizes to — the text
+/// analogue of [`list_literal_nominal`]. Looks up the declared `String`
+/// `newtype` in module scope (the sanctioned literal→type binding, retired in
+/// the literals slice) and pins its `size` bound through the SAME
+/// [`value_param_binding`] path a `String<N>` annotation takes, so a literal's
+/// synthesized type is **identical** to the annotated one. Returns
+/// [`Ty::Unknown`] (fail-soft) when no `String` type is in scope.
+pub(crate) fn string_literal_nominal(
+    bound: u64,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Ty {
+    // Use the **well-known** `String` id (the resolver's one canonical binding),
+    // not a per-module `scope.lookup`: a stdlib type collected under several
+    // module views can carry distinct `TypeId`s, and every `String` reference —
+    // literal, annotation, `+`-concat recognition, ABI — must agree on the ONE
+    // id (`plan_values_02.md` §5). Fail-soft to `Unknown` until the roster loads.
+    let Some(string_id) = interner.string_id() else {
+        return Ty::Unknown;
+    };
+    // The `String` head's params are `<size: Size>`; the size value parameter
+    // is the sole (first) slot. Reuse `value_param_binding` so the synthesized
+    // `Ty::Value` carries the same name + declared type the annotation path
+    // produces — identity, not just an equal `ConstValue`.
+    let params: Vec<GenericParamDecl> = interner.generic_params(string_id).to_vec();
+    let (name, ty) = value_param_binding(params.first(), scope, interner);
+    Ty::nominal(
+        string_id,
+        vec![Ty::Value {
+            name,
+            ty: Box::new(ty),
+            value: ConstValue::Int(bound),
+        }],
+    )
+}
+
+/// Build the **default** `String` nominal (`String<64>` — the same-name alias
+/// default): the well-known id with its registered arity-default value args, so
+/// it is IDENTICAL to what a bare `String` annotation lifts to. Used by the
+/// transitional `+`-concat result type so a concat crosses a `fn` boundary
+/// declaring `String` (= `String<64>`) by identity (`plan_values_02.md` §5;
+/// owned debt — dies with the `++` operator slice). Fail-soft to `Unknown`.
+pub(crate) fn default_string_nominal(scope: &ModuleScope, interner: &mut Interner) -> Ty {
+    let Some(string_id) = interner.string_id() else {
+        return Ty::Unknown;
+    };
+    Ty::nominal(string_id, arity_default_args(string_id, scope, interner))
+}
+
+/// Build the `EmptyString` nominal the `""` literal synthesizes to — the plain
+/// `record` (no generic parameter, `plan_values_02.md` §2a). Uses the well-known
+/// `EmptyString` id (the one canonical binding, as [`string_literal_nominal`]
+/// does). Fail-soft to [`Ty::Unknown`] until the roster loads.
+pub(crate) fn empty_string_nominal(_scope: &ModuleScope, interner: &mut Interner) -> Ty {
+    interner
+        .empty_string_id()
+        .map_or(Ty::Unknown, |id| Ty::nominal(id, Vec::new()))
+}
+
+/// The unannotated string/collection bound — the smallest power of two
+/// `≥ measure`, floor `2` (`plan_values_02.md` §2). One generic function of the
+/// measure, shared by the list-literal and string-literal synthesis paths.
+#[must_use]
+pub(crate) fn bucket(measure: u64) -> u64 {
+    measure.next_power_of_two().max(2)
+}
+
+/// Whether `ty` is a `String<N>` **or** `EmptyString` value — id-keyed
+/// (`Interner::is_string_or_empty`), never a name-string probe (values V4).
+#[must_use]
+pub fn is_string_or_empty_ty(ty: &Ty, interner: &Interner) -> bool {
+    matches!(ty, Ty::Nominal { id, .. } if interner.is_string_or_empty(*id))
+}
+
+/// Whether `ty` is specifically a non-empty `String<N>` (NOT `EmptyString`) —
+/// the id-keyed test for the `Panic::raise` hint's "hint must be non-empty"
+/// rule (`docs/types.md` — the `String` / `EmptyString` split).
+#[must_use]
+pub fn is_string_ty(ty: &Ty, interner: &Interner) -> bool {
+    matches!(ty, Ty::Nominal { id, .. } if interner.string_id() == Some(*id))
+}
+
+/// Whether `ty` is specifically `EmptyString` (the `""` split member) — the
+/// narrowing recognizer's id-keyed test.
+#[must_use]
+pub fn is_empty_string_ty(ty: &Ty, interner: &Interner) -> bool {
+    matches!(ty, Ty::Nominal { id, .. } if interner.empty_string_id() == Some(*id))
 }
 
 /// Resolve an interned type **name** (a value parameter's declared-type head,

@@ -363,6 +363,17 @@ pub struct Interner {
     /// (scalars are always in scope, like the old compiler-atom primitives).
     /// Populated alongside [`Self::leaf_reprs`]; read by the type lift.
     well_known_scalars: HashMap<Symbol, TypeId>,
+    /// The **well-known value-type ids**: the [`TypeId`]s of the stdlib
+    /// `newtype String<size>` and `record EmptyString {}`, bound ONCE at resolve
+    /// from their declared names (the sanctioned name→id binding — the same
+    /// literal→type binding the checker's `list_literal_nominal` uses, retired
+    /// with the literals slice). Downstream — the checker, the driver's
+    /// record-ABI resolver, and (threaded) `ck_lower` — recognize a `String` /
+    /// `EmptyString` value by **id equality** here, never by a name-string probe
+    /// (`plan_values_02.md` §5; owned debt #3, owner: literals slice). `None`
+    /// until the roster declares the names.
+    string_id: Option<TypeId>,
+    empty_string_id: Option<TypeId>,
 }
 
 impl Interner {

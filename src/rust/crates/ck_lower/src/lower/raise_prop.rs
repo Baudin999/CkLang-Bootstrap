@@ -60,7 +60,8 @@ impl Lowering<'_> {
         let name = self
             .builder
             .alloc(ExprKind::Const(ConstVal::Str(facts.name.clone())), span);
-        self.builder.record_type(name, Ty::String);
+        let string_ty = self.builder.string_ty();
+        self.builder.record_type(name, string_ty);
         self.cell_store(raise_cell::NAME_PTR, name, span);
         let hint_val = self.lower_expr(hint)?;
         self.cell_store(raise_cell::HINT_PTR, hint_val, span);
@@ -245,13 +246,22 @@ impl Lowering<'_> {
     /// body's checked type so every entry wrapper's `ReturnMode` accepts it
     /// (the value is never read — the caller checks the cell first).
     pub(super) fn dummy_return(&mut self, span: Span) -> Terminator {
+        // A `String`/`EmptyString`-returning body needs the two-word dummy
+        // handle. Recognized by the well-known id (values V4), never by name.
+        let is_string = self
+            .body_ty
+            .as_ref()
+            .is_some_and(|ty| self.builder.is_string_ty(ty));
         match &self.body_ty {
             Some(Ty::Unit) | None => Terminator::Return(None),
-            Some(Ty::String | Ty::EmptyString) => {
+            // The two-word dummy handle (the `StrValue` classifies as `Str` by
+            // node shape).
+            _ if is_string => {
                 let ptr = self.int_const(0, span);
                 let len = self.int_const(0, span);
                 let sv = self.builder.alloc(ExprKind::StrValue { ptr, len }, span);
-                self.builder.record_type(sv, Ty::String);
+                let string_ty = self.builder.string_ty();
+                self.builder.record_type(sv, string_ty);
                 Terminator::Return(Some(sv))
             }
             Some(_) => {

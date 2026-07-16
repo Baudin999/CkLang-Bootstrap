@@ -233,6 +233,9 @@ pub trait FloorExprs {
     /// one — read off the body's settled [`LeafReprs`] snapshot, so the shape
     /// law can classify a leaf-typed local with no name consult.
     fn leaf(&self, id: TypeId) -> Option<LeafRepr>;
+    /// The well-known `String` / `EmptyString` ids (values V4) — so the shape
+    /// law recognizes the two-word handle by id, never by name.
+    fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>);
 }
 
 impl FloorExprs for Body {
@@ -247,6 +250,10 @@ impl FloorExprs for Body {
     fn leaf(&self, id: TypeId) -> Option<LeafRepr> {
         self.leaf_reprs().get(id)
     }
+
+    fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>) {
+        Body::string_ids(self)
+    }
 }
 
 impl FloorExprs for BodyBuilder {
@@ -260,6 +267,10 @@ impl FloorExprs for BodyBuilder {
 
     fn leaf(&self, id: TypeId) -> Option<LeafRepr> {
         self.leaf_reprs().get(id)
+    }
+
+    fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>) {
+        BodyBuilder::string_ids(self)
     }
 }
 
@@ -348,9 +359,18 @@ pub const fn scalar_repr(ty: LeafRepr) -> ValueRepr {
 /// bare-variant union its tag word. Any other type (a record nominal,
 /// `Unknown`, …) decides nothing.
 fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
-    match ty? {
+    let ty = ty?;
+    // `String`/`EmptyString` (the two-word `(position, len)` handle) — by the
+    // well-known id (values V4, owned debt #3), never a name. Checked first:
+    // `String` is a generic nominal, so the args-empty scalar arm would miss it.
+    if let Ty::Nominal { id, .. } = ty {
+        let (s, e) = exprs.string_ids();
+        if Some(*id) == s || Some(*id) == e {
+            return Some(ValueRepr::Str);
+        }
+    }
+    match ty {
         Ty::Nominal { id, args } if args.is_empty() => exprs.leaf(*id).map(scalar_repr),
-        Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
         Ty::Union(_) => Some(ValueRepr::Variant),
         _ => None,
     }

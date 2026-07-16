@@ -11,10 +11,10 @@ record Cat { name: String }
 record Dog { name: String }
 
 impl Show<Cat> {
-  fn show(c: Cat) -> String { "cat" }
+  fn show(c: Cat) -> String { "cat"::<String> }
 }
 
-fn show_all<T>(x: T) -> String where T is Show { "ok" }
+fn show_all<T>(x: T) -> String where T is Show { "ok"::<String> }
 
 fn run(d: Dog) -> String { show_all::<Dog>(d) }
 
@@ -26,7 +26,7 @@ error[E0710]: unsatisfied bound `T is Show`: `Dog` does not satisfy `Show`
    |
 13 | }
 14 |
-15 | fn show_all<T>(x: T) -> String where T is Show { "ok" }
+15 | fn show_all<T>(x: T) -> String where T is Show { "ok"::<String> }
    |                                           ^^^^ note
 16 |
 17 | fn run(d: Dog) -> String { show_all::<Dog>(d) }

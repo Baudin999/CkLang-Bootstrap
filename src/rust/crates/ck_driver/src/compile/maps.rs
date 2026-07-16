@@ -296,7 +296,10 @@ fn payload_repr(ty: &Ty, interner: &Interner) -> Option<ValueRepr> {
         return Some(ValueRepr::Int);
     }
     match ty {
-        Ty::String | Ty::EmptyString => Some(ValueRepr::Str),
+        // `String`/`EmptyString` (the `(ptr, len)` pair) by the well-known id,
+        // before the bare-`data`-union test (they are nominals now); owned
+        // debt #3, never a name.
+        Ty::Nominal { id, .. } if interner.is_string_or_empty(*id) => Some(ValueRepr::Str),
         Ty::Nominal { id, .. } => interner
             .data_info(*id)
             .is_some_and(|info| {

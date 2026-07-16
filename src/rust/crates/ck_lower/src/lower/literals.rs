@@ -93,26 +93,28 @@ pub(super) fn read_str(src: &str, span: Span) -> Result<String, LowerError> {
         .get(span.start.0 as usize..span.end.0 as usize)
         .ok_or(LowerError::StrLiteral(span))?
         .trim();
-    let inner = text
-        .strip_prefix('"')
-        .and_then(|t| t.strip_suffix('"'))
-        .ok_or(LowerError::StrLiteral(span))?;
+    // The span may include a trailing coercion turbofish (`"hi"::<String<64>>`,
+    // values V4) — so scan from the opening `"` to the first UNESCAPED closing
+    // `"` and stop there, decoding escapes as we go; anything after the close
+    // (the turbofish) is not part of the literal's bytes.
+    let inner = text.strip_prefix('"').ok_or(LowerError::StrLiteral(span))?;
     let mut out = String::with_capacity(inner.len());
     let mut chars = inner.chars();
     while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
+        match c {
+            '"' => return Ok(out),
+            '\\' => out.push(match chars.next() {
+                Some('\\') => '\\',
+                Some('n') => '\n',
+                Some('t') => '\t',
+                Some('r') => '\r',
+                Some('0') => '\0',
+                Some('"') => '"',
+                _ => return Err(LowerError::StrLiteral(span)),
+            }),
+            _ => out.push(c),
         }
-        out.push(match chars.next() {
-            Some('\\') => '\\',
-            Some('n') => '\n',
-            Some('t') => '\t',
-            Some('r') => '\r',
-            Some('0') => '\0',
-            Some('"') => '"',
-            _ => return Err(LowerError::StrLiteral(span)),
-        });
     }
-    Ok(out)
+    // No closing quote found (defensive — the lexer validated the token).
+    Err(LowerError::StrLiteral(span))
 }

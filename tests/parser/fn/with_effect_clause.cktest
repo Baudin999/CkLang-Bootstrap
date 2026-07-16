@@ -83,7 +83,7 @@ SourceFile [0..112]
 # expected: diagnostics
 
 error[E0301]: cannot find module or effect `File`
-error[E0728]: no method `bytes` on type `String` — no trait implemented for it declares `bytes`
+error[E0728]: no method `bytes` on type `String<64>` — no trait implemented for it declares `bytes`
  --> /src/Logger.ck:4:3
   |
 2 |

@@ -404,7 +404,10 @@ fn scalar_kind_of(ty: &Ty, interner: &ck_hir::Interner) -> Option<ScalarKind> {
         return None;
     }
     match ty {
-        Ty::String | Ty::EmptyString => Some(ScalarKind::Str),
+        // `String`/`EmptyString` (the two-word handle) recognized by the
+        // well-known id BEFORE the generic nominal → variant arm (they are
+        // ordinary nominals now); by id, never by name (owned debt #3).
+        Ty::Nominal { id, .. } if interner.is_string_or_empty(*id) => Some(ScalarKind::Str),
         Ty::Nominal { .. } => Some(ScalarKind::Variant),
         _ => None,
     }
@@ -540,8 +543,7 @@ fn lower_main_floor(
         resolved,
         &analysis.may_raise,
     );
-    // FC-a/FC-b: `main` passes records and mixed unions by value under the same
-    // shared value-type ABI table its callees do — caller + callee agree.
+    // FC-a/FC-b: `main` passes records + mixed unions by value under the shared ABI table.
     let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
     let floor = ck_lower::lower_body_full(
         &hir,
@@ -551,6 +553,7 @@ fn lower_main_floor(
         &super::local_binder_names(resolved_body),
         &variant_facts,
         &record_layouts,
+        (interner.string_id(), interner.empty_string_id()),
         &stamps,
         &raise_facts,
         seam.arena,

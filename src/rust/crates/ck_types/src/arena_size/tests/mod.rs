@@ -23,6 +23,10 @@ mod interner;
 
 /// The `List` type id used across the fake-layout list tests.
 const LIST: u32 = 100;
+/// The well-known `String` / `EmptyString` ids the fake layout recognizes (the
+/// fake twin of the interner's `string_id`/`empty_string_id`) — values V4.
+const STRING: u32 = 110;
+const EMPTY_STRING: u32 = 111;
 
 /// A hand-rolled [`TypeLayout`] giving each test exact control over records,
 /// variants, and the `List` id — no CST/interner state required.
@@ -119,6 +123,12 @@ impl TypeLayout for FakeLayout {
     fn leaf_width(&self, id: TypeId) -> Option<u64> {
         self.leaves.get(&id.0).map(|r| u64::from(r.byte_width()))
     }
+    fn is_string(&self, id: TypeId) -> bool {
+        id.0 == STRING
+    }
+    fn is_empty_string(&self, id: TypeId) -> bool {
+        id.0 == EMPTY_STRING
+    }
 }
 
 // ---- Ty construction helpers --------------------------------------------
@@ -142,6 +152,16 @@ fn nom(id: u32, args: Vec<Ty>) -> Ty {
 }
 fn rec(id: u32) -> Ty {
     nom(id, vec![])
+}
+/// A `String<N>` value — the well-known nominal the fake layout recognizes as
+/// the two-word handle (the `size` arg is irrelevant to sizing, which keys on
+/// the id). `String_ty` avoids the `str_` prefix clash with std.
+fn string_ty() -> Ty {
+    nom(STRING, vec![size_arg(8)])
+}
+/// The `EmptyString` nominal (no generic).
+fn empty_string_ty() -> Ty {
+    nom(EMPTY_STRING, vec![])
 }
 /// A `List<elem, n>` value argument.
 fn size_arg(n: u64) -> Ty {
@@ -225,7 +245,7 @@ fn nothing_is_zero() {
 
 #[test]
 fn string_is_a_fixed_handle_with_unbounded_content() {
-    let s = type_size(&Ty::String, &FakeLayout::new());
+    let s = type_size(&string_ty(), &FakeLayout::new());
     assert_eq!(s.bounded_bytes, 16, "the (ptr, len) handle is fixed");
     assert_eq!(s.unbounded.len(), 1);
     assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
@@ -236,7 +256,7 @@ fn string_is_a_fixed_handle_with_unbounded_content() {
 #[test]
 fn empty_string_is_fully_bounded() {
     // `""` is statically empty: fixed handle, known-empty content, no unbounded.
-    let s = type_size(&Ty::EmptyString, &FakeLayout::new());
+    let s = type_size(&empty_string_ty(), &FakeLayout::new());
     assert_eq!(s.bounded_bytes, 16);
     assert!(s.is_bounded());
 }
@@ -336,8 +356,8 @@ fn three_sub_word_fields_sum() {
 }
 #[test]
 fn field_order_does_not_change_total() {
-    let a = FakeLayout::new().record(1, &[("x", int()), ("s", Ty::String)]);
-    let b = FakeLayout::new().record(1, &[("s", Ty::String), ("x", int())]);
+    let a = FakeLayout::new().record(1, &[("x", int()), ("s", string_ty())]);
+    let b = FakeLayout::new().record(1, &[("s", string_ty()), ("x", int())]);
     assert_eq!(
         type_size(&rec(1), &a).bounded_bytes,
         type_size(&rec(1), &b).bounded_bytes,
@@ -346,7 +366,7 @@ fn field_order_does_not_change_total() {
 }
 #[test]
 fn record_with_string_field_reports_bounded_part_and_unbounded() {
-    let l = FakeLayout::new().record(1, &[("id", int()), ("name", Ty::String)]);
+    let l = FakeLayout::new().record(1, &[("id", int()), ("name", string_ty())]);
     let s = type_size(&rec(1), &l);
     assert_eq!(s.bounded_bytes, 24, "8 (Int) + 16 (String handle)");
     assert_eq!(s.unbounded.len(), 1);
@@ -436,7 +456,7 @@ fn standalone_payload_variant_is_tag_plus_payload() {
 #[test]
 fn variant_with_string_payload_is_unbounded() {
     let l = FakeLayout::new()
-        .variant(1, 1, &[Ty::String])
+        .variant(1, 1, &[string_ty()])
         .variant(2, 0, &[]);
     let u = Ty::union([rec(1), rec(2)]);
     let s = type_size(&u, &l);
@@ -492,7 +512,7 @@ fn list_of_records_uses_record_stride() {
 #[test]
 fn list_of_strings_bounded_handles_unbounded_content() {
     let l = FakeLayout::new();
-    let s = type_size(&list(Ty::String, 4), &l);
+    let s = type_size(&list(string_ty(), 4), &l);
     assert_eq!(s.bounded_bytes, 8 + 4 * 16, "handle + 4 String handles");
     assert_eq!(s.unbounded.len(), 1, "the element content is unbounded");
     assert_eq!(s.unbounded[0].reason, UnboundedReason::StringContent);
@@ -535,7 +555,7 @@ fn record_with_list_field() {
 #[test]
 fn list_of_records_with_string_field() {
     // List<{id:Int, name:String}, 2> = 8 + 2 * 24, content unbounded.
-    let l = FakeLayout::new().record(1, &[("id", int()), ("name", Ty::String)]);
+    let l = FakeLayout::new().record(1, &[("id", int()), ("name", string_ty())]);
     let s = type_size(&list(rec(1), 2), &l);
     assert_eq!(s.bounded_bytes, 8 + 2 * 24);
     assert_eq!(s.unbounded.len(), 1);
@@ -564,7 +584,7 @@ fn deeply_nested_three_levels() {
 fn nested_unbounded_reports_full_path() {
     // outer.inner.name : String — path composes through the nesting.
     let l = FakeLayout::new()
-        .record(2, &[("name", Ty::String)])
+        .record(2, &[("name", string_ty())])
         .record(1, &[("inner", rec(2))]);
     let s = type_size(&rec(1), &l);
     assert_eq!(s.unbounded.len(), 1);
@@ -573,7 +593,7 @@ fn nested_unbounded_reports_full_path() {
 #[test]
 fn list_element_unbounded_reports_element_path() {
     let l = FakeLayout::new().named(LIST, "List");
-    let s = type_size(&list(Ty::String, 2), &l);
+    let s = type_size(&list(string_ty(), 2), &l);
     assert_eq!(s.unbounded[0].path, "[]");
 }
 #[test]
@@ -640,7 +660,7 @@ fn frame_sums_its_locals() {
 }
 #[test]
 fn frame_with_string_local_is_unbounded() {
-    let f = frame_size(&[int(), Ty::String], &FakeLayout::new());
+    let f = frame_size(&[int(), string_ty()], &FakeLayout::new());
     assert_eq!(f.bounded_bytes, 24);
     assert_eq!(f.unbounded.len(), 1);
     assert_eq!(f.unbounded[0].path, "1", "the second local");
@@ -716,14 +736,14 @@ fn arena_bounded_bytes_sums_all_three_regions() {
 }
 #[test]
 fn arena_size_is_unbounded_with_a_string_state_field() {
-    let a = arena_size(&[Ty::String], &[], &FakeLayout::new());
+    let a = arena_size(&[string_ty()], &[], &FakeLayout::new());
     assert!(!a.is_bounded());
     assert_eq!(a.state_bytes, 16);
     assert_eq!(a.unbounded[0].path, "state.0");
 }
 #[test]
 fn arena_size_prefixes_state_and_stack_unbounded() {
-    let a = arena_size(&[Ty::String], &[vec![Ty::String]], &FakeLayout::new());
+    let a = arena_size(&[string_ty()], &[vec![string_ty()]], &FakeLayout::new());
     assert_eq!(a.unbounded.len(), 2);
     assert!(a.unbounded.iter().any(|c| c.path == "state.0"));
     assert!(a.unbounded.iter().any(|c| c.path == "stack.0.0"));

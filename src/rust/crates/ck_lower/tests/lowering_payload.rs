@@ -151,6 +151,7 @@ fn payload_match_lowers_to_tag_compare_and_slot_binder_load() {
         ListMethods::default(),
         &[],
         &facts,
+        (None, None),
         &ck_lower::GenericStamps::default(),
     )
     .expect("payload match lowers (LC5)");
@@ -217,6 +218,7 @@ fn payload_ctor_lowers_to_a_tagged_record_frame() {
         ListMethods::default(),
         &[],
         &facts,
+        (None, None),
         &ck_lower::GenericStamps::default(),
     )
     .expect("payload construction lowers (LC5)");
@@ -269,6 +271,7 @@ fn inexpressible_mixed_union_ctor_is_an_honest_lower_error() {
         ListMethods::default(),
         &[],
         &facts,
+        (None, None),
         &ck_lower::GenericStamps::default(),
     )
     .expect_err("an inexpressible union layout must not lower");
@@ -343,6 +346,7 @@ fn union_arg_crosses_a_user_call_by_value() {
         ListMethods::default(),
         &[],
         &maybe_facts(None),
+        (None, None),
         &ck_lower::GenericStamps::default(),
     )
     .expect("a union arg lowers by value (FC-b)");
@@ -393,6 +397,7 @@ fn union_return_crosses_by_value_no_arena_copy() {
         ListMethods::default(),
         &[],
         &maybe_facts(None),
+        (None, None),
         &ck_lower::GenericStamps::default(),
     )
     .expect("a union return lowers by value (FC-b)");
@@ -459,6 +464,7 @@ fn union_op_argument_stays_an_honest_error() {
         ListMethods::default(),
         &[],
         &maybe_facts(None),
+        (None, None),
         &ck_lower::GenericStamps::default(),
     )
     .expect_err("a union op-arg must stay rejected");

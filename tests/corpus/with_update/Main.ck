@@ -28,7 +28,7 @@ mod Main
 record Player { name: String, score: Int, lives: Int }
 
 fn main() -> Int {
-  let base = Player { name: "hero", score: 30, lives: 4 };
+  let base = Player { name: "hero"::<String>, score: 30, lives: 4 };
   let bumped = base with { score: 38 };
   bumped.score + bumped.lives + (base.score - 30)
 }

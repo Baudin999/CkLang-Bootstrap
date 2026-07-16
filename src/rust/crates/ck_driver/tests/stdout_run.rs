@@ -27,7 +27,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// `StdoutLog` provider (a direct provider call — no `Log`-interface dispatch,
 /// which is a later slice). `{text}` is interpolated verbatim into the literal.
 fn app_src(text: &str) -> String {
-    format!("mod App\n\nfn main() -> Unit {{ StdoutLog::info(\"{text}\") }}\n")
+    // The `::<String>` coercion meets the direct `StdoutLog::info(msg: String)`
+    // param (= `String<64>`) at the strict `fn` boundary — values V4: a string
+    // literal buckets to a tight `String<N>`, and §1a coerces nothing implicitly.
+    format!("mod App\n\nfn main() -> Unit {{ StdoutLog::info(\"{text}\"::<String>) }}\n")
 }
 
 /// `fn main` printing `"hello, world"` writes exactly those bytes to stdout —

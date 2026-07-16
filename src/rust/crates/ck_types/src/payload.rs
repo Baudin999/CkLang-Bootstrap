@@ -228,7 +228,10 @@ mod tests {
 
     #[test]
     fn subst_leaves_a_concrete_payload_untouched() {
-        assert_eq!(subst(&int(), &[Ty::String]), int());
+        assert_eq!(
+            subst(&int(), &[Ty::nominal(ck_hir::TypeId(90), vec![])]),
+            int()
+        );
     }
 
     #[test]

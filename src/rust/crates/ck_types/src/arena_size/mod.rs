@@ -300,6 +300,18 @@ pub trait TypeLayout {
     /// A human-readable name for `id` (for unbounded-component labels).
     fn type_name(&self, id: TypeId) -> String;
 
+    /// Whether `id` is the well-known `String` `newtype` — a two-word
+    /// `(position, len)` handle (16 bytes bounded) plus **unbounded content**
+    /// (the bytes it points at live elsewhere in the region). Recognized by the
+    /// well-known id (`plan_values_02.md` §5), never a name. Owned debt #3 until
+    /// the literals slice folds `String` into the generic newtype-rep law.
+    fn is_string(&self, id: TypeId) -> bool;
+
+    /// Whether `id` is the well-known `EmptyString` `record` — the same two-word
+    /// handle (16 bytes) but statically empty, so **fully bounded** (no content
+    /// component). Recognized by the well-known id, never a name.
+    fn is_empty_string(&self, id: TypeId) -> bool;
+
     /// The byte width of `id` if it is a declared **scalar leaf** (`Floor.ck`
     /// `{ size, signed, float }`), read off its registered repr — the generic
     /// `(float, size)` width law, never a name. `None` for a non-leaf.
@@ -402,16 +414,6 @@ impl<L: TypeLayout> Calc<'_, L> {
     /// Size `ty`, tagging any unbounded component with `path`.
     fn walk(&mut self, path: &str, ty: &Ty) -> TypeSize {
         match ty {
-            // A non-empty `String` value: fixed handle, unbounded content.
-            Ty::String => {
-                let mut s = TypeSize::bounded(STRING_BYTES);
-                s.unbounded
-                    .push(component(path, "String", UnboundedReason::StringContent));
-                s
-            }
-            // The empty string `""` is statically empty: the handle is fixed and
-            // the content is known-empty, so it is fully BOUNDED.
-            Ty::EmptyString => TypeSize::bounded(STRING_BYTES),
             // Zero-size types: the one-value `Unit` and the uninhabited `Nothing`
             // carry no data. A compile-time value argument is not stored.
             Ty::Unit | Ty::Nothing | Ty::Value { .. } => TypeSize::default(),
@@ -424,12 +426,26 @@ impl<L: TypeLayout> Calc<'_, L> {
             Ty::Actor(_) => unsizable(path, "Actor", UnboundedReason::Opaque),
             Ty::Union(members) => self.walk_union(path, members),
             Ty::Tuple(components) => self.walk_tuple(path, components),
-            // A **scalar leaf** nominal is its repr's fixed machine width; every
-            // other nominal dispatches on the layout facts.
-            Ty::Nominal { id, args } => match self.layout.leaf_width(*id) {
-                Some(width) => TypeSize::bounded(width),
-                None => self.walk_nominal(path, *id, args),
-            },
+            // A **scalar leaf** nominal is its repr's fixed machine width;
+            // `String`/`EmptyString` are the two-word handle (16 bytes, +
+            // unbounded content for the non-empty `String`); every other nominal
+            // dispatches on the layout facts. `String`/`EmptyString` recognized
+            // by the well-known id (owned debt #3), never a name.
+            Ty::Nominal { id, args } => {
+                if self.layout.is_string(*id) {
+                    let mut s = TypeSize::bounded(STRING_BYTES);
+                    s.unbounded
+                        .push(component(path, "String", UnboundedReason::StringContent));
+                    s
+                } else if self.layout.is_empty_string(*id) {
+                    TypeSize::bounded(STRING_BYTES)
+                } else {
+                    match self.layout.leaf_width(*id) {
+                        Some(width) => TypeSize::bounded(width),
+                        None => self.walk_nominal(path, *id, args),
+                    }
+                }
+            }
         }
     }
 
@@ -706,5 +722,13 @@ impl TypeLayout for InternerLayout<'_> {
         self.interner
             .resolve(self.interner.type_data(id).name)
             .to_owned()
+    }
+
+    fn is_string(&self, id: TypeId) -> bool {
+        self.interner.string_id() == Some(id)
+    }
+
+    fn is_empty_string(&self, id: TypeId) -> bool {
+        self.interner.empty_string_id() == Some(id)
     }
 }

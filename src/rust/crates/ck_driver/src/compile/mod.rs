@@ -621,12 +621,35 @@ fn emit_main(
             src,
         )));
     }
-    let floor = ck_lower::lower_body(&body, &types, src).map_err(|e| lowering_failed(&e))?;
+    let floor = lower_entry_body(&body, &types, src, interner)?;
     // FS8: the single-file entry emits freestanding like every other path. A
     // single file sees no closure, so the maps are empty; whether `main`
     // returns an `Int` (the exit code) is read off its lifted signature.
     let returns_int = ck_types::is_word_int_ty(&signature.ret, interner);
     emit_single_file_entry(&floor, src, returns_int)
+}
+
+/// Lower a single-file entry body to Floor IR with the minimal driver-settled
+/// inputs plus the values-V4 well-known `String`/`EmptyString` ids (so a `String`
+/// `+` concat desugars and the two-word handle sizes/crosses by id). Split out of
+/// [`emit_main`] for the R4 line cap.
+fn lower_entry_body(
+    body: &ck_hir::Body,
+    types: &ck_types::TypeckResults,
+    src: &str,
+    interner: &ck_hir::Interner,
+) -> Result<floor_ir::Body, CompileError> {
+    ck_lower::lower_body_with(
+        body,
+        types,
+        src,
+        ck_lower::ListMethods::default(),
+        &[],
+        &ck_lower::VariantFacts::default(),
+        (interner.string_id(), interner.empty_string_id()),
+        &ck_lower::GenericStamps::default(),
+    )
+    .map_err(|e| lowering_failed(&e))
 }
 
 /// Emit a single-file `fn main`'s freestanding object: no closure, so every

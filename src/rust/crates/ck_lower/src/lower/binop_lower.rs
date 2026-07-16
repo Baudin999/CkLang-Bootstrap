@@ -234,14 +234,16 @@ impl Lowering<'_> {
         self.leaf_ty_of(hid).is_some_and(LeafRepr::is_word_int)
     }
 
-    /// Whether the checker recorded a `String` type for `hid` — the LC4
-    /// concat-desugar trigger (synthesis-only: the side-table decides, never
-    /// an operand-shape guess; the untyped mock sliver stays transitional).
+    /// Whether the checker recorded a `String`/`EmptyString` type for `hid` —
+    /// the LC4 concat-desugar trigger (synthesis-only: the side-table decides,
+    /// never an operand-shape guess; the untyped mock sliver stays
+    /// transitional). Recognized by the well-known id (values V4, owned debt
+    /// #3), never by name.
     fn is_string_typed(&self, hid: HirExprId) -> bool {
-        matches!(
-            self.types.types.get(&hid),
-            Some(Ty::String | Ty::EmptyString)
-        )
+        self.types
+            .types
+            .get(&hid)
+            .is_some_and(|ty| self.builder.is_string_ty(ty))
     }
 
     /// The repr a **same-leaf** comparison folds to: both operands check as

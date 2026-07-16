@@ -106,9 +106,18 @@ fn abi_types(
     pointer: Type,
     leafs: &ck_hir::LeafReprs,
     record_layouts: &RecordLayouts,
+    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
 ) -> Vec<Type> {
+    // `String`/`EmptyString` cross as the `(position, len)` pair — recognized by
+    // the well-known id (values V4, owned debt #3), never a name (arch-test R5).
+    // Checked first: `String` is a generic nominal, so it would otherwise miss
+    // the args-empty scalar arm below.
+    if let Ty::Nominal { id, .. } = ty
+        && (Some(*id) == string_ids.0 || Some(*id) == string_ids.1)
+    {
+        return vec![pointer, pointer];
+    }
     match ty {
-        Ty::String | Ty::EmptyString => vec![pointer, pointer],
         Ty::Nominal { id, args } if args.is_empty() => {
             if let Some(repr) = leafs.get(*id) {
                 vec![super::value::clif_type(ClifRepr::of_leaf(repr))]
@@ -140,11 +149,12 @@ fn ret_types(
     pointer: Type,
     leafs: &ck_hir::LeafReprs,
     record_layouts: &RecordLayouts,
+    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
 ) -> Vec<Type> {
     if matches!(ret, Ty::Unit) {
         return Vec::new();
     }
-    abi_types(ret, pointer, leafs, record_layouts)
+    abi_types(ret, pointer, leafs, record_layouts, string_ids)
 }
 
 /// Build a user function's Cranelift signature from its parameter + return
@@ -154,12 +164,13 @@ fn user_fn_signature(module: &ObjectModule, pointer: Type, uf: &UserFn<'_>) -> S
     let mut sig = module.make_signature();
     let leafs = uf.body.leaf_reprs();
     let record_layouts = uf.body.record_layouts();
+    let string_ids = uf.body.string_ids();
     for ty in uf.params {
-        for ct in abi_types(ty, pointer, leafs, record_layouts) {
+        for ct in abi_types(ty, pointer, leafs, record_layouts, string_ids) {
             sig.params.push(AbiParam::new(ct));
         }
     }
-    for ct in ret_types(&uf.ret, pointer, leafs, record_layouts) {
+    for ct in ret_types(&uf.ret, pointer, leafs, record_layouts, string_ids) {
         sig.returns.push(AbiParam::new(ct));
     }
     sig
@@ -297,10 +308,11 @@ fn bind_params(
     let block_params: Vec<Value> = fb.block_params(entry).to_vec();
     let leafs = uf.body.leaf_reprs();
     let record_layouts = uf.body.record_layouts();
+    let string_ids = uf.body.string_ids();
     let mut locals = LocalSlots::new();
     let mut cursor = 0usize;
     for (i, ty) in uf.params.iter().enumerate() {
-        let width = abi_types(ty, pointer, leafs, record_layouts).len();
+        let width = abi_types(ty, pointer, leafs, record_layouts, string_ids).len();
         let words = &block_params[cursor..cursor + width];
         let local = LocalId(uf.param_base + u32::try_from(i).unwrap_or(u32::MAX));
         if let Some(layout) = super::value::abi_layout_of(ty, record_layouts) {
@@ -456,8 +468,15 @@ mod tests {
             );
         }
         let empty = RecordLayouts::new();
-        let row =
-            |i: u32| -> Vec<Type> { abi_types(&Ty::nominal(TypeId(i), vec![]), p, &leafs, &empty) };
+        let row = |i: u32| -> Vec<Type> {
+            abi_types(
+                &Ty::nominal(TypeId(i), vec![]),
+                p,
+                &leafs,
+                &empty,
+                (None, None),
+            )
+        };
         // Narrow ints keep their real width — the whole point of B2.
         assert_eq!(row(0), vec![types::I8]);
         assert_eq!(row(1), vec![types::I8]);
@@ -511,7 +530,15 @@ mod tests {
         layouts.insert(TypeId(10), Arc::clone(&inner));
         layouts.insert(TypeId(11), Arc::clone(&outer));
         let leafs = LeafReprs::default();
-        let flat = |id| abi_types(&Ty::nominal(TypeId(id), vec![]), p, &leafs, &layouts);
+        let flat = |id| {
+            abi_types(
+                &Ty::nominal(TypeId(id), vec![]),
+                p,
+                &leafs,
+                &layouts,
+                (None, None),
+            )
+        };
 
         // A flat record is exactly its slot reprs, in order.
         assert_eq!(flat(10), vec![types::I64, p, p]);
@@ -519,7 +546,13 @@ mod tests {
         assert_eq!(flat(11), vec![types::I8, types::I64, p, p]);
         // `ret_types` of a record is the same flattened list (a `Unit` is void).
         assert_eq!(
-            super::ret_types(&Ty::nominal(TypeId(11), vec![]), p, &leafs, &layouts),
+            super::ret_types(
+                &Ty::nominal(TypeId(11), vec![]),
+                p,
+                &leafs,
+                &layouts,
+                (None, None)
+            ),
             vec![types::I8, types::I64, p, p],
         );
     }

@@ -45,6 +45,16 @@ fn list(arg: Ty) -> Ty {
 fn int() -> Ty {
     nominal(100, vec![])
 }
+/// Two distinct nominal stand-ins (values V4 — `String`/`EmptyString` are now
+/// ordinary nominals, so the relation proofs use plain distinct nominals; the
+/// assignability laws below are the generic nominal-invariance ones, not a
+/// String carve-out).
+fn str_ty() -> Ty {
+    nominal(40, vec![])
+}
+fn empty_ty() -> Ty {
+    nominal(41, vec![])
+}
 /// A `size: Size` value argument pinned to `n` — `Size` is nominal id 30,
 /// the value-parameter name is symbol id 0 (a fixed test sentinel).
 fn size_val(n: u64) -> Ty {
@@ -83,8 +93,8 @@ fn union_dedupes() {
 fn union_is_order_insensitive() {
     assert_eq!(Ty::union([cat(), dog()]), Ty::union([dog(), cat()]));
     assert_eq!(
-        Ty::union([Ty::String, Ty::EmptyString]),
-        Ty::union([Ty::EmptyString, Ty::String]),
+        Ty::union([str_ty(), empty_ty()]),
+        Ty::union([empty_ty(), str_ty()]),
     );
 }
 
@@ -216,9 +226,9 @@ fn cannot_assign_union_to_a_single_tag() {
 fn payload_free_variant_flows_into_every_instantiation() {
     // Maybe::None is a member of Maybe<Int> and Maybe<String> alike.
     assert!(assignable(&none(), &maybe(int())));
-    assert!(assignable(&none(), &maybe(Ty::String)));
+    assert!(assignable(&none(), &maybe(str_ty())));
     // Some<Int> is NOT a member of Maybe<String> — distinct tag sets.
-    assert!(!assignable(&some(int()), &maybe(Ty::String)));
+    assert!(!assignable(&some(int()), &maybe(str_ty())));
     // None is not a member of an unrelated union.
     let animal = Ty::union([cat(), dog()]);
     assert!(!assignable(&none(), &animal));
@@ -240,12 +250,12 @@ fn nothing_is_assignable_to_anything() {
 
 #[test]
 fn string_split_membership() {
-    let text = Ty::union([Ty::String, Ty::EmptyString]);
-    assert!(assignable(&Ty::String, &text));
-    assert!(assignable(&Ty::EmptyString, &text));
+    let text = Ty::union([str_ty(), empty_ty()]);
+    assert!(assignable(&str_ty(), &text));
+    assert!(assignable(&empty_ty(), &text));
     // The split is non-empty-vs-empty: neither side flows into the other.
-    assert!(!assignable(&Ty::EmptyString, &Ty::String));
-    assert!(!assignable(&Ty::String, &Ty::EmptyString));
+    assert!(!assignable(&empty_ty(), &str_ty()));
+    assert!(!assignable(&str_ty(), &empty_ty()));
 }
 
 // ---- no numeric coercion -------------------------------------------------
@@ -277,7 +287,7 @@ fn fn_types_assign_by_identity_only() {
         ret: Box::new(bool_ty.clone()),
     };
     let h = Ty::Fn {
-        params: vec![Ty::String],
+        params: vec![str_ty()],
         ret: Box::new(bool_ty),
     };
     assert!(assignable(&f, &g));
@@ -311,28 +321,28 @@ fn tuple_constructor_absorbs_unknown_component() {
     assert_eq!(Ty::tuple(vec![int(), Ty::Unknown]), Ty::Unknown);
     // A clean component list builds the expected structural tuple.
     assert_eq!(
-        Ty::tuple(vec![int(), Ty::String]),
-        Ty::Tuple(vec![int(), Ty::String])
+        Ty::tuple(vec![int(), str_ty()]),
+        Ty::Tuple(vec![int(), str_ty()])
     );
 }
 
 #[test]
 fn tuple_assignability_is_component_wise() {
     // Identity: same ordered component types are assignable (case 1).
-    let a = Ty::tuple(vec![int(), Ty::String]);
+    let a = Ty::tuple(vec![int(), str_ty()]);
     assert!(assignable(&a, &a));
     // Component-wise: each component assignable, same arity (case 5). `Nothing`
     // flows into any component; a member flows into a per-component union.
-    let with_nothing = Ty::tuple(vec![Ty::Nothing, Ty::String]);
+    let with_nothing = Ty::tuple(vec![Ty::Nothing, str_ty()]);
     assert!(assignable(&with_nothing, &a));
-    let text_union = Ty::tuple(vec![int(), Ty::union([Ty::String, Ty::EmptyString])]);
-    let text_member = Ty::tuple(vec![int(), Ty::String]);
+    let text_union = Ty::tuple(vec![int(), Ty::union([str_ty(), empty_ty()])]);
+    let text_member = Ty::tuple(vec![int(), str_ty()]);
     assert!(assignable(&text_member, &text_union));
     // Arity mismatch is NOT assignable (no width subtyping).
     let shorter = Ty::tuple(vec![int()]);
     assert!(!assignable(&shorter, &a));
     // A component mismatch is not assignable.
-    let mismatch = Ty::tuple(vec![Ty::String, Ty::String]);
+    let mismatch = Ty::tuple(vec![str_ty(), str_ty()]);
     assert!(!assignable(&mismatch, &a));
 }
 
@@ -350,9 +360,16 @@ fn tuple_renders_in_source_form() {
         name: bool_name,
         span,
     });
+    // `String` is now an ordinary declared nominal — it renders by its interner
+    // name, so register a `String` type here (values V4).
+    let string_name = i.intern("String");
+    let string_id = i.alloc_type(TypeData {
+        name: string_name,
+        span,
+    });
     let t = Ty::tuple(vec![
         Ty::nominal(int_id, vec![]),
-        Ty::String,
+        Ty::nominal(string_id, vec![]),
         Ty::nominal(bool_id, vec![]),
     ]);
     assert_eq!(format!("{}", display(&t, &i)), "(| i64, String, Bool |)");
@@ -398,14 +415,32 @@ fn display_renders_each_variant_in_its_keyword_form() {
         name: bool_name,
         span: Span::new(FileId(0), BytePos(13), BytePos(17)),
     });
+    // `String` / `EmptyString` are now ordinary declared nominals (values V4),
+    // rendering by their interner name — register them here.
+    let string_name = i.intern("String");
+    let string_id = i.alloc_type(TypeData {
+        name: string_name,
+        span: Span::new(FileId(0), BytePos(17), BytePos(23)),
+    });
+    let empty_name = i.intern("EmptyString");
+    let empty_id = i.alloc_type(TypeData {
+        name: empty_name,
+        span: Span::new(FileId(0), BytePos(23), BytePos(34)),
+    });
     let int_nominal = Ty::nominal(int_id, vec![]);
     let bool_nominal = Ty::nominal(bool_id, vec![]);
     let cat_nominal = Ty::nominal(cat_id, vec![]);
     let dog_nominal = Ty::nominal(dog_id, vec![]);
     // A scalar leaf is an ordinary nominal: it renders by its declared name.
     assert_eq!(format!("{}", display(&int_nominal, &i)), "i64");
-    assert_eq!(format!("{}", display(&Ty::String, &i)), "String");
-    assert_eq!(format!("{}", display(&Ty::EmptyString, &i)), "EmptyString");
+    assert_eq!(
+        format!("{}", display(&Ty::nominal(string_id, vec![]), &i)),
+        "String"
+    );
+    assert_eq!(
+        format!("{}", display(&Ty::nominal(empty_id, vec![]), &i)),
+        "EmptyString"
+    );
     assert_eq!(format!("{}", display(&Ty::Unit, &i)), "Unit");
     assert_eq!(format!("{}", display(&Ty::Nothing, &i)), "Nothing");
     assert_eq!(format!("{}", display(&Ty::Unknown, &i)), "_");
@@ -461,12 +496,12 @@ fn fn_constructor_absorbs_unknown_in_params_or_ret() {
     assert_eq!(Ty::func(vec![Ty::Unknown], int()), Ty::Unknown);
     assert_eq!(Ty::func(vec![int()], Ty::Unknown), Ty::Unknown);
     // A clean signature builds the expected `Fn` shape.
-    let f = Ty::func(vec![int()], Ty::String);
+    let f = Ty::func(vec![int()], str_ty());
     assert_eq!(
         f,
         Ty::Fn {
             params: vec![int()],
-            ret: Box::new(Ty::String),
+            ret: Box::new(str_ty()),
         }
     );
 }

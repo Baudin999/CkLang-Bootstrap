@@ -432,6 +432,7 @@ fn probe_spawn_floor(
         &[],
         &variant_facts,
         &ck_lower::layout::RecordLayouts::default(),
+        (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
         &raise_facts,
         cx.seam.arena,

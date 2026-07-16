@@ -12,7 +12,7 @@ E0714: 4, 7
 
 # expected: diagnostics
 
-error[E0714]: list element has type `String`, but the list's element type is `i64`
+error[E0714]: list element has type `String<2>`, but the list's element type is `i64`
  --> /src/ListLiteralHeterogeneous.ck:4:7
   |
 2 |
