@@ -120,15 +120,35 @@ after it says which:
 - **`x::Name<…>` — coercion.** Converts `x`'s value into the fully-named target
   `Name<…>` (bare `Name` for a scalar). It starts with a letter and names the
   *whole* type. This is the §1.4 coercion surface — the `e::T` of §1.3.
+  **"Fully-named" means fully *bound*, and an alias carries its bound** (owner,
+  2026-07-17): `"hi"::String` is legal exactly because `String` IS `String<64>`
+  (the locked alias supplies the bound). A generic with no bare alias must spell
+  its arguments — there is no default `List`, so an empty list coerces as
+  `[]::List<Int, 2>`, never bare `::List`.
 
 So `n::u8` coerces `n` into `u8` (letter → coercion). `n::<u8>` is **not** "coerce
 to u8": it is specialization, and a plain `Int` has no generic to fill, so it is
 simply ill-formed. The two are not interchangeable spellings of one turbofish; they
 are different operations that share only the `::` lead-in.
 
+**The letter rule holds only when the receiver is a value** (owner, 2026-07-17).
+`::` followed by a letter has a third reading the dichotomy above does not name:
+member access on a module or type head (`Floor::mmap`, `Maybe::None`). The two
+grammars are `<value>::<type>` (coercion) and `<type|module>::<member>` (access);
+they share the `::` spelling and are told apart **at resolution** by what the
+head names — a local/param value → coercion, a module/type → access. The parser
+stays dumb and uniform; no case convention is enforced. (A distinct operator may
+split the spellings someday; today it is `::` for both, resolved by the head.)
+
 The empty formers (§2a) are the one place both surfaces meet on a single value:
 `[]` is `List.Empty<T>`, so `[]::<Int>` **specializes** `T` while `[]::List<Int, N>`
 **coerces** the empty into a bound-`N` list — two operators, two results.
+
+**A populated former that re-bounds is a coercion, not a specialization** (owner,
+2026-07-17): `[1, 2, 3]` self-types as `List<Int, 3>`, and `List<Int, 3>` is not
+`List<Int, 12>` — changing the bound reshapes the value, so it is spelled with the
+letter form, `[1, 2, 3]::List<Int, 12>`, and is fit-gated one-way: a 3-list fits
+into a 12-list; a 12-list never fits into a 3-list.
 
 ## 2. An unannotated bound defaults to the `2^k` bucket.
 
