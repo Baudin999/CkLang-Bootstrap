@@ -36,9 +36,9 @@ mod Alloc
 //  pairing is >1 op (a call + a record build), so it lives here, not in Floor.ck.
 // ═══════════════════════════════════════════════════════════════════════════
 
-fn os_acquire(bytes: usize) -> Region = Region(Floor.mmap(bytes), bytes)
+fn os_acquire(bytes: usize) -> Region = Region { offset: Floor::mmap(bytes), size: bytes }
 
-fn os_release(r: Region) -> Unit = Floor.munmap(r.offset, r.size)
+fn os_release(r: Region) -> Unit = Floor::munmap(r.offset, r.size)
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Carving — a sub-region is a fenced window into a parent region, produced by
@@ -48,7 +48,7 @@ fn os_release(r: Region) -> Unit = Floor.munmap(r.offset, r.size)
 //  pass inserts the defensive backstop.
 // ═══════════════════════════════════════════════════════════════════════════
 
-fn slice(r: Region, at: usize, len: usize) -> Region = Region(r.offset + at, len)
+fn slice(r: Region, at: usize, len: usize) -> Region = Region { offset: r.offset + at, size: len }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Value access — a `Handle` is the one absolute address, computed at the access
@@ -57,9 +57,9 @@ fn slice(r: Region, at: usize, len: usize) -> Region = Region(r.offset + at, len
 //  NOT generic, Types.ck), so `T` is what makes a bare word a value.
 // ═══════════════════════════════════════════════════════════════════════════
 
-fn handle(r: Region, at: usize) -> Handle          = Floor.handle_at(r, at)
-fn read<T>(r: Region, at: usize) -> T              = Floor.load(Floor.handle_at(r, at))
-fn write<T>(r: Region, at: usize, value: T) -> Unit = Floor.store(Floor.handle_at(r, at), value)
+fn handle(r: Region, at: usize) -> Handle          = Floor::handle_at(r, at)
+fn read<T>(r: Region, at: usize) -> T              = Floor::load::<T>(Floor::handle_at(r, at))
+fn write<T>(r: Region, at: usize, value: T) -> Unit = Floor::store::<T>(Floor::handle_at(r, at), value)
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Arena — the per-dispatch scratch. A bump cursor over a fenced region: `alloc`
@@ -75,11 +75,11 @@ fn write<T>(r: Region, at: usize, value: T) -> Unit = Floor.store(Floor.handle_a
 
 record Arena { region: Region, cursor: usize }
 
-fn arena_over(r: Region) -> Arena = Arena(r, 0)
+fn arena_over(r: Region) -> Arena = Arena { region: r, cursor: 0 }
 
 fn alloc(a: Arena, bytes: usize) -> (| handle: Handle, arena: Arena |) =
-   (| handle: Floor.handle_at(a.region, a.cursor),
-      arena:  Arena(a.region, a.cursor + bytes) |)
+   (| handle: Floor::handle_at(a.region, a.cursor),
+      arena:  Arena { region: a.region, cursor: a.cursor + bytes } |)
 
 // End-of-dispatch reclamation — the "pop". O(1): one cursor reset, no per-value free.
-fn reset(a: Arena) -> Arena = Arena(a.region, 0)
+fn reset(a: Arena) -> Arena = Arena { region: a.region, cursor: 0 }

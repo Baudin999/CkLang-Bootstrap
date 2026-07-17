@@ -111,7 +111,7 @@ fn store<T>(at: Handle, value: T) -> Unit            = intrinsic.store(at, value
 // byte-level leaves, written in the String slice (plan_values_02 §5), like Concat.
 // `mmap`/`munmap` are the RAW 1:1 leaves — `mmap` returns one word, the base
 // ADDRESS; each emits exactly one syscall, verbatim. The `Region`-building wrapper
-// (`os_acquire(bytes) -> Region = Region(Floor.mmap(bytes), bytes)`) is NOT a floor
+// (`os_acquire(bytes) -> Region = Region { offset: Floor::mmap(bytes), size: bytes }`) is NOT a floor
 // leaf — pairing the address with the known size is allocator logic, one tier up in
 // the CkLang region library (Alloc.ck), like `write`/`openat` over a `String`.
 fn mmap(bytes: usize) -> usize                            = intrinsic.mmap(bytes)

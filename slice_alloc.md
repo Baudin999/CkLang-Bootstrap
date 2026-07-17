@@ -45,8 +45,12 @@ translate; here they become their honest CkLang form.
   (`usize`) that resolve whether the scalars are still compiler atoms or already
   declared leaves.
 - **Measured additions (2026-07-11, machine-verified; owner-approved reorder):**
-  `Alloc.ck`'s bodies also need **(a)** positional record construction
-  (`Region(a, b)` — today records are brace-only, E0704) and **(b)** cross-module
+  `Alloc.ck`'s bodies also need **(a)** record construction — **brace form only**:
+  `Region { offset: …, size: … }`. (The positional `Region(a, b)` spelling in the
+  original draft of `Alloc.ck` was a **spelling error**, not a language form —
+  owner ruling 2026-07-17; the design file is corrected. Records are
+  brace-constructed by design, so this dependency is met by the landed values
+  machinery as-is.) And **(b)** cross-module
   type-position resolution (`Region` declared in `Floor.ckh` lifts to `Ty::Unknown`
   in `Alloc.ck`, E0301) — both values-slice machinery — and **(c)** the
   record-by-value word-list ABI (`Region` as a genuine two-word `{offset, size}`
