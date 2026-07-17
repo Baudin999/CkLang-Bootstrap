@@ -68,16 +68,41 @@ translate; here they become their honest CkLang form.
 
 ## ADD to the `.ck` spec files
 
-- **`Alloc.ck`** (already authored at repo root) — `os_acquire`/`os_release`,
-  `slice`, `handle`/`read`/`write`, `record Arena`, `arena_over`/`alloc`/`reset`.
-  Place it in `tests/corpus/stdlib/` and register it in the always-linked closure so
-  it is in scope unqualified, never imported.
+- **`Alloc.ck` + `Alloc.ckh`** (both authored at repo root) — `os_acquire`/
+  `os_release`, `slice`, `handle`/`read`/`write`, `record Arena`,
+  `arena_over`/`alloc`/`reset`. The **header is required** (measured 2026-07-17:
+  a module fn without a `.ckh` declaration is module-private, E0302 — the
+  `Memory.ckh`/`Floor.ckh` pattern). Place both in `tests/corpus/stdlib/`; the
+  always-linked closure puts them in scope unqualified, never imported.
+
+## Measured facts (2026-07-17 probes — fold into the dispatch brief)
+
+- `os_release` is **1-arg** (`os_release(r: Region)` — the Region carries its
+  size); every old corpus call is 2-arg (`Memory::os_release(region, bytes)`).
+  Inventory: **46 `os_acquire` + 34 `os_release` call lines across 23 files**
+  (13 app + 9 stdlib units + 1 nested-call site in `freestanding_mem`
+  `Memory::os_release(Memory::os_acquire(64), 64)` → `Alloc::os_release(Alloc::os_acquire(64))`).
+- Rust touchpoints beyond the intrinsics/SyscallSpec KILLs: `ck_load/src/loader.rs`
+  fixture module lists (`["Main", "Memory"]` ×2, lines ~652/713),
+  `ck_load/tests/corpus.rs:113` floor-unit list, and
+  `ck_resolve/src/bodies/tests.rs:214` (`registered_intrinsic_body_resolves_clean`
+  uses an inline `mod Memory` fixture — **re-point to a surviving condemned
+  compound, e.g. `Scheduler::cycle`**; the allow-list machinery itself survives,
+  carrying its actors/prelude rows).
+- Parser golden `tests/parser/fn/intrinsic_body.cktest` pins `Memory.ck` syntax —
+  re-point or re-specify when the module dies.
+- `record Arena` (Alloc) beside the stdlib `mod Arena` resolves clean — measured,
+  no namespace collision.
+- The bodies exercise forms that required the 2026-07-17 lowering-completeness
+  slices (record-field initializers with calls, floor-record params, generic
+  `read<T>`/`write<T>` threading, the named-tuple `alloc` return) — those slices
+  are the gate; do not dispatch alloc before they are landed.
 
 ## Steps (ordered, anchored — confirm anchors against the tree before Step 3)
 
-- **Step 1 — land `Alloc.ck` as a corpus stdlib unit.** Copy the authored root
-  `Alloc.ck` into `tests/corpus/stdlib/`. It is real CkLang lowered through the
-  ordinary pipeline — no Rust.
+- **Step 1 — land `Alloc.ck` + `Alloc.ckh` as corpus stdlib units.** Copy the
+  authored root files into `tests/corpus/stdlib/`. Real CkLang lowered through
+  the ordinary pipeline — no Rust.
 - **Step 2 — wire it always-linked (NOT a new mechanism).** The injected stdlib is a
   whole directory loaded by the closure loader (`ck_driver/src/load.rs:225–227`,
   `closure_load → load_project(&fs, app_root, Some(stdlib_root))` — the same anchor
