@@ -124,18 +124,23 @@ impl Instantiation {
             .collect()
     }
 
-    /// Apply the resolved bindings to `ty`. A `Var` with a concrete binding
-    /// rewrites to that binding; an unpinned `Var` (or a symbolic
-    /// caller-binder pin) stays a `Var` — the diagnostic for the unpinned
-    /// case has already been raised, and keeping the `Var` in the side-table
-    /// matches TY2's fail-soft invariant (downstream stages see a real, if
-    /// incomplete, shape).
+    /// Apply the resolved bindings to `ty`. Every pinned `Var` rewrites to its
+    /// binding **verbatim**, uniformly over concrete and symbolic type
+    /// arguments: a `Var` pinned to a concrete becomes that concrete; a `Var`
+    /// pinned to another `Var` (a symbolic caller-binder pin — a callee's `T`
+    /// threaded through a caller's `::<T>` turbofish) becomes that caller
+    /// `Var`, so the pin propagates into the synthesized return type instead of
+    /// being dropped (the F5b hypothesis-discharge case: `wrap<T>` returning
+    /// `identity::<T>(v)` must type its tail at the caller's `T`, not a stray
+    /// fresh var, or a spurious E0722 fires). An **unpinned** `Var` (no entry
+    /// at all) stays a `Var` — its E0706 has already been raised, and keeping
+    /// the `Var` matches TY2's fail-soft invariant (downstream stages see a
+    /// real, if incomplete, shape). [`Self::close_var_chains`] has already
+    /// collapsed each binding to its endpoint, so this single rewrite never
+    /// re-chases a `Var → Var → concrete` chain.
     #[must_use]
     pub fn apply(&self, ty: &Ty) -> Ty {
-        rewrite(ty, &|v| match self.bindings.get(&v) {
-            None | Some(Ty::Var(_)) => None,
-            Some(concrete) => Some(concrete.clone()),
-        })
+        rewrite(ty, &|v| self.bindings.get(&v).cloned())
     }
 }
 

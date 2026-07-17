@@ -64,10 +64,9 @@ pub(crate) fn check_call_predicates(
         let Some(&fresh) = inst.fresh.get(idx) else {
             continue;
         };
-        // The *closed* binding (not `apply`, which erases a caller-`Var`
-        // endpoint back to the fresh `Var`): `None` is unbound (E0706 already
-        // fired), a `Var` endpoint is the caller's own parameter (discharge), a
-        // concrete is a lookup.
+        // The *closed* binding, read directly so we can route on the endpoint
+        // shape: `None` is unbound (E0706 already fired), a `Var` endpoint is
+        // the caller's own parameter (discharge), a concrete is a lookup.
         let Some(binding) = inst.binding_of(fresh) else {
             continue;
         };

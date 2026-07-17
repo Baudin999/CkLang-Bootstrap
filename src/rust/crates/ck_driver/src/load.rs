@@ -200,9 +200,21 @@ pub(crate) struct ClosureLoad {
 }
 
 /// The diagnostics-only projection of [`closure_load`] — the form the corpus
-/// `trap.md` harness reconciles. See [`closure_load`] for the full contract.
+/// `trap.md` harness reconciles. Resolution-only (the reconcile's established
+/// front-end-completeness contract). See [`closure_load`] for the full contract.
 pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<FileDiagnostics> {
     closure_load(app_root, stdlib_root).diagnostics
+}
+
+/// The `ckc check` projection: resolution **plus** the type checker (F5a), so
+/// `ckc check <dir>` surfaces the SAME type diagnostics `ckc run` would. The
+/// only caller that folds the type stage in — the corpus `trap.md` reconcile
+/// keeps to [`closure_diagnostics`] (resolution-only).
+pub(crate) fn closure_check_diagnostics(
+    app_root: &Path,
+    stdlib_root: &Path,
+) -> Vec<FileDiagnostics> {
+    closure_load_impl(app_root, stdlib_root, true).diagnostics
 }
 
 /// Run the whole front-end over the project closure rooted at `app_root`, with
@@ -222,7 +234,18 @@ pub(crate) fn closure_diagnostics(app_root: &Path, stdlib_root: &Path) -> Vec<Fi
 /// Body resolution runs only for app-owned impl modules; link / effect / loader
 /// diagnostics are kept when their span lands in an app-owned file. The result
 /// is sorted by path for a deterministic sweep.
+///
+/// Resolution-only: the run path (`compile_project_object`) and the corpus
+/// reconcile both consume this form; the type stage is folded in only through
+/// [`closure_check_diagnostics`] (the `ckc check` command).
 pub(crate) fn closure_load(app_root: &Path, stdlib_root: &Path) -> ClosureLoad {
+    closure_load_impl(app_root, stdlib_root, false)
+}
+
+/// The shared body of [`closure_load`] (resolution-only) and
+/// [`closure_check_diagnostics`] (resolution + type stage). `typecheck` gates
+/// the F5a fold; see the call site for the resolution-clean gate rationale.
+fn closure_load_impl(app_root: &Path, stdlib_root: &Path, typecheck: bool) -> ClosureLoad {
     let fs = DiskFs::new();
     let loaded = load_project(&fs, app_root, Some(stdlib_root));
     let mut interner = Interner::new();
@@ -262,6 +285,32 @@ pub(crate) fn closure_load(app_root: &Path, stdlib_root: &Path) -> ClosureLoad {
         &effects.table,
         &mut interner,
     ));
+    // F5a — the `ckc check` path additionally runs the type checker, exactly as
+    // the run path does (`compile::compile_project_object` → the emit path's
+    // `typecheck_app_closure`), so `ckc check` and `ckc run` agree on whether a
+    // program is well-typed. The run path bails on any app-owned parse / resolve
+    // / link diagnostic *before* the type stage, so the type checker only ever
+    // sees a resolution-clean closure; mirror that gate here, or the checker
+    // would manufacture cascade errors over a broken parse. The corpus
+    // `trap.md` reconcile (`closure_diagnostics` → `closure_load`) keeps its
+    // resolution-completeness contract untouched — only the check path
+    // (`closure_check_diagnostics`) folds the type stage in.
+    if typecheck {
+        let app_resolution_clean = !diags.iter().any(|d| {
+            loaded
+                .path_of(d.span.file)
+                .is_some_and(|p| p.starts_with(app_root))
+        });
+        if app_resolution_clean {
+            diags.extend(crate::compile::typecheck::app_type_diagnostics(
+                &loaded,
+                app_root,
+                &linked,
+                &effects.table,
+                &mut interner,
+            ));
+        }
+    }
     let diagnostics = group_app_diagnostics(&loaded, app_root, diags);
     ClosureLoad {
         loaded,

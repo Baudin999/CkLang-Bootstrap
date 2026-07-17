@@ -197,6 +197,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // targeting its own specialized copy — turbofish-pinned only, arguments
     // never pin (plan.md §5); freestanding, exit 42.
     "generic_id",
+    // `generic_thread_run::fn_main_threads_a_symbolic_generic_pin_freestanding`
+    // — the F5b gate (root cause D): a generic `fn wrap<T>(v: T) -> T =
+    // identity::<T>(v)` threads its OWN type parameter into a second generic
+    // call as a SYMBOLIC turbofish pin (naming the caller's binder, not a
+    // concrete type). `generic_id` covers only concrete pins; this locks the
+    // uniform-substitution fix that stops the spurious return-surface E0722.
+    // `identity::<Int>(21) + wrap::<Int>(21)`; freestanding, exit 42.
+    "generic_thread",
     // `defer_runs_run::defers_run_in_reverse_order_at_the_normal_exit` — the LC10
     // `defer` gate (`docs/lowering.md` §4): two defers run at the normal scope exit in
     // REVERSE registration order — `(1 + 20) * 2 = 42`; freestanding, exit 42.

@@ -57,3 +57,47 @@ fn project_traps_emit_wellformed_grammar_for_todo() {
         }
     }
 }
+
+/// F5a — `ckc check <dir>` runs the type checker, so a program that
+/// name-resolves cleanly but is ill-typed is REPORTED (before this slice it was
+/// silently "clean", disagreeing with `ckc run`). The `check_tyerr` fixture is a
+/// `-> Int` main whose body is a `String` literal: resolution is clean, but the
+/// return surface is a type error (E0722). The check path
+/// (`app::closure_check_diagnostics`) surfaces it; the resolution-only reconcile
+/// path (`app::closure_diagnostics`) must NOT — the two contracts stay distinct.
+#[test]
+fn ckc_check_reports_a_type_error_that_resolution_alone_misses() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("check_tyerr");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    assert!(
+        dir.is_dir(),
+        "check_tyerr fixture exists at {}",
+        dir.display()
+    );
+
+    // The check path type-checks: the ill-typed `fn main` fires E0722.
+    let checked = ck_driver::app::closure_check_diagnostics(&dir, &stdlib);
+    let checked_codes: Vec<&str> = checked
+        .iter()
+        .flat_map(|(_, _, diags)| diags.iter().map(|d| d.code))
+        .collect();
+    assert!(
+        checked_codes.contains(&"E0722"),
+        "`ckc check` must surface the return-surface type error E0722; got {checked_codes:?}"
+    );
+
+    // The resolution-only reconcile path is unchanged: no type diagnostic, so
+    // this fixture reads as front-end-clean there (its module resolves fine).
+    let resolved = ck_driver::app::closure_diagnostics(&dir, &stdlib);
+    let resolved_codes: Vec<&str> = resolved
+        .iter()
+        .flat_map(|(_, _, diags)| diags.iter().map(|d| d.code))
+        .collect();
+    assert!(
+        !resolved_codes.contains(&"E0722"),
+        "the resolution-only path must not run the type checker; got {resolved_codes:?}"
+    );
+}
