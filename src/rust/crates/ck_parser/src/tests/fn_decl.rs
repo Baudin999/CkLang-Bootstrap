@@ -210,6 +210,34 @@ fn impl_method_intrinsic_body_emits_e0035() {
 }
 
 #[test]
+fn impl_method_eq_expr_body_parses_cleanly() {
+    // Owner ruling 2026-07-17 (plan_traits.md §2): `= expr` is a real fn
+    // body, so it is legal in `impl` position exactly like a `{ … }` block
+    // is — no E0035. This inverts the pre-ruling shape where the `Eq` arm
+    // rejected every `= …` form inside impl unconditionally.
+    let out = parse_str("mod M\nimpl Foo {\n  fn m() -> Int = 5\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(
+        !codes.contains(&"E0035"),
+        "= expr body in impl must not emit E0035; codes={codes:?}"
+    );
+    let f = find_first(&out.tree, SyntaxKind::FnDecl).expect("FnDecl");
+    assert!(find_first(f, SyntaxKind::ExprBody).is_some());
+    assert!(find_first(f, SyntaxKind::Block).is_none());
+}
+
+#[test]
+fn actor_method_eq_expr_body_parses_cleanly() {
+    // Same ruling, `actor` position (also `allow_bodyless: false`).
+    let out = parse_str("mod M\nactor A {\n  fn m() -> Int = 5\n}\n");
+    let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(
+        !codes.contains(&"E0035"),
+        "= expr body in actor must not emit E0035; codes={codes:?}"
+    );
+}
+
+#[test]
 fn eq_general_expr_body_parses() {
     // `= expr` is the general expression body form (owner 2026-07-11): a `=`
     // after a fn signature followed by anything other than `intrinsic` opens an

@@ -54,6 +54,13 @@ impl Parser {
     /// `test`. It is *distinct* from a bodyless `fn`: a bodyless `fn` carries
     /// no body at all and means *abstract declaration*; `= intrinsic` is a
     /// present-but-non-CkLang body the registry check (E0309) validates.
+    ///
+    /// A fourth, general body shape is `= expr` (owner ruling 2026-07-17,
+    /// `plan_traits.md` §2): unlike `= intrinsic`, a general expression body
+    /// is a real fn body — the same thing a `{ … }` block is, just spelled
+    /// as one expression — so it is legal **everywhere** a fn body is,
+    /// `allow_bodyless` or not. Only `= intrinsic` stays gated to module
+    /// level; `= expr` never triggers E0035.
     pub(super) fn parse_fn_decl(&mut self, allow_bodyless: bool) {
         self.builder.start_node(SyntaxKind::FnDecl);
         self.bump(); // consume `fn`
@@ -92,11 +99,17 @@ impl Parser {
         match FnBodyForm::at(self) {
             FnBodyForm::Block => self.parse_block(),
             FnBodyForm::Eq => {
-                // The `= …` forms are legal only where a bodyless `fn` is (module
-                // level); inside `impl` / `actor` / `test` (`!allow_bodyless`)
-                // they reuse the same E0035 path that rejects a missing body. The
-                // tokens are consumed either way so the CST stays byte-complete.
-                if !allow_bodyless {
+                // `= …` splits into two forms with different legality (owner
+                // ruling 2026-07-17, `plan_traits.md` §2): `= expr` is a real
+                // fn body — legal everywhere a fn body is, `impl`/`actor`/
+                // `test` included — while `= intrinsic` names a floor machine
+                // op and stays module-level-only, reusing the same E0035 path
+                // that rejects a missing body. Peek past the `=` to tell them
+                // apart before deciding whether to error; the tokens are
+                // consumed either way (via `parse_eq_body`) so the CST stays
+                // byte-complete.
+                let is_intrinsic = self.nth(1) == SyntaxKind::Intrinsic;
+                if !allow_bodyless && is_intrinsic {
                     self.emit_error_at_cursor("E0035", "expected `{` to open function body");
                 }
                 self.parse_eq_body();

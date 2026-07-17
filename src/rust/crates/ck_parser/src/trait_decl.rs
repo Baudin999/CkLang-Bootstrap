@@ -103,10 +103,14 @@ impl Parser {
                 self.builder.finish_node();
                 continue;
             }
-            // Any other stray token — mirror the record-body / data-body
-            // recovery: emit one diagnostic at the offending token, wrap
-            // it in an Error node, keep scanning so multi-error recovery
-            // works.
+            // Any other stray token — emit ONE diagnostic for the whole
+            // run (mirrors the impl-body fix for debt #10 / gap G5: a
+            // token-at-a-time recovery cascades a single bad member into
+            // one diagnostic per remaining token), then skip to the next
+            // `fn` / field-name `Ident` / `}` boundary as one Error node
+            // so the trait body loop resyncs there. The CST stays
+            // byte-complete: every skipped token lands inside the Error
+            // node.
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0040",
@@ -114,7 +118,13 @@ impl Parser {
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);
-            self.bump();
+            while !self.at_eof()
+                && !self.at(SyntaxKind::Fn)
+                && !self.at(SyntaxKind::Ident)
+                && !self.at(SyntaxKind::RBrace)
+            {
+                self.bump();
+            }
             self.builder.finish_node();
         }
     }
