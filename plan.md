@@ -270,6 +270,18 @@ depend on earlier ones.
    condemned `Supervisor::*` / `Test::*` intrinsics for re-expression as CkLang
    `state`/direct-call.
 
+10. **handles — typed memory views** — **DEFERRED behind the actors phase (owner,
+    2026-07-17); designed and ruled, not scheduled** → [plan_handles.md](plan_handles.md)
+    `Handle<R>` projection (field access on a typed handle computes the offset
+    from the one record-layout law — layouts become checked declarations, never
+    prose) and whole-record `Alloc::read<R>`/`write<R>` (the record law expands
+    them over the scalar leaves — ruled **Alloc, never Floor**: a multi-field
+    store fails the one-instruction test). No `size_of` resurrection (locked
+    deletion); strides go through the const-parameter story. Runs after actors
+    so it targets only the hand-authored layouts the compiler-computed
+    ring-fence leaves behind. The meta-stream wire-format question is reserved
+    to the owner at scheduling time.
+
 ## Deferred / archived (in `docs/old/`)
 
 Functional and superseded work, moved out of the active root but kept:
