@@ -205,6 +205,15 @@ const RUNTIME_TESTED: &[&str] = &[
     // uniform-substitution fix that stops the spurious return-surface E0722.
     // `identity::<Int>(21) + wrap::<Int>(21)`; freestanding, exit 42.
     "generic_thread",
+    // `generic_cross_module_run::fn_main_monomorphizes_a_foreign_module_generic` —
+    // the L6 gate: a generic `fn` declared in `Helper` and pinned with a concrete
+    // turbofish from `Main` monomorphizes ACROSS the module boundary (the wall the
+    // traits slice hits — Prelude.ck impls pinned from apps). Before L6 the
+    // cross-module path passed an empty `GenericStamps` and same-module discovery
+    // errored on a foreign-module stamp; L6 threads the shared `MonoTable` through
+    // the cross-module fixpoint. `generic_thread` covers this same-module only.
+    // `Helper::identity::<Int>(21) + Helper::wrap::<Int>(21)`; freestanding, exit 42.
+    "generic_cross_module",
     // `defer_runs_run::defers_run_in_reverse_order_at_the_normal_exit` — the LC10
     // `defer` gate (`docs/lowering.md` §4): two defers run at the normal scope exit in
     // REVERSE registration order — `(1 + 20) * 2 = 42`; freestanding, exit 42.

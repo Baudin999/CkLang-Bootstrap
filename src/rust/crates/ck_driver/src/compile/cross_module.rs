@@ -6,16 +6,17 @@
 //! (`FS7a`/FS-test), and any direct cross-module callee (FS6's
 //! `Meta::crashed`, `MA3a`'s `Mailbox::*`).
 
-use ck_codegen::MemTypes;
+use ck_codegen::{IntrinsicTargets, MemTypes};
 use ck_hir::{FnId, Interner, ModuleScope};
 use ck_load::LoadedFile;
 use ck_load::LoadedProject;
 use ck_resolve::{lower_body, resolve_module_bodies};
-use ck_types::Ty;
+use ck_types::{Ty, TypeVarId};
 
 use crate::user_fns::LoweredUserFn;
 
 use super::fn_main::collect_mem_types;
+use super::mono::{MonoTable, stamps_for_body};
 use super::{ClosureAnalysis, CompileError, SeamFacts, Tables, lowering_failed, typecheck};
 
 /// Lower an arbitrary cross-module target set as codegen user fns — the FS3
@@ -25,7 +26,7 @@ use super::{ClosureAnalysis, CompileError, SeamFacts, Tables, lowering_failed, t
 /// the body, and queue its transitive `Item(Fn)` callees (a bounded fixpoint
 /// over `done`). Each module's `Memory` turbofish widths merge into
 /// `mem_types` (the FS4 map is span-keyed, so per-module entries compose).
-#[allow(clippy::too_many_arguments)] // the FS3 fixpoint's inputs grew the (seam facts, mem-type sink) pair; the accumulators already ride a tuple.
+#[allow(clippy::too_many_arguments)] // the FS3 fixpoint's inputs grew the (seam facts, mem-type sink) pair + the shared LC6 mono registry; the accumulators already ride a tuple.
 pub(super) fn lower_cross_module_fns<'a>(
     mut targets: std::collections::HashSet<FnId>,
     loaded: &'a LoadedProject,
@@ -34,6 +35,7 @@ pub(super) fn lower_cross_module_fns<'a>(
     interner: &mut Interner,
     seam: SeamFacts,
     mem_types: &mut MemTypes,
+    mono: &mut MonoTable,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let mut done: std::collections::HashSet<FnId> = std::collections::HashSet::new();
     let mut out: Vec<LoweredUserFn<'a>> = Vec::new();
@@ -58,6 +60,7 @@ pub(super) fn lower_cross_module_fns<'a>(
                 seam,
                 mem_types,
                 &record_layouts,
+                mono,
             )?;
         }
         // Only carry forward callees not yet lowered; targets never found in any
@@ -75,7 +78,7 @@ pub(super) fn lower_cross_module_fns<'a>(
 /// `done`, and queuing its `Item(Fn)` callees in `next`. A module holding none
 /// of the targets is a cheap early return. `acc` is `(done, next, out)` — the
 /// fixpoint's shared accumulators.
-#[allow(clippy::too_many_arguments)] // the FS3 per-module fixpoint step grew the (seam facts, mem-type sink) pair; the accumulators already ride a tuple.
+#[allow(clippy::too_many_arguments)] // the FS3 per-module fixpoint step grew the (seam facts, mem-type sink) pair + the shared LC6 mono registry; the accumulators already ride a tuple.
 fn lower_module_targets<'a>(
     f: &'a LoadedFile,
     targets: &std::collections::HashSet<FnId>,
@@ -90,9 +93,11 @@ fn lower_module_targets<'a>(
     seam: SeamFacts,
     mem_types: &mut MemTypes,
     record_layouts: &ck_lower::layout::RecordLayouts,
+    mono: &mut MonoTable,
 ) -> Result<(), CompileError> {
     let (done, next, out) = acc;
-    let Some((scope, decls, here)) = module_targets_here(f, targets, analysis, interner) else {
+    let Some((scope, decls, here)) = module_targets_here(f, targets, analysis, interner, mono)
+    else {
         return Ok(());
     };
     let resolved = resolve_module_bodies(
@@ -117,22 +122,27 @@ fn lower_module_targets<'a>(
         if done.contains(&t) {
             continue;
         }
-        let Some(&idx) = resolved.bodies_by_fn.get(&t) else {
+        // LC6: a stamp target's `t` is a MINTED id (never in this module's
+        // `decls`/bodies) — resolve its template `orig` to read the declaration
+        // and body from; a plain target is its own template.
+        let orig = mono.stamp_origin(t).map_or(t, |(o, _)| o);
+        let Some(&idx) = resolved.bodies_by_fn.get(&orig) else {
             continue;
         };
-        let Some(fn_decl) = decls.get(&t).copied() else {
+        let Some(fn_decl) = decls.get(&orig).copied() else {
             continue;
         };
         let Some(lowered) = lower_provider_fn(
             f,
             fn_decl,
-            t,
+            (t, orig),
             &resolved.bodies[idx],
             tables,
             scope,
             interner,
             (&raise_facts, seam),
             record_layouts,
+            (mono, &analysis.intrinsics),
         )?
         else {
             continue;
@@ -159,6 +169,7 @@ fn module_targets_here<'a, 'b>(
     targets: &std::collections::HashSet<FnId>,
     analysis: &'b ClosureAnalysis,
     interner: &mut Interner,
+    mono: &MonoTable,
 ) -> Option<(
     &'b ModuleScope,
     std::collections::HashMap<FnId, ck_syntax::FnDecl<'a>>,
@@ -169,10 +180,13 @@ fn module_targets_here<'a, 'b>(
         .and_then(|m| analysis.linked.modules.module(interner.intern(m)))?;
     let scope = analysis.linked.modules.scope(module_id)?;
     let decls = crate::user_fns::fn_decls_by_id(&f.tree, &f.src, scope, interner);
+    // LC6: a stamp target is held by the module that declares its TEMPLATE
+    // (`orig`), never the minted id — resolve through `stamp_origin` before the
+    // membership test so a stamped copy is routed to its template's module.
     let here: Vec<FnId> = targets
         .iter()
         .copied()
-        .filter(|t| decls.contains_key(t))
+        .filter(|t| decls.contains_key(&mono.stamp_origin(*t).map_or(*t, |(o, _)| o)))
         .collect();
     if here.is_empty() {
         return None;
@@ -218,46 +232,58 @@ fn record_lowered_target<'a>(
 /// **typed** (LC1: its `TypeckResults` re-checked against the project-global
 /// `tables` for this exact HIR body; a stdlib body's diagnostics reconcile
 /// against the stdlib's own `trap.md`, so the re-check surfaces nothing new).
-/// `Ok(None)` for a bodiless decl (already diagnosed upstream). `facts` is
-/// the (module raise facts, seam facts) pair — `Arena::alloc`'s OOM
-/// `Panic::raise` desugars through the former (FS5-Arena), `Supervisor.ck`'s
-/// special forms through the latter (`FS7a`); the variant-fact
-/// table stays empty as before LC2 (a stdlib body's bare-`Bool` `match`
-/// needs none; a variant `match` would fail honestly).
-#[allow(clippy::too_many_arguments)] // the FS3 per-fn lowering grew the seam facts pair, already bundled.
+/// `Ok(None)` for a bodiless decl (already diagnosed upstream). `ids` is the
+/// `(emit id, template orig)` pair — equal for a plain fn; for a stamp the emit
+/// id is the minted copy and `orig` the template read from. `facts` is the
+/// (module raise facts, seam facts) pair — `Arena::alloc`'s OOM `Panic::raise`
+/// desugars through the former (FS5-Arena), `Supervisor.ck`'s special forms
+/// through the latter (`FS7a`). `mono` is the (shared LC6 registry, intrinsics)
+/// pair: the body's own generic call sites stamp through it exactly as the
+/// same-module callee path does (`user_fns.rs`) — a plain body with no generic
+/// call yields an inert table, so plain providers lower byte-identically.
+#[allow(clippy::too_many_arguments)] // the FS3 per-fn lowering grew the seam facts pair + the (mono, intrinsics) pair, already bundled.
 fn lower_provider_fn<'a>(
     f: &'a LoadedFile,
     fn_decl: ck_syntax::FnDecl<'_>,
-    fn_id: FnId,
+    ids: (FnId, FnId),
     resolved_body: &ck_resolve::ResolvedBody,
     tables: &Tables,
     scope: &ModuleScope,
     interner: &mut Interner,
     facts: (&ck_lower::RaiseFacts, SeamFacts),
     record_layouts: &ck_lower::layout::RecordLayouts,
+    mono: (&mut MonoTable, &IntrinsicTargets),
 ) -> Result<Option<LoweredUserFn<'a>>, CompileError> {
     let (raise_facts, seam) = facts;
+    let (emit_id, orig) = ids;
+    let (mono_table, intrinsics) = mono;
     let Some(body_node) = fn_decl.body() else {
         return Ok(None);
     };
-    let sig = tables.signatures.fn_signature(fn_id);
-    let params = sig.map(|s| s.params.clone()).unwrap_or_default();
-    let ret = sig.map_or(Ty::Unit, |s| s.ret.clone());
+    // LC6 cross-module: a stamp substitutes the template's `Var` params by its
+    // concrete type arguments (`stamp_origin`); a plain fn substitutes nothing.
+    let sig = tables.signatures.fn_signature(orig);
+    let stamp_args: Option<Vec<Ty>> = mono_table.stamp_origin(emit_id).map(|(_, a)| a.to_vec());
+    let (subst, params, ret) = stamp_signature(sig, stamp_args.as_deref());
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
     let types = typecheck::fn_body_types(
         fn_decl,
         &hir,
         resolved_body,
-        fn_id,
+        orig,
         tables,
         &f.src,
         scope,
         interner,
     );
-    // B: the provider body's own variant facts (FC-b mixed-union crossings), built
-    // from its HIR exactly as the same-module callee path does (`user_fns.rs`); a
-    // record-only provider builds an inert table. Generic stamps stay empty —
-    // cross-module generic monomorphization is out of LC6's same-module frame.
+    // A stamp lowers the template's one body with its type arguments substituted
+    // throughout the checked results — never a re-check (plan.md §5).
+    let types = if stamp_args.is_some() {
+        types.substituted(&subst)
+    } else {
+        types
+    };
+    // B: the provider body's own variant facts, built from its HIR (`user_fns.rs`).
     let variant_facts = crate::compile::maps::build_variant_facts(
         &f.tree,
         &f.src,
@@ -266,6 +292,8 @@ fn lower_provider_fn<'a>(
         interner,
         &tables.payload_types,
     );
+    let stamp_cx = stamp_args.as_ref().map(|a| (orig, a.as_slice()));
+    let stamps = body_generic_stamps(&hir, &types, stamp_cx, (mono_table, intrinsics), interner)?;
     let body = ck_lower::lower_body_full(
         &hir,
         &types,
@@ -275,7 +303,7 @@ fn lower_provider_fn<'a>(
         &variant_facts,
         record_layouts,
         (interner.string_id(), interner.empty_string_id()),
-        &ck_lower::GenericStamps::default(),
+        &stamps,
         raise_facts,
         seam.arena,
         seam.supervisor,
@@ -286,11 +314,66 @@ fn lower_provider_fn<'a>(
     )
     .map_err(|e| lowering_failed(&e))?;
     Ok(Some(LoweredUserFn {
-        fn_id,
+        fn_id: emit_id,
         body,
         params,
         ret,
         src: &f.src,
         param_base: 0,
     }))
+}
+
+/// The LC6 stamp substitution for one cross-module target: its type-argument
+/// `Var → concrete` substitution (empty for a plain fn or when `stamp_args` is
+/// `None`) plus the substituted parameter / return types read off the template
+/// [`FnSignature`]. A stamp zips the template's `type_param_vars` against its
+/// concrete arguments; a plain fn's empty subst leaves every type unchanged.
+fn stamp_signature(
+    sig: Option<&ck_types::FnSignature>,
+    stamp_args: Option<&[Ty]>,
+) -> (Vec<(TypeVarId, Ty)>, Vec<Ty>, Ty) {
+    let subst: Vec<(TypeVarId, Ty)> = match (stamp_args, sig) {
+        (Some(args), Some(s)) => s
+            .type_param_vars()
+            .into_iter()
+            .zip(args.iter().cloned())
+            .collect(),
+        _ => Vec::new(),
+    };
+    let params = sig.map_or_else(Vec::new, |s| {
+        s.params
+            .iter()
+            .map(|p| ck_types::substitute_ty(p, &subst))
+            .collect()
+    });
+    let ret = sig.map_or(Ty::Unit, |s| ck_types::substitute_ty(&s.ret, &subst));
+    (subst, params, ret)
+}
+
+/// The body's OWN LC6 generic stamps (this slice): enumerate its generic call
+/// sites through the shared registry — mirroring `variant_facts`
+/// (build-from-HIR, thread-down). A plain body with no generic call yields an
+/// inert table, so plain providers lower byte-identically. `stamp_cx` arms the
+/// cross-instantiation guard on `(orig, args)` for a stamped body. Newly minted
+/// stamps enter `mono` and ride the emitted body's `user_callees` into the
+/// fixpoint's next round (`record_lowered_target`), so the local `pending` is
+/// unused here — the cross-module worklist is the discovery channel.
+fn body_generic_stamps(
+    hir: &ck_hir::Body,
+    types: &ck_types::TypeckResults,
+    stamp_cx: Option<(FnId, &[Ty])>,
+    mono: (&mut MonoTable, &IntrinsicTargets),
+    interner: &mut Interner,
+) -> Result<ck_lower::GenericStamps, CompileError> {
+    let (mono_table, intrinsics) = mono;
+    let mut pending = Vec::new();
+    stamps_for_body(
+        hir,
+        types,
+        intrinsics,
+        interner,
+        mono_table,
+        &mut pending,
+        stamp_cx,
+    )
 }

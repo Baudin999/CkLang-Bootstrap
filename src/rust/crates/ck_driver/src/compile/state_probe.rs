@@ -322,6 +322,9 @@ fn emit_state_probe_object(
         interner,
         &mut mem_types,
     );
+    // A fresh LC6 registry: the state-probe path threads no entry-minted stamps,
+    // so cross-module generics stay out of its frame (unchanged).
+    let mut mono = super::mono::MonoTable::new();
     let floor_fns = super::cross_module::lower_cross_module_fns(
         probe_floor_targets(entry, user_fns, analysis, arena),
         loaded,
@@ -330,6 +333,7 @@ fn emit_state_probe_object(
         interner,
         seam,
         &mut mem_types,
+        &mut mono,
     )?;
     let mut all_fns = user_fn_refs(user_fns);
     all_fns.extend(user_fn_refs(&floor_fns));

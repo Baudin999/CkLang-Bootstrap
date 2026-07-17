@@ -202,6 +202,10 @@ fn emit_freestanding_tests(
 
     let targets = floor_targets(lowered, &union, (wiring, arena), analysis);
     let mut mem_types = MemTypes::new();
+    // A fresh LC6 registry: the test floor path threads no entry-minted stamps,
+    // so cross-module generics stay out of its frame (unchanged) — a floor body
+    // with its own concrete generic call still stamps self-consistently here.
+    let mut mono = super::mono::MonoTable::new();
     let floor_fns = lower_cross_module_fns(
         targets,
         loaded,
@@ -210,6 +214,7 @@ fn emit_freestanding_tests(
         interner,
         seam,
         &mut mem_types,
+        &mut mono,
     )?;
 
     // Hoist each test body as a behavior fn under a driver-minted FnId (the

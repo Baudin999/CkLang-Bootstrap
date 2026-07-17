@@ -604,6 +604,7 @@ fn lower_reachable_fns<'a>(
         interner,
         parts.seam,
         &mut mem_types,
+        &mut mono,
     )?;
     let floor_fns = lower_cross_module_fns(
         floor_targets(floor, (&user_fns, &provider_fns), parts, (sup, arena)),
@@ -613,6 +614,7 @@ fn lower_reachable_fns<'a>(
         interner,
         parts.seam,
         &mut mem_types,
+        &mut mono,
     )?;
     Ok(ReachableFns {
         user_fns,
