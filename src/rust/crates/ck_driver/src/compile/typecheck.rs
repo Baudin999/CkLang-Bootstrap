@@ -88,6 +88,28 @@ pub(super) fn typecheck_app_closure(
     surface: Surface,
     interner: &mut Interner,
 ) -> Result<Tables, CompileError> {
+    let (tables, diags) = run_type_cascade(loaded, app_root, linked, effects, surface, interner);
+    if diags.is_empty() {
+        return Ok(tables);
+    }
+    Err(CompileError::FrontEnd(render_app_diags(loaded, &diags)))
+}
+
+/// Run the app-owned type-check cascade and return the project-global [`Tables`]
+/// paired with the app-filtered, structured diagnostics. The shared core of the
+/// two callers — [`typecheck_app_closure`] (the run / test gate, which wraps a
+/// non-empty result into a rendered [`CompileError::FrontEnd`]) and
+/// [`app_type_diagnostics`] (the `ckc check` path, which renders per file
+/// itself). One cascade over one body walk, so check and run can never disagree
+/// on whether a body is well-typed.
+fn run_type_cascade(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    linked: &LinkedProject,
+    effects: &ProjectEffectTable,
+    surface: Surface,
+    interner: &mut Interner,
+) -> (Tables, Vec<Diagnostic>) {
     let pages = closure_type_pages(loaded, linked, interner);
     let mut diags: Vec<Diagnostic> = Vec::new();
     let tables = build_closure_tables(&pages, &linked.modules, interner, &mut diags);
@@ -102,10 +124,25 @@ pub(super) fn typecheck_app_closure(
             .path_of(d.span.file)
             .is_some_and(|p| p.starts_with(app_root))
     });
-    if diags.is_empty() {
-        return Ok(tables);
-    }
-    Err(CompileError::FrontEnd(render_app_diags(loaded, &diags)))
+    (tables, diags)
+}
+
+/// The app-owned **type-stage** diagnostics of the loaded closure, returned
+/// structured (not rendered) so [`crate::load::closure_load`] can fold them into
+/// the check path — this is what makes `ckc check <dir>` surface the SAME type
+/// errors `ckc run` would (F5a). It runs the identical [`run_type_cascade`] the
+/// run path gates on, at [`Surface::Run`]. The caller only reaches it on a
+/// resolution-clean app closure, exactly as [`super::compile_project_object`]
+/// reaches [`typecheck_app_closure`] only after `closure_load` is app-clean — so
+/// the type checker never runs over a broken parse and manufactures cascades.
+pub(crate) fn app_type_diagnostics(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    linked: &LinkedProject,
+    effects: &ProjectEffectTable,
+    interner: &mut Interner,
+) -> Vec<Diagnostic> {
+    run_type_cascade(loaded, app_root, linked, effects, Surface::Run, interner).1
 }
 
 /// Build the project-global [`Tables`] over the loaded closure **without**

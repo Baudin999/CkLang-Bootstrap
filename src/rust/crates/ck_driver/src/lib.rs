@@ -446,7 +446,16 @@ fn check_file(path: &Path, traps: bool) -> ExitCode {
 /// [`app::closure_diagnostics`] — the same `closure_load` the `run` path and the
 /// corpus reconcile gate consume.
 fn check_project(dir: &Path, stdlib: &Path, traps: bool) -> ExitCode {
-    let files = app::closure_diagnostics(dir, stdlib);
+    // Plain `ckc check` validates the app fully — resolution **and** the type
+    // checker (F5a), so it agrees with `ckc run` on well-typedness. `--traps`
+    // emits `trap.md` blocks for the corpus reconcile, whose contract is
+    // front-end (resolution) completeness; it stays resolution-only so the
+    // trap.md-generating command and the reconcile gate cannot diverge.
+    let files = if traps {
+        app::closure_diagnostics(dir, stdlib)
+    } else {
+        app::closure_check_diagnostics(dir, stdlib)
+    };
     let mut clean = true;
     let mut rendered = String::new();
     for (path, src, diagnostics) in &files {

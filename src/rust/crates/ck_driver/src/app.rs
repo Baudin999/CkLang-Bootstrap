@@ -50,3 +50,21 @@ pub fn closure_diagnostics(
         .map(|f| (f.path, f.src, f.diagnostics))
         .collect()
 }
+
+/// The `ckc check` closure diagnostics: resolution **plus** the type checker
+/// (F5a), so `ckc check <dir>` surfaces the SAME type errors `ckc run` would.
+/// Distinct from [`closure_diagnostics`] (resolution-only), which the corpus
+/// `trap.md` reconcile consumes; the type stage belongs to the check command,
+/// not the reconcile's front-end-completeness contract.
+///
+/// A file with no diagnostics is omitted; "absent" reads as "clean".
+#[must_use]
+pub fn closure_check_diagnostics(
+    app_root: &Path,
+    stdlib_root: &Path,
+) -> Vec<(PathBuf, String, Vec<Diagnostic>)> {
+    crate::load::closure_check_diagnostics(app_root, stdlib_root)
+        .into_iter()
+        .map(|f| (f.path, f.src, f.diagnostics))
+        .collect()
+}
