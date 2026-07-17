@@ -242,6 +242,18 @@ const RUNTIME_TESTED: &[&str] = &[
     // caller repacks) — no frame pointer crosses; `swap` proves the field words
     // travel; exit 42, freestanding.
     "record_fn_cross",
+    // `record_totality_run::fn_main_lowers_every_record_form` — the L1 gate: one
+    // `fn main` lowers a nested ctor + projection chain, a record literal field
+    // that is a call, a record literal as a call arg, an inline
+    // record-returning-call projection, and a record-returning `= expr` callee;
+    // each form's value is checked so a regression flips to a distinct exit.
+    "record_totality",
+    // `record_cross_module_run::fn_main_crosses_a_foreign_module_record_by_value`
+    // — the L1 cross-module gate: a record declared in a FOREIGN module crosses
+    // the module boundary BY VALUE (return) and projects (`proj(r.a)`), proving
+    // the real record-ABI table is threaded into the cross-module lowering path;
+    // exit 42, freestanding.
+    "record_cross_module",
     // `bytes_roundtrip_run::fn_main_roundtrips_bytes_through_the_cklang_bytes_unit`
     // — the MA1.5 gate: the pure-CkLang `Bytes::copy` (while<65536> over the
     // `::<u8>` width) round-trips region-to-region (stop-at-len proven) and

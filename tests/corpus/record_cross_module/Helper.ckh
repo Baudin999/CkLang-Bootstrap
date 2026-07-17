@@ -1,0 +1,6 @@
+mod Helper
+
+record HRec { a: Int, b: Int }
+
+fn mk(x: Int) -> HRec
+fn proj(r: HRec) -> Int

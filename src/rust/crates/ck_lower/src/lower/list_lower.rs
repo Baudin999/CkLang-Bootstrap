@@ -46,6 +46,7 @@ enum Elem {
 }
 
 /// The element shape of one desugared list literal — what an index-read loads.
+#[derive(Clone)]
 pub(super) enum ListShape {
     /// No elements: stride 0, nothing indexable.
     Empty,
@@ -213,19 +214,69 @@ impl Lowering<'_> {
         index: HirExprId,
     ) -> Result<ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
-        if !matches!(self.hir.expr(receiver).kind, hir::ExprKind::List { .. }) {
-            let kind = ExprKind::Index {
-                receiver: self.lower_expr(receiver)?,
-                index: self.lower_expr(index)?,
-            };
-            let id = self.builder.alloc(kind, span);
-            self.record_type(id, hid);
-            return Ok(id);
+        // Off a list **literal** the buffer is materialized here; off a
+        // `let`-bound list **local** (LC4, the list twin of a record local)
+        // the buffer is the local itself, with the element shape it recorded.
+        if matches!(self.hir.expr(receiver).kind, hir::ExprKind::List { .. }) {
+            let (buffer, shape) = self.lower_list_literal(receiver)?;
+            return self.lower_scalar_index(hid, (buffer, &shape), index, span);
         }
-        let (buffer, shape) = self.lower_list_literal(receiver)?;
-        // A record element is read via field projection
-        // (`lower_list_index_field`); a bare record / empty-list index has no
-        // scalar value — honest, exactly what codegen rejected pre-LC4.
+        if let hir::ExprKind::Ref(hir::Resolution::Local(local)) = &self.hir.expr(receiver).kind
+            && let Some(shape) = self.list_locals.get(local).cloned()
+        {
+            let buffer = *local;
+            return self.lower_scalar_index(hid, (buffer, &shape), index, span);
+        }
+        // Any other receiver (the mock-region `List` fields) keeps the
+        // transitional [`ExprKind::Index`] node for the codegen-owned tier.
+        let kind = ExprKind::Index {
+            receiver: self.lower_expr(receiver)?,
+            index: self.lower_expr(index)?,
+        };
+        let id = self.builder.alloc(kind, span);
+        self.record_type(id, hid);
+        Ok(id)
+    }
+
+    /// Bind `let local = [ … ]`: materialize the list literal's buffer, bind
+    /// the local to its base-pointer word, and record the element shape on the
+    /// local (the list twin of a record local, `record_lower`) so a later
+    /// `local[i]` desugars off it. The bare-root mock `state {}` list keeps its
+    /// transitional node, but that is a body root, never a `let` initializer.
+    pub(super) fn lower_let_list_binder(
+        &mut self,
+        local: LocalId,
+        value: HirExprId,
+        span: Span,
+    ) -> Result<(), LowerError> {
+        let (buffer, shape) = self.lower_list_literal(value)?;
+        let buf_ref = self.local_ref(buffer, span);
+        self.record_type(buf_ref, value);
+        self.push_stmt(
+            crate::floor_ir::StmtKind::Let {
+                binding: crate::floor_ir::LetBinding::Simple(Some(local)),
+                value: buf_ref,
+            },
+            span,
+        );
+        self.list_locals.insert(local, shape);
+        self.local_words.insert(local, 1);
+        Ok(())
+    }
+
+    /// Emit a scalar index-read `xs[i]` off a materialized buffer local + its
+    /// element shape: `Offset` (`buffer + i * stride`) + a `Load` of the
+    /// element repr. A record element is read via field projection
+    /// ([`Self::lower_list_index_field`]); a bare record / empty-list index has
+    /// no scalar value — honest, exactly what codegen rejected pre-LC4.
+    fn lower_scalar_index(
+        &mut self,
+        hid: HirExprId,
+        buffer: (LocalId, &ListShape),
+        index: HirExprId,
+        span: Span,
+    ) -> Result<ExprId, LowerError> {
+        let (buffer, shape) = buffer;
         let stride = shape.stride();
         let ListShape::Scalar(repr) = shape else {
             return Err(LowerError::ListLayout(span));
@@ -235,7 +286,7 @@ impl Lowering<'_> {
             ExprKind::Load {
                 addr: address,
                 offset: 0,
-                repr,
+                repr: repr.clone(),
             },
             span,
         );

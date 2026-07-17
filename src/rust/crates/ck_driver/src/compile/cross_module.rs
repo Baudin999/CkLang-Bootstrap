@@ -38,6 +38,13 @@ pub(super) fn lower_cross_module_fns<'a>(
     let mut done: std::collections::HashSet<FnId> = std::collections::HashSet::new();
     let mut out: Vec<LoweredUserFn<'a>> = Vec::new();
 
+    // B (FC-a cross-module): the SAME shared value-type ABI table `fn main` and
+    // its same-module callees lower under (`user_fns.rs` `build_abi_layouts`),
+    // built once here where `interner` + `tables` are in hand and threaded into
+    // every provider body — so a stdlib- or foreign-module record crosses the
+    // boundary + projects by the same layout the caller uses, never an empty one.
+    let record_layouts = crate::compile::record_abi::build_abi_layouts(interner, tables);
+
     while !targets.is_empty() {
         let mut next: std::collections::HashSet<FnId> = std::collections::HashSet::new();
         for f in loaded.module_files() {
@@ -50,6 +57,7 @@ pub(super) fn lower_cross_module_fns<'a>(
                 (&mut done, &mut next, &mut out),
                 seam,
                 mem_types,
+                &record_layouts,
             )?;
         }
         // Only carry forward callees not yet lowered; targets never found in any
@@ -81,6 +89,7 @@ fn lower_module_targets<'a>(
     ),
     seam: SeamFacts,
     mem_types: &mut MemTypes,
+    record_layouts: &ck_lower::layout::RecordLayouts,
 ) -> Result<(), CompileError> {
     let (done, next, out) = acc;
     let Some((scope, decls, here)) = module_targets_here(f, targets, analysis, interner) else {
@@ -123,6 +132,7 @@ fn lower_module_targets<'a>(
             scope,
             interner,
             (&raise_facts, seam),
+            record_layouts,
         )?
         else {
             continue;
@@ -224,6 +234,7 @@ fn lower_provider_fn<'a>(
     scope: &ModuleScope,
     interner: &mut Interner,
     facts: (&ck_lower::RaiseFacts, SeamFacts),
+    record_layouts: &ck_lower::layout::RecordLayouts,
 ) -> Result<Option<LoweredUserFn<'a>>, CompileError> {
     let (raise_facts, seam) = facts;
     let Some(body_node) = fn_decl.body() else {
@@ -243,14 +254,26 @@ fn lower_provider_fn<'a>(
         scope,
         interner,
     );
+    // B: the provider body's own variant facts (FC-b mixed-union crossings), built
+    // from its HIR exactly as the same-module callee path does (`user_fns.rs`); a
+    // record-only provider builds an inert table. Generic stamps stay empty —
+    // cross-module generic monomorphization is out of LC6's same-module frame.
+    let variant_facts = crate::compile::maps::build_variant_facts(
+        &f.tree,
+        &f.src,
+        scope,
+        &hir,
+        interner,
+        &tables.payload_types,
+    );
     let body = ck_lower::lower_body_full(
         &hir,
         &types,
         &f.src,
         ck_lower::ListMethods::default(),
         &[],
-        &ck_lower::VariantFacts::default(),
-        &ck_lower::layout::RecordLayouts::default(),
+        &variant_facts,
+        record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
         raise_facts,

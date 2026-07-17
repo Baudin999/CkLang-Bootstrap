@@ -345,6 +345,10 @@ impl Lowering<'_> {
             self.local_words.insert(local, 1);
             return Ok(());
         }
+        // A `let`-bound list literal (LC4, the list twin of a record local).
+        if matches!(self.hir.expr(value).kind, hir::ExprKind::List { .. }) {
+            return self.lower_let_list_binder(local, value, span);
+        }
         let value = self.lower_expr(value)?;
         // The `let` slot is the second coercion surface (§1.3/§1.5): the ONE
         // `coerce` entry carries the initializer's value into the binder's

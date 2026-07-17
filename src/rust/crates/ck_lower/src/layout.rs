@@ -236,6 +236,11 @@ pub trait FloorExprs {
     /// The well-known `String` / `EmptyString` ids (values V4) — so the shape
     /// law recognizes the two-word handle by id, never by name.
     fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>);
+    /// The shared value-type ABI [`RecordLayout`] of the record `id`, if `id`
+    /// has a row in the body's threaded [`RecordLayouts`] snapshot — so the
+    /// shape law classifies a record-typed node (a `Call`, a `Record` literal,
+    /// a record-typed projection) by its `TypeId`'s layout, never by a name.
+    fn record_layout(&self, id: TypeId) -> Option<Arc<RecordLayout>>;
 }
 
 impl FloorExprs for Body {
@@ -254,6 +259,10 @@ impl FloorExprs for Body {
     fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>) {
         Body::string_ids(self)
     }
+
+    fn record_layout(&self, id: TypeId) -> Option<Arc<RecordLayout>> {
+        self.record_layouts().get(&id).map(Arc::clone)
+    }
 }
 
 impl FloorExprs for BodyBuilder {
@@ -271,6 +280,10 @@ impl FloorExprs for BodyBuilder {
 
     fn string_ids(&self) -> (Option<TypeId>, Option<TypeId>) {
         BodyBuilder::string_ids(self)
+    }
+
+    fn record_layout(&self, id: TypeId) -> Option<Arc<RecordLayout>> {
+        self.record_layouts().get(&id).map(Arc::clone)
     }
 }
 
@@ -327,7 +340,13 @@ pub fn value_repr(
             Some(2) => Some(ValueRepr::Str),
             _ => ty_repr(exprs, exprs.recorded_ty(id)),
         },
-        _ => None,
+        // Any shape-less node (a `Call`, a transitional `Record` literal, a
+        // record-typed projection) classifies from its recorded type — the LC1
+        // side-table is total over the type-checked grammar, so a record- or
+        // scalar-returning form gets a repr instead of an honest `None`. This is
+        // the totality fallback (root cause A): selection stays on the recorded
+        // `TypeId`'s shape (a leaf's repr, a record's layout), never a name.
+        _ => ty_repr(exprs, exprs.recorded_ty(id)),
     }
 }
 
@@ -370,7 +389,13 @@ fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
         }
     }
     match ty {
-        Ty::Nominal { id, args } if args.is_empty() => exprs.leaf(*id).map(scalar_repr),
+        Ty::Nominal { id, args } if args.is_empty() => exprs
+            .leaf(*id)
+            .map(scalar_repr)
+            // A record nominal (no scalar leaf) classifies by its shared ABI
+            // layout row (FC-a) — the flattened word sequence a record value
+            // occupies inline / crosses a boundary as, keyed by `TypeId`.
+            .or_else(|| exprs.record_layout(*id).map(ValueRepr::Record)),
         Ty::Union(_) => Some(ValueRepr::Variant),
         _ => None,
     }

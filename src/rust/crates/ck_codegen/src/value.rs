@@ -248,14 +248,15 @@ pub(super) fn emit_scalar_value(
         ExprKind::CellBase { symbol, size } => {
             super::cell::cell_addr(fb, module, inputs.pointer, symbol, *size)
         }
-        // A pass-computed `Load`, or a residual transitional read (mock
-        // regions / region-list elements) — one word required.
-        ExprKind::Load { .. } | ExprKind::FieldAccess { .. } | ExprKind::Index { .. } => {
-            emit_single_read(fb, module, inputs, locals, id)
+        // A record value materializes its frame base; every other read is one
+        // word (mock regions / list elements) — see [`super::record_value`].
+        ExprKind::Record { .. }
+        | ExprKind::Load { .. }
+        | ExprKind::FieldAccess { .. }
+        | ExprKind::Index { .. } => {
+            super::record_value::emit_read_or_record(fb, module, inputs, locals, id)
         }
-        // The indirect-call tier (LC7) — mechanical (`super::indirect`): a
-        // function pointer is one word; an indirect call in value position
-        // yields its declared single result word.
+        // The indirect-call tier (LC7) — mechanical (`super::indirect`).
         ExprKind::FuncAddr { .. } => super::indirect::emit_func_addr(fb, module, inputs, id),
         ExprKind::CallIndirect { .. } => {
             super::indirect::emit_call_indirect_value(fb, module, inputs, locals, id)
@@ -294,7 +295,7 @@ fn emit_scalar_ref(
 /// Emit a one-word read — a memory-primitive `Load` (LC3/LC4) or a residual
 /// mock-region `FieldAccess` / `Index` — requiring exactly one value word (a
 /// two-word `String` read in scalar position is an honest error).
-fn emit_single_read(
+pub(super) fn emit_single_read(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
@@ -306,7 +307,7 @@ fn emit_single_read(
     match &node.kind {
         ExprKind::Load { .. } => emit_load_words(fb, module, inputs, locals, id, &mut values)?,
         ExprKind::FieldAccess { .. } => {
-            emit_field_values(fb, module, inputs, locals, id, &mut values)?;
+            super::record_value::emit_field_values(fb, module, inputs, locals, id, &mut values)?;
         }
         _ => super::list::emit_index_values(fb, module, inputs, locals, id, &mut values)?,
     }
@@ -448,6 +449,12 @@ pub(super) fn store_value_at(
             .store(MemFlags::trusted(), buffer, base, base_offset);
         return Ok(());
     }
+    // A record-typed value that is NOT a literal (a record-returning call, a
+    // record-typed projection) copies its flattened words inline (the FC-a ABI
+    // flattening), never a base pointer ([`super::record_value`]).
+    if super::record_value::store_record_flat(fb, module, inputs, locals, id, base, base_offset)? {
+        return Ok(());
+    }
     let mut values = Vec::new();
     emit_arg(fb, module, inputs, locals, id, &mut values)?;
     let mut offset = base_offset;
@@ -456,37 +463,6 @@ pub(super) fn store_value_at(
         offset += word_offset(fb.func.dfg.value_type(value).bytes());
     }
     Ok(())
-}
-
-/// Project a **transitional** `FieldAccess`, appending its value word(s) to
-/// `out`. Since LC3/LC4 every frame-record and list-literal-element
-/// projection desugars to a `Load` in the pass, so only the codegen-owned
-/// mock receivers remain: a mock-state region field (`s.count`, E3) and a
-/// record element of a region list (`s.entries[0].message`, E5). Anything
-/// else is an honest error.
-pub(super) fn emit_field_values(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &LocalSlots,
-    access_id: ExprId,
-    out: &mut Vec<Value>,
-) -> Result<(), CodegenError> {
-    let node = inputs.body.expr(access_id);
-    let ExprKind::FieldAccess {
-        receiver,
-        field_name,
-    } = &node.kind
-    else {
-        return Err(CodegenError::Unsupported(node.span));
-    };
-    if super::mock_state::try_emit_region_field(fb, module, inputs, *receiver, *field_name, out)? {
-        return Ok(());
-    }
-    if super::list::try_emit_region_record_field(fb, module, inputs, locals, access_id, out)? {
-        return Ok(());
-    }
-    Err(CodegenError::Unsupported(node.span))
 }
 
 /// Lower one call argument into the flat Cranelift value list the callee is
@@ -535,11 +511,11 @@ pub(crate) fn emit_arg(
             out.push(emit_scalar_value(fb, module, inputs, locals, *len)?);
             Ok(())
         }
-        // A transitional record projection (a mock-region read): its value(s)
-        // push straight onto the argument list — an `Int` field one `i64`, a
-        // `String` field the `(ptr, len)` pair — so a field can flow into an
-        // effect op or another record.
-        ExprKind::FieldAccess { .. } => emit_field_values(fb, module, inputs, locals, id, out),
+        // A field projection (a mock-region read, or an L1 record-typed
+        // receiver) pushes its value word(s) straight onto the argument list.
+        ExprKind::FieldAccess { .. } => {
+            super::record_value::emit_field_values(fb, module, inputs, locals, id, out)
+        }
         // A desugared frame-field / list-element read (LC3/LC4): its
         // pass-computed word(s) push straight onto the argument list.
         ExprKind::Load { .. } => emit_load_words(fb, module, inputs, locals, id, out),

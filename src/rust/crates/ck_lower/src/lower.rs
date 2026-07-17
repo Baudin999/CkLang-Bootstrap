@@ -136,6 +136,11 @@ struct Lowering<'a> {
     /// (LC3) — what makes `p.x`, `p with { … }`, and `let R { … } = p` lower
     /// to offset `Load`s/`Store`s off `p`'s frame.
     record_locals: HashMap<LocalId, Arc<RecordLayout>>,
+    /// The element shape of each local bound to a list-literal buffer (LC4) —
+    /// the list twin of [`Self::record_locals`], so `xs[i]` off a `let`-bound
+    /// list local desugars to the same `Offset` + `Load` as an index off the
+    /// literal itself, reading the element stride/repr this local recorded.
+    list_locals: HashMap<LocalId, list_lower::ListShape>,
     /// The body's root when it is a bare (non-`Block`) expression — a mock
     /// `state { }` field initializer, whose root list literal stays the
     /// transitional [`ExprKind::List`] (LC4's one list-desugar exception).

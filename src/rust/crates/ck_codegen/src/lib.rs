@@ -60,6 +60,7 @@ mod list;
 mod mock_layout;
 mod mock_state;
 mod raise;
+mod record_value;
 mod resolution;
 mod strings;
 mod test_object;

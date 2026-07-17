@@ -140,9 +140,8 @@ pub fn lower_body_full(
 ) -> Result<floor_ir::Body, LowerError> {
     let root = hir.root();
     let root_span = hir.expr(root).span;
-    // A body whose root is a bare (non-`Block`) expression is a mock
-    // `state { }` field initializer — the one surface whose list literal stays
-    // the transitional node (codegen's region init consumes it whole, LC4).
+    // A bare (non-`Block`) root is a mock `state { }` field initializer — the
+    // one surface whose list literal stays transitional (LC4, consumed whole).
     let bare_root = (!matches!(hir.expr(root).kind, hir::ExprKind::Block { .. })).then_some(root);
     let mut cx = Lowering {
         hir,
@@ -166,6 +165,7 @@ pub fn lower_body_full(
         next_synthetic: synthetic_base(hir, local_names),
         local_words: HashMap::new(),
         record_locals: HashMap::new(),
+        list_locals: HashMap::new(),
         bare_root,
         scopes: Vec::new(),
         checked_call_ok: None,
