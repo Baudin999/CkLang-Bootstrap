@@ -1,0 +1,4 @@
+mod Helper
+
+fn identity<T>(v: T) -> T
+fn wrap<T>(v: T) -> T

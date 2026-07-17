@@ -70,6 +70,20 @@ impl MonoTable {
     fn count_for(&self, orig: FnId) -> usize {
         self.stamps.iter().filter(|e| e.orig == orig).count()
     }
+
+    /// Reverse lookup: the `(template, type-args)` a minted `stamped` [`FnId`]
+    /// came from, if it names a stamp (`None` for a plain, un-stamped fn). The
+    /// cross-module lowering path (`compile::cross_module`) reads it to lower a
+    /// stamped copy referenced from another module — the template body, its
+    /// type arguments substituted throughout, emitted under `stamped` — the
+    /// SAME registry the entry's `stamps_for_body` minted into, so a stamp
+    /// minted while lowering `fn main` is recognized when its module lowers it.
+    pub(crate) fn stamp_origin(&self, stamped: FnId) -> Option<(FnId, &[Ty])> {
+        self.stamps
+            .iter()
+            .find(|e| e.stamped == stamped)
+            .map(|e| (e.orig, e.args.as_slice()))
+    }
 }
 
 /// One stamp the discovery worklist still has to lower: the template to read

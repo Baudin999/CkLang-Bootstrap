@@ -234,13 +234,19 @@ pub(crate) fn collect_user_fns<'src>(
 /// `user_callees` as a plain minted id too (never in `decls`); marking that
 /// echo visited would swallow the real `Work::Stamp` item behind it.
 ///
+/// LC6 cross-module (this slice): a stamp whose template lives in ANOTHER
+/// module is also `Ok(None)` here — its stamped `FnId` rides the entry floor +
+/// same-module bodies as an ordinary `Ref`, so the FS3 cross-module fixpoint
+/// (`compile::cross_module`) picks it up off `user_callees` and lowers the
+/// template body with its type arguments substituted, under the shared
+/// [`MonoTable`]. Erroring here (as before this slice) would refuse an app that
+/// pins a stdlib generic; skipping routes it to the path that CAN lower it.
+///
 /// # Errors
-/// [`CompileError::Codegen`] for a stamp whose template lives in another
-/// module (its call site already targets the minted `FnId` — skipping would
-/// dangle the symbol), a generic template reached WITHOUT an instantiation (a
-/// closed template never lowers as itself, plan.md §5 — the entry paths that
-/// thread no stamps yet). A return type is not gated (FC-a — its crossing shape
-/// is codegen's ABI concern).
+/// [`CompileError::Codegen`] for a generic template reached WITHOUT an
+/// instantiation (a closed template never lowers as itself, plan.md §5 — the
+/// entry paths that thread no stamps yet). A return type is not gated (FC-a —
+/// its crossing shape is codegen's ABI concern).
 /// What [`resolve_work`] hands back for one lowerable work item: the
 /// declaration, its resolved body index, the LC6 substitution (empty for a
 /// plain monomorphic callee), and the substituted parameter / return types.
@@ -258,13 +264,12 @@ fn resolve_work<'t>(
     interner: &Interner,
 ) -> Result<Option<WorkParts<'t>>, CompileError> {
     let Some(fn_decl) = decls.get(&fn_id) else {
-        if stamp.is_some() {
-            return Err(CompileError::Codegen(
-                "ckc: a generic fn instantiated from another module is outside \
-                 LC6's frame (same-module templates only)"
-                    .to_owned(),
-            ));
-        }
+        // Cross-module (plain callee OR a stamp whose template lives in another
+        // module): skip WITHOUT marking visited. A plain cross-module callee is
+        // out of same-module frame; a cross-module stamp's stamped `FnId` rides
+        // the lowered bodies as a `Ref` and the FS3 cross-module fixpoint lowers
+        // it under the shared `MonoTable` (this slice). Not an error either way.
+        let _ = stamp;
         return Ok(None);
     };
     let Some(&body_idx) = cx.resolved.bodies_by_fn.get(&fn_id) else {

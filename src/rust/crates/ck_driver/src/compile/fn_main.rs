@@ -92,6 +92,7 @@ pub(super) fn try_emit_fn_main<'a>(
         tables,
         interner,
         seam,
+        &mut mono,
     )?;
 
     let mut all_user_fns = user_fn_refs(&main_user_fns);
@@ -166,7 +167,7 @@ type SupportFns<'a> = (
 ///   path (its providers are still `= intrinsic`).
 /// - **FS5-Arena** — when the lowered program allocates, lower the CkLang
 ///   arena unit + hand back the entry's install fn ([`lower_arena_unit`]).
-#[allow(clippy::too_many_arguments)] // the try_emit_fn_main split under the R4 cap: the entry context bundle plus the shared lowering inputs.
+#[allow(clippy::too_many_arguments)] // the try_emit_fn_main split under the R4 cap: the entry context bundle plus the shared lowering inputs (incl. the LC6 mono registry).
 fn lower_support_fns<'a>(
     entry: (
         &LoadedFile,
@@ -181,6 +182,7 @@ fn lower_support_fns<'a>(
     tables: &Tables,
     interner: &mut Interner,
     seam: SeamFacts,
+    mono: &mut super::mono::MonoTable,
 ) -> Result<SupportFns<'a>, CompileError> {
     let (f, scope, floor, main_user_fns) = entry;
     let mut mem_types = MemTypes::new();
@@ -203,6 +205,7 @@ fn lower_support_fns<'a>(
         interner,
         seam,
         &mut mem_types,
+        mono,
     )?;
     // FS6: `main` (or a same-module user fn) can call a **cross-module** fn by
     // qualified path — `Meta::crashed(…)`, the meta floor. Same-module discovery
@@ -223,6 +226,7 @@ fn lower_support_fns<'a>(
         interner,
         seam,
         &mut mem_types,
+        mono,
     )?;
     provider_fns.append(&mut direct_fns);
     let (install, arena_fns) = lower_arena_unit(
@@ -233,6 +237,7 @@ fn lower_support_fns<'a>(
         tables,
         interner,
         (seam, &mut mem_types),
+        mono,
     )?;
     Ok((mem_types, provider_fns, arena_fns, install))
 }
@@ -244,7 +249,7 @@ fn lower_support_fns<'a>(
 /// install fn beside the lowered fns. A program that never allocates lowers
 /// nothing extra (byte-identical binaries). `fs5` is the (seam facts,
 /// mem-type sink) pair.
-#[allow(clippy::too_many_arguments)] // the try_emit_fn_main split under the R4 cap: the wiring, the three lowered-body groups, and the shared lowering context.
+#[allow(clippy::too_many_arguments)] // the try_emit_fn_main split under the R4 cap: the wiring, the three lowered-body groups, the shared lowering context, and the LC6 mono registry.
 fn lower_arena_unit<'a>(
     wiring: Option<super::arena::ArenaWiring>,
     bodies: (&floor_ir::Body, &[LoweredUserFn<'_>], &[LoweredUserFn<'_>]),
@@ -253,6 +258,7 @@ fn lower_arena_unit<'a>(
     tables: &Tables,
     interner: &mut Interner,
     fs5: (SeamFacts, &mut MemTypes),
+    mono: &mut super::mono::MonoTable,
 ) -> Result<(Option<FnId>, Vec<LoweredUserFn<'a>>), CompileError> {
     let (floor, main_user_fns, provider_fns) = bodies;
     let (seam, mem_types) = fs5;
@@ -271,6 +277,7 @@ fn lower_arena_unit<'a>(
             interner,
             seam,
             mem_types,
+            mono,
         )?,
         None => Vec::new(),
     };
@@ -579,6 +586,7 @@ fn lower_main_floor(
 /// legacy shape) are filtered out — dispatch used to route them straight to
 /// their `ck_rt` symbol, so there is nothing to lower. A provider fn outside the
 /// codegen frame surfaces at emit (a backend error), not here.
+#[allow(clippy::too_many_arguments)] // the FS3 provider fixpoint grew the shared LC6 mono registry, threaded so cross-module provider bodies can stamp their own generic calls.
 pub(super) fn lower_dispatched_providers<'a>(
     dispatch: &OpDispatch,
     loaded: &'a LoadedProject,
@@ -587,11 +595,14 @@ pub(super) fn lower_dispatched_providers<'a>(
     interner: &mut Interner,
     seam: SeamFacts,
     mem_types: &mut MemTypes,
+    mono: &mut super::mono::MonoTable,
 ) -> Result<Vec<LoweredUserFn<'a>>, CompileError> {
     let targets: std::collections::HashSet<FnId> = dispatch
         .provider_fns()
         .into_iter()
         .filter(|fn_id| !analysis.intrinsics.contains(*fn_id))
         .collect();
-    lower_cross_module_fns(targets, loaded, analysis, tables, interner, seam, mem_types)
+    lower_cross_module_fns(
+        targets, loaded, analysis, tables, interner, seam, mem_types, mono,
+    )
 }
