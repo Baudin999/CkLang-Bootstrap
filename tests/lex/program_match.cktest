@@ -10,6 +10,20 @@ fn classify(xs: List<Int>) -> String {
   }
 }
 
+# trap
+
+E0063: 5, 17
+E0048: 5, 17
+E0062: 5, 17
+E0063: 6, 5
+E0062: 6, 17
+E0063: 7, 5
+E0048: 7, 9
+E0062: 7, 17
+E0063: 8, 3
+E0048: 8, 3
+E0719: 4, 3
+
 # expected: tokens
 
 /src/main.ck:
@@ -83,6 +97,7 @@ fn classify(xs: List<Int>) -> String {
 
 # expected: diagnostics
 
+error[E0719]: non-exhaustive match: add an arm for a list of 1 or more elements (add a `..rest` arm)
 error[E0063]: expected `->` in match arm
 error[E0048]: expected expression
 error[E0062]: expected `}` to close match body
@@ -93,10 +108,12 @@ error[E0048]: expected expression
 error[E0062]: expected `}` to close match body
 error[E0063]: expected `->` in match arm
 error[E0048]: expected expression
- --> /src/main.ck:5:17
+ --> /src/main.ck:4:3
   |
+2 |
 3 | fn classify(xs: List<Int>) -> String {
 4 |   match xs {
+  |   ^^^^^^^^^^ E0719 (spans 5 lines)
 5 |     []          => "empty"
   |                 ^ E0063
   |                 ^ E0048

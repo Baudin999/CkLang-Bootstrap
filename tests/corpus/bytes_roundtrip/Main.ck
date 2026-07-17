@@ -20,8 +20,8 @@
 mod Main
 
 fn main() -> Int {
-  let src = Alloc::os_acquire(64);
-  let dst = Alloc::os_acquire(64);
+  let src = Alloc::os_acquire(64::<usize>);
+  let dst = Alloc::os_acquire(64::<usize>);
   Floor::store::<u8>(Floor::handle_at(src, 0::<u64>), 40::<u8>);
   Floor::store::<u8>(Floor::handle_at(src, 1::<u64>), 2::<u8>);
   Floor::store::<u8>(Floor::handle_at(src, 2::<u64>), 9::<u8>);

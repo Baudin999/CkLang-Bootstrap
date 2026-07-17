@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use ck_hir::{FnId, OpId, TypeId};
+use ck_hir::{FnId, OpId, Symbol, TypeId};
 use ck_span::Span;
 
 use super::mock_layout::ScalarKind;
@@ -56,6 +56,58 @@ impl IntrinsicTargets {
         self.by_fn
             .get(&fn_id)
             .map(|(m, o)| (m.as_str(), o.as_str()))
+    }
+}
+
+/// The driver-settled **intrinsic-body operand reshape** (parallel to
+/// [`IntrinsicTargets`]): for each floor intrinsic fn whose `= intrinsic.<op>(…)`
+/// body applies a **record projection** to one of its operands, the per-operand
+/// plan the emitter replays at the call site. `Floor::handle_at(base: Region,
+/// offset: usize) = intrinsic.iadd(base.offset, offset)` reshapes operand 0 —
+/// `base.offset` projects the `offset` field of the `base` param — while operand
+/// 1 (`offset`) passes straight through.
+///
+/// An intrinsic body emits exactly ONE op on MATERIALIZED operands; materializing
+/// an operand is ordinary expression evaluation through the one generic value law,
+/// **record projections included**. So each entry's `Vec<Option<Symbol>>` is
+/// indexed by operand position: `None` — the operand is a bare positional param,
+/// so the call argument at that position is emitted as-is (the 1:1 leaves, every
+/// operand `None`); `Some(field)` — the operand is a `receiver.field` member
+/// access whose receiver is the positional param, so codegen projects `field`
+/// (one word) off the call argument at that position ([`super::record_value::emit_record_field`]).
+/// This is *not* a "record in scalar position → first field" rule and *not*
+/// keyed on any fn name: it replays the field the SOURCE names, or nothing.
+///
+/// The driver reads each intrinsic body's operand list off the CST and settles
+/// this table (`ck_lower` must not depend on `ck_resolve`), like every other map
+/// here; codegen only reads it, keyed by the callee [`FnId`]. A fn with no
+/// reshaping operand contributes no row — its absence is an all-pass-through
+/// crossing, identical to today.
+#[derive(Debug, Default, Clone)]
+pub struct IntrinsicReshape {
+    by_fn: HashMap<FnId, Vec<Option<Symbol>>>,
+}
+
+impl IntrinsicReshape {
+    /// An empty table.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record `fn_id`'s per-operand reshape plan: `plan[i]` is `Some(field)` when
+    /// operand `i` projects `field` off its positional param, `None` when it
+    /// passes the call argument through.
+    pub fn insert(&mut self, fn_id: FnId, plan: Vec<Option<Symbol>>) {
+        self.by_fn.insert(fn_id, plan);
+    }
+
+    /// The per-operand reshape plan of an intrinsic fn, if the driver settled one.
+    /// `None` means every operand passes through (no row); codegen then emits over
+    /// the call arguments unchanged.
+    #[must_use]
+    pub(super) fn lookup(&self, fn_id: FnId) -> Option<&[Option<Symbol>]> {
+        self.by_fn.get(&fn_id).map(Vec::as_slice)
     }
 }
 

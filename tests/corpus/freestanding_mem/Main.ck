@@ -6,30 +6,40 @@
 // `ck_entry`'s `i64` return to `exit_group`), so `exit code == 42` proves the
 // store/load round-trip really crossed memory.
 //
-// The round-trip holds the region as an S1 fn PARAMETER (`r: Region`) — no `let`
-// (R2): both `handle_at(r, 0)` recomputations resolve to the SAME address, so the
-// store and the load hit the same word. The machine-op leaves lower to single
-// Cranelift ops (`Floor::handle_at` → `iadd`, `store`/`load` → `store`/`load`);
+// HONEST cross-mmap round-trip (alloc slice): the store and the load are SPLIT
+// into two fns, `put` and `get`, each taking the region BY VALUE and recomputing
+// `Floor::handle_at(r, 4096)` in its OWN frame. Under the dropped-base bug
+// (handle_at = &frame + at) `put` and `get` would address two DIFFERENT stack
+// frames, so `get` would read an uninitialized word — not 42. Only a `handle_at`
+// that reads `r.offset` makes both resolve to the SAME mmap address, so exit 42
+// is a genuine store→load crossing of the mmapped region and NOT a
+// write-then-read-same-frame coincidence. The non-zero 4096 offset also proves
+// the offset is added on top of `r.offset`. (No `let` in the hot path — R2.)
+//
+// The machine-op leaves lower to single Cranelift ops (`Floor::handle_at` →
+// `iadd` of `r.offset` and the offset, `store`/`load` → `store`/`load`);
 // `Alloc::os_acquire` → `mmap`(9) and `Alloc::os_release` → `munmap`(11) via the
 // hand-asm `ck_syscall` trampoline (custom marshalling: anon private rw).
 //
-// The leading `os_release(os_acquire(64), 64)` statement exercises `munmap`
-// honestly without `let`: acquire then release a throwaway region — if munmap
-// faulted, control would never reach the tail and the exit code would not be 42.
-// (Loading a value across a munmap — release-after-observe — needs `let`/R2.)
+// The leading `os_release(os_acquire(64))` statement exercises `munmap` honestly
+// without `let`: acquire then release a throwaway region — if munmap faulted,
+// control would never reach the tail and the exit code would not be 42.
 //
-// Resolves against the LIVE freestanding stdlib (tests/corpus/stdlib), which
-// ships `Memory.ck`/`Memory.ckh`. Gated by
+// Resolves against the LIVE freestanding stdlib (tests/corpus/stdlib). Gated by
 // `ck_driver/tests/freestanding_mem_run.rs`.
 
 mod Main
 
+fn put(r: Region) -> Unit = Floor::store::<Int>(Floor::handle_at(r, 4096::<usize>), 42)
+
+fn get(r: Region) -> Int  = Floor::load::<Int>(Floor::handle_at(r, 4096::<usize>))
+
 fn roundtrip(r: Region) -> Int {
-  Floor::store::<Int>(Floor::handle_at(r, 0::<u64>), 42);
-  Floor::load::<Int>(Floor::handle_at(r, 0::<u64>))
+  put(r);
+  get(r)
 }
 
 fn main() -> Int {
   Alloc::os_release(Alloc::os_acquire(64::<usize>));
-  roundtrip(Alloc::os_acquire(64::<usize>))
+  roundtrip(Alloc::os_acquire(65536::<usize>))
 }

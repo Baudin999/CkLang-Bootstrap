@@ -20,10 +20,14 @@ use ck_lower::arena_cell;
 use super::CodegenError;
 
 /// Emit one arena allocation of `n` bytes, returning the block's pointer:
-/// call the emitted CkLang `Arena::alloc(base, n)` over the current-arena
-/// cell. The LC10 post-call raise check is NOT emitted here: a mock-region
-/// OOM leaves the raise cell pending and surfaces at the entry boundary's
-/// crash check — stated honestly.
+/// call the emitted CkLang `Arena::alloc(arena, n)` over the current-arena
+/// cell. `Arena::alloc(arena: Region, bytes: usize)` takes its `Region`
+/// argument **flattened** (FC-a — `offset` then `size`, the two words
+/// `Arena::install` stored into the cell), so this passes both cell words plus
+/// `n`, matching the callee's `(offset, size, bytes)` signature. The LC10
+/// post-call raise check is NOT emitted here: a mock-region OOM leaves the raise
+/// cell pending and surfaces at the entry boundary's crash check — stated
+/// honestly.
 ///
 /// An unarmed `alloc_target` (`None`) is an honest [`CodegenError`]: since
 /// FS8 there is no `ck_rt_alloc` to fall back to — a codegen-tier allocation
@@ -42,9 +46,18 @@ pub(super) fn emit_alloc(
         ));
     };
     let cell = super::cell::cell_addr(fb, module, pointer, arena_cell::SYMBOL, arena_cell::SIZE)?;
-    let base = fb.ins().load(pointer, MemFlags::trusted(), cell, 0);
+    // The cell holds the arena `Region` as its two flattened words — `offset` at
+    // 0, `size` at one word — exactly what `Arena::alloc`'s flattened `Region`
+    // parameter expects (`Arena::install` wrote both).
+    let offset = fb.ins().load(pointer, MemFlags::trusted(), cell, 0);
+    let size = fb.ins().load(
+        pointer,
+        MemFlags::trusted(),
+        cell,
+        pointer.bytes().cast_signed(),
+    );
     let alloc_ref = module.declare_func_in_func(alloc, fb.func);
-    let alloc_call = fb.ins().call(alloc_ref, &[base, n]);
+    let alloc_call = fb.ins().call(alloc_ref, &[offset, size, n]);
     Ok(fb.inst_results(alloc_call)[0])
 }
 

@@ -134,6 +134,7 @@ fn emit_freestanding_entry(
         analysis.asserts,
         variants,
         mem_types,
+        &analysis.reshape,
         main_returns_int,
         install,
     )

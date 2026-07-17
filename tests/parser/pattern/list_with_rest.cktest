@@ -7,6 +7,10 @@ fn head(xs: List) -> Int {
   x
 }
 
+# trap
+
+E0731: 4, 6
+
 # expected: cst
 
 /src/ListRest.ck:
@@ -72,4 +76,12 @@ SourceFile [0..71]
 
 # expected: diagnostics
 
-(none)
+error[E0731]: refutable pattern in `let`: a `[…, ..rest]` list pattern with 1 fixed element before the rest misses every list shorter than 1, including the empty list `[]`. A `let` binding must be irrefutable — it matches every value of type `List`; use a `match` to handle the cases this pattern can miss
+ --> /src/ListRest.ck:4:6
+  |
+2 |
+3 | fn head(xs: List) -> Int {
+4 |   let [x, ..rest] = xs;
+  |      ^^^^^^^^^^^^ E0731
+5 |   x
+6 | }

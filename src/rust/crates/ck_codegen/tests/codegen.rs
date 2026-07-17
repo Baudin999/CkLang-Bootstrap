@@ -137,6 +137,7 @@ fn build_link_run(src: &str, hir: &Body, types: &TypeckResults) -> i32 {
         ck_codegen::AssertOps::default(),
         &ck_codegen::VariantTags::default(),
         &ck_codegen::MemTypes::new(),
+        &ck_codegen::IntrinsicReshape::new(),
         true, // `-> Int`: the body value is the exit code
         None,
     )

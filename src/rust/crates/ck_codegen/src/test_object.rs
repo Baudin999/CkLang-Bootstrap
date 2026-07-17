@@ -27,8 +27,8 @@ use super::mock_state::{
     MockRegionEmit, MockStateCx, MockStateInput, StateRegion, build_region, op_body_cx,
 };
 use super::{
-    ActorBehavior, AssertOps, CodegenError, IntrinsicTargets, OpDispatch, UserFn, VariantTags,
-    user_fn,
+    ActorBehavior, AssertOps, CodegenError, IntrinsicReshape, IntrinsicTargets, OpDispatch, UserFn,
+    VariantTags, user_fn,
 };
 
 /// One discovered top-level `test fn` ready for codegen: its display name, the
@@ -89,6 +89,9 @@ pub struct SharedTestArtifacts<'a> {
     /// The bare-variant discriminant map (P2.3): each `data` variant's own
     /// `TypeId` to its integer tag.
     pub variants: &'a VariantTags,
+    /// The intrinsic-body operand reshape map: `Floor::handle_at`'s `base.offset`
+    /// projection, replayed when the shared arena / alloc user fns lower.
+    pub reshape: &'a IntrinsicReshape,
 }
 
 /// Lay out every stateful mocked effect's region **once** for the whole object
@@ -208,6 +211,7 @@ pub fn emit_tests_object_freestanding(
             shared.asserts,
             shared.variants,
             entry.mem_types,
+            shared.reshape,
         ),
         &op_cx,
         Some(entry.alloc),
@@ -267,6 +271,7 @@ fn emit_one_test_freestanding(
         user_fns: shared.user_fns,
         asserts: shared.asserts,
         variants: shared.variants,
+        reshape: shared.reshape,
     };
     let mocks = test_mock_emits(test.mocks, shared.mock_states, regions);
     let symbol = format!("ck_test_behavior_{index}");
@@ -319,6 +324,7 @@ fn define_freestanding_entry(
         asserts: shared.asserts,
         variants: shared.variants,
         mem_types: entry.mem_types,
+        reshape: shared.reshape,
         pointer,
         mock: &empty_mock,
         crash,

@@ -71,7 +71,9 @@ pub use actor::ActorBehavior;
 pub use freestanding::emit_fn_main_object_freestanding;
 pub use mock_layout::{ElemField, ElemLayout, ScalarKind};
 pub use mock_state::{MockField, MockStateInput};
-pub use resolution::{AssertOps, IntrinsicTargets, MemTypes, OpDispatch, VariantTags};
+pub use resolution::{
+    AssertOps, IntrinsicReshape, IntrinsicTargets, MemTypes, OpDispatch, VariantTags,
+};
 pub use test_object::{
     FreestandingTestEntry, SharedTestArtifacts, TestFn, TestMock, emit_tests_object_freestanding,
 };
@@ -93,6 +95,14 @@ pub(crate) type LocalSlots = HashMap<LocalId, Vec<Value>>;
 /// regardless of lifetime). Only the FS4 `fn main` memory path threads a
 /// populated map (built by the driver).
 static EMPTY_MEM_TYPES: LazyLock<resolution::MemTypes> = LazyLock::new(resolution::MemTypes::new);
+
+/// The empty [`IntrinsicReshape`] every entry / actor / mock / test body threads:
+/// none of those paths emits a floor leaf whose body reshapes an operand (the one
+/// reshaping leaf, `Floor::handle_at`, is only ever called from the arena / alloc
+/// user fns, emitted on the [`user_fn`] path). `'static`, so one instance backs
+/// them all regardless of lifetime; only the user-fn path threads a populated map.
+static EMPTY_RESHAPE: LazyLock<resolution::IntrinsicReshape> =
+    LazyLock::new(resolution::IntrinsicReshape::new);
 
 /// The user trap code the impossible exhaustive-match fallthrough carries
 /// ([`Terminator::Trap`]). The front-end proved the closed tag set covered
@@ -176,6 +186,12 @@ pub(crate) struct UnitMainBody<'a> {
     /// The turbofish type-width map (FS4): each `Memory` machine-op call-site's
     /// pinned `T`, keyed by callee span. Empty for a body with no `Memory` leaf.
     mem_types: &'a MemTypes,
+    /// The intrinsic-body operand reshape map: for a floor leaf whose
+    /// `= intrinsic.<op>(…)` body projects a field off an operand's param
+    /// (`Floor::handle_at`'s `base.offset`), the per-operand plan the emitter
+    /// replays at the call site. Empty (`EMPTY_RESHAPE`) for every body but the
+    /// arena / alloc user fns — the only callers of a reshaping leaf.
+    reshape: &'a IntrinsicReshape,
     pointer: Type,
     /// The mock-state access for this body (E3): the region a test-fn effect
     /// param names, or the state field an op-body bare sibling ref names. Empty

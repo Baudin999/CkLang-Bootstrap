@@ -229,6 +229,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // the FS5-Arena OOM gate: exhausting the region fires `Arena.ck`'s REAL
     // raise; untrapped → stderr `OutOfMemory::Exhausted`, exit 101, no stdout.
     "arena_oom",
+    // `alloc_roundtrip_run::fn_main_round_trips_the_alloc_surface_freestanding` —
+    // the alloc-slice Alloc-surface gate: `os_acquire` → `slice` → seven
+    // distinct-offset `Alloc::handle` (→ `Floor::handle_at`) store/load
+    // round-trips → `os_release`; the honest handle_at operand-reshape proof
+    // (each handle recomputed across a call boundary, so 3+4+5+6+7+8+9 = 42
+    // holds only when `handle_at` reads `region.offset`); exit 42, freestanding.
+    "alloc_roundtrip",
     // `freestanding_crash_meta_run::fn_main_emits_a_host_readable_meta_record_freestanding`
     // — the FS6 gate: `Meta::crashed(7)` frames an `ActorCrashed` wire record
     // (word stores + `write_bytes`), host-decoded by the unchanged reader.

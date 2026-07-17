@@ -103,8 +103,8 @@ fn want_four_struck(four: u8) -> Int {
 
 actor Main {
   spawn() -> Unit {
-    let flags = Alloc::os_acquire(1000001);
-    let scratch = Alloc::os_acquire(64);
+    let flags = Alloc::os_acquire(1000001::<usize>);
+    let scratch = Alloc::os_acquire(64::<usize>);
     // Scratch words: [0] the factor f, [8] strike's j, [16] the count walk's
     // i, [24] the running prime count.
     Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), 2);

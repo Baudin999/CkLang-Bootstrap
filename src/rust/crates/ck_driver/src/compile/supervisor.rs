@@ -359,6 +359,7 @@ fn emit_freestanding_actor(
         parts.analysis.asserts,
         &variants,
         &reached.mem_types,
+        &parts.analysis.reshape,
         false,
         // No entry-prologue install: `Supervisor::run` owns the arena's whole
         // install/adopt/evict/release lifecycle in CkLang.
@@ -730,6 +731,7 @@ fn lower_behavior_floor(
         interner,
         &parts.tables.payload_types,
     );
+    let record_layouts = super::record_abi::build_abi_layouts(interner, parts.tables);
     ck_lower::lower_body_full(
         &hir,
         &types,
@@ -737,7 +739,7 @@ fn lower_behavior_floor(
         ck_lower::ListMethods::default(),
         &[],
         &variant_facts,
-        &ck_lower::layout::RecordLayouts::default(),
+        &record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
         &raise_facts,

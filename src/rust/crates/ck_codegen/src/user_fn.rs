@@ -17,7 +17,7 @@
 //! the callee), a floor handle one word. `Unit` is void; a 0-parameter fn is
 //! the `n = 0` case. There is no separate parameterless / by-pointer path.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Signature, Type, Value, types};
@@ -32,21 +32,25 @@ use ck_lower::floor_ir::{self, ExprId};
 use ck_lower::layout::{ClifRepr, RecordLayouts, ValueRepr};
 
 use super::{
-    AssertOps, CodegenError, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx, OpDispatch,
-    ReturnMode, UnitMainBody, VariantTags,
+    AssertOps, CodegenError, IntrinsicReshape, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx,
+    OpDispatch, ReturnMode, UnitMainBody, VariantTags,
 };
 
-/// The five compile-time resolution maps every user-fn body lowers through —
-/// the intrinsic targets, interface dispatch, ambient `Assert::*` ops, variant
-/// tags, and the FS4 `Memory` turbofish type-width map — bundled so the emit
-/// signatures stay under the argument-count lint. (The R2d match-arm tag map
-/// moved into the lowering pass at LC2.)
+/// The six compile-time resolution maps every user-fn body lowers through — the
+/// intrinsic targets, interface dispatch, ambient `Assert::*` ops, variant tags,
+/// the FS4 `Memory` turbofish type-width map, and the intrinsic-body operand
+/// reshape map (`Floor::handle_at`'s `base.offset` projection) — bundled so the
+/// emit signatures stay under the argument-count lint. This is the path that
+/// emits the arena / alloc fns, the sole callers of a reshaping leaf; every other
+/// emit path threads `EMPTY_RESHAPE`. (The R2d match-arm tag map moved into the
+/// lowering pass at LC2.)
 type BodyMaps<'a> = (
     &'a IntrinsicTargets,
     &'a OpDispatch,
     AssertOps,
     &'a VariantTags,
     &'a MemTypes,
+    &'a IntrinsicReshape,
 );
 
 /// One user-defined `fn` the driver discovered as a (transitive) callee of the
@@ -195,8 +199,14 @@ pub(super) fn emit_user_fns(
     op_cx: &HashMap<FnId, MockStateCx>,
     alloc: Option<FnId>,
 ) -> Result<HashMap<FnId, FuncId>, CodegenError> {
+    // A fn reachable through more than one discovery source — e.g. `Arena::alloc`
+    // reached BOTH from the entry body (a list literal's allocation) and from the
+    // arena unit — appears in the merged `user_fns` list more than once. Emit each
+    // `FnId` exactly once so its `ck_user_fn_<id>` symbol is declared/defined once.
+    let mut seen = HashSet::new();
+    let unique: Vec<&UserFn<'_>> = user_fns.iter().filter(|uf| seen.insert(uf.fn_id)).collect();
     let mut ids = HashMap::new();
-    for uf in user_fns {
+    for uf in &unique {
         let sig = user_fn_signature(module, pointer, uf);
         let func_id = module
             .declare_function(&user_fn_symbol(uf.fn_id), Linkage::Local, &sig)
@@ -212,7 +222,7 @@ pub(super) fn emit_user_fns(
         None => None,
     };
     let empty = MockStateCx::default();
-    for uf in user_fns {
+    for uf in &unique {
         // A mock op fn (E3) reads its effect's state fields as bare siblings, so
         // its body lowers with that effect's field access cx; any other user fn
         // touches no mock state (the empty default).
@@ -241,7 +251,7 @@ fn emit_user_fn_body(
     cx: (&MockStateCx, Option<FuncId>),
 ) -> Result<(), CodegenError> {
     let (mock, alloc_target) = cx;
-    let (intrinsics, dispatch, asserts, variants, mem_types) = maps;
+    let (intrinsics, dispatch, asserts, variants, mem_types, reshape) = maps;
     let sig = user_fn_signature(module, pointer, uf);
     let func_id = user_fns[&uf.fn_id];
     let mut ctx = module.make_context();
@@ -263,6 +273,7 @@ fn emit_user_fn_body(
             asserts,
             variants,
             mem_types,
+            reshape,
             pointer,
             mock,
             // A user fn never checks the boundary — its CALLER checks the

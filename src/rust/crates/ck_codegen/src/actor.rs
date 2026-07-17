@@ -22,8 +22,8 @@ use ck_hir::FnId;
 use ck_lower::floor_ir;
 
 use super::{
-    AssertOps, CodegenError, EMPTY_MEM_TYPES, IntrinsicTargets, LocalSlots, OpDispatch, ReturnMode,
-    UnitMainBody, UserFn, VariantTags, mock_state,
+    AssertOps, CodegenError, EMPTY_MEM_TYPES, IntrinsicReshape, IntrinsicTargets, LocalSlots,
+    OpDispatch, ReturnMode, UnitMainBody, UserFn, VariantTags, mock_state,
 };
 
 /// The actor `spawn` body to lower into the behavior function, alongside the
@@ -50,6 +50,10 @@ pub struct ActorBehavior<'a> {
     /// The bare-variant discriminant map (P2.3): each `data` variant's own
     /// `TypeId` to its integer tag. Empty for a body that references no variant.
     pub variants: &'a VariantTags,
+    /// The intrinsic-body operand reshape map: a `spawn`/test body may call a
+    /// reshaping leaf (`Floor::handle_at`) directly over a region, so it threads
+    /// the real reshape rather than the empty one.
+    pub reshape: &'a IntrinsicReshape,
 }
 
 /// Lower a `spawn`/test behavior body into the local `extern "C"` function
@@ -83,6 +87,7 @@ pub(super) fn emit_behavior_fn(
         asserts: behavior.asserts,
         variants: behavior.variants,
         mem_types: &EMPTY_MEM_TYPES,
+        reshape: behavior.reshape,
         pointer,
         mock: &cx,
         crash,

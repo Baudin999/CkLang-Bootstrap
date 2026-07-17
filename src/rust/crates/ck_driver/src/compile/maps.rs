@@ -15,13 +15,13 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use ck_codegen::{IntrinsicTargets, VariantTags};
+use ck_codegen::{IntrinsicReshape, IntrinsicTargets, VariantTags};
 use ck_hir::{Interner, ItemRef, ModuleScope, Symbol, TypeId};
 use ck_load::LoadedProject;
 use ck_lower::layout::{FieldSlot, RecordLayout, RecordLayouts, ValueRepr, WORD_BYTES};
 use ck_lower::{PayloadSlot, VariantFacts, VariantLayout};
 use ck_resolve::LinkedProject;
-use ck_syntax::{DeclHead, SyntaxNode, child_nodes};
+use ck_syntax::{DeclHead, MemberExpr, SyntaxNode, child_nodes};
 use ck_types::{PayloadTypeTable, Ty};
 
 /// Build the codegen-side intrinsic table over the whole closure: every
@@ -75,6 +75,68 @@ pub(super) fn build_intrinsic_targets(
         }
     }
     targets
+}
+
+/// Build the codegen-side **intrinsic-body operand reshape** map (parallel to
+/// [`build_intrinsic_targets`]): for each floor `= intrinsic.<op>(operands)` fn
+/// whose body applies a record projection to one of its operands, the per-operand
+/// plan codegen replays at the call site. `Floor::handle_at(base: Region, offset:
+/// usize) = intrinsic.iadd(base.offset, offset)` yields `[Some(offset), None]` —
+/// operand 0 projects the `offset` field of param `base`, operand 1 passes through.
+///
+/// An intrinsic body emits exactly one op on materialized operands; materializing
+/// is ordinary expression evaluation through the one generic value law, record
+/// projections included. So the driver reads each operand expression off the body
+/// CST: a `receiver.field` [`MemberExpr`] contributes `Some(field)`, anything else
+/// (a bare positional param) `None`. A fn with no projecting operand contributes
+/// no row (all pass-through — the 1:1 leaves), so the map stays tiny. Keyed by the
+/// resolved [`ck_hir::FnId`], like the intrinsic table; the driver settles it
+/// (`ck_lower` must not depend on `ck_resolve`) and codegen only reads it.
+pub(super) fn build_intrinsic_reshape(
+    loaded: &LoadedProject,
+    linked: &LinkedProject,
+    interner: &mut Interner,
+) -> IntrinsicReshape {
+    let mut reshape = IntrinsicReshape::new();
+    for f in loaded.module_files() {
+        let Some(module_id) = f
+            .module_name()
+            .and_then(|name| linked.modules.module(interner.intern(name)))
+        else {
+            continue;
+        };
+        let Some(scope) = linked.modules.scope(module_id) else {
+            continue;
+        };
+        for node in child_nodes(&f.tree) {
+            let Some(DeclHead::Fn(fdecl)) = DeclHead::from_node(node) else {
+                continue;
+            };
+            let (Some(name), Some(arg_list)) = (
+                fdecl.name().map(|n| n.text(&f.src)),
+                fdecl.intrinsic_arg_list(),
+            ) else {
+                continue;
+            };
+            // Per operand: a `receiver.field` projection → `Some(field)`; a bare
+            // param → `None`. Skip the fn unless at least one operand projects
+            // (the all-`None` 1:1 leaves emit over their call args unchanged).
+            let plan: Vec<Option<Symbol>> = child_nodes(arg_list)
+                .map(|arg| {
+                    MemberExpr::from_node(arg)
+                        .and_then(|m| m.field_name())
+                        .map(|field| interner.intern(field.text(&f.src)))
+                })
+                .collect();
+            if plan.iter().any(Option::is_some)
+                && let Some(ItemRef::Fn(fn_id)) =
+                    scope.lookup(interner.intern(name)).map(|e| e.item)
+            {
+                reshape.insert(fn_id, plan);
+            }
+        }
+    }
+    reshape
 }
 
 /// Build the codegen-side **variant discriminant** map (P2.3) from the interner:

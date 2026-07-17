@@ -117,7 +117,12 @@ fn store<T>(at: Handle, value: T) -> Unit            = intrinsic.store(at, value
 fn mmap(bytes: usize) -> usize                            = intrinsic.mmap(bytes)
 fn munmap(base: usize, bytes: usize) -> Unit              = intrinsic.munmap(base, bytes)
 fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit    = intrinsic.write(fd, buf, len)
-fn openat(dirfd: i64, path: Region, flags: i64, mode: i64) -> i64 = intrinsic.openat(dirfd, path, flags, mode)
+// `openat`'s `path` is a `String` (its `(position, len)` pair): the OpenAt
+// marshal takes the content pointer and drops the length (the kernel reads a
+// NUL-terminated C string, the trailing NUL riding in the source literal). The
+// caller passes a String literal directly — the `String`-region convenience
+// (splatting into a fenced region) is the deferred prelude/String slice (debt #6).
+fn openat(dirfd: i64, path: String, flags: i64, mode: i64) -> i64 = intrinsic.openat(dirfd, path, flags, mode)
 fn close(fd: i64) -> i64                                  = intrinsic.close(fd)
 fn clock_gettime(clock_id: i64, out: Region) -> i64       = intrinsic.clock_gettime(clock_id, out)
 fn nanosleep(req: Region, rem: i64) -> i64                = intrinsic.nanosleep(req, rem)

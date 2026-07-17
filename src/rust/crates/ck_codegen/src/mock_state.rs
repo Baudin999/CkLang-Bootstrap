@@ -25,10 +25,9 @@
 //! stored into a per-effect **global handle** (`ck_mock_state_<key>`, a writable
 //! pointer-sized data symbol) declared once and shared by every `test fn` that
 //! mocks the effect (P2.6); each test re-inits it with a fresh region at its own
-//! (sequential) entry, so it always addresses the running test's fresh state —
-//! and every body that names the mock —
-//! the test body (a whole-region param) and each op body (a single state field)
-//! — reaches the *same* region through that handle. E4 mutates the region in
+//! (sequential) entry, so it always addresses the running test's fresh state: the
+//! test body (a whole-region param) and each op body (a single state field) both
+//! reach the *same* region through that handle. E4 mutates the region in
 //! place through the same base pointer; only the *reads* land in E3.
 
 use std::collections::HashMap;
@@ -81,6 +80,7 @@ fn literal_only<'a>(
         asserts: AssertOps::default(),
         variants: &EMPTY_VARIANTS,
         mem_types: &super::EMPTY_MEM_TYPES,
+        reshape: &super::EMPTY_RESHAPE,
         pointer,
         mock: &EMPTY_MOCK,
         crash: super::raise::CrashSink::None,

@@ -48,7 +48,16 @@ use ck_cktest::{
 /// `# trap` block (its `line.bytes()` now lowers to a method call and fires
 /// **E0728** — no `String::bytes` in v0; trapping it forced trapping its
 /// pre-existing **E0301** too, removing one untrapped diagnostic).
-const MAX_UNTRAPPED_DIAGNOSTICS: usize = 112;
+///
+/// 102 (2026-07-17, alloc slice): the list-pattern exhaustiveness feature made
+/// `tests/lex/program_match.cktest` fire a true **E0719** (non-exhaustive list
+/// match) and `tests/parser/pattern/list_with_rest.cktest` a true **E0731**
+/// (refutable `[…, ..rest]` `let`). Rather than let those two authored-intent
+/// diagnostics ride as untrapped (they would have pushed the total to 114),
+/// both fixtures were brought fully under `# trap` coverage — `program_match`'s
+/// 11 diagnostics and `list_with_rest`'s 1 — so each now contributes 0 and the
+/// cap tightens by 10.
+const MAX_UNTRAPPED_DIAGNOSTICS: usize = 102;
 
 /// Enforces the [`MAX_UNTRAPPED_DIAGNOSTICS`] ratchet. Fails if the suite has
 /// *more* untrapped diagnostics than the cap (regression) **or fewer** (the cap

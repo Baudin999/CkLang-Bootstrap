@@ -31,5 +31,5 @@ fn run(r: Region) -> Int {
 }
 
 fn main() -> Int {
-  run(Alloc::os_acquire(64))
+  run(Alloc::os_acquire(64::<usize>))
 }

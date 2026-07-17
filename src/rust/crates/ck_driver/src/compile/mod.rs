@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use ck_codegen::{AssertOps, IntrinsicTargets, OpDispatch, UserFn};
+use ck_codegen::{AssertOps, IntrinsicReshape, IntrinsicTargets, OpDispatch, UserFn};
 use ck_diag::{Diagnostic, render_file};
 use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
@@ -58,7 +58,7 @@ mod test_compile;
 mod testfloor;
 pub(crate) mod typecheck;
 
-use maps::{build_intrinsic_targets, build_variant_tags};
+use maps::{build_intrinsic_reshape, build_intrinsic_targets, build_variant_tags};
 
 pub use mem::actor_arena_size;
 pub use receive::{
@@ -270,6 +270,9 @@ struct ClosureAnalysis {
     effects: ProjectEffectTable,
     linked: LinkedProject,
     intrinsics: IntrinsicTargets,
+    /// The intrinsic-body operand reshape map (parallel to `intrinsics`):
+    /// `Floor::handle_at`'s `base.offset` projection, replayed at the call site.
+    reshape: IntrinsicReshape,
     providers: ProviderTable,
     /// The ambient `Assert` built-in op handles, for lowering `Assert::*` (P2.1).
     asserts: AssertOps,
@@ -305,6 +308,7 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
         interner,
     );
     let intrinsics = build_intrinsic_targets(loaded, &linked, interner);
+    let reshape = build_intrinsic_reshape(loaded, &linked, interner);
     let providers = collect_project_providers(
         loaded.module_files().map(|f| ModuleSource {
             tree: &f.tree,
@@ -319,6 +323,7 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
         effects: effects.table,
         linked,
         intrinsics,
+        reshape,
         providers: providers.table,
         asserts,
         may_raise,
@@ -668,6 +673,7 @@ fn emit_single_file_entry(
         AssertOps::default(),
         &ck_codegen::VariantTags::default(),
         &ck_codegen::MemTypes::new(),
+        &IntrinsicReshape::new(),
         returns_int,
         None,
     )

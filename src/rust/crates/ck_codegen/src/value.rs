@@ -484,8 +484,9 @@ pub(crate) fn emit_arg(
         // A folded constant (LC2): an `Int` one word, a `String` its
         // `(ptr, len)` pair — the value is on the node, never span-read.
         ExprKind::Const(c) => emit_const(fb, module, c, inputs.pointer, out),
-        // A primitive scalar op / repr conversion (LC2/A3/A4): one word.
-        ExprKind::ScalarOp { .. } | ExprKind::ScalarConvert { .. } => {
+        // A scalar op / repr conversion / untyped `BinaryOp` — one word, through
+        // the shared scalar frame exactly as in value position.
+        ExprKind::ScalarOp { .. } | ExprKind::ScalarConvert { .. } | ExprKind::BinaryOp { .. } => {
             let value = emit_scalar_value(fb, module, inputs, locals, id)?;
             out.push(value);
             Ok(())
@@ -494,8 +495,7 @@ pub(crate) fn emit_arg(
             emit_local_arg(fb, module, inputs, locals, *local_id, node.span, out)
         }
         // A bare-variant reference (`Color::Green`) is its integer tag — one
-        // `i64` word (P2.3) — so it embeds as a record field and flows into an
-        // effect op exactly like an `Int`.
+        // `i64` word (P2.3), embedding into an effect op exactly like an `Int`.
         ExprKind::Ref(Resolution::Variant(type_id)) => {
             let tag = inputs
                 .variants

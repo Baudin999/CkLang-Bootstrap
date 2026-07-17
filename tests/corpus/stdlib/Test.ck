@@ -59,24 +59,24 @@ mod Test
 // arena, dispatch it, tear the arena down, emit the verdict off the failed
 // flag, and hand back that flag (0 passed / 1 failed) for the suite sum.
 fn run_one(actor_id: Int, name: String, behavior: Int) -> Int {
-  let head = Alloc::os_acquire(4096);
-  let entry_region = Alloc::os_acquire(4096);
+  let head = Alloc::os_acquire(4096::<usize>);
+  let entry_region = Alloc::os_acquire(4096::<usize>);
   let n = Meta::str_len(name);
-  Floor::store::<Int>(Floor::handle_at(head, 12), 7);
-  Floor::store::<Int>(Floor::handle_at(head, 13), actor_id);
-  Floor::store::<Int>(Floor::handle_at(head, 17), n);
+  Floor::store::<Int>(Floor::handle_at(head, 12::<usize>), 7);
+  Floor::store::<Int>(Floor::handle_at(head, 13::<usize>), actor_id);
+  Floor::store::<Int>(Floor::handle_at(head, 17::<usize>), n);
   Meta::append_str(head, 21, name);
-  Floor::store::<Int>(Floor::handle_at(head, 4048), n);
-  Floor::store::<Int>(Floor::handle_at(head, 4056), actor_id);
+  Floor::store::<Int>(Floor::handle_at(head, 4048::<usize>), n);
+  Floor::store::<Int>(Floor::handle_at(head, 4056::<usize>), actor_id);
   arm(head, entry_region);
   Meta::test_started(actor_id, name);
   let arena = Arena::install();
   Supervisor::adopt(arena);
   Supervisor::dispatch(behavior);
   Supervisor::evict();
-  let capacity = Floor::load::<Int>(Floor::handle_at(arena, 8));
+  let capacity = Floor::load::<Int>(Floor::handle_at(arena, 8::<usize>));
   Alloc::os_release(arena);
-  let failed = Floor::load::<Int>(Floor::handle_at(head, 4064));
+  let failed = Floor::load::<Int>(Floor::handle_at(head, 4064::<usize>));
   verdict(head, actor_id, name, failed);
   disarm();
   Alloc::os_release(head);
@@ -108,13 +108,13 @@ fn emit_passed(actor_id: Int, name: String) -> Int {
 // stream as two ordered writes on the one O_APPEND fd, closed after both
 // (MA1.0 — `Floor::close`(3), the same per-emit fd discipline as `Meta.ck`).
 fn emit_failed(head: Region) -> Int {
-  let n = Floor::load::<Int>(Floor::handle_at(head, 4048));
-  let cursor = Floor::load::<Int>(Floor::handle_at(head, 4072));
-  let count = Floor::load::<Int>(Floor::handle_at(head, 4088));
-  Floor::store::<Int>(Floor::handle_at(head, 0), 13 + n + cursor);
-  Floor::store::<Int>(Floor::handle_at(head, 4), Time::now());
-  Floor::store::<Int>(Floor::handle_at(head, 21 + n), count);
-  let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
+  let n = Floor::load::<Int>(Floor::handle_at(head, 4048::<usize>));
+  let cursor = Floor::load::<Int>(Floor::handle_at(head, 4072::<usize>));
+  let count = Floor::load::<Int>(Floor::handle_at(head, 4088::<usize>));
+  Floor::store::<Int>(Floor::handle_at(head, 0::<usize>), 13 + n + cursor);
+  Floor::store::<Int>(Floor::handle_at(head, 4::<usize>), Time::now());
+  Floor::store::<Int>(Floor::handle_at(head, 21::<usize> + n), count);
+  let fd = Floor::openat(-100, "meta.stream\0"::<String>, 1089, 420);
   Floor::write_bytes(fd, head, 25 + n);
   Floor::write_bytes(fd, entries(), cursor);
   Floor::close(fd);

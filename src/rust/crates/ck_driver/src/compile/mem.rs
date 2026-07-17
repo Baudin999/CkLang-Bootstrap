@@ -192,6 +192,7 @@ fn lower_spawn_entry(
     let seeds = ck_types::actor_state_seeds(actor, src, scope, interner);
     let types = typecheck::slot_body_types(&hir, node, rb, &seeds, tables, src, scope, interner);
     let state_facts = super::state::state_facts_for(&layout, rb, ck_lower::StateRegion::Cell);
+    let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
     ck_lower::lower_body_full(
         &hir,
         &types,
@@ -199,7 +200,7 @@ fn lower_spawn_entry(
         ck_lower::ListMethods::default(),
         &[],
         &ck_lower::VariantFacts::default(),
-        &ck_lower::layout::RecordLayouts::default(),
+        &record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
         &ck_lower::RaiseFacts::default(),

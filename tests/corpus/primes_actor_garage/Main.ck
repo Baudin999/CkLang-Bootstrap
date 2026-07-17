@@ -70,8 +70,8 @@ fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
 // region, and return the prime count. Scratch words: [0] factor f, [8]
 // strike's j, [16] count walk's i, [24] running count.
 fn run_pass() -> Int {
-  let flags = Alloc::os_acquire(1000001);
-  let scratch = Alloc::os_acquire(64);
+  let flags = Alloc::os_acquire(1000001::<usize>);
+  let scratch = Alloc::os_acquire(64::<usize>);
   // Factor walk over ODD f only: start at 3, step by 2 (f + 2). Even factors
   // are skipped entirely — 2 is the only even prime, pre-counted below. Odd
   // f from 3..999 = 499 passes (marked composite f no-op inside `strike`).
@@ -262,11 +262,11 @@ fn emit_seconds(buf: Region, pw: Region, gl: Region, work: Region, ns: Int) -> I
 
 actor Main {
   spawn() -> Unit {
-    let pw = Alloc::os_acquire(128);
-    let gl = Alloc::os_acquire(16);
-    let work = Alloc::os_acquire(128);
-    let out = Alloc::os_acquire(64);
-    let ctl = Alloc::os_acquire(64);
+    let pw = Alloc::os_acquire(128::<usize>);
+    let gl = Alloc::os_acquire(16::<usize>);
+    let work = Alloc::os_acquire(128::<usize>);
+    let out = Alloc::os_acquire(64::<usize>);
+    let ctl = Alloc::os_acquire(64::<usize>);
     fill_powers(pw);
     fill_glyphs(gl);
     // ctl: [0] passes, [8] deadline (start + 5,000,000,000 ns).

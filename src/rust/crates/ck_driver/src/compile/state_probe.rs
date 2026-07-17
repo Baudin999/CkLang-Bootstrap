@@ -343,6 +343,7 @@ fn emit_state_probe_object(
         analysis.asserts,
         &variants,
         &mem_types,
+        &analysis.reshape,
         true,
         None,
     )
@@ -424,6 +425,7 @@ fn probe_spawn_floor(
         interner,
         &cx.tables.payload_types,
     );
+    let record_layouts = super::record_abi::build_abi_layouts(interner, cx.tables);
     ck_lower::lower_body_full(
         &hir,
         &types,
@@ -431,7 +433,7 @@ fn probe_spawn_floor(
         ck_lower::ListMethods::default(),
         &[],
         &variant_facts,
-        &ck_lower::layout::RecordLayouts::default(),
+        &record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
         &raise_facts,

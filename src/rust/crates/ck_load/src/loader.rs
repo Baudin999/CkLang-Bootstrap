@@ -626,7 +626,7 @@ mod tests {
 
     // -- L6: stdlib unit injection -----------------------------------------
 
-    /// A minimal one-module stdlib at `/std`: a `Memory` module the floor refs
+    /// A minimal one-module stdlib at `/std`: an `Alloc` module the floor refs
     /// resolve against, plus its own `project.ck`.
     fn stdlib_fs(into: &mut Vec<(&'static str, String)>) {
         into.push(("/std/project.ck", manifest("stdlib", "")));
@@ -649,7 +649,7 @@ mod tests {
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(
             module_names(&loaded),
-            ["Main", "Alloc"],
+            ["Alloc", "Main"],
             "the stdlib `Alloc` module pours into the project closure",
         );
     }
@@ -690,7 +690,7 @@ mod tests {
         let module_paths: Vec<&Path> = loaded.module_files().map(|f| f.path.as_path()).collect();
         assert_eq!(
             module_paths,
-            [Path::new("/std/Memory.ck"), Path::new("/app/Main.ck")],
+            [Path::new("/std/Alloc.ck"), Path::new("/app/Main.ck")],
             "stdlib module precedes the project module in FileId order",
         );
     }
@@ -698,7 +698,7 @@ mod tests {
     #[test]
     fn stdlib_overlapping_a_dep_is_loaded_once() {
         // If a project's dependency path happens to *be* the stdlib root, the
-        // visited-set collapses the two into one load — no duplicate `Memory`.
+        // visited-set collapses the two into one load — no duplicate `Alloc`.
         let mut entries = vec![
             ("/app/project.ck", manifest("app", "\"../std\"")),
             ("/app/Main.ck", "mod Main\n".to_owned()),
@@ -710,7 +710,7 @@ mod tests {
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(
             module_names(&loaded),
-            ["Main", "Alloc"],
+            ["Alloc", "Main"],
             "the shared unit loads once despite two routes to it",
         );
     }

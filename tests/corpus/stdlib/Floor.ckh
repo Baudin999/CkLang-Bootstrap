@@ -100,7 +100,7 @@ fn store<T>(at: Handle, value: T) -> Unit
 fn mmap(bytes: usize) -> usize
 fn munmap(base: usize, bytes: usize) -> Unit
 fn write_bytes(fd: i64, buf: Region, len: i64) -> Unit
-fn openat(dirfd: i64, path: Region, flags: i64, mode: i64) -> i64
+fn openat(dirfd: i64, path: String, flags: i64, mode: i64) -> i64
 fn close(fd: i64) -> i64
 fn clock_gettime(clock_id: i64, out: Region) -> i64
 fn nanosleep(req: Region, rem: i64) -> i64

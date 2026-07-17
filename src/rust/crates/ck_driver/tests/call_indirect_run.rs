@@ -37,7 +37,7 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use ck_codegen::{
-    AssertOps, IntrinsicTargets, MemTypes, OpDispatch, UserFn, VariantTags,
+    AssertOps, IntrinsicReshape, IntrinsicTargets, MemTypes, OpDispatch, UserFn, VariantTags,
     emit_fn_main_object_freestanding,
 };
 use ck_hir::{FnData, FnKind, Interner, LocalId, Resolution};
@@ -241,6 +241,7 @@ fn emit_and_link(name: &str) -> PathBuf {
         AssertOps::default(),
         &VariantTags::default(),
         &MemTypes::default(),
+        &IntrinsicReshape::default(),
         true,
         // The synthetic LC7 shape allocates nothing — no arena install.
         None,

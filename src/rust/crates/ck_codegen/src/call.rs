@@ -26,7 +26,7 @@ use cranelift_frontend::FunctionBuilder;
 use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
 
-use ck_hir::ItemRef;
+use ck_hir::{FnId, ItemRef};
 
 use ck_lower::floor_ir::{ExprId, ExprKind, Resolution};
 
@@ -77,7 +77,7 @@ pub(super) fn emit_intrinsic_call(
     callee: ExprId,
     args: &[ExprId],
 ) -> Result<(), CodegenError> {
-    let (module_name, op, callee_span) = intrinsic_name(inputs, callee)?;
+    let (module_name, op, callee_span, fn_id) = intrinsic_name(inputs, callee)?;
 
     // A machine-op leaf (FS4): `Memory::store` emits a `store` (Unit, no value);
     // `handle_at`/`load` would produce a value that is discarded here.
@@ -88,7 +88,7 @@ pub(super) fn emit_intrinsic_call(
             inputs,
             locals,
             (module_name, op, callee_span),
-            args,
+            (args, fn_id),
         )?;
         return Ok(());
     }
@@ -132,7 +132,7 @@ pub(super) fn emit_call_value(
     {
         return user_fn::emit_user_call_value(fb, module, inputs, locals, fn_id, (call_id, args));
     }
-    let (module_name, op, callee_span) = intrinsic_name(inputs, *callee)?;
+    let (module_name, op, callee_span, fn_id) = intrinsic_name(inputs, *callee)?;
     if resolution::is_machine_op(module_name, op) {
         return emit_machine_op(
             fb,
@@ -140,7 +140,7 @@ pub(super) fn emit_call_value(
             inputs,
             locals,
             (module_name, op, callee_span),
-            args,
+            (args, fn_id),
         )?
         .ok_or(CodegenError::Unsupported(callee_span));
     }
@@ -150,14 +150,15 @@ pub(super) fn emit_call_value(
     Err(CodegenError::Unsupported(callee_span))
 }
 
-/// The `(module, op)` registered name of an intrinsic call's callee, plus the
-/// callee's source span (the key into [`super::MemTypes`] and the error span). The
-/// callee resolves to a `FnId` two ways — a concrete `Item(Fn)`, or a dispatched
-/// interface `Op` — converging on the driver-built `IntrinsicTargets` map.
+/// The `(module, op)` registered name of an intrinsic call's callee, its resolved
+/// [`FnId`] (the key into [`super::IntrinsicReshape`]), plus the callee's source
+/// span (the key into [`super::MemTypes`] and the error span). The callee resolves
+/// to a `FnId` two ways — a concrete `Item(Fn)`, or a dispatched interface `Op` —
+/// converging on the driver-built `IntrinsicTargets` map.
 fn intrinsic_name<'a>(
     inputs: &'a UnitMainBody<'_>,
     callee: ExprId,
-) -> Result<(&'a str, &'a str, ck_span::Span), CodegenError> {
+) -> Result<(&'a str, &'a str, ck_span::Span, FnId), CodegenError> {
     let callee_node = inputs.body.expr(callee);
     let fn_id = match callee_node.kind {
         ExprKind::Ref(Resolution::Item(ItemRef::Fn(fn_id))) => fn_id,
@@ -171,7 +172,7 @@ fn intrinsic_name<'a>(
         .intrinsics
         .lookup(fn_id)
         .ok_or(CodegenError::Unsupported(callee_node.span))?;
-    Ok((module_name, op, callee_node.span))
+    Ok((module_name, op, callee_node.span, fn_id))
 }
 
 /// Emit a **machine-op leaf** as a single Cranelift IR op, keyed off the
@@ -191,12 +192,27 @@ fn emit_machine_op(
     inputs: &UnitMainBody<'_>,
     locals: &LocalSlots,
     name: (&str, &str, ck_span::Span),
-    args: &[ExprId],
+    call: (&[ExprId], FnId),
 ) -> Result<Option<Value>, CodegenError> {
     let (_module_name, op, callee_span) = name;
+    let (args, fn_id) = call;
     if let Some(fmt) = super::format::classify(op) {
-        return super::format::emit(fb, module, inputs, locals, &fmt, (op, callee_span), args)
-            .map(Some);
+        // The scalar-ISA leaf's operands materialize through the one generic value
+        // law: a bare-param operand emits the call argument as-is; a `base.offset`
+        // operand projects that field off its argument (the driver-settled reshape
+        // plan). `load`/`store` below never reshape (their operands are always bare
+        // params), so the plan rides only this arm.
+        let reshape = inputs.reshape.lookup(fn_id).unwrap_or(&[]);
+        return super::format::emit(
+            fb,
+            module,
+            inputs,
+            locals,
+            &fmt,
+            (op, callee_span),
+            (args, reshape),
+        )
+        .map(Some);
     }
     match op {
         "load" => {
@@ -233,9 +249,14 @@ fn emit_machine_op(
     }
 }
 
-/// The String ABI-word selection tier (MA1.5) — no instruction at all: the
-/// String argument arrives as its `(ptr, len)` words and `Bytes::of_str` IS
-/// word 0 (the content base), `Bytes::str_len` word 1 (the byte length).
+/// The String ABI-word selection tier (MA1.5) — the condemned `Bytes` compound
+/// pair (owning slice: prelude/String). The String argument arrives as its
+/// `(ptr, len)` words. `Bytes::str_len` IS word 1 (the byte length), one word.
+/// `Bytes::of_str` builds an HONEST two-word `Region { offset: ptr, size: len }`
+/// frame and returns its base pointer — the exact shape `Alloc::os_acquire`'s
+/// Region return has — so a Region-typed syscall arg rebases to `.offset`
+/// ([`emit_syscall_arg`]) and `Bytes::copy` flattens it (FC-a) by the one generic
+/// value law, never a one-word lie the consumers each had to special-case.
 fn str_abi_word(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -253,7 +274,17 @@ fn str_abi_word(
     let [ptr, len] = words.as_slice() else {
         return Err(CodegenError::Unsupported(callee_span));
     };
-    Ok(Some(if op == "of_str" { *ptr } else { *len }))
+    if op == "str_len" {
+        return Ok(Some(*len));
+    }
+    // `of_str`: the two-word `Region` frame (`offset` at word 0, `size` at word 1),
+    // returned as its base pointer — a genuine Region value like any record.
+    let word = inputs.pointer.bytes();
+    let base = super::value::emit_frame_addr(fb, inputs.pointer, 2 * word);
+    fb.ins().store(MemFlags::trusted(), *ptr, base, 0);
+    fb.ins()
+        .store(MemFlags::trusted(), *len, base, word.cast_signed());
+    Ok(Some(base))
 }
 
 /// The Cranelift value type a `Memory::load<T>` reads — `T`'s scalar repr from the
@@ -287,6 +318,33 @@ fn mem_scalar_type(
 /// failure yields `-errno` (in `-4095..-1`), an invalid address; the rich OOM
 /// upcall (`Panic::raise` / R11) is not built freestanding yet — it is an
 /// explicitly-deferred FS9 gap, not faked here.
+/// Marshal one **pass-through** syscall argument, applying the documented generic
+/// **rebase** (`Floor.ck` syscall header — "the leaf stays 1:1 in what it *emits*
+/// and the rebase is generic"): a **Region-typed** pointer argument (`buf` /
+/// `out` / `req`) passes its DATA ADDRESS — `region.offset`, the first flattened
+/// word of the Region frame — never the frame pointer the kernel would then read
+/// or clobber. Selection is on the arg's Region layout row ([`abi_layout_of`]),
+/// never a name; every non-record scalar (`fd` / `len` / `clock_id`) goes through
+/// the shared [`emit_arg`] unchanged.
+fn emit_syscall_arg(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    arg: ExprId,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    if let Some(ty) = inputs.body.type_of(arg)
+        && super::value::abi_layout_of(ty, inputs.body.record_layouts()).is_some()
+    {
+        // The region's base address is its `offset` field = word 0 of the frame.
+        let base = emit_scalar_value(fb, module, inputs, locals, arg)?;
+        out.push(fb.ins().load(inputs.pointer, MemFlags::trusted(), base, 0));
+        return Ok(());
+    }
+    emit_arg(fb, module, inputs, locals, arg, out)
+}
+
 fn emit_syscall_leaf(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -299,7 +357,7 @@ fn emit_syscall_leaf(
     match spec.marshal {
         Marshal::PassThrough => {
             for &arg in args {
-                emit_arg(fb, module, inputs, locals, arg, &mut marshalled)?;
+                emit_syscall_arg(fb, module, inputs, locals, arg, &mut marshalled)?;
             }
         }
         Marshal::MmapAnon => {

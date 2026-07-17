@@ -334,6 +334,7 @@ fn emit_object(
         dispatch,
         asserts,
         variants: &variants,
+        reshape: &analysis.reshape,
     };
     let behavior_ids: Vec<FnId> = behaviors.iter().map(|(_, id)| *id).collect();
     let fs_entry = ck_codegen::FreestandingTestEntry {
