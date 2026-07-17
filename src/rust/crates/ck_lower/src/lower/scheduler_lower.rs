@@ -66,7 +66,7 @@ impl Lowering<'_> {
                 args: vec![],
             },
         );
-        self.emit_cycle_head(step, ctx_local, (head, exit), span)?;
+        self.emit_cycle_head(step, (ctx_local, ctx), (head, exit), span)?;
         self.current = exit;
         let dummy = self.int_const(0, span);
         self.record_type(dummy, hid);
@@ -82,16 +82,21 @@ impl Lowering<'_> {
     fn emit_cycle_head(
         &mut self,
         step: FnId,
-        ctx_local: ck_hir::LocalId,
+        ctx: (ck_hir::LocalId, HirExprId),
         blocks: (crate::floor_ir::BlockId, crate::floor_ir::BlockId),
         span: ck_span::Span,
     ) -> Result<(), LowerError> {
+        let (ctx_local, ctx_hid) = ctx;
         let (head, exit) = blocks;
         self.current = head;
         let callee = self
             .builder
             .alloc(ExprKind::Ref(Resolution::Item(ItemRef::Fn(step))), span);
+        // `step(ctx: Region)` takes the ctx by value — carry the ctx's checked
+        // type so the arg flattens to its two words (FC-a), never a lone base
+        // pointer (`Region` became a genuine two-word record at the alloc slice).
         let ctx_ref = self.local_ref(ctx_local, span);
+        self.record_type(ctx_ref, ctx_hid);
         let call = self.builder.alloc(
             ExprKind::Call {
                 callee,

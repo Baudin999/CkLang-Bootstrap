@@ -382,12 +382,18 @@ pub(super) fn kernel_behavior(
     spawn_body: Option<FnId>,
     wiring: (&KernelWiring, FnId),
     handles: (u32, u32),
-    span: Span,
+    at: (Span, (Ty, ck_lower::layout::RecordLayouts)),
     leafs: &ck_hir::LeafReprs,
 ) -> Body {
     let (kernel, router) = wiring;
+    let (span, (region_ty, record_layouts)) = at;
     let mut b = BodyBuilder::new(span);
     b.set_leaf_reprs(leafs.clone());
+    // The record-ABI snapshot the synthesized body is lowered under (FC-a) —
+    // the same table a lowered body carries, so codegen resolves `Region`'s
+    // two-word crossing shape by `TypeId` (the `Mailbox`/`Clock` install
+    // returns and the three `Region` args to `Scheduler::run`).
+    b.set_record_layouts(record_layouts);
     let entry = b.entry();
     let slot = b.cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
     let base_load = b.alloc(
@@ -407,7 +413,8 @@ pub(super) fn kernel_behavior(
         let v = const_int(&mut b, field.default, field.name_span);
         super::state::push_store(&mut b, entry, base, field.offset, v, field.name_span);
     }
-    let (mb, ck) = install_kernel_handles(&mut b, (entry, base), kernel, handles, span);
+    let (mb, ck) =
+        install_kernel_handles(&mut b, (entry, base), kernel, (handles, &region_ty), span);
     // The user's spawn body, then the kernel — gated on a clean raise cell
     // (a raise in spawn must NOT enter the cycle; it propagates unchanged).
     let run_block = match spawn_body {
@@ -425,14 +432,13 @@ pub(super) fn kernel_behavior(
         None => entry,
     };
     // Scheduler::run(region, mb, clock, FuncAddr(router), watermark) — tail.
-    let args = vec![
-        ExprKind::Ref(Resolution::Local(base)),
-        ExprKind::Ref(Resolution::Local(mb)),
-        ExprKind::Ref(Resolution::Local(ck)),
-        ExprKind::FuncAddr { func: router },
-        ExprKind::Const(ConstVal::int_word(i64::from(layout.watermark()))),
-    ];
-    let run_call = call_fn(&mut b, kernel.scheduler.run, args, span);
+    let run_call = scheduler_run_call(
+        &mut b,
+        (kernel, router),
+        (mb, ck),
+        (region_ty, layout.watermark()),
+        span,
+    );
     b.push_stmt(
         run_block,
         Stmt {
@@ -444,6 +450,47 @@ pub(super) fn kernel_behavior(
     b.finish()
 }
 
+/// Build the tail `Scheduler::run(region, mb, clock, FuncAddr(router),
+/// watermark)` call. The three `Region` params each cross as their two
+/// flattened words (FC-a), so each arg carries the `Region` type: the actor
+/// region is the whole two-word value in the current-arena cell (word 0 offset,
+/// word 1 size — `Supervisor::run` adopted it), passed as the cell base typed
+/// `Region` (it flattens to both cell words); the mailbox / clock handles are
+/// the repacked two-word frames the installs returned.
+fn scheduler_run_call(
+    b: &mut BodyBuilder,
+    wiring: (&KernelWiring, FnId),
+    handles: (LocalId, LocalId),
+    region: (Ty, u32),
+    span: Span,
+) -> ck_lower::floor_ir::ExprId {
+    let (kernel, router) = wiring;
+    let (mb, ck) = handles;
+    let (region_ty, watermark) = region;
+    let region_arg = b.cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
+    b.record_type(region_arg, region_ty.clone());
+    let mb_arg = b.alloc(ExprKind::Ref(Resolution::Local(mb)), span);
+    b.record_type(mb_arg, region_ty.clone());
+    let ck_arg = b.alloc(ExprKind::Ref(Resolution::Local(ck)), span);
+    b.record_type(ck_arg, region_ty);
+    let router_arg = b.alloc(ExprKind::FuncAddr { func: router }, span);
+    let watermark_arg = b.alloc(
+        ExprKind::Const(ConstVal::int_word(i64::from(watermark))),
+        span,
+    );
+    let run_callee = b.alloc(
+        ExprKind::Ref(Resolution::Item(ItemRef::Fn(kernel.scheduler.run))),
+        span,
+    );
+    b.alloc(
+        ExprKind::Call {
+            callee: run_callee,
+            args: vec![region_arg, mb_arg, ck_arg, router_arg, watermark_arg],
+        },
+        span,
+    )
+}
+
 /// Install the kernel handles BEFORE spawn and store them into the
 /// convention fields, so the spawn body can register ticks against ordinary
 /// state reads: `mb = Mailbox::install(8, 16)` (the two-word envelope ring),
@@ -453,11 +500,14 @@ fn install_kernel_handles(
     b: &mut BodyBuilder,
     at: (ck_lower::floor_ir::BlockId, LocalId),
     kernel: &KernelWiring,
-    handles: (u32, u32),
+    handles: ((u32, u32), &Ty),
     span: Span,
 ) -> (LocalId, LocalId) {
     let (entry, base) = at;
-    let (mailbox_off, clock_off) = handles;
+    let ((mailbox_off, clock_off), region_ty) = handles;
+    // Both installs return a two-word `Region`: record the type so the caller
+    // repacks the flattened return into a frame (the local's one bound word is
+    // its base).
     let mb = LocalId(1);
     let mb_call = call_fn(
         b,
@@ -468,15 +518,40 @@ fn install_kernel_handles(
         ],
         span,
     );
+    b.record_type(mb_call, region_ty.clone());
     push_let(b, entry, mb, mb_call, span);
     let ck = LocalId(2);
     let ck_call = call_fn(b, kernel.clock_install, vec![], span);
+    b.record_type(ck_call, region_ty.clone());
     push_let(b, entry, ck, ck_call, span);
-    let mb_ref = b.alloc(ExprKind::Ref(Resolution::Local(mb)), span);
+    // The `mailbox`/`clock` state fields stay ONE word this slice (the region
+    // base — `Region.offset`): project word 0 out of the repacked two-word
+    // handle frame (the ordinary record-projection `Load`), never store the
+    // frame pointer.
+    let mb_ref = store_region_offset(b, mb, span);
     super::state::push_store(b, entry, base, mailbox_off, mb_ref, span);
-    let ck_ref = b.alloc(ExprKind::Ref(Resolution::Local(ck)), span);
+    let ck_ref = store_region_offset(b, ck, span);
     super::state::push_store(b, entry, base, clock_off, ck_ref, span);
     (mb, ck)
+}
+
+/// Project `Region.offset` (word 0) out of a repacked two-word `Region` handle
+/// local — the one-word region base a `Region`-typed state field holds this
+/// slice.
+fn store_region_offset(
+    b: &mut BodyBuilder,
+    handle: LocalId,
+    span: Span,
+) -> ck_lower::floor_ir::ExprId {
+    let base = b.alloc(ExprKind::Ref(Resolution::Local(handle)), span);
+    b.alloc(
+        ExprKind::Load {
+            addr: base,
+            offset: 0,
+            repr: ValueRepr::Int,
+        },
+        span,
+    )
 }
 
 /// The post-spawn raise gate: `Load(raise cell, 0) != 0` → return (the

@@ -487,12 +487,22 @@ fn kernel_wrapped_behavior<'src>(
         src,
         param_base: 0,
     });
+    // The kernel wrapper binds `Region`-returning installs (`Mailbox`/`Clock`)
+    // and passes three `Region` values to `Scheduler::run`: it must carry the
+    // same return-type + record-ABI facts a lowered body carries, so codegen's
+    // generic multi-word repack / flatten (FC-a) handles the two-word `Region`.
+    let region_ty = parts
+        .tables
+        .signatures
+        .fn_signature(parts.wiring.1.install)
+        .map_or(Ty::Unknown, |s| s.ret.clone());
+    let record_layouts = super::record_abi::build_abi_layouts(interner, parts.tables);
     Ok(super::kernel::kernel_behavior(
         layout,
         spawn_id,
         (&kernel, router_id),
         handles,
-        span,
+        (span, (region_ty, record_layouts)),
         &interner.settle_leaf_reprs(),
     ))
 }

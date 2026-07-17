@@ -187,7 +187,37 @@ fn emit_state_probe(
         interner,
     )?;
     // The wrapper behavior — reserve, defaults, call the spawn body.
-    let behavior = state_init_behavior(&layout, spawn_id, span);
+    let behavior_id = push_behavior_fn(&mut user_fns, &layout, spawn_id, (span, &f.src), interner);
+    // The synthetic entry carries the `Region` return type + record-ABI snapshot
+    // (see `region_repr`), so codegen repacks the two-word install return.
+    let entry = state_probe_entry(
+        (arena.install, behavior_id, handler),
+        region_repr(tables, arena.install, interner),
+        words,
+        f.tree.span,
+    );
+    emit_state_probe_object(
+        (f, scope),
+        (&entry, &user_fns),
+        (loaded, analysis, tables, app_root),
+        (seam, arena),
+        (layout.fields.len(), layout.watermark()),
+        interner,
+    )
+}
+
+/// Build the driver-synthesized wrapper behavior (reserve, defaults, call the
+/// hoisted spawn body) and push it as an emitted user fn, returning its
+/// [`FnId`]. Split from [`emit_state_probe`] under the R4 function-LoC cap.
+fn push_behavior_fn<'src>(
+    user_fns: &mut Vec<LoweredUserFn<'src>>,
+    layout: &StateLayout,
+    spawn_id: Option<FnId>,
+    at: (Span, &'src str),
+    interner: &mut Interner,
+) -> FnId {
+    let (span, src) = at;
+    let behavior = state_init_behavior(layout, spawn_id, span);
     let behavior_name = interner.intern("ck_actor_behavior");
     let behavior_id = interner.alloc_fn(FnData {
         name: behavior_name,
@@ -199,18 +229,29 @@ fn emit_state_probe(
         body: behavior,
         params: vec![],
         ret: Ty::Unit,
-        src: &f.src,
+        src,
         param_base: 0,
     });
+    behavior_id
+}
 
-    let entry = state_probe_entry((arena.install, behavior_id, handler), words, f.tree.span);
-    emit_state_probe_object(
-        (f, scope),
-        (&entry, &user_fns),
-        (loaded, analysis, tables, app_root),
-        (seam, arena),
-        (layout.fields.len(), layout.watermark()),
-        interner,
+/// The `Region` return type + record-ABI snapshot the synthetic entry carries
+/// so codegen's generic multi-word repack / flatten (FC-a) handles the two-word
+/// `Region { offset, size }` the installs return (the alloc slice made `Region`
+/// a genuine two-word record, so the synthetic body must carry the same facts a
+/// lowered body carries).
+fn region_repr(
+    tables: &Tables,
+    install: FnId,
+    interner: &Interner,
+) -> (Ty, ck_lower::layout::RecordLayouts) {
+    let region_ty = tables
+        .signatures
+        .fn_signature(install)
+        .map_or(Ty::Unknown, |s| s.ret.clone());
+    (
+        region_ty,
+        super::record_abi::build_abi_layouts(interner, tables),
     )
 }
 
@@ -456,11 +497,23 @@ fn probe_spawn_floor(
 /// install → adopt → behavior → one `CallIndirect` per message word over
 /// the SAME region → return the sum. Every node carries a real source span
 /// (the projection invariant).
-fn state_probe_entry(fns: (FnId, FnId, FnId), words: &[i64], span: Span) -> Body {
+fn state_probe_entry(
+    fns: (FnId, FnId, FnId),
+    region_repr: (Ty, ck_lower::layout::RecordLayouts),
+    words: &[i64],
+    span: Span,
+) -> Body {
     let (install, behavior, handler) = fns;
+    let (region_ty, record_layouts) = region_repr;
     let mut b = BodyBuilder::new(span);
+    // The record-ABI snapshot the synthesized body is lowered under (FC-a) —
+    // the same table a lowered body carries, so codegen resolves `Region`'s
+    // two-word crossing shape by `TypeId`.
+    b.set_record_layouts(record_layouts);
     let entry = b.entry();
-    // region = Arena::install() — the real acquire + header words.
+    // region = Arena::install() — the real acquire; recording its two-word
+    // `Region { offset, size }` return type lets the caller repack it into a
+    // frame (its base is the local's one bound word).
     let callee = b.alloc(ExprKind::Ref(Resolution::Item(ItemRef::Fn(install))), span);
     let call = b.alloc(
         ExprKind::Call {
@@ -469,6 +522,7 @@ fn state_probe_entry(fns: (FnId, FnId, FnId), words: &[i64], span: Span) -> Body
         },
         span,
     );
+    b.record_type(call, region_ty.clone());
     let region = LocalId(0);
     b.push_stmt(
         entry,
@@ -480,10 +534,13 @@ fn state_probe_entry(fns: (FnId, FnId, FnId), words: &[i64], span: Span) -> Body
             span,
         },
     );
-    // Adopt: Store(arena cell, 0, region) — the pass's `Supervisor::adopt`
-    // shape, so the wrapper's cell read (and any allocation) sees the region.
+    // Adopt: store the whole two-word `Region` into the 16-byte cell (word 0
+    // offset, word 1 size — the `Supervisor::adopt` shape `Arena::alloc` reads
+    // back): typing the value `Region` routes it through codegen's generic
+    // record-flatten store, never a lone frame pointer.
     let slot = b.cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
     let region_ref = b.alloc(ExprKind::Ref(Resolution::Local(region)), span);
+    b.record_type(region_ref, region_ty);
     let adopt = b.alloc(
         ExprKind::Store {
             addr: slot,
@@ -534,7 +591,19 @@ fn push_probe_dispatches(
     let mut bound: Vec<LocalId> = Vec::new();
     for (i, &word) in words.iter().enumerate() {
         let fn_ptr = b.alloc(ExprKind::FuncAddr { func: handler }, span);
-        let r = b.alloc(ExprKind::Ref(Resolution::Local(region)), span);
+        // The handler's two-word ABI takes the region as ONE word — its base,
+        // i.e. `Region.offset` (the state fields sit at base + offset). Project
+        // word 0 out of the repacked two-word region frame (the ordinary
+        // record-projection `Load`), never pass the frame pointer.
+        let region_base = b.alloc(ExprKind::Ref(Resolution::Local(region)), span);
+        let r = b.alloc(
+            ExprKind::Load {
+                addr: region_base,
+                offset: 0,
+                repr: ValueRepr::Int,
+            },
+            span,
+        );
         let msg = b.alloc(ExprKind::Const(ConstVal::int_word(word)), span);
         let call = b.alloc(
             ExprKind::CallIndirect {
