@@ -183,8 +183,22 @@ the dir links it.
 ## Sub-slice split (dependency order)
 
 - **T-0 parser**: `= expr` in impl/trait (ruled) + E0046 impl-member forms.
-  Unblocks everything. Sonnet-tier under a closed brief.
+  Unblocks everything. Sonnet-tier under a closed brief. **LANDED 2026-07-17**
+  (trait-decl bodies stay signature-only per docs/traits.md's no-default-bodies
+  lock — "impl/trait position" in the ruling reads as "when implementing").
 - **T-1 coherence key + E0730 scoping** (both ruled). Opus.
+- **T-1b impl-body pipeline** — INSERTED 2026-07-17 (orchestrator measurement):
+  impl method bodies are parsed and coherence-KEYED but **never name-resolved,
+  typechecked, lowered, or emitted** — no `ImplDecl` reference exists in
+  ck_resolve/ck_hir/ck_lower/ck_driver, impl methods are never allocated a
+  `FnId` (`ck_resolve/lib.rs:311` `unreachable!`), and no corpus test contains
+  an `impl`. TY5 "method-call sugar built" is true at the TYPE level only:
+  `method_call.rs:96` records `ResolvedMethod{trait_id, method}` into
+  `TypeckResults.resolved_method`, which lowering receives but never reads —
+  `lower.rs:378` `lower_method_call` sends every trait method to
+  `ExprKind::Unsupported`. See "T-1b runbook" below. Without T-1b, T-2's
+  Prelude lands parse-clean but DEAD (stdlib_type_clean green vacuously).
+  Runs after T-1 (shares method_call.rs/coherence.rs). Opus.
 - **T-2 land `Prelude.ck` + full `Types.ck`; DELETE `PRIMITIVE_TRAITS`**
   (debt #4). Show/Concat DECLARATIONS only — bodies stay pending (Concat's
   `String<sa+sb>` gated on OQ#25; Show<Int> itoa needs Div lowering =
@@ -213,3 +227,59 @@ R1-R6/P1-P3/V1-V3 exist; traits adds its own rule (T-2).
   not two.
 - Debt #12: distinguish legal value-parameter args (`Sized<Buf,12>`) from a
   bare literal in a type slot before diagnosing.
+- **NEW 2026-07-17 — the `not` keyword collision**: `plan_traits` rosters
+  `Not<T>` with method `not`, but `not` is a hard lexer keyword
+  (`ck_lex/keywords.rs:30`), so `fn not(...)` fails at the name slot (10 of
+  Prelude.ck's 12 post-T-0 residual errors). Rule one of: rename the roster
+  method · make `not` contextual in name position · drop the word-keyword.
+  Until ruled, T-2 lands Prelude WITHOUT the `Not` trait+impl (re-filed debt).
+
+## T-1b runbook (read-only Opus scout, 2026-07-17; anchors at wip_v2 ~3640a83 — re-grep before editing)
+
+The reference path: **every stage is keyed by `FnId`** (collect
+`ck_resolve/lib.rs:279` → bodies `bodies.rs:204` `bodies_by_fn` → signatures
+`driver.rs:245` → typecheck `driver.rs:210`/`check.rs:161` → discovery
+`user_fns.rs:148`+`:397` (`user_callees` scans `Ref(Item(Fn(id)))`) → mono
+`compile/mono.rs:119` (mints stamp FnIds `:199`) → codegen `user_fn.rs:194`,
+symbol `ck_user_fn_{FnId.0}`). Impl methods join that spine; **the one law**:
+resolved MethodCall → `(trait_id, receiver TypeId)` → `coherence.impl_of`
+(`coherence.rs:102`) → `(ImplId, method) → FnId` → ordinary direct `Call`
+(data-last: `args…, receiver`). Static, no vtable (plan_coherence §1a).
+FORBIDDEN shortcut: name-matching dispatch in codegen — erase to `Ref(Fn)` in
+lowering instead.
+
+Gaps in dependency order (~200-300 LoC total):
+1. **(c) identity first**: mint one `FnId` per impl method at collection via
+   `interner.alloc_fn` (`ck_hir/lib.rs:451`); registry = side table
+   `(ImplId, method Symbol) → FnId` on the Interner (mirrors `record_fields`;
+   `ImplData` `ck_hir/lib.rs:203` carries no method list). Add
+   `ImplDecl::methods()` accessor (`ck_syntax/ast.rs:330`, ~4 LoC).
+2. **(a) resolve**: `bodies.rs:259-264` `DeclHead::Impl(_) => {}` arm → walk
+   methods, produce `ResolvedBody` into `bodies_by_fn` keyed by the minted
+   FnId (~25-40 LoC). Impl head type-args go in the vacant item scope level
+   (`bodies.rs:22-25`).
+3. **(b) typecheck**: `driver.rs:177-183` `DeclHead::Impl(_) => None` →
+   `check_impl_bodies` sibling: per method, `check_fn_body` against the TRAIT
+   method signature (`TraitMethodTable.lookup`) with impl-head args
+   substituted (same substitution as `receiver_subst`, `method_call.rs:281`)
+   (~40-70 LoC).
+4. **(f) call sites (the linchpin)**: extend `ResolvedMethod`
+   (`method_call.rs:145`) to carry the `ImplId` (computable at `:95` via
+   `impl_of`, currently dropped). Driver settles a span-keyed
+   `MethodCall span → method FnId` table (the `GenericStamps` template,
+   `mono.rs:10-13`, threaded like `user_fns.rs:363-388`); `lower.rs:378`
+   rewrites the resolved MethodCall to `Call(Ref(Item(Fn)))`. Discovery then
+   auto-finds it (~60-80 LoC).
+5. **(d) generic-impl mono — DEFERRABLE** (nothing exercises it until Concat):
+   instantiation args come from the coherence row (`type_args_for`,
+   `coherence.rs:134`), NOT `generic_insts` — needs its own stamp channel.
+   Preserve mono's deterministic arena-order minting (`mono.rs:14-17`).
+6. **(e) codegen: 0 LoC** — `emit_user_fns` emits any FnId handed to it.
+
+Breakage points: `user_fns.rs:413` `fn_decls_by_id` maps top-level fns ONLY —
+impl-method discovery needs an impl-aware decl map or lookup fails silently
+(`resolve_work` `user_fns.rs:275` skips, doesn't error; same silent-miss at
+`driver.rs:238`). Fixtures with erroneous impl bodies start diagnosing once
+(b) lands (intended). Receive-slot (`driver.rs:280`) and mock-op
+(`user_fn.rs:82`) paths show the side-channel + synthetic-FnId patterns;
+impl methods are simpler (`param_base = 0`).
