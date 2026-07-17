@@ -21,14 +21,10 @@
 pub(crate) fn is_condemned_compound(module: &str, op: &str) -> bool {
     matches!(
         (module, op),
-        // Memory.ck rump — owning slice: alloc. `os_acquire`/`os_release` pair
-        // an mmap'd address with its size (>1 op); re-expressed as Alloc.ck
-        // CkLang wrappers over the pure `Floor::mmap`/`Floor::munmap` leaves.
-        ("Memory", "os_acquire" | "os_release")
-            // Supervisor.ck — owning slice: actors. Pass-desugared special
-            // forms (`dispatch` → `CallIndirect`, `adopt`/`evict` → arena-cell
-            // stores, `raise_word` → a raise-cell load), not emissions.
-            | ("Supervisor", "dispatch" | "adopt" | "evict" | "raise_word")
+        // Supervisor.ck — owning slice: actors. Pass-desugared special
+        // forms (`dispatch` → `CallIndirect`, `adopt`/`evict` → arena-cell
+        // stores, `raise_word` → a raise-cell load), not emissions.
+        ("Supervisor", "dispatch" | "adopt" | "evict" | "raise_word")
             // Scheduler.ck — owning slice: actors. The kernel-cycle special
             // form the lowering pass desugars to the one sanctioned unbounded
             // back-edge (`ck_lower::lower::scheduler_lower`).

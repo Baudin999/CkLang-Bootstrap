@@ -22,14 +22,14 @@ mod Bytes
 // `I8` load/store — one byte moves, neighbors untouched). Bytes past `len`
 // never move.
 fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit {
-  let cursor = Memory::os_acquire(64);
+  let cursor = Alloc::os_acquire(64);
   while<65536> Floor::load::<Int>(Floor::handle_at(cursor, 0)) < len {
     let i = Floor::load::<Int>(Floor::handle_at(cursor, 0));
     let b = Floor::load::<u8>(Floor::handle_at(src, i));
     Floor::store::<u8>(Floor::handle_at(dst, at + i), b);
     Floor::store::<Int>(Floor::handle_at(cursor, 0), i + 1);
   }
-  Memory::os_release(cursor, 64);
+  Alloc::os_release(cursor);
 }
 
 // The String value's content base — its POINTER word, retyped as a readable

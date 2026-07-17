@@ -110,7 +110,7 @@ fn stdlib_injects_into_a_corpus_apps_closure() {
         "the app's modules are present: {names:?}",
     );
     // …alongside the injected floor (the live stdlib's units, FS8).
-    for floor in ["Memory", "Panic", "Assert", "Arena", "Supervisor"] {
+    for floor in ["Alloc", "Panic", "Assert", "Arena", "Supervisor"] {
         assert!(
             names.contains(floor),
             "stdlib `{floor}` joined the closure: {names:?}",

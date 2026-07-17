@@ -25,9 +25,9 @@ data OutOfMemory composes Error {
 // wrapper installs the returned base as the current arena (the single-actor
 // interim cell; the FS7a supervisor will own a per-actor arena instead).
 fn install() -> Region {
-  let region = Memory::os_acquire(65536);
-  Floor::store::<Int>(Floor::handle_at(region, 0), 16);
-  Floor::store::<Int>(Floor::handle_at(region, 8), 65536);
+  let region = Alloc::os_acquire(65536::<usize>);
+  Floor::store::<usize>(Floor::handle_at(region, 0::<usize>), 16::<usize>);
+  Floor::store::<usize>(Floor::handle_at(region, 8::<usize>), 65536::<usize>);
   region
 }
 
@@ -35,9 +35,9 @@ fn install() -> Region {
 // the header, check the bound, and either raise the catastrophic OOM path — a
 // REAL raise through the LC10 machinery, observed at the entry boundary — or
 // advance the cursor and hand back the carved block's address.
-fn alloc(arena: Region, bytes: Int) -> Handle<Int> {
-  let cursor = Floor::load::<Int>(Floor::handle_at(arena, 0));
-  let capacity = Floor::load::<Int>(Floor::handle_at(arena, 8));
+fn alloc(arena: Region, bytes: usize) -> Handle {
+  let cursor = Floor::load::<usize>(Floor::handle_at(arena, 0::<usize>));
+  let capacity = Floor::load::<usize>(Floor::handle_at(arena, 8::<usize>));
   match cursor + bytes > capacity {
     true  -> Panic::raise(OutOfMemory::Exhausted, "the bump arena's fixed 65536-byte region is exhausted; the allocation does not fit")
     false -> bump(arena, cursor, bytes)
@@ -46,7 +46,7 @@ fn alloc(arena: Region, bytes: Int) -> Handle<Int> {
 
 // The happy path's advance: store the new cursor, return the old cursor's
 // address — the freshly carved block.
-fn bump(arena: Region, cursor: Int, bytes: Int) -> Handle<Int> {
-  Floor::store::<Int>(Floor::handle_at(arena, 0), cursor + bytes);
+fn bump(arena: Region, cursor: usize, bytes: usize) -> Handle {
+  Floor::store::<usize>(Floor::handle_at(arena, 0::<usize>), cursor + bytes);
   Floor::handle_at(arena, cursor)
 }

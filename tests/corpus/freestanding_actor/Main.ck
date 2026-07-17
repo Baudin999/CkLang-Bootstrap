@@ -4,10 +4,10 @@
 //
 // The compiler hoists this `spawn` body as an ordinary emitted behavior fn
 // and the entry calls `Supervisor::run(FuncAddr(behavior))`: run() installs
-// the actor's arena (Arena.ck over `Memory::os_acquire`), adopts it into the
+// the actor's arena (Arena.ck over `Alloc::os_acquire`), adopts it into the
 // current-arena cell, calls the behavior through LC7's indirect pair, then —
 // via `defer`, so the crash path reclaims too — evicts the cell and releases
-// the region wholesale (`Memory::os_release`, one munmap, no per-object
+// the region wholesale (`Alloc::os_release`, one munmap, no per-object
 // free).
 //
 // The body allocates ON PURPOSE: the runtime concat needs a fresh block from

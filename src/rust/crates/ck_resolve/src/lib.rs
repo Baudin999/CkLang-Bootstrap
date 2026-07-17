@@ -255,25 +255,17 @@ fn alloc_item(
         // names of the traits it `composes` (the `TY4c` prerequisite). Field
         // *types* and composed-trait *handles* are lifted lazily at the type
         // stage; N1 records only names + source links (single-pass-safe).
-        DeclHead::Record(d) => {
-            let id = interner.alloc_type(TypeData { name, span });
-            // Bind the well-known `EmptyString` id from its declared name (the
-            // sanctioned name→id binding; `plan_values_02.md` §2a/§5).
-            if interner.resolve(name) == "EmptyString" {
-                interner.register_empty_string_id(id);
-            }
-            register_generic_params(id, d.generic_params(), src, interner);
-            let fields = collect_fields(d.fields(), src, interner);
-            interner.register_record_fields(id, fields);
-            let composed: Vec<Symbol> = d
-                .composed_traits()
-                .map(|t| interner.intern(t.text(src)))
-                .collect();
-            interner.register_composed_traits(id, composed);
+        DeclHead::Record(d) => ItemRef::Type(alloc_record(*d, name, span, src, interner)),
+        DeclHead::Data(d) => {
+            let id = alloc_data_type(*d, name, span, src, interner);
+            interner.register_nominal_id(name, id);
             ItemRef::Type(id)
         }
-        DeclHead::Data(d) => ItemRef::Type(alloc_data_type(*d, name, span, src, interner)),
-        DeclHead::Newtype(d) => ItemRef::Type(alloc_newtype(*d, name, span, src, interner)),
+        DeclHead::Newtype(d) => {
+            let id = alloc_newtype(*d, name, span, src, interner);
+            interner.register_nominal_id(name, id);
+            ItemRef::Type(id)
+        }
         DeclHead::TypeAlias(d) => {
             // `type` lowers to a `TypeId` + namespace entry so the name
             // resolves and dedups (E0304). Its generic parameters are
@@ -281,6 +273,7 @@ fn alloc_item(
             let id = interner.alloc_type(TypeData { name, span });
             register_generic_params(id, d.generic_params(), src, interner);
             register_scalar_alias(*d, name, src, interner);
+            interner.register_nominal_id(name, id);
             ItemRef::Type(id)
         }
         DeclHead::Fn(_) => ItemRef::Fn(interner.alloc_fn(FnData {
@@ -376,6 +369,37 @@ fn single_type_head<'a>(target: TypeRef<'a>, src: &'a str) -> Option<&'a str> {
     let head = idents.next()?;
     // A multi-segment path (`Net::Tcp`) is not a bare spelling.
     idents.next().is_none().then_some(head)
+}
+
+/// Allocate a `record`'s [`TypeId`], then register — uniformly with the other
+/// type-declaration kinds — its generic parameters, its body field set (one
+/// [`FieldId`] per `name: TypeExpr` slot), the head names of the traits it
+/// `composes` (the `TY4c` prerequisite), and its bare name in the project-global
+/// nominal roster. Field *types* and composed-trait *handles* are lifted lazily
+/// at the type stage; N1 records only names + source links (single-pass-safe).
+/// The `EmptyString` well-known id is bound here from the declared name (the
+/// sanctioned name→id binding; `plan_values_02.md` §2a/§5).
+fn alloc_record(
+    decl: ck_syntax::RecordDecl<'_>,
+    name: Symbol,
+    span: Span,
+    src: &str,
+    interner: &mut Interner,
+) -> TypeId {
+    let id = interner.alloc_type(TypeData { name, span });
+    if interner.resolve(name) == "EmptyString" {
+        interner.register_empty_string_id(id);
+    }
+    register_generic_params(id, decl.generic_params(), src, interner);
+    let fields = collect_fields(decl.fields(), src, interner);
+    interner.register_record_fields(id, fields);
+    let composed: Vec<Symbol> = decl
+        .composed_traits()
+        .map(|t| interner.intern(t.text(src)))
+        .collect();
+    interner.register_composed_traits(id, composed);
+    interner.register_nominal_id(name, id);
+    id
 }
 
 /// Allocate a `newtype`'s [`TypeId`] and register its generic parameters, the

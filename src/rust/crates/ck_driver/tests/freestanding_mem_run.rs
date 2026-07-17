@@ -4,9 +4,9 @@
 //! freestanding, no libc, no Rust std, no `ck_rt`.
 //!
 //! The round-trip holds the region as an S1 fn parameter (`roundtrip(r: Region)`),
-//! so both `Memory::handle_at::<Int>(r, 0)` recomputations resolve to the SAME
-//! address — a real store→load crossing, no `let` (R2). `Memory::store`/`load`/
-//! `handle_at` lower to single Cranelift ops; `Memory::os_acquire`/`os_release`
+//! so both `Floor::handle_at::<Int>(r, 0)` recomputations resolve to the SAME
+//! address — a real store→load crossing, no `let` (R2). `Floor::store`/`load`/
+//! `handle_at` lower to single Cranelift ops; `Alloc::os_acquire`/`os_release`
 //! lower to `mmap`(9)/`munmap`(11) via the hand-asm `ck_syscall` trampoline. The
 //! crt `_start` forwards `ck_entry`'s `i64` return to `exit_group`, so:
 //!

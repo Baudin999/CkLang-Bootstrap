@@ -88,17 +88,6 @@ const SANCTIONED_OPCODES: &[&str] = &[
 /// a stale entry (no matching source) fails the hygiene check. Kept in
 /// lockstep with `ck_resolve::intrinsics::is_condemned_compound`.
 const CONDEMNED_COMPOUNDS: &[(&str, &str, &str)] = &[
-    // The Memory rump: pairing an mmap'd address with its size is >1 op.
-    (
-        "Memory",
-        "os_acquire",
-        "owning slice: alloc — re-expressed as Alloc.ck CkLang wrappers over Floor::mmap/munmap",
-    ),
-    (
-        "Memory",
-        "os_release",
-        "owning slice: alloc — re-expressed as Alloc.ck CkLang wrappers over Floor::mmap/munmap",
-    ),
     // Pass-desugared actor special forms (CallIndirect / cell stores / loads).
     (
         "Supervisor",

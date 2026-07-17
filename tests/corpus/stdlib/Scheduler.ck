@@ -71,7 +71,7 @@ fn cycle(ctx: Region) -> Unit = intrinsic
 // the spawn body returns; `router` is the compiler-built dispatch router's
 // address (an opaque Int handle, the Supervisor::run behavior precedent).
 fn run(region: Region, mb: Region, clock: Region, router: Int, watermark: Int) -> Unit {
-  let ctx = Memory::os_acquire(64);
+  let ctx = Alloc::os_acquire(64);
   Floor::store::<Region>(Floor::handle_at(ctx, 0), region);
   Floor::store::<Region>(Floor::handle_at(ctx, 8), mb);
   Floor::store::<Region>(Floor::handle_at(ctx, 16), clock);
@@ -158,13 +158,13 @@ fn record_peak(ctx: Region, cur: Int) -> Int {
 // sub-second bootstrap domain: a longer wait sleeps ONE chunk and the cycle
 // re-checks the deadline — chunking rides the cycle itself, bounded here.
 fn park_if_idle(clock: Region, queued: Int, live: Int) -> Int {
-  let gate = Memory::os_acquire(64);
+  let gate = Alloc::os_acquire(64);
   Floor::store::<Int>(Floor::handle_at(gate, 0), should_park(queued, live));
   while<1> Floor::load::<Int>(Floor::handle_at(gate, 0)) == 1 {
     Time::sleep(chunk(Clock::next_due(clock, Time::now())));
     Floor::store::<Int>(Floor::handle_at(gate, 0), 0);
   }
-  Memory::os_release(gate, 64);
+  Alloc::os_release(gate);
   0
 }
 
@@ -212,7 +212,7 @@ fn finish(region: Region, ctx: Region) -> Int {
   let cur = Floor::load::<Int>(Floor::handle_at(region, 0));
   let peak = Floor::load::<Int>(Floor::handle_at(ctx, 40));
   Floor::store::<Int>(Floor::handle_at(region, 0), larger(cur, peak));
-  Memory::os_release(ctx, 64);
+  Alloc::os_release(ctx);
   0
 }
 

@@ -49,29 +49,50 @@ impl Lowering<'_> {
             self.builder.record_alloc_factor(alloc, self.loop_factor);
             return Ok(self.bind_scalar(alloc, span));
         };
-        // base = Load(arena cell) — the installed arena's region base.
-        let slot = self
+        // arena = Load(arena cell) — the installed arena's whole `Region`
+        // value, its two flattened words `{ offset, size }` (FC-a). The cell
+        // holds both (the entry install wrote them from the real
+        // `Alloc::os_acquire` Region); `Arena::alloc(arena: Region, bytes)`
+        // takes the `Region` by value, so its callee ABI expects those two
+        // words followed by `bytes`. Load and pass both, so the caller's
+        // flattened arg sequence matches the callee ABI.
+        let offset_slot = self
             .builder
             .cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
-        let base_load = self.builder.alloc(
+        let offset_load = self.builder.alloc(
             ExprKind::Load {
-                addr: slot,
+                addr: offset_slot,
                 offset: 0,
                 repr: ValueRepr::Int,
             },
             span,
         );
-        let base = self.bind_scalar(base_load, span);
-        // Call(Arena::alloc, [base, size]) — an ordinary user-fn call; the
-        // driver discovers + lowers the callee cross-module like a provider.
+        let arena_offset = self.bind_scalar(offset_load, span);
+        let size_slot = self
+            .builder
+            .cell_base(arena_cell::SYMBOL, arena_cell::SIZE, span);
+        let size_load = self.builder.alloc(
+            ExprKind::Load {
+                addr: size_slot,
+                offset: 8,
+                repr: ValueRepr::Int,
+            },
+            span,
+        );
+        let arena_size = self.bind_scalar(size_load, span);
+        // Call(Arena::alloc, [arena.offset, arena.size, bytes]) — an ordinary
+        // user-fn call; the driver discovers + lowers the callee cross-module
+        // like a provider. The `Region` argument crosses as its flattened words
+        // (FC-a), so the caller passes them positionally ahead of `bytes`.
         let callee = self
             .builder
             .alloc(ExprKind::Ref(Resolution::Item(ItemRef::Fn(alloc_fn))), span);
-        let base_ref = self.local_ref(base, span);
+        let offset_ref = self.local_ref(arena_offset, span);
+        let size_ref = self.local_ref(arena_size, span);
         let call = self.builder.alloc(
             ExprKind::Call {
                 callee,
-                args: vec![base_ref, size],
+                args: vec![offset_ref, size_ref, size],
             },
             span,
         );

@@ -80,7 +80,7 @@ fn teardown(arena: Region, capacity: Int) -> Unit {
   exit_events(raise_word(0));
   Meta::arena_high_water(1, high_water);
   evict();
-  Memory::os_release(arena, capacity);
+  Alloc::os_release(arena);
   Meta::arena_reclaimed(1);
 }
 

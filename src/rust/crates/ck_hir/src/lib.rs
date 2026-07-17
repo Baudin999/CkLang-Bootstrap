@@ -374,6 +374,19 @@ pub struct Interner {
     /// until the roster declares the names.
     string_id: Option<TypeId>,
     empty_string_id: Option<TypeId>,
+    /// The **project-global nominal roster**: every declared top-level type's
+    /// bare name → its canonical [`TypeId`], bound once at N1 collection
+    /// (`ck_resolve::alloc_item`). It is the general form of the well-known
+    /// `String` / `EmptyString` id bindings above (`plan_values_02.md` §5): the
+    /// SAME sanctioned name→id resolution surface, extended from the two stdlib
+    /// value types to every declared nominal, so a type declared in one unit
+    /// (the floor's `record Region`) resolves to its ONE canonical `TypeId` from
+    /// any referencing unit — never a second interning. Consulted by the type
+    /// lift only AFTER the referencing module's own scope misses, so a
+    /// same-module declaration always wins (first-declaration-wins across units,
+    /// the floor loading first). Downstream stages key on the resulting
+    /// [`TypeId`], never on this name.
+    nominal_ids: HashMap<Symbol, TypeId>,
 }
 
 impl Interner {

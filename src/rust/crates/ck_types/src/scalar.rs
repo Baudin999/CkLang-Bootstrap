@@ -184,7 +184,10 @@ pub(crate) mod tests {
         assert_eq!(int, ty("i64", &mut i));
         assert_eq!(int, ty("Int", &mut i));
         assert!(is_word_int_ty(&int, &i));
-        assert!(!is_word_int_ty(&ty("u64", &mut i), &i));
+        // Total 64-bit word contract: `u64`/`usize` is a word int too (a 64-bit
+        // load/store/add moves the same 8 bytes irrespective of signedness), so
+        // `Floor::load::<u64>` / `::<usize>` lower like `::<Int>`.
+        assert!(is_word_int_ty(&ty("u64", &mut i), &i));
         // Int-literal coercion targets: the whole integer-repr class — the int
         // widths + bit + byte + Char (§1b/§1.4); never Bool (a digit is not a
         // truth value) and never the float family (cross-class has no ireduce).

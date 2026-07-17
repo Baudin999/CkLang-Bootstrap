@@ -59,8 +59,8 @@ mod Test
 // arena, dispatch it, tear the arena down, emit the verdict off the failed
 // flag, and hand back that flag (0 passed / 1 failed) for the suite sum.
 fn run_one(actor_id: Int, name: String, behavior: Int) -> Int {
-  let head = Memory::os_acquire(4096);
-  let entry_region = Memory::os_acquire(4096);
+  let head = Alloc::os_acquire(4096);
+  let entry_region = Alloc::os_acquire(4096);
   let n = Meta::str_len(name);
   Floor::store::<Int>(Floor::handle_at(head, 12), 7);
   Floor::store::<Int>(Floor::handle_at(head, 13), actor_id);
@@ -75,12 +75,12 @@ fn run_one(actor_id: Int, name: String, behavior: Int) -> Int {
   Supervisor::dispatch(behavior);
   Supervisor::evict();
   let capacity = Floor::load::<Int>(Floor::handle_at(arena, 8));
-  Memory::os_release(arena, capacity);
+  Alloc::os_release(arena);
   let failed = Floor::load::<Int>(Floor::handle_at(head, 4064));
   verdict(head, actor_id, name, failed);
   disarm();
-  Memory::os_release(head, 4096);
-  Memory::os_release(entry_region, 4096);
+  Alloc::os_release(head);
+  Alloc::os_release(entry_region);
   failed
 }
 

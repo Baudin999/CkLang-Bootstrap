@@ -22,5 +22,13 @@
 /// `Linkage::Local`, writable, zero-initialized).
 pub const SYMBOL: &str = "ck_arena_cell";
 
-/// The cell's total byte size — one pointer word.
-pub const SIZE: u32 = 8;
+/// The cell's total byte size — the installed arena's **whole `Region` value**
+/// (`{ offset, size }`), two pointer words. `Arena::install` returns a `Region`
+/// (built by `Alloc::os_acquire = Region { offset: Floor::mmap(bytes), size:
+/// bytes }`), and `Arena::alloc(arena: Region, …)` takes one by value; a
+/// value-typed record crosses a `fn` boundary as its flattened word sequence
+/// (FC-a), so the cell holds both words and the synthesized `Arena::alloc` call
+/// passes the full `Region` its callee ABI expects. Word 0 (offset — the region
+/// base) is what every other cell reader loads; word 1 (size) rides the
+/// arena-alloc call's Region-flattening.
+pub const SIZE: u32 = 16;

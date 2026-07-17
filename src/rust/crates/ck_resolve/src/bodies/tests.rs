@@ -211,10 +211,10 @@ fn const_initializer_is_a_resolved_body() {
 
 #[test]
 fn registered_intrinsic_body_resolves_clean() {
-    // `Memory::os_acquire` is an allow-listed condemned compound (slice 1's
-    // rump): the bare `= intrinsic` body resolves with no diagnostic (the body
-    // is skipped, as for a bodyless abstract fn).
-    let (out, _) = resolve("mod Memory\nfn os_acquire() -> Int = intrinsic\n");
+    // `Scheduler::cycle` is an allow-listed condemned compound (the actors
+    // slice's kernel-cycle special form): the bare `= intrinsic` body resolves
+    // with no diagnostic (the body is skipped, as for a bodyless abstract fn).
+    let (out, _) = resolve("mod Scheduler\nfn cycle() -> Int = intrinsic\n");
     assert!(
         out.diagnostics.is_empty(),
         "registered intrinsic should resolve clean: {:?}",

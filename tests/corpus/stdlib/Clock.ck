@@ -65,7 +65,7 @@ data ClockMisuse composes Error {
 // Acquire the fixed-capacity timer table and write its header (capacity 8,
 // count 0 — stored explicitly, the Arena::install precedent).
 fn install() -> Region {
-  let clock = Memory::os_acquire(512);
+  let clock = Alloc::os_acquire(512);
   Floor::store::<Int>(Floor::handle_at(clock, 0), 8);
   Floor::store::<Int>(Floor::handle_at(clock, 8), 0);
   clock
@@ -126,7 +126,7 @@ fn deregister(clock: Region, entry: Int) -> Int {
 // means no tick can ever arrive again (with an empty mailbox, the kernel's
 // exit condition). Scratch words: [0] the walk cursor, [8] the live total.
 fn active(clock: Region) -> Int {
-  let scratch = Memory::os_acquire(64);
+  let scratch = Alloc::os_acquire(64);
   let count = Floor::load::<Int>(Floor::handle_at(clock, 8));
   while<8> Floor::load::<Int>(Floor::handle_at(scratch, 0)) < count {
     let i = Floor::load::<Int>(Floor::handle_at(scratch, 0));
@@ -137,7 +137,7 @@ fn active(clock: Region) -> Int {
     Floor::store::<Int>(Floor::handle_at(scratch, 0), i + 1);
   }
   let live_total = Floor::load::<Int>(Floor::handle_at(scratch, 8));
-  Memory::os_release(scratch, 64);
+  Alloc::os_release(scratch);
   live_total
 }
 
@@ -155,7 +155,7 @@ fn one_if_live(kind: Int) -> Int {
 // there is work. Scratch words: [0] the walk cursor, [8] the best delta so
 // far (-1 = none seen).
 fn next_due(clock: Region, now: Int) -> Int {
-  let scratch = Memory::os_acquire(64);
+  let scratch = Alloc::os_acquire(64);
   Floor::store::<Int>(Floor::handle_at(scratch, 8), 0 - 1);
   let count = Floor::load::<Int>(Floor::handle_at(clock, 8));
   while<8> Floor::load::<Int>(Floor::handle_at(scratch, 0)) < count {
@@ -164,7 +164,7 @@ fn next_due(clock: Region, now: Int) -> Int {
     Floor::store::<Int>(Floor::handle_at(scratch, 0), i + 1);
   }
   let best = Floor::load::<Int>(Floor::handle_at(scratch, 8));
-  Memory::os_release(scratch, 64);
+  Alloc::os_release(scratch);
   match best < 0 {
     true  -> 0
     false -> best
@@ -177,7 +177,7 @@ fn next_due(clock: Region, now: Int) -> Int {
 // the number of ticks enqueued. Scratch words: [0] the walk cursor, [8] the
 // fired total, [16] the per-entry fire gate.
 fn check_due(clock: Region, now: Int) -> Int {
-  let scratch = Memory::os_acquire(64);
+  let scratch = Alloc::os_acquire(64);
   let count = Floor::load::<Int>(Floor::handle_at(clock, 8));
   while<8> Floor::load::<Int>(Floor::handle_at(scratch, 0)) < count {
     let i = Floor::load::<Int>(Floor::handle_at(scratch, 0));
@@ -187,7 +187,7 @@ fn check_due(clock: Region, now: Int) -> Int {
     Floor::store::<Int>(Floor::handle_at(scratch, 0), i + 1);
   }
   let fired_total = Floor::load::<Int>(Floor::handle_at(scratch, 8));
-  Memory::os_release(scratch, 64);
+  Alloc::os_release(scratch);
   fired_total
 }
 

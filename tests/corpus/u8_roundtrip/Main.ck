@@ -26,7 +26,7 @@
 mod Main
 
 fn main() -> Int {
-  let region = Memory::os_acquire(64);
+  let region = Alloc::os_acquire(64::<usize>);
   Floor::store::<Int>(Floor::handle_at(region, 0::<u64>), 511);
   Floor::store::<u8>(Floor::handle_at(region, 0::<u64>), 42::<u8>);
   let low = Floor::load::<u8>(Floor::handle_at(region, 0::<u64>));

@@ -525,7 +525,7 @@ pub(crate) fn emit_arg(
             super::list::emit_index_values(fb, module, inputs, locals, id, out)
         }
         // An intrinsic-leaf / value-returning-user call in argument position
-        // (FS4): `Memory::os_acquire(64)` as the `region` argument, `handle_at` /
+        // (FS4): `Floor::mmap(64)` as the base address, `handle_at` /
         // `load` nested in another call. Each yields one scalar word. NOT extended
         // to general call nesting — only the leaves + a value-returning user fn.
         ExprKind::Call { .. } => {

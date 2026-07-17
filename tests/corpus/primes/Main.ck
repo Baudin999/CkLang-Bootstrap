@@ -53,8 +53,8 @@ fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
 }
 
 fn main() -> Int {
-  let flags = Memory::os_acquire(1000001);
-  let scratch = Memory::os_acquire(64);
+  let flags = Alloc::os_acquire(1000001);
+  let scratch = Alloc::os_acquire(64);
   // Scratch words: [0] the factor f, [8] strike's j, [16] the count walk's
   // i, [24] the running prime count.
   Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), 2);
@@ -80,8 +80,8 @@ fn main() -> Int {
   let comp = Floor::load::<u8>(Floor::handle_at(flags, 999981::<u64>));
   let two = Floor::load::<u8>(Floor::handle_at(flags, 2::<u64>));
   let four = Floor::load::<u8>(Floor::handle_at(flags, 4::<u64>));
-  Memory::os_release(scratch, 64);
-  Memory::os_release(flags, 1000001);
+  Alloc::os_release(scratch);
+  Alloc::os_release(flags);
   match count == 78498 {
     true -> match top == 0::<u8> {
       true -> match comp == 1::<u8> {

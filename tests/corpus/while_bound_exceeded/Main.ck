@@ -16,7 +16,7 @@
 mod Main
 
 fn main() -> Unit {
-  let cell = Memory::os_acquire(64);
+  let cell = Alloc::os_acquire(64);
   while<4> Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>)) < 100 {
     Floor::store::<Int>(Floor::handle_at(cell, 0::<u64>), 1);
   }

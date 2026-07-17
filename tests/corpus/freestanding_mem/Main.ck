@@ -10,7 +10,7 @@
 // (R2): both `handle_at(r, 0)` recomputations resolve to the SAME address, so the
 // store and the load hit the same word. The machine-op leaves lower to single
 // Cranelift ops (`Floor::handle_at` → `iadd`, `store`/`load` → `store`/`load`);
-// `Memory::os_acquire` → `mmap`(9) and `Memory::os_release` → `munmap`(11) via the
+// `Alloc::os_acquire` → `mmap`(9) and `Alloc::os_release` → `munmap`(11) via the
 // hand-asm `ck_syscall` trampoline (custom marshalling: anon private rw).
 //
 // The leading `os_release(os_acquire(64), 64)` statement exercises `munmap`
@@ -30,6 +30,6 @@ fn roundtrip(r: Region) -> Int {
 }
 
 fn main() -> Int {
-  Memory::os_release(Memory::os_acquire(64), 64);
-  roundtrip(Memory::os_acquire(64))
+  Alloc::os_release(Alloc::os_acquire(64::<usize>));
+  roundtrip(Alloc::os_acquire(64::<usize>))
 }

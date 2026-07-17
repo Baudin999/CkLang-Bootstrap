@@ -76,19 +76,19 @@ mod Meta
 // two stores frame the whole record.
 fn spawned_root() -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
-  let region = Memory::os_acquire(64);
+  let region = Alloc::os_acquire(64);
   Floor::store::<Int>(Floor::handle_at(region, 0), 10);
   Floor::store::<Int>(Floor::handle_at(region, 4), Time::now());
   Floor::write_bytes(fd, region, 22);
   Floor::close(fd);
-  Memory::os_release(region, 64);
+  Alloc::os_release(region);
 }
 
 // Emit a child `ActorSpawned` (kind "", parented to `parent_id`): actor at
 // 13, the parent-present flag (1) at 21, the parent id at 22.
 fn spawned(actor_id: Int, parent_id: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
-  let region = Memory::os_acquire(64);
+  let region = Alloc::os_acquire(64);
   Floor::store::<Int>(Floor::handle_at(region, 0), 14);
   Floor::store::<Int>(Floor::handle_at(region, 4), Time::now());
   Floor::store::<Int>(Floor::handle_at(region, 13), actor_id);
@@ -96,14 +96,14 @@ fn spawned(actor_id: Int, parent_id: Int) -> Unit {
   Floor::store::<Int>(Floor::handle_at(region, 22), parent_id);
   Floor::write_bytes(fd, region, 26);
   Floor::close(fd);
-  Memory::os_release(region, 64);
+  Alloc::os_release(region);
 }
 
 // Emit `ActorDespawned` with the wire reason code (0 Normal · 2 Crashed —
 // ck_rt::wire's REASON_* discriminants, an ABI fact the caller inlines).
 fn despawned(actor_id: Int, reason: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
-  let region = Memory::os_acquire(64);
+  let region = Alloc::os_acquire(64);
   Floor::store::<Int>(Floor::handle_at(region, 0), 6);
   Floor::store::<Int>(Floor::handle_at(region, 4), Time::now());
   Floor::store::<Int>(Floor::handle_at(region, 12), 1);
@@ -111,14 +111,14 @@ fn despawned(actor_id: Int, reason: Int) -> Unit {
   Floor::store::<Int>(Floor::handle_at(region, 17), reason);
   Floor::write_bytes(fd, region, 18);
   Floor::close(fd);
-  Memory::os_release(region, 64);
+  Alloc::os_release(region);
 }
 
 // Emit `ArenaHighWater` — the actor's measured peak in `bytes`. The bytes
 // field is the wire's one u64: the word store at 17 IS the field, exactly.
 fn arena_high_water(actor_id: Int, bytes: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
-  let region = Memory::os_acquire(64);
+  let region = Alloc::os_acquire(64);
   Floor::store::<Int>(Floor::handle_at(region, 0), 13);
   Floor::store::<Int>(Floor::handle_at(region, 4), Time::now());
   Floor::store::<Int>(Floor::handle_at(region, 12), 8);
@@ -126,20 +126,20 @@ fn arena_high_water(actor_id: Int, bytes: Int) -> Unit {
   Floor::store::<Int>(Floor::handle_at(region, 17), bytes);
   Floor::write_bytes(fd, region, 25);
   Floor::close(fd);
-  Memory::os_release(region, 64);
+  Alloc::os_release(region);
 }
 
 // Emit `ArenaReclaimed` — the actor's whole region went back to the OS.
 fn arena_reclaimed(actor_id: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
-  let region = Memory::os_acquire(64);
+  let region = Alloc::os_acquire(64);
   Floor::store::<Int>(Floor::handle_at(region, 0), 5);
   Floor::store::<Int>(Floor::handle_at(region, 4), Time::now());
   Floor::store::<Int>(Floor::handle_at(region, 12), 9);
   Floor::store::<Int>(Floor::handle_at(region, 13), actor_id);
   Floor::write_bytes(fd, region, 17);
   Floor::close(fd);
-  Memory::os_release(region, 64);
+  Alloc::os_release(region);
 }
 
 // Emit one `ActorCrashed` record with the FS6 bootstrap's synthetic site
@@ -191,7 +191,7 @@ fn append_str(region: Region, offset: Int, s: String) -> Unit {
 // 6 TestPassed — same field layout), carrying the REAL test name.
 fn test_event(tag: Int, actor_id: Int, name: String) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
-  let region = Memory::os_acquire(4096);
+  let region = Alloc::os_acquire(4096);
   let n = str_len(name);
   Floor::store::<Int>(Floor::handle_at(region, 0), 9 + n);
   Floor::store::<Int>(Floor::handle_at(region, 4), Time::now());
@@ -201,7 +201,7 @@ fn test_event(tag: Int, actor_id: Int, name: String) -> Unit {
   append_str(region, 21, name);
   Floor::write_bytes(fd, region, 21 + n);
   Floor::close(fd);
-  Memory::os_release(region, 4096);
+  Alloc::os_release(region);
 }
 
 // Emit `TestStarted` (tag 5) with the real test name.
@@ -220,7 +220,7 @@ fn test_passed(actor_id: Int, name: String) -> Unit {
 // call site's span words.
 fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
-  let region = Memory::os_acquire(4096);
+  let region = Alloc::os_acquire(4096);
   let p = str_len(text);
   let h = str_len(hint);
   Floor::store::<Int>(Floor::handle_at(region, 0), 28 + p + h);
@@ -238,7 +238,7 @@ fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site
   Floor::store::<Int>(Floor::handle_at(region, 36 + p + h), site_end);
   Floor::write_bytes(fd, region, 40 + p + h);
   Floor::close(fd);
-  Memory::os_release(region, 4096);
+  Alloc::os_release(region);
 }
 
 // Emit one `ActorCrashed` record carrying a real raise-site span (the cell's
@@ -248,7 +248,7 @@ fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site
 // observes.
 fn crashed_at(actor_id: Int, site_file: Int, site_start: Int, site_end: Int) -> Unit {
   let fd = Floor::openat(-100, "meta.stream\0", 1089, 420);
-  let region = Memory::os_acquire(64);
+  let region = Alloc::os_acquire(64);
   Floor::store::<Int>(Floor::handle_at(region, 0), 25);
   Floor::store::<Int>(Floor::handle_at(region, 4), Time::now());
   Floor::store::<Int>(Floor::handle_at(region, 12), 10);
@@ -258,5 +258,5 @@ fn crashed_at(actor_id: Int, site_file: Int, site_start: Int, site_end: Int) -> 
   Floor::store::<Int>(Floor::handle_at(region, 33), site_end);
   Floor::write_bytes(fd, region, 37);
   Floor::close(fd);
-  Memory::os_release(region, 64);
+  Alloc::os_release(region);
 }

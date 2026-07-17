@@ -1,0 +1,85 @@
+// Alloc.ck — the CkLang region library: "give me a region, I cut it up myself."
+//
+// This sits DIRECTLY on the OS floor (`Floor.mmap`/`munmap`/`handle_at`/`load`/
+// `store`) and is the whole memory model. There is NO heap, NO garbage collector,
+// NO free-list, NO borrow checker, NO general-purpose bump allocator that grows.
+// A program reserves ONE region per actor from the OS, sized at COMPILE TIME
+// (`plan_actor §1a` — the ring-fence: `header + Σ state + mailbox + timers +
+// Σ concurrency(R)×transient(R)`), and then carves it into sub-spans by pure OFFSET
+// ARITHMETIC. "Going out of scope" is push-and-pop of a cursor, never a `free`.
+//
+// Everything here is offsets, never addresses (plan_values_02 §4): a `Region` is a
+// `(base, size)` fence; a value is a `(position, length)` offset relative to that
+// base. The ONE place an absolute machine address appears is a `Handle` (base +
+// offset), computed at the load/store boundary by `Floor.handle_at` and consumed
+// immediately by `Floor.load`/`store`. No address is ever stored or crosses a send.
+//
+// Bounded-everything pays out here: because every `String<N>`, `List<T,N>`, POD,
+// mailbox, and bounded loop is sized, every term of the region bound is a
+// compile-time constant, so the region is reserved once and NEVER grown. Overflow
+// is not a runtime-expected raise — against a proven bound it is a DEFENSIVE
+// backstop inserted by the ring-fence pass (like an array-bounds guard), firing
+// only on a bound-computation bug. This library is the arithmetic; the backstop is
+// the compiler's.
+//
+// The cursor is a value, threaded functionally — there is no mutable global (the
+// actor's `state` region is the only mutable persistent store, docs/actors.md). The
+// actor runtime persists the per-dispatch `Arena` in the region header between
+// messages and RESETS it (`cursor := 0`) at end-of-dispatch — the "push and pop".
+
+mod Alloc
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  OS region — one syscall in, one syscall out. `os_acquire` pairs the raw base
+//  address `Floor.mmap` returns with the size the caller already knows, building
+//  the `(base, size)` fence. This is the wrapper that is NOT a floor leaf: the
+//  pairing is >1 op (a call + a record build), so it lives here, not in Floor.ck.
+// ═══════════════════════════════════════════════════════════════════════════
+
+fn os_acquire(bytes: usize) -> Region = Region { offset: Floor::mmap(bytes), size: bytes }
+
+fn os_release(r: Region) -> Unit = Floor::munmap(r.offset, r.size)
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Carving — a sub-region is a fenced window into a parent region, produced by
+//  pure offset arithmetic (no syscall, no allocation). This is how the one actor
+//  region is split into header / state / mailbox / timer-table / arena at layout
+//  time. `at + len ≤ r.size` is a proven compile-time invariant; the ring-fence
+//  pass inserts the defensive backstop.
+// ═══════════════════════════════════════════════════════════════════════════
+
+fn slice(r: Region, at: usize, len: usize) -> Region = Region { offset: r.offset + at, size: len }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Value access — a `Handle` is the one absolute address, computed at the access
+//  boundary and consumed immediately. `read`/`write` are the typed doorway over
+//  the `Floor` load/store leaves; the element type rides the method (`Handle` is
+//  NOT generic, Types.ck), so `T` is what makes a bare word a value.
+// ═══════════════════════════════════════════════════════════════════════════
+
+fn handle(r: Region, at: usize) -> Handle          = Floor::handle_at(r, at)
+fn read<T>(r: Region, at: usize) -> T              = Floor::load::<T>(Floor::handle_at(r, at))
+fn write<T>(r: Region, at: usize, value: T) -> Unit = Floor::store::<T>(Floor::handle_at(r, at), value)
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Arena — the per-dispatch scratch. A bump cursor over a fenced region: `alloc`
+//  carves the next `bytes` and advances the cursor; `reset` returns the cursor to
+//  the base (the "pop" — a whole dispatch's temporaries reclaimed in one write).
+//  The cursor is RELATIVE to the region base. Threaded functionally: `alloc`
+//  returns both the fresh handle and the advanced arena, and the caller (the actor
+//  loop) threads it, storing it back into the region header between dispatches.
+//
+//  `cursor + bytes ≤ region.size` is the ring-fence invariant (`transient(H)` ≤ the
+//  arena's reserved extent, plan_actor §1a); the backstop is compiler-inserted.
+// ═══════════════════════════════════════════════════════════════════════════
+
+record Arena { region: Region, cursor: usize }
+
+fn arena_over(r: Region) -> Arena = Arena { region: r, cursor: 0 }
+
+fn alloc(a: Arena, bytes: usize) -> (| handle: Handle, arena: Arena |) =
+   (| handle: Floor::handle_at(a.region, a.cursor),
+      arena:  Arena { region: a.region, cursor: a.cursor + bytes } |)
+
+// End-of-dispatch reclamation — the "pop". O(1): one cursor reset, no per-value free.
+fn reset(a: Arena) -> Arena = Arena { region: a.region, cursor: 0 }

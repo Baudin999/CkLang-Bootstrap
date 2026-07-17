@@ -631,8 +631,8 @@ mod tests {
     fn stdlib_fs(into: &mut Vec<(&'static str, String)>) {
         into.push(("/std/project.ck", manifest("stdlib", "")));
         into.push((
-            "/std/Memory.ck",
-            "mod Memory\nfn size_of() -> Int { 0 }\n".to_owned(),
+            "/std/Alloc.ck",
+            "mod Alloc\nfn size_of() -> Int { 0 }\n".to_owned(),
         ));
     }
 
@@ -649,8 +649,8 @@ mod tests {
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(
             module_names(&loaded),
-            ["Main", "Memory"],
-            "the stdlib `Memory` module pours into the project closure",
+            ["Main", "Alloc"],
+            "the stdlib `Alloc` module pours into the project closure",
         );
     }
 
@@ -710,7 +710,7 @@ mod tests {
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(
             module_names(&loaded),
-            ["Main", "Memory"],
+            ["Main", "Alloc"],
             "the shared unit loads once despite two routes to it",
         );
     }

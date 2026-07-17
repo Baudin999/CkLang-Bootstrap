@@ -225,14 +225,18 @@ fn well_known_value_type(
     Some(Ty::nominal(id, args))
 }
 
-/// Lift a type-position head that names a module-scope item: a declared
-/// **actor** lifts to the manifest actor-reference type, a declared type to
-/// its nominal (with a `data` head expanding to its variant union). Split out
-/// of [`lift_type_expr`] so that dispatcher stays under the R4 function cap.
+/// Lift a type-position head that names a module-scope item, or a type declared
+/// in another unit: a declared **actor** lifts to the manifest actor-reference
+/// type, a declared type to its nominal (with a `data` head expanding to its
+/// variant union). The local module scope is consulted first; a full miss falls
+/// back to the project-global nominal roster ([`Interner::nominal_id`]), so a
+/// cross-unit type reference (`Region`, declared in the floor) resolves to the
+/// one canonical `TypeId` the declaring unit allocated. Split out of
+/// [`lift_type_expr`] so that dispatcher stays under the R4 function cap.
 ///
-/// Returns `None` when the head names no type-like item in scope — nothing
-/// declared, or a non-type entry (a `fn` / `const` sharing the flat
-/// namespace) — so the caller can fall through to the residual built-ins.
+/// Returns `None` when the head names no type — a same-module non-type entry (a
+/// `fn` / `const` sharing the flat namespace), or a name no unit declared — so
+/// the caller can fall through to the residual built-ins.
 fn lift_scope_head(
     head: &str,
     generic_args: Option<&SyntaxNode>,
@@ -241,24 +245,59 @@ fn lift_scope_head(
     interner: &mut Interner,
     generics: GenericParamMap<'_>,
 ) -> Option<Ty> {
-    // Nominal lookup: the head names a top-level type in the current module.
+    // Nominal lookup: the head names a top-level type in the current module,
+    // else a type declared in another unit (the project-global nominal roster).
     let sym = interner.intern(head);
-    let entry = scope.lookup(sym)?;
-    // MA2c: an annotation naming a declared **actor** (`w: World` — the
-    // mock-as-parameter surface) lifts to the manifest actor-reference type,
-    // the `Actor<T>` docs/actors.md calls "the thing send() is called on".
-    // An actor takes no type arguments; a malformed `World<T>` fail-softs.
-    if let ItemRef::Actor(actor_id) = entry.item {
-        return Some(if generic_args.is_some() {
-            Ty::Unknown
-        } else {
-            Ty::Actor(crate::ActorTarget::Declared(actor_id))
-        });
-    }
-    let ItemRef::Type(type_id) = entry.item else {
-        return None;
+    let type_id = match scope.lookup(sym).map(|e| e.item) {
+        // MA2c: an annotation naming a declared **actor** (`w: World` — the
+        // mock-as-parameter surface) lifts to the manifest actor-reference
+        // type, the `Actor<T>` docs/actors.md calls "the thing send() is
+        // called on". An actor takes no type arguments; a malformed `World<T>`
+        // fail-softs.
+        Some(ItemRef::Actor(actor_id)) => {
+            return Some(if generic_args.is_some() {
+                Ty::Unknown
+            } else {
+                Ty::Actor(crate::ActorTarget::Declared(actor_id))
+            });
+        }
+        Some(ItemRef::Type(id)) => id,
+        // A same-module non-type entry (a `fn` / `const` sharing the flat
+        // namespace) names that item, not a like-named foreign type — fall
+        // through to the caller's residual built-ins (pre-roster behavior).
+        Some(_) => return None,
+        // The head names nothing in THIS module: resolve it against the
+        // project-global nominal roster — a type declared in another unit (the
+        // floor's `record Region`) resolves to its one canonical `TypeId`, so a
+        // signature/body in a referencing unit interns the SAME nominal the
+        // declaring unit did. The cross-unit generalization of the well-known
+        // `String` id fallback (`plan_values_02.md` §5), consulted only after
+        // the local scope miss so a same-module declaration always wins.
+        None => interner.nominal_id(sym)?,
     };
+    Some(nominal_ty_of(
+        type_id,
+        generic_args,
+        src,
+        scope,
+        interner,
+        generics,
+    ))
+}
 
+/// Resolve a type `id` (already found in scope or the nominal roster) to its
+/// [`Ty`]: pin its generic arguments, then expand a `data` head to its variant
+/// union or return the plain nominal. Shared by the scope hit and the cross-unit
+/// roster fallback in [`lift_scope_head`], so the two paths produce identical
+/// types and neither function exceeds the R4 line cap.
+fn nominal_ty_of(
+    type_id: ck_hir::TypeId,
+    generic_args: Option<&SyntaxNode>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    generics: GenericParamMap<'_>,
+) -> Ty {
     let args: Vec<Ty> = match generic_args {
         Some(args_node) => lift_generic_args(args_node, type_id, src, scope, interner, generics),
         // A bare head resolves BY ARITY (the same-name-by-arity law, root
@@ -278,9 +317,9 @@ fn lift_scope_head(
     // the slot. A non-`data` (a `record`) has no entry in `data_info` and
     // stays a plain nominal.
     if let Some(union) = expand_data_type(type_id, &args, interner) {
-        return Some(union);
+        return union;
     }
-    Some(Ty::nominal(type_id, args))
+    Ty::nominal(type_id, args)
 }
 
 /// Expand a `data` type's nominal handle into its lowered union of variant

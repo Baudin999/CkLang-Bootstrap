@@ -93,10 +93,10 @@ pub(super) fn emit_intrinsic_call(
         return Ok(());
     }
 
-    // A syscall leaf (`Floor::write_bytes`, `Memory::os_release`, `os_acquire`): marshal
+    // A syscall leaf (`Floor::write_bytes`, `Floor::munmap`, `Floor::mmap`): marshal
     // its args and call the hand-asm `ck_syscall` trampoline; its `i64` result (a
     // byte count / address / `-errno`) is discarded in effect position.
-    if let Some(spec) = resolution::syscall_spec(module_name, op) {
+    if let Some(spec) = resolution::syscall_spec(op) {
         emit_syscall_leaf(fb, module, inputs, locals, spec, args)?;
         return Ok(());
     }
@@ -144,7 +144,7 @@ pub(super) fn emit_call_value(
         )?
         .ok_or(CodegenError::Unsupported(callee_span));
     }
-    if let Some(spec) = resolution::syscall_spec(module_name, op) {
+    if let Some(spec) = resolution::syscall_spec(op) {
         return emit_syscall_leaf(fb, module, inputs, locals, spec, args);
     }
     Err(CodegenError::Unsupported(callee_span))

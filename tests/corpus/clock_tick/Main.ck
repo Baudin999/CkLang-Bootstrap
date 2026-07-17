@@ -28,7 +28,7 @@ fn main() -> Int {
   let clock = Clock::install();
   let t = Clock::register(clock, 30000000, mb, 7);
   defer Clock::deregister(clock, t);
-  let ticks = Memory::os_acquire(64);
+  let ticks = Alloc::os_acquire(64);
   while<64> Floor::load::<Int>(Floor::handle_at(ticks, 0::<u64>)) < 4 {
     Time::sleep(Clock::next_due(clock, Time::now()));
     Clock::check_due(clock, Time::now());

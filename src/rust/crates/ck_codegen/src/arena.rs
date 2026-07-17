@@ -29,9 +29,12 @@ use super::CodegenError;
 
 /// Emit the freestanding entry wrapper's arena-install prologue:
 /// `ck_arena_cell = Arena::install()`. `install` is the already-declared
-/// Cranelift id of the CkLang `Arena::install` user fn (no arguments, one
-/// returned region-base word). Runs before the body, so every retargeted
-/// `Arena::alloc` call reads an installed arena.
+/// Cranelift id of the CkLang `Arena::install` user fn (no arguments, returning
+/// a `Region` by value — its two flattened words `{ offset, size }`, FC-a).
+/// Both words are stored into the two-word cell so the synthesized
+/// `Arena::alloc` call reads back the whole installed `Region` its callee ABI
+/// expects. Runs before the body, so every retargeted `Arena::alloc` call reads
+/// an installed arena.
 pub(crate) fn emit_arena_install(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
@@ -40,8 +43,14 @@ pub(crate) fn emit_arena_install(
 ) -> Result<(), CodegenError> {
     let func_ref = module.declare_func_in_func(install, fb.func);
     let install_call = fb.ins().call(func_ref, &[]);
-    let region = fb.inst_results(install_call)[0];
+    // `Arena::install` returns a `Region` by value: its flattened words
+    // `[offset, size]` (FC-a). Store both into the two-word cell (offset at 0,
+    // size at 8) so the arena-alloc call can pass the whole `Region`.
+    let results = fb.inst_results(install_call);
+    let offset = results[0];
+    let size = results[1];
     let cell = super::cell::cell_addr(fb, module, pointer, arena_cell::SYMBOL, arena_cell::SIZE)?;
-    fb.ins().store(MemFlags::trusted(), region, cell, 0);
+    fb.ins().store(MemFlags::trusted(), offset, cell, 0);
+    fb.ins().store(MemFlags::trusted(), size, cell, 8);
     Ok(())
 }

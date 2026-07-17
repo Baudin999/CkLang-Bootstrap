@@ -1,7 +1,7 @@
 // Mailbox — impl: the bounded FIFO ring in PURE CkLang (MA3a, plan row 14c's
 // first checkpoint). Public surface + prose in Mailbox.ckh. Every line here is
 // CkLang over the registered floor ISA — `Floor::{load,store,handle_at}` word
-// ops over one `Memory::os_acquire`d region (the Arena.ck header-words
+// ops over one `Alloc::os_acquire`d region (the Arena.ck header-words
 // precedent) — plus a REAL LC10 `Panic::raise` on each misuse path. No loop
 // exists in this unit: enqueue/dequeue are straight-line slot arithmetic.
 //
@@ -57,7 +57,7 @@ data MailboxMisuse composes Error {
 // every other fn takes.
 fn install(capacity: Int, slot_width: Int) -> Region {
   let slots = capacity * slot_width;
-  let mb = Memory::os_acquire(40 + slots);
+  let mb = Alloc::os_acquire(40 + slots);
   Floor::store::<Int>(Floor::handle_at(mb, 0), capacity);
   Floor::store::<Int>(Floor::handle_at(mb, 8), slot_width);
   Floor::store::<Int>(Floor::handle_at(mb, 16), 0);

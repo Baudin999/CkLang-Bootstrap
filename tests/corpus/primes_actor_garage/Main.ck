@@ -70,8 +70,8 @@ fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
 // region, and return the prime count. Scratch words: [0] factor f, [8]
 // strike's j, [16] count walk's i, [24] running count.
 fn run_pass() -> Int {
-  let flags = Memory::os_acquire(1000001);
-  let scratch = Memory::os_acquire(64);
+  let flags = Alloc::os_acquire(1000001);
+  let scratch = Alloc::os_acquire(64);
   // Factor walk over ODD f only: start at 3, step by 2 (f + 2). Even factors
   // are skipped entirely — 2 is the only even prime, pre-counted below. Odd
   // f from 3..999 = 499 passes (marked composite f no-op inside `strike`).
@@ -99,8 +99,8 @@ fn run_pass() -> Int {
     Floor::store::<Int>(Floor::handle_at(scratch, 16::<u64>), i + 2);
   }
   let count = Floor::load::<Int>(Floor::handle_at(scratch, 24::<u64>));
-  Memory::os_release(scratch, 64);
-  Memory::os_release(flags, 1000001);
+  Alloc::os_release(scratch);
+  Alloc::os_release(flags);
   count
 }
 
@@ -262,11 +262,11 @@ fn emit_seconds(buf: Region, pw: Region, gl: Region, work: Region, ns: Int) -> I
 
 actor Main {
   spawn() -> Unit {
-    let pw = Memory::os_acquire(128);
-    let gl = Memory::os_acquire(16);
-    let work = Memory::os_acquire(128);
-    let out = Memory::os_acquire(64);
-    let ctl = Memory::os_acquire(64);
+    let pw = Alloc::os_acquire(128);
+    let gl = Alloc::os_acquire(16);
+    let work = Alloc::os_acquire(128);
+    let out = Alloc::os_acquire(64);
+    let ctl = Alloc::os_acquire(64);
     fill_powers(pw);
     fill_glyphs(gl);
     // ctl: [0] passes, [8] deadline (start + 5,000,000,000 ns).
@@ -297,11 +297,11 @@ actor Main {
     Floor::write_bytes(1::<i64>, out, n2::<i64>);
     let out_len2 = Bytes::str_len(";1;algorithm=base,faithful=yes,bits=8\n"::<String>);
     Floor::write_bytes(1::<i64>, Bytes::of_str(";1;algorithm=base,faithful=yes,bits=8\n"::<String>), out_len2::<i64>);
-    Memory::os_release(ctl, 64);
-    Memory::os_release(out, 64);
-    Memory::os_release(work, 128);
-    Memory::os_release(gl, 16);
-    Memory::os_release(pw, 128);
+    Alloc::os_release(ctl);
+    Alloc::os_release(out);
+    Alloc::os_release(work);
+    Alloc::os_release(gl);
+    Alloc::os_release(pw);
   }
 
   test {}

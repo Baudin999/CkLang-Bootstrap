@@ -80,12 +80,15 @@ impl LeafRepr {
         }
     }
 
-    /// Whether this repr is the default integer word shape (`i64`'s
-    /// `{64, signed, int}`) — the shape every "rides one `Int` word" driver
-    /// decision keys on. A shape test, never a name.
+    /// Whether this repr is a full-word integer — a 64-bit int of either
+    /// signedness (`i64` **or** `u64`/`usize`). The shape every "rides one
+    /// `Int`/word machine word" driver decision keys on: at 64 bits a load /
+    /// store / arithmetic op moves the same 8 bytes irrespective of signedness,
+    /// so the scalar-width table is TOTAL over the 64-bit int class (not just
+    /// the signed default). A shape test, never a name.
     #[must_use]
     pub const fn is_word_int(self) -> bool {
-        !self.float && self.signed && self.size == 64
+        !self.float && self.size == 64
     }
 
     /// The repr's byte footprint in the static frame layout — the width half
@@ -221,6 +224,24 @@ impl Interner {
     #[must_use]
     pub const fn empty_string_id(&self) -> Option<TypeId> {
         self.empty_string_id
+    }
+
+    /// Register a declared top-level type's bare `name` → its canonical `id` in
+    /// the project-global nominal roster. First-declaration-wins: a name already
+    /// bound (the floor's, loaded first) is not overwritten, so the referencing
+    /// side always agrees with the earliest declaration. Called once per type
+    /// declaration at N1 collection.
+    pub fn register_nominal_id(&mut self, name: Symbol, id: TypeId) {
+        self.nominal_ids.entry(name).or_insert(id);
+    }
+
+    /// The canonical [`TypeId`] a declared top-level type's bare `name` resolves
+    /// to across the whole closure, if any unit declared it. The type lift's
+    /// cross-unit fallback, consulted only after the referencing module's own
+    /// scope misses — the general form of [`Self::string_id`].
+    #[must_use]
+    pub fn nominal_id(&self, name: Symbol) -> Option<TypeId> {
+        self.nominal_ids.get(&name).copied()
     }
 
     /// Whether `id` is the well-known `String` or `EmptyString` type — the one

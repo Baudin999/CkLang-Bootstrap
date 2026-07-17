@@ -477,7 +477,7 @@ impl<'a> BodyResolver<'a> {
                     self.resolutions.insert(seg.span, res);
                 }
             } else {
-                self.resolve_ref(head);
+                self.resolve_constructor_bare_head(head);
             }
         }
         for field in rec.fields() {
@@ -485,6 +485,33 @@ impl<'a> BodyResolver<'a> {
                 self.resolve_expr(value);
             }
         }
+    }
+
+    /// Resolve a **bare** record-constructor head (`Region { … }`). Like
+    /// [`Self::resolve_ref`] it prefers a local binder then the current module's
+    /// scope, but a full miss falls back to the project-global nominal roster
+    /// ([`Interner::nominal_id`]): a floor / stdlib record declared in another
+    /// unit (`Region`, declared in `Floor`) resolves to its canonical type here
+    /// — the constructor-position twin of the type lift's cross-unit fallback
+    /// (`ck_types::lift::lift_scope_head`), so `Alloc.ck`'s `Region { … }`
+    /// builds the floor's record by the one nominal law rather than an E0301.
+    fn resolve_constructor_bare_head(&mut self, path: PathExpr<'_>) {
+        let Some(tok) = path.head() else {
+            return;
+        };
+        let text = tok.text(self.src);
+        let sym = self.interner.intern(text);
+        let resolution = if let Some(local) = self.lookup_local(sym) {
+            Resolution::Local(local)
+        } else if let Some(entry) = self.scope.lookup(sym) {
+            Resolution::Item(entry.item)
+        } else if let Some(id) = self.interner.nominal_id(sym) {
+            Resolution::Item(ck_hir::ItemRef::Type(id))
+        } else {
+            self.diagnostics.push(unresolved_name(text, tok.span));
+            Resolution::Unresolved
+        };
+        self.resolutions.insert(tok.span, resolution);
     }
 
     /// Resolve a `match`: the scrutinee in the enclosing scope, then each arm

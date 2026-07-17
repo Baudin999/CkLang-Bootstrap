@@ -66,11 +66,11 @@ impl IntrinsicTargets {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Marshal {
     /// The op's arguments map 1:1 to `a1..` in order — `Floor::write_bytes(fd, buf, len)`
-    /// → `ck_syscall(nr, fd, ptr, len)`, `Memory::os_release(region, bytes)` →
-    /// `ck_syscall(11, region, bytes)` (the `munmap(addr, len)` ABI).
+    /// → `ck_syscall(nr, fd, ptr, len)`, `Floor::munmap(base, bytes)` →
+    /// `ck_syscall(11, base, bytes)` (the `munmap(addr, len)` ABI).
     PassThrough,
     /// The Linux x86-64 **anonymous private read-write `mmap`** shape
-    /// (`Memory::os_acquire(bytes)`): the single `bytes` argument is `length`, and
+    /// (`Floor::mmap(bytes)`): the single `bytes` argument is `length`, and
     /// the compiler injects the fixed ABI constants around it — `ck_syscall(9,
     /// addr=0, length=bytes, prot=PROT_READ|PROT_WRITE=3,
     /// flags=MAP_PRIVATE|MAP_ANONYMOUS=0x22, fd=-1, offset=0)`. These constants are
@@ -104,32 +104,15 @@ pub(super) struct SyscallSpec {
 /// its [`SyscallSpec`]. The live floor keys off the opcode named in source
 /// (`Floor.mmap`'s body is `intrinsic.mmap`, `Floor.write_bytes`'s is
 /// `intrinsic.write`), so the table matches the raw opcode module-agnostically
-/// ([`syscall_by_opcode`]) — the fn name never decides. The two trailing
-/// `(module, op)` arms are the **condemned Memory rump** (bare `= intrinsic`
-/// compounds, keyed by fn name because a bare body carries no opcode) —
-/// allow-listed with the arch-test's `CONDEMNED_COMPOUNDS`; owning slice:
-/// alloc, which re-expresses both as Alloc.ck wrappers over `Floor::mmap` /
-/// `Floor::munmap` and deletes these arms. Linux-only by design
-/// (`docs/stdlib.md` §6.5); a non-Linux target would add its own table.
-pub(super) fn syscall_spec(module: &str, op: &str) -> Option<SyscallSpec> {
-    if let Some(spec) = syscall_by_opcode(op) {
-        return Some(spec);
-    }
-    match (module, op) {
-        // Condemned compound (owning slice: alloc): `os_acquire(bytes)` is the
-        // anon-private-rw `mmap`(9) with the injected ABI constants.
-        ("Memory", "os_acquire") => Some(SyscallSpec {
-            nr: 9,
-            marshal: Marshal::MmapAnon,
-        }),
-        // Condemned compound (owning slice: alloc): `os_release` is
-        // `munmap`(11) pass-through.
-        ("Memory", "os_release") => Some(SyscallSpec {
-            nr: 11,
-            marshal: Marshal::PassThrough,
-        }),
-        _ => None,
-    }
+/// ([`syscall_by_opcode`]) — the fn name never decides, so this resolution is
+/// name-blind: no `(module, fn)` arm survives. The `mmap`/`munmap` pairing that
+/// used to live in the condemned `Memory` rump is now ordinary CkLang in
+/// `Alloc.ck` (`os_acquire = Region { offset: Floor::mmap(bytes), size: bytes }`),
+/// resolving through the raw `Floor::mmap`/`Floor::munmap` opcode leaves here.
+/// Linux-only by design (`docs/stdlib.md` §6.5); a non-Linux target would add
+/// its own table.
+pub(super) fn syscall_spec(op: &str) -> Option<SyscallSpec> {
+    syscall_by_opcode(op)
 }
 
 /// The syscall leaf a raw floor OPCODE names — the Linux x86-64 number + its

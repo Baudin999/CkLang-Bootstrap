@@ -7,7 +7,7 @@
 // was impossible freestanding: the concat's `Alloc` bottomed out in the Rust
 // `ck_rt_alloc` leaf (a libc-linked symbol). Now the allocation lowers to an
 // ordinary `Call` on the CkLang `Arena::alloc` (the live stdlib's Arena.ck —
-// a bump allocator over `Memory::os_acquire`), and the entry wrapper installs
+// a bump allocator over `Alloc::os_acquire`), and the entry wrapper installs
 // the arena (`Arena::install()` → mmap + header stores) before the body runs.
 //
 // No libc, no Rust std, no `ck_rt`: the binary's only asm is the `ck_syscall`

@@ -61,7 +61,7 @@ fn main() -> Int {
 
   // Short-circuit, observed through memory. `os_acquire` zero-fills, so every
   // witness byte starts at 0.
-  let s = Memory::os_acquire(16);
+  let s = Alloc::os_acquire(16::<usize>);
   let sc0 = false && poke(s, 0);   // RHS must be SKIPPED  -> s[0] stays 0
   let sc1 = true  && poke(s, 1);   // RHS must RUN         -> s[1] becomes 1
   let sc2 = true  || poke(s, 2);   // RHS must be SKIPPED  -> s[2] stays 0

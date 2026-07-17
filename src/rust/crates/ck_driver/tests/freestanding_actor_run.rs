@@ -8,7 +8,7 @@
 //! `run()` — real lowered CkLang — installs the arena (`Arena::install`, one
 //! `mmap`), adopts it into the current-arena cell, calls the behavior through
 //! LC7's `CallIndirect`, then (via `defer`, so the crash path reclaims too)
-//! evicts the cell and releases the region wholesale (`Memory::os_release`,
+//! evicts the cell and releases the region wholesale (`Alloc::os_release`,
 //! one `munmap`).
 //!
 //! What each assertion proves:
