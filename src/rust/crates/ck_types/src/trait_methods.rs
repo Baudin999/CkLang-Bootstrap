@@ -254,7 +254,7 @@ fn lift_method(
         params.push(lift_type_ref(p.ty(), src, scope, interner, generics));
     }
     let recv_param_span = param_idents.last().map_or(name_tok.span, |p| p.span);
-    if let Some(diag) = check_receiver_position(&params, &param_idents, primary_var) {
+    if let Some(diag) = check_receiver_position(&params, &param_idents, type_param_vars) {
         diagnostics.push(diag);
     }
     let ret = lift_type_ref(method.return_type(), src, scope, interner, generics);
@@ -276,27 +276,46 @@ struct ParamIdent {
     span: Span,
 }
 
-/// The declaration-time trailing-`T` check (**E0730**). The receiver binds the
-/// final parameter, whose type must be the bare primary var `T`. If a parameter
-/// *is* the bare `T` (so the method clearly means to be method-callable) but the
-/// **final** parameter is not, the receiver `T` is misplaced — fire E0730 on the
-/// first such mis-placed parameter. A method with no bare-`T` parameter at all
-/// is a legal non-method (no receiver to misplace), so it is not an error; nor
-/// is a trailing `List<T>` — only the *bare* `T` counts as the receiver slot.
+/// The declaration-time trailing-`T` check (**E0730**), scoped to **method-sugar
+/// traits** (owner, 2026-07-17; `plan_traits §1a`). The rule exists for `.`-call
+/// sugar — the receiver binds the final parameter, whose type must be the bare
+/// subject var `T` — so it applies only to a trait whose method has **exactly one**
+/// input-position type parameter (`Ord`, `Equals`, `Show`, the unary ops: one
+/// primary-typed parameter, already last). A **multi-input operator trait**
+/// (`Add<A, B, R>` and the rest of the §1a family — two-plus key-input positions)
+/// is reached only through its positional operator desugar (`a + b` →
+/// `Add::add(a, b)`), which has no receiver, so the last-slot requirement does
+/// not apply — E0730 is scoped away and `fn add(a: A, b: B) -> R` is lawful.
+///
+/// For a one-input trait: if the single subject `T` exists but the **final**
+/// parameter is not it, the receiver is misplaced — fire E0730 on the first such
+/// parameter. A method naming **no** input type parameter is a legal non-method
+/// (no receiver to misplace); a trailing `List<T>` is not the bare `T`, so only
+/// the bare subject counts as the receiver slot.
 fn check_receiver_position(
     params: &[Ty],
     param_idents: &[ParamIdent],
-    primary_var: Option<TypeVarId>,
+    type_param_vars: &[TypeVarId],
 ) -> Option<Diagnostic> {
-    let primary = primary_var?;
+    // The trait's type parameters that fill an input (parameter) position. Its
+    // length is the trait's key-input arity: one → method-sugar (guarded);
+    // two-plus → operator territory (exempt); zero → no receiver.
+    let inputs: Vec<TypeVarId> = type_param_vars
+        .iter()
+        .copied()
+        .filter(|&v| params.iter().any(|p| matches!(p, Ty::Var(x) if *x == v)))
+        .collect();
+    let [primary] = inputs.as_slice() else {
+        return None;
+    };
+    let primary = *primary;
     let is_bare_t = |t: &Ty| matches!(t, Ty::Var(v) if *v == primary);
-    // No receiver to misplace if the method names no bare `T`, or if the final
-    // parameter already *is* the bare `T` (the well-formed data-last shape).
-    if params.last().is_some_and(&is_bare_t) || !params.iter().any(&is_bare_t) {
+    // Well-formed data-last shape: the final parameter already *is* the subject.
+    if params.last().is_some_and(&is_bare_t) {
         return None;
     }
-    // Some bare `T` exists but the final parameter is not it: fire on the first
-    // mis-placed `T` parameter.
+    // The single subject `T` exists but the final parameter is not it: fire on
+    // the first mis-placed subject parameter.
     let idx = params.iter().position(&is_bare_t)?;
     let ident = &param_idents[idx];
     Some(e0730(&ident.text, ident.span))
@@ -437,6 +456,7 @@ mod tests {
             &Ty::Var(receiver),
             duplicate,
             1,
+            &[],
             &ProjectCoherenceTable::new(),
             &table,
             &predicates,
@@ -498,6 +518,7 @@ mod tests {
             &Ty::Var(receiver),
             count,
             2,
+            &[],
             &ProjectCoherenceTable::new(),
             &table,
             &predicates,
@@ -557,6 +578,7 @@ mod tests {
             &Ty::Var(receiver),
             join,
             2,
+            &[],
             &ProjectCoherenceTable::new(),
             &table,
             &predicates,
@@ -624,9 +646,30 @@ mod tests {
                 span: span(),
             },
         ];
-        let diag = check_receiver_position(&params, &idents, Some(primary))
+        let diag = check_receiver_position(&params, &idents, &[primary])
             .expect("a misplaced primary-`T` receiver fires E0730");
         assert_eq!(diag.code, "E0730");
+    }
+
+    #[test]
+    fn multi_input_operator_trait_is_exempt_from_e0730() {
+        // `trait Add<A, B, R> { fn add(a: A, b: B) -> R }` — A and B both fill an
+        // input position (two-plus key inputs = operator territory, `plan_traits
+        // §1a`), so the data-last trailing-`T` rule does not apply even though the
+        // final param `b: B` is not the first subject `A`. P1: CLEAN.
+        let (a, b, r) = (TypeVarId(0), TypeVarId(1), TypeVarId(2));
+        let params = vec![Ty::Var(a), Ty::Var(b)];
+        let idents = vec![
+            ParamIdent {
+                text: "a".to_owned(),
+                span: span(),
+            },
+            ParamIdent {
+                text: "b".to_owned(),
+                span: span(),
+            },
+        ];
+        assert!(check_receiver_position(&params, &idents, &[a, b, r]).is_none());
     }
 
     #[test]
@@ -642,7 +685,7 @@ mod tests {
         };
 
         // `fn one(t: T)` — final param is the bare `T`: legal, no E0730.
-        assert!(check_receiver_position(&[Ty::Var(primary)], &idents(1), Some(primary)).is_none());
+        assert!(check_receiver_position(&[Ty::Var(primary)], &idents(1), &[primary]).is_none());
         // `fn four(t: T, s: String, v: T)` — final param is bare `T`, so the
         // leading `t: T` is a free argument, not a misplaced receiver: legal.
         let four = vec![
@@ -650,21 +693,21 @@ mod tests {
             Ty::nominal(ck_hir::TypeId(90), vec![]),
             Ty::Var(primary),
         ];
-        assert!(check_receiver_position(&four, &idents(3), Some(primary)).is_none());
+        assert!(check_receiver_position(&four, &idents(3), &[primary]).is_none());
         // `fn two()` / `fn plain(s: String)` — no bare `T` at all: a legal
         // non-method, never E0730.
-        assert!(check_receiver_position(&[], &idents(0), Some(primary)).is_none());
+        assert!(check_receiver_position(&[], &idents(0), &[primary]).is_none());
         assert!(
             check_receiver_position(
                 &[Ty::nominal(ck_hir::TypeId(90), vec![])],
                 &idents(1),
-                Some(primary)
+                &[primary]
             )
             .is_none()
         );
         // A trailing `Unknown` (how a non-primary type-param lifts) is *not* the
         // bare primary `T`, so a leading bare `T` with a non-`T` tail still fires.
         let tail_unknown = vec![Ty::Var(primary), Ty::Unknown];
-        assert!(check_receiver_position(&tail_unknown, &idents(2), Some(primary)).is_some());
+        assert!(check_receiver_position(&tail_unknown, &idents(2), &[primary]).is_some());
     }
 }

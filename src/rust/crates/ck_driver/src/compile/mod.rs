@@ -504,11 +504,17 @@ fn build_tables(
 ) -> Tables {
     let page = || ParsedModule { tree, src, module };
     let signatures = lift_signatures(std::iter::once(page()), &linked.modules, interner);
-    let (coherence, coherence_diags) =
-        build_coherence_table(std::iter::once(page()), &linked.modules, interner);
-    diags.extend(coherence_diags);
+    // Trait methods first: the coherence key reads each trait's input positions
+    // (`plan_traits §1a`) from this table to key an impl by its operand arity.
     let (trait_methods, trait_diags) =
         build_trait_methods(std::iter::once(page()), &linked.modules, interner);
+    let (coherence, coherence_diags) = build_coherence_table(
+        std::iter::once(page()),
+        &linked.modules,
+        &trait_methods,
+        interner,
+    );
+    diags.extend(coherence_diags);
     diags.extend(trait_diags);
     let field_types = build_field_types(std::iter::once(page()), &linked.modules, interner);
     diags.extend(check_field_rules(

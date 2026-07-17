@@ -31,9 +31,11 @@ use ck_resolve::ProjectModuleTable;
 use ck_syntax::{DeclHead, ImplDecl, NameToken, child_nodes};
 
 use crate::Ty;
-use crate::diag::e0709;
+use crate::coherence_key::{MAX_INPUT_ARITY, TypeArity, input_head_ids, trait_input_positions};
+use crate::diag::{e0709, e0744};
 use crate::lift::lift_required_type_ref;
 use crate::signature::ParsedModule;
+use crate::trait_methods::TraitMethodTable;
 
 /// The traits CkLang **auto-derives** from a `composes` clause (`TY4c`,
 /// [traits-and-dispatch · Auto-derive](../../../../docs/impl/type-system/traits-and-dispatch.md#auto-derive)):
@@ -73,20 +75,22 @@ pub enum Satisfies {
     Unknown,
 }
 
-/// The project-global coherence table: one [`ImplId`] per `(TraitId, TypeId)`
-/// pair. Read-only after [`build_coherence_table`] returns; predicate checks
-/// only ever look up.
+/// The project-global coherence table: one [`ImplId`] per `(TraitId, TypeArity)`
+/// key (`plan_coherence §1` — the input-position key, generalized from the old
+/// single-subject `TypeId`). Read-only after [`build_coherence_table`] returns;
+/// predicate checks only ever look up. Still **one hash probe, no solver, no
+/// overlap ranking** — the key is merely wider.
 #[derive(Default, Debug)]
 pub struct ProjectCoherenceTable {
-    rows: HashMap<(TraitId, TypeId), ImplId>,
+    rows: HashMap<(TraitId, TypeArity), ImplId>,
     /// The chosen impl's **type arguments**, in source order (`[Celsius,
     /// Fahrenheit]` for `impl Convert<Celsius, Fahrenheit>`), keyed by the same
-    /// `(Trait, Type)` pair as [`rows`](Self::rows). The method-call resolver
+    /// `(Trait, TypeArity)` key as [`rows`](Self::rows). The method-call resolver
     /// (`TY5`) binds these positionally against the trait's type-parameter vars,
     /// so a method returning a non-primary parameter (`fn into(t: T) -> U`) types
-    /// concretely. The first argument is the implementing type (the row key's
-    /// `TypeId`); the rest are the trait's remaining type parameters.
-    impl_type_args: HashMap<(TraitId, TypeId), Vec<Ty>>,
+    /// concretely. The first argument is the implementing type; the rest are the
+    /// trait's remaining type parameters.
+    impl_type_args: HashMap<(TraitId, TypeArity), Vec<Ty>>,
 }
 
 impl ProjectCoherenceTable {
@@ -96,44 +100,64 @@ impl ProjectCoherenceTable {
         Self::default()
     }
 
-    /// The impl registered for `(trait_id, ty)`, if any. The `TY4b` predicate
-    /// check's `T is Trait` leaf is exactly this lookup.
+    /// The impl registered for `trait_id` over the single subject `ty` — the
+    /// **one-input** probe (`plan_coherence §1`): `ty` fills the trait's lone key
+    /// slot. The `TY4b` predicate check's `T is Trait` leaf is exactly this
+    /// lookup (a relational/unary trait — `Ord`, `Equals`, `Show` — keys on one
+    /// type). A genuinely multi-input operator trait is probed by
+    /// [`Self::impl_for_inputs`] with the full operand list instead.
     #[must_use]
     pub fn impl_of(&self, trait_id: TraitId, ty: TypeId) -> Option<ImplId> {
-        self.rows.get(&(trait_id, ty)).copied()
+        self.impl_for_inputs(trait_id, &[ty])
     }
 
-    /// Whether `(trait_id, ty)` has an impl — the Boolean form of
-    /// [`Self::impl_of`].
+    /// Whether `trait_id` is implemented over the single subject `ty` — the
+    /// Boolean form of [`Self::impl_of`].
     #[must_use]
     pub fn implements(&self, trait_id: TraitId, ty: TypeId) -> bool {
-        self.rows.contains_key(&(trait_id, ty))
+        self.impl_of(trait_id, ty).is_some()
     }
 
-    /// Every trait with a coherence row for `type_id`, in unspecified order.
-    /// The method-call resolver (`TY5`) intersects this set with "declares a
-    /// method named `m`" to find the candidate trait(s) for `r.f(…)`. The
-    /// strict-orphan rule guarantees one row per `(Trait, Type)`, so a trait
-    /// appears at most once.
+    /// The impl registered for `trait_id` over the ordered input list `inputs` —
+    /// the general **one hash probe** (`plan_coherence §7`): `inputs` are the head
+    /// `TypeId`s filling the trait's input positions, in trait-parameter order. A
+    /// one-input trait passes a single element; a binary-op trait the operand
+    /// pair. An input arity beyond [`MAX_INPUT_ARITY`] cannot key, so it has no
+    /// row (the population pass already diagnosed E0744).
+    #[must_use]
+    pub(crate) fn impl_for_inputs(&self, trait_id: TraitId, inputs: &[TypeId]) -> Option<ImplId> {
+        let key = TypeArity::from_ids(inputs)?;
+        self.rows.get(&(trait_id, key)).copied()
+    }
+
+    /// Every trait with a coherence row in which `type_id` fills **any** input
+    /// position, in unspecified order and each trait at most once. The method-call
+    /// resolver (`TY5`) intersects this candidate set with "declares a method
+    /// named `m`" to find the candidate trait(s) for `r.f(…)`, then narrows by the
+    /// receiver-assignability check — so a looser "participates in any input"
+    /// pre-filter is exact after that narrowing (and keeps `x.lt(y)` on a
+    /// one-input `Ord<Money>` resolving).
     #[must_use]
     pub fn traits_for(&self, type_id: TypeId) -> Vec<TraitId> {
-        self.rows
-            .keys()
-            .filter(|(_, ty)| *ty == type_id)
-            .map(|(trait_id, _)| *trait_id)
-            .collect()
+        let mut candidates: Vec<TraitId> = Vec::new();
+        for (trait_id, arity) in self.rows.keys() {
+            if arity.contains(type_id) && !candidates.contains(trait_id) {
+                candidates.push(*trait_id);
+            }
+        }
+        candidates
     }
 
-    /// The chosen `impl`'s type arguments for `(trait_id, type_id)`, in source
+    /// The chosen `impl`'s type arguments for `(trait_id, inputs)`, in source
     /// order — `[Celsius, Fahrenheit]` for `impl Convert<Celsius, Fahrenheit>`.
     /// Empty when no row exists or the impl head carried no type arguments. The
     /// method-call resolver (`TY5`) binds these positionally against the trait's
     /// type-parameter vars so a method naming a non-primary parameter types
     /// concretely; the first argument is the implementing type.
     #[must_use]
-    pub(crate) fn type_args_for(&self, trait_id: TraitId, type_id: TypeId) -> &[Ty] {
-        self.impl_type_args
-            .get(&(trait_id, type_id))
+    pub(crate) fn type_args_for(&self, trait_id: TraitId, inputs: &[TypeId]) -> &[Ty] {
+        TypeArity::from_ids(inputs)
+            .and_then(|key| self.impl_type_args.get(&(trait_id, key)))
             .map_or(&[], Vec::as_slice)
     }
 
@@ -197,10 +221,17 @@ impl ProjectCoherenceTable {
 /// pass over all pages, resolving each impl's trait + implementing-type
 /// reference against its own module scope. A duplicate `(Trait, Type)` pair
 /// fires **E0709** at the second impl, citing the first.
+///
+/// The `trait_methods` table is read (never mutated) to derive each trait's
+/// **input positions** — which of its type parameters appear in a method's
+/// operand/parameter position (`plan_traits §1a`). Those positions determine the
+/// impl's [`TypeArity`] key; the table must therefore be built **before** this
+/// pass (the driver orders `build_trait_methods` first).
 #[must_use]
 pub fn build_coherence_table<'a>(
     pages: impl IntoIterator<Item = ParsedModule<'a>>,
     project: &ProjectModuleTable,
+    trait_methods: &TraitMethodTable,
     interner: &mut Interner,
 ) -> (ProjectCoherenceTable, Vec<Diagnostic>) {
     let mut table = ProjectCoherenceTable::new();
@@ -219,6 +250,7 @@ pub fn build_coherence_table<'a>(
                     impl_decl,
                     page.src,
                     scope,
+                    trait_methods,
                     interner,
                     &mut table,
                     &mut diagnostics,
@@ -307,78 +339,98 @@ fn register_derives(
             ty: type_id,
             span: trait_tok.span,
         });
-        if let Some(&prior) = table.rows.get(&(trait_id, type_id)) {
+        // A derivable trait (`Equals` / `Hash`) is single-type-parameter over the
+        // implementing type, so it fills exactly one input slot — the key is the
+        // one-element `[type_id]` arity.
+        let key = TypeArity::from_ids(&[type_id]).expect("arity 1 ≤ MAX_INPUT_ARITY");
+        if let Some(&prior) = table.rows.get(&(trait_id, key)) {
             let prior_span = interner.impl_data(prior).span;
             let type_name = interner
                 .resolve(interner.type_data(type_id).name)
                 .to_owned();
             diagnostics.push(e0709(text, &type_name, trait_tok.span, prior_span));
         } else {
-            // A derivable trait (`Equals` / `Hash`) is single-type-parameter
-            // over the implementing type, so the impl's only type argument is
-            // the type itself — the receiver slot a derived method binds.
-            table.rows.insert((trait_id, type_id), impl_id);
+            // The impl's only type argument is the type itself — the receiver slot
+            // a derived method binds.
+            table.rows.insert((trait_id, key), impl_id);
             table
                 .impl_type_args
-                .insert((trait_id, type_id), vec![Ty::nominal(type_id, Vec::new())]);
+                .insert((trait_id, key), vec![Ty::nominal(type_id, Vec::new())]);
         }
     }
 }
 
-/// Resolve one impl's `(Trait, Type)` key and register it, or fire E0709 on a
-/// duplicate. Fail-soft: an unresolvable trait or implementing type contributes
-/// no row.
+/// Resolve one impl's `(Trait, TypeArity)` key and register it, or fire E0709 on
+/// a duplicate. The key carries the head `TypeId`s of the trait's **input
+/// positions** (`plan_traits §1a`) — `Add<i8, f32, f32>` keys `[i8, f32]`, its
+/// `R` output never in the key. Fail-soft: an unresolvable trait, or any input
+/// position whose type does not resolve to a nominal head, contributes no row.
+/// An input arity beyond [`MAX_INPUT_ARITY`] is the hard error **E0744**.
 fn register_impl(
     impl_decl: ImplDecl<'_>,
     src: &str,
     scope: &ck_hir::ModuleScope,
+    trait_methods: &TraitMethodTable,
     interner: &mut Interner,
     table: &mut ProjectCoherenceTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let Some((trait_id, ty, span)) = resolve_impl_key(impl_decl, src, scope, interner) else {
+    let Some(trait_tok) = impl_decl.trait_name() else {
         return;
     };
-    let impl_id = interner.alloc_impl(ImplData { trait_id, ty, span });
-    if let Some(&prior) = table.rows.get(&(trait_id, ty)) {
+    let Some(trait_id) = lookup_trait(trait_tok, src, scope, interner) else {
+        return;
+    };
+    let span = trait_tok.span;
+    // Lift the impl head's type arguments (`<i8, f32, f32>` for `impl Add<i8,
+    // f32, f32>`) so the method-call resolver can bind a method's non-primary
+    // type parameters positionally, and so the input positions can be projected
+    // out. Lifted with no generic binders — a v0 impl head names concrete types;
+    // a free type variable there fail-softs to `Unknown`.
+    let type_args: Vec<Ty> = impl_decl
+        .type_args()
+        .map(|tref| lift_required_type_ref(tref, src, scope, interner, &[]))
+        .collect();
+    // The trait's input positions (indices into its type parameters that appear
+    // in a method operand position); the head `TypeId` at each is a key slot.
+    let input_positions = trait_input_positions(trait_methods, trait_id);
+    let Some(input_ids) = input_head_ids(&type_args, &input_positions) else {
+        // A fail-soft input position (no nominal head) — no row, like an
+        // unresolvable subject under the old single-`TypeId` key.
+        return;
+    };
+    if input_ids.len() > MAX_INPUT_ARITY {
+        let trait_name = interner
+            .resolve(interner.trait_data(trait_id).name)
+            .to_owned();
+        diagnostics.push(e0744(&trait_name, input_ids.len(), span));
+        return;
+    }
+    let key = TypeArity::from_ids(&input_ids).expect("arity ≤ MAX checked above");
+    // The E0709 message names the implementing type — the first input head (the
+    // classic subject). `input_positions` is never empty (it falls back to `[0]`)
+    // and every entry resolved to a head, so `input_ids` is non-empty here.
+    let subject = input_ids[0];
+    let impl_id = interner.alloc_impl(ImplData {
+        trait_id,
+        ty: subject,
+        span,
+    });
+    if let Some(&prior) = table.rows.get(&(trait_id, key)) {
         // Strict-orphan violation: keep the first registration, report the
         // second. The first impl's span is the secondary label.
         let prior_span = interner.impl_data(prior).span;
         let trait_name = interner
             .resolve(interner.trait_data(trait_id).name)
             .to_owned();
-        let type_name = interner.resolve(interner.type_data(ty).name).to_owned();
+        let type_name = interner
+            .resolve(interner.type_data(subject).name)
+            .to_owned();
         diagnostics.push(e0709(&trait_name, &type_name, span, prior_span));
     } else {
-        // Lift the impl head's type arguments (`<Celsius, Fahrenheit>`) so the
-        // method-call resolver can bind a method's non-primary type parameters
-        // positionally. Lifted with no generic binders — a v0 impl head names
-        // concrete types; a free type variable there fail-softs to `Unknown`.
-        let type_args: Vec<Ty> = impl_decl
-            .type_args()
-            .map(|tref| lift_required_type_ref(tref, src, scope, interner, &[]))
-            .collect();
-        table.rows.insert((trait_id, ty), impl_id);
-        table.impl_type_args.insert((trait_id, ty), type_args);
+        table.rows.insert((trait_id, key), impl_id);
+        table.impl_type_args.insert((trait_id, key), type_args);
     }
-}
-
-/// Resolve an impl's trait reference and implementing-type reference to
-/// handles, returning the coherence key plus the span E0709 points at (the
-/// trait-reference token of this impl). `None` when either reference fails to
-/// resolve to the expected kind (fail-soft — a later slice diagnoses an
-/// unknown trait / type in an impl head).
-fn resolve_impl_key(
-    impl_decl: ImplDecl<'_>,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    interner: &mut Interner,
-) -> Option<(TraitId, TypeId, ck_span::Span)> {
-    let trait_tok = impl_decl.trait_name()?;
-    let type_tok = impl_decl.self_type_name()?;
-    let trait_id = lookup_trait(trait_tok, src, scope, interner)?;
-    let ty = lookup_type(type_tok, src, scope, interner)?;
-    Some((trait_id, ty, trait_tok.span))
 }
 
 /// Resolve a trait-name token to its [`TraitId`] via module scope.
@@ -425,6 +477,12 @@ mod tests {
         Span::new(FileId(0), BytePos(0), BytePos(0))
     }
 
+    /// A [`TypeArity`] input-position key from head `TypeId`s — the test-side
+    /// mirror of what `register_impl` builds from an impl head's input positions.
+    fn arity_of(ids: &[TypeId]) -> TypeArity {
+        TypeArity::from_ids(ids).expect("test arity ≤ MAX_INPUT_ARITY")
+    }
+
     /// The `slice_primitives` acceptance row: an `impl Add<i8, i8, i8>` on a
     /// declared scalar leaf registers an ORDINARY `(TraitId, TypeId)`
     /// coherence row — the leaf's real `TypeId`, no key widening, no
@@ -454,6 +512,9 @@ impl Add<i8, i8, i8> { }
                 module: linked.file_modules[0],
             }],
             &linked.modules,
+            // `trait Add { }` declares no method, so the key falls back to the
+            // classic single-subject `[0]` — an empty method table suffices.
+            &TraitMethodTable::new(),
             &mut interner,
         );
         assert!(diags.is_empty(), "coherence diags: {diags:?}");
@@ -497,7 +558,8 @@ impl Add<i8, i8, i8> { }
             ty: cat_id,
             span: span(),
         });
-        table.rows.insert((show_id, cat_id), impl_id);
+        // `Show<T>` is one-input, so `impl Show<Cat>` keys on the single subject.
+        table.rows.insert((show_id, arity_of(&[cat_id])), impl_id);
         (interner, table, equals_id, show_id, cat_id)
     }
 
@@ -551,23 +613,22 @@ impl Add<i8, i8, i8> { }
             ty: celsius,
             span: span(),
         });
-        table.rows.insert((convert, celsius), impl_id);
-        table.impl_type_args.insert(
-            (convert, celsius),
-            vec![
-                Ty::nominal(celsius, Vec::new()),
-                Ty::nominal(fahrenheit, Vec::new()),
-            ],
-        );
+        // `Convert<From, To>` is one-input (`From`; `To` is output-only), so the
+        // row keys on the single subject `Celsius`.
+        let key = arity_of(&[celsius]);
+        table.rows.insert((convert, key), impl_id);
+        let fahr = Ty::nominal(fahrenheit, Vec::new());
+        table
+            .impl_type_args
+            .insert((convert, key), vec![Ty::nominal(celsius, Vec::new()), fahr]);
 
-        // `c.into()` on a `Celsius` receiver: arity 1 (just the receiver). It
-        // resolves through `Convert`, and the return `U` must bind to the impl's
-        // second type argument `Fahrenheit` — not the trait-internal `Var(2)`,
-        // and not the fail-soft `Unknown`.
+        // `c.into()` on a `Celsius` receiver (arity 1): the return `U` must bind
+        // to the impl's second argument `Fahrenheit`, not the fail-soft `Unknown`.
         let resolution = resolve_method_call(
             &Ty::nominal(celsius, Vec::new()),
             into,
             1,
+            &[],
             &table,
             &methods,
             &[],

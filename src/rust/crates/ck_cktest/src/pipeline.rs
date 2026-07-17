@@ -205,26 +205,12 @@ fn typecheck_pages(
     diags: &mut Vec<Diagnostic>,
 ) {
     let signatures = lift_signature_cache(test, parsed, linked, interner);
-    // TY4a builds the project-global coherence table (front-loaded like the
-    // signature lift); E0709 fires here on a duplicate impl. TY4b then consults
-    // the table at each generic call site to decide `T is Trait` predicates.
-    let (coherence, coherence_diags) = build_coherence_table(
-        parsed.iter().map(|(idx, tree)| {
-            let module = linked.file_modules[*idx];
-            ParsedModule {
-                tree,
-                src: &test.pages[*idx].source,
-                module,
-            }
-        }),
-        &linked.modules,
-        interner,
-    );
-    diags.extend_from_slice(&coherence_diags);
     // TY5 builds the project-global trait-method table (front-loaded like the
-    // coherence table); the per-body walk reads it to resolve `r.f(…)` sugar.
-    // The lift also emits E0730 for a mis-placed (non-final) primary-`T`
-    // receiver parameter (the data-last trailing-`T` rule).
+    // signature lift); the per-body walk reads it to resolve `r.f(…)` sugar. The
+    // lift also emits E0730 for a mis-placed (non-final) primary-`T` receiver
+    // parameter (the data-last trailing-`T` rule). Built **before** the coherence
+    // table, which reads each trait's input positions (`plan_traits §1a`) to key
+    // an impl by its operand arity.
     let (trait_methods, trait_method_diags) = build_trait_methods(
         parsed.iter().map(|(idx, tree)| {
             let module = linked.file_modules[*idx];
@@ -237,6 +223,23 @@ fn typecheck_pages(
         &linked.modules,
         interner,
     );
+    // TY4a builds the project-global coherence table; E0709 fires here on a
+    // duplicate impl. TY4b then consults the table at each generic call site to
+    // decide `T is Trait` predicates.
+    let (coherence, coherence_diags) = build_coherence_table(
+        parsed.iter().map(|(idx, tree)| {
+            let module = linked.file_modules[*idx];
+            ParsedModule {
+                tree,
+                src: &test.pages[*idx].source,
+                module,
+            }
+        }),
+        &linked.modules,
+        &trait_methods,
+        interner,
+    );
+    diags.extend_from_slice(&coherence_diags);
     diags.extend_from_slice(&trait_method_diags);
     let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
     let payload_types = build_payload_cache(test, parsed, linked, interner);

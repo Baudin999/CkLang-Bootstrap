@@ -62,35 +62,33 @@ pub(crate) fn synth_method_call(
     {
         return crate::actor_send::synth_actor_send(cx, *target, method_span, args);
     }
+    // Synthesize every explicit argument **once**, here — the resolver needs the
+    // argument types to project the trait's input positions (the operand-pair
+    // key, `plan_traits §1a`), and the leading-argument E0702 check reads the
+    // same synthesized types (no second synth, which would double-emit an
+    // argument's own diagnostics). A non-resolved outcome needs no further work:
+    // the arguments are already synthesized for side-table totality.
+    let arg_tys: Vec<Ty> = args.iter().map(|arg| cx.synth(*arg)).collect();
     let resolution = resolve_method_call(
         &recv_ty,
         method,
         args.len() + 1,
+        &arg_tys,
         cx.coherence,
         cx.trait_methods,
         cx.caller_predicates,
     );
     // On a clean resolution the leading arguments map (data-last) to the method's
-    // leading parameters: synth-and-check each against its parameter via the
-    // *same* helper ordinary calls use (E0702). For any non-resolved outcome,
-    // still synth every argument so the side-table stays total (no check — the
-    // resolution diagnostic already covers the call). The leading-arg info is
-    // pulled out before `apply_resolution` consumes the resolution.
-    let leading = match &resolution {
-        MethodResolution::Resolved {
-            params,
-            arg_secondary,
-            ..
-        } => Some((params.clone(), *arg_secondary)),
-        _ => None,
-    };
-    match leading {
-        Some((params, secondary)) => check_arg_assignability(cx, args, &params, secondary),
-        None => {
-            for arg in args {
-                cx.synth(*arg);
-            }
-        }
+    // leading parameters: check each already-synthesized type against its
+    // parameter (E0702). The leading-arg info is pulled out before
+    // `apply_resolution` consumes the resolution.
+    if let MethodResolution::Resolved {
+        params,
+        arg_secondary,
+        ..
+    } = &resolution
+    {
+        check_arg_types(cx, args, &arg_tys, params, *arg_secondary);
     }
     let outcome = apply_resolution(resolution, method, method_span, &recv_ty, cx.interner);
     if let Some(resolved) = outcome.resolved {
@@ -118,15 +116,34 @@ pub(crate) fn check_arg_assignability(
     params: &[Ty],
     secondary: Span,
 ) {
+    let arg_tys: Vec<Ty> = args.iter().map(|arg| cx.synth(*arg)).collect();
+    check_arg_types(cx, args, &arg_tys, params, secondary);
+}
+
+/// Check each **already-synthesized** argument type against its positional
+/// parameter, pushing **E0702** per mismatch (the pure half of
+/// [`check_arg_assignability`], with the synth already done). Used by
+/// [`synth_method_call`], which synthesizes each argument exactly once — both to
+/// project the coherence input-position key and to check it here — so the
+/// argument's own diagnostics are never double-emitted.
+pub(crate) fn check_arg_types(
+    cx: &mut Walker<'_>,
+    args: &[ExprId],
+    arg_tys: &[Ty],
+    params: &[Ty],
+    secondary: Span,
+) {
     for (idx, arg) in args.iter().enumerate() {
-        let synth = cx.synth(*arg);
+        let Some(synth) = arg_tys.get(idx) else {
+            continue;
+        };
         if let Some(param) = params.get(idx)
-            && !assignable(&synth, param)
+            && !assignable(synth, param)
         {
             // TY8 caller-must-consume: a `T or E…` argument narrowed to a member
             // routes to E0723 (match-it-first); any other mismatch is E0702.
             cx.diagnostics.push(crate::diag::arg_mismatch(
-                &synth,
+                synth,
                 param,
                 cx.body.expr(*arg).span,
                 secondary,
@@ -268,24 +285,53 @@ pub(crate) enum MethodResolution {
     Ambiguous(Vec<TraitId>),
 }
 
+/// The head [`TypeId`]s filling a candidate trait's **input positions**, in
+/// trait-parameter order, projected from the call's `operands` (`plan_traits
+/// §1a`, `plan_coherence §1`). `operands` are data-last — `[args…, receiver]`,
+/// aligned to `sig.params` — so the operand at the param slot holding a trait
+/// type parameter *is* the concrete type filling it. An output-only parameter
+/// (no bare-`Var` param slot — `U` in `Convert<T, U>`) contributes nothing; a
+/// non-nominal operand (a `Var`, a union) has no head and drops out. This is the
+/// key the coherence table was populated under, so a binary-op call carries its
+/// operand pair and a one-input dot-call (`x.lt(y)`) carries its single subject.
+fn input_key_ids(sig: &TraitMethodSig, operands: &[Ty]) -> Vec<ck_hir::TypeId> {
+    sig.type_param_vars
+        .iter()
+        .filter_map(|&var| {
+            let slot = sig
+                .params
+                .iter()
+                .position(|p| matches!(p, Ty::Var(v) if *v == var))?;
+            match operands.get(slot) {
+                Some(Ty::Nominal { id, .. }) => Some(*id),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
 /// Build the positional type-parameter substitution for one candidate trait:
 /// each of the trait's type-parameter vars (`[T, U]` for `Convert<T, U>`) mapped
 /// to a concrete type. The **primary** (first) var binds to the receiver type
 /// itself; the **rest** bind to the chosen `impl`'s remaining type arguments
-/// (`impl Convert<Celsius, Fahrenheit>` → `U = Fahrenheit`). For a symbolic
-/// [`Ty::Var`] receiver (the `where T is Trait` path) there is no `impl` and the
-/// bound carries no type arguments, so only the primary binds and any further
-/// vars fail soft to [`Ty::Unknown`]. Scales to N parameters: the strict-orphan
-/// rule (one `impl` per `(Trait, Type)`) makes every non-primary parameter
-/// uniquely determined by that one impl, so no turbofish is needed.
+/// (`impl Convert<Celsius, Fahrenheit>` → `U = Fahrenheit`), looked up by the
+/// input-position key the call's `operands` project (`input_key_ids`). For a
+/// symbolic [`Ty::Var`] receiver (the `where T is Trait` path) there is no `impl`
+/// and the bound carries no type arguments, so only the primary binds and any
+/// further vars fail soft to [`Ty::Unknown`]. Scales to N parameters: the
+/// strict-orphan rule (one `impl` per `(Trait, TypeArity)`) makes every
+/// non-primary parameter uniquely determined by that one impl, so no turbofish is
+/// needed.
 fn receiver_subst(
     recv_ty: &Ty,
     trait_id: TraitId,
     sig: &TraitMethodSig,
+    operands: &[Ty],
     coherence: &ProjectCoherenceTable,
 ) -> Vec<(TypeVarId, Ty)> {
+    let key_ids = input_key_ids(sig, operands);
     let impl_args: &[Ty] = match recv_ty {
-        Ty::Nominal { id, .. } => coherence.type_args_for(trait_id, *id),
+        Ty::Nominal { .. } => coherence.type_args_for(trait_id, &key_ids),
         _ => &[],
     };
     sig.type_param_vars
@@ -307,12 +353,17 @@ fn receiver_subst(
         .collect()
 }
 
-/// Resolve `receiver.name(args…)` from the already-synthesized receiver type.
+/// Resolve `receiver.name(args…)` from the already-synthesized receiver type and
+/// the already-synthesized explicit-argument types `arg_tys` (in call order).
 /// `arity` is `args.len() + 1` — the receiver occupies the final parameter slot.
+/// The operand list threaded to the coherence lookup is data-last:
+/// `[arg_tys…, recv_ty]`, so a binary-op call carries its operand pair
+/// (`plan_traits §1a`) and a one-input dot-call its single subject.
 pub(crate) fn resolve_method_call(
     recv_ty: &Ty,
     name: Symbol,
     arity: usize,
+    arg_tys: &[Ty],
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
     caller_predicates: &[Predicate],
@@ -340,6 +391,15 @@ pub(crate) fn resolve_method_call(
         _ => Vec::new(),
     };
 
+    // Data-last operand list, aligned to a method's parameter order: the explicit
+    // arguments then the receiver. The coherence lookup projects the trait's
+    // input positions out of this (`input_key_ids`).
+    let operands: Vec<Ty> = arg_tys
+        .iter()
+        .cloned()
+        .chain(std::iter::once(recv_ty.clone()))
+        .collect();
+
     let matches: Vec<Candidate> = candidate_traits
         .into_iter()
         .filter_map(|trait_id| {
@@ -351,7 +411,7 @@ pub(crate) fn resolve_method_call(
                 // takes `Celsius` and returns `Fahrenheit`, both concrete rather
                 // than the fail-soft `Unknown`. A position naming no type
                 // parameter (`-> String`, `s: String`) has no `Var` to rewrite.
-                let subst_map = receiver_subst(recv_ty, trait_id, sig, coherence);
+                let subst_map = receiver_subst(recv_ty, trait_id, sig, &operands, coherence);
                 let subst = |t: &Ty| crate::instantiate::subst_vars(t, &subst_map);
                 // Data-last: the receiver binds the *final* parameter; the
                 // leading parameters are the call's explicit arguments.

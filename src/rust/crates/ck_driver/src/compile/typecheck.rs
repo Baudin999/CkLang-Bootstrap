@@ -195,9 +195,12 @@ fn build_closure_tables(
             .map(|&(tree, src, module)| ParsedModule { tree, src, module })
     };
     let signatures = lift_signatures(page_iter(), project, interner);
-    let (coherence, coherence_diags) = build_coherence_table(page_iter(), project, interner);
-    diags.extend(coherence_diags);
+    // Trait methods first: the coherence key reads each trait's input positions
+    // (`plan_traits §1a`) from this table to key an impl by its operand arity.
     let (trait_methods, trait_diags) = build_trait_methods(page_iter(), project, interner);
+    let (coherence, coherence_diags) =
+        build_coherence_table(page_iter(), project, &trait_methods, interner);
+    diags.extend(coherence_diags);
     diags.extend(trait_diags);
     let field_types = build_field_types(page_iter(), project, interner);
     diags.extend(check_field_rules(

@@ -132,6 +132,23 @@ pub fn e0709(trait_name: &str, type_name: &str, primary: Span, prior: Span) -> D
     .with_label(prior, "first implementation here")
 }
 
+/// **E0744** — a trait's coherence key exceeds the bounded input arity
+/// (`plan_traits §1a`, `plan_coherence §1`: at most six input positions, the
+/// bounded-everything lock applied to the key). Primary on the impl's trait
+/// reference. An operator/relational trait fills one or two input slots; anything
+/// past six is rejected rather than silently truncated.
+#[must_use]
+pub fn e0744(trait_name: &str, arity: usize, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0744",
+        format!(
+            "`{trait_name}` has {arity} input positions — a coherence key carries \
+             at most 6 (the bounded-everything lock applied to the trait key)"
+        ),
+        primary,
+    )
+}
+
 /// **E0710** — a `where`-predicate is not satisfied at a call site where the
 /// constrained type variable is **concrete**. Primary on the call expression,
 /// message naming the failing leaf (`T is Show`) and the concrete type the
