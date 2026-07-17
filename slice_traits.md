@@ -117,3 +117,99 @@ generalize existing code — they add no branch keyed on a type name.
 `s ++ t` / `a == b` resolve to their methods; `Prelude.ck` is live and
 always-linked; `PRIMITIVE_TRAITS` is deleted (dead-code gate green); the arch-test
 is present and passing; the 692-test suite is green.
+
+---
+
+# APPENDIX — measured state + runbook revision (orchestrator scout, 2026-07-17)
+
+**This appendix supersedes the runbook above where they disagree.** A read-only
+Opus scout probed the live tree (post lowering-completeness slices, pre-alloc-
+landing); every claim below was measured, not inferred. Headline: **the runbook
+above badly understates the slice** — the authored `Prelude.ck` produces **240
+errors** today (E0035 ×185, E0046 ×45 + cascade); the real work is 3–4
+sub-slices. The five owner rulings of 2026-07-17 (commit 27a06d6) are law:
+E0730 scoped to method-sugar traits (operator traits exempt — `fn add(a: A,
+b: B)` is lawful); `= expr` bodies legal in impl/trait (unify fn-body parsing);
+`Floor::` canonical; NamedTuple is its own internal type carrying (label, type)
+pairs; bare-width literals conform (pins landed).
+
+## Measured probe table (all reproduced)
+
+| # | Probe | Outcome | Deciding anchor |
+|---|---|---|---|
+| P1 | `trait Add<A,B,R>{fn add(a:A,b:B)->R}` | E0730 at declaration | `trait_methods.rs:286`; `diag.rs:677` |
+| P3 | `trait Ord<T>{fn lt(a:T,b:T)->Bool}` | clean | ″ |
+| P4 | `impl Add<i8,i8,i8>` + `impl Add<i8,f32,f32>` | E0709 collision | key `(TraitId,TypeId)` `coherence.rs:81`; subject = first arg `ast.rs:308` |
+| P6 | `impl Ord<Money>` + `x.lt(y)` | clean — static dispatch works | `method_call.rs:325` `traits_for` |
+| P7 | `fn f(a:i8)->i8 = a` in impl | E0035 | `fn_decl.rs:95-101` (ruled: unify) |
+| P10 | whole `Prelude.ck` as app | **240 errors** | ″ + `impl_decl.rs:101` (E0046, debt #10) |
+| P11 | `composes Nonexistent` | silent (debt #14) | `coherence.rs:299` |
+| P12 | `composes Ord` w/o impl, `a.lt(b)` | E0728 — non-derivable composes registers no row | `coherence.rs:44,55,299` |
+| P13 | `s.size` param value-field | E0718 (debt #11) | `field_access.rs:100-103` |
+| P14 | `impl Show<(| a:u8,b:u8 |)>` | silent — seal unenforced (debt #13) | no seal check |
+| P15 | `impl Bar<5>` literal in type slot | silent (debt #12) | `ast.rs:323` |
+| P17 | `t.nonexistent` on a tuple | silent Opaque→Unknown | `field_access.rs:112` |
+| P18 | `operator infix + {…}` | E0013 — no production (operators slice) | parser |
+
+Scalar impls DO key (slice 2's TypeIds; `coherence.rs:409`, unit test :432);
+only the ARITY collides (P4). `PRIMITIVE_TRAITS` fallback: `coherence.rs:55,
+159-173` (debt #4). `+`-as-concat transitional: `binop_lower.rs:51-53` —
+**operators-slice kill, traits does not touch binop_lower**. Show: no code
+exists. Stdlib auto-enumerates by `read_dir` (`ck_load/src/loader.rs:267-296`)
+— the runbook's "register in load.rs" step is STALE; dropping `Prelude.ck` in
+the dir links it.
+
+## The gap map (fix shapes)
+
+- **G1 coherence key → `(TraitId, TypeArity[≤6])`**: re-key `rows` +
+  `impl_type_args` (`coherence.rs:81,89`); population walks input positions
+  (`register_impl:331`); generic positions wildcard (§1b of plan_coherence).
+  Readers: `impl_of`/`implements` (`predicate_check.rs:103`), `traits_for`/
+  `type_args_for` (`method_call.rs:288,325`), `decide` (+`fields.rs:329`).
+  ~200-300 LoC incl. 15 unit-test sites.
+- **G2 binary-op dispatch needs the operand pair**: `method_call.rs:325` uses
+  only the receiver TypeId; thread the `[A,B]` key (~40 LoC).
+- **G3 `= expr` bodies** (ruled): `fn_decl.rs:95-101` (~20 LoC parser unify).
+- **G4 E0730 scoping** (ruled): `trait_methods.rs:286` — fires only for traits
+  whose method has exactly one primary-typed parameter.
+- **G5 E0046 impl-member surface** (debt #10): `impl_decl.rs:101,112`.
+- **G6 delete `PRIMITIVE_TRAITS`** (debt #4): needs T-2's real impl rows first;
+  re-specify `decide_primitive_satisfies_only_language_defined_traits:597`.
+- **G8 `s.size`** (debt #11): `record_field_id` surfaces type parameters.
+- **G9 silent fail-softs** (debts #12/#13/#14 + tuple Opaque): add diagnostics;
+  #14 must stay silent until the FULL `Types.ck` lands (the trimmed live
+  roster relies on the silence — sequencing).
+
+## Sub-slice split (dependency order)
+
+- **T-0 parser**: `= expr` in impl/trait (ruled) + E0046 impl-member forms.
+  Unblocks everything. Sonnet-tier under a closed brief.
+- **T-1 coherence key + E0730 scoping** (both ruled). Opus.
+- **T-2 land `Prelude.ck` + full `Types.ck`; DELETE `PRIMITIVE_TRAITS`**
+  (debt #4). Show/Concat DECLARATIONS only — bodies stay pending (Concat's
+  `String<sa+sb>` gated on OQ#25; Show<Int> itoa needs Div lowering =
+  operators slice). Arch-test: no name-keyed primitive-trait table survives.
+  Opus.
+- **T-3 fail-soft cleanups + `s.size`** (debts #11-#14) — gated on the
+  NamedTuple implementation (ruling 4A; also unblocks the deferred tuple-
+  lowering slice, whose lowering half is ready per the 2026-07-17 analysis).
+  The tuple/labels slice runs before or alongside T-3.
+
+## Regression surface
+
+15 coherence unit tests (re-keyed by T-1); `method_call` Convert tests; E0730
+tests (T-1 changes them); arithmetic corpora (calc/primes*/float_arith —
+LOW risk: traits only adds rows until operators redirects `+`); the V3c
+composes fixtures + trimmed-Types.ck silence (#14 sequencing); zero corpus
+.cktest goldens assert coherence codes (churn is in unit tests). Arch harness:
+R1-R6/P1-P3/V1-V3 exist; traits adds its own rule (T-2).
+
+## Open items reserved to the owner (from the scout, still unruled)
+
+- E0726 (`{}::<Admin> with u`): scout reads CORRECT-BY-DESIGN (specialization
+  is not construction) — confirm before anyone "fixes" it.
+- Trait-field vs parameter value-field (debt #11): `Types.ck` composes
+  `Sized<String,size>` AND declares `size` as a parameter — confirm one field,
+  not two.
+- Debt #12: distinguish legal value-parameter args (`Sized<Buf,12>`) from a
+  bare literal in a type slot before diagnosing.

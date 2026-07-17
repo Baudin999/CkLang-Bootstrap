@@ -1,166 +1,201 @@
 # Handoff — CkLang root re-architecture (`wip_v2`)
 
-Owner-requested transition document (2026-07-16, end of fourth session). Every
+Owner-requested transition document (2026-07-17, end of fifth session). Every
 claim below was **machine-verified in the writing session** — gates run by the
 orchestrator (never inherited from a sub-agent's self-report), kills
-grep-proven, arch-tests red-proven twice (sub-agent + orchestrator,
-independently, Edit-reversal probes). Judgment calls are marked as such.
-`plan.md` is the sole order authority; this file is a witness, never a
-blueprint. It is the ONLY sanctioned memory file (owner decision; no MEMORY.md,
-no other state files — ever).
+grep-proven, arch red-proofs by Edit-reversal, probe exit codes re-run
+first-hand. `plan.md` is the sole order authority; this file is a witness,
+never a blueprint. It is the ONLY sanctioned memory file (owner decision; no
+MEMORY.md, no other state files — ever).
+
+## What this session became
+
+Planned as "the alloc slice"; became **the lowering-completeness session**.
+Pre-dispatch probing found that the values/FC slices, green by their own DoDs,
+had left the compiler non-total: `Region` never resolved cross-module, so an
+entire layer ran on unchecked coincidences — ~250 unchecked width literals, an
+`os_acquire` whose documented (offset,size) pairing was never implemented, an
+arena addressing off a one-word accident, syscalls handed frame pointers, a
+`store::<Region>` silently persisting a dangling stack address. Each slice
+below makes the compiler actually look; each gate makes it impossible to stop
+looking. **The alloc slice (plan.md slice 3) is COMPLETE**; the substrate for
+traits is verified ready.
 
 ## State at stop
 
-- Branch `wip_v2`; HEAD is this handoff commit, with `179462f` beneath it.
-  Working tree **clean**. Session ended at the **phase boundary**: the values
-  slice (V1–V4) and the function-calls slice (FC-a + FC-b) are both COMPLETE;
-  the orchestrator paused for the owner per the cadence, with one open
-  escalation (§1b, below).
-- Gates at `179462f` (orchestrator-run immediately before landing):
-  `cargo fmt --check` 0 · `cargo clippy --all-targets -- -D warnings` 0 ·
-  `cargo test --workspace` exit 0 (147 test binaries; architecture 14/14 —
-  R1–R6 + V1–V3; untrapped ratchet exactly 112). The stdout
-  `test result: FAILED` lines are the documented in-container soft-assert
-  corpora (`one_equals_two`, `strings_differ`) — trust the workspace exit code.
-- `dead_code = "deny"` still OFF (owner-sanctioned; closeout slice re-enables).
+- Branch `wip_v2`; HEAD is this handoff/docs commit, `cbde9f9` beneath it.
+  Working tree clean.
+- Gates at close (orchestrator-run): `cargo fmt --check` 0 ·
+  `cargo clippy --all-targets -- -D warnings` 0 · architecture suite **14/14**
+  (red-proofs by Edit-reversal) · untrapped ratchet **TIGHTENED 112→102** ·
+  `cargo test --workspace --no-fail-fast`: **exactly 4 failing binaries of
+  126** (`actor_state_run`, `clock_tick_run`, `clock_coalesce_run`,
+  `scheduler_tick_run` — precisely rooted, §"next session opener" below;
+  everything else green, including the whole formerly-red Meta/actor/test/
+  primes/mailbox family). NOTE: plain `cargo test --workspace` FAIL-FASTS at
+  the first red binary — always enumerate with `--no-fail-fast`.
+- Stones re-run first-hand at close: `alloc_roundtrip` 42 · `arena_oom` 101
+  (its correct OOM raise) · `freestanding_mem` 42 (now an HONEST cross-mmap
+  test) · `generic_thread` 42 · `generic_cross_module` 42 · `record_totality`
+  42 · `record_cross_module` 42.
+- `dead_code = "deny"` still OFF (owner-sanctioned; closeout slice).
 
 ## Commits this session (oldest first)
 
 | commit | what |
 |---|---|
-| `e657903` | **docs(function-calls)**: runbook rewritten to MEASURED reality after the original's "what already exists" section was proven false in dispatch (records crossed as one frame base-pointer word; no `Ty::Nominal → RecordLayout` resolver existed; `lower_union_return` mis-anchored). Owner decisions added: boundary pack/unpack over a record-local rework; FC-a/FC-b split landed back-to-back before V4. |
-| `acd3f07` | **FC-a** (records by value): generic recursive TypeId-keyed `RecordLayouts` snapshot (`compile/record_abi.rs`), threaded like `LeafReprs`; `ValueRepr::Record(Arc<RecordLayout>)`; caller flatten / callee repack / `ReturnMode::ValueWords`. KILL: the `Nominal => vec![pointer]` blanket, the S1/FS4 `Err` arm + comments, the multi-word-return refusal + `is_scalar_return` (whole subtree). Arch-test **R5** (no type-name literal in the ABI path). Corpus stone `record_fn_cross` (exit 42, freestanding). LoC caps HELD. Net +1044/−272 (additive by design — the machinery did not exist). |
-| `8cadc9b` | **FC-b** (unions by value): a mixed-union frame IS a tagged record — `build_union_layouts` merges union frames into the ONE `RecordLayouts` snapshot via the shared `build_abi_layouts` (both entry paths agree). KILL: `lower_union_return` + `copy_union_frame`/`copy_union_words`/`union_width_of` (whole arena-copy subtree). Arch-test **R6** (deleted symbols stay dead). `union_copy_run` passes UNCHANGED (the by-value proof). Net +144/−141 production. **plan slice 5 complete.** |
-| `179462f` | **values V4** (String<N> + base roster; **debt #3 CLOSED**): `Ty::String`/`Ty::EmptyString` variants + `builtin_ty` fabrication rows DELETED (0 production hits). String = `Ty::Nominal{String,[Value N]}`; recognition by well-known TypeId everywhere (sanctioned name→id binding at resolve, dies with literals slice); `ValueRepr::Str` survives as the two-word handle shape. Corpus `Types.ck` roster: `newtype String<size: Size> = (| position: usize, len: usize |)` + LOCKED `type String = String<64>` + `record EmptyString {}` + List/Map/Set (composes trimmed). §1b coercion turbofish wired for string literals through the generic `value_turbofish` path (`"world"::<String>`, fit-gated §1.4; `""::<String<N>>` §2a; E0715/E0739). Arch-test **V3** = plan_parameters §8.6, red-proven. ~20 corpus sites coerced (§1a: the boundary never coerces — the law's own accepted verbosity); goldens re-specified from real output; ratchet back at exactly 112. Net +1039/−295 (production +818/−204, honest — the id-registry/threading is the price; FC-a precedent). **The values slice (V1–V4) is complete.** |
+| `1ef9b93` | **docs**: `Region(a,b)` positional construction was a SPELLING ERROR (owner) — records are brace-only; Alloc.ck corrected (+ `Floor::` spelling, `::<T>` pins). |
+| `5ed0785` | **docs(values §1b)**: owner rulings — value-receiver rule (`<value>::<type>` coercion vs `<type\|module>::<member>` access, resolved AT RESOLUTION; no case convention); alias-carries-its-bound (`"hi"::String` legal, `[]::List<Int,2>` spells args); populated re-bound = one-way fit-gated coercion. Debt #21 fully ruled. |
+| `53cc7c6` | **L1 — the record lowering law becomes TOTAL**: layout-law recorded-type fallback; recursive record materializer (`ck_codegen/src/record_value.rs`); cross-module fns get REAL ABI tables (were EMPTY `::default()` — the big one); `= expr` record-return seeding fell out; `list_locals`. Debt #18 CLOSED (nested records cross inline). Stones: `record_totality`, `record_cross_module`. |
+| `4a16881`/`beec1ca` | **L3 — generics + the check gate**: `Instantiation::apply` erased symbolic Var pins (E0722 false positive on `fn wrap<T> = identity::<T>(v)`) → uniform verbatim substitution. `ckc check <dir>` now runs the run path's type cascade (it ran NO type checker — type errors reported CLEAN); shared `run_type_cascade` so check/run cannot diverge; `--traps` stays resolution-only. Stone `generic_thread` (red-proven). |
+| `314e64f` | **docs(alloc)**: `Alloc.ckh` authored (E0302 — module fns private without a header); measured facts into `slice_alloc.md`. |
+| `27a06d6` | **docs(traits/values) — FIVE owner rulings**: (1) E0730 scoped to method-sugar traits, operator traits `Add<A,B,R>` exempt (`fn add(a:A,b:B)` lawful); (2) `= expr` bodies legal in impl/trait (unify fn-body parsing); (3) `Floor::` canonical (design .ck files respelled); (4) NamedTuple = its own internal type carrying (label,type) pairs, seal = type-kind check, generated `value1..N` labels sanctioned; (5) bare-width literals conform — the 2026-05-28 lock STANDS. |
+| `369f7be` | **wip(alloc) CHECKPOINT** (documented red middle, plan_execution §1): Memory.ck/.ckh DELETED; `("Memory")` intrinsics row + both SyscallSpec arms + both CONDEMNED_COMPOUNDS rows DELETED; 80 corpus rewires `Memory::`→`Alloc::` (os_release 1-arg); Alloc.ck+ckh live; **nominal roster** (cross-unit type-position + constructor-head resolution — before it, `fn f(r: Bogus)` silently lifted `Unknown`); width table total (`u64`/`usize` are word ints — the owner's "align the types"); Arena.ck type-clean `usize` end-to-end. |
+| `3420ff1` | **docs(handles)**: `plan_handles.md` leaf (Handle<R> projection + `Alloc::read/write<R>` — Alloc-never-Floor; `size_of` stays dead; wire-format question reserved) hooked as plan.md slice 10, DEFERRED behind actors. |
+| `37a45f1` | **feat(alloc) — slice 3 COMPLETE** (with `369f7be`): **IntrinsicReshape** (intrinsic-body operand expressions materialize through ordinary evaluation incl. record projection — `handle_at`'s `base.offset` was silently dropped, emitting `iadd(&frame,at)`; asm-proven fixed; threaded through ALL emission paths); **honest `of_str`** (the condemned compound emits a real 2-word Region); **the DOCUMENTED syscall rebase** (Region-typed arg passes `.offset` — byte-level proven on write_bytes; clock_gettime uncorrupted); `for_loop` dup-symbol dedup by FnId; `emit_arg` BinaryOp arm (mailbox green); record-layouts threaded into supervisor/receive/state_probe/mem paths; `emit_alloc` passes the flattened arena cell; 231 width pins; `openat(path: String)` (owner-sanctioned); 2 goldens re-blessed with TRUE E0719/E0731 and brought under `#trap` (ratchet 112→102); stone `alloc_roundtrip` + gate; **`stdlib_type_clean.rs`** error-level gate (the stdlib closure carries ZERO type diagnostics, forever); arch red-proven. |
+| `cbde9f9` | **merge `l6-stamps` (`60a83d9`) — cross-module generic monomorphization**: measured REAL (4/4 probes refused "outside LC6's frame"); GenericStamps threaded through the cross-module path (the third table, after L1's two); per-body stamps so generics THREAD cross-module; stone `generic_cross_module`. **Unblocks Prelude.ck's impls called from apps — the traits session's substrate.** |
 
-Earlier sessions: slices 1 (floor) + 2 (primitives); values V1, V2, V3a, V3b,
-V3c — see the git history of this file.
+Earlier sessions: slices 1 (floor) + 2 (primitives); values V1–V4; function
+calls FC-a/FC-b — see the git history of this file.
 
-## Decisions of note this session
+## Decisions of note this session (owner unless marked)
 
-- **Resequencing (orchestrator, verified-dependency pattern of the alloc
-  reorder):** V4's original dispatch stop-and-reported that deleting
-  `Ty::String` before a generic record word-list ABI existed would force a fake
-  leaf or a re-homed name-match (both lock violations — the sub-agent refused
-  correctly). Execution order became **function calls → V4**; `plan.md`'s
-  subject order untouched.
-- **TypeId-keyed lowering is NOT the forbidden re-homing (orchestrator
-  ruling):** the name lookup stays at the ONE sanctioned literal-binding site
-  (checker/driver); downstream consumes the TypeId/layout row as shape data —
-  exactly the `RecordLayouts` pattern R5/R6/V3 enforce. Forbidden remains any
-  name-string probe in ck_lower/ck_codegen.
-- **The bucket-vs-boundary tension was already law:** `"world"` → `String<8>`
-  meeting a `String<64>` param is a type error BY DESIGN — leaf §1a says the
-  call-site coercion verbosity is "accepted, not a defect to fix" (the deleted
-  pin channel). Ruled option (c): wire the §1b coercion surface for strings,
-  rewrite the corpus to it. Option (b) (literal synthesizes at `String<64>`)
-  rejected — contradicts §2 and §1a; not escalated because the law had spent it.
-- **OPEN ESCALATION — the §1b two-turbofish split (owner decision needed):**
-  `plan_values_02.md` §1b mandates two surfaces told apart by the first
-  character — `x::<…>` specialization vs letter-led `x::Name<…>` coercion. The
-  IMPLEMENTATION has only `::<T>`, serving both roles, for every type (List
-  included; predates this session). V4 extended `::<T>` to strings and recorded
-  the divergence as owned debt rather than silently rewriting the law. The
-  letter form is likely entangled with path syntax (`x::Name` vs `Mod::f`) —
-  a parser-design question. Owner must rule: implement §1b's letter form
-  (and migrate `::<T>` coercions), or amend §1b. Debt #21.
-- **Orchestrator process rule (self-inflicted, recorded):** never `git
-  checkout` a file while a slice is uncommitted — a red-proof probe wiped
-  FC-a's `user_fn.rs` edits once (recovered by resuming the sub-agent).
-  Red-proofs are now Edit-inserted and Edit/sed-reversed.
+- All FIVE traits-blocking rulings + all FOUR §1b rulings (see `27a06d6`,
+  `5ed0785`) — **no open design decisions remain for traits or §1b.**
+- **Option A on the unmasked literals**: the code conforms to the locked
+  bare-literal rule; pins landed; the stdlib-type-clean gate holds it.
+- **The producer fix IS the alloc slice** (orchestrator): growing the condemned
+  `os_acquire` arm to emit 2 words was refused; deleting it and letting
+  Alloc.ck's record construction BE the pairing is the project's thesis.
+- **Fix-forward over land-red** (owner): the 34 mid-slice reds were driven to 4.
+- `openat(path: String)` Floor.ckh signature sanctioned (aligns the declaration
+  with what `Marshal::OpenAt` already does; debt #6 keeps the re-expression).
+- **Layer A/B "typed handles" proposal**: ruled good-but-deferred →
+  `plan_handles.md` (slice 10, behind actors). Not needed for traits.
+- **L2 (tuple lowering) deferred to the traits session**: measured — the
+  checker fail-softs ANY field on a tuple silently (`field_access.rs:112`);
+  labels exist nowhere at lowering time; ruling (4) provides the NamedTuple
+  answer; the lowering half is ready to drop in once labels land.
+- Orchestrator process: auto-worktrees gave one agent a 152-commit-stale base —
+  create worktrees MANUALLY off `wip_v2` HEAD (`.worktrees/<name>`,
+  hook-enforced). One sub-agent used `git checkout` to revert (own files only,
+  verified lossless) — the rule now rides VERBATIM in every brief.
 
-## Next work (per `plan.md` — do NOT re-derive from anything else)
+## NEXT SESSION — ordered work
 
-**The alloc slice (plan.md slice 3) is NEXT** — its measured dependencies
-(values: record construction + the two-word record value ABI; function calls:
-`ValueRepr::Record` word-list crossing) are **all landed now**. Runbook:
-`slice_alloc.md`; its KILL-list is ready (the `Memory.ck` rump,
-`ck_resolve/src/intrinsics.rs:27`, the two `SyscallSpec` arms
-`ck_codegen/src/resolution.rs:119–128`, the two F2 `CONDEMNED_COMPOUNDS`
-Memory rows `ck_driver/tests/architecture/floor.rs:91–101`, ~30 corpus
-`Memory::os_acquire/os_release` sites rewired to `Alloc::*`). Re-grep every
-anchor before dispatch — this session proved runbook anchors rot.
-
-Then: traits (6), operators (7), prelude/literals (8), closeout (9). Actors
-stay DEFERRED (owner).
+**1. Session opener — green the last 4 binaries (small, fully rooted):**
+   - `clock_tick`/`clock_coalesce`/`scheduler_tick`: `Clock.ck`/`Scheduler.ck`
+     spell `Floor::store::<Region>`/`load::<Region>` — a 2-word value through a
+     1-word 1:1 leaf; codegen silently persists the frame pointer (dangling).
+     Fix = (a) stdlib conformance: persist the 1-word `offset`
+     (`store::<usize>`) and reconstruct the Region with its statically-known
+     size; (b) the leaf REFUSES a multi-word `T` with a real diagnostic (width
+     check in the existing generic path — no name arm). Multi-word persistence
+     is `Alloc::write<R>`'s future job (`plan_handles.md`).
+   - `actor_state`: distinct lowering gap in the actor-state probe path
+     (`receive<Int>` + `with mut` → "unsupported Floor IR") — root, then fix or
+     precisely re-file.
+**2. The §1b two-surface slice** → runbook **`slice_turbofish.md`** (authored
+   this session; all rulings settled; ~326 coercion sites + the 231 pins
+   migrate to letter form; ALSO owns the `i64→usize` conversion-turbofish
+   MISCOMPILE — fix or honest error).
+**3. TRAITS** → `slice_traits.md` **including its 2026-07-17 APPENDIX** (the
+   scout's measured state; supersedes the older runbook text where they
+   disagree). Sub-slices T-0 (parser: `= expr` + E0046) → T-1 (coherence key →
+   `(TraitId, TypeArity[≤6])` + E0730 scoping) → T-2 (land Prelude.ck + full
+   Types.ck; DELETE `PRIMITIVE_TRAITS`) → T-3 (fail-soft cleanups + `s.size`;
+   gated on the NamedTuple/tuple slice). All rulings in place; Prelude bodies
+   measured at 240 errors until T-0/T-1 land.
+Then: operators (7), prelude/literals (8), closeout (9). Actors deferred;
+handles (10) deferred behind actors.
 
 ## Tracked-debt register (each entry has an owner; none may rot)
 
-1. Three `== "Region"` string probes (`ck_driver/src/compile/fn_main.rs`,
-   `state.rs`, `kernel.rs`) — owners: module-system work + (partially) alloc
-   slice; re-measure at alloc dispatch now the record ABI exists.
-2. `Memory.ck` rump (2 condemned compounds) + their F2 allow-list rows —
-   owner: alloc slice (NOW unblocked).
-3. ~~`Ty::String`/`Ty::EmptyString` variants~~ — **CLOSED by V4 (`179462f`).**
-4. `PRIMITIVE_TRAITS` row-less fallback in `coherence.rs::decide` — owner:
-   traits slice.
-5. The four literal-tie spellings confined to `ck_hir/src/leaf.rs` — owner:
-   literals slice.
-6. `Marshal::OpenAt` String-path convenience — owner: prelude/String work.
-7. `dead_code = "deny"` off — owner: closeout slice.
-8. Alias transparency renders diagnostics with the leaf name — owner:
-   module-system work.
-9. `fn tick` commented in the live floor — actors phase (deferred).
-10. Root `Types.ck` remaining gap: E0046 (impl-member surface) — owner: traits
-    slice.
-11. Value-field role of a lowercase parameter (`s.size`) — owner: traits slice.
-12. Literal in a TYPE slot absorbs silently to `Unknown` — owner: traits slice.
-13. Named-tuple seal unenforced — owner: traits slice.
-14. Unknown-composed-trait diagnostic absent — owner: traits slice (V4 trimmed
-    `composes` in the live roster relies on this staying silent; the V3c clean
-    fixtures pin it).
-15. `Ty::Tuple` label erasure — owner: traits slice.
-16. Rep components referencing the newtype's own generics lift to `Unknown` —
-    owner: whichever slice generalizes record-field generics.
-17. E0741 span oddity (2 bytes, one col before the operand) — owner: any
-    values-area slice through `check.rs` next; else literals.
-18. **Nested-record CROSSING is an honest hard error** (`unsupported Floor IR
-    form`) — ABI flattens fully but construction keeps a nested record as one
-    frame-pointer word (both FC-a owner decisions satisfied as stated; the gap
-    closes when construction inlines nested records). Orchestrator-probed: NOT
-    a silent miscompile. Owner: function-calls follow-up.
-19. **Transitional `+`-as-concat** (id-recognized, result = default
-    `String<64>`) — owner: operators/traits slices (`++`/`Concat`).
-20. **`Panic::raise` hint accepts any `String<N>`** (id-based fit relaxation on
-    the bespoke hint path) — owner: traits slice.
-21. **§1b two-turbofish split unimplemented language-wide** (`::<T>` serves
-    both roles; letter-form `x::Name<…>` parses for nothing; corpus spelled
-    `::<T>` meanwhile) — owner: OWNER DECISION (open escalation above), then a
-    dedicated surface slice.
-22. **Stale doc-comment references to the deleted `Ty::String`/`Ty::EmptyString`**
-    (`narrow.rs`, `mock.rs` prose; the intentional history notes in `leaf.rs`/
-    `builder.rs` stay) — owner: a Haiku doc sweep riding any values-area slice.
+1. Three `== "Region"` string probes (`ck_driver` fn_main.rs/state.rs/
+   kernel.rs) — module-system work; re-measure post-alloc.
+2. ~~Memory.ck rump~~ — **CLOSED by the alloc slice (`37a45f1`).**
+3. ~~Ty::String/EmptyString~~ — closed (prior session).
+4. `PRIMITIVE_TRAITS` fallback (`coherence.rs:55,159-173`) — traits T-2.
+5. Literal-tie spellings in `ck_hir/src/leaf.rs` — literals slice.
+6. String/Region/Handle unification (`of_str` is now an HONEST 2-word Region;
+   `openat` takes String; the String-convenience tier re-expression remains) —
+   prelude/String.
+7. `dead_code = "deny"` off — closeout.
+8. Alias-transparency diagnostics — module-system.
+9. `fn tick` commented — actors.
+10. E0046 impl-member surface — traits T-0.
+11. `s.size` parameter value-field — traits T-3 (confirm one-field question,
+    slice_traits appendix).
+12. Literal in a TYPE slot silent (`ast.rs:323`) — traits T-3.
+13. Named-tuple seal unenforced — traits T-3 (via NamedTuple, ruling 4).
+14. Unknown-composed-trait silent — traits T-2/T-3 (sequencing: must stay
+    silent until the full Types.ck lands).
+15. ~~Ty::Tuple label erasure~~ — **RULED** (NamedTuple type); implementation =
+    the tuple slice (with T-3).
+16. Rep-component generics lift to Unknown — record-field-generics slice.
+17. E0741 span oddity — values-area/literals.
+18. ~~Nested-record crossing~~ — **CLOSED by L1 (`53cc7c6`).**
+19. Transitional `+`-as-concat (`binop_lower.rs:51-53`) — operators.
+20. `Panic::raise` hint width relaxation — traits.
+21. ~~§1b two-turbofish split~~ — **RULED (all four questions)**; implementation
+    = `slice_turbofish.md` (next session item 2).
+22. Stale doc-comments re deleted constructs — Haiku sweep riding any slice
+    (now also: prose `Floor.` dot-spellings in plan.md/older docs).
+23. **NEW — tuple field access fail-softs silently** (`field_access.rs:112`
+    Opaque → Unknown, `t.nonexistent` checks clean) — tuple slice/T-3.
+24. **NEW, SOUNDNESS — a module carrying a FILTERED type error MISCOMPILES**
+    call-result record projections (gdb-proven `&frame` corruption; root cause
+    E deep form). Mitigated: the stdlib-type-clean gate holds filtered stdlib
+    errors at zero; app errors abort compilation. Owner: a lowering follow-up
+    (refuse, never miscompile, under any filtered error).
+25. **NEW, SOUNDNESS — `i64→usize` conversion turbofish miscompiles** (checks
+    clean, segfaults) — `slice_turbofish.md` owns (fix or honest error).
+26. **NEW — `store::<T>`/`load::<T>` accept multi-word T and silently persist
+    a frame pointer** — next-session opener (the 3 clock/scheduler reds).
+27. **NEW — actor_state probe lowering gap** — next-session opener (the 4th
+    red).
+28. **NEW — `Alloc::alloc` declared+latent** (named-tuple return) — tuple
+    slice; `arena_over`/`reset` also latent (3-word `Arena` return exceeds the
+    2-register integer-return ABI; StructReturn unimplemented) — function-calls
+    follow-up.
+29. **NEW — `Alloc::read/write<T>` declared, cross-module generics now LANDED
+    (`cbde9f9`) but no stone exercises them** — add coverage (likely trivial
+    now; first probe of the traits session).
+30. **NEW — E0726/E0718 in `tests/types` unruled** (scout: E0726 reads
+    correct-by-design — specialization ≠ construction) — traits session,
+    owner confirms before anyone "fixes" it.
 
 ## Operating mandates (owner-set; unchanged unless noted)
 
-- **Strict subtraction** per `plan_execution.md`; the orchestrator personally
-  re-runs gates, grep-proves every KILL, and red-proves every arch-test before
-  landing. One slice per commit on `wip_v2`, never `master`.
-- **Model ladder (2026-07-13)**: tier by the brief's judgment density — this
-  session ran FC-a, FC-b, and V4 all on **Opus** under closed briefs with
-  stop-and-report triggers; every stop was correct and cheap, validating the
-  ladder. The orchestrator runs Fable.
-- **2026-07-13 mandates**: no laziness; owned-and-cleaned divergence only;
-  working compiler is the goal; no Rust idioms in the language; corpus-test
-  deletion sanctioned with a reason.
-- **Tuple discipline** (`CLAUDE.md` + `plan_values_02` §2a — carry VERBATIM in
-  every sub-agent brief): `Tuple<u8, usize>` unnamed ·
-  `(| position: u8, size: usize |)` named tuple, sealed, never usable in a
-  trait · `(| 2, 3, 4 |)` the literal.
-- **Arch-test harness**: `ck_driver/tests/architecture/` — R1–R6 (main.rs; R5
-  ABI-no-name-literal, R6 union-copy-stays-dead), P1–P3, V1–V3 (values.rs; V3
-  is plan_parameters §8.6). Every KILL slice adds its error-level, red-proven
-  rule; red-proofs via Edit-reversal, never `git checkout` (see process rule).
+- Strict subtraction per `plan_execution.md`; orchestrator personally re-runs
+  gates, grep-proves kills, red-proves arch-tests. One slice per commit on
+  `wip_v2` (a documented red-middle checkpoint is sanctioned mid-slice).
+- **Probe-first discipline (proved out this session, now the rule):** measure →
+  closed brief → verify against the probe checklist personally. It caught the
+  spelling error, the E0302 header, 5 lowering root causes, the 240-error
+  traits reality, and every masked coincidence. Sub-agent self-reports are
+  verified against orchestrator-run probes EVERY slice.
+- Model ladder: Opus for implementation + judgment-dense scouting under closed
+  briefs with stop-and-report triggers (they fired correctly ~6× this session,
+  every stop legitimate); Haiku for inventory sweeps; orchestrator on Fable.
+- Worktrees: create MANUALLY off `wip_v2` HEAD under `.worktrees/<name>`.
+  Never `git checkout` to revert — Edit/sed-reverse; rule verbatim in briefs.
+- Tuple discipline (carry VERBATIM in every brief): `Tuple<u8, usize>` unnamed ·
+  `(| position: u8, size: usize |)` named tuple, sealed, never in a trait ·
+  `(| 2, 3, 4 |)` the literal.
+- Arch harness: `ck_driver/tests/architecture/` — R1–R6, P1–P3, V1–V3, F-rules
+  + `stdlib_type_clean.rs` (error-level). Ratchet at **102** — ratchets ratchet.
 
 ## Pickup checklist
 
 ```
-git -C ~/Projects/CkLang log --oneline -3   # expect this handoff commit, 179462f beneath
+git -C ~/Projects/CkLang log --oneline -4   # this handoff commit; cbde9f9, 37a45f1 beneath
 cd ~/Projects/CkLang/src/rust
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --workspace
-# all exit 0 before dispatching anything
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
+cargo test --workspace --no-fail-fast       # EXPECT exactly 4 failing binaries:
+                                            # actor_state_run, clock_tick_run,
+                                            # clock_coalesce_run, scheduler_tick_run
 ```
-Then read `plan.md` → `plan_execution.md` → `slice_alloc.md` (re-grep every
-anchor — runbooks rot), resolve the §1b escalation with the owner if it blocks
-nothing (it does not block alloc), run the alloc pre-check, and dispatch on
-Opus with a closed brief.
+Then read `plan.md` → `plan_execution.md` → this file → the opener item (the 4
+reds), then `slice_turbofish.md`, then `slice_traits.md` WITH its appendix.
+Re-grep every anchor — runbooks rot; this session proved it four times.
