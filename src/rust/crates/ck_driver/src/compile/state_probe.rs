@@ -320,8 +320,9 @@ fn emit_state_probe_object(
         scope,
         &mem_bodies,
         interner,
+        (&tables.field_types, &f.path),
         &mut mem_types,
-    );
+    )?;
     // A fresh LC6 registry: the state-probe path threads no entry-minted stamps,
     // so cross-module generics stay out of its frame (unchanged).
     let mut mono = super::mono::MonoTable::new();

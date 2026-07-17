@@ -595,8 +595,9 @@ fn lower_reachable_fns<'a>(
         scope,
         &mem_bodies,
         interner,
+        (&parts.tables.field_types, &f.path),
         &mut mem_types,
-    );
+    )?;
     let provider_fns = lower_dispatched_providers(
         &dispatch,
         parts.loaded,

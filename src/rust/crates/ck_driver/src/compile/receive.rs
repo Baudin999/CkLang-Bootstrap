@@ -639,6 +639,7 @@ fn emit_probe(
         (f, scope),
         (&entry, &user_fns, &dispatch_ops),
         analysis,
+        &tables.field_types,
         interner,
     )?;
     let table = hoisted
@@ -663,6 +664,7 @@ fn emit_probe_object(
     module: (&LoadedFile, &ModuleScope),
     lowered: (&Body, &[LoweredUserFn<'_>], &ck_codegen::OpDispatch),
     analysis: &super::ClosureAnalysis,
+    field_types: &ck_types::FieldTypeTable,
     interner: &mut Interner,
 ) -> Result<Vec<u8>, CompileError> {
     let (f, scope) = module;
@@ -677,8 +679,9 @@ fn emit_probe_object(
         scope,
         &mem_bodies,
         interner,
+        (field_types, &f.path),
         &mut mem_types,
-    );
+    )?;
     let variants = super::build_variant_tags(interner);
     ck_codegen::emit_fn_main_object_freestanding(
         entry,

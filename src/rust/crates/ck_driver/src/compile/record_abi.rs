@@ -95,6 +95,23 @@ pub(crate) fn resolve_record(
     }))
 }
 
+/// The value-type [`ValueRepr`] a turbofish `T` lowers to — a scalar leaf, a
+/// `String` `(ptr, len)` pair, or a record's flattened frame — or `None` when
+/// `T` is outside the value law (a cross-module-unresolved nominal, a `List`, …).
+/// The FS4 machine-op width path ([`super::fn_main::collect_mem_types`]) consults
+/// its [`ValueRepr::word_count`] to REFUSE a multi-word `T` through the one-word
+/// `Floor::{load,store}` leaves (a `Region` is two words; persisting it needs
+/// `Alloc::write::<R>` — `plan_handles.md`). Selection is on the layout's shape,
+/// never a type name.
+pub(crate) fn value_repr_of(
+    interner: &Interner,
+    field_types: &FieldTypeTable,
+    ty: &Ty,
+) -> Option<ValueRepr> {
+    let mut visiting = HashSet::new();
+    field_repr(interner, field_types, ty, &mut visiting)
+}
+
 /// One field's word shape: a scalar leaf takes its `(float, size)` repr (the
 /// shared [`scalar_repr`] law), a `String` its `(position, len)` pair, a nested
 /// record its own flattened slots (recurse). Anything else is outside the law.

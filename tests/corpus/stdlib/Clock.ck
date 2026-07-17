@@ -41,13 +41,18 @@
 //   word 1 (offset 8): count — registrations so far (deregistered entries
 //                      stay allocated with kind = 0; slot reuse is a
 //                      later slice — 8 registrations per clock install)
-//   entry i at byte 16 + i*48, six words:
-//     +0  interval — the tick period, ns
-//     +8  next_due — the next fire instant, ns since the epoch
-//     +16 mailbox  — the target `Mailbox.ck` ring (a Region word)
-//     +24 w0       — the first message word (the single word · the tag)
-//     +32 w1       — the second message word (0 · the pair's payload)
-//     +40 kind     — 0 deregistered · 1 single-word · 2 two-word pair
+//   entry i at byte 16 + i*56, SEVEN words — the mailbox is a TWO-WORD
+//   `Region` value (`offset` then `size`) persisted through two adjacent
+//   1-word slots and reconstructed at load (a 1-word `store::<Region>` would
+//   silently persist a frame pointer; `Alloc::write<R>` is the eventual typed
+//   home, plan_handles.md):
+//     +0  interval    — the tick period, ns
+//     +8  next_due    — the next fire instant, ns since the epoch
+//     +16 mailbox.off — the target `Mailbox.ck` ring — Region.offset
+//     +24 mailbox.sz  — the target `Mailbox.ck` ring — Region.size
+//     +32 w0          — the first message word (the single word · the tag)
+//     +40 w1          — the second message word (0 · the pair's payload)
+//     +48 kind        — 0 deregistered · 1 single-word · 2 two-word pair
 
 mod Clock
 
@@ -61,6 +66,21 @@ data ClockMisuse composes Error {
   UnknownEntry,
   ZeroInterval
 }
+
+// Persist a two-word `Region` value (`offset` then `size`) into two adjacent
+// 1-word slots of `r` at [at, at+8) — the lawful spelling for a multi-word
+// value through the 1-word `store` leaf (a bare `store::<Region>` would
+// silently persist a frame pointer). `Alloc::write<R>` is the eventual typed
+// home (plan_handles.md).
+fn store_region(r: Region, at: usize, value: Region) -> Unit {
+  Floor::store::<usize>(Floor::handle_at(r, at), value.offset);
+  Floor::store::<usize>(Floor::handle_at(r, at + 8), value.size);
+}
+
+// Reconstruct the two-word `Region` persisted at [at, at+8) of `r` — the load
+// half of `store_region`.
+fn load_region(r: Region, at: usize) -> Region =
+  Region { offset: Floor::load::<usize>(Floor::handle_at(r, at)), size: Floor::load::<usize>(Floor::handle_at(r, at + 8)) }
 
 // Acquire the fixed-capacity timer table and write its header (capacity 8,
 // count 0 — stored explicitly, the Arena::install precedent).
@@ -96,15 +116,15 @@ fn enroll(clock: Region, interval: Int, mailbox: Region, w0: Int, w1: Int, kind:
   guard_interval(interval);
   guard_free(clock);
   let count = Floor::load::<Int>(Floor::handle_at(clock, 8::<usize>));
-  let off = count * 48;
+  let off = count * 56;
   let base = 16 + off;
   Floor::store::<Int>(Floor::handle_at(clock, base), interval);
   let now = Time::now();
   Floor::store::<Int>(Floor::handle_at(clock, base + 8), now + interval);
-  Floor::store::<Region>(Floor::handle_at(clock, base + 16), mailbox);
-  Floor::store::<Int>(Floor::handle_at(clock, base + 24), w0);
-  Floor::store::<Int>(Floor::handle_at(clock, base + 32), w1);
-  Floor::store::<Int>(Floor::handle_at(clock, base + 40), kind);
+  store_region(clock, base + 16, mailbox);
+  Floor::store::<Int>(Floor::handle_at(clock, base + 32), w0);
+  Floor::store::<Int>(Floor::handle_at(clock, base + 40), w1);
+  Floor::store::<Int>(Floor::handle_at(clock, base + 48), kind);
   Floor::store::<Int>(Floor::handle_at(clock, 8::<usize>), count + 1);
   count
 }
@@ -116,9 +136,9 @@ fn enroll(clock: Region, interval: Int, mailbox: Region, w0: Int, w1: Int, kind:
 // a wild write).
 fn deregister(clock: Region, entry: Int) -> Int {
   guard_known(clock, entry);
-  let off = entry * 48;
+  let off = entry * 56;
   let base = 16 + off;
-  Floor::store::<Int>(Floor::handle_at(clock, base + 40), 0);
+  Floor::store::<Int>(Floor::handle_at(clock, base + 48), 0);
   0
 }
 
@@ -130,8 +150,8 @@ fn active(clock: Region) -> Int {
   let count = Floor::load::<Int>(Floor::handle_at(clock, 8::<usize>));
   while<8> Floor::load::<Int>(Floor::handle_at(scratch, 0::<usize>)) < count {
     let i = Floor::load::<Int>(Floor::handle_at(scratch, 0::<usize>));
-    let base = 16 + i * 48;
-    let kind = Floor::load::<Int>(Floor::handle_at(clock, base + 40));
+    let base = 16 + i * 56;
+    let kind = Floor::load::<Int>(Floor::handle_at(clock, base + 48));
     let total = Floor::load::<Int>(Floor::handle_at(scratch, 8::<usize>));
     Floor::store::<Int>(Floor::handle_at(scratch, 8::<usize>), total + one_if_live(kind));
     Floor::store::<Int>(Floor::handle_at(scratch, 0::<usize>), i + 1);
@@ -200,23 +220,23 @@ fn check_due(clock: Region, now: Int) -> Int {
 // interval, which would leave a stalled entry still due), then clears the
 // gate. Returns 1 fired / 0 not due.
 fn fire_entry(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
-  let off = i * 48;
+  let off = i * 56;
   let base = 16 + off;
-  let kind = Floor::load::<Int>(Floor::handle_at(clock, base + 40));
+  let kind = Floor::load::<Int>(Floor::handle_at(clock, base + 48));
   let due = Floor::load::<Int>(Floor::handle_at(clock, base + 8));
   let should = is_due(kind, due, now);
   Floor::store::<Int>(Floor::handle_at(scratch, 16::<usize>), should * kind);
   while<1> Floor::load::<Int>(Floor::handle_at(scratch, 16::<usize>)) == 1 {
-    let mailbox = Floor::load::<Region>(Floor::handle_at(clock, base + 16));
-    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base + 24));
+    let mailbox = load_region(clock, base + 16);
+    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base + 32));
     Mailbox::enqueue(mailbox, w0);
     re_anchor(clock, base, now);
     Floor::store::<Int>(Floor::handle_at(scratch, 16::<usize>), 0);
   }
   while<1> Floor::load::<Int>(Floor::handle_at(scratch, 16::<usize>)) == 2 {
-    let mailbox = Floor::load::<Region>(Floor::handle_at(clock, base + 16));
-    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base + 24));
-    let w1 = Floor::load::<Int>(Floor::handle_at(clock, base + 32));
+    let mailbox = load_region(clock, base + 16);
+    let w0 = Floor::load::<Int>(Floor::handle_at(clock, base + 32));
+    let w1 = Floor::load::<Int>(Floor::handle_at(clock, base + 40));
     Mailbox::enqueue2(mailbox, w0, w1);
     re_anchor(clock, base, now);
     Floor::store::<Int>(Floor::handle_at(scratch, 16::<usize>), 0);
@@ -246,9 +266,9 @@ fn is_due(kind: Int, due: Int, now: Int) -> Int {
 // next_due's per-entry step: a live entry offers its clamped delta as a
 // minimum candidate; deregistered entries offer nothing.
 fn consider(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
-  let off = i * 48;
+  let off = i * 56;
   let base = 16 + off;
-  let kind = Floor::load::<Int>(Floor::handle_at(clock, base + 40));
+  let kind = Floor::load::<Int>(Floor::handle_at(clock, base + 48));
   match kind == 0 {
     true  -> 0
     false -> improve(clock, base, now, scratch)

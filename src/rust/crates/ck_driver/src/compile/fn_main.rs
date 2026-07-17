@@ -9,11 +9,13 @@
 //! link died with the `ck_rt` crate.
 
 use ck_codegen::{MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
+use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::floor_ir::{self, ExprKind};
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
-use ck_types::Ty;
+use ck_span::Span;
+use ck_types::{FieldTypeTable, Ty};
 
 use crate::config::EnvConfig;
 use crate::user_fns::LoweredUserFn;
@@ -195,8 +197,9 @@ fn lower_support_fns<'a>(
         scope,
         &mem_bodies,
         interner,
+        (&tables.field_types, &f.path),
         &mut mem_types,
-    );
+    )?;
     let mut provider_fns = lower_dispatched_providers(
         dispatch,
         loaded,
@@ -357,8 +360,12 @@ pub(super) fn collect_mem_types(
     scope: &ModuleScope,
     bodies: &[&floor_ir::Body],
     interner: &mut Interner,
+    // The FS4 width refusal's inputs: `T`'s layout comes from the record value
+    // law over `field_types`; a refusal renders against the module's `path`.
+    refusal: (&FieldTypeTable, &std::path::Path),
     mem: &mut MemTypes,
-) {
+) -> Result<(), CompileError> {
+    let (field_types, path) = refusal;
     for body in bodies {
         for expr in body.iter() {
             let ExprKind::Call { callee, .. } = &expr.kind else {
@@ -370,30 +377,76 @@ pub(super) fn collect_mem_types(
             else {
                 continue;
             };
-            // MA3b: the floor-type width fallback. `Region` is declared in
-            // `Floor.ckh` (the floor's own machine types), so in every OTHER
-            // stdlib module the bare name lifts to `Unknown` (cross-module
-            // type-position resolution is a later module-system slice) and
-            // `scalar_kind_of` yields nothing. Its WIDTH, however, is a
-            // codegen ABI fact — one pointer word, the repr `os_acquire`
-            // already returns and every `buf: Region` parameter already
-            // passes — recognized here BY NAME. This probe is a floor-drift
-            // tell (CLAUDE.md §5) kept deliberately: deleting it needs either
-            // cross-module type-position resolution (module-system slice) so
-            // `Floor::store::<Region>` lifts to the Floor record's nominal,
-            // or the record value ABI (slice 5) for the true two-word Region;
-            // Scheduler.ck's `::<Region>` cell words break without it. A
-            // module-local type named `Region` resolves through the lift
-            // above and never reaches this arm.
-            let kind = scalar_kind_of(&ty, interner).or_else(|| {
-                (ck_types::read_call_turbofish_head(tree, callee_span, src) == Some("Region"))
-                    .then_some(ScalarKind::Variant)
-            });
-            if let Some(kind) = kind {
+            // FS4: `Floor::{store,load}::<T>` are pure ONE-word machine leaves
+            // (`intrinsic.store`/`.load`, emitted 1:1). A multi-word `T` — a
+            // `Region` is two words — persisted through them would silently
+            // store/reload a single frame word (the value's frame POINTER), not
+            // the value. REFUSE it. The test is layout-derived (`T`'s flattened
+            // machine-word count via the record value law), never the type's
+            // name; `size_of`/`handle_at` are exempt (they take a width, not a
+            // value). Multi-word persistence is `Alloc::write::<R>`'s job
+            // (plan_handles.md).
+            if let Some(op) = store_or_load_op(src, callee_span)
+                && let Some(repr) = super::record_abi::value_repr_of(interner, field_types, &ty)
+                && repr.word_count() > 1
+            {
+                let diag = e0743_multiword_leaf(op, &ty, repr.word_count(), callee_span, interner);
+                return Err(CompileError::FrontEnd(super::render_all(
+                    std::slice::from_ref(&diag),
+                    &crate::load::display_path(path),
+                    src,
+                )));
+            }
+            if let Some(kind) = scalar_kind_of(&ty, interner) {
                 mem.insert(callee_span, kind);
             }
         }
     }
+    Ok(())
+}
+
+/// The `store` / `load` machine-op a turbofished callee names, read off the
+/// callee's source text (the leaf FUNCTION name, never a type name) — the FS4
+/// width path's scope guard so the multi-word refusal (E0743) fires ONLY on the
+/// one-word `Floor::{store,load}` leaves, not on `size_of`/`handle_at` (which
+/// take a width) or an ordinary generic call passing a record by value.
+fn store_or_load_op(src: &str, callee_span: Span) -> Option<&'static str> {
+    let text = src.get(callee_span.start.to_usize()..callee_span.end.to_usize())?;
+    // Drop the turbofish (`::<T>`), then take the final path segment.
+    let head = text.split("::<").next().unwrap_or(text);
+    match head.rsplit("::").next().unwrap_or("").trim() {
+        "store" => Some("store"),
+        "load" => Some("load"),
+        _ => None,
+    }
+}
+
+/// **E0743** — a multi-word `T` through the one-word `Floor::{store,load}` leaf
+/// (the FS4 width refusal). Names the leaf, the type, and its machine-word
+/// count, and points at `Alloc::{read,write}::<R>` as the multi-word home.
+fn e0743_multiword_leaf(
+    op: &str,
+    ty: &Ty,
+    words: u32,
+    callee_span: Span,
+    interner: &Interner,
+) -> Diagnostic {
+    let ty_str = ck_types::display(ty, interner).to_string();
+    Diagnostic::error(
+        "E0743",
+        format!(
+            "`Floor::{op}::<{ty_str}>` moves a {words}-word value through a \
+             one-word machine leaf: `{ty_str}` lowers to {words} machine words, \
+             but `Floor::store`/`Floor::load` each move EXACTLY one (`intrinsic.\
+             store`/`.load`, emitted 1:1). Persisting `{ty_str}` here would store \
+             a single frame word (the value's frame pointer), not the value. \
+             Persist each word through its own one-word slot (a `store::<usize>` \
+             per field, reconstructing the value at `load`), or use \
+             `Alloc::write::<{ty_str}>` / `Alloc::read::<{ty_str}>` — the typed \
+             multi-word persistence home (plan_handles.md).",
+        ),
+        callee_span,
+    )
 }
 
 /// Map a turbofish `T` to its codegen [`ScalarKind`] (the FS4 width/Cranelift-type

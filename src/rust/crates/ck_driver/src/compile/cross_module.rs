@@ -150,12 +150,12 @@ fn lower_module_targets<'a>(
         done.insert(t);
         record_lowered_target(
             lowered,
-            (f, scope),
+            (f, scope, &tables.field_types),
             analysis,
             interner,
             (done, next, out),
             mem_types,
-        );
+        )?;
     }
     Ok(())
 }
@@ -200,7 +200,7 @@ fn module_targets_here<'a, 'b>(
 /// the same `(done, next, out)` triple [`lower_module_targets`] threads.
 fn record_lowered_target<'a>(
     lowered: LoweredUserFn<'a>,
-    module: (&LoadedFile, &ModuleScope),
+    module: (&LoadedFile, &ModuleScope, &ck_types::FieldTypeTable),
     analysis: &ClosureAnalysis,
     interner: &mut Interner,
     acc: (
@@ -209,8 +209,8 @@ fn record_lowered_target<'a>(
         &mut Vec<LoweredUserFn<'a>>,
     ),
     mem_types: &mut MemTypes,
-) {
-    let (f, scope) = module;
+) -> Result<(), CompileError> {
+    let (f, scope, field_types) = module;
     let (done, next, out) = acc;
     collect_mem_types(
         &f.tree,
@@ -218,14 +218,16 @@ fn record_lowered_target<'a>(
         scope,
         &[&lowered.body],
         interner,
+        (field_types, &f.path),
         mem_types,
-    );
+    )?;
     for c in crate::user_fns::user_callees(&lowered.body, &analysis.intrinsics) {
         if !done.contains(&c) {
             next.insert(c);
         }
     }
     out.push(lowered);
+    Ok(())
 }
 
 /// Lower one cross-module target fn's body to an owned [`LoweredUserFn`] —
