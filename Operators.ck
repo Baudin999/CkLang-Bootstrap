@@ -6,7 +6,7 @@
 // (plan_operators §5), exactly as the lexer is fed the literal-claim set. Remove a
 // declaration and its symbol becomes a lex/parse error — the language declares its
 // own syntax. An operator application desugars to its body:
-//   a + b  →  trait.add(a, b)  →  the resolved impl Add<A,B,R>  →  Floor.iadd  (Prelude.ck)
+//   a + b  →  trait.add(a, b)  →  the resolved impl Add<A,B,R>  →  Floor::iadd  (Prelude.ck)
 // `trait` is the witness parameter named by the `trait:` field; resolution picks
 // the unique impl by the operand PAIR `[A, B]` (coherence — exactly one; the result
 // `R` is the pair's determined output, plan_coherence §1). Binary-op traits are the

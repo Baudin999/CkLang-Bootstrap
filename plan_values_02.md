@@ -186,6 +186,13 @@ Same self-typing rule (§1.1), two shapes:
   a shape that needs traits is a `record`. The two are distinct types even over
   equal component lists: `(| position: u8, size: usize |)` is **not**
   `Tuple<u8, usize>`.
+  **Internally, the named tuple is its own type carrying its `(label, type)`
+  pairs (owner, 2026-07-17)** — labels are not cosmetic and must survive to
+  lowering, so `t.position` resolves by name, a nonexistent component is a real
+  diagnostic (never a silent `Unknown`), and the seal is a type-kind check. The
+  positional `Tuple<…>` stays purely positional; if labels are ever needed where
+  none were written, they may be **generated** (`value1, value2, …`) rather than
+  the label channel being dropped.
 - In **expression position** `(| e1, …, en |)` is always the **tuple literal**,
   and it types against either spelling of the slot:
   `let f: Tuple<u8, u8, u8> = (| 2, 3, 4 |)`.

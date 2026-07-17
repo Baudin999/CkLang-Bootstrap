@@ -25,7 +25,7 @@ built-in, traits are for user types" split. Instead:
 
 - **Primitives** (the width scalars `i8`…`i64` / `u8`…`u64` / `f32` / `f64`) have
   **pre-claimed** impls — `impl Add<i64, i64, i64>` exists in the prelude, and its
-  body is a single `Floor.iadd` call. "Direct-to-instruction" is just this impl being
+  body is a single `Floor::iadd` call. "Direct-to-instruction" is just this impl being
   one instruction deep and aggressively inlined; it is not a different dispatch path.
   (`Int` is `type Int = i64` sugar and `Float` is `f64` sugar — learner-facing
   aliases declared in `Types.ck`, **not** distinct types, so `1 + 1` resolves
@@ -44,22 +44,22 @@ the compiler by name.
 
 | trait | method(s) | Primitive impls | notes |
 |---|---|---|---|
-| `Add<A,B,R>` | `add(a: A, b: B) -> R` | width scalars, same-type → `Floor.iadd`/`fadd` | `+` |
-| `Sub<A,B,R>` | `sub(a: A, b: B) -> R` | width scalars, same-type → `Floor.isub`/`fsub` | `-` (infix) |
-| `Mul<A,B,R>` | `mul(a: A, b: B) -> R` | width scalars, same-type → `Floor.imul`/`fmul` | `*` |
-| `Div<A,B,R>` | `div(a: A, b: B) -> R` | signed → `Floor.sdiv`, unsigned → `Floor.udiv`, float → `Floor.fdiv` | `/` |
-| `Rem<A,B,R>` | `rem(a: A, b: B) -> R` | signed → `Floor.srem`, unsigned → `Floor.urem` | `%`; **integer-only** (no float `%`) |
-| `Ord<T>` | `lt` / `le` / `gt` / `ge` `-> Bool` | signed → `Floor.slt`…, unsigned → `Floor.ult`…, float → `Floor.flt`… | `<` `<=` `>` `>=`; **homogeneous** |
-| `Equals<T>` | `equals(a,b) -> Bool` | int-repr widths incl. `Char` / `Bool` / `bit` → `Floor.ieq`, float → `Floor.feq` | `==` `!=`; **homogeneous**; the trait is **`Equals`**, never `Eq` |
-| `BitAnd`/`BitOr`/`BitXor` `<A,B,R>` | `band`/`bor`/`bxor(a: A, b: B) -> R` | int/`bit` → `Floor.band`/`bor`/`bxor` | `&` `\|` `^` |
-| `Shl<A,B,R>` / `Shr<A,B,R>` | `shl`/`shr(a: A, n: B) -> R` | `Floor.ishl`; `>>` splits `Floor.sshr`/`ushr` | `<<` `>>` |
-| `Neg<T>` | `neg(a) -> T` | int → `Floor.ineg`, float → `Floor.fneg` | prefix `-`; **unary** |
-| `BitNot<T>` | `bnot(a) -> T` | int/`bit` → `Floor.bnot` | `~`; **unary** |
-| `Not<T>` | `not(a) -> T` | `Bool` → `Floor.ieq(a, false)` | `!`; **unary** logical NOT |
+| `Add<A,B,R>` | `add(a: A, b: B) -> R` | width scalars, same-type → `Floor::iadd`/`fadd` | `+` |
+| `Sub<A,B,R>` | `sub(a: A, b: B) -> R` | width scalars, same-type → `Floor::isub`/`fsub` | `-` (infix) |
+| `Mul<A,B,R>` | `mul(a: A, b: B) -> R` | width scalars, same-type → `Floor::imul`/`fmul` | `*` |
+| `Div<A,B,R>` | `div(a: A, b: B) -> R` | signed → `Floor::sdiv`, unsigned → `Floor::udiv`, float → `Floor::fdiv` | `/` |
+| `Rem<A,B,R>` | `rem(a: A, b: B) -> R` | signed → `Floor::srem`, unsigned → `Floor::urem` | `%`; **integer-only** (no float `%`) |
+| `Ord<T>` | `lt` / `le` / `gt` / `ge` `-> Bool` | signed → `Floor::slt`…, unsigned → `Floor::ult`…, float → `Floor::flt`… | `<` `<=` `>` `>=`; **homogeneous** |
+| `Equals<T>` | `equals(a,b) -> Bool` | int-repr widths incl. `Char` / `Bool` / `bit` → `Floor::ieq`, float → `Floor::feq` | `==` `!=`; **homogeneous**; the trait is **`Equals`**, never `Eq` |
+| `BitAnd`/`BitOr`/`BitXor` `<A,B,R>` | `band`/`bor`/`bxor(a: A, b: B) -> R` | int/`bit` → `Floor::band`/`bor`/`bxor` | `&` `\|` `^` |
+| `Shl<A,B,R>` / `Shr<A,B,R>` | `shl`/`shr(a: A, n: B) -> R` | `Floor::ishl`; `>>` splits `Floor::sshr`/`ushr` | `<<` `>>` |
+| `Neg<T>` | `neg(a) -> T` | int → `Floor::ineg`, float → `Floor::fneg` | prefix `-`; **unary** |
+| `BitNot<T>` | `bnot(a) -> T` | int/`bit` → `Floor::bnot` | `~`; **unary** |
+| `Not<T>` | `not(a) -> T` | `Bool` → `Floor::ieq(a, false)` | `!`; **unary** logical NOT |
 | `Concat<A,B,R>` | `concat(a: A, b: B) -> R` | `String`, `List<E,N>` — one impl per family, generic over the size **parameter** with the result computed (`Concat<String<sa>, String<sb>, String<sa + sb>>`, `plan_parameters.md` §4–5, OQ#25) | `++`; **not** `Add` |
 | `Convert<T,U>` | `into(x) -> U` | none | unit/currency; explicit, never implicit (`plan_values_02` §4b) |
 | `Pow<A,B,R>` | `pow(a: A, b: B) -> R` | width scalars | `pow`; a "not-root operation" (`plan_values_02` §4b) |
-| `Show<T>` | `show(x) -> String` | `Int` → CkLang itoa over `Floor.sdiv`/`srem`; `f32`/`f64` → dtoa to a precision const; `Bool`/`Char`/`String` direct | value → text (§7); **absorbed from the retired `plan_show.md`**; not auto-derived; no compiler formatter |
+| `Show<T>` | `show(x) -> String` | `Int` → CkLang itoa over `Floor::sdiv`/`srem`; `f32`/`f64` → dtoa to a precision const; `Bool`/`Char`/`String` direct | value → text (§7); **absorbed from the retired `plan_show.md`**; not auto-derived; no compiler formatter |
 
 Two roster facts are load-bearing:
 
@@ -76,13 +76,26 @@ Two roster facts are load-bearing:
 Every **binary-op** trait takes **two operand types and a distinct result**:
 `Add<A, B, R>`, `Sub`, `Mul`, `Div`, `Rem`, `Pow`, `Concat`, and the bitwise/shift
 ops `BitAnd`/`BitOr`/`BitXor`/`Shl`/`Shr`. Every impl spells all three, **no `R = T`
-default** (manifest typing — nothing hidden): `impl Add<i8, i8, i8> = Floor.iadd`,
+default** (manifest typing — nothing hidden): `impl Add<i8, i8, i8> = Floor::iadd`,
 `impl Add<i8, f32, f32>` (the numeric tower — coerces explicitly and delegates),
 `impl Sub<Money<USD>, Money<USD>, Money<USD>>`, `impl Sub<Time, Time, TimeSpan>`,
 `impl Add<DateTime, TimeSpan, DateTime>`. The **relational** traits `Ord`/`Equals`
 stay `<T> -> Bool`, and the **unary** ops `Neg`/`BitNot`/`Not` stay `<T>`: you do not
 order or equate across types (the strict-in boundary), so relational operands are
 homogeneous and the result is always `Bool`.
+
+**The receiver-position rule does not apply to binary-op traits (owner, 2026-07-17).**
+The data-last method rule (E0730 — the parameter carrying the trait's subject type
+must be last, so `x.method(y)` can insert `x` into that final slot) exists for
+**method-call sugar**. It keeps guarding every trait reached by a dot call —
+`Ord`, `Equals`, `Show`, the unary ops (one primary-typed parameter, already last).
+A **multi-input operator trait** (`Add<A, B, R>` and the rest of the §1a family) is
+**exempt**: it is reached only through its operator, whose desugar is positional and
+left-to-right (`a + b` → `Add::add(a, b)`) — there is no receiver, so there is no
+last-slot requirement. `fn add(a: A, b: B) -> R` is the lawful spelling, exactly as
+authored. Mechanically: E0730 fires only for traits whose method has exactly one
+primary-typed parameter; a trait with two-plus key-input positions is operator
+territory and positional.
 
 **The coherence key generalizes with it.** Today one impl per `(Trait, TypeId)`,
 the `TypeId` being the single implementing type. A two-operand trait makes that
@@ -137,25 +150,32 @@ an ordinary `Ty::Nominal` subject and registers a row with no subject-key change
 §1a: the key carries the operand *pair* for binary-op traits. Neither is a per-type
 arm; both are generic. Do not read §2 as "nothing to build."
 
+**`= expr` method bodies are legal inside `impl` and `trait` (owner, 2026-07-17).**
+A method body is a fn body; the two spellings free fns already have —
+`fn f(…) -> T = expr` and `fn f(…) -> T { … }` — are both legal in impl/trait
+position, by **unifying fn-body parsing** (one production, not a special impl-side
+restriction). `= intrinsic.<op>` remains Floor.ck-only, unchanged. The impl bodies
+below are spelled exactly as they land.
+
 ```ck
 trait Add<A, B, R> {
    fn add(a: A, b: B) -> R
 }
 
 // pre-claimed, in the prelude — body is one floor intrinsic, no compiler arm:
-impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = Floor.iadd(a, b) }
-impl Add<f64, f64, f64> { fn add(a: f64, b: f64) -> f64 = Floor.fadd(a, b) }
+impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = Floor::iadd(a, b) }
+impl Add<f64, f64, f64> { fn add(a: f64, b: f64) -> f64 = Floor::fadd(a, b) }
 
 // user PODs — ordinary CkLang, same-type and cross-type, over the same trait:
-impl Add<Money<USD>, Money<USD>, Money<USD>> { fn add(a: Money<USD>, b: Money<USD>) -> Money<USD> = Money(Floor.iadd(a.value, b.value)) }
-impl Add<DateTime, TimeSpan, DateTime>       { fn add(a: DateTime, b: TimeSpan) -> DateTime = DateTime(Floor.iadd(a.value, b.value)) }
+impl Add<Money<USD>, Money<USD>, Money<USD>> { fn add(a: Money<USD>, b: Money<USD>) -> Money<USD> = Money(Floor::iadd(a.value, b.value)) }
+impl Add<DateTime, TimeSpan, DateTime>       { fn add(a: DateTime, b: TimeSpan) -> DateTime = DateTime(Floor::iadd(a.value, b.value)) }
 ```
 
 ## 3. `Concat` and `Equals` — the two that unwind compiler special-casing
 
 - **`Concat`** replaces `lower_string_concat`. `String ++ String` and
   `List ++ List` are `Concat::concat` impls in CkLang over `Alloc.read`/`write`
-  (i.e. `Floor.load`/`store`) — a copy into a freshly-bounded region, sized at compile time by the
+  (i.e. `Floor::load`/`store`) — a copy into a freshly-bounded region, sized at compile time by the
   `(position, length)` law of `plan_values_02` §4 (widths fold to `iconst`, not a
   `size_of` leaf). The compiler stops knowing
   that `+` on a String means concat, because `+` on a String is a **type error**
@@ -235,7 +255,7 @@ The impls, in landing order (each a Prelude/stdlib `impl`, none `= intrinsic`):
   runs end to end; `MetaEvent` value fields reuse the same trait, no parallel path.
 
 **Not a `Show` concern — the integer `/` and `%` it needs.** itoa needs `n / 10`
-and `n % 10`. Those are the `Div` operator (this roster) reaching `Floor.sdiv` /
-`Floor.srem`, with **divide/remainder-by-zero a real `Panic::raise` at the site**
+and `n % 10`. Those are the `Div` operator (this roster) reaching `Floor::sdiv` /
+`Floor::srem`, with **divide/remainder-by-zero a real `Panic::raise` at the site**
 (`trap`-not-catch), never UB. That lowering is owned by the operators / intrinsics
 slices, not by `Show`.

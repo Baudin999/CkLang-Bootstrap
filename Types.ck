@@ -67,7 +67,7 @@ type Size  = u16                    // the type-level bound on every collection
 
 // `Function<Ret>` — NOT declared: CkLang has no syntax yet for a compile-time-only type
 // with no runtime representation (a tick handler would be `Function<Unit>`). Pending that
-// declaration-form decision. Not faked; `Floor.tick`'s `handler` param is the one hole.
+// declaration-form decision. Not faked; `Floor::tick`'s `handler` param is the one hole.
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  The bound spine — every collection carries its maximum size at the type level
