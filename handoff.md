@@ -179,6 +179,12 @@ only). New:
     RMW `add mem` for store-law-style patterns that defeat P-core store
     forwarding. Moot for locals under the register law; remember it if a
     future slice puts a hot loop-carried value behind the STATE store law.
+43. **NEW — `load`/`store` width gap**: `Floor::load::<u32>` fails codegen
+    ("unsupported Floor IR form") — only the corpus-exercised widths (u8,
+    64-bit) lower today. Found by `primes_actor_garage_bitwise_v3`'s tail
+    read (worked around with four `load::<u8>`s, off the hot path). Close it
+    as ONE generic width law when a real consumer needs u16/u32, never a
+    per-width arm.
 All prior entries (1, 5–9, 12, 14–22, 24–30, 32–38) carry forward unchanged.
 
 ## Operating mandates (owner-set; unchanged, plus this session's additions)

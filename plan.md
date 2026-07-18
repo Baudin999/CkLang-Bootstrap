@@ -376,6 +376,34 @@ the build order, and it must not widen the surface or the floor.
   rax,rdx` / `add rdx,1` across a bare `jmp` back-edge, no per-iteration
   stack traffic).
 
+- **word-grain count walk — the grain payoff** (owner directive, 2026-07-18).
+  A pure-CkLang sibling of the register-law drag racer: zero compiler change,
+  no new surface, no new floor leaf. `corpus/primes_actor_garage_bitwise_v3`
+  is byte-for-byte `_v2` except the count walk's GRAIN — instead of 499,999
+  per-candidate byte-load/bit-test/branch iterations it reads the flag region
+  as 7,812 aligned `load::<u64>` words (+ a 4-byte tail as `u8` loads, once
+  per pass) and counts each word's set bits with a SWAR popcount written in
+  CkLang over leaves the floor already has (`band`/`ushr` + overflow-free
+  shift-adds; the `* 0x0101…` trick deliberately avoided so no wrap semantics
+  are leaned on). The count needs no walk bookkeeping: candidate 1's
+  never-struck bit and the unbitted prime 2 cancel, so
+  `count = 500,000 − set_bits`. The strike walk is untouched — striking IS
+  the `algorithm=base` contract, and its same-word RMW chains are the
+  measured P-core store-forward hazard, so the byte RMW stays. **Measured
+  (2026-07-18, same-core 5 s races, i9-14900KS, every pass 78,498-validated):
+  P-core 3,622 → 9,848/9,904 passes (×2.72); E-core 2,002 → 4,331 (×2.16).**
+  Disassembly attribution: the word loop is `load u64` → `call pop_bits` →
+  three adds → back-edge; `pop_bits` is the branchless 20-instruction SWAR
+  ladder, leaf for leaf — the compiler added nothing (it even makes a real
+  call per word), the entire win is the source's grain choice. The lesson,
+  doctrine-shaped: **the grain of a Region walk is a SOURCE decision** — the
+  performance the "temporal projection / register window" school buys with
+  alias analysis and deferred stores, CkLang buys by writing the word. Found
+  en route: `Floor::load::<u32>` is an unsupported Floor IR form in codegen
+  (only the corpus-exercised widths lower) — handoff debt #43. Gate:
+  `primes_actor_garage_bitwise_v3_run` (5 s race, 78,498-validated,
+  freestanding).
+
 Functional and superseded work, moved out of the active root but kept:
 
 - [docs/old/plan_lowering_supervisor.md](docs/old/plan_lowering_supervisor.md) —

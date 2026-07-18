@@ -530,6 +530,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // cursor lowering against `primes_actor_garage_bitwise`; same drag-race line;
     // exit 0 with a positive score and ≥ 5.0 s elapsed, freestanding.
     "primes_actor_garage_bitwise_v2",
+    // `primes_actor_garage_bitwise_v3_run::actor_races_five_seconds_on_word_grain_count_and_reports_a_wellformed_drag_race_line`
+    // — the WORD-GRAIN drag-race sibling (the grain payoff, pure CkLang, zero
+    // compiler change): the same verified 5 s bit-packed race with
+    // register-law cursors, but the count walk reads the flag region one u64
+    // WORD at a time and counts set bits with a source-level SWAR popcount
+    // over existing leaves (`band`/`ushr` + overflow-free shift-adds) — 7,813
+    // count iterations instead of 499,999 — so its pass count measures the
+    // walk GRAIN against `primes_actor_garage_bitwise_v2`; same drag-race
+    // line; exit 0 with a positive score and ≥ 5.0 s elapsed, freestanding.
+    "primes_actor_garage_bitwise_v3",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
