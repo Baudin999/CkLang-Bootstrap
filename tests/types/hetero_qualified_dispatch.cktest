@@ -1,0 +1,15 @@
+# page: /src/HeteroDispatch.ck
+
+mod HeteroDispatch
+
+trait Mix<A, B, R> {
+  fn mix(a: A, b: B) -> R
+}
+
+impl Mix<i8, i64, i64> { fn mix(a: i8, b: i64) -> i64 = b }
+
+fn use_it(x: i8, y: i64) -> i64 { Mix<i8, i64, i64>::mix(x, y) }
+
+# expected: diagnostics
+
+(none)

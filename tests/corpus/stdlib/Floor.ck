@@ -19,7 +19,7 @@
 //
 // The scalar leaves are bound to their concrete types with an ENUMERATED `where`
 // — no `Integer`/`Float` marker trait, nothing added to the prelude; the list of
-// legal types is spelled out. `Floor.iadd::<String>` is a compile error because
+// legal types is spelled out. `Floor.iadd::String` is a compile error because
 // String is not in the `where`. Verbose on purpose: every acceptable type is
 // visible, and the floor itself is type-safe, not just confined. The `where`
 // lists must cover every type Prelude.ck routes to a leaf (Char/Bool/bit reach

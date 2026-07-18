@@ -11,7 +11,7 @@
 // A `bit` value is reached through BOTH coercion surfaces (plan_values_02.md
 // §1a — the two places a target type is written), both proven here:
 //   - the `let` SLOT:            `let one: bit = 1` — the binding coerces.
-//   - the coercion turbofish:    `let one2 = 1::<bit>` — coerces inline.
+//   - the coercion turbofish:    `let one2 = 1::bit` — coerces inline.
 //
 // The proof chain (a full-width `==`/`!=` in a `match`, each check against an
 // independently-sourced value, so mutating one operand flips a DISTINCT non-42
@@ -23,8 +23,8 @@
 //   3. bit inequality      `one != zero`   — `1 != 0` is a `Bit`-tagged `icmp ne`.
 //   4. bit crosses a `fn`  `crossed == one` — `fn id(b: bit) -> bit { b }` passes
 //      a bit IN (param) and returns it OUT (return), byte-exact as one `I8` word.
-//   5. a `fn` RETURNS a bit `retHi == one`  — `fn hi() -> bit { 1::<bit> }`.
-//   6. a `fn` RETURNS a bit `retLo == zero` — `fn lo() -> bit { 0::<bit> }`.
+//   5. a `fn` RETURNS a bit `retHi == one`  — `fn hi() -> bit { 1::bit }`.
+//   6. a `fn` RETURNS a bit `retLo == zero` — `fn lo() -> bit { 0::bit }`.
 //
 // All six true -> exit 42; each failure a distinct code (1..6). Gated by
 // `ck_driver/tests/bit_scalar_run.rs` (asserts freestanding).
@@ -33,16 +33,16 @@ mod Main
 
 fn id(b: bit) -> bit { b }
 
-fn hi() -> bit { 1::<bit> }
+fn hi() -> bit { 1::bit }
 
-fn lo() -> bit { 0::<bit> }
+fn lo() -> bit { 0::bit }
 
 fn main() -> Int {
   let one: bit = 1;
-  let one2 = 1::<bit>;
+  let one2 = 1::bit;
   let zero: bit = 0;
-  let zero2 = 0::<bit>;
-  let crossed = id(1::<bit>);
+  let zero2 = 0::bit;
+  let crossed = id(1::bit);
   let retHi = hi();
   let retLo = lo();
   match one == one2 {

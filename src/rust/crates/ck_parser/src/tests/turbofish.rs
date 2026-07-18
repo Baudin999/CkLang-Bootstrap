@@ -295,6 +295,63 @@ fn turbofish_headed_cons_pattern_no_payload() {
     assert!(find_first(cons, SyntaxKind::Turbofish).is_some());
 }
 
+// -- Bare-angle qualified trait call (§1b, debt #33) -------------------
+
+#[test]
+fn bare_angle_qualified_trait_call_head_carries_direct_generic_args() {
+    // `Add<f32, f32, f32>::add(x, y)` — the §1b qualified trait-call surface: the
+    // HEAD segment carries a **direct** `GenericArgs` child (the two-surface
+    // discriminator; the `::<T>` specialization nests its `GenericArgs` inside a
+    // `Turbofish`), then the path continues `::add` and the call applies.
+    let out = parse_expr_str("Add<f32, f32, f32>::add(x, y)");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let call = first_expr_child(&out);
+    assert_eq!(call.kind, SyntaxKind::CallExpr);
+    let path = find_first(call, SyntaxKind::PathExpr).expect("PathExpr");
+    // A DIRECT `GenericArgs` child, and NO `Turbofish` — the discriminator.
+    let direct_generic_args = path
+        .children
+        .iter()
+        .any(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::GenericArgs));
+    assert!(
+        direct_generic_args,
+        "head carries a direct GenericArgs child"
+    );
+    assert_eq!(count_kind(path, SyntaxKind::Turbofish), 0, "no Turbofish");
+    // Two path-level Ident segments: the trait head `Add` and the method `add`.
+    let head_idents = path
+        .children
+        .iter()
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::Ident))
+        .count();
+    assert_eq!(head_idents, 2);
+    let args = find_first(path, SyntaxKind::GenericArgs).expect("GenericArgs");
+    assert_eq!(count_kind(args, SyntaxKind::TypeExpr), 3, "three type args");
+}
+
+#[test]
+fn comparison_is_never_read_as_a_bare_angle_generic_head() {
+    // Watch item (runbook "Blast radius"): with a path segment able to carry
+    // `<…>`, a comparison `x < y` — including `Mod::member < y` — must STILL parse
+    // as a comparison, never a bare-angle generic head. The speculative scan opens
+    // generics only when the matching `>` is immediately followed by `::`; a
+    // comparison has no such `>`+`::`, so no `GenericArgs` node is ever produced.
+    for src in ["x < y", "total < limit", "Meta::MAX < limit", "a < 10"] {
+        let out = parse_expr_str(src);
+        assert!(
+            out.diagnostics.is_empty(),
+            "src={src:?} diags={:?}",
+            out.diagnostics
+        );
+        let expr = first_expr_child(&out);
+        assert_eq!(
+            count_kind(expr, SyntaxKind::GenericArgs),
+            0,
+            "src={src:?} must not be read as a bare-angle generic head"
+        );
+    }
+}
+
 // -- Byte-completeness ------------------------------------------------
 
 #[test]
@@ -309,6 +366,8 @@ fn turbofish_tree_is_byte_complete() {
         "parse::<List<Int>>(s)",
         "List::<Int>::new().push(1)",
         "xs[parse::<Int>(s)]",
+        "Add<f32, f32, f32>::add(x, y)",
+        "Meta::MAX < limit",
     ] {
         let out = parse_expr_str(src);
         assert_eq!(

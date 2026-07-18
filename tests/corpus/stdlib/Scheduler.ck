@@ -46,8 +46,8 @@
 //
 // ctx — ONE os_acquire'd region packed by `run`, released by `finish`. Each
 // stored `Region` is a TWO-WORD value (`offset` then `size`) persisted through
-// two adjacent 1-word `store::<usize>` slots and reconstructed at load: a
-// 1-word `store::<Region>` would silently persist a frame pointer (`Alloc`'s
+// two adjacent 1-word `store::usize` slots and reconstructed at load: a
+// 1-word `store::Region` would silently persist a frame pointer (`Alloc`'s
 // `write<R>` is the eventual typed home — plan_handles.md):
 //   word 0 (offset  0): the actor's arena region base — Region.offset
 //   word 1 (offset  8): the actor's arena region size  — Region.size
@@ -73,7 +73,7 @@ fn cycle(ctx: Region) -> Unit = intrinsic
 
 // Persist a two-word `Region` value (`offset` then `size`) into two adjacent
 // 1-word slots of `r` at [at, at+8) — the lawful spelling for a multi-word
-// value through the 1-word `store` leaf (a bare `store::<Region>` would
+// value through the 1-word `store` leaf (a bare `store::Region` would
 // silently persist a frame pointer). `Alloc::write<R>` is the eventual typed
 // home (plan_handles.md).
 fn store_region(r: Region, at: usize, value: Region) -> Unit {
@@ -93,15 +93,15 @@ fn load_region(r: Region, at: usize) -> Region =
 // the spawn body returns; `router` is the compiler-built dispatch router's
 // address (an opaque Int handle, the Supervisor::run behavior precedent).
 fn run(region: Region, mb: Region, clock: Region, router: Int, watermark: Int) -> Unit {
-  let ctx = Alloc::os_acquire(72::<usize>);
-  store_region(ctx, 0::<usize>, region);
-  store_region(ctx, 16::<usize>, mb);
-  store_region(ctx, 32::<usize>, clock);
-  Floor::store::<Int>(Floor::handle_at(ctx, 48::<usize>), router);
-  Floor::store::<Int>(Floor::handle_at(ctx, 56::<usize>), watermark);
-  let entry_cursor = Floor::load::<Int>(Floor::handle_at(region, 0::<usize>));
-  Floor::store::<Int>(Floor::handle_at(ctx, 64::<usize>), entry_cursor);
-  Floor::store::<Int>(Floor::handle_at(region, 0::<usize>), watermark);
+  let ctx = Alloc::os_acquire(72::usize);
+  store_region(ctx, 0::usize, region);
+  store_region(ctx, 16::usize, mb);
+  store_region(ctx, 32::usize, clock);
+  Floor::store::<Int>(Floor::handle_at(ctx, 48::usize), router);
+  Floor::store::<Int>(Floor::handle_at(ctx, 56::usize), watermark);
+  let entry_cursor = Floor::load::<Int>(Floor::handle_at(region, 0::usize));
+  Floor::store::<Int>(Floor::handle_at(ctx, 64::usize), entry_cursor);
+  Floor::store::<Int>(Floor::handle_at(region, 0::usize), watermark);
   defer finish(region, ctx);
   cycle(ctx);
 }
@@ -112,9 +112,9 @@ fn run(region: Region, mb: Region, clock: Region, router: Int, watermark: Int) -
 // drain-exit. Returns 1 = go around, 0 = drain-exit.
 fn step(ctx: Region) -> Int {
   drain(ctx);
-  let clock = load_region(ctx, 32::<usize>);
+  let clock = load_region(ctx, 32::usize);
   Clock::check_due(clock, Time::now());
-  let mb = load_region(ctx, 16::<usize>);
+  let mb = load_region(ctx, 16::usize);
   let queued = Mailbox::len(mb);
   let live = Clock::active(clock);
   park_if_idle(clock, queued, live);
@@ -125,7 +125,7 @@ fn step(ctx: Region) -> Int {
 // the ring's capacity — the most one drain can find; new work arrives only
 // through the cycle (`check_due` runs between drains), never mid-loop.
 fn drain(ctx: Region) -> Int {
-  let mb = load_region(ctx, 16::<usize>);
+  let mb = load_region(ctx, 16::usize);
   while<8> Mailbox::len(mb) > 0 {
     dispatch_one(ctx);
   }
@@ -140,26 +140,26 @@ fn drain(ctx: Region) -> Int {
 // breaks out here BEFORE the fold + rewind (the reset never masks the cell);
 // the whole-arena reclaim then rides the actor teardown.
 fn dispatch_one(ctx: Region) -> Int {
-  let region = load_region(ctx, 0::<usize>);
-  let mb = load_region(ctx, 16::<usize>);
-  let wm = Floor::load::<Int>(Floor::handle_at(ctx, 56::<usize>));
+  let region = load_region(ctx, 0::usize);
+  let mb = load_region(ctx, 16::usize);
+  let wm = Floor::load::<Int>(Floor::handle_at(ctx, 56::usize));
   let tag = Mailbox::peek(mb, 0);
   let payload = Mailbox::peek(mb, 1);
   Mailbox::consume(mb);
-  Floor::store::<Int>(Floor::handle_at(region, wm::<usize>), tag);
-  Floor::store::<Int>(Floor::handle_at(region, wm + 8::<usize>), payload);
-  let router = Floor::load::<Int>(Floor::handle_at(ctx, 48::<usize>));
+  Floor::store::<Int>(Floor::handle_at(region, wm::usize), tag);
+  Floor::store::<Int>(Floor::handle_at(region, wm + 8::usize), payload);
+  let router = Floor::load::<Int>(Floor::handle_at(ctx, 48::usize));
   Supervisor::dispatch(router);
   note_peak(region, ctx);
-  Floor::store::<Int>(Floor::handle_at(region, 0::<usize>), wm);
+  Floor::store::<Int>(Floor::handle_at(region, 0::usize), wm);
   0
 }
 
 // Fold the current cursor into the lifetime peak (ctx word 40) — the
 // high-water truth the reset would otherwise erase.
 fn note_peak(region: Region, ctx: Region) -> Int {
-  let cur = Floor::load::<Int>(Floor::handle_at(region, 0::<usize>));
-  let peak = Floor::load::<Int>(Floor::handle_at(ctx, 64::<usize>));
+  let cur = Floor::load::<Int>(Floor::handle_at(region, 0::usize));
+  let peak = Floor::load::<Int>(Floor::handle_at(ctx, 64::usize));
   match cur > peak {
     true  -> record_peak(ctx, cur)
     false -> 0
@@ -169,7 +169,7 @@ fn note_peak(region: Region, ctx: Region) -> Int {
 // Write a new lifetime peak (split out so the store sits in an arm as an op,
 // never a may-raise call — the Clock.ck take_best shape).
 fn record_peak(ctx: Region, cur: Int) -> Int {
-  Floor::store::<Int>(Floor::handle_at(ctx, 64::<usize>), cur);
+  Floor::store::<Int>(Floor::handle_at(ctx, 64::usize), cur);
   0
 }
 
@@ -180,11 +180,11 @@ fn record_peak(ctx: Region, cur: Int) -> Int {
 // sub-second bootstrap domain: a longer wait sleeps ONE chunk and the cycle
 // re-checks the deadline — chunking rides the cycle itself, bounded here.
 fn park_if_idle(clock: Region, queued: Int, live: Int) -> Int {
-  let gate = Alloc::os_acquire(64::<usize>);
-  Floor::store::<Int>(Floor::handle_at(gate, 0::<usize>), should_park(queued, live));
-  while<1> Floor::load::<Int>(Floor::handle_at(gate, 0::<usize>)) == 1 {
+  let gate = Alloc::os_acquire(64::usize);
+  Floor::store::<Int>(Floor::handle_at(gate, 0::usize), should_park(queued, live));
+  while<1> Floor::load::<Int>(Floor::handle_at(gate, 0::usize)) == 1 {
     Time::sleep(chunk(Clock::next_due(clock, Time::now())));
-    Floor::store::<Int>(Floor::handle_at(gate, 0::<usize>), 0);
+    Floor::store::<Int>(Floor::handle_at(gate, 0::usize), 0);
   }
   Alloc::os_release(gate);
   0
@@ -231,9 +231,9 @@ fn chunk(ns: Int) -> Int {
 // `Supervisor.ck`'s teardown reads the high water off the cursor, and the
 // per-dispatch rewinds would otherwise under-report it — and release the ctx.
 fn finish(region: Region, ctx: Region) -> Int {
-  let cur = Floor::load::<Int>(Floor::handle_at(region, 0::<usize>));
-  let peak = Floor::load::<Int>(Floor::handle_at(ctx, 64::<usize>));
-  Floor::store::<Int>(Floor::handle_at(region, 0::<usize>), larger(cur, peak));
+  let cur = Floor::load::<Int>(Floor::handle_at(region, 0::usize));
+  let peak = Floor::load::<Int>(Floor::handle_at(ctx, 64::usize));
+  Floor::store::<Int>(Floor::handle_at(region, 0::usize), larger(cur, peak));
   Alloc::os_release(ctx);
   0
 }

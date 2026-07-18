@@ -2,8 +2,8 @@
 
 mod ListLiteralTurbofishPin
 
-fn f() -> Int {
-  [1, 2, 3]::<Int, 12>
+fn f() -> List<Int, 12> {
+  [1, 2, 3]::List<Int, 12>
 }
 
 # expected: diagnostics

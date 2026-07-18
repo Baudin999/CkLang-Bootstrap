@@ -1,0 +1,19 @@
+# page: /src/CoercionSpecLit.ck
+
+mod CoercionSpecLit
+
+fn bad_num() -> Int { 1::<u8> }
+
+# trap
+
+E0747: 3, 24
+
+# expected: diagnostics
+
+error[E0747]: specialization turbofish `::<…>` on a numeric literal, which has no open generic to fill — write the coercion `8::i32` (a letter-led `::T`) to convert the value into the target type
+ --> /src/CoercionSpecLit.ck:3:24
+  |
+1 | mod CoercionSpecLit
+2 |
+3 | fn bad_num() -> Int { 1::<u8> }
+  |                        ^^^^^^ E0747

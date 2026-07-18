@@ -30,9 +30,9 @@
 
 mod Main
 
-fn put(r: Region) -> Unit = Floor::store::<Int>(Floor::handle_at(r, 4096::<usize>), 42)
+fn put(r: Region) -> Unit = Floor::store::<Int>(Floor::handle_at(r, 4096::usize), 42)
 
-fn get(r: Region) -> Int  = Floor::load::<Int>(Floor::handle_at(r, 4096::<usize>))
+fn get(r: Region) -> Int  = Floor::load::<Int>(Floor::handle_at(r, 4096::usize))
 
 fn roundtrip(r: Region) -> Int {
   put(r);
@@ -40,6 +40,6 @@ fn roundtrip(r: Region) -> Int {
 }
 
 fn main() -> Int {
-  Alloc::os_release(Alloc::os_acquire(64::<usize>));
-  roundtrip(Alloc::os_acquire(65536::<usize>))
+  Alloc::os_release(Alloc::os_acquire(64::usize));
+  roundtrip(Alloc::os_acquire(65536::usize))
 }

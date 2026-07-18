@@ -6,11 +6,28 @@
 
 use ck_hir::{ExprId, Lit};
 use ck_span::Span;
+use ck_syntax::{SyntaxChild, SyntaxKind};
 
 use crate::check::Walker;
 use crate::{Ty, scalar};
 
 impl Walker<'_> {
+    /// The source text of a string literal's own `StringLit` token (`"…"`) —
+    /// located inside the `Literal` CST node at `lit_span`, so a trailing
+    /// coercion target (`"hi"::String<8>`) or leading trivia in the node span
+    /// never leaks into the byte measure. `None` when no body CST is threaded
+    /// (the fail-soft caller falls back to the trivia-trimmed whole span).
+    fn string_token_text(&self, lit_span: Span) -> Option<&str> {
+        let root = self.body_cst?;
+        let lit_node =
+            crate::value_turbofish::find_node_with_span(root, lit_span, SyntaxKind::Literal)?;
+        lit_node.children.iter().find_map(|c| match c {
+            SyntaxChild::Token(t) if t.kind == SyntaxKind::StringLit => {
+                Some(&self.src[t.span.start.to_usize()..t.span.end.to_usize()])
+            }
+            _ => None,
+        })
+    }
     /// Per-literal-kind synthesis. The `String` / `EmptyString` split reads
     /// the literal's source text (`""` is empty); everything else is uniform.
     /// For numeric literals (`Int` / `Float`) the CST is consulted for a
@@ -27,19 +44,17 @@ impl Walker<'_> {
             Lit::Bool => scalar::bool_ty(self.interner),
             Lit::Char => scalar::char_ty(self.interner),
             Lit::Str => {
-                // The `Literal` node span can carry leading/trailing whitespace
-                // trivia (e.g. the RHS of an infix `s != ""` spans ` ""`), so
-                // trim before the emptiness test. Whitespace outside the quote
-                // delimiters is never part of the literal's value, so trimming
-                // is exact, not heuristic: an empty literal is `""` once the
-                // surrounding trivia is gone (a quoted-whitespace value like
-                // `" "` keeps its inner space and stays `String`).
-                let text = self.src[span.start.to_usize()..span.end.to_usize()].trim();
+                // Measure the string from its own `StringLit` TOKEN, never the
+                // enclosing `Literal` node span. The node span can include a
+                // trailing coercion target (`"hi"::String<8>`, §1b) or leading
+                // trivia — both would corrupt the byte measure and the emptiness
+                // test. The token is exactly `"…"`, so its byte length minus the
+                // two quotes is the §2 measure, and `""` is empty by identity.
+                let text = self.string_token_text(span).unwrap_or_else(|| {
+                    // Fail-soft (no CST): the whole-span text, trivia-trimmed.
+                    self.src[span.start.to_usize()..span.end.to_usize()].trim()
+                });
                 let is_empty = text == "\"\"";
-                // The measure is the UTF-8 byte length of the content between the
-                // quotes (`plan_values_02.md` §2). A `::<String<N>>` turbofish, if
-                // present, coerces the literal to the bounded target (fit-gated);
-                // otherwise `""` → `EmptyString`, `"hello"` → `String<bucket>`.
                 let content_bytes = text.len().saturating_sub(2) as u64;
                 self.synth_string_literal(content_bytes, is_empty, span)
             }

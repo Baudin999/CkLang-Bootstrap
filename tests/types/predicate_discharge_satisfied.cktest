@@ -9,10 +9,10 @@ trait Show {
 record Cat { name: String }
 
 impl Show<Cat> {
-  fn show(c: Cat) -> String { "cat"::<String> }
+  fn show(c: Cat) -> String { "cat"::String }
 }
 
-fn inner<T>(x: T) -> String where T is Show { "ok"::<String> }
+fn inner<T>(x: T) -> String where T is Show { "ok"::String }
 
 fn outer<T>(x: T) -> String where T is Show { inner::<T>(x) }
 

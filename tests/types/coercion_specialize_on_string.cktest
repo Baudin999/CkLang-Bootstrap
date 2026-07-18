@@ -1,0 +1,19 @@
+# page: /src/CoercionSpecStr.ck
+
+mod CoercionSpecStr
+
+fn bad_str() -> Int { let s = ""::<String<8>>; 0 }
+
+# trap
+
+E0747: 3, 33
+
+# expected: diagnostics
+
+error[E0747]: specialization turbofish `::<…>` on a string literal, which has no open generic to fill — write the coercion `"hi"::String` (a letter-led `::T`) to convert the value into the target type
+ --> /src/CoercionSpecStr.ck:3:33
+  |
+1 | mod CoercionSpecStr
+2 |
+3 | fn bad_str() -> Int { let s = ""::<String<8>>; 0 }
+  |                                 ^^^^^^^^^^^^^ E0747

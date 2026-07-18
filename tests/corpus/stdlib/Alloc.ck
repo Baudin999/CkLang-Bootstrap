@@ -75,11 +75,11 @@ fn write<T>(r: Region, at: usize, value: T) -> Unit = Floor::store::<T>(Floor::h
 
 record Arena { region: Region, cursor: usize }
 
-fn arena_over(r: Region) -> Arena = Arena { region: r, cursor: 0::<usize> }
+fn arena_over(r: Region) -> Arena = Arena { region: r, cursor: 0::usize }
 
 fn alloc(a: Arena, bytes: usize) -> (| handle: Handle, arena: Arena |) =
    (| handle: Floor::handle_at(a.region, a.cursor),
       arena:  Arena { region: a.region, cursor: a.cursor + bytes } |)
 
 // End-of-dispatch reclamation — the "pop". O(1): one cursor reset, no per-value free.
-fn reset(a: Arena) -> Arena = Arena { region: a.region, cursor: 0::<usize> }
+fn reset(a: Arena) -> Arena = Arena { region: a.region, cursor: 0::usize }

@@ -31,7 +31,7 @@ actor Main {
   spawn() -> Unit {
     let s = "actor " + "ran\n";
     let out_len = Bytes::str_len(s);
-    Floor::write_bytes(1::<i64>, Bytes::of_str(s), out_len::<i64>);
+    Floor::write_bytes(1::i64, Bytes::of_str(s), out_len::i64);
   }
   test {}
 }

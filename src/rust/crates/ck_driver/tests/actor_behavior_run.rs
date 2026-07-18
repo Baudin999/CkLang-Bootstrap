@@ -34,13 +34,14 @@ use ck_driver::run::work_dir_for;
 
 /// An entry actor whose `spawn` body prints `text` through the **concrete**
 /// `StdoutLog` provider — a direct provider call (`Resolution::Item(Fn)`), no
-/// `Log`-interface dispatch. The `::<String>` coercion meets `info`'s
-/// `msg: String` (= `String<64>`) param at the strict `fn` boundary (values V4:
-/// a string literal buckets to a tight `String<N>`, and §1a coerces nothing
-/// implicitly — the direct fn call is strict-checked, the interface op is not).
+/// `Log`-interface dispatch. The `::String` coercion (letter-led, §1b) meets
+/// `info`'s `msg: String` (= `String<64>`) param at the strict `fn` boundary
+/// (values V4: a string literal buckets to a tight `String<N>`, and §1a coerces
+/// nothing implicitly — the direct fn call is strict-checked, the interface op
+/// is not). `String` is bare because the alias carries its bound.
 fn concrete_src(text: &str) -> String {
     format!(
-        "mod Main\n\nactor Main {{\n  spawn() -> Unit {{\n    StdoutLog::info(\"{text}\"::<String>)\n  }}\n  test {{}}\n}}\n"
+        "mod Main\n\nactor Main {{\n  spawn() -> Unit {{\n    StdoutLog::info(\"{text}\"::String)\n  }}\n  test {{}}\n}}\n"
     )
 }
 

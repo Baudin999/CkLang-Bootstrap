@@ -12,8 +12,8 @@ mod Main
 record Pair { first: usize, second: usize }
 
 fn main() -> Int {
-  let region = Alloc::os_acquire(16::<usize>);
-  let p = Pair { first: 1::<usize>, second: 2::<usize> };
-  Floor::store::<Pair>(Floor::handle_at(region, 0::<usize>), p);
+  let region = Alloc::os_acquire(16::usize);
+  let p = Pair { first: 1::usize, second: 2::usize };
+  Floor::store::<Pair>(Floor::handle_at(region, 0::usize), p);
   0
 }

@@ -58,7 +58,7 @@ test fn computes_a_known_value() {
 }
 
 // The two definitions must agree on every input. The list literal pins its
-// element type and size bound with the turbofish — `[…]::<u64, 6>` — because a
+// element type and size bound with the turbofish — `[…]::List<u64, 6>` — because a
 // literal produces its own complete type under synthesis-only inference, and the
 // bound is part of it (docs/syntax.md · "Collection literals"; [[project_bounded_
 // collections]]). Iterating it with `for-in` and asserting per element is the
@@ -66,7 +66,7 @@ test fn computes_a_known_value() {
 // primitive"); `Assert::equal` is the ambient assert effect, never spelled in the
 // row (docs/stdlib/effect_assert.md).
 test fn the_two_definitions_agree() {
-  for n in [0, 1, 2, 5, 10, 20]::<u64, 6> {
+  for n in [0, 1, 2, 5, 10, 20]::List<u64, 6> {
     Assert::equal(
       Fib::fib(n),
       Fib::fib_linear(n),

@@ -1,0 +1,19 @@
+# page: /src/CoercionListNoFit.ck
+
+mod CoercionListNoFit
+
+fn no_fit() -> List<Int, 3> { [1, 2, 3, 4]::List<Int, 3> }
+
+# trap
+
+E0715: 3, 45
+
+# expected: diagnostics
+
+error[E0715]: list literal has 4 elements but its declared size bound is 3
+ --> /src/CoercionListNoFit.ck:3:45
+  |
+1 | mod CoercionListNoFit
+2 |
+3 | fn no_fit() -> List<Int, 3> { [1, 2, 3, 4]::List<Int, 3> }
+  |                                             ^^^^^^^^^^^^ E0715

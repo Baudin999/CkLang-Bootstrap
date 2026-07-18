@@ -1,7 +1,7 @@
 // generic_thread — the SYMBOLIC generic-pin stone (F5b, root cause D).
 //
 // `generic_id` proves a template stamped at CONCRETE turbofish pins
-// (`pick::<Int>`, `pick::<Suit>`). It does NOT exercise a generic fn that
+// (`pick::Int`, `pick::Suit`). It does NOT exercise a generic fn that
 // threads ITS OWN type parameter into another generic call — the
 // `Alloc::read<T> = Floor::load::<T>(…)` shape, minus the memory. That is the
 // bug this stone locks: `wrap<T>` calls `identity::<T>(v)`, passing its own `T`

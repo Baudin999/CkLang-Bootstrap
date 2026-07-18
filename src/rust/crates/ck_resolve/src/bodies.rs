@@ -471,23 +471,33 @@ impl<'a> BodyResolver<'a> {
                     self.bind_pattern(pattern);
                 }
             }
-            Expr::Other(other) => {
-                if let Some(rec) = RecordExpr::from_node(other) {
-                    self.resolve_record(rec);
-                } else if let Some(spawn) = SpawnExpr::from_node(other) {
-                    // A spawn expression's target is an actor-TYPE path, not a
-                    // value — resolving it as a reference would misclassify the
-                    // actor name and cascade with the type stage's E0738. Only
-                    // the argument expressions are value-position; the target is
-                    // manifest-read by the type stage (lifted to `Actor<T>`).
-                    for arg in spawn.args() {
-                        self.resolve_expr(arg);
-                    }
-                } else {
-                    for child in child_nodes(other) {
-                        self.resolve_expr(child);
-                    }
+            Expr::Other(other) => self.resolve_other_expr(other),
+        }
+    }
+
+    /// Resolve an expression node not special-cased by [`Self::resolve_expr`]: a
+    /// record literal, a spawn, a bare-angle qualified trait call, or the generic
+    /// recurse-into-children default. Both the spawn and the trait call resolve
+    /// only their **argument** expressions — their callee/target is a *type* path,
+    /// not a value (resolving it as one would misclassify it, cascading E0738 /
+    /// E0301). The trait call lowers to a data-last `MethodCall` whose dispatch
+    /// the type stage settles (coherence, §1b / debt #33).
+    fn resolve_other_expr(&mut self, other: &SyntaxNode) {
+        if let Some(rec) = RecordExpr::from_node(other) {
+            self.resolve_record(rec);
+        } else if let Some(spawn) = SpawnExpr::from_node(other) {
+            for arg in spawn.args() {
+                self.resolve_expr(arg);
+            }
+        } else if crate::trait_call::qualified_trait_call_callee(other).is_some() {
+            if let Some(call) = ck_syntax::CallExpr::from_node(other) {
+                for arg in call.args() {
+                    self.resolve_expr(arg);
                 }
+            }
+        } else {
+            for child in child_nodes(other) {
+                self.resolve_expr(child);
             }
         }
     }
@@ -665,6 +675,21 @@ impl<'a> BodyResolver<'a> {
     /// (`Mod::item`, `Effect::op`) is handed to the N4 path resolver.
     fn resolve_ref(&mut self, path: PathExpr<'_>) {
         if path.is_qualified() {
+            // §1b two-surface disambiguation (owner ruled resolve-time): a
+            // qualified path whose HEAD names a local/param value is the
+            // coercion turbofish `x::T` (a value converted into the named
+            // target), NOT a module/type path access. Record the local at the
+            // head span — the type stage reads the coercion target off the
+            // trailing segment(s). A module/type head proceeds to path access
+            // unchanged. The parser stays uniform; the split is here, by what
+            // the head names.
+            if let Some(head) = path.head() {
+                let sym = self.interner.intern(head.text(self.src));
+                if let Some(local) = self.lookup_local(sym) {
+                    self.resolutions.insert(head.span, Resolution::Local(local));
+                    return;
+                }
+            }
             self.resolve_qualified_ref(path);
             return;
         }

@@ -357,13 +357,19 @@ fn receiver_subst(
         .iter()
         .enumerate()
         .map(|(i, &var)| {
-            // The primary parameter always binds to the *actual* receiver type
-            // — identical to the original single-var behavior, and it keeps the
-            // receiver-mismatch (E0702) check exact even when the impl head and
-            // the synthesized receiver differ in generic arguments. Non-primary
-            // parameters bind to the impl head's matching argument.
+            // The PRIMARY var binds to the operand filling its own parameter slot
+            // — the receiver for a data-last sugar call (`x.show()`, primary var on
+            // the last/receiver param), the first operand for an `Op<A, B, R>` call
+            // (`Add<i8, f32, f32>::add(a, b)`, primary var A on the first param); a
+            // symbolic (where-bound) receiver with no such operand falls back to
+            // `recv_ty`. Non-primary vars bind to the chosen impl's matching arg.
+            // Positional and shape-generic — never a trait name.
             let bind = if i == 0 {
-                recv_ty.clone()
+                sig.params
+                    .iter()
+                    .position(|p| matches!(p, Ty::Var(v) if *v == var))
+                    .and_then(|slot| operands.get(slot).cloned())
+                    .unwrap_or_else(|| recv_ty.clone())
             } else {
                 impl_args.get(i).cloned().unwrap_or(Ty::Unknown)
             };

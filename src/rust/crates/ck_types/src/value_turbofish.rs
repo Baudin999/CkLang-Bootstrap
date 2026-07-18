@@ -25,13 +25,14 @@
 use ck_diag::Diagnostic;
 use ck_hir::{Interner, ModuleScope, TypeId};
 use ck_span::Span;
-use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
+use ck_syntax::{NameToken, PathExpr, SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
 use crate::ConstValue;
-use crate::diag::{e0708, e0713, e0714, e0715, e0739};
+use crate::diag::{e0708, e0713, e0714, e0715, e0739, e0747};
 use crate::lift::{
     GenericParam, bucket, empty_string_nominal, expand_data_type, lift_required_type_ref,
-    list_literal_nominal, parse_int_literal, single_type_head_name, string_literal_nominal,
+    lift_type_name, list_literal_nominal, parse_int_literal, single_type_head_name,
+    string_literal_nominal,
 };
 use crate::turbofish::turbofish_type_refs;
 use crate::{Ty, scalar};
@@ -68,9 +69,28 @@ pub(crate) fn synth_list_literal(
     interner: &mut Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Ty {
-    let turbofish = body_cst
-        .and_then(|root| find_node_with_span(root, list_span, SyntaxKind::ListExpr))
-        .and_then(|list| last_child_node_of_kind(list, SyntaxKind::Turbofish));
+    let list_node =
+        body_cst.and_then(|root| find_node_with_span(root, list_span, SyntaxKind::ListExpr));
+
+    // Letter-led COERCION surface `[]::List<Int, N>` / `[1, 2, 3]::List<Int, N>`
+    // (§1b): the empty former coerces into a bound-`N` list, and a populated
+    // former re-bounds — reshaping the value, so it is spelled with the letter
+    // form and fit-gated one-way (a 3-list fits a 12-list; never the reverse).
+    // The `::<Elem, Bound>` SPECIALIZATION form below (`[]::<Int>`) is untouched.
+    if let Some(target_ref) = list_node.and_then(coercion_target_ref) {
+        return synth_list_coercion(
+            elem_tys,
+            elem_spans,
+            target_ref,
+            src,
+            scope,
+            caller_generics,
+            interner,
+            diagnostics,
+        );
+    }
+
+    let turbofish = list_node.and_then(|list| last_child_node_of_kind(list, SyntaxKind::Turbofish));
 
     // Element type: a pinned `::<Elem, …>` wins; else the first element's type.
     let pinned_elem = turbofish.and_then(|tf| {
@@ -110,6 +130,72 @@ pub(crate) fn synth_list_literal(
     };
 
     list_literal_nominal(elem_ty, bound, scope, interner)
+}
+
+/// Coerce a list literal into a written `List<Elem, N>` target — the letter-led
+/// coercion surface `[…]::List<Elem, N>` (§1b, one-way re-bound). Lifts the
+/// target, checks element homogeneity against `Elem` (E0714), and fit-gates the
+/// element count against `N` (E0715 over-capacity). A non-`List<Elem, N>` target
+/// is a stale / wrong-class coercion (E0739, `Unknown` absorbs the cascade).
+#[allow(clippy::too_many_arguments)]
+fn synth_list_coercion(
+    elem_tys: &[Ty],
+    elem_spans: &[Span],
+    target_ref: TypeRef<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    caller_generics: &[GenericParam],
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Ty {
+    let target = lift_required_type_ref(target_ref, src, scope, interner, caller_generics);
+    let Ty::Nominal { args, .. } = &target else {
+        let name = single_type_head_name(target_ref, src).unwrap_or("<type>");
+        diagnostics.push(e0739(name, target_ref.node().span));
+        return Ty::Unknown;
+    };
+    // Element type = the first non-value argument; bound = the value argument
+    // (`List<Elem, N>` carries `[Elem, Value(N)]`, per `list_literal_nominal`).
+    let elem_ty = args
+        .iter()
+        .find(|a| !matches!(a, Ty::Value { .. }))
+        .cloned();
+    let bound = args.iter().find_map(|a| match a {
+        Ty::Value {
+            value: ConstValue::Int(n),
+            ..
+        } => Some(*n),
+        _ => None,
+    });
+    let (Some(elem_ty), Some(bound)) = (elem_ty, bound) else {
+        // Not a bounded collection target — fail-soft to the lifted type.
+        return target;
+    };
+    // Homogeneity: every element must be assignable to the target element type.
+    for (ty, span) in elem_tys.iter().zip(elem_spans) {
+        if !crate::assignable(ty, &elem_ty) {
+            diagnostics.push(e0714(ty, &elem_ty, *span, interner));
+        }
+    }
+    // Fit gate: the element count must not exceed the declared bound (the §1.4
+    // exact-measure law — a 3-list fits a 12-list, a 4-list never a 3-list).
+    if elem_tys.len() as u64 > bound {
+        diagnostics.push(e0715(elem_tys.len(), bound, target_ref.node().span));
+        return Ty::Unknown;
+    }
+    target
+}
+
+/// The coercion target [`TypeRef`] inside a `CoercionTarget` child of `node` —
+/// the letter-led coercion surface `<value>::Type` (§1b) attached to a
+/// value-primary node (a `Literal` or `ListExpr`). `None` when the node carries
+/// no coercion target (a bare literal, or the specialization `::<…>` form).
+fn coercion_target_ref(node: &SyntaxNode) -> Option<TypeRef<'_>> {
+    let target = last_child_node_of_kind(node, SyntaxKind::CoercionTarget)?;
+    target.children.iter().find_map(|c| match c {
+        SyntaxChild::Node(n) => TypeRef::from_node(n.as_ref()),
+        SyntaxChild::Token(_) => None,
+    })
 }
 
 /// The size bound pinned by a list-literal turbofish's value argument — the
@@ -201,54 +287,80 @@ pub(crate) fn synth_local_ref(
     interner: &mut Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Ty {
-    let Some(turbofish) = find_variant_turbofish(body_cst, ref_span) else {
+    let Some(root) = body_cst else {
+        return local_ty;
+    };
+    let Some(path_node) = find_node_with_span(root, ref_span, SyntaxKind::PathExpr) else {
         return local_ty;
     };
     // Only a scalar (float, integer, or Char) value carries a width/repr
-    // conversion; any other local with a turbofish keeps its declared type.
+    // conversion; any other local keeps its declared type.
     let (from_float, from_intlike) = (
         scalar::is_float_scalar(&local_ty, interner),
         scalar::is_intlike(&local_ty, interner),
     );
-    if !from_float && !from_intlike {
-        return local_ty;
-    }
-    let arg_refs: Vec<TypeRef<'_>> = turbofish_type_refs(turbofish).collect();
-    if arg_refs.len() != 1 {
-        diagnostics.push(e0708(
-            "<value>",
-            1,
-            arg_refs.len(),
-            turbofish.span,
-            ref_span,
-        ));
-        return local_ty;
-    }
-    let pinned = lift_required_type_ref(arg_refs[0], src, scope, interner, caller_generics);
-    match &pinned {
-        // A4: float→float width conversion. B1: int→int width conversion. B3
-        // (§3c): the **integral** class — the integer widths AND `Char` —
-        // converts within itself (explicit `Char↔u32`/`Int`, a distinct-leaf
-        // repr change / identity). The reference types as the pinned target
-        // leaf (the converted value). Class membership is the pinned type's
-        // repr ([`crate::scalar`]), never a name.
-        p if from_float && scalar::is_float_scalar(p, interner) => pinned.clone(),
-        p if from_intlike && scalar::is_intlike(p, interner) => pinned.clone(),
-        // A4c defect #2: a pin that resolves to **no type** (`Ty::Unknown` — a
-        // stale uppercase `::<f32>`, a typo, an out-of-scope name) is an honest
-        // error, never a silent fall-back to the local's own width. A resolvable
-        // pin in the *other* class (a float pin on an integral local, or an
-        // integral pin on a float local — e.g. a `Char`/`u32`↔float pin, out of
-        // scope), a generic `::<T>` (`Ty::Var`), or a nominal `::<Region>`
-        // (`Ty::Nominal`) is outside a same-class conversion and keeps the
-        // local's declared type unchanged (the `_` arm below).
-        Ty::Unknown => {
-            let name = crate::lift::single_type_head_name(arg_refs[0], src).unwrap_or("<type>");
-            diagnostics.push(e0739(name, turbofish.span));
-            Ty::Unknown
+
+    // Letter-led COERCION `x::u8` (§1b): the target lives in a trailing path
+    // segment. The parser leaves `x::u8` a two-segment path (uniform with a
+    // `Mod::member` access); resolve recorded the local HEAD, disambiguating
+    // this as a coercion. A local coercion target is always a bare name — the
+    // parser cannot carry generic arguments on a path segment.
+    if let Some(target) = coercion_target_segment(path_node, src) {
+        if !from_float && !from_intlike {
+            // A non-scalar local carries no width conversion; keep its type.
+            return local_ty;
         }
-        _ => local_ty,
+        let (name, span) = target;
+        let pinned = lift_type_name(name, src, scope, interner, caller_generics);
+        // A4: float→float width conversion. B1/B3 (§3b/§3c): the integral class
+        // (integer widths AND `Char`) converts within itself. The reference
+        // types as the pinned target leaf (the converted value); membership
+        // lives on the leaf repr ([`crate::scalar`]), never a name.
+        return match &pinned {
+            p if from_float && scalar::is_float_scalar(p, interner) => pinned.clone(),
+            p if from_intlike && scalar::is_intlike(p, interner) => pinned.clone(),
+            // A pin that resolves to **no type** (a stale uppercase `::F32`, a
+            // typo) is an honest error (A4c), never a silent fall-back to the
+            // local's own width. A resolvable pin in the *other* class, a
+            // generic `::T` (`Ty::Var`), or a nominal `::Region` is outside a
+            // same-class conversion and keeps the local's declared type.
+            Ty::Unknown => {
+                diagnostics.push(e0739(name, span));
+                Ty::Unknown
+            }
+            _ => local_ty,
+        };
     }
+
+    // A `::<…>` SPECIALIZATION turbofish on a scalar local is ill-formed (§1b):
+    // a scalar has no open generic to fill — the letter coercion `x::u16` is
+    // meant. E0747. A non-scalar local keeps its declared type unchanged (a
+    // genuine open generic a later slice may specialize).
+    if (from_float || from_intlike)
+        && let Some(turbofish) = last_child_node_of_kind(path_node, SyntaxKind::Turbofish)
+    {
+        diagnostics.push(e0747("a scalar local", "n::u16", turbofish.span));
+    }
+    local_ty
+}
+
+/// The coercion target of a local reference's path — the trailing segment name
+/// and its span in `x::u8` (`plan_values_02.md` §1b). `None` for a bare local
+/// (`x`, a single segment) or the specialization form (`x::<T>`, whose type
+/// arguments are not `Ident` segment children). The target is the LAST segment:
+/// a local coercion target is a bare scalar / alias name, never a multi-segment
+/// path (the parser cannot carry generic arguments on a path segment).
+fn coercion_target_segment<'a>(path_node: &'a SyntaxNode, src: &'a str) -> Option<(&'a str, Span)> {
+    let path = PathExpr::from_node(path_node)?;
+    let segs: Vec<NameToken> = path.segments().collect();
+    if segs.len() < 2 {
+        return None;
+    }
+    let last = segs.last()?;
+    Some((
+        &src[last.span.start.to_usize()..last.span.end.to_usize()],
+        last.span,
+    ))
 }
 
 /// Synthesize a numeric literal honoring any turbofish.
@@ -281,26 +393,23 @@ pub(crate) fn synth_numeric_literal(
     let Some(lit_node) = find_node_with_span(body_cst, lit_span, SyntaxKind::Literal) else {
         return default;
     };
-    let Some(turbofish_cst) = last_child_node_of_kind(lit_node, SyntaxKind::Turbofish) else {
-        return default;
-    };
-    let arg_refs: Vec<TypeRef<'_>> = turbofish_type_refs(turbofish_cst).collect();
-    if arg_refs.len() != 1 {
-        diagnostics.push(e0708(
-            "<numeric literal>",
-            1,
-            arg_refs.len(),
-            turbofish_cst.span,
-            lit_span,
-        ));
-        return default;
+    // Letter-led COERCION surface `8::i32` (§1b): the target is a
+    // `CoercionTarget` child. Lift it and coerce when it is a same-class leaf.
+    if let Some(target_ref) = coercion_target_ref(lit_node) {
+        let pinned = lift_required_type_ref(target_ref, src, scope, interner, caller_generics);
+        return if numeric_pin_matches(lit, &pinned, interner) {
+            pinned
+        } else {
+            Ty::Unknown
+        };
     }
-    let pinned = lift_required_type_ref(arg_refs[0], src, scope, interner, caller_generics);
-    if numeric_pin_matches(lit, &pinned, interner) {
-        pinned
-    } else {
-        Ty::Unknown
+    // A `::<…>` SPECIALIZATION turbofish on a non-generic literal is ill-formed
+    // (§1b): a bare `8` has no open generic to fill — the letter coercion `8::T`
+    // is meant. E0747.
+    if let Some(turbofish_cst) = last_child_node_of_kind(lit_node, SyntaxKind::Turbofish) {
+        diagnostics.push(e0747("a numeric literal", "8::i32", turbofish_cst.span));
     }
+    default
 }
 
 /// Synthesize a string literal honoring any coercion turbofish (values V4).
@@ -333,24 +442,27 @@ pub(crate) fn synth_string_literal(
     interner: &mut Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Ty {
-    let turbofish = body_cst
-        .and_then(|b| find_node_with_span(b, lit_span, SyntaxKind::Literal))
-        .and_then(|lit| last_child_node_of_kind(lit, SyntaxKind::Turbofish));
-    let Some(turbofish_cst) = turbofish else {
+    let lit_node = body_cst.and_then(|b| find_node_with_span(b, lit_span, SyntaxKind::Literal));
+    let Some(lit_node) = lit_node else {
         return string_default(content_bytes, is_empty, scope, interner);
     };
-    let arg_refs: Vec<TypeRef<'_>> = turbofish_type_refs(turbofish_cst).collect();
-    if arg_refs.len() != 1 {
-        diagnostics.push(e0708(
-            "<string literal>",
-            1,
-            arg_refs.len(),
-            turbofish_cst.span,
-            lit_span,
-        ));
+    // Letter-led COERCION surface `"hi"::String` (§1b/§1.4): the target is a
+    // `CoercionTarget` child. A bare alias is legal because `String` IS
+    // `String<64>` (the alias carries its bound).
+    let Some(target_ref) = coercion_target_ref(lit_node) else {
+        // A `::<…>` SPECIALIZATION turbofish on a string literal is ill-formed
+        // (§1b): a `String` literal has no open generic to fill — the letter
+        // coercion `"hi"::String` is meant. E0747.
+        if let Some(turbofish_cst) = last_child_node_of_kind(lit_node, SyntaxKind::Turbofish) {
+            diagnostics.push(e0747(
+                "a string literal",
+                "\"hi\"::String",
+                turbofish_cst.span,
+            ));
+        }
         return string_default(content_bytes, is_empty, scope, interner);
-    }
-    let target = lift_required_type_ref(arg_refs[0], src, scope, interner, caller_generics);
+    };
+    let target = lift_required_type_ref(target_ref, src, scope, interner, caller_generics);
     // A `String<N>` target (by the well-known id): coerce when the measure fits.
     if let Ty::Nominal { id, args } = &target
         && interner.string_id() == Some(*id)
@@ -369,8 +481,8 @@ pub(crate) fn synth_string_literal(
     }
     // Not a `String<N>` target — a stale / wrong-class coercion (`Unknown`
     // absorbs the cascade, exactly as the numeric pin does).
-    let name = single_type_head_name(arg_refs[0], src).unwrap_or("<type>");
-    diagnostics.push(e0739(name, turbofish_cst.span));
+    let name = single_type_head_name(target_ref, src).unwrap_or("<type>");
+    diagnostics.push(e0739(name, target_ref.node().span));
     Ty::Unknown
 }
 

@@ -70,6 +70,28 @@ pub fn e0746(target: &str, primary: Span) -> Diagnostic {
     )
 }
 
+/// **E0747** — a **specialization turbofish** `::<…>` on a value that has no
+/// open generic to fill (`plan_values_02.md` §1b, turbofish slice). `::` after a
+/// value carries two operators told apart by the first character: `::<…>`
+/// **specializes** the value's own still-open generics, while `::T` **coerces**
+/// the value into the named target `T`. A numeric literal (`8`), a string
+/// literal (`"hi"`), or a scalar local (`n: u8`) has NO open generic, so the
+/// `<` form is ill-formed on it — the letter form is meant: `8::i32`,
+/// `"hi"::String`, `n::u16`. Single span on the offending turbofish; names the
+/// receiver-kind description and the intended coercion spelling.
+#[must_use]
+pub fn e0747(receiver_kind: &str, coercion_hint: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0747",
+        format!(
+            "specialization turbofish `::<…>` on {receiver_kind}, which has no \
+             open generic to fill — write the coercion `{coercion_hint}` (a \
+             letter-led `::T`) to convert the value into the target type"
+        ),
+        primary,
+    )
+}
+
 /// **E0742** — a non-literal argument in a **named lowercase value-parameter**
 /// slot (`plan_parameters.md` §4: the compiler accepts only literal parameter
 /// arguments today; const-parameterised arguments and parameter arithmetic are

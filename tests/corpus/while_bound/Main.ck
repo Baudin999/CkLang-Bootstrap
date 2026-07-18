@@ -18,10 +18,10 @@
 mod Main
 
 fn main() -> Int {
-  let cell = Alloc::os_acquire(64::<usize>);
-  while<8> Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>)) < 42 {
-    let v = Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>));
-    Floor::store::<Int>(Floor::handle_at(cell, 0::<u64>), v + 7);
+  let cell = Alloc::os_acquire(64::usize);
+  while<8> Floor::load::<Int>(Floor::handle_at(cell, 0::u64)) < 42 {
+    let v = Floor::load::<Int>(Floor::handle_at(cell, 0::u64));
+    Floor::store::<Int>(Floor::handle_at(cell, 0::u64), v + 7);
   }
-  Floor::load::<Int>(Floor::handle_at(cell, 0::<u64>))
+  Floor::load::<Int>(Floor::handle_at(cell, 0::u64))
 }

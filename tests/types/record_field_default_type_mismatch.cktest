@@ -5,7 +5,7 @@ mod RecordFieldDefaultMismatch
 record Q { id: Int, label: String = 0 }
 
 fn make() -> Q {
-  Q { id: 1, label: "x"::<String> }
+  Q { id: 1, label: "x"::String }
 }
 
 # trap

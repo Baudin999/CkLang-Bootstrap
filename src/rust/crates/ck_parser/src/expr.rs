@@ -232,26 +232,7 @@ impl Parser {
             | SyntaxKind::StringLit
             | SyntaxKind::CharLit
             | SyntaxKind::TrueKw
-            | SyntaxKind::FalseKw => {
-                let tok_kind = self.current();
-                self.builder.start_node(SyntaxKind::Literal);
-                self.bump();
-                // **Literal turbofish** (TY3) — the coercion surface `e::<T>`
-                // (universal explicit-pin, inference.md): a **numeric** literal
-                // (`8::<i32>`) coerces to a scalar target, and a **string**
-                // literal (`"hi"::<String<64>>` / `"hi"::<String>`) to a bounded
-                // `String<N>` (values V4 — the §1.4 fit-coercion crossing a
-                // strict `fn` boundary). `true::<…>` / `'c'::<…>` stay nonsense,
-                // rejected here; a stray `::<` falls through to postfix recovery.
-                if matches!(
-                    tok_kind,
-                    SyntaxKind::IntLit | SyntaxKind::FloatLit | SyntaxKind::StringLit
-                ) && self.at_turbofish_start()
-                {
-                    self.parse_turbofish();
-                }
-                self.builder.finish_node();
-            }
+            | SyntaxKind::FalseKw => self.parse_literal_primary(),
             SyntaxKind::Ident => self.parse_path_or_spawn(),
             SyntaxKind::LParen => {
                 // Disambiguate lambda (`( params? ) =>`) from a
@@ -304,114 +285,29 @@ impl Parser {
         }
     }
 
-    /// `Segment (:: Segment)*` in value position, where each segment is
-    /// `Ident Turbofish?` (the optional `Turbofish` carries the value-
-    /// position type-argument list — see `parse_turbofish` below).
-    /// Slice 24 added the turbofish branch: on `::<`, the production
-    /// wraps `:: <TypeExpr,*>` in a [`SyntaxKind::Turbofish`] node and
-    /// keeps going — `List::<String>::new` parses as one [`SyntaxKind::PathExpr`]
-    /// with an embedded `Turbofish` between the second and third
-    /// segments. Disambiguation is local: the parser only looks one
-    /// non-trivia token ahead of `::` to choose turbofish-vs-path-step,
-    /// matching the rule locked in
-    /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).
-    ///
-    /// `pub(super)` so the slice-13 pattern parser (`pattern.rs`) can
-    /// reuse it for [`SyntaxKind::ConsPattern`] heads: a constructor
-    /// pattern's path has the same shape as a value-position path
-    /// (turbofish included), and re-implementing the production would
-    /// split the grammatical contract across two files.
-    pub(super) fn parse_path_expr(&mut self) {
-        self.builder.start_node(SyntaxKind::PathExpr);
-        self.bump(); // leading Ident (validated by caller)
-        if self.at_turbofish_start() {
-            self.parse_turbofish();
-        }
-        loop {
-            if !self.at(SyntaxKind::Colon2) {
-                break;
-            }
-            // After consuming any turbofish on the previous segment, a
-            // `::<` here would be a second turbofish without an
-            // intervening ident — disallowed. Break and let outer
-            // recovery handle the stray `::<`.
-            if self.nth(1) == SyntaxKind::LAngle {
-                break;
-            }
-            // `:: spawn` is the actor spawn expression, not a path segment
-            // (`spawn` is a reserved keyword, never an `Ident`). Stop here and
-            // leave the `:: spawn` for `parse_spawn_tail` (dispatched by the
-            // `parse_primary` caller) to wrap the parsed target in a
-            // `SpawnExpr`.
-            if self.nth(1) == SyntaxKind::Spawn {
-                break;
-            }
-            self.bump(); // consume `::`
-            if !self.expect(SyntaxKind::Ident, "E0052", "expected identifier after `::`") {
-                break;
-            }
+    /// A scalar / boolean / char **literal** primary, wrapped in a
+    /// [`SyntaxKind::Literal`] node. On a **numeric** or **string** literal the
+    /// optional turbofish carries one of the two §1b surfaces, told apart by the
+    /// first character after `::`: a `<` opens the SPECIALIZATION turbofish
+    /// (`8::<i32>` — kept for the type stage to reject as ill-formed on a
+    /// non-generic literal, E0747), a letter opens the COERCION target (`8::i32`,
+    /// `"hi"::String` — the §1.4 fit-coercion crossing a strict `fn` boundary).
+    /// `true` / `'c'` carry no turbofish; a stray `::<` falls through to postfix
+    /// recovery.
+    fn parse_literal_primary(&mut self) {
+        let tok_kind = self.current();
+        self.builder.start_node(SyntaxKind::Literal);
+        self.bump();
+        if matches!(
+            tok_kind,
+            SyntaxKind::IntLit | SyntaxKind::FloatLit | SyntaxKind::StringLit
+        ) {
             if self.at_turbofish_start() {
                 self.parse_turbofish();
+            } else if self.at_coercion_target_start() {
+                self.parse_coercion_target();
             }
         }
-        self.builder.finish_node();
-    }
-
-    /// Parse an `Ident`-headed primary: a value-position path, or — when a
-    /// `:: spawn` follows the path — the actor spawn expression
-    /// `<TypePath>::spawn(args)`. The path parser stops before a `:: spawn` (it
-    /// cannot consume the reserved `spawn` keyword as a path segment); this
-    /// wrapper then folds the parsed target path + arg list into a `SpawnExpr`.
-    /// Any other path stays a bare `PathExpr`. `spawn` stays reserved: this is
-    /// the only value-position site it is legal (beside the actor `spawn` SLOT).
-    fn parse_path_or_spawn(&mut self) {
-        let cp = self.builder.checkpoint();
-        self.parse_path_expr();
-        if self.at(SyntaxKind::Colon2) && self.nth(1) == SyntaxKind::Spawn {
-            self.parse_spawn_tail(cp);
-        }
-    }
-
-    /// Wrap an already-parsed target path (at checkpoint `cp`) and the
-    /// trailing `:: spawn (args)` in a [`SyntaxKind::SpawnExpr`] — the actor
-    /// spawn expression `<TypePath>::spawn(args)`. The caller
-    /// ([`Self::parse_primary`]) has verified the cursor sits on `:: spawn`
-    /// after the target path. The `Spawn` token kind is the signal — `spawn`
-    /// stays a reserved keyword with no contextual re-interpretation. A
-    /// missing `(` after `spawn` is **E0126** (the arg list is mandatory: a
-    /// spawn is always a call).
-    fn parse_spawn_tail(&mut self, cp: Checkpoint) {
-        self.builder.start_node_at(cp, SyntaxKind::SpawnExpr);
-        self.bump(); // consume `::`
-        self.bump(); // consume the `spawn` keyword
-        if self.at(SyntaxKind::LParen) {
-            self.parse_arg_list();
-        } else {
-            self.emit_error_at_cursor("E0126", "expected `(` after `spawn`");
-        }
-        self.builder.finish_node();
-    }
-
-    /// True iff the cursor sits on the two-token turbofish opener
-    /// (`::` immediately followed by `<`, modulo trivia). Used by
-    /// [`Self::parse_path_expr`] and by the pattern parser to keep one
-    /// lookahead rule across value and pattern positions.
-    pub(super) fn at_turbofish_start(&self) -> bool {
-        self.at(SyntaxKind::Colon2) && self.nth(1) == SyntaxKind::LAngle
-    }
-
-    /// `:: < TypeExpr (, TypeExpr)* ,? >` — value-position type-argument
-    /// list. The leading `::` is consumed unconditionally (the caller
-    /// has verified it via [`Self::at_turbofish_start`]); the bracketed
-    /// payload is delegated to the existing [`Self::parse_generic_args`]
-    /// helper so the type-argument shape stays in one place. The wrapper
-    /// [`SyntaxKind::Turbofish`] gives the AST projection a single
-    /// accessor per segment without rediscriminating tokens at the
-    /// `PathExpr` level.
-    pub(super) fn parse_turbofish(&mut self) {
-        self.builder.start_node(SyntaxKind::Turbofish);
-        self.bump(); // consume `::`
-        self.parse_generic_args();
         self.builder.finish_node();
     }
 
@@ -663,6 +559,13 @@ impl Parser {
         }
         if self.at_turbofish_start() {
             self.parse_turbofish();
+        } else if self.at_coercion_target_start() {
+            // `[]::List<Int, 2>` / `[1, 2, 3]::List<Int, 12>` — the letter-led
+            // COERCION surface (§1b): the empty former coerces into a bound-`N`
+            // list, and a populated former re-bounds (fit-gated one-way). The
+            // `::<Elem, Bound>` SPECIALIZATION form above (`[]::<Int>`) is
+            // untouched.
+            self.parse_coercion_target();
         }
         self.builder.finish_node();
     }

@@ -16,6 +16,6 @@
 mod Main
 
 fn main() -> Unit {
-  let out_len = Bytes::str_len("ck writes\n"::<String>);
-  Floor::write_bytes(1::<i64>, Bytes::of_str("ck writes\n"::<String>), out_len::<i64>)
+  let out_len = Bytes::str_len("ck writes\n"::String);
+  Floor::write_bytes(1::i64, Bytes::of_str("ck writes\n"::String), out_len::i64)
 }

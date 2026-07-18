@@ -789,6 +789,7 @@ mod impl_decl;
 mod lambda;
 mod match_expr;
 mod name_slot;
+mod path;
 mod pattern;
 mod provides_clause;
 mod record_expr;

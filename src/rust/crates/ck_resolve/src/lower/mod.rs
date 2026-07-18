@@ -29,24 +29,19 @@ use ck_syntax::{
 
 use crate::bodies::ResolvedBody;
 
-/// `match` / pattern lowering — split out of this file so it stays under the R3
-/// per-file line cap, mirroring `ck_syntax`'s `patterns.rs` split from
-/// `bodies.rs`. The methods are `impl Lowering` blocks over the same struct.
-mod match_lower;
-
-/// Operator lowering (binary / unary / type test) — split out for the same R3
-/// reason; `impl Lowering` blocks over the same struct.
-mod operators;
-
-/// `trap` statement lowering (LC10) — split out for the same R3 reason.
-mod nonlocal;
-
-/// Loop lowering (MA1.1: `while<N>` / `for` / range) — split out for the same
-/// R3 reason; `impl Lowering` blocks over the same struct.
+/// Loop lowering (MA1.1: `while<N>` / `for` / range).
 mod loops_lower;
-
-/// `with` / `with mut` lowering (LC3 / MA3c-2a) — split out for the same R3
-/// reason; `impl Lowering` blocks over the same struct.
+/// `match` / pattern lowering — split for the R3 per-file cap; `impl Lowering`
+/// blocks over the same struct (mirroring `ck_syntax`'s `patterns.rs`). The same
+/// split reason applies to every sibling lowering module below.
+mod match_lower;
+/// `trap` statement lowering (LC10).
+mod nonlocal;
+/// Operator lowering (binary / unary / type test).
+mod operators;
+/// Bare-angle qualified trait-call lowering (`Trait<Args>::method`, §1b/debt #33).
+mod qualified_call;
+/// `with` / `with mut` lowering (LC3 / MA3c-2a).
 mod with_lower;
 
 /// Lower one resolved body's CST (`root` — a function body block or a `const`
@@ -126,19 +121,22 @@ impl Lowering<'_> {
 
     fn lower_call(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
         let call = CallExpr::from_node(node);
-        // A `MemberExpr` callee is the method-call form `r.f(...)`, *not* a
-        // field-access value used as a callee. It cannot lower to an ordinary
-        // `Call` because the resolver cannot pick the trait — that needs `r`'s
-        // type — so it lowers to a `MethodCall` the method-sugar slice (TY5)
-        // closes with the receiver's type in hand. Lowering the callee through
-        // `lower_expr` would synthesize a `FieldAccess` callee and conflate the
-        // two surfaces, so this branch is kept distinct from the value-callee one.
+        // A `MemberExpr` callee is the method-call form `r.f(...)` — it lowers to
+        // a `MethodCall` the method-sugar slice (TY5) closes with the receiver's
+        // type in hand, not an ordinary value-callee `Call` (`lower_expr` would
+        // synthesize a `FieldAccess` callee and conflate the two surfaces).
         if let Some(member) = call
             .and_then(|c| c.callee())
             .filter(|c| c.kind == SyntaxKind::MemberExpr)
             .and_then(MemberExpr::from_node)
         {
             return self.lower_method_call(member, call, span);
+        }
+        // The bare-angle qualified trait call `Trait<Args>::method(a, b)` (§1b,
+        // debt #33) also lowers to a data-last `MethodCall`, routed into the same
+        // TY5 → coherence dispatch (see `try_lower_qualified_trait_call`).
+        if let Some(method_call) = self.try_lower_qualified_trait_call(node, call, span) {
+            return method_call;
         }
         let callee = match call.and_then(|c| c.callee()) {
             Some(c) => self.lower_expr(c),

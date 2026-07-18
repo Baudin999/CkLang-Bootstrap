@@ -243,6 +243,18 @@ pub enum SyntaxKind {
     /// type references use the bare `< TypeExpr,* >` form already covered
     /// by [`GenericArgs`]. Slice 24.
     Turbofish,
+    /// The **coercion turbofish** target `::T` — the letter-led value
+    /// coercion surface `<value>::Type` (`plan_values_02.md` §1b, turbofish
+    /// slice). Distinct from [`Turbofish`] (`::<…>`, specialization): a
+    /// `CoercionTarget` wraps a `Colon2` token plus a single [`TypeExpr`]
+    /// naming the whole target type (`1::u8`, `"hi"::String`,
+    /// `[]::List<Int, 2>`). It attaches as a trailing child of a value-primary
+    /// node (a `Literal` or `ListExpr`) exactly where a `Turbofish` would; the
+    /// two-surface split is the FIRST character after `::` (a `<` opens a
+    /// `Turbofish`, a letter opens a `CoercionTarget`). Inside the target's
+    /// [`TypeExpr`] a `<` is an ordinary generic opener (type context), the
+    /// contained resolution of the angle-bracket ambiguity.
+    CoercionTarget,
     /// `composes Ident (, Ident)*` clause on a record *or* data
     /// declaration ([records.md#trait-participation](../../../../docs/records.md),
     /// [types.md](../../../../docs/types.md)). One production serves both:

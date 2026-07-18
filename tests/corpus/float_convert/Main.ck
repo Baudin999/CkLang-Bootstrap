@@ -1,6 +1,6 @@
 // float_convert — the A4/A4c float WIDTH-CONVERSION stone (plan_values.md
 // §3a/§10 Phase A, the `f*` family's Conversion rung): the value turbofish
-// `expr::<T>` — the universal pin applied to a value — converts a float value
+// `expr::T` — the universal pin applied to a value — converts a float value
 // from its source width to a different target width. A `f64 -> f32` narrows via
 // Cranelift's native `fdemote`, an `f32 -> f64` widens via `fpromote`, each a
 // single instruction at the PRIMITIVE-OP tier — NOT a floor leaf, so the ISA
@@ -18,12 +18,12 @@
 // The proof chain. `0.1` is NOT representable in f32 (its nearest f32 is
 // 0.100000001490…, a different real from the f64 0.1):
 //
-//   1. narrow-correctness  `n == 0.1::<f32>`  — `n = a::<f32>` (0.1 f64 -> f32)
-//      equals the pinned f32 literal `0.1::<f32>`. Both are the SAME f32
+//   1. narrow-correctness  `n == 0.1::f32`  — `n = a::f32` (0.1 f64 -> f32)
+//      equals the pinned f32 literal `0.1::f32`. Both are the SAME f32
 //      rounding of 0.1, so a real `fdemote` makes this TRUE — and an identity
 //      (non-converting) fold would ALSO make it true, so this alone is weak;
 //      it is the *positive* half that proves the narrow lands the right f32.
-//   2. round-trip LOSES precision  `b == 0.1`  — `b = n::<f64>` widens the f32
+//   2. round-trip LOSES precision  `b == 0.1`  — `b = n::f64` widens the f32
 //      back to f64. If the narrow REALLY happened, `b` is the widened
 //      0.100000001490… which is NOT the f64 `0.1`, so `b == 0.1` is **FALSE**.
 //      This is the load-bearing check: under the old identity-fold defect `b`
@@ -40,19 +40,19 @@
 // distinct non-42 code. Gated by `ck_driver/tests/float_convert_run.rs`.
 //
 // Widths are MANIFEST via the literal default + turbofish pin (`0.1` is f64,
-// `a::<f32>` is f32), so no `let` type annotation is needed — an annotated
+// `a::f32` is f32), so no `let` type annotation is needed — an annotated
 // run-path `let` is a separate pre-existing codegen gap, outside A4.
 
 mod Main
 
 fn main() -> Int {
   let a = 0.1;
-  let n = a::<f32>;
-  let b = n::<f64>;
+  let n = a::f32;
+  let b = n::f64;
   let e = 0.5;
-  let en = e::<f32>;
-  let eb = en::<f64>;
-  match n == 0.1::<f32> {
+  let en = e::f32;
+  let eb = en::f64;
+  match n == 0.1::f32 {
     true -> match b == 0.1 {
       false -> match eb == 0.5 {
         true -> 42

@@ -43,7 +43,7 @@ mod Assert
 // poison the running test + record the entry.
 fn soft_check(passed: Int, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Unit {
   let head = Test::head();
-  let actor_id = Floor::load::<Int>(Floor::handle_at(head, 4056::<usize>));
+  let actor_id = Floor::load::<Int>(Floor::handle_at(head, 4056::usize));
   Meta::assert_evaluated(actor_id, passed, text, hint, site_file, site_start, site_end);
   outcome(head, passed, text, hint, site_file, site_start, site_end);
 }
@@ -62,21 +62,21 @@ fn outcome(head: Region, passed: Int, text: String, hint: String, site_file: Int
 // `FailedAssert` entry at the entries cursor, and advance cursor + count.
 // Soft semantics — this RETURNS; the test body continues.
 fn note_failure(head: Region, text: String, hint: String, site_file: Int, site_start: Int, site_end: Int) -> Int {
-  Floor::store::<Int>(Floor::handle_at(head, 4064::<usize>), 1);
+  Floor::store::<Int>(Floor::handle_at(head, 4064::usize), 1);
   let entry_region = Test::entries();
-  let cursor = Floor::load::<Int>(Floor::handle_at(head, 4072::<usize>));
+  let cursor = Floor::load::<Int>(Floor::handle_at(head, 4072::usize));
   let p = Meta::str_len(text);
   let h = Meta::str_len(hint);
-  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 1::<usize>), p);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 1::usize), p);
   Meta::append_str(entry_region, cursor + 5, text);
-  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 5::<usize> + p), 1);
-  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 6::<usize> + p), h);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 5::usize + p), 1);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 6::usize + p), h);
   Meta::append_str(entry_region, cursor + 10 + p, hint);
-  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 10::<usize> + p + h), site_file);
-  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 14::<usize> + p + h), site_start);
-  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 18::<usize> + p + h), site_end);
-  Floor::store::<Int>(Floor::handle_at(head, 4072::<usize>), cursor + 22 + p + h);
-  let count = Floor::load::<Int>(Floor::handle_at(head, 4088::<usize>));
-  Floor::store::<Int>(Floor::handle_at(head, 4088::<usize>), count + 1);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 10::usize + p + h), site_file);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 14::usize + p + h), site_start);
+  Floor::store::<Int>(Floor::handle_at(entry_region, cursor + 18::usize + p + h), site_end);
+  Floor::store::<Int>(Floor::handle_at(head, 4072::usize), cursor + 22 + p + h);
+  let count = Floor::load::<Int>(Floor::handle_at(head, 4088::usize));
+  Floor::store::<Int>(Floor::handle_at(head, 4088::usize), count + 1);
   0
 }

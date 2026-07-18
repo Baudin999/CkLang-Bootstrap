@@ -125,15 +125,12 @@ impl<'a> crate::ast::FnDecl<'a> {
 
     /// The signature's *structural shape*: the significant-token text of every
     /// signature element — generics, parameter list, return type, effect clause
-    /// — with runs of trivia collapsed to one space and the body block omitted.
-    ///
-    /// Header/impl matching (slice N5) compares a header `fn`'s shape against
-    /// its impl counterpart's; an inequality is **E0403**
-    /// (`docs/impl/resolution/N5-header-impl-matching.md`). The comparison is
-    /// deliberately syntactic — it sees `Int` vs `Float`, not their resolved
-    /// types — so it stays a name-resolution check, not a type-stage one. The
-    /// `fn` keyword and the name are token children, not nodes, so excluding the
-    /// body is the only filter needed to reach exactly the signature.
+    /// — trivia collapsed to one space, the body block omitted. Header/impl
+    /// matching (slice N5) compares a header `fn`'s shape against its impl's; an
+    /// inequality is **E0403** (`docs/impl/resolution/N5-header-impl-matching.md`).
+    /// The comparison is deliberately syntactic (`Int` vs `Float`, not resolved
+    /// types), so it stays a name-resolution check; excluding the body is the
+    /// only filter needed, since the `fn` keyword and name are token children.
     #[must_use]
     pub fn signature_shape(&self, src: &str) -> String {
         let mut tokens: Vec<&str> = Vec::new();
@@ -469,11 +466,14 @@ impl<'a> ListExpr<'a> {
         (node.kind == SyntaxKind::ListExpr).then_some(Self(node))
     }
 
-    /// The element expressions, in order. The optional trailing `Turbofish`
-    /// child is *not* an element, so it is filtered out — element walkers see
-    /// only the bracketed expressions.
+    /// The element expressions, in order. Neither trailing pin child is an
+    /// element, so both are filtered (`plan_values_02.md` §1b): the `Turbofish`
+    /// specialization (`[1,2,3]::<Int,12>`) and the `CoercionTarget` letter
+    /// re-bound (`[1,2,3]::List<Int,12>`) — counting a coercion target as an
+    /// element would inflate the §1.4 measure by one and mis-gate the fit check.
     pub fn elements(&self) -> impl Iterator<Item = &'a SyntaxNode> {
-        child_nodes(self.0).filter(|n| n.kind != SyntaxKind::Turbofish)
+        child_nodes(self.0)
+            .filter(|n| !matches!(n.kind, SyntaxKind::Turbofish | SyntaxKind::CoercionTarget))
     }
 
     /// The optional `Turbofish` child (`::<Int, 12>`) — the universal-pin

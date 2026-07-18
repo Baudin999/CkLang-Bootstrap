@@ -19,5 +19,5 @@ mod Main
 fn main() -> Unit {
   let s = "Hi, " + "ck";
   let out_len = Bytes::str_len(s);
-  Floor::write_bytes(1::<i64>, Bytes::of_str(s), out_len::<i64>);
+  Floor::write_bytes(1::i64, Bytes::of_str(s), out_len::i64);
 }

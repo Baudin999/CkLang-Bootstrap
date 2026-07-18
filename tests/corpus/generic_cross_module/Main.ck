@@ -13,7 +13,7 @@
 // a stamp minted while lowering `fn main` is recognized when `Helper`'s module
 // lowers it, the template body is emitted under the minted id with its type
 // arguments substituted, and the body's OWN generic calls stamp through the
-// same registry (so `wrap`'s `identity::<T>` threads cross-module too).
+// same registry (so `wrap`'s `identity::T` threads cross-module too).
 //
 // Discriminating, freestanding, exiting **42**:
 //

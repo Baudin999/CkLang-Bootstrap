@@ -225,6 +225,38 @@ fn lift_type_expr(
     }
 }
 
+/// Lift a bare type **name** (no generic arguments) to a [`Ty`] — the coercion
+/// turbofish's local-scalar target read off a path segment (`x::u8`,
+/// `plan_values_02.md` §1b). The parser leaves `x::u8` a two-segment path
+/// (uniform with `Mod::member`, disambiguated at resolution by the head), so the
+/// coercion target lives in a segment token rather than a `TypeExpr` node; this
+/// runs the SAME head-resolution order [`lift_type_expr`] takes with
+/// `generic_args = None`, so `x::u8` and a `u8` annotation lift to the identical
+/// leaf. A name that resolves to nothing is [`Ty::Unknown`] (the caller reports
+/// the honest E0739, exactly as the `::<T>` form does).
+#[must_use]
+pub(crate) fn lift_type_name(
+    head: &str,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    generics: GenericParamMap<'_>,
+) -> Ty {
+    if let Some(var) = lookup_generic_param(head, interner, generics) {
+        return Ty::Var(var);
+    }
+    if let Some(ty) = well_known_scalar_ty(head, interner) {
+        return ty;
+    }
+    if let Some(ty) = lift_scope_head(head, None, src, scope, interner, generics) {
+        return ty;
+    }
+    if let Some(ty) = well_known_value_type(head, None, src, scope, interner, generics) {
+        return ty;
+    }
+    builtin_ty(head).unwrap_or(Ty::Unknown)
+}
+
 /// Resolve `String` / `EmptyString` against the interner's well-known
 /// value-type ids (the root-stdlib globals, `plan_values_02.md` §5). Bare
 /// `String` takes its registered arity default (`String<64>`); `String<N>`

@@ -31,25 +31,25 @@ mod Main
 // trip is honest — the store and load at each offset agree only if `handle_at`
 // reads `sub.offset`.
 fn roundtrip(sub: Region) -> Int {
-  Floor::store::<Int>(Alloc::handle(sub, 0::<usize>),  3);
-  Floor::store::<Int>(Alloc::handle(sub, 8::<usize>),  4);
-  Floor::store::<Int>(Alloc::handle(sub, 16::<usize>), 5);
-  Floor::store::<Int>(Alloc::handle(sub, 24::<usize>), 6);
-  Floor::store::<Int>(Alloc::handle(sub, 32::<usize>), 7);
-  Floor::store::<Int>(Alloc::handle(sub, 40::<usize>), 8);
-  Floor::store::<Int>(Alloc::handle(sub, 48::<usize>), 9);
-  Floor::load::<Int>(Alloc::handle(sub, 0::<usize>))
-    + Floor::load::<Int>(Alloc::handle(sub, 8::<usize>))
-    + Floor::load::<Int>(Alloc::handle(sub, 16::<usize>))
-    + Floor::load::<Int>(Alloc::handle(sub, 24::<usize>))
-    + Floor::load::<Int>(Alloc::handle(sub, 32::<usize>))
-    + Floor::load::<Int>(Alloc::handle(sub, 40::<usize>))
-    + Floor::load::<Int>(Alloc::handle(sub, 48::<usize>))
+  Floor::store::<Int>(Alloc::handle(sub, 0::usize),  3);
+  Floor::store::<Int>(Alloc::handle(sub, 8::usize),  4);
+  Floor::store::<Int>(Alloc::handle(sub, 16::usize), 5);
+  Floor::store::<Int>(Alloc::handle(sub, 24::usize), 6);
+  Floor::store::<Int>(Alloc::handle(sub, 32::usize), 7);
+  Floor::store::<Int>(Alloc::handle(sub, 40::usize), 8);
+  Floor::store::<Int>(Alloc::handle(sub, 48::usize), 9);
+  Floor::load::<Int>(Alloc::handle(sub, 0::usize))
+    + Floor::load::<Int>(Alloc::handle(sub, 8::usize))
+    + Floor::load::<Int>(Alloc::handle(sub, 16::usize))
+    + Floor::load::<Int>(Alloc::handle(sub, 24::usize))
+    + Floor::load::<Int>(Alloc::handle(sub, 32::usize))
+    + Floor::load::<Int>(Alloc::handle(sub, 40::usize))
+    + Floor::load::<Int>(Alloc::handle(sub, 48::usize))
 }
 
 fn main() -> Int {
-  let region = Alloc::os_acquire(65536::<usize>);
-  let sub = Alloc::slice(region, 4096::<usize>, 4096::<usize>);
+  let region = Alloc::os_acquire(65536::usize);
+  let sub = Alloc::slice(region, 4096::usize, 4096::usize);
   let result = roundtrip(sub);
   Alloc::os_release(region);
   result

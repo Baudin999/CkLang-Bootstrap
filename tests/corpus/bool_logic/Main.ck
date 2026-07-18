@@ -44,7 +44,7 @@ mod Main
 // and returns `true`. When a `&&`/`||` short-circuits past it, the store never
 // runs and `s[at]` stays the `os_acquire`-zeroed `0`.
 fn poke(s: Region, at: Int) -> Bool {
-  Floor::store::<u8>(Floor::handle_at(s, at::<u64>), 1::<u8>);
+  Floor::store::<u8>(Floor::handle_at(s, at::u64), 1::u8);
   true
 }
 
@@ -61,15 +61,15 @@ fn main() -> Int {
 
   // Short-circuit, observed through memory. `os_acquire` zero-fills, so every
   // witness byte starts at 0.
-  let s = Alloc::os_acquire(16::<usize>);
+  let s = Alloc::os_acquire(16::usize);
   let sc0 = false && poke(s, 0);   // RHS must be SKIPPED  -> s[0] stays 0
   let sc1 = true  && poke(s, 1);   // RHS must RUN         -> s[1] becomes 1
   let sc2 = true  || poke(s, 2);   // RHS must be SKIPPED  -> s[2] stays 0
   let sc3 = false || poke(s, 3);   // RHS must RUN         -> s[3] becomes 1
-  let w0 = Floor::load::<u8>(Floor::handle_at(s, 0::<u64>));
-  let w1 = Floor::load::<u8>(Floor::handle_at(s, 1::<u64>));
-  let w2 = Floor::load::<u8>(Floor::handle_at(s, 2::<u64>));
-  let w3 = Floor::load::<u8>(Floor::handle_at(s, 3::<u64>));
+  let w0 = Floor::load::<u8>(Floor::handle_at(s, 0::u64));
+  let w1 = Floor::load::<u8>(Floor::handle_at(s, 1::u64));
+  let w2 = Floor::load::<u8>(Floor::handle_at(s, 2::u64));
+  let w3 = Floor::load::<u8>(Floor::handle_at(s, 3::u64));
 
   match t_and == true {
     true -> match f_and1 == false {
@@ -79,10 +79,10 @@ fn main() -> Int {
             true -> match t_or2 == true {
               true -> match not_t == false {
                 true -> match not_f == true {
-                  true -> match w0 == 0::<u8> {
-                    true -> match w1 == 1::<u8> {
-                      true -> match w2 == 0::<u8> {
-                        true -> match w3 == 1::<u8> {
+                  true -> match w0 == 0::u8 {
+                    true -> match w1 == 1::u8 {
+                      true -> match w2 == 0::u8 {
+                        true -> match w3 == 1::u8 {
                           true -> 42
                           false -> 12
                         }

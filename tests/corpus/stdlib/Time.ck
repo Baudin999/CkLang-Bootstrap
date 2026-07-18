@@ -29,10 +29,10 @@ data SleepBound composes Error {
 // sec * 1e9 + nsec. The kernel result is discarded (CLOCK_REALTIME cannot
 // fail with a valid pointer — the FS2 result-discard precedent).
 fn now() -> Int {
-  let ts = Alloc::os_acquire(64::<usize>);
+  let ts = Alloc::os_acquire(64::usize);
   Floor::clock_gettime(0, ts);
-  let sec = Floor::load::<Int>(Floor::handle_at(ts, 0::<usize>));
-  let nsec = Floor::load::<Int>(Floor::handle_at(ts, 8::<usize>));
+  let sec = Floor::load::<Int>(Floor::handle_at(ts, 0::usize));
+  let nsec = Floor::load::<Int>(Floor::handle_at(ts, 8::usize));
   Alloc::os_release(ts);
   let scaled = sec * 1000000000;
   scaled + nsec
@@ -71,9 +71,9 @@ fn guard_domain(ns: Int) -> Int {
 // callers loop on their own deadline, so an early wake costs one extra pass,
 // never correctness.
 fn park(ns: Int) -> Int {
-  let req = Alloc::os_acquire(64::<usize>);
-  Floor::store::<Int>(Floor::handle_at(req, 0::<usize>), 0);
-  Floor::store::<Int>(Floor::handle_at(req, 8::<usize>), ns);
+  let req = Alloc::os_acquire(64::usize);
+  Floor::store::<Int>(Floor::handle_at(req, 0::usize), 0);
+  Floor::store::<Int>(Floor::handle_at(req, 8::usize), ns);
   Floor::nanosleep(req, 0);
   Alloc::os_release(req);
   0

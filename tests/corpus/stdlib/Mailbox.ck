@@ -58,11 +58,11 @@ data MailboxMisuse composes Error {
 fn install(capacity: Int, slot_width: Int) -> Region {
   let slots = capacity * slot_width;
   let mb = Alloc::os_acquire(40 + slots);
-  Floor::store::<Int>(Floor::handle_at(mb, 0::<usize>), capacity);
-  Floor::store::<Int>(Floor::handle_at(mb, 8::<usize>), slot_width);
-  Floor::store::<Int>(Floor::handle_at(mb, 16::<usize>), 0);
-  Floor::store::<Int>(Floor::handle_at(mb, 24::<usize>), 0);
-  Floor::store::<Int>(Floor::handle_at(mb, 32::<usize>), 0);
+  Floor::store::<Int>(Floor::handle_at(mb, 0::usize), capacity);
+  Floor::store::<Int>(Floor::handle_at(mb, 8::usize), slot_width);
+  Floor::store::<Int>(Floor::handle_at(mb, 16::usize), 0);
+  Floor::store::<Int>(Floor::handle_at(mb, 24::usize), 0);
+  Floor::store::<Int>(Floor::handle_at(mb, 32::usize), 0);
   mb
 }
 
@@ -72,8 +72,8 @@ fn install(capacity: Int, slot_width: Int) -> Region {
 // `0` (the bootstrap's value-position `match` shape — every arm yields one
 // word, the Arena::alloc precedent; the caller discards it).
 fn enqueue(mb: Region, value: Int) -> Int {
-  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::<usize>));
-  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::<usize>));
+  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::usize));
+  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   match count == capacity {
     true  -> Panic::raise(MailboxFull::NoFreeSlot, "the mailbox's pre-allocated ring is full; a send never parks (no backpressure) — trap MailboxFull at the send site, or size the mailbox's capacity for the sender's burst")
     false -> put(mb, value)
@@ -84,7 +84,7 @@ fn enqueue(mb: Region, value: Int) -> Int {
 // MISUSE, not a wait — the drain loop probes `len` first; an actor with
 // nothing to read is parked by the scheduler, never spun here.
 fn dequeue(mb: Region) -> Int {
-  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::<usize>));
+  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   match count == 0 {
     true  -> Panic::raise(MailboxEmpty::NothingQueued, "dequeue on an empty mailbox; the drain loop must probe `Mailbox::len` before it takes — an empty mailbox parks the actor, it is never polled by dequeue")
     false -> take(mb)
@@ -94,37 +94,37 @@ fn dequeue(mb: Region) -> Int {
 // Live message count — the drain loop's probe (`len(mb) > 0` gates every
 // dequeue) and the emptiness test in one word.
 fn len(mb: Region) -> Int {
-  Floor::load::<Int>(Floor::handle_at(mb, 32::<usize>))
+  Floor::load::<Int>(Floor::handle_at(mb, 32::usize))
 }
 
 // The enqueue happy path: write the value into the tail slot, advance the
 // tail with wraparound, grow the count. The slot is RECYCLED storage inside
 // the installed region — no allocation happens here, ever.
 fn put(mb: Region, value: Int) -> Int {
-  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::<usize>));
-  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::<usize>));
-  let tail = Floor::load::<Int>(Floor::handle_at(mb, 24::<usize>));
-  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::<usize>));
+  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::usize));
+  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::usize));
+  let tail = Floor::load::<Int>(Floor::handle_at(mb, 24::usize));
+  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   let at = tail * width;
   Floor::store::<Int>(Floor::handle_at(mb, 40 + at), value);
   let next = advance(tail, capacity);
-  Floor::store::<Int>(Floor::handle_at(mb, 24::<usize>), next);
-  Floor::store::<Int>(Floor::handle_at(mb, 32::<usize>), count + 1);
+  Floor::store::<Int>(Floor::handle_at(mb, 24::usize), next);
+  Floor::store::<Int>(Floor::handle_at(mb, 32::usize), count + 1);
   0
 }
 
 // The dequeue happy path: read the head slot, advance the head with
 // wraparound, shrink the count, hand the value back.
 fn take(mb: Region) -> Int {
-  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::<usize>));
-  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::<usize>));
-  let head = Floor::load::<Int>(Floor::handle_at(mb, 16::<usize>));
-  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::<usize>));
+  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::usize));
+  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::usize));
+  let head = Floor::load::<Int>(Floor::handle_at(mb, 16::usize));
+  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   let at = head * width;
   let value = Floor::load::<Int>(Floor::handle_at(mb, 40 + at));
   let next = advance(head, capacity);
-  Floor::store::<Int>(Floor::handle_at(mb, 16::<usize>), next);
-  Floor::store::<Int>(Floor::handle_at(mb, 32::<usize>), count - 1);
+  Floor::store::<Int>(Floor::handle_at(mb, 16::usize), next);
+  Floor::store::<Int>(Floor::handle_at(mb, 32::usize), count - 1);
   value
 }
 
@@ -147,8 +147,8 @@ fn advance(index: Int, capacity: Int) -> Int {
 // guard_known precedent).
 fn enqueue2(mb: Region, w0: Int, w1: Int) -> Int {
   guard_wide(mb);
-  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::<usize>));
-  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::<usize>));
+  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::usize));
+  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   match count == capacity {
     true  -> Panic::raise(MailboxFull::NoFreeSlot, "the mailbox's pre-allocated ring is full; a send never parks (no backpressure) — trap MailboxFull at the send site, or size the mailbox's capacity for the sender's burst")
     false -> put2(mb, w0, w1)
@@ -163,8 +163,8 @@ fn enqueue2(mb: Region, w0: Int, w1: Int) -> Int {
 fn peek(mb: Region, word: Int) -> Int {
   guard_nonempty(mb);
   guard_word(mb, word);
-  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::<usize>));
-  let head = Floor::load::<Int>(Floor::handle_at(mb, 16::<usize>));
+  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::usize));
+  let head = Floor::load::<Int>(Floor::handle_at(mb, 16::usize));
   let at = head * width;
   Floor::load::<Int>(Floor::handle_at(mb, 40 + at + word * 8))
 }
@@ -174,35 +174,35 @@ fn peek(mb: Region, word: Int) -> Int {
 // dequeue. Empty = the same misuse raise `dequeue` gives.
 fn consume(mb: Region) -> Int {
   guard_nonempty(mb);
-  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::<usize>));
-  let head = Floor::load::<Int>(Floor::handle_at(mb, 16::<usize>));
-  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::<usize>));
+  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::usize));
+  let head = Floor::load::<Int>(Floor::handle_at(mb, 16::usize));
+  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   let next = advance(head, capacity);
-  Floor::store::<Int>(Floor::handle_at(mb, 16::<usize>), next);
-  Floor::store::<Int>(Floor::handle_at(mb, 32::<usize>), count - 1);
+  Floor::store::<Int>(Floor::handle_at(mb, 16::usize), next);
+  Floor::store::<Int>(Floor::handle_at(mb, 32::usize), count - 1);
   0
 }
 
 // The two-word enqueue happy path: both words into the tail slot, one tail
 // advance, one count grow — the `put` shape widened.
 fn put2(mb: Region, w0: Int, w1: Int) -> Int {
-  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::<usize>));
-  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::<usize>));
-  let tail = Floor::load::<Int>(Floor::handle_at(mb, 24::<usize>));
-  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::<usize>));
+  let capacity = Floor::load::<Int>(Floor::handle_at(mb, 0::usize));
+  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::usize));
+  let tail = Floor::load::<Int>(Floor::handle_at(mb, 24::usize));
+  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   let at = tail * width;
   Floor::store::<Int>(Floor::handle_at(mb, 40 + at), w0);
   Floor::store::<Int>(Floor::handle_at(mb, 40 + at + 8), w1);
   let next = advance(tail, capacity);
-  Floor::store::<Int>(Floor::handle_at(mb, 24::<usize>), next);
-  Floor::store::<Int>(Floor::handle_at(mb, 32::<usize>), count + 1);
+  Floor::store::<Int>(Floor::handle_at(mb, 24::usize), next);
+  Floor::store::<Int>(Floor::handle_at(mb, 32::usize), count + 1);
   0
 }
 
 // The emptiness guard, in statement position (LC10's sanctioned may-raise
 // slots) — peek/consume share dequeue's misuse law through one fn.
 fn guard_nonempty(mb: Region) -> Int {
-  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::<usize>));
+  let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   match count == 0 {
     true  -> Panic::raise(MailboxEmpty::NothingQueued, "dequeue on an empty mailbox; the drain loop must probe `Mailbox::len` before it takes — an empty mailbox parks the actor, it is never polled by dequeue")
     false -> 0
@@ -211,7 +211,7 @@ fn guard_nonempty(mb: Region) -> Int {
 
 // The two-word width guard: an envelope needs a slot of at least 16 bytes.
 fn guard_wide(mb: Region) -> Int {
-  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::<usize>));
+  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::usize));
   match width < 16 {
     true  -> Panic::raise(MailboxMisuse::SlotTooNarrow, "enqueue2 writes a two-word envelope into ONE slot; install the ring with slot_width 16 (or wider) — a narrower slot would take a wild write")
     false -> 0
@@ -220,7 +220,7 @@ fn guard_wide(mb: Region) -> Int {
 
 // The peek-index guard: the word must lie inside the declared slot width.
 fn guard_word(mb: Region, word: Int) -> Int {
-  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::<usize>));
+  let width = Floor::load::<Int>(Floor::handle_at(mb, 8::usize));
   match word < 0 {
     true  -> Panic::raise(MailboxMisuse::SlotOverrun, "peek's word index is slot-local and 0-based; an index outside the declared slot width would be a wild read")
     false -> match word * 8 < width {

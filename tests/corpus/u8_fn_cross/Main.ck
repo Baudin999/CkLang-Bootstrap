@@ -10,8 +10,8 @@
 // int AND float alike) — no floor leaf, no `match type_name`.
 //
 // How a narrow VALUE is sourced (§1b — the coercion turbofish, either operand):
-// a `u16` from a LITERAL (`100::<u16>` — the node types `u16`, the const folds
-// to a genuine `I16`), and a byte from an integer LOCAL (`a::<u8>` — a genuine
+// a `u16` from a LITERAL (`100::u16` — the node types `u16`, the const folds
+// to a genuine `I16`), and a byte from an integer LOCAL (`a::u8` — a genuine
 // `ireduce` to `I8`). Both then cross the boundary as their real width via the
 // one generic scalar ABI.
 //
@@ -26,7 +26,7 @@
 //   2. u8 arithmetic  `dbl(bu) == du`  — `fn dbl(x: u8) -> u8 { x + x }` runs a
 //      native `I8 iadd` on the param (21 + 21 = 42, fits a byte) and the `I8`
 //      result crosses back (mutate `de` -> exit 2).
-//   3. u16 literal-pin crossing  `id16(100::<u16>) == 100::<u16>` — a `u16` literal
+//   3. u16 literal-pin crossing  `id16(100::u16) == 100::u16` — a `u16` literal
 //      const (`I16`) crosses in and back, proving the width-carrying const beyond
 //      the byte (mutate the argument -> exit 3).
 //   4. i8 (signed) crossing  `id8s(nu) == nue` — `fn id8s(x: i8) -> i8 { x }`
@@ -48,22 +48,22 @@ fn id8s(x: i8) -> i8 { x }
 
 fn main() -> Int {
   let a = 21;
-  let bu = a::<u8>;
+  let bu = a::u8;
   let re = 21;
-  let ru = re::<u8>;
+  let ru = re::u8;
   let de = 42;
-  let du = de::<u8>;
+  let du = de::u8;
   let n = 20;
-  let nu = n::<i8>;
+  let nu = n::i8;
   let ne = 20;
-  let nue = ne::<i8>;
+  let nue = ne::i8;
   let r = id(bu);
   let d = dbl(bu);
-  let w = id16(100::<u16>);
+  let w = id16(100::u16);
   let s = id8s(nu);
   match r == ru {
     true -> match d == du {
-      true -> match w == 100::<u16> {
+      true -> match w == 100::u16 {
         true -> match s == nue {
           true -> 42
           false -> 4

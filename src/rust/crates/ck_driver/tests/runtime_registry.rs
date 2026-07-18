@@ -341,6 +341,19 @@ const RUNTIME_TESTED: &[&str] = &[
     // truncates to 255, the same `0xFF` byte widens distinctly as `u8` (255) and
     // `i8` (-1), a same-width `::<Int>` folds to identity; exit 42, freestanding.
     "int_convert",
+    // `turbofish_two_surface_run::fn_main_runs_both_turbofish_surfaces_and_the_usize_roundtrip`
+    // — the §1b two-surface gate (turbofish slice): one freestanding program
+    // exercises BOTH the letter-led coercion `<value>::Type` (`n::usize`,
+    // `byte::Int`) and the angle specialization `x::<T>` (`id::<Int>(…)`), and
+    // pins debt #25 (SOUNDNESS) — the `i64 -> usize -> i64` roundtrip is a
+    // same-width identity, so `back == 511` holds; exit 42, freestanding.
+    "turbofish_two_surface",
+    // `qualified_trait_call_run::fn_main_dispatches_qualified_trait_calls` — the
+    // §1b bare-angle qualified trait-call surface (debt #33): two DIFFERENT
+    // concrete impls (`Add<i64,i64,i64>::add`, `Sub<i64,i64,i64>::sub`) called by
+    // their qualified names dispatch through the ONE coherence machinery to their
+    // own Floor leaves; `add(40,10)` then `sub(50,8)` is 42, freestanding.
+    "qualified_trait_call",
     // `floor_arith_run::fn_main_calls_floor_scalar_leaves_freestanding` — the
     // Stage A floor-emitter gate: a `-> Int` main CALLS the live `Floor.*`
     // scalar leaves directly (`Floor::iadd`/`imul`/`isub`/`ineg` on `i64`

@@ -68,6 +68,7 @@ mod same_name_alias;
 use same_name_alias::{SelfAliasCandidate, reconcile_self_aliases};
 
 mod test_blocks;
+mod trait_call;
 pub use test_blocks::{
     resolve_effect_mock_op_bodies, resolve_effect_mock_seed_bodies, resolve_effect_mock_state,
 };

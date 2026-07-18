@@ -39,54 +39,54 @@ mod Main
 // caller's scratch word at offset 8 (no acquisition here — this fn runs
 // inside the factor walk).
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
-  let marked = Floor::load::<u8>(Floor::handle_at(flags, f::<u64>));
-  let start = match marked == 0::<u8> {
+  let marked = Floor::load::<u8>(Floor::handle_at(flags, f::u64));
+  let start = match marked == 0::u8 {
     true  -> f * f
     false -> 1000001
   };
-  Floor::store::<Int>(Floor::handle_at(scratch, 8::<u64>), start);
-  while<499999> Floor::load::<Int>(Floor::handle_at(scratch, 8::<u64>)) < 1000001 {
-    let j = Floor::load::<Int>(Floor::handle_at(scratch, 8::<u64>));
-    Floor::store::<u8>(Floor::handle_at(flags, j::<u64>), 1::<u8>);
-    Floor::store::<Int>(Floor::handle_at(scratch, 8::<u64>), j + f);
+  Floor::store::<Int>(Floor::handle_at(scratch, 8::u64), start);
+  while<499999> Floor::load::<Int>(Floor::handle_at(scratch, 8::u64)) < 1000001 {
+    let j = Floor::load::<Int>(Floor::handle_at(scratch, 8::u64));
+    Floor::store::<u8>(Floor::handle_at(flags, j::u64), 1::u8);
+    Floor::store::<Int>(Floor::handle_at(scratch, 8::u64), j + f);
   }
 }
 
 fn main() -> Int {
-  let flags = Alloc::os_acquire(1000001::<usize>);
-  let scratch = Alloc::os_acquire(64::<usize>);
+  let flags = Alloc::os_acquire(1000001::usize);
+  let scratch = Alloc::os_acquire(64::usize);
   // Scratch words: [0] the factor f, [8] strike's j, [16] the count walk's
   // i, [24] the running prime count.
-  Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), 2);
-  while<999> Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>)) * Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>)) < 1000001 {
-    let f = Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>));
+  Floor::store::<Int>(Floor::handle_at(scratch, 0::u64), 2);
+  while<999> Floor::load::<Int>(Floor::handle_at(scratch, 0::u64)) * Floor::load::<Int>(Floor::handle_at(scratch, 0::u64)) < 1000001 {
+    let f = Floor::load::<Int>(Floor::handle_at(scratch, 0::u64));
     strike(flags, scratch, f);
-    Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), f + 1);
+    Floor::store::<Int>(Floor::handle_at(scratch, 0::u64), f + 1);
   }
-  Floor::store::<Int>(Floor::handle_at(scratch, 16::<u64>), 2);
-  while<999999> Floor::load::<Int>(Floor::handle_at(scratch, 16::<u64>)) < 1000001 {
-    let i = Floor::load::<Int>(Floor::handle_at(scratch, 16::<u64>));
-    let flag = Floor::load::<u8>(Floor::handle_at(flags, i::<u64>));
-    let inc = match flag == 0::<u8> {
+  Floor::store::<Int>(Floor::handle_at(scratch, 16::u64), 2);
+  while<999999> Floor::load::<Int>(Floor::handle_at(scratch, 16::u64)) < 1000001 {
+    let i = Floor::load::<Int>(Floor::handle_at(scratch, 16::u64));
+    let flag = Floor::load::<u8>(Floor::handle_at(flags, i::u64));
+    let inc = match flag == 0::u8 {
       true  -> 1
       false -> 0
     };
-    let c = Floor::load::<Int>(Floor::handle_at(scratch, 24::<u64>));
-    Floor::store::<Int>(Floor::handle_at(scratch, 24::<u64>), c + inc);
-    Floor::store::<Int>(Floor::handle_at(scratch, 16::<u64>), i + 1);
+    let c = Floor::load::<Int>(Floor::handle_at(scratch, 24::u64));
+    Floor::store::<Int>(Floor::handle_at(scratch, 24::u64), c + inc);
+    Floor::store::<Int>(Floor::handle_at(scratch, 16::u64), i + 1);
   }
-  let count = Floor::load::<Int>(Floor::handle_at(scratch, 24::<u64>));
-  let top = Floor::load::<u8>(Floor::handle_at(flags, 999983::<u64>));
-  let comp = Floor::load::<u8>(Floor::handle_at(flags, 999981::<u64>));
-  let two = Floor::load::<u8>(Floor::handle_at(flags, 2::<u64>));
-  let four = Floor::load::<u8>(Floor::handle_at(flags, 4::<u64>));
+  let count = Floor::load::<Int>(Floor::handle_at(scratch, 24::u64));
+  let top = Floor::load::<u8>(Floor::handle_at(flags, 999983::u64));
+  let comp = Floor::load::<u8>(Floor::handle_at(flags, 999981::u64));
+  let two = Floor::load::<u8>(Floor::handle_at(flags, 2::u64));
+  let four = Floor::load::<u8>(Floor::handle_at(flags, 4::u64));
   Alloc::os_release(scratch);
   Alloc::os_release(flags);
   match count == 78498 {
-    true -> match top == 0::<u8> {
-      true -> match comp == 1::<u8> {
-        true -> match two == 0::<u8> {
-          true -> match four == 1::<u8> {
+    true -> match top == 0::u8 {
+      true -> match comp == 1::u8 {
+        true -> match two == 0::u8 {
+          true -> match four == 1::u8 {
             true  -> 42
             false -> 5
           }

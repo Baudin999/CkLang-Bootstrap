@@ -169,3 +169,89 @@ fn v3_parameterized_type_reaches_machine_by_id_never_a_type_name() {
         violations.join("\n")
     );
 }
+
+// -- V4: the two turbofish surfaces stay distinct (plan_values_02.md §1b) -----
+
+/// The one file that reads both turbofish surfaces off the CST — the §1b split
+/// (the turbofish slice) lives entirely here, so V4 scopes to it.
+const V4_TWO_SURFACE_FILE: &str = "ck_types/src/value_turbofish.rs";
+
+/// The CST node kind the `::<…>` SPECIALIZATION surface reads (`ck_lex::SyntaxKind`).
+const V4_SPECIALIZATION_NODE: &str = "Turbofish";
+
+/// The CST node kind the `::Type` COERCION surface reads.
+const V4_COERCION_NODE: &str = "CoercionTarget";
+
+/// The dedicated COERCION readers — the leaf helpers that extract the `::Type`
+/// target node (`x::u8`, `"hi"::String`, `[]::List<Int, 2>`). They read a
+/// [`V4_COERCION_NODE`] and must NEVER reach for a [`V4_SPECIALIZATION_NODE`].
+/// (The dispatcher `synth_*` fns legitimately name BOTH kinds — they route each
+/// surface AND raise E0747 on a mis-spelled `::<…>` on a non-generic receiver —
+/// so only the single-surface leaf readers are scoped here.)
+const V4_COERCION_READERS: &[&str] = &["coercion_target_ref", "coercion_target_segment"];
+
+/// The dedicated SPECIALIZATION reader — the leaf helper that extracts the
+/// variant `::<…>` node (`[]::<Int>`, `{}::<Admin>`, variant pins, all
+/// untouched by the slice). It reads a [`V4_SPECIALIZATION_NODE`] and must NEVER
+/// reach for a [`V4_COERCION_NODE`].
+const V4_SPECIALIZATION_READERS: &[&str] = &["find_variant_turbofish"];
+
+/// Every non-comment line inside `reader`'s body (located in `src` via the R4
+/// fn-body scanner) that names the `banned` CST-node token — the tell that a
+/// single-surface §1b reader cross-wired to the OTHER surface's node. A `reader`
+/// that cannot be found is itself a violation: V4 anchors on a real function, so
+/// a rename/delete must consciously update the rule, never silently void it.
+fn v4_cross_wire_lines(src: &str, reader: &str, banned: &str) -> Vec<String> {
+    let bodies = super::scan::find_function_bodies(src);
+    let Some((_, start, end)) = bodies.iter().find(|(n, _, _)| n == reader) else {
+        return vec![format!(
+            "reader `{reader}` not found in {V4_TWO_SURFACE_FILE} \
+             (renamed/deleted — update V4 to match)"
+        )];
+    };
+    src.lines()
+        .enumerate()
+        .skip(start - 1)
+        .take(end - start + 1)
+        .filter(|(_, l)| !l.trim_start().starts_with("//"))
+        .filter(|(_, l)| l.contains(banned))
+        .map(|(i, _)| {
+            format!(
+                "{V4_TWO_SURFACE_FILE}:{}: reader `{reader}` reads a `{banned}` node",
+                i + 1
+            )
+        })
+        .collect()
+}
+
+/// V4 (`plan_values_02.md` §1b, the turbofish slice) — the two turbofish
+/// surfaces stay DISTINCT at the CST-read boundary. `::` after a value carries
+/// two operators told apart by the first character: `::<…>` SPECIALIZATION
+/// (a [`V4_SPECIALIZATION_NODE`] node) fills a value's own open generic and
+/// never changes it; `::Type` COERCION (a [`V4_COERCION_NODE`] node) converts
+/// the value into the named target. One mechanism, two surfaces — both route
+/// into the same `synth_*` functions — but the dedicated single-surface leaf
+/// READERS must never cross-wire: a coercion reader that reached for a
+/// `Turbofish`, or the specialization variant reader that reached for a
+/// `CoercionTarget`, would collapse the two operators back into one and
+/// resurrect the angle-bracket ambiguity the slice deleted. Red-proof: point
+/// `coercion_target_ref` at `SyntaxKind::Turbofish` and this fails; restore it
+/// and it passes.
+#[test]
+fn v4_two_turbofish_surfaces_stay_distinct() {
+    let src = fs::read_to_string(workspace_root().join("crates").join(V4_TWO_SURFACE_FILE))
+        .unwrap_or_else(|e| panic!("read {V4_TWO_SURFACE_FILE}: {e}"));
+    let mut violations = Vec::new();
+    for reader in V4_COERCION_READERS {
+        violations.extend(v4_cross_wire_lines(&src, reader, V4_SPECIALIZATION_NODE));
+    }
+    for reader in V4_SPECIALIZATION_READERS {
+        violations.extend(v4_cross_wire_lines(&src, reader, V4_COERCION_NODE));
+    }
+    assert!(
+        violations.is_empty(),
+        "architectural-rule V4 violated (a §1b turbofish surface reader cross-wired \
+         to the other surface's CST node — plan_values_02.md §1b):\n  - {}",
+        violations.join("\n  - ")
+    );
+}

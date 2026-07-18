@@ -16,10 +16,10 @@
 //      (code point 65) compare equal via a `Char`-tagged `icmp eq`.
 //   2. Ord over code points `a < b`           — `'A'` (65) `< 'B'` (66) is an
 //      UNSIGNED `icmp` over the code-point word (Char is unsigned for `Ord`).
-//   3. explicit Char→u32    `a::<u32> == e`   — `'A'::<u32>` is a REPR-IDENTITY
+//   3. explicit Char→u32    `a::u32 == e`   — `'A'::<u32>` is a REPR-IDENTITY
 //      conversion (Char and u32 share the `I32` repr): the code point 65 as a
-//      genuine `u32`, compared against an independent `65::<u32>`.
-//   4. u32→Char round-trip  `round == za`     — `65::<u32>` then `::<Char>` round
+//      genuine `u32`, compared against an independent `65::u32`.
+//   4. u32→Char round-trip  `round == za`     — `65::u32` then `::<Char>` round
 //      -trips the code point back to `'A'` (identity out, identity back).
 //   5. Char crosses a `fn`  `crossed == za`   — `fn id(c: Char) -> Char { c }`
 //      passes a Char IN (param) and returns it OUT (return), byte-exact as one
@@ -40,14 +40,14 @@ fn main() -> Int {
   let a = 'A';
   let b = 'B';
   let za = 'A';
-  let e = 65::<u32>;
-  let u = 65::<u32>;
-  let round = u::<Char>;
+  let e = 65::u32;
+  let u = 65::u32;
+  let round = u::Char;
   let crossed = id('A');
   let ret = pick();
   match a == za {
     true -> match a < b {
-      true -> match a::<u32> == e {
+      true -> match a::u32 == e {
         true -> match round == za {
           true -> match crossed == za {
             true -> match ret == b {

@@ -1,0 +1,19 @@
+# page: /src/CoercionLetter.ck
+
+mod CoercionLetter
+
+fn num_pin() -> u8 { 1::u8 }
+
+fn float_pin() -> f32 { 3.0::f32 }
+
+fn str_pin() -> String<8> { "hi"::String<8> }
+
+fn empty_coerce() -> List<Int, 2> { []::List<Int, 2> }
+
+fn populated_rebound() -> List<Int, 12> { [1, 2, 3]::List<Int, 12> }
+
+fn empty_specialize() -> List<Int, 12> { []::<Int, 12> }
+
+# expected: diagnostics
+
+(none)

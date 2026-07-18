@@ -35,5 +35,5 @@ fn main() -> Unit {
   let s11 = s10 + s10;
   let s12 = s11 + s11;
   let out_len = Bytes::str_len(s12);
-  Floor::write_bytes(1::<i64>, Bytes::of_str(s12), out_len::<i64>);
+  Floor::write_bytes(1::i64, Bytes::of_str(s12), out_len::i64);
 }

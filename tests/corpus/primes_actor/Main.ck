@@ -50,16 +50,16 @@ data SieveBroken composes Error {
 // VALUE, keeping the loop guard a plain compare). The cursor is the caller's
 // scratch word at offset 8.
 fn strike(flags: Region, scratch: Region, f: Int) -> Unit {
-  let marked = Floor::load::<u8>(Floor::handle_at(flags, f::<u64>));
-  let start = match marked == 0::<u8> {
+  let marked = Floor::load::<u8>(Floor::handle_at(flags, f::u64));
+  let start = match marked == 0::u8 {
     true  -> f * f
     false -> 1000001
   };
-  Floor::store::<Int>(Floor::handle_at(scratch, 8::<u64>), start);
-  while<499999> Floor::load::<Int>(Floor::handle_at(scratch, 8::<u64>)) < 1000001 {
-    let j = Floor::load::<Int>(Floor::handle_at(scratch, 8::<u64>));
-    Floor::store::<u8>(Floor::handle_at(flags, j::<u64>), 1::<u8>);
-    Floor::store::<Int>(Floor::handle_at(scratch, 8::<u64>), j + f);
+  Floor::store::<Int>(Floor::handle_at(scratch, 8::u64), start);
+  while<499999> Floor::load::<Int>(Floor::handle_at(scratch, 8::u64)) < 1000001 {
+    let j = Floor::load::<Int>(Floor::handle_at(scratch, 8::u64));
+    Floor::store::<u8>(Floor::handle_at(flags, j::u64), 1::u8);
+    Floor::store::<Int>(Floor::handle_at(scratch, 8::u64), j + f);
   }
 }
 
@@ -74,28 +74,28 @@ fn want_count(count: Int) -> Int {
 }
 
 fn want_top_prime(top: u8) -> Int {
-  match top == 0::<u8> {
+  match top == 0::u8 {
     true  -> 0
     false -> Panic::raise(SieveBroken::TopStruck, "999,983 (the largest prime under 1,000,000) was struck as composite — striking must start at f*f, so no prime is ever marked; a strike walk started too low")
   }
 }
 
 fn want_comp_struck(comp: u8) -> Int {
-  match comp == 1::<u8> {
+  match comp == 1::u8 {
     true  -> 0
     false -> Panic::raise(SieveBroken::CompMissed, "999,981 = 3 * 333,327 (a composite two below the top prime) was left unmarked — f = 3's strike walk must reach the top of the region; the strike loop stopped short")
   }
 }
 
 fn want_two_prime(two: u8) -> Int {
-  match two == 0::<u8> {
+  match two == 0::u8 {
     true  -> 0
     false -> Panic::raise(SieveBroken::TwoStruck, "2 was struck as composite — the first strike is 4 = 2*2, never 2; a strike walk started at f instead of f*f")
   }
 }
 
 fn want_four_struck(four: u8) -> Int {
-  match four == 1::<u8> {
+  match four == 1::u8 {
     true  -> 0
     false -> Panic::raise(SieveBroken::FourMissed, "4 was left unmarked — 4 = 2*2 is the very first strike; the factor walk never ran or never struck")
   }
@@ -103,38 +103,38 @@ fn want_four_struck(four: u8) -> Int {
 
 actor Main {
   spawn() -> Unit {
-    let flags = Alloc::os_acquire(1000001::<usize>);
-    let scratch = Alloc::os_acquire(64::<usize>);
+    let flags = Alloc::os_acquire(1000001::usize);
+    let scratch = Alloc::os_acquire(64::usize);
     // Scratch words: [0] the factor f, [8] strike's j, [16] the count walk's
     // i, [24] the running prime count.
-    Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), 2);
-    while<999> Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>)) * Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>)) < 1000001 {
-      let f = Floor::load::<Int>(Floor::handle_at(scratch, 0::<u64>));
+    Floor::store::<Int>(Floor::handle_at(scratch, 0::u64), 2);
+    while<999> Floor::load::<Int>(Floor::handle_at(scratch, 0::u64)) * Floor::load::<Int>(Floor::handle_at(scratch, 0::u64)) < 1000001 {
+      let f = Floor::load::<Int>(Floor::handle_at(scratch, 0::u64));
       strike(flags, scratch, f);
-      Floor::store::<Int>(Floor::handle_at(scratch, 0::<u64>), f + 1);
+      Floor::store::<Int>(Floor::handle_at(scratch, 0::u64), f + 1);
     }
-    Floor::store::<Int>(Floor::handle_at(scratch, 16::<u64>), 2);
-    while<999999> Floor::load::<Int>(Floor::handle_at(scratch, 16::<u64>)) < 1000001 {
-      let i = Floor::load::<Int>(Floor::handle_at(scratch, 16::<u64>));
-      let flag = Floor::load::<u8>(Floor::handle_at(flags, i::<u64>));
-      let inc = match flag == 0::<u8> {
+    Floor::store::<Int>(Floor::handle_at(scratch, 16::u64), 2);
+    while<999999> Floor::load::<Int>(Floor::handle_at(scratch, 16::u64)) < 1000001 {
+      let i = Floor::load::<Int>(Floor::handle_at(scratch, 16::u64));
+      let flag = Floor::load::<u8>(Floor::handle_at(flags, i::u64));
+      let inc = match flag == 0::u8 {
         true  -> 1
         false -> 0
       };
-      let c = Floor::load::<Int>(Floor::handle_at(scratch, 24::<u64>));
-      Floor::store::<Int>(Floor::handle_at(scratch, 24::<u64>), c + inc);
-      Floor::store::<Int>(Floor::handle_at(scratch, 16::<u64>), i + 1);
+      let c = Floor::load::<Int>(Floor::handle_at(scratch, 24::u64));
+      Floor::store::<Int>(Floor::handle_at(scratch, 24::u64), c + inc);
+      Floor::store::<Int>(Floor::handle_at(scratch, 16::u64), i + 1);
     }
-    let count = Floor::load::<Int>(Floor::handle_at(scratch, 24::<u64>));
+    let count = Floor::load::<Int>(Floor::handle_at(scratch, 24::u64));
     // Each flag is a genuine `u8` byte (0 = prime candidate, 1 = struck
     // composite). B2b's type-accurate load carries it at its real `I8` width,
     // and B2's narrow-int fn-boundary crossing lets each crash-or-clean guard
     // take the raw `u8` directly — no fold up to `Int`. Read the four spot
     // bytes into locals BEFORE releasing the flag region.
-    let top = Floor::load::<u8>(Floor::handle_at(flags, 999983::<u64>));
-    let comp = Floor::load::<u8>(Floor::handle_at(flags, 999981::<u64>));
-    let two = Floor::load::<u8>(Floor::handle_at(flags, 2::<u64>));
-    let four = Floor::load::<u8>(Floor::handle_at(flags, 4::<u64>));
+    let top = Floor::load::<u8>(Floor::handle_at(flags, 999983::u64));
+    let comp = Floor::load::<u8>(Floor::handle_at(flags, 999981::u64));
+    let two = Floor::load::<u8>(Floor::handle_at(flags, 2::u64));
+    let four = Floor::load::<u8>(Floor::handle_at(flags, 4::u64));
     Alloc::os_release(scratch);
     Alloc::os_release(flags);
     let g1 = want_count(count);
