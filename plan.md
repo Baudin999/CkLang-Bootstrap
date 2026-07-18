@@ -301,13 +301,23 @@ the build order, and it must not widen the surface or the floor.
   slice is pure implementation, **no new surface, no new floor leaf**: parse
   `let mut`; a mutability flag on HIR `Let`; the declared-`mut` check in
   `ck_types` (`with mut` on a non-`mut` local is an error; the full M4
-  ownership pass stays its own later slice); `with mut` on a local lowers to
-  an SSA rebind; a mut local live across a `while<N>` back-edge threads as a
-  loop-head **block param** — the identical mechanism the bound counter
-  already uses (`ck_lower/src/lower/loop_lower.rs`; codegen's block-param
-  plumbing is already generic, so near-zero codegen change). Close-out owns:
-  the `for-in` body story if scoped out, and re-expressing the corpus
-  scratch-cursor loops over the new form.
+  ownership pass stays its own later slice). **The lowering law (owner ruling,
+  2026-07-18): a `let mut` binding is FIXED MEMORY — it carries its
+  `(offset, size)` in the frame arena (arena 0), and `with mut` lowers by the
+  SAME generic store law actor `state` fields already use** (a Floor-IR
+  `Store` through the floor's memory leaves, `state_lower`'s law generalized
+  to one target family) — one law, no second mechanism. **Condemned by the
+  same ruling:** Cranelift `Variable`/`use_var` machinery in `ck_codegen`
+  (a lowering decision living in codegen — codegen chooses nothing) and
+  register-SSA/block-param threading of user locals (a foreign binding model;
+  the `while<N>` bound counter's block param is compiler-internal plumbing,
+  not a law for user bindings). The measured win is the death of the double
+  indirection: today's scratch-`Region` cursors pay a region-base stack
+  reload before every access — a frame-arena base rides a register with
+  fixed slot offsets. Mutation remains a visible store: that is the point
+  (copy-vs-mutate cost stays in the source, never an optimizer's choice).
+  Close-out owns: the `for-in` body story if scoped out, and re-expressing
+  the corpus scratch-cursor loops over the new form.
 
 Functional and superseded work, moved out of the active root but kept:
 

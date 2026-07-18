@@ -40,6 +40,20 @@ never the traits/tuple files. Machine-verified in that session:
   `wip_v2`. **Until that merge lands, `let mut` does not parse on this
   branch.** [Traits-session note: still un-merged at this handoff's writing —
   whoever picks up next must expect that landing to interleave.]
+- **First dispatch STOPPED by owner; mechanism re-ruled (2026-07-18):** the
+  first agent implemented mut locals as Cranelift `Variable`s
+  (`ck_codegen/src/mut_local.rs`, `use_var` hooks) — a lowering decision
+  living in codegen — and the orchestrator's own dossier had wrongly offered
+  that path and recommended block-param SSA threading. Owner ruling: **both
+  condemned.** A `let mut` binding is fixed memory — `(offset, size)` in the
+  frame arena (arena 0) — and `with mut` lowers by the same generic store law
+  actor `state` fields use; codegen chooses nothing. The agent also widened
+  three architecture caps (815→822 global, ck_lower 552→565 file / 71→72 fn)
+  — disapproved; splits, not raises. Its stopped worktree
+  (`agent-a869cf5e8b283f87f`) is kept read-only as reference (front-end
+  plumbing possibly salvageable; lowering/codegen arm condemned). A second
+  agent is dispatched under the corrected law (plan.md intrusion entry now
+  states it).
 - **Incident, resolved:** an orchestrator commit briefly swept the tuple
   session's *staged* files in (`e7a7d2d`); it was immediately `reset --soft`
   and re-committed as registry-only (`40be04c`). [Traits-session note: that
