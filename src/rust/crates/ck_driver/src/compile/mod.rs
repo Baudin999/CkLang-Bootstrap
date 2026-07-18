@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use ck_codegen::{AssertOps, IntrinsicReshape, IntrinsicTargets, OpDispatch, UserFn};
+use ck_codegen::{AssertOps, BackendOpt, IntrinsicReshape, IntrinsicTargets, OpDispatch, UserFn};
 use ck_diag::{Diagnostic, render_file};
 use ck_hir::{Interner, ItemRef, ModuleId, Symbol};
 use ck_load::{LoadedFile, LoadedKind, LoadedProject};
@@ -143,7 +143,7 @@ pub(crate) struct Tables {
 /// [`CompileError::FrontEnd`] for an unreadable file or any front-end /
 /// type-check diagnostic; [`CompileError::NoMain`] if no `main` is declared;
 /// [`CompileError::Codegen`] if `main`'s body is outside the F2 subset.
-pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
+pub fn compile_main_object(path: &Path, opt: BackendOpt) -> Result<Vec<u8>, CompileError> {
     let path_str = path.display().to_string();
     let src = std::fs::read_to_string(path)
         .map_err(|e| CompileError::FrontEnd(format!("ckc: failed to read `{path_str}`: {e}")))?;
@@ -212,6 +212,7 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
         &resolved,
         &tables,
         &mut interner,
+        opt,
     )
 }
 
@@ -238,6 +239,7 @@ pub fn compile_main_object(path: &Path) -> Result<Vec<u8>, CompileError> {
 pub fn compile_project_object(
     app_root: &Path,
     stdlib_root: &Path,
+    opt: BackendOpt,
 ) -> Result<Vec<u8>, CompileError> {
     let crate::load::ClosureLoad {
         loaded,
@@ -257,9 +259,9 @@ pub fn compile_project_object(
     // one entry shape; a closure missing those floor units is an honest
     // compile error (there is no libc actor path anymore).
     if first_app_actor(&loaded, app_root).is_some() {
-        return supervisor::emit_app_actor_freestanding(&loaded, app_root);
+        return supervisor::emit_app_actor_freestanding(&loaded, app_root, opt);
     }
-    emit_app_fn_main(&loaded, app_root)
+    emit_app_fn_main(&loaded, app_root, opt)
 }
 
 /// The whole-closure analysis the two entry-emit paths share: the cross-module
@@ -281,12 +283,24 @@ struct ClosureAnalysis {
     /// cross-module call to a raising fn (`Mailbox::enqueue`) gets its
     /// post-call cell check.
     may_raise: std::collections::HashSet<ck_hir::FnId>,
+    /// The `ckc --opt <none|speed>` backend level chosen for THIS compile
+    /// ([`BackendOpt`]). Carried alongside the closure analysis because
+    /// [`analyze_closure`] is the one chokepoint every freestanding emit path
+    /// funnels through, so every emit site reads a single value here rather than
+    /// threading the flag through each intermediate fn. A *backend* setting, not
+    /// a lowering fact — it changes only the Cranelift `opt_level`, never the
+    /// Floor IR the analysis feeds (owner ruling, 2026-07-18).
+    opt: BackendOpt,
 }
 
 /// Run N2 effects + link + the intrinsic and provider collectors over the whole
 /// loaded closure, so cross-module refs (a stdlib `Log` effect, a `StdoutLog`
 /// provider's surface) bind for whichever entry the app declares.
-fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAnalysis {
+fn analyze_closure(
+    loaded: &LoadedProject,
+    interner: &mut Interner,
+    opt: BackendOpt,
+) -> ClosureAnalysis {
     let effects = collect_project_effects(
         loaded.module_files().map(|f| ModuleSource {
             tree: &f.tree,
@@ -327,6 +341,7 @@ fn analyze_closure(loaded: &LoadedProject, interner: &mut Interner) -> ClosureAn
         providers: providers.table,
         asserts,
         may_raise,
+        opt,
     }
 }
 
@@ -382,9 +397,13 @@ fn resolve_dispatch(
 /// the codegen path consumes (the gate dropped its resolved bodies). The intrinsic
 /// table is built over the whole closure so a call to a stdlib floor op (e.g.
 /// `StdoutLog::info`) lowers to its registered floor symbol.
-fn emit_app_fn_main(loaded: &LoadedProject, app_root: &Path) -> Result<Vec<u8>, CompileError> {
+fn emit_app_fn_main(
+    loaded: &LoadedProject,
+    app_root: &Path,
+    opt: BackendOpt,
+) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
-    let analysis = analyze_closure(loaded, &mut interner);
+    let analysis = analyze_closure(loaded, &mut interner, opt);
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
     let tables = typecheck::typecheck_app_closure(
         loaded,
@@ -563,6 +582,7 @@ fn first_actor_decl(tree: &SyntaxNode) -> Option<ActorDecl<'_>> {
 }
 
 /// Find `main`, type-check it, and lower → emit its object bytes.
+#[allow(clippy::too_many_arguments)] // the single-file entry's inputs are irreducible — the CST, its source, the module id, the link + resolution results, the type-check tables, the interner, and the `--opt` backend level.
 fn emit_main(
     tree: &SyntaxNode,
     src: &str,
@@ -571,6 +591,7 @@ fn emit_main(
     resolved: &ResolvedModule,
     tables: &Tables,
     interner: &mut Interner,
+    opt: BackendOpt,
 ) -> Result<Vec<u8>, CompileError> {
     let scope = linked.modules.scope(module).expect("module scope");
     let main_sym = interner.intern("main");
@@ -637,7 +658,7 @@ fn emit_main(
     // single file sees no closure, so the maps are empty; whether `main`
     // returns an `Int` (the exit code) is read off its lifted signature.
     let returns_int = ck_types::is_word_int_ty(&signature.ret, interner);
-    emit_single_file_entry(&floor, src, returns_int)
+    emit_single_file_entry(&floor, src, returns_int, opt)
 }
 
 /// Lower a single-file entry body to Floor IR with the minimal driver-settled
@@ -669,6 +690,7 @@ fn emit_single_file_entry(
     floor: &floor_ir::Body,
     src: &str,
     returns_int: bool,
+    opt: BackendOpt,
 ) -> Result<Vec<u8>, CompileError> {
     ck_codegen::emit_fn_main_object_freestanding(
         floor,
@@ -682,6 +704,7 @@ fn emit_single_file_entry(
         &IntrinsicReshape::new(),
         returns_int,
         None,
+        opt,
     )
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }

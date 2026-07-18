@@ -140,6 +140,7 @@ fn build_link_run(src: &str, hir: &Body, types: &TypeckResults) -> i32 {
         &ck_codegen::IntrinsicReshape::new(),
         true, // `-> Int`: the body value is the exit code
         None,
+        ck_codegen::BackendOpt::default(), // the validated default (speed)
     )
     .expect("emit freestanding object");
     let crt = crt_object();

@@ -132,9 +132,56 @@ impl fmt::Display for CodegenError {
 
 impl std::error::Error for CodegenError {}
 
-/// Build the host ISA for the backend: no optimization (nothing to optimize
-/// yet); `is_pic` chosen by the caller (non-PIC for the freestanding `-no-pie`
-/// link, the one production mode since FS8).
+/// The backend optimization level a compile runs Cranelift at — the carrier for
+/// the `ckc --opt <none|speed>` flag (owner ruling, 2026-07-18: the level is a
+/// compiler flag, not a hardcoded backend value).
+///
+/// This is a **vendored-backend** setting, NOT a lowering decision: the Floor IR
+/// still says `Load`/`Store` at either level, and the let-mut store law's stores
+/// survive at `Speed` (verified by the `let_mut` gates' disassembly). `Speed`
+/// turns on Cranelift's OWN mid-end (egraph GVN / alias-analysis) + isel quality;
+/// `None` emits straight from the Floor IR with that mid-end off.
+///
+/// [`Speed`](Self::Speed) is the **default**: measured 2026-07-18 on the primes
+/// A/B drag-race it is a strict improvement (~7-8% on P-cores) — the `None` path
+/// left a 12.9% P-core RMW store-forwarding regression the backend optimizer
+/// fixes — with the full workspace suite green at `speed`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum BackendOpt {
+    /// No backend optimization: Cranelift's mid-end off (`opt_level = "none"`).
+    None,
+    /// Cranelift's mid-end + isel quality on (`opt_level = "speed"`) — the
+    /// validated default (2026-07-18 primes A/B).
+    #[default]
+    Speed,
+}
+
+impl BackendOpt {
+    /// The Cranelift `opt_level` setting string this level maps to — the one
+    /// value [`host_isa_with`] writes onto the shared `settings::Flags`.
+    fn cranelift_setting(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Speed => "speed",
+        }
+    }
+
+    /// Parse a `--opt <none|speed>` flag value; `None` for an unrecognized
+    /// spelling, which the CLI rejects with usage. The accepted spellings live
+    /// with the enum so the flag's grammar and the backend mapping cannot drift.
+    #[must_use]
+    pub fn from_flag(value: &str) -> Option<Self> {
+        match value {
+            "none" => Some(Self::None),
+            "speed" => Some(Self::Speed),
+            _ => None,
+        }
+    }
+}
+
+/// Build the host ISA for the backend at optimization level `opt` (the
+/// `ckc --opt` flag, [`BackendOpt`]); `is_pic` chosen by the caller (non-PIC for
+/// the freestanding `-no-pie` link, the one production mode since FS8).
 ///
 /// The target ISA feature flags (`has_sse41`, …) are enabled explicitly so
 /// Cranelift **inlines** float rounding (`ceil`/`floor`/`trunc`/`nearest` →
@@ -145,13 +192,10 @@ impl std::error::Error for CodegenError {}
 /// safe and keeps the freestanding binary free of Cranelift-synthesized libcall
 /// dependencies. Enabling on the *ISA* builder (an ISA feature flag) is distinct
 /// from the shared `settings::Flags` (`opt_level`, `is_pic`).
-/// see [`freestanding`]). `has_sse41` is always enabled — the primary
-/// `docs/stdlib.md` §4.6 mitigation so Cranelift inlines float rounding instead of
-/// emitting an unbacked libcall.
-pub(crate) fn host_isa_with(is_pic: bool) -> Result<OwnedTargetIsa, CodegenError> {
+pub(crate) fn host_isa_with(is_pic: bool, opt: BackendOpt) -> Result<OwnedTargetIsa, CodegenError> {
     let mut flags = settings::builder();
     flags
-        .set("opt_level", "none")
+        .set("opt_level", opt.cranelift_setting())
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     flags
         .set("is_pic", if is_pic { "true" } else { "false" })

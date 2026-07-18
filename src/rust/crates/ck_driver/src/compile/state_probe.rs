@@ -84,7 +84,11 @@ pub fn compile_state_probe(
         return Err(CompileError::FrontEnd(rendered));
     }
     let mut interner = Interner::new();
-    let analysis = super::analyze_closure(&loaded, &mut interner);
+    // The state probe is a driver-internal fixture (test-only, `MA3c-1`), not a
+    // user `ckc run`/`test` — so it fixes the backend level at the validated
+    // default rather than plumbing a `--opt` flag it has no CLI to receive.
+    let analysis =
+        super::analyze_closure(&loaded, &mut interner, ck_codegen::BackendOpt::default());
     let tables = super::typecheck::typecheck_app_closure(
         &loaded,
         app_root,
@@ -392,6 +396,7 @@ fn emit_state_probe_object(
         &analysis.reshape,
         true,
         None,
+        analysis.opt,
     )
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))?;
     Ok(StateProbe {

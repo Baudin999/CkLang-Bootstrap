@@ -42,8 +42,12 @@ fn corpus_stdlib() -> PathBuf {
 /// leaf, the type, its word count, and `Alloc::write` as the multi-word home.
 #[test]
 fn a_multiword_store_reports_the_honest_width_refusal() {
-    let err = compile_project_object(&fixture("multiword_store"), &corpus_stdlib())
-        .expect_err("a two-word `Pair` cannot ride the one-word `store` leaf");
+    let err = compile_project_object(
+        &fixture("multiword_store"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("a two-word `Pair` cannot ride the one-word `store` leaf");
     let msg = err.to_string();
     assert!(
         msg.contains("E0743"),

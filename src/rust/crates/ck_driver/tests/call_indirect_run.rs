@@ -37,8 +37,8 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use ck_codegen::{
-    AssertOps, IntrinsicReshape, IntrinsicTargets, MemTypes, OpDispatch, UserFn, VariantTags,
-    emit_fn_main_object_freestanding,
+    AssertOps, BackendOpt, IntrinsicReshape, IntrinsicTargets, MemTypes, OpDispatch, UserFn,
+    VariantTags, emit_fn_main_object_freestanding,
 };
 use ck_hir::{FnData, FnKind, Interner, LocalId, Resolution};
 use ck_lower::floor_ir::{
@@ -245,6 +245,7 @@ fn emit_and_link(name: &str) -> PathBuf {
         true,
         // The synthetic LC7 shape allocates nothing — no arena install.
         None,
+        BackendOpt::default(),
     )
     .expect("the LC7 shape emits (FuncAddr + CallIndirect are mechanical)");
 

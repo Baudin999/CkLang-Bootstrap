@@ -84,10 +84,15 @@ impl std::error::Error for RunError {}
 /// # Errors
 /// [`RunError`] if any stage fails. A non-zero *program* exit is reported in
 /// [`RunOutcome::exit_code`], not as an error.
-pub fn run_file(path: &Path, container_name: &str, work_key: &str) -> Result<RunOutcome, RunError> {
+pub fn run_file(
+    path: &Path,
+    container_name: &str,
+    work_key: &str,
+    opt: ck_codegen::BackendOpt,
+) -> Result<RunOutcome, RunError> {
     progress::compiling();
     let compile_start = Instant::now();
-    let object = compile::compile_main_object(path).map_err(RunError::Compile)?;
+    let object = compile::compile_main_object(path, opt).map_err(RunError::Compile)?;
     link_and_run(
         &object,
         binary_name_for(path),
@@ -122,12 +127,14 @@ pub fn run_project(
     stdlib_root: &Path,
     container_name: &str,
     work_key: &str,
+    opt: ck_codegen::BackendOpt,
 ) -> Result<RunOutcome, RunError> {
     let dir = canonicalize(dir)?;
     let stdlib_root = canonicalize(stdlib_root)?;
     progress::compiling();
     let compile_start = Instant::now();
-    let object = compile::compile_project_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
+    let object =
+        compile::compile_project_object(&dir, &stdlib_root, opt).map_err(RunError::Compile)?;
     link_and_run(
         &object,
         binary_name_for(&dir),
@@ -162,6 +169,7 @@ pub fn run_tests(
     stdlib_root: &Path,
     container_name: &str,
     work_key: &str,
+    opt: ck_codegen::BackendOpt,
 ) -> Result<TestRunOutcome, RunError> {
     let dir = canonicalize(dir)?;
     let stdlib_root = canonicalize(stdlib_root)?;
@@ -169,7 +177,8 @@ pub fn run_tests(
     let compile_start = Instant::now();
     // FS8: one link mode — the test binary is freestanding, its lifecycle
     // the lowered CkLang test floor (`Test.ck`/`Assert.ck`).
-    let object = compile::compile_tests_object(&dir, &stdlib_root).map_err(RunError::Compile)?;
+    let object =
+        compile::compile_tests_object(&dir, &stdlib_root, opt).map_err(RunError::Compile)?;
     let outcome = link_and_run(
         &object,
         binary_name_for(&dir),

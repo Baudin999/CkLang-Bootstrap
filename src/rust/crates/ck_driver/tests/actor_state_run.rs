@@ -92,8 +92,12 @@ fn the_stone_runs_freestanding_through_the_ordinary_actor_path() {
     let name = unique_name("ck-actor-state-run");
     let guard = Teardown::new(&name);
 
-    let object = compile_project_object(&corpus_app("actor_state"), &corpus_stdlib())
-        .expect("the actor_state stone compiles on the `ckc run` path");
+    let object = compile_project_object(
+        &corpus_app("actor_state"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect("the actor_state stone compiles on the `ckc run` path");
     let binary = link_probe(&name, &object, "actor_state");
     container::ensure(container::TEST_CONTAINER, &work_root()).expect("container up");
     let exit = container::exec(container::TEST_CONTAINER, &name, "actor_state")
@@ -113,8 +117,12 @@ fn the_stone_runs_freestanding_through_the_ordinary_actor_path() {
 /// MA4's codec — live on the real run path.
 #[test]
 fn a_wide_state_field_reports_the_honest_width_error() {
-    let err = compile_project_object(&fixture("wide_state"), &corpus_stdlib())
-        .expect_err("a String state field cannot ride one region word before MA4");
+    let err = compile_project_object(
+        &fixture("wide_state"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("a String state field cannot ride one region word before MA4");
     let msg = err.to_string();
     assert!(
         msg.contains("does not ride one") && msg.contains("state region"),
@@ -130,8 +138,12 @@ fn a_wide_state_field_reports_the_honest_width_error() {
 /// naming MA4's state codec — live on the run path.
 #[test]
 fn a_rich_state_default_reports_the_honest_default_error() {
-    let err = compile_project_object(&fixture("rich_default"), &corpus_stdlib())
-        .expect_err("a computed state default cannot lower before MA4");
+    let err = compile_project_object(
+        &fixture("rich_default"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("a computed state default cannot lower before MA4");
     let msg = err.to_string();
     assert!(
         msg.contains("state` field default") && msg.contains("does not lower"),
@@ -151,8 +163,12 @@ fn a_rich_state_default_reports_the_honest_default_error() {
 /// exercised by the `let_mut` corpus app.
 #[test]
 fn with_mut_on_a_plain_let_local_is_rejected() {
-    let err = compile_project_object(&fixture("with_mut_local"), &corpus_stdlib())
-        .expect_err("`with mut` on a non-`mut` `let` local is E0746");
+    let err = compile_project_object(
+        &fixture("with_mut_local"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("`with mut` on a non-`mut` `let` local is E0746");
     let msg = err.to_string();
     assert!(
         msg.contains("E0746"),
@@ -170,8 +186,12 @@ fn with_mut_on_a_plain_let_local_is_rejected() {
 /// bare-`=` reassignment).
 #[test]
 fn a_bare_assignment_stays_todays_parse_error() {
-    let err = compile_project_object(&fixture("bare_assign"), &corpus_stdlib())
-        .expect_err("bare `=` must stay a parse error");
+    let err = compile_project_object(
+        &fixture("bare_assign"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("bare `=` must stay a parse error");
     let msg = err.to_string();
     assert!(
         msg.contains("E0036"),

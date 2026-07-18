@@ -20,8 +20,12 @@ fn send_pending_app_reports_the_honest_send_lowering_error() {
         .join("corpus")
         .join("send_pending");
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
-    let err = ck_driver::compile::compile_project_object(&app, &stdlib)
-        .expect_err("MA2c: a send must NOT lower yet — MA3 owns the transport");
+    let err = ck_driver::compile::compile_project_object(
+        &app,
+        &stdlib,
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("MA2c: a send must NOT lower yet — MA3 owns the transport");
     let msg = err.to_string();
     assert!(
         msg.contains("does not lower yet") && msg.contains("send"),

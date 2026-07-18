@@ -27,8 +27,8 @@ use super::mock_state::{
     MockRegionEmit, MockStateCx, MockStateInput, StateRegion, build_region, op_body_cx,
 };
 use super::{
-    ActorBehavior, AssertOps, CodegenError, IntrinsicReshape, IntrinsicTargets, OpDispatch, UserFn,
-    VariantTags, user_fn,
+    ActorBehavior, AssertOps, BackendOpt, CodegenError, IntrinsicReshape, IntrinsicTargets,
+    OpDispatch, UserFn, VariantTags, user_fn,
 };
 
 /// One discovered top-level `test fn` ready for codegen: its display name, the
@@ -191,9 +191,10 @@ pub fn emit_tests_object_freestanding(
     tests: &[TestFn<'_>],
     shared: &SharedTestArtifacts<'_>,
     entry: &FreestandingTestEntry<'_>,
+    opt: BackendOpt,
 ) -> Result<Vec<u8>, CodegenError> {
     // Non-PIC: linked `-no-pie -static` (the FS1 decision).
-    let isa = super::host_isa_with(false)?;
+    let isa = super::host_isa_with(false, opt)?;
     let pointer = isa.pointer_type();
     let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
         .map_err(|e| CodegenError::Backend(e.to_string()))?;

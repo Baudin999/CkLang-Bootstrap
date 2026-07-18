@@ -22,8 +22,12 @@ fn spawn_pending_app_reports_the_honest_spawn_lowering_error() {
         .join("corpus")
         .join("spawn_pending");
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
-    let err = ck_driver::compile::compile_project_object(&app, &stdlib)
-        .expect_err("a `<Actor>::spawn()` must NOT lower yet — the spawn kernel is the next slice");
+    let err = ck_driver::compile::compile_project_object(
+        &app,
+        &stdlib,
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("a `<Actor>::spawn()` must NOT lower yet — the spawn kernel is the next slice");
     let msg = err.to_string();
     assert!(
         msg.contains("does not lower yet") && msg.contains("spawn"),

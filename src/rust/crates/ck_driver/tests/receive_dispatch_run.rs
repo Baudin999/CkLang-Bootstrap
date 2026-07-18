@@ -111,8 +111,12 @@ fn dispatch_routes_each_message_word_to_its_declared_handler_freestanding() {
 /// handlers beside the (empty) spawn behavior — no probe involved.
 #[test]
 fn the_stone_compiles_through_the_ordinary_run_path() {
-    let object = compile_project_object(&corpus_app("receive_dispatch"), &corpus_stdlib())
-        .expect("the receive_dispatch stone compiles on the `ckc run` path");
+    let object = compile_project_object(
+        &corpus_app("receive_dispatch"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect("the receive_dispatch stone compiles on the `ckc run` path");
     assert!(!object.is_empty(), "the emitted object has bytes");
 }
 
@@ -120,8 +124,12 @@ fn the_stone_compiles_through_the_ordinary_run_path() {
 /// naming MA3c-3's send-lowering slice — live on the real run path.
 #[test]
 fn a_receive_body_replying_through_sender_reports_the_honest_lowering_error() {
-    let err = compile_project_object(&fixture("sender_pending"), &corpus_stdlib())
-        .expect_err("a reply cannot lower before MA3c-3");
+    let err = compile_project_object(
+        &fixture("sender_pending"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("a reply cannot lower before MA3c-3");
     let msg = err.to_string();
     assert!(
         msg.contains("`sender`") && msg.contains("does not lower yet"),
@@ -137,8 +145,12 @@ fn a_receive_body_replying_through_sender_reports_the_honest_lowering_error() {
 /// `LowerError::ReceiveMessage`, naming MA4's codec — live on the run path.
 #[test]
 fn a_wide_receive_message_reports_the_honest_codec_error() {
-    let err = compile_project_object(&fixture("wide_message"), &corpus_stdlib())
-        .expect_err("a String message cannot ride one mailbox word before MA4");
+    let err = compile_project_object(
+        &fixture("wide_message"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("a String message cannot ride one mailbox word before MA4");
     let msg = err.to_string();
     assert!(
         msg.contains("does not ride one") && msg.contains("mailbox word"),
@@ -156,8 +168,12 @@ fn a_wide_receive_message_reports_the_honest_codec_error() {
 /// consts and helper fns, still do not) — live on the run path.
 #[test]
 fn a_receive_body_reading_an_actor_const_reports_the_honest_item_error() {
-    let err = compile_project_object(&fixture("const_read"), &corpus_stdlib())
-        .expect_err("an actor const cannot lower in a receive body yet");
+    let err = compile_project_object(
+        &fixture("const_read"),
+        &corpus_stdlib(),
+        ck_codegen::BackendOpt::default(),
+    )
+    .expect_err("an actor const cannot lower in a receive body yet");
     let msg = err.to_string();
     assert!(
         msg.contains("actor-item reference") && msg.contains("does not lower"),

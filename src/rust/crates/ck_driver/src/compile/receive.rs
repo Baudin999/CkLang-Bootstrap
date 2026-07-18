@@ -530,7 +530,11 @@ pub fn compile_receive_probe(
         return Err(CompileError::FrontEnd(rendered));
     }
     let mut interner = Interner::new();
-    let analysis = super::analyze_closure(&loaded, &mut interner);
+    // The receive probe is a driver-internal fixture (test-only), not a user
+    // `ckc run`/`test` — so it fixes the backend level at the validated default
+    // rather than plumbing a `--opt` flag it has no CLI to receive.
+    let analysis =
+        super::analyze_closure(&loaded, &mut interner, ck_codegen::BackendOpt::default());
     let tables = typecheck::typecheck_app_closure(
         &loaded,
         app_root,
@@ -696,6 +700,7 @@ fn emit_probe_object(
         &analysis.reshape,
         true,
         None,
+        analysis.opt,
     )
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }

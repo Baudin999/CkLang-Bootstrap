@@ -81,7 +81,9 @@ pub fn analyze_app_recursion(
     }
 
     let mut interner = Interner::new();
-    let analysis = analyze_closure(&loaded, &mut interner);
+    // The recursion-safety analysis emits no object, so the backend level is
+    // inert here — the validated default keeps it out of the signature.
+    let analysis = analyze_closure(&loaded, &mut interner, ck_codegen::BackendOpt::default());
 
     let mut out = AppRecursion::default();
     let mut rendered = String::new();

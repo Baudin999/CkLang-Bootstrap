@@ -25,8 +25,8 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 use ck_lower::floor_ir;
 
 use super::{
-    AssertOps, CodegenError, IntrinsicReshape, IntrinsicTargets, LocalSlots, MemTypes, MockStateCx,
-    OpDispatch, ReturnMode, UnitMainBody, UserFn, VariantTags, host_isa_with,
+    AssertOps, BackendOpt, CodegenError, IntrinsicReshape, IntrinsicTargets, LocalSlots, MemTypes,
+    MockStateCx, OpDispatch, ReturnMode, UnitMainBody, UserFn, VariantTags, host_isa_with,
 };
 
 /// The freestanding program entry (FS1): the symbol the hand-asm `_start` calls,
@@ -46,7 +46,7 @@ pub(super) const FREESTANDING_ENTRY_SYMBOL: &str = "ck_entry";
 /// # Errors
 /// [`CodegenError::Unsupported`] for a body form outside the shared emit frame;
 /// [`CodegenError::Backend`] if Cranelift fails to build the ISA or emit.
-#[allow(clippy::too_many_arguments)] // FS4/FS5: the entry emit's inputs are irreducible — the body, its source, the four codegen maps, the turbofish widths, the intrinsic-body operand reshape map, whether `main` returns an `Int` value, and the FS5 arena-install fn.
+#[allow(clippy::too_many_arguments)] // FS4/FS5: the entry emit's inputs are irreducible — the body, its source, the four codegen maps, the turbofish widths, the intrinsic-body operand reshape map, whether `main` returns an `Int` value, the FS5 arena-install fn, and the `--opt` backend level.
 pub fn emit_fn_main_object_freestanding(
     body: &floor_ir::Body,
     src: &str,
@@ -59,8 +59,9 @@ pub fn emit_fn_main_object_freestanding(
     reshape: &IntrinsicReshape,
     main_returns_int: bool,
     arena_install: Option<ck_hir::FnId>,
+    opt: BackendOpt,
 ) -> Result<Vec<u8>, CodegenError> {
-    let (mut module, pointer) = new_program_module()?;
+    let (mut module, pointer) = new_program_module(opt)?;
 
     // The dispatched CkLang provider fns (and their transitive callees) —
     // emitted by the shared user-fn emitter. Empty for a body with no providers.
@@ -122,8 +123,10 @@ pub fn emit_fn_main_object_freestanding(
 /// Build the non-PIC `ObjectModule` + host pointer type for a freestanding emit:
 /// `is_pic = false`, since the object is linked `-no-pie -static` into a non-PIE
 /// static ELF, so non-PIC code keeps the entry a plain direct call.
-fn new_program_module() -> Result<(ObjectModule, cranelift_codegen::ir::Type), CodegenError> {
-    let isa = host_isa_with(false)?;
+fn new_program_module(
+    opt: BackendOpt,
+) -> Result<(ObjectModule, cranelift_codegen::ir::Type), CodegenError> {
+    let isa = host_isa_with(false, opt)?;
     let pointer = isa.pointer_type();
     let object_builder = ObjectBuilder::new(isa, "ck_program", default_libcall_names())
         .map_err(|e| CodegenError::Backend(e.to_string()))?;

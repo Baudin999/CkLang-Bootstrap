@@ -140,6 +140,9 @@ fn emit_freestanding_entry(
         &analysis.reshape,
         main_returns_int,
         install,
+        // The `--opt` level rides the closure analysis (one chokepoint,
+        // `analyze_closure`); a backend setting, not a lowering fact.
+        analysis.opt,
     )
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }

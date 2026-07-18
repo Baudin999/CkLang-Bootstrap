@@ -60,7 +60,11 @@ pub(super) type MockCache<'a> = HashMap<EffectId, Option<SharedMock<'a>>>;
 /// [`CompileError::FrontEnd`] if any app-owned module raises a front-end
 /// diagnostic; [`CompileError::NoMain`] if the app declares no `test fn`;
 /// [`CompileError::Codegen`] if a test body is outside this slice's frame.
-pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u8>, CompileError> {
+pub fn compile_tests_object(
+    app_root: &Path,
+    stdlib_root: &Path,
+    opt: ck_codegen::BackendOpt,
+) -> Result<Vec<u8>, CompileError> {
     let crate::load::ClosureLoad {
         loaded,
         diagnostics,
@@ -70,7 +74,7 @@ pub fn compile_tests_object(app_root: &Path, stdlib_root: &Path) -> Result<Vec<u
     }
     // FS8: one path — the freestanding CkLang test floor. A closure missing
     // the floor units is an honest compile error inside.
-    super::testfloor::compile_tests_freestanding(&loaded, app_root)
+    super::testfloor::compile_tests_freestanding(&loaded, app_root, opt)
 }
 
 /// One top-level `test fn` lowered to owned codegen artifacts: its display name,

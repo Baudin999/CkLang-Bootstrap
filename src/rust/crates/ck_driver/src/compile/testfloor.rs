@@ -122,9 +122,10 @@ fn missing_floor(unit: &str) -> CompileError {
 pub(super) fn compile_tests_freestanding(
     loaded: &LoadedProject,
     app_root: &std::path::Path,
+    opt: ck_codegen::BackendOpt,
 ) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
-    let analysis = analyze_closure(loaded, &mut interner);
+    let analysis = analyze_closure(loaded, &mut interner, opt);
     let Some(wiring) = test_wiring(&analysis, &mut interner) else {
         return Err(missing_floor("Test.ck/Assert.ck (the CkLang test floor)"));
     };
@@ -349,7 +350,9 @@ fn emit_object(
         alloc: arena.alloc,
         mem_types,
     };
-    ck_codegen::emit_tests_object_freestanding(&test_fns, &shared, &fs_entry)
+    // The `--opt` level rides the closure analysis (one chokepoint,
+    // `analyze_closure`); a backend setting, not a lowering fact.
+    ck_codegen::emit_tests_object_freestanding(&test_fns, &shared, &fs_entry, analysis.opt)
         .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }
 

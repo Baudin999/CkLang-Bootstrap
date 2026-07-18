@@ -67,7 +67,9 @@ pub fn actor_arena_size(app_root: &Path, stdlib_root: &Path) -> Result<ArenaSize
     }
 
     let mut interner = Interner::new();
-    let analysis = analyze_closure(&loaded, &mut interner);
+    // Arena sizing is a static query that emits no object, so the backend level
+    // is inert here — the validated default keeps it out of the signature.
+    let analysis = analyze_closure(&loaded, &mut interner, ck_codegen::BackendOpt::default());
     // LC1: the project-global type tables the sizing pass checks each body
     // against (built un-gated — `ckc run`'s own typecheck gate already ran).
     let tables = typecheck::closure_tables(&loaded, &analysis.linked, &mut interner);

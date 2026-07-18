@@ -152,9 +152,10 @@ pub(super) fn supervisor_wiring(
 pub(super) fn emit_app_actor_freestanding(
     loaded: &LoadedProject,
     app_root: &std::path::Path,
+    opt: ck_codegen::BackendOpt,
 ) -> Result<Vec<u8>, CompileError> {
     let mut interner = Interner::new();
-    let analysis = analyze_closure(loaded, &mut interner);
+    let analysis = analyze_closure(loaded, &mut interner, opt);
     let Some(sup) = supervisor_wiring(&analysis, &mut interner) else {
         return Err(missing_floor("Supervisor.ck"));
     };
@@ -364,6 +365,9 @@ fn emit_freestanding_actor(
         // No entry-prologue install: `Supervisor::run` owns the arena's whole
         // install/adopt/evict/release lifecycle in CkLang.
         None,
+        // The `--opt` level rides the closure analysis (one chokepoint,
+        // `analyze_closure`); a backend setting, not a lowering fact.
+        parts.analysis.opt,
     )
     .map_err(|e| CompileError::Codegen(format!("ckc: codegen failed: {e}")))
 }

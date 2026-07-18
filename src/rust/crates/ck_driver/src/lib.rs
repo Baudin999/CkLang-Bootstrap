@@ -57,11 +57,11 @@ usage:
                              — a `.ck` file, or a project directory (app + stdlib
                              closure). `--traps` emits `trap.md` blocks instead.
   ckc run <path> [--mem]     run `path` in the `ckc` container — a `.ck` file, or a
-                             project directory (app + stdlib closure). `--mem`
+             [--opt <level>] project directory (app + stdlib closure). `--mem`
                              prints the entry actor's calculated arena size vs the
                              measured high-water (project directory only).
   ckc test <dir> [--mem]     compile + run the app's `test fn`s in the container and
-                             report pass/fail (reconciled from the meta stream);
+             [--opt <level>] report pass/fail (reconciled from the meta stream);
                              `--mem` adds the calculated-vs-measured arena report
   ckc stop                   tear the `ckc` container down
 
@@ -73,6 +73,9 @@ options:
                              container while staying isolated
   --stdlib <path>            stdlib root for a directory run/check (else $CK_STDLIB,
                              else the repo `tests/corpus/stdlib` beside `ckc`)
+  --opt <none|speed>         with `run`/`test`, the Cranelift backend optimization
+                             level (default `speed` — the validated strict
+                             improvement; `none` turns the backend mid-end off)
   --traps                    with `check`, print diagnostics as `trap.md` blocks
                              (`### <File>` + a ```trap fence), ready to paste
   --mem                      with `run`/`test`, print the entry actor's calculated
@@ -216,7 +219,7 @@ fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        match run::run_project(&parsed.path, &stdlib, container, work_key) {
+        match run::run_project(&parsed.path, &stdlib, container, work_key, parsed.opt) {
             Ok(outcome) => {
                 if parsed.mem {
                     let measured = run::measured_high_water(&outcome.work_dir);
@@ -230,7 +233,7 @@ fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
             }
         }
     } else {
-        match run::run_file(&parsed.path, container, work_key) {
+        match run::run_file(&parsed.path, container, work_key, parsed.opt) {
             Ok(outcome) => {
                 if parsed.mem {
                     eprintln!(
@@ -247,23 +250,30 @@ fn run_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
     }
 }
 
-/// The positional path plus an optional `--stdlib <path>` override and the
-/// `--mem` arena-report flag, parsed from the `run`/`test` arguments
-/// (order-independent).
+/// The positional path plus an optional `--stdlib <path>` override, the `--mem`
+/// arena-report flag, and the `--opt <none|speed>` backend level, parsed from the
+/// `run`/`test` arguments (order-independent). `Debug` for the parser's tests.
+#[derive(Debug)]
 struct RunArgs {
     path: PathBuf,
     stdlib: Option<PathBuf>,
     mem: bool,
+    /// The Cranelift `opt_level` for this compile (the `--opt` flag). Defaults to
+    /// [`ck_codegen::BackendOpt::Speed`] — the 2026-07-18-validated strict
+    /// improvement (owner ruling: the backend level is a flag, not a hardcode).
+    opt: ck_codegen::BackendOpt,
 }
 
 /// Parse `run`/`test` arguments: one positional path, an optional `--stdlib
-/// <path>`, and the `--mem` flag (print the entry actor's calculated arena size
-/// vs the measured high-water). A second positional, an unknown flag, or a missing
-/// path is an error.
+/// <path>`, the `--mem` flag (print the entry actor's calculated arena size vs
+/// the measured high-water), and `--opt <none|speed>` (the backend optimization
+/// level, default `speed`). A second positional, an unknown flag, an unknown
+/// `--opt` value, or a missing path is an error.
 fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
     let mut path: Option<PathBuf> = None;
     let mut stdlib: Option<PathBuf> = None;
     let mut mem = false;
+    let mut opt = ck_codegen::BackendOpt::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -271,6 +281,13 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
             "--stdlib" => {
                 let value = iter.next().ok_or("`--stdlib` needs a path")?;
                 stdlib = Some(PathBuf::from(value));
+            }
+            "--opt" => {
+                let value = iter
+                    .next()
+                    .ok_or("`--opt` needs a level (`none` or `speed`)")?;
+                opt = ck_codegen::BackendOpt::from_flag(value)
+                    .ok_or_else(|| format!("`--opt` expects `none` or `speed`, got `{value}`"))?;
             }
             flag if flag.starts_with("--") => return Err(format!("unknown flag `{flag}`")),
             positional if path.is_none() => path = Some(PathBuf::from(positional)),
@@ -281,6 +298,7 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
         path: path.ok_or("`run` needs a path")?,
         stdlib,
         mem,
+        opt,
     })
 }
 
@@ -362,7 +380,7 @@ fn test_cmd(args: &[String], container: &str, work_key: &str) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match run::run_tests(&parsed.path, &stdlib, container, work_key) {
+    match run::run_tests(&parsed.path, &stdlib, container, work_key, parsed.opt) {
         Ok(outcome) => {
             let report = harness::reconcile(&outcome.events);
             print!("{}", report.render());
@@ -528,4 +546,56 @@ fn file_label(path: &Path) -> String {
     path.file_name()
         .and_then(|s| s.to_str())
         .map_or_else(|| path.display().to_string(), ToOwned::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Build the `Vec<String>` argv the parser consumes from string slices.
+    fn argv(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    /// The `--opt` flag defaults to the validated `Speed` level when absent —
+    /// a plain `run <path>` compiles at the backend default (owner ruling,
+    /// 2026-07-18).
+    #[test]
+    fn opt_flag_defaults_to_speed() {
+        let parsed = parse_run_args(&argv(&["main.ck"])).expect("bare path parses");
+        assert_eq!(parsed.opt, ck_codegen::BackendOpt::Speed);
+    }
+
+    /// `--opt none` is accepted and lowers the backend to the un-optimized level.
+    #[test]
+    fn opt_flag_none_is_accepted() {
+        let parsed = parse_run_args(&argv(&["--opt", "none", "main.ck"])).expect("`--opt none`");
+        assert_eq!(parsed.opt, ck_codegen::BackendOpt::None);
+    }
+
+    /// `--opt speed` names the default level explicitly.
+    #[test]
+    fn opt_flag_speed_is_accepted() {
+        let parsed = parse_run_args(&argv(&["--opt", "speed", "main.ck"])).expect("`--opt speed`");
+        assert_eq!(parsed.opt, ck_codegen::BackendOpt::Speed);
+    }
+
+    /// An unknown `--opt` value is a parse error that names the accepted
+    /// spellings (rejected before any compile — the CLI cannot silently pick a
+    /// level the user did not ask for).
+    #[test]
+    fn opt_flag_rejects_unknown_value() {
+        let err = parse_run_args(&argv(&["--opt", "fast", "main.ck"]))
+            .expect_err("`--opt fast` is rejected");
+        assert!(err.contains("none"), "message names `none`: {err}");
+        assert!(err.contains("speed"), "message names `speed`: {err}");
+        assert!(err.contains("fast"), "message echoes the bad value: {err}");
+    }
+
+    /// `--opt` with no following value is a parse error, not a silent default.
+    #[test]
+    fn opt_flag_requires_a_value() {
+        let err = parse_run_args(&argv(&["--opt"])).expect_err("`--opt` alone is rejected");
+        assert!(err.contains("--opt"), "message names the flag: {err}");
+    }
 }
