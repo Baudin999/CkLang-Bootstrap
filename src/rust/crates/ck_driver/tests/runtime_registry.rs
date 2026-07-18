@@ -492,6 +492,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // faithful=yes,bits=8` line; exit 0 with a positive score and ≥ 5.0 s
     // elapsed, freestanding.
     "primes_actor_garage",
+    // `primes_actor_garage_bitwise_run::actor_races_five_seconds_bit_packed_and_reports_a_wellformed_drag_race_line`
+    // — the `bits=1` drag-race sibling: the same verified 5 s race, but the
+    // flag storage is one BIT per odd candidate (62,500 bytes, addressed via
+    // the floor's `band`/`bor`/`ishl`/`sshr` leaves — no operator sugar), so
+    // its pass count measures the bit-packing against the byte version; one
+    // `cklang;<passes>;<seconds>;1;algorithm=base,faithful=yes,bits=1` line;
+    // exit 0 with a positive score and ≥ 5.0 s elapsed, freestanding.
+    "primes_actor_garage_bitwise",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
