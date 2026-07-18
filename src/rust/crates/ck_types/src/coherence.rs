@@ -19,9 +19,10 @@
 //! reference does not resolve to a `Trait` / `Type` in module scope contributes
 //! no row (the "unknown trait in impl" diagnostic is a later slice's). The
 //! implementing type is the **first** type argument (`impl Show<Point>` →
-//! `Point`); a first argument that is a primitive (no `TypeId` yet) or a value
-//! argument is skipped — the language-defined primitive coherence rows land
-//! with `TY4c` (the auto-derive / `Equals` / `Hash` slice).
+//! `Point`); a scalar leaf is an ordinary declared type with a real `TypeId`
+//! (`slice_primitives`), so `impl Add<i8, i8, i8>` registers a row like any nominal
+//! and a primitive's trait satisfaction is a plain table probe — since traits T-2
+//! there is no name-keyed primitive-trait fallback.
 
 use std::collections::HashMap;
 
@@ -41,20 +42,12 @@ use crate::trait_methods::TraitMethodTable;
 /// [traits-and-dispatch · Auto-derive](../../../../docs/impl/type-system/traits-and-dispatch.md#auto-derive)):
 /// `Equals` (field-by-field equality) and `Hash` (field-by-field hash-combine).
 /// Every other trait (`Show`, `Ord`, …) requires an explicit `impl`. This is
-/// **the one place** the derivable-trait set is named; the same set is the
-/// language-defined primitive-trait set ([`PRIMITIVE_TRAITS`]).
+/// **the one place** the derivable-trait set is named. Auto-derive is a separate
+/// concern from primitive trait-satisfaction: since traits T-2 there is **no**
+/// name-keyed primitive-trait table — a scalar leaf's `Equals`/`Ord`/… rows come
+/// from `Prelude.ck`'s real `impl Equals<i8>` (…) coherence rows like any nominal,
+/// never from a Rust `&[&str]` membership test.
 pub(crate) const DERIVABLE_TRAITS: &[&str] = &["Equals", "Hash"];
-
-/// The traits every **primitive** (`Int`, the fixed-width numerics, `Bool`,
-/// `Char`, and the `String` / `EmptyString` split) satisfies **by language
-/// definition**, not by any user `impl`
-/// ([TY4 · primitives are language-defined rows](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md#primitives-are-language-defined-rows-in-the-coherence-table)).
-/// THE ONE PLACE the primitive-trait list lives: a new primitive, or a new
-/// trait primitives should satisfy, is added here and nowhere else. Identical to
-/// [`DERIVABLE_TRAITS`] today (a primitive satisfies exactly what a record can
-/// auto-derive); the two are named separately because they answer different
-/// questions and the stdlib pass may grow them apart.
-const PRIMITIVE_TRAITS: &[&str] = &["Equals", "Hash"];
 
 /// A three-valued coherence answer — the result of asking "does this concrete
 /// type satisfy this trait?" ([`ProjectCoherenceTable::decide`]).
@@ -166,35 +159,18 @@ impl ProjectCoherenceTable {
     ///
     /// - a [`Ty::Nominal`] is one row probe — present → [`Satisfies::Yes`],
     ///   absent → [`Satisfies::No`] (the strict-orphan rule makes this exact:
-    ///   one impl or none);
-    /// - a **scalar leaf** without a user impl row (and `String` /
-    ///   `EmptyString`, until the values slice) falls back to the
-    ///   [`PRIMITIVE_TRAITS`] membership test — a language-defined row. A leaf
-    ///   against a non-language-defined trait is [`Satisfies::Unknown`] (the
-    ///   prelude's scalar impls have not landed, so we cannot say `No`);
+    ///   one impl or none). **A scalar leaf is an ordinary nominal here** (traits
+    ///   T-2): its `Equals`/`Ord`/`Add`/… come from `Prelude.ck`'s real
+    ///   `impl Equals<i8>` (…) coherence rows, probed by this same lookup — there
+    ///   is no Rust name-keyed primitive-trait fallback and no leaf special case;
     /// - anything else (a union, a function, a fail-soft `Unknown`, a `Var`) is
     ///   [`Satisfies::Unknown`] — undecidable here, fail-soft.
     #[must_use]
-    pub fn decide(&self, trait_id: TraitId, ty: &Ty, interner: &Interner) -> Satisfies {
+    pub fn decide(&self, trait_id: TraitId, ty: &Ty, _interner: &Interner) -> Satisfies {
         match ty {
             Ty::Nominal { id, .. } => {
                 if self.implements(trait_id, *id) {
                     Satisfies::Yes
-                } else if interner.is_leaf(*id) || interner.is_string_or_empty(*id) {
-                    // A scalar leaf — OR `String`/`EmptyString`, whose `composes`
-                    // clauses are trimmed until the traits slice (owned debt #3,
-                    // recognized by the well-known id, never a name) — without a
-                    // user impl row: the language-defined primitive rows
-                    // (`Equals`/`Hash`) still hold; any other trait is
-                    // undecidable until the prelude's impls land (a user
-                    // `impl Trait for i8` now registers an ordinary row and is
-                    // caught by the arm above).
-                    let name = interner.resolve(interner.trait_data(trait_id).name);
-                    if PRIMITIVE_TRAITS.contains(&name) {
-                        Satisfies::Yes
-                    } else {
-                        Satisfies::Unknown
-                    }
                 } else {
                     Satisfies::No
                 }
@@ -669,28 +645,33 @@ impl Add<i8, i8, i8> { }
     }
 
     #[test]
-    fn decide_primitive_satisfies_only_language_defined_traits() {
-        let (mut interner, table, equals_id, show_id, _) = fixture();
+    fn decide_primitive_probes_the_table_like_any_nominal() {
+        // traits T-2 (debt #4): the Rust name-keyed primitive-trait fallback is
+        // DELETED. A scalar leaf is an ordinary nominal in `decide` — its trait
+        // satisfaction is a coherence-row probe, nothing else.
+        let (mut interner, mut table, equals_id, show_id, _) = fixture();
         crate::scalar::tests::register_test_leaves(&mut interner);
         let int = crate::scalar::default_int_ty(&interner);
-        // Every scalar leaf satisfies `Equals` by language definition; a leaf
-        // against a non-language-defined trait (`Show`) with no user impl row
-        // is undecidable, not `No` (the prelude's impls have not landed).
-        assert_eq!(table.decide(equals_id, &int, &interner), Satisfies::Yes);
-        assert_eq!(table.decide(show_id, &int, &interner), Satisfies::Unknown);
-        // `String` (values V4 — an ordinary nominal, recognized by the
-        // well-known id) keeps the language-defined primitive-trait fallback
-        // until the traits slice lands its `composes` clauses (owned debt #3).
-        let string_name = interner.intern("String");
-        let string_id = interner.alloc_type(ck_hir::TypeData {
-            name: string_name,
-            span: ck_span::Span::new(ck_span::FileId(0), ck_span::BytePos(0), ck_span::BytePos(0)),
+        let Ty::Nominal { id: int_id, .. } = int else {
+            panic!("the default int leaf is a nominal");
+        };
+        // With NO row in this front-end-only fixture (Prelude's `impl Equals<i8>`
+        // is not linked), a leaf is a decided `No` for BOTH traits — never a
+        // language-defined `Yes`, never the old fail-soft `Unknown`. The
+        // strict-orphan rule makes the absence exact.
+        assert_eq!(table.decide(equals_id, &int, &interner), Satisfies::No);
+        assert_eq!(table.decide(show_id, &int, &interner), Satisfies::No);
+        // Registering an ordinary `Equals` row over the leaf — exactly what
+        // `Prelude.ck`'s `impl Equals<i8>` does — makes the SAME probe say `Yes`.
+        // The leaf flows through the coherence table like any nominal; there is no
+        // special case and no Rust `&[&str]` membership test.
+        let impl_id = interner.alloc_impl(ImplData {
+            trait_id: equals_id,
+            ty: int_id,
+            span: span(),
         });
-        interner.register_string_id(string_id);
-        assert_eq!(
-            table.decide(equals_id, &Ty::nominal(string_id, vec![]), &interner),
-            Satisfies::Yes
-        );
+        table.rows.insert((equals_id, arity_of(&[int_id])), impl_id);
+        assert_eq!(table.decide(equals_id, &int, &interner), Satisfies::Yes);
     }
 
     #[test]

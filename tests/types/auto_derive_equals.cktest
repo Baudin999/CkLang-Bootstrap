@@ -4,6 +4,12 @@ mod AutoDeriveEquals
 
 trait Equals {}
 
+// traits T-2: a primitive field satisfies `Equals` via a REAL coherence row, not
+// the deleted by-name `PRIMITIVE_TRAITS` fallback. `Prelude.ck` supplies this row
+// (`impl Equals<i64>`) globally; this isolated fixture states it locally so the
+// derive over `val: Int` has a row to find — the same law, made explicit.
+impl Equals<Int> {}
+
 record Box composes Equals { val: Int }
 
 # expected: diagnostics

@@ -17,6 +17,9 @@
 //!   R4: no function body in those files exceeds `MAX_FN_LOC` lines.
 //!       `R4_ALLOWLIST` carries the small set of exemptions, each with a
 //!       one-line justification per the project's allow-list policy.
+//!   R7: no Rust name-keyed primitive-trait table survives (traits T-2,
+//!       debt #4) — `PRIMITIVE_TRAITS` is deleted; primitive trait-satisfaction
+//!       flows only through registered coherence rows (`plan_traits §0`).
 //!   F1: `intrinsic.*` is confined to `Floor.ck` — no other corpus `.ck`
 //!       source may name a machine opcode (`plan_intrinsics.md` §5.1).
 //!   F2: the floor registry is closed and 1:1 — every `intrinsic.<opcode>`
@@ -37,6 +40,9 @@ use scan::find_function_bodies;
 /// sibling module to hold this file under its own R3 cap.
 mod floor;
 mod primitives;
+/// R7 (traits T-2) — the deleted name-keyed primitive-trait table stays dead;
+/// split to a sibling module to hold this file under its own R3 cap.
+mod traits;
 mod values;
 
 /// The intended dependency graph. Each entry is

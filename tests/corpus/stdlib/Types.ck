@@ -29,6 +29,22 @@ type Int   = i64
 type Float = f64
 type Size  = u16                     // the type-level bound on every collection
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  The bound spine — every collection carries its maximum size at the type level
+//  (docs/types.md "Collections carry a maximum size"). `Sized` pins the bound as
+//  both a type-identity slot and a readable field; `Collection` adds the length.
+//  (traits T-2: the traits tier lands ahead of the world value-types, which are a
+//  later slice's — plan.md slice 8.)
+// ═══════════════════════════════════════════════════════════════════════════
+
+trait Sized<T, size: Size> {
+   fn size_of(c: T) -> Size            // = size, by construction (the named param)
+}
+
+trait Collection<T, size: Size> composes Sized<T, size> {
+   fn len(c: T) -> usize               // the live count, always ≤ size
+}
+
 // ── Base value types — `String`/`List`/`Map`/`Set` are `newtype`s, not built-ins ──
 // `String` is STRUCTURALLY NON-EMPTY; the empty case is its own type `EmptyString`.
 // The rep is SPELLED, not compiler-known-by-name (nothing is special): a `String`
@@ -36,7 +52,14 @@ type Size  = u16                     // the type-level bound on every collection
 // into the actor region, `len` the live byte count. `size` is the type-level
 // CAPACITY bound (`len ≤ size`). It lowers by the SAME generic value-type law as
 // every POD `newtype`; there is no `resolve == "String"` arm.
-newtype String<size: Size> = (| position: usize, len: usize |)
+//
+// Each composes the behaviour traits it supports. The behaviour traits (`Equals`/
+// `Ord`/`Show`/`Concat`) live in `Prelude.ck` (`mod Prelude`), so an unqualified
+// `composes Equals` here does not yet resolve — the clause is SILENT (debt #14, the
+// same fail-soft the trimmed roster already relied on), a no-op until the operators
+// slice injects the root traits into unqualified scope. Authored toward the root
+// spec; nothing here fakes a row.
+newtype String<size: Size> = (| position: usize, len: usize |) composes Sized<String, size>, Equals, Ord, Show, Concat
 type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKED same-name
                                      // alias (owner, 2026-07-11): the name resolves BY
                                      // ARITY — bare `String` → this default `String<64>`,
@@ -44,6 +67,40 @@ type    String = String<64>          // bare `String` ≡ `String<64>` — LOCKE
 record  EmptyString {}               // the single inhabitant, `""`
 
 // The homogeneous, bounded sequence; the bounded key→value map; the bounded set.
-newtype List<T, size: Size>
-newtype Map<K, V, size: Size>
-newtype Set<T, size: Size>
+newtype List<T, size: Size>   composes Collection<T, size>, Equals, Ord, Show, Concat
+newtype Map<K, V, size: Size> composes Collection<V, size>, Equals, Show
+newtype Set<T, size: Size>    composes Collection<T, size>, Equals, Show
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Base `data` — the one nullable. There is NO `Result`/`Either`/`Err<T>` wrapper
+//  (errors are data, returned in an `or`-union); `Option` is the ordinary "maybe a
+//  value", never an error envelope (docs/types.md "Generics").
+// ═══════════════════════════════════════════════════════════════════════════
+
+data Option<T> {
+   None,
+   Some(T),
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  The Error tier — an error is DATA, never a wrapper. `Error` is a TRAIT that
+//  CONTRIBUTES four fields (mixin): a concrete error is `data X composes Error {…}`.
+//  The author supplies `hint`; the compiler/runtime supply the rest.
+// ═══════════════════════════════════════════════════════════════════════════
+
+trait Error {
+   hint:       String                 // required — the non-empty trailing arg at construction
+   site:       SourceLoc              // provided — compiler-injected file:line:col
+   stacktrace: List<Frame, 64>        // provided — runtime snapshot AT CREATION (bound: 64 frames)
+   cause:      Error or NoCause       // provided — the in-scope handled error, else NoCause
+}
+
+record NoCause {}                                        // zero-field sentinel for `cause`
+record Frame      { fn_name: String, site: SourceLoc }   // one element of a stacktrace
+record SourceLoc  { file: String, line: u32, col: u32 }  // compiler-injected creation site
+
+record AssertViolation composes Error {}                 // raised on a failed predicate
+
+record OutOfMemory   composes Error {}
+record Unreachable   composes Error {}
+record HardwareFault composes Error {}

@@ -7,6 +7,10 @@ fn unwrap(o: Option) -> Int {
   x
 }
 
+# trap
+
+E0731: 4, 6
+
 # expected: cst
 
 /src/ConsPos.ck:
@@ -70,4 +74,12 @@ SourceFile [0..68]
 
 # expected: diagnostics
 
-(none)
+error[E0731]: refutable pattern in `let`: the pattern matches only one of the 2 cases of this `data` union. A `let` binding must be irrefutable — it matches every value of type `Option::None or Option::Some`; use a `match` to handle the cases this pattern can miss
+ --> /src/ConsPos.ck:4:6
+  |
+2 |
+3 | fn unwrap(o: Option) -> Int {
+4 |   let Some(x) = o;
+  |      ^^^^^^^^ E0731
+5 |   x
+6 | }

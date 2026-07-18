@@ -4,6 +4,11 @@ mod DataDeriveClean
 
 trait Equals {}
 
+// traits T-2: the primitive payload `val: Int` satisfies `Equals` via a real
+// coherence row (`Prelude.ck`'s `impl Equals<i64>`, stated locally here), never
+// the deleted by-name `PRIMITIVE_TRAITS` fallback.
+impl Equals<Int> {}
+
 data Maybe composes Equals { Some { val: Int }, None {} }
 
 # page: /src/DataDeriveRow.ck
