@@ -6,6 +6,16 @@ resolve-time disambiguation, alias-carries-its-bound, populated re-bound =
 one-way coercion). The law is the leaf; this file is the how. Scoped and
 anchor-verified 2026-07-17; **re-grep every anchor at dispatch — anchors rot.**
 
+> **LANDED 2026-07-18 as `a11c1bd` (ninth session).** Deviations from this
+> runbook, recorded: (1) bare-ident coercion landed via resolve-time head
+> disambiguation ONLY — no GenericArgs-on-tail-segment parser surface was
+> needed (step 2 overstated it); the bare-angle HEAD production landed for
+> qualified trait calls (`ck_parser/src/path.rs`). (2) The two heterogeneous
+> Prelude impls did NOT land here: their int→float body is gated on the
+> scalar-repr collapse slice (see `handoff.md`, int→float ruling). (3) The
+> corpus inventory below undercounted: 4 inline-source sites + the
+> register-law-era v2/v3 files needed migration at the seam.
+
 ## The two surfaces (from the amended law)
 
 - `x::<…>` — SPECIALIZATION (fills open generics; legal only when one is open).

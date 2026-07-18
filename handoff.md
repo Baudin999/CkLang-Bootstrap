@@ -1,228 +1,239 @@
 # Handoff — CkLang root re-architecture (`wip_v2`)
 
-Owner-requested transition document (2026-07-18, end of eighth session — the
-**let-mut / register-law session**: the parallel intrusion the seventh handoff
-carried as "still LIVE" is now CLOSED, twice over). Every claim below was
-**machine-verified in the writing session** — gates run first-hand, races
-pinned and repeated, every lowering claim proven by disassembly of the emitted
-`.o`. `plan.md` is the sole order authority; this file is a witness, never a
-blueprint. It is the ONLY sanctioned memory file (owner decision; no MEMORY.md,
-no other state files — ever).
+Owner-requested transition document (2026-07-18, end of ninth session — the
+**turbofish / orchestrate session**, run CONCURRENTLY with the eighth
+(register-law) session; the two sessions' landings interleaved on `wip_v2` all
+day and this handoff records the seams). Every claim below was
+machine-verified in the writing session — gates run by the orchestrator
+first-hand on the merged main tree (never inherited from a sub-agent's
+self-report), kills and distinctness grep-proven, both live seams probed
+before landing. `plan.md` is the sole order authority; this file is a witness,
+never a blueprint. It is the ONLY sanctioned memory file (owner decision; no
+MEMORY.md, no other state files — ever).
 
 ## What this session became
 
-Directive: stop the misbehaving let-mut agent, then land the slice correctly.
-It became the project's first full **measure → law → re-measure → re-rule →
-re-land** loop, and ended with the drag race +25% and a better language ruling
-than either starting position:
+Directive: verify the let-mut merge, then execute the turbofish slice
+(pausing at owner questions). Delivered: the let-mut/register-law landings
+verified and re-gated; the owner's `--opt` work landed as its own commit
+(`a1b2281`, authored in the eighth session, committed here from the shared
+tree by owner instruction); and the **turbofish §1b slice landed whole**
+(`a11c1bd`) — with two owner rulings minted along the way (int→float, and the
+budget-honesty loop that re-shaped it).
 
-1. **Forensics.** The first let-mut agent (worktree `agent-a869cf5e8b283f87f`)
-   was audited: it implemented mut locals as Cranelift `Variable`s in codegen
-   (`declare_var`/`def_var`/`use_var`, ~200 LoC of condemned machinery),
-   widened three ratchets to house it, never ran the payoff, never committed.
-   Its front-end half (parser `let mut`, HIR `mutable` flag, resolve thread,
-   **E0746** declared-mut check + fixtures) was salvaged; the lowering half
-   discarded wholesale.
-2. **The store law landed** (`0b40cdd`): `let mut` = fixed one-word
-   `FrameAlloc` frame slot; reads `Load`, `with mut` `Store`s — the state-field
-   law generalized, zero `ck_codegen` changes. Gates: `let_mut_local` (exit 7),
-   `let_mut_loops` (exit 42 — loop-carried / match-arm / nested /
-   read-after-loop). New honest error `LowerError::MutLocalShape` (binder's
-   checked type must be the one `Int`-repr word — judged via
-   `value_repr_of_ty`, NOT the initializer's node shape; a match-merge
-   initializer taught us that). Ratchets: the agent's ck_lower widenings
-   REFUSED (552/71 held by extraction); MAX_FILE_LOC 815→822 kept with dated
-   justification (two cap-tied front-end files only).
-3. **The payoff measured honestly and the store law LOST on P-cores.**
-   `corpus/primes_actor_garage_bitwise_v2` (the let-mut re-expression; old app
-   kept for A/B) — count walk 12→6 memory instr/iter by objdump, yet pinned
-   races: P-core 2894→2520 (−13%), E-core 1570→1900 (+22%). Diagnosis (proven
-   by the E/P flip + disasm): Cranelift fuses `with mut` into RMW `add mem`,
-   which Raptor Cove's store-forward memory renaming cannot rename, while the
-   old code's plain `mov` cursor stores forward near-free. Cranelift
-   `opt_level=speed` (then hardcoded-off) improved both ~7-8% but did NOT
-   rewrite the RMW chain — the backend was not the fix.
-4. **Owner re-ruled — option b, the REGISTER LAW** (`5eb5a87`): a scalar
-   `let mut` local is a **register value threaded through Floor-IR block
-   params** — a TOTAL, unconditional law (no address-of exists, a scalar local
-   provably never escapes, so this is determinism, not optimization). Actor
-   `state` keeps the store law (persistent, observable, visible stores). Still
-   CONDEMNED: conditional/heuristic placement (same source, different cost),
-   and `Variable` machinery in codegen. New `ck_lower::mut_lower` module:
-   reads are value refs, `with mut` is an SSA rebind, loops thread every
-   in-scope mut local through head params (back-edge passes updated values;
-   exits ride the head param by dominance), match merges thread them beside
-   the value param. **Zero `ck_codegen` changes; no ratchet widened**
-   (`match_lower` trimmed to exactly 552; `lower_while_loop` extracted under
-   the 71 fn cap). `docs/syntax.md` §Mutation now states the cost model:
-   local mutation is ALU, state mutation is a visible store.
-5. **`--opt <none|speed>` landed** (`a1b2281`, owner ruling: the opt level is
-   a compiler flag, never a hardcoded backend value): `BackendOpt` carrier in
-   ck_codegen (default `speed`, dated measurement rationale on the enum),
-   plumbed via `ClosureAnalysis` through the driver, CLI parse + usage + 5
-   parse tests. It is a vendored-backend setting, not a lowering decision —
-   the register/store laws are unchanged at either level.
+1. **The two-surface law** (`slice_turbofish.md`, `plan_values_02` §1b as
+   amended 2026-07-17): `x::<T>` stays SPECIALIZATION; `<value>::T` is
+   COERCION, letter-led (`1::u8`, `x::f32`, `"hi"::String`,
+   `[1,2,3]::List<Int,12>`). Value-primary receivers parse a `CoercionTarget`
+   CST node; bare-ident receivers disambiguate AT RESOLUTION (local/param
+   head → coercion; module/type head → path access unchanged). Both surfaces
+   feed the EXISTING `synth_*` coercion readers — one mechanism, two
+   surfaces. **E0747** minted (specialization-on-non-generic; `1::<u8>` is now
+   ill-formed). ~570 corpus sites migrated to the letter form; all genuine
+   `::<` specializations left.
+2. **Bare-angle qualified trait calls** (the debt #33 call surface):
+   `Add<i64,i64,i64>::add(x,y)` parses via a bounded speculative scan —
+   generic args iff the matching `>` is immediately followed by `::`;
+   comparisons proven unaffected (regression fixtures + full-corpus
+   evidence). Resolve skips the trait head (the `SpawnExpr`-style skip);
+   lowering routes into the ONE coherence dispatch (data-last `MethodCall` →
+   TY4 row → `(ImplId, method) → FnId`). New: `ck_parser/src/path.rs`,
+   `ck_resolve/src/trait_call.rs`, `ck_resolve/src/lower/qualified_call.rs`.
+   Runtime stone `qualified_trait_call` (exit 42).
+3. **`receiver_subst` generalized** (4 lines): the primary trait type-var now
+   binds to the operand filling ITS OWN parameter slot — receiver for
+   method-sugar, first operand for `Op<A,B,R>`. The old receiver-always
+   binding was correct for sugar, wrong for heterogeneous qualified calls
+   (false E0702); homogeneous calls masked it. Red-proven by
+   `tests/types/hetero_qualified_dispatch.cktest` (self-contained `Mix<A,B,R>`
+   trait, no Prelude dependency).
+4. **Debt #25 (i64→usize miscompile) closed**: fixed by the §1b rework,
+   verified by the two-surface roundtrip stone (`turbofish_two_surface`,
+   exit 42, `n::usize` → `w::Int` value-preserving).
+5. **Inherited-defect catches (the audit paying rent)**: the first
+   implementation's `ListExpr::elements()` counted the coercion target as a
+   list element (fit-gate off-by-one) and two goldens had been blessed
+   against the buggy output — fixed, re-blessed from real output. Caps held
+   by extraction three times (`expr.rs` 853→652 via the `path.rs` split;
+   `lower/mod.rs` → `qualified_call.rs`; `resolve_expr` split) — never
+   raised.
 
-**Final pinned drag-race table** (passes/5 s, i9-14900KS, taskset same-core,
-all 78,498-validated):
+## The int→float ruling (owner, 2026-07-18) — RULED, deliberately unlanded
 
-| cursors | P-core | E-core |
-|---|---|---|
-| scratch `Region` (session start, opt none) | 2893 | 1581 |
-| store-law slots (opt none) | 2520 | 1914 |
-| register law (opt none) | 3295 | **2061** |
-| register law (`--opt speed`) | **3618** | 2009 |
+The two heterogeneous delegating impls (`impl Add<i8,f32,f32>` + mirror) need
+`i8→f32`. Cross-class `::T` coercion stays REFUSED (plan_values_02 §3 :596;
+`apply_scalar_convert`'s B1 `unreachable!` untouched — verified this session:
+its ONE caller is the `::T` pin path; no per-type convert arms exist
+anywhere). The ruled law, ratified spellings:
 
-Register+speed beats the best old-code configuration by +16.8% (P) and the
-session's starting point by +25% (P) / +30% (E). The E-core `speed`-vs-`none`
-inversion (~2%) is a known Gracemont egraph quirk — recorded, not actioned.
+- `Floor.ck` gains the pure 1:1 leaf
+  `fn fcvt_from_sint<To, From>(x: From) -> To … = intrinsic.fcvt_from_sint(x)`
+  (target generic FIRST — the `load::<T>` reading order; must also appear in
+  `Floor.ckh` or callers get E0302).
+- Prelude gains `impl Convert<i8, f32> { fn into(x: i8) -> f32 =
+  Floor::fcvt_from_sint::<f32, i8>(x) }` — conversion is EXPLICIT
+  (`plan_traits` :60), never a coercion.
+- The two delegating impls are RE-AUTHORED to
+  `= Add<f32,f32,f32>::add(Convert<i8,f32>::into(a), b)` (and mirror) —
+  root `Prelude.ck`'s `a::f32` spelling is superseded by this ruling.
 
-**The session's lesson (carry it):** the store law's P-core loss was REAL and
-the measurement forced the better ruling. Never accept an optimization story
-without a pinned A/B and a disassembly attribution — the P/E-core flip was the
-diagnosis; green gates and instruction counts alone said the opposite of the
-truth.
+**Why unlanded — the budget-honesty loop (the session's lesson):** the owner
+capped the Rust delta at 11 lines; the implementing agent built it fully,
+measured the TRUE minimum at ~24 lines, reverted to green, and reported the
+overage instead of exceeding or compressing. The dominant cost: the
+`mem_types` → `ScalarKind` channel (the FS4 width carrier telling codegen a
+machine-op call's result type) is a 4-bucket enum (`Int/Str/Variant/Byte`) —
+integer-only, no float representation. Owner review judged widening it (a
+5th bucket) the WRONG direction: the lean move is **collapsing `ScalarKind`
+into `LeafRepr`** (the general `{float, signed, size}` attribute repr Floor.ck
+declarations already feed). That collapse slice — which ALSO owns the eighth
+session's **debt #43** (`load::<u32>` "unsupported Floor IR form": the same
+4-bucket bottleneck) — is where fcvt lands. The `.ck` law above was
+type-proven in the worktree before the revert; it re-lands verbatim with that
+slice. Also verified before the revert: the fcvt emit path fires through the
+verbatim opcode emitter (`format.rs` shape table) — content-driven, zero
+per-type dispatch.
+
+## The live-parallel landing (the seams, all probed)
+
+Both sessions committed to `wip_v2` simultaneously; the turbofish worktree was
+based on `0b40cdd` (pre-register-law). At landing (3-way cherry-pick of the
+worktree state onto `d3e6d21`):
+
+- **The 22 `--opt` files**: byte-identical in worktree and main (partition
+  verified by content scan, not self-report) — vanished from the diff.
+- **`runtime_registry.rs`**: auto-merged; probe-verified BOTH sides present
+  (let-mut + v2 entries AND the two new turbofish stones).
+- **`primes_actor_garage_bitwise_v2/Main.ck`**: auto-merged; probe-verified
+  register-law content (12 `let mut`) + migrated pins, zero illegal forms.
+- **`primes_actor_garage_bitwise_v3`** (born at `d3e6d21` DURING the landing):
+  carried ~30 pre-turbofish value pins (`1::<u8>`, `t0::<u64>`,
+  `"…"::<String>`) → E0747 red. Migrated in-landing (letter forms; the
+  `Floor::op::<u8>` path specializations untouched); its 5-second race
+  re-validated green (78,498).
+- **At close, the working tree holds the parallel session's IN-PROGRESS
+  untracked apps** (`…bitwise_v4/`, `…wheel_v1/`): the runtime-coverage gate
+  is red SOLELY on them (its message names exactly those two; they are not in
+  any commit of this session). On this session's commit content the gate is
+  green. Whoever lands those apps registers them.
 
 ## State at stop
 
-- Branch `wip_v2`; HEAD is this docs commit; beneath it `a1b2281` (--opt) →
-  `5eb5a87` (register law) → `0b40cdd` (store law, superseded in-tree but kept
-  in history as the measured baseline) → `64c50e4` (seventh-session docs).
-  Working tree clean except untracked `docs/pitch.md` (owner's, deliberately
-  uncommitted — standing).
-- Gates at close (run first-hand at `a1b2281` content): `cargo fmt --all
-  --check` 0 · `cargo clippy --workspace --all-targets` **0 warnings** ·
-  architecture **15/15** (no new rule; R3 global cap now 822 with dated
-  justification, ck_lower 552/71 and ck_codegen 594/72 HELD) · untrapped
-  ratchet **98** (unchanged; `let_mut_local`'s trap.md deleted as its traps
-  went unfired, absorbed without cap movement) · `cargo test --workspace
-  --no-fail-fast`: **149 strict-suffix green summaries, 161 total ok, ZERO
-  unexpected red** — the only FAILED lines are the 3 intentional
-  CkLang-harness soft-assert demos (counting rule unchanged from the seventh
-  handoff). Key suites re-verified individually: `let_mut_run` 2/2,
-  `primes_actor_garage_bitwise_v2_run` 1/1, `actor_state_run` 6/6 (state
-  fields still store; E0746 holds), `store_load_width` 1/1, `corpus` 4/4(+1
-  ignored), `conformance` 2/2, `runtime_registry` 1/1.
-- **Worktrees pending deletion** (owner call, both superseded):
-  `.claude/worktrees/agent-a869cf5e8b283f87f` (the condemned Variable
-  implementation — salvage complete, reference value spent) and
-  `.claude/worktrees/agent-afeb1f75bbb7af68e` (register law — merged as
-  `5eb5a87`). The owner's own `.worktrees/turbofish` +
-  `.claude/worktrees/baseline-turbofish` carry the in-flight turbofish slice —
-  owner-owned, do not touch.
-- Race artifacts for future A/Bs live in `/tmp/ck-work/ckc/` (old scratch,
-  slots, register, ×opt variants) — `/tmp`, so they evaporate; rebuild from
-  git history if needed (`0b40cdd` compiles the slot law, HEAD the register
-  law).
+- Branch `wip_v2`; HEAD `a11c1bd` (turbofish slice) → `d3e6d21` (v3 corpus,
+  eighth/continuation session) → `0810c59` (eighth handoff) → `a1b2281`
+  (--opt) → `5eb5a87` (register law) → `0b40cdd`. Working tree: untracked
+  `docs/pitch.md` (owner's, standing) + the two in-progress corpus apps
+  (parallel session's — do not touch).
+- Gates at close (orchestrator-run at `a11c1bd` content): `cargo fmt --check`
+  0 · `cargo clippy --all-targets -- -D warnings` 0 · `cargo test --workspace
+  --no-fail-fast`: **154 full-suffix summaries, 153 green + the one
+  documented coverage red on the untracked in-progress apps (not this
+  session's content)** · 3 by-design soft-asserts · untrapped ratchet **98**
+  (unchanged, strict equality) · arch suite 15 rules + `stdlib_type_clean` +
+  **V4** (the two-surface distinctness rule, red-proven: swap a coercion
+  reader to `Turbofish` → named failure) · caps 822/80 + per-crate — all held
+  by extraction, none raised.
+- Worktrees: `.worktrees/turbofish` REMOVED (landed; backup stash dropped).
+  Still present, all spent, delete on owner word:
+  `.claude/worktrees/agent-a869cf5e8b283f87f` (condemned Variable path),
+  `agent-afeb1f75bbb7af68e` (register law, merged), `baseline-turbofish`
+  (0b40cdd baseline copy).
 
 ## Commits this session (oldest first)
 
 | commit | what |
 |---|---|
-| `0b40cdd` | **Store law** (superseded by `5eb5a87`, kept as measured baseline): `let mut` = FrameAlloc slot + Load/Store via the state-field law; E0746 minted (`with mut` on non-mut binding, ck_types `mut_locals` set); `MutLocalShape` honest error; front-end salvage from the condemned agent (parser/CST/HIR/resolve); gates `let_mut_run` + E0746 cktests; `primes_actor_garage_bitwise_v2` corpus app + run gate + registry; ratchet story above; plan.md payoff record incl. the P-core loss and its RMW attribution. |
-| `5eb5a87` | **REGISTER LAW (owner ruling option b)**: new `ck_lower::mut_lower` (SSA rebind map + scope stack), loop head/back-edge/exit threading in `loop_lower`, merge threading in `match_lower`, `state_lower` reduced to the state-field store law; `MutTarget::Slot`/`mut_slots`/per-mut `FrameAlloc` DELETED; docs/syntax.md cost-model sentence; plan.md option-b ruling text; all corpus/gate comments rewritten to the register truth. Zero codegen changes. Disasm proof: `accumulate` loop is `add rax,rdx; add rdx,1; jmp` — zero cursor memory traffic. |
-| `a1b2281` | **`--opt <none|speed>`** (owner ruling: a compiler flag): `BackendOpt` in ck_codegen (default `speed` + rationale), `ClosureAnalysis.opt` plumbing, CLI + usage + 5 parse tests; probes/driver-internal paths pinned to default with comments. |
-
-Earlier: seventh session (traits closed, S7 tuples) and before — see git
-history and the seventh handoff in `64c50e4`'s parent chain.
+| `a1b2281` | **`--opt <none|speed>`** — authored in the eighth session, landed here as its own commit by owner instruction ("land the --opt, wait for the other"): 22 files verified byte-exact against the owner partition (content-scanned), gates run on true HEAD (which already carried `5eb5a87` — zero file overlap verified). |
+| `a11c1bd` | **The turbofish §1b slice** (everything under "What this session became" + the seam reconciliations; 97 files, +2331/−1166; Rust partition: front-end crates +776/−276, driver tests +533/−13, corpus 70 files). Debts #21/#25 closed, #33 split. |
 
 ## NEXT SESSION — ordered work (per plan.md)
 
-**0. First: check whether the owner's turbofish slice merged** (it carries the
-   `::u64` short coercion form; its worktree also held `--opt` before that
-   landed separately — expect the worktree diff to have shrunk). Re-run pickup
-   gates on whatever HEAD you find.
-**1. Turbofish slice** (`slice_turbofish.md`, owner-in-flight — coordinate,
-   don't duplicate): bare-angle `Type<Args>::method(...)` + the `a::f32`
-   coercion letter form; lands Prelude's 2 heterogeneous delegating impls
-   (debt #33). Watch: the flag-agent scout saw a WIP `E0747` fire before
-   `store_load_width`'s expected `E0743` — that fixture may need its
-   assertion order updated when turbofish lands.
-**2. Operators (plan.md slice 7)** (`slice_operators.md`): unchanged from the
-   seventh handoff (kill `binop_lower`/`hir::BinOp`; `2 < 3` → `Ord::lt`;
-   will likely force debt #35). Note for this slice: operator desugars into
-   trait-method calls inside loop bodies now interact with mut-local
-   threading — the merge/loop param machinery is generic, but probe the seam
-   (the S7 lesson stands).
+**1. Operators (plan.md slice 7)** (`slice_operators.md`): kill
+   `binop_lower`/`hir::BinOp` ENTIRELY (`&&`/`||` become `if`-body operators);
+   `Operators.ck` content-first (lex → parse operators → parse rest → run);
+   no associativity. Expect debt #35 (`MethodImpls` arming at the six
+   non-fn-main `lower_body_full` sites — `.cktest` bodies using `<`/`==` will
+   need it). The operator desugar's dispatch route EXISTS now: the
+   qualified-call lowering (`qualified_call.rs`) is the pattern. NOTE: the
+   runbook's `expr.rs` anchors predate this session's `path.rs` split —
+   re-grep. An orchestrate-ready brief was drafted and handed to the owner
+   in-session (chat only, owner-held).
+**2. Scalar-repr collapse slice** (new, owner-shaped this session): collapse
+   `ScalarKind` into `LeafRepr` (delete the 4-bucket shim, carry the
+   attribute repr through `mem_types`); closes debt #43 (u16/u32 widths) and
+   lands the ruled int→float law (fcvt leaf + `Convert<i8,f32>` + the two
+   re-authored delegating impls — completing debt #33's remainder). Order vs
+   operators: independent; either may go first.
 **3. Prelude/literals (plan.md slice 8)**: unchanged.
 **Then**: closeout (`dead_code = "deny"` ON). Actors deferred; handles behind
    actors.
 
 ## Open owner questions
 
-1–3 from the seventh handoff carry forward unchanged (debt #12 value-param
-args; E0726 correct-by-design confirmation; mixed-label tuple slot — info
-only). New:
-4. **Worktree deletion** (state-at-stop bullet): both let-mut agent worktrees
-   are spent — delete on your word.
-5. (Info, no action) E-core `--opt speed` costs ~2% vs `none` on the sieve
-   (Gracemont egraph branch restructuring); P-core gains ~10%. Default stays
-   `speed`; revisit only if an E-core-bound workload ever matters.
+1–3 from the seventh handoff carry forward (debt #12 value-param args; E0726
+correct-by-design confirmation; mixed-label tuple slot — info only). The
+eighth's #4 widens: **four spent worktrees** now await the owner's delete
+word (the three listed under State at stop). The eighth's #5 (E-core --opt
+inversion) stands as info. int→float is RULED (section above) — no longer
+open.
 
-## Tracked-debt register (deltas from the seventh-session register)
+## Tracked-debt register (deltas from the eighth-session register)
 
-- **let-mut slice debts — RESOLVED with the slice**: the plan.md intrusion
-  entry's obligations (parse/HIR/E0746/lowering/payoff) are all landed and
-  measured; the intrusion section in plan.md now carries the full option-b
-  ruling + measurement record as history.
-39. **NEW — sub-word / wide mutable locals**: `MutLocalShape` honestly rejects
-    a non-`Int`-repr `let mut` binder (u8/Bool/String/record). The register
-    law generalizes naturally (a block param per word); land with a real
-    consumer, never speculatively.
-40. **NEW — `for` + `let mut` threading is implemented but corpus-untested**;
-    `defer`/`trap` × carried mut locals likewise untested (unchanged scope
-    from the store-law version). A small corpus stone for each when touched.
-41. **NEW — mutable destructure** (`let mut R { x } = …`) declares no mutable
-    binding (single-binder discipline; falls to the immutable path, E0746 on
-    rebind attempts). Later slice, documented in `mut_binder_local`.
-42. **NEW — RMW isel note (historical)**: at `--opt none` Cranelift selects
-    RMW `add mem` for store-law-style patterns that defeat P-core store
-    forwarding. Moot for locals under the register law; remember it if a
-    future slice puts a hot loop-carried value behind the STATE store law.
-43. **NEW — `load`/`store` width gap**: `Floor::load::<u32>` fails codegen
-    ("unsupported Floor IR form") — only the corpus-exercised widths (u8,
-    64-bit) lower today. Found by `primes_actor_garage_bitwise_v3`'s tail
-    read (worked around with four `load::<u8>`s, off the hot path). Close it
-    as ONE generic width law when a real consumer needs u16/u32, never a
-    per-width arm.
-All prior entries (1, 5–9, 12, 14–22, 24–30, 32–38) carry forward unchanged.
+21. ~~§1b two-turbofish split~~ — **CLOSED by `a11c1bd`** (implemented whole;
+    V4 arch rule; E0747).
+25. ~~i64→usize conversion turbofish miscompile~~ — **CLOSED by `a11c1bd`**
+    (fixed by the rework; roundtrip stone green).
+33. **SPLIT**: the bare-angle call surface + letter form are LANDED; the two
+    heterogeneous delegating impls remain OPEN, gated on the scalar-repr
+    collapse slice (next-session item 2) — the ruled `.ck` law is recorded
+    above and re-lands verbatim there.
+44. **NEW — doc-prose `::<T>` drift**: illustrative prose in several docs and
+    older corpus comments still shows the pre-§1b coercion spelling
+    (`::<u8>`); no compiling code uses it (E0747 enforces). Haiku sweep
+    riding any slice.
+45. **NEW — `slice_turbofish.md` runbook deviation record**: bare-ident
+    coercion landed via resolve-time head disambiguation ONLY (no
+    GenericArgs-on-tail-segment surface was needed); the runbook's step-2
+    phrasing overstated the parser change. Header note added this session;
+    fold any further truth-up into the next doc pass.
+All prior entries (1, 5–9, 12, 14–20, 22, 24, 26–32, 34–43) carry forward
+unchanged. (#35 is expected to be FORCED by the operators slice; #43 is
+now co-owned by next-session item 2.)
 
 ## Operating mandates (owner-set; unchanged, plus this session's additions)
 
-- Strict subtraction; orchestrator personally re-runs gates and grep-proves
-  kills before landing; one slice per commit on `wip_v2`.
-- Probe-first discipline, extended by this session: **pinned A/B + disasm
-  attribution before believing ANY performance claim** — and when a hybrid-CPU
-  box gives contradictory numbers, pin per-core-type; the contradiction IS
-  the diagnosis.
-- Lowering-law discipline (the session's core): a placement/cost decision is
-  either in the source or in one TOTAL documented law — never conditional,
-  never in codegen (codegen chooses nothing), never a heuristic pass. The
-  backend's own optimizer runs behind the visible `--opt` flag only.
-- Model ladder unchanged (orchestrator on Fable; Opus for implementation
-  under closed briefs — this session: 3 Opus dispatches: forensics, --opt,
-  register law; the register brief's STOP-triggers went unused; the first
-  let-mut agent's failure was a stale pre-ruling brief — briefs must cite the
-  ruling commit).
-- Worktrees: agent worktrees auto-branch from HEAD — verify the base commit
-  in the brief (`agent-a869cf5e8b283f87f` sat 177 commits stale;
-  `agent-afeb1f75bbb7af68e` reset itself to `wip_v2` correctly and said so).
+- Strict subtraction; orchestrator personally re-runs gates on the MERGED
+  main tree and probes every seam before landing; one slice per commit on
+  `wip_v2`.
+- **Live-parallel landing protocol (new, this session):** when two sessions
+  share `wip_v2`, (a) verify partition claims by content scan, never by
+  report; (b) expect seam files to be BORN mid-landing (v3 was) — re-run the
+  migration/law over anything newer than the worktree base; (c) distinguish
+  working-tree red from commit-content red — a gate red caused solely by
+  another session's untracked in-progress files is documented, not chased;
+  (d) commit ONLY the staged set (never `-a`) so in-progress parallel work
+  cannot ride along.
+- **Budget honesty (new):** a line-budget brief means build → measure the true
+  minimum → if over, REVERT TO GREEN and report the number — never exceed,
+  never compress into hostile one-liners. The 11→24 fcvt loop produced a
+  better ruling (the repr collapse) than either squeezing or silently
+  landing would have.
+- Worktree isolation is standing for ALL implementation agents (owner order
+  this session). Probe-first, pinned-A/B, lowering-law, and model-ladder
+  mandates unchanged from the eighth handoff.
 - Tuple discipline: carry VERBATIM per the seventh handoff.
-- Arch harness: 15 rules + `stdlib_type_clean`; untrapped ratchet **98**;
-  file caps global 822 (dated justification) / ck_lower 552 / ck_codegen 594;
-  fn caps 71/72 — all held by extraction this session, three times.
 
 ## Pickup checklist
 
 ```
-git -C ~/Projects/CkLang log --oneline -4   # this docs HEAD; a1b2281, 5eb5a87, 0b40cdd beneath
+git -C ~/Projects/CkLang log --oneline -6   # a11c1bd; d3e6d21, 0810c59, a1b2281, 5eb5a87, 0b40cdd beneath
 cd ~/Projects/CkLang/src/rust
-cargo fmt --all --check && cargo clippy --workspace --all-targets
-cargo test --workspace --no-fail-fast       # EXPECT: 149 strict-green, 3 intentional soft-assert FAILED
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
+cargo test --workspace --no-fail-fast
+# EXPECT: 154 full-suffix summaries; green EXCEPT runtime_registry's coverage
+# gate IF the parallel session's v4/wheel_v1 apps are still untracked-unregistered
+# (its message names them); 3 intentional soft-assert FAILED lines.
 ```
-Then read `plan.md` (incl. the option-b ruling in §"Owner-directed intrusion
-slices") → `plan_execution.md` → this file → `docs/syntax.md` §Mutation (the
-cost model is now normative) → `slice_turbofish.md` only in coordination with
-the owner's in-flight worktree. Re-grep every runbook anchor — this session
-re-proved it: the first let-mut dispatch failed on a stale brief that offered
-a since-condemned mechanism as "RECOMMENDED".
+Then read `plan.md` → `plan_execution.md` → this file → the target slice's
+runbook, re-grepping every anchor (`slice_operators.md`'s expr.rs anchors are
+stale — the path cluster moved to `ck_parser/src/path.rs` this session).
