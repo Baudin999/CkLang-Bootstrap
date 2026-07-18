@@ -266,6 +266,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // caller repacks) — no frame pointer crosses; `swap` proves the field words
     // travel; exit 42, freestanding.
     "record_fn_cross",
+    // `tuple_fn_cross_run::fn_main_roundtrips_a_tuple_through_a_call_by_value`
+    // — the S7 tuple-lowering gate: a `(| … |)` tuple VALUE, built from a
+    // positional literal, crosses a user-fn boundary BY VALUE both ways (return
+    // unpack + arg flatten/repack) as the SAME FC-a word-list a record crosses
+    // by — a tuple is an unnamed record over its ordered components (§2a). Exit
+    // 42, freestanding. Field PROJECTION (`p.x`) lands with the concurrent slice,
+    // so the exit is sourced from a scalar, never faked from the tuple's bytes.
+    "tuple_fn_cross",
     // `record_totality_run::fn_main_lowers_every_record_form` — the L1 gate: one
     // `fn main` lowers a nested ctor + projection chain, a record literal field
     // that is a call, a record literal as a call arg, an inline
