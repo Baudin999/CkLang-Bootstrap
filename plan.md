@@ -282,7 +282,32 @@ depend on earlier ones.
     ring-fence leaves behind. The meta-stream wire-format question is reserved
     to the owner at scheduling time.
 
-## Deferred / archived (in `docs/old/`)
+## Owner-directed intrusion slices (out of sequence)
+
+Slices the owner pulled forward out of the settled sequence above. An intrusion
+obeys every law a numbered slice obeys; it is listed here, never renumbered into
+the build order, and it must not widen the surface or the floor.
+
+- **let-mut — loop-carried mutable locals** (owner directive, 2026-07-18).
+  Motivation: a `while<N>` body cannot carry a mutable local across the
+  back-edge, so hot loops keep cursors in scratch `Region` words — disassembly
+  of `corpus/primes_actor_garage_bitwise` showed the sieve's count walk spending
+  11 of 12 memory ops per iteration on cursor/accumulator bookkeeping (plus the
+  region-base stack reloads that exist only to serve it), while the compiler's
+  own `while<N>` bound counter rides a loop-head block param in a register.
+  The surface is **already law** — `let mut` + `with mut`
+  ([docs/syntax.md](docs/syntax.md) §Mutation: one mutation operator, no bare
+  `=`, `i with mut i + 1` is the named accumulator/counter idiom) — so the
+  slice is pure implementation, **no new surface, no new floor leaf**: parse
+  `let mut`; a mutability flag on HIR `Let`; the declared-`mut` check in
+  `ck_types` (`with mut` on a non-`mut` local is an error; the full M4
+  ownership pass stays its own later slice); `with mut` on a local lowers to
+  an SSA rebind; a mut local live across a `while<N>` back-edge threads as a
+  loop-head **block param** — the identical mechanism the bound counter
+  already uses (`ck_lower/src/lower/loop_lower.rs`; codegen's block-param
+  plumbing is already generic, so near-zero codegen change). Close-out owns:
+  the `for-in` body story if scoped out, and re-expressing the corpus
+  scratch-cursor loops over the new form.
 
 Functional and superseded work, moved out of the active root but kept:
 

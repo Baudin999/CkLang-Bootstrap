@@ -9,6 +9,40 @@ the sole order authority; this file is a witness, never a blueprint. It is the
 ONLY sanctioned memory file (owner decision; no MEMORY.md, no other state files
 — ever).
 
+## PARALLEL INTRUSION — drag-race / let-mut session (2026-07-18, runs beside the traits session)
+
+A second session ran **in parallel** with the traits/tuple work, owner-directed,
+touching only the corpus, the driver's test registry, and the planning docs —
+never the traits/tuple files. Machine-verified in that session:
+
+- **`corpus/primes_actor_garage_bitwise` landed** (`6c54051` app + run gate,
+  `40be04c` RUNTIME_TESTED entry): the bits=1 drag-race sibling — one bit per
+  odd candidate, addressed via the floor's `band`/`bor`/`ishl`/`sshr` leaves
+  called by name (operator sugar not landed; every generic leaf call carries
+  the turbofish pin — synthesis cannot infer `T` from a typed arg mixed with a
+  bare literal). Gate green end-to-end: 2,887 passes/5 s vs 2,718 for bits=8
+  (~6% — far below the ~8× memory-traffic cut).
+- **Root cause proven by disassembly** of the emitted `.o`: the count walk is
+  12 memory ops/iteration, ONE genuine (the flag load) — the rest is
+  scratch-Region cursor/accumulator round-trips plus the region-base stack
+  reloads serving them, unremovable by Cranelift (opaque-pointer aliasing).
+  The `while<N>` bound counter in the same loop rides a block param in a
+  register (`add $0x1,%rax`) — the mechanism the fix needs already exists.
+- **Investigation (validated):** the surface is already law — `let mut` +
+  `with mut i + 1` (docs/syntax.md §Mutation, the named accumulator idiom);
+  the gap is front-end only (parser `let` takes no `mut`; HIR `Let` has no
+  flag; `lower_with_mut` is state-field-only, else `LowerError::WithMutTarget`;
+  `construct.rs` defers the uniq check to M4). Codegen needs ~nothing: block
+  params are generic (`bind_block_params`, `Jump{args}`).
+- **The let-mut slice is dispatched** to a worktree agent (see plan.md
+  §"Owner-directed intrusion slices"); protocol: orchestrator validates the
+  worktree diff AND re-disassembles the bitwise `.o` before any merge to
+  `wip_v2`. Until that merge lands, `let mut` does not parse on this branch.
+- **Incident, resolved:** an orchestrator commit briefly swept the tuple
+  session's *staged* files in (`e7a7d2d`); it was immediately `reset --soft`
+  and re-committed as registry-only (`40be04c`) — the tuple work sits staged
+  again, untouched, owned by its session.
+
 ## What this session became
 
 Directive: "deliver traits." Delivered: the **opener fully closed** (all 4
