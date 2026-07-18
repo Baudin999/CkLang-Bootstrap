@@ -553,6 +553,28 @@ const RUNTIME_TESTED: &[&str] = &[
     // walk GRAIN against `primes_actor_garage_bitwise_v2`; same drag-race
     // line; exit 0 with a positive score and ≥ 5.0 s elapsed, freestanding.
     "primes_actor_garage_bitwise_v3",
+    // `primes_actor_garage_bitwise_v4_run::actor_races_five_seconds_on_a_recycled_region_and_reports_a_wellformed_drag_race_line`
+    // — the RECYCLED-REGION drag-race sibling (allocation lifetime as a SOURCE
+    // decision, zero compiler change): the same verified 5 s bit-packed race
+    // as v3, but the flag region is `os_acquire`d ONCE in `spawn` and re-zeroed
+    // in place at word grain every pass (zero per-pass kernel crossings), the
+    // strike cursor is strength-reduced to bit space, and the count walk takes
+    // two words per iteration — so its pass count measures allocation
+    // recycling + cursor grain against `primes_actor_garage_bitwise_v3`; same
+    // drag-race line; exit 0 with a positive score and ≥ 5.0 s elapsed,
+    // freestanding.
+    "primes_actor_garage_bitwise_v4",
+    // `primes_actor_garage_wheel_v1_run::actor_races_five_seconds_on_wheel30_and_reports_a_wellformed_drag_race_line`
+    // — the WHEEL-CLASS drag-race sibling (algorithm class as a SOURCE
+    // decision, honestly tagged `algorithm=wheel`): a wheel-30 sieve on the v4
+    // recycled-region chassis — one bit per residue of {1,7,11,13,17,19,23,29}
+    // mod 30, sieving from f = 7, each prime's walk unrolling its 8 multiplier
+    // residue classes; `/30`/`%30` via multiply-shift, the wheel's shape as
+    // DATA in a table region — so its pass count measures the algorithm CLASS
+    // against the base siblings; wheel drag-race line; exit 0 with a positive
+    // score (every pass counted 78,498, with 2/3/5 counted back in) and
+    // ≥ 5.0 s elapsed, freestanding.
+    "primes_actor_garage_wheel_v1",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
