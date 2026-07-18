@@ -562,8 +562,7 @@ fn lower_main_floor(
     let resolved_body = &resolved.bodies[body_idx];
     let hir = lower_body(body_node, resolved_body, &f.src, interner);
     // LC1: lower with `main`'s real `TypeckResults`, re-checked against the
-    // project-global tables (R2c binder names let a record destructure lower to
-    // field-name → local `FieldBind`s — `ck_lower` has no interner).
+    // project-global tables (R2c binder names let a record destructure lower).
     let types = typecheck::fn_body_types(
         fn_decl,
         &hir,
@@ -574,8 +573,7 @@ fn lower_main_floor(
         scope,
         interner,
     );
-    // LC6: enumerate `main`'s own generic call sites — each manifest
-    // instantiation mints a stamp seeding the discovery worklist.
+    // LC6: enumerate `main`'s own generic call sites — each mints a stamp.
     let mut pending = Vec::new();
     let stamps = super::mono::stamps_for_body(
         &hir,
@@ -586,9 +584,8 @@ fn lower_main_floor(
         &mut pending,
         None,
     )?;
-    // LC2/LC5: the pass consumes the variant fact table (built from the HIR
-    // before lowering) — arm tags, the per-union mixed repr rule, and the
-    // tagged-record layouts.
+    // LC2/LC5: the pass consumes the variant fact table (arm tags, the per-union
+    // mixed repr rule, and the tagged-record layouts), built from the HIR.
     let variant_facts = build_variant_facts(
         &f.tree,
         &f.src,
@@ -606,6 +603,8 @@ fn lower_main_floor(
     );
     // FC-a/FC-b: `main` passes records + mixed unions by value under the shared ABI table.
     let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
+    // T-1b: settle `main`'s resolved trait-method calls to their impl `FnId`s.
+    let method_impls = super::mono::method_impls_for_body(&hir, &types, interner);
     let floor = ck_lower::lower_body_full(
         &hir,
         &types,
@@ -616,6 +615,7 @@ fn lower_main_floor(
         &record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &stamps,
+        &method_impls,
         &raise_facts,
         seam.arena,
         seam.supervisor,

@@ -89,6 +89,7 @@ fn try_lower_src(
         &ck_lower::layout::RecordLayouts::default(),
         (None, None),
         &GenericStamps::default(),
+        &ck_lower::MethodImpls::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
         facts,

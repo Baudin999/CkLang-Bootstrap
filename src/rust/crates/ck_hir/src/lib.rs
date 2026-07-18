@@ -387,6 +387,24 @@ pub struct Interner {
     /// the floor loading first). Downstream stages key on the resulting
     /// [`TypeId`], never on this name.
     nominal_ids: HashMap<Symbol, TypeId>,
+    /// Every `impl` method's minted [`FnId`], keyed by its **method name-token
+    /// span** (T-1b). Impls are anonymous, so their methods never enter a
+    /// module symbol table; N1 collection mints one `FnId` per impl method here
+    /// (the span is a stable, globally-unique key, the same discipline
+    /// `slot_bodies` / `GenericStamps` use), so N3 body resolution, the
+    /// signature lift, and driver discovery all reach the SAME `FnId` for an
+    /// impl method by re-deriving its span from the CST. The `(ImplId, method)`
+    /// call-site registry ([`Self::impl_method`]) is built from these later, in
+    /// the coherence pass where the `ImplId` is born. Methods in [`crate::impls`].
+    impl_method_fns: HashMap<Span, FnId>,
+    /// The call-site registry: one impl method's minted [`FnId`] keyed by its
+    /// owning `(ImplId, method Symbol)` (T-1b). Built in the coherence pass
+    /// (where the `ImplId` is minted) by looking each method's `FnId` up in
+    /// [`Self::impl_method_fns`]. A resolved `MethodCall` reaches its concrete
+    /// body through it — the operand types select the `ImplId` (via
+    /// `coherence.impl_of`), and this maps that to the method's `FnId` for a
+    /// direct static `Call`. Mirrors `record_fields`; methods in [`crate::impls`].
+    impl_method_registry: HashMap<(ImplId, Symbol), FnId>,
 }
 
 impl Interner {
@@ -695,6 +713,12 @@ pub use expr::{
 // The same-name-by-arity default-instantiation methods of [`Interner`]; housed
 // beside the other side-table modules to keep this file under the R3 cap.
 mod arity;
+
+// The impl-method identity side-tables (`impl_method_fns` span→FnId +
+// `impl_method_registry` (ImplId, method)→FnId) — the T-1b impl-body pipeline's
+// FnId spine. Methods housed next to their tables to keep this file under the R3
+// line-count cap.
+mod impls;
 
 // The field arena + per-owner field side-table methods of [`Interner`]; housed
 // next to their tables to keep this file under the R3 line-count cap.

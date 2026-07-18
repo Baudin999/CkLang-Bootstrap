@@ -203,6 +203,7 @@ fn lower_spawn_entry(
         &record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
+        &ck_lower::MethodImpls::default(),
         &ck_lower::RaiseFacts::default(),
         seam.arena,
         seam.supervisor,

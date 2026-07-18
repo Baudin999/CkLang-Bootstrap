@@ -9,6 +9,11 @@ impl Show<Point> {
 
 fn next() {}
 
+# trap
+
+E0046: 4, 3
+E0301: 5, 33
+
 # expected: cst
 
 /src/Bad.ck:
@@ -92,6 +97,7 @@ SourceFile [0..89]
 # expected: diagnostics
 
 error[E0046]: expected `fn` to start an impl method, or `}`
+error[E0301]: cannot find `x` in this scope
  --> /src/Bad.ck:4:3
   |
 2 |
@@ -99,4 +105,6 @@ error[E0046]: expected `fn` to start an impl method, or `}`
 4 |   { 42 }
   |   ^ E0046
 5 |   fn show(p: Point) -> String { x }
+  |                                 ^ E0301
 6 | }
+7 |

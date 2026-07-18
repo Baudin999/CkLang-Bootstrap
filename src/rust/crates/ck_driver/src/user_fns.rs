@@ -368,6 +368,10 @@ fn lower_callee_body(
         interner,
         &cx.tables.payload_types,
     );
+    // T-1b: a discovered callee (an impl method body included) may itself call
+    // trait methods — settle those to their impl `FnId`s so they lower to direct
+    // `Call`s the walk then discovers transitively.
+    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner);
     ck_lower::lower_body_full(
         &hir,
         &types,
@@ -378,6 +382,7 @@ fn lower_callee_body(
         record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &stamps,
+        &method_impls,
         raise_facts,
         cx.seam.arena,
         cx.seam.supervisor,
@@ -418,15 +423,31 @@ pub(crate) fn fn_decls_by_id<'a>(
 ) -> HashMap<FnId, FnDecl<'a>> {
     let mut map = HashMap::new();
     for node in child_nodes(tree) {
-        let Some(DeclHead::Fn(f)) = DeclHead::from_node(node) else {
-            continue;
-        };
-        let Some(name) = f.name() else {
-            continue;
-        };
-        let sym = interner.intern(name.text(src));
-        if let Some(ItemRef::Fn(fn_id)) = scope.lookup(sym).map(|e| e.item) {
-            map.insert(fn_id, f);
+        match DeclHead::from_node(node) {
+            Some(DeclHead::Fn(f)) => {
+                let Some(name) = f.name() else {
+                    continue;
+                };
+                let sym = interner.intern(name.text(src));
+                if let Some(ItemRef::Fn(fn_id)) = scope.lookup(sym).map(|e| e.item) {
+                    map.insert(fn_id, f);
+                }
+            }
+            // T-1b: impl methods are anonymous (no scope entry) but DO join the
+            // discovery spine — a resolved method call lowers to a `Ref` to the
+            // method's minted `FnId`, which `user_callees` finds. Map each impl
+            // method's `FnId` (looked up by its name span, the N1-minted handle)
+            // to its `FnDecl` so `resolve_work` locates + lowers it, rather than
+            // silently missing it (the runbook's breakage point).
+            Some(DeclHead::Impl(impl_decl)) => {
+                for method in impl_decl.methods() {
+                    let Some(name) = method.name() else { continue };
+                    if let Some(fn_id) = interner.impl_method_fn(name.span) {
+                        map.insert(fn_id, method);
+                    }
+                }
+            }
+            _ => {}
         }
     }
     map

@@ -6,6 +6,11 @@ impl <Point> {
   fn show(p: Point) -> String { x }
 }
 
+# trap
+
+E0042: 3, 6
+E0301: 4, 33
+
 # expected: cst
 
 /src/Bad.ck:
@@ -66,6 +71,7 @@ SourceFile [0..62]
 # expected: diagnostics
 
 error[E0042]: expected trait name (identifier) after `impl`
+error[E0301]: cannot find `x` in this scope
  --> /src/Bad.ck:3:6
   |
 1 | mod Bad
@@ -73,4 +79,5 @@ error[E0042]: expected trait name (identifier) after `impl`
 3 | impl <Point> {
   |      ^ E0042
 4 |   fn show(p: Point) -> String { x }
+  |                                 ^ E0301
 5 | }

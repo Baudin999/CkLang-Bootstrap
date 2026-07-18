@@ -327,6 +327,18 @@ impl<'a> ImplDecl<'a> {
             .flat_map(child_nodes)
             .filter_map(TypeRef::from_node)
     }
+
+    /// The impl body's **methods**, in source order — each a full
+    /// [`SyntaxKind::FnDecl`] node (an impl method is structurally identical to
+    /// a free function: signature plus a block-balanced or `= expr` body, per
+    /// `ck_parser::impl_decl`). Projected as [`FnDecl`] so the same `name()` /
+    /// `params()` / `return_type()` / `body()` accessors a top-level `fn` uses
+    /// read an impl method (T-1b: impl methods join the ordinary `FnId` spine).
+    pub fn methods(&self) -> impl Iterator<Item = FnDecl<'a>> {
+        child_nodes(self.0)
+            .filter(|n| n.kind == SyntaxKind::FnDecl)
+            .map(FnDecl)
+    }
 }
 
 impl<'a> FnDecl<'a> {

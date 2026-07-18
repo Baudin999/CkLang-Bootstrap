@@ -57,7 +57,16 @@ use ck_cktest::{
 /// both fixtures were brought fully under `# trap` coverage — `program_match`'s
 /// 11 diagnostics and `list_with_rest`'s 1 — so each now contributes 0 and the
 /// cap tightens by 10.
-const MAX_UNTRAPPED_DIAGNOSTICS: usize = 102;
+///
+/// 98 (2026-07-18, traits T-1b — the impl-body pipeline): impl method bodies now
+/// resolve + typecheck (debt #34), so the five `tests/parser/impl/` fixtures
+/// whose impl bodies reference undefined names (`x` / `None`) fire true **E0301**
+/// cascades (`iter_multi_param` — a well-formed impl — legitimately so). Rather
+/// than let those ride untrapped (they would have pushed the total to 108), all
+/// five were brought fully under `# trap` coverage — their pre-existing parser
+/// errors (E0042/E0043/E0045/E0046) included — so each contributes 0 and the cap
+/// tightens by 4 (the four malformed fixtures' formerly-untrapped parser errors).
+const MAX_UNTRAPPED_DIAGNOSTICS: usize = 98;
 
 /// Enforces the [`MAX_UNTRAPPED_DIAGNOSTICS`] ratchet. Fails if the suite has
 /// *more* untrapped diagnostics than the cap (regression) **or fewer** (the cap

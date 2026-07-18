@@ -24,7 +24,7 @@
 //! [`Ty::Nothing`] receiver is structurally dead code (**E0720**).
 
 use ck_diag::Diagnostic;
-use ck_hir::{ExprId, Interner, Symbol, TraitId};
+use ck_hir::{ExprId, ImplId, Interner, Symbol, TraitId};
 use ck_span::Span;
 
 use crate::check::Walker;
@@ -156,15 +156,22 @@ pub(crate) fn check_arg_types(
 /// The `(trait, method)` a `TY5` method-call resolved to — the canonical
 /// `Tr::method(receiver, …)` form, recorded against the `MethodCall`'s
 /// [`ExprId`](ck_hir::ExprId) in [`TypeckResults::resolved_method`](crate::TypeckResults).
-/// Trait method signatures carry no [`FnId`](ck_hir::FnId) in v0 (only `impl`
-/// bodies do), so the method is identified by its interned name; the chosen
-/// trait plus the name reconstruct the root-form call.
+/// The chosen trait plus the name reconstruct the root-form call; the
+/// [`impl_id`](Self::impl_id) pins the **concrete impl** the operand types
+/// select (T-1b), the bridge the driver crosses to the method's minted `FnId`
+/// so lowering emits a direct `Call` (not a name-keyed dispatch).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ResolvedMethod {
     /// The trait the call dispatches through (the `Tr` in `Tr::method`).
     pub trait_id: TraitId,
     /// The method's interned name (`method` in `Tr::method`).
     pub method: Symbol,
+    /// The concrete `impl` the operand types select ([`ProjectCoherenceTable::impl_of`]
+    /// over the call's input positions), or `None` when the receiver is a
+    /// symbolic `where`-bound `Var` (no concrete impl at this site) or no row
+    /// exists. The driver reads `(impl_id, method) → FnId` off the interner to
+    /// rewrite the call to a direct `Call(Ref(Item(Fn)))`.
+    pub impl_id: Option<ImplId>,
 }
 
 /// What the walker does with one resolved method call: the call's result type,
@@ -200,9 +207,18 @@ pub(crate) fn apply_resolution(
         diagnostic,
     };
     match resolution {
-        MethodResolution::Resolved { trait_id, ret, .. } => MethodOutcome {
+        MethodResolution::Resolved {
+            trait_id,
+            impl_id,
+            ret,
+            ..
+        } => MethodOutcome {
             ty: ret,
-            resolved: Some(ResolvedMethod { trait_id, method }),
+            resolved: Some(ResolvedMethod {
+                trait_id,
+                method,
+                impl_id,
+            }),
             diagnostic: None,
         },
         MethodResolution::Skip => unknown(None),
@@ -248,6 +264,9 @@ pub(crate) enum MethodResolution {
     Resolved {
         /// The chosen trait — the `Tr` in the canonical `Tr::f(args…, r)` form.
         trait_id: TraitId,
+        /// The concrete `impl` the operand types selected (T-1b) — `None` for a
+        /// symbolic `where`-bound receiver (no concrete impl) or a missing row.
+        impl_id: Option<ImplId>,
         /// The full substituted parameter list. The leading entries
         /// (`params[..args.len()]`) are checked against the call's explicit
         /// arguments (E0702); the final entry is the already-checked receiver.
@@ -413,10 +432,20 @@ pub(crate) fn resolve_method_call(
                 // parameter (`-> String`, `s: String`) has no `Var` to rewrite.
                 let subst_map = receiver_subst(recv_ty, trait_id, sig, &operands, coherence);
                 let subst = |t: &Ty| crate::instantiate::subst_vars(t, &subst_map);
+                // T-1b: the concrete impl the operand types select (the SAME
+                // input-position key `receiver_subst` binds through); a symbolic
+                // `Var` receiver has no impl (its `impl_of` misses).
+                let impl_id = match recv_ty {
+                    Ty::Nominal { .. } => {
+                        coherence.impl_for_inputs(trait_id, &input_key_ids(sig, &operands))
+                    }
+                    _ => None,
+                };
                 // Data-last: the receiver binds the *final* parameter; the
                 // leading parameters are the call's explicit arguments.
                 Candidate {
                     trait_id,
+                    impl_id,
                     expected_recv: sig.params.last().map_or(Ty::Unknown, &subst),
                     recv_param_span: sig.recv_param_span,
                     params: sig.params.iter().map(&subst).collect(),
@@ -447,6 +476,7 @@ fn select_candidate(matches: Vec<Candidate>, recv_ty: &Ty) -> MethodResolution {
             let c = accepting.pop().expect("len checked == 1");
             MethodResolution::Resolved {
                 trait_id: c.trait_id,
+                impl_id: c.impl_id,
                 params: c.params,
                 arg_secondary: c.name_span,
                 ret: c.ret,
@@ -473,6 +503,10 @@ fn select_candidate(matches: Vec<Candidate>, recv_ty: &Ty) -> MethodResolution {
 /// result type to record on a clean resolution.
 struct Candidate {
     trait_id: TraitId,
+    /// The concrete `impl` the operand types select (T-1b) — probed once here,
+    /// off the same input-position key `receiver_subst` binds non-primary
+    /// parameters through. `None` for a symbolic `where`-bound receiver.
+    impl_id: Option<ImplId>,
     expected_recv: Ty,
     recv_param_span: Span,
     params: Vec<Ty>,

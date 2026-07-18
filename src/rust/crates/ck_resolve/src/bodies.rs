@@ -198,9 +198,7 @@ fn resolve_decl_head(
     slot_bodies: &mut BTreeMap<Span, ResolvedBody>,
 ) {
     match decl {
-        // A function: parameters form the body's outermost frame, enclosing
-        // the body block (so a body `let` may shadow a parameter). An
-        // `= intrinsic` body skips resolution; E0309 is a separate pass.
+        // A function (an `= intrinsic` body skips resolution — E0309 is separate).
         DeclHead::Fn(f) => {
             if let Some(fn_id) = lookup_decl_fn(scope, src, interner, f.name()) {
                 bodies_by_fn.insert(fn_id, bodies.len());
@@ -209,9 +207,8 @@ fn resolve_decl_head(
             resolve_fn(&mut resolver, f);
             bodies.push(resolver.finish(diagnostics));
         }
-        // A top-level `test fn` (slice N7): identical resolution to a regular
-        // fn — the `kind: Test` marker on its FnId is the only semantic
-        // difference, and that is recorded at collection time.
+        // A top-level `test fn` (N7): resolved identically to a regular fn (the
+        // `kind: Test` marker on its FnId is the only difference).
         DeclHead::Test(t) => {
             let inner = t.inner_fn();
             if let Some(fn_id) = inner.and_then(|f| lookup_decl_fn(scope, src, interner, f.name()))
@@ -224,8 +221,7 @@ fn resolve_decl_head(
             }
             bodies.push(resolver.finish(diagnostics));
         }
-        // A `const`: its initializer is a self-contained body (it can open
-        // its own scopes via a block or lambda, but has no parameters).
+        // A `const`: its initializer is a self-contained body (no parameters).
         DeclHead::Const(c) => {
             let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
             if let Some(value) = c.value() {
@@ -233,35 +229,78 @@ fn resolve_decl_head(
             }
             bodies.push(resolver.finish(diagnostics));
         }
-        // An `actor` declaration (slice N8): the resolver collects the
-        // per-actor item scope (state fields, root consts, helpers) and lowers
-        // every slot body through it; E0306 fires on duplicate single-kind
-        // slots (`spawn`, `despawn`). The actor-context `test { … }` slot
-        // reuses N7's test-block lowering.
-        DeclHead::Actor(a) => {
-            crate::actors::resolve_actor_decl(
-                a,
-                src,
-                scope,
-                modules,
-                effects,
-                interner,
-                bodies,
-                diagnostics,
-                field_defaults,
-                slot_bodies,
-            );
-        }
-        // Type declarations with no resolvable value body: `record` / `data` /
-        // `newtype` / `type` / `trait` / `impl`. Field `= default` initializers
-        // (and the misplaced-default E0308) are resolved by the separate
-        // [`crate::field_defaults`] walk, keyed by span — off this fn's cursor.
+        // An `actor` (N8): resolved through its per-actor item scope (`crate::actors`).
+        DeclHead::Actor(a) => crate::actors::resolve_actor_decl(
+            a,
+            src,
+            scope,
+            modules,
+            effects,
+            interner,
+            bodies,
+            diagnostics,
+            field_defaults,
+            slot_bodies,
+        ),
+        // An `impl` block's method bodies join the ordinary `FnId` spine (T-1b):
+        // each resolved like a top-level fn, into `bodies_by_fn`.
+        DeclHead::Impl(impl_decl) => resolve_impl_bodies(
+            impl_decl,
+            src,
+            scope,
+            modules,
+            effects,
+            interner,
+            bodies,
+            diagnostics,
+            bodies_by_fn,
+        ),
+        // Type declarations with no resolvable value body. Field `= default`
+        // initializers are the separate `crate::field_defaults` walk.
         DeclHead::Record(_)
         | DeclHead::Data(_)
         | DeclHead::Newtype(_)
         | DeclHead::TypeAlias(_)
-        | DeclHead::Trait(_)
-        | DeclHead::Impl(_) => {}
+        | DeclHead::Trait(_) => {}
+    }
+}
+
+/// Resolve every method body of one `impl` block (T-1b). Each method is a full
+/// `fn` body (parameters form the outermost frame, enclosing the body block);
+/// it is located by the `FnId` N1 minted for it, keyed by the method's
+/// name-token span ([`ck_hir::Interner::impl_method_fn`]) — so `bodies_by_fn`
+/// carries the same handle the signature lift and driver discovery re-derive
+/// from the CST. A method whose `FnId` N1 never minted (a malformed, nameless
+/// method) is skipped.
+///
+/// The impl head's type arguments would bind into the vacant **item scope**
+/// level for a generic impl (`impl Concat<String<sa>, …>`), but a concrete v0
+/// impl (`impl Ord<Money>`) names only concrete types, so nothing binds there
+/// yet — the generic-impl binder scope is the deferred (d) monomorphization
+/// sub-slice.
+#[allow(clippy::too_many_arguments)]
+fn resolve_impl_bodies(
+    impl_decl: ck_syntax::ImplDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    modules: &ProjectModuleTable,
+    effects: &ProjectEffectTable,
+    interner: &mut Interner,
+    bodies: &mut Vec<ResolvedBody>,
+    diagnostics: &mut Vec<Diagnostic>,
+    bodies_by_fn: &mut HashMap<FnId, usize>,
+) {
+    for method in impl_decl.methods() {
+        let Some(name) = method.name() else {
+            continue;
+        };
+        let Some(fn_id) = interner.impl_method_fn(name.span) else {
+            continue;
+        };
+        bodies_by_fn.insert(fn_id, bodies.len());
+        let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
+        resolve_fn(&mut resolver, method);
+        bodies.push(resolver.finish(diagnostics));
     }
 }
 

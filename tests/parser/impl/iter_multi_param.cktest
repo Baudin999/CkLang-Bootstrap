@@ -7,6 +7,11 @@ impl Iter<MyIter, u32> {
   fn empty() -> MyIter { x }
 }
 
+# trap
+
+E0301: 4, 40
+E0301: 5, 26
+
 # expected: cst
 
 /src/Iter.ck:
@@ -102,4 +107,14 @@ SourceFile [0..112]
 
 # expected: diagnostics
 
-(none)
+error[E0301]: cannot find `None` in this scope
+error[E0301]: cannot find `x` in this scope
+ --> /src/Iter.ck:4:40
+  |
+2 |
+3 | impl Iter<MyIter, u32> {
+4 |   fn next(it: MyIter) -> Option<u32> { None }
+  |                                        ^^^^ E0301
+5 |   fn empty() -> MyIter { x }
+  |                          ^ E0301
+6 | }

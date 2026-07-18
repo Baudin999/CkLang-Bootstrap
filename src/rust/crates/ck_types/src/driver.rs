@@ -138,53 +138,9 @@ fn check_fn_bodies(
     out: &mut ModuleTypecheck,
 ) {
     for node in child_nodes(tree) {
-        let Some(decl) = DeclHead::from_node(node) else {
-            continue;
-        };
-        // An ordinary `fn` and a `test fn`'s inner fn check identically; an
-        // actor contributes its `receive<T>` slot bodies (`MA2c` — the other
-        // slot kinds, `spawn` / `despawn` / `http`, are the run-path driver's
-        // concern in `ck_driver::compile::typecheck`).
-        let fn_decl = match decl {
-            DeclHead::Fn(f) => Some(f),
-            DeclHead::Test(t) => t.inner_fn(),
-            DeclHead::Actor(actor) => {
-                // MA3c-1: one `receive` slot per message type (E0737) — the
-                // per-actor dispatch is a tag → handler table, so a second
-                // slot for one type has nowhere to live.
-                check_receive_slot_uniqueness(actor, src, scope, interner, &mut out.diagnostics);
-                check_receive_slots(
-                    actor,
-                    src,
-                    scope,
-                    resolved,
-                    signatures,
-                    coherence,
-                    trait_methods,
-                    field_types,
-                    payload_types,
-                    receive_sets,
-                    spawn_sigs,
-                    interner,
-                    out,
-                );
-                None
-            }
-            // Const initializers are not type-checked today (the const
-            // annotation lift is deferred — see TY2's "what's open" entry).
-            // Records / `data` / newtypes / aliases have no body; a `trait`
-            // has no fn body; an `impl`'s method bodies are a later TY4 slice.
-            DeclHead::Const(_)
-            | DeclHead::Record(_)
-            | DeclHead::Data(_)
-            | DeclHead::Newtype(_)
-            | DeclHead::TypeAlias(_)
-            | DeclHead::Trait(_)
-            | DeclHead::Impl(_) => None,
-        };
-        if let Some(f) = fn_decl {
-            check_one_fn(
-                f,
+        if let Some(decl) = DeclHead::from_node(node) {
+            check_decl(
+                decl,
                 src,
                 scope,
                 resolved,
@@ -199,6 +155,94 @@ fn check_fn_bodies(
                 out,
             );
         }
+    }
+}
+
+/// Type-check one top-level declaration's body (or bodies). An ordinary `fn` and
+/// a `test fn`'s inner fn check identically ([`check_one_fn`]); an actor
+/// contributes its `receive<T>` slot bodies (`MA2c` — the other slot kinds are
+/// the run-path driver's concern); an `impl` block contributes its method bodies
+/// (T-1b, [`check_impl_methods`]). Records / `data` / newtypes / aliases / a
+/// `trait` / a `const` have no fn body checked here.
+#[allow(clippy::too_many_arguments)]
+fn check_decl(
+    decl: DeclHead<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
+    field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
+    interner: &mut Interner,
+    out: &mut ModuleTypecheck,
+) {
+    let fn_decl = match decl {
+        DeclHead::Fn(f) => Some(f),
+        DeclHead::Test(t) => t.inner_fn(),
+        DeclHead::Actor(actor) => {
+            check_receive_slot_uniqueness(actor, src, scope, interner, &mut out.diagnostics);
+            check_receive_slots(
+                actor,
+                src,
+                scope,
+                resolved,
+                signatures,
+                coherence,
+                trait_methods,
+                field_types,
+                payload_types,
+                receive_sets,
+                spawn_sigs,
+                interner,
+                out,
+            );
+            None
+        }
+        DeclHead::Impl(impl_decl) => {
+            check_impl_methods(
+                impl_decl,
+                src,
+                scope,
+                resolved,
+                signatures,
+                coherence,
+                trait_methods,
+                field_types,
+                payload_types,
+                receive_sets,
+                spawn_sigs,
+                interner,
+                out,
+            );
+            None
+        }
+        DeclHead::Const(_)
+        | DeclHead::Record(_)
+        | DeclHead::Data(_)
+        | DeclHead::Newtype(_)
+        | DeclHead::TypeAlias(_)
+        | DeclHead::Trait(_) => None,
+    };
+    if let Some(f) = fn_decl {
+        check_one_fn(
+            f,
+            src,
+            scope,
+            resolved,
+            signatures,
+            coherence,
+            trait_methods,
+            field_types,
+            payload_types,
+            receive_sets,
+            spawn_sigs,
+            interner,
+            out,
+        );
     }
 }
 
@@ -222,17 +266,100 @@ fn check_one_fn(
     interner: &mut Interner,
     out: &mut ModuleTypecheck,
 ) {
-    let Some(body_node) = fn_decl.body() else {
-        // A header-only declaration has no body to check. (Header-impl pairing
-        // is the linker's job; here we just skip the no-body case.)
-        return;
-    };
+    // A header-only declaration has no body to check; `check_fn_by_id` skips it.
     let Some(name) = fn_decl.name() else { return };
     let sym = interner.intern(name.text(src));
     let Some(entry) = scope.lookup(sym) else {
         return;
     };
     let ck_hir::ItemRef::Fn(id) = entry.item else {
+        return;
+    };
+    check_fn_by_id(
+        id,
+        fn_decl,
+        src,
+        scope,
+        resolved,
+        signatures,
+        coherence,
+        trait_methods,
+        field_types,
+        payload_types,
+        receive_sets,
+        spawn_sigs,
+        interner,
+        out,
+    );
+}
+
+/// Type-check every method body of one `impl` block (T-1b). Each is located by
+/// the `FnId` N1 minted for it (keyed by the method name span) and checked
+/// through [`check_fn_by_id`] against its own lifted signature — the same path
+/// a top-level fn takes, so an erroneous impl body diagnoses like any other.
+#[allow(clippy::too_many_arguments)]
+fn check_impl_methods(
+    impl_decl: ck_syntax::ImplDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
+    field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
+    interner: &mut Interner,
+    out: &mut ModuleTypecheck,
+) {
+    for method in impl_decl.methods() {
+        let Some(name) = method.name() else { continue };
+        let Some(id) = interner.impl_method_fn(name.span) else {
+            continue;
+        };
+        check_fn_by_id(
+            id,
+            method,
+            src,
+            scope,
+            resolved,
+            signatures,
+            coherence,
+            trait_methods,
+            field_types,
+            payload_types,
+            receive_sets,
+            spawn_sigs,
+            interner,
+            out,
+        );
+    }
+}
+
+/// Type-check one fn declaration's body under an already-resolved [`FnId`] —
+/// the by-id core of [`check_one_fn`]. A top-level fn resolves its `id` by name
+/// through the module scope; an `impl` method (T-1b) through the span-keyed
+/// table N1 minted; both locate the body through `bodies_by_fn` and check it
+/// against its lifted signature identically from here.
+#[allow(clippy::too_many_arguments)]
+fn check_fn_by_id(
+    id: ck_hir::FnId,
+    fn_decl: FnDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    signatures: &SignatureTable,
+    coherence: &ProjectCoherenceTable,
+    trait_methods: &TraitMethodTable,
+    field_types: &FieldTypeTable,
+    payload_types: &PayloadTypeTable,
+    receive_sets: &ReceiveSetTable,
+    spawn_sigs: &SpawnSigTable,
+    interner: &mut Interner,
+    out: &mut ModuleTypecheck,
+) {
+    let Some(body_node) = fn_decl.body() else {
         return;
     };
     let Some(&body_idx) = resolved.bodies_by_fn.get(&id) else {

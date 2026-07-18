@@ -10,8 +10,8 @@ use crate::floor_ir::{self, BlockId, Terminator};
 
 use super::synthetic::synthetic_base;
 use super::{
-    ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, RaiseFacts,
-    SchedulerFacts, StateFacts, SupervisorFacts, TestFacts, VariantFacts,
+    ArenaFacts, GenericStamps, ListMethods, LoopFacts, LowerError, Lowering, MethodImpls,
+    RaiseFacts, SchedulerFacts, StateFacts, SupervisorFacts, TestFacts, VariantFacts,
 };
 
 /// A fresh [`floor_ir::BodyBuilder`] carrying the checker's settled
@@ -85,6 +85,7 @@ pub fn lower_body_with(
         &crate::layout::RecordLayouts::default(),
         string_ids,
         generic_stamps,
+        &MethodImpls::default(),
         &RaiseFacts::default(),
         ArenaFacts::default(),
         SupervisorFacts::default(),
@@ -130,6 +131,7 @@ pub fn lower_body_full(
     record_layouts: &crate::layout::RecordLayouts,
     string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
     generic_stamps: &GenericStamps,
+    method_impls: &MethodImpls,
     raise_facts: &RaiseFacts,
     arena_facts: ArenaFacts,
     supervisor_facts: SupervisorFacts,
@@ -152,6 +154,7 @@ pub fn lower_body_full(
         variant_facts,
         record_layouts,
         generic_stamps,
+        method_impls,
         raise_facts,
         arena_facts,
         supervisor_facts,
@@ -182,11 +185,9 @@ pub fn lower_body_full(
         hir::ExprKind::Block { stmts, tail } => cx.lower_scope_block(stmts, *tail, root_span)?,
         _ => Some(cx.lower_expr(root)?),
     };
-    // FC-b: a mixed-union RETURN crosses BY VALUE — the tail is the union
-    // value's one-word frame base, and the codegen ABI flattens the frame's
-    // words at the callee (`ReturnMode::ValueWords`) / repacks them into a fresh
-    // caller frame (`emit_user_call_value`), the same record word-list law. The
-    // pass's old arena-copy return path is gone (FC-b).
+    // FC-b: a mixed-union RETURN crosses BY VALUE — the tail is the union value's
+    // one-word frame base; the codegen ABI flattens/repacks its words (the record
+    // word-list law), so the old arena-copy return path is gone.
     let end = cx.current;
     cx.builder.terminate(end, Terminator::Return(tail));
     Ok(cx.builder.finish())

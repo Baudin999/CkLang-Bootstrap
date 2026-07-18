@@ -163,14 +163,27 @@ pub fn lift_signatures<'a>(
                 // A `trait` contributes no module-level fn signature, and an
                 // `impl`'s method signatures are a later TY4 slice's concern;
                 // the TY4a coherence pass reads only impl headers.
+                // An `impl` block's method signatures join the ordinary `FnId`
+                // spine (T-1b): each method is lifted like a top-level fn,
+                // keyed by the `FnId` N1 minted for it (looked up by the method
+                // name span), so the type stage checks its body and driver
+                // discovery reads its params/ret off the same table.
+                DeclHead::Impl(impl_decl) => {
+                    for method in impl_decl.methods() {
+                        let Some(name) = method.name() else { continue };
+                        let Some(id) = interner.impl_method_fn(name.span) else {
+                            continue;
+                        };
+                        lift_fn_signature_for(id, method, page.src, scope, interner, &mut table);
+                    }
+                }
                 DeclHead::Record(_)
                 | DeclHead::Data(_)
                 | DeclHead::Const(_)
                 | DeclHead::Actor(_)
                 | DeclHead::Newtype(_)
                 | DeclHead::TypeAlias(_)
-                | DeclHead::Trait(_)
-                | DeclHead::Impl(_) => {}
+                | DeclHead::Trait(_) => {}
             }
         }
     }
@@ -192,6 +205,22 @@ fn lift_fn_signature(
     let Some(id) = lookup_fn(name, src, scope, interner) else {
         return;
     };
+    lift_fn_signature_for(id, fn_decl, src, scope, interner, table);
+}
+
+/// Lift `fn_decl`'s signature into `table` under an already-resolved [`FnId`].
+/// The by-id core of [`lift_fn_signature`]: a top-level fn resolves its `id`
+/// through the module scope by name, an `impl` method (T-1b) through the
+/// span-keyed table N1 minted, but both lift their own declared parameter /
+/// return / `where` types identically from here.
+fn lift_fn_signature_for(
+    id: FnId,
+    fn_decl: ck_syntax::FnDecl<'_>,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    table: &mut SignatureTable,
+) {
     if table.fns.contains_key(&id) {
         // First encounter wins (header → impl is the usual order); N5 verified
         // the two would lift to the same `Ty` either way.

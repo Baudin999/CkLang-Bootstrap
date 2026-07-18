@@ -159,6 +159,11 @@ pub(crate) fn collect_file_decls(
         let Some(head) = DeclHead::from_node(node) else {
             continue;
         };
+        // An anonymous `impl`: its methods join the `FnId` spine, minted here.
+        if let DeclHead::Impl(impl_decl) = &head {
+            collect_impl_method_fns(*impl_decl, src, interner);
+            continue;
+        }
         // A malformed declaration (no name token) was already diagnosed by the
         // parser; skip it rather than cascade a second error.
         let Some(name_tok) = head.name() else {
@@ -211,6 +216,23 @@ pub(crate) fn collect_file_decls(
         }
     }
     reconcile_self_aliases(scope, self_aliases, interner, diagnostics);
+}
+
+/// Mint one [`FnId`] per method of an anonymous `impl` block (T-1b), keyed by
+/// the method's name-token span in [`Interner::register_impl_method_fn`] — the
+/// handle N3 resolution, the signature lift, and discovery re-derive from the CST.
+fn collect_impl_method_fns(impl_decl: ck_syntax::ImplDecl<'_>, src: &str, interner: &mut Interner) {
+    for method in impl_decl.methods() {
+        if let Some(name) = method.name() {
+            let sym = interner.intern(name.text(src));
+            let fn_id = interner.alloc_fn(FnData {
+                name: sym,
+                span: name.span,
+                kind: FnKind::Regular,
+            });
+            interner.register_impl_method_fn(name.span, fn_id);
+        }
+    }
 }
 
 /// Find the module's name from its `mod Name` header. A file whose header is

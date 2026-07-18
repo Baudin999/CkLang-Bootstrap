@@ -58,9 +58,7 @@ use ck_hir::{self as hir, ExprId as HirExprId, LocalId, Symbol};
 use ck_span::Span;
 use ck_types::{Ty, TypeckResults};
 
-use crate::floor_ir::{
-    self, BlockId, ConstVal, ExprId, ExprKind, ListMethod, ScalarBinOp, Stmt, StmtKind,
-};
+use crate::floor_ir::{self, BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, Stmt, StmtKind};
 use crate::layout::RecordLayout;
 
 /// The interned names of the mock-state list-mutation methods (slice E4), so
@@ -98,6 +96,10 @@ struct Lowering<'a> {
     /// The LC6 stamp table: each generic call's callee span → the
     /// monomorphized copy it targets ([`GenericStamps`]).
     generic_stamps: &'a GenericStamps,
+    /// The T-1b impl-method dispatch table: each resolved `MethodCall`'s
+    /// method-name span → the impl method [`FnId`] the operand types selected
+    /// ([`MethodImpls`]). A hit rewrites the call to a direct data-last `Call`.
+    method_impls: &'a MethodImpls,
     raise_facts: &'a RaiseFacts,
     /// The FS5-Arena alloc-retarget table: armed on the freestanding `fn
     /// main` path, where an arena allocation becomes an ordinary `Call` on
@@ -367,55 +369,6 @@ impl Lowering<'_> {
         })
     }
 
-    /// Lower method-call sugar (E4): classify the method name into a
-    /// [`ListMethod`]; a `send` is the `MA2c` honest error (it type-checked,
-    /// but message delivery is MA3's slice — an explicit spanned
-    /// [`LowerError::SendUnsupported`], never a silently-dropped statement);
-    /// any other unrecognized method stays out of frame. `send` is recognized
-    /// by its source spelling at the method-name span — source-faithful, so
-    /// no driver has to thread an interned symbol for a method that never
-    /// lowers.
-    fn lower_method_call(
-        &mut self,
-        receiver: HirExprId,
-        method: Symbol,
-        method_span: Span,
-        args: &[HirExprId],
-    ) -> Result<ExprKind, LowerError> {
-        if self.span_text(method_span) == "send" {
-            return Err(LowerError::SendUnsupported(method_span));
-        }
-        match self.classify_method(method) {
-            Some(list_method) => Ok(ExprKind::ListMutate {
-                receiver: self.lower_expr(receiver)?,
-                method: list_method,
-                args: self.lower_all(args)?,
-            }),
-            None => Ok(ExprKind::Unsupported),
-        }
-    }
-
-    /// The source text under `span` — the method-name reader for
-    /// [`Self::lower_method_call`]. Out-of-range spans (a synthesized node)
-    /// read as empty.
-    fn span_text(&self, span: Span) -> &str {
-        self.src
-            .get(span.start.to_usize()..span.end.to_usize())
-            .unwrap_or("")
-    }
-
-    /// Classify a method-call name into a [`ListMethod`], or `None` if it is
-    /// neither `append` nor `clear`.
-    fn classify_method(&self, method: Symbol) -> Option<ListMethod> {
-        if Some(method) == self.methods.append {
-            Some(ListMethod::Append)
-        } else if Some(method) == self.methods.clear {
-            Some(ListMethod::Clear)
-        } else {
-            None
-        }
-    }
-
     /// Lower one HIR block statement into the current Floor block. A `let`
     /// dispatches by pattern shape (`record_lower::lower_let_stmt` — the LC3
     /// record desugarings live there); `defer` / `trap` register with the
@@ -512,6 +465,7 @@ mod literals;
 mod loop_facts;
 mod loop_lower;
 mod match_lower;
+mod method_impls;
 mod payload_lower;
 mod raise_facts;
 mod raise_lower;
@@ -536,6 +490,7 @@ pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
 use literals::{read_bool, read_char, read_float, read_int, read_str};
 pub use loop_facts::LoopFacts;
+pub use method_impls::MethodImpls;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};
 pub use scheduler_facts::SchedulerFacts;
 pub use stamps::GenericStamps;

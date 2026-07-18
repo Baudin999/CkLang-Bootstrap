@@ -278,8 +278,7 @@ fn lower_provider_fn<'a>(
         scope,
         interner,
     );
-    // A stamp lowers the template's one body with its type arguments substituted
-    // throughout the checked results — never a re-check (plan.md §5).
+    // A stamp lowers the template body with its type args substituted (plan.md §5).
     let types = if stamp_args.is_some() {
         types.substituted(&subst)
     } else {
@@ -306,6 +305,7 @@ fn lower_provider_fn<'a>(
         record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &stamps,
+        &ck_lower::MethodImpls::default(),
         raise_facts,
         seam.arena,
         seam.supervisor,

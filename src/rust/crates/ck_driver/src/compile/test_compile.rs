@@ -259,6 +259,7 @@ fn lower_test_floor(
         // Values V4: the test body may `String`-concat, so thread the ids.
         string_ids,
         &ck_lower::GenericStamps::default(),
+        &ck_lower::MethodImpls::default(),
         &ck_lower::RaiseFacts::default(),
         seam.arena,
         seam.supervisor,

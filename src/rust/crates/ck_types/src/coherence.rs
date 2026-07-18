@@ -430,6 +430,20 @@ fn register_impl(
     } else {
         table.rows.insert((trait_id, key), impl_id);
         table.impl_type_args.insert((trait_id, key), type_args);
+        // T-1b: bind this impl's method bodies to the winning `ImplId`. Each
+        // method's `FnId` was minted at N1 (keyed by its name span); the
+        // registry `(ImplId, method) → FnId` is the bridge a resolved
+        // `MethodCall` crosses to reach its concrete body. Only the winning
+        // impl registers (a duplicate's methods are unreachable — `impl_of`
+        // returns this first registration).
+        for method in impl_decl.methods() {
+            if let Some(name_tok) = method.name() {
+                let method_sym = interner.intern(name_tok.text(src));
+                if let Some(fn_id) = interner.impl_method_fn(name_tok.span) {
+                    interner.register_impl_method(impl_id, method_sym, fn_id);
+                }
+            }
+        }
     }
 }
 

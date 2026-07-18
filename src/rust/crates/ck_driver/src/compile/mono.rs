@@ -24,10 +24,39 @@
 
 use ck_codegen::IntrinsicTargets;
 use ck_hir::{ExprKind, FnData, FnId, FnKind, Interner};
-use ck_lower::GenericStamps;
+use ck_lower::{GenericStamps, MethodImpls};
 use ck_types::{Ty, TypeckResults};
 
 use super::CompileError;
+
+/// Settle one body's T-1b impl-method dispatch table: for every resolved
+/// `MethodCall` the typecheck recorded (`resolved_method`), map its method-name
+/// span to the impl method [`FnId`] the operand types selected — the concrete
+/// `impl` (`ResolvedMethod::impl_id`, from `coherence.impl_of`) crossed through
+/// the interner registry `(ImplId, method) → FnId`. The lowering pass reads this
+/// (never the interner) to rewrite each resolved method call to a direct
+/// data-last `Call`. A call the resolver left unresolved (a symbolic
+/// `where`-bound receiver, or a missing row — no `impl_id`) contributes nothing
+/// and keeps its pre-T-1b lowering.
+pub(crate) fn method_impls_for_body(
+    hir: &ck_hir::Body,
+    types: &TypeckResults,
+    interner: &Interner,
+) -> MethodImpls {
+    let mut table = MethodImpls::new();
+    for (&expr_id, resolved) in &types.resolved_method {
+        let Some(impl_id) = resolved.impl_id else {
+            continue;
+        };
+        let Some(fn_id) = interner.impl_method(impl_id, resolved.method) else {
+            continue;
+        };
+        if let ExprKind::MethodCall { method_span, .. } = hir.expr(expr_id).kind {
+            table.insert(method_span, fn_id);
+        }
+    }
+    table
+}
 
 /// The defensive backstop against indirect cross-instantiation recursion
 /// (`f → g → f` at ever-new type arguments): one generic template may stamp

@@ -326,6 +326,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // to its verbatim Cranelift instruction — keyed off the SOURCE-NAMED opcode
     // read from the fn's `= intrinsic.<opcode>` body; exit 42, freestanding.
     "floor_arith",
+    // `impl_dispatch_run::fn_main_calls_an_impl_method_freestanding` — the first
+    // runtime `impl` stone (T-1b): a resolved trait method (`x.total(y)` on
+    // `impl Total<Money>`) with a real body over `Floor.iadd`, dispatched by the
+    // operand types and EXECUTED in the compiled binary (impl methods join the
+    // ordinary FnId spine, not the old `MethodCall → Unsupported` dead-end);
+    // exit 42, freestanding.
+    "impl_dispatch",
     // `char_scalar_run::fn_main_runs_char_as_a_real_scalar_end_to_end` — the B3
     // gate: `Char` is the THIRD scalar family (the `Char` leaf's 32-bit unsigned repr over the
     // `I32` repr, no per-type arm, no floor leaf), a DISTINCT primitive (owner

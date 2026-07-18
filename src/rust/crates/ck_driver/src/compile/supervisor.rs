@@ -755,6 +755,7 @@ fn lower_behavior_floor(
         &record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &ck_lower::GenericStamps::default(),
+        &ck_lower::MethodImpls::default(),
         &raise_facts,
         parts.seam.arena,
         parts.seam.supervisor,
