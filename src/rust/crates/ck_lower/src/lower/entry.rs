@@ -168,7 +168,7 @@ pub fn lower_body_full(
         next_synthetic: synthetic_base(hir, local_names),
         local_words: HashMap::new(),
         record_locals: HashMap::new(),
-        mut_slots: HashMap::new(),
+        mut_locals: super::mut_lower::MutLocals::default(),
         list_locals: HashMap::new(),
         bare_root,
         scopes: Vec::new(),

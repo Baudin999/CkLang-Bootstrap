@@ -63,10 +63,12 @@ pub struct TypeckResults {
     /// The [`LocalId`]s that may be a `with mut` **rebind** target: every
     /// `let mut x = e` binder and every actor `state` field. A `with mut` on a
     /// target NOT in this set is **E0746** (`construct::synth_with_mut`). The
-    /// lowering pass lowers both members by the ONE store law (a `Store` into
-    /// the state region / the local's fixed frame slot — `ck_lower::state_lower`).
-    /// A plain `let` / parameter is absent. `docs/syntax.md` · "Mutation:
-    /// `with` and `with mut`".
+    /// lowering pass lowers the two members by DIFFERENT laws (owner ruling,
+    /// 2026-07-18 option b): an actor `state` field is a `Store` into the state
+    /// region (memory — `ck_lower::state_lower`); a `let mut` local is a REGISTER
+    /// value threaded through block params (ALU, no memory —
+    /// `ck_lower::mut_lower`). A plain `let` / parameter is absent.
+    /// `docs/syntax.md` · "Mutation: `with` and `with mut`".
     pub mut_locals: HashSet<LocalId>,
     /// The settled scalar-leaf snapshot (`slice_primitives` Step 3): every
     /// declared leaf's `TypeId → LeafRepr` plus the well-known `Bool` /

@@ -156,6 +156,9 @@ impl Lowering<'_> {
         span: Span,
     ) -> Result<Option<ExprId>, LowerError> {
         self.scopes.push(RaiseScope::default());
+        // A `let mut` declared in this block leaves scope when the block ends
+        // (the register law's lexical scoping — `mut_lower`).
+        self.mut_locals.push_scope();
         let walked: Result<Option<ExprId>, LowerError> = (|| {
             for stmt in stmts {
                 self.lower_stmt(stmt)?;
@@ -165,6 +168,7 @@ impl Lowering<'_> {
                 None => Ok(None),
             }
         })();
+        self.mut_locals.pop_scope();
         let scope = self.scopes.pop().expect("scope pushed above");
         let value = walked?;
         self.finalize_scope(&scope, value, span)

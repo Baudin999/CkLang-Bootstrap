@@ -7,37 +7,33 @@
 //!
 //! - The scrutinee is evaluated **once** into a synthetic local (a
 //!   [`StmtKind::Let`]); every pattern test and binder bind reads it back.
-//! - Each arm is tested in source order. A **literal** arm compares against
-//!   its folded [`ConstVal`] (`true`/`false` → an `i8` `Bool`, else a base-10
-//!   `Int`); a variant arm resolves through the driver's
-//!   [`super::VariantFacts`]: over an **all-bare union** (R2d) the scrutinee
-//!   IS its P2.3 tag word and the arm compares it immediately, while over a
-//!   **mixed union** (LC5) the scrutinee is a tagged-record frame pointer —
-//!   the test `Load`s the tag at offset 0, and a matched arm binds each
-//!   payload subpattern (`Maybe::Some(x)`) with a `Load` at its slot's
-//!   offset/repr (the per-union layout the driver computed); a **wildcard** /
-//!   **binder** arm matches unconditionally (a binder binds the scrutinee's
-//!   word first).
+//! - Each arm is tested in source order. A **literal** arm compares against its
+//!   folded [`ConstVal`]; a variant arm resolves through the driver's
+//!   [`super::VariantFacts`] — an **all-bare union** (R2d) scrutinee IS its P2.3
+//!   tag word (immediate compare), a **mixed union** (LC5) is a tagged-record
+//!   frame whose tag `Load`s at offset 0 and whose matched arm binds each
+//!   payload subpattern with a `Load` at its slot; a **wildcard** / **binder**
+//!   arm matches unconditionally (a binder binds the scrutinee's word first).
 //! - A **`when` guard** (R2d) gets a guard block between the pattern test and
 //!   the arm body: guard-false **falls through to the next arm's test block**,
 //!   never the merge — so a guarded catch-all does not end the chain (TY7
 //!   guarantees a later unguarded cover).
-//! - Every arm's value jumps to a shared **merge block** whose one block param
-//!   (a synthetic local) is the match's value.
+//! - Every arm's value jumps to a shared **merge block** whose first block param
+//!   is the match's value; each in-scope `let mut` local threads through a
+//!   further merge param (the register law, `mut_lower`) — the value's shape
+//!   generalized to a vector, seeded by every arm's carried backing.
 //! - A chain with no unguarded catch-all ends its impossible fallthrough with
 //!   [`Terminator::Trap`] (exhaustiveness is the front-end's guarantee — TY7 /
 //!   E0719; the trap only keeps the CFG well-formed).
 //!
 //! **Block-order invariant:** codegen materializes a block's params from the
-//! first jump into it and emits blocks in id order, so every predecessor of a
-//! block must have a smaller id. The desugaring creates blocks in exactly the
-//! order control reaches them (guard → arm body subtree → next test), and the
-//! merge block **last** — after every arm exit that jumps to it.
+//! first jump into it and emits blocks in id order, so every predecessor must
+//! have a smaller id. The desugaring creates blocks in the order control reaches
+//! them (guard → arm body subtree → next test), and the merge block **last**.
 //!
 //! **Out of frame** (an honest [`LowerError`], never a half-lowered node): a
-//! list / type-assert / `Rest` / parser-recovered pattern, a nested (non-
-//! binder, non-wildcard) payload subpattern, and a mixed union whose layout
-//! the driver marked inexpressible.
+//! list / type-assert / `Rest` / parser-recovered pattern, a nested payload
+//! subpattern, and a mixed union whose layout the driver marked inexpressible.
 
 use ck_hir::{self as hir, ExprId as HirExprId, LocalId};
 use ck_span::Span;
@@ -73,6 +69,15 @@ enum ArmTest {
     Binder(LocalId),
 }
 
+/// One arm's exit for the merge: its exit block, value, and the carried `let
+/// mut` backings live there (parallel to the match's threaded set — the register
+/// law, `mut_lower`). `carry` is filled by the caller after the arm lowers.
+struct ArmExit {
+    block: crate::floor_ir::BlockId,
+    value: ExprId,
+    carry: Vec<LocalId>,
+}
+
 /// One payload subpattern binder of a mixed-union arm: the binder's local, the
 /// slot it loads (offset + repr, from the driver's per-union layout), and the
 /// subpattern's span (the projection for the synthesized `Load`).
@@ -84,10 +89,12 @@ struct PayloadBind {
 }
 
 impl Lowering<'_> {
-    /// Desugar a value-position `match` into the decision tree described in
-    /// the module docs, returning a reference to the merge block's parameter —
-    /// the match's value. Splits `self.current`; on return the current block
-    /// is the merge block.
+    /// Desugar a value-position `match` into the decision tree described in the
+    /// module docs, returning a reference to the merge block's value param.
+    /// Splits `self.current`; on return the current block is the merge. Every
+    /// in-scope `let mut` local threads through the merge (the register law,
+    /// `mut_lower`): each arm lowers from the pre-match state and carries its
+    /// exit value out; the merge unifies them.
     pub(super) fn lower_match(
         &mut self,
         hid: HirExprId,
@@ -95,15 +102,48 @@ impl Lowering<'_> {
         arms: &[hir::Arm],
     ) -> Result<ExprId, LowerError> {
         let match_span = self.hir.expr(hid).span;
-        // Reduce every pattern FIRST (the whole match is in or out of frame —
-        // nothing half-lowered).
+        // Reduce every pattern FIRST (the whole match is in or out of frame).
         let tests: Vec<ArmTest> = arms
             .iter()
             .map(|arm| self.arm_test(arm, match_span))
             .collect::<Result<_, _>>()?;
+        let (scrut_local, scrut_ty) = self.eval_scrutinee(scrutinee)?;
+        // The mut locals threaded across the merge + their pre-match values;
+        // every arm restores to these before lowering (the total law). The merge
+        // is created after every arm so its id is the highest.
+        let threaded = self.mut_locals.in_scope();
+        let entry = self.mut_locals.snapshot(&threaded);
+        let mut arm_exits: Vec<ArmExit> = Vec::new();
+        let mut catch_all = false;
+        for (arm, test) in arms.iter().zip(tests) {
+            self.mut_locals.restore(&threaded, &entry);
+            let scrut = (scrut_local, scrut_ty.as_ref());
+            let terminal = self.lower_arm(arm, &test, scrut, &mut arm_exits)?;
+            if let Some(exit) = arm_exits.last_mut() {
+                exit.carry = self.mut_locals.snapshot(&threaded);
+            }
+            if terminal {
+                catch_all = true;
+                break;
+            }
+        }
+        // No unguarded catch-all: the residual test block is unreachable (the
+        // front-end proved the set covered) — trap keeps it well-formed.
+        if !catch_all {
+            let end = self.current;
+            self.builder.terminate(end, Terminator::Trap);
+        }
+        Ok(self.build_merge(hid, match_span, &threaded, arm_exits))
+    }
 
-        // Evaluate the scrutinee once into a synthetic local; every test and
-        // binder reads it back (the first test block dominates the chain).
+    /// Evaluate the scrutinee once into a synthetic local; every pattern test
+    /// and binder reads it back (the first test block dominates the chain).
+    /// Returns the local and the scrutinee's checked type (for the projection
+    /// of the synthesized reads).
+    fn eval_scrutinee(
+        &mut self,
+        scrutinee: HirExprId,
+    ) -> Result<(LocalId, Option<Ty>), LowerError> {
         let scrut_span = self.hir.expr(scrutinee).span;
         let scrut_ty = self.types.types.get(&scrutinee).cloned();
         let scrut_value = self.lower_expr(scrutinee)?;
@@ -119,45 +159,46 @@ impl Lowering<'_> {
                 span: scrut_span,
             },
         );
+        Ok((scrut_local, scrut_ty))
+    }
 
-        // Lay the chain, collecting each arm's exit `(block, value)`; the
-        // merge is created after every arm so its id is the highest.
-        let mut arm_exits: Vec<(crate::floor_ir::BlockId, ExprId)> = Vec::new();
-        let mut catch_all = false;
-        for (arm, test) in arms.iter().zip(tests) {
-            let scrut = (scrut_local, scrut_ty.as_ref());
-            if self.lower_arm(arm, &test, scrut, &mut arm_exits)? {
-                catch_all = true;
-                break;
-            }
-        }
-        // No unguarded catch-all: the front-end proved the closed set covered,
-        // so the residual test block is unreachable — trap keeps it well-formed.
-        if !catch_all {
-            let end = self.current;
-            self.builder.terminate(end, Terminator::Trap);
-        }
-
-        // The merge: one param (a synthetic local) carrying the match's value.
+    /// Build the merge block: its params are the match's value followed by one
+    /// per threaded `let mut` local; each arm jumps in with its exit value and
+    /// carried backings. On return the current block is the merge and every
+    /// threaded local points at its merge param.
+    fn build_merge(
+        &mut self,
+        hid: HirExprId,
+        match_span: Span,
+        threaded: &[LocalId],
+        arm_exits: Vec<ArmExit>,
+    ) -> ExprId {
         let merge = self.builder.create_block(match_span);
         let result_local = self.fresh_local();
         self.builder.add_param(merge, result_local);
-        for (block, value) in arm_exits {
-            self.builder.terminate(
-                block,
-                Terminator::Jump {
-                    block: merge,
-                    args: vec![value],
-                },
-            );
+        let mut merge_params = Vec::with_capacity(threaded.len());
+        for _ in threaded {
+            let p = self.fresh_local();
+            self.builder.add_param(merge, p);
+            self.local_words.insert(p, 1);
+            merge_params.push(p);
         }
+        for exit in arm_exits {
+            let mut args = vec![exit.value];
+            for &b in &exit.carry {
+                args.push(self.local_ref(b, match_span));
+            }
+            self.builder
+                .terminate(exit.block, Terminator::Jump { block: merge, args });
+        }
+        self.mut_locals.restore(threaded, &merge_params);
         self.current = merge;
         let result = self.builder.alloc(
             ExprKind::Ref(hir::Resolution::Local(result_local)),
             match_span,
         );
         self.record_type(result, hid);
-        Ok(result)
+        result
     }
 
     /// Lay one arm of the chain from the current (test) block. Returns `true`
@@ -173,7 +214,7 @@ impl Lowering<'_> {
         arm: &hir::Arm,
         test: &ArmTest,
         scrut: (LocalId, Option<&Ty>),
-        arm_exits: &mut Vec<(crate::floor_ir::BlockId, ExprId)>,
+        arm_exits: &mut Vec<ArmExit>,
     ) -> Result<bool, LowerError> {
         let (scrut_local, scrut_ty) = scrut;
         let pattern_span = arm.pattern.span;
@@ -211,7 +252,11 @@ impl Lowering<'_> {
             self.bind_arm_binder(test, scrut_local, scrut_ty, pattern_span);
         }
         let value = self.lower_expr(arm.body)?;
-        arm_exits.push((self.current, value));
+        arm_exits.push(ArmExit {
+            block: self.current,
+            value,
+            carry: Vec::new(),
+        });
 
         // The next arm's test block — created after the whole arm subtree, so
         // its predecessors (the test + guard exits) all precede it.
@@ -262,7 +307,7 @@ impl Lowering<'_> {
         arm: &hir::Arm,
         test: &ArmTest,
         scrut: (LocalId, Option<&Ty>),
-        arm_exits: &mut Vec<(crate::floor_ir::BlockId, ExprId)>,
+        arm_exits: &mut Vec<ArmExit>,
     ) -> Result<(), LowerError> {
         let (scrut_local, scrut_ty) = scrut;
         let arm_block = self.builder.create_block(self.hir.expr(arm.body).span);
@@ -277,15 +322,18 @@ impl Lowering<'_> {
         self.current = arm_block;
         self.bind_arm_binder(test, scrut_local, scrut_ty, arm.pattern.span);
         let value = self.lower_expr(arm.body)?;
-        arm_exits.push((self.current, value));
+        arm_exits.push(ArmExit {
+            block: self.current,
+            value,
+            carry: Vec::new(),
+        });
         Ok(())
     }
 
     /// Push the arm's binds into the current block, if the arm binds: a binder
-    /// arm binds the scrutinee's word; a mixed-union payload arm (LC5) binds
-    /// each payload subpattern with a `Load` off the scrutinee frame at its
-    /// slot. In scope for the arm's guard and body (the bind block dominates
-    /// both).
+    /// arm binds the scrutinee's word; a mixed-union payload arm (LC5) binds each
+    /// payload subpattern with a `Load` off the scrutinee frame at its slot. In
+    /// scope for the arm's guard and body (the bind block dominates both).
     fn bind_arm_binder(
         &mut self,
         test: &ArmTest,
@@ -318,8 +366,7 @@ impl Lowering<'_> {
     }
 
     /// Bind one payload subpattern: `let <binder> = Load(scrut, slot)`, typed
-    /// with the binder's TY7-checked type (the locals table) and spanned at
-    /// the subpattern (the projection).
+    /// with the binder's TY7-checked type and spanned at the subpattern.
     fn bind_payload_load(
         &mut self,
         bind: &PayloadBind,
@@ -356,8 +403,7 @@ impl Lowering<'_> {
     /// The pattern test's compare, spanned at the pattern (the projection): a
     /// literal / all-bare-variant arm compares the scrutinee word against its
     /// folded constant; a mixed-union arm (LC5) `Load`s the tag word off the
-    /// scrutinee's tagged-record frame first, then compares it against the
-    /// arm's tag — both a primitive [`ExprKind::ScalarOp`] equality.
+    /// scrutinee frame first — both a primitive [`ExprKind::ScalarOp`] equality.
     fn pattern_compare(
         &mut self,
         test: &ArmTest,
@@ -439,11 +485,10 @@ impl Lowering<'_> {
     }
 
     /// Reduce a variant arm through the driver's facts: over an all-bare union
-    /// the arm compares the immediate P2.3 tag word (R2d, unchanged); over a
-    /// mixed union it becomes an [`ArmTest::Payload`] — tag `Load` + compare,
-    /// with each binder/wildcard subpattern zipped against the variant's
-    /// payload slots (LC5). An unresolved head, an inexpressible union layout,
-    /// or a nested subpattern is the honest error.
+    /// the arm compares the immediate P2.3 tag word (R2d); over a mixed union it
+    /// becomes an [`ArmTest::Payload`] — tag `Load` + compare, each
+    /// binder/wildcard subpattern zipped against the variant's payload slots
+    /// (LC5). An unresolved head / inexpressible layout / nested subpattern errs.
     fn variant_arm_test(
         &self,
         subpatterns: &[hir::Pattern],

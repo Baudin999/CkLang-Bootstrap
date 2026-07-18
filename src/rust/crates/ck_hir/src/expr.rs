@@ -487,8 +487,9 @@ pub enum StmtKind {
         /// the one legal target of a `with mut` rebind (`docs/syntax.md` ·
         /// "Mutation: `with` and `with mut`"). The type stage reads this to
         /// admit a `with mut` on the binder (else **E0746**); the lowering pass
-        /// reads it to bind the local as a fixed one-word frame slot mutated by
-        /// the store law (`ck_lower::state_lower`). A plain `let` is `false`.
+        /// reads it to bind the local as a REGISTER value threaded through block
+        /// params — mutation is ALU, no memory (the register law, owner ruling
+        /// 2026-07-18 option b; `ck_lower::mut_lower`). A plain `let` is `false`.
         mutable: bool,
     },
     /// `<expr>;` — an expression evaluated for effect; its value is discarded.

@@ -138,11 +138,13 @@ struct Lowering<'a> {
     /// (LC3) — what makes `p.x`, `p with { … }`, and `let R { … } = p` lower
     /// to offset `Load`s/`Store`s off `p`'s frame.
     record_locals: HashMap<LocalId, Arc<RecordLayout>>,
-    /// The fixed frame slot of each `let mut` local (the store law — owner
-    /// ruling, 2026-07-18): user local → the synthetic base local holding its
-    /// one-word slot's address. Reads `Load` the slot, `with mut` `Store`s it
-    /// — the SAME law an armed state field lowers by (`state_lower`).
-    mut_slots: HashMap<LocalId, LocalId>,
+    /// The register law's `let mut` bookkeeping (owner ruling, 2026-07-18
+    /// "option b"): each in-scope mutable local's current value as a synthetic
+    /// backing local, plus the lexical scope stack. A read is a `Ref` (no
+    /// `Load`), a `with mut` an SSA rebind (no `Store`), and every in-scope
+    /// mutable local threads through loop heads / match merges as a block param
+    /// — never a memory slot (`mut_lower`).
+    mut_locals: mut_lower::MutLocals,
     /// The element shape of each local bound to a list-literal buffer (LC4) —
     /// the list twin of [`Self::record_locals`], so `xs[i]` off a `let`-bound
     /// list local desugars to the same `Offset` + `Load` as an index off the
@@ -513,6 +515,7 @@ mod loop_facts;
 mod loop_lower;
 mod match_lower;
 mod method_impls;
+mod mut_lower;
 mod payload_lower;
 mod raise_facts;
 mod raise_lower;

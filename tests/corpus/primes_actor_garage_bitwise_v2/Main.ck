@@ -6,12 +6,13 @@
 //   * bitwise:  every loop cursor / accumulator is a scratch-`Region` word —
 //               `Floor::load`/`Floor::store` through `Floor::handle_at`, a
 //               region-base reload before every access;
-//   * here:     every loop cursor / accumulator is a `let mut` local — a fixed
-//               one-word frame slot mutated by `with mut` (the state-field
-//               store law; owner ruling, 2026-07-18). Mutation stays a visible
-//               store, but the slot rides `rsp + offset` directly: the
-//               region-handle indirection and its base reloads are gone, and
-//               the per-pass scratch/ctl regions are not allocated at all.
+//   * here:     every loop cursor / accumulator is a `let mut` local — a
+//               REGISTER value threaded through the loop head's block params,
+//               mutated by `with mut` as an SSA rebind (the register law; owner
+//               ruling, 2026-07-18 option b). The cursor rides a machine
+//               register across the back-edge: no memory touched per iteration,
+//               the region-handle indirection and its base reloads are gone,
+//               and the per-pass scratch/ctl regions are not allocated at all.
 //
 // The flag region, the algorithm, the bounds, the per-pass 78,498 validator,
 // and the report are unchanged. The division-free decimal formatter is
@@ -39,8 +40,8 @@ data SieveBroken composes Error {
 // bit-packed flag region, IF `f`'s own bit is still clear (a set bit means
 // composite — the start is pushed past the limit so the walk body never
 // runs). Odd × odd is odd, and +2f keeps it odd, so every struck j is odd
-// and owns the bit j >> 1. Cursor = `let mut j`, a frame slot — the scratch
-// region (and its word [8]) is gone. The 166,666 bound is f=3's exact walk —
+// and owns the bit j >> 1. Cursor = `let mut j`, a threaded register — the
+// scratch region (and its word [8]) is gone. The 166,666 bound is f=3's exact walk —
 // (1000000-9)/6 + 1, the longest.
 fn strike(flags: Region, f: Int) -> Unit {
   let fb = Floor::sshr::<Int>(f, 1);
@@ -71,7 +72,7 @@ fn strike(flags: Region, f: Int) -> Unit {
 // below 1,000,000; the top odd 999,999 is bit 499,999 in byte 62,499), run
 // the factor walk then the count walk, release the region, and return the
 // prime count. The bitwise app's 64-byte scratch region is gone: factor `f`,
-// count cursor `i`, and the running `count` are `let mut` frame slots.
+// count cursor `i`, and the running `count` are `let mut` register cursors.
 fn run_pass() -> Int {
   let flags = Alloc::os_acquire(62500::<usize>);
   // Factor walk over ODD f only: start at 3, step by 2 (f + 2). Even factors
@@ -86,7 +87,7 @@ fn run_pass() -> Int {
   // then walk i = 3, 5, .. counting the candidates whose bit i >> 1 is still
   // clear. Evens are never struck, so they are excluded by the stride, not by
   // a bit. i = 3..999999 = 499,999 passes. `count` is read AFTER the loop —
-  // the final store observed past the loop exit.
+  // its final value rides the head param out past the loop exit.
   let mut count: Int = 1;
   let mut i: Int = 3;
   while<499999> i < 1000001 {
@@ -274,7 +275,7 @@ actor Main {
     fill_powers(pw);
     fill_glyphs(gl);
     // The bitwise app's ctl region is gone: the pass counter is a `let mut`
-    // frame slot, the deadline an immutable `let`.
+    // register cursor, the deadline an immutable `let`.
     let mut passes: Int = 0;
     let start = Time::now();
     let deadline = start + 5000000000;

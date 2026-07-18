@@ -4,17 +4,18 @@
 //! `Branch`/`Jump`/`ScalarOp` blocks the mechanical walker already handles.
 //!
 //! ```text
-//! entry:        Jump head(0)
-//! head(i):      cond = <condition exprs>        (re-evaluated per iteration;
-//!               Branch cond ? guard : exit       may split blocks itself)
-//! guard:        ok = i < N
+//! entry:        Jump head(0, …mut)               (…mut = every in-scope `let
+//! head(i, …mut): cond = <condition exprs>         mut` local, threaded through
+//!               Branch cond ? guard : exit        the head as a register — the
+//! guard:        ok = i < N                        register law, `mut_lower`)
 //!               Branch ok ? body : exceeded
 //! exceeded:     Call(Bounds::exceeded)           (REAL CkLang raise —
 //!               <post-call raise check>           IterationBound::Exceeded)
 //!               Trap                              (unreachable: it always raises)
 //! body:         <body block's statements>        (its own LC10 scope: defers
-//!               Jump head(i + 1)                  run per iteration)
-//! exit:         (lowering continues here)
+//!               Jump head(i + 1, …mut)            run per iteration)
+//! exit:         (reads a carried `let mut` past the loop as its head param —
+//!                the head dominates the exit)
 //! ```
 //!
 //! **The bound is ENFORCED, not advisory** (the bounded-everything family's
@@ -41,7 +42,12 @@ use ck_span::Span;
 
 use crate::floor_ir::{BlockId, ConstVal, ExprId, ExprKind, ScalarBinOp, StmtKind, Terminator};
 
+use super::mut_lower::LoopCarry;
 use super::{LowerError, Lowering};
+
+/// The five blocks of a `while<N>` CFG frame: head / guard / exceeded / body /
+/// exit (see [`Lowering::open_while_frame`]).
+type WhileBlocks = (BlockId, BlockId, BlockId, BlockId, BlockId);
 
 impl Lowering<'_> {
     /// Desugar a `while<N> condition { body }` (see the module docs). Splits
@@ -66,28 +72,7 @@ impl Lowering<'_> {
             return Err(LowerError::LoopUnsupported(span));
         }
 
-        let head = self.builder.create_block(span);
-        let guard = self.builder.create_block(span);
-        let exceeded = self.builder.create_block(span);
-        let body_block = self.builder.create_block(span);
-        let exit = self.builder.create_block(span);
-        let i = self.fresh_local();
-        self.builder.add_param(head, i);
-        self.local_words.insert(i, 1);
-
-        // entry: Jump head(0) — materializes the counter param (the
-        // first-jump param rule, the byte-copy-loop precedent).
-        let zero = self
-            .builder
-            .alloc(ExprKind::Const(ConstVal::int_word(0)), span);
-        let entry = self.current;
-        self.builder.terminate(
-            entry,
-            Terminator::Jump {
-                block: head,
-                args: vec![zero],
-            },
-        );
+        let ((head, guard, exceeded, body_block, exit), i, carry) = self.open_while_frame(span);
 
         // head: the condition, re-evaluated per iteration. Its own lowering
         // may split blocks (a match-condition), so the Branch lands on
@@ -108,7 +93,17 @@ impl Lowering<'_> {
         );
 
         self.emit_bound_guard((guard, body_block, exceeded), (i, bound), span)?;
-        self.emit_loop_back_edge((body_block, head), (i, body), (bound, outer_factor), span)?;
+        self.emit_loop_back_edge(
+            (body_block, head),
+            (i, body),
+            (bound, outer_factor),
+            &carry,
+            span,
+        )?;
+        // exit: the value read past the loop is the head param that rode the
+        // condition-false edge out (the head dominates the exit), so repoint the
+        // carried locals at their head params for the exit block.
+        self.point_carry_to_params(&carry);
 
         // exit: the loop is a statement — its value is a never-read dummy.
         self.current = exit;
@@ -117,6 +112,36 @@ impl Lowering<'_> {
             .alloc(ExprKind::Const(ConstVal::int_word(0)), span);
         self.record_type(dummy, hid);
         Ok(dummy)
+    }
+
+    /// Create the `while` CFG frame — head / guard / exceeded / body / exit
+    /// blocks, the counter param seeded to 0 by the entry jump, and the
+    /// register-law carry (every in-scope `let mut` local threaded through the
+    /// head AFTER the counter, seeded from its pre-loop value — `mut_lower`). On
+    /// return the carried locals point at their head params, ready for the
+    /// condition and body to read the threaded registers.
+    fn open_while_frame(&mut self, span: Span) -> (WhileBlocks, ck_hir::LocalId, LoopCarry) {
+        let head = self.builder.create_block(span);
+        let guard = self.builder.create_block(span);
+        let exceeded = self.builder.create_block(span);
+        let body_block = self.builder.create_block(span);
+        let exit = self.builder.create_block(span);
+        let i = self.fresh_local();
+        self.builder.add_param(head, i);
+        self.local_words.insert(i, 1);
+        let carry = self.open_loop_carry(head);
+        // entry: Jump head(0, <pre-loop mut values>) — the counter param plus
+        // every carried local's value BEFORE the loop (the first-jump param rule).
+        let zero = self
+            .builder
+            .alloc(ExprKind::Const(ConstVal::int_word(0)), span);
+        let mut args = vec![zero];
+        args.extend(self.carry_refs(&carry, span));
+        let entry = self.current;
+        self.builder
+            .terminate(entry, Terminator::Jump { block: head, args });
+        self.point_carry_to_params(&carry);
+        ((head, guard, exceeded, body_block, exit), i, carry)
     }
 
     /// Fill the guard + exceeded blocks: `i < N ? body : exceeded`, and the
@@ -189,6 +214,7 @@ impl Lowering<'_> {
         blocks: (BlockId, BlockId),
         vars: (ck_hir::LocalId, HirExprId),
         factors: (u64, u64),
+        carry: &LoopCarry,
         span: Span,
     ) -> Result<(), LowerError> {
         let (body_block, head) = blocks;
@@ -211,13 +237,12 @@ impl Lowering<'_> {
             },
             span,
         );
-        self.builder.terminate(
-            self.current,
-            Terminator::Jump {
-                block: head,
-                args: vec![next],
-            },
-        );
+        // The back-edge re-seeds the head params: the counter's `i + 1`, then
+        // each carried local's post-body value (the register law's total rule).
+        let mut args = vec![next];
+        args.extend(self.carry_refs(carry, span));
+        self.builder
+            .terminate(self.current, Terminator::Jump { block: head, args });
         Ok(())
     }
 }
@@ -277,19 +302,22 @@ impl Lowering<'_> {
         let raw = if inclusive { b - a + 1 } else { b - a };
         let trip = u64::try_from(raw).unwrap_or(0);
         let (head, body_block, exit, i) = self.loop_frame(span);
+        let carry = self.open_loop_carry(head);
         let op = if inclusive {
             ScalarBinOp::Le
         } else {
             ScalarBinOp::Lt
         };
-        self.emit_loop_head((head, body_block, exit), i, (a, b, op), span);
+        self.emit_loop_head((head, body_block, exit), i, (a, b, op), (&carry, span));
+        self.point_carry_to_params(&carry);
 
         // body: binder = i, the body block, the back-edge. Sized × trip.
         self.current = body_block;
         let element = self.local_ref(i, span);
         self.bind_loop_pattern(pattern, element, span)?;
         let outer = self.loop_factor;
-        self.emit_loop_back_edge((body_block, head), (i, body), (trip, outer), span)?;
+        self.emit_loop_back_edge((body_block, head), (i, body), (trip, outer), &carry, span)?;
+        self.point_carry_to_params(&carry);
 
         self.current = exit;
         let dummy = self
@@ -325,13 +353,15 @@ impl Lowering<'_> {
         }
         let stride = repr.byte_width();
         let (head, body_block, exit, i) = self.loop_frame(span);
+        let carry = self.open_loop_carry(head);
         let count_i64 = i64::try_from(count).unwrap_or(i64::MAX);
         self.emit_loop_head(
             (head, body_block, exit),
             i,
             (0, count_i64, ScalarBinOp::Lt),
-            span,
+            (&carry, span),
         );
+        self.point_carry_to_params(&carry);
 
         // body: binder = Load(buffer + i × stride), the body, the back-edge.
         self.current = body_block;
@@ -355,7 +385,8 @@ impl Lowering<'_> {
         );
         self.bind_loop_pattern(pattern, element, span)?;
         let outer = self.loop_factor;
-        self.emit_loop_back_edge((body_block, head), (i, body), (count, outer), span)?;
+        self.emit_loop_back_edge((body_block, head), (i, body), (count, outer), &carry, span)?;
+        self.point_carry_to_params(&carry);
 
         self.current = exit;
         let dummy = self
@@ -373,21 +404,21 @@ impl Lowering<'_> {
         blocks: (BlockId, BlockId, BlockId),
         i: ck_hir::LocalId,
         range: (i64, i64, ScalarBinOp),
-        span: Span,
+        carry: (&LoopCarry, Span),
     ) {
         let (head, body_block, exit) = blocks;
         let (from, to, op) = range;
+        let (carry, span) = carry;
         let from_const = self
             .builder
             .alloc(ExprKind::Const(ConstVal::int_word(from)), span);
+        // entry: Jump head(from, <pre-loop mut values>) — the counter seed plus
+        // every carried `let mut` local's value before the loop (`mut_lower`).
+        let mut args = vec![from_const];
+        args.extend(self.carry_refs(carry, span));
         let entry = self.current;
-        self.builder.terminate(
-            entry,
-            Terminator::Jump {
-                block: head,
-                args: vec![from_const],
-            },
-        );
+        self.builder
+            .terminate(entry, Terminator::Jump { block: head, args });
         self.current = head;
         let i_read = self.local_ref(i, span);
         let to_const = self

@@ -343,6 +343,38 @@ the build order, and it must not widen the surface or the floor.
   Floor IR emits separate `Load`/`Store`); if the P-core deficit matters, the
   lever is isel, not the lowering law. Gate:
   `primes_actor_garage_bitwise_v2_run` (5 s race, 78,498-validated).
+  **REVISED — the register law (owner ruling, 2026-07-18, "option b"),
+  SUPERSEDES the store-law implementation above.** The owner reversed the
+  storage decision after the P-core measurement: the store law's loop-carried
+  RMW `Store` chain cost ~12% on Raptor Cove (it cannot rename Cranelift's fused
+  RMW stores), so a scalar `let mut` now lowers as **a REGISTER value threaded
+  through Floor-IR block params, never a memory slot.** The ruling, quoted:
+  *"A scalar `let mut` local lowers as a REGISTER VALUE threaded through Floor-IR
+  block parameters — never a memory slot. This is a TOTAL, unconditional law,
+  not an optimization: CkLang has no address-of, no pointers to locals, and no
+  reference captures, so a scalar `let mut` provably never escapes; therefore
+  'always a threaded register value' is exactly as deterministic and manifest as
+  'always a store.'"* The mechanism (`ck_lower::mut_lower`): each in-scope
+  mutable local names a current backing local (a read is a `Ref`, a `with mut`
+  an SSA rebind), and **every** in-scope mutable local threads through `while<N>`
+  / `for` loop heads and `match` merges as a block param — the counter's
+  block-param shape generalized to a vector, seeded by the entry jump and
+  updated on the back-edge; a value read after a loop rides the head param out
+  through the exit (the head dominates it, so no exit param and no `Branch`-arg
+  is needed). Threading is **unconditional** for every in-scope local. **Still
+  CONDEMNED** (both by this ruling): (1) any *conditional/heuristic* placement —
+  same source, different cost by an invisible criterion — and (2) Cranelift
+  `Variable`/`declare_var`/`def_var`/`use_var` machinery in `ck_codegen` (the
+  threading decision lives in the PASS; codegen stays dumb and emits ordinary
+  block params). Actor `state` fields **KEEP the store law** (memory, visible
+  stores — `state_lower`): they are the persistent, observable mutable state.
+  The `MutTarget::Slot` family, the `mut_slots` map, and the per-`let mut`
+  `FrameAlloc` are DELETED. **Landed (2026-07-18), zero `ck_codegen` changes:**
+  `let_mut_local` (exit 7), `let_mut_loops` (exit 42 — the four register-threaded
+  shapes hold), `primes_actor_garage_bitwise_v2_run` (5 s race). Disassembly of
+  `let_mut_loops`'s `accumulate` confirms the cursors ride registers (`add
+  rax,rdx` / `add rdx,1` across a bare `jmp` back-edge, no per-iteration
+  stack traffic).
 
 Functional and superseded work, moved out of the active root but kept:
 

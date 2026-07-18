@@ -327,6 +327,8 @@ The brace form patches the named fields; the bare-expression form replaces the v
 
 The split puts the **cost in the source**: `with` allocates and copies (O(size)); `with mut` mutates in place (O(1)) and is available only where the capability model proves a single live, mutable reference. Copy-vs-mutate is the author's visible, greppable choice — never an optimizer's invisible one (the banned covert-cost rewrite, [stdlib/type_buffer.md](stdlib/type_buffer.md), [impl/memory-model/buffers-and-spans.md](impl/memory-model/buffers-and-spans.md)).
 
+The **storage** of a mutable binding is likewise fixed by what it is, not by an optimizer: a scalar `let mut` local is a **register value** — mutation is ALU, no memory (a scalar local provably never escapes, so this is total, not an optimization) — while an actor `state` field is **memory**, and mutation is a visible store into the actor's persistent, observable state region (owner ruling, 2026-07-18 · "option b").
+
 `freeze` is the one *transition* off the mutable side: it consumes a `uniq` value and hands its storage to an immutable one (`uniq → imm`); after `freeze` the original binding is dead. The static checker that enforces "`with mut` / `freeze` only on a live `uniq` binding" is the ownership pass ([M4](impl/memory-model/M4-ownership-checker.md)); `send` is the transport that moves an `imm` value to another actor ([capabilities.md](impl/memory-model/capabilities.md)).
 
 ## Lambda syntax
