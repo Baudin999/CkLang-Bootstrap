@@ -83,7 +83,7 @@ Two kinds of leaf, and nothing else is native (the "thin floor" from the
   (zero-extended into the word), `store::<U8>` an `istore8` (truncates to
   the low byte, neighbors untouched), `size_of::<U8>` = 1, `handle_at::<U8>`
   the same raw byte-offset add every width uses; a `U8`-position value
-  literal carries the universal pin (`42::<U8>` — no numeric widening).
+  literal carries the coercion (`42::U8`, letter-led — §1b — no numeric widening).
 - **Syscall leaves** — the crossings whose result/effect comes from the kernel:
   memory from the OS (`mmap`), byte output (`write`), time (`clock_gettime`),
   process teardown (`exit_group`). These resolve through the per-OS table to a

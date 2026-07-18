@@ -196,7 +196,7 @@ runs:
   size_of,handle_at}::<U8>` (spelled `U8`, the `U16` precedent):
   `uload8`/`istore8` at codegen (zero-extend in, truncate out — one byte,
   neighbors untouched), `size_of::<U8>` = 1; `U8`-position literals carry
-  the universal pin (`42::<U8>`). Gate `tests/corpus/u8_roundtrip` (both
+  the coercion (`42::U8`, letter-led — §1b). Gate `tests/corpus/u8_roundtrip` (both
   widths proven by full-width `==`; exit 42 freestanding). **MA1.5
   (2026-07-03, the row-14a closer): `Bytes.ck`** — pure-CkLang byte copy
   (`while<65536>` of `::<U8>` loads/stores; the enforced ceiling raises)
@@ -887,7 +887,7 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   record elements; multi-test mock-instance freshness.
 - **`Log::info` writes the exact bytes, no trailing newline.**
 - **Float literals + arithmetic RUN (plan_values A3, 2026-07-08):** a `FloatLit`
-  (`3.14`, default `f64`; `::<F32>` pins the width) lowers via the one generic
+  (`3.14`, default `f64`; `::F32` pins the width) lowers via the one generic
   scalar-word path to a float `ConstVal::Float { bits, ty }` — the
   `lower.rs:331` `Float → Unsupported` is **retired**. Float `+ - * / == <` (and
   the other comparisons) fold to Cranelift `fadd`/`fsub`/`fmul`/`fdiv`/`fcmp` at
@@ -906,18 +906,18 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   `ck_driver/tests/float_arith_run.rs`. Out of frame: precision (`f64<precision:
   N>` — A2), a float crossing a `fn`/actor boundary byte-exact (A5), and
   `Char`/`Bool` literal lowering.
-- **Float WIDTH CONVERSION runs (plan_values A4, 2026-07-08):** the **value
-  turbofish** `expr::<T>` — the universal pin on a value — converts a float from
-  its source width to a different target width (`let n = a::<f32>` narrows the
+- **Float WIDTH CONVERSION runs (plan_values A4, 2026-07-08):** the **coercion
+  turbofish** `expr::T` (letter-led — §1b) converts a float from
+  its source width to a different target width (`let n = a::f32` narrows the
   `f64` `a` to `f32`). Typing rides the existing value-turbofish path
   (`ck_types::value_turbofish::synth_local_ref`): a float local with a
-  float-width pin synthesizes as the **target** width, so `n == 12.0::<f32>` ties
+  float-width coercion synthesizes as the **target** width, so `n == 12.0::f32` ties
   same-width — no invented `Convert` trait, no `as` cast. It lowers
   **type-directed** (source = the local's checked width, target = the reference's
   checked width; on `Primitive::is_float`, never a `match type_name`) to the
   generic scalar-tier `ExprKind::ScalarConvert` (B0), which codegen emits as a single Cranelift
   `fdemote` (narrow) / `fpromote` (widen) at the **primitive-op tier — no floor
-  leaf** (ISA stays 23). A same-width `::<same>` pin is an identity (folded away).
+  leaf** (ISA stays 23). A same-width `::same` coercion is an identity (folded away).
   Gate: `tests/corpus/float_convert` → **exit 42, freestanding** via
   `ck_driver/tests/float_convert_run.rs` (discriminates). *(A4's original gate
   narrowed the exactly-representable `12.0`/`0.5` and — with the lowercase-pin
@@ -962,7 +962,7 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   lowercase spellings and **drops the uppercase** ones (no dual spellings),
   `Primitive::name` returns the canonical lowercase (round-trip preserved). This
   closes the two defects the A4/A4b `float_convert` weak gate hid: (1) a
-  lowercase `::<f32>` pin now really resolves — it used to lift to `Unknown` and,
+  lowercase `::f32` coercion now really resolves — it used to lift to `Unknown` and,
   in `value_turbofish::synth_local_ref`, silently fold to the local's own width,
   so `12.0 == 12.0` passed with NO `fdemote`/`fpromote` emitted; (2) a
   value-turbofish pin resolving to **no type** is now a loud **E0739**, never a
@@ -973,7 +973,7 @@ cell, may-raise calls in operand position, `trap` on unfactored paths
   genuine) while an exact `0.5` round-trip stays TRUE — discriminating in both
   directions → **exit 42, freestanding**. Uppercase **scalar** pins migrated to
   lowercase across the corpus (`u8_roundtrip`, `float_narrow`, `primes*`,
-  `bytes_roundtrip`, `Bytes.ck`, the `type Size = u16` fixtures, `8::<i32>`);
+  `bytes_roundtrip`, `Bytes.ck`, the `type Size = u16` fixtures, `8::i32`);
   nominal `::<Region>`, `::<Int>`, and generic `::<T>` untouched. **Pure
   resolution + gate rewrite — no codegen leaf; ISA stays 23; R3/R4 caps NOT
   raised.**
