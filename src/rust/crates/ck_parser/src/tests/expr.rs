@@ -170,6 +170,37 @@ fn method_call_is_call_over_member() {
 }
 
 #[test]
+fn method_call_named_not_parses_as_identifier_selector() {
+    // `not` is contextual in name position (owner 2026-07-18): `x.not()`
+    // reads `not` as the method selector — re-tagged `Ident` in the CST,
+    // never the prefix `Not` keyword token — so it desugars to `Not::not(x)`.
+    let out = parse_expr_str("x.not()");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let call = first_expr_child(&out);
+    assert_eq!(call.kind, SyntaxKind::CallExpr);
+    let member = direct_child(call, SyntaxKind::MemberExpr).expect("MemberExpr callee");
+    // The MemberExpr's direct tokens are `.` + the selector; the selector
+    // must be `Ident`, and no `Not` keyword token may appear.
+    let toks = token_kinds(member);
+    assert!(toks.contains(&SyntaxKind::Ident), "tokens={toks:?}");
+    assert!(!toks.contains(&SyntaxKind::Not), "tokens={toks:?}");
+}
+
+#[test]
+fn prefix_not_still_keyword_after_name_position_ruling() {
+    // Negative case for the 2026-07-18 ruling: `not` stays the hard keyword
+    // in expression position — `not x` is a `UnaryExpr` carrying the `Not`
+    // token, unchanged by the contextual-name acceptance in fn/method slots.
+    let out = parse_expr_str("not x");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let expr = first_expr_child(&out);
+    assert_eq!(expr.kind, SyntaxKind::UnaryExpr);
+    assert!(token_kinds(expr).contains(&SyntaxKind::Not));
+    // And it is NOT re-tagged as an identifier here.
+    assert!(!token_kinds(expr).contains(&SyntaxKind::Ident));
+}
+
+#[test]
 fn path_then_call_parses() {
     let out = parse_expr_str("Foo::Bar(x)");
     assert!(out.diagnostics.is_empty());

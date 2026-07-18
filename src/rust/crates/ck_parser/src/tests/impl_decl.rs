@@ -149,6 +149,41 @@ fn impl_stray_bare_block_brace_balances() {
 }
 
 #[test]
+fn impl_method_named_not_parses_as_identifier() {
+    // `not` is contextual in name position (owner 2026-07-18): the roster's
+    // `impl Not<Bool> { fn not(...) = ... }` must parse with `not` as an
+    // ordinary method name, re-tagged `Ident` in the CST (never the `Not`
+    // keyword token), so downstream name-readers see a plain identifier.
+    let out =
+        parse_str("mod M\nimpl Not<Bool> { fn not(a: Bool) -> Bool = Floor::ieq(a, false) }\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let i = find_first(&out.tree, SyntaxKind::ImplDecl).expect("ImplDecl");
+    let f = find_first(i, SyntaxKind::FnDecl).expect("FnDecl");
+    // The fn's direct tokens are `fn` + the name; the name must be `Ident`,
+    // and no `Not` keyword token may appear in the name slot.
+    let name_tokens: Vec<_> = f
+        .children
+        .iter()
+        .filter_map(|c| match c {
+            ck_syntax::SyntaxChild::Token(t) => Some(t.kind),
+            ck_syntax::SyntaxChild::Node(_) => None,
+        })
+        .collect();
+    assert!(
+        name_tokens.contains(&SyntaxKind::Ident),
+        "tokens={name_tokens:?}"
+    );
+    assert!(
+        !name_tokens.contains(&SyntaxKind::Not),
+        "tokens={name_tokens:?}"
+    );
+}
+
+#[test]
 fn impl_tree_is_byte_complete() {
     let src = "mod M\nimpl Iter<MyIter, u32> {\n  fn next(it: MyIter) -> Option<u32> { None }\n  fn empty() -> MyIter { x }\n}\n";
     let out = parse_str(src);

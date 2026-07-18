@@ -788,6 +788,7 @@ mod if_expr;
 mod impl_decl;
 mod lambda;
 mod match_expr;
+mod name_slot;
 mod pattern;
 mod provides_clause;
 mod record_expr;

@@ -71,11 +71,11 @@ impl Parser {
         if self.at(SyntaxKind::Rec) {
             self.parse_rec_bound();
         }
-        self.expect(
-            SyntaxKind::Ident,
-            "E0029",
-            "expected function name (identifier) after `fn`",
-        );
+        // Name slot: an ordinary identifier, or a contextual-name keyword
+        // (`not`) accepted as an identifier here (owner 2026-07-18) — this
+        // covers `fn not(...)` in a module-level fn and in an `impl` method
+        // (both routed through `parse_fn_decl`), e.g. `impl Not<Bool>`.
+        self.expect_name("E0029", "expected function name (identifier) after `fn`");
         if self.at(SyntaxKind::LAngle) {
             self.parse_generic_params();
         }

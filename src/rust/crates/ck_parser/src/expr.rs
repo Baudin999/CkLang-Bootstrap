@@ -509,11 +509,12 @@ impl Parser {
                     if self.at(SyntaxKind::IntLit) {
                         self.bump();
                     } else {
-                        self.expect(
-                            SyntaxKind::Ident,
-                            "E0051",
-                            "expected a field name or tuple index after `.`",
-                        );
+                        // Selector name slot: an ordinary identifier, or a
+                        // contextual-name keyword (`not`) accepted as an
+                        // identifier here (owner 2026-07-18) — so `a.not()`
+                        // reads `not` as the method selector, not the prefix
+                        // operator (which is still the keyword everywhere else).
+                        self.expect_name("E0051", "expected a field name or tuple index after `.`");
                     }
                     self.builder.finish_node();
                 }

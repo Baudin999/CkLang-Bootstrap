@@ -16,8 +16,6 @@
 // here is `= intrinsic` — only Floor.ck may name a machine op.
 //
 // OWNED DIVERGENCE from the root spec (traits T-2), each owner-gated, never faked:
-//   • NO `Not` trait / `impl Not` — `not` is a hard lexer keyword; the collision is
-//     unruled (debt #31). The roster row stays authored in root Prelude.ck only.
 //   • NO heterogeneous delegating impls (`Add<i8, f32, f32>` …) — their call surface
 //     (the `a::f32` coercion turbofish) has no production yet (debt #33).
 //   • `Concat` / `Pow` / `Convert` / `Show` land as DECLARATIONS only — their bodies
@@ -331,10 +329,24 @@ impl Shr<u64, u64, u64> { fn shr(a: u64, n: u64) -> u64 = Floor::ushr(a, n) }
 impl Shr<bit, bit, bit> { fn shr(a: bit, n: bit) -> bit = Floor::ushr(a, n) }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  Declared, impls PENDING (OWNED DIVERGENCE, traits T-2). `Not` is omitted whole
-//  (debt #31, the `not` keyword collision). These four bottom out in CkLang over
-//  Memory.* / itoa-dtoa / Div lowering / `String<sa+sb>` arithmetic, none live
-//  today — declared so the roster is complete; impls land with their dependency.
+//  Logical NOT — `!` over Bool. Total and eager (one instruction), so it is an
+//  ordinary unary trait, not the branch-tier carve-out `&&`/`||` are. `!a` is
+//  `a == false`. `not` is contextual in name position (owner 2026-07-18), so
+//  `fn not` is a plain method name here while `not` stays the keyword in
+//  expression position — the T-2 omission (debt #31) is CLOSED.
+// ═══════════════════════════════════════════════════════════════════════════
+
+trait Not<T> {
+   fn not(a: T) -> T
+}
+
+impl Not<Bool> { fn not(a: Bool) -> Bool = Floor::ieq(a, false) }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Declared, impls PENDING (OWNED DIVERGENCE, traits T-2). These four bottom out
+//  in CkLang over Memory.* / itoa-dtoa / Div lowering / `String<sa+sb>`
+//  arithmetic, none live today — declared so the roster is complete; impls land
+//  with their dependency.
 // ═══════════════════════════════════════════════════════════════════════════
 
 // `++` — concatenation, on String AND List (same method). NOT `Add`. The impl is

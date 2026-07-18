@@ -217,3 +217,34 @@ fn trait_field_missing_colon_emits_e0018() {
     let codes: Vec<_> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"E0018"), "codes={codes:?}");
 }
+
+#[test]
+fn trait_method_named_not_parses_as_identifier() {
+    // `not` is contextual in name position (owner 2026-07-18): the roster's
+    // `trait Not<T> { fn not(a: T) -> T }` must parse with `not` as an
+    // ordinary method name (re-tagged `Ident`, never the `Not` keyword).
+    let out = parse_str("mod M\ntrait Not<T> {\n  fn not(a: T) -> T\n}\n");
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let t = find_first(&out.tree, SyntaxKind::TraitDecl).expect("TraitDecl");
+    let m = find_first(t, SyntaxKind::TraitMethod).expect("TraitMethod");
+    let name_tokens: Vec<_> = m
+        .children
+        .iter()
+        .filter_map(|c| match c {
+            ck_syntax::SyntaxChild::Token(tok) => Some(tok.kind),
+            ck_syntax::SyntaxChild::Node(_) => None,
+        })
+        .collect();
+    assert!(
+        name_tokens.contains(&SyntaxKind::Ident),
+        "tokens={name_tokens:?}"
+    );
+    assert!(
+        !name_tokens.contains(&SyntaxKind::Not),
+        "tokens={name_tokens:?}"
+    );
+}

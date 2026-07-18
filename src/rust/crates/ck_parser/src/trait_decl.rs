@@ -132,8 +132,10 @@ impl Parser {
     fn parse_trait_method(&mut self) {
         self.builder.start_node(SyntaxKind::TraitMethod);
         self.bump(); // consume `fn`
-        self.expect(
-            SyntaxKind::Ident,
+        // Name slot: an ordinary identifier, or a contextual-name keyword
+        // (`not`) accepted as an identifier here (owner 2026-07-18) — so a
+        // trait declaration can spell `fn not(a: T) -> T`, e.g. `trait Not<T>`.
+        self.expect_name(
             "E0041",
             "expected trait method name (identifier) after `fn`",
         );
