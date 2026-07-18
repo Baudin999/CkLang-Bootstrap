@@ -49,6 +49,13 @@ pub(crate) fn soften_unbound(ty: &Ty) -> Ty {
             let new_components: Vec<Ty> = components.iter().map(soften_unbound).collect();
             Ty::tuple(new_components)
         }
+        Ty::NamedTuple(components) => {
+            let new_components: Vec<(ck_hir::Symbol, Ty)> = components
+                .iter()
+                .map(|(name, c)| (*name, soften_unbound(c)))
+                .collect();
+            Ty::named_tuple(new_components)
+        }
         other => other.clone(),
     }
 }

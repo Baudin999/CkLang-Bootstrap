@@ -811,4 +811,4 @@ mod actors;
 pub use actors::{e0736, e0737, e0738};
 
 mod values;
-pub use values::{e0741, e0742};
+pub use values::{e0741, e0742, e0745};

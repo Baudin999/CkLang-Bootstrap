@@ -338,19 +338,47 @@ fn positional_tuple_type_lifts_to_structural_tuple() {
 }
 
 #[test]
-fn labeled_tuple_type_lift_ignores_labels() {
-    // Identity is by ordered component types, not by label — a labeled tuple
-    // and its positional twin lift to the SAME `Ty::Tuple`.
+fn labeled_tuple_type_lifts_to_named_tuple() {
+    // Ruling 4 (`plan_values_02.md` §2a): a labeled tuple is the NAMED, sealed
+    // spelling — its labels REACH the type as a `Ty::NamedTuple`, distinct from
+    // the positional `Ty::Tuple` of the label-free twin.
     let mut interner = Interner::new();
     let scope = list_scope(&mut interner);
-    let labeled = lift_tuple_return_type(
+    let named = lift_tuple_return_type(
         "mod M\nfn f() -> (| a: Int, b: Bool |) { x }\n",
         &scope,
         &mut interner,
     );
-    let expected = Ty::tuple(vec![
-        scalar(&mut interner, "Int"),
-        scalar(&mut interner, "Bool"),
+    let a = interner.intern("a");
+    let b = interner.intern("b");
+    let expected = Ty::named_tuple(vec![
+        (a, scalar(&mut interner, "Int")),
+        (b, scalar(&mut interner, "Bool")),
     ]);
-    assert_eq!(labeled, expected);
+    assert_eq!(named, expected);
+    // The labels are genuinely carried (not the positional shape).
+    assert!(matches!(named, Ty::NamedTuple(_)), "labels reach the type");
+}
+
+#[test]
+fn mixed_label_tuple_lifts_to_named_with_empty_slot() {
+    // The parser allows a per-component optional label, so a MIXED tuple
+    // (`(| a: Int, Bool |)`) parses. It is an unruled, unreachable corner; the
+    // lift's decision is: any label present ⇒ `Ty::NamedTuple`, and an unlabeled
+    // slot interns the EMPTY symbol — an unaddressable component (a `.field`
+    // read carries a non-empty name, so it resolves Missing). No new diagnostic.
+    let mut interner = Interner::new();
+    let scope = list_scope(&mut interner);
+    let mixed = lift_tuple_return_type(
+        "mod M\nfn f() -> (| a: Int, Bool |) { x }\n",
+        &scope,
+        &mut interner,
+    );
+    let a = interner.intern("a");
+    let empty = interner.intern("");
+    let expected = Ty::named_tuple(vec![
+        (a, scalar(&mut interner, "Int")),
+        (empty, scalar(&mut interner, "Bool")),
+    ]);
+    assert_eq!(mixed, expected);
 }

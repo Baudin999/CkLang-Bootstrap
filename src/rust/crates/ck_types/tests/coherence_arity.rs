@@ -76,6 +76,56 @@ fn same_inputs_different_output_is_e0709() {
     );
 }
 
+/// The named-tuple **seal** (E0745, `plan_values_02.md` §2a, debt #13): a
+/// `(| a: P, b: P |)` named tuple as an impl-head type argument is sealed — it
+/// can never be a trait's type argument — so exactly one E0745 fires and the
+/// impl registers no row. (Record component types so they resolve to nominals;
+/// a `Ty::Unknown` component would collapse the whole `NamedTuple`.)
+#[test]
+fn named_tuple_impl_head_fires_e0745() {
+    let (rows, codes) = build(
+        "mod M\n\
+         trait Show { }\n\
+         record P { }\n\
+         impl Show<(| a: P, b: P |)> { }\n",
+    );
+    assert_eq!(codes, vec!["E0745"], "the named-tuple head is sealed");
+    assert_eq!(rows, 0, "a sealed impl head registers no row");
+}
+
+/// The seal is a TYPE-KIND match on `Ty::NamedTuple` — an ordinary nominal impl
+/// head never trips it (no false positive).
+#[test]
+fn nominal_impl_head_does_not_fire_e0745() {
+    let (_rows, codes) = build(
+        "mod M\n\
+         trait Show { }\n\
+         record Cat { }\n\
+         impl Show<Cat> { }\n",
+    );
+    assert!(
+        !codes.contains(&"E0745".to_string()),
+        "no seal on a nominal impl: {codes:?}"
+    );
+}
+
+/// A POSITIONAL tuple impl head (`(| P, P |)`, a `Ty::Tuple`) is a different,
+/// silently-unsupported shape — it keeps today's no-row behavior and does NOT
+/// fire the named-tuple seal.
+#[test]
+fn positional_tuple_impl_head_does_not_fire_e0745() {
+    let (_rows, codes) = build(
+        "mod M\n\
+         trait Show { }\n\
+         record P { }\n\
+         impl Show<(| P, P |)> { }\n",
+    );
+    assert!(
+        !codes.contains(&"E0745".to_string()),
+        "the seal is named-tuple only: {codes:?}"
+    );
+}
+
 /// A trait whose input arity exceeds six is a hard error — **E0744** (the
 /// bounded-everything lock applied to the coherence key). The over-arity impl
 /// registers no row.

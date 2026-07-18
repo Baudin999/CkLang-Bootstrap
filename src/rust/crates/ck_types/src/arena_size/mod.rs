@@ -426,6 +426,10 @@ impl<L: TypeLayout> Calc<'_, L> {
             Ty::Actor(_) => unsizable(path, "Actor", UnboundedReason::Opaque),
             Ty::Union(members) => self.walk_union(path, members),
             Ty::Tuple(components) => self.walk_tuple(path, components),
+            // A named tuple is the same contiguous **product** as an unnamed
+            // one — the labels are cosmetic to layout — so it sizes as the Σ of
+            // its components, keyed on the label for the unbounded-path report.
+            Ty::NamedTuple(components) => self.walk_named_tuple(path, components),
             // A **scalar leaf** nominal is its repr's fixed machine width;
             // `String`/`EmptyString` are the two-word handle (16 bytes, +
             // unbounded content for the non-empty `String`); every other nominal
@@ -456,6 +460,20 @@ impl<L: TypeLayout> Calc<'_, L> {
     fn walk_tuple(&mut self, path: &str, components: &[Ty]) -> TypeSize {
         let mut out = TypeSize::default();
         for (i, c) in components.iter().enumerate() {
+            let child = join_path(path, &format!("{i}"));
+            out.combine(self.walk(&child, c));
+        }
+        out
+    }
+
+    /// A **named** tuple is the same contiguous product as [`Self::walk_tuple`]
+    /// — the labels are cosmetic to layout — so the size is the Σ of its
+    /// components' sizes. The unbounded-path breadcrumb keys positionally (the
+    /// layout facts carry no name resolver, and the label does not change the
+    /// size), matching the positional `Ty::Tuple` walk.
+    fn walk_named_tuple(&mut self, path: &str, components: &[(ck_hir::Symbol, Ty)]) -> TypeSize {
+        let mut out = TypeSize::default();
+        for (i, (_, c)) in components.iter().enumerate() {
             let child = join_path(path, &format!("{i}"));
             out.combine(self.walk(&child, c));
         }

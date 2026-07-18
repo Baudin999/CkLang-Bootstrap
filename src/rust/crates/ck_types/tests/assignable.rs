@@ -375,6 +375,101 @@ fn tuple_renders_in_source_form() {
     assert_eq!(format!("{}", display(&t, &i)), "(| i64, String, Bool |)");
 }
 
+// ---- named tuples (plan_values_02 §2a — the sealed, record-like spelling) ---
+
+/// A named tuple `(| labels[i]: components[i] |)` — labels as `Symbol`
+/// sentinels (assignability is label-agnostic, so the ids need only be
+/// distinct where a test cares).
+fn named(components: Vec<(u32, Ty)>) -> Ty {
+    Ty::named_tuple(
+        components
+            .into_iter()
+            .map(|(s, t)| (Symbol(s), t))
+            .collect(),
+    )
+}
+
+#[test]
+fn named_tuple_constructor_absorbs_unknown_component() {
+    // A named tuple whose component type is `Unknown` collapses to `Unknown`,
+    // mirroring `Ty::tuple` / `Ty::nominal` (the "no nested `Unknown`" rule) —
+    // the label is irrelevant to the absorbing check.
+    assert_eq!(named(vec![(0, int()), (1, Ty::Unknown)]), Ty::Unknown);
+    // A clean component list builds the named tuple, labels preserved.
+    assert_eq!(
+        named(vec![(0, int()), (1, str_ty())]),
+        Ty::NamedTuple(vec![(Symbol(0), int()), (Symbol(1), str_ty())])
+    );
+}
+
+#[test]
+fn positional_literal_bridges_into_named_return_slot() {
+    // The `Alloc.ck` tripwire (S1–S3): a positional tuple LITERAL (`Ty::Tuple`,
+    // §2a "a tuple literal is positional") flows into a NAMED return slot
+    // (`Ty::NamedTuple`) component-wise. `fn alloc() -> (| handle: Handle,
+    // arena: Arena |)` returning `(| h, a |)` must stay legal.
+    let handle = nominal(200, vec![]);
+    let arena = nominal(201, vec![]);
+    let positional = Ty::tuple(vec![handle.clone(), arena.clone()]);
+    let named_slot = named(vec![(0, handle.clone()), (1, arena.clone())]);
+    assert!(assignable(&positional, &named_slot), "literal → named slot");
+    // The bridge is symmetric (NamedTuple ↔ Tuple).
+    assert!(assignable(&named_slot, &positional), "named → positional");
+    // Per-component `Nothing` / union flow crosses the bridge, same as `Tuple`.
+    let with_nothing = Ty::tuple(vec![Ty::Nothing, arena.clone()]);
+    assert!(assignable(&with_nothing, &named_slot));
+    // Arity mismatch is not assignable (no width subtyping).
+    let shorter = Ty::tuple(vec![handle.clone()]);
+    assert!(!assignable(&shorter, &named_slot));
+    // A component-type mismatch is not assignable.
+    let mismatch = Ty::tuple(vec![arena, handle]);
+    assert!(!assignable(&mismatch, &named_slot));
+}
+
+#[test]
+fn named_tuple_to_named_tuple_is_component_wise() {
+    // Two named tuples assign component-wise, positional; labels never gate the
+    // relation (identity, case 1, is where labels are load-bearing). Differing
+    // labels but matching component types still assign.
+    let a = named(vec![(0, int()), (1, str_ty())]);
+    assert!(assignable(&a, &a));
+    let diff_labels = named(vec![(7, int()), (8, str_ty())]);
+    assert!(assignable(&a, &diff_labels));
+    // Per-component union membership crosses.
+    let text_union = named(vec![(0, int()), (1, Ty::union([str_ty(), empty_ty()]))]);
+    assert!(assignable(&a, &text_union));
+    // A component-type mismatch is not assignable.
+    let mismatch = named(vec![(0, str_ty()), (1, str_ty())]);
+    assert!(!assignable(&mismatch, &a));
+}
+
+#[test]
+fn named_tuple_renders_with_labels() {
+    let mut i = Interner::new();
+    let span = Span::new(FileId(0), BytePos(0), BytePos(0));
+    let pos_label = i.intern("position");
+    let size_label = i.intern("size");
+    let u8_name = i.intern("u8");
+    let u8_id = i.alloc_type(TypeData {
+        name: u8_name,
+        span,
+    });
+    let usize_name = i.intern("usize");
+    let usize_id = i.alloc_type(TypeData {
+        name: usize_name,
+        span,
+    });
+    let t = Ty::named_tuple(vec![
+        (pos_label, Ty::nominal(u8_id, vec![])),
+        (size_label, Ty::nominal(usize_id, vec![])),
+    ]);
+    // The named tuple renders in its source form — labels ARE part of identity.
+    assert_eq!(
+        format!("{}", display(&t, &i)),
+        "(| position: u8, size: usize |)"
+    );
+}
+
 #[test]
 fn nominal_constructor_absorbs_unknown_argument() {
     // `List<_>` (an unknown argument) collapses the whole nominal to

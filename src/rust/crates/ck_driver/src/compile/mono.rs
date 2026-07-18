@@ -253,6 +253,7 @@ fn contains_var(ty: &Ty) -> bool {
         Ty::Nominal { args, .. } => args.iter().any(contains_var),
         Ty::Union(members) => members.iter().any(contains_var),
         Ty::Tuple(components) => components.iter().any(contains_var),
+        Ty::NamedTuple(components) => components.iter().any(|(_, c)| contains_var(c)),
         Ty::Fn { params, ret } => params.iter().any(contains_var) || contains_var(ret),
         Ty::Value { ty, .. } => contains_var(ty),
         // `String<N>`/`EmptyString` are `Ty::Nominal` now — the arm above walks

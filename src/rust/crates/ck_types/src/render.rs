@@ -1,7 +1,7 @@
 //! Rendering a [`Ty`] in user-facing display form — the diagnostic templates'
 //! type-naming surface, split out of `lib.rs` for the R3 file-LoC cap.
 
-use ck_hir::Interner;
+use ck_hir::{Interner, Symbol};
 use std::fmt;
 
 use crate::{ActorTarget, ConstValue, ExistentialKind, Ty};
@@ -83,17 +83,12 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
             f.write_str(") -> ")?;
             write_ty(ret, interner, f)
         }
-        // A structural tuple renders in its source `(| T, U |)` form. Labels are
-        // not carried in the type, so the rendered form is positional.
-        Ty::Tuple(components) => {
-            f.write_str("(| ")?;
-            for (i, c) in components.iter().enumerate() {
-                if i > 0 {
-                    f.write_str(", ")?;
-                }
-                write_ty(c, interner, f)?;
-            }
-            f.write_str(" |)")
+        // Both tuple spellings render in their source `(| … |)` form; the named
+        // one carries its labels (part of its identity), the positional one does
+        // not. Extracted so `write_ty` stays under the R4 function cap.
+        Ty::Tuple(components) => write_tuple(components.iter().map(|c| (None, c)), interner, f),
+        Ty::NamedTuple(components) => {
+            write_tuple(components.iter().map(|(n, c)| (Some(*n), c)), interner, f)
         }
         Ty::Nothing => f.write_str("Nothing"),
         Ty::Unit => f.write_str("Unit"),
@@ -112,4 +107,26 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
         Ty::Actor(ActorTarget::Opaque) => f.write_str("Actor<_>"),
         Ty::Unknown => f.write_str("_"),
     }
+}
+
+/// Render a tuple's `(| … |)` body from its components, each an optional label
+/// paired with its type. A `Some(label)` component prints `name: T` (the named
+/// tuple, `Ty::NamedTuple`); a `None` component prints just `T` (the positional
+/// `Ty::Tuple`). Shared by both tuple arms of [`write_ty`].
+fn write_tuple<'a>(
+    components: impl Iterator<Item = (Option<Symbol>, &'a Ty)>,
+    interner: &Interner,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    f.write_str("(| ")?;
+    for (i, (label, c)) in components.enumerate() {
+        if i > 0 {
+            f.write_str(", ")?;
+        }
+        if let Some(name) = label {
+            write!(f, "{}: ", interner.resolve(name))?;
+        }
+        write_ty(c, interner, f)?;
+    }
+    f.write_str(" |)")
 }

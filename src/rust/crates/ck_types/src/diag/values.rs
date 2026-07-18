@@ -29,6 +29,25 @@ pub fn e0741(operator: &str, operand_ty: &Ty, primary: Span, interner: &Interner
     )
 }
 
+/// **E0745** — a **named tuple** appears as an impl-head type argument. The
+/// named tuple (`(| position: u8, size: usize |)`, `plan_values_02.md` §2a) is
+/// **sealed**: record-like but never usable in a trait, so `impl Show<(| a: u8,
+/// b: u8 |)>` has no meaning. Primary on the offending type argument, secondary
+/// on the trait reference. The seal is a **type-kind** match on
+/// [`Ty::NamedTuple`](crate::Ty::NamedTuple) — never a CST label probe; a
+/// positional `Tuple` impl head is a different (silently unsupported) shape.
+#[must_use]
+pub fn e0745(trait_name: &str, primary: Span, trait_ref: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0745",
+        "a named tuple is sealed — it cannot be used as a trait's type argument \
+         (only a `record` can be implemented for a trait)"
+            .to_owned(),
+        primary,
+    )
+    .with_label(trait_ref, format!("in this `impl {trait_name}` head"))
+}
+
 /// **E0742** — a non-literal argument in a **named lowercase value-parameter**
 /// slot (`plan_parameters.md` §4: the compiler accepts only literal parameter
 /// arguments today; const-parameterised arguments and parameter arithmetic are

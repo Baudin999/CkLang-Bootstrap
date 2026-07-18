@@ -97,9 +97,16 @@ pub(crate) fn read_field(
     interner: &Interner,
 ) -> FieldOutcome {
     match recv_ty {
-        Ty::Nominal { id, .. } => match record_field_id(*id, field_name, scope, interner) {
+        Ty::Nominal { id, args } => match record_field_id(*id, field_name, scope, interner) {
             Some(fid) => FieldOutcome::Found(field_type_of_id(fid, field_types)),
-            None => FieldOutcome::Missing,
+            // A record field miss is not the end: a **value parameter** of the
+            // nominal (`String<64>`'s `size`, `Car<4>`'s `passengers`) is BOTH a
+            // type slot and a readable value field (`plan_parameters.md`). The
+            // parameter lives in `args` as a `Ty::Value { name, ty, .. }`; scan
+            // for one whose name is the accessed field and yield its declared
+            // type. ONE generic law over any parameter — never a `== "size"`
+            // name probe. A genuine miss still falls to E0718.
+            None => value_param_field(args, field_name),
         },
         Ty::Var(var) => field_in_bound_traits(
             *var,
@@ -109,8 +116,38 @@ pub(crate) fn read_field(
             field_types,
             interner,
         ),
+        // A NAMED tuple (`(| position: u8, size: usize |)`) is record-like: its
+        // components are addressed by label, so a read resolves the field name
+        // against the carried labels — a hit types the component, a miss is
+        // E0718 (`plan_values_02.md` §2a).
+        Ty::NamedTuple(components) => match components.iter().find(|(n, _)| *n == field_name) {
+            Some((_, ty)) => FieldOutcome::Found(ty.clone()),
+            None => FieldOutcome::Missing,
+        },
+        // A positional tuple carries NO field surface — every name access is
+        // unknown (E0718 renders the tuple type honestly); it is not an opaque
+        // fail-soft (that silently typed `Unknown` for any name — debts #23/P17).
+        Ty::Tuple(_) => FieldOutcome::Missing,
         _ => FieldOutcome::Opaque,
     }
+}
+
+/// Scan a nominal's type `args` for a **value parameter** whose name is
+/// `field_name`, yielding its declared type — the parameter-as-value-field read
+/// of `plan_parameters.md` (`s.size` on a `String<64>`). One generic scan over
+/// the [`Ty::Value`] arguments the lift threads (`String<64>` carries
+/// `Ty::Value { name: size, ty: Size, .. }`); it matches ANY parameter by its
+/// interned name, never a hardcoded spelling. No match is
+/// [`Missing`](FieldOutcome::Missing) (E0718).
+fn value_param_field(args: &[Ty], field_name: Symbol) -> FieldOutcome {
+    for arg in args {
+        if let Ty::Value { name, ty, .. } = arg
+            && *name == field_name
+        {
+            return FieldOutcome::Found((**ty).clone());
+        }
+    }
+    FieldOutcome::Missing
 }
 
 /// Resolve a field read on the closed `Error` existential (`catch(e: _) { e.hint }`).
@@ -258,5 +295,108 @@ fn resolve_trait_name(sym: Symbol, scope: &ModuleScope) -> Option<TraitId> {
     match scope.lookup(sym)?.item {
         ItemRef::Trait(id) => Some(id),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ConstValue;
+    use ck_hir::{ModuleData, TypeData};
+    use ck_span::{BytePos, FileId, Span};
+
+    fn span() -> Span {
+        Span::new(FileId(0), BytePos(0), BytePos(0))
+    }
+
+    fn empty_scope(interner: &mut Interner) -> ModuleScope {
+        let m = interner.intern("M");
+        let module = interner.alloc_module(ModuleData {
+            name: m,
+            span: span(),
+        });
+        ModuleScope::new(module)
+    }
+
+    /// A positional tuple carries NO field surface — any name is E0718
+    /// (`Missing`), never the old silent `Opaque`/`Unknown` (debts #23/P17).
+    #[test]
+    fn positional_tuple_field_access_is_missing() {
+        let mut interner = Interner::new();
+        let scope = empty_scope(&mut interner);
+        let ft = FieldTypeTable::new();
+        let recv = Ty::tuple(vec![Ty::Unit, Ty::Nothing]);
+        let name = interner.intern("anything");
+        assert!(matches!(
+            read_field(&recv, name, &scope, &ft, &[], &interner),
+            FieldOutcome::Missing
+        ));
+    }
+
+    /// A named tuple resolves the accessed name against its labels — a hit types
+    /// the component, a miss is E0718 (`Missing`).
+    #[test]
+    fn named_tuple_field_access_hits_by_label() {
+        let mut interner = Interner::new();
+        let scope = empty_scope(&mut interner);
+        let ft = FieldTypeTable::new();
+        let size = interner.intern("size");
+        let position = interner.intern("position");
+        let missing = interner.intern("nope");
+        let recv = Ty::named_tuple(vec![(position, Ty::Unit), (size, Ty::Nothing)]);
+        // A label hit yields the component type.
+        assert!(matches!(
+            read_field(&recv, size, &scope, &ft, &[], &interner),
+            FieldOutcome::Found(Ty::Nothing)
+        ));
+        // A label miss is E0718.
+        assert!(matches!(
+            read_field(&recv, missing, &scope, &ft, &[], &interner),
+            FieldOutcome::Missing
+        ));
+    }
+
+    /// The parameter-as-value-field read (`s.size` on a `String<64>`): a value
+    /// parameter in a nominal's `args` is a readable field, resolved by its
+    /// interned name (ONE generic law — no `== "size"` probe). A genuinely
+    /// missing name still misses.
+    #[test]
+    fn value_parameter_reads_as_a_field() {
+        let mut interner = Interner::new();
+        let scope = empty_scope(&mut interner);
+        let ft = FieldTypeTable::new();
+        // A `String`-shaped nominal carrying `Ty::Value { name: size, ty: Size }`
+        // as its sole type argument — the shape the lift threads for `String<64>`.
+        let size = interner.intern("size");
+        let size_ty_name = interner.intern("Size");
+        let size_id = interner.alloc_type(TypeData {
+            name: size_ty_name,
+            span: span(),
+        });
+        let str_name = interner.intern("Str");
+        let str_id = interner.alloc_type(TypeData {
+            name: str_name,
+            span: span(),
+        });
+        let declared = Ty::nominal(size_id, Vec::new());
+        let recv = Ty::Nominal {
+            id: str_id,
+            args: vec![Ty::Value {
+                name: size,
+                ty: Box::new(declared.clone()),
+                value: ConstValue::Int(64),
+            }],
+        };
+        // `s.size` yields the parameter's DECLARED type (`Size`), not the literal.
+        match read_field(&recv, size, &scope, &ft, &[], &interner) {
+            FieldOutcome::Found(ty) => assert_eq!(ty, declared),
+            FieldOutcome::Missing | FieldOutcome::Opaque => panic!("expected Found(Size)"),
+        }
+        // A genuinely-missing name still misses (E0718).
+        let missing = interner.intern("bogus");
+        assert!(matches!(
+            read_field(&recv, missing, &scope, &ft, &[], &interner),
+            FieldOutcome::Missing
+        ));
     }
 }

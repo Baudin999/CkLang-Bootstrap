@@ -26,6 +26,8 @@
 
 use std::collections::HashMap;
 
+use ck_hir::Symbol;
+
 use crate::{Ty, TypeVarId};
 
 /// One in-flight call-site instantiation. Holds the renaming from each
@@ -197,6 +199,13 @@ where
         Ty::Tuple(components) => {
             let new_components: Vec<Ty> = components.iter().map(|c| rewrite(c, f)).collect();
             Ty::tuple(new_components)
+        }
+        Ty::NamedTuple(components) => {
+            let new_components: Vec<(Symbol, Ty)> = components
+                .iter()
+                .map(|(name, c)| (*name, rewrite(c, f)))
+                .collect();
+            Ty::named_tuple(new_components)
         }
         // Leaf types are unchanged. `Ty::Value` is a leaf too: its declared
         // type is a concrete scalar (no `Var` to substitute), and its literal

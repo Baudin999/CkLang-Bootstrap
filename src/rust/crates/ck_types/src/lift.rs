@@ -79,8 +79,34 @@ pub fn lift_required_type_ref(
     generics: GenericParamMap<'_>,
 ) -> Ty {
     if type_ref.is_tuple() {
-        // Component labels are cosmetic — identity is by the ordered component
-        // types, so the lift walks only the component type references.
+        // The two tuple spellings of `plan_values_02.md` §2a split HERE by label
+        // presence: `(| Int, String |)` is the UNNAMED positional `Ty::Tuple`;
+        // `(| position: u8, size: usize |)` is the NAMED, sealed `Ty::NamedTuple`
+        // whose components are addressed by name. The label-preserving CST
+        // accessor drives the choice — any label present means a named tuple.
+        let labeled = type_ref.tuple_labeled_components();
+        let has_label = labeled.iter().any(|(label, _)| label.is_some());
+        if has_label {
+            // Named tuple: intern each label and lift its component type. A
+            // MIXED shape (some components labeled, some not — the parser's
+            // per-component optional label allows it) is an unruled, unreachable
+            // corner (§2a describes only the all-named form); rather than invent
+            // a diagnostic for it, an unlabeled slot interns the EMPTY symbol —
+            // an unaddressable component (a `.field` read always carries a
+            // non-empty name, so it resolves Missing/E0718). Honest degradation,
+            // no new surface.
+            let empty = interner.intern("");
+            let components: Vec<(Symbol, Ty)> = labeled
+                .into_iter()
+                .map(|(label, tref)| {
+                    let name = label.map_or(empty, |tok| interner.intern(tok.text(src)));
+                    let ty = lift_required_type_ref(tref, src, scope, interner, generics);
+                    (name, ty)
+                })
+                .collect();
+            return Ty::named_tuple(components);
+        }
+        // Unnamed positional tuple — identity is by the ordered component types.
         let components: Vec<Ty> = type_ref
             .tuple_components()
             .map(|c| lift_required_type_ref(c, src, scope, interner, generics))

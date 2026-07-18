@@ -68,14 +68,28 @@ pub enum Ty {
         /// The return type.
         ret: Box<Ty>,
     },
-    /// A **structural** `Tuple` — the compiler-known positional, heterogeneous,
-    /// variadic-arity product (`(| Int, String, Bool |)`). Identity is by the
-    /// ordered component types, **not** by name — component labels (`(| a: T |)`)
-    /// are cosmetic and never reach the type. Assignability is component-wise
-    /// (same arity, each component assignable), consistent with the invariant
-    /// identity the tuple already has. Built through [`Ty::tuple`] so the
-    /// absorbing-`Unknown` rule holds.
+    /// The **unnamed** structural `Tuple` — the compiler-known positional,
+    /// heterogeneous, variadic-arity product spelled `Tuple<Int, String>` (and
+    /// the type a positional tuple *literal* `(| 1, "hi" |)` synthesizes to).
+    /// Identity is by the ordered component types; there are no labels. This is
+    /// the first of the three tuple forms of `plan_values_02.md` §2a — distinct
+    /// from the **named** tuple ([`NamedTuple`](Ty::NamedTuple)). Assignability
+    /// is component-wise (same arity, each component assignable), consistent with
+    /// the invariant identity the tuple already has. Built through [`Ty::tuple`]
+    /// so the absorbing-`Unknown` rule holds.
     Tuple(Vec<Ty>),
+    /// The **named** tuple — the sealed, record-like product spelled
+    /// `(| position: u8, size: usize |)` in type position (`plan_values_02.md`
+    /// §2a). Unlike [`Tuple`](Ty::Tuple) its components are addressed **by name**
+    /// (`s.size` typing honestly, [`crate::field_access`]); unlike a `record` it
+    /// is **sealed** — it can never appear as an impl-head type argument, a seal
+    /// enforced at [`register_impl`](crate::coherence) by **E0745**. Carries the
+    /// label→type pairs in source order. A positional tuple *literal* still types
+    /// against a named slot component-wise (the §2a rule: "a tuple literal is
+    /// positional and types against either spelling of the slot"), so
+    /// [`assignable`](crate::assignable) bridges `Tuple`↔`NamedTuple`. Built
+    /// through [`Ty::named_tuple`] so the absorbing-`Unknown` rule holds.
+    NamedTuple(Vec<(Symbol, Ty)>),
     /// The uninhabited bottom type: a value that can never exist, usable where
     /// any type is expected (`docs/types.md` — the `Nothing` type).
     Nothing,
@@ -157,6 +171,19 @@ impl Ty {
             return Ty::Unknown;
         }
         Ty::Tuple(components)
+    }
+
+    /// Build a [`Ty::NamedTuple`] with the absorbing-`Unknown` rule applied: a
+    /// named tuple any of whose component types is [`Ty::Unknown`] collapses to
+    /// `Ty::Unknown`. Mirrors [`Ty::tuple`] so the "no nested `Unknown`"
+    /// invariant holds at every construction site — the labels are irrelevant to
+    /// the absorbing check (only the component types can poison).
+    #[must_use]
+    pub fn named_tuple(components: Vec<(Symbol, Ty)>) -> Ty {
+        if components.iter().any(|(_, c)| matches!(c, Ty::Unknown)) {
+            return Ty::Unknown;
+        }
+        Ty::NamedTuple(components)
     }
 
     /// Build a **normalized** union from `members`.

@@ -33,7 +33,7 @@ use ck_syntax::{DeclHead, ImplDecl, NameToken, child_nodes};
 
 use crate::Ty;
 use crate::coherence_key::{MAX_INPUT_ARITY, TypeArity, input_head_ids, trait_input_positions};
-use crate::diag::{e0709, e0744};
+use crate::diag::{e0709, e0744, e0745};
 use crate::lift::lift_required_type_ref;
 use crate::signature::ParsedModule;
 use crate::trait_methods::TraitMethodTable;
@@ -342,6 +342,33 @@ fn register_derives(
 /// `R` output never in the key. Fail-soft: an unresolvable trait, or any input
 /// position whose type does not resolve to a nominal head, contributes no row.
 /// An input arity beyond [`MAX_INPUT_ARITY`] is the hard error **E0744**.
+/// Enforce the named-tuple **seal** (`plan_values_02.md` §2a, debt #13) over an
+/// impl head's lifted type arguments: a `Ty::NamedTuple` at ANY position can
+/// never be a trait's type argument, so it fires **E0745** — one per offending
+/// argument, spanned at the arg (its CST span from a second `type_args()` walk
+/// zipped with the lifts), noting the trait reference. Returns `true` when at
+/// least one argument was sealed, so the caller registers no row. A TYPE-KIND
+/// match — never a CST label probe; a positional `Ty::Tuple` head is a
+/// different, silently-unsupported shape.
+fn seal_named_tuple_heads(
+    type_args: &[Ty],
+    impl_decl: ImplDecl<'_>,
+    trait_id: TraitId,
+    trait_ref: ck_span::Span,
+    interner: &Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> bool {
+    let mut sealed = false;
+    for (arg, tref) in type_args.iter().zip(impl_decl.type_args()) {
+        if matches!(arg, Ty::NamedTuple(_)) {
+            let trait_name = interner.resolve(interner.trait_data(trait_id).name);
+            diagnostics.push(e0745(trait_name, tref.node().span, trait_ref));
+            sealed = true;
+        }
+    }
+    sealed
+}
+
 fn register_impl(
     impl_decl: ImplDecl<'_>,
     src: &str,
@@ -367,6 +394,11 @@ fn register_impl(
         .type_args()
         .map(|tref| lift_required_type_ref(tref, src, scope, interner, &[]))
         .collect();
+    // The named-tuple seal (`plan_values_02.md` §2a, debt #13): a sealed
+    // `Ty::NamedTuple` impl-head type-arg fires E0745 and registers no row.
+    if seal_named_tuple_heads(&type_args, impl_decl, trait_id, span, interner, diagnostics) {
+        return;
+    }
     // The trait's input positions (indices into its type parameters that appear
     // in a method operand position); the head `TypeId` at each is a key slot.
     let input_positions = trait_input_positions(trait_methods, trait_id);
@@ -406,18 +438,26 @@ fn register_impl(
     } else {
         table.rows.insert((trait_id, key), impl_id);
         table.impl_type_args.insert((trait_id, key), type_args);
-        // T-1b: bind this impl's method bodies to the winning `ImplId`. Each
-        // method's `FnId` was minted at N1 (keyed by its name span); the
-        // registry `(ImplId, method) → FnId` is the bridge a resolved
-        // `MethodCall` crosses to reach its concrete body. Only the winning
-        // impl registers (a duplicate's methods are unreachable — `impl_of`
-        // returns this first registration).
-        for method in impl_decl.methods() {
-            if let Some(name_tok) = method.name() {
-                let method_sym = interner.intern(name_tok.text(src));
-                if let Some(fn_id) = interner.impl_method_fn(name_tok.span) {
-                    interner.register_impl_method(impl_id, method_sym, fn_id);
-                }
+        bind_impl_method_bodies(impl_decl, impl_id, src, interner);
+    }
+}
+
+/// T-1b: bind the winning impl's method bodies to its `ImplId`. Each method's
+/// `FnId` was minted at N1 (keyed by its name span); the registry `(ImplId,
+/// method) → FnId` is the bridge a resolved `MethodCall` crosses to reach its
+/// concrete body. Only the winning impl registers. Extracted so
+/// [`register_impl`] stays under the R4 function cap.
+fn bind_impl_method_bodies(
+    impl_decl: ImplDecl<'_>,
+    impl_id: ImplId,
+    src: &str,
+    interner: &mut Interner,
+) {
+    for method in impl_decl.methods() {
+        if let Some(name_tok) = method.name() {
+            let method_sym = interner.intern(name_tok.text(src));
+            if let Some(fn_id) = interner.impl_method_fn(name_tok.span) {
+                interner.register_impl_method(impl_id, method_sym, fn_id);
             }
         }
     }
@@ -712,4 +752,6 @@ impl Add<i8, i8, i8> { }
         assert!(!is_derivable("Show"));
         assert!(!is_derivable("Ord"));
     }
+    // The named-tuple seal (E0745) is exercised end-to-end in the integration
+    // test `tests/coherence_arity.rs` (it needs the public population path).
 }
