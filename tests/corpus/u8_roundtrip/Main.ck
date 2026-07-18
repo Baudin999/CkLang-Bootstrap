@@ -35,7 +35,7 @@ fn main() -> Int {
   match word == 298 {
     true -> match low == 42::u8 {
       true -> match high == 1::u8 {
-        true -> 40 + 1 + 1
+        true -> (40 + 1) + 1
         false -> 3
       }
       false -> 2

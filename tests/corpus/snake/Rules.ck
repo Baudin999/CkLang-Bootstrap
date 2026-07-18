@@ -45,7 +45,7 @@ fn head_after(p: Snake::Player) -> Snake::Pos {
 }
 
 fn in_bounds(board: Snake::Board, at: Snake::Pos) -> Bool {
-  at.x >= 0 && at.x < board.w && at.y >= 0 && at.y < board.h
+  ((at.x >= 0 && at.x < board.w) && at.y >= 0) && at.y < board.h
 }
 
 // A snake is dead after moving if its head left the board, hit its OWN body
@@ -61,7 +61,7 @@ fn dead_after(board: Snake::Board, p: Snake::Player) -> Bool {
     .filter((q: Snake::Player) => q.id != p.id)
     .filter((q: Snake::Player) => q.body.filter((c: Snake::Pos) => c == head).len() > 0)
     .len() > 0;
-  off_grid || self_hit || other_hit
+  (off_grid || self_hit) || other_hit
 }
 
 // The public step: advance all, then kill the doomed. Two passes so collisions

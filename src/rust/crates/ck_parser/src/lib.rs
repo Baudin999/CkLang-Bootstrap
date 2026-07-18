@@ -5,27 +5,19 @@
 //! docstring (`stmt.rs`, `pattern.rs`, `match_expr.rs`, ...).
 //!
 //! Slice index, per-module ownership, and cascade order live in
-//! `docs/impl/slices.md` (canonical) and each module's own docstring
-//! (mechanics). Anything that was duplicated here drifted out of date —
-//! the rule is now: one canonical place per fact, linked from the
-//! others.
+//! `docs/impl/slices.md` (canonical) and each module's own docstring —
+//! one canonical place per fact, not duplicated here.
 //!
-//! Every top-level declaration keyword now has a real production:
-//! `record` / `data` / `fn` / `trait` / `impl` (slices 5–9), `const`
-//! (slice 25, `const_decl.rs`), `effect` (slice 26, `effect_decl.rs`),
-//! `test` (slice 27, `test_decl.rs`), and `actor` (slice 29,
-//! `actor_decl.rs`). Slice 28 adds the `provides Effect` clause to the
-//! module header — `parse_module_header` calls into `parse_provides_clause`
-//! in `provides_clause.rs` — so a provider module's file is recognized by
-//! its header, not a nested block. Slice 29 retired the last placeholder
-//! (`actor`), so the parser no longer emits E0012. The cursor / trivia /
-//! sync-set infrastructure is generic over the production set.
+//! Every top-level declaration keyword has a real production (`record` /
+//! `data` / `fn` / `trait` / `impl` / `const` / `effect` / `test` / `actor` /
+//! `operator`), each in its own `*_decl.rs`; the `provides Effect` clause hangs
+//! off the module header. The cursor / trivia / sync-set infrastructure is
+//! generic over the production set. Per-slice ownership lives in
+//! `docs/impl/slices.md`.
 //!
-//! Parser-level diagnostic codes (E0009..E0125) are a stable contract.
-//! The canonical table — code, message, and the exact emit site for each
-//! — lives in `docs/impl/03-parser.md#diagnostic-codes`. It is not
-//! duplicated here: one canonical place per fact (the same rule that
-//! moved the slice index out to `docs/impl/slices.md`).
+//! Parser-level diagnostic codes are a stable contract; the canonical table
+//! (code, message, emit site) lives in `docs/impl/03-parser.md#diagnostic-codes`
+//! — one canonical place per fact, not duplicated here.
 
 use ck_diag::Diagnostic;
 use ck_lex::{LexOutput, SyntaxKind, Token};
@@ -41,12 +33,26 @@ pub struct ParseOutput {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Parse a lexed file into a CST. Never fatally fails — every production
-/// either succeeds, emits an `Error` node + diagnostic and recovers, or
-/// closes early at EOF.
+pub use operator_table::{OperatorTable, standard_operator_table};
+
+/// Parse a lexed file into a CST with the default operator table (settled from
+/// the bundled `Operators.ck`). Never fatally fails — every production
+/// succeeds, recovers via an `Error` node + diagnostic, or closes at EOF.
 #[must_use]
 pub fn parse(file: FileId, lex_out: LexOutput) -> ParseOutput {
-    let mut parser = Parser::new(file, lex_out);
+    parse_with_operators(file, lex_out, standard_operator_table())
+}
+
+/// Parse driven by an explicit `operators` table — the content-driven entry
+/// point (symbol set/fixity/precedence from `operators`, not Rust; operators
+/// B1). Settles the standard table and backs the delete-a-declaration gate.
+#[must_use]
+pub fn parse_with_operators(
+    file: FileId,
+    lex_out: LexOutput,
+    operators: &OperatorTable,
+) -> ParseOutput {
+    let mut parser = Parser::new(file, lex_out, operators.clone());
     parser.parse_source_file();
     parser.finish()
 }
@@ -54,6 +60,9 @@ pub fn parse(file: FileId, lex_out: LexOutput) -> ParseOutput {
 struct Parser {
     file: FileId,
     tokens: Vec<Token>,
+    /// The content-driven operator set (from `Operators.ck`, never Rust;
+    /// operators B1) — fed to the Pratt engine in `expr.rs`.
+    operators: OperatorTable,
     /// Index into `tokens`; advances monotonically.
     cursor: usize,
     builder: SyntaxBuilder,
@@ -72,10 +81,11 @@ struct Parser {
 }
 
 impl Parser {
-    fn new(file: FileId, lex_out: LexOutput) -> Self {
+    fn new(file: FileId, lex_out: LexOutput, operators: OperatorTable) -> Self {
         Self {
             file,
             tokens: lex_out.tokens,
+            operators,
             cursor: 0,
             builder: SyntaxBuilder::new(file),
             diagnostics: lex_out.diagnostics,
@@ -344,6 +354,7 @@ impl Parser {
                 SyntaxKind::Effect => self.parse_effect_decl(),
                 SyntaxKind::Test => self.parse_test_decl(),
                 SyntaxKind::Actor => self.parse_actor_decl(),
+                SyntaxKind::Operator => self.parse_operator_decl(),
                 // (`mod` is not a top-level item keyword: a `mod` token only
                 // ever starts the file header — a provider module's `provides
                 // Effect` clause hangs off that header (slice 28), and there
@@ -489,8 +500,8 @@ impl Parser {
         self.bump(); // consume `<`
         loop {
             self.eat_trivia();
-            if self.at(SyntaxKind::RAngle) {
-                self.bump();
+            if self.at_close_angle() {
+                self.bump_close_angle();
                 break;
             }
             if self.at_eof() {
@@ -510,7 +521,9 @@ impl Parser {
             ) {
                 // Skip the offending token to avoid an infinite loop
                 // on stray punctuation inside the generic list.
-                if !matches!(self.current(), SyntaxKind::Comma | SyntaxKind::RAngle) {
+                if !matches!(self.current(), SyntaxKind::Comma | SyntaxKind::RAngle)
+                    && !self.at_close_angle()
+                {
                     self.bump();
                 }
             }
@@ -531,7 +544,7 @@ impl Parser {
             self.eat_trivia();
             if self.at(SyntaxKind::Comma) {
                 self.bump();
-            } else if !self.at(SyntaxKind::RAngle) {
+            } else if !self.at_close_angle() {
                 // Missing comma between params — emit E0020 (close
                 // bracket expected) once and break, letting the outer
                 // production recover.
@@ -764,6 +777,7 @@ const fn is_top_level_decl_start(kind: SyntaxKind) -> bool {
             | SyntaxKind::Actor
             | SyntaxKind::Impl
             | SyntaxKind::Test
+            | SyntaxKind::Operator
     )
 }
 
@@ -780,6 +794,7 @@ pub(crate) const fn is_trivia(kind: SyntaxKind) -> bool {
 }
 
 mod actor_decl;
+mod angle;
 mod const_decl;
 mod effect_decl;
 mod expr;
@@ -789,6 +804,8 @@ mod impl_decl;
 mod lambda;
 mod match_expr;
 mod name_slot;
+mod operator_decl;
+mod operator_table;
 mod path;
 mod pattern;
 mod provides_clause;

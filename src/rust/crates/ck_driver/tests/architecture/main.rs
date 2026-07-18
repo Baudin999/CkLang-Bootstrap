@@ -43,6 +43,10 @@ use scan::find_function_bodies;
 /// The F1/F2 floor-confinement + closed-registry rules (slice 1) — split to a
 /// sibling module to hold this file under its own R3 cap.
 mod floor;
+/// O1/O2 (operators B1, `plan_operators.md` §6.1) — the parser holds no
+/// hard-coded operator symbol/precedence/fixity; split to a sibling module to
+/// hold this file under its own R3 cap.
+mod operators;
 mod primitives;
 /// R7 (traits T-2) — the deleted name-keyed primitive-trait table stays dead;
 /// split to a sibling module to hold this file under its own R3 cap.

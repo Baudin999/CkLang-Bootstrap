@@ -40,7 +40,7 @@ fn parse(pattern: String) -> Route::Route or RouteErr {
                         e:    RouteErr             -> e
                         segs: List<Route::Segment> -> Route::Route { segments: segs }
                       }
-    cs: List<Char> -> RouteErr::Malformed("a route must begin with '/': '" + pattern + "'")
+    cs: List<Char> -> RouteErr::Malformed(("a route must begin with '/': '" + pattern) + "'")
   }
 }
 
@@ -110,7 +110,7 @@ fn classify(seg: List<Char>) -> Route::Segment or RouteErr {
 // literal's value is a non-empty `String`.
 fn classify_literal(cs: List<Char>) -> Route::Segment or RouteErr {
   match has_brace(cs) {
-    true  -> RouteErr::Malformed("a literal segment may not contain '{' or '}': '" + hint_text(cs) + "'")
+    true  -> RouteErr::Malformed(("a literal segment may not contain '{' or '}': '" + hint_text(cs)) + "'")
     false -> match String::from_chars(cs) {
                EmptyString -> RouteErr::Malformed("empty literal segment")
                s: String   -> Route::Segment::Literal { value: s }
@@ -138,9 +138,9 @@ fn strip_braces(seg: List<Char>) -> List<Char> or RouteErr {
   match seg {
     ['{', ..after] -> match after {
                         [..inner, '}'] -> inner
-                        cs: List<Char> -> RouteErr::Malformed("placeholder is missing its closing '}': '{" + hint_text(cs) + "'")
+                        cs: List<Char> -> RouteErr::Malformed(("placeholder is missing its closing '}': '{" + hint_text(cs)) + "'")
                       }
-    cs: List<Char> -> RouteErr::Malformed("internal: strip_braces expected a '{'-prefixed segment, got '" + hint_text(cs) + "'")
+    cs: List<Char> -> RouteErr::Malformed(("internal: strip_braces expected a '{'-prefixed segment, got '" + hint_text(cs)) + "'")
   }
 }
 
@@ -196,7 +196,7 @@ fn resolve_type(type_cs: List<Char>) -> Route::TypeRef or RouteErr {
     "Int"        -> Route::TypeRef::Int
     "Bool"       -> Route::TypeRef::Bool
     "UUID"       -> Route::TypeRef::UUID
-    name: String -> RouteErr::UnknownType(name, "unknown placeholder type '" + name + "'; the built-in path types are String, Int, Bool, UUID")
+    name: String -> RouteErr::UnknownType(name, ("unknown placeholder type '" + name) + "'; the built-in path types are String, Int, Bool, UUID")
   }
 }
 

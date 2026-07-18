@@ -111,6 +111,20 @@ impl Parser {
                         return self.nth(i + 1) == SyntaxKind::Colon2;
                     }
                 }
+                // `>>` closes two nesting levels at once (`Foo<Bar<T>>::x`).
+                // It cleanly closes this head only when it takes depth exactly
+                // to 0 (depth was 2); a shallower depth means the second `>`
+                // spills past the head (glued to another `>`), so it is not a
+                // `::`-continued generic head — a comparison (operators B1).
+                SyntaxKind::RAngleAngle => {
+                    depth -= 2;
+                    if depth == 0 {
+                        return self.nth(i + 1) == SyntaxKind::Colon2;
+                    }
+                    if depth < 0 {
+                        return false;
+                    }
+                }
                 // Tokens a generic-argument list may legitimately contain: type
                 // names + path steps (`Mod::Type`), separators, type-level value
                 // args (`List<Int, 2>`, `Role<"Admin">`, `Sized<_>`), tuple-type

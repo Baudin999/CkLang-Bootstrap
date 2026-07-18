@@ -71,6 +71,10 @@ pub(crate) fn keyword_lookup(bytes: &[u8]) -> Option<SyntaxKind> {
         // `newtype` and `type` are the opaque-primitive and alias
         // type-declaration keywords (Q4 lock 2026-05-29, docs/types.md).
         b"newtype" => SyntaxKind::Newtype,
+        // `operator` introduces an operator declaration (operators B1). A hard
+        // keyword so `operator infix + { … }` is unambiguous in a text-less
+        // parser; the fixity words and field labels stay contextual identifiers.
+        b"operator" => SyntaxKind::Operator,
         b"provides" => SyntaxKind::Provides,
         // `rec` is the recursion-depth marker between `fn` and the name
         // (`fn rec<N> name(...)`, owner-decided 2026-07-01). A hard keyword —

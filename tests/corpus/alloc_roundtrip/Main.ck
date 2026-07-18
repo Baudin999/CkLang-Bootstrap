@@ -38,13 +38,13 @@ fn roundtrip(sub: Region) -> Int {
   Floor::store::<Int>(Alloc::handle(sub, 32::usize), 7);
   Floor::store::<Int>(Alloc::handle(sub, 40::usize), 8);
   Floor::store::<Int>(Alloc::handle(sub, 48::usize), 9);
-  Floor::load::<Int>(Alloc::handle(sub, 0::usize))
-    + Floor::load::<Int>(Alloc::handle(sub, 8::usize))
-    + Floor::load::<Int>(Alloc::handle(sub, 16::usize))
-    + Floor::load::<Int>(Alloc::handle(sub, 24::usize))
-    + Floor::load::<Int>(Alloc::handle(sub, 32::usize))
-    + Floor::load::<Int>(Alloc::handle(sub, 40::usize))
-    + Floor::load::<Int>(Alloc::handle(sub, 48::usize))
+  ((((((Floor::load::<Int>(Alloc::handle(sub, 0::usize))
+    + Floor::load::<Int>(Alloc::handle(sub, 8::usize)))
+    + Floor::load::<Int>(Alloc::handle(sub, 16::usize)))
+    + Floor::load::<Int>(Alloc::handle(sub, 24::usize)))
+    + Floor::load::<Int>(Alloc::handle(sub, 32::usize)))
+    + Floor::load::<Int>(Alloc::handle(sub, 40::usize)))
+    + Floor::load::<Int>(Alloc::handle(sub, 48::usize)))
 }
 
 fn main() -> Int {

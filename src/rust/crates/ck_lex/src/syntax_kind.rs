@@ -70,6 +70,15 @@ pub enum SyntaxKind {
     Star,
     Slash,
     Percent,
+    // Bitwise/compound operator glyphs (B1): shape-only (`Operators.ck` owns
+    // fixity/precedence); parser splits `>>` at a nested-generic close.
+    Tilde,       // `~`
+    Caret,       // `^`
+    Amp,         // `&`
+    Pipe,        // `|`
+    PlusPlus,    // `++`
+    LAngleAngle, // `<<`
+    RAngleAngle, // `>>`
     /// `->`
     Arrow,
     /// `=>`
@@ -114,6 +123,7 @@ pub enum SyntaxKind {
     Mod,
     Mut, // `with mut`'s in-place marker — rationale in `keywords.rs`; MA3c-2a
     Newtype,
+    Operator, // `operator <fixity> <glyph> { … } (…) -> R = body` decl; operators B1
     Provides,
     Receive,
     Record,
@@ -336,6 +346,12 @@ pub enum SyntaxKind {
     /// function's body. Sibling of [`IntrinsicBody`] and [`Block`] — one of the
     /// three fn-body forms.
     ExprBody,
+    /// `operator <fixity> <glyph> { OperatorFieldList } ParamList ReturnType
+    /// ExprBody` — a declaration that IS the operator table (operators B1,
+    /// `plan_operators.md` §1); fixity word + glyph token are direct children.
+    OperatorDecl,
+    OperatorFieldList, // `{ precedence: N, trait: T, }` fields of an `OperatorDecl`
+    OperatorField,     // one `Ident : value` field
     /// `rec < IntLit >` recursion-depth marker between `fn` and the name of a
     /// [`FnDecl`] (`fn rec<10> fib(...)`): reserves `N + 1` stack frames.
     /// FS5.2 — [docs/impl/memory-model/arenas.md](../../../../docs/impl/memory-model/arenas.md).
@@ -783,32 +799,16 @@ pub enum SyntaxKind {
     /// parser cascade locked 2026-05-21
     /// ([`docs/impl/03-parser.md#expression-parsing`]).
     ForStmt,
-    /// `LambdaParamList => Expr` — anonymous-function literal per
-    /// [syntax.md#lambda-syntax](../../../../docs/syntax.md#lambda-syntax).
-    /// Wired as a [`Self::parse_primary`] branch in `expr.rs` so a lambda
-    /// composes with every slice-10 Pratt operator and slots into call
-    /// arguments without a separate dispatch layer (`xs.map((x) => x * 2)`
-    /// is the canonical motivating shape). The body is any expression —
-    /// a single expression for the inline form or a slice-11
-    /// block-as-primary [`Block`] for multi-statement bodies. Slice 17.
+    /// `LambdaParamList => Expr` — anonymous-function literal (a
+    /// [`Self::parse_primary`] branch; body is any expression or a [`Block`]).
+    /// Slice 17, [syntax.md#lambda-syntax](../../../../docs/syntax.md#lambda-syntax).
     LambdaExpr,
-    /// `( ( LambdaParam (, LambdaParam)* ,? )? )` — the parameter list of
-    /// a [`LambdaExpr`]. A distinct node kind (instead of reusing
-    /// [`ParamList`] from [`FnDecl`]) because [`Param`] currently requires
-    /// a mandatory `: TypeExpr` annotation, while lambda parameters infer
-    /// their types from context in v0
-    /// ([syntax.md#lambda-syntax](../../../../docs/syntax.md#lambda-syntax)).
-    /// Wrapping the parens in their own node keeps the AST projection's
-    /// `params()` accessor consistent with [`ParamList`] (one span to
-    /// point at). Slice 17.
+    /// `( ( LambdaParam (, LambdaParam)* ,? )? )` — a [`LambdaExpr`]'s params.
+    /// Distinct from [`ParamList`] because lambda params infer their types
+    /// (no mandatory `: TypeExpr`). Slice 17.
     LambdaParamList,
-    /// One parameter slot inside a [`LambdaParamList`]: a bare `Ident` in
-    /// slice 17. Lambda-parameter type annotations are not yet decided —
-    /// [syntax.md#lambda-syntax](../../../../docs/syntax.md#lambda-syntax)
-    /// states v0 infers from context — so this node currently carries
-    /// only the binder. The wrapper is unconditional so a later slice can
-    /// extend it (`: TypeExpr` suffix) without retouching the AST
-    /// projection. Slice 17.
+    /// One parameter slot inside a [`LambdaParamList`]: a bare `Ident` (type
+    /// inferred from context in v0). Slice 17.
     LambdaParam,
 
     // -- Error / sentinel --

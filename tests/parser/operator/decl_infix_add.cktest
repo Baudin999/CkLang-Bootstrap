@@ -1,0 +1,115 @@
+# page: /src/M.ck
+
+mod M
+
+operator infix + {
+   precedence: 9,
+   trait: Add<A, B, R>,
+} (a: A, b: B) -> R = trait.add(a, b)
+
+# expected: cst
+
+/src/M.ck:
+SourceFile [0..106]
+  ModuleHeader [0..5]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..5]   Ident         "M"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  OperatorDecl [7..105]
+    [7..15]   Operator      "operator"
+    [15..16]   Whitespace    " "
+    [16..21]   Ident         "infix"
+    [21..22]   Whitespace    " "
+    [22..23]   Plus          "+"
+    OperatorFieldList [23..69]
+      [23..24]   Whitespace    " "
+      [24..25]   LBrace        "{"
+      [25..26]   Newline       "\n"
+      [26..29]   Whitespace    "   "
+      OperatorField [29..42]
+        [29..39]   Ident         "precedence"
+        [39..40]   Colon         ":"
+        [40..41]   Whitespace    " "
+        [41..42]   IntLit        "9"
+      [42..43]   Comma         ","
+      [43..44]   Newline       "\n"
+      [44..47]   Whitespace    "   "
+      OperatorField [47..66]
+        [47..52]   Trait         "trait"
+        [52..53]   Colon         ":"
+        [53..54]   Whitespace    " "
+        TypeExpr [54..66]
+          TypePath [54..57]
+            [54..57]   Ident         "Add"
+          GenericArgs [57..66]
+            [57..58]   LAngle        "<"
+            TypeExpr [58..59]
+              TypePath [58..59]
+                [58..59]   Ident         "A"
+            [59..60]   Comma         ","
+            [60..61]   Whitespace    " "
+            TypeExpr [61..62]
+              TypePath [61..62]
+                [61..62]   Ident         "B"
+            [62..63]   Comma         ","
+            [63..64]   Whitespace    " "
+            TypeExpr [64..65]
+              TypePath [64..65]
+                [64..65]   Ident         "R"
+            [65..66]   RAngle        ">"
+      [66..67]   Comma         ","
+      [67..68]   Newline       "\n"
+      [68..69]   RBrace        "}"
+    ParamList [69..82]
+      [69..70]   Whitespace    " "
+      [70..71]   LParen        "("
+      Param [71..76]
+        [71..72]   Ident         "a"
+        [72..73]   Colon         ":"
+        [73..74]   Whitespace    " "
+        TypeExpr [74..75]
+          TypePath [74..75]
+            [74..75]   Ident         "A"
+        [75..76]   Comma         ","
+      [76..77]   Whitespace    " "
+      Param [77..81]
+        [77..78]   Ident         "b"
+        [78..79]   Colon         ":"
+        [79..80]   Whitespace    " "
+        TypeExpr [80..81]
+          TypePath [80..81]
+            [80..81]   Ident         "B"
+      [81..82]   RParen        ")"
+    ReturnType [82..87]
+      [82..83]   Whitespace    " "
+      [83..85]   Arrow         "->"
+      [85..86]   Whitespace    " "
+      TypeExpr [86..87]
+        TypePath [86..87]
+          [86..87]   Ident         "R"
+    ExprBody [87..105]
+      [87..88]   Whitespace    " "
+      [88..89]   Eq            "="
+      CallExpr [89..105]
+        MemberExpr [89..99]
+          PathExpr [89..95]
+            [89..90]   Whitespace    " "
+            [90..95]   Trait         "trait"
+          [95..96]   Dot           "."
+          [96..99]   Ident         "add"
+        ArgList [99..105]
+          [99..100]   LParen        "("
+          PathExpr [100..101]
+            [100..101]   Ident         "a"
+          [101..102]   Comma         ","
+          [102..103]   Whitespace    " "
+          PathExpr [103..104]
+            [103..104]   Ident         "b"
+          [104..105]   RParen        ")"
+  [105..106]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

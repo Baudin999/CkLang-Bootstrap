@@ -166,7 +166,7 @@ fn peek(mb: Region, word: Int) -> Int {
   let width = Floor::load::<Int>(Floor::handle_at(mb, 8::usize));
   let head = Floor::load::<Int>(Floor::handle_at(mb, 16::usize));
   let at = head * width;
-  Floor::load::<Int>(Floor::handle_at(mb, 40 + at + word * 8))
+  Floor::load::<Int>(Floor::handle_at(mb, (40 + at) + word * 8))
 }
 
 // Consume the head slot (advance the head with wraparound, shrink the count)
@@ -192,7 +192,7 @@ fn put2(mb: Region, w0: Int, w1: Int) -> Int {
   let count = Floor::load::<Int>(Floor::handle_at(mb, 32::usize));
   let at = tail * width;
   Floor::store::<Int>(Floor::handle_at(mb, 40 + at), w0);
-  Floor::store::<Int>(Floor::handle_at(mb, 40 + at + 8), w1);
+  Floor::store::<Int>(Floor::handle_at(mb, (40 + at) + 8), w1);
   let next = advance(tail, capacity);
   Floor::store::<Int>(Floor::handle_at(mb, 24::usize), next);
   Floor::store::<Int>(Floor::handle_at(mb, 32::usize), count + 1);

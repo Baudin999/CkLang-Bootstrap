@@ -1,0 +1,91 @@
+# page: /src/M.ck
+
+mod M
+
+fn f(a: Int, b: Int, c: Int) -> Bool = a == b == c
+
+# trap
+
+E0146: 3, 47
+E0013: 3, 47
+
+# expected: cst
+
+/src/M.ck:
+SourceFile [0..58]
+  ModuleHeader [0..5]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..5]   Ident         "M"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  FnDecl [7..52]
+    [7..9]   Fn            "fn"
+    [9..10]   Whitespace    " "
+    [10..11]   Ident         "f"
+    ParamList [11..35]
+      [11..12]   LParen        "("
+      Param [12..19]
+        [12..13]   Ident         "a"
+        [13..14]   Colon         ":"
+        [14..15]   Whitespace    " "
+        TypeExpr [15..18]
+          TypePath [15..18]
+            [15..18]   Ident         "Int"
+        [18..19]   Comma         ","
+      [19..20]   Whitespace    " "
+      Param [20..27]
+        [20..21]   Ident         "b"
+        [21..22]   Colon         ":"
+        [22..23]   Whitespace    " "
+        TypeExpr [23..26]
+          TypePath [23..26]
+            [23..26]   Ident         "Int"
+        [26..27]   Comma         ","
+      [27..28]   Whitespace    " "
+      Param [28..34]
+        [28..29]   Ident         "c"
+        [29..30]   Colon         ":"
+        [30..31]   Whitespace    " "
+        TypeExpr [31..34]
+          TypePath [31..34]
+            [31..34]   Ident         "Int"
+      [34..35]   RParen        ")"
+    ReturnType [35..43]
+      [35..36]   Whitespace    " "
+      [36..38]   Arrow         "->"
+      [38..39]   Whitespace    " "
+      TypeExpr [39..43]
+        TypePath [39..43]
+          [39..43]   Ident         "Bool"
+    ExprBody [43..52]
+      [43..44]   Whitespace    " "
+      [44..45]   Eq            "="
+      BinaryExpr [45..52]
+        PathExpr [45..47]
+          [45..46]   Whitespace    " "
+          [46..47]   Ident         "a"
+        [47..48]   Whitespace    " "
+        [48..50]   EqEq          "=="
+        PathExpr [50..52]
+          [50..51]   Whitespace    " "
+          [51..52]   Ident         "b"
+      Error [52..52]
+  [52..53]   Whitespace    " "
+  Error [53..57]
+    [53..55]   EqEq          "=="
+    [55..56]   Whitespace    " "
+    [56..57]   Ident         "c"
+  [57..58]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0146]: same-precedence operators do not chain without parentheses (no associativity is universal); write `(a op b) op c`
+error[E0013]: unexpected token at top level (expected a declaration keyword)
+ --> /src/M.ck:3:47
+  |
+1 | mod M
+2 |
+3 | fn f(a: Int, b: Int, c: Int) -> Bool = a == b == c
+  |                                               ^ E0146
+  |                                               ^ E0013

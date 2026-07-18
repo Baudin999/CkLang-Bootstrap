@@ -48,7 +48,7 @@ fn apply(board: Snake::Board, intent: Snake::Intent) -> Snake::Board {
   match intent {
     Snake::Intent::Join(id) -> match Rules::join(board, id) {
       refused: Snake::GameErr -> {
-        Assert::check(false, "arena full: join by " + Show::show(id) + " refused");
+        Assert::check(false, ("arena full: join by " + Show::show(id)) + " refused");
         board
       }
       admitted: Snake::Board -> admitted
@@ -57,7 +57,7 @@ fn apply(board: Snake::Board, intent: Snake::Intent) -> Snake::Board {
     Snake::Intent::Turn(id, dir) -> match Rules::legal_turn(board, id, dir) {
       true  -> Rules::apply_turn(board, id, dir)
       false -> {
-        Assert::check(false, "player " + Show::show(id) + " sent an illegal 180-degree reversal — dropped");
+        Assert::check(false, ("player " + Show::show(id)) + " sent an illegal 180-degree reversal — dropped");
         board
       }
     }

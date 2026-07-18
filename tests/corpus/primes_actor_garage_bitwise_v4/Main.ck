@@ -211,7 +211,7 @@ fn run_pass(flags: Region) -> Int {
   let c1 = pop_bits(t1w);
   let c2 = pop_bits(t2w);
   let c3 = pop_bits(t3w);
-  let count = 500000 - (set + set2 + c0 + c1 + c2 + c3);
+  let count = 500000 - (((((set + set2) + c0) + c1) + c2) + c3);
   count
 }
 

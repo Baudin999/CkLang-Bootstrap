@@ -174,8 +174,8 @@ impl Parser {
         self.bump(); // consume `<`
         loop {
             self.eat_trivia();
-            if self.at(SyntaxKind::RAngle) {
-                self.bump();
+            if self.at_close_angle() {
+                self.bump_close_angle();
                 break;
             }
             if self.at_eof() {
@@ -201,7 +201,7 @@ impl Parser {
             self.eat_trivia();
             if self.at(SyntaxKind::Comma) {
                 self.bump();
-            } else if !self.at(SyntaxKind::RAngle) {
+            } else if !self.at_close_angle() {
                 self.emit_error_at_cursor("E0020", "expected `>` to close generic list");
                 break;
             }

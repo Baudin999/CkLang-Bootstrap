@@ -232,20 +232,28 @@ fn mul_binds_tighter_than_add() {
 }
 
 #[test]
-fn add_is_left_associative() {
-    // 1 - 2 - 3 → BinaryExpr(-, BinaryExpr(-, 1, 2), 3).
+fn same_precedence_chain_is_a_parse_error_no_associativity() {
+    // No associativity is universal (`plan_operators.md` §2): a same-precedence
+    // chain does not parse — `1 - 2 - 3` (both `-` at precedence 9) requires
+    // explicit parentheses. The first `1 - 2` folds, then the second `-` at the
+    // same precedence is refused with E0146.
     let out = parse_expr_str("1 - 2 - 3");
-    assert!(out.diagnostics.is_empty());
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "E0146"),
+        "expected the parentheses-required error E0146, got {:?}",
+        out.diagnostics
+    );
+}
+
+#[test]
+fn parenthesised_same_precedence_chain_parses() {
+    // The migration form — `(1 - 2) - 3` — parses cleanly into
+    // BinaryExpr(-, BinaryExpr(-, 1, 2), 3): the parentheses force the grouping
+    // that associativity used to imply.
+    let out = parse_expr_str("(1 - 2) - 3");
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     let outer = first_expr_child(&out);
     assert_eq!(outer.kind, SyntaxKind::BinaryExpr);
-    let inner = direct_child(outer, SyntaxKind::BinaryExpr).expect("inner BinaryExpr");
-    // Inner must contain literals 1 and 2; outer's rhs is literal 3.
-    let inner_lits: usize = inner
-        .children
-        .iter()
-        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::Literal))
-        .count();
-    assert_eq!(inner_lits, 2);
 }
 
 #[test]

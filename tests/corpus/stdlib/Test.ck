@@ -111,7 +111,7 @@ fn emit_failed(head: Region) -> Int {
   let n = Floor::load::<Int>(Floor::handle_at(head, 4048::usize));
   let cursor = Floor::load::<Int>(Floor::handle_at(head, 4072::usize));
   let count = Floor::load::<Int>(Floor::handle_at(head, 4088::usize));
-  Floor::store::<Int>(Floor::handle_at(head, 0::usize), 13 + n + cursor);
+  Floor::store::<Int>(Floor::handle_at(head, 0::usize), (13 + n) + cursor);
   Floor::store::<Int>(Floor::handle_at(head, 4::usize), Time::now());
   Floor::store::<Int>(Floor::handle_at(head, 21::usize + n), count);
   let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);

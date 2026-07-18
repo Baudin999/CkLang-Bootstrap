@@ -34,8 +34,8 @@ actor Main {
     ];
     for p in patterns {
       match Parser::parse(p) {
-        r: Route::Route     -> Log::info("ok   " + p + "  ->  " + Route::show_route(r))
-        e: Parser::RouteErr -> Log::error("bad  " + p + "  ->  " + e.hint)
+        r: Route::Route     -> Log::info((("ok   " + p) + "  ->  ") + Route::show_route(r))
+        e: Parser::RouteErr -> Log::error((("bad  " + p) + "  ->  ") + e.hint)
       }
     }
   }

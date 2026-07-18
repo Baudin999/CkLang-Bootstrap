@@ -59,7 +59,7 @@ actor Main {
   // word, then mutate `acc` with a message-derived value — the next
   // dispatch's read proves the store persisted in the state region.
   receive<Int>(m) -> Int {
-    let r = acc + seen + m;
+    let r = (acc + seen) + m;
     acc with mut acc + m;
     r
   }

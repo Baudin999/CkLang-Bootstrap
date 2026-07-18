@@ -179,11 +179,24 @@ fn value_logical_operators() {
 }
 
 #[test]
-fn lone_ampersand_or_pipe_is_not_a_token() {
-    // Only the doubled forms lex — bitwise `&` / `|` are the B6b slice, so a
-    // lone `&` / `|` stays a lex error for now.
-    assert_eq!(kinds("&"), vec![SyntaxKind::Error, SyntaxKind::Eof]);
-    assert_eq!(kinds("|"), vec![SyntaxKind::Error, SyntaxKind::Eof]);
+fn bare_bitwise_glyphs_lex_as_tokens() {
+    // The bitwise glyphs `& | ^ ~` and the compound `++ << >>` lex as single
+    // tokens (operators B1) — maximal munch keeps `&&`/`||`/`|)`/`(|` intact.
+    // The lexer attaches no operator meaning; `Operators.ck` owns fixity and
+    // precedence.
+    assert_eq!(kinds("&"), vec![SyntaxKind::Amp, SyntaxKind::Eof]);
+    assert_eq!(kinds("|"), vec![SyntaxKind::Pipe, SyntaxKind::Eof]);
+    assert_eq!(kinds("^"), vec![SyntaxKind::Caret, SyntaxKind::Eof]);
+    assert_eq!(kinds("~"), vec![SyntaxKind::Tilde, SyntaxKind::Eof]);
+    assert_eq!(kinds("++"), vec![SyntaxKind::PlusPlus, SyntaxKind::Eof]);
+    assert_eq!(kinds("<<"), vec![SyntaxKind::LAngleAngle, SyntaxKind::Eof]);
+    assert_eq!(kinds(">>"), vec![SyntaxKind::RAngleAngle, SyntaxKind::Eof]);
+    // Maximal munch: the doubled/paired forms still win over the bare glyph.
+    assert_eq!(kinds("&&"), vec![SyntaxKind::AmpAmp, SyntaxKind::Eof]);
+    assert_eq!(kinds("||"), vec![SyntaxKind::PipePipe, SyntaxKind::Eof]);
+    // The named-tuple delimiters are unchanged by the bare-`|` glyph.
+    assert_eq!(kinds("(|"), vec![SyntaxKind::LParenPipe, SyntaxKind::Eof]);
+    assert_eq!(kinds("|)"), vec![SyntaxKind::PipeRParen, SyntaxKind::Eof]);
 }
 
 #[test]

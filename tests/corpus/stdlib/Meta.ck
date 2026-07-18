@@ -223,7 +223,7 @@ fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site
   let region = Alloc::os_acquire(4096::usize);
   let p = str_len(text);
   let h = str_len(hint);
-  Floor::store::<Int>(Floor::handle_at(region, 0::usize), 28 + p + h);
+  Floor::store::<Int>(Floor::handle_at(region, 0::usize), (28 + p) + h);
   Floor::store::<Int>(Floor::handle_at(region, 4::usize), Time::now());
   Floor::store::<Int>(Floor::handle_at(region, 12::usize), 4);
   Floor::store::<Int>(Floor::handle_at(region, 13::usize), actor_id);
@@ -233,10 +233,10 @@ fn assert_evaluated(actor_id: Int, passed: Int, text: String, hint: String, site
   Floor::store::<Int>(Floor::handle_at(region, 23::usize + p), 1);
   Floor::store::<Int>(Floor::handle_at(region, 24::usize + p), h);
   append_str(region, 28 + p, hint);
-  Floor::store::<Int>(Floor::handle_at(region, 28::usize + p + h), site_file);
-  Floor::store::<Int>(Floor::handle_at(region, 32::usize + p + h), site_start);
-  Floor::store::<Int>(Floor::handle_at(region, 36::usize + p + h), site_end);
-  Floor::write_bytes(fd, region, 40 + p + h);
+  Floor::store::<Int>(Floor::handle_at(region, (28::usize + p) + h), site_file);
+  Floor::store::<Int>(Floor::handle_at(region, (32::usize + p) + h), site_start);
+  Floor::store::<Int>(Floor::handle_at(region, (36::usize + p) + h), site_end);
+  Floor::write_bytes(fd, region, (40 + p) + h);
   Floor::close(fd);
   Alloc::os_release(region);
 }

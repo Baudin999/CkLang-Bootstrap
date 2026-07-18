@@ -1,0 +1,97 @@
+# page: /src/M.ck
+
+mod M
+
+operator infix && {
+   precedence: 1,
+} (a: Bool, b: Bool) -> Bool = if a { b } else { false }
+
+# expected: cst
+
+/src/M.ck:
+SourceFile [0..102]
+  ModuleHeader [0..5]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..5]   Ident         "M"
+  [5..6]   Newline       "\n"
+  [6..7]   Newline       "\n"
+  OperatorDecl [7..101]
+    [7..15]   Operator      "operator"
+    [15..16]   Whitespace    " "
+    [16..21]   Ident         "infix"
+    [21..22]   Whitespace    " "
+    [22..24]   AmpAmp        "&&"
+    OperatorFieldList [24..46]
+      [24..25]   Whitespace    " "
+      [25..26]   LBrace        "{"
+      [26..27]   Newline       "\n"
+      [27..30]   Whitespace    "   "
+      OperatorField [30..43]
+        [30..40]   Ident         "precedence"
+        [40..41]   Colon         ":"
+        [41..42]   Whitespace    " "
+        [42..43]   IntLit        "1"
+      [43..44]   Comma         ","
+      [44..45]   Newline       "\n"
+      [45..46]   RBrace        "}"
+    ParamList [46..65]
+      [46..47]   Whitespace    " "
+      [47..48]   LParen        "("
+      Param [48..56]
+        [48..49]   Ident         "a"
+        [49..50]   Colon         ":"
+        [50..51]   Whitespace    " "
+        TypeExpr [51..55]
+          TypePath [51..55]
+            [51..55]   Ident         "Bool"
+        [55..56]   Comma         ","
+      [56..57]   Whitespace    " "
+      Param [57..64]
+        [57..58]   Ident         "b"
+        [58..59]   Colon         ":"
+        [59..60]   Whitespace    " "
+        TypeExpr [60..64]
+          TypePath [60..64]
+            [60..64]   Ident         "Bool"
+      [64..65]   RParen        ")"
+    ReturnType [65..73]
+      [65..66]   Whitespace    " "
+      [66..68]   Arrow         "->"
+      [68..69]   Whitespace    " "
+      TypeExpr [69..73]
+        TypePath [69..73]
+          [69..73]   Ident         "Bool"
+    ExprBody [73..101]
+      [73..74]   Whitespace    " "
+      [74..75]   Eq            "="
+      IfExpr [75..101]
+        [75..76]   Whitespace    " "
+        [76..78]   If            "if"
+        PathExpr [78..80]
+          [78..79]   Whitespace    " "
+          [79..80]   Ident         "a"
+        [80..81]   Whitespace    " "
+        Block [81..86]
+          [81..82]   LBrace        "{"
+          [82..83]   Whitespace    " "
+          PathExpr [83..84]
+            [83..84]   Ident         "b"
+          [84..85]   Whitespace    " "
+          [85..86]   RBrace        "}"
+        [86..87]   Whitespace    " "
+        ElseBranch [87..101]
+          [87..91]   Else          "else"
+          [91..92]   Whitespace    " "
+          Block [92..101]
+            [92..93]   LBrace        "{"
+            [93..94]   Whitespace    " "
+            Literal [94..99]
+              [94..99]   FalseKw       "false"
+            [99..100]   Whitespace    " "
+            [100..101]   RBrace        "}"
+  [101..102]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

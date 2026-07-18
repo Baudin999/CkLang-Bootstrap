@@ -1,13 +1,8 @@
 #![forbid(unsafe_code)]
 
-//! Hand-rolled, single-pass lexer. Per `docs/impl/02-lexer.md`.
-//!
-//! Slice 1 emitted: whitespace, newlines, ASCII identifiers, decimal integer
-//! literals, and the punctuation/operator tokens. Slice 2 adds: line, block,
-//! and doc comments; the keyword table (boolean keywords, reserved keywords,
-//! `true`/`false`); decimal floats; string and char literals with the
-//! conservative escape table. Full XID identifiers, multi-line strings, and
-//! extended numeric literals land in later slices.
+//! Hand-rolled, single-pass lexer. Per `docs/impl/02-lexer.md`, which is the
+//! canonical scope reference (identifiers, comments, the keyword table,
+//! numeric/string/char literals, and the punctuation/operator glyphs).
 //!
 //! Bytes outside the implemented scope produce `SyntaxKind::Error` tokens
 //! with an attached `Diagnostic`. The lexer never fatally fails.
@@ -683,22 +678,31 @@ impl<'src> Lexer<'src> {
             (b'=', _) => (SyntaxKind::Eq, 1),
             (b'!', Some(b'=')) => (SyntaxKind::BangEq, 2),
             (b'!', _) => (SyntaxKind::Bang, 1), // maximal munch: `!=` above wins
-            // B6a value-logical: only the doubled form lexes (bitwise `&`/`|` = B6b).
+            // Operator glyphs: maximal munch matches the longer run first
+            // (`&&` before `&`, `<<`/`>>`/`++` before `<`/`>`/`+`). The lexer
+            // attaches no meaning — `Operators.ck` owns fixity/precedence (B1).
             (b'&', Some(b'&')) => (SyntaxKind::AmpAmp, 2),
+            (b'&', _) => (SyntaxKind::Amp, 1),
             (b'|', Some(b'|')) => (SyntaxKind::PipePipe, 2),
-            // `|)` closes a tuple `(| … |)` (a lone `|` is otherwise an error).
+            // `|)` closes a tuple `(| … |)`; a bare `|` is the bitwise-OR glyph.
             (b'|', Some(b')')) => (SyntaxKind::PipeRParen, 2),
+            (b'|', _) => (SyntaxKind::Pipe, 1),
+            (b'<', Some(b'<')) => (SyntaxKind::LAngleAngle, 2),
             (b'<', Some(b'=')) => (SyntaxKind::LAngleEq, 2),
             (b'<', _) => (SyntaxKind::LAngle, 1),
+            (b'>', Some(b'>')) => (SyntaxKind::RAngleAngle, 2),
             (b'>', Some(b'=')) => (SyntaxKind::RAngleEq, 2),
             (b'>', _) => (SyntaxKind::RAngle, 1),
             (b'-', Some(b'>')) => (SyntaxKind::Arrow, 2),
             (b'-', _) => (SyntaxKind::Minus, 1),
+            (b'+', Some(b'+')) => (SyntaxKind::PlusPlus, 2),
             (b'+', _) => (SyntaxKind::Plus, 1),
             (b'*', _) => (SyntaxKind::Star, 1),
             // `/` is handled in `scan_slash_or_comment` to disambiguate
             // operator vs the three comment forms.
             (b'%', _) => (SyntaxKind::Percent, 1),
+            (b'~', _) => (SyntaxKind::Tilde, 1),
+            (b'^', _) => (SyntaxKind::Caret, 1),
             // `(|` opens a tuple `(| … |)` (maximal munch — never `(` then `|`).
             (b'(', Some(b'|')) => (SyntaxKind::LParenPipe, 2),
             (b'(', _) => (SyntaxKind::LParen, 1),

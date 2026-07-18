@@ -143,7 +143,7 @@ impl Parser {
     /// [`SyntaxKind::ExprBody`] node; the expr is the function's body. Caller
     /// asserts the cursor is at `=`. Matches the `= intrinsic` termination — no
     /// trailing `;`.
-    fn parse_expr_body(&mut self) {
+    pub(super) fn parse_expr_body(&mut self) {
         self.builder.start_node(SyntaxKind::ExprBody);
         self.bump(); // consume `=`
         // A record literal after `=` is unambiguous — there is no control-flow

@@ -40,17 +40,18 @@
 //! block (`{ { 1 } }`) and a `fn` body share one production and one CST
 //! shape — exactly the uniformity the four-symbol grammar asks for.
 //!
-//! The type-algebra operators (`and`, `or`, `not`, `is`, `is not`) occupy
-//! the loosest tier of the table (looser than `with`), locked 2026-06-03 in
-//! `docs/impl/03-parser.md#boolean-keyword-algebra-value-position-precedence-locked-2026-06-03`:
-//! `is` / `is not` fold a [`SyntaxKind::TypeTestExpr`] (left = 8; the right
-//! operand is a single type, not a value expression); `and` / `or` are
-//! ordinary infix [`SyntaxKind::BinaryExpr`]s at `(6, 7)` / `(4, 5)`; `not`
-//! is a prefix [`SyntaxKind::UnaryExpr`] at right-binding-power 7. The
-//! value-logical `&&` / `||` (B6a, SYMBOLS — distinct from the type-algebra
-//! `and` / `or` WORDS) are infix [`SyntaxKind::BinaryExpr`]s at `(16, 17)` /
-//! `(14, 15)` (looser than comparison, `&&` tighter than `||`), and `!` is a
-//! prefix [`SyntaxKind::UnaryExpr`] at right-binding-power [`BANG_BP`].
+//! Operators B1: the parser holds NO operator table. Every DECLARED symbol
+//! operator — arithmetic, comparison, bitwise, the value-logical `&&`/`||`, and
+//! the prefix `-`/`~`/`!` — comes from `Operators.ck` via the [`OperatorTable`]
+//! (`operator_table.rs`); its Pratt binding power derives from the declared
+//! `precedence` alone ([`op_bp`]), and a same-precedence chain is a parse error
+//! (no associativity — universal). What stays parser mechanism here is the
+//! WORD/SIGIL grammar that is deliberately NOT operators (absent from
+//! `Operators.ck`): the type-algebra words `and`/`or` (infix
+//! [`SyntaxKind::BinaryExpr`]), `is`/`is not` (a [`SyntaxKind::TypeTestExpr`]),
+//! prefix `not` ([`NOT_BP`]), the `with` mutation form ([`WITH_BP`]), and the
+//! `..`/`..=` range sigil ([`SyntaxKind::RangeExpr`]) — each with its own
+//! justified binding constant below the operator space.
 //!
 //! Productions live in their own file so `lib.rs` stays under the
 //! architectural per-file line cap (R3). The shared cursor / builder /
@@ -88,7 +89,7 @@ use ck_span::FileId;
 #[cfg(test)]
 #[must_use]
 pub(crate) fn parse_expression(file: FileId, lex_out: LexOutput) -> ParseOutput {
-    let mut parser = Parser::new(file, lex_out);
+    let mut parser = Parser::new(file, lex_out, crate::standard_operator_table().clone());
     parser.parse_expression_top();
     parser.finish()
 }
@@ -134,62 +135,99 @@ impl Parser {
         let cp = self.builder.checkpoint();
         self.parse_primary();
         self.parse_postfix_loop(cp);
-        loop {
-            let op = self.current();
-            // `is` / `is not` — a value-position type test (docs/syntax.md ·
-            // value-position precedence). Left-binding-power 8 (looser than
-            // every value operator incl. `with`); the right operand is a
-            // single type, parsed by `parse_type_expr_single`, so a trailing
-            // `or` stays the value-level logical connective rather than a
-            // union continuation. The optional `not` after `is` folds into
-            // the same `TypeTestExpr`.
-            if op == SyntaxKind::Is {
-                if TYPE_TEST_BP < min_bp {
-                    break;
-                }
-                self.builder.start_node_at(cp, SyntaxKind::TypeTestExpr);
-                self.bump(); // consume `is`
-                if self.at(SyntaxKind::Not) {
-                    self.bump(); // consume the `not` of `is not`
-                }
-                self.parse_type_expr_single();
-                self.builder.finish_node();
-                self.parse_postfix_loop(cp);
-                continue;
+        while self.fold_one_infix(cp, min_bp) {}
+    }
+
+    /// Fold ONE infix step at checkpoint `cp` into the LHS, or report that
+    /// nothing binds at `min_bp`. Returns `true` (the Pratt loop continues) if
+    /// it folded, `false` (stop) otherwise. Order: the WORD/SIGIL grammar kept
+    /// as parser mechanism — `is` type test, `with` mutation, `and`/`or` type-
+    /// algebra words, the `..`/`..=` range sigil — then a DECLARED symbol
+    /// operator from the `Operators.ck` table (operators B1).
+    fn fold_one_infix(&mut self, cp: Checkpoint, min_bp: u8) -> bool {
+        let op = self.current();
+        // `is` / `is not` — value-position type test (WORD). No right binding
+        // power (its right operand is a type); the optional `not` folds in.
+        if op == SyntaxKind::Is {
+            if TYPE_TEST_BP < min_bp {
+                return false;
             }
-            // `with` — record copy-override / projection (docs/records.md).
-            // A low-precedence left-associative infix: the left operand is
-            // the target shape, the right operand supplies field values.
-            // The right operand is either a `{ field: value }` literal
-            // (override form) or any expression (projection source, e.g.
-            // `{}::<Admin> with u`). Left-assoc binding power `(10, 11)`
-            // keeps it looser than every arithmetic / comparison operator
-            // and lets `(Q {} with p) with { tag: "x" }` chain.
-            if op == SyntaxKind::With {
-                if WITH_BP.0 < min_bp {
-                    break;
-                }
-                self.parse_with_tail(cp);
-                self.parse_postfix_loop(cp);
-                continue;
+            self.builder.start_node_at(cp, SyntaxKind::TypeTestExpr);
+            self.bump(); // consume `is`
+            if self.at(SyntaxKind::Not) {
+                self.bump(); // consume the `not` of `is not`
             }
-            let Some((l_bp, r_bp)) = infix_binding_power(op) else {
-                break;
-            };
+            self.parse_type_expr_single();
+            self.builder.finish_node();
+            self.parse_postfix_loop(cp);
+            return true;
+        }
+        // `with` / `with mut` — the single mutation form (WORD). Bespoke RHS
+        // (record-literal override vs projection), handled in `parse_with_tail`.
+        if op == SyntaxKind::With {
+            if WITH_BP.0 < min_bp {
+                return false;
+            }
+            self.parse_with_tail(cp);
+            self.parse_postfix_loop(cp);
+            return true;
+        }
+        // `and` / `or` type-algebra WORDS and the `..` / `..=` range SIGIL —
+        // kept as parser mechanism (NOT operators; absent from `Operators.ck`),
+        // left-associative. `and`/`or` fold a generic `BinaryExpr`; range folds
+        // a distinct `RangeExpr` (its `lo()`/`hi()`/`inclusive()` accessors).
+        let word = match op {
+            SyntaxKind::And => Some((AND_BP, SyntaxKind::BinaryExpr)),
+            SyntaxKind::Or => Some((OR_BP, SyntaxKind::BinaryExpr)),
+            SyntaxKind::DotDot | SyntaxKind::DotDotEq => Some((RANGE_BP, SyntaxKind::RangeExpr)),
+            _ => None,
+        };
+        if let Some(((l_bp, r_bp), node)) = word {
             if l_bp < min_bp {
-                break;
+                return false;
             }
-            // Slice 23: `..` / `..=` wrap under [`SyntaxKind::RangeExpr`]
-            // instead of the generic `BinaryExpr`. Same Pratt mechanics,
-            // distinct node kind so the AST projection exposes range-
-            // specific accessors without rediscriminating on the operator
-            // token. Every other infix in the table is a generic binary.
-            self.builder.start_node_at(cp, infix_node_kind(op));
-            self.bump(); // consume operator
+            self.builder.start_node_at(cp, node);
+            self.bump();
             self.parse_expr(r_bp);
             self.builder.finish_node();
             self.parse_postfix_loop(cp);
+            return true;
         }
+        // A DECLARED symbol operator. Binding power derives from the declared
+        // `precedence` ALONE ([`op_bp`]) — no operator symbol/precedence/fixity
+        // in Rust (operators B1). RHS recurses at `bp + 1` (only a strictly
+        // tighter operator binds); no-associativity is enforced after the fold.
+        let Some(prec) = self.operators.infix_prec(op) else {
+            return false;
+        };
+        let bp = op_bp(prec);
+        if bp < min_bp {
+            return false;
+        }
+        self.builder.start_node_at(cp, SyntaxKind::BinaryExpr);
+        self.bump(); // consume operator
+        self.parse_expr(bp + 1);
+        self.builder.finish_node();
+        self.parse_postfix_loop(cp);
+        self.reject_same_precedence_chain(prec)
+    }
+
+    /// The no-associativity guard (`plan_operators.md` §2, universal). After
+    /// folding a declared operator at `prec`, a directly-following operator at
+    /// the SAME precedence may not chain — the grouping must be parenthesised
+    /// (`a + b + c` → `(a + b) + c`). Emits the parentheses-required error and
+    /// stops the fold; otherwise the Pratt loop continues. Returns whether to
+    /// continue folding.
+    fn reject_same_precedence_chain(&mut self, prec: u8) -> bool {
+        if self.operators.infix_prec(self.current()) == Some(prec) {
+            self.emit_error_at_cursor(
+                "E0146",
+                "same-precedence operators do not chain without parentheses \
+                 (no associativity is universal); write `(a op b) op c`",
+            );
+            return false;
+        }
+        true
     }
 
     /// Parse the tail of a `with` / `with mut` expression, wrapping the
@@ -226,6 +264,15 @@ impl Parser {
     /// an `Error` node on failure so the checkpoint mechanism always
     /// has something to wrap.
     fn parse_primary(&mut self) {
+        // A DECLARED prefix operator (`-`, `~`, `!` from `Operators.ck`) —
+        // table-driven, right-binding-power from the declared `precedence`
+        // alone (operators B1). `not` is NOT here: it is a type-algebra WORD
+        // (kept below as its own arm). No prefix glyph's identity or binding
+        // lives in Rust.
+        if let Some(prec) = self.operators.prefix_prec(self.current()) {
+            self.parse_unary_expr(op_bp(prec));
+            return;
+        }
         match self.current() {
             SyntaxKind::IntLit
             | SyntaxKind::FloatLit
@@ -233,7 +280,12 @@ impl Parser {
             | SyntaxKind::CharLit
             | SyntaxKind::TrueKw
             | SyntaxKind::FalseKw => self.parse_literal_primary(),
-            SyntaxKind::Ident => self.parse_path_or_spawn(),
+            // `Trait` heads a value path only as the operator-witness reference
+            // `trait.method(…)` inside an `operator` body (operators B1); it is
+            // contextually a value there, resolved by B2. Everywhere else a
+            // bare `trait` in value position falls through to resolve as an
+            // unresolved name, exactly as before.
+            SyntaxKind::Ident | SyntaxKind::Trait => self.parse_path_or_spawn(),
             SyntaxKind::LParen => {
                 // Disambiguate lambda (`( params? ) =>`) from a
                 // parenthesized expression with a non-consuming paren-
@@ -260,17 +312,12 @@ impl Parser {
             // `try_parse_stmt_keyword` beside `for`) — iteration is a
             // statement for BOTH loop forms (`docs/syntax.md` §Loops), so
             // slice-22's expression production is retired.
-            // Prefix `-` (numeric negation, right-bp 60) and prefix `not`
-            // (type-algebra logical negation, right-bp 7). Both wrap a
-            // `UnaryExpr`; the right-binding-power differs so `not` binds
+            // Prefix `not` (type-algebra logical negation, right-bp [`NOT_BP`])
+            // — a WORD, kept as parser mechanism (not an operator). Binds
             // looser than `is` and tighter than `and` / `or` per the
-            // value-position precedence (docs/syntax.md).
-            SyntaxKind::Minus => self.parse_unary_expr(NEG_BP),
+            // value-position precedence (docs/syntax.md). The value-logical
+            // `!` and numeric `-` are declared prefix operators, handled above.
             SyntaxKind::Not => self.parse_unary_expr(NOT_BP),
-            // Prefix `!` (value-logical negation, B6a) — a SYMBOL distinct from
-            // the type-algebra `not` keyword. Right-bp [`BANG_BP`] binds tighter
-            // than comparisons so `!a == b` reads as `(!a) == b`.
-            SyntaxKind::Bang => self.parse_unary_expr(BANG_BP),
             _ => {
                 let span = self.cursor_span();
                 self.diagnostics
@@ -358,12 +405,12 @@ impl Parser {
         self.builder.finish_node();
     }
 
-    /// Prefix unary: `-` (numeric, `right_bp` = [`NEG_BP`]) or `not`
-    /// (type-algebra logical, `right_bp` = [`NOT_BP`]). The caller has
-    /// verified the leading token; the right-binding-power fixes how much
-    /// the operand greedily captures — `not x is Int` reads as
-    /// `not (x is Int)` because [`NOT_BP`] (7) is below the type-test tier
-    /// (8) but above `and` / `or`.
+    /// Prefix unary: a DECLARED prefix operator (`-`/`~`/`!`, `right_bp` from
+    /// the table via [`op_bp`]) or the type-algebra WORD `not` (`right_bp` =
+    /// [`NOT_BP`]). The caller has verified the leading token; the
+    /// right-binding-power fixes how much the operand greedily captures —
+    /// `not x is Int` reads as `not (x is Int)` because [`NOT_BP`] is below the
+    /// type-test tier ([`TYPE_TEST_BP`]) but above `and` / `or`.
     fn parse_unary_expr(&mut self, right_bp: u8) {
         self.builder.start_node(SyntaxKind::UnaryExpr);
         self.bump(); // consume `-` or `not`
@@ -571,81 +618,53 @@ impl Parser {
     }
 }
 
-/// `(left, right)` binding power for an infix operator, or `None` if
-/// the token is not a slice-10 binary operator. Left-associative ops
-/// use `(n, n+1)`; the table in 03-parser.md fixes the exact numbers.
-///
-/// Slice 23 added the range tier `(35, 36)` between add/sub `(40, 41)`
-/// and comparison `(30, 31)`: `a + 1 .. b * 2` parses as
-/// `(a + 1) .. (b * 2)` (range looser than arithmetic) and
-/// `a..b < c..d` parses as `(a..b) < (c..d)` (range tighter than
-/// comparison). Same numbers for `..` (exclusive) and `..=` (inclusive)
-/// because the inclusivity is a node-level discriminator, not a
-/// precedence one. Left-associative for uniformity with the rest of
-/// the table; chained-range detection (`a..b..c`) is a semantic
-/// concern for the type/flow stage, mirroring how chained-comparison
-/// detection is handled.
-/// Left/right binding power of the `with` operator (docs/records.md).
-/// Looser than every entry in [`infix_binding_power`] so `a + b with c`
-/// reads as `(a + b) with c`; left-associative `(10, 11)` chains
-/// `x with p with { f: 1 }` as `((x with p) with { f: 1 })`. Kept out of
-/// `infix_binding_power` because the right operand has a bespoke shape
-/// (record-literal override vs projection source), handled inline in
-/// [`Parser::parse_expr`].
-const WITH_BP: (u8, u8) = (10, 11);
+// -- Binding-power space (operators B1) ------------------------------------
+//
+// The DECLARED symbol operators (`Operators.ck`) get their Pratt binding power
+// from [`op_bp`] — a uniform transform of the table-supplied `precedence`, with
+// NO per-symbol number and NO fixity/precedence content in Rust (that lived in
+// the killed `infix_binding_power` / `infix_node_kind`). Everything below is
+// the WORD/SIGIL grammar that is deliberately NOT operators (absent from
+// `Operators.ck`): the type-algebra logical words (`and`/`or`/`is`/`not`), the
+// single mutation form (`with`), and the range/spread sigil (`..`/`..=`). These
+// keep their own associativity and their own binding constants — kept as parser
+// mechanism per the operators-B1 boundary ruling (TYPE logical = words, VALUE
+// logical = the declared `&&`/`||` symbols; owner 2026-07-09).
 
-const fn infix_binding_power(kind: SyntaxKind) -> Option<(u8, u8)> {
-    Some(match kind {
-        SyntaxKind::Star | SyntaxKind::Slash | SyntaxKind::Percent => (50, 51),
-        SyntaxKind::Plus | SyntaxKind::Minus => (40, 41),
-        SyntaxKind::DotDot | SyntaxKind::DotDotEq => (35, 36),
-        SyntaxKind::LAngle | SyntaxKind::LAngleEq | SyntaxKind::RAngle | SyntaxKind::RAngleEq => {
-            (30, 31)
-        }
-        SyntaxKind::EqEq | SyntaxKind::BangEq => (20, 21),
-        // Value-logical short-circuit connectives (B6a, SYMBOLS): looser than
-        // every comparison so `a == b && c == d` reads as `(a == b) && (c == d)`,
-        // and `&&` tighter than `||`. Both left-associative. DISTINCT from the
-        // type-algebra `and` / `or` (WORDS, below) — the three-layer taxonomy
-        // (owner 2026-07-09).
-        SyntaxKind::AmpAmp => (16, 17),
-        SyntaxKind::PipePipe => (14, 15),
-        // Type-algebra logical connectives (value position), looser than
-        // `with` (10, 11): `and` tighter than `or`, both left-associative.
-        // Locked 2026-06-03 (docs/impl/03-parser.md).
-        SyntaxKind::And => (6, 7),
-        SyntaxKind::Or => (4, 5),
-        _ => return None,
-    })
+/// Pratt binding power of a declared operator, derived from its `precedence`
+/// ALONE. `OP_SCALE` spaces adjacent precedences so the loose word tiers below
+/// interleave (range sits between the comparison and additive operator tiers);
+/// `OP_BASE` lifts every operator above the loosest words (`or`/`and`/`is`/
+/// `with`), which must bind looser than any symbol operator. A pure uniform
+/// transform of the table value — NOT operator content.
+const OP_SCALE: u8 = 3;
+const OP_BASE: u8 = 12;
+const fn op_bp(precedence: u8) -> u8 {
+    precedence * OP_SCALE + OP_BASE
 }
 
-/// Right-binding-power of prefix `-` (numeric negation).
-const NEG_BP: u8 = 60;
-/// Right-binding-power of prefix `!` (value-logical negation, B6a). Binds as
-/// tightly as `-` so `!a == b` reads as `(!a) == b` and `!a && b` as
-/// `(!a) && b` — `!` tighter than every comparison / logical infix.
-const BANG_BP: u8 = 60;
-/// Right-binding-power of prefix `not` (type-algebra logical negation) —
-/// below the `is` type-test tier ([`TYPE_TEST_BP`] = 8) so `not x is Int`
-/// reads as `not (x is Int)`, and above `and` / `or` so `not x and y`
-/// reads as `(not x) and y`.
+/// Left/right binding power of `or` — the loosest type-algebra WORD (value
+/// position). Left-associative; looser than `and`.
+const OR_BP: (u8, u8) = (2, 3);
+/// Left/right binding power of `and` — type-algebra WORD, left-associative;
+/// tighter than `or`, looser than every symbol operator.
+const AND_BP: (u8, u8) = (5, 6);
+/// Right-binding-power of prefix `not` (type-algebra WORD) — below the `is`
+/// tier ([`TYPE_TEST_BP`]) so `not x is Int` reads as `not (x is Int)`, above
+/// `and`/`or` so `not x and y` reads as `(not x) and y`.
 const NOT_BP: u8 = 7;
-/// Left-binding-power of the `is` / `is not` type test. Looser than every
-/// value operator (`with` is `(10, 11)`) so the test's left operand is the
-/// whole preceding value expression; the test takes no right-binding-power
-/// because its right operand is a type, not a value (no Pratt recursion).
+/// Left-binding-power of the `is` / `is not` type test (WORD). Looser than
+/// every symbol operator and than `with`; no right-binding-power (its right
+/// operand is a type, not a value — no Pratt recursion).
 const TYPE_TEST_BP: u8 = 8;
-
-/// Node kind to wrap an infix operator's `(LHS, op, RHS)` triple under.
-/// Slice 10 lands every binary as [`SyntaxKind::BinaryExpr`]; slice 23
-/// carves out `..` / `..=` into [`SyntaxKind::RangeExpr`] so the AST
-/// projection's range accessors don't ride on the generic binary shape.
-/// The function is total over the keys of [`infix_binding_power`] so the
-/// Pratt loop never needs a fallback; callers must check binding power
-/// first.
-const fn infix_node_kind(kind: SyntaxKind) -> SyntaxKind {
-    match kind {
-        SyntaxKind::DotDot | SyntaxKind::DotDotEq => SyntaxKind::RangeExpr,
-        _ => SyntaxKind::BinaryExpr,
-    }
-}
+/// Left/right binding power of the `with` mutation form (WORD). Looser than
+/// every symbol operator so `a + b with c` reads as `(a + b) with c`;
+/// left-associative to chain `x with p with { f: 1 }`. Kept inline (the RHS has
+/// a bespoke record-literal/projection shape).
+const WITH_BP: (u8, u8) = (10, 11);
+/// Left/right binding power of the range / spread SIGIL (`..` / `..=`). Looser
+/// than arithmetic and tighter than comparison — `a + 1 .. b * 2` is
+/// `(a + 1) .. (b * 2)`, `a..b < c..d` is `(a..b) < (c..d)` — so it sits
+/// between the additive and comparison operator tiers. Left-associative;
+/// inclusivity is a node-kind discriminator, not a precedence one.
+const RANGE_BP: (u8, u8) = (37, 38);
