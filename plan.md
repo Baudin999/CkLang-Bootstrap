@@ -318,6 +318,31 @@ the build order, and it must not widen the surface or the floor.
   (copy-vs-mutate cost stays in the source, never an optimizer's choice).
   Close-out owns: the `for-in` body story if scoped out, and re-expressing
   the corpus scratch-cursor loops over the new form.
+  **Landed (2026-07-18), by the ruling's law:** `let mut` parses; HIR `Let`
+  carries `mutable`; E0746 rejects `with mut` on a non-`mut` binding
+  (`tests/types/with_mut_non_mut_local.cktest`); the lowering is the ONE store
+  law generalized to both target families (`ck_lower::state_lower` — a
+  `FrameAlloc` one-word slot per `let mut` binder, reads `Load` it, `with mut`
+  `Store`s it; `MutTarget::{State, Slot}`), with **zero `ck_codegen` changes**
+  and no Floor-IR surface growth. A first parallel-session attempt lowered the
+  binder as a Cranelift `Variable` (the condemned path) and was discarded; its
+  front-end half was salvaged. Gates: `let_mut_local` (exit 7) + `let_mut_loops`
+  (exit 42, the four loop-carried shapes) in `RUNTIME_TESTED`.
+  **Payoff measured (2026-07-18)** — `corpus/primes_actor_garage_bitwise_v2`,
+  the `let mut` re-expression of the bit-packed sieve (old app kept for the
+  A/B; formatter unchanged — its in-place mutation crosses fn boundaries, a
+  `Region` contract). `objdump` on the count walk: **12 → 6** memory
+  instructions per iteration (the five scratch-handle stack reloads are dead,
+  `with mut` fuses to one RMW `add mem`); strike walk 10 → 7. Same-core
+  5 s races on the i9-14900KS: **E-core: 1569 → 1909 passes (+21.7%)** —
+  where raw memory-op count rules, the slot law wins big. **P-core: ~2890 →
+  ~2518 (−12.9%)** — Raptor Cove's fast store-forward/memory renaming
+  accelerates the OLD code's plain `mov` cursor stores to near-zero latency
+  but cannot rename Cranelift's fused RMW stores, so the loop-carried cursor
+  chain lengthens. That fusion is Cranelift **instruction selection** (the
+  Floor IR emits separate `Load`/`Store`); if the P-core deficit matters, the
+  lever is isel, not the lowering law. Gate:
+  `primes_actor_garage_bitwise_v2_run` (5 s race, 78,498-validated).
 
 Functional and superseded work, moved out of the active root but kept:
 

@@ -22,12 +22,14 @@ remain, both in the impl/app files:
   unresolved *because* their enclosing construct failed to parse; they ratchet
   away with the body-parsing work, not with the loader.
 
-Since MA3c-2a `mut` is a hard keyword (the `with mut` mutation operator
-landed), so `Parser.ck`'s `let mut out` at line 211 fails at the *pattern*
-slot (`E0053` + the recovery cascade at column 7) instead of the old
-Ident-pattern shape — `let mut` itself is a later slice.
+Since the `let mut` binding form landed, `Parser.ck`'s `let mut out` / `let mut
+cur` at lines 211-212 now parse clean; what remains inside `split_on` is the
+**bare `=` reassignment** (`out = out + [cur]; cur = [];` at lines 215-216) —
+still an `E0036` block-close parse error, because CkLang has NO bare `=`: the
+sanctioned form is `out with mut out + [cur]`. Those two `E0036`s are the
+residual traps; the `let mut` pattern-slot cascade is gone.
 
-All of it ratchets away as body parsing (and `let mut`) lands.
+All of it ratchets away as body parsing (and the `with mut` list-append) lands.
 
 ### Main.ck
 
@@ -102,11 +104,8 @@ E0062: 166, 24
 E0062: 166, 27
 E0063: 166, 55
 E0036: 167, 30
-E0053: 211, 7
-E0054: 211, 7
-E0048: 211, 7
-E0055: 211, 7
-E0048: 211, 7
+E0036: 215, 22
+E0036: 216, 22
 E0079: 226, 9
 E0062: 226, 11
 E0062: 226, 13

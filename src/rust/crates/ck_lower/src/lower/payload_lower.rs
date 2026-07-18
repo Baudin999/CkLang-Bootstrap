@@ -71,6 +71,14 @@ impl Lowering<'_> {
         {
             return self.lower_state_field_read(hid, offset);
         }
+        // A bare `let mut` local read desugars to a word `Load` off the
+        // local's fixed frame slot — the state-field read's twin, the same
+        // store law (`state_lower`; owner ruling, 2026-07-18).
+        if let hir::Resolution::Local(local) = res
+            && let Some(base) = self.mut_slot(local)
+        {
+            return Ok(self.lower_mut_local_read(hid, base));
+        }
         // The coercion turbofish on a local (`a::<u8>`): the reference node was
         // checked at the target type while the local keeps its own — the `Ref`
         // (the source-repr word) rides the ONE `coerce` entry (`convert_lower`),

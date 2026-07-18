@@ -41,6 +41,7 @@ fn let_body(pattern: PatternKind) -> Body {
                 span: s,
             },
             value,
+            mutable: false,
         },
         span: s,
     };
@@ -232,6 +233,7 @@ fn destructure_body(src: &str, names: (Symbol, Symbol)) -> Body {
                 span: span(4, 18),
             },
             value: record,
+            mutable: false,
         },
         span: s,
     };

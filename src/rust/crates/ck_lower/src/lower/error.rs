@@ -157,12 +157,20 @@ pub enum LowerError {
     /// MA3c-2 kernel dispatch runs handlers for effect and discards the
     /// word). Carries the return-type annotation's span.
     ReceiveReturn(Span),
-    /// A `with mut` whose target is not an armed actor state field
-    /// (`MA3c-2a`): the single mutation operator lowers onto the actor's
-    /// state region this slice — `let mut` locals and `Buffer` builders are
-    /// later slices (the M4 ownership checker + the buffer slice). Carries
-    /// the target's source span.
+    /// A `with mut` whose target is in neither mutable target family (the
+    /// store law — `MA3c-2a` + the `let mut` slice): the single mutation
+    /// operator stores onto an armed actor state field or a `let mut` local's
+    /// fixed frame slot — `Buffer` builders and field paths are later slices
+    /// (the M4 ownership checker + the buffer slice). Carries the target's
+    /// source span.
     WithMutTarget(Span),
+    /// A `let mut` binding outside the one-word store law (the owner ruling,
+    /// 2026-07-18): a mutable local is a fixed one-word frame slot, so its
+    /// initializer must be ONE `Int`-repr word — the width an actor state
+    /// field rides ([`Self::StateWidth`]'s twin). Wider (record / list /
+    /// `String`) and narrower (sub-word scalar) mutable locals land with
+    /// their own slices. Carries the `let` statement's span.
+    MutLocalShape(Span),
     /// An actor `state` field whose declared type does not ride ONE word of
     /// the state region (`MA3c-2a`): the bootstrap fields are `Int` words
     /// and one-word opaque handles (`Region`); wider fields (records,
@@ -273,6 +281,7 @@ impl std::fmt::Display for LowerError {
             Self::ReceiveState(span) => write_receive_state(f, *span),
             Self::ReceiveReturn(span) => write_receive_return(f, *span),
             Self::WithMutTarget(span) => write_with_mut_target(f, *span),
+            Self::MutLocalShape(span) => write_mut_local_shape(f, *span),
             Self::StateWidth(span) => write_state_width(f, *span),
             Self::StateDefault(span) => write_state_default(f, *span),
         }
@@ -382,11 +391,22 @@ fn write_receive_state(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt:
 fn write_with_mut_target(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
     write!(
         f,
-        "the `with mut` target at {span:?} does not lower yet: MA3c-2a \
-         lowers the single mutation operator onto an actor `state` \
-         field (a word store into the actor's state region) — `let \
-         mut` locals and `Buffer` builders land with their own slices \
-         (the M4 ownership checker + the buffer slice)"
+        "the `with mut` target at {span:?} does not lower yet: the store \
+         law covers an actor `state` field (a word store into the actor's \
+         state region) and a `let mut` local (a word store into its fixed \
+         frame slot) — `Buffer` builders and field paths land with their \
+         own slices (the M4 ownership checker + the buffer slice)"
+    )
+}
+
+/// [`LowerError::MutLocalShape`]'s rendering.
+fn write_mut_local_shape(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
+    write!(
+        f,
+        "the `let mut` at {span:?} does not lower yet: a mutable local is a \
+         fixed one-word frame slot (the state-field store law), so its \
+         initializer must be a one-word `Int`-repr scalar — wider records / \
+         lists / `String`s and sub-word scalars land with later slices"
     )
 }
 

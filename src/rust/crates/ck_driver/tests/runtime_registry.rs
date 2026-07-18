@@ -137,6 +137,20 @@ const RUNTIME_TESTED: &[&str] = &[
     // locals with `let` (incl. a dependent `let b = a + 22`) and returns the
     // value; freestanding, exit 42 (via `emit_block_value`, the value walker).
     "let_int",
+    // `let_mut_run::let_mut_local_straight_line_rebind_freestanding` — the
+    // `let mut` + `with mut` local-mutation gate (straight-line half): a `-> Int`
+    // `fn main` binds `let mut i = 3`, rebinds it in place (`i with mut 6; i with
+    // mut i + 1`), and returns it; the binding is a fixed one-word frame slot,
+    // every rebind a visible `Store` (the state-field store law — owner ruling,
+    // 2026-07-18). Freestanding, exit 7.
+    "let_mut_local",
+    // `let_mut_run::let_mut_loops_carries_locals_across_while_and_match_and_nested`
+    // — the loop-carried half: a counter + accumulator across a `while<N>`
+    // back-edge, a mutation inside a `match` arm (observed past the arms' merge),
+    // a mut threaded through two nested loop heads, and an accumulator read after
+    // the loop — all through each local's fixed frame slot. All hold → exit 42,
+    // freestanding.
+    "let_mut_loops",
     // `let_log_run::fn_main_binds_a_string_let_and_logs_it_freestanding` — the R2a
     // gate, effect half: a `-> Unit` `fn main` binds a `String` `let` and reads it
     // back as a `Log::info` argument through `emit_effect`; prints the bound bytes
@@ -508,6 +522,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // `cklang;<passes>;<seconds>;1;algorithm=base,faithful=yes,bits=1` line;
     // exit 0 with a positive score and ≥ 5.0 s elapsed, freestanding.
     "primes_actor_garage_bitwise",
+    // `primes_actor_garage_bitwise_v2_run::actor_races_five_seconds_on_let_mut_cursors_and_reports_a_wellformed_drag_race_line`
+    // — the `let mut` drag-race sibling (the loop-carried-locals payoff): the
+    // same verified 5 s bit-packed race, but every loop cursor / accumulator
+    // is a `let mut` frame slot mutated by the store law instead of a
+    // scratch-`Region` word, so its pass count measures the cursor lowering
+    // against `primes_actor_garage_bitwise`; same drag-race line; exit 0 with
+    // a positive score and ≥ 5.0 s elapsed, freestanding.
+    "primes_actor_garage_bitwise_v2",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

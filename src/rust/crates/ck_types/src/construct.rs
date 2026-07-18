@@ -27,7 +27,7 @@ use ck_hir::{ExprId, ExprKind, FieldId, FieldInit, ItemRef, Resolution, Symbol, 
 use ck_span::Span;
 
 use crate::check::Walker;
-use crate::diag::{e0702, e0716, e0717, e0718, e0726};
+use crate::diag::{e0702, e0716, e0717, e0718, e0726, e0746};
 use crate::field_access::{field_type_of_id, record_field_id};
 use crate::{Ty, assignable};
 
@@ -130,6 +130,23 @@ pub(crate) fn synth_with(cx: &mut Walker<'_>, base: ExprId, value: ExprId, span:
 /// lowering's job this slice (actor state fields lower; other targets are an
 /// honest `LowerError`), pending the M4 ownership checker.
 pub(crate) fn synth_with_mut(cx: &mut Walker<'_>, target: ExprId, value: ExprId) -> Ty {
+    // The declared-mut discipline (this slice): a `with mut` may rebind only a
+    // mutable binding — a `let mut` local or an actor `state` field, the two
+    // members of `mut_locals`. A `with mut` on a plain `let` / parameter local
+    // is **E0746**. Non-local targets (a field path, a `Buffer` slot) are not
+    // covered by this rule — their mutability is a later slice's concern, so
+    // they fall through to the lowering's honest `WithMutTarget` as before.
+    if let ExprKind::Ref(Resolution::Local(local)) = cx.body.expr(target).kind
+        && !cx.results.mut_locals.contains(&local)
+    {
+        let span = cx.body.expr(target).span;
+        let name = cx
+            .src
+            .get(span.start.0 as usize..span.end.0 as usize)
+            .unwrap_or_default()
+            .trim();
+        cx.diagnostics.push(e0746(name, span));
+    }
     let target_ty = cx.synth(target);
     if let Some(brace) = headless_record(cx, value) {
         if let Ty::Nominal { id, .. } = &target_ty {

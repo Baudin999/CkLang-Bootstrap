@@ -437,7 +437,13 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// variants cannot live elsewhere. The parse / accessor logic itself landed in
 /// existing under-cap files (`ck_parser`'s `parse_leaf_attrs`, `ck_syntax`'s
 /// `type_decls.rs` / `fn_intrinsic.rs`). Tighten when the file drops.
-const MAX_FILE_LOC: usize = 815;
+/// `let mut` locals (2026-07-18): widened 815 → 822 for the `mut`-marker
+/// thread through two cap-tied front-end files — `ck_syntax/src/bodies.rs`
+/// (`LetStmt::is_mut`) and `ck_resolve/src/lower/mod.rs` (the `let mut` → HIR
+/// `Let { mutable }` lowering). The substance (E0746 + the store-law slot
+/// lowering, `ck_lower::state_lower`) landed in under-cap files. Tighten when
+/// either drops.
+const MAX_FILE_LOC: usize = 822;
 
 /// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
 /// here uses the global cap. Entries must be at or below the global cap (the

@@ -390,8 +390,16 @@ impl Lowering<'_> {
                 span: node.span,
             },
         };
+        // A `let mut x = e` binder is a mutable (`uniq`) local — the type stage
+        // reads this to admit a `with mut` rebind on it (`docs/syntax.md` ·
+        // "Mutation"). A parser-recovered `let` (no CST node) is immutable.
+        let mutable = let_stmt.is_some_and(|l| l.is_mut());
         Stmt {
-            kind: StmtKind::Let { pattern, value },
+            kind: StmtKind::Let {
+                pattern,
+                value,
+                mutable,
+            },
             span: node.span,
         }
     }
@@ -514,7 +522,7 @@ mod tests {
         let body = lower_first_fn("mod M\nfn f() -> Int { let x = 1; x }\n");
         let (stmts, tail) = root_block(&body);
         assert_eq!(stmts.len(), 1);
-        let StmtKind::Let { pattern, value } = &stmts[0].kind else {
+        let StmtKind::Let { pattern, value, .. } = &stmts[0].kind else {
             panic!("expected a let, got {:?}", stmts[0].kind);
         };
         let value = *value;

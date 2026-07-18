@@ -138,6 +138,11 @@ struct Lowering<'a> {
     /// (LC3) — what makes `p.x`, `p with { … }`, and `let R { … } = p` lower
     /// to offset `Load`s/`Store`s off `p`'s frame.
     record_locals: HashMap<LocalId, Arc<RecordLayout>>,
+    /// The fixed frame slot of each `let mut` local (the store law — owner
+    /// ruling, 2026-07-18): user local → the synthetic base local holding its
+    /// one-word slot's address. Reads `Load` the slot, `with mut` `Store`s it
+    /// — the SAME law an armed state field lowers by (`state_lower`).
+    mut_slots: HashMap<LocalId, LocalId>,
     /// The element shape of each local bound to a list-literal buffer (LC4) —
     /// the list twin of [`Self::record_locals`], so `xs[i]` off a `let`-bound
     /// list local desugars to the same `Offset` + `Load` as an index off the
@@ -414,14 +419,18 @@ impl Lowering<'_> {
     /// stays a spanned [`StmtKind::Unsupported`], which codegen rejects.
     fn lower_stmt(&mut self, stmt: &hir::Stmt) -> Result<(), LowerError> {
         let kind = match &stmt.kind {
-            hir::StmtKind::Let { pattern, value } => {
+            hir::StmtKind::Let {
+                pattern,
+                value,
+                mutable,
+            } => {
                 // A `let` whose initializer is a sanctioned may-raise call
                 // gets its post-call check after the bind (LC10).
                 let checked = self.is_may_raise_call(*value);
                 if checked {
                     self.checked_call_ok = Some(*value);
                 }
-                self.lower_let_stmt(pattern, *value, stmt.span)?;
+                self.lower_let_dispatch(pattern, *value, *mutable, stmt.span)?;
                 if checked {
                     self.emit_post_call_check(stmt.span)?;
                 }

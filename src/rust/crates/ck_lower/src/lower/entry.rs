@@ -168,6 +168,7 @@ pub fn lower_body_full(
         next_synthetic: synthetic_base(hir, local_names),
         local_words: HashMap::new(),
         record_locals: HashMap::new(),
+        mut_slots: HashMap::new(),
         list_locals: HashMap::new(),
         bare_root,
         scopes: Vec::new(),
@@ -188,7 +189,6 @@ pub fn lower_body_full(
     // FC-b: a mixed-union RETURN crosses BY VALUE — the tail is the union value's
     // one-word frame base; the codegen ABI flattens/repacks its words (the record
     // word-list law), so the old arena-copy return path is gone.
-    let end = cx.current;
-    cx.builder.terminate(end, Terminator::Return(tail));
+    cx.builder.terminate(cx.current, Terminator::Return(tail));
     Ok(cx.builder.finish())
 }

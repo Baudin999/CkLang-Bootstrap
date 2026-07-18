@@ -1,0 +1,25 @@
+# page: /src/WithMutNonMut.ck
+
+mod WithMutNonMut
+
+fn f() -> Int {
+  let x = 1;
+  x with mut x + 1;
+  x
+}
+
+# trap
+
+E0746: 5, 3
+
+# expected: diagnostics
+
+error[E0746]: cannot rebind `x` with `with mut` — it is not a mutable binding; declare it `let mut x` (a `with mut` target must be a `let mut` local or an actor `state` field)
+ --> /src/WithMutNonMut.ck:5:3
+  |
+3 | fn f() -> Int {
+4 |   let x = 1;
+5 |   x with mut x + 1;
+  |   ^ E0746
+6 |   x
+7 | }

@@ -27,7 +27,7 @@
 //! (**E0707** — conflicting bindings — retired with LC6: one positional
 //! binding source cannot conflict with itself.)
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ck_diag::Diagnostic;
 use ck_hir::{Body, ExprId, ExprKind, FnId, ItemRef, LocalId, Resolution};
@@ -60,6 +60,14 @@ use crate::{Ty, assignable};
 pub struct TypeckResults {
     pub types: HashMap<ExprId, Ty>,
     pub locals: HashMap<LocalId, Ty>,
+    /// The [`LocalId`]s that may be a `with mut` **rebind** target: every
+    /// `let mut x = e` binder and every actor `state` field. A `with mut` on a
+    /// target NOT in this set is **E0746** (`construct::synth_with_mut`). The
+    /// lowering pass lowers both members by the ONE store law (a `Store` into
+    /// the state region / the local's fixed frame slot — `ck_lower::state_lower`).
+    /// A plain `let` / parameter is absent. `docs/syntax.md` · "Mutation:
+    /// `with` and `with mut`".
+    pub mut_locals: HashSet<LocalId>,
     /// The settled scalar-leaf snapshot (`slice_primitives` Step 3): every
     /// declared leaf's `TypeId → LeafRepr` plus the well-known `Bool` /
     /// default-int ids, captured from the interner when the walk starts. The
@@ -132,6 +140,7 @@ impl TypeckResults {
         TypeckResults {
             types: self.types.iter().map(|(&k, v)| (k, sub(v))).collect(),
             locals: self.locals.iter().map(|(&k, v)| (k, sub(v))).collect(),
+            mut_locals: self.mut_locals.clone(),
             leaf_reprs: self.leaf_reprs.clone(),
             resolved_method: self.resolved_method.clone(),
             generic_insts: self

@@ -1,0 +1,13 @@
+# page: /src/WithMutOnLetMut.ck
+
+mod WithMutOnLetMut
+
+fn f() -> Int {
+  let mut x = 1;
+  x with mut x + 1;
+  x
+}
+
+# expected: diagnostics
+
+(none)

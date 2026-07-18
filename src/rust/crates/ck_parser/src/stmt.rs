@@ -135,6 +135,16 @@ impl Parser {
     pub(super) fn parse_let_stmt(&mut self) {
         self.builder.start_node(SyntaxKind::LetStmt);
         self.bump(); // consume `let`
+        // An optional `mut` marker between `let` and the pattern declares a
+        // mutable (`uniq`) local — `let mut i = 0;` — the one legal target of a
+        // `with mut` rebind (`docs/syntax.md` · "Mutation: `with` and `with
+        // mut`"). The token stays inside the `LetStmt` node so
+        // [`ck_syntax::ast::LetStmt::is_mut`] recovers it; a plain `let` is
+        // immutable. Nothing else changes — the pattern / `=` / value / `;`
+        // slots parse identically.
+        if self.at(SyntaxKind::Mut) {
+            self.bump(); // consume `mut`
+        }
         if is_pattern_start(self.current()) {
             self.parse_pattern();
         } else {

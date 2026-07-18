@@ -90,6 +90,64 @@ fn multiple_let_statements_then_trailing_expression() {
     assert!(block_expr_stmts(block).is_empty());
 }
 
+#[test]
+fn let_mut_stmt_keeps_the_mut_token_inside_the_let() {
+    // `let mut i = 0;` — the `mut` marker between `let` and the pattern parses
+    // cleanly and stays a direct token child of the `LetStmt` (the CST link
+    // `ck_syntax::ast::LetStmt::is_mut` reads to mark a mutable local). The
+    // pattern / `=` / `;` slots are unaffected.
+    let out = parse_str("mod M\nfn f() -> Int { let mut i = 0; i }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let block = first_block(&out);
+    let lets = block_let_stmts(block);
+    assert_eq!(lets.len(), 1);
+    let has_mut = lets[0]
+        .children
+        .iter()
+        .any(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::Mut));
+    let has_eq = lets[0]
+        .children
+        .iter()
+        .any(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::Eq));
+    assert!(has_mut, "the `mut` token must be a child of the LetStmt");
+    assert!(has_eq, "the `=` slot still parses after `let mut`");
+    // The binder pattern is still an IdentPattern — `mut` did not consume it.
+    assert!(find_first(lets[0], SyntaxKind::IdentPattern).is_some());
+}
+
+#[test]
+fn let_mut_with_type_annotation_parses() {
+    // `let mut i: Int = 0;` — `mut` composes with the `: Type` annotation slot.
+    let out = parse_str("mod M\nfn f() -> Int { let mut i: Int = 0; i }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let block = first_block(&out);
+    let lets = block_let_stmts(block);
+    assert_eq!(lets.len(), 1);
+    assert!(
+        lets[0]
+            .children
+            .iter()
+            .any(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::Mut))
+    );
+    assert!(find_first(lets[0], SyntaxKind::TypeExpr).is_some());
+}
+
+#[test]
+fn plain_let_has_no_mut_token() {
+    // A plain `let x = 1;` carries no `Mut` token — the immutable default.
+    let out = parse_str("mod M\nfn f() -> Int { let x = 1; x }\n");
+    assert!(out.diagnostics.is_empty(), "diags={:?}", out.diagnostics);
+    let block = first_block(&out);
+    let lets = block_let_stmts(block);
+    assert!(
+        !lets[0]
+            .children
+            .iter()
+            .any(|c| matches!(c, ck_syntax::SyntaxChild::Token(t) if t.kind == SyntaxKind::Mut)),
+        "a plain `let` must carry no `mut` marker"
+    );
+}
+
 // -- ExprStmt happy paths ---------------------------------------------
 
 #[test]

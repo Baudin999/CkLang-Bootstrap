@@ -10,7 +10,7 @@
 //! `TypeRef → Ty` lift the signature pass runs, so a `let` annotation reads
 //! identically to a parameter or return type.
 
-use ck_hir::{ExprId, ExprKind, LocalId, PatternKind, StmtKind};
+use ck_hir::{ExprId, ExprKind, LocalId, Pattern, PatternKind, StmtKind};
 use ck_span::Span;
 use ck_syntax::{LetStmt, SyntaxKind, TrapStmt, TypeRef, child_nodes};
 
@@ -19,6 +19,19 @@ use crate::check_util::ERROR_NAME;
 use crate::lift::{lift_required_type_ref, single_type_head_name};
 use crate::value_turbofish::find_node_with_span;
 use crate::{ExistentialKind, Ty, assignable};
+
+/// The single [`LocalId`] a `let mut` pattern binds, when it is a bare binder
+/// (`let mut x`) or a type-asserted one (`let mut x: Int`) — the two irrefutable
+/// forms a mutable local takes this slice. A wildcard, a destructure, or a
+/// parser-recovered pattern binds no single mutable local, so it contributes
+/// nothing to the `with mut`-target set (a mutable destructure is a later slice).
+fn mut_binder_local(pattern: &Pattern) -> Option<LocalId> {
+    match pattern.kind {
+        PatternKind::Binder(local) => Some(local),
+        PatternKind::TypeAssert { binder } => binder,
+        _ => None,
+    }
+}
 
 impl Walker<'_> {
     /// Type a `{ … }` block: walk each statement for its side effects on the
@@ -34,17 +47,13 @@ impl Walker<'_> {
         // narrowed type while the local's declared type is restored on exit
         // (`docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`).
         let mut saved: Vec<(ck_hir::LocalId, Option<Ty>)> = Vec::new();
-        // TY7 dead-code sweep: once the actor's stack provably terminates before
-        // a statement runs, that statement (and the block's tail) is unreachable
-        // — **E0720**. The branch terminates when a statement's expression
-        // synthesizes to `Nothing` (a future `Panic::raise`, an empty `match`),
-        // or when an `Assert::guard` narrows a local to `Nothing` — its
-        // predicate is then unsatisfiable, so its continuation cannot run (the
-        // locked negative-residual rule in
-        // `docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`).
-        // `Nothing` is `assignable` to anything, so no type mismatch competes;
-        // E0720 is the only signal. The dead statement is still synthesized (the
-        // side-table stays total) before the diagnostic fires.
+        // TY7 dead-code sweep: once the stack provably terminates before a
+        // statement runs, that statement (and the tail) is unreachable — **E0720**.
+        // The branch terminates when a statement synthesizes to `Nothing` (a
+        // `Panic::raise`, an empty `match`) or an `Assert::guard` narrows a local
+        // to `Nothing` (the locked negative-residual rule,
+        // `docs/impl/type-system/TY7-exhaustive-match-and-narrowing.md`). The dead
+        // statement is still synthesized (the side-table stays total) first.
         let mut terminated = false;
         for stmt in stmts {
             if terminated {
@@ -52,8 +61,12 @@ impl Walker<'_> {
                     .push(crate::diag::e0720_dead_stmt(stmt.span));
             }
             match &stmt.kind {
-                StmtKind::Let { pattern, value } => {
-                    let value_ty = self.synth_let_stmt(pattern, *value, stmt.span);
+                StmtKind::Let {
+                    pattern,
+                    value,
+                    mutable,
+                } => {
+                    let value_ty = self.synth_let_stmt(pattern, *value, *mutable, stmt.span);
                     if matches!(value_ty, Ty::Nothing) {
                         terminated = true;
                     }
@@ -223,7 +236,21 @@ impl Walker<'_> {
     /// (`Point { x, y }`, `[a, b]`, `[a, ..rest]`) is routed to
     /// [`crate::let_pattern::check_let_pattern`], which checks irrefutability
     /// (E0731) and flows each binder's type from the value's type.
-    fn synth_let_stmt(&mut self, pattern: &ck_hir::Pattern, value: ExprId, let_span: Span) -> Ty {
+    fn synth_let_stmt(
+        &mut self,
+        pattern: &ck_hir::Pattern,
+        value: ExprId,
+        mutable: bool,
+        let_span: Span,
+    ) -> Ty {
+        // A `let mut x = e` binder joins the `with mut`-target set
+        // (`docs/syntax.md` · "Mutation"): a later `with mut x` is then admitted
+        // rather than E0746. Single-binding discipline this slice — only a bare
+        // or type-asserted binder contributes (a mutable destructure is a later
+        // slice).
+        if mutable && let Some(local) = mut_binder_local(pattern) {
+            self.results.mut_locals.insert(local);
+        }
         let annotation = self.let_annotation(let_span);
         // The initializer SELF-TYPES (`plan_values_02.md` §1.1): the annotation
         // is the type of the slot, never of the value — nothing retypes a

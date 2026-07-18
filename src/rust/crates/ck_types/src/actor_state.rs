@@ -63,6 +63,12 @@ pub(crate) fn seed_state_fields(
     for (span, ty) in seeds {
         if let Some(id) = local_for_span(locals, *span) {
             results.locals.insert(id, ty.clone());
+            // An actor `state` field is the canonical `with mut` target (the
+            // actor is the only mutable persistent state — `docs/actors.md` ·
+            // "State"), so it joins the mutable-target set alongside `let mut`
+            // locals. This keeps `count with mut count + 1` admitted while a
+            // plain `let` local is rejected (E0746).
+            results.mut_locals.insert(id);
         }
     }
 }

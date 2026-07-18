@@ -25,9 +25,10 @@
 //! The compile-only companions pin the slice's honest scope-outs live on
 //! the real run path: a wide (`String`) state field (`StateWidth` — MA4's
 //! codec), a non-literal default (`StateDefault` — MA4), `with mut` on a
-//! plain `let` local (`WithMutTarget` — the M4 ownership checker / `let
-//! mut` slices), and bare `=` staying EXACTLY today's parse error (the
-//! E0036 family — `with mut` landing did not legalize `=`).
+//! plain (non-`mut`) `let` local (the declared-mut rejection **E0746** — a
+//! `with mut` target must be a `let mut` local or a `state` field), and bare
+//! `=` staying EXACTLY today's parse error (the E0036 family — `with mut`
+//! landing did not legalize `=`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -142,21 +143,24 @@ fn a_rich_state_default_reports_the_honest_default_error() {
     );
 }
 
-/// `with mut` on a plain `let` local = the honest
-/// `LowerError::WithMutTarget` — actor state is THIS slice's target; the
-/// general mutation surface is later slices' — live on the run path.
+/// `with mut` on a plain (non-`mut`) `let` local = the declared-mut rejection
+/// **E0746**, caught at the type stage: a `with mut` target must be a `let mut`
+/// local or an actor `state` field. (Before the `let mut` slice this was the
+/// later `LowerError::WithMutTarget`; the type stage now names it earlier and
+/// more precisely.) A `let mut x` local rebind, by contrast, compiles and runs —
+/// exercised by the `let_mut` corpus app.
 #[test]
-fn with_mut_on_a_let_local_reports_the_honest_target_error() {
+fn with_mut_on_a_plain_let_local_is_rejected() {
     let err = compile_project_object(&fixture("with_mut_local"), &corpus_stdlib())
-        .expect_err("`with mut` on a `let` local cannot lower this slice");
+        .expect_err("`with mut` on a non-`mut` `let` local is E0746");
     let msg = err.to_string();
     assert!(
-        msg.contains("with mut` target") && msg.contains("does not lower"),
-        "the error names the target scope-out; was:\n{msg}"
+        msg.contains("E0746"),
+        "the declared-mut rejection fires E0746; was:\n{msg}"
     );
     assert!(
-        msg.contains("state") && msg.contains("ownership"),
-        "the error points at the state target and the M4 ownership checker; was:\n{msg}"
+        msg.contains("let mut") && msg.contains("mutable"),
+        "the error points at the `let mut` fix; was:\n{msg}"
     );
 }
 

@@ -48,6 +48,28 @@ pub fn e0745(trait_name: &str, primary: Span, trait_ref: Span) -> Diagnostic {
     .with_label(trait_ref, format!("in this `impl {trait_name}` head"))
 }
 
+/// **E0746** — a `with mut` **rebind** whose target is not a mutable binding.
+/// The single mutation operator (`docs/syntax.md` · "Mutation: `with` and `with
+/// mut`") may rebind only a `let mut` local or an actor `state` field — the two
+/// members of the type stage's `mut_locals` set. A plain `let` / parameter is
+/// immutable, so `x with mut …` on it is this hard error: the fix is to declare
+/// the binding `let mut x`. (The declared-mut discipline this slice enforces;
+/// the full M4 ownership / `uniq` pass is a later slice.) Single span on the
+/// offending target. Grouped here (not the value-type family) with its
+/// [`super`] siblings only to keep `diag.rs` under the R3 file-LoC cap.
+#[must_use]
+pub fn e0746(target: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0746",
+        format!(
+            "cannot rebind `{target}` with `with mut` — it is not a mutable \
+             binding; declare it `let mut {target}` (a `with mut` target must be \
+             a `let mut` local or an actor `state` field)"
+        ),
+        primary,
+    )
+}
+
 /// **E0742** — a non-literal argument in a **named lowercase value-parameter**
 /// slot (`plan_parameters.md` §4: the compiler accepts only literal parameter
 /// arguments today; const-parameterised arguments and parameter arithmetic are

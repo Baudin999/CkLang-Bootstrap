@@ -699,6 +699,16 @@ impl<'a> LetStmt<'a> {
         first_node(self.0)
     }
 
+    /// Whether the binding is declared **mutable** — a `let mut x = e`. The
+    /// `mut` keyword sits between `let` and the pattern (the parser keeps its
+    /// token inside the `LetStmt` node); its presence declares a `uniq` local,
+    /// the one legal target of a `with mut` rebind (`docs/syntax.md` ·
+    /// "Mutation: `with` and `with mut`"). A plain `let` is immutable.
+    #[must_use]
+    pub fn is_mut(&self) -> bool {
+        has_token(self.0, SyntaxKind::Mut)
+    }
+
     /// The initializer expression (the node after `=`). Resolved in the scope
     /// *before* the pattern's binders are introduced.
     #[must_use]
