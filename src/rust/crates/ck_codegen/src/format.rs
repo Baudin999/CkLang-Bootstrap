@@ -51,6 +51,13 @@ pub(super) enum Format {
     /// A width coercion (`ireduce` / `sextend` / `uextend`): the target width is
     /// a second turbofish param, plumbed in the values slice — `Unsupported`.
     Convert,
+    /// The **signed-int → float** conversion leaf (`fcvt_from_sint`): one integer
+    /// operand → one float result whose type is the pinned target `To` (the FIRST
+    /// turbofish of `fcvt_from_sint::<To, From>`), read off the FS4 turbofish map
+    /// like `load::<T>`. Cranelift's `fcvt_from_sint` needs the result type
+    /// explicitly, so the target rides the same width channel the collapse
+    /// generalized — no per-type dispatch, no guessed width.
+    FromSint,
 }
 
 /// Whether `op` routes to the machine-op emitter at all — the scalar ISA
@@ -76,6 +83,7 @@ pub(super) fn classify(op: &str) -> Option<Format> {
         | "ishl" | "sshr" | "ushr" | "fadd" | "fsub" | "fmul" | "fdiv" => Format::Binary,
         "ineg" | "bnot" | "fneg" => Format::Unary,
         "ireduce" | "sextend" | "uextend" => Format::Convert,
+        "fcvt_from_sint" => Format::FromSint,
         _ => return None,
     })
 }
@@ -119,6 +127,18 @@ pub(super) fn emit(
         // (`<From, To>`) whose per-call plumbing is the values slice, not this
         // stage — an honest `Unsupported` rather than a guessed width.
         Format::Convert => Err(CodegenError::Unsupported(callee_span)),
+        // `fcvt_from_sint::<To, From>(x)`: one integer operand → one float of the
+        // pinned target `To`, read off the FS4 turbofish map (its FIRST turbofish
+        // — the same channel `load::<T>`'s width rides). The op is emitted
+        // verbatim; the target type is data, never a per-type arm.
+        Format::FromSint => {
+            let [a] = args else {
+                return Err(CodegenError::Unsupported(callee_span));
+            };
+            let a = emit_operand(fb, module, inputs, locals, (*a, operand_field(reshape, 0)))?;
+            let target = super::call::mem_scalar_type(inputs, callee_span)?;
+            Ok(fb.ins().fcvt_from_sint(target, a))
+        }
     }
 }
 

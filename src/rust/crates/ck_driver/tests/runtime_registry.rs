@@ -132,6 +132,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // the loaded value), and munmaps — links freestanding (empty NEEDED, no
     // undefined/libc/`ck_rt` symbols, low KB), exit 42.
     "freestanding_mem",
+    // `mem_width_roundtrip_run::fn_main_round_trips_u16_and_u32_widths_freestanding`
+    // — the scalar-repr collapse width gate (debt #43): a `-> Int` `fn main`
+    // stores then loads a `u16` (4000) AND a `u32` (300000) through an mmapped
+    // region and exits 42 iff both round-trip exactly — proving `load::<u16>` /
+    // `::<u32>` lower at genuine 2-/4-byte width now the FS4 channel carries the
+    // general `ValueRepr::Scalar(LeafRepr)`, not the deleted 4-bucket shim.
+    // Freestanding, exit 42.
+    "mem_width_roundtrip",
     // `let_int_run::fn_main_binds_and_returns_int_lets_freestanding` — the R2a
     // gate, value half (`docs/stdlib.md` §9.5): a `-> Int` `fn main` binds integer
     // locals with `let` (incl. a dependent `let b = a + 22`) and returns the
@@ -354,6 +362,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // their qualified names dispatch through the ONE coherence machinery to their
     // own Floor leaves; `add(40,10)` then `sub(50,8)` is 42, freestanding.
     "qualified_trait_call",
+    // `int_float_add_run::fn_main_adds_i8_and_f32_via_fcvt_from_sint_freestanding`
+    // — the ruled int→float law (debt #33): both delegating impls
+    // (`Add<i8,f32,f32>::add` + the `Add<f32,i8,f32>` mirror) reshape their `i8`
+    // operand through the EXPLICIT `Convert<i8,f32>::into` call — cross-class
+    // `::T` coercion stays refused — bottoming out in the `Floor::fcvt_from_sint`
+    // leaf; `20 + 22.0 == 42.0` both orders is 42, freestanding.
+    "int_float_add",
     // `floor_arith_run::fn_main_calls_floor_scalar_leaves_freestanding` — the
     // Stage A floor-emitter gate: a `-> Int` main CALLS the live `Floor.*`
     // scalar leaves directly (`Floor::iadd`/`imul`/`isub`/`ineg` on `i64`

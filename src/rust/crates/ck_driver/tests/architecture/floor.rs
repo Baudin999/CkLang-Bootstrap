@@ -52,6 +52,8 @@ const SANCTIONED_OPCODES: &[&str] = &[
     "ireduce",
     "sextend",
     "uextend",
+    // Signed-int → float conversion (the ruled int→float law, debt #33).
+    "fcvt_from_sint",
     // Float arithmetic + comparison.
     "fadd",
     "fsub",

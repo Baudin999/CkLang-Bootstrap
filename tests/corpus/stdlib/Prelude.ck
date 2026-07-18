@@ -16,11 +16,13 @@
 // here is `= intrinsic` — only Floor.ck may name a machine op.
 //
 // OWNED DIVERGENCE from the root spec (traits T-2), each owner-gated, never faked:
-//   • NO heterogeneous delegating impls (`Add<i8, f32, f32>` …) — their call surface
-//     (the `a::f32` coercion turbofish) has no production yet (debt #33).
-//   • `Concat` / `Pow` / `Convert` / `Show` land as DECLARATIONS only — their bodies
-//     need String-value construction / Div lowering / `String<sa+sb>` arithmetic,
-//     none live today. Never invent a body to go green.
+//   • The heterogeneous delegating impls (`Add<i8, f32, f32>` + mirror) NOW land
+//     (the ruled int→float law, debt #33): the narrow operand reshapes through an
+//     EXPLICIT `Convert<i8, f32>` trait call — cross-class `::T` coercion is
+//     refused (values_02 §3) — bottoming out in the `Floor::fcvt_from_sint` leaf.
+//   • `Concat` / `Pow` / `Show` (and `Convert` beyond the one `i8→f32` impl) land
+//     as DECLARATIONS only — their bodies need String-value construction / Div
+//     lowering / `String<sa+sb>` arithmetic, none live today. Never invent a body.
 // The primitive operator impls DO land with their real one-line Floor bodies: the
 // floor is live and (traits T-1b) these bodies now genuinely typecheck and lower.
 
@@ -44,6 +46,17 @@ impl Add<u32, u32, u32> { fn add(a: u32, b: u32) -> u32 = Floor::iadd(a, b) }
 impl Add<u64, u64, u64> { fn add(a: u64, b: u64) -> u64 = Floor::iadd(a, b) }
 impl Add<f32, f32, f32> { fn add(a: f32, b: f32) -> f32 = Floor::fadd(a, b) }
 impl Add<f64, f64, f64> { fn add(a: f64, b: f64) -> f64 = Floor::fadd(a, b) }
+
+// ─── The heterogeneous numeric tower — the ONE demonstrated widening pattern ───
+// A cross-CLASS op (int + float) reshapes the narrow operand with an EXPLICIT
+// `Convert` trait call (int→float has no coercion — cross-class `::T` is refused,
+// values_02 §3) and delegates to the homogeneous f32 diagonal above. The widening
+// is written, never implicit. `Convert<i8, f32>::into` bottoms out in the ruled
+// `Floor::fcvt_from_sint` leaf (target `To` first). These two are the exemplar
+// (`i8 + f32`, both orders); the full lattice is authored per-pair the SAME way.
+impl Convert<i8, f32> { fn into(x: i8) -> f32 = Floor::fcvt_from_sint::<f32, i8>(x) }
+impl Add<i8, f32, f32> { fn add(a: i8,  b: f32) -> f32 = Add<f32, f32, f32>::add(Convert<i8, f32>::into(a), b) }
+impl Add<f32, i8, f32> { fn add(a: f32, b: i8)  -> f32 = Add<f32, f32, f32>::add(a, Convert<i8, f32>::into(b)) }
 
 trait Sub<A, B, R> {
    fn sub(a: A, b: B) -> R

@@ -8,11 +8,12 @@
 //! lowering is an honest codegen error — the pre-FS8 libc + `ck_rt` fallback
 //! link died with the `ck_rt` crate.
 
-use ck_codegen::{MemTypes, OpDispatch, ScalarKind, UserFn, VariantTags};
+use ck_codegen::{MemTypes, OpDispatch, UserFn, VariantTags};
 use ck_diag::Diagnostic;
 use ck_hir::{FnId, Interner, ItemRef, ModuleScope};
 use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::floor_ir::{self, ExprKind};
+use ck_lower::layout::ValueRepr;
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
 use ck_span::Span;
 use ck_types::{FieldTypeTable, Ty};
@@ -452,27 +453,23 @@ fn e0743_multiword_leaf(
     )
 }
 
-/// Map a turbofish `T` to its codegen [`ScalarKind`] (the FS4 width/Cranelift-type
-/// carrier) — by SHAPE: a word-int-repr leaf (`Int`/`i64`) → `Int`, a one-byte
-/// int leaf (`u8`/`byte`/`Bool`) → `Byte` (MA1.4's byte width), `String` →
-/// `Str`, a non-leaf nominal (a lowered variant) → `Variant`; any other shape
-/// contributes no entry. No name appears in the decision.
-fn scalar_kind_of(ty: &Ty, interner: &ck_hir::Interner) -> Option<ScalarKind> {
+/// Map a turbofish `T` to its general [`ValueRepr`] (the FS4 width/Cranelift-type
+/// carrier) — by SHAPE: a scalar leaf → [`ValueRepr::Scalar`] at its genuine
+/// width (EVERY `u8`…`u64`/`f8`…`f64`, the ONE generic sub-word law — `u16`/`u32`
+/// and the float widths ride it, no bucket drops them), `String`/`EmptyString` →
+/// [`ValueRepr::Str`] (the two-word handle), a non-leaf nominal (a lowered
+/// variant) → [`ValueRepr::Variant`]; any other shape contributes no entry. No
+/// name appears in the decision.
+fn scalar_kind_of(ty: &Ty, interner: &ck_hir::Interner) -> Option<ValueRepr> {
     if let Some(repr) = ck_types::leaf_repr_of(ty, interner) {
-        if repr.is_word_int() {
-            return Some(ScalarKind::Int);
-        }
-        if !repr.float && repr.byte_width() == 1 {
-            return Some(ScalarKind::Byte);
-        }
-        return None;
+        return Some(ValueRepr::Scalar(repr));
     }
     match ty {
         // `String`/`EmptyString` (the two-word handle) recognized by the
         // well-known id BEFORE the generic nominal → variant arm (they are
         // ordinary nominals now); by id, never by name (owned debt #3).
-        Ty::Nominal { id, .. } if interner.is_string_or_empty(*id) => Some(ScalarKind::Str),
-        Ty::Nominal { .. } => Some(ScalarKind::Variant),
+        Ty::Nominal { id, .. } if interner.is_string_or_empty(*id) => Some(ValueRepr::Str),
+        Ty::Nominal { .. } => Some(ValueRepr::Variant),
         _ => None,
     }
 }

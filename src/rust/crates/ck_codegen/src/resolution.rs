@@ -11,9 +11,8 @@
 use std::collections::HashMap;
 
 use ck_hir::{FnId, OpId, Symbol, TypeId};
+use ck_lower::layout::ValueRepr;
 use ck_span::Span;
-
-use super::mock_layout::ScalarKind;
 
 /// The driver-built half of the call-lowering seam: which resolved [`FnId`]s are
 /// floor intrinsics, and the fully-qualified `(module, op)` name of each.
@@ -207,17 +206,24 @@ pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
     matches!((module, op), ("Bytes", "of_str" | "str_len"))
 }
 
-/// The driver-settled **turbofish type-width map** (FS4): each turbofished
+/// The driver-settled **turbofish type-repr map** (FS4): each turbofished
 /// `Memory` machine-op call-site (`load::<T>` / `store::<T>` / `handle_at::<T>` /
-/// `size_of::<T>`) keyed by its **callee span** to the scalar kind of its pinned
-/// `T`. `ck_lower` must not depend on `ck_resolve`/`ck_types`, so the driver reads
-/// each call's turbofish off the CST, lifts it, and hands the decision down — like
-/// [`IntrinsicTargets`] / [`VariantTags`] — and codegen only reads it: `load<T>`
-/// needs `T`'s Cranelift type (the value it loads). Keyed by `Span` (globally unique in the closure) because a Floor IR
-/// `ExprId` is scoped to one body and this map spans `main` + its user fns.
+/// `size_of::<T>`, and the `fcvt_from_sint::<To, From>` conversion leaf) keyed by
+/// its **callee span** to the general [`ValueRepr`] of its pinned `T` (the FIRST
+/// turbofish — `T` for `load`, the target `To` for `fcvt_from_sint`). Carries the
+/// WIDTH-GENERAL repr — a leaf at its genuine width ([`ValueRepr::Scalar`], every
+/// `u8`…`u64`/`f32`/`f64`), the `String` `(ptr, len)` pair, or a bare-variant tag
+/// — never a 4-bucket kind: `load::<u16>` / `::<u32>` / a float-typed
+/// `fcvt_from_sint` result all ride it, so codegen derives the Cranelift type off
+/// the repr via the one generic law. `ck_lower` must not depend on
+/// `ck_resolve`/`ck_types`, so the driver reads each call's turbofish off the CST,
+/// lifts it, and hands the decision down — like [`IntrinsicTargets`] /
+/// [`VariantTags`]. Keyed by `Span` (globally unique in the closure) because a
+/// Floor IR `ExprId` is scoped to one body and this map spans `main` + its user
+/// fns.
 #[derive(Debug, Default, Clone)]
 pub struct MemTypes {
-    by_call: HashMap<Span, ScalarKind>,
+    by_call: HashMap<Span, ValueRepr>,
 }
 
 impl MemTypes {
@@ -228,16 +234,16 @@ impl MemTypes {
     }
 
     /// Record that the `Memory` machine-op call whose callee occupies `span` was
-    /// turbofished with a `T` of scalar kind `kind`.
-    pub fn insert(&mut self, span: Span, kind: ScalarKind) {
-        self.by_call.insert(span, kind);
+    /// turbofished with a `T` of representation `repr`.
+    pub fn insert(&mut self, span: Span, repr: ValueRepr) {
+        self.by_call.insert(span, repr);
     }
 
-    /// The scalar kind of the `T` pinned at the call whose callee is `span`, if the
-    /// driver resolved one.
+    /// The [`ValueRepr`] of the `T` pinned at the call whose callee is `span`, if
+    /// the driver resolved one.
     #[must_use]
-    pub(super) fn lookup(&self, span: Span) -> Option<ScalarKind> {
-        self.by_call.get(&span).copied()
+    pub(super) fn lookup(&self, span: Span) -> Option<&ValueRepr> {
+        self.by_call.get(&span)
     }
 }
 

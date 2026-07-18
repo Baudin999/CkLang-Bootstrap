@@ -20,11 +20,14 @@
 // written, never a tag the compiler reads. "The impl picks, the compiler emits."
 //
 // Heterogeneous numeric ops NEVER widen implicitly (plan_values_02 §1a is
-// load-bearing: no value is silently reshaped). A cross-type impl coerces its
-// narrow operand with an EXPLICIT turbofish and delegates to the homogeneous impl:
-//   impl Add<i8, f32, f32> { fn add(a: i8, b: f32) -> f32 = Add<f32,f32,f32>::add(a::f32, b) }
-// The `a::f32` is the §1b coercion turbofish, written out — the widening is visible,
-// not magic. This is the ONE demonstrated pattern; the full promotion lattice (which
+// load-bearing: no value is silently reshaped). A cross-CLASS impl (int + float)
+// reshapes its narrow operand with an EXPLICIT `Convert` trait call — int→float
+// has NO coercion (cross-class `::T` is refused, §3; the ruled int→float law,
+// 2026-07-18) — and delegates to the homogeneous impl:
+//   impl Add<i8, f32, f32> { fn add(a: i8, b: f32) -> f32 = Add<f32,f32,f32>::add(Convert<i8,f32>::into(a), b) }
+// The `Convert<i8,f32>::into` is the explicit conversion, written out — the
+// widening is visible, not magic; it bottoms out in the `Floor::fcvt_from_sint`
+// leaf. This is the ONE demonstrated pattern; the full promotion lattice (which
 // cross-pairs are blessed, and each `R`) is spelled per-pair the same way.
 //
 // This is the destination the `binop_lower` arms lower onto (plan_operators §3):
@@ -92,14 +95,18 @@ impl Mul<f32, f32, f32> { fn mul(a: f32, b: f32) -> f32 = Floor::fmul(a, b) }
 impl Mul<f64, f64, f64> { fn mul(a: f64, b: f64) -> f64 = Floor::fmul(a, b) }
 
 // ─── The heterogeneous numeric tower — the ONE demonstrated widening pattern ───
-// A cross-type op coerces the narrow operand with an EXPLICIT `::` turbofish
-// (plan_values_02 §1b) and delegates to the homogeneous diagonal above. The
-// widening is written, never implicit — §1a holds. These two are the exemplar
-// (`i8 + f32`, both orders); the full promotion lattice (same-sign integer
-// widenings + int→float; mixed-sign stays explicit) is authored per-pair the
-// SAME way, pending the owner's promotion-rule ratification. No compiler arm.
-impl Add<i8, f32, f32> { fn add(a: i8,  b: f32) -> f32 = Add<f32, f32, f32>::add(a::f32, b) }
-impl Add<f32, i8, f32> { fn add(a: f32, b: i8)  -> f32 = Add<f32, f32, f32>::add(a, b::f32) }
+// A cross-CLASS op (int + float) reshapes the narrow operand with an EXPLICIT
+// `Convert` trait call and delegates to the homogeneous diagonal above. int→float
+// has NO coercion — cross-class `::T` is refused (§3; the ruled int→float law,
+// 2026-07-18) — so the reshape goes through `Convert<i8, f32>::into`, bottoming
+// out in the `Floor::fcvt_from_sint` leaf (target `To` first). The widening is
+// written, never implicit — §1a holds. These two are the exemplar (`i8 + f32`,
+// both orders); the full promotion lattice (same-sign integer widenings +
+// int→float; mixed-sign stays explicit) is authored per-pair the SAME way,
+// pending the owner's promotion-rule ratification. No compiler arm.
+impl Convert<i8, f32> { fn into(x: i8) -> f32 = Floor::fcvt_from_sint::<f32, i8>(x) }
+impl Add<i8, f32, f32> { fn add(a: i8,  b: f32) -> f32 = Add<f32, f32, f32>::add(Convert<i8, f32>::into(a), b) }
+impl Add<f32, i8, f32> { fn add(a: f32, b: i8)  -> f32 = Add<f32, f32, f32>::add(a, Convert<i8, f32>::into(b)) }
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  Divide & remainder — HERE the type picks a different leaf (signed vs unsigned)

@@ -32,12 +32,12 @@
 
 use std::collections::HashMap;
 
-use ck_codegen::{ElemField, ElemLayout, ScalarKind};
+use ck_codegen::{ElemField, ElemLayout};
 use ck_hir::{
     EffectId, FnData, FnId, FnKind, Interner, LocalId, ModuleScope, OpId, Symbol, TypeId,
 };
 use ck_load::{LoadedFile, LoadedProject};
-use ck_lower::{ListMethods, floor_ir};
+use ck_lower::{ListMethods, floor_ir, layout::ValueRepr};
 use ck_resolve::{
     ResolvedBody, lower_body, resolve_effect_mock_op_bodies, resolve_effect_mock_seed_bodies,
     resolve_effect_mock_state,
@@ -475,19 +475,20 @@ fn ty_elem_layout(
     record_elem_fields(*id, closure, interner).map(ElemLayout::Record)
 }
 
-/// The scalar shape of a value type, or `None` for a non-scalar (a record, a
-/// nested collection): an `Int` is [`ScalarKind::Int`], a `String`
-/// [`ScalarKind::Str`], and a **bare `data` type** (`LogLevel`) is stored as its
-/// one-`i64` discriminant tag ([`ScalarKind::Variant`], P2.3).
-fn scalar_kind(ty: &Ty, interner: &Interner) -> Option<ScalarKind> {
-    if ck_types::is_word_int_ty(ty, interner) {
-        return Some(ScalarKind::Int);
+/// The scalar shape of a value type as its general [`ValueRepr`], or `None` for a
+/// non-scalar (a record, a nested collection): a scalar leaf is
+/// [`ValueRepr::Scalar`] at its genuine width (the ONE generic sub-word law), a
+/// `String` the [`ValueRepr::Str`] `(ptr, len)` pair, and a **bare `data` type**
+/// (`LogLevel`) its one-`i64` discriminant tag ([`ValueRepr::Variant`], P2.3).
+fn scalar_kind(ty: &Ty, interner: &Interner) -> Option<ValueRepr> {
+    if let Some(repr) = ck_types::leaf_repr_of(ty, interner) {
+        return Some(ValueRepr::Scalar(repr));
     }
     match ty {
         // `String`/`EmptyString` by the well-known id (owned debt #3), never a
         // name — before the bare-variant test (they are nominals now).
-        Ty::Nominal { id, .. } if interner.is_string_or_empty(*id) => Some(ScalarKind::Str),
-        _ if is_bare_variant_type(ty, interner) => Some(ScalarKind::Variant),
+        Ty::Nominal { id, .. } if interner.is_string_or_empty(*id) => Some(ValueRepr::Str),
+        _ if is_bare_variant_type(ty, interner) => Some(ValueRepr::Variant),
         _ => None,
     }
 }

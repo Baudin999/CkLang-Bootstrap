@@ -255,3 +255,33 @@ fn v4_two_turbofish_surfaces_stay_distinct() {
         violations.join("\n  - ")
     );
 }
+
+/// The token that spells the deleted 4-bucket scalar-width enum (V5, the
+/// scalar-repr collapse; debt #43). `ScalarKind` was the `{ Int, Str, Variant,
+/// Byte }` shim the FS4 `mem_types` channel + the mock-state layout carried
+/// instead of a width — integer-only, no float leg, and it dropped `u16`/`u32`
+/// and every float width to `None` (the `load::<u32>` "unsupported Floor IR
+/// form"). It is deleted, not renamed: the width/repr channel now carries the
+/// GENERAL [`ck_lower::layout::ValueRepr`], whose `Scalar(LeafRepr)` leg covers
+/// EVERY leaf width by the one generic `(float, size)` law. Any reappearance of
+/// the token — or a new 4-bucket width enum under a different name — is the shim
+/// re-forming; codegen derives Cranelift types off the repr's fields, never a
+/// bucket match.
+const BANNED_SCALAR_BUCKET: &[&str] = &["ScalarKind"];
+
+#[test]
+fn v5_no_scalar_kind_width_bucket() {
+    let violations = banned_token_violations(
+        BANNED_SCALAR_BUCKET,
+        "the 4-bucket scalar-width enum is deleted (the scalar-repr collapse, \
+         debt #43); the width/repr channel carries the general `ValueRepr` — \
+         every leaf width rides `ValueRepr::Scalar(LeafRepr)`, so no bucket enum \
+         (under any name) re-forms and no width drops to `None`",
+    );
+    assert!(
+        violations.is_empty(),
+        "architectural-rule V5 violated (the `ScalarKind` width-bucket enum \
+         reappeared — the scalar-repr collapse, debt #43):\n  - {}",
+        violations.join("\n  - ")
+    );
+}

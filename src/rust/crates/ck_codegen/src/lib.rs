@@ -69,7 +69,7 @@ mod value;
 
 pub use actor::ActorBehavior;
 pub use freestanding::emit_fn_main_object_freestanding;
-pub use mock_layout::{ElemField, ElemLayout, ScalarKind};
+pub use mock_layout::{ElemField, ElemLayout};
 pub use mock_state::{MockField, MockStateInput};
 pub use resolution::{
     AssertOps, IntrinsicReshape, IntrinsicTargets, MemTypes, OpDispatch, VariantTags,

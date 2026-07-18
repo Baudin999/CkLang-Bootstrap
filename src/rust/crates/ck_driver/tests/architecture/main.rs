@@ -27,6 +27,10 @@
 //!       and every bare `= intrinsic` compound anywhere in the corpus is in
 //!       the ratcheting `CONDEMNED_COMPOUNDS` allow-list, each entry carrying
 //!       its owning-slice justification (`plan_intrinsics.md` §5.2, §3).
+//!   V1–V5: the value/scalar-model rules (`mod values`). V5 (the scalar-repr
+//!       collapse, debt #43): the deleted 4-bucket `ScalarKind` width enum stays
+//!       gone — the width/repr channel carries the general `ValueRepr`, so no
+//!       bucket enum re-forms under any name.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;

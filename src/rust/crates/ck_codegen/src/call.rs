@@ -287,19 +287,21 @@ fn str_abi_word(
     Ok(Some(base))
 }
 
-/// The Cranelift value type a `Memory::load<T>` reads — `T`'s scalar repr from the
-/// driver's turbofish map (keyed by the callee span). A scalar `T` (`Int` /
-/// variant) is one word; a `String` `T` (two words) is outside this slice's
-/// single-value load frame.
-fn mem_scalar_type(
+/// The single Cranelift value type a turbofished machine-op's pinned `T` reads as
+/// — `T`'s general [`ValueRepr`](ck_lower::layout::ValueRepr) from the driver's
+/// turbofish map (keyed by the callee span), reduced to its one word type via the
+/// generic repr law. A single-word scalar `T` (`load::<u16>`'s `I16`,
+/// `fcvt_from_sint::<f32,_>`'s `F32`) yields its type; a multi-word `T` (a
+/// `String`, a record) is outside this single-value frame — `Unsupported`.
+pub(super) fn mem_scalar_type(
     inputs: &UnitMainBody<'_>,
     callee_span: ck_span::Span,
 ) -> Result<cranelift_codegen::ir::Type, CodegenError> {
-    let kind = inputs
+    let repr = inputs
         .mem_types
         .lookup(callee_span)
         .ok_or(CodegenError::Unsupported(callee_span))?;
-    match super::value::repr_types(&kind.field_repr(), inputs.pointer).as_slice() {
+    match super::value::repr_types(repr, inputs.pointer).as_slice() {
         [ty] => Ok(*ty),
         _ => Err(CodegenError::Unsupported(callee_span)),
     }

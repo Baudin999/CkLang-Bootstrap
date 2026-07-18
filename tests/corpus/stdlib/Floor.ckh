@@ -91,6 +91,9 @@ fn fle<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
 fn fgt<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
 fn fge<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64
 
+// ── Cross-class conversion — signed int → float (the ruled int→float law) ──
+fn fcvt_from_sint<To, From>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is f8 or f16 or f32 or f64
+
 // ── Memory machine-ops — polymorphic over any value type (no `where`) ──
 fn handle_at(base: Region, offset: usize) -> Handle
 fn load<T>(at: Handle) -> T

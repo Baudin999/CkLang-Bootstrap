@@ -285,16 +285,14 @@ fn lower_provider_fn<'a>(
         types
     };
     // B: the provider body's own variant facts, built from its HIR (`user_fns.rs`).
-    let variant_facts = crate::compile::maps::build_variant_facts(
-        &f.tree,
-        &f.src,
-        scope,
-        &hir,
-        interner,
-        &tables.payload_types,
-    );
+    let variant_facts = provider_variant_facts(f, scope, &hir, interner, &tables.payload_types);
     let stamp_cx = stamp_args.as_ref().map(|a| (orig, a.as_slice()));
     let stamps = body_generic_stamps(&hir, &types, stamp_cx, (mono_table, intrinsics), interner)?;
+    // Arm the resolved-method table for THIS cross-module body (debt #35, at the
+    // one site the ruled int→float law needs): a qualified trait call in a stdlib
+    // impl body (the delegating `Add` impls) rewrites to its `(ImplId, method) →
+    // FnId` `Call` as `main` / same-module fns do, else it lowers `Unsupported`.
+    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner);
     let body = ck_lower::lower_body_full(
         &hir,
         &types,
@@ -305,7 +303,7 @@ fn lower_provider_fn<'a>(
         record_layouts,
         (interner.string_id(), interner.empty_string_id()),
         &stamps,
-        &ck_lower::MethodImpls::default(),
+        &method_impls,
         raise_facts,
         seam.arena,
         seam.supervisor,
@@ -323,6 +321,19 @@ fn lower_provider_fn<'a>(
         src: &f.src,
         param_base: 0,
     }))
+}
+
+/// The provider body's own **variant facts** (`build_variant_facts` over its HIR,
+/// `user_fns.rs`) — extracted so [`lower_provider_fn`] stays under the R4 fn-LoC
+/// cap once it arms the resolved-method table (debt #35).
+fn provider_variant_facts(
+    f: &LoadedFile,
+    scope: &ModuleScope,
+    hir: &ck_hir::Body,
+    interner: &mut Interner,
+    payload_types: &ck_types::PayloadTypeTable,
+) -> ck_lower::VariantFacts {
+    crate::compile::maps::build_variant_facts(&f.tree, &f.src, scope, hir, interner, payload_types)
 }
 
 /// The LC6 stamp substitution for one cross-module target: its type-argument

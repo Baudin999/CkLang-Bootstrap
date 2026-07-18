@@ -153,6 +153,13 @@ fn fle<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64 = intrinsic.fcm
 fn fgt<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64 = intrinsic.fcmp_gt(a, b)
 fn fge<F>(a: F, b: F) -> Bool where F is f8 or f16 or f32 or f64 = intrinsic.fcmp_ge(a, b)
 
+// ── Cross-class conversion — signed int → float (the ruled int→float law) ──
+// The target `To` is the FIRST turbofish (the `load::<T>` reading order); a
+// `Convert<i8, f32>` impl (Prelude) calls `Floor::fcvt_from_sint::<f32, i8>(x)`.
+// Conversion is EXPLICIT (a Convert trait), never a coercion — cross-class `::T`
+// stays refused (values_02 §3).
+fn fcvt_from_sint<To, From>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is f8 or f16 or f32 or f64 = intrinsic.fcvt_from_sint(x)
+
 // ── Memory machine-ops — genuinely polymorphic over any value type (no `where`) ──
 // The region is offsets, never addresses (values_02 §4).
 fn handle_at(base: Region, offset: usize) -> Handle = intrinsic.iadd(base.offset, offset)
