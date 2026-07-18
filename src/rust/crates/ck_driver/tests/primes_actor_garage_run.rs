@@ -18,8 +18,11 @@
 //! also asserts the freestanding sibling-gate properties. The 5-second race IS
 //! the run, so — unlike `primes_run.rs` — there is no separate timed re-exec.
 //!
-//! Docker + host binutils are hard requirements, so this is not `#[ignore]`d;
-//! a process-unique work name plus a `Drop` guard keep it parallel-safe.
+//! Docker + host binutils are hard requirements, and the ~5 s race makes this
+//! the SLOW garage tier: `#[ignore]`d out of the default suite by owner
+//! decision (2026-07-18, manual-only garage tier — the races run only via
+//! `./scripts/test.sh --garage`, no automatic layer). A process-unique work
+//! name plus a `Drop` guard keep it parallel-safe.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -44,6 +47,7 @@ const RACE_SECONDS_FLOOR: f64 = 5.0;
 /// `cklang;<passes>;<seconds>;1;…` line with a positive score and ≥ 5.0 s
 /// elapsed, freestanding.
 #[test]
+#[ignore = "slow garage tier (~5 s docker race) — owner decision 2026-07-18; run via ./scripts/test.sh --garage"]
 fn actor_races_five_seconds_and_reports_a_wellformed_drag_race_line() {
     let app_name = "primes_actor_garage";
     let name = unique_name(&format!("ck-{app_name}"));
