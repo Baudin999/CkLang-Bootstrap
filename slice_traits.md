@@ -205,9 +205,11 @@ the dir links it.
   operators slice). Arch-test: no name-keyed primitive-trait table survives.
   Opus.
 - **T-3 fail-soft cleanups + `s.size`** (debts #11-#14) — gated on the
-  NamedTuple implementation (ruling 4A; also unblocks the deferred tuple-
-  lowering slice, whose lowering half is ready per the 2026-07-17 analysis).
-  The tuple/labels slice runs before or alongside T-3.
+  NamedTuple implementation (ruling 4A). The 2026-07-17 analysis measured only
+  the RECORD lowering law as landed; the tuple lowering arm (tuple literals ride
+  that positional frame law, and tuple values cross a `fn` boundary as a
+  word-list) landed with S7. The tuple/labels (projection) slice runs before or
+  alongside T-3.
 
 ## Regression surface
 

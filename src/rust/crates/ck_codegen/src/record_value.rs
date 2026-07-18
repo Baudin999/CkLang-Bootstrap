@@ -23,7 +23,7 @@ use ck_lower::floor_ir::{ExprId, ExprKind, Resolution};
 use ck_lower::layout::{FieldSlot, RecordLayout};
 
 use super::value::{
-    abi_layout_of, emit_frame_addr, emit_scalar_value, emit_single_read, plan_fields,
+    abi_layout_at, emit_frame_addr, emit_scalar_value, emit_single_read, plan_fields,
     record_flat_words, repr_types, store_value_at, word_offset,
 };
 use super::{CodegenError, LocalSlots, UnitMainBody};
@@ -34,7 +34,7 @@ use super::{CodegenError, LocalSlots, UnitMainBody};
 /// `TypeId` off the settled snapshots, never a name.
 pub(super) fn record_layout_at(inputs: &UnitMainBody<'_>, id: ExprId) -> Option<Arc<RecordLayout>> {
     let ty = inputs.body.type_of(id)?;
-    abi_layout_of(ty, inputs.body.record_layouts()).map(Arc::clone)
+    abi_layout_at(inputs.body, ty)
 }
 
 /// A base pointer advanced by `offset` bytes — the in-place address of a nested

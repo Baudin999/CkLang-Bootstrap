@@ -195,6 +195,8 @@ impl Lowering<'_> {
             hir::ExprKind::Record { fields, .. } => ExprKind::Record {
                 fields: self.lower_field_inits(fields)?,
             },
+            // A `(| … |)` tuple is an unnamed record over its components (§2a).
+            hir::ExprKind::Tuple { components } => return self.lower_tuple(hid, components),
             // A projection off a frame record desugars to a `Load` at the
             // field's planned offset (LC3); only the mock-region receivers
             // stay the transitional node. Lives in `record_lower`.
@@ -274,10 +276,6 @@ impl Lowering<'_> {
             hir::ExprKind::WithMut { target, value } => self.lower_with_mut(hid, *target, *value),
             // `<Actor>::spawn(args)` type-checks but has NO lowering yet.
             hir::ExprKind::Spawn { .. } => Err(LowerError::SpawnUnsupported(span)),
-            // A `(| … |)` tuple type-checks to a structural `Ty::Tuple` but has
-            // NO lowering yet — the positional frame law + multi-value ABI is
-            // the values slice (the [`LowerError::SpawnUnsupported`] precedent).
-            hir::ExprKind::Tuple { .. } => Err(LowerError::TupleUnsupported(span)),
             _ => {
                 let id = self.builder.alloc(ExprKind::Unsupported, span);
                 self.record_type(id, hid);
@@ -299,6 +297,46 @@ impl Lowering<'_> {
                 Ok(floor_ir::FieldInit {
                     name: f.name,
                     value: self.lower_expr(f.value)?,
+                })
+            })
+            .collect()
+    }
+
+    /// Lower a `(| … |)` tuple literal to the SAME transitional
+    /// [`ExprKind::Record`] frame a headed record literal lowers to (the tuple
+    /// discipline, `plan_values_02.md` §2a: a tuple is an unnamed record over
+    /// its ordered components). The recorded `Ty::Tuple` classifies the frame's
+    /// crossing shape (`layout::value_repr_of_ty`), so the tuple crosses a `fn`
+    /// boundary by the same FC-a word-list law a record does.
+    fn lower_tuple(
+        &mut self,
+        hid: HirExprId,
+        components: &[HirExprId],
+    ) -> Result<ExprId, LowerError> {
+        let span = self.hir.expr(hid).span;
+        let fields = self.lower_tuple_components(components)?;
+        let id = self.builder.alloc(ExprKind::Record { fields }, span);
+        self.record_type(id, hid);
+        Ok(id)
+    }
+
+    /// Lower a tuple literal's ordered component values into transitional
+    /// [`floor_ir::FieldInit`]s, in source order. A tuple has no field names
+    /// (identity is positional — the tuple discipline), so every slot carries
+    /// the never-read placeholder name `Symbol(0)`, matching the positional
+    /// layout the frame law plans from these same component shapes
+    /// (`layout::plan_tuple` / the `union_frame` convention). The positions are
+    /// what carry meaning: slot `k` is component `k`.
+    fn lower_tuple_components(
+        &mut self,
+        components: &[HirExprId],
+    ) -> Result<Vec<floor_ir::FieldInit>, LowerError> {
+        components
+            .iter()
+            .map(|&c| {
+                Ok(floor_ir::FieldInit {
+                    name: Symbol(0),
+                    value: self.lower_expr(c)?,
                 })
             })
             .collect()

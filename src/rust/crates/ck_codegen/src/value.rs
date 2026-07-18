@@ -92,6 +92,25 @@ pub(super) fn abi_layout_of<'a>(
     }
 }
 
+/// The by-value crossing [`RecordLayout`] of a type — the tuple-aware boundary
+/// resolver used at every record-ABI site (return / param / arg / call unpack /
+/// record materialization). A record or mixed union reads its `TypeId`-keyed
+/// [`RecordLayouts`] row exactly as before ([`abi_layout_of`]); a structural
+/// [`Ty::Tuple`] — which has NO `TypeId` row — resolves by the same positional
+/// frame law the pass uses ([`ck_lower::layout::value_repr_of_ty`], over the
+/// body's settled snapshots), so a tuple crosses a `fn` boundary self-consistently
+/// with its literal's frame. One law, two spellings; selection is on shape, never
+/// a type name. `None` when the type is not a by-value POD frame.
+pub(super) fn abi_layout_at(body: &floor_ir::Body, ty: &Ty) -> Option<Arc<RecordLayout>> {
+    if let Some(layout) = abi_layout_of(ty, body.record_layouts()) {
+        return Some(Arc::clone(layout));
+    }
+    match layout::value_repr_of_ty(body, ty)? {
+        ValueRepr::Record(layout) => Some(layout),
+        _ => None,
+    }
+}
+
 /// The flattened `(byte offset, Cranelift type)` list of a record's crossing
 /// words — in the exact order [`repr_types`] produces the types, so a record's
 /// caller-side flatten, callee-side repack, and record return all store/load

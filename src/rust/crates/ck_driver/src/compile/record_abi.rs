@@ -121,6 +121,38 @@ fn field_repr(
     field_ty: &Ty,
     visiting: &mut HashSet<TypeId>,
 ) -> Option<ValueRepr> {
+    // A **tuple** field is an unnamed record over its ordered components (the
+    // tuple discipline, `plan_values_02.md` §2a): it flattens by the SAME
+    // positional law [`resolve_record`] uses for named fields, with the
+    // components standing in for declared fields and the never-read placeholder
+    // `Symbol(0)` for slot names (a tuple is addressed positionally). Recursing
+    // on `field_repr` reuses every component rule (a scalar its width, a
+    // `String` its pair, a nested record / tuple its own slots). A named tuple
+    // (`Ty::NamedTuple`, T-3) flattens identically — labels are naming, layout
+    // is positional — so both spellings project their component types here.
+    let tuple_components: Option<Vec<&Ty>> = match field_ty {
+        Ty::Tuple(components) => Some(components.iter().collect()),
+        Ty::NamedTuple(components) => Some(components.iter().map(|(_, c)| c).collect()),
+        _ => None,
+    };
+    if let Some(components) = tuple_components {
+        let mut fields = Vec::with_capacity(components.len());
+        let mut cursor: u32 = 0;
+        for comp in components {
+            let repr = field_repr(interner, field_types, comp, visiting)?;
+            let width = repr.byte_width();
+            fields.push(FieldSlot {
+                name: ck_hir::Symbol(0),
+                offset: cursor,
+                repr,
+            });
+            cursor += width;
+        }
+        return Some(ValueRepr::Record(Arc::new(RecordLayout {
+            fields,
+            size: cursor,
+        })));
+    }
     if let Ty::Nominal { id, args } = field_ty {
         // `String<N>`/`EmptyString` field → the `(position, len)` pair, by the
         // well-known id (owned debt #3), never a name. Checked first: `String`

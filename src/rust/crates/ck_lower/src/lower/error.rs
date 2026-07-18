@@ -128,17 +128,6 @@ pub enum LowerError {
     /// work. An explicit error (the [`Self::SendUnsupported`] precedent), never
     /// a silently-dropped statement through an unread `Unsupported` node.
     SpawnUnsupported(Span),
-    /// A `(| … |)` structural `Tuple` literal reaching the pass (Stage G's
-    /// precursor). Tuples have a full FRONT END since this stage (they PARSE,
-    /// RESOLVE, and TYPECHECK to a structural `Ty::Tuple`), but NO lowering: a
-    /// tuple is an unnamed record over its ordered components, and lowering it
-    /// by the generic value-type law needs the name-free positional variant of
-    /// the frame layout, while returning one by value (`alloc`'s `(| handle,
-    /// arena |)`) needs the multi-word / multi-value ABI — both owned by the
-    /// values / function-call multi-value ABI slice. An explicit error (the
-    /// [`Self::SpawnUnsupported`] precedent), never a silently-dropped value
-    /// through an unread `Unsupported` node. Carries the literal's source span.
-    TupleUnsupported(Span),
     /// A `receive<T>` whose declared message type cannot ride ONE mailbox
     /// word yet (`MA3c-1`): this slice dispatches an `Int` word or a
     /// bare-variant `data` tag (the `MA3a` single-word Mailbox slot
@@ -274,7 +263,6 @@ impl std::fmt::Display for LowerError {
                  receive set), but there is no transport to enqueue it onto"
             ),
             Self::SpawnUnsupported(span) => write_spawn_unsupported(f, *span),
-            Self::TupleUnsupported(span) => write_tuple_unsupported(f, *span),
             Self::ForIterable(span) => write_for_iterable(f, *span),
             // The MA3c-1 receive-family messages render through free helper
             // fns below — one line per arm keeps this `fmt` under the
@@ -328,20 +316,6 @@ fn write_spawn_unsupported(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::
          spawn TYPE-CHECKED (its target is a declared actor and its arguments \
          match the actor's `spawn` slot, yielding `Actor<T>`), but there is no \
          kernel to construct the instance"
-    )
-}
-
-/// [`LowerError::TupleUnsupported`]'s rendering (split from `Display::fmt`
-/// under the pedantic fn-length cap, like the `SpawnUnsupported` twin).
-fn write_tuple_unsupported(f: &mut std::fmt::Formatter<'_>, span: Span) -> std::fmt::Result {
-    write!(
-        f,
-        "the `(| … |)` tuple at {span:?} does not lower yet: a tuple is an \
-         unnamed record over its ordered components, and lowering it by the \
-         generic value-type law (plus returning one by value) is the values / \
-         function-call multi-value ABI slice — the tuple TYPE-CHECKED to a \
-         structural `Ty::Tuple`, but there is no positional frame law to pack \
-         it into yet"
     )
 }
 

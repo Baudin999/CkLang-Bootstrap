@@ -139,6 +139,22 @@ fn abi_types(
             || vec![types::I64],
             |layout| super::value::repr_types(&ValueRepr::Record(Arc::clone(layout)), pointer),
         ),
+        // A **tuple** crosses as its components' words in order, fully flattened
+        // (FC-a, the positional spelling): the SAME law a record crosses by,
+        // applied to the components the `Ty::Tuple` carries inline. Recursing on
+        // `abi_types` itself reuses every component rule (a scalar its genuine
+        // width, a `String` its pair, a nested record / tuple its own flattened
+        // slots) — no parallel resolver, selection on shape never a name. A
+        // named tuple (`Ty::NamedTuple`, T-3) crosses identically — labels are
+        // naming, layout is positional.
+        Ty::Tuple(components) => components
+            .iter()
+            .flat_map(|c| abi_types(c, pointer, leafs, record_layouts, string_ids))
+            .collect(),
+        Ty::NamedTuple(components) => components
+            .iter()
+            .flat_map(|(_, c)| abi_types(c, pointer, leafs, record_layouts, string_ids))
+            .collect(),
         _ => vec![pointer],
     }
 }
@@ -287,7 +303,7 @@ fn emit_user_fn_body(
         // sequence; every other value type is the one-word `ValueWord`.
         let mode = if matches!(uf.ret, Ty::Unit) {
             ReturnMode::UnitVoid
-        } else if super::value::abi_layout_of(&uf.ret, uf.body.record_layouts()).is_some() {
+        } else if super::value::abi_layout_at(uf.body, &uf.ret).is_some() {
             ReturnMode::ValueWords
         } else {
             ReturnMode::ValueWord
@@ -326,9 +342,9 @@ fn bind_params(
         let width = abi_types(ty, pointer, leafs, record_layouts, string_ids).len();
         let words = &block_params[cursor..cursor + width];
         let local = LocalId(uf.param_base + u32::try_from(i).unwrap_or(u32::MAX));
-        if let Some(layout) = super::value::abi_layout_of(ty, record_layouts) {
+        if let Some(layout) = super::value::abi_layout_at(uf.body, ty) {
             let base = super::value::emit_frame_addr(fb, pointer, layout.size);
-            for ((off, _ty), &value) in super::value::record_flat_words(layout, pointer)
+            for ((off, _ty), &value) in super::value::record_flat_words(&layout, pointer)
                 .iter()
                 .zip(words)
             {
@@ -359,10 +375,10 @@ fn emit_call_arg(
     out: &mut Vec<Value>,
 ) -> Result<(), CodegenError> {
     if let Some(ty) = inputs.body.type_of(arg)
-        && let Some(layout) = super::value::abi_layout_of(ty, inputs.body.record_layouts())
+        && let Some(layout) = super::value::abi_layout_at(inputs.body, ty)
     {
         let base = super::value::emit_scalar_value(fb, module, inputs, locals, arg)?;
-        for (off, wty) in super::value::record_flat_words(layout, inputs.pointer) {
+        for (off, wty) in super::value::record_flat_words(&layout, inputs.pointer) {
             out.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
         }
         return Ok(());
@@ -423,10 +439,10 @@ pub(super) fn emit_user_call_value(
         .body
         .type_of(call_id)
         .ok_or(CodegenError::Unsupported(inputs.body.expr(call_id).span))?;
-    let layout = super::value::abi_layout_of(ty, inputs.body.record_layouts())
+    let layout = super::value::abi_layout_at(inputs.body, ty)
         .ok_or(CodegenError::Unsupported(inputs.body.expr(call_id).span))?;
     let base = super::value::emit_frame_addr(fb, inputs.pointer, layout.size);
-    for ((off, _wty), &value) in super::value::record_flat_words(layout, inputs.pointer)
+    for ((off, _wty), &value) in super::value::record_flat_words(&layout, inputs.pointer)
         .iter()
         .zip(&results)
     {

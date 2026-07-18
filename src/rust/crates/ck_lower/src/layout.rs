@@ -397,8 +397,62 @@ fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
             // occupies inline / crosses a boundary as, keyed by `TypeId`.
             .or_else(|| exprs.record_layout(*id).map(ValueRepr::Record)),
         Ty::Union(_) => Some(ValueRepr::Variant),
+        // A `Tuple` is an **unnamed record over its ordered components** (the
+        // tuple discipline, `plan_values_02.md` §2a): the SAME positional frame
+        // law records lower by, with the components standing in for declared
+        // fields. A named tuple `(| a: T, b: U |)` lifts distinctly
+        // (`Ty::NamedTuple`, T-3) but shares this layout — labels are naming,
+        // layout is positional — so both spellings classify through one
+        // `plan_tuple`, the named one projecting its component types.
+        Ty::Tuple(components) => plan_tuple(exprs, components.iter()).map(ValueRepr::Record),
+        Ty::NamedTuple(components) => {
+            plan_tuple(exprs, components.iter().map(|(_, c)| c)).map(ValueRepr::Record)
+        }
         _ => None,
     }
+}
+
+/// Plan a **tuple**'s frame layout as the positional spelling of the record-field
+/// law ([`plan_record_fields`]): each component takes the next contiguous slot
+/// (offset = the running byte sum before it), its representation resolved by the
+/// same [`ty_repr`] the record fields use — a scalar its width, a `String` the
+/// pair, a nested record / tuple its own flattened slots (recurse). `None` when
+/// any component is outside the value law. Slot names are the never-read
+/// placeholder `Symbol(0)`: a tuple is addressed positionally, never by field
+/// name (the `union_frame` convention), so its slot names carry no meaning.
+fn plan_tuple<'t>(
+    exprs: &impl FloorExprs,
+    components: impl Iterator<Item = &'t Ty>,
+) -> Option<Arc<RecordLayout>> {
+    let mut fields = Vec::new();
+    let mut cursor: u32 = 0;
+    for comp in components {
+        let repr = ty_repr(exprs, Some(comp))?;
+        let width = repr.byte_width();
+        fields.push(FieldSlot {
+            name: Symbol(0),
+            offset: cursor,
+            repr,
+        });
+        cursor += width;
+    }
+    Some(Arc::new(RecordLayout {
+        fields,
+        size: cursor,
+    }))
+}
+
+/// The [`ValueRepr`] a **checked type** pins, exposed for the backend's boundary
+/// resolver ([`crate::layout::value_repr`]'s type-side twin, keyed on the settled
+/// snapshots a [`FloorExprs`] carries). Codegen's record-ABI path consults this
+/// to classify a structural [`Ty::Tuple`] — which has no `TypeId` row in the
+/// baked `RecordLayouts` table — by the same positional law the pass uses, so a
+/// tuple crosses a `fn` boundary self-consistently. Records / unions keep their
+/// `TypeId`-keyed table lookup; this only reaches the tuple (and scalar/string)
+/// shapes the type carries inline.
+#[must_use]
+pub fn value_repr_of_ty(exprs: &impl FloorExprs, ty: &Ty) -> Option<ValueRepr> {
+    ty_repr(exprs, Some(ty))
 }
 
 /// The byte width of one value in the static frame layout — a record literal is
