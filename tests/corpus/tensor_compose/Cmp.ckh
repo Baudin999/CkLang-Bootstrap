@@ -1,0 +1,167 @@
+mod Cmp
+
+"""
+Cmp — the tensor_compose stone's shared surface: the region accessors, the
+verdict/fold atoms, the PURE composed-function algebra (2-lane block dot + the
+scalar new-layer), and the two training-STEP kernels (stage-1 block, stage-2
+composition). ONE module so BOTH Main.ck (the exit-42 proof chain) and Probes.ck
+(the native test fns) call the one definition (N5 / E0302 — a cross-module callee
+must be public via a `.ckh`; the `Back`/`Fed`/`Race`/`Att` precedent).
+
+WHY THE ACCESSORS LIVE HERE, NOT IN MAIN (the per-module memory wall — the
+`Back.ckh` erratum, plan_training.md §6.5). The `test fn` memory wall (debt #57)
+is now PER-MODULE: `Alloc::os_acquire` and `Floor::store` lower directly inside a
+`test fn`, and a `Floor::load` reached through a CROSS-MODULE call lowers too —
+what still walls is a `Floor::load` emitted in the SAME module as the test fn. So
+the region READS route through `Cmp::lane` (one module boundary away) and the
+composition MEMORY kernels — `Tensor::dot`, `backward_dot`, `sgd_update`, and the
+`block_step`/`compose_step` recipes here — become fully `test fn`-reachable
+(Probes.ck). `put`/`lane` live HERE for exactly that reason.
+
+────────────────────────────────────────────────────────────────────────────────
+THE THESIS (plan_ai.md §2, C1). A trained, CERTIFIED block survives into a larger
+model with its certificates intact. On a bit-deterministic substrate, bit-identity
+of weights implies identity of function; "frozen" is a provable sentinel claim;
+so certification COMPOSES (the anti-recertification result). Two stages, integer-
+native (NO softmax, NO exp, NO `/`, NO float — every op is add/sub/mul/shift/
+compare/load/store), pure CkLang over `Tensor.ck` + `Alloc`. NOTHING is added to
+the floor or to `Tensor.ck`: compose is REUSE of the training kernels the six
+prior stones already proved.
+
+─── STAGE 1 · TRAIN + CERTIFY THE BLOCK (the certificate's source) ─────────────
+A 2-lane linear block `Wb = [wb0, wb1]`, input `x = [1, 1]`, forward
+`fb = dot(Wb, x) = wb0 + wb1`, trained by the tensor_train recipe (forward → sse →
+backward → sgd_update, lr = RIGHT SHIFT 3) against `truth = 32`. Both lanes see
+the same gradient (`x0 = x1 = 1`) and start equal, so they move as one value `W`;
+the update is `W -= (dloss(err))>>3 = (2·err)>>3` with `err = 2W − 32`:
+
+  iter  W    pred=2W  err=2W−32  dloss=2·err  (2err)>>3   loss=err²
+  ────────────────────────────────────────────────────────────────
+   0     0      0        −32         −64         −8          1024
+   1     8     16        −16         −32         −4           256
+   2    12     24         −8         −16         −2            64
+   3    14     28         −4          −8         −1            16   ← mid checkpoint
+   4    15     30         −2          −4         −1             4
+   5    16     32          0           0          0             0   ← converged
+                                                                     (−4>>3 = −1,
+                                                     the arithmetic-shift floor
+                                                     lands W exactly on 16)
+
+  CERTIFIED WEIGHTS  Wb = [16, 16]         loss curve  1024,256,64,16,4,0 (→0 iter 5)
+  CERTIFIED OUTPUT   fb(x) = 16 + 16 = 32  (the block's certification input x=[1,1])
+
+The CERTIFICATE is (i) this proof chain — trajectory checkpoints (loss[0]=1024,
+loss[3]=16), final weights [16,16], final loss 0 — plus (ii) a WEIGHTS WITNESS:
+the certified words are emitted to compose.results AND copied verbatim into a
+certified-copy region (`wb_cert`) for the in-situ re-check of stage 2.
+
+─── STAGE 2 · INJECT FROZEN, TRAIN THE SURROUNDINGS ────────────────────────────
+A two-stage pipeline model:  x → frozen block fb(x) → new layer Wn → output.
+The block is used IN PLACE — the SAME `Wb` region, no copy: the injection is BY
+REFERENCE (that is the point). Its output `h = fb(x) = 32` feeds a new scalar
+layer `Wn` (`pred = dot(Wn, [h]) = Wn·h`). ONLY `Wn` is trained, against
+`T = c·fb(x) = 4·32 = 128` (the frozen block's output makes the composed target
+exactly reachable — `Wn` must LEARN the scale `c = 4`). lr = RIGHT SHIFT 12
+(`2^12 = 4096`; near the optimum `−2048>>12 = −1` lands `Wn` exactly on 4):
+
+  iter  Wn   pred=32·Wn  err=pred−128  dloss=2·err  dwn=dloss·h  dwn>>12  loss=err²
+  ──────────────────────────────────────────────────────────────────────────────
+   0     0        0          −128         −256        −8192       −2       16384  = L0
+   1     2       64           −64         −128        −4096       −1        4096  = L1
+   2     3       96           −32          −64        −2048       −1        1024
+   3     4      128             0            0            0        0           0  ← converged
+                                                          (Wn: 0→2→3→4, loss ÷4 each
+                                                     step to 0; the composition learns
+                                                          with the block held frozen)
+
+  FREEZING is the update simply NOT ADDRESSED to `Wb`'s region: stage 2 runs its
+  full gradient machinery (it forms `dwn = dloss·h` AND `dxn = dloss·Wn`, the
+  gradient flowing back to the block boundary) but calls `sgd_update` on `Wn`
+  ALONE. `Wb` is therefore BIT-UNCHANGED — proved twice (like ATT-2): the injected
+  block bit-equals the witness [16,16] (CMP-1's compare) AND a sentinel-seeded
+  GUARD lane (777) immediately adjacent to `Wn` survives bit-for-bit (layout-
+  safety: the `Wn` update provably stays inside `Wn`'s one lane).
+
+─── THE CLAIMS (exit-coded; 42 iff all hold; 10..18 name the FIRST failure) ────
+  CMP-1 · certificate survival — after stage 2 the injected block's words bit-equal
+    the certified witness (word-for-word vs `wb_cert`) AND the block's certification
+    RE-PASSES IN SITU: re-running `fb(x)` on the certification input inside the
+    composed model reproduces the certified output 32 exactly. THE REASONING:
+    deterministic kernels ⇒ bit-identical weights ⇒ identical function ⇒ the block's
+    prior claims ledger stays valid WITHOUT re-running it — the in-situ re-check is a
+    WITNESS of that implication, not its source (the anti-recertification result).
+  CMP-2 · provable freezing — `Wb` bit-equals the witness (CMP-1's compare) AND the
+    adjacent guard sentinel survives bit-unchanged (layout-safety); the block's
+    gradient path is formed but never applied to `Wb` (freezing = not addressed).
+  CMP-3 · the composition learns — stage-2 loss strictly decreases to EXACTLY 0
+    (16384 → 4096 → 1024 → 0) with the block frozen; `Wn` lands on `c = 4`.
+  CMP-4 · DEFERRED (stated, not claimed) — adapters, representation mismatch, and
+    effective-composition-in-general are EMPIRICAL and NOT claimed; only verifiable
+    freezing + certificate survival are.
+
+─── THE RESULTS FILE (compose.results — 12 deterministic LE Int words) ─────────
+  offset  word  field
+  ─────────────────────────────────────────────────────────────────────────────
+  [0]     0     certified Wb[0]            (= 16)
+  [8]     1     certified Wb[1]            (= 16)
+  [16]    2     post-stage-2 Wb[0]         (= 16 — bit-equals word 0)
+  [24]    3     post-stage-2 Wb[1]         (= 16 — bit-equals word 1)
+  [32]    4     Wn initial                 (= 0)
+  [40]    5     Wn final (learned c)       (= 4)
+  [48]    6     stage-1 final loss         (= 0)
+  [56]    7     stage-2 L0                 (= 16384)
+  [64]    8     stage-2 L1                 (= 4096)
+  [72]    9     stage-2 final loss Lf      (= 0)
+  [80]   10     guard sentinel             (= 777 — bit-unchanged)
+  [88]   11     in-situ fb(x) output       (= 32 — certified output reproduced)
+Every word is deterministic (no timing) — the runner byte-compares the WHOLE file
+across separate invocations (DV-2-for-compose).
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
+/// store so a `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). CROSS-MODULE by design: a direct
+/// `Floor::load` in the test module still walls, but this one — reached across the
+/// module boundary — lowers, so Probes can read back region results.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>One equality check: 0 when `got == want`, else the failure
+/// `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>One strict-order check: 0 when `hi > lo` (the loss STRICTLY
+/// decreased), else the failure `code`.</summary>
+fn bad_gt(hi: Int, lo: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>The PURE 2-lane block forward `fb = a0·b0 + a1·b1` — the block's dot
+/// product as scalars, no memory. At the certified weights `dot2(16,16,1,1) = 32`
+/// is the certified block output; `test fn`-provable directly.</summary>
+fn dot2(a0: Int, a1: Int, b0: Int, b1: Int) -> Int
+
+/// <summary>The PURE new-layer forward `pred = w · h` — the scalar layer that
+/// consumes the frozen block's output. The composed function is `layer(Wn,
+/// dot2(Wb…, x…))`; at `Wn = 4, h = 32` it reproduces the target 128. Pure, no
+/// memory.</summary>
+fn layer(w: Int, h: Int) -> Int
+
+/// <summary>ONE stage-1 block training step (the tensor_train recipe over the
+/// 2-lane block): forward `pred = dot(wb, x)`, loss, backward `dwb = dloss·x`,
+/// update `wb -= dwb >> lr_shift`. Returns the PRE-update loss (for the curve).
+/// `wb`/`x`/`dwb`/`dxb` are 2 dense `Int` lanes; the learning rate is a RIGHT
+/// SHIFT. One kernel for Main's stage-1 loop and Probes.</summary>
+fn block_step(wb: Region, x: Region, dwb: Region, dxb: Region, truth: Int, lr_shift: Int) -> Int
+
+/// <summary>ONE stage-2 composition training step (block FROZEN, `Wn` trained):
+/// the frozen block forward `h = dot(wb, x)` reads `wb` IN PLACE (injection by
+/// reference), materializes `h` into `hvec`, the new layer `pred = dot(wn, hvec)`,
+/// then the FULL backward — `dwn = dloss·h` AND `dxn = dloss·wn` (the gradient
+/// flowing back to the block boundary) — and `sgd_update(wn, …)` ALONE. `wb` is
+/// NEVER addressed, so it is bit-unchanged across the step (freezing = the update
+/// not addressed to that region). Returns the PRE-update loss.</summary>
+fn compose_step(wb: Region, x: Region, hvec: Region, wn: Region, tgt: Region, dwn: Region, dxn: Region, lr_shift: Int) -> Int

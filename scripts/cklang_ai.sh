@@ -2,10 +2,11 @@
 # cklang_ai.sh — the CkLang AI-substrate evidence runner + reporter.
 #
 # Runs the training stones (tensor_train, tensor_race, tensor_fed,
-# tensor_backprop, tensor_attention) and their native test suites, then RENDERS
-# what they emitted: the loss curve, the DV/MSR/CCR words of race.results, the
-# FedAvg glue, the matmul forward/backward/descent of backprop.results, the
-# integer-native hard-attention words of attention.results, the cross-invocation
+# tensor_backprop, tensor_attention, tensor_compose) and their native test suites,
+# then RENDERS what they emitted: the loss curve, the DV/MSR/CCR words of
+# race.results, the FedAvg glue, the matmul forward/backward/descent of
+# backprop.results, the integer-native hard-attention words of attention.results,
+# the certified-block-injection words of compose.results, the cross-invocation
 # determinism diff, and the claims ledger. It
 # is PRESENTATION tooling in the scripts/ tier — the same tier as
 # scripts/training/'s Python: it lives OUTSIDE the language, imports nothing from
@@ -40,6 +41,7 @@ MATVEC_DIR="$REPO_ROOT/tests/corpus/tensor_matvec"
 FED_DIR="$REPO_ROOT/tests/corpus/tensor_fed"
 BACKPROP_DIR="$REPO_ROOT/tests/corpus/tensor_backprop"
 ATTENTION_DIR="$REPO_ROOT/tests/corpus/tensor_attention"
+COMPOSE_DIR="$REPO_ROOT/tests/corpus/tensor_compose"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -147,6 +149,21 @@ interpret_attention_exit() {
     17) echo "ATT-3 FALSIFIED: the loss did not strictly decrease" ;;
     18) echo "ATT-3 FALSIFIED: did not converge exactly (loss 0 / routed rows at target)" ;;
     19) echo "ATT-3 FALSIFIED: an un-routed V row moved (must be bit-unchanged)" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_compose_exit() {
+  case "$1" in
+    42) echo "pass — CMP-1, CMP-2, CMP-3 all held" ;;
+    10) echo "stage-1 block did not certify to Wb = [16,16] / curve checkpoints" ;;
+    11) echo "stage-1 block did not converge (final loss != 0)" ;;
+    12) echo "CMP-1 FALSIFIED: injected Wb did not bit-equal the certified witness" ;;
+    13) echo "CMP-1 FALSIFIED: in-situ re-check — fb(x) did not reproduce the certified output 32" ;;
+    14) echo "CMP-2 FALSIFIED: the guard sentinel was not bit-unchanged (layout-safety)" ;;
+    15) echo "CMP-3: stage-2 initial loss was not 16384" ;;
+    16) echo "CMP-3 FALSIFIED: the stage-2 loss did not strictly decrease" ;;
+    17) echo "CMP-3 FALSIFIED: did not converge exactly (final loss != 0)" ;;
+    18) echo "CMP-3 FALSIFIED: Wn did not learn the scale c = 4" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -536,6 +553,72 @@ act_attention() {
   rm -f "$log"
 }
 
+# ── ACT 4c — THE COMPOSITION ACT (tensor_compose, one run) ───────────────────
+# Runs the compose stone once and parses compose.results (12 LE Int words) by
+# offset, rendering certified block injection: the certified block words, the
+# injected (post-stage-2) words with the BIT-EQUALITY highlighted (certificate
+# survival), the in-situ re-check, the stage-2 loss trajectory (block frozen), and
+# the sentinel/guard verdict (provable freezing).
+CMP_WORDS=()
+CMP1_KEY="cklang_ai_cmp_1"
+act_composition() {
+  header "ACT IV·c · COMPOSITION — certified block injection, frozen  (tensor_compose)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$CMP1_KEY" "$COMPOSE_DIR" "$log")"
+  local results="$WORK_ROOT/$CMP1_KEY/compose.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_compose_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_compose exit $code — $(interpret_compose_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "compose.results not found at $results"
+    mark_fail "tensor_compose emitted no compose.results" 1
+    rm -f "$log"; return
+  fi
+
+  mapfile -t CMP_WORDS < <(od -An -tu8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local cw0="${CMP_WORDS[0]}" cw1="${CMP_WORDS[1]}" pw0="${CMP_WORDS[2]}" pw1="${CMP_WORDS[3]}"
+  local wni="${CMP_WORDS[4]}" wnf="${CMP_WORDS[5]}" s1l="${CMP_WORDS[6]}"
+  local l0="${CMP_WORDS[7]}" l1="${CMP_WORDS[8]}" lf="${CMP_WORDS[9]}"
+  local guard="${CMP_WORDS[10]}" insitu="${CMP_WORDS[11]}"
+
+  printf '  %sstage 1 · train + certify the 2-lane block (Wb → [16,16], loss 1024→0)%s\n' "$BOLD" "$RESET"
+  kv "certified Wb (witness)" "[$cw0, $cw1]   (fb(x) = $insitu, stage-1 final loss $s1l)"
+
+  echo
+  printf '  %sCMP-1 · certificate survival (injected FROZEN, then compared to the witness)%s\n' "$BOLD" "$RESET"
+  kv "post-stage-2 Wb" "[$pw0, $pw1]"
+  if [ "$pw0" = "$cw0" ] && [ "$pw1" = "$cw1" ] && [ "$insitu" = 32 ]; then
+    ok "CMP-1 PROVEN — injected Wb BIT-EQUALS the witness [$cw0,$cw1]; fb(x) re-runs in situ → $insitu (checks 12/13 held)"
+    note "det kernels ⇒ bit-identical weights ⇒ identical function ⇒ the block's prior ledger holds, un-re-run"
+  else
+    bad "injected Wb diverged from the witness / in-situ mismatch — the stone would have exited 12/13"
+  fi
+
+  echo
+  printf '  %sCMP-2 · provable freezing (the block was never addressed by the Wn update)%s\n' "$BOLD" "$RESET"
+  kv "guard sentinel" "$guard   (adjacent to Wn — layout-safety witness)"
+  if [ "$guard" = 777 ] && [ "$pw0" = "$cw0" ] && [ "$pw1" = "$cw1" ]; then
+    ok "CMP-2 PROVEN — block bit-unchanged AND the adjacent guard sentinel survived 777 (check 14 held)"
+  else
+    bad "freezing not proven — the block moved or the guard was clobbered (exit 12/14)"
+  fi
+
+  echo
+  printf '  %sCMP-3 · the composition learns (block frozen; Wn learns c = 4)%s\n' "$BOLD" "$RESET"
+  kv "stage-2 loss  L0 → L1 → Lf" "$l0 → $l1 → $lf   (÷4 each step, to exactly 0)"
+  kv "Wn  init → final" "$wni → $wnf   (learned the composed scale c = 4)"
+  if [ "$l0" = 16384 ] && [ "$l1" -lt "$l0" ] 2>/dev/null && [ "$lf" = 0 ] && [ "$wnf" = 4 ]; then
+    ok "CMP-3 PROVEN — loss strictly decreased to 0 with the block frozen; Wn landed on 4 (checks 15..18 held)"
+  else
+    bad "the composition did not learn / converge — the stone would have exited 15..18"
+  fi
+  rm -f "$log"
+}
+
 # ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
@@ -549,6 +632,7 @@ act_cross() {
   local base_fed="$WORK_ROOT/$FED1_KEY/fed.results"
   local base_bp="$WORK_ROOT/$BP1_KEY/backprop.results"
   local base_att="$WORK_ROOT/$ATT1_KEY/attention.results"
+  local base_cmp="$WORK_ROOT/$CMP1_KEY/compose.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
@@ -558,6 +642,7 @@ act_cross() {
   note "tensor_fed:       all 12 words (bytes 0..96) — every word deterministic"
   note "tensor_backprop:  all 12 words (bytes 0..96) — every word deterministic"
   note "tensor_attention: all 20 words (bytes 0..160) — every word deterministic"
+  note "tensor_compose:   all 12 words (bytes 0..96) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -639,11 +724,31 @@ act_cross() {
       fi
       rm -f "$alog"
     fi
+
+    # tensor_compose: the whole file is deterministic — compare it in full.
+    if [ -f "$base_cmp" ]; then
+      local ckey="cklang_ai_cmp_$n"
+      local clog; clog="$(mktemp)"
+      local ccode; ccode="$(run_stone "$ckey" "$COMPOSE_DIR" "$clog")"
+      local cf="$WORK_ROOT/$ckey/compose.results"
+      if [ "$ccode" -ne 42 ]; then
+        bad "compose run $n: exit $ccode — $(interpret_compose_exit "$ccode")"
+        mark_fail "tensor_compose (run $n) exit $ccode" "$ccode"
+        identical="no"
+      elif cmp -s "$base_cmp" "$cf"; then
+        ok "cmp  run 1 vs run $n: ALL 12 words BYTE-IDENTICAL"
+      else
+        bad "cmp  run 1 vs run $n: compose.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: compose run 1 vs run $n diverged" 1
+      fi
+      rm -f "$clog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -676,6 +781,7 @@ act_tests() {
   run_suite "$FED_DIR"      cklang_ai_t_fed      "tensor_fed"
   run_suite "$BACKPROP_DIR" cklang_ai_t_backprop "tensor_backprop"
   run_suite "$ATTENTION_DIR" cklang_ai_t_attention "tensor_attention"
+  run_suite "$COMPOSE_DIR"  cklang_ai_t_compose  "tensor_compose"
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -713,6 +819,10 @@ act_summary() {
   ledger_line PROVEN   "ATT-2" "sparse-gradient exactness: selected rows exact, non-selected BIT-UNCHANGED (else 14/15)"
   ledger_line PROVEN   "ATT-3" "attention-substrate training: loss → 0 exactly, un-routed rows provably untouched (else 16..19)"
   ledger_line DEFERRED "ATT-4" "soft / 2^x-shift scoring, sequence stacking, multi-head (needs value-type + more geometry)"
+  ledger_line PROVEN   "CMP-1" "certificate survival: injected block bit-equals witness + in-situ re-check reproduces certified output (tensor_compose exit 42 / else 12/13)"
+  ledger_line PROVEN   "CMP-2" "provable freezing: block bit-unchanged + adjacent guard sentinel survives (else 14)"
+  ledger_line PROVEN   "CMP-3" "the composition learns: stage-2 loss → 0 exactly with the block frozen, Wn lands on c (else 15..18)"
+  ledger_line DEFERRED "CMP-4" "adapters / representation mismatch / effective composition in general (empirical; only freezing + survival claimed)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
   note "the full spec — claims §7, exit-code contract §8, ledger §9 — is in:"
@@ -735,6 +845,7 @@ main() {
   act_federation
   act_matmul
   act_attention
+  act_composition
   act_cross
   act_tests
   act_summary

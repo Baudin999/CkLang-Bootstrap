@@ -174,6 +174,27 @@ and countable.
   exit 42, 7 native tests. Emits `attention.results` (20 deterministic words). New
   reusable kernels in `Tensor.ck`: `max2`, `fill`, `argmax_row`, `argmax_rows`,
   `gather_rows`, `scatter_add_rows` — all pure CkLang, no new intrinsic.
+- `tensor_compose` — CERTIFIED BLOCK INJECTION (plan_ai.md §2, C1): a trained,
+  certified block survives into a larger model with its certificates intact. Two
+  stages, integer-native, pure CkLang over `Tensor.ck` — NO new kernel, NO floor
+  change (compose is REUSE of the prior stones' training kernels). STAGE 1 trains
+  and certifies a 2-lane linear block (`Wb=[0,0]`, `x=[1,1]`, lr=shift 3, truth 32
+  → `Wb=[16,16]`, loss `1024→256→64→16→4→0`, certified output `fb(x)=32`); the
+  certificate is its proof chain + a weights witness copied into a certified-copy
+  region AND emitted. STAGE 2 injects the block FROZEN (used IN PLACE — the same
+  region, no copy: injection by reference) into a two-stage pipeline `x → fb(x) →
+  Wn → out` and trains ONLY `Wn` against `T = c·fb(x) = 4·32 = 128` (lr=shift 12,
+  `Wn: 0→2→3→4`, loss `16384→4096→1024→0`). Proves CMP-1 (certificate survival —
+  post-stage-2 `Wb` bit-equals the witness AND `fb(x)` re-run IN SITU reproduces
+  the certified output 32; the anti-recertification result: det-kernels ⇒
+  bit-identity ⇒ identity-of-function ⇒ the prior ledger holds without re-running
+  it), CMP-2 (provable freezing — `Wb` bit-equals the witness AND a sentinel guard
+  lane adjacent to `Wn` survives bit-unchanged; the block's gradient path is formed
+  but never applied to `Wb` — freezing = the update not addressed to that region),
+  CMP-3 (the composition learns — stage-2 loss → 0 EXACTLY with the block frozen,
+  `Wn` lands on `c=4`). Run exit 42, 7 native tests. Emits `compose.results` (12
+  deterministic words). CMP-4 (adapters / representation mismatch / effective
+  composition in general) is DEFERRED — empirical, not claimed.
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
@@ -493,6 +514,69 @@ margin exactly 0 — the ambiguity signal).
   true softmax awaits the float-lane work (§5). Named so ATT-1/2/3's hard,
   single-head scope is explicit.
 
+### COMPOSITION — certified block injection (`tensor_compose`)
+
+**The thesis (plan_ai.md §2, C1).** A trained, CERTIFIED block survives into a
+larger model with its certificates intact. The certification COMPOSES — the
+anti-recertification result — and it composes *because of the substrate*: on a
+bit-deterministic, integer-native machine, bit-identity of weight words IMPLIES
+identity of function (the kernels are deterministic, so equal inputs give equal
+outputs to the bit), and "frozen" is therefore a provable SENTINEL claim, not a
+promise. Two-stage pipeline, pure CkLang over `Tensor.ck` (no new kernel):
+`tensor_compose` trains a 2-lane block `Wb` to the certified `[16,16]` (output
+`fb(x)=32`), then injects it FROZEN into `x → fb(x) → Wn → out` and trains only
+`Wn` against `T = c·fb(x) = 4·32 = 128` (`Wn: 0→2→3→4`, loss `16384→4096→1024→0`).
+The injection is BY REFERENCE — `fb` reads `Wb`'s region IN PLACE, no copy — which
+is the whole point: what survives is the exact same region the certificate was
+issued against.
+
+- **CMP-1 — certificate survival (PROVEN).** *Claim:* after stage 2 the injected
+  block's words BIT-EQUAL the certified witness (word-for-word vs the certified-copy
+  region `wb_cert`), AND the block's certification RE-PASSES IN SITU — re-running
+  `fb(x)` on the certification input inside the composed model reproduces the
+  certified output 32 exactly. *The reasoning:* deterministic kernels ⇒
+  bit-identical weights ⇒ identical function ⇒ the block's prior claims ledger
+  remains valid WITHOUT re-running it; the in-situ re-check is a WITNESS of that
+  implication, not its source. *Scope:* the one constructed 2-lane block and its
+  certification input; bit-identity on the SAME machine/build (the DV-2 regime).
+  *Falsifier:* any post-stage-2 `Wb` word ≠ its witness → **exit 12**, or the
+  in-situ `fb(x)` ≠ 32 → **exit 13**. *Verified by:* the stone, exit 42, and
+  natively by `frozen_injection_forward_reproduces_certified_output` +
+  `certificate_compare_and_verdict_atoms`.
+
+- **CMP-2 — provable freezing (PROVEN).** *Claim:* stage-2 training runs its FULL
+  gradient machinery (it forms `dwn = dloss·h` AND `dxn = dloss·Wn`, the gradient
+  flowing back to the block boundary) but the block's gradient is NEVER applied to
+  `Wb` — freezing is honestly the update simply not addressed to that region.
+  Proved twice, like ATT-2: `Wb` bit-equals the witness after training (already
+  CMP-1's compare) AND a sentinel-seeded GUARD lane immediately adjacent to `Wn`
+  survives bit-unchanged (layout-safety: the `Wn` update provably stays inside
+  `Wn`'s one lane). *Scope:* the constructed layout; `sgd_update` is called on `Wn`
+  ALONE. *Falsifier:* the guard sentinel ≠ 777 after stage 2 → **exit 14** (the
+  `Wb` half is exit 12, shared with CMP-1). *Verified by:* the stone, exit 42, and
+  natively by `freezing_law_block_and_guard_bit_unchanged`.
+
+- **CMP-3 — the composition learns (PROVEN).** *Claim:* with the block frozen,
+  stage-2 loss STRICTLY decreases to EXACTLY 0 (`L0 = 16384`, `L1 = 4096 < L0`, the
+  loop lands `Lf = 0`) and `Wn` lands on the hand-chosen scale `c = 4` — the frozen
+  block's output makes the composed target `T = c·fb(x)` exactly reachable. *Scope:*
+  the constructed target/shift; lr = shift 12 (`2^12 = 4096`) so the arithmetic-
+  shift floor never overshoots and convergence is exact. *Falsifier:* `L0 ≠ 16384`
+  → **exit 15**, `L1 ≥ L0` → **exit 16**, `Lf ≠ 0` → **exit 17**, `Wn ≠ 4` →
+  **exit 18**. *Verified by:* the stone, exit 42, and natively by
+  `composed_descent_step_decreases_loss` + `composed_function_algebra`.
+
+- **CMP-4 — adapters / representation mismatch / effective composition (DEFERRED).**
+  *Claim (not made):* that composition WORKS in general — that an arbitrary trained
+  block, injected into an arbitrary larger model, composes effectively; adapters or
+  representation-alignment layers between the block and the new layer; or any
+  measure of composition QUALITY beyond bit-exact freezing. *Why deferred:*
+  effective composition is EMPIRICAL — it depends on the block, the surroundings,
+  and the task in ways no single hand-derived stone certifies. Only the two
+  substrate-level, verifiable claims are made: the block is provably FROZEN and its
+  certificate provably SURVIVES. Named so CMP-1/2/3's scope is never oversold as
+  "composition works."
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -579,6 +663,21 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 18   | **ATT-3**: converged exactly (loss 0 / routed rows target) | `lossf == 0` etc. |
 | 19   | **ATT-3**: an un-routed V row moved (must be unchanged)    | `V[2] == [30,31]` |
 
+### `tensor_compose` (the composition proof — CMP-1, CMP-2, CMP-3)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — CMP-1, CMP-2, CMP-3 all held                        | pass  |
+| 10   | stage-1 block certified: `Wb = [16,16]` + curve checkpoints | `fwb == 16`, `curve` |
+| 11   | stage-1 block certified: converged (final loss 0)          | `s1_loss == 0` |
+| 12   | **CMP-1**: injected `Wb` bit-equals the certified witness  | `Wb == wb_cert == 16` |
+| 13   | **CMP-1**: in-situ re-check — `fb(x)` reproduces output 32 | `insitu == 32` |
+| 14   | **CMP-2**: guard sentinel bit-unchanged (layout-safety)    | `guard == 777` |
+| 15   | **CMP-3**: stage-2 initial loss `L0` = 16384               | `l0 == 16384` |
+| 16   | **CMP-3**: stage-2 loss STRICTLY decreased (`L0 > L1`)     | `l0 > l1` |
+| 17   | **CMP-3**: converged exactly (final loss 0)                | `loss_f == 0` |
+| 18   | **CMP-3**: `Wn` learned the scale `c = 4`                  | `wn_final == 4` |
+
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
@@ -610,6 +709,10 @@ each claim is worth. Five statuses, never blurred:
 | ATT-2  | sparse-gradient exactness: selected exact, non-selected BIT-UNCHANGED | **PROVEN** | `tensor_attention` exit 42 (else 14/15) |
 | ATT-3  | attention-substrate training: loss → 0 exactly, un-routed rows untouched | **PROVEN** | `tensor_attention` exit 42 (else 16..19) |
 | ATT-4  | soft / 2^x-shift scoring, sequence stacking, multi-head | **DEFERRED** | — (needs shift-sum normalization; softmax needs float lanes) |
+| CMP-1  | certificate survival: injected block bit-equals witness + in-situ re-check reproduces certified output | **PROVEN** | `tensor_compose` exit 42 (else 12/13) |
+| CMP-2  | provable freezing: block bit-unchanged + adjacent guard sentinel survives | **PROVEN** | `tensor_compose` exit 42 (else 14; block half else 12) |
+| CMP-3  | the composition learns: stage-2 loss → 0 exactly, block frozen, Wn lands on c | **PROVEN** | `tensor_compose` exit 42 (else 15..18) |
+| CMP-4  | adapters / representation mismatch / effective composition in general | **DEFERRED** | — (empirical; only verifiable freezing + survival are claimed) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim
@@ -642,9 +745,13 @@ bit-equality highlighted), the post-merge landing on 32 — certified by its exi
 (4) MATMUL renders MM-1 / MM-2 / MM-3 from `tensor_backprop`'s words; (4b) ATTENTION
 renders ATT-1 / ATT-2 / ATT-3 from `tensor_attention`'s `attention.results` words —
 scores S = Q·Kᵀ, the argmax selection (with the tie), the margins, the gather, and
-the trained V (routed rows → loss 0, un-routed row frozen); (5) CROSS-INVOCATION
-measures DV-2 by diffing `tensor_race`, `tensor_fed`, `tensor_backprop` AND
-`tensor_attention` runs (the latter three's words are ALL deterministic, so each
-whole file is compared); (6) TEST scoreboards the SIX native suites; (7) the
-SUMMARY panel prints this ledger with PROVEN/MEASURED/DEFERRED badges. The runner
-is where DV-2 becomes evidence; everything else it merely shows.
+the trained V (routed rows → loss 0, un-routed row frozen); (4c) COMPOSITION
+renders CMP-1 / CMP-2 / CMP-3 from `tensor_compose`'s `compose.results` words — the
+certified block words, the injected (post-stage-2) words with the bit-equality
+highlighted, the stage-2 loss trajectory, and the sentinel/guard verdict; (5)
+CROSS-INVOCATION measures DV-2 by diffing `tensor_race`, `tensor_fed`,
+`tensor_backprop`, `tensor_attention` AND `tensor_compose` runs (the latter four's
+words are ALL deterministic, so each whole file is compared); (6) TEST scoreboards
+the SEVEN native suites; (7) the SUMMARY panel prints this ledger with
+PROVEN/MEASURED/DEFERRED badges. The runner is where DV-2 becomes evidence;
+everything else it merely shows.

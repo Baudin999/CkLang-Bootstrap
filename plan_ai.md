@@ -46,7 +46,12 @@ rows in `plan_training.md` (§7 claims / §8 exit contract / §9 ledger) + a
 results file joining `cklang_ai.sh`'s cross-invocation act + a scoreboard row.
 Ship-only-green; walls named in prose; claims scoped honestly.
 
-### C1 · `tensor_compose` — certified block injection
+### C1 · `tensor_compose` — certified block injection — **LANDED (2026-07-19)**
+
+*Status:* shipped on `slice-tensor-probes` — `tests/corpus/tensor_compose/`, run
+exit 42, 7 native tests, `compose.results` (12 deterministic words) joining the
+runner's CROSS-INVOCATION act; CMP-1/2/3 PROVEN, CMP-4 DEFERRED (plan_training.md
+§5 bullet, §7 COMPOSITION, §8 table, §9 ledger).
 
 *A trained, certified block survives into the next model version with its
 certificates intact.* Two-stage pipeline: stage 1 trains and certifies a small
@@ -119,8 +124,8 @@ verification, not statistics.*
 ## 3. Order and dependencies
 
 ```
-attention (in flight)
-   └─ C1 compose    (pipeline + sentinel — nothing new to invent)
+attention (landed)
+   └─ C1 compose    (LANDED — pipeline + sentinel, nothing new to invent)
         └─ C2 bisect     (divergence + prefix replay)
              └─ C3 unlearn    (checkpoint idiom + replay; the headline)
                   ├─ C4 isolate   (routing + run-long sentinel)
