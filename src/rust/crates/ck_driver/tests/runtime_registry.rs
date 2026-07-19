@@ -187,6 +187,22 @@ const RUNTIME_TESTED: &[&str] = &[
     // `/`/`%` — debt #51). Exit 42 iff every case holds (distinct non-42 codes
     // per case); freestanding.
     "route_parse",
+    // `http_loopback_run::fn_main_serves_one_http_get_round_trip_over_loopback_freestanding`
+    // — the FIRST HTTP request this compiler's output ever serves: wire framing,
+    // wayward streaming, and typed-route matching composed, all pure CkLang. A
+    // `-> Int` `fn main` opens a single-process loopback TCP connection, the
+    // CLIENT serializes a real `GET /api/users/42 HTTP/1.1` request whose ~368
+    // bytes overflow one 256-byte way, the SERVER streams it through the
+    // pure-CkLang `Wayward.ck` 4-way buffer until `Http::find_blank` sees the
+    // CRLFCRLF terminator, parses it with `Http.ck` (`parse_request_line` →
+    // method `GET`; `content_length` == 0), route-matches the path against
+    // `/api/users/{id: Int}` via `RouteParser::match_route` (1 capture,
+    // `parse_int` == 42), serializes a fixed `HTTP/1.1 200 OK` / `user-42`
+    // response, and the CLIENT parses the status line (== 200),
+    // `content_length` == 7, and the body bytes. Exit 42 iff every guard held
+    // (distinct non-42 codes per failure class); NO production Rust, NO floor
+    // change; freestanding.
+    "http_loopback",
     // `let_int_run::fn_main_binds_and_returns_int_lets_freestanding` — the R2a
     // gate, value half (`docs/stdlib.md` §9.5): a `-> Int` `fn main` binds integer
     // locals with `let` (incl. a dependent `let b = a + 22`) and returns the

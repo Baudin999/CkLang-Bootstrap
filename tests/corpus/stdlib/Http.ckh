@@ -1,0 +1,97 @@
+mod Http
+
+"""
+Http — HTTP/1.1 as PURE CkLang over TCP + the wayward: framing, header scanning,
+request/status line parsing, and response/request serialization, all as
+SPAN-BASED byte walks over caller-owned `Region`s. No HTTP knowledge lives in
+Rust — not a header name, not a status code, not a method (plan_http.md §3). The
+implementation (pure CkLang over the floor's byte load `Floor::load::<u8>` +
+`Bytes::copy`/`of_str`/`str_len`) is in Http.ck. Canonical law: plan_http.md.
+
+BOTH SIDES OF THE STONE CONSUME IT. A server parses a request line + headers and
+serializes a response; a client serializes a request and parses a status line +
+headers — the SAME framing primitives (`find_crlf`, `find_blank`,
+`content_length`) and the SAME serializer (`put_str`/`put_span`/`put_crlf`). That
+symmetry is why this is a stdlib unit, not stone-local code.
+
+SPANS ARE REGIONS (debt #50). Every argument and return crosses a fn boundary as
+≤ 2 words: a `Region` is the 2-word `(offset, size)` pair, offsets/lengths are
+one-word `Int`s. A parse never returns a wide record; instead the multi-field
+parses (`parse_request_line`/`parse_status_line`) WRITE their (offset, len) pairs
+— two `Int` words each — into a caller-owned `out` `Region`, exactly as
+`RouteParser::match_route` writes its captures. The caller owns all memory; this
+unit copies and scans, never allocates a growing buffer (plan_http.md §3).
+
+NO DIV/MOD (debt #51). `content_length` parses its value by digit-accumulate
+(`acc = (acc * 10) + (b - 48)`), never `/` or `%`. Response bodies are FIXED
+byte strings (verify-don't-render): a value already parsed and checked (an id, a
+length) is answered with a constant body, so no digit RENDERING (which needs
+division) is ever required on the serialize path.
+
+CONTIGUOUS-BACKING PARSE (the wayward composition). The receiver reads a stream
+through a wayward whose K ways are laid END-TO-END over one region; a request
+that fits in the window (`slot_size * slot_count` bytes) is therefore CONTIGUOUS
+memory, so a header straddling two ways needs NO copy — the parse walks
+[0, total) directly. A request LARGER than the window is the deferred
+streaming/chunked case (plan_http.md §0), not handled here.
+
+DECLARED BOUNDS (bounded-everything prices the protocol — plan_http.md §0). These
+are the literal `while<N>` ceilings in Http.ck; a request exceeding one raises
+`IterationBound::Exceeded` (MA1.2), never spins:
+
+| Bound             | Value | What it prices                                  |
+|-------------------|-------|-------------------------------------------------|
+| max line length   | 4096  | each byte scan (`find_crlf`/`find_blank`/`scan_to`) |
+| max header count  | 256   | the header-line walk in `content_length`        |
+| max header-name   | 64    | the `Content-Length:` name compare              |
+| max value digits  | 20    | the digit-accumulate value parse (≤ 19 for i64) |
+| max ws run        | 8     | the post-colon space skip                       |
+"""
+
+/// <summary>Index of the next CR-LF (`\r\n`, bytes 13,10) pair at or after
+/// `start`, scanning up to `len`; returns `len` if none is found. One forward
+/// byte walk, fenced by `< len` (never loads past the end). The line-boundary
+/// primitive.</summary>
+fn find_crlf(r: Region, start: Int, len: Int) -> Int
+
+/// <summary>Index just PAST the blank-line header terminator (`\r\n\r\n`, bytes
+/// 13,10,13,10) at or after `start`, scanning up to `len`; returns `-1` if the
+/// terminator is absent. The returned index is where the message BODY begins
+/// (and the exclusive end of the header region).</summary>
+fn find_blank(r: Region, start: Int, len: Int) -> Int
+
+/// <summary>Parse an HTTP/1.1 request line (`METHOD SP path SP version CRLF`)
+/// from offset 0 of `r` (length `len`), writing three (offset, len) `Int` pairs
+/// — 8 bytes each — into the caller-owned `out` `Region`: method@[0,8],
+/// path@[16,24], version@[32,40]. Returns `1` when both SP delimiters are found
+/// before `len`, else `0`. Spans are offsets into `r`; the caller carves them
+/// with `Alloc::slice` and compares/converts.</summary>
+fn parse_request_line(r: Region, len: Int, out: Region) -> Int
+
+/// <summary>Parse an HTTP/1.1 status line (`version SP status SP reason CRLF`)
+/// from offset 0 of `r` (length `len`), writing three (offset, len) `Int` pairs
+/// into `out`: version@[0,8], status@[16,24], reason@[32,40]. Returns `1` when
+/// both SP delimiters are found before `len`, else `0`. The status span is the
+/// 3-digit code — the caller converts it with `RouteParser::parse_int`.</summary>
+fn parse_status_line(r: Region, len: Int, out: Region) -> Int
+
+/// <summary>Scan the header lines in `[headers_start, headers_end)` of `r`
+/// case-insensitively (ASCII fold by byte: `A..Z` + 32, no allocation) for a
+/// `Content-Length:` header and return its digit-accumulated value; `-1` if
+/// absent. A value of `0` is a valid absent-body length, distinct from the `-1`
+/// no-header result.</summary>
+fn content_length(r: Region, headers_start: Int, headers_end: Int) -> Int
+
+/// <summary>Append `len` bytes of `src` into the build region `dst` at cursor
+/// `at` (over `Bytes::copy`) and return the advanced cursor `at + len`. The
+/// span serializer — request/response writers thread the returned cursor.</summary>
+fn put_span(dst: Region, at: Int, src: Region, len: Int) -> Int
+
+/// <summary>Append the bytes of the `String` literal `s` into `dst` at `at`
+/// (via `Bytes::of_str`/`str_len` over `put_span`) and return `at + str_len(s)`.
+/// CRLF and other framing bytes ride in the literal as `\r\n` escapes.</summary>
+fn put_str(dst: Region, at: Int, s: String) -> Int
+
+/// <summary>Append one CR-LF (bytes 13,10) into `dst` at `at` and return
+/// `at + 2` — two byte stores, the line terminator on its own.</summary>
+fn put_crlf(dst: Region, at: Int) -> Int
