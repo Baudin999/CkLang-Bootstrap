@@ -469,10 +469,20 @@ case — every item below is closed by making the code match §1–§2, generica
   coercion), the same category as `List`-into-`String`. Step 4's `Some(bound)` arm is
   unchanged precisely because this error is correct; only the diagnostic's framing (a
   *missing operation*, not a *range check*) is what §1.4 pins.
-- **Runtime container→container coercion does not lower** (a copy loop over a dynamic
-  length is not one instruction; §1.4 defines its semantics but no step builds it).
-  Deferred and recorded — out of scope for this chapter, like the actor boundary
-  below.
+- **The ≤1-instruction coercion law (owner ruling, 2026-07-19 — supersedes the
+  earlier blanket deferral).** The one coercion node performs reshapes of **at most
+  one instruction**, decided by shape, never by name:
+  - a **scalar convert** (`ireduce`, `fcvt_from_sint`, …) is one instruction — built;
+  - an **identity retype** — a coercion between two types whose lowered word layout
+    is identical (`ValueRepr` equality; e.g. the `String<6> → String<64>` widening:
+    the same `(position, len)` pair, the bound is type-level only) — is **zero**
+    instructions and lowers as a no-op. Fit-gating (§1.4, one-way widening) is
+    checked before lowering; the lowering itself changes nothing.
+  - anything needing **more than one instruction** (an inline-capacity container
+    re-bound — a copy loop over a dynamic length) is **permanently not compiler
+    machinery**: when a program needs it, it is written as ordinary stdlib CkLang
+    over `Alloc`. Re-classed from "deferred compiler work" to "future library
+    code" — the intrinsic test (`plan_intrinsics`) applied to coercions.
 - **Actor-boundary crossing does not lower** (`send` is unsupported). Deferred to
   the runtime `send` work — recorded, not worked around.
 

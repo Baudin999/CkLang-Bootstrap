@@ -25,6 +25,7 @@ mod diag_trap;
 mod pipeline;
 pub use diag_trap::{TrapLine, TrapReconciliation, parse_trap_lines, reconcile_diagnostic_traps};
 use diag_trap::{line_col, parse_trap_line};
+pub use pipeline::{build_const_eval_bodies, standard_glyph_methods};
 use pipeline::{lex_parse_pages, resolve_pages};
 
 /// A virtual-FS page: one entry in the documented `# page:` table.

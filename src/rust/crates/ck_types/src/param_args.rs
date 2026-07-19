@@ -42,8 +42,23 @@ pub fn check_value_param_args(
     if tree.kind == SyntaxKind::TypeExpr {
         check_type_expr(tree, src, scope, interner, diagnostics);
     }
+    // An impl head's type-argument list is a **declaration position**: a
+    // lowercase value binder there (`impl Concat<String<sa>, String<sb>,
+    // String<sa + sb>>`) is legal (const-parameterised impl generics, OQ#25),
+    // NOT the gated "arguments never pin" use-site surface E0742 guards. Skip
+    // the whole head arg list; every other subtree — including the impl's method
+    // signatures — is still walked, so a use-site `String<n>` in a method
+    // parameter still fires E0742.
+    let head_args = if tree.kind == SyntaxKind::ImplDecl {
+        first_node_of_kind(tree, SyntaxKind::GenericArgs)
+    } else {
+        None
+    };
     for child in &tree.children {
         if let SyntaxChild::Node(n) = child {
+            if head_args.is_some_and(|ha| std::ptr::eq(n.as_ref(), ha)) {
+                continue;
+            }
             check_value_param_args(n, src, scope, interner, diagnostics);
         }
     }

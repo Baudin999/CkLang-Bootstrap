@@ -29,7 +29,9 @@ pub use actor_target::ActorTarget;
 mod assignable;
 pub use assignable::assignable;
 mod const_value;
-pub use const_value::ConstValue;
+pub use const_value::{ConstExpr, ConstValue};
+mod const_eval;
+pub use const_eval::ConstEvalBodies;
 mod existential_kind;
 pub use existential_kind::ExistentialKind;
 mod scalar;
@@ -43,7 +45,9 @@ pub use type_var_id::TypeVarId;
 
 // ---- the checker passes ----------------------------------------------------
 mod lift;
-pub use lift::{GenericParam, GenericParamMap, lift_required_type_ref, lift_type_ref};
+pub use lift::{
+    GenericParam, GenericParamMap, GlyphMethods, lift_required_type_ref, lift_type_ref,
+};
 
 mod signature;
 pub use signature::{FnSignature, ParsedModule, SignatureTable, lift_signatures};

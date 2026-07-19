@@ -34,7 +34,7 @@ use ck_syntax::{DeclHead, ImplDecl, NameToken, child_nodes};
 use crate::Ty;
 use crate::coherence_key::{MAX_INPUT_ARITY, TypeArity, input_head_ids, trait_input_positions};
 use crate::diag::{e0709, e0744, e0745};
-use crate::lift::lift_required_type_ref;
+use crate::lift::lift_impl_head_arg;
 use crate::signature::ParsedModule;
 use crate::trait_methods::TraitMethodTable;
 
@@ -209,6 +209,7 @@ pub fn build_coherence_table<'a>(
     project: &ProjectModuleTable,
     trait_methods: &TraitMethodTable,
     interner: &mut Interner,
+    glyph_methods: crate::lift::GlyphMethods<'_>,
 ) -> (ProjectCoherenceTable, Vec<Diagnostic>) {
     let mut table = ProjectCoherenceTable::new();
     let mut diagnostics = Vec::new();
@@ -230,6 +231,7 @@ pub fn build_coherence_table<'a>(
                     interner,
                     &mut table,
                     &mut diagnostics,
+                    glyph_methods,
                 );
             }
         }
@@ -369,6 +371,7 @@ fn seal_named_tuple_heads(
     sealed
 }
 
+#[allow(clippy::too_many_arguments)] // the impl registrar threads the impl decl, its source/scope, the three project tables (trait methods, coherence, interner), the diagnostic sink, and the content-driven glyph→method map the symbolic value-arg lift reads.
 fn register_impl(
     impl_decl: ImplDecl<'_>,
     src: &str,
@@ -377,6 +380,7 @@ fn register_impl(
     interner: &mut Interner,
     table: &mut ProjectCoherenceTable,
     diagnostics: &mut Vec<Diagnostic>,
+    glyph_methods: crate::lift::GlyphMethods<'_>,
 ) {
     let Some(trait_tok) = impl_decl.trait_name() else {
         return;
@@ -392,7 +396,7 @@ fn register_impl(
     // a free type variable there fail-softs to `Unknown`.
     let type_args: Vec<Ty> = impl_decl
         .type_args()
-        .map(|tref| lift_required_type_ref(tref, src, scope, interner, &[]))
+        .map(|tref| lift_impl_head_arg(tref, glyph_methods, src, scope, interner))
         .collect();
     // The named-tuple seal (`plan_values_02.md` §2a, debt #13): a sealed
     // `Ty::NamedTuple` impl-head type-arg fires E0745 and registers no row.
@@ -546,6 +550,8 @@ impl Add<i8, i8, i8> { }
             // classic single-subject `[0]` — an empty method table suffices.
             &TraitMethodTable::new(),
             &mut interner,
+            // No symbolic value-expression impl head here — an empty glyph map.
+            &[],
         );
         assert!(diags.is_empty(), "coherence diags: {diags:?}");
         let i8_leaf = {
@@ -654,7 +660,14 @@ impl Add<i8, i8, i8> { }
 
         // `c.into()` on a `Celsius` receiver (arity 1): the return `U` must bind
         // to the impl's second argument `Fahrenheit`, not the fail-soft `Unknown`.
-        let resolution = resolve_method_call(
+        let const_eval = crate::ConstEvalBodies::new();
+        let ev = crate::const_eval::ConstEvalCtx {
+            coherence: &table,
+            trait_methods: &methods,
+            interner: &interner,
+            bodies: &const_eval,
+        };
+        let (resolution, _) = resolve_method_call(
             &Ty::nominal(celsius, Vec::new()),
             into,
             1,
@@ -662,6 +675,8 @@ impl Add<i8, i8, i8> { }
             &table,
             &methods,
             &[],
+            &ev,
+            span(),
         );
         let MethodResolution::Resolved { trait_id, ret, .. } = resolution else {
             panic!("expected a resolved method, got a non-resolved outcome");

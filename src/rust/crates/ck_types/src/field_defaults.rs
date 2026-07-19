@@ -47,6 +47,7 @@ pub fn check_field_defaults(
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
+    const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
@@ -64,6 +65,7 @@ pub fn check_field_defaults(
                 signatures,
                 coherence,
                 trait_methods,
+                const_eval,
                 field_types,
                 payload_types,
                 receive_sets,
@@ -79,6 +81,7 @@ pub fn check_field_defaults(
                 signatures,
                 coherence,
                 trait_methods,
+                const_eval,
                 field_types,
                 payload_types,
                 receive_sets,
@@ -102,6 +105,7 @@ fn check_record_defaults(
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
+    const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
@@ -145,6 +149,7 @@ fn check_record_defaults(
             signatures,
             coherence,
             trait_methods,
+            const_eval,
             field_types,
             payload_types,
             receive_sets,
@@ -169,6 +174,7 @@ fn check_state_defaults(
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
+    const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
@@ -195,6 +201,7 @@ fn check_state_defaults(
             signatures,
             coherence,
             trait_methods,
+            const_eval,
             field_types,
             payload_types,
             receive_sets,
@@ -219,6 +226,7 @@ fn type_one_default(
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
+    const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
@@ -239,6 +247,9 @@ fn type_one_default(
     // expression, secondary on the field declaration. The walker's return-surface
     // is `Unknown` (a `return` cannot appear in a field initializer; `assignable`
     // absorbs it), so no E0722 / E0723 can fire from this path.
+    // A field `= default` initializer is a self-contained const-initializer; a
+    // size-generic operator fold never arises here, so an empty const-eval
+    // provider suffices (a `++` would fail soft, not miscompute).
     let mut cx = Walker::new(
         &body,
         Some(value),
@@ -246,6 +257,7 @@ fn type_one_default(
         signatures,
         coherence,
         trait_methods,
+        const_eval,
         field_types,
         payload_types,
         receive_sets,

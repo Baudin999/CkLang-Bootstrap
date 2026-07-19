@@ -177,6 +177,7 @@ pub fn check_fn_body(
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
+    const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
@@ -196,6 +197,7 @@ pub fn check_fn_body(
         signatures,
         coherence,
         trait_methods,
+        const_eval,
         field_types,
         payload_types,
         receive_sets,
@@ -245,6 +247,7 @@ pub fn check_slot_body(
     signatures: &SignatureTable,
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
+    const_eval: &crate::ConstEvalBodies,
     field_types: &FieldTypeTable,
     payload_types: &PayloadTypeTable,
     receive_sets: &ReceiveSetTable,
@@ -262,6 +265,7 @@ pub fn check_slot_body(
         signatures,
         coherence,
         trait_methods,
+        const_eval,
         field_types,
         payload_types,
         receive_sets,
@@ -299,6 +303,10 @@ pub(crate) struct Walker<'a> {
     /// intersects [`ProjectCoherenceTable::traits_for`] with this table's
     /// "declares method `f` at arity `n`" to pick the trait `r.f(…)` sugars to.
     pub(crate) trait_methods: &'a TraitMethodTable,
+    /// The const-eval body provider — the lowered impl / floor bodies the
+    /// method-call resolver folds a size-generic impl head's result arithmetic
+    /// through (`String<sa + sb>` → `String<6>`, OQ#25).
+    pub(crate) const_eval: &'a crate::ConstEvalBodies,
     /// The project-global field-type cache (`TY4c`); a `record.field` access
     /// reads it via [`crate::field_access`] and TY6 construction via
     /// [`crate::construct`].
@@ -359,6 +367,7 @@ impl<'a> Walker<'a> {
         signatures: &'a SignatureTable,
         coherence: &'a ProjectCoherenceTable,
         trait_methods: &'a TraitMethodTable,
+        const_eval: &'a crate::ConstEvalBodies,
         field_types: &'a FieldTypeTable,
         payload_types: &'a PayloadTypeTable,
         receive_sets: &'a ReceiveSetTable,
@@ -380,6 +389,7 @@ impl<'a> Walker<'a> {
             signatures,
             coherence,
             trait_methods,
+            const_eval,
             field_types,
             payload_types,
             receive_sets,

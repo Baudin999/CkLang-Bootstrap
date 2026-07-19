@@ -127,6 +127,10 @@ pub(crate) struct Tables {
     pub(crate) signatures: SignatureTable,
     pub(crate) coherence: ProjectCoherenceTable,
     pub(crate) trait_methods: TraitMethodTable,
+    /// The const-eval body provider — the lowered impl / floor bodies a
+    /// size-generic impl head's result arithmetic folds through (OQ#25). Empty
+    /// unless the closure path builds it over the whole stdlib closure.
+    pub(crate) const_eval: ck_types::ConstEvalBodies,
     pub(crate) field_types: FieldTypeTable,
     pub(crate) payload_types: PayloadTypeTable,
     /// `MA2c`: each actor's declared `receive<T>` message types — the `.send`
@@ -527,11 +531,13 @@ fn build_tables(
     // (`plan_traits §1a`) from this table to key an impl by its operand arity.
     let (trait_methods, trait_diags) =
         build_trait_methods(std::iter::once(page()), &linked.modules, interner);
+    let glyph_methods = ck_cktest::standard_glyph_methods(interner);
     let (coherence, coherence_diags) = build_coherence_table(
         std::iter::once(page()),
         &linked.modules,
         &trait_methods,
         interner,
+        &glyph_methods,
     );
     diags.extend(coherence_diags);
     diags.extend(trait_diags);
@@ -550,6 +556,9 @@ fn build_tables(
         signatures,
         coherence,
         trait_methods,
+        // The single-file path carries only one page; a cross-page size fold
+        // (stdlib `Concat`/`Add`) does not arise, so an empty provider suffices.
+        const_eval: ck_types::ConstEvalBodies::new(),
         field_types,
         payload_types,
         receive_sets,
@@ -637,6 +646,7 @@ fn emit_main(
         &tables.signatures,
         &tables.coherence,
         &tables.trait_methods,
+        &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,

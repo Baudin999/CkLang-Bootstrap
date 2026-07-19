@@ -112,7 +112,11 @@ fn run_type_cascade(
 ) -> (Tables, Vec<Diagnostic>) {
     let pages = closure_type_pages(loaded, linked, interner);
     let mut diags: Vec<Diagnostic> = Vec::new();
-    let tables = build_closure_tables(&pages, &linked.modules, interner, &mut diags);
+    let mut tables = build_closure_tables(&pages, &linked.modules, interner, &mut diags);
+    // The const-eval body provider is built over the WHOLE closure (stdlib
+    // included) so a size-generic impl head's result arithmetic folds through the
+    // cross-page `Add` impl body and `Floor::iadd` leaf during checking.
+    tables.const_eval = build_closure_const_eval(loaded, linked, effects, interner);
     check_app_fn_bodies(
         loaded, app_root, linked, effects, &tables, surface, interner, &mut diags,
     );
@@ -160,6 +164,39 @@ pub(super) fn closure_tables(
     build_closure_tables(&pages, &linked.modules, interner, &mut discarded)
 }
 
+/// Build the const-eval body provider over the whole loaded closure: resolve
+/// every module file's bodies (stdlib included) and lower each fn into the
+/// provider, so a size-generic impl head's result arithmetic (`String<sa + sb>`)
+/// folds through the real cross-page `Add` impl body and `Floor::iadd` leaf.
+fn build_closure_const_eval(
+    loaded: &LoadedProject,
+    linked: &LinkedProject,
+    effects: &ProjectEffectTable,
+    interner: &mut Interner,
+) -> ck_types::ConstEvalBodies {
+    let mut resolved_pages = Vec::new();
+    for f in loaded.module_files() {
+        let Some(module) = f
+            .module_name()
+            .and_then(|m| linked.modules.module(interner.intern(m)))
+        else {
+            continue;
+        };
+        let Some(scope) = linked.modules.scope(module) else {
+            continue;
+        };
+        let resolved =
+            resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
+        resolved_pages.push((&f.tree, f.src.as_str(), scope, resolved));
+    }
+    ck_cktest::build_const_eval_bodies(
+        resolved_pages
+            .iter()
+            .map(|(tree, src, scope, resolved)| (*tree, *src, *scope, resolved)),
+        interner,
+    )
+}
+
 /// One `(tree, src, module)` page per closure module file, resolved to its
 /// linker-assigned [`ModuleId`]. A file with no module name or no linked module
 /// is skipped (already diagnosed upstream). The single-file cascade's page list
@@ -198,8 +235,14 @@ fn build_closure_tables(
     // Trait methods first: the coherence key reads each trait's input positions
     // (`plan_traits §1a`) from this table to key an impl by its operand arity.
     let (trait_methods, trait_diags) = build_trait_methods(page_iter(), project, interner);
-    let (coherence, coherence_diags) =
-        build_coherence_table(page_iter(), project, &trait_methods, interner);
+    let glyph_methods = ck_cktest::standard_glyph_methods(interner);
+    let (coherence, coherence_diags) = build_coherence_table(
+        page_iter(),
+        project,
+        &trait_methods,
+        interner,
+        &glyph_methods,
+    );
     diags.extend(coherence_diags);
     diags.extend(trait_diags);
     let field_types = build_field_types(page_iter(), project, interner);
@@ -217,6 +260,9 @@ fn build_closure_tables(
         signatures,
         coherence,
         trait_methods,
+        // Filled by the caller (`run_type_cascade`) over the whole closure —
+        // the table builders have no resolved bodies to lower here.
+        const_eval: ck_types::ConstEvalBodies::new(),
         field_types,
         payload_types,
         receive_sets,
@@ -312,6 +358,7 @@ fn check_spawn_slot_bodies(
             &tables.signatures,
             &tables.coherence,
             &tables.trait_methods,
+            &tables.const_eval,
             &tables.field_types,
             &tables.payload_types,
             &tables.receive_sets,
@@ -361,6 +408,7 @@ fn check_receive_slot_bodies(
             &tables.signatures,
             &tables.coherence,
             &tables.trait_methods,
+            &tables.const_eval,
             &tables.field_types,
             &tables.payload_types,
             &tables.receive_sets,
@@ -412,6 +460,7 @@ pub(crate) fn fn_body_types(
         &tables.signatures,
         &tables.coherence,
         &tables.trait_methods,
+        &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
@@ -448,6 +497,7 @@ pub(crate) fn slot_body_types(
         &tables.signatures,
         &tables.coherence,
         &tables.trait_methods,
+        &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
@@ -490,6 +540,7 @@ pub(crate) fn receive_body_types(
         &tables.signatures,
         &tables.coherence,
         &tables.trait_methods,
+        &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,
@@ -556,6 +607,7 @@ fn check_one_body(
         &tables.signatures,
         &tables.coherence,
         &tables.trait_methods,
+        &tables.const_eval,
         &tables.field_types,
         &tables.payload_types,
         &tables.receive_sets,

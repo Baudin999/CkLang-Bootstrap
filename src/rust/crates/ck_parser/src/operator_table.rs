@@ -129,6 +129,24 @@ impl OperatorTable {
             .and_then(|(.., d)| d.as_ref())
     }
 
+    /// Every declared **infix** operator's glyph paired with the method name it
+    /// desugars to (`+` → `add`, `++` → `concat`, …) — the content-driven
+    /// glyph→method binding the type-level value-expression lift reads so a
+    /// `sa + sb` slot records the method `add`, never an operator glyph. Only
+    /// `= trait.METHOD(…)` operators contribute; the witness-less `&&`/`||` are
+    /// absent (they have no method). The list is read as data downstream (the
+    /// coherence-table build), keeping every operator name out of `ck_types`.
+    #[must_use]
+    pub fn infix_methods(&self) -> Vec<(SyntaxKind, &str)> {
+        self.infix
+            .iter()
+            .filter_map(|(k, _, d)| match d {
+                Some(Desugar::TraitMethod(m)) => Some((*k, m.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Settle an operator table from CkLang source (the `operator`
     /// declarations in `src`). Returns the table plus any declaration
     /// diagnostics (a bad fixity word, a forbidden `associativity` field, a

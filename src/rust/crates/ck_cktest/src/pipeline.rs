@@ -8,22 +8,125 @@
 //! file-LoC cap; the cascade reads top-down.
 
 use ck_diag::Diagnostic;
-use ck_hir::Interner;
-use ck_lex::{lex, render_tokens};
+use ck_hir::{Interner, ItemRef, ModuleScope, Symbol};
+use ck_lex::{SyntaxKind, lex, render_tokens};
 use ck_parser::parse as parse_source;
 use ck_resolve::{
     FileRole, ModuleFile, ModuleSource, ResolvedModule, collect_project_effects, link_project,
-    resolve_module_bodies,
+    lower_body, resolve_module_bodies,
 };
 use ck_span::FileId;
-use ck_syntax::{SyntaxNode, render_cst};
+use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes, render_cst};
 use ck_types::{
-    ParsedModule, build_coherence_table, build_field_types, build_payload_types,
+    ConstEvalBodies, ParsedModule, build_coherence_table, build_field_types, build_payload_types,
     build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules, lift_signatures,
     type_check_module,
 };
 
 use crate::CkTest;
+
+/// Build the project-global const-eval body provider — every reachable fn's
+/// lowered HIR body (interpreted on demand when folding a size-generic impl
+/// head's result arithmetic) plus every floor-intrinsic fn's opcode (the leaf
+/// the fold bottoms at). Gathered across ALL pages so a cross-page impl / floor
+/// body (the `Add` impl's `Floor::iadd`) is reachable during checking. Shared by
+/// both check harnesses.
+#[must_use]
+pub fn build_const_eval_bodies<'a>(
+    pages: impl IntoIterator<Item = (&'a SyntaxNode, &'a str, &'a ModuleScope, &'a ResolvedModule)>,
+    interner: &mut Interner,
+) -> ConstEvalBodies {
+    let mut provider = ConstEvalBodies::new();
+    for (tree, src, scope, resolved) in pages {
+        for node in child_nodes(tree) {
+            match DeclHead::from_node(node) {
+                Some(DeclHead::Fn(f)) => {
+                    if let Some(name) = f.name() {
+                        let sym = interner.intern(name.text(src));
+                        if let Some(ItemRef::Fn(fn_id)) = scope.lookup(sym).map(|e| e.item) {
+                            register_fold_fn(&mut provider, f, fn_id, src, resolved, interner);
+                        }
+                    }
+                }
+                Some(DeclHead::Impl(impl_decl)) => {
+                    for method in impl_decl.methods() {
+                        if let Some(name) = method.name()
+                            && let Some(fn_id) = interner.impl_method_fn(name.span)
+                        {
+                            register_fold_fn(&mut provider, method, fn_id, src, resolved, interner);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    provider
+}
+
+/// Register one fn into the const-eval provider: a floor `= intrinsic.<opcode>`
+/// leaf records its opcode (the fold's bottom); any other fn records its lowered
+/// HIR body (interpreted on demand). A body the resolver never bound is skipped.
+fn register_fold_fn(
+    provider: &mut ConstEvalBodies,
+    f: FnDecl<'_>,
+    fn_id: ck_hir::FnId,
+    src: &str,
+    resolved: &ResolvedModule,
+    interner: &mut Interner,
+) {
+    if let Some(op_span) = f.intrinsic_opcode_span() {
+        provider.insert_opcode(
+            fn_id,
+            src[op_span.start.to_usize()..op_span.end.to_usize()].to_owned(),
+        );
+        return;
+    }
+    let (Some(body_node), Some(&idx)) = (f.body(), resolved.bodies_by_fn.get(&fn_id)) else {
+        return;
+    };
+    let Some(resolved_body) = resolved.bodies.get(idx) else {
+        return;
+    };
+    provider.insert_body(fn_id, lower_body(body_node, resolved_body, src, interner));
+}
+
+/// Build the const-eval body provider for a fixture over every resolved page,
+/// pairing each page's tree / source / scope with its resolved bodies. The
+/// cktest form of the driver's `build_closure_const_eval`.
+fn closure_const_eval(
+    test: &CkTest,
+    parsed: &[(usize, SyntaxNode)],
+    linked: &ck_resolve::LinkedProject,
+    resolved_per_page: &[(usize, ResolvedModule, ck_hir::ModuleId)],
+    interner: &mut Interner,
+) -> ConstEvalBodies {
+    build_const_eval_bodies(
+        resolved_per_page
+            .iter()
+            .filter_map(|(idx, resolved, module)| {
+                let scope = linked.modules.scope(*module)?;
+                let tree = &parsed.iter().find(|(i, _)| i == idx)?.1;
+                Some((tree, test.pages[*idx].source.as_str(), scope, resolved))
+            }),
+        interner,
+    )
+}
+
+/// The content-driven glyph → resolved-method binding for the standard operator
+/// table (`+` → `add`, `++` → `concat`, …), interned against `interner`.
+/// Threaded into [`build_coherence_table`] so a type-level value expression
+/// (`String<sa + sb>`) records the resolved method, never an operator glyph —
+/// keeping every operator name out of `ck_types`. Shared by both check
+/// harnesses (the cktest pipeline and the driver typechecker).
+#[must_use]
+pub fn standard_glyph_methods(interner: &mut Interner) -> Vec<(SyntaxKind, Symbol)> {
+    ck_parser::standard_operator_table()
+        .infix_methods()
+        .into_iter()
+        .map(|(glyph, method)| (glyph, interner.intern(method)))
+        .collect()
+}
 
 /// The live stdlib floor the fixtures type against, embedded from the same
 /// files the corpus loader injects (`tests/corpus/stdlib/`) so the two
@@ -226,6 +329,7 @@ fn typecheck_pages(
     // TY4a builds the project-global coherence table; E0709 fires here on a
     // duplicate impl. TY4b then consults the table at each generic call site to
     // decide `T is Trait` predicates.
+    let glyph_methods = standard_glyph_methods(interner);
     let (coherence, coherence_diags) = build_coherence_table(
         parsed.iter().map(|(idx, tree)| {
             let module = linked.file_modules[*idx];
@@ -238,6 +342,7 @@ fn typecheck_pages(
         &linked.modules,
         &trait_methods,
         interner,
+        &glyph_methods,
     );
     diags.extend_from_slice(&coherence_diags);
     diags.extend_from_slice(&trait_method_diags);
@@ -245,6 +350,8 @@ fn typecheck_pages(
     let payload_types = build_payload_cache(test, parsed, linked, interner);
     let receive_sets = build_receive_cache(test, parsed, linked, interner);
     let spawn_sigs = build_spawn_cache(test, parsed, linked, interner);
+    // The const-eval body provider, over every page (see `closure_const_eval`).
+    let const_eval = closure_const_eval(test, parsed, linked, resolved_per_page, interner);
     for (idx, resolved, module) in resolved_per_page {
         let Some(scope) = linked.modules.scope(*module) else {
             continue;
@@ -262,6 +369,7 @@ fn typecheck_pages(
             &signatures,
             &coherence,
             &trait_methods,
+            &const_eval,
             &field_types,
             &payload_types,
             &receive_sets,

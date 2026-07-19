@@ -286,3 +286,62 @@ fn v5_no_scalar_kind_width_bucket() {
         violations.join("\n  - ")
     );
 }
+
+/// The banned string literals proving the const-eval engine matches on an
+/// operator glyph, a trait name, or a stdlib type name — the forbidden shape
+/// (`resolve(...) == "Name"` / a `match` on a glyph). The engine keys ONLY on
+/// method Symbols coherence resolves and the opcode strings the leaf-fold table
+/// folds. (This file names them below; R8 scans only `const_eval.rs`, so its own
+/// text is exempt.) Opcode strings (`"iadd"`, …) are deliberately NOT banned —
+/// the leaf-fold table is the one sanctioned per-opcode map codegen emits.
+const R8_BANNED_CONST_EVAL_LITERALS: &[&str] = &[
+    // operator glyphs
+    "\"+\"",
+    "\"++\"",
+    "\"-\"",
+    "\"*\"",
+    "\"/\"",
+    "\"%\"",
+    // binary-op / comparison trait names
+    "\"Add\"",
+    "\"Sub\"",
+    "\"Mul\"",
+    "\"Div\"",
+    "\"Concat\"",
+    "\"Equals\"",
+    // stdlib type names
+    "\"String\"",
+    "\"List\"",
+];
+
+/// R8 (const-parameterised impl generics, OQ#25): the const-eval engine
+/// (`ck_types/src/const_eval.rs`) stays content-free — it never matches on an
+/// operator glyph, a trait name, or a stdlib type name. The size-arithmetic fold
+/// routes through coherence (method Symbols) and the sanctioned opcode leaf-fold
+/// table (opcode strings) only. Red-proof: inserting `if name == "Add" { }` into
+/// `const_eval.rs` makes this fail; removing it restores green.
+#[test]
+fn r8_const_eval_engine_matches_no_glyph_trait_or_type_name() {
+    let root = workspace_root();
+    let path = root
+        .join("crates")
+        .join("ck_types")
+        .join("src")
+        .join("const_eval.rs");
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {path:?}: {e}"));
+    let mut violations = Vec::new();
+    for banned in R8_BANNED_CONST_EVAL_LITERALS {
+        if text.contains(banned) {
+            violations.push(format!(
+                "  - const_eval.rs matches on the banned literal {banned} \
+                 (operator glyph / trait name / type name) — the engine must key \
+                 on method Symbols (coherence) and opcode strings only"
+            ));
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "architectural-rule R8 violated (const-eval engine is not content-free):\n{}",
+        violations.join("\n")
+    );
+}

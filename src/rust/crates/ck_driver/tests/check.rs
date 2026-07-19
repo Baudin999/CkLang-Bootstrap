@@ -101,3 +101,36 @@ fn ckc_check_reports_a_type_error_that_resolution_alone_misses() {
         "the resolution-only path must not run the type checker; got {resolved_codes:?}"
     );
 }
+
+/// C1 (OQ#25) — the const-eval fold produces an EXACT computed result type. The
+/// `size_fold` fixture's `("a" ++ "b") == "cd"` folds the size-generic Concat
+/// head `String<sa + sb>` to `String<4>` (routed `+`→`Add<u16,u16,u16>`→
+/// `Floor::iadd`→leaf fold) and then trips the homogeneous-`Equals<String<n>>`
+/// repeated-value-param conflict (n = 4 vs 2). E0749 fires ONLY if the fold
+/// computed a concrete `String<4>`; a failed fold (`Unknown`) would short-circuit
+/// the `==` receiver and raise nothing. So E0749's presence is a positive proof
+/// the cross-page const-eval engine folded `2 + 2 = 4` through the real bodies.
+#[test]
+fn ckc_check_size_generic_fold_computes_exact_result_and_trips_e0749() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("size_fold");
+    let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
+    assert!(
+        dir.is_dir(),
+        "size_fold fixture exists at {}",
+        dir.display()
+    );
+
+    let checked = ck_driver::app::closure_check_diagnostics(&dir, &stdlib);
+    let codes: Vec<&str> = checked
+        .iter()
+        .flat_map(|(_, _, diags)| diags.iter().map(|d| d.code))
+        .collect();
+    assert!(
+        codes.contains(&"E0749"),
+        "the size-generic `++` must fold to an exact `String<4>` and trip the \
+         homogeneous-`Equals` conflict E0749; got {codes:?}"
+    );
+}

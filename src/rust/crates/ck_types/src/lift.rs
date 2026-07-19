@@ -30,6 +30,10 @@ use ck_syntax::{SyntaxChild, SyntaxKind, SyntaxNode, TypeRef};
 
 use crate::{ConstValue, Ty, TypeVarId};
 
+mod impl_head;
+pub use impl_head::GlyphMethods;
+pub(crate) use impl_head::lift_impl_head_arg;
+
 /// One generic-parameter binder lifted from a `fn`'s [`SyntaxKind::GenericParams`]
 /// node: the interned binder name, the [`TypeVarId`] the signature pass
 /// allocated, and the binder's source span (the secondary-label target for

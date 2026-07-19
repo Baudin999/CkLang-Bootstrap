@@ -190,7 +190,9 @@ impl Parser {
             // round-trip losslessly and the type-arg readers skip
             // non-`TypeRef` children. The const-generic semantics are a
             // type-system concern (docs/types.md, open-questions #25).
-            if matches!(
+            if self.at_generic_value_expr() {
+                self.parse_generic_value_expr(0, 0);
+            } else if matches!(
                 self.current(),
                 SyntaxKind::IntLit | SyntaxKind::StringLit | SyntaxKind::Underscore
             ) {
@@ -208,4 +210,114 @@ impl Parser {
         }
         self.builder.finish_node();
     }
+
+    /// Whether the current generic-argument slot opens a **type-level value
+    /// expression** (`sa + sb`, `2 * n`, `(sa + sb)`) rather than a type or a
+    /// bare literal. True iff the leading atom is a value atom (`(`, or an
+    /// `Ident` / `IntLit` immediately followed by a **value-infix glyph**). A
+    /// lone `Ident` (`String<sa>`, a param ref or a type ref — the lift decides
+    /// by parameter kind) and a lone `IntLit` (`List<Int, 12>`) are NOT value
+    /// expressions, so their existing shapes are preserved.
+    fn at_generic_value_expr(&self) -> bool {
+        match self.current() {
+            // A parenthesised value expression — `(` is never a type head, so
+            // there is no ambiguity with a type slot.
+            SyntaxKind::LParen => true,
+            SyntaxKind::Ident | SyntaxKind::IntLit => self.is_value_infix_glyph(self.nth(1)),
+            _ => false,
+        }
+    }
+
+    /// Whether `glyph` may act as a **value-infix operator inside a generic
+    /// argument**. Content-driven: any glyph the operator table declares infix,
+    /// *except* the angle family (`<`, `>`, `<<`, `>>`) which is reserved to
+    /// delimit / close the generic list (`String<a > b>` is `String<a>` closed,
+    /// never a comparison). Precedence itself still comes from the table; only
+    /// this structural exclusion is the parser's — mirroring [`at_close_angle`].
+    fn is_value_infix_glyph(&self, glyph: SyntaxKind) -> bool {
+        !matches!(
+            glyph,
+            SyntaxKind::LAngle
+                | SyntaxKind::RAngle
+                | SyntaxKind::LAngleAngle
+                | SyntaxKind::RAngleAngle
+        ) && self.operators.infix_prec(glyph).is_some()
+    }
+
+    /// Parse one type-level value expression into a [`SyntaxKind::GenericValueExpr`]
+    /// tree via precedence climbing over the value-infix glyphs. `depth` bounds
+    /// parenthesis nesting (bounded-everything discipline); over the cap emits
+    /// **E0147** and stops. The tree nests each binary application under its own
+    /// `GenericValueExpr`, so a later stage walks it structurally with no need
+    /// for the operator precedence table.
+    fn parse_generic_value_expr(&mut self, min_bp: u8, depth: u16) {
+        let cp = self.builder.checkpoint();
+        self.parse_generic_value_atom(depth);
+        loop {
+            self.eat_trivia();
+            let op = self.current();
+            if !self.is_value_infix_glyph(op) {
+                break;
+            }
+            let Some(prec) = self.operators.infix_prec(op) else {
+                break;
+            };
+            let bp = crate::expr::op_bp(prec);
+            if bp < min_bp {
+                break;
+            }
+            self.builder.start_node_at(cp, SyntaxKind::GenericValueExpr);
+            self.bump(); // consume the value-infix glyph
+            self.parse_generic_value_expr(bp + 1, depth);
+            self.builder.finish_node();
+        }
+    }
+
+    /// Parse one value-expression atom into the active frame: a bare `Ident`
+    /// (a value-parameter reference) or `IntLit` (a literal), or a parenthesised
+    /// sub-expression `( … )`. `depth` bounds parenthesis nesting; over the cap
+    /// (16) emits **E0147**. A non-atom emits **E0019** so the checkpoint always
+    /// wraps something.
+    fn parse_generic_value_atom(&mut self, depth: u16) {
+        self.eat_trivia();
+        match self.current() {
+            SyntaxKind::Ident | SyntaxKind::IntLit => {
+                // A lone atom slot is still wrapped in a `GenericValueExpr` (via
+                // the caller's checkpoint) only when an operator follows; here we
+                // wrap the atom in its own node so a nested operand is a uniform
+                // `GenericValueExpr` child, not a bare token the walker must
+                // special-case.
+                self.builder.start_node(SyntaxKind::GenericValueExpr);
+                self.bump();
+                self.builder.finish_node();
+            }
+            SyntaxKind::LParen => {
+                if depth >= GENERIC_VALUE_EXPR_MAX_DEPTH {
+                    self.emit_error_at_cursor(
+                        "E0147",
+                        "type-level value expression nests too deeply (max 16)",
+                    );
+                    return;
+                }
+                self.builder.start_node(SyntaxKind::GenericValueExpr);
+                self.bump(); // consume `(`
+                self.parse_generic_value_expr(0, depth + 1);
+                self.eat_trivia();
+                self.expect(
+                    SyntaxKind::RParen,
+                    "E0147",
+                    "expected `)` to close value expression",
+                );
+                self.builder.finish_node();
+            }
+            _ => {
+                self.emit_error_at_cursor("E0019", "expected a value expression");
+            }
+        }
+    }
 }
+
+/// Maximum parenthesis-nesting depth of a type-level value expression — the
+/// bounded-everything cap (over it → E0147). Sixteen is well beyond any
+/// realistic size-arithmetic expression.
+const GENERIC_VALUE_EXPR_MAX_DEPTH: u16 = 16;

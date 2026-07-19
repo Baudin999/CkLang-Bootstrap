@@ -175,7 +175,7 @@ impl Equals<f64>  { fn equals(a: f64,  b: f64)  -> Bool = Floor::feq(a, b)   fn 
 // never runs the byte compare. `not_equals` is the negation — the `!` operator
 // (`Not<Bool>`). This is the real value-equality byte compare the codegen assert
 // tier used to own, now expressed over the floor like every other operator.
-impl Equals<String> {
+impl Equals<String<n>> {
    fn equals(a: String, b: String) -> Bool =
       Bytes::str_len(a) == Bytes::str_len(b) && Bytes::byte_eq(Bytes::of_str(a), Bytes::of_str(b), Bytes::str_len(a))
    fn not_equals(a: String, b: String) -> Bool =
@@ -390,7 +390,7 @@ trait Concat<A, B, R> {
 // floor loop), and pair the buffer with its length into a String (`Bytes::as_str`).
 // No Rust concat lowering — `++` on String is ordinary trait dispatch over the
 // floor. (List `Concat` is still pending its size-arithmetic fork.)
-impl Concat<String, String, String> {
+impl Concat<String<sa>, String<sb>, String<sa + sb>> {
    fn concat(a: String, b: String) -> String {
       let la = Bytes::str_len(a);
       let lb = Bytes::str_len(b);

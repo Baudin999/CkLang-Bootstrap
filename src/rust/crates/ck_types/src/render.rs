@@ -4,7 +4,7 @@
 use ck_hir::{Interner, Symbol};
 use std::fmt;
 
-use crate::{ActorTarget, ConstValue, ExistentialKind, Ty};
+use crate::{ActorTarget, ConstExpr, ConstValue, ExistentialKind, Ty};
 
 /// Render `ty` as the user-facing string the diagnostic templates name it by
 /// (the "named in display form" phrase in the TY2 spec). The interner resolves
@@ -33,6 +33,31 @@ pub struct TyDisplay<'a> {
 impl fmt::Display for TyDisplay<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write_ty(self.ty, self.interner, f)
+    }
+}
+
+/// Render a symbolic value expression ([`ConstExpr`]) in a readable form for a
+/// generic-impl-head diagnostic: a literal, a parameter name, or a `method(a,
+/// b)` application. Never on a resolved-type render path (those carry `Int`).
+fn write_const_expr(
+    expr: &ConstExpr,
+    interner: &Interner,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    match expr {
+        ConstExpr::Lit(n) => write!(f, "{n}"),
+        ConstExpr::Param(sym) => f.write_str(interner.resolve(*sym)),
+        ConstExpr::Call { method, args } => {
+            f.write_str(interner.resolve(*method))?;
+            f.write_str("(")?;
+            for (i, arg) in args.iter().enumerate() {
+                if i > 0 {
+                    f.write_str(", ")?;
+                }
+                write_const_expr(arg, interner, f)?;
+            }
+            f.write_str(")")
+        }
     }
 }
 
@@ -72,6 +97,13 @@ fn write_ty(ty: &Ty, interner: &Interner, f: &mut fmt::Formatter<'_>) -> fmt::Re
             value: ConstValue::Int(n),
             ..
         } => write!(f, "{n}"),
+        // A symbolic value argument (a generic impl head, `String<sa + sb>`)
+        // renders its expression tree — user-facing only in a head diagnostic;
+        // every resolved type carries the `Int` form above.
+        Ty::Value {
+            value: ConstValue::Sym(expr),
+            ..
+        } => write_const_expr(expr, interner, f),
         Ty::Fn { params, ret } => {
             f.write_str("Fn(")?;
             for (i, p) in params.iter().enumerate() {

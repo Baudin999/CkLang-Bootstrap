@@ -452,14 +452,24 @@ mod tests {
             bound: PredicateBound::Trait(clone),
             span: span(),
         }];
-        let resolution = resolve_method_call(
+        let coherence = ProjectCoherenceTable::new();
+        let const_eval = crate::ConstEvalBodies::new();
+        let ev = crate::const_eval::ConstEvalCtx {
+            coherence: &coherence,
+            trait_methods: &table,
+            interner: &interner,
+            bodies: &const_eval,
+        };
+        let (resolution, _) = resolve_method_call(
             &Ty::Var(receiver),
             duplicate,
             1,
             &[],
-            &ProjectCoherenceTable::new(),
+            &coherence,
             &table,
             &predicates,
+            &ev,
+            span(),
         );
 
         // `-> T` must come back as the *receiver's* type (`Var(99)`), not the
@@ -514,14 +524,24 @@ mod tests {
             bound: PredicateBound::Trait(countable),
             span: span(),
         }];
-        let resolution = resolve_method_call(
+        let coherence = ProjectCoherenceTable::new();
+        let const_eval = crate::ConstEvalBodies::new();
+        let ev = crate::const_eval::ConstEvalCtx {
+            coherence: &coherence,
+            trait_methods: &table,
+            interner: &interner,
+            bodies: &const_eval,
+        };
+        let (resolution, _) = resolve_method_call(
             &Ty::Var(receiver),
             count,
             2,
             &[],
-            &ProjectCoherenceTable::new(),
+            &coherence,
             &table,
             &predicates,
+            &ev,
+            span(),
         );
 
         // The receiver is checked against the *last* parameter (`Int`), not the
@@ -574,14 +594,24 @@ mod tests {
         // receiver). The receiver binds the final bare-`T` slot, so it resolves;
         // the surfaced parameter list must carry the leading `String` to check
         // the explicit argument against, plus the substituted receiver slot.
-        let resolution = resolve_method_call(
+        let coherence = ProjectCoherenceTable::new();
+        let const_eval = crate::ConstEvalBodies::new();
+        let ev = crate::const_eval::ConstEvalCtx {
+            coherence: &coherence,
+            trait_methods: &table,
+            interner: &interner,
+            bodies: &const_eval,
+        };
+        let (resolution, _) = resolve_method_call(
             &Ty::Var(receiver),
             join,
             2,
             &[],
-            &ProjectCoherenceTable::new(),
+            &coherence,
             &table,
             &predicates,
+            &ev,
+            span(),
         );
 
         let MethodResolution::Resolved { params, ret, .. } = resolution else {

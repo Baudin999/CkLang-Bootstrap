@@ -34,8 +34,13 @@ fn build(src: &str) -> (usize, Vec<String>) {
     };
     let (trait_methods, _trait_diags) =
         build_trait_methods([page()], &linked.modules, &mut interner);
-    let (table, diags) =
-        build_coherence_table([page()], &linked.modules, &trait_methods, &mut interner);
+    let (table, diags) = build_coherence_table(
+        [page()],
+        &linked.modules,
+        &trait_methods,
+        &mut interner,
+        &[],
+    );
     let codes = diags.iter().map(|d| d.code.to_string()).collect();
     (table.len(), codes)
 }

@@ -191,7 +191,7 @@ impl Equals<f64>  { fn equals(a: f64,  b: f64)  -> Bool = Floor::feq(a, b)   fn 
 // String equality in PURE CkLang (operators B2): equal LENGTHS and then equal
 // BYTES (the `Bytes::byte_eq` loop). `&&` short-circuits, so a length mismatch
 // never runs the byte compare. `not_equals` is the `!` (`Not<Bool>`) negation.
-impl Equals<String> {
+impl Equals<String<n>> {
    fn equals(a: String, b: String) -> Bool =
       Bytes::str_len(a) == Bytes::str_len(b) && Bytes::byte_eq(Bytes::of_str(a), Bytes::of_str(b), Bytes::str_len(a))
    fn not_equals(a: String, b: String) -> Bool =
@@ -415,7 +415,7 @@ trait Concat<A, B, R> {
 // the summed length, copy each operand's bytes into place (the `Bytes::copy`
 // floor loop), and pair the buffer with its length into a String (`Bytes::as_str`).
 // No Rust concat lowering. (List `Concat` still awaits its size-arithmetic fork.)
-impl Concat<String, String, String> {
+impl Concat<String<sa>, String<sb>, String<sa + sb>> {
    fn concat(a: String, b: String) -> String {
       let la = Bytes::str_len(a);
       let lb = Bytes::str_len(b);

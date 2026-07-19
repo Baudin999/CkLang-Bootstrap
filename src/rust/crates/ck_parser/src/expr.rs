@@ -639,7 +639,7 @@ impl Parser {
 /// transform of the table value — NOT operator content.
 const OP_SCALE: u8 = 3;
 const OP_BASE: u8 = 12;
-const fn op_bp(precedence: u8) -> u8 {
+pub(crate) const fn op_bp(precedence: u8) -> u8 {
     precedence * OP_SCALE + OP_BASE
 }
 

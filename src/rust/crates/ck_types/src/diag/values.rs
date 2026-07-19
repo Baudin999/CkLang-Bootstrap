@@ -110,3 +110,40 @@ pub fn e0742(param: &str, head: &str, arg: &str, primary: Span) -> Diagnostic {
         primary,
     )
 }
+
+/// **E0748** — a **computed size overflow** (const-parameterised impl generics,
+/// OQ#25 / `plan_parameters.md` §5). A size-generic impl head's result arithmetic
+/// evaluated to a value above `Size::MAX` (`u16`, 65535) at this call — e.g. a
+/// `++` whose operand bounds sum past the ceiling. The computed bound is exact
+/// (constraint C), never bucketed, so the overflow is a hard error at the
+/// instantiation site rather than a silent truncation.
+#[must_use]
+pub fn e0748(value: u64, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0748",
+        format!(
+            "this computes a size of {value}, over the `Size` maximum of 65535 \
+             (`u16`); a computed bound is exact, never truncated"
+        ),
+        primary,
+    )
+}
+
+/// **E0749** — a **repeated value-parameter unification conflict** (OQ#25). A
+/// homogeneous trait (`Equals<String<n>>`, `plan_traits.md` §1a) captured its one
+/// value parameter twice with different values (`String<64>` then `String<2>`),
+/// so no single `n` satisfies the impl head. Homogeneous comparison does not
+/// range across sizes; coerce one operand to the other's bound with the letter
+/// form (`x::String<N>`) so both spell the same `n`.
+#[must_use]
+pub fn e0749(param: &str, first: u64, second: u64, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0749",
+        format!(
+            "the value parameter `{param}` is captured as both {first} and {second}; \
+             a homogeneous trait needs one value (`plan_traits` §1a). Coerce one \
+             operand to the other's size with the letter form `x::String<{first}>`"
+        ),
+        primary,
+    )
+}

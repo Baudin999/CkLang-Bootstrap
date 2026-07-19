@@ -29,7 +29,9 @@ use ck_span::Span;
 
 use crate::check::Walker;
 use crate::coherence::ProjectCoherenceTable;
-use crate::diag::{e0702, e0720, e0728, e0729};
+use crate::const_eval::{ConstEvalCtx, ConstEvalErr, subst_and_eval_ty};
+use crate::const_value::{ConstExpr, ConstValue};
+use crate::diag::{e0702, e0720, e0728, e0729, e0748, e0749};
 use crate::predicate::{Predicate, PredicateBound};
 use crate::trait_methods::{TraitMethodSig, TraitMethodTable};
 use crate::{Ty, TypeVarId, assignable};
@@ -69,15 +71,30 @@ pub(crate) fn synth_method_call(
     // argument's own diagnostics). A non-resolved outcome needs no further work:
     // the arguments are already synthesized for side-table totality.
     let arg_tys: Vec<Ty> = args.iter().map(|arg| cx.synth(*arg)).collect();
-    let resolution = resolve_method_call(
-        &recv_ty,
-        method,
-        args.len() + 1,
-        &arg_tys,
-        cx.coherence,
-        cx.trait_methods,
-        cx.caller_predicates,
-    );
+    let (resolution, capture_diag) = {
+        let ev = ConstEvalCtx {
+            coherence: cx.coherence,
+            trait_methods: cx.trait_methods,
+            interner: cx.interner,
+            bodies: cx.const_eval,
+        };
+        resolve_method_call(
+            &recv_ty,
+            method,
+            args.len() + 1,
+            &arg_tys,
+            cx.coherence,
+            cx.trait_methods,
+            cx.caller_predicates,
+            &ev,
+            method_span,
+        )
+    };
+    // A size-fold capture diagnostic (E0748 overflow / E0749 repeated value-param
+    // conflict) fires only for the selected candidate.
+    if let Some(diagnostic) = capture_diag {
+        cx.diagnostics.push(diagnostic);
+    }
     // On a clean resolution the leading arguments map (data-last) to the method's
     // leading parameters: check each already-synthesized type against its
     // parameter (E0702). The leading-arg info is pulled out before
@@ -341,41 +358,153 @@ fn input_key_ids(sig: &TraitMethodSig, operands: &[Ty]) -> Vec<ck_hir::TypeId> {
 /// strict-orphan rule (one `impl` per `(Trait, TypeArity)`) makes every
 /// non-primary parameter uniquely determined by that one impl, so no turbofish is
 /// needed.
-fn receiver_subst(
+/// Build the positional type-parameter substitution for one candidate trait,
+/// generalizing to a **size-generic impl head** (`impl Concat<String<sa>,
+/// String<sb>, String<sa + sb>>`). Two rules, driven by whether a trait var
+/// appears in a method **input** position:
+///
+/// - an **input** var binds to the concrete **operand** filling that position
+///   (`A → String<4>`, `B → String<2>`). For a concrete impl the operand equals
+///   the impl's declared arg, so this strictly generalizes the old primary /
+///   non-primary split (`Add<i8, f32, f32>` still binds `f32`);
+/// - an **output-only** var (`R` in `Concat`, `U` in `Convert`) binds to the
+///   impl's result-position arg with the captured value parameters substituted
+///   and every symbolic size expression **const-evaluated** to an exact literal
+///   (`String<sa + sb>` → `String<6>`). A non-value output (`Convert`'s
+///   `Fahrenheit`) const-evaluates to itself.
+///
+/// Returns the substitution plus an optional capture diagnostic: a repeated
+/// value parameter captured with two different values (homogeneous `Equals`,
+/// **E0749**) or a computed size over `Size::MAX` (**E0748**). A symbolic
+/// `where`-bound receiver has no impl and binds only the primary var.
+fn capture_and_subst(
     recv_ty: &Ty,
     trait_id: TraitId,
     sig: &TraitMethodSig,
     operands: &[Ty],
     coherence: &ProjectCoherenceTable,
-) -> Vec<(TypeVarId, Ty)> {
+    ev: &ConstEvalCtx<'_>,
+    method_span: Span,
+) -> (Vec<(TypeVarId, Ty)>, Option<Diagnostic>) {
     let key_ids = input_key_ids(sig, operands);
     let impl_args: &[Ty] = match recv_ty {
         Ty::Nominal { .. } => coherence.type_args_for(trait_id, &key_ids),
         _ => &[],
     };
-    sig.type_param_vars
+    // Capture: unify each operand against the impl head arg at the same input
+    // position, binding the head's symbolic value parameters (`String<4>` vs
+    // `String<sa>` → `sa = 4`). A parameter captured twice with different values
+    // is the repeated-value-param conflict (E0749).
+    let (env, conflict) = capture_env(sig, operands, impl_args);
+    let mut diag: Option<Diagnostic> = conflict.map(|(param, first, second)| {
+        e0749(ev.interner.resolve(param), first, second, method_span)
+    });
+    let subst = sig
+        .type_param_vars
         .iter()
         .enumerate()
         .map(|(i, &var)| {
-            // The PRIMARY var binds to the operand filling its own parameter slot
-            // — the receiver for a data-last sugar call (`x.show()`, primary var on
-            // the last/receiver param), the first operand for an `Op<A, B, R>` call
-            // (`Add<i8, f32, f32>::add(a, b)`, primary var A on the first param); a
-            // symbolic (where-bound) receiver with no such operand falls back to
-            // `recv_ty`. Non-primary vars bind to the chosen impl's matching arg.
-            // Positional and shape-generic — never a trait name.
-            let bind = if i == 0 {
-                sig.params
-                    .iter()
-                    .position(|p| matches!(p, Ty::Var(v) if *v == var))
-                    .and_then(|slot| operands.get(slot).cloned())
+            let input_slot = sig
+                .params
+                .iter()
+                .position(|p| matches!(p, Ty::Var(v) if *v == var));
+            let bind = if let Some(slot) = input_slot {
+                // Input var → the concrete operand filling its parameter slot.
+                operands
+                    .get(slot)
+                    .cloned()
                     .unwrap_or_else(|| recv_ty.clone())
+            } else if conflict.is_some() {
+                // A conflicted capture cannot compute an exact result — fail soft.
+                Ty::Unknown
             } else {
-                impl_args.get(i).cloned().unwrap_or(Ty::Unknown)
+                // Output-only var → the impl's result arg, const-evaluated.
+                match impl_args.get(i) {
+                    Some(arg) => match subst_and_eval_ty(arg, &env, ev) {
+                        Ok(ty) => ty,
+                        Err(ConstEvalErr::Overflow(value)) => {
+                            diag.get_or_insert_with(|| e0748(value, method_span));
+                            Ty::Unknown
+                        }
+                        Err(_) => Ty::Unknown,
+                    },
+                    None => Ty::Unknown,
+                }
             };
             (var, bind)
         })
-        .collect()
+        .collect();
+    (subst, diag)
+}
+
+/// The captured value-parameter bindings (`sa → 4`, `sb → 2`).
+type CaptureEnv = Vec<(Symbol, u64)>;
+/// A repeated value parameter captured with two different values `(param, first,
+/// second)` — the homogeneous-`Equals` conflict (E0749).
+type CaptureConflict = Option<(Symbol, u64, u64)>;
+
+/// Capture the impl head's symbolic value parameters from the concrete operands:
+/// for every method parameter slot naming trait var `i`, unify its operand
+/// against the impl head arg at position `i` (`String<4>` vs `String<sa>` → `sa
+/// = 4`). Returns the binding env plus the first repeated-with-different-value
+/// conflict `(param, first, second)`, if any (the homogeneous-`Equals` case).
+fn capture_env(
+    sig: &TraitMethodSig,
+    operands: &[Ty],
+    impl_args: &[Ty],
+) -> (CaptureEnv, CaptureConflict) {
+    let mut env: CaptureEnv = Vec::new();
+    let mut conflict: CaptureConflict = None;
+    for (i, &var) in sig.type_param_vars.iter().enumerate() {
+        let Some(head_arg) = impl_args.get(i) else {
+            continue;
+        };
+        for (slot, param) in sig.params.iter().enumerate() {
+            if matches!(param, Ty::Var(v) if *v == var)
+                && let Some(operand) = operands.get(slot)
+            {
+                unify_value_slots(operand, head_arg, &mut env, &mut conflict);
+            }
+        }
+    }
+    (env, conflict)
+}
+
+/// Unify one operand against an impl head arg at the value-slot level: where the
+/// head carries a bare symbolic parameter (`Sym(Param sa)`) and the operand a
+/// concrete literal (`Int(4)`), bind `sa = 4`; a second, different binding of
+/// the same parameter records the conflict. Only the `Param` shape is captured —
+/// a computed head slot (`sa + sb`) never appears in an input position.
+fn unify_value_slots(
+    operand: &Ty,
+    head: &Ty,
+    env: &mut Vec<(Symbol, u64)>,
+    conflict: &mut Option<(Symbol, u64, u64)>,
+) {
+    let (Ty::Nominal { args: oargs, .. }, Ty::Nominal { args: hargs, .. }) = (operand, head) else {
+        return;
+    };
+    for (o, h) in oargs.iter().zip(hargs) {
+        if let (
+            Ty::Value {
+                value: ConstValue::Int(v),
+                ..
+            },
+            Ty::Value {
+                value: ConstValue::Sym(ConstExpr::Param(p)),
+                ..
+            },
+        ) = (o, h)
+        {
+            match env.iter().find(|(s, _)| s == p) {
+                Some((_, prev)) if prev != v && conflict.is_none() => {
+                    *conflict = Some((*p, *prev, *v));
+                }
+                Some(_) => {}
+                None => env.push((*p, *v)),
+            }
+        }
+    }
 }
 
 /// Resolve `receiver.name(args…)` from the already-synthesized receiver type and
@@ -384,6 +513,7 @@ fn receiver_subst(
 /// The operand list threaded to the coherence lookup is data-last:
 /// `[arg_tys…, recv_ty]`, so a binary-op call carries its operand pair
 /// (`plan_traits §1a`) and a one-input dot-call its single subject.
+#[allow(clippy::too_many_arguments)] // the resolver threads the three project-global tables plus the const-eval context (interner + body provider) and the method span the size-fold diagnostics anchor at.
 pub(crate) fn resolve_method_call(
     recv_ty: &Ty,
     name: Symbol,
@@ -392,10 +522,12 @@ pub(crate) fn resolve_method_call(
     coherence: &ProjectCoherenceTable,
     trait_methods: &TraitMethodTable,
     caller_predicates: &[Predicate],
-) -> MethodResolution {
+    ev: &ConstEvalCtx<'_>,
+    method_span: Span,
+) -> (MethodResolution, Option<Diagnostic>) {
     let candidate_traits = match recv_ty {
-        Ty::Unknown => return MethodResolution::Skip,
-        Ty::Nothing => return MethodResolution::NothingReceiver,
+        Ty::Unknown => return (MethodResolution::Skip, None),
+        Ty::Nothing => return (MethodResolution::NothingReceiver, None),
         // A concrete nominal reads the coherence table: every trait with a row
         // for this type that also declares the method at this arity.
         Ty::Nominal { id, .. } => coherence.traits_for(*id),
@@ -428,41 +560,61 @@ pub(crate) fn resolve_method_call(
     let matches: Vec<Candidate> = candidate_traits
         .into_iter()
         .filter_map(|trait_id| {
-            trait_methods.lookup(trait_id, name, arity).map(|sig| {
-                // Bind *every* trait type parameter, in declaration order:
-                // the primary (first) to the receiver type, the rest to the
-                // chosen impl's matching type arguments. A method declared
-                // `(t: T) -> U` under `impl Convert<Celsius, Fahrenheit>` thus
-                // takes `Celsius` and returns `Fahrenheit`, both concrete rather
-                // than the fail-soft `Unknown`. A position naming no type
-                // parameter (`-> String`, `s: String`) has no `Var` to rewrite.
-                let subst_map = receiver_subst(recv_ty, trait_id, sig, &operands, coherence);
-                let subst = |t: &Ty| crate::instantiate::subst_vars(t, &subst_map);
-                // T-1b: the concrete impl the operand types select (the SAME
-                // input-position key `receiver_subst` binds through); a symbolic
-                // `Var` receiver has no impl (its `impl_of` misses).
-                let impl_id = match recv_ty {
-                    Ty::Nominal { .. } => {
-                        coherence.impl_for_inputs(trait_id, &input_key_ids(sig, &operands))
-                    }
-                    _ => None,
-                };
-                // Data-last: the receiver binds the *final* parameter; the
-                // leading parameters are the call's explicit arguments.
-                Candidate {
-                    trait_id,
-                    impl_id,
-                    expected_recv: sig.params.last().map_or(Ty::Unknown, &subst),
-                    recv_param_span: sig.recv_param_span,
-                    params: sig.params.iter().map(&subst).collect(),
-                    name_span: sig.name_span,
-                    ret: subst(&sig.ret),
-                }
-            })
+            let sig = trait_methods.lookup(trait_id, name, arity)?;
+            Some(build_candidate(
+                recv_ty,
+                trait_id,
+                sig,
+                &operands,
+                coherence,
+                ev,
+                method_span,
+            ))
         })
         .collect();
 
     select_candidate(matches, recv_ty)
+}
+
+/// Build one name+arity-matched [`Candidate`]: bind every trait type parameter
+/// (input vars to their operands, output-only vars to the impl's result arg with
+/// its size arithmetic const-evaluated), then substitute the method's parameter
+/// / receiver / return types. A method declared `(t: T) -> U` under `impl
+/// Convert<Celsius, Fahrenheit>` thus takes `Celsius` and returns `Fahrenheit`,
+/// both concrete rather than the fail-soft `Unknown`; `impl Concat<String<sa>,
+/// String<sb>, String<sa + sb>>` returns the computed exact `String<6>`.
+#[allow(clippy::too_many_arguments)] // the candidate builder threads the receiver, the candidate trait + its method sig, the data-last operands, the coherence table, the const-eval context, and the method span the size-fold diagnostics anchor at.
+fn build_candidate(
+    recv_ty: &Ty,
+    trait_id: TraitId,
+    sig: &TraitMethodSig,
+    operands: &[Ty],
+    coherence: &ProjectCoherenceTable,
+    ev: &ConstEvalCtx<'_>,
+    method_span: Span,
+) -> Candidate {
+    let (subst_map, capture_diag) =
+        capture_and_subst(recv_ty, trait_id, sig, operands, coherence, ev, method_span);
+    let subst = |t: &Ty| crate::instantiate::subst_vars(t, &subst_map);
+    // T-1b: the concrete impl the operand types select (the SAME input-position
+    // key `capture_and_subst` binds through); a symbolic `Var` receiver has no
+    // impl (its `impl_of` misses).
+    let impl_id = match recv_ty {
+        Ty::Nominal { .. } => coherence.impl_for_inputs(trait_id, &input_key_ids(sig, operands)),
+        _ => None,
+    };
+    // Data-last: the receiver binds the *final* parameter; the leading
+    // parameters are the call's explicit arguments.
+    Candidate {
+        trait_id,
+        impl_id,
+        expected_recv: sig.params.last().map_or(Ty::Unknown, &subst),
+        recv_param_span: sig.recv_param_span,
+        params: sig.params.iter().map(&subst).collect(),
+        name_span: sig.name_span,
+        ret: subst(&sig.ret),
+        capture_diag,
+    }
 }
 
 /// Pick the resolution from the name+arity matches by the **receiver-as-final-argument**
@@ -472,7 +624,11 @@ pub(crate) fn resolve_method_call(
 /// means a wrong receiver neither resolves nor causes a spurious ambiguity:
 /// exactly one accepting → resolved; many → **E0729**; none, but a match was
 /// rejected only on the receiver → **E0702**; no match at all → **E0728**.
-fn select_candidate(matches: Vec<Candidate>, recv_ty: &Ty) -> MethodResolution {
+fn select_candidate(
+    matches: Vec<Candidate>,
+    recv_ty: &Ty,
+) -> (MethodResolution, Option<Diagnostic>) {
+    let total = matches.len();
     let (mut accepting, rejected): (Vec<Candidate>, Vec<Candidate>) = matches
         .into_iter()
         .partition(|c| assignable(recv_ty, &c.expected_recv));
@@ -480,23 +636,39 @@ fn select_candidate(matches: Vec<Candidate>, recv_ty: &Ty) -> MethodResolution {
     match accepting.len() {
         1 => {
             let c = accepting.pop().expect("len checked == 1");
-            MethodResolution::Resolved {
-                trait_id: c.trait_id,
-                impl_id: c.impl_id,
-                params: c.params,
-                arg_secondary: c.name_span,
-                ret: c.ret,
-            }
+            (
+                MethodResolution::Resolved {
+                    trait_id: c.trait_id,
+                    impl_id: c.impl_id,
+                    params: c.params,
+                    arg_secondary: c.name_span,
+                    ret: c.ret,
+                },
+                c.capture_diag,
+            )
         }
         // Deterministic pick by `TraitId` so the E0702 message is stable.
         0 => match rejected.into_iter().min_by_key(|c| c.trait_id) {
-            Some(c) => MethodResolution::ReceiverMismatch {
-                expected: c.expected_recv,
-                param_span: c.recv_param_span,
-            },
-            None => MethodResolution::NotFound,
+            // A UNIQUE name+arity match that a size-fold conflict rejected (the
+            // homogeneous `Equals<String<n>>` called across buckets) surfaces the
+            // guiding **E0749** — coerce one operand with the letter form — and
+            // types soft `Unknown`, never the misleading receiver-mismatch E0702.
+            Some(c) if total == 1 && c.capture_diag.is_some() => {
+                (MethodResolution::Skip, c.capture_diag)
+            }
+            Some(c) => (
+                MethodResolution::ReceiverMismatch {
+                    expected: c.expected_recv,
+                    param_span: c.recv_param_span,
+                },
+                None,
+            ),
+            None => (MethodResolution::NotFound, None),
         },
-        _ => MethodResolution::Ambiguous(accepting.into_iter().map(|c| c.trait_id).collect()),
+        _ => (
+            MethodResolution::Ambiguous(accepting.into_iter().map(|c| c.trait_id).collect()),
+            None,
+        ),
     }
 }
 
@@ -518,4 +690,8 @@ struct Candidate {
     params: Vec<Ty>,
     name_span: Span,
     ret: Ty,
+    /// A size-fold capture diagnostic (**E0748** overflow / **E0749** repeated
+    /// value-param conflict), emitted only if this candidate is the resolution's
+    /// basis. `None` for the common concrete / non-symbolic case.
+    capture_diag: Option<Diagnostic>,
 }

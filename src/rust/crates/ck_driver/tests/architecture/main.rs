@@ -455,7 +455,14 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// `Let { mutable }` lowering). The substance (E0746 + the store-law slot
 /// lowering, `ck_lower::state_lower`) landed in under-cap files. Tighten when
 /// either drops.
-const MAX_FILE_LOC: usize = 822;
+/// Const-parameterised impl generics (OQ#25, 2026-07-19): widened 822 → 840 for
+/// three irreducible cap-tied additions — the `SyntaxKind::GenericValueExpr` node
+/// (`ck_lex/src/syntax_kind.rs`, a flat enum), the `Walker::const_eval` field +
+/// threading (`ck_types/src/check.rs`), and this harness file itself (the new
+/// content-free-engine rule R8 in `mod values` plus its two R4 allow-list
+/// entries). The slice's bulk landed in new under-cap files (`const_eval.rs`,
+/// `lift/impl_head.rs`). Tighten when the worst file drops.
+const MAX_FILE_LOC: usize = 840;
 
 /// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
 /// here uses the global cap. Entries must be at or below the global cap (the
@@ -598,6 +605,16 @@ const R4_ALLOWLIST: &[(&str, &str, &str)] = &[
     // over) and every arm already delegates to a routed helper; splitting
     // the dispatch would hide which kinds are typed.
     ("ck_types", "src/check.rs", "synth_uncached"),
+    // Per-decl body-check dispatch (one arm per decl kind); the const-eval
+    // provider thread (OQ#25) tipped it over — splitting scatters the wiring.
+    ("ck_types", "src/driver.rs", "check_decl"),
+    // A coherence-resolver unit test whose fixture grew by the const-eval-context
+    // setup the resolver now takes (OQ#25); a test body reads best whole.
+    (
+        "ck_types",
+        "src/coherence.rs",
+        "non_primary_type_parameter_binds_from_the_impl_arguments",
+    ),
 ];
 
 #[test]

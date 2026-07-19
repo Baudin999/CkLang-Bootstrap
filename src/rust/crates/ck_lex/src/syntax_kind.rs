@@ -243,6 +243,10 @@ pub enum SyntaxKind {
     /// Optional `< TypeExpr (, TypeExpr)* >` argument list at a type
     /// reference (`List<T>`, `Map<String, Int>`).
     GenericArgs,
+    /// A **type-level value expression** in a generic-argument slot — the
+    /// arithmetic sublanguage `sa + sb` in `String<sa + sb>` (OQ#25); a
+    /// precedence-built tree nesting operands under child `GenericValueExpr`s.
+    GenericValueExpr,
     /// `:: < TypeExpr (, TypeExpr)* ,? >` — value-position type-argument
     /// list ("turbofish") on a [`PathExpr`] segment, per
     /// [syntax.md#disambiguating--from-comparison](../../../../docs/syntax.md#disambiguating--from-comparison).
