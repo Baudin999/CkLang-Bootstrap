@@ -122,7 +122,7 @@ pub(super) fn read_state_layout(
             ));
         };
         let ty = lift_required_type_ref(tref, src, scope, interner, &[]);
-        if !rides_one_state_word(&ty, tref.node().span, src, interner) {
+        if !rides_one_state_word(&ty, interner) {
             return Err(super::lowering_failed(&LowerError::StateWidth(
                 tref.node().span,
             )));
@@ -142,14 +142,29 @@ pub(super) fn read_state_layout(
 }
 
 /// Whether a state field's declared type rides ONE word of the state region
-/// this slice: an `Int`/`i64` value, or the floor region spelled `Region`
-/// (declared in `Floor.ckh`, so it lifts `Unknown` in every other module —
-/// the `MA3b` by-name width-fallback precedent). A floor-drift tell
-/// (CLAUDE.md §5) kept deliberately: deleting it needs cross-module
-/// type-position resolution (module-system slice) or the slice-5 record ABI;
-/// `state { mailbox: Region }` actors break without it.
-fn rides_one_state_word(ty: &Ty, ty_span: Span, src: &str, interner: &ck_hir::Interner) -> bool {
-    ck_types::is_word_int_ty(ty, interner) || span_text(src, ty_span).trim() == "Region"
+/// this slice: an `Int`/`i64` value, or the floor's `Region` — recognized by
+/// its **checked type**, never by source text. Cross-module type-position
+/// resolution (the nominal-roster landing) now lifts `Region` (declared in
+/// `Floor.ckh`) to its canonical nominal in every module, so the old
+/// `== "Region"` floor-drift tell is gone: [`is_floor_region`] answers by id.
+fn rides_one_state_word(ty: &Ty, interner: &ck_hir::Interner) -> bool {
+    ck_types::is_word_int_ty(ty, interner) || is_floor_region(ty, interner)
+}
+
+/// Whether `ty` is the floor's `Region` record, recognized by its canonical
+/// nominal [`TypeId`] (the project-global roster) rather than by raw source
+/// text. Because it follows the roster, a `type MyRegion = Region` binding that
+/// resolves to that id is honored — the old `== "Region"` text probe missed it.
+/// The `"Region"` here is a forward roster lookup (the sanctioned resolution
+/// path `lift_scope_head` itself takes), not a probe on a resolved name.
+pub(super) fn is_floor_region(ty: &Ty, interner: &ck_hir::Interner) -> bool {
+    let Ty::Nominal { id, .. } = ty else {
+        return false;
+    };
+    interner
+        .symbol("Region")
+        .and_then(|sym| interner.nominal_id(sym))
+        == Some(*id)
 }
 
 /// Fold a state default that is a plain `Int` literal, else `None` (the

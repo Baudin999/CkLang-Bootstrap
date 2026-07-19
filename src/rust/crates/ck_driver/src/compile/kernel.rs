@@ -30,7 +30,7 @@
 //! effect). An unknown tag calls `Scheduler::bad_tag`, whose raise rides the
 //! dispatch's post-call check out — observable, never a silent drop.
 
-use ck_hir::{FnId, Interner, ItemRef, LocalId, Resolution};
+use ck_hir::{FnId, Interner, ItemRef, LocalId, ModuleScope, Resolution};
 use ck_lower::floor_ir::{
     Body, BodyBuilder, ConstVal, ExprKind, IndirectSig, LetBinding, ScalarBinOp, Stmt, StmtKind,
     Terminator,
@@ -39,7 +39,7 @@ use ck_lower::layout::ValueRepr;
 use ck_lower::{arena_cell, raise_cell};
 use ck_span::Span;
 use ck_syntax::ActorDecl;
-use ck_types::Ty;
+use ck_types::{Ty, lift_required_type_ref};
 
 use super::receive::ReceiveDispatch;
 use super::state::StateLayout;
@@ -156,13 +156,17 @@ fn module_fn(
 /// offsets of the actor's `mailbox`/`clock` state fields when BOTH are
 /// declared `Region`-typed, `None` when neither is. Declaring only one, or
 /// one at a non-`Region` type, is an honest error — never a half-wired
-/// kernel.
+/// kernel. `Region`-ness is decided by the field's **checked type** (its
+/// canonical nominal id), never by raw source text, so a `type MyRegion =
+/// Region` binding is honored where the old text probe missed it.
 ///
 /// # Errors
 /// [`CompileError`] naming the convention for a partial/mistyped declaration.
 pub(super) fn kernel_handle_offsets(
     actor: ActorDecl<'_>,
     src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
 ) -> Result<Option<(u32, u32)>, CompileError> {
     let Some(state) = actor.state_block() else {
         return Ok(None);
@@ -174,7 +178,8 @@ pub(super) fn kernel_handle_offsets(
             continue;
         };
         let offset = 16 + 8 * u32::try_from(i).unwrap_or(0);
-        let is_region = span_text(src, tref.node().span).trim() == "Region";
+        let ty = lift_required_type_ref(tref, src, scope, interner, &[]);
+        let is_region = super::state::is_floor_region(&ty, interner);
         match name.text(src) {
             "mailbox" => mailbox = Some((offset, is_region)),
             "clock" => clock = Some((offset, is_region)),
@@ -192,12 +197,6 @@ pub(super) fn kernel_handle_offsets(
                 .into(),
         )),
     }
-}
-
-/// The source text under `span` (empty for an out-of-range span).
-fn span_text(src: &str, span: Span) -> &str {
-    src.get(span.start.to_usize()..span.end.to_usize())
-        .unwrap_or("")
 }
 
 /// The **dispatch router** body (see the module docs): read the region base

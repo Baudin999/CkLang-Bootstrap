@@ -345,3 +345,92 @@ fn r8_const_eval_engine_matches_no_glyph_trait_or_type_name() {
         violations.join("\n")
     );
 }
+
+/// V6 (CLAUDE.md tell #5) — a stdlib type is recognized by its canonical
+/// `TypeId` (the nominal roster / `Interner::string_id()`), NEVER by a
+/// `resolve(...) == "String"` name/source comparison. The four surviving such
+/// probes — the `String`/`EmptyString` lift fallbacks in `ck_types` and the
+/// kernel/state `Region` text-matches in `ck_driver` — died in the probe-kill
+/// slice; this rule keeps them dead across EVERY production crate, where V3
+/// covered only the `ck_lower`/`ck_codegen` ABI path.
+///
+/// The scan targets the PROBE SHAPE — a `"String"` / `"EmptyString"` / `"Region"`
+/// string literal flanked by `==` or `!=` — not the bare literal: a FORWARD
+/// roster lookup (`interner.symbol("Region")`, `intern(...)`, the sanctioned
+/// resolution path) and a diagnostic string are legitimate and untouched.
+const V6_PROBE_NAMES: &[&str] = &["String", "EmptyString", "Region"];
+
+/// The one production file exempt from V6: the sanctioned N1 name→id binding
+/// (`plan_values_02.md` §5). `alloc_newtype` / `alloc_record` tie the declared
+/// `String` / `EmptyString` name to its well-known `TypeId` here with the only
+/// owner-sanctioned name comparison — the source every id-keyed recognition
+/// downstream depends on. Matched by path suffix.
+const V6_ALLOWED_FILES: &[&str] = &["ck_resolve/src/lib.rs"];
+
+/// The `==`/`!=` probe needles for one type name, whitespace-stripped so
+/// rustfmt spacing (`x == "String"`) and any other spacing collapse to the same
+/// canonical form. A forward lookup (`symbol("String")`) has no adjacent
+/// comparison operator and never matches.
+fn v6_probe_needles(name: &str) -> [String; 4] {
+    [
+        format!("==\"{name}\""),
+        format!("!=\"{name}\""),
+        format!("\"{name}\"=="),
+        format!("\"{name}\"!="),
+    ]
+}
+
+#[test]
+fn v6_stdlib_type_recognized_by_id_never_a_name_probe() {
+    let mut violations = Vec::new();
+    let mut seen_allowed: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    for (path, src) in all_production_sources() {
+        let display = path.to_string_lossy();
+        let allowed = V6_ALLOWED_FILES
+            .iter()
+            .find(|a| display.ends_with(*a))
+            .copied();
+        for (i, line) in src.lines().enumerate() {
+            if line.trim_start().starts_with("//") {
+                continue;
+            }
+            let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+            for name in V6_PROBE_NAMES {
+                if v6_probe_needles(name)
+                    .iter()
+                    .any(|needle| compact.contains(needle.as_str()))
+                {
+                    match allowed {
+                        Some(a) => {
+                            seen_allowed.insert(a);
+                        }
+                        None => violations.push(format!(
+                            "  - {}:{}: `== \"{name}\"` name probe — recognize the \
+                             type by its `TypeId` (nominal roster / `string_id()`), \
+                             never a name comparison",
+                            path.display(),
+                            i + 1
+                        )),
+                    }
+                }
+            }
+        }
+    }
+    // A stale allow-list entry is invisible debt (CLAUDE.md): each exempt file
+    // must still carry a real probe, else the exemption is deleted.
+    let stale: Vec<&&str> = V6_ALLOWED_FILES
+        .iter()
+        .filter(|a| !seen_allowed.contains(**a))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "architectural-rule V6 allow-list is stale (no name-probe found in the \
+         exempt file — delete the entry):\n  - {stale:?}"
+    );
+    assert!(
+        violations.is_empty(),
+        "architectural-rule V6 violated (a stdlib type is recognized by a \
+         `== \"Name\"` name probe rather than its `TypeId` — CLAUDE.md tell #5):\n{}",
+        violations.join("\n")
+    );
+}

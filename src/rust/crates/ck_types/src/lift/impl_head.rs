@@ -145,9 +145,10 @@ fn collect_head_args(
 }
 
 /// Resolve a head identifier to its [`TypeId`] for the impl-head lift: the
-/// module scope first, then the project-global nominal roster, then the
-/// well-known value-type ids (`String` / `EmptyString`). `None` for a head that
-/// names no parameterized type (a scalar, a `fn`, an unknown).
+/// module scope first, then the project-global nominal roster (which carries
+/// `String` / `EmptyString` like any other declared type — no by-name fallback
+/// needed). `None` for a head that names no parameterized type (a scalar, a
+/// `fn`, an unknown).
 fn resolve_head_type_id(
     head: &str,
     scope: &ModuleScope,
@@ -157,14 +158,7 @@ fn resolve_head_type_id(
     if let Some(ItemRef::Type(id)) = scope.lookup(sym).map(|e| e.item) {
         return Some(id);
     }
-    if let Some(id) = interner.nominal_id(sym) {
-        return Some(id);
-    }
-    match head {
-        "String" => interner.string_id(),
-        "EmptyString" => interner.empty_string_id(),
-        _ => None,
-    }
+    interner.nominal_id(sym)
 }
 
 /// Build a [`ConstExpr`] from a value-expression CST node — a `TypeExpr` naming

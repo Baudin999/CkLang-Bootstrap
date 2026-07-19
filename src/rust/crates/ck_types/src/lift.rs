@@ -207,18 +207,12 @@ fn lift_type_expr(
         return ty;
     }
 
-    // `String` / `EmptyString` are root stdlib types — **in scope unqualified in
-    // every module** (`docs/modules.md` "Stdlib"), exactly like the scalar
-    // leaves. When a module's own scope has no `String` entry (a provider unit
-    // that never imports `Types`), they still resolve here, via the well-known
-    // id the resolver bound from the declared name (`plan_values_02.md` §5 —
-    // the sanctioned name→id binding, retired with the literals slice). This is
-    // the `String<size>` analogue of `well_known_scalar`, not a `Ty`-variant
-    // fallback: the value slice deleted that; this resolves to the DECLARED
-    // nominal so the whole program agrees on one `String` `TypeId`.
-    if let Some(ty) = well_known_value_type(head, generic_args, src, scope, interner, generics) {
-        return ty;
-    }
+    // `String` / `EmptyString` need no by-name fallback here: they are ordinary
+    // root-stdlib declarations, resolved above by `lift_scope_head` through the
+    // project-global nominal roster — a provider unit that never imports `Types`
+    // still reaches the one canonical `TypeId` the declaring unit allocated
+    // (`plan_values_02.md` §5). The old `well_known_value_type` name-match probe
+    // was a dead duplicate of that path and is gone.
 
     // The two remaining `Ty`-level built-ins, as fallbacks only. Neither
     // accepts generic arguments.
@@ -255,36 +249,7 @@ pub(crate) fn lift_type_name(
     if let Some(ty) = lift_scope_head(head, None, src, scope, interner, generics) {
         return ty;
     }
-    if let Some(ty) = well_known_value_type(head, None, src, scope, interner, generics) {
-        return ty;
-    }
     builtin_ty(head).unwrap_or(Ty::Unknown)
-}
-
-/// Resolve `String` / `EmptyString` against the interner's well-known
-/// value-type ids (the root-stdlib globals, `plan_values_02.md` §5). Bare
-/// `String` takes its registered arity default (`String<64>`); `String<N>`
-/// lifts its explicit value argument through the same [`lift_generic_args`]
-/// path a scope-resolved head takes, so the two spellings produce the identical
-/// type. `None` for any other head, or when the roster is unloaded.
-fn well_known_value_type(
-    head: &str,
-    generic_args: Option<&SyntaxNode>,
-    src: &str,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-    generics: GenericParamMap<'_>,
-) -> Option<Ty> {
-    let id = match head {
-        "String" => interner.string_id()?,
-        "EmptyString" => interner.empty_string_id()?,
-        _ => return None,
-    };
-    let args = match generic_args {
-        Some(args_node) => lift_generic_args(args_node, id, src, scope, interner, generics),
-        None => arity_default_args(id, scope, interner),
-    };
-    Some(Ty::nominal(id, args))
 }
 
 /// Lift a type-position head that names a module-scope item, or a type declared

@@ -406,7 +406,7 @@ fn state_behavior<'src>(
         None => empty_behavior_body(f.tree.span),
     };
     let span = body_node.map_or(f.tree.span, |n| n.span);
-    if let Some(handles) = super::kernel::kernel_handle_offsets(actor, &f.src)? {
+    if let Some(handles) = super::kernel::kernel_handle_offsets(actor, &f.src, scope, interner)? {
         return kernel_wrapped_behavior(
             (&layout, spawn_floor, dispatch),
             handles,
