@@ -1,0 +1,69 @@
+mod Att
+
+"""
+Att — the tensor_attention stone's shared surface: the region accessors, the
+verdict/fold atoms, and the PURE first-max-wins tie rule, in ONE module so BOTH
+Main.ck (the exit-42 proof chain) and Probes.ck (the native test fns) call the one
+definition (N5 / E0302 — a cross-module callee must be public via a `.ckh`; the
+`Back`/`Fed`/`Race` precedent).
+
+WHY THE ACCESSORS LIVE HERE, NOT IN MAIN (the per-module memory wall — the
+`Back.ckh` erratum, plan_training.md §6.5). The `test fn` memory wall (debt #57)
+is now PER-MODULE, not per-call-graph: `Alloc::os_acquire` and `Floor::store`
+lower directly inside a `test fn`, and a `Floor::load` reached through a
+CROSS-MODULE call lowers too — what still walls is a `Floor::load` emitted in the
+SAME module as the test fn. So the region READS route through `Att::lane` (one
+module boundary away) and the attention MEMORY kernels — `matmul` scores,
+`argmax_rows`, `gather_rows`, `scatter_add_rows`, `sgd_update` — become fully
+`test fn`-reachable (Probes.ck). `put`/`lane` live HERE for exactly that reason.
+
+THE HARD-ATTENTION DESIGN (integer-native, plan_training.md §5/§7). Scores
+`S = Q·Kᵀ` are ONE `Tensor::matmul` with K's stride pair swapped — the free
+transpose, no new kernel. Selection is `Tensor::argmax_row`, DETERMINISTIC
+first-max-wins (a tie resolves to the LOWEST index — `argmax3` below is that rule
+in pure scalars, the spec `argmax_row` implements). Output `O = V[sel]` is
+`Tensor::gather_rows`. The backward, with the selection held CONSTANT, is
+`Tensor::scatter_add_rows` — `dV[sel] += dO` — so a value row NEVER selected is
+BIT-UNCHANGED (its gradient exactly zero, an integer bit-fact, not an epsilon).
+NO softmax, NO exp, NO normalization, NO `/`, NO float — every op is
+compare/add/load/store. NO new intrinsic, NO floor change — pure CkLang over the
+`Floor` leaves and the `Tensor` kernels.
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
+/// store so a `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). CROSS-MODULE by design: a direct
+/// `Floor::load` in the test module still walls, but this one — reached across the
+/// module boundary — lowers, so Probes can read back region results.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>One equality check: 0 when `got == want`, else the failure
+/// `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>One strict-order check: 0 when `hi > lo` (the loss STRICTLY
+/// decreased), else the failure `code`.</summary>
+fn bad_gt(hi: Int, lo: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>One hard-attention training step on the value matrix `v` (selection
+/// held CONSTANT): gather `o = v[sel]`, `do = 2(o − t)` (`backward_loss`), zero
+/// `dv`, scatter-add `dv[sel] += do`, then `v -= dv >> lr_shift` (`sgd_update`).
+/// `m`×`dvw` dense row-major `Int` lanes. The learning rate is a RIGHT SHIFT —
+/// integer-native, no divide. Only rows named in `sel` move; a `v` row never
+/// selected is BIT-UNCHANGED. The composed forward→loss→backward→update recipe,
+/// one kernel for Main's loop and Probes.</summary>
+fn train_step(v: Region, t: Region, sel: Region, o: Region, do: Region, dv: Region, m: usize, dvw: usize, lr_shift: Int) -> Unit
+
+/// <summary>The FIRST-MAX-WINS tie rule in pure scalars: the index (0/1/2) of the
+/// first maximal of three scores, replacing the running best ONLY on a strict `>`
+/// — so a tie resolves to the LOWEST index. This is the deterministic rule that
+/// the memory kernel `Tensor::argmax_row` implements; asserting it here (with a
+/// deliberate tie) pins the rule independently of any region. Pure, no
+/// memory.</summary>
+fn argmax3(a: Int, b: Int, c: Int) -> Int

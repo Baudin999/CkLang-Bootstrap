@@ -10,7 +10,8 @@ training itself are all CkLang over the registered floor leaves.
 `tests/corpus/tensor_train/` (the learning proof), `tests/corpus/tensor_race/`
 (the drag race), `tests/corpus/tensor_fed/` (the federation proof), and
 `tests/corpus/tensor_backprop/` (the general matmul + its zero-cost-transpose
-backward) are the canonical stones, over `tests/corpus/stdlib/Tensor.ck`/`.ckh`;
+backward), and `tests/corpus/tensor_attention/` (integer-native hard attention over
+that matmul) are the canonical stones, over `tests/corpus/stdlib/Tensor.ck`/`.ckh`;
 when this doc and that source disagree, the source wins.
 
 It is not a log. It is the set of rules the substrate obeys, stated once.
@@ -157,6 +158,22 @@ and countable.
   learns). Run exit 42, 6 native tests. Emits `backprop.results` (12
   deterministic words). **The memory kernels are, for the FIRST time, asserted
   natively in `test fn`s** — the memory wall partially fell (§6, 2026-07-19).
+- `tensor_attention` — HARD (argmax) single-head attention over the matmul
+  substrate, INTEGER-NATIVE: NO softmax, NO exp, NO normalization, NO division —
+  every op is add/sub/mul/shift/compare/load/store. Scores `S = Q·Kᵀ` are ONE
+  `Tensor::matmul` with K's stride pair swapped (the free transpose — reuse, not a
+  new kernel); selection is `Tensor::argmax_row` (DETERMINISTIC first-max-wins,
+  ties → lowest index); output is `Tensor::gather_rows`; the backward, selection
+  held CONSTANT, is `Tensor::scatter_add_rows` (`dV[sel] += dO`). Proves ATT-1
+  (forward: scores-via-matmul + argmax incl. a DELIBERATE tie row + gather, vs the
+  hand tables + confidence margins, δ=1), ATT-2 (sparse-gradient exactness — the
+  selected rows receive exactly the hand gradient AND every non-selected V row is
+  BIT-UNCHANGED, a bit-assertion the integer substrate makes that float autodiff
+  cannot), ATT-3 (attention-substrate training: freeze Q/K, train V, loss `8843 →
+  … → 0` EXACTLY; the routed rows converge, the un-routed rows never move). Run
+  exit 42, 7 native tests. Emits `attention.results` (20 deterministic words). New
+  reusable kernels in `Tensor.ck`: `max2`, `fill`, `argmax_row`, `argmax_rows`,
+  `gather_rows`, `scatter_add_rows` — all pure CkLang, no new intrinsic.
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
@@ -175,10 +192,12 @@ and countable.
   against another runtime's is a runner-side comparison of emitted numbers, not a
   property a single stone can assert. The stone emits its numbers; the comparison
   is external.
-- **Attention / transformer blocks, multi-layer nets, real activations** — the
-  substrate today is one linear node + `relu`. Matmul geometry exists
-  (`Tensor::matvec`, strided, transpose-as-view); attention/softmax/layernorm
-  await the value-type and float-lane slices.
+- **SOFT attention / transformer blocks, multi-layer nets, real activations** —
+  HARD (argmax) attention has LANDED (`tensor_attention`, ATT-1/2/3), integer-native
+  over the matmul substrate. What remains deferred (ATT-4): SOFT attention (a
+  `2^x`-shift score weighting instead of a hard pick — still no float, but a
+  distribution not an argmax), sequence stacking, multi-head, and softmax/layernorm
+  proper. These await the value-type and (for true softmax) float-lane slices.
 - **Float lanes** — everything is integer fixed-point (deliberate: no rounding-order
   variance, so DV can demand exact bit-identity). Float training (and its
   weaker, tolerance-based determinism) is a separate design.
@@ -414,6 +433,66 @@ uses A (2×3) = `[[1,2,3],[4,5,6]]`, B (3×2) = `[[7,8],[9,10],[11,12]]`, upstre
   the value-type and float-lane work, §5). Named so MM-1/2/3's single-step,
   linear scope is explicit.
 
+### ATTENTION — hard (argmax) attention, integer-native (`tensor_attention`)
+
+**The thesis.** Single-head HARD attention is nothing but the matmul substrate +
+three small kernels, entirely in integer arithmetic — NO softmax, NO exp, NO
+normalization, NO division. Scores `S = Q·Kᵀ` are ONE `matmul` with K's stride
+pair swapped (the free transpose — no new kernel); the per-query pick is
+`argmax_row` (DETERMINISTIC first-max-wins: the running best is replaced only on a
+strict `>`, so a tie resolves to the LOWEST index); the output is
+`gather_rows` (`O[i] = V[sel[i]]`); the backward, with the selection held
+CONSTANT (hard attention's piecewise-constant regime), is `scatter_add_rows`
+(`dV[sel[i]] += dO[i]`). `tensor_attention` uses Q (3×2) = `[[3,0],[0,3],[2,2]]`,
+K (3×2) = `[[2,1],[1,2],[1,1]]`, V (3×2) = `[[10,11],[20,21],[30,31]]`, giving
+scores `S = [[6,3,3],[3,6,3],[6,6,4]]`, selection `sel = [0,1,0]` (row 2 a
+DELIBERATE 6-6 tie → index 0), margins `[3,3,0]` (δ=1: rows 0/1 confident, the tie
+margin exactly 0 — the ambiguity signal).
+
+- **ATT-1 — forward correctness (PROVEN).** *Claim:* scores-via-matmul, the
+  first-max-wins argmax (INCLUDING the tie row), the confidence margins, and the
+  gather reproduce the hand tables. *Scope:* the one constructed 3×3·(d=2)
+  example; hard selection only. *Falsifier:* any score cell → **exit 10**, any
+  `sel` → **exit 11**, any margin (or the δ semantics: confident rows > 0, tie ==
+  0) → **exit 12**, any output cell → **exit 13**. *Verified by:* the stone, exit
+  42, and natively by `forward_reproduces_hand_attention`,
+  `argmax_row_breaks_tie_to_lowest_index`, `argmax3_first_max_wins_breaks_ties_low`,
+  `max2_and_margin_arithmetic`.
+
+- **ATT-2 — sparse-gradient exactness (PROVEN).** *Claim:* with the selection
+  treated as CONSTANT, the backward routes `dO` to the selected V rows
+  (`dV[sel[i]] += dO[i]`, accumulating — a row selected by several queries sums
+  their gradients) AND every NON-selected V row's gradient is EXACTLY zero. Two
+  halves, both bit-exact: a ZERO-init pass gives the selected rows their hand
+  gradient and the un-selected row `[0,0]` EXACTLY; a SENTINEL-init pass leaves the
+  un-selected row BIT-UNCHANGED (the sentinel survives verbatim). *Scope:* HARD
+  attention, selection-as-constant (the piecewise-constant regime — NOT the
+  soft/differentiable-selection case). *The integer substrate makes "gradient is
+  exactly zero" a bit-assertion, not an epsilon claim — float autodiff cannot state
+  this.* *Falsifier:* a selected/zero lane wrong → **exit 14**, the sentinel not
+  surviving on a non-selected row → **exit 15**. *Verified by:* the stone, exit 42,
+  and natively by `sparse_backward_routes_and_leaves_unselected_untouched`.
+
+- **ATT-3 — attention-substrate training (PROVEN).** *Claim:* freezing Q and K
+  (so the selection is FIXED and hand-known), training V by SGD on the squared-error
+  loss of O against a target (lr = right shift 3) STRICTLY decreases the loss and
+  CONVERGES EXACTLY: `L0 = 8843`, `L1 = 3368 < L0`, and the loop lands `Lf = 0`
+  with the routed V rows at their targets — while the un-routed row `V[2]` NEVER
+  moves (bit-unchanged `[30,31]`). *Scope:* the constructed target/shift; shift 3
+  (`2³ = 8 ≥` both routing factors 4 and 2) so the arithmetic-shift floor never
+  overshoots and convergence is exact. *Falsifier:* `L0 ≠ 8843` → **exit 16**,
+  `L1 ≥ L0` → **exit 17**, not converged (loss ≠ 0 / a routed row off target) →
+  **exit 18**, an un-routed row moved → **exit 19**. *Verified by:* the stone, exit
+  42, and natively by `descent_step_decreases_loss_and_freezes_unrouted_row`.
+
+- **ATT-4 — soft / stacked / multi-head attention (DEFERRED).** *Claim (not
+  made):* SOFT attention (a `2^x`-shift score weighting — a distribution, not an
+  argmax), sequence stacking, multi-head, or softmax/layernorm proper. *Why
+  deferred:* the hard, single-head, single-step scope is what this slice proves;
+  soft weighting needs a normalization discipline (still integer, a shift-sum), and
+  true softmax awaits the float-lane work (§5). Named so ATT-1/2/3's hard,
+  single-head scope is explicit.
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -484,6 +563,22 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 18   | **MM-3**: descent post-step loss `L1` = 538                | `loss1 == 538` |
 | 19   | **MM-3**: loss STRICTLY decreased (the substrate learned)  | `loss0 > loss1` |
 
+### `tensor_attention` (the attention proof — ATT-1, ATT-2, ATT-3)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — ATT-1, ATT-2, ATT-3 all held                        | pass  |
+| 10   | **ATT-1**: scores `S = Q·Kᵀ` (matmul, K swapped)           | S lanes |
+| 11   | **ATT-1**: selection argmax, first-max-wins (incl. tie)    | `sel == [0,1,0]` |
+| 12   | **ATT-1**: margins (δ-confidence + tie == 0)               | margin lanes |
+| 13   | **ATT-1**: output gather `O = V[sel]`                      | O lanes |
+| 14   | **ATT-2**: sparse gradient — selected exact, non-sel `= 0` | dV zero-init lanes |
+| 15   | **ATT-2**: non-selected V row BIT-UNCHANGED (sentinel)     | dV sentinel lanes |
+| 16   | **ATT-3**: training initial loss `L0` = 8843               | `loss0 == 8843` |
+| 17   | **ATT-3**: loss STRICTLY decreased (`L0 > L1`)             | `loss0 > loss1` |
+| 18   | **ATT-3**: converged exactly (loss 0 / routed rows target) | `lossf == 0` etc. |
+| 19   | **ATT-3**: an un-routed V row moved (must be unchanged)    | `V[2] == [30,31]` |
+
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
@@ -511,6 +606,10 @@ each claim is worth. Five statuses, never blurred:
 | MM-2   | backward IS forward over transposed views (dA=dC·Bᵀ, dB=Aᵀ·dC, Cᵀ) | **PROVEN** | `tensor_backprop` exit 42 (else 14/15/16) |
 | MM-3   | a matmul-substrate descent step decreases loss (6400→538) | **PROVEN** | `tensor_backprop` exit 42 (else 17/18/19) |
 | MM-4   | batched / multi-step / nonlinear matmul training | **DEFERRED** | — (needs `+=` batch, activations, float lanes) |
+| ATT-1  | hard-attention forward: scores-via-matmul + argmax (incl. tie) + gather | **PROVEN** | `tensor_attention` exit 42 (else 10..13) |
+| ATT-2  | sparse-gradient exactness: selected exact, non-selected BIT-UNCHANGED | **PROVEN** | `tensor_attention` exit 42 (else 14/15) |
+| ATT-3  | attention-substrate training: loss → 0 exactly, un-routed rows untouched | **PROVEN** | `tensor_attention` exit 42 (else 16..19) |
+| ATT-4  | soft / 2^x-shift scoring, sequence stacking, multi-head | **DEFERRED** | — (needs shift-sum normalization; softmax needs float lanes) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim
@@ -535,13 +634,17 @@ even there the WORDS are the stone's; the runner only checks equality (DV-2). It
 invents nothing: every number on screen traces to a stone's output. If the runner
 and a stone ever disagree, the stone wins — the runner is a lens, not a source.
 
-The runner's six acts map to the ledger: (1) LEARNING renders `tensor_train`'s
-fixed loss curve, certified by its exit 42; (2) INTEGRITY renders DV-1 / MSR-1 /
-CCR-1 from `tensor_race`'s words and exit; (3) FEDERATION renders FED-1 / DV-4 /
-FED-2 from `tensor_fed`'s `fed.results` words — shard A/B → merged → centralized
-(the bit-equality highlighted), the post-merge landing on 32 — certified by its
-exit 42; (4) CROSS-INVOCATION measures DV-2 by diffing `tensor_race` AND
-`tensor_fed` runs (the latter's 12 words are ALL deterministic, so the whole file
-is compared); (5) TEST scoreboards the four native suites; (6) the SUMMARY panel
-prints this ledger with PROVEN/MEASURED/DEFERRED badges. The runner is where
-DV-2 becomes evidence; everything else it merely shows.
+The runner's acts map to the ledger: (1) LEARNING renders `tensor_train`'s fixed
+loss curve, certified by its exit 42; (2) INTEGRITY renders DV-1 / MSR-1 / CCR-1
+from `tensor_race`'s words and exit; (3) FEDERATION renders FED-1 / DV-4 / FED-2
+from `tensor_fed`'s `fed.results` words — shard A/B → merged → centralized (the
+bit-equality highlighted), the post-merge landing on 32 — certified by its exit 42;
+(4) MATMUL renders MM-1 / MM-2 / MM-3 from `tensor_backprop`'s words; (4b) ATTENTION
+renders ATT-1 / ATT-2 / ATT-3 from `tensor_attention`'s `attention.results` words —
+scores S = Q·Kᵀ, the argmax selection (with the tie), the margins, the gather, and
+the trained V (routed rows → loss 0, un-routed row frozen); (5) CROSS-INVOCATION
+measures DV-2 by diffing `tensor_race`, `tensor_fed`, `tensor_backprop` AND
+`tensor_attention` runs (the latter three's words are ALL deterministic, so each
+whole file is compared); (6) TEST scoreboards the SIX native suites; (7) the
+SUMMARY panel prints this ledger with PROVEN/MEASURED/DEFERRED badges. The runner
+is where DV-2 becomes evidence; everything else it merely shows.

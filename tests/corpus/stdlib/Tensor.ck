@@ -248,3 +248,104 @@ fn backward_loss(pred: Region, truth: Region, dout: Region, len: usize) -> Unit 
     i with mut i + 1::usize;
   }
 }
+
+// ── The attention half — hard (argmax) selection over the same geometry ──
+//
+// Hard, integer-native single-head attention: `S = Q·Kᵀ` (matmul, K's strides
+// swapped — the free transpose), `sel = argmax_row(S)` (first-max-wins),
+// `O = gather_rows(V, sel)`, and — selection held constant — the backward
+// `dV[sel] += dO` (scatter_add_rows). NO softmax, NO exp, NO `/`, NO float — every
+// op below is a compare, an add, or a load/store leaf under the ONE indexing law.
+
+// The 2-argument max — `max(a, b)` as a branch, the sibling of `relu` (`max(x,0)`).
+// The second-best/margin arithmetic of hard attention. Pure scalar, no memory.
+fn max2(a: Int, b: Int) -> Int {
+  match a > b {
+    true  -> a
+    false -> b
+  }
+}
+
+// Fill `len` dense lanes of `r` with `v` — the general buffer initializer (zero a
+// gradient buffer, seed a sentinel). Thin `while<N>` wrapper over the store leaf;
+// the 4096 ceiling is the shared bounded-everything choice. `r` fences `len * 8`.
+fn fill(r: Region, len: usize, v: Int) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < len {
+    Floor::store::<Int>(Floor::handle_at(r, i * 8::usize), v);
+    i with mut i + 1::usize;
+  }
+}
+
+// The argmax of one strided row: the index of the FIRST maximal element,
+// DETERMINISTIC first-max-wins. The running best (`best_j`/`best_v`) is replaced
+// ONLY on a strict `>` — an equal later element leaves the earlier index in place,
+// so a tie resolves to the LOWEST index, reproducibly (the tie rule, pinned by a
+// deliberate tie in the attention stone). `best_v` seeds from column 0; the loop
+// scans `1..n`. The replace is the match-CHOSEN-VALUE law (a store/assign never
+// sits in a `match` arm — plan_training.md §6.1): `with mut match repl { … }`.
+fn argmax_row(s: Region, row: usize, n: usize, row_stride: usize, col_stride: usize) -> usize {
+  let mut j: usize = 1::usize;
+  let mut best_j: usize = 0::usize;
+  let mut best_v: Int = Floor::load::<Int>(Floor::handle_at(s, offset_of(row, 0::usize, row_stride, col_stride)));
+  while<4096> j < n {
+    let v = Floor::load::<Int>(Floor::handle_at(s, offset_of(row, j, row_stride, col_stride)));
+    let repl = v > best_v;
+    best_j with mut match repl { true -> j     false -> best_j };
+    best_v with mut match repl { true -> v     false -> best_v };
+    j with mut j + 1::usize;
+  }
+  best_j
+}
+
+// The per-row argmax: `sel[i] = argmax_row(s, i, …)` for every row, written as an
+// `Int` lane (`bj::Int` — the index materialized into the lane). `sel` is the
+// hard-attention selection vector, computed once with `Q`/`K` frozen. Reads `s`,
+// writes `sel` (dense `m` lanes).
+fn argmax_rows(s: Region, sel: Region, m: usize, n: usize, row_stride: usize, col_stride: usize) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < m {
+    let bj = argmax_row(s, i, n, row_stride, col_stride);
+    Floor::store::<Int>(Floor::handle_at(sel, i * 8::usize), bj::Int);
+    i with mut i + 1::usize;
+  }
+}
+
+// Gather rows by index: `o[i, ·] = v[sel[i], ·]`. The selection lane is read back
+// as an `Int` and used as a `usize` row index (`si::usize`) into the ONE indexing
+// law. The OUTPUT of hard attention — loads/stores only, no arithmetic. `v` is the
+// `[n, dv]` value view, `o` the `[m, dv]` output, each under its own stride pair.
+fn gather_rows(v: Region, sel: Region, o: Region, m: usize, dv: usize, v_rs: usize, v_cs: usize, o_rs: usize, o_cs: usize) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < m {
+    let si = Floor::load::<Int>(Floor::handle_at(sel, i * 8::usize));
+    let mut c: usize = 0::usize;
+    while<4096> c < dv {
+      let val = Floor::load::<Int>(Floor::handle_at(v, offset_of(si::usize, c, v_rs, v_cs)));
+      Floor::store::<Int>(Floor::handle_at(o, offset_of(i, c, o_rs, o_cs)), val);
+      c with mut c + 1::usize;
+    }
+    i with mut i + 1::usize;
+  }
+}
+
+// Scatter-ADD rows by index: `dv_out[sel[i], ·] += do[i, ·]`, accumulating (a
+// value row selected by several queries sums their gradients). The BACKWARD of
+// hard attention, selection held CONSTANT. It touches ONLY the rows named in
+// `sel`, so any row never selected is left BIT-UNCHANGED (its gradient is exactly
+// zero). The read-add-store is one lane; the caller zeroes `dv_out` first for the
+// pure gradient, or seeds a sentinel to witness the unselected rows survive.
+fn scatter_add_rows(do: Region, sel: Region, dv_out: Region, m: usize, dv: usize, do_rs: usize, do_cs: usize, dv_rs: usize, dv_cs: usize) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < m {
+    let si = Floor::load::<Int>(Floor::handle_at(sel, i * 8::usize));
+    let mut c: usize = 0::usize;
+    while<4096> c < dv {
+      let g = Floor::load::<Int>(Floor::handle_at(do, offset_of(i, c, do_rs, do_cs)));
+      let cur = Floor::load::<Int>(Floor::handle_at(dv_out, offset_of(si::usize, c, dv_rs, dv_cs)));
+      Floor::store::<Int>(Floor::handle_at(dv_out, offset_of(si::usize, c, dv_rs, dv_cs)), cur + g);
+      c with mut c + 1::usize;
+    }
+    i with mut i + 1::usize;
+  }
+}

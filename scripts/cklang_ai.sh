@@ -2,9 +2,10 @@
 # cklang_ai.sh — the CkLang AI-substrate evidence runner + reporter.
 #
 # Runs the training stones (tensor_train, tensor_race, tensor_fed,
-# tensor_backprop) and their native test suites, then RENDERS what they emitted:
-# the loss curve, the DV/MSR/CCR words of race.results, the FedAvg glue, the
-# matmul forward/backward/descent of backprop.results, the cross-invocation
+# tensor_backprop, tensor_attention) and their native test suites, then RENDERS
+# what they emitted: the loss curve, the DV/MSR/CCR words of race.results, the
+# FedAvg glue, the matmul forward/backward/descent of backprop.results, the
+# integer-native hard-attention words of attention.results, the cross-invocation
 # determinism diff, and the claims ledger. It
 # is PRESENTATION tooling in the scripts/ tier — the same tier as
 # scripts/training/'s Python: it lives OUTSIDE the language, imports nothing from
@@ -38,6 +39,7 @@ RACE_DIR="$REPO_ROOT/tests/corpus/tensor_race"
 MATVEC_DIR="$REPO_ROOT/tests/corpus/tensor_matvec"
 FED_DIR="$REPO_ROOT/tests/corpus/tensor_fed"
 BACKPROP_DIR="$REPO_ROOT/tests/corpus/tensor_backprop"
+ATTENTION_DIR="$REPO_ROOT/tests/corpus/tensor_attention"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -129,6 +131,22 @@ interpret_backprop_exit() {
     17) echo "MM-3: descent initial loss was not 6400" ;;
     18) echo "MM-3: descent post-step loss was not 538" ;;
     19) echo "MM-3 FALSIFIED: the loss did not strictly decrease" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_attention_exit() {
+  case "$1" in
+    42) echo "pass — ATT-1, ATT-2, ATT-3 all held" ;;
+    10) echo "ATT-1 FALSIFIED: scores S = Q·Kᵀ (matmul, K swapped) wrong" ;;
+    11) echo "ATT-1 FALSIFIED: selection argmax (first-max-wins, incl. tie) wrong" ;;
+    12) echo "ATT-1 FALSIFIED: margins (δ-confidence + tie=0) wrong" ;;
+    13) echo "ATT-1 FALSIFIED: output gather O = V[sel] wrong" ;;
+    14) echo "ATT-2 FALSIFIED: sparse gradient — selected rows / non-selected EXACTLY-zero wrong" ;;
+    15) echo "ATT-2 FALSIFIED: non-selected V row not BIT-UNCHANGED (sentinel did not survive)" ;;
+    16) echo "ATT-3: training initial loss was not 8843" ;;
+    17) echo "ATT-3 FALSIFIED: the loss did not strictly decrease" ;;
+    18) echo "ATT-3 FALSIFIED: did not converge exactly (loss 0 / routed rows at target)" ;;
+    19) echo "ATT-3 FALSIFIED: an un-routed V row moved (must be bit-unchanged)" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -441,6 +459,83 @@ act_matmul() {
   rm -f "$log"
 }
 
+# ── ACT 4b — THE ATTENTION ACT (tensor_attention, one run) ───────────────────
+# Runs the attention stone once and parses attention.results (20 LE Int words) by
+# offset, rendering integer-native hard attention: scores S = Q·Kᵀ (matmul, K
+# transposed by a stride swap), the argmax selection (with the deliberate tie), the
+# confidence margins, the gathered output, and the trained V (routed rows converge
+# to loss 0; the un-routed row never moves).
+ATT_WORDS=()
+ATT1_KEY="cklang_ai_att_1"
+act_attention() {
+  header "ACT IV·b · ATTENTION — hard (argmax) attention, no softmax  (tensor_attention)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$ATT1_KEY" "$ATTENTION_DIR" "$log")"
+  local results="$WORK_ROOT/$ATT1_KEY/attention.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_attention_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_attention exit $code — $(interpret_attention_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "attention.results not found at $results"
+    mark_fail "tensor_attention emitted no attention.results" 1
+    rm -f "$log"; return
+  fi
+
+  mapfile -t ATT_WORDS < <(od -An -tu8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local s00="${ATT_WORDS[0]}" s01="${ATT_WORDS[1]}" s02="${ATT_WORDS[2]}"
+  local s10="${ATT_WORDS[3]}" s11="${ATT_WORDS[4]}" s12="${ATT_WORDS[5]}"
+  local s20="${ATT_WORDS[6]}" s21="${ATT_WORDS[7]}" s22="${ATT_WORDS[8]}"
+  local se0="${ATT_WORDS[9]}" se1="${ATT_WORDS[10]}" se2="${ATT_WORDS[11]}"
+  local m0="${ATT_WORDS[12]}" m1="${ATT_WORDS[13]}" m2="${ATT_WORDS[14]}"
+  local o00="${ATT_WORDS[15]}" o10="${ATT_WORDS[16]}"
+  local lf="${ATT_WORDS[17]}" vr="${ATT_WORDS[18]}" vu="${ATT_WORDS[19]}"
+
+  printf '  %sATT-1 · forward  S = Q·Kᵀ (matmul, K transposed by a stride swap)%s\n' "$BOLD" "$RESET"
+  kv "S row 0" "$s00  $s01  $s02"
+  kv "S row 1" "$s10  $s11  $s12"
+  kv "S row 2 (tie row)" "$s20  $s21  $s22"
+  if [ "$s00" = 6 ] && [ "$s11" = 6 ] && [ "$s20" = 6 ] && [ "$s21" = 6 ] && [ "$s22" = 4 ]; then
+    ok "ATT-1 PROVEN — scores match the hand table (exit 42, check 10 held)"
+  else
+    bad "scores diverged from the hand table — the stone would have exited 10"
+  fi
+
+  echo
+  printf '  %sselection · argmax first-max-wins (row 2 is a deliberate 6-6 TIE → 0)%s\n' "$BOLD" "$RESET"
+  kv "sel  [q0 q1 q2]" "$se0  $se1  $se2   (hand: 0 1 0)"
+  kv "margins m_i" "$m0  $m1  $m2   (δ=1; confident 3,3 · tie 0 = ambiguity)"
+  if [ "$se0" = 0 ] && [ "$se1" = 1 ] && [ "$se2" = 0 ] && [ "$m2" = 0 ]; then
+    ok "selection + margins PROVEN — tie → lowest index, tie margin 0 (checks 11/12 held)"
+  else
+    bad "selection/margin diverged — the stone would have exited 11/12"
+  fi
+
+  echo
+  printf '  %sATT-2 · output gather + sparse-routing backward (non-selected = exactly 0)%s\n' "$BOLD" "$RESET"
+  kv "O[0,0]  O[1,0]" "$o00  $o10   (= V[sel]: 10, 20)"
+  if [ "$o00" = 10 ] && [ "$o10" = 20 ]; then
+    ok "ATT-2 PROVEN — gather + sparse gradient (selected exact, non-selected bit-unchanged) (checks 13/14/15 held)"
+  else
+    bad "gather diverged — the stone would have exited 13"
+  fi
+
+  echo
+  printf '  %sATT-3 · training V (selection frozen) — routed rows converge, un-routed frozen%s\n' "$BOLD" "$RESET"
+  kv "post-train loss Lf" "$lf   (converged exactly)"
+  kv "routed   V[0][0]" "$vr   (trained 10 → 40)"
+  kv "un-routed V[2][0]" "$vu   (never selected → 30, unmoved)"
+  if [ "$lf" = 0 ] && [ "$vr" = 40 ] && [ "$vu" = 30 ]; then
+    ok "ATT-3 PROVEN — loss → 0, routed row at target, un-routed row provably untouched (checks 16..19 held)"
+  else
+    bad "training did not converge / un-routed row moved — the stone would have exited 16..19"
+  fi
+  rm -f "$log"
+}
+
 # ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
@@ -453,14 +548,16 @@ act_cross() {
   local base_results="$WORK_ROOT/$RACE1_KEY/race.results"
   local base_fed="$WORK_ROOT/$FED1_KEY/fed.results"
   local base_bp="$WORK_ROOT/$BP1_KEY/backprop.results"
+  local base_att="$WORK_ROOT/$ATT1_KEY/attention.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
     return
   fi
-  note "tensor_race:     18 state words (bytes 64..208) — weights + replica-0 curve"
-  note "tensor_fed:      all 12 words (bytes 0..96) — every word deterministic"
-  note "tensor_backprop: all 12 words (bytes 0..96) — every word deterministic"
+  note "tensor_race:      18 state words (bytes 64..208) — weights + replica-0 curve"
+  note "tensor_fed:       all 12 words (bytes 0..96) — every word deterministic"
+  note "tensor_backprop:  all 12 words (bytes 0..96) — every word deterministic"
+  note "tensor_attention: all 20 words (bytes 0..160) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -522,11 +619,31 @@ act_cross() {
       fi
       rm -f "$blog"
     fi
+
+    # tensor_attention: the whole file is deterministic — compare it in full.
+    if [ -f "$base_att" ]; then
+      local akey="cklang_ai_att_$n"
+      local alog; alog="$(mktemp)"
+      local acode; acode="$(run_stone "$akey" "$ATTENTION_DIR" "$alog")"
+      local af="$WORK_ROOT/$akey/attention.results"
+      if [ "$acode" -ne 42 ]; then
+        bad "attention run $n: exit $acode — $(interpret_attention_exit "$acode")"
+        mark_fail "tensor_attention (run $n) exit $acode" "$acode"
+        identical="no"
+      elif cmp -s "$base_att" "$af"; then
+        ok "att  run 1 vs run $n: ALL 20 words BYTE-IDENTICAL"
+      else
+        bad "att  run 1 vs run $n: attention.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: attention run 1 vs run $n diverged" 1
+      fi
+      rm -f "$alog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -558,6 +675,7 @@ act_tests() {
   run_suite "$RACE_DIR"     cklang_ai_t_race     "tensor_race"
   run_suite "$FED_DIR"      cklang_ai_t_fed      "tensor_fed"
   run_suite "$BACKPROP_DIR" cklang_ai_t_backprop "tensor_backprop"
+  run_suite "$ATTENTION_DIR" cklang_ai_t_attention "tensor_attention"
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -591,6 +709,10 @@ act_summary() {
   ledger_line PROVEN   "MM-2"  "backward IS forward over transposed views: dA=dC·Bᵀ, dB=Aᵀ·dC (else 14/15/16)"
   ledger_line PROVEN   "MM-3"  "a matmul-substrate descent step decreases loss 6400→538 (else 17/18/19)"
   ledger_line DEFERRED "MM-4"  "batched / multi-step / nonlinear matmul training (needs += batch, activations)"
+  ledger_line PROVEN   "ATT-1" "hard attention forward: scores-via-matmul + argmax (incl. tie) + gather (tensor_attention exit 42 / else 10..13)"
+  ledger_line PROVEN   "ATT-2" "sparse-gradient exactness: selected rows exact, non-selected BIT-UNCHANGED (else 14/15)"
+  ledger_line PROVEN   "ATT-3" "attention-substrate training: loss → 0 exactly, un-routed rows provably untouched (else 16..19)"
+  ledger_line DEFERRED "ATT-4" "soft / 2^x-shift scoring, sequence stacking, multi-head (needs value-type + more geometry)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
   note "the full spec — claims §7, exit-code contract §8, ledger §9 — is in:"
@@ -612,6 +734,7 @@ main() {
   act_integrity
   act_federation
   act_matmul
+  act_attention
   act_cross
   act_tests
   act_summary

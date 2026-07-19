@@ -185,3 +185,60 @@ fn backward_b(a: Region, dc: Region, db: Region, m: usize, k: usize, n: usize, a
 /// `Σ (C − C*)²`. A thin dense-lane wrapper over the pure cores, like `sse`;
 /// `len` is `M·N`, all three regions dense row-major.</summary>
 fn backward_loss(pred: Region, truth: Region, dout: Region, len: usize) -> Unit
+
+// ── The attention half — hard (argmax) selection over the same geometry ──
+//
+// HARD ATTENTION, INTEGER-NATIVE. The four kernels below compose with `matmul`
+// into single-head hard attention with NO softmax, NO exp, NO normalization, NO
+// division — every op is add/compare/load/store (the owner's integer-native
+// mandate, plan_training.md §5/§7 MM-4→attention). Scores ride `matmul` with one
+// operand's stride pair swapped (`S = Q·Kᵀ` — the free transpose, no new kernel);
+// SELECTION is `argmax_row` (deterministic first-max-wins); OUTPUT is
+// `gather_rows` (loads/stores only); the BACKWARD of hard attention, with the
+// selection held CONSTANT (the piecewise-constant regime), is `scatter_add_rows`
+// — `dV[sel[i]] += dO[i]` — so every NON-selected V row's gradient is EXACTLY
+// zero (a bit-fact the integer substrate can assert, not an epsilon claim). Same
+// `Int` lanes, same zero-allocation contract, no new mechanism, no float.
+
+/// <summary>The 2-argument max: `max(a, b)` as a branch (the sibling of `relu`,
+/// which is `max(x, 0)`). Pure scalar, no memory — the second-best/margin
+/// arithmetic of hard attention. `test fn`-provable directly.</summary>
+fn max2(a: Int, b: Int) -> Int
+
+/// <summary>Fill `len` dense 8-byte `Int` lanes of `r` with `v` — the general
+/// buffer initializer (zero a fresh gradient buffer, seed a sentinel). A thin
+/// `while<N>` wrapper over the `Floor::store` leaf; the `4096` ceiling is the
+/// shared bounded-everything choice. `r` fences `len * 8`.</summary>
+fn fill(r: Region, len: usize, v: Int) -> Unit
+
+/// <summary>The argmax of one strided row of `s` — the index `j in [0, n)` of the
+/// FIRST maximal element, DETERMINISTIC first-max-wins: the running best is
+/// replaced ONLY on a strict `>` (an equal later element never displaces the
+/// earlier one), so ties resolve to the LOWEST index, reproducibly. Row `row`
+/// addressed by the ONE indexing law under `(row_stride, col_stride)`. Loads
+/// only, no writes. `n >= 1`; the region fences the walked row.</summary>
+fn argmax_row(s: Region, row: usize, n: usize, row_stride: usize, col_stride: usize) -> usize
+
+/// <summary>The per-row argmax: writes `sel[i] = argmax_row(s, i, …)` (as an `Int`
+/// lane) for every row `i in [0, m)` of the strided `s[m, n]`. `sel` is a dense
+/// `m`-lane `Int` region — the hard-attention selection vector, computed once
+/// when `Q`/`K` are frozen. Reads `s`, writes `sel`.</summary>
+fn argmax_rows(s: Region, sel: Region, m: usize, n: usize, row_stride: usize, col_stride: usize) -> Unit
+
+/// <summary>Gather rows by index: `o[i, ·] = v[sel[i], ·]` for `i in [0, m)`,
+/// each of `dv` columns copied. `sel` is a dense `Int`-lane index vector (a lane
+/// read back as an `Int`, used as a `usize` row index). The OUTPUT of hard
+/// attention — the selected value row, loads/stores only, no arithmetic. `v` is
+/// the `[n, dv]` value view, `o` the `[m, dv]` output; each addressed by its own
+/// stride pair.</summary>
+fn gather_rows(v: Region, sel: Region, o: Region, m: usize, dv: usize, v_rs: usize, v_cs: usize, o_rs: usize, o_cs: usize) -> Unit
+
+/// <summary>Scatter-ADD rows by index: `dv_out[sel[i], ·] += do[i, ·]` for
+/// `i in [0, m)`, accumulating (`+=`, so a value row selected by SEVERAL queries
+/// sums their upstream gradients). The BACKWARD of hard attention with the
+/// selection held CONSTANT: routing `dO` back to the chosen `V` rows. Because it
+/// ONLY touches rows named in `sel`, any `V` row NEVER selected is left
+/// BIT-UNCHANGED — its gradient is EXACTLY zero (seed `dv_out` with a sentinel and
+/// the sentinel survives on unselected rows). Caller zeroes `dv_out` first for the
+/// pure gradient. `do`/`dv_out` are `[m, dv]`/`[n, dv]` strided views.</summary>
+fn scatter_add_rows(do: Region, sel: Region, dv_out: Region, m: usize, dv: usize, do_rs: usize, do_cs: usize, dv_rs: usize, dv_cs: usize) -> Unit
