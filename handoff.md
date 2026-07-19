@@ -1,202 +1,135 @@
 # Handoff — CkLang root re-architecture (`wip_v2`)
 
-Owner-requested transition document (2026-07-18, end of tenth session — the
-**operators/orchestrate session**, run beside the still-live parallel corpus
-session whose uncommitted work sits in the main tree at close). Every claim
-below was machine-verified in the writing session — gates run by the
-orchestrator first-hand, kills grep-proven, arch rules re-red-proven
-personally. `plan.md` is the sole order authority; this file is a witness,
-never a blueprint. It is the ONLY sanctioned memory file (owner decision; no
-MEMORY.md, no other state files — ever).
+Owner-requested transition document (2026-07-19, end of eleventh session —
+the **IO session**: the sanctioned floor widening, the wayward, File/UDP/TCP
+stones, plus the wheel_v3 E0146 fix). Every claim below was machine-verified
+in the writing session — gates run by the orchestrator first-hand, footprints
+diff-proven, both new-leaf runtime stones re-run personally. `plan.md` is the
+sole order authority; this file is a witness, never a blueprint. It is the
+ONLY sanctioned memory file (owner decision; no MEMORY.md, no other state
+files — ever).
 
-## THE OPEN OWNER QUESTION FOR TOMORROW — the String-bounds ruling (blocks B2 landing)
+## STILL OPEN — the String-bounds ruling (carried from the tenth session; blocks B2)
 
-Operators B2 (in-flight, see below) exposed a law collision that is the
-owner's alone to rule. **The E0702 it produces is the law working, not a
-defect**: literals bucket exactly (`"ck"` → `String<2>`, `"hello"` →
-`String<8>` — plan_values_02 §2:224), and §1a rules the `fn` boundary NEVER
-coerces ("arguments do not coerce"; the programmer writes `foo(x::u8)`). The
-old Rust `+` was bound-blind (`add_result` erased operands to bare
-`String<64>`) — the blindness was the unlawful part; trait dispatch exposed
-it: `"[x] " ++ t.title` fails because `String<4>` does not fit the invariant
-`String<64>` parameter of `Concat<String,String,String>`. Same shape for
-`==` between buckets under homogeneous `Equals<T>`. The three paths:
+Unchanged and still the top item: operators B2 sits in-flight in
+`.worktrees/operators-b2` awaiting the owner's String-bounds ruling
+(A: site coercions / B: size-generic impl gated on OQ#25 / C: amend the §1a
+lock). The full statement of the three paths is the tenth-session handoff
+(git history of this file, commit `69961b6`) — not restated here; the B2
+worktree state is unchanged this session (verified untouched). Ruling (A)
+unblocks the finishing pass: site coercions + ~20 fixture re-blessings +
+ratchet 120→98 → orchestrator post-check → rebase → land, slice 7 complete.
+**NEW obligation for that finishing pass (this session):** the corpus grew
+AFTER B2's 19-file migration sweep — `primes_actor_garage_wheel_v2/v3`
+(parallel session) and the three IO stones (`io_file_wayward`, `io_udp_echo`,
+`io_tcp_wayward`) must be compile-verified (and `+`→`++`-swept where they
+concat strings; the IO apps deliberately use none) when B2 rebases.
 
-- **(A) Spell the law at the sites (orchestrator recommendation).** Corpus
-  concat/equality operands coerce explicitly where buckets differ
-  (`"[x] "::String ++ t.title`, or a `let s: String = …` annotation — the two
-  written-target sites §1a itself names). No law change, no Rust, no new
-  machinery; verbose at literal-heavy sites; exactly the language's
-  explicit-everything character. When OQ#25 (const-param arithmetic) lands,
-  the generic `Concat<String<a>, String<b>, String<a+b>>` supersedes and the
-  site coercions become removable.
-- **(B) The size-generic impl now.** The endgame, but genuinely gated on the
-  unlanded const-eval arithmetic fork (OQ#25) — not implementable without
-  building that machinery first.
-- **(C) Amend the lock.** Bound-covariant assignability for value-size
-  arguments at the boundary. Erases a line §1a draws deliberately (`let`
-  coerces; `fn` boundary never) — a real law revision.
-
-Ruling (A) unblocks the finishing pass immediately: site coercions + the
-~20 fixture re-blessings + ratchet back to exactly 98, then post-check and
-land — slice 7 complete.
-
-## What this session landed (three commits on `wip_v2`, oldest first)
+## What this session landed (six commits on `wip_v2`, oldest first)
 
 | commit | what |
 |---|---|
-| `0bb27d9` | **scalar-repr collapse + the ruled int→float law.** KILL: the 4-bucket `ScalarKind` enum, whole (arch rule **V5** bans the token, red-proven twice — agent and orchestrator). The FS4 `mem_types` channel and mock-state layout now carry the general `ValueRepr` (`Scalar(LeafRepr)` covers every leaf width — u16/u32/floats no longer drop to `None`). ADD: `Floor.fcvt_from_sint` pure 1:1 leaf (root + live Floor.ck + Floor.ckh, target-first; F2 closed set), `impl Convert<i8,f32>`, the two delegating `Add` impls re-authored over explicit Convert (root `a::f32` spelling superseded). `Format::FromSint` emit: target type is data off the FS4 channel, zero per-type dispatch. Debt #35 armed at ONE site (`cross_module` — `method_impls_for_body`), cap held by extracting `provider_variant_facts`. Stones: `mem_width_roundtrip` (u16+u32, exit 42), `int_float_add` (both delegating impls via qualified calls, exit 42). **Closes debts #43 and #33-remainder.** Net production Rust +1 (+113/−112). |
-| `e7df181` | **docs debt #44 truth-up** (top-level `docs/*.md` only): 12 coercion sites to the letter form; `syntax.md`'s superseded "universal pin" paragraph re-stated as the two-surface law; empty-list surfaces verified against `coercion_letter_form.cktest` (`[]::<T>` / `[]::<T,N>` specialize, `[]::List<T,N>` coerces). **Closes #44** for top-level docs; `docs/impl/**` not swept. Flagged, unruled: syntax.md's "annotated-bound assignment does not type-check" claim may be stale against plan_values_02 §2 — owner ruling wanted (debt #46). |
-| `eeee945` | **operators B1 — the content-driven operator parser, all 22 declared, tables killed.** `operator` keyword + decl parser (`operator_decl.rs`); loader-live `tests/corpus/stdlib/Operators.ck` (header-marked; ONE divergence: `&&`/`||` bodies use implemented block-`if`, the authored `then`-form is design-only) embedded via `include_str!` — one content source; `OperatorTable` settled once; the 59 `parse()` sites ride the standard table; `parse_with_operators` is the content-driven entry (the delete-the-`+` property gate uses it). Lexer: `~ ^ & | ++ << >>` tokens added, each collision individually verified; `>>` lexed whole and split into two `>` at every generic close (`ck_parser/src/angle.rs`) — proven by `List<List<Char>>`/`receive<List<Todo::Task,12>>`. No-associativity UNIVERSAL: same-precedence chains are **E0146** (parentheses-required); `associativity:` label is **E0135**. KILL grep-proven: `infix_binding_power`, `infix_node_kind`, `NEG_BP`, `BANG_BP`, symbol-prefix dispatch. Word-grammar (`is`/`with`/`not`/`and`/`or`, ranges) kept as justified mechanism per the three-layer ruling. Migration: 15 files, 40 chain lines parenthesised (incl. stdlib Assert/Mailbox/Meta/Test). Arch **O1**+**O2**, red-proven (orchestrator re-proved O1 first-hand). Net production ~+489 (the additive half; B2 is the kill half). |
+| `f2a1ee7` | **wheel_v3 E0146 fix.** The parallel session's `primes_actor_garage_wheel_v3` postdated B1's no-associativity law; three same-precedence chains parenthesised **left-associatively** (the old parser's exact grouping): `(acc + hii) - loi`, `(cnt + 1) - ci`, `(190080 + tail) + 5`. Semantics proven by the app's own 5 s race gate (78,498-validated per pass, run twice). `corpus_apps_match_their_trap_md` green again; NO trap.md minted (a runnable registered app stays clean). |
+| `0a25991` | **The 10-leaf IO floor widening (owner decision, 2026-07-19), tables only.** `read`(0), `socket`(41), `connect`(42), `sendto`(44), `recvfrom`(45), `bind`(49), `listen`(50), `getsockname`(51), `setsockopt`(54), `accept4`(288) — all `Marshal::PassThrough`. Footprint diff-proven: 3 `.ck` files (root `Floor.ck` + live + `.ckh`, 10 leaves each) + **exactly 22 Rust lines, all enumeration** (10 `syscall_by_opcode` rows + 10 `SANCTIONED_OPCODES` strings + 2 comments). Zero marshal variants, zero arms. Signature law held: every pointer arg a one-word `Region` (base-address rebase via the generic `emit_syscall_arg`), so all ten fit the 6-arg trampoline. F1/F2/P1 green with the widened set. |
+| `87f5234` | **The wayward + File streaming stone.** `Wayward.ck`/`.ckh` (stdlib): K fixed rotating ways over one region, `current`/`rotate`/`lookback`, pure offset arithmetic, policy-free, functional threading; header carries the **owner purity ruling** (wayward-holding actor is UNPURE; purity restored at the send boundary — fold into plan_actor). ABI-forced spelling: ops take exploded scalar geometry because a 5-word record cannot cross a fn boundary (see debt #50). Stone `io_file_wayward`: 1000-byte file written (`openat` 577/420, `write_bytes`, `close`), reopened O_RDONLY, streamed through a 4-way × 256 B wayward (3×256+232, NOT slot-aligned), checksum + `lookback(1)` residency each chunk, EOF = read 0, exit 42, freestanding. **First runtime proof of `read_bytes`.** |
+| `fa6caa7` | **The UDP loopback echo stone.** `io_udp_echo`: two `AF_INET`/`SOCK_DGRAM` sockets, every `sockaddr_in` spelled byte-by-byte (endianness = byte ORDER in source, port bytes copied verbatim), bind port 0 + `getsockname` discovery, 32-byte datagram round-trips over loopback, exit 42, freestanding 9,672 B. **First socket this compiler's output ever opened**; proves `socket`/`bind`/`getsockname`/`sendto`/`recvfrom`. |
+| `38bdc4c` | **The TCP-through-wayward stone.** `io_tcp_wayward`: listener (SO_REUSEADDR proven) → bind 0 + listen → discovery → `connect` via backlog → `accept4`; client sends 768 B in one write; server streams through the 4-way wayward (short-read-tolerant `while<8>` accumulation to the total, lookback probes) and echoes the checksum's low 4 bytes back; both directions verified, exit 42, freestanding 14,056 B. **Completes the runtime proof of all ten leaves.** Deadlock-impossible ordering documented in the header. |
+| (this commit) | **Docs + handoff.** New leaves `plan_wayward.md` / `plan_file.md` / `plan_net.md`; `plan.md` intrusion entry (the only doc citing them); `plan_intrinsics.md` §2 syscall list widened; this handoff. |
 
-Interleaved from the parallel session (theirs, committed): `688fdc0`
-(manual-only slow tier — 5 s drag races leave the default suite), `886ac84`
-(corpus v4 + wheel_v1).
+## Gates at stop (orchestrator-run, at `38bdc4c` content)
 
-## IN-FLIGHT: operators B2 — worktree `.worktrees/operators-b2` (DO NOT DELETE)
+fmt 0 · clippy `-D warnings` 0 · `dead_code = "deny"` build clean · arch
+**19 rules green** (incl. F1/F2 with the widened closed set) ·
+`runtime_coverage_is_exhaustive` green · `corpus_apps_match_their_trap_md`
+green · full workspace suite fails ONLY the **3 deliberate soft-assert
+canaries** (`one_equals_two` ×2, `strings_differ`) — the first time this
+session's start-state's 4th failure (wheel_v3 reconciliation) is gone.
 
-Branch `slice-operators-b2`, based `eeee945`, all work UNCOMMITTED in the
-worktree. State, orchestrator-verified from the executor's report (gates NOT
-yet independently re-run by the orchestrator — that is the landing
-post-check, pending the String ruling):
+## Operating protocol (this session's lessons; prior sessions' carry forward)
 
-**Done and clean:** compiles all targets 0 warnings; fmt 0; clippy 0; arch
-20/20 (**O3** added — whole-token `BinOp`/`UnOp` ban); KILL greps clean:
-`hir::BinOp`/`UnOp` + `ExprKind::BinaryOp`/`UnaryOp` deleted entirely,
-`binop_lower.rs` (319 lines) GONE, `lower_string_concat` + `is_string_typed`
-GONE, `synth_binary`/`value_logical_symbol`/`add_result`/`apply_int_binop` +
-codegen/arena/layout arms gone. **Net production −569** (+579/−1148).
-Desugar is content-driven: `OperatorTable` extended with `Desugar`
-(`TraitMethod(name)` read from `= trait.METHOD(...)`; `ShortCircuit{then_is_rhs}`
-read from the `if` body) — no trait/method name in Rust; operators rewrite to
-data-last `MethodCall` through the ONE coherence dispatch. Type-algebra
-`and`/`or`/`not` → `ExprKind::TypeLogic`/`TypeNeg` grammar nodes (narrowing
-only, no lower arm). **Debt #35 CLOSED in-worktree** (all five remaining
-`lower_body_full` sites armed). `as_str(Region, Int) -> String` selection
-leaf added beside `of_str`/`str_len` (registered at all 4 sites + arch
-closed-set; doc comment records the orchestrator ruling: it JOINS the
-condemned word-selector family, dies into record construction at the slice-8
-`Ty::String` collapse). Pure-CkLang `Bytes::byte_eq`; real-CkLang
-`Concat<String,String,String>` + `Equals<String>` bodies in BOTH Preludes.
-19 corpus files migrated `+` → `++` (77 sites). `assert::emit_predicate`
-reworked content-driven (resolved Call, no shape dispatch); `narrow.rs`
-EmptyString recognizer moved to the MethodCall form; E0741 preserved.
-String-return ABI gap fixed (`ret_flat_words` — String returns are 2 words).
+- **The closed-brief + stop-trigger ladder worked end to end**: four Opus
+  implementation agents + one Sonnet mechanical fix, ZERO stop-triggers
+  fired, zero briefs re-opened. Measure-then-dispatch (the Sonnet research
+  probe that established the 2-Rust-lines-per-leaf fact BEFORE the widening
+  was sanctioned) is what closed the briefs.
+- **Parallel corpus agents get sibling worktrees off a committed checkpoint**
+  (`4dd8dba`), never one shared tree — the `RUNTIME_TESTED` union conflict
+  was resolved once at merge and **`rerere` replayed it automatically** at
+  the cherry-pick landing. Trust `rerere`, then verify the union (grep count).
+- **Worktree-inside-worktree gotcha**: `git worktree add` with a relative
+  path from inside another worktree nests it there; `git worktree move`
+  fixes it cleanly. Create from the repo root.
+- Landing pattern used throughout (owner-directed): implement in a worktree
+  → orchestrator post-check first-hand → commit in worktree → `--ff-only`
+  merge onto `wip_v2` → delete worktree + branch. Manual worktree creation
+  off a verified tip (tenth-session protocol) held.
+- Carry forward verbatim: budget honesty, model ladder, tuple discipline,
+  stop-triggers-need-a-concrete-case, never-`git checkout --`-against-live
+  work.
 
-**Documented deviation:** `&&`/`||` lower via `ExprKind::ShortCircuit`
-(Branch+merge, exactly plan_operators §4's prescription), NOT the designed
-`Match` desugar — Match was unbuildable in the CST→HIR pass (no mintable
-locals, no source text for synthesized `true`/`false` spans, and E0741 would
-be lost). Content-driven (`then_is_rhs` from Operators.ck); O3 holds.
+## Tracked-debt register (deltas from the tenth-session register)
 
-**The two REDS blocking landing:**
-1. The String-bounds law question (the owner question above).
-2. Mechanical: ~20 lexer/type fixtures that use operators WITHOUT loading the
-   stdlib now correctly emit E0728 ("no method `add` on `i64`") — re-bless
-   from real output + `# trap` lines; untrapped ratchet currently 120, must
-   return to EXACTLY 98. (`tests/lex/program_record.cktest`'s
-   `Plus`→`PlusPlus` re-bless is already in place.)
-
-**Landing sequence tomorrow:** owner rules → finishing pass (site coercions
-per ruling + re-blessings + ratchet) → orchestrator post-check (full gates
-first-hand, O3 red-proof via the sed method, `Concat`/`Equals` semantics vs
-the `string_eq` canary, `arena_oom` behavior) → rebase over `wip_v2` tip →
-land ONE commit → slice 7 COMPLETE (operators fully CkLang: symbols/
-precedence in Operators.ck, meaning in Prelude.ck impls, machine ops in
-Floor.ck leaves).
-
-## Operating protocol additions (this session's lessons, owner-ratified in-chat)
-
-- **Agent-tool worktree isolation is BROKEN for this repo** (based a worktree
-  on stale `551c4f5`, an old wip_v2 ancestor). The orchestrator now creates
-  every worktree manually (`git worktree add … <verified tip>`), verifies
-  HEAD + anchors in-tree, and points the agent at the path.
-- **Never `git checkout -- <file>` against uncommitted slice work** (it
-  clobbered `mock_layout.rs` during a V5 red-proof probe; the implementing
-  agent re-authored it and the compiler forced exactness). Probe cleanup =
-  delete the exact injected line (sed), nothing else.
-- **Stop-and-report triggers require a CONCRETE failing case** (a named
-  file/test), never a category concern (owner ruling after B1's first stop
-  mixed one real collision — `>>` — with category excuses; the re-scoped
-  full slice then landed cleanly).
-- **Design-then-execute split works:** B2's first agent spent its budget on a
-  trace-verified design and stopped CLEAN (tree untouched, budget honesty);
-  a fresh executor with the design embedded landed the atomic core. Use for
-  future atomic big-bangs.
-- Live-parallel landing protocol, budget honesty, model ladder, tuple
-  discipline: carry forward from the ninth handoff verbatim.
+50. **NEW — the record-by-value ABI hole (soundness).** A >2-word record
+    passed by value **compiles then segfaults** (5-word `Wayward`, exit 139);
+    returning one is at least a clean codegen error ("too many return
+    values"). This is the unfinished `ValueRepr::Record` word-list half of
+    the function-calls slice. **Recommended near-term guard: a clean compile
+    error on >2-word record crossings** until the word-list ABI lands, so
+    nothing else hits the silent segfault. Forced the wayward's exploded-
+    fields spelling (plan_wayward §3) — re-spell over `w: Wayward` when
+    fixed.
+51. **NEW — primitive-path `%`/`/` lowering gap** ("unsupported Floor IR
+    form" on `pos % 251`; the reason the primes corpus avoids them). Worked
+    around in source (shift-add saw-tooth patterns). **Dies with B2** (`%`
+    becomes trait dispatch onto `Floor.srem`) — verify at B2 landing, then
+    close.
+52. **NEW — B2 corpus-migration additions** (see the B2 section above):
+    wheel_v2/v3 + the three IO stones postdate B2's 19-file sweep.
+53. **NEW — `docs/stdlib.md` syscall-table drift**: its prose tables still
+    show the pre-widening 7-syscall floor (and pre-rearchitecture `Sys::`/
+    `Memory::` naming). Fold into the standing doc-truth-up pass (#45/#47);
+    the leaves (`plan_file`/`plan_net`) are canonical meanwhile.
+54. **NEW — the 3 soft-assert canaries fail the default suite by design**
+    (`one_equals_two` ×2, `strings_differ`). Standing noise in every run;
+    whether to restructure them as asserted-expected-failures is an owner
+    call, deliberately not queued.
+45–49. Carry forward unchanged (doc pass #45/#47; #46 syntax.md ruling
+    wanted; #48 novel-glyph lexer; #49 conditional on String ruling A).
+All earlier entries (1, 5–9, 12, 14–20, 22, 24, 26–32, 34, 36–42) carry
+forward unchanged.
 
 ## State at stop
 
-- Branch `wip_v2`; HEAD `eeee945` → `e7df181` → `0bb27d9` → `886ac84` →
-  `688fdc0` → `b580096` (ninth handoff).
-- **Main tree carries the parallel session's LIVE uncommitted work** (do not
-  touch, do not commit over): modified `runtime_registry.rs` (wheel_v2/v3
-  registrations), untracked `wheel_v2/`+`wheel_v3/` apps + test files,
-  `meta.stream`, owner's standing `docs/pitch.md`. Land only staged sets.
-- Gates at `eeee945` content (orchestrator-run pre-B1-landing): fmt 0,
-  clippy 0, suite green except the 3 by-design soft-asserts; arch 19 rules
-  green (15 + V4 + V5 + O1 + O2); untrapped ratchet 98.
-- Worktrees: `.worktrees/operators-b2` **LIVE** (B2, uncommitted — the next
-  session's work). Spent, awaiting owner delete word:
+- Branch `wip_v2`; chain `38bdc4c` → `fa6caa7` → `87f5234` → `0a25991` →
+  `f2a1ee7` → `18c7ed5` (+ the docs/handoff commit on top).
+- Worktrees: `.worktrees/operators-b2` **LIVE** (B2, uncommitted, untouched
+  this session — do not delete). Spent, awaiting owner delete word:
   `.claude/worktrees/agent-a869cf5e8b283f87f`, `agent-afeb1f75bbb7af68e`,
-  `baseline-turbofish`.
-
-## Tracked-debt register (deltas from the ninth-session register)
-
-33. ~~heterogeneous delegating impls~~ — **CLOSED by `0bb27d9`** (the ruled
-    law landed verbatim; roundtrip + int_float_add stones green).
-35. **CLOSED when B2 lands** (one site in `0bb27d9`, the five remaining armed
-    in the B2 worktree).
-43. ~~u16/u32 widths~~ — **CLOSED by `0bb27d9`** (`mem_width_roundtrip`).
-44. ~~doc-prose `::<T>` drift~~ — **CLOSED by `e7df181`** for top-level
-    docs; `docs/impl/**` remains unswept (fold into the next doc pass).
-45. Carry: fold the B1/B2 runbook deviations into the doc pass (see #47).
-46. **NEW** — syntax.md's "annotated-bound assignment does not type-check"
-    claim vs plan_values_02 §2's bound-bucket law: owner ruling wanted
-    (flagged in `e7df181`'s message).
-47. **NEW** — `slice_operators.md` runbook is stale in three ruled ways:
-    (a) the glyph-run maximal-munch premise (the specific-token lexer + the
-    `>>` parser split is the landed mechanism; the `a +-b` edge applies only
-    to a hypothetical future glyph-run lexer); (b) the `&&`/`||` `Match`
-    desugar (landed as `ShortCircuit`, §4-conformant); (c) the `then`-form
-    bodies (block-`if` divergence, header-documented). Doc truth-up rides a
-    slice after B2 lands.
-48. **NEW** — novel user operator glyphs (e.g. `~>`) still need a lexer
-    token addition; whether a pure glyph-run lexer ever lands is an owner
-    scheduling decision, deliberately NOT queued.
-49. **NEW (conditional on ruling A)** — the explicit site coercions at
-    string `++`/`==` sites are transitional debt retired by OQ#25's generic
-    `Concat<String<a>, String<b>, String<a+b>>` impl.
-All other prior entries (1, 5–9, 12, 14–20, 22, 24, 26–32, 34, 36–42) carry
-forward unchanged.
+  `baseline-turbofish`. All IO worktrees/branches deleted after landing
+  (owner word given).
+- Main tree: owner's untracked `meta.stream` present — leave it.
 
 ## NEXT SESSION — ordered work
 
-1. **Owner rules the String-bounds question** (top of this file).
-2. **Finish + land B2** (finishing pass → orchestrator post-check → rebase →
-   one commit). Slice 7 complete.
-3. **Phase boundary: present the slice-8 (prelude/literals) plan** for owner
-   sign-off — `LiteralDSL.ck` + the generic bounded-regular engine, world
-   types, the `Literal<T>` claim mechanism, the String/List literal-binding
-   kill, and the `Ty::String`/`EmptyString` → `Nominal` collapse (which also
-   retires the `of_str`/`str_len`/`as_str` selector bridge into record
-   access/construction).
-4. Doc truth-up pass (debts #45/#47, `docs/impl/**` half of #44) rides a
-   slice.
+1. **Owner rules the String-bounds question** → finish + land B2 (slice 7
+   complete), including the debt-#52 corpus additions sweep.
+2. **The HTTP slice** (plan_net §6) — ready to dispatch, zero new Rust, zero
+   new floor: HTTP/1.1 request serializer + response parser in pure CkLang
+   over TCP + the wayward (lookback carries header/boundary straddles).
+   Single-process loopback stone per the §3 test discipline.
+3. **Debt #50 guard** — the >2-word record-crossing compile error (small,
+   surgical; prevents the silent segfault class).
+4. Phase boundary thereafter: the slice-8 (prelude/literals) plan for owner
+   sign-off, per the tenth handoff.
 
 ## Pickup checklist
 
 ```
-git -C ~/Projects/CkLang log --oneline -6     # eeee945, e7df181, 0bb27d9, 886ac84, 688fdc0, b580096
-git -C ~/Projects/CkLang status --short       # parallel session's uncommitted work — DO NOT TOUCH
-git -C ~/Projects/CkLang/.worktrees/operators-b2 status --short   # the live B2 worktree
+git -C ~/Projects/CkLang log --oneline -7      # docs commit, 38bdc4c, fa6caa7, 87f5234, 0a25991, f2a1ee7, 18c7ed5
+git -C ~/Projects/CkLang/.worktrees/operators-b2 status --short   # the live B2 worktree — untouched
 cd ~/Projects/CkLang/src/rust && cargo test --workspace --no-fail-fast
-# EXPECT (main tree): green except 3 by-design soft-asserts, modulo whatever
-# the parallel session's uncommitted registry/app state does to its own gates.
-# The B2 worktree: compiles clean; red ONLY on the two documented items
-# (String-bounds sites + the ~20 unre-blessed fixtures / ratchet 120→98).
+# EXPECT: green except the 3 deliberate soft-assert canaries (debt #54).
+cargo test -p ck_driver --test io_tcp_wayward_run   # the newest stone, ~0.2 s
 ```
-Then read `plan.md` → `plan_execution.md` → this file → the B2 section above.
-The orchestrate command's per-slice loop resumes at step 4 (post-check) once
-the ruling and finishing pass are in.
+Then read `plan.md` (the IO intrusion entry is new) → `plan_execution.md` →
+this file → `plan_wayward.md`/`plan_file.md`/`plan_net.md` for the IO law.

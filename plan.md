@@ -404,6 +404,31 @@ the build order, and it must not widen the surface or the floor.
   `primes_actor_garage_bitwise_v3_run` (5 s race, 78,498-validated,
   freestanding).
 
+- **IO — the floor widening, the wayward, File/Net** (owner directive,
+  2026-07-19) → [plan_wayward.md](plan_wayward.md) · [plan_file.md](plan_file.md) ·
+  [plan_net.md](plan_net.md)
+  Real IO landed as pure CkLang over a sanctioned widening of the closed
+  syscall floor: **ten new pure 1:1 `PassThrough` leaves** (`read` + the
+  socket family — socket/connect/sendto/recvfrom/bind/listen/getsockname/
+  setsockopt/accept4), total Rust cost **22 lines, all enumeration** (10
+  number rows in the one per-OS table + 10 F2 closed-set strings + 2 owner-
+  decision comments) — zero new marshal variants, zero arms; every
+  pointer-taking parameter is a one-word `Region`, so the generic rebase and
+  the 6-arg trampoline arity hold for all ten. The **wayward** (owner
+  coinage) landed as the bounded answer to undetermined-size data: K fixed
+  rotating ways over one region, pure offset arithmetic in
+  `Wayward.ck`, policy-free, with the owner's purity ruling (a
+  wayward-holding actor is UNPURE; purity restored at the send boundary —
+  fold into plan_actor at that phase). **All ten leaves runtime-proven** by
+  three freestanding stones (`io_file_wayward`, `io_udp_echo`,
+  `io_tcp_wayward` — file streaming, first socket, first TCP connection,
+  stream-through-wayward composition), landed 2026-07-19 with the wheel_v3
+  E0146 parenthesisation fix. Found en route: the record-by-value ABI hole
+  (>2-word record passed by value compiles then segfaults — handoff debt
+  #50) and the primitive-path `%`/`/` lowering gap (dies with operators B2).
+  Next in this line, zero new floor: HTTP/1.1 in pure CkLang over TCP + the
+  wayward (plan_net §6).
+
 Functional and superseded work, moved out of the active root but kept:
 
 - [docs/old/plan_lowering_supervisor.md](docs/old/plan_lowering_supervisor.md) —

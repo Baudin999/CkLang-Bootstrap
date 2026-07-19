@@ -92,8 +92,11 @@ section summarizes the families; when it and `Floor.ck` disagree, `Floor.ck` win
   it**: the enum omits the negate / remainder / bitwise / shift / float families the
   leaves must carry.
 - **Syscall leaves**: `mmap`, `munmap`, `write_bytes`, `openat`, `close`,
-  `clock_gettime`, `nanosleep`. (Folded into `Floor.ck` from the old `Sys.ck`,
-  `intrinsics.rs:57`; the per-OS syscall number stays in
+  `clock_gettime`, `nanosleep` — **widened 2026-07-19 (owner decision, the IO
+  intrusion)** by `read_bytes` and the socket family (`socket`, `connect`,
+  `sendto`, `recvfrom`, `bind`, `listen`, `getsockname`, `setsockopt`,
+  `accept4`), each a pure 1:1 `PassThrough` row. (Folded into `Floor.ck` from
+  the old `Sys.ck`, `intrinsics.rs:57`; the per-OS syscall number stays in
   `ck_codegen::resolution::syscall_spec`, the one place a `write` becomes a `1`.)
   `mmap`/`munmap` are the raw 1:1 leaves; the `Region`-building `os_acquire` /
   `os_release` over them live in `Alloc.ck`, not here.
