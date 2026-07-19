@@ -151,6 +151,15 @@ const RUNTIME_TESTED: &[&str] = &[
     // checksum == 124506, and every lookback held (the wayward is how CkLang
     // streams data of unknown size through FIXED, bounded memory). Freestanding.
     "io_file_wayward",
+    // `io_udp_echo_run::udp_datagram_round_trips_over_loopback_freestanding` —
+    // the FIRST runtime proof of the socket floor family: a `-> Int` `fn main`
+    // opens two `AF_INET`/`SOCK_DGRAM` sockets, binds the receiver to port 0
+    // (`Floor::bind`), discovers the port (`Floor::getsockname`), sends a 32-byte
+    // pattern (`Floor::sendto`) and reads it back (`Floor::recvfrom`) over
+    // loopback — every sockaddr_in spelled byte by byte in an mmapped `Region`,
+    // no libc. Exit 42 iff every syscall guard held and the payload round-tripped
+    // exactly (distinct non-42 codes per failure class); freestanding.
+    "io_udp_echo",
     // `let_int_run::fn_main_binds_and_returns_int_lets_freestanding` — the R2a
     // gate, value half (`docs/stdlib.md` §9.5): a `-> Int` `fn main` binds integer
     // locals with `let` (incl. a dependent `let b = a + 22`) and returns the
