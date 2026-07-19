@@ -2,12 +2,13 @@
 # cklang_ai.sh — the CkLang AI-substrate evidence runner + reporter.
 #
 # Runs the training stones (tensor_train, tensor_race, tensor_fed,
-# tensor_backprop, tensor_attention, tensor_compose, tensor_bisect) and their
-# native test suites, then RENDERS what they emitted: the loss curve, the
+# tensor_backprop, tensor_attention, tensor_compose, tensor_bisect, tensor_unlearn)
+# and their native test suites, then RENDERS what they emitted: the loss curve, the
 # DV/MSR/CCR words of race.results, the FedAvg glue, the matmul
 # forward/backward/descent of backprop.results, the integer-native hard-attention
 # words of attention.results, the certified-block-injection words of
 # compose.results, the bisectable-training-run words of bisect.results, the
+# exact-unlearning-by-replay words of unlearn.results, the
 # cross-invocation determinism diff, and the claims ledger. It
 # is PRESENTATION tooling in the scripts/ tier — the same tier as
 # scripts/training/'s Python: it lives OUTSIDE the language, imports nothing from
@@ -44,6 +45,7 @@ BACKPROP_DIR="$REPO_ROOT/tests/corpus/tensor_backprop"
 ATTENTION_DIR="$REPO_ROOT/tests/corpus/tensor_attention"
 COMPOSE_DIR="$REPO_ROOT/tests/corpus/tensor_compose"
 BISECT_DIR="$REPO_ROOT/tests/corpus/tensor_bisect"
+UNLEARN_DIR="$REPO_ROOT/tests/corpus/tensor_unlearn"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -182,6 +184,26 @@ interpret_bisect_exit() {
     17) echo "BIS-2 FALSIFIED: the replay count != ceil(log2 N) = 3" ;;
     18) echo "BIS-2 FALSIFIED: the total replayed steps != the closed-form 15" ;;
     19) echo "BIS-2 FALSIFIED: the bisection was not deterministic (two in-process runs differed)" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_unlearn_exit() {
+  case "$1" in
+    42) echo "pass — UNL-1, UNL-2, UNL-3, DV, BIS-3 all held" ;;
+    10) echo "the from-scratch-without-u ground truth did not learn W = 32" ;;
+    11) echo "the original (WITH u) final was not W = 40 (influence baseline)" ;;
+    12) echo "UNL-1: the resumed checkpoint cp[2] = W_4 was not 30" ;;
+    13) echo "UNL-1 FALSIFIED: unlearned did not bit-equal from-scratch-without-u" ;;
+    14) echo "UNL-1 FALSIFIED: the unlearned weight was not the clean optimum 32" ;;
+    15) echo "UNL-2 FALSIFIED: the influence delta (40 - 32) was not 8" ;;
+    16) echo "UNL-2 FALSIFIED: original == unlearned (vacuous unlearn — the sample did nothing)" ;;
+    17) echo "UNL-3 FALSIFIED: the unlearn replay steps != N-p-1 = 3" ;;
+    18) echo "UNL-3 FALSIFIED: the from-scratch steps != N-1 = 7" ;;
+    19) echo "UNL-3 FALSIFIED: the resume step p = (u>>1)<<1 was not 4" ;;
+    20) echo "DV FALSIFIED: the unlearn pipeline was not deterministic (two in-process runs differed)" ;;
+    21) echo "BIS-3 FALSIFIED: checkpoint-spaced bisection onset != u+1 = 6" ;;
+    22) echo "BIS-3 FALSIFIED: total replay steps != 1 (closed-form, vs from-zero 15)" ;;
+    23) echo "BIS-3 FALSIFIED: the replay count != ceil(log2 N) = 3" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -694,6 +716,86 @@ act_bisection() {
   rm -f "$log"
 }
 
+# ── ACT 4e — THE UNLEARNING ACT (tensor_unlearn, one run) ────────────────────
+# Runs the unlearn stone once and parses unlearn.results (17 LE Int words) by
+# offset, rendering exact unlearning by replay: the original vs unlearned vs
+# from-scratch-without-u words (the bit-equality of unlearned == from-scratch
+# highlighted), the influence delta (what the removed sample did), the closed-form
+# cost line (unlearned in M steps vs the full N-step retrain), and the BIS-3
+# checkpoint-spaced bisection (onset in ceil(log2 N) replays, 1 replay step vs 15).
+UNL_WORDS=()
+UNL1_KEY="cklang_ai_unl_1"
+act_unlearning() {
+  header "ACT IV·e · UNLEARNING — remove a sample, PROVE its influence is gone  (tensor_unlearn)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$UNL1_KEY" "$UNLEARN_DIR" "$log")"
+  local results="$WORK_ROOT/$UNL1_KEY/unlearn.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_unlearn_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_unlearn exit $code — $(interpret_unlearn_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "unlearn.results not found at $results"
+    mark_fail "tensor_unlearn emitted no unlearn.results" 1
+    rm -f "$log"; return
+  fi
+
+  mapfile -t UNL_WORDS < <(od -An -tu8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local orig="${UNL_WORDS[0]}" ul="${UNL_WORDS[1]}" fs="${UNL_WORDS[2]}" delta="${UNL_WORDS[3]}"
+  local u="${UNL_WORDS[4]}" k="${UNL_WORDS[5]}" p="${UNL_WORDS[6]}"
+  local ul_steps="${UNL_WORDS[7]}" fs_steps="${UNL_WORDS[8]}" n="${UNL_WORDS[9]}"
+  local cp0="${UNL_WORDS[10]}" cp1="${UNL_WORDS[11]}" cp2="${UNL_WORDS[12]}" cp3="${UNL_WORDS[13]}"
+  local onset="${UNL_WORDS[14]}" rsteps="${UNL_WORDS[15]}" replays="${UNL_WORDS[16]}"
+
+  printf '  %sthe checkpoint idiom (K = %s) — sparse snapshots of the original run%s\n' "$BOLD" "$k" "$RESET"
+  kv "cp [W_0 W_2 W_4 W_6]" "$cp0  $cp1  $cp2  $cp3   (resume from cp[⌊u/K⌋] = cp[2] = $cp2, step $p < u=$u)"
+
+  echo
+  printf '  %sUNL-1 · exact unlearning (resume-from-checkpoint replay ≡ retrain-without-u)%s\n' "$BOLD" "$RESET"
+  kv "original  (WITH sample $u)" "W = $orig"
+  kv "unlearned (resume + replay)" "W = $ul"
+  kv "from-scratch (u skipped)" "W = $fs"
+  if [ "$ul" = "$fs" ] && [ "$ul" = 32 ]; then
+    ok "UNL-1 PROVEN — unlearned BIT-EQUALS from-scratch-without-u ($ul == $fs), to the bit (checks 12..14 held)"
+    note "cp[2] lies before u ⇒ prefix identical by DV ⇒ resume+replay ≡ never-trained-on-it, exact"
+  else
+    bad "unlearned $ul != from-scratch $fs — the stone would have exited 13/14"
+  fi
+
+  echo
+  printf '  %sUNL-2 · the influence delta (what the removed sample did — a deterministic artifact)%s\n' "$BOLD" "$RESET"
+  kv "influence = original − unlearned" "$orig − $ul = $delta"
+  if [ "$delta" != 0 ] && [ "$orig" != "$ul" ]; then
+    ok "UNL-2 PROVEN — influence delta = $delta, nonzero (the unlearning was non-vacuous) (checks 15/16 held)"
+  else
+    bad "the influence delta was 0 (vacuous unlearn) — the stone would have exited 15/16"
+  fi
+
+  echo
+  printf '  %sUNL-3 · cost in closed form (the checkpoint idiom pays off)%s\n' "$BOLD" "$RESET"
+  kv "unlearned in" "$ul_steps steps  (= N−p−1 = $n−$p−1)  vs  $fs_steps to retrain from scratch (= N−1)"
+  if [ "$ul_steps" = 3 ] && [ "$fs_steps" = 7 ]; then
+    ok "UNL-3 PROVEN — unlearn $ul_steps steps vs from-scratch $fs_steps (checkpoint saved the $p-step prefix) (checks 17..19 held)"
+  else
+    bad "the closed-form cost did not hold — the stone would have exited 17..19"
+  fi
+
+  echo
+  printf '  %sBIS-3 · checkpoint-spaced bisection (promoted from DEFERRED — rides the checkpoint idiom)%s\n' "$BOLD" "$RESET"
+  kv "influence onset" "index $onset  (= u+1)  found in $replays = ⌈log2 $n⌉ replays"
+  kv "total replay steps" "$rsteps   (checkpoint-spaced — vs tensor_bisect's from-STEP-0 total of 15)"
+  if [ "$onset" = $((u + 1)) ] && [ "$replays" = 3 ] && [ "$rsteps" = 1 ]; then
+    ok "BIS-3 PROVEN — onset = u+1 = $onset in $replays replays, $rsteps replay step (was 15 from zero) (checks 21..23 held)"
+    note "unlearning IS retraining · exact by DV · the influence is a bit-diff · float-land cannot prove any of it"
+  else
+    bad "checkpoint-spaced bisection did not hold — the stone would have exited 21..23"
+  fi
+  rm -f "$log"
+}
+
 # ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
@@ -709,6 +811,7 @@ act_cross() {
   local base_att="$WORK_ROOT/$ATT1_KEY/attention.results"
   local base_cmp="$WORK_ROOT/$CMP1_KEY/compose.results"
   local base_bis="$WORK_ROOT/$BIS1_KEY/bisect.results"
+  local base_unl="$WORK_ROOT/$UNL1_KEY/unlearn.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
@@ -720,6 +823,7 @@ act_cross() {
   note "tensor_attention: all 20 words (bytes 0..160) — every word deterministic"
   note "tensor_compose:   all 12 words (bytes 0..96) — every word deterministic"
   note "tensor_bisect:    all 12 words (bytes 0..96) — every word deterministic"
+  note "tensor_unlearn:   all 17 words (bytes 0..136) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -841,11 +945,31 @@ act_cross() {
       fi
       rm -f "$dlog"
     fi
+
+    # tensor_unlearn: the whole file is deterministic — compare it in full.
+    if [ -f "$base_unl" ]; then
+      local ukey="cklang_ai_unl_$n"
+      local ulog; ulog="$(mktemp)"
+      local ucode; ucode="$(run_stone "$ukey" "$UNLEARN_DIR" "$ulog")"
+      local uf="$WORK_ROOT/$ukey/unlearn.results"
+      if [ "$ucode" -ne 42 ]; then
+        bad "unlearn run $n: exit $ucode — $(interpret_unlearn_exit "$ucode")"
+        mark_fail "tensor_unlearn (run $n) exit $ucode" "$ucode"
+        identical="no"
+      elif cmp -s "$base_unl" "$uf"; then
+        ok "unl  run 1 vs run $n: ALL 17 words BYTE-IDENTICAL"
+      else
+        bad "unl  run 1 vs run $n: unlearn.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: unlearn run 1 vs run $n diverged" 1
+      fi
+      rm -f "$ulog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -880,6 +1004,7 @@ act_tests() {
   run_suite "$ATTENTION_DIR" cklang_ai_t_attention "tensor_attention"
   run_suite "$COMPOSE_DIR"  cklang_ai_t_compose  "tensor_compose"
   run_suite "$BISECT_DIR"   cklang_ai_t_bisect   "tensor_bisect"
+  run_suite "$UNLEARN_DIR"  cklang_ai_t_unlearn  "tensor_unlearn"
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -923,7 +1048,11 @@ act_summary() {
   ledger_line DEFERRED "CMP-4" "adapters / representation mismatch / effective composition in general (empirical; only freezing + survival claimed)"
   ledger_line PROVEN   "BIS-1" "divergence is a bit-event: histories bit-equal through c, first differ at c+1, persists (tensor_bisect exit 42 / else 11..15)"
   ledger_line PROVEN   "BIS-2" "bisection finds the culprit: lands on c in ⌈log2 N⌉ replays, closed-form cost, deterministic (else 16..19)"
-  ledger_line DEFERRED "BIS-3" "bisection over checkpoint spacing instead of from-zero replays (rides C3's checkpoint idiom)"
+  ledger_line PROVEN   "BIS-3" "checkpoint-spaced bisection: influence onset in ⌈log2 N⌉ replays, 1 replay step vs from-zero 15 (tensor_unlearn exit 42 / else 21..23)"
+  ledger_line PROVEN   "UNL-1" "exact unlearning: resume-from-checkpoint replay without u bit-equals from-scratch-without-u (tensor_unlearn exit 42 / else 10..14)"
+  ledger_line PROVEN   "UNL-2" "the influence delta (original − unlearned = 8) emitted, nonzero — the non-vacuity witness (else 15/16)"
+  ledger_line PROVEN   "UNL-3" "cost in closed form: unlearn N−p−1 = 3 updates vs from-scratch N−1 = 7, counted dynamically (else 17..19)"
+  ledger_line DEFERRED "UNL-4" "approximate / gradient-influence unlearning, multi-sample removal (float-land research; only exact replay claimed)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
   note "the full spec — claims §7, exit-code contract §8, ledger §9 — is in:"
@@ -948,6 +1077,7 @@ main() {
   act_attention
   act_composition
   act_bisection
+  act_unlearning
   act_cross
   act_tests
   act_summary

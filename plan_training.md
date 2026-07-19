@@ -218,6 +218,32 @@ and countable.
   rides C3's checkpoint idiom, not built here. *Float training cannot bisect at
   all:* rounding-order variance means "the models differ" is never a clean bit-fact
   and a prefix replay never reproduces exactly.
+- `tensor_unlearn` — EXACT UNLEARNING BY REPLAY (plan_ai.md §2, C3 — the headline):
+  "remove this sample and PROVE the model no longer contains its influence." Open
+  research in float-land (influence is untraceable through rounding-order variance);
+  on a bit-deterministic substrate unlearning IS retraining-without-the-sample, made
+  affordable by CHECKPOINTS and made PROVABLE by bit-comparison. Pure CkLang over
+  `Tensor.ck`'s scalar cores + the ONE new reusable piece (the CHECKPOINT IDIOM) —
+  NO `/`, NO exp, NO float, NO new kernel, NO floor change. A single weight is
+  trained over N=8 samples all `x=1` at lr=shift 2 over the DATASET
+  `T = [32,32,32,32,32,96,32,32]` (the y=2x line at x=1 is truth 32; sample u=5 is
+  the OUTLIER truth 96). The ORIGINAL curve `W = [0,16,24,28,30,31,64,48,40]` (final
+  40) snapshots SPARSE checkpoints every K=2 steps: `cp = [0,24,30,64]` (= W_0, W_2,
+  W_4, W_6) — the durable artifact, distinct from Bis's full recorded trajectory.
+  Proves UNL-1 (unlearn u by resuming from `cp[⌊u/K⌋] = cp[2] = W_4 = 30` — the
+  checkpoint STRICTLY BEFORE u, step `p = (u>>1)<<1 = 4` derived without division —
+  and replaying the suffix WITHOUT u; the result 32 BIT-EQUALS a from-scratch full
+  schedule with u skipped (32) — exact because the checkpoint lies before u so the
+  prefix is identical by DV and the state is one weight), UNL-2 (the influence delta
+  original−unlearned = 40−32 = 8 is emitted; nonzero — the non-vacuity witness),
+  UNL-3 (cost in closed form — unlearn applied N−p−1 = 3 updates, from-scratch N−1 =
+  7, both counted dynamically). **BIS-3 (checkpoint-spaced bisection) is PROVEN here,
+  moved from DEFERRED** — bisecting the influence onset reconstructs each midpoint
+  from the nearest checkpoint (`m mod K ≤ K−1` replay steps, never from step 0),
+  landing on u+1 = 6 in ⌈log2 8⌉ = 3 replays with total replay steps 1 (vs Bis's
+  from-zero 15 — the checkpoint spacing cut the replay cost from 15 to 1). Run exit
+  42, 11 native tests. Emits `unlearn.results` (17 deterministic words). The whole
+  unlearn pipeline is DETERMINISTIC across two in-process runs (DV).
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
@@ -648,11 +674,82 @@ exactly.
   `bisection_lands_on_culprit_in_log2n_replays` + `bisection_is_deterministic` +
   `midpoint_and_bisection_index_walk`.
 
-- **BIS-3 — checkpoint-spaced bisection (DEFERRED).** *Claim (not made):* bisecting
-  over CHECKPOINT SPACING (replay from the nearest snapshot rather than from step 0),
-  which trades storage for replay cost. *Why deferred:* it rides C3's checkpoint
-  idiom (weight words snapshotted to a region at declared intervals) — built there,
-  not here. Named so BIS-2's from-zero-replay scope is explicit.
+- **BIS-3 — checkpoint-spaced bisection (PROVEN in `tensor_unlearn`, C3).** *Claim:*
+  bisecting over CHECKPOINT SPACING (replay from the nearest snapshot rather than
+  from step 0), trading storage for replay cost. *Where proven:* it rode C3's
+  checkpoint idiom and LANDED there (`tensor_unlearn`, exit code 21..23, native test
+  `checkpoint_spaced_bisection`): the influence onset (u+1 = 6) found in ⌈log2 N⌉ = 3
+  replays reconstructing each midpoint from the nearest checkpoint, total replay
+  steps 1 — vs this stone's from-STEP-0 total of 15. Was DEFERRED here (not built in
+  `tensor_bisect`); it is proven one stair up, so BIS-2's from-zero-replay scope
+  stays explicit while BIS-3 is no longer open.
+
+### UNLEARNING — exact unlearning by replay (`tensor_unlearn`)
+
+**The thesis (plan_ai.md §2, C3 — the headline).** "Remove this sample and PROVE
+the model no longer contains its influence" is open research in float-land because
+influence is UNTRACEABLE: rounding-order variance means you can never say, to the
+bit, that a sample's effect is gone. On a bit-deterministic substrate the problem
+dissolves — unlearning a sample IS retraining WITHOUT it, made AFFORDABLE by
+checkpoints and PROVABLE by bit-comparison, and the removed sample's influence is
+itself a deterministic artifact (the bit-diff). `tensor_unlearn` trains one weight
+over N=8 samples all `x=1` at lr=shift 2 over the dataset
+`T = [32,32,32,32,32,96,32,32]` (the outlier u=5 has truth 96), snapshotting SPARSE
+checkpoints every K=2 steps (`cp = [0,24,30,64]` = W_0/W_2/W_4/W_6 — the CHECKPOINT
+IDIOM, distinct from Bis's full recorded trajectory: 4 words not 9, resumed from
+exactly). The ORIGINAL curve is `W = [0,16,24,28,30,31,64,48,40]` (final 40).
+
+- **UNL-1 — exact unlearning (PROVEN).** *Claim:* unlearn u=5 by resuming from the
+  last checkpoint STRICTLY BEFORE u — `cp[⌊u/K⌋] = cp[2] = W_4 = 30` at step
+  `p = (u>>log2K)<<log2K = 4` (the ⌊u/K⌋·K arithmetic without division) — and
+  replaying the schedule from there WITHOUT u; the resulting weight (32) BIT-EQUALS a
+  from-scratch run of the full schedule with u skipped (32 — the ground truth, also
+  run in the stone). *Why exact (not approximate):* p=4 is strictly before u=5, so
+  the prefix producing cp[2] (steps 0..3) does NOT contain u; therefore W_4 is
+  bit-identical in the original and the from-scratch-without-u run, and — the state
+  IS one weight, each update depending only on the current W — resuming from cp[2]
+  and replaying {4,6,7} is bit-identical to from-scratch replaying {0,1,2,3,4,6,7}.
+  No hidden state carries u's influence past a checkpoint that lies before u.
+  *Scope:* the one constructed schedule; a checkpoint < u (the general precondition).
+  *Falsifier:* the ground-truth final ≠ 32 → **exit 10**, the original final ≠ 40 →
+  **exit 11**, the resumed cp[2] ≠ 30 → **exit 12**, the unlearned final ≠ the
+  from-scratch final → **exit 13**, the unlearned final ≠ 32 → **exit 14**. *Verified
+  by:* the stone, exit 42, and natively by `unlearn_equals_from_scratch_bit_identity`
+  + `resume_from_checkpoint_reproduces_suffix` + `checkpoint_snapshot_law`.
+
+- **UNL-2 — the influence delta as artifact (PROVEN).** *Claim:* the bit-diff
+  between the ORIGINAL final and the UNLEARNED final (`40 − 32 = 8`) is computed
+  in-language and emitted — "what that sample did," a deterministic hand-derived
+  number — and it is NONZERO (the models genuinely differed; the unlearning was
+  non-vacuous). *Scope:* the constructed outlier; integer lanes make the delta a
+  bit-fact. *Falsifier:* the delta ≠ 8 → **exit 15**, or original == unlearned (a
+  vacuous unlearn) → **exit 16**. *Verified by:* the stone, exit 42, and natively by
+  `influence_delta_fold` + `skip_schedule_walk_as_folds`.
+
+- **UNL-3 — cost in closed form (PROVEN).** *Claim:* the unlearn replay executed
+  exactly `N − p − 1 = 3` weight updates (applied {4,6,7}) and the from-scratch
+  retrain `N − 1 = 7` (applied {0,1,2,3,4,6,7}), both counted DYNAMICALLY and equal to
+  the derived constants (the CCR discipline applied to unlearning; the checkpoint
+  saved the p=4-step prefix). *Scope:* the constructed N/u/K. *Falsifier:* unlearn
+  steps ≠ 3 → **exit 17**, from-scratch steps ≠ 7 → **exit 18**, resume step ≠ 4 →
+  **exit 19**. *Verified by:* the stone, exit 42, and natively by
+  `unlearn_equals_from_scratch_bit_identity` + `checkpoint_index_arithmetic`.
+
+- **DV (determinism, PROVEN).** *Claim:* the whole unlearn pipeline run twice
+  in-process yields identical outcome words. *Falsifier:* the two replicas differ →
+  **exit 20**. *Verified by:* the stone, exit 42, and natively by
+  `unlearn_is_deterministic`.
+
+- **BIS-3 — checkpoint-spaced bisection (PROVEN here — promoted from DEFERRED).**
+  *Claim:* with the checkpoint idiom live, bisecting the influence ONSET (where the
+  WITH-u run first differs from the WITHOUT-u ground truth) reconstructs each
+  midpoint `W_m` by resuming from the nearest checkpoint ≤ step m and replaying only
+  `m mod K ≤ K−1 = 1` steps (never from step 0), landing on u+1 = 6 in ⌈log2 N⌉ = 3
+  replays with total replay steps 1 — vs `tensor_bisect`'s from-STEP-0 total of 15.
+  *Scope:* the known-good-reference regime (the recorded WITHOUT-u ground truth), as
+  BIS-2. *Falsifier:* the onset ≠ 6 → **exit 21**, the total replay steps ≠ 1 →
+  **exit 22**, the replay count ≠ 3 → **exit 23**. *Verified by:* the stone, exit 42,
+  and natively by `checkpoint_spaced_bisection`.
 
 ## 8. The exit-code contract — the machine-readable verification interface
 
@@ -771,6 +868,26 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 18   | **BIS-2**: total replayed steps == closed-form 15         | `steps == 15` |
 | 19   | **BIS-2**: the bisection was deterministic (two runs)      | `run2 == run1` |
 
+### `tensor_unlearn` (exact unlearning by replay — UNL-1, UNL-2, UNL-3, BIS-3)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — UNL-1, UNL-2, UNL-3, DV, BIS-3 all held             | pass  |
+| 10   | the from-scratch-without-u ground truth learned `W = 32`   | `fs_final == 32` |
+| 11   | the original (WITH u) final was `W = 40` (influence baseline)| `orig_final == 40` |
+| 12   | **UNL-1**: the resumed checkpoint `cp[2] = W_4 = 30`        | `cp2 == 30` |
+| 13   | **UNL-1**: unlearned bit-equals from-scratch-without-u      | `ul_final == fs_final` |
+| 14   | **UNL-1**: the unlearned weight is the clean optimum 32     | `ul_final == 32` |
+| 15   | **UNL-2**: influence delta `40 − 32` = 8                   | `delta == 8` |
+| 16   | **UNL-2**: original ≠ unlearned (non-vacuity)              | `orig_final != ul_final` |
+| 17   | **UNL-3**: unlearn replay steps == `N−p−1` = 3            | `ul_applied == 3` |
+| 18   | **UNL-3**: from-scratch steps == `N−1` = 7                | `fs_applied == 7` |
+| 19   | **UNL-3**: resume step `p = (u>>1)<<1` = 4                | `ul_resume == 4` |
+| 20   | **DV**: the unlearn pipeline was deterministic (two runs)  | `run2 == run1` |
+| 21   | **BIS-3**: checkpoint-spaced bisection onset `u+1` = 6     | `onset == 6` |
+| 22   | **BIS-3**: total replay steps == 1 (closed-form, vs 15)    | `rsteps == 1` |
+| 23   | **BIS-3**: replay count == ⌈log2 N⌉ = 3                    | `replays == 3` |
+
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
@@ -808,7 +925,11 @@ each claim is worth. Five statuses, never blurred:
 | CMP-4  | adapters / representation mismatch / effective composition in general | **DEFERRED** | — (empirical; only verifiable freezing + survival are claimed) |
 | BIS-1  | divergence is a bit-event: histories bit-equal through c, first differ at c+1 exactly, persists to the end | **PROVEN** | `tensor_bisect` exit 42 (else 11..15) |
 | BIS-2  | bisection finds the culprit: lands on c in ⌈log2 N⌉ replays, closed-form step cost, deterministic | **PROVEN** | `tensor_bisect` exit 42 (else 16..19) |
-| BIS-3  | checkpoint-spaced bisection (replay from nearest snapshot, not step 0) | **DEFERRED** | — (rides C3's checkpoint idiom) |
+| BIS-3  | checkpoint-spaced bisection (replay from nearest snapshot, not step 0): onset in ⌈log2 N⌉ replays, total replay steps 1 vs from-zero 15 | **PROVEN** | `tensor_unlearn` exit 42 (else 21..23) |
+| UNL-1  | exact unlearning: resume-from-checkpoint replay without u bit-equals from-scratch-without-u (unlearning ≡ never-trained-on-it) | **PROVEN** | `tensor_unlearn` exit 42 (else 10..14) |
+| UNL-2  | the influence delta (original − unlearned = 8) emitted as a deterministic artifact, nonzero (non-vacuity) | **PROVEN** | `tensor_unlearn` exit 42 (else 15/16) |
+| UNL-3  | cost in closed form: unlearn N−p−1 = 3 updates, from-scratch N−1 = 7, both counted dynamically | **PROVEN** | `tensor_unlearn` exit 42 (else 17..19) |
+| UNL-4  | approximate / gradient-influence unlearning, non-checkpoint-aligned samples, multi-sample removal | **DEFERRED** | — (float-land research; only exact replay-unlearning of a checkpoint-preceding sample is claimed) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim

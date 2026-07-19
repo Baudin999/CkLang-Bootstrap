@@ -92,20 +92,38 @@ makes divergence a bit-event at a known step; bisection replays prefixes.
 - **BIS-3 (deferred)** — bisection over checkpoint spacing rather than from-zero
   replays (rides C3's checkpoint idiom).
 
-### C3 · `tensor_unlearn` — exact unlearning by replay
+### C3 · `tensor_unlearn` — exact unlearning by replay — **LANDED (2026-07-19)**
+
+*Status:* shipped on `slice-tensor-probes` — `tests/corpus/tensor_unlearn/`, run
+exit 42, 11 native tests, `unlearn.results` (17 deterministic words) joining the
+runner's CROSS-INVOCATION act; UNL-1/2/3 PROVEN, **BIS-3 PROVEN here** (moved from
+DEFERRED — the checkpoint idiom made it land cleanly, see below) (plan_training.md
+§5 bullet, §7 UNLEARNING, §8 table, §9 ledger). N = 8 single-weight schedule over
+the dataset `T = [32,32,32,32,32,96,32,32]` (x=1, lr=shift 2); the outlier sample
+u = 5 (truth 96) is unlearned by resuming from `cp[⌊u/K⌋] = cp[2] = W_4 = 30` (the
+checkpoint strictly before u, K = 2) and replaying the suffix without u — the result
+(32) BIT-EQUALS a from-scratch run with u skipped (32); the influence delta is the
+nonzero 8; the cost is the closed-form 3 (= N−p−1) vs 7 (= N−1).
 
 *Remove a sample and PROVE the model no longer contains its influence* — the
 regulator-grade claim, open research in float-land, a replay here.
 
-- **UNL-1** — replay-without-the-sample from the shared prefix bit-equals a
-  from-scratch run without it (unlearning IS retraining, made affordable and
-  exact by determinism + checkpoints).
-- **UNL-2** — the influence delta is emitted: the bit-diff between the original
-  and unlearned models is itself a deterministic artifact (the "what that sample
-  did" witness).
-- **UNL-3** — cost bounded by checkpoint spacing, stated in closed form.
+- **UNL-1 (PROVEN)** — replay-without-the-sample from the last checkpoint STRICTLY
+  BEFORE u bit-equals a from-scratch run without it (unlearning IS retraining, made
+  affordable and exact by determinism + checkpoints). Exact because the checkpoint
+  lies before u, so the prefix is identical by DV and the state is one weight.
+- **UNL-2 (PROVEN)** — the influence delta is emitted: the bit-diff between the
+  original and unlearned models (= 8) is itself a deterministic artifact (the "what
+  that sample did" witness); nonzero, so the unlearning is non-vacuous.
+- **UNL-3 (PROVEN)** — cost bounded by checkpoint spacing, stated in closed form:
+  unlearn applied N−p−1 = 3 updates, from-scratch N−1 = 7, both counted dynamically.
 - Introduces the **checkpoint idiom** (weight words snapshotted to a region /
-  results file at declared intervals) — reused by BIS-3 and C5.
+  results file at declared intervals — SPARSE, resumed from exactly) — reused by
+  BIS-3 (here) and C5.
+- **BIS-3 (PROVEN, moved from DEFERRED)** — with the checkpoint idiom live,
+  checkpoint-spaced bisection of the influence onset lands on u+1 = 6 in ⌈log2 N⌉ = 3
+  replays reconstructing each midpoint from the nearest checkpoint — total replay
+  steps 1 (closed-form ≤ (K−1)·⌈log2 N⌉), vs Bis's from-STEP-0 total of 15.
 
 ### C4 · `tensor_isolate` — provable non-interference
 
@@ -136,7 +154,7 @@ verification, not statistics.*
 attention (landed)
    └─ C1 compose    (LANDED — pipeline + sentinel, nothing new to invent)
         └─ C2 bisect     (LANDED — divergence bit-event + prefix replay + ⌈log2 N⌉ search)
-             └─ C3 unlearn    (checkpoint idiom + replay; the headline)
+             └─ C3 unlearn    (LANDED — checkpoint idiom + replay; the headline; BIS-3 landed here)
                   ├─ C4 isolate   (routing + run-long sentinel)
                   └─ C5 fed v2    (replay-check over shards)
 ```

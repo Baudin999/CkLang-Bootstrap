@@ -1,0 +1,282 @@
+mod Unl
+
+"""
+Unl — the tensor_unlearn stone's shared surface: the region accessors, the
+verdict/fold atoms, the PURE checkpoint-index arithmetic (`resume_step`,
+`resume_cp`, `is_boundary`, `influence`, `step1`), and the memory kernels that
+TRAIN a schedule while SNAPSHOTTING sparse checkpoints, RESUME from a checkpoint
+and replay a suffix, UNLEARN a sample by checkpoint-resumed replay, and
+CHECKPOINT-SPACED-BISECT the influence onset. ONE module so BOTH Main.ck (the
+exit-42 proof chain) and Probes.ck (the native test fns) call the one definition
+(N5 / E0302 — a cross-module callee must be public via a `.ckh`; the
+`Bis`/`Cmp`/`Att` precedent). `put`/`lane` are the cross-module memory doorway
+that makes the kernels `test fn`-reachable (the per-module memory wall,
+plan_training.md §6.5).
+
+────────────────────────────────────────────────────────────────────────────────
+THE THESIS (plan_ai.md §2, C3 — the headline). "Remove this sample and PROVE the
+model no longer contains its influence" is open research in float-land because
+influence is UNTRACEABLE: rounding-order variance means you can never say, to the
+bit, that two models are "the same" or that a sample's effect is "gone." On a
+bit-deterministic substrate the problem dissolves: unlearning a sample IS
+retraining WITHOUT it, and — because replay is EXACT (same init + same samples ⇒
+same words, to the bit — DV) — the cheap checkpoint-resumed replay is PROVABLY
+identical to the expensive from-scratch retrain. The removed sample's influence
+is itself a deterministic artifact: the bit-diff between the original and
+unlearned weights, a hand-derived number. NO `/`, NO exp, NO sqrt, NO float, NO
+new kernel, NO floor change (unlearn is REUSE of the training recipe + the ONE
+new reusable piece: the checkpoint idiom).
+
+─── THE CHECKPOINT IDIOM (the new reusable piece — reused by BIS-3 here, and by
+    C5) ────────────────────────────────────────────────────────────────────────
+During the ORIGINAL training run, snapshot the weight word every K = 2 steps
+(K a power of two, `log2K = 1`) into a SPARSE checkpoint region:
+`cp[j] = W_{j·K}` — the weight BEFORE step j·K, the state from which step j·K
+would proceed. Four checkpoints for N = 8 (`ncp = N >> log2K = 4`). This is the
+durable artifact later procedures RESUME from — and the distinction from Bis is
+load-bearing: Bis recorded the FULL trajectory (N+1 words, every step) and its
+bisection re-replayed from STEP 0 against it; here the checkpoints are SPARSE
+(4 words, not 9), the resume law is EXACT (`cp[j]` + replay ≡ the full run from
+0, proven before anything rides on it), and every resume touches ONLY the sparse
+checkpoint word, never a full trajectory. (Main/Probes also record the full
+histories, but ONLY as hand-witness references and the BIS-3 ground-truth ref;
+the RESUME procedures — `unlearn`, `replay_from_cp`, `bisect_cp` — consume the
+sparse `cp` alone.)
+
+─── THE SCHEDULE (a single weight, exactly derivable) ──────────────────────────
+One weight `W`, `N = 8` samples, ONE step per sample, `x = 1` for all (keeps
+every shift exact and each weight a hand constant), lr = shift 2 (the tensor_train
+recipe `W := W − ((2·(W·x − truth))>>2)`, a RIGHT SHIFT, no divide). The DATASET
+is a per-sample truth table (NOT a single truth + a corrupt-index hack — the
+`Bis` shape — but a genuine dataset a sample is REMOVED from):
+
+  T = [32, 32, 32, 32, 32, 96, 32, 32]     (the y=2x line at x=1 is truth 32;
+                                            sample u = 5 is the OUTLIER (1, y=6))
+
+The to-be-unlearned sample `u = 5` (asymmetric — late, 6th of 8) is the outlier
+`truth = 96`: a data point that says y = 6 at x = 1 where the line says y = 2. It
+is applied at step 5 and deflects the weight; only 2 corrective steps remain, so
+its influence PERSISTS to the final weight (the non-vacuity witness).
+
+  ORIGINAL RUN (WITH u — the full schedule, checkpoints snapshotted):
+  step i  W_i   truth   err=W_i−truth   (2·err)>>2   W_{i+1}   cp?
+  ──────────────────────────────────────────────────────────────────
+   0       0     32       −32            −16          16        cp[0]=0
+   1      16     32       −16             −8          24
+   2      24     32        −8             −4          28        cp[1]=24
+   3      28     32        −4             −2          30
+   4      30     32        −2             −1          31        cp[2]=30
+   5      31     96       −65            −33          64   ← u  (deflection)
+   6      64     32       +32            +16          48        cp[3]=64
+   7      48     32       +16             +8          40
+  ORIGINAL  W = [0,16,24,28,30,31,64,48,40]   final W_8 = 40
+  CHECKPOINTS  cp = [0, 24, 30, 64]   (= W_0, W_2, W_4, W_6)
+
+─── THE GROUND TRUTH (from-scratch WITHOUT u) ──────────────────────────────────
+Retrain the full schedule from W_0 = 0 with sample u SKIPPED (a no-op at step 5;
+the applied updates are {0,1,2,3,4,6,7}):
+
+  step i  W_i   truth        W_{i+1}
+  ─────────────────────────────────────────
+   0..4    0..30  32 ea.      16,24,28,30,31
+   5       31    (skip u)     31            ← u removed
+   6       31     32          32            (err −1, (−2)>>2 = −1)
+   7       32     32          32
+  FROM-SCRATCH  W = [0,16,24,28,30,31,31,32,32]   final W_8 = 32,  applied = 7
+
+─── UNL-1 · EXACT UNLEARNING (unlearn ≡ never-trained-on-it, to the bit) ───────
+Unlearn u = 5 by (a) resuming from the last checkpoint STRICTLY BEFORE u, and
+(b) replaying the schedule from there WITHOUT u. The resume STEP is derived
+WITHOUT division — with K a power of two, `⌊u/K⌋·K = (u >> log2K) << log2K`:
+
+  resume checkpoint array idx  j = u >> log2K       = 5 >> 1      = 2
+  resume STEP                  p = j << log2K        = 2 << 1      = 4      (< u ✓)
+  resumed weight               cp[2] = W_4           = 30
+
+  replay steps p..N−1 = 4,5,6,7, u = 5 skipped ⇒ apply {4, 6, 7}:
+  step i  W_i   truth        W_{i+1}
+  ─────────────────────────────────────────
+   4       30    32           31
+   5       31   (skip u)      31
+   6       31    32           32
+   7       32    32           32
+  UNLEARNED  final = 32,  applied = 3
+
+  THE CLAIM: unlearned final (32) BIT-EQUALS the from-scratch-without-u final
+  (32). WHY IT IS EXACT — and it is exact, not approximate: the resume point p=4
+  is STRICTLY BEFORE u=5, so the prefix that produces cp[2]=W_4 (steps 0,1,2,3)
+  does NOT contain u. Therefore W_4 is bit-identical in the original run and in
+  the from-scratch-without-u run (both 30). The from-scratch run, having reached
+  W_4 = 30 via {0,1,2,3}, then applies EXACTLY {4, skip 5, 6, 7} — the same
+  operations, in the same order, on the same starting weight, as the unlearn
+  replay from cp[2]. The state IS one weight and each update depends only on the
+  current W (and the fixed sample), so identical start + identical operation
+  sequence ⇒ identical final, to the bit. There is no hidden state carrying u's
+  influence past the checkpoint: u is applied only at step 5, which is at/after
+  the resume point in BOTH runs and skipped in both. Exactness is a property of
+  the checkpoint lying before the removed sample — for a checkpoint < u the
+  prefix is identical by DV, so nothing before the resume point differs.
+
+─── UNL-2 · THE INFLUENCE DELTA AS ARTIFACT ────────────────────────────────────
+  influence = original_final − unlearned_final = 40 − 32 = 8    (nonzero!)
+The bit-diff between the original and unlearned weights is computed in-language
+and emitted — "what that sample did," a deterministic, hand-derived number. The
+nonzero value is the NON-VACUITY witness: sample u genuinely changed the model,
+and unlearning genuinely removed it (the model reverts to the clean optimum 32).
+
+─── UNL-3 · COST IN CLOSED FORM (the CCR discipline applied to unlearning) ─────
+Both runs count their applied weight updates DYNAMICALLY; both equal a closed
+form derived from N, u, K:
+
+  unlearn replay steps     = N − p − 1 = 8 − 4 − 1 = 3   (applied {4,6,7})
+  from-scratch steps       = N − 1     = 8 − 1     = 7   (applied {0,1,2,3,4,6,7})
+  the checkpoint SAVED     = p         = 4               (the prefix {0,1,2,3})
+
+The checkpoint idiom's payoff: unlearn touches only the suffix-after-checkpoint
+(3 updates); a from-scratch retrain walks the whole length-N schedule (7 applied
+updates over N = 8 slots). 3 ≪ 7 — and both are hand constants, not measured.
+
+─── BIS-3 · CHECKPOINT-SPACED BISECTION (PROVEN here — rides the checkpoint idiom)
+With checkpoints live, Bis's BIS-3 (deferred there, "rides C3's checkpoint idiom")
+LANDS: bisect the influence ONSET (where WITH-u first differs from WITHOUT-u)
+reconstructing each midpoint W_m by RESUMING from the nearest checkpoint ≤ step m
+and replaying only `m − (m>>log2K)<<log2K = m mod K ≤ K−1 = 1` steps — never from
+step 0. lo/hi over indices, `equal at lo, differ at hi`, ref = the recorded
+WITHOUT-u ground truth:
+
+  iter  lo hi  m=(lo+hi)>>1  j=m>>1  resume cp[j]  replay(m mod K)  W_m  ref[m]  differ?  ⇒
+  ──────────────────────────────────────────────────────────────────────────────────────
+   1     0  8      4           2      cp[2]=30        0 steps        30    30      no    (4,8)
+   2     4  8      6           3      cp[3]=64        0 steps        64    31      YES   (4,6)
+   3     4  6      5           2      cp[2]=30        1 step         31    31      no    (5,6)
+  hi−lo = 1 ⇒ STOP.   FIRST-DIFF = hi = 6 = u+1 (the influence onset).
+
+  REPLAYS      = 3 = ⌈log2 N⌉ = ⌈log2 8⌉      (interval 8→4→2→1, N a power of two)
+  REPLAY STEPS = 0 + 0 + 1 = 1  (closed-form ≤ (K−1)·⌈log2 N⌉ = 3) — vs Bis's
+                from-STEP-0 total of 15 (4+6+5). The checkpoint spacing cut the
+                replay cost from 15 to 1. That is the whole point of BIS-3.
+
+─── THE CLAIMS (exit-coded; 42 iff all hold; 10..23 name the FIRST failure) ────
+  UNL-1 · exact unlearning — resume from cp[⌊u/K⌋] (= cp[2] = 30, the checkpoint
+    strictly before u), replay the suffix without u, and the result BIT-EQUALS a
+    from-scratch run of the full schedule with u skipped (both 32). Exact because
+    the checkpoint lies before u (prefix identical by DV).
+  UNL-2 · the influence delta — the bit-diff original−unlearned (= 8) is emitted;
+    nonzero, so the unlearning is non-vacuous (the models genuinely differed).
+  UNL-3 · cost in closed form — unlearn applied N−p−1 = 3 updates, from-scratch
+    applied N−1 = 7, both counted dynamically, both = the derived constants.
+  BIS-3 · checkpoint-spaced bisection — the influence onset (u+1 = 6) found in
+    ⌈log2 N⌉ = 3 replays reconstructing each midpoint from the nearest checkpoint,
+    total replay steps = 1 (closed-form, ≪ Bis's from-zero 15).
+  DV · determinism — the whole unlearn pipeline run twice in-process yields
+    identical outcome words.
+
+─── THE RESULTS FILE (unlearn.results — 17 deterministic LE Int words) ─────────
+  offset  word  field
+  ─────────────────────────────────────────────────────────────────────────────
+  [0]     0     original final W (WITH u)              (= 40)
+  [8]     1     unlearned final W                      (= 32)
+  [16]    2     from-scratch-without-u final W         (= 32 — bit-equals word 1)
+  [24]    3     influence delta (word0 − word1)        (= 8 — nonzero)
+  [32]    4     u (the unlearned sample)               (= 5)
+  [40]    5     K (checkpoint spacing)                 (= 2)
+  [48]    6     resume checkpoint STEP p               (= 4 = (u>>1)<<1)
+  [56]    7     unlearn replay steps (applied)         (= 3 = N−p−1)
+  [64]    8     from-scratch steps (applied)           (= 7 = N−1)
+  [72]    9     N (schedule length)                    (= 8)
+  [80]   10     cp[0] = W_0                             (= 0)
+  [88]   11     cp[1] = W_2                             (= 24)
+  [96]   12     cp[2] = W_4 (resumed from)             (= 30)
+  [104]  13     cp[3] = W_6                             (= 64)
+  [112]  14     BIS-3 influence-onset index            (= 6 = u+1)
+  [120]  15     BIS-3 checkpoint-spaced replay steps   (= 1, vs Bis from-zero 15)
+  [128]  16     BIS-3 replay count                     (= 3 = ⌈log2 N⌉)
+Every word is deterministic (no timing) — the runner byte-compares the WHOLE file
+across separate invocations (DV-2-for-unlearn).
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
+/// store so a `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). CROSS-MODULE by design: a direct
+/// `Floor::load` in the test module still walls, but this one — reached across the
+/// module boundary — lowers, so Probes can read back region results.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>One equality check: 0 when `got == want`, else the failure
+/// `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>The NON-VACUITY atom: 0 when `a` and `b` DIFFER (the sample genuinely
+/// changed the model), else the failure `code` — the mirror of `bad`.</summary>
+fn bad_ne(a: Int, b: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>The resume STEP index `p = ⌊u/K⌋·K`, derived WITHOUT division as the
+/// sanctioned shifts `(u >> log2K) << log2K`. `resume_step(5,1) = 4`,
+/// `resume_step(6,1) = 6`, `resume_step(7,1) = 6`, `resume_step(3,2) = 0`. Pure
+/// scalar over `usize`; `test fn`-provable directly.</summary>
+fn resume_step(u: usize, log2k: usize) -> usize
+
+/// <summary>The resume checkpoint ARRAY index `j = ⌊u/K⌋ = u >> log2K` (= p >> log2K,
+/// so `cp[j]` is the weight at step p). `resume_cp(5,1) = 2`. Pure scalar; `test
+/// fn`-provable directly.</summary>
+fn resume_cp(u: usize, log2k: usize) -> usize
+
+/// <summary>Is `i` a checkpoint boundary (a multiple of K)? `(i>>log2K)<<log2K == i`
+/// — true at 0,2,4,6 for K=2. The sanctioned-shift divisibility test (no `%`).
+/// Pure scalar; `test fn`-provable directly.</summary>
+fn is_boundary(i: usize, log2k: usize) -> Bool
+
+/// <summary>The influence delta `original − unlearned` — "what that sample did,"
+/// a deterministic hand-derived number. `influence(40,32) = 8`; `influence(32,32)
+/// = 0` (a vacuous unlearn). Pure scalar; `test fn`-provable directly.</summary>
+fn influence(original: Int, unlearned: Int) -> Int
+
+/// <summary>ONE training step of the schedule, PURE: `pred = w·x`,
+/// `err = pred − truth`, `dw = 2·err·x`, `w := w − (dw >> lr_shift)`. The
+/// tensor_train recipe over a SINGLE scalar weight — REUSES
+/// `Tensor::err_of`/`dloss`/`grad_w`/`sgd_step`, no new arithmetic. `test
+/// fn`-provable directly; the kernels apply it per sample.</summary>
+fn step1(w: Int, x: Int, truth: Int, lr_shift: Int) -> Int
+
+/// <summary>Fill the 8-lane DATASET truth table `T = [32,32,32,32,32,96,32,32]` —
+/// the y=2x line at x=1 (truth 32) with the outlier at u=5 (truth 96). ONE
+/// definition so Main and Probes train the identical schedule.</summary>
+fn load_dataset(t: Region) -> Unit
+
+/// <summary>RUN ONE SCHEDULE into `hist` (full trajectory `W_0..W_N`, the witness
+/// reference) while SNAPSHOTTING sparse checkpoints into `cp` (the durable idiom:
+/// `cp[j] = W_{j·K}` at each boundary; the dump lane `ncp` absorbs the non-boundary
+/// steps via the match-chosen-VALUE law, no conditional store). `skip_idx == N`
+/// runs the schedule intact; `skip_idx == u` runs it WITHOUT u (a no-op at step u).
+/// Writes `stats[0] = final W`, `stats[1] = applied updates`. Deterministic and
+/// replay-exact. `while<8>` = the schedule length N.</summary>
+fn run_schedule(w: Region, hist: Region, cp: Region, stats: Region, truths: Region, skip_idx: usize, n: usize, lr: Int, log2k: usize, ncp: usize) -> Unit
+
+/// <summary>RESUME from checkpoint `cp[j]` (the sparse durable word) and replay
+/// steps `p..limit` WITHOUT a skip — the RESUME LAW: `cp[j]` + replay reproduces
+/// the original suffix bit-exactly (proven BEFORE the unlearning claim rides on
+/// it). Used to reconstruct any `W_m` for the checkpoint-spaced bisection.
+/// `while<8>` bounds the whole schedule.</summary>
+fn replay_from_cp(w: Region, truths: Region, cp: Region, j: usize, p: usize, limit: usize, lr: Int) -> Unit
+
+/// <summary>UNLEARN sample `u`: resume from `cp[⌊u/K⌋]` (the checkpoint STRICTLY
+/// BEFORE u) and replay steps `p..N` with u SKIPPED — the checkpoint-resumed
+/// retrain. Counts applied updates DYNAMICALLY. Writes `out[0] = final W`,
+/// `out[1] = applied (= N−p−1)`, `out[2] = resume step p`. Deterministic — same
+/// inputs ⇒ same three words. `while<8>` = the schedule length.</summary>
+fn unlearn(w: Region, truths: Region, cp: Region, out: Region, u: usize, log2k: usize, n: usize, lr: Int) -> Unit
+
+/// <summary>CHECKPOINT-SPACED BISECTION (BIS-3): bisect the influence onset —
+/// each midpoint `m` reconstructs the WITH-u `W_m` by resuming from the nearest
+/// checkpoint ≤ step m (`replay_from_cp`, `m mod K ≤ K−1` steps, never from 0) and
+/// bit-compares against the recorded WITHOUT-u `ref[m]`. Writes `out[0] = first-diff
+/// index (= u+1)`, `out[1] = replays (= ⌈log2 N⌉)`, `out[2] = total replay steps
+/// (closed-form, ≪ from-zero)`. The while<4> bound is ⌈log2 N⌉+1. Deterministic.
+/// </summary>
+fn bisect_cp(ref: Region, w: Region, truths: Region, cp: Region, out: Region, n: usize, lr: Int, log2k: usize) -> Unit
