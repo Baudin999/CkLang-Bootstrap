@@ -24,13 +24,16 @@
 //! [`AssertOps::target`], retargeting the tier's observation call from the
 //! `ck_rt_assert_check` leaf to the emitted CkLang `Assert::soft_check`.
 //!
-//! Honest interims, stated: no LC6 stamps thread through the test entry
-//! bodies (a generic call in a `test fn` body stays an honest discovery
-//! error). `Memory::*` turbofish widths are collected for the floor modules
-//! (the cross-module fixpoint); a `Memory` machine-op *directly in a test
-//! body* is outside this path's frame and fails codegen honestly. Mocks are
-//! freestanding (FS-test): the codegen tier retargets their allocations to
-//! `Arena::alloc` and lays CFG byte loops.
+//! LC6 stamps NOW thread through the test entry bodies, exactly as on the
+//! `fn main` path (`compile::test_compile::lower_one_test`): a generic call in
+//! a `test fn` body (`Alloc::write::<u8>`) mints its stamp through the ONE
+//! `mono` registry threaded from lowering into this cross-module emit, so an
+//! entry-minted cross-module stamp is lowered here via `stamp_origin` — no
+//! divergent test path. `Memory::*` turbofish widths are collected for every
+//! stamped/floor body (the cross-module fixpoint, per-stamp keyed); a `Memory`
+//! machine-op *directly in a test body* is still outside this path's frame and
+//! fails codegen honestly. Mocks are freestanding (FS-test): the codegen tier
+//! retargets their allocations to `Arena::alloc` and lays CFG byte loops.
 
 use std::collections::{HashMap, HashSet};
 
@@ -157,6 +160,13 @@ pub(super) fn compile_tests_freestanding(
         &mut interner,
     )?;
     let mut mocks: MockCache = HashMap::new();
+    // The ONE LC6 stamp registry for the whole test compile, threaded from
+    // lowering (`lower_all_tests` mints each `test fn`'s generic-call stamps)
+    // through to the cross-module emit below (`emit_freestanding_tests` lowers a
+    // cross-module stamp via `stamp_origin`) — the `fn main` discipline: one
+    // `mono` from lowering through emission, never a fresh table that forgets
+    // the entry-minted stamps.
+    let mut mono = super::mono::MonoTable::new();
     let lowered = lower_all_tests(
         loaded,
         app_root,
@@ -164,7 +174,7 @@ pub(super) fn compile_tests_freestanding(
         &tables,
         &mut mocks,
         &mut interner,
-        seam,
+        (seam, &mut mono),
     )?;
     if lowered.is_empty() {
         return Err(CompileError::NoMain(format!(
@@ -178,7 +188,7 @@ pub(super) fn compile_tests_freestanding(
         (&analysis, &tables),
         (wiring, arena),
         seam,
-        &mut interner,
+        (&mut interner, &mut mono),
     )
 }
 
@@ -191,8 +201,12 @@ fn emit_freestanding_tests(
     analysis_tables: (&ClosureAnalysis, &super::Tables),
     wiring: (TestWiring, super::arena::ArenaWiring),
     seam: SeamFacts,
-    interner: &mut Interner,
+    // The interner and the SHARED LC6 stamp registry the `test fn` entry bodies
+    // minted into — so an entry-minted cross-module stamp (`Alloc::write::<u8>`)
+    // is lowered here through `stamp_origin`, not dropped as an unknown callee.
+    emit: (&mut Interner, &mut super::mono::MonoTable),
 ) -> Result<Vec<u8>, CompileError> {
+    let (interner, mono) = emit;
     let (lowered, mocks) = tests;
     let (analysis, tables) = analysis_tables;
     let (wiring, arena) = wiring;
@@ -203,10 +217,11 @@ fn emit_freestanding_tests(
 
     let targets = floor_targets(lowered, &union, (wiring, arena), analysis);
     let mut mem_types = MemTypes::new();
-    // A fresh LC6 registry: the test floor path threads no entry-minted stamps,
-    // so cross-module generics stay out of its frame (unchanged) — a floor body
-    // with its own concrete generic call still stamps self-consistently here.
-    let mut mono = super::mono::MonoTable::new();
+    // The SHARED LC6 registry (threaded from `lower_all_tests`): a `test fn`'s
+    // entry-minted cross-module stamp rides `lt.floor` as a `Ref`, is picked up
+    // by `floor_targets`, and is lowered here via `stamp_origin` — the template
+    // body with its type arguments substituted, under the SAME table that minted
+    // it. A floor body's own concrete generic call still stamps here too.
     let floor_fns = lower_cross_module_fns(
         targets,
         loaded,
@@ -215,7 +230,7 @@ fn emit_freestanding_tests(
         interner,
         seam,
         &mut mem_types,
-        &mut mono,
+        mono,
     )?;
 
     // Hoist each test body as a behavior fn under a driver-minted FnId (the

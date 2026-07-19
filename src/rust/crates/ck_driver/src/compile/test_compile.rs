@@ -30,7 +30,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ck_codegen::{MockField, MockStateInput, OpDispatch, TestMock, UserFn};
-use ck_hir::{EffectId, Interner, ItemRef, LocalId, ModuleId};
+use ck_hir::{EffectId, Interner, ItemRef, LocalId, ModuleId, ModuleScope};
 use ck_load::{LoadedFile, LoadedProject};
 use ck_lower::floor_ir;
 use ck_resolve::{ResolvedModule, lower_body, resolve_module_bodies};
@@ -108,13 +108,16 @@ pub(super) fn lower_all_tests<'a>(
     tables: &Tables,
     mocks: &mut MockCache<'a>,
     interner: &mut Interner,
-    seam: SeamFacts,
+    // The seam facts plus the ONE LC6 stamp registry for the whole test compile
+    // — the registry is threaded in (not created here) so the SAME table survives
+    // into [`super::testfloor`]'s cross-module emit, where a `test fn`'s
+    // entry-minted cross-module stamp (`Alloc::write::<u8>`) is lowered through
+    // `stamp_origin` (the `fn main` discipline: one `mono` from lowering through
+    // emission).
+    stamping: (SeamFacts, &mut super::mono::MonoTable),
 ) -> Result<Vec<LoweredTest<'a>>, CompileError> {
+    let (seam, mono) = stamping;
     let mut out = Vec::new();
-    // One LC6 stamp registry for the whole test compile: tests share user fns
-    // (P2.6 shared emission), so a generic instantiation two tests reach must
-    // be the same stamp — never a per-test duplicate.
-    let mut mono = super::mono::MonoTable::new();
     for f in loaded.module_files() {
         if !f.path.starts_with(app_root) {
             continue;
@@ -148,7 +151,7 @@ pub(super) fn lower_all_tests<'a>(
                 (&resolved, tables),
                 mocks,
                 interner,
-                (&mut mono, seam),
+                (mono, seam),
             )? {
                 out.push(test);
             }
@@ -212,22 +215,14 @@ fn lower_one_test<'a>(
         scope,
         interner,
     );
-    let sids = (interner.string_id(), interner.empty_string_id());
-    let floor = lower_test_floor(&hir, &types, &f.src, seam, sids, interner)?;
-    let cx = DiscoveryCx {
-        tree: &f.tree,
-        src: &f.src,
-        scope,
-        resolved,
-        intrinsics: &analysis.intrinsics,
+    let (floor, user_fns) = lower_test_body_and_discover(
+        (&hir, &types),
+        (f, scope, resolved, body_idx),
         tables,
+        analysis,
         seam,
-        may_raise: &analysis.may_raise,
-    };
-    // LC6: the test entry body threads no stamps yet (a generic call in a
-    // `test fn` body is an honest discovery error); discovered callees still
-    // stamp through the compile-wide registry.
-    let user_fns = collect_user_fns(&floor, &cx, interner, mono, Vec::new())?;
+        (interner, mono),
+    )?;
     // E2 / P2.6: the effects this test names as parameters. Each effect's bundled
     // `test { }` mock is lowered ONCE into the shared cache (stable FnIds), so
     // several tests mocking it share one emission + one op→fn binding.
@@ -241,35 +236,137 @@ fn lower_one_test<'a>(
     }))
 }
 
-/// Lower one `test fn` body to Floor IR with the caller's seam facts: inert
-/// (all defaults — exactly `lower_body`) only in pre-armed probes, armed on the
-/// FS-test freestanding path. Other driver-settled tables stay empty, as the
-/// test path always lowered.
-fn lower_test_floor(
-    hir: &ck_hir::Body,
-    types: &ck_types::TypeckResults,
-    src: &str,
+/// Lower the `test fn` entry body to Floor IR AND discover its transitive
+/// ordinary user-fn callees — the `fn main` entry sequence run for a test body
+/// ([`super::fn_main`]'s `lower_main_floor` + `discover_main_user_fns`), shared
+/// so a `test fn` rides ONE generic-discovery/stamping mechanism:
+///
+/// 1. **LC6 stamps** — enumerate the entry body's own generic call sites
+///    (`stamps_for_body`, `None` stamp context), minting a stamp per
+///    `(fn, type-args)` through the compile-wide registry and retargeting each
+///    callee; a `test fn`'s `Alloc::write::<u8>` stamps like any fn-main call.
+/// 2. **lower** the body with those stamps + the full fn-main fact set
+///    ([`lower_test_floor`]).
+/// 3. **discover** the transitive user-fn callees, the entry's minted stamps
+///    seeding the walk (`collect_user_fns`) — a cross-module stamp
+///    (`Alloc::write::<u8>`) rides `floor` as a `Ref` for the cross-module emit
+///    to lower via `stamp_origin`.
+///
+/// `body` is the `(HIR, TypeckResults)` pair; `entry` the `(file, scope,
+/// resolved module, body index)` context; `io` the `(interner, shared LC6
+/// registry)` pair.
+fn lower_test_body_and_discover<'a>(
+    body: (&ck_hir::Body, &ck_types::TypeckResults),
+    entry: (&'a LoadedFile, &ModuleScope, &ResolvedModule, usize),
+    tables: &Tables,
+    analysis: &ClosureAnalysis,
     seam: SeamFacts,
-    string_ids: (Option<ck_hir::TypeId>, Option<ck_hir::TypeId>),
-    interner: &Interner,
+    io: (&mut Interner, &mut super::mono::MonoTable),
+) -> Result<(floor_ir::Body, Vec<LoweredUserFn<'a>>), CompileError> {
+    let (hir, types) = body;
+    let (f, scope, resolved, body_idx) = entry;
+    let (interner, mono) = io;
+    let mut pending = Vec::new();
+    let stamps = super::mono::stamps_for_body(
+        hir,
+        types,
+        &analysis.intrinsics,
+        interner,
+        mono,
+        &mut pending,
+        None,
+    )?;
+    let floor = lower_test_floor(
+        (hir, types, &stamps),
+        (f, scope, resolved, body_idx),
+        tables,
+        analysis,
+        seam,
+        interner,
+    )?;
+    let cx = DiscoveryCx {
+        tree: &f.tree,
+        src: &f.src,
+        scope,
+        resolved,
+        intrinsics: &analysis.intrinsics,
+        tables,
+        seam,
+        may_raise: &analysis.may_raise,
+    };
+    // The entry's minted stamps seed the walk; discovered callees stamp their
+    // own generic calls through the same compile-wide registry.
+    let user_fns = collect_user_fns(&floor, &cx, interner, mono, pending)?;
+    Ok((floor, user_fns))
+}
+
+/// Lower one `test fn` body to Floor IR under the SAME entry-body facts a
+/// `fn main` body lowers with ([`super::fn_main`]'s `lower_main_floor`) — a test
+/// binary is not a special binary, so its entry body must not lower over a
+/// divergent, thinner fact set. `body` is the `(HIR, TypeckResults, LC6 stamps)`
+/// triple; `entry` is the `(file, scope, resolved module, body index)` context
+/// the facts are built from. The facts, each built exactly as the fn-main path
+/// builds them:
+///
+/// - **LC6** — the entry body's own generic call sites, retargeted to their
+///   minted stamps (`stamps_for_body`), so `Alloc::write::<u8>` in a `test fn`
+///   stamps like any fn-main generic call (was `GenericStamps::default()`).
+/// - **FC-a/FC-b** — the shared record/mixed-union value-type ABI layouts, so a
+///   `Region` returned by `Alloc::os_acquire` or passed by value crosses the
+///   test body's call boundaries by the same law the callees repack under (was
+///   `RecordLayouts::default()`).
+/// - **LC2/LC5** — variant facts (arm tags + mixed layouts) from the HIR.
+/// - **LC10** — raise facts, closed over the closure-global may-raise set.
+/// - **T-1b** — the resolved-method table (Operators B2 / debt #35), so an
+///   operator or trait call rewrites to its `(ImplId, method) → FnId` `Call`.
+/// - **R2c** — binder names, so a record destructure `let` lowers.
+///
+/// The seam facts are armed on the FS-test freestanding path (inert only in a
+/// pre-armed probe). Values V4: the `String` ids thread for a `String`-concat.
+fn lower_test_floor(
+    body: (
+        &ck_hir::Body,
+        &ck_types::TypeckResults,
+        &ck_lower::GenericStamps,
+    ),
+    entry: (&LoadedFile, &ModuleScope, &ResolvedModule, usize),
+    tables: &Tables,
+    analysis: &ClosureAnalysis,
+    seam: SeamFacts,
+    interner: &mut Interner,
 ) -> Result<floor_ir::Body, CompileError> {
-    // Operators B2 / debt #35: arm the resolved-method table so an operator
-    // (now a `MethodCall`) or trait call in a `test fn` body — e.g. a `String`
-    // `==` / `++` — rewrites to its `(ImplId, method) → FnId` `Call`.
+    let (hir, types, stamps) = body;
+    let (f, scope, resolved, body_idx) = entry;
+    let sids = (interner.string_id(), interner.empty_string_id());
+    let variant_facts = super::maps::build_variant_facts(
+        &f.tree,
+        &f.src,
+        scope,
+        hir,
+        interner,
+        &tables.payload_types,
+    );
+    let raise_facts = super::raise::build_raise_facts(
+        interner,
+        &tables.field_types,
+        resolved,
+        &analysis.may_raise,
+    );
+    let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
     let method_impls = crate::compile::mono::method_impls_for_body(hir, types, interner);
+    let binder_names = super::local_binder_names(&resolved.bodies[body_idx]);
     ck_lower::lower_body_full(
         hir,
         types,
-        src,
+        &f.src,
         ck_lower::ListMethods::default(),
-        &[],
-        &ck_lower::VariantFacts::default(),
-        &ck_lower::layout::RecordLayouts::default(),
-        // Values V4: the test body may `String`-concat, so thread the ids.
-        string_ids,
-        &ck_lower::GenericStamps::default(),
+        &binder_names,
+        &variant_facts,
+        &record_layouts,
+        sids,
+        stamps,
         &method_impls,
-        &ck_lower::RaiseFacts::default(),
+        &raise_facts,
         seam.arena,
         seam.supervisor,
         seam.test,

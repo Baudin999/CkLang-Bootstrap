@@ -14,8 +14,8 @@
 //! throughout (signature and `TypeckResults` alike — deterministic template
 //! stamping, plan.md §5) and is emitted under its minted [`FnId`]. A generic
 //! template reaching the walk *as itself* (an uninstantiated path — the actor /
-//! test / mock entry bodies thread no stamps yet) is a real error, never a
-//! polymorphic emission.
+//! mock entry bodies thread no stamps yet; the `fn main` AND `test fn` paths
+//! now do) is a real error, never a polymorphic emission.
 //!
 //! Scope: callees are resolved within the entry's own module (the fixture's
 //! `emit` lives beside `Main`). A cross-module or non-`Unit`-returning callee is
@@ -289,8 +289,9 @@ fn resolve_work<'t>(
             let name = interner.resolve(interner.fn_data(fn_id).name).to_owned();
             return Err(CompileError::Codegen(format!(
                 "ckc: the generic fn `{name}` was called without a monomorphized \
-                 instantiation on this path (LC6 stamps the `fn main` run path; \
-                 generic calls in actor / test / mock entry bodies do not lower yet)"
+                 instantiation on this path (LC6 stamps the `fn main` run path and \
+                 the `test fn` path; generic calls in actor / mock entry bodies do \
+                 not lower yet)"
             )));
         }
     };

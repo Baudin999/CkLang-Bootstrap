@@ -78,6 +78,13 @@ const RUNTIME_TESTED: &[&str] = &[
     // `record_fields_run::record_field_projections_pass_under_ckc_test` — the P2.2
     // gate (record construction + field projection asserted via `ckc test`).
     "record_fields",
+    // `alloc_rw_test_fn_run::generic_alloc_calls_stamp_and_round_trip_under_ckc_test`
+    // — the test-path generic-stamps gate (slice w2-testgen): a `test fn` acquires
+    // an OS region and round-trips a byte through the GENERIC `Alloc::write::<u8>`
+    // / `Alloc::read::<u8>`, proving a `test fn` body now stamps generic calls
+    // (through the one shared `MonoTable`) and threads the FC-a record-ABI layouts
+    // exactly as a fn-main body does — the divergent test path narrowed.
+    "alloc_rw_test_fn",
     // `variants_run::bare_variants_compare_by_tag_under_ckc_test` — the P2.3 gate
     // (bare-variant construction + equality + variant record field via `ckc test`).
     "variants",
