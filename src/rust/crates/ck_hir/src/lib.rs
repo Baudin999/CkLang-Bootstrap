@@ -331,6 +331,15 @@ pub struct Interner {
     /// rep is the §2a *named tuple* (record-LIKE but sealed), not a record
     /// body. Full story: [`Interner::register_newtype_rep`].
     newtype_reps: HashMap<TypeId, Vec<FieldId>>,
+    /// A **scalar-rep** `newtype`'s underlying scalar leaf, keyed by the
+    /// newtype's own [`TypeId`] → the target leaf's [`TypeId`] (`newtype Handle =
+    /// usize` → `usize`'s id; `newtype Money<c> = i64` → `i64`'s id). The
+    /// scalar-shape twin of [`Self::newtype_reps`]: where a named-tuple rep stores
+    /// its component fields, a scalar rep stores the one type its `.value` reads at
+    /// and its `N(r)` constructs from — the ONE rep-type law, two rep shapes. Read
+    /// by [`Interner::newtype_scalar_target`] so `v.value` on a scalar-rep newtype
+    /// types as the scalar (the value IS the one word), never E0718.
+    newtype_scalar_targets: HashMap<TypeId, TypeId>,
     /// A `trait`'s body fields in source order, keyed by its [`TraitId`].
     /// Populated by N1; absent for a method-only trait. The type stage reads it
     /// to type a trait-contributed field access (`e.hint` under `E is Error`).
@@ -393,13 +402,18 @@ pub struct Interner {
     /// — traits, unlike types, have no cross-module scope fallback, so a type in
     /// one unit that `composes` a trait declared in another (`Types.ck`'s
     /// `String composes Equals`, `Equals` living in `Prelude.ck`) cannot resolve
-    /// the trait through its own module scope. This roster answers only an
-    /// **existence** question — "does any unit declare a trait by this name?" —
-    /// consulted by the composes-names-a-trait check (E0750) so a genuinely
-    /// absent name (`composes NoSuchTrait`) fires while a cross-module-real trait
-    /// stays clean. It is **not** a coherence/derive resolution path: the
-    /// per-module `scope.lookup` still governs which `TraitId` an `impl` /
-    /// auto-derive binds; this roster never changes that.
+    /// the trait through its own module scope. It answers the **existence**
+    /// question the composes-names-a-trait check (E0750/E0753) consults — "does
+    /// any unit declare a trait by this name?" ([`Self::trait_name_declared`]) —
+    /// **and** it is the **binding fallback** the trait-reference resolver
+    /// ([`Self::trait_id`]) consults after a per-module `scope.lookup` miss, so an
+    /// `impl` head written in one unit binds a trait declared in another (an app
+    /// module's `impl Add<Money<USD>, …>` over the Prelude's `Add`). Sound because
+    /// trait names are project-globally unique (no shadowing — `docs/traits.md`
+    /// strict-orphan rule; first-declaration-wins): at most one `TraitId` per name
+    /// across the closure, so the fallback is unambiguous. A module that declares
+    /// its own trait still binds it module-locally (`scope.lookup` wins first); the
+    /// roster is consulted only on a miss.
     trait_ids: HashMap<Symbol, TraitId>,
     /// Every `impl` method's minted [`FnId`], keyed by its **method name-token
     /// span** (T-1b). Impls are anonymous, so their methods never enter a

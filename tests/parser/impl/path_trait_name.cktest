@@ -6,6 +6,10 @@ impl std::Show<Point> {
   fn show(p: Point) -> String { p.x }
 }
 
+# trap
+
+E0753: 3, 6
+
 # expected: cst
 
 /src/Wrap.ck:
@@ -71,4 +75,12 @@ SourceFile [0..74]
 
 # expected: diagnostics
 
-(none)
+error[E0753]: `std` in an `impl` head does not name a trait in scope — only a declared `trait` can be implemented
+ --> /src/Wrap.ck:3:6
+  |
+1 | mod Wrap
+2 |
+3 | impl std::Show<Point> {
+  |      ^^^ E0753
+4 |   fn show(p: Point) -> String { p.x }
+5 | }

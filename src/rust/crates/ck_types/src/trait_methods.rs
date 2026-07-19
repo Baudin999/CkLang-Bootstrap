@@ -38,11 +38,12 @@
 use std::collections::HashMap;
 
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, ItemRef, Symbol, TraitId};
+use ck_hir::{Interner, Symbol, TraitId};
 use ck_resolve::ProjectModuleTable;
 use ck_span::Span;
-use ck_syntax::{DeclHead, NameToken, TypeParam, child_nodes};
+use ck_syntax::{DeclHead, TypeParam, child_nodes};
 
+use crate::coherence::lookup_trait;
 use crate::diag::e0730;
 use crate::lift::{GenericParam, lift_type_ref};
 use crate::signature::ParsedModule;
@@ -350,21 +351,6 @@ fn trait_type_params(
             }
         })
         .collect()
-}
-
-/// Resolve a trait-name token to its [`TraitId`] via module scope. `None` for a
-/// name that resolves to a non-trait or to nothing (fail-soft).
-fn lookup_trait(
-    tok: NameToken,
-    src: &str,
-    scope: &ck_hir::ModuleScope,
-    interner: &mut Interner,
-) -> Option<TraitId> {
-    let sym = interner.intern(tok.text(src));
-    match scope.lookup(sym)?.item {
-        ItemRef::Trait(id) => Some(id),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

@@ -30,6 +30,26 @@ pub fn e0753(name: &str, primary: Span) -> Diagnostic {
     )
 }
 
+/// **E0753** at an **`impl` head** — the same "does not name a trait" root as the
+/// `composes` variant ([`e0753`]), sited on an `impl <Head><…>` whose head names
+/// no declared trait (`impl NoSuchTrait<Foo> { … }`). The lookup consults the
+/// project-global trait roster after a module-scope miss, so a cross-module-real
+/// trait binds cleanly; only a name declared as a trait **nowhere** — or one that
+/// resolves to a non-trait — reaches here. Without this the impl silently dropped
+/// its row, surfacing later as a confusing E0728 at the call site. Single span on
+/// the impl-head token; names the identifier.
+#[must_use]
+pub fn e0753_impl_head(name: &str, primary: Span) -> Diagnostic {
+    Diagnostic::error(
+        "E0753",
+        format!(
+            "`{name}` in an `impl` head does not name a trait in scope — \
+             only a declared `trait` can be implemented"
+        ),
+        primary,
+    )
+}
+
 /// **E0751** (arity) — an `impl` method's parameter **count** does not match the
 /// trait's declaration of that method. The impl body is checked against its own
 /// lifted signature (T-1b), but nothing else guarantees the method it *claims*

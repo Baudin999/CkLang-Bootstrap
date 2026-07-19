@@ -4,6 +4,10 @@ mod Marker
 
 impl Marker<Point> {}
 
+# trap
+
+E0753: 3, 6
+
 # expected: cst
 
 /src/Marker.ck:
@@ -32,4 +36,10 @@ SourceFile [0..34]
 
 # expected: diagnostics
 
-(none)
+error[E0753]: `Marker` in an `impl` head does not name a trait in scope — only a declared `trait` can be implemented
+ --> /src/Marker.ck:3:6
+  |
+1 | mod Marker
+2 |
+3 | impl Marker<Point> {}
+  |      ^^^^^^ E0753

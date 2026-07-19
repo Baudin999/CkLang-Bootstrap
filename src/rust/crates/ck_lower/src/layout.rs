@@ -397,13 +397,22 @@ fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
         }
     }
     match ty {
-        Ty::Nominal { id, args } if args.is_empty() => exprs
-            .leaf(*id)
-            .map(scalar_repr)
-            // A record nominal (no scalar leaf) classifies by its shared ABI
-            // layout row (FC-a) — the flattened word sequence a record value
-            // occupies inline / crosses a boundary as, keyed by `TypeId`.
-            .or_else(|| exprs.record_layout(*id).map(ValueRepr::Record)),
+        // A **scalar leaf** — a declared machine leaf OR a scalar-rep `newtype`
+        // (`newtype Money<c> = i64` registers its own id in `leaf_reprs`) —
+        // classifies by its repr REGARDLESS of type arguments: a value/tag
+        // parameter (`Money<USD>` vs `Money<EUR>`) is compile-time only and never
+        // changes the one machine word. Checked before the `args.is_empty()`
+        // record arm so a tag-parameterized scalar newtype is not misread as
+        // shapeless.
+        Ty::Nominal { id, .. } if exprs.leaf(*id).is_some() => exprs.leaf(*id).map(scalar_repr),
+        // A record nominal (no scalar leaf) classifies by its shared ABI layout
+        // row (FC-a) — the flattened word sequence a record value occupies inline
+        // / crosses a boundary as, keyed by `TypeId`. A generic record's args do
+        // not change its layout row, but a *bare* (args-empty) nominal is the only
+        // shape the record table is keyed for here.
+        Ty::Nominal { id, args } if args.is_empty() => {
+            exprs.record_layout(*id).map(ValueRepr::Record)
+        }
         Ty::Union(_) => Some(ValueRepr::Variant),
         // A `Tuple` is an **unnamed record over its ordered components** (the
         // tuple discipline, `plan_values_02.md` §2a): the SAME positional frame

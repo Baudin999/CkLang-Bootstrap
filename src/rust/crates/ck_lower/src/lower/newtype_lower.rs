@@ -17,14 +17,16 @@
 //!   `String`'s two-word `Str`, the transitional residue retired by slice-8's
 //!   Str→record collapse).
 //!
-//! [`Lowering::is_rep_read`] recognizes the read STRUCTURALLY — a
-//! [`Ty::NamedTuple`]-typed access off a flat (non-`Record`) receiver — so no
-//! per-type probe reaches codegen.
+//! [`Lowering::is_rep_read`] recognizes the read STRUCTURALLY — any access off a
+//! flat (non-`Record`) receiver whose result re-views the same words — so no
+//! per-type probe reaches codegen. Two rep shapes flow through it: a
+//! `NamedTuple`-typed result (`String`'s `(position, len)`) takes the flat→frame
+//! bridge; a **scalar**-typed result (a scalar-rep newtype's one word, `newtype
+//! Money<c> = i64`) is a zero-instruction identity retype.
 
 use std::sync::Arc;
 
 use ck_hir::ExprId as HirExprId;
-use ck_types::Ty;
 
 use crate::floor_ir::{ExprId, ExprKind};
 use crate::layout::{self, ValueRepr};
@@ -34,32 +36,34 @@ use super::{LowerError, Lowering};
 impl Lowering<'_> {
     /// Whether `receiver.field` is the reserved rep read `v.value` — the
     /// construction twin's counterpart of the newtype convention. STRUCTURAL,
-    /// name-free: the access's checked type is a [`Ty::NamedTuple`] (the rep N1
-    /// registers) AND the receiver's checked type has a **flat** (non-`Record`)
-    /// [`ValueRepr`] whose word count equals the rep's. A record-repr receiver
-    /// (a base-pointer frame) is an ordinary named-tuple field projection and
-    /// takes the record path; a scalar / `String` receiver has no field surface
-    /// but the rep, so a `NamedTuple`-typed access off it is unambiguously the
-    /// rep read.
+    /// name-free: the receiver's checked type has a **flat** (non-`Record`)
+    /// [`ValueRepr`] AND the access's checked type re-views the SAME words (equal
+    /// word count). A record-repr receiver (a base-pointer frame) is an ordinary
+    /// field projection and takes the record path; a scalar / `String` receiver
+    /// has no field surface but the rep, so a field access off it is unambiguously
+    /// the rep read (typecheck E0718s any other name). The rep read has two shapes,
+    /// selected downstream on the RESULT repr: a [`Ty::NamedTuple`] result
+    /// (`String`'s `(position, len)`) bridges flat→frame; a **scalar** result (a
+    /// scalar-rep newtype's one word — `newtype Money<c> = i64`) is an identity
+    /// retype.
     pub(super) fn is_rep_read(&self, hid: HirExprId, receiver: HirExprId) -> bool {
-        let Some(result_ty @ Ty::NamedTuple(_)) = self.types.types.get(&hid) else {
+        let Some(result_ty) = self.types.types.get(&hid) else {
             return false;
         };
-        let Some(ValueRepr::Record(rep)) = layout::value_repr_of_ty(&self.builder, result_ty)
-        else {
+        let Some(result_repr) = layout::value_repr_of_ty(&self.builder, result_ty) else {
             return false;
         };
         let Some(recv_ty) = self.types.types.get(&receiver) else {
             return false;
         };
-        match layout::value_repr_of_ty(&self.builder, recv_ty) {
-            // A flat newtype value (a `String`'s `Str`, a scalar newtype's word)
-            // whose word list matches the rep's — the rep-identity read.
-            Some(recv_repr) if !matches!(recv_repr, ValueRepr::Record(_)) => {
-                recv_repr.word_count() == ValueRepr::Record(rep).word_count()
-            }
-            _ => false,
-        }
+        let Some(recv_repr) = layout::value_repr_of_ty(&self.builder, recv_ty) else {
+            return false;
+        };
+        // A flat newtype value (a `String`'s `Str`, a scalar newtype's word) whose
+        // word list matches the read's — the rep-identity read. A record-repr
+        // (base-pointer frame) receiver is a plain field projection, not this.
+        !matches!(recv_repr, ValueRepr::Record(_))
+            && result_repr.word_count() == recv_repr.word_count()
     }
 
     /// Lower the reserved rep read `v.value`: materialize the receiver's flat
@@ -77,10 +81,15 @@ impl Lowering<'_> {
     ) -> Result<ExprId, LowerError> {
         let span = self.hir.expr(hid).span;
         let result_ty = self.types.types.get(&hid).cloned();
-        let Some(ValueRepr::Record(layout)) =
-            result_ty.and_then(|t| layout::value_repr_of_ty(&self.builder, &t))
-        else {
-            return Err(LowerError::RecordLayout(span));
+        let result_repr = result_ty.and_then(|t| layout::value_repr_of_ty(&self.builder, &t));
+        let Some(ValueRepr::Record(layout)) = result_repr else {
+            // A **scalar** rep read (`.value` on a `Money<USD>` / `Handle`): the
+            // receiver's one word IS the value, so this is a zero-instruction
+            // identity retype — lower the receiver and re-home its type onto the
+            // access. (`is_rep_read` already gated the flat receiver + word match.)
+            let value = self.lower_expr(receiver)?;
+            self.record_type(value, hid);
+            return Ok(value);
         };
         let value = self.lower_expr(receiver)?;
         // Frame integrity: the flat receiver must carry exactly the rep's words

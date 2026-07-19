@@ -19,12 +19,13 @@
 //! nominal divergence (arity, `u16` vs `u8`, `Bool` vs `u8`) is diagnosed.
 
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, ItemRef, ModuleScope, TraitId};
+use ck_hir::{Interner, ModuleScope};
 use ck_resolve::ProjectModuleTable;
 use ck_span::Span;
-use ck_syntax::{DeclHead, ImplDecl, NameToken, child_nodes};
+use ck_syntax::{DeclHead, ImplDecl, child_nodes};
 
 use crate::Ty;
+use crate::coherence::lookup_trait;
 use crate::diag::{e0751_arity, e0751_param, e0751_return};
 use crate::instantiate::substitute_ty;
 use crate::lift::{GlyphMethods, lift_impl_head_arg};
@@ -264,21 +265,5 @@ fn conforms(expected: &Ty, actual: &Ty) -> bool {
             a.len() == b.len() && a.iter().all(|m| b.iter().any(|n| conforms(m, n)))
         }
         _ => expected == actual,
-    }
-}
-
-/// Resolve a trait-name token to its [`TraitId`] via module scope — the same
-/// per-module lookup the coherence pass uses (an impl is written where its trait
-/// is visible). `None` for a non-trait / unresolved head (fail-soft).
-fn lookup_trait(
-    tok: NameToken,
-    src: &str,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-) -> Option<TraitId> {
-    let sym = interner.intern(tok.text(src));
-    match scope.lookup(sym)?.item {
-        ItemRef::Trait(id) => Some(id),
-        _ => None,
     }
 }

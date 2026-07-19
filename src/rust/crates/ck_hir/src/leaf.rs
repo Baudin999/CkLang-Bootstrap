@@ -170,14 +170,28 @@ impl Interner {
     }
 
     /// Register a **`newtype`-over-a-scalar**'s underlying machine repr under its
-    /// OWN [`TypeId`] — a `newtype Handle = usize` / `newtype Celsius = f64`
-    /// reaches the machine as its scalar leaf (`plan_values_02.md` §4a), so the
-    /// value-type layout law resolves it as one scalar word by the SAME
+    /// OWN [`TypeId`], plus the `target` scalar leaf it reads/constructs at — a
+    /// `newtype Handle = usize` / `newtype Celsius = f64` / `newtype Money<c> =
+    /// i64` reaches the machine as its scalar leaf (`plan_values_02.md` §4a), so
+    /// the value-type layout law resolves it as one scalar word by the SAME
     /// [`Self::leaf_repr`] path a declared leaf uses. Unlike [`Self::register_leaf`]
     /// it adds **no** well-known-scalar name entry: the newtype is a distinct
     /// nominal, not a scalar *spelling* — only its machine footprint is shared.
-    pub fn register_newtype_scalar_repr(&mut self, id: TypeId, repr: LeafRepr) {
+    /// The `target` leaf id is stored so `v.value` on the newtype types as that
+    /// scalar (the scalar-shape twin of the named-tuple rep — one rep-type law).
+    pub fn register_newtype_scalar_repr(&mut self, id: TypeId, target: TypeId, repr: LeafRepr) {
         self.leaf_reprs.insert(id, repr);
+        self.newtype_scalar_targets.insert(id, target);
+    }
+
+    /// The underlying scalar leaf a **scalar-rep** `newtype` `id` reads at — the
+    /// [`TypeId`] `v.value` types as and `N(r)` constructs from (`newtype Money<c>
+    /// = i64` → `i64`'s id). `None` for a named-tuple-rep newtype (its rep is the
+    /// [`Self::newtype_rep`] components), a record, a `data`, or a machine leaf.
+    /// The scalar-shape half of the one rep-type law.
+    #[must_use]
+    pub fn newtype_scalar_target(&self, id: TypeId) -> Option<TypeId> {
+        self.newtype_scalar_targets.get(&id).copied()
     }
 
     /// Register a **transparent scalar alias** (`type Int = i64`, `type usize
@@ -271,6 +285,20 @@ impl Interner {
     #[must_use]
     pub fn trait_name_declared(&self, name: Symbol) -> bool {
         self.trait_ids.contains_key(&name)
+    }
+
+    /// The canonical [`TraitId`] a `trait` `name` binds across the whole closure,
+    /// if any unit declares it — the **binding sibling** of
+    /// [`Self::trait_name_declared`]. The cross-module fallback the trait-reference
+    /// resolver consults after a per-module `scope.lookup` miss, so an `impl` head
+    /// (or a `composes` clause) written where its trait lives in **another** unit
+    /// binds the one project-global id (an app module's `impl Add<Money<USD>, …>`
+    /// over the Prelude's `Add`). The general form of [`Self::nominal_id`] for
+    /// traits; sound because trait names are project-globally unique (no shadowing,
+    /// first-declaration-wins), so there is exactly one id to bind.
+    #[must_use]
+    pub fn trait_id(&self, name: Symbol) -> Option<TraitId> {
+        self.trait_ids.get(&name).copied()
     }
 
     /// Whether `id` is the well-known `String` or `EmptyString` type — the one

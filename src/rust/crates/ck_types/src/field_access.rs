@@ -153,16 +153,20 @@ pub(crate) fn read_field(
 /// The reserved rep accessor of the newtype convention: `v.value` on a
 /// `newtype` reads its REPRESENTATION as one synthetic field typed at the rep
 /// (`Types.ck`, TWO CONVENTIONS — `v.value : R`, "there is no other"). ONE
-/// generic law over every newtype: the rep is the named tuple N1 registered
-/// (`newtype_reps`), so `.value` types at a [`Ty::NamedTuple`] built from those
-/// components and `s.value.len` chains through the named-tuple projection (§2a).
+/// generic law over every newtype, in two rep shapes: a **named-tuple** rep is the
+/// tuple N1 registered (`newtype_reps`), so `.value` types at a [`Ty::NamedTuple`]
+/// built from those components and `s.value.len` chains through the named-tuple
+/// projection (§2a); a **scalar** rep (`newtype Money<c> = i64`, `newtype Handle =
+/// usize` — `newtype_scalar_target`) types `.value` as the underlying scalar leaf,
+/// the value being the one word.
 ///
 /// Returns `None` — falling through to the record-field / value-param lookups
 /// and, ultimately, E0718 — unless the accessed name is the reserved
-/// [`REP_ACCESSOR`] *and* `id` is a newtype carrying a rep. A rep-less nominal
-/// (a record, a `data`, a bare `newtype List<T, size>`) has no rep to read, so
-/// `.value` on it is an ordinary unknown field. No `resolve == "String"` probe:
-/// the reservation is by the single accessor spelling, applied to any newtype.
+/// [`REP_ACCESSOR`] *and* `id` is a newtype carrying a rep (named-tuple OR scalar).
+/// A rep-less nominal (a record, a `data`, a bare `newtype List<T, size>`) has no
+/// rep to read, so `.value` on it is an ordinary unknown field. No `resolve ==
+/// "String"` probe: the reservation is by the single accessor spelling, applied to
+/// any newtype.
 fn newtype_rep_value(
     id: TypeId,
     field_name: Symbol,
@@ -172,7 +176,17 @@ fn newtype_rep_value(
     if interner.resolve(field_name) != REP_ACCESSOR {
         return None;
     }
-    newtype_rep_ty(id, field_types, interner)
+    // Two rep shapes, one accessor: a **named-tuple** rep (`String`'s `(position,
+    // len)`) types `.value` as that [`Ty::NamedTuple`]; a **scalar** rep (`newtype
+    // Money<c> = i64`, `newtype Handle = usize`) types `.value` as the underlying
+    // scalar leaf — the value IS the one word, so the read is an identity retype
+    // (lowered so in `ck_lower::newtype_lower`). One generic law over every
+    // newtype, no per-type arm.
+    newtype_rep_ty(id, field_types, interner).or_else(|| {
+        interner
+            .newtype_scalar_target(id)
+            .map(|leaf| Ty::nominal(leaf, Vec::new()))
+    })
 }
 
 /// The representation type of a `newtype` `id` — the [`Ty::NamedTuple`] built

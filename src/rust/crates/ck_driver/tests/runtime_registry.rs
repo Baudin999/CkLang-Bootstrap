@@ -48,12 +48,8 @@ fn corpus_apps() -> Vec<String> {
     apps
 }
 
-/// Corpus apps whose **runtime behavior** (not just diagnostics) is asserted by
-/// a `#[test]` in this file. This is the runtime-coverage allow-list, and every
-/// entry needs the one-line justification naming the test that drives it
-/// (CLAUDE.md allow-list discipline). `runtime_coverage_is_exhaustive` turns it
-/// into an error-level gate: a clean, runnable app missing from here fails the
-/// build, and a stale or non-clean entry here fails too.
+/// The runtime-coverage allow-list (see the module doc): every entry names
+/// the `#[test]` that drives it; the exhaustiveness gate makes it error-level.
 const RUNTIME_TESTED: &[&str] = &[
     // `noop_corpus_app_loads_and_runs_main_through_a_clean_lifecycle`.
     "noop",
@@ -773,6 +769,10 @@ const RUNTIME_TESTED: &[&str] = &[
     "operator_leaves",
     // `tag_dispatch_run` — debt #32: `Code<Money<USD>>`/`<Money<EUR>>` dispatch apart by concrete tag. Exit 42.
     "tag_dispatch",
+    // `cross_impl_add_run` — the slice-8 blocker: an APP module's `impl Add<Money<USD>, …>`
+    // over the PRELUDE's `Add` resolves cross-module (project-global trait roster), and the
+    // scalar-rep `.value` reads the underlying `i64`. `20 + 22`, read via `.value`. Exit 42.
+    "cross_impl_add",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

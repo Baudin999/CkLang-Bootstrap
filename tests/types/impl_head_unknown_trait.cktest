@@ -1,0 +1,31 @@
+# page: /src/ImplHeadUnknownTrait.ck
+
+mod ImplHeadUnknownTrait
+
+// An `impl` head whose name resolves to NO trait — anywhere in the closure — is
+// **E0753** at the head, the impl-head twin of the `composes` check. Before this
+// slice the impl silently dropped its coherence row, and the miss surfaced only
+// later as a puzzling E0728 at the call site. The probe is the project-global
+// trait roster after a module-scope miss, so a cross-module-real trait binds
+// cleanly; only a name declared as a trait NOWHERE fires (ck_types::coherence).
+newtype Foo = i64
+
+impl NoSuchTrait<Foo> {
+   fn f(x: Foo) -> Int = 0
+}
+
+# trap
+
+E0753: 11, 6
+
+# expected: diagnostics
+
+error[E0753]: `NoSuchTrait` in an `impl` head does not name a trait in scope — only a declared `trait` can be implemented
+  --> /src/ImplHeadUnknownTrait.ck:11:6
+   |
+ 9 | newtype Foo = i64
+10 |
+11 | impl NoSuchTrait<Foo> {
+   |      ^^^^^^^^^^^ E0753
+12 |    fn f(x: Foo) -> Int = 0
+13 | }

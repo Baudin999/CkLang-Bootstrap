@@ -509,7 +509,7 @@ fn alloc_newtype(
         // named-tuple reps (`rep().is_some()`, e.g. `String`) and machine leaves
         // (the `if` arm above); the target leaf is registered first (the floor
         // loads its scalar leaves + `usize` alias before these newtypes).
-        interner.register_newtype_scalar_repr(id, repr);
+        interner.register_newtype_scalar_repr(id, leaf, repr);
     }
     id
 }

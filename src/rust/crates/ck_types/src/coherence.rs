@@ -15,14 +15,21 @@
 //! [`TY4b`](../../../../docs/impl/type-system/TY4-constraints-and-coherence.md)
 //! consults it for predicate checking.
 //!
-//! **Fail-soft resolution.** An impl whose trait reference or implementing-type
-//! reference does not resolve to a `Trait` / `Type` in module scope contributes
-//! no row (the "unknown trait in impl" diagnostic is a later slice's). The
-//! implementing type is the **first** type argument (`impl Show<Point>` →
-//! `Point`); a scalar leaf is an ordinary declared type with a real `TypeId`
-//! (`slice_primitives`), so `impl Add<i8, i8, i8>` registers a row like any nominal
-//! and a primitive's trait satisfaction is a plain table probe — since traits T-2
-//! there is no name-keyed primitive-trait fallback.
+//! **Cross-module trait resolution.** An impl head's trait name resolves through
+//! [`lookup_trait`] — a per-module `scope.lookup` first, then the **project-global
+//! trait roster** ([`Interner::trait_id`]) on a miss — so an app module's `impl
+//! Add<Money<USD>, …>` binds the Prelude's `Add` (the one generic rule, no
+//! Prelude special case). Trait names are project-globally unique (no shadowing,
+//! `docs/traits.md` strict-orphan rule), so the fallback is unambiguous. A trait
+//! name that resolves **nowhere** — or to a non-trait — is the hard error **E0753**
+//! at the impl head (previously a silent drop that surfaced as a confusing E0728
+//! at the call site). An *implementing-type* reference that does not resolve stays
+//! fail-soft (contributes no row). The implementing type is the **first** type
+//! argument (`impl Show<Point>` → `Point`); a scalar leaf is an ordinary declared
+//! type with a real `TypeId` (`slice_primitives`), so `impl Add<i8, i8, i8>`
+//! registers a row like any nominal and a primitive's trait satisfaction is a
+//! plain table probe — since traits T-2 there is no name-keyed primitive-trait
+//! fallback.
 
 use std::collections::HashMap;
 
@@ -35,7 +42,7 @@ use crate::Ty;
 use crate::coherence_key::{
     MAX_INPUT_ARITY, SlotKey, TypeArity, input_slot_keys, trait_input_positions,
 };
-use crate::diag::{e0709, e0744, e0745};
+use crate::diag::{e0709, e0744, e0745, e0753_impl_head};
 use crate::lift::lift_impl_head_arg;
 use crate::signature::ParsedModule;
 use crate::trait_methods::TraitMethodTable;
@@ -390,6 +397,11 @@ fn register_impl(
         return;
     };
     let Some(trait_id) = lookup_trait(trait_tok, src, scope, interner) else {
+        // The impl head names no trait — anywhere in the closure — or names a
+        // non-trait. Diagnose it here (E0753) instead of silently dropping the
+        // row: a dropped row surfaced only as a puzzling E0728 at the operator /
+        // method call site. This is the impl-head twin of the `composes` check.
+        diagnostics.push(e0753_impl_head(trait_tok.text(src), trait_tok.span));
         return;
     };
     let span = trait_tok.span;
@@ -472,17 +484,29 @@ fn bind_impl_method_bodies(
     }
 }
 
-/// Resolve a trait-name token to its [`TraitId`] via module scope.
-fn lookup_trait(
+/// Resolve a trait-name token to its [`TraitId`] — the **one generic rule** every
+/// trait reference (impl head, `composes` clause, trait-method-table build) shares.
+/// A per-module `scope.lookup` first, so a module that declares its own trait binds
+/// it locally; then, on a scope miss, the **project-global trait roster**
+/// ([`Interner::trait_id`]), so a reference written where its trait lives in another
+/// unit binds the one canonical id (an app module's `impl Add<Money<USD>, …>` over
+/// the Prelude's `Add`). No shadowing (trait names are project-globally unique —
+/// `docs/traits.md` strict-orphan rule), so the fallback is unambiguous. `None` for
+/// a name that resolves to a non-trait in scope, or to nothing anywhere (the caller
+/// decides whether that is fail-soft or E0753).
+pub(crate) fn lookup_trait(
     tok: NameToken,
     src: &str,
     scope: &ck_hir::ModuleScope,
     interner: &mut Interner,
 ) -> Option<TraitId> {
     let sym = interner.intern(tok.text(src));
-    match scope.lookup(sym)?.item {
-        ItemRef::Trait(id) => Some(id),
-        _ => None,
+    match scope.lookup(sym) {
+        Some(entry) => match entry.item {
+            ItemRef::Trait(id) => Some(id),
+            _ => None,
+        },
+        None => interner.trait_id(sym),
     }
 }
 

@@ -10,9 +10,10 @@
 // `Money<EUR>` are DISTINCT types carrying distinct concrete tags. Each is
 // CONSTRUCTED with the landed newtype constructor `Money::<USD>(rep)`.
 //
-// `Code` is a LOCAL trait (a stdlib trait like `Add` cannot yet be `impl`d from
-// an app module — a cross-module trait-reference gap, unrelated to this slice).
-// `a.code()` on a `Money<USD>` routes to the USD impl (→ 20); `b.code()` on a
+// `Code` is a LOCAL trait, kept local here because this stone proves TAG
+// discrimination, not cross-module resolution. (Implementing a Prelude trait like
+// `Add` from an app module — once a gap — now works; see the `cross_impl_add`
+// stone.) `a.code()` on a `Money<USD>` routes to the USD impl (→ 20); `b.code()` on a
 // `Money<EUR>` routes to the EUR impl (→ 22). The two bodies return discriminably
 // different constants, so a MIS-routed call flips the exit: EUR→USD would give
 // cb = 20 (exit 2), USD→EUR would give ca = 22 (exit 1). Both correct → 20 and

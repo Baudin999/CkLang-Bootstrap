@@ -35,7 +35,7 @@ use ck_resolve::ProjectModuleTable;
 use ck_syntax::{DataDecl, DeclHead, NameToken, RecordDecl, RecordField, child_nodes};
 
 use crate::Ty;
-use crate::coherence::{ProjectCoherenceTable, Satisfies, is_derivable};
+use crate::coherence::{ProjectCoherenceTable, Satisfies, is_derivable, lookup_trait};
 use crate::diag::{e0711, e0727, e0753};
 use crate::field_access::trait_contributed_field;
 use crate::lift::lift_type_ref;
@@ -529,22 +529,6 @@ fn check_derive_fields(
             interner,
             diagnostics,
         );
-    }
-}
-
-/// Resolve a trait-name token to its [`TraitId`] via module scope; `None` when
-/// the head names no trait (a composed name that resolves to a type, or to
-/// nothing — fail-soft, the unknown-composed-trait diagnostic is a later slice).
-fn lookup_trait(
-    tok: NameToken,
-    src: &str,
-    scope: &ModuleScope,
-    interner: &mut Interner,
-) -> Option<TraitId> {
-    let sym = interner.intern(tok.text(src));
-    match scope.lookup(sym)?.item {
-        ItemRef::Trait(id) => Some(id),
-        _ => None,
     }
 }
 
