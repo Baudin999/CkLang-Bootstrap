@@ -1,0 +1,31 @@
+# page: /src/NewtypeValueRead.ck
+
+mod NewtypeValueRead
+
+// A LOCAL newtype whose rep component types are real (the cktest pipeline builds
+// field types for fixture pages, not the ambient stdlib) — the String shape.
+newtype Str<size: Size> = (| position: usize, len: usize |)
+type Str = Str<64>
+
+// The rep READ accessor of the newtype convention (`Types.ck`): `s.value` reads
+// the representation — the named tuple `(| position: usize, len: usize |)` — so
+// `s.value.len` / `s.value.position` chain through named-tuple projection and
+// type as `usize` (matching the `-> usize` surface). No diagnostics.
+fn read_len(s: Str) -> usize {
+  s.value.len
+}
+
+fn read_pos(s: Str) -> usize {
+  s.value.position
+}
+
+// The CONSTRUCTION twin: `Str(r)` builds one from its rep. The positional tuple
+// literal bridges to the named-tuple rep; the result is a `Str<64>`, so it
+// returns clean under the `-> Str` surface.
+fn make(pos: usize, len: usize) -> Str {
+  Str((| pos, len |))
+}
+
+# expected: diagnostics
+
+(none)

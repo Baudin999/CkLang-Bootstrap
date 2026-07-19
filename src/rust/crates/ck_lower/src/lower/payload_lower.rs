@@ -125,6 +125,18 @@ impl Lowering<'_> {
         {
             return self.lower_variant_ctor(hid, vid, args);
         }
+        // A `newtype` construction `N(r)` (`Types.ck`, TWO CONVENTIONS) — a
+        // `Call` whose callee is a **type** ref (the type stage synthesized its
+        // constructor `Fn(rep) -> N`; a type name reaches call position only as a
+        // constructor). Re-presents the rep `r` in the newtype's own value repr
+        // (`record_lower::lower_newtype_ctor` — an identity retype, or the
+        // `String` frame→flat bridge). Disjoint from the variant fork above:
+        // a newtype callee is `Item(Type)`, a variant callee `Variant`.
+        if let hir::ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Type(_))) =
+            self.hir.expr(callee).kind
+        {
+            return self.lower_newtype_ctor(hid, args);
+        }
         // The armed special forms desugar whole at their call sites
         // ([`Self::lower_special_form`] — supervisor / test-floor / the
         // MA3c-2b kernel cycle).

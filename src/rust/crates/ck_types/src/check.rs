@@ -710,18 +710,14 @@ impl Walker<'_> {
             return self.synth_generic_call(callee, args, call_span, fn_id, &sig);
         }
 
-        // `data`-constructor typing: a **called** payload-bearing variant
-        // (`Maybe::Some(42)`) synthesizes its constructor
-        // `Fn(payload…) -> ParentUnion` from the declaration
-        // (`crate::variant_ctor`), then rides the ordinary arity / argument
-        // checks below. A payload-free variant returns `None` here and keeps
-        // the bare-value path (nominal callee ⇒ E0704 — a bare variant is a
-        // value, not a call). Recorded via `record_type`, not `synth`: callee
-        // position is the one place a variant ref means its constructor.
-        let callee_ty = match self
-            .callee_variant_id(callee)
-            .and_then(|vid| crate::variant_ctor::synth_variant_ctor(self, vid, callee))
-        {
+        // Constructor typing: a **called** newtype name (`String((| pos, len |))`)
+        // or `data` variant (`Maybe::Some(42)`) synthesizes its constructor type
+        // from the declaration ([`crate::newtype_ctor::synth_call_ctor`], which
+        // routes the two disjoint forks). Recorded via `record_type`, not
+        // `synth`: callee position is the one place a type / variant ref means
+        // its constructor. Any other callee (`fn`, local) keeps the bare-value
+        // path.
+        let callee_ty = match crate::newtype_ctor::synth_call_ctor(self, callee) {
             Some(ctor) => {
                 self.record_type(callee, ctor.clone());
                 ctor
@@ -770,16 +766,6 @@ impl Walker<'_> {
     fn callee_fn_id(&self, callee: ExprId) -> Option<FnId> {
         match self.body.expr(callee).kind {
             ExprKind::Ref(Resolution::Item(ItemRef::Fn(id))) => Some(id),
-            _ => None,
-        }
-    }
-
-    /// The variant [`ck_hir::TypeId`] of a call's callee, if the callee is a
-    /// direct `Ref` to a `data` variant. Detects the constructor-typing fork
-    /// ([`crate::variant_ctor`]), the variant sibling of [`Self::callee_fn_id`].
-    fn callee_variant_id(&self, callee: ExprId) -> Option<ck_hir::TypeId> {
-        match self.body.expr(callee).kind {
-            ExprKind::Ref(Resolution::Variant(id)) => Some(id),
             _ => None,
         }
     }

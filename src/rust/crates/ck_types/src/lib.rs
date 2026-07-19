@@ -78,6 +78,7 @@ pub use match_check::read_variant_pattern_head;
 mod match_list;
 mod method_call;
 mod narrow;
+mod newtype_ctor;
 mod panic_raise;
 mod param_args;
 pub use param_args::check_value_param_args;

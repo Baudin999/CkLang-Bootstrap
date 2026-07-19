@@ -702,6 +702,18 @@ impl<'a> BodyResolver<'a> {
             Resolution::Local(local)
         } else if let Some(entry) = self.scope.lookup(sym) {
             Resolution::Item(entry.item)
+        } else if let Some(id) = self.interner.nominal_id(sym) {
+            // A bare reference that misses locally and in module scope but names
+            // a project-global nominal (a root/stdlib type declared in another
+            // unit — `String`, `Money`) resolves to that type: the value-position
+            // twin of the constructor-head fallback ([`resolve_constructor_bare_head`])
+            // and of the type lift's cross-unit `nominal_id` fallback. This is
+            // what lets a `newtype` name stand in CALL position as a constructor
+            // `N(r)` (the type stage types the call — `crate::construct` /
+            // `synth_call`). A stray type used as a bare value still lands as
+            // `Item(Type)` → `Unknown` at the type stage, exactly as an in-scope
+            // type name already does — no new value-position acceptance.
+            Resolution::Item(ck_hir::ItemRef::Type(id))
         } else {
             self.diagnostics.push(unresolved_name(text, tok.span));
             Resolution::Unresolved

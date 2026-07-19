@@ -1,0 +1,28 @@
+# page: /src/ValueOnNonNewtype.ck
+
+mod ValueOnNonNewtype
+
+// The rep accessor is reserved on NEWTYPES only (`Types.ck` convention: "there
+// is no other"). A `record` is untouched — `value` is not a magic field on it,
+// so `p.value` on a record with no such field is an ordinary unknown-field miss
+// (E0718), exactly as any other absent name.
+record Point { x: usize, y: usize }
+
+fn bad(p: Point) -> usize {
+  p.value
+}
+
+# trap
+
+E0718: 10, 3
+
+# expected: diagnostics
+
+error[E0718]: no field `value` on type `Point`
+  --> /src/ValueOnNonNewtype.ck:10:3
+   |
+ 8 |
+ 9 | fn bad(p: Point) -> usize {
+10 |   p.value
+   |   ^^^^^^^ E0718
+11 | }

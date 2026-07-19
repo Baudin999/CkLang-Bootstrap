@@ -462,7 +462,13 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// content-free-engine rule R8 in `mod values` plus its two R4 allow-list
 /// entries). The slice's bulk landed in new under-cap files (`const_eval.rs`,
 /// `lift/impl_head.rs`). Tighten when the worst file drops.
-const MAX_FILE_LOC: usize = 840;
+/// Newtype convention (`v.value` / `N(r)`, 2026-07-19): 840 → 845, driven by this
+/// arch file (this justification) and the `string_value` `RUNTIME_TESTED` row
+/// (`runtime_registry.rs` — an allow-list that GROWS one justified row per corpus
+/// stone). The type-stage ctor fork and the lowering both landed under cap
+/// (dispatch extracted to `newtype_ctor.rs::synth_call_ctor`; lowering in the new
+/// `newtype_lower.rs`). Tighten when the worst file drops.
+const MAX_FILE_LOC: usize = 845;
 
 /// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
 /// here uses the global cap. Entries must be at or below the global cap (the

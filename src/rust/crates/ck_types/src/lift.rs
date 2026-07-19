@@ -516,6 +516,21 @@ fn lift_generic_args(
     args
 }
 
+/// The nominal type of `id` at its **bare-name default bound** — the type a
+/// bare `N` reference lifts to, built with [`arity_default_args`] (the paired
+/// `type N = N<literal-args>` alias, e.g. bare `String` → `String<64>`). Used by
+/// [`crate::newtype_ctor`] to type a constructor call `N(r)`'s result as the
+/// same nominal a bare `N` annotation would: `let s: String = String(r)` binds
+/// with no coercion. A `data` head is NOT expanded here (a constructor targets a
+/// concrete newtype, never a variant union).
+pub(crate) fn nominal_default_ty(
+    id: ck_hir::TypeId,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+) -> Ty {
+    Ty::nominal(id, arity_default_args(id, scope, interner))
+}
+
 /// The bare-name instantiation of a type with a registered
 /// same-name-by-arity default (`type N = N<literal-args>` declared beside a
 /// parameterized `N` — root `Types.ck` locked rule, owner 2026-07-11). Each

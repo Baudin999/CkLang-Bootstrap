@@ -752,6 +752,16 @@ const RUNTIME_TESTED: &[&str] = &[
     // exit 0 with a positive score (every pass counted 78,498, with
     // 2/3/5/7/11/13 counted back in) and ≥ 5.0 s elapsed, freestanding.
     "primes_actor_garage_wheel_v3",
+    // `string_value_run::fn_main_reads_and_constructs_a_newtype_through_its_rep_end_to_end`
+    // — the newtype-convention run gate (`Types.ck`, TWO CONVENTIONS): a `-> Int`
+    // `fn main` drives BOTH synthetic newtype surfaces over a real `String` — the
+    // rep READ `s.value.len` off a literal (flat→frame bridge), and the rep
+    // CONSTRUCTION `String((| 3, 34 |))` round-tripped by reading BOTH
+    // `made.value.position` (3) and `made.value.len` (34) back out (frame→flat
+    // bridge). Both surfaces are generic over the rep's word layout (no `String`/
+    // `value` name in codegen); 3 + 34 + 5 = 42 holds iff every word survived,
+    // distinct fail codes per guard. Freestanding.
+    "string_value",
     // `operator_leaves_run::fn_main_proves_the_operator_conformance_matrix_through_the_glyphs_freestanding`
     // — the plan_operators.md §7 positive conformance matrix, reached THROUGH
     // THE OPERATOR GLYPHS (never a qualified call): signed/unsigned `/` (sdiv

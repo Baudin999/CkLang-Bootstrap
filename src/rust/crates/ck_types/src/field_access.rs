@@ -20,6 +20,14 @@
 use ck_hir::{ExprId, FieldId, Interner, ItemRef, ModuleScope, Symbol, TraitId, TypeId};
 use ck_span::Span;
 
+/// The one reserved rep accessor of the newtype convention (`Types.ck`, TWO
+/// CONVENTIONS): on any `newtype`, the synthetic field named `value` reads the
+/// newtype's REPRESENTATION — `v.value : R` — and "there is no other". This is a
+/// single language-level reserved spelling applied generically to *every*
+/// newtype, not a per-type name probe (`resolve == "String"`, forbidden by
+/// CLAUDE.md); it is the surface twin of `N(r)` construction.
+const REP_ACCESSOR: &str = "value";
+
 use crate::check::Walker;
 use crate::check_util::ERROR_NAME;
 use crate::diag::e0718;
@@ -97,16 +105,26 @@ pub(crate) fn read_field(
     interner: &Interner,
 ) -> FieldOutcome {
     match recv_ty {
-        Ty::Nominal { id, args } => match record_field_id(*id, field_name, scope, interner) {
-            Some(fid) => FieldOutcome::Found(field_type_of_id(fid, field_types)),
-            // A record field miss is not the end: a **value parameter** of the
-            // nominal (`String<64>`'s `size`, `Car<4>`'s `passengers`) is BOTH a
-            // type slot and a readable value field (`plan_parameters.md`). The
-            // parameter lives in `args` as a `Ty::Value { name, ty, .. }`; scan
-            // for one whose name is the accessed field and yield its declared
-            // type. ONE generic law over any parameter — never a `== "size"`
-            // name probe. A genuine miss still falls to E0718.
-            None => value_param_field(args, field_name),
+        // The reserved rep accessor `v.value` (`Types.ck` convention) is checked
+        // FIRST on a nominal: on a `newtype` the name `value` reads the rep — the
+        // reservation is absolute, so a (pathological) user field literally named
+        // `value` on a *newtype* is shadowed by the rep. Records carry no rep, so
+        // `newtype_rep_value` returns `None` for them and their own `value` field
+        // resolves normally below — records are untouched by the reservation.
+        Ty::Nominal { id, args } => match newtype_rep_value(*id, field_name, field_types, interner)
+        {
+            Some(ty) => FieldOutcome::Found(ty),
+            None => match record_field_id(*id, field_name, scope, interner) {
+                Some(fid) => FieldOutcome::Found(field_type_of_id(fid, field_types)),
+                // A record field miss is not the end: a **value parameter** of the
+                // nominal (`String<64>`'s `size`, `Car<4>`'s `passengers`) is BOTH a
+                // type slot and a readable value field (`plan_parameters.md`). The
+                // parameter lives in `args` as a `Ty::Value { name, ty, .. }`; scan
+                // for one whose name is the accessed field and yield its declared
+                // type. ONE generic law over any parameter — never a `== "size"`
+                // name probe. A genuine miss still falls to E0718.
+                None => value_param_field(args, field_name),
+            },
         },
         Ty::Var(var) => field_in_bound_traits(
             *var,
@@ -130,6 +148,60 @@ pub(crate) fn read_field(
         Ty::Tuple(_) => FieldOutcome::Missing,
         _ => FieldOutcome::Opaque,
     }
+}
+
+/// The reserved rep accessor of the newtype convention: `v.value` on a
+/// `newtype` reads its REPRESENTATION as one synthetic field typed at the rep
+/// (`Types.ck`, TWO CONVENTIONS — `v.value : R`, "there is no other"). ONE
+/// generic law over every newtype: the rep is the named tuple N1 registered
+/// (`newtype_reps`), so `.value` types at a [`Ty::NamedTuple`] built from those
+/// components and `s.value.len` chains through the named-tuple projection (§2a).
+///
+/// Returns `None` — falling through to the record-field / value-param lookups
+/// and, ultimately, E0718 — unless the accessed name is the reserved
+/// [`REP_ACCESSOR`] *and* `id` is a newtype carrying a rep. A rep-less nominal
+/// (a record, a `data`, a bare `newtype List<T, size>`) has no rep to read, so
+/// `.value` on it is an ordinary unknown field. No `resolve == "String"` probe:
+/// the reservation is by the single accessor spelling, applied to any newtype.
+fn newtype_rep_value(
+    id: TypeId,
+    field_name: Symbol,
+    field_types: &FieldTypeTable,
+    interner: &Interner,
+) -> Option<Ty> {
+    if interner.resolve(field_name) != REP_ACCESSOR {
+        return None;
+    }
+    newtype_rep_ty(id, field_types, interner)
+}
+
+/// The representation type of a `newtype` `id` — the [`Ty::NamedTuple`] built
+/// from the components N1 registered under it (`newtype_reps`), each component
+/// typed by the field-type table. `None` for a rep-less nominal (a record, a
+/// `data`, a bare `newtype List<T, size>` with no `= (| … |)` rep). This is the
+/// ONE rep-type law shared by both convention surfaces: the read accessor
+/// `v.value` ([`newtype_rep_value`]) and the constructor `N(r)`
+/// ([`crate::newtype_ctor`]), so a value's rep-read type and its
+/// construction-argument type are, by construction, identical.
+pub(crate) fn newtype_rep_ty(
+    id: TypeId,
+    field_types: &FieldTypeTable,
+    interner: &Interner,
+) -> Option<Ty> {
+    let rep = interner.newtype_rep(id);
+    if rep.is_empty() {
+        return None;
+    }
+    let components: Vec<(Symbol, Ty)> = rep
+        .iter()
+        .map(|fid| {
+            (
+                interner.field_data(*fid).name,
+                field_type_of_id(*fid, field_types),
+            )
+        })
+        .collect();
+    Some(Ty::named_tuple(components))
 }
 
 /// Scan a nominal's type `args` for a **value parameter** whose name is
@@ -398,5 +470,106 @@ mod tests {
             read_field(&recv, missing, &scope, &ft, &[], &interner),
             FieldOutcome::Missing
         ));
+    }
+
+    /// The reserved rep accessor of the newtype convention: `v.value` on a
+    /// `newtype` reads its representation as the [`Ty::NamedTuple`] built from
+    /// the components N1 registered (`newtype_reps`), each typed by the
+    /// field-type table — so `s.value.len` chains through named-tuple
+    /// projection. The reservation is by the single spelling `value`, applied to
+    /// any newtype (no per-type probe); a rep-less nominal or any other name
+    /// falls through, and (crucially) a *record* — even one with a field named
+    /// `value` — is untouched by the reservation.
+    #[test]
+    fn newtype_value_reads_the_rep_named_tuple() {
+        use ck_hir::FieldData;
+
+        let mut interner = Interner::new();
+        let scope = empty_scope(&mut interner);
+        let mut ft = FieldTypeTable::new();
+
+        // Two DISTINCT rep component types so the label→type mapping is checked.
+        let usize_name = interner.intern("usize");
+        let usize_id = interner.alloc_type(TypeData {
+            name: usize_name,
+            span: span(),
+        });
+        let char_name = interner.intern("Char");
+        let char_id = interner.alloc_type(TypeData {
+            name: char_name,
+            span: span(),
+        });
+        let pos_ty = Ty::nominal(usize_id, Vec::new());
+        let len_ty = Ty::nominal(char_id, Vec::new());
+
+        // The newtype `Str = (| position: usize, len: Char |)` and its two rep
+        // component field-ids, typed in the table exactly as `build_field_types`
+        // would.
+        let position = interner.intern("position");
+        let len = interner.intern("len");
+        let str_name = interner.intern("Str");
+        let str_id = interner.alloc_type(TypeData {
+            name: str_name,
+            span: span(),
+        });
+        let pos_fid = interner.alloc_field(FieldData {
+            name: position,
+            span: span(),
+            has_default: false,
+        });
+        let len_fid = interner.alloc_field(FieldData {
+            name: len,
+            span: span(),
+            has_default: false,
+        });
+        interner.register_newtype_rep(str_id, vec![pos_fid, len_fid]);
+        ft.insert_for_test(pos_fid, pos_ty.clone());
+        ft.insert_for_test(len_fid, len_ty.clone());
+
+        let recv = Ty::nominal(str_id, Vec::new());
+        let value = interner.intern("value");
+
+        // `s.value` is the rep named tuple, labels mapped to their component types.
+        match read_field(&recv, value, &scope, &ft, &[], &interner) {
+            FieldOutcome::Found(Ty::NamedTuple(components)) => {
+                assert_eq!(components, vec![(position, pos_ty), (len, len_ty)]);
+            }
+            other => panic!("expected Found(NamedTuple), got {:?}", ExpectDbg(&other)),
+        }
+
+        // A rep-less nominal (a record) has no rep — `.value` on it is an
+        // ordinary unknown field (Missing), so records are untouched.
+        let point_name = interner.intern("Point");
+        let rec_id = interner.alloc_type(TypeData {
+            name: point_name,
+            span: span(),
+        });
+        interner.register_record_fields(rec_id, Vec::new());
+        let rec_recv = Ty::nominal(rec_id, Vec::new());
+        assert!(matches!(
+            read_field(&rec_recv, value, &scope, &ft, &[], &interner),
+            FieldOutcome::Missing
+        ));
+
+        // On the newtype, a non-`value` name is NOT the rep accessor — it falls
+        // through to the ordinary lookups (Missing here, E0718).
+        let other = interner.intern("nope");
+        assert!(matches!(
+            read_field(&recv, other, &scope, &ft, &[], &interner),
+            FieldOutcome::Missing
+        ));
+    }
+
+    /// Tiny debug shim: [`FieldOutcome`] holds a [`Ty`] (no `Debug`), so render
+    /// the discriminant for a test panic message without deriving `Debug` on it.
+    struct ExpectDbg<'a>(&'a FieldOutcome);
+    impl std::fmt::Debug for ExpectDbg<'_> {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self.0 {
+                FieldOutcome::Found(_) => f.write_str("Found(<non-named-tuple>)"),
+                FieldOutcome::Missing => f.write_str("Missing"),
+                FieldOutcome::Opaque => f.write_str("Opaque"),
+            }
+        }
     }
 }

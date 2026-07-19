@@ -493,6 +493,7 @@ mod loop_lower;
 mod match_lower;
 mod method_impls;
 mod mut_lower;
+mod newtype_lower;
 mod payload_lower;
 mod raise_facts;
 mod raise_lower;

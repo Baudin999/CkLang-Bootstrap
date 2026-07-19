@@ -1,0 +1,32 @@
+# page: /src/NewtypeCtorWrongRep.ck
+
+mod NewtypeCtorWrongRep
+
+// A LOCAL newtype with a real named-tuple rep (String's shape).
+newtype Str<size: Size> = (| position: usize, len: usize |)
+type Str = Str<64>
+
+// `N(r)` is a real constructor call `Fn(R) -> N`: a wrong-typed rep argument
+// DIAGNOSES like any other call. `Str`'s rep is the named tuple
+// `(| position: usize, len: usize |)`; handed a bare `Int`, the argument-
+// assignability check fires (the rep is not an `Int`).
+fn build() -> Str {
+  Str(7)
+}
+
+# trap
+
+E0702: 12, 7
+
+# expected: diagnostics
+
+error[E0702]: argument has type `i64`, parameter declared with type `(| position: u64, len: u64 |)`
+  note: parameter declared here
+  --> /src/NewtypeCtorWrongRep.ck:12:7
+   |
+10 | // assignability check fires (the rep is not an `Int`).
+11 | fn build() -> Str {
+12 |   Str(7)
+   |   ^^^ note
+   |       ^ E0702
+13 | }

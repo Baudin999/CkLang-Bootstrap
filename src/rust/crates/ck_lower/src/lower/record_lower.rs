@@ -1,7 +1,6 @@
 //! The record tier's desugaring (LC3) — construction, projection, destructure,
-//! and `with`-update through the memory primitives, replacing the codegen
-//! modules that hand-emitted them (`ck_codegen/src/record.rs`, the record half
-//! of `binding.rs`).
+//! and `with`-update through the memory primitives (replacing the codegen
+//! modules that hand-emitted them: `ck_codegen/src/record.rs`, `binding.rs`).
 //!
 //! Everything here rides on the [`crate::layout`] frame law: the pass lowers a
 //! record's field values first, plans the layout from their **value shapes**
@@ -9,25 +8,21 @@
 //! and then emits primitives whose offsets/widths are already settled — the
 //! backend re-derives nothing:
 //!
-//! - **construction** `R { f: e, … }` (in a record-like position) — a
-//!   [`ExprKind::FrameAlloc`] bound to a base local + one [`ExprKind::Store`]
-//!   per field at its planned offset;
-//! - **projection** `r.f` — a [`ExprKind::Load`] at `f`'s offset off `r`'s
-//!   frame base;
+//! - **construction** `R { f: e, … }` — a [`ExprKind::FrameAlloc`] + one
+//!   [`ExprKind::Store`] per field at its planned offset;
+//! - **projection** `r.f` — a [`ExprKind::Load`] at `f`'s offset off `r`'s base;
 //! - **destructure** `let R { x, y } = r` — one `Load`-initialized simple
-//!   `let` per pun binder (the R2c [`LetBinding`]`::Record` shape is gone);
-//! - **`with`-update** `r with { f: e }` — a fresh `FrameAlloc`, a
-//!   word-for-word copy of the source frame (`Load` + `Store` per field), then
-//!   a `Store` per overridden field — copy-override, no new primitive, and the
-//!   source record is untouched.
+//!   `let` per pun binder;
+//! - **`with`-update** `r with { f: e }` — a fresh `FrameAlloc`, a word-for-word
+//!   copy of the source frame, then a `Store` per overridden field
+//!   (copy-override, no new primitive; the source record is untouched).
 //!
 //! **Record-like positions** are deterministic HIR shapes: a headed record
 //! literal, a `with`-override whose value is the headless brace, and a
-//! reference to a local the pass already bound to a record frame
-//! (`record_locals`). A record anywhere else (a list element, a mock `.append`
-//! argument) stays the transitional [`ExprKind::Record`] node for the LC4/mock
-//! codegen tier; a `FieldAccess` off anything else (the mock-state region
-//! reads) stays transitional likewise. What is record-like but cannot be
+//! reference to a record-bound local (`record_locals`). A record anywhere else
+//! (a list element, a mock `.append` argument) stays the transitional
+//! [`ExprKind::Record`] node for the LC4/mock codegen tier; a `FieldAccess` off
+//! anything else stays transitional likewise. What is record-like but cannot be
 //! planned is an honest [`LowerError`], never a guess.
 
 use std::sync::Arc;
@@ -190,6 +185,11 @@ impl Lowering<'_> {
             && matches!(self.hir.expr(*list).kind, hir::ExprKind::List { .. })
         {
             return self.lower_list_index_field(hid, (*list, *index), field_name);
+        }
+        // The reserved rep read `v.value` — a newtype's flat value re-viewed as
+        // its representation, recognized structurally (`super::newtype_lower`).
+        if self.is_rep_read(hid, receiver) {
+            return self.lower_rep_read(hid, receiver);
         }
         let span = self.hir.expr(hid).span;
         let kind = ExprKind::FieldAccess {
