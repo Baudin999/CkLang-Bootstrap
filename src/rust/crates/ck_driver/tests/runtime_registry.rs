@@ -7,6 +7,16 @@
 //! turns it into an error-level gate over the DISK-derived app set: a clean,
 //! runnable corpus app missing from the registry fails the build, and a stale
 //! or non-clean entry fails too.
+//!
+//! The contract has two tiers:
+//!
+//! - [`RUNTIME_TESTED`] — the runtime-coverage allow-list: every entry names
+//!   the `#[test]` that drives it.
+//! - [`RUNTIME_EXEMPT`] — the runtime-gate **exemption** allow-list (owner
+//!   ruling, 2026-07-19): the tensor research stones are excused from the
+//!   "clean + runnable ⇒ must have a runtime `#[test]`" requirement. Every
+//!   row carries its own one-line justification (CLAUDE.md rule 4); a new
+//!   exemption is a conscious per-row addition, never a prefix wildcard.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -775,6 +785,66 @@ const RUNTIME_TESTED: &[&str] = &[
     "cross_impl_add",
 ];
 
+/// The runtime-gate **exemption** allow-list: (app name, one-line
+/// justification). An app listed here is excused from the "clean + runnable
+/// ⇒ must appear in [`RUNTIME_TESTED`]" requirement in
+/// `runtime_coverage_is_exhaustive` — owner ruling (2026-07-19): the tensor
+/// research stones are runtime-gate exceptions and do not need a `#[test]`.
+///
+/// This is a CLAUDE.md-rule-4 allow-list: every row's justification is the
+/// reason THIS app is exempt, never a shared blanket excuse, and adding a row
+/// is a conscious per-app decision — never a prefix/glob wildcard over
+/// `tensor_*`. `runtime_coverage_is_exhaustive` stale-checks this list the
+/// same way it stale-checks `RUNTIME_TESTED`: every entry must exist on disk,
+/// and an app cannot be in both lists (an exempt app with a runtime test is a
+/// stale exemption — remove the row).
+const RUNTIME_EXEMPT: &[(&str, &str)] = &[
+    (
+        "tensor_attention",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_backprop",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_bisect",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_compose",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_fed",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_fedv2",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_isolate",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_matvec",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_race",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_train",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+    (
+        "tensor_unlearn",
+        "owner ruling 2026-07-19: tensor research stones are runtime-gate exceptions — no #[test] required",
+    ),
+];
+
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
 /// [`corpus_apps`] (the directory listing), never a hand-kept list, so a new app
 /// is under the gate the moment it lands. The contract, for every app on disk:
@@ -782,10 +852,15 @@ const RUNTIME_TESTED: &[&str] = &[
 /// - **runnable** = it has a `Main.ck` entry; **clean** = it ships no `trap.md`.
 /// - A clean, runnable app MUST appear in [`RUNTIME_TESTED`] — emptying a
 ///   `trap.md` cannot silently leave a runnable app un-run (the silent cap this
-///   replaces: the retired hand-typed 3-app list over 11 apps on disk).
+///   replaces: the retired hand-typed 3-app list over 11 apps on disk) —
+///   UNLESS it is listed in [`RUNTIME_EXEMPT`] (owner ruling, 2026-07-19: the
+///   tensor research stones are runtime-gate exceptions, no `#[test]` required).
 /// - Every [`RUNTIME_TESTED`] entry must exist on disk, be clean (a runtime test
 ///   asserts against a finished front-end, so the app may not still declare a
 ///   `trap.md`), and have a readable `Main.ck`.
+/// - Every [`RUNTIME_EXEMPT`] entry must exist on disk, and an app may not be
+///   in both [`RUNTIME_EXEMPT`] and [`RUNTIME_TESTED`] at once (an exempt app
+///   with a runtime test is a stale exemption row).
 ///
 /// Apps without a `Main.ck` are library units (e.g. `stdlib`, `types`); they are
 /// diagnostics-only by construction and carry no runtime obligation here.
@@ -793,6 +868,7 @@ const RUNTIME_TESTED: &[&str] = &[
 fn runtime_coverage_is_exhaustive() {
     let apps = corpus_apps();
     let tested: BTreeSet<&str> = RUNTIME_TESTED.iter().copied().collect();
+    let exempt: BTreeSet<&str> = RUNTIME_EXEMPT.iter().map(|(app, _)| *app).collect();
     let mut failures = Vec::new();
 
     // No stale entries: every RUNTIME_TESTED app exists on disk.
@@ -804,13 +880,33 @@ fn runtime_coverage_is_exhaustive() {
         }
     }
 
+    // No stale entries: every RUNTIME_EXEMPT app exists on disk.
+    for app in &exempt {
+        if !apps.iter().any(|a| a == app) {
+            failures.push(format!(
+                "`RUNTIME_EXEMPT` lists `{app}`, which is not a corpus app on disk",
+            ));
+        }
+    }
+
+    // An app cannot be both tested and exempt: a runtime test makes the
+    // exemption row stale.
+    for app in tested.intersection(&exempt) {
+        failures.push(format!(
+            "corpus app `{app}` is in both `RUNTIME_TESTED` and `RUNTIME_EXEMPT`; it has a \
+             runtime test — remove the exemption row",
+        ));
+    }
+
     for app in &apps {
         let runnable = corpus_main(app).is_file();
         let clean = !corpus_dir(app).join("trap.md").is_file();
         let is_tested = tested.contains(app.as_str());
+        let is_exempt = exempt.contains(app.as_str());
 
-        // A clean, runnable app with no runtime test is the silent cap we forbid.
-        if clean && runnable && !is_tested {
+        // A clean, runnable app with no runtime test is the silent cap we forbid
+        // — unless it is a declared RUNTIME_EXEMPT exception.
+        if clean && runnable && !is_tested && !is_exempt {
             failures.push(format!(
                 "corpus app `{app}` compiles clean (no trap.md) and is runnable (has Main.ck) \
                  but has no runtime `#[test]`; write one and add `{app}` to `RUNTIME_TESTED` \
