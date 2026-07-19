@@ -18,8 +18,10 @@
 //! bare `String` head, an output-only var) as wildcards — only a **concrete**
 //! nominal divergence (arity, `u16` vs `u8`, `Bool` vs `u8`) is diagnosed.
 
+use std::collections::HashMap;
+
 use ck_diag::Diagnostic;
-use ck_hir::{Interner, ModuleScope};
+use ck_hir::{FnId, Interner, ModuleScope};
 use ck_resolve::ProjectModuleTable;
 use ck_span::Span;
 use ck_syntax::{DeclHead, ImplDecl, child_nodes};
@@ -38,14 +40,24 @@ use crate::trait_methods::{TraitMethodSig, TraitMethodTable};
 /// passes: run after [`lift_signatures`](crate::lift_signatures) (for the impl
 /// methods' own sigs) and [`build_trait_methods`](crate::build_trait_methods)
 /// (for the trait method sigs it compares against).
+///
+/// `literal_captures` maps a `Literal` claim's `from_literal` [`FnId`] to the
+/// per-claim SYNTHESIZED captures record (settled by the driver's `LiteralClaims`
+/// pass from the pattern via the CkLang matcher). For such a method the trait's
+/// `Captures` placeholder param is replaced by the synthesized record before
+/// comparison (`plan_literals` §3, the E0751 reconciliation) — so an impl whose
+/// spelled `from_literal` param matches the pattern's captures passes, and a
+/// mismatch is a precise E0751. Empty for every non-`Literal` impl, which keeps
+/// the check strict everywhere else.
 #[must_use]
-pub fn check_impl_conformance<'a>(
+pub fn check_impl_conformance<'a, S: std::hash::BuildHasher>(
     pages: impl IntoIterator<Item = ParsedModule<'a>>,
     project: &ProjectModuleTable,
     signatures: &SignatureTable,
     trait_methods: &TraitMethodTable,
     interner: &mut Interner,
     glyph_methods: GlyphMethods<'_>,
+    literal_captures: &HashMap<FnId, Ty, S>,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for page in pages {
@@ -62,6 +74,7 @@ pub fn check_impl_conformance<'a>(
                     trait_methods,
                     interner,
                     glyph_methods,
+                    literal_captures,
                     &mut diagnostics,
                 );
             }
@@ -74,7 +87,7 @@ pub fn check_impl_conformance<'a>(
 /// Fail-soft: an impl whose trait head does not resolve, or a trait with no
 /// declared methods (field-only), contributes nothing.
 #[allow(clippy::too_many_arguments)]
-fn check_one_impl(
+fn check_one_impl<S: std::hash::BuildHasher>(
     impl_decl: ImplDecl<'_>,
     src: &str,
     scope: &ModuleScope,
@@ -82,6 +95,7 @@ fn check_one_impl(
     trait_methods: &TraitMethodTable,
     interner: &mut Interner,
     glyph_methods: GlyphMethods<'_>,
+    literal_captures: &HashMap<FnId, Ty, S>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Some(trait_tok) = impl_decl.trait_name() else {
@@ -125,6 +139,7 @@ fn check_one_impl(
             sig,
             trait_sig,
             &type_args,
+            literal_captures.get(&fn_id),
             name_tok.span,
             interner,
             diagnostics,
@@ -136,6 +151,37 @@ fn check_one_impl(
 /// declaration (`trait_sig`), substituting the impl head's `type_args` for the
 /// trait's type-parameter vars. Emits at most one E0751 per method: arity first,
 /// then the first non-conforming parameter, then the return type.
+/// The trait method's expected parameter types + return type under the impl
+/// head's positional type-argument substitution (`Add<A,B,R>` at
+/// `impl Add<u8,u8,u8>` maps `A,B,R → u8`). When `synthesized_captures` is set
+/// (a `Literal` claim's `from_literal`), the per-claim captures record the settle
+/// pass synthesized from the pattern replaces the (single) `Captures`-placeholder
+/// param — the E0751 reconciliation (`plan_literals` §3), so the impl's spelled
+/// param is compared against the pattern's real captures, not the opaque slot.
+fn expected_signature(
+    trait_sig: &TraitMethodSig,
+    type_args: &[Ty],
+    synthesized_captures: Option<&Ty>,
+) -> (Vec<Ty>, Ty) {
+    let subst: Vec<(crate::TypeVarId, Ty)> = trait_sig
+        .type_param_vars
+        .iter()
+        .copied()
+        .zip(type_args.iter().cloned())
+        .collect();
+    let mut params: Vec<Ty> = trait_sig
+        .params
+        .iter()
+        .map(|p| substitute_ty(p, &subst))
+        .collect();
+    if let Some(captures) = synthesized_captures
+        && let Some(first) = params.first_mut()
+    {
+        *first = captures.clone();
+    }
+    (params, substitute_ty(&trait_sig.ret, &subst))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compare_method(
     method_name: &str,
@@ -143,24 +189,13 @@ fn compare_method(
     sig: &crate::signature::FnSignature,
     trait_sig: &TraitMethodSig,
     type_args: &[Ty],
+    synthesized_captures: Option<&Ty>,
     name_span: Span,
     interner: &Interner,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    // Bind the trait's type-parameter vars positionally to the impl head's
-    // arguments: `Add<A, B, R>` at `impl Add<u8, u8, u8>` maps `A,B,R → u8`.
-    let subst: Vec<(crate::TypeVarId, Ty)> = trait_sig
-        .type_param_vars
-        .iter()
-        .copied()
-        .zip(type_args.iter().cloned())
-        .collect();
-    let expected_params: Vec<Ty> = trait_sig
-        .params
-        .iter()
-        .map(|p| substitute_ty(p, &subst))
-        .collect();
-    let expected_ret = substitute_ty(&trait_sig.ret, &subst);
+    let (expected_params, expected_ret) =
+        expected_signature(trait_sig, type_args, synthesized_captures);
 
     if expected_params.len() != sig.params.len() {
         diagnostics.push(e0751_arity(

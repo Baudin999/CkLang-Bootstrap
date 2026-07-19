@@ -207,6 +207,31 @@ record HardwareFault composes Error {}
 // concrete impls below — no blanket shortcut.
 data Currency { USD, EUR }
 
+// ── Literal fold helpers — the const-evaluable arithmetic the `from_literal`
+//    folds call (plan_literals §5: capture fields + Prelude arithmetic +
+//    const-folding `match`; NO loops, NO I/O). `pack` packs `#RRGGBB[AA]` into a
+//    `u32` (the intlike→intlike §1.4 coercion narrows the i64 arithmetic to the
+//    Color rep). `signed` applies the N/S/E/W sign to a degree. `days_from_civil`
+//    is Howard Hinnant's branch-free civil→epoch day count — spelled with `match`
+//    (surface `if` lowers to Unsupported, debt #64). ──
+fn pack(rgb: Int, alpha: Int) -> u32 = {
+   let packed = (rgb * 256) + alpha;
+   packed::u32
+}
+
+fn signed(deg: Float, dir: Char) -> Float =
+   match (dir::Int == 83) || (dir::Int == 87) { true -> 0.0 - deg, false -> deg }   // 'S'=83 'W'=87 → south/west negative
+
+fn days_from_civil(y0: Int, m: Int, d: Int) -> Int = {
+   let y   = match m <= 2 { true -> y0 - 1, false -> y0 };
+   let era = (match y >= 0 { true -> y, false -> y - 399 }) / 400;
+   let yoe = y - (era * 400);
+   let mp  = match m > 2 { true -> m - 3, false -> m + 9 };
+   let doy = ((((153 * mp) + 2) / 5) + d) - 1;
+   let doe = ((((yoe * 365) + (yoe / 4)) - (yoe / 100)) + doy);
+   ((era * 146097) + doe) - 719468
+}
+
 // ── Color — a packed RGBA `u32`, `#RRGGBB[AA]`. No arithmetic; ordered by value. ──
 newtype Color = u32 composes Literal, Ord, Equals, Show
 
@@ -343,13 +368,13 @@ impl Literal<TimeSpan> {
 }
 
 // ISO-8601 literals for the civil types (backtick DSL, plan_literals §3). The
-// civil→epoch folds (`days_from_civil`) are a bounded, branch-free day-count; they
-// land with the `from_literal` fold-vs-runtime decision (slice_prelude decision 2).
+// civil→epoch fold `days_from_civil` (declared above) is a bounded, branch-free
+// day-count, `match`-spelled and const-evaluable (slice 8c).
 impl Literal<Date> {
    const markers = [ Marker::Embedded("-") ]
    const pattern = `<y: digit{4}> '-' <mo: digit{2}> '-' <d: digit{2}>`      // 2026-07-10
    fn from_literal(x: (| y: Int, mo: Int, d: Int |)) -> Date =
-      Date(days_from_civil(x.y, x.mo, x.d))                                  // fold pending §3
+      Date(days_from_civil(x.y, x.mo, x.d))
 }
 impl Literal<Time> {
    const markers = [ Marker::Embedded(":") ]
@@ -361,7 +386,7 @@ impl Literal<DateTime> {
    const markers = [ Marker::Embedded("T") ]
    const pattern = `<d: Date> 'T' <t: Time> 'Z'`                             // 2026-07-10T13:59:00Z
    fn from_literal(x: (| d: Date, t: Time |)) -> DateTime =
-      DateTime(((x.d.value * 86_400) * 1_000_000_000) + x.t.value)          // fold pending §3
+      DateTime(((x.d.value * 86_400) * 1_000_000_000) + x.t.value)
 }
 
 // Ordering & equality — every temporal type orders by its i64 rep, delegating to the

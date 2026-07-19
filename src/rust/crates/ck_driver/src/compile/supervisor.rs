@@ -179,6 +179,7 @@ pub(super) fn emit_app_actor_freestanding(
     let tables = typecheck::typecheck_app_closure(
         loaded,
         app_root,
+        None,
         &analysis.linked,
         &analysis.effects,
         typecheck::Surface::Run,

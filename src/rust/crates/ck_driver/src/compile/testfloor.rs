@@ -154,6 +154,7 @@ pub(super) fn compile_tests_freestanding(
     let tables = typecheck::typecheck_app_closure(
         loaded,
         app_root,
+        None,
         &analysis.linked,
         &analysis.effects,
         typecheck::Surface::Tests,

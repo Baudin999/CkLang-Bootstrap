@@ -128,20 +128,40 @@ record HardwareFault composes Error {}
 //  expanded per tag, and why unlocked rosters — Length's units, the temporal reps —
 //  are stubs, not invented tag-sweeps.)
 //
-//  OWNED DIVERGENCE (literals 8a) — the `impl Literal<T>` CLAIMS and their
-//  `from_literal` folds are NOT written in this live seed yet. Each `newtype`
-//  `composes Literal` (fail-soft/silent today, debt #14 — the same shape as
-//  `String composes Equals`), but the claim block would trip **E0751**: the
-//  checker compares the fold's concrete captures record (`(| rgb: Int, a:
-//  Option<Int> |)`, …) against the trait's declared `Captures` slot, and the
-//  per-pattern capture SYNTHESIS that reconciles them (LiteralDSL.ck §capture-
-//  typing; plan_literals §3/§5) is the DEFERRED LiteralClaims consumption slice —
-//  not built yet. Writing the claims now regresses the stdlib-type-clean gate
-//  (8× E0751), so they wait for that pass, together with the fold helpers they
-//  call (`pack`/`signed`/`days_from_civil`). The FULL authored form — every claim,
-//  pattern, and fold — lives in the repo-root `Types.ck` authoring spec (the soll
-//  original), exactly as this file's header documents for the trimmed roster.
+//  The `impl Literal<T>` CLAIMS are LIVE (slice 8c). Each claim's `from_literal`
+//  param record is reconciled against the pattern's SYNTHESIZED captures — the
+//  driver runs `LiteralDSL::capture_shape` over the pattern (the first production
+//  use of the CkLang matcher) and substitutes the synthesized record for the
+//  trait's `Captures` placeholder in the E0751 conformance check (plan_literals
+//  §3/§5). The `LiteralClaims` settle pass also enforces marker uniqueness
+//  (E0754) and presence (E0755). The fold helpers the claims call
+//  (`pack`/`signed`/`days_from_civil`) are declared just below.
 // ═══════════════════════════════════════════════════════════════════════════
+
+// ── Literal fold helpers — the const-evaluable arithmetic the `from_literal`
+//    folds call (plan_literals §5: capture fields + Prelude arithmetic +
+//    const-folding `match`; NO loops, NO I/O). `pack` packs `#RRGGBB[AA]` into a
+//    `u32` (the intlike→intlike §1.4 coercion narrows the i64 arithmetic to the
+//    Color rep). `signed` applies the N/S/E/W sign to a degree. `days_from_civil`
+//    is Howard Hinnant's branch-free civil→epoch day count — spelled with `match`
+//    (surface `if` lowers to Unsupported, debt #64). ──
+fn pack(rgb: Int, alpha: Int) -> u32 = {
+   let packed = (rgb * 256) + alpha;
+   packed::u32
+}
+
+fn signed(deg: Float, dir: Char) -> Float =
+   match (dir::Int == 83) || (dir::Int == 87) { true -> 0.0 - deg, false -> deg }   // 'S'=83 'W'=87 → south/west negative
+
+fn days_from_civil(y0: Int, m: Int, d: Int) -> Int = {
+   let y   = match m <= 2 { true -> y0 - 1, false -> y0 };
+   let era = (match y >= 0 { true -> y, false -> y - 399 }) / 400;
+   let yoe = y - (era * 400);
+   let mp  = match m > 2 { true -> m - 3, false -> m + 9 };
+   let doy = ((((153 * mp) + 2) / 5) + d) - 1;
+   let doe = ((((yoe * 365) + (yoe / 4)) - (yoe / 100)) + doy);
+   ((era * 146097) + doe) - 719468
+}
 
 // The currency tags — a CLOSED set, and that closure IS the safety. Because
 // `Currency` is a `data` sum, `Money<currency: Currency>` admits ONLY its variants:
@@ -156,9 +176,12 @@ data Currency { USD, EUR }
 // ── Color — a packed RGBA `u32`, `#RRGGBB[AA]`. No arithmetic; ordered by value. ──
 newtype Color = u32 composes Literal, Ord, Equals, Show
 
-// impl Literal<Color> — `#RRGGBB[AA]`, `pack(rgb, alpha)` fold. DEFERRED to the
-// LiteralClaims consumption slice (E0751 capture-synthesis, see header); full
-// form in the root authoring `Types.ck`.
+impl Literal<Color> {
+   const markers = [ Marker::Prefix("#") ]
+   const pattern = `<rgb: hex{6}> <a: hex{2}>?`               // #RRGGBB or #RRGGBBAA
+   fn from_literal(c: (| rgb: Int, a: Option<Int> |)) -> Color =
+      Color(pack(c.rgb, match c.a { Some(v) -> v, None -> 0xFF }))
+}
 impl Ord<Color> {
    fn lt(a: Color, b: Color) -> Bool = a.value <  b.value     // delegate to the u32 impl
    fn le(a: Color, b: Color) -> Bool = a.value <= b.value
@@ -177,10 +200,16 @@ impl Equals<Color> {
 //    `Convert`, never a coercion (explicit — that IS the safety). ──
 newtype Money<currency: Currency> = i64 composes Literal, Add, Sub, Ord, Equals, Show, Convert
 
-// impl Literal<Money<USD>> / <Money<EUR>> — dual markers (`$`/`USD`, `€`/`EUR`),
-// locale-swapped separators, `whole*100 + cents` fold. DEFERRED to the
-// LiteralClaims consumption slice (E0751 capture-synthesis, see header); full
-// form in the root authoring `Types.ck`.
+impl Literal<Money<USD>> {
+   const markers = [ Marker::Prefix("$"), Marker::Suffix("USD") ]
+   const pattern = `<whole: digit+ sep ','> '.' <cents: digit{2}>`     // $1,000.50
+   fn from_literal(m: (| whole: Int, cents: Int |)) -> Money<USD> = Money((m.whole * 100) + m.cents)
+}
+impl Literal<Money<EUR>> {
+   const markers = [ Marker::Prefix("€"), Marker::Suffix("EUR") ]
+   const pattern = `<whole: digit+ sep '.'> ',' <cents: digit{2}>`     // €1.000,50
+   fn from_literal(m: (| whole: Int, cents: Int |)) -> Money<EUR> = Money((m.whole * 100) + m.cents)
+}
 
 // Arithmetic — ONE concrete impl per currency (no blanket). USD and EUR carry
 // identical bodies but are DISTINCT impls; `usd + eur` never type-checks — coherence
@@ -220,9 +249,12 @@ impl Equals<Money<EUR>> {
 //    §4). Ordered lexicographically (lat, then lon). ──
 newtype Geo = (| lat: f64, lon: f64 |) composes Literal, Ord, Equals, Show
 
-// impl Literal<Geo> — `40.7128°N 74.0060°W`, `signed(deg, dir)` fold. DEFERRED to
-// the LiteralClaims consumption slice (E0751 capture-synthesis, see header); full
-// form in the root authoring `Types.ck`.
+impl Literal<Geo> {
+   const markers = [ Marker::Embedded("°") ]
+   const pattern = `<lat: deg> '°' <latd: NS> ' ' <lon: deg> '°' <lond: EW>`   // 40.7128°N 74.0060°W
+   fn from_literal(g: (| lat: Float, latd: Char, lon: Float, lond: Char |)) -> Geo =
+      Geo(signed(g.lat, g.latd), signed(g.lon, g.lond))
+}
 impl Equals<Geo> {
    fn equals(a: Geo, b: Geo)     -> Bool = a.value.lat == b.value.lat and a.value.lon == b.value.lon
    fn not_equals(a: Geo, b: Geo) -> Bool = !(a == b)
@@ -264,11 +296,34 @@ newtype Date     = i64 composes Literal, Ord, Equals, Show
 newtype Time     = i64 composes Literal, Ord, Equals, Show
 newtype DateTime = i64 composes Literal, Ord, Equals, Show
 
-// impl Literal<TimeSpan> — duration literals `24s`/`2m13s`/`1h30m`/`500ms`, folding
-// to nanoseconds. impl Literal<Date>/<Time>/<DateTime> — ISO-8601 (`2026-07-10`,
-// `13:59:00`, `2026-07-10T13:59:00Z`), the civil→epoch `days_from_civil` fold.
-// ALL DEFERRED to the LiteralClaims consumption slice (E0751 capture-synthesis,
-// see header); full forms in the root authoring `Types.ck`.
+// Duration literals — `24s`/`2m13s`/`1h30m`/`500ms` — fold to nanoseconds; each
+// group is optional (the `>?` captures). ISO-8601 for the civil types uses the
+// `days_from_civil` civil→epoch fold.
+impl Literal<TimeSpan> {
+   const markers = [ Marker::Suffix("s"), Marker::Suffix("m"), Marker::Suffix("h"), Marker::Suffix("ms") ]
+   const pattern = `<h: digit+ 'h'>? <m: digit+ 'm'>? <s: digit+ 's'>? <ms: digit+ 'ms'>?`
+   fn from_literal(d: (| h: Option<Int>, m: Option<Int>, s: Option<Int>, ms: Option<Int> |)) -> TimeSpan =
+      TimeSpan(
+         ((((match d.h { Some(v) -> v, None -> 0 }) * 3600) + ((match d.m { Some(v) -> v, None -> 0 }) * 60)) + (match d.s { Some(v) -> v, None -> 0 })) * 1_000_000_000
+            + ((match d.ms { Some(v) -> v, None -> 0 }) * 1_000_000))
+}
+impl Literal<Date> {
+   const markers = [ Marker::Embedded("-") ]
+   const pattern = `<y: digit{4}> '-' <mo: digit{2}> '-' <d: digit{2}>`      // 2026-07-10
+   fn from_literal(x: (| y: Int, mo: Int, d: Int |)) -> Date = Date(days_from_civil(x.y, x.mo, x.d))
+}
+impl Literal<Time> {
+   const markers = [ Marker::Embedded(":") ]
+   const pattern = `<h: digit{2}> ':' <mi: digit{2}> ':' <s: digit{2}>`     // 13:59:00
+   fn from_literal(x: (| h: Int, mi: Int, s: Int |)) -> Time =
+      Time((((x.h * 60) + x.mi) * 60 + x.s) * 1_000_000_000)
+}
+impl Literal<DateTime> {
+   const markers = [ Marker::Embedded("T") ]
+   const pattern = `<d: Date> 'T' <t: Time> 'Z'`                             // 2026-07-10T13:59:00Z
+   fn from_literal(x: (| d: Date, t: Time |)) -> DateTime =
+      DateTime(((x.d.value * 86_400) * 1_000_000_000) + x.t.value)
+}
 
 // Ordering & equality — every temporal type orders by its i64 rep, delegating to the
 // `i64` impls (the Color/Money pattern). Spelled per type (manifest, no blanket).

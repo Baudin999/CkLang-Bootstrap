@@ -302,14 +302,25 @@ fn resolve_impl_bodies(
         resolve_fn(&mut resolver, method);
         bodies.push(resolver.finish(diagnostics));
     }
-    // Impl const members (`const markers = [ … ]`, `plan_literals` §2) are PARSED
-    // and structurally retrievable (`ImplDecl::consts()`), but their initializer
-    // bodies are NOT resolved/checked here — that is the `LiteralClaims` settle
-    // pass, a later slice. This mirrors how the driver defers every `const`
-    // (`ck_types::driver` — "consts await the const-annotation lift"), and it is
-    // where a qualified variant path into another root unit (`Marker::Prefix`,
-    // once `LiteralDSL` is merged into the stdlib) is settled. Resolving them
-    // now would only surface that cross-root-unit path gap prematurely.
+    // Impl const members (`const markers = [ Marker::Prefix("#") ]`,
+    // `const pattern = `…``, `plan_literals` §2) resolve as ordinary
+    // self-contained initializer bodies — the same `const`-initializer pattern a
+    // record field default (`crate::field_defaults`) rides: module scope, no
+    // parameters. Resolving them here is what surfaces (and now closes) the
+    // cross-root-unit variant-path law: `Marker` is a `data` type in `LiteralDSL`,
+    // named unqualified from `Types`, so `Marker::Prefix` resolves through the
+    // project-global nominal roster (`crate::paths` — the `Other`-head branch).
+    // The initializer's VALUE typing stays deferred with every other `const` (the
+    // const-annotation lift); the settle pass reads the marker/pattern content off
+    // the CST. A backtick `pattern` self-types fail-soft to `Unknown` (no
+    // expectation threaded), so it raises nothing here.
+    for const_slot in impl_decl.consts() {
+        if let Some(value) = const_slot.value() {
+            let mut resolver = BodyResolver::new(src, scope, modules, effects, interner);
+            resolver.resolve_expr(value);
+            resolver.finish(diagnostics);
+        }
+    }
 }
 
 /// Look the `FnId` of a top-level `fn` / `test fn` decl up in the module's

@@ -40,6 +40,7 @@
 //! them for the **exact HIR body being lowered** — so the Floor IR's per-node
 //! type side-table is real on the run / test / actor / mem paths.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use ck_diag::Diagnostic;
@@ -51,7 +52,7 @@ use ck_resolve::{
 };
 use ck_syntax::{ActorDecl, DeclHead, FnDecl, SyntaxNode, child_nodes};
 use ck_types::{
-    ParsedModule, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
+    ParsedModule, Ty, TypeckResults, build_coherence_table, build_field_types, build_payload_types,
     build_receive_sets, build_spawn_sigs, build_trait_methods, check_field_rules, check_fn_body,
     check_impl_conformance, check_receive_body, check_receive_slot_uniqueness, check_slot_body,
     check_value_param_args, lift_signatures, receive_message_ty,
@@ -83,12 +84,21 @@ pub(super) enum Surface {
 pub(super) fn typecheck_app_closure(
     loaded: &LoadedProject,
     app_root: &Path,
+    stdlib_root: Option<&Path>,
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     surface: Surface,
     interner: &mut Interner,
 ) -> Result<Tables, CompileError> {
-    let (tables, diags) = run_type_cascade(loaded, app_root, linked, effects, surface, interner);
+    let (tables, diags) = run_type_cascade(
+        loaded,
+        app_root,
+        stdlib_root,
+        linked,
+        effects,
+        surface,
+        interner,
+    );
     if diags.is_empty() {
         return Ok(tables);
     }
@@ -105,14 +115,33 @@ pub(super) fn typecheck_app_closure(
 fn run_type_cascade(
     loaded: &LoadedProject,
     app_root: &Path,
+    stdlib_root: Option<&Path>,
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     surface: Surface,
     interner: &mut Interner,
 ) -> (Tables, Vec<Diagnostic>) {
-    let pages = closure_type_pages(loaded, linked, interner);
     let mut diags: Vec<Diagnostic> = Vec::new();
-    let mut tables = build_closure_tables(&pages, &linked.modules, interner, &mut diags);
+    // Settle the `LiteralClaims` table first (the marker-uniqueness / no-marker
+    // diagnostics + the per-claim synthesized captures records the conformance
+    // check substitutes for `Literal`'s `Captures` placeholder). Runs before the
+    // table cascade so `check_impl_conformance` sees the synthesis.
+    let claim_table = super::literal_claims::settle_literal_claims(
+        loaded,
+        app_root,
+        stdlib_root,
+        linked,
+        interner,
+        &mut diags,
+    );
+    let pages = closure_type_pages(loaded, linked, interner);
+    let mut tables = build_closure_tables(
+        &pages,
+        &linked.modules,
+        interner,
+        claim_table.captures_by_fn(),
+        &mut diags,
+    );
     // The const-eval body provider is built over the WHOLE closure (stdlib
     // included) so a size-generic impl head's result arithmetic folds through the
     // cross-page `Add` impl body and `Floor::iadd` leaf during checking.
@@ -142,11 +171,21 @@ fn run_type_cascade(
 pub(crate) fn app_type_diagnostics(
     loaded: &LoadedProject,
     app_root: &Path,
+    stdlib_root: Option<&Path>,
     linked: &LinkedProject,
     effects: &ProjectEffectTable,
     interner: &mut Interner,
 ) -> Vec<Diagnostic> {
-    run_type_cascade(loaded, app_root, linked, effects, Surface::Run, interner).1
+    run_type_cascade(
+        loaded,
+        app_root,
+        stdlib_root,
+        linked,
+        effects,
+        Surface::Run,
+        interner,
+    )
+    .1
 }
 
 /// Build the project-global [`Tables`] over the loaded closure **without**
@@ -161,7 +200,15 @@ pub(super) fn closure_tables(
 ) -> Tables {
     let pages = closure_type_pages(loaded, linked, interner);
     let mut discarded: Vec<Diagnostic> = Vec::new();
-    build_closure_tables(&pages, &linked.modules, interner, &mut discarded)
+    // A pure sizing read — no claim settle, so the `Captures` reconciliation map
+    // is empty (its diagnostics, if any, already surfaced at the run gate).
+    build_closure_tables(
+        &pages,
+        &linked.modules,
+        interner,
+        &HashMap::new(),
+        &mut discarded,
+    )
 }
 
 /// Build the const-eval body provider over the whole loaded closure: resolve
@@ -224,6 +271,7 @@ fn build_closure_tables(
     pages: &[(&SyntaxNode, &str, ModuleId)],
     project: &ProjectModuleTable,
     interner: &mut Interner,
+    literal_captures: &HashMap<FnId, Ty>,
     diags: &mut Vec<Diagnostic>,
 ) -> Tables {
     let page_iter = || {
@@ -254,6 +302,7 @@ fn build_closure_tables(
         &trait_methods,
         interner,
         &glyph_methods,
+        literal_captures,
     ));
     let field_types = build_field_types(page_iter(), project, interner);
     diags.extend(check_field_rules(

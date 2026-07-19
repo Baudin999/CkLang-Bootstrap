@@ -323,6 +323,7 @@ fn closure_load_impl(app_root: &Path, stdlib_root: &Path, typecheck: bool) -> Cl
             diags.extend(crate::compile::typecheck::app_type_diagnostics(
                 &loaded,
                 app_root,
+                Some(stdlib_root),
                 &linked,
                 &effects.table,
                 &mut interner,

@@ -81,6 +81,27 @@ pub(crate) fn resolve_qualified(
         HeadKind::Other => {
             if let Some(effect) = cx.effects.effect(head_sym) {
                 Some(narrow_in_effect(cx, effect, &segs, interner, diags))
+            } else if let Some(parent_id) = interner.nominal_id(head_sym) {
+                // `Marker::Prefix` — the head names a `data` type declared in
+                // ANOTHER root unit (`Marker` lives in `LiteralDSL`, referenced
+                // unqualified from `Types`). It is not in the current scope and
+                // not a module name, so it fell through to `Other`; the
+                // project-global nominal roster (`nominal_id`) still holds it.
+                // Resolve `Type::Variant` by the SAME law a same-module
+                // `Color::Red` follows — the cross-unit fn/variant paths already
+                // resolve through `narrow_in_module`; this closes the two-segment
+                // `Type::Variant` case where the head is the type, not its module.
+                let parent_name = interner
+                    .resolve(interner.type_data(parent_id).name)
+                    .to_owned();
+                Some(resolve_variant_access(
+                    cx,
+                    parent_id,
+                    &parent_name,
+                    &segs,
+                    interner,
+                    diags,
+                ))
             } else {
                 diags.push(unresolved_head(head.text(cx.src), head.span));
                 Some(Resolution::Unresolved)
@@ -219,18 +240,40 @@ fn resolve_same_module_variant(
     let ItemRef::Type(parent_id) = entry.item else {
         return Resolution::Unresolved;
     };
+    let parent_name = interner
+        .resolve(interner.type_data(parent_id).name)
+        .to_owned();
+    resolve_variant_access(cx, parent_id, &parent_name, segs, interner, diags)
+}
+
+/// Resolve a data-variant access `Parent::Variant` given the already-found
+/// parent `TypeId` and its display name — the law shared by same-module
+/// (`Color::Red`, head resolved in the current scope) and cross-module
+/// (`Marker::Prefix`, head resolved through the project-global nominal roster)
+/// access. `segs[1]` is the variant name, looked up in the parent's
+/// [`Interner::data_info`] table.
+///
+/// Diagnostics: `segs[1]` names no variant of the data type → **E0301**; a
+/// third+ segment after the variant → **E0301** on the stray segment; a missing
+/// variant segment → [`Resolution::Unresolved`] silently (parser already
+/// diagnosed the trailing `::`).
+fn resolve_variant_access(
+    cx: &PathCx,
+    parent_id: TypeId,
+    parent_name: &str,
+    segs: &[NameToken],
+    interner: &mut Interner,
+    diags: &mut Vec<Diagnostic>,
+) -> Resolution {
     let Some(var_seg) = segs.get(1) else {
         return Resolution::Unresolved;
     };
     let var_text = var_seg.text(cx.src);
     let Some(vid) = lookup_variant(interner, parent_id, var_text) else {
-        let parent_name = interner
-            .resolve(interner.type_data(parent_id).name)
-            .to_owned();
         diags.push(not_in_namespace(
             var_text,
             "data type",
-            &parent_name,
+            parent_name,
             var_seg.span,
         ));
         return Resolution::Unresolved;

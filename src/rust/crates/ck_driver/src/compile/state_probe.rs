@@ -92,6 +92,7 @@ pub fn compile_state_probe(
     let tables = super::typecheck::typecheck_app_closure(
         &loaded,
         app_root,
+        None,
         &analysis.linked,
         &analysis.effects,
         super::typecheck::Surface::Run,

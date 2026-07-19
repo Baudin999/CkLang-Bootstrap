@@ -545,6 +545,7 @@ pub fn compile_receive_probe(
     let tables = typecheck::typecheck_app_closure(
         &loaded,
         app_root,
+        None,
         &analysis.linked,
         &analysis.effects,
         typecheck::Surface::Run,

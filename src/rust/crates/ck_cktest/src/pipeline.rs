@@ -336,16 +336,16 @@ fn typecheck_pages(
     diags.extend_from_slice(&coherence_diags);
     diags.extend_from_slice(&trait_method_diags);
     // T-1b conformance (debt #36): every impl method's signature vs its trait's
-    // declaration under the impl head's substitution (**E0751**).
-    let conformance_diags = check_impl_conformance(
+    // declaration (**E0751**); empty map — no `.cktest` `LiteralClaims` synthesis.
+    diags.extend(check_impl_conformance(
         pages(),
         &linked.modules,
         &signatures,
         &trait_methods,
         interner,
         &glyph_methods,
-    );
-    diags.extend_from_slice(&conformance_diags);
+        &std::collections::HashMap::new(),
+    ));
     let field_types = build_field_checks(test, parsed, linked, &coherence, interner, diags);
     let payload_types = build_payload_cache(test, parsed, linked, interner);
     let receive_sets = build_receive_cache(test, parsed, linked, interner);

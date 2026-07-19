@@ -43,6 +43,7 @@ mod arena;
 mod cross_module;
 mod fn_main;
 mod kernel;
+pub mod literal_claims;
 pub(crate) mod maps;
 mod mem;
 mod mock;
@@ -409,9 +410,13 @@ fn emit_app_fn_main(
     let mut interner = Interner::new();
     let analysis = analyze_closure(loaded, &mut interner, opt);
     let env_config = config::load_env_config(app_root, config::DEFAULT_ENV);
+    // The run path injects the default stdlib and app-filters stdlib-internal
+    // diagnostics, so a stdlib `Literal`-claim reconciliation is never surfaced
+    // here — `None` skips the (heavy) capture-synthesis harness on every run.
     let tables = typecheck::typecheck_app_closure(
         loaded,
         app_root,
+        None,
         &analysis.linked,
         &analysis.effects,
         typecheck::Surface::Run,
@@ -543,6 +548,9 @@ fn build_tables(
     diags.extend(trait_diags);
     // T-1b conformance (debt #36): impl method signatures vs their trait
     // declaration under the impl head's substitution (E0751).
+    // A single-file compile has no injected stdlib matcher, so no `Literal`
+    // claim is settled here — the reconciliation map is empty (strict `Captures`
+    // comparison, the closure path owns the synthesis).
     diags.extend(check_impl_conformance(
         std::iter::once(page()),
         &linked.modules,
@@ -550,6 +558,7 @@ fn build_tables(
         &trait_methods,
         interner,
         &glyph_methods,
+        &std::collections::HashMap::new(),
     ));
     let field_types = build_field_types(std::iter::once(page()), &linked.modules, interner);
     diags.extend(check_field_rules(
