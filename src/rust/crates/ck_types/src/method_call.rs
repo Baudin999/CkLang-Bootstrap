@@ -346,6 +346,31 @@ fn input_key_ids(sig: &TraitMethodSig, operands: &[Ty]) -> Vec<ck_hir::TypeId> {
         .collect()
 }
 
+/// Whether every one of the candidate trait's **input positions** is filled by a
+/// concrete [`Ty::Nominal`] operand — i.e. the full operand-tuple coherence key
+/// (`input_key_ids`) is fully determined, no position dropped. This is the guard
+/// that separates a **genuine no-impl-for-the-operand-tuple** miss (`u32 + i32`
+/// with `Add<u32,u32,u32>` + `Add<i32,i32,i32>` declared but no cross-sign impl:
+/// every input concrete, no row → **E0728**, debt #62) from a **fail-soft** one
+/// (an operand still `Unknown`/`Var` from an upstream error or a symbolic
+/// context): only the former may harden a missing row into a diagnostic. When any
+/// input position is non-nominal the key is under-determined and "no impl" cannot
+/// be concluded — the call keeps fail-softing (no doubled diagnostic).
+fn input_key_is_complete(sig: &TraitMethodSig, operands: &[Ty]) -> bool {
+    sig.type_param_vars.iter().all(|&var| {
+        // An output-only var (no operand-position param slot — `R` in `Add`) is
+        // not a key input; it never constrains completeness.
+        match sig
+            .params
+            .iter()
+            .position(|p| matches!(p, Ty::Var(v) if *v == var))
+        {
+            Some(slot) => matches!(operands.get(slot), Some(Ty::Nominal { .. })),
+            None => true,
+        }
+    })
+}
+
 /// Build the positional type-parameter substitution for one candidate trait:
 /// each of the trait's type-parameter vars (`[T, U]` for `Convert<T, U>`) mapped
 /// to a concrete type. The **primary** (first) var binds to the receiver type
@@ -571,6 +596,16 @@ pub(crate) fn resolve_method_call(
                 method_span,
             ))
         })
+        // Debt #62: drop candidates that are a genuine no-impl-for-the-operand-
+        // tuple miss (a concrete receiver with a fully-determined key but no impl
+        // row). Dropping is precisely the fix: if this was the only candidate the
+        // match set empties and `select_candidate` yields `NotFound` → the same
+        // E0728 the string case (`"a" + "b"`) already produces, instead of the
+        // silent soft-`Unknown` resolution. `traits_for` matched on "receiver
+        // participates in *some* row" — not the full operand pair — so a
+        // participating-but-wrong-pair candidate reaches here; this is where the
+        // full-key check finally gates it.
+        .filter(|c| !c.concrete_miss)
         .collect();
 
     select_candidate(matches, recv_ty)
@@ -599,15 +634,38 @@ fn build_candidate(
     // T-1b: the concrete impl the operand types select (the SAME input-position
     // key `capture_and_subst` binds through); a symbolic `Var` receiver has no
     // impl (its `impl_of` misses).
+    let key_ids = input_key_ids(sig, operands);
     let impl_id = match recv_ty {
-        Ty::Nominal { .. } => coherence.impl_for_inputs(trait_id, &input_key_ids(sig, operands)),
+        Ty::Nominal { .. } => coherence.impl_for_inputs(trait_id, &key_ids),
         _ => None,
     };
+    // Debt #62: a concrete nominal receiver whose full operand tuple is fully
+    // determined (every input position a nominal head) yet finds NO impl row is a
+    // genuine no-impl-for-the-operand-tuple miss — it must NOT resolve soft to
+    // `Unknown` with zero diagnostics (`u32 + i32` under `Add<u32,u32,u32>` +
+    // `Add<i32,i32,i32>` with no cross-sign impl). `resolve_method_call` drops
+    // such a candidate so the call surfaces the ordinary unresolved E0728 family.
+    // Three exclusions keep the fail-soft discipline intact:
+    //   - a symbolic `Var` receiver has no impl **by design** (the `where`-bound
+    //     path) — the `Ty::Nominal` guard skips it;
+    //   - an under-determined key (an operand still `Unknown`/`Var` from an
+    //     upstream error) — `input_key_is_complete` is false, so the call keeps
+    //     fail-softing and never doubles the upstream diagnostic;
+    //   - an **empty** projected key — a trait whose type parameter never reaches
+    //     a method operand position (`Countable<T>` with `fn count(label, n)`,
+    //     keyed by the fallback subject, not an operand tuple). There the empty
+    //     key does not correspond to the registration key, so a missing row is not
+    //     an operand-tuple miss: the receiver-fit check (E0702) owns that case.
+    let concrete_miss = matches!(recv_ty, Ty::Nominal { .. })
+        && impl_id.is_none()
+        && !key_ids.is_empty()
+        && input_key_is_complete(sig, operands);
     // Data-last: the receiver binds the *final* parameter; the leading
     // parameters are the call's explicit arguments.
     Candidate {
         trait_id,
         impl_id,
+        concrete_miss,
         expected_recv: sig.params.last().map_or(Ty::Unknown, &subst),
         recv_param_span: sig.recv_param_span,
         params: sig.params.iter().map(&subst).collect(),
@@ -685,6 +743,12 @@ struct Candidate {
     /// off the same input-position key `receiver_subst` binds non-primary
     /// parameters through. `None` for a symbolic `where`-bound receiver.
     impl_id: Option<ImplId>,
+    /// Debt #62: this candidate's receiver is a concrete nominal, its full
+    /// operand tuple is determined, yet no impl row exists for that tuple — a
+    /// genuine no-impl miss the resolver drops (so the call E0728s) rather than
+    /// letting it resolve soft to `Unknown`. `false` for every resolvable
+    /// candidate and for the fail-soft (symbolic / under-determined) cases.
+    concrete_miss: bool,
     expected_recv: Ty,
     recv_param_span: Span,
     params: Vec<Ty>,

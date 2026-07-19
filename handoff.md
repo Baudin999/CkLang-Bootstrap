@@ -152,27 +152,29 @@ satisfied) · landed-chain tree hash == verified-stack tree hash.
     bodies are typed; `docs/types.md:133` "literal size arguments only"
     prose now stale against the landed const-param mechanism). Fold into
     the #45/#47 doc truth-up pass.
-62. **NEW — a mixed-operand-type binary-op call silently resolves clean when
-    the RECEIVER type has *some* impl of the trait, even when no impl exists
-    for the exact operand PAIR** (found landing the `plan_operators.md` §7
-    conformance matrix's negative row `u32 + i32`; contradicts §3a's "ordinary
-    unresolved `Add<A,B,?>`" mandate). Root cause, read not fixed (test-only
-    slice): `ck_types::method_call::resolve_method_call`
-    (`crates/ck_types/src/method_call.rs:528`) selects **candidate traits** via
-    `coherence.traits_for(recv_ty.id)` — "does this trait have ANY row for the
-    receiver's type" — never checking the full operand-pair coherence key at
-    candidate-selection time. With `impl Add<u32,u32,u32>` + `impl
-    Add<i32,i32,i32>` both declared (no `Add<u32,i32,_>`), `u32 + i32` finds
-    exactly one candidate trait (`Add`, via the `u32` receiver row) →
-    `Resolved`; the impl-selection miss (`capture_and_subst` /
-    `coherence.type_args_for`) then fails soft to `Ty::Unknown` for the
-    non-receiver parameter, and `assignable(i32, Unknown)` is permissive — so
-    the call typechecks with **zero diagnostics**. Reproduced both in a
-    `tests/types` `.cktest` fixture (a local `trait Add`) and against the REAL
-    `Prelude.ck` (`/tmp` probe, `fn bad(a: u32, b: i32) -> u32 { a + b }`
-    checks clean under `ckc check`). The `u32 + i32` negative golden could not
-    be landed (it would encode the bug as "expected") — this is a compiler gap
-    for the traits/coherence owner, not a test-authoring one.
+62. ~~a mixed-operand-type binary-op call silently resolves clean when the
+    RECEIVER type has *some* impl of the trait, even when no impl exists for the
+    exact operand PAIR~~ — **CLOSED** (slice `slice-w2-dispatch62`). Root cause
+    was candidate selection keying only on the receiver, not the operand tuple:
+    `resolve_method_call` (`crates/ck_types/src/method_call.rs`) took every
+    name+arity match `traits_for(recv_ty.id)` produced and, for a `u32 + i32`
+    with `Add<u32,u32,u32>` + `Add<i32,i32,i32>` declared (no `Add<u32,i32,_>`),
+    built a candidate whose `impl_for_inputs([u32,i32])` MISSED — but the miss
+    fell soft to `impl_id = None` / `Ty::Unknown` (permissive `assignable`
+    against Unknown) rather than being rejected, so the candidate resolved with
+    zero diagnostics. **Fix:** `build_candidate` now flags `concrete_miss` — a
+    concrete nominal receiver whose **non-empty, fully-determined** operand-tuple
+    key finds no impl row — and `resolve_method_call` drops such candidates
+    (`.filter(|c| !c.concrete_miss)`), so the match set empties and the ordinary
+    **E0728** family fires, the very diagnostic `"a" + "b"` already produces.
+    Three exclusions preserve fail-soft: a symbolic `Var` receiver (no impl by
+    design), an under-determined key (an operand still `Unknown`/`Var` upstream —
+    no doubled diagnostic), and an **empty** projected key (a trait whose type
+    param never reaches an operand position, e.g. `Countable<T>` keyed by the
+    fallback subject — the receiver-fit E0702 owns that case). Negative golden
+    `tests/types/operator_add_mixed_sign_no_impl.cktest` (trapped E0728) + a
+    positive control (`u32 + u32` clean) landed; heterogeneous tower / const-param
+    Concat/Equals / where-bound paths unaffected.
 45–48, 50, 53, 55–57 carry forward unchanged (doc pass #45/#47; #46
 syntax.md ruling wanted; #48 novel-glyph lexer; #50 >2-word record ABI
 hole + guard; #53 stdlib.md syscall drift; #55 Cranelift verifier repro;
