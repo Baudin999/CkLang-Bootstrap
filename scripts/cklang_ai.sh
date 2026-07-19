@@ -34,6 +34,7 @@ RUNS="${RUNS:-3}"
 TRAIN_DIR="$REPO_ROOT/tests/corpus/tensor_train"
 RACE_DIR="$REPO_ROOT/tests/corpus/tensor_race"
 MATVEC_DIR="$REPO_ROOT/tests/corpus/tensor_matvec"
+FED_DIR="$REPO_ROOT/tests/corpus/tensor_fed"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -93,6 +94,22 @@ interpret_race_exit() {
     16) echo "MSR-1 FALSIFIED: resident not flat mid → end" ;;
     17) echo "CCR-1 FALSIFIED: counted ops != derived 320" ;;
     18) echo "CCR: the ns clock did not advance" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_fed_exit() {
+  case "$1" in
+    42) echo "pass — FED-1, DV-4, FED-2 all held" ;;
+    10) echo "shard A did not learn its one-step local weight 4" ;;
+    11) echo "shard B did not learn its one-step local weight 36" ;;
+    12) echo "the shards did not genuinely differ" ;;
+    13) echo "the FedAvg merge value was not 20" ;;
+    14) echo "the centralized single-step value was not 20" ;;
+    15) echo "FED-1 FALSIFIED: merged != centralized (composition-exactness broke)" ;;
+    16) echo "the merge was already the optimum 32 (not pre-convergence)" ;;
+    17) echo "DV-4 FALSIFIED: the two pipeline replicas were not bit-identical" ;;
+    18) echo "FED-2 FALSIFIED: post-merge did not converge to W = 32" ;;
+    19) echo "FED-2 FALSIFIED: post-merge total loss was not 0" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -275,20 +292,94 @@ act_integrity() {
   rm -f "$log"
 }
 
-# ── ACT 3 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
+# ── ACT 3 — THE FEDERATION ACT (tensor_fed, one run) ─────────────────────────
+# Runs the federation stone once and parses fed.results (12 LE Int words) by
+# offset, rendering the FedAvg glue: the two heterogeneous shard weights → their
+# average (merged) → the equivalent centralized run (the bit-equality FED-1
+# highlighted), then the post-merge landing on the shared optimum W = 32.
+FED_WORDS=()
+FED1_KEY="cklang_ai_fed_1"
+act_federation() {
+  header "ACT III · FEDERATION — weights split & glue exactly  (tensor_fed)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$FED1_KEY" "$FED_DIR" "$log")"
+  local results="$WORK_ROOT/$FED1_KEY/fed.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_fed_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_fed exit $code — $(interpret_fed_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "fed.results not found at $results"
+    mark_fail "tensor_fed emitted no fed.results" 1
+    rm -f "$log"; return
+  fi
+
+  # Parse all 12 words at once (little-endian, unsigned 8-byte).
+  mapfile -t FED_WORDS < <(od -An -tu8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local wA="${FED_WORDS[0]}" wB="${FED_WORDS[1]}" merged="${FED_WORDS[2]}"
+  local cen="${FED_WORDS[3]}" post_w="${FED_WORDS[4]}" post_loss="${FED_WORDS[5]}"
+  local k="${FED_WORDS[9]}" sh_s="${FED_WORDS[10]}" sh_u="${FED_WORDS[11]}"
+
+  printf '  %sFED-1 · composition-exactness (K = %s heterogeneous shards, one local step)%s\n' "$BOLD" "$k" "$RESET"
+  printf '  %sshard A (x=1, truth=32)  W = %s%s\n' "$DIM" "$wA" "$RESET"
+  printf '  %sshard B (x=3, truth=96)  W = %s%s\n' "$DIM" "$wB" "$RESET"
+  kv "FedAvg merge" "(wA + wB) >> 1  =  ($wA + $wB) >> 1  =  $merged"
+  kv "centralized (union step)" "single step from 0 at shift $sh_u  =  $cen"
+  if [ "$merged" = "$cen" ]; then
+    ok "FED-1 PROVEN — merged == centralized  ($merged == $cen), to the bit (exit 42, check 15 held)"
+  else
+    bad "merged $merged != centralized $cen — the stone would have exited 15"
+  fi
+  # Genuinely-different / pre-convergence witnesses, read from the words.
+  if [ "$wA" != "$wB" ] && [ "$merged" != 32 ]; then
+    ok "the shards genuinely differ ($wA != $wB) and the merge is pre-convergence ($merged != 32)"
+  else
+    note "note: the claim needs wA != wB and merged != 32 (stone would have exited 12/16)"
+  fi
+
+  echo
+  printf '  %sFED-2 · post-merge convergence (the merge did not poison the optimum)%s\n' "$BOLD" "$RESET"
+  kv "continue from merged" "$merged → … → W = $post_w   (union steps, shift $sh_u)"
+  if [ "$post_w" = 32 ] && [ "$post_loss" = 0 ]; then
+    ok "post-merge landed on W = 32 with total loss 0 (exit 42, checks 18/19 held)"
+  else
+    bad "post-merge W=$post_w loss=$post_loss — the stone would have exited 18/19"
+  fi
+
+  echo
+  printf '  %sDV-4 · composition determinism (the whole pipeline, two in-process replicas)%s\n' "$BOLD" "$RESET"
+  local wA1="${FED_WORDS[6]}" wB1="${FED_WORDS[7]}" merged1="${FED_WORDS[8]}"
+  kv "replica 1 (A B merged)" "$wA1  $wB1  $merged1"
+  if [ "$wA1" = "$wA" ] && [ "$wB1" = "$wB" ] && [ "$merged1" = "$merged" ]; then
+    ok "DV-4 PROVEN — replica 1 bit-identical to replica 0 (exit 42, check 17 held)"
+  else
+    bad "replica 1 diverged from replica 0 — the stone would have exited 17"
+  fi
+  note "shards $sh_s · union $sh_u shift · every fed.results word is deterministic"
+  rm -f "$log"
+}
+
+# ── ACT 4 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
 # across all runs. The timing/statm words (bytes 0..64) are EXCLUDED — they vary
-# by design. This is the ONE claim the runner itself measures (§7 DV-2).
+# by design. tensor_fed is ALSO compared, but its ENTIRE 96-byte fed.results is
+# deterministic (no timing / statm), so the whole file is diffed. This is the ONE
+# claim the runner itself measures (§7 DV-2).
 act_cross() {
-  header "ACT III · CROSS-INVOCATION — DV-2 measured over $RUNS runs"
+  header "ACT IV · CROSS-INVOCATION — DV-2 measured over $RUNS runs"
   local base_results="$WORK_ROOT/$RACE1_KEY/race.results"
+  local base_fed="$WORK_ROOT/$FED1_KEY/fed.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
     return
   fi
-  note "comparing the 18 state words (bytes 64..208) — weights + replica-0 curve"
+  note "tensor_race: 18 state words (bytes 64..208) — weights + replica-0 curve"
+  note "tensor_fed:  all 12 words (bytes 0..96) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -297,30 +388,50 @@ act_cross() {
     local code; code="$(run_stone "$key" "$RACE_DIR" "$log")"
     local f="$WORK_ROOT/$key/race.results"
     if [ "$code" -ne 42 ]; then
-      bad "run $n: exit $code — $(interpret_race_exit "$code")"
+      bad "race run $n: exit $code — $(interpret_race_exit "$code")"
       mark_fail "tensor_race (run $n) exit $code" "$code"
       identical="no"; rm -f "$log"; continue
     fi
     # Compare bytes 65.. (1-indexed) = offset 64.. of both files.
     if cmp -s <(tail -c +65 "$base_results") <(tail -c +65 "$f"); then
-      ok "run 1 vs run $n: state words BYTE-IDENTICAL"
+      ok "race run 1 vs run $n: state words BYTE-IDENTICAL"
     else
-      bad "run 1 vs run $n: state words DIFFER"
+      bad "race run 1 vs run $n: state words DIFFER"
       identical="no"
-      mark_fail "DV-2 FALSIFIED: run 1 vs run $n diverged" 1
+      mark_fail "DV-2 FALSIFIED: race run 1 vs run $n diverged" 1
     fi
     rm -f "$log"
+
+    # tensor_fed: the whole file is deterministic — compare it in full.
+    if [ -f "$base_fed" ]; then
+      local fkey="cklang_ai_fed_$n"
+      local flog; flog="$(mktemp)"
+      local fcode; fcode="$(run_stone "$fkey" "$FED_DIR" "$flog")"
+      local ff="$WORK_ROOT/$fkey/fed.results"
+      if [ "$fcode" -ne 42 ]; then
+        bad "fed run $n: exit $fcode — $(interpret_fed_exit "$fcode")"
+        mark_fail "tensor_fed (run $n) exit $fcode" "$fcode"
+        identical="no"
+      elif cmp -s "$base_fed" "$ff"; then
+        ok "fed  run 1 vs run $n: ALL 12 words BYTE-IDENTICAL"
+      else
+        bad "fed  run 1 vs run $n: fed.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: fed run 1 vs run $n diverged" 1
+      fi
+      rm -f "$flog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
 }
 
-# ── ACT 4 — THE TEST ACT (the three native ckc test suites) ──────────────────
+# ── ACT 5 — THE TEST ACT (the four native ckc test suites) ───────────────────
 run_suite() {
   local dir="$1" key="$2" name="$3"
   CREATED_KEYS+=("$key")
@@ -340,10 +451,11 @@ run_suite() {
   fi
 }
 act_tests() {
-  header "ACT IV · TESTS — the native CkLang test suites (scoreboard)"
+  header "ACT V · TESTS — the native CkLang test suites (scoreboard)"
   run_suite "$MATVEC_DIR" cklang_ai_t_matvec "tensor_matvec"
   run_suite "$TRAIN_DIR"  cklang_ai_t_train  "tensor_train"
   run_suite "$RACE_DIR"   cklang_ai_t_race   "tensor_race"
+  run_suite "$FED_DIR"    cklang_ai_t_fed    "tensor_fed"
 }
 
 # ── ACT 5 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -369,6 +481,10 @@ act_summary() {
   ledger_line PROVEN   "CCR-1" "closed-form op accounting, 320 == counted (else 17)"
   ledger_line DEFERRED "CCR-2" "hardware-limit throughput (needs a large workload + baseline)"
   ledger_line EMITTED  "ns"    "elapsed for the 320-op DV phase (race.results[0], > 0 only)"
+  ledger_line PROVEN   "FED-1" "composition-exactness, linear K=1: merged == centralized (tensor_fed else 15)"
+  ledger_line PROVEN   "DV-4"  "composition determinism, pipeline bit-identical in-process (else 17)"
+  ledger_line PROVEN   "FED-2" "post-merge convergence to W=32, loss 0 (else 18/19)"
+  ledger_line DEFERRED "FED-3" "multi-process / cross-machine / nonlinear federation (needs a coordinator)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
   note "the full spec — claims §7, exit-code contract §8, ledger §9 — is in:"
@@ -388,6 +504,7 @@ main() {
 
   act_learning
   act_integrity
+  act_federation
   act_cross
   act_tests
   act_summary

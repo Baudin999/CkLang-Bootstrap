@@ -1,14 +1,16 @@
 # plan_training.md — the training substrate: proving the pipeline's INTEGRITY, in-language
 
-This settles the **in-language training substrate** and its **Systems Drag Race**:
-the proof that CkLang can express a gradient-descent training STEP over the floor
-*and* measure the systems properties of running it — determinism, memory
-staticity, throughput accounting — with NO Rust, NO shell, NO Python in the loop.
-The measurements, the verdicts, and the training itself are all CkLang over the
-registered floor leaves. `tests/corpus/tensor_train/` (the learning proof) and
-`tests/corpus/tensor_race/` (the drag race) are the canonical stones, over
-`tests/corpus/stdlib/Tensor.ck`/`.ckh`; when this doc and that source disagree,
-the source wins.
+This settles the **in-language training substrate**, its **Systems Drag Race**,
+and its **Federated Averaging composition proof**: the proof that CkLang can
+express a gradient-descent training STEP over the floor, *measure* the systems
+properties of running it — determinism, memory staticity, throughput accounting —
+*and* prove that training SPLIT across shards GLUES back together exactly, with NO
+Rust, NO shell, NO Python in the loop. The measurements, the verdicts, and the
+training itself are all CkLang over the registered floor leaves.
+`tests/corpus/tensor_train/` (the learning proof), `tests/corpus/tensor_race/`
+(the drag race), and `tests/corpus/tensor_fed/` (the federation proof) are the
+canonical stones, over `tests/corpus/stdlib/Tensor.ck`/`.ckh`; when this doc and
+that source disagree, the source wins.
 
 It is not a log. It is the set of rules the substrate obeys, stated once.
 
@@ -136,6 +138,13 @@ and countable.
   exit 42, 7 native tests. `Tensor.ck` forward + training halves
   (`err_of`/`loss`/`dloss`/`grad_w`/`grad_x`/`sgd_step` pure cores;
   `sse`/`backward_dot`/`sgd_update`/`dot` Region kernels).
+- `tensor_fed` — Federated Averaging: K = 2 HETEROGENEOUS shards (x=1/truth=32 and
+  x=3/truth=96) trained one local step apart from W = 0, merged by the arithmetic
+  average `(wA + wB) >> 1`. Proves FED-1 (the merge BIT-EQUALS the equivalent
+  centralized run: 20 == 20), DV-4 (the whole shard-train-merge pipeline
+  bit-identical across two in-process replicas), and FED-2 (post-merge training
+  converges to W = 32, total loss 0). Run exit 42, 10 native tests. Emits
+  `fed.results` (12 deterministic words).
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
@@ -262,6 +271,62 @@ naming both is the honesty the AI substrate is for.
   measured baseline — a later slice. Refusing this claim is as much a part of the
   spec as making the others.
 
+### COMPOSITION — Federated Averaging (`tensor_fed`)
+
+**The FedAvg framing.** Federated Averaging glues the WEIGHTS: each shard trains a
+COPY of the model on its own data for K local steps, then a coordinator AVERAGES
+the copies into one model. It is NOT an OUTPUT ENSEMBLE (averaging predictions at
+inference — the models stay separate) and NOT PARTS / mixture-of-experts (each
+shard owning a distinct slice of one larger model, routed between): it is the SAME
+model, trained in parallel on partitioned data, folded back by averaging the
+parameters. In the LINEAR regime with K = 1 local step, one round of FedAvg is
+EXACTLY one step of centralized SGD over the pooled batch (FedSGD) — an identity
+CkLang can prove to the bit because its lanes are integer fixed-point (no
+rounding-order freedom). Past that regime — K > 1 local steps (the shards DRIFT),
+or any nonlinearity (ReLU, depth) between the weights and the loss — the identity
+is only approximate, and the stone does NOT claim it. `tensor_fed`: K = 2
+HETEROGENEOUS shards (x=1/truth=32, x=3/truth=96) from W = 0, one local step each
+(`lr_shift = 4`, the coarser shift 2 would diverge shard B), merge `(wA+wB) >> 1`.
+
+- **FED-1 — composition-exactness in the linear regime (PROVEN).** *Claim:* the
+  FedAvg merge of the two one-step shards, `merged = (wA + wB) >> 1 = (4+36)>>1 =
+  20`, BIT-EQUALS the equivalent CENTRALIZED run computed in the same stone — a
+  single union step from W = 0 with the summed gradient at the shards' shift + 1
+  (`−640 >> 5 = −20 → Wc = 20`). *Scope:* the LINEAR regime, K = 1 local step,
+  and the constructed constants ONLY — the sum `wA + wB = 40` is EVEN and every
+  gradient divides its shift, so no `>> ` floor loss occurs; at an odd sum the
+  `>> 1` would floor toward −∞ and the two paths could part by 1. Explicitly NOT
+  claimed past ReLU / depth / K > 1 (client drift). *Falsifier:* `merged != cen`
+  → **exit 15** (`merged == 20` else 13, `cen == 20` else 14 guard it). *Verified
+  by:* the stone, exit 42.
+
+- **DV-4 — composition determinism (PROVEN, in-process).** *Claim:* the ENTIRE
+  shard-train-merge pipeline, replicated over two SEPARATE region slices in one
+  process, is bit-identical — both shards' weights word-for-word and the merged
+  value. *Scope:* one process, two independent region blocks running the same code
+  path; the composition (train-apart-then-glue), not just a single kernel, is what
+  is replicated. *Falsifier:* any word of replica 1 differing from replica 0 →
+  `dv4 != 0` → **exit 17**. *Verified by:* the stone, exit 42. (Cross-invocation
+  identity of `fed.results` is a runner `cmp` — every one of its 12 words is
+  deterministic, so the WHOLE file is compared, no timing words excluded.)
+
+- **FED-2 — post-merge convergence (PROVEN).** *Claim:* continuing to train FROM
+  the merged weight (the union step over both samples) converges to the shared
+  optimum `W = 32` EXACTLY (trajectory `20 → 28 → 31 → 32`) with total loss 0 —
+  the merge did NOT poison the optimum. *Scope:* the constructed schedule; the
+  optimum is common to both shards (`32·x = 2·x·S` for every x). *Falsifier:*
+  `post_w != 32` → **exit 18**, or `post_loss != 0` → **exit 19**. *Verified by:*
+  the stone, exit 42.
+
+- **FED-3 — true multi-process / cross-machine / nonlinear federation (DEFERRED).**
+  *Claim (not made):* shards in SEPARATE OS processes (not in-process replicas);
+  cross-machine federation with a real coordinator; or exact composition past the
+  linear, K = 1 regime (K > 1 local steps, ReLU/depth, weighted or momentum
+  merges). *Why deferred:* multi-process needs an out-of-band coordinator; the
+  nonlinear cases are approximate by nature (client drift, activation nonlinearity)
+  and would need a tolerance-based claim, not bit-equality. Named so the linear,
+  single-step scope of FED-1/FED-2 is never oversold.
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -300,6 +365,22 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 18   | `sgd_update` moved the vector weight per lane               | vector lanes |
 | 19   | `sse` summed the squared residuals (→ 25)                   | `sse_v == 25` |
 
+### `tensor_fed` (the federation proof — FED-1, DV-4, FED-2)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — FED-1, DV-4, FED-2 all held                         | pass  |
+| 10   | shard A learned its one-step local weight 4                | `wA == 4` |
+| 11   | shard B learned its one-step local weight 36               | `wB == 36` |
+| 12   | the shards GENUINELY differ (heterogeneous)                | `wA != wB` |
+| 13   | the FedAvg merge value `(4+36)>>1` was 20                   | `merged == 20` |
+| 14   | the centralized single-step value was 20                   | `cen == 20` |
+| 15   | **FED-1**: merged == centralized (composition-exactness)   | `merged == cen` |
+| 16   | the merge is PRE-convergence (not already the optimum 32)  | `merged != 32` |
+| 17   | **DV-4**: the two pipeline replicas were bit-identical      | `dv4 == 0` |
+| 18   | **FED-2**: post-merge training converged to `W = 32`       | `post_w == 32` |
+| 19   | **FED-2**: post-merge total loss was exactly 0             | `post_loss == 0` |
+
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
@@ -319,6 +400,10 @@ each claim is worth. Five statuses, never blurred:
 | CCR-2  | hardware-limit throughput / ns-per-op rank  | **NOT CLAIMED**  | — (needs large workload + baseline) |
 | elapsed| ns-to-convergence for the 320-op DV phase   | **EMITTED**      | `race.results[0]`, asserted only `> 0` |
 | LEARN  | one neuron learns `y = 2x` (loss 1024→0)    | **PROVEN**       | `tensor_train` exit 42 |
+| FED-1  | composition-exactness, linear K=1 (merged == centralized) | **PROVEN** | `tensor_fed` exit 42 (else 15) |
+| DV-4   | composition determinism (pipeline bit-identical, in-process) | **PROVEN** | `tensor_fed` exit 42 (else 17) |
+| FED-2  | post-merge convergence to W=32, loss 0      | **PROVEN**       | `tensor_fed` exit 42 (else 18/19) |
+| FED-3  | multi-process / cross-machine / nonlinear federation | **DEFERRED** | — (needs a coordinator; nonlinear is approximate) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim
@@ -343,9 +428,13 @@ even there the WORDS are the stone's; the runner only checks equality (DV-2). It
 invents nothing: every number on screen traces to a stone's output. If the runner
 and a stone ever disagree, the stone wins — the runner is a lens, not a source.
 
-The runner's five acts map to the ledger: (1) LEARNING renders `tensor_train`'s
+The runner's six acts map to the ledger: (1) LEARNING renders `tensor_train`'s
 fixed loss curve, certified by its exit 42; (2) INTEGRITY renders DV-1 / MSR-1 /
-CCR-1 from `tensor_race`'s words and exit; (3) CROSS-INVOCATION measures DV-2 by
-diffing runs; (4) TEST scoreboards the three native suites; (5) the SUMMARY panel
+CCR-1 from `tensor_race`'s words and exit; (3) FEDERATION renders FED-1 / DV-4 /
+FED-2 from `tensor_fed`'s `fed.results` words — shard A/B → merged → centralized
+(the bit-equality highlighted), the post-merge landing on 32 — certified by its
+exit 42; (4) CROSS-INVOCATION measures DV-2 by diffing `tensor_race` AND
+`tensor_fed` runs (the latter's 12 words are ALL deterministic, so the whole file
+is compared); (5) TEST scoreboards the four native suites; (6) the SUMMARY panel
 prints this ledger with PROVEN/MEASURED/DEFERRED badges. The runner is where
 DV-2 becomes evidence; everything else it merely shows.
