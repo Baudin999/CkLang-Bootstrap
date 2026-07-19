@@ -125,16 +125,29 @@ regulator-grade claim, open research in float-land, a replay here.
   replays reconstructing each midpoint from the nearest checkpoint — total replay
   steps 1 (closed-form ≤ (K−1)·⌈log2 N⌉), vs Bis's from-STEP-0 total of 15.
 
-### C4 · `tensor_isolate` — provable non-interference
+### C4 · `tensor_isolate` — provable non-interference — **LANDED (2026-07-19)**
+
+*Status:* shipped on `slice-tensor-probes` — `tests/corpus/tensor_isolate/`, run
+exit 42, 12 native tests, `isolate.results` (18 deterministic words) joining the
+runner's CROSS-INVOCATION act; ISO-1/2 PROVEN, ISO-3 DEFERRED (plan_training.md §5
+bullet, §7 ISOLATION, §8 table, §9 ledger). TWO single-weight partitions in ONE
+region — A (target TA=4, curve `[0,2,3,4,4]`) and B (target TB=8, curve
+`[0,4,6,7,8]`), y=2x at x=1, lr=shift 2; hard-routed schedule N=8, classes
+`[A,A,B,A,B,B,A,B]`.
 
 *Data class X provably never touches weight partition W.* ATT-2 generalized from
 one backward pass to a full training run: hard routing decides which partition a
 sample may update; the other partition carries the sentinel.
 
-- **ISO-1** — the excluded partition is bit-unchanged across the entire run
-  (capability isolation inside one model, machine-checked).
-- **ISO-2** — the routed partition still learns its task (isolation did not
-  lobotomize training).
+- **ISO-1 (PROVEN)** — the excluded partition is bit-unchanged across the entire
+  run, proven THREE ways (belt-braces-and-witness): a class-A-only phase leaves
+  partition B's sentinel (555) bit-unchanged; symmetric for A (444); and the
+  interleaved full run's guards (707/717/727) survive while each partition's final
+  BIT-EQUALS its own single-class trajectory (WA=4, WB=8) — interleaving coupled
+  nothing (capability isolation inside one model, machine-checked).
+- **ISO-2 (PROVEN)** — the routed partitions still learn their tasks: both converge
+  exactly (loss 0 / loss 0), per-class counts closed-form (4, 4) — isolation did not
+  lobotomize training.
 - **ISO-3 (deferred)** — soft/partial routing; only hard routing is claimed.
 
 ### C5 · verifiable federation v2 (extends `tensor_fed`)
@@ -155,8 +168,8 @@ attention (landed)
    └─ C1 compose    (LANDED — pipeline + sentinel, nothing new to invent)
         └─ C2 bisect     (LANDED — divergence bit-event + prefix replay + ⌈log2 N⌉ search)
              └─ C3 unlearn    (LANDED — checkpoint idiom + replay; the headline; BIS-3 landed here)
-                  ├─ C4 isolate   (routing + run-long sentinel)
-                  └─ C5 fed v2    (replay-check over shards)
+                  ├─ C4 isolate   (LANDED — hard routing + run-long sentinel; ATT-2 over a full run)
+                  └─ C5 fed v2    (replay-check over shards — the last stair)
 ```
 
 C1 first: it needs only landed pieces and answers the owner's block-reuse

@@ -2,13 +2,14 @@
 # cklang_ai.sh — the CkLang AI-substrate evidence runner + reporter.
 #
 # Runs the training stones (tensor_train, tensor_race, tensor_fed,
-# tensor_backprop, tensor_attention, tensor_compose, tensor_bisect, tensor_unlearn)
-# and their native test suites, then RENDERS what they emitted: the loss curve, the
-# DV/MSR/CCR words of race.results, the FedAvg glue, the matmul
+# tensor_backprop, tensor_attention, tensor_compose, tensor_bisect, tensor_unlearn,
+# tensor_isolate) and their native test suites, then RENDERS what they emitted: the
+# loss curve, the DV/MSR/CCR words of race.results, the FedAvg glue, the matmul
 # forward/backward/descent of backprop.results, the integer-native hard-attention
 # words of attention.results, the certified-block-injection words of
 # compose.results, the bisectable-training-run words of bisect.results, the
-# exact-unlearning-by-replay words of unlearn.results, the
+# exact-unlearning-by-replay words of unlearn.results, the provable-non-interference
+# words of isolate.results, the
 # cross-invocation determinism diff, and the claims ledger. It
 # is PRESENTATION tooling in the scripts/ tier — the same tier as
 # scripts/training/'s Python: it lives OUTSIDE the language, imports nothing from
@@ -46,6 +47,7 @@ ATTENTION_DIR="$REPO_ROOT/tests/corpus/tensor_attention"
 COMPOSE_DIR="$REPO_ROOT/tests/corpus/tensor_compose"
 BISECT_DIR="$REPO_ROOT/tests/corpus/tensor_bisect"
 UNLEARN_DIR="$REPO_ROOT/tests/corpus/tensor_unlearn"
+ISOLATE_DIR="$REPO_ROOT/tests/corpus/tensor_isolate"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -204,6 +206,28 @@ interpret_unlearn_exit() {
     21) echo "BIS-3 FALSIFIED: checkpoint-spaced bisection onset != u+1 = 6" ;;
     22) echo "BIS-3 FALSIFIED: total replay steps != 1 (closed-form, vs from-zero 15)" ;;
     23) echo "BIS-3 FALSIFIED: the replay count != ceil(log2 N) = 3" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_isolate_exit() {
+  case "$1" in
+    42) echo "pass — ISO-1, ISO-2, DV all held" ;;
+    10) echo "class-A-only: partition A did not learn TA = 4 in isolation" ;;
+    11) echo "ISO-1a FALSIFIED: partition-B sentinel not bit-unchanged (555 did not survive)" ;;
+    12) echo "class-B-only: partition B did not learn TB = 8 in isolation" ;;
+    13) echo "ISO-1b FALSIFIED: partition-A sentinel not bit-unchanged (444 did not survive)" ;;
+    14) echo "ISO-1c FALSIFIED: interleaved WA final != 4 (its own class-A trajectory)" ;;
+    15) echo "ISO-1c FALSIFIED: interleaved WB final != 8 (its own class-B trajectory)" ;;
+    16) echo "ISO-1c FALSIFIED: interleaved WA != A-only WA (interleaving coupled the partitions)" ;;
+    17) echo "ISO-1c FALSIFIED: interleaved WB != B-only WB (interleaving coupled the partitions)" ;;
+    18) echo "ISO-1c FALSIFIED: a guard lane moved (707/717/727 — layout safety broke)" ;;
+    19) echo "ISO-1c FALSIFIED: WA moved through a class-B step (partition A not frozen)" ;;
+    20) echo "ISO-1c FALSIFIED: WB moved through a class-A step (partition B not frozen)" ;;
+    21) echo "ISO-2 FALSIFIED: class A did not converge (loss != 0)" ;;
+    22) echo "ISO-2 FALSIFIED: class B did not converge (loss != 0)" ;;
+    23) echo "ISO-2 FALSIFIED: counted class-A steps != 4" ;;
+    24) echo "ISO-2 FALSIFIED: counted class-B steps != 4" ;;
+    25) echo "DV FALSIFIED: the pipeline was not deterministic (two in-process runs differed)" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -796,6 +820,71 @@ act_unlearning() {
   rm -f "$log"
 }
 
+# ── ACT 4f — THE ISOLATION ACT (tensor_isolate, one run) ─────────────────────
+# Runs the isolate stone once and parses isolate.results (18 LE Int words) by
+# offset, rendering provable non-interference: the two partitions' targets and
+# finals, the single-class sentinels that survived (partition B untouched by
+# class-A training and vice versa), the interleaved guard survival, the per-class
+# step counts, and the verdict that class B provably never touched partition A
+# (and vice versa) across the full training run.
+ISO_WORDS=()
+ISO1_KEY="cklang_ai_iso_1"
+act_isolation() {
+  header "ACT IV·f · ISOLATION — a data class provably NEVER touches a partition  (tensor_isolate)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$ISO1_KEY" "$ISOLATE_DIR" "$log")"
+  local results="$WORK_ROOT/$ISO1_KEY/isolate.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_isolate_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_isolate exit $code — $(interpret_isolate_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "isolate.results not found at $results"
+    mark_fail "tensor_isolate emitted no isolate.results" 1
+    rm -f "$log"; return
+  fi
+
+  mapfile -t ISO_WORDS < <(od -An -tu8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local wa="${ISO_WORDS[0]}" wb="${ISO_WORDS[1]}" ta="${ISO_WORDS[2]}" tb="${ISO_WORDS[3]}"
+  local waa="${ISO_WORDS[4]}" wbb="${ISO_WORDS[5]}" sentB="${ISO_WORDS[6]}" sentA="${ISO_WORDS[7]}"
+  local g0="${ISO_WORDS[8]}" gm="${ISO_WORDS[9]}" g1="${ISO_WORDS[10]}"
+  local cA="${ISO_WORDS[11]}" cB="${ISO_WORDS[12]}" n="${ISO_WORDS[13]}"
+  local lA="${ISO_WORDS[14]}" lB="${ISO_WORDS[15]}" waB="${ISO_WORDS[16]}" wbA="${ISO_WORDS[17]}"
+
+  printf '  %stwo partitions in ONE model — hard-routed schedule (N = %s, [A,A,B,A,B,B,A,B])%s\n' "$BOLD" "$n" "$RESET"
+  kv "partition A (class A)" "target $ta → final $wa   (curve 0,2,3,4)"
+  kv "partition B (class B)" "target $tb → final $wb   (curve 0,4,6,7,8)"
+
+  echo
+  printf '  %sISO-1 · run-long non-interference (the sentinel law over a FULL run)%s\n' "$BOLD" "$RESET"
+  kv "A-only phase → B sentinel" "$sentB   (555 seed — partition B bit-UNCHANGED by class-A training)"
+  kv "B-only phase → A sentinel" "$sentA   (444 seed — partition A bit-UNCHANGED by class-B training)"
+  kv "interleaved guards" "$g0  $gm  $g1   (707/717/727 flanking the partitions — layout-safe)"
+  kv "A frozen during a B step" "$waB   (WA held at 4 through a class-B sample)"
+  kv "B frozen during an A step" "$wbA   (WB held at 7 through a class-A sample)"
+  if [ "$sentB" = 555 ] && [ "$sentA" = 444 ] && [ "$g0" = 707 ] && [ "$gm" = 717 ] && [ "$g1" = 727 ] \
+     && [ "$wa" = "$waa" ] && [ "$wb" = "$wbb" ]; then
+    ok "ISO-1 PROVEN — each partition's final BIT-EQUALS its own single-class trajectory; the excluded partition is bit-unchanged (checks 10..20 held)"
+    note "isolation held: class B provably NEVER touched partition A (and vice versa) — across the whole run, a bit-fact"
+  else
+    bad "non-interference broke — a sentinel/guard moved or interleaving coupled the partitions (exit 10..20)"
+  fi
+
+  echo
+  printf '  %sISO-2 · isolation did not lobotomize (both capabilities still learn)%s\n' "$BOLD" "$RESET"
+  kv "class losses  A · B" "$lA · $lB   (converged exactly)"
+  kv "per-class step counts" "A = $cA · B = $cB   (closed form, countA + countB = $n)"
+  if [ "$lA" = 0 ] && [ "$lB" = 0 ] && [ "$cA" = 4 ] && [ "$cB" = 4 ]; then
+    ok "ISO-2 PROVEN — both partitions converged to loss 0; per-class counts 4/4 (checks 21..24 held)"
+  else
+    bad "a partition did not converge / a count was off — the stone would have exited 21..24"
+  fi
+  rm -f "$log"
+}
+
 # ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
@@ -812,6 +901,7 @@ act_cross() {
   local base_cmp="$WORK_ROOT/$CMP1_KEY/compose.results"
   local base_bis="$WORK_ROOT/$BIS1_KEY/bisect.results"
   local base_unl="$WORK_ROOT/$UNL1_KEY/unlearn.results"
+  local base_iso="$WORK_ROOT/$ISO1_KEY/isolate.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
@@ -824,6 +914,7 @@ act_cross() {
   note "tensor_compose:   all 12 words (bytes 0..96) — every word deterministic"
   note "tensor_bisect:    all 12 words (bytes 0..96) — every word deterministic"
   note "tensor_unlearn:   all 17 words (bytes 0..136) — every word deterministic"
+  note "tensor_isolate:   all 18 words (bytes 0..144) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -965,11 +1056,31 @@ act_cross() {
       fi
       rm -f "$ulog"
     fi
+
+    # tensor_isolate: the whole file is deterministic — compare it in full.
+    if [ -f "$base_iso" ]; then
+      local ikey="cklang_ai_iso_$n"
+      local ilog; ilog="$(mktemp)"
+      local icode; icode="$(run_stone "$ikey" "$ISOLATE_DIR" "$ilog")"
+      local if_="$WORK_ROOT/$ikey/isolate.results"
+      if [ "$icode" -ne 42 ]; then
+        bad "isolate run $n: exit $icode — $(interpret_isolate_exit "$icode")"
+        mark_fail "tensor_isolate (run $n) exit $icode" "$icode"
+        identical="no"
+      elif cmp -s "$base_iso" "$if_"; then
+        ok "iso  run 1 vs run $n: ALL 18 words BYTE-IDENTICAL"
+      else
+        bad "iso  run 1 vs run $n: isolate.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: isolate run 1 vs run $n diverged" 1
+      fi
+      rm -f "$ilog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect + unlearn + isolate)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -1005,6 +1116,7 @@ act_tests() {
   run_suite "$COMPOSE_DIR"  cklang_ai_t_compose  "tensor_compose"
   run_suite "$BISECT_DIR"   cklang_ai_t_bisect   "tensor_bisect"
   run_suite "$UNLEARN_DIR"  cklang_ai_t_unlearn  "tensor_unlearn"
+  run_suite "$ISOLATE_DIR"  cklang_ai_t_isolate  "tensor_isolate"
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -1053,6 +1165,9 @@ act_summary() {
   ledger_line PROVEN   "UNL-2" "the influence delta (original − unlearned = 8) emitted, nonzero — the non-vacuity witness (else 15/16)"
   ledger_line PROVEN   "UNL-3" "cost in closed form: unlearn N−p−1 = 3 updates vs from-scratch N−1 = 7, counted dynamically (else 17..19)"
   ledger_line DEFERRED "UNL-4" "approximate / gradient-influence unlearning, multi-sample removal (float-land research; only exact replay claimed)"
+  ledger_line PROVEN   "ISO-1" "run-long non-interference: the excluded partition bit-unchanged across a full run — single-class sentinels + interleaved guards + trajectory match (tensor_isolate exit 42 / else 10..20)"
+  ledger_line PROVEN   "ISO-2" "isolation did not lobotomize: both partitions converge exactly (loss 0/0), per-class counts closed-form 4/4 (else 21..24)"
+  ledger_line DEFERRED "ISO-3" "soft / partial routing (a sample updating both partitions with weights) — only hard routing is claimed"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
   note "the full spec — claims §7, exit-code contract §8, ledger §9 — is in:"
@@ -1078,6 +1193,7 @@ main() {
   act_composition
   act_bisection
   act_unlearning
+  act_isolation
   act_cross
   act_tests
   act_summary

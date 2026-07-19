@@ -244,6 +244,30 @@ and countable.
   from-zero 15 — the checkpoint spacing cut the replay cost from 15 to 1). Run exit
   42, 11 native tests. Emits `unlearn.results` (17 deterministic words). The whole
   unlearn pipeline is DETERMINISTIC across two in-process runs (DV).
+- `tensor_isolate` — PROVABLE NON-INTERFERENCE (plan_ai.md §2, C4): "data class X
+  provably NEVER touched weight partition W" — ATT-2's sentinel law generalized from
+  ONE backward pass to an ENTIRE training run. Pure CkLang over `Tensor.ck`'s scalar
+  cores + the routing fold + the sentinel/guard discipline — NO `/`, NO exp, NO
+  float, NO new kernel, NO floor change, NOTHING added to `Tensor.ck` (isolate is
+  REUSE). ONE region holds TWO single-weight partitions — A (target TA=4) and B
+  (target TB=8), the y=2x family at x=1, lr=shift 2, curves A=[0,2,3,4,4] and
+  B=[0,4,6,7,8] (both converge exactly). HARD ROUTING: each sample carries a class
+  tag (A=0, B=1); the update is addressed to ONLY its class's partition (a pure
+  `route_base` fold + an unconditional store to the fold-chosen lane — the other
+  partition never addressed; isolation by construction, PROVEN by the sentinel).
+  Schedule N=8, classes `[A,A,B,A,B,B,A,B]` (asymmetric — routing fires both ways).
+  Proves ISO-1 (run-long non-interference, THREE ways: (a) a class-A-ONLY phase
+  leaves partition B's SENTINEL seed 555 bit-unchanged; (b) symmetric — partition
+  A's 444; (c) the INTERLEAVED run — guard lanes flanking each partition
+  (707/717/727) survive bit-unchanged AND each partition's final matches its OWN
+  single-class hand trajectory (WA=4, WB=8), bit-equal to the isolated phases — the
+  per-step snapshot histories show each partition FROZEN through the other class's
+  steps), ISO-2 (isolation did not lobotomize — both partitions converge exactly,
+  loss 0 / loss 0; per-class counts closed-form 4 and 4, counted dynamically). Run
+  exit 42, 12 native tests. Emits `isolate.results` (18 deterministic words). ISO-3
+  (soft/partial routing — a sample updating BOTH partitions with weights) is
+  DEFERRED; only hard routing is claimed. The whole pipeline is DETERMINISTIC across
+  two in-process runs (DV).
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
@@ -751,6 +775,69 @@ exactly). The ORIGINAL curve is `W = [0,16,24,28,30,31,64,48,40]` (final 40).
   **exit 22**, the replay count ≠ 3 → **exit 23**. *Verified by:* the stone, exit 42,
   and natively by `checkpoint_spaced_bisection`.
 
+### ISOLATION — provable non-interference (`tensor_isolate`)
+
+**The thesis (plan_ai.md §2, C4).** ATT-2's sentinel law generalized from ONE
+backward pass to an ENTIRE training run: on a bit-deterministic integer substrate
+with HARD routing, "this data class NEVER touched that weight partition" is a
+bit-claim over a full run of N samples, with a named exit code — capability
+isolation INSIDE one model, machine-checked. Isolation here is honestly the update
+NOT being addressed to the region (a pure `route_base` fold chooses one partition's
+lane; the store is unconditional to that fold-chosen lane, so the other partition is
+never addressed) — a CONSTRUCTION, then PROVEN by the sentinel (the claim is the
+proof, not the construction). `tensor_isolate` holds TWO single-weight partitions in
+ONE region — A (target TA=4, curve `[0,2,3,4,4]`) and B (target TB=8, curve
+`[0,4,6,7,8]`), the y=2x family at x=1, lr=shift 2, both converging exactly — and
+runs the asymmetric schedule N=8, classes `[A,A,B,A,B,B,A,B]` (routing fires both
+ways so no accidental pattern hides a bug).
+
+- **ISO-1 — run-long non-interference (PROVEN, three ways).** *Claim:* the excluded
+  partition is bit-unchanged across the entire run, proven belt-braces-and-witness:
+  (a) a class-A-ONLY phase (the 4 class-A samples alone) leaves partition B's
+  SENTINEL seed (555 — a recognizable pattern, not zero, the ATT-2 lesson)
+  bit-unchanged, while partition A learns TA; (b) symmetric — a class-B-ONLY phase
+  leaves partition A's sentinel (444) bit-unchanged; (c) the INTERLEAVED full run —
+  guard lanes flanking each partition (`g0/gM/g1 = 707/717/727`, the compose CMP-2
+  layout-safety trick) survive bit-unchanged, AND each partition's final word
+  matches its OWN single-class hand trajectory exactly (WA=4, WB=8) and BIT-EQUALS
+  the isolated-phase final — interleaving provably did not couple the partitions
+  (the per-step snapshot histories `histA=[0,2,3,3,4,4,4,4,4]`,
+  `histB=[0,0,0,4,4,6,7,7,8]` show each partition frozen through the other class's
+  steps). *The integer substrate makes "this partition did not change over N steps"
+  a bit-assertion, not an epsilon claim.* *Scope:* HARD routing, the one constructed
+  two-partition schedule. *Falsifier:* A-only WA ≠ 4 → **exit 10**, partition-B
+  sentinel ≠ 555 → **exit 11**, B-only WB ≠ 8 → **exit 12**, partition-A sentinel ≠
+  444 → **exit 13**, interleaved WA ≠ 4 → **exit 14**, WB ≠ 8 → **exit 15**,
+  interleaved WA ≠ A-only WA → **exit 16**, WB ≠ B-only WB → **exit 17**, a guard
+  lane moved → **exit 18**, WA moved through a class-B step → **exit 19**, WB moved
+  through a class-A step → **exit 20**. *Verified by:* the stone, exit 42, and
+  natively by `single_class_A_phase_leaves_partition_B_sentinel_untouched`,
+  `single_class_B_phase_leaves_partition_A_sentinel_untouched`,
+  `interleaved_run_freezes_each_partition_during_the_other_class`,
+  `interleaved_matches_isolated_single_class_trajectories`.
+
+- **ISO-2 — isolation did not lobotomize (PROVEN).** *Claim:* in the interleaved
+  run BOTH partitions converge EXACTLY — final loss 0 for each class — and the
+  per-class step counts are the closed-form 4 and 4 (`countA + countB = N = 8`),
+  counted DYNAMICALLY (the CCR discipline). Routing to one partition did not starve
+  either capability. *Scope:* the constructed targets/shift; lr=shift 2 so the
+  arithmetic-shift floor lands each partition exactly on its target. *Falsifier:*
+  class-A loss ≠ 0 → **exit 21**, class-B loss ≠ 0 → **exit 22**, countA ≠ 4 →
+  **exit 23**, countB ≠ 4 → **exit 24**. *Verified by:* the stone, exit 42, and
+  natively by `interleaved_convergence_and_per_class_counts`.
+
+- **DV (determinism, PROVEN).** *Claim:* the whole pipeline run twice in-process
+  yields identical outcome words (both partition finals). *Falsifier:* the two
+  replicas differ → **exit 25**. *Verified by:* the stone, exit 42, and natively by
+  `pipeline_is_deterministic`.
+
+- **ISO-3 — soft / partial routing (DEFERRED).** *Claim (not made):* soft or
+  partial routing — a sample updating BOTH partitions with weights (a distribution
+  over partitions, not a hard pick). *Why deferred:* only HARD routing (each
+  sample's update addressed to exactly one partition) is proven here; weighted
+  routing needs a normalization discipline (still integer, a shift-sum, the ATT-4
+  regime). Named so ISO-1/2's hard-routing scope is explicit.
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -888,6 +975,28 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 22   | **BIS-3**: total replay steps == 1 (closed-form, vs 15)    | `rsteps == 1` |
 | 23   | **BIS-3**: replay count == ⌈log2 N⌉ = 3                    | `replays == 3` |
 
+### `tensor_isolate` (provable non-interference — ISO-1, ISO-2, DV)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — ISO-1, ISO-2, DV all held                           | pass  |
+| 10   | class-A-only: partition A learned `TA = 4` in isolation    | `wa_aonly == 4` |
+| 11   | **ISO-1a**: partition-B sentinel bit-unchanged (555)       | `sentB == 555` |
+| 12   | class-B-only: partition B learned `TB = 8` in isolation    | `wb_bonly == 8` |
+| 13   | **ISO-1b**: partition-A sentinel bit-unchanged (444)       | `sentA == 444` |
+| 14   | **ISO-1c**: interleaved WA final = 4 (own class-A curve)   | `wa_i == 4` |
+| 15   | **ISO-1c**: interleaved WB final = 8 (own class-B curve)   | `wb_i == 8` |
+| 16   | **ISO-1c**: interleaved WA == A-only WA (no coupling)      | `wa_i == wa_aonly` |
+| 17   | **ISO-1c**: interleaved WB == B-only WB (no coupling)      | `wb_i == wb_bonly` |
+| 18   | **ISO-1c**: guard lanes bit-unchanged (707/717/727)        | `g0/gM/g1` |
+| 19   | **ISO-1c**: WA frozen through a class-B step (= 4)         | `wa_after_bstep == 4` |
+| 20   | **ISO-1c**: WB frozen through a class-A step (= 7)         | `wb_after_astep == 7` |
+| 21   | **ISO-2**: class-A converged (loss 0)                     | `lossA == 0` |
+| 22   | **ISO-2**: class-B converged (loss 0)                     | `lossB == 0` |
+| 23   | **ISO-2**: countA == 4 (closed form)                      | `countA == 4` |
+| 24   | **ISO-2**: countB == 4 (closed form)                      | `countB == 4` |
+| 25   | **DV**: the pipeline was deterministic (two in-process runs)| `run2 == run1` |
+
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
@@ -930,6 +1039,9 @@ each claim is worth. Five statuses, never blurred:
 | UNL-2  | the influence delta (original − unlearned = 8) emitted as a deterministic artifact, nonzero (non-vacuity) | **PROVEN** | `tensor_unlearn` exit 42 (else 15/16) |
 | UNL-3  | cost in closed form: unlearn N−p−1 = 3 updates, from-scratch N−1 = 7, both counted dynamically | **PROVEN** | `tensor_unlearn` exit 42 (else 17..19) |
 | UNL-4  | approximate / gradient-influence unlearning, non-checkpoint-aligned samples, multi-sample removal | **DEFERRED** | — (float-land research; only exact replay-unlearning of a checkpoint-preceding sample is claimed) |
+| ISO-1  | run-long non-interference: the excluded partition bit-unchanged across an entire training run (single-class phases + sentinel; interleaved guards + trajectory match) | **PROVEN** | `tensor_isolate` exit 42 (else 10..20) |
+| ISO-2  | isolation did not lobotomize: both partitions converge exactly (loss 0 / loss 0), per-class counts closed-form (4, 4) | **PROVEN** | `tensor_isolate` exit 42 (else 21..24) |
+| ISO-3  | soft / partial routing (a sample updating both partitions with weights) | **DEFERRED** | — (needs shift-sum normalization; only hard routing is claimed) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim

@@ -1,0 +1,198 @@
+mod Iso
+
+"""
+Iso — the tensor_isolate stone's shared surface: the region accessors, the
+verdict/fold atoms, the PURE hard-routing arithmetic (`route_base`,
+`route_truth`, `is_class_a`, `step1`), and the memory kernel that TRAINS a
+two-partition model under a class-tagged schedule while HARD-ROUTING each
+sample's update to ONLY its class's partition. ONE module so BOTH Main.ck (the
+exit-42 proof chain) and Probes.ck (the native test fns) call the one definition
+(N5 / E0302 — a cross-module callee must be public via a `.ckh`; the
+`Unl`/`Cmp`/`Att` precedent). `put`/`lane` are the cross-module memory doorway
+that makes the kernel `test fn`-reachable (the per-module memory wall,
+plan_training.md §6.5).
+
+────────────────────────────────────────────────────────────────────────────────
+THE THESIS (plan_ai.md §2, C4 — provable non-interference). ATT-2's sentinel law
+generalized from ONE backward pass to an ENTIRE training run: "this data class
+NEVER touched that weight partition" is a bit-claim over a full run of N samples,
+with a named exit code. Capability isolation INSIDE one model, machine-checked —
+a foundation safety-critical AI does not currently have. On a bit-deterministic,
+integer substrate the claim is exact: hard routing sends a sample's update to
+ONLY its class's partition (the other partition is not addressed at all — a
+CONSTRUCTION), and the sentinel then PROVES it (the claim is the proof, not the
+construction). NO `/`, NO exp, NO sqrt, NO float, NO new kernel, NO floor change,
+NOTHING added to `Tensor.ck` (isolate is REUSE of the training recipe + the
+routing fold + the sentinel/guard discipline).
+
+─── THE MODEL + TWO CAPABILITIES ───────────────────────────────────────────────
+ONE region holds TWO single-weight partitions — partition A (weight `WA`) and
+partition B (weight `WB`) — one model, two capabilities. Each learns a DIFFERENT
+task from the y=2x family (x=1, lr = shift 2, the tensor_train recipe
+`W := W − ((2·(W·x − truth))>>2)`, a RIGHT SHIFT, no divide), so both trajectories
+are exactly hand-derivable and both converge EXACTLY:
+
+  class A · target TA = 4:  curve from 0 = [0, 2, 3, 4, 4]   (converges in 3 steps)
+  class B · target TB = 8:  curve from 0 = [0, 4, 6, 7, 8]   (converges in 4 steps)
+
+  step-by-step (`step1(w, 1, truth, 2)`):
+    A: 0 →(−4,dy−8,−8>>2=−2)→ 2 →(−2,−4,−1)→ 3 →(−1,−2,−1)→ 4 →(0)→ 4
+    B: 0 →(−8,−16,−4)→ 4 →(−4,−8,−2)→ 6 →(−2,−4,−1)→ 7 →(−1,−2,−1)→ 8
+
+─── HARD ROUTING (the update addressed to ONE partition, by construction) ───────
+Each sample carries a class TAG (Int lane: class A = 0, class B = 1). The training
+step reads the weight at the ROUTED partition's lane, computes its gradient step,
+and STORES BACK to ONLY that lane — the other partition's lane is never addressed.
+The routing decision is a PURE scalar fold (`route_base`: tag → the partition's
+base lane), no branch-with-store; the store is UNCONDITIONAL to a fold-CHOSEN LANE
+(the store-never-in-a-match-arm law, plan_training.md §6.1). Isolation HERE is
+the update not being addressed to the region — enforced by construction, then
+PROVEN by the sentinel.
+
+─── THE SCHEDULE (asymmetric interleave — both directions exercised) ────────────
+N = 8 samples, classes `[A, A, B, A, B, B, A, B]` = tags `[0,0,1,0,1,1,0,1]` —
+asymmetric so routing fires in BOTH directions and no accidental pattern hides a
+bug. Class-A samples at steps {0,1,3,6} (4 of them); class-B at {2,4,5,7} (4).
+
+  INTERLEAVED RUN (WA, WB) after each step — the crown table:
+  step  tag  routed  WA  WB    (snapshot of BOTH partitions after the step)
+  ─────────────────────────────────────────────────────────────────────────
+  init   ·     ·      0   0
+   0     A    WA      2   0     ← A moves,  B frozen (0)
+   1     A    WA      3   0     ← A moves,  B frozen (0)
+   2     B    WB      3   4     ← B moves,  A frozen (3)
+   3     A    WA      4   4     ← A moves,  B frozen (4)
+   4     B    WB      4   6     ← B moves,  A frozen (4)
+   5     B    WB      4   7     ← B moves,  A frozen (4)
+   6     A    WA      4   7     ← A no-op (already 4), B frozen (7)
+   7     B    WB      4   8     ← B moves,  A frozen (4)
+  FINAL  WA = 4 (= TA),  WB = 8 (= TB)
+  histA = [0,2,3,3,4,4,4,4,4]   histB = [0,0,0,4,4,6,7,7,8]
+
+Each partition's trajectory is a FUNCTION OF ITS OWN CLASS'S SAMPLES ONLY: WA's
+applied subsequence (steps 1,2,4,7 of histA) = [2,3,4,4] = the class-A curve tail;
+WB's applied subsequence = [4,6,7,8] = the class-B curve tail. At every step the
+non-routed partition's snapshot equals its previous — interleaving provably did
+NOT couple the partitions.
+
+─── ISO-1 · RUN-LONG NON-INTERFERENCE (proven THREE ways: belt, braces, witness)
+(a) SINGLE-CLASS-A phase — train ONLY the 4 class-A samples over a model whose
+    partition B is seeded with a SENTINEL (555, a recognizable pattern — not zero,
+    the ATT-2 lesson). WA learns (0→2→3→4); partition B's word bit-equals its 555
+    seed, bit-UNCHANGED through the whole phase (class-A training never touched
+    partition B).
+(b) SYMMETRIC — SINGLE-CLASS-B phase, partition A seeded 444: WB learns (0→…→8);
+    partition A's word bit-equals 444, untouched.
+(c) INTERLEAVED full run — guard lanes ADJACENT to each partition (the compose
+    CMP-2 layout-safety trick — g0/gM/g1 = 707/717/727 at the lanes flanking WA
+    and WB) survive bit-unchanged, AND each partition's final word matches its OWN
+    single-class hand trajectory exactly (WA = 4 = the A-only final; WB = 8 = the
+    B-only final). The interleaved finals BIT-EQUAL the isolated-phase finals —
+    interleaving coupled nothing.
+
+─── ISO-2 · ISOLATION DID NOT LOBOTOMIZE ───────────────────────────────────────
+Both partitions converge EXACTLY in the interleaved run: final loss 0 for both
+classes (`loss(err_of(4,4)) = 0`, `loss(err_of(8,8)) = 0`). The per-class step
+counts are asserted in closed form (the CCR discipline): countA = 4, countB = 4,
+countA + countB = N = 8, both counted DYNAMICALLY over the schedule.
+
+─── ISO-3 · DEFERRED (spec row) ────────────────────────────────────────────────
+Soft/partial routing — a sample updating BOTH partitions with weights — is NOT
+claimed; only HARD routing (each sample's update addressed to exactly one
+partition) is proven here.
+
+─── DV · DETERMINISM ───────────────────────────────────────────────────────────
+The whole pipeline run twice in-process yields identical outcome words (the
+interleaved run reproduced bit-for-bit).
+
+─── THE CLAIMS (exit-coded; 42 iff all hold; 10..25 name the FIRST failure) ─────
+  ISO-1a · A-only: WA learned TA=4 (10) · partition-B sentinel 555 bit-unchanged (11)
+  ISO-1b · B-only: WB learned TB=8 (12) · partition-A sentinel 444 bit-unchanged (13)
+  ISO-1c · interleaved: WA final=4 (14) · WB final=8 (15) · WA==A-only WA (16) ·
+           WB==B-only WB (17) · guards 707/717/727 bit-unchanged (18) · WA frozen
+           through a class-B step (=4 after step 4) (19) · WB frozen through a
+           class-A step (=7 after step 6) (20)
+  ISO-2  · lossA=0 (21) · lossB=0 (22) · countA=4 (23) · countB=4 (24)
+  DV     · pipeline deterministic across two in-process runs (25)
+
+─── THE RESULTS FILE (isolate.results — 18 deterministic LE Int words) ─────────
+  offset  word  field
+  ─────────────────────────────────────────────────────────────────────────────
+  [0]     0     WA final (interleaved)                 (= 4 = TA)
+  [8]     1     WB final (interleaved)                 (= 8 = TB)
+  [16]    2     TA (class-A target)                    (= 4)
+  [24]    3     TB (class-B target)                    (= 8)
+  [32]    4     WA final (A-only phase)                (= 4 — bit-equals word 0)
+  [40]    5     WB final (B-only phase)                (= 8 — bit-equals word 1)
+  [48]    6     partition-B sentinel after A-only      (= 555 — survived)
+  [56]    7     partition-A sentinel after B-only      (= 444 — survived)
+  [64]    8     guard g0 (left of WA)  after interleave (= 707)
+  [72]    9     guard gM (between A,B)  after interleave (= 717)
+  [80]   10     guard g1 (right of WB) after interleave (= 727)
+  [88]   11     class-A step count (interleaved)       (= 4)
+  [96]   12     class-B step count (interleaved)       (= 4)
+  [104]  13     N (schedule length)                    (= 8)
+  [112]  14     class-A final loss                     (= 0 — converged)
+  [120]  15     class-B final loss                     (= 0 — converged)
+  [128]  16     WA after step 4 (a class-B step)       (= 4 — A frozen during B)
+  [136]  17     WB after step 6 (a class-A step)       (= 7 — B frozen during A)
+Every word is deterministic (no timing) — the runner byte-compares the WHOLE file
+across separate invocations.
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
+/// store so a `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). CROSS-MODULE by design: a direct
+/// `Floor::load` in the test module still walls, but this one — reached across the
+/// module boundary — lowers, so Probes can read back region results.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>One equality check: 0 when `got == want`, else the failure
+/// `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>THE HARD-ROUTING FOLD: a class tag (A = 0, B = 1) chooses a partition's
+/// base LANE — `route_base(0, a, b) = a`, `route_base(1, a, b) = b`. A pure scalar
+/// fold (no branch-with-store): the caller stores UNCONDITIONALLY to this
+/// fold-chosen lane, so the OTHER partition is never addressed. `test fn`-provable
+/// directly.</summary>
+fn route_base(tag: Int, a_base: usize, b_base: usize) -> usize
+
+/// <summary>The per-class TRUTH pick: class A trains toward `ta`, class B toward
+/// `tb` — `route_truth(0, ta, tb) = ta`, `route_truth(1, ta, tb) = tb`. Pure scalar
+/// fold; `test fn`-provable directly.</summary>
+fn route_truth(tag: Int, ta: Int, tb: Int) -> Int
+
+/// <summary>Is this sample class A (tag 0)? `is_class_a(0) = true`, `is_class_a(1)
+/// = false`. The counting predicate. Pure scalar; `test fn`-provable
+/// directly.</summary>
+fn is_class_a(tag: Int) -> Bool
+
+/// <summary>ONE training step, PURE: `pred = w·x`, `err = pred − truth`,
+/// `dw = 2·err·x`, `w := w − (dw >> lr_shift)`. The tensor_train recipe over a
+/// SINGLE scalar weight — REUSES `Tensor::err_of`/`dloss`/`grad_w`/`sgd_step`, no
+/// new arithmetic. `test fn`-provable directly; the kernel applies it per routed
+/// sample.</summary>
+fn step1(w: Int, x: Int, truth: Int, lr_shift: Int) -> Int
+
+/// <summary>Fill the `n` tag lanes of `t` with `v` (a single-class schedule: all
+/// 0 for class A, all 1 for class B). The interleaved schedule is loaded lane by
+/// lane at the call site.</summary>
+fn fill_tags(t: Region, n: usize, v: Int) -> Unit
+
+/// <summary>RUN ONE CLASS-TAGGED SCHEDULE over the two-partition `model`: for each
+/// of `n` samples, read its tag from `tags`, ROUTE via `route_base` to `wa_lane`
+/// (class A) or `wb_lane` (class B), compute `step1` toward that class's target
+/// (`ta`/`tb`), and store back to ONLY the routed lane — the other partition is
+/// never addressed. Snapshots BOTH partitions after each step into `hist_a`/`hist_b`
+/// (`n+1` lanes each: the init + one per step — the full interleaved trajectory).
+/// Counts applied updates per class into `stats` (`stats[0] = countA`, `stats[1] =
+/// countB`), DYNAMICALLY. Deterministic and replay-exact. The `while<8>` bound is
+/// exactly N.</summary>
+fn run_schedule(model: Region, wa_lane: usize, wb_lane: usize, tags: Region, n: usize, ta: Int, tb: Int, lr: Int, hist_a: Region, hist_b: Region, stats: Region) -> Unit
