@@ -1,0 +1,205 @@
+mod Bis
+
+"""
+Bis — the tensor_bisect stone's shared surface: the region accessors, the
+verdict/fold atoms, the PURE step / index arithmetic (`step1`, `mid`,
+`keep_first_diff`), and the memory kernels that RECORD a trajectory, SCAN it for
+the divergence bit-event, REPLAY a prefix, and BISECT to the culprit. ONE module
+so BOTH Main.ck (the exit-42 proof chain) and Probes.ck (the native test fns) call
+the one definition (N5 / E0302 — a cross-module callee must be public via a
+`.ckh`; the `Cmp`/`Att`/`Back`/`Race` precedent).
+
+WHY THE ACCESSORS LIVE HERE, NOT IN MAIN (the per-module memory wall — the
+`Back.ckh` erratum, plan_training.md §6.5). The `test fn` memory wall (debt #57)
+is now PER-MODULE: `Alloc::os_acquire` and `Floor::store` lower directly inside a
+`test fn`, and a `Floor::load` reached through a CROSS-MODULE call lowers too —
+what still walls is a `Floor::load` emitted in the SAME module as the test fn. So
+the region READS route through `Bis::lane` (one module boundary away) and the
+bisection MEMORY kernels — `run_schedule`, `scan_diff`, `probe_diff`, `bisect` —
+become fully `test fn`-reachable (Probes.ck). `put`/`lane` live HERE for exactly
+that reason.
+
+────────────────────────────────────────────────────────────────────────────────
+THE THESIS (plan_ai.md §2, C2). On a bit-deterministic substrate, a bad behavior
+in a trained model can be traced to THE EXACT STEP AND SAMPLE that introduced it:
+divergence is a bit-EVENT (not an epsilon drift), replay is EXACT (same init +
+same samples ⇒ same words, to the bit — DV), so a binary search over training
+PREFIXES finds the culprit in ⌈log2 N⌉ replays. Float training cannot do this at
+all — rounding-order variance means "the models differ" is never a clean bit-fact
+and a replay never reproduces a prefix exactly. Here the whole apparatus is a
+`while`-loop and a comparator, pure CkLang over `Tensor.ck`'s scalar cores — NO
+`/`, NO exp, NO sqrt, NO float, NOTHING added to the floor or to `Tensor.ck`.
+
+SCOPE, honestly. The bisection compares against the CLEAN run's RECORDED history —
+the KNOWN-GOOD-REFERENCE regime, the practical case of "version N was fine,
+version N+1 is bad, find the sample that changed." Finding a culprit WITHOUT a
+clean reference (loss-anomaly detection over a single run) is a different problem
+and is NOT claimed.
+
+─── THE TRAINING SCHEDULE (a single weight, exactly derivable) ─────────────────
+One weight `W`, `N = 8` samples, ONE step per sample (the sample IS the step).
+Every sample is the y=2x-family point `(x=1, truth=32)` at fixed-point scale
+S=16 (`truth = 2·x·S = 32`); the update is the tensor_train recipe
+`W -= (dloss(err))>>2 = (2·(W−32))>>2`, learning rate a RIGHT SHIFT (lr_shift=2,
+no divide). All samples share `x=1` DELIBERATELY: `dw` scales with `x²` (the step
+in prediction space is `(2·err·x²)>>k`), so `x=1` keeps every shift exact and the
+clean trajectory the canonical tensor_train curve — divergence is then
+unambiguous, every weight a hand constant. The CLEAN trajectory (`W_0..W_8`, the
+recorded history, N+1 = 9 words):
+
+  step i   sample        W_i    err=W_i−truth   (2·err)>>2    W_{i+1}
+  ──────────────────────────────────────────────────────────────────
+   0       (1,32)          0        −32            −16          16
+   1       (1,32)         16        −16             −8          24
+   2       (1,32)         24         −8             −4          28
+   3       (1,32)         28         −4             −2          30
+   4       (1,32)         30         −2             −1          31
+   5       (1,32)         31         −1             −1          32   ← converged
+   6       (1,32)         32          0              0          32
+   7       (1,32)         32          0              0          32
+  CLEAN HISTORY  W = [0, 16, 24, 28, 30, 31, 32, 32, 32]   (final W_8 = 32)
+
+─── THE CORRUPTION (one wrong label at sample c = 5) ───────────────────────────
+Sample index `c = 5` (asymmetric — late, 6th of 8) is MISLABELLED:
+`truth' = 0` instead of 32 (off the y=2x line). Steps 0..4 are untouched, so both
+runs share `W_0..W_5 = [0,16,24,28,30,31]` — BIT-IDENTICAL through step c. At step
+5 the corrupted run sees `(x=1, truth'=0)`: `pred=31`, `err=31−0=31`,
+`dw=2·31=62`, `62>>2 = 15`, `W'_6 = 31 − 15 = 16` — it FIRST differs from the clean
+`W_6 = 32` at exactly index c+1 = 6. Steps 6,7 are clean again (truth 32) but only
+2 steps cannot re-converge from the deflection, so the divergence PERSISTS to the
+end (final models differ — the "bad behavior" observable):
+
+  step i   truth   W'_i    err        (2·err)>>2    W'_{i+1}
+  ──────────────────────────────────────────────────────────
+   5        0        31     +31          +15           16   ← divergence introduced
+   6       32        16     −16           −8           24
+   7       32        24      −8           −4           28
+  CORRUPTED HISTORY  W' = [0, 16, 24, 28, 30, 31, 16, 24, 28]   (final W'_8 = 28)
+
+  DIVERGENCE: W and W' are BIT-EQUAL for indices 0..5 (≤ c) and DIFFER for indices
+  6..8 (≥ c+1). The predicate "differs at index m" is MONOTONIC — the precondition
+  a binary search needs — and the final words 32 ≠ 28 are the persistent bad
+  behavior.
+
+─── THE BISECTION WALK (find c in ⌈log2 8⌉ = 3 replays) ────────────────────────
+`lo/hi` over step indices, invariant `equal at lo`, `differ at hi`; each iteration
+probes the midpoint `m = (lo+hi)>>1` by REPLAYING the corrupted schedule from step
+0 to `m` (fresh W=0) and bit-comparing `W'_m` against the recorded clean `W_m`:
+
+  iter   lo  hi   m=(lo+hi)>>1   replay W'_m   clean W_m   differ?   ⇒ new (lo,hi)
+  ─────────────────────────────────────────────────────────────────────────────
+   1      0   8       4              30           30        no        (4, 8)
+   2      4   8       6              16           32        YES       (4, 6)
+   3      4   6       5              31           31        no        (5, 6)
+  hi − lo = 1 ⇒ STOP.   CULPRIT c = lo = 5.
+
+  REPLAYS = 3 = ⌈log2 N⌉ = ⌈log2 8⌉  (the interval width 8→4→2→1 halves exactly 3
+    times, independent of c because N is a power of two — the CCR discipline
+    applied to debugging: the replay count is closed-form, not measured).
+  TOTAL REPLAYED STEPS = Σ midpoints = 4 + 6 + 5 = 15  (also closed-form: the
+    midpoint sequence is fully determined by N and c).
+
+─── THE CLAIMS (exit-coded; 42 iff all hold; 10..19 name the FIRST failure) ────
+  BIS-1 · divergence is a bit-event — the two histories (recorded in independent
+    region lanes, same init) are BIT-EQUAL through step c and FIRST differ at
+    EXACTLY index c+1 (the hand-derived point, not "around there"); a scan finds
+    that index, and the divergence PERSISTS (final 32 ≠ 28). The recorded
+    trajectory (N+1 words per run) is the evidence — NOT the C3 checkpoint idiom:
+    every step's weight is kept, not a sparse snapshot.
+  BIS-2 · bisection finds the culprit — the CkLang bisection loop lands on c = 5,
+    the replay count EQUALS ⌈log2 N⌉ = 3 (counted, not assumed), the total replayed
+    steps equal the closed-form 15, and the whole procedure is DETERMINISTIC (run
+    twice in-process, identical outcome words).
+  BIS-3 · DEFERRED (spec row only) — bisection over CHECKPOINT SPACING instead of
+    from-zero replays; rides C3's checkpoint idiom, NOT built here.
+
+─── THE RESULTS FILE (bisect.results — 12 deterministic LE Int words) ──────────
+  offset  word  field
+  ─────────────────────────────────────────────────────────────────────────────
+  [0]     0     divergence step found by scan   (= 6 = c+1)
+  [8]     1     culprit found by bisection      (= 5 = c)
+  [16]    2     replay count                    (= 3 = ⌈log2 N⌉)
+  [24]    3     total replayed steps            (= 15 = Σ midpoints)
+  [32]    4     clean final W (W_8)             (= 32)
+  [40]    5     corrupted final W (W'_8)        (= 28 — differs: bad behavior)
+  [48]    6     clean W at c (index 5)          (= 31)
+  [56]    7     corrupted W at c (index 5)      (= 31 — bit-equals word 6)
+  [64]    8     clean W at c+1 (index 6)        (= 32)
+  [72]    9     corrupted W at c+1 (index 6)    (= 16 — DIFFERS from word 8)
+  [80]   10     N (schedule length)             (= 8)
+  [88]   11     ⌈log2 N⌉ (hand constant)        (= 3 — equals word 2)
+Every word is deterministic (no timing) — the runner byte-compares the WHOLE file
+across separate invocations (DV-2-for-bisect).
+"""
+
+/// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
+/// store so a `test fn` may call it (the memory wall is per-module).</summary>
+fn put(r: Region, i: usize, v: Int) -> Unit
+
+/// <summary>Read lane `i` of `r` (8-byte lanes). CROSS-MODULE by design: a direct
+/// `Floor::load` in the test module still walls, but this one — reached across the
+/// module boundary — lowers, so Probes can read back region results.</summary>
+fn lane(r: Region, i: usize) -> Int
+
+/// <summary>One equality check: 0 when `got == want`, else the failure
+/// `code`.</summary>
+fn bad(got: Int, want: Int, code: Int) -> Int
+
+/// <summary>The DIVERGENCE atom: 0 when `a` and `b` DIFFER (the bit-event fired),
+/// else the failure `code` — the mirror of `bad`, asserting two words are NOT
+/// bit-equal (the divergence witness and the persistence witness).</summary>
+fn bad_ne(a: Int, b: Int, code: Int) -> Int
+
+/// <summary>First-failure-wins fold: keep an earlier failure, else take the next
+/// result.</summary>
+fn first(sofar: Int, next: Int) -> Int
+
+/// <summary>The bisection MIDPOINT `(lo + hi) >> 1` — the sanctioned shift (no
+/// `/`), the only arithmetic the search needs. Pure scalar over `usize`;
+/// `mid(0,8)=4`, `mid(4,8)=6`, `mid(4,6)=5` is the exact walk for N=8, c=5.
+/// `test fn`-provable directly.</summary>
+fn mid(lo: usize, hi: usize) -> usize
+
+/// <summary>ONE training step of the schedule, PURE: `pred = w·x`,
+/// `err = pred − truth`, `dw = 2·err·x`, `w := w − (dw >> lr_shift)`. The
+/// tensor_train recipe over a SINGLE scalar weight (a length-1 `dot` is `w·x`, so
+/// the Region loop collapses) — REUSES `Tensor::err_of`/`dloss`/`grad_w`/`sgd_step`,
+/// no new arithmetic. `test fn`-provable directly; a length-1 Region kernel
+/// computes the identical word (Probes' bridge test).</summary>
+fn step1(w: Int, x: Int, truth: Int, lr_shift: Int) -> Int
+
+/// <summary>The divergence-scan FOLD, pure: track the FIRST index at which two
+/// histories differ. `found` seeds at `sentinel` (= N+1); the first `differ`
+/// latches `cur` and later steps keep it (first-diff-wins). A monotonic predicate
+/// makes the latched value exactly `c+1`. `test fn`-provable directly.</summary>
+fn keep_first_diff(found: usize, cur: usize, differ: Bool, sentinel: usize) -> usize
+
+/// <summary>RUN ONE SCHEDULE into `hist`: seed `W_0 = 0` at lane 0, then apply
+/// `upto` samples (`x=1`, `truth = truth_clean`), recording `W_{i+1}` at lane
+/// `i+1`. The CORRUPTION is one sample: at `i == corrupt_idx` the truth is
+/// `corrupt_truth`. `corrupt_idx = N` (out of range) runs the CLEAN schedule.
+/// Deterministic and replay-exact (same init + samples ⇒ same words, DV). `w`/`hist`
+/// dense `Int` lanes; the while<8> bound is exactly the schedule length N.</summary>
+fn run_schedule(w: Region, hist: Region, truth_clean: Int, corrupt_idx: usize, corrupt_truth: Int, upto: usize, lr_shift: Int) -> Unit
+
+/// <summary>SCAN two recorded histories for the first differing lane — the
+/// divergence bit-event. Returns the first `m` with `a[m] != b[m]`, else `sentinel`
+/// (= N+1) if identical. A thin `while<9>` fold over `keep_first_diff`; reads
+/// only. `n1 = N+1 = 9` lanes.</summary>
+fn scan_diff(a: Region, b: Region, n1: usize, sentinel: usize) -> usize
+
+/// <summary>ONE bisection PROBE: REPLAY the corrupted schedule from step 0 to `m`
+/// (fresh W=0 — replay exact by DV) into `scratch`, then bit-compare the replayed
+/// `W'_m` against the CLEAN run's RECORDED `clean_hist[m]`. Returns `true` when they
+/// DIFFER (culprit at or below `m`), `false` when equal (culprit above `m`). The
+/// known-good-reference regime.</summary>
+fn probe_diff(clean_hist: Region, w: Region, scratch: Region, truth_clean: Int, corrupt_idx: usize, corrupt_truth: Int, lr_shift: Int, m: usize) -> Bool
+
+/// <summary>THE BISECTION LOOP in CkLang: `lo`/`hi` over step indices (invariant
+/// equal at `lo`, differ at `hi`), probing the midpoint (a from-zero replay) and
+/// halving toward the culprit. Converges to `lo == c`. Writes `out[0]=c`,
+/// `out[1]=replays` (= ⌈log2 N⌉ = 3), `out[2]=steps` (= Σ midpoints = 15, the
+/// closed-form cost). The while<4> bound is ⌈log2 N⌉+1: the width N halves in
+/// exactly ⌈log2 N⌉ = 3 steps (N a power of two), the +1 the honest margin.
+/// Deterministic — same inputs ⇒ same three words.</summary>
+fn bisect(clean_hist: Region, w: Region, scratch: Region, out: Region, truth_clean: Int, corrupt_idx: usize, corrupt_truth: Int, lr_shift: Int, n: usize) -> Unit

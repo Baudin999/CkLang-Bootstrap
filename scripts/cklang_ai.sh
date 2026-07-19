@@ -2,12 +2,13 @@
 # cklang_ai.sh — the CkLang AI-substrate evidence runner + reporter.
 #
 # Runs the training stones (tensor_train, tensor_race, tensor_fed,
-# tensor_backprop, tensor_attention, tensor_compose) and their native test suites,
-# then RENDERS what they emitted: the loss curve, the DV/MSR/CCR words of
-# race.results, the FedAvg glue, the matmul forward/backward/descent of
-# backprop.results, the integer-native hard-attention words of attention.results,
-# the certified-block-injection words of compose.results, the cross-invocation
-# determinism diff, and the claims ledger. It
+# tensor_backprop, tensor_attention, tensor_compose, tensor_bisect) and their
+# native test suites, then RENDERS what they emitted: the loss curve, the
+# DV/MSR/CCR words of race.results, the FedAvg glue, the matmul
+# forward/backward/descent of backprop.results, the integer-native hard-attention
+# words of attention.results, the certified-block-injection words of
+# compose.results, the bisectable-training-run words of bisect.results, the
+# cross-invocation determinism diff, and the claims ledger. It
 # is PRESENTATION tooling in the scripts/ tier — the same tier as
 # scripts/training/'s Python: it lives OUTSIDE the language, imports nothing from
 # the binary, and INVENTS NOTHING. Every number on screen traces to a stone's
@@ -42,6 +43,7 @@ FED_DIR="$REPO_ROOT/tests/corpus/tensor_fed"
 BACKPROP_DIR="$REPO_ROOT/tests/corpus/tensor_backprop"
 ATTENTION_DIR="$REPO_ROOT/tests/corpus/tensor_attention"
 COMPOSE_DIR="$REPO_ROOT/tests/corpus/tensor_compose"
+BISECT_DIR="$REPO_ROOT/tests/corpus/tensor_bisect"
 SPEC="$REPO_ROOT/plan_training.md"
 
 # The stone writes race.results / meta.stream to the container cwd, which the
@@ -164,6 +166,22 @@ interpret_compose_exit() {
     16) echo "CMP-3 FALSIFIED: the stage-2 loss did not strictly decrease" ;;
     17) echo "CMP-3 FALSIFIED: did not converge exactly (final loss != 0)" ;;
     18) echo "CMP-3 FALSIFIED: Wn did not learn the scale c = 4" ;;
+    *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
+  esac
+}
+interpret_bisect_exit() {
+  case "$1" in
+    42) echo "pass — BIS-1, BIS-2 all held" ;;
+    10) echo "the clean run did not learn W = 32 (the reference curve broke)" ;;
+    11) echo "BIS-1: the shared prefix was not bit-equal before c (index 4)" ;;
+    12) echo "BIS-1: the histories were not bit-equal AT step c (index 5)" ;;
+    13) echo "BIS-1 FALSIFIED: the histories did not first differ at c+1 (index 6)" ;;
+    14) echo "BIS-1 FALSIFIED: the scan did not find the divergence at exactly c+1 = 6" ;;
+    15) echo "BIS-1 FALSIFIED: the divergence did not persist to the end (final 32 == corrupted)" ;;
+    16) echo "BIS-2 FALSIFIED: the bisection did not land on the culprit c = 5" ;;
+    17) echo "BIS-2 FALSIFIED: the replay count != ceil(log2 N) = 3" ;;
+    18) echo "BIS-2 FALSIFIED: the total replayed steps != the closed-form 15" ;;
+    19) echo "BIS-2 FALSIFIED: the bisection was not deterministic (two in-process runs differed)" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -619,6 +637,63 @@ act_composition() {
   rm -f "$log"
 }
 
+# ── ACT 4d — THE BISECTION ACT (tensor_bisect, one run) ──────────────────────
+# Runs the bisect stone once and parses bisect.results (12 LE Int words) by
+# offset, rendering the bisectable training run: the two trajectories' divergence
+# point (bit-equal through c, first differ at c+1, persists to the end), the
+# bisection narrowing (culprit found in ceil(log2 N) from-zero replays), and the
+# closed-form replay cost. The lo/hi walk is not emitted word-for-word; the act
+# renders the culprit + replay count + the divergence/final witnesses.
+BIS_WORDS=()
+BIS1_KEY="cklang_ai_bis_1"
+act_bisection() {
+  header "ACT IV·d · BISECTION — trace a bad behavior to the exact sample  (tensor_bisect)"
+  local log; log="$(mktemp)"
+  local code; code="$(run_stone "$BIS1_KEY" "$BISECT_DIR" "$log")"
+  local results="$WORK_ROOT/$BIS1_KEY/bisect.results"
+
+  if [ "$code" -ne 42 ]; then
+    bad "exit $code — $(interpret_bisect_exit "$code")"
+    note "log: $(sed -n '$p' "$log" 2>/dev/null)"
+    mark_fail "tensor_bisect exit $code — $(interpret_bisect_exit "$code")" "$code"
+    rm -f "$log"; return
+  fi
+  if [ ! -f "$results" ]; then
+    bad "bisect.results not found at $results"
+    mark_fail "tensor_bisect emitted no bisect.results" 1
+    rm -f "$log"; return
+  fi
+
+  mapfile -t BIS_WORDS < <(od -An -tu8 -v "$results" | tr -s ' ' '\n' | grep -v '^$')
+  local div="${BIS_WORDS[0]}" culprit="${BIS_WORDS[1]}" replays="${BIS_WORDS[2]}" steps="${BIS_WORDS[3]}"
+  local cf="${BIS_WORDS[4]}" xf="${BIS_WORDS[5]}"
+  local c_c="${BIS_WORDS[6]}" x_c="${BIS_WORDS[7]}" c_c1="${BIS_WORDS[8]}" x_c1="${BIS_WORDS[9]}"
+  local n="${BIS_WORDS[10]}" log2n="${BIS_WORDS[11]}"
+
+  printf '  %sBIS-1 · divergence is a bit-event (two trajectories, same init, N = %s)%s\n' "$BOLD" "$n" "$RESET"
+  kv "W at c (index $culprit)" "clean $c_c  ·  corrupted $x_c   (bit-equal — the last agreement)"
+  kv "W at c+1 (divergence)" "clean $c_c1  ·  corrupted $x_c1   (FIRST differ — the bit-event)"
+  kv "final W (persists)" "clean $cf  ·  corrupted $xf   (the bad behavior — models differ)"
+  if [ "$c_c" = "$x_c" ] && [ "$c_c1" != "$x_c1" ] && [ "$div" = $((culprit + 1)) ] && [ "$cf" != "$xf" ]; then
+    ok "BIS-1 PROVEN — bit-equal through c, first differ at c+1 = $div, divergence persists (checks 11..15 held)"
+  else
+    bad "divergence not a clean bit-event at c+1 — the stone would have exited 11..15"
+  fi
+
+  echo
+  printf '  %sBIS-2 · bisection finds the culprit (replay-to-midpoint + bit-compare)%s\n' "$BOLD" "$RESET"
+  kv "bisection narrowing" "[0,$n] → lands on sample $culprit"
+  kv "replay count" "$replays   (= ceil(log2 $n) = $log2n — closed-form, the CCR discipline)"
+  kv "total replayed steps" "$steps   (= Σ midpoints, closed-form)"
+  if [ "$culprit" = 5 ] && [ "$replays" = "$log2n" ] && [ "$steps" = 15 ]; then
+    ok "BIS-2 PROVEN — culprit = sample $culprit found in $replays = ⌈log2 $n⌉ replays ($steps steps) (checks 16..19 held)"
+    note "divergence is a bit-event · replay is exact by DV · float training cannot bisect at all"
+  else
+    bad "bisection did not land on the culprit in the derived replay count — the stone would have exited 16..19"
+  fi
+  rm -f "$log"
+}
+
 # ── ACT 5 — THE CROSS-INVOCATION ACT (DV-2, the runner-measured claim) ───────
 # Runs the race N-1 MORE times in SEPARATE work dirs and bit-compares the 18
 # trained-state words (bytes 64..208: 10 weights + replica 0's 8-lane curve)
@@ -633,6 +708,7 @@ act_cross() {
   local base_bp="$WORK_ROOT/$BP1_KEY/backprop.results"
   local base_att="$WORK_ROOT/$ATT1_KEY/attention.results"
   local base_cmp="$WORK_ROOT/$CMP1_KEY/compose.results"
+  local base_bis="$WORK_ROOT/$BIS1_KEY/bisect.results"
   if [ ! -f "$base_results" ]; then
     bad "run 1 produced no race.results — cannot measure DV-2"
     mark_fail "DV-2: run 1 missing race.results" 1
@@ -643,6 +719,7 @@ act_cross() {
   note "tensor_backprop:  all 12 words (bytes 0..96) — every word deterministic"
   note "tensor_attention: all 20 words (bytes 0..160) — every word deterministic"
   note "tensor_compose:   all 12 words (bytes 0..96) — every word deterministic"
+  note "tensor_bisect:    all 12 words (bytes 0..96) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -744,11 +821,31 @@ act_cross() {
       fi
       rm -f "$clog"
     fi
+
+    # tensor_bisect: the whole file is deterministic — compare it in full.
+    if [ -f "$base_bis" ]; then
+      local dkey="cklang_ai_bis_$n"
+      local dlog; dlog="$(mktemp)"
+      local dcode; dcode="$(run_stone "$dkey" "$BISECT_DIR" "$dlog")"
+      local df="$WORK_ROOT/$dkey/bisect.results"
+      if [ "$dcode" -ne 42 ]; then
+        bad "bisect run $n: exit $dcode — $(interpret_bisect_exit "$dcode")"
+        mark_fail "tensor_bisect (run $n) exit $dcode" "$dcode"
+        identical="no"
+      elif cmp -s "$base_bis" "$df"; then
+        ok "bis  run 1 vs run $n: ALL 12 words BYTE-IDENTICAL"
+      else
+        bad "bis  run 1 vs run $n: bisect.results DIFFER"
+        identical="no"
+        mark_fail "DV-2 FALSIFIED: bisect run 1 vs run $n diverged" 1
+      fi
+      rm -f "$dlog"
+    fi
   done
 
   echo
   if [ "$identical" = yes ]; then
-    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose)"
+    ok "DV-2 MEASURED: trained state bit-identical across all $RUNS invocations (race + fed + backprop + attention + compose + bisect)"
   else
     bad "DV-2: cross-invocation state was NOT identical"
   fi
@@ -782,6 +879,7 @@ act_tests() {
   run_suite "$BACKPROP_DIR" cklang_ai_t_backprop "tensor_backprop"
   run_suite "$ATTENTION_DIR" cklang_ai_t_attention "tensor_attention"
   run_suite "$COMPOSE_DIR"  cklang_ai_t_compose  "tensor_compose"
+  run_suite "$BISECT_DIR"   cklang_ai_t_bisect   "tensor_bisect"
 }
 
 # ── ACT 7 — THE SUMMARY PANEL (the claims ledger) ────────────────────────────
@@ -823,6 +921,9 @@ act_summary() {
   ledger_line PROVEN   "CMP-2" "provable freezing: block bit-unchanged + adjacent guard sentinel survives (else 14)"
   ledger_line PROVEN   "CMP-3" "the composition learns: stage-2 loss → 0 exactly with the block frozen, Wn lands on c (else 15..18)"
   ledger_line DEFERRED "CMP-4" "adapters / representation mismatch / effective composition in general (empirical; only freezing + survival claimed)"
+  ledger_line PROVEN   "BIS-1" "divergence is a bit-event: histories bit-equal through c, first differ at c+1, persists (tensor_bisect exit 42 / else 11..15)"
+  ledger_line PROVEN   "BIS-2" "bisection finds the culprit: lands on c in ⌈log2 N⌉ replays, closed-form cost, deterministic (else 16..19)"
+  ledger_line DEFERRED "BIS-3" "bisection over checkpoint spacing instead of from-zero replays (rides C3's checkpoint idiom)"
   echo
   note "exit 42 is the stones' single-code verdict: every claim in scope held."
   note "the full spec — claims §7, exit-code contract §8, ledger §9 — is in:"
@@ -846,6 +947,7 @@ main() {
   act_matmul
   act_attention
   act_composition
+  act_bisection
   act_cross
   act_tests
   act_summary

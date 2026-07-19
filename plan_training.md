@@ -195,6 +195,29 @@ and countable.
   `Wn` lands on `c=4`). Run exit 42, 7 native tests. Emits `compose.results` (12
   deterministic words). CMP-4 (adapters / representation mismatch / effective
   composition in general) is DEFERRED — empirical, not claimed.
+- `tensor_bisect` — THE BISECTABLE TRAINING RUN (plan_ai.md §2, C2): a bad behavior
+  in a trained model traced to THE EXACT STEP AND SAMPLE that introduced it. Pure
+  CkLang over `Tensor.ck`'s scalar cores — NO `/`, NO exp, NO float, NO new kernel,
+  NO floor change (bisect is REUSE of the training recipe). A single weight is
+  trained over a FIXED schedule of N=8 samples all `(x=1, truth=32)` at lr=shift 2
+  (the canonical tensor_train curve `W = [0,16,24,28,30,31,32,32,32]`); sample c=5
+  is MISLABELLED `truth'=0`. The two full histories (recorded in independent region
+  lanes, same init) are BIT-EQUAL through step c and FIRST differ at exactly index
+  c+1 = 6 (`W'_6 = 16` vs the clean `32`), and the divergence PERSISTS to the end
+  (`W'_8 = 28` vs `32` — the bad behavior). Proves BIS-1 (divergence is a bit-event:
+  the histories agree through c, first differ at c+1 exactly — a scan finds that
+  index — and the divergence persists), BIS-2 (the CkLang bisection loop —
+  replay-to-midpoint from step 0, bit-compare the replayed `W'_m` against the
+  RECORDED clean `W_m`, halve — lands on the culprit c=5 in EXACTLY ⌈log2 N⌉ = 3
+  replays, with the closed-form 15 total replayed steps, and is DETERMINISTIC across
+  two in-process runs). Run exit 42, 9 native tests. Emits `bisect.results` (12
+  deterministic words). SCOPE: the known-good-reference regime (compare against a
+  RECORDED clean history — "version N was fine, N+1 is bad"); culprit-finding
+  WITHOUT a clean reference (loss-anomaly detection) is NOT claimed. BIS-3
+  (bisection over checkpoint spacing instead of from-zero replays) is DEFERRED —
+  rides C3's checkpoint idiom, not built here. *Float training cannot bisect at
+  all:* rounding-order variance means "the models differ" is never a clean bit-fact
+  and a prefix replay never reproduces exactly.
 
 **Deferred (explicitly out of the stones — runner-side or a later slice):**
 
@@ -577,6 +600,60 @@ issued against.
   certificate provably SURVIVES. Named so CMP-1/2/3's scope is never oversold as
   "composition works."
 
+### BISECTION — the bisectable training run (`tensor_bisect`)
+
+**The thesis (plan_ai.md §2, C2).** On a bit-deterministic substrate, a bad
+behavior in a trained model is traced to THE EXACT STEP AND SAMPLE that introduced
+it. Divergence is a bit-EVENT (not an epsilon drift), replay is EXACT (same init +
+same samples ⇒ same words, to the bit — DV), so a binary search over training
+PREFIXES finds the culprit in ⌈log2 N⌉ replays — the CCR closed-form discipline
+applied to DEBUGGING. `tensor_bisect` trains one weight over N=8 samples all
+`(x=1, truth=32)` at lr=shift 2 (the canonical tensor_train curve
+`W = [0,16,24,28,30,31,32,32,32]`), mislabels sample c=5 to `truth'=0`
+(`W' = [0,16,24,28,30,31,16,24,28]`), records BOTH full histories in independent
+region lanes (N+1 words each — a recorded TRAJECTORY, not the C3 checkpoint idiom),
+then bisects. *Float training cannot do this at all:* rounding-order variance means
+"the models differ" is never a clean bit-fact and a prefix replay never reproduces
+exactly.
+
+- **BIS-1 — divergence is a bit-event (PROVEN).** *Claim:* the clean and corrupted
+  weight histories are BIT-EQUAL for all indices ≤ c and FIRST differ at EXACTLY
+  index c+1 = 6 (`W_6 = 32` vs `W'_6 = 16` — the hand-derived point, not "around
+  there"); a scan over the two histories returns exactly c+1; and the divergence
+  PERSISTS to the end (`W_8 = 32` ≠ `W'_8 = 28` — the "bad behavior" observable).
+  *Scope:* the one constructed schedule; integer fixed-point lanes make "differ" a
+  bit-fact. The predicate "differs at index m" is MONOTONIC (the precondition
+  bisection needs). *Falsifier:* the shared prefix not bit-equal at index 4 →
+  **exit 11**, not bit-equal AT c (index 5) → **exit 12**, not first-differing at
+  c+1 → **exit 13**, the scan not returning 6 → **exit 14**, the divergence not
+  persisting (final words equal) → **exit 15**. *Verified by:* the stone, exit 42,
+  and natively by `corrupted_run_first_differs_at_c` +
+  `clean_replay_reproduces_recorded_history` + `divergence_scan_fold`.
+
+- **BIS-2 — bisection finds the culprit (PROVEN).** *Claim:* the CkLang bisection
+  loop (lo/hi over step indices; each probe REPLAYS the corrupted schedule from step
+  0 to the midpoint `m = (lo+hi)>>1` — fresh init, replay exact by DV — and
+  bit-compares the replayed `W'_m` against the RECORDED clean `W_m`; equal ⇒ culprit
+  above m, differ ⇒ at or below m) LANDS on the culprit c=5, executes EXACTLY
+  ⌈log2 N⌉ = 3 replays (counted, not assumed — the interval width 8→4→2→1 halves
+  three times, independent of c because N is a power of two), the total replayed
+  steps equal the closed-form 15 (Σ of the midpoints 4+6+5), and the whole procedure
+  is DETERMINISTIC (run twice in-process, identical outcome words). *Scope:* the
+  KNOWN-GOOD-REFERENCE regime — the bisection compares against a RECORDED clean
+  history (the practical "version N was fine, N+1 is bad" case); culprit-finding
+  WITHOUT a clean reference (loss-anomaly detection) is a different problem and NOT
+  claimed. *Falsifier:* the loop not landing on c=5 → **exit 16**, the replay count
+  ≠ 3 → **exit 17**, the total steps ≠ 15 → **exit 18**, the two in-process runs
+  differing → **exit 19**. *Verified by:* the stone, exit 42, and natively by
+  `bisection_lands_on_culprit_in_log2n_replays` + `bisection_is_deterministic` +
+  `midpoint_and_bisection_index_walk`.
+
+- **BIS-3 — checkpoint-spaced bisection (DEFERRED).** *Claim (not made):* bisecting
+  over CHECKPOINT SPACING (replay from the nearest snapshot rather than from step 0),
+  which trades storage for replay cost. *Why deferred:* it rides C3's checkpoint
+  idiom (weight words snapshotted to a region at declared intervals) — built there,
+  not here. Named so BIS-2's from-zero-replay scope is explicit.
+
 ## 8. The exit-code contract — the machine-readable verification interface
 
 Each stone folds its checks first-failure-wins to a single process exit code. The
@@ -678,6 +755,22 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 17   | **CMP-3**: converged exactly (final loss 0)                | `loss_f == 0` |
 | 18   | **CMP-3**: `Wn` learned the scale `c = 4`                  | `wn_final == 4` |
 
+### `tensor_bisect` (the bisectable training run — BIS-1, BIS-2)
+
+| exit | falsified claim                                             | check |
+|------|-------------------------------------------------------------|-------|
+| 42   | none — BIS-1, BIS-2 all held                               | pass  |
+| 10   | the clean run learned `W = 32` (the reference curve)       | `clean_final == 32` |
+| 11   | **BIS-1**: shared prefix bit-equal before c (index 4)      | `clean4 == corr4` |
+| 12   | **BIS-1**: histories bit-equal AT step c (index 5)         | `clean5 == corr5` |
+| 13   | **BIS-1**: FIRST divergence at c+1 (index 6, 32 ≠ 16)      | `clean6 != corr6` |
+| 14   | **BIS-1**: the scan found the divergence at exactly c+1    | `div_idx == 6` |
+| 15   | **BIS-1**: divergence PERSISTS to the end (32 ≠ 28)        | `clean_final != corr_final` |
+| 16   | **BIS-2**: the bisection landed on the culprit c = 5       | `culprit == 5` |
+| 17   | **BIS-2**: replay count == ⌈log2 N⌉ = 3                    | `replays == 3` |
+| 18   | **BIS-2**: total replayed steps == closed-form 15         | `steps == 15` |
+| 19   | **BIS-2**: the bisection was deterministic (two runs)      | `run2 == run1` |
+
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
 
@@ -713,6 +806,9 @@ each claim is worth. Five statuses, never blurred:
 | CMP-2  | provable freezing: block bit-unchanged + adjacent guard sentinel survives | **PROVEN** | `tensor_compose` exit 42 (else 14; block half else 12) |
 | CMP-3  | the composition learns: stage-2 loss → 0 exactly, block frozen, Wn lands on c | **PROVEN** | `tensor_compose` exit 42 (else 15..18) |
 | CMP-4  | adapters / representation mismatch / effective composition in general | **DEFERRED** | — (empirical; only verifiable freezing + survival are claimed) |
+| BIS-1  | divergence is a bit-event: histories bit-equal through c, first differ at c+1 exactly, persists to the end | **PROVEN** | `tensor_bisect` exit 42 (else 11..15) |
+| BIS-2  | bisection finds the culprit: lands on c in ⌈log2 N⌉ replays, closed-form step cost, deterministic | **PROVEN** | `tensor_bisect` exit 42 (else 16..19) |
+| BIS-3  | checkpoint-spaced bisection (replay from nearest snapshot, not step 0) | **DEFERRED** | — (rides C3's checkpoint idiom) |
 
 **PROVEN** = a stone's exit-42 chain forbids the falsifier. **MEASURED** = the
 runner ran the experiment this slice and the observed data satisfied the claim
@@ -748,10 +844,14 @@ scores S = Q·Kᵀ, the argmax selection (with the tie), the margins, the gather
 the trained V (routed rows → loss 0, un-routed row frozen); (4c) COMPOSITION
 renders CMP-1 / CMP-2 / CMP-3 from `tensor_compose`'s `compose.results` words — the
 certified block words, the injected (post-stage-2) words with the bit-equality
-highlighted, the stage-2 loss trajectory, and the sentinel/guard verdict; (5)
-CROSS-INVOCATION measures DV-2 by diffing `tensor_race`, `tensor_fed`,
-`tensor_backprop`, `tensor_attention` AND `tensor_compose` runs (the latter four's
-words are ALL deterministic, so each whole file is compared); (6) TEST scoreboards
-the SEVEN native suites; (7) the SUMMARY panel prints this ledger with
+highlighted, the stage-2 loss trajectory, and the sentinel/guard verdict; (4d)
+BISECTION renders BIS-1 / BIS-2 from `tensor_bisect`'s `bisect.results` words — the
+two trajectories' divergence point (bit-equal through c, first differ at c+1,
+persists to the end) and the bisection narrowing (culprit = sample c found in
+⌈log2 N⌉ from-zero replays, closed-form step cost); (5) CROSS-INVOCATION measures
+DV-2 by diffing `tensor_race`, `tensor_fed`, `tensor_backprop`, `tensor_attention`,
+`tensor_compose` AND `tensor_bisect` runs (the latter five's words are ALL
+deterministic, so each whole file is compared); (6) TEST scoreboards the EIGHT
+native suites; (7) the SUMMARY panel prints this ledger with
 PROVEN/MEASURED/DEFERRED badges. The runner is where DV-2 becomes evidence;
 everything else it merely shows.

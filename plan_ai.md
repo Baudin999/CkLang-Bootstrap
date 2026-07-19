@@ -69,7 +69,16 @@ injects it FROZEN into a larger model and trains only the surrounding layers.
 - **CMP-4 (deferred)** — adapters / representation-mismatch measures; effective
   composition is empirical and NOT claimed, only verifiable freezing is.
 
-### C2 · `tensor_bisect` — the bisectable training run
+### C2 · `tensor_bisect` — the bisectable training run — **LANDED (2026-07-19)**
+
+*Status:* shipped on `slice-tensor-probes` — `tests/corpus/tensor_bisect/`, run
+exit 42, 9 native tests, `bisect.results` (12 deterministic words) joining the
+runner's CROSS-INVOCATION act; BIS-1/2 PROVEN, BIS-3 DEFERRED (plan_training.md
+§5 bullet, §7 BISECTION, §8 table, §9 ledger). N = 8 single-weight schedule (the
+canonical tensor_train curve), sample c = 5 mislabelled truth'=0; divergence first
+at index c+1 = 6 (32 vs 16), persists to the end (32 vs 28); the CkLang bisection
+lands on c = 5 in exactly ⌈log2 8⌉ = 3 replays (15 total replayed steps,
+closed-form), deterministic across two in-process runs.
 
 *A bad behavior is traced to the exact step and sample that introduced it.*
 Train twice: clean run and a run with ONE hand-corrupted sample. Determinism
@@ -126,7 +135,7 @@ verification, not statistics.*
 ```
 attention (landed)
    └─ C1 compose    (LANDED — pipeline + sentinel, nothing new to invent)
-        └─ C2 bisect     (divergence + prefix replay)
+        └─ C2 bisect     (LANDED — divergence bit-event + prefix replay + ⌈log2 N⌉ search)
              └─ C3 unlearn    (checkpoint idiom + replay; the headline)
                   ├─ C4 isolate   (routing + run-long sentinel)
                   └─ C5 fed v2    (replay-check over shards)
