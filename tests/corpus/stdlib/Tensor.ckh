@@ -80,3 +80,69 @@ fn matvec(mat: Region, rows: usize, cols: usize, row_stride: usize, col_stride: 
 /// activation half of the single-neuron forward pass
 /// `relu(dot(w, x, len) + bias)`.</summary>
 fn relu(x: Int) -> Int
+
+// ── The training half: reverse-mode gradients over the same geometry ──
+//
+// THE BACKWARD VIEW. The forward `dot` is a node `y = Σ w·x`; training runs it
+// in reverse. The four PURE scalar laws (`err_of`, `loss`, `dloss`, `grad_w`,
+// `grad_x`, `sgd_step`) are the chain rule for that node, one lane at a time —
+// no memory, so they are natively `test fn`-provable. The Region kernels
+// (`sse`, `backward_dot`, `sgd_update`) are thin `while<N>` memory wrappers that
+// apply the scalar laws per lane; they are NOT `test fn`-reachable (the memory
+// wall follows the call graph). Same strided geometry, same `Int` lanes, same
+// zero-allocation contract as the forward half — no new mechanism, no float.
+//
+// THE LEARNING RATE IS A SHIFT, NEVER A DIVIDE (debt #51 — no `/`). `sgd_step`
+// scales the gradient by `1 / 2^lr_shift` via the arithmetic right shift
+// (`Floor::sshr`, the signed `Shr` impl); the caller fences convergence by the
+// choice of `lr_shift` and the fixed-point scale (see tensor_train's Main.ck).
+
+/// <summary>The residual `err = pred − truth` — the signed distance a
+/// prediction sits from its target; the seed of both the loss and the upstream
+/// gradient. Pure scalar arithmetic, no memory.</summary>
+fn err_of(pred: Int, truth: Int) -> Int
+
+/// <summary>The squared-error loss of one residual: `loss = err · err`. Always
+/// ≥ 0, zero IFF `err == 0`, and symmetric (`loss(e) == loss(0 − e)` — the sign
+/// squares away). The `test fn`-provable core of `sse`.</summary>
+fn loss(err: Int) -> Int
+
+/// <summary>The upstream gradient dL/dpred for `loss = err²`: `2·err` (spelled
+/// `err + err`). The `dy` the dot node's backward receives.</summary>
+fn dloss(err: Int) -> Int
+
+/// <summary>Backward of `y = Σ w·x` w.r.t. a WEIGHT lane: `dw[i] = dy · x[i]` —
+/// the activation that lane saw, scaled by the upstream gradient. Pure scalar;
+/// `backward_dot` calls it per element.</summary>
+fn grad_w(dy: Int, x: Int) -> Int
+
+/// <summary>Backward of `y = Σ w·x` w.r.t. an INPUT lane: `dx[i] = dy · w[i]` —
+/// the mirror of `grad_w`. Pure scalar; the symmetry
+/// `grad_w(dy, a) == grad_x(dy, a)` IS the dot's per-lane commutativity.</summary>
+fn grad_x(dy: Int, w: Int) -> Int
+
+/// <summary>The scalar SGD update of one weight: `w := w − (dw >> lr_shift)`.
+/// The learning rate is the right shift `lr = 1 / 2^lr_shift`, never a divide
+/// (debt #51). The shift is arithmetic (signed), so a negative `dw` floors
+/// toward −∞ and the update ADDS — the smallest final correction lands the
+/// weight exactly on target rather than stalling. Pure scalar; `sgd_update`
+/// calls it per lane.</summary>
+fn sgd_step(w: Int, dw: Int, lr_shift: Int) -> Int
+
+/// <summary>The vector loss: `sse = Σ loss(err_of(pred[i], truth[i]))` over
+/// dense 8-byte lanes — the total squared error the training loop drives to
+/// zero. A thin memory wrapper over the pure `err_of`/`loss` cores; both regions
+/// fence `len * 8`.</summary>
+fn sse(pred: Region, truth: Region, len: usize) -> Int
+
+/// <summary>The dot node's backward, per lane: writes `dw[i] = dy · x[i]` and
+/// `dx[i] = dy · w[i]` for the whole weight/input vector from the single
+/// upstream scalar `dy`. Delegates the arithmetic to the pure `grad_w`/`grad_x`
+/// cores. All four regions fence `len * 8`; `dw`/`dx` must not alias
+/// `w`/`x`.</summary>
+fn backward_dot(w: Region, x: Region, dy: Int, dw: Region, dx: Region, len: usize) -> Unit
+
+/// <summary>The SGD update, per lane: `w[i] := sgd_step(w[i], dw[i], lr_shift)`
+/// in place over the whole weight vector. A thin memory wrapper over the pure
+/// `sgd_step` core; `w` and `dw` fence `len * 8`.</summary>
+fn sgd_update(w: Region, dw: Region, len: usize, lr_shift: Int) -> Unit

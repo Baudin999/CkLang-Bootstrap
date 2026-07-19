@@ -83,3 +83,93 @@ fn relu(x: Int) -> Int {
     false -> 0
   }
 }
+
+// ── The training half — explicit gradients over the same strided geometry ──
+//
+// The forward pass above (`dot`) computes a scalar `y = Σ w·x`; the four PURE
+// scalar laws below are the reverse-mode chain rule for that node, and the
+// Region kernels further down are thin `while<N>` memory wrappers that apply
+// them per lane. The split is deliberate: the scalar cores are natively
+// `test fn`-provable (no memory), the Region wrappers are not (the memory wall
+// follows the call graph — Probes.ckh prose). NO new intrinsic, NO floor change.
+
+// The residual: `err = pred − truth`. The signed distance a prediction sits
+// from its target; the seed of both the loss and the upstream gradient. Pure.
+fn err_of(pred: Int, truth: Int) -> Int = pred - truth
+
+// The squared-error loss of one residual: `loss = err · err`. Always ≥ 0
+// (a product of a value with itself), zero IFF `err == 0`, and symmetric
+// (`loss(e) == loss(0 − e)` — the sign squares away). Fixed-point `Int`, no
+// float drift. Pure scalar — the `test fn`-provable core of `sse` below.
+fn loss(err: Int) -> Int = err * err
+
+// The upstream gradient dL/dpred for `loss = err²`: `2·err`, spelled as one add
+// (`err + err`) so no literal-2 multiply is needed. This is the `dy` the dot
+// node's backward receives — the scalar that flows back into every weight lane.
+fn dloss(err: Int) -> Int = err + err
+
+// Backward of `y = Σ w·x` w.r.t. a WEIGHT lane: `dw[i] = dy · x[i]`. The
+// activation that lane saw, scaled by the upstream gradient — the chain rule,
+// one lane. Pure scalar; `backward_dot` calls it per element.
+fn grad_w(dy: Int, x: Int) -> Int = dy * x
+
+// Backward of `y = Σ w·x` w.r.t. an INPUT lane: `dx[i] = dy · w[i]`. The mirror
+// of `grad_w` — the weight that lane multiplied, scaled by the upstream
+// gradient. Pure scalar; the symmetry `grad_w(dy, a) == grad_x(dy, a)` IS the
+// dot product's own commutativity in each lane.
+fn grad_x(dy: Int, w: Int) -> Int = dy * w
+
+// The scalar SGD update of one weight: `w := w − (dw >> lr_shift)`. The learning
+// rate is a RIGHT SHIFT, never a divide (debt #51 — no `/`): `lr = 1 / 2^lr_shift`.
+// The shift is arithmetic (`Floor::sshr`, the signed `Shr` impl), so a negative
+// `dw` (weight below target) floors toward −∞ and the update ADDS — the last,
+// smallest correction lands the weight exactly on target rather than stalling.
+// Pure scalar; `sgd_update` calls it per lane.
+fn sgd_step(w: Int, dw: Int, lr_shift: Int) -> Int = w - (dw >> lr_shift)
+
+// The vector loss: `sse = Σ loss(err_of(pred[i], truth[i]))` over dense 8-byte
+// lanes — the total squared error the loop drives to zero. A thin memory
+// wrapper over the PURE `err_of`/`loss` cores; the `4096` ceiling is the
+// bounded-everything choice, shared with `dot`. Both regions fence `len * 8`.
+fn sse(pred: Region, truth: Region, len: usize) -> Int {
+  let mut i: usize = 0::usize;
+  let mut acc: Int = 0;
+  while<4096> i < len {
+    let p = Floor::load::<Int>(Floor::handle_at(pred, i * 8::usize));
+    let t = Floor::load::<Int>(Floor::handle_at(truth, i * 8::usize));
+    acc with mut acc + loss(err_of(p, t));
+    i with mut i + 1::usize;
+  }
+  acc
+}
+
+// The dot node's backward, per lane: writes `dw[i] = dy · x[i]` and
+// `dx[i] = dy · w[i]` for the whole weight/input vector, given the single
+// upstream scalar `dy`. Four dense lanes (`w`/`x` read, `dw`/`dx` written) — but
+// every access is one region through one `Floor::load`/`store` leaf and the
+// arithmetic delegates to the pure `grad_w`/`grad_x` cores, so the body stays
+// lean (no two-region call — RouteParser §7). All four regions fence `len * 8`;
+// `dw`/`dx` must not alias `w`/`x`.
+fn backward_dot(w: Region, x: Region, dy: Int, dw: Region, dx: Region, len: usize) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < len {
+    let xi = Floor::load::<Int>(Floor::handle_at(x, i * 8::usize));
+    let wi = Floor::load::<Int>(Floor::handle_at(w, i * 8::usize));
+    Floor::store::<Int>(Floor::handle_at(dw, i * 8::usize), grad_w(dy, xi));
+    Floor::store::<Int>(Floor::handle_at(dx, i * 8::usize), grad_x(dy, wi));
+    i with mut i + 1::usize;
+  }
+}
+
+// The SGD update, per lane: `w[i] := sgd_step(w[i], dw[i], lr_shift)` in place
+// over the whole weight vector. A thin memory wrapper over the pure `sgd_step`
+// core; two regions, one loop. `w` and `dw` fence `len * 8`.
+fn sgd_update(w: Region, dw: Region, len: usize, lr_shift: Int) -> Unit {
+  let mut i: usize = 0::usize;
+  while<4096> i < len {
+    let wi = Floor::load::<Int>(Floor::handle_at(w, i * 8::usize));
+    let di = Floor::load::<Int>(Floor::handle_at(dw, i * 8::usize));
+    Floor::store::<Int>(Floor::handle_at(w, i * 8::usize), sgd_step(wi, di, lr_shift));
+    i with mut i + 1::usize;
+  }
+}
