@@ -4,11 +4,11 @@ mod Bytes
 Byte operations in PURE CkLang (MA1.5) — the unit the loop + byte-width
 primitives of plan row 14a were built FOR. Impl in Bytes.ck. `copy` is real
 CkLang (a `while<65536>` over `Floor::{load,store}::<u8>`); `of_str` /
-`str_len` are the two String ABI-word selection leaves (the `size_of` tier —
-pure word selection, no instruction), registered `= intrinsic` in the closed
-floor registry so surface CkLang can walk a String's bytes with NO hidden
-pass special form. Canonical: stdlib.md §2 (the floor-ISA table) + plan.md
-row 14a.
+`str_len` / `as_str` are PURE CkLang over the newtype convention (`Types.ck`,
+TWO CONVENTIONS) — `s.value` reads a String's `(position, len)` rep and
+`String((| .. |))` constructs one, so surface CkLang walks a String's bytes
+with NO `= intrinsic`, NO floor leaf, NO hidden pass special form. Canonical:
+stdlib.md §2 (the floor-ISA table) + plan.md row 14a + plan_values_02.md §4a.
 """
 
 /// <summary>Copy `len` bytes from the start of `src` into `dst` beginning at
@@ -17,18 +17,19 @@ row 14a.
 /// `while<65536>` bound and raises `IterationBound::Exceeded`.</summary>
 fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit
 
-/// <summary>The String value's content base (its pointer ABI word), readable
-/// as a region — `copy(of_str(s), dst, at, str_len(s))` appends `s`'s
-/// bytes.</summary>
+/// <summary>The String value's content base (its rep `position` word), readable
+/// as a region — `copy(of_str(s), dst, at, str_len(s))` appends `s`'s bytes.
+/// Pure CkLang over the `s.value` newtype rep read.</summary>
 fn of_str(s: String) -> Region
 
-/// <summary>The String value's byte length (its length ABI word).</summary>
+/// <summary>The String value's byte length (its rep `len` word), read via
+/// `s.value.len`.</summary>
 fn str_len(s: String) -> Int
 
 /// <summary>Build a String from a content region and a byte length — the
-/// inverse ABI-word selection of `of_str`/`str_len` (pairs `r`'s pointer word
-/// with `len`). `Concat` uses it to return its freshly-copied result String in
-/// pure CkLang.</summary>
+/// inverse of `of_str`/`str_len` (pairs `r`'s pointer word with `len` via the
+/// `String((| .. |))` newtype construction). `Concat` uses it to return its
+/// freshly-copied result String in pure CkLang.</summary>
 fn as_str(r: Region, len: Int) -> String
 
 /// <summary>Compare `len` bytes of `a` and `b` for equality (pure CkLang, a

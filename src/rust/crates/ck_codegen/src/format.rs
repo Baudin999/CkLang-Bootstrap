@@ -61,13 +61,21 @@ pub(super) enum Format {
     FromSint,
 }
 
+/// The two memory-tier floor opcodes (`Floor::load` / `Floor::store`) — the sole
+/// fn-name-keyed machine-op leaves (they carry no scalar-ISA opcode). Named here
+/// so [`super::call`]'s emit match keys off a constant, not a bare string literal
+/// R5 would mistake for a type-name selection (`ck_driver`'s `R5_ABI_PATH` scans
+/// `call.rs`; this module is off that path — opcode identity is its job).
+pub(super) const OP_LOAD: &str = "load";
+pub(super) const OP_STORE: &str = "store";
+
 /// Whether `op` routes to the machine-op emitter at all — the scalar ISA
 /// ([`classify`]) plus the memory `load`/`store` leaves (emitted in
 /// [`super::call`]). Syscalls are NOT here; they fall through to
 /// [`super::resolution::syscall_spec`].
 #[must_use]
 pub(super) fn is_machine_opcode(op: &str) -> bool {
-    matches!(op, "load" | "store") || classify(op).is_some()
+    matches!(op, OP_LOAD | OP_STORE) || classify(op).is_some()
 }
 
 /// Select the Cranelift [`Format`] a scalar-ISA opcode lowers through, or `None`

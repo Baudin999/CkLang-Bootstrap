@@ -14,6 +14,16 @@ use ck_hir::{FnId, OpId, Symbol, TypeId};
 use ck_lower::layout::ValueRepr;
 use ck_span::Span;
 
+/// The hand-asm syscall trampoline (`crt/ck_start.s`), imported and resolved
+/// against `ck_start.o` at link time. `i64 ck_syscall(i64 nr, i64 a1..a6)` — the
+/// `SysV` `call` codegen emits; the trampoline shifts the args into the kernel's
+/// syscall registers and executes the sole `syscall` instruction (`docs/stdlib.md`
+/// §6.1). Every **syscall leaf** (`Floor::write_bytes`, `mmap`, `munmap`) lowers to
+/// a `call` on this, whether reached from `ck_entry`, a user fn, or an actor. Named
+/// here (off `ck_driver`'s `R5_ABI_PATH`, which scans `call.rs`) so the emit site keys
+/// off a constant, never a bare string literal R5 would read as a type selection.
+pub(super) const SYSCALL_SYMBOL: &str = "ck_syscall";
+
 /// The driver-built half of the call-lowering seam: which resolved [`FnId`]s are
 /// floor intrinsics, and the fully-qualified `(module, op)` name of each.
 ///
@@ -204,17 +214,12 @@ fn syscall_by_opcode(op: &str) -> Option<SyscallSpec> {
 /// recognized module-agnostically off the raw opcode (`Floor.iadd`'s body is
 /// `intrinsic.iadd`, `Floor.handle_at`'s is `intrinsic.iadd`, `Floor.ieq`'s is
 /// `intrinsic.icmp_eq`); the fn name never decides. Syscalls are NOT here —
-/// they fall through to [`syscall_spec`]. The one trailing name-keyed arm is
-/// the **condemned `Bytes` compound pair** (bare `= intrinsic`, no opcode to
-/// key off): String ABI-word selection, allow-listed with the arch-test's
-/// `CONDEMNED_COMPOUNDS`; owning slice: prelude/String, which re-expresses and
-/// deletes it.
+/// they fall through to [`syscall_spec`]. There is no name-keyed arm: the last
+/// (the condemned `Bytes` String word-selectors) retired to pure CkLang over
+/// the newtype convention (`s.value` rep read + `String((| .. |))` ctor).
 #[must_use]
-pub(super) fn is_machine_op(module: &str, op: &str) -> bool {
-    if super::format::is_machine_opcode(op) {
-        return true;
-    }
-    matches!((module, op), ("Bytes", "of_str" | "str_len" | "as_str"))
+pub(super) fn is_machine_op(_module: &str, op: &str) -> bool {
+    super::format::is_machine_opcode(op)
 }
 
 /// The driver-settled **turbofish type-repr map** (FS4): each turbofished

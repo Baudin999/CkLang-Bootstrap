@@ -13,8 +13,9 @@
 //!   number + marshalling ([`resolution::syscall_spec`]), lowered to
 //!   `call ck_syscall(nr, a1..)` against the hand-asm trampoline.
 //!
-//! The condemned compounds (the `Memory` rump, the `Bytes` ABI-word pair) are
-//! the fn-name-keyed residue, allow-listed until their owning slices land.
+//! The `load`/`store` memory leaves are the only remaining fn-name-keyed arm
+//! (they carry no scalar-ISA opcode); the condemned `Bytes` String word-selectors
+//! that once lived here retired to pure CkLang over the newtype convention.
 //!
 //! Effect-position calls go through [`emit_intrinsic_call`] (any value is
 //! discarded); value-position calls (`load<T>`, `os_acquire`, a value-returning
@@ -33,14 +34,6 @@ use ck_lower::floor_ir::{ExprId, ExprKind, Resolution};
 use super::resolution::{self, Marshal};
 use super::value::emit_scalar_value;
 use super::{CodegenError, LocalSlots, UnitMainBody, emit_arg, user_fn, user_fn_callee};
-
-/// The hand-asm syscall trampoline (`crt/ck_start.s`), imported and resolved
-/// against `ck_start.o` at link time. `i64 ck_syscall(i64 nr, i64 a1..a6)` — the
-/// `SysV` `call` codegen emits; the trampoline shifts the args into the kernel's
-/// syscall registers and executes the sole `syscall` instruction (`docs/stdlib.md`
-/// §6.1). Every **syscall leaf** (`Floor::write_bytes`, `mmap`, `munmap`) lowers to a
-/// `call` on this, whether reached from `ck_entry`, a user fn, or an actor.
-const SYSCALL_SYMBOL: &str = "ck_syscall";
 
 /// The trampoline's fixed parameter count: `ck_syscall(nr, a1..a6)` — the syscall
 /// number plus the kernel's six argument slots (`crt/ck_start.s`). Cranelift
@@ -237,8 +230,8 @@ fn intrinsic_name<'a>(
 /// `intrinsic.iadd` emits an `iadd` like any other Binary leaf); `load(at)` →
 /// a `load` of `T`'s Cranelift type (from the driver's turbofish map, keyed by
 /// the callee span); `store(at, v)` → a `store` of `v`'s word (Unit — returns
-/// `None`). The one fn-name-keyed arm left is the condemned `Bytes` ABI-word
-/// pair (bare `= intrinsic` — no opcode; owning slice: prelude/String).
+/// `None`). The `load`/`store` arms are the only fn-name-keyed leaves left
+/// (they carry no scalar-ISA opcode to route through [`super::format`]).
 /// Operands are emitted through the shared scalar value frame
 /// ([`emit_scalar_value`]), so a nested `handle_at` inside a `load`/`store`
 /// recomputes the SAME address.
@@ -271,7 +264,7 @@ fn emit_machine_op(
         .map(Some);
     }
     match op {
-        "load" => {
+        super::format::OP_LOAD => {
             let [at] = args else {
                 return Err(CodegenError::Unsupported(callee_span));
             };
@@ -285,7 +278,7 @@ fn emit_machine_op(
             let ty = mem_scalar_type(inputs, callee_span)?;
             Ok(Some(fb.ins().load(ty, MemFlags::new(), addr, 0)))
         }
-        "store" => {
+        super::format::OP_STORE => {
             let [at, value] = args else {
                 return Err(CodegenError::Unsupported(callee_span));
             };
@@ -298,85 +291,8 @@ fn emit_machine_op(
             fb.ins().store(MemFlags::new(), val, addr, 0);
             Ok(None)
         }
-        // MA1.5: the String ABI-word selection tier (`str_abi_word`) — the
-        // condemned `Bytes` compound pair (owning slice: prelude/String).
-        "of_str" | "str_len" | "as_str" => {
-            str_abi_word(fb, module, inputs, locals, (op, callee_span), args)
-        }
         _ => Err(CodegenError::Unsupported(callee_span)),
     }
-}
-
-/// The String ABI-word selection tier (MA1.5) — the condemned `Bytes` compound
-/// family (owning slice: prelude/String). All three ops are pure word picking /
-/// composition over the two-word `(ptr, len)` / `(offset, size)` value shapes,
-/// never an instruction:
-///
-/// - `str_len(s)` IS word 1 of the String (the byte length), one word.
-/// - `of_str(s)` builds an HONEST two-word `Region { offset: ptr, size: len }`
-///   frame and returns its base pointer — the exact shape `Alloc::os_acquire`'s
-///   Region return has — so a Region-typed syscall arg rebases to `.offset`
-///   ([`emit_syscall_arg`]) and `Bytes::copy` flattens it (FC-a) by the one
-///   generic value law.
-/// - `as_str(r, len)` is the INVERSE (operators B2): it selects `r`'s pointer
-///   word (`Region` word 0) and pairs it with the `len` argument into a two-word
-///   `(ptr, len)` String frame, returned as its base pointer — the same shape a
-///   String literal (`StrValue`) materializes. This is what lets `Concat` build
-///   its result String in pure CkLang, retiring the Rust concat lowering.
-fn str_abi_word(
-    fb: &mut FunctionBuilder,
-    module: &mut ObjectModule,
-    inputs: &UnitMainBody<'_>,
-    locals: &LocalSlots,
-    name: (&str, ck_span::Span),
-    args: &[ExprId],
-) -> Result<Option<Value>, CodegenError> {
-    let (op, callee_span) = name;
-    let word = inputs.pointer.bytes();
-    // `as_str(r, len)`: compose `r`'s pointer word with `len` into a String pair.
-    if op == "as_str" {
-        let [region, len_arg] = args else {
-            return Err(CodegenError::Unsupported(callee_span));
-        };
-        let mut region_words = Vec::new();
-        // The region flattens by the generic FC-a boundary law: a `Region` LOCAL
-        // is held as a frame base pointer (one word), so it must be flattened to
-        // its `(offset, size)` pair here — `emit_call_arg` reads the layout and
-        // loads both words, exactly as a user-fn call site does. A genuine
-        // two-word value (a param) passes straight through.
-        super::user_fn::emit_call_arg(fb, module, inputs, locals, *region, &mut region_words)?;
-        let [ptr, _size] = region_words.as_slice() else {
-            return Err(CodegenError::Unsupported(callee_span));
-        };
-        let ptr = *ptr;
-        let len = emit_scalar_value(fb, module, inputs, locals, *len_arg)?;
-        let base = super::value::emit_frame_addr(fb, inputs.pointer, 2 * word);
-        fb.ins().store(MemFlags::trusted(), ptr, base, 0);
-        fb.ins()
-            .store(MemFlags::trusted(), len, base, word.cast_signed());
-        return Ok(Some(base));
-    }
-    let [s] = args else {
-        return Err(CodegenError::Unsupported(callee_span));
-    };
-    let mut words = Vec::new();
-    // The String / Region operand flattens by the same generic law: a `String`
-    // passes its `(ptr, len)` pair straight through (not a record layout), a
-    // `Region` held as a base pointer flattens to its two words.
-    super::user_fn::emit_call_arg(fb, module, inputs, locals, *s, &mut words)?;
-    let [ptr, len] = words.as_slice() else {
-        return Err(CodegenError::Unsupported(callee_span));
-    };
-    if op == "str_len" {
-        return Ok(Some(*len));
-    }
-    // `of_str`: the two-word `Region` frame (`offset` at word 0, `size` at word 1),
-    // returned as its base pointer — a genuine Region value like any record.
-    let base = super::value::emit_frame_addr(fb, inputs.pointer, 2 * word);
-    fb.ins().store(MemFlags::trusted(), *ptr, base, 0);
-    fb.ins()
-        .store(MemFlags::trusted(), *len, base, word.cast_signed());
-    Ok(Some(base))
 }
 
 /// The single Cranelift value type a turbofished machine-op's pinned `T` reads as
@@ -496,7 +412,7 @@ fn emit_syscall_leaf(
     }
     sig.returns.push(AbiParam::new(types::I64));
     let func_id = module
-        .declare_function(SYSCALL_SYMBOL, Linkage::Import, &sig)
+        .declare_function(resolution::SYSCALL_SYMBOL, Linkage::Import, &sig)
         .map_err(|e| CodegenError::Backend(e.to_string()))?;
     let func_ref = module.declare_func_in_func(func_id, fb.func);
     let call = fb.ins().call(func_ref, &marshalled);

@@ -719,14 +719,14 @@ fn r4_no_function_exceeds_loc_cap() {
     );
 }
 
-/// The value-type ABI path (`ck_codegen`'s `user_fn.rs` + `value.rs`) whose
-/// selection R5 forbids from ever branching on a type NAME. FC-a's law: a
-/// value's crossing shape is chosen from the `TypeId`-keyed settled snapshots
-/// (`LeafReprs` / `RecordLayouts`) and the value's width — never a
-/// `match type_name` / `== "String"`. (The condemned `str_abi_word` selectors
-/// live in `call.rs`, slice 1's scope-out — deliberately outside this set, so
-/// R5 does not catch them; they retire with slice 1.)
-const R5_ABI_PATH: &[&str] = &["ck_codegen/src/user_fn.rs", "ck_codegen/src/value.rs"];
+/// The value-type ABI path (`user_fn.rs` + `value.rs` + `call.rs`) R5 forbids from
+/// branching on a type NAME (FC-a: shape/width from settled `TypeId` snapshots,
+/// never `== "String"`; `call.rs` joined when `str_abi_word` retired to CkLang).
+const R5_ABI_PATH: &[&str] = &[
+    "ck_codegen/src/user_fn.rs",
+    "ck_codegen/src/value.rs",
+    "ck_codegen/src/call.rs",
+];
 
 /// R5: the value-type ABI path selects on **shape/width, never a type name**
 /// (`plan_values_02.md` §4/§4a; FC-a). A string literal that is a bare

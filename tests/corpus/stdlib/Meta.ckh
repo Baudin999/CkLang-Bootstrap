@@ -69,7 +69,7 @@ fn crashed(actor_id: Int) -> Unit
 fn crashed_at(actor_id: Int, site_file: Int, site_start: Int, site_end: Int) -> Unit
 
 /// <summary>The byte length of `s` — real CkLang since MA1.5b (delegates to
-/// the `Bytes::str_len` ABI-word floor leaf; the pass special form is
+/// the pure-CkLang `Bytes::str_len` String rep read; the pass special form is
 /// retired).</summary>
 fn str_len(s: String) -> Int
 

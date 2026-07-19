@@ -443,29 +443,7 @@ fn emit_return(
         }
         ReturnMode::ValueWords => {
             let e = operand.ok_or(CodegenError::Unsupported(span))?;
-            let base = value::emit_scalar_value(fb, module, inputs, locals, e)?;
-            let ty = inputs
-                .body
-                .type_of(e)
-                .ok_or(CodegenError::Unsupported(span))?;
-            let words = value::ret_flat_words(inputs.body, ty, inputs.pointer)
-                .ok_or(CodegenError::Unsupported(span))?;
-            if let Some(area) = inputs.ret_area {
-                // Return-area convention (too wide for registers): copy the
-                // flattened words from the result frame into the caller-provided
-                // area at the same offsets, and return no register values.
-                for (off, wty) in words {
-                    let w = fb.ins().load(wty, MemFlags::trusted(), base, off);
-                    fb.ins().store(MemFlags::trusted(), w, area, off);
-                }
-                fb.ins().return_(&[]);
-            } else {
-                let mut rets = Vec::new();
-                for (off, wty) in words {
-                    rets.push(fb.ins().load(wty, MemFlags::trusted(), base, off));
-                }
-                fb.ins().return_(&rets);
-            }
+            emit_value_words_return(fb, module, inputs, locals, (e, span))?;
         }
         ReturnMode::UnitVoid => {
             if let Some(e) = operand {
@@ -474,6 +452,51 @@ fn emit_return(
             fb.ins().return_(&[]);
         }
     }
+    Ok(())
+}
+
+/// Emit a **multi-word by-value return** ([`ReturnMode::ValueWords`]) — a record's
+/// flattened words or a `String`'s `(ptr, len)` pair. The return value's words are
+/// materialized the ONE generic way every other consumption position uses
+/// ([`arg::store_value_at`]): a record literal stores its fields, a flat multi-word
+/// value (a `String`, produced by the newtype ctor's frame→flat bridge) stores its
+/// words — never a base-pointer-only assumption. Selection is on the value's shape,
+/// never a type name. A too-wide result materializes straight into the caller's
+/// return area; a register result into a fresh frame whose words are then loaded
+/// back into the return slots.
+fn emit_value_words_return(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &mut LocalSlots,
+    parts: (ExprId, Span),
+) -> Result<(), CodegenError> {
+    let (e, span) = parts;
+    let ty = inputs
+        .body
+        .type_of(e)
+        .ok_or(CodegenError::Unsupported(span))?;
+    let words = value::ret_flat_words(inputs.body, ty, inputs.pointer)
+        .ok_or(CodegenError::Unsupported(span))?;
+    if let Some(area) = inputs.ret_area {
+        arg::store_value_at(fb, module, inputs, locals, e, area, 0)?;
+        fb.ins().return_(&[]);
+        return Ok(());
+    }
+    // Register convention: the frame spans every flat word (its size is the widest
+    // word's end); materialize into it, then load the words into the return slots.
+    let size = words
+        .iter()
+        .map(|(off, wty)| u32::try_from(*off).unwrap_or(0) + wty.bytes())
+        .max()
+        .unwrap_or(0);
+    let scratch = value::emit_frame_addr(fb, inputs.pointer, size);
+    arg::store_value_at(fb, module, inputs, locals, e, scratch, 0)?;
+    let rets: Vec<Value> = words
+        .iter()
+        .map(|(off, wty)| fb.ins().load(*wty, MemFlags::trusted(), scratch, *off))
+        .collect();
+    fb.ins().return_(&rets);
     Ok(())
 }
 

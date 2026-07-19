@@ -147,22 +147,6 @@ const CONDEMNED_COMPOUNDS: &[(&str, &str, &str)] = &[
         "disarm",
         "owning slice: actors — pass-desugared test-cell zero-store",
     ),
-    // String ABI-word selection: word picking, not an emission.
-    (
-        "Bytes",
-        "of_str",
-        "owning slice: prelude/String — String ABI word 0 selection (plan_values_02 §5)",
-    ),
-    (
-        "Bytes",
-        "str_len",
-        "owning slice: prelude/String — String ABI word 1 selection (plan_values_02 §5)",
-    ),
-    (
-        "Bytes",
-        "as_str",
-        "owning slice: prelude/String — inverse String ABI-word selection (ptr+len → String), operators B2",
-    ),
 ];
 
 /// The repo root: two levels above the workspace root (`<repo>/src/rust`).

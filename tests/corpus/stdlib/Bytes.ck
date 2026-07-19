@@ -1,10 +1,11 @@
 // Bytes — impl: byte operations in PURE CkLang (MA1.5, plan row 14a item
 // (4)). Public surface + prose in Bytes.ckh. Every line here is CkLang over
 // the registered floor ISA — `Floor::{load,store}::<u8>` + `Floor::handle_at` (MA1.4's
-// byte width) driven by a `while<N>` loop (MA1.2) — plus the two String
-// ABI-word leaves below. This unit is WHY the row's primitives exist: the
-// `Meta.ck` wire framing copies its record text through `copy`, retiring the
-// pass's `append_str`/`str_len` special forms.
+// byte width) driven by a `while<N>` loop (MA1.2) — plus the three String
+// selectors below, now PURE CkLang over the newtype convention (`s.value` rep
+// read + `String((| .. |))` construction), no `= intrinsic` left. This unit is
+// WHY the row's primitives exist: the `Meta.ck` wire framing copies its record
+// text through `copy`, retiring the pass's `append_str`/`str_len` special forms.
 //
 // LOOP SHAPE (the honest bootstrap): a runtime-`len` copy cannot ride `for`
 // (range endpoints must be literals — the MA1.2b scope), so `copy` is a
@@ -32,30 +33,25 @@ fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit {
   Alloc::os_release(cursor);
 }
 
-// The String value's content base — its POINTER word, retyped as a readable
-// region. An ABI-word selection leaf (the `size_of` tier: no instruction at
-// all — a String is the two-word `(ptr, len)` pair and this IS word 0);
-// registered in the compiler's closed floor registry.
-fn of_str(s: String) -> Region = intrinsic
+// The String value's content base as a readable region — PURE CkLang over the
+// newtype convention (`Types.ck`, TWO CONVENTIONS). `s.value` reads the String's
+// rep — the named tuple `(| position: usize, len: usize |)` — and its two words
+// ARE the region's `(offset, size)`. No `= intrinsic`, no word-selector leaf:
+// the generic rep-read law reads a String's own record, exactly as any newtype.
+fn of_str(s: String) -> Region = Region { offset: s.value.position, size: s.value.len }
 
-// The String value's byte length — its LENGTH word (ABI word 1). The same
-// selection tier as `of_str`; together they let surface CkLang walk a
-// String's bytes without any hidden pass special form.
-fn str_len(s: String) -> Int = intrinsic
+// The String value's byte length — the `len` word of its rep, read via the
+// generic `s.value` newtype rep-read and coerced to `Int` (the ≤1-instruction
+// coercion law). No leaf, no special form: an ordinary record projection.
+fn str_len(s: String) -> Int = s.value.len::Int
 
 // Build a String value from a content region `r` and a byte length `len` — the
-// INVERSE of `of_str`/`str_len`: it selects `r`'s pointer ABI word and pairs it
-// with `len` into the two-word `(ptr, len)` String value. An ABI-word selection
-// leaf (the `size_of` tier — pure word composition, no instruction at all),
-// registered in the compiler's closed floor registry alongside `of_str`.
-//
-// ORCHESTRATOR RULING (operators B2): `as_str` JOINS THE CONDEMNED String/Bytes
-// word-selector family (`of_str`/`str_len`, plan.md slice 1). It is re-expressed
-// as ordinary record construction when `String` becomes a real record (the
-// slice-8 `Ty::String` collapse) — SAME owning slice, not new permanent surface.
-// It exists now so `Concat` can build its result String in pure CkLang over the
-// floor `copy` loop, retiring the last Rust-side concat lowering.
-fn as_str(r: Region, len: Int) -> String = intrinsic
+// INVERSE of `of_str`/`str_len`, PURE CkLang over the newtype construction
+// `N(r)` (`Types.ck`, TWO CONVENTIONS): `String((| position, len |))` re-presents
+// the `(ptr, len)` rep words in the String's own value representation. No
+// constructor intrinsic — the generic newtype-ctor law builds the String,
+// letting `Concat` return its freshly-copied result String in pure CkLang.
+fn as_str(r: Region, len: Int) -> String = String((| r.offset, len::usize |))
 
 // Compare `len` bytes of `a` and `b` for equality, in PURE CkLang — the byte
 // engine `Equals<String>` (Prelude) bottoms out in. A `while<65536>` over a

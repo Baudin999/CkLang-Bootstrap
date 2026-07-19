@@ -168,14 +168,15 @@ fn crashed(actor_id: Int) -> Unit {
 // String→region byte copy" residue closed at FS-test, and since MA1.5b the
 // copy is REAL CkLang: `str_len` / `append_str` below are ordinary fns over
 // the `Bytes.ck` unit (its `copy` is a `while<65536>` of `::<u8>`
-// loads/stores; `of_str`/`str_len` are the two String ABI-word floor
-// leaves) — the pass's LC4 byte-copy / `StrPair` special forms are RETIRED.
+// loads/stores; `of_str`/`str_len` are pure-CkLang String rep reads over the
+// newtype convention) — the pass's LC4 byte-copy / `StrPair` special forms
+// are RETIRED.
 // The word-store framing law from the header holds unchanged: every store's
 // offset strictly increases, `append_str` overwrites the previous store's
 // zero high-bytes, and the final store's spill past the record end never
 // ships.
 
-// The String value's byte length — the `Bytes.ck` ABI-word leaf, delegated.
+// The String value's byte length — the `Bytes.ck` rep read, delegated.
 fn str_len(s: String) -> Int {
   Bytes::str_len(s)
 }
