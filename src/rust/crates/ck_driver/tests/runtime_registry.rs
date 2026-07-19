@@ -590,6 +590,36 @@ const RUNTIME_TESTED: &[&str] = &[
     // score (every pass counted 78,498, with 2/3/5 counted back in) and
     // ≥ 5.0 s elapsed, freestanding.
     "primes_actor_garage_wheel_v1",
+    // `primes_actor_garage_wheel_v2_run::actor_races_five_seconds_on_wheel30_records_and_reports_a_wellformed_drag_race_line`
+    // — the ABSTRACTION-TOLL drag-race sibling (expression as a SOURCE
+    // decision, zero compiler change): wheel_v1's ALGORITHM verbatim, but the
+    // hand-flattened scalar blocks re-expressed through the language's own
+    // features on every COLD path — the magic /30 named once (`wheel_byte`),
+    // the byte/residue split a record-returning fn (`Slot`), each strike
+    // class crossing into the epilogue as a `Strike` record param, the
+    // primality probe a sum type (`Candidacy`), `pop_bits` called in the
+    // count walk — while the hot loop's 8 RMWs stay inline (the measured
+    // break-the-glass: all-helpers ran ×0.26 of v1, the final shape ×0.87),
+    // so its pass count vs v1's measures the call overhead the readable form
+    // pays without an inliner; same wheel drag-race line; exit 0 with a
+    // positive score (every pass counted 78,498) and ≥ 5.0 s elapsed,
+    // freestanding.
+    "primes_actor_garage_wheel_v2",
+    // `primes_actor_garage_wheel_v3_run::actor_races_five_seconds_on_wheel30030_and_reports_a_wellformed_drag_race_line`
+    // — the WHEEL-30030 drag-race sibling: six primes baked into the wheel
+    // (2·3·5·7·11·13), the flag region an odd-candidate bitmap, and the
+    // wheel's 5,760 half-gaps COMPUTED at setup in pure CkLang (a
+    // 30,030-byte scratch, a branchless gap walk, shape-guarded to exactly
+    // phi(30030), doubled so the strike walk never wraps) — data built by
+    // the language, zero compiler change; a factor strikes through FOUR
+    // interleaved chains advanced by a 4-step-sum stride table, the
+    // register file's measured width (the 8-chain body spills; the descent
+    // and the one REJECT are recorded in the entry's header). ~149k strikes
+    // per pass vs wheel-30's ~320k, ~2.3× the cost per strike — the entry
+    // races v1 to measure exactly that trade; same wheel drag-race line;
+    // exit 0 with a positive score (every pass counted 78,498, with
+    // 2/3/5/7/11/13 counted back in) and ≥ 5.0 s elapsed, freestanding.
+    "primes_actor_garage_wheel_v3",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from
