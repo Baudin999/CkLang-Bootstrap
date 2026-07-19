@@ -140,6 +140,17 @@ const RUNTIME_TESTED: &[&str] = &[
     // general `ValueRepr::Scalar(LeafRepr)`, not the deleted 4-bucket shim.
     // Freestanding, exit 42.
     "mem_width_roundtrip",
+    // `io_file_wayward_run::fn_main_streams_a_file_through_a_rotating_wayward_freestanding`
+    // — the IO-floor-widening gate (owner 2026-07-19): the FIRST runtime proof
+    // that `Floor::read_bytes` lowers and runs. A `-> Int` `fn main` writes a
+    // 1000-byte deterministic file (`openat`/`write_bytes`/`close`), reopens it
+    // read-only, and STREAMS it through the pure-CkLang `Wayward.ck` 4-way
+    // rotating slot-buffer (256-byte slots; 1000 = 3×256 + 232, NOT slot-aligned)
+    // — each pass `read_bytes(fd, current(w), 256)`, checksum, `lookback(w,1)`
+    // residency check, `rotate`. Exit 42 iff 1000 bytes streamed, EOF reached,
+    // checksum == 124506, and every lookback held (the wayward is how CkLang
+    // streams data of unknown size through FIXED, bounded memory). Freestanding.
+    "io_file_wayward",
     // `let_int_run::fn_main_binds_and_returns_int_lets_freestanding` — the R2a
     // gate, value half (`docs/stdlib.md` §9.5): a `-> Int` `fn main` binds integer
     // locals with `let` (incl. a dependent `let b = a + 22`) and returns the

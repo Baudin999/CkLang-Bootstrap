@@ -1,0 +1,70 @@
+mod Wayward
+
+"""
+Wayward — the fixed rotating slot-buffer: how CkLang streams data of
+UNDETERMINED size through FIXED, bounded memory. The public surface; the
+implementation (pure CkLang over `Alloc` offset arithmetic) is in Wayward.ck.
+
+THE "WAYS" MENTAL MODEL (owner). Picture a CPU cache's set of "ways": K fixed
+slots laid end-to-end over ONE region. A data chunk of unknown provenance is
+SLOTTED INTO the current way for processing; the cursor (`head`) then ROTATES
+to the next way; after K rotations the oldest way is reused — it rotates OUT.
+So at any moment the K most-recent chunks are resident, addressable by how many
+rotations back they sit (`lookback`), until they age past the window.
+
+WHY IT EXISTS. Bounded-everything (docs/types.md) forbids an unbounded buffer,
+yet a file whose size you do not know is an unbounded STREAM. The wayward is the
+reconciliation: THE STREAM IS UNBOUNDED, THE MEMORY IS NOT. You read a bounded
+chunk into `current`, process it, `rotate`, and read the next into the way that
+just rotated in — reading a gigabyte through K×slot_size bytes of fixed scratch,
+never a byte more. A bounded scratchpad, not a growing heap; no allocation per
+chunk, only rotation.
+
+Functional — no mutation. `rotate` does not advance an internal cursor; it
+returns the NEXT cursor position, and the caller reads the next way at it.
+
+ABI SHAPE (the bootstrap floor the compiler has today). The `record Wayward`
+below is the CALLER'S model: the app constructs it (the record literal, as
+`Alloc` builds a `Region`) and reads its fields. It is not passed across these
+op boundaries as one value — a `Wayward` is 5 words (Region + 3 scalars), and
+the bootstrap record-ABI reliably crosses only 2-word records by value
+(record_fn_cross's `Point`; wider records over-run the register file — the
+ceiling that also leaves `Alloc::alloc`'s 4-word record return "not exercised").
+So each op takes the Region + the scalar geometry it needs (every arg ≤ 2 words)
+and returns a `Region` (a way) or the `usize` cursor.
+
+FENCE (caller's contract, like `Arena`'s `cursor + bytes ≤ size`): size the
+backing region so `slot_size * slot_count ≤ region.size`; the ring-fence pass
+owns the defensive backstop, this unit is the arithmetic.
+
+PURITY (owner ruling, 2026-07-19). An actor holding a wayward is classified
+UNPURE and dangerous — not for memory safety (the fence holds; you cannot fall
+out of bounds) but semantically: a way's contents are time-varying (rotation
+replaces them with different valid bytes) and coupled to outside IO, so the
+actor's behavior is not a pure function of its message history. Purity is
+restored at the send boundary with ZERO new mechanism: a `Region` never crosses
+a send, so an unpure actor must convert stream chunks into bounded values
+before messaging — pure actors therefore stay deterministic and replayable
+from their message log alone. Fold into plan_actor.md when that phase opens.
+"""
+
+/// <summary>The K fixed slots over one region — the caller's model. `head`
+/// names the active way (`0` at rest); `slot_size`/`slot_count` are the fixed
+/// geometry; `region` is the backing store. Construct with the record literal
+/// `Wayward { region, slot_size, slot_count, head }`, as `Alloc` builds a
+/// `Region`; read its fields to feed the ops below.</summary>
+record Wayward { region: Region, slot_size: usize, slot_count: usize, head: usize }
+
+/// <summary>The active way — the fenced window the next chunk is slotted into.
+/// Pure offset arithmetic through `Alloc::slice`, no syscall, no
+/// allocation.</summary>
+fn current(region: Region, slot_size: usize, head: usize) -> Region
+
+/// <summary>Rotate the cursor one way forward, wrapping to 0 at `slot_count`
+/// (a compare-and-wrap, not `%`). Returns the NEXT cursor position (a
+/// `usize`).</summary>
+fn rotate(head: usize, slot_count: usize) -> usize
+
+/// <summary>The way `k` rotations back (`k < slot_count`; a resident,
+/// not-yet-evicted way). Wrap arithmetic without underflow.</summary>
+fn lookback(region: Region, slot_size: usize, slot_count: usize, head: usize, k: usize) -> Region
