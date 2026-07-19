@@ -130,6 +130,7 @@ impl<'src> Lexer<'src> {
             b'/' => self.scan_slash_or_comment(start),
             b'"' if self.at_triple_quote() => self.scan_prose_block(start),
             b'"' => self.scan_string_lit(start),
+            b'`' => self.scan_pattern_lit(start),
             b'\'' => self.scan_char_lit(start),
             b'0'..=b'9' => self.scan_number_lit(start),
             b'_' => self.scan_underscore_or_ident(),
@@ -523,6 +524,27 @@ impl<'src> Lexer<'src> {
                     self.pos += 1;
                 }
             }
+        }
+    }
+
+    /// `` `…` `` pattern literal (`plan_literals` §3): an opaque, raw quoted span
+    /// (NO escapes) — the lexer knows nothing about the DSL inside (slice 8's
+    /// engine parses it). Scans raw to the next `` ` ``; EOF or a raw newline
+    /// before the close is the same **E0003** family a `"..."` string uses.
+    fn scan_pattern_lit(&mut self, start: usize) -> SyntaxKind {
+        self.pos += 1; // consume opening backtick
+        loop {
+            // EOF or a raw newline before the close is unterminated (single-line,
+            // like a string), recovering so the rest of the file tokenizes.
+            if self.pos >= self.src.len() || matches!(self.src[self.pos], b'\n' | b'\r') {
+                self.push_lit_diag("E0003", "unterminated pattern literal", start);
+                return SyntaxKind::Error;
+            }
+            if self.src[self.pos] == b'`' {
+                self.pos += 1; // consume the closing backtick
+                return SyntaxKind::PatternLit;
+            }
+            self.pos += 1;
         }
     }
 

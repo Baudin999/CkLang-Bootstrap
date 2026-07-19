@@ -93,12 +93,23 @@ impl Parser {
                 self.parse_fn_decl(false);
                 continue;
             }
+            if self.at(SyntaxKind::Const) {
+                // An impl const member (`const markers = [ … ]`) supplying a
+                // trait's `TraitConst` slot: an optional type annotation and a
+                // mandatory initializer, block-style (no `;`) like an impl
+                // method (`plan_literals` §2).
+                self.parse_impl_const();
+                continue;
+            }
             if self.at(SyntaxKind::LBrace) {
                 // Stray bare block at between-methods position — almost
                 // certainly a user-error. Brace-balance through it as
                 // one Error region so the impl body loop doesn't lose
                 // sync with its own closing `}`.
-                self.emit_error_at_cursor("E0046", "expected `fn` to start an impl method, or `}`");
+                self.emit_error_at_cursor(
+                    "E0046",
+                    "expected `fn` or `const` to start an impl member, or `}`",
+                );
                 self.builder.start_node(SyntaxKind::Error);
                 self.skip_brace_balanced_block();
                 self.builder.finish_node();
@@ -115,15 +126,48 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0046",
-                "expected `fn` to start an impl method, or `}`",
+                "expected `fn` or `const` to start an impl member, or `}`",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);
-            while !self.at_eof() && !self.at(SyntaxKind::Fn) && !self.at(SyntaxKind::RBrace) {
+            while !self.at_eof()
+                && !self.at(SyntaxKind::Fn)
+                && !self.at(SyntaxKind::Const)
+                && !self.at(SyntaxKind::RBrace)
+            {
                 self.bump();
             }
             self.builder.finish_node();
         }
+    }
+
+    /// `const Name (: TypeExpr)? = Expr` — an impl const member (`plan_literals`
+    /// §2) supplying a trait's `TraitConst` slot. The type annotation is
+    /// OPTIONAL (unlike the module-level `ConstDecl`: the trait slot already
+    /// fixes the type), the initializer is mandatory, and there is no trailing
+    /// `;` — a block-style member like an impl method. Reuses the const-decl
+    /// codes E0083 (name) and E0085 (`=`); the value is any slice-10 expression.
+    fn parse_impl_const(&mut self) {
+        self.builder.start_node(SyntaxKind::ImplConst);
+        self.bump(); // consume `const`
+        self.expect(
+            SyntaxKind::Ident,
+            "E0083",
+            "expected constant name (identifier) after `const`",
+        );
+        // Optional `: TypeExpr` annotation (the trait slot fixes the type).
+        if self.at(SyntaxKind::Colon) {
+            self.bump();
+            self.parse_type_expr();
+        }
+        if self.expect(
+            SyntaxKind::Eq,
+            "E0085",
+            "expected `=` in constant declaration",
+        ) {
+            self.parse_expr(0);
+        }
+        self.builder.finish_node();
     }
 
     fn skip_brace_balanced_block(&mut self) {

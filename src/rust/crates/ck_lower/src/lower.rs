@@ -397,6 +397,17 @@ impl Lowering<'_> {
                 ExprKind::Const(ConstVal::Str(read_str(self.src, span)?.into_boxed_str())),
                 None,
             ),
+            // A pattern literal materializes as its raw string value (a
+            // `Pattern` is a `newtype` over `String<256>`, `plan_literals` §3) —
+            // the same `(ptr, len)` string decision as `Str`, reading the
+            // opaque span between the backticks. The DSL inside stays opaque to
+            // lowering (slice 8's engine interprets it).
+            hir::Lit::Pattern => (
+                ExprKind::Const(ConstVal::Str(
+                    read_pattern(self.src, span)?.into_boxed_str(),
+                )),
+                None,
+            ),
             hir::Lit::Char => (
                 ExprKind::Const(ConstVal::Int {
                     bits: read_char(self.src, span)?,
@@ -524,7 +535,7 @@ pub use arena_facts::ArenaFacts;
 pub use entry::{lower_body, lower_body_full, lower_body_with};
 pub use error::LowerError;
 pub use facts::{PayloadSlot, VariantFacts, VariantLayout};
-use literals::{read_bool, read_char, read_float, read_int, read_str};
+use literals::{read_bool, read_char, read_float, read_int, read_pattern, read_str};
 pub use loop_facts::LoopFacts;
 pub use method_impls::MethodImpls;
 pub use raise_facts::{ErrTypeFacts, ErrValueShape, RaiseFacts};

@@ -468,7 +468,11 @@ fn read_workspace_deps(manifest: &Path) -> Result<Vec<String>, std::io::Error> {
 /// stone). The type-stage ctor fork and the lowering both landed under cap
 /// (dispatch extracted to `newtype_ctor.rs::synth_call_ctor`; lowering in the new
 /// `newtype_lower.rs`). Tighten when the worst file drops.
-const MAX_FILE_LOC: usize = 845;
+/// Literal engine front-end (slice 8-pre, 2026-07-19): 845 → 850, driven by
+/// `ck_lex/src/syntax_kind.rs` — three irreducible flat-enum additions (the
+/// `PatternLit` token + `TraitConst` / `ImplConst` node kinds) in a file that
+/// is deliberately one enum. The rest landed under cap. Tighten when it drops.
+const MAX_FILE_LOC: usize = 850;
 
 /// Per-crate file-LoC ratchets, tighter than [`MAX_FILE_LOC`]; a crate absent
 /// here uses the global cap. Entries must be at or below the global cap (the

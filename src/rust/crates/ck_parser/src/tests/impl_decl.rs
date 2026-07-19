@@ -26,6 +26,70 @@ fn impl_single_param_parses_cleanly() {
 }
 
 #[test]
+fn impl_const_member_parses_cleanly() {
+    fn has_pattern_lit(node: &ck_syntax::SyntaxNode) -> bool {
+        node.children.iter().any(|c| match c {
+            ck_syntax::SyntaxChild::Token(t) => t.kind == SyntaxKind::PatternLit,
+            ck_syntax::SyntaxChild::Node(n) => has_pattern_lit(n),
+        })
+    }
+    // Impl const members (`plan_literals` §2): `const markers = [ … ]` (no type,
+    // trait slot fixes it) and `const pattern = ` …` ` (a backtick pattern
+    // literal). Block-style — no `;` — beside the impl method.
+    let out = parse_str(
+        "mod M\nimpl Literal<Color> {\n  const markers = [ Marker::Prefix(\"#\") ]\n  const pattern = `<rgb: hex{6}>`\n  fn from_literal(c: Captures) -> Color { c }\n}\n",
+    );
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let i = find_first(&out.tree, SyntaxKind::ImplDecl).expect("ImplDecl");
+    let consts: usize = i
+        .children
+        .iter()
+        .filter(|c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::ImplConst))
+        .count();
+    assert_eq!(consts, 2);
+    // The impl method still projects alongside the consts.
+    assert!(find_first(i, SyntaxKind::FnDecl).is_some());
+    // The `const pattern` initializer parses its backtick body to a `PatternLit`
+    // token somewhere in the impl subtree.
+    assert!(
+        has_pattern_lit(i),
+        "expected a PatternLit token inside the impl's const initializers"
+    );
+}
+
+#[test]
+fn impl_const_with_type_annotation_parses() {
+    // The optional `: Type` annotation is accepted (like a module `const`, but
+    // no trailing `;`).
+    let out = parse_str(
+        "mod M\nimpl Literal<Color> {\n  const markers: List<Marker, 4> = [ Marker::Prefix(\"#\") ]\n}\n",
+    );
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let c = find_first(&out.tree, SyntaxKind::ImplConst).expect("ImplConst");
+    assert!(find_first(c, SyntaxKind::TypeExpr).is_some());
+}
+
+#[test]
+fn impl_const_without_initializer_is_rejected() {
+    // NEGATIVE: an impl const supplies a value — a bare `const markers: T` with
+    // no `= expr` is a parse error (E0085, missing `=`).
+    let out = parse_str("mod M\nimpl Literal<Color> {\n  const markers: List<Marker, 4>\n}\n");
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "E0085"),
+        "expected E0085 on an impl const missing its initializer, got: {:?}",
+        out.diagnostics
+    );
+}
+
+#[test]
 fn impl_multi_param_parses() {
     let out = parse_str(
         "mod M\nimpl Iter<MyIter, u32> {\n  fn next(it: MyIter) -> Option<u32> { None }\n  fn empty() -> MyIter { x }\n}\n",

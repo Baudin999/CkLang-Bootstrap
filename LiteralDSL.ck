@@ -57,12 +57,12 @@ trait Literal<T> {
 record  CharRange { lo: Char, hi: Char }        // an inclusive range [lo, hi]
 newtype CharClass = List<CharRange, 8>          // a bounded set of ranges
 
-const digit: CharClass = [ CharRange('0', '9') ]
-const hex:   CharClass = [ CharRange('0', '9'), CharRange('a', 'f'), CharRange('A', 'F') ]
-const alpha: CharClass = [ CharRange('a', 'z'), CharRange('A', 'Z') ]
-const alnum: CharClass = [ CharRange('0', '9'), CharRange('a', 'z'), CharRange('A', 'Z') ]
-const sign:  CharClass = [ CharRange('+', '+'), CharRange('-', '-') ]
-const ws:    CharClass = [ CharRange(' ', ' '), CharRange('\t', '\t') ]
+const digit: CharClass = [ CharRange('0', '9') ];
+const hex:   CharClass = [ CharRange('0', '9'), CharRange('a', 'f'), CharRange('A', 'F') ];
+const alpha: CharClass = [ CharRange('a', 'z'), CharRange('A', 'Z') ];
+const alnum: CharClass = [ CharRange('0', '9'), CharRange('a', 'z'), CharRange('A', 'Z') ];
+const sign:  CharClass = [ CharRange('+', '+'), CharRange('-', '-') ];
+const ws:    CharClass = [ CharRange(' ', ' '), CharRange('\t', '\t') ];
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  The closed grammar-form set — every node of a `pattern` is EXACTLY one of these.
@@ -108,7 +108,7 @@ data Form {
 //    digit+ '.' digit+   (decimal shape)    Float               f64 parse
 //    a single Char / an Alt of chars        Char                the matched char
 //    alpha+ / alnum+                        String<N>           the matched substring
-//    p?  (Optional)                         Option<T>           None if absent (pairs with `??`)
+//    p?  (Optional)                         Option<T>           None if absent (unwrap with match)
 //    a `const` sub-pattern reference        that sub-pattern's inferred type
 //
 //  Integer captures are `Int` (i64) so the arithmetic bodies self-type cleanly (owner
@@ -116,9 +116,14 @@ data Form {
 //
 //  `from_literal(caps) -> T` — the MEANING (captures → the rep) — is a FOLDABLE-
 //  SUBLANGUAGE function declared per type in `Types.ck` (plan_literals §5: capture
-//  fields + Prelude arithmetic + `??` + const-folding `if`/`match` + the constructor;
+//  fields + Prelude arithmetic + const-folding `if`/`match` + the constructor;
 //  NO loops, NO I/O, NO allocation), so a CONSTANT literal folds to `iconst`(s) at
-//  compile time by the value-type law (plan_values_02 §4a).
+//  compile time by the value-type law (plan_values_02 §4a). (`??` removed from the
+//  fold sublanguage — owner ruling 2026-07-19: today it would require Rust growth
+//  (the lexer glyph table — the novel-glyph lexer is open debt #48), so Option
+//  handling is const-folding match; `??` may return only as pure CkLang content —
+//  an `Operators.ck` row + a `Prelude` trait impl, zero Rust — once the glyph
+//  vocabulary is content-driven.)
 // ═══════════════════════════════════════════════════════════════════════════
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -127,6 +132,6 @@ data Form {
 //  (the table above): `NS`/`EW` → Char, `deg` → Float. Add your own the same way.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const NS:  Pattern = `'N' | 'S'`               // Char
-const EW:  Pattern = `'E' | 'W'`               // Char
-const deg: Pattern = `digit+ '.' digit+`       // Float
+const NS:  Pattern = `'N' | 'S'`;               // Char
+const EW:  Pattern = `'E' | 'W'`;               // Char
+const deg: Pattern = `digit+ '.' digit+`;       // Float

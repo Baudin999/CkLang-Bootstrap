@@ -451,6 +451,7 @@ fn lit_of_token(kind: SyntaxKind) -> Option<Lit> {
         SyntaxKind::IntLit => Lit::Int,
         SyntaxKind::FloatLit => Lit::Float,
         SyntaxKind::StringLit => Lit::Str,
+        SyntaxKind::PatternLit => Lit::Pattern,
         SyntaxKind::CharLit => Lit::Char,
         SyntaxKind::TrueKw | SyntaxKind::FalseKw => Lit::Bool,
         _ => return None,

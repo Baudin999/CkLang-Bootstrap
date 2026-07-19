@@ -58,6 +58,15 @@ pub enum Lit {
     Str,
     Char,
     Bool,
+    /// A backtick-delimited **pattern literal** (`` `<rgb: hex{6}>` ``,
+    /// `plan_literals` §3). Its textual value is the opaque span between the
+    /// backticks — the bounded-regular engine of slice 8 parses it later. It is
+    /// a string-shaped value (a `Pattern` is a `newtype` over `String<256>`),
+    /// so it lowers like a `Str`; the checker self-types it fail-soft to
+    /// `Unknown` (it names no nominal type — the sigil→type table stays
+    /// forbidden, `plan_literals` §0), coercing to its declared type at the
+    /// const-annotation site.
+    Pattern,
 }
 
 /// A type-algebra logical connective — the WORD operators `and` / `or` (value

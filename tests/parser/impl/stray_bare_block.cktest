@@ -98,7 +98,7 @@ SourceFile [0..89]
 # expected: diagnostics
 
 error[E0753]: `Show` in an `impl` head does not name a trait in scope — only a declared `trait` can be implemented
-error[E0046]: expected `fn` to start an impl method, or `}`
+error[E0046]: expected `fn` or `const` to start an impl member, or `}`
 error[E0301]: cannot find `x` in this scope
  --> /src/Bad.ck:3:6
   |

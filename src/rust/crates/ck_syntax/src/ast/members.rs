@@ -8,9 +8,24 @@
 
 use ck_lex::SyntaxKind;
 
-use super::{NameToken, RecordDecl, RecordField, TraitDecl, child_nodes, first_ident_token};
+use super::{
+    ImplConst, NameToken, RecordDecl, RecordField, TraitDecl, child_nodes, first_ident_token,
+};
 use crate::{SyntaxChild, SyntaxNode};
 use ck_lex::SyntaxKind as Kind;
+
+/// The initializer accessor for an [`ImplConst`] member, split here (beside the
+/// other `= value` readers) to keep `ast.rs` under R3's line cap.
+impl<'a> ImplConst<'a> {
+    /// The impl const's initializer expression (the node after `=`), or `None`
+    /// if malformed. An optional type annotation is a node *before* the `=`, so
+    /// the shared [`value_after_eq`] reader skips it. The `LiteralClaims` settle
+    /// pass that consumes this value is a later slice.
+    #[must_use]
+    pub fn value(&self) -> Option<&'a SyntaxNode> {
+        value_after_eq(self.0)
+    }
+}
 
 /// The `= default` value accessor for a [`RecordField`], split here (with the
 /// other field-slot projections) to keep `ast.rs` under R3's line cap.

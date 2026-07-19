@@ -147,6 +147,9 @@ pub enum SyntaxKind {
     FloatLit,
     StringLit,
     CharLit,
+    /// `` `…` `` — a backtick **pattern literal**: one opaque, raw span (no
+    /// escapes); slice 8's engine parses the DSL inside (`plan_literals` §3).
+    PatternLit,
     TrueKw,
     FalseKw,
 
@@ -367,6 +370,14 @@ pub enum SyntaxKind {
     /// (`trait Identified { id: u64 }`, [traits.md](../../../../docs/traits.md#trait-fields)).
     /// Type parameters use ordinary generic names (no privileged `Self`, locked 2026-05-21).
     TraitDecl,
+    /// `const Name : TypeExpr` — a **trait** const member: a required slot with
+    /// a mandatory type and **no** initializer, the value filled per type by an
+    /// [`ImplConst`] (`plan_literals` §2). Block-style, no `;`.
+    TraitConst,
+    /// `const Name (: TypeExpr)? = Expr` — an **impl** const member filling a
+    /// [`TraitConst`] slot: optional type, mandatory initializer, block-style
+    /// (`plan_literals` §2).
+    ImplConst,
     /// One method-signature slot inside a [`TraitDecl`] body. Shape is
     /// `fn Name <Generics>? ( Params ) ReturnType? EffectClause?` — a
     /// [`FnDecl`] minus the body. Captured as a distinct node (rather

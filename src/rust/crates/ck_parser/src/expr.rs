@@ -278,6 +278,7 @@ impl Parser {
             | SyntaxKind::FloatLit
             | SyntaxKind::StringLit
             | SyntaxKind::CharLit
+            | SyntaxKind::PatternLit
             | SyntaxKind::TrueKw
             | SyntaxKind::FalseKw => self.parse_literal_primary(),
             // `Trait` heads a value path only as the operator-witness reference

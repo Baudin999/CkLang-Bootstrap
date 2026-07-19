@@ -109,7 +109,7 @@ newtype Color = u32  composes Literal, Ord, Equals, Show
 impl Literal<Color> {
   const markers = [ Prefix("#") ]
   const pattern = `<rgb: hex{6}> <a: hex{2}>?`          // #RRGGBB or #RRGGBBAA
-  fn from_literal(c) = Color(pack(c.rgb, c.a ?? 0xFF))
+  fn from_literal(c) = Color(pack(c.rgb, match c.a { Some(v) -> v, None -> 0xFF }))
 }
 ```
 
@@ -233,10 +233,15 @@ R5 line) holds.
 - **`Marker` spelling — SETTLED**: `data Marker { Prefix, Suffix, Embedded }`
   (`Prefix("#")`, `Suffix("USD")`, `Embedded("°")`), in `LiteralDSL.ck`.
 - **`from_literal` — SETTLED as a foldable sublanguage** (§5): capture fields +
-  Prelude arithmetic + `??` + const-folding `if`/`match` + the constructor; no loops,
+  Prelude arithmetic + const-folding `if`/`match` + the constructor; no loops,
   no I/O, no allocation. A constant literal folds to `iconst`(s); it is neither a
   general CTFE nor a runtime call. (The suffix/embedded scanner strategy of §6·2 is a
-  mechanical lexer detail, not a language fork.)
+  mechanical lexer detail, not a language fork.) (`??` removed from the fold
+  sublanguage (owner ruling 2026-07-19): today it would require Rust growth (the
+  lexer glyph table — the novel-glyph lexer is open debt #48), so Option handling
+  is const-folding match; `??` may return only as pure CkLang content — an
+  `Operators.ck` row + a `Prelude` trait impl, zero Rust — once the glyph
+  vocabulary is content-driven.)
 
 ## Remaining fork (owner decision)
 

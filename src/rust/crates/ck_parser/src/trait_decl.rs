@@ -81,6 +81,15 @@ impl Parser {
                 self.parse_trait_method();
                 continue;
             }
+            if self.at(SyntaxKind::Const) {
+                // A trait const member (`const markers: List<Marker, 4>`) — a
+                // required compile-time slot with a mandatory type and NO
+                // initializer, the compile-time sibling of a trait field
+                // (`plan_literals` §2). An implementing type supplies the value in
+                // its `impl` via an `ImplConst`.
+                self.parse_trait_const();
+                continue;
+            }
             if self.at(SyntaxKind::Ident) {
                 // A body field (`id: u64`). Reuse the record-field production
                 // verbatim so a trait field, a record field, and a named-variant
@@ -97,7 +106,7 @@ impl Parser {
                 // mistake the matching `}` for its own close. Without
                 // this, a single misplaced `{}` would cascade into an
                 // E0039 ("unterminated trait body") for the wrong reason.
-                self.emit_error_at_cursor("E0040", "expected `fn`, a field name, or `}`");
+                self.emit_error_at_cursor("E0040", "expected `fn`, `const`, a field name, or `}`");
                 self.builder.start_node(SyntaxKind::Error);
                 self.skip_brace_balanced();
                 self.builder.finish_node();
@@ -114,12 +123,13 @@ impl Parser {
             let span = self.cursor_span();
             self.diagnostics.push(Diagnostic::error(
                 "E0040",
-                "expected `fn`, a field name, or `}`",
+                "expected `fn`, `const`, a field name, or `}`",
                 span,
             ));
             self.builder.start_node(SyntaxKind::Error);
             while !self.at_eof()
                 && !self.at(SyntaxKind::Fn)
+                && !self.at(SyntaxKind::Const)
                 && !self.at(SyntaxKind::Ident)
                 && !self.at(SyntaxKind::RBrace)
             {
@@ -127,6 +137,33 @@ impl Parser {
             }
             self.builder.finish_node();
         }
+    }
+
+    /// `const Name : TypeExpr` — a trait const member (`plan_literals` §2): a
+    /// required compile-time slot with a **mandatory** type and **no**
+    /// initializer or `;`, the compile-time sibling of a trait field. The value
+    /// is supplied per implementing type by an `impl` `ImplConst`. Reuses the
+    /// const-decl diagnostic codes (E0083 name, E0084 `:`) — the grammatical
+    /// roles are identical, so their stable messages carry over. A trailing
+    /// `= expr` (a value on a required slot) is NOT consumed here — it falls to
+    /// the trait-body loop as a stray token (E0040), the negative that keeps a
+    /// trait const a signature, not a definition.
+    fn parse_trait_const(&mut self) {
+        self.builder.start_node(SyntaxKind::TraitConst);
+        self.bump(); // consume `const`
+        self.expect(
+            SyntaxKind::Ident,
+            "E0083",
+            "expected constant name (identifier) after `const`",
+        );
+        if self.expect(
+            SyntaxKind::Colon,
+            "E0084",
+            "expected `:` after constant name",
+        ) {
+            self.parse_type_expr();
+        }
+        self.builder.finish_node();
     }
 
     fn parse_trait_method(&mut self) {

@@ -211,9 +211,10 @@ data Currency { USD, EUR }
 newtype Color = u32 composes Literal, Ord, Equals, Show
 
 impl Literal<Color> {
-   const markers = [ Prefix("#") ]
+   const markers = [ Marker::Prefix("#") ]
    const pattern = `<rgb: hex{6}> <a: hex{2}>?`               // #RRGGBB or #RRGGBBAA
-   fn from_literal(c) = Color(pack(c.rgb, c.a ?? 0xFF))
+   fn from_literal(c: (| rgb: Int, a: Option<Int> |)) -> Color =
+      Color(pack(c.rgb, match c.a { Some(v) -> v, None -> 0xFF }))
 }
 impl Ord<Color> {
    fn lt(a: Color, b: Color) -> Bool = a.value <  b.value     // delegate to the u32 impl
@@ -234,14 +235,14 @@ impl Equals<Color> {
 newtype Money<currency: Currency> = i64 composes Literal, Add, Sub, Ord, Equals, Show, Convert
 
 impl Literal<Money<USD>> {
-   const markers = [ Prefix("$"), Suffix("USD") ]
+   const markers = [ Marker::Prefix("$"), Marker::Suffix("USD") ]
    const pattern = `<whole: digit+ sep ','> '.' <cents: digit{2}>`     // $1,000.50
-   fn from_literal(m) = Money(m.whole * 100 + m.cents)
+   fn from_literal(m: (| whole: Int, cents: Int |)) -> Money<USD> = Money((m.whole * 100) + m.cents)
 }
 impl Literal<Money<EUR>> {
-   const markers = [ Prefix("€"), Suffix("EUR") ]
+   const markers = [ Marker::Prefix("€"), Marker::Suffix("EUR") ]
    const pattern = `<whole: digit+ sep '.'> ',' <cents: digit{2}>`     // €1.000,50
-   fn from_literal(m) = Money(m.whole * 100 + m.cents)
+   fn from_literal(m: (| whole: Int, cents: Int |)) -> Money<EUR> = Money((m.whole * 100) + m.cents)
 }
 
 // Arithmetic — ONE concrete impl per currency (no blanket). USD and EUR carry
@@ -283,9 +284,10 @@ impl Equals<Money<EUR>> {
 newtype Geo = (| lat: f64, lon: f64 |) composes Literal, Ord, Equals, Show
 
 impl Literal<Geo> {
-   const markers = [ Embedded("°") ]
+   const markers = [ Marker::Embedded("°") ]
    const pattern = `<lat: deg> '°' <latd: NS> ' ' <lon: deg> '°' <lond: EW>`   // 40.7128°N 74.0060°W
-   fn from_literal(g) = Geo(signed(g.lat, g.latd), signed(g.lon, g.lond))
+   fn from_literal(g: (| lat: Float, latd: Char, lon: Float, lond: Char |)) -> Geo =
+      Geo(signed(g.lat, g.latd), signed(g.lon, g.lond))
 }
 impl Equals<Geo> {
    fn equals(a: Geo, b: Geo)     -> Bool = a.value.lat == b.value.lat and a.value.lon == b.value.lon
@@ -332,29 +334,34 @@ newtype DateTime = i64 composes Literal, Ord, Equals, Show
 // exact Money/Geo mechanism (a `Literal` claim over the §3 backtick DSL). Unit
 // letters are the trigger; each group is optional; the payload folds to nanoseconds.
 impl Literal<TimeSpan> {
-   const markers = [ Suffix("s"), Suffix("m"), Suffix("h"), Suffix("ms") ]
+   const markers = [ Marker::Suffix("s"), Marker::Suffix("m"), Marker::Suffix("h"), Marker::Suffix("ms") ]
    const pattern = `<h: digit+ 'h'>? <m: digit+ 'm'>? <s: digit+ 's'>? <ms: digit+ 'ms'>?`
-   fn from_literal(d) = TimeSpan(
-      ((d.h ?? 0) * 3600 + (d.m ?? 0) * 60 + (d.s ?? 0)) * 1_000_000_000 + (d.ms ?? 0) * 1_000_000)
+   fn from_literal(d: (| h: Option<Int>, m: Option<Int>, s: Option<Int>, ms: Option<Int> |)) -> TimeSpan =
+      TimeSpan(
+         ((((match d.h { Some(v) -> v, None -> 0 }) * 3600) + ((match d.m { Some(v) -> v, None -> 0 }) * 60)) + (match d.s { Some(v) -> v, None -> 0 })) * 1_000_000_000
+            + ((match d.ms { Some(v) -> v, None -> 0 }) * 1_000_000))
 }
 
 // ISO-8601 literals for the civil types (backtick DSL, plan_literals §3). The
 // civil→epoch folds (`days_from_civil`) are a bounded, branch-free day-count; they
 // land with the `from_literal` fold-vs-runtime decision (slice_prelude decision 2).
 impl Literal<Date> {
-   const markers = [ Embedded("-") ]
+   const markers = [ Marker::Embedded("-") ]
    const pattern = `<y: digit{4}> '-' <mo: digit{2}> '-' <d: digit{2}>`      // 2026-07-10
-   fn from_literal(x) = Date(days_from_civil(x.y, x.mo, x.d))                // fold pending §3
+   fn from_literal(x: (| y: Int, mo: Int, d: Int |)) -> Date =
+      Date(days_from_civil(x.y, x.mo, x.d))                                  // fold pending §3
 }
 impl Literal<Time> {
-   const markers = [ Embedded(":") ]
+   const markers = [ Marker::Embedded(":") ]
    const pattern = `<h: digit{2}> ':' <mi: digit{2}> ':' <s: digit{2}>`     // 13:59:00
-   fn from_literal(x) = Time(((x.h * 60 + x.mi) * 60 + x.s) * 1_000_000_000)
+   fn from_literal(x: (| h: Int, mi: Int, s: Int |)) -> Time =
+      Time((((x.h * 60) + x.mi) * 60 + x.s) * 1_000_000_000)
 }
 impl Literal<DateTime> {
-   const markers = [ Embedded("T") ]
+   const markers = [ Marker::Embedded("T") ]
    const pattern = `<d: Date> 'T' <t: Time> 'Z'`                             // 2026-07-10T13:59:00Z
-   fn from_literal(x) = DateTime(x.d.value * 86_400 * 1_000_000_000 + x.t.value)   // fold pending §3
+   fn from_literal(x: (| d: Date, t: Time |)) -> DateTime =
+      DateTime(((x.d.value * 86_400) * 1_000_000_000) + x.t.value)          // fold pending §3
 }
 
 // Ordering & equality — every temporal type orders by its i64 rep, delegating to the

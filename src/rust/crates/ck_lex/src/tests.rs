@@ -673,6 +673,30 @@ fn each_conservative_string_escape_individually() {
     }
 }
 
+// -- Backtick pattern literals (`plan_literals` §3): one opaque `PatternLit`
+// span (no escapes; the DSL inside is not lexed), unterminated → E0003.
+
+#[test]
+fn pattern_literal_lexes_opaquely_as_pattern_lit() {
+    // Empty, a real pattern, and DSL bytes (`?` is otherwise unknown) → one raw `PatternLit`.
+    for src in ["``", "`<rgb: hex{6}>`", "`'N' | 'S' <a: hex{2}>?`"] {
+        let out = lex(FileId(0), src);
+        assert_eq!(out.tokens[0].kind, SyntaxKind::PatternLit, "for {src}");
+        assert!(out.diagnostics.is_empty(), "for {src}");
+    }
+}
+
+#[test]
+fn unterminated_pattern_literal_diagnoses_e0003() {
+    // EOF or a raw newline before the close → Error + E0003; the file keeps tokenizing after.
+    let eof = lex(FileId(0), "`abc");
+    assert_eq!(eof.tokens[0].kind, SyntaxKind::Error);
+    assert_eq!(eof.diagnostics[0].code, "E0003");
+    let nl = lex(FileId(0), "`abc\nx");
+    assert_eq!(nl.diagnostics[0].code, "E0003");
+    assert!(nl.tokens.iter().any(|t| t.kind == SyntaxKind::Ident));
+}
+
 #[test]
 fn boolean_literals_have_dedicated_kinds() {
     // Booleans are NOT `Ident` — the lexer emits `TrueKw` / `FalseKw`.

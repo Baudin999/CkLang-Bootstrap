@@ -232,6 +232,17 @@ impl<'a> TraitDecl<'a> {
             .map(FnDecl)
     }
 
+    /// The trait's body **const members**, in source order — each a
+    /// [`SyntaxKind::TraitConst`] slot (`const markers: List<Marker, 4>`), a
+    /// required compile-time slot with a mandatory type and no initializer, the
+    /// compile-time sibling of a trait field (`plan_literals` §2). A type
+    /// implementing the trait supplies each value in its `impl` via an
+    /// [`ImplConst`]; the `LiteralClaims` settle pass that consumes them is a
+    /// later slice.
+    pub fn consts(&self) -> impl Iterator<Item = TraitConst<'a>> {
+        child_nodes(self.0).filter_map(TraitConst::from_node)
+    }
+
     /// The trait's own generic parameters, in source order (`<T>` in
     /// `trait Show<T>`). A bare binder is a type parameter, an annotated one a
     /// value parameter — the same `<T, size: Size>` split every type
@@ -279,6 +290,65 @@ impl<'a> RecordField<'a> {
 
     // `value()` (the `= default` accessor) lives in `ast::members` alongside the
     // other field-slot projections, to keep this file under R3's line cap.
+}
+
+/// One `const Name : TypeExpr` trait const member — a [`SyntaxKind::TraitConst`]
+/// node (`plan_literals` §2). A required compile-time slot: a mandatory type and
+/// **no** initializer, the compile-time sibling of a trait [`RecordField`]. The
+/// value is supplied per implementing type by an [`ImplConst`].
+#[derive(Debug, Clone, Copy)]
+pub struct TraitConst<'a>(&'a SyntaxNode);
+
+impl<'a> TraitConst<'a> {
+    /// View `node` as a trait const member, or `None` for a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::TraitConst).then_some(Self(node))
+    }
+
+    /// The const's name token (first `Ident`), or `None` if malformed.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+
+    /// The const's declared type — the [`TypeRef`] after the mandatory `:`.
+    /// `None` only on a malformed slot the parser already diagnosed.
+    #[must_use]
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        child_nodes(self.0).find_map(TypeRef::from_node)
+    }
+}
+
+/// One `const Name (: TypeExpr)? = Expr` impl const member — a
+/// [`SyntaxKind::ImplConst`] node (`plan_literals` §2) supplying a trait's
+/// [`TraitConst`] slot. An optional type annotation and a mandatory initializer
+/// expression. The initializer is resolved as an ordinary self-contained body
+/// (like a module `const`); its `LiteralClaims`-settle consumption is a later
+/// slice.
+#[derive(Debug, Clone, Copy)]
+pub struct ImplConst<'a>(&'a SyntaxNode);
+
+impl<'a> ImplConst<'a> {
+    /// View `node` as an impl const member, or `None` for a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::ImplConst).then_some(Self(node))
+    }
+
+    /// The const's name token (first `Ident`), or `None` if malformed.
+    #[must_use]
+    pub fn name(&self) -> Option<NameToken> {
+        first_ident_token(self.0)
+    }
+
+    /// The const's optional declared type — the [`TypeRef`] before `=`, or
+    /// `None` when the annotation is omitted (the trait slot fixes the type).
+    /// The initializer is [`value`](ImplConst::value) (in `ast::members`).
+    #[must_use]
+    pub fn ty(&self) -> Option<TypeRef<'a>> {
+        child_nodes(self.0).find_map(TypeRef::from_node)
+    }
 }
 
 /// An `impl Trait<Type, …> { FnDecl* }` block. Unlike the other declaration
@@ -338,6 +408,16 @@ impl<'a> ImplDecl<'a> {
         child_nodes(self.0)
             .filter(|n| n.kind == SyntaxKind::FnDecl)
             .map(FnDecl)
+    }
+
+    /// The impl body's **const members**, in source order — each a
+    /// [`SyntaxKind::ImplConst`] node (`const markers = [ … ]`) supplying a
+    /// trait's [`TraitConst`] slot (`plan_literals` §2). The body-resolution pass
+    /// resolves each initializer as an ordinary self-contained expression body
+    /// (like a module `const`); the `LiteralClaims` settle pass that consumes
+    /// the values is a later slice.
+    pub fn consts(&self) -> impl Iterator<Item = ImplConst<'a>> {
+        child_nodes(self.0).filter_map(ImplConst::from_node)
     }
 }
 

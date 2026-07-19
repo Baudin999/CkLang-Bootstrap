@@ -64,6 +64,46 @@ fn trait_method_with_effect_clause_parses() {
 }
 
 #[test]
+fn trait_const_member_parses_cleanly() {
+    // A trait const member (`plan_literals` §2): `const markers: List<Marker, 4>`
+    // — a required compile-time slot, mandatory type, NO initializer, no `;`.
+    let out = parse_str(
+        "mod M\ntrait Literal<T> {\n  const markers: List<Marker, 4>\n  const pattern: Pattern\n  fn from_literal(caps: Captures) -> T\n}\n",
+    );
+    assert!(
+        out.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        out.diagnostics
+    );
+    let t = find_first(&out.tree, SyntaxKind::TraitDecl).expect("TraitDecl");
+    let consts: usize = t
+        .children
+        .iter()
+        .filter(
+            |c| matches!(c, ck_syntax::SyntaxChild::Node(n) if n.kind == SyntaxKind::TraitConst),
+        )
+        .count();
+    assert_eq!(consts, 2);
+    // The const carries its type; a trait method still projects alongside it.
+    let c = find_first(t, SyntaxKind::TraitConst).expect("TraitConst");
+    assert!(find_first(c, SyntaxKind::TypeExpr).is_some());
+    assert!(find_first(t, SyntaxKind::TraitMethod).is_some());
+}
+
+#[test]
+fn trait_const_with_initializer_is_rejected() {
+    // NEGATIVE: a trait const is a required slot, not a definition — a value on
+    // it is a parse error. The `= [ … ]` tail falls to the body loop as a stray
+    // token (E0040), keeping a trait const a signature.
+    let out = parse_str("mod M\ntrait Literal<T> {\n  const markers: List<Marker, 4> = []\n}\n");
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "E0040"),
+        "expected E0040 on a trait const with an initializer, got: {:?}",
+        out.diagnostics
+    );
+}
+
+#[test]
 fn trait_empty_body_parses() {
     let out = parse_str("mod M\ntrait Marker<T> {}\n");
     assert!(

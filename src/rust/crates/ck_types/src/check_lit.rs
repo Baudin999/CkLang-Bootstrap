@@ -58,6 +58,16 @@ impl Walker<'_> {
                 let content_bytes = text.len().saturating_sub(2) as u64;
                 self.synth_string_literal(content_bytes, is_empty, span)
             }
+            // A backtick pattern literal names no nominal type in Rust (the
+            // sigil→type table is forbidden, `plan_literals` §0). Synthesis-only
+            // threads no expected type down to a literal site, so a bare pattern
+            // literal self-types fail-soft to `Unknown` — the smallest lawful
+            // mechanism; its declared type is fixed at the `const … : Pattern =`
+            // annotation, the const-annotation-lift site (a later slice). In
+            // this slice a pattern literal appears only in such (unchecked)
+            // const initializers, so this arm is the fail-soft floor, not a
+            // load-bearing type.
+            Lit::Pattern => Ty::Unknown,
         }
     }
 

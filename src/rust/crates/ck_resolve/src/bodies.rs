@@ -302,6 +302,14 @@ fn resolve_impl_bodies(
         resolve_fn(&mut resolver, method);
         bodies.push(resolver.finish(diagnostics));
     }
+    // Impl const members (`const markers = [ … ]`, `plan_literals` §2) are PARSED
+    // and structurally retrievable (`ImplDecl::consts()`), but their initializer
+    // bodies are NOT resolved/checked here — that is the `LiteralClaims` settle
+    // pass, a later slice. This mirrors how the driver defers every `const`
+    // (`ck_types::driver` — "consts await the const-annotation lift"), and it is
+    // where a qualified variant path into another root unit (`Marker::Prefix`,
+    // once `LiteralDSL` is merged into the stdlib) is settled. Resolving them
+    // now would only surface that cross-root-unit path gap prematurely.
 }
 
 /// Look the `FnId` of a top-level `fn` / `test fn` decl up in the module's

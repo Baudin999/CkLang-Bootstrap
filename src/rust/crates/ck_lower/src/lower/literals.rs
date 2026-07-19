@@ -118,3 +118,22 @@ pub(super) fn read_str(src: &str, span: Span) -> Result<String, LowerError> {
     // No closing quote found (defensive — the lexer validated the token).
     Err(LowerError::StrLiteral(span))
 }
+
+/// Decode a backtick **pattern literal**'s text from its source span: strip the
+/// `` ` `` delimiters and take the raw, unescaped span between them. A `Pattern`
+/// is a `newtype` over `String<256>` (`plan_literals` §3), so it materializes as
+/// an ordinary string value; the pattern DSL inside is opaque to lowering (the
+/// bounded-regular engine of slice 8 interprets it) — hence NO escape decoding,
+/// the bytes pass through verbatim. The lexer already validated the delimiters,
+/// so a failure here is defensive.
+pub(super) fn read_pattern(src: &str, span: Span) -> Result<String, LowerError> {
+    let text = src
+        .get(span.start.0 as usize..span.end.0 as usize)
+        .ok_or(LowerError::StrLiteral(span))?
+        .trim();
+    let inner = text.strip_prefix('`').ok_or(LowerError::StrLiteral(span))?;
+    let inner = inner
+        .strip_suffix('`')
+        .ok_or(LowerError::StrLiteral(span))?;
+    Ok(inner.to_owned())
+}
