@@ -257,6 +257,12 @@ interpret_fedv2_exit() {
     29) echo "post-merge total loss was not 0" ;;
     30) echo "CCR: total replay steps was not the closed-form 5" ;;
     31) echo "DV FALSIFIED: the verifiable pipeline was not deterministic (two runs differed)" ;;
+    32) echo "FED-6: submissions did not sort ascending to [4,8,28,36]" ;;
+    33) echo "FED-6: the trimmed mean was not 18 (drop min/max, average {8,28})" ;;
+    34) echo "FED-6 FALSIFIED: trim did not accept the Byzantine pair / drop the honest pair (verdict-sums != 0/2)" ;;
+    35) echo "FED-6: the median was not 18 (even-K middle-two average)" ;;
+    36) echo "FED-6 FALSIFIED: trimmed/median == verified merge (no divergence from the checked answer)" ;;
+    37) echo "FED-6 FALSIFIED: no first-step divergence (from 18 vs from 20 did not part at step 1)" ;;
     *)  echo "unexpected exit ($1) — the stone crashed or failed to build" ;;
   esac
 }
@@ -915,7 +921,7 @@ act_isolation() {
 }
 
 # ── ACT 4g — THE VERIFIABLE-FEDERATION ACT (tensor_fedv2, one run) ───────────
-# Runs the fedv2 stone once and parses fedv2.results (24 LE Int words) by offset,
+# Runs the fedv2 stone once and parses fedv2.results (34 LE Int words) by offset,
 # rendering verifiable federation: the four shards' declared steps / submitted /
 # replayed / verdict (2 honest PASS, 2 Byzantine FAIL for two different reasons), the
 # verified merge vs the naive merge (the divergence highlighted — the statistics
@@ -949,6 +955,11 @@ act_fedv2() {
   local vcount="${FV2_WORDS[16]}" vmerge="${FV2_WORDS[17]}" nmerge="${FV2_WORDS[18]}"
   local postw="${FV2_WORDS[19]}" ploss="${FV2_WORDS[20]}" rsteps="${FV2_WORDS[21]}"
   local k="${FV2_WORDS[22]}"
+  # FED-6 · the statistical-defense comparison arms (words 24..33).
+  local srt0="${FV2_WORDS[24]}" srt1="${FV2_WORDS[25]}" srt2="${FV2_WORDS[26]}" srt3="${FV2_WORDS[27]}"
+  local trimmed="${FV2_WORDS[28]}" median="${FV2_WORDS[29]}"
+  local trimacc="${FV2_WORDS[30]}" trimrej="${FV2_WORDS[31]}"
+  local step18="${FV2_WORDS[32]}" step20="${FV2_WORDS[33]}"
 
   printf '  %sFED-4 · the replay-check law (K = %s shards; submitted ≡ replay of declared work?)%s\n' "$BOLD" "$k" "$RESET"
   printf '  %sshard  submitted  replayed  verdict%s\n' "$DIM" "$RESET"
@@ -988,6 +999,26 @@ act_fedv2() {
   else
     bad "post-merge did not converge — the stone would have exited 28/29"
   fi
+
+  echo
+  printf '  %sFED-6 · statistics vs proof — the four-way comparison (submissions sorted [%s,%s,%s,%s])%s\n' \
+    "$BOLD" "$srt0" "$srt1" "$srt2" "$srt3" "$RESET"
+  printf '  %s%-17s %-20s %s%s\n' "$DIM" "merge rule" "accepted set" "final" "$RESET"
+  printf '  %-17s %-20s final %s\n'       "naive mean"      "{0,1,2,3}"        "$nmerge"
+  printf '  %-17s %s%-20s%s final %s   %s<- kept EXACTLY the Byzantine pair%s\n' \
+    "trimmed mean"   "$YELLOW" "{2,3}(!)" "$RESET" "$trimmed" "$DIM" "$RESET"
+  printf '  %-17s %s%-20s%s final %s\n' \
+    "median"         "$YELLOW" "{2,3}(!)" "$RESET" "$median"
+  printf '  %-17s %s%-20s%s final %s -> converges to 32, loss 0\n' \
+    "replay-verified" "$GREEN" "{0,1}" "$RESET" "$vmerge"
+  if [ "$trimmed" = 18 ] && [ "$median" = 18 ] && [ "$trimacc" = 0 ] && [ "$trimrej" = 2 ] \
+     && [ "$trimmed" != "$vmerge" ] && [ "$step18" != "$step20" ]; then
+    ok "FED-6 PROVEN — trim/median accepted the Byzantine interior (verdict-sum 0), dropped the honest extremes (verdict-sum 2); first-step divergence $step18 != $step20 (checks 32..37 held)"
+    note "sorted [4,8,28,36]: statistics keeps the interior {8,28} = the Byzantine pair; proof keeps {4,36} = the honest pair — trim acceptance is INVERTED vs verification"
+    note "replay kills computation-class attacks; data-class attacks need provenance — plan_training.md, the replay protocol"
+  else
+    bad "the comparison arms did not match the hand table — the stone would have exited 32..37"
+  fi
   rm -f "$log"
 }
 
@@ -1022,7 +1053,7 @@ act_cross() {
   note "tensor_bisect:    all 12 words (bytes 0..96) — every word deterministic"
   note "tensor_unlearn:   all 17 words (bytes 0..136) — every word deterministic"
   note "tensor_isolate:   all 18 words (bytes 0..144) — every word deterministic"
-  note "tensor_fedv2:     all 24 words (bytes 0..192) — every word deterministic"
+  note "tensor_fedv2:     all 34 words (bytes 0..272) — every word deterministic"
 
   local n identical="yes"
   for n in $(seq 2 "$RUNS"); do
@@ -1196,7 +1227,7 @@ act_cross() {
         mark_fail "tensor_fedv2 (run $n) exit $vcode" "$vcode"
         identical="no"
       elif cmp -s "$base_fv2" "$vf"; then
-        ok "fv2  run 1 vs run $n: ALL 24 words BYTE-IDENTICAL"
+        ok "fv2  run 1 vs run $n: ALL 34 words BYTE-IDENTICAL"
       else
         bad "fv2  run 1 vs run $n: fedv2.results DIFFER"
         identical="no"

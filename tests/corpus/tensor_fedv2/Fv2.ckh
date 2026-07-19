@@ -123,8 +123,31 @@ verdicts, both merges, post-merge) — the verification is a deterministic artif
     naive != verified (the statistics-risk divergence) (27) · post-merge W=32 (28) ·
     post-merge total loss=0 (29) · replay steps=5 closed-form (30)
   DV · pipeline deterministic across two in-process runs (31)
+  FED-6 · the statistical-defense negative controls (the comparison arms):
+    sorted submissions == [4,8,28,36] (32) · trimmed mean == 18 hand-derived (33) ·
+    trim-accepted verdict-sum == 0 AND trim-rejected verdict-sum == 2 — the trim
+    accepted exactly the Byzantine pair and dropped exactly the honest pair (34) ·
+    median == 18 (35) · trimmed/median (18) != verified merge (20) — the divergence
+    from the checked answer (36) · first-step divergence: one union step from the
+    trimmed 18 lands on 27, from the verified 20 lands on 28, and 27 != 28 (37)
 
-─── THE RESULTS FILE (fedv2.results — 24 deterministic LE Int words) ─────────────
+─── FED-6 · THE COMPARISON ARMS (statistics vs proof — hand-derived) ─────────────
+The submissions are [4, 36, 28, 8] (shards 0..3). The K = 4 sorting network gives
+sorted = [4, 8, 28, 36]: the HONEST 4/36 fall to the EXTREMES, the BYZANTINE 8/28
+to the INTERIOR — the design that defeats statistics. TRIMMED MEAN (drop min/max,
+average the middle two) = (8+28)>>1 = 18, on the Byzantine pair alone. MEDIAN (even
+K) = (8+28)>>1 = 18 — the same interior pair; at K = 4 median == trimmed mean. Both
+land on 18, DIFFERENT from the verified merge 20 (the two honest shards). The
+CROSS-CHECK by verdict words: the trim's ACCEPTED (interior) shards have verdicts
+{0,0} (sum 0), its REJECTED (extreme) shards have verdicts {1,1} (sum 2) — the trim
+accepted exactly what verification rejected. The FIRST-STEP DIVERGENCE: one union
+step from 18 → 27 (dw = 20·18 − 640 = −280; −280>>5 = −9; 18 − (−9) = 27) vs from 20
+→ 28; 27 != 28. HONESTLY: with this tiny model 18 ALSO recovers to 32 eventually
+(18 → 27 → 31 → 32), so the claim is NOT unrecoverability — it is that pure statistics
+ACCEPTS corrupted computation as input (merges the Byzantine pair), which replay
+refuses; the first-step divergence is the crisp bit-witness of that difference.
+
+─── THE RESULTS FILE (fedv2.results — 34 deterministic LE Int words) ─────────────
   offset word field
   ────────────────────────────────────────────────────────────────────────────────
   [0]    0   shard 0 declared steps                 (= 1)
@@ -151,8 +174,19 @@ verdicts, both merges, post-merge) — the verification is a deterministic artif
   [168] 21   total replay steps (Σ declared)         (= 5)
   [176] 22   K (shards)                              (= 4)
   [184] 23   lr_shift (shards)                       (= 4)
+  ── FED-6 · the comparison arms (appended; offsets [0..23] UNCHANGED) ──
+  [192] 24   sorted[0] (submissions sorted ascending) (= 4,  honest extreme)
+  [200] 25   sorted[1]                                (= 8,  Byzantine interior)
+  [208] 26   sorted[2]                                (= 28, Byzantine interior)
+  [216] 27   sorted[3]                                (= 36, honest extreme)
+  [224] 28   trimmed mean (sorted[1]+sorted[2])>>1    (= 18, on the Byzantine pair)
+  [232] 29   median (even K → same middle-two avg)    (= 18)
+  [240] 30   trim-ACCEPTED verdict-sum (Σ interior·v) (= 0,  both accepted Byzantine)
+  [248] 31   trim-REJECTED verdict-sum (Σ extreme·v)  (= 2,  both dropped honest)
+  [256] 32   step-1 from the trimmed 18 (one union)   (= 27)
+  [264] 33   step-1 from the verified 20 (one union)  (= 28, != 27 — divergence)
 Every word is deterministic (no timing) — the runner byte-compares the WHOLE file
-across separate invocations (all 24 words).
+across separate invocations (all 34 words).
 """
 
 /// <summary>Write Int `v` into lane `i` of `r` (8-byte lanes). A cross-module
@@ -218,6 +252,56 @@ fn union_step(w: Int, xA: Int, tA: Int, xB: Int, tB: Int, lr: Int) -> Int
 /// `w` predicts BOTH honest samples exactly (`w = 32`). The post-merge convergence
 /// witness. Pure scalar over `err_of`/`loss`.</summary>
 fn total_loss(w: Int, xA: Int, tA: Int, xB: Int, tB: Int) -> Int
+
+/// <summary>Compare-swap atom — the smaller of `a`, `b` (the sorting network's
+/// `min` half).</summary>
+fn min2(a: Int, b: Int) -> Int
+
+/// <summary>Compare-swap atom — the larger of `a`, `b` (the sorting network's `max`
+/// half; the `Tensor::max2` pattern, kept in Fv2 so the sort is self-contained).</summary>
+fn max2(a: Int, b: Int) -> Int
+
+/// <summary>Sorted position 0 (the MINIMUM) of the four submissions via the fixed
+/// K = 4 sorting network — `min` of the two layer-1 mins. For (4,36,28,8) → 4.</summary>
+fn sorted_0(a: Int, b: Int, c: Int, d: Int) -> Int
+
+/// <summary>Sorted position 1 (the lower interior) via the K = 4 network:
+/// `min(max(min(a,b),min(c,d)), min(max(a,b),max(c,d)))`. For (4,36,28,8) → 8.</summary>
+fn sorted_1(a: Int, b: Int, c: Int, d: Int) -> Int
+
+/// <summary>Sorted position 2 (the upper interior) via the K = 4 network:
+/// `max(max(min(a,b),min(c,d)), min(max(a,b),max(c,d)))`. For (4,36,28,8) → 28.</summary>
+fn sorted_2(a: Int, b: Int, c: Int, d: Int) -> Int
+
+/// <summary>Sorted position 3 (the MAXIMUM) — `max` of the two layer-1 maxes. For
+/// (4,36,28,8) → 36. The extremes (positions 0/3) are the two HONEST submissions.</summary>
+fn sorted_3(a: Int, b: Int, c: Int, d: Int) -> Int
+
+/// <summary>TRIMMED MEAN — drop min and max, average the middle two:
+/// `(sorted_1 + sorted_2) >> 1` (survivors = 2, a power of two → one shift, no `/`).
+/// For this federation the survivors are the Byzantine pair {8,28}, so the value is
+/// `(8+28)>>1 = 18` — computed on corrupted data alone.</summary>
+fn trimmed_mean(a: Int, b: Int, c: Int, d: Int) -> Int
+
+/// <summary>MEDIAN (even K) — average of the two middle order statistics, the SAME
+/// formula as `trimmed_mean` at K = 4. For this design median == trimmed mean == 18;
+/// kept distinct so each negative control is independently `test fn`-provable.</summary>
+fn median4(a: Int, b: Int, c: Int, d: Int) -> Int
+
+/// <summary>1 when `sub` sits strictly INSIDE the extremes `(smin, smax)` — the
+/// interior two the trim/median KEEP — else 0 (an extreme they DROP).</summary>
+fn interior(sub: Int, smin: Int, smax: Int) -> Int
+
+/// <summary>THE DAMNING CROSS-CHECK — `Σ interior_i · verdict_i` over the four
+/// shards: the sum of REPLAY verdicts of the shards the trim/median ACCEPTED. Both
+/// interior shards are Byzantine (verdict 0) here, so the sum is 0 — statistics kept
+/// exactly the shards verification rejected.</summary>
+fn trim_accepted_vsum(s0: Int, s1: Int, s2: Int, s3: Int, v0: Int, v1: Int, v2: Int, v3: Int) -> Int
+
+/// <summary>The dual — `Σ (1 − interior_i) · verdict_i`: the sum of REPLAY verdicts
+/// of the shards the trim/median DROPPED. Both extremes are honest (verdict 1) here,
+/// so the sum is 2 — the trim discarded exactly the two verification accepted.</summary>
+fn trim_rejected_vsum(s0: Int, s1: Int, s2: Int, s3: Int, v0: Int, v1: Int, v2: Int, v3: Int) -> Int
 
 /// <summary>RUN THE WHOLE VERIFIABLE FEDERATION into region slices: four shards
 /// SUBMIT (honest, or hand-corrupted); the coordinator REPLAYS each shard's DECLARED

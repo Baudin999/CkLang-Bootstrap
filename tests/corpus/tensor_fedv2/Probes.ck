@@ -73,6 +73,58 @@ test fn corruptions_hide_inside_the_honest_range() {
   Assert::equal(8 < 36, true, "shard 3's 8 is below the honest high 36 — inside the range");
 }
 
+// FED-6 · THE SORTING NETWORK: the fixed K = 4 compare-swap network sorts the four
+// submissions [4,36,28,8] ascending to [4,8,28,36]. The compare-swap atoms min2/max2
+// and every sorted position, hand-checked. The HONEST 4/36 are the extremes, the
+// BYZANTINE 8/28 the interior — the geometry that defeats statistics.
+test fn sorting_network_orders_the_submissions() {
+  Assert::equal(Fv2::min2(4, 36), 4, "min2 keeps the smaller");
+  Assert::equal(Fv2::max2(4, 36), 36, "max2 keeps the larger");
+  Assert::equal(Fv2::sorted_0(4, 36, 28, 8), 4, "sorted[0] = 4 (the minimum; honest extreme)");
+  Assert::equal(Fv2::sorted_1(4, 36, 28, 8), 8, "sorted[1] = 8 (lower interior; Byzantine)");
+  Assert::equal(Fv2::sorted_2(4, 36, 28, 8), 28, "sorted[2] = 28 (upper interior; Byzantine)");
+  Assert::equal(Fv2::sorted_3(4, 36, 28, 8), 36, "sorted[3] = 36 (the maximum; honest extreme)");
+  Assert::equal(Fv2::sorted_0(4, 36, 28, 8) < Fv2::sorted_1(4, 36, 28, 8), true, "sorted ascending: [0] < [1]");
+  Assert::equal(Fv2::sorted_2(4, 36, 28, 8) < Fv2::sorted_3(4, 36, 28, 8), true, "sorted ascending: [2] < [3]");
+}
+
+// FED-6 · THE TRIMMED MEAN AND MEDIAN (statistical negative controls): dropping the
+// min and max keeps the interior two {8,28} — EXACTLY the Byzantine pair — so both the
+// trimmed mean and the median (even K, same middle-two average) are (8+28)>>1 = 18,
+// computed on corrupted data alone, and DIFFERENT from the verified merge 20.
+test fn trimmed_mean_and_median_land_on_the_byzantine_pair() {
+  Assert::equal(Fv2::trimmed_mean(4, 36, 28, 8), 18, "trimmed mean drops 4/36, averages {8,28}: (8+28)>>1 = 18");
+  Assert::equal(Fv2::median4(4, 36, 28, 8), 18, "median (even K) = middle-two average = 18");
+  Assert::equal(Fv2::trimmed_mean(4, 36, 28, 8), Fv2::median4(4, 36, 28, 8), "at K=4 median == trimmed mean");
+  Assert::equal(Fv2::differ(Fv2::trimmed_mean(4, 36, 28, 8), Fv2::merge2(4, 36), 36), 0, "trimmed 18 != verified merge 20");
+}
+
+// FED-6 · THE DAMNING CROSS-CHECK: the trim's ACCEPTED set (the interior two) is
+// exactly the Byzantine pair, its REJECTED set (the two extremes) exactly the honest
+// pair — proven by summing the REPLAY verdicts. Submissions [4,36,28,8] with verdicts
+// [1,1,0,0]: accepted verdict-sum = 0 (both Byzantine), rejected verdict-sum = 2 (both
+// honest). Statistics kept exactly the shards verification rejected.
+test fn trim_acceptance_is_inverted_vs_verification() {
+  Assert::equal(Fv2::interior(28, 4, 36), 1, "28 is interior (accepted by trim)");
+  Assert::equal(Fv2::interior(8, 4, 36), 1, "8 is interior (accepted by trim)");
+  Assert::equal(Fv2::interior(4, 4, 36), 0, "4 is an extreme (rejected by trim)");
+  Assert::equal(Fv2::interior(36, 4, 36), 0, "36 is an extreme (rejected by trim)");
+  Assert::equal(Fv2::trim_accepted_vsum(4, 36, 28, 8, 1, 1, 0, 0), 0, "trim ACCEPTED verdict-sum = 0 — both are Byzantine");
+  Assert::equal(Fv2::trim_rejected_vsum(4, 36, 28, 8, 1, 1, 0, 0), 2, "trim REJECTED verdict-sum = 2 — both are honest");
+}
+
+// FED-6 · THE FIRST-STEP DIVERGENCE: one union step from the trimmed 18 lands on 27,
+// from the verified 20 on 28 — 27 != 28, the crisp bit-witness that the statistical
+// merge starts from corrupted data. HONESTLY, with this tiny model 18 also recovers
+// to 32 (18 → 27 → 31 → 32), so the claim is acceptance-of-corrupted-inputs, not
+// unrecoverability.
+test fn statistical_and_verified_merges_diverge_at_step_one() {
+  Assert::equal(Fv2::union_step(18, 1, 32, 3, 96, 5), 27, "one union step from the trimmed 18 → 27");
+  Assert::equal(Fv2::union_step(20, 1, 32, 3, 96, 5), 28, "one union step from the verified 20 → 28");
+  Assert::equal(Fv2::differ(Fv2::union_step(18, 1, 32, 3, 96, 5), Fv2::union_step(20, 1, 32, 3, 96, 5), 37), 0, "27 != 28 — the first-step divergence");
+  Assert::equal(Fv2::union_step(Fv2::union_step(Fv2::union_step(18, 1, 32, 3, 96, 5), 1, 32, 3, 96, 5), 1, 32, 3, 96, 5), 32, "18 also recovers to 32 (18 → 27 → 31 → 32) — recoverable, but corrupted-input still merged");
+}
+
 // Post-merge convergence as a pure scalar fold: continuing UNION training (both
 // honest samples) from the verified merge 20 lands on the optimum 32 in three steps
 // (20 → 28 → 31 → 32), and the two-sample total loss at 32 is 0 — the federation

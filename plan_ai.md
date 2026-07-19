@@ -153,9 +153,11 @@ sample may update; the other partition carries the sentinel.
 ### C5 · `tensor_fedv2` — verifiable federation — **LANDED (2026-07-19)**
 
 *Status:* shipped on `slice-tensor-probes` — `tests/corpus/tensor_fedv2/`, run exit
-42, 12 native tests, `fedv2.results` (24 deterministic words) joining the runner's
-CROSS-INVOCATION act + a compact VERIFIABLE-FEDERATION act; FED-4/5 PROVEN, FED-3
-narrowed (plan_training.md §5 bullet, §7 FEDERATION, §8 table, §9 ledger). K = 4
+42, 16 native tests, `fedv2.results` (34 deterministic words) joining the runner's
+CROSS-INVOCATION act + a compact VERIFIABLE-FEDERATION act (now with the four-way
+statistics-vs-proof table); FED-4/5/6 PROVEN, FED-3 narrowed, FED-7 deferred
+(plan_training.md §5 bullet, §7 FEDERATION + the replay-protocol subsection, §8
+table, §9 ledger). K = 4
 shards (y=2x family, shared init W = 0, lr = shift 4): shard 0 (x=1,t=32,1)→4 and
 shard 1 (x=3,t=96,1)→36 are HONEST; shard 2 (x=2,t=64,2, true 24) submits a
 wrong-weights 28 and shard 3 (x=1,t=32, declares 1 step) submits its true 2-step
@@ -177,10 +179,22 @@ union training converges `20→28→31→32` (loss 0) — the federation survive
   replay checks (for two different roots — wrong words vs a steps-lie) and are
   excluded; the merge over the verified rest lands on the optimum, while the naive
   merge over ALL four diverges (the "what statistics would have risked" witness).
+- **FED-6 (PROVEN)** — the statistical-defense negative controls: the in-language
+  trimmed mean and median (over the K=4 sorting network) BOTH land on 18, accepting
+  exactly the Byzantine interior {2,3} and dropping the honest extremes {0,1}
+  (verdict-sums 0/2) — the damning cross-check that pure statistics accepts corrupted
+  COMPUTATION as input, which replay refuses. The replay-protocol subsection states
+  the submission / cost / assumptions / attack-boundary as law: replay kills
+  computation-class attacks; data-class attacks need provenance (where statistics
+  legitimately re-enters).
 - **FED-3 (narrowed, DEFERRED)** — multi-PROCESS / cross-MACHINE shards and
   coordinator trust remain deferred; the verification LAW is what is proven, and it
   is process-shape-independent by DV (a replay reproduces declared work bit-exactly
   regardless of where the shard ran).
+- **FED-7 (DEFERRED)** — spot-check amortization of the replay cost (checkpoint
+  segments + random prefix-replay, the C3/BIS-3 optimistic-verification idiom) to
+  trade a soundness probability for sub-linear expected replay compute; replay
+  currently doubles total training compute (Σ declared steps).
 
 ## 3. Order and dependencies
 

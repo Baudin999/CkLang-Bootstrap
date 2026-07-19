@@ -34,9 +34,10 @@
 //               TRUST. The verification LAW is what is proven, and it is
 //               process-shape-independent by DV.
 //
-// THE CLAIMS (exit 42 iff all hold; 10..31 name the FIRST failure — Fv2.ckh).
-// THE NATIVE TESTS live in Probes.ck (pure verdict/merge/step folds + the memory
-// kernel, all green). Emits fedv2.results (24 deterministic words; the per-emit fd
+// THE CLAIMS (exit 42 iff all hold; 10..31 the FED-4/5/DV failures, 32..37 the FED-6
+// statistical-defense negative controls — Fv2.ckh). THE NATIVE TESTS live in
+// Probes.ck (pure verdict/merge/step/sort folds + the memory kernel, all green).
+// Emits fedv2.results (34 deterministic words; the per-emit fd
 // discipline) — every word hand-derivable, so the runner byte-compares the WHOLE file
 // across separate invocations.
 
@@ -54,8 +55,8 @@ fn main() -> Int {
   let rep2 = Alloc::slice(region, 176::usize, 32::usize);
   let verd2 = Alloc::slice(region, 208::usize, 32::usize);
   let agg2 = Alloc::slice(region, 240::usize, 48::usize);
-  // ── The results slice (24 words = 192 bytes). ──
-  let results = Alloc::slice(region, 288::usize, 192::usize);
+  // ── The results slice (34 words = 272 bytes; +10 FED-6 comparison-arm words). ──
+  let results = Alloc::slice(region, 288::usize, 272::usize);
 
   // ═══ RUN the verifiable federation twice (the pipeline + DV). ═══
   Fv2::run_federation(sub, rep, verd, agg, 4);
@@ -79,7 +80,23 @@ fn main() -> Int {
   let nmerge2 = Fv2::lane(agg2, 2::usize);
   let post_w2 = Fv2::lane(agg2, 3::usize);
 
-  // ── Emit fedv2.results (24 deterministic words). ──
+  // ── FED-6 · the statistical-defense comparison arms (pure negative controls). ──
+  // Sort the four submissions, form the trimmed mean and median (both land on the
+  // Byzantine interior pair), and cross-check trim acceptance against the replay
+  // verdicts (accepted → Byzantine, rejected → honest). The first-step divergence:
+  // one union step from the trimmed 18 (→ 27) vs from the verified 20 (→ 28).
+  let srt0 = Fv2::sorted_0(s0_sub, s1_sub, s2_sub, s3_sub);   // 4
+  let srt1 = Fv2::sorted_1(s0_sub, s1_sub, s2_sub, s3_sub);   // 8
+  let srt2 = Fv2::sorted_2(s0_sub, s1_sub, s2_sub, s3_sub);   // 28
+  let srt3 = Fv2::sorted_3(s0_sub, s1_sub, s2_sub, s3_sub);   // 36
+  let trimmed = Fv2::trimmed_mean(s0_sub, s1_sub, s2_sub, s3_sub);   // 18
+  let med = Fv2::median4(s0_sub, s1_sub, s2_sub, s3_sub);            // 18
+  let trim_acc_v = Fv2::trim_accepted_vsum(s0_sub, s1_sub, s2_sub, s3_sub, s0_v, s1_v, s2_v, s3_v);   // 0
+  let trim_rej_v = Fv2::trim_rejected_vsum(s0_sub, s1_sub, s2_sub, s3_sub, s0_v, s1_v, s2_v, s3_v);   // 2
+  let step18 = Fv2::union_step(18, 1, 32, 3, 96, 5);   // 27 (one union step from the trimmed 18)
+  let step20 = Fv2::union_step(20, 1, 32, 3, 96, 5);   // 28 (one union step from the verified 20)
+
+  // ── Emit fedv2.results (34 deterministic words). ──
   Fv2::put(results, 0::usize, 1);        Fv2::put(results, 1::usize, s0_sub);   // shard 0
   Fv2::put(results, 2::usize, s0_rep);   Fv2::put(results, 3::usize, s0_v);
   Fv2::put(results, 4::usize, 1);        Fv2::put(results, 5::usize, s1_sub);   // shard 1
@@ -92,8 +109,13 @@ fn main() -> Int {
   Fv2::put(results, 18::usize, nmerge);  Fv2::put(results, 19::usize, post_w);
   Fv2::put(results, 20::usize, ploss);   Fv2::put(results, 21::usize, rsteps);
   Fv2::put(results, 22::usize, 4);       Fv2::put(results, 23::usize, 4);       // K · lr_shift
+  Fv2::put(results, 24::usize, srt0);    Fv2::put(results, 25::usize, srt1);    // FED-6: sorted[0..3]
+  Fv2::put(results, 26::usize, srt2);    Fv2::put(results, 27::usize, srt3);
+  Fv2::put(results, 28::usize, trimmed); Fv2::put(results, 29::usize, med);     // trimmed mean · median
+  Fv2::put(results, 30::usize, trim_acc_v); Fv2::put(results, 31::usize, trim_rej_v); // trim acc/rej verdict sums
+  Fv2::put(results, 32::usize, step18);  Fv2::put(results, 33::usize, step20);  // step-1 from 18 · from 20
   let fd = Floor::openat(-100, "fedv2.results\0"::String, 577, 420);
-  Floor::write_bytes(fd, results, 192);
+  Floor::write_bytes(fd, results, 272);
   Floor::close(fd);
 
   Alloc::os_release(region);
@@ -128,7 +150,21 @@ fn main() -> Int {
   let v22 = Fv2::first(v21, Fv2::bad(s2_sub2, s2_sub, 31));  // replica: Byzantine submission identical
   let v23 = Fv2::first(v22, Fv2::bad(vmerge2, vmerge, 31));  // replica: verified merge identical
   let v24 = Fv2::first(v23, Fv2::bad(nmerge2, nmerge, 31));  // replica: naive merge identical
-  let verdict = Fv2::first(v24, Fv2::bad(post_w2, post_w, 31)); // replica: post-merge identical
+  let v25 = Fv2::first(v24, Fv2::bad(post_w2, post_w, 31));  // replica: post-merge identical
+  //   FED-6 · the statistical-defense negative controls (the comparison arms).
+  let c0 = Fv2::first(v25, Fv2::bad(srt0, 4, 32));           // sorted[0] = 4  (honest extreme)
+  let c1 = Fv2::first(c0, Fv2::bad(srt1, 8, 32));            // sorted[1] = 8  (Byzantine interior)
+  let c2 = Fv2::first(c1, Fv2::bad(srt2, 28, 32));           // sorted[2] = 28 (Byzantine interior)
+  let c3 = Fv2::first(c2, Fv2::bad(srt3, 36, 32));           // sorted[3] = 36 (honest extreme; order correct)
+  let c4 = Fv2::first(c3, Fv2::bad(trimmed, 18, 33));        // FED-6: trimmed mean == 18 (hand-derived)
+  let c5 = Fv2::first(c4, Fv2::bad(trim_acc_v, 0, 34));      // FED-6: trim ACCEPTED the Byzantine pair (verdict-sum 0)
+  let c6 = Fv2::first(c5, Fv2::bad(trim_rej_v, 2, 34));      // FED-6: trim REJECTED the honest pair (verdict-sum 2)
+  let c7 = Fv2::first(c6, Fv2::bad(med, 18, 35));            // FED-6: median == 18 (interior pair, == trimmed)
+  let c8 = Fv2::first(c7, Fv2::differ(trimmed, vmerge, 36)); // FED-6: trimmed (18) != verified merge (20)
+  let c9 = Fv2::first(c8, Fv2::differ(med, vmerge, 36));     // FED-6: median (18)  != verified merge (20)
+  let c10 = Fv2::first(c9, Fv2::bad(step20, 28, 37));        // step-1 from the verified 20 = 28
+  let c11 = Fv2::first(c10, Fv2::bad(step18, 27, 37));       // step-1 from the trimmed 18 = 27
+  let verdict = Fv2::first(c11, Fv2::differ(step18, step20, 37)); // FED-6: 27 != 28 — the first-step divergence
   match verdict == 0 {
     true  -> 42
     false -> verdict

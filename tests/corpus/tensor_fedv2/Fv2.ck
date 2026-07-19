@@ -121,6 +121,111 @@ fn total_loss(w: Int, xA: Int, tA: Int, xB: Int, tB: Int) -> Int {
   lA + lB
 }
 
+// ── The statistical-defense comparison arms (FED-6) — pure negative controls ───
+// A quantitative witness of what STATISTICS costs when the corruption is
+// computation-class. Sort the four submissions with a fixed 4-element sorting
+// network (5 compare-swaps, division-free, loop-free — the house answer at K = 4),
+// then form the two classic robust merges (trimmed mean, median) purely. For THIS
+// federation both land on the corrupted interior pair — the damning cross-check that
+// statistics accepts exactly the shards verification rejects. NOTHING added to
+// `Tensor.ck`: `min2`/`max2` are the sort's own compare-swap atoms, defined here.
+
+// The two compare-swap atoms — `min2` keeps the smaller, `max2` the larger. The
+// `max2` half mirrors the `Tensor::max2` pattern; both live in Fv2 so the sorting
+// network is self-contained in the stone (no floor change, no new Tensor surface).
+fn min2(a: Int, b: Int) -> Int {
+  match a < b {
+    true  -> a
+    false -> b
+  }
+}
+
+fn max2(a: Int, b: Int) -> Int {
+  match a < b {
+    true  -> b
+    false -> a
+  }
+}
+
+// The 4-element sorting network as four pure position-extractors. The optimal K = 4
+// network is three layers of compare-swaps:
+//   L1: cs(a,b), cs(c,d)                → p=min(a,b) q=max(a,b) r=min(c,d) s=max(c,d)
+//   L2: cs(p,r), cs(q,s)                → p2=min(p,r) r2=max(p,r) q2=min(q,s) s2=max(q,s)
+//   L3: cs(r2,q2)                       → q3=min(r2,q2) r3=max(r2,q2)
+//   sorted = [p2, q3, r3, s2]
+// Position 0 is the overall minimum (min of the two layer-1 mins); position 3 the
+// overall maximum. With submissions (4,36,28,8) this yields [4,8,28,36] — the honest
+// 4/36 fall to the EXTREMES, the Byzantine 8/28 to the INTERIOR.
+fn sorted_0(a: Int, b: Int, c: Int, d: Int) -> Int = min2(min2(a, b), min2(c, d))
+
+fn sorted_3(a: Int, b: Int, c: Int, d: Int) -> Int = max2(max2(a, b), max2(c, d))
+
+fn sorted_1(a: Int, b: Int, c: Int, d: Int) -> Int {
+  let r2 = max2(min2(a, b), min2(c, d));
+  let q2 = min2(max2(a, b), max2(c, d));
+  min2(r2, q2)
+}
+
+fn sorted_2(a: Int, b: Int, c: Int, d: Int) -> Int {
+  let r2 = max2(min2(a, b), min2(c, d));
+  let q2 = min2(max2(a, b), max2(c, d));
+  max2(r2, q2)
+}
+
+// TRIMMED MEAN — drop the min and the max, average the middle two: `(s1 + s2) >> 1`.
+// Even count of survivors (2, a power of two) → one arithmetic shift, no `/`. For this
+// federation the survivors are {8, 28} — EXACTLY the two Byzantine submissions —
+// so the trimmed mean is `(8+28)>>1 = 18`, computed on corrupted data alone.
+fn trimmed_mean(a: Int, b: Int, c: Int, d: Int) -> Int = (sorted_1(a, b, c, d) + sorted_2(a, b, c, d)) >> 1
+
+// MEDIAN — even K, so the average of the two middle order statistics: identical
+// formula to the trimmed mean at K = 4 (`(s1 + s2) >> 1`). Kept as its own function
+// so the two negative controls are independently `test fn`-provable; for THIS design
+// median == trimmed mean == 18, both sitting on the corrupted interior pair.
+fn median4(a: Int, b: Int, c: Int, d: Int) -> Int = (sorted_1(a, b, c, d) + sorted_2(a, b, c, d)) >> 1
+
+// 1 when `sub` sits strictly INSIDE the sorted extremes `(smin, smax)` — i.e. it is
+// one of the interior two the trim/median KEEP; 0 when it is an extreme the trim
+// DROPS. The mask that maps each submission to trimmed/median acceptance.
+fn interior(sub: Int, smin: Int, smax: Int) -> Int {
+  match smin < sub {
+    true  -> match sub < smax {
+      true  -> 1
+      false -> 0
+    }
+    false -> 0
+  }
+}
+
+// THE DAMNING CROSS-CHECK — trim-ACCEPTED verdict sum: `Σ interior_i · verdict_i`.
+// The trimmed/median ACCEPTED set is the interior two shards; this sums THEIR replay
+// verdicts. For this federation both interior shards are Byzantine (verdict 0), so
+// the sum is 0 — statistics accepted exactly the shards verification rejected.
+fn trim_accepted_vsum(s0: Int, s1: Int, s2: Int, s3: Int, v0: Int, v1: Int, v2: Int, v3: Int) -> Int {
+  let lo = sorted_0(s0, s1, s2, s3);
+  let hi = sorted_3(s0, s1, s2, s3);
+  let a0 = interior(s0, lo, hi) * v0;
+  let a1 = interior(s1, lo, hi) * v1;
+  let a2 = interior(s2, lo, hi) * v2;
+  let a3 = interior(s3, lo, hi) * v3;
+  ((a0 + a1) + a2) + a3
+}
+
+// The dual — trim-REJECTED verdict sum: `Σ (1 − interior_i) · verdict_i`. The trim
+// DROPS the two extremes; this sums THEIR verdicts. For this federation both extremes
+// are honest (verdict 1), so the sum is 2 — the trim discarded exactly the two shards
+// verification accepted. Together with `trim_accepted_vsum` this proves the trimmed
+// acceptance is INVERTED relative to the replay verdict.
+fn trim_rejected_vsum(s0: Int, s1: Int, s2: Int, s3: Int, v0: Int, v1: Int, v2: Int, v3: Int) -> Int {
+  let lo = sorted_0(s0, s1, s2, s3);
+  let hi = sorted_3(s0, s1, s2, s3);
+  let r0 = (1 - interior(s0, lo, hi)) * v0;
+  let r1 = (1 - interior(s1, lo, hi)) * v1;
+  let r2 = (1 - interior(s2, lo, hi)) * v2;
+  let r3 = (1 - interior(s3, lo, hi)) * v3;
+  ((r0 + r1) + r2) + r3
+}
+
 // ── The memory kernel — the verifiable federation over four shards ─────────────
 
 // RUN THE WHOLE VERIFIABLE FEDERATION into region slices. FOUR shards (K = 4), each

@@ -288,7 +288,13 @@ and countable.
   `(Σ verd·sub)>>1 = 20`, count 2 a power of two, the tensor_fed law over the two honest
   — lands on the optimum after post-merge union training `20→28→31→32` loss 0, while the
   NAIVE merge over ALL four `76>>2 = 19` DIVERGES, the "what statistics would have risked"
-  witness). Run exit 42, 12 native tests. Emits `fedv2.results` (24 deterministic words).
+  witness). FED-6 adds the STATISTICAL-DEFENSE negative controls in-language: a K = 4
+  sorting network + trimmed mean + median (both = 18, on the Byzantine interior pair),
+  the damning cross-check (trim accepts verdict-sum 0 = both Byzantine, drops verdict-sum
+  2 = both honest), and the first-step divergence (from 18 → 27 vs from 20 → 28) — the
+  four-way statistics-vs-proof table, plus the replay-protocol subsection stated as law
+  (submission / cost / assumptions / attack-boundary; FED-7 spot-check amortization
+  DEFERRED). Run exit 42, 16 native tests. Emits `fedv2.results` (34 deterministic words).
   The whole pipeline is DETERMINISTIC across two in-process runs (DV). FED-3 (multi-process
   / cross-machine shards + coordinator trust) remains DEFERRED, now NARROWED: the
   verification LAW is proven and is process-shape-independent by DV (a replay reproduces
@@ -555,6 +561,115 @@ HETEROGENEOUS shards (x=1/truth=32, x=3/truth=96) from W = 0, one local step eac
   federation run twice in-process yields identical words (submissions, verdicts, both
   merges, post-merge). *Falsifier:* the two replicas differ → **exit 31**. *Verified
   by:* the stone, exit 42, and natively by `pipeline_is_deterministic`.
+
+- **FED-6 — the statistical-defense negative controls (PROVEN, `tensor_fedv2`).**
+  *Claim:* the two classic robust-aggregation defenses — the TRIMMED MEAN (drop min
+  and max, average the rest) and the MEDIAN — computed IN-LANGUAGE over the four
+  submissions, ACCEPT exactly the corrupted shards this federation is built to defeat.
+  The K = 4 sorting network (five compare-swaps, division-free) sorts the submissions
+  `[4,36,28,8]` to `[4,8,28,36]`; the honest 4/36 are the EXTREMES, the Byzantine 8/28
+  the INTERIOR. So the trimmed mean and the median both equal `(8+28)>>1 = 18` — a
+  merge over the Byzantine pair ALONE — DIFFERENT from the replay-verified merge 20
+  (the two honest shards). The damning cross-check by REPLAY verdicts: the trim's
+  ACCEPTED set (the interior two) has verdict-sum 0 (both Byzantine), its REJECTED set
+  (the two extremes) verdict-sum 2 (both honest) — statistics kept exactly what
+  verification rejected. *Honesty about the strength of the claim:* with this tiny,
+  convex model the trimmed 18 is itself RECOVERABLE-FROM — one union step from 18 lands
+  on 27, and 18 → 27 → 31 → 32 reaches the optimum — so the claim is NOT
+  unrecoverability; it is that pure statistics ACCEPTS corrupted computation as input
+  (merges the Byzantine pair), which replay REFUSES. The first-step divergence (from 18
+  → 27 vs from 20 → 28; 27 ≠ 28) is the crisp bit-witness of that difference. *Scope:*
+  the constructed K = 4 federation; the comparison arms are quantitative negative
+  controls, not a defense the stone adopts. *Falsifier:* sorted order wrong → **exit
+  32**; trimmed mean ≠ 18 → **exit 33**; trim-accepted verdict-sum ≠ 0 or
+  trim-rejected verdict-sum ≠ 2 → **exit 34**; median ≠ 18 → **exit 35**;
+  trimmed/median == verified merge (no divergence) → **exit 36**; the first-step
+  divergence absent (step-from-18 == step-from-20, or either ≠ its hand value) → **exit
+  37**. *Verified by:* the stone, exit 42, and natively by
+  `sorting_network_orders_the_submissions` +
+  `trimmed_mean_and_median_land_on_the_byzantine_pair` +
+  `trim_acceptance_is_inverted_vs_verification` +
+  `statistical_and_verified_merges_diverge_at_step_one`.
+
+#### The replay protocol — what a shard submits, what it costs, what it assumes, what it cannot prove
+
+The reviewer-grade statement of the protocol `tensor_fedv2` proves, written as law.
+
+**1 · SUBMISSION — what a shard sends.** A shard submits exactly two things: a
+DECLARATION `(dataset, step_count, lr_shift)` — the shared initial weights are fixed
+by the protocol, not sent — and its FINAL WEIGHT WORDS. It sends NO trace, NO
+operation log, NO intermediate checkpoints. It does not need to: on a bit-deterministic
+substrate the endpoint is a COMPLETE COMMITMENT to the computation — from
+`(init, declaration)` exactly ONE weight vector is reachable, so the final words *are*
+a proof obligation the coordinator can discharge by re-running the declaration. The
+submission is the claim "I ran this declared work and got these weights"; nothing more
+is required to check it.
+
+**2 · COST — verification is full replay.** The coordinator verifies a shard by
+RE-RUNNING its declared work from the shared init and bit-comparing. The cost is
+closed-form: Σ over shards of the declared step count (here `1+1+2+1 = 5`, emitted as
+a result word and asserted). Verifying every shard therefore DOUBLES the federation's
+total training compute — the honest price of proof-instead-of-suspicion. The
+amortization is known and DEFERRED to **FED-7**: checkpoint the declared run into
+segments and spot-check a RANDOM subset of segments by prefix-replay (the C3 / BIS-3
+checkpoint-and-replay idiom — optimistic verification), trading a tunable soundness
+probability for sub-linear expected replay cost. FED-7 is not built in this slice.
+
+**3 · ASSUMPTIONS — numbered, so none is smuggled.**
+  1. **The coordinator possesses the shard's training DATA.** Replay re-runs the
+     declared `(dataset, steps, lr)`, so the coordinator must hold the dataset. Data
+     LOCALITY / PRIVACY is therefore SACRIFICED: this protocol proves computation
+     INTEGRITY *given* the data. A dataset-COMMITMENT + audit-REVEAL scheme (the shard
+     commits to a hash up front, reveals on challenge) NARROWS this — the coordinator
+     need not hold all data continuously — but does not remove it: to replay, the data
+     must be revealed.
+  2. **Coordinator trust (the FED-3 residue) — mitigated STRUCTURALLY.** The verdicts
+     are THEMSELVES deterministic replays, so ANY party holding the declarations + data
+     can re-verify the coordinator's verdicts bit-for-bit. The verdict is a CHECKABLE
+     ARTIFACT, not an authority's say-so — an untrusted coordinator is caught the same
+     way an untrusted shard is.
+  3. **Declaration-to-submission BINDING.** In the wild the declaration and the final
+     words must be bound to the shard (signatures) so a shard cannot later disown a
+     declaration that failed replay. Out-of-band cryptographic plumbing, not a training
+     claim.
+  4. **Identical kernels / compiler for cross-machine bit-identity (DV-3, DEFERRED).**
+     Replay is bit-exact only if the replayer runs the same integer kernels and
+     compiler. Realistic for integer code (no float reassociation freedom), but a
+     cross-machine deployment must pin the toolchain; asserted here only in-process.
+
+**4 · THE ATTACK BOUNDARY — two classes, one line.**
+  - **LIED-ABOUT-THE-COMPUTATION** — the shard reports weights that its declared work
+    on the declared data does not produce: wrong weights, skipped / extra / different
+    updates, a mis-declared step count. **KILLED by replay.** The general law: *any
+    deviation that changes the submitted weights is caught (replay reproduces the
+    declared endpoint, not the submitted one); any deviation that does NOT change the
+    weights is model-EQUIVALENT and harmless.* Shard 2 (wrong weights) and shard 3
+    (steps lie) are the two witnessed sub-cases.
+  - **LIED-ABOUT-THE-WORLD** — the shard computed HONESTLY over a fabricated, poisoned,
+    or cherry-picked dataset, or ground its dataset toward a target weight. **OUT OF
+    SCOPE for replay in principle:** replaying the declared data faithfully reproduces
+    the (honest-but-poisoned) submission, so the verdict PASSES. Catching this needs
+    DATA PROVENANCE (commitments, signed sources) or STATISTICAL ROBUSTNESS — which is
+    where statistics legitimately RE-ENTERS. The FED-6 comparison arms are the
+    quantitative witness of what pure statistics costs when the corruption is
+    computation-class (it accepts exactly the wrong shards); they are the right tool
+    only for the data-class boundary, never a substitute for replay on the
+    computation-class one.
+
+**5 · THE FOUR-WAY EXPERIMENT — the canonical reviewer artifact.** The stone's values,
+one row per merge rule (accepted set = the submissions the rule folds in):
+
+| merge rule       | accepted set   | final W | outcome                                   |
+|------------------|----------------|---------|-------------------------------------------|
+| naive mean       | {0,1,2,3}      | 19      | corrupted (both Byzantine polluted it)    |
+| trimmed mean     | **{2,3}** (!)  | 18      | kept EXACTLY the Byzantine pair           |
+| median           | **{2,3}** (!)  | 18      | kept EXACTLY the Byzantine pair           |
+| replay-verified  | {0,1}          | 20      | the honest pair → converges to 32, loss 0 |
+
+Statistics (trim / median) discards the honest EXTREMES {0,1} and keeps the corrupted
+INTERIOR {2,3}; replay keeps the honest pair by proof. Verification and pure statistics
+select DISJOINT, complementary subsets — the four-way table is the one-glance case for
+proof over suspicion when the corruption is computation-class.
 
 ### MATMUL — general matrix multiply & its transposed-view backward (`tensor_backprop`)
 
@@ -1102,6 +1217,12 @@ the code and maps it through this table — no log parsing, no heuristics.
 | 29   | post-merge total loss = 0                                 | `ploss == 0` |
 | 30   | **CCR**: total replay steps = closed-form 5               | `rsteps == 5` |
 | 31   | **DV**: the pipeline was deterministic (two in-process runs)| `run2 == run1` |
+| 32   | **FED-6**: submissions sort ascending to `[4,8,28,36]`     | `sorted == [4,8,28,36]` |
+| 33   | **FED-6**: trimmed mean = 18 (drops min/max, avgs {8,28})  | `trimmed == 18` |
+| 34   | **FED-6**: trim accepted the Byzantine pair, dropped the honest pair | `trim_acc_v == 0 && trim_rej_v == 2` |
+| 35   | **FED-6**: median = 18 (even K, middle-two average)        | `median == 18` |
+| 36   | **FED-6**: trimmed/median (18) ≠ verified merge (20)       | `trimmed != vmerge` |
+| 37   | **FED-6**: first-step divergence — from 18 → 27, from 20 → 28, 27 ≠ 28 | `step18 == 27 && step20 == 28 && step18 != step20` |
 
 The runner interprets a non-42 exit through the failing stone's table (§C, the
 closing banner) — the exact line above is what it prints.
@@ -1128,6 +1249,8 @@ each claim is worth. Five statuses, never blurred:
 | FED-3  | multi-PROCESS / cross-MACHINE shards + coordinator trust (narrowed by `tensor_fedv2`) | **DEFERRED** | — (the verification law is proven & process-shape-independent; distribution + untrusted-coordinator plumbing out-of-band; nonlinear/K>1 approximate) |
 | FED-4  | shard replay-check law: an honest shard's submission bit-equals a replay of its declared (data, steps, lr) | **PROVEN** | `tensor_fedv2` exit 42 (else 10..16) |
 | FED-5  | Byzantine detection by proof: 2 corrupt shards FAIL their replay checks (wrong weights + steps lie, both in-range); the verified-subset merge survives to the optimum; the naive all-four merge diverges | **PROVEN** | `tensor_fedv2` exit 42 (else 17..30) |
+| FED-6  | the statistical arms accept corrupted computation: in-language trimmed mean and median (K=4 sort) both = 18, accepting exactly the Byzantine interior {2,3} and dropping the honest extremes {0,1} (verdict-sums 0/2) — replay does not | **PROVEN** | `tensor_fedv2` exit 42 (else 32..37) |
+| FED-7  | spot-check amortization of replay cost: checkpoint segments + random prefix-replay (optimistic verification, the C3/BIS-3 idiom) to trade soundness probability for sub-linear expected replay compute | **DEFERRED** | — (replay currently doubles total compute, Σ declared steps; amortization not built) |
 | MM-1   | forward `A·B` vs hand table (58,64,139,154) | **PROVEN**       | `tensor_backprop` exit 42 (else 10..13) |
 | MM-2   | backward IS forward over transposed views (dA=dC·Bᵀ, dB=Aᵀ·dC, Cᵀ) | **PROVEN** | `tensor_backprop` exit 42 (else 14/15/16) |
 | MM-3   | a matmul-substrate descent step decreases loss (6400→538) | **PROVEN** | `tensor_backprop` exit 42 (else 17/18/19) |
