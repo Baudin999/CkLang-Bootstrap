@@ -30,8 +30,9 @@ use ck_span::Span;
 
 use ck_lower::floor_ir::{ConstVal, ExprId, ExprKind, Resolution};
 
+use super::arg::emit_arg;
 use super::strings::emit_bytes;
-use super::value::{emit_arg, emit_scalar_value};
+use super::value::emit_scalar_value;
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
 /// If `callee` names an ambient `Assert::*` soft-op, lower the call and return

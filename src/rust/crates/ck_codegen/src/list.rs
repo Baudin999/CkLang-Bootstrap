@@ -28,10 +28,11 @@ use cranelift_object::ObjectModule;
 use ck_lower::floor_ir::{ExprId, ExprKind, ListMethod};
 use ck_lower::layout::ValueRepr;
 
+use super::arg::store_value_at;
 use super::leaf::emit_alloc;
 use super::mock_layout::ElemKind;
 use super::mock_state::{ListHeader, field_list_header, list_region_base};
-use super::value::{emit_scalar_value, repr_types, store_value_at, value_width, word_offset};
+use super::value::{emit_scalar_value, repr_types, value_width, word_offset};
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
 /// The element stride of a transitional list literal in bytes — the element

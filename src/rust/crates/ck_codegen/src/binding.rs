@@ -28,7 +28,7 @@ use ck_hir::LeafRepr;
 use ck_lower::floor_ir::{ConstVal, ExprId, ExprKind, LetBinding, Resolution, ScalarBinOp};
 use ck_lower::layout::{ClifRepr, ValueRepr};
 
-use super::value::emit_arg;
+use super::arg::emit_arg;
 use super::{CodegenError, LocalSlots, UnitMainBody, value};
 
 /// The word count of a bound `String` local — its `(ptr, len)` pair.

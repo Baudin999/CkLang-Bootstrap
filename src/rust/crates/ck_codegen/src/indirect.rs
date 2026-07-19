@@ -18,7 +18,8 @@ use cranelift_object::ObjectModule;
 
 use ck_lower::floor_ir::{ExprId, ExprKind, IndirectSig};
 
-use super::value::{emit_arg, emit_scalar_value, repr_types};
+use super::arg::emit_arg;
+use super::value::{emit_scalar_value, repr_types};
 use super::{CodegenError, LocalSlots, UnitMainBody};
 
 /// Emit an [`ExprKind::FuncAddr`] — one pointer word naming an emitted

@@ -14,7 +14,7 @@
 //! region is a record-like struct of the state fields — each field at a
 //! compile-time-known byte offset, size = sum of field sizes, no header, no GC —
 //! built through the *same* static-frame writer the transitional list tier
-//! uses ([`super::value::store_value_at`]). A scalar / `String` / variant field
+//! uses ([`super::arg::store_value_at`]). A scalar / `String` / variant field
 //! stores its value words inline; a `List` field stores a single **buffer
 //! pointer** word (the arena buffer itself is `Arena::alloc`ed, exactly as a list
 //! literal is — `super::list`), so `s.items[i]` reaches the buffer through that
@@ -45,7 +45,7 @@ use ck_lower::floor_ir::{self, ExprKind};
 
 use super::leaf::emit_alloc;
 use super::mock_layout::{ElemKind, ElemLayout, ListElem, elem_from_layout};
-use super::value::{repr_types, store_value_at, value_repr, value_width, word_offset};
+use super::value::{repr_types, value_repr, value_width, word_offset};
 use super::{
     AssertOps, CodegenError, IntrinsicTargets, LocalSlots, OpDispatch, UnitMainBody, VariantTags,
 };
@@ -384,7 +384,7 @@ pub(super) fn init_region(
     let locals = LocalSlots::new();
     for (field, slot) in fields.iter().zip(region.slots.iter()) {
         let fi = literal_only(field.init, field.src, pointer, alloc_target);
-        store_value_at(
+        super::arg::store_value_at(
             fb,
             module,
             &fi,

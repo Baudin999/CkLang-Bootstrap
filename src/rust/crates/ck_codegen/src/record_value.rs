@@ -22,9 +22,10 @@ use ck_hir::Symbol;
 use ck_lower::floor_ir::{ExprId, ExprKind, Resolution};
 use ck_lower::layout::{FieldSlot, RecordLayout};
 
+use super::arg::store_value_at;
 use super::value::{
     abi_layout_at, emit_frame_addr, emit_scalar_value, emit_single_read, plan_fields,
-    record_flat_words, repr_types, store_value_at, word_offset,
+    record_flat_words, repr_types, word_offset,
 };
 use super::{CodegenError, LocalSlots, UnitMainBody};
 

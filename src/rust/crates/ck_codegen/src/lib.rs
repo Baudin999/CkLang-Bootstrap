@@ -48,6 +48,7 @@ use ck_lower::floor_ir::{self, BlockData, ExprId, ExprKind, Resolution, StmtKind
 
 mod actor;
 mod arena;
+mod arg;
 mod assert;
 mod binding;
 mod call;
@@ -81,7 +82,7 @@ pub use user_fn::UserFn;
 
 use mock_state::MockStateCx;
 
-use value::emit_arg;
+use arg::emit_arg;
 
 /// A per-body map from a resolved body-local ([`LocalId`]) to the Cranelift
 /// value list it currently holds. A `String` local is the `(ptr, len)` pair (two
