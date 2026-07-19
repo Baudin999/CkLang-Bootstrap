@@ -52,6 +52,21 @@ const LINE_SUFFIX: &str = ";1;algorithm=wheel,faithful=yes,bits=1\n";
 /// the reported elapsed seconds cannot be below this.
 const RACE_SECONDS_FLOOR: f64 = 5.0;
 
+/// Gate 2 — the **runtime floor** (owner mandate, 2026-07-19): the wheel-30030
+/// stone must never again regress into the operators-B2 class, where every
+/// glyph operator compiled to a real `Call` onto its one-instruction Prelude
+/// impl fn instead of inlining. Calibration: a healthy P-core races ≈55k
+/// passes/5s (commit 02eaf8e, post-repair); a healthy E-core is estimated
+/// ≈24k; the B2-regressed shape measured ≈10.2k. 12,000 sits above the
+/// regressed state and comfortably below the slowest healthy core, so it
+/// catches the ≥3.5x regression class (55k/12k, or 24k/12k on the E-core
+/// estimate) on any core without flaking on ordinary host-load variance. See
+/// also the deterministic, host-independent sibling gate,
+/// `primes_actor_garage_wheel_v3_call_ceiling.rs` (call-count ceiling 135),
+/// which catches the same regression class without depending on wall-clock
+/// throughput at all.
+const PASSES_FLOOR: u64 = 12_000;
+
 /// The actor computes the 30,030-wheel's shape at setup (5,760 half-gaps,
 /// shape-guarded), then races verified wheel-30030 sieve passes — four
 /// interleaved strike chains over the odd-candidate bitmap — for ≥ 5 s, then
@@ -118,6 +133,19 @@ fn assert_drag_race_line(stdout: &str) {
         passes > 0,
         "the score must be a positive pass count (at least one full sieve \
          finished in the window), got {passes}"
+    );
+    // Gate 2 — the runtime floor (owner mandate, 2026-07-19): see
+    // `PASSES_FLOOR`'s doc for the calibration (healthy P-core ~55k, healthy
+    // E-core estimated ~24k, the B2-regressed state ~10k). A pass count below
+    // this is the >=3.5x regression class operators-B2 caused, on any core.
+    assert!(
+        passes >= PASSES_FLOOR,
+        "wheel_v3's throughput regressed: {passes} passes/5s, floor is \
+         {PASSES_FLOOR} (calibration: healthy P-core ~55k, healthy E-core \
+         estimated ~24k, the operators-B2-regressed state ~10.2k — this floor \
+         catches the >=3.5x regression class on any core). See also the \
+         deterministic call-count ceiling gate, \
+         `primes_actor_garage_wheel_v3_call_ceiling.rs`."
     );
     let seconds: f64 = seconds_str
         .parse()
