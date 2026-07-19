@@ -404,6 +404,30 @@ the build order, and it must not widen the surface or the floor.
   `primes_actor_garage_bitwise_v3_run` (5 s race, 78,498-validated,
   freestanding).
 
+- **const-param — impl-generic value parameters + result-type arithmetic
+  (OQ#25)** (owner ruling **B**, 2026-07-19: *"solve problems… no extra logic
+  in Rust… it's not about the String<x> in particular, it's about types and
+  type arithmetic in general"*). Pulled forward to unblock the operators
+  slice's String-bounds collision. **Landed (2026-07-19, `fa75f9e`):**
+  `impl Concat<String<sa>, String<sb>, String<sa + sb>>` and
+  `impl Equals<String<n>>` are real — the generic-arg value-expression
+  grammar, the impl-head binder environment, capture/unification at
+  method-call resolution (repeated params must agree — E0749), and the
+  **const-eval fold engine** (`ck_types/src/const_eval.rs`): `sa + sb`
+  desugars through the content-driven OperatorTable, resolves through
+  coherence to the ordinary `impl Add<u16,u16,u16>`, and that body's
+  `Floor::iadd` leaf is folded by opcode — no glyph, trait name, or type
+  name in the engine (arch **r8**, error-level, sed-red-proven). Bounded:
+  a computed size past `Size`'s max is **E0748 at the call site**. Computed
+  bounds are exact, never bucketed (`plan_values_02` §2 held). The engine is
+  the deliberate seed of slice 8's `from_literal` fold. Companion ruling
+  (same day, recorded in `plan_values_02` §5): the **≤1-instruction coercion
+  law** — identity retypes (word-layout-equal, e.g. `String<6>→String<64>`)
+  lower as no-ops; any >1-instruction coercion is permanently stdlib CkLang,
+  never compiler machinery. Owner remark, deliberately NOT queued: a future
+  "autofit into larger types" resolution step ("make the law tight; maybe
+  in a year").
+
 - **IO — the floor widening, the wayward, File/Net** (owner directive,
   2026-07-19) → [plan_wayward.md](plan_wayward.md) · [plan_file.md](plan_file.md) ·
   [plan_net.md](plan_net.md)
