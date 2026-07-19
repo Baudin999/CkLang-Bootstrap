@@ -1,467 +1,223 @@
 # Handoff — CkLang root re-architecture (`wip_v2`)
 
-Owner-requested transition document (2026-07-19, end of twelfth session — the
-**const-param / orchestrate session**: the owner's ruling B on the String-bounds
-question, the OQ#25 const-param mechanism, the operators-B2 landing, and the
-four-root repair arc its post-check forced). Every claim below was
+Owner-requested transition document (2026-07-19, end of thirteenth session —
+the **slice-8 / lift-out session**: the operator-inline perf repair, the
+wheel_v3 never-regress mandate encoded as gates, and slices 8-pre → 8c of the
+prelude/literals arc, including the owner-adopted redesign that made the
+literal-pattern engine CkLang instead of Rust). Every claim below was
 machine-verified in the writing session — gates run by the orchestrator
-first-hand, KILLs grep-proven, O3 and r8 red-proven personally (sed method,
-both directions), tree-hash identity of the landed chain proven. `plan.md` is
-the sole order authority; this file is a witness, never a blueprint. It is the
-ONLY sanctioned memory file (owner decision; no MEMORY.md, no other state
-files — ever).
+first-hand, content scans grep-proven, R8 red-proven personally (sed method,
+both directions), the final workspace suite exiting 0. `plan.md` is the sole
+order authority; this file is a witness, never a blueprint. It is the ONLY
+sanctioned memory file (owner decision; no MEMORY.md, no other state files —
+ever).
 
-The eleventh session (IO: the floor widening, wayward, File/UDP/TCP/HTTP/route,
-dogfood) is this file's previous revision — git history, commit `2b2a968` —
-not restated here. Its debts #50–#57 carry in the register below.
+The twelfth session (operators-B2 landing, OQ#25 const-param, the four-root
+repair arc) is this file's previous revision — git history, commit `79d8dc2`
+(base `5bdae51`) — not restated here. Open debts carry in the register below.
 
-## THE RULING — owner ruled B (2026-07-19); slice 7 COMPLETE, OQ#25 LANDED
+## THE HEADLINE — the suite exits 0, and the pattern engine is CkLang
 
-The String-bounds question that blocked B2 was ruled **B**: *"solve problems,
-no hiding, no compromise, no extra logic in Rust… it's not about the String<x>
-in particular, it's about types and type arithmetic in general."* OQ#25 was
-pulled forward as an owner-directed intrusion slice and landed the same day.
-Companion rulings, same day, both recorded in law:
+Two firsts this session:
 
-- **The ≤1-instruction coercion law** (`plan_values_02` §5, supersedes the
-  blanket container-coercion deferral): the one coercion node performs
-  reshapes of at most one instruction, decided by shape never by name —
-  scalar converts (one instruction) + identity retypes (zero instructions;
-  `String<6>→String<64>` is the same `(position, len)` pair). Anything
-  needing more is **permanently stdlib CkLang, never compiler machinery**.
-- **The law stays tight**: `fn` boundaries never coerce; cross-bucket
-  crossings spell the letter form. Owner remark, deliberately NOT queued: a
-  possible "autofit into larger types" resolution step, revisited "maybe in
-  a year."
+1. **`cargo test --workspace` exits 0** — 197 test binaries, zero Rust-level
+   failures (the only FAILED strings are the 3 by-design soft-assert canaries'
+   captured CkLang-runner stdout, debt #54, unchanged). Every prior session
+   carried at least one tolerated red; this session closed them all (tensor
+   coverage → the ruled RUNTIME_EXEMPT tier; the orchestrator's own R3 debt →
+   the registry split).
+2. **The literal-pattern engine is CkLang, running inside the compiler.**
+   `LiteralDSL.ck` carries `match_literal`/`capture_shape` (the RouteParser
+   span idiom); Rust carries only the generic bounded evaluator (opcode-keyed,
+   R8-pinned content-free). The originally planned Rust bounded-regular engine
+   was DELETED FROM THE PLAN UNBUILT. Slice 8c consumed the matcher in
+   production for the first time: capture synthesis at settle time runs the
+   CkLang `capture_shape` through the evaluator. This is the owner-named start
+   of "lifting CkLang fully out of Rust"; stage 2 (the compiled matcher
+   replacing the interpreter — the self-host seam) is recorded in
+   plan_literals.md as a next-phase item after actors.
 
-## What this session landed (six commits on `wip_v2`, oldest first)
+## Owner rulings this session (all recorded in law where they bind)
+
+- **wheel_v3 can never regress in performance** — encoded as two error-level
+  gates (`e3d80d9`), not a promise: the deterministic call-count ceiling
+  (135, ratcheting, objdump mnemonic-exact, default suite) and the 12,000
+  passes/5s floor on the race gate. Standing orchestrator rule held all
+  session: re-race at every landing (55,068 → 55,114 → 54,822 → 55,306 →
+  53,352 → 53,243 → 52,858 → 54,947 — all healthy; the ~±4% is host noise).
+- **`??` is NOT part of the language** (supersedes the `??` mention in the
+  2026-07-11 fold-sublanguage settle; plan_literals.md scrubbed). Option
+  handling in folds is const-folding `match`. `??` may return ONLY as pure
+  CkLang content — an Operators.ck row + a Prelude trait impl, zero Rust —
+  once the glyph vocabulary is content-driven (debt #48). Never as Rust.
+- **The lift-out redesign adopted** ("I will follow your recommendation"):
+  matcher in CkLang, evaluator in Rust, stage-2 self-host seam after actors.
+  The fold-sublanguage "no loops" widened to **bounded loops** (`while<N>`) —
+  bounded-everything makes compile-time execution decidable; still not a
+  general CTFE. Recorded in plan_literals.md.
+- **String/List literal retrofit: NOW** (slice_prelude decision 4) — the full
+  `check_lit.rs` kill rides slice 8d, next session.
+- **Bare-variant constructors: the files move, not the compiler** — canonical
+  files spell `Marker::Prefix("#")`; no expression-position bare-variant
+  resolution was built.
+- **Fold params spelled manifestly** — each claim writes its captures record
+  literally; the checker checks it against the pattern (no carve-out).
+- **Tensor stones are runtime-gate exceptions** — no `#[test]` required;
+  encoded as the justified, stale-checked `RUNTIME_EXEMPT` tier (`b82dc88`,
+  11 rows, per-row justification, no prefix wildcard).
+
+## What this session landed (nine commits on `wip_v2`, oldest first; the
+interleaved `feat(tensor)` commits are the owner's parallel session, not ours)
 
 | commit | what |
 |---|---|
-| `e449d67` | **operators B2 — the kill half.** hir::BinOp/UnOp extinct (O3, red-proven), ExprKind::BinaryOp/UnaryOp gone, `binop_lower.rs` (319 lines) / `lower_string_concat` / `is_string_typed` / `synth_binary` / `value_logical_symbol` / `add_result` / `apply_int_binop` deleted. Desugar content-driven: OperatorTable carries `Desugar` read from `Operators.ck` (TraitMethod / ShortCircuit{then_is_rhs}); operators rewrite to data-last MethodCall through the ONE coherence dispatch; `&&`/`\|\|` lower as `ExprKind::ShortCircuit` (plan_operators §4; the Match desugar was unbuildable CST→HIR — documented deviation). Type-algebra `and`/`or`/`not` → TypeLogic/TypeNeg. Debt #35 closed. `as_str` joins the condemned selector family. Pure-CkLang `Bytes::byte_eq`; real CkLang Concat/Equals String bodies in both Preludes; 19 corpus files `+`→`++`. Production Rust **+705/−1148 (net −443)**. A documented red-middle commit (plan_execution §1). |
-| `fa75f9e` | **const-param — OQ#25 lands.** `impl Concat<String<sa>, String<sb>, String<sa + sb>>` and `impl Equals<String<n>>` are real, as the GENERAL mechanism. ADD: the generic-arg value-expression grammar (`GenericValueExpr`, E0147 over-depth); `ConstValue::Sym(ConstExpr)` (the `+`→`add` mapping read from the OperatorTable at lift — the engine never sees a glyph); the impl-head binder env (`lift/impl_head.rs` — generic heads no longer silently drop their coherence row); capture/unification at method-call resolution (repeated params must agree); `ck_types/src/const_eval.rs` — the fold engine: coherence probe → impl HIR body → floor leaf → opcode fold. Bounded: computed size > `Size` max = **E0748 at the call site**; capture conflict = **E0749** (AI-first message names the letter-form fix). Computed bounds exact, `2^k` bucketing stays literal-only. Arch **r8** (content-free engine — no glyph/trait/type name), sed-red-proven. KILL: the concrete `Concat<String,String,String>` / `Equals<String>` heads (both Preludes). Production Rust **+1343/−103 (net +1240)** — the sanctioned one-time OQ#25 cost (plan_parameters §8 lock 4); the engine seeds slice-8's `from_literal` fold. |
-| `e98adec` | value.rs → `arg.rs` extraction (the arg/value materializer); r3 green, 595 → 445. |
-| `7ef509f` | **The five B2 repairs — the law enforced where Rust used to guess.** The killed coherence-blind BinOp path had been compiling unlawful code; each repair is the law applied: (1) §3a mixed-sign coercions spelled in six stdlib units (Bytes/Clock/Scheduler/Test/Meta/Assert — usize-vs-Int, letter form); (2) two-word String returns consumed generically at call sites (`emit_call_words`, repr-keyed, no type-name test); (3) list-literal for-binder element typing in the per-body recheck; (4) `f8`/`f16` pre-claimed float impls authored in both Preludes (Add/Sub/Mul/Div/Neg/Equals/Ord — the plan_traits roster completed); (5) freestanding_actor bound crossing spelled. Rust net +72; .ck net +50. |
-| `6479f6c` | **The finishing pass — every gate green.** Mock-op bodies TYPED (project Tables threaded into `lower_mock_op`; seeded binders; the untyped sliver is gone); receive-probe runs the FS3 cross-module fixpoint (operator-impl callees discovered); freestanding_test golden re-recorded (+1 span drift from `+`→`++`, byte-identical otherwise); the Concat-allocation ruling applied (see debt #60); `arena_oom` re-expressed (bounded list-allocation loop exhausts the arena at RUNTIME, exit 101 `OutOfMemory::Exhausted` — its old String-doubling now correctly E0748s at compile time); the ~20 stdlib-less operator fixtures trapped/blessed from real output; **untrapped ratchet 120 → 94** (tighter than the 98 target — the full-trap discipline swept 4 pre-existing diagnostics; forcing 98 would have required selective under-trapping); `Bytes.ck` `let state` keyword collision renamed; five corpus trap.mds re-blessed (+1 column); **stdlib-type-clean green for the FIRST time since B2 began** — the gate had been silently disabled by the Bytes.ck parse error; 22 more §1a coercions spelled in Clock/Mailbox. |
-| (this commit) | plan.md const-param intrusion entry; this handoff. |
+| `02eaf8e` | **perf(lowering): the direct-to-instruction inline law.** The user-reported 5.4× wheel_v3 regression (55k → 10.2k passes/5s) diagnosed by disassembly: operators-B2 landed dispatch but not plan_traits' "aggressively inlined" emission — every glyph op was a real call onto a 5-instruction Prelude impl fn. Fix: `ConstEvalBodies::inline_leaf` (shape-keyed: single Call, opcode-carrying callee, params forwarded in order — leaf identity by OPCODE PRESENCE, no strings) + the `method_impls` inline map; zero ck_codegen changes. Carve-outs, all structural: via-trait bodies, non-forwarding args, turbofish-pinned leaves, the E3 mock-op body (the one load-bearing call boundary; test-only). wheel_v3 10,489 → 55,068; bitwise_v3 → 9,829 (baseline 9,848); calls 262 → 135. Rust +296/−18. |
+| `e3d80d9` | **gate(perf): the wheel_v3 never-regress mandate** — ceiling 135 (ratchet) + floor 12k. Verified in-worktree, ported. |
+| `3d7e42b` | **slice 8-pre — the canonical DSL files enter the language.** `SyntaxKind::PatternLit` (opaque backtick span; types `Unknown` — NO PatternLit→"Pattern" binding); trait consts (`const name: Type`) + impl consts (`const name [: Type] = expr`) parse and store structurally (initializer resolution deferred to 8c by design); the owner's authoring rulings applied to LiteralDSL.ck/Types.ck (?? → match, qualified variants, manifest fold params, E0146 parens). LiteralDSL.ck checks CLEAN; Types.ck → exactly 4 E0301 (the then-missing fold helpers). MAX_FILE_LOC 845 → 850 (syntax_kind.rs flat enum; ratification queue). Rust +460/−43. |
+| `b3d0e20` | **slice 8a — LiteralDSL.ck live + the world-type tier lands.** Stdlib gains LiteralDSL.ck (verbatim) and Types.ck gains Currency/Color/Money(per-tag impls, NO blankets)/Geo/the temporal tier. The 8 `impl Literal` claims PARKED as OWNED-DIVERGENCE comments — the stop-trigger fired lawfully: each trips E0751 until capture synthesis exists (8c). Zero Rust. .ck +342. |
+| `7ad190c` | **slice 8b-i — the bounded compile-time evaluator; the Rust pattern engine dies unbuilt.** `bounded_eval.rs`/`bounded_eval_model.rs` + const_eval side-tables: Lit/Ref/Coerce/Call/MethodCall/ShortCircuit/FieldAccess/Record/Block/Let/WithMut/While<N>/Match; floor leaves folded by opcode; synthetic memory (mmap/handle_at/load/store by turbofish width); while<N> bounds ENFORCED, call depth 64, step budget 8M, memory cap 1MiB; soft precise errors. R8 widened to all three engine files, red-proven by the orchestrator. Law: bounded loops recorded; stage-2 seam recorded. Production Rust ~+1030 (the sanctioned mechanism). |
+| `1ab5c46` | **slice 8b-ii — the matcher is CkLang.** `match_literal` + `capture_shape` in LiteralDSL.ck (+358, both copies byte-identical): lockstep pattern-bytes vs lexeme-bytes walk, Class/Char(multi-byte `°`)/Seq/Alt/Optional/Sep/bareword-refs, capture spans at 16-byte stride, shape tags 0=Int 1=Float 2=Char 3=String (+10 Option-of). Rust adds only the provider-capture harness (`matcher_eval.rs`, content-scan clean, placed in ck_driver for 8c reuse) + two principled evaluator fixes (Region as_int = word 0; TypeAssert binders bind). Proof 9/9: Color/Money/Geo positives+negatives, shape tags. |
+| `b82dc88` | **gate(coverage): the RUNTIME_EXEMPT tier** (owner ruling — tensor stones exempt; 11 justified rows; stale+overlap self-checks; coverage gate red → green). |
+| `24a76a4` | **slice 8c — LiteralClaims settle; the 8 claims go LIVE, type-clean.** Impl-const initializers resolve; the cross-module qualified variant path lands as the ONE generic law (project-global nominal roster + the same variant-access law same-module paths use); `literal_claims.rs` (470) settles the claim table shape-keyed and runs `capture_shape` through the evaluator (first production consumption); capture synthesis reconciles the spelled fold param against the `Captures` placeholder (E0751 strict everywhere else); the 3 fold helpers authored (`days_from_civil` as `match` — debt #64 honored); both Types.ck copies synced. **Minted: E0754** (marker claimed by two types) **+ E0755** (markerless claim) — ratification queue. Re-bless: route/Parser.ck trap.md, four E0301 spans +8 cols to the member segment (`String::from_chars` — the head now resolves; line 58's genuinely-dead head correctly unmoved). stdlib-type-clean GREEN with claims live. |
+| `5d5c4a5` | **refactor(gates): runtime_registry splits under R3** — the orchestrator's own +99 debt from `b82dc88` (941 > 850, caught one landing later by the full-suite re-run) paid structurally: `runtime_registry/{main 30, registry 733, coverage 202}`, pure motion, same target name; R3's walk already recursive (no escape). registry.rs sits at its structural floor (const body + per-entry docs = 726), 14% headroom, flagged. |
 
-## The masked regression, and what it means (read this once)
+## Gates at stop (orchestrator-run, at `5d5c4a5`)
 
-The landing post-check found that B2 — handed off "in-flight, gates deferred"
-— had shipped with **35 of 95 runtime tests red**, invisible because the tenth
-session's handoff explicitly deferred runtime gates to the landing post-check.
-Diagnosis (three agents, two of which STOPPED lawfully rather than force a
-fix) resolved it into four roots, none of which was a bug in the new law:
-mixed-sign arithmetic our own stdlib was never allowed to write, float widths
-with no Prelude rows, a two-word ABI never wired, mock/probe paths lowering
-without types. Every red was **the law arriving where the killed
-coherence-blind path used to guess**. The repair arc is the migration cost of
-strict subtraction, paid exactly once. Separately, one B2 parse error had
-silently disabled the stdlib-type-clean gate the whole time — the whole
-stdlib now type-checks against the actual law.
+fmt 0 · clippy `-D warnings` 0 · build 0 warnings · **full workspace suite
+EXIT 0** (197 binaries; the 3 canary echoes are captured stdout of green
+tests) · arch **22/22** (R8 red-proven personally on the new engine files) ·
+stdlib-type-clean **GREEN with the 8 claims LIVE** · corpus trap conformance
+green · matcher integration 9/9 · settle 2/2 + negatives 3/3 · call-ceiling
+green (135) · race floor green · closing race **54,947** passes/5s
+(78,498-validated). `dead_code = "deny"` remains OFF per the owner's
+slices-1–8 window — slice 8 is not yet closed (8d/8e remain); re-enable rides
+8e as planned.
 
-## Awaiting owner ratification (flagged, not silent)
+## Awaiting owner ratification (the batch, grown this session)
 
-- **`MAX_FILE_LOC` 822 → 840 → 845** — grown again this cleanup run: the
-  newtype-convention landing (`v.value`/`N(r)`, 2026-07-19) pushed
-  `architecture/main.rs` itself over 840 (the new content-free-engine rule R8
-  plus its two R4 allow-list entries) and `runtime_registry.rs` (a `#[test]`
-  registry allow-list that grows one justified row per corpus stone) — both
-  justified in-file at the new cap. `check.rs` 832 and `syntax_kind.rs` 826 (a
-  flat enum) carry the original 840 justification. The orchestrator's
-  default-reject was overridden by irreducibility evidence each time; the
-  owner may still order a refit or split. Two R4 (function-LoC) allow-list
-  entries (`check_decl`, one coherence test) remain, each justified.
-- **Diagnostic-code shift/growth, batch ratification wanted**: overflow =
-  **E0748**, conflict = **E0749** (const-param, OQ#25 — the design's E0743
-  was already taken by the multiword-leaf diag); plus four more minted this
-  cleanup run for previously-silent holes — **E0750** (a union-bound
-  predicate miss, `where T is A or B` now actually constrains), **E0751**
-  (impl-vs-trait signature conformance), **E0752** (a literal in a TYPE
-  slot — E0742's reverse kind-mismatch), **E0753** (a `composes` clause
-  naming no trait in the closure). E0750 and E0753 collided once mid-flight
-  (a sibling slice minted E0750 first; the four-holes slice rebased onto it
-  and renumbered) — the collision resolved itself via rebase, but six new
-  codes landing across parallel slices in one run is exactly the kind of
-  batch the owner should eyeball before it hardens into the AI-first
-  error-taxonomy surface.
-- **The sret law-premise note.** `slice_function_calls.md`'s owner decision 2
-  ("No language-level word ceiling / no arena spill — **Cranelift handles**
-  the register-vs-return-area split at the machine level") is **empirically
-  false** as a description of what ships: `9b7407f`'s commit message states
-  plainly that "Cranelift's legalizer rejects >2 register returns" — the
-  return-area convention (a hidden leading pointer param, an ordinary
-  explicit param under our control, "no ABI magic") is **CkLang's own
-  compiler's mechanism**, not Cranelift's. The landed behavior is correct and
-  well-tested (`wide_return`, `arena_return`, debt #50 CLOSED below); only
-  the plan doc's premise sentence is wrong, per the no-quiet-edit rule for
-  locked decisions — surfaced here, `slice_function_calls.md` left untouched
-  pending owner word.
-- **`ShortCircuit` form.** `e449d67` landed `&&`/`\|\|` as `ExprKind::ShortCircuit`
-  instead of the originally-planned `Match` desugar — the Match desugar was
-  unbuildable CST→HIR, a documented deviation at landing time (see this
-  file's own `e449d67` row above). A parallel worktree (`w3-shortcircuit`)
-  ran a deeper blocker analysis of this deviation (its `docs(hir)` commit
-  re-points `LogicOp`'s doc at the live `ExprKind::ShortCircuit`, not the
-  never-built `Match`); the deviation from `plan_operators.md §4`'s original
-  shape still awaits an explicit owner ruling that the deviation is the
-  permanent law, not a placeholder.
-- **`dead_code = "deny"` re-enable timing.** Still commented out in the
-  workspace lints (`src/rust/Cargo.toml`) — "TEMPORARILY off for the slices
-  1–8 root pass (owner decision 2026-07-11); re-enabled + swept after slice
-  8." Slice 8 (prelude/literals) has not yet landed (still the NEXT SESSION
-  phase-boundary item below), so the gate stays off; flagged here so it is
-  not forgotten once slice 8 closes.
-
-## Gates at stop (orchestrator-run, at `6479f6c`)
-
-fmt 0 · clippy `-D warnings` 0 · `dead_code = "deny"` build clean · arch
-**21/21** (incl. O3 + r8, both sed-red-proven personally) · full workspace
-suite: **zero Rust-level failures** (the only FAILED lines are the 3
-by-design soft-assert canaries' CkLang-runner stdout, each asserted-expected
-by its green wrapping test) · untrapped ratchet **94** · stdlib-type-clean
-**green** · corpus trap.md conformance green · rebase onto `2b2a968` was
-conflict-free and the full suite re-ran green on the rebased tree (the
-eleventh session's six corpus apps + wheel_v2/v3 hold under the
-content-driven operator law — their corpus-additions obligation, #52, is
-satisfied) · landed-chain tree hash == verified-stack tree hash.
+- **Diagnostic codes:** E0754 (marker collision, plan_literals §6·3), E0755
+  (markerless claim, §6·1) — new this session; plus the twelfth session's
+  E0748–E0753 batch still listed as wanted.
+- **MAX_FILE_LOC 845 → 850** (syntax_kind.rs flat-enum growth, justified
+  in-file) — on top of the prior 822→840→845 chain still queued.
+- **R8 banned-literal roster** does not yet include world-type names
+  (`"Money"` etc. would pass the scan) — widen when world-type content becomes
+  temptation material (8d), or ratify the current primary-name roster as
+  sufficient.
+- Carried unchanged from the twelfth session: the `ShortCircuit` deviation
+  ruling, the sret law-premise note on `slice_function_calls.md`.
 
 ## Operating protocol (this session's lessons; prior sessions' carry forward)
 
-- **"Gates deferred to landing" is a live liability, now priced.** The B2
-  handoff deferred runtime gates; the deferral masked a 35-test regression
-  for a full session. Lesson (both directions): the landing post-check MUST
-  re-run the runtime tier first-hand — and a handoff that defers a gate
-  must say what is NOT yet proven, loudly, as that handoff correctly did.
-- **Diagnose before fixing; let agents stop.** The "one root cause" premise
-  was wrong twice (one codegen gap → four roots; "String-arg ABI broken" →
-  already fixed, different roots). The two agents that STOPPED with concrete
-  blockers (arch-§6.1 forbidding a coherence-blind fallback; the
-  surface-cannot-name-the-arena finding) were both RIGHT and both saved a
-  forbidden bolt-on. Stop-triggers with concrete cases keep paying.
-- **Killing a guessing path exposes every place it guessed.** Budget a
-  repair arc into any future kill of a compensating/blind mechanism — the
-  reds are the law arriving, not the slice failing.
-- **The canary discipline earned its keep**: `strings_differ` caught a
-  vacuous-green semantic bug (`"a" == "b"` → true via zero-length ABI
-  collapse) that every other gate missed. Equality tests must prove the
-  FALSE direction.
-- **The relative-path `ckc check` footgun (debt #58) cost diagnosis time
-  twice.** Until fixed: absolute paths, always, in every brief.
-- **Design-then-execute + measure-then-dispatch held** (C1: scout → design
-  agent → closed-brief executor). The design's stale free-code note
-  (E0743) shows even a trace-verified design needs its facts re-checked at
-  execution time.
-- Carry forward verbatim (eleventh handoff, `2b2a968`): closed-brief +
-  stop-trigger ladder, sibling worktrees off committed checkpoints, rerere
-  trust-then-verify, fixtures-never-lead, SendMessage resume-with-ruling,
-  budget honesty, model ladder, tuple discipline,
-  never-`git checkout --`-against-live-work.
+- **A sub-agent's suite summary is a claim, not a gate.** The 8c agent's
+  full-suite capture was truncated (the corpus binary never appeared in its
+  filtered log) and it reported clean-except-r3; the orchestrator's own re-run
+  caught the route trap drift. Likewise the 8b-ii "55k restored" claim was
+  first re-measured at 10k — through a STALE installed `ckc` (`deploy.sh` had
+  not run after the compiler change). Both directions of the lesson: re-run
+  the tier first-hand, and re-run it against the binary you just built
+  (`src/rust/target/release/ckc` directly, or re-deploy first).
+- **The orchestrator's own landings get the same post-check.** The
+  RUNTIME_EXEMPT landing ran the registry test but not the arch tier; +99
+  lines pushed the file over R3, caught one landing later. Every landing —
+  however trivial — gets the arch suite.
+- **Stop-triggers keep paying.** 8a's agent parked the claims instead of
+  weakening E0751 (the reconciliation was genuinely 8c machinery); 8b's agent
+  declined to land an unverifiable matcher half and the split landed
+  verified instead. Neither red was forced green.
+- **Measured-then-dispatched held**: the gap-matrix scout (14 construct
+  probes) turned slice 8's "can proceed" runbook optimism into closed briefs;
+  the probe caught that surface `if` would have died at lowering (debt #64)
+  inside a "validated" helper.
+- Carry forward verbatim (twelfth handoff): closed-brief + stop-trigger
+  ladder, sibling worktrees off committed checkpoints, fixtures-never-lead
+  (span REFINEMENT from a lawful resolve change is a legitimate re-bless, with
+  justification), SendMessage resume-with-ruling, budget honesty, model
+  ladder, tuple discipline, never-`git checkout --`-against-live-work.
 
-## Tracked-debt register (deltas from the eleventh-session register)
+## Tracked-debt register (deltas from the twelfth-session register)
 
-This session's truth-up pass (`slice-w4-docs`) archaeology-verified every
-number below against its landing commit, first-hand, rather than trusting the
-prior carry-forward prose. Two classes of correction, both recorded so the
-mistake isn't repeated:
-
-- **A falsely-open carry-forward bug.** #18, #26, #27, and #31 were each
-  explicitly marked **CLOSED** in their OWN session's handoff at the time
-  (`53cc7c6`, `2d5bc24`'s `3640a83`/`a7672ec`, and `e3e7d78` respectively),
-  but a later session's "carry forward unchanged" range summary re-absorbed
-  them as if still open — almost certainly a copy-paste of an old range that
-  was never re-derived from the actual per-entry history. They are struck
-  from the ranges below, for good. #43 was independently re-checked the same
-  way (closed at `69961b6`'s `0bb27d9`) and found to have ALREADY been
-  correctly excluded from every range since — no bug there, but worth the
-  archaeology sweep confirming it rather than assuming.
-- **Genuine new closures, landed by this cleanup run's sibling slices**
-  (all ancestors of this slice's base `a2901fd`, so already true here, not
-  merely "in flight"): #12/#14/#16/#36, #28, #29, #32/#37, #38/#63, #50,
-  #56/#59 — each below, with its landing commit.
-
-12. ~~a literal in a TYPE slot (`List<4, 4>`) absorbs silently~~ — **CLOSED
-    by `844c262`** (**E0752**, the reverse kind-mismatch of E0742 — a
-    type-slot literal now diagnoses; value-slot literals like `String<8>`
-    stay legal, kind is per declared parameter).
-14. ~~unknown-composed-trait silent~~ — **CLOSED by `844c262`** (**E0753**
-    — a `composes` clause naming no trait anywhere in the build closure now
-    fires, gated on a new project-global trait roster; a cross-module-real
-    composed trait, e.g. `Types.ck`'s `String composes Equals`, stays clean).
-15. ~~`Ty::Tuple` label erasure~~ — **CLOSED**: ruled (the `NamedTuple` type)
-    at the ninth session, and the projection itself landed this run
-    (`291bf9a`, debt #38) — `v.name` now lowers through `layout.field(name)`
-    like a record.
-16. ~~rep-component generics lift to `Unknown`~~ — **CLOSED by `844c262`**:
-    the rep lift now threads the newtype declaration's own generic binders,
-    so `newtype Box<T> = (| val: T |)`'s `val: T` lifts to its `Ty::Var`
-    instead of `Unknown`.
-19. ~~transitional `+`-as-concat (`binop_lower.rs:51-53`)~~ — **CLOSED by
-    `e449d67`**: operators-B2 killed the whole coherence-blind `BinaryOp`
-    path this transitional spelling rode.
-28. ~~`Alloc::alloc` declared+latent (named-tuple return); `arena_over`/
-    `reset` latent (3-word `Arena` return exceeds the 2-register integer
-    return ABI)~~ — **CLOSED**: both are LIVE. The return-area convention
-    (`9b7407f`) carries a >2-word by-value return past the SysV register
-    budget (a caller-allocated result frame, a hidden leading pointer,
-    entirely under our control — no `StructReturn` ABI magic), exercised
-    by `arena_return`; `Alloc::alloc`'s named-tuple return is projectable
-    too (`291bf9a`, debt #38), exercised by `alloc_named_tuple`.
-29. ~~`Alloc::read`/`write<T>` cross-module generics landed but no stone
-    exercises them~~ — **CLOSED**: the per-stamp FS4 width map (`e80d162`
-    — `MemTypes` keyed by `(span, stamp)`, not just `span`, so a generic
-    `Floor::load::<T>` in a cross-module stamp body resolves its own `T`)
-    plus the test-fn divergent-path fix (`ccb8d1c` — LC6 stamps + the full
-    entry-body fact set + one shared `MonoTable`, run identically to
-    `fn main`) land the mechanism; `alloc_rw_cross_module_run` is armed and
-    `alloc_rw_test_fn_run` (a NEW corpus stone) proves the test-fn half.
-32. ~~`TypeArity` concrete-tag discrimination — `Money<USD>`/`Money<EUR>`
-    both key as `Money`~~ — **CLOSED by `b1334df`**: the coherence key is
-    now a `SlotKey { head, tags }` — the head constructor plus the concrete
-    tags of its immediate value arguments — so two same-trait tag-distinct
-    impls coexist; an impl-generic binder (`String<sa>`) still wildcards to
-    one row. (A DIFFERENT, unrelated gap this closure's runtime proof
-    surfaced — tag-parameterized VALUE construction, `Money::<USD>(0)` — is
-    #66 below, in flight on a sibling slice.)
-34. ~~impl-body fixtures diagnosing~~ — **CLOSED** (already noted
-    "effectively closed" at `d068dfe`, then miscounted open again by the
-    same carry-forward drift as the falsely-open group above): T-1b landed
-    it, five `tests/parser/impl/*` fixtures brought to full trap coverage.
-36. ~~trait-vs-impl signature conformance unchecked~~ — **CLOSED by
-    `844c262`** (**E0751** — arity / param-type / return-type conformance,
-    read under the impl head's substitution; const-parameter binders
-    absorbed as wildcards so `impl Equals<String<n>>` stays clean).
-37. ~~generic-impl mono (T-1b gap d) deferred~~ — **CLOSED — VERDICT: MOOT,
-    no machinery built** (`b1334df`): the only generic impls that exist
-    (`Concat<String<sa>,…>`, `Equals<String<n>>`) are value-level
-    MONOMORPHIC — `String` erases its size, so the method body reaches
-    codegen once through the existing T-1b direct-dispatch channel; the
-    const-eval engine folds the type-level size arithmetic for the RESULT
-    TYPE only. A genuinely value-polymorphic-over-a-type-parameter impl
-    body (`impl Ord<List<T,n>>`) would need the deferred stamp channel —
-    none exists in the corpus, so building it now would be speculative;
-    empirically verified, not just argued.
-38. ~~tuple component projection lowers nothing~~ — **CLOSED by `291bf9a`**:
-    `plan_tuple` now carries each named-tuple component's label through
-    lowering (not just typecheck), so `v.name` resolves via the same
-    `layout.field(name)` law a record uses. (`t.0` positional-on-`Tuple<…>`
-    stays deliberately unimplemented — §2a names the unnamed tuple
-    "purely positional" but never names a positional projection surface.)
-45–48, 53, 55 carry forward unchanged (doc pass #45/#47; #46 syntax.md
-ruling wanted; #48 novel-glyph lexer; #53 stdlib.md syscall drift — this
-run's Part 2 truth-up updated the tables' naming/roster, but the debt stays
-open pending a fuller pass per the next full syscall-widening slice; #55
-Cranelift verifier repro).
-49. **RETIRED AT BIRTH** — ruling B landed the generic impl directly; the
-    transitional site-coercion debt never existed.
-50. ~~the record-by-value ABI hole (soundness): a >2-word record passed by
-    value compiled then segfaulted~~ — **CLOSED**: both crossing directions
-    landed the real word-list ABI instead of the recommended stopgap —
-    records cross the fn boundary by value (`acd3f07`, FC-a) and mixed
-    unions do too (`8cadc9b`, FC-b) for ARGUMENTS; the return-area
-    convention (`9b7407f`) does it for RETURNS (see #28 above). **The
-    "clean compile error" guard recommendation carried in prior handoffs'
-    NEXT SESSION lists is now MOOT** — superseded by the real fix landing
-    instead of a stopgap.
-51. ~~B2 landed; `%`/`/` now trait dispatch onto `Floor.srem`/`sdiv` — but the
-    corpus still avoids them~~ — **CLOSED by `f4b2457`**: `operator_leaves`
-    (corpus stone + `ck_driver/tests/operator_leaves_run.rs`) exercises `/`
-    and `%` (signed AND unsigned, through the `+`/`/`/`%`/`<`/`>>`/`^`
-    GLYPHS, never a qualified call) end-to-end with exit-code verification
-    — ten discriminating checks, exit 42.
-52. ~~B2 corpus-migration additions~~ — **CLOSED** (the rebased-tree full
-    suite proved all six IO apps + wheel_v2/v3 under the new law).
-54. The 3 soft-assert canaries: note added — `strings_differ` caught a real
-    vacuous-green bug this session; the canaries stay.
-56/59. ~~the letter turbofish/coercion does not attach to a parenthesized
-    expression or any postfix receiver~~ — **CLOSED by `d35ec86`**: the §1b
-    letter-form coercion now folds onto any COMPLETED postfix expression —
-    `(a + b)::usize`, `f()::T`, `a.b::T`, `xs[i]::T` — where before only a
-    bare literal or a bare identifier carried one. #59's exact repro
-    (`(la + lb)::usize` in the Prelude `Concat` body) and #56's original
-    finding are the same gap; one fix closes both.
-57. **NARROWED, mostly CLOSED.** The original finding had two halves. The
-    ROOT wall — `Alloc::os_acquire`/`Floor::mmap` unlowered on the test-fn
-    emission path — is **CLOSED by `ccb8d1c`** (see #29 above; proof:
-    `tests/corpus/alloc_rw_test_fn`, a `test fn` doing `os_acquire` +
-    `write::<u8>` + `read::<u8>` + `Assert::equal`). The residual half —
-    **test-fn PARAMETERS resolve only as effect/mock interfaces, never as
-    data `Region`s, so a buffer cannot be INJECTED into a test fn from
-    outside** (by design: `docs/effects.md`/`docs/compiler-level-testing.md`
-    — the parameter list names the mock/artifact the framework injects, not
-    an arbitrary caller-supplied value) — remains open; carried forward as
-    its own entry, #65 below, since the injection wall is now the whole of
-    what #57 originally named. `tests/corpus/dogfood_tests` (and its
-    `dogfood_tests_run.rs` gate) predate the `ccb8d1c` fix and were reworded
-    this session to stop claiming the ROOT wall still blocks their
-    no-buffer probes — it doesn't; they simply predate the fix.
-58. ~~`ckc check <relative-path>` vacuous green~~ — **CLOSED by `6850bbe`**
-    (the w4-tooling slice, landed on `wip_v2` after this file's base):
-    `check_cmd` canonicalizes both the positional path and `--stdlib`
-    before any closure load (mirroring `run`/`test`'s existing guard), and
-    `check_project` hard-errors if the resolved closure attributes zero
-    app-owned files; three driver tests pin relative/absolute agreement.
-60. **NEW — `Concat` allocates via `Alloc::os_acquire`** (one mmap'd,
-    never-reclaimed region per concat). Surface CkLang cannot name the
-    interim arena cell BY DESIGN (the actor is the only ambient state; FS7a
-    will own dispatch-scoped allocation) — so the B2 body stands, and six
-    arena-accounting assertions were re-blessed to this truth, each carrying
-    the citation. They re-bless again (and concat joins the arena) at the
-    actors phase. Includes the Prelude→Arena layering note (the bump arena
-    is destined for root `Alloc.ck`).
-61. ~~stale doc comments referencing killed constructs~~ — **CLOSED (this
-    commit, `slice-w4-docs`)**: floor_ir's `ExprKind::BinaryOp`/`UnaryOp`
-    mentions removed (dead HIR/Floor-IR variants — operators-B2 killed
-    both), the "unchecked mock sliver" framing corrected (a mock OP body is
-    typed since the operators-B2 finishing pass; only a `seed fn` / `state
-    { }` initializer body remains genuinely untyped), `docs/types.md:133`'s
-    "literal size arguments only" updated against the landed const-param
-    mechanism (OQ#25), plus the wider stale-comment/`docs/stdlib.md`
-    syscall-table/`docs/impl/**` turbofish-spelling sweep this commit did.
-62. ~~a mixed-operand-type binary-op call silently resolves clean when the
-    RECEIVER type has *some* impl of the trait, even when no impl exists for the
-    exact operand PAIR~~ — **CLOSED by `5e3b067`** (slice `slice-w2-dispatch62`).
-    Root cause was candidate selection keying only on the receiver, not the
-    operand tuple:
-    `resolve_method_call` (`crates/ck_types/src/method_call.rs`) took every
-    name+arity match `traits_for(recv_ty.id)` produced and, for a `u32 + i32`
-    with `Add<u32,u32,u32>` + `Add<i32,i32,i32>` declared (no `Add<u32,i32,_>`),
-    built a candidate whose `impl_for_inputs([u32,i32])` MISSED — but the miss
-    fell soft to `impl_id = None` / `Ty::Unknown` (permissive `assignable`
-    against Unknown) rather than being rejected, so the candidate resolved with
-    zero diagnostics. **Fix:** `build_candidate` now flags `concrete_miss` — a
-    concrete nominal receiver whose **non-empty, fully-determined** operand-tuple
-    key finds no impl row — and `resolve_method_call` drops such candidates
-    (`.filter(|c| !c.concrete_miss)`), so the match set empties and the ordinary
-    **E0728** family fires, the very diagnostic `"a" + "b"` already produces.
-    Three exclusions preserve fail-soft: a symbolic `Var` receiver (no impl by
-    design), an under-determined key (an operand still `Unknown`/`Var` upstream —
-    no doubled diagnostic), and an **empty** projected key (a trait whose type
-    param never reaches an operand position, e.g. `Countable<T>` keyed by the
-    fallback subject — the receiver-fit E0702 owns that case). Negative golden
-    `tests/types/operator_add_mixed_sign_no_impl.cktest` (trapped E0728) + a
-    positive control (`u32 + u32` clean) landed; heterogeneous tower / const-param
-    Concat/Equals / where-bound paths unaffected.
-63. **NEW, minted and CLOSED in the same breath by `291bf9a`** — a record
-    field initialized from a MULTI-WORD record VARIABLE dropped its
-    trailing words (soundness): `value_repr` classified an aggregate local
-    by raw word count (`Some(1) => Int`), but a record local is a ONE-word
-    frame-base POINTER standing for an N-word value, so a 2-word `Region`
-    field under-sized its frame and let the adjacent field clobber the
-    dropped word. Fixed by classifying an aggregate local from its recorded
-    TYPE first; proof `record_field_words` (a 2-word `Span` in a `Box`
-    field, crossed by value both ways, both words + a trailing scalar read
-    back exact).
-64. **NEW — surface `if` parses but lowers to `Unsupported`.**
-    `ck_parser`'s `IfExpr`/`ElseBranch` (slice 21) is real, tested grammar,
-    but `ck_resolve::lower::lower_expr`'s HIR-lowering match has no
-    `SyntaxKind::IfExpr` arm — it falls through to the catch-all
-    `_ => Unsupported`. An inert surface: it parses clean, then dies at
-    lowering the instant it's reached. Owner scheduling wanted (`match` is
-    the landed conditional-value surface; whether `if` is sugar over it, a
-    parallel surface, or dead grammar to delete is a design call, not an
-    implementation one).
-65. **NEW — the residual half of #57: test-fn parameters resolve only as
-    effect/mock interfaces, never as data.** A `test fn`'s parameter list
-    names what the test framework injects — a mock effect (`test fn
-    t(b: Beacon)`), a compiler artifact (`test fn t(tokens: Tokens)`) — by
-    design (`docs/effects.md`, `docs/compiler-level-testing.md`: "the
-    parameter list is the truth"). There is no surface for a CALLER to
-    inject an arbitrary data value (a `Region`, a buffer) into a `test fn`
-    from outside; a test needing one must still acquire it itself, inside
-    the body (which #57's `ccb8d1c` fix now makes possible). Whether this
-    is a real gap or the correct design (mocks-as-parameters was never
-    meant to carry arbitrary data) is an open question, not assumed either
-    way.
-66. ~~tag-parameterized annotation lift E0742 + the two follow-on gaps~~ —
-    **CLOSED by `54ba82a` + `f6bc995`** (both landed on `wip_v2`). Follow-up to debt #32
-    (`b1334df`): `param_args::check_type_expr` (the value-parameter
-    argument-form validator) fires E0742 on ANY node in a value slot,
-    walking the CST directly and never consulting `value_slot_tag` (the
-    lift's bare-variant→`ConstValue::Tag` rule) — so `let a: Money<USD>`
-    was rejected before the tag rule ever ran. The sibling's fix asks
-    `check_type_expr` the same predicate. Two ADDITIONAL, unrelated gaps
-    the two follow-on gaps are closed by `f6bc995`: (1) impl heads resolve
-    traits project-globally (module-local wins first; a head naming no
-    trait anywhere is E0753, no more silent drop) — proven by the
-    `cross_impl_add` stone (app `impl Add<Money<USD>,…>` over the Prelude
-    `Add`, exit 42); (2) `.value` on a SCALAR-rep newtype types as the
-    scalar and lowers as the identity retype.
-68. **NEW — `project_traps` reports clean where `ckc run` shows real
-    body-level errors** (found by the tag-dispatch slice, 54ba82a): the
-    trap path and the run path diverge on body-level checks — the same
-    vacuous-green family as the retired #58. Deserves a repro + unification
-    of the two check depths.
-67. **NEW — the R5 bare-literal scanner cannot distinguish an opcode string
-    from a type-name string.** `r5_abi_path_selects_on_shape_never_a_type_name`
-    (`ck_driver/tests/architecture/scan.rs::is_bare_identifier`) flags ANY
-    bare-identifier-shaped string literal in the ABI-path files, on the
-    theory that only a `match type_name` selector would ever write one. If
-    the ABI path ever legitimately needed a floor-opcode string (e.g. an
-    intrinsic-name dispatch), the scanner could not tell it apart from a
-    forbidden `== "String"` selector — a false positive today (no such
-    string currently exists in-scope, so the rule is vacuously satisfied),
-    a false-negative risk tomorrow (a real violation disguised as an
-    "opcode string" would also pass). RESOLVED in practice by `dd5258f`
-    (the w2c-selectors slice, landed after this file's base): `call.rs`'s
-    legit opcode literals (`load`/`store`/`ck_syscall`) were hoisted to
-    named constants off the R5 path and `R5_ABI_PATH` widened to cover
-    `call.rs` — the scanner's blind spot is no longer load-bearing there.
-    The scanner-refinement question itself remains a design note.
-All earlier entries (1, 5–9, 17, 20, 22, 24, 30, 39–42) carry forward
-unchanged (#17 E0741 span oddity; #20 `Panic::raise` hint width relaxation
-— checked and explicitly LEFT by `844c262`, not a gap; #30 E0726/E0718 in
-`tests/types` unruled, owner confirmation wanted; #33 and #43 verified
-long-closed at `69961b6`'s `0bb27d9` — both correctly absent from every
-range already, the archaeology sweep just double-checked).
+- #51 (div/mod avoidance) — remains CLOSED; 8a's probe re-confirmed `/`/`%`
+  lower via Floor.sdiv/srem on the Int path.
+- #64 (surface `if` lowers to `Unsupported`) — **still open, bit twice this
+  session** (the parked `days_from_civil` if-body would have died at runtime;
+  re-authored as `match`). Owner scheduling still wanted: sugar over `match`,
+  parallel surface, or dead grammar.
+- #48 (novel-glyph lexer) — still open; now load-bearing for the `??` return
+  path (owner ruling above).
+- **NEW #69 — suite container-contention flake**: `alloc_roundtrip_run` red
+  once under the parallel full suite ("`ck` exited with a status code",
+  0.21s), deterministic green ×2 in isolation. Runtime tests share the alpine
+  container under `cargo test` parallelism. Deserves a repro/serialization
+  pass before it erodes trust in suite reds.
+- **NEW #70 — `conforms` compares NamedTuple positionally, ignoring field
+  names**: capture-record names are inspection-only; a fold param spelling the
+  right types in the wrong name order passes conformance. Tighten when named
+  tuples gain name-aware conformance, or rule it as intended.
+- **NEW #71 — capture_shape fail-softs**: Optional captures (tags ≥10) and
+  sub-pattern-ref captures synthesize `Ty::Unknown` (reconstructing
+  `Option<T>` would name `Option` in Rust — forbidden); DateTime's
+  `<d: Date>`/`<t: Time>` type-refs return −1 from capture_shape. Scalar
+  strictness is real (the mismatch negative proves it); optional/sub-pattern
+  strictness is deferred — likely wants the synthesis to go through the
+  evaluator/coherence rather than Rust naming.
+- **NEW #72 — the settle pass builds a fresh MatcherHarness** (a full
+  independent stdlib compile) whenever an app declares its own claims; share
+  the closure's provider when the lexer integration (8d) touches this path
+  anyway.
+- All other entries (1, 5–9, 17, 20, 22, 24, 30, 39–42, 45–48, 53, 55, 60,
+  65, 67, 68) carry forward unchanged.
 
 ## State at stop
 
-- Branch `wip_v2`; tip: this handoff commit → `6479f6c` → `7ef509f` →
-  `e98adec` → `fa75f9e` → `e449d67` → `2b2a968` (the eleventh session's
-  close-out; its twelve commits beneath).
-- Worktrees: `.worktrees/operators-b2` **SPENT** (B2+C1 landed from it;
-  branches `slice-operators-b2` + `landing-final`, trees identical to the
-  landed tip — safe to delete on owner word), with the tenth session's
-  spent set: `.claude/worktrees/agent-a869cf5e8b283f87f`,
-  `agent-afeb1f75bbb7af68e`, `baseline-turbofish`.
-- Main tree: owner's untracked `meta.stream` + the parallel session's LIVE
-  uncommitted Tensor work (`Tensor.ck`/`Tensor.ckh`/`tensor_matvec/`) — do
-  not touch, land only staged sets.
+- Branch `wip_v2`; tip `5d5c4a5` (this handoff commit lands on top). The
+  session's nine commits interleave with the owner's parallel tensor-session
+  commits (tensor_bisect/unlearn/isolate/compose/fedv2/FED-6) — no conflicts;
+  landing sets were kept strictly isolated.
+- Main tree: owner's untracked `meta.stream` + `ml-challenges.md` — DO NOT
+  TOUCH.
+- Worktrees: `.claude/worktrees/agent-a7daeb438c6d8e48a` SPENT (the perf-gate
+  slice; ported and landed as `e3d80d9` — safe to delete on owner word), plus
+  the previously-listed spent set from earlier sessions.
+- The installed `ckc` (`~/.local/bin` → libexec) was re-deployed mid-session
+  and is current as of `02eaf8e`-era code; NOT re-deployed after 8b/8c
+  (compiler changed). Run `./scripts/deploy.sh` at pickup before using the
+  installed `ckc` for anything measured.
 
 ## NEXT SESSION — ordered work
 
-1. **Phase boundary: present the slice-8 (prelude/literals) plan** for owner
-   sign-off — `LiteralDSL.ck` + the bounded-regular engine (extending the
-   landed `const_eval.rs` fold), world types, the `Literal<T>` claims, the
-   String/List literal-binding kill, and the condemned-selector retirement
-   (`of_str`/`str_len`/`as_str` → record access — the B2 ruling condemned
-   them; debt #60's concat-allocation story rides the actors phase after).
-2. ~~**Debt #50 guard**~~ — **MOOT**: the real >2-word record/union ABI
-   landed on both crossing directions (`acd3f07`/`8cadc9b` args, `9b7407f`
-   returns) instead of the guard; #50 is CLOSED (register below).
-3. **Owner ratifications** (above, now a longer list): the 822→840→845 cap,
-   E0748/E0749/E0750–53, the `ShortCircuit` deviation, the sret
-   law-premise note, `dead_code = "deny"` re-enable timing.
-4. ~~Doc truth-up pass (debts #45/#47/#53/#61, the `docs/impl/**` half of
-   #44)~~ — **THIS SLICE (`slice-w4-docs`)**: #61 CLOSED, #44's turbofish-
-   spelling half done in `docs/impl/type-system/`, #53's tables updated
-   (naming/roster; the fuller historical-narrative pass stays open), #45/
-   #47 partially folded in (the same stale-comment sweep). Debt #58 (the
-   check footgun) is IN FLIGHT on `w3-traits-key`, not this slice — merge
-   and re-verify at the next base bump.
+1. **Slice 8d — the literal pipeline goes end-to-end + the KILL half.**
+   Lexer marker dispatch (markers from the settled LiteralClaims table; on a
+   trigger, run `match_literal` through the evaluator → one
+   `TypedLiteral{claim, captures, span}` token, naming no type); literal
+   self-typing at check (claim → TypeId); the `from_literal` const-fold at
+   lower (the evaluator over the fold body → the newtype's repr words →
+   iconst, per plan_literals §5); a RUNTIME corpus stone proving
+   `#12121200` folds and runs. **THE KILL (owner ruled "retrofit NOW"):**
+   String/List literals move onto the Literal path — delete the hardcoded
+   bindings in `check_lit.rs` (`Lit::Str`→String, `synth_list_at`→List) and
+   the string-text re-read; the forbidden-branch arch-test lands with the
+   kill. Watch #72 (share the harness) and #70/#71 (strictness) en route.
+2. **Slice 8e — closeout.** `data Color` docs rename; re-enable workspace
+   `dead_code = "deny"` + sweep (the owner's "after slice 8" condition is
+   then met); docs truth-up: `docs/traits.md:26` "no associated constants"
+   (stale against plan_literals §2 since 8-pre — verified no lock backs it),
+   `docs/*` literal-pipeline pages, R8 roster widening if ratified.
+3. **Owner ratifications** (the batch above).
+4. **Debt #69** (suite container flake) — cheap, worth killing early.
 
 ## Pickup checklist
 
 ```
-git -C ~/Projects/CkLang log --oneline -7      # handoff → 6479f6c … e449d67 → 2b2a968
-git -C ~/Projects/CkLang status --short        # Tensor work + meta.stream — DO NOT TOUCH
-cd ~/Projects/CkLang/src/rust && cargo test --workspace --no-fail-fast
-# EXPECT: zero Rust-level failures; the 3 soft-assert canaries echo FAILED
-# in captured CkLang-runner stdout only (debt #54).
-cargo test -p ck_driver --test architecture    # 21/21 (O1/O2/O3, V4/V5, r8)
-cargo test -p ck_driver --test string_eq_run   # the Equals/Concat canary
+git -C ~/Projects/CkLang log --oneline -12    # handoff → 5d5c4a5 → 24a76a4 … 02eaf8e
+git -C ~/Projects/CkLang status --short      # meta.stream + ml-challenges.md — DO NOT TOUCH
+cd ~/Projects/CkLang && ./scripts/deploy.sh  # the installed ckc is stale (post-8b/8c compiler)
+cd src/rust && cargo test --workspace --no-fail-fast   # EXPECT: exit 0, 197 binaries
+cargo test -p ck_driver --test architecture            # 22/22
+cargo test -p ck_driver --test matcher_eval_run        # 9/9 — the CkLang matcher via the evaluator
+cargo test -p ck_driver --test literal_claims_settle   # the live claim table
+ckc run tests/corpus/primes_actor_garage_wheel_v3      # ≥ ~53k passes (floor 12k, ceiling 135 calls)
 ```
-Then read `plan.md` (the const-param intrusion entry is new) →
-`plan_execution.md` → this file. The next act is the slice-8 phase-boundary
-plan; `plan_literals.md` + `slice_prelude.md` are its law and runbook.
+Then read `plan.md` (the slice-8 entry is rewritten — evaluator + CkLang
+matcher) → `plan_literals.md` (bounded loops; the stage-2 seam) →
+`plan_execution.md` → this file. The next act is slice 8d.
