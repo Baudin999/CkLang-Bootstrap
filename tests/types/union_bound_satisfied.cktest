@@ -1,0 +1,15 @@
+# page: /src/UnionBound.ck
+
+mod UnionBound
+
+record Cat { name: String }
+
+record Dog { name: String }
+
+fn pick<T>(x: T) -> T where T is Cat or Dog { x }
+
+fn run(c: Cat) -> Cat { pick::<Cat>(c) }
+
+# expected: diagnostics
+
+(none)

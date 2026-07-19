@@ -1,0 +1,31 @@
+# page: /src/UnionBound.ck
+
+mod UnionBound
+
+record Cat { name: String }
+
+record Dog { name: String }
+
+record Fish { name: String }
+
+fn pick<T>(x: T) -> T where T is Cat or Dog { x }
+
+fn run(f: Fish) -> Fish { pick::<Fish>(f) }
+
+# trap
+
+E0750: 11, 27
+
+# expected: diagnostics
+
+error[E0750]: unsatisfied bound `T is Cat or Dog`: `Fish` is not one of `Cat or Dog`
+  note: bound declared here
+  --> /src/UnionBound.ck:11:27
+   |
+ 7 | record Fish { name: String }
+ 8 |
+ 9 | fn pick<T>(x: T) -> T where T is Cat or Dog { x }
+   |                                 ^^^^^^^^^^^ note
+10 |
+11 | fn run(f: Fish) -> Fish { pick::<Fish>(f) }
+   |                           ^^^^^^^^^^^^^^^ E0750

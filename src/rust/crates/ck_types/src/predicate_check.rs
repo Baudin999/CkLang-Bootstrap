@@ -24,7 +24,7 @@ use ck_span::Span;
 
 use crate::check_util::render_ty;
 use crate::coherence::{ProjectCoherenceTable, Satisfies};
-use crate::diag::{e0710_concrete, e0710_discharge, e0712};
+use crate::diag::{e0710_concrete, e0710_discharge, e0712, e0750};
 use crate::instantiate::Instantiation;
 use crate::lift::GenericParam;
 use crate::predicate::{Predicate, PredicateBound};
@@ -135,6 +135,29 @@ fn eval_concrete_predicate(
                 pred.span,
             ));
         }
+        PredicateBound::Union(members) => {
+            // Membership: the concrete `T` must be `assignable` to at least one
+            // enumerated member. Each member is run through the instantiation
+            // (harmless identity for Floor's all-concrete lists, correct if a
+            // member ever names another type parameter). A member of none is the
+            // unsatisfied union bound E0750.
+            let satisfied = members.iter().any(|member| {
+                let expected = inst.apply(&inst.substitute(member));
+                assignable(concrete, &expected)
+            });
+            if !satisfied {
+                let constrained = env.interner.resolve(pred.constrained_name).to_owned();
+                let bound = render_bound(env, &pred.bound);
+                let concrete_name = render_ty(concrete, env.interner);
+                diagnostics.push(e0750(
+                    &constrained,
+                    &bound,
+                    &concrete_name,
+                    call_span,
+                    pred.span,
+                ));
+            }
+        }
         PredicateBound::Stub(_) => {
             let bound = render_bound(env, &pred.bound);
             diagnostics.push(e0712(&bound, call_span, pred.span));
@@ -191,6 +214,12 @@ fn discharge_predicate(
 fn normalize_bound(bound: &PredicateBound, inst: &Instantiation) -> PredicateBound {
     match bound {
         PredicateBound::Concrete(ty) => PredicateBound::Concrete(inst.apply(&inst.substitute(ty))),
+        PredicateBound::Union(members) => PredicateBound::Union(
+            members
+                .iter()
+                .map(|ty| inst.apply(&inst.substitute(ty)))
+                .collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -205,5 +234,10 @@ fn render_bound(env: &PredicateEnv, bound: &PredicateBound) -> String {
             .to_owned(),
         PredicateBound::Concrete(ty) => render_ty(ty, env.interner),
         PredicateBound::Stub(sym) => env.interner.resolve(*sym).to_owned(),
+        PredicateBound::Union(members) => members
+            .iter()
+            .map(|ty| render_ty(ty, env.interner))
+            .collect::<Vec<_>>()
+            .join(" or "),
     }
 }

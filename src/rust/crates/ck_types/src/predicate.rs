@@ -72,6 +72,13 @@ pub enum PredicateBound {
     /// [`STUB_TRAIT_NAME`]) — reaching it fires the **E0712** stub. Carries the
     /// bound's interned name so the diagnostic names the missing trait.
     Stub(Symbol),
+    /// `T is i8 or i16 or … or u64` — a **union bound**: the constrained type
+    /// must be one of the enumerated members (the Floor scalar-ISA leaves'
+    /// `where`-lists are all this shape). Decided by [`assignable`](crate::assignable)
+    /// of the concrete `T` against each member; membership in *any* satisfies
+    /// the bound, a member of *none* is the unsatisfied-bound **E0750**. Carries
+    /// the members in source order (for the diagnostic's `A or B` rendering).
+    Union(Vec<Ty>),
 }
 
 /// Lift a fn's `where`-clause predicates into [`Predicate`]s, resolving each
@@ -140,10 +147,21 @@ fn resolve_bound(
     interner: &mut Interner,
     generics: GenericParamMap<'_>,
 ) -> Option<PredicateBound> {
-    // A union bound (`T is Show or Hash`) is not a single leaf — defer to the
-    // parser extension that lands the combinators.
+    // A union bound (`T is i8 or … or u64`) is an *enumerated* set of concrete
+    // member types — the Floor scalar-ISA `where`-lists. Lift each member to its
+    // concrete `Ty`; the call-site check decides membership by `assignable`
+    // against the list. Fail-soft if fewer than two members survive or any
+    // member does not lift to a concrete type (a not-yet-supported trait union),
+    // matching the drop discipline the single-leaf paths use below.
     if bound.is_union() {
-        return None;
+        let members: Vec<Ty> = bound
+            .members()
+            .map(|member| lift_required_type_ref(member, src, scope, interner, generics))
+            .collect();
+        if members.len() < 2 || members.iter().any(|ty| matches!(ty, Ty::Unknown)) {
+            return None;
+        }
+        return Some(PredicateBound::Union(members));
     }
     let head = head_segment_name(bound.node(), src)?;
 
@@ -242,9 +260,15 @@ mod tests {
             name: cat,
             span: span(),
         });
+        let dog = interner.intern("Dog");
+        let dog_id = interner.alloc_type(TypeData {
+            name: dog,
+            span: span(),
+        });
         let mut scope = ModuleScope::new(module);
         scope.insert(entry(show, ItemRef::Trait(show_id))).unwrap();
         scope.insert(entry(cat, ItemRef::Type(cat_id))).unwrap();
+        scope.insert(entry(dog, ItemRef::Type(dog_id))).unwrap();
         scope
     }
 
@@ -309,6 +333,37 @@ mod tests {
         );
         assert_eq!(preds.len(), 1);
         assert!(matches!(preds[0].bound, PredicateBound::Stub(_)));
+    }
+
+    #[test]
+    fn union_bound_lifts_to_union_leaf() {
+        let mut interner = Interner::new();
+        let scope = scope_with(&mut interner);
+        let preds = lift_first_fn(
+            "mod M\nfn f<T>(x: T) -> T where T is Cat or Dog { x }\n",
+            &scope,
+            &mut interner,
+        );
+        assert_eq!(preds.len(), 1);
+        let PredicateBound::Union(members) = &preds[0].bound else {
+            panic!("expected a union bound, got {:?}", preds[0].bound);
+        };
+        assert_eq!(members.len(), 2);
+        assert!(members.iter().all(|m| matches!(m, Ty::Nominal { .. })));
+    }
+
+    #[test]
+    fn union_bound_with_an_unknown_member_is_dropped() {
+        let mut interner = Interner::new();
+        let scope = scope_with(&mut interner);
+        // `Nope` is neither trait nor concrete type — a union carrying it lifts
+        // no member and is dropped fail-soft (the single-leaf drop discipline).
+        let preds = lift_first_fn(
+            "mod M\nfn f<T>(x: T) -> T where T is Cat or Nope { x }\n",
+            &scope,
+            &mut interner,
+        );
+        assert!(preds.is_empty());
     }
 
     #[test]

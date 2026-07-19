@@ -41,42 +41,42 @@ newtype Handle     = usize
 newtype TickHandle = usize
 
 // ── Integer arithmetic — signedness-agnostic, full int set (negate too) ──
-fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
-fn isub<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
-fn imul<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
-fn ineg<T>(a: T) -> T       where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
+fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn isub<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn imul<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn ineg<T>(a: T) -> T       where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
 
 // ── Integer divide & remainder — signed/unsigned split ──
 fn sdiv<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64
-fn udiv<T>(a: T, b: T) -> T where T is u8 or u16 or u32 or u64
+fn udiv<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64
 fn srem<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64
-fn urem<T>(a: T, b: T) -> T where T is u8 or u16 or u32 or u64
+fn urem<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64
 
 // ── Integer comparison — eq/ne sign-blind; ordering split ──
-fn ieq<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or Char or Bool or bit
-fn ine<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or Char or Bool or bit
+fn ieq<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit
+fn ine<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit
 fn slt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
 fn sle<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
 fn sgt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
 fn sge<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64
-fn ult<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char
-fn ule<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char
-fn ugt<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char
-fn uge<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char
+fn ult<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char
+fn ule<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char
+fn ugt<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char
+fn uge<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char
 
 // ── Bitwise & shifts — sign-blind incl. bit; right-shift is the split ──
-fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
-fn bor<T>(a: T, b: T)  -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
-fn bxor<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
-fn bnot<T>(a: T)       -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
-fn ishl<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit
+fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
+fn bor<T>(a: T, b: T)  -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
+fn bxor<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
+fn bnot<T>(a: T)       -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
+fn ishl<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit
 fn sshr<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64
-fn ushr<T>(a: T, n: T) -> T where T is u8 or u16 or u32 or u64 or bit
+fn ushr<T>(a: T, n: T) -> T where T is u8 or byte or u16 or u32 or u64 or bit
 
 // ── Width coercion ──
-fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
-fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
-fn uextend<From, To>(x: From) -> To where From is u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64
+fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
+fn uextend<From, To>(x: From) -> To where From is u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64
 
 // ── Float arithmetic & comparison ──
 fn fadd<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64

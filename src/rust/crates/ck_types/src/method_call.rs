@@ -564,7 +564,9 @@ pub(crate) fn resolve_method_call(
             .filter(|p| p.var == *var)
             .filter_map(|p| match p.bound {
                 PredicateBound::Trait(trait_id) => Some(trait_id),
-                PredicateBound::Concrete(_) | PredicateBound::Stub(_) => None,
+                PredicateBound::Concrete(_)
+                | PredicateBound::Stub(_)
+                | PredicateBound::Union(_) => None,
             })
             .collect(),
         // A union, function, primitive, `Unit`, `EmptyString`, … implements no

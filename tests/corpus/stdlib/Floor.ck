@@ -46,42 +46,42 @@
 mod Floor
 
 // ── Integer arithmetic — signedness-agnostic, full int set (negate too) ──
-fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.iadd(a, b)
-fn isub<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.isub(a, b)
-fn imul<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.imul(a, b)
-fn ineg<T>(a: T) -> T       where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.ineg(a)
+fn iadd<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.iadd(a, b)
+fn isub<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.isub(a, b)
+fn imul<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.imul(a, b)
+fn ineg<T>(a: T) -> T       where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.ineg(a)
 
 // ── Integer divide & remainder — signed/unsigned split ──
 fn sdiv<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 = intrinsic.sdiv(a, b)
-fn udiv<T>(a: T, b: T) -> T where T is u8 or u16 or u32 or u64 = intrinsic.udiv(a, b)
+fn udiv<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64 = intrinsic.udiv(a, b)
 fn srem<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 = intrinsic.srem(a, b)
-fn urem<T>(a: T, b: T) -> T where T is u8 or u16 or u32 or u64 = intrinsic.urem(a, b)
+fn urem<T>(a: T, b: T) -> T where T is u8 or byte or u16 or u32 or u64 = intrinsic.urem(a, b)
 
 // ── Integer comparison — eq/ne sign-blind over every int-repr type; ordering split ──
-fn ieq<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_eq(a, b)
-fn ine<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_ne(a, b)
+fn ieq<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_eq(a, b)
+fn ine<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or Char or Bool or bit = intrinsic.icmp_ne(a, b)
 fn slt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 = intrinsic.icmp_slt(a, b)
 fn sle<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 = intrinsic.icmp_sle(a, b)
 fn sgt<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 = intrinsic.icmp_sgt(a, b)
 fn sge<T>(a: T, b: T) -> Bool where T is i8 or i16 or i32 or i64 = intrinsic.icmp_sge(a, b)
-fn ult<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char = intrinsic.icmp_ult(a, b)
-fn ule<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char = intrinsic.icmp_ule(a, b)
-fn ugt<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char = intrinsic.icmp_ugt(a, b)
-fn uge<T>(a: T, b: T) -> Bool where T is u8 or u16 or u32 or u64 or Char = intrinsic.icmp_uge(a, b)
+fn ult<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char = intrinsic.icmp_ult(a, b)
+fn ule<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char = intrinsic.icmp_ule(a, b)
+fn ugt<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char = intrinsic.icmp_ugt(a, b)
+fn uge<T>(a: T, b: T) -> Bool where T is u8 or byte or u16 or u32 or u64 or Char = intrinsic.icmp_uge(a, b)
 
 // ── Bitwise & shifts — sign-blind incl. bit; right-shift is the signedness split ──
-fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit = intrinsic.band(a, b)
-fn bor<T>(a: T, b: T)  -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit = intrinsic.bor(a, b)
-fn bxor<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit = intrinsic.bxor(a, b)
-fn bnot<T>(a: T)       -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit = intrinsic.bnot(a)
-fn ishl<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 or bit = intrinsic.ishl(a, n)
+fn band<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit = intrinsic.band(a, b)
+fn bor<T>(a: T, b: T)  -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit = intrinsic.bor(a, b)
+fn bxor<T>(a: T, b: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit = intrinsic.bxor(a, b)
+fn bnot<T>(a: T)       -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit = intrinsic.bnot(a)
+fn ishl<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 or bit = intrinsic.ishl(a, n)
 fn sshr<T>(a: T, n: T) -> T where T is i8 or i16 or i32 or i64 = intrinsic.sshr(a, n)
-fn ushr<T>(a: T, n: T) -> T where T is u8 or u16 or u32 or u64 or bit = intrinsic.ushr(a, n)
+fn ushr<T>(a: T, n: T) -> T where T is u8 or byte or u16 or u32 or u64 or bit = intrinsic.ushr(a, n)
 
 // ── Width coercion — the `e::T` turbofish surface (values_02 §1b) lowers here ──
-fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.ireduce(x)   // narrow: low bits
-fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.sextend(x)   // widen, signed source
-fn uextend<From, To>(x: From) -> To where From is u8 or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or u16 or u32 or u64 = intrinsic.uextend(x)   // widen, unsigned source
+fn ireduce<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.ireduce(x)   // narrow: low bits
+fn sextend<From, To>(x: From) -> To where From is i8 or i16 or i32 or i64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.sextend(x)   // widen, signed source
+fn uextend<From, To>(x: From) -> To where From is u8 or byte or u16 or u32 or u64 and To is i8 or i16 or i32 or i64 or u8 or byte or u16 or u32 or u64 = intrinsic.uextend(x)   // widen, unsigned source
 
 // ── Float arithmetic & comparison — no signedness; f8/f16 share the f32 repr ──
 fn fadd<F>(a: F, b: F) -> F   where F is f8 or f16 or f32 or f64 = intrinsic.fadd(a, b)
