@@ -77,6 +77,17 @@ const SANCTIONED_OPCODES: &[&str] = &[
     "close",
     "clock_gettime",
     "nanosleep",
+    // IO widening (owner decision, 2026-07-19): file read + the socket family.
+    "read",
+    "socket",
+    "connect",
+    "sendto",
+    "recvfrom",
+    "bind",
+    "listen",
+    "getsockname",
+    "setsockopt",
+    "accept4",
     // §2a — the ONE sanctioned non-1:1 grain (the recurring tick). No second
     // grain is ever added.
     "tick",

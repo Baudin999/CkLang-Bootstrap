@@ -181,6 +181,17 @@ fn syscall_by_opcode(op: &str) -> Option<SyscallSpec> {
         "close" => (3, Marshal::PassThrough),
         "clock_gettime" => (228, Marshal::PassThrough),
         "nanosleep" => (35, Marshal::PassThrough),
+        // IO widening (owner decision, 2026-07-19): file read + the socket family.
+        "read" => (0, Marshal::PassThrough),
+        "socket" => (41, Marshal::PassThrough),
+        "connect" => (42, Marshal::PassThrough),
+        "sendto" => (44, Marshal::PassThrough),
+        "recvfrom" => (45, Marshal::PassThrough),
+        "bind" => (49, Marshal::PassThrough),
+        "listen" => (50, Marshal::PassThrough),
+        "getsockname" => (51, Marshal::PassThrough),
+        "setsockopt" => (54, Marshal::PassThrough),
+        "accept4" => (288, Marshal::PassThrough),
         _ => return None,
     };
     Some(SyscallSpec { nr, marshal })

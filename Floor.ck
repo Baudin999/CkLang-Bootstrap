@@ -185,6 +185,20 @@ fn openat(dirfd: i64, path: Region, flags: i64, mode: i64) -> i64 = intrinsic.op
 fn close(fd: i64) -> i64                                  = intrinsic.close(fd)
 fn clock_gettime(clock_id: i64, out: Region) -> i64       = intrinsic.clock_gettime(clock_id, out)
 fn nanosleep(req: Region, rem: i64) -> i64                = intrinsic.nanosleep(req, rem)
+// ── IO widening (owner decision, 2026-07-19): file read + the socket family ──
+// Every pointer-taking arg is a `Region` — it marshals as ONE word (its base
+// address, frame word 0) via the generic `emit_syscall_arg` rebase, so all ten
+// fit the fixed 6-arg trampoline and the generic `PassThrough` marshal.
+fn read_bytes(fd: i64, buf: Region, len: i64) -> i64        = intrinsic.read(fd, buf, len)
+fn socket(domain: i64, stype: i64, protocol: i64) -> i64    = intrinsic.socket(domain, stype, protocol)
+fn bind(fd: i64, addr: Region, addrlen: i64) -> i64         = intrinsic.bind(fd, addr, addrlen)
+fn connect(fd: i64, addr: Region, addrlen: i64) -> i64      = intrinsic.connect(fd, addr, addrlen)
+fn listen(fd: i64, backlog: i64) -> i64                     = intrinsic.listen(fd, backlog)
+fn accept4(fd: i64, addr: Region, addrlen: Region, flags: i64) -> i64 = intrinsic.accept4(fd, addr, addrlen, flags)
+fn getsockname(fd: i64, addr: Region, addrlen: Region) -> i64 = intrinsic.getsockname(fd, addr, addrlen)
+fn setsockopt(fd: i64, level: i64, optname: i64, optval: Region, optlen: i64) -> i64 = intrinsic.setsockopt(fd, level, optname, optval, optlen)
+fn sendto(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: i64) -> i64 = intrinsic.sendto(fd, buf, len, flags, addr, addrlen)
+fn recvfrom(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: Region) -> i64 = intrinsic.recvfrom(fd, buf, len, flags, addr, addrlen)
 
 // ── The one sanctioned non-1:1 grain — the recurring tick (setInterval / Timer.Start) ──
 // NOT a machine emission, and NOT a loop the program runs. It REGISTERS `handler`

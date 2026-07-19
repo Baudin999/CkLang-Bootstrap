@@ -107,3 +107,14 @@ fn openat(dirfd: i64, path: String, flags: i64, mode: i64) -> i64
 fn close(fd: i64) -> i64
 fn clock_gettime(clock_id: i64, out: Region) -> i64
 fn nanosleep(req: Region, rem: i64) -> i64
+// ── IO widening (owner decision, 2026-07-19): file read + the socket family ──
+fn read_bytes(fd: i64, buf: Region, len: i64) -> i64
+fn socket(domain: i64, stype: i64, protocol: i64) -> i64
+fn bind(fd: i64, addr: Region, addrlen: i64) -> i64
+fn connect(fd: i64, addr: Region, addrlen: i64) -> i64
+fn listen(fd: i64, backlog: i64) -> i64
+fn accept4(fd: i64, addr: Region, addrlen: Region, flags: i64) -> i64
+fn getsockname(fd: i64, addr: Region, addrlen: Region) -> i64
+fn setsockopt(fd: i64, level: i64, optname: i64, optval: Region, optlen: i64) -> i64
+fn sendto(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: i64) -> i64
+fn recvfrom(fd: i64, buf: Region, len: i64, flags: i64, addr: Region, addrlen: Region) -> i64
