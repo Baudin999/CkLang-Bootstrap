@@ -150,6 +150,43 @@ pub(super) fn emit_call_value(
     Err(CodegenError::Unsupported(callee_span))
 }
 
+/// Lower a call in **multi-word consumption position** — the words-list twin of
+/// [`emit_call_value`], pushing the call's value word(s) onto `out`. A
+/// value-returning **user fn** yields its result words verbatim: one for a
+/// scalar, the `(ptr, len)` pair for a two-word `String` (`ValueRepr::Str`), the
+/// flattened fields for a record — each selected by the return ABI's width,
+/// never a type name (the concat `++` now lowers to a `Concat::concat` call whose
+/// two-word String result a single `Value` cannot hold). A **leaf** call (a
+/// machine-op / syscall) is always one word, taken through [`emit_call_value`].
+pub(super) fn emit_call_words(
+    fb: &mut FunctionBuilder,
+    module: &mut ObjectModule,
+    inputs: &UnitMainBody<'_>,
+    locals: &LocalSlots,
+    call_id: ExprId,
+    out: &mut Vec<Value>,
+) -> Result<(), CodegenError> {
+    let node = inputs.body.expr(call_id);
+    let ExprKind::Call { callee, args } = &node.kind else {
+        return Err(CodegenError::Unsupported(node.span));
+    };
+    if let Some(fn_id) = user_fn_callee(inputs, *callee)
+        && let Some(&func_id) = inputs.user_fns.get(&fn_id)
+    {
+        let mut arg_vals = Vec::new();
+        for &arg in args {
+            user_fn::emit_call_arg(fb, module, inputs, locals, arg, &mut arg_vals)?;
+        }
+        let func_ref = module.declare_func_in_func(func_id, fb.func);
+        let call = fb.ins().call(func_ref, &arg_vals);
+        out.extend(fb.inst_results(call).to_vec());
+        return Ok(());
+    }
+    let value = emit_call_value(fb, module, inputs, locals, call_id)?;
+    out.push(value);
+    Ok(())
+}
+
 /// The `(module, op)` registered name of an intrinsic call's callee, its resolved
 /// [`FnId`] (the key into [`super::IntrinsicReshape`]), plus the callee's source
 /// span (the key into [`super::MemTypes`] and the error span). The callee resolves
@@ -283,7 +320,12 @@ fn str_abi_word(
             return Err(CodegenError::Unsupported(callee_span));
         };
         let mut region_words = Vec::new();
-        emit_arg(fb, module, inputs, locals, *region, &mut region_words)?;
+        // The region flattens by the generic FC-a boundary law: a `Region` LOCAL
+        // is held as a frame base pointer (one word), so it must be flattened to
+        // its `(offset, size)` pair here — `emit_call_arg` reads the layout and
+        // loads both words, exactly as a user-fn call site does. A genuine
+        // two-word value (a param) passes straight through.
+        super::user_fn::emit_call_arg(fb, module, inputs, locals, *region, &mut region_words)?;
         let [ptr, _size] = region_words.as_slice() else {
             return Err(CodegenError::Unsupported(callee_span));
         };
@@ -299,7 +341,10 @@ fn str_abi_word(
         return Err(CodegenError::Unsupported(callee_span));
     };
     let mut words = Vec::new();
-    emit_arg(fb, module, inputs, locals, *s, &mut words)?;
+    // The String / Region operand flattens by the same generic law: a `String`
+    // passes its `(ptr, len)` pair straight through (not a record layout), a
+    // `Region` held as a base pointer flattens to its two words.
+    super::user_fn::emit_call_arg(fb, module, inputs, locals, *s, &mut words)?;
     let [ptr, len] = words.as_slice() else {
         return Err(CodegenError::Unsupported(callee_span));
     };

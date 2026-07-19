@@ -61,6 +61,8 @@ impl Add<u8,  u8,  u8>  { fn add(a: u8,  b: u8)  -> u8  = Floor::iadd(a, b) }
 impl Add<u16, u16, u16> { fn add(a: u16, b: u16) -> u16 = Floor::iadd(a, b) }
 impl Add<u32, u32, u32> { fn add(a: u32, b: u32) -> u32 = Floor::iadd(a, b) }
 impl Add<u64, u64, u64> { fn add(a: u64, b: u64) -> u64 = Floor::iadd(a, b) }
+impl Add<f8,  f8,  f8>  { fn add(a: f8,  b: f8)  -> f8  = Floor::fadd(a, b) }
+impl Add<f16, f16, f16> { fn add(a: f16, b: f16) -> f16 = Floor::fadd(a, b) }
 impl Add<f32, f32, f32> { fn add(a: f32, b: f32) -> f32 = Floor::fadd(a, b) }
 impl Add<f64, f64, f64> { fn add(a: f64, b: f64) -> f64 = Floor::fadd(a, b) }
 
@@ -76,6 +78,8 @@ impl Sub<u8,  u8,  u8>  { fn sub(a: u8,  b: u8)  -> u8  = Floor::isub(a, b) }
 impl Sub<u16, u16, u16> { fn sub(a: u16, b: u16) -> u16 = Floor::isub(a, b) }
 impl Sub<u32, u32, u32> { fn sub(a: u32, b: u32) -> u32 = Floor::isub(a, b) }
 impl Sub<u64, u64, u64> { fn sub(a: u64, b: u64) -> u64 = Floor::isub(a, b) }
+impl Sub<f8,  f8,  f8>  { fn sub(a: f8,  b: f8)  -> f8  = Floor::fsub(a, b) }
+impl Sub<f16, f16, f16> { fn sub(a: f16, b: f16) -> f16 = Floor::fsub(a, b) }
 impl Sub<f32, f32, f32> { fn sub(a: f32, b: f32) -> f32 = Floor::fsub(a, b) }
 impl Sub<f64, f64, f64> { fn sub(a: f64, b: f64) -> f64 = Floor::fsub(a, b) }
 
@@ -91,6 +95,8 @@ impl Mul<u8,  u8,  u8>  { fn mul(a: u8,  b: u8)  -> u8  = Floor::imul(a, b) }
 impl Mul<u16, u16, u16> { fn mul(a: u16, b: u16) -> u16 = Floor::imul(a, b) }
 impl Mul<u32, u32, u32> { fn mul(a: u32, b: u32) -> u32 = Floor::imul(a, b) }
 impl Mul<u64, u64, u64> { fn mul(a: u64, b: u64) -> u64 = Floor::imul(a, b) }
+impl Mul<f8,  f8,  f8>  { fn mul(a: f8,  b: f8)  -> f8  = Floor::fmul(a, b) }
+impl Mul<f16, f16, f16> { fn mul(a: f16, b: f16) -> f16 = Floor::fmul(a, b) }
 impl Mul<f32, f32, f32> { fn mul(a: f32, b: f32) -> f32 = Floor::fmul(a, b) }
 impl Mul<f64, f64, f64> { fn mul(a: f64, b: f64) -> f64 = Floor::fmul(a, b) }
 
@@ -124,7 +130,9 @@ impl Div<u8,  u8,  u8>  { fn div(a: u8,  b: u8)  -> u8  = Floor::udiv(a, b) }   
 impl Div<u16, u16, u16> { fn div(a: u16, b: u16) -> u16 = Floor::udiv(a, b) }
 impl Div<u32, u32, u32> { fn div(a: u32, b: u32) -> u32 = Floor::udiv(a, b) }
 impl Div<u64, u64, u64> { fn div(a: u64, b: u64) -> u64 = Floor::udiv(a, b) }
-impl Div<f32, f32, f32> { fn div(a: f32, b: f32) -> f32 = Floor::fdiv(a, b) }   // float → fdiv
+impl Div<f8,  f8,  f8>  { fn div(a: f8,  b: f8)  -> f8  = Floor::fdiv(a, b) }   // float → fdiv
+impl Div<f16, f16, f16> { fn div(a: f16, b: f16) -> f16 = Floor::fdiv(a, b) }
+impl Div<f32, f32, f32> { fn div(a: f32, b: f32) -> f32 = Floor::fdiv(a, b) }
 impl Div<f64, f64, f64> { fn div(a: f64, b: f64) -> f64 = Floor::fdiv(a, b) }
 
 // `%` is integer-only — there is no float remainder leaf (plan_values_02 §4b).
@@ -159,6 +167,8 @@ impl Neg<u8>  { fn neg(a: u8)  -> u8  = Floor::ineg(a) }
 impl Neg<u16> { fn neg(a: u16) -> u16 = Floor::ineg(a) }
 impl Neg<u32> { fn neg(a: u32) -> u32 = Floor::ineg(a) }
 impl Neg<u64> { fn neg(a: u64) -> u64 = Floor::ineg(a) }
+impl Neg<f8>  { fn neg(a: f8)  -> f8  = Floor::fneg(a) }
+impl Neg<f16> { fn neg(a: f16) -> f16 = Floor::fneg(a) }
 impl Neg<f32> { fn neg(a: f32) -> f32 = Floor::fneg(a) }
 impl Neg<f64> { fn neg(a: f64) -> f64 = Floor::fneg(a) }
 
@@ -185,6 +195,8 @@ impl Equals<u64>  { fn equals(a: u64,  b: u64)  -> Bool = Floor::ieq(a, b)   fn 
 impl Equals<Char> { fn equals(a: Char, b: Char) -> Bool = Floor::ieq(a, b)   fn not_equals(a: Char, b: Char) -> Bool = Floor::ine(a, b) }
 impl Equals<Bool> { fn equals(a: Bool, b: Bool) -> Bool = Floor::ieq(a, b)   fn not_equals(a: Bool, b: Bool) -> Bool = Floor::ine(a, b) }
 impl Equals<bit>  { fn equals(a: bit,  b: bit)  -> Bool = Floor::ieq(a, b)   fn not_equals(a: bit,  b: bit)  -> Bool = Floor::ine(a, b) }
+impl Equals<f8>   { fn equals(a: f8,   b: f8)   -> Bool = Floor::feq(a, b)   fn not_equals(a: f8,   b: f8)   -> Bool = Floor::fne(a, b) }
+impl Equals<f16>  { fn equals(a: f16,  b: f16)  -> Bool = Floor::feq(a, b)   fn not_equals(a: f16,  b: f16)  -> Bool = Floor::fne(a, b) }
 impl Equals<f32>  { fn equals(a: f32,  b: f32)  -> Bool = Floor::feq(a, b)   fn not_equals(a: f32,  b: f32)  -> Bool = Floor::fne(a, b) }
 impl Equals<f64>  { fn equals(a: f64,  b: f64)  -> Bool = Floor::feq(a, b)   fn not_equals(a: f64,  b: f64)  -> Bool = Floor::fne(a, b) }
 
@@ -265,6 +277,18 @@ impl Ord<Char> {                                    // codepoints are non-negati
    fn le(a: Char, b: Char) -> Bool = Floor::ule(a, b)
    fn gt(a: Char, b: Char) -> Bool = Floor::ugt(a, b)
    fn ge(a: Char, b: Char) -> Bool = Floor::uge(a, b)
+}
+impl Ord<f8> {
+   fn lt(a: f8, b: f8) -> Bool = Floor::flt(a, b)
+   fn le(a: f8, b: f8) -> Bool = Floor::fle(a, b)
+   fn gt(a: f8, b: f8) -> Bool = Floor::fgt(a, b)
+   fn ge(a: f8, b: f8) -> Bool = Floor::fge(a, b)
+}
+impl Ord<f16> {
+   fn lt(a: f16, b: f16) -> Bool = Floor::flt(a, b)
+   fn le(a: f16, b: f16) -> Bool = Floor::fle(a, b)
+   fn gt(a: f16, b: f16) -> Bool = Floor::fgt(a, b)
+   fn ge(a: f16, b: f16) -> Bool = Floor::fge(a, b)
 }
 impl Ord<f32> {
    fn lt(a: f32, b: f32) -> Bool = Floor::flt(a, b)
@@ -419,7 +443,8 @@ impl Concat<String<sa>, String<sb>, String<sa + sb>> {
    fn concat(a: String, b: String) -> String {
       let la = Bytes::str_len(a);
       let lb = Bytes::str_len(b);
-      let dst = Alloc::os_acquire((la + lb)::usize);
+      let total = la + lb;
+      let dst = Alloc::os_acquire(total::usize);
       Bytes::copy(Bytes::of_str(a), dst, 0, la);
       Bytes::copy(Bytes::of_str(b), dst, la, lb);
       Bytes::as_str(dst, la + lb)

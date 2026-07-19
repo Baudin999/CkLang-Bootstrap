@@ -116,6 +116,17 @@ fn let_binds_string(inputs: &UnitMainBody<'_>, locals: &LocalSlots, id: ExprId) 
             locals.get(local).map(Vec::len) == Some(STRING_WORDS)
         }
         ExprKind::Load { repr, .. } => matches!(repr, ValueRepr::Str),
+        // A value-returning call whose result repr is the `String` pair (the
+        // concat `++` now lowers to a `Concat::concat` call): its two `(ptr, len)`
+        // words bind through the multi-word `emit_arg` path, never the one-word
+        // scalar path. Keyed on the return's repr width, never a callee name.
+        ExprKind::Call { .. } => matches!(
+            inputs
+                .body
+                .type_of(id)
+                .and_then(|ty| ck_lower::layout::value_repr_of_ty(inputs.body, ty)),
+            Some(ValueRepr::Str)
+        ),
         _ => false,
     }
 }

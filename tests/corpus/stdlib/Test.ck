@@ -113,7 +113,7 @@ fn emit_failed(head: Region) -> Int {
   let count = Floor::load::<Int>(Floor::handle_at(head, 4088::usize));
   Floor::store::<Int>(Floor::handle_at(head, 0::usize), (13 + n) + cursor);
   Floor::store::<Int>(Floor::handle_at(head, 4::usize), Time::now());
-  Floor::store::<Int>(Floor::handle_at(head, 21::usize + n), count);
+  Floor::store::<Int>(Floor::handle_at(head, 21::usize + n::usize), count);
   let fd = Floor::openat(-100, "meta.stream\0"::String, 1089, 420);
   Floor::write_bytes(fd, head, 25 + n);
   Floor::write_bytes(fd, entries(), cursor);

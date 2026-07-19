@@ -74,13 +74,13 @@ data ClockMisuse composes Error {
 // home (plan_handles.md).
 fn store_region(r: Region, at: usize, value: Region) -> Unit {
   Floor::store::<usize>(Floor::handle_at(r, at), value.offset);
-  Floor::store::<usize>(Floor::handle_at(r, at + 8), value.size);
+  Floor::store::<usize>(Floor::handle_at(r, at + 8::usize), value.size);
 }
 
 // Reconstruct the two-word `Region` persisted at [at, at+8) of `r` — the load
 // half of `store_region`.
 fn load_region(r: Region, at: usize) -> Region =
-  Region { offset: Floor::load::<usize>(Floor::handle_at(r, at)), size: Floor::load::<usize>(Floor::handle_at(r, at + 8)) }
+  Region { offset: Floor::load::<usize>(Floor::handle_at(r, at)), size: Floor::load::<usize>(Floor::handle_at(r, at + 8::usize)) }
 
 // Acquire the fixed-capacity timer table and write its header (capacity 8,
 // count 0 — stored explicitly, the Arena::install precedent).
@@ -248,7 +248,7 @@ fn fire_entry(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
 // next_due = now + interval, off check_due's `now` parameter.
 fn re_anchor(clock: Region, base: Int, now: Int) -> Int {
   let interval = Floor::load::<Int>(Floor::handle_at(clock, base::usize));
-  Floor::store::<Int>(Floor::handle_at(clock, base + 8::usize), now + interval);
+  Floor::store::<Int>(Floor::handle_at(clock, base::usize + 8::usize), now + interval);
   0
 }
 
@@ -278,7 +278,7 @@ fn consider(clock: Region, i: Int, now: Int, scratch: Region) -> Int {
 // Offer one active entry's wait (due - now, floored at 0) against the best
 // so far (scratch word 8; -1 = none yet).
 fn improve(clock: Region, base: Int, now: Int, scratch: Region) -> Int {
-  let due = Floor::load::<Int>(Floor::handle_at(clock, base + 8::usize));
+  let due = Floor::load::<Int>(Floor::handle_at(clock, base::usize + 8::usize));
   let delta = due - now;
   let clamped = floor_zero(delta);
   let best = Floor::load::<Int>(Floor::handle_at(scratch, 8::usize));

@@ -131,14 +131,13 @@ pub(crate) fn emit_arg(
             super::list::emit_index_values(fb, module, inputs, locals, id, out)
         }
         // An intrinsic-leaf / value-returning-user call in argument position
-        // (FS4): `Floor::mmap(64)` as the base address, `handle_at` /
-        // `load` nested in another call. Each yields one scalar word. NOT extended
-        // to general call nesting — only the leaves + a value-returning user fn.
-        ExprKind::Call { .. } => {
-            let value = super::call::emit_call_value(fb, module, inputs, locals, id)?;
-            out.push(value);
-            Ok(())
-        }
+        // (FS4): `Floor::mmap(64)` as the base address, `handle_at` / `load`
+        // nested in another call, or a value-returning user fn. A leaf yields one
+        // scalar word; a user fn yields its result WORDS — one for a scalar, the
+        // `(ptr, len)` pair for a two-word `String` (the concat `++` desugaring's
+        // call result), the flattened fields for a record. NOT extended to general
+        // call nesting beyond the leaves + a value-returning user fn.
+        ExprKind::Call { .. } => super::call::emit_call_words(fb, module, inputs, locals, id, out),
         // A function pointer in argument position (LC7/`FS7a`): one word — the
         // freestanding actor entry passes the hoisted behavior's address to
         // `Supervisor::run` as its opaque handle parameter.

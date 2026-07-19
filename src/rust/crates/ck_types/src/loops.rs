@@ -117,8 +117,20 @@ fn iterable_element_type(cx: &mut Walker<'_>, iterable: ExprId) -> Ty {
     }
     let iter_ty = cx.synth(iterable);
     match &iter_ty {
-        // Fail-soft: an unresolved iterable was already diagnosed upstream.
-        Ty::Unknown => Ty::Unknown,
+        // Fail-soft, with one recovery: a **list literal** whose `List<T, N>`
+        // head is not in scope synthesizes to `Unknown` (`list_literal_nominal`
+        // fail-softs when `List` is undeclared — the annotation degrades the same
+        // way), yet its ELEMENTS are genuinely typed. The `for` binder must bind
+        // that real element type — read it off the first element (the same
+        // element-carries-the-type rule the `List` nominal path uses below) — so
+        // `for x in [10, 11]` types `x` even where the collection head does not
+        // resolve. A non-list `Unknown` iterable was diagnosed upstream: no cascade.
+        Ty::Unknown => match &cx.body.expr(iterable).kind {
+            ExprKind::List { elements } => elements
+                .first()
+                .map_or(Ty::Unknown, |&first| cx.results.type_of(first).clone()),
+            _ => Ty::Unknown,
+        },
         Ty::Nominal { id, args }
             if cx.interner.resolve(cx.interner.type_data(*id).name) == "List" =>
         {

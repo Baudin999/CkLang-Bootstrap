@@ -367,7 +367,7 @@ fn bind_params(
 /// shared [`super::emit_arg`] (a `String` its `(ptr, len)` pair, an `Int` one
 /// word, a `Ref` to a local its bound words). Selection is on the arg's
 /// recorded type shape, never a name.
-fn emit_call_arg(
+pub(super) fn emit_call_arg(
     fb: &mut FunctionBuilder,
     module: &mut ObjectModule,
     inputs: &UnitMainBody<'_>,
@@ -435,7 +435,12 @@ pub(super) fn emit_user_call_value(
         return Ok(*value);
     }
     // A record-returning callee yields its flattened words; repack them into a
-    // fresh caller frame and yield the base pointer.
+    // fresh caller frame and yield the base pointer. A **String** return (two flat
+    // `(ptr, len)` words — NOT a frame value) never reaches this single-`Value`
+    // path: it is consumed word-for-word through [`emit_user_call_words`], the
+    // multi-word twin. A String that DID arrive here would be a genuine scalar-
+    // position use of a two-word value — the honest `abi_layout_at → None`
+    // Unsupported.
     let ty = inputs
         .body
         .type_of(call_id)

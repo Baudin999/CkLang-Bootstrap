@@ -78,13 +78,13 @@ fn cycle(ctx: Region) -> Unit = intrinsic
 // home (plan_handles.md).
 fn store_region(r: Region, at: usize, value: Region) -> Unit {
   Floor::store::<usize>(Floor::handle_at(r, at), value.offset);
-  Floor::store::<usize>(Floor::handle_at(r, at + 8), value.size);
+  Floor::store::<usize>(Floor::handle_at(r, at + 8::usize), value.size);
 }
 
 // Reconstruct the two-word `Region` persisted at [at, at+8) of `r` — the load
 // half of `store_region`.
 fn load_region(r: Region, at: usize) -> Region =
-  Region { offset: Floor::load::<usize>(Floor::handle_at(r, at)), size: Floor::load::<usize>(Floor::handle_at(r, at + 8)) }
+  Region { offset: Floor::load::<usize>(Floor::handle_at(r, at)), size: Floor::load::<usize>(Floor::handle_at(r, at + 8::usize)) }
 
 // Run the kernel for one actor: pack the ctx, apply the spawn-end reset
 // (spawn is the zeroth dispatch — its transients reclaim here, its peak is
@@ -147,7 +147,7 @@ fn dispatch_one(ctx: Region) -> Int {
   let payload = Mailbox::peek(mb, 1);
   Mailbox::consume(mb);
   Floor::store::<Int>(Floor::handle_at(region, wm::usize), tag);
-  Floor::store::<Int>(Floor::handle_at(region, wm + 8::usize), payload);
+  Floor::store::<Int>(Floor::handle_at(region, wm::usize + 8::usize), payload);
   let router = Floor::load::<Int>(Floor::handle_at(ctx, 48::usize));
   Supervisor::dispatch(router);
   note_peak(region, ctx);

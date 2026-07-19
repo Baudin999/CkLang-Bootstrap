@@ -26,7 +26,7 @@ fn copy(src: Region, dst: Region, at: Int, len: Int) -> Unit {
   while<65536> Floor::load::<Int>(Floor::handle_at(cursor, 0::usize)) < len {
     let i = Floor::load::<Int>(Floor::handle_at(cursor, 0::usize));
     let b = Floor::load::<u8>(Floor::handle_at(src, i::usize));
-    Floor::store::<u8>(Floor::handle_at(dst, at::usize + i), b);
+    Floor::store::<u8>(Floor::handle_at(dst, at::usize + i::usize), b);
     Floor::store::<Int>(Floor::handle_at(cursor, 0::usize), i + 1);
   }
   Alloc::os_release(cursor);
