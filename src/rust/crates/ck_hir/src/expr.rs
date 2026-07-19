@@ -65,11 +65,15 @@ pub enum Lit {
 /// not operators (owner ruling): they never dispatch through a trait and are
 /// compile-time type-narrowing only, never lowered to machine code. Every OTHER
 /// operator — arithmetic, comparison, bitwise, the symbol `&&` / `||` / `!` —
-/// is a declared `Operators.ck` operator that desugars to its trait method (or,
-/// for `&&`/`||`, a short-circuit [`ExprKind::Match`]) in the resolver, so it
-/// has no [`ExprKind`] of its own. The three layers stay DISTINCT (owner
-/// 2026-07-09): TYPE logical = WORDS (`and`/`or`/`is`) — here; VALUE logical =
-/// SYMBOLS (`&&`/`||`) — a `Match`; bitwise = symbols — a `MethodCall`.
+/// is a declared `Operators.ck` operator that desugars in the resolver: most to
+/// their trait method (a [`ExprKind::MethodCall`], so no `ExprKind` of their
+/// own), but the witness-less `&&` / `||` — whose declared body is an inline
+/// `if a { … } else { … }` — to the dedicated [`ExprKind::ShortCircuit`] node
+/// (the `if`-body carries no trait method to dispatch to, and its eager `true` /
+/// `false` cannot be a manifest-read HIR `Lit` at the call site — see that
+/// node's docs). The three layers stay DISTINCT (owner 2026-07-09): TYPE logical
+/// = WORDS (`and`/`or`/`is`) — here; VALUE logical = SYMBOLS (`&&`/`||`) — a
+/// `ShortCircuit`; bitwise = symbols — a `MethodCall`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LogicOp {
     /// Type-algebra logical conjunction (`P and Q`).
