@@ -390,6 +390,14 @@ const RUNTIME_TESTED: &[&str] = &[
     // genuine-`I8` load/store, no i64-staging; full-width `==` checks); exit
     // 42, freestanding.
     "u8_roundtrip",
+    // `byte_ops_run::fn_main_exercises_the_byte_leafs_operator_roster` — the
+    // `byte`-leaf activation gate (primitives-slice audit finding: `byte` was
+    // declared but INERT, zero trait impls, zero corpus usage): the u8-mirrored
+    // coherence roster (`Add`/`Sub`/`Mul`/`Div`/`Rem`/`Neg`/`Equals`/`Ord`/
+    // `BitAnd`/`BitOr`/`BitXor`/`BitNot`/`Shl`/`Shr`) proven through REAL
+    // OPERATOR SYNTAX on `12::byte`/`5::byte`, each row flipping the exit to its
+    // own distinct code on failure; exit 42, freestanding.
+    "byte_ops",
     // `float_arith_run::fn_main_computes_float_arithmetic_to_a_pinned_value` —
     // the A3 gate: `FloatLit` lowers + `+ - * / == <` fold to `fadd`/…/`fcmp`
     // at the primitive-op tier (no floor leaf); each result PROVEN against a

@@ -45,6 +45,7 @@ impl Add<i16, i16, i16> { fn add(a: i16, b: i16) -> i16 = Floor::iadd(a, b) }
 impl Add<i32, i32, i32> { fn add(a: i32, b: i32) -> i32 = Floor::iadd(a, b) }
 impl Add<i64, i64, i64> { fn add(a: i64, b: i64) -> i64 = Floor::iadd(a, b) }
 impl Add<u8,  u8,  u8>  { fn add(a: u8,  b: u8)  -> u8  = Floor::iadd(a, b) }
+impl Add<byte, byte, byte> { fn add(a: byte, b: byte) -> byte = Floor::iadd(a, b) }
 impl Add<u16, u16, u16> { fn add(a: u16, b: u16) -> u16 = Floor::iadd(a, b) }
 impl Add<u32, u32, u32> { fn add(a: u32, b: u32) -> u32 = Floor::iadd(a, b) }
 impl Add<u64, u64, u64> { fn add(a: u64, b: u64) -> u64 = Floor::iadd(a, b) }
@@ -73,6 +74,7 @@ impl Sub<i16, i16, i16> { fn sub(a: i16, b: i16) -> i16 = Floor::isub(a, b) }
 impl Sub<i32, i32, i32> { fn sub(a: i32, b: i32) -> i32 = Floor::isub(a, b) }
 impl Sub<i64, i64, i64> { fn sub(a: i64, b: i64) -> i64 = Floor::isub(a, b) }
 impl Sub<u8,  u8,  u8>  { fn sub(a: u8,  b: u8)  -> u8  = Floor::isub(a, b) }
+impl Sub<byte, byte, byte> { fn sub(a: byte, b: byte) -> byte = Floor::isub(a, b) }
 impl Sub<u16, u16, u16> { fn sub(a: u16, b: u16) -> u16 = Floor::isub(a, b) }
 impl Sub<u32, u32, u32> { fn sub(a: u32, b: u32) -> u32 = Floor::isub(a, b) }
 impl Sub<u64, u64, u64> { fn sub(a: u64, b: u64) -> u64 = Floor::isub(a, b) }
@@ -90,6 +92,7 @@ impl Mul<i16, i16, i16> { fn mul(a: i16, b: i16) -> i16 = Floor::imul(a, b) }
 impl Mul<i32, i32, i32> { fn mul(a: i32, b: i32) -> i32 = Floor::imul(a, b) }
 impl Mul<i64, i64, i64> { fn mul(a: i64, b: i64) -> i64 = Floor::imul(a, b) }
 impl Mul<u8,  u8,  u8>  { fn mul(a: u8,  b: u8)  -> u8  = Floor::imul(a, b) }
+impl Mul<byte, byte, byte> { fn mul(a: byte, b: byte) -> byte = Floor::imul(a, b) }
 impl Mul<u16, u16, u16> { fn mul(a: u16, b: u16) -> u16 = Floor::imul(a, b) }
 impl Mul<u32, u32, u32> { fn mul(a: u32, b: u32) -> u32 = Floor::imul(a, b) }
 impl Mul<u64, u64, u64> { fn mul(a: u64, b: u64) -> u64 = Floor::imul(a, b) }
@@ -111,6 +114,7 @@ impl Div<i16, i16, i16> { fn div(a: i16, b: i16) -> i16 = Floor::sdiv(a, b) }
 impl Div<i32, i32, i32> { fn div(a: i32, b: i32) -> i32 = Floor::sdiv(a, b) }
 impl Div<i64, i64, i64> { fn div(a: i64, b: i64) -> i64 = Floor::sdiv(a, b) }
 impl Div<u8,  u8,  u8>  { fn div(a: u8,  b: u8)  -> u8  = Floor::udiv(a, b) }   // unsigned → udiv
+impl Div<byte, byte, byte> { fn div(a: byte, b: byte) -> byte = Floor::udiv(a, b) }   // unsigned → udiv
 impl Div<u16, u16, u16> { fn div(a: u16, b: u16) -> u16 = Floor::udiv(a, b) }
 impl Div<u32, u32, u32> { fn div(a: u32, b: u32) -> u32 = Floor::udiv(a, b) }
 impl Div<u64, u64, u64> { fn div(a: u64, b: u64) -> u64 = Floor::udiv(a, b) }
@@ -129,6 +133,7 @@ impl Rem<i16, i16, i16> { fn rem(a: i16, b: i16) -> i16 = Floor::srem(a, b) }
 impl Rem<i32, i32, i32> { fn rem(a: i32, b: i32) -> i32 = Floor::srem(a, b) }
 impl Rem<i64, i64, i64> { fn rem(a: i64, b: i64) -> i64 = Floor::srem(a, b) }
 impl Rem<u8,  u8,  u8>  { fn rem(a: u8,  b: u8)  -> u8  = Floor::urem(a, b) }   // unsigned → urem
+impl Rem<byte, byte, byte> { fn rem(a: byte, b: byte) -> byte = Floor::urem(a, b) }   // unsigned → urem
 impl Rem<u16, u16, u16> { fn rem(a: u16, b: u16) -> u16 = Floor::urem(a, b) }
 impl Rem<u32, u32, u32> { fn rem(a: u32, b: u32) -> u32 = Floor::urem(a, b) }
 impl Rem<u64, u64, u64> { fn rem(a: u64, b: u64) -> u64 = Floor::urem(a, b) }
@@ -147,6 +152,7 @@ impl Neg<i16> { fn neg(a: i16) -> i16 = Floor::ineg(a) }
 impl Neg<i32> { fn neg(a: i32) -> i32 = Floor::ineg(a) }
 impl Neg<i64> { fn neg(a: i64) -> i64 = Floor::ineg(a) }
 impl Neg<u8>  { fn neg(a: u8)  -> u8  = Floor::ineg(a) }
+impl Neg<byte> { fn neg(a: byte) -> byte = Floor::ineg(a) }
 impl Neg<u16> { fn neg(a: u16) -> u16 = Floor::ineg(a) }
 impl Neg<u32> { fn neg(a: u32) -> u32 = Floor::ineg(a) }
 impl Neg<u64> { fn neg(a: u64) -> u64 = Floor::ineg(a) }
@@ -171,6 +177,7 @@ impl Equals<i16>  { fn equals(a: i16,  b: i16)  -> Bool = Floor::ieq(a, b)   fn 
 impl Equals<i32>  { fn equals(a: i32,  b: i32)  -> Bool = Floor::ieq(a, b)   fn not_equals(a: i32,  b: i32)  -> Bool = Floor::ine(a, b) }
 impl Equals<i64>  { fn equals(a: i64,  b: i64)  -> Bool = Floor::ieq(a, b)   fn not_equals(a: i64,  b: i64)  -> Bool = Floor::ine(a, b) }
 impl Equals<u8>   { fn equals(a: u8,   b: u8)   -> Bool = Floor::ieq(a, b)   fn not_equals(a: u8,   b: u8)   -> Bool = Floor::ine(a, b) }
+impl Equals<byte> { fn equals(a: byte, b: byte) -> Bool = Floor::ieq(a, b)   fn not_equals(a: byte, b: byte) -> Bool = Floor::ine(a, b) }
 impl Equals<u16>  { fn equals(a: u16,  b: u16)  -> Bool = Floor::ieq(a, b)   fn not_equals(a: u16,  b: u16)  -> Bool = Floor::ine(a, b) }
 impl Equals<u32>  { fn equals(a: u32,  b: u32)  -> Bool = Floor::ieq(a, b)   fn not_equals(a: u32,  b: u32)  -> Bool = Floor::ine(a, b) }
 impl Equals<u64>  { fn equals(a: u64,  b: u64)  -> Bool = Floor::ieq(a, b)   fn not_equals(a: u64,  b: u64)  -> Bool = Floor::ine(a, b) }
@@ -237,6 +244,12 @@ impl Ord<u8> {
    fn gt(a: u8, b: u8) -> Bool = Floor::ugt(a, b)
    fn ge(a: u8, b: u8) -> Bool = Floor::uge(a, b)
 }
+impl Ord<byte> {
+   fn lt(a: byte, b: byte) -> Bool = Floor::ult(a, b)
+   fn le(a: byte, b: byte) -> Bool = Floor::ule(a, b)
+   fn gt(a: byte, b: byte) -> Bool = Floor::ugt(a, b)
+   fn ge(a: byte, b: byte) -> Bool = Floor::uge(a, b)
+}
 impl Ord<u16> {
    fn lt(a: u16, b: u16) -> Bool = Floor::ult(a, b)
    fn le(a: u16, b: u16) -> Bool = Floor::ule(a, b)
@@ -300,6 +313,7 @@ impl BitAnd<i16, i16, i16> { fn band(a: i16, b: i16) -> i16 = Floor::band(a, b) 
 impl BitAnd<i32, i32, i32> { fn band(a: i32, b: i32) -> i32 = Floor::band(a, b) }
 impl BitAnd<i64, i64, i64> { fn band(a: i64, b: i64) -> i64 = Floor::band(a, b) }
 impl BitAnd<u8,  u8,  u8>  { fn band(a: u8,  b: u8)  -> u8  = Floor::band(a, b) }
+impl BitAnd<byte, byte, byte> { fn band(a: byte, b: byte) -> byte = Floor::band(a, b) }
 impl BitAnd<u16, u16, u16> { fn band(a: u16, b: u16) -> u16 = Floor::band(a, b) }
 impl BitAnd<u32, u32, u32> { fn band(a: u32, b: u32) -> u32 = Floor::band(a, b) }
 impl BitAnd<u64, u64, u64> { fn band(a: u64, b: u64) -> u64 = Floor::band(a, b) }
@@ -314,6 +328,7 @@ impl BitOr<i16, i16, i16> { fn bor(a: i16, b: i16) -> i16 = Floor::bor(a, b) }
 impl BitOr<i32, i32, i32> { fn bor(a: i32, b: i32) -> i32 = Floor::bor(a, b) }
 impl BitOr<i64, i64, i64> { fn bor(a: i64, b: i64) -> i64 = Floor::bor(a, b) }
 impl BitOr<u8,  u8,  u8>  { fn bor(a: u8,  b: u8)  -> u8  = Floor::bor(a, b) }
+impl BitOr<byte, byte, byte> { fn bor(a: byte, b: byte) -> byte = Floor::bor(a, b) }
 impl BitOr<u16, u16, u16> { fn bor(a: u16, b: u16) -> u16 = Floor::bor(a, b) }
 impl BitOr<u32, u32, u32> { fn bor(a: u32, b: u32) -> u32 = Floor::bor(a, b) }
 impl BitOr<u64, u64, u64> { fn bor(a: u64, b: u64) -> u64 = Floor::bor(a, b) }
@@ -328,6 +343,7 @@ impl BitXor<i16, i16, i16> { fn bxor(a: i16, b: i16) -> i16 = Floor::bxor(a, b) 
 impl BitXor<i32, i32, i32> { fn bxor(a: i32, b: i32) -> i32 = Floor::bxor(a, b) }
 impl BitXor<i64, i64, i64> { fn bxor(a: i64, b: i64) -> i64 = Floor::bxor(a, b) }
 impl BitXor<u8,  u8,  u8>  { fn bxor(a: u8,  b: u8)  -> u8  = Floor::bxor(a, b) }
+impl BitXor<byte, byte, byte> { fn bxor(a: byte, b: byte) -> byte = Floor::bxor(a, b) }
 impl BitXor<u16, u16, u16> { fn bxor(a: u16, b: u16) -> u16 = Floor::bxor(a, b) }
 impl BitXor<u32, u32, u32> { fn bxor(a: u32, b: u32) -> u32 = Floor::bxor(a, b) }
 impl BitXor<u64, u64, u64> { fn bxor(a: u64, b: u64) -> u64 = Floor::bxor(a, b) }
@@ -342,6 +358,7 @@ impl BitNot<i16> { fn bnot(a: i16) -> i16 = Floor::bnot(a) }
 impl BitNot<i32> { fn bnot(a: i32) -> i32 = Floor::bnot(a) }
 impl BitNot<i64> { fn bnot(a: i64) -> i64 = Floor::bnot(a) }
 impl BitNot<u8>  { fn bnot(a: u8)  -> u8  = Floor::bnot(a) }
+impl BitNot<byte> { fn bnot(a: byte) -> byte = Floor::bnot(a) }
 impl BitNot<u16> { fn bnot(a: u16) -> u16 = Floor::bnot(a) }
 impl BitNot<u32> { fn bnot(a: u32) -> u32 = Floor::bnot(a) }
 impl BitNot<u64> { fn bnot(a: u64) -> u64 = Floor::bnot(a) }
@@ -362,6 +379,7 @@ impl Shl<i16, i16, i16> { fn shl(a: i16, n: i16) -> i16 = Floor::ishl(a, n) }
 impl Shl<i32, i32, i32> { fn shl(a: i32, n: i32) -> i32 = Floor::ishl(a, n) }
 impl Shl<i64, i64, i64> { fn shl(a: i64, n: i64) -> i64 = Floor::ishl(a, n) }
 impl Shl<u8,  u8,  u8>  { fn shl(a: u8,  n: u8)  -> u8  = Floor::ishl(a, n) }
+impl Shl<byte, byte, byte> { fn shl(a: byte, n: byte) -> byte = Floor::ishl(a, n) }
 impl Shl<u16, u16, u16> { fn shl(a: u16, n: u16) -> u16 = Floor::ishl(a, n) }
 impl Shl<u32, u32, u32> { fn shl(a: u32, n: u32) -> u32 = Floor::ishl(a, n) }
 impl Shl<u64, u64, u64> { fn shl(a: u64, n: u64) -> u64 = Floor::ishl(a, n) }
@@ -376,6 +394,7 @@ impl Shr<i16, i16, i16> { fn shr(a: i16, n: i16) -> i16 = Floor::sshr(a, n) }
 impl Shr<i32, i32, i32> { fn shr(a: i32, n: i32) -> i32 = Floor::sshr(a, n) }
 impl Shr<i64, i64, i64> { fn shr(a: i64, n: i64) -> i64 = Floor::sshr(a, n) }
 impl Shr<u8,  u8,  u8>  { fn shr(a: u8,  n: u8)  -> u8  = Floor::ushr(a, n) }   // unsigned → logical
+impl Shr<byte, byte, byte> { fn shr(a: byte, n: byte) -> byte = Floor::ushr(a, n) }   // unsigned → logical
 impl Shr<u16, u16, u16> { fn shr(a: u16, n: u16) -> u16 = Floor::ushr(a, n) }
 impl Shr<u32, u32, u32> { fn shr(a: u32, n: u32) -> u32 = Floor::ushr(a, n) }
 impl Shr<u64, u64, u64> { fn shr(a: u64, n: u64) -> u64 = Floor::ushr(a, n) }
