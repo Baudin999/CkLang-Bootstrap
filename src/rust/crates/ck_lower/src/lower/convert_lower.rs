@@ -26,15 +26,38 @@
 //! upstream); the op-selection half is [`ck_codegen`]'s `apply_scalar_convert`,
 //! unchanged and already generic.
 
-use ck_hir::LeafRepr;
+use ck_hir::{ExprId as HirExprId, LeafRepr};
 use ck_span::Span;
 use ck_types::Ty;
 
 use crate::floor_ir::{ExprId, ExprKind};
 
-use super::Lowering;
+use super::{LowerError, Lowering};
 
 impl Lowering<'_> {
+    /// Lower a general postfix coercion `value::Type` ([`ck_hir::ExprKind::Coerce`],
+    /// `plan_values_02.md` §1b): lower the receiver, then ride the ONE
+    /// [`Self::coerce`] entry with `from` = the value's checked repr and `to` =
+    /// this node's checked target type. Every other coercion surface (the
+    /// literal / local turbofish, the `let` slot) rides the same entry, so a
+    /// scalar convert is a single instruction and a same-repr change is a no-op —
+    /// no per-surface machinery.
+    pub(super) fn lower_coerce(
+        &mut self,
+        hid: HirExprId,
+        value: HirExprId,
+    ) -> Result<ExprId, LowerError> {
+        let span = self.hir.expr(hid).span;
+        let inner = self.lower_expr(value)?;
+        let from = self
+            .types
+            .types
+            .get(&value)
+            .and_then(|t| self.leaf_repr_of_ty(t));
+        let to = self.types.types.get(&hid).cloned();
+        Ok(self.coerce(inner, from, to, span))
+    }
+
     /// Coerce an already-lowered `value` from the `from` repr into the written
     /// target type `to` — the ONE entry every coercion surface rides. Returns
     /// `value` unchanged (identity fold) when either side is not a scalar

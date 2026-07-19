@@ -36,9 +36,9 @@ mod fn_intrinsic;
 mod patterns;
 mod where_clause;
 pub use bodies::{
-    Block, CallExpr, Expr, LambdaExpr, LambdaParam, LetStmt, ListExpr, LiteralExpr, MatchArm,
-    MatchExpr, Param, ParenExpr, PathExpr, RecordExpr, RecordExprField, SpawnExpr, TrapStmt,
-    TypeRef, TypeTestExpr, child_nodes, classify_expr,
+    Block, CallExpr, CoercionExpr, Expr, LambdaExpr, LambdaParam, LetStmt, ListExpr, LiteralExpr,
+    MatchArm, MatchExpr, Param, ParenExpr, PathExpr, RecordExpr, RecordExprField, SpawnExpr,
+    TrapStmt, TypeRef, TypeTestExpr, child_nodes, classify_expr,
 };
 mod tuple;
 pub use tuple::TupleExpr;

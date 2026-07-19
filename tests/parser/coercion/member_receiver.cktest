@@ -1,0 +1,88 @@
+# page: /src/CoerceMember.ck
+
+mod CoerceMember
+
+record Pair { x: Int, y: Int }
+
+fn f(p: Pair) -> u8 { p.x::u8 }
+
+# expected: cst
+
+/src/CoerceMember.ck:
+SourceFile [0..82]
+  ModuleHeader [0..16]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..16]   Ident         "CoerceMember"
+  [16..17]   Newline       "\n"
+  [17..18]   Newline       "\n"
+  RecordDecl [18..48]
+    [18..24]   Record        "record"
+    [24..25]   Whitespace    " "
+    [25..29]   Ident         "Pair"
+    [29..30]   Whitespace    " "
+    [30..31]   LBrace        "{"
+    [31..32]   Whitespace    " "
+    RecordField [32..39]
+      [32..33]   Ident         "x"
+      [33..34]   Colon         ":"
+      [34..35]   Whitespace    " "
+      TypeExpr [35..38]
+        TypePath [35..38]
+          [35..38]   Ident         "Int"
+      [38..39]   Comma         ","
+    [39..40]   Whitespace    " "
+    RecordField [40..46]
+      [40..41]   Ident         "y"
+      [41..42]   Colon         ":"
+      [42..43]   Whitespace    " "
+      TypeExpr [43..46]
+        TypePath [43..46]
+          [43..46]   Ident         "Int"
+    [46..47]   Whitespace    " "
+    [47..48]   RBrace        "}"
+  [48..49]   Newline       "\n"
+  [49..50]   Newline       "\n"
+  FnDecl [50..81]
+    [50..52]   Fn            "fn"
+    [52..53]   Whitespace    " "
+    [53..54]   Ident         "f"
+    ParamList [54..63]
+      [54..55]   LParen        "("
+      Param [55..62]
+        [55..56]   Ident         "p"
+        [56..57]   Colon         ":"
+        [57..58]   Whitespace    " "
+        TypeExpr [58..62]
+          TypePath [58..62]
+            [58..62]   Ident         "Pair"
+      [62..63]   RParen        ")"
+    ReturnType [63..69]
+      [63..64]   Whitespace    " "
+      [64..66]   Arrow         "->"
+      [66..67]   Whitespace    " "
+      TypeExpr [67..69]
+        TypePath [67..69]
+          [67..69]   Ident         "u8"
+    Block [69..81]
+      [69..70]   Whitespace    " "
+      [70..71]   LBrace        "{"
+      [71..72]   Whitespace    " "
+      CoercionExpr [72..79]
+        MemberExpr [72..75]
+          PathExpr [72..73]
+            [72..73]   Ident         "p"
+          [73..74]   Dot           "."
+          [74..75]   Ident         "x"
+        CoercionTarget [75..79]
+          [75..77]   Colon2        "::"
+          TypeExpr [77..79]
+            TypePath [77..79]
+              [77..79]   Ident         "u8"
+      [79..80]   Whitespace    " "
+      [80..81]   RBrace        "}"
+  [81..82]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

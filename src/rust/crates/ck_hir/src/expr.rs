@@ -144,6 +144,21 @@ pub enum ExprKind {
         /// Right operand (evaluated only on the deciding branch).
         rhs: ExprId,
     },
+    /// `value::Type` — the letter-led **coercion** surface (`plan_values_02.md`
+    /// §1b) folded onto a general postfix receiver (`(a + b)::usize`, `f()::T`,
+    /// `a.b::T`, `xs[i]::T`). The value primaries that carry a coercion inline (a
+    /// `Lit`, a `List`) are typed off their own CST child and never lower here;
+    /// this node is the *general* value's surface. The written target type is
+    /// read off the node's [`SyntaxKind::CoercionExpr`] CST by span — the same
+    /// span-keyed reader the literal / list surfaces use — so the checker types
+    /// the node at the target (§1.4) and the Floor pass rides the ONE `coerce`
+    /// entry (a single `ireduce`/`sextend`/… for a scalar, an identity fold for a
+    /// same-repr change). Nothing in the HIR names the target: it stays where the
+    /// programmer wrote it, in the source.
+    Coerce {
+        /// The coerced value (the receiver).
+        value: ExprId,
+    },
     /// `receiver.field_name` — a field/member read. Carries only the field's
     /// interned name: *which* field it is — a record's own field, a
     /// trait-contributed field under a bound, or unknown (`E0718`) — is the

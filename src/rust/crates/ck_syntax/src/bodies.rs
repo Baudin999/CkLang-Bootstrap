@@ -487,6 +487,24 @@ impl<'a> ListExpr<'a> {
     }
 }
 
+/// A postfix coercion (`CoercionExpr`): a coerced value + a trailing
+/// [`SyntaxKind::CoercionTarget`] — the §1b `<value>::Type` surface (`(a+b)::T`).
+#[derive(Debug, Clone, Copy)]
+pub struct CoercionExpr<'a>(&'a SyntaxNode);
+
+impl<'a> CoercionExpr<'a> {
+    /// View `node` as a postfix coercion, or `None` for a different kind.
+    #[must_use]
+    pub fn from_node(node: &'a SyntaxNode) -> Option<Self> {
+        (node.kind == SyntaxKind::CoercionExpr).then_some(Self(node))
+    }
+    /// The coerced value — the first child that is not the `CoercionTarget`.
+    #[must_use]
+    pub fn value(self) -> Option<&'a SyntaxNode> {
+        child_nodes(self.0).find(|n| n.kind != SyntaxKind::CoercionTarget)
+    }
+}
+
 /// A record-construction literal (`RecordExpr`): an optional head [`PathExpr`]
 /// followed by a [`SyntaxKind::RecordExprFieldList`]. Three surface shapes share
 /// the node: the named literal `R { f: v, … }` (head present), the

@@ -23,8 +23,8 @@ use ck_hir::{
 };
 use ck_span::Span;
 use ck_syntax::{
-    CallExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, PathExpr, RecordExpr,
-    RecordExprField, SpawnExpr, SyntaxKind, SyntaxNode, TupleExpr, child_nodes,
+    CallExpr, CoercionExpr, LetStmt, ListExpr, LiteralExpr, MemberExpr, ParenExpr, PathExpr,
+    RecordExpr, RecordExprField, SpawnExpr, SyntaxKind, SyntaxNode, TupleExpr, child_nodes,
 };
 
 use crate::bodies::ResolvedBody;
@@ -101,6 +101,7 @@ impl Lowering<'_> {
             SyntaxKind::ListExpr => self.lower_list(node, span),
             SyntaxKind::TupleExpr => self.lower_tuple(node, span),
             SyntaxKind::IndexExpr => self.lower_index(node, span),
+            SyntaxKind::CoercionExpr => self.lower_coercion(node, span),
             SyntaxKind::RecordExpr => self.lower_record(node, span),
             SyntaxKind::WithExpr => self.lower_with(node, span),
             SyntaxKind::WithMutExpr => self.lower_with_mut(node, span),
@@ -268,6 +269,20 @@ impl Lowering<'_> {
         };
         self.builder
             .alloc(ExprKind::Index { receiver, index }, span)
+    }
+
+    /// Lower a `CoercionExpr` (`value::Type`) to [`ExprKind::Coerce`]: only the
+    /// coerced value lowers here — the written target type is NOT a value, so it
+    /// stays on the CST for the type stage to read off the node's span (the same
+    /// span-keyed reader the literal / list coercion surfaces use, §1b). The
+    /// value-vs-access split (§1b) needed no parser decision — a wrapped postfix
+    /// receiver is always a value — so this arm is unconditionally a coercion.
+    fn lower_coercion(&mut self, node: &SyntaxNode, span: Span) -> ExprId {
+        let value = match CoercionExpr::from_node(node).and_then(CoercionExpr::value) {
+            Some(v) => self.lower_expr(v),
+            None => self.builder.alloc(ExprKind::Unsupported, span),
+        };
+        self.builder.alloc(ExprKind::Coerce { value }, span)
     }
 
     /// Lower a `RecordExpr` to [`ExprKind::Record`]. The head [`PathExpr`]

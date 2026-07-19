@@ -1,0 +1,64 @@
+# page: /src/CoercePath.ck
+
+mod CoercePath
+
+data Suit { Hearts, Spades }
+
+fn pick() -> Suit { Suit::Hearts }
+
+# expected: cst
+
+/src/CoercePath.ck:
+SourceFile [0..81]
+  ModuleHeader [0..14]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..14]   Ident         "CoercePath"
+  [14..15]   Newline       "\n"
+  [15..16]   Newline       "\n"
+  DataDecl [16..44]
+    [16..20]   Data          "data"
+    [20..21]   Whitespace    " "
+    [21..25]   Ident         "Suit"
+    [25..26]   Whitespace    " "
+    [26..27]   LBrace        "{"
+    [27..28]   Whitespace    " "
+    DataVariant [28..35]
+      [28..34]   Ident         "Hearts"
+      [34..35]   Comma         ","
+    [35..36]   Whitespace    " "
+    DataVariant [36..42]
+      [36..42]   Ident         "Spades"
+    [42..43]   Whitespace    " "
+    [43..44]   RBrace        "}"
+  [44..45]   Newline       "\n"
+  [45..46]   Newline       "\n"
+  FnDecl [46..80]
+    [46..48]   Fn            "fn"
+    [48..49]   Whitespace    " "
+    [49..53]   Ident         "pick"
+    ParamList [53..55]
+      [53..54]   LParen        "("
+      [54..55]   RParen        ")"
+    ReturnType [55..63]
+      [55..56]   Whitespace    " "
+      [56..58]   Arrow         "->"
+      [58..59]   Whitespace    " "
+      TypeExpr [59..63]
+        TypePath [59..63]
+          [59..63]   Ident         "Suit"
+    Block [63..80]
+      [63..64]   Whitespace    " "
+      [64..65]   LBrace        "{"
+      [65..66]   Whitespace    " "
+      PathExpr [66..78]
+        [66..70]   Ident         "Suit"
+        [70..72]   Colon2        "::"
+        [72..78]   Ident         "Hearts"
+      [78..79]   Whitespace    " "
+      [79..80]   RBrace        "}"
+  [80..81]   Newline       "\n"
+
+# expected: diagnostics
+
+(none)

@@ -312,24 +312,10 @@ pub(crate) fn synth_local_ref(
         }
         let (name, span) = target;
         let pinned = lift_type_name(name, src, scope, interner, caller_generics);
-        // A4: float→float width conversion. B1/B3 (§3b/§3c): the integral class
-        // (integer widths AND `Char`) converts within itself. The reference
-        // types as the pinned target leaf (the converted value); membership
-        // lives on the leaf repr ([`crate::scalar`]), never a name.
-        return match &pinned {
-            p if from_float && scalar::is_float_scalar(p, interner) => pinned.clone(),
-            p if from_intlike && scalar::is_intlike(p, interner) => pinned.clone(),
-            // A pin that resolves to **no type** (a stale uppercase `::F32`, a
-            // typo) is an honest error (A4c), never a silent fall-back to the
-            // local's own width. A resolvable pin in the *other* class, a
-            // generic `::T` (`Ty::Var`), or a nominal `::Region` is outside a
-            // same-class conversion and keeps the local's declared type.
-            Ty::Unknown => {
-                diagnostics.push(e0739(name, span));
-                Ty::Unknown
-            }
-            _ => local_ty,
-        };
+        // The §1.4 same-class scalar coercion, applied through the ONE law
+        // (`coerce_scalar_into`) the general postfix surface (`(e)::u8`) also
+        // rides — never a per-surface reimplementation.
+        return coerce_scalar_into(local_ty, &pinned, name, span, interner, diagnostics);
     }
 
     // A `::<…>` SPECIALIZATION turbofish on a scalar local is ill-formed (§1b):
@@ -342,6 +328,83 @@ pub(crate) fn synth_local_ref(
         diagnostics.push(e0747("a scalar local", "n::u16", turbofish.span));
     }
     local_ty
+}
+
+/// Apply the §1.4 **same-class scalar coercion** to a source scalar `from_ty`
+/// and an already-lifted target `target` — the ONE coercion law both the
+/// local-path surface (`x::u8`) and the general postfix surface (`(e)::u8`,
+/// [`synth_coercion`]) ride, so no expression kind carries its own rule.
+/// A float→float or integral-class (integer widths AND `Char`) target is the
+/// coerced value's type; an unresolvable target (`Unknown`) is an honest
+/// **E0739**; a resolvable target in the *other* class (or a generic / nominal
+/// `Region`) leaves the source type unchanged — a cross float↔integral
+/// conversion has no machine op, out of scope here. Membership lives on the leaf
+/// repr ([`crate::scalar`]), never a type name.
+fn coerce_scalar_into(
+    from_ty: Ty,
+    target: &Ty,
+    target_name: &str,
+    target_span: Span,
+    interner: &Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Ty {
+    let from_float = scalar::is_float_scalar(&from_ty, interner);
+    let from_intlike = scalar::is_intlike(&from_ty, interner);
+    match target {
+        p if from_float && scalar::is_float_scalar(p, interner) => p.clone(),
+        p if from_intlike && scalar::is_intlike(p, interner) => p.clone(),
+        Ty::Unknown => {
+            diagnostics.push(e0739(target_name, target_span));
+            Ty::Unknown
+        }
+        _ => from_ty,
+    }
+}
+
+/// Synthesize a general postfix coercion `value::Type` (`plan_values_02.md`
+/// §1b) — the letter-led surface folded onto any value that is *not* a literal
+/// or list (those read their target off their own CST child). `value_ty` is the
+/// already-synthesized receiver type; the written target is read off the
+/// [`SyntaxKind::CoercionExpr`] CST node at `coerce_span` (the same span-keyed
+/// reader the inline surfaces use) and the §1.4 law applied through the ONE
+/// [`coerce_scalar_into`]. A non-scalar receiver carries no width conversion and
+/// keeps its type (the §5 container re-bound is future library code, not a
+/// compiler coercion); an `Unknown` receiver absorbs (no cascade).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn synth_coercion(
+    value_ty: Ty,
+    coerce_span: Span,
+    body_cst: Option<&SyntaxNode>,
+    src: &str,
+    scope: &ModuleScope,
+    caller_generics: &[GenericParam],
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Ty {
+    let Some(root) = body_cst else {
+        return value_ty;
+    };
+    let Some(node) = find_node_with_span(root, coerce_span, SyntaxKind::CoercionExpr) else {
+        return value_ty;
+    };
+    let Some(target_ref) = coercion_target_ref(node) else {
+        return value_ty;
+    };
+    // Only a scalar receiver carries a width/repr conversion; any other value
+    // keeps its type.
+    if !scalar::is_float_scalar(&value_ty, interner) && !scalar::is_intlike(&value_ty, interner) {
+        return value_ty;
+    }
+    let target = lift_required_type_ref(target_ref, src, scope, interner, caller_generics);
+    let name = single_type_head_name(target_ref, src).unwrap_or("<type>");
+    coerce_scalar_into(
+        value_ty,
+        &target,
+        name,
+        target_ref.node().span,
+        interner,
+        diagnostics,
+    )
 }
 
 /// The coercion target of a local reference's path — the trailing segment name
@@ -424,12 +487,10 @@ pub(crate) fn synth_numeric_literal(
 /// total operation, not a range check); a non-`String` target is `E0739`. The
 /// empty former coerces too (`""::<String<N>>`, §2a — `0 ≤ N`).
 ///
-/// OWNED DEBT (values V4): the surface spelled here is the `::<T>` turbofish
-/// (the form numerics use, `8::<i32>`), NOT the letter-led `x::Name<…>` of
-/// `plan_values_02.md` §1b. The §1b letter-form coercion surface is unimplemented
-/// language-wide (it parses for no type — `[]::List<Int,4>` fails too); the corpus
-/// is spelled `::<T>` meanwhile. Owner: §1b-surface reconciliation (escalated
-/// 2026-07-16; likely entangled with the `x::Name` vs `Mod::f` path ambiguity).
+/// The letter-led `"hi"::String<N>` form reads its target off the trailing
+/// `CoercionTarget` child, the SAME reader every §1b coercion surface uses — the
+/// literal (`8::i32`), the list (`[1,2,3]::List<Int,12>`), and the general
+/// postfix expression ([`synth_coercion`], `(a + b)::usize`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn synth_string_literal(
     content_bytes: u64,

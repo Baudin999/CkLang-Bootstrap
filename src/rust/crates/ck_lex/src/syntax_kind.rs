@@ -555,6 +555,19 @@ pub enum SyntaxKind {
     /// folds successive postfixes (no multi-arg `xs[i, j]` in v0). The index is
     /// a full `parse_expr(0)`, so `xs[a + b]` parses for free. Slice 20.
     IndexExpr,
+    /// `Receiver :: Type` — the **postfix coercion** wrapping any completed
+    /// postfix expression in the letter-led `<value>::Type` coercion surface
+    /// (`plan_values_02.md` §1b). The value primaries that carry their own
+    /// coercion inline — a `Literal` (`8::i32`) and a `ListExpr`
+    /// (`[1,2,3]::List<Int,12>`) — attach a [`CoercionTarget`] child directly;
+    /// every *other* value expression (`(a + b)::usize`, `f()::T`, `a.b::T`,
+    /// `xs[i]::T`) reaches the same surface through this postfix node, which
+    /// wraps its receiver + a trailing [`CoercionTarget`]. A bare-path receiver
+    /// (`x::u8`, `Mod::member`) never produces this node — the path parser
+    /// consumes its own `::` segments, and the value-vs-access split is settled
+    /// at resolution (§1b). The `::<…>` SPECIALIZATION turbofish is a distinct
+    /// surface and is not folded here.
+    CoercionExpr,
     /// Prefix unary expression. Slice 10 ships `-` only (numeric
     /// negation); `not` is a boolean keyword and lives in the deferred
     /// boolean algebra (see `docs/impl/03-parser.md`). Right-binding

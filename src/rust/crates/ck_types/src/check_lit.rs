@@ -61,6 +61,25 @@ impl Walker<'_> {
         }
     }
 
+    /// Type a general postfix coercion `value::Type` (§1b): synth the receiver,
+    /// then hand its type + the coercion node's span to the shared reader
+    /// ([`crate::value_turbofish::synth_coercion`]), which reads the written
+    /// target off the CST and applies the ONE §1.4 coercion law. The receiver's
+    /// own type is recorded by the `synth` call; this node's type is the target.
+    pub(crate) fn synth_coerce_at(&mut self, value: ExprId, span: Span) -> Ty {
+        let value_ty = self.synth(value);
+        crate::value_turbofish::synth_coercion(
+            value_ty,
+            span,
+            self.body_cst,
+            self.src,
+            self.scope,
+            self.caller_generics,
+            self.interner,
+            self.diagnostics,
+        )
+    }
+
     /// Synthesize a numeric literal honoring any turbofish.
     ///
     /// Delegates to [`crate::value_turbofish::synth_numeric_literal`]; the

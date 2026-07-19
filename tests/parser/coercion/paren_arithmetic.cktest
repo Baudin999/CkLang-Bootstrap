@@ -1,0 +1,84 @@
+# page: /src/CoerceParen.ck
+
+mod CoerceParen
+
+fn f(a: Int, b: Int) -> usize { (a + b)::usize }
+
+# trap
+
+E0728: 3, 36
+
+# expected: cst
+
+/src/CoerceParen.ck:
+SourceFile [0..66]
+  ModuleHeader [0..15]
+    [0..3]   Mod           "mod"
+    [3..4]   Whitespace    " "
+    [4..15]   Ident         "CoerceParen"
+  [15..16]   Newline       "\n"
+  [16..17]   Newline       "\n"
+  FnDecl [17..65]
+    [17..19]   Fn            "fn"
+    [19..20]   Whitespace    " "
+    [20..21]   Ident         "f"
+    ParamList [21..37]
+      [21..22]   LParen        "("
+      Param [22..29]
+        [22..23]   Ident         "a"
+        [23..24]   Colon         ":"
+        [24..25]   Whitespace    " "
+        TypeExpr [25..28]
+          TypePath [25..28]
+            [25..28]   Ident         "Int"
+        [28..29]   Comma         ","
+      [29..30]   Whitespace    " "
+      Param [30..36]
+        [30..31]   Ident         "b"
+        [31..32]   Colon         ":"
+        [32..33]   Whitespace    " "
+        TypeExpr [33..36]
+          TypePath [33..36]
+            [33..36]   Ident         "Int"
+      [36..37]   RParen        ")"
+    ReturnType [37..46]
+      [37..38]   Whitespace    " "
+      [38..40]   Arrow         "->"
+      [40..41]   Whitespace    " "
+      TypeExpr [41..46]
+        TypePath [41..46]
+          [41..46]   Ident         "usize"
+    Block [46..65]
+      [46..47]   Whitespace    " "
+      [47..48]   LBrace        "{"
+      [48..49]   Whitespace    " "
+      CoercionExpr [49..63]
+        ParenExpr [49..56]
+          [49..50]   LParen        "("
+          BinaryExpr [50..55]
+            PathExpr [50..51]
+              [50..51]   Ident         "a"
+            [51..52]   Whitespace    " "
+            [52..53]   Plus          "+"
+            PathExpr [53..55]
+              [53..54]   Whitespace    " "
+              [54..55]   Ident         "b"
+          [55..56]   RParen        ")"
+        CoercionTarget [56..63]
+          [56..58]   Colon2        "::"
+          TypeExpr [58..63]
+            TypePath [58..63]
+              [58..63]   Ident         "usize"
+      [63..64]   Whitespace    " "
+      [64..65]   RBrace        "}"
+  [65..66]   Newline       "\n"
+
+# expected: diagnostics
+
+error[E0728]: no method `add` on type `i64` — no trait implemented for it declares `add`
+ --> /src/CoerceParen.ck:3:36
+  |
+1 | mod CoerceParen
+2 |
+3 | fn f(a: Int, b: Int) -> usize { (a + b)::usize }
+  |                                    ^ E0728

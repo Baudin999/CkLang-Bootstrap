@@ -472,6 +472,22 @@ impl Parser {
                 SyntaxKind::LBracket => {
                     self.parse_index_expr(cp);
                 }
+                // The postfix `::Type` COERCION (§1b): the letter-led
+                // `<value>::Type` surface folds onto any completed postfix
+                // receiver — `(a + b)::usize`, `f()::T`, `a.b::T`, `xs[i]::T`.
+                // Guarded by [`Self::at_coercion_target_start`] (`::` then a
+                // letter), so the `::<…>` SPECIALIZATION turbofish (`::` then
+                // `<`) is NOT claimed here — it breaks the loop, a distinct
+                // surface. A bare-path receiver never reaches this arm: the path
+                // parser has already consumed its own `::` segments, so the only
+                // `::` left over a postfix receiver is a coercion on a value
+                // (the §1b value-vs-access split needs no parser decision here —
+                // a wrapped postfix receiver is always a value).
+                SyntaxKind::Colon2 if self.at_coercion_target_start() => {
+                    self.builder.start_node_at(cp, SyntaxKind::CoercionExpr);
+                    self.parse_coercion_target();
+                    self.builder.finish_node();
+                }
                 _ => break,
             }
         }

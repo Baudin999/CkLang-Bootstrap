@@ -511,6 +511,8 @@ impl Walker<'_> {
                 self.synth(value);
                 crate::scalar::bool_ty(self.interner)
             }
+            // The general postfix coercion `value::Type` (§1b) — `check_lit`.
+            &ExprKind::Coerce { value } => self.synth_coerce_at(value, expr.span),
             ExprKind::FieldAccess {
                 receiver,
                 field_name,

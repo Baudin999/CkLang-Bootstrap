@@ -1,0 +1,19 @@
+# page: /src/CoercionPostfix.ck
+
+mod CoercionPostfix
+
+record Pair { x: Int, y: Int }
+
+fn src() -> Int { 511 }
+
+fn paren_coerce(n: Int) -> u8 { (n)::u8 }
+
+fn call_coerce() -> u8 { src()::u8 }
+
+fn member_coerce(p: Pair) -> u8 { p.x::u8 }
+
+fn paren_widen(n: Int) -> usize { (n)::usize }
+
+# expected: diagnostics
+
+(none)

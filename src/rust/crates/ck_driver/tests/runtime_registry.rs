@@ -436,6 +436,15 @@ const RUNTIME_TESTED: &[&str] = &[
     // pins debt #25 (SOUNDNESS) — the `i64 -> usize -> i64` roundtrip is a
     // same-width identity, so `back == 511` holds; exit 42, freestanding.
     "turbofish_two_surface",
+    // `coerce_postfix_run::fn_main_coerces_postfix_receivers_to_pinned_values` —
+    // the §1b POSTFIX-coercion gate (`plan_values_02.md` §1b): the letter-led
+    // `<value>::Type` surface folded onto a GENERAL postfix receiver (not a bare
+    // local or literal) — `(a + b)::u8` narrows a parenthesized arithmetic value
+    // (`ireduce`; 511 -> 255), `(a + b)::usize` feeds `take(n: usize)` at the
+    // §1a strict-in call site (an `Int -> usize` identity retype), and `src()::u8`
+    // narrows a call result — all through the ONE `coerce` entry; exit 42,
+    // freestanding.
+    "coerce_postfix",
     // `qualified_trait_call_run::fn_main_dispatches_qualified_trait_calls` — the
     // §1b bare-angle qualified trait-call surface (debt #33): two DIFFERENT
     // concrete impls (`Add<i64,i64,i64>::add`, `Sub<i64,i64,i64>::sub`) called by
