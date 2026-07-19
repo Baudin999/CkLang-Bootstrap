@@ -199,7 +199,7 @@ fn fill_s4(steps: Region, s4: Region) -> Unit {
     let hi8 = Floor::load::<u8>(Floor::handle_at(steps, jh::u64));
     let hiw = hi8::u64;
     let hii = hiw::Int;
-    acc with mut acc + hii - loi;
+    acc with mut (acc + hii) - loi;
     j with mut j + 1;
   }
 }
@@ -214,7 +214,7 @@ fn count_tail(comp: Region) -> Int {
     let c8 = Floor::load::<u8>(Floor::handle_at(comp, r::u64));
     let cw = c8::u64;
     let ci = cw::Int;
-    cnt with mut cnt + 1 - ci;
+    cnt with mut (cnt + 1) - ci;
     r with mut r + 2;
   }
   cnt
@@ -609,7 +609,7 @@ actor Main {
     // R = 33 full blocks + the 9,009-residue tail, counted from the scratch;
     // the count formula's base is R + 5 (see the header).
     let tail = count_tail(comp);
-    let base = 190080 + tail + 5;
+    let base = (190080 + tail) + 5;
     Alloc::os_release(comp);
     let mut passes: Int = 0;
     let start = Time::now();
