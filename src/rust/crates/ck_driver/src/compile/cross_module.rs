@@ -295,7 +295,7 @@ fn lower_provider_fn<'a>(
     // one site the ruled int→float law needs): a qualified trait call in a stdlib
     // impl body (the delegating `Add` impls) rewrites to its `(ImplId, method) →
     // FnId` `Call` as `main` / same-module fns do, else it lowers `Unsupported`.
-    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner);
+    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner, tables);
     let body = ck_lower::lower_body_full(
         &hir,
         &types,

@@ -618,8 +618,7 @@ fn lower_main_floor(
         &mut pending,
         None,
     )?;
-    // LC2/LC5: the pass consumes the variant fact table (arm tags, the per-union
-    // mixed repr rule, and the tagged-record layouts), built from the HIR.
+    // LC2/LC5: the variant fact table (arm tags, mixed repr, layouts) from the HIR.
     let variant_facts = build_variant_facts(
         &f.tree,
         &f.src,
@@ -638,7 +637,7 @@ fn lower_main_floor(
     // FC-a/FC-b: `main` passes records + mixed unions by value under the shared ABI table.
     let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
     // T-1b: settle `main`'s resolved trait-method calls to their impl `FnId`s.
-    let method_impls = super::mono::method_impls_for_body(&hir, &types, interner);
+    let method_impls = super::mono::method_impls_for_body(&hir, &types, interner, tables);
     let floor = ck_lower::lower_body_full(
         &hir,
         &types,

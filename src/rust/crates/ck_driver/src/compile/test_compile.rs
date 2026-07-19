@@ -353,7 +353,7 @@ fn lower_test_floor(
         &analysis.may_raise,
     );
     let record_layouts = super::record_abi::build_abi_layouts(interner, tables);
-    let method_impls = crate::compile::mono::method_impls_for_body(hir, types, interner);
+    let method_impls = crate::compile::mono::method_impls_for_body(hir, types, interner, tables);
     let binder_names = super::local_binder_names(&resolved.bodies[body_idx]);
     ck_lower::lower_body_full(
         hir,

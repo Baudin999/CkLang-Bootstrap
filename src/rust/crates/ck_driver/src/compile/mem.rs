@@ -198,7 +198,7 @@ fn lower_spawn_entry(
     // Operators B2 / debt #35: arm the resolved-method table so an
     // operator (now a `MethodCall`) / trait call in this body rewrites to
     // its `(ImplId, method) → FnId` `Call`, as the main path does.
-    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner);
+    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner, tables);
     ck_lower::lower_body_full(
         &hir,
         &types,

@@ -372,7 +372,8 @@ fn lower_callee_body(
     // T-1b: a discovered callee (an impl method body included) may itself call
     // trait methods — settle those to their impl `FnId`s so they lower to direct
     // `Call`s the walk then discovers transitively.
-    let method_impls = crate::compile::mono::method_impls_for_body(&hir, &types, interner);
+    let method_impls =
+        crate::compile::mono::method_impls_for_body(&hir, &types, interner, cx.tables);
     ck_lower::lower_body_full(
         &hir,
         &types,

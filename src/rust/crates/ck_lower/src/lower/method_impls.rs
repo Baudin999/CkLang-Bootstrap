@@ -52,8 +52,19 @@ impl Lowering<'_> {
             let recv = self.lower_expr(receiver)?;
             let mut lowered = self.lower_all(args)?;
             lowered.push(recv);
+            // The direct-to-instruction inline law (`plan_traits.md` §4,
+            // `plan_coherence.md` §1a): when the driver settled that this impl
+            // method's body is a single floor leaf forwarding its parameters, the
+            // resolved call emits **that leaf inline** over the same operands —
+            // codegen's intrinsic-target fold then collapses it to one machine op
+            // (`iadd`/`slt`/…), never a `Call` to the one-instruction impl fn. Any
+            // other impl keeps its ordinary monomorphized `Call`. The operand
+            // order is preserved, so this is a pure emission choice — no dispatch,
+            // coherence, or codegen change (the shape decision is the driver's, the
+            // emission this pass's).
+            let target = self.method_impls.inline_leaf(method_span).unwrap_or(fn_id);
             let callee = self.builder.alloc(
-                ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(fn_id))),
+                ExprKind::Ref(hir::Resolution::Item(hir::ItemRef::Fn(target))),
                 method_span,
             );
             return Ok(ExprKind::Call {
@@ -101,6 +112,13 @@ impl Lowering<'_> {
 #[derive(Debug, Default, Clone)]
 pub struct MethodImpls {
     by_method_span: HashMap<Span, FnId>,
+    /// The direct-to-instruction inline map (`plan_traits.md` §4): a resolved
+    /// method call whose impl body is a single floor leaf forwarding its
+    /// parameters maps here to that leaf's [`FnId`], so the pass emits the leaf
+    /// inline instead of a `Call` to the one-instruction impl fn. A shape the
+    /// driver settled off the impl body ([`ck_types::ConstEvalBodies::inline_leaf`]);
+    /// a via-trait impl contributes no entry and keeps its ordinary `Call`.
+    inline_by_method_span: HashMap<Span, FnId>,
 }
 
 impl MethodImpls {
@@ -110,10 +128,28 @@ impl MethodImpls {
         Self::default()
     }
 
+    /// Drop every direct-to-instruction inline entry, keeping only the ordinary
+    /// dispatch (span → impl `FnId`). A body whose operator operands can only be
+    /// materialized through the call-argument path — the transitional E3 mock op
+    /// body, whose `state { }` fields lower to outer-frame `Ref(Local)`s the mock
+    /// region read resolves but the inline leaf's scalar-operand path does not —
+    /// keeps its ordinary impl `Call`s (there is no hot loop there to inline).
+    pub fn clear_inline(&mut self) {
+        self.inline_by_method_span.clear();
+    }
+
     /// Record that the method call whose method-name token occupies `span`
     /// dispatches to the impl method `fn_id`.
     pub fn insert(&mut self, span: Span, fn_id: FnId) {
         self.by_method_span.insert(span, fn_id);
+    }
+
+    /// Record that the resolved method call at `span` inlines to the floor leaf
+    /// `leaf` — its impl body is that one leaf, forwarding the parameters
+    /// (`ck_types::ConstEvalBodies::inline_leaf`). Set only alongside an
+    /// [`Self::insert`] for the same span.
+    pub fn insert_inline(&mut self, span: Span, leaf: FnId) {
+        self.inline_by_method_span.insert(span, leaf);
     }
 
     /// The impl method the call whose method-name token occupies `span`
@@ -121,6 +157,14 @@ impl MethodImpls {
     #[must_use]
     pub fn lookup(&self, span: Span) -> Option<FnId> {
         self.by_method_span.get(&span).copied()
+    }
+
+    /// The floor leaf the call whose method-name token occupies `span` inlines
+    /// to (its impl body is one leaf forwarding the parameters), if the driver
+    /// settled the direct-to-instruction shape for it.
+    #[must_use]
+    pub fn inline_leaf(&self, span: Span) -> Option<FnId> {
+        self.inline_by_method_span.get(&span).copied()
     }
 
     /// Whether the table holds no dispatches.

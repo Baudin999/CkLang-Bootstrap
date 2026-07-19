@@ -71,6 +71,64 @@ impl ConstEvalBodies {
     fn opcode(&self, fn_id: FnId) -> Option<&str> {
         self.opcodes.get(&fn_id).map(String::as_str)
     }
+
+    /// The floor-leaf [`FnId`] a resolved impl method **inlines to**, or `None`
+    /// when its body is not a single leaf application forwarding the method's
+    /// own parameters.
+    ///
+    /// The **direct-to-instruction** shape (`plan_traits.md` §4): a primitive
+    /// `impl` whose body is one `Floor.*` leaf over its own parameters
+    /// (`Floor::iadd(a, b)`) *is* that leaf — aggressively inlined, still an
+    /// `impl`, not a separate dispatch path (`plan_coherence.md` §1a). The Floor
+    /// pass keys its inline emission off this **shape** query: a single `Call`
+    /// whose callee carries a floor opcode (leaf identity by opcode presence,
+    /// never a name/glyph/type/opcode-string match — the same content-free
+    /// discipline as [`interpret_fn`]) and whose `arity` arguments are exactly the
+    /// parameters `Local(0..arity)` in declaration order. Any other body — a
+    /// via-trait impl (its callee is no leaf), a reordered or wrapped forward, a
+    /// wrong arity — yields `None`, keeping its ordinary monomorphized `Call`.
+    ///
+    /// Inlining is order-preserving by construction: the emitted `Call(leaf,
+    /// call_args)` hands the leaf exactly the operands the `impl` body would have
+    /// forwarded, in the same positions — so the leaf's own operand semantics
+    /// (which way `isub` subtracts) are untouched.
+    #[must_use]
+    pub fn inline_leaf(&self, fn_id: FnId, arity: usize) -> Option<FnId> {
+        let body = self.body(fn_id)?;
+        let root = unwrap_tail(body, body.root());
+        let ExprKind::Call { callee, args } = &body.expr(root).kind else {
+            return None;
+        };
+        if args.len() != arity {
+            return None;
+        }
+        let leaf = fn_of(body, *callee).ok()?;
+        // Leaf identity is opcode presence: this callee is a `= intrinsic.<op>`
+        // floor leaf. Never a name/opcode-string probe.
+        self.opcode(leaf)?;
+        // Each argument forwards the parameter at its own position, in order.
+        let forwards = args.iter().enumerate().all(|(k, &a)| {
+            matches!(
+                &body.expr(a).kind,
+                ExprKind::Ref(Resolution::Local(LocalId(i))) if *i as usize == k
+            )
+        });
+        forwards.then_some(leaf)
+    }
+}
+
+/// Peel an empty-statement trailing-expression `Block { tail }` wrapper to reach
+/// a body's value expression — a `= expr` body may lower as a bare expression or
+/// as a block whose only content is that tail. Mirrors [`interpret_expr`]'s block
+/// arm; the recursion is bounded by the (tiny, well-founded) block nesting.
+fn unwrap_tail(body: &Body, id: ck_hir::ExprId) -> ck_hir::ExprId {
+    match &body.expr(id).kind {
+        ExprKind::Block {
+            stmts,
+            tail: Some(tail),
+        } if stmts.is_empty() => unwrap_tail(body, *tail),
+        _ => id,
+    }
 }
 
 /// The read-only context the const-eval engine folds against — the same
@@ -285,5 +343,89 @@ fn fold_opcode(opcode: &str, args: &[u64]) -> Result<u64, ConstEvalErr> {
         "udiv" | "sdiv" if b != 0 => Ok(a / b),
         "urem" | "srem" if b != 0 => Ok(a % b),
         _ => Err(ConstEvalErr::Unresolvable),
+    }
+}
+
+#[cfg(test)]
+mod inline_leaf_tests {
+    //! The **shape gate** for the direct-to-instruction inline law
+    //! ([`ConstEvalBodies::inline_leaf`]): a one-leaf impl body forwarding its
+    //! parameters classifies to the leaf; a reordered forward, a non-leaf callee,
+    //! or a wrong arity does not — the pass then keeps its ordinary `Call`.
+
+    use ck_hir::{BodyBuilder, ExprKind as HirExprKind, FnId, ItemRef, LocalId, Resolution};
+    use ck_span::{BytePos, FileId, Span};
+
+    use super::ConstEvalBodies;
+
+    const IMPL_FN: FnId = FnId(40);
+    const LEAF_FN: FnId = FnId(41);
+
+    fn span() -> Span {
+        Span::new(FileId(0), BytePos(0), BytePos(1))
+    }
+
+    /// A [`ConstEvalBodies`] whose leaf `LEAF_FN` carries an opcode, and whose
+    /// `IMPL_FN` body is `LEAF_FN(refs…)` — the `refs` given as `LocalId`s.
+    fn bodies_with(arg_locals: &[u32]) -> ConstEvalBodies {
+        let mut b = BodyBuilder::new();
+        let callee = b.alloc(
+            HirExprKind::Ref(Resolution::Item(ItemRef::Fn(LEAF_FN))),
+            span(),
+        );
+        let args = arg_locals
+            .iter()
+            .map(|&i| b.alloc(HirExprKind::Ref(Resolution::Local(LocalId(i))), span()))
+            .collect();
+        let call = b.alloc(HirExprKind::Call { callee, args }, span());
+        let body = b.finish(call);
+
+        let mut provider = ConstEvalBodies::new();
+        provider.insert_opcode(LEAF_FN, "iadd".to_owned());
+        provider.insert_body(IMPL_FN, body);
+        provider
+    }
+
+    #[test]
+    fn a_forwarding_one_leaf_body_classifies_to_the_leaf() {
+        let provider = bodies_with(&[0, 1]);
+        assert_eq!(provider.inline_leaf(IMPL_FN, 2), Some(LEAF_FN));
+    }
+
+    #[test]
+    fn a_reordered_forward_does_not_inline() {
+        // `LEAF(b, a)` — the operands are not `Local(0), Local(1)` in order, so
+        // inlining `Call(leaf, call_args)` would reorder them: refused.
+        let provider = bodies_with(&[1, 0]);
+        assert_eq!(provider.inline_leaf(IMPL_FN, 2), None);
+    }
+
+    #[test]
+    fn a_wrong_arity_does_not_inline() {
+        // The body forwards two params, but the call passes three operands.
+        let provider = bodies_with(&[0, 1]);
+        assert_eq!(provider.inline_leaf(IMPL_FN, 3), None);
+    }
+
+    #[test]
+    fn a_non_leaf_callee_does_not_inline() {
+        // The callee carries no opcode (it is a via-trait impl, not a floor leaf).
+        let mut b = BodyBuilder::new();
+        let callee = b.alloc(
+            HirExprKind::Ref(Resolution::Item(ItemRef::Fn(FnId(99)))),
+            span(),
+        );
+        let arg = b.alloc(HirExprKind::Ref(Resolution::Local(LocalId(0))), span());
+        let call = b.alloc(
+            HirExprKind::Call {
+                callee,
+                args: vec![arg],
+            },
+            span(),
+        );
+        let body = b.finish(call);
+        let mut provider = ConstEvalBodies::new();
+        provider.insert_body(IMPL_FN, body);
+        assert_eq!(provider.inline_leaf(IMPL_FN, 1), None);
     }
 }

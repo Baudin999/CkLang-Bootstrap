@@ -645,14 +645,15 @@ fn lower_mock_op<'a>(
     // Operators B2 / debt #35: type-check the mock op body against the
     // project-global tables, seeded with the outer-frame binders (state fields)
     // plus this op's own parameters, so a `==` / `+` — now a `MethodCall` —
-    // resolves to its coherence-settled impl method. The seeded body checker is
-    // the `check_slot_body` twin the receive / spawn probes already use; its
-    // diagnostics reconcile against the front-end gate, so they are discarded.
+    // resolves to its coherence-settled impl method (diagnostics discarded).
     let seeds = op_body_seeds(op_fn, &file.src, scope, state_seeds, interner);
     let types = super::typecheck::slot_body_types(
         &hir, body_node, resolved, &seeds, tables, &file.src, scope, interner,
     );
-    let method_impls = super::mono::method_impls_for_body(&hir, &types, interner);
+    let mut method_impls = super::mono::method_impls_for_body(&hir, &types, interner, tables);
+    // Transitional E3 mock op body: a `state { }` read is an outer-frame `Ref(Local)`
+    // only the call-arg path materializes, not the inline leaf's operand emit (no hot loop).
+    method_impls.clear_inline();
     let floor = ck_lower::lower_body_full(
         &hir,
         &types,

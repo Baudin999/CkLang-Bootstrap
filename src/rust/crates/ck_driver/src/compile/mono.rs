@@ -27,7 +27,7 @@ use ck_hir::{ExprKind, FnData, FnId, FnKind, Interner};
 use ck_lower::{GenericStamps, MethodImpls};
 use ck_types::{Ty, TypeckResults};
 
-use super::CompileError;
+use super::{CompileError, Tables};
 
 /// Settle one body's T-1b impl-method dispatch table: for every resolved
 /// `MethodCall` the typecheck recorded (`resolved_method`), map its method-name
@@ -38,10 +38,31 @@ use super::CompileError;
 /// data-last `Call`. A call the resolver left unresolved (a symbolic
 /// `where`-bound receiver, or a missing row — no `impl_id`) contributes nothing
 /// and keeps its pre-T-1b lowering.
+///
+/// Direct-to-instruction (`plan_traits.md` §4): for each resolved call whose
+/// impl body is a single floor leaf forwarding its parameters — the shape
+/// [`ck_types::ConstEvalBodies::inline_leaf`] settles off the project-global
+/// bodies — the leaf's [`FnId`] is recorded alongside, so the pass emits that
+/// leaf inline (one machine op) rather than a `Call` to the one-instruction impl
+/// fn. Purely a shape decision; a via-trait impl contributes no inline entry. The
+/// call's arity is its argument count plus the receiver (data-last), the
+/// parameter count the forward must cover.
+///
+/// One soundness cut on top of the shape: a leaf that needs a **turbofish** is
+/// excluded. A leaf whose type is fixed by an explicit `::<T>` at the call site —
+/// `Floor::fcvt_from_sint::<To, From>` (`To` is output-only), `Floor::load::<T>`
+/// — has codegen read that pin off a **per-call-site turbofish** keyed by the
+/// callee span (`mem_types`); relocating the call to the operator site would
+/// orphan the pin. A leaf whose every type parameter is bound by a **parameter
+/// type** (`iadd<T>(a: T, b: T)`, `slt<T>`, `fadd<F>`) infers its instantiation
+/// from its operands — no turbofish, safe to relocate. The cut is structural
+/// (which type params appear in which parameter positions of the leaf's lifted
+/// signature), never the leaf's opcode name.
 pub(crate) fn method_impls_for_body(
     hir: &ck_hir::Body,
     types: &TypeckResults,
     interner: &Interner,
+    tables: &Tables,
 ) -> MethodImpls {
     let mut table = MethodImpls::new();
     for (&expr_id, resolved) in &types.resolved_method {
@@ -51,11 +72,78 @@ pub(crate) fn method_impls_for_body(
         let Some(fn_id) = interner.impl_method(impl_id, resolved.method) else {
             continue;
         };
-        if let ExprKind::MethodCall { method_span, .. } = hir.expr(expr_id).kind {
-            table.insert(method_span, fn_id);
+        if let ExprKind::MethodCall {
+            method_span, args, ..
+        } = &hir.expr(expr_id).kind
+        {
+            table.insert(*method_span, fn_id);
+            let arity = args.len() + 1; // data-last: the method arguments + the receiver.
+            if let Some(leaf) = tables.const_eval.inline_leaf(fn_id, arity)
+                && leaf_needs_no_turbofish(leaf, tables)
+            {
+                table.insert_inline(*method_span, leaf);
+            }
         }
     }
     table
+}
+
+/// Whether `leaf` needs **no** call-site turbofish — every type parameter of its
+/// lifted signature appears in at least one parameter type, so its instantiation
+/// is inferred from its operands and the call may be relocated (inlined) to
+/// another span. A leaf with an output-only type parameter (`fcvt_from_sint`'s
+/// `To`, `load`'s `T` — bound by the `::<…>` codegen keys by span) is excluded, as
+/// is a leaf with no lifted signature (unsafe to relocate — never guessed).
+fn leaf_needs_no_turbofish(leaf: FnId, tables: &Tables) -> bool {
+    let Some(sig) = tables.signatures.fn_signature(leaf) else {
+        return false;
+    };
+    let mut param_vars = std::collections::HashSet::new();
+    for p in &sig.params {
+        collect_ty_vars(p, &mut param_vars);
+    }
+    sig.type_param_vars()
+        .into_iter()
+        .all(|v| param_vars.contains(&v))
+}
+
+/// Collect every [`TypeVarId`] mentioned anywhere in `ty` into `out` — the
+/// operand-inference probe of [`leaf_needs_no_turbofish`] (a type param bound by
+/// a parameter is inferable; one absent from every parameter needs a turbofish).
+fn collect_ty_vars(ty: &Ty, out: &mut std::collections::HashSet<ck_types::TypeVarId>) {
+    match ty {
+        Ty::Var(v) => {
+            out.insert(*v);
+        }
+        Ty::Nominal { args, .. } => {
+            for a in args {
+                collect_ty_vars(a, out);
+            }
+        }
+        Ty::Union(members) => {
+            for m in members {
+                collect_ty_vars(m, out);
+            }
+        }
+        Ty::Tuple(components) => {
+            for c in components {
+                collect_ty_vars(c, out);
+            }
+        }
+        Ty::NamedTuple(components) => {
+            for (_, c) in components {
+                collect_ty_vars(c, out);
+            }
+        }
+        Ty::Fn { params, ret } => {
+            for p in params {
+                collect_ty_vars(p, out);
+            }
+            collect_ty_vars(ret, out);
+        }
+        Ty::Value { ty, .. } => collect_ty_vars(ty, out),
+        Ty::Nothing | Ty::Unit | Ty::Existential(_) | Ty::Actor(_) | Ty::Unknown => {}
+    }
 }
 
 /// The defensive backstop against indirect cross-instantiation recursion
