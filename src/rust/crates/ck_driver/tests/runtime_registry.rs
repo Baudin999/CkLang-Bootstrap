@@ -771,6 +771,8 @@ const RUNTIME_TESTED: &[&str] = &[
     // debt #51 (handoff.md #51): `%`/`/` proven end-to-end through the
     // operators with exit-code verification. Exit 42, freestanding.
     "operator_leaves",
+    // `tag_dispatch_run` — debt #32: `Code<Money<USD>>`/`<Money<EUR>>` dispatch apart by concrete tag. Exit 42.
+    "tag_dispatch",
 ];
 
 /// Disk-derived runtime-coverage gate. The corpus app set comes from

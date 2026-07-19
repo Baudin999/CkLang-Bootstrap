@@ -102,15 +102,15 @@ fn check_type_expr(
         match child {
             SyntaxChild::Node(n) => {
                 if TypeRef::from_node(n.as_ref()).is_some() {
-                    if let Some(GenericParamDecl {
-                        name,
-                        kind: ParamKind::Value { .. },
-                    }) = params.get(slot)
-                    {
-                        let param = interner.resolve(*name).to_owned();
-                        let arg = &src[n.span.start.to_usize()..n.span.end.to_usize()];
-                        diagnostics.push(e0742(&param, head, arg, n.span));
-                    }
+                    check_value_slot_node(
+                        n.as_ref(),
+                        params.get(slot),
+                        head,
+                        src,
+                        scope,
+                        interner,
+                        diagnostics,
+                    );
                     slot += 1;
                 }
             }
@@ -141,6 +141,40 @@ fn check_type_expr(
             SyntaxChild::Token(_) => {}
         }
     }
+}
+
+/// Diagnose a **node** (type expression) filling the value slot at `param` —
+/// **E0742**, unless it is a concrete tag. A bare (or declared-type-qualified)
+/// nullary variant of the parameter's declared `data` type is a concrete tag
+/// (`Money<USD>`, debt #32) — the same rule the lift applies (`value_slot_tag`) —
+/// and is legal; only a genuine non-literal (a binder `n`, a type `Int`) fires.
+/// A non-value slot (a type parameter filled by a type) is fine and contributes
+/// nothing.
+#[allow(clippy::too_many_arguments)] // the slot check threads the arg node, its declared param, the head name for the message, plus source/scope/interner and the diagnostic sink.
+fn check_value_slot_node(
+    node: &SyntaxNode,
+    param: Option<&GenericParamDecl>,
+    head: &str,
+    src: &str,
+    scope: &ModuleScope,
+    interner: &mut Interner,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(
+        param_decl @ GenericParamDecl {
+            name,
+            kind: ParamKind::Value { .. },
+        },
+    ) = param
+    else {
+        return;
+    };
+    if crate::lift::value_slot_tag(node, Some(param_decl), src, scope, interner).is_some() {
+        return;
+    }
+    let param_name = interner.resolve(*name).to_owned();
+    let arg = &src[node.span.start.to_usize()..node.span.end.to_usize()];
+    diagnostics.push(e0742(&param_name, head, arg, node.span));
 }
 
 /// The single head identifier of a `TypeExpr`'s `TypePath`. `None` for a
@@ -236,7 +270,50 @@ mod tests {
             ],
         );
         scope.insert(type_entry(pair_sym, pair_id)).unwrap();
+        insert_money_over_currency(&mut scope, interner);
         scope
+    }
+
+    /// Extend `scope` with `data Currency { USD, EUR }` + `newtype Money<currency:
+    /// Currency>` — a TAG-parameterized value slot, where a bare variant of the
+    /// declared `data` type is a concrete tag, NOT the gated non-literal E0742
+    /// guards (debt #32).
+    fn insert_money_over_currency(scope: &mut ModuleScope, interner: &mut Interner) {
+        let currency_sym = interner.intern("Currency");
+        let currency_id = interner.alloc_type(TypeData {
+            name: currency_sym,
+            span: span(),
+        });
+        let variants = ["USD", "EUR"]
+            .iter()
+            .map(|v| {
+                let vname = interner.intern(v);
+                ck_hir::VariantInfo {
+                    name: vname,
+                    type_id: interner.alloc_type(TypeData {
+                        name: vname,
+                        span: span(),
+                    }),
+                    payload_arity: 0,
+                }
+            })
+            .collect();
+        interner.register_data(currency_id, ck_hir::DataInfo { variants });
+        scope.insert(type_entry(currency_sym, currency_id)).unwrap();
+        let money_sym = interner.intern("Money");
+        let money_id = interner.alloc_type(TypeData {
+            name: money_sym,
+            span: span(),
+        });
+        let currency_param = interner.intern("currency");
+        interner.register_type_params(
+            money_id,
+            vec![GenericParamDecl {
+                name: currency_param,
+                kind: ParamKind::Value { ty: currency_sym },
+            }],
+        );
+        scope.insert(type_entry(money_sym, money_id)).unwrap();
     }
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
@@ -298,6 +375,27 @@ mod tests {
         assert!(name.is_empty(), "value slot literal is legal: {name:?}");
         let pair = diagnostics_for("mod M\nfn f(p: Pair<Int, 4>) -> Unit { }\n");
         assert!(pair.is_empty(), "type + value slots are clean: {pair:?}");
+    }
+
+    #[test]
+    fn concrete_tag_in_a_value_slot_is_not_e0742() {
+        // `Money<USD>` / `Money<EUR>` — a nullary variant of the parameter's
+        // declared `data Currency` type is a CONCRETE TAG (debt #32), legal in a
+        // value slot; the qualified `Money<Currency::USD>` spelling too. Only a
+        // genuine non-literal (`Money<n>`, a binder) still fires E0742.
+        let usd = diagnostics_for("mod M\nfn f(m: Money<USD>) -> Unit { }\n");
+        assert!(usd.is_empty(), "a concrete tag is legal: {usd:?}");
+        let eur = diagnostics_for("mod M\nfn f(m: Money<EUR>) -> Unit { }\n");
+        assert!(eur.is_empty(), "a concrete tag is legal: {eur:?}");
+        let qualified = diagnostics_for("mod M\nfn f(m: Money<Currency::USD>) -> Unit { }\n");
+        assert!(
+            qualified.is_empty(),
+            "a qualified tag is legal: {qualified:?}"
+        );
+        // A non-variant name in the tag slot is still the gated non-literal.
+        let bad = diagnostics_for("mod M\nfn f(m: Money<n>) -> Unit { }\n");
+        assert_eq!(bad.len(), 1, "a binder is still E0742: {bad:?}");
+        assert_eq!(bad[0].code, "E0742");
     }
 
     #[test]

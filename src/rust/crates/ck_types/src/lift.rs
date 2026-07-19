@@ -596,9 +596,10 @@ fn value_param_binding(
 ///
 /// Returns `None` (deferring to the ordinary type-argument lift) unless: `param`
 /// is a value parameter, its declared type resolves to a `data` type, and `node`
-/// is a bare single-segment path naming a **nullary** variant of that type. The
-/// resolution is scoped to the parameter's declared type — no cross-`data`
-/// variant search, so it is unambiguous.
+/// is a path naming a **nullary** variant of that type — either **bare** (`USD`)
+/// or **qualified** by the declared type (`Currency::USD`). The resolution is
+/// scoped to the parameter's declared type — no cross-`data` variant search, so
+/// it is unambiguous; a qualified head that names a *different* type is not a tag.
 pub(crate) fn value_slot_tag(
     node: &SyntaxNode,
     param: Option<&GenericParamDecl>,
@@ -610,7 +611,7 @@ pub(crate) fn value_slot_tag(
     let Ty::Nominal { id: parent, .. } = decl_ty else {
         return None;
     };
-    // Only a bare `Name` path (no generic arguments) can name a tag.
+    // Only a `Name` / `Parent::Name` path (no generic arguments) can name a tag.
     if node.kind != SyntaxKind::TypeExpr
         || first_node_of_kind(node, SyntaxKind::GenericArgs).is_some()
     {
@@ -618,8 +619,11 @@ pub(crate) fn value_slot_tag(
     }
     let path = first_node_of_kind(node, SyntaxKind::TypePath)?;
     let segments = type_path_segments(path, src);
-    let [tag_name] = segments.as_slice() else {
-        return None;
+    // Bare `USD`, or `Currency::USD` qualified by the parameter's declared type.
+    let tag_name = match segments.as_slice() {
+        [tag] => *tag,
+        [head, tag] if *head == interner.resolve(interner.type_data(parent).name) => *tag,
+        _ => return None,
     };
     let tag_sym = interner.intern(tag_name);
     let vid = interner
