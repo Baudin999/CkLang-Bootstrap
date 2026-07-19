@@ -373,23 +373,25 @@ Cranelift verifier repro).
     is a real gap or the correct design (mocks-as-parameters was never
     meant to carry arbitrary data) is an open question, not assumed either
     way.
-66. **NEW — tag-parameterized annotation lift `E0742` in app modules — IN
-    FLIGHT** (sibling slice `w3-traits-key`, commits `af3db65`/`54ba82a`,
-    not yet merged into this slice's base). Follow-up to debt #32
+66. ~~tag-parameterized annotation lift E0742 + the two follow-on gaps~~ —
+    **CLOSED by `54ba82a` + `f6bc995`** (both landed on `wip_v2`). Follow-up to debt #32
     (`b1334df`): `param_args::check_type_expr` (the value-parameter
     argument-form validator) fires E0742 on ANY node in a value slot,
     walking the CST directly and never consulting `value_slot_tag` (the
     lift's bare-variant→`ConstValue::Tag` rule) — so `let a: Money<USD>`
     was rejected before the tag rule ever ran. The sibling's fix asks
     `check_type_expr` the same predicate. Two ADDITIONAL, unrelated gaps
-    that slice's runtime proof (`tag_dispatch`) found and worked around
-    (reported there, not yet fixed): (1) an app module cannot `impl` a
-    stdlib-Prelude trait — `register_impl`'s `lookup_trait` misses in app
-    scope, so the impl silently drops; (2) `.value` on a SCALAR-rep newtype
-    (`newtype Money<currency: Currency> = i64`) is E0718 — the newtype
-    convention (`a2901fd`) only registers component fields for a `(| … |)`
-    tuple rep. Neither (1) nor (2) is fixed; recorded here so they aren't
-    lost when `w3-traits-key` lands.
+    the two follow-on gaps are closed by `f6bc995`: (1) impl heads resolve
+    traits project-globally (module-local wins first; a head naming no
+    trait anywhere is E0753, no more silent drop) — proven by the
+    `cross_impl_add` stone (app `impl Add<Money<USD>,…>` over the Prelude
+    `Add`, exit 42); (2) `.value` on a SCALAR-rep newtype types as the
+    scalar and lowers as the identity retype.
+68. **NEW — `project_traps` reports clean where `ckc run` shows real
+    body-level errors** (found by the tag-dispatch slice, 54ba82a): the
+    trap path and the run path diverge on body-level checks — the same
+    vacuous-green family as the retired #58. Deserves a repro + unification
+    of the two check depths.
 67. **NEW — the R5 bare-literal scanner cannot distinguish an opcode string
     from a type-name string.** `r5_abi_path_selects_on_shape_never_a_type_name`
     (`ck_driver/tests/architecture/scan.rs::is_bare_identifier`) flags ANY
