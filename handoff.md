@@ -62,14 +62,56 @@ stdlib now type-checks against the actual law.
 
 ## Awaiting owner ratification (flagged, not silent)
 
-- **`MAX_FILE_LOC` 822 → 840** — three files over the old cap: `check.rs`
-  832, `syntax_kind.rs` 826 (a flat enum), `architecture/main.rs` 839 (the
-  harness itself). Justified in-file; the orchestrator's default-reject was
-  overridden by irreducibility evidence; the owner may still order a refit.
-  Two new R4 allow-list entries (`check_decl`, one coherence test), each
-  justified.
-- **Diagnostic-code shift**: overflow = **E0748**, conflict = **E0749** (the
-  design's E0743 was already taken by the multiword-leaf diag).
+- **`MAX_FILE_LOC` 822 → 840 → 845** — grown again this cleanup run: the
+  newtype-convention landing (`v.value`/`N(r)`, 2026-07-19) pushed
+  `architecture/main.rs` itself over 840 (the new content-free-engine rule R8
+  plus its two R4 allow-list entries) and `runtime_registry.rs` (a `#[test]`
+  registry allow-list that grows one justified row per corpus stone) — both
+  justified in-file at the new cap. `check.rs` 832 and `syntax_kind.rs` 826 (a
+  flat enum) carry the original 840 justification. The orchestrator's
+  default-reject was overridden by irreducibility evidence each time; the
+  owner may still order a refit or split. Two R4 (function-LoC) allow-list
+  entries (`check_decl`, one coherence test) remain, each justified.
+- **Diagnostic-code shift/growth, batch ratification wanted**: overflow =
+  **E0748**, conflict = **E0749** (const-param, OQ#25 — the design's E0743
+  was already taken by the multiword-leaf diag); plus four more minted this
+  cleanup run for previously-silent holes — **E0750** (a union-bound
+  predicate miss, `where T is A or B` now actually constrains), **E0751**
+  (impl-vs-trait signature conformance), **E0752** (a literal in a TYPE
+  slot — E0742's reverse kind-mismatch), **E0753** (a `composes` clause
+  naming no trait in the closure). E0750 and E0753 collided once mid-flight
+  (a sibling slice minted E0750 first; the four-holes slice rebased onto it
+  and renumbered) — the collision resolved itself via rebase, but six new
+  codes landing across parallel slices in one run is exactly the kind of
+  batch the owner should eyeball before it hardens into the AI-first
+  error-taxonomy surface.
+- **The sret law-premise note.** `slice_function_calls.md`'s owner decision 2
+  ("No language-level word ceiling / no arena spill — **Cranelift handles**
+  the register-vs-return-area split at the machine level") is **empirically
+  false** as a description of what ships: `9b7407f`'s commit message states
+  plainly that "Cranelift's legalizer rejects >2 register returns" — the
+  return-area convention (a hidden leading pointer param, an ordinary
+  explicit param under our control, "no ABI magic") is **CkLang's own
+  compiler's mechanism**, not Cranelift's. The landed behavior is correct and
+  well-tested (`wide_return`, `arena_return`, debt #50 CLOSED below); only
+  the plan doc's premise sentence is wrong, per the no-quiet-edit rule for
+  locked decisions — surfaced here, `slice_function_calls.md` left untouched
+  pending owner word.
+- **`ShortCircuit` form.** `e449d67` landed `&&`/`\|\|` as `ExprKind::ShortCircuit`
+  instead of the originally-planned `Match` desugar — the Match desugar was
+  unbuildable CST→HIR, a documented deviation at landing time (see this
+  file's own `e449d67` row above). A parallel worktree (`w3-shortcircuit`)
+  ran a deeper blocker analysis of this deviation (its `docs(hir)` commit
+  re-points `LogicOp`'s doc at the live `ExprKind::ShortCircuit`, not the
+  never-built `Match`); the deviation from `plan_operators.md §4`'s original
+  shape still awaits an explicit owner ruling that the deviation is the
+  permanent law, not a placeholder.
+- **`dead_code = "deny"` re-enable timing.** Still commented out in the
+  workspace lints (`src/rust/Cargo.toml`) — "TEMPORARILY off for the slices
+  1–8 root pass (owner decision 2026-07-11); re-enabled + swept after slice
+  8." Slice 8 (prelude/literals) has not yet landed (still the NEXT SESSION
+  phase-boundary item below), so the gate stays off; flagged here so it is
+  not forgotten once slice 8 closes.
 
 ## Gates at stop (orchestrator-run, at `6479f6c`)
 
@@ -118,27 +160,147 @@ satisfied) · landed-chain tree hash == verified-stack tree hash.
 
 ## Tracked-debt register (deltas from the eleventh-session register)
 
-35. ~~operator `lower_body_full` arming~~ — **CLOSED by `e449d67`**.
+This session's truth-up pass (`slice-w4-docs`) archaeology-verified every
+number below against its landing commit, first-hand, rather than trusting the
+prior carry-forward prose. Two classes of correction, both recorded so the
+mistake isn't repeated:
+
+- **A falsely-open carry-forward bug.** #18, #26, #27, and #31 were each
+  explicitly marked **CLOSED** in their OWN session's handoff at the time
+  (`53cc7c6`, `2d5bc24`'s `3640a83`/`a7672ec`, and `e3e7d78` respectively),
+  but a later session's "carry forward unchanged" range summary re-absorbed
+  them as if still open — almost certainly a copy-paste of an old range that
+  was never re-derived from the actual per-entry history. They are struck
+  from the ranges below, for good. #43 was independently re-checked the same
+  way (closed at `69961b6`'s `0bb27d9`) and found to have ALREADY been
+  correctly excluded from every range since — no bug there, but worth the
+  archaeology sweep confirming it rather than assuming.
+- **Genuine new closures, landed by this cleanup run's sibling slices**
+  (all ancestors of this slice's base `a2901fd`, so already true here, not
+  merely "in flight"): #12/#14/#16/#36, #28, #29, #32/#37, #38/#63, #50,
+  #56/#59 — each below, with its landing commit.
+
+12. ~~a literal in a TYPE slot (`List<4, 4>`) absorbs silently~~ — **CLOSED
+    by `844c262`** (**E0752**, the reverse kind-mismatch of E0742 — a
+    type-slot literal now diagnoses; value-slot literals like `String<8>`
+    stay legal, kind is per declared parameter).
+14. ~~unknown-composed-trait silent~~ — **CLOSED by `844c262`** (**E0753**
+    — a `composes` clause naming no trait anywhere in the build closure now
+    fires, gated on a new project-global trait roster; a cross-module-real
+    composed trait, e.g. `Types.ck`'s `String composes Equals`, stays clean).
+15. ~~`Ty::Tuple` label erasure~~ — **CLOSED**: ruled (the `NamedTuple` type)
+    at the ninth session, and the projection itself landed this run
+    (`291bf9a`, debt #38) — `v.name` now lowers through `layout.field(name)`
+    like a record.
+16. ~~rep-component generics lift to `Unknown`~~ — **CLOSED by `844c262`**:
+    the rep lift now threads the newtype declaration's own generic binders,
+    so `newtype Box<T> = (| val: T |)`'s `val: T` lifts to its `Ty::Var`
+    instead of `Unknown`.
+19. ~~transitional `+`-as-concat (`binop_lower.rs:51-53`)~~ — **CLOSED by
+    `e449d67`**: operators-B2 killed the whole coherence-blind `BinaryOp`
+    path this transitional spelling rode.
+28. ~~`Alloc::alloc` declared+latent (named-tuple return); `arena_over`/
+    `reset` latent (3-word `Arena` return exceeds the 2-register integer
+    return ABI)~~ — **CLOSED**: both are LIVE. The return-area convention
+    (`9b7407f`) carries a >2-word by-value return past the SysV register
+    budget (a caller-allocated result frame, a hidden leading pointer,
+    entirely under our control — no `StructReturn` ABI magic), exercised
+    by `arena_return`; `Alloc::alloc`'s named-tuple return is projectable
+    too (`291bf9a`, debt #38), exercised by `alloc_named_tuple`.
+29. ~~`Alloc::read`/`write<T>` cross-module generics landed but no stone
+    exercises them~~ — **CLOSED**: the per-stamp FS4 width map (`e80d162`
+    — `MemTypes` keyed by `(span, stamp)`, not just `span`, so a generic
+    `Floor::load::<T>` in a cross-module stamp body resolves its own `T`)
+    plus the test-fn divergent-path fix (`ccb8d1c` — LC6 stamps + the full
+    entry-body fact set + one shared `MonoTable`, run identically to
+    `fn main`) land the mechanism; `alloc_rw_cross_module_run` is armed and
+    `alloc_rw_test_fn_run` (a NEW corpus stone) proves the test-fn half.
+32. ~~`TypeArity` concrete-tag discrimination — `Money<USD>`/`Money<EUR>`
+    both key as `Money`~~ — **CLOSED by `b1334df`**: the coherence key is
+    now a `SlotKey { head, tags }` — the head constructor plus the concrete
+    tags of its immediate value arguments — so two same-trait tag-distinct
+    impls coexist; an impl-generic binder (`String<sa>`) still wildcards to
+    one row. (A DIFFERENT, unrelated gap this closure's runtime proof
+    surfaced — tag-parameterized VALUE construction, `Money::<USD>(0)` — is
+    #66 below, in flight on a sibling slice.)
+34. ~~impl-body fixtures diagnosing~~ — **CLOSED** (already noted
+    "effectively closed" at `d068dfe`, then miscounted open again by the
+    same carry-forward drift as the falsely-open group above): T-1b landed
+    it, five `tests/parser/impl/*` fixtures brought to full trap coverage.
+36. ~~trait-vs-impl signature conformance unchecked~~ — **CLOSED by
+    `844c262`** (**E0751** — arity / param-type / return-type conformance,
+    read under the impl head's substitution; const-parameter binders
+    absorbed as wildcards so `impl Equals<String<n>>` stays clean).
+37. ~~generic-impl mono (T-1b gap d) deferred~~ — **CLOSED — VERDICT: MOOT,
+    no machinery built** (`b1334df`): the only generic impls that exist
+    (`Concat<String<sa>,…>`, `Equals<String<n>>`) are value-level
+    MONOMORPHIC — `String` erases its size, so the method body reaches
+    codegen once through the existing T-1b direct-dispatch channel; the
+    const-eval engine folds the type-level size arithmetic for the RESULT
+    TYPE only. A genuinely value-polymorphic-over-a-type-parameter impl
+    body (`impl Ord<List<T,n>>`) would need the deferred stamp channel —
+    none exists in the corpus, so building it now would be speculative;
+    empirically verified, not just argued.
+38. ~~tuple component projection lowers nothing~~ — **CLOSED by `291bf9a`**:
+    `plan_tuple` now carries each named-tuple component's label through
+    lowering (not just typecheck), so `v.name` resolves via the same
+    `layout.field(name)` law a record uses. (`t.0` positional-on-`Tuple<…>`
+    stays deliberately unimplemented — §2a names the unnamed tuple
+    "purely positional" but never names a positional projection surface.)
+45–48, 53, 55 carry forward unchanged (doc pass #45/#47; #46 syntax.md
+ruling wanted; #48 novel-glyph lexer; #53 stdlib.md syscall drift — this
+run's Part 2 truth-up updated the tables' naming/roster, but the debt stays
+open pending a fuller pass per the next full syscall-widening slice; #55
+Cranelift verifier repro).
 49. **RETIRED AT BIRTH** — ruling B landed the generic impl directly; the
     transitional site-coercion debt never existed.
+50. ~~the record-by-value ABI hole (soundness): a >2-word record passed by
+    value compiled then segfaulted~~ — **CLOSED**: both crossing directions
+    landed the real word-list ABI instead of the recommended stopgap —
+    records cross the fn boundary by value (`acd3f07`, FC-a) and mixed
+    unions do too (`8cadc9b`, FC-b) for ARGUMENTS; the return-area
+    convention (`9b7407f`) does it for RETURNS (see #28 above). **The
+    "clean compile error" guard recommendation carried in prior handoffs'
+    NEXT SESSION lists is now MOOT** — superseded by the real fix landing
+    instead of a stopgap.
 51. ~~B2 landed; `%`/`/` now trait dispatch onto `Floor.srem`/`sdiv` — but the
-    corpus still avoids them~~ — **CLOSED**: `operator_leaves` (corpus stone +
-    `ck_driver/tests/operator_leaves_run.rs`) exercises `/` and `%` (signed AND
-    unsigned, through the `+`/`/`/`%`/`<`/`>>`/`^` GLYPHS, never a qualified
-    call) end-to-end with exit-code verification — ten discriminating checks,
-    exit 42.
+    corpus still avoids them~~ — **CLOSED by `f4b2457`**: `operator_leaves`
+    (corpus stone + `ck_driver/tests/operator_leaves_run.rs`) exercises `/`
+    and `%` (signed AND unsigned, through the `+`/`/`/`%`/`<`/`>>`/`^`
+    GLYPHS, never a qualified call) end-to-end with exit-code verification
+    — ten discriminating checks, exit 42.
 52. ~~B2 corpus-migration additions~~ — **CLOSED** (the rebased-tree full
     suite proved all six IO apps + wheel_v2/v3 under the new law).
 54. The 3 soft-assert canaries: note added — `strings_differ` caught a real
     vacuous-green bug this session; the canaries stay.
-58. **NEW — `ckc check <relative-path>` silently loads an empty closure and
-    reports clean** (vacuous green). Cost real diagnosis time twice this
-    session — deserves a hard error or cwd-anchored resolve.
-59. **NEW — value-turbofish after a parenthesized expression rejected**
-    (`(la + lb)::usize` → E0036/E0050; same finding as #56, now hit in the
-    Prelude `Concat` body too — merge with #56 when the parser slice takes
-    it). §1b defines coercion on any value expression; worked around via
-    `let` bindings.
+56/59. ~~the letter turbofish/coercion does not attach to a parenthesized
+    expression or any postfix receiver~~ — **CLOSED by `d35ec86`**: the §1b
+    letter-form coercion now folds onto any COMPLETED postfix expression —
+    `(a + b)::usize`, `f()::T`, `a.b::T`, `xs[i]::T` — where before only a
+    bare literal or a bare identifier carried one. #59's exact repro
+    (`(la + lb)::usize` in the Prelude `Concat` body) and #56's original
+    finding are the same gap; one fix closes both.
+57. **NARROWED, mostly CLOSED.** The original finding had two halves. The
+    ROOT wall — `Alloc::os_acquire`/`Floor::mmap` unlowered on the test-fn
+    emission path — is **CLOSED by `ccb8d1c`** (see #29 above; proof:
+    `tests/corpus/alloc_rw_test_fn`, a `test fn` doing `os_acquire` +
+    `write::<u8>` + `read::<u8>` + `Assert::equal`). The residual half —
+    **test-fn PARAMETERS resolve only as effect/mock interfaces, never as
+    data `Region`s, so a buffer cannot be INJECTED into a test fn from
+    outside** (by design: `docs/effects.md`/`docs/compiler-level-testing.md`
+    — the parameter list names the mock/artifact the framework injects, not
+    an arbitrary caller-supplied value) — remains open; carried forward as
+    its own entry, #65 below, since the injection wall is now the whole of
+    what #57 originally named. `tests/corpus/dogfood_tests` (and its
+    `dogfood_tests_run.rs` gate) predate the `ccb8d1c` fix and were reworded
+    this session to stop claiming the ROOT wall still blocks their
+    no-buffer probes — it doesn't; they simply predate the fix.
+58. ~~`ckc check <relative-path>` vacuous green~~ — **CLOSED by `6850bbe`**
+    (the w4-tooling slice, landed on `wip_v2` after this file's base):
+    `check_cmd` canonicalizes both the positional path and `--stdlib`
+    before any closure load (mirroring `run`/`test`'s existing guard), and
+    `check_project` hard-errors if the resolved closure attributes zero
+    app-owned files; three driver tests pin relative/absolute agreement.
 60. **NEW — `Concat` allocates via `Alloc::os_acquire`** (one mmap'd,
     never-reclaimed region per concat). Surface CkLang cannot name the
     interim arena cell BY DESIGN (the actor is the only ambient state; FS7a
@@ -147,15 +309,20 @@ satisfied) · landed-chain tree hash == verified-stack tree hash.
     the citation. They re-bless again (and concat joins the arena) at the
     actors phase. Includes the Prelude→Arena layering note (the bump arena
     is destined for root `Alloc.ck`).
-61. **NEW — stale doc comments referencing killed constructs** (floor_ir's
-    "unchecked mock sliver"/BinaryOp mentions — the sliver is gone, mock
-    bodies are typed; `docs/types.md:133` "literal size arguments only"
-    prose now stale against the landed const-param mechanism). Fold into
-    the #45/#47 doc truth-up pass.
+61. ~~stale doc comments referencing killed constructs~~ — **CLOSED (this
+    commit, `slice-w4-docs`)**: floor_ir's `ExprKind::BinaryOp`/`UnaryOp`
+    mentions removed (dead HIR/Floor-IR variants — operators-B2 killed
+    both), the "unchecked mock sliver" framing corrected (a mock OP body is
+    typed since the operators-B2 finishing pass; only a `seed fn` / `state
+    { }` initializer body remains genuinely untyped), `docs/types.md:133`'s
+    "literal size arguments only" updated against the landed const-param
+    mechanism (OQ#25), plus the wider stale-comment/`docs/stdlib.md`
+    syscall-table/`docs/impl/**` turbofish-spelling sweep this commit did.
 62. ~~a mixed-operand-type binary-op call silently resolves clean when the
     RECEIVER type has *some* impl of the trait, even when no impl exists for the
-    exact operand PAIR~~ — **CLOSED** (slice `slice-w2-dispatch62`). Root cause
-    was candidate selection keying only on the receiver, not the operand tuple:
+    exact operand PAIR~~ — **CLOSED by `5e3b067`** (slice `slice-w2-dispatch62`).
+    Root cause was candidate selection keying only on the receiver, not the
+    operand tuple:
     `resolve_method_call` (`crates/ck_types/src/method_call.rs`) took every
     name+arity match `traits_for(recv_ty.id)` produced and, for a `u32 + i32`
     with `Add<u32,u32,u32>` + `Add<i32,i32,i32>` declared (no `Add<u32,i32,_>`),
@@ -175,12 +342,76 @@ satisfied) · landed-chain tree hash == verified-stack tree hash.
     `tests/types/operator_add_mixed_sign_no_impl.cktest` (trapped E0728) + a
     positive control (`u32 + u32` clean) landed; heterogeneous tower / const-param
     Concat/Equals / where-bound paths unaffected.
-45–48, 50, 53, 55–57 carry forward unchanged (doc pass #45/#47; #46
-syntax.md ruling wanted; #48 novel-glyph lexer; #50 >2-word record ABI
-hole + guard; #53 stdlib.md syscall drift; #55 Cranelift verifier repro;
-#56 see #59; #57 the test-fn memory wall).
-All earlier entries (1, 5–9, 12, 14–20, 22, 24, 26–32, 34, 36–42) carry
-forward unchanged.
+63. **NEW, minted and CLOSED in the same breath by `291bf9a`** — a record
+    field initialized from a MULTI-WORD record VARIABLE dropped its
+    trailing words (soundness): `value_repr` classified an aggregate local
+    by raw word count (`Some(1) => Int`), but a record local is a ONE-word
+    frame-base POINTER standing for an N-word value, so a 2-word `Region`
+    field under-sized its frame and let the adjacent field clobber the
+    dropped word. Fixed by classifying an aggregate local from its recorded
+    TYPE first; proof `record_field_words` (a 2-word `Span` in a `Box`
+    field, crossed by value both ways, both words + a trailing scalar read
+    back exact).
+64. **NEW — surface `if` parses but lowers to `Unsupported`.**
+    `ck_parser`'s `IfExpr`/`ElseBranch` (slice 21) is real, tested grammar,
+    but `ck_resolve::lower::lower_expr`'s HIR-lowering match has no
+    `SyntaxKind::IfExpr` arm — it falls through to the catch-all
+    `_ => Unsupported`. An inert surface: it parses clean, then dies at
+    lowering the instant it's reached. Owner scheduling wanted (`match` is
+    the landed conditional-value surface; whether `if` is sugar over it, a
+    parallel surface, or dead grammar to delete is a design call, not an
+    implementation one).
+65. **NEW — the residual half of #57: test-fn parameters resolve only as
+    effect/mock interfaces, never as data.** A `test fn`'s parameter list
+    names what the test framework injects — a mock effect (`test fn
+    t(b: Beacon)`), a compiler artifact (`test fn t(tokens: Tokens)`) — by
+    design (`docs/effects.md`, `docs/compiler-level-testing.md`: "the
+    parameter list is the truth"). There is no surface for a CALLER to
+    inject an arbitrary data value (a `Region`, a buffer) into a `test fn`
+    from outside; a test needing one must still acquire it itself, inside
+    the body (which #57's `ccb8d1c` fix now makes possible). Whether this
+    is a real gap or the correct design (mocks-as-parameters was never
+    meant to carry arbitrary data) is an open question, not assumed either
+    way.
+66. **NEW — tag-parameterized annotation lift `E0742` in app modules — IN
+    FLIGHT** (sibling slice `w3-traits-key`, commits `af3db65`/`54ba82a`,
+    not yet merged into this slice's base). Follow-up to debt #32
+    (`b1334df`): `param_args::check_type_expr` (the value-parameter
+    argument-form validator) fires E0742 on ANY node in a value slot,
+    walking the CST directly and never consulting `value_slot_tag` (the
+    lift's bare-variant→`ConstValue::Tag` rule) — so `let a: Money<USD>`
+    was rejected before the tag rule ever ran. The sibling's fix asks
+    `check_type_expr` the same predicate. Two ADDITIONAL, unrelated gaps
+    that slice's runtime proof (`tag_dispatch`) found and worked around
+    (reported there, not yet fixed): (1) an app module cannot `impl` a
+    stdlib-Prelude trait — `register_impl`'s `lookup_trait` misses in app
+    scope, so the impl silently drops; (2) `.value` on a SCALAR-rep newtype
+    (`newtype Money<currency: Currency> = i64`) is E0718 — the newtype
+    convention (`a2901fd`) only registers component fields for a `(| … |)`
+    tuple rep. Neither (1) nor (2) is fixed; recorded here so they aren't
+    lost when `w3-traits-key` lands.
+67. **NEW — the R5 bare-literal scanner cannot distinguish an opcode string
+    from a type-name string.** `r5_abi_path_selects_on_shape_never_a_type_name`
+    (`ck_driver/tests/architecture/scan.rs::is_bare_identifier`) flags ANY
+    bare-identifier-shaped string literal in the ABI-path files, on the
+    theory that only a `match type_name` selector would ever write one. If
+    the ABI path ever legitimately needed a floor-opcode string (e.g. an
+    intrinsic-name dispatch), the scanner could not tell it apart from a
+    forbidden `== "String"` selector — a false positive today (no such
+    string currently exists in-scope, so the rule is vacuously satisfied),
+    a false-negative risk tomorrow (a real violation disguised as an
+    "opcode string" would also pass). RESOLVED in practice by `dd5258f`
+    (the w2c-selectors slice, landed after this file's base): `call.rs`'s
+    legit opcode literals (`load`/`store`/`ck_syscall`) were hoisted to
+    named constants off the R5 path and `R5_ABI_PATH` widened to cover
+    `call.rs` — the scanner's blind spot is no longer load-bearing there.
+    The scanner-refinement question itself remains a design note.
+All earlier entries (1, 5–9, 17, 20, 22, 24, 30, 39–42) carry forward
+unchanged (#17 E0741 span oddity; #20 `Panic::raise` hint width relaxation
+— checked and explicitly LEFT by `844c262`, not a gap; #30 E0726/E0718 in
+`tests/types` unruled, owner confirmation wanted; #33 and #43 verified
+long-closed at `69961b6`'s `0bb27d9` — both correctly absent from every
+range already, the archaeology sweep just double-checked).
 
 ## State at stop
 
@@ -204,12 +435,19 @@ forward unchanged.
    String/List literal-binding kill, and the condemned-selector retirement
    (`of_str`/`str_len`/`as_str` → record access — the B2 ruling condemned
    them; debt #60's concat-allocation story rides the actors phase after).
-2. **Debt #50 guard** — the >2-word record-crossing compile error (small,
-   surgical; prevents the silent segfault class).
-3. **Owner ratifications** (above): the 822→840 cap, E0748/E0749.
-4. Doc truth-up pass (debts #45/#47/#53/#61, the `docs/impl/**` half of
-   #44) rides a slice; debt #58 (the check footgun) is small and worth
-   taking early.
+2. ~~**Debt #50 guard**~~ — **MOOT**: the real >2-word record/union ABI
+   landed on both crossing directions (`acd3f07`/`8cadc9b` args, `9b7407f`
+   returns) instead of the guard; #50 is CLOSED (register below).
+3. **Owner ratifications** (above, now a longer list): the 822→840→845 cap,
+   E0748/E0749/E0750–53, the `ShortCircuit` deviation, the sret
+   law-premise note, `dead_code = "deny"` re-enable timing.
+4. ~~Doc truth-up pass (debts #45/#47/#53/#61, the `docs/impl/**` half of
+   #44)~~ — **THIS SLICE (`slice-w4-docs`)**: #61 CLOSED, #44's turbofish-
+   spelling half done in `docs/impl/type-system/`, #53's tables updated
+   (naming/roster; the fuller historical-narrative pass stays open), #45/
+   #47 partially folded in (the same stale-comment sweep). Debt #58 (the
+   check footgun) is IN FLIGHT on `w3-traits-key`, not this slice — merge
+   and re-verify at the next base bump.
 
 ## Pickup checklist
 

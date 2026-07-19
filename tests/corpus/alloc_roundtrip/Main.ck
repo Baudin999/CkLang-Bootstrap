@@ -19,10 +19,14 @@
 // `Alloc::arena_over`/`Alloc::reset` (the 3-word `Arena` return) are now LIVE:
 // the return-area convention carries a >2-word by-value return past the
 // 2-register SysV budget (a caller-allocated result frame, a hidden leading
-// pointer), exercised by `arena_return` (this tree). `Alloc::alloc` (a
-// named-tuple `(| handle, arena |)` return) still awaits the separate
-// named-tuple slice (its fields cannot yet be projected); `Alloc::read`/`write`
-// await the cross-module generic-stamps fix on a parallel branch.
+// pointer), exercised by `arena_return` (a sibling corpus tree). `Alloc::alloc`
+// (a named-tuple `(| handle, arena |)` return) is now projectable too — the
+// named-tuple projection landed (debt #38; exercised by `alloc_named_tuple`, a
+// sibling corpus tree) — and `Alloc::read`/`write`'s cross-module
+// generic-stamps hole is closed (per-stamp mem widths; debt #29). Neither is
+// exercised BY THIS app (`roundtrip` sticks to typed `Floor::load`/`store` at
+// hand-computed offsets); the three sibling corpus trees are each app's own
+// discriminating proof.
 //
 // Gated by `ck_driver/tests/alloc_roundtrip_run.rs` (asserts freestanding).
 

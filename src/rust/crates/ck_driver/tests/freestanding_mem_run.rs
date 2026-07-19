@@ -99,7 +99,7 @@ fn fn_main_round_trips_memory_freestanding() {
 
 /// `ckc --container <name> run <app> --stdlib <repo>/tests/corpus/stdlib`,
 /// returning the process exit code. FS4 resolves against the **live** freestanding
-/// stdlib (which ships `Memory.ck`/`Memory.ckh`).
+/// stdlib (which ships `Alloc.ck`/`Alloc.ckh`).
 fn run_ck(name: &str, app: &Path) -> i32 {
     let stdlib = repo_root().join("tests").join("corpus").join("stdlib");
     let status = Command::new(ck_binary())

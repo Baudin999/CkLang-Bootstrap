@@ -20,15 +20,20 @@
 //! greeter's `List<LogLine>` mock needs (the driver computes each `List<T>`
 //! field's element layout, E5). A `seed fn` still takes no parameters (rejected).
 //!
-//! **The remaining untyped sliver (LC1).** Mock op / `seed fn` / `state { }`
-//! initializer bodies are the one surface still lowered with
-//! `TypeckResults::default()`: the A1 typecheck pass does not check them (a mock
-//! member is not a top-level `fn` — no lifted signature, and its body resolves
-//! with the test-block items bound as an outer frame, a shape `check_fn_body`
-//! has no entry for). Per the honesty rule they are threaded with what exists —
-//! nothing — so a mock-body allocation still reports
-//! `arena_size::UntypedAllocation`, never a guess. Checking mock bodies is a
-//! `ck_types` follow-up slice, not LC1.
+//! **The remaining untyped sliver (LC1), narrowed.** A mock **op** body is
+//! typed since the operators-B2 finishing pass (`lower_mock_op` runs the
+//! seeded `slot_body_types` check, seeded with the outer-frame `state { }`
+//! binders plus the op's own parameters, so a `==` / `+` — now a
+//! `MethodCall` — resolves to its coherence-settled impl method). A mock
+//! **`seed fn`** body and a **`state { }` initializer** body are still
+//! lowered with `TypeckResults::default()` (`lower_mock_helper` /
+//! `lower_mock_state`): the A1 typecheck pass does not check them (neither is
+//! a top-level `fn` — no lifted signature, and each body resolves with the
+//! test-block items bound as an outer frame, a shape `check_fn_body` has no
+//! entry for). Per the honesty rule they are threaded with what exists —
+//! nothing — so a seed/state-initializer allocation still reports
+//! `arena_size::UntypedAllocation`, never a guess. Checking those two bodies
+//! is a `ck_types` follow-up slice, not LC1.
 
 use std::collections::HashMap;
 
@@ -729,7 +734,7 @@ fn op_body_seeds(
 }
 
 /// Lift a mock op fn's parameter types off its signature (E5, manifest typing) —
-/// `[Ty::String]` for `fn info(msg: String)`. Each annotation lifts against the
+/// the `String` nominal for `fn info(msg: String)`. Each annotation lifts against the
 /// effect module's scope; codegen turns each into its ABI value list (a `String`
 /// is the `(ptr, len)` pair, an `Int` one `i64`). A parameter with an
 /// unresolvable scope or annotation lifts to [`Ty::Unknown`], which codegen

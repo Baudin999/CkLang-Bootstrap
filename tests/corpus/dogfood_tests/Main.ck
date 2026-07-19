@@ -4,25 +4,27 @@
 // PASS; the walls the probe found are named here in prose (and in the run
 // test's module docs), because a wall found and named is the success condition.
 //
-// THE WALLS (found, named, not fixed — see dogfood_tests_run.rs):
-//   - `Alloc::os_acquire` in a `test fn` body → `codegen failed: unsupported
-//     Floor IR form`. The mmap floor leaf is not lowered on the test-fn
-//     emission path (it IS on `fn main` — every io_* corpus app uses it). This
-//     is the ROOT wall: it blocks every probe that needs a scratch buffer —
-//     RouteParser (`match_route` os_acquires a 64-byte frame internally),
-//     `parse_int` (needs a span Region), file-IO write/read, socket send/recv.
-//   - A `Region`-typed `test fn` PARAMETER → the same `unsupported Floor IR
-//     form` (at the param). Test-fn params resolve only as effect/mock
-//     interfaces (the `Log` precedent), not as data regions — so a buffer
-//     cannot be injected around the os_acquire wall either.
+// THE WALLS this app's probes were originally written against (see
+// dogfood_tests_run.rs): `Alloc::os_acquire` **inside a `test fn` body** used
+// to be `codegen failed: unsupported Floor IR form` — that ROOT wall is FIXED
+// (the test-fn path now stamps + fact-builds like `fn main`; see
+// `tests/corpus/alloc_rw_test_fn`, landed by the divergent-test-path fix). The
+// probes below still avoid a buffer only because they predate that fix and
+// were never rewritten to use one — not because the wall still stands.
+//
+// THE WALL THAT REMAINS: a `Region`-typed `test fn` PARAMETER →
+// `unsupported Floor IR form` (at the param). Test-fn params resolve only as
+// effect/mock interfaces (the `Log` precedent), never as data regions — so a
+// caller cannot INJECT a buffer into a test fn from outside; a test fn that
+// needs one must still acquire it itself, in its own body.
+//
 //   - `Assert::guard(...)` → E0503 (effect `Assert` has no provider for
 //     `guard`); `Assert::any(...)` → E0301 (no member `any` in effect
 //     `Assert`). Both are clean COMPILE errors — neither is a silent no-op.
 //     `Assert::check` / `Assert::equal` are the only wired forms.
 //
 // WHAT SURVIVES (this app): pure stdlib logic that touches no memory, and the
-// raw syscall LEAVES (openat/socket/close), which DO lower in a test fn — the
-// wall is memory acquisition, not syscalls.
+// raw syscall LEAVES (openat/socket/close), which DO lower in a test fn.
 
 mod Main
 
@@ -35,8 +37,9 @@ actor Main {
 
 // `Wayward::rotate` is pure index arithmetic (usize -> usize), no allocation,
 // no IO — the cleanest thing a `test fn` can hold. Walk one full 4-way cycle
-// and the wrap. (The route/parse_int half of Probe 1 is walled: match_route
-// os_acquires internally — see the header.)
+// and the wrap. (The route/parse_int half of Probe 1 predates this app's
+// probes being rewritten to use a buffer — it is not blocked by any current
+// wall; see the header.)
 test fn rotate_walks_a_full_cycle() {
   Assert::equal(Wayward::rotate(0::usize, 4::usize), 1::usize, "rotate 0 of 4 -> 1");
   Assert::equal(Wayward::rotate(1::usize, 4::usize), 2::usize, "rotate 1 of 4 -> 2");
@@ -48,8 +51,9 @@ test fn rotate_walks_a_full_cycle() {
 
 // The file-IO SYSCALLS lower fine in a test fn — `openat` (O_WRONLY|O_CREAT|
 // O_TRUNC = 577, 0644) returns a valid fd and `close` succeeds. The full
-// write/read round-trip is walled one step further in: it needs a buffer
-// Region, and `Alloc::os_acquire` does not lower here (the header's root wall).
+// write/read round-trip needs a buffer Region; this probe predates the
+// os_acquire-in-a-test-fn fix (see the header) and was never rewritten to
+// acquire one — it is not blocked by any current wall.
 test fn file_open_and_close_work_without_a_buffer() {
   let fd = Floor::openat(-100, "dogfood_probe.dat\0"::String, 577, 420);
   Assert::check(fd >= 0::i64, "openat returns a valid fd in a test fn");
@@ -60,9 +64,9 @@ test fn file_open_and_close_work_without_a_buffer() {
 // --- Probe 4 (boundary): socket syscall leaf in a test fn --------------------
 
 // The socket SYSCALL lowers fine — `Udp::open` (socket AF_INET/SOCK_DGRAM)
-// returns a valid fd, `close` succeeds. The datagram round-trip is walled at
-// the same place: send/recv need payload + sockaddr Regions, and os_acquire
-// does not lower in a test fn.
+// returns a valid fd, `close` succeeds. The datagram round-trip needs payload
+// + sockaddr Regions; like Probe 3, this probe predates the
+// os_acquire-in-a-test-fn fix and was never rewritten to acquire them.
 test fn udp_socket_open_and_close_work_without_a_buffer() {
   let s = Udp::open();
   Assert::check(s >= 0::i64, "udp socket opens in a test fn");

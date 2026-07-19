@@ -60,9 +60,15 @@ pruning a linked stdlib but by never linking one.
 ```
 CkLang program + corpus
         │  (ordinary calls, lowered by Cranelift)
-CkLang stdlib            String, List, Buffer, Clock, Log, StdoutLog, …
+CkLang stdlib            String, List, Arena, Clock, Log, StdoutLog, RouteParser, Wayward, …
         │                — real CkLang, lowered normally
-intrinsic leaves         Memory::{load,store,handle_at,size_of}, Sys::{write,mmap,clock_gettime,…}
+Alloc::                  os_acquire/os_release/slice/handle/read/write/arena_over/alloc/reset
+        │                — real CkLang over the floor (the region/arena library, NOT a leaf itself)
+Floor:: intrinsic leaves load/store/handle_at/size_of, the full scalar ISA
+                         (iadd/isub/… icmp*/band/bor/… ireduce/sextend/uextend,
+                         fadd/… fcmp*/fcvt_from_sint), and the syscalls
+                         (mmap/munmap, write, openat/close, clock_gettime/
+                         nanosleep, socket/bind/connect/listen/accept4/…)
         │  compiler lookup: per-OS intrinsic → syscall / machine-op
         ▼
 Cranelift emits          • single machine instructions  (load / store / iadd / …)
@@ -72,29 +78,37 @@ freestanding static ELF  own _start, no crt0, no libc, no std  → KB binary
 ```
 
 Two kinds of leaf, and nothing else is native (the "thin floor" from the
-2026-07-01 discussion):
+2026-07-01 discussion, since widened from `Memory`/`Sys` into the single
+`Floor` module — `tests/corpus/stdlib/Floor.ck` is the enumerable source of
+truth; `grep intrinsic` over it is the live roster, never this prose):
 
-- **Machine-instruction leaves** — `Memory::load<T>` / `store<T>` /
-  `handle_at` / `size_of<T>`, integer `add`/`cmp`/… . These *are* single
-  Cranelift IR ops; the compiler emits the instruction. No syscall, no CkLang
-  body (there is nothing more primitive to build them from). **Widths** (the
-  FS4 turbofish→width map): `::<Int>`/`::<I64>` = the 8-byte word;
-  **`::<U8>` = the byte (MA1.4)** — `load::<U8>` is a `uload8`
-  (zero-extended into the word), `store::<U8>` an `istore8` (truncates to
-  the low byte, neighbors untouched), `size_of::<U8>` = 1, `handle_at::<U8>`
-  the same raw byte-offset add every width uses; a `U8`-position value
-  literal carries the coercion (`42::U8`, letter-led — §1b — no numeric widening).
+- **Machine-instruction leaves** — `Floor::load<T>` / `store<T>` /
+  `handle_at` / `size_of<T>`, plus the full scalar ISA the operator table
+  dispatches onto (integer `iadd`/`isub`/`imul`/`ineg`/`sdiv`/`udiv`/`srem`/
+  `urem`, the `icmp_*` compares, `band`/`bor`/`bxor`/`bnot`/`ishl`/`sshr`/
+  `ushr`, the width leaves `ireduce`/`sextend`/`uextend`, and the float
+  mirror `fadd`/…/`fcmp_*`/`fcvt_from_sint`). These *are* single Cranelift IR
+  ops; the compiler emits the instruction. No syscall, no CkLang body (there
+  is nothing more primitive to build them from). **Widths** (the FS4
+  turbofish→width map): `::<Int>`/`::<i64>` = the 8-byte word; **`::<u8>` =
+  the byte (MA1.4)** — `load::<u8>` is a `uload8` (zero-extended into the
+  word), `store::<u8>` an `istore8` (truncates to the low byte, neighbors
+  untouched), `size_of::<u8>` = 1, `handle_at` the same raw byte-offset add
+  every width uses; a `u8`-position value literal carries the coercion
+  (`42::u8`, letter-led — §1b — no numeric widening).
 - **Syscall leaves** — the crossings whose result/effect comes from the kernel:
-  memory from the OS (`mmap`), byte output (`write`), time (`clock_gettime`),
-  process teardown (`exit_group`). These resolve through the per-OS table to a
-  raw `syscall`.
+  memory from the OS (`mmap`), byte output (`write`), file/socket descriptors
+  (`openat`/`close`/`socket`/`bind`/`connect`/`listen`/`accept4`/…), time
+  (`clock_gettime`/`nanosleep`), process teardown (`exit_group`). These
+  resolve through the per-OS table to a raw `syscall`.
 
-Everything above those leaves — `memcpy`, `memcmp`, arena bump, `String::concat`,
-`==`, `List::append`, the `StdoutLog` level formatting, the supervisor/test/meta
-logic currently in `ck_rt` — is **CkLang**, lowered normally. (See the
+Everything above those leaves — the region/arena model (`Alloc::*`, over
+`Floor::mmap`/`munmap`/`handle_at`/`load`/`store`), `memcpy`, `memcmp`,
+`String::concat`, `==`, `List::append`, the `StdoutLog` level formatting, the
+supervisor/test/meta logic — is **CkLang**, lowered normally. (See the
 `current-state.md` audit for the current debt list above the line.)
 
-### The floor ISA — the PINNED `= intrinsic` set (MA1.5b, 2026-07-03; grown 20 → 22 at MA3b, 2026-07-03 — the time pair; grown 22 → 23 at MA3c-2b, 2026-07-05 — the kernel cycle, each its checkpoint's one sanctioned addition)
+### The floor ISA — the PINNED `= intrinsic` set (MA1.5b, 2026-07-03; grown 20 → 22 at MA3b, 2026-07-03 — the time pair; grown 22 → 23 at MA3c-2b, 2026-07-05 — the kernel cycle; widened further by the selectors/operators slices into the full scalar ISA + the network syscalls — each checkpoint's own sanctioned addition, `tests/corpus/stdlib/Floor.ck`/`Floor.ckh` the live roster)
 
 Plan row 14a's closing acceptance: after the `Meta.ck` special-form rewrite,
 the ONLY names the compiler desugars below CkLang are the live stdlib's
@@ -102,25 +116,35 @@ registered `= intrinsic` leaves — enumerable by `grep intrinsic` over
 `tests/corpus/stdlib/`, mirrored by the compiler's closed registry
 (`ck_resolve::intrinsics`, E0309), and **pinned as an error-level gate**
 (`ck_driver/tests/floor_isa.rs` — a new leaf fails the build until added
-deliberately). The set, by tier:
+deliberately). **Naming note:** the original `Memory`/`Sys` split collapsed
+into the single `Floor` module (`mod Floor` — one closed floor, `Floor.ck`'s
+own header docs); every row below that once read `Memory::`/`Sys::` is now
+`Floor::`. The set, by tier (the full enumerated scalar ISA — every
+arithmetic/compare/bitwise/convert leaf per the `where`-clause-split
+signed/unsigned/float rule in `Floor.ck` — is elided here to one row each; the
+file itself is the source of truth, never this table's row count):
 
 | unit | leaf | tier | lowering |
 |---|---|---|---|
-| Memory | `load<T>` / `store<T>` | machine op | one typed load/store per width (`Int`/`I64` word; `U8` = `uload8`/`istore8`, MA1.4) |
-| Memory | `handle_at<T>` | machine op | `iadd` (raw byte offset) |
-| Memory | `size_of<T>` | machine op | compile-time `iconst` of the width |
-| Memory | `os_acquire` / `os_release` | syscall | `mmap`(9) anon-private-rw / `munmap`(11) |
-| Sys | `write` / `write_bytes` | syscall | `write`(1) |
-| Sys | `openat` | syscall | `openat`(257), path `ptr` only |
-| Sys | `close` | syscall | `close`(3) |
-| Sys | `clock_gettime` | syscall | `clock_gettime`(228), pass-through — the `timespec` out-param is a CkLang-built scratch region read back with `Memory::load` (MA3b; `Time::now` is the pure-CkLang wrapper; feeds the meta timestamps + the tick queue) |
-| Sys | `nanosleep` | syscall | `nanosleep`(35), pass-through — the `timespec` is CkLang-built; the scheduler's park, nothing spins (MA3b; an early `-EINTR` is ignored, the FS2 `write` result-discard precedent) |
+| Floor | `load<T>` / `store<T>` | machine op | one typed load/store per width (`Int`/`i64` word; `u8` = `uload8`/`istore8`, MA1.4) |
+| Floor | `handle_at` | machine op | `iadd` (raw byte offset) |
+| Floor | `size_of<T>` | machine op | compile-time `iconst` of the width |
+| Floor | the integer ISA (`iadd`/`isub`/`imul`/`ineg`/`sdiv`/`udiv`/`srem`/`urem`, `icmp_*`, `band`/`bor`/`bxor`/`bnot`/`ishl`/`sshr`/`ushr`, `ireduce`/`sextend`/`uextend`) | machine op | one Cranelift op each, dispatched by the operator table onto the signed/unsigned/width-matched leaf (plan_operators; the A3/A4 primitive-op tier) |
+| Floor | the float ISA (`fadd`/`fsub`/`fmul`/`fdiv`/`fneg`, `fcmp_*`, `fcvt_from_sint`) | machine op | the float mirror of the integer set, same dispatch rule |
+| Floor | `mmap` / `munmap` (wrapped by `Alloc::os_acquire`/`os_release`) | syscall | `mmap`(9) anon-private-rw / `munmap`(11) |
+| Floor | `write` / `write_bytes` | syscall | `write`(1) |
+| Floor | `openat` | syscall | `openat`(257), path `ptr` only |
+| Floor | `close` | syscall | `close`(3) |
+| Floor | `read_bytes` | syscall | `read`(0) |
+| Floor | `socket`/`bind`/`connect`/`listen`/`accept4`/`getsockname`/`setsockopt`/`sendto`/`recvfrom` | syscall | the Udp/Tcp/Net socket syscalls, pass-through marshalling (the `Net`/`Udp`/`Tcp` stdlib units) |
+| Floor | `clock_gettime` | syscall | `clock_gettime`(228), pass-through — the `timespec` out-param is a CkLang-built scratch region read back with `Floor::load` (MA3b; `Time::now` is the pure-CkLang wrapper; feeds the meta timestamps + the tick queue) |
+| Floor | `nanosleep` | syscall | `nanosleep`(35), pass-through — the `timespec` is CkLang-built; the scheduler's park, nothing spins (MA3b; an early `-EINTR` is ignored, the FS2 `write` result-discard precedent) |
 | Supervisor | `dispatch` | pass form | LC7 `CallIndirect` on the behavior handle + post-call raise check |
 | Supervisor | `adopt` / `evict` | pass form (cell) | stores to the current-arena cell `ck_arena_cell` |
 | Supervisor | `raise_word` | pass form | `Load(RaiseSlot, const offset)` — the raise-cell read |
 | Test | `arm` / `head` / `entries` / `disarm` | pass form (cell) | stores/loads of the two-word `ck_test_cell` |
 | Scheduler | `cycle` | pass form | the KERNEL CYCLE (MA3c-2b) — a Floor-IR loop head with NO bound guard around one `Call(Scheduler::step)` + the post-call raise check; the ONE sanctioned unbounded back-edge (bounded-everything: indefiniteness lives only in the kernel's park, which `step` — pure CkLang — owns) |
-| Bytes | `of_str` / `str_len` | ABI-word selection | NO instruction — the String argument's `(ptr, len)` words 0 / 1 (the `size_of` tier; MA1.5) |
+| Bytes | `of_str` / `str_len` / `as_str` | ABI-word selection | NO instruction — `of_str`/`str_len` select the String argument's `(ptr, len)` words 0 / 1, `as_str` is their inverse constructor (the `size_of` tier; MA1.5); all three are the CONDEMNED selector family (plan.md slice 1) — retired once the surface can spell the String value-type law directly, not a compiler special case |
 
 **Two tiers, one table — only the syscalls (and `Scheduler::cycle`) are true
 floor.** This table is the closed set of names the compiler desugars below the
@@ -173,27 +197,36 @@ Syscall ABI: number in `rax`; args in `rdi, rsi, rdx, r10, r8, r9`; execute
 clobbered by the instruction. (Note: `r10` for the 4th arg — *not* `rcx` as in
 the SysV C convention — so the marshalling is syscall-specific, not the C ABI.)
 
-Initial leaf set (grows as the stdlib needs it):
+Initial leaf set (grown considerably since — the network syscalls below joined
+for `Net`/`Udp`/`Tcp`; `tests/corpus/stdlib/Floor.ck` is the live roster). The
+original `Sys`/`Memory` module split has since collapsed into the single
+`Floor` module (every row below is `Floor::`, not `Sys::`/`Memory::`):
 
 | CkLang intrinsic | Linux x86-64 syscall | nr |
 |---|---|---|
-| `Sys::write(fd, ptr, len)` | `write` | 1 |
-| `Sys::read(fd, ptr, len)` | `read` | 0 |
-| `Sys::close(fd)` | `close` | 3 |
-| `Memory::os_acquire(len)` → region | `mmap` | 9 |
-| `Memory::os_release(ptr, len)` | `munmap` | 11 |
-| `Sys::clock_gettime(clock_id, out)` → `-errno`/0 (MA3b — `Time::now` reads the CkLang-built `timespec` back and composes ns) | `clock_gettime` | 228 |
-| `Sys::nanosleep(req, rem)` → `-errno`/0 (MA3b — the park; `rem` passed 0/NULL, `-EINTR` ignored) | `nanosleep` | 35 |
-| `Sys::exit(code)` | `exit_group` | 231 |
+| `Floor::write_bytes(fd, buf, len)` | `write` | 1 |
+| `Floor::read_bytes(fd, buf, len)` | `read` | 0 |
+| `Floor::close(fd)` | `close` | 3 |
+| `Floor::mmap(bytes)` (wrapped by `Alloc::os_acquire`) → base address | `mmap` | 9 |
+| `Floor::munmap(base, bytes)` (wrapped by `Alloc::os_release`) | `munmap` | 11 |
+| `Floor::openat(dirfd, path, flags, mode)` | `openat` | 257 |
+| `Floor::socket`/`bind`/`connect`/`listen`/`accept4`/`getsockname`/`setsockopt`/`sendto`/`recvfrom` | the matching socket syscall | (per call; see `Net`/`Udp`/`Tcp`) |
+| `Floor::clock_gettime(clock_id, out)` → `-errno`/0 (MA3b — `Time::now` reads the CkLang-built `timespec` back and composes ns) | `clock_gettime` | 228 |
+| `Floor::nanosleep(req, rem)` → `-errno`/0 (MA3b — the park; `rem` passed 0/NULL, `-EINTR` ignored) | `nanosleep` | 35 |
+
+There is no `exit`/`exit_group` leaf: a freestanding `fn main`'s **return
+value** IS the process exit code, forwarded by the linked `_start`/`ck_entry`
+convention (`ck_codegen::freestanding`) — process teardown is a calling
+convention, not a syscall CkLang calls.
 
 `StdoutLog` then becomes real CkLang: `match` the `LogLevel` → prefix,
-`String::concat` prefix + msg + `"\n"`, then **one** `Sys::write(1, ptr, len)`.
+`String::concat` prefix + msg + `"\n"`, then **one** `Floor::write_bytes(1, ptr, len)`.
 `Log::info` finally does CkLang work instead of collapsing six ops onto one
 libc-shaped write.
 
 ### Other targets (later, and with caveats — see §6)
 
-Each new OS is a new table. The intrinsic names don't change; `Sys::write` maps
+Each new OS is a new table. The intrinsic names don't change; `Floor::write_bytes` maps
 to whatever that kernel uses. **This model is clean on Linux and the BSDs
 (stable syscall ABI, direct `syscall` instruction). It does *not* generalize to
 Windows or macOS** — see the constraints in §6.

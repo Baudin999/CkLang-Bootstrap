@@ -4,28 +4,27 @@
 //! stdlib units (`RouteParser`, `Wayward`, `Alloc`, `Net`/`Udp`).
 //!
 //! The app ships ONLY the probes that PASS; this run test pins that all-green
-//! result so the working slice of native testing does not regress. The WALLS the
-//! probe found are recorded here (they are the real deliverable — a wall found
-//! and named is the success condition, not a thing to fix):
+//! result so the working slice of native testing does not regress. The app's
+//! probes were originally written against a ROOT wall (`Alloc::os_acquire`
+//! inside a `test fn` body → `codegen failed: unsupported Floor IR form`) that
+//! is now FIXED (the test-fn path stamps + fact-builds like `fn main`; see
+//! `tests/corpus/alloc_rw_test_fn`, landed by the divergent-test-path fix) — the
+//! probes below still avoid a buffer only because they predate that fix, not
+//! because it still blocks them. The WALL that remains (recorded here — a wall
+//! found and named is the success condition, not a thing to fix):
 //!
-//!   - `Alloc::os_acquire` inside a `test fn` body → `codegen failed: unsupported
-//!     Floor IR form`. The mmap floor leaf is not lowered on the test-fn
-//!     emission path (it IS on the `fn main` path — every `io_*` corpus app uses
-//!     it). This is the ROOT wall: it blocks every probe needing a scratch
-//!     buffer — `RouteParser::match_route` (which `os_acquires` a 64-byte frame
-//!     internally), `parse_int` (needs a span `Region`), file-IO write/read,
-//!     socket send/recv.
-//!   - A `Region`-typed `test fn` PARAMETER → the same `unsupported Floor IR
-//!     form`. Test-fn params resolve only as effect/mock interfaces (the `Log`
-//!     precedent), not as data regions, so a buffer cannot be injected around
-//!     the `os_acquire` wall either.
+//!   - A `Region`-typed `test fn` PARAMETER → `unsupported Floor IR form` (at
+//!     the param). Test-fn params resolve only as effect/mock interfaces (the
+//!     `Log` precedent), never as data regions, so a caller cannot INJECT a
+//!     buffer into a test fn from outside — a test fn needing one must still
+//!     acquire it itself, in its own body (debt #57's residual half).
 //!   - `Assert::guard(...)` → E0503 (effect `Assert` has no provider for
 //!     `guard`); `Assert::any(...)` → E0301 (no member `any` in effect
 //!     `Assert`). Both clean COMPILE errors — neither a silent no-op.
 //!
 //! What SURVIVES and is asserted here: pure stdlib logic that touches no memory
 //! (`Wayward::rotate`), and the raw syscall LEAVES (`openat`/`socket`/`close`),
-//! which DO lower in a test fn — the wall is memory acquisition, not syscalls.
+//! which DO lower in a test fn.
 //!
 //! Docker is a hard requirement (the tests run inside the `ckc` container), so
 //! this is not `#[ignore]`d; a process-unique container work dir plus a `Drop`

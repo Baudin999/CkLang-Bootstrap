@@ -8,12 +8,20 @@
 //!   [`ConstVal::Int`]; a `String` literal's escapes are decoded here into
 //!   [`ConstVal::Str`] (the `(ptr, len)` materialization *decision*; codegen
 //!   only defines the bytes).
-//! - **scalar operators** — a `BinaryOp` the type side-table proves integer-
-//!   scalar folds to the primitive [`ExprKind::ScalarOp`] (1:1 with a Cranelift
-//!   op). A **String-typed `+` desugars whole** (LC4, `str_lower`): an
-//!   arena [`ExprKind::Alloc`] of `len_l + len_r` plus two CFG byte-copy
-//!   loops. `String` `==` and every operator in an untyped body (the mock
-//!   sliver) stay the transitional [`ExprKind::BinaryOp`].
+//! - **scalar operators** — since operators-B2 every operator is content-driven
+//!   `MethodCall` sugar: T-1b (`method_impls`) rewrites the driver-resolved
+//!   call to a direct, data-last [`ExprKind::Call`] on its coherence-settled
+//!   impl method. When that callee bottoms out at a floor-intrinsic leaf
+//!   (`Floor::iadd`/`fadd`/…), codegen's intrinsic-target table — not this
+//!   pass — folds the call to the single Cranelift op; this pass never
+//!   constructs [`ExprKind::ScalarOp`] from user arithmetic (only
+//!   pass-synthesized vocabulary — loop counters, watermark/tag increments —
+//!   still allocates one directly, see `loop_lower` / `raise_prop` /
+//!   `scheduler_lower`). A **String-typed `+` desugars whole** (LC4,
+//!   `str_lower`): an arena [`ExprKind::Alloc`] of `len_l + len_r` plus two
+//!   CFG byte-copy loops. Every operator in a mock body rewrites through the
+//!   same T-1b table (mock-op bodies are typed since the operators-B2
+//!   finishing pass); there is no untyped/transitional operator path left.
 //! - **lists + index-reads** (LC4, `list_lower`) — a list literal in a
 //!   block-rooted body becomes an arena `Alloc` + strided `Store`s; an
 //!   index-read off it an `Offset` + `Load`; a field projection off an

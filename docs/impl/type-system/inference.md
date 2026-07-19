@@ -54,8 +54,11 @@ fn map<A, B>(xs: List<A>, f: Fn(A) -> B) -> List<B>
 ```
 
 1. **Turbofish — THE pin.** `map::<Int, String>(nums, doubler)`,
-   `Maybe::None::<Int>`, `[]::<Int>`, `8::<u8>` all pin the type argument(s)
-   directly. Turbofish is **the universal explicit-pin syntax**
+   `Maybe::None::<Int>`, `[]::<Int>` all pin the type argument(s) directly, and
+   a bare scalar value pins its width the same way through the sibling
+   letter-form coercion, `8::u8` (`plan_values_02.md` §1b — no angle brackets;
+   a scalar has no type ARGUMENTS to bracket, only a target type to coerce
+   into). Turbofish is **the universal explicit-pin syntax**
    ([below](#turbofish-the-universal-explicit-pin)). Inside a generic body the
    turbofish may name the caller's own binder (`inner::<T>(x)`) — a declared
    type already in the syntax, the symbolic pin the TY4b hypothesis-discharge
@@ -90,7 +93,7 @@ When the slot is generic-open — `let x = Maybe::None; use_anywhere(x);` where 
 
 ## Turbofish: the universal explicit pin
 
-Turbofish (`::<T>` after a value or path segment) is the **one** explicit-pin syntax. It works uniformly at every value site where the value's own text does not determine its type:
+Turbofish (`::<T>` after a value or path segment) is the explicit-pin syntax for **type arguments** — a generic call, a variant reference, an empty collection literal. It works uniformly at every such site where the value's own text does not determine its type argument(s):
 
 | Site | Form |
 |---|---|
@@ -98,11 +101,14 @@ Turbofish (`::<T>` after a value or path segment) is the **one** explicit-pin sy
 | Variant reference | `Maybe::None::<Int>`, `Result::Err::<Int, String>(e)` |
 | Empty list | `[]::<Int>` |
 | Empty map | `{}::<String, Int>` (TY6) |
-| Numeric literal | `8::<u8>`, `42::<i32>`, `3.14::<f32>` |
 
-The CST node `Turbofish` (already in the parser, slice 24) attaches at the path segment / literal in every position. The lift is uniform: turbofish provides the type arguments for the value's instantiation — since the 2026-07-02 lock, the *only* source.
+**A bare scalar value has no type arguments to bracket — only a target type to coerce into**, so it pins through the sibling **letter-form coercion** instead (`plan_values_02.md` §1b, landed as the parser's `CoercionExpr`/`::` postfix arm, distinct from the bracketed `Turbofish` CST node): `8::u8`, `42::i32`, `3.14::f32` — no angle brackets. The same `expr::T` letter form attaches to any postfix expression, not just a bare literal (`(a + b)::usize`, `f()::T`, `a.b::T`), and doubles as the generic reshape/re-bound coercion elsewhere in the type system (`plan_values_02.md` §5's ≤1-instruction coercion law) — it is not exclusive to numeric literals, just introduced here at its simplest site.
 
-**Sugar is deferred.** There is no `_type` suffix on numeric literals (`8_u8`). Turbofish is the one syntax. If a future ergonomics pass identifies a load-bearing case for shorter sugar, it lands then — not as anticipation.
+Both forms share one property — explicit, manifest, at the value site, never inferred from context — but they are **two distinct CST productions** (`Turbofish` vs `CoercionExpr`) with two distinct spellings; do not conflate them.
+
+The CST node `Turbofish` (already in the parser, slice 24) attaches at the path segment / literal in every generic-argument position. The lift is uniform: turbofish provides the type arguments for the value's instantiation — since the 2026-07-02 lock, the *only* source for those.
+
+**Sugar is deferred.** There is no `_type` suffix on numeric literals (`8_u8`). The letter-form coercion is the one syntax for a scalar's width. If a future ergonomics pass identifies a load-bearing case for shorter sugar, it lands then — not as anticipation.
 
 ## Why no inference engine
 

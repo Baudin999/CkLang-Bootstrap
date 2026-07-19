@@ -130,7 +130,7 @@ Buffer<u8, 4096>      // a 4 KB buffer
 
 The size is an ordinary **type-level argument** — the `size` [named lowercase parameter](#how-the-bound-is-enforced--named-lowercase-parameter) filled positionally inside the angle brackets, like any generic argument. There is no separate suffix syntax.
 
-The bound is part of the type's identity. `List<Int, 12>` and `List<Int, 13>` are **distinct types** under the invariant-generics rule above; widening or narrowing is explicit (with explicit copy / projection). The compiler accepts only **literal** size arguments today; the `const`-evaluation rules ([open-questions #25](open-questions.md)) lift this to `const`-parameterised sizes, and size arithmetic in return types (`N+M`, `2*N`, …) is the follow-up.
+The bound is part of the type's identity. `List<Int, 12>` and `List<Int, 13>` are **distinct types** under the invariant-generics rule above; widening or narrowing is explicit (with explicit copy / projection). A size argument need not be a bare literal: the const-parameter mechanism (owner ruling B, 2026-07-19, over a subset of [open-questions #25](open-questions.md)) lands generic-arg value expressions and size arithmetic in a `impl` head's return type — `impl Concat<String<sa>, String<sb>, String<sa + sb>>` computes its result size from its operands' const parameters, folded at the call site (a computed size over the declared `Size` max is **E0748**, a capture conflict **E0749**). `2^k`-style bucketing (choosing among a fixed set of pre-declared sizes) still requires a literal at the use site — that resolution step is deliberately not built.
 
 ### How the bound is enforced — named lowercase parameter
 

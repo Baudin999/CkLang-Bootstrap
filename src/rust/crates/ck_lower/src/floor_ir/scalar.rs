@@ -1,7 +1,10 @@
 //! The **scalar-tier vocabulary** of the Floor IR: the immediate constant
 //! ([`ConstVal`]) and the one primitive-operator set ([`ScalarBinOp`]) the pass
-//! folds a typed-scalar HIR `BinaryOp` into. Split out of `floor_ir.rs` so the
-//! module stays under the R3 per-crate file-LoC cap.
+//! allocates for its own synthesized scalar compares/arithmetic (loop
+//! counters, watermark/tag increments — see `lower.rs`'s module docs for how
+//! user-level operators reach a Cranelift op today, through `Call` + the
+//! codegen intrinsic-target table, not this node). Split out of
+//! `floor_ir.rs` so the module stays under the R3 per-crate file-LoC cap.
 //!
 //! The operator set is the **primitive-op tier** — each variant maps 1:1 onto a
 //! single Cranelift instruction (`iadd`/`fadd`/…), NOT a floor intrinsic — so
@@ -70,10 +73,12 @@ impl ConstVal {
 /// map 1:1 onto a single Cranelift instruction. One set over both classes: the
 /// [`LeafRepr`] tag on the
 /// [`ScalarOp`](crate::floor_ir::ExprKind::ScalarOp) node decides int vs float
-/// (`iadd`/`icmp` vs `fadd`/`fcmp`); the pass folds a typed-scalar HIR
-/// `BinaryOp` into this by a type-directed fold. An operator outside the set (or
-/// over non-scalar / untyped operands) stays the transitional
-/// [`ExprKind::BinaryOp`](crate::floor_ir::ExprKind::BinaryOp).
+/// (`iadd`/`icmp` vs `fadd`/`fcmp`). This set is what the pass reaches for
+/// when IT synthesizes a scalar compare/arithmetic node directly (a loop
+/// counter, a watermark or variant-tag increment); user source-level
+/// operators reach the same Cranelift ops via `MethodCall` → `Call` →
+/// codegen's intrinsic-target fold, never via a direct construction of this
+/// node (see `lower.rs`'s module docs).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScalarBinOp {
     Add,

@@ -116,10 +116,12 @@ pub(super) fn abi_layout_at(body: &floor_ir::Body, ty: &Ty) -> Option<Arc<Record
 /// return** — the callee loads each off its result frame's base pointer to fill
 /// the signature's return slots. A **record** (FC-a) is its `record_flat_words`
 /// sequence; a **`String`** is its `(ptr, len)` pair — two pointer words at
-/// offsets `0` and one word (the transitional `ValueRepr::Str` residue: a String
-/// is a two-word value but not yet a `RecordLayout`, so it needs its own arm
-/// here until the slice-8 `Ty::String` collapse folds it into the generic record
-/// law). `None` for a single-word / `Unit` return (the caller uses `ValueWord`).
+/// offsets `0` and one word (the transitional `ValueRepr::Str` residue: `Ty::String`
+/// itself is already collapsed — `String` types as an ordinary `Nominal`, no
+/// checker-level variant — but codegen's shape-keyed repr still carries `Str`
+/// as its own two-word tag rather than a `RecordLayout`, so it needs its own
+/// arm here until that repr folds into the generic record law too). `None`
+/// for a single-word / `Unit` return (the caller uses `ValueWord`).
 pub(super) fn ret_flat_words(
     body: &floor_ir::Body,
     ty: &Ty,

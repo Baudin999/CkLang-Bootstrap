@@ -19,11 +19,11 @@
 //!   [`ExprKind::List`] mock-initializer root counts the same) — an arena
 //!   buffer via the alloc leaf: its size is the list type's [`type_size`]
 //!   (handle + `N × stride`).
-//! - **`String` concatenation** — since LC4 the desugared [`ExprKind::Alloc`]
-//!   carries the concat's checked `String` type; the transitional
-//!   [`ExprKind::BinaryOp`] `+` (the unchecked mock sliver) still counts as
-//!   the concat candidate. Either way the size is `String`'s [`type_size`]
-//!   (the 16-byte handle + *unbounded* content).
+//! - **`String` concatenation** — since operators-B2, `+` is `MethodCall`
+//!   sugar over `Concat` (T-1b) in every body, mock included (mock-op bodies
+//!   are typed since the operators-B2 finishing pass); the desugared
+//!   [`ExprKind::Alloc`] carries the concat's checked `String` type. The size
+//!   is `String`'s [`type_size`] (the 16-byte handle + *unbounded* content).
 //!
 //! What does **not** count: a `String`/`Int` **literal** (a literal lives in
 //! read-only data, not the arena — `emit_string` materializes a `.rodata`
@@ -37,8 +37,9 @@
 //!
 //! The size of an allocation is its value's [`Ty`], read from the body's type
 //! side-table ([`Body::type_of`]). The run / test / actor paths lower with the
-//! **real** per-body `TypeckResults` (LC1); the one surface still lowered
-//! untyped is a mock op / seed / state-initializer body (unchecked by the A1
+//! **real** per-body `TypeckResults` (LC1); a mock **op** body is typed too
+//! since the operators-B2 finishing pass. The surfaces still lowered untyped
+//! are a mock `seed fn` / `state { }` initializer body (unchecked by the A1
 //! pass — `ck_driver::compile::mock`). Per the slice's honesty rule an
 //! allocation with no usable type is **never** guessed a number: both a
 //! **missing** side-table entry and a recorded fail-soft [`Ty::Unknown`] are

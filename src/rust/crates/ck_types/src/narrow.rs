@@ -29,7 +29,7 @@
 //!
 //! The `== / != EmptyString` rows are the **value-algebra** mirror of the
 //! `is / is not` type-algebra rows: an operand whose synthesized type is
-//! [`Ty::EmptyString`] (the `""` literal) on one side and a bare local on the
+//! the `EmptyString` nominal (the well-known id, the `""` literal) on one side and a bare local on the
 //! other narrows exactly as the corresponding `is` / `is not` would. The two
 //! algebras never mix in one expression ([`docs/syntax.md`]), so this row is
 //! recognized only when no outstanding `not` is in flight.
@@ -169,7 +169,8 @@ fn type_test_delta(
 
 /// The delta for an `s == EmptyString` / `s != EmptyString` test. Narrows when
 /// one operand is a bare local reference and the **other** operand's
-/// synthesized type is exactly [`Ty::EmptyString`] (the `""` literal). `==`
+/// synthesized type is exactly the `EmptyString` nominal (the well-known id,
+/// the `""` literal). `==`
 /// narrows the local to `EmptyString` (positive); `!=` to the residual of its
 /// current type minus `EmptyString` (negative) — the value-algebra mirror of
 /// `is` / `is not`. Any other shape yields the empty delta.

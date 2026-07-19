@@ -10,9 +10,11 @@
 //!   (an `Int` literal's parsed value, a `String` literal's decoded bytes, a
 //!   `Bool` pattern constant). Codegen materializes it mechanically; no span
 //!   re-reading.
-//! - [`ExprKind::ScalarOp`] / [`ExprKind::UnaryOp`] — arithmetic and
-//!   comparisons over one-word scalars (int or float, driven by the node's
-//!   [`LeafRepr`] tag), a 1:1 map to Cranelift ops.
+//! - [`ExprKind::ScalarOp`] — arithmetic and comparisons over one-word
+//!   scalars (int or float, driven by the node's [`LeafRepr`] tag), a 1:1 map
+//!   to Cranelift ops. (Unary operators — `Neg` — rewrite through the
+//!   content-driven operator table to a trait-method call like any other
+//!   operator; there is no separate unary Floor IR node.)
 //! - [`ExprKind::Call`] — a direct call (the callee is a resolved [`Resolution`]
 //!   reference; provider dispatch stays a driver-settled map).
 //! - The CFG — [`Terminator::Branch`] / [`Terminator::Jump`] + block params —
@@ -58,12 +60,12 @@
 //! [`BlockId`]) yielding an [`ExprKind::StrValue`] two-word result. Since LC5
 //! mixed unions desugar as **tagged records** over the LC3 primitives (no new
 //! node). The transitional remainder is the **mock-region residue** (E3–E5;
-//! retires with mock typing): [`ExprKind::List`] only as a mock `state { }`
-//! field-initializer's bare root, [`ExprKind::Index`] /
-//! [`ExprKind::FieldAccess`] only over mock-region receivers,
-//! [`ExprKind::Record`] only as a mock `.append` argument, the untyped
-//! [`ExprKind::BinaryOp`] only in the unchecked mock sliver, and
-//! [`ExprKind::ListMutate`] whole.
+//! mock-op bodies are typed since the operators-B2 finishing pass — the
+//! residue is a lowering-tier survival, not an untyped sliver):
+//! [`ExprKind::List`] only as a mock `state { }` field-initializer's bare
+//! root, [`ExprKind::Index`] / [`ExprKind::FieldAccess`] only over
+//! mock-region receivers, [`ExprKind::Record`] only as a mock `.append`
+//! argument, and [`ExprKind::ListMutate`] whole.
 //!
 //! PROJECTION INVARIANT (mirrors the HIR's): every Floor IR node carries the
 //! source [`Span`] of the HIR node it lowered from; a node synthesized by a
@@ -122,7 +124,7 @@ pub struct Expr {
 }
 
 /// The shape of a lowered Floor IR expression: the LC2 primitive scalar tier
-/// (`Const` / `ScalarOp` / `UnaryOp` / `Call` / `Ref`), plus the transitional
+/// (`Const` / `ScalarOp` / `Call` / `Ref`), plus the transitional
 /// high-level tier that retires in LC3–LC5 (see the module docs). A HIR form
 /// neither tier lowers yet becomes a spanned [`ExprKind::Unsupported`], which
 /// keeps the arena total while codegen rejects it honestly.
@@ -484,11 +486,12 @@ impl Body {
         &self.blocks[id.0 as usize]
     }
 
-    /// The computed type recorded for `id`, if any. The run / test / actor
-    /// paths lower with real per-body [`ck_types::TypeckResults`] (LC1); a
-    /// `None` means the source side-table had no entry for the HIR node this
-    /// one lowered from (the mock sliver), or the node was synthesized with no
-    /// derivable type.
+    /// The computed type recorded for `id`, if any. The run / test / actor /
+    /// mock paths all lower with real per-body [`ck_types::TypeckResults`]
+    /// (LC1; mock-op bodies are typed since the operators-B2 finishing pass —
+    /// there is no untyped path left); a `None` means the source side-table
+    /// had no entry for the HIR node this one lowered from, or the node was
+    /// synthesized with no derivable type.
     #[must_use]
     pub fn type_of(&self, id: ExprId) -> Option<&Ty> {
         self.types.get(&id)

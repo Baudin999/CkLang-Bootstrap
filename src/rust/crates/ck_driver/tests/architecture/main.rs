@@ -80,8 +80,8 @@ const EXPECTED_GRAPH: &[(&str, &[&str])] = &[
     // lowering pass or re-derive its decisions. The five `cranelift-*` registry
     // crates live here (and only here — R1 tracks path deps, but `cargo tree -p
     // ck_lower` staying cranelift-free is the LC0 observable). ck_hir/ck_types:
-    // the emitters read HIR ids (FnId/LocalId/Symbol/ItemRef) and scalar types
-    // (Primitive/Ty) directly today; the LC cascade shrinks that surface.
+    // the emitters read HIR ids (FnId/LocalId/Symbol/ItemRef) and checked `Ty`
+    // (shape/`LeafRepr`-keyed — no `Primitive`) today; the LC cascade shrinks that surface.
     ("ck_codegen", &["ck_hir", "ck_lower", "ck_span", "ck_types"]),
     ("ck_db", &[]),
     ("ck_diag", &["ck_span"]),

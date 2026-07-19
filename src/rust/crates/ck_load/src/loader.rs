@@ -23,10 +23,10 @@
 //!   an implicit always-present unit pouring its modules into the same closure
 //!   (`Ctx.files` / `visited`) the project and its deps use — **not** a manifest
 //!   `dep` (the stdlib carries no package prefix and is never declared per-app).
-//!   This is what makes the floor refs (`Memory::*`, `Panic`, `OutOfMemory`)
-//!   cross-module-resolve and lets the builtin `Assert` effect come *from*
-//!   `Assert.ck`. The injection is just another `load_unit` call; no new
-//!   discovery or linking code.
+//!   This is what makes the floor refs (`Floor::*`/`Alloc::*`, `Panic`,
+//!   `OutOfMemory`) cross-module-resolve and lets the builtin `Assert` effect
+//!   come *from* `Assert.ck`. The injection is just another `load_unit` call;
+//!   no new discovery or linking code.
 //!
 //! v0 boundaries (point and stop): discovery is **flat** — nested directories
 //! are not walked into module paths (`Net::Tcp` awaits the qualified-name
@@ -129,7 +129,7 @@ pub fn find_root(fs: &dyn FileSystem, start: &Path) -> Option<PathBuf> {
 /// an implicit always-present unit (**L6**).
 ///
 /// When `stdlib` is `Some`, it is loaded *before* the project so its modules
-/// (`Memory`, `Panic`, `Assert`, …) join the same closure the project and its
+/// (`Floor`, `Alloc`, `Panic`, `Assert`, …) join the same closure the project and its
 /// deps pour into — the mechanism that lets the project's floor refs
 /// cross-module-resolve. It is not a manifest `dep`: the stdlib is never
 /// declared per-app and carries no package prefix. The closure's [`visited`](Ctx::visited)
