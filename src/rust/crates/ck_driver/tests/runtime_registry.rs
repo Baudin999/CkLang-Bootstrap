@@ -160,6 +160,20 @@ const RUNTIME_TESTED: &[&str] = &[
     // no libc. Exit 42 iff every syscall guard held and the payload round-tripped
     // exactly (distinct non-42 codes per failure class); freestanding.
     "io_udp_echo",
+    // `io_tcp_wayward_run::tcp_stream_flows_through_the_wayward_over_loopback_freestanding`
+    // — COMPLETES the runtime proof of all ten IO floor leaves and the FIRST TCP
+    // connection: a `-> Int` `fn main` opens a listening `AF_INET`/`SOCK_STREAM`
+    // socket, proves the four remaining socket leaves (`Floor::setsockopt`
+    // SO_REUSEADDR, `Floor::listen`, `Floor::connect`, `Floor::accept4`) over a
+    // single-process loopback connection, then STREAMS the accepted 768-byte
+    // stream server-side through the pure-CkLang `Wayward.ck` 4-way rotating
+    // slot-buffer (`read_bytes`/`current`/`lookback`/`rotate`) — the FIRST
+    // stream-through-wayward composition sourced from a socket — and echoes the
+    // checksum back. Exit 42 iff every syscall guard held, the pattern
+    // checksummed to 97920, every lookback residency probe held, and the
+    // reverse-direction ack round-tripped (distinct non-42 codes per failure
+    // class); freestanding.
+    "io_tcp_wayward",
     // `let_int_run::fn_main_binds_and_returns_int_lets_freestanding` — the R2a
     // gate, value half (`docs/stdlib.md` §9.5): a `-> Int` `fn main` binds integer
     // locals with `let` (incl. a dependent `let b = a + 22`) and returns the
