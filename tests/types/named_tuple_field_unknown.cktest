@@ -1,0 +1,22 @@
+# page: /src/NamedTupleFieldUnknown.ck
+
+mod NamedTupleFieldUnknown
+
+fn depth_of(p: (| width: usize, height: usize |)) -> usize {
+  p.depth
+}
+
+# trap
+
+E0718: 4, 3
+
+# expected: diagnostics
+
+error[E0718]: no field `depth` on type `(| width: u64, height: u64 |)`
+ --> /src/NamedTupleFieldUnknown.ck:4:3
+  |
+2 |
+3 | fn depth_of(p: (| width: usize, height: usize |)) -> usize {
+4 |   p.depth
+  |   ^^^^^^^ E0718
+5 | }

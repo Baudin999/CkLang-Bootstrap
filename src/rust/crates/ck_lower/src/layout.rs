@@ -330,11 +330,24 @@ pub fn value_repr(
         ExprKind::List { .. } | ExprKind::Alloc { .. } => Some(ValueRepr::ListPtr),
         // A desugared field projection carries its repr on the node (LC3).
         ExprKind::Load { repr, .. } => Some(repr.clone()),
-        ExprKind::Ref(Resolution::Local(local)) => match local_words(*local) {
-            Some(1) => Some(ValueRepr::Int),
-            Some(2) => Some(ValueRepr::Str),
-            _ => ty_repr(exprs, exprs.recorded_ty(id)),
-        },
+        // A reference to a local. A record- / tuple-typed local is bound as a
+        // ONE-word frame-base POINTER (`local_words == 1`) yet represents its
+        // full flattened word sequence — so the word-count heuristic below,
+        // which cannot see past the pointer, would misclassify a multi-word
+        // aggregate as a single `Int` word and DROP its trailing words at
+        // layout time (debt #63). Classify an aggregate from its recorded type
+        // FIRST (yielding the full-width `ValueRepr::Record`); a scalar / string
+        // keeps the width-count law, which needs no type side-table.
+        ExprKind::Ref(Resolution::Local(local)) => {
+            if let Some(repr @ ValueRepr::Record(_)) = ty_repr(exprs, exprs.recorded_ty(id)) {
+                return Some(repr);
+            }
+            match local_words(*local) {
+                Some(1) => Some(ValueRepr::Int),
+                Some(2) => Some(ValueRepr::Str),
+                _ => ty_repr(exprs, exprs.recorded_ty(id)),
+            }
+        }
         // Any shape-less node (a `Call`, a transitional `Record` literal, a
         // record-typed projection) classifies from its recorded type — the LC1
         // side-table is total over the type-checked grammar, so a record- or
@@ -399,9 +412,16 @@ fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
         // (`Ty::NamedTuple`, T-3) but shares this layout — labels are naming,
         // layout is positional — so both spellings classify through one
         // `plan_tuple`, the named one projecting its component types.
-        Ty::Tuple(components) => plan_tuple(exprs, components.iter()).map(ValueRepr::Record),
+        // A positional tuple names every slot with the never-read placeholder
+        // `Symbol(0)` (addressed positionally); a NAMED tuple carries its labels
+        // onto the slots so `v.name` projects by the SAME `layout.field(name)`
+        // law a record uses (`plan_values_02.md` §2a — labels survive to
+        // lowering). Layout is positional either way; only the slot NAME differs.
+        Ty::Tuple(components) => {
+            plan_tuple(exprs, components.iter().map(|c| (Symbol(0), c))).map(ValueRepr::Record)
+        }
         Ty::NamedTuple(components) => {
-            plan_tuple(exprs, components.iter().map(|(_, c)| c)).map(ValueRepr::Record)
+            plan_tuple(exprs, components.iter().map(|(n, c)| (*n, c))).map(ValueRepr::Record)
         }
         _ => None,
     }
@@ -412,20 +432,22 @@ fn ty_repr(exprs: &impl FloorExprs, ty: Option<&Ty>) -> Option<ValueRepr> {
 /// (offset = the running byte sum before it), its representation resolved by the
 /// same [`ty_repr`] the record fields use — a scalar its width, a `String` the
 /// pair, a nested record / tuple its own flattened slots (recurse). `None` when
-/// any component is outside the value law. Slot names are the never-read
-/// placeholder `Symbol(0)`: a tuple is addressed positionally, never by field
-/// name (the `union_frame` convention), so its slot names carry no meaning.
+/// any component is outside the value law. Each component arrives paired with
+/// its slot NAME: a positional [`Ty::Tuple`] passes the never-read placeholder
+/// `Symbol(0)` (addressed positionally, the `union_frame` convention), a named
+/// [`Ty::NamedTuple`] passes its label so `v.name` projects by name — one law,
+/// two spellings (`plan_values_02.md` §2a). Layout is positional regardless.
 fn plan_tuple<'t>(
     exprs: &impl FloorExprs,
-    components: impl Iterator<Item = &'t Ty>,
+    components: impl Iterator<Item = (Symbol, &'t Ty)>,
 ) -> Option<Arc<RecordLayout>> {
     let mut fields = Vec::new();
     let mut cursor: u32 = 0;
-    for comp in components {
+    for (name, comp) in components {
         let repr = ty_repr(exprs, Some(comp))?;
         let width = repr.byte_width();
         fields.push(FieldSlot {
-            name: Symbol(0),
+            name,
             offset: cursor,
             repr,
         });

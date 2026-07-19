@@ -169,6 +169,17 @@ impl Interner {
         self.well_known_scalars.insert(name, id);
     }
 
+    /// Register a **`newtype`-over-a-scalar**'s underlying machine repr under its
+    /// OWN [`TypeId`] — a `newtype Handle = usize` / `newtype Celsius = f64`
+    /// reaches the machine as its scalar leaf (`plan_values_02.md` §4a), so the
+    /// value-type layout law resolves it as one scalar word by the SAME
+    /// [`Self::leaf_repr`] path a declared leaf uses. Unlike [`Self::register_leaf`]
+    /// it adds **no** well-known-scalar name entry: the newtype is a distinct
+    /// nominal, not a scalar *spelling* — only its machine footprint is shared.
+    pub fn register_newtype_scalar_repr(&mut self, id: TypeId, repr: LeafRepr) {
+        self.leaf_reprs.insert(id, repr);
+    }
+
     /// Register a **transparent scalar alias** (`type Int = i64`, `type usize
     /// = u64`): the alias spelling resolves to the *target leaf's* [`TypeId`],
     /// so `Int` and `i64` are the same type everywhere — the one generic

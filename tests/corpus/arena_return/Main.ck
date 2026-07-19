@@ -17,17 +17,17 @@
 // 11 + 31 = 42 only if BOTH 3-word `Arena` returns crossed intact (a dropped
 // `region.offset` base reads garbage) AND reset rewound the cursor to 0.
 //
-// `Alloc::alloc` (a named-tuple `(| handle, arena |)` return) is NOT exercised:
-// a named tuple's fields cannot yet be projected (by name → resolve `E0718`; by
-// position → codegen) and its nested-record body does not yet lower — both the
-// separate named-tuple slice, unrelated to this return-area ABI. Writes go
-// through the RESET arena (not the raw `arena_over` result) to sidestep a
-// separate pre-existing bug in constructing a record field from a record
-// variable (`Arena { region: r, .. }` drops the region's `size` word — proven on
-// the pristine base); `handle_at` reads only `region.offset` + `cursor`, both of
-// which survive, so the round trip is honest. The arena RECORD surface this
-// slice unblocks — the 3-word `arena_over` / `reset` returns — is what the stone
-// proves live.
+// `Alloc::alloc` (a named-tuple `(| handle, arena |)` return) is exercised by
+// its OWN stone (`alloc_named_tuple`) since the named-tuple projection slice
+// (debt #38) landed: a named tuple's labelled fields now project by name through
+// the one record-layout law, and the record-field-word bug below is fixed
+// (debt #63), so `Arena { region: r, .. }` from a variable now carries the
+// region's `size` word. This stone keeps its ORIGINAL shape — `arena_over` /
+// `reset` (the 3-word `Arena` return-area ABI it was written to gate) — and
+// still writes through the RESET arena, a deliberate exercise of the reset path;
+// the record-copy caveat it once sidestepped no longer applies (both `region`
+// words survive), so `handle_at`'s `region.offset` + `cursor` reads stay honest
+// for the reason they always were, not to dodge a dropped word.
 //
 // Concrete `Floor::store`/`load::<Int>` through `Alloc::handle` (never the
 // generic `Alloc::read`/`write`, which await the cross-module generic-stamps

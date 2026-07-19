@@ -1,0 +1,20 @@
+# page: /src/NamedTupleProjection.ck
+
+mod NamedTupleProjection
+
+record Dim { w: usize, h: usize }
+
+fn width_of(p: (| width: usize, dim: Dim |)) -> usize {
+  p.width
+}
+
+fn dim_of(p: (| width: usize, dim: Dim |)) -> Dim {
+  p.dim
+}
+
+fn make() -> (| width: usize, dim: Dim |) =
+  (| 4::usize, Dim { w: 2::usize, h: 3::usize } |)
+
+# expected: diagnostics
+
+(none)

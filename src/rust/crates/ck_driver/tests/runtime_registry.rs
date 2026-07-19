@@ -379,6 +379,23 @@ const RUNTIME_TESTED: &[&str] = &[
     // return area; write/read two words through the returned arena's handle,
     // cursor reset → 11 + 31 = 42, freestanding.
     "arena_return",
+    // `record_field_words_run::fn_main_carries_every_word_of_a_record_field_from_a_variable`
+    // — the debt #63 SOUNDNESS gate: a record field whose initializer is a
+    // MULTI-WORD record read from a VARIABLE (`Box { span: s, .. }`, `s` a 2-word
+    // `Span`) contributes ALL its words. The 3-word `Box` crosses a `fn` boundary
+    // by value both ways and BOTH span words plus the trailing scalar are read
+    // back exact (17 + 19 + 6 = 42); before the fix the record-bound local was
+    // classified as one `Int` word and `.span.hi` was dropped. Freestanding.
+    "record_field_words",
+    // `alloc_named_tuple_run::fn_main_projects_allocs_named_tuple_components_end_to_end`
+    // — the debt #38 gate: `Alloc::alloc`'s named-tuple return
+    // `(| handle: Handle, arena: Arena |)` is PROJECTED end to end (`p.handle` /
+    // `p.arena`, by-label through the one record-layout law). Two `alloc`s off the
+    // threaded arena project both the scalar `handle` (a `newtype`-over-scalar
+    // component) and the 3-word `arena` record (cursor 0 → 8 → 16); two distinct
+    // words written/read through the projected handles → 11 + 31 = 42, guarded on
+    // the advanced cursor. Freestanding.
+    "alloc_named_tuple",
     // `tuple_fn_cross_run::fn_main_roundtrips_a_tuple_through_a_call_by_value`
     // — the S7 tuple-lowering gate: a `(| … |)` tuple VALUE, built from a
     // positional literal, crosses a user-fn boundary BY VALUE both ways (return

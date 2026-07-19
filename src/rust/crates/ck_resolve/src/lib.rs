@@ -490,6 +490,22 @@ fn alloc_newtype(
                 float,
             },
         );
+    } else if decl.rep().is_none()
+        && let Some(head) = decl.alias_target().and_then(|t| single_type_head(t, src))
+        && let head_sym = interner.intern(head)
+        && let Some(leaf) = interner.well_known_scalar(head_sym)
+        && let Some(repr) = interner.leaf_repr(leaf)
+    {
+        // A `newtype`-over-a-scalar (`Handle = usize`, `Celsius = f64`) reaches
+        // the machine as its underlying scalar leaf (`plan_values_02.md` §4a):
+        // record its rep under its own `TypeId` so the value-type layout law
+        // classifies it as one scalar word (a Handle-typed record/tuple FIELD
+        // then contributes its word, never an unresolved `None`). It stays a
+        // distinct nominal — no well-known-scalar *name* is added. Excludes the
+        // named-tuple reps (`rep().is_some()`, e.g. `String`) and machine leaves
+        // (the `if` arm above); the target leaf is registered first (the floor
+        // loads its scalar leaves + `usize` alias before these newtypes).
+        interner.register_newtype_scalar_repr(id, repr);
     }
     id
 }
