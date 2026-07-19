@@ -53,10 +53,17 @@ pub enum Value {
 
 impl Value {
     /// This value as a scalar `i64`, or [`EvalError::BadOperand`] if it is not a
-    /// scalar. A `Bool` is an `Int` (`0`/`1`) here, so it reads back as one.
+    /// scalar. A `Bool` is an `Int` (`0`/`1`) here, so it reads back as one. A
+    /// `Region` record folds to its **word 0** — its `offset` field — the same
+    /// 2-word ABI a floor opcode acts on when it is handed a `Region` operand
+    /// (`handle_at`'s `intrinsic.iadd(base.offset, offset)`: `base`'s first word
+    /// IS `base.offset`).
     pub(crate) fn as_int(&self) -> Result<i64, EvalError> {
         match self {
             Value::Int(n) => Ok(*n),
+            Value::Record(fields) => fields
+                .first()
+                .map_or(Err(EvalError::BadOperand), |(_, v)| v.as_int()),
             _ => Err(EvalError::BadOperand),
         }
     }
@@ -197,10 +204,10 @@ pub(crate) fn region_offset(region: &Value) -> Result<u64, EvalError> {
 /// ([`region_offset`]), matching the record law's declared field order. A
 /// CkLang body that constructs its own `Region` (`os_acquire`) supplies the
 /// real field symbols through [`ExprKind::Record`].
-pub(crate) fn region_value(offset: u64, size: i64) -> Value {
+pub(crate) fn region_value(offset: u64, size: i64, fields: (Symbol, Symbol)) -> Value {
     Value::Record(vec![
-        (Symbol(u32::MAX), Value::Int(offset as i64)),
-        (Symbol(u32::MAX - 1), Value::Int(size)),
+        (fields.0, Value::Int(offset as i64)),
+        (fields.1, Value::Int(size)),
     ])
 }
 
@@ -217,10 +224,19 @@ pub(crate) fn eval_ref(res: Resolution, env: &HashMap<LocalId, Value>) -> Result
     }
 }
 
-/// Bind a `let` pattern (a simple binder or `_`) to `v`.
+/// Bind a `let` pattern to `v`. A bare binder (`let x = …`) and an
+/// annotated binder (`let mut j: Int = …`, whose pattern lowers to a
+/// [`PatternKind::TypeAssert`] carrying the inner binder) both bind the local;
+/// a wildcard binds nothing.
 pub(crate) fn bind_pattern(pat: &Pattern, v: &Value, env: &mut HashMap<LocalId, Value>) {
-    if let PatternKind::Binder(local) = pat.kind {
-        env.insert(local, v.clone());
+    match pat.kind {
+        PatternKind::Binder(local)
+        | PatternKind::TypeAssert {
+            binder: Some(local),
+        } => {
+            env.insert(local, v.clone());
+        }
+        _ => {}
     }
 }
 

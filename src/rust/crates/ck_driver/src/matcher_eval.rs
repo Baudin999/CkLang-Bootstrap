@@ -1,0 +1,359 @@
+//! The **provider-capture harness** for the bounded evaluator (`plan_literals`
+//! slice 8b-ii; the seam slice 8c's lexer integration reuses).
+//!
+//! The bounded evaluator ([`ck_types::BoundedEvaluator`]) interprets a resolved
+//! HIR body but needs three type-checker facts the HIR does not carry, keyed by
+//! `ExprId` / `Span`: a `MethodCall`'s resolved impl target (`a + b` → the `add`
+//! impl), a memory `Call`'s turbofish byte-width (`load::<u8>` → 1), and each
+//! fn's source (to decode a literal from its span). This harness compiles the
+//! stdlib closure, type-checks every fn body, and fills those side-tables into a
+//! [`ConstEvalBodies`] provider — so `LiteralDSL::match_literal` / `capture_shape`
+//! run over real, compiled CkLang.
+//!
+//! It lives here (not in `ck_cktest`) because the closure loader (`ck_load`),
+//! the resolution passes (`ck_resolve`), and the full type-table cascade
+//! (`ck_types`) are all already reachable from `ck_driver` — this is where a
+//! stdlib closure is turned into checked bodies today — and because slice 8c's
+//! production lexer needs the same provider, not a test-only fixture path.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use ck_hir::{
+    ExprId, ExprKind, FnId, Interner, ItemRef, LeafRepr, ModuleScope, Resolution, Symbol,
+};
+use ck_load::{DiskFs, LoadedFile, LoadedKind, load_project};
+use ck_resolve::{
+    FileRole, LinkedProject, ModuleFile, ModuleSource, ProjectEffectTable, ResolvedModule,
+    collect_project_effects, link_project, lower_body, resolve_module_bodies,
+};
+use ck_syntax::{DeclHead, FnDecl, SyntaxNode, child_nodes};
+use ck_types::{
+    ConstEvalBodies, FieldTypeTable, ParsedModule, PayloadTypeTable, ProjectCoherenceTable,
+    ReceiveSetTable, SignatureTable, SpawnSigTable, TraitMethodTable, Ty, build_coherence_table,
+    build_field_types, build_payload_types, build_receive_sets, build_spawn_sigs,
+    build_trait_methods, check_fn_body, lift_signatures, read_call_turbofish_type,
+};
+
+/// A compiled stdlib closure with its bounded-evaluator provider — the bodies,
+/// opcodes, sources, method targets, and turbofish widths a run of
+/// `LiteralDSL::match_literal` needs — plus the fn-id and region-field lookups a
+/// caller drives the evaluator with.
+pub struct MatcherHarness {
+    /// The evaluator provider (owned; hand `&provider` to `BoundedEvaluator`).
+    pub provider: ConstEvalBodies,
+    /// The interner the closure was compiled against (owns the symbols).
+    pub interner: Interner,
+    fn_ids: HashMap<(String, String), FnId>,
+    region_fields: (Symbol, Symbol),
+}
+
+impl MatcherHarness {
+    /// The [`FnId`] of `module::name`, if the closure declares it.
+    #[must_use]
+    pub fn fn_id(&self, module: &str, name: &str) -> Option<FnId> {
+        self.fn_ids
+            .get(&(module.to_owned(), name.to_owned()))
+            .copied()
+    }
+
+    /// The interned `(offset, size)` `Region`-field symbols — pass to
+    /// [`ck_types::BoundedEvaluator::set_region_fields`] so a matcher's
+    /// `base.offset` resolves against an injected region.
+    #[must_use]
+    pub fn region_fields(&self) -> (Symbol, Symbol) {
+        self.region_fields
+    }
+}
+
+/// Compile the stdlib closure at `stdlib_root` and build its bounded-evaluator
+/// provider (see [`MatcherHarness`]). The closure is type-clean (the
+/// `stdlib_type_clean` gate), so any check diagnostics are discarded — this is a
+/// capture pass, not a reporting surface.
+#[must_use]
+pub fn build_matcher_harness(stdlib_root: &Path) -> MatcherHarness {
+    let fs = DiskFs::new();
+    let loaded = load_project(&fs, stdlib_root, Some(stdlib_root));
+    let mut interner = Interner::new();
+
+    let effects = collect_project_effects(
+        loaded.module_files().map(|f| ModuleSource {
+            tree: &f.tree,
+            src: &f.src,
+        }),
+        &mut interner,
+    );
+    let linked = link_project(
+        loaded.module_files().map(|f| ModuleFile {
+            tree: &f.tree,
+            src: &f.src,
+            role: role_of(f.kind),
+        }),
+        &mut interner,
+    );
+
+    let files: Vec<&_> = loaded.module_files().collect();
+    let tables = build_tables(&files, &linked, &mut interner);
+
+    let mut provider = ConstEvalBodies::new();
+    let mut fn_ids: HashMap<(String, String), FnId> = HashMap::new();
+    // Every floor opcode, gathered FIRST (across all pages) so a caller fn's
+    // `load`/`store` call sees its leaf's opcode regardless of file order.
+    let opcodes = capture_opcodes(&files, &linked, &mut provider, &mut fn_ids, &mut interner);
+    capture_bodies(
+        &files,
+        &linked,
+        &effects.table,
+        &tables,
+        &opcodes,
+        &mut provider,
+        &mut interner,
+    );
+
+    let region_fields = (interner.intern("offset"), interner.intern("size"));
+    MatcherHarness {
+        provider,
+        interner,
+        fn_ids,
+        region_fields,
+    }
+}
+
+/// The project-global type-table cascade over the whole closure (the driver's
+/// own build order), bundled for the per-fn check pass.
+struct Tables {
+    signatures: SignatureTable,
+    trait_methods: TraitMethodTable,
+    coherence: ProjectCoherenceTable,
+    field_types: FieldTypeTable,
+    payload_types: PayloadTypeTable,
+    receive_sets: ReceiveSetTable,
+    spawn_sigs: SpawnSigTable,
+}
+
+/// Build the full type-table cascade (see [`Tables`]).
+fn build_tables(files: &[&LoadedFile], linked: &LinkedProject, interner: &mut Interner) -> Tables {
+    let pages = || {
+        files
+            .iter()
+            .zip(&linked.file_modules)
+            .map(|(f, &module)| ParsedModule {
+                tree: &f.tree,
+                src: &f.src,
+                module,
+            })
+    };
+    let signatures = lift_signatures(pages(), &linked.modules, interner);
+    let (trait_methods, _) = build_trait_methods(pages(), &linked.modules, interner);
+    let glyph_methods = ck_cktest::standard_glyph_methods(interner);
+    let (coherence, _) = build_coherence_table(
+        pages(),
+        &linked.modules,
+        &trait_methods,
+        interner,
+        &glyph_methods,
+    );
+    Tables {
+        field_types: build_field_types(pages(), &linked.modules, interner),
+        payload_types: build_payload_types(pages(), &linked.modules, interner),
+        receive_sets: build_receive_sets(pages(), &linked.modules, interner),
+        spawn_sigs: build_spawn_sigs(pages(), &linked.modules, interner),
+        signatures,
+        trait_methods,
+        coherence,
+    }
+}
+
+/// Pre-pass: every fn's `(module, name) → FnId`, and every floor leaf's opcode
+/// (into the provider AND a returned map so the width pass can see it regardless
+/// of file order).
+fn capture_opcodes(
+    files: &[&LoadedFile],
+    linked: &LinkedProject,
+    provider: &mut ConstEvalBodies,
+    fn_ids: &mut HashMap<(String, String), FnId>,
+    interner: &mut Interner,
+) -> HashMap<FnId, String> {
+    let mut opcodes = HashMap::new();
+    for (f, &module) in files.iter().zip(&linked.file_modules) {
+        let Some(scope) = linked.modules.scope(module) else {
+            continue;
+        };
+        let mod_name = f.module_name().unwrap_or_default().to_owned();
+        for (fn_id, decl) in fn_decls(&f.tree, &f.src, scope, interner) {
+            if let Some(name) = decl.name() {
+                fn_ids.insert((mod_name.clone(), name.text(&f.src).to_owned()), fn_id);
+            }
+            if let Some(op) = decl.intrinsic_opcode_span() {
+                let text = f.src[op.start.to_usize()..op.end.to_usize()].to_owned();
+                opcodes.insert(fn_id, text.clone());
+                provider.insert_opcode(fn_id, text);
+            }
+        }
+    }
+    opcodes
+}
+
+/// Body pass: lower + type-check each non-leaf fn, capturing its body, source,
+/// method targets, and memory-call widths into the provider.
+fn capture_bodies(
+    files: &[&LoadedFile],
+    linked: &LinkedProject,
+    effects: &ProjectEffectTable,
+    tables: &Tables,
+    opcodes: &HashMap<FnId, String>,
+    provider: &mut ConstEvalBodies,
+    interner: &mut Interner,
+) {
+    let mut diags = Vec::new();
+    for (f, &module) in files.iter().zip(&linked.file_modules) {
+        let Some(scope) = linked.modules.scope(module) else {
+            continue;
+        };
+        let resolved =
+            resolve_module_bodies(&f.tree, &f.src, scope, &linked.modules, effects, interner);
+        for (fn_id, decl) in fn_decls(&f.tree, &f.src, scope, interner) {
+            if opcodes.contains_key(&fn_id) {
+                continue; // a floor leaf folds by opcode, not by an interpreted body
+            }
+            capture_one(
+                f, scope, &resolved, decl, fn_id, tables, opcodes, provider, interner, &mut diags,
+            );
+        }
+    }
+}
+
+/// Capture one non-leaf fn: its lowered body + source, its `MethodCall` targets,
+/// and its memory-call turbofish widths.
+#[allow(clippy::too_many_arguments)]
+// Reason: the irreducible per-fn capture context — the page, its scope and
+// resolved bodies, the decl/id, the type tables, the opcode map, and the two
+// mutable sinks (provider, interner) — threaded through one entry.
+fn capture_one(
+    f: &LoadedFile,
+    scope: &ModuleScope,
+    resolved: &ResolvedModule,
+    decl: FnDecl<'_>,
+    fn_id: FnId,
+    tables: &Tables,
+    opcodes: &HashMap<FnId, String>,
+    provider: &mut ConstEvalBodies,
+    interner: &mut Interner,
+    diags: &mut Vec<ck_diag::Diagnostic>,
+) {
+    let (Some(body_node), Some(&idx)) = (decl.body(), resolved.bodies_by_fn.get(&fn_id)) else {
+        return;
+    };
+    let Some(resolved_body) = resolved.bodies.get(idx) else {
+        return;
+    };
+    let body = lower_body(body_node, resolved_body, &f.src, interner);
+    provider.insert_body(fn_id, body.clone());
+    provider.insert_src(fn_id, Arc::from(f.src.as_str()));
+    let Some(signature) = tables.signatures.fn_signature(fn_id) else {
+        return;
+    };
+    let signature = signature.clone();
+    let results = check_fn_body(
+        decl,
+        &body,
+        resolved_body,
+        &signature,
+        &tables.signatures,
+        &tables.coherence,
+        &tables.trait_methods,
+        provider,
+        &tables.field_types,
+        &tables.payload_types,
+        &tables.receive_sets,
+        &tables.spawn_sigs,
+        &f.src,
+        scope,
+        interner,
+        diags,
+    );
+    // Method targets: `a + b`'s resolved `add` impl → its `FnId`.
+    for (expr_id, resolved_method) in &results.resolved_method {
+        if let Some(impl_id) = resolved_method.impl_id
+            && let Some(target) = interner.impl_method(impl_id, resolved_method.method)
+        {
+            provider.insert_method_target(fn_id, *expr_id, target);
+        }
+    }
+    // Memory-call widths: each `load`/`store` call's turbofish byte-width.
+    for (i, expr) in body.iter().enumerate() {
+        let ExprKind::Call { callee, .. } = &expr.kind else {
+            continue;
+        };
+        let ExprKind::Ref(Resolution::Item(ItemRef::Fn(callee_fn))) = &body.expr(*callee).kind
+        else {
+            continue;
+        };
+        if !matches!(
+            opcodes.get(callee_fn).map(String::as_str),
+            Some("load" | "store")
+        ) {
+            continue;
+        }
+        let callee_span = body.expr(*callee).span;
+        if let Some(ty) = read_call_turbofish_type(&f.tree, callee_span, &f.src, scope, interner)
+            && let Some(width) = width_of(&ty, interner)
+            && let Ok(idx) = u32::try_from(i)
+        {
+            provider.insert_call_width(fn_id, ExprId(idx), width);
+        }
+    }
+}
+
+/// Every `(FnId, FnDecl)` a page declares — top-level `fn`s (resolved by name
+/// through the module scope) and `impl` methods (through the span-keyed table).
+fn fn_decls<'a>(
+    tree: &'a SyntaxNode,
+    src: &str,
+    scope: &ck_hir::ModuleScope,
+    interner: &mut Interner,
+) -> Vec<(FnId, FnDecl<'a>)> {
+    let mut out = Vec::new();
+    for node in child_nodes(tree) {
+        match DeclHead::from_node(node) {
+            Some(DeclHead::Fn(f)) => {
+                if let Some(name) = f.name()
+                    && let Some(ItemRef::Fn(fn_id)) = scope
+                        .lookup(interner.intern(name.text(src)))
+                        .map(|e| e.item)
+                {
+                    out.push((fn_id, f));
+                }
+            }
+            Some(DeclHead::Impl(impl_decl)) => {
+                for method in impl_decl.methods() {
+                    if let Some(name) = method.name()
+                        && let Some(fn_id) = interner.impl_method_fn(name.span)
+                    {
+                        out.push((fn_id, method));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The byte-width of a scalar-leaf turbofish type (`u8` → 1, `Int`/`usize` → 8),
+/// or `None` for a non-scalar.
+fn width_of(ty: &Ty, interner: &Interner) -> Option<u32> {
+    let Ty::Nominal { id, .. } = ty else {
+        return None;
+    };
+    interner.leaf_repr(*id).map(LeafRepr::byte_width)
+}
+
+/// A `.ckh` page is a module header; every other loaded `.ck` is an impl.
+fn role_of(kind: LoadedKind) -> FileRole {
+    match kind {
+        LoadedKind::Module { is_header: true } => FileRole::Header,
+        _ => FileRole::Impl,
+    }
+}

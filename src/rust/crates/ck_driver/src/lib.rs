@@ -38,6 +38,7 @@ mod dispatch;
 pub mod harness;
 pub mod link;
 mod load;
+pub mod matcher_eval;
 pub mod meta;
 pub mod progress;
 pub mod run;

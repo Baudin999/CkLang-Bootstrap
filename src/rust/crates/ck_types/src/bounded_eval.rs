@@ -43,6 +43,7 @@ use std::collections::HashMap;
 
 use ck_hir::{
     Arm, Body, ExprId, ExprKind, FnId, Lit, LocalId, Pattern, PatternKind, Resolution, StmtKind,
+    Symbol,
 };
 use ck_span::Span;
 
@@ -77,6 +78,11 @@ pub struct BoundedEvaluator<'a> {
     mem: Memory,
     steps: u64,
     step_budget: u64,
+    /// The interned `(offset, size)` field symbols a `Region` record is built
+    /// with, so a CkLang `base.offset` (`handle_at`'s body) resolves against a
+    /// test-/harness-injected region. Default: the content-free sentinels
+    /// [`region_value`] uses when no CkLang body reads the fields by name.
+    region_fields: (Symbol, Symbol),
 }
 
 impl<'a> BoundedEvaluator<'a> {
@@ -88,6 +94,7 @@ impl<'a> BoundedEvaluator<'a> {
             mem: Memory::new(DEFAULT_MEMORY_CAP),
             steps: 0,
             step_budget: DEFAULT_STEP_BUDGET,
+            region_fields: (Symbol(u32::MAX), Symbol(u32::MAX - 1)),
         }
     }
 
@@ -95,6 +102,14 @@ impl<'a> BoundedEvaluator<'a> {
     /// backstop fires).
     pub fn set_step_budget(&mut self, budget: u64) {
         self.step_budget = budget;
+    }
+
+    /// Set the interned `(offset, size)` field symbols the evaluator builds a
+    /// `Region` record with — the harness / lexer integration passes the real
+    /// symbols from the interner so a matcher's `base.offset` (`handle_at`)
+    /// resolves against an injected region.
+    pub fn set_region_fields(&mut self, offset: Symbol, size: Symbol) {
+        self.region_fields = (offset, size);
     }
 
     /// The steps consumed so far (a monotone interpretation-node counter).
@@ -111,7 +126,7 @@ impl<'a> BoundedEvaluator<'a> {
     /// [`EvalError::MemoryBudget`] if the allocation exceeds the emulated cap.
     pub fn load_region(&mut self, data: &[u8]) -> Result<Value, EvalError> {
         let addr = self.mem.alloc_bytes(data)?;
-        Ok(region_value(addr, data.len() as i64))
+        Ok(region_value(addr, data.len() as i64, self.region_fields))
     }
 
     /// Acquire an empty (zero-filled) region of `size` bytes — a caller-owned
@@ -121,7 +136,7 @@ impl<'a> BoundedEvaluator<'a> {
     /// [`EvalError::MemoryBudget`] if the allocation exceeds the emulated cap.
     pub fn empty_region(&mut self, size: u64) -> Result<Value, EvalError> {
         let addr = self.mem.mmap(size)?;
-        Ok(region_value(addr, size as i64))
+        Ok(region_value(addr, size as i64, self.region_fields))
     }
 
     /// Read `len` bytes back out of a region — for inspecting an output region
